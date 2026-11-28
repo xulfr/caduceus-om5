@@ -274,7 +274,10 @@ cl_out:
  ret [d2,d3,a2,a3],24
 
 /* hsl.s's graphics stubs: d1 = entry offset -> a1 = the block's entry, or 0
- * when no block is loaded. Keeps a0 and d0. call cb_find,[],12 */
+ * when no block is loaded or before arming. Keeps a0 and d0. In section 2:
+ * pre-arm stubs (ui_read's rd_get, view_upd, the tone INFO) call it.
+ * call cb_find,[],12 */
+.section .ext2b,"ax"
 .global cb_find
 cb_find:
  mov a0,(8,sp)
@@ -293,6 +296,7 @@ cf_out:
  mov (8,sp),a0
  ret [],12
 
+.section .ext10,"ax"
 cb_path:
  .asciz "C:\\OM5MOD\\CADUCEUS.BIN"
 cb_mode:

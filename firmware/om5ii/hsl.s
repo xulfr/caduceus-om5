@@ -2159,41 +2159,6 @@ bw_rf_out:
  ret [d2,d3,a2,a3],20
 
 .section .ext3,"a"
-/* Descriptors (stock format, linked by cp_nd_link), built in P at arming:
- * Black / White as tone 976's (-7..+7), the tints a byte list 0..95 (E148's
- * identity table 0x60207318). Ids: bw_ids then tint_ids.
- * a2 = P -> a3 = the first. call cad_build,[d2,d3],12 */
-cad_build:
- mov a2,a0
- add CAD_DESC,a0
- mov bw_ids,a1
- clr d3
-cb_loop:
- mov cad_tpl,a3
- cmp 6,d3
- bcs cb_copy
- add 16,a3
-cb_copy:
- movhu (a1),d0
- movhu d0,(a0)
- mov 0x80,d0
- movhu d0,(2,a0)
- mov (a3),d0
- mov d0,(4,a0)
- clr d0
- mov d0,(8,a0)
- mov (4,a3),d0
- mov d0,(12,a0)
- mov (8,a3),d0
- mov d0,(16,a0)
- add 2,a1
- add 20,a0
- inc d3
- cmp 15,d3
- bcs cb_loop
- mov a2,a3
- add CAD_DESC,a3
- ret [d2,d3],12
 .balign 4
 cad_tpl:                         /* list, {count, kind}, flags */
  .long 0x6050ce24
@@ -2414,35 +2379,6 @@ tn_c:
  ret [d2,d3,a2,a3],32
 
 .section .ext5,"ax"
-/* d2 = sector cell 928+12p+k, a3 = axis 3..5 -> d0 = the tint cell, d1 = k.
- * call tint_cell,[],4 */
-tint_cell:
- mov d2,d0
- add -928,d0
- clr d1
-tc_div:
- cmp 12,d0
- bcs tc_done
- add -12,d0
- inc d1
- bra tc_div
-tc_done:
- cmp 3,d1
- bcs tc_p
- mov 2,d1
-tc_p:
- mov d0,a1
- mov a3,d0
- add -3,d0
- add d0,d1
- add d0,d1
- add d0,d1
- add d1,d1
- mov tint_ids,a0
- add d1,a0
- movhu (a0),d0
- mov a1,d1
- ret [],4
 
 .section .ext10,"ax"
 /* From ui_read (its frame): d2 = sector cell, d3 = axis -> d0 = strength
@@ -3118,26 +3054,6 @@ pr_set:
 pr_done:
  ret [d2,d3,a2,a3],24
 
-/* The Midtone tint is deferred (owner, 2026-11-28): a value an earlier build
- * stored (971..973, Color Profile 1..3) is cleared at arming, so nothing
- * applies that cannot be seen. call mid_clear,[d2,d3,a2,a3],24 */
-mid_clear:
- mov 971,d2
-mc_loop:
- mov d2,d0
- call stock_get,[],4
- cmp 0,d0
- beq mc_next
- mov d2,d0
- clr d1
- mov 1,a0
- call stock_ui_write,[d2,d3,a2,a3],20
-mc_next:
- inc d2
- cmp 974,d2
- bne mc_loop
- ret [d2,d3,a2,a3],24
-
 /* OM's column builder (0x60e377a5.., a setlb loop) marks the row whose item is
  * the remembered one (2148) and keeps looking, so the last match wins: with the
  * wheel's item twice, Picture Mode would reopen on the Split toning row. A 5374
@@ -3305,23 +3221,6 @@ tb_hi:
 tb_out:
  ret [d2,d3],12
 
-/* ui_read on the Balance page (tint_read's frame): every colour shows the
- * profile's Tone Balance. */
-balance_read:
- mov 111,d0
- call stock_get,[],4
- add -54,d0
- cmp 3,d0
- bcc br_zero
- asl 2,d0
- add BAL_ID,d0
- call stock_get,[],4
- extb d0
- ret [d2,d3,a2,a3],24
-br_zero:
- clr d0
- ret [d2,d3,a2,a3],24
-
 /* ui_write on the Split toning pages (its frame; d0 = axis, d2 = cell, d3 =
  * value, a2 = the writer's a0): Balance -5..+5 (OM's reset: 0), then every
  * colour follows; the tints: tint_write. */
@@ -3413,21 +3312,6 @@ th_img:
 th_out:
  ret [],8
 
-
-/* The colour view's data-model handler (0x60df1217, at 0x610c1630) sets its
- * labels' images and visibility after each command: OM's, then the card
- * block's tint_vis (the Split toning pages' value group). Entered by calls,
- * a0 = the view, a1 = the model. */
-view_upd:
- movm [a2],(sp)
- add -8,sp
- mov a0,a2
- calls view_upd_stock
- mov d0,(4,sp)
- mov a2,a0
- call tint_vis,[d2,d3,a2,a3],24
- mov (4,sp),d0
- ret [a2],12
 
 .section .ext7,"ax"
 /* R / G / B curves (roadmap phase 4): the card block's rgb.s. Without a block
@@ -3591,16 +3475,8 @@ mix_hook:
 mh_back:
  jmp mix_back
 .section .ext10,"ax"
-/* call mix_apply,[d2,d3,a2,a3],40 (a0 = job context) and
- * call mix_refresh,[d2,d3,a2,a3],48 (d3 = profile, a3 = P): the card block's. */
-mix_apply:
- mov 48,d1
- call cb_find,[],12
- cmp 0,a1
- beq mxa_none
- jmp (a1)
-mxa_none:
- ret [d2,d3,a2,a3],40
+/* call mix_refresh,[d2,d3,a2,a3],48 (d3 = profile, a3 = P): the card block's
+ * (armed only: tint_refresh). */
 mix_refresh:
  mov 52,d1
  call cb_find,[],12
@@ -3610,9 +3486,12 @@ mix_refresh:
 mxr_none:
  ret [d2,d3,a2,a3],48
 
-.section .ext10,"ax"
+.section .ext5,"ax"
 /* call rd_get,[],4 / call wr_set,[d2,d3,a2,a3],20: OM's getter / writer, or for
- * a pseudo id (only the block makes them, so it is loaded) its point. */
+ * a pseudo id (only the block makes them, so it is loaded) its point. ui_read /
+ * ui_write run before arming too, so both stay out of section 10 (which the
+ * unarmed run_emulator case replaces with stock bytes; rd_get was there from
+ * 44f77a0 and faulted at start-up). */
 rd_get:
  cmp 0x8000,d0
  bcs rdg_stock
@@ -3620,7 +3499,6 @@ rd_get:
  bra cb_go
 rdg_stock:
  jmp stock_get
-.section .ext5,"ax"
 wr_set:
  cmp 0x8000,d0
  bcs wrs_stock
@@ -3641,8 +3519,9 @@ cb_go:
  * gain index is sharpness + 5 clamped to 0..10, and -5 gives gain 0, off
  * (FUN_603e39a6, research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md). Only
  * the range is new: the descriptors of 904..906 (stock list 0x6050ccf4,
- * -2..+2) take this list. */
-.section .ext10,"ax"
+ * -2..+2) take this list. The panel reads it before arming too, so it is in
+ * section 2 (pre-arm), not section 10. */
+.section .ext2b,"ax"
 .balign 2
 sharp_values:
  .hword -5, -4, -3, -2, -1, 0, 1, 2
@@ -3670,7 +3549,135 @@ sharp_values:
 .section .sharp_label_hook,"ax"
  jmp sharp_lbl
 .section .ext9,"ax"
-/* No call here: the lookups are entered with a frame that only holds d2, d3,
+
+/* The Sharpness slider's dot (knob x). The knob function (0x60e4a9d0..) takes
+ * the 5-step scale here, 0x60e4aa91: mov (8,sp),a0; mov a2,d0; udf00 125,d0
+ * (d0 *= 125); add d0,d2 (d2 = the knob's x, a2 the value, a3 the minimum).
+ * Its 11-step branch (62 px a step) needs panel+256 == 1, not set on this
+ * panel, so on a Color Profile -3..-5 left the bar. The card block's
+ * sharp_knob_b scales Sharpness on a Color Profile by 50 (-5..+5 over the same
+ * bar) and makes -5 the bar's left end. The function's own frame has locals
+ * and it calls, so the call here only uses its (0,sp). */
+.section .sharp_knob_hook,"ax"
+ jmp sharp_knob
+ nop
+ nop
+ nop
+
+/* ---- Section placement (2026-11-28): sections 9 and 10 run only once armed. Stock
+ * entries (hooks, handler pointers, data reached before arming or with OK held at
+ * switch-on) stay in sections 2..8; cb_find (boot.s) is in section 2 and answers 0
+ * until armed. run_emulator's unarmed-delete case replaces ext10 with stock bytes. */
+.section .ext9,"ax"
+/* armed only: cp_nd_next (ext10) */
+/* Descriptors (stock format, linked by cp_nd_link), built in P at arming:
+ * Black / White as tone 976's (-7..+7), the tints a byte list 0..95 (E148's
+ * identity table 0x60207318). Ids: bw_ids then tint_ids.
+ * a2 = P -> a3 = the first. call cad_build,[d2,d3],12 */
+cad_build:
+ mov a2,a0
+ add CAD_DESC,a0
+ mov bw_ids,a1
+ clr d3
+cb_loop:
+ mov cad_tpl,a3
+ cmp 6,d3
+ bcs cb_copy
+ add 16,a3
+cb_copy:
+ movhu (a1),d0
+ movhu d0,(a0)
+ mov 0x80,d0
+ movhu d0,(2,a0)
+ mov (a3),d0
+ mov d0,(4,a0)
+ clr d0
+ mov d0,(8,a0)
+ mov (4,a3),d0
+ mov d0,(12,a0)
+ mov (8,a3),d0
+ mov d0,(16,a0)
+ add 2,a1
+ add 20,a0
+ inc d3
+ cmp 15,d3
+ bcs cb_loop
+ mov a2,a3
+ add CAD_DESC,a3
+ ret [d2,d3],12
+.section .ext10,"ax"
+/* armed only: arm_fix_done */
+/* The Midtone tint is deferred (owner, 2026-11-28): a value an earlier build
+ * stored (971..973, Color Profile 1..3) is cleared at arming, so nothing
+ * applies that cannot be seen. call mid_clear,[d2,d3,a2,a3],24 */
+mid_clear:
+ mov 971,d2
+mc_loop:
+ mov d2,d0
+ call stock_get,[],4
+ cmp 0,d0
+ beq mc_next
+ mov d2,d0
+ clr d1
+ mov 1,a0
+ call stock_ui_write,[d2,d3,a2,a3],20
+mc_next:
+ inc d2
+ cmp 974,d2
+ bne mc_loop
+ ret [d2,d3,a2,a3],24
+
+/* armed only: tr_tint (ext10), tw_le (ext9) */
+/* d2 = sector cell 928+12p+k, a3 = axis 3..5 -> d0 = the tint cell, d1 = k.
+ * call tint_cell,[],4 */
+tint_cell:
+ mov d2,d0
+ add -928,d0
+ clr d1
+tc_div:
+ cmp 12,d0
+ bcs tc_done
+ add -12,d0
+ inc d1
+ bra tc_div
+tc_done:
+ cmp 3,d1
+ bcs tc_p
+ mov 2,d1
+tc_p:
+ mov d0,a1
+ mov a3,d0
+ add -3,d0
+ add d0,d1
+ add d0,d1
+ add d0,d1
+ add d1,d1
+ mov tint_ids,a0
+ add d1,a0
+ movhu (a0),d0
+ mov a1,d1
+ ret [],4
+
+/* armed only: tint_read */
+/* ui_read on the Balance page (tint_read's frame): every colour shows the
+ * profile's Tone Balance. */
+balance_read:
+ mov 111,d0
+ call stock_get,[],4
+ add -54,d0
+ cmp 3,d0
+ bcc br_zero
+ asl 2,d0
+ add BAL_ID,d0
+ call stock_get,[],4
+ extb d0
+ ret [d2,d3,a2,a3],24
+br_zero:
+ clr d0
+ ret [d2,d3,a2,a3],24
+
+.section .ext3,"a"
+/* sharp_sty / sharp_lbl: entered from stock, before arming too. No call here: the lookups are entered with a frame that only holds d2, d3,
  * and a call writes its return address at (0,sp). d2 = where to go on. The
  * Color Profile is P's ST_P, which each refresh sets (3 and above: none). */
 sharp_sty:
@@ -3700,20 +3707,33 @@ sg_back:
  mov d2,a0
  jmp (a0)
 
-/* The Sharpness slider's dot (knob x). The knob function (0x60e4a9d0..) takes
- * the 5-step scale here, 0x60e4aa91: mov (8,sp),a0; mov a2,d0; udf00 125,d0
- * (d0 *= 125); add d0,d2 (d2 = the knob's x, a2 the value, a3 the minimum).
- * Its 11-step branch (62 px a step) needs panel+256 == 1, not set on this
- * panel, so on a Color Profile -3..-5 left the bar. The card block's
- * sharp_knob_b scales Sharpness on a Color Profile by 50 (-5..+5 over the same
- * bar) and makes -5 the bar's left end. The function's own frame has locals
- * and it calls, so the call here only uses its (0,sp). */
-.section .sharp_knob_hook,"ax"
- jmp sharp_knob
- nop
- nop
- nop
-.section .ext9,"ax"
+/* call mix_apply,[d2,d3,a2,a3],40 (a0 = job context) and
+ * call mix_refresh,[d2,d3,a2,a3],48 (d3 = profile, a3 = P): the card block's. */
+/* mix_hook's (ext2c) call, which runs once the sections are loaded, armed or not */
+mix_apply:
+ mov 48,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq mxa_none
+ jmp (a1)
+mxa_none:
+ ret [d2,d3,a2,a3],40
+.section .ext5,"ax"
+/* The colour view's data-model handler (0x60df1217, at 0x610c1630) sets its
+ * labels' images and visibility after each command: OM's, then the card
+ * block's tint_vis (the Split toning pages' value group). Entered by calls,
+ * a0 = the view, a1 = the model. */
+view_upd:
+ movm [a2],(sp)
+ add -8,sp
+ mov a0,a2
+ calls view_upd_stock
+ mov d0,(4,sp)
+ mov a2,a0
+ call tint_vis,[d2,d3,a2,a3],24
+ mov (4,sp),d0
+ ret [a2],12
+
 sharp_knob:
  mov 60,d1
  call cb_find,[],12
