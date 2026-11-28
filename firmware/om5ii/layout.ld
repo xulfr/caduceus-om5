@@ -52,6 +52,11 @@ SECTIONS {
  .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
  .col_icon2_ptr 0x611b7bf4 : { *(.col_icon2_ptr) }
  .mix_hook 0x603e8ff3 : { *(.mix_hook) }
+ .sharp_d1 0x605122cc : { *(.sharp_d1) }
+ .sharp_d2 0x605122e0 : { *(.sharp_d2) }
+ .sharp_d3 0x605122f4 : { *(.sharp_d3) }
+ .sharp_style_hook 0x60e4b02c : { *(.sharp_style_hook) }
+ .sharp_label_hook 0x60e4b09d : { *(.sharp_label_hook) }
 }
 screen_forward = 0x60ed5c18;
 stock_delete_action = 0x60ed6476;

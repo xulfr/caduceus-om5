@@ -116,10 +116,17 @@
   C-mode / reset lists; [storage note](research/OM5II-RGB-CURVES-STORAGE-2026-11-28.md)). **Row** (`44f77a0`): OM's tone
   editor a second time under the tone row (8 rows), the tone page's pages edit one channel, INFO from Bl/Wh steps
   R → G → B; logic in `rgb_ui.s`. `run_rgb_row.py` 9/9. `paint_strength` moved into the block.
-- **Static traces** ([note](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)): Sharpness via key `0x8119`
-  (`0x6034138d`) → `B+1795` → detail block; Color Mix at the matrix build call `0x603e8ff3`.
-- Next: Sharpness −5..+2 (find E148's "off" value behind `B+1795`), WB Compensation row, Color Mix; g1 only when
-  the owner says ([scoping](research/OM5II-PHASE4-SCOPING-2026-11-28.md)).
+- **Color Mix** (`5bb4e1f`, `d4a596a`): engine at the matrix build (`mix_hook` `0x603e8ff3` → card block `mix.s`, OM-3
+  model, OM's own multiply / normalise), cells 1015 / 1050 / 1054; row = tone editor a third time (9 rows; main dial
+  strength, sub dial hue, INFO R → G → B). `run_colour_mix` 5/5, `run_rgb_row` 14/14. Labels still say Sh / Hi.
+- **Sharpness −5..+2** (last commit, WIP): descriptors 904–906 take −5..+2; −5 reaches the stills (key `0x8119`) and
+  is the detail gain's "off" (Ghidra: `FUN_603e39a6`, index clamps 0..10; [trace note](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)).
+  Labels −3..−5 show (lookups `0x60e4b02c` / `0x60e4b09d` → 11-step tables on Colour Profiles via P's `ST_P`); the
+  slider dot still uses the 5-step knob scale. `tests/run_sharpness.py` written, **not yet run**. `wheel_swatch`
+  moved into the card block for room.
+- **Ghidra** is set up in this container under `generated/` (lost with it; `generated/ghidra_setup.sh` redoes it).
+- Batch on `d4a596a` (`generated/tD`): page graphics, wheel keys, bw_tint, colour mix, profile rows pass; the rest
+  unfinished at hand-over. `check.py full` not run (owner: fast only for now; no camera build planned).
 - Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
 
 ## Look defaults (merged, PR #14; emulator only)

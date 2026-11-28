@@ -14,6 +14,7 @@
  * s G, h B, s B. Untagged = no mix. tests/colour_mix.py holds the same arithmetic. */
 MIX_TAG = 0xc5
 ST_MIX = 1544                   /* hsl.s: s16 flag, then M (9 s16) */
+ST_P = 1541                     /* hsl.s: the refresh's profile, 3.. none */
 
 .section .text,"ax"
 .balign 2
@@ -26,6 +27,7 @@ mix_ids:
  * first and to 1 after M, for the colour builder on another task. call mix_refresh,[d2,d3,a2,a3],48 */
 .global mix_refresh_b
 mix_refresh_b:
+ movbu d3,(ST_P,a3)              /* this refresh's profile, for hsl.s sharp_go (tn_pre sets it the same) */
  clr d0
  movhu d0,(ST_MIX,a3)
  cmp 3,d3

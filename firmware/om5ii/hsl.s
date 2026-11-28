@@ -2741,63 +2741,13 @@ tli_out:
  * nothing when unchanged) and the selected colour's swatch is drawn here, as
  * OM's: frame in palette 7, 22 x 22 at (586, 90), fill 20 x 20 in the wheel's
  * colour (gtab_col). "All" stays OM's. call wheel_swatch,[d2,d3,a2,a3],28 */
-IMG_BLANK = 0x3e83
-wheel_swatch:
- mov (808,a2),a2                 /* not 0: paint_axis checked it */
- clr d3
-ws_loop:
- mov a2,a0
- mov d3,d0
- mov IMG_BLANK,d1
- call label_img,[d2,a2],12
- inc d3
- cmp 7,d3
- bcs ws_loop
-ws_draw:
- mov (scr_obj),a0                /* the colour editor, as gfx_wheel finds it */
- cmp 0,a0
- beq ws_out
- mov (a0),a0
- cmp 0,a0
- beq ws_out
- mov (76,a0),a0
- cmp 0,a0
- beq ws_out
- movhu (120,a0),d0
- cmp 13,d0
- bne ws_out
- movhu (122,a0),d0               /* 1..12, 0 = all */
- add -1,d0
- cmp 12,d0
- bcc ws_out
- mov gtab_col,a0
- add d0,a0
- movbu (a0),d0
- mov d0,(4,sp)
- mov a3,a2                       /* gfx_bar's context */
- mov 7,d0                        /* frame */
- clr d1
- call ws_box,[d2,d3,a2,a3],28
- mov (4,sp),d0                   /* fill, 1 px in */
- mov 1,d1
- call ws_box,[d2,d3,a2,a3],28
-ws_out:
- ret [d2,d3,a2,a3],28
-/* a2 = context, d0 = colour, d1 = inset k: block (586 + k, 90 + k), 22 - 2k
- * square. call ws_box,[d2,d3,a2,a3],28 */
-ws_box:
- mov d1,d2
- mov a2,a0
- call pen_color,[d2,d3,a2,a3],16
- mov 22,d3
- sub d2,d3
- sub d2,d3
- mov 586,d0
- add d2,d0
- mov 90,d1
- add d2,d1
- mov d3,d2
- call gfx_bar,[d2,d3,a2,a3],28
+wheel_swatch:                    /* the body is in the card block (rgb_ui.s, 2026-11-28: room for Sharpness) */
+ mov 56,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq wsw_none
+ jmp (a1)
+wsw_none:
  ret [d2,d3,a2,a3],28
 /* a2 = the view, d0 = setting, d1 = its sign label's offset (the digit
  * label follows): OM's image indices (0x60df89bd): sign 0 for 0, 1 for +,
@@ -3684,3 +3634,68 @@ cb_go:
  call cb_find,[],12
  jmp (a1)
 
+
+/* ---- Sharpness -5..+2 on Color Profiles (roadmap phase 4, as the OM-3 v0.22's Sharp; emulator only) ----
+ * The stills read sharpness through key 0x8119 (0x6034138d), which gives the
+ * profile's own value (904 + p -> effective 7, OM-Emu); the detail block's
+ * gain index is sharpness + 5 clamped to 0..10, and -5 gives gain 0, off
+ * (FUN_603e39a6, research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md). Only
+ * the range is new: the descriptors of 904..906 (stock list 0x6050ccf4,
+ * -2..+2) take this list. */
+.section .ext10,"ax"
+.balign 2
+sharp_values:
+ .hword -5, -4, -3, -2, -1, 0, 1, 2
+.section .sharp_d1,"a"
+ .long sharp_values
+ .long 0
+ .hword 16
+.section .sharp_d2,"a"
+ .long sharp_values
+ .long 0
+ .hword 16
+.section .sharp_d3,"a"
+ .long sharp_values
+ .long 0
+ .hword 16
+
+/* The Sharpness slider's style (knob scale) and value-label lookups,
+ * 0x60e4b02c / 0x60e4b09d, choose a table by item: 7 (Sharpness) has 5 steps,
+ * -2..+2. On a Color Profile, Sharpness goes -5..+2: use the 11-step -5..+5
+ * tables of the Shading-style items (5376) instead. Each hook replaces the
+ * lookup's first 5 bytes (mov d1,a1; clr d1; mov d1,d3; exthu d0), replayed
+ * in sharp_item. */
+.section .sharp_style_hook,"ax"
+ jmp sharp_sty
+.section .sharp_label_hook,"ax"
+ jmp sharp_lbl
+.section .ext9,"ax"
+/* No call here: the lookups are entered with a frame that only holds d2, d3,
+ * and a call writes its return address at (0,sp). d2 = where to go on. The
+ * Color Profile is P's ST_P, which each refresh sets (3 and above: none). */
+sharp_sty:
+ mov bw_style_back,d2
+ bra sharp_go
+sharp_lbl:
+ mov bw_label_back,d2
+sharp_go:
+ mov d1,a1
+ clr d1
+ mov d1,d3
+ exthu d0
+ cmp 7,d0
+ bne sg_back
+ movhu (st_handle_u),d1          /* P's ST_P: the profile of the last refresh (card block mix_refresh) */
+ cmp 0,d1
+ beq sg_zero
+ add ST_POOL-1,d1
+ mov d1,a0
+ movbu (ST_P,a0),d1
+ cmp 3,d1
+ bcc sg_zero
+ mov 5376,d0                     /* Color Profile 1..3: Shading's 11-step -5..+5 tables */
+sg_zero:
+ clr d1
+sg_back:
+ mov d2,a0
+ jmp (a0)

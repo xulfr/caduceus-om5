@@ -21,6 +21,7 @@ cb_entries:
  .long paint_strength_b          /* +44: paint_strength (hsl.s paint_axis) */
  .long mix_apply_b               /* +48: mix_apply (hsl.s mix_hook, the colour builder) */
  .long mix_refresh_b             /* +52: mix_refresh (hsl.s tint_refresh) */
+ .long wheel_swatch_b            /* +56: wheel_swatch (hsl.s paint_axis) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends

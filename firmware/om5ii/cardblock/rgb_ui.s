@@ -540,3 +540,70 @@ ps_out:
 strength_text:
  .short '0',0,0, '1',0,0, '2',0,0, '3',0,0, '4',0,0, '5',0,0
  .short '6',0,0, '7',0,0, '8',0,0, '9',0,0, '1','0',0
+
+/* ---- The colour wheel's selected-colour swatch (moved from hsl.s .ext9, 2026-11-28, for Sharpness's room) ----
+ * a2 = the colour view, a3 = its paint context (from paint_axis, armed, after gfx_wheel). OM's selected-colour swatch
+ * (view label 4, +808) has 8 images for the OM-1 / OM-3 wheel: 7 colours and "All" (slot 7). With E148's 12 colours
+ * it repeated every second colour (owner, 2026-11-20). Its colour slots 0..6 get the blank IMG_BLANK and the selected
+ * colour's swatch is drawn here, as OM's: frame in palette 7, 22 x 22 at (586, 90), fill 20 x 20 in the wheel's colour
+ * (gtab_col). "All" stays OM's. call wheel_swatch,[d2,d3,a2,a3],28 (hsl.s stub) */
+IMG_BLANK = 0x3e83
+.global wheel_swatch_b
+wheel_swatch_b:
+ mov (808,a2),a2                 /* not 0: paint_axis checked it */
+ clr d3
+ws_loop:
+ mov a2,a0
+ mov d3,d0
+ mov IMG_BLANK,d1
+ call label_img,[d2,a2],12
+ inc d3
+ cmp 7,d3
+ bcs ws_loop
+ws_draw:
+ mov (scr_obj),a0                /* the colour editor, as gfx_wheel finds it */
+ cmp 0,a0
+ beq ws_out
+ mov (a0),a0
+ cmp 0,a0
+ beq ws_out
+ mov (76,a0),a0
+ cmp 0,a0
+ beq ws_out
+ movhu (120,a0),d0
+ cmp 13,d0
+ bne ws_out
+ movhu (122,a0),d0               /* 1..12, 0 = all */
+ add -1,d0
+ cmp 12,d0
+ bcc ws_out
+ mov gtab_col,a0
+ add d0,a0
+ movbu (a0),d0
+ mov d0,(4,sp)
+ mov a3,a2                       /* gfx_bar's context */
+ mov 7,d0                        /* frame */
+ clr d1
+ call ws_box,[d2,d3,a2,a3],28
+ mov (4,sp),d0                   /* fill, 1 px in */
+ mov 1,d1
+ call ws_box,[d2,d3,a2,a3],28
+ws_out:
+ ret [d2,d3,a2,a3],28
+/* a2 = context, d0 = colour, d1 = inset k: block (586 + k, 90 + k), 22 - 2k
+ * square. call ws_box,[d2,d3,a2,a3],28 */
+ws_box:
+ mov d1,d2
+ mov a2,a0
+ call pen_color,[d2,d3,a2,a3],16
+ mov 22,d3
+ sub d2,d3
+ sub d2,d3
+ mov 586,d0
+ add d2,d0
+ mov 90,d1
+ add d2,d1
+ mov d3,d2
+ call gfx_bar,[d2,d3,a2,a3],28
+ ret [d2,d3,a2,a3],28
+
