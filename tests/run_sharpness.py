@@ -23,8 +23,8 @@ CASES = [
     ('cp1-down-to-off', CP + SHARP + 'main-1 ' * 7, {904: -5, 7: -5, 'key': -5}),
     ('cp1-up-to-two', CP + SHARP + 'main+1 ' * 4, {904: 2, 7: 2, 'key': 2}),
     ('cp2-own-cell', CP + 'right ' + SHARP + 'main-1 ' * 4, {905: -4, 904: 0, 'key': -4}),
-    # stock Natural (the first entry of the strip): its row is item 7 on the stock list, -2..+2
-    ('natural-stays', 's1 ok ok ' + 'left ' * 4 + 'down ' * 2 + 'main-1 ' * 5, {7: -2}),
+    # stock Natural (the strip opens on it): Sharpness is the first row below the mode, -2..+2
+    ('natural-stays', 's1 ok ok ' + 'down ' + 'main-1 ' * 5, {7: -2, 'key': -2}),
 ]
 
 
