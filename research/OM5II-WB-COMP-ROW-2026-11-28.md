@@ -83,6 +83,16 @@ Moving all of Picture Mode's armed page code (`pages_armed` … `centre1`) into 
 broke `run_wheel_keys` (9 cases): those sessions have no `CADUCEUS.BIN`, and armed without the block the stub left the
 pages hidden and `pg_rows` unrun. Behaviour without the block must not depend on the block.
 
+- OK held on the row: the press opens the grid and the hold does not reach it, so the shift is kept. OM's own grid
+  (Super Control Panel route) resets on a hold ("Reset OK Hold"), and does so here once open.
+
+### Tests
+
+`tests/run_wb_row.py` 11/11 at `0efbf9c`: the icon, OK / dial open the grid, MENU back, the grid's OK, per profile (both
+ways), INFO / Delete inert, OK held, OM's own route still back to `0x417`, no block → no grid. Baseline runners at
+`9f2e101`/`eeb0646`: sharpness, rgb_row, colour_mix, page_graphics, wheel_keys, bw_tint, profile_rows, look_defaults,
+tone_icons, profile_icons, mono_filter, boot_arm, run_emulator --stock all pass.
+
 ### Known
 
 - After MENU, Picture Mode opens on the row OM remembers (the mode row when the profile was picked there), not on the

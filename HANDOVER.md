@@ -131,11 +131,18 @@
   `view_upd` (colour view handler) and `cb_find` sat in section 10 and the Sharpness hooks in section 9, all reachable
   before arming / with OK held. Moved (cb_find → `.ext2b`, see the commit); the unarmed case now swaps ext9 too.
   Room: `.ext3` 0, `.ext10` 7, `.ext2b` 7, `.ext5` 28, `.ext9` 41 bytes. New code → card block, stubs pre-arm-safe.
-- Batch on `42f50dc` (OM-Emu): all 13 runners pass (sharpness, rgb_row, colour_mix, page_graphics, wheel_keys, bw_tint,
-  profile_rows, run_emulator --stock, look_defaults, tone_icons, profile_icons, mono_filter, boot_arm). `check.py fast`
-  passes; full not run (owner: fast only; no camera build planned).
-- **Ghidra** not set up in this container. **Next:** WB Compensation row; "*" changed marks; H/S/L bar under the wheel;
-  GPU probe g1 only when the owner says.
+- **WB Compensation row** (`9f2e101`, `eeb0646`; emulator only): the tenth, last Color Profile row (5375 a fourth time,
+  OM's WB± icon `0x3109`). OK or a dial on it opens OM's WB grid editor (state `0x408`), MENU comes back to Picture
+  Mode, OK leaves as OM's; the shift is per Color Profile through `wb.s`. OM's state actions for `0x418` / `0x408`
+  (slots `0x61234410` / `0x61234370`) go through `act_pm` / `act_rev` (`.ext6`) to the card block's `wbrow.s`; without
+  the block OM's run. Room came from loops in `pages_armed` / `pages_off` (a move of the page code to the block was
+  reverted: it hid the pages without the block). `tests/run_wb_row.py`.
+  [Note](research/OM5II-WB-COMP-ROW-2026-11-28.md). Room now: `.ext6` 7, `.ext5` 8, `.ext2c` 0, `.ext2b` 7 bytes.
+- Batch (OM-Emu): all 13 baseline runners pass (12 on `9f2e101`; `run_emulator --stock` on `eeb0646` after its
+  row-return cases took one more `down`); `run_wb_row` 11/11 on `0efbf9c`. `check.py fast` passes (55 tests, 3 skips);
+  full not run (owner: fast only; no camera build planned).
+- **Ghidra** set up in this container (full analysis, `generated/ghidra/`). **Next:** "*" changed marks; H/S/L bar under
+  the wheel; a grid preview / value text on the WB row; GPU probe g1 only when the owner says.
 - Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
 
 ## Look defaults (merged, PR #14; emulator only)
