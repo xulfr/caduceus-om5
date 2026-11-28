@@ -121,7 +121,7 @@ wa_out:
 .balign 2
 wb_open:                        /* as OM's WB screen (0x60ed5a15): OK pressed, the main and sub dials */
  .hword 0x900c, 0x9032, 0x9031, 0
-wb_eat:                         /* the tone editor's own: INFO, Delete, OK held (Reset), OK released */
+wb_eat:                         /* the tone editor's own: INFO, Delete; OK held / released (after OK pressed opened the grid they reach it) */
  .hword 0x9014, 0x9015, 0x9016, 0xf802, 0x900d, 0
 wb_from_pm:                     /* 1 while the grid editor runs from Picture Mode */
  .byte 0

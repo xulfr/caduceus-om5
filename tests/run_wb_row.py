@@ -5,7 +5,7 @@
 
 The row is the last of the Color Profile list (OM's WB+- icon). On it OK or a dial opens OM's WB grid editor
 (state 0x408), MENU there comes back to Picture Mode (0x418), OK leaves as OM's does; INFO, Delete and OK held do
-nothing there. The shift is stored per Color Profile (wb.s): a profile with a record keeps its own. OM's own route
+nothing there (OK held opens the grid, whose Reset it then is). The shift is stored per Color Profile (wb.s): a profile with a record keeps its own. OM's own route
 (Super Control Panel -> WB -> grid) still goes back to the WB screen (0x417). Without CADUCEUS.BIN the row is listed
 but OK does not open the grid. Emulator only; one session at a time.
 """
@@ -36,7 +36,10 @@ CASES = [
     ('per-profile', CP1_WITH_CP2 + WB + 'ok main+1 main+1 sub+1 menu right', True, PM, dict(pm=55, ab=0, gm=0), None),
     ('per-profile-back', CP1_WITH_CP2 + WB + 'ok main+1 main+1 sub+1 menu right left', True, PM,
      dict(pm=54, ab=-1, gm=2), None),
-    ('keys-inert', CP1 + WB + 'info delete hold:ok', True, PM, dict(ab=0, gm=0, tone=[0, 0, 0]), None),
+    ('keys-inert', CP1 + WB + 'info delete', True, PM, dict(ab=0, gm=0, tone=[0, 0, 0]), None),
+    # OK held presses OK first, which opens the grid (as on OM's WB screen); the hold is then the grid's Reset
+    ('hold-ok-resets-in-grid', CP1 + WB + 'ok sub+1 main+1 menu hold:ok', True, REV, dict(ab=0, gm=0, tone=[0, 0, 0]),
+     None),
     ('scp-route-unchanged', 's1 ok right ok down down main+1 menu', True, WBS, dict(), None),
     ('no-block', CP1 + WB + 'ok', False, None, dict(), 'not-grid'),
 ]
