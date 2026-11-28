@@ -38,7 +38,7 @@ CASES = [
      dict(pm=54, ab=-1, gm=2), None),
     ('keys-inert', CP1 + WB + 'info delete', True, PM, dict(ab=0, gm=0, tone=[0, 0, 0]), None),
     # OK held presses OK first, which opens the grid (as on OM's WB screen); the hold is then the grid's Reset
-    ('hold-ok-resets-in-grid', CP1 + WB + 'ok sub+1 main+1 menu hold:ok', True, REV, dict(ab=0, gm=0, tone=[0, 0, 0]),
+    ('hold-ok-resets-in-grid', CP1 + WB + 'ok sub+1 main+1 menu ' + WB + 'hold:ok', True, REV, dict(ab=0, gm=0, tone=[0, 0, 0]),
      None),
     ('scp-route-unchanged', 's1 ok right ok down down main+1 menu', True, WBS, dict(), None),
     ('no-block', CP1 + WB + 'ok', False, None, dict(), 'not-grid'),
