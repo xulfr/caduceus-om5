@@ -13,8 +13,12 @@ ST_RL = 1543                    /* u8: 1 while the RGB row had the focus at the 
 
 .section .text,"ax"
 
-/* d0 = 1 when the Picture Mode panel's focused row is the RGB row (hsl.s st_split's test at index RGB_ROW; only
- * Color Profile 1..3 have that list). call rgb_row,[],4 */
+/* d0 = which of our tone-editor rows has the focus: 1 the RGB row (list index RGB_ROW), 2 the Mix row (MIX_ROW),
+ * 0 none. The Picture Mode panel ((scr_obj)->+4) keeps its row list object at +4440, whose method +4 gives the focused
+ * list index (OM's column builder 0x60e4a0dc..0x60e4a0f3 asks it the same way; the per-row state bytes at +1068 are
+ * per shown slot, and nine rows page). Monochrome lists have other items there; callers check the profile.
+ * call rgb_row,[],4 */
+MIX_ROW = 5
 rgb_row:
  mov (scr_obj),a0
  cmp 0,a0
@@ -22,15 +26,31 @@ rgb_row:
  mov (4,a0),a0
  cmp 0,a0
  beq rr_no
- movbu (1068+RGB_ROW,a0),d0
- add -3,d0
- cmp 2,d0
- bcc rr_no
+ mov (4440,a0),a0
+ cmp 0,a0
+ beq rr_no
+ mov (a0),a1
+ mov (4,a1),a1
+ calls (a1)
+ exthu d0
+ cmp RGB_ROW,d0
+ beq rr_rgb
+ cmp MIX_ROW,d0
+ bne rr_no
+ mov 2,d0
+ ret [],4
+rr_rgb:
  mov 1,d0
  ret [],4
 rr_no:
  clr d0
  ret [],4
+
+/* The cells the UI edits: the R / G / B curves of Color Profile 1..3 (rgb.s), then their colour mixes (mix.s);
+ * pseudo id cell 15 is the Mix row's Mid page, which edits nothing. */
+.balign 2
+ui_cells:
+ .hword 985, 986, 987, 1030, 1031, 1032, 1002, 1006, 1010, 1015, 1050, 1054
 
 /* d0 = 0..2 Color Profile p, or 3 and above none. call rgb_prof,[],4 */
 rgb_prof:
@@ -44,9 +64,6 @@ rgb_prof:
  * (Sh) become 0x8000 | (3p + channel) << 4 | point; anything else goes to tone_alias. */
 .global rgb_alias_b
 rgb_alias_b:
- call rgb_row,[],4
- cmp 0,d0
- beq ral_tone
  call st_ptr,[],8
  cmp 0,a0
  beq ral_tone
@@ -57,11 +74,18 @@ rgb_alias_b:
  mov d0,d3
  add d0,d0
  add d0,d3                       /* 3p */
+ call rgb_row,[],4               /* last call: a1 keeps the row's kind */
+ cmp 0,d0
+ beq ral_tone
+ mov d0,a1
  mov d2,d0
  sub d3,d0
  add -976,d0                     /* k: 0 Hi, 1 Mid, 2 Sh */
  cmp 3,d0
  bcc ral_tone
+ mov a1,d1
+ cmp 2,d1
+ beq ral_mix
  movbu (ST_TM,a3),d1
  cmp 0,d1
  beq ral_k
@@ -79,6 +103,32 @@ ral_ch:
  or d1,d0
  or 0x8000,d0
  ret [d2,d3],12
+/* the Mix row: Hi -> colour c's hue (value 2c), Sh -> its strength (2c + 1) of cell 9 + p; Mid -> cell 15 */
+ral_mix:
+ cmp 1,d0
+ beq ral_none
+ mov d0,d1                       /* 0 Hi, 2 Sh -> 0, 1 */
+ lsr 1,d1
+ movbu (ST_CH,a3),d0
+ cmp 3,d0
+ bcs ral_mc
+ clr d0
+ral_mc:
+ add d0,d0
+ add d1,d0                       /* the value */
+ mov d3,d1                       /* 3p -> 9 + p */
+ mov 0x5556,a0
+ mov a0,d2
+ mul d2,d1
+ lsr 16,d1
+ add 9,d1
+ asl 4,d1
+ or d1,d0
+ or 0x8000,d0
+ ret [d2,d3],12
+ral_none:
+ mov 0x80ff,d0
+ ret [d2,d3],12
 ral_tone:
  mov d2,d0
  jmp tone_alias
@@ -95,7 +145,7 @@ rgb_cell:
  lsr 4,d0
  and 15,d0
  add d0,d0
- mov rgb_ids,a1
+ mov ui_cells,a1
  movhu (d0,a1),d0
  ret [],4
 
@@ -103,6 +153,10 @@ rgb_cell:
  * without the tag. */
 .global rgb_rd_b
 rgb_rd_b:
+ mov a0,d0
+ and 0xf0,d0
+ cmp 0xf0,d0
+ beq rrd_zero
  call rgb_cell,[],4
  mov d1,d2
  call wc_get,[],4
@@ -128,6 +182,19 @@ rrd_out:
  * OM's writer (wb.s then refreshes the profile, so the tables follow), d0 its result. */
 .global rgb_wr_b
 rgb_wr_b:
+ mov a0,d0
+ and 0xf0,d0
+ cmp 0xf0,d0
+ beq rwr_none
+ call rgb_wr2,[d2,d3,a2,a3],32
+ ret [d2,d3,a2,a3],20
+rwr_none:
+ mov 1,d0
+ ret [d2,d3,a2,a3],20
+/* rgb_wr_b's work in a frame with room: a0 = pseudo id, d3 = value; (4,sp) the pseudo id, (8,sp) the writer's
+ * result. call rgb_wr2,[d2,d3,a2,a3],32 */
+rgb_wr2:
+ mov a0,(4,sp)                   /* the pseudo id */
  cmp -7,d3
  bge rwr_lo
  mov -7,d3
@@ -158,7 +225,25 @@ rwr_have:
  mov a2,d0
  mov 1,a0
  call stock_ui_write,[d2,d3,a2,a3],20
- ret [d2,d3,a2,a3],20
+ mov d0,(8,sp)
+ mov (4,sp),d0                   /* a mix cell (9 + p): rebuild that profile's matrix now */
+ lsr 4,d0
+ and 15,d0
+ add -9,d0
+ cmp 3,d0
+ bcc rwr_out
+ mov d0,d3
+ call st_ptr,[],8
+ cmp 0,a0
+ beq rwr_out
+ mov a0,a3
+ call rgb_prof,[],4
+ cmp d3,d0
+ bne rwr_out
+ call mix_refresh_b,[d2,d3,a2,a3],48
+rwr_out:
+ mov (8,sp),d0
+ ret [d2,d3,a2,a3],32
 
 /* The tone editors' INFO, before tone_info (hsl.s rgb_info_w; entered by calls): on the RGB row, INFO from Bl/Wh
  * steps the channel R -> G -> B -> R; tone_info then takes the page back to Hi/Sh. */
@@ -166,19 +251,42 @@ rwr_have:
 rgb_info_b:
  movm [d2,d3,a2,a3],(sp)
  add -8,sp                       /* a call writes its return address at (0,sp) */
+ clr d3                          /* 0: OM's INFO goes on (tone_info) */
  call rgb_row,[],4
  cmp 0,d0
  beq rin_out
+ mov d0,d2
  call st_ptr,[],8
  cmp 0,a0
  beq rin_out
  mov a0,a3
- movbu (ST_TM,a3),d0
- cmp 0,d0
- beq rin_out
  call rgb_prof,[],4
  cmp 3,d0
  bcc rin_out
+ cmp 2,d2
+ beq rin_mix
+ movbu (ST_TM,a3),d0             /* the RGB row: the next channel when INFO leaves Bl/Wh */
+ cmp 0,d0
+ beq rin_out
+ call rin_step,[],4
+ bra rin_out
+rin_mix:                         /* the Mix row: INFO steps the colour on Hi/Sh (a2 = the editor, rgb_info_w) */
+ movhu (122,a2),d0
+ cmp 0,d0
+ bne rin_out
+ movbu (ST_TM,a3),d0
+ cmp 0,d0
+ bne rin_out
+ call rin_step,[],4
+ call tone_refresh,[d2,d3,a2,a3],24
+ mov 1,d3
+rin_out:
+ mov d3,d0
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
+ rets
+/* a3 = P: ST_CH 0 -> 1 -> 2 -> 0. call rin_step,[],4 */
+rin_step:
  movbu (ST_CH,a3),d0
  inc d0
  cmp 3,d0
@@ -186,10 +294,7 @@ rgb_info_b:
  clr d0
 rin_set:
  movbu d0,(ST_CH,a3)
-rin_out:
- add 8,sp
- movm (sp),[d2,d3,a2,a3]
- rets
+ ret [],4
 
 /* hsl.s tone_labels' tail (a2 = the tone view, after OM's labels and ours). When the focus moves between the tone
  * and RGB rows the editor stays, holding the other row's values: re-read them (tone_refresh, which reads through
@@ -201,7 +306,7 @@ rgb_lbl_b:
  cmp 0,a0
  beq rlb_out
  mov a0,a3
- call rgb_row,[],4
+ call rgb_row,[],4                /* 0 / 1 RGB / 2 Mix */
  mov d0,d3
  movbu (ST_RL,a3),d0
  cmp d0,d3
@@ -294,6 +399,7 @@ rgb_gvals:
  call rgb_row,[],4
  cmp 0,d0
  beq rgv_out
+ mov d0,(20,sp)                  /* the row's kind */
  call rgb_prof,[],4
  cmp 3,d0
  bcc rgv_out
@@ -312,6 +418,17 @@ rgv_ch:
  add d0,d2
  asl 4,d2
  or 0x8000,d2                    /* pseudo id of point 0 */
+ mov (20,sp),d0
+ cmp 2,d0
+ bne rgv_rgb
+ clr d0                          /* the Mix row: a straight line, and the colour's name */
+ mov d0,(44,a3)
+ mov d0,(8,a3)
+ mov d0,(12,a3)
+ mov d0,(16,a3)
+ mov d0,(48,a3)
+ bra rgv_name
+rgv_rgb:
  mov d2,(12,sp)                  /* pseudo id */
  clr d0
  mov d0,(16,sp)                  /* point */
@@ -332,6 +449,7 @@ rgv_pt:
  mov d0,(16,sp)
  cmp 5,d0
  bcs rgv_pt
+rgv_name:
  mov (4,sp),d0                   /* "Red" / "Green" / "Blue" */
  mov d0,d1
  asl 3,d0

@@ -3083,9 +3083,10 @@ wc_out:
  * row, as on the OM-3 v0.41. Both rows open OM's colour editor; P+0 picks what
  * it edits: 0..2 Saturation / Hue / Lightness on the wheel row, 3 / 5 Shadow /
  * Highlight tint on the Split toning row (tint_read / tint_write, unchanged). */
-CP_ROWS = 8
+CP_ROWS = 9
 SPLIT_ROW = 2                    /* the list index of the Split toning row */
 RGB_ROW = 4                      /* the list index of the RGB curves row (the tone editor a second time) */
+MIX_ROW = 5                      /* the list index of the Color Mix row (the tone editor a third time) */
 
 /* d0 = 1 when the Picture Mode panel's focused row is the Split toning row:
  * the panel ((scr_obj)->+4) keeps a state byte per row at +1068 + index:
@@ -3201,8 +3202,8 @@ row_match:
  cmp 5374,d2
  beq rm_no
 rm_rgb:
- cmp RGB_ROW,d1                  /* and the tone row's item at the RGB row's index */
- bne rm_yes
+ cmp RGB_ROW,d1                  /* and the tone row's item at the RGB / Mix rows' indices */
+ bcs rm_yes
  cmp 5375,d2
  beq rm_no
 rm_yes:
@@ -3274,7 +3275,7 @@ ts_le:
  ret [],4
 .balign 4
 cp_rows:
- .long 111, 5374, 5374, 5375, 5375, 5376, 7, 8
+ .long 111, 5374, 5374, 5375, 5375, 5375, 5376, 7, 8
 
 .section .ext5,"ax"
 /* The Split toning pages: the strength 0..10 of the colour under the cursor,
@@ -3522,28 +3523,6 @@ rgb_alias:
 rga_tone:
  jmp tone_alias
 
-/* call rd_get,[],4 / call wr_set,[d2,d3,a2,a3],20: OM's getter / writer, or for
- * a pseudo id (only the block makes them, so it is loaded) its point. */
-rd_get:
- cmp 0x8000,d0
- bcs rdg_stock
- mov 28,d1
- bra cb_go
-rdg_stock:
- jmp stock_get
-wr_set:
- cmp 0x8000,d0
- bcs wrs_stock
- mov 32,d1
- bra cb_go
-wrs_stock:
- jmp stock_ui_write
-/* d0 = pseudo id, d1 = entry: into the block with a0 = the pseudo id. */
-cb_go:
- mov d0,a0
- call cb_find,[],12
- jmp (a1)
-
 /* tone_labels' tail (a2 = view). call rgb_lbl,[d2,d3,a2,a3],24 */
 rgb_lbl:
  mov 36,d1
@@ -3567,6 +3546,8 @@ rgb_info_w:
  cmp 0,a1
  beq riw_go
  calls (a1)
+ cmp 1,d0                        /* 1: the block took the key (the Mix row's colour) */
+ beq riw_eat
 riw_go:
  mov a2,a0
  mov d2,d0
@@ -3574,6 +3555,10 @@ riw_go:
  add 8,sp
  movm (sp),[d2,d3,a2,a3]
  jmp tone_info
+riw_eat:
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
+ rets
 
 /* The Picture Mode column draws each row through the item's slot in 0x611b7b28;
  * items 5374 and 5375 come here (d3 = the item; the loop's frame: (24,sp) the
@@ -3584,6 +3569,7 @@ riw_go:
  * "Color" and the value text), 5375 0x60e4a41a (the tone-shape icon). */
 IMG_SPLIT = 0x3e84
 IMG_RGB = 0x3e86
+IMG_MIX = 0x3e87
 col_icon:
  mov (24,sp),d0
  cmp 5375,d3
@@ -3597,7 +3583,12 @@ ci_stock:
 ci_tone:
  cmp RGB_ROW,d0
  beq ci_rgb
+ cmp MIX_ROW,d0
+ beq ci_mix
  jmp col_icon_tone
+ci_mix:
+ mov mix_icon,a1
+ bra ci_set
 ci_rgb:
  mov rgb_icon,a1
 ci_set:
@@ -3615,13 +3606,19 @@ ci_set:
  mov 1,d0                        /* image only */
  movhu d0,(6,a2)
  jmp col_next
+
+.section .ext3,"a"
 .balign 4
-split_icon:
+split_icon:                      /* col_icon's image descriptors */
  .short 3, IMG_SPLIT
  .long 0x611b42ac
 rgb_icon:
  .short 3, IMG_RGB
  .long 0x611b42ac
+mix_icon:
+ .short 3, IMG_MIX
+ .long 0x611b42ac
+.section .ext5,"ax"
 
 /* ---- Color Mix (roadmap phase 4, 2026-11-28, emulator only) ----
  * The colour builder 0x603e8fba (section 2; d3 = the job context, S = its +12)
@@ -3662,3 +3659,28 @@ mix_refresh:
  jmp (a1)
 mxr_none:
  ret [d2,d3,a2,a3],48
+
+.section .ext10,"ax"
+/* call rd_get,[],4 / call wr_set,[d2,d3,a2,a3],20: OM's getter / writer, or for
+ * a pseudo id (only the block makes them, so it is loaded) its point. */
+rd_get:
+ cmp 0x8000,d0
+ bcs rdg_stock
+ mov 28,d1
+ bra cb_go
+rdg_stock:
+ jmp stock_get
+.section .ext5,"ax"
+wr_set:
+ cmp 0x8000,d0
+ bcs wrs_stock
+ mov 32,d1
+ bra cb_go
+wrs_stock:
+ jmp stock_ui_write
+/* d0 = pseudo id, d1 = entry: into the block with a0 = the pseudo id. */
+cb_go:
+ mov d0,a0
+ call cb_find,[],12
+ jmp (a1)
+
