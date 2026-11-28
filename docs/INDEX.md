@@ -40,6 +40,10 @@ the current state of the repository.
 
 - [Shared Caduceus Control Panel for the OM-5 (issue #4)](../research/SHARED-CONTROL-PANEL-2026-11-18.md)
 
+## Tooling
+
+- [Ghidra static analysis and the persistent analysis cache](../tools/ghidra/README.md)
+
 ## Testing and safety
 
 - [Existing test documentation](../tests/README.md)

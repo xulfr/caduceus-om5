@@ -57,6 +57,7 @@ def main(argv=None):
     parser.add_argument('--java-home', type=Path)
     parser.add_argument('--project-dir', type=Path, default=ROOT / 'generated/ghidra/projects')
     parser.add_argument('--batch', type=Path)
+    parser.add_argument('--no-cache', action='store_true', help='do not restore a missing project from the cache')
     parser.add_argument('script', nargs='?', choices=QUERIES)
     parser.add_argument('arguments', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
@@ -68,6 +69,12 @@ def main(argv=None):
             jobs = jobs_from_data(json.loads(args.batch.read_text(encoding='utf-8')))
         else:
             jobs = jobs_from_data([{'script': args.script, 'args': args.arguments}])
+        default_project = args.project_dir.resolve() == (ROOT / 'generated/ghidra/projects').resolve()
+        if default_project and not args.no_cache and not (args.project_dir / 'E148-1100.gpr').is_file():
+            # Restore the analysed project from the private cache (cache.py logs to stderr only).
+            import cache
+            if cache.main(['--target', 'E148-1100', 'restore']):
+                raise ValueError('no project, and cache restore failed; run: python3 tools/ghidra/cache.py ensure')
         command = command_for(args.ghidra.resolve(), args.project_dir.resolve(), jobs,
                               args.project_dir.resolve().parent / 'immediates.idx')
         if not Path(command[0]).is_file() or not (args.project_dir / 'E148-1100.gpr').is_file():

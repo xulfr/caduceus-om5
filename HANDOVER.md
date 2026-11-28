@@ -74,7 +74,8 @@
 - At `c3bc45c` the linker leaves 15 bytes in ext2 before the WB gate, 16 in ext7, and 18 in ext8 before the WB helper.
   The build also uses the FF tails of sections 3 and 9. The 15 new descriptors are built in the heap at arming.
 - Clarity is blocked on the Soft Focus weight getter. Free space is nearly gone (see [the plan](docs/V0.2.0-PLAN.md)).
-- Ghidra is not set up in the current container; rebuild per tools/ghidra/README.md (about 15 minutes). OM-Emu
+- Ghidra: `python3 tools/ghidra/cache.py ensure` restores the analysed E148 1.1 project from the private cache
+  `xulfr/caduceus-ghidra-cache` in about 1 minute ([workflow](tools/ghidra/README.md#persistent-analysis-cache-use-this-first)). OM-Emu
   `xulfr/om-emu` branch `fix/e148-ipi-stride` (`bdb3347`) and binutils 2.42 rebuild as in docs/OM5_PREALPHA.md.
 - Codex's Ghidra tooling and findings are merged from main
   ([findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md)). The stock reset, init and custom-mode copy lists
