@@ -125,8 +125,9 @@
   slider dot still uses the 5-step knob scale. `tests/run_sharpness.py` written, **not yet run**. `wheel_swatch`
   moved into the card block for room.
 - **Ghidra** is set up in this container under `generated/` (lost with it; `generated/ghidra_setup.sh` redoes it).
-- Batch on `d4a596a` (`generated/tD`): page graphics, wheel keys, bw_tint, colour mix, profile rows pass; the rest
-  unfinished at hand-over. `check.py full` not run (owner: fast only for now; no camera build planned).
+- Batch on `d4a596a`: 10 of 11 runners pass (page graphics, wheel keys, bw_tint, colour mix, profile rows,
+  look defaults, tone icons, profile icons, mono filter, boot arm). **`run_emulator` case `unarmed-delete` FAILS**
+  (not yet investigated; check whether it also fails before the RGB / Mix rows, e.g. on `32fef09`). `check.py full` not run (owner: fast only for now; no camera build planned).
 - Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
 
 ## Look defaults (merged, PR #14; emulator only)
