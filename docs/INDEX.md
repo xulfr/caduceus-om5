@@ -37,6 +37,7 @@
 - [Code from the card: OM5MOD/CADUCEUS.BIN, the page graphics (v0.2.0-dev)](../research/OM5II-CARD-BLOCK-2026-11-27.md)
 - [Bird detection AF on the OM-5 Mark II: feasibility (research, no build)](../research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md)
 - [More room: card code (OM-3 style), section growth (OM-3 GX probes), OMKit; what a full OM-3 port needs](../research/OM5II-CARD-CODE-OPTIONS-2026-11-27.md)
+- [Room and gotchas from nsud-dev's notes: section-1 end `0x600463c7`, 4 KB gap, state on the heap, RAM `0x617..0x619c`](../research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)
 
 The archive contains historical findings, not necessarily
 the current state of the repository.

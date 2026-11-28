@@ -141,6 +141,11 @@
 - Batch (OM-Emu): all 13 baseline runners pass (12 on `9f2e101`; `run_emulator --stock` on `eeb0646` after its
   row-return cases took one more `down`); `run_wb_row` 11/11 on `0efbf9c`. `check.py fast` passes (55 tests, 3 skips);
   full not run (owner: fast only; no camera build planned).
+- **Other project's notes** (nsud-dev, 2026-11-28): the WB row's flag moved from the card block to the heap (P+18,
+  `52aded2`; "keep patch state out of program memory"). E148's section-1 end immediate is at `0x600463c7`
+  (`0x60241000`; 8 KB of 0xFF follow); a raise would need a camera probe and a 4 KB gap. RAM `0x617..0x619c` is
+  referenced statically on E148 (unlike the E-M5 III); OM-Emu saw no access.
+  [Note](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md).
 - **Ghidra** set up in this container (full analysis, `generated/ghidra/`). **Next:** "*" changed marks; H/S/L bar under
   the wheel; a grid preview / value text on the WB row; GPU probe g1 only when the owner says.
 - Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
