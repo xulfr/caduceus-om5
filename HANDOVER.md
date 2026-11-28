@@ -119,15 +119,23 @@
 - **Color Mix** (`5bb4e1f`, `d4a596a`): engine at the matrix build (`mix_hook` `0x603e8ff3` → card block `mix.s`, OM-3
   model, OM's own multiply / normalise), cells 1015 / 1050 / 1054; row = tone editor a third time (9 rows; main dial
   strength, sub dial hue, INFO R → G → B). `run_colour_mix` 5/5, `run_rgb_row` 14/14. Labels still say Sh / Hi.
-- **Sharpness −5..+2** (last commit, WIP): descriptors 904–906 take −5..+2; −5 reaches the stills (key `0x8119`) and
-  is the detail gain's "off" (Ghidra: `FUN_603e39a6`, index clamps 0..10; [trace note](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)).
-  Labels −3..−5 show (lookups `0x60e4b02c` / `0x60e4b09d` → 11-step tables on Colour Profiles via P's `ST_P`); the
-  slider dot still uses the 5-step knob scale. `tests/run_sharpness.py` written, **not yet run**. `wheel_swatch`
-  moved into the card block for room.
-- **Ghidra** is set up in this container under `generated/` (lost with it; `generated/ghidra_setup.sh` redoes it).
-- Batch on `d4a596a`: 10 of 11 runners pass (page graphics, wheel keys, bw_tint, colour mix, profile rows,
-  look defaults, tone icons, profile icons, mono filter, boot arm). **`run_emulator` case `unarmed-delete` FAILS**
-  (not yet investigated; check whether it also fails before the RGB / Mix rows, e.g. on `32fef09`). `check.py full` not run (owner: fast only for now; no camera build planned).
+- **Sharpness −5..+2** (`191d08e`, `ab06733`): descriptors 904–906 take −5..+2; −5 reaches the stills (key `0x8119`)
+  and is the detail gain's "off" (Ghidra: `FUN_603e39a6`; [trace note](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)).
+  Labels via the 11-step tables (`0x60e4b02c` / `0x60e4b09d`); the slider dot (hook `0x60e4aa91`, OM's 5-step multiply
+  `udf00 125` → card block `sharp_knob_b`) steps 50 px on a Color Profile, −5 at the bar's left end. `run_sharpness` 4/4
+  (values, key, dot x).
+- **RGB / Mix labels** (`1f154e3`): Mix titles "Str" / "Hue" (OM's Sh / Hi blanked), hint "<next colour> [INFO]" (Red /
+  Grn / Blue: "Green" overflows IMG_HINT's 62 px); RGB Bl/Wh hint names the next channel. Card block only (`rgb_text`
+  in place of gfx_tone's `tone_text` call, `rlb_hint`).
+- **Sections 9 / 10 armed-only again** (`42f50dc`): `run_emulator unarmed-delete` failed because `rd_get` (ui_read),
+  `view_upd` (colour view handler) and `cb_find` sat in section 10 and the Sharpness hooks in section 9, all reachable
+  before arming / with OK held. Moved (cb_find → `.ext2b`, see the commit); the unarmed case now swaps ext9 too.
+  Room: `.ext3` 0, `.ext10` 7, `.ext2b` 7, `.ext5` 28, `.ext9` 41 bytes. New code → card block, stubs pre-arm-safe.
+- Batch on `42f50dc` (OM-Emu): all 13 runners pass (sharpness, rgb_row, colour_mix, page_graphics, wheel_keys, bw_tint,
+  profile_rows, run_emulator --stock, look_defaults, tone_icons, profile_icons, mono_filter, boot_arm). `check.py fast`
+  passes; full not run (owner: fast only; no camera build planned).
+- **Ghidra** not set up in this container. **Next:** WB Compensation row; "*" changed marks; H/S/L bar under the wheel;
+  GPU probe g1 only when the owner says.
 - Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
 
 ## Look defaults (merged, PR #14; emulator only)
