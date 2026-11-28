@@ -426,11 +426,11 @@ rgb_text:
  add -3,d0
  cmp 3,d0
  bcc rt_tone
- mov d0,d1                       /* 12 bytes a name (rgv_names) */
+ mov d0,d1                       /* 12 bytes a name (hint_names) */
  add d0,d0
  add d1,d0
  asl2 d0
- mov rgv_names,a1
+ mov hint_names,a1
  add d0,a1
  mov 290,d0                      /* as tone_text: IMG_HINT's blank 62 px start at 296 */
  mov 426,d1
@@ -452,7 +452,7 @@ rt_titles:
  mov 46,d2
  call tx_draw,[d2,d3,a2,a3],44
  mov text_hue,a1
- mov 606,d0
+ mov 600,d0
  mov 84,d1
  mov 46,d2
  call tx_draw,[d2,d3,a2,a3],44
@@ -463,6 +463,10 @@ text_str:
  .short 'S','t','r',0
 text_hue:
  .short 'H','u','e',0
+hint_names:                      /* IMG_HINT's blank part is 62 px: "Green" is 70 */
+ .short 'R','e','d',0,0,0
+ .short 'G','r','n',0,0,0
+ .short 'B','l','u','e',0,0
 
 /* a2 = view, d0 = tone id, d1 = the sign label's offset (the digit's follows): the value ui_read gives, with OM's
  * image indices (sign 0 for 0, 1 for +, 2 for -; digit |v|), as hsl.s tl_val. call rlb_val,[d2,d3],16 */
