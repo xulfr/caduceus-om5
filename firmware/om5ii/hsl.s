@@ -3699,3 +3699,30 @@ sg_zero:
 sg_back:
  mov d2,a0
  jmp (a0)
+
+/* The Sharpness slider's dot (knob x). The knob function (0x60e4a9d0..) takes
+ * the 5-step scale here, 0x60e4aa91: mov (8,sp),a0; mov a2,d0; udf00 125,d0
+ * (d0 *= 125); add d0,d2 (d2 = the knob's x, a2 the value, a3 the minimum).
+ * Its 11-step branch (62 px a step) needs panel+256 == 1, not set on this
+ * panel, so on a Color Profile -3..-5 left the bar. The card block's
+ * sharp_knob_b scales Sharpness on a Color Profile by 50 (-5..+5 over the same
+ * bar) and makes -5 the bar's left end. The function's own frame has locals
+ * and it calls, so the call here only uses its (0,sp). */
+.section .sharp_knob_hook,"ax"
+ jmp sharp_knob
+ nop
+ nop
+ nop
+.section .ext9,"ax"
+sharp_knob:
+ mov 60,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq sk_stock
+ jmp (a1)
+sk_stock:                        /* no block: OM's 5-step scale */
+ mov a2,d0
+ .byte 0xf9,0x00,0x7d            /* udf00 125,d0 */
+ add d0,d2
+ mov (8,sp),a0
+ jmp sharp_knob_back

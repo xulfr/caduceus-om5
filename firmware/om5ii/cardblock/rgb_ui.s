@@ -10,6 +10,7 @@ RGB_ROW = 4
 ST_TM = 1178                    /* hsl.s: 1 = the tone page's Black / White state */
 ST_CH = 1542                    /* u8: the RGB row's channel, 0 R, 1 G, 2 B */
 ST_RL = 1543                    /* u8: 1 while the RGB row had the focus at the last tone-page layout */
+ST_P = 1541                     /* hsl.s: the refresh's profile, 3.. none (sharp_knob_b) */
 
 .section .text,"ax"
 
@@ -607,3 +608,34 @@ ws_box:
  call gfx_bar,[d2,d3,a2,a3],28
  ret [d2,d3,a2,a3],28
 
+
+/* ---- The Sharpness slider's dot on a Color Profile (hsl.s sharp_knob, 2026-11-28, emulator only) ----
+ * By jmp in the knob function's frame (0x60e4a9d0..; locals at 4..20, its calls use (0,sp)), in place of its 5-step
+ * x: a2 = the value, a3 = the minimum, d2 = the knob's base x, (12,sp) -> the row's item, (8,sp) the widget data.
+ * OM's 5-step scale is 125 px a step (-2..+2 fill the bar). Sharpness on a Color Profile goes -5..+2 (hsl.s
+ * sharp_values), so it gets 50 px a step: -5..+5 over the same bar, as the 11-step labels (sharp_go), and -5 is the
+ * bar's left end (the "-" mark dims there). Back at sharp_knob_back with a0 = (8,sp). */
+.global sharp_knob_b
+sharp_knob_b:
+ mov (12,sp),a0
+ movhu (a0),d0
+ cmp 7,d0                        /* Sharpness */
+ bne sk_five
+ call st_ptr,[],8                /* P, or 0 */
+ cmp 0,a0
+ beq sk_five
+ movbu (ST_P,a0),d0              /* the profile of the last refresh (mix_refresh_b), 3.. none */
+ cmp 3,d0
+ bcc sk_five
+ mov -5,d0
+ mov d0,a3
+ mov a2,d0
+ .byte 0xf9,0x00,0x32            /* udf00 50,d0: d0 *= 50 */
+ bra sk_add
+sk_five:
+ mov a2,d0
+ .byte 0xf9,0x00,0x7d            /* udf00 125,d0: OM's own */
+sk_add:
+ add d0,d2
+ mov (8,sp),a0
+ jmp sharp_knob_back

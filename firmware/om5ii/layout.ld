@@ -57,6 +57,7 @@ SECTIONS {
  .sharp_d3 0x605122f4 : { *(.sharp_d3) }
  .sharp_style_hook 0x60e4b02c : { *(.sharp_style_hook) }
  .sharp_label_hook 0x60e4b09d : { *(.sharp_label_hook) }
+ .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
 }
 screen_forward = 0x60ed5c18;
 stock_delete_action = 0x60ed6476;
@@ -89,6 +90,7 @@ knob_shading = 0x60e4aa19;      /* slider knob: Shading's case (effective 1016, 
 knob_none = 0x60e4aa37;
 cell_back = 0x60e4a37f;         /* panel row handler after mov 1016,d0; calls (a2) */
 knob_store = 0x60e4aa35;        /* slider knob: store max d0 at (4,sp), min in a3 */
+sharp_knob_back = 0x60e4aa99;  /* slider knob: after the 5-step x (mov (8,sp),a0 done; hsl.s sharp_knob) */
 settings_obj = 0x608eedd3;      /* -> a0 = settings object (vtable +8: value getter) */
 bw_style_back = 0x60e4b031;     /* slider style lookup after its first 5 bytes */
 bw_label_back = 0x60e4b0a2;     /* slider value-label lookup after its first 5 bytes */        /* resolver: d0 = setting -> slider row (Sharpness / Contrast path) */

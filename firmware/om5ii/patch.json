@@ -12,9 +12,9 @@
       "cpu_base": "0x60021020",
       "image_transform": "olycompress",
       "stored_before_sha256": "f9c6b0bb37675a2b031ccf09292796ab5793994b8ce2053dcfd7f9fe68035cd8",
-      "stored_after_sha256": "f794bc72af431906d194d38aa4beff398b4ead1a4a38d66193d31e14888a2854",
+      "stored_after_sha256": "c2b089edbc9d1bfe7c8ea8a9930cc4ce84cdea5d574c3d235eaf4a6e7b4e7ee2",
       "before_sha256": "7ae7d4c60990cc859c070e0ceb6cbe612f9c5b260713f2f1256e51d137851c61",
-      "after_sha256": "4e94529495e719e906c107d9bfc7af60d1ea68bc82be1e1a70f3430141c56541",
+      "after_sha256": "f5c843930f5bab0f98e3b53798b42ef5d395df5b6c079a42256f3f57e75ecf2a",
       "repack": "split",
       "stream_length": "stock-page"
     },
@@ -90,7 +90,8 @@
         "sharp_d2": "0x605122e0",
         "sharp_d3": "0x605122f4",
         "sharp_style_hook": "0x60e4b02c",
-        "sharp_label_hook": "0x60e4b09d"
+        "sharp_label_hook": "0x60e4b09d",
+        "sharp_knob_hook": "0x60e4aa91"
       }
     },
     {
@@ -954,9 +955,9 @@
       "component": "0x100",
       "name": "ext9",
       "address": "0x615ee5c8",
-      "bytes": 513,
-      "before_sha256": "ea032debaa72c17dae01588597abe1bf263f08612fe41bd4a599e6b3480f0bec",
-      "after_sha256": "cd3215d2d5cd22477e9dcfb61ccb36d57107aa38ee736c558c88f05ba7f025d7"
+      "bytes": 541,
+      "before_sha256": "32b29da12e2539914b88e1a5c98ccdf7527493764bb1f52517bb1284236c9e4d",
+      "after_sha256": "a7991ecbd2480c40cde34f8af43a95c07cced03976d6771969936d5fae0f764f"
     },
     {
       "component": "0x100",
@@ -1229,6 +1230,14 @@
       "bytes": 5,
       "before_sha256": "8ca6b6fe4ba12dd0a634d5e29b911a10aad7dd118f18ed745674e0964648c65d",
       "after_sha256": "a6c0b88c6a7db62cd495e2ebab81c14c9a4cd9163c4ab06148ca82f938986472"
+    },
+    {
+      "component": "0x100",
+      "name": "sharp_knob_hook",
+      "address": "0x60e4aa91",
+      "bytes": 8,
+      "before_sha256": "345648abc66269dac239afb7b8ae2f98e77ebd8e52d024fe1657674a199828ac",
+      "after_sha256": "ee3a2b153ebc89cd2136f0fa7147b8dd050644689d677525d9432bd19dd8d55b"
     },
     {
       "component": "0x100",
@@ -1726,7 +1735,7 @@
   "package": {
     "components": "all",
     "file": "DCOLYMP/E1489999.BIN",
-    "sha256": "ee453945eef96420e103964d03c37c878ea11067e9094df4f40fae9da49f8a04",
+    "sha256": "b749b4bf756d9d9988ffd10ccd37eda318b25d7cf5d0a708cdcdd24a0e3e0c83",
     "bytes": 90832896,
     "restore_sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637"
   },

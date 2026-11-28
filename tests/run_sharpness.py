@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sharpness -5..+2 on Color Profiles (roadmap phase 4, as the OM-3 v0.22's Sharp). The profile cells 904..906 take
 -5..+2 (their descriptors' value list), the stills read it through key 0x8119 (-5 = the detail gain's index 0, off:
-research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md), and the slider's labels use the 11-step -5..+5 tables on Color
+research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md), and the slider's labels and the dot use the 11-step -5..+5 scale on Color
 Profiles only. Stock picture modes keep -2..+2. Emulator only.
 
     python tests/run_sharpness.py --emu OM_EMU_DIR --build generated/strict --out generated/sharpness
@@ -19,12 +19,24 @@ from card_block import card_for  # noqa: E402
 
 CP = 's1 ok ok ' + 'right ' * 8
 SHARP = 'down ' * 7                    # rows: wheel, Split toning, tone, RGB, Mix, Shading, Sharpness
+# The slider dot's centre x on the last screen (row y = 443): OM's 5-step scale is 125 px a step about x 360 (-2 at
+# 110); on a Color Profile Sharpness steps 50 px (-5 at 110, the bar's left end; +2 at 460; hsl.s sharp_knob).
+DOT_Y, DOT_TOL = 443, 3
+
+
+def dot_x(png):
+    from PIL import Image
+    im = Image.open(png).convert('RGB')
+    xs = [x for x in range(im.width) if (lambda p: p[0] > 180 and p[1] < 60 and p[2] > 90)(im.getpixel((x, DOT_Y)))]
+    return (min(xs) + max(xs)) // 2 if xs else None
+
+
 CASES = [
-    ('cp1-down-to-off', CP + SHARP + 'main-1 ' * 7, {904: -5, 7: -5, 'key': -5}),
-    ('cp1-up-to-two', CP + SHARP + 'main+1 ' * 4, {904: 2, 7: 2, 'key': 2}),
-    ('cp2-own-cell', CP + 'right ' + SHARP + 'main-1 ' * 4, {905: -4, 904: 0, 'key': -4}),
+    ('cp1-down-to-off', CP + SHARP + 'main-1 ' * 7, {904: -5, 7: -5, 'key': -5}, 110),
+    ('cp1-up-to-two', CP + SHARP + 'main+1 ' * 4, {904: 2, 7: 2, 'key': 2}, 460),
+    ('cp2-own-cell', CP + 'right ' + SHARP + 'main-1 ' * 4, {905: -4, 904: 0, 'key': -4}, 160),
     # stock Natural (the strip opens on it): Sharpness is the first row below the mode, -2..+2
-    ('natural-stays', 's1 ok ok ' + 'down ' + 'main-1 ' * 5, {7: -2, 'key': -2}),
+    ('natural-stays', 's1 ok ok ' + 'down ' + 'main-1 ' * 5, {7: -2, 'key': -2}, 110),
 ]
 
 
@@ -37,7 +49,7 @@ def main():
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
     card, failed, results = card_for(a.build, a.out), [], []
-    for name, keys, want in CASES:
+    for name, keys, want, dot in CASES:
         if a.case and name not in a.case:
             continue
         folder = a.out.resolve() / name
@@ -50,8 +62,10 @@ def main():
         log = run.stdout.decode('utf-8', errors='replace')
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'session.log').write_text(log, encoding='utf-8')
-        ok = run.returncode == 0 and 'ASSERTIONS passed' in log
-        got = [l for l in log.splitlines() if l.startswith('SHARP ')]
+        shots = sorted((folder / 'screens').glob('*.png'))
+        x = dot_x(shots[-1]) if shots else None
+        ok = run.returncode == 0 and 'ASSERTIONS passed' in log and x is not None and abs(x - dot) <= DOT_TOL
+        got = [l for l in log.splitlines() if l.startswith('SHARP ')] + [f'dot x {x} (want {dot})']
         results.append(dict(case=name, passed=ok, observed=got))
         print(f'{name}: {"passed" if ok else "FAILED"}' + ('' if ok else f' {got} (see {folder}/session.log)'), flush=True)
         if not ok:
