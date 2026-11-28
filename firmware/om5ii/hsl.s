@@ -97,6 +97,10 @@ ST_MAGIC_VALUE = 0x55444143
  .long col_icon                  /* the same table, item 5375's slot (25) */
 .section .view_upd_ptr,"a"
  .long view_upd                  /* colour view (0x610c14a0) data-model handler, was 0x60df1217 */
+.section .pm_act_ptr,"a"
+ .long act_pm                    /* state 0x418 (Picture Mode)'s action, was 0x60ed5c18 */
+.section .rev_act_ptr,"a"
+ .long act_rev                   /* state 0x408 (the WB grid editor)'s action, was 0x60ed2557 */
 
 .section .ext7,"ax"
 /* Action-table entry of the SCP direct-setting screen for the Delete press
@@ -631,48 +635,47 @@ pages_hook:
   * detail pages are created hidden and nothing else shows them. */
  call st_ptr,[],8
  cmp 0,a0
- bne pages_armed
- jmp direct_ret
+ beq pages_ret
 pages_armed:
  mov 111,d0
  call stock_get,[],4
  sub 54,d0
  cmp 6,d0
  bcc pages_off
+ mov 68,d1                       /* the card block's wb_page: no page on the WB row (wbrow.s) */
+ call cb_find,[],12
+ cmp 0,a1
+ beq pages_go
+ jmp (a1)
+.global pages_go
+pages_go:
  /* E147 shows child 5/4/3/2 from +276..+279 (E148 +244..+247); the
-  * Monochrome Profile items use 5 and 3, Color Profile 4 and 2. */
+  * Monochrome Profile items use 5 and 3, Color Profile 4 and 2. Child k
+  * from flag +249-k, k = 5..2 in turn (a loop since 2026-11-28: room). */
+ mov 5,d3
+pages_show:
  mov d2,a0
- movbu (244,a0),d0
- mov 5,d1
+ sub d3,a0
+ movbu (249,a0),d0
+ mov d3,d1
  call show_page,[d2,d3,a2,a3],24
- mov d2,a0
- movbu (245,a0),d0
- mov 4,d1
- call show_page,[d2,d3,a2,a3],24
- mov d2,a0
- movbu (246,a0),d0
- mov 3,d1
- call show_page,[d2,d3,a2,a3],24
- mov d2,a0
- movbu (247,a0),d0
- mov 2,d1
- call show_page,[d2,d3,a2,a3],24
+ add -1,d3
+ cmp 2,d3
+ bcc pages_show
  call pg_rows,[d2,d3,a2,a3],24
  call pg_axis,[d2,d3,a2,a3],24
- jmp direct_ret
-pages_off:
+ bra pages_ret
+.global pages_off
+pages_off:                       /* children 5..2 hidden */
+ mov 5,d3
+pages_hide:
  clr d0
- mov 5,d1
+ mov d3,d1
  call show_page,[d2,d3,a2,a3],24
- clr d0
- mov 4,d1
- call show_page,[d2,d3,a2,a3],24
- clr d0
- mov 3,d1
- call show_page,[d2,d3,a2,a3],24
- clr d0
- mov 2,d1
- call show_page,[d2,d3,a2,a3],24
+ add -1,d3
+ cmp 2,d3
+ bcc pages_hide
+pages_ret:
  jmp direct_ret
 
 /* The colour page's view paints the axis title and the wheel, the tone page's
@@ -845,6 +848,36 @@ centre1:
  movhu d0,(8,a1)
  ret [],4
 
+
+/* ---- WB Compensation row (2026-11-28, emulator only) ----
+ * OM's state machine (0x60d53793) runs a state's action by calls (0x60d5381a: d0 the event, d1, a0 the machine,
+ * a1) and goes to the state it returns (flag << 8 | state; 0 stays). Picture Mode (0x418, OM's 0x60ed5c18, slot
+ * 0x61234410) and the WB grid editor (0x408, 0x60ed2557, slot 0x61234370) come here. The card block's wb_act (+64)
+ * decides, entered by jmp in this frame ([d2,d3,a2,a3],28) with d0, d1, a0 as given, a2 = OM's action, a3 = the
+ * caller's a1. Without the block (not armed, OK held at switch-on) OM's action runs. */
+act_pm:
+ movm [d2,d3,a2,a3],(sp)
+ mov act_pm_stock,a2
+ bra act_go
+act_rev:
+ movm [d2,d3,a2,a3],(sp)
+ mov act_rev_stock,a2
+act_go:
+ add -12,sp
+ mov d0,d2
+ mov d1,d3
+ mov a1,a3
+ mov 64,d1
+ call cb_find,[],12
+ mov d2,d0
+ mov d3,d1
+ cmp 0,a1
+ beq act_none
+ jmp (a1)
+act_none:
+ mov a3,a1
+ calls (a2)
+ ret [d2,d3,a2,a3],28
 /* d0 = d0 * 4/5 (signed halfword in, 0xccd/4096) */
 scale:
  exth d0
@@ -2969,10 +3002,11 @@ wc_out:
  * row, as on the OM-3 v0.41. Both rows open OM's colour editor; P+0 picks what
  * it edits: 0..2 Saturation / Hue / Lightness on the wheel row, 3 / 5 Shadow /
  * Highlight tint on the Split toning row (tint_read / tint_write, unchanged). */
-CP_ROWS = 9
+CP_ROWS = 10
 SPLIT_ROW = 2                    /* the list index of the Split toning row */
 RGB_ROW = 4                      /* the list index of the RGB curves row (the tone editor a second time) */
 MIX_ROW = 5                      /* the list index of the Color Mix row (the tone editor a third time) */
+WB_ROW = 9                       /* the list index of the WB Compensation row (the tone editor a fourth time; card block wbrow.s) */
 
 /* d0 = 1 when the Picture Mode panel's focused row is the Split toning row:
  * the panel ((scr_obj)->+4) keeps a state byte per row at +1068 + index:
@@ -3141,7 +3175,7 @@ ts_le:
  ret [],4
 .balign 4
 cp_rows:
- .long 111, 5374, 5374, 5375, 5375, 5375, 5376, 7, 8
+ .long 111, 5374, 5374, 5375, 5375, 5375, 5376, 7, 8, 5375
 
 .section .ext5,"ax"
 /* The Split toning pages: the strength 0..10 of the colour under the cursor,
@@ -3398,12 +3432,13 @@ riw_eat:
  * items 5374 and 5375 come here (d3 = the item; the loop's frame: (24,sp) the
  * list index with paging, (96,sp) the shown row, (20,sp) the rows' base,
  * (28,sp) the panel). The Split toning row (5374 at SPLIT_ROW) shows IMG_SPLIT
- * "Split / Tone" and the RGB row (5375 at RGB_ROW) IMG_RGB, image only (mode
+ * "Split / Tone", the RGB row (5375 at RGB_ROW) IMG_RGB, the WB row IMG_WB, image only (mode
  * 1); every other row OM's handler: 5374 0x60e4a3e0 (the record's +28 image
  * "Color" and the value text), 5375 0x60e4a41a (the tone-shape icon). */
 IMG_SPLIT = 0x3e84
 IMG_RGB = 0x3e86
 IMG_MIX = 0x3e87
+IMG_WB = 0x3109                  /* OM's "WB+-" row icon (drawn on the WB screen, state 0x417) */
 col_icon:
  mov (24,sp),d0
  cmp 5375,d3
@@ -3419,7 +3454,12 @@ ci_tone:
  beq ci_rgb
  cmp MIX_ROW,d0
  beq ci_mix
+ cmp WB_ROW,d0
+ beq ci_wb
  jmp col_icon_tone
+ci_wb:
+ mov wb_icon,a1
+ bra ci_set
 ci_mix:
  mov mix_icon,a1
  bra ci_set
@@ -3440,6 +3480,10 @@ ci_set:
  mov 1,d0                        /* image only */
  movhu d0,(6,a2)
  jmp col_next
+.balign 4
+wb_icon:                         /* col_icon: OM's WB+- icon (as on OM's WB screen) */
+ .short 3, IMG_WB
+ .long 0x611b42ac
 
 .section .ext3,"a"
 .balign 4

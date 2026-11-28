@@ -23,6 +23,8 @@ cb_entries:
  .long mix_refresh_b             /* +52: mix_refresh (hsl.s tint_refresh) */
  .long wheel_swatch_b            /* +56: wheel_swatch (hsl.s paint_axis) */
  .long sharp_knob_b              /* +60: sharp_knob (hsl.s, the Sharpness slider dot) */
+ .long wb_act                    /* +64: act_pm / act_rev (hsl.s, the WB row's state actions; wbrow.s) */
+ .long wb_page                   /* +68: pages_hook, armed (wbrow.s) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends

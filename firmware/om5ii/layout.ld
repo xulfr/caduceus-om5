@@ -50,6 +50,8 @@ SECTIONS {
  .row_match_hook 0x60e377ed : { *(.row_match_hook) }
  .col_icon_ptr 0x611b7bec : { *(.col_icon_ptr) }
  .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
+ .pm_act_ptr 0x61234410 : { *(.pm_act_ptr) }
+ .rev_act_ptr 0x61234370 : { *(.rev_act_ptr) }
  .col_icon2_ptr 0x611b7bf4 : { *(.col_icon2_ptr) }
  .mix_hook 0x603e8ff3 : { *(.mix_hook) }
  .sharp_d1 0x605122cc : { *(.sharp_d1) }
@@ -150,6 +152,8 @@ fread = 0x606aa54e;        /* a0 buffer, d0 item size, d1 count, a1 handle -> d0
 MS_A = 0x61e43b88;         /* medium status words: 0xf000 = MOUNT OK */
 MS_B = 0x61e43b90;
 MS_C = 0x61e43b98;
+act_pm_stock = 0x60ed5c18;  /* state 0x418 Picture Mode: OM's action (calls; d0 event, a0 machine) -> next state */
+act_rev_stock = 0x60ed2557; /* state 0x408 the WB grid editor: OM's action */
 scr_obj = 0x61e588f4;      /* the direct-setting screen object; +4 = its panel updater (vtable entry 0) */
 ui_timer = 0x60f10fd2;     /* restart GUI timer d0 for d1 ms (cancel 0x60d534c8, start 0x60d53421); call ...,[d2,d3],12 */
 desc_find = 0x602e1edb;    /* setting id d0 -> a0 descriptor or 0 (RAM hash 0x620dc288); call ...,[],0 */
