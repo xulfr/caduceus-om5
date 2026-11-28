@@ -18,7 +18,7 @@ ST_AXIS = 0
 ST_EDITOR = 4
 ST_RESET = 8
 ST_BUSY = 12
-ST_SIZE = 1544                  /* the heap block P; 1024 before the Shading descriptors' nodes, 1040 before CP grain's, 1136 with the Blacks/Whites/Split tone rows, 1528 before gs_hook's table */
+ST_SIZE = 1564                  /* the heap block P; 1544 before the colour mix (ST_MIX); 1024 before the Shading descriptors' nodes, 1040 before CP grain's, 1136 with the Blacks/Whites/Split tone rows, 1528 before gs_hook's table */
 /* v0.2.0-dev fields of P (after the 23 descriptor nodes at P+988..1171): */
 BW_B = 1172                     /* s16 Blacks of the active Color Profile, curve units */
 BW_W = 1174                     /* s16 Whites: positive lowers the white end */
@@ -33,6 +33,7 @@ GS_GEN = 1504                   /* u32: +1 at each rebuild of the Black / White 
 GS_TAB = 1508                   /* 4 x {gamma cache, GS_GEN it last saw} (gs_hook) */
 ST_BAL = 1540                   /* s8: Tone Balance of the profile the tables are built for (tn_pre) */
 ST_P = 1541                     /* u8: that profile, 3 = none (tn_pre; card block rgb_add) */
+ST_MIX = 1544                   /* s16: 1 = the colour builder applies the mix (card block mix.s); then 9 s16, Q8 */
 BAL_ID = 907                    /* Tone Balance of Color Profile p: 907 + 4p (the removed CP grain's ids; reset and copy lists, default 0) */
 ST_MAGIC = 60                   /* P+60: 'CADU' once the block is initialised */
 ST_MAGIC_VALUE = 0x55444143
@@ -2259,6 +2260,7 @@ tint_rgb:
  * ST_A = 1. d3 = kind, a3 = P. Settings task (refresh).
  * call tint_refresh,[d2,d3,a2,a3],32 */
 tint_refresh:
+ call mix_refresh,[d2,d3,a2,a3],48 /* the profile's colour mix matrix (card block) */
  clr d0
  movhu d0,(ST_A,a3)
  mov d0,(4,sp)                   /* any zone set */
@@ -3618,3 +3620,43 @@ split_icon:
 rgb_icon:
  .short 3, IMG_RGB
  .long 0x611b42ac
+
+/* ---- Color Mix (roadmap phase 4, 2026-11-28, emulator only) ----
+ * The colour builder 0x603e8fba (section 2; d3 = the job context, S = its +12)
+ * builds the matrix S+80 (Q7, rows sum to 128) with 0x603e509a at 0x603e8ff3,
+ * before the gamma stage. After it, once every section is loaded, the card
+ * block's mix_apply makes S+80 = rows-to-128(M x S+80 >> 8) with OM's own
+ * multiply 0x603e4cad and row normalisation 0x603e4f0c, as the OM-3's colour
+ * mix does on E147. M (P+ST_MIX) is built at each profile refresh. */
+.section .mix_hook,"ax"
+ jmp mix_hook
+.section .ext2c,"ax"
+mix_hook:
+ call matrix_build,[d2,d3,a2,a3],84
+ mov (loaded_bits),d0
+ and 1023,d0
+ cmp 1023,d0
+ bne mh_back
+ mov d3,a0
+ call mix_apply,[d2,d3,a2,a3],40
+mh_back:
+ jmp mix_back
+.section .ext10,"ax"
+/* call mix_apply,[d2,d3,a2,a3],40 (a0 = job context) and
+ * call mix_refresh,[d2,d3,a2,a3],48 (d3 = profile, a3 = P): the card block's. */
+mix_apply:
+ mov 48,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq mxa_none
+ jmp (a1)
+mxa_none:
+ ret [d2,d3,a2,a3],40
+mix_refresh:
+ mov 52,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq mxr_none
+ jmp (a1)
+mxr_none:
+ ret [d2,d3,a2,a3],48

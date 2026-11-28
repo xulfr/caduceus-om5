@@ -51,6 +51,7 @@ SECTIONS {
  .col_icon_ptr 0x611b7bec : { *(.col_icon_ptr) }
  .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
  .col_icon2_ptr 0x611b7bf4 : { *(.col_icon2_ptr) }
+ .mix_hook 0x603e8ff3 : { *(.mix_hook) }
 }
 screen_forward = 0x60ed5c18;
 stock_delete_action = 0x60ed6476;
@@ -61,7 +62,11 @@ col_icon_stock = 0x60e4a3e0;    /* Picture Mode column: item 5374's row (image f
 col_icon_set = 0x60e417b8;
 col_icon_tone = 0x60e4a41a;     /* Picture Mode column: item 5375's row (the tone-shape icon) */      /* column: d0 = the row's image slot, a1 = descriptor, a0 = panel */
 col_next = 0x60e4a517;
-view_upd_stock = 0x60df1217;    /* colour view: data-model handler (labels' images and visibility); calls */          /* column loop: the row is done */    /* column builder: the next row */
+view_upd_stock = 0x60df1217;
+matrix_build = 0x603e509a;      /* colour matrix S+80: build (a0 = S+80; called by the colour builder at 0x603e8ff3) */
+mix_back = 0x603e8ff8;          /* colour builder after that call */
+mat_mul = 0x603e4cad;           /* 3x3 s16: a0 = (a1 x d0) >> 8; call ...,[d2,d3,a2,a3],116 */
+mat_rows = 0x603e4f0c;          /* 3x3: a0 = a1 with each row brought to 128; call ...,[d2,a2,a3],12 */    /* colour view: data-model handler (labels' images and visibility); calls */          /* column loop: the row is done */    /* column builder: the next row */
 stock_value = 0x60e9c0a2;       /* colour editor vtable 0x61211c90 +96: the value dial (event 0x9032); entered by calls */
 stock_cursor = 0x60e9c0d8;      /* colour editor vtable 0x61211c90 +100: the colour dial (event 0x9031); entered by calls */
 label_resume = 0x60e4adf3;
