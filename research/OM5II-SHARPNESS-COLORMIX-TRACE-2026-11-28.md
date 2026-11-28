@@ -22,10 +22,18 @@ project's Sharp (v0.22) is the model for Sharpness; its results are the OM-3's (
 5. **Stock range.** Sharpness is −2..+2 here (IDs 904+p, 7). The live view uses its own path (OMKit:
    `0x6034f966` reader; the OM-3 kept the camera's value in live view).
 
+6. **The detail gain (Ghidra, 2026-11-28; static).** `FUN_603e39a6` reads `B+1795` as a **signed** byte
+   (`0x603e40be` / `0x603e40d2`): index = sharpness + 5 (byte 1 of `0x60552968` = `6 5 4 4 6 7`; `0x6055296e` =
+   `5 5 4 4 5 6` when `ctx+0x6b` and `+0x6a` are set), or + 4 for job codes 2000..2003; **clamped to 0..10**; then
+   gain = `0x60552974`[index] (`0 16 64 112 184 256 256 256 256 256 256`; `0x60552af2` = `64 96 128 160 208 256 …` when
+   `B+0x712` or `+0x713`) × a job byte >> 8, capped at 255. So stock −2..+2 gives 112..256 (+0..+2 the same here; the
+   positive side must act elsewhere), **−5 gives 0: off**, −4 16, −3 64; anything out of range clamps (no table read
+   beyond it). The OM-3 sends −7 for off on E147; on E148 −5 already reaches index 0.
+
 **To do before building (the OM-3 v0.22 way):** wrap the `0x8119` read at `0x6034138d` (5-byte call): when armed and a
 Color Profile is active, return the profile's extended value −5..+2 instead (the OM-3 sends −5 as −7 = off on E147).
-Still open: what `B+1795` value E148's detail block takes as "off" and how far it accepts (the table behind
-`(184,sp)` in `0x603ed217`'s callees), and the `0x9cc9` branch. UI: the Sharpness slider row from 5 to 8 steps (the
+Settled above: −5 is off and values clamp. Still open: the `0x9cc9` branch, and where the positive side
+(+1, +2) acts (this gain is flat above 0). UI: the Sharpness slider row from 5 to 8 steps (the
 rows note's slider style / value-label lookups `0x60e4b02c` / `0x60e4b09d`).
 
 ## Color Mix: the colour matrix site (observation)
