@@ -28,6 +28,7 @@
  * at the caller's (0,sp), so a function that calls keeps (0..3,sp) free. */
 ST_PEND  = 16                   /* P+16: 1 = armed in the background, the start-up refresh not yet run */
 CB_STATE = 17                   /* P+17: CADUCEUS.BIN 0 not tried, 1 loaded, 2 tried: none / bad */
+ST_WBPM  = 18                   /* P+18: cardblock/wbrow.s, 1 while the WB grid editor runs from Picture Mode */
 CB_TAB   = 20                   /* P+20: the block's entry table (cached address), 0 = none */
 CB_BUF   = 0xa3700000           /* the file, read through the uncached view (see research/OM5II-CARD-BLOCK-2026-11-27.md) */
 CB_HDR   = 256                  /* header: magic, ABI, body length, CRC-32 of the body, n, n x {address, word} */

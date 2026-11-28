@@ -13,6 +13,8 @@ S_REV = 0x08                    /* 0x408 the WB grid editor */
 TO_REV = 0x0408                 /* an action's result: flag 4 << 8 | state */
 FROM_REV = 0x0417               /* OM's grid editor going back to the WB screen */
 TO_PM = 0x0418
+ST_WBPM = 18                    /* P+18 (heap; free between CB_STATE 17 and CB_TAB 20): 1 while the grid editor runs
+                                 * from Picture Mode. Not in the block: state stays out of loaded program memory */
 
 .section .text,"ax"
 
@@ -62,14 +64,19 @@ wp_go:
  * state machine, a2 OM's action, a3 the caller's a1. Returns the action's result in d0. */
 .global wb_act
 wb_act:
+ mov a0,(4,sp)
+ call st_ptr,[],8                /* P (the flag lives on the heap, not in the loaded block) */
+ cmp 0,a0
+ beq wa_stock
+ mov a0,(8,sp)
+ mov (4,sp),a0
  movbu (1,a0),d0
  cmp S_PM,d0
  bne wa_stock
+ mov (8,sp),a0
  clr d0                          /* Picture Mode runs: no grid editor of ours is open */
- movbu d0,(wb_from_pm)
- mov a0,(4,sp)
+ movbu d0,(ST_WBPM,a0)
  call wb_on_row,[],4
- mov (4,sp),a0
  cmp 0,d0
  beq wa_stock
  mov wb_open,a1                  /* the events that open the grid editor */
@@ -95,23 +102,28 @@ wa_none:
  clr d0
  ret [d2,d3,a2,a3],28
 wa_rev:
+ mov (8,sp),a0
  mov 1,d0
- movbu d0,(wb_from_pm)
+ movbu d0,(ST_WBPM,a0)
  mov TO_REV,d0
  ret [d2,d3,a2,a3],28
 wa_stock:
+ mov (4,sp),a0
  mov d2,d0
  mov d3,d1
  mov a3,a1
  calls (a2)
  exthu d0
- movbu (wb_from_pm),d1           /* the grid editor opened from Picture Mode goes back there */
+ call st_ptr,[],8                /* again: OM's action may have used the slots; preserves d0 */
+ cmp 0,a0
+ beq wa_out
+ movbu (ST_WBPM,a0),d1           /* the grid editor opened from Picture Mode goes back there */
  cmp 0,d1
  beq wa_out
  cmp 0,d0
  beq wa_out
  clr d1
- movbu d1,(wb_from_pm)
+ movbu d1,(ST_WBPM,a0)
  cmp FROM_REV,d0
  bne wa_out
  mov TO_PM,d0
@@ -123,5 +135,3 @@ wb_open:                        /* as OM's WB screen (0x60ed5a15): OK pressed, t
  .hword 0x900c, 0x9032, 0x9031, 0
 wb_eat:                         /* the tone editor's own: INFO, Delete; OK held / released (once OK pressed opened the grid they do not come here) */
  .hword 0x9014, 0x9015, 0x9016, 0xf802, 0x900d, 0
-wb_from_pm:                     /* 1 while the grid editor runs from Picture Mode */
- .byte 0
