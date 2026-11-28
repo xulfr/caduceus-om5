@@ -3558,6 +3558,7 @@ rgl_none:
  * the block steps the RGB row's channel when INFO leaves Bl/Wh, then tone_info. */
 rgb_info_w:
  movm [d2,d3,a2,a3],(sp)
+ add -8,sp                       /* a call writes its return address at (0,sp) */
  mov a0,a2
  mov d0,d2
  mov d1,d3
@@ -3570,6 +3571,7 @@ riw_go:
  mov a2,a0
  mov d2,d0
  mov d3,d1
+ add 8,sp
  movm (sp),[d2,d3,a2,a3]
  jmp tone_info
 

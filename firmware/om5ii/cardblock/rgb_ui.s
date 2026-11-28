@@ -165,6 +165,7 @@ rwr_have:
 .global rgb_info_b
 rgb_info_b:
  movm [d2,d3,a2,a3],(sp)
+ add -8,sp                       /* a call writes its return address at (0,sp) */
  call rgb_row,[],4
  cmp 0,d0
  beq rin_out
@@ -186,6 +187,7 @@ rgb_info_b:
 rin_set:
  movbu d0,(ST_CH,a3)
 rin_out:
+ add 8,sp
  movm (sp),[d2,d3,a2,a3]
  rets
 
