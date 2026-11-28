@@ -370,7 +370,7 @@ gt_done:
  mov sp,a1
  add 20,a1
  call gfx_restore,[],4
- call tone_text,[d2,d3,a2,a3],48
+ call rgb_text,[d2,d3,a2,a3],48     /* tone_text, and the RGB / Mix rows' text (rgb_ui.s) */
  ret [d2,d3,a2,a3],72
 
 /* d0 = column 0..48, a3 = the three values, Black at (36,a3), White at

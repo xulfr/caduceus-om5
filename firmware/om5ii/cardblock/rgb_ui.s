@@ -11,6 +11,8 @@ ST_TM = 1178                    /* hsl.s: 1 = the tone page's Black / White stat
 ST_CH = 1542                    /* u8: the RGB row's channel, 0 R, 1 G, 2 B */
 ST_RL = 1543                    /* u8: 1 while the RGB row had the focus at the last tone-page layout */
 ST_P = 1541                     /* hsl.s: the refresh's profile, 3.. none (sharp_knob_b) */
+ST_HINT = 1179                  /* hsl.s: the tone hint's text (tone_text): 1 Bl/Wh, 2 Sh/Hi; here 3..5 a colour */
+IMG_HINT = 0x3e82               /* hsl.s: the blank hint with OM's INFO key */
 
 .section .text,"ax"
 
@@ -341,6 +343,7 @@ rlb_reread:
 rlb_vals:
  cmp 0,d3
  beq rlb_out
+ call rlb_hint,[d2,d3],16
  call rgb_prof,[],4
  cmp 3,d0
  bcc rlb_out
@@ -361,6 +364,106 @@ rlb_vals:
  call rlb_val,[d2,d3],16
 rlb_out:
  ret [d2,d3,a2,a3],24
+/* The RGB / Mix rows' titles and hint (a2 = the tone view, a3 = P, d3 = 1 RGB / 2 Mix): INFO's colour step is named
+ * in the hint, as the OM-3's "Color [INFO]": ST_HINT 3 + the next colour, written into IMG_HINT's blank part by
+ * rgb_text. The RGB row steps the channel from Bl/Wh (tone_labels' ST_HINT 2, "Sh/Hi"); the Mix row on its one page
+ * (rgb_info_b), so there the hint is IMG_HINT, and the titles Sh / Hi (strength / hue, rgb_alias_b) are blanked for
+ * rgb_text's "Str" / "Hue". tone_labels writes all three labels at each update, so leaving the row restores OM's.
+ * call rlb_hint,[d2,d3],16 */
+rlb_hint:
+ call rgb_prof,[],4
+ cmp 3,d0
+ bcc rlh_out
+ movbu (ST_CH,a3),d2
+ inc d2
+ cmp 3,d2
+ bcs rlh_ch
+ clr d2
+rlh_ch:
+ add 3,d2                        /* 3 Red, 4 Green, 5 Blue */
+ cmp 2,d3
+ beq rlh_mix
+ movbu (ST_HINT,a3),d0
+ cmp 2,d0
+ bne rlh_out
+ movbu d2,(ST_HINT,a3)
+ bra rlh_out
+rlh_mix:
+ movbu d2,(ST_HINT,a3)
+ mov 800,d0                      /* label 2, "Sh" */
+ mov IMG_BLANK,d1
+ call rlb_img,[],8
+ mov 832,d0                      /* label 10, "Hi" */
+ mov IMG_BLANK,d1
+ call rlb_img,[],8
+ mov 856,d0                      /* label 16, the hint: slot 0 */
+ mov IMG_HINT,d1
+ call rlb_img,[],8
+rlh_out:
+ ret [d2,d3],16
+/* a2 = the view, d0 = label offset, d1 = image: its slot 0 (label_img does nothing when unchanged). Keeps a2, a3.
+ * call rlb_img,[],8 */
+rlb_img:
+ mov a2,a0
+ add d0,a0
+ mov (a0),a0
+ cmp 0,a0
+ beq rli_out
+ clr d0
+ call label_img,[d2,a2],12
+rli_out:
+ ret [],8
+
+/* gfx_tone's last step (a2 = the paint context), in place of hsl.s tone_text: a colour name in the hint for ST_HINT
+ * 3..5 (rlb_hint), else tone_text's Bl/Wh / Sh/Hi; then on the Mix row "Str" / "Hue" where OM's Sh / Hi titles were.
+ * call rgb_text,[d2,d3,a2,a3],48 */
+.global rgb_text
+rgb_text:
+ call st_ptr,[],8
+ cmp 0,a0
+ beq rt_out
+ movbu (ST_HINT,a0),d0
+ add -3,d0
+ cmp 3,d0
+ bcc rt_tone
+ mov d0,d1                       /* 12 bytes a name (rgv_names) */
+ add d0,d0
+ add d1,d0
+ asl2 d0
+ mov rgv_names,a1
+ add d0,a1
+ mov 290,d0                      /* as tone_text: IMG_HINT's blank 62 px start at 296 */
+ mov 426,d1
+ mov 68,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ bra rt_titles
+rt_tone:
+ call tone_text,[d2,d3,a2,a3],48
+rt_titles:
+ call rgb_row,[],4
+ cmp 2,d0
+ bne rt_out
+ call rgb_prof,[],4
+ cmp 3,d0
+ bcc rt_out
+ mov text_str,a1
+ mov 418,d0
+ mov 84,d1
+ mov 46,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ mov text_hue,a1
+ mov 606,d0
+ mov 84,d1
+ mov 46,d2
+ call tx_draw,[d2,d3,a2,a3],44
+rt_out:
+ ret [d2,d3,a2,a3],48
+.balign 2
+text_str:
+ .short 'S','t','r',0
+text_hue:
+ .short 'H','u','e',0
+
 /* a2 = view, d0 = tone id, d1 = the sign label's offset (the digit's follows): the value ui_read gives, with OM's
  * image indices (sign 0 for 0, 1 for +, 2 for -; digit |v|), as hsl.s tl_val. call rlb_val,[d2,d3],16 */
 rlb_val:
