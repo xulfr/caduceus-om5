@@ -4,6 +4,71 @@ This tooling reads firmware; it does not build, patch, install or flash it. Keep
 stock, expanded images, Ghidra projects and reports in ignored `generated/`.
 Python 3.10+ is required for the host tools. Ghidra scripts use bundled Jython.
 
+## Persistent analysis cache (use this first)
+
+Fully analysed projects are kept in the **private** repository
+`xulfr/caduceus-ghidra-cache`, so a new session restores one instead of analysing again.
+
+```sh
+python3 tools/ghidra/cache.py status     # local project, toolchain, snapshots in the cache
+python3 tools/ghidra/cache.py ensure     # restore; full analysis (and first save) only if nothing compatible
+python3 tools/ghidra/query.py func_at 0x604239db   # restores automatically when the project is missing
+```
+
+- **Toolchain.** `cache.py toolchain` installs the pinned Ghidra 11.4.2, Temurin 21.0.9+10 and MN103 module
+  in `generated/runtime/` (checksums in `cache_targets.json`; about one minute on Linux). `restore` and
+  `ensure` do this themselves.
+- **Snapshots.** One branch per generation: `snapshots/<target>/<compat-key>/g<NNNN>`. The archive is a
+  `.tar.gz` of `projects/` (symbols, names, comments, references, functions), `immediates.idx`,
+  `analysis-report.json`, `symbols.json` and `space-map.json`, split into 95 MB parts with a
+  `manifest.json`. The expanded firmware image is not included.
+- **Compatibility.** The compat key hashes the target, stock SHA-256, Ghidra version and MN103 commit. Only
+  an exact match is restored. A change to the import or analysis scripts (the target's `recipe_files`) or
+  to the Atlas pin is reported as `recipe_stale`. It still restores, because it is the same stock; run
+  `cache.py analyse --force` then `save` if the change affects discovery.
+- **Integrity.** Every part's SHA-256, the whole archive's SHA-256 and safe tar paths are checked before
+  unpacking. The restored project is then opened read-only (`cache_check.py`) and must match the
+  manifest's program SHA-256, language, and function, instruction, block and symbol counts. A failure moves
+  it to `generated/ghidra.rejected-*` and stops.
+- **Discoveries.** Record function names, labels and comments with `cache.py annotate ADDRESS --function
+  NAME` (or `--label NAME`, or `--comment TEXT --type plate|pre|post|eol|repeatable`) and `--note
+  research/...md`. The journal `annotations/<target>.json` is public research, is committed here and merges
+  through git. It is replayed onto the local project at once, and onto any restored snapshot that predates
+  it. Do not put decompiled code in comments.
+- **Sharing a richer project.** After substantial work (new functions, a re-analysis), run
+  `cache.py save`. It uploads a new generation (one part per push, `manifest.json` last, so restore never
+  uses a half-uploaded branch) and tries to delete all but the newest two per compat key (`--keep N`).
+  Claude Code cloud sessions cannot delete branches (the git proxy refuses it). Old generations then stay
+  until someone prunes them from a local clone. Binary projects do not merge: if two sessions save, the
+  later generation wins, and the journal keeps both sessions' names.
+- **Background restore.** `.claude/settings.json` starts `cache.py restore --background` when a Claude Code
+  cloud session starts (log: `generated/ghidra-cache-restore.log`). `query.py` and `cache.py` wait for it
+  through `generated/ghidra-cache.lock`.
+- **Access.** In Claude Code cloud sessions, the cache repository must be attached to the session. If
+  `status` reports `snapshots_error`, attach it (`add_repo xulfr/caduceus-ghidra-cache`, push access) and
+  retry. Elsewhere, ordinary git credentials with read access suffice.
+- **Existing projects.** `cache.py adopt` gives a project made directly with `headless.py --analyze` a
+  manifest, so it can be saved.
+- **Other bodies and firmware.** Add a target to `cache_targets.json` (stock SHA-256, output directory,
+  journal, recipe files). Snapshots are already separated by target. Only E148 1.1 has an import recipe
+  (`headless.py` is E148-specific); `analyse` refuses other targets until one exists.
+
+**Measured 2026-11-28 (Linux cloud container, 4 cores, 15 GB).**
+- Toolchain install: about 40 s. Fresh `headless.py --analyze`: 1,019 s.
+- Snapshot `g0001`: 2 parts, 121.9 MB (404 MB unpacked). Save: 41 s. Restore: 17–19 s.
+- A query right after restore: about 10 s.
+- Cold start (no toolchain, no project, hook then first query): 62 s.
+
+That fresh Linux analysis gave **49,468 functions and 3,238,830 instructions**. Program SHA-256 was
+`7ae7d4c6…1c61`, with 87,386 symbols. The 2026-11-18 Windows project below reports 50,430 functions and
+3,305,241 instructions. Observation: the same pinned inputs (stock, Ghidra, MN103, Atlas commit) do not give
+identical discovery from run to run. The cause is not investigated. A shared snapshot gives every session
+the same project, but function lists from different projects are not comparable without this caveat.
+
+**Confidentiality.** Projects, indexes and archives contain OM's firmware. Keep them in `generated/`
+(ignored) and the private cache repository only. Never commit them here, attach them to releases or issues,
+or upload them anywhere public. `tests/test_ghidra_cache.py` fails if any is tracked here.
+
 ## Install (PowerShell, Windows; executed)
 
 From the repository root, install privately in ignored `generated/`. Sources:

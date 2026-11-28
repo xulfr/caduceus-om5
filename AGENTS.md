@@ -44,6 +44,25 @@ historical logs or full test outputs.
 
 Respect existing licensing, attribution and NOTICE files.
 
+## Ghidra analysis cache
+
+Do not repeat full Ghidra analysis that the cache already holds.
+
+- For static analysis, run `python3 tools/ghidra/cache.py ensure`, then
+  `tools/ghidra/query.py`. A missing project is restored automatically.
+  Analysis runs afresh only when no compatible snapshot exists.
+- Claude Code cloud sessions start the restore in the background. If the
+  cache is unreachable, attach the private repository
+  `xulfr/caduceus-ghidra-cache` and retry.
+- Record each verified name or comment with `cache.py annotate` and commit
+  `tools/ghidra/annotations/`. After adding functions or re-analysing, run
+  `cache.py save` before the session ends.
+- Ghidra projects, archives, indexes, decompiled dumps and firmware images
+  stay in `generated/` and the private cache repository only. Addresses,
+  names and research notes may be public.
+
+Details: tools/ghidra/README.md, "Persistent analysis cache".
+
 ## Firmware safety
 
 A successful build is not proof that firmware boots.

@@ -1,0 +1,41 @@
+{
+  "schema": "om5-ghidra-cache-targets/1",
+  "toolchain": {
+    "ghidra_version": "11.4.2",
+    "ghidra_dir": "ghidra_11.4.2_PUBLIC",
+    "ghidra_url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.4.2_build/ghidra_11.4.2_PUBLIC_20250826.zip",
+    "ghidra_sha256": "795a02076af16257bd6f3f4736c4fc152ce9ff1f95df35cd47e2adc086e037a6",
+    "jdk_dir": "jdk-21.0.9+10",
+    "jdk_url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.9%2B10/OpenJDK21U-jdk_x64_linux_hotspot_21.0.9_10.tar.gz",
+    "jdk_sha256": "810d3773df7e0d6c4394e4e244b264c8b30e0b05a0acf542d065fd78a6b65c2f",
+    "mn103_url": "https://github.com/nsud-dev/ghidra-mn103.git",
+    "mn103_commit": "01fc3928802d227b2d5f06b83f40543ecbe92f40",
+    "atlas_url": "https://github.com/xulfr/om-firmware-atlas.git",
+    "atlas_commit": "f36e141d5ad4f069381218ce0495230c84a9be60"
+  },
+  "targets": {
+    "E148-1100": {
+      "model": "OM-5 Mark II",
+      "model_code": "E148",
+      "firmware": "1.1",
+      "stock_file": "OLY_E_148_1100_0000_0000.BIN",
+      "stock_sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637",
+      "out": "generated/ghidra",
+      "project": "E148-1100",
+      "program": "main.expanded.bin",
+      "annotations": "tools/ghidra/annotations/E148-1100.json",
+      "recipe_files": [
+        "tools/ghidra/headless.py",
+        "tools/ghidra/import_sections.py",
+        "tools/ghidra/analysis_start.py",
+        "tools/ghidra/analysis_report.py",
+        "tools/ghidra/seed_functions.py",
+        "tools/ghidra/e148_research_seeds.json",
+        "tools/ghidra/ExportImmediateIndex.java",
+        "tools/space_map.py",
+        "tools/symbols_export.py",
+        "tools/om5ii_boot_audit.py"
+      ]
+    }
+  }
+}
