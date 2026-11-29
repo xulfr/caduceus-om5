@@ -25,6 +25,8 @@ cb_entries:
  .long sharp_knob_b              /* +60: sharp_knob (hsl.s, the Sharpness slider dot) */
  .long wb_act                    /* +64: act_pm / act_rev (hsl.s, the WB row's state actions; wbrow.s) */
  .long wb_page                   /* +68: pages_hook, armed (wbrow.s) */
+ .long gpu_item                  /* +72: gpu.s gv_item (item 5374 after OM's handler; cardblock/gpu.s) */
+ .long gpu_init                  /* +76: gpu.s gv_init (boot.s cb_load, the block accepted) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends
@@ -73,6 +75,9 @@ gfx_wheel:
  mov sp,a1
  add 4,a1
  call gfx_save,[],4
+ call gpu_alone,[],4              /* GPU.ON '2': the camera's graphics engine draws the wheel (gpu.s) */
+ cmp 2,d0
+ beq gw_done
  clr d2
 gw_loop:
  mov d2,d0
@@ -163,6 +168,59 @@ gw_done:
  call gfx_restore,[],4
 gw_out:
  ret [d2,d3,a2,a3],48
+
+/* (from hsl.s, 2026-11-29) d0 = x, d1 = y, d2 = width, d3 = height: one filled block: a level line
+ * with a pen as tall as the block, or a plumb line with a pen as wide. call gfx_bar,[d2,d3,a2,a3],28 */
+.global gfx_bar
+gfx_bar:
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ cmp d3,d2
+ bcs gb_tall
+ mov 1,d0
+ mov d3,d1
+ mov a2,a0
+ call pen_size,[d2,d3],8
+ mov d3,d1
+ lsr 1,d1
+ mov (8,sp),d0
+ add d0,d1
+ mov d1,(8,sp)                   /* the pen is centred on the line */
+ mov (4,sp),d0
+ mov a2,a0
+ call move_to,[],4
+ mov (4,sp),d0
+ add d2,d0
+ add -1,d0
+ mov (8,sp),d1
+ bra gb_line
+gb_tall:                         /* taller than wide: a plumb line, pen as wide */
+ mov d2,d0
+ mov 1,d1
+ mov a2,a0
+ call pen_size,[d2,d3],8
+ mov d2,d0
+ lsr 1,d0
+ mov (4,sp),d1
+ add d1,d0
+ mov d0,(4,sp)
+ mov (8,sp),d1
+ mov a2,a0
+ call move_to,[],4
+ mov (4,sp),d0
+ mov (8,sp),d1
+ add d3,d1
+ add -1,d1
+gb_line:
+ mov a2,a0
+ call line_to,[d2,d3,a2,a3],32
+ ret [d2,d3,a2,a3],28
+
+/* palette indices: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue,
+ * Blue-cyan, Cyan, Green-cyan, Green, Yellow-green */
+.global gtab_col
+gtab_col:
+ .byte 123,92,16,122,89,88,87,105,107,86,22,116
 
 /* d0 = step (-7..7), d1 = size, d2 = sector 0..11 (clockwise from the top):
  * a square centred on the spoke. sin(30 i) * 64; cos i = sin(i + 3).

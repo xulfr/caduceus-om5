@@ -1,0 +1,187 @@
+"""GPU probe g1: the colour wheel drawn by the camera's graphics engine (OM-Emu, E148 only).
+
+    python tests/run_gpu_wheel.py --emu OM_EMU --build BUILD --out NEW_DIR
+
+OM-Emu runs the GUI (CPU 0) but neither the camera's second CPU nor its graphics engine, so this checks the GUI half
+and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
+
+  - switch off (CADUCEUS.BIN without OM5MOD/GPU.ON): gv_item runs, but no magic, no Color Creator drawing order,
+    and today's CPU wheel exactly (the page graphics checks);
+  - switch on ('1'): the shared block holds the 12 values (+7), the selected colour and the axis after each dial
+    step; the panel gets OMKit's Color Creator background; the GUI sends START once and an order per redraw; the
+    CPU wheel is still drawn; the card block's compiled gw_draw, run with tests/gpu_vg_standin.mjs in place of the
+    firmware's OpenVG, draws one frame (checked pixel by pixel: each colour's dot at its value, the selected
+    colour's ring, the calibration corners and edge) and swaps once;
+  - switch on ('2'): the CPU wheel's spokes are not drawn (the GPU wheel alone), and no calibration corners;
+  - leaving: up to OM's mode row the GUI ends the drawing itself; on the Split toning row (also item 5374) gpu_item
+    sets mode 0 and clears the panel's background, so it ends there too.
+
+Not a camera test: the frame is a software stand-in's, and where the camera's surface lands on screen is open.
+"""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_page_graphics import OPEN, frame, hsl_bar, px, wheel  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import mkcardblock  # noqa: E402
+
+MAGIC = 0x31555047
+HUES = [0xe8d42c, 0xe8962c, 0xe65032, 0xe03246, 0xd8327a, 0xc437aa, 0x8c46c8, 0x465ad7, 0x3282d7, 0x28afc8, 0x32b982,
+        0x50b93c]                      # cardblock/c/gpu_wheel.c hue_tab
+YELLOW, WHITE = (240, 224, 32), (255, 255, 255)
+CORNERS = {(8, 8): (255, 32, 32), (247, 8): (32, 224, 32), (8, 247): (48, 96, 255), (247, 247): (240, 224, 32)}
+
+
+def rgb(v):
+    return (v >> 16) & 255, (v >> 8) & 255, v & 255
+
+
+def near(a, b, tol=12):
+    return a is not None and all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def dot_at(value, colour):
+    """Pixel position of a colour's dot (value -7..+7) on the 256 x 256 surface, top row first."""
+    r = (96 + 26 * (value + 7)) / 4
+    a = math.radians(30 * colour)
+    return round(128 + r * math.sin(a)), round(128 - r * math.cos(a))
+
+
+def bench_faults(png, values, selected, marks):
+    rows = frame(png)
+    bad = []
+    for i, v in enumerate(values):
+        x, y = dot_at(v, i)
+        want = rgb(HUES[i])
+        if not near(px(rows, x, y), want):
+            bad.append(f'colour {i}: no dot at {v:+d} ({x},{y}): {px(rows, x, y)}, want {want}')
+    if selected is not None:
+        x, y = dot_at(values[selected], selected)
+        yellowish = lambda c: c[0] > 150 and c[1] > 130 and c[2] < 90   # the 1-px ring, anti-aliased
+        ring = [any(yellowish(px(rows, x + dx * d, y + dy * d)) for d in range(5, 9))
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        if not all(ring):
+            bad.append(f'selected colour {selected}: no yellow ring round ({x},{y}): {ring}')
+    for (x, y), want in CORNERS.items():
+        if near(px(rows, x, y), want, 40) != marks:
+            bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
+    edge = all(near(px(rows, x, y), WHITE, 30) for x, y in ((0, 128), (255, 128), (128, 0), (128, 255)))
+    if edge != marks:
+        bad.append(f'surface edge white {edge}, expected {marks}')
+    return bad
+
+
+def session(a, card, name, keys, bench=False, watch=None):
+    out = a.out / name
+    cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str(a.build.resolve() / 'decoded/0100.bin'),
+           str(a.build.resolve() / 'decoded/0101.bin'), str(out), keys, '--ready', '--peekP', '--card=' + str(card)]
+    env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/gpu_assert.mjs'),
+               POST=str(ROOT / 'tests/gpu_assert.mjs'), GPU_ITEM=str(a.gv_item))
+    if bench:
+        env['GPU_BENCH'] = str((out / 'bench.png').resolve())
+    if watch:
+        env['GPU_WATCH'] = str(watch)
+    run = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+    log = run.stdout.decode('utf-8', errors='replace')
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'session.log').write_text(log, encoding='utf-8')
+    if run.returncode or 'ASSERTIONS passed' not in log:
+        raise AssertionError(f'{name}: session failed; see {out / "session.log"}')
+    state = json.loads(next(line for line in log.splitlines() if line.startswith('GPU '))[4:])
+    return state, {int(p.name[:2]): p for p in out.glob('[0-9][0-9]-*.png')}, out
+
+
+def symbol(elf, name):
+    lines = subprocess.run(['mn10300-elf-nm', str(elf)], capture_output=True, text=True, check=True).stdout.splitlines()
+    return next(int(p[0], 16) for p in (ln.split() for ln in lines) if len(p) == 3 and p[2] == name)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--emu', type=Path, required=True)
+    ap.add_argument('--build', type=Path, required=True)
+    ap.add_argument('--out', type=Path, required=True)
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=False)
+    a.gv_item = symbol(a.build / 'assembly/hsl/patch.elf', 'gv_item')
+    faults = []
+
+    def check(name, bad):
+        print(name, 'ok' if not bad else 'FAILED: ' + '; '.join(bad[:6]), flush=True)
+        faults.extend(f'{name}: {b}' for b in bad)
+
+    cards = {}
+    for switch in (None, '1', '2'):
+        card = (a.out / f'card-{switch or "off"}').resolve()
+        (card / 'OM5MOD').mkdir(parents=True)
+        made = mkcardblock.build(a.build.resolve(), card / 'OM5MOD' / 'CADUCEUS.BIN')
+        if switch:
+            (card / 'OM5MOD' / 'GPU.ON').write_text(switch)
+        cards[switch] = card
+    gw_loop = made['symbols']['gw_loop']
+
+    # off: the wheel row (frame 12), one step up (13)
+    st, f, _ = session(a, cards[None], 'off', OPEN + 'down main+1')
+    check('off-no-magic', [] if st['sh'][0] != MAGIC else ['the shared block has the magic without GPU.ON'])
+    check('off-no-order', [] if st['start'] == 0 and st['send'] == 0 else
+          [f'the GUI ordered the Color Creator drawing: START {st["start"]}, sends {st["send"]}'])
+    check('off-item-ran', [] if st['items'] >= 2 else [f'gv_item ran {st["items"]} times'])
+    check('off-cpu-wheel', wheel(frame(f[12]), [0] * 12, {0}) + wheel(frame(f[13]), [1] + [0] * 11, {0}))
+
+    # on, probe g1: the wheel row, two steps up, the next colour; then the bench
+    st, f, out = session(a, cards['1'], 'on1', OPEN + 'down main+1 main+1 sub-1', bench=True, watch=gw_loop)
+    sh = st['sh']
+    values = [2] + [0] * 11
+    packed = [sum((values[4 * w + k] + 7) << (8 * k) for k in range(4)) for w in range(3)]
+    bad = [] if sh[0] == MAGIC else ['no magic']
+    bad += [] if sh[1] == 1 and sh[12] == 1 else [f'mode {sh[1]}, switch {sh[12]}']
+    bad += [] if 0x63700100 <= sh[2] < 0x63710000 else [f'renderer entry {sh[2]:#x} outside the block']
+    bad += [] if sh[3] % 2 == 0 and sh[3] >= 2 else [f'sequence {sh[3]}']
+    bad += [] if sh[4:7] == packed else [f'values {[hex(w) for w in sh[4:7]]}, want {[hex(w) for w in packed]}']
+    bad += [] if sh[7] == 1 else [f'cursor | axis {sh[7]:#x}, want colour 1 on Saturation']
+    check('on-published', bad)
+    check('on-panel-background', [] if st['panel_bg'] == [0, 0, 0xf8, 0xff, 1] and st['panel_17'] == 1 else
+          [f'panel + 4278 + 8..12 {st["panel_bg"]}, + 17 {st["panel_17"]}'])
+    check('on-orders', [] if st['start'] == 1 and st['send'] >= st['items'] >= 4 else
+          [f'START {st["start"]}, sends {st["send"]}, item calls {st["items"]}'])
+    check('on-gui-state', [] if st['gui'] == [4, 0x18] else [f'GUI state {st["gui"]}'])
+    check('on-cpu-wheel-kept', [] if st['watched'] > 0 else ['the CPU wheel was not drawn with GPU.ON 1'])
+    b = st.get('bench', {})
+    check('bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('drawn') == 1 and
+          b.get('unknown') == 0 and b.get('gui_seen') == 0x1804 else [f'bench {b}'])
+    check('bench-picture', bench_faults(out / 'bench.png', values, 1, True))
+
+    # on, GPU wheel alone: no CPU spokes, the bench without the calibration marks; then INFO to Lightness and a step
+    st, f, out = session(a, cards['2'], 'on2', OPEN + 'down info main-1', bench=True, watch=gw_loop)
+    sh = st['sh']
+    check('alone-mode', [] if sh[0] == MAGIC and sh[1] == 2 else [f'magic {sh[0]:#x}, mode {sh[1]}'])
+    check('alone-no-cpu-spokes', [] if st['watched'] == 0 else [f'the CPU wheel loop ran {st["watched"]} times'])
+    check('alone-lightness', [] if sh[7] == 0x20000 and sh[4] & 0xff == 6 else
+          [f'cursor | axis {sh[7]:#x}, first value {sh[4] & 0xff}'])
+    check('alone-bench', bench_faults(out / 'bench.png', [-1] + [0] * 11, 0, False))
+
+    # the Split toning row: the wheel row, then down to Split toning (the colour editor on axis 3)
+    # leaving: the wheel row (12), up to OM's mode row (13), the wheel row again (14), down to Split toning (15)
+    st, f, out = session(a, cards['1'], 'split', OPEN + 'down up down down')
+    check('split-mode-off', [] if st['sh'][1] == 0 and st['panel_bg'] == [0] * 5 and st['panel_17'] == 0 else
+          [f'mode {st["sh"][1]}, panel + 4278 + 8..12 {st["panel_bg"]}, + 17 {st["panel_17"]} on the Split toning row'])
+    lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith(('down:', 'up:'))]
+    on = ['FMT_UNMODELLED' in ln for ln in lines]   # OM-Emu writes no frame while the Color Creator background is on
+    check('leave-drawing-ended', [] if on == [True, False, True, False] and st['start'] == 2 and 13 in f and 15 in f
+          else [f'background on per step (wheel, mode row, wheel, Split toning): {on}, START {st["start"]}'])
+
+    if faults:
+        sys.exit('GPU probe g1 checks failed')
+    print('all 16 GPU probe g1 checks passed')
+
+
+if __name__ == '__main__':
+    main()

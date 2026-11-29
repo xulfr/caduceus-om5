@@ -60,6 +60,9 @@ SECTIONS {
  .sharp_style_hook 0x60e4b02c : { *(.sharp_style_hook) }
  .sharp_label_hook 0x60e4b09d : { *(.sharp_label_hook) }
  .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
+ .item_vivid_ptr 0x611b7a6c : { *(.item_vivid_ptr) }
+ .item_cc_ptr 0x611b7aa4 : { *(.item_cc_ptr) }
+ .c3d_hook 0x60ccf4f7 : { *(.c3d_hook) }
 }
 screen_forward = 0x60ed5c18;
 stock_delete_action = 0x60ed6476;
@@ -175,6 +178,30 @@ dly_tsk = 0x60051a2b;      /* sleep d0 ms; call ...,[d2],8 */
 ext_tsk = 0x6003167e;      /* end the calling task; call ...,[a2],8 */
 key_up = 0x60130fb8;       /* d0 key code (4 = OK) -> 0 while held; call ...,[d2,d3,a2,a3],24 */
 stock_default = 0x608ef2b4; /* settings object vtable +152 (table 0x60bb6ad0): d0 id, a1 out -> d0 0; entered by calls */
+/* gpu.s: GPU probe g1 (research/OM5II-GPU-PROBE-G1-2026-11-29.md; OMKit's sites, src/platform/om5m2/fw1100/fw.ld) */
+item_vivid_fw = 0x60e4ac9b;    /* item 5374's handler, as its dispatcher stub 0x60e49e31 calls it */
+item_back = 0x60e49e4a;        /* the item dispatcher after the handlers */
+item_cc_stub = 0x60e49e1f;     /* item 5029's dispatcher stub (Color Creator) */
+c3d_back = 0x60ccf4fe;         /* the Color Creator renderer past mov a0,a2; mov 0x60f580a8,a1 */
+gpu_sh_u = 0xa3710040;         /* the shared block, uncached view only (free DRAM gap past CB_BUF + CB_MAX) */
+gpu_work_u = 0xa3710100;       /* the renderer's path data */
+/* cardblock/gpu.s: the firmware's OpenVG 1.1 / EGL, the entries past their movm / add (OMKit's fw.ld) */
+vg_create_path = 0x613dab09;
+vg_clear_path = 0x613dab37;
+vg_append = 0x613dabd5;
+vg_draw_path = 0x613dacf8;
+vg_destroy_path = 0x613dab53;
+vg_create_paint = 0x613dad41;
+vg_set_color = 0x613dadc0;
+vg_set_paint = 0x613dad89;
+vg_destroy_paint = 0x613dad5a;
+vg_seti = 0x613da315;
+vg_setfv = 0x613da331;
+vg_setf = 0x613da2f9;
+vg_load_identity = 0x613da235;
+vg_clear = 0x613daad8;
+c3d_swap = 0x60ccf0f8; /* the C3D renderers' eglSwapBuffers(display, surface) */
+ASSERT(SIZEOF(.c3d_hook) == 7, "c3d_hook replaces 7 bytes")
 ASSERT(ADDR(.ext7) + SIZEOF(.ext7) <= 0x612a5000, ".ext7 leaves section 7")
 ASSERT(SIZEOF(.cp_any_hook) == 7, "cp_any_hook replaces 7 bytes")
 ASSERT(SIZEOF(.bg_site) == 5, "bg_site replaces 5 bytes")

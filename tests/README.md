@@ -193,3 +193,17 @@ python tests/run_tone_icons.py --emu generated/om-emu --build generated/strict -
 Steps Shadows, Highlights and Midtones through all 27 sign combinations on Color Profile 1 and reads the
 selected Tone Curve row: never blank, 27 different icons, and with Midtones at 0 the glyph bends the way the
 values say. `tools/dev/imgwatch.mjs` (PRE, `IMG_LO` / `IMG_HI`) prints each image-table read. Emulator only.
+
+## GPU probe g1 (the colour wheel on the graphics engine)
+
+```sh
+python tests/run_gpu_wheel.py --emu generated/om-emu --build generated/strict --out generated/gpu-wheel
+```
+
+Four sessions with `OM5MOD/GPU.ON` absent, `1` and `2`, and on the Split toning row. They check the GUI half: the
+shared block, the panel's Color Creator background, the GUI's START and orders (`tests/gpu_assert.mjs`), and that the
+CPU wheel is kept (mode 1) or skipped (mode 2). Then they run the card block's compiled renderer on a bench, with
+`tests/gpu_vg_standin.mjs` answering the firmware's OpenVG, and check its 256 × 256 picture (`bench.png` in each
+session folder). OM-Emu runs neither CPU 1 nor the graphics engine: this is not a camera test.
+`python tools/mkgpuwheel.py --check` compares the committed `cardblock/gpu_wheel.s` with a fresh GCC 13.3.0 compile of
+`cardblock/c/gpu_wheel.c` (research/OM5II-GPU-PROBE-G1-2026-11-29.md).

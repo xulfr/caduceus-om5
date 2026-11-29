@@ -84,14 +84,18 @@
 
 Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMAP.md). Nothing here is camera-tested.
 
-- **Phase 1:** GPU wheel research says go, as a switchable probe g1 behind `OM5MOD/GPU.ON`; not built, waits for the
-  owner. [Note](research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md).
+- **Phase 1, GPU probe g1 (built 2026-11-29, branch `claude/cool-cray-xzbn1p`, emulator only):** OMKit's Color/Vivid
+  wheel drawn by the camera's graphics engine, only with `OM5MOD/GPU.ON` on the card (`1`: under the CPU wheel, with
+  calibration marks; `2`: the GPU wheel alone). Static hooks: item words 5374 / 5029, the C3D entry `0x60ccf4f7`
+  (`gpu.s`, section 5; room from moving `gfx_bar` / `gtab_col` to the block). Renderer: OMKit's C, compiled with GCC
+  13.3.0 and committed as `cardblock/gpu_wheel.s` (`tools/mkgpuwheel.py --check`). `run_gpu_wheel` 16/16: the GUI
+  orders the drawing; an OpenVG stand-in bench checks the picture; Split toning turns it off. CPU 1 and the GPU are
+  camera-only. [Note and camera checklist](research/OM5II-GPU-PROBE-G1-2026-11-29.md).
 - **Phase 2 (done):** wheel keys as v0.41 (`run_wheel_keys`); **H / S / L bar** under the wheel and the tone page's
   **five values in one top line** (Bl Sh Mid Hi Wh, OM's groups moved, the two off-page values drawn with OM's own
   pictures and grey palette map) ([note](research/OM5II-TONE-TOP-LINE-2026-11-29.md)); **"*" changed marks** in the
   column (WB row too), drawn by our pages only: on the mode / slider rows' OM pages they are missing until the focus
-  returns. A column paint wrapper needs flash room there is none of, or a run-time store into the image's vtable
-  (OMKit's way; this project stopped such stores after the 8 Nov boot loop): **owner's decision**
+  returns. **Owner, 2026-11-29: leave it so** (no run-time store into the image)
   ([note](research/OM5II-CHANGED-MARKS-2026-11-29.md)).
 - **Phase 3 (done):** Split toning row, strength 0–10, Tone Balance, own icon and hint; Midtone cleared.
   [Note](research/OM5II-SPLIT-TONE-ROW-2026-11-28.md).
@@ -104,8 +108,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 - **Flash room:** none to speak of; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
   goes to `CADUCEUS.BIN` behind pre-arm-safe stubs. The section-1 end raise would need a camera probe
   ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
-- **Open:** column-wrapper decision (above); GPU probe g1 (owner); look compatibility (#4) needs the
-  owner's go-ahead for PRs / issues on caduceus-ep7; then the camera build for the whole parity set.
+- **Open:** look compatibility (#4): the owner says wait. Camera test of the whole parity set (GPU probe included)
+  once the features are finished.
 - **Validation of `b247786` (emulator only):** strict build image-identical to the baseline; 65 host tests OK
   (4 skipped: OM-3 checkout, stock paths); 16 emulator runners pass (changed marks 3/3, WB row 12/12, page
   graphics 26/26, tone icons 27/27, wheel keys, RGB, Mix, Sharpness, B&W tint, profile rows / icons, mono filter,
@@ -115,8 +119,7 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 ## Look defaults (merged, PR #14; emulator only)
 
 - Hold OK returns a look slot's values to the look, and the Reset OK Hold hint follows the look
-  ([note](research/OM5II-LOOK-DEFAULTS-2026-11-27.md)). GPU wheel: keep CPU drawing
-  ([note](research/OM5II-C3D-GPU-WHEEL-2026-11-27.md)). More room: [options](research/OM5II-CARD-CODE-OPTIONS-2026-11-27.md).
+  ([note](research/OM5II-LOOK-DEFAULTS-2026-11-27.md)). More room: [options](research/OM5II-CARD-CODE-OPTIONS-2026-11-27.md).
 
 ## Current priorities (owner, 2026-11-20)
 
@@ -124,8 +127,7 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
    section 8 before checking readiness. The candidate keeps the unarmed gamma path in section 2 and the tone-view
    gate in section 7. The cause of the physical reset remains unconfirmed.
    [Comparison and boot evidence](research/OM5II-DEV0565-CAMERA-2026-11-20.md#startup-comparison-and-wheel-fix-2026-11-20-emulator-only).
-2. Wheel keys: superseded 2026-11-28 by the OM-3 v0.41 key map (see above).
-3. Colour grain is shelved. The separate split-tone row is abandoned. Keep this work on
+2. Colour grain is shelved. The separate split-tone row is abandoned. Keep this work on
    `claude/wizardly-feynman-wejd65`. Main is the alpha12 donor for the original OM-5.
 
 ## Next camera checks

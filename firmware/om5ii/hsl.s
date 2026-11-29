@@ -1913,8 +1913,8 @@ cp_nd_more:
  * why) moved to OM5MOD/CADUCEUS.BIN (boot.s cb_load). Each stub keeps the frame
  * its caller built and jumps into the block's entry, or returns when no block
  * is loaded: the page then shows its labels and values without the graphic.
- * gfx_bar and gtab_col stay here: wheel_swatch uses them (and the block calls
- * gfx_bar). */
+ * gfx_bar and gtab_col moved to the block too (cardblock/gfx.s, 2026-11-29: room
+ * for gpu.s); only block code used them. */
 gfx_wheel:                       /* a0 = context. call gfx_wheel,[d2,d3,a2,a3],48 */
  clr d1
  call cb_find,[],12
@@ -1940,58 +1940,6 @@ gfx_filter:                      /* a0 = context. call gfx_filter,[d2,d3,a2,a3],
 gf_none:
  ret [d2,d3,a2,a3],44
 
-/* d0 = x, d1 = y, d2 = width, d3 = height: one filled block: a level line
- * with a pen as tall as the block, or a plumb line with a pen as wide. call gfx_bar,[d2,d3,a2,a3],28 */
-.global gfx_bar
-gfx_bar:
- mov d0,(4,sp)
- mov d1,(8,sp)
- cmp d3,d2
- bcs gb_tall
- mov 1,d0
- mov d3,d1
- mov a2,a0
- call pen_size,[d2,d3],8
- mov d3,d1
- lsr 1,d1
- mov (8,sp),d0
- add d0,d1
- mov d1,(8,sp)                   /* the pen is centred on the line */
- mov (4,sp),d0
- mov a2,a0
- call move_to,[],4
- mov (4,sp),d0
- add d2,d0
- add -1,d0
- mov (8,sp),d1
- bra gb_line
-gb_tall:                         /* taller than wide: a plumb line, pen as wide */
- mov d2,d0
- mov 1,d1
- mov a2,a0
- call pen_size,[d2,d3],8
- mov d2,d0
- lsr 1,d0
- mov (4,sp),d1
- add d1,d0
- mov d0,(4,sp)
- mov (8,sp),d1
- mov a2,a0
- call move_to,[],4
- mov (4,sp),d0
- mov (8,sp),d1
- add d3,d1
- add -1,d1
-gb_line:
- mov a2,a0
- call line_to,[d2,d3,a2,a3],32
- ret [d2,d3,a2,a3],28
-
-/* palette indices: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue,
- * Blue-cyan, Cyan, Green-cyan, Green, Yellow-green */
-.global gtab_col
-gtab_col:
- .byte 123,92,16,122,89,88,87,105,107,86,22,116
 
 .section .ext6,"ax"
 /* The tone page's view paint (vtable 0x610d6560, entry 0x610d6600, stock
@@ -3011,7 +2959,8 @@ WB_ROW = 9                       /* the list index of the WB Compensation row (t
 /* d0 = 1 when the Picture Mode panel's focused row is the Split toning row:
  * the panel ((scr_obj)->+4) keeps a state byte per row at +1068 + index:
  * 3 on the focused row, 4 once a dial changed it (OM-Emu, 2026-11-28).
- * call st_split,[],4 */
+ * call st_split,[],4 (also cardblock/gpu.s) */
+.global st_split
 st_split:
  mov (scr_obj),a0
  cmp 0,a0

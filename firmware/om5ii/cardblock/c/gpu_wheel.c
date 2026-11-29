@@ -1,0 +1,452 @@
+/* Caduceus for OM-5 Mark II (E148 1.1): the colour wheel drawn by the camera's graphics engine (GPU probe g1).
+ * NOT tested on a camera. Its GUI half is exercised in OM-Emu; this drawing runs there only on a bench (the OpenVG
+ * calls answered by a software stand-in, tests/gpu_vg_standin.mjs).
+ *
+ * Derived from OMKit's src/platform/om5m2/fw1100/editor.c and edtrig.h (necrostaz/omkit at cc55893),
+ * Copyright 2026 The OMKit Authors, licensed under the Apache License, Version 2.0. Changed for Caduceus by xulfr and
+ * contributors (2026-11-29): only the Color/Vivid drawing is kept (no Color/Level, tone curve or film look); the values
+ * are this project's -7..+7 on the active axis (Saturation, Hue or Lightness) rather than -5..+5 saturations; a
+ * calibration overlay is added; the shared block is this project's (cardblock/gpu.s); the code calls the firmware
+ * through cardblock/gpu.s's thunks.
+ *
+ * How it is reached (research/OM5II-GPU-PROBE-G1-2026-11-29.md): the item handler word of 5374 makes the GUI order the
+ * Color Creator drawing for our colour page (cardblock/gpu.s gpu_item, CPU 0, GUI task), and the Color Creator
+ * renderer's entry on CPU 1 (gpu.s gv_c3d in flash) calls gw_draw. gw_draw returns 1 when it drew the frame, 0 to let
+ * the native Color Creator code run.
+ *
+ * gw_draw runs on CPU 1 in the firmware's C3D_MAIN task. As in OMKit: it reads the shared block only through the
+ * uncached alias, its constant tables through the uncached alias of the card block, writes its path data into a
+ * fixed buffer in free DRAM (uncached), keeps the sines on its stack, uses no floating point (float parameters are bit
+ * patterns), no division but one wrap, and calls nothing but the firmware's OpenVG / EGL entries.
+ *
+ * Built with GCC 13.3.0 for mn10300-elf: tools/mkgpuwheel.py writes cardblock/gpu_wheel.s, which is committed, so the
+ * card block builds with binutils alone. Plain C, no headers. */
+
+typedef unsigned int u32;
+typedef int s32;
+typedef unsigned short u16;
+typedef short s16;
+typedef unsigned char u8;
+
+#define UNCACHED 0x40000000u                /* cached 0x6..., uncached 0xa... */
+
+/* The shared block (cardblock/gpu.s keeps the same numbers): words, uncached only */
+#define SH_ADDR 0xa3710040u
+#define SH_MAGIC 0
+#define SH_MODE 1                           /* 0 off; 1 probe g1 (wheel and calibration marks); 2 the wheel only */
+#define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
+#define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
+#define SH_CUR 7                            /* the selected colour 0..11, 255 all | the axis << 16 */
+#define SH_DRAWN 8                          /* frames drawn here */
+#define SH_FAILED 9                         /* frames left to the native code: no snapshot, no surface, no objects */
+#define SH_RENDERS 10                       /* calls with the block valid */
+#define SH_GUI 11                           /* the GUI state the last call saw (bytes 0, 1) */
+#define MAGIC 0x31555047u                   /* "GPU1" */
+#define WORK_ADDR 0xa3710100u               /* the path data: MAX_SEG segment bytes, then MAX_PTS points of 2 x s16 */
+#define GUI_STATE 0xa234f838u               /* uncached: group, state; 04 18 the direct Picture Mode screen (OMKit) */
+#define SURFACE_W 0x625b475cu               /* C3D_MAIN's surface size (its own globals, on CPU 1) */
+#define SURFACE_H 0x625b4760u
+
+u32 cb_vg_create_path(void);               /* the firmware's vgCreatePath(0, S_16, 0.25, 0, 352, 640, ALL) */
+void cb_vg_clear_path(u32 path, u32 caps);
+void cb_vg_append(u32 path, u32 nseg, const u8 *seg, const void *data);
+void cb_vg_draw_path(u32 path, u32 modes);
+void cb_vg_destroy_path(u32 path);
+u32 cb_vg_create_paint(void);
+void cb_vg_set_color(u32 paint, u32 rgba);
+void cb_vg_set_paint(u32 paint, u32 modes);
+void cb_vg_destroy_paint(u32 paint);
+void cb_vg_seti(u32 type, u32 value);
+void cb_vg_setfv(u32 type, u32 count, const u32 *values);
+void cb_vg_setf(u32 type, u32 value);       /* value: the bits of a float */
+void cb_vg_load_identity(void);
+void cb_vg_clear(u32 x, u32 y, u32 w, u32 h);
+void cb_c3d_swap(void);                     /* the renderer's own end: eglSwapBuffers of its display and surface */
+
+#define VG_MATRIX_MODE 0x1100
+#define VG_MATRIX_PATH_USER_TO_SURFACE 0x1400
+#define VG_FILL_RULE 0x1101
+#define VG_NON_ZERO 0x1901
+#define VG_BLEND_MODE 0x1104
+#define VG_BLEND_SRC_OVER 0x2001
+#define VG_MASKING 0x1130
+#define VG_SCISSORING 0x1131
+#define VG_CLEAR_COLOR 0x1121
+#define VG_PATH_CAPABILITY_ALL 0xfff
+#define VG_STROKE_PATH 1
+#define VG_FILL_PATH 2
+#define VG_STROKE_LINE_WIDTH 0x1110
+#define VG_STROKE_CAP_STYLE 0x1111
+#define VG_CAP_BUTT 0x1700
+#define VG_STROKE_JOIN_STYLE 0x1112
+#define VG_JOIN_ROUND 0x1801
+#define F_1 0x3f800000u                     /* 1.0f, 1.5f, 2.5f: stroke widths in pixels */
+#define F_1_5 0x3fc00000u
+#define F_2_5 0x40200000u
+#define F_4 0x40800000u
+#define VG_MOVE_TO_ABS 2
+#define VG_LINE_TO_ABS 4
+#define VG_CLOSE_PATH 0
+
+#define HUES 12
+#define MAX_PTS 320                         /* points per path (one fill) */
+#define MAX_SEG 352                         /* segments: the points and the closes of the subpaths */
+#define STEPS 144                           /* angle unit: 2.5 degrees, clockwise from the top */
+#define QUARTER (STEPS / 4)
+#define SIN_N (QUARTER + 1)
+#define Q 4                                 /* path coordinates in quarter pixels */
+#define V_R0 (24 * Q)                       /* radius of value -7; a step 6.5 px: -5 at 37, 0 at 69.5, +5 at 102, +7 at 115 */
+#define V_STEP 26
+#define V_FRAME_IN (116 * Q)                /* the frame 12-gon */
+#define V_FRAME_OUT (125 * Q)
+
+/* sin(2.5 * i degrees) in Q14, i = 0..36 (OMKit edtrig.h) */
+static const s16 sin_q[SIN_N] = {
+    0, 715, 1428, 2139, 2845, 3546, 4240, 4927, 5604, 6270, 6924, 7565,
+    8192, 8803, 9397, 9974, 10531, 11069, 11585, 12080, 12551, 12998, 13421, 13818,
+    14189, 14533, 14849, 15137, 15396, 15626, 15826, 15996, 16135, 16244, 16322, 16368,
+    16384,
+};
+
+/* The 12 colours at 30 degrees each from the top, clockwise, Yellow first (OMKit's Color/Vivid hues, RGBA) */
+static const u32 hue_tab[HUES] = {
+    0xe8d42cffu, 0xe8962cffu, 0xe65032ffu, 0xe03246ffu, 0xd8327affu, 0xc437aaffu,
+    0x8c46c8ffu, 0x465ad7ffu, 0x3282d7ffu, 0x28afc8ffu, 0x32b982ffu, 0x50b93cffu,
+};
+
+typedef struct {
+    u32 path, paint, color;                 /* color: the paint's colour now, 0 - not set */
+    u8 *seg;
+    s16 *xy;
+    u32 ns, np, start;                      /* start: the next point begins a subpath */
+    s32 cx, cy;                             /* centre, quarter pixels */
+    s16 sin[SIN_N];                         /* the frame's own copy of the quarter sine table */
+} pen;
+
+static u32 wrap(u32 a)
+{
+    if (a >= 4 * STEPS)
+        a %= STEPS;
+    while (a >= STEPS)
+        a -= STEPS;
+    return a;
+}
+
+static s32 sin_at(const pen *p, u32 a)
+{
+    a = wrap(a);
+    if (a <= QUARTER)
+        return p->sin[a];
+    if (a <= 2 * QUARTER)
+        return p->sin[2 * QUARTER - a];
+    if (a <= 3 * QUARTER)
+        return -p->sin[a - 2 * QUARTER];
+    return -p->sin[STEPS - a];
+}
+
+static s32 cos_at(const pen *p, u32 a)
+{
+    return sin_at(p, a + QUARTER);
+}
+
+static void put(pen *p, s32 x, s32 y)
+{
+    if (p->np >= MAX_PTS || p->ns >= MAX_SEG - 1)
+        return;                             /* a shape too long for one path: never with these drawings */
+    p->seg[p->ns++] = p->start ? VG_MOVE_TO_ABS : VG_LINE_TO_ABS;
+    p->start = 0;
+    p->xy[2 * p->np] = (s16)x;
+    p->xy[2 * p->np + 1] = (s16)y;
+    p->np++;
+}
+
+/* The end of a subpath: shapes of one colour go into one path, filled once (non-zero: overlaps are one area) */
+static void end_sub(pen *p)
+{
+    if (!p->start && p->ns < MAX_SEG)
+        p->seg[p->ns++] = VG_CLOSE_PATH;
+    p->start = 1;
+}
+
+static s32 at_x(const pen *p, s32 r, u32 a)
+{
+    return p->cx + ((r * sin_at(p, a)) >> 14);
+}
+
+static s32 at_y(const pen *p, s32 r, u32 a)
+{
+    return p->cy + ((r * cos_at(p, a)) >> 14);  /* y is up in OpenVG */
+}
+
+static void polar(pen *p, s32 r, u32 a)
+{
+    put(p, at_x(p, r, a), at_y(p, r, a));
+}
+
+static void paint(pen *p, u32 rgba, u32 mode, u32 width)
+{
+    end_sub(p);
+    if (p->np >= (mode == VG_FILL_PATH ? 3u : 2u)) {
+        cb_vg_clear_path(p->path, VG_PATH_CAPABILITY_ALL);
+        cb_vg_append(p->path, p->ns, p->seg, p->xy);
+        if (rgba != p->color)
+            cb_vg_set_color(p->paint, rgba);
+        p->color = rgba;
+        if (mode == VG_STROKE_PATH)
+            cb_vg_setf(VG_STROKE_LINE_WIDTH, width);
+        cb_vg_draw_path(p->path, mode);
+    }
+    p->ns = p->np = 0;
+}
+
+static void fill(pen *p, u32 rgba)
+{
+    paint(p, rgba, VG_FILL_PATH, 0);
+}
+
+static void stroke(pen *p, u32 rgba, u32 width)
+{
+    paint(p, rgba, VG_STROKE_PATH, width);
+}
+
+/* A small 12-gon round (x, y) */
+static void dot(pen *p, s32 x, s32 y, s32 r)
+{
+    u32 a;
+
+    for (a = 0; a < STEPS; a += 12)
+        put(p, x + ((r * sin_at(p, a)) >> 14), y + ((r * cos_at(p, a)) >> 14));
+    end_sub(p);
+}
+
+/* The 12-gon with its corners at the colours, radius r */
+static void hue_gon(pen *p, s32 r)
+{
+    u32 i;
+
+    for (i = 0; i < HUES; i++)
+        polar(p, r, 12 * i);
+    end_sub(p);
+}
+
+static void rect(pen *p, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    put(p, x0, y0);
+    put(p, x1, y0);
+    put(p, x1, y1);
+    put(p, x0, y1);
+    end_sub(p);
+}
+
+static u32 dim(u32 rgba, u32 k)             /* RGB * k / 256, alpha kept */
+{
+    return (((rgba >> 24) * k >> 8) << 24) | ((((rgba >> 16) & 0xff) * k >> 8) << 16) |
+           ((((rgba >> 8) & 0xff) * k >> 8) << 8) | (rgba & 0xff);
+}
+
+static u32 mix(u32 a, u32 b)                 /* 3/4 a + 1/4 b, opaque */
+{
+    u32 c = 0, sh;
+
+    for (sh = 8; sh < 32; sh += 8)
+        c |= ((((a >> sh) & 0xff) * 3 + ((b >> sh) & 0xff)) >> 2) << sh;
+    return c | 0xff;
+}
+
+static s32 radius(u32 v)                    /* v = value + 7, 0..14 */
+{
+    return V_R0 + V_STEP * (s32)v;
+}
+
+/* OMKit's Color/Vivid: the 12-gon frame of the colours, the scale (-5, 0, +5), the polygon of the 12 values, the dots
+ * of the colours on it; the selected colour a large dot and its spoke of steps; all colours: the polygon outlined in
+ * yellow. About 60 fills and strokes */
+static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
+{
+    const volatile u32 *hue = (const volatile u32 *)((u32)hue_tab + UNCACHED);
+    u32 i, n, b;
+    s32 r, x0, y0, x1, y1;
+
+    hue_gon(p, V_FRAME_OUT);                /* the frame's base and the dark inside */
+    fill(p, 0x505050ffu);
+    for (i = 0; i < HUES; i++) {            /* the frame: two halves an edge, each in the colour of its corner */
+        n = i + 1 < HUES ? i + 1 : 0;
+        x0 = (at_x(p, V_FRAME_OUT, 12 * i) + at_x(p, V_FRAME_OUT, 12 * n)) / 2;
+        y0 = (at_y(p, V_FRAME_OUT, 12 * i) + at_y(p, V_FRAME_OUT, 12 * n)) / 2;
+        x1 = (at_x(p, V_FRAME_IN, 12 * i) + at_x(p, V_FRAME_IN, 12 * n)) / 2;
+        y1 = (at_y(p, V_FRAME_IN, 12 * i) + at_y(p, V_FRAME_IN, 12 * n)) / 2;
+        polar(p, V_FRAME_OUT, 12 * i);
+        put(p, x0, y0);
+        put(p, x1, y1);
+        polar(p, V_FRAME_IN, 12 * i);
+        end_sub(p);
+        fill(p, mix(hue[i], hue[n]));
+        polar(p, V_FRAME_OUT, 12 * n);
+        polar(p, V_FRAME_IN, 12 * n);
+        put(p, x1, y1);
+        put(p, x0, y0);
+        end_sub(p);
+        fill(p, mix(hue[n], hue[i]));
+    }
+    hue_gon(p, V_FRAME_IN);
+    fill(p, 0x202020ffu);
+    for (i = 0; i < HUES; i++) {            /* the inside: the colours, dimmed, a wedge each */
+        n = i + 1 < HUES ? i + 1 : 0;
+        put(p, p->cx, p->cy);
+        put(p, (at_x(p, V_FRAME_IN, 12 * i + 12 * HUES - 12) + at_x(p, V_FRAME_IN, 12 * i)) / 2,
+            (at_y(p, V_FRAME_IN, 12 * i + 12 * HUES - 12) + at_y(p, V_FRAME_IN, 12 * i)) / 2);
+        polar(p, V_FRAME_IN, 12 * i);
+        put(p, (at_x(p, V_FRAME_IN, 12 * i) + at_x(p, V_FRAME_IN, 12 * n)) / 2,
+            (at_y(p, V_FRAME_IN, 12 * i) + at_y(p, V_FRAME_IN, 12 * n)) / 2);
+        end_sub(p);
+        fill(p, (dim(hue[i], 120) & 0xffffff00u) | 0xd0);
+    }
+    for (i = 6; i > 0; i--) {               /* darker to the centre */
+        hue_gon(p, V_FRAME_IN / 6 * i);
+        fill(p, 0x1a1a1828u);
+    }
+    hue_gon(p, radius(2));                  /* the centre: -5 and below */
+    fill(p, 0x6a6a6affu);
+    hue_gon(p, radius(2));                  /* the scale: -5, 0, +5 */
+    hue_gon(p, radius(7));
+    hue_gon(p, radius(12));
+    stroke(p, 0xffffff40u, F_1);
+    for (i = 0; i < HUES; i++)              /* the values */
+        polar(p, radius(v[i]), 12 * i);
+    end_sub(p);
+    fill(p, 0xd8d8d8a0u);
+    for (i = 0; i < HUES; i++)
+        polar(p, radius(v[i]), 12 * i);
+    stroke(p, all ? 0xf0e020ffu : 0x101010ffu, all ? F_2_5 : F_1_5);
+    if (!all && cur < HUES) {               /* the spoke of the selected colour: a dot per step, -7..+7 */
+        for (b = 0; b <= 14; b++)
+            dot(p, at_x(p, radius(b), 12 * cur), at_y(p, radius(b), 12 * cur), 3 * Q / 4);
+        fill(p, 0xe0e0e0ffu);
+    }
+    for (i = 0; i < HUES; i++) {            /* the dots of the colours */
+        r = radius(v[i]);
+        dot(p, at_x(p, r, 12 * i), at_y(p, r, 12 * i), 4 * Q);
+    }
+    fill(p, 0x101010ffu);
+    for (i = 0; i < HUES; i++) {
+        r = radius(v[i]);
+        dot(p, at_x(p, r, 12 * i), at_y(p, r, 12 * i), 3 * Q);
+        fill(p, hue[i]);
+    }
+    if (!all && cur < HUES) {               /* the selected colour: a large dot in a yellow ring */
+        r = radius(v[cur]);
+        x0 = at_x(p, r, 12 * cur);
+        y0 = at_y(p, r, 12 * cur);
+        dot(p, x0, y0, 7 * Q);
+        fill(p, 0xf0e020ffu);
+        dot(p, x0, y0, 6 * Q);
+        fill(p, 0x101010ffu);
+        dot(p, x0, y0, 5 * Q);
+        fill(p, hue[cur]);
+    }
+}
+
+/* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
+ * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
+ * so the photo shows where the surface lands, its size and whether it is mirrored */
+static void draw_marks(pen *p, s32 w, s32 h)
+{
+    s32 c = 12 * Q;
+
+    rect(p, 0, 0, w, h);
+    stroke(p, 0xffffffffu, F_4);            /* half of it is outside the surface: 2 px seen */
+    rect(p, p->cx - 10 * Q, p->cy - Q / 2, p->cx + 10 * Q, p->cy + Q / 2);
+    rect(p, p->cx - Q / 2, p->cy - 10 * Q, p->cx + Q / 2, p->cy + 10 * Q);
+    fill(p, 0xffffffffu);
+    rect(p, 2 * Q, h - 2 * Q - c, 2 * Q + c, h - 2 * Q);            /* y is up: top left is (0, h) */
+    fill(p, 0xff2020ffu);
+    rect(p, w - 2 * Q - c, h - 2 * Q - c, w - 2 * Q, h - 2 * Q);
+    fill(p, 0x20e020ffu);
+    rect(p, 2 * Q, 2 * Q, 2 * Q + c, 2 * Q + c);
+    fill(p, 0x3060ffffu);
+    rect(p, w - 2 * Q - c, 2 * Q, w - 2 * Q, 2 * Q + c);
+    fill(p, 0xf0e020ffu);
+}
+
+/* CPU 1, from gv_c3d (flash) at the Color Creator renderer's entry. 1: drawn and swapped; 0: the native code */
+u32 gw_draw(void)
+{
+    volatile u32 *e = (volatile u32 *)SH_ADDR;
+    const volatile u8 *g = (const volatile u8 *)GUI_STATE;
+    const volatile s16 *sq = (const volatile s16 *)((u32)sin_q + UNCACHED);
+    u32 s = 0, mode = 0, cur = 0, k, i, w, h, vals[3];
+    u32 zero[4];
+    u8 v[HUES];
+    pen p;
+
+    if (e[SH_MAGIC] != MAGIC)
+        return 0;
+    e[SH_RENDERS]++;
+    e[SH_GUI] = g[0] | (u32)g[1] << 8;
+    if (g[0] != 0x04 || g[1] != 0x18)       /* not the Picture Mode screen: the native drawing */
+        return 0;
+    for (k = 0; k < 3; k++) {
+        s = e[SH_SEQ];
+        if (s & 1)
+            continue;
+        mode = e[SH_MODE];
+        for (i = 0; i < 3; i++)
+            vals[i] = e[SH_VALS + i];
+        cur = e[SH_CUR];
+        if (e[SH_SEQ] == s)
+            break;
+    }
+    if (mode != 1 && mode != 2)             /* not ours (also Color Creator's own item): the native ring */
+        return 0;
+    w = *(volatile u32 *)SURFACE_W;
+    h = *(volatile u32 *)SURFACE_H;
+    if (k == 3 || w < 256 || h < 256 || w > 1024 || h > 1024) {
+        e[SH_FAILED]++;
+        return 0;
+    }
+    p.seg = (u8 *)WORK_ADDR;
+    p.xy = (s16 *)(WORK_ADDR + MAX_SEG);
+    p.ns = p.np = 0;
+    p.start = 1;
+    p.color = 0;
+    p.cx = (s32)(w * Q / 2);
+    p.cy = (s32)(h * Q / 2);
+    for (i = 0; i < SIN_N; i++)             /* the sines: once from the block, then from the stack */
+        p.sin[i] = sq[i];
+    p.path = cb_vg_create_path();
+    if (!p.path) {
+        e[SH_FAILED]++;
+        return 0;
+    }
+    p.paint = cb_vg_create_paint();
+    if (!p.paint) {
+        cb_vg_destroy_path(p.path);
+        e[SH_FAILED]++;
+        return 0;
+    }
+    for (k = 0; k < 4; k++)
+        zero[k] = 0;
+    cb_vg_setfv(VG_CLEAR_COLOR, 4, zero);
+    cb_vg_clear(0, 0, w, h);
+    cb_vg_seti(VG_MATRIX_MODE, VG_MATRIX_PATH_USER_TO_SURFACE);
+    cb_vg_load_identity();
+    cb_vg_seti(VG_FILL_RULE, VG_NON_ZERO);
+    cb_vg_seti(VG_BLEND_MODE, VG_BLEND_SRC_OVER);
+    cb_vg_seti(VG_MASKING, 0);
+    cb_vg_seti(VG_SCISSORING, 0);
+    cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
+    cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
+    cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
+    for (i = 0; i < HUES; i++) {
+        v[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
+        v[i] = v[i] > 14 ? 14 : v[i];
+    }
+    draw_wheel(&p, v, cur & 0xff, (cur & 0xff) >= HUES);
+    if (mode == 1)
+        draw_marks(&p, (s32)(w * Q), (s32)(h * Q));
+    cb_vg_destroy_paint(p.paint);
+    cb_vg_destroy_path(p.path);
+    cb_c3d_swap();
+    e[SH_DRAWN]++;
+    return 1;
+}

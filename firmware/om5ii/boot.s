@@ -73,6 +73,8 @@ bg_hook:
  * ours. call bg_start,[],16 */
 .global bg_start
 bg_start:
+ clr d0                          /* gpu.s: no GPU drawing until this power-on's card block says so (a word in */
+ mov d0,(gpu_sh_u)               /* free DRAM, uncached; it may hold the last power-on's magic) */
  mov BG_PRIO,d0
  mov d0,(4,sp)
  mov BG_STACK,d0
@@ -269,8 +271,7 @@ cl_chk:
 cl_ok:
  mov CB_BODY,a0
  mov a0,(CB_TAB,a2)
- mov 1,d0
- movbu d0,(CB_STATE,a2)
+ jmp gv_init                     /* gpu.s: CB_STATE = 1 (loaded), the block's gpu_init, this function's return */
 cl_out:
  ret [d2,d3,a2,a3],24
 
