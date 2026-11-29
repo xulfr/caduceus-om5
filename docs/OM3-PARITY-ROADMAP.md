@@ -89,6 +89,23 @@ SHA-256, before the next phase builds on it.
   from phase 2.
 - This needs no second CPU and no GPU, and OM-Emu shows the result.
 
+### Next, from the owner's OM-3 photos (2026-11-29, after the GPU wheel worked on the OM-5 Mark II)
+
+The GPU path works on the camera (v0.3.0-dev5, [report](../research/OM5II-V030DEV1-CAMERA-2026-11-29.md)). Side by side
+with the OM-3, still different:
+
+1. **RGB curves and Color Mix on the GPU.** OM-3: the channel's curve in its colour on a 2 x 2 grid ("Level / R / Pt"),
+   the Mix page a circle with three coloured spokes and handles ("Sat / R / Hue"). Ours: CPU blocks. Both rows are
+   item 5375, so the tone row's path applies (new drawings and publishers). Card block only.
+2. **Split toning on the GPU.** OM-3: the 12-gon filled with a hue gradient fading to white at the centre, the tint
+   point in the middle, "Color" above, "Tint" below; a segmented strip below (shadows, B, H). Item 5374 on the Split
+   toning row, where `gpu_item` now switches off. Card block only.
+3. **The H / S / L (and Split toning) strip with colour cells.** OM-3: small gradient bars. The OSD has a 128-colour
+   palette: cells from the wheel's palette colours, not smooth gradients. Card block only.
+4. **Graphic column icons** (wheel, curve, pies) for Color, Split Tone, RGB, Mix. New pictures in the resource
+   component: a firmware change (reflash), with the existing icon tooling (`tools/oly_ui_bitmap.py`).
+5. Owner decisions pending: the GPU drawing on by default (firmware change); the diagnostic line removed.
+
 ### Phase 2: the v0.41 colour wheel and tone page controls (CPU drawing)
 
 Everything here is UI over values the OM-5 Mark II already has. The risk is in Picture Mode screen code, not the
