@@ -6,7 +6,7 @@
  * OM-5 Mark II firmware draws no such mark (research/OM5II-LOOK-DEFAULTS-2026-11-27.md). Drawn in OM's font by
  * the page paints this block owns (the colour wheel / Split toning pages, gfx_wheel; the tone / RGB / Mix pages,
  * gfx_tone), whose context reaches the column. Rows: 0 mode, 1 wheel, 2 Split toning, 3 tone, 4 RGB, 5 Mix,
- * 6 Shading, 7 Sharpness, 8 Contrast, 9 WB (not marked yet). */
+ * 6 Shading, 7 Sharpness, 8 Contrast, 9 WB (the current WB mode's shift against the look record's, wb_look). */
 .section .text,"ax"
 ST_TM = 1178                    /* hsl.s: the tone page's Black / White state (fl_preset refuses aliased ids) */
 MIX_TAG = 0xc5
@@ -65,7 +65,7 @@ cs_page:
  mov d0,(12,sp)
  clr d0
  movbu d0,(ST_TM,a0)
- /* any row 1..8 changed (for the mode row) */
+ /* any row 1..9 changed (for the mode row) */
  clr d0
  mov d0,(24,sp)
  mov 1,d3
@@ -80,7 +80,7 @@ cs_any:
  bra cs_draw
 cs_any_next:
  inc d3
- cmp 9,d3
+ cmp 10,d3
  bcs cs_any
 cs_draw:
  clr d3
@@ -149,6 +149,8 @@ row_changed:
  mov 904,d2
  cmp 7,d0
  beq rc_one
+ cmp 9,d0
+ beq rc_wb
  mov 908,d2
  cmp 8,d0
  bne rc_no
@@ -263,12 +265,93 @@ rc_mix:
  bne rc_no
  and 0xffffff,d0
  bne rc_yes
+rc_wb:                           /* the current WB mode's A-B / G-M against the look's (wb_look) */
+ mov d1,d0
+ call wb_look,[d2,d3,a2],24
+ mov d0,d2                       /* wb_shift keeps d2 / d3 */
+ mov d1,d3
+ call wb_shift,[d2,d3],16
+ cmp d2,d0
+ bne rc_yes
+ cmp d3,d1
+ bne rc_yes
 rc_no:
  clr d0
  ret [d2,d3,a2,a3],28
 rc_yes:
  mov 1,d0
  ret [d2,d3,a2,a3],28
+
+/* d0 = profile p -> d0 = A-B, d1 = G-M of the look slot p holds (its record bytes 36..38, as films.s fl_delete
+ * writes them: 0 / 0 for a look without a shift), or 0 / 0 without a look. The record is found as films.s
+ * fl_preset finds it: the slot's tag cell, the index below the bank's count, the stored name still the record's.
+ * Reads only. call wb_look,[d2,d3,a2],24 */
+FL_STATE = 64                   /* films.s: P + 64 the bank's state (1 loaded), + 65 its count */
+FL_N = 65
+FL_REC0 = 152 + 32              /* FL_BANK + FL_HDR: the first record; FL_REC bytes each */
+FL_REC = 80
+FL_TAG = 0x464c
+wb_look:
+ mov d0,(4,sp)
+ call st_ptr,[],8
+ cmp 0,a0
+ beq wk_none
+ mov a0,a2
+ movbu (FL_STATE,a2),d0
+ cmp 1,d0
+ bne wk_none
+ mov (4,sp),d0
+ add d0,d0
+ mov wk_cells,a0
+ add d0,a0
+ movhu (a0),d3                   /* the slot's tag cell; its name in the next three */
+ mov d3,d0
+ mov 1,d1
+ call active_read,[d2],8
+ mov d0,d1
+ lsr 16,d1
+ cmp FL_TAG,d1
+ bne wk_none
+ lsr 8,d0
+ and 255,d0
+ movbu (FL_N,a2),d1
+ cmp d1,d0
+ bcc wk_none
+ mov FL_REC,d1
+ mul d1,d0
+ add FL_REC0,d0
+ add d0,a2                       /* a2 = the look's record */
+ clr d2
+wk_name:
+ mov d3,d0
+ add d2,d0
+ inc d0
+ mov 1,d1
+ call active_read,[d2],8
+ mov d2,d1
+ asl2 d1
+ add 64,d1
+ mov (d1,a2),d1
+ cmp d1,d0
+ bne wk_none
+ inc d2
+ cmp 3,d2
+ bcs wk_name
+ movbu (36,a2),d0
+ cmp 0,d0
+ beq wk_none
+ movbu (37,a2),d0
+ extb d0
+ movbu (38,a2),d1
+ extb d1
+ ret [d2,d3,a2],24
+wk_none:
+ clr d0
+ clr d1
+ ret [d2,d3,a2],24
+.balign 2
+wk_cells:                        /* films.s fl_cells */
+ .hword 916, 924, 972
 
 /* d0 = a tint cell -> d0 = 1 when it applies: colour (low nibble) 0..11 and strength (high nibble) 1..10, as
  * paint_strength reads it (an unset cell reads 0xff). call tint_on,[],4 */

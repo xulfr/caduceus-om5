@@ -24,14 +24,14 @@ project's own reports on the OM-3 (E147). They are **not** evidence for the OM-5
 | OM-3 (v0.41-beta4) | OM-5 Mark II now | Gap |
 |---|---|---|
 | **Colour wheel graphic** drawn by the camera's GPU (stock `DRAW_PROFILE` background, various-draw type 11) | Drawn by our code on the CPU with OM's OSD pen, as axis-aligned blocks (`gfx_wheel`, now in `CADUCEUS.BIN`) | E148 has no `DRAW_PROFILE`, but OMKit borrows the Color Creator drawing on E148. See phase 1 |
-| **H / S / L bar** under the wheel: the selected colour's Hue, Saturation and Lightness together. INFO steps H → S → L. Front dial past the first colour gives "Sat. All". Delete does nothing on the wheel. "H/S/L INFO" hint | Key map and hint as the OM-3 v0.41 since 2026-11-28 (emulator only; the colour dial is the rear one on this body) | Bar graphic |
-| **Split toning on its own row**: Shadows, Balance, Highlights, with a bar for the tint colour. Strength 0–10 in half steps. Tone Balance −5..+5. "Split Tone INFO" hint | Three tints (Shadow, Midtone, Highlight) on the wheel's Tint group, strength 1..5, no balance. **A separate split-tone row was abandoned here on 2026-11-20 (owner).** | Own row, as on the OM-3 (owner, 2026-11-28). Midtone Tint deferred |
-| **Highlight & Shadow as one five-point curve**: pages Sh / Hi, Mid, Blk / Wht, with all five values in the top line. Reset and "*" follow the film's values | Tone page INFO steps Hi/Sh → Bl/Wh → Mid, −7..+7. The curve graphic shows all five. Hold OK goes to the look's values (emulator only) | Mostly there. Missing: all five values in the top line, and the INFO order |
-| **Color Mix** row: R, G, B dots on a ring, Sat and Hue −7..+7, INFO picks the colour | None | New row and new image-path work |
+| **H / S / L bar** under the wheel: the selected colour's Hue, Saturation and Lightness together. INFO steps H → S → L. Front dial past the first colour gives "Sat. All". Delete does nothing on the wheel. "H/S/L INFO" hint | Key map and hint as the OM-3 v0.41 since 2026-11-28; the bar since 2026-11-29 (emulator only; the colour dial is the rear one on this body) | Camera test |
+| **Split toning on its own row**: Shadows, Balance, Highlights, with a bar for the tint colour. Strength 0–10 in half steps. Tone Balance −5..+5. "Split Tone INFO" hint | Own row since 2026-11-28 (phase 3): Shadows, Balance, Highlights, strength 0–10, Tone Balance (emulator only) | Camera test. Midtone Tint deferred |
+| **Highlight & Shadow as one five-point curve**: pages Sh / Hi, Mid, Blk / Wht, with all five values in the top line. Reset and "*" follow the film's values | INFO steps Sh/Hi → Mid → Bl/Wh, all five values in the top line, −7..+7. Hold OK goes to the look's values (emulator only) | Camera test |
+| **Color Mix** row: R, G, B dots on a ring, Sat and Hue −7..+7, INFO picks the colour | Built 2026-11-28 (phase 4, emulator only) | Camera test |
 | **RGB curves** row: five points per channel, −7..+7 | **Built 2026-11-28 (emulator only):** a row under the tone curve (OM's tone editor again), INFO pages per channel, the OM-3 model in the split-tone tables | Camera test |
-| **WB Compensation** row in Picture Mode, with OK opening the camera's grid. Each film keeps its own A-B / G-M, and the camera's own modes keep the camera's | Each Color Profile remembers its own WB mode, Kelvin and shift (not camera-checked). There is no Picture Mode row | Row only |
-| **"*" changed marks** on the profile name and on each changed row | OM's "Reset OK Hold" hint, which follows the look (emulator only) | Marks |
-| Sharpness −5 (off) .. +2. Noise Filter and Vignette Correction rows per film | Sharpness and Contrast −2..+2, Shading −5..+5 | Small rows |
+| **WB Compensation** row in Picture Mode, with OK opening the camera's grid. Each film keeps its own A-B / G-M, and the camera's own modes keep the camera's | Per-profile WB (not camera-checked); the row since 2026-11-28, its page previews the shift (emulator only) | Camera test |
+| **"*" changed marks** on the profile name and on each changed row | Marks on every row since 2026-11-29, drawn by our pages only (emulator only) | Marks while OM paints the page (mode, slider rows) |
+| Sharpness −5 (off) .. +2. Noise Filter and Vignette Correction rows per film | Sharpness −5..+2 since 2026-11-28 (emulator only); Contrast −2..+2, Shading −5..+5 | Noise Filter, Vignette rows (later) |
 
 ### Behind Picture Mode
 
@@ -111,7 +111,9 @@ image path.
    while the focus is on the mode row, a slider row (Shading, Sharpness, Contrast) or the WB row, OM paints the page
    and the column without the marks; they come back when the focus returns to one of ours. Drawing them on every
    column paint needs a wrapper on the column's paint method (about 20–30 bytes of always-loaded flash), and the
-   flash has no such room (sections 3, 9 and 10 are armed-only). The WB row is not marked yet.
+   flash has no such room (sections 3, 9 and 10 are armed-only). A flash-free route (the card block storing a
+   wrapper into the column's vtable at run time, as OMKit does) is a store into the loaded image and waits for the
+   owner's decision. The WB row is marked since the later 2026-11-29 build (its shift against the look record's).
    [Note](../research/OM5II-CHANGED-MARKS-2026-11-29.md), `tests/run_changed_marks.py`.
 
 Tests: new OM-Emu cases per key path, as `run_bw_tint.py` and `run_look_defaults.py` do. `check.py fast`, then `full`

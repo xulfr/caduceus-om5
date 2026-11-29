@@ -5,8 +5,8 @@
 
 A Color Profile row whose values differ from the slot's look (or from 0 without a look) gets a "*" at its top right,
 and the mode row gets one when any row does (firmware/om5ii/cardblock/stars.s). The marks are drawn by the pages the
-card block paints (wheel, Split toning, tone, RGB curves, Mix); on the mode, slider and WB rows' own pages they are
-not drawn (the limitation is recorded in the roadmap). Each frame is checked for lit pixels where each shown row's
+card block paints (wheel, Split toning, tone, RGB curves, Mix, the WB preview); on the mode and slider rows' own
+pages they are not drawn (the limitation is recorded in the roadmap). Each frame is checked for lit pixels where each shown row's
 "*" goes. Emulator only: not a camera result.
 """
 import argparse
@@ -27,6 +27,7 @@ from card.mklooks import looks_bin  # noqa: E402
 CP1 = 's1 ok ok ' + 'right ' * 8      # Picture Mode, Color Profile 1 on the mode row
 LOOK = CP1 + 'delete '                 # Color Profile 1 takes look 1 of tools/dev/films-test.json
 HOLD = 'hold:ok:3000'
+WB = 'down ' * 9                       # the WB row (list index 9)
 
 # (name, look on the card?, keys, {frame: shown rows with a "*" (slots 0..4)}, slider rows from slot 1 (page 2))
 CASES = [
@@ -37,13 +38,17 @@ CASES = [
      {13: set(), 14: {0, 1}, 15: set(), 17: set()}, False),
     # page 2 (Mix first): Sharpness +1 shows its "*" once the Mix page paints again
     ('page-2', False, CP1 + 'down ' * 7 + 'main+1 up up', {21: {2}}, True),
+    # the WB row (slot 4 of page 2): its shift against 0, then against look 1's (3, -2); OM's grid editor changes it
+    ('wb-no-look', False, CP1 + WB + 'ok main+1 menu ' + WB, {20: set(), 32: {4}}, True),
+    ('wb-look', True, LOOK + WB + 'ok main+1 menu ' + WB, {21: set(), 33: {4}}, True),
 ]
 
 
 def lit(rows, slot, slider):
     top = 60 + 60 * slot
     x0, x1, y0, y1 = (72, 88, top, top + 15) if slider else (64, 79, top + 8, top + 24)
-    return sum(1 for y in range(y0, y1) for x in range(x0, x1) if px(rows, x, y)[0] > 200)
+    # bright and not magenta: OM's focus frame (Y 213, Cb 7) crosses the slider rows' box on page 2
+    return sum(1 for y in range(y0, y1) for x in range(x0, x1) if px(rows, x, y)[0] > 200 and px(rows, x, y)[1] > 64)
 
 
 def main():
