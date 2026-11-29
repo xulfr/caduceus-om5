@@ -642,7 +642,7 @@ pages_armed:
  sub 54,d0
  cmp 6,d0
  bcc pages_off
- mov 68,d1                       /* the card block's wb_page: no page on the WB row (wbrow.s) */
+ mov 68,d1                       /* the card block's wb_page (wbrow.s): the pages, the WB row's with its preview */
  call cb_find,[],12
  cmp 0,a1
  beq pages_go

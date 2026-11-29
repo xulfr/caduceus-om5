@@ -74,12 +74,6 @@
 - At `c3bc45c` the linker leaves 15 bytes in ext2 before the WB gate, 16 in ext7, and 18 in ext8 before the WB helper.
   The build also uses the FF tails of sections 3 and 9. The 15 new descriptors are built in the heap at arming.
 - Clarity is blocked on the Soft Focus weight getter. Free space is nearly gone (see [the plan](docs/V0.2.0-PLAN.md)).
-- Ghidra: `python3 tools/ghidra/cache.py ensure` restores the analysed E148 1.1 project from the private cache
-  `xulfr/caduceus-ghidra-cache` in about 1 minute ([workflow](tools/ghidra/README.md#persistent-analysis-cache-use-this-first)). OM-Emu
-  `xulfr/om-emu` branch `fix/e148-ipi-stride` (`bdb3347`) and binutils 2.42 rebuild as in docs/OM5_PREALPHA.md.
-- Codex's Ghidra tooling and findings are merged from main
-  ([findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md)). The stock reset, init and custom-mode copy lists
-  include 907/911/915 (used by the removed Color Profile grain); all default to 0.
 - `firmware/om5ii` on this branch is no longer the alpha12 source. The original OM-5 builder's donor on this
   branch is therefore not alpha12; use `main` for E144 work.
 
@@ -96,59 +90,30 @@
   `patch.py` / `mkrelease.py` ship it. [Note](research/OM5II-CARD-BLOCK-2026-11-27.md).
 - **Tests:** `tests/run_boot_arm.py` 11/11, page graphics 11/11, mono filter pass (OM-Emu).
 
-## OM-3 parity, phases 1–2 (branch `ccr-6992778b-4fybdu`, 2026-11-28, emulator only)
+## OM-3 parity (branch `ccr-5dce7df2-ncxvfm`, from `ccr-6992778b-4fybdu`; 2026-11-28/29, emulator only)
 
-- **Phase 1 research:** borrow Color Creator's GPU drawing as OMKit does; go as a switchable probe (g1: a calibration
-  picture behind `OM5MOD/GPU.ON`). OM-Emu shows our pages order the drawing after one panel write.
-  [Note and build plan](research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md). Supersedes the c3d note's "keep CPU drawing".
-- **Phase 2 keys:** INFO steps H → S → L, Sat. All on the colour (rear) dial past colour 1, skipped on Hue / Lightness,
-  Delete inert on the wheel, "H/S/L [INFO]" hint. New pointer site `0x61211cf4`. `tests/run_wheel_keys.py` 9/9.
-- **Phase 3a:** Split toning row under the wheel (5374 listed twice), Shadows ↔ Highlights, Midtone cleared at arming,
-  reopening on the wheel row (hook `0x60e377ed`). [Note](research/OM5II-SPLIT-TONE-ROW-2026-11-28.md).
-- **Phase 3b:** strength 0–10 (`wheel_value` hook `0x61211cf0`), Tone Balance (907 / 911 / 915). New `.ext2c`.
-- **Tone page INFO** Hi/Sh → Mid → Bl/Wh, hint names the next page; `run_tone_icons.py` passes again.
-- **Phase 3c** (`32fef09`): the Split toning row's own icon `0x3e84` "Split / Tone" (`col_icon`, column slot
-  `0x611b7bec`); OM's value group hidden on Shadows / Highlights (`view_upd` at the colour view's handler slot
-  `0x610c1630`, then the card block's `tint_vis`); hint `0x3e85` "Split Tone [INFO]" in OM's hint font, 180 px as OM's
-  "Color Select INFO", frame hidden. `run_page_graphics` 16/16. [Note](research/OM5II-SPLIT-TONE-ROW-2026-11-28.md#step-3c-the-rows-icon-oms-value-group-the-hint-2026-11-28-emulator-only).
-- Flash room after 3c: `.ext10` 12, `.ext6` 15, `.ext7` 36, `.ext5` 56, `.ext2c` 52 bytes. New code goes to `CADUCEUS.BIN`.
-- **Phase 4 RGB curves** (emulator only): engine in the card block (`rgb.s`, the OM-3 model, bit-exact:
-  `run_bw_tint` 6 cases, `test_rgb_curves`); cells 985–987 / 1030–1032 / 1002, 1006, 1010 (slot-4 ids in OM's save /
-  C-mode / reset lists; [storage note](research/OM5II-RGB-CURVES-STORAGE-2026-11-28.md)). **Row** (`44f77a0`): OM's tone
-  editor a second time under the tone row (8 rows), the tone page's pages edit one channel, INFO from Bl/Wh steps
-  R → G → B; logic in `rgb_ui.s`. `run_rgb_row.py` 9/9. `paint_strength` moved into the block.
-- **Color Mix** (`5bb4e1f`, `d4a596a`): engine at the matrix build (`mix_hook` `0x603e8ff3` → card block `mix.s`, OM-3
-  model, OM's own multiply / normalise), cells 1015 / 1050 / 1054; row = tone editor a third time (9 rows; main dial
-  strength, sub dial hue, INFO R → G → B). `run_colour_mix` 5/5, `run_rgb_row` 14/14. Labels still say Sh / Hi.
-- **Sharpness −5..+2** (`191d08e`, `ab06733`): descriptors 904–906 take −5..+2; −5 reaches the stills (key `0x8119`)
-  and is the detail gain's "off" (Ghidra: `FUN_603e39a6`; [trace note](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)).
-  Labels via the 11-step tables (`0x60e4b02c` / `0x60e4b09d`); the slider dot (hook `0x60e4aa91`, OM's 5-step multiply
-  `udf00 125` → card block `sharp_knob_b`) steps 50 px on a Color Profile, −5 at the bar's left end. `run_sharpness` 4/4
-  (values, key, dot x).
-- **RGB / Mix labels** (`1f154e3`): Mix titles "Str" / "Hue" (OM's Sh / Hi blanked), hint "<next colour> [INFO]" (Red /
-  Grn / Blue: "Green" overflows IMG_HINT's 62 px); RGB Bl/Wh hint names the next channel. Card block only (`rgb_text`
-  in place of gfx_tone's `tone_text` call, `rlb_hint`).
-- **Sections 9 / 10 armed-only again** (`42f50dc`): `run_emulator unarmed-delete` failed because `rd_get` (ui_read),
-  `view_upd` (colour view handler) and `cb_find` sat in section 10 and the Sharpness hooks in section 9, all reachable
-  before arming / with OK held. Moved (cb_find → `.ext2b`, see the commit); the unarmed case now swaps ext9 too.
-  Room: `.ext3` 0, `.ext10` 7, `.ext2b` 7, `.ext5` 28, `.ext9` 41 bytes. New code → card block, stubs pre-arm-safe.
-- **WB Compensation row** (`9f2e101`, `eeb0646`; emulator only): the tenth, last Color Profile row (5375 a fourth time,
-  OM's WB± icon `0x3109`). OK or a dial on it opens OM's WB grid editor (state `0x408`), MENU comes back to Picture
-  Mode, OK leaves as OM's; the shift is per Color Profile through `wb.s`. OM's state actions for `0x418` / `0x408`
-  (slots `0x61234410` / `0x61234370`) go through `act_pm` / `act_rev` (`.ext6`) to the card block's `wbrow.s`; without
-  the block OM's run. Room came from loops in `pages_armed` / `pages_off` (a move of the page code to the block was
-  reverted: it hid the pages without the block). `tests/run_wb_row.py`.
-  [Note](research/OM5II-WB-COMP-ROW-2026-11-28.md). Room now: `.ext6` 7, `.ext5` 8, `.ext2c` 0, `.ext2b` 7 bytes.
-- Batch (OM-Emu): all 13 baseline runners pass (12 on `9f2e101`; `run_emulator --stock` on `eeb0646` after its
-  row-return cases took one more `down`); `run_wb_row` 11/11 on `0efbf9c`. `check.py fast` passes (55 tests, 3 skips);
-  full not run (owner: fast only; no camera build planned).
-- **Other project's notes** (nsud-dev, 2026-11-28): the WB row's flag moved from the card block to the heap (P+18,
-  `52aded2`; "keep patch state out of program memory"). E148's section-1 end immediate is at `0x600463c7`
-  (`0x60241000`; 8 KB of 0xFF follow); a raise would need a camera probe and a 4 KB gap. RAM `0x617..0x619c` is
-  referenced statically on E148 (unlike the E-M5 III); OM-Emu saw no access.
-  [Note](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md).
-- **Ghidra** set up in this container (full analysis, `generated/ghidra/`). **Next:** "*" changed marks; H/S/L bar under
-  the wheel; a grid preview / value text on the WB row; GPU probe g1 only when the owner says.
+Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMAP.md). Nothing here is camera-tested.
+
+- **Phase 1:** GPU wheel research says go, as a switchable probe g1 behind `OM5MOD/GPU.ON`; not built, waits for the
+  owner. [Note](research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md).
+- **Phase 2 (done):** wheel keys as v0.41 (`run_wheel_keys`); **H / S / L bar** under the wheel and the tone page's
+  **five values in one top line** (Bl Sh Mid Hi Wh, OM's groups moved, the two off-page values drawn with OM's own
+  pictures and grey palette map) ([note](research/OM5II-TONE-TOP-LINE-2026-11-29.md)); **"*" changed marks** in the
+  column, drawn by our pages only: on the mode / slider rows' OM pages they are missing until the focus returns
+  (a column paint wrapper needs flash room there is none of) ([note](research/OM5II-CHANGED-MARKS-2026-11-29.md)).
+- **Phase 3 (done):** Split toning row, strength 0–10, Tone Balance, own icon and hint; Midtone cleared.
+  [Note](research/OM5II-SPLIT-TONE-ROW-2026-11-28.md).
+- **Phase 4 (done):** RGB curves and Color Mix rows (engines in the card block), Sharpness −5..+2, WB Compensation
+  row (OK / dial open OM's grid editor; the row's page now previews the shift, "B1 G2").
+  [RGB storage](research/OM5II-RGB-CURVES-STORAGE-2026-11-28.md), [Sharpness / Mix trace](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md),
+  [WB row](research/OM5II-WB-COMP-ROW-2026-11-28.md).
+- **2026-11-29 work is card block only** (`hslbar.s`, `toneline.s`, `stars.s`, `wbprev.s`); the flash image is
+  byte-identical to `ccr-6992778b-4fybdu`'s (`layout.ld` symbols and `.global fl_preset` only).
+- **Flash room:** none to speak of; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
+  goes to `CADUCEUS.BIN` behind pre-arm-safe stubs. The section-1 end raise would need a camera probe
+  ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
+- **Open:** WB row "*" (a look's WB is not in `fl_preset`); GPU probe g1 (owner); look compatibility (#4) needs the
+  owner's go-ahead for PRs / issues on caduceus-ep7; then the camera build for the whole parity set.
 - Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
 
 ## Look defaults (merged, PR #14; emulator only)
@@ -188,24 +153,11 @@
 
 ## Development
 
-- Read-only analysis tooling is on `codex/ghidra-analysis`, from tooling commit
-  `3803ff8`. [Setup and queries](tools/ghidra/README.md). The private saved project
-  is `generated/ghidra/projects/E148-1100.gpr`: full analysis took 637 seconds
-  including startup/fix/save; 50,430 functions after six follow-up callback seeds.
-  Space-map pointer hits now reserve target byte ranges, preserving ext5/ext10
-  tails; pointee extents and runtime ownership still need review.
-- [Ghidra findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md): gamma stage
-  `0x603e69ae`, RGB setter `0x603e6974`, luma LUT stage `0x603e863e` identified
-  statically. Stock reset/store-copy paths write IDs 907/911/915. Soft Focus flag
-  reader `0x6038d263` located; its weight getter remains unidentified.
-- [Static heap findings](research/OM5II-HEAP-ALLOCATOR-2026-11-18.md): E148
-  allocation `0x60023818`, free entry `0x6002384a`; the existing linker comment's
-  `0x6002385f` is an interior instruction. A pinned Ghidra import/xref smoke test
-  passed; full auto-analysis is complete, heap runtime validation remains pending.
-  Those allocator findings came from a read-only investigation.
-
-- Official E148 1.1 SHA-256 starts `9de5d77e`. Use GNU `mn10300-elf` tools and
-  OM-Emu `xulfr/om-emu` branch `fix/e148-ipi-stride`, commit
-  `bdb33470705b3be28db52cbe080c31d74db727d8`.
-- [AGENTS.md](AGENTS.md), [docs/INDEX.md](docs/INDEX.md), and [docs/TESTING.md](docs/TESTING.md).
-  The owner performs all camera updates.
+- Tools: GNU `mn10300-elf` binutils 2.42, OM-Emu `xulfr/om-emu` branch `fix/e148-ipi-stride` (`bdb3347`; runs on
+  node 24), the official E148 1.1 file (SHA-256 starts `9de5d77e`, `tools/fetch_stock.py E148`).
+- Ghidra: `python3 tools/ghidra/cache.py ensure` restores the analysed E148 project in under a minute
+  ([workflow](tools/ghidra/README.md)); cross-body questions go to the Atlas workbench (AGENTS.md).
+  [Ghidra findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md), [heap](research/OM5II-HEAP-ALLOCATOR-2026-11-18.md);
+  the Soft Focus weight getter (Clarity) is still unidentified.
+- [AGENTS.md](AGENTS.md), [docs/INDEX.md](docs/INDEX.md), [docs/TESTING.md](docs/TESTING.md). The owner performs all
+  camera updates.

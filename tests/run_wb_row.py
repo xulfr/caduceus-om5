@@ -7,7 +7,7 @@ The row is the last of the Color Profile list (OM's WB+- icon). On it OK or a di
 (state 0x408), MENU there comes back to Picture Mode (0x418), OK leaves as OM's does; INFO, Delete and OK held do
 nothing there (OK held opens the grid and keeps the shift). The shift is stored per Color Profile (wb.s): a profile with a record keeps its own. OM's own route
 (Super Control Panel -> WB -> grid) still goes back to the WB screen (0x417). Without CADUCEUS.BIN the row is listed
-but OK does not open the grid. Emulator only; one session at a time.
+but OK does not open the grid. With it, the row's page shows the shift (a grid with a mark, "B1 G2"). Emulator only; one session at a time.
 """
 import argparse
 import json
@@ -41,6 +41,8 @@ CASES = [
     # so the shift is kept (OM's own grid resets on a hold: seen in OM-Emu by the Super Control Panel route)
     ('hold-ok-opens-grid', CP1 + WB + 'ok sub+1 main+1 menu ' + WB + 'hold:ok', True, REV, dict(ab=-1, gm=1), None),
     ('scp-route-unchanged', 's1 ok right ok down down main+1 menu', True, WBS, dict(), None),
+    # the row's page shows the shift (wbprev.s): MENU comes back on the mode row, so walk down to the WB row again
+    ('preview', CP1 + WB + 'ok main+1 main+1 sub+1 menu ' + WB, True, PM, dict(ab=-1, gm=2), 'preview'),
     ('no-block', CP1 + WB + 'ok', False, None, dict(), 'not-grid'),
 ]
 
@@ -85,6 +87,11 @@ def main():
             for k, v in want.items():
                 if got[-1][k] != v:
                     bad.append(f'{k} {got[-1][k]}, expected {v}')
+            if check == 'preview':
+                rows = frame(sorted(out.glob('[0-9][0-9]-*.png'))[-1])
+                # A-B -1, G-M +2: the mark one 12 px step left of the box's centre (290, 200) and two up
+                if px(rows, 278, 176)[0] <= 200 or px(rows, 290, 200)[0] > 200:
+                    bad.append(f'no preview mark at A-B -1 / G-M +2 ({px(rows, 278, 176)}, centre {px(rows, 290, 200)})')
             if check == 'icon':
                 shots = sorted(out.glob('[0-9][0-9]-*.png'))
                 rows = frame(shots[-1])

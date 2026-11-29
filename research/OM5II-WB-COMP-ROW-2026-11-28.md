@@ -98,11 +98,24 @@ tone_icons, profile_icons, mono_filter, boot_arm, run_emulator --stock all pass.
 - After MENU, Picture Mode opens on the row OM remembers (the mode row when the profile was picked there), not on the
   WB row.
 - No grid preview on the row itself (OM's WB screen draws the grid when its row is focused); the panel is blank.
+  (Superseded 2026-11-29: a preview below.)
 - The flag lives in the block's RAM: a leave from `0x408` that bypasses its action (none seen) would leave it set until
   Picture Mode runs again.
 
+## 2026-11-29: the row's page shows the shift (emulator only)
+
+- `wb_page` now shows OM's tone view on the WB row too (`pages_go`); `wb_labels` (`cardblock/wbprev.s`, from
+  `rgb_lbl_b` on the row) hides its 16 labels with OM's `set_visible`; OM's own label update sets them again on the
+  other rows (OM-Emu: Mix "Str / Hue" and the tone row's five values come back on the way up).
+- `gfx_tone` on the row draws `wb_preview` in place of the curve: a 192 × 192 box with OM's axes (G up, M down, B
+  left, A right; edges in the wheel's green, magenta, blue and amber), a grey centre cross with a tick per step
+  (12 px), a white 11 × 11 mark at the shift and the shift as OM's WB screen writes it ("B1 G2"; "0" for an axis
+  without a shift) in the top line. OM's grid editor showed "B1.G2" for A-B −1, G-M +2 with its mark one step left
+  and two up, which the preview matches.
+- The shift is the current WB mode's: 1580 + k / 1593 + k, k the mode's (1578) place in `wb_modes`.
+- `tests/run_wb_row.py` `preview` checks the mark's place after an edit.
+
 ## Next
 
-1. A grid preview on the row (OM's WB panel draws it for kind 3; or card-block drawing), and the row's value text
-   (e.g. "B1 G2") under the icon.
+1. A "*" on the row when its shift is not the look's (the look's WB is in record bytes 36..38, not in `fl_preset`).
 2. Camera check: the row, OK into the grid, MENU back, per-profile shift in pictures.

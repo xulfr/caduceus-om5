@@ -157,6 +157,7 @@ gw_head:
  bcs gw_loop
 gw_done:
  call hsl_bar,[d2,d3,a2,a3],48     /* the H / S / L bar under the wheel (hslbar.s) */
+ call cp_stars,[d2,d3,a2,a3],48    /* the column's "*" marks (stars.s) */
  mov sp,a1
  add 4,a1
  call gfx_restore,[],4
@@ -241,6 +242,12 @@ gfx_tone:
  mov sp,a1
  add 20,a1
  call gfx_save,[],4
+ call wb_on_row,[],4               /* the WB row: the shift's preview in place of the curve (wbprev.s) */
+ cmp 0,d0
+ beq gt_curve
+ call wb_preview,[d2,d3,a2,a3],40
+ bra gt_done
+gt_curve:
  mov 111,d0
  call stock_get,[],4
  sub 54,d0

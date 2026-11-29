@@ -49,16 +49,12 @@ wr_no:
  clr d0
  ret [],4
 
-/* hsl.s pages_hook, armed (entry +68), by jmp in its frame (d2 = the screen's data struct, a3 = the controller): on
- * the WB row OM's tone page is not shown (pages_off), elsewhere the pages as before (pages_go). */
+/* hsl.s pages_hook, armed (entry +68), by jmp in its frame (d2 = the screen's data struct, a3 = the controller): the
+ * pages as before (pages_go), the WB row's included (2026-11-29; before, its page was hidden with pages_off). */
 .global wb_page
 wb_page:
- call wb_on_row,[],4
- cmp 0,d0
- beq wp_go
- jmp pages_off
-wp_go:
- jmp pages_go
+ jmp pages_go                    /* the WB row too: OM's tone view, its labels hidden (wbprev.s wb_labels), the
+                                 * shift's preview in place of the curve (wb_preview) */
 
 /* hsl.s act_pm / act_rev (entry +64), by jmp in their frame [d2,d3,a2,a3],28: d0 = d2 the event, d1 = d3, a0 the
  * state machine, a2 OM's action, a3 the caller's a1. Returns the action's result in d0. */

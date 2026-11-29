@@ -90,15 +90,29 @@ SHA-256, before the next phase builds on it.
 Everything here is UI over values the OM-5 Mark II already has. The risk is in Picture Mode screen code, not the
 image path.
 
-1. **H / S / L bar** under the wheel: the selected colour's three values, drawn in `CADUCEUS.BIN`.
+1. **H / S / L bar** under the wheel: **done 2026-11-29 (emulator only).** The selected colour's Hue, Saturation and
+   Lightness as "H+2 S+3 L-1", each with a −7..+7 slider; the field INFO is on framed. Drawn with OM's pen and font
+   in `CADUCEUS.BIN` (`cardblock/hslbar.s`), not with Sat. All or on Split toning. OM's font has no "±", so 0 reads
+   "H 0". No flash change. `run_page_graphics` checks it.
 2. **Key map as on the OM-3 v0.41: done 2026-11-28 (emulator only).** INFO steps H → S → L; the colour dial past the
    first colour gives "Sat. All" (OM's own ring; the colour dial is the **rear** dial on this body, the front on the
    OM-3), skipped on Hue and Lightness; Delete does nothing on the wheel; hint "H/S/L [INFO]". Test
    `tests/run_wheel_keys.py`. **The tints have no key until phase 3**: stored tints still apply. Phase 2 should not
    go to the camera without phase 3.
 3. **Tone page:** INFO order Sh / Hi → Mid → Blk / Wht, as on the OM-3: **done 2026-11-28 (emulator only)**; the
-   hint names the next page ("Mid", "Bl/Wh", "Sh/Hi"). Still open: all five values in the top line.
-4. **"*" changed marks** on the profile name and rows, from the look defaults already in place.
+   hint names the next page ("Mid", "Bl/Wh", "Sh/Hi"). **All five values in the top line: done 2026-11-29 (emulator
+   only).** "Bl Sh Mid Hi Wh" on the tone and RGB curves rows: OM's Sh and Hi label groups move into their slots
+   (or the Bl / Wh slots on that page, dial icons with them), and the two values off the page are drawn with OM's
+   own pictures and OM's grey palette map (`cardblock/toneline.s`, research/OM5II-TONE-TOP-LINE-2026-11-29.md).
+4. **"*" changed marks** on the profile name and rows: **done in part 2026-11-29 (emulator only).** A "*" at the
+   top right of each Color Profile row whose values differ from the slot's look (or from 0 without a look), and on
+   the mode row when any row does, as the OM-3's stock "COLOR*" (`cardblock/stars.s`). Drawn by the pages the card
+   block paints (wheel, Split toning, tone, RGB curves, Mix), whose paint context reaches the column. **Limitation:**
+   while the focus is on the mode row, a slider row (Shading, Sharpness, Contrast) or the WB row, OM paints the page
+   and the column without the marks; they come back when the focus returns to one of ours. Drawing them on every
+   column paint needs a wrapper on the column's paint method (about 20–30 bytes of always-loaded flash), and the
+   flash has no such room (sections 3, 9 and 10 are armed-only). The WB row is not marked yet.
+   [Note](../research/OM5II-CHANGED-MARKS-2026-11-29.md), `tests/run_changed_marks.py`.
 
 Tests: new OM-Emu cases per key path, as `run_bw_tint.py` and `run_look_defaults.py` do. `check.py fast`, then `full`
 before the camera build.
@@ -135,7 +149,9 @@ moving armed-only UI code into `CADUCEUS.BIN`; then RGB curves, Sharpness, WB ro
    versus the card versus the heap.
 2. **Color Mix** row: needs its own hook. The OM-3 moves R, G and B toward their neighbours while greys stay grey.
    Its E148 site is not located yet. Static trace first.
-3. **WB Compensation row** in Picture Mode, on top of the existing per-profile WB.
+3. **WB Compensation row** in Picture Mode, on top of the existing per-profile WB. **Done 2026-11-28/29 (emulator
+   only):** OK or a dial opens OM's WB grid editor; the row's page shows the shift (a grid with OM's axes and a mark,
+   "B1 G2"). [Note](../research/OM5II-WB-COMP-ROW-2026-11-28.md).
 4. **Sharpness −5 (off) .. +2**, as on the OM-3.
 
 During parity these values are kept in the camera, per Color Profile. `LOOKS.BIN` stays version 1 until the

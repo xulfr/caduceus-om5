@@ -735,6 +735,7 @@ hr_out:
 /* d0 = setting id, d1 = axis for the colour cells (0 saturation, 1 hue,
  * 2 lightness) -> d1 = 1 and d0 = that value in the look the Color Profile
  * slot holds, else d1 = 0. Reads only. call fl_preset,[d2,d3,a2,a3],20 */
+.global fl_preset
 fl_preset:
  mov d0,d2
  mov d1,d3

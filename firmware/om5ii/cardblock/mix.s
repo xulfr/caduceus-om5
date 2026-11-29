@@ -19,6 +19,7 @@ ST_P = 1541                     /* hsl.s: the refresh's profile, 3.. none */
 .section .text,"ax"
 .balign 2
 .global mix_ids
+.global mix_ids
 mix_ids:
  .hword 1015, 1050, 1054
 

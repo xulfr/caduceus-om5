@@ -121,6 +121,9 @@ child_get = 0x60dad302;
 set_visible = 0x60f04d10;
 label_index = 0x60f04d34; /* a0 label, d0 image index: show it; call ...,[d2,a2],12 */
 label_img = 0x60f04d5e;   /* a0 label, d0 slot, d1 image id: set and repaint; call ...,[d2,a2],12 */
+img_draw = 0x60d4e3c0;    /* d0 image id, d1 x, a1 y, a0 paint context, (4,sp) w, (8,sp) h; call ...,[d2,d3,a2,a3],32 (label paint 0x60d8e673) */
+img_look = 0x60d52e84;    /* d0 image id -> a0 = its entry (the descriptor pointer; +2 width, +4 height); call ...,[],0 */
+grey_map = 0x61137d18;    /* a paint context's +680 palette map while OM greys a label group (Mid off its page); 0x61137d54 lit */
 refresh_get = 0x602d2fc2;
 refresh_set = 0x602d2fdb;
 raw_get = 0x602f4c5b;

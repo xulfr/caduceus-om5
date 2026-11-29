@@ -5,7 +5,7 @@
 
 Opens the Picture Mode direct screen on Color Profile 1 and reads the composited frames. The wheel must show
 the twelve colours' blocks on their spokes at the radius of each value, follow a dial edit, the selected colour
-(white edge), the INFO axis steps, the H / S / L bar under it and the H/S/L INFO hint; the tone page must show the curve and bend it with Shadows.
+(white edge), the INFO axis steps, the H / S / L bar under it and the H/S/L INFO hint; the tone page must show the curve and bend it with Shadows, and all five values (Bl Sh Mid Hi Wh) in its top line.
 The Split toning row must have its own icon, hide OM's value group on its tint pages and show "Split Tone [INFO]". Every
 consumed dial step must invalidate the page exactly once (OM only repaints the label that changed; a stale
 wheel on the camera would look right here only if this count were wrong). Geometry and palette indices are
@@ -182,6 +182,25 @@ def main():
         bad.append(f'column 30 moved: {curve(rows, 30)}')
     check('tone-shadows', bad)
 
+    # the tone page's top line (phase 2.3): Bl Sh Mid Hi Wh, the page INFO is on lit (luma 254) and the others in
+    # OM's grey (178), the dial icons over the lit pair. Frames: 14 Hi/Sh, 15 Sh +2, 16 Mid, 17 Black / White.
+    f = session(a, 'tone-line', OPEN + 'down down down main+2 info info', 0)
+    slots = dict(Bl=399, Sh=459, Mid=519, Hi=589, Wh=649)
+
+    def luma(rows, x0, y0, x1, y1):
+        return max(px(rows, x, y)[0] for y in range(y0, y1) for x in range(x0, x1))
+    for n, lit, dials in ((14, {'Sh', 'Hi'}, {'Sh', 'Hi'}), (16, {'Mid'}, {'Mid'}), (17, {'Bl', 'Wh'}, {'Bl', 'Wh'})):
+        rows, bad = frame(f[n]), []
+        for name, x in slots.items():
+            title = luma(rows, x + 2, 88, x + 36, 112)
+            want = 254 if name in lit else 178
+            if abs(title - want) > 4:
+                bad.append(f'{name}: title luma {title}, expected {want}')
+            dial = luma(rows, x + 20, 66, x + 60, 82) > 200
+            if dial != (name in dials):
+                bad.append(f'{name}: dial icon {dial}, expected {name in dials}')
+        check(f'tone-line-{n}', bad)
+
     # Split toning row (phase 3 follow-ups, 2026-11-28): its own column icon, OM's bottom value group hidden on the
     # tint pages (it showed the editor's position, strength - 5) and kept on Balance, the "Split Tone [INFO]" hint
     # without OM's narrower frame. Frames: 12 the wheel row, 13 Shadows, 14 a dial step, 15 Balance, 16 Highlights,
@@ -217,7 +236,7 @@ def main():
 
     if faults:
         sys.exit('page graphics regressions failed')
-    print('all 23 page graphics checks passed')
+    print('all 26 page graphics checks passed')
 
 
 if __name__ == '__main__':

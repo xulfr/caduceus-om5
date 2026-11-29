@@ -22,6 +22,7 @@ IMG_HINT = 0x3e82               /* hsl.s: the blank hint with OM's INFO key */
  * per shown slot, and nine rows page). Monochrome lists have other items there; callers check the profile.
  * call rgb_row,[],4 */
 MIX_ROW = 5
+.global rgb_row
 rgb_row:
  mov (scr_obj),a0
  cmp 0,a0
@@ -56,6 +57,7 @@ ui_cells:
  .hword 985, 986, 987, 1030, 1031, 1032, 1002, 1006, 1010, 1015, 1050, 1054
 
 /* d0 = 0..2 Color Profile p, or 3 and above none. call rgb_prof,[],4 */
+.global rgb_prof
 rgb_prof:
  mov 111,d0
  call stock_get,[],4
@@ -305,6 +307,13 @@ rin_set:
  * digit) show the points (its view copies OM's tone values from its data model). call rgb_lbl,[d2,d3,a2,a3],24 */
 .global rgb_lbl_b
 rgb_lbl_b:
+ call wb_on_row,[],4               /* the WB row: OM's labels hidden (wbprev.s) */
+ cmp 0,d0
+ beq rlb_go
+ call wb_labels,[d2,d3,a2],16
+ ret [d2,d3,a2,a3],24
+rlb_go:
+ call tl_move,[d2,d3,a2,a3],24     /* the five-value top line's places (toneline.s) */
  call st_ptr,[],8
  cmp 0,a0
  beq rlb_out
@@ -419,6 +428,14 @@ rli_out:
  * call rgb_text,[d2,d3,a2,a3],48 */
 .global rgb_text
 rgb_text:
+ call wb_on_row,[],4               /* the WB row: only the column's marks (wb_preview drew the page) */
+ cmp 0,d0
+ beq rt_go
+ call cp_stars,[d2,d3,a2,a3],48
+ ret [d2,d3,a2,a3],48
+rt_go:
+ call tl_extra,[d2,d3,a2,a3],36    /* the top line's two other values, grey (toneline.s) */
+ call cp_stars,[d2,d3,a2,a3],48    /* the column's "*" marks (stars.s) */
  call st_ptr,[],8
  cmp 0,a0
  beq rt_out
