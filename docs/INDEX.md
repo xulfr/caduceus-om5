@@ -9,6 +9,7 @@
 - [v0.2.0 plan: space, features, tooling](V0.2.0-PLAN.md)
 - [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)
 - [GPU probe g1: the colour wheel on the camera's graphics engine (2026-11-29, emulator only)](../research/OM5II-GPU-PROBE-G1-2026-11-29.md)
+- [GPU parity drawings dev6..dev9 (RGB, Mix, Split toning, WB) and colour-cell strips; the OSD palette (2026-11-29, emulator only)](../research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md)
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
 
 ## Cross-body research

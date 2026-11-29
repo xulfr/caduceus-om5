@@ -165,7 +165,7 @@ gw_head:
  bcs gw_loop
 gw_done:
  call gpu_status,[d2,d3,a2,a3],88 /* diagnostic build: the GPU path's status line (gpu.s) */
- call hsl_bar,[d2,d3,a2,a3],48     /* the H / S / L bar under the wheel (hslbar.s) */
+ call hsl_bar,[d2,d3,a2,a3],72     /* the H / S / L or Split toning strip under the wheel (hslbar.s) */
  call cp_stars,[d2,d3,a2,a3],48    /* the column's "*" marks (stars.s) */
  mov sp,a1
  add 4,a1
