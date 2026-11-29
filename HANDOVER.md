@@ -78,7 +78,6 @@
 - **Card block:** the page graphics (about 1 KB) moved to `CADUCEUS.BIN`, loaded into the unused DRAM gap past
   resource record 0 (`0xa3700000`, OMKit's camera-tested arena) and checked against the build.
   `patch.py` / `mkrelease.py` ship it. [Note](research/OM5II-CARD-BLOCK-2026-11-27.md).
-- **Tests:** `tests/run_boot_arm.py` 11/11, page graphics 11/11, mono filter pass (OM-Emu).
 
 ## OM-3 parity (branch `ccr-5dce7df2-ncxvfm`, from `ccr-6992778b-4fybdu`; 2026-11-28/29, emulator only)
 
@@ -110,11 +109,11 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
 - **Open:** look compatibility (#4): the owner says wait. Camera test of the whole parity set (GPU probe included)
   once the features are finished.
-- **Validation of `b247786` (emulator only):** strict build image-identical to the baseline; 65 host tests OK
-  (4 skipped: OM-3 checkout, stock paths); 16 emulator runners pass (changed marks 3/3, WB row 12/12, page
-  graphics 26/26, tone icons 27/27, wheel keys, RGB, Mix, Sharpness, B&W tint, profile rows / icons, mono filter,
-  look defaults, boot arm, emulator) except the pre-existing `run_ui_activity` `idle` (fails on `main` too: the
-  screen stays open past 17.5 s). Later WB "*" (`stars.s` only): changed marks 5/5 and the page runners re-run.
+- **Validation of `5792bf6` (emulator only, 2026-11-29):** `check.py full` passed (71 host tests, 3 skips: two need the
+  OM-3 checkout, one E144 paths; strict build; emulator suite; build audit); static rules pass; dedicated
+  runners pass (GPU 23/23, page graphics 26/26, WB row 12/12, changed marks 5/5, tone icons 27/27, wheel keys, RGB,
+  Mix, Sharpness, profile rows / icons, mono filter, look defaults, boot arm) except the pre-existing
+  `run_ui_activity` `idle` (fails on `main` too). B&W tint was still running at this commit.
 
 ## Look defaults (merged, PR #14; emulator only)
 
@@ -131,6 +130,10 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
    `claude/wizardly-feynman-wejd65`. Main is the alpha12 donor for the original OM-5.
 
 ## Next camera checks
+
+- **Candidate v0.3.0-dev1 (OM-3 parity set + GPU probe), not camera-tested:** package
+  `14bc6041…cbef`, `CADUCEUS.BIN` `7b3d2588…707a`. Stages (without `GPU.ON`, then `1` with photos, then `2`) and
+  checksums: [releases/v0.3.0-dev1](releases/v0.3.0-dev1/README.md). Everything since alpha1 is untested on a camera.
 
 - **E148 1.1 alpha1 `c3bc45c`, owner reports overall success**. Verify the SHA-256 of **the file on the card** before flashing:
   `2b3fd53ce24433edb662036a29e1f4ea3988c61f9a15d681f0998ebe7b4a21e6`.
