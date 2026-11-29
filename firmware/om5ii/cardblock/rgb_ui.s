@@ -520,6 +520,28 @@ rlv_d:
  * at the top left of the box. call rgb_gvals,[d2,d3,a2,a3],40 */
 .global rgb_gvals
 rgb_gvals:
+ call rgb_gpts,[d2,d3,a2,a3],40
+ cmp 0,d0
+ beq rgb_gv_out
+ mov d1,d0                       /* "Red" / "Green" / "Blue" */
+ asl 3,d0
+ add d1,d0
+ add d1,d0
+ add d1,d0
+ add d1,d0                       /* 12 bytes a name */
+ mov rgv_names,a1
+ add d0,a1
+ mov 200,d0
+ mov 108,d1
+ mov 80,d2
+ call tx_draw,[d2,d3,a2,a3],44
+rgb_gv_out:
+ ret [d2,d3,a2,a3],40
+
+/* The values part of rgb_gvals, also for gpu.s gpu_tone (2026-11-29): a0 as there (only (8), (12), (16), (44), (48)
+ * written) -> d0 = 0 not the RGB / Mix row, 1 RGB, 2 Mix; d1 = the channel 0..2. call rgb_gpts,[d2,d3,a2,a3],40 */
+.global rgb_gpts
+rgb_gpts:
  mov a0,a3
  call rgb_row,[],4
  cmp 0,d0
@@ -575,20 +597,11 @@ rgv_pt:
  cmp 5,d0
  bcs rgv_pt
 rgv_name:
- mov (4,sp),d0                   /* "Red" / "Green" / "Blue" */
- mov d0,d1
- asl 3,d0
- add d1,d0
- add d1,d0
- add d1,d0
- add d1,d0                       /* 12 bytes a name */
- mov rgv_names,a1
- add d0,a1
- mov 200,d0
- mov 108,d1
- mov 80,d2
- call tx_draw,[d2,d3,a2,a3],44
+ mov (4,sp),d1
+ mov (20,sp),d0
+ ret [d2,d3,a2,a3],40
 rgv_out:
+ clr d0
  ret [d2,d3,a2,a3],40
 rgv_slot:                       /* points 0..4 -> Black, Sh, Mid, Hi, White */
  .byte 44, 8, 12, 16, 48

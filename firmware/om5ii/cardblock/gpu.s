@@ -28,6 +28,7 @@ SH_ORDERS = 56
 SH_CURVE = 64
 SH_WORDS = 32
 WHEEL_ROW = 1                   /* hsl.s: the colour wheel's list index */
+RGB_ROW = 4                     /* hsl.s: the RGB curves row */
 TONE_ROW = 3                    /* hsl.s: the tone row's list index (SPLIT_ROW 2, RGB_ROW 4) */
 PANEL_ROWS = 1068               /* hsl.s st_split: the panel's state byte per row, 3 focused, 4 changed */
 
@@ -567,16 +568,33 @@ gpu_tone:
  mov (SH_ITEMS,a2),d0
  inc d0
  mov d0,(SH_ITEMS,a2)
+ clr d3                          /* 0 the tone row, 1 the RGB curves row */
  movbu (PANEL_ROWS+TONE_ROW,a0),d0  /* the tone row focused (3) or changed while focused (4) */
  add -3,d0
  cmp 2,d0
+ bcs gt_row
+ movbu (PANEL_ROWS+RGB_ROW,a0),d0
+ add -3,d0
+ cmp 2,d0
  bcc gu_off
+ mov 1,d3
+gt_row:
  add -44,sp                      /* the values, as gfx_tone holds them, at (4..47,sp) */
  mov sp,a0
  add 4,a0
  call tone_vals,[d2,d3,a2,a3],24
  cmp 0,d0
  beq gt_off
+ cmp 0,d3
+ beq gt_pub
+ mov sp,a0                       /* RGB: the channel's five points (rgb_ui.s rgb_gpts; it writes a0 + 8.. only, */
+ add -4,a0                       /* here (4..47,sp)) */
+ call rgb_gpts,[d2,d3,a2,a3],40
+ cmp 1,d0
+ bne gt_off                      /* the Color Mix row: the CPU page for now */
+ inc d1
+ mov d1,d3                       /* SH_CUR: 1..3 the channel R, G, B; 0 the tone curve */
+gt_pub:
  mov (SH_SEQ,a2),d0
  inc d0
  mov d0,(SH_SEQ,a2)
@@ -592,6 +610,7 @@ gt_h:
  inc d2
  cmp 49,d2
  bcs gt_h
+ mov d3,(SH_CUR,a2)
  mov (SH_WANT,a2),d0
  add 2,d0
  mov d0,(SH_MODE,a2)

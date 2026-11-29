@@ -362,7 +362,7 @@ static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
  * Midtones, Highlights, White). The curve is the CPU page's own: 49 heights from gfx_curve (cardblock/gfx.s), 4 px
  * apart, so both draw the same shape. 192 x 192 round the surface's centre */
 #define T_HALF (96 * Q)
-static void draw_curve(pen *p, const u8 *h)
+static void draw_curve(pen *p, const u8 *h, u32 channel)   /* channel: 0 tone, 1..3 RGB row R, G, B */
 {
     s32 x0 = p->cx - T_HALF, y0 = p->cy - T_HALF, x1 = p->cx + T_HALF, y1 = p->cy + T_HALF;
     u32 c, k;
@@ -381,7 +381,7 @@ static void draw_curve(pen *p, const u8 *h)
     stroke_open(p, 0xffffff40u, F_1);
     for (c = 0; c < CURVE_N; c++)
         put(p, x0 + (s32)c * 4 * Q, y0 + (s32)h[c] * Q);
-    stroke_open(p, 0xf0f0f0ffu, F_2_5);
+    stroke_open(p, channel == 1 ? 0xf05050ffu : channel == 2 ? 0x50d060ffu : channel == 3 ? 0x5090ffffu : 0xf0f0f0ffu, F_2_5);
     for (k = 0; k < 5; k++)                 /* the points: Black, Sh, Mid, Hi, White */
         dot(p, x0 + (s32)k * 48 * Q, y0 + (s32)h[12 * k] * Q, 5 * Q);
     fill(p, 0x101010ffu);
@@ -488,7 +488,7 @@ u32 gw_draw(void)
             t[i] = (u8)(curve[i / 4] >> (8 * (i % 4)));
             t[i] = t[i] > 192 ? 192 : t[i];
         }
-        draw_curve(&p, t);
+        draw_curve(&p, t, cur & 0xff);    /* SH_CUR: 0 the tone curve (white), 1..3 the RGB row's channel */
     } else {
         for (i = 0; i < HUES; i++) {
             v[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
