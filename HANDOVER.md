@@ -114,7 +114,11 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
 - **Open:** WB row "*" (a look's WB is not in `fl_preset`); GPU probe g1 (owner); look compatibility (#4) needs the
   owner's go-ahead for PRs / issues on caduceus-ep7; then the camera build for the whole parity set.
-- Pre-existing: `run_ui_activity.py` case `idle` fails on `main` too (the screen stays open past 17.5 s).
+- **Validation of `b247786` (emulator only):** strict build image-identical to the baseline; 65 host tests OK
+  (4 skipped: OM-3 checkout, stock paths); 16 emulator runners pass (changed marks 3/3, WB row 12/12, page
+  graphics 26/26, tone icons 27/27, wheel keys, RGB, Mix, Sharpness, B&W tint, profile rows / icons, mono filter,
+  look defaults, boot arm, emulator) except the pre-existing `run_ui_activity` `idle` (fails on `main` too: the
+  screen stays open past 17.5 s).
 
 ## Look defaults (merged, PR #14; emulator only)
 
