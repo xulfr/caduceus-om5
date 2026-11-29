@@ -26,3 +26,18 @@ before flashing was not reported.
   magic), the GUI not ordering the drawing on the camera, CPU 1 not reaching `gv_c3d`, the renderer failing, or the
   picture drawn but hidden. Next: a build that prints the shared block's counters on the wheel page.
 - Nothing froze or restarted with the file present (as far as reported).
+
+## v0.3.0-dev2 (diagnostic card block, same firmware): `i20 M00 mff off rff dff fff`
+
+- Owner, with `GPU.ON` in `OM5MOD` next to `CADUCEUS.BIN` and `LOOKS.BIN`, after restarts: the line reads
+  `i20 M00 mff off rff dff fff`.
+- `i20`: `gpu_init` ran (block accepted, all 16 fingerprints matched) and **`fopen("C:\OM5MOD\GPU.ON", "rb")`
+  returned 0**. `M00`: no magic (cleared at `FastEndCb`, never set). The other fields are the shared block's
+  untouched words: the DRAM gap reads `ff` there on this camera.
+- The same `fopen` opens `CADUCEUS.BIN` and `LOOKS.BIN` from the same folder. The difference: `GPU.ON` has a
+  two-letter extension. In OM-Emu the card files are written by the firmware's own `fopen` ("wb"), so a firmware
+  quirk with such names would read back whatever it wrote; a file written by a computer would expose it. Hypothesis,
+  not confirmed.
+- **v0.3.0-dev3** (card block only, `d3ef4125…7d6d`): looks for `OM5MOD/GPU.TXT` first, then `GPU.ON`; the line's
+  `i` reads `30` / `31` for which one opened. OM-Emu: 26/26 in `run_gpu_wheel` (`GPU.TXT` for mode 1, `GPU.ON` for
+  mode 2, none for off).

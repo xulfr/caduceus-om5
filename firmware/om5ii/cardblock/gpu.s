@@ -158,11 +158,11 @@ _cb_c3d_swap:
 /* ---- CPU 0, from gpu.s gv_init (boot.s cb_load, the block just accepted; entered by calls). Once per power-on:
  * every firmware entry the renderer calls must start as in E148 1.1 (OMKit's fingerprints, 8 bytes each, read a byte
  * at a time: most entries are odd); then OM5MOD\GPU.ON switches the probe on, its first byte '2' for the GPU wheel
- * alone. Only then is the shared block cleared and its magic written, last. */
+ * alone (first OM5MOD\GPU.TXT, then OM5MOD\GPU.ON). Only then is the shared block cleared and its magic written, last. */
 .global gpu_init
-gpu_init:
+gpu_init:                        /* frame: (4,sp) the step, (8,sp) the file, (12,sp) the byte read */
  movm [d2,d3,a2,a3],(sp)
- add -12,sp
+ add -16,sp
  mov GI_RAN,d0                   /* diagnostics: how far this got (gpu_status shows it on the wheel page) */
  call gi_diag,[],4
  mov gi_prints,a2
@@ -182,24 +182,34 @@ gi_byte:
  bne gi_byte
  add -1,d3
  bne gi_entry
+ mov GI_OK,d0                    /* the step to report: 30 GPU.TXT, 31 GPU.ON */
+ mov d0,(4,sp)
  mov gi_path,a0
  mov gi_mode,a1
  call fopen,[],4
  cmp 0,a0
+ bne gi_open
+ mov GI_OK + 1,d0                /* the first name, kept for cards made for dev1 */
+ mov d0,(4,sp)
+ mov gi_path_on,a0
+ mov gi_mode,a1
+ call fopen,[],4
+ cmp 0,a0
  beq gi_nofile
- mov a0,(4,sp)
+gi_open:
+ mov a0,(8,sp)
  clr d0
- mov d0,(8,sp)
+ mov d0,(12,sp)
  mov a0,a1
  mov sp,a0
- add 8,a0
+ add 12,a0
  mov 1,d0
  mov 1,d1
  call fread,[d2,d3,a2,a3],24
- mov (4,sp),a0
+ mov (8,sp),a0
  call fclose,[d2,a2,a3],16
  mov 1,d2                        /* the mode: '2' -> 2, anything else (or an empty file) -> 1 */
- movbu (8,sp),d0
+ movbu (12,sp),d0
  cmp 0x32,d0
  bne gi_clear
  mov 2,d2
@@ -218,9 +228,10 @@ gi_zero:
  mov d0,(SH_ENTRY,a0)
  mov GPU_MAGIC,d0
  mov d0,(SH_MAGIC,a0)
- movbu (8,sp),d0                 /* done: GI_OK | the byte read << 8 */
+ movbu (12,sp),d0                /* done: the step (30 / 31) | the byte read << 8 */
  asl 8,d0
- or GI_OK,d0
+ mov (4,sp),d1
+ or d1,d0
  call gi_diag,[],4
  bra gi_out
 gi_badprint:                     /* a fingerprint differs: GI_PRINT + its index (1 = the first entry) */
@@ -233,7 +244,7 @@ gi_nofile:
  mov GI_NOFILE,d0
  call gi_diag,[],4
 gi_out:
- ret [d2,d3,a2,a3],28
+ ret [d2,d3,a2,a3],32
 
 /* The diagnostic record (gpu_diag_u, uncached): its tag, then d0 = the step. call gi_diag,[],4 */
 GI_TAG = 0x41494447              /* "GDIA" */
@@ -250,8 +261,8 @@ gi_diag:
 
 /* ---- Diagnostic build: a status line at the top of the wheel page (gfx.s gfx_wheel, a2 = the paint context, the
  * pen saved), every time, so a photo shows where the GPU path stops: "i.. M.. m.. o.. r.. d.. f..":
- *   i gpu_init's step (-- never ran this power-on; 01 started; 1n fingerprint n differed; 20 GPU.ON not opened;
- *     30 on, its byte shown as the m field); M magic present (1) or not (0); m the mode now;
+ *   i gpu_init's step (-- never ran this power-on; 01 started; 1n fingerprint n differed; 20 neither GPU.TXT nor GPU.ON opened;
+ *     30 on from GPU.TXT, 31 from GPU.ON); M magic present (1) or not (0); m the mode now;
  *   o drawing orders the GUI task gave; r Color Creator renderer calls on CPU 1; d frames drawn; f frames failed.
  * Two hex digits each (the low byte). gs_field keeps a0, a2 and d1. Frame: (8..65,sp) the text.
  * call gpu_status,[d2,d3,a2,a3],88 */
@@ -529,7 +540,10 @@ ga_no:
  clr d0
  ret [],4
 
-gi_path:
+gi_path:                         /* 8.3 with a three-letter extension, as CADUCEUS.BIN and LOOKS.BIN: the camera
+                                  * did not open GPU.ON written by a computer (v0.3.0-dev2 on the camera, i20) */
+ .asciz "C:\\OM5MOD\\GPU.TXT"
+gi_path_on:
  .asciz "C:\\OM5MOD\\GPU.ON"
 gi_mode:
  .asciz "rb"

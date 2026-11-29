@@ -5,7 +5,7 @@
 OM-Emu runs the GUI (CPU 0) but neither the camera's second CPU nor its graphics engine, so this checks the GUI half
 and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
 
-  - switch off (CADUCEUS.BIN without OM5MOD/GPU.ON): gv_item runs, but no magic, no Color Creator drawing order,
+  - switch off (CADUCEUS.BIN without OM5MOD/GPU.TXT or GPU.ON; gpu_init records 20): gv_item runs, but no magic, no Color Creator drawing order,
     and today's CPU wheel exactly (the page graphics checks);
   - switch on ('1'): the shared block holds the 12 values (+7), the selected colour and the axis after each dial
     step; the panel gets OMKit's Color Creator background; the GUI sends START once and an order per redraw; the
@@ -158,8 +158,8 @@ def main():
         card = (a.out / f'card-{switch or "off"}').resolve()
         (card / 'OM5MOD').mkdir(parents=True)
         made = mkcardblock.build(a.build.resolve(), card / 'OM5MOD' / 'CADUCEUS.BIN')
-        if switch:
-            (card / 'OM5MOD' / 'GPU.ON').write_text(switch)
+        if switch:   # GPU.TXT for 1, the older name GPU.ON for 2: both are read (GPU.TXT first)
+            (card / 'OM5MOD' / ('GPU.TXT' if switch == '1' else 'GPU.ON')).write_text(switch)
         cards[switch] = card
     gw_loop = made['symbols']['gw_loop']
 
@@ -168,6 +168,8 @@ def main():
     check('off-no-magic', [] if st['sh'][0] != MAGIC else ['the shared block has the magic without GPU.ON'])
     check('off-no-order', [] if st['start'] == 0 and st['send'] == 0 else
           [f'the GUI ordered the Color Creator drawing: START {st["start"]}, sends {st["send"]}'])
+    TAG = 0x41494447
+    check('off-diag', [] if st['diag'] == [TAG, 0x20] else [f'gpu_init record {[hex(w) for w in st["diag"]]}, want no file (20)'])
     check('off-item-ran', [] if st['items'] >= 2 else [f'gv_item ran {st["items"]} times'])
     check('off-cpu-wheel', wheel(frame(f[12]), [0] * 12, {0}) + wheel(frame(f[13]), [1] + [0] * 11, {0}))
 
@@ -183,6 +185,7 @@ def main():
     bad += [] if sh[4:7] == packed else [f'values {[hex(w) for w in sh[4:7]]}, want {[hex(w) for w in packed]}']
     bad += [] if sh[7] == 1 else [f'cursor | axis {sh[7]:#x}, want colour 1 on Saturation']
     check('on-published', bad)
+    check('on-diag', [] if st['diag'] == [TAG, 0x3130] else [f'gpu_init record {[hex(w) for w in st["diag"]]}, want GPU.TXT "1" (0x3130)'])
     check('on-panel-background', [] if st['panel_bg'] == [0, 0, 0xf8, 0xff, 1] and st['panel_17'] == 1 else
           [f'panel + 4278 + 8..12 {st["panel_bg"]}, + 17 {st["panel_17"]}'])
     check('on-orders', [] if st['start'] == 1 and st['send'] >= st['items'] >= 4 else
@@ -197,7 +200,8 @@ def main():
     # on, GPU wheel alone: no CPU spokes, the bench without the calibration marks; then INFO to Lightness and a step
     st, f, out = session(a, cards['2'], 'on2', OPEN + 'down info main-1', bench=True, watch=gw_loop)
     sh = st['sh']
-    check('alone-mode', [] if sh[0] == MAGIC and sh[1] == 2 else [f'magic {sh[0]:#x}, mode {sh[1]}'])
+    check('alone-mode', [] if sh[0] == MAGIC and sh[1] == 2 and st['diag'] == [TAG, 0x3231] else
+          [f'magic {sh[0]:#x}, mode {sh[1]}, gpu_init record {[hex(w) for w in st["diag"]]} (want GPU.ON "2", 0x3231)'])
     check('alone-no-cpu-spokes', [] if st['watched'] == 0 else [f'the CPU wheel loop ran {st["watched"]} times'])
     check('alone-lightness', [] if sh[7] == 0x20000 and sh[4] & 0xff == 6 else
           [f'cursor | axis {sh[7]:#x}, first value {sh[4] & 0xff}'])
@@ -240,7 +244,7 @@ def main():
 
     if faults:
         sys.exit('GPU probe g1 checks failed')
-    print('all 23 GPU probe g1 checks passed')
+    print('all 26 GPU probe g1 checks passed')
 
 
 if __name__ == '__main__':

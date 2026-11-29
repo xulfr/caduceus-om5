@@ -39,7 +39,8 @@ export default async function (g) {
   const words = [...Array(32)].map((_, i) => Buffer.from(M.dbgRead(SH + 4 * i, 4)).readUInt32LE());
   const bg = panel ? [...M.dbgRead(panel + 4278 + 8, 5)] : null, flag = panel ? M.dbgRead(panel + 17, 1)[0] : null;
   const gui = [...M.dbgRead(0xa234f838, 2)];
-  const out = { start, send, items, watched, panel, sh: words, panel_bg: bg, panel_17: flag, gui };
+  const diag = [0, 4].map((o) => Buffer.from(M.dbgRead(0xa37100c0 + o, 4)).readUInt32LE());   // gpu_init's record: tag, step
+  const out = { start, send, items, watched, panel, sh: words, panel_bg: bg, panel_17: flag, gui, diag };
   if (process.env.GPU_BENCH) {
     const { installVg } = await import(pathToFileURL(path.resolve(path.dirname(new URL(import.meta.url).pathname), 'gpu_vg_standin.mjs')).href);
     M.dbgWrite(0x625b475c, new Uint8Array([0, 1, 0, 0, 0, 1, 0, 0]));   // C3D_MAIN's surface: 256 x 256

@@ -132,7 +132,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 ## Next camera checks
 
 - **v0.3.0-dev1 on the camera, 2026-11-29 (owner):** stage 1 (no `GPU.ON`) success, no boot loop; stage 2: no GPU
-  drawing seen, file location / restart not yet confirmed. [Report](research/OM5II-V030DEV1-CAMERA-2026-11-29.md).
+  drawing: dev2's diagnostic line read `i20` (`OM5MOD/GPU.ON` not opened; fingerprints good). dev3 (card block only)
+  reads `GPU.TXT` first. [Report](research/OM5II-V030DEV1-CAMERA-2026-11-29.md).
 - **Candidate v0.3.0-dev1 (OM-3 parity set + GPU probe):** package
   `14bc6041…cbef`, `CADUCEUS.BIN` `7b3d2588…707a`. Stages (without `GPU.ON`, then `1` with photos, then `2`) and
   checksums: [releases/v0.3.0-dev1](releases/v0.3.0-dev1/README.md). Everything since alpha1 is untested on a camera.
