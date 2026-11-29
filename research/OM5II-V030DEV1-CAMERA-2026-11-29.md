@@ -69,3 +69,14 @@ Saturation while the axis still lags; `gpu_pages` (from `wb_page`, after OM's la
 `child_get` / `set_visible` while our GPU mode is on; the wheel's frame is 112 px. OM-Emu: `run_gpu_wheel` 29/29
 (up from Split toning draws; child 6 hidden while on, as stock without the switch), and frames with the quiet patch
 show both pages without Color Creator's labels.
+
+## v0.3.0-dev4 on the camera (owner, partial)
+
+- **Coming up from Split toning:** the wheel draws (fixed).
+- **Tone row, mode 1, Shadows +5:** the GPU curve with its five points matches the CPU curve's bend; the top line
+  reads `Bl ±0 Sh +5 Mid ±0 Hi ±0 Wh ±0`, without Color Creator's labels (fixed). Our "Reset OK Hold" hint shows.
+- **WB row:** the row page shows our CPU preview (no GPU drawing there, as intended); the dial opens OM's grid
+  editor. OM's "Test INFO" there took a test picture (a second or two of black screen, then back): stock behaviour.
+- Still to report: the wheel row in mode 1, both rows in mode 2, the length of the delay.
+- OM-Emu on dev4's block: `run_gpu_wheel` 29/29, page graphics 26/26, WB row 12/12, tone icons 27/27, wheel keys,
+  changed marks 5/5, RGB, Mix, Sharpness and boot arm pass.
