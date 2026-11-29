@@ -51,9 +51,12 @@ tick above and below the value's cell, the field INFO is on framed:
 
 About 70 OSD commands (the wheel ~240; the driver's buffer about 1000).
 
+6. **Monochrome Profiles** call neither hooked item (OM-Emu: no `gv_item` / `gv_tone` call on any of their first five
+   rows): a GPU drawing there needs a new flash hook on their items, a firmware change.
+
 ## Tests
 
-- `tests/run_gpu_wheel.py`: dev6 41, dev7 47 checks (RGB, Mix, Split toning; WB in dev9: published values, CPU skip in
-  the alone mode, the bench picture).
+- `tests/run_gpu_wheel.py`: dev6 41, dev7 47, dev9 55 checks (RGB, Mix, Split toning, WB: published values, CPU skip
+  in the alone mode, the bench picture).
 - `tests/run_page_graphics.py`: 26 (the bar checks read the cells and ticks; `split-strip` replaces `split-no-bar`).
 - `run_rgb_row`, `run_colour_mix`, `run_wb_row` unchanged and passing.

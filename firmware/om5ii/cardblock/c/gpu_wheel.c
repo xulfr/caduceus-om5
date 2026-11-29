@@ -34,7 +34,7 @@ typedef unsigned char u8;
 #define SH_ADDR 0xa3710040u
 #define SH_MAGIC 0
 #define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
-                                             * 7 / 8 Split toning (with marks / alone) */
+                                             * 7 / 8 Split toning, 9 / 10 WB Compensation (with marks / alone) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
 #define SH_CUR 7                            /* the selected colour 0..11, 255 all, 254 none | the axis << 16 */
@@ -550,6 +550,77 @@ static void draw_split(pen *p, u32 vals, u32 cur)
     label(p, s_tint, p->cx - 11 * S_LETTER, p->cy - 116 * Q);
 }
 
+/* WB Compensation (the WB row, dev9), as OM's WB grid editor: 15 x 15 cells coloured from the axes' colours (G green
+ * up, M magenta down, B blue left, A amber right, grey in the middle), the centre cross, the shift's cell framed in
+ * white, the letters at the edges. vals: byte 0 the A-B shift + 7 (B < 7 < A), byte 1 the G-M shift + 7 (M < 7 < G) */
+#define W_CELL (12 * Q)                     /* 15 cells of 12 px: 180 px */
+#define W_HALF (90 * Q)
+
+static const u8 s_g[] = { 4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0, 3, 0, 4, 1, 4, 3, 2, 3, S_END, 0 };
+static const u8 s_m[] = { 0, 0, 0, 6, 2, 3, 4, 6, 4, 0, S_END, 0 };
+static const u8 s_b[] = { 0, 0, 0, 6, 3, 6, 4, 5, 4, 4, 3, 3, 0, 3, S_UP, 0, 3, 3, 4, 2, 4, 1, 3, 0, 0, 0, S_END, 0 };
+static const u8 s_a[] = { 0, 0, 2, 6, 4, 0, S_UP, 0, 1, 2, 3, 2, S_END, 0 };
+
+static s32 toward(s32 a, s32 b, s32 t)      /* t 0..7 of the way from a to b */
+{
+    s32 k = t >= 7 ? 256 : (t * 73) >> 1;
+
+    return a + (((b - a) * k) >> 8);
+}
+
+static u32 wb_colour(s32 ab, s32 gm)        /* -7..7 each: amber, blue, green, magenta from a grey middle */
+{
+    s32 r = 112, g = 112, b = 112;
+
+    if (ab > 0)
+        r = toward(r, 240, ab), g = toward(g, 150, ab), b = toward(b, 30, ab);
+    else if (ab < 0)
+        r = toward(r, 40, -ab), g = toward(g, 110, -ab), b = toward(b, 240, -ab);
+    if (gm > 0)
+        r = toward(r, 50, gm), g = toward(g, 200, gm), b = toward(b, 70, gm);
+    else if (gm < 0)
+        r = toward(r, 220, -gm), g = toward(g, 60, -gm), b = toward(b, 190, -gm);
+    return (u32)r << 24 | (u32)g << 16 | (u32)b << 8 | 0xffu;
+}
+
+static void draw_wb(pen *p, u32 vals)
+{
+    s32 ab = (s32)(vals & 0xff) - 7, gm = (s32)((vals >> 8) & 0xff) - 7, x0 = p->cx - W_HALF, y0 = p->cy - W_HALF;
+    s32 c, r, x, y;
+
+    if (ab < -7 || ab > 7)
+        ab = 0;
+    if (gm < -7 || gm > 7)
+        gm = 0;
+    rect(p, p->cx - 124 * Q, p->cy - 124 * Q, p->cx + 124 * Q, p->cy + 124 * Q);
+    fill(p, 0x181818e0u);
+    for (r = 0; r < 15; r++)                /* y is up: row 0 is M's edge */
+        for (c = 0; c < 15; c++) {
+            rect(p, x0 + c * W_CELL, y0 + r * W_CELL, x0 + (c + 1) * W_CELL, y0 + (r + 1) * W_CELL);
+            fill(p, wb_colour(c - 7, r - 7));
+        }
+    for (c = 0; c <= 15; c++) {             /* the cells' edges */
+        rect(p, x0 + c * W_CELL, y0, x0 + c * W_CELL, y0 + 2 * W_HALF);
+        rect(p, x0, y0 + c * W_CELL, x0 + 2 * W_HALF, y0 + c * W_CELL);
+    }
+    stroke(p, 0x10101080u, F_1);
+    rect(p, p->cx, y0, p->cx, y0 + 2 * W_HALF);  /* the centre cross */
+    rect(p, x0, p->cy, x0 + 2 * W_HALF, p->cy);
+    stroke(p, 0xe0e0e0a0u, F_1);
+    x = x0 + (ab + 7) * W_CELL;             /* the shift's cell: black, then white round it */
+    y = y0 + (gm + 7) * W_CELL;
+    rect(p, x - 2 * Q, y - 2 * Q, x + W_CELL + 2 * Q, y + W_CELL + 2 * Q);
+    stroke(p, 0x000000ffu, F_4);
+    rect(p, x - Q, y - Q, x + W_CELL + Q, y + W_CELL + Q);
+    stroke(p, 0xffffffffu, F_2);
+    dot(p, x + W_CELL / 2, y + W_CELL / 2, 2 * Q);
+    fill(p, 0xffffffffu);
+    label(p, s_g, p->cx - 2 * S_LETTER, p->cy + 96 * Q);
+    label(p, s_m, p->cx - 2 * S_LETTER, p->cy - 108 * Q);
+    label(p, s_b, p->cx - 106 * Q, p->cy - 3 * S_LETTER);
+    label(p, s_a, p->cx + 98 * Q, p->cy - 3 * S_LETTER);
+}
+
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
  * so the photo shows where the surface lands, its size and whether it is mirrored */
@@ -602,7 +673,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 8)               /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 10)              /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -643,7 +714,9 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 7) {
+    if (mode >= 9) {
+        draw_wb(&p, vals[0]);
+    } else if (mode >= 7) {
         draw_split(&p, vals[0], cur);
     } else if (mode >= 5) {
         draw_mix(&p, vals[0], (cur & 0xff) - 1);

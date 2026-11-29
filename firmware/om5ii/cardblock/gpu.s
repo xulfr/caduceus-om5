@@ -14,7 +14,7 @@
  *   13 gpu_item / gpu_tone calls, 14 those that ordered the drawing,
  *   16..28 the tone curve: its height 0..192 at 49 columns (gfx_curve, the CPU curve's own), a byte each.
  * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
- * 7 / 8 Split toning. */
+ * 7 / 8 Split toning, 9 / 10 WB Compensation. */
 .section .text,"ax"
 GPU_MAGIC = 0x31555047
 SH_MAGIC = 0
@@ -358,7 +358,7 @@ gh_digit:
 /* ---- CPU 0, the GUI task: pages_hook, armed, after OM's layout (wbrow.s wb_page), a3 = the direct screen's
  * controller. With the Color Creator background on, OM also shows the direct screen's child 6, Color Creator's own
  * page: its "Color" / "Vivid" dial labels over our top line (camera, v0.3.0-dev3; OM-Emu: child 6 visible only
- * then). While our GPU mode is on (1..8), hide it with OM's own calls (child_get, set_visible); OM shows it again
+ * then). While our GPU mode is on (1..10), hide it with OM's own calls (child_get, set_visible); OM shows it again
  * for the stock Color Creator item, where gv_cc sets mode 0. call gpu_pages,[d2,d3,a2,a3],24 */
 .global gpu_pages
 gpu_pages:
@@ -368,7 +368,7 @@ gpu_pages:
  bne gp_out
  mov (SH_MODE,a0),d0
  add -1,d0
- cmp 8,d0
+ cmp 10,d0
  bcc gp_out
  mov a3,a0
  mov 6,d0
@@ -661,6 +661,9 @@ gpu_tone:
  mov 1,d3                        /* else the RGB curves or Color Mix row, or neither: rgb_gpts asks OM's focused row
                                   * (Color Mix is on the column's second page, where the panel's row bytes are
                                   * the visible slots', not the list's) */
+ call wb_on_row,[],4             /* the WB Compensation row (also item 5375; dev9): the shift's grid */
+ cmp 0,d0
+ bne gt_wb
 gt_row:
  add -44,sp                      /* the values, as gfx_tone holds them, at (4..47,sp) */
  mov sp,a0
@@ -707,6 +710,28 @@ gt_h:
 gt_off:
  add 44,sp
  bra gu_off
+/* The WB Compensation row (dev9): SH_VALS = A-B + 7 | G-M + 7 << 8 of the current WB mode's shift (wbprev.s
+ * wb_shift, as the CPU preview), modes 9 / 10 */
+gt_wb:
+ call wb_shift,[d2,d3],16
+ add 7,d0
+ add 7,d1
+ asl 8,d1
+ or d1,d0
+ mov d0,d2
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ mov d2,(SH_VALS,a2)
+ clr d0
+ mov d0,(SH_CUR,a2)
+ mov (SH_WANT,a2),d0
+ add 8,d0
+ mov d0,(SH_MODE,a2)
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ bra gu_order
 /* The Color Mix row (rgb_gpts 2): its profile's cell as mix.s reads it (MIX_TAG << 24 | six 4-bit values: h R, s R,
  * h G, s G, h B, s B), untagged = none; modes 5 / 6 */
 gt_mix:

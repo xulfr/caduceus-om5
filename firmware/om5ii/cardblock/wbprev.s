@@ -84,6 +84,9 @@ wb_preview:
  call wb_shift,[d2,d3],16
  mov d0,(4,sp)
  mov d1,(8,sp)
+ call gpu_alone,[],4             /* GPU.TXT 2 (dev9): the camera's graphics engine draws the grid; the value only */
+ cmp 10,d0
+ beq wp_value
  /* edges: G green (top), M magenta (bottom), B blue (left), A amber (right), as the axes' colours */
  mov 9,d0
  mov WP_X,d1
@@ -172,6 +175,7 @@ wp_tick:
  mov 30,d2
  call tx_draw,[d2,d3,a2,a3],44
  /* the value, as OM's WB screen: "B1 G2", 0 for an axis without a shift */
+wp_value:
  mov sp,a3
  add 12,a3
  mov (4,sp),d0
