@@ -1,4 +1,4 @@
-"""GPU probe g1: the colour wheel drawn by the camera's graphics engine (OM-Emu, E148 only).
+"""GPU probe g1: the colour wheel and tone curve drawn by the camera's graphics engine (OM-Emu, E148 only).
 
     python tests/run_gpu_wheel.py --emu OM_EMU --build BUILD --out NEW_DIR
 
@@ -15,6 +15,9 @@ and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
   - switch on ('2'): the CPU wheel's spokes are not drawn (the GPU wheel alone), and no calibration corners;
   - leaving: up to OM's mode row the GUI ends the drawing itself; on the Split toning row (also item 5374) gpu_item
     sets mode 0 and clears the panel's background, so it ends there too.
+
+  - the tone row (item 5375, which also serves RGB curves, Color Mix and WB): the CPU page's own 49 curve heights
+    published, the GPU curve on the bench, the CPU curve skipped in mode 2, and the drawing ended on the RGB row.
 
 Not a camera test: the frame is a software stand-in's, and where the camera's surface lands on screen is open.
 """
@@ -76,6 +79,38 @@ def bench_faults(png, values, selected, marks):
     edge = all(near(px(rows, x, y), WHITE, 30) for x, y in ((0, 128), (255, 128), (128, 0), (128, 255)))
     if edge != marks:
         bad.append(f'surface edge white {edge}, expected {marks}')
+    return bad
+
+
+BUMP = [0, 1, 2, 5, 8, 12, 16, 20, 24, 27, 30, 31, 32, 31, 30, 27, 24, 20, 16, 12, 8, 5, 2, 1, 0]   # gfx.s gtab_bump
+
+
+def curve(sh, mid, hi, black=0, white=0):
+    """cardblock/gfx.s gfx_curve's 49 heights for these values (Sh, Mid, Hi at columns 12, 24, 36)."""
+    out = []
+    for c in range(49):
+        d3 = sum(BUMP[c - 12 * i] * v for i, v in enumerate((sh, mid, hi)) if 0 <= c - 12 * i < 25)
+        d0 = 24 - c
+        side = black if d0 > 0 else white
+        d3 += (abs(d0) * side * 21) >> 4
+        out.append(min(192, max(0, 4 * c + (d3 >> 3))))
+    return out
+
+
+def curve_faults(png, heights, marks):
+    rows = frame(png)
+    bad = []
+    for c in (2, 10, 12, 20, 30, 40, 46):
+        x, y = 128 - 96 + 4 * c, 128 + 96 - heights[c]
+        if not any(min(px(rows, x, y + d)) > 200 for d in range(-2, 3)):
+            bad.append(f'column {c}: no white curve at ({x},{y})')
+    for k in range(5):
+        x, y = 128 - 96 + 48 * k, 128 + 96 - heights[12 * k]
+        if min(px(rows, x, y)) < 200:
+            bad.append(f'point {k}: no white dot at ({x},{y}): {px(rows, x, y)}')
+    for (x, y), want in CORNERS.items():
+        if near(px(rows, x, y), want, 40) != marks:
+            bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
     return bad
 
 
@@ -178,9 +213,34 @@ def main():
     check('leave-drawing-ended', [] if on == [True, False, True, False] and st['start'] == 2 and 13 in f and 15 in f
           else [f'background on per step (wheel, mode row, wheel, Split toning): {on}, START {st["start"]}'])
 
+    # the tone row (item 5375; frames 12 wheel, 13 Split toning, 14 tone): Shadows +2, the GPU curve and its bench
+    st, f, out = session(a, cards['1'], 'tone1', OPEN + 'down down down main+1 main+1', bench=True,
+                         watch=made['symbols']['gt_grid'])
+    sh = st['sh']
+    heights = [(sh[16 + c // 4] >> (8 * (c % 4))) & 255 for c in range(49)]
+    check('tone-published', [] if sh[0] == MAGIC and sh[1] == 3 and heights == curve(2, 0, 0) else
+          [f'mode {sh[1]}, heights {heights}'])
+    check('tone-cpu-curve-kept', [] if st['watched'] > 0 else ['the CPU curve was not drawn with GPU.ON 1'])
+    b = st.get('bench', {})
+    check('tone-bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 else [f'bench {b}'])
+    check('tone-bench-picture', curve_faults(out / 'bench.png', heights, True))
+    st, f, out = session(a, cards['2'], 'tone2', OPEN + 'down down down main-1', bench=True,
+                         watch=made['symbols']['gt_grid'])
+    sh = st['sh']
+    heights = [(sh[16 + c // 4] >> (8 * (c % 4))) & 255 for c in range(49)]
+    check('tone-alone', [] if sh[1] == 4 and st['watched'] == 0 and heights == curve(-1, 0, 0) else
+          [f'mode {sh[1]}, CPU curve grid ran {st["watched"]} times, heights {heights[:16]}'])
+    check('tone-alone-bench', curve_faults(out / 'bench.png', heights, False))
+    # leaving the tone row for RGB curves (also item 5375): mode 0 and the drawing ends
+    st, f, out = session(a, cards['1'], 'tone-leave', OPEN + 'down down down down')
+    lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith('down:')]
+    on = ['FMT_UNMODELLED' in ln for ln in lines]
+    check('tone-leave', [] if on == [True, False, True, False] and st['sh'][1] == 0 and st['panel_bg'] == [0] * 5
+          else [f'background on per row (wheel, Split toning, tone, RGB): {on}, mode {st["sh"][1]}'])
+
     if faults:
         sys.exit('GPU probe g1 checks failed')
-    print('all 16 GPU probe g1 checks passed')
+    print('all 23 GPU probe g1 checks passed')
 
 
 if __name__ == '__main__':

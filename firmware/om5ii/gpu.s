@@ -16,12 +16,17 @@ SH_MODE = 4                     /* byte offsets of the shared words used here */
 SH_ENTRY = 8
 CB_GPU_ITEM = 72                /* card block entries (cardblock/gfx.s cb_entries) */
 CB_GPU_INIT = 76
+CB_GPU_TONE = 80
 CB_STATE = 17                   /* boot.s: P+17, CADUCEUS.BIN 1 = loaded */
 
 /* Item 5374 (the colour editor, our colour wheel page) in the Picture Mode screen's item handler table
  * 0x611b79a8 ({item - 6, branch} x 32): its branch word, stock the stub 0x60e49e31. */
 .section .item_vivid_ptr,"a"
  .long gv_item
+/* Item 5375 (the tone editor: the tone, RGB curves, Color Mix and WB rows): its branch word, stock the stub
+ * 0x60e49e43. */
+.section .item_tone_ptr,"a"
+ .long gv_tone
 /* Item 5029 (Color Creator): its branch word, stock the stub 0x60e49e1f. */
 .section .item_cc_ptr,"a"
  .long gv_cc
@@ -41,6 +46,7 @@ gv_item:
  mov a0,a1
  call item_vivid_fw,[d2,d3,a2,a3],68
  mov CB_GPU_ITEM,d1
+gv_tail:                         /* d1 = the block's entry (also gv_tone) */
  call cb_find,[],12
  cmp 0,a1
  beq gi_back
@@ -91,3 +97,13 @@ gv_init:
  calls (a1)
 gv_init_out:
  ret [d2,d3,a2,a3],24
+
+/* Section 2's last 20 bytes, after the WB gate (wb.ld keeps it out): item 5375 as its stub (OM's handler), then the
+ * card block's gpu_tone through gv_item's tail. Before arming, or without the block: the stub exactly. */
+.section .ext2d,"ax"
+gv_tone:
+ mov a3,a0
+ mov a0,a1
+ call item_tone_fw,[],4
+ mov CB_GPU_TONE,d1
+ jmp gv_tail

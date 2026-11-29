@@ -12,9 +12,9 @@
       "cpu_base": "0x60021020",
       "image_transform": "olycompress",
       "stored_before_sha256": "f9c6b0bb37675a2b031ccf09292796ab5793994b8ce2053dcfd7f9fe68035cd8",
-      "stored_after_sha256": "8e18ade2cc1b828e4f1edfb0a3f3e500601b98b36482578e644a7197412c2925",
+      "stored_after_sha256": "343ed0671ad7cbb87e6cf2f792a63d2c6c6c8f50de5bec18483092902be794ee",
       "before_sha256": "7ae7d4c60990cc859c070e0ceb6cbe612f9c5b260713f2f1256e51d137851c61",
-      "after_sha256": "ac2e69d2cac94acf2cb8d9f048b3110df05835535f77bffe5f317d4a3ee9b96e",
+      "after_sha256": "f5d9d651218c517c7e65e6f36a26ca7951c72caaac925e5a3990c098af315458",
       "repack": "split",
       "stream_length": "stock-page"
     },
@@ -97,7 +97,9 @@
         "rev_act_ptr": "0x61234370",
         "item_vivid_ptr": "0x611b7a6c",
         "item_cc_ptr": "0x611b7aa4",
-        "c3d_hook": "0x60ccf4f7"
+        "c3d_hook": "0x60ccf4f7",
+        "item_tone_ptr": "0x611b7a74",
+        "ext2d": "0x605af7ec"
       }
     },
     {
@@ -1300,6 +1302,22 @@
       "bytes": 7,
       "before_sha256": "0c5ac03672182669e17f3562a7ceb6229486c4b2b7f0da4ff092a94a5db1fa1c",
       "after_sha256": "54a80f1995ea35f734925e0fac94829b60efacb656861650b318dbaa8b107354"
+    },
+    {
+      "component": "0x100",
+      "name": "item_tone_ptr",
+      "address": "0x611b7a74",
+      "bytes": 4,
+      "before_sha256": "6486a140edef7dbc11506ce35e812ab7b4bd412fb289b8ef5a66c41f42c76f65",
+      "after_sha256": "e5e18574daac688c5e64d7364d03ba95f8ef54845bd2e4ef530e88014274b6e5"
+    },
+    {
+      "component": "0x100",
+      "name": "ext2d",
+      "address": "0x605af7ec",
+      "bytes": 16,
+      "before_sha256": "5ac6a5945f16500911219129984ba8b387a06f24fe383ce4e81a73294065461b",
+      "after_sha256": "294ea9989352811535b27743e3f2627b8deeda474d1b0d00626404b799d3bca6"
     }
   ],
   "data_edits": [
@@ -1781,7 +1799,7 @@
   "package": {
     "components": "all",
     "file": "DCOLYMP/E1489999.BIN",
-    "sha256": "6fa064944c3db2d82e48741d9cff101b0d5d19b9aacc48ecb90bece668469007",
+    "sha256": "14bc604111f142c81c3969e49922dfbc01daa9f28854fa29a56e94de1686cbef",
     "bytes": 90832896,
     "restore_sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637"
   },

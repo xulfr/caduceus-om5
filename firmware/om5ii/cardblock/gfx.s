@@ -27,6 +27,7 @@ cb_entries:
  .long wb_page                   /* +68: pages_hook, armed (wbrow.s) */
  .long gpu_item                  /* +72: gpu.s gv_item (item 5374 after OM's handler; cardblock/gpu.s) */
  .long gpu_init                  /* +76: gpu.s gv_init (boot.s cb_load, the block accepted) */
+ .long gpu_tone                  /* +80: gpu.s gv_tone (item 5375 after OM's handler; cardblock/gpu.s) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends
@@ -306,60 +307,14 @@ gfx_tone:
  call wb_preview,[d2,d3,a2,a3],40
  bra gt_done
 gt_curve:
- mov 111,d0
- call stock_get,[],4
- sub 54,d0
- cmp 6,d0
- bcc gt_done
- clr d1
- mov d1,(44,sp)
- mov d1,(48,sp)
- cmp 3,d0
- bcc gt_mono
- mov d0,(4,sp)
- mov bw_ids,a0
- add d0,a0
- add d0,a0
- movhu (a0),d0
- call stock_get,[],4
- mov d0,(44,sp)
- mov (4,sp),d0
- mov bw_ids+6,a0
- add d0,a0
- add d0,a0
- movhu (a0),d0
- call stock_get,[],4
- mov d0,(48,sp)
- mov (4,sp),d0
-gt_mono:
- mov d0,d2
- add d0,d0
- add d0,d2
- add 976,d2
- cmp 976+9,d2
- bcs gt_ids
- add 36,d2
-gt_ids:
- mov 2,d3
-gt_read:
- mov d2,d0
- call stock_get,[],4
- cmp -7,d0
- bge gt_lo
- mov -7,d0
-gt_lo:
- cmp 7,d0
- ble gt_hi
- mov 7,d0
-gt_hi:
- mov d3,d1
- asl2 d1
- mov sp,a0
- add d1,a0
- mov d0,(8,a0)
- inc d2
- add -1,d3
- bge gt_read
+ mov sp,a0                       /* the values at (8..52,sp), as gfx_curve reads them */
+ add 8,a0
+ call tone_vals,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq gt_done
+ call gpu_alone,[],4              /* GPU.ON '2': the camera's graphics engine draws the curve (gpu.s) */
+ cmp 4,d0
+ beq gt_done
  mov sp,a0                       /* the RGB row: the channel's points (rgb_ui.s) */
  call rgb_gvals,[d2,d3,a2,a3],40
  /* the box with a grid at the quarters */
@@ -441,11 +396,80 @@ gt_done:
  call rgb_text,[d2,d3,a2,a3],48     /* tone_text, and the RGB / Mix rows' text (rgb_ui.s) */
  ret [d2,d3,a2,a3],72
 
+/* a0 = a buffer: the tone values as gfx_curve reads them (the three tone cells at +0, +4, +8, in gt_read's order;
+ * Black at +36, White at +40, 0 on a Monochrome Profile), each -7..+7; nothing else in it is written (gfx_tone keeps
+ * its pen at +12..+31) -> d0 = 1, or d0 = 0 when the mode
+ * is no Color / Monochrome Profile (111 = 54..59). Shared by gfx_tone and gpu.s gpu_tone (2026-11-29).
+ * call tone_vals,[d2,d3,a2,a3],24 */
+.global tone_vals
+tone_vals:
+ mov a0,a3
+ mov 111,d0
+ call stock_get,[],4
+ sub 54,d0
+ cmp 6,d0
+ bcc tvl_none
+ clr d1
+ mov d1,(36,a3)
+ mov d1,(40,a3)
+ cmp 3,d0
+ bcc tvl_mono
+ mov d0,(4,sp)
+ mov bw_ids,a0
+ add d0,a0
+ add d0,a0
+ movhu (a0),d0
+ call stock_get,[],4
+ mov d0,(36,a3)
+ mov (4,sp),d0
+ mov bw_ids+6,a0
+ add d0,a0
+ add d0,a0
+ movhu (a0),d0
+ call stock_get,[],4
+ mov d0,(40,a3)
+ mov (4,sp),d0
+tvl_mono:
+ mov d0,d2
+ add d0,d0
+ add d0,d2
+ add 976,d2
+ cmp 976+9,d2
+ bcs tvl_ids
+ add 36,d2
+tvl_ids:
+ mov 2,d3
+tvl_read:
+ mov d2,d0
+ call stock_get,[],4
+ cmp -7,d0
+ bge tvl_lo
+ mov -7,d0
+tvl_lo:
+ cmp 7,d0
+ ble tvl_hi
+ mov 7,d0
+tvl_hi:
+ mov d3,d1
+ asl2 d1
+ mov a3,a0
+ add d1,a0
+ mov d0,(a0)
+ inc d2
+ add -1,d3
+ bge tvl_read
+ mov 1,d0
+ ret [d2,d3,a2,a3],24
+tvl_none:
+ clr d0
+ ret [d2,d3,a2,a3],24
+
 /* d0 = column 0..48, a3 = the three values, Black at (36,a3), White at
  * (40,a3) -> d0 = height of the curve there (0..192): 4 per column plus
  * value * bump / 8, plus Black * (24 - column) or White * (column - 24)
  * times 21/128 (4 px per step at the ends). Frame: (4,sp) index.
  * call gfx_curve,[d2,d3],16 */
+.global gfx_curve
 gfx_curve:
  mov d0,d2
  clr d3

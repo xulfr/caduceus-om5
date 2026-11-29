@@ -33,7 +33,7 @@ typedef unsigned char u8;
 /* The shared block (cardblock/gpu.s keeps the same numbers): words, uncached only */
 #define SH_ADDR 0xa3710040u
 #define SH_MAGIC 0
-#define SH_MODE 1                           /* 0 off; 1 probe g1 (wheel and calibration marks); 2 the wheel only */
+#define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone curve (with marks / alone) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
 #define SH_CUR 7                            /* the selected colour 0..11, 255 all | the axis << 16 */
@@ -41,6 +41,8 @@ typedef unsigned char u8;
 #define SH_FAILED 9                         /* frames left to the native code: no snapshot, no surface, no objects */
 #define SH_RENDERS 10                       /* calls with the block valid */
 #define SH_GUI 11                           /* the GUI state the last call saw (bytes 0, 1) */
+#define SH_CURVE 16                         /* 13 words: the tone curve's height 0..192 at 49 columns, a byte each */
+#define CURVE_N 49
 #define MAGIC 0x31555047u                   /* "GPU1" */
 #define WORK_ADDR 0xa3710100u               /* the path data: MAX_SEG segment bytes, then MAX_PTS points of 2 x s16 */
 #define GUI_STATE 0xa234f838u               /* uncached: group, state; 04 18 the direct Picture Mode screen (OMKit) */
@@ -199,6 +201,13 @@ static void paint(pen *p, u32 rgba, u32 mode, u32 width)
     p->ns = p->np = 0;
 }
 
+/* An open path stroked (the curve): no closing segment */
+static void stroke_open(pen *p, u32 rgba, u32 width)
+{
+    p->start = 1;
+    paint(p, rgba, VG_STROKE_PATH, width);
+}
+
 static void fill(pen *p, u32 rgba)
 {
     paint(p, rgba, VG_FILL_PATH, 0);
@@ -346,6 +355,39 @@ static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
     }
 }
 
+/* The tone curve (item 5375 on the tone row), in OMKit's style for its curve item: a dark backing, the frame, the grid
+ * at the quarters (as our CPU page), the straight line, the curve and a dot on each of its five points (Black, Shadows,
+ * Midtones, Highlights, White). The curve is the CPU page's own: 49 heights from gfx_curve (cardblock/gfx.s), 4 px
+ * apart, so both draw the same shape. 192 x 192 round the surface's centre */
+#define T_HALF (96 * Q)
+static void draw_curve(pen *p, const u8 *h)
+{
+    s32 x0 = p->cx - T_HALF, y0 = p->cy - T_HALF, x1 = p->cx + T_HALF, y1 = p->cy + T_HALF;
+    u32 c, k;
+
+    rect(p, x0 - 10 * Q, y0 - 10 * Q, x1 + 10 * Q, y1 + 10 * Q);
+    fill(p, 0x181818e0u);
+    rect(p, x0, y0, x1, y1);
+    stroke(p, 0x9a9a9affu, F_1_5);
+    for (k = 1; k < 4; k++) {               /* the grid at the quarters */
+        rect(p, x0 + (s32)k * (T_HALF / 2), y0, x0 + (s32)k * (T_HALF / 2), y1);
+        rect(p, x0, y0 + (s32)k * (T_HALF / 2), x1, y0 + (s32)k * (T_HALF / 2));
+    }
+    stroke(p, 0x6a6a6affu, F_1);
+    put(p, x0, y0);                         /* the straight line */
+    put(p, x1, y1);
+    stroke_open(p, 0xffffff40u, F_1);
+    for (c = 0; c < CURVE_N; c++)
+        put(p, x0 + (s32)c * 4 * Q, y0 + (s32)h[c] * Q);
+    stroke_open(p, 0xf0f0f0ffu, F_2_5);
+    for (k = 0; k < 5; k++)                 /* the points: Black, Sh, Mid, Hi, White */
+        dot(p, x0 + (s32)k * 48 * Q, y0 + (s32)h[12 * k] * Q, 5 * Q);
+    fill(p, 0x101010ffu);
+    for (k = 0; k < 5; k++)
+        dot(p, x0 + (s32)k * 48 * Q, y0 + (s32)h[12 * k] * Q, 4 * Q);
+    fill(p, 0xf0f0f0ffu);
+}
+
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
  * so the photo shows where the surface lands, its size and whether it is mirrored */
@@ -374,9 +416,9 @@ u32 gw_draw(void)
     volatile u32 *e = (volatile u32 *)SH_ADDR;
     const volatile u8 *g = (const volatile u8 *)GUI_STATE;
     const volatile s16 *sq = (const volatile s16 *)((u32)sin_q + UNCACHED);
-    u32 s = 0, mode = 0, cur = 0, k, i, w, h, vals[3];
+    u32 s = 0, mode = 0, cur = 0, k, i, w, h, vals[3], curve[13];
     u32 zero[4];
-    u8 v[HUES];
+    u8 v[HUES], t[CURVE_N];
     pen p;
 
     if (e[SH_MAGIC] != MAGIC)
@@ -393,10 +435,12 @@ u32 gw_draw(void)
         for (i = 0; i < 3; i++)
             vals[i] = e[SH_VALS + i];
         cur = e[SH_CUR];
+        for (i = 0; i < 13; i++)
+            curve[i] = e[SH_CURVE + i];
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode != 1 && mode != 2)             /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 4)               /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -437,12 +481,20 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    for (i = 0; i < HUES; i++) {
-        v[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
-        v[i] = v[i] > 14 ? 14 : v[i];
+    if (mode >= 3) {
+        for (i = 0; i < CURVE_N; i++) {
+            t[i] = (u8)(curve[i / 4] >> (8 * (i % 4)));
+            t[i] = t[i] > 192 ? 192 : t[i];
+        }
+        draw_curve(&p, t);
+    } else {
+        for (i = 0; i < HUES; i++) {
+            v[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
+            v[i] = v[i] > 14 ? 14 : v[i];
+        }
+        draw_wheel(&p, v, cur & 0xff, (cur & 0xff) >= HUES);
     }
-    draw_wheel(&p, v, cur & 0xff, (cur & 0xff) >= HUES);
-    if (mode == 1)
+    if (mode == 1 || mode == 3)
         draw_marks(&p, (s32)(w * Q), (s32)(h * Q));
     cb_vg_destroy_paint(p.paint);
     cb_vg_destroy_path(p.path);

@@ -11,7 +11,9 @@
  *   1 mode: 0 off, 1 probe g1 (the wheel and calibration marks over today's CPU wheel), 2 the GPU wheel only
  *   2 the renderer's entry (gw_draw), 3 sequence (odd while written), 4..6 the 12 values + 7, 7 cursor | axis << 16,
  *   8 frames drawn, 9 frames failed, 10 renderer calls, 11 the GUI state it saw, 12 the switch's mode (1 or 2),
- *   13 gpu_item calls, 14 gpu_item calls that ordered the drawing */
+ *   13 gpu_item / gpu_tone calls, 14 those that ordered the drawing,
+ *   16..28 the tone curve: its height 0..192 at 49 columns (gfx_curve, the CPU curve's own), a byte each.
+ * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone curve (the same). */
 .section .text,"ax"
 GPU_MAGIC = 0x31555047
 SH_MAGIC = 0
@@ -23,7 +25,10 @@ SH_CUR = 28
 SH_WANT = 48
 SH_ITEMS = 52
 SH_ORDERS = 56
-SH_WORDS = 16
+SH_CURVE = 64
+SH_WORDS = 32
+TONE_ROW = 3                    /* hsl.s: the tone row's list index (SPLIT_ROW 2, RGB_ROW 4) */
+PANEL_ROWS = 1068               /* hsl.s st_split: the panel's state byte per row, 3 focused, 4 changed */
 
 /* The firmware's OpenVG 1.1 / EGL entries (vg_*, c3d_swap) are layout.ld symbols: an address set with `=` here
  * would assemble into a call's displacement as it is, not relative to the call (found on the OM-Emu bench). */
@@ -306,6 +311,7 @@ gu_cur:
  mov (SH_SEQ,a2),d0
  inc d0
  mov d0,(SH_SEQ,a2)
+gu_order:                        /* (also gpu_tone, in the same frame) */
  mov (SH_ORDERS,a2),d0
  inc d0
  mov d0,(SH_ORDERS,a2)
@@ -335,8 +341,63 @@ gu_off:                          /* mode 0, and the panel's background as OM lea
 gu_out:
  ret [d2,d3,a2,a3],36
 
-/* gpu_wheel's mode as gfx_wheel needs it (a2 kept): d0 = 2 when the GPU wheel replaces the CPU one, else 0..1.
- * call gpu_alone,[],4 */
+/* ---- CPU 0, the GUI task: from gpu.s gv_tone after OM's handler of item 5375 (entered by calls, a0 = the panel).
+ * The tone editor is item 5375 on four rows (tone, RGB curves, Color Mix, WB); only the tone row gets the GPU curve.
+ * There, with the probe on: the curve's 49 heights exactly as the CPU page computes them (gfx.s tone_vals and
+ * gfx_curve), published under the sequence, mode 3 / 4 (the switch's 1 / 2 + 2), and the panel's background as
+ * gpu_item writes it. Elsewhere mode 0 and the background bytes 0. Same frame as gpu_item; (20..63,sp) the values.
+ * call: entered by calls */
+.global gpu_tone
+gpu_tone:
+ movm [d2,d3,a2,a3],(sp)
+ add -20,sp
+ mov a0,(16,sp)
+ mov gpu_sh_u,a2
+ mov (SH_MAGIC,a2),d0
+ cmp GPU_MAGIC,d0
+ bne gu_out
+ mov (SH_ITEMS,a2),d0
+ inc d0
+ mov d0,(SH_ITEMS,a2)
+ movbu (PANEL_ROWS+TONE_ROW,a0),d0  /* the tone row focused (3) or changed while focused (4) */
+ add -3,d0
+ cmp 2,d0
+ bcc gu_off
+ add -44,sp                      /* the values, as gfx_tone holds them, at (4..47,sp) */
+ mov sp,a0
+ add 4,a0
+ call tone_vals,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq gt_off
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ mov sp,a3                       /* gfx_curve: a3 = the values */
+ add 4,a3
+ clr d2
+gt_h:
+ mov d2,d0
+ call gfx_curve,[d2,d3],16
+ mov a2,a0
+ add d2,a0
+ movbu d0,(SH_CURVE,a0)
+ inc d2
+ cmp 49,d2
+ bcs gt_h
+ mov (SH_WANT,a2),d0
+ add 2,d0
+ mov d0,(SH_MODE,a2)
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ add 44,sp
+ bra gu_order
+gt_off:
+ add 44,sp
+ bra gu_off
+
+/* The GPU mode as gfx_wheel / gfx_tone need it (a2 kept): d0 = 2 when the GPU wheel replaces the CPU one, 4 when the
+ * GPU curve replaces the CPU one; 0 without the probe. call gpu_alone,[],4 */
 .global gpu_alone
 gpu_alone:
  mov gpu_sh_u,a0

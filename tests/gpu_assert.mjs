@@ -36,7 +36,7 @@ export default async function (g) {
     M.setExecTrace((pc) => { if (ring) { ring.push(pc); if (ring.length > 40) ring.shift(); } if (pc === START) start++; else if (pc === SEND) send++; else if (pc === item) { items++; panel = M.getRegs()[7] >>> 0; } else if (pc === watch) watched++; });
     return;
   }
-  const words = [...Array(16)].map((_, i) => Buffer.from(M.dbgRead(SH + 4 * i, 4)).readUInt32LE());
+  const words = [...Array(32)].map((_, i) => Buffer.from(M.dbgRead(SH + 4 * i, 4)).readUInt32LE());
   const bg = panel ? [...M.dbgRead(panel + 4278 + 8, 5)] : null, flag = panel ? M.dbgRead(panel + 17, 1)[0] : null;
   const gui = [...M.dbgRead(0xa234f838, 2)];
   const out = { start, send, items, watched, panel, sh: words, panel_bg: bg, panel_17: flag, gui };

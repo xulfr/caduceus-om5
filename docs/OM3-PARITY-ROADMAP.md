@@ -23,7 +23,7 @@ project's own reports on the OM-3 (E147). They are **not** evidence for the OM-5
 
 | OM-3 (v0.41-beta4) | OM-5 Mark II now | Gap |
 |---|---|---|
-| **Colour wheel graphic** drawn by the camera's GPU (stock `DRAW_PROFILE` background, various-draw type 11) | Drawn by our code on the CPU with OM's OSD pen, as axis-aligned blocks (`gfx_wheel`, now in `CADUCEUS.BIN`). OMKit's GPU wheel behind `OM5MOD/GPU.ON` since 2026-11-29 (probe g1, emulator only) | E148 has no `DRAW_PROFILE`, but OMKit borrows the Color Creator drawing on E148. See phase 1 |
+| **Colour wheel graphic** drawn by the camera's GPU (stock `DRAW_PROFILE` background, various-draw type 11) | Drawn by our code on the CPU with OM's OSD pen, as axis-aligned blocks (`gfx_wheel`, now in `CADUCEUS.BIN`). OMKit's GPU wheel (and the tone curve) behind `OM5MOD/GPU.ON` since 2026-11-29 (probe g1, emulator only) | E148 has no `DRAW_PROFILE`, but OMKit borrows the Color Creator drawing on E148. See phase 1 |
 | **H / S / L bar** under the wheel: the selected colour's Hue, Saturation and Lightness together. INFO steps H → S → L. Front dial past the first colour gives "Sat. All". Delete does nothing on the wheel. "H/S/L INFO" hint | Key map and hint as the OM-3 v0.41 since 2026-11-28; the bar since 2026-11-29 (emulator only; the colour dial is the rear one on this body) | Camera test |
 | **Split toning on its own row**: Shadows, Balance, Highlights, with a bar for the tint colour. Strength 0–10 in half steps. Tone Balance −5..+5. "Split Tone INFO" hint | Own row since 2026-11-28 (phase 3): Shadows, Balance, Highlights, strength 0–10, Tone Balance (emulator only) | Camera test. Midtone Tint deferred |
 | **Highlight & Shadow as one five-point curve**: pages Sh / Hi, Mid, Blk / Wht, with all five values in the top line. Reset and "*" follow the film's values | INFO steps Sh/Hi → Mid → Bl/Wh, all five values in the top line, −7..+7. Hold OK goes to the look's values (emulator only) | Camera test |
@@ -77,9 +77,10 @@ SHA-256, before the next phase builds on it.
 3. **Probe g1: built 2026-11-29 (emulator only).** Only with `OM5MOD/GPU.ON` on the card. Without it, today's CPU
    drawing exactly. `1`: OMKit's Color/Vivid wheel with our values and calibration marks, under the CPU wheel. `2`:
    the GPU wheel alone. In OM-Emu the GUI orders the drawing and the compiled renderer draws on a bench. The Split
-   toning row turns it off. Camera test by the owner after the parity features
-   ([probe note and camera checklist](../research/OM5II-GPU-PROBE-G1-2026-11-29.md)). Then g2 (place the wheel where
-   the photo says) and g3 (tone curve, filter ring).
+   toning row turns it off. The tone row's GPU curve (same switch, the CPU curve's own shape) is in the same build.
+   Camera test by the owner with the parity set
+   ([probe note and camera checklist](../research/OM5II-GPU-PROBE-G1-2026-11-29.md)). Then g2 (place the drawing where
+   the photo says) and the Monochrome filter ring.
 
 **Fallback, if the probe fails on the camera:** make the CPU wheel look closer to OM's.
 - The card block gives the drawing code room now. The limit is OM's OSD command buffer, about 1,000 commands per

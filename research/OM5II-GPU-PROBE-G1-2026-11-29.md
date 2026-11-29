@@ -1,4 +1,4 @@
-# GPU probe g1: the colour wheel drawn by the camera's graphics engine (2026-11-29)
+# GPU probe g1: the colour wheel and tone curve drawn by the camera's graphics engine (2026-11-29)
 
 **Built and emulator-checked; NOT camera-tested.** OM-Emu runs the GUI on CPU 0 but neither the camera's second CPU
 nor its graphics engine. The GUI half below is an OM-Emu result. The picture is from a bench where a software
@@ -7,7 +7,8 @@ all, are open until the owner's camera test.
 
 This builds the probe planned in [the OMKit GPU editors note](OM5II-OMKIT-GPU-EDITORS-2026-11-28.md), §9. The owner
 asked for it on 2026-11-29: "the same graphics that OM-Kit has for the colour wheel". It adds g2's wheel with values
-to g1's calibration marks, so a single camera test answers both questions: is the drawing there, and where.
+to g1's calibration marks, so a single camera test answers both questions: is the drawing there, and where. The same
+day the owner asked for everything in one flash, so the tone curve (g3's half for item 5375) is in it too (§2a).
 
 ## 1. What the owner sees, and how to switch it
 
@@ -18,6 +19,9 @@ The probe is off unless the card holds a file `OM5MOD/GPU.ON` next to `CADUCEUS.
 | absent | today's CPU wheel, exactly | default |
 | `1` (or anything but `2`, or empty) | the GPU wheel and calibration marks, **under** today's CPU wheel (the OSD is drawn over the image layer) | first camera look: does it draw, where does the 256 × 256 surface land |
 | `2` | the GPU wheel alone: the CPU wheel's spokes are not drawn. The H / S / L bar, the labels, the hint and the "*" marks stay | the look the owner asked for, once mode 1 has shown where it lands |
+
+The tone row follows the same switch: `1` draws the GPU curve with the calibration marks under the CPU curve, `2`
+the GPU curve alone (the CPU box, grid and curve are skipped; the top line of five values and the hint stay).
 
 The GPU wheel is OMKit's Color/Vivid drawing. It has a 12-gon frame in the colours (Yellow at the top, clockwise, as
 ours), dimmed colour wedges inside, scale rings at −5 / 0 / +5, and the polygon of the 12 values with a dot in each
@@ -67,12 +71,25 @@ the stub. `gv_cc` writes a 0 into the free DRAM gap. `gv_c3d` reads one uncached
 `FastEndCb`. Before `FastEndCb` (about 1.2 s after power-on) a random DRAM word would have to equal the magic while
 the GUI orders a Color Creator frame: about 2^−32, and nobody can open Color Creator that early.
 
+## 2a. The tone curve (item 5375)
+
+Item 5375 is OM's tone editor, which this project also uses for the RGB curves, Color Mix and WB rows. Only the tone
+row gets the GPU curve.
+
+| Part | Where | What |
+|---|---|---|
+| Item 5375's branch word `0x611b7a74` | flash, section 7 | → `gv_tone` |
+| `gv_tone` | flash, `.ext2d` `0x605af7ec`, 16 bytes: section 2's last bytes after the WB gate (`wb.ld` now asserts the gate ends before them; the bytes were `ff`) | OM's handler `0x60e4b018` as the stub `0x60e49e43` called it, then the block's `gpu_tone` through `gv_item`'s tail (`cb_find`; none before arming: the stub exactly) |
+| `gpu_tone` | card block, GUI task | with the magic, on the tone row only (the panel's state byte 1068 + 3 is 3 or 4, as `st_split` reads row 2): the five values through `tone_vals` and the curve's 49 heights through `gfx_curve`, **the CPU page's own routines** (`gfx_tone`'s value reading moved into `tone_vals`, shared by both), published under the sequence; mode 3 / 4; the panel's background as for the wheel. Elsewhere (RGB, Mix, WB) mode 0 and the background bytes 0 |
+| `gw_draw`, mode 3 / 4 | card block, CPU 1 | `draw_curve`: a dark backing, the 192 × 192 frame, the grid at the quarters, the dim straight line, the curve through the 49 heights (2.5 px, white) and a dot on each of the five points (Bl, Sh, Mid, Hi, Wh). OMKit's style; the shape is the CPU curve's |
+| `gfx_tone` | card block | in mode 4, skips its box, grid and curve |
+
 ## 3. Room in flash
 
 The study counted 390 free bytes in `.ext2b`; by 2026-11-29 phase 2 had used them (7 left). `gfx_bar` and `gtab_col`
 (106 bytes, section 5) were called only from card-block code since `wheel_swatch` moved, so they moved to
 `cardblock/gfx.s` with no change in behaviour. The four routines need 109 bytes in `.ext5`, which now has 2 left.
-`bg_start`'s clear takes `.ext2b`'s last 7 bytes. `.ext10` is unchanged in size (`cb_load`'s 5-byte store swapped for
+`bg_start`'s clear takes `.ext2b`'s last 7 bytes, and `gv_tone` 16 of section 2's last 20 (4 left). `.ext10` is unchanged in size (`cb_load`'s 5-byte store swapped for
 the 5-byte jump). The space map after the build: `ext5` 1534 / 1536, `ext2b` 1024 / 1024, `ext10` 2009 / 2016.
 
 ## 4. The compiled renderer
@@ -108,7 +125,7 @@ return address.
 
 ## 6. Tests (2026-11-29, OM-Emu `xulfr/om-emu` `bdb3347`, node 24)
 
-`tests/run_gpu_wheel.py`, 16 checks in four sessions:
+`tests/run_gpu_wheel.py`, 23 checks in seven sessions:
 
 - **Switch off:** `gv_item` runs, with no magic, no START and no order, and the CPU wheel at entry and after a step
   (the page-graphics checks).
@@ -123,6 +140,12 @@ return address.
   row's START comes again on return. On the Split toning row, mode 0, the panel bytes are 0 again, and frames are
   drawn again. A walk down the whole column (Split toning, tone, RGB, Mix, the slider and WB rows, wrapping round to
   the top) draws every row normally.
+- **Tone row, mode 1, Shadows +2:** mode 3; the published heights equal `gfx_curve`'s for (Sh +2, Mid 0, Hi 0)
+  (a Python copy in the runner); the CPU curve still drawn; the bench draws and swaps once, with the white curve at
+  seven columns, a dot on each of the five points and the calibration corners.
+- **Tone row, mode 2, Shadows −1:** mode 4, the CPU curve's grid never ran, the heights match, and the bench has no
+  marks.
+- **Leaving the tone row for RGB curves (also item 5375):** mode 0, the panel bytes 0, frames drawn again.
 
 The bench is `tests/gpu_assert.mjs` with `tests/gpu_vg_standin.mjs`. The stand-in is adapted from nsud-dev's
 olympus-firmware-notes `tools/om-emu-c3d/c3d/c3dvg.mjs` (MIT, notice kept), which the Atlas workbench's research
@@ -145,7 +168,9 @@ Take a photo of the wheel page in mode 1.
 3. **Stock Color Creator** (the Picture Mode with its own ring), with `GPU.ON` present: its own ring, not ours.
 4. **`GPU.ON` = `2`:** the wheel page shows the GPU wheel alone, with the H / S / L bar, the labels and the hint
    around it.
-5. Any freeze, restart or black screen: the step, the mode, and whether a power cycle recovered it.
+5. **The tone row**, with `1` and then `2`: photograph it with `1`; turn Shadows / Highlights and INFO through Mid and
+   Bl / Wh: the GPU curve follows. Move on to RGB curves, Color Mix and WB: the GPU drawing must disappear there.
+6. Any freeze, restart or black screen: the step, the mode, and whether a power cycle recovered it.
 
 If nothing appears in mode 1, the CPU wheel is still drawn, so the page stays usable.
 
@@ -154,7 +179,7 @@ If nothing appears in mode 1, the CPU wheel is still drawn, so the page stays us
 - **g2 (after the camera test):** place the GPU wheel where the photo says. Either move our labels and the H / S / L
   bar to the surface, or, if the surface does not sit centred, give up on mode 2 at that position. Then make mode 2
   the default with `GPU.ON` present.
-- **g3:** the tone curve (item 5375, OMKit's curve drawing with our five points) and the filter ring (item 5373).
+- **g3:** the tone curve is in this build (§2a). The Monochrome filter ring (item 5373) is not.
 - The OMKit fingerprints check stock code that the installer's preimage checks already pin. They are kept as
   OMKit's guard and cost about 200 bytes of the block.
 

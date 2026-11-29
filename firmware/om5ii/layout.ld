@@ -63,6 +63,8 @@ SECTIONS {
  .item_vivid_ptr 0x611b7a6c : { *(.item_vivid_ptr) }
  .item_cc_ptr 0x611b7aa4 : { *(.item_cc_ptr) }
  .c3d_hook 0x60ccf4f7 : { *(.c3d_hook) }
+ .item_tone_ptr 0x611b7a74 : { *(.item_tone_ptr) }
+ .ext2d 0x605af7ec : { *(.ext2d) }
 }
 screen_forward = 0x60ed5c18;
 stock_delete_action = 0x60ed6476;
@@ -181,6 +183,7 @@ stock_default = 0x608ef2b4; /* settings object vtable +152 (table 0x60bb6ad0): d
 /* gpu.s: GPU probe g1 (research/OM5II-GPU-PROBE-G1-2026-11-29.md; OMKit's sites, src/platform/om5m2/fw1100/fw.ld) */
 item_vivid_fw = 0x60e4ac9b;    /* item 5374's handler, as its dispatcher stub 0x60e49e31 calls it */
 item_back = 0x60e49e4a;        /* the item dispatcher after the handlers */
+item_tone_fw = 0x60e4b018;     /* item 5375's handler, as its dispatcher stub 0x60e49e43 calls it */
 item_cc_stub = 0x60e49e1f;     /* item 5029's dispatcher stub (Color Creator) */
 c3d_back = 0x60ccf4fe;         /* the Color Creator renderer past mov a0,a2; mov 0x60f580a8,a1 */
 gpu_sh_u = 0xa3710040;         /* the shared block, uncached view only (free DRAM gap past CB_BUF + CB_MAX) */
@@ -202,6 +205,7 @@ vg_load_identity = 0x613da235;
 vg_clear = 0x613daad8;
 c3d_swap = 0x60ccf0f8; /* the C3D renderers' eglSwapBuffers(display, surface) */
 ASSERT(SIZEOF(.c3d_hook) == 7, "c3d_hook replaces 7 bytes")
+ASSERT(ADDR(.ext2d) + SIZEOF(.ext2d) <= 0x605af800, ".ext2d leaves section 2")
 ASSERT(ADDR(.ext7) + SIZEOF(.ext7) <= 0x612a5000, ".ext7 leaves section 7")
 ASSERT(SIZEOF(.cp_any_hook) == 7, "cp_any_hook replaces 7 bytes")
 ASSERT(SIZEOF(.bg_site) == 5, "bg_site replaces 5 bytes")

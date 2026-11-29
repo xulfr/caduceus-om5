@@ -85,10 +85,10 @@
 Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMAP.md). Nothing here is camera-tested.
 
 - **Phase 1, GPU probe g1 (built 2026-11-29, branch `claude/cool-cray-xzbn1p`, emulator only):** OMKit's Color/Vivid
-  wheel drawn by the camera's graphics engine, only with `OM5MOD/GPU.ON` on the card (`1`: under the CPU wheel, with
-  calibration marks; `2`: the GPU wheel alone). Static hooks: item words 5374 / 5029, the C3D entry `0x60ccf4f7`
-  (`gpu.s`, section 5; room from moving `gfx_bar` / `gtab_col` to the block). Renderer: OMKit's C, compiled with GCC
-  13.3.0 and committed as `cardblock/gpu_wheel.s` (`tools/mkgpuwheel.py --check`). `run_gpu_wheel` 16/16: the GUI
+  wheel and a tone curve (tone row; the CPU curve's own shape) drawn by the camera's graphics engine, only with `OM5MOD/GPU.ON` on the card (`1`: under the CPU wheel, with
+  calibration marks; `2`: the GPU drawing alone). Static hooks: item words 5374 / 5375 / 5029 and the C3D entry
+  `0x60ccf4f7` (`gpu.s`: section 5 and section 2's tail; room from moving `gfx_bar` / `gtab_col` to the block).
+  Renderer: OMKit's C, compiled with GCC 13.3.0 and committed as `cardblock/gpu_wheel.s` (`tools/mkgpuwheel.py --check`). `run_gpu_wheel` 23/23: the GUI
   orders the drawing; an OpenVG stand-in bench checks the picture; Split toning turns it off. CPU 1 and the GPU are
   camera-only. [Note and camera checklist](research/OM5II-GPU-PROBE-G1-2026-11-29.md).
 - **Phase 2 (done):** wheel keys as v0.41 (`run_wheel_keys`); **H / S / L bar** under the wheel and the tone page's

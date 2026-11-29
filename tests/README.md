@@ -200,7 +200,7 @@ values say. `tools/dev/imgwatch.mjs` (PRE, `IMG_LO` / `IMG_HI`) prints each imag
 python tests/run_gpu_wheel.py --emu generated/om-emu --build generated/strict --out generated/gpu-wheel
 ```
 
-Four sessions with `OM5MOD/GPU.ON` absent, `1` and `2`, and on the Split toning row. They check the GUI half: the
+Seven sessions with `OM5MOD/GPU.ON` absent, `1` and `2`: the wheel row, leaving it (mode row, Split toning) and the tone row (its curve's heights against a copy of `gfx_curve`, leaving it for RGB curves). They check the GUI half: the
 shared block, the panel's Color Creator background, the GUI's START and orders (`tests/gpu_assert.mjs`), and that the
 CPU wheel is kept (mode 1) or skipped (mode 2). Then they run the card block's compiled renderer on a bench, with
 `tests/gpu_vg_standin.mjs` answering the firmware's OpenVG, and check its 256 × 256 picture (`bench.png` in each
