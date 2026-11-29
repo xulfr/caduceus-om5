@@ -112,8 +112,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 - **Validation of `5792bf6` (emulator only, 2026-11-29):** `check.py full` passed (71 host tests, 3 skips: two need the
   OM-3 checkout, one E144 paths; strict build; emulator suite; build audit); static rules pass; dedicated
   runners pass (GPU 23/23, page graphics 26/26, WB row 12/12, changed marks 5/5, tone icons 27/27, wheel keys, RGB,
-  Mix, Sharpness, profile rows / icons, mono filter, look defaults, boot arm) except the pre-existing
-  `run_ui_activity` `idle` (fails on `main` too). B&W tint was still running at this commit.
+  Mix, Sharpness, B&W tint, profile rows / icons, mono filter, look defaults, boot arm) except the pre-existing
+  `run_ui_activity` `idle` (fails on `main` too).
 
 ## Look defaults (merged, PR #14; emulator only)
 
