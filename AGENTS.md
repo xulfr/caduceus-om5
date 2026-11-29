@@ -69,6 +69,9 @@ at a site), use the OM Firmware Atlas research workbench rather than
 re-deriving them: clone xulfr/om-firmware-atlas and follow
 `workbench/README.md`. Its analyses use a generic recipe; this project's
 E148 native-section project above stays the reference for placement.
+Its analyses live in the same private cache: run
+`python workbench/workbench.py cache configure https://github.com/xulfr/caduceus-ghidra-cache`
+in the Atlas checkout, then `setup --camera "OM-5 Mark II" --firmware-graph`.
 
 ## Firmware safety
 
