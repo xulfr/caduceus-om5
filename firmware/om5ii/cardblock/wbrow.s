@@ -53,6 +53,7 @@ wr_no:
  * pages as before (pages_go), the WB row's included (2026-11-29; before, its page was hidden with pages_off). */
 .global wb_page
 wb_page:
+ call gpu_pages,[d2,d3,a2,a3],24 /* GPU probe: Color Creator's own page (labels) hidden (gpu.s) */
  jmp pages_go                    /* the WB row too: OM's tone view, its labels hidden (wbprev.s wb_labels), the
                                  * shift's preview in place of the curve (wb_preview) */
 

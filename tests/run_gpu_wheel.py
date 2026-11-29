@@ -53,7 +53,7 @@ def near(a, b, tol=12):
 
 def dot_at(value, colour):
     """Pixel position of a colour's dot (value -7..+7) on the 256 x 256 surface, top row first."""
-    r = (96 + 26 * (value + 7)) / 4
+    r = (88 + 23 * (value + 7)) / 4   # cardblock/c/gpu_wheel.c V_R0, V_STEP (quarter pixels)
     a = math.radians(30 * colour)
     return round(128 + r * math.sin(a)), round(128 - r * math.cos(a))
 
@@ -119,7 +119,7 @@ def session(a, card, name, keys, bench=False, watch=None):
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str(a.build.resolve() / 'decoded/0100.bin'),
            str(a.build.resolve() / 'decoded/0101.bin'), str(out), keys, '--ready', '--peekP', '--card=' + str(card)]
     env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/gpu_assert.mjs'),
-               POST=str(ROOT / 'tests/gpu_assert.mjs'), GPU_ITEM=str(a.gv_item))
+               POST=str(ROOT / 'tests/gpu_assert.mjs'), GPU_ITEM=str(a.gv_item), GPU_PAGES=str(a.pages_hook))
     if bench:
         env['GPU_BENCH'] = str((out / 'bench.png').resolve())
     if watch:
@@ -147,9 +147,13 @@ def main():
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
     a.gv_item = symbol(a.build / 'assembly/hsl/patch.elf', 'gv_item')
+    a.pages_hook = symbol(a.build / 'assembly/hsl/patch.elf', 'pages_hook')
     faults = []
 
+    names = []
+
     def check(name, bad):
+        names.append(name)
         print(name, 'ok' if not bad else 'FAILED: ' + '; '.join(bad[:6]), flush=True)
         faults.extend(f'{name}: {b}' for b in bad)
 
@@ -170,6 +174,7 @@ def main():
           [f'the GUI ordered the Color Creator drawing: START {st["start"]}, sends {st["send"]}'])
     TAG = 0x41494447
     check('off-diag', [] if st['diag'] == [TAG, 0x20] else [f'gpu_init record {[hex(w) for w in st["diag"]]}, want no file (20)'])
+    check('off-cc-page', [] if st['child6'] == 0 else [f'Color Creator\'s page (child 6) visible without GPU.TXT: {st["child6"]}'])
     check('off-item-ran', [] if st['items'] >= 2 else [f'gv_item ran {st["items"]} times'])
     check('off-cpu-wheel', wheel(frame(f[12]), [0] * 12, {0}) + wheel(frame(f[13]), [1] + [0] * 11, {0}))
 
@@ -191,6 +196,7 @@ def main():
     check('on-orders', [] if st['start'] == 1 and st['send'] >= st['items'] >= 4 else
           [f'START {st["start"]}, sends {st["send"]}, item calls {st["items"]}'])
     check('on-gui-state', [] if st['gui'] == [4, 0x18] else [f'GUI state {st["gui"]}'])
+    check('on-cc-page-hidden', [] if st['child6'] == 0 else [f'Color Creator\'s page (child 6) visible: {st["child6"]}'])
     check('on-cpu-wheel-kept', [] if st['watched'] > 0 else ['the CPU wheel was not drawn with GPU.ON 1'])
     b = st.get('bench', {})
     check('bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('drawn') == 1 and
@@ -208,14 +214,15 @@ def main():
     check('alone-bench', bench_faults(out / 'bench.png', [-1] + [0] * 11, 0, False))
 
     # the Split toning row: the wheel row, then down to Split toning (the colour editor on axis 3)
-    # leaving: the wheel row (12), up to OM's mode row (13), the wheel row again (14), down to Split toning (15)
-    st, f, out = session(a, cards['1'], 'split', OPEN + 'down up down down')
-    check('split-mode-off', [] if st['sh'][1] == 0 and st['panel_bg'] == [0] * 5 and st['panel_17'] == 0 else
-          [f'mode {st["sh"][1]}, panel + 4278 + 8..12 {st["panel_bg"]}, + 17 {st["panel_17"]} on the Split toning row'])
+    # leaving: the wheel row (12), up to OM's mode row (13), the wheel row again (14), down to Split toning (15), and
+    # back up to the wheel (16; camera, v0.3.0-dev3: no drawing that way, the axis still Split toning's)
+    st, f, out = session(a, cards['1'], 'split', OPEN + 'down up down down up')
     lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith(('down:', 'up:'))]
     on = ['FMT_UNMODELLED' in ln for ln in lines]   # OM-Emu writes no frame while the Color Creator background is on
-    check('leave-drawing-ended', [] if on == [True, False, True, False] and st['start'] == 2 and 13 in f and 15 in f
-          else [f'background on per step (wheel, mode row, wheel, Split toning): {on}, START {st["start"]}'])
+    check('leave-drawing-ended', [] if on == [True, False, True, False, True] and st['start'] == 3 and 13 in f and 15 in f
+          else [f'background on per step (wheel, mode row, wheel, Split toning, wheel): {on}, START {st["start"]}'])
+    check('up-from-split', [] if st['sh'][1] == 1 and st['sh'][7] == 0 and st['child6'] == 0 else
+          [f'back on the wheel from Split toning: mode {st["sh"][1]}, cursor | axis {st["sh"][7]:#x}, child 6 {st["child6"]}'])
 
     # the tone row (item 5375; frames 12 wheel, 13 Split toning, 14 tone): Shadows +2, the GPU curve and its bench
     st, f, out = session(a, cards['1'], 'tone1', OPEN + 'down down down main+1 main+1', bench=True,
@@ -241,10 +248,11 @@ def main():
     on = ['FMT_UNMODELLED' in ln for ln in lines]
     check('tone-leave', [] if on == [True, False, True, False] and st['sh'][1] == 0 and st['panel_bg'] == [0] * 5
           else [f'background on per row (wheel, Split toning, tone, RGB): {on}, mode {st["sh"][1]}'])
+    check('split-mode-off', [] if on[1] is False else ['the drawing stayed on at the Split toning row'])
 
     if faults:
         sys.exit('GPU probe g1 checks failed')
-    print('all 26 GPU probe g1 checks passed')
+    print(f'all {len(names)} GPU probe g1 checks passed')
 
 
 if __name__ == '__main__':

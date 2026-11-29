@@ -97,10 +97,12 @@ void cb_c3d_swap(void);                     /* the renderer's own end: eglSwapBu
 #define QUARTER (STEPS / 4)
 #define SIN_N (QUARTER + 1)
 #define Q 4                                 /* path coordinates in quarter pixels */
-#define V_R0 (24 * Q)                       /* radius of value -7; a step 6.5 px: -5 at 37, 0 at 69.5, +5 at 102, +7 at 115 */
-#define V_STEP 26
-#define V_FRAME_IN (116 * Q)                /* the frame 12-gon */
-#define V_FRAME_OUT (125 * Q)
+/* Sizes: the camera puts the 256 x 256 surface at about x 420..676, y 112..368 of the 720 x 480 screen, between OM's
+ * "Color" label above and "Vivid" below (v0.3.0-dev3 photo); OMKit's 125 px frame touched both, so 112 px */
+#define V_R0 (22 * Q)                       /* radius of value -7; a step 5.75 px: -5 at 33.5, 0 at 62, +5 at 91, +7 at 102.5 */
+#define V_STEP 23
+#define V_FRAME_IN (104 * Q)                /* the frame 12-gon */
+#define V_FRAME_OUT (112 * Q)
 
 /* sin(2.5 * i degrees) in Q14, i = 0..36 (OMKit edtrig.h) */
 static const s16 sin_q[SIN_N] = {

@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 
 const SH = 0xa3710040;
 const START = 0x6030f09a, SEND = 0x608882f9;
-let start = 0, send = 0, items = 0, panel = 0, ring = null, watched = 0;   // panel: a3 at gv_item (registers d0..d3, a0..a3)
+let ctl = 0, rows = [], start = 0, send = 0, items = 0, panel = 0, ring = null, watched = 0;   // panel: a3 at gv_item (registers d0..d3, a0..a3)
 
 function png(file, rgba, w, h) {
   const crc = (buf) => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
@@ -32,15 +32,19 @@ export default async function (g) {
   if (!g.__gpu) {
     g.__gpu = true;
     M.dbgWrite(0x61e43b88, new Uint8Array([0, 0xf0, 0, 0]));   // the card mounted (as tests/ui_activity.mjs)
-    const item = Number(process.env.GPU_ITEM), watch = Number(process.env.GPU_WATCH ?? 0);
-    M.setExecTrace((pc) => { if (ring) { ring.push(pc); if (ring.length > 40) ring.shift(); } if (pc === START) start++; else if (pc === SEND) send++; else if (pc === item) { items++; panel = M.getRegs()[7] >>> 0; } else if (pc === watch) watched++; });
+    const item = Number(process.env.GPU_ITEM), watch = Number(process.env.GPU_WATCH ?? 0), pages = Number(process.env.GPU_PAGES ?? 0);
+    M.setExecTrace((pc) => { if (ring) { ring.push(pc); if (ring.length > 40) ring.shift(); } if (pc === START) start++; else if (pc === SEND) send++; else if (pc === item) { items++; panel = M.getRegs()[7] >>> 0; if (process.env.GPU_ROWS) rows.push([...M.dbgRead(panel + 1068, 12)].join('')); } else if (pc === watch) watched++; else if (pc === pages) ctl = M.getRegs()[7] >>> 0; });
     return;
   }
   const words = [...Array(32)].map((_, i) => Buffer.from(M.dbgRead(SH + 4 * i, 4)).readUInt32LE());
   const bg = panel ? [...M.dbgRead(panel + 4278 + 8, 5)] : null, flag = panel ? M.dbgRead(panel + 17, 1)[0] : null;
   const gui = [...M.dbgRead(0xa234f838, 2)];
   const diag = [0, 4].map((o) => Buffer.from(M.dbgRead(0xa37100c0 + o, 4)).readUInt32LE());   // gpu_init's record: tag, step
-  const out = { start, send, items, watched, panel, sh: words, panel_bg: bg, panel_17: flag, gui, diag };
+  let child6 = null;   // the direct screen's child 6 (Color Creator's own page): visible? (vtable +80)
+  if (ctl) { const rd = (a) => Buffer.from(M.dbgRead(a >>> 0, 4)).readUInt32LE();
+    const c = g.__call(0x60dad302, { a0: ctl, d0: 6 }, [0, 0]).a0 >>> 0;
+    if (c) child6 = g.__call(rd(rd(c) + 80), { a0: c }, [0, 0]).d0 & 0xff; }
+  const out = { child6, rows, start, send, items, watched, panel, sh: words, panel_bg: bg, panel_17: flag, gui, diag };
   if (process.env.GPU_BENCH) {
     const { installVg } = await import(pathToFileURL(path.resolve(path.dirname(new URL(import.meta.url).pathname), 'gpu_vg_standin.mjs')).href);
     M.dbgWrite(0x625b475c, new Uint8Array([0, 1, 0, 0, 0, 1, 0, 0]));   // C3D_MAIN's surface: 256 x 256

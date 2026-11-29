@@ -41,3 +41,31 @@ before flashing was not reported.
 - **v0.3.0-dev3** (card block only, `d3ef4125…7d6d`): looks for `OM5MOD/GPU.TXT` first, then `GPU.ON`; the line's
   `i` reads `30` / `31` for which one opened. OM-Emu: 26/26 in `run_gpu_wheel` (`GPU.TXT` for mode 1, `GPU.ON` for
   mode 2, none for off).
+
+## v0.3.0-dev3 (`GPU.TXT`, same firmware): **the GPU drawing works on the camera**
+
+Owner's photos with `OM5MOD/GPU.TXT` = `1`:
+
+- **Wheel row:** status line `i30 M01 m01 o11 r11 d11 f00`: the switch read from `GPU.TXT` (so the two-letter
+  extension was the problem), 17 drawing orders, 17 renderer calls on CPU 1, 17 frames drawn, none failed. The GPU
+  wheel shows the published values (Yellow +4, the selected colour's yellow ring and spoke) under the CPU wheel's
+  OSD, and follows the dials.
+- **Tone row:** the GPU curve with its five points in its box, the calibration corners, next to the CPU curve.
+- **Placement** (from the four corner marks): the 256 × 256 surface lands at about **x 420..676, y 112..368** of the
+  720 × 480 screen (±6 px): centred vertically, to the right of centre, where OM's own "Color" (above) and "Vivid"
+  (below) labels frame it. Not centred as OMKit's docs put it.
+- **Problems seen:**
+  1. A delay before the drawing appears (not measured).
+  2. The wheel drew when arriving from the mode row (down) but **not coming up from Split toning**. OM-Emu: at
+     that handler call the axis is still Split toning's (3), so `gpu_item` switched off.
+  3. With the background on, OM also shows **Color Creator's own "Color" / "Vivid" dial labels**, over our tone
+     page's top line and doubled on the wheel page. OM-Emu (with a local quiet-IMG patch,
+     `tools/dev/om-emu-img-quiet.patch`): the direct screen's **child 6** is visible only then.
+  4. The 125 px wheel touched OM's labels.
+- Nothing froze or restarted (as far as reported).
+
+**v0.3.0-dev4** (card block only, `3f28ea50…fb12`): `gpu_item` decides by the panel's wheel-row byte and reads
+Saturation while the axis still lags; `gpu_pages` (from `wb_page`, after OM's layout) hides child 6 with OM's own
+`child_get` / `set_visible` while our GPU mode is on; the wheel's frame is 112 px. OM-Emu: `run_gpu_wheel` 29/29
+(up from Split toning draws; child 6 hidden while on, as stock without the switch), and frames with the quiet patch
+show both pages without Color Creator's labels.

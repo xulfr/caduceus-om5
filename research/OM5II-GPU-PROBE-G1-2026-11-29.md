@@ -1,6 +1,12 @@
 # GPU probe g1: the colour wheel and tone curve drawn by the camera's graphics engine (2026-11-29)
 
-**Built and emulator-checked; NOT camera-tested.** OM-Emu runs the GUI on CPU 0 but neither the camera's second CPU
+**Camera update (v0.3.0-dev3/dev4, same day):** the GPU drawing works on the owner's camera. The switch is now
+`OM5MOD/GPU.TXT`: the camera did not open `GPU.ON` written by a computer. The surface lands at about x 420..676,
+y 112..368, not centred. Color Creator's own labels (the direct screen's child 6) are hidden while our mode is on, and
+the wheel is 112 px. Details: [camera report](OM5II-V030DEV1-CAMERA-2026-11-29.md). The rest of this note describes the
+g1 build as first made.
+
+**Built and emulator-checked; NOT camera-tested at first.** OM-Emu runs the GUI on CPU 0 but neither the camera's second CPU
 nor its graphics engine. The GUI half below is an OM-Emu result. The picture is from a bench where a software
 stand-in answers the OpenVG calls. Where the picture lands on the camera's screen, and whether the camera draws it at
 all, are open until the owner's camera test.

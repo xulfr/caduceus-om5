@@ -27,6 +27,7 @@ SH_ITEMS = 52
 SH_ORDERS = 56
 SH_CURVE = 64
 SH_WORDS = 32
+WHEEL_ROW = 1                   /* hsl.s: the colour wheel's list index */
 TONE_ROW = 3                    /* hsl.s: the tone row's list index (SPLIT_ROW 2, RGB_ROW 4) */
 PANEL_ROWS = 1068               /* hsl.s st_split: the panel's state byte per row, 3 focused, 4 changed */
 
@@ -349,6 +350,31 @@ gh_digit:
  add 0x30,d0
  ret [],4
 
+/* ---- CPU 0, the GUI task: pages_hook, armed, after OM's layout (wbrow.s wb_page), a3 = the direct screen's
+ * controller. With the Color Creator background on, OM also shows the direct screen's child 6, Color Creator's own
+ * page: its "Color" / "Vivid" dial labels over our top line (camera, v0.3.0-dev3; OM-Emu: child 6 visible only
+ * then). While our GPU mode is on (1..4), hide it with OM's own calls (child_get, set_visible); OM shows it again
+ * for the stock Color Creator item, where gv_cc sets mode 0. call gpu_pages,[d2,d3,a2,a3],24 */
+.global gpu_pages
+gpu_pages:
+ mov gpu_sh_u,a0
+ mov (SH_MAGIC,a0),d0
+ cmp GPU_MAGIC,d0
+ bne gp_out
+ mov (SH_MODE,a0),d0
+ add -1,d0
+ cmp 4,d0
+ bcc gp_out
+ mov a3,a0
+ mov 6,d0
+ call child_get,[],0
+ cmp 0,a0
+ beq gp_out
+ clr d0
+ call set_visible,[d2,d3,a2],16
+gp_out:
+ ret [d2,d3,a2,a3],24
+
 /* ---- CPU 0, the GUI task: from gpu.s gv_item after OM's handler of item 5374 (entered by calls, a0 = the panel).
  * With the probe on and the colour editor on a wheel axis (Saturation, Hue, Lightness): publish the 12 values on the
  * active axis (as gfx_wheel reads them: ui_read, -7..+7), the selected colour and the axis, then give the panel the
@@ -381,11 +407,10 @@ gpu_item:
  movhu (120,a3),d0
  cmp 13,d0
  bne gu_off
- call st_split,[],4              /* the Split toning row is this item too, and OM's handler runs before its axis */
- cmp 0,d0                        /* changes: ask the panel's focused row (hsl.s st_split) */
- bne gu_off
- call st_axis,[],12
- cmp 3,d0                        /* Split toning and up: the CPU drawing */
+ mov (16,sp),a0                  /* the wheel row focused (3) or changed while focused (4)? The Split toning row is */
+ movbu (PANEL_ROWS+WHEEL_ROW,a0),d0  /* this item too, and OM's handler runs before our pages switch the axis, in */
+ add -3,d0                       /* either direction (camera, v0.3.0-dev3: no drawing coming up from Split toning; */
+ cmp 2,d0                        /* OM-Emu: the axis still 3 there). So the panel's row bytes decide */
  bcc gu_off
  clr d2
 gu_val:
@@ -401,7 +426,17 @@ gu_val:
  sub 928,d1
  cmp 48,d1
  bcc gu_off
+ mov d0,d3
+ call st_axis,[],12
+ cmp 3,d0                        /* still Split toning's axis: the wheel opens on Saturation, OM's own cell */
+ bcc gu_stock
+ mov d3,d0
  call ui_read,[d2,d3,a2,a3],24
+ bra gu_clamp
+gu_stock:
+ mov d3,d0
+ call stock_get,[],4
+gu_clamp:
  cmp -7,d0
  bge gu_lo
  mov -7,d0
@@ -424,6 +459,10 @@ gu_hi:
  mov 255,d3
 gu_cur:
  call st_axis,[],12
+ cmp 3,d0
+ bcs gu_axis
+ clr d0
+gu_axis:
  asl 16,d0
  or d0,d3
  mov (SH_SEQ,a2),d0              /* publish: odd while written */
