@@ -163,6 +163,8 @@ _cb_c3d_swap:
 gpu_init:
  movm [d2,d3,a2,a3],(sp)
  add -12,sp
+ mov GI_RAN,d0                   /* diagnostics: how far this got (gpu_status shows it on the wheel page) */
+ call gi_diag,[],4
  mov gi_prints,a2
  mov GI_N,d3
 gi_entry:
@@ -173,7 +175,7 @@ gi_byte:
  movbu (a0),d0
  movbu (a2),d1
  cmp d1,d0
- bne gi_out
+ bne gi_badprint
  inc a0
  inc a2
  add -1,d2
@@ -184,7 +186,7 @@ gi_byte:
  mov gi_mode,a1
  call fopen,[],4
  cmp 0,a0
- beq gi_out
+ beq gi_nofile
  mov a0,(4,sp)
  clr d0
  mov d0,(8,sp)
@@ -216,8 +218,125 @@ gi_zero:
  mov d0,(SH_ENTRY,a0)
  mov GPU_MAGIC,d0
  mov d0,(SH_MAGIC,a0)
+ movbu (8,sp),d0                 /* done: GI_OK | the byte read << 8 */
+ asl 8,d0
+ or GI_OK,d0
+ call gi_diag,[],4
+ bra gi_out
+gi_badprint:                     /* a fingerprint differs: GI_PRINT + its index (1 = the first entry) */
+ mov GI_N + 1,d0
+ sub d3,d0
+ add GI_PRINT,d0
+ call gi_diag,[],4
+ bra gi_out
+gi_nofile:
+ mov GI_NOFILE,d0
+ call gi_diag,[],4
 gi_out:
  ret [d2,d3,a2,a3],28
+
+/* The diagnostic record (gpu_diag_u, uncached): its tag, then d0 = the step. call gi_diag,[],4 */
+GI_TAG = 0x41494447              /* "GDIA" */
+GI_RAN = 1
+GI_PRINT = 0x10
+GI_NOFILE = 0x20
+GI_OK = 0x30
+gi_diag:
+ mov gpu_diag_u,a0
+ mov d0,(4,a0)
+ mov GI_TAG,d0
+ mov d0,(a0)
+ ret [],4
+
+/* ---- Diagnostic build: a status line at the top of the wheel page (gfx.s gfx_wheel, a2 = the paint context, the
+ * pen saved), every time, so a photo shows where the GPU path stops: "i.. M.. m.. o.. r.. d.. f..":
+ *   i gpu_init's step (-- never ran this power-on; 01 started; 1n fingerprint n differed; 20 GPU.ON not opened;
+ *     30 on, its byte shown as the m field); M magic present (1) or not (0); m the mode now;
+ *   o drawing orders the GUI task gave; r Color Creator renderer calls on CPU 1; d frames drawn; f frames failed.
+ * Two hex digits each (the low byte). gs_field keeps a0, a2 and d1. Frame: (8..65,sp) the text.
+ * call gpu_status,[d2,d3,a2,a3],88 */
+.global gpu_status
+gpu_status:
+ mov sp,a3                       /* the text at (8,sp); gs_field writes each field's space first, at (6,sp) for */
+ add 6,a3                        /* the first: (0..3,sp) holds the return address of every call made here */
+ mov 0x69,d0                     /* i: the step, or "--" */
+ mov gpu_diag_u,a0
+ mov (a0),d1
+ cmp GI_TAG,d1
+ beq gs_step
+ call gs_field_none,[],4
+ bra gs_magic
+gs_step:
+ mov (4,a0),d1
+ call gs_field,[],4
+gs_magic:                        /* a0 = the shared block; a2 (the paint context) is kept throughout */
+ mov gpu_sh_u,a0
+ mov (SH_MAGIC,a0),d1
+ clr d2
+ cmp GPU_MAGIC,d1
+ bne gs_m
+ mov 1,d2
+gs_m:
+ mov d2,d1
+ mov 0x4d,d0
+ call gs_field,[],4
+ mov (SH_MODE,a0),d1
+ mov 0x6d,d0
+ call gs_field,[],4
+ mov (SH_ORDERS,a0),d1
+ mov 0x6f,d0
+ call gs_field,[],4
+ mov (40,a0),d1                  /* SH word 10: renderer calls */
+ mov 0x72,d0
+ call gs_field,[],4
+ mov (32,a0),d1                  /* word 8: frames drawn */
+ mov 0x64,d0
+ call gs_field,[],4
+ mov (36,a0),d1                  /* word 9: frames failed */
+ mov 0x66,d0
+ call gs_field,[],4
+ clr d0
+ movhu d0,(a3)
+ mov sp,a1
+ add 8,a1
+ mov 92,d0
+ mov 56,d1
+ mov 436,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ ret [d2,d3,a2,a3],88
+
+/* a3 = the text's end: " " d0 (the letter), then d1's low byte as two hex digits; a3 moved on. call gs_field,[],4 */
+gs_field:
+ mov 0x20,d2
+ movhu d2,(a3)
+ movhu d0,(2,a3)
+ mov d1,d0
+ lsr 4,d0
+ call gs_hex,[],4
+ movhu d0,(4,a3)
+ mov d1,d0
+ call gs_hex,[],4
+ movhu d0,(6,a3)
+ add 8,a3
+ ret [],4
+gs_field_none:                   /* " i--" */
+ mov 0x20,d1
+ movhu d1,(a3)
+ movhu d0,(2,a3)
+ mov 0x2d,d1
+ movhu d1,(4,a3)
+ movhu d1,(6,a3)
+ add 8,a3
+ ret [],4
+gs_hex:                          /* d0's low nibble -> its hex digit */
+ and 15,d0
+ cmp 10,d0
+ bcs gh_digit
+ add 0x61-10,d0
+ ret [],4
+gh_digit:
+ add 0x30,d0
+ ret [],4
 
 /* ---- CPU 0, the GUI task: from gpu.s gv_item after OM's handler of item 5374 (entered by calls, a0 = the panel).
  * With the probe on and the colour editor on a wheel axis (Saturation, Hue, Lightness): publish the 12 values on the

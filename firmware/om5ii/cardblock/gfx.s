@@ -162,6 +162,7 @@ gw_head:
  cmp 12,d2
  bcs gw_loop
 gw_done:
+ call gpu_status,[d2,d3,a2,a3],88 /* diagnostic build: the GPU path's status line (gpu.s) */
  call hsl_bar,[d2,d3,a2,a3],48     /* the H / S / L bar under the wheel (hslbar.s) */
  call cp_stars,[d2,d3,a2,a3],48    /* the column's "*" marks (stars.s) */
  mov sp,a1

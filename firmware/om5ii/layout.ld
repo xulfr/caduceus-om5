@@ -188,6 +188,7 @@ item_cc_stub = 0x60e49e1f;     /* item 5029's dispatcher stub (Color Creator) */
 c3d_back = 0x60ccf4fe;         /* the Color Creator renderer past mov a0,a2; mov 0x60f580a8,a1 */
 gpu_sh_u = 0xa3710040;         /* the shared block, uncached view only (free DRAM gap past CB_BUF + CB_MAX) */
 gpu_work_u = 0xa3710100;       /* the renderer's path data */
+gpu_diag_u = 0xa37100c0;       /* gpu_init's diagnostic record (tag, step), past the shared block's 32 words */
 /* cardblock/gpu.s: the firmware's OpenVG 1.1 / EGL, the entries past their movm / add (OMKit's fw.ld) */
 vg_create_path = 0x613dab09;
 vg_clear_path = 0x613dab37;
