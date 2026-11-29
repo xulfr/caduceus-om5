@@ -149,7 +149,8 @@ new features.
 
 ## Not established
 
-- **E148 loader end words:** their addresses and whether moving one behaves as on E147.
+- **E148 loader end words:** whether moving one behaves as on E147. (Addresses: the end selector `0x600463af`; section
+  1's end immediate is at `0x600463c7`, see [the 2026-11-28 note](OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md).)
 - **Heap headroom on our build:** free 16 KB blocks on a camera running Caduceus, during video.
 - **OMKit beside Caduceus:** whether its loader could live elsewhere, and whether our resource record 0 edit keeps
   the record's length.
