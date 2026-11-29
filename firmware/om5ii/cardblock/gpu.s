@@ -13,7 +13,7 @@
  *   8 frames drawn, 9 frames failed, 10 renderer calls, 11 the GUI state it saw, 12 the switch's mode (1 or 2),
  *   13 gpu_item / gpu_tone calls, 14 those that ordered the drawing,
  *   16..28 the tone curve: its height 0..192 at 49 columns (gfx_curve, the CPU curve's own), a byte each.
- * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone curve (the same). */
+ * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone / RGB curve, 5 / 6 Color Mix. */
 .section .text,"ax"
 GPU_MAGIC = 0x31555047
 SH_MAGIC = 0
@@ -28,6 +28,8 @@ SH_ORDERS = 56
 SH_CURVE = 64
 SH_WORDS = 32
 WHEEL_ROW = 1                   /* hsl.s: the colour wheel's list index */
+MIX_TAG = 0xc5                  /* mix.s */
+MIX_ROW = 5                     /* hsl.s: the Color Mix row */
 RGB_ROW = 4                     /* hsl.s: the RGB curves row */
 TONE_ROW = 3                    /* hsl.s: the tone row's list index (SPLIT_ROW 2, RGB_ROW 4) */
 PANEL_ROWS = 1068               /* hsl.s st_split: the panel's state byte per row, 3 focused, 4 changed */
@@ -364,7 +366,7 @@ gpu_pages:
  bne gp_out
  mov (SH_MODE,a0),d0
  add -1,d0
- cmp 4,d0
+ cmp 6,d0
  bcc gp_out
  mov a3,a0
  mov 6,d0
@@ -573,11 +575,9 @@ gpu_tone:
  add -3,d0
  cmp 2,d0
  bcs gt_row
- movbu (PANEL_ROWS+RGB_ROW,a0),d0
- add -3,d0
- cmp 2,d0
- bcc gu_off
- mov 1,d3
+ mov 1,d3                        /* else the RGB curves or Color Mix row, or neither: rgb_gpts asks OM's focused row
+                                  * (Color Mix is on the column's second page, where the panel's row bytes are
+                                  * the visible slots', not the list's) */
 gt_row:
  add -44,sp                      /* the values, as gfx_tone holds them, at (4..47,sp) */
  mov sp,a0
@@ -590,10 +590,12 @@ gt_row:
  mov sp,a0                       /* RGB: the channel's five points (rgb_ui.s rgb_gpts; it writes a0 + 8.. only, */
  add -4,a0                       /* here (4..47,sp)) */
  call rgb_gpts,[d2,d3,a2,a3],40
+ mov d1,d3
+ inc d3                          /* SH_CUR: 1..3 the channel R, G, B; 0 the tone curve */
+ cmp 2,d0
+ beq gt_mix
  cmp 1,d0
- bne gt_off                      /* the Color Mix row: the CPU page for now */
- inc d1
- mov d1,d3                       /* SH_CUR: 1..3 the channel R, G, B; 0 the tone curve */
+ bne gt_off
 gt_pub:
  mov (SH_SEQ,a2),d0
  inc d0
@@ -622,6 +624,39 @@ gt_h:
 gt_off:
  add 44,sp
  bra gu_off
+/* The Color Mix row (rgb_gpts 2): its profile's cell as mix.s reads it (MIX_TAG << 24 | six 4-bit values: h R, s R,
+ * h G, s G, h B, s B), untagged = none; modes 5 / 6 */
+gt_mix:
+ mov 111,d0
+ call stock_get,[],4
+ sub 54,d0
+ cmp 3,d0
+ bcc gt_off
+ add d0,d0
+ mov mix_ids,a0
+ movhu (d0,a0),d0
+ call wc_get,[],4
+ mov d0,d1
+ lsr 24,d1
+ cmp MIX_TAG,d1
+ beq gt_mtag
+ clr d0
+gt_mtag:
+ and 0xffffff,d0
+ mov d0,d2
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ mov d2,(SH_VALS,a2)
+ mov d3,(SH_CUR,a2)
+ mov (SH_WANT,a2),d0
+ add 4,d0
+ mov d0,(SH_MODE,a2)
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ add 44,sp
+ bra gu_order
 
 /* The GPU mode as gfx_wheel / gfx_tone need it (a2 kept): d0 = 2 when the GPU wheel replaces the CPU one, 4 when the
  * GPU curve replaces the CPU one; 0 without the probe. call gpu_alone,[],4 */

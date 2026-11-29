@@ -33,7 +33,7 @@ typedef unsigned char u8;
 /* The shared block (cardblock/gpu.s keeps the same numbers): words, uncached only */
 #define SH_ADDR 0xa3710040u
 #define SH_MAGIC 0
-#define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone curve (with marks / alone) */
+#define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone / RGB curve, 5 / 6 Color Mix (with marks / alone) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
 #define SH_CUR 7                            /* the selected colour 0..11, 255 all, 254 none | the axis << 16 */
@@ -85,6 +85,7 @@ void cb_c3d_swap(void);                     /* the renderer's own end: eglSwapBu
 #define F_1 0x3f800000u                     /* 1.0f, 1.5f, 2.5f: stroke widths in pixels */
 #define F_1_5 0x3fc00000u
 #define F_2_5 0x40200000u
+#define F_2 0x40000000u
 #define F_4 0x40800000u
 #define VG_MOVE_TO_ABS 2
 #define VG_LINE_TO_ABS 4
@@ -390,6 +391,46 @@ static void draw_curve(pen *p, const u8 *h, u32 channel)   /* channel: 0 tone, 1
     fill(p, 0xf0f0f0ffu);
 }
 
+/* Color Mix (the RGB tone editor's Mix row), as the OM-3's: a circle, and for red, green and blue a spoke from the
+ * centre to a handle whose angle follows its hue (toward the next colour, R -> G -> B, 5 degrees a step) and whose
+ * distance follows its strength (5 px a step), in the colour's own colour; the selected colour's handle large and
+ * white. raw: six 4-bit values h R, s R, h G, s G, h B, s B (two's complement, -7..+7); sel 0..2 */
+static s32 nib(u32 raw, u32 k)
+{
+    s32 v = (s32)((raw >> (4 * k)) & 15);
+    return v >= 8 ? v - 16 : v;
+}
+
+static void draw_mix(pen *p, u32 raw, u32 sel)
+{
+    static const u32 col[3] = {0xf0a040ffu, 0x60d060ffu, 0x40a8f0ffu};
+    const volatile u32 *c = (const volatile u32 *)((u32)col + UNCACHED);
+    s32 x0 = p->cx - T_HALF, y0 = p->cy - T_HALF, x1 = p->cx + T_HALF, y1 = p->cy + T_HALF, r, h, s;
+    u32 a, j;
+
+    rect(p, x0 - 10 * Q, y0 - 10 * Q, x1 + 10 * Q, y1 + 10 * Q);
+    fill(p, 0x181818e0u);
+    rect(p, x0, y0, x1, y1);
+    stroke(p, 0x9a9a9affu, F_1_5);
+    rect(p, p->cx, y0, p->cx, y1);          /* the grid, 2 x 2 */
+    rect(p, x0, p->cy, x1, p->cy);
+    stroke(p, 0x6a6a6affu, F_1);
+    for (a = 0; a < STEPS; a += 3)          /* the circle: strength 0 */
+        polar(p, 64 * Q, a);
+    stroke(p, 0xe0e0e0ffu, F_2);
+    for (j = 0; j < 3; j++) {
+        h = nib(raw, 2 * j);
+        s = nib(raw, 2 * j + 1);
+        a = (u32)(48 * (s32)j + 2 * h + STEPS);
+        r = (64 + 5 * s) * Q;
+        put(p, p->cx, p->cy);
+        put(p, at_x(p, r, a), at_y(p, r, a));
+        stroke_open(p, c[j], F_2);
+        dot(p, at_x(p, r, a), at_y(p, r, a), (j == sel ? 9 : 5) * Q);
+        fill(p, j == sel ? 0xffffffffu : c[j]);
+    }
+}
+
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
  * so the photo shows where the surface lands, its size and whether it is mirrored */
@@ -442,7 +483,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 4)               /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 6)               /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -483,7 +524,9 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 3) {
+    if (mode >= 5) {
+        draw_mix(&p, vals[0], (cur & 0xff) - 1);
+    } else if (mode >= 3) {
         for (i = 0; i < CURVE_N; i++) {
             t[i] = (u8)(curve[i / 4] >> (8 * (i % 4)));
             t[i] = t[i] > 192 ? 192 : t[i];
@@ -496,7 +539,7 @@ u32 gw_draw(void)
         }
         draw_wheel(&p, v, cur & 0xff, (cur & 0xff) == 255);   /* 255 all colours; 254 none selected yet */
     }
-    if (mode == 1 || mode == 3)
+    if (mode == 1 || mode == 3 || mode == 5)
         draw_marks(&p, (s32)(w * Q), (s32)(h * Q));
     cb_vg_destroy_paint(p.paint);
     cb_vg_destroy_path(p.path);

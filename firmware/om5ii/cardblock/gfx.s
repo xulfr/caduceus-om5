@@ -316,6 +316,8 @@ gt_curve:
  call gpu_alone,[],4              /* GPU.ON '2': the camera's graphics engine draws the curve (gpu.s) */
  cmp 4,d0
  beq gt_done
+ cmp 6,d0                         /* ... or Color Mix */
+ beq gt_done
  mov sp,a0                       /* the RGB row: the channel's points (rgb_ui.s) */
  call rgb_gvals,[d2,d3,a2,a3],40
  /* the box with a grid at the quarters */
