@@ -395,23 +395,23 @@ gpu_item:
  mov (SH_ITEMS,a2),d0
  inc d0
  mov d0,(SH_ITEMS,a2)
- mov (scr_obj),a0                /* the colour editor, as gfx_wheel finds it */
- cmp 0,a0
- beq gu_off
- mov (a0),a0
- cmp 0,a0
- beq gu_off
- mov (76,a0),a3
- cmp 0,a3
- beq gu_off
- movhu (120,a3),d0
- cmp 13,d0
- bne gu_off
  mov (16,sp),a0                  /* the wheel row focused (3) or changed while focused (4)? The Split toning row is */
  movbu (PANEL_ROWS+WHEEL_ROW,a0),d0  /* this item too, and OM's handler runs before our pages switch the axis, in */
  add -3,d0                       /* either direction (camera, v0.3.0-dev3: no drawing coming up from Split toning; */
  cmp 2,d0                        /* OM-Emu: the axis still 3 there). So the panel's row bytes decide */
  bcc gu_off
+ mov (scr_obj),a0                /* the colour editor, as gfx_wheel finds it */
+ cmp 0,a0
+ beq gu_cells
+ mov (a0),a0
+ cmp 0,a0
+ beq gu_cells
+ mov (76,a0),a3
+ cmp 0,a3
+ beq gu_cells
+ movhu (120,a3),d0
+ cmp 13,d0
+ bne gu_cells
  clr d2
 gu_val:
  mov d2,d0
@@ -465,6 +465,7 @@ gu_cur:
 gu_axis:
  asl 16,d0
  or d0,d3
+gu_pub:
  mov (SH_SEQ,a2),d0              /* publish: odd while written */
  inc d0
  mov d0,(SH_SEQ,a2)
@@ -496,6 +497,44 @@ gu_order:                        /* (also gpu_tone, in the same frame) */
  movbu d0,(12,a1)
  movbu d0,(17,a0)
  bra gu_out
+/* Picture Mode reopened on the wheel row: OM's handler runs before the colour editor exists (camera, v0.3.0-dev4:
+ * no drawing until a dial step; OM-Emu: +76 still 0 then). The row opens on Saturation, so the profile's own cells
+ * 928 + 12p + k (OM's saturation) give the wheel; no colour is shown selected (254) until the editor's next call. */
+gu_cells:
+ mov 111,d0                      /* Color Profile p = 0..2 (111 = 54..56) */
+ call stock_get,[],4
+ sub 54,d0
+ cmp 3,d0
+ bcc gu_off
+ mov d0,d3                       /* d3 = 928 + 12p */
+ add d0,d0
+ add d3,d0
+ asl2 d0
+ add 928,d0
+ mov d0,d3
+ clr d2
+gu_cell:
+ mov d3,d0
+ add d2,d0
+ call stock_get,[],4
+ cmp -7,d0
+ bge gu_clo
+ mov -7,d0
+gu_clo:
+ cmp 7,d0
+ ble gu_chi
+ mov 7,d0
+gu_chi:
+ add 7,d0
+ mov sp,a0
+ add d2,a0
+ movbu d0,(4,a0)
+ inc d2
+ cmp 12,d2
+ bcs gu_cell
+ mov 254,d3                      /* no selected colour, Saturation */
+ bra gu_pub
+
 gu_off:                          /* mode 0, and the panel's background as OM leaves it for this item (all 0), so the */
  clr d0                          /* GUI ends the Color Creator drawing it started on the wheel row */
  mov d0,(SH_MODE,a2)

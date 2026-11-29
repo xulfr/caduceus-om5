@@ -36,7 +36,7 @@ typedef unsigned char u8;
 #define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone curve (with marks / alone) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
-#define SH_CUR 7                            /* the selected colour 0..11, 255 all | the axis << 16 */
+#define SH_CUR 7                            /* the selected colour 0..11, 255 all, 254 none | the axis << 16 */
 #define SH_DRAWN 8                          /* frames drawn here */
 #define SH_FAILED 9                         /* frames left to the native code: no snapshot, no surface, no objects */
 #define SH_RENDERS 10                       /* calls with the block valid */
@@ -494,7 +494,7 @@ u32 gw_draw(void)
             v[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
             v[i] = v[i] > 14 ? 14 : v[i];
         }
-        draw_wheel(&p, v, cur & 0xff, (cur & 0xff) >= HUES);
+        draw_wheel(&p, v, cur & 0xff, (cur & 0xff) == 255);   /* 255 all colours; 254 none selected yet */
     }
     if (mode == 1 || mode == 3)
         draw_marks(&p, (s32)(w * Q), (s32)(h * Q));

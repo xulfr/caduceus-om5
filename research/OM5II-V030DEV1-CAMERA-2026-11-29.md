@@ -80,3 +80,14 @@ show both pages without Color Creator's labels.
 - Still to report: the wheel row in mode 1, both rows in mode 2, the length of the delay.
 - OM-Emu on dev4's block: `run_gpu_wheel` 29/29, page graphics 26/26, WB row 12/12, tone icons 27/27, wheel keys,
   changed marks 5/5, RGB, Mix, Sharpness and boot arm pass.
+
+## v0.3.0-dev4 on the camera (owner, rest)
+
+- **Wheel row, mode 1:** `i30 M01 m01 o03 r03 d03 f00`; the 112 px wheel clears OM's "Color" label.
+- **Mode 2:** the wheel row shows the GPU wheel alone on the right between "Color" and "Vivid", the H / S / L bar and
+  hint on the left (`i30 M01 m02 o09 r09 d09 f00`); the tone row the GPU curve alone (Sh +6) under the five values.
+- **Timing:** "instant" when moving between rows.
+- **Picture Mode reopened on the wheel row** (OM remembers the last row; owner expected the profile carousel): no
+  GPU drawing until moving up and down. OM-Emu: at that handler call the colour editor (+76) does not exist yet, so
+  gpu_item switched off. **v0.3.0-dev5** (card block only, `1b7eb1be…f959`): then the profile's own Saturation
+  cells, no colour selected (cursor 254). `run_gpu_wheel` 30/30 (new: reopen-on-wheel).

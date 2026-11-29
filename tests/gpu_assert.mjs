@@ -33,7 +33,9 @@ export default async function (g) {
     g.__gpu = true;
     M.dbgWrite(0x61e43b88, new Uint8Array([0, 0xf0, 0, 0]));   // the card mounted (as tests/ui_activity.mjs)
     const item = Number(process.env.GPU_ITEM), watch = Number(process.env.GPU_WATCH ?? 0), pages = Number(process.env.GPU_PAGES ?? 0);
-    M.setExecTrace((pc) => { if (ring) { ring.push(pc); if (ring.length > 40) ring.shift(); } if (pc === START) start++; else if (pc === SEND) send++; else if (pc === item) { items++; panel = M.getRegs()[7] >>> 0; if (process.env.GPU_ROWS) rows.push([...M.dbgRead(panel + 1068, 12)].join('')); } else if (pc === watch) watched++; else if (pc === pages) ctl = M.getRegs()[7] >>> 0; });
+    M.setExecTrace((pc) => { if (ring) { ring.push(pc); if (ring.length > 40) ring.shift(); } if (pc === START) start++; else if (pc === SEND) send++; else if (pc === item) { items++; panel = M.getRegs()[7] >>> 0; if (process.env.GPU_ROWS) { const rd = (a) => Buffer.from(M.dbgRead(a >>> 0, 4)).readUInt32LE();
+        const s0 = rd(0x61e588f4), s1 = s0 ? rd(s0) : 0, ed = s1 ? rd(s1 + 76) : 0;   // scr_obj -> +0 -> +76: the colour editor
+        rows.push([...M.dbgRead(panel + 1068, 12)].join('') + ' ed=' + ed.toString(16) + (ed ? ' t=' + Buffer.from(M.dbgRead(ed + 120, 2)).readUInt16LE() : '')); } } else if (pc === watch) watched++; else if (pc === pages) ctl = M.getRegs()[7] >>> 0; });
     return;
   }
   const words = [...Array(32)].map((_, i) => Buffer.from(M.dbgRead(SH + 4 * i, 4)).readUInt32LE());

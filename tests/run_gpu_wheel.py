@@ -224,6 +224,13 @@ def main():
     check('up-from-split', [] if st['sh'][1] == 1 and st['sh'][7] == 0 and st['child6'] == 0 else
           [f'back on the wheel from Split toning: mode {st["sh"][1]}, cursor | axis {st["sh"][7]:#x}, child 6 {st["child6"]}'])
 
+    # Picture Mode reopened on the wheel row (camera, v0.3.0-dev4: no drawing until a dial step): the wheel row, two
+    # steps up, a half-press out, back through the Super Control Panel. OM's handler runs before the editor exists
+    st, f, out = session(a, cards['1'], 'reopen', OPEN + 'down main+2 s1 ok ok')
+    sh = st['sh']
+    check('reopen-on-wheel', [] if st['start'] == 2 and sh[1] == 1 and sh[7] == 0xfe and sh[4] & 0xff == 9 else
+          [f'START {st["start"]}, mode {sh[1]}, cursor | axis {sh[7]:#x}, first value {sh[4] & 0xff} (want 2, 1, 0xfe, 9)'])
+
     # the tone row (item 5375; frames 12 wheel, 13 Split toning, 14 tone): Shadows +2, the GPU curve and its bench
     st, f, out = session(a, cards['1'], 'tone1', OPEN + 'down down down main+1 main+1', bench=True,
                          watch=made['symbols']['gt_grid'])

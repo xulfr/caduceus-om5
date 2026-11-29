@@ -1373,8 +1373,8 @@ _gw_draw:
 	cmp 12,a2
 	bne .L78
 	mov (36,sp),d3
-	cmp 11,d3
-	bls .L89
+	cmp 255,d3
+	bne .L89
 	mov -253746945,d1
 	mov 1075838976,d0
 	jmp .L79
