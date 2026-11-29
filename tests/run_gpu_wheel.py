@@ -17,7 +17,10 @@ and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
     sets mode 0 and clears the panel's background, so it ends there too.
 
   - the tone row (item 5375, which also serves RGB curves, Color Mix and WB): the CPU page's own 49 curve heights
-    published, the GPU curve on the bench, the CPU curve skipped in mode 2, and the drawing ended on the RGB row.
+    published, the GPU curve on the bench, the CPU curve skipped in mode 2;
+  - the RGB curves row (dev6): mode 3 / 4, the channel in SH_CUR, the curve in the channel's colour on the bench;
+  - the Color Mix row (dev6): the profile's mix cell published, modes 5 / 6, the circle and handles on the bench; the
+    drawing ends on the row after Color Mix.
 
 Not a camera test: the frame is a software stand-in's, and where the camera's surface lands on screen is open.
 """
@@ -97,17 +100,52 @@ def curve(sh, mid, hi, black=0, white=0):
     return out
 
 
-def curve_faults(png, heights, marks):
+white = lambda c: min(c) > 200
+red = lambda c: c[0] > 200 and c[1] < 120 and c[2] < 120          # gpu_wheel.c draw_curve: 0xf05050 channel 1
+green = lambda c: c[1] > 170 and c[0] < 120 and c[2] < 140        # 0x50d060 channel 2
+
+
+def curve_faults(png, heights, marks, colour=white):
     rows = frame(png)
     bad = []
-    for c in (2, 10, 12, 20, 30, 40, 46):
+    for c in (2, 10, 15, 20, 30, 40, 46):   # off the five points (white dots over the curve)
         x, y = 128 - 96 + 4 * c, 128 + 96 - heights[c]
-        if not any(min(px(rows, x, y + d)) > 200 for d in range(-2, 3)):
-            bad.append(f'column {c}: no white curve at ({x},{y})')
+        if not any(colour(px(rows, x, y + d)) for d in range(-2, 3)):
+            bad.append(f'column {c}: no curve in its colour at ({x},{y}): {px(rows, x, y)}')
     for k in range(5):
         x, y = 128 - 96 + 48 * k, 128 + 96 - heights[12 * k]
         if min(px(rows, x, y)) < 200:
             bad.append(f'point {k}: no white dot at ({x},{y}): {px(rows, x, y)}')
+    for (x, y), want in CORNERS.items():
+        if near(px(rows, x, y), want, 40) != marks:
+            bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
+    return bad
+
+
+MIX_COL = [(240, 160, 64), (96, 208, 96), (64, 168, 240)]        # gpu_wheel.c draw_mix col
+
+
+def nib(raw, k):
+    v = (raw >> (4 * k)) & 15
+    return v - 16 if v >= 8 else v
+
+
+def mix_faults(png, raw, sel, marks):
+    """Each colour's handle at angle 120 j + 5 h degrees, radius 64 + 5 s px; the selected one white."""
+    rows = frame(png)
+    bad = []
+    for j in range(3):
+        h, s = nib(raw, 2 * j), nib(raw, 2 * j + 1)
+        ang, r = math.radians(120 * j + 5 * h), 64 + 5 * s
+        x, y = round(128 + r * math.sin(ang)), round(128 - r * math.cos(ang))
+        want = WHITE if j == sel else MIX_COL[j]
+        if not near(px(rows, x, y), want, 24):
+            bad.append(f'colour {j}: no handle at h {h:+d} s {s:+d} ({x},{y}): {px(rows, x, y)}, want {want}')
+    for k in range(0, 360, 45):   # the strength-0 circle, 64 px, away from the spokes
+        ang = math.radians(k + 22)
+        x, y = round(128 + 64 * math.sin(ang)), round(128 - 64 * math.cos(ang))
+        if not any(min(px(rows, x + dx, y + dy)) > 180 for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+            bad.append(f'circle: no light pixel near ({x},{y})')
     for (x, y), want in CORNERS.items():
         if near(px(rows, x, y), want, 40) != marks:
             bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
@@ -249,12 +287,46 @@ def main():
     check('tone-alone', [] if sh[1] == 4 and st['watched'] == 0 and heights == curve(-1, 0, 0) else
           [f'mode {sh[1]}, CPU curve grid ran {st["watched"]} times, heights {heights[:16]}'])
     check('tone-alone-bench', curve_faults(out / 'bench.png', heights, False))
-    # leaving the tone row for RGB curves (also item 5375): mode 0 and the drawing ends
-    st, f, out = session(a, cards['1'], 'tone-leave', OPEN + 'down down down down')
+    # the RGB curves row (item 5375 too; dev6): Red Shadows +2, mode 3 with the channel in SH_CUR, the curve in red
+    st, f, out = session(a, cards['1'], 'rgb1', OPEN + 'down down down down main+2', bench=True)
+    sh = st['sh']
+    heights = [(sh[16 + c // 4] >> (8 * (c % 4))) & 255 for c in range(49)]
+    check('rgb-published', [] if sh[0] == MAGIC and sh[1] == 3 and sh[7] & 0xff == 1 and heights == curve(2, 0, 0) else
+          [f'mode {sh[1]}, cursor {sh[7]:#x} (want channel 1, Red), heights {heights[:16]}'])
+    b = st.get('bench', {})
+    check('rgb-bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 else [f'bench {b}'])
+    check('rgb-bench-red', curve_faults(out / 'bench.png', heights, True, red))
+    st, f, out = session(a, cards['2'], 'rgb2', OPEN + 'down down down down info info info main+1', bench=True)
+    sh = st['sh']
+    heights = [(sh[16 + c // 4] >> (8 * (c % 4))) & 255 for c in range(49)]
+    check('rgb-green-alone', [] if sh[1] == 4 and sh[7] & 0xff == 2 and heights == curve(1, 0, 0) else
+          [f'mode {sh[1]}, cursor {sh[7]:#x} (want channel 2, Green), heights {heights[:16]}'])
+    check('rgb-green-bench', curve_faults(out / 'bench.png', heights, False, green))
+
+    # the Color Mix row (dev6): Red strength +3, hue -2 (mix cell 0x3e), modes 5 / 6, the OM-3 circle and spokes
+    st, f, out = session(a, cards['1'], 'mix1', OPEN + 'down ' * 5 + 'main+3 sub+2', bench=True)
+    sh = st['sh']
+    check('mix-published', [] if sh[0] == MAGIC and sh[1] == 5 and sh[4] == 0x3e and sh[7] & 0xff == 1 else
+          [f'mode {sh[1]}, values {sh[4]:#x} (want 0x3e), cursor {sh[7]:#x} (want 1, Red)'])
+    check('mix-cc-page-hidden', [] if st['child6'] == 0 else [f'Color Creator\'s page (child 6) visible: {st["child6"]}'])
+    b = st.get('bench', {})
+    check('mix-bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 else [f'bench {b}'])
+    check('mix-bench-picture', mix_faults(out / 'bench.png', 0x3e, 0, True))
+    # alone: INFO to Green, strength -2 (the main dial is the strength, the rear dial the hue)
+    st, f, out = session(a, cards['2'], 'mix2', OPEN + 'down ' * 5 + 'info main-2', bench=True)
+    sh = st['sh']
+    check('mix-alone', [] if sh[1] == 6 and sh[4] == 0xe000 and sh[7] & 0xff == 2 else
+          [f'mode {sh[1]}, values {sh[4]:#x} (want 0xe000, Green strength -2), cursor {sh[7]:#x} (want 2)'])
+    check('mix-alone-bench', mix_faults(out / 'bench.png', 0xe000, 1, False))
+
+    # leaving: wheel, Split toning, tone, RGB curves, Color Mix, then the next row: the drawing ends there
+    st, f, out = session(a, cards['1'], 'tone-leave', OPEN + 'down ' * 6)
     lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith('down:')]
     on = ['FMT_UNMODELLED' in ln for ln in lines]
-    check('tone-leave', [] if on == [True, False, True, False] and st['sh'][1] == 0 and st['panel_bg'] == [0] * 5
-          else [f'background on per row (wheel, Split toning, tone, RGB): {on}, mode {st["sh"][1]}'])
+    # (the row after Color Mix is not item 5375: the GUI ends the drawing itself, as on OM's mode row, and SH_MODE keeps
+    # Mix's 5 until the next 5374 / 5375 row; nothing is ordered meanwhile)
+    check('mix-leave', [] if on == [True, False, True, True, True, False] else
+          [f'background on per row (wheel, Split toning, tone, RGB, Mix, next): {on}, mode {st["sh"][1]}'])
     check('split-mode-off', [] if on[1] is False else ['the drawing stayed on at the Split toning row'])
 
     if faults:
