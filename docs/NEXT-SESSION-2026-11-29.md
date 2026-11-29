@@ -1,29 +1,28 @@
-# Next session (written 2026-11-29, end of the GPU probe session)
+# Next session (updated 2026-11-29, late: dev6..dev10 built)
 
 Branch `claude/cool-cray-xzbn1p` (caduceus-om5). Read AGENTS.md, HANDOVER.md, then
-research/OM5II-V030DEV1-CAMERA-2026-11-29.md (camera results dev1..dev5) and research/OM5II-GPU-PROBE-G1-2026-11-29.md.
+[research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md](../research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md) and the camera
+report [research/OM5II-V030DEV1-CAMERA-2026-11-29.md](../research/OM5II-V030DEV1-CAMERA-2026-11-29.md).
 
-State:
-- Camera (owner): v0.3.0-dev5 works. Firmware package 14bc6041…cbef unchanged since dev1; every dev2..dev6 step is a
-  card-file swap (OM5MOD/CADUCEUS.BIN; switch OM5MOD/GPU.TXT = 1 marks+CPU drawing / 2 GPU alone). The GPU wheel and
-  tone curve draw on the camera (surface at x 420..676, y 112..368).
-- dev6 (WIP, committed b11843b, NOT packaged, NOT camera-tested): RGB curves row (channel curve in its colour) and
-  Color Mix row (OM-3 circle, three spokes) on the GPU. Regression runners were started on generated/strict4 and not
-  read: re-run run_gpu_wheel, run_rgb_row, run_colour_mix, run_page_graphics, run_wb_row (rgb_gvals was split into
-  rgb_gpts + name drawing). Add run_gpu_wheel checks for the RGB and Mix rows (sessions: OPEN + 'down'x4 'main+2';
-  OPEN + 'down'x5 'main+3 sub+2'; expect modes 3 / 5, SH_CUR channel+1, Mix SH_VALS 0x3e).
-- Then package: tools/mkrelease.py v0.3.0-dev6 generated/strict4 STOCK; README as dev5's; zip OM5MOD/CADUCEUS.BIN +
-  GPU.TXT and SEND THE ZIP TO THE OWNER (they want downloads every build, plus exact copy/test/photo steps).
+State (nothing after dev5 is camera-tested; all sent to the owner as zips):
+- **dev6..dev9: card file swaps** (package `14bc6041…cbef` unchanged since dev1): dev6 RGB curves + Color Mix on the
+  GPU; dev7 Split toning on the GPU; dev8 colour-cell H / S / L strip + Split toning strip; dev9 WB Compensation grid
+  on the GPU. dev9's `CADUCEUS.BIN` contains all of them. Switch `OM5MOD/GPU.TXT` = 1 (marks + CPU drawing) / 2 (GPU
+  alone).
+- **dev10: a reflash** (resources only; the main program image is byte-identical to dev1's, so dev9's card block
+  belongs to it): graphic column icons for Split toning, RGB curves and Color Mix (`tools/mkcolicons.py`, replaced in
+  place with `oly_resource_recipe.py --replace-art`). See releases/v0.3.0-dev10 for its checksum and checks.
 
-Next work (docs/OM3-PARITY-ROADMAP.md "Next, from the owner's OM-3 photos"):
-1. Split toning on the GPU (item 5374 on the Split row; gpu_item now switches off there): OM-3 look = 12-gon with hue
-   gradient fading to white at the centre, tint point in the middle, "Color" above, "Tint" below.
-2. Colour cells in the H/S/L and Split toning strips (OSD palette blocks; cardblock/hslbar.s).
-3. Graphic column icons (firmware change, reflash; tools/oly_ui_bitmap.py).
-4. Owner decisions: GPU on by default (firmware change); remove the diagnostic status line (gpu_status in gfx_wheel).
+Owner photo questions: GPU surface pictures for each row (GPU.TXT 1 and 2); OM's own "Color" label vs ours on Split
+toning; the palette cells' colours; +Hue direction in the H cells; the new icons in the column.
 
-Tooling notes: GCC 13.3 mn10300 (C only) built from GNU tarball into ~/mn10300-gcc (tools/mkgpuwheel.py, committed
-gpu_wheel.s); binutils 2.42 ~/mn10300; OM-Emu xulfr/om-emu fix/e148-ipi-stride with node 24 (/opt/node24);
-tools/dev/om-emu-img-quiet.patch + OMEMU_IMG_QUIET=1 to see OSD frames while the GPU surface is on. Camera-found rules:
-the camera did not open a 2-letter-extension file (GPU.ON); OM's item handlers run before our pages switch axis /
-before the colour editor exists; Color Creator's own page is the direct screen's child 6.
+Next:
+1. Camera results for dev6..dev10; fix what the photos show.
+2. Owner decisions: GPU on by default (firmware change); remove the diagnostic status line (`gpu_status`).
+3. Not possible card-only: Monochrome Profiles on the GPU (their rows call neither hooked item; needs a flash hook,
+   and the extension sections are full); a graphic icon for the wheel row (no room in `col_icon`'s section).
+
+Tooling: GCC 13.3 mn10300 (C only) from GNU's tarball into ~/mn10300-gcc, binutils 2.42 into ~/mn10300 (both need
+`MAKEINFO=true` when texinfo is missing); OM-Emu `xulfr/om-emu` `fix/e148-ipi-stride` (`bdb3347`) with node 24
+(/opt/node24). Do **not** set `OMEMU_IMG_QUIET=1` for `run_gpu_wheel`: its "drawing ended" checks read the frames
+OM-Emu skips while the GPU background is on (`FMT_UNMODELLED`); use it only to look at OSD frames.

@@ -94,16 +94,20 @@ SHA-256, before the next phase builds on it.
 The GPU path works on the camera (v0.3.0-dev5, [report](../research/OM5II-V030DEV1-CAMERA-2026-11-29.md)). Side by side
 with the OM-3, still different:
 
-1. **RGB curves and Color Mix on the GPU.** OM-3: the channel's curve in its colour on a 2 x 2 grid ("Level / R / Pt"),
-   the Mix page a circle with three coloured spokes and handles ("Sat / R / Hue"). Ours: CPU blocks. Both rows are
-   item 5375, so the tone row's path applies (new drawings and publishers). Card block only.
-2. **Split toning on the GPU.** OM-3: the 12-gon filled with a hue gradient fading to white at the centre, the tint
-   point in the middle, "Color" above, "Tint" below; a segmented strip below (shadows, B, H). Item 5374 on the Split
-   toning row, where `gpu_item` now switches off. Card block only.
-3. **The H / S / L (and Split toning) strip with colour cells.** OM-3: small gradient bars. The OSD has a 128-colour
-   palette: cells from the wheel's palette colours, not smooth gradients. Card block only.
-4. **Graphic column icons** (wheel, curve, pies) for Color, Split Tone, RGB, Mix. New pictures in the resource
-   component: a firmware change (reflash), with the existing icon tooling (`tools/oly_ui_bitmap.py`).
+1. **RGB curves and Color Mix on the GPU: done (v0.3.0-dev6, emulator only).** The channel's curve in its colour; the
+   Mix circle with three spokes and handles.
+2. **Split toning on the GPU: done (dev7, emulator only).** The 12-gon in 8 flat bands a colour fading to white, the
+   tint point, a cursor mark, "Color" / "Tint" drawn as strokes. **WB Compensation on the GPU: done (dev9)**, OM's
+   grid with the shift framed. Every Color Profile row with a graphic now has a GPU drawing. Monochrome Profiles: their
+   rows call neither hooked item, so a GPU drawing there needs a flash hook (not done).
+3. **Colour cells in the H / S / L strip and a Split toning strip: done (dev8, emulator only).** The OSD palette (read
+   in OM-Emu) has a grey ramp but no hue ramps: cells, not gradients
+   ([note](../research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md)).
+4. **Graphic column icons: Split toning, RGB curves and Color Mix done (dev10 candidate, a reflash, emulator only).**
+   `tools/mkcolicons.py` draws them in OM's icon style (white, anti-aliased, dark outline); they replace the text
+   icons 0x3e84 / 0x3e86 / 0x3e87 in place, padded to the same packed size, so no image pointer moves (record 0 has
+   3 bytes of room, not enough for new image IDs). The wheel row keeps OM's "Color / Vivid" (no flash room for a
+   case in `col_icon`; it also shows the value).
 5. Owner decisions pending: the GPU drawing on by default (firmware change); the diagnostic line removed.
 
 ### Phase 2: the v0.41 colour wheel and tone page controls (CPU drawing)

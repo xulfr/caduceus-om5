@@ -6,6 +6,8 @@
     python3 tools/oly_resource_recipe.py firmware/om5ii --stock E148.BIN --sprite TARGET=SOURCE:X0,Y0,X1,Y1 [...]
     python3 tools/oly_resource_recipe.py firmware/om5ii --stock E148.BIN --strips 'TARGET=[{"source": ...}, ...]'
     python3 tools/oly_resource_recipe.py firmware/om5ii --stock E148.BIN --glyphs 'TARGET={"size": ..., "place": ...}'
+    python3 tools/oly_resource_recipe.py firmware/om5ii --stock E148.BIN --art 'TARGET=["..o#..", ...]'
+    python3 tools/oly_resource_recipe.py firmware/om5ii --stock E148.BIN --replace-art 'TARGET=["..o#..", ...]'
 
 TARGET=SOURCE points the placeholder TARGET at stock image SOURCE (resource_aliases). --artwork ANCHOR=TARGET
 adds TARGET to the ids of the artwork sprite that already lists ANCHOR, so TARGET shows the same bitmap.
@@ -13,7 +15,11 @@ adds TARGET to the ids of the artwork sprite that already lists ANCHOR, so TARGE
 to record 37 like the other sprites). --strips TARGET=JSON does the same with a list of strips in the patch.json
 artwork form (source, optional crop, width and pad_left), joined left to right, e.g. glyphs from several images.
 --glyphs TARGET=JSON places glyph cores from stock images anywhere on a blank canvas (several lines, a glyph
-turned by 180 degrees) and outlines them (oly_ui_bitmap.compose_glyphs).
+turned by 180 degrees) and outlines them (oly_ui_bitmap.compose_glyphs). --art TARGET=JSON adds a sprite drawn as
+text rows (oly_ui_bitmap.art_rows; tools/mkcolicons.py draws the column's graphic icons). --replace-art TARGET=JSON
+gives an existing artwork sprite new art, padded to its old size (oly_ui_bitmap.pack_bitmap size), so the atlas
+keeps its layout and every image pointer: record 0 (whose span has almost no room) is not touched, only record 37's
+recipe is re-recorded.
 
 The record-0 stream is re-encoded from the current recipe's own stream (oly_compress._repack with split
 matches), so only the sequences around each changed pointer word differ. The recipe window is the span of
@@ -74,6 +80,8 @@ def main():
     p.add_argument('--sprite', action='append', default=[], metavar='TARGET=SOURCE:X0,Y0,X1,Y1')
     p.add_argument('--strips', action='append', default=[], metavar='TARGET=JSON')
     p.add_argument('--glyphs', action='append', default=[], metavar='TARGET=JSON')
+    p.add_argument('--art', action='append', default=[], metavar='TARGET=JSON')
+    p.add_argument('--replace-art', action='append', default=[], metavar='TARGET=JSON')
     a = p.parse_args()
     spec_path = Path(a.patch) / 'patch.json'
     spec = json.loads(spec_path.read_text())
@@ -99,6 +107,16 @@ def main():
         if not isinstance(glyphs, dict) or not glyphs.get('place'):
             sys.exit('--glyphs needs a JSON canvas with places')
         spr.append((int(target, 16), {'glyphs': glyphs}))
+    for item in a.art:
+        target, rest = item.split('=', 1)
+        rows = json.loads(rest)
+        if not isinstance(rows, list) or not rows or not all(isinstance(r, str) for r in rows):
+            sys.exit('--art needs a JSON list of row strings')
+        spr.append((int(target, 16), {'art': rows}))
+    if a.replace_art:
+        if extra or art or spr:
+            sys.exit('--replace-art goes alone')
+        return replace_art(a, spec, spec_path, group, stock)
     if not extra and not art and not spr:
         sys.exit('nothing to add')
     sprites = group.get('artwork', {}).get('sprites', [])
@@ -213,6 +231,75 @@ def main():
     group['lz4_recipe'] = recipe
     spec_path.write_text(json.dumps(spec, indent=2) + '\n')
     print(json.dumps({'packed': len(encoded), 'previous': packed, 'window': [recipe['from'], recipe['to']], 'sequences': len(window)}))
+
+
+def replace_art(a, spec, spec_path, group, stock):
+    import copy
+    from oly_ui_bitmap import art_rows, pack_bitmap, compose_glyphs
+    from oly_resource import _append_artwork
+    sprites = group['artwork']['sprites']
+    aliases = [(int(t, 16), int(s, 16)) for t, s in group['aliases']]
+    current = alias_images(stock, aliases, group['lz4_recipe'], copy.deepcopy(group['artwork']))
+
+    def rec37(payload):
+        first = struct.unpack_from('<I', payload)[0]
+        a37 = struct.unpack_from('<I', payload, 37 * 16)[0] - (first - 2016)
+        n37, r37 = struct.unpack_from('<II', payload, a37 + 16)
+        return _sequences(payload[a37 + 32:a37 + 32 + n37], r37)
+
+    def build(artwork):
+        at = 2016
+        packed, raw = struct.unpack_from('<II', stock, at + 16)
+        stock_decoded = _sequences(stock[at + 32:at + 32 + packed], raw)[0]
+        load = struct.unpack_from('<I', stock_decoded)[0] - 8
+        table = struct.unpack_from('<I', stock_decoded, 4)[0] - load
+        free = copy.deepcopy(artwork)
+        del free['lz4_recipe']
+        built = bytearray(stock)
+        first = struct.unpack_from('<I', built)[0]
+        icons = _append_artwork(built, first - 2016, bytes(stock_decoded), load, table, free)
+        return bytes(built), icons
+
+    before = build(group['artwork'])[1]
+    for item in a.replace_art:
+        target, rest = item.split('=', 1)
+        rows = json.loads(rest)
+        index = next((i for i, sp in enumerate(sprites) if sp['ids'] == [f'{int(target, 16):#x}']), None)
+        if index is None:
+            sys.exit(f'{target}: not a sprite of its own')
+        old = sprites[index]
+        if 'strips' in old:
+            sys.exit(f'{target}: only glyph or art sprites are replaced here')
+        cur = rec37(current)[0]             # the old sprite's packed size, from its record in the current atlas
+        size = struct.unpack_from('<6H3I', cur, before[int(target, 16)] - 0xa3791000)[6]
+        sprites[index] = {'ids': old['ids'], 'art': rows, 'size': size}
+        pack_bitmap(art_rows(rows), size)          # fails here if it cannot be padded
+    built, after = build(group['artwork'])
+    if after != before:
+        sys.exit('the replacement moved an image pointer')
+    atlas = rec37(built)[0]
+    cur_atlas, cur_rows37 = rec37(current)
+    stock_rows37 = rec37(stock)[1]
+    if len(atlas) != len(cur_atlas):
+        sys.exit('the replacement changed the atlas length')
+    enc37 = _repack(cur_atlas, atlas, cur_rows37, split=True)
+    if length_fault(len(enc37)):
+        sys.exit(f'record 37 packed length {len(enc37)}: {length_fault(len(enc37))}')
+    rows37 = _sequences(enc37, len(atlas))[1]
+    h = 0
+    while h < min(len(rows37), len(stock_rows37)) and rows37[h][:4] == stock_rows37[h][:4]:
+        h += 1
+    lo37 = rows37[h][3] - len(rows37[h][0])
+    window37 = rows37[h:]
+    rec = {'from': f'{lo37:#x}', 'to': f'{len(atlas):#x}',
+           'sequences_le16': b''.join(struct.pack('<3H', len(r[0]), r[1], r[2]) for r in window37).hex()}
+    if any(len(r[0]) > 0xffff or r[2] > 0xffff for r in window37):
+        sys.exit('record 37: sequence too long for the le16 recipe form')
+    if _recipe(atlas, stock_rows37, rec) != enc37:
+        sys.exit('record 37 recipe does not reproduce the re-encoded stream')
+    group['artwork']['lz4_recipe'] = rec
+    spec_path.write_text(json.dumps(spec, indent=2) + '\n')
+    print(json.dumps({'record37_packed': len(enc37), 'atlas': len(atlas), 'window': [rec['from'], rec['to']]}))
 
 
 if __name__ == '__main__':
