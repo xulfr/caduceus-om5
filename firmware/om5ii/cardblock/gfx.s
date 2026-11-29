@@ -79,6 +79,8 @@ gfx_wheel:
  call gpu_alone,[],4              /* GPU.ON '2': the camera's graphics engine draws the wheel (gpu.s) */
  cmp 2,d0
  beq gw_done
+ cmp 8,d0                         /* ... or Split toning (dev7) */
+ beq gw_done
  clr d2
 gw_loop:
  mov d2,d0

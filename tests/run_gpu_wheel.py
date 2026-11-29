@@ -13,8 +13,11 @@ and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
     firmware's OpenVG, draws one frame (checked pixel by pixel: each colour's dot at its value, the selected
     colour's ring, the calibration corners and edge) and swaps once;
   - switch on ('2'): the CPU wheel's spokes are not drawn (the GPU wheel alone), and no calibration corners;
-  - leaving: up to OM's mode row the GUI ends the drawing itself; on the Split toning row (also item 5374) gpu_item
-    sets mode 0 and clears the panel's background, so it ends there too.
+  - leaving: up to OM's mode row the GUI ends the drawing itself; the Split toning row (also item 5374, dev7) keeps
+    it on with its own picture;
+  - the Split toning row (dev7): the two tint cells, the balance, the cursor and the axis published, modes 7 / 8, the
+    OM-3's 12-gon (each colour fading to white at the centre), the tint point, "Color" / "Tint" on the bench, no CPU
+    spokes in mode 8.
 
   - the tone row (item 5375, which also serves RGB curves, Color Mix and WB): the CPU page's own 49 curve heights
     published, the GPU curve on the bench, the CPU curve skipped in mode 2;
@@ -152,6 +155,44 @@ def mix_faults(png, raw, sel, marks):
     return bad
 
 
+def to_white(c, k):
+    return tuple((v * k + 255 * (256 - k)) >> 8 for v in c)
+
+
+def split_faults(png, shadow, highlight, cursor, axis, marks):
+    """gpu_wheel.c draw_split: the bands (outer = the colour, inner = nearly white), the page's tint point (its
+    colour, at strength / 10 of the 92 px radius), the cursor's mark, the two labels' light strokes."""
+    rows = frame(png)
+    bad = []
+    for i in (1, 4, 7, 10):   # wedges away from the tint point on Yellow
+        a = math.radians(30 * i)
+        for r, k in ((86, 256), (9, 32)):   # the outer band; the inner, clear of the small centre point
+            x, y = round(128 + r * math.sin(a)), round(128 - r * math.cos(a))
+            want = to_white(rgb(HUES[i]), k)
+            if not near(px(rows, x, y), want, 20):
+                bad.append(f'wedge {i} at {r} px ({x},{y}): {px(rows, x, y)}, want {want}')
+    cell = shadow if axis == 3 else highlight
+    c, st = cell & 15, cell >> 4
+    a, r = math.radians(30 * c), 92 * st / 10
+    x, y = round(128 + r * math.sin(a)), round(128 - r * math.cos(a))
+    if not near(px(rows, x, y), to_white(rgb(HUES[c]), 224), 24):
+        bad.append(f'tint point (colour {c}, strength {st}) at ({x},{y}): {px(rows, x, y)}')
+    if not any(max(px(rows, x + d, y)) < 80 for d in (7, 8, -7, -8)):   # the 2 px ring, anti-aliased
+        bad.append(f'tint point: no dark ring round ({x},{y}): {px(rows, x + 8, y)}')
+    a = math.radians(30 * cursor)
+    x, y = round(128 + 99 * math.sin(a)), round(128 - 99 * math.cos(a))
+    if not near(px(rows, x, y), WHITE, 40):
+        bad.append(f'cursor mark at ({x},{y}): {px(rows, x, y)}')
+    for name, y0 in (('Color', 12), ('Tint', 232)):
+        light = sum(1 for yy in range(y0, y0 + 13) for xx in range(96, 160) if min(px(rows, xx, yy)) > 180)
+        if light < 12:
+            bad.append(f'label {name}: {light} light pixels at y {y0}..{y0 + 12}')
+    for (x, y), want in CORNERS.items():
+        if near(px(rows, x, y), want, 40) != marks:
+            bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
+    return bad
+
+
 def session(a, card, name, keys, bench=False, watch=None):
     out = a.out / name
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str(a.build.resolve() / 'decoded/0100.bin'),
@@ -251,16 +292,34 @@ def main():
           [f'cursor | axis {sh[7]:#x}, first value {sh[4] & 0xff}'])
     check('alone-bench', bench_faults(out / 'bench.png', [-1] + [0] * 11, 0, False))
 
-    # the Split toning row: the wheel row, then down to Split toning (the colour editor on axis 3)
-    # leaving: the wheel row (12), up to OM's mode row (13), the wheel row again (14), down to Split toning (15), and
-    # back up to the wheel (16; camera, v0.3.0-dev3: no drawing that way, the axis still Split toning's)
+    # leaving: the wheel row (12), up to OM's mode row (13), the wheel row again (14), down to Split toning (15; dev7:
+    # the drawing stays on), and back up to the wheel (16; camera, v0.3.0-dev3: no drawing that way before dev4)
     st, f, out = session(a, cards['1'], 'split', OPEN + 'down up down down up')
     lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith(('down:', 'up:'))]
     on = ['FMT_UNMODELLED' in ln for ln in lines]   # OM-Emu writes no frame while the Color Creator background is on
-    check('leave-drawing-ended', [] if on == [True, False, True, False, True] and st['start'] == 3 and 13 in f and 15 in f
+    check('leave-drawing-ended', [] if on == [True, False, True, True, True] and st['start'] == 2 and 13 in f
           else [f'background on per step (wheel, mode row, wheel, Split toning, wheel): {on}, START {st["start"]}'])
     check('up-from-split', [] if st['sh'][1] == 1 and st['sh'][7] == 0 and st['child6'] == 0 else
           [f'back on the wheel from Split toning: mode {st["sh"][1]}, cursor | axis {st["sh"][7]:#x}, child 6 {st["child6"]}'])
+
+    # the Split toning row (dev7): Shadows strength 2 on Yellow (cell 0x20, the cursor on Yellow); the bench
+    st, f, out = session(a, cards['1'], 'split1', OPEN + 'down down main+2', bench=True, watch=gw_loop)
+    sh = st['sh']
+    check('split-published', [] if sh[0] == MAGIC and sh[1] == 7 and sh[4] == 0x50020 and sh[7] == 0x30000 else
+          [f'mode {sh[1]}, values {sh[4]:#x} (want 0x50020: Shadows 0x20, no Highlights, balance 0), cursor | axis '
+           f'{sh[7]:#x} (want 0x30000)'])
+    check('split-cc-page-hidden', [] if st['child6'] == 0 else [f'Color Creator\'s page (child 6) visible: {st["child6"]}'])
+    check('split-cpu-wheel-kept', [] if st['watched'] > 0 else ['the CPU wheel was not drawn with GPU.TXT 1'])
+    b = st.get('bench', {})
+    check('split-bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 else [f'bench {b}'])
+    check('split-bench-picture', split_faults(out / 'bench.png', 0x20, 0, 0, 3, True))
+    # alone, Highlights strength 3 on Yellow (INFO twice: Balance, Highlights)
+    st, f, out = session(a, cards['2'], 'split2', OPEN + 'down down info info main+3', bench=True, watch=gw_loop)
+    sh = st['sh']
+    check('split-alone', [] if sh[1] == 8 and sh[4] & 0xff00 == 0x3000 and sh[7] == 0x50000 and st['watched'] == 0 else
+          [f'mode {sh[1]}, values {sh[4]:#x} (want Highlights 0x30), cursor | axis {sh[7]:#x} (want 0x50000), '
+           f'CPU wheel loop {st["watched"]}'])
+    check('split-alone-bench', split_faults(out / 'bench.png', sh[4] & 0xff, 0x30, 0, 5, False))
 
     # Picture Mode reopened on the wheel row (camera, v0.3.0-dev4: no drawing until a dial step): the wheel row, two
     # steps up, a half-press out, back through the Super Control Panel. OM's handler runs before the editor exists
@@ -325,9 +384,8 @@ def main():
     on = ['FMT_UNMODELLED' in ln for ln in lines]
     # (the row after Color Mix is not item 5375: the GUI ends the drawing itself, as on OM's mode row, and SH_MODE keeps
     # Mix's 5 until the next 5374 / 5375 row; nothing is ordered meanwhile)
-    check('mix-leave', [] if on == [True, False, True, True, True, False] else
+    check('mix-leave', [] if on == [True, True, True, True, True, False] else
           [f'background on per row (wheel, Split toning, tone, RGB, Mix, next): {on}, mode {st["sh"][1]}'])
-    check('split-mode-off', [] if on[1] is False else ['the drawing stayed on at the Split toning row'])
 
     if faults:
         sys.exit('GPU probe g1 checks failed')

@@ -13,7 +13,8 @@
  *   8 frames drawn, 9 frames failed, 10 renderer calls, 11 the GUI state it saw, 12 the switch's mode (1 or 2),
  *   13 gpu_item / gpu_tone calls, 14 those that ordered the drawing,
  *   16..28 the tone curve: its height 0..192 at 49 columns (gfx_curve, the CPU curve's own), a byte each.
- * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone / RGB curve, 5 / 6 Color Mix. */
+ * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
+ * 7 / 8 Split toning. */
 .section .text,"ax"
 GPU_MAGIC = 0x31555047
 SH_MAGIC = 0
@@ -28,6 +29,7 @@ SH_ORDERS = 56
 SH_CURVE = 64
 SH_WORDS = 32
 WHEEL_ROW = 1                   /* hsl.s: the colour wheel's list index */
+SPLIT_ROW = 2                   /* hsl.s: the Split toning row (item 5374 too) */
 MIX_TAG = 0xc5                  /* mix.s */
 MIX_ROW = 5                     /* hsl.s: the Color Mix row */
 RGB_ROW = 4                     /* hsl.s: the RGB curves row */
@@ -356,7 +358,7 @@ gh_digit:
 /* ---- CPU 0, the GUI task: pages_hook, armed, after OM's layout (wbrow.s wb_page), a3 = the direct screen's
  * controller. With the Color Creator background on, OM also shows the direct screen's child 6, Color Creator's own
  * page: its "Color" / "Vivid" dial labels over our top line (camera, v0.3.0-dev3; OM-Emu: child 6 visible only
- * then). While our GPU mode is on (1..4), hide it with OM's own calls (child_get, set_visible); OM shows it again
+ * then). While our GPU mode is on (1..8), hide it with OM's own calls (child_get, set_visible); OM shows it again
  * for the stock Color Creator item, where gv_cc sets mode 0. call gpu_pages,[d2,d3,a2,a3],24 */
 .global gpu_pages
 gpu_pages:
@@ -366,7 +368,7 @@ gpu_pages:
  bne gp_out
  mov (SH_MODE,a0),d0
  add -1,d0
- cmp 6,d0
+ cmp 8,d0
  bcc gp_out
  mov a3,a0
  mov 6,d0
@@ -383,8 +385,8 @@ gp_out:
  * active axis (as gfx_wheel reads them: ui_read, -7..+7), the selected colour and the axis, then give the panel the
  * Color Creator "background" as OMKit's _drv_item_vivid does (panel + 4278: +8 = 0, +9 = 0, +10 = 0xfff8, +12 = 1;
  * panel + 17 = 1), so the GUI orders the Color Creator drawing: START now, an order per redraw, END on leaving. Its
- * Reset hint (+8) is 0: our page shows its own. Otherwise (the Split toning row, another axis) mode 0 and those
- * panel bytes 0, as OM's handler leaves them. Without the probe nothing at all is written.
+ * Reset hint (+8) is 0: our page shows its own. On the Split toning row (dev7) gu_split publishes the tints instead,
+ * modes 7 / 8. Otherwise mode 0 and those panel bytes 0, as OM's handler leaves them. Without the probe nothing at all is written.
  * Frame: (4..15,sp) the values; (16,sp) the panel. */
 .global gpu_item
 gpu_item:
@@ -402,7 +404,7 @@ gpu_item:
  movbu (PANEL_ROWS+WHEEL_ROW,a0),d0  /* this item too, and OM's handler runs before our pages switch the axis, in */
  add -3,d0                       /* either direction (camera, v0.3.0-dev3: no drawing coming up from Split toning; */
  cmp 2,d0                        /* OM-Emu: the axis still 3 there). So the panel's row bytes decide */
- bcc gu_off
+ bcc gu_split
  mov (scr_obj),a0                /* the colour editor, as gfx_wheel finds it */
  cmp 0,a0
  beq gu_cells
@@ -537,6 +539,87 @@ gu_chi:
  bcs gu_cell
  mov 254,d3                      /* no selected colour, Saturation */
  bra gu_pub
+
+/* The Split toning row (dev7): SH_VALS = the Shadow tint cell | the Highlight one << 8 | Tone Balance + 5 << 16 (cells
+ * as tint_on reads them: colour 0..11 in the low nibble, strength 0..10 in the high one); SH_CUR = the cursor colour
+ * 0..11 (2201 + p, as paint_strength) | the axis << 16: 3 Shadows, 5 Highlights, 6 Balance (OM's handler runs before
+ * our pages switch the axis: a wheel axis there reads as Shadows, where the row opens); modes 7 / 8 */
+gu_split:
+ mov (16,sp),a0
+ movbu (PANEL_ROWS+SPLIT_ROW,a0),d0
+ add -3,d0
+ cmp 2,d0
+ bcc gu_off
+ mov 111,d0
+ call stock_get,[],4
+ sub 54,d0
+ cmp 3,d0
+ bcc gu_off
+ mov d0,d2                       /* p */
+ add d0,d0
+ mov tint_ids,a0
+ add d0,a0
+ movhu (a0),d0                   /* Shadows: tint_ids[p] */
+ call stock_get,[],4
+ extbu d0
+ mov d0,(4,sp)
+ mov d2,d0
+ add d0,d0
+ mov tint_ids+12,a0              /* Highlights: tint_ids[6 + p] */
+ add d0,a0
+ movhu (a0),d0
+ call stock_get,[],4
+ extbu d0
+ asl 8,d0
+ mov (4,sp),d1
+ or d0,d1
+ mov d1,(4,sp)
+ mov d2,d0                       /* Tone Balance 907 + 4p, -5..+5 */
+ asl2 d0
+ add 907,d0
+ call stock_get,[],4
+ extb d0
+ add 5,d0
+ cmp 11,d0
+ bcs gs_bal
+ mov 5,d0
+gs_bal:
+ asl 16,d0
+ mov (4,sp),d1
+ or d0,d1
+ mov d1,(4,sp)
+ mov 2201,d0                     /* the cursor: 928 + 12p + k */
+ add d2,d0
+ call stock_get,[],4
+ add -928,d0
+ mov 12,d1
+ mul d2,d1
+ sub d1,d0
+ cmp 12,d0
+ bcs gs_k
+ clr d0
+gs_k:
+ mov d0,d3
+ call st_axis,[],12
+ cmp 3,d0
+ bcc gs_axis
+ mov 3,d0
+gs_axis:
+ asl 16,d0
+ or d0,d3
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ mov (4,sp),d0
+ mov d0,(SH_VALS,a2)
+ mov d3,(SH_CUR,a2)
+ mov (SH_WANT,a2),d0
+ add 6,d0
+ mov d0,(SH_MODE,a2)
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ bra gu_order
 
 gu_off:                          /* mode 0, and the panel's background as OM leaves it for this item (all 0), so the */
  clr d0                          /* GUI ends the Color Creator drawing it started on the wheel row */

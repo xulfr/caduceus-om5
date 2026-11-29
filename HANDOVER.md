@@ -138,6 +138,9 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 - **dev6 (packaged, card file only, not camera-tested):** RGB curves (channel's colour) and Color Mix (OM-3 circle,
   spokes) on the GPU; `CADUCEUS.BIN` `f82f7d69…4b36`; `run_gpu_wheel` 41/41, RGB / Mix / page graphics / WB row pass.
   [releases/v0.3.0-dev6](releases/v0.3.0-dev6/README.md).
+- **dev7 (packaged, card file only, not camera-tested):** Split toning on the GPU (OM-3 12-gon fading to white, tint
+  point, "Color" / "Tint"); `CADUCEUS.BIN` `d2543ade…0082`; `run_gpu_wheel` 47/47.
+  [releases/v0.3.0-dev7](releases/v0.3.0-dev7/README.md).
 - **Candidate v0.3.0-dev1 (OM-3 parity set + GPU probe):** package
   `14bc6041…cbef`, `CADUCEUS.BIN` `7b3d2588…707a`. Stages (without `GPU.ON`, then `1` with photos, then `2`) and
   checksums: [releases/v0.3.0-dev1](releases/v0.3.0-dev1/README.md). Everything since alpha1 is untested on a camera.

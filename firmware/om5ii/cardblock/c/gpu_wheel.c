@@ -33,7 +33,8 @@ typedef unsigned char u8;
 /* The shared block (cardblock/gpu.s keeps the same numbers): words, uncached only */
 #define SH_ADDR 0xa3710040u
 #define SH_MAGIC 0
-#define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone / RGB curve, 5 / 6 Color Mix (with marks / alone) */
+#define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
+                                             * 7 / 8 Split toning (with marks / alone) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
 #define SH_CUR 7                            /* the selected colour 0..11, 255 all, 254 none | the axis << 16 */
@@ -431,6 +432,124 @@ static void draw_mix(pen *p, u32 raw, u32 sel)
     }
 }
 
+/* Split toning, as the OM-3's: the 12-gon of the colours, each colour fading to white at the centre (S_BANDS flat
+ * bands a wedge: the firmware's paints here are flat colours), "Color" above and "Tint" below, and the tint point at
+ * its colour's angle and its strength's distance (0 in the middle, 10 at the corner). vals: byte 0 the Shadow tint
+ * cell, byte 1 the Highlight one (colour 0..11 in the low nibble, strength 0..10 in the high one; else none), byte 2
+ * Tone Balance + 5. cur: the cursor colour 0..11 | the axis << 16 (3 Shadows, 5 Highlights, 6 Balance). The page's
+ * own tint is the large point, the other a small one; on Balance both are medium; the cursor colour has a mark
+ * outside its corner on the tint pages */
+#define S_R (92 * Q)
+#define S_BANDS 8                           /* a power of two: no division */
+#define S_LETTER (2 * Q)                    /* the labels' unit: letters 4 x 6 units, 6 apart */
+#define S_UP 0xff                           /* label strokes: pen up */
+#define S_END 0xfe
+
+/* "Color" and "Tint" as strokes: x, y pairs in letter units (y up), S_UP between strokes, S_END at the end */
+static const u8 s_color[] = {
+    4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0, 3, 0, 4, 1, S_UP, 0,                 /* C */
+    6, 0, 10, 0, 10, 4, 6, 4, 6, 0, S_UP, 0,                                 /* o */
+    14, 6, 14, 0, S_UP, 0,                                                   /* l */
+    18, 0, 22, 0, 22, 4, 18, 4, 18, 0, S_UP, 0,                              /* o */
+    24, 0, 24, 4, S_UP, 0, 24, 2, 26, 4, 28, 4, S_END, 0,                    /* r */
+};
+static const u8 s_tint[] = {
+    0, 6, 4, 6, S_UP, 0, 2, 6, 2, 0, S_UP, 0,                                /* T */
+    8, 0, 8, 4, S_UP, 0, 8, 5, 8, 6, S_UP, 0,                                /* i */
+    12, 0, 12, 4, S_UP, 0, 12, 3, 13, 4, 15, 4, 16, 3, 16, 0, S_UP, 0,       /* n */
+    20, 6, 20, 1, 21, 0, 22, 0, S_UP, 0, 18, 4, 22, 4, S_END, 0,             /* t */
+};
+
+static void label(pen *p, const u8 *str, s32 x0, s32 y0)
+{
+    const volatile u8 *c = (const volatile u8 *)((u32)str + UNCACHED);
+    u32 i;
+
+    p->start = 1;
+    for (i = 0; c[i] != S_END; i += 2) {
+        if (c[i] == S_UP)
+            p->start = 1;                   /* a new stroke, not closed */
+        else
+            put(p, x0 + (s32)c[i] * S_LETTER, y0 + (s32)c[i + 1] * S_LETTER);
+    }
+    stroke_open(p, 0xe0e0e0ffu, F_1_5);
+}
+
+static u32 to_white(u32 rgba, u32 k)        /* k / 256 of the colour, the rest white; opaque */
+{
+    u32 c = 0, sh;
+
+    for (sh = 8; sh < 32; sh += 8)
+        c |= ((((rgba >> sh) & 0xff) * k + 255 * (256 - k)) >> 8) << sh;
+    return c | 0xff;
+}
+
+static void s_band(pen *p, u32 i, s32 r0, s32 r1)  /* wedge i (its corner at the colour) between two scales */
+{
+    s32 m0 = (r0 * 15826) >> 14, m1 = (r1 * 15826) >> 14;   /* the edges' middles: cos 15 degrees */
+
+    polar(p, m0, 12 * i + STEPS - 6);
+    polar(p, r0, 12 * i);
+    polar(p, m0, 12 * i + 6);
+    polar(p, m1, 12 * i + 6);
+    polar(p, r1, 12 * i);
+    polar(p, m1, 12 * i + STEPS - 6);
+    end_sub(p);
+}
+
+static void tint_point(pen *p, u32 cell, s32 big)
+{
+    const volatile u32 *hue = (const volatile u32 *)((u32)hue_tab + UNCACHED);
+    u32 c = cell & 15, st = cell >> 4;
+    s32 r = 0, x, y;
+
+    if (c >= HUES || st > 10)
+        c = HUES, st = 0;                   /* none: the middle, white */
+    if (st)
+        r = (S_R * (s32)st * 6554) >> 16;   /* st / 10 of the way */
+    x = at_x(p, r, 12 * (c < HUES ? c : 0));
+    y = at_y(p, r, 12 * (c < HUES ? c : 0));
+    dot(p, x, y, (big + 2) * Q);
+    fill(p, 0x101010ffu);
+    dot(p, x, y, big * Q);
+    fill(p, st ? to_white(hue[c], 224) : 0xffffffffu);
+}
+
+static void draw_split(pen *p, u32 vals, u32 cur)
+{
+    const volatile u32 *hue = (const volatile u32 *)((u32)hue_tab + UNCACHED);
+    u32 axis = cur >> 16, k = cur & 0xff, sh = vals & 0xff, hi = (vals >> 8) & 0xff, i, b;
+
+    rect(p, p->cx - 112 * Q, p->cy - 124 * Q, p->cx + 112 * Q, p->cy + 124 * Q);
+    fill(p, 0x181818e0u);
+    for (i = 0; i < HUES; i++)
+        for (b = 0; b < S_BANDS; b++) {
+            s_band(p, i, S_R * (s32)b / S_BANDS, S_R * (s32)(b + 1) / S_BANDS);
+            fill(p, to_white(hue[i], (b + 1) * (256 / S_BANDS)));
+        }
+    hue_gon(p, S_R);
+    stroke(p, 0x9a9a9affu, F_1);
+    if ((axis == 3 || axis == 5) && k < HUES) {   /* the cursor: a wedge pointing in at its corner */
+        polar(p, S_R + 3 * Q, 12 * k);
+        polar(p, S_R + 11 * Q, 12 * k + 3);
+        polar(p, S_R + 11 * Q, 12 * k + STEPS - 3);
+        end_sub(p);
+        fill(p, 0xffffffffu);
+    }
+    if (axis == 5) {
+        tint_point(p, sh, 3);
+        tint_point(p, hi, 7);
+    } else if (axis == 6) {
+        tint_point(p, sh, 5);
+        tint_point(p, hi, 5);
+    } else {
+        tint_point(p, hi, 3);
+        tint_point(p, sh, 7);
+    }
+    label(p, s_color, p->cx - 14 * S_LETTER, p->cy + 104 * Q);   /* y is up: "Color" above, "Tint" below */
+    label(p, s_tint, p->cx - 11 * S_LETTER, p->cy - 116 * Q);
+}
+
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
  * so the photo shows where the surface lands, its size and whether it is mirrored */
@@ -483,7 +602,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 6)               /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 8)               /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -524,7 +643,9 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 5) {
+    if (mode >= 7) {
+        draw_split(&p, vals[0], cur);
+    } else if (mode >= 5) {
         draw_mix(&p, vals[0], (cur & 0xff) - 1);
     } else if (mode >= 3) {
         for (i = 0; i < CURVE_N; i++) {
@@ -539,7 +660,7 @@ u32 gw_draw(void)
         }
         draw_wheel(&p, v, cur & 0xff, (cur & 0xff) == 255);   /* 255 all colours; 254 none selected yet */
     }
-    if (mode == 1 || mode == 3 || mode == 5)
+    if (mode & 1)
         draw_marks(&p, (s32)(w * Q), (s32)(h * Q));
     cb_vg_destroy_paint(p.paint);
     cb_vg_destroy_path(p.path);
