@@ -10,6 +10,12 @@
 - [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
 
+## Cross-body research
+
+- [OM Firmware Atlas research workbench](https://github.com/xulfr/om-firmware-atlas/blob/main/workbench/README.md):
+  Ghidra analyses, function exports and research indexes for every Atlas body, cross-body function matching,
+  and research and patch lookups by address. Private analyses restore from the same private cache.
+
 ## Historical evidence
 
 - [Preserved original handover](archive/HANDOVER.md)
