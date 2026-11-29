@@ -135,6 +135,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   drawing until the switch became `OM5MOD/GPU.TXT` (dev2's line: `GPU.ON` not opened). **dev3: the GPU wheel and curve
   draw on the camera** (17/17 frames), at x 420..676, y 112..368; issues (up from Split toning, Color Creator's labels,
   size) fixed in dev4 (card block only, emulator-checked). [Report](research/OM5II-V030DEV1-CAMERA-2026-11-29.md).
+- **dev6 (WIP, not packaged):** RGB curves and Color Mix on the GPU; runners to re-run. Continue from
+  [docs/NEXT-SESSION-2026-11-29.md](docs/NEXT-SESSION-2026-11-29.md).
 - **Candidate v0.3.0-dev1 (OM-3 parity set + GPU probe):** package
   `14bc6041…cbef`, `CADUCEUS.BIN` `7b3d2588…707a`. Stages (without `GPU.ON`, then `1` with photos, then `2`) and
   checksums: [releases/v0.3.0-dev1](releases/v0.3.0-dev1/README.md). Everything since alpha1 is untested on a camera.
