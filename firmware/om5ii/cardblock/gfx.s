@@ -156,6 +156,7 @@ gw_head:
  cmp 12,d2
  bcs gw_loop
 gw_done:
+ call hsl_bar,[d2,d3,a2,a3],48     /* the H / S / L bar under the wheel (hslbar.s) */
  mov sp,a1
  add 4,a1
  call gfx_restore,[],4

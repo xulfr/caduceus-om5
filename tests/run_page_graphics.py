@@ -5,7 +5,7 @@
 
 Opens the Picture Mode direct screen on Color Profile 1 and reads the composited frames. The wheel must show
 the twelve colours' blocks on their spokes at the radius of each value, follow a dial edit, the selected colour
-(white edge), the INFO axis steps and the H/S/L INFO hint; the tone page must show the curve and bend it with Shadows.
+(white edge), the INFO axis steps, the H / S / L bar under it and the H/S/L INFO hint; the tone page must show the curve and bend it with Shadows.
 The Split toning row must have its own icon, hide OM's value group on its tint pages and show "Split Tone [INFO]". Every
 consumed dial step must invalidate the page exactly once (OM only repaints the label that changed; a stale
 wheel on the camera would look right here only if this count were wrong). Geometry and palette indices are
@@ -83,6 +83,26 @@ def wheel(rows, values, selected):
     return bad
 
 
+BAR_X, BAR_W, BAR_SY, BAR_FT = 170, 80, 398, 362   # cardblock/hslbar.s: fields H, S, L; slider line; frame top
+
+
+def hsl_bar(rows, values, framed):
+    """The H / S / L bar under the wheel: values = (h, s, l), framed = 0 H, 1 S, 2 L. Returns a list of faults."""
+    bad = []
+    for i, v in enumerate(values):
+        left = BAR_X + BAR_W * i
+        mark = left + 39 + 4 * v
+        if px(rows, mark, BAR_SY) != WHITE or px(rows, mark, BAR_SY - 4) != WHITE:
+            bad.append(f'field {"HSL"[i]}: no white mark at {v:+d} (x {mark}): {px(rows, mark, BAR_SY)}')
+        for t in (-7, 7):
+            if t != v and px(rows, left + 39 + 4 * t, BAR_SY) != GREY:
+                bad.append(f'field {"HSL"[i]}: no grey slider at {t:+d}')
+        edge = px(rows, left + 2, BAR_FT + 25) == WHITE and px(rows, left + 40, BAR_FT) == WHITE
+        if edge != (i == framed):
+            bad.append(f'field {"HSL"[i]}: frame {edge}, expected {i == framed}')
+    return bad
+
+
 def curve(rows, column):
     """Height (0..192) of the white curve's centre in a 4-pixel column, None when absent."""
     ys = [y for y in range(TY - 4, TY + 197) if px(rows, TX + 4 * column + 1, y) == WHITE]
@@ -132,6 +152,14 @@ def main():
     check('wheel-hue-edit', wheel(frame(f[21]), [0, 1] + [0] * 10, {1}))
     check('wheel-saturation-again', wheel(frame(f[22]), [3, -2] + [0] * 10, {1}))
     check('wheel-saturation-edit', wheel(frame(f[27]), [3, 3] + [0] * 10, {1}))
+    # the H / S / L bar (phase 2.1): the cursor's colour, the INFO axis framed
+    check('bar-entry', hsl_bar(frame(f[12]), (0, 0, 0), 1))
+    check('bar-saturation-edit', hsl_bar(frame(f[15]), (0, 3, 0), 1))
+    check('bar-next-colour', hsl_bar(frame(f[16]), (0, 0, 0), 1))
+    check('bar-lightness-axis', hsl_bar(frame(f[19]), (0, -2, 0), 2))
+    check('bar-hue-edit', hsl_bar(frame(f[21]), (1, -2, 0), 0))
+    check('bar-saturation-again', hsl_bar(frame(f[27]), (1, 3, 0), 1))
+
     def hint(n, left, right):
         return [row[4 * left:4 * right] for row in frame(f[n])[425:460]]
     shown = [hint(n, 290, 422) for n in (12, 19, 20, 22)]   # Saturation, Lightness, Hue, Saturation
@@ -183,10 +211,13 @@ def main():
     if raw(17) != raw(12):
         bad.append('the wheel\'s hint (with OM\'s frame) did not come back')
     check('split-hint', bad)
+    white = [(x, y) for y in range(BAR_FT, BAR_FT + 50) for x in range(BAR_X, BAR_X + 3 * BAR_W)
+             if px(fr[13], x, y) == WHITE]
+    check('split-no-bar', ['the H / S / L bar is drawn on the Split toning row'] if white else [])
 
     if faults:
         sys.exit('page graphics regressions failed')
-    print('all 16 page graphics checks passed')
+    print('all 23 page graphics checks passed')
 
 
 if __name__ == '__main__':
