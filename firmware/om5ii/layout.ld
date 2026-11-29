@@ -40,12 +40,43 @@ SECTIONS {
  .ext3 0x60621e80 : { *(.ext3) }
  .ext9 0x615ee5c8 : { *(.ext9) }
  .ext2b 0x604ef120 : { *(.ext2b) }
+ .ext2c 0x604ef064 : { *(.ext2c) }
  .bg_site 0x601b1362 : { *(.bg_site) }
  .def_pointer 0x60bb6b68 : { *(.def_pointer) }
+ .cursor_pointer 0x61211cf4 : { *(.cursor_pointer) }
+ .value_pointer 0x61211cf0 : { *(.value_pointer) }
+ .cp_rows_ptr 0x60e376c5 : { *(.cp_rows_ptr) }
+ .cp_rows_count 0x60e376ca : { *(.cp_rows_count) }
+ .row_match_hook 0x60e377ed : { *(.row_match_hook) }
+ .col_icon_ptr 0x611b7bec : { *(.col_icon_ptr) }
+ .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
+ .pm_act_ptr 0x61234410 : { *(.pm_act_ptr) }
+ .rev_act_ptr 0x61234370 : { *(.rev_act_ptr) }
+ .col_icon2_ptr 0x611b7bf4 : { *(.col_icon2_ptr) }
+ .mix_hook 0x603e8ff3 : { *(.mix_hook) }
+ .sharp_d1 0x605122cc : { *(.sharp_d1) }
+ .sharp_d2 0x605122e0 : { *(.sharp_d2) }
+ .sharp_d3 0x605122f4 : { *(.sharp_d3) }
+ .sharp_style_hook 0x60e4b02c : { *(.sharp_style_hook) }
+ .sharp_label_hook 0x60e4b09d : { *(.sharp_label_hook) }
+ .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
 }
 screen_forward = 0x60ed5c18;
 stock_delete_action = 0x60ed6476;
 stock_container = 0x60e3ca0a;
+row_match_back = 0x60e377f2;    /* column builder: movhu d1,(94,a0), the remembered row */
+row_match_skip = 0x60e377f5;
+col_icon_stock = 0x60e4a3e0;    /* Picture Mode column: item 5374's row (image from the record's +28) */
+col_icon_set = 0x60e417b8;
+col_icon_tone = 0x60e4a41a;     /* Picture Mode column: item 5375's row (the tone-shape icon) */      /* column: d0 = the row's image slot, a1 = descriptor, a0 = panel */
+col_next = 0x60e4a517;
+view_upd_stock = 0x60df1217;
+matrix_build = 0x603e509a;      /* colour matrix S+80: build (a0 = S+80; called by the colour builder at 0x603e8ff3) */
+mix_back = 0x603e8ff8;          /* colour builder after that call */
+mat_mul = 0x603e4cad;           /* 3x3 s16: a0 = (a1 x d0) >> 8; call ...,[d2,d3,a2,a3],116 */
+mat_rows = 0x603e4f0c;          /* 3x3: a0 = a1 with each row brought to 128; call ...,[d2,a2,a3],12 */    /* colour view: data-model handler (labels' images and visibility); calls */          /* column loop: the row is done */    /* column builder: the next row */
+stock_value = 0x60e9c0a2;       /* colour editor vtable 0x61211c90 +96: the value dial (event 0x9032); entered by calls */
+stock_cursor = 0x60e9c0d8;      /* colour editor vtable 0x61211c90 +100: the colour dial (event 0x9031); entered by calls */
 label_resume = 0x60e4adf3;
 row_table = 0x611b50f8;         /* 17 Picture Mode row records x 40 */
 row_slider_widget = 0x60e49fdf; /* row-widget handler of the slider rows (table 0x611b7aa8) */
@@ -61,6 +92,7 @@ knob_shading = 0x60e4aa19;      /* slider knob: Shading's case (effective 1016, 
 knob_none = 0x60e4aa37;
 cell_back = 0x60e4a37f;         /* panel row handler after mov 1016,d0; calls (a2) */
 knob_store = 0x60e4aa35;        /* slider knob: store max d0 at (4,sp), min in a3 */
+sharp_knob_back = 0x60e4aa99;  /* slider knob: after the 5-step x (mov (8,sp),a0 done; hsl.s sharp_knob) */
 settings_obj = 0x608eedd3;      /* -> a0 = settings object (vtable +8: value getter) */
 bw_style_back = 0x60e4b031;     /* slider style lookup after its first 5 bytes */
 bw_label_back = 0x60e4b0a2;     /* slider value-label lookup after its first 5 bytes */        /* resolver: d0 = setting -> slider row (Sharpness / Contrast path) */
@@ -89,6 +121,9 @@ child_get = 0x60dad302;
 set_visible = 0x60f04d10;
 label_index = 0x60f04d34; /* a0 label, d0 image index: show it; call ...,[d2,a2],12 */
 label_img = 0x60f04d5e;   /* a0 label, d0 slot, d1 image id: set and repaint; call ...,[d2,a2],12 */
+img_draw = 0x60d4e3c0;    /* d0 image id, d1 x, a1 y, a0 paint context, (4,sp) w, (8,sp) h; call ...,[d2,d3,a2,a3],32 (label paint 0x60d8e673) */
+img_look = 0x60d52e84;    /* d0 image id -> a0 = its entry (the descriptor pointer; +2 width, +4 height); call ...,[],0 */
+grey_map = 0x61137d18;    /* a paint context's +680 palette map while OM greys a label group (Mid off its page); 0x61137d54 lit */
 refresh_get = 0x602d2fc2;
 refresh_set = 0x602d2fdb;
 raw_get = 0x602f4c5b;
@@ -120,6 +155,8 @@ fread = 0x606aa54e;        /* a0 buffer, d0 item size, d1 count, a1 handle -> d0
 MS_A = 0x61e43b88;         /* medium status words: 0xf000 = MOUNT OK */
 MS_B = 0x61e43b90;
 MS_C = 0x61e43b98;
+act_pm_stock = 0x60ed5c18;  /* state 0x418 Picture Mode: OM's action (calls; d0 event, a0 machine) -> next state */
+act_rev_stock = 0x60ed2557; /* state 0x408 the WB grid editor: OM's action */
 scr_obj = 0x61e588f4;      /* the direct-setting screen object; +4 = its panel updater (vtable entry 0) */
 ui_timer = 0x60f10fd2;     /* restart GUI timer d0 for d1 ms (cancel 0x60d534c8, start 0x60d53421); call ...,[d2,d3],12 */
 desc_find = 0x602e1edb;    /* setting id d0 -> a0 descriptor or 0 (RAM hash 0x620dc288); call ...,[],0 */
@@ -146,6 +183,7 @@ ASSERT(ADDR(.ext10) + SIZEOF(.ext10) <= 0x6169d000, ".ext10 leaves section 10")
 ASSERT(ADDR(.ext3) + SIZEOF(.ext3) <= 0x60622000, ".ext3 leaves section 3")
 ASSERT(ADDR(.ext9) + SIZEOF(.ext9) <= 0x615ee800, ".ext9 leaves section 9")
 ASSERT(ADDR(.ext2b) + SIZEOF(.ext2b) <= 0x604ef520, ".ext2b leaves the old 111 record table (color_profiles.py OLD_REC)")
+ASSERT(ADDR(.ext2c) + SIZEOF(.ext2c) <= 0x604ef120, ".ext2c runs into .ext2b")
 ASSERT(st_ptr == 0x605af4b0, "wb.ld binds st_ptr")
 ASSERT(ADDR(.ext2) + SIZEOF(.ext2) <= 0x605af780, ".ext2 runs into the WB gate")
 ASSERT(ADDR(.ext8) + SIZEOF(.ext8) <= 0x613f2f20, ".ext8 runs into the WB profile helper")

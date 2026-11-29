@@ -18,7 +18,7 @@ ST_AXIS = 0
 ST_EDITOR = 4
 ST_RESET = 8
 ST_BUSY = 12
-ST_SIZE = 1544                  /* the heap block P; 1024 before the Shading descriptors' nodes, 1040 before CP grain's, 1136 with the Blacks/Whites/Split tone rows, 1528 before gs_hook's table */
+ST_SIZE = 1564                  /* the heap block P; 1544 before the colour mix (ST_MIX); 1024 before the Shading descriptors' nodes, 1040 before CP grain's, 1136 with the Blacks/Whites/Split tone rows, 1528 before gs_hook's table */
 /* v0.2.0-dev fields of P (after the 23 descriptor nodes at P+988..1171): */
 BW_B = 1172                     /* s16 Blacks of the active Color Profile, curve units */
 BW_W = 1174                     /* s16 Whites: positive lowers the white end */
@@ -31,13 +31,18 @@ ST_BUF_SIZE = 3088
 CAD_DESC = 1204                 /* 15 x 20: the Black / White and tint descriptors (cad_build) */
 GS_GEN = 1504                   /* u32: +1 at each rebuild of the Black / White and tint tables */
 GS_TAB = 1508                   /* 4 x {gamma cache, GS_GEN it last saw} (gs_hook) */
+ST_BAL = 1540                   /* s8: Tone Balance of the profile the tables are built for (tn_pre) */
+ST_P = 1541                     /* u8: that profile, 3 = none (tn_pre; card block rgb_add) */
+ST_MIX = 1544                   /* s16: 1 = the colour builder applies the mix (card block mix.s); then 9 s16, Q8 */
+BAL_ID = 907                    /* Tone Balance of Color Profile p: 907 + 4p (the removed CP grain's ids; reset and copy lists, default 0) */
 ST_MAGIC = 60                   /* P+60: 'CADU' once the block is initialised */
 ST_MAGIC_VALUE = 0x55444143
 .section .arm_hook,"ax"
  jmp arm_hook
-/* On the colour wheel INFO switches groups and Delete switches axis:
- * the colour-direct screen forwards its native 0x9016 command to the focused
- * widget, and the colour page container consumes it for the colour editor. */
+/* The colour-direct screen forwards its native Delete command (0x9016) to the
+ * focused widget, as it already does for INFO. On the colour wheel INFO steps
+ * the axis (OM-3 v0.41 order) and Delete does nothing (stock drops it); on the
+ * mode strip Delete steps the slot's look (films.s fl_delete). */
 .section .delete_pointer,"a"
  .long hsl_delete_action
 .section .label_hook,"ax"
@@ -76,6 +81,26 @@ ST_MAGIC_VALUE = 0x55444143
  jmp pages_hook
  nop
  nop
+.section .cursor_pointer,"a"
+ .long wheel_cursor
+.section .value_pointer,"a"
+ .long wheel_value
+.section .cp_rows_ptr,"a"
+ .long cp_rows
+.section .cp_rows_count,"a"
+ .byte CP_ROWS
+.section .row_match_hook,"ax"
+ jmp row_match
+.section .col_icon_ptr,"a"
+ .long col_icon                  /* column handler table 0x611b7b28, item 5374's slot (24) */
+.section .col_icon2_ptr,"a"
+ .long col_icon                  /* the same table, item 5375's slot (25) */
+.section .view_upd_ptr,"a"
+ .long view_upd                  /* colour view (0x610c14a0) data-model handler, was 0x60df1217 */
+.section .pm_act_ptr,"a"
+ .long act_pm                    /* state 0x418 (Picture Mode)'s action, was 0x60ed5c18 */
+.section .rev_act_ptr,"a"
+ .long act_rev                   /* state 0x408 (the WB grid editor)'s action, was 0x60ed2557 */
 
 .section .ext7,"ax"
 /* Action-table entry of the SCP direct-setting screen for the Delete press
@@ -102,10 +127,10 @@ hsl_delete_action:
  beq delete_restore
  mov 1,d0
  mov d0,(16,sp)
- /* Forward to the focused widget, as before. The colour editor consumes the
-  * press by switching its axis (hsl_container). When it did not, the press
-  * steps the Color Profile slot's film (Caduceus films, films.s): nothing
-  * unless armed, a film file is loaded and the mode is Color Profile 1-3. */
+ /* Forward to the focused widget, as before. No widget consumes it now (the
+  * colour wheel's Delete is inert since the OM-3 v0.41 key map), so the axis
+  * stays and the press steps the Color Profile slot's film (films.s): nothing
+  * unless armed, on the mode strip, a film file loaded and Color Profile 1-3. */
  call st_axis,[],12
  mov d0,(16,sp)
  mov (4,sp),d1
@@ -141,12 +166,11 @@ delete_stock:
  jmp stock_delete_action
 
 /* Colour page container command method (vtable entry 0). Stock forwards INFO
- * to its focused child but drops 0x9016. Handle either key only when that child
- * is the 13-child colour editor whose cursor is a colour-selection setting. */
+ * to its focused child but drops 0x9016. Handle INFO only when that child is
+ * the 13-child colour editor whose cursor is a colour-selection setting:
+ * INFO steps Hue -> Saturation -> Lightness (OM-3 v0.41). Delete: stock. */
 hsl_container:
  cmp 0x9014,d0
- beq container_check
- cmp 0x9016,d0
  bne container_stock
 container_check:
  add -16,sp
@@ -186,13 +210,8 @@ container_check:
  calls wheel_next_axis
 container_axis:
  movbu d0,(ST_AXIS,a0)
- /* If stock left the wheel on All, restore individual editing with its INFO. */
- movhu (122,a2),d0
- cmp 0,d0
- bne container_refresh
- mov (4,sp),a0
- mov 0x9014,d0
- calls stock_container
+ /* All colours on (Sat. All): back to one colour first (wheel_one). */
+ call wheel_one,[d2,d3,a2,a3],24
 container_refresh:
  call refresh_children,[d2,d3,a2,a3],24
  mov (124,a2),a0
@@ -363,6 +382,10 @@ paint_axis:
  beq paint_title
  movbu (132,a0),d0
  mov IMG_HINT,d1
+ cmp 3,d3
+ bcs paint_hint_img
+ mov IMG_SPLIT_HINT,d1           /* Split toning: "Split Tone [INFO]" */
+paint_hint_img:
  call label_img,[d2,a2],12
 paint_title:
  mov a2,(4,sp)
@@ -384,19 +407,15 @@ paint_axis_name:
  mov 16,d1
  mov 199,d2
  call tx_draw,[d2,d3,a2,a3],44
- mov text_switch,a1
- mov (16,sp),d0
- mov 50,d1
- call tx_draw,[d2,d3,a2,a3],44
- mov text_tint,a1
- cmp 3,d3
- bcs paint_hint
- mov text_hsl,a1
-paint_hint:
+ cmp 3,d3                        /* Split toning: IMG_SPLIT_HINT is the whole hint */
+ bcc paint_hint
+ mov text_hsl,a1                 /* the hint: "H/S/L" [INFO] */
  mov 290,d0
  mov 426,d1
  mov 68,d2
  call tx_draw,[d2,d3,a2,a3],44
+paint_hint:
+ call paint_strength,[d2,d3,a2,a3],24
  mov a3,a0
  call gfx_wheel,[d2,d3,a2,a3],48
  mov (4,sp),a2
@@ -407,10 +426,8 @@ paint_done:
  ret [d2,d3,a2,a3],16
 
 .balign 2
-text_tint:
- .short 'T','i','n','t',0
 text_hsl:
- .short 'H','S','L',0
+ .short 'H','/','S','/','L',0
 .balign 4
 text_style:
  .long 10,15,15
@@ -425,6 +442,7 @@ text_lightness:
  .short 'S','h','a','d','o','w',' ','T','i','n','t',0
  .short 'M','i','d','t','o','n','e',' ','T','i','n','t',0
  .short 'H','i','g','h','l','i','g','h','t',' ','T','i','n','t',0
+ .short 'B','a','l','a','n','c','e',0
 
 .section .ext6,"ax"
 read_hook:
@@ -465,7 +483,7 @@ ui_read_alias:
  mov d0,d2
 ui_read_stock:
  mov d2,d0
- call stock_get,[],4
+ call rd_get,[],4                /* stock_get, or an RGB curve point (card block) */
  ret [d2,d3,a2,a3],24
 ui_read_tint:
  jmp tint_read
@@ -533,14 +551,14 @@ ui_write_end:
  mov 1,d0
  ret [d2,d3,a2,a3],24
 ui_write_tint:
- jmp tint_write
+ jmp tint_or_balance
 ui_write_alias:
  mov d0,d2
 ui_write_stock:
  mov d2,d0
  mov d3,d1
  mov a2,a0
- call stock_ui_write,[d2,d3,a2,a3],20
+ call wr_set,[d2,d3,a2,a3],20    /* stock_ui_write, or an RGB curve point (card block) */
  ret [d2,d3,a2,a3],24
 
 /* Wheel values: the reader 0x60a339e4, descriptor kind 6 (Color Profile),
@@ -617,47 +635,47 @@ pages_hook:
   * detail pages are created hidden and nothing else shows them. */
  call st_ptr,[],8
  cmp 0,a0
- bne pages_armed
- jmp direct_ret
+ beq pages_ret
 pages_armed:
  mov 111,d0
  call stock_get,[],4
  sub 54,d0
  cmp 6,d0
  bcc pages_off
+ mov 68,d1                       /* the card block's wb_page (wbrow.s): the pages, the WB row's with its preview */
+ call cb_find,[],12
+ cmp 0,a1
+ beq pages_go
+ jmp (a1)
+.global pages_go
+pages_go:
  /* E147 shows child 5/4/3/2 from +276..+279 (E148 +244..+247); the
-  * Monochrome Profile items use 5 and 3, Color Profile 4 and 2. */
+  * Monochrome Profile items use 5 and 3, Color Profile 4 and 2. Child k
+  * from flag +249-k, k = 5..2 in turn (a loop since 2026-11-28: room). */
+ mov 5,d3
+pages_show:
  mov d2,a0
- movbu (244,a0),d0
- mov 5,d1
+ sub d3,a0
+ movbu (249,a0),d0
+ mov d3,d1
  call show_page,[d2,d3,a2,a3],24
- mov d2,a0
- movbu (245,a0),d0
- mov 4,d1
- call show_page,[d2,d3,a2,a3],24
- mov d2,a0
- movbu (246,a0),d0
- mov 3,d1
- call show_page,[d2,d3,a2,a3],24
- mov d2,a0
- movbu (247,a0),d0
- mov 2,d1
- call show_page,[d2,d3,a2,a3],24
+ add -1,d3
+ cmp 2,d3
+ bcc pages_show
+ call pg_rows,[d2,d3,a2,a3],24
  call pg_axis,[d2,d3,a2,a3],24
- jmp direct_ret
-pages_off:
+ bra pages_ret
+.global pages_off
+pages_off:                       /* children 5..2 hidden */
+ mov 5,d3
+pages_hide:
  clr d0
- mov 5,d1
+ mov d3,d1
  call show_page,[d2,d3,a2,a3],24
- clr d0
- mov 4,d1
- call show_page,[d2,d3,a2,a3],24
- clr d0
- mov 3,d1
- call show_page,[d2,d3,a2,a3],24
- clr d0
- mov 2,d1
- call show_page,[d2,d3,a2,a3],24
+ add -1,d3
+ cmp 2,d3
+ bcc pages_hide
+pages_ret:
  jmp direct_ret
 
 /* The colour page's view paints the axis title and the wheel, the tone page's
@@ -692,6 +710,14 @@ pg_inval:
  mov 1,d0
  call ui_invalidate,[],4
 pg_axis_out:
+ ret [d2,d3,a2,a3],24
+tint_vis:                        /* a0 = view; in the card block. call tint_vis,[d2,d3,a2,a3],24 */
+ mov 12,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq tv_none
+ jmp (a1)
+tv_none:
  ret [d2,d3,a2,a3],24
 pg_tone:                         /* the tone page: its labels follow the Black / White state */
  mov a3,a0
@@ -822,6 +848,36 @@ centre1:
  movhu d0,(8,a1)
  ret [],4
 
+
+/* ---- WB Compensation row (2026-11-28, emulator only) ----
+ * OM's state machine (0x60d53793) runs a state's action by calls (0x60d5381a: d0 the event, d1, a0 the machine,
+ * a1) and goes to the state it returns (flag << 8 | state; 0 stays). Picture Mode (0x418, OM's 0x60ed5c18, slot
+ * 0x61234410) and the WB grid editor (0x408, 0x60ed2557, slot 0x61234370) come here. The card block's wb_act (+64)
+ * decides, entered by jmp in this frame ([d2,d3,a2,a3],28) with d0, d1, a0 as given, a2 = OM's action, a3 = the
+ * caller's a1. Without the block (not armed, OK held at switch-on) OM's action runs. */
+act_pm:
+ movm [d2,d3,a2,a3],(sp)
+ mov act_pm_stock,a2
+ bra act_go
+act_rev:
+ movm [d2,d3,a2,a3],(sp)
+ mov act_rev_stock,a2
+act_go:
+ add -12,sp
+ mov d0,d2
+ mov d1,d3
+ mov a1,a3
+ mov 64,d1
+ call cb_find,[],12
+ mov d2,d0
+ mov d3,d1
+ cmp 0,a1
+ beq act_none
+ jmp (a1)
+act_none:
+ mov a3,a1
+ calls (a2)
+ ret [d2,d3,a2,a3],28
 /* d0 = d0 * 4/5 (signed halfword in, 0xccd/4096) */
 scale:
  exth d0
@@ -1163,7 +1219,7 @@ ui_alias:
  call st_ptr,[],8
  cmp 0,a0
  beq ua_out
- jmp tone_alias
+ jmp rgb_alias                   /* the RGB row (card block), else tone_alias */
 ua_out:
  ret [d2,d3],12
 
@@ -1694,6 +1750,7 @@ arm_fix_next:
  cmp 12,d3
  bne arm_fix
 arm_fix_done:
+ call mid_clear,[d2,d3,a2,a3],24
  clr d2
 arm_refresh_ctx:
  mov 111,d0                      /* context 0: the live setting; context 1: its store 2 (as wb.s) */
@@ -2047,25 +2104,6 @@ info_done:
  rets
 
 .section .ext8,"ax"
-/* d0 = axis, d3 = key. INFO pairs Saturation/Shadow, Hue/Midtone,
- * Lightness/Highlight. Delete wraps at the end of each group. Armed only. */
-wheel_next_axis:
- cmp 0x9014,d3
- beq wheel_group
- inc d0
- cmp 3,d0
- beq wheel_wrap
- cmp 6,d0
- bne wheel_axis_done
-wheel_wrap:
- add -3,d0
- rets
-wheel_group:
- cmp 3,d0
- bcc wheel_wrap
- add 3,d0
-wheel_axis_done:
- rets
 
 /* ---- Blacks / Whites (v0.2.0-dev): image-pipeline side ----
  * Blacks / Whites are added to the split-tone delta tables (tn_tables, ext3), so
@@ -2098,11 +2136,11 @@ wheel_axis_done:
  * research/OM5II-SPLIT-TONE-2026-11-19.md, OM5II-BLACKS-WHITES-2026-11-18.md */
 BW_STEP = 20                    /* curve units (0..1023) per Black / White step */
 .section .tone_info_ptr,"a"      /* tone editor types 0x1531..0x1533 (Color Profile 1..3): INFO */
- .long tone_info
+ .long rgb_info_w
 .section .tone_info_ptr2,"a"
- .long tone_info
+ .long rgb_info_w
 .section .tone_info_ptr3,"a"
- .long tone_info
+ .long rgb_info_w
 
 .section .ext5,"ax"
 /* d3 = kind (0..2 Color Profile 1..3), a2 = context: P's Black / White in
@@ -2154,41 +2192,6 @@ bw_rf_out:
  ret [d2,d3,a2,a3],20
 
 .section .ext3,"a"
-/* Descriptors (stock format, linked by cp_nd_link), built in P at arming:
- * Black / White as tone 976's (-7..+7), the tints a byte list 0..95 (E148's
- * identity table 0x60207318). Ids: bw_ids then tint_ids.
- * a2 = P -> a3 = the first. call cad_build,[d2,d3],12 */
-cad_build:
- mov a2,a0
- add CAD_DESC,a0
- mov bw_ids,a1
- clr d3
-cb_loop:
- mov cad_tpl,a3
- cmp 6,d3
- bcs cb_copy
- add 16,a3
-cb_copy:
- movhu (a1),d0
- movhu d0,(a0)
- mov 0x80,d0
- movhu d0,(2,a0)
- mov (a3),d0
- mov d0,(4,a0)
- clr d0
- mov d0,(8,a0)
- mov (4,a3),d0
- mov d0,(12,a0)
- mov (8,a3),d0
- mov d0,(16,a0)
- add 2,a1
- add 20,a0
- inc d3
- cmp 15,d3
- bcs cb_loop
- mov a2,a3
- add CAD_DESC,a3
- ret [d2,d3],12
 .balign 4
 cad_tpl:                         /* list, {count, kind}, flags */
  .long 0x6050ce24
@@ -2228,6 +2231,7 @@ tva_out:
 .global bw_ids
 bw_ids:                          /* Blacks of Color Profile 1..3, then Whites */
  .hword 965, 966, 967, 993, 997, 1020
+.global tint_ids
 tint_ids:                        /* zone z of Color Profile p: 3z + p (shadows, midtones, highlights) */
  .hword 968, 969, 970, 971, 972, 973, 974, 975, 964
 /* R, G, B of each wheel colour (Yellow at the top, clockwise; hue 60 - 30k
@@ -2247,13 +2251,14 @@ tint_rgb:
  .byte 0,55,-55
 
 .section .ext8,"ax"
-/* z = 0..2 (shadows, midtones, highlights): T[z] = strength * tint_rgb[colour]
+/* z = 0..2 (shadows, midtones, highlights): T[z] = strength * tint_rgb[colour] >> 1 (strength 0..10)
  * into P+TINT_T; then, when any is set, deltas for table index i (u = i - 128,
  * w = u * u): edge zone (shadows below the middle, highlights above) * w plus
  * midtones * (16384 - w), / 16384, into the buffer's delta tables, and
  * ST_A = 1. d3 = kind, a3 = P. Settings task (refresh).
  * call tint_refresh,[d2,d3,a2,a3],32 */
 tint_refresh:
+ call mix_refresh,[d2,d3,a2,a3],48 /* the profile's colour mix matrix (card block) */
  clr d0
  movhu d0,(ST_A,a3)
  mov d0,(4,sp)                   /* any zone set */
@@ -2281,7 +2286,7 @@ tn_have:
  and 15,d0                       /* colour */
  cmp 12,d0
  bcc tn_off
- cmp 6,d1
+ cmp 11,d1                       /* strength 0..10, half steps (10 = the earlier 5) */
  bcs tn_ok
 tn_off:
  clr d0
@@ -2304,6 +2309,7 @@ tn_ok:
  movbu (a0),d0
  extb d0
  mul d1,d0
+ asr 1,d0
  movhu d0,(TINT_T,a1)
  inc a0
  add 2,a1
@@ -2315,7 +2321,8 @@ tn_ok:
  mov (BW_B,a3),d1                /* Blacks | Whites << 16 */
  or d1,d0
  cmp 0,d0
- beq tn_out
+ beq tn_rgbq
+tn_alloc:
  mov (ST_BUF,a3),a2
  cmp 0,a2
  bne tn_build
@@ -2326,9 +2333,14 @@ tn_ok:
  cmp 0,a2
  beq tn_out
 tn_build:
- jmp tn_tables                     /* ext3: the delta tables */
+ jmp tn_pre                        /* ext5: Tone Balance, then ext3: the delta tables */
 tn_out:
  ret [d2,d3,a2,a3],32
+tn_rgbq:                         /* no tint, no Black / White: an R / G / B curve? (card block) */
+ call rgb_any,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq tn_out
+ bra tn_alloc
 
 
 .section .ext3,"a"
@@ -2355,6 +2367,7 @@ tn_bw:
  mul d0,d1
  asr 5,d1
  mov d1,(12,sp)                  /* X * u / 32: X * 4 * (-u) / 128, subtracted below */
+ call tn_bal,[d2,d3],12          /* d0: u for the tint weights (Tone Balance, ext5) */
  mov d0,d1
  mul d0,d1
  mov d1,(8,sp)
@@ -2393,45 +2406,21 @@ tn_c:
  inc d3
  cmp 256,d3
  bcs tn_i
+ call rgb_add,[d2,d3,a2,a3],72   /* the R / G / B curves (card block) */
  mov 1,d0
  movhu d0,(ST_A,a3)
  ret [d2,d3,a2,a3],32
 
 .section .ext5,"ax"
-/* d2 = sector cell 928+12p+k, a3 = axis 3..5 -> d0 = the tint cell, d1 = k.
- * call tint_cell,[],4 */
-tint_cell:
- mov d2,d0
- add -928,d0
- clr d1
-tc_div:
- cmp 12,d0
- bcs tc_done
- add -12,d0
- inc d1
- bra tc_div
-tc_done:
- cmp 3,d1
- bcs tc_p
- mov 2,d1
-tc_p:
- mov d0,a1
- mov a3,d0
- add -3,d0
- add d0,d1
- add d0,d1
- add d0,d1
- add d1,d1
- mov tint_ids,a0
- add d1,a0
- movhu (a0),d0
- mov a1,d1
- ret [],4
 
 .section .ext10,"ax"
 /* From ui_read (its frame): d2 = sector cell, d3 = axis -> d0 = strength
  * on the tint's colour, 0 elsewhere. */
 tint_read:
+ cmp 6,d3
+ bne tr_tint
+ jmp balance_read                /* ext5: the Balance page */
+tr_tint:
  mov d3,a3
  call tint_cell,[],4
  mov d1,d3
@@ -2441,30 +2430,20 @@ tint_read:
  cmp d3,d1
  bne tint_zero
  lsr 4,d0
+ add -5,d0                       /* strength 0..10 shown on the editor's -5..+5 */
  ret [d2,d3,a2,a3],24
 tint_zero:
- clr d0
+ mov -5,d0                       /* another colour: strength 0 */
  ret [d2,d3,a2,a3],24
 
 .section .ext9,"ax"
 /* From ui_write (its frame): d0 = axis, d2 = sector cell, d3 = value,
- * a2 = the writer's a0. Strength 1..5 puts the tint on this colour, 0 clears
- * it if it is here; then the editor's children follow. */
+ * a2 = the writer's a0. The value -5..+5 is the strength 0..10 (half steps of
+ * the earlier 0..5, as the OM-3): 1..10 puts the tint on this colour, 0
+ * clears it if it is here; then the editor's children follow. */
 tint_write:
  mov d0,a3
- mov ST_RESET,d0
- call st_getb,[],12
- cmp 0,d0
- beq tw_nr
- clr d3
-tw_nr:
- cmp 0,d3
- bge tw_pos
- clr d3
-tw_pos:
- cmp 5,d3
- ble tw_le
- mov 5,d3
+ call tw_strength,[],4           /* d3: the value -> the strength 0..10 (.ext2b) */
 tw_le:
  call tint_cell,[],4
  mov d1,(4,sp)
@@ -2495,6 +2474,7 @@ tw_done:
 /* d0 = setting id -> d0 = the id the UI edits: in the Black/White state on
  * Color Profile p, Shadows 978+3p -> Blacks, Highlights 976+3p -> Whites.
  * call tone_alias,[d2,d3],12 */
+.global tone_alias
 tone_alias:
  mov d0,d2
  call st_ptr,[],8
@@ -2532,8 +2512,9 @@ ta_out:
 /* Tone editor INFO (types 0x1531..0x1533, slots 0x61210790 / 0x612107c8 /
  * 0x61210800 of the type records at 0x6120e9dc, stock 0x60e9e8ff; entered
  * by calls from 0x60e9c10e: a0 = editor, d0 / d1 the command) -> d0. On
- * Color Profile 1-3 once armed: Hi/Sh -> Black/White (consumed, OM's state
- * stays Hi/Sh), Black/White -> Mid (OM's own step), Mid -> Hi/Sh (OM's). */
+ * Color Profile 1-3 once armed, as the OM-3 v0.41: Hi/Sh -> Mid (OM's own
+ * step), Mid -> Black/White (OM's step back to Hi/Sh, whose state Black/White
+ * shares), Black/White -> Hi/Sh (consumed). */
 tone_info:
  movm [d2,d3,a2,a3],(sp)
  add -8,sp
@@ -2554,16 +2535,22 @@ tone_info:
  bne ti_from_bw
  movhu (122,a2),d0
  cmp 0,d0
- bne ti_stock
+ beq ti_stock                    /* Hi/Sh -> Mid: OM's own step */
+ mov a2,a0                       /* Mid: OM's step back to Hi/Sh, then Black/White */
+ mov d2,d0
+ mov d3,d1
+ calls tone_info_stock
  mov 1,d0
  movbu d0,(ST_TM,a3)
  call tone_refresh,[d2,d3,a2,a3],24
  mov 1,d0
  ret [d2,d3,a2,a3],24
-ti_from_bw:
+ti_from_bw:                      /* Black/White -> Hi/Sh (OM's state is Hi/Sh) */
  clr d0
  movbu d0,(ST_TM,a3)
  call tone_refresh,[d2,d3,a2,a3],24
+ mov 1,d0
+ ret [d2,d3,a2,a3],24
 ti_stock:
  mov a2,a0
  mov d2,d0
@@ -2575,6 +2562,7 @@ ti_stock:
 /* a2 = tone editor: its value children (setting at +80, index at +94 of the
  * list +7..-7) take what the page now edits; then the editor's own update
  * (0x900c, its +72) redraws. call tone_refresh,[d2,d3,a2,a3],24 */
+.global tone_refresh
 tone_refresh:
  mov a2,a3
  add 128,a3                      /* children 1..3; child 0 is the Hi/Sh / Mid switch */
@@ -2608,15 +2596,17 @@ trf_next:
 /* a0 = the tone page (child 2) -> its view; a2 = the view. The title and
  * hint labels follow the state: Black/White (Color Profile, P+ST_TM = 1):
  * titles "Bl" / "Wh" (IMG_BL / IMG_WH, OM's glyphs) instead of "Sh" / "Hi";
- * OM's value labels (sign, digit) get Blacks / Whites (tl_val). Hi/Sh on a Color Profile: the hint is OM's "Mid INFO" with
- * "Mid" left blank (IMG_HINT), tone_text writes "Bl/Wh" there. Otherwise
- * (Mid, other modes) OM's images. Each label's image slot 0 is set through
+ * OM's value labels (sign, digit) get Blacks / Whites (tl_val). The hint
+ * names the next page (INFO: Hi/Sh -> Mid -> Black/White, OM-3 v0.41): Hi/Sh
+ * OM's "Mid INFO"; Mid (label slot 1) and Black/White (slot 0) the blank
+ * IMG_HINT with tone_text's "Bl/Wh" / "Sh/Hi". Other modes OM's images. Each label's image slot 0 is set through
  * OM's label_img (no-op when unchanged); OM's own update never resets it, so
  * every state writes all three. Runs at each layout (pg_tone) and after OM's
  * view update (tv_upd). call tone_labels,[d2,d3,a2,a3],24 */
 IMG_BL = 0x3e80
 IMG_WH = 0x3e81
 IMG_HINT = 0x3e82
+IMG_SPLIT_HINT = 0x3e85          /* "Split Tone [INFO]", 180 px in OM's hint font and key, as its "Color Select INFO" */
 IMG_SH = 0x1078                  /* label ids: OM's tone view records (0x610d5aa8 ..) */
 IMG_HI = 0x1077
 IMG_MIDINFO = 0x3f7f
@@ -2640,20 +2630,21 @@ tl_cp:
  mov d0,(4,sp)                   /* profile 0..2 */
  cmp 0,d3
  bne tl_set                      /* 1: Black/White */
- mov 2,d3                        /* Hi/Sh: our hint. Which hint OM shows */
+ clr d3                          /* Hi/Sh: OM's. Which hint OM shows */
  mov (856,a2),a0                 /* (label 16's index: 0 "Mid INFO", 1 "Hi/Sh */
  cmp 0,a0                        /* INFO") decides, not setting 2189: on the */
  beq tl_set                      /* camera Bl/Wh was drawn over "Hi/Sh INFO" */
  movbu (132,a0),d0
  cmp 0,d0
  beq tl_set
- clr d3                          /* Mid: OM's */
-tl_set:                          /* d3: 0 OM, 1 Black/White, 2 Hi/Sh */
+ mov 2,d3                        /* Mid: our hint, "Bl/Wh" next */
+tl_set:                          /* d3: 0 OM, 1 Black/White, 2 Mid */
  call st_ptr,[],8
- clr d0
- cmp 2,d3
- bne tl_h0
- mov 1,d0
+ clr d0                          /* ST_HINT: 1 "Bl/Wh" (Mid), 2 "Sh/Hi" (Black/White) */
+ cmp 0,d3
+ beq tl_h0
+ mov 3,d0
+ sub d3,d0
 tl_h0:
  movbu d0,(ST_HINT,a0)           /* for tone_text */
  mov IMG_SH,d1
@@ -2671,12 +2662,13 @@ tl_t2:
  mov 832,d0                      /* label 10 */
  call tl_img,[],8
  mov IMG_MIDINFO,d1
- cmp 2,d3
+ cmp 1,d3
  bne tl_t3
  mov IMG_HINT,d1
 tl_t3:
- mov 856,d0                      /* label 16, the hint */
+ mov 856,d0                      /* label 16, the hint: slot 0 (Hi/Sh, Black/White) */
  call tl_img,[],8
+ call tl_hint1,[],8              /* slot 1 (Mid), ext10 */
  cmp 1,d3
  bne tl_inval
  mov (4,sp),d2                   /* Black/White: OM's view shows its data model's */
@@ -2691,6 +2683,7 @@ tl_t3:
  mov 836,d1                      /* labels 11 / 12 */
  call tl_val,[d2,d3],16
 tl_inval:
+ call rgb_lbl,[d2,d3,a2,a3],24   /* the RGB row's values (card block) */
  mov a2,a0                       /* repaint the view (tone_text) */
  mov 0,a1
  mov 1,d0
@@ -2717,63 +2710,13 @@ tli_out:
  * nothing when unchanged) and the selected colour's swatch is drawn here, as
  * OM's: frame in palette 7, 22 x 22 at (586, 90), fill 20 x 20 in the wheel's
  * colour (gtab_col). "All" stays OM's. call wheel_swatch,[d2,d3,a2,a3],28 */
-IMG_BLANK = 0x3e83
-wheel_swatch:
- mov (808,a2),a2                 /* not 0: paint_axis checked it */
- clr d3
-ws_loop:
- mov a2,a0
- mov d3,d0
- mov IMG_BLANK,d1
- call label_img,[d2,a2],12
- inc d3
- cmp 7,d3
- bcs ws_loop
-ws_draw:
- mov (scr_obj),a0                /* the colour editor, as gfx_wheel finds it */
- cmp 0,a0
- beq ws_out
- mov (a0),a0
- cmp 0,a0
- beq ws_out
- mov (76,a0),a0
- cmp 0,a0
- beq ws_out
- movhu (120,a0),d0
- cmp 13,d0
- bne ws_out
- movhu (122,a0),d0               /* 1..12, 0 = all */
- add -1,d0
- cmp 12,d0
- bcc ws_out
- mov gtab_col,a0
- add d0,a0
- movbu (a0),d0
- mov d0,(4,sp)
- mov a3,a2                       /* gfx_bar's context */
- mov 7,d0                        /* frame */
- clr d1
- call ws_box,[d2,d3,a2,a3],28
- mov (4,sp),d0                   /* fill, 1 px in */
- mov 1,d1
- call ws_box,[d2,d3,a2,a3],28
-ws_out:
- ret [d2,d3,a2,a3],28
-/* a2 = context, d0 = colour, d1 = inset k: block (586 + k, 90 + k), 22 - 2k
- * square. call ws_box,[d2,d3,a2,a3],28 */
-ws_box:
- mov d1,d2
- mov a2,a0
- call pen_color,[d2,d3,a2,a3],16
- mov 22,d3
- sub d2,d3
- sub d2,d3
- mov 586,d0
- add d2,d0
- mov 90,d1
- add d2,d1
- mov d3,d2
- call gfx_bar,[d2,d3,a2,a3],28
+wheel_swatch:                    /* the body is in the card block (rgb_ui.s, 2026-11-28: room for Sharpness) */
+ mov 56,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq wsw_none
+ jmp (a1)
+wsw_none:
  ret [d2,d3,a2,a3],28
 /* a2 = the view, d0 = setting, d1 = its sign label's offset (the digit
  * label follows): OM's image indices (0x60df89bd): sign 0 for 0, 1 for +,
@@ -2811,6 +2754,7 @@ tlv_d:
 /* a2 = paint context, a1 = UTF-16 text, d0 = x, d1 = y, d2 = width: the text
  * in OM's font, centred in a box 32 high (as paint_axis).
  * call tx_draw,[d2,d3,a2,a3],44 */
+.global tx_draw
 tx_draw:
  mov a1,(4,sp)
  movhu d0,(8,sp)
@@ -2857,6 +2801,10 @@ tone_text:
  cmp 0,d0
  beq tt_out
  mov text_bw,a1
+ cmp 1,d0
+ beq tt_draw
+ mov text_shhi,a1
+tt_draw:
  mov 290,d0                      /* the blank 62 px of IMG_HINT start at 296 */
  mov 426,d1
  mov 68,d2
@@ -2867,11 +2815,11 @@ tt_out:
 .balign 2
 text_bw:                         /* the hint; titles are images (owner, 2026-11-20) */
  .short 'B','l','/','W','h',0
+text_shhi:
+ .short 'S','h','/','H','i',0
 
 .section .ext6,"ax"
 .balign 2
-text_switch:
- .short 'S','w','i','t','c','h',' ','@','A','0','3','4','@',0
 
 /* Live view (owner, 2026-11-20: Black / White changed live view only after a
  * half-press). E148's gamma stage 0x603e69ae keeps a cache record per
@@ -2969,3 +2917,876 @@ st_unarmed:
  mov d0,d1
  mov (a2),d0
  jmp setter_back
+
+.section .ext2b,"ax"
+/* ---- The colour wheel's keys as on the OM-3 v0.41 (2026-11-28, emulator only) ----
+ * INFO steps Hue -> Saturation -> Lightness (hsl_container, wheel_next_axis).
+ * The colour dial past the first colour gives Sat. All: that is OM's own ring
+ * (13 places, index 0 = all colours, between colour 12 and colour 1; the rear
+ * dial on this body). Delete does nothing on the wheel (stock). */
+
+/* INFO with all colours on: back to colour 1 before the axis step (the OM-3
+ * turns them off and goes on to Lightness). The cursor child (+124, setting
+ * 2201 + p) holds its place at +94; the container commits it (0x900c) after
+ * this. A stored one / all cell (2197 + p) at "all", which OM's own INFO set
+ * in earlier builds, goes back to one. a2 = the colour editor.
+ * call wheel_one,[d2,d3,a2,a3],24 */
+wheel_one:
+ mov (124,a2),a3
+ cmp 0,a3
+ beq wo_done
+ movhu (80,a3),d2
+ add -4,d2                       /* 2197 + p */
+ mov d2,d0
+ call stock_get,[],4
+ cmp 0,d0
+ bne wo_cursor
+ mov d2,d0
+ mov 1,d1
+ mov 1,a0
+ call stock_ui_write,[d2,d3,a2,a3],20
+wo_cursor:
+ movhu (94,a3),d0
+ cmp 0,d0
+ bne wo_done
+ mov 1,d0
+ movhu d0,(94,a3)
+ movhu d0,(122,a2)
+wo_done:
+ ret [d2,d3,a2,a3],24
+
+/* The colour editor's colour-dial method (vtable 0x61211c90 + 100, event
+ * 0x9031; entered by calls, a0 = the editor). On Hue and Lightness (and the
+ * tints) "all colours" is skipped, as on the OM-3 v0.41: a step that lands on
+ * it is made once more, in the same direction. Saturation keeps it (Sat. All).
+ * Unarmed, or another editor using this method: stock only. */
+wheel_cursor:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp
+ mov d0,d2
+ mov d1,d3
+ mov a0,a2
+ calls stock_cursor
+ mov d0,(4,sp)
+ call st_ptr,[],8
+ cmp 0,a0
+ beq wc_out
+ movbu (ST_AXIS,a0),d0
+ cmp 0,d0
+ beq wc_out
+ movhu (120,a2),d0
+ cmp 13,d0
+ bne wc_out
+ mov (124,a2),a1
+ cmp 0,a1
+ beq wc_out
+ movhu (80,a1),d0
+ sub 2201,d0
+ cmp 4,d0
+ bcc wc_out
+ movhu (94,a1),d0
+ cmp 0,d0
+ bne wc_out
+ mov d2,d0
+ mov d3,d1
+ mov a2,a0
+ calls stock_cursor
+ mov d0,(4,sp)
+wc_out:
+ mov (4,sp),d0
+ ret [d2,d3,a2,a3],24
+
+/* ---- Split toning on its own row (roadmap phase 3a, 2026-11-28, emulator only) ----
+ * The Color Profile row list (stock 0x6119a0f0, 6 items, taken at 0x60e376c3)
+ * gets the colour wheel's item a second time, right under it: the Split toning
+ * row, as on the OM-3 v0.41. Both rows open OM's colour editor; P+0 picks what
+ * it edits: 0..2 Saturation / Hue / Lightness on the wheel row, 3 / 5 Shadow /
+ * Highlight tint on the Split toning row (tint_read / tint_write, unchanged). */
+CP_ROWS = 10
+SPLIT_ROW = 2                    /* the list index of the Split toning row */
+RGB_ROW = 4                      /* the list index of the RGB curves row (the tone editor a second time) */
+MIX_ROW = 5                      /* the list index of the Color Mix row (the tone editor a third time) */
+WB_ROW = 9                       /* the list index of the WB Compensation row (the tone editor a fourth time; card block wbrow.s) */
+
+/* d0 = 1 when the Picture Mode panel's focused row is the Split toning row:
+ * the panel ((scr_obj)->+4) keeps a state byte per row at +1068 + index:
+ * 3 on the focused row, 4 once a dial changed it (OM-Emu, 2026-11-28).
+ * call st_split,[],4 */
+st_split:
+ mov (scr_obj),a0
+ cmp 0,a0
+ beq ss_no
+ mov (4,a0),a0
+ cmp 0,a0
+ beq ss_no
+ movbu (1068+SPLIT_ROW,a0),d0
+ add -3,d0
+ cmp 2,d0
+ bcc ss_no
+ mov 1,d0
+ ret [],4
+ss_no:
+ clr d0
+ ret [],4
+
+/* pages_hook, armed, after the pages are shown (d2 = the screen's data struct,
+ * +245 = 1 while the colour page shows): keep P+0 on the row's own pages. The
+ * Split toning row opens on Shadows, the wheel row on Saturation, when the
+ * axis belongs to the other row (or is the deferred Midtone tint).
+ * call pg_rows,[d2,d3,a2,a3],24 */
+pg_rows:
+ mov d2,a0
+ movbu (245,a0),d0
+ cmp 1,d0
+ bne pr_done
+ call st_split,[],4
+ mov d0,d3
+ call st_ptr,[],8
+ cmp 0,a0
+ beq pr_done
+ movbu (ST_AXIS,a0),d0
+ cmp 0,d3
+ beq pr_wheel
+ cmp 3,d0
+ beq pr_done
+ cmp 5,d0
+ beq pr_done
+ cmp 6,d0
+ beq pr_done
+ mov 3,d0
+ bra pr_set
+pr_wheel:
+ cmp 3,d0
+ bcs pr_done
+ clr d0
+pr_set:
+ movbu d0,(ST_AXIS,a0)
+ /* The editor stays when the focus moves between the two rows: its children
+  * still hold the other row's values. Re-read them for the new axis. The
+  * colour page (child 4) holds the editor at +76, as hsl_container finds it. */
+ mov a3,a0
+ mov 4,d0
+ call child_get,[],0
+ cmp 0,a0
+ beq pr_done
+ mov (76,a0),a2
+ cmp 0,a2
+ beq pr_done
+ movhu (120,a2),d0
+ cmp 13,d0
+ bne pr_done
+ mov (124,a2),a1
+ cmp 0,a1
+ beq pr_done
+ movhu (80,a1),d0
+ sub 2197,d0
+ cmp 8,d0
+ bcc pr_done
+ mov a2,a0
+ call st_set_editor,[a2],8
+ call refresh_children,[d2,d3,a2,a3],24
+pr_done:
+ ret [d2,d3,a2,a3],24
+
+/* OM's column builder (0x60e377a5.., a setlb loop) marks the row whose item is
+ * the remembered one (2148) and keeps looking, so the last match wins: with the
+ * wheel's item twice, Picture Mode would reopen on the Split toning row. A 5374
+ * at the Split toning row's index never takes the remembered place; the wheel
+ * row above it does. Replaces cmp d0,d2; bne 0x60e377f5; mov (16,sp),a0 at
+ * 0x60e377ed (d0 remembered item, d2 this row's item, d1 its index). */
+row_match:
+ cmp d0,d2
+ bne rm_no
+ cmp SPLIT_ROW,d1
+ bne rm_rgb
+ cmp 5374,d2
+ beq rm_no
+rm_rgb:
+ cmp RGB_ROW,d1                  /* and the tone row's item at the RGB / Mix rows' indices */
+ bcs rm_yes
+ cmp 5375,d2
+ beq rm_no
+rm_yes:
+ mov (16,sp),a0
+ jmp row_match_back
+rm_no:
+ jmp row_match_skip
+
+.section .ext2c,"ax"
+/* 0x604ef064..0x604ef120 (section 2), the rest of setting 111's dead record
+ * table. Set aside earlier for cp_grain_rows (colour grain, shelved); the Split
+ * toning row list cp_rows replaces that list, so the gap is used here. */
+/* The colour editor's value-dial method (vtable 0x61211c90 + 96, event
+ * 0x9032; entered by calls, a0 = the editor). OM makes the editor's children
+ * from the cells through its own getter, which reads the Saturation, and keeps
+ * the editor when the focus moves between the wheel and Split toning rows. Off
+ * Saturation (Hue, Lightness, the tints) the children are re-read for the page
+ * shown before the step, so it starts from the value on screen. */
+wheel_value:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp
+ mov d0,d2
+ mov d1,d3
+ mov a0,a2
+ call st_ptr,[],8
+ cmp 0,a0
+ beq wv_stock
+ movbu (ST_AXIS,a0),d0
+ cmp 0,d0
+ beq wv_stock
+ movhu (120,a2),d0
+ cmp 13,d0
+ bne wv_stock
+ mov (124,a2),a1
+ cmp 0,a1
+ beq wv_stock
+ movhu (80,a1),d0
+ sub 2201,d0
+ cmp 4,d0
+ bcc wv_stock
+ mov a2,(ST_EDITOR,a0)
+ call refresh_children,[d2,d3,a2,a3],24
+wv_stock:
+ mov d2,d0
+ mov d3,d1
+ mov a2,a0
+ calls stock_value
+ ret [d2,d3,a2,a3],24
+
+/* tint_write: d3 = the editor's value -5..+5 -> the strength 0..10 (as the
+ * OM-3 v0.28 t2: the editor's own range is the strength, no hidden count);
+ * during OM's reset 0. call tw_strength,[],4 */
+tw_strength:
+ mov ST_RESET,d0
+ call st_getb,[],12
+ cmp 0,d0
+ beq ts_nr
+ mov -5,d3
+ts_nr:
+ add 5,d3
+ cmp 0,d3
+ bge ts_pos
+ clr d3
+ts_pos:
+ cmp 10,d3
+ ble ts_le
+ mov 10,d3
+ts_le:
+ ret [],4
+.balign 4
+cp_rows:
+ .long 111, 5374, 5374, 5375, 5375, 5375, 5376, 7, 8, 5375
+
+.section .ext5,"ax"
+/* The Split toning pages: the strength 0..10 of the colour under the cursor,
+ * as text under the title. OM's value label has pictures for -5..+5 only and
+ * shows the editor's own position there (strength - 5); it is not pushed out
+ * of its range. a2 = tx_draw's context, d3 = axis.
+ * call paint_strength,[d2,d3,a2,a3],24 */
+paint_strength:                  /* the body is in the card block (rgb_ui.s, 2026-11-28: room for the RGB row) */
+ mov 44,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq ps_none
+ jmp (a1)
+ps_none:
+ ret [d2,d3,a2,a3],24
+
+.section .ext5,"ax"
+/* ---- Tone Balance (roadmap phase 3b-2, 2026-11-28, emulator only) ----
+ * As the OM-3 v0.28 t1: Balance b (-5..+5) moves the hand-over point between
+ * the Shadow and Highlight tints, c = 128 - 16b of the 256 output levels
+ * (OM-3: 2048 - 256b of 4096). The tint weights use u measured from c and
+ * scaled to -128..+128 on each side; b = 0 gives u = i - 128 exactly. Black /
+ * White keep their own u. Stored per Color Profile at BAL_ID + 4p. */
+
+/* tint_refresh's tn_build: d3 = the refresh's profile p (3.. none), a3 = P.
+ * P+ST_BAL = its Tone Balance, then the tables (ext3). */
+tn_pre:
+ clr d0
+ cmp 3,d3
+ bcc tp_set
+ mov d3,d0
+ asl 2,d0
+ add BAL_ID,d0
+ mov d0,a0
+ clr d0
+ mov 1,d1
+ call refresh_get,[d2],8
+ extb d0
+ cmp -5,d0
+ bge tp_lo
+ mov -5,d0
+tp_lo:
+ cmp 5,d0
+ ble tp_set
+ mov 5,d0
+tp_set:
+ movbu d0,(ST_BAL,a3)
+ movbu d3,(ST_P,a3)              /* for the card block's rgb_add */
+ jmp tn_tables
+
+/* d3 = table index i, a3 = P -> d0 = u for the tint weights.
+ * call tn_bal,[d2,d3],12 */
+tn_bal:
+ mov d3,d0
+ add -128,d0
+ movbu (ST_BAL,a3),d1
+ extb d1
+ cmp 0,d1
+ beq tb_out
+ asl 4,d1
+ mov 128,d2
+ sub d1,d2                       /* c: 48..208 */
+ mov d3,d0
+ sub d2,d0                       /* i - c */
+ cmp 0,d0
+ bge tb_hi
+ asl 7,d0
+ ext d0
+ div d2,d0                       /* (i - c) * 128 / c */
+ bra tb_out
+tb_hi:
+ mov 256,d1
+ sub d2,d1
+ asl 7,d0
+ ext d0
+ div d1,d0                       /* (i - c) * 128 / (256 - c) */
+tb_out:
+ ret [d2,d3],12
+
+/* ui_write on the Split toning pages (its frame; d0 = axis, d2 = cell, d3 =
+ * value, a2 = the writer's a0): Balance -5..+5 (OM's reset: 0), then every
+ * colour follows; the tints: tint_write. */
+tint_or_balance:
+ cmp 6,d0
+ beq balance_write
+ jmp tint_write
+balance_write:
+ mov ST_RESET,d0
+ call st_getb,[],12
+ cmp 0,d0
+ beq bw_nr
+ clr d3
+bw_nr:
+ cmp -5,d3
+ bge bw_lo
+ mov -5,d3
+bw_lo:
+ cmp 5,d3
+ ble bw_hi
+ mov 5,d3
+bw_hi:
+ mov 111,d0
+ call stock_get,[],4
+ add -54,d0
+ cmp 3,d0
+ bcc bw_done
+ asl 2,d0
+ add BAL_ID,d0
+ mov d3,d1
+ mov a2,a0
+ call stock_ui_write,[d2,d3,a2,a3],20
+ call refresh_children,[d2,d3,a2,a3],24
+bw_done:
+ mov 1,d0
+ ret [d2,d3,a2,a3],24
+
+.section .ext5,"ax"
+/* d0 = axis -> the next on INFO, as on the OM-3 v0.41. The colour wheel row:
+ * Hue -> Saturation -> Lightness -> Hue (1 -> 0 -> 2 -> 1). The Split toning
+ * row (the same editor): Shadows -> Balance -> Highlights (3 -> 6 -> 5); the
+ * Midtone tint (4) is deferred. Armed only. */
+wheel_next_axis:
+ cmp 3,d0
+ bcc wheel_tint
+ cmp 1,d0
+ beq wheel_sat
+ cmp 0,d0
+ beq wheel_light
+ mov 1,d0
+ rets
+wheel_light:
+ mov 2,d0
+ rets
+wheel_sat:
+ clr d0
+ rets
+wheel_tint:
+ cmp 3,d0
+ bne wheel_tint2
+ mov 6,d0                        /* Shadows -> Balance */
+ rets
+wheel_tint2:
+ cmp 6,d0
+ bne wheel_shadow
+ mov 5,d0                        /* Balance -> Highlights */
+ rets
+wheel_shadow:
+ mov 3,d0                        /* Highlights (or the Midtone) -> Shadows */
+ rets
+
+.section .ext10,"ax"
+/* tone_labels (d3 = its state, a2 = the view): the hint label's slot 1, which
+ * OM shows on Mid ("Hi/Sh INFO", 0x3f80): our blank IMG_HINT on a Color
+ * Profile's Mid (tone_text writes "Bl/Wh", the next page), else OM's.
+ * call tl_hint1,[],8 */
+IMG_HSINFO = 0x3f80
+tl_hint1:
+ mov IMG_HSINFO,d1
+ cmp 2,d3
+ bne th_img
+ mov IMG_HINT,d1
+th_img:
+ mov (856,a2),a0
+ cmp 0,a0
+ beq th_out
+ mov 1,d0
+ call label_img,[d2,a2],12
+th_out:
+ ret [],8
+
+
+.section .ext7,"ax"
+/* R / G / B curves (roadmap phase 4): the card block's rgb.s. Without a block
+ * no curve applies. call rgb_any,[d2,d3,a2,a3],24 (d3 = p -> d0) and
+ * call rgb_add,[d2,d3,a2,a3],72 (a3 = P). */
+rgb_any:
+ mov 16,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq ry_none
+ jmp (a1)
+ry_none:
+ clr d0
+ ret [d2,d3,a2,a3],24
+rgb_add:
+ mov 20,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq rad_none
+ jmp (a1)
+rad_none:
+ ret [d2,d3,a2,a3],72
+
+.section .ext5,"ax"
+/* ---- The RGB curves row (roadmap phase 4, 2026-11-28, emulator only) ----
+ * OM's tone editor (item 5375) a second time, under the tone row (RGB_ROW).
+ * While it has the focus the tone page's three INFO pages edit one channel's
+ * five points (Hi/Sh: points 3 / 1, Mid: 2, Bl/Wh: 4 / 0) and INFO from Bl/Wh
+ * goes on to the next channel (R -> G -> B -> R). The logic is in the card
+ * block (rgb_ui.s); without it the row edits OM's tone values as the tone row.
+ * The values are the curve cells (rgb.s); a curve point travels through
+ * ui_read / ui_write as a pseudo id >= 0x8000 that only the block makes. */
+
+/* ui_alias's tail (its frame, d0 = id): the block's rgb_alias, else tone_alias. */
+rgb_alias:
+ mov d0,d2
+ mov 24,d1
+ call cb_find,[],12
+ mov d2,d0
+ cmp 0,a1
+ beq rga_tone
+ jmp (a1)
+rga_tone:
+ jmp tone_alias
+
+/* tone_labels' tail (a2 = view). call rgb_lbl,[d2,d3,a2,a3],24 */
+rgb_lbl:
+ mov 36,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq rgl_none
+ jmp (a1)
+rgl_none:
+ ret [d2,d3,a2,a3],24
+
+/* The tone editors' INFO (entered by calls, a0 = editor, d0 / d1 the command):
+ * the block steps the RGB row's channel when INFO leaves Bl/Wh, then tone_info. */
+rgb_info_w:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp                       /* a call writes its return address at (0,sp) */
+ mov a0,a2
+ mov d0,d2
+ mov d1,d3
+ mov 40,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq riw_go
+ calls (a1)
+ cmp 1,d0                        /* 1: the block took the key (the Mix row's colour) */
+ beq riw_eat
+riw_go:
+ mov a2,a0
+ mov d2,d0
+ mov d3,d1
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
+ jmp tone_info
+riw_eat:
+ add 8,sp
+ movm (sp),[d2,d3,a2,a3]
+ rets
+
+/* The Picture Mode column draws each row through the item's slot in 0x611b7b28;
+ * items 5374 and 5375 come here (d3 = the item; the loop's frame: (24,sp) the
+ * list index with paging, (96,sp) the shown row, (20,sp) the rows' base,
+ * (28,sp) the panel). The Split toning row (5374 at SPLIT_ROW) shows IMG_SPLIT
+ * "Split / Tone", the RGB row (5375 at RGB_ROW) IMG_RGB, the WB row IMG_WB, image only (mode
+ * 1); every other row OM's handler: 5374 0x60e4a3e0 (the record's +28 image
+ * "Color" and the value text), 5375 0x60e4a41a (the tone-shape icon). */
+IMG_SPLIT = 0x3e84
+IMG_RGB = 0x3e86
+IMG_MIX = 0x3e87
+IMG_WB = 0x3109                  /* OM's "WB+-" row icon (drawn on the WB screen, state 0x417) */
+col_icon:
+ mov (24,sp),d0
+ cmp 5375,d3
+ beq ci_tone
+ cmp SPLIT_ROW,d0
+ bne ci_stock
+ mov split_icon,a1
+ bra ci_set
+ci_stock:
+ jmp col_icon_stock
+ci_tone:
+ cmp RGB_ROW,d0
+ beq ci_rgb
+ cmp MIX_ROW,d0
+ beq ci_mix
+ cmp WB_ROW,d0
+ beq ci_wb
+ jmp col_icon_tone
+ci_wb:
+ mov wb_icon,a1
+ bra ci_set
+ci_mix:
+ mov mix_icon,a1
+ bra ci_set
+ci_rgb:
+ mov rgb_icon,a1
+ci_set:
+ mov (20,sp),a2
+ movhu (96,sp),d0
+ mov 160,d1
+ mul d1,d0
+ add d0,a2
+ mov 1,d0
+ movbu d0,(a2)
+ inc4 a2
+ mov (28,sp),a0
+ mov a2,d0
+ call col_icon_set,[d2,a2,a3],20
+ mov 1,d0                        /* image only */
+ movhu d0,(6,a2)
+ jmp col_next
+.balign 4
+wb_icon:                         /* col_icon: OM's WB+- icon (as on OM's WB screen) */
+ .short 3, IMG_WB
+ .long 0x611b42ac
+
+.section .ext3,"a"
+.balign 4
+split_icon:                      /* col_icon's image descriptors */
+ .short 3, IMG_SPLIT
+ .long 0x611b42ac
+rgb_icon:
+ .short 3, IMG_RGB
+ .long 0x611b42ac
+mix_icon:
+ .short 3, IMG_MIX
+ .long 0x611b42ac
+.section .ext5,"ax"
+
+/* ---- Color Mix (roadmap phase 4, 2026-11-28, emulator only) ----
+ * The colour builder 0x603e8fba (section 2; d3 = the job context, S = its +12)
+ * builds the matrix S+80 (Q7, rows sum to 128) with 0x603e509a at 0x603e8ff3,
+ * before the gamma stage. After it, once every section is loaded, the card
+ * block's mix_apply makes S+80 = rows-to-128(M x S+80 >> 8) with OM's own
+ * multiply 0x603e4cad and row normalisation 0x603e4f0c, as the OM-3's colour
+ * mix does on E147. M (P+ST_MIX) is built at each profile refresh. */
+.section .mix_hook,"ax"
+ jmp mix_hook
+.section .ext2c,"ax"
+mix_hook:
+ call matrix_build,[d2,d3,a2,a3],84
+ mov (loaded_bits),d0
+ and 1023,d0
+ cmp 1023,d0
+ bne mh_back
+ mov d3,a0
+ call mix_apply,[d2,d3,a2,a3],40
+mh_back:
+ jmp mix_back
+.section .ext10,"ax"
+/* call mix_refresh,[d2,d3,a2,a3],48 (d3 = profile, a3 = P): the card block's
+ * (armed only: tint_refresh). */
+mix_refresh:
+ mov 52,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq mxr_none
+ jmp (a1)
+mxr_none:
+ ret [d2,d3,a2,a3],48
+
+.section .ext5,"ax"
+/* call rd_get,[],4 / call wr_set,[d2,d3,a2,a3],20: OM's getter / writer, or for
+ * a pseudo id (only the block makes them, so it is loaded) its point. ui_read /
+ * ui_write run before arming too, so both stay out of section 10 (which the
+ * unarmed run_emulator case replaces with stock bytes; rd_get was there from
+ * 44f77a0 and faulted at start-up). */
+rd_get:
+ cmp 0x8000,d0
+ bcs rdg_stock
+ mov 28,d1
+ bra cb_go
+rdg_stock:
+ jmp stock_get
+wr_set:
+ cmp 0x8000,d0
+ bcs wrs_stock
+ mov 32,d1
+ bra cb_go
+wrs_stock:
+ jmp stock_ui_write
+/* d0 = pseudo id, d1 = entry: into the block with a0 = the pseudo id. */
+cb_go:
+ mov d0,a0
+ call cb_find,[],12
+ jmp (a1)
+
+
+/* ---- Sharpness -5..+2 on Color Profiles (roadmap phase 4, as the OM-3 v0.22's Sharp; emulator only) ----
+ * The stills read sharpness through key 0x8119 (0x6034138d), which gives the
+ * profile's own value (904 + p -> effective 7, OM-Emu); the detail block's
+ * gain index is sharpness + 5 clamped to 0..10, and -5 gives gain 0, off
+ * (FUN_603e39a6, research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md). Only
+ * the range is new: the descriptors of 904..906 (stock list 0x6050ccf4,
+ * -2..+2) take this list. The panel reads it before arming too, so it is in
+ * section 2 (pre-arm), not section 10. */
+.section .ext2b,"ax"
+.balign 2
+sharp_values:
+ .hword -5, -4, -3, -2, -1, 0, 1, 2
+.section .sharp_d1,"a"
+ .long sharp_values
+ .long 0
+ .hword 16
+.section .sharp_d2,"a"
+ .long sharp_values
+ .long 0
+ .hword 16
+.section .sharp_d3,"a"
+ .long sharp_values
+ .long 0
+ .hword 16
+
+/* The Sharpness slider's style (knob scale) and value-label lookups,
+ * 0x60e4b02c / 0x60e4b09d, choose a table by item: 7 (Sharpness) has 5 steps,
+ * -2..+2. On a Color Profile, Sharpness goes -5..+2: use the 11-step -5..+5
+ * tables of the Shading-style items (5376) instead. Each hook replaces the
+ * lookup's first 5 bytes (mov d1,a1; clr d1; mov d1,d3; exthu d0), replayed
+ * in sharp_item. */
+.section .sharp_style_hook,"ax"
+ jmp sharp_sty
+.section .sharp_label_hook,"ax"
+ jmp sharp_lbl
+.section .ext9,"ax"
+
+/* The Sharpness slider's dot (knob x). The knob function (0x60e4a9d0..) takes
+ * the 5-step scale here, 0x60e4aa91: mov (8,sp),a0; mov a2,d0; udf00 125,d0
+ * (d0 *= 125); add d0,d2 (d2 = the knob's x, a2 the value, a3 the minimum).
+ * Its 11-step branch (62 px a step) needs panel+256 == 1, not set on this
+ * panel, so on a Color Profile -3..-5 left the bar. The card block's
+ * sharp_knob_b scales Sharpness on a Color Profile by 50 (-5..+5 over the same
+ * bar) and makes -5 the bar's left end. The function's own frame has locals
+ * and it calls, so the call here only uses its (0,sp). */
+.section .sharp_knob_hook,"ax"
+ jmp sharp_knob
+ nop
+ nop
+ nop
+
+/* ---- Section placement (2026-11-28): sections 9 and 10 run only once armed. Stock
+ * entries (hooks, handler pointers, data reached before arming or with OK held at
+ * switch-on) stay in sections 2..8; cb_find (boot.s) is in section 2 and answers 0
+ * until armed. run_emulator's unarmed-delete case replaces ext10 with stock bytes. */
+.section .ext9,"ax"
+/* armed only: cp_nd_next (ext10) */
+/* Descriptors (stock format, linked by cp_nd_link), built in P at arming:
+ * Black / White as tone 976's (-7..+7), the tints a byte list 0..95 (E148's
+ * identity table 0x60207318). Ids: bw_ids then tint_ids.
+ * a2 = P -> a3 = the first. call cad_build,[d2,d3],12 */
+cad_build:
+ mov a2,a0
+ add CAD_DESC,a0
+ mov bw_ids,a1
+ clr d3
+cb_loop:
+ mov cad_tpl,a3
+ cmp 6,d3
+ bcs cb_copy
+ add 16,a3
+cb_copy:
+ movhu (a1),d0
+ movhu d0,(a0)
+ mov 0x80,d0
+ movhu d0,(2,a0)
+ mov (a3),d0
+ mov d0,(4,a0)
+ clr d0
+ mov d0,(8,a0)
+ mov (4,a3),d0
+ mov d0,(12,a0)
+ mov (8,a3),d0
+ mov d0,(16,a0)
+ add 2,a1
+ add 20,a0
+ inc d3
+ cmp 15,d3
+ bcs cb_loop
+ mov a2,a3
+ add CAD_DESC,a3
+ ret [d2,d3],12
+.section .ext10,"ax"
+/* armed only: arm_fix_done */
+/* The Midtone tint is deferred (owner, 2026-11-28): a value an earlier build
+ * stored (971..973, Color Profile 1..3) is cleared at arming, so nothing
+ * applies that cannot be seen. call mid_clear,[d2,d3,a2,a3],24 */
+mid_clear:
+ mov 971,d2
+mc_loop:
+ mov d2,d0
+ call stock_get,[],4
+ cmp 0,d0
+ beq mc_next
+ mov d2,d0
+ clr d1
+ mov 1,a0
+ call stock_ui_write,[d2,d3,a2,a3],20
+mc_next:
+ inc d2
+ cmp 974,d2
+ bne mc_loop
+ ret [d2,d3,a2,a3],24
+
+/* armed only: tr_tint (ext10), tw_le (ext9) */
+/* d2 = sector cell 928+12p+k, a3 = axis 3..5 -> d0 = the tint cell, d1 = k.
+ * call tint_cell,[],4 */
+tint_cell:
+ mov d2,d0
+ add -928,d0
+ clr d1
+tc_div:
+ cmp 12,d0
+ bcs tc_done
+ add -12,d0
+ inc d1
+ bra tc_div
+tc_done:
+ cmp 3,d1
+ bcs tc_p
+ mov 2,d1
+tc_p:
+ mov d0,a1
+ mov a3,d0
+ add -3,d0
+ add d0,d1
+ add d0,d1
+ add d0,d1
+ add d1,d1
+ mov tint_ids,a0
+ add d1,a0
+ movhu (a0),d0
+ mov a1,d1
+ ret [],4
+
+/* armed only: tint_read */
+/* ui_read on the Balance page (tint_read's frame): every colour shows the
+ * profile's Tone Balance. */
+balance_read:
+ mov 111,d0
+ call stock_get,[],4
+ add -54,d0
+ cmp 3,d0
+ bcc br_zero
+ asl 2,d0
+ add BAL_ID,d0
+ call stock_get,[],4
+ extb d0
+ ret [d2,d3,a2,a3],24
+br_zero:
+ clr d0
+ ret [d2,d3,a2,a3],24
+
+.section .ext3,"a"
+/* sharp_sty / sharp_lbl: entered from stock, before arming too. No call here: the lookups are entered with a frame that only holds d2, d3,
+ * and a call writes its return address at (0,sp). d2 = where to go on. The
+ * Color Profile is P's ST_P, which each refresh sets (3 and above: none). */
+sharp_sty:
+ mov bw_style_back,d2
+ bra sharp_go
+sharp_lbl:
+ mov bw_label_back,d2
+sharp_go:
+ mov d1,a1
+ clr d1
+ mov d1,d3
+ exthu d0
+ cmp 7,d0
+ bne sg_back
+ movhu (st_handle_u),d1          /* P's ST_P: the profile of the last refresh (card block mix_refresh) */
+ cmp 0,d1
+ beq sg_zero
+ add ST_POOL-1,d1
+ mov d1,a0
+ movbu (ST_P,a0),d1
+ cmp 3,d1
+ bcc sg_zero
+ mov 5376,d0                     /* Color Profile 1..3: Shading's 11-step -5..+5 tables */
+sg_zero:
+ clr d1
+sg_back:
+ mov d2,a0
+ jmp (a0)
+
+/* call mix_apply,[d2,d3,a2,a3],40 (a0 = job context) and
+ * call mix_refresh,[d2,d3,a2,a3],48 (d3 = profile, a3 = P): the card block's. */
+/* mix_hook's (ext2c) call, which runs once the sections are loaded, armed or not */
+mix_apply:
+ mov 48,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq mxa_none
+ jmp (a1)
+mxa_none:
+ ret [d2,d3,a2,a3],40
+.section .ext5,"ax"
+/* The colour view's data-model handler (0x60df1217, at 0x610c1630) sets its
+ * labels' images and visibility after each command: OM's, then the card
+ * block's tint_vis (the Split toning pages' value group). Entered by calls,
+ * a0 = the view, a1 = the model. */
+view_upd:
+ movm [a2],(sp)
+ add -8,sp
+ mov a0,a2
+ calls view_upd_stock
+ mov d0,(4,sp)
+ mov a2,a0
+ call tint_vis,[d2,d3,a2,a3],24
+ mov (4,sp),d0
+ ret [a2],12
+
+sharp_knob:
+ mov 60,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq sk_stock
+ jmp (a1)
+sk_stock:                        /* no block: OM's 5-step scale */
+ mov a2,d0
+ .byte 0xf9,0x00,0x7d            /* udf00 125,d0 */
+ add d0,d2
+ mov (8,sp),a0
+ jmp sharp_knob_back

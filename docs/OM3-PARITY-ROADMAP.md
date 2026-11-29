@@ -23,15 +23,15 @@ project's own reports on the OM-3 (E147). They are **not** evidence for the OM-5
 
 | OM-3 (v0.41-beta4) | OM-5 Mark II now | Gap |
 |---|---|---|
-| **Colour wheel graphic** drawn by the camera's GPU (stock `DRAW_PROFILE` background, various-draw type 11) | Drawn by our code on the CPU with OM's OSD pen, as axis-aligned blocks (`gfx_wheel`, now in `CADUCEUS.BIN`) | E148 has no `DRAW_PROFILE` and no profile kind in c3d. See phase 1 |
-| **H / S / L bar** under the wheel: the selected colour's Hue, Saturation and Lightness together. INFO steps H → S → L. Front dial past the first colour gives "Sat. All". Delete does nothing on the wheel. "H/S/L INFO" hint | Trash steps Saturation → Hue → Lightness (→ tints). INFO switches one colour / all, and HSL ↔ Tint group | New bar graphic and new key map |
-| **Split toning on its own row**: Shadows, Balance, Highlights, with a bar for the tint colour. Strength 0–10 in half steps. Tone Balance −5..+5. "Split Tone INFO" hint | Three tints (Shadow, Midtone, Highlight) on the wheel's Tint group, strength 1..5, no balance. **A separate split-tone row was abandoned here on 2026-11-20 (owner).** | Own row, as on the OM-3 (owner, 2026-11-28). Midtone Tint deferred |
-| **Highlight & Shadow as one five-point curve**: pages Sh / Hi, Mid, Blk / Wht, with all five values in the top line. Reset and "*" follow the film's values | Tone page INFO steps Hi/Sh → Bl/Wh → Mid, −7..+7. The curve graphic shows all five. Hold OK goes to the look's values (emulator only) | Mostly there. Missing: all five values in the top line, and the INFO order |
-| **Color Mix** row: R, G, B dots on a ring, Sat and Hue −7..+7, INFO picks the colour | None | New row and new image-path work |
-| **RGB curves** row: five points per channel, −7..+7 | None. The R/G/B curve route is used inside, by Black / White and the tints | New row. The same route is camera-proven here for tints and Black / White |
-| **WB Compensation** row in Picture Mode, with OK opening the camera's grid. Each film keeps its own A-B / G-M, and the camera's own modes keep the camera's | Each Color Profile remembers its own WB mode, Kelvin and shift (not camera-checked). There is no Picture Mode row | Row only |
-| **"*" changed marks** on the profile name and on each changed row | OM's "Reset OK Hold" hint, which follows the look (emulator only) | Marks |
-| Sharpness −5 (off) .. +2. Noise Filter and Vignette Correction rows per film | Sharpness and Contrast −2..+2, Shading −5..+5 | Small rows |
+| **Colour wheel graphic** drawn by the camera's GPU (stock `DRAW_PROFILE` background, various-draw type 11) | Drawn by our code on the CPU with OM's OSD pen, as axis-aligned blocks (`gfx_wheel`, now in `CADUCEUS.BIN`) | E148 has no `DRAW_PROFILE`, but OMKit borrows the Color Creator drawing on E148. See phase 1 |
+| **H / S / L bar** under the wheel: the selected colour's Hue, Saturation and Lightness together. INFO steps H → S → L. Front dial past the first colour gives "Sat. All". Delete does nothing on the wheel. "H/S/L INFO" hint | Key map and hint as the OM-3 v0.41 since 2026-11-28; the bar since 2026-11-29 (emulator only; the colour dial is the rear one on this body) | Camera test |
+| **Split toning on its own row**: Shadows, Balance, Highlights, with a bar for the tint colour. Strength 0–10 in half steps. Tone Balance −5..+5. "Split Tone INFO" hint | Own row since 2026-11-28 (phase 3): Shadows, Balance, Highlights, strength 0–10, Tone Balance (emulator only) | Camera test. Midtone Tint deferred |
+| **Highlight & Shadow as one five-point curve**: pages Sh / Hi, Mid, Blk / Wht, with all five values in the top line. Reset and "*" follow the film's values | INFO steps Sh/Hi → Mid → Bl/Wh, all five values in the top line, −7..+7. Hold OK goes to the look's values (emulator only) | Camera test |
+| **Color Mix** row: R, G, B dots on a ring, Sat and Hue −7..+7, INFO picks the colour | Built 2026-11-28 (phase 4, emulator only) | Camera test |
+| **RGB curves** row: five points per channel, −7..+7 | **Built 2026-11-28 (emulator only):** a row under the tone curve (OM's tone editor again), INFO pages per channel, the OM-3 model in the split-tone tables | Camera test |
+| **WB Compensation** row in Picture Mode, with OK opening the camera's grid. Each film keeps its own A-B / G-M, and the camera's own modes keep the camera's | Per-profile WB (not camera-checked); the row since 2026-11-28, its page previews the shift (emulator only) | Camera test |
+| **"*" changed marks** on the profile name and on each changed row | Marks on every row since 2026-11-29, drawn by our pages only (emulator only) | Marks while OM paints the page (mode, slider rows) |
+| Sharpness −5 (off) .. +2. Noise Filter and Vignette Correction rows per film | Sharpness −5..+2 since 2026-11-28 (emulator only); Contrast −2..+2, Shading −5..+5 | Noise Filter, Vignette rows (later) |
 
 ### Behind Picture Mode
 
@@ -56,53 +56,75 @@ project's own reports on the OM-3 (E147). They are **not** evidence for the OM-5
 - So a GPU wheel here means **putting a renderer back** that E148 no longer has. It is new code on the second CPU,
   on a GPU path OM-Emu cannot run, and only a camera test can prove it. This is the riskiest item on this page, not
   the easiest.
+- **New, 2026-11-28:** OMKit (necrostaz/omkit) does exactly that on E148 1.1, camera-measured for OMKit: it makes the
+  GUI order the **Color Creator** drawing for the profile items and draws its own editors in Color Creator's renderer
+  on CPU 1. In OM-Emu our pages reach the same sites and order that drawing after one panel write.
+  [Study and probe plan](../research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md).
 
 ## Phases
 
 Each phase ends with an emulator-checked build, the owner's camera test and a camera report with the package
 SHA-256, before the next phase builds on it.
 
-### Phase 1: the colour wheel's graphic (research first, with a go / no-go)
+### Phase 1: the colour wheel's graphic (research done 2026-11-28: go, as a switchable probe)
 
-1. **Static trace, no build.**
-   - Trace E148's Color Creator kind (2): its GUI request (view `0x60df1605`, data block 278), its START / DRAW / END
-     sequence and its renderer on the second CPU.
-   - Trace E147's profile renderer behind `DRAW_PROFILE` (type 11) to see how much code and data it is, and what it
-     takes as input.
-   - Output: a research note answering two questions. Could E147's profile renderer be carried into E148's c3d and
-     started from our restored pages? Or could the Color Creator kind be borrowed while a Color Profile page is open?
-     The note also estimates size, the second-CPU risk and what the emulator can and cannot show.
-2. **Emulator tooling, only if step 1 says go.** Port the E-M5 III notes' c3d runner (`c3drun.mjs`, `c3dvg.mjs`) to
-   E148 addresses on `xulfr/om-emu`. The c3d note estimates days of work. It runs the camera's own c3d code against
-   a software OpenVG stand-in, which is not GPU emulation.
-3. **Probe build**: the GPU wheel on one page only, behind a card-file switch, so removing the file goes back to the
-   CPU wheel. Camera test by the owner.
+1. **Static trace and study: done.** [OMKit GPU editors note](../research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md):
+   borrow the Color Creator kind as OMKit does. No clash with our hooks; hooks static in flash rather than OMKit's run-time
+   writes; the renderer in C from OMKit's `editor.c`, compiled with OMKit's GCC and committed as assembly, in
+   `CADUCEUS.BIN`; the H / S / L bar on the OSD; the curve sampled on CPU 0.
+2. **Emulator tooling: not needed for the probe.** OM-Emu tests the GUI half; a host bench tests the renderer's
+   geometry. The `c3drun` port stays optional.
+3. **Probe g1**: a calibration picture on the wheel page, only with `OM5MOD/GPU.ON` on the card; without it, today's
+   CPU drawing exactly. Camera test by the owner (where the surface lands, entering and leaving, stock Color Creator).
+   Then g2 (the wheel with values) and g3 (tone curve, filter ring). Build plan in the note, §9.
 
-**Fallback, if step 1 says no-go:** make the CPU wheel look closer to OM's.
+**Fallback, if the probe fails on the camera:** make the CPU wheel look closer to OM's.
 - The card block gives the drawing code room now. The limit is OM's OSD command buffer, about 1,000 commands per
   repaint.
 - Options: filled colour sectors in the screen's palette, a ring as stacked spans instead of dots, the H / S / L bar
   from phase 2.
 - This needs no second CPU and no GPU, and OM-Emu shows the result.
 
-**Recommendation:** do step 1 now. Start phase 2 alongside it rather than waiting for it. Phase 2 does not depend on how
-the wheel is drawn.
-
 ### Phase 2: the v0.41 colour wheel and tone page controls (CPU drawing)
 
 Everything here is UI over values the OM-5 Mark II already has. The risk is in Picture Mode screen code, not the
 image path.
 
-1. **H / S / L bar** under the wheel: the selected colour's three values, drawn in `CADUCEUS.BIN`.
-2. **Key map as on the OM-3 v0.41:** INFO steps H → S → L, the front dial past the first colour gives "Sat. All", and
-   Delete stops stepping pages on the wheel. Hint "H/S/L INFO" in OM's guide style.
-3. **Tone page:** all five values in the top line. INFO order Sh / Hi → Mid → Blk / Wht, as on the OM-3.
-4. **"*" changed marks** on the profile name and rows, from the look defaults already in place.
+1. **H / S / L bar** under the wheel: **done 2026-11-29 (emulator only).** The selected colour's Hue, Saturation and
+   Lightness as "H+2 S+3 L-1", each with a −7..+7 slider; the field INFO is on framed. Drawn with OM's pen and font
+   in `CADUCEUS.BIN` (`cardblock/hslbar.s`), not with Sat. All or on Split toning. OM's font has no "±", so 0 reads
+   "H 0". No flash change. `run_page_graphics` checks it.
+2. **Key map as on the OM-3 v0.41: done 2026-11-28 (emulator only).** INFO steps H → S → L; the colour dial past the
+   first colour gives "Sat. All" (OM's own ring; the colour dial is the **rear** dial on this body, the front on the
+   OM-3), skipped on Hue and Lightness; Delete does nothing on the wheel; hint "H/S/L [INFO]". Test
+   `tests/run_wheel_keys.py`. **The tints have no key until phase 3**: stored tints still apply. Phase 2 should not
+   go to the camera without phase 3.
+3. **Tone page:** INFO order Sh / Hi → Mid → Blk / Wht, as on the OM-3: **done 2026-11-28 (emulator only)**; the
+   hint names the next page ("Mid", "Bl/Wh", "Sh/Hi"). **All five values in the top line: done 2026-11-29 (emulator
+   only).** "Bl Sh Mid Hi Wh" on the tone and RGB curves rows: OM's Sh and Hi label groups move into their slots
+   (or the Bl / Wh slots on that page, dial icons with them), and the two values off the page are drawn with OM's
+   own pictures and OM's grey palette map (`cardblock/toneline.s`, research/OM5II-TONE-TOP-LINE-2026-11-29.md).
+4. **"*" changed marks** on the profile name and rows: **done in part 2026-11-29 (emulator only).** A "*" at the
+   top right of each Color Profile row whose values differ from the slot's look (or from 0 without a look), and on
+   the mode row when any row does, as the OM-3's stock "COLOR*" (`cardblock/stars.s`). Drawn by the pages the card
+   block paints (wheel, Split toning, tone, RGB curves, Mix), whose paint context reaches the column. **Limitation:**
+   while the focus is on the mode row, a slider row (Shading, Sharpness, Contrast) or the WB row, OM paints the page
+   and the column without the marks; they come back when the focus returns to one of ours. Drawing them on every
+   column paint needs a wrapper on the column's paint method (about 20–30 bytes of always-loaded flash), and the
+   flash has no such room (sections 3, 9 and 10 are armed-only). A flash-free route (the card block storing a
+   wrapper into the column's vtable at run time, as OMKit does) is a store into the loaded image and waits for the
+   owner's decision. The WB row is marked since the later 2026-11-29 build (its shift against the look record's).
+   [Note](../research/OM5II-CHANGED-MARKS-2026-11-29.md), `tests/run_changed_marks.py`.
 
 Tests: new OM-Emu cases per key path, as `run_bw_tint.py` and `run_look_defaults.py` do. `check.py fast`, then `full`
 before the camera build.
 
 ### Phase 3: split toning on its own row, as on the OM-3
+
+**Step 3a done 2026-11-28 (emulator only):** the row under the wheel (OM's colour editor a second time), Shadows ↔
+Highlights by INFO, "Split [INFO]" hint, Picture Mode reopening on the wheel row, Midtone values cleared.
+[Note](../research/OM5II-SPLIT-TONE-ROW-2026-11-28.md). **Step 3b done:** strength 0–10 and Tone Balance (907 / 911 / 915). **Step 3c done:** the row's own icon, OM's
+value label hidden on the tint pages, "Split Tone [INFO]" hint in OM's hint font (emulator only).
 
 - **The row:** Split toning, under the colour wheel. INFO steps Shadows → Balance → Highlights. A bar shows the tint's
   colour. Hint "Split Tone INFO". On Balance only the bar shows, and the rear dial sets Tone Balance (−5..+5).
@@ -121,12 +143,17 @@ before the camera build.
 
 ### Phase 4: new image controls on the camera-proven R/G/B route
 
+[Scoping note (2026-11-28)](../research/OM5II-PHASE4-SCOPING-2026-11-28.md): flash room is nearly gone, so step 0 is
+moving armed-only UI code into `CADUCEUS.BIN`; then RGB curves, Sharpness, WB row, Color Mix.
+
 1. **RGB curves** row: five points per channel, −7..+7, into the R/G/B tables that tints and Black / White already
    write. It needs per-profile storage for 15 more values. Where they live is a research step: settings storage
    versus the card versus the heap.
 2. **Color Mix** row: needs its own hook. The OM-3 moves R, G and B toward their neighbours while greys stay grey.
    Its E148 site is not located yet. Static trace first.
-3. **WB Compensation row** in Picture Mode, on top of the existing per-profile WB.
+3. **WB Compensation row** in Picture Mode, on top of the existing per-profile WB. **Done 2026-11-28/29 (emulator
+   only):** OK or a dial opens OM's WB grid editor; the row's page shows the shift (a grid with OM's axes and a mark,
+   "B1 G2"). [Note](../research/OM5II-WB-COMP-ROW-2026-11-28.md).
 4. **Sharpness −5 (off) .. +2**, as on the OM-3.
 
 During parity these values are kept in the camera, per Color Profile. `LOOKS.BIN` stays version 1 until the

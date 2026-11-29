@@ -65,8 +65,8 @@ def main():
         ('persisted-name', good, True, 'delete', 1, 4, [selected(0), None, None]),
         # Delete below the Picture Mode row: the colour wheel takes it (axis), the other rows ignore it.
         ('other-rows', good, True, ('down delete ' * 5).strip(), 1, 4, [None] * 3),
-        ('row-return', good, True, 'down ' * 6 + 'delete', 1, 4, [selected(0), None, None]),
-        ('row-return-title', twins, True, 'delete ' + 'down ' * 6 + 'delete delete', 1, 2, [twin(0), None, None]),
+        ('row-return', good, True, 'down ' * 10 + 'delete', 1, 4, [selected(0), None, None]),
+        ('row-return-title', twins, True, 'delete ' + 'down ' * 10 + 'delete delete', 1, 2, [twin(0), None, None]),
         # Two films that differ only in name: the frame must change on each step (title repaint).
         ('title-redraw', twins, True, 'delete delete', 1, 2, [twin(1), None, None]),
         ('scp-name', good, True, 'delete ok wait:500 ok wait:500', 1, 4, [selected(0), None, None]),
@@ -90,14 +90,16 @@ def main():
                    POST=str(ROOT / 'tests/emulator_assert.mjs'), OM5_EXPECT=str(expected),
                    OM5_UNMOUNTED='0' if mounted else '1')
         if state is None:
-            # Leave the state handle unpublished and replace the section-10
-            # extension with its stock bytes to catch any premature branch.
-            ext = next(r for r in spec['ranges'] if r['name'] == 'ext10')
+            # Leave the state handle unpublished and replace the section-9 and
+            # section-10 extensions (armed-only code) with their stock bytes to
+            # catch any premature branch.
             base = int(spec['components']['0x100']['cpu_base'], 16)
-            start = int(ext['address'], 16) - base
-            end = start + ext['bytes']
             image = bytearray(main_image.read_bytes())
-            image[start:end] = (baseline / '0100.bin').read_bytes()[start:end]
+            stock_main = (baseline / '0100.bin').read_bytes()
+            for ext in (r for r in spec['ranges'] if r['name'] in ('ext9', 'ext10')):
+                start = int(ext['address'], 16) - base
+                end = start + ext['bytes']
+                image[start:end] = stock_main[start:end]
             without_looks_code.write_bytes(image)
             image_path, prefix, ready = without_looks_code, to_slot.removeprefix('s1 '), []
         else:

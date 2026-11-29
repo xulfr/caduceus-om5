@@ -55,33 +55,17 @@
 - **Fixes since (emulator only, not flashed):** Bl / Wh title images from OM's glyphs + OM's own ±n images + "Bl/Wh
   INFO" hint ([tone page note](research/OM5II-TONE-PAGE-2026-11-19.md)); live view: `gs_hook` makes each gamma-stage
   cache miss once after Black / White or tint tables change ([note](research/OM5II-LIVEVIEW-GAMMA-CACHE-2026-11-20.md)).
-- **Camera, 2026-11-19, package `7d611008…1c7f`** (the earlier `…8c7f` was a typo): boots and works. Split tone
-  works (live view and JPEG). Black / White: UI only, no effect in pictures. Colour grain: no grain at any level,
-  carousel order reversed. "All" on a tint axis changed a seemingly random colour. Black / White labels larger than
-  Sh / Hi. [Report](research/OM5II-V020DEV-CAMERA-2026-11-19.md).
-- **Fixes on `claude/wizardly-feynman-wejd65`** (dev package `4f7aeb6c…4636`, owner flash reported above):
-  - Black / White now go into the split-tone R/G/B delta tables (the route the camera showed working); the
-    brightness-curve hooks are removed. [Note](research/OM5II-BLACKS-WHITES-2026-11-18.md).
-  - That build kept tint axes on one colour. The current INFO group switch supersedes its INFO handling.
-  - Picture Mode stays open 30 s after the last key, dial or tap (9 stock timer arms + Caduceus's own re-arm;
-    `firmware/om5ii/pm_timeout.py`; OM-Emu `tap:X,Y` in tools/dev/sess.mjs).
-  - Black / White labelled Blk / Wht (superseded 2026-11-20 by Bl / Wh images).
-  - **Color Profile grain removed** (owner): it showed no grain on the camera; stock grain is monochrome-only.
-    Image-pipeline work continues on `claude/cp-grain-experiment`. [Note](research/OM5II-CP-GRAIN-2026-11-18.md).
-- Black / White on the tone page: INFO steps Hi/Sh → Black/White → Mid on Color Profile 1–3; −7..+7 per profile.
-  [Tone page internals](research/OM5II-TONE-PAGE-2026-11-19.md). Split tone: INFO enters Tint and trash cycles Shadow / Midtone /
-  Highlight Tint; one of 12 colours, strength 1..5. [Note](research/OM5II-SPLIT-TONE-2026-11-19.md).
+- **Camera, 2026-11-19, package `7d611008…1c7f`:** boots; split tone works; Black / White then UI only; no colour
+  grain. [Report](research/OM5II-V020DEV-CAMERA-2026-11-19.md).
+- **Fixes on `claude/wizardly-feynman-wejd65`** (dev package `4f7aeb6c…4636`): Black / White into the split-tone
+  R/G/B delta tables ([note](research/OM5II-BLACKS-WHITES-2026-11-18.md)); Picture Mode open 30 s after the last
+  input (`firmware/om5ii/pm_timeout.py`); Color Profile grain removed (owner; [note](research/OM5II-CP-GRAIN-2026-11-18.md)).
+- Tone page and old split tone (superseded by the parity work below): [tone page](research/OM5II-TONE-PAGE-2026-11-19.md),
+  [split tone](research/OM5II-SPLIT-TONE-2026-11-19.md).
 - At `c3bc45c` the linker leaves 15 bytes in ext2 before the WB gate, 16 in ext7, and 18 in ext8 before the WB helper.
   The build also uses the FF tails of sections 3 and 9. The 15 new descriptors are built in the heap at arming.
 - Clarity is blocked on the Soft Focus weight getter. Free space is nearly gone (see [the plan](docs/V0.2.0-PLAN.md)).
-- Ghidra: `python3 tools/ghidra/cache.py ensure` restores the analysed E148 1.1 project from the private cache
-  `xulfr/caduceus-ghidra-cache` in about 1 minute ([workflow](tools/ghidra/README.md#persistent-analysis-cache-use-this-first)). OM-Emu
-  `xulfr/om-emu` branch `fix/e148-ipi-stride` (`bdb3347`) and binutils 2.42 rebuild as in docs/OM5_PREALPHA.md.
-- Codex's Ghidra tooling and findings are merged from main
-  ([findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md)). The stock reset, init and custom-mode copy lists
-  include 907/911/915 (used by the removed Color Profile grain); all default to 0.
-- `firmware/om5ii` on this branch is no longer the alpha12 source. The original OM-5 builder's donor on this
-  branch is therefore not alpha12; use `main` for E144 work.
+- `firmware/om5ii` here is not the alpha12 source; use `main` for E144 work.
 
 ## Background arming and the card block (branch `ccr-568c4ae0-gogwt3`, 2026-11-27, emulator only)
 
@@ -96,6 +80,38 @@
   `patch.py` / `mkrelease.py` ship it. [Note](research/OM5II-CARD-BLOCK-2026-11-27.md).
 - **Tests:** `tests/run_boot_arm.py` 11/11, page graphics 11/11, mono filter pass (OM-Emu).
 
+## OM-3 parity (branch `ccr-5dce7df2-ncxvfm`, from `ccr-6992778b-4fybdu`; 2026-11-28/29, emulator only)
+
+Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMAP.md). Nothing here is camera-tested.
+
+- **Phase 1:** GPU wheel research says go, as a switchable probe g1 behind `OM5MOD/GPU.ON`; not built, waits for the
+  owner. [Note](research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md).
+- **Phase 2 (done):** wheel keys as v0.41 (`run_wheel_keys`); **H / S / L bar** under the wheel and the tone page's
+  **five values in one top line** (Bl Sh Mid Hi Wh, OM's groups moved, the two off-page values drawn with OM's own
+  pictures and grey palette map) ([note](research/OM5II-TONE-TOP-LINE-2026-11-29.md)); **"*" changed marks** in the
+  column (WB row too), drawn by our pages only: on the mode / slider rows' OM pages they are missing until the focus
+  returns. A column paint wrapper needs flash room there is none of, or a run-time store into the image's vtable
+  (OMKit's way; this project stopped such stores after the 8 Nov boot loop): **owner's decision**
+  ([note](research/OM5II-CHANGED-MARKS-2026-11-29.md)).
+- **Phase 3 (done):** Split toning row, strength 0–10, Tone Balance, own icon and hint; Midtone cleared.
+  [Note](research/OM5II-SPLIT-TONE-ROW-2026-11-28.md).
+- **Phase 4 (done):** RGB curves and Color Mix rows (engines in the card block), Sharpness −5..+2, WB Compensation
+  row (OK / dial open OM's grid editor; the row's page now previews the shift, "B1 G2").
+  [RGB storage](research/OM5II-RGB-CURVES-STORAGE-2026-11-28.md), [Sharpness / Mix trace](research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md),
+  [WB row](research/OM5II-WB-COMP-ROW-2026-11-28.md).
+- **2026-11-29 work is card block only** (`hslbar.s`, `toneline.s`, `stars.s`, `wbprev.s`); the flash image is
+  byte-identical to `ccr-6992778b-4fybdu`'s (`layout.ld` symbols and `.global fl_preset` only).
+- **Flash room:** none to speak of; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
+  goes to `CADUCEUS.BIN` behind pre-arm-safe stubs. The section-1 end raise would need a camera probe
+  ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
+- **Open:** column-wrapper decision (above); GPU probe g1 (owner); look compatibility (#4) needs the
+  owner's go-ahead for PRs / issues on caduceus-ep7; then the camera build for the whole parity set.
+- **Validation of `b247786` (emulator only):** strict build image-identical to the baseline; 65 host tests OK
+  (4 skipped: OM-3 checkout, stock paths); 16 emulator runners pass (changed marks 3/3, WB row 12/12, page
+  graphics 26/26, tone icons 27/27, wheel keys, RGB, Mix, Sharpness, B&W tint, profile rows / icons, mono filter,
+  look defaults, boot arm, emulator) except the pre-existing `run_ui_activity` `idle` (fails on `main` too: the
+  screen stays open past 17.5 s). Later WB "*" (`stars.s` only): changed marks 5/5 and the page runners re-run.
+
 ## Look defaults (merged, PR #14; emulator only)
 
 - Hold OK returns a look slot's values to the look, and the Reset OK Hold hint follows the look
@@ -108,8 +124,7 @@
    section 8 before checking readiness. The candidate keeps the unarmed gamma path in section 2 and the tone-view
    gate in section 7. The cause of the physical reset remains unconfirmed.
    [Comparison and boot evidence](research/OM5II-DEV0565-CAMERA-2026-11-20.md#startup-comparison-and-wheel-fix-2026-11-20-emulator-only).
-2. Wheel INFO now switches HSL ↔ Tint, preserving axis position. Trash cycles within the active group.
-   The hint names the destination group. Emulator only.
+2. Wheel keys: superseded 2026-11-28 by the OM-3 v0.41 key map (see above).
 3. Colour grain is shelved. The separate split-tone row is abandoned. Keep this work on
    `claude/wizardly-feynman-wejd65`. Main is the alpha12 donor for the original OM-5.
 
@@ -134,24 +149,11 @@
 
 ## Development
 
-- Read-only analysis tooling is on `codex/ghidra-analysis`, from tooling commit
-  `3803ff8`. [Setup and queries](tools/ghidra/README.md). The private saved project
-  is `generated/ghidra/projects/E148-1100.gpr`: full analysis took 637 seconds
-  including startup/fix/save; 50,430 functions after six follow-up callback seeds.
-  Space-map pointer hits now reserve target byte ranges, preserving ext5/ext10
-  tails; pointee extents and runtime ownership still need review.
-- [Ghidra findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md): gamma stage
-  `0x603e69ae`, RGB setter `0x603e6974`, luma LUT stage `0x603e863e` identified
-  statically. Stock reset/store-copy paths write IDs 907/911/915. Soft Focus flag
-  reader `0x6038d263` located; its weight getter remains unidentified.
-- [Static heap findings](research/OM5II-HEAP-ALLOCATOR-2026-11-18.md): E148
-  allocation `0x60023818`, free entry `0x6002384a`; the existing linker comment's
-  `0x6002385f` is an interior instruction. A pinned Ghidra import/xref smoke test
-  passed; full auto-analysis is complete, heap runtime validation remains pending.
-  Those allocator findings came from a read-only investigation.
-
-- Official E148 1.1 SHA-256 starts `9de5d77e`. Use GNU `mn10300-elf` tools and
-  OM-Emu `xulfr/om-emu` branch `fix/e148-ipi-stride`, commit
-  `bdb33470705b3be28db52cbe080c31d74db727d8`.
-- [AGENTS.md](AGENTS.md), [docs/INDEX.md](docs/INDEX.md), and [docs/TESTING.md](docs/TESTING.md).
-  The owner performs all camera updates.
+- Tools: GNU `mn10300-elf` binutils 2.42, OM-Emu `xulfr/om-emu` branch `fix/e148-ipi-stride` (`bdb3347`; runs on
+  node 24), the official E148 1.1 file (SHA-256 starts `9de5d77e`, `tools/fetch_stock.py E148`).
+- Ghidra: `python3 tools/ghidra/cache.py ensure` restores the analysed E148 project in under a minute
+  ([workflow](tools/ghidra/README.md)); cross-body questions go to the Atlas workbench (AGENTS.md).
+  [Ghidra findings](research/OM5II-GHIDRA-FINDINGS-2026-11-18.md), [heap](research/OM5II-HEAP-ALLOCATOR-2026-11-18.md);
+  the Soft Focus weight getter (Clarity) is still unidentified.
+- [AGENTS.md](AGENTS.md), [docs/INDEX.md](docs/INDEX.md), [docs/TESTING.md](docs/TESTING.md). The owner performs all
+  camera updates.
