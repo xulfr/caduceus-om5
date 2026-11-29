@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Caduceus for OM-5: make the SD-card update file from OM's official firmware.
 
-    python3 patch.py                 newest release for the OM-5 Mark II; downloads OM's firmware 1.1 if it is not here
+    python3 patch.py                 newest release for the OM-5 Mark II (not a -dev candidate); downloads OM's firmware 1.1 if it is not here
     python3 patch.py --stock FILE    use this copy of OLY_E_148_1100_0000_0000.BIN
     python3 patch.py --release NAME  another release from releases/
     python3 patch.py --out DIR       where to write (default: ./card)
@@ -90,7 +90,10 @@ def newest():
     def key(p):
         import re
         return [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', p.name)]
-    rels = sorted((p for p in (HERE / 'releases').iterdir() if (p / 'patch.json').is_file()), key=key)
+    # development candidates (v0.3.0-dev1 ...) are only made with --release NAME: the default stays the newest
+    # release proper, the last the owner reported working (tests/test_release.py)
+    rels = sorted((p for p in (HERE / 'releases').iterdir() if (p / 'patch.json').is_file() and '-dev' not in p.name),
+                  key=key)
     if not rels:
         raise Refuse('no release in releases/')
     return rels[-1].name
