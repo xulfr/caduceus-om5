@@ -136,18 +136,11 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   draw on the camera** (17/17 frames), at x 420..676, y 112..368; issues (up from Split toning, Color Creator's labels,
   size) fixed in dev4 (card block only, emulator-checked). [Report](research/OM5II-V030DEV1-CAMERA-2026-11-29.md).
 - Continue from [docs/NEXT-SESSION-2026-11-29.md](docs/NEXT-SESSION-2026-11-29.md).
-- **dev6 (packaged, card file only, not camera-tested):** RGB curves (channel's colour) and Color Mix (OM-3 circle,
-  spokes) on the GPU; `CADUCEUS.BIN` `f82f7d69…4b36`; `run_gpu_wheel` 41/41, RGB / Mix / page graphics / WB row pass.
-  [releases/v0.3.0-dev6](releases/v0.3.0-dev6/README.md).
-- **dev7 (packaged, card file only, not camera-tested):** Split toning on the GPU (OM-3 12-gon fading to white, tint
-  point, "Color" / "Tint"); `CADUCEUS.BIN` `d2543ade…0082`; `run_gpu_wheel` 47/47.
-  [releases/v0.3.0-dev7](releases/v0.3.0-dev7/README.md).
-- **dev8 (packaged, card file only, not camera-tested):** colour cells in the H / S / L strip and a new Split toning
-  strip (S / B / H); `CADUCEUS.BIN` `b0da637d…5b89`; `run_page_graphics` 26/26. Palette read and notes:
-  [research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md](research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md).
-- **dev9 (packaged, card file only, not camera-tested):** the WB Compensation grid on the GPU (OM's grid, the shift
-  framed); `CADUCEUS.BIN` `d0bdf822…d50c`; `run_gpu_wheel` 55/55, `run_wb_row` 12/12. Every Color Profile row with a
-  graphic is now drawn by the GPU when `GPU.TXT` is on. [releases/v0.3.0-dev9](releases/v0.3.0-dev9/README.md).
+- **dev6..dev9 (card file swaps, package `14bc6041…cbef`; not camera-tested):** dev6 RGB curves + Color Mix on the
+  GPU, dev7 Split toning on the GPU, dev8 colour-cell H / S / L strip + Split toning strip, dev9 WB Compensation grid on
+  the GPU (every Color Profile row with a graphic). dev9's `CADUCEUS.BIN` `d0bdf822…d50c` holds them all;
+  `run_gpu_wheel` 55/55, page graphics 26/26, RGB / Mix / WB rows pass.
+  [Note](research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md), releases/v0.3.0-dev6..dev9.
 - **dev10 (a reflash; resources only, not camera-tested):** graphic column icons for Split toning, RGB curves and
   Color Mix (`tools/mkcolicons.py`, swapped in place at the same packed size: record 0 has 3 bytes of room). Package
   `70f754df…15c6`, card block as dev9. `check.py full` passed (75 tests, 3 skips), page graphics 26/26, profile icons.
