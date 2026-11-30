@@ -29,4 +29,5 @@ Run `python patch.py --release v0.3.0-dev10` (it needs OM's firmware 1.1, which 
 - Strict build: the main program image is byte-identical to dev9's build; only the resource component changed.
 - OM-Emu (`bdb3347`): the three icons show in the column; `run_page_graphics` 26/26 (its Split toning icon check
   included), `run_profile_icons` passed; `tests/test_col_icons.py` passes.
-- `check.py full`: running at the time of writing; its result is recorded in HANDOVER.md.
+- `check.py full` passed (2026-11-30): 75 Python tests (3 skipped: two need the OM-3 checkout, one E144 paths),
+  strict build, the emulator suite, the build audit.
