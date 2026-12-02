@@ -15,6 +15,9 @@ FROM_REV = 0x0417               /* OM's grid editor going back to the WB screen 
 TO_PM = 0x0418
 ST_WBPM = 18                    /* P+18 (heap; free between CB_STATE 17 and CB_TAB 20): 1 while the grid editor runs
                                  * from Picture Mode. Not in the block: state stays out of loaded program memory */
+ST_WBRET = 19                   /* P+19 (dev12): 1 from MENU in that grid editor until Picture Mode has laid its
+                                 * column out again: hsl.s row_match then focuses the WB row, not the remembered one */
+EV_HOLD = 0xf802                /* OK held (OM's Reset OK Hold) */
 
 .section .text,"ax"
 
@@ -53,6 +56,12 @@ wr_no:
  * pages as before (pages_go), the WB row's included (2026-11-29; before, its page was hidden with pages_off). */
 .global wb_page
 wb_page:
+ call st_ptr,[],8                /* the column is laid out: row_match has used the WB return (dev12) */
+ cmp 0,a0
+ beq wp_gpu
+ clr d0
+ movbu d0,(ST_WBRET,a0)
+wp_gpu:
  call gpu_pages,[d2,d3,a2,a3],24 /* GPU probe: Color Creator's own page (labels) hidden (gpu.s) */
  jmp pages_go                    /* the WB row too: OM's tone view, its labels hidden (wbprev.s wb_labels), the
                                  * shift's preview in place of the curve (wb_preview) */
@@ -73,6 +82,20 @@ wb_act:
  mov (8,sp),a0
  clr d0                          /* Picture Mode runs: no grid editor of ours is open */
  movbu d0,(ST_WBPM,a0)
+ cmp EV_HOLD,d2                  /* dev12: OK held on the Picture Mode row of a Color Profile resets the whole */
+ bne wa_row                      /* profile (pmext.s cp_reset, OM's own cells included) */
+ call pm_rows,[],4
+ cmp 10,d0
+ bne wa_row
+ cmp 0,d1
+ bne wa_row
+ call rgb_prof,[],4
+ cmp 3,d0
+ bcc wa_row
+ call cp_reset,[d2,d3,a2,a3],40
+ mov TO_PM,d0                    /* Picture Mode again: OM lays the column and pages out with the new values */
+ ret [d2,d3,a2,a3],28
+wa_row:
  call wb_on_row,[],4
  cmp 0,d0
  beq wa_stock
@@ -123,6 +146,8 @@ wa_stock:
  movbu d1,(ST_WBPM,a0)
  cmp FROM_REV,d0
  bne wa_out
+ mov 1,d1                        /* back on the WB row (hsl.s row_match, dev12) */
+ movbu d1,(ST_WBRET,a0)
  mov TO_PM,d0
 wa_out:
  ret [d2,d3,a2,a3],28

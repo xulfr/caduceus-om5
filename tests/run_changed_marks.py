@@ -5,8 +5,8 @@
 
 A Color Profile row whose values differ from the slot's look (or from 0 without a look) gets a "*" at its top right,
 and the mode row gets one when any row does (firmware/om5ii/cardblock/stars.s). The marks are drawn by the pages the
-card block paints (wheel, Split toning, tone, RGB curves, Mix, the WB preview); on the mode and slider rows' own
-pages they are not drawn (the limitation is recorded in the roadmap). Each frame is checked for lit pixels where each shown row's
+card block paints (wheel, Split toning, tone, RGB curves, Mix, the WB preview) and, since dev12, after every paint of
+the column itself (hsl.s col_paint), so also on the mode and slider rows' own pages. Each frame is checked for lit pixels where each shown row's
 "*" goes. Emulator only: not a camera result.
 """
 import argparse
@@ -39,8 +39,14 @@ CASES = [
     # page 2 (Mix first): Sharpness +1 shows its "*" once the Mix page paints again
     ('page-2', False, CP1 + 'down ' * 7 + 'main+1 up up', {21: {2}}, True),
     # the WB row (slot 4 of page 2): its shift against 0, then against look 1's (3, -2); OM's grid editor changes it
-    ('wb-no-look', False, CP1 + WB + 'ok main+1 menu ' + WB, {20: set(), 32: {4}}, True),
-    ('wb-look', True, LOOK + WB + 'ok main+1 menu ' + WB, {21: set(), 33: {4}}, True),
+    # (dev12: MENU comes back on the WB row itself)
+    ('wb-no-look', False, CP1 + WB + 'ok main+1 menu', {20: set(), 23: {4}}, True),
+    ('wb-look', True, LOOK + WB + 'ok main+1 menu', {21: set(), 24: {4}}, True),
+    # dev12, the column's own paint (hsl.s col_paint): Shading +1 marked on OM's Shading page itself
+    ('om-page', False, CP1 + 'down ' * 6 + 'main+1', {18: {1}}, True),
+    # the carousel (mode row, OM's page): the mode row and the RGB row marked after an RGB curve change; Hold OK there
+    # resets the whole profile (pmext.s cp_reset) and Picture Mode comes back unmarked
+    ('carousel', False, CP1 + 'down ' * 4 + 'main+1 ' + 'up ' * 4 + 'hold:ok', {20: {0, 4}, 21: set()}, False),
 ]
 
 

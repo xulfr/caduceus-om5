@@ -28,6 +28,9 @@ cb_entries:
  .long gpu_item                  /* +72: gpu.s gv_item (item 5374 after OM's handler; cardblock/gpu.s) */
  .long gpu_init                  /* +76: gpu.s gv_init (boot.s cb_load, the block accepted) */
  .long gpu_tone                  /* +80: gpu.s gv_tone (item 5375 after OM's handler; cardblock/gpu.s) */
+ .long axis_text_b               /* +84: hsl.s paint_axis's title and hint (pmext.s; dev12, room in section 7) */
+ .long col_paint_b               /* +88: hsl.s col_paint, the left column's paint (pmext.s; dev12, "*" marks) */
+ .long def_more_b                /* +92: films.s def_hook's tail (pmext.s; dev12, the carousel's Reset hint) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends
@@ -307,7 +310,7 @@ gfx_tone:
  call wb_on_row,[],4               /* the WB row: the shift's preview in place of the curve (wbprev.s) */
  cmp 0,d0
  beq gt_curve
- call wb_preview,[d2,d3,a2,a3],40
+ call wb_preview,[d2,d3,a2,a3],48
  bra gt_done
 gt_curve:
  mov sp,a0                       /* the values at (8..52,sp), as gfx_curve reads them */

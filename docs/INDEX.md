@@ -10,6 +10,7 @@
 - [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)
 - [GPU probe g1: the colour wheel on the camera's graphics engine (2026-11-29, emulator only)](../research/OM5II-GPU-PROBE-G1-2026-11-29.md)
 - [GPU parity drawings dev6..dev9 (RGB, Mix, Split toning, WB) and colour-cell strips; the OSD palette (2026-11-29, emulator only)](../research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md)
+- [dev12: OM's WB grid pictures, the WB return, "*" on every column paint, the carousel's whole-profile reset, flash room (2026-12-02, emulator only)](../research/OM5II-DEV12-PROFILE-UI-2026-12-02.md)
 - [Keeping the GPU background on the slider rows (the dev10 flash), status line, `GPU.TXT` in releases; EVF switch open (2026-12-02, emulator only)](../research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md)
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
 

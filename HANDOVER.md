@@ -104,7 +104,7 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   [WB row](research/OM5II-WB-COMP-ROW-2026-11-28.md).
 - **2026-11-29 work is card block only** (`hslbar.s`, `toneline.s`, `stars.s`, `wbprev.s`); the flash image is
   byte-identical to `ccr-6992778b-4fybdu`'s (`layout.ld` symbols and `.global fl_preset` only).
-- **Flash room:** none to speak of; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
+- **Flash room:** section 7 has 142 bytes since dev12 (moved strings), the other pre-arm sections 0..7; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
   goes to `CADUCEUS.BIN` behind pre-arm-safe stubs. The section-1 end raise would need a camera probe
   ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
 - **Open:** look compatibility (#4): the owner says wait. Camera test of the whole parity set (GPU probe included)
@@ -145,6 +145,14 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   Color Mix → Shading and WB → Contrast (the GUI ending the Color Creator background); `GPU.TXT` 1 overlapped the
   CPU drawings; raising the EVF on the Color Profile pages drops to the shooting screen (stock behaviour unknown).
   [Note](research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md).
+- **Camera, 2026-12-02 (owner, dev11):** only the flash back to the carousel is left (accepted). Asked for: consistent
+  "*" marks (the carousel too), a whole-profile Hold OK reset on the carousel, OM's own WB grid in OM's place, MENU in
+  the grid back to the WB row, names for the rows.
+- **dev12 (a reflash; not camera-tested):** room in sections 7 / 2b (the colour page's title strings and `hl_reset`
+  moved), then `col_paint` (the column's paint method: "*" on every repaint), `def_hook`'s tail (the carousel's
+  Reset hint sees our rows), `row_match` (the WB return). Card block: `cp_reset` on OK held on the carousel, OM's WB
+  grid pictures at OM's places (GPU blank on that row), page titles, a Mix / WB "*" fix. Section 7 has 142 bytes
+  free. [Note](research/OM5II-DEV12-PROFILE-UI-2026-12-02.md), [releases/v0.3.0-dev12](releases/v0.3.0-dev12/README.md).
 - **dev11 (card files only, package as dev10; not camera-tested):** the release writes `GPU.TXT` = `2`; the status
   line only with `1`; `gpu_keep` (from `sharp_knob_b`) keeps the background on the Shading / Sharpness / Contrast
   rows (blank mode 11 / 12). The mode row still ends it (no hook, no flash room). `run_gpu_wheel` 60/60;

@@ -18,8 +18,8 @@ and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
   - the Split toning row (dev7): the two tint cells, the balance, the cursor and the axis published, modes 7 / 8, the
     OM-3's 12-gon (each colour fading to white at the centre), the tint point, "Color" / "Tint" on the bench, no CPU
     spokes in mode 8;
-  - the WB Compensation row (dev9, item 5375 too): the current WB mode's shift published, modes 9 / 10, the 15 x 15
-    grid with the shift's cell framed on the bench, the CPU preview's grid skipped in mode 10.
+  - the WB Compensation row (dev9, item 5375 too): the current WB mode's shift published; dev12: the blank mode
+    (11 / 12) and OM's own grid pictures drawn by the CPU with either switch.
 
   - the tone row (item 5375, which also serves RGB curves, Color Mix and WB): the CPU page's own 49 curve heights
     published, the GPU curve on the bench, the CPU curve skipped in mode 2;
@@ -192,45 +192,6 @@ def split_faults(png, shadow, highlight, cursor, axis, marks):
         light = sum(1 for yy in range(y0, y0 + 13) for xx in range(96, 160) if min(px(rows, xx, yy)) > 180)
         if light < 12:
             bad.append(f'label {name}: {light} light pixels at y {y0}..{y0 + 12}')
-    for (x, y), want in CORNERS.items():
-        if near(px(rows, x, y), want, 40) != marks:
-            bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
-    return bad
-
-
-def wb_colour(ab, gm):
-    """gpu_wheel.c wb_colour"""
-    def toward(a, b, t):
-        k = 256 if t >= 7 else (t * 73) >> 1
-        return a + (((b - a) * k) >> 8)
-    r = g = b = 112
-    if ab > 0:
-        r, g, b = toward(r, 240, ab), toward(g, 150, ab), toward(b, 30, ab)
-    elif ab < 0:
-        r, g, b = toward(r, 40, -ab), toward(g, 110, -ab), toward(b, 240, -ab)
-    if gm > 0:
-        r, g, b = toward(r, 50, gm), toward(g, 200, gm), toward(b, 70, gm)
-    elif gm < 0:
-        r, g, b = toward(r, 220, -gm), toward(g, 60, -gm), toward(b, 190, -gm)
-    return r, g, b
-
-
-def wb_faults(png, ab, gm, marks):
-    """gpu_wheel.c draw_wb: cells of 12 px from (38, 38), G up; the shift's cell framed in white."""
-    rows = frame(png)
-    bad = []
-    centre = lambda a_, g_: (38 + 12 * (a_ + 7) + 6, 218 - 12 * (g_ + 7) - 6)
-    for a_, g_ in ((-7, 7), (7, -7), (7, 7), (-7, -7), (2, -3), (3, -5)):   # off the centre cross
-        if (a_, g_) == (ab, gm):
-            continue
-        x, y = centre(a_, g_)
-        if not near(px(rows, x, y), wb_colour(a_, g_), 16):
-            bad.append(f'cell {a_:+d},{g_:+d} at ({x},{y}): {px(rows, x, y)}, want {wb_colour(a_, g_)}')
-    x, y = centre(ab, gm)
-    if not near(px(rows, x, y), WHITE, 40):
-        bad.append(f'the shift {ab:+d},{gm:+d}: no white dot at ({x},{y}): {px(rows, x, y)}')
-    if not any(near(px(rows, x - 7 + d, y), WHITE, 40) for d in (-1, 0, 1)):
-        bad.append(f'the shift {ab:+d},{gm:+d}: no white frame left of ({x},{y}): {px(rows, x - 7, y)}')
     for (x, y), want in CORNERS.items():
         if near(px(rows, x, y), want, 40) != marks:
             bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
@@ -422,19 +383,31 @@ def main():
           [f'mode {sh[1]}, values {sh[4]:#x} (want 0xe000, Green strength -2), cursor {sh[7]:#x} (want 2)'])
     check('mix-alone-bench', mix_faults(out / 'bench.png', 0xe000, 1, False))
 
-    # the WB Compensation row (dev9): OM's grid editor from the row, A-B -1 and G-M +2, MENU back to Picture Mode and
-    # down to the row again (run_wb_row's 'preview'); the GPU grid, then alone without the CPU preview's grid
-    wb_keys = OPEN + 'down ' * 9 + 'ok main+1 main+1 sub+1 menu ' + 'down ' * 9
-    for name, card, mode, marks in (('wb1', '1', 9, True), ('wb2', '2', 10, False)):
-        st, f, out = session(a, cards[card], name, wb_keys, bench=True, watch=made['symbols']['wp_tick'])
+    # the WB Compensation row: OM's grid editor from the row, A-B -1 and G-M +2, MENU back on the row (dev12). dev12:
+    # the shift is still published, but in the blank mode (11 / 12; the renderer only clears its surface) and the CPU
+    # draws OM's own grid pictures (wbprev.s wp_img) with either switch. MENU lays the column out with the WB row
+    # already focused, so OM sends no item call and nothing is published until the focus moves (mode 0: the GUI orders
+    # no GPU drawing, the CPU grid shows); up / down publishes the edited shift
+    wb_keys = OPEN + 'down ' * 9 + 'ok main+1 main+1 sub+1 menu up down'
+    for name, card, mode in (('wb1', '1', 11), ('wb2', '2', 12)):
+        st, f, out = session(a, cards[card], name, wb_keys, bench=True, watch=made['symbols']['wp_img'])
         sh = st['sh']
         check(name + '-published', [] if sh[0] == MAGIC and sh[1] == mode and sh[4] == 0x906 else
               [f'mode {sh[1]} (want {mode}), values {sh[4]:#x} (want 0x906: A-B -1, G-M +2)'])
-        check(name + '-cpu-grid', [] if (st['watched'] > 0) == marks else
-              [f'the CPU preview grid drew {st["watched"]} ticks with GPU.TXT {card}'])
+        check(name + '-cpu-grid', [] if st['watched'] > 0 else [f'OM\'s grid pictures not drawn with GPU.TXT {card}'])
         b = st.get('bench', {})
-        check(name + '-bench', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 else [f'bench {b}'])
-        check(name + '-picture', wb_faults(out / 'bench.png', -1, 2, marks))
+        blank = frame(out / 'bench.png') if (out / 'bench.png').exists() else None
+        # GPU.TXT 1 keeps its calibration marks (corners, white edge); otherwise the surface is empty
+        marks = card == '1'
+        inner = [r[24 * 4:232 * 4] for r in blank[24:232]] if blank else None
+        bad = [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 and blank else [f'bench {b}']
+        stray = [] if inner is None else [(x + 24, y + 24) for y, r in enumerate(inner) for x in range(len(r) // 4)
+                                          if any(r[4 * x:4 * x + 4]) and r[4 * x:4 * x + 3] != b'\xff\xff\xff']
+        bad += [] if not stray else [f'drawn inside the marks at {stray[:3]}']   # the probe's white centre cross only
+        bad += [] if not blank or marks or not any(any(r) for r in blank) else ['the surface is not blank']
+        bad += [] if not blank or not marks or all(near(px(blank, x, y), w, 40) for (x, y), w in CORNERS.items()) else \
+            ['no calibration marks with GPU.TXT 1']
+        check(name + '-bench', bad)
 
     # leaving: wheel, Split toning, tone, RGB curves, Color Mix, then the next row: the drawing ends there
     st, f, out = session(a, cards['1'], 'tone-leave', OPEN + 'down ' * 6)

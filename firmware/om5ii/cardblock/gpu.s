@@ -799,7 +799,8 @@ gt_off:
  add 44,sp
  bra gu_off
 /* The WB Compensation row (dev9): SH_VALS = A-B + 7 | G-M + 7 << 8 of the current WB mode's shift (wbprev.s
- * wb_shift, as the CPU preview), modes 9 / 10 */
+ * wb_shift, as the CPU preview). dev9..dev11 published modes 9 / 10 (the renderer's grid); dev12 the blank mode,
+ * the background kept on, so the page shows OM's own grid pictures where OM's editor has them. */
 gt_wb:
  call wb_shift,[d2,d3],16
  add 7,d0
@@ -814,7 +815,7 @@ gt_wb:
  clr d0
  mov d0,(SH_CUR,a2)
  mov (SH_WANT,a2),d0
- add 8,d0
+ add GP_BLANK,d0                 /* dev12: blank (11 / 12); the CPU draws OM's own grid pictures (wbprev.s) */
  mov d0,(SH_MODE,a2)
  mov (SH_SEQ,a2),d0
  inc d0

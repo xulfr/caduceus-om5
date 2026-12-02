@@ -48,6 +48,7 @@ SECTIONS {
  .cp_rows_ptr 0x60e376c5 : { *(.cp_rows_ptr) }
  .cp_rows_count 0x60e376ca : { *(.cp_rows_count) }
  .row_match_hook 0x60e377ed : { *(.row_match_hook) }
+ .col_paint_ptr 0x610c53e0 : { *(.col_paint_ptr) }
  .col_icon_ptr 0x611b7bec : { *(.col_icon_ptr) }
  .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
  .pm_act_ptr 0x61234410 : { *(.pm_act_ptr) }
@@ -71,6 +72,7 @@ stock_delete_action = 0x60ed6476;
 stock_container = 0x60e3ca0a;
 row_match_back = 0x60e377f2;    /* column builder: movhu d1,(94,a0), the remembered row */
 row_match_skip = 0x60e377f5;
+col_paint_stock = 0x60d47232;   /* the left column's paint method (vtable 0x610c5340 + 0xa0): a0 the column, a1 the context; calls */
 col_icon_stock = 0x60e4a3e0;    /* Picture Mode column: item 5374's row (image from the record's +28) */
 col_icon_set = 0x60e417b8;
 col_icon_tone = 0x60e4a41a;     /* Picture Mode column: item 5375's row (the tone-shape icon) */      /* column: d0 = the row's image slot, a1 = descriptor, a0 = panel */

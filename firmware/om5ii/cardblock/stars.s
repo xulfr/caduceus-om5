@@ -130,6 +130,7 @@ cs_out:
 
 /* d0 = row (list index), d1 = profile p -> d0 = 1 when the row's values are not the look's (or 0).
  * Frame: (4,sp) p, (8,sp) row. call row_changed,[d2,d3,a2,a3],28 */
+.global row_changed
 row_changed:
  mov d1,(4,sp)
  mov d0,(8,sp)
@@ -265,6 +266,7 @@ rc_mix:
  bne rc_no
  and 0xffffff,d0
  bne rc_yes
+ bra rc_no                       /* dev12: an unchanged mix fell through into the WB check */
 rc_wb:                           /* the current WB mode's A-B / G-M against the look's (wb_look) */
  mov d1,d0
  call wb_look,[d2,d3,a2],24
@@ -291,6 +293,7 @@ FL_N = 65
 FL_REC0 = 152 + 32              /* FL_BANK + FL_HDR: the first record; FL_REC bytes each */
 FL_REC = 80
 FL_TAG = 0x464c
+.global wb_look
 wb_look:
  mov d0,(4,sp)
  call st_ptr,[],8

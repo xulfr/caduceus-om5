@@ -428,6 +428,7 @@ rli_out:
  * call rgb_text,[d2,d3,a2,a3],48 */
 .global rgb_text
 rgb_text:
+ call pg_name,[d2,d3,a2,a3],24     /* the row's title, top right (v0.3.0-dev12) */
  call wb_on_row,[],4               /* the WB row: only the column's marks (wb_preview drew the page) */
  cmp 0,d0
  beq rt_go
@@ -475,6 +476,58 @@ rt_titles:
  call tx_draw,[d2,d3,a2,a3],44
 rt_out:
  ret [d2,d3,a2,a3],48
+/* The row's title at the top right, where the wheel page shows "Saturation" (hsl.s paint_axis: tx_draw, y 16, a box
+ * 199 wide, centred about x 602 in OM-Emu; here 300 wide about the same centre: "WB Compensation" is wider): "Tone Curve", "RGB Curves", "Color Mix" or "WB Compensation" on Color
+ * Profile 1..3 (owner, 2026-12-02: some rows had no name anywhere). a2 = the paint context.
+ * call pg_name,[d2,d3,a2,a3],24 */
+NAME_X = 452
+NAME_Y = 16
+NAME_W = 300
+NAME_WB_X = 466
+pg_name:
+ call rgb_prof,[],4
+ cmp 3,d0
+ bcc pn_out
+ call wb_on_row,[],4
+ cmp 0,d0
+ beq pn_rgb
+ mov name_wb1,a1                 /* OM's text call cuts a line at about 208 px: two parts */
+ mov NAME_WB_X,d0
+ mov NAME_Y,d1
+ mov 40,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ mov name_wb2,a1
+ mov NAME_WB_X+40,d0
+ mov NAME_Y,d1
+ mov 208,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ bra pn_out
+pn_rgb:
+ call rgb_row,[],4
+ mov name_tone,a1
+ cmp 1,d0
+ bcs pn_draw
+ mov name_rgb,a1
+ beq pn_draw
+ mov name_mix,a1
+pn_draw:
+ mov NAME_X,d0
+ mov NAME_Y,d1
+ mov NAME_W,d2
+ call tx_draw,[d2,d3,a2,a3],44
+pn_out:
+ ret [d2,d3,a2,a3],24
+.balign 2
+name_tone:
+ .short 'T','o','n','e',' ','C','u','r','v','e',0
+name_rgb:
+ .short 'R','G','B',' ','C','u','r','v','e','s',0
+name_mix:
+ .short 'C','o','l','o','r',' ','M','i','x',0
+name_wb1:
+ .short 'W','B',0
+name_wb2:
+ .short 'C','o','m','p','e','n','s','a','t','i','o','n',0
 .balign 2
 text_str:
  .short 'S','t','r',0

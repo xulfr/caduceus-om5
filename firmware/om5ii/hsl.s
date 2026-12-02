@@ -91,6 +91,8 @@ ST_MAGIC_VALUE = 0x55444143
  .byte CP_ROWS
 .section .row_match_hook,"ax"
  jmp row_match
+.section .col_paint_ptr,"a"
+ .long col_paint                 /* the left column's paint method (vtable 0x610c5340 + 0xa0), was 0x60d47232 */
 .section .col_icon_ptr,"a"
  .long col_icon                  /* column handler table 0x611b7b28, item 5374's slot (24) */
 .section .col_icon2_ptr,"a"
@@ -389,31 +391,13 @@ paint_hint_img:
  call label_img,[d2,a2],12
 paint_title:
  mov a2,(4,sp)
- mov a3,a2                       /* tx_draw's context */
- mov text_saturation,a1
- mov d3,d2
-label_skip:
- cmp 0,d2
- beq paint_axis_name
-label_skip_ch:
- movhu (a1),d0
- add 2,a1
- cmp 0,d0
- bne label_skip_ch
- add -1,d2
- bra label_skip
-paint_axis_name:
- mov (16,sp),d0
- mov 16,d1
- mov 199,d2
- call tx_draw,[d2,d3,a2,a3],44
- cmp 3,d3                        /* Split toning: IMG_SPLIT_HINT is the whole hint */
- bcc paint_hint
- mov text_hsl,a1                 /* the hint: "H/S/L" [INFO] */
- mov 290,d0
- mov 426,d1
- mov 68,d2
- call tx_draw,[d2,d3,a2,a3],44
+ mov a3,a2                       /* the title and the "H/S/L" hint: in the card block since dev12 (pmext.s */
+ mov (16,sp),d0                  /* axis_text_b; room in section 7) */
+ mov 84,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq paint_hint
+ calls (a1)
 paint_hint:
  call paint_strength,[d2,d3,a2,a3],24
  mov a3,a0
@@ -425,24 +409,29 @@ paint_done:
  add 20,sp
  ret [d2,d3,a2,a3],16
 
-.balign 2
-text_hsl:
- .short 'H','/','S','/','L',0
 .balign 4
 text_style:
  .long 10,15,15
  .byte 1,1
  .short 0,0,0,0,0
-text_saturation:
- .short 'S','a','t','u','r','a','t','i','o','n',0
-text_hue:
- .short 'H','u','e',0
-text_lightness:
- .short 'L','i','g','h','t','n','e','s','s',0
- .short 'S','h','a','d','o','w',' ','T','i','n','t',0
- .short 'M','i','d','t','o','n','e',' ','T','i','n','t',0
- .short 'H','i','g','h','l','i','g','h','t',' ','T','i','n','t',0
- .short 'B','a','l','a','n','c','e',0
+/* text_hsl and the axis names ("Saturation" .. "Balance") moved to the card block (pmext.s, dev12) */
+
+/* The left column's paint (dev12; entered by calls, a0 = the column, a1 = the paint context): OM's paint, then the
+ * card block's col_paint_b (pmext.s), which draws the "*" marks in Picture Mode on every repaint, the rows whose
+ * pages OM paints included. Without the block: OM's paint only. */
+col_paint:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp
+ mov a1,a2
+ calls col_paint_stock
+ mov 88,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq cpn_out
+ mov a2,a0
+ calls (a1)
+cpn_out:
+ ret [d2,d3,a2,a3],24
 
 .section .ext6,"ax"
 read_hook:
@@ -2952,6 +2941,8 @@ wc_out:
  * Highlight tint on the Split toning row (tint_read / tint_write, unchanged). */
 CP_ROWS = 10
 SPLIT_ROW = 2                    /* the list index of the Split toning row */
+WB_ROW_I = 9                     /* the list index of the WB Compensation row (card block wbrow.s WB_ROW) */
+ST_WBRET = 19                    /* P+19: card block wbrow.s */
 RGB_ROW = 4                      /* the list index of the RGB curves row (the tone editor a second time) */
 MIX_ROW = 5                      /* the list index of the Color Mix row (the tone editor a third time) */
 WB_ROW = 9                       /* the list index of the WB Compensation row (the tone editor a fourth time; card block wbrow.s) */
@@ -3044,6 +3035,15 @@ pr_done:
  * row above it does. Replaces cmp d0,d2; bne 0x60e377f5; mov (16,sp),a0 at
  * 0x60e377ed (d0 remembered item, d2 this row's item, d1 its index). */
 row_match:
+ cmp WB_ROW_I,d1                 /* dev12: back from OM's WB grid editor (MENU), the WB row takes the place */
+ bne rm_item                     /* (card block wbrow.s sets P+19, wb_page clears it after the layout) */
+ mov d0,d3                       /* d3 is free here: the loop sets it again (0x60e377aa) */
+ mov ST_WBRET,d0
+ call st_getb,[],12
+ cmp 0,d0
+ bne rm_yes                      /* d0 is not read past rm_yes */
+ mov d3,d0
+rm_item:
  cmp d0,d2
  bne rm_no
  cmp SPLIT_ROW,d1
