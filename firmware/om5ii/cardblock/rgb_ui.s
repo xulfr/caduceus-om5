@@ -754,6 +754,7 @@ ws_box:
  * bar's left end (the "-" mark dims there). Back at sharp_knob_back with a0 = (8,sp). */
 .global sharp_knob_b
 sharp_knob_b:
+ call gpu_keep,[d2,d3,a2,a3],24  /* GPU: keep the Color Creator background on this row (gpu.s; v0.3.0-dev11) */
  mov (12,sp),a0
  movhu (a0),d0
  cmp 7,d0                        /* Sharpness */

@@ -24,8 +24,11 @@ and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
   - the tone row (item 5375, which also serves RGB curves, Color Mix and WB): the CPU page's own 49 curve heights
     published, the GPU curve on the bench, the CPU curve skipped in mode 2;
   - the RGB curves row (dev6): mode 3 / 4, the channel in SH_CUR, the curve in the channel's colour on the bench;
-  - the Color Mix row (dev6): the profile's mix cell published, modes 5 / 6, the circle and handles on the bench; the
-    drawing ends on the row after Color Mix.
+  - the Color Mix row (dev6): the profile's mix cell published, modes 5 / 6, the circle and handles on the bench;
+  - the slider rows (dev11): Shading, Sharpness and Contrast keep the background on with the blank mode (11 / 12), so
+    moving between them and a GPU row neither ends nor restarts it; the bench draws an empty surface; the mode row
+    still ends it;
+  - the status line (dev11): drawn with GPU.TXT 1 only.
 
 Not a camera test: the frame is a software stand-in's, and where the camera's surface lands on screen is open.
 """
@@ -439,8 +442,36 @@ def main():
     on = ['FMT_UNMODELLED' in ln for ln in lines]
     # (the row after Color Mix is not item 5375: the GUI ends the drawing itself, as on OM's mode row, and SH_MODE keeps
     # Mix's 5 until the next 5374 / 5375 row; nothing is ordered meanwhile)
-    check('mix-leave', [] if on == [True, True, True, True, True, False] else
-          [f'background on per row (wheel, Split toning, tone, RGB, Mix, next): {on}, mode {st["sh"][1]}'])
+    # (dev11: the row after Color Mix is Shading, a slider row: gpu_keep keeps the background on there with the blank
+    # mode, so the GUI does not end it; camera, dev10: the screen flashed on this move)
+    check('mix-leave-kept', [] if on == [True] * 6 and st['sh'][1] == 11 and st['start'] == 1 else
+          [f'background on per row (wheel, Split toning, tone, RGB, Mix, Shading): {on}, mode {st["sh"][1]} (want 11), '
+           f'START {st["start"]} (want 1)'])
+
+    # the slider rows (dev11): down to WB, up to Contrast, Sharpness, Shading, Color Mix: the background stays on
+    # throughout (one START), Contrast's page is the blank mode, and the bench draws an empty (cleared) surface
+    st, f, out = session(a, cards['2'], 'slider-keep', OPEN + 'down ' * 9 + 'up', bench=True)
+    lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith(('down:', 'up:'))]
+    on = ['FMT_UNMODELLED' in ln for ln in lines]
+    check('wb-up-kept', [] if on == [True] * 10 and st['start'] == 1 and st['sh'][1] == 12 else
+          [f'background on per row (wheel .. WB, then up to Contrast): {on}, START {st["start"]}, mode {st["sh"][1]} '
+           '(want 12)'])
+    b = st.get('bench', {})
+    blank = frame(out / 'bench.png') if (out / 'bench.png').exists() else None
+    check('blank-bench', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 and blank and
+          not any(any(r) for r in blank) else [f'bench {b}, surface empty: {blank is not None and not any(any(r) for r in blank)}'])
+    # the mode row has no hook in its item handler (0x60e4a60d): the background still ends there and starts again
+    st, f, out = session(a, cards['2'], 'mode-row', OPEN + 'down ' * 10 + 'up')
+    lines = [ln for ln in (out / 'session.log').read_text().splitlines() if ln.startswith(('down:', 'up:'))]
+    on = ['FMT_UNMODELLED' in ln for ln in lines]
+    check('mode-row-ends', [] if on == [True] * 9 + [False, True] and st['start'] == 2 else
+          [f'background on per row (wheel .. WB, mode row, WB): {on}, START {st["start"]}'])
+
+    # the status line (dev11): only with GPU.TXT 1 (and after a failed fingerprint), not in normal use ('2')
+    shows = made['symbols']['gs_show']
+    for name, card, want in (('status1', '1', True), ('status2', '2', False)):
+        st, f, out = session(a, cards[card], name, OPEN + 'down main+1', watch=shows)
+        check(name, [] if (st['watched'] > 0) == want else [f'the status line drawn {st["watched"]} times with GPU.TXT {card}'])
 
     if faults:
         sys.exit('GPU probe g1 checks failed')

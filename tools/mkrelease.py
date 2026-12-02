@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Make releases/NAME from a strict build (tools/oly_patch.py --decoded) and the stock update file.
 
-    python3 tools/mkrelease.py NAME BUILD_DIR STOCK.BIN [--camera-tested]
+    python3 tools/mkrelease.py NAME BUILD_DIR STOCK.BIN [--camera-tested] [--gpu=1|2]
+
+--gpu: patch.py also writes OM5MOD/GPU.TXT with that switch (2: the GPU drawings alone, 1: diagnostic, under the CPU
+drawings, with calibration marks and the status line; research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md).
 
 The release patch holds only what this project writes: the changed byte runs of the expanded main program, the
 resource-ID aliases, and the hashes patch.py checks. patch.py needs no assembler to apply it."""
@@ -74,6 +77,11 @@ def main():
     import mkcardblock
     mkcardblock.build(build, out / 'CADUCEUS.BIN')
     release['card_block'] = {'file': 'OM5MOD/CADUCEUS.BIN', 'sha256': sha256((out / 'CADUCEUS.BIN').read_bytes())}
+    gpu = [o[6:] for o in sys.argv if o.startswith('--gpu=')]
+    if gpu:
+        if gpu[0] not in ('1', '2'):
+            sys.exit('--gpu takes 1 or 2')
+        release['gpu_switch'] = {'file': 'OM5MOD/GPU.TXT', 'text': gpu[0]}
     (out / 'patch.json').write_text(json.dumps(release, indent=1) + '\n')
     print(f'{out}/patch.json: {len(edits)} runs, {sum(len(e["bytes"]) // 2 for e in edits)} bytes, package {release["package"]["sha256"]}')
 

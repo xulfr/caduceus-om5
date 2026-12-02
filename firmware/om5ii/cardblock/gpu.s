@@ -14,7 +14,7 @@
  *   13 gpu_item / gpu_tone calls, 14 those that ordered the drawing,
  *   16..28 the tone curve: its height 0..192 at 49 columns (gfx_curve, the CPU curve's own), a byte each.
  * Modes: 1 / 2 the wheel (with the calibration marks / alone), 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
- * 7 / 8 Split toning, 9 / 10 WB Compensation. */
+ * 7 / 8 Split toning, 9 / 10 WB Compensation, 11 / 12 blank (gpu_keep: the slider rows). */
 .section .text,"ax"
 GPU_MAGIC = 0x31555047
 SH_MAGIC = 0
@@ -265,15 +265,35 @@ gi_diag:
  mov d0,(a0)
  ret [],4
 
-/* ---- Diagnostic build: a status line at the top of the wheel page (gfx.s gfx_wheel, a2 = the paint context, the
- * pen saved), every time, so a photo shows where the GPU path stops: "i.. M.. m.. o.. r.. d.. f..":
+/* ---- Diagnostics: a status line at the top of the wheel page (gfx.s gfx_wheel, a2 = the paint context, the
+ * pen saved), with GPU.TXT 1 or a failed fingerprint only, so a photo shows where the GPU path stops: "i.. M.. m.. o.. r.. d.. f..":
  *   i gpu_init's step (-- never ran this power-on; 01 started; 1n fingerprint n differed; 20 neither GPU.TXT nor GPU.ON opened;
  *     30 on from GPU.TXT, 31 from GPU.ON); M magic present (1) or not (0); m the mode now;
  *   o drawing orders the GUI task gave; r Color Creator renderer calls on CPU 1; d frames drawn; f frames failed.
  * Two hex digits each (the low byte). gs_field keeps a0, a2 and d1. Frame: (8..65,sp) the text.
  * call gpu_status,[d2,d3,a2,a3],88 */
 .global gpu_status
-gpu_status:
+gpu_status:                      /* shown only with GPU.TXT 1 (the diagnostic mode) or a fingerprint that differed
+                                  * (v0.3.0-dev11: the owner asked for a clean page in normal use) */
+ mov gpu_diag_u,a0
+ mov (a0),d1
+ cmp GI_TAG,d1
+ bne gs_skip
+ movbu (4,a0),d0                 /* gpu_init's step (the record's low byte) */
+ add -GI_PRINT,d0
+ cmp 16,d0
+ bcs gs_show
+ mov gpu_sh_u,a0
+ mov (SH_MAGIC,a0),d0
+ cmp GPU_MAGIC,d0
+ bne gs_skip
+ mov (SH_WANT,a0),d0
+ cmp 1,d0
+ beq gs_show
+gs_skip:
+ ret [d2,d3,a2,a3],88
+.global gs_show
+gs_show:
  mov sp,a3                       /* the text at (8,sp); gs_field writes each field's space first, at (6,sp) for */
  add 6,a3                        /* the first: (0..3,sp) holds the return address of every call made here */
  mov 0x69,d0                     /* i: the step, or "--" */
@@ -355,10 +375,78 @@ gh_digit:
  add 0x30,d0
  ret [],4
 
+/* ---- CPU 0, the GUI task: keep the Color Creator background on the slider rows (v0.3.0-dev11).
+ * Camera, v0.3.0-dev10: the screen flashed when the focus left a GPU row for a slider row (Color Mix down to Shading,
+ * WB up to Contrast), not the other way. OM-Emu (2026-12-02): those are the moves where the GUI ends the background
+ * (0x10309 at 0x608de7c7); entering a GPU row starts it (no flash). The item dispatcher (0x60e49c00..) clears the
+ * panel's background block (+4278, 14 bytes) before the row's item handler and publishes it afterwards (0x60e49ea6,
+ * data 278; +17 in data 277 at +16); the GUI ends the drawing when the published block is clear. A write after that
+ * (pages_hook) only gives an end and a new start. So the slider rows' handler (0x60e4a94a, items 5376 / 7 / 8, the
+ * Shading, Sharpness and Contrast rows) sets the block here, from its knob code (rgb_ui.s sharp_knob_b, hsl.s
+ * sharp_knob; it runs on all three rows), with the blank mode (the switch's 1 / 2 + 10: the renderer only clears the
+ * surface). The mode row's handler (0x60e4a60d) has no hook: the background still ends and starts there.
+ * Only with the probe on, a Color Profile (1..3) and the focused row a slider row (GP_ROWS clear).
+ * call gpu_keep,[d2,d3,a2,a3],24 */
+GP_ROWS = 0x23f                 /* hsl.s cp_rows: the rows not kept here (mode row, wheel, Split toning, tone, RGB, Mix,
+                                 * WB) */
+GP_BLANK = 10
+.global gpu_keep
+gpu_keep:
+ mov gpu_sh_u,a0
+ mov (SH_MAGIC,a0),d0
+ cmp GPU_MAGIC,d0
+ bne gk_out
+ mov 111,d0                      /* a Color Profile (1..3)? */
+ call stock_get,[],4
+ add -54,d0
+ cmp 3,d0
+ bcc gk_out
+ mov (scr_obj),a0                /* the panel and its focused list index (as wbrow.s wb_on_row) */
+ cmp 0,a0
+ beq gk_out
+ mov (4,a0),a2
+ cmp 0,a2
+ beq gk_out
+ mov (4440,a2),a0
+ cmp 0,a0
+ beq gk_out
+ mov (a0),a1
+ mov (4,a1),a1
+ calls (a1)
+ exthu d0
+ cmp 16,d0
+ bcc gk_out
+ mov GP_ROWS,d1
+ lsr d0,d1
+ btst 1,d1
+ bne gk_out
+ mov gpu_sh_u,a0
+ mov (SH_SEQ,a0),d0              /* publish the blank mode: odd while written */
+ inc d0
+ mov d0,(SH_SEQ,a0)
+ mov (SH_WANT,a0),d0
+ add GP_BLANK,d0
+ mov d0,(SH_MODE,a0)
+ mov (SH_SEQ,a0),d0
+ inc d0
+ mov d0,(SH_SEQ,a0)
+ mov a2,a1                       /* the panel's background, as gu_order */
+ add 4278,a1
+ clr d0
+ movbu d0,(8,a1)
+ movbu d0,(9,a1)
+ mov 0xfff8,d0
+ movhu d0,(10,a1)
+ mov 1,d0
+ movbu d0,(12,a1)
+ movbu d0,(17,a2)
+gk_out:
+ ret [d2,d3,a2,a3],24
+
 /* ---- CPU 0, the GUI task: pages_hook, armed, after OM's layout (wbrow.s wb_page), a3 = the direct screen's
  * controller. With the Color Creator background on, OM also shows the direct screen's child 6, Color Creator's own
  * page: its "Color" / "Vivid" dial labels over our top line (camera, v0.3.0-dev3; OM-Emu: child 6 visible only
- * then). While our GPU mode is on (1..10), hide it with OM's own calls (child_get, set_visible); OM shows it again
+ * then). While our GPU mode is on (1..12), hide it with OM's own calls (child_get, set_visible); OM shows it again
  * for the stock Color Creator item, where gv_cc sets mode 0. call gpu_pages,[d2,d3,a2,a3],24 */
 .global gpu_pages
 gpu_pages:
@@ -368,7 +456,7 @@ gpu_pages:
  bne gp_out
  mov (SH_MODE,a0),d0
  add -1,d0
- cmp 10,d0
+ cmp 12,d0
  bcc gp_out
  mov a3,a0
  mov 6,d0

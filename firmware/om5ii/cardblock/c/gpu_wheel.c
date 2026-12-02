@@ -34,7 +34,9 @@ typedef unsigned char u8;
 #define SH_ADDR 0xa3710040u
 #define SH_MAGIC 0
 #define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
-                                             * 7 / 8 Split toning, 9 / 10 WB Compensation (with marks / alone) */
+                                             * 7 / 8 Split toning, 9 / 10 WB Compensation, 11 / 12 blank: a Color
+                                             * Profile row with no drawing, kept on so the GUI does not end the
+                                             * background there (with marks / alone) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
 #define SH_CUR 7                            /* the selected colour 0..11, 255 all, 254 none | the axis << 16 */
@@ -673,7 +675,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 10)              /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 12)              /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -714,7 +716,9 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 9) {
+    if (mode >= 11) {
+        /* blank: the cleared surface only */
+    } else if (mode >= 9) {
         draw_wb(&p, vals[0]);
     } else if (mode >= 7) {
         draw_split(&p, vals[0], cur);

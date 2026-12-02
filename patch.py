@@ -10,6 +10,7 @@ Writes  DIR/DCOLYMP/E1489999.BIN       the patched update (copy the DCOLYMP fold
         DIR/restore/DCOLYMP/E1489999.BIN  OM's own firmware 1.1, to go back
         DIR/OM5MOD/LOOKS.BIN            the starter films, when the release has them
         DIR/OM5MOD/CADUCEUS.BIN         the Picture Mode graphics, when the release has them (copy OM5MOD too)
+        DIR/OM5MOD/GPU.TXT              the GPU drawings' switch, when the release sets it
 
 Needs only Python 3.8+. It never talks to a camera. It contains no OM firmware: it works on the official file,
 checks that file's SHA-256, applies this project's changes and checks the result against the release's SHA-256.
@@ -187,12 +188,20 @@ def main():
             if sha256(data) != block['sha256']:
                 raise Refuse('the release\'s CADUCEUS.BIN differs from its patch.json; nothing more was written')
             atomic_write(out / block['file'], data)
+        switch = rel.get('gpu_switch')
+        if switch:
+            # The GPU drawings' switch (one character: '2' the GPU drawings alone, '1' diagnostic)
+            if switch.get('file') != 'OM5MOD/GPU.TXT' or switch.get('text') not in ('1', '2'):
+                raise Refuse('the release\'s gpu_switch is not OM5MOD/GPU.TXT with 1 or 2; nothing more was written')
+            atomic_write(out / switch['file'], switch['text'].encode('ascii'))
         atomic_write(out / 'DCOLYMP/E1489999.BIN', image)
         print(f'\nDone. In {out}:')
         print('  DCOLYMP/E1489999.BIN          the patched update, SHA-256 ' + sha256(image))
         print('  restore/DCOLYMP/E1489999.BIN  OM\'s firmware 1.1, to go back')
         if block:
             print('  OM5MOD/CADUCEUS.BIN           the Picture Mode graphics, made for this update')
+        if switch:
+            print('  OM5MOD/GPU.TXT                the GPU drawings\' switch (' + switch['text'] + ')')
         if (out / 'OM5MOD' / 'LOOKS.BIN').is_file():
             print('  OM5MOD/LOOKS.BIN              ' + ('your existing looks (kept)' if kept_looks else 'the starter looks'))
         print('Next: docs/INSTALL.md')
