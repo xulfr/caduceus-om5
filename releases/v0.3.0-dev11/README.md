@@ -36,6 +36,8 @@ on the card:
 
 ## Checks (OM-Emu only)
 
+- `check.py full` passed (2026-12-02): 75 Python tests (3 skipped: two need the OM-3 checkout, one E144 paths), strict
+  build, the emulator suite, the build audit.
 - `run_gpu_wheel` 60/60 (new: `mix-leave-kept`, `wb-up-kept`, `blank-bench`, `mode-row-ends`, `status1`,
   `status2`). Note: [research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md](../../research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md).
 - `tools/mkgpuwheel.py --check`: the committed `gpu_wheel.s` is GCC 13.3.0's output of the C (the compiler also

@@ -147,7 +147,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   [Note](research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md).
 - **dev11 (card files only, package as dev10; not camera-tested):** the release writes `GPU.TXT` = `2`; the status
   line only with `1`; `gpu_keep` (from `sharp_knob_b`) keeps the background on the Shading / Sharpness / Contrast
-  rows (blank mode 11 / 12). The mode row still ends it (no hook, no flash room). `run_gpu_wheel` 60/60.
+  rows (blank mode 11 / 12). The mode row still ends it (no hook, no flash room). `run_gpu_wheel` 60/60;
+  `check.py full` passed (75 tests, 3 skips).
   [releases/v0.3.0-dev11](releases/v0.3.0-dev11/README.md).
 - **dev10 (a reflash; resources only; boots, owner 2026-12-02):** graphic column icons for Split toning, RGB curves and
   Color Mix (`tools/mkcolicons.py`, swapped in place at the same packed size: record 0 has 3 bytes of room). Package
