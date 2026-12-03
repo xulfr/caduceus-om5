@@ -293,6 +293,19 @@ On a new branch:
    checked) given the 8 November history? OMKit's camera evidence covers the method on E148 1.1, not our build.
 4. **OMKit coexistence** stays impossible: the same site, section 2 tail and arena. Changing that is out of scope.
 
+### Owner's decisions (2026-12-03)
+
+1. **Base option approved.** Without the card the camera need not be strictly stock (a flashed base is not stock
+   anyway). Keep the settings-schema data, the resources and the loader flashed; dev14 behaviour stays identical with
+   the card.
+2. **No OK-held bypass.** A flashed camera always loads the card when the card file is present and valid. The loader
+   drops the `key_up` check. Recovery from a card file that faults is to remove the card or delete
+   `OM5MOD/CADUCEUS.BIN`, and the optional "installing" crash marker (§4.4) becomes the automatic fallback. The OK-held
+   card **updater** path is OM's own and must stay unaffected: check that the loader cannot run when the updater
+   starts, or make it do nothing then.
+3. **Run-time image writes approved:** once per power-on, through the uncached alias, after every site's stock bytes
+   are checked.
+
 ## 7. Not established
 
 - Which stock code runs on a start-up with a **saved** Color Profile, a custom mode on the dial, or ND32 saved. The trace

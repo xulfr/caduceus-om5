@@ -117,7 +117,7 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 
 ## Card-only loader study (branch `claude/peaceful-hopper-qw5fzk`, 2026-12-03, research only)
 
-- Phase 1 done, **awaiting the owner** before any build change. Every dev14 hook and UI table is stock until arming, so it can be
+- Phase 1 done; **owner approved Phase 2 (2026-12-03)**: base option, no OK-held bypass, run-time image writes (note §6). Every dev14 hook and UI table is stock until arming, so it can be
   installed at run time from `CADUCEUS.BIN`. Stock reads the 111 / 1710 / 2228 schema during start-up (new OM-Emu trace), so that
   data (6.8 KB), the resources and the loader stay flashed as a stable base. Without the card: stock plus selectable profiles.
   7 hook sites cross a 16-byte line and need re-siting first. [Note and decisions](research/OM5II-CARD-ONLY-LOADER-2026-12-03.md).
