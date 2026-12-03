@@ -192,3 +192,32 @@ one write hangs or restarts it.
 | File | What it does | SHA-256 |
 |---|---|---|
 | `diag2s/OM5MOD/CADUCEUS.BIN` | An empty table, so the flashed engine writes nothing. The card's own `init` makes 2k's no-change write itself, OMKit's way: `f_lock`, check, one uncached byte, `f_unlock` | `0b344368c907a1f7aaed1954407521a7017771ac4d25a1057fa0a923962efc0f` |
+
+**Results:** the owner reports `diag2s` looked healthy on all three runs (2026-12-03). How long the UI was used on
+those runs is not recorded. Nothing in `diag2s` records its own path, so these three runs do not show that its compare
+matched and its store ran. If the compare mismatched, it skips the store and `init` still returns 0. Nor do they rule
+out a start where the crash marker made the loader skip the card: stock plus base looks the same. What makes a match
+likely: on each `diag2r` start that wrote `CRASH.TXT`, the loader had already compared the same byte with the same
+value, `0x18`, before calling `init`. `diag2s` also changes three things at once: where the writing code is (card body,
+not the flashed engine), when the write happens (inside `init`, before the loader's lock) and how much work the lock
+covers (no stack scan, no table walk).
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2t/OM5MOD/CADUCEUS.BIN` | `diag2s` with a record for each start. Under the lock, `init` is `diag2s`'s write plus four instructions that keep the outcome on the stack. After `f_unlock` returns, it appends one line to `OM5MOD/DIAG2T.TXT`. `start` then appends `T` | `5aae0a2038ed0033ab08e85423c75869fa4f59f26172b75b971a4faaaf506696` |
+
+Each start's lines in `DIAG2T.TXT`:
+
+- **`P<8 hex> B<2 hex> S`, then `T`:** the compare matched, the byte was stored, `f_unlock` returned, and `start` ran.
+  - `P` is the loader's step word from the previous start, if it survived: 14 means the previous start finished.
+    `00000002` means the previous start skipped the card because of the crash marker. 0 or other values mean it did
+    not survive.
+  - `B` is the byte read under the lock.
+- **`X` instead of `S`:** the compare mismatched and nothing was written. That start was a stage 1 start, and its
+  behaviour says nothing about the write.
+- **`S` with no `T` after it:** something between `init` and `start` went wrong, or `start` could not write the file.
+- **No line for a power-on:** the card did not run. Either the crash marker skipped it (the next start's `P` shows
+  `00000002` if it survived), or the loader stopped earlier.
+
+OM-Emu runs both paths: `P00000000 B18 S` as built, and `X` with the compare changed to `0x19` (`run_boot_arm`
+`diag2t-omkit-write-logged`). Source: `tools/dev/diag2t_body.s`.

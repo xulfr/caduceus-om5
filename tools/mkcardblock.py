@@ -165,7 +165,7 @@ def staged(name, kind, stage):
 # lines, nothing changed). '2c': only the data entries that hold no address in the card body and do not need one
 # (BODY_FREE). The first '2a' (every entry as written, with the stub body) was invalid: 22 entries are pointers into
 # the body, which the stub replaces, so the firmware's first call through one fails.
-DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s')
+DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t')
 # After 2g restarted too (owner, 2026-12-03): '2i' is 2g's no-change writes only above DbgSup's write-protected range
 # (0x60000200..0x60cbe7ff, research note §2), '2j' only inside it (refresh_cases, cp_button_items, cp_nd_descriptors).
 PROTECTED_END = PROT_END
@@ -190,6 +190,13 @@ CRASH_START = 0x1b4
 OMK_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fcdc104423a1f040a018c904f0505804dd6fd6a6fc8008f8fe1000dff010000000cff000dff0100000')
 OMK_STUB += b'\xcb' * (-len(OMK_STUB) % 64)
 OMK_START = 0x30
+# '2t' (2s ran healthy three times, owner 2026-12-03, but nothing recorded whether its compare matched): 2s's init
+# unchanged under the lock, then, after f_unlock returns, one line appended to C:\\OM5MOD\\DIAG2T.TXT:
+# "P<previous start's loader step word> B<byte read> S|X" (S stored, X mismatched); start appends "T".
+# Source: tools/dev/diag2t_body.s, assembled at 0x63601000; start at +0x154.
+LOG_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fcdc104423a1f0408558a018c906f05085534208460c5804dd67d6a6fc8008fcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f052498042f05249590884f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249580cf05249800df05249800af05249f1dafcc20000975cfcdc96116063fcddab116063dd96920afd0004b000c81c93fcdc000069a38001899ddd07930afdf0189cdd81920afdb010f8fe1000dff01000cff0f8fef08a03fcdc96116063fcddab116063dd56920afd0004b000c81c93fcdc931160638001899dddc7920afdf0189cdd41920afdb010f8fe1000dff010540d0a433a5c4f4d354d4f445c4449414732542e545854006162000000')
+LOG_STUB += b'\xcb' * (-len(LOG_STUB) % 64)
+LOG_START = 0x154
 # '2k': one no-change byte, as a hook entry, above the protected range (pm_act_ptr's first byte): the shortest scan
 # under the lock (ld_busy walks every saved stack's 512 bytes against every entry) and one uncached write.
 # '2g': the same no-change writes as '2b', each cut at 16-byte lines and marked as hooks, so the loader makes no
@@ -223,7 +230,7 @@ def diag_file(data, names, stage):
                 chunk = e['stock'][at - e['address']:cut - e['address']]
                 keep.append((at, KIND_HOOK, e['flags'], chunk, chunk))
                 at = cut
-        elif stage in ('2m', '2s'):
+        elif stage in ('2m', '2s', '2t'):
             continue
         elif stage in ('2k', '2n', '2r'):
             if n == 'pm_act_ptr':
@@ -236,7 +243,8 @@ def diag_file(data, names, stage):
             keep.append((e['address'], e['kind'], e['flags'], e['stock'], e['new']))
     if stage == '2m':
         keep = [(OMKIT_SITE[0], KIND_HOOK, 0, OMKIT_SITE[1], OMKIT_SITE[1])]
-    body, start = {'2n': (DELAY_STUB, DELAY_START), '2r': (CRASH_STUB, CRASH_START), '2s': (OMK_STUB, OMK_START)}.get(stage, (STUB, STUB_START))
+    body, start = {'2n': (DELAY_STUB, DELAY_START), '2r': (CRASH_STUB, CRASH_START), '2s': (OMK_STUB, OMK_START),
+                   '2t': (LOG_STUB, LOG_START)}.get(stage, (STUB, STUB_START))
     assert p['body_address'] == CARD_BODY
     return card2(keep, body, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + start,
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
