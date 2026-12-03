@@ -75,7 +75,8 @@ CASES = [
     ('cp3-rgb-curves', CP1 + 'right right ' + WHEEL + DONE, dict(pm=56, stFlag=1, st=True, card=True,
                                                                  seed={1006: RGB[0], 1010: RGB[1]})),
     ('cp1-rgb-other-profile', CP1 + WHEEL + DONE, dict(pm=54, stFlag=0, card=True, seed={1030: RGB[0]})),
-    ('cp1-rgb-no-card', CP1 + WHEEL + DONE, dict(pm=54, stFlag=0, seed={985: RGB[0]})),
+    # no card file: stock + base since the card-only loader (until dev14: the flashed hooks without the card block)
+    ('cp1-rgb-no-card', CP1 + WHEEL + DONE, dict(pm=54, stFlag=0, seed={985: RGB[0]}, nocard=True)),
     ('stock-after-tint', CP1 + WHEEL + DONE + ' ok ok up ' + 'left ' * 6 + DONE,
      dict(pm=5, tint={968: 0x30}, stFlag=0, seed={968: 0x30})),
 ]
@@ -97,9 +98,11 @@ def main():
         want = dict(want)
         seed = want.pop('seed', {})
         card = want.pop('card', False)
+        nocard = want.pop('nocard', False)
         env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/seed_cells.mjs'), OM5_SEED=json.dumps(seed),
 
-                   POST=str(ROOT / 'tests/bw_tint_assert.mjs'), OM5_BW_EXPECT=json.dumps(want))
+                   POST=str(ROOT / 'tests/bw_tint_assert.mjs'), OM5_BW_EXPECT=json.dumps(want),
+                   OM5_NO_CARD='1' if nocard else '0')
         if want.get('gs'):
             above = gs_seen.get(want.get('gs_above'))
             if want.get('gs_above') and above is None:

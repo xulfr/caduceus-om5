@@ -7,7 +7,7 @@
 Needs GCC 13.3.0 for mn10300-elf (C only; GNU's gcc-13.3.0 tarball, configured --target=mn10300-elf
 --enable-languages=c --without-headers; the same compiler as OMKit's toolchain/build-toolchain.sh), as
 mn10300-elf-gcc on PATH or MN10300_GCC. The card block itself builds from the committed .s with binutils alone, so
-only someone changing the C needs GCC. Also checks the C's shared-block addresses against layout.ld and that the
+only someone changing the C needs GCC. Also checks the C's shared-block addresses against card.ld and that the
 output uses no section the card block drops (.data, .bss) and no 0xfb-prefixed instruction once assembled."""
 import argparse
 import os
@@ -39,13 +39,13 @@ def gcc():
 
 
 def layout_check():
-    layout = (ROOT / 'firmware/om5ii/layout.ld').read_text()
+    layout = (ROOT / 'firmware/om5ii/card.ld').read_text()
     c = SRC.read_text()
     for c_name, ld_name in (('SH_ADDR', 'gpu_sh_u'), ('WORK_ADDR', 'gpu_work_u')):
         cv = int(re.search(rf'#define {c_name} (0x[0-9a-f]+)u', c).group(1), 16)
         lv = int(re.search(rf'^{ld_name} = (0x[0-9a-f]+);', layout, re.M).group(1), 16)
         if cv != lv:
-            sys.exit(f'{c_name} {cv:#x} in the C differs from {ld_name} {lv:#x} in layout.ld')
+            sys.exit(f'{c_name} {cv:#x} in the C differs from {ld_name} {lv:#x} in card.ld')
 
 
 def compile_c():

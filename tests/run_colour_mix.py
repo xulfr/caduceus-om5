@@ -15,7 +15,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
-from card_block import card_for  # noqa: E402
+from card_block import card_for, symbol  # noqa: E402
 import colour_mix as cm  # noqa: E402
 
 CP = 's1 ok ok ' + 'right ' * 8
@@ -28,12 +28,6 @@ CASES = [
     ('cp1-untagged', CP + DONE, dict(m=None), {1015: 0x00123456}, True),
     ('cp1-no-card', CP + DONE, dict(m=None), {1015: cm.pack(V1)}, False),
 ]
-
-
-def symbol(build, name):
-    out = subprocess.run(['mn10300-elf-nm', str(build / 'assembly/hsl/patch.elf')], capture_output=True, text=True,
-                         check=True).stdout
-    return next(int(l.split()[0], 16) for l in out.splitlines() if l.split()[-1] == name)
 
 
 def main():
@@ -52,7 +46,8 @@ def main():
         folder = a.out.resolve() / name
         want = dict(want, apply=apply)
         env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/seed_cells.mjs'), OM5_SEED=json.dumps(seed),
-                   POST=str(ROOT / 'tests/mix_assert.mjs'), OM5_MIX_EXPECT=json.dumps(want))
+                   POST=str(ROOT / 'tests/mix_assert.mjs'), OM5_MIX_EXPECT=json.dumps(want),
+                   OM5_NO_CARD='0' if with_card else '1')
         command = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()),
                    str(a.build.resolve() / 'decoded/0100.bin'), str(a.build.resolve() / 'decoded/0101.bin'),
                    str(folder / 'screens'), keys, '--ready'] + (['--card=' + str(card)] if with_card else [])

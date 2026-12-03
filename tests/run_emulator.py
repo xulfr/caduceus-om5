@@ -48,7 +48,6 @@ def main():
         data = patch.expand_image(blocks[kind].payload) if kind == 0x100 else blocks[kind].payload
         (baseline / f'{kind:04x}.bin').write_bytes(data)
     main_image = a.build.resolve() / 'decoded/0100.bin'
-    without_looks_code = a.out.resolve() / 'before-section10.bin'
     twins = looks_bin([dict(films[1], name='Twin One'), dict(films[1], name='Twin Two')])
     twin = lambda i: dict(films[1], name=('Twin One', 'Twin Two')[i], index=i)
     cases = [
@@ -71,7 +70,8 @@ def main():
         ('title-redraw', twins, True, 'info info', 1, 2, [twin(1), None, None]),
         ('scp-name', good, True, 'info ok wait:500 ok wait:500', 1, 4, [selected(0), None, None]),
         ('empty-card', None, True, 'info', 2, 0, [None] * 3),
-        ('no-card', None, False, 'info', 0, 0, [None] * 3),
+        # no medium: the card-only loader finds no card, nothing of Caduceus runs (until dev14: armed, no looks)
+        ('no-card', None, False, 'info', None, 0, [None] * 3),
         ('unarmed-info', good, True, 'info', None, 0, [None] * 3),
         # dev13: the trash button no longer steps the look on the mode strip (stock again there)
         ('trash-inert', good, True, 'delete delete', 1, 4, [None] * 3),
@@ -91,19 +91,10 @@ def main():
         env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/layout_guard.mjs'),
                    POST=str(ROOT / 'tests/emulator_assert.mjs'), OM5_EXPECT=str(expected),
                    OM5_UNMOUNTED='0' if mounted else '1')
-        if state is None:
-            # Leave the state handle unpublished and replace the section-9 and
-            # section-10 extensions (armed-only code) with their stock bytes to
-            # catch any premature branch.
-            base = int(spec['components']['0x100']['cpu_base'], 16)
-            image = bytearray(main_image.read_bytes())
-            stock_main = (baseline / '0100.bin').read_bytes()
-            for ext in (r for r in spec['ranges'] if r['name'] in ('ext9', 'ext10')):
-                start = int(ext['address'], 16) - base
-                end = start + ext['bytes']
-                image[start:end] = stock_main[start:end]
-            without_looks_code.write_bytes(image)
-            image_path, prefix, ready = without_looks_code, to_slot.removeprefix('s1 '), []
+        if name == 'unarmed-info':
+            # Sections never published: the loader never runs (and is not even started), so no hook exists; the
+            # same keys as stock, without the half-press
+            image_path, prefix, ready = main_image, to_slot.removeprefix('s1 '), ['--no-loader']
         else:
             image_path, prefix, ready = main_image, to_slot, ['--ready']
         command = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()),

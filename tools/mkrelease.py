@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
-"""Make releases/NAME from a strict build (tools/oly_patch.py --decoded) and the stock update file.
+"""Make releases/NAME from a strict build of the base (tools/oly_patch.py --decoded) and the stock update file.
 
-    python3 tools/mkrelease.py NAME BUILD_DIR STOCK.BIN [--camera-tested] [--gpu=1|2]
+    python3 tools/mkrelease.py NAME BUILD_DIR STOCK.BIN [--camera-tested] [--gpu=1|2] [--card-only]
+
+Since the card-only loader (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §4.4) a release is one of two kinds:
+  - a base release: the flashed base (FastEndCb's hook, the loader, the settings schema, the resource aliases) as the
+    changed byte runs of the expanded main program, the resource-ID aliases and the hashes patch.py checks, plus the
+    card file OM5MOD/CADUCEUS.BIN made for it. Made when no release in releases/ has this build's base;
+  - a card-only release: the card file alone, for a base already released (same base id and package SHA-256). The
+    user keeps the base they flashed; patch.py writes no update file.
+--card-only refuses to make a base release (a card file for an unknown base is refused either way: the release names
+its base). Both kinds record the base id, the base package's SHA-256 and the card file's SHA-256. The card file is
+made here (tools/mkcardblock.py) with the release name in its header.
 
 --gpu: patch.py also writes OM5MOD/GPU.TXT with that switch (2: the GPU drawings alone, 1: diagnostic, under the CPU
 drawings, with calibration marks and the status line; research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md).
 
-The release patch holds only what this project writes: the changed byte runs of the expanded main program, the
-resource-ID aliases, and the hashes patch.py checks. patch.py needs no assembler to apply it."""
+patch.py needs no assembler to apply a release."""
 import json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,24 +75,51 @@ def main():
     for key in ('lz4_recipe', 'artwork'):
         if key in spec['resource_aliases'][0]:
             release['resource'][key] = spec['resource_aliases'][0][key]
+    import mkcardblock
+    base_id = mkcardblock.symbols(build / 'assembly/base/patch.elf')['BASE_ID'][0]
+    release['base_id'] = f'{base_id:#010x}'
+    known = None                 # a released base with this id and package
+    for other in sorted((ROOT / 'releases').glob('*/patch.json')):
+        rel = json.loads(other.read_text())
+        if other.parent.name != name and rel.get('base_id') == release['base_id'] and 'main' in rel:
+            if rel['package']['sha256'] != release['package']['sha256']:
+                sys.exit(f'{other.parent.name} has base id {release["base_id"]} with another package: refused')
+            known = other.parent.name
     out = ROOT / 'releases' / name
+    if known:
+        release = {'schema': 'caduceus-om5-release/2', 'name': name, 'model': 'OM-5 Mark II', 'model_code': 'E148',
+                   'firmware': '1.1', 'camera_tested': '--camera-tested' in sys.argv, 'card_only': True,
+                   'base_id': release['base_id'], 'base': {'release': known, 'package_sha256': release['package']['sha256']}}
+    elif '--card-only' in sys.argv:
+        sys.exit(f'no release in releases/ has base id {release["base_id"]}: a card file for an unknown base is refused')
+    else:
+        release['schema'] = 'caduceus-om5-release/2'
+        release['base'] = {'release': name, 'package_sha256': release['package']['sha256']}
     library = json.loads((ROOT / 'looklab/films.json').read_text(encoding='utf-8'))['films']
     by_name = {film['name']: film for film in library}
     starter = json.loads((ROOT / 'card/starter.json').read_text(encoding='utf-8'))
     bank = looks_bin([by_name[film] for film in starter])
     out.mkdir(parents=True, exist_ok=True)
     (out / 'LOOKS.BIN').write_bytes(bank)
-    # The card block (Picture Mode graphics) is made for exactly this build: boot.s checks it against the flashed code
-    import mkcardblock
-    mkcardblock.build(build, out / 'CADUCEUS.BIN')
-    release['card_block'] = {'file': 'OM5MOD/CADUCEUS.BIN', 'sha256': sha256((out / 'CADUCEUS.BIN').read_bytes())}
+    # The card file (format 2): every hook, UI word and code body, made for exactly this base (its base id); the
+    # loader checks the id, the CRC-32 and every patched site's stock bytes before it writes anything
+    report = mkcardblock.build(build, name[:16])
+    data = (build / report['file']).read_bytes()
+    (out / 'CADUCEUS.BIN').write_bytes(data)
+    release['card_block'] = {'file': 'OM5MOD/CADUCEUS.BIN', 'format': 2, 'sha256': sha256(data), 'bytes': len(data),
+                             'base_id': report['base_id']}
     gpu = [o[6:] for o in sys.argv if o.startswith('--gpu=')]
     if gpu:
         if gpu[0] not in ('1', '2'):
             sys.exit('--gpu takes 1 or 2')
         release['gpu_switch'] = {'file': 'OM5MOD/GPU.TXT', 'text': gpu[0]}
     (out / 'patch.json').write_text(json.dumps(release, indent=1) + '\n')
-    print(f'{out}/patch.json: {len(edits)} runs, {sum(len(e["bytes"]) // 2 for e in edits)} bytes, package {release["package"]["sha256"]}')
+    if release.get('card_only'):
+        print(f'{out}/patch.json: card-only release for base {release["base"]["release"]} ({release["base_id"]}), '
+              f'card file {release["card_block"]["sha256"]}')
+    else:
+        print(f'{out}/patch.json: base release {release["base_id"]}, {len(edits)} runs, '
+              f'{sum(len(e["bytes"]) // 2 for e in edits)} bytes, package {release["package"]["sha256"]}')
 
 
 if __name__ == '__main__':

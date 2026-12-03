@@ -6,6 +6,8 @@
  * research/OM5II-CARD-BLOCK-2026-11-27.md). hsl.s keeps a stub of each entry with its caller's frame; these
  * bodies are the former hsl.s code, moved unchanged. The entry table must stay first: the stubs index it. */
 .section .text,"ax"
+.balign 4
+.global cb_entries
 cb_entries:
  .long gfx_wheel                 /* +0: hsl.s gfx_wheel stub */
  .long gfx_tone                  /* +4: gfx_tone */

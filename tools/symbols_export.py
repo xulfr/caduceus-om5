@@ -90,7 +90,7 @@ def export(root, atlas):
     if not files:
         raise ValueError('Atlas om5-ii-1100*.yaml records unavailable; pass --atlas CHECKOUT')
     rows, inputs = [], []
-    for path in [root / 'firmware/om5ii/layout.ld', root / 'firmware/om5ii/wb.ld',
+    for path in [root / 'firmware/om5ii/card.ld', root / 'firmware/om5ii/base.ld',
                  root / 'firmware/om5ii/patch.json'] + files:
         source = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
         data = path.read_bytes()

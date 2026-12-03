@@ -1,4 +1,12 @@
-/* OM-5 Mark II 1.1 (E148 build 1100) runtime addresses. */
+/* The card file OM5MOD/CADUCEUS.BIN, format 2 (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §4.3), linked by
+ * tools/mkcardblock.py: hsl.s, films.s, boot.s, gpu.s, wb.s and cardblock/*.s in one link. OM-5 Mark II 1.1 (E148
+ * build 1100).
+ *  - The hook and UI-word sections keep their firmware addresses: mkcardblock.py turns each into a patch-table
+ *    entry (its bytes, and the stock bytes the base holds there), which the flashed loader writes at run time.
+ *  - Everything else is the body, run through the cached view at the loader's buffer + the header (CARD_BODY: a
+ *    fixed 4 KiB header and table, mkcardblock.py checks that the table fits).
+ * Until v0.3.0-dev14 the same sources were flashed: layout.ld and wb.ld, now retired, had the same site addresses. */
+CARD_BODY = 0x63601000;
 SECTIONS {
  .label_hook 0x60e4ade9 : { *(.label_hook) }
  .container_pointer 0x611a0c54 : { *(.container_pointer) }
@@ -13,11 +21,7 @@ SECTIONS {
  .filter_pointer 0x610d9bc0 : { *(.filter_pointer) }
  .cp_any_hook 0x60d22357 : { *(.cp_any_hook) }
  .pages_hook 0x60dad5f5 : { *(.pages_hook) }
- .ext2 0x605af4b0 : { *(.ext2) }
- .ext6 0x60ca7b00 : { *(.ext6) }
- .ext7 0x612a4b98 : { *(.ext7) }
  .arm_hook 0x602f0b95 : { *(.arm_hook) }
- .extvec 0x613f2ffc : { *(.extvec) }
  .refresh_hook 0x602e0826 : { *(.refresh_hook) }
  .creset_hook 0x602db531 : { *(.creset_hook) }
  .refresh_cases 0x604997f0 : { *(.refresh_cases) }
@@ -25,10 +29,7 @@ SECTIONS {
  .pm_s2 0x602e1119 : { *(.pm_s2) }
  .pm_s4 0x602e0fe8 : { *(.pm_s4) }
  .pm_s5 0x602e11f5 : { *(.pm_s5) }
- .ext8 0x613f2b80 : { *(.ext8) }
- .ext5 0x60845a00 : { *(.ext5) }
  .hook_str 0x60d52ed5 : { *(.hook_str) }
- .ext10 0x6169c820 : { *(.ext10) }
  .st_hook 0x603e6974 : { *(.st_hook) }
  .gs_hook 0x603e6a3b : { *(.gs_hook) }
  .tone_info_ptr 0x61210790 : { *(.tone_info_ptr) }
@@ -36,11 +37,6 @@ SECTIONS {
  .tone_info_ptr3 0x61210800 : { *(.tone_info_ptr3) }
  .tv_call1 0x60df85f3 : { *(.tv_call1) }
  .tv_call2 0x60df8626 : { *(.tv_call2) }
- .ext3 0x60621e80 : { *(.ext3) }
- .ext9 0x615ee5c8 : { *(.ext9) }
- .ext2b 0x604ef120 : { *(.ext2b) }
- .ext2c 0x604ef064 : { *(.ext2c) }
- .bg_site 0x601b1362 : { *(.bg_site) }
  .def_pointer 0x60bb6b68 : { *(.def_pointer) }
  .cursor_pointer 0x61211cf4 : { *(.cursor_pointer) }
  .value_pointer 0x61211cf0 : { *(.value_pointer) }
@@ -54,9 +50,6 @@ SECTIONS {
  .rev_act_ptr 0x61234370 : { *(.rev_act_ptr) }
  .col_icon2_ptr 0x611b7bf4 : { *(.col_icon2_ptr) }
  .mix_hook 0x603e8ff3 : { *(.mix_hook) }
- .sharp_d1 0x605122cc : { *(.sharp_d1) }
- .sharp_d2 0x605122e0 : { *(.sharp_d2) }
- .sharp_d3 0x605122f4 : { *(.sharp_d3) }
  .sharp_style_hook 0x60e4b030 : { *(.sharp_style_hook) }
  .sharp_label_hook 0x60e4b0a1 : { *(.sharp_label_hook) }
  .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
@@ -65,7 +58,29 @@ SECTIONS {
  .item_mode_ptr 0x611b79f4 : { *(.item_mode_ptr) }
  .c3d_hook 0x60ccf4f7 : { *(.c3d_hook) }
  .item_tone_ptr 0x611b7a74 : { *(.item_tone_ptr) }
- .ext2d 0x605af7ec : { *(.ext2d) }
+ .wb_hook 0x602d19b6 : { *(.wb_hook) }
+ .body CARD_BODY : SUBALIGN(4) {   /* every input section 4-aligned, as the old ext* addresses and the block start were */
+  *(.card_entry)
+  *(.ext2)
+  *(.ext2b)
+  *(.ext2c)
+  *(.ext2d)
+  *(.ext3)
+  *(.ext5)
+  *(.ext6)
+  *(.ext7)
+  *(.ext8)
+  *(.ext9)
+  *(.ext10)
+  *(.extvec)
+  *(.wb_extension)
+  *(.wb_body)
+  *(.wb_profile)
+  *(.st_tint)
+  *(.text) *(.rodata*) *(.data)
+  . = ALIGN(64);
+ }
+ /DISCARD/ : { *(.bss) *(COMMON) }
 }
 screen_forward = 0x60ed5c18;
 stock_container = 0x60e3ca0a;
@@ -93,7 +108,6 @@ gs_miss_back = 0x603e6aa3;     /* gamma stage: the cache-miss path */
 setter_back = 0x603e6979;       /* R/G/B curve setter after its first 5 bytes (st_hook) */
 tone_info_stock = 0x60e9e8ff;   /* tone editor (type 0x1531) INFO handler, entered by calls */
 tone_view_stock = 0x60df862e;   /* the tone view's label update (a0 = view) */
-st_tint = 0x6082976c;           /* wb.s .st_tint (fixed in wb.ld) */
 knob_shading = 0x60e4aa19;      /* slider knob: Shading's case (effective 1016, -5..+5) */
 knob_none = 0x60e4aa37;
 cell_back = 0x60e4a37f;         /* panel row handler after mov 1016,d0; calls (a2) */
@@ -209,17 +223,10 @@ vg_setf = 0x613da2f9;
 vg_load_identity = 0x613da235;
 vg_clear = 0x613daad8;
 c3d_swap = 0x60ccf0f8; /* the C3D renderers' eglSwapBuffers(display, surface) */
+/* wb.s (wb.ld until dev14) */
+PM_ID = 111;
+commit_resume = 0x602d19bb;
+ctx_get = 0x602d2fc2;
 ASSERT(SIZEOF(.c3d_hook) == 5, "c3d_hook writes its jmp only (7 bytes displaced; c3d_back = site + 7)")
-ASSERT(ADDR(.ext2d) + SIZEOF(.ext2d) <= 0x605af800, ".ext2d leaves section 2")
-ASSERT(ADDR(.ext7) + SIZEOF(.ext7) <= 0x612a5000, ".ext7 leaves section 7")
 ASSERT(SIZEOF(.cp_any_hook) == 7, "cp_any_hook replaces 7 bytes")
-ASSERT(SIZEOF(.bg_site) == 5, "bg_site replaces 5 bytes")
-ASSERT(ADDR(.ext5) + SIZEOF(.ext5) <= 0x60846000, ".ext5 leaves section 5")
-ASSERT(ADDR(.ext10) + SIZEOF(.ext10) <= 0x6169d000, ".ext10 leaves section 10")
-ASSERT(ADDR(.ext3) + SIZEOF(.ext3) <= 0x60622000, ".ext3 leaves section 3")
-ASSERT(ADDR(.ext9) + SIZEOF(.ext9) <= 0x615ee800, ".ext9 leaves section 9")
-ASSERT(ADDR(.ext2b) + SIZEOF(.ext2b) <= 0x604ef520, ".ext2b leaves the old 111 record table (color_profiles.py OLD_REC)")
-ASSERT(ADDR(.ext2c) + SIZEOF(.ext2c) <= 0x604ef120, ".ext2c runs into .ext2b")
-ASSERT(st_ptr == 0x605af4b0, "wb.ld binds st_ptr")
-ASSERT(ADDR(.ext2) + SIZEOF(.ext2) <= 0x605af780, ".ext2 runs into the WB gate")
-ASSERT(ADDR(.ext8) + SIZEOF(.ext8) <= 0x613f2f20, ".ext8 runs into the WB profile helper")
+ASSERT(SIZEOF(.body) <= 0x80000 - 0x1000, "the card file is larger than the loader reads (512 KiB)")

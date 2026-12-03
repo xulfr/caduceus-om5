@@ -157,7 +157,7 @@ The OM-5 Mark II's firmware has much less free space than the OM-3's, so this bu
 
 | Where | What |
 |---|---|
-| `firmware/om5ii/` | The patch for OM-5 Mark II 1.1 (E148): `hsl.s` (colour editor, profiles), `films.s` (looks), `wb.s` (white balance), `layout.ld` (hook addresses), `color_profiles.py`, `nd64.py`, and `patch.json` with every changed range and its hashes |
+| `firmware/om5ii/` | The patch for OM-5 Mark II 1.1 (E148): `hsl.s` (colour editor, profiles), `films.s` (looks), `wb.s` (white balance), `boot.s` (the card's init / start), `loader.s` and `base.s` (the flashed base), `base.ld` / `card.ld` (base and card addresses), `color_profiles.py`, `nd64.py`, and `patch.json` with every changed range and its hashes |
 | `patch.py`, `releases/` | The user installer (Python only) and each release's byte edits and expected hashes |
 | `patches/ports/om-5-i-from-ii/` | The original OM-5 (E144) builder |
 | `card/mklooks.py`, `looklab/` | `LOOKS.BIN` writer in Python, and LookLab (static web app, no build step); format in [FORMATS.md](docs/FORMATS.md) |

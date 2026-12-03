@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Make OM5MOD/CADUCEUS.BIN, the card block, for one strict E148 build.
+"""Make OM5MOD/CADUCEUS.BIN, the card file (format 2), for one strict build of the flashed base.
 
-    python3 tools/mkcardblock.py --build generated/strict --out CADUCEUS.BIN
+    python3 tools/mkcardblock.py --build generated/strict [--release v0.4.0-dev1] [--build-id N]
 
-The block is firmware/om5ii/cardblock/*.s linked at a fixed address (cardblock/block.ld) against the flashed build's
-symbols (BUILD/assembly/hsl/patch.elf). boot.s (cb_load) reads it at the first chance after arming and runs it only if:
-  - it is whole: magic 'CADB', ABI 1, length and a CRC-32 of the body;
-  - every flashed function the block calls is where this block expects it: for each such symbol the header holds
-    {4-aligned address, the word the build has there}, read from BUILD/decoded/0100.bin.
-A block made for another build therefore fails its checks and is not run. Writes nothing but OUT."""
+The base (firmware/om5ii/patch.json: FastEndCb's hook, the loader and its patch engine, the settings schema) is
+built by tools/oly_patch.py into BUILD. This links every other source in one image (firmware/om5ii/card.ld: hsl.s,
+films.s, boot.s, gpu.s, wb.s, cardblock/*.s) and writes, into BUILD:
+  card/OM5MOD/CADUCEUS.BIN   the card file: header, patch table, body (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md
+                             §4.3; the loader, firmware/om5ii/loader.s, reads it)
+  assembly/card/patch.elf    its symbols (the emulator tests read them)
+  card.json                  what went in
+Each section the link puts at a main-image address becomes a table entry: kind hook for code, data otherwise, with
+the bytes the base image holds there as its stock bytes (they must be E148 1.1's: no entry may touch a range the base
+writes). patch.json's card_data_edits become data entries too. The body runs at a fixed address after a 4 KiB header.
+The file names the base id of the base it was built for (BASE_ID), so the loader refuses it on any other base."""
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -22,9 +28,8 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'firmware/om5ii/cardblock'
-MAGIC, ABI, HDR, BODY, MAX, NCHK = 0x42444143, 1, 256, 0x63700100, 0x10000, 29
+MAGIC = 0x42444143                    # 'CADB'
 BASE = 0x60021020                     # the expanded main image's address
-ALWAYS = ('cb_find', 'hp_entry')      # boot.s itself: the build the block belongs to
 
 
 def tool(name):
@@ -43,19 +48,10 @@ def symbols(elf):
     return out
 
 
-def code_ranges():
-    spec = json.loads((ROOT / 'firmware/om5ii/patch.json').read_text())
-    names = set()
-    for group in spec['assembly']:
-        names.update(group['sections'])
-    return [(int(r['address'], 16), int(r['address'], 16) + r['bytes']) for r in spec['ranges']
-            if r['name'] in names and 'address' in r]
-
-
 def absolute_targets(source):
     """Calls, jumps and branches in a block source to a symbol the file sets with `=` to a main-image address. GAS
     assembles such a call's displacement as the address itself (no PC-relative fix-up), so the block would jump
-    to garbage; found on the OM-Emu bench of the GPU wheel (2026-11-29). Firmware entries come from layout.ld."""
+    to garbage; found on the OM-Emu bench of the GPU wheel (2026-11-29). Firmware entries come from card.ld."""
     text = source.read_text()
     equates = {m.group(1) for m in re.finditer(r'^\s*(\w+)\s*=\s*(0x[0-9a-fA-F]+)', text, re.M)
                if BASE <= int(m.group(2), 16) < 0x617e1020}
@@ -117,67 +113,108 @@ def parse2(data):
                 build_id=struct.unpack_from('<I', data, 56)[0], entries=entries, body=bytes(data[hlen:]))
 
 
-def build(build_dir, out):
-    elf = build_dir / 'assembly/hsl/patch.elf'
+SOURCES = ('hsl.s', 'films.s', 'boot.s', 'gpu.s', 'wb.s')
+CARD_BODY, CARD_ALIGN = 0x63601000, 0x1000     # card.ld CARD_BODY: the buffer + a fixed 4 KiB header and table
+CPU1_SITES = ('c3d_hook',)                     # run by CPU 1 (gpu.s): flagged, written alike
+MAX_ENTRY = 255                                # the loader's limit for one entry; longer data is split
+
+
+def sections(elf):
+    """(name, address, size, is code) for every allocated section."""
+    lines = subprocess.run([tool('objdump'), '-h', str(elf)], capture_output=True, text=True, check=True).stdout
+    lines = lines.splitlines()
+    out = []
+    for line, flags in zip(lines, lines[1:]):
+        f = line.split()
+        if len(f) >= 7 and f[0].isdigit() and 'ALLOC' in flags:
+            out.append((f[1].lstrip('.'), int(f[3], 16), int(f[2], 16), 'CODE' in flags))
+    return out
+
+
+def build(build_dir, release='', build_id=0):
+    build_dir = Path(build_dir).resolve()
+    spec = json.loads((ROOT / 'firmware/om5ii/patch.json').read_text())
     image = (build_dir / 'decoded/0100.bin').read_bytes()
-    flashed = symbols(elf)
-    ranges = code_ranges()
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        objects = []
-        for source in sorted(SRC.glob('*.s')):
-            bad = absolute_targets(source)
-            if bad:
-                sys.exit('a call / jump to an `=` firmware address (give it in layout.ld): ' + '; '.join(bad[:8]))
-            obj = tmp / (source.stem + '.o')
-            subprocess.run([tool('as'), '-o', str(obj), str(source)], check=True)
-            objects.append(obj)
-        blk = tmp / 'block.elf'
-        subprocess.run([tool('ld'), '--no-relax', '-T', str(SRC / 'block.ld'), '--just-symbols=' + str(elf),
-                        '-o', str(blk), *map(str, objects)], check=True)
-        body_file = tmp / 'body.bin'
-        subprocess.run([tool('objcopy'), '-O', 'binary', '--only-section=.text', str(blk), str(body_file)], check=True)
-        body = body_file.read_bytes()
-        undefined, defined = set(), set()
-        for obj in objects:
-            for line in subprocess.run([tool('nm'), '-u', str(obj)], capture_output=True, text=True,
-                                       check=True).stdout.splitlines():
-                undefined.add(line.split()[-1])
-            defined.update(symbols(obj))
-        undefined -= defined              # another block file's symbol, not the flashed build's
-        own = symbols(blk)
-    if own.get('cb_entries', (0,))[0] != BODY:
-        sys.exit('cb_entries must be the first thing in the block')
-    checks = []
-    for name in sorted(undefined | set(ALWAYS)):
-        if name not in flashed:
-            sys.exit(f'{name}: not in the flashed build')
-        addr = flashed[name][0]
-        if not any(lo <= addr < hi for lo, hi in ranges):
-            continue                      # stock code or data: fixed for E148 1.1
-        aligned = addr & ~3
-        word = struct.unpack_from('<I', image, aligned - BASE)[0]
-        checks.append((aligned, word, name))
-    checks = sorted(set(checks))
-    if len(checks) > NCHK:
-        sys.exit(f'{len(checks)} checks, at most {NCHK} fit the header')
-    header = struct.pack('<5I', MAGIC, ABI, len(body), zlib.crc32(body), len(checks))
-    header += b''.join(struct.pack('<II', a, w) for a, w, _ in checks)
-    header = header.ljust(HDR, b'\0')
-    data = header + body
-    if len(data) > MAX:
-        sys.exit(f'{len(data)} bytes; boot.s reads at most {MAX}')
+    base = symbols(build_dir / 'assembly/base/patch.elf')
+    base_ranges = [(int(r['address'], 16), int(r['address'], 16) + r['bytes'], r['name'])
+                   for r in spec['ranges'] if 'address' in r]
+    folder = build_dir / 'assembly/card'
+    shutil.rmtree(folder, ignore_errors=True)       # made again (another release string)
+    folder.mkdir(parents=True)
+    objects = []
+    sources = [ROOT / 'firmware/om5ii' / n for n in SOURCES] + sorted(SRC.glob('*.s'))
+    for source in sources:
+        bad = absolute_targets(source)
+        if bad:
+            sys.exit('a call / jump to an `=` firmware address (give it in card.ld): ' + '; '.join(bad[:8]))
+        obj = folder / (('cb_' if source.parent == SRC else '') + source.stem + '.o')
+        subprocess.run([tool('as'), '-o', str(obj), str(source)], check=True)
+        objects.append(obj)
+    elf = folder / 'patch.elf'
+    subprocess.run([tool('ld'), '--no-relax', '--no-warn-rwx-segments', '--orphan-handling=error', '-T', str(ROOT / 'firmware/om5ii/card.ld'),
+                    '-o', str(elf), *map(str, objects)], check=True)
+    own = symbols(elf)
+    entries, names = [], []
+
+    def add(name, address, new, kind):
+        stock = image[address - BASE:address - BASE + len(new)]
+        for lo, hi, other in base_ranges:
+            if address < hi and lo < address + len(new):
+                sys.exit(f'{name} at {address:#x} overlaps the base\'s {other}')
+        flags = FLAG_CPU1 if name in CPU1_SITES else 0
+        for at in range(0, len(new), MAX_ENTRY):
+            entries.append((address + at, kind, flags, stock[at:at + MAX_ENTRY], new[at:at + MAX_ENTRY]))
+            names.append(name if len(new) <= MAX_ENTRY else f'{name}+{at}')
+
+    body = None
+    for name, address, size, code in sections(elf):
+        if name == 'body':
+            assert address == CARD_BODY, hex(address)
+            target = folder / 'body.bin'
+            subprocess.run([tool('objcopy'), '-O', 'binary', '--only-section=.body', str(elf), str(target)], check=True)
+            body = target.read_bytes()
+            continue
+        if not (IMG_LO <= address and address + size <= IMG_HI) or not size:
+            sys.exit(f'{name}: at {address:#x}, neither the body nor the main image')
+        target = folder / (name + '.bytes')
+        subprocess.run([tool('objcopy'), '-O', 'binary', '--only-section=.' + name, str(elf), str(target)], check=True)
+        new = target.read_bytes()
+        if code and len(new) > 16:
+            sys.exit(f'{name}: a hook of {len(new)} bytes (a hook writes one jump or call, inside one 16-byte line)')
+        add(name, address, new, KIND_HOOK if code else KIND_DATA)
+    for edit in spec.get('card_data_edits', []):
+        add(edit['name'], int(edit['address'], 16), bytes.fromhex(edit['after']), KIND_DATA)
+    spans = sorted((e[0], e[0] + len(e[4]), n) for e, n in zip(entries, names))
+    for (lo, hi, a), (lo2, hi2, b) in zip(spans, spans[1:]):
+        if lo2 < hi:
+            sys.exit(f'{a} and {b} overlap')
+    # data entries first, then hooks (the loader writes them in two passes anyway)
+    order = sorted(range(len(entries)), key=lambda k: (entries[k][1], entries[k][0]))
+    entries, names = [entries[k] for k in order], [names[k] for k in order]
+    data = card2(entries, body, base_id=base['BASE_ID'][0], init=own['card_init'][0], start=own['card_start'][0],
+                 release=release, build_id=build_id, align=CARD_ALIGN)
+    parsed = parse2(data)
+    if parsed['body_address'] != CARD_BODY:
+        sys.exit(f'the patch table needs {parsed["header_length"]} bytes; card.ld leaves {CARD_ALIGN}')
+    out = build_dir / 'card/OM5MOD/CADUCEUS.BIN'
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
-    return dict(bytes=len(data), body=len(body), checks=[(hex(a), n) for a, _, n in checks],
-                symbols={k: v[0] for k, v in own.items()})
+    report = dict(file=str(out.relative_to(build_dir)), bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
+                  base_id=f"{base['BASE_ID'][0]:#010x}", release=release, build_id=build_id, body=len(body),
+                  entries=[dict(name=n, address=hex(e[0]), bytes=len(e[4]), kind=('data', 'hook')[e[1]])
+                           for e, n in zip(entries, names)])
+    (build_dir / 'card.json').write_text(json.dumps(report, indent=1) + '\n')
+    return report
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--build', type=Path, required=True)
-    ap.add_argument('--out', type=Path, required=True)
+    ap.add_argument('--build', type=Path, required=True, help='a strict build of the base (tools/oly_patch.py --decoded)')
+    ap.add_argument('--release', default='', help='release string in the header (16 ASCII characters at most)')
+    ap.add_argument('--build-id', type=int, default=0)
     a = ap.parse_args()
-    print(json.dumps(build(a.build, a.out), indent=1))
+    r = build(a.build, a.release, a.build_id)
+    print(json.dumps({k: v for k, v in r.items() if k != 'entries'} | {'entries': len(r['entries'])}, indent=1))
 
 
 if __name__ == '__main__':

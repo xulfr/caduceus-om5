@@ -3464,36 +3464,15 @@ cb_go:
 
 
 /* ---- Sharpness -5..+2 on Color Profiles (roadmap phase 4, as the OM-3 v0.22's Sharp; emulator only) ----
- * The stills read sharpness through key 0x8119 (0x6034138d), which gives the
- * profile's own value (904 + p -> effective 7, OM-Emu); the detail block's
- * gain index is sharpness + 5 clamped to 0..10, and -5 gives gain 0, off
- * (FUN_603e39a6, research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md). Only
- * the range is new: the descriptors of 904..906 (stock list 0x6050ccf4,
- * -2..+2) take this list. The panel reads it before arming too, so it is in
- * section 2 (pre-arm), not section 10. */
-.section .ext2b,"ax"
-.balign 2
-sharp_values:
- .hword -5, -4, -3, -2, -1, 0, 1, 2
-.section .sharp_d1,"a"
- .long sharp_values
- .long 0
- .hword 16
-.section .sharp_d2,"a"
- .long sharp_values
- .long 0
- .hword 16
-.section .sharp_d3,"a"
- .long sharp_values
- .long 0
- .hword 16
+ * The range itself (sharp_values and the descriptors of 904..906) is settings schema: since the card-only loader it
+ * is in the flashed base (base.s). The UI below shows it. */
 
 /* The Sharpness slider's style (knob scale) and value-label lookups,
  * 0x60e4b02c / 0x60e4b09d, choose a table by item: 7 (Sharpness) has 5 steps,
  * -2..+2. On a Color Profile, Sharpness goes -5..+2: use the 11-step -5..+5
- * tables of the Shading-style items (5376) instead. Each hook replaces the
- * lookup's first 5 bytes (mov d1,a1; clr d1; mov d1,d3; exthu d0), replayed
- * in sharp_item. */
+ * tables of the Shading-style items (5376) instead. Each hook sits 4 bytes into
+ * its lookup (0x60e4b030 / 0x60e4b0a1, one 16-byte line) and replaces
+ * exthu d0; cmp 7,d0; beq (sharp_go, .ext3). */
 .section .sharp_style_hook,"ax"
  jmp sharp_sty
 .section .sharp_label_hook,"ax"

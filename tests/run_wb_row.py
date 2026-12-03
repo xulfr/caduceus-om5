@@ -59,7 +59,7 @@ def run(a, name, keys, card):
     if card:
         cmd.append('--card=' + str(card_for(a.build, a.out)))
     env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tools/dev/mount.mjs'),
-               POST=str(ROOT / 'tests/wb_row_get.mjs'))
+               POST=str(ROOT / 'tests/wb_row_get.mjs'), OM5_NO_CARD='0' if card else '1')   # none: stock + base
     r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
     log = r.stdout.decode('utf-8', errors='replace')
     (a.out / f'{name}.log').write_text(log, encoding='utf-8')
