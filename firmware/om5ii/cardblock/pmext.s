@@ -5,7 +5,8 @@
  *               paint_axis (section 7) unchanged to make room there.
  * col_paint_b   after OM's paint of the left column (hsl.s col_paint, the column's paint method): the "*" marks
  *               (stars.s cp_stars) on every repaint, the rows OM paints included.
- * def_more_b    after films.s def_hook (the default OM's checks and resets use): on the Picture Mode row of a
+ * def_more_b    after films.s def_hook (the default OM's checks and resets use): dev14, the current WB mode's shift
+ *               defaults to the look's (OM's WB grid editor resets to it); on the Picture Mode row of a
  *               Color Profile, the Tone Highlights cell (976 + 3p) reads as changed when any row OM's own list does
  *               not cover is changed, so OM shows its "Reset OK Hold" there; cp_reset (from wbrow.s wb_act, Hold OK
  *               on that row) puts every row back first. */
@@ -126,6 +127,33 @@ def_more_b:
  cmp 3,d0
  bcc dm_out
  mov d0,d3                       /* p */
+ /* dev14: the current WB mode's A-B / G-M (1580 + k, 1593 + k) default to the look's shift (stars.s wb_look, 0 / 0
+  * without a look or a shift), so OM's grid editor's Hold OK puts the look's shift back and its "Reset OK Hold"
+  * shows only when the shift differs from the look's, as on the other rows (films.s def_hook). */
+ mov (4,sp),d2
+ add -1580,d2
+ cmp 26,d2
+ bcc dm_tone
+ call wb_k,[d3],8
+ cmp 13,d0
+ bcc dm_out
+ cmp d0,d2
+ beq dm_wb
+ add 13,d0
+ cmp d0,d2
+ bne dm_out
+dm_wb:
+ mov d3,d0
+ call wb_look,[d2,d3,a2],24
+ cmp 13,d2
+ bcs dm_wb_put
+ mov d1,d0                       /* G-M */
+dm_wb_put:
+ mov (8,sp),a0
+ mov d0,(a0)
+ bra dm_out
+dm_tone:
+ mov d3,d0
  mov d0,d1
  add d0,d0
  add d1,d0
@@ -319,6 +347,42 @@ cr_wb_done:
  call mix_refresh_b,[d2,d3,a2,a3],48
 cr_out:
  ret [d2,d3,a2,a3],40
+
+/* dev14: d0 = the focused Picture Mode row (6 Shading, 7 Sharpness, 8 Contrast: cr_looks 3..5) -> d0 = the steps from
+ * the current Color Profile's value to its look's (or to 0 without a look); 0 on any other row or mode. Reads only:
+ * wbrow.s wb_act turns OM's dial that far on OK held (OM's own firmware has no reset on these slider rows).
+ * call row_delta,[d2,d3,a2,a3],24 */
+.global row_delta
+row_delta:
+ add -6,d0
+ cmp 3,d0
+ bcc rd_no
+ mov d0,d2
+ call rgb_prof,[],4
+ cmp 3,d0
+ bcc rd_no
+ mov d0,d3                       /* p */
+ mov cr_looks,a0
+ add 12,a0
+ asl2 d2
+ add d2,a0
+ movhu (a0),d2
+ movbu (2,a0),d0
+ mul d3,d0
+ add d0,d2                       /* the row's id for profile p */
+ mov d2,d0
+ clr d1
+ call cr_look,[d2,d3],16
+ mov d0,d3
+ mov d2,d0
+ call stock_get,[],4
+ extb d0
+ sub d0,d3
+ mov d3,d0
+ ret [d2,d3,a2,a3],24
+rd_no:
+ clr d0
+ ret [d2,d3,a2,a3],24
 
 /* d0 = id, d1 = axis -> d0 = the look's value (fl_preset), or 0. call cr_look,[d2,d3],16 */
 cr_look:

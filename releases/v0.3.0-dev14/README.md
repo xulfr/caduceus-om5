@@ -12,6 +12,13 @@ is already flashed, only replace `OM5MOD/CADUCEUS.BIN`; otherwise flash `DCOLYMP
   longer writes it. **Delete `OM5MOD/GPU.TXT` from the card** (a leftover `2` does no harm; a leftover `1` shows the
   diagnostic mode). A card-file change only (`cardblock/gpu.s gpu_init`).
 
+- **Hold OK resets to the look, on every row** (owner, 2026-12-03, re-cut of dev14 the same day). In OM's WB grid,
+  Hold OK put the shift back to 0 / 0; it now goes back to the look's A-B / G-M (the look's shift is that WB mode's
+  default: `pmext.s def_more_b`), and OM's "changed" check compares with it. Shading, Sharpness and Contrast had no
+  Hold OK reset at all in OM's firmware; Hold OK there now turns OM's own dial to the look's value (or 0 without a
+  look: `wbrow.s wb_act`, `pmext.s row_delta`), so the slider and its text follow. The wheel, tone curve and the
+  whole-profile reset on the carousel already went back to the look. Card file only.
+
 ## dev13's changes (in this build too)
 
 1. **INFO steps the look** on the Picture Mode row (Color Profile 1–3, with `LOOKS.BIN`). The trash button no longer
@@ -31,7 +38,7 @@ on the card:
 | File on the card | SHA-256 |
 |---|---|
 | `DCOLYMP/E1489999.BIN` | `bebe56515d6b87b2aa430b8551f6d2ca0db682c015ccafce54a49391b8dcf7a7` |
-| `OM5MOD/CADUCEUS.BIN` | `2e4fe4652570a9e5fdd8547447395ef1bec93be567b368817feea075802bfe8a` |
+| `OM5MOD/CADUCEUS.BIN` | `0c2f6788e4dfd6d77125e7299dfb098ef8d60e78dc9300c6f8ea94046335708f` |
 | `OM5MOD/GPU.TXT` | **none** (delete an old one) |
 | `OM5MOD/LOOKS.BIN` (as dev1) | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` |
 | `restore/DCOLYMP/E1489999.BIN` (OM's 1.1, to go back) | `9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637` |
@@ -45,7 +52,15 @@ tests 75 (3 skipped; release reproduction includes dev14), the strict build (thi
 `run_sharpness`, `run_bw_tint`. Test cards that read the CPU's frames carry `GPU.TXT` 0 (OM-Emu does not draw the
 GPU background). The camera's own drawing is camera-only.
 
+**The Hold OK re-cut (`CADUCEUS.BIN` `0c2f6788…`) was checked only with targeted OM-Emu sessions** (owner's choice:
+the runners wait for the next round). Look 1 (WB A3 / M2, Contrast −1, Sharpness +1, Shading +2): the grid changed to
+A2 / M1 and held → A3 / M2 (dev14 before: 0 / 0); Contrast, Sharpness and Shading each changed and held → the look's
+value, the slider redrawn, the next dial turn steps from it; a slot without a look → 0; the carousel's whole-profile
+reset still gives the look. The runner results above are from the first dev14 card file (`2e4fe465…`).
+
 ## Camera checks wanted
+
+- Hold OK in the WB grid, and on Shading / Sharpness / Contrast, on a slot with a look: back to the look's values.
 
 0. With no `GPU.TXT` on the card: the GPU drawings (wheel, curves, Mix, Split toning, the film roll) appear as
    with dev13's `GPU.TXT` 2. Then put a `GPU.TXT` holding `0` on the card, switch off and on: no GPU drawings.

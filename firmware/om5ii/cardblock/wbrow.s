@@ -18,6 +18,7 @@ ST_WBPM = 18                    /* P+18 (heap; free between CB_STATE 17 and CB_T
 ST_WBRET = 19                   /* P+19 (dev12): 1 from MENU in that grid editor until Picture Mode has laid its
                                  * column out again: hsl.s row_match then focuses the WB row, not the remembered one */
 EV_HOLD = 0xf802                /* OK held (OM's Reset OK Hold) */
+EV_MAIN = 0x9032                /* the main dial: the caller's a1 -1 a step up, 1 a step down (OM-Emu trace, dev14) */
 
 .section .text,"ax"
 
@@ -88,13 +89,22 @@ wb_act:
  cmp 10,d0
  bne wa_row
  cmp 0,d1
- bne wa_row
+ bne wa_hrow
  call rgb_prof,[],4
  cmp 3,d0
  bcc wa_row
  call cp_reset,[d2,d3,a2,a3],40
  mov TO_PM,d0                    /* Picture Mode again: OM lays the column and pages out with the new values */
  ret [d2,d3,a2,a3],28
+wa_hrow:                         /* dev14: OK held on Shading, Sharpness or Contrast (OM has no reset there): OM's */
+ mov d1,d0                       /* own dial turned to the look's value, or 0 (pmext.s row_delta), so the slider */
+ call row_delta,[d2,d3,a2,a3],24 /* and its text follow; then the hold goes on to OM, as before */
+ cmp 0,d0
+ beq wa_stock
+ mov (4,sp),a0
+ mov a2,a1
+ call wa_dial,[d2,d3,a2,a3],28
+ bra wa_stock
 wa_row:
  call wb_on_row,[],4
  cmp 0,d0
@@ -150,6 +160,32 @@ wa_stock:
  movbu d1,(ST_WBRET,a0)
  mov TO_PM,d0
 wa_out:
+ ret [d2,d3,a2,a3],28
+
+.balign 2
+/* d0 = steps (+ up), a0 = the state machine, a1 = OM's Picture Mode action: the main dial turned that many steps
+ * through OM's action. call wa_dial,[d2,d3,a2,a3],28 */
+wa_dial:
+ mov a0,(4,sp)
+ mov a1,a2
+ mov d0,d2
+wd_loop:
+ cmp 0,d2
+ beq wd_out
+ blt wd_down
+ add -1,d2
+ mov -1,a1
+ bra wd_turn
+wd_down:
+ inc d2
+ mov 1,a1
+wd_turn:
+ mov (4,sp),a0
+ mov EV_MAIN,d0
+ clr d1
+ calls (a2)
+ bra wd_loop
+wd_out:
  ret [d2,d3,a2,a3],28
 
 .balign 2

@@ -58,6 +58,9 @@ checked on a camera.
 only) the colour wheel and tone curve go back to **the look's values**. OM's **Reset OK Hold** hint is shown only
 while a value differs from the look. This needs the look file read at this switch-on (the card with the same
 `LOOKS.BIN`); without it the reset gives 0 as before. Black and White are not part of a look and reset to 0.
+Since v0.3.0-dev14 (emulator only) the same holds for the **WB shift** (Hold OK in OM's WB grid goes back to the
+look's A-B / G-M) and **Shading, Sharpness and Contrast** (OM has no reset on these sliders; Caduceus adds Hold OK,
+to the look's value or 0). Hold OK on the Picture Mode carousel resets the whole profile to its look.
 
 ## Looks
 

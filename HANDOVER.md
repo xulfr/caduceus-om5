@@ -150,7 +150,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   the grid back to the WB row, names for the rows.
 - **dev14 (card block only; not camera-tested; from dev13):** owner, 2026-12-03: no `GPU.TXT` means the GPU
   drawings are **on** (`gpu_init` diag 0x22); `GPU.TXT` is debug only (`0` off, `1` diagnostic CPU overlap, other
-  values on). Same firmware package as dev13 (`bebe5651…c7a8`); only `OM5MOD/CADUCEUS.BIN` changes (`2e4fe465…fe8a`).
+  values on). Same firmware package as dev13 (`bebe5651…c7a8`); only `OM5MOD/CADUCEUS.BIN` changes (re-cut `0c2f6788…708f`: Hold OK to the look in OM's WB grid and on
+  Shading / Sharpness / Contrast; targeted OM-Emu sessions only, runners deferred by the owner to the next round).
   `run_gpu_wheel` 65/65 (new `default-on`); test cards that read CPU frames now carry `GPU.TXT` 0. To become
   v0.3.0-alpha1 once camera-checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
 - **dev13 (a reflash; not camera-tested; branch `ccr-72c5bab3-viko4n`, from dev12):** owner, 2026-12-03: looks on

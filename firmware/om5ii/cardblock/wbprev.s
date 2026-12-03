@@ -14,6 +14,26 @@ IMG_TARGET = 0x2aa1
 LIT_MAP = 0x61137d54            /* a paint context's +680 palette map for lit labels (layout.ld grey_map) */
 TV_LABEL1 = 796                 /* the tone view's labels 1..16: view + 792 + 4k */
 
+/* d0 = the current WB mode's index k among the shift cells (1580 + k A-B, 1593 + k G-M), or 13 for none (dev14:
+ * pmext.s def_more_b). call wb_k,[d3],8 */
+.global wb_k
+wb_k:
+ mov 1578,d0
+ call stock_get,[],4
+ clr d3
+ mov wp_modes,a0
+wq_find:
+ movbu (a0),d1
+ cmp d1,d0
+ beq wq_out
+ inc a0
+ inc d3
+ cmp 13,d3
+ bcs wq_find
+wq_out:
+ mov d3,d0
+ ret [d3],8
+
 /* d0 = the shift of the current WB mode: A-B in d0 (B < 0 < A), G-M in d1 (M < 0 < G), each -7..7.
  * call wb_shift,[d2,d3],16 */
 .global wb_shift
