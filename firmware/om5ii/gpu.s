@@ -6,8 +6,9 @@
  * draws our wheel instead of the ring (research/OM5II-GPU-PROBE-G1-2026-11-29.md). Unlike OMKit, every hook here is
  * static in flash; nothing is written into the loaded image at run time.
  *
- * Off unless the card holds OM5MOD\GPU.ON next to CADUCEUS.BIN: without it the card block never writes the shared
- * block's magic, gpu_item writes nothing, the GUI never orders the drawing, and gv_c3d always runs the native code.
+ * On whenever CADUCEUS.BIN is loaded, unless OM5MOD\GPU.TXT says 0 (dev14; until dev13 it needed GPU.TXT): off, the
+ * card block never writes the shared block's magic, gpu_item writes nothing, the GUI never orders the drawing, and
+ * gv_c3d always runs the native code. Without the card block the same.
  *
  * The shared block (gpu_sh, layout.ld) is in the free DRAM gap past the card block's 64 KiB, used through the
  * uncached view only: CPU 1 must not see a stale cache line. Its words: cardblock/gpu.s. */

@@ -68,7 +68,8 @@ while a value differs from the look. This needs the look file read at this switc
 3. **Picture Mode › Color Profile 1** (or 2, 3). Press **INFO**: the slot takes a look. Press again: the next
    look. After the last look it starts again at the first. (Up to v0.3.0-dev12 this was the trash button.)
 4. The title changes to the look's name at once and the rows show its values.
-5. With the graphics engine on (`OM5MOD/GPU.TXT`, written by the installer), the Picture Mode row also shows the
+5. With `CADUCEUS.BIN` on the card (the graphics engine is on by default since v0.3.0-dev14; a file
+   `OM5MOD/GPU.TXT` holding `0` turns it off, `1` is a diagnostic mode), the Picture Mode row also shows the
    look as a film roll: a cassette in the look's colour with its number ("3 of 10"), the film pulled out with the
    look's name on it, and **[INFO] Next look** under it. A slot with no look yet shows a grey cassette, "No look"
    and **[INFO] Load look**.

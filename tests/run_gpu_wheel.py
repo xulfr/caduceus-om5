@@ -5,7 +5,7 @@
 OM-Emu runs the GUI (CPU 0) but neither the camera's second CPU nor its graphics engine, so this checks the GUI half
 and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
 
-  - switch off (CADUCEUS.BIN without OM5MOD/GPU.TXT or GPU.ON; gpu_init records 20): gv_item runs, but no magic, no Color Creator drawing order,
+  - switch off (GPU.TXT '0'; until dev13 no file; gpu_init records 20): gv_item runs, but no magic, no Color Creator drawing order,
     and today's CPU wheel exactly (the page graphics checks);
   - switch on ('1'): the shared block holds the 12 values (+7), the selected colour and the axis after each dial
     step; the panel gets OMKit's Color Creator background; the GUI sends START once and an order per redraw; the
@@ -281,25 +281,32 @@ def main():
         faults.extend(f'{name}: {b}' for b in bad)
 
     cards = {}
-    for switch in (None, '1', '2'):
-        card = (a.out / f'card-{switch or "off"}').resolve()
+    for switch in ('0', '1', '2', None):   # dev14: None, no switch file, is on (2)
+        card = (a.out / f'card-{switch or "default"}').resolve()
         (card / 'OM5MOD').mkdir(parents=True)
         made = mkcardblock.build(a.build.resolve(), card / 'OM5MOD' / 'CADUCEUS.BIN')
-        if switch:   # GPU.TXT for 1, the older name GPU.ON for 2: both are read (GPU.TXT first)
-            (card / 'OM5MOD' / ('GPU.TXT' if switch == '1' else 'GPU.ON')).write_text(switch)
+        if switch:   # GPU.TXT for 0 and 1, the older name GPU.ON for 2: both are read (GPU.TXT first)
+            (card / 'OM5MOD' / ('GPU.ON' if switch == '2' else 'GPU.TXT')).write_text(switch)
         cards[switch] = card
     gw_loop = made['symbols']['gw_loop']
 
     # off: the wheel row (frame 12), one step up (13)
-    st, f, _ = session(a, cards[None], 'off', OPEN + 'down main+1')
-    check('off-no-magic', [] if st['sh'][0] != MAGIC else ['the shared block has the magic without GPU.ON'])
+    st, f, _ = session(a, cards['0'], 'off', OPEN + 'down main+1')
+    check('off-no-magic', [] if st['sh'][0] != MAGIC else ['the shared block has the magic with GPU.TXT 0'])
     check('off-no-order', [] if st['start'] == 0 and st['send'] == 0 else
           [f'the GUI ordered the Color Creator drawing: START {st["start"]}, sends {st["send"]}'])
     TAG = 0x41494447
-    check('off-diag', [] if st['diag'] == [TAG, 0x20] else [f'gpu_init record {[hex(w) for w in st["diag"]]}, want no file (20)'])
-    check('off-cc-page', [] if st['child6'] == 0 else [f'Color Creator\'s page (child 6) visible without GPU.TXT: {st["child6"]}'])
+    check('off-diag', [] if st['diag'] == [TAG, 0x20] else [f'gpu_init record {[hex(w) for w in st["diag"]]}, want GPU.TXT 0 (20)'])
+    check('off-cc-page', [] if st['child6'] == 0 else [f'Color Creator\'s page (child 6) visible with GPU.TXT 0: {st["child6"]}'])
     check('off-item-ran', [] if st['items'] >= 2 else [f'gv_item ran {st["items"]} times'])
     check('off-cpu-wheel', wheel(frame(f[12]), [0] * 12, {0}) + wheel(frame(f[13]), [1] + [0] * 11, {0}))
+
+    # dev14: no switch file is on, the GPU drawings alone (mode 2), recorded as 22; no CPU spokes
+    st, f, _ = session(a, cards[None], 'default', OPEN + 'down main+1', watch=gw_loop)
+    sh = st['sh']
+    check('default-on', [] if sh[0] == MAGIC and sh[1] == 2 and st['diag'] == [TAG, 0x22] and st['watched'] == 0 and
+          st['start'] == 1 else [f'magic {sh[0]:#x}, mode {sh[1]}, gpu_init record {[hex(w) for w in st["diag"]]} '
+                                 f'(want 22), CPU wheel loop {st["watched"]}, START {st["start"]}'])
 
     # on, probe g1: the wheel row, two steps up, the next colour; then the bench
     st, f, out = session(a, cards['1'], 'on1', OPEN + 'down main+1 main+1 sub-1', bench=True, watch=gw_loop)
@@ -485,10 +492,10 @@ def main():
         st, f, out = session(a, cards[card], name, OPEN + 'down main+1', watch=shows)
         check(name, [] if (st['watched'] > 0) == want else [f'the status line drawn {st["watched"]} times with GPU.TXT {card}'])
 
-    # the film roll (dev13): GPU.TXT 2 and the release's LOOKS.BIN (ten looks; the first "Portra 400")
+    # the film roll (dev13): no switch file (on since dev14) and the release's LOOKS.BIN (ten looks; "Portra 400" first)
     looks = ROOT / 'releases/v0.3.0-dev12/LOOKS.BIN'
     roll_card = (a.out / 'card-roll').resolve()
-    shutil.copytree(cards['2'], roll_card)
+    shutil.copytree(cards[None], roll_card)
     shutil.copy(looks, roll_card / 'OM5MOD' / 'LOOKS.BIN')
     first = name_of(looks.read_bytes(), 0)
     # Color Profile 1 on the mode row (no look yet), INFO (look 1), the wheel row, back up to the mode row

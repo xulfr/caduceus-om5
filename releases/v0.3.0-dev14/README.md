@@ -1,0 +1,51 @@
+# Caduceus v0.3.0-dev14: the GPU on without GPU.TXT (NOT a release, NOT camera-tested)
+
+For the OM-5 Mark II (E148), stock firmware 1.1. **The same firmware package as dev13** (`bebe5651…c7a8`): if dev13
+is already flashed, only replace `OM5MOD/CADUCEUS.BIN`; otherwise flash `DCOLYMP/E1489999.BIN` as usual and copy
+`OM5MOD`. Meant to become v0.3.0-alpha1 once it has been checked on the camera.
+
+## What changed since dev13
+
+- **`OM5MOD/GPU.TXT` is no longer needed.** With `CADUCEUS.BIN` loaded the graphics engine draws (as `GPU.TXT` 2
+  did). The file is only for debugging: `0` turns the GPU drawings off (the CPU drawings, as without the file
+  before), `1` is the diagnostic mode (GPU under the CPU drawings, calibration marks, status line). The installer no
+  longer writes it. **Delete `OM5MOD/GPU.TXT` from the card** (a leftover `2` does no harm; a leftover `1` shows the
+  diagnostic mode). A card-file change only (`cardblock/gpu.s gpu_init`).
+
+## dev13's changes (in this build too)
+
+1. **INFO steps the look** on the Picture Mode row (Color Profile 1–3, with `LOOKS.BIN`). The trash button no longer
+   does anything there (it is OM's own again).
+2. **The film roll:** on a Color Profile on the Picture Mode row the graphics engine draws the slot's look as a 35 mm
+   cassette in the look's colour, with its number ("1 of 10"), the film pulled out with the look's name on it, and
+   **[INFO] Next look** under it. A slot without a look shows a grey cassette, "No look" and **[INFO] Load look**.
+   Needs `LOOKS.BIN` (and not `GPU.TXT` 0); without it the carousel is as in dev12.
+3. With looks loaded, coming back up from the colour wheel to the carousel should no longer flash (the graphics
+   engine's background stays on there).
+
+## Files and checksums
+
+`python patch.py --release v0.3.0-dev14` (OM's firmware 1.1 is checked or downloaded). Check the SHA-256 of the files
+on the card:
+
+| File on the card | SHA-256 |
+|---|---|
+| `DCOLYMP/E1489999.BIN` | `bebe56515d6b87b2aa430b8551f6d2ca0db682c015ccafce54a49391b8dcf7a7` |
+| `OM5MOD/CADUCEUS.BIN` | `2e4fe4652570a9e5fdd8547447395ef1bec93be567b368817feea075802bfe8a` |
+| `OM5MOD/GPU.TXT` | **none** (delete an old one) |
+| `OM5MOD/LOOKS.BIN` (as dev1) | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` |
+| `restore/DCOLYMP/E1489999.BIN` (OM's 1.1, to go back) | `9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637` |
+
+## Checks (OM-Emu only)
+
+CHECKS_PLACEHOLDER
+
+## Camera checks wanted
+
+0. With no `GPU.TXT` on the card: the GPU drawings (wheel, curves, Mix, Split toning, the film roll) appear as
+   with dev13's `GPU.TXT` 2. Then put a `GPU.TXT` holding `0` on the card, switch off and on: no GPU drawings.
+1. Picture Mode › Color Profile 1: the grey cassette with "No look" / "[INFO] Load look". Press INFO: the title and
+   the roll change to look 1, the rows take its values. INFO again: look 2. The trash button: nothing.
+2. Where the roll sits: it should be to the right of the empty area, above the title, clear of "Reset OK Hold".
+3. Down to the colour wheel and back up: the roll comes back without a flash. Along the strip to a stock mode: it goes.
+4. Everything in dev12's checks (marks, whole-profile reset, WB grid return) still as before.

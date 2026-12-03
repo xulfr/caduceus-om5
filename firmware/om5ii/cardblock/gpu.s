@@ -7,7 +7,7 @@
  * registers and frames of the firmware's own call sites. Rewritten for this block by xulfr and contributors.
  *
  * The shared block, gpu_sh_u (layout.ld), uncached view only. Words (cardblock/c/gpu_wheel.c uses the same):
- *   0 magic "GPU1": written last by gpu_init, only with OM5MOD\GPU.ON and every fingerprint good; boot.s clears it
+ *   0 magic "GPU1": written last by gpu_init, unless GPU.TXT says 0 (dev14: on without a file), every fingerprint good; boot.s clears it
  *   1 mode: 0 off, 1 probe g1 (the wheel and calibration marks over today's CPU wheel), 2 the GPU wheel only
  *   2 the renderer's entry (gw_draw), 3 sequence (odd while written), 4..6 the 12 values + 7, 7 cursor | axis << 16,
  *   8 frames drawn, 9 frames failed, 10 renderer calls, 11 the GUI state it saw, 12 the switch's mode (1 or 2),
@@ -163,8 +163,9 @@ _cb_c3d_swap:
 
 /* ---- CPU 0, from gpu.s gv_init (boot.s cb_load, the block just accepted; entered by calls). Once per power-on:
  * every firmware entry the renderer calls must start as in E148 1.1 (OMKit's fingerprints, 8 bytes each, read a byte
- * at a time: most entries are odd); then OM5MOD\GPU.ON switches the probe on, its first byte '2' for the GPU wheel
- * alone (first OM5MOD\GPU.TXT, then OM5MOD\GPU.ON). Only then is the shared block cleared and its magic written, last. */
+ * at a time: most entries are odd); then the switch file (OM5MOD\GPU.TXT, or the older OM5MOD\GPU.ON): since dev14
+ * none means on (2, the GPU drawings alone); its first byte '0' off (no magic: the CPU drawings, for debugging), '1'
+ * the diagnostic mode, anything else 2. Only then is the shared block cleared and its magic written, last. */
 .global gpu_init
 gpu_init:                        /* frame: (4,sp) the step, (8,sp) the file, (12,sp) the byte read */
  movm [d2,d3,a2,a3],(sp)
@@ -188,24 +189,27 @@ gi_byte:
  bne gi_byte
  add -1,d3
  bne gi_entry
- mov GI_OK,d0                    /* the step to report: 30 GPU.TXT, 31 GPU.ON */
+ mov GI_DEFAULT,d0                /* dev14: no switch file = on, the GPU drawings alone (2) */
  mov d0,(4,sp)
+ clr d0
+ mov d0,(12,sp)
  mov gi_path,a0
  mov gi_mode,a1
  call fopen,[],4
  cmp 0,a0
  bne gi_open
- mov GI_OK + 1,d0                /* the first name, kept for cards made for dev1 */
- mov d0,(4,sp)
- mov gi_path_on,a0
+ mov gi_path_on,a0               /* the first name, kept for cards made for dev1 */
  mov gi_mode,a1
  call fopen,[],4
  cmp 0,a0
- beq gi_nofile
+ beq gi_none
+ mov GI_OK + 1,d0
+ bra gi_opened
 gi_open:
+ mov GI_OK,d0                    /* the step to report: 30 GPU.TXT, 31 GPU.ON */
+gi_opened:
+ mov d0,(4,sp)
  mov a0,(8,sp)
- clr d0
- mov d0,(12,sp)
  mov a0,a1
  mov sp,a0
  add 12,a0
@@ -214,10 +218,15 @@ gi_open:
  call fread,[d2,d3,a2,a3],24
  mov (8,sp),a0
  call fclose,[d2,a2,a3],16
- mov 1,d2                        /* the mode: '2' -> 2, anything else (or an empty file) -> 1 */
- movbu (12,sp),d0
- cmp 0x32,d0
+ movbu (12,sp),d0                /* '0': off (debugging); '1': the diagnostic mode; anything else, or empty: 2 */
+ cmp 0x30,d0
+ beq gi_off
+ mov 2,d2
+ cmp 0x31,d0
  bne gi_clear
+ mov 1,d2
+ bra gi_clear
+gi_none:                         /* neither file: on (2), reported as 22 (fopen keeps no register: set d2 here) */
  mov 2,d2
 gi_clear:
  mov gpu_sh_u,a0
@@ -246,8 +255,8 @@ gi_badprint:                     /* a fingerprint differs: GI_PRINT + its index 
  add GI_PRINT,d0
  call gi_diag,[],4
  bra gi_out
-gi_nofile:
- mov GI_NOFILE,d0
+gi_off:                          /* GPU.TXT '0': no magic, the CPU drawings only (as before dev14 without a file) */
+ mov GI_OFF,d0
  call gi_diag,[],4
 gi_out:
  ret [d2,d3,a2,a3],32
@@ -256,7 +265,8 @@ gi_out:
 GI_TAG = 0x41494447              /* "GDIA" */
 GI_RAN = 1
 GI_PRINT = 0x10
-GI_NOFILE = 0x20
+GI_OFF = 0x20                    /* GPU.TXT '0' (until dev13: no switch file) */
+GI_DEFAULT = 0x22                /* no switch file: on, mode 2 (dev14) */
 GI_OK = 0x30
 gi_diag:
  mov gpu_diag_u,a0
@@ -267,7 +277,7 @@ gi_diag:
 
 /* ---- Diagnostics: a status line at the top of the wheel page (gfx.s gfx_wheel, a2 = the paint context, the
  * pen saved), with GPU.TXT 1 or a failed fingerprint only, so a photo shows where the GPU path stops: "i.. M.. m.. o.. r.. d.. f..":
- *   i gpu_init's step (-- never ran this power-on; 01 started; 1n fingerprint n differed; 20 neither GPU.TXT nor GPU.ON opened;
+ *   i gpu_init's step (-- never ran this power-on; 01 started; 1n fingerprint n differed; 20 off by GPU.TXT '0' (until dev13: no file); 22 on without a file (dev14);
  *     30 on from GPU.TXT, 31 from GPU.ON); M magic present (1) or not (0); m the mode now;
  *   o drawing orders the GUI task gave; r Color Creator renderer calls on CPU 1; d frames drawn; f frames failed.
  * Two hex digits each (the low byte). gs_field keeps a0, a2 and d1. Frame: (8..65,sp) the text.
