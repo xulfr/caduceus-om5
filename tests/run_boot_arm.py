@@ -23,10 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from card.mklooks import looks_bin
 sys.path.insert(0, str(ROOT / 'tests'))
-from card_block import card_file  # noqa: E402
+from card_block import card_file, card_stage  # noqa: E402
 
 CP1 = 'ok ok ' + 'right ' * 8         # Picture Mode, Color Profile 1 highlighted (no half-press)
-# (name, card file: 'good', None, 'other-base', 'bad-crc', card mounted, keys, expectation). diag: the loader's last
+# (name, card file: 'good', None, 'other-base', 'bad-crc', 'stage1'..'stage3', card mounted, keys, expectation). diag: the loader's last
 # step (loader.s: 14 done, 3 no medium, 5 no file, 7 another base, 9 CRC-32)
 CASES = [
     ('bg-arms', 'good', True, 'wait:4000',
@@ -37,7 +37,13 @@ CASES = [
     ('no-card-file', None, True, 'wait:4000 s1', dict(diag=5, armed=False)),
     ('card-other-base', 'other-base', True, 'wait:4000 s1', dict(diag=7, armed=False)),
     ('card-bad-crc', 'bad-crc', True, 'wait:4000 s1', dict(diag=9, armed=False)),
-    ('no-medium', 'good', False, 'wait:4000 s1', dict(diag=3, armed=False)),
+    ('no-medium', 'good', False, 'wait:12000 s1', dict(diag=3, armed=False)),   # the loader waits 10 s for a medium
+    # The camera-stage files (mkcardblock.stage_file): installed and armed like the full file, with part of the table
+    # (stage 1: the loader alone, a stub body, nothing armed; 2 and 3 lack the half-press hook: the refresh stays pending)
+    ('stage1-loader-only', 'stage1', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('stage2-data', 'stage2', True, 'wait:4000 s1', dict(diag=14, armed=True, pend=1, films=1, block=1, table=True)),
+    ('stage3-ui-hooks', 'stage3', True, 'wait:4000 ' + CP1 + 'info s1',
+     dict(diag=14, armed=True, pend=1, films=1, slot0=0)),
 ]
 
 
@@ -56,6 +62,7 @@ def main():
     bad = bytearray(good)
     bad[-1] ^= 1                      # the file no longer matches its CRC-32
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
+    blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
     results, failed = [], []
     for name, block, mounted, keys, want in CASES:
         if a.case and name not in a.case:

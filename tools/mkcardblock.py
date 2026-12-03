@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make OM5MOD/CADUCEUS.BIN, the card file (format 2), for one strict build of the flashed base.
 
-    python3 tools/mkcardblock.py --build generated/strict [--release v0.4.0-dev1] [--build-id N]
+    python3 tools/mkcardblock.py --build generated/strict [--release v0.4.0-dev1] [--build-id N] [--stage 1..3]
 
 The base (firmware/om5ii/patch.json: FastEndCb's hook, the loader and its patch engine, the settings schema) is
 built by tools/oly_patch.py into BUILD. This links every other source in one image (firmware/om5ii/card.ld: hsl.s,
@@ -131,6 +131,50 @@ def sections(elf):
     return out
 
 
+# The camera stages (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §4.5): a staged card file carries only part of
+# the table, for testing the loader on the camera step by step. Stage 1: the loader alone, an empty table and a stub
+# body (init and start return at once: the read, the header checks and the two calls, nothing of Caduceus; the real
+# body without its data entries traps in OM-Emu, it relies on them); 2: the real body and the data entries; 3: those
+# plus the UI hooks; 4 (the full file): also the image-path hooks (IMAGE_SITES: the half-press arm, the stills' tint
+# / gamma / saturation / mix stages and the Color Creator renderer on CPU 1).
+IMAGE_SITES = ('arm_hook', 'st_hook', 'gs_hook', 'builder_hook', 'mix_hook', 'c3d_hook')
+STAGES = (1, 2, 3, 4)
+
+
+# Stage 1's body: init (offset 0) and start (offset 4) each `movm [d2,d3,a2,a3],(sp); clr d0; ret
+# [d2,d3,a2,a3],16` (reached by `calls`, as the loader enters them; init's 0 = accepted). Padded to 64 bytes.
+STUB = ((bytes.fromhex('cff000dff010') + b'\xcb\xcb') * 2).ljust(64, b'\xcb')     # cb: nop
+STUB_START = 8
+
+
+def staged(name, kind, stage):
+    if stage == 1:
+        return False
+    if stage == 2:
+        return kind == KIND_DATA
+    if stage == 3:
+        return kind == KIND_DATA or name.split('+')[0] not in IMAGE_SITES
+    return True
+
+
+def stage_file(data, names, stage):
+    """The camera-stage file `stage` (1..3) made from a full card file and its entries' names (card.json, in table
+    order): the same header fields and body, only the table filtered. The header keeps its length, so the body stays
+    at the address it was linked for."""
+    p = parse2(data)
+    assert len(names) == len(p['entries'])
+    if stage == 1:
+        body, init, start = STUB, p['body_address'], p['body_address'] + STUB_START
+        return card2([], body, base_id=p['base_id'], init=init, start=start, release=p['release'],
+                     build_id=p['build_id'], align=p['header_length'])
+    keep = [(e['address'], e['kind'], e['flags'], e['stock'], e['new'])
+            for e, n in zip(p['entries'], names) if staged(n, e['kind'], stage)]
+    out = card2(keep, p['body'], base_id=p['base_id'], init=p['init'], start=p['start'], release=p['release'],
+                build_id=p['build_id'], align=p['header_length'])
+    assert parse2(out)['body_address'] == p['body_address']
+    return out
+
+
 def build(build_dir, release='', build_id=0):
     build_dir = Path(build_dir).resolve()
     spec = json.loads((ROOT / 'firmware/om5ii/patch.json').read_text())
@@ -212,8 +256,18 @@ def main():
     ap.add_argument('--build', type=Path, required=True, help='a strict build of the base (tools/oly_patch.py --decoded)')
     ap.add_argument('--release', default='', help='release string in the header (16 ASCII characters at most)')
     ap.add_argument('--build-id', type=int, default=0)
+    ap.add_argument('--stage', type=int, choices=STAGES, default=4,
+                    help='also write the camera-stage file N (1 empty table, 2 data, 3 + UI hooks; 4, the default, is '
+                         'the full file) to BUILD/card-stageN/OM5MOD/CADUCEUS.BIN')
     a = ap.parse_args()
     r = build(a.build, a.release, a.build_id)
+    if a.stage != 4:
+        data = stage_file((a.build / r['file']).read_bytes(), [e['name'] for e in r['entries']], a.stage)
+        out = a.build / f'card-stage{a.stage}/OM5MOD/CADUCEUS.BIN'
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+        r = dict(r, file=str(out.relative_to(a.build)), stage=a.stage, bytes=len(data),
+                 sha256=hashlib.sha256(data).hexdigest(), entries=[e for e in r['entries'] if staged(e['name'], ('data', 'hook').index(e['kind']), a.stage)])
     print(json.dumps({k: v for k, v in r.items() if k != 'entries'} | {'entries': len(r['entries'])}, indent=1))
 
 

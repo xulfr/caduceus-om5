@@ -46,3 +46,11 @@ def symbol(build, name):
     """A card symbol's address."""
     out = subprocess.run(['mn10300-elf-nm', str(card_elf(build))], capture_output=True, text=True, check=True).stdout
     return next(int(line.split()[0], 16) for line in out.splitlines() if line.split()[-1] == name)
+
+
+def card_stage(build, stage):
+    """The camera-stage card file `stage` (1 empty table, 2 data entries, 3 + the UI hooks: mkcardblock.stage_file)
+    for build's full card file, as bytes."""
+    import json
+    names = [e['name'] for e in json.loads((Path(build).resolve() / 'card.json').read_text())['entries']]
+    return mkcardblock.stage_file(card_file(build).read_bytes(), names, stage)
