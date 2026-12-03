@@ -168,3 +168,19 @@ OMKit writes the same way: lock, check, uncached bytes, byte 0 last (`src/platfo
 |---|---|---|
 | `diag2m/OM5MOD/CADUCEUS.BIN` | One no-change 5-byte write at OMKit's camera-verified site `0x602d7964`, at the usual time | `5e761d0c24a957a598ff491b802054efaa12e711faeeb35412c0b2b4f0b35d0e` |
 | `diag2n/OM5MOD/CADUCEUS.BIN` | 2k's no-change byte, written 15 s later: the stub's `init` sleeps first | `311221f7243f3129a5cd60e0320ff42d69f02b66334a203ac434c2f2bb8e2ef0` |
+
+**Results:** `diag2n` did not loop, but the camera stopped responding after about 40 s and needed a battery pull.
+`diag2m`, OMKit's own site, looped on one start out of two. Neither when nor where explains the fault.
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2r/OM5MOD/CADUCEUS.BIN` | Records the crash: its `init` appends the previous start's crash record to `OM5MOD/CRASH.TXT` (see below), then the loader makes 2k's no-change write | `2b106bd8f1e0ee293d023c3e0eb563755334ad4baed013579609013020c117cb` |
+
+What `CRASH.TXT` holds for each start:
+
+- the loader's last step word;
+- for each of CPUs 0–2, the 16 words of OM's NMI record at `0x62ad5580` + 0x40 n: task, sp, psw, pc, cause, … and
+  the registers (OMKit `drv.c` `drv_crash_read`).
+
+The record survives a restart but not a battery pull. Source: `tools/dev/diag2r_body.s`. OM-Emu shows the record built
+and the install completing (diag 14). It cannot show the file being written, because its card does not reach the host.

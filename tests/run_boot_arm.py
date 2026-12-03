@@ -55,6 +55,7 @@ CASES = [
     ('diag2k-one-write', 'diag2k', True, 'wait:4000 s1', dict(diag=14, armed=False)),
     ('diag2m-omkit-site', 'diag2m', True, 'wait:4000 s1', dict(diag=14, armed=False)),
     ('diag2n-write-after-15s', 'diag2n', True, 'wait:20000 s1', dict(diag=14, armed=False)),
+    ('diag2r-crash-record', 'diag2r', True, 'wait:4000 s1', dict(diag=14, armed=False)),
 ]
 
 
@@ -74,7 +75,7 @@ def main():
     bad[-1] ^= 1                      # the file no longer matches its CRC-32
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
     blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
-    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n')})
+    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r')})
     results, failed = [], []
     for name, block, mounted, keys, want in CASES:
         if a.case and name not in a.case:
