@@ -115,6 +115,13 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   Mix, Sharpness, B&W tint, profile rows / icons, mono filter, look defaults, boot arm) except the pre-existing
   `run_ui_activity` `idle` (fails on `main` too).
 
+## Card-only loader study (branch `claude/peaceful-hopper-qw5fzk`, 2026-12-03, research only)
+
+- Phase 1 done, **awaiting the owner** before any build change. Every dev14 hook and UI table is stock until arming, so it can be
+  installed at run time from `CADUCEUS.BIN`. Stock reads the 111 / 1710 / 2228 schema during start-up (new OM-Emu trace), so that
+  data (6.8 KB), the resources and the loader stay flashed as a stable base. Without the card: stock plus selectable profiles.
+  7 hook sites cross a 16-byte line and need re-siting first. [Note and decisions](research/OM5II-CARD-ONLY-LOADER-2026-12-03.md).
+
 ## Look defaults (merged, PR #14; emulator only)
 
 - Hold OK returns a look slot's values to the look, and the Reset OK Hold hint follows the look

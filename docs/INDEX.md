@@ -13,6 +13,7 @@
 - [dev12: OM's WB grid pictures, the WB return, "*" on every column paint, the carousel's whole-profile reset, flash room (2026-12-02, emulator only)](../research/OM5II-DEV12-PROFILE-UI-2026-12-02.md)
 - [Keeping the GPU background on the slider rows (the dev10 flash), status line, `GPU.TXT` in releases; EVF switch open (2026-12-02, emulator only)](../research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md)
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
+- [Card-only loader (OMKit style): feasibility, what must stay flashed, proposed design (2026-12-03, research only; awaiting the owner)](../research/OM5II-CARD-ONLY-LOADER-2026-12-03.md)
 
 ## Cross-body research
 
