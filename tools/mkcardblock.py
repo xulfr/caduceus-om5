@@ -162,7 +162,12 @@ def staged(name, kind, stage):
 # lines, nothing changed). '2c': only the data entries that hold no address in the card body and do not need one
 # (BODY_FREE). The first '2a' (every entry as written, with the stub body) was invalid: 22 entries are pointers into
 # the body, which the stub replaces, so the firmware's first call through one fails.
-DIAG_STAGES = ('2b', '2c', '2g', '2h')
+DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k')
+# After 2g restarted too (owner, 2026-12-03): '2i' is 2g's no-change writes only above DbgSup's write-protected range
+# (0x60000200..0x60cbe7ff, research note §2), '2j' only inside it (refresh_cases, cp_button_items, cp_nd_descriptors).
+PROTECTED_END = 0x60cbe800
+# '2k': one no-change byte, as a hook entry, above the protected range (pm_act_ptr's first byte): the shortest scan
+# under the lock (ld_busy walks every saved stack's 512 bytes against every entry) and one uncached write.
 # '2g': the same no-change writes as '2b', each cut at 16-byte lines and marked as hooks, so the loader makes no
 # data-cache call (pass 2 drops only data entries' lines): the uncached writes alone. '2h': one no-change data entry
 # (refresh_cases' first byte, in write-protected section 2, never written by the firmware): one data-cache call alone.
@@ -185,13 +190,18 @@ def diag_file(data, names, stage):
             continue
         if stage == '2b':
             keep.append((e['address'], e['kind'], e['flags'], e['stock'], e['stock']))
-        elif stage == '2g':
+        elif stage in ('2g', '2i', '2j'):
+            if stage == '2i' and e['address'] < PROTECTED_END or stage == '2j' and e['address'] >= PROTECTED_END:
+                continue
             at, end = e['address'], e['address'] + len(e['stock'])
             while at < end:
                 cut = min(end, (at // 16 + 1) * 16)
                 chunk = e['stock'][at - e['address']:cut - e['address']]
                 keep.append((at, KIND_HOOK, e['flags'], chunk, chunk))
                 at = cut
+        elif stage == '2k':
+            if n == 'pm_act_ptr':
+                keep.append((e['address'], KIND_HOOK, e['flags'], e['stock'][:1], e['stock'][:1]))
         elif stage == '2h':
             if n == 'refresh_cases':
                 keep.append((e['address'], KIND_DATA, e['flags'], e['stock'][:1], e['stock'][:1]))

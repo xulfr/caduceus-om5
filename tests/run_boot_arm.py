@@ -50,6 +50,9 @@ CASES = [
     ('diag2b-noop-writes', 'diag2b', True, 'wait:4000 s1', dict(diag=14, armed=False)),
     ('diag2g-writes-no-cache-call', 'diag2g', True, 'wait:4000 s1', dict(diag=14, armed=False)),
     ('diag2h-one-cache-call', 'diag2h', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2i-writes-unprotected', 'diag2i', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2j-writes-protected', 'diag2j', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2k-one-write', 'diag2k', True, 'wait:4000 s1', dict(diag=14, armed=False)),
 ]
 
 
@@ -69,7 +72,7 @@ def main():
     bad[-1] ^= 1                      # the file no longer matches its CRC-32
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
     blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
-    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h')})
+    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k')})
     results, failed = [], []
     for name, block, mounted, keys, want in CASES:
         if a.case and name not in a.case:

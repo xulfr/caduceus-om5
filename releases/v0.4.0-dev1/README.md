@@ -136,8 +136,23 @@ These diagnostic files all use stage 1's stub body:
 | `diag2h/OM5MOD/CADUCEUS.BIN` | One no-change data byte in write-protected section 2: **one cache call** | `ca033c73abd78cb1722a44a2c8a12a2ff25b94d0e931dc6c36aee7af4b30d656` |
 | `diag2c/OM5MOD/CADUCEUS.BIN` | The 19 data changes that need no body, as written (for later) | `0dc03e7584269b1d2288ab3814abe91660a1ea70109de631a129811ff86eb448` |
 
+**`diag2g` restarts too** (owner): the cache call is not the only fault. `diag2h` was skipped, since it also writes in
+the protected range. Since stage 1, the remaining suspects are:
+
+- **(a) DbgSup's write protection** (`0x60000200..0x60cbe7ff`) catching uncached writes as well.
+- **(b) The time spent under `f_lock`.** That lock masks interrupts and dispatch. `ld_busy` compares 512 bytes of
+  every task's saved stack against every table entry while holding it. That costs nothing with stage 1's empty table,
+  but is long with 42–68 entries. OMKit checks only each task's saved PC.
+- **(c) Any uncached image write.**
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2i/OM5MOD/CADUCEUS.BIN` | 2g's no-change writes above the protected range only: 56 entries | `3c122c7d650a5cdeb71940f8c29374f4cc6b0e603d395affdaa7ce6f0f3ee72e` |
+| `diag2j/OM5MOD/CADUCEUS.BIN` | 2g's no-change writes inside the protected range only: 12 entries | `7cb76843f78efc5e911e80884e268abd7e7101bfc3b3c57b763b481b45a32388` |
+| `diag2k/OM5MOD/CADUCEUS.BIN` | One no-change byte above the protected range | `bb4d8eb1c147cace23699fbb664f52baed472dfbf418b4a4f65dfba7d6f4078f` |
+
 How to read the results:
 
-- **2g fine and 2h restarts:** the cache call itself is at fault, even on one read-only byte.
-- **2g fine and 2h fine:** the cache call breaks only on lines that hold live data.
-- **2g restarts:** the uncached writes are at fault.
+- **(a)** predicts that 2j restarts and that 2i and 2k are fine.
+- **(b)** predicts that 2i restarts, that 2k is fine, and that 2j (a fifth of the scan) is most likely fine.
+- **(c)** predicts that all three restart.
