@@ -306,6 +306,85 @@ On a new branch:
 3. **Run-time image writes approved:** once per power-on, through the uncached alias, after every site's stock bytes
    are checked.
 
+## 8. Phase 2 implementation (2026-12-03, branch `claude/busy-ritchie-jfiflk`; emulator only)
+
+Development candidate `releases/v0.4.0-dev1`: package `e25c57cc…afb1`, card file `1cfb31ce…5281`, base id
+`0xc2b2e682`, plus staged card files for the camera stages of §4.5. **Not camera-tested; not a release.**
+
+**What is flashed (the base).**
+
+- FastEndCb's hook at `bg_site` `0x601b1362`.
+- The loader, 725 bytes at `0x605af4b0` in section 2's tail, with 123 bytes left.
+- The patch engine, 570 bytes at `0x604ef064` in the old 111 record table.
+- The settings-schema `data_edits`, `base.s` (Sharpness −5..+2: `sharp_values`, `sharp_d1..3`) and resource
+  component 0x101.
+- `firmware/om5ii/base.ld` links `loader.s`, `base.s` and the generated `base_id.s`.
+- The base id is `tools/base_id.py`: SHA-256 over the data edits, the resource aliases and `base.s`. It excludes the
+  loader's own code.
+
+**What is on the card.**
+
+- `firmware/om5ii/card.ld` links `hsl.s`, `films.s`, `boot.s`, `gpu.s`, `wb.s` and `cardblock/*.s` as one image.
+- Sections at main-image addresses become table entries. `tools/mkcardblock.py` makes them, alongside
+  `patch.json`'s `card_data_edits`: the Picture Mode timeouts, the side panel, ND32 / 64 bitmaps and the CP button
+  items.
+- That is 70 entries: 42 data entries and 28 hooks, each hook inside one 16-byte line.
+- The body is at the fixed address `0x63601000`.
+- Every entry maps to the same symbol as in the step-1 flashed build.
+- `boot.s`'s `card_init` and `card_start` replace the old background task. `card_init` clears `gpu_sh_u`, waits up
+  to 10 s for HLS, allocates P and sets `ST_PEND`. `card_start` links the extra setting descriptors, reads `LOOKS.BIN`, publishes the card block (`cb_load`) and
+  runs `gpu_init`. The settings-writing refresh stays at the first half-press.
+
+**Loader behaviour** (`loader.s`, diag word `0xa377ff08`):
+
+- It waits for the sections.
+- It skips the card once after a start that crashed, using the install marker `0xa377ff00`.
+- It waits up to 10 s for a medium (3).
+- It does nothing while `DCOLYMP/E1489999.BIN` is present (4).
+- It reads at most 512 KiB.
+- It checks the whole file: another base (7), CRC-32 (9), entries, and every site's stock bytes (10).
+- It calls `init`, which may refuse (11).
+- It waits until no CPU-0 task's saved stack points into a site (12 = busy). Saved stacks it cannot read are
+  skipped.
+- Under the firmware lock it writes the data entries, then the hooks (byte 0 last), through the uncached alias.
+- It drops the data lines from the D-cache.
+- It calls `start` (14 = done).
+
+**Tooling.**
+
+- `patch.py` has `check_card`: it repeats the loader's checks against the release's base. A card-only release
+  needs its base release.
+- `mkrelease.py` uses schema `caduceus-om5-release/2`, with base and card-only releases.
+- `static_rules.py` covers both units:
+  - the hook-line rule;
+  - no table entry in a range stock writes (`0x61110d0c..18`, `0x61111114..20`) or in the SRAM copy.
+- `run_emulator`'s image-store watch accepts only the engine's install-time uncached stores to table addresses
+  (`install_stores`).
+- `tools/dev/sess.mjs` starts the loader in OM-Emu, which does not run FastEndCb. It stubs the D-cache drop
+  `0x608442e6`, on which OM-Emu faults. Every `--ready` session settles a fixed 3 s.
+- `mkcardblock.py --stage 1..3` makes the camera-stage files:
+  - 1: an empty table and a stub body. The real body without its data entries traps in OM-Emu at `0x602e182d`.
+  - 2: data only.
+  - 3: plus the 22 UI hooks.
+  - Stage 4, the full file, adds the image-path hooks `arm_hook`, `st_hook`, `gs_hook`, `builder_hook`,
+    `mix_hook` and `c3d_hook`.
+
+**Behaviour differences from dev14.**
+
+- With the card file, none are intended or seen in OM-Emu.
+- Without the card, the file, or an acceptable file, the camera is stock plus the base. Half-press arms nothing:
+  dev14's flashed code armed at half-press even without the card.
+- Removing OK-held at start-up as a bypass is the owner's decision.
+
+**Known residuals.**
+
+- The engine writes bytes, so a 2-byte immediate such as `pm_timeout_5` (8000 → 30000 ms, `0x60e3c8de`) read
+  in the middle of its write would be torn: 30016 or 7984 ms. That is benign, one odd Picture Mode timeout.
+- CPU 1 / 2 are not stopped while the hooks are written. Each hook is one jump in one line with byte 0 last, and no
+  site is a branch target. The I-caches of CPU 1 / 2 are camera-only, as are `c3d_hook`'s timing and DbgSup.
+- If the HLS event manager is not ready within 10 s, `card_init` arms nothing. The half-press then arms, as in
+  dev14 (stage 4 only: `arm_hook` is an image-path site).
+
 ## 7. Not established
 
 - Which stock code runs on a start-up with a **saved** Color Profile, a custom mode on the dial, or ND32 saved. The trace

@@ -1,0 +1,101 @@
+# Caduceus v0.4.0-dev1: the card-only loader (NOT a release, NOT camera-tested)
+
+For the OM-5 Mark II (E148), stock firmware 1.1. A development candidate for the owner's staged camera checks. It
+has been checked only in OM-Emu. **A new firmware package**: dev14's package and card file do not work with it, and its
+card file does not work with dev14's package.
+
+## What changed since dev14
+
+Phase 2 of the card-only loader (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md, owner's decisions of 2026-12-03).
+
+- **The flashed part is now only the base.** That is FastEndCb's hook, the loader and its patch engine, the
+  settings-schema data (Color Profiles 1–3 / MONO 1–3, ND32 / ND64, Sharpness −5..+2) and resource component 0x101.
+- **Everything else is in `OM5MOD/CADUCEUS.BIN`**, a card file of format 2. That covers every hook, the UI words and
+  the code bodies. At each power-on the loader:
+  - reads the file;
+  - checks its base id, CRC-32, bounds and the stock bytes of every site;
+  - writes the 70 table entries through the uncached view: the data first, then the hooks, one jump or call inside
+    one 16-byte line each;
+  - starts the card's code.
+- **With the card file, the behaviour is meant to be dev14's.** Every OM-Emu runner gives dev14's results; see Checks.
+- **Without the card, without the file, with a file for another base, or with a damaged file**, the camera is stock
+  plus the base. The new profile and ND entries are still selectable, and stored values stay valid. Nothing of
+  Caduceus runs, and half-press arms nothing.
+- **No OK-held bypass** (owner's decision). A crash marker is set while the card's code starts. If the camera
+  restarts before the marker is cleared, the next power-on skips the card once.
+- **OM's updater is unaffected.** While `DCOLYMP/E1489999.BIN` is on the card, the loader does nothing. **Delete
+  it after flashing**, or Caduceus stays off.
+
+## Install
+
+1. Run `python patch.py --release v0.4.0-dev1`. It checks OM's firmware 1.1, or downloads it, and writes
+   `DCOLYMP/E1489999.BIN`, `OM5MOD/CADUCEUS.BIN`, `OM5MOD/LOOKS.BIN` and `restore/`.
+2. Flash `DCOLYMP/E1489999.BIN` as usual.
+3. **Delete `DCOLYMP/E1489999.BIN` from the card.**
+4. For the staged checks below, replace `OM5MOD/CADUCEUS.BIN` with the stage's file from this folder,
+   `stageN/OM5MOD/CADUCEUS.BIN`. Stage 4 is the full file. A leftover `OM5MOD/GPU.TXT` from older builds should
+   be deleted, as for dev14.
+
+## Files and checksums
+
+| File | SHA-256 |
+|---|---|
+| `DCOLYMP/E1489999.BIN` (the base; flash, then delete from the card) | `e25c57cc6173d91b2abf2653f026802f7163fe342ac594c6815f85bed123afb1` |
+| `OM5MOD/CADUCEUS.BIN` (stage 4, the full card file; base id `0xc2b2e682`) | `1cfb31ce3a9b4aa7c88bdf42353af878ae03ad61af795b61f9f57a9aa1595281` |
+| `stage1/OM5MOD/CADUCEUS.BIN` (the loader alone: an empty table, a stub body) | `756c9e25924ed6ff52bbcb11eb5093187b43f5a5cd2f24cfdd3c95595614ced8` |
+| `stage2/OM5MOD/CADUCEUS.BIN` (the body and the 42 data entries, no hooks) | `646ddd772623655389ed190f2f3dc66d813fa794d67db061521a76445fa03620` |
+| `stage3/OM5MOD/CADUCEUS.BIN` (stage 2 plus the 22 UI hooks) | `8c36b30fb80aabdd2b3a20b3457ecc2f2deb3ca4a4ed8034bcd6c545e0c42bdc` |
+| `OM5MOD/LOOKS.BIN` (as dev1) | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` |
+| `restore/DCOLYMP/E1489999.BIN` (OM's 1.1, to go back) | `9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637` |
+
+Stages 1–3 are made from the full file by `tools/mkcardblock.py --stage N`
+(`stage_file`). They have the same header fields, and only the table is filtered. Stage 1 also has a stub body.
+
+## Camera checks wanted (staged; research note §4.5)
+
+Flash the base once, then go through the stages by swapping only `OM5MOD/CADUCEUS.BIN`. Stop at the first stage that
+misbehaves, and note what the screen showed. If the camera hangs, take the battery out and remove the card file.
+Without the file, the base is plain stock behaviour.
+
+**At every stage**, check these:
+
+- **a.** Power-on and normal shooting, with menus, Picture Mode and a few frames.
+- **b.** No card in the camera: it starts and shoots as stock. CP1–3 / MONO1–3 can still be picked.
+- **c.** Sleep and wake, and power-off and power-on.
+- **d.** Wi-Fi (smartphone connection) and USB (connect to a computer), once each, then back to shooting.
+- **e.** The OK-held card updater path still works as OM's own. Do **not** flash anything for this. Start it with
+  no update file on the card and back out, or check only that it is not blocked.
+
+The stages:
+
+1. **`stage1`: the loader alone.** It writes nothing and starts nothing of Caduceus, so the camera should behave
+   exactly as with no card file. This checks the read at start-up, the checks and the timing.
+2. **`stage2`: the data entries and the body.** The card's code runs: looks are read, and the state block is
+   allocated in the background. No hook is installed, so the menus and photos should still look stock.
+3. **`stage3`: the UI hooks.** Caduceus's menus should appear as in dev14:
+   - the Color Profile rows, the film roll and INFO stepping looks;
+   - the colour wheel and curves;
+   - the WB grid and Hold OK.
+
+   Photos are not yet affected: the half-press and image-path hooks are not in this stage.
+4. **`OM5MOD/CADUCEUS.BIN` (full): the image-path hooks and `c3d_hook`** (the Color Creator renderer, CPU 1).
+   This should behave as dev14 in every respect: photos take the look, tint, gamma, saturation and colour mix.
+   Repeat dev14's camera checks (Hold OK to the look, no false "*" on RGB Curves, the GPU drawings).
+
+## Checks (OM-Emu only)
+
+All from 2026-12-03 on this build:
+
+- The strict build of the base and the static rules. These include the hook-line rule and no table entry in a range
+  stock writes.
+- The build audit and the Python unit tests.
+- `run_loader`, which covers:
+  - no medium, no file, another base, a bad CRC, a file too large, an altered stock byte (nothing written);
+  - the update file present, a late mount, the crash marker, the init refusing, the stores during install;
+  - OK held (it still loads).
+- Every dedicated runner on the base plus this card file. Results are in the owner report.
+  - `run_ui_activity` fails only its `idle` case, as before.
+- `run_boot_arm`, with the three stage files.
+
+OM-Emu shows nothing of the caches, DbgSup, CPU 1 / 2 or the real start-up timing. Those are what the camera stages
+are for.

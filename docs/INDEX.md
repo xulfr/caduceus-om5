@@ -13,7 +13,7 @@
 - [dev12: OM's WB grid pictures, the WB return, "*" on every column paint, the carousel's whole-profile reset, flash room (2026-12-02, emulator only)](../research/OM5II-DEV12-PROFILE-UI-2026-12-02.md)
 - [Keeping the GPU background on the slider rows (the dev10 flash), status line, `GPU.TXT` in releases; EVF switch open (2026-12-02, emulator only)](../research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md)
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
-- [Card-only loader (OMKit style): feasibility, what must stay flashed, proposed design (2026-12-03, research only; awaiting the owner)](../research/OM5II-CARD-ONLY-LOADER-2026-12-03.md)
+- [Card-only loader (OMKit style): feasibility, design, owner decisions and the Phase 2 implementation (2026-12-03; v0.4.0-dev1, emulator only)](../research/OM5II-CARD-ONLY-LOADER-2026-12-03.md)
 
 ## Cross-body research
 
@@ -25,6 +25,7 @@
 
 - [Preserved original handover](archive/HANDOVER.md)
 - [Branch handover with WIP UI candidates 2 and 3 (16 November 2026)](archive/HANDOVER-ui-candidates-2026-11-16.md)
+- [Handover before the card-only loader (dev14 and earlier, 3 December 2026)](archive/HANDOVER-2026-12-03.md)
 - [Preserved Claude instructions](archive/CLAUDE.md)
 - [OM-5 II alpha8 camera report](../research/OM5II-ALPHA8-CAMERA-2026-11-15.md)
 - [OM-5 II alpha9 camera report](../research/OM5II-ALPHA9-CAMERA-2026-11-16.md)
