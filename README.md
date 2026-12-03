@@ -13,10 +13,12 @@
 </p>
 
 > [!CAUTION]
-> ### v0.2.0-alpha1 is the current experimental build
-> Released 20 November 2026. The owner reports that it “works perfectly” on an OM-5 Mark II running stock firmware 1.1.
-> New: Black and White on the tone curve page, split toning (Shadow, Midtone and Highlight Tint) on the colour wheel,
-> and live view that follows tone and tint changes without a half-press. [Release notes and checksum](releases/v0.2.0-alpha1/README.md).
+> ### v0.3.0-alpha1 is the current experimental build
+> Released December 2026 for the OM-5 Mark II running stock firmware 1.1, after the owner's camera check of the same
+> package (v0.3.0-dev12). New since v0.2.0-alpha1: the colour wheel, Split toning, tone and RGB curves and Color Mix
+> drawn by the camera's graphics engine, RGB curves and Color Mix rows, graphic row icons and page titles, OM's own WB
+> grid on the WB row, "*" on every changed row, and Hold OK on the Picture Mode carousel to reset a whole profile.
+> [Release notes and checksum](releases/v0.3.0-alpha1/README.md).
 > Five earlier development builds failed on that camera (4–15 November 2026). Each time, OM's own firmware was put
 > back from the card. The installer refuses alpha1–alpha7. Future recovery remains uncertain.
 > **Installing it can leave a camera unable to start.** Read [Safety](docs/SAFETY.md) before anything else.
@@ -25,7 +27,8 @@
 
 | Camera | Build | State |
 |---|---|---|
-| **OM-5 Mark II** (2024), firmware 1.1 | **v0.2.0-alpha1**, 20 Nov 2026 | **Runs on one camera (current build).** The owner reports the candidate from `c3bc45c` “works perfectly”. The number of starts and the on-card checksum were not separately reported. [Release notes](releases/v0.2.0-alpha1/README.md). |
+| **OM-5 Mark II** (2024), firmware 1.1 | **v0.3.0-alpha1**, Dec 2026 | **Current build.** The same package as v0.3.0-dev12, checked on the owner's camera before release. [Release notes](releases/v0.3.0-alpha1/README.md). |
+| | v0.2.0-alpha1, 20 Nov 2026 | **Runs on one camera.** The owner reports the candidate from `c3bc45c` “works perfectly”. The number of starts and the on-card checksum were not separately reported. [Release notes](releases/v0.2.0-alpha1/README.md). |
 | | v0.1.0-alpha12, 16 Nov 2026 | **Runs on one camera.** The owner reports all defects from alpha11 are fixed, including the filter graphic. [Alpha12 release notes](releases/v0.1.0-alpha12/README.md). |
 | | v0.1.0-alpha11 | **Booted on one camera.** Both alpha10 defects resolved. The native filter controls work. [Camera report](research/OM5II-ALPHA11-CAMERA-2026-11-16.md). |
 | | v0.1.0-alpha10, 17 Nov 2026 | **Booted on one camera.** Opening Monochrome Color Filter restarted the camera. ND32/64 icons were blank in the CP carousel. [Camera report](research/OM5II-ALPHA10-CAMERA-2026-11-17.md). |
@@ -100,7 +103,7 @@ Read [Safety](docs/SAFETY.md) first. Full steps, with what to expect at each one
 In short:
 
 1. Check the camera is an **OM-5 Mark II** on firmware **1.1** (Menu › Setup › Firmware), and charge the battery.
-2. Download **Source code (zip)** from the [v0.2.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.2.0-alpha1) and unzip it. You need [Python 3](https://www.python.org/downloads/).
+2. Download **Source code (zip)** from the [v0.3.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.3.0-alpha1) and unzip it. You need [Python 3](https://www.python.org/downloads/).
 3. In the unzipped folder, run `python3 patch.py`. Type `UNTESTED` when prompted.
    The installer downloads OM's official firmware, applies Caduceus, verifies the package and creates `card`.
 4. Copy `DCOLYMP` and `OM5MOD` from `card` to the top of the SD card. **Keep `card/restore`**: it is OM's own

@@ -11,7 +11,7 @@ About 15 minutes.
 
 ## 1. Make the card files
 
-1. Download and unzip the **Source code (zip)** from the [v0.2.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.2.0-alpha1).
+1. Download and unzip the **Source code (zip)** from the [v0.3.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.3.0-alpha1).
 2. Open a terminal in the unzipped folder and run `python3 patch.py`.
    The double-click scripts use the newest release.
 3. It displays an experimental firmware warning and asks you to type `UNTESTED`. Then it downloads OM's official firmware 1.1

@@ -2,6 +2,7 @@
 
 ## Camera baseline
 
+- **v0.3.0-alpha1 (branch `claude/v0.3.0-alpha1`, prepared 2026-12-03)**: dev12's package and card files as the installer's default release, to be merged only if the owner's dev12 camera check passes; otherwise abandon the branch. See [release notes](releases/v0.3.0-alpha1/README.md). After merging, tag `v0.3.0-alpha1` (the site's download link points at the tag).
 - **v0.2.0-alpha1, OM-5 Mark II 1.1**: the owner reports the candidate from c3bc45c works perfectly (20 November). See [release notes and package checksum](releases/v0.2.0-alpha1/README.md).
 
 - Alpha11 booted on the owner’s OM-5 Mark II (E148, stock 1.1). The owner confirmed
