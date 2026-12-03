@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Picture Mode stays open 30 s after the last input instead of 8 s, OM-5 Mark II (E148 1.1): data edits.
 
-    pm_timeout.py --spec STOCK.BIN      check stock and (re)write the rows in patch.json
+    pm_timeout.py --spec STOCK.BIN      check stock and (re)write the rows in patch.json (card_data_edits: a UI
+                                        word, written by the card file since the card-only loader, not flashed)
 
 Stock (static and OM-Emu evidence, 2026-11-19):
  * 0x60f10fd2 arms a software timer, d0 = event id, d1 = duration in ms (the OM-3 project's 0x612970e8; atlas
@@ -18,7 +19,6 @@ Edit: the nine `mov 8000,d1` become `mov 30000,d1` (2d 30 75; a signed 16-bit im
 The OM-3 also needed a hook on a shared touch re-arm (0x612a8db3); E148's (0x60f22bcc) did not run for a
 Picture Mode tap in OM-Emu.
 """
-import hashlib
 import json
 from pathlib import Path
 import struct
@@ -49,20 +49,15 @@ def main():
     from oly_container import parse
     from oly_compress import expand_image
     stock = expand_image(next(b for b in parse(Path(sys.argv[2]).read_bytes()) if b.kind == 0x100).payload)
-    sha = lambda b: hashlib.sha256(b).hexdigest()
     spec_path = here / 'patch.json'
     spec = json.loads(spec_path.read_text())
     for name, (address, data) in edits(stock).items():
-        for e in spec['data_edits']:
+        for e in spec['data_edits'] + spec['card_data_edits']:
             a = int(e['address'], 16)
             if e['name'] != name and a < address + len(data) and a + len(e['after']) // 2 > address:
                 sys.exit(f'{name} overlaps {e["name"]}')
-        at = address - B
-        row = {'component': '0x100', 'name': name, 'address': hex(address), 'bytes': len(data),
-               'before_sha256': sha(stock[at:at + len(data)]), 'after_sha256': sha(data)}
-        spec['ranges'] = [r for r in spec['ranges'] if r['name'] != name] + [row]
-        spec['data_edits'] = [e for e in spec['data_edits'] if e['name'] != name] + [
-            {'component': '0x100', 'name': name, 'address': hex(address), 'after': data.hex()}]
+        spec['card_data_edits'] = [e for e in spec['card_data_edits'] if e['name'] != name] + [
+            {'name': name, 'address': hex(address), 'after': data.hex()}]
         print(name, hex(address), data.hex())
     spec_path.write_text(json.dumps(spec, indent=2) + '\n')
 

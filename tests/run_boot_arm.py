@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Arming in the background after start-up (boot.s): emulator regressions on a strict decoded E148 build.
+"""Arming in the background after start-up (the card-only loader, loader.s, and the card's boot.s card_init /
+card_start): emulator regressions on a strict build of the base and its card file.
 
-OM-Emu does not run E148's FastEndCb, so tests/boot_pre.mjs starts boot.s's task as the hook does (bg_start), after the
-section bits are published. Each case then idles or presses keys without a half-press first, and
-tests/boot_arm_assert.mjs checks the state block P: armed, the start-up refresh pending until the first half-press,
-LOOKS.BIN and the card block read in the background (a block for another build or a damaged one refused), and the
-look button working before any half-press. Cases with BG off are the
-unchanged half-press path. Emulator only: start-up timing, the real FastEndCb and the card's speed are camera-only.
+OM-Emu does not run E148's FastEndCb, so tools/dev/sess.mjs starts the loader's task as the hook does, after the
+section bits are published, and idles until it ends. Each case then idles or presses keys without a half-press first,
+and tests/boot_arm_assert.mjs checks the loader's step word and the state block P: armed, the start-up refresh pending
+until the first half-press, LOOKS.BIN read and the card block's entry table published in the background, and the
+look button working before any half-press. Without an acceptable card file (none, made for another base, damaged, or
+no medium) nothing of the card runs: stock + base, not armed. Emulator only: start-up timing, the real FastEndCb and
+the card's speed are camera-only.
 
     python tests/run_boot_arm.py --emu OM_EMU_DIR --build generated/strict --out generated/boot-arm
 """
@@ -20,34 +22,84 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from card.mklooks import looks_bin
-sys.path.insert(0, str(ROOT / 'tools'))
-import mkcardblock  # noqa: E402
+sys.path.insert(0, str(ROOT / 'tests'))
+from card_block import card_file, card_stage  # noqa: E402
 
 CP1 = 'ok ok ' + 'right ' * 8         # Picture Mode, Color Profile 1 highlighted (no half-press)
-# (name, background task started, card mounted, keys, expectation[, card block: 'good' (default), None, 'other-build',
-#  'bad-crc'])
+# (name, card file: 'good', None, 'other-base', 'bad-crc', 'stage1'..'stage3', card mounted, keys, expectation). diag: the loader's last
+# step (loader.s: 14 done, 3 no medium, 5 no file, 7 another base, 9 CRC-32)
 CASES = [
-    ('bg-arms', True, True, 'wait:4000', dict(armed=True, pend=1, films=1, count=4, slot0=None, block=1, table=True)),
-    # The card block: refused whole when absent, made for another build (a check word differs) or damaged
-    ('bg-no-block', True, True, 'wait:4000', dict(armed=True, films=1, block=2, table=False), None),
-    ('bg-block-other-build', True, True, 'wait:4000', dict(armed=True, films=1, block=2, table=False), 'other-build'),
-    ('bg-block-bad-crc', True, True, 'wait:4000', dict(armed=True, films=1, block=2, table=False), 'bad-crc'),
-    ('halfpress-block', False, True, 's1', dict(armed=True, pend=0, block=1, table=True)),
-    ('bg-look-without-halfpress', True, True, 'wait:4000 ' + CP1 + 'info', dict(armed=True, pend=1, films=1, slot0=0)),
-    ('bg-then-halfpress', True, True, 'wait:4000 s1', dict(armed=True, pend=0, films=1)),
-    # No card: armed, LOOKS.BIN not tried (the task waits 10 s for a medium, then leaves it to the half-press)
-    ('bg-no-card', True, False, 'wait:12000', dict(armed=True, pend=1, films=0)),
-    ('bg-no-card-halfpress', True, False, 'wait:12000 s1', dict(armed=True, pend=0, films=0)),
-    # The half-press path alone, as before boot.s (the task not started)
-    ('halfpress-only', False, True, 's1', dict(armed=True, pend=0, films=1)),
-    ('no-task-no-halfpress', False, True, 'wait:4000', dict(armed=False)),
+    ('bg-arms', 'good', True, 'wait:4000',
+     dict(diag=14, armed=True, pend=1, films=1, count=4, slot0=None, block=1, table=True)),
+    ('bg-look-without-halfpress', 'good', True, 'wait:4000 ' + CP1 + 'info', dict(armed=True, pend=1, films=1, slot0=0)),
+    ('bg-then-halfpress', 'good', True, 'wait:4000 s1', dict(armed=True, pend=0, films=1, block=1, table=True)),
+    # No acceptable card file: nothing of the card runs, the half-press arms nothing (no hook)
+    ('no-card-file', None, True, 'wait:4000 s1', dict(diag=5, armed=False)),
+    ('card-other-base', 'other-base', True, 'wait:4000 s1', dict(diag=7, armed=False)),
+    ('card-bad-crc', 'bad-crc', True, 'wait:4000 s1', dict(diag=9, armed=False)),
+    ('no-medium', 'good', False, 'wait:12000 s1', dict(diag=3, armed=False)),   # the loader waits 10 s for a medium
+    # The camera-stage files (mkcardblock.stage_file): installed and armed like the full file, with part of the table
+    # (stage 1: the loader alone, a stub body, nothing armed; 2 and 3 lack the half-press hook: the refresh stays pending)
+    ('stage1-loader-only', 'stage1', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('stage2-data', 'stage2', True, 'wait:4000 s1', dict(diag=14, armed=True, pend=1, films=1, block=1, table=True)),
+    ('stage3-ui-hooks', 'stage3', True, 'wait:4000 ' + CP1 + 'info s1',
+     dict(diag=14, armed=True, pend=1, films=1, slot0=0)),
+    # Diagnostic files (mkcardblock.diag_file), stage 1's stub body with stage 2's data entries that need no body (2c) or
+    # all of them writing back the stock bytes (2b). Installed, nothing armed.
+    ('diag2c-body-free-data', 'diag2c', True, 'wait:4000 s1 ' + CP1, dict(diag=14, armed=False)),
+    ('diag2b-noop-writes', 'diag2b', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2g-writes-no-cache-call', 'diag2g', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2h-one-cache-call', 'diag2h', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2i-writes-unprotected', 'diag2i', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2j-writes-protected', 'diag2j', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2k-one-write', 'diag2k', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2m-omkit-site', 'diag2m', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2n-write-after-15s', 'diag2n', True, 'wait:20000 s1', dict(diag=14, armed=False)),
+    ('diag2r-crash-record', 'diag2r', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2s-omkit-write-from-card', 'diag2s', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    # 2t: 2s plus its record. The emulator's previous step word is 0 (no earlier start); the byte matched and was stored
+    # 2u / 2v: the card store inside a lock held 13.9 ms (as the engine's on the camera), and the same without the store
+    ('diag2u-long-lock-card-store', 'diag2u', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 S T[0-9A-F]{8} [0-9A-F]{8}$')),
+    ('diag2v-long-lock-no-store', 'diag2v', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 N T[0-9A-F]{8} [0-9A-F]{8}$')),
+    ('diag2t-omkit-write-logged', 'diag2t', True, 'wait:4000 s1', dict(diag=14, armed=False, line='P00000000 B18 S')),
+]
+
+# --probe: the probe base (firmware/om5ii-probe, built with tools/oly_patch.py and tools/mkcardblock.py into --build)
+# with its card files (mkcardblock.probe_file): 2k's no-change entry, dry (traversed, no store) or written; and, as a
+# check of the flag, test-only files that change a spare byte (0x604ef400, the freed old 111 record table): dry
+# leaves it, write changes it. OM-Emu's down-counter runs: t0 and t1 must be set.
+SPARE = 0x604ef400
+PROBE_LINE = r'^P[0-9A-F]{8} %s T[0-9A-F]{8} [0-9A-F]{8} R000000FA$'
+PROBE_CASES = [
+    ('probe-dry', 'probe-dry', True, 'wait:4000 s1', dict(diag=14, armed=False, line_re=PROBE_LINE % 'D',
+                                                         probe=dict(set=True, tries=250))),
+    ('probe-write', 'probe-write', True, 'wait:4000 s1', dict(diag=14, armed=False, line_re=PROBE_LINE % 'W',
+                                                             probe=dict(set=True, tries=250))),
+    ('probe-spin-card-store', 'probe-spin', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 S T[0-9A-F]{8} [0-9A-F]{8}$')),
+    ('probe-dry-spare-unchanged', 'probe-dry-spare', True, 'wait:4000', dict(diag=14, byte=[SPARE, None])),
+    ('probe-write-spare-changed', 'probe-write-spare', True, 'wait:4000', dict(diag=14, byte=[SPARE, None])),
 ]
 
 
-def bg_start(build):
-    nm = subprocess.run(['mn10300-elf-nm', str(build / 'assembly/hsl/patch.elf')], capture_output=True, text=True,
-                        check=True).stdout
-    return next(line.split()[0] for line in nm.splitlines() if line.endswith(' bg_start'))
+def probe_blocks(build):
+    """The probe card files for a probe build (its own card file supplies the entry and header fields)."""
+    import mkcardblock as m
+    full = card_file(build).read_bytes()
+    names = [e['name'] for e in json.loads((Path(build).resolve() / 'card.json').read_text())['entries']]
+    blocks = {'probe-dry': m.probe_file(full, names, True), 'probe-write': m.probe_file(full, names, False),
+              'probe-spin': m.probe_spin_file(full)}
+    image = (Path(build) / 'decoded/0100.bin').read_bytes()
+    old = image[SPARE - 0x60021020:][:1]
+    new = bytes([old[0] ^ 0x5a])
+    p = m.parse2(full)
+    for k, flags in (('probe-dry-spare', m.PR_DRY), ('probe-write-spare', 0)):
+        blocks[k] = m.card2([(SPARE, m.KIND_HOOK, flags, old, new)], m.PROBE_STUB, base_id=m.PROBE_BASE_ID,
+                            init=m.CARD_BODY, start=m.CARD_BODY + m.PROBE_START, release=p['release'],
+                            build_id=p['build_id'], align=p['header_length'])
+    return blocks, old[0], new[0]
 
 
 def main():
@@ -56,36 +108,39 @@ def main():
     ap.add_argument('--build', type=Path, required=True)
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--case', action='append')
+    ap.add_argument('--probe', action='store_true', help='the probe base and its cases (PROBE_CASES)')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
     looks = looks_bin(json.loads((ROOT / 'tools/dev/films-test.json').read_text()))
-    good = a.out.resolve() / 'CADUCEUS.BIN'
-    mkcardblock.build(a.build.resolve(), good)
-    good = good.read_bytes()
+    good = card_file(a.build).read_bytes()
     other = bytearray(good)
-    other[24] ^= 0xff                 # the first check's expected word: as a block made for another build
+    other[8] ^= 0xff                  # the base id: as a card made for another base
     bad = bytearray(good)
-    bad[-1] ^= 1                      # the body no longer matches its CRC-32
-    blocks = {'good': good, None: None, 'other-build': bytes(other), 'bad-crc': bytes(bad)}
-    start = bg_start(a.build.resolve())
+    bad[-1] ^= 1                      # the file no longer matches its CRC-32
+    blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
+    blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
+    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v')})
+    cases = CASES
+    if a.probe:
+        sys.path.insert(0, str(ROOT / 'tools'))
+        extra, old, new = probe_blocks(a.build)
+        blocks.update(extra)
+        cases = [(n, b, m, k, dict(w, byte=[w['byte'][0], old if 'dry' in n else new]) if 'byte' in w else w)
+                 for n, b, m, k, w in PROBE_CASES]
     results, failed = [], []
-    for name, bg, mounted, keys, want, *block in CASES:
+    for name, block, mounted, keys, want in cases:
         if a.case and name not in a.case:
             continue
         folder = a.out.resolve() / name
         card = folder / 'card'
         (card / 'OM5MOD').mkdir(parents=True)
         (card / 'OM5MOD' / 'LOOKS.BIN').write_bytes(looks)
-        data = blocks[block[0] if block else 'good']
+        data = blocks[block]
         if data is not None:
             (card / 'OM5MOD' / 'CADUCEUS.BIN').write_bytes(data)
-        env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/boot_pre.mjs'),
-                   POST=str(ROOT / 'tests/boot_arm_assert.mjs'), OM5_BOOT_EXPECT=json.dumps(want),
-                   OM5_UNMOUNTED='0' if mounted else '1')
-        if bg:
-            env['OM5_BG_START'] = start
-        else:
-            env.pop('OM5_BG_START', None)
+        env = dict(os.environ, OM_EMU_MODEL='E148', POST=str(ROOT / 'tests/boot_arm_assert.mjs'),
+                   OM5_BOOT_EXPECT=json.dumps(want), OM5_UNMOUNTED='0' if mounted else '1',
+                   OM5_NO_CARD='1')      # only this folder's card file (or none)
         command = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()),
                    str(a.build.resolve() / 'decoded/0100.bin'), str(a.build.resolve() / 'decoded/0101.bin'),
                    str(folder / 'screens'), keys, '--ready', '--card=' + str(card)]

@@ -44,6 +44,42 @@ Additional release-specific tests described in tests/README.md
 may still be required. This runner is an initial consolidation,
 not a claim of complete release validation.
 
+## The dedicated emulator runners: when to run which
+
+The `tests/run_*.py` scripts each boot the strict build and its card file in OM-Emu, press keys and check
+screens, memory and settings for one feature. Each case boots the whole firmware, so the full set takes most of an
+hour. Run them in tiers (owner, 2026-12-03):
+
+1. **While developing:**
+   - run `check.py fast` and the static rules, `python3 tools/dev/static_rules.py BUILD STOCK`;
+   - then run **only the runners for the feature you changed**, from the table below, with `--case` for single
+     cases while iterating.
+2. **Before a build goes to the owner to flash** (a `releases/` candidate):
+   - `check.py full`;
+   - **every** runner, once, on the exact build that is packaged.
+   - Record the results in the release README and HANDOVER.
+3. **Changes that touch everything** need the full set at that point too. Examples: the loader, the patch engine,
+   `card.ld` / `base.ld`, the card format, `tools/dev/sess.mjs`, or the arming code in `boot.s` / `hsl.s`
+   (`arm_*`, `hp_entry`).
+
+| Changed | Runners |
+|---|---|
+| `loader.s`, `base.ld`, `base.s`, card format (`tools/mkcardblock.py`), `patch.py` card checks | `run_loader`, `run_boot_arm`, `run_emulator`, then the full set |
+| `boot.s`, `films.s` (start-up, looks) | `run_boot_arm`, `run_look_defaults`, `run_emulator` |
+| Colour wheel, H / S / L (`hsl.s` wheel code, `cardblock/hslbar.s`) | `run_wheel_keys`, `run_page_graphics`, `run_ui_activity` |
+| Tone page, Black / White, split tone (`hsl.s` tone code, `cardblock/toneline.s`, `st_hook`, `gs_hook`) | `run_bw_tint`, `run_tone_icons`, `run_page_graphics` |
+| GPU drawings (`gpu.s`, `cardblock/gpu*.s`, `cardblock/c`) | `run_gpu_wheel` |
+| RGB curves (`cardblock/rgb*.s`) | `run_rgb_row`, `run_bw_tint` (its RGB cases) |
+| Color Mix (`cardblock/mix.s`, `mix_hook`) | `run_colour_mix` |
+| WB row and grid (`wb.s`, `cardblock/wbrow.s`, `cardblock/wbprev.s`) | `run_wb_row` |
+| "*" marks, Hold OK resets (`cardblock/stars.s`, `cardblock/pmext.s`) | `run_changed_marks`, `run_look_defaults` |
+| Sharpness, Shading, Film Grain, Color Filter rows | `run_sharpness`, `run_profile_rows`, `run_mono_filter` |
+| Settings schema, resources (`color_profiles.py`, `cp_nd.py`, `nd64.py`, `pm_timeout.py`, `resource_aliases`) | `run_profile_icons`, `run_tone_icons`, `run_emulator`; a new base id means a reflash |
+
+`hsl.s` is large and shared. When a change there is not clearly inside one feature, run the full set.
+
+Known failure: `run_ui_activity`'s `idle` case fails on `main` too (pre-existing). Every other failure counts.
+
 ## Logs
 
 Detailed output is saved under generated/check-logs/.

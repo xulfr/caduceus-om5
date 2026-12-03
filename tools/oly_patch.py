@@ -215,7 +215,8 @@ def build(patch_dir, stock_path, out, tools=None, decoded=False, untested=False)
         objects = []
         for source in group['sources']:
             obj = folder / (Path(source).stem + '.o')
-            subprocess.run([toolchain['as'], '-o', str(obj), str(patch_dir / source)], check=True)
+            subprocess.run([toolchain['as'], '-I', str((patch_dir / source).parent), '-o', str(obj), str(patch_dir / source)],
+                           check=True)
             objects.append(str(obj))
         elf = folder / 'patch.elf'
         subprocess.run([toolchain['ld'], '--no-relax', '-T', str(patch_dir / group['linker']), '-o', str(elf), *objects], check=True)

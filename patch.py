@@ -9,8 +9,11 @@
 Writes  DIR/DCOLYMP/E1489999.BIN       the patched update (copy the DCOLYMP folder to the top of the SD card)
         DIR/restore/DCOLYMP/E1489999.BIN  OM's own firmware 1.1, to go back
         DIR/OM5MOD/LOOKS.BIN            the starter films, when the release has them
-        DIR/OM5MOD/CADUCEUS.BIN         the Picture Mode graphics, when the release has them (copy OM5MOD too)
+        DIR/OM5MOD/CADUCEUS.BIN         the card file (Caduceus's code and hooks), when the release has one
         DIR/OM5MOD/GPU.TXT              the GPU drawings' switch, when the release sets it
+A card-only release (a new card file for a base already released) writes only OM5MOD: the camera keeps the base it
+has. The card file is checked on its own: its SHA-256, format, CRC-32, base id, body bounds, and the bytes every
+table entry expects against the base made from your stock file.
 
 Needs only Python 3.8+. It never talks to a camera. It contains no OM firmware: it works on the official file,
 checks that file's SHA-256, applies this project's changes and checks the result against the release's SHA-256.
@@ -100,7 +103,8 @@ def newest():
     return rels[-1].name
 
 
-def build(rel, stock):
+def base_main(rel, stock):
+    """The expanded main program of the release's base: stock with its edits, checked."""
     if sha256(stock) != rel['stock']['sha256']:
         raise Refuse(f'this is not {rel["stock"]["file"]} as OM publishes it (SHA-256 differs); nothing was written')
     blocks = parse(stock)
@@ -117,6 +121,56 @@ def build(rel, stock):
         main[at:at + len(new)] = new
     if sha256(main) != m['expanded_after_sha256']:
         raise Refuse('the patched main program differs from the release')
+    return blocks, by_kind, bytes(main)
+
+
+CARD_MAGIC, CARD_FORMAT, CARD_BUF, CARD_MAX, IMG_LO, IMG_HI = 0x42444143, 2, 0x63600000, 0x80000, 0x60021020, 0x617e1020
+
+
+def check_card(data, rel, base, main):
+    """A format-2 card file (firmware/om5ii/loader.s reads it) against the release and its base: the checks the loader
+    makes, before it is copied to a card. base: the base release's patch.json; main: that base's expanded main."""
+    import struct, zlib
+    block = rel['card_block']
+    if sha256(data) != block['sha256']:
+        raise Refuse('the release\'s CADUCEUS.BIN differs from its patch.json; nothing more was written')
+    if len(data) < 64 or len(data) > CARD_MAX:
+        raise Refuse('CADUCEUS.BIN: its size is outside 64 bytes .. 512 KiB')
+    magic, fmt, base_id, hlen, blen, crc, body, init, start, count = struct.unpack_from('<10I', data)
+    if magic != CARD_MAGIC or fmt != CARD_FORMAT:
+        raise Refuse('CADUCEUS.BIN is not a card file of format 2')
+    if f'{base_id:#010x}' != rel['base_id'] or rel['base_id'] != base.get('base_id'):
+        raise Refuse(f'CADUCEUS.BIN is for base {base_id:#010x}, not this release\'s base {base.get("base_id")}')
+    if hlen % 64 or not 64 <= hlen <= len(data) or blen != len(data) - hlen or body != CARD_BUF + hlen:
+        raise Refuse('CADUCEUS.BIN: header, body length or body address out of bounds')
+    if not (body <= init < body + blen and body <= start < body + blen):
+        raise Refuse('CADUCEUS.BIN: an entry point outside its body')
+    if crc != zlib.crc32(data[24:]):
+        raise Refuse('CADUCEUS.BIN: CRC-32 differs')
+    edits = [(int(e['address'], 16), int(e['address'], 16) + len(e['bytes']) // 2) for e in base['main']['edits']]
+    at = 64
+    for _ in range(count):
+        if at + 8 > hlen:
+            raise Refuse('CADUCEUS.BIN: the patch table runs past its header')
+        address, length, kind, _flags = struct.unpack_from('<IHBB', data, at)
+        end = address + length
+        if not 1 <= length <= 255 or kind > 1 or not IMG_LO <= address < end <= IMG_HI or at + 8 + 2 * length > hlen:
+            raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} out of bounds')
+        if kind == 1 and address // 16 != (end - 1) // 16:
+            raise Refuse(f'CADUCEUS.BIN: hook at {address:#x} crosses a 16-byte line')
+        if address < 0x60cbe800 < end:
+            raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} crosses the end of the protected range')
+        if any(address < hi and lo < end for lo, hi in edits):
+            raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} overlaps the base\'s own edits')
+        if data[at + 8:at + 8 + length] != main[address - IMG_LO:end - IMG_LO]:
+            raise Refuse(f'CADUCEUS.BIN: the bytes it expects at {address:#x} are not the base\'s')
+        at = (at + 8 + 2 * length + 3) & ~3
+    return count
+
+
+def build(rel, stock):
+    blocks, by_kind, main = base_main(rel, stock)
+    m = rel['main']
     print('Packing the main program (about a quarter of a minute) ...')
     stored = repack_image(by_kind[0x100].payload, bytes(main), split=True, literal_limit=0,
                           stream_length=m.get('stream_length'))
@@ -165,45 +219,67 @@ def main():
             raise Refuse(f'no release {name}')
         rel = json.loads((folder / 'patch.json').read_text())
         print(f'Caduceus for OM-5, release {name}: {rel["model"]}, firmware {rel["firmware"]}')
+        base = rel
+        if rel.get('card_only'):
+            # a new card file for a base already released: that release must be here, with the same base
+            known = HERE / 'releases' / rel['base']['release'] / 'patch.json'
+            base = json.loads(known.read_text()) if known.is_file() else None
+            if (not base or 'main' not in base or base.get('base_id') != rel['base_id']
+                    or base['package']['sha256'] != rel['base']['package_sha256']):
+                raise Refuse(f'its base {rel["base"]["release"]} ({rel["base_id"]}) is not in releases/; nothing was written')
+            print(f'A card-only release: it needs the base {rel["base"]["release"]} on the camera (base id {rel["base_id"]})')
         if rel.get('blocked'):
             raise Refuse(rel['blocked'] + ' Do not flash it. See docs/SAFETY.md; nothing was written')
         if not rel.get('camera_tested') and not a.i_accept_untested:
             print(UNTESTED)
             if input('> ').strip() != 'UNTESTED':
                 raise Refuse('stopped; nothing was written')
-        path = a.stock or find_stock(rel['stock']['file'])
-        stock = path.read_bytes() if path else fetch_stock(rel)
-        image = build(rel, stock)
+        path = a.stock or find_stock(base['stock']['file'])
+        stock = path.read_bytes() if path else fetch_stock(base)
+        image = None if rel.get('card_only') else build(rel, stock)
+        block = rel.get('card_block')
+        card = (folder / 'CADUCEUS.BIN').read_bytes() if block else None
+        if block and block.get('format') == 2:
+            check_card(card, rel, base, base_main(base, stock)[2])
+        elif block and sha256(card) != block['sha256']:
+            raise Refuse('the release\'s CADUCEUS.BIN differs from its patch.json; nothing was written')
         out = a.out
         # Publish recovery first and the install last. Never replace a user's looks.
-        atomic_write(out / 'restore/DCOLYMP/E1489999.BIN', stock)
+        if image:
+            atomic_write(out / 'restore/DCOLYMP/E1489999.BIN', stock)
         looks = out / 'OM5MOD/LOOKS.BIN'
         kept_looks = looks.exists()
         if not kept_looks and (folder / 'LOOKS.BIN').is_file():
             atomic_write(looks, (folder / 'LOOKS.BIN').read_bytes())
-        block = rel.get('card_block')
         if block:
-            # The Picture Mode graphics: made for exactly this update, so always the release's own (never kept)
-            data = (folder / 'CADUCEUS.BIN').read_bytes()
-            if sha256(data) != block['sha256']:
-                raise Refuse('the release\'s CADUCEUS.BIN differs from its patch.json; nothing more was written')
-            atomic_write(out / block['file'], data)
+            # The card file: made for exactly this base, so always the release's own (never kept)
+            atomic_write(out / block['file'], card)
         switch = rel.get('gpu_switch')
         if switch:
             # The GPU drawings' switch (one character: '2' the GPU drawings alone, '1' diagnostic)
             if switch.get('file') != 'OM5MOD/GPU.TXT' or switch.get('text') not in ('1', '2'):
                 raise Refuse('the release\'s gpu_switch is not OM5MOD/GPU.TXT with 1 or 2; nothing more was written')
             atomic_write(out / switch['file'], switch['text'].encode('ascii'))
-        atomic_write(out / 'DCOLYMP/E1489999.BIN', image)
+        if image:
+            atomic_write(out / 'DCOLYMP/E1489999.BIN', image)
         print(f'\nDone. In {out}:')
-        print('  DCOLYMP/E1489999.BIN          the patched update, SHA-256 ' + sha256(image))
-        print('  restore/DCOLYMP/E1489999.BIN  OM\'s firmware 1.1, to go back')
+        if image:
+            print('  DCOLYMP/E1489999.BIN          the patched update, SHA-256 ' + sha256(image))
+            print('  restore/DCOLYMP/E1489999.BIN  OM\'s firmware 1.1, to go back')
+        else:
+            print(f'  (no update file: keep the base {rel["base"]["release"]} you flashed)')
         if block:
-            print('  OM5MOD/CADUCEUS.BIN           the Picture Mode graphics, made for this update')
+            print('  OM5MOD/CADUCEUS.BIN           ' + ('the card file, made for this base' if block.get('format') == 2
+                                                      else 'the Picture Mode graphics, made for this update'))
         if switch:
             print('  OM5MOD/GPU.TXT                the GPU drawings\' switch (' + switch['text'] + ')')
         if (out / 'OM5MOD' / 'LOOKS.BIN').is_file():
             print('  OM5MOD/LOOKS.BIN              ' + ('your existing looks (kept)' if kept_looks else 'the starter looks'))
+        if block and block.get('format') == 2:
+            if image:
+                print('After the update has run, delete DCOLYMP/E1489999.BIN from the card: Caduceus stays off (stock)')
+                print('while OM\'s update file is on the card.')
+            print('Without the card, or without OM5MOD/CADUCEUS.BIN, the camera runs stock plus the base.')
         print('Next: docs/INSTALL.md')
     except Refuse as e:
         print(f'\nStopped: {e}')

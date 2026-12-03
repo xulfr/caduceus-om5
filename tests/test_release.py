@@ -107,6 +107,8 @@ class ReleaseTests(unittest.TestCase):
         for source in sorted((ROOT / 'releases').glob('*/patch.json')):
             rel = json.loads(source.read_text())
             self.assertFalse(rel['camera_tested'])
+            if rel.get('card_only'):
+                continue                  # no update file (its base's release is reproduced on its own)
             image = patch.build(rel, stock)
             self.assertEqual(len(image), rel['package']['bytes'])
             self.assertEqual(patch.sha256(image), rel['package']['sha256'])

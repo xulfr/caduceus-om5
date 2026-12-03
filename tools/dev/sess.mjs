@@ -16,12 +16,31 @@
 // --gap=LO-HI log every access to a memory range (both aliases); --scan=LO-HI:VALUE list words equal to VALUE
 // PRE / POST: optional modules called before keys / after keys; thrown assertions fail the session.
 // --status    print the file layer's drive status
+// --loader=START,LO,HI  the card-only base (firmware/om5ii/loader.s): start its loader task at START (ldr_start) as
+//             FastEndCb does (OM-Emu does not run FastEndCb), the medium mounted unless OM5_UNMOUNTED=1, and with
+//             --ready idle until it ends. LO..HI is its engine (ldr2_lo..ldr2_hi): with --watch, the engine's stores
+//             through the uncached alias inside its own patch table (read back from the loader's buffer) are its
+//             install and are counted apart (JSON install_stores); every other image store stays in image_stores.
+//             OM-Emu faults on the data-cache drop 0x608442e6 (a sub-CPU command), so it is made a bare return.
+//             Implied when MAIN.bin is BUILD/decoded/0100.bin of a base build (BUILD/assembly/base/patch.elf names the
+//             three symbols): every runner then runs base + card as the camera does. --no-loader turns that off.
+//             With it, BUILD/card/OM5MOD/CADUCEUS.BIN (tools/mkcardblock.py) is written to the card too, unless the
+//             --card folder has its own or OM5_NO_CARD=1, and then OM5MOD/GPU.TXT '0' unless the folder has a switch.
 // A PNG of the composite is written per step (channel order is the compositor's, not display RGB).
 // This is bounded emulation: no ISP, no C3D wheel, no real loader, cache or second CPU. Not a camera test.
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
-import { createHash } from 'node:crypto'; import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto'; import { pathToFileURL } from 'node:url'; import { execFileSync } from 'node:child_process';
 const [emu, mainP, resP, outDir, script, ...opts] = process.argv.slice(2);
 const J = pathToFileURL(path.resolve(emu, 'emu')).href;
+const baseDir = path.resolve(path.dirname(mainP), '..');      // a base build: BUILD/decoded/0100.bin
+if (!opts.some((o) => o.startsWith('--loader=')) && !opts.includes('--no-loader') && path.basename(mainP) === '0100.bin'
+    && fs.existsSync(path.join(baseDir, 'assembly/base/patch.elf'))) {
+  const nm = execFileSync('mn10300-elf-nm', [path.join(baseDir, 'assembly/base/patch.elf')], { encoding: 'utf8' });
+  const sym = (n) => nm.split('\n').find((l) => l.endsWith(' ' + n))?.split(' ')[0];
+  opts.push(`--loader=${sym('ldr_start')},${sym('ldr2_lo')},${sym('ldr2_hi')}`);
+  const own = path.join(baseDir, 'card/OM5MOD/CADUCEUS.BIN');
+  if (process.env.OM5_NO_CARD !== '1' && fs.existsSync(own)) opts.push('--card-file=OM5MOD\\CADUCEUS.BIN=' + own);
+}
 const { expandImage } = await import(J + '/src/fw/expand.mjs');
 const { Player } = await import(J + '/src/lab/player.mjs');
 const { PLAYER_PARSER } = await import(J + '/scenarios/session_replay.mjs');
@@ -47,11 +66,14 @@ const st = () => `0x${lab.state().toString(16)} ${lab.state_names.get(lab.state(
 const press = (k) => { s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); };
 const hex = (v) => '0x' + (v >>> 0).toString(16);
 
-const M = lab.sim?.m ?? lab.m; const hits = new Map(); const handle = new Map(); let sample = null;
+const M = lab.sim?.m ?? lab.m; const hits = new Map(); const handle = new Map(); let sample = null; let loader = null;
+const installs = []; const SETTLE = 3000;   // the loader engine's uncached stores, classified against its table once it has ended
 if (opts.includes('--watch')) {
   // every store into the loaded main image, through either alias (the image is 0x17c0000 bytes at 0x60021020)
   M.setWatchpoints([{ id: 1, lo: 0x60021020, hi: 0x617e1020, kind: 2, stop: false }, { id: 2, lo: 0xa0021020, hi: 0xa17e1020, kind: 2, stop: false }, { id: 3, lo: 0x6218c2fe, hi: 0x6218c300, kind: 3, stop: false }, { id: 4, lo: 0xa218c2fe, hi: 0xa218c300, kind: 3, stop: false }],
-    { onLog: (r) => { sample ??= r; if (r.id >= 3) { const k2 = hex(r.pc) + ' ' + r.dir; handle.set(k2, (handle.get(k2) ?? 0) + 1); return; } const k = hex(r.pc ?? 0) + ' -> ' + hex(r.addr ?? r.address ?? 0); hits.set(k, (hits.get(k) ?? 0) + 1); } });
+    { onLog: (r) => { sample ??= r; if (r.id >= 3) { const k2 = hex(r.pc) + ' ' + r.dir; handle.set(k2, (handle.get(k2) ?? 0) + 1); return; } const pc = (r.pc ?? 0) >>> 0, ad = (r.addr ?? r.address ?? 0) >>> 0;
+      if (loader && pc >= loader.lo && pc < loader.hi && ad >= 0xa0021020) { installs.push(ad); return; }
+      const k = hex(pc) + ' -> ' + hex(ad); hits.set(k, (hits.get(k) ?? 0) + 1); } });
 }
 const peeks = opts.filter((o) => o.startsWith('--peek=')).map((o) => o.slice(7).split(':'));
 const peek = () => peeks.length ? ' peek ' + peeks.map(([a, n]) => a + '=' + Buffer.from(M.dbgRead(parseInt(a, 16), Number(n ?? 4))).toString('hex')).join(' ') : '';
@@ -69,22 +91,64 @@ try {
   s.idle_slice(lab.lab_time() + 1500e6);
   if (opts.includes('--status')) { const { runtime } = await import(J + '/src/lab/hle.mjs'); const f = s.storage.f; console.log('status fn ' + hex(runtime(f.status)) + ' word ' + hex(s.storage.status_word()) + ' fileif ' + JSON.stringify(Object.fromEntries(Object.entries(f.fileif).map(([k, v]) => [k, hex(runtime(v))])))); }
   const cardOpt = opts.find((o) => o.startsWith('--card='));
-  if (cardOpt) {   // files written through the firmware's own file layer (FAT on the emulated SD card)
-    const st = s.storage, c = st.f.fileif, root = cardOpt.slice(7);
-    const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, e.name), r = rel ? rel + '\\' + e.name : e.name;
-      if (e.isDirectory()) { st.fileif(c.mkdir, [st.cstr('C:\\' + r)], 'mkdir'); walk(p, r); continue; }
-      const bytes = new Uint8Array(fs.readFileSync(p));
+  const extra = opts.filter((o) => o.startsWith('--card-file=')).map((o) => o.slice(12).split('='));
+  if (cardOpt || extra.length) {   // files written through the firmware's own file layer (FAT on the emulated SD card)
+    const st = s.storage, c = st.f.fileif, written = new Set(), dirs = new Set();
+    const put = (r, bytes) => {
       const fp = st.fileif(c.open, [st.cstr('C:\\' + r), st.cstr('wb')], 'fopen');
       if (!fp) throw new Error('card: fopen ' + r);
       const n2 = st.fileif(c.write, [lab.alloc(bytes, 64), 1, bytes.length, fp], 'fwrite');
       const rc = st.fileif(c.close, [fp], 'fclose');
+      written.add(r.toUpperCase());
       console.log(`card: C:\\${r} ${n2}/${bytes.length} bytes, close ${rc}`);
+    };
+    const mkdir = (r) => { if (!dirs.has(r.toUpperCase())) { st.fileif(c.mkdir, [st.cstr('C:\\' + r)], 'mkdir'); dirs.add(r.toUpperCase()); } };
+    const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name), r = rel ? rel + '\\' + e.name : e.name;
+      if (e.isDirectory()) { mkdir(r); walk(p, r); continue; }
+      put(r, new Uint8Array(fs.readFileSync(p)));
     } };
-    walk(root, '');
+    if (cardOpt) walk(cardOpt.slice(7), '');
+    let own = false;
+    for (const [r, file] of extra) {   // the base build's card file, unless the folder had its own
+      if (written.has(r.toUpperCase())) continue;
+      r.split('\\').slice(0, -1).reduce((acc, part) => { const d = acc ? acc + '\\' + part : part; mkdir(d); return d; }, '');
+      put(r, new Uint8Array(fs.readFileSync(file)));
+      own = true;
+    }
+    // with the build's card file, the CPU drawings unless the folder has a GPU switch: OM-Emu writes no frame while
+    // the GPU background is on (dev14's default); tests/card_block.py card_for does the same
+    if (own && !written.has('OM5MOD\\GPU.TXT') && !written.has('OM5MOD\\GPU.ON')) put('OM5MOD\\GPU.TXT', new Uint8Array([0x30]));
   }
   if (opts.includes('--ready')) (lab.sim?.m ?? lab.m).dbgWrite(0xa26e2694, new Uint8Array([0xff, 0x03, 0, 0]));
-  if (process.env.PRE) { const { disasm } = await import(J + '/src/lab/hle.mjs'); globalThis.__call = (a, r, f) => lab.call(disasm(a), r, null, f ?? [0x80, 8], 400000); globalThis.__M = M; globalThis.__lab = lab; await (await import(pathToFileURL(path.resolve(process.env.PRE)).href)).default(globalThis); }
+  const ldrOpt = opts.find((o) => o.startsWith('--loader='));
+  if (ldrOpt) {
+    const [start, lo, hi] = ldrOpt.slice(9).split(',').map((x) => parseInt(x, 16));
+    loader = { lo, hi, diag: null };
+    if (process.env.OM5_UNMOUNTED !== '1') M.dbgWrite(0x61e43b88, new Uint8Array([0, 0xf0, 0, 0]));
+    M.dbgWrite(0x608442e6, new Uint8Array([0xdf, 0xf0, 0x1c]));      // ret [d2,d3,a2,a3],28
+    M.dbgWrite(0xa377ff08, new Uint8Array(4));
+    const { disasm } = await import(J + '/src/lab/hle.mjs');
+    const tid = lab.call(disasm(start), {}, null, [0, 16], 400000).d0 >>> 0;
+    const t = lab.nk.tasks().get(tid);         // OM-Emu runs only the tasks its lab allows: allow the loader's
+    if (t) lab.lt.allow.add(t[0]);
+    loader.tid = tid;
+  }
+  // --ready: settle SETTLE ms, loader or not, so that a session and its stock baseline (the same options on a stock
+  // image) idle the same emulated time: stock's own periodic image stores (0x60d52ed0, about 5 a second) then match.
+  // The loader installs within it (OM-Emu: about 0.3 s); one that waits longer (no medium) goes on during the keys.
+  if (opts.includes('--ready')) {
+    const t0 = lab.lab_time();
+    for (let k = 0; k < SETTLE / 100; k++) {
+      s.idle_slice(t0 + (k + 1) * 100e6);
+      if (loader && loader.diag === null && Buffer.from(M.dbgRead(0xa377ff08, 4)).readUInt32LE()) {
+        loader.diag = Buffer.from(M.dbgRead(0xa377ff08, 4)).readUInt32LE(); loader.ms = (k + 1) * 100;
+      }
+    }
+  }
+  if (loader) console.log(`loader: task ${loader.tid}, diag ${loader.diag} after ${loader.ms ?? '-'} ms (13 installed, 14 done; else nothing written; null: still running)`);
+  { const { disasm } = await import(J + '/src/lab/hle.mjs'); globalThis.__call = (a, r, f) => lab.call(disasm(a), r, null, f ?? [0x80, 8], 400000); globalThis.__M = M; globalThis.__lab = lab; }
+  if (process.env.PRE) await (await import(pathToFileURL(path.resolve(process.env.PRE)).href)).default(globalThis);
   console.log(`start: ${st()} ${shot('start')}`); n++;
   for (const tok of script.split(/\s+/).filter(Boolean)) {
     if (tok === 'T+' || tok === 'T-') { (globalThis.__trace ??= {}).on = tok === 'T+'; console.log('TRACE ' + tok); continue; }
@@ -103,8 +167,14 @@ const scanOpt = opts.find((o) => o.startsWith('--scan='));
   if (scanOpt) { const [range, val] = scanOpt.slice(7).split(':'); const [lo, hi] = range.split('-').map((x) => parseInt(x, 16)); const want = parseInt(val, 16) >>> 0; const found = [];
     const buf = Buffer.from(M.dbgRead(lo, hi - lo)); for (let o = 0; o + 4 <= buf.length; o += 4) if (buf.readUInt32LE(o) === want) found.push(hex(lo + o));
     console.log('  [scan] ' + found.slice(0, 60).join(' ')); }
+  if (loader && installs.length) {   // every engine store must be a table byte, through the uncached alias
+    const b = Buffer.from(M.dbgRead(0xa3600000, 64)), n = b.readUInt32LE(36), hlen = b.readUInt32LE(12);
+    const t = Buffer.from(M.dbgRead(0xa3600000, hlen)), spans = [];
+    for (let at = 64, k = 0; k < n; k++) { const a = t.readUInt32LE(at), len = t.readUInt16LE(at + 4); spans.push([a + 0x40000000, a + 0x40000000 + len]); at = (at + 8 + 2 * len + 3) & ~3; }
+    for (const ad of installs) if (!spans.some(([x, y]) => ad >= x && ad < y)) { const k = hex(loader.lo) + '.. -> ' + hex(ad) + ' (engine, outside its table)'; hits.set(k, (hits.get(k) ?? 0) + 1); }
+  }
   if (opts.includes('--json')) { const h = Buffer.from(M.dbgRead(0x6218c2fe, 2)).readUInt16LE(); let state = null;
     if (h) { const P = 0xa1e27d80 - 1 + h, b = Buffer.from(M.dbgRead(P, 80)); state = { axis: b[0], busy: b[12], cad_state: b[64], count: b[65], lib: b.readUInt32LE(68), slots: [...b.subarray(72, 80)] }; }
-    console.log('JSON ' + JSON.stringify({ image_stores: [...hits], handle: [...handle], steps: log, final_state: state, cells: await readCells() })); }
+    console.log('JSON ' + JSON.stringify({ loader: loader && { diag: loader.diag }, install_stores: installs.length, image_stores: [...hits], handle: [...handle], steps: log, final_state: state, cells: await readCells() })); }
   if (gapOpt) console.log('  [gap accesses] ' + ([...gapHits].slice(0, 40).map(([k, v]) => k + ' x' + v).join('; ') || 'none'));
 } catch (e) { console.log('STOP: ' + String(e.stack ?? e).split('\n').slice(0, 12).join('\n')); process.exitCode = 1; }

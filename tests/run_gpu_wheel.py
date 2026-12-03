@@ -50,7 +50,7 @@ from run_page_graphics import OPEN, frame, hsl_bar, px, wheel  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import mkcardblock  # noqa: E402
+from card_block import card_elf, card_file  # noqa: E402
 
 MAGIC = 0x31555047
 HUES = [0xe8d42c, 0xe8962c, 0xe65032, 0xe03246, 0xd8327a, 0xc437aa, 0x8c46c8, 0x465ad7, 0x3282d7, 0x28afc8, 0x32b982,
@@ -269,8 +269,8 @@ def main():
     ap.add_argument('--out', type=Path, required=True)
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
-    a.gv_item = symbol(a.build / 'assembly/hsl/patch.elf', 'gv_item')
-    a.pages_hook = symbol(a.build / 'assembly/hsl/patch.elf', 'pages_hook')
+    a.gv_item = symbol(card_elf(a.build), 'gv_item')
+    a.pages_hook = symbol(card_elf(a.build), 'pages_hook')
     faults = []
 
     names = []
@@ -284,11 +284,11 @@ def main():
     for switch in ('0', '1', '2', None):   # dev14: None, no switch file, is on (2)
         card = (a.out / f'card-{switch or "default"}').resolve()
         (card / 'OM5MOD').mkdir(parents=True)
-        made = mkcardblock.build(a.build.resolve(), card / 'OM5MOD' / 'CADUCEUS.BIN')
+        shutil.copy(card_file(a.build), card / 'OM5MOD' / 'CADUCEUS.BIN')
         if switch:   # GPU.TXT for 0 and 1, the older name GPU.ON for 2: both are read (GPU.TXT first)
             (card / 'OM5MOD' / ('GPU.ON' if switch == '2' else 'GPU.TXT')).write_text(switch)
         cards[switch] = card
-    gw_loop = made['symbols']['gw_loop']
+    gw_loop = symbol(card_elf(a.build), 'gw_loop')
 
     # off: the wheel row (frame 12), one step up (13)
     st, f, _ = session(a, cards['0'], 'off', OPEN + 'down main+1')
@@ -315,7 +315,7 @@ def main():
     packed = [sum((values[4 * w + k] + 7) << (8 * k) for k in range(4)) for w in range(3)]
     bad = [] if sh[0] == MAGIC else ['no magic']
     bad += [] if sh[1] == 1 and sh[12] == 1 else [f'mode {sh[1]}, switch {sh[12]}']
-    bad += [] if 0x63700100 <= sh[2] < 0x63710000 else [f'renderer entry {sh[2]:#x} outside the block']
+    bad += [] if 0x63601000 <= sh[2] < 0x63680000 else [f'renderer entry {sh[2]:#x} outside the card body']
     bad += [] if sh[3] % 2 == 0 and sh[3] >= 2 else [f'sequence {sh[3]}']
     bad += [] if sh[4:7] == packed else [f'values {[hex(w) for w in sh[4:7]]}, want {[hex(w) for w in packed]}']
     bad += [] if sh[7] == 1 else [f'cursor | axis {sh[7]:#x}, want colour 1 on Saturation']
@@ -381,7 +381,7 @@ def main():
 
     # the tone row (item 5375; frames 12 wheel, 13 Split toning, 14 tone): Shadows +2, the GPU curve and its bench
     st, f, out = session(a, cards['1'], 'tone1', OPEN + 'down down down main+1 main+1', bench=True,
-                         watch=made['symbols']['gt_grid'])
+                         watch=symbol(card_elf(a.build), 'gt_grid'))
     sh = st['sh']
     heights = [(sh[16 + c // 4] >> (8 * (c % 4))) & 255 for c in range(49)]
     check('tone-published', [] if sh[0] == MAGIC and sh[1] == 3 and heights == curve(2, 0, 0) else
@@ -391,7 +391,7 @@ def main():
     check('tone-bench-drawn', [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 else [f'bench {b}'])
     check('tone-bench-picture', curve_faults(out / 'bench.png', heights, True))
     st, f, out = session(a, cards['2'], 'tone2', OPEN + 'down down down main-1', bench=True,
-                         watch=made['symbols']['gt_grid'])
+                         watch=symbol(card_elf(a.build), 'gt_grid'))
     sh = st['sh']
     heights = [(sh[16 + c // 4] >> (8 * (c % 4))) & 255 for c in range(49)]
     check('tone-alone', [] if sh[1] == 4 and st['watched'] == 0 and heights == curve(-1, 0, 0) else
@@ -436,7 +436,7 @@ def main():
     # no GPU drawing, the CPU grid shows); up / down publishes the edited shift
     wb_keys = OPEN + 'down ' * 9 + 'ok main+1 main+1 sub+1 menu up down'
     for name, card, mode in (('wb1', '1', 11), ('wb2', '2', 12)):
-        st, f, out = session(a, cards[card], name, wb_keys, bench=True, watch=made['symbols']['wp_img'])
+        st, f, out = session(a, cards[card], name, wb_keys, bench=True, watch=symbol(card_elf(a.build), 'wp_img'))
         sh = st['sh']
         check(name + '-published', [] if sh[0] == MAGIC and sh[1] == mode and sh[4] == 0x906 else
               [f'mode {sh[1]} (want {mode}), values {sh[4]:#x} (want 0x906: A-B -1, G-M +2)'])
@@ -487,7 +487,7 @@ def main():
           [f'background on per row (wheel .. WB, mode row, WB): {on}, START {st["start"]}'])
 
     # the status line (dev11): only with GPU.TXT 1 (and after a failed fingerprint), not in normal use ('2')
-    shows = made['symbols']['gs_show']
+    shows = symbol(card_elf(a.build), 'gs_show')
     for name, card, want in (('status1', '1', True), ('status2', '2', False)):
         st, f, out = session(a, cards[card], name, OPEN + 'down main+1', watch=shows)
         check(name, [] if (st['watched'] > 0) == want else [f'the status line drawn {st["watched"]} times with GPU.TXT {card}'])

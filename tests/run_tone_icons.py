@@ -47,8 +47,17 @@ def walk():
     return keys, states
 
 
+# The "*" changed mark (cardblock/stars.s) right of the glyph, x 64..76, y 251..263 here: since the card-only loader
+# every session has the card file, and a tone state other than 0 / 0 / 0 marks the row. run_changed_marks checks it;
+# this runner masks it (the glyph ends at x 56, the 0 state's caption is below y 268).
+STAR = (62, 244, 84, 268)
+
+
 def icon(rows):
-    return frozenset((x, y) for y in range(Y0, Y1) for x in range(X0, X1) if px(rows, x, y)[0] > LIT)
+    def star(x, y):
+        return STAR[0] <= x < STAR[2] and STAR[1] <= y < STAR[3]
+    return frozenset((x, y) for y in range(Y0, Y1) for x in range(X0, X1)
+                     if px(rows, x, y)[0] > LIT and not star(x, y))
 
 
 def bend(lit):

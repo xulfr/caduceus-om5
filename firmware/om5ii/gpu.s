@@ -36,7 +36,6 @@ CB_STATE = 17                   /* boot.s: P+17, CADUCEUS.BIN 1 = loaded */
  * replaced by a jump; the two bytes after it are never run. */
 .section .c3d_hook,"ax"
  jmp gv_c3d
- .fill 2,1,0xcb
 
 /* Item 111 (the Picture Mode row, the mode strip): its branch word, stock the stub 0x60e49e05 (dev13). */
 .section .item_mode_ptr,"a"

@@ -66,6 +66,10 @@ DESC_999, GRAIN = 0x605127f0, (907, 911, 915)
 GRAIN_TABLE, ROWS = 0x604f25a8, 0x604ef064
 ROWS_LO, ROWS_HI = 0x604ef064, 0x604ef120  # 111's old record table tail (color_profiles.py OLD_REC + 41 x 64)
 CP_VALUES = (1, 2, 3, 4, 5, 6, 7, 8, 14, 15, 16, 17)
+# The Color Profile button's page and its extra descriptors are UI (the arm links the descriptors into the RAM hash):
+# card data edits since the card-only loader. cp_item_values / cp_item_desc (2228 allows the Color Profiles) are
+# settings schema and stay flashed (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §3.4).
+CARD = ('cp_button_items', 'cp_nd_descriptors', 'cp_button_page')
 # Color Profile grain (edits 2's last three descriptors and 6..9). Off since 2026-11-19: the camera showed no
 # grain in colour pictures (stock grain is monochrome-only); hsl.s CP_NDESC and the refresh's 998 entry follow.
 CP_GRAIN = False
@@ -146,7 +150,7 @@ def main():
     spec_path = here / 'patch.json'
     spec = json.loads(spec_path.read_text())
     # the free region must not be claimed by another edit
-    for e in spec['data_edits']:
+    for e in spec['data_edits'] + spec['card_data_edits']:
         a = int(e['address'], 16)
         mine = e['name'] in ('cp_button_items', 'cp_nd_descriptors', 'cp_item_values', 'cp_grain_table', 'cp_grain_rows')
         if e['name'].startswith(('bw_disp_', 'cp_bw_editor')):
@@ -158,6 +162,11 @@ def main():
     spec['ranges'] = [r for r in spec['ranges'] if not retired(r['name'])]
     spec['data_edits'] = [e for e in spec['data_edits'] if not retired(e['name'])]
     for name, (address, data) in edits(stock).items():
+        if name in CARD:   # UI words: written by the card file (card-only loader), not flashed
+            spec['card_data_edits'] = [e for e in spec['card_data_edits'] if e['name'] != name] + [
+                {'name': name, 'address': hex(address), 'after': data.hex()}]
+            print(name, hex(address), data.hex(), '(card)')
+            continue
         at = address - B
         row = {'component': '0x100', 'name': name, 'address': hex(address), 'bytes': len(data),
                'before_sha256': sha(stock[at:at + len(data)]), 'after_sha256': sha(data)}

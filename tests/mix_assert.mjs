@@ -8,6 +8,13 @@ export default function (g) {
   const M = g.__M;
   const want = JSON.parse(process.env.OM5_MIX_EXPECT || '{}');
   const h = Buffer.from(M.dbgRead(0x6218c2fe, 2)).readUInt16LE();
+  if (want.unarmed) {              // no card file: stock + base (the card-only loader); nothing of Caduceus runs
+    assert.equal(h, 0, 'not armed');
+    assert.notEqual(Buffer.from(M.dbgRead(0x603e8ff3, 1))[0], 0xdc, 'no hook at the matrix build call');
+    console.log('MIX ' + JSON.stringify({ armed: false }));
+    console.log('ASSERTIONS passed');
+    return;
+  }
   assert.notEqual(h, 0, 'armed');
   const P = 0xa1e27d80 - 1 + h;
   const pb = Buffer.from(M.dbgRead(P + 1544, 20));
