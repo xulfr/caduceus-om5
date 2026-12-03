@@ -157,17 +157,47 @@ def staged(name, kind, stage):
     return True
 
 
-# Diagnostic stages after the camera's stage-2 restart (owner, 2026-12-03): stage 1's stub body with stage 2's data
-# entries, '2a' as written ('the writes and the cache drop, without the body'), '2b' with every entry's new bytes = its
-# stock bytes ('the mechanism alone': the lock, the uncached writes and the data-cache drop over the same lines, nothing
-# changed).
-DIAG_STAGES = ('2a', '2b')
+# Diagnostic stages after the camera's stage-2 restart (owner, 2026-12-03), with stage 1's stub body. '2b': stage 2's
+# data entries, each writing back its stock bytes (the lock, the uncached writes and the data-cache drop over the same
+# lines, nothing changed). '2c': only the data entries that hold no address in the card body and do not need one
+# (BODY_FREE). The first '2a' (every entry as written, with the stub body) was invalid: 22 entries are pointers into
+# the body, which the stub replaces, so the firmware's first call through one fails.
+DIAG_STAGES = ('2b', '2c', '2g', '2h')
+# '2g': the same no-change writes as '2b', each cut at 16-byte lines and marked as hooks, so the loader makes no
+# data-cache call (pass 2 drops only data entries' lines): the uncached writes alone. '2h': one no-change data entry
+# (refresh_cases' first byte, in write-protected section 2, never written by the firmware): one data-cache call alone.
+BODY_FREE = ('cp_button_items', 'cp_nd_descriptors', 'cp_button_page', 'profile_side_value',
+             'profile_side_icon_value', 'profile_side_label', 'profile_side_label_top', 'profile_side_icon',
+             'shooting_nd32_bitmap', 'shooting_nd64_bitmap') + tuple(f'pm_timeout_{k}' for k in range(9))
+
+
+def body_refs(new):
+    """Whether bytes hold a word inside the card buffer (either view)."""
+    return any(F2_BUF_C <= w < F2_BUF_C + F2_MAX or F2_BUF_C | 0x40000000 <= w < (F2_BUF_C | 0x40000000) + F2_MAX
+               for w in (struct.unpack_from('<I', new, k)[0] for k in range(len(new) - 3)))
 
 
 def diag_file(data, names, stage):
     p = parse2(data)
-    keep = [(e['address'], e['kind'], e['flags'], e['stock'], e['new'] if stage == '2a' else e['stock'])
-            for e, n in zip(p['entries'], names) if staged(n, e['kind'], 2)]
+    keep = []
+    for e, n in zip(p['entries'], names):
+        if not staged(n, e['kind'], 2):
+            continue
+        if stage == '2b':
+            keep.append((e['address'], e['kind'], e['flags'], e['stock'], e['stock']))
+        elif stage == '2g':
+            at, end = e['address'], e['address'] + len(e['stock'])
+            while at < end:
+                cut = min(end, (at // 16 + 1) * 16)
+                chunk = e['stock'][at - e['address']:cut - e['address']]
+                keep.append((at, KIND_HOOK, e['flags'], chunk, chunk))
+                at = cut
+        elif stage == '2h':
+            if n == 'refresh_cases':
+                keep.append((e['address'], KIND_DATA, e['flags'], e['stock'][:1], e['stock'][:1]))
+        elif n.split('+')[0] in BODY_FREE:
+            assert not body_refs(e['new']), n
+            keep.append((e['address'], e['kind'], e['flags'], e['stock'], e['new']))
     return card2(keep, STUB, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + STUB_START,
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
 

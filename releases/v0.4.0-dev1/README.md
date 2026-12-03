@@ -110,17 +110,34 @@ are for.
   - After the restart it starts as stock: the crash marker works.
   - Opening Picture Mode before the restart showed Caduceus's pages, then the camera froze. The battery had to be
     taken out.
-- **`stage1` is fine. `stage2` restarts.**
+- **`stage1` is fine. `stage2` restarts. `diag2b` restarts.** `diag2b` writes back the stock bytes, so it changes
+  nothing.
+  - The fault is therefore in the install mechanism, not in what Caduceus changes.
+  - Stage 1 went through the lock, the checks and the unlock with nothing to write. That leaves two suspects: the
+    uncached writes, or the data-cache call that follows them.
+- **The first `diag2a` was invalid, and it has been withdrawn.** It used the stub body, but 22 of the data entries
+  point into the real body.
 
-The files below split stage 2 on the camera. Both use stage 1's stub body, so none of Caduceus's own code runs:
+**Leading suspect: the data-cache call `0x608442e6`.**
+
+- It is OM's internal routine.
+- OM's public wrapper (`0x60844392`) refuses any address or length that is not a multiple of 128 bytes.
+- The routine itself works on whole 16-byte lines, then on whole 64-byte lines through `0x60844208`. That second step
+  is the call OM-Emu could not run (a sub-CPU command).
+- The loader calls it directly on small, unaligned ranges, bypassing that check.
+- If that is the cause, the fix is in the flashed loader and needs a reflash.
+
+These diagnostic files all use stage 1's stub body:
 
 | File | What it does | SHA-256 |
 |---|---|---|
-| `diag2a/OM5MOD/CADUCEUS.BIN` | Stage 2's 42 data writes and the data-cache drop | `9230122d2d6f745fde8bb1314d16bf9ab9f46d0bf075ab578e1d4d3135e03770` |
-| `diag2b/OM5MOD/CADUCEUS.BIN` | The same writes and drop over the same lines, each writing back the stock bytes | `fda4241a6bc1908d360de327a4588bc7f61ffe8c1f405497a1f78c20ee0ee043` |
+| `diag2b/OM5MOD/CADUCEUS.BIN` | Stage 2's data writes and the cache call, each writing back the stock bytes (restarts on the camera) | `fda4241a6bc1908d360de327a4588bc7f61ffe8c1f405497a1f78c20ee0ee043` |
+| `diag2g/OM5MOD/CADUCEUS.BIN` | The same no-change writes, cut at 16-byte lines and marked as hooks: **no cache call** | `79bc824906338d7efe7c76bce498ce4d14d731be88a7d57e491cd1697889d8a4` |
+| `diag2h/OM5MOD/CADUCEUS.BIN` | One no-change data byte in write-protected section 2: **one cache call** | `ca033c73abd78cb1722a44a2c8a12a2ff25b94d0e931dc6c36aee7af4b30d656` |
+| `diag2c/OM5MOD/CADUCEUS.BIN` | The 19 data changes that need no body, as written (for later) | `0dc03e7584269b1d2288ab3814abe91660a1ea70109de631a129811ff86eb448` |
 
 How to read the results:
 
-- **2b restarts:** the mechanism is at fault (the lock, the uncached writes or the cache drop `0x608442e6`).
-- **2b is fine and 2a restarts:** what the data changes is at fault.
-- **Both are fine:** Caduceus's own `init` / `start` code, running in the loader's task, is at fault.
+- **2g fine and 2h restarts:** the cache call itself is at fault, even on one read-only byte.
+- **2g fine and 2h fine:** the cache call breaks only on lines that hold live data.
+- **2g restarts:** the uncached writes are at fault.
