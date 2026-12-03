@@ -31,6 +31,7 @@ cb_entries:
  .long axis_text_b               /* +84: hsl.s paint_axis's title and hint (pmext.s; dev12, room in section 7) */
  .long col_paint_b               /* +88: hsl.s col_paint, the left column's paint (pmext.s; dev12, "*" marks) */
  .long def_more_b                /* +92: films.s def_hook's tail (pmext.s; dev12, the carousel's Reset hint) */
+ .long gpu_mode                  /* +96: gpu.s gv_mode (item 111, the mode row, after OM's handler; dev13 film roll) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends

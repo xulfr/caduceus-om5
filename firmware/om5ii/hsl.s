@@ -39,12 +39,8 @@ ST_MAGIC = 60                   /* P+60: 'CADU' once the block is initialised */
 ST_MAGIC_VALUE = 0x55444143
 .section .arm_hook,"ax"
  jmp arm_hook
-/* The colour-direct screen forwards its native Delete command (0x9016) to the
- * focused widget, as it already does for INFO. On the colour wheel INFO steps
- * the axis (OM-3 v0.41 order) and Delete does nothing (stock drops it); on the
- * mode strip Delete steps the slot's look (films.s fl_delete). */
-.section .delete_pointer,"a"
- .long hsl_delete_action
+/* The mode strip's INFO steps a Color Profile slot's look (films.s fl_delete; v0.3.0-dev13, before that the trash
+ * button did). Stock INFO does nothing there (OM-Emu, dev12). The trash button is stock again on this screen. */
 .section .label_hook,"ax"
  jmp label_get
  .fill 5,1,0xcb
@@ -105,72 +101,11 @@ ST_MAGIC_VALUE = 0x55444143
  .long act_rev                   /* state 0x408 (the WB grid editor)'s action, was 0x60ed2557 */
 
 .section .ext7,"ax"
-/* Action-table entry of the SCP direct-setting screen for the Delete press
- * (0x9016). Stock ignores it unless setting 2163 is 1. Only in screen state
- * 0x0418 (colour/picture-mode direct page) forward it to the focused widget,
- * as the same screen already does for INFO. Elsewhere: stock. */
-hsl_delete_action:
- add -24,sp
- mov d0,(20,sp)
- mov d1,(4,sp)
- mov a0,(8,sp)
- mov a1,(12,sp)
- clr d1
- mov d1,(16,sp)
- movbu (a0),d0
- cmp 4,d0
- bne delete_restore
- movbu (1,a0),d0
- cmp 24,d0
- bne delete_restore
- mov 2163,d0
- call stock_get,[],4
- cmp 1,d0
- beq delete_restore
- mov 1,d0
- mov d0,(16,sp)
- /* Forward to the focused widget, as before. No widget consumes it now (the
-  * colour wheel's Delete is inert since the OM-3 v0.41 key map), so the axis
-  * stays and the press steps the Color Profile slot's film (films.s): nothing
-  * unless armed, on the mode strip, a film file loaded and Color Profile 1-3. */
- call st_axis,[],12
- mov d0,(16,sp)
- mov (4,sp),d1
- mov (8,sp),a0
- mov (12,sp),a1
- mov 0x9016,d0
- calls screen_forward
- mov d0,(20,sp)
- call st_axis,[],12
- mov (16,sp),d1
- cmp d1,d0
- bne delete_done
- /* Section 10 loads last. Check the published state before branching there. */
- call st_ptr,[],8
- cmp 0,a0
- beq delete_done
- call fl_delete,[d2,d3,a2,a3],44
- cmp 0,d0
- beq delete_done
- /* A film step is user activity: restart the screen's timeout (films.s) */
- call ui_film_activity,[d2,d3,a2,a3],24
-delete_done:
- mov (20,sp),d0
- add 24,sp
- rets
-delete_restore:
- mov (4,sp),d1
- mov (8,sp),a0
- mov (12,sp),a1
-delete_stock:
- mov (20,sp),d0
- add 24,sp
- jmp stock_delete_action
-
 /* Colour page container command method (vtable entry 0). Stock forwards INFO
  * to its focused child but drops 0x9016. Handle INFO only when that child is
  * the 13-child colour editor whose cursor is a colour-selection setting:
- * INFO steps Hue -> Saturation -> Lightness (OM-3 v0.41). Delete: stock. */
+ * INFO steps Hue -> Saturation -> Lightness (OM-3 v0.41). Delete: stock. On the mode strip INFO steps the
+ * look (container_info). */
 hsl_container:
  cmp 0x9014,d0
  bne container_stock
@@ -239,8 +174,33 @@ container_restore:
  beq container_info
 container_stock:
  jmp stock_container
-/* INFO: section 2 (container_info2), for space. */
+/* INFO elsewhere: on the mode strip of a Color Profile with LOOKS.BIN loaded it steps the slot's look (films.s
+ * fl_delete: armed, the mode strip, Color Profile 1-3, a bank; it checks all of that itself and writes nothing
+ * otherwise). Section 10 loads last: the published state is checked before branching there. Everything else, or
+ * before arming: section 2's container_info2 (OM's action and the activity timer), as before. Entered by a branch
+ * from the container method, a0 = the container, d0 = 0x9014, d1 / a1 the caller's. */
 container_info:
+ add -16,sp
+ mov a0,(4,sp)
+ mov a1,(8,sp)
+ mov d1,(12,sp)
+ call st_ptr,[],8
+ cmp 0,a0
+ beq cinf_stock
+ call fl_delete,[d2,d3,a2,a3],44
+ cmp 0,d0
+ beq cinf_stock
+ /* A look step is user activity: restart the screen's timeout */
+ call ui_film_activity,[d2,d3,a2,a3],24
+ mov 1,d0
+ add 16,sp
+ rets
+cinf_stock:
+ mov (4,sp),a0
+ mov (8,sp),a1
+ mov (12,sp),d1
+ mov 0x9014,d0
+ add 16,sp
  jmp container_info2
 
 /* The native value label (stock "Vivid +n", 0x60e4ad08..0x60e4ae5e) reads the

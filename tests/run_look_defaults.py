@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 from card.mklooks import looks_bin
 
 CP1 = 's1 ok ok ' + 'right ' * 8      # Picture Mode, Color Profile 1 highlighted
-LOOK = CP1 + 'delete '                 # Color Profile 1 takes look 1 (Portra 400)
+LOOK = CP1 + 'info '                   # Color Profile 1 takes look 1 (Portra 400)
 HOLD = 'hold:ok:3000'                  # OM-Emu: 1.5 s is not a long press, 3 s is
 HINT = (480, 418, 712, 466)             # x0, y0, x1, y1 of the "Reset OK Hold" hint on the wheel and tone pages
 # (name, keys, expectation, (step before the change, the change, the reset)): the hint shows after the change only

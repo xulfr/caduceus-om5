@@ -9,8 +9,9 @@
  *     armed): read C:\OM5MOD\LOOKS.BIN (up to 833 bytes) into the heap
  *     state block P and check it. One attempt per power-on, and only with a
  *     mounted card. Nothing is written to the settings here.
- *  2. Delete on the Picture Mode screen with the highlight on a Color
- *     Profile (GUI task, the context the camera's own editors write from):
+ *  2. INFO on the Picture Mode screen with the highlight on a Color
+ *     Profile (GUI task, the context the camera's own editors write from;
+ *     the trash button until v0.3.0-dev12; the name fl_delete stays):
  *     that slot takes the next film of the file. The values go through the
  *     camera's own UI writer, so they are saved, travel with custom modes and
  *     reach the photo exactly as values set by hand; the card is not needed
@@ -308,7 +309,7 @@ fl_crc_skip:
  not d0
  ret [d2,d3],12
 
-/* Delete on the Picture Mode screen (hsl.s hsl_delete_action, GUI task).
+/* INFO on the Picture Mode screen's mode strip (hsl.s container_info, GUI task; the trash button until dev12).
  * call fl_delete,[d2,d3,a2,a3],44. Locals: (4) p, (8) film index, (12) loop,
  * (16) name-cell base, (20) scratch. d0 = 1 when a film was written. */
 .global fl_delete

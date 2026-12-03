@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 from card.mklooks import looks_bin  # noqa: E402
 
 CP1 = 's1 ok ok ' + 'right ' * 8      # Picture Mode, Color Profile 1 on the mode row
-LOOK = CP1 + 'delete '                 # Color Profile 1 takes look 1 of tools/dev/films-test.json
+LOOK = CP1 + 'info '                   # Color Profile 1 takes look 1 of tools/dev/films-test.json
 HOLD = 'hold:ok:3000'
 WB = 'down ' * 9                       # the WB row (list index 9)
 

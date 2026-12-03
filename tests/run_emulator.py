@@ -52,27 +52,29 @@ def main():
     twins = looks_bin([dict(films[1], name='Twin One'), dict(films[1], name='Twin Two')])
     twin = lambda i: dict(films[1], name=('Twin One', 'Twin Two')[i], index=i)
     cases = [
-        ('four-films', good, True, 'delete', 1, 4, [selected(0), None, None]),
-        ('next-film', good, True, 'delete delete', 1, 4, [selected(1), None, None]),
-        ('slot-two', good, True, 'delete right delete', 1, 4, [selected(0), selected(1), None]),
-        ('wrap', good, True, 'delete ' * 5, 1, 4, [selected(0), None, None]),
-        ('ten-films', max_bank, True, 'delete', 1, 10, [selected(0), None, None]),
-        ('oversized-bank', max_bank + b'\0', True, 'delete', 2, 0, [None] * 3),
-        ('bad-crc', crc_bad, True, 'delete', 2, 0, [None] * 3),
-        ('bad-range', range_bad, True, 'delete', 2, 0, [None] * 3),
-        ('name-markup', markup_bad, True, 'delete', 2, 0, [None] * 3),
-        ('name-control', control_bad, True, 'delete', 2, 0, [None] * 3),
-        ('persisted-name', good, True, 'delete', 1, 4, [selected(0), None, None]),
-        # Delete below the Picture Mode row: the colour wheel takes it (axis), the other rows ignore it.
+        ('four-films', good, True, 'info', 1, 4, [selected(0), None, None]),
+        ('next-film', good, True, 'info info', 1, 4, [selected(1), None, None]),
+        ('slot-two', good, True, 'info right info', 1, 4, [selected(0), selected(1), None]),
+        ('wrap', good, True, 'info ' * 5, 1, 4, [selected(0), None, None]),
+        ('ten-films', max_bank, True, 'info', 1, 10, [selected(0), None, None]),
+        ('oversized-bank', max_bank + b'\0', True, 'info', 2, 0, [None] * 3),
+        ('bad-crc', crc_bad, True, 'info', 2, 0, [None] * 3),
+        ('bad-range', range_bad, True, 'info', 2, 0, [None] * 3),
+        ('name-markup', markup_bad, True, 'info', 2, 0, [None] * 3),
+        ('name-control', control_bad, True, 'info', 2, 0, [None] * 3),
+        ('persisted-name', good, True, 'info', 1, 4, [selected(0), None, None]),
+        # The trash button below the Picture Mode row: stock, nothing on screen.
         ('other-rows', good, True, ('down delete ' * 5).strip(), 1, 4, [None] * 3),
-        ('row-return', good, True, 'down ' * 10 + 'delete', 1, 4, [selected(0), None, None]),
-        ('row-return-title', twins, True, 'delete ' + 'down ' * 10 + 'delete delete', 1, 2, [twin(0), None, None]),
+        ('row-return', good, True, 'down ' * 10 + 'info', 1, 4, [selected(0), None, None]),
+        ('row-return-title', twins, True, 'info ' + 'down ' * 10 + 'info info', 1, 2, [twin(0), None, None]),
         # Two films that differ only in name: the frame must change on each step (title repaint).
-        ('title-redraw', twins, True, 'delete delete', 1, 2, [twin(1), None, None]),
-        ('scp-name', good, True, 'delete ok wait:500 ok wait:500', 1, 4, [selected(0), None, None]),
-        ('empty-card', None, True, 'delete', 2, 0, [None] * 3),
-        ('no-card', None, False, 'delete', 0, 0, [None] * 3),
-        ('unarmed-delete', good, True, 'delete', None, 0, [None] * 3),
+        ('title-redraw', twins, True, 'info info', 1, 2, [twin(1), None, None]),
+        ('scp-name', good, True, 'info ok wait:500 ok wait:500', 1, 4, [selected(0), None, None]),
+        ('empty-card', None, True, 'info', 2, 0, [None] * 3),
+        ('no-card', None, False, 'info', 0, 0, [None] * 3),
+        ('unarmed-info', good, True, 'info', None, 0, [None] * 3),
+        # dev13: the trash button no longer steps the look on the mode strip (stock again there)
+        ('trash-inert', good, True, 'delete delete', 1, 4, [None] * 3),
     ]
     results = []
     for name, data, mounted, keys, state, count, slots in cases:
@@ -132,7 +134,7 @@ def main():
         if name in ('four-films', 'next-film', 'title-redraw', 'ten-films'):
             # every film step repaints at once: no frame equals the one before it
             for k in range(1, len(keys.split()) + 1):
-                assert frames[-k] != frames[-k - 1], f'{name}: no repaint after delete {len(keys.split()) - k + 1}'
+                assert frames[-k] != frames[-k - 1], f'{name}: no repaint after INFO {len(keys.split()) - k + 1}'
         if name == 'other-rows':
             # tone, shading, sharpness and contrast rows: Delete changes nothing on screen (as stock)
             for k in (4, 6, 8, 10):
@@ -141,9 +143,11 @@ def main():
             assert frames[-1] != stock_frames[-1], 'scp-name: the control panel shows no film name'
         if name == 'row-return-title':
             assert frames[-1] != frames[-2], 'row-return-title: different look names render the same title after returning to the strip'
-        if name == 'unarmed-delete':
-            assert summaries[-1]['steps'][-1].startswith('delete: 0x418 ')
-            assert frames[-1] == frames[-2], 'unarmed-delete: Delete changed the Picture Mode screen'
+        if name == 'unarmed-info':
+            assert summaries[-1]['steps'][-1].startswith('info: 0x418 ')
+            assert frames[-1] == frames[-2], 'unarmed-info: INFO changed the Picture Mode screen'
+        if name == 'trash-inert':
+            assert frames[-1] == frames[-2] == frames[-3], 'trash-inert: the trash button changed the Picture Mode screen'
         results.append(dict(case=name, status='passed', image_stores_beyond_stock=0))
         print(f'{name}: passed', flush=True)
     if not results:

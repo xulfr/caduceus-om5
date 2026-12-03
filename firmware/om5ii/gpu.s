@@ -17,6 +17,7 @@ SH_ENTRY = 8
 CB_GPU_ITEM = 72                /* card block entries (cardblock/gfx.s cb_entries) */
 CB_GPU_INIT = 76
 CB_GPU_TONE = 80
+CB_GPU_MODE = 96                /* dev13: the mode row (cardblock/gpu.s gpu_mode) */
 CB_STATE = 17                   /* boot.s: P+17, CADUCEUS.BIN 1 = loaded */
 
 /* Item 5374 (the colour editor, our colour wheel page) in the Picture Mode screen's item handler table
@@ -35,6 +36,10 @@ CB_STATE = 17                   /* boot.s: P+17, CADUCEUS.BIN 1 = loaded */
 .section .c3d_hook,"ax"
  jmp gv_c3d
  .fill 2,1,0xcb
+
+/* Item 111 (the Picture Mode row, the mode strip): its branch word, stock the stub 0x60e49e05 (dev13). */
+.section .item_mode_ptr,"a"
+ .long gv_mode
 
 /* Section 5: reached before arming too (the GUI runs these items and CPU 1 the renderer whenever the user asks). */
 .section .ext5,"ax"
@@ -97,6 +102,22 @@ gv_init:
  calls (a1)
 gv_init_out:
  ret [d2,d3,a2,a3],24
+
+/* Section 7 (dev13, the room the trash button's hook left), reached before arming too. Jumped to by the item
+ * dispatcher's jmp (a1) at 0x60e49e03 for the mode row, a3 = the panel: as the stub 0x60e49e05 (its byte store into
+ * the dispatcher's object, OM's handler), then the card block's gpu_mode through gv_item's tail (the film roll on the
+ * GPU, and the Color Creator background kept on), then the dispatcher's end. Before arming, or without the block,
+ * cb_find gives 0: the stub exactly. */
+.section .ext7,"ax"
+gv_mode:
+ mov (8,sp),a0
+ mov 1,d0
+ movbu d0,(244,a0)
+ mov a3,a0
+ mov a0,a1
+ call item_mode_fw,[d2,d3,a2,a3],88
+ mov CB_GPU_MODE,d1
+ jmp gv_tail
 
 /* Section 2's last 20 bytes, after the WB gate (wb.ld keeps it out): item 5375 as its stub (OM's handler), then the
  * card block's gpu_tone through gv_item's tail. Before arming, or without the block: the stub exactly. */

@@ -28,7 +28,11 @@ and benches the drawing (research/OM5II-GPU-PROBE-G1-2026-11-29.md):
   - the slider rows (dev11): Shading, Sharpness and Contrast keep the background on with the blank mode (11 / 12), so
     moving between them and a GPU row neither ends nor restarts it; the bench draws an empty surface; the mode row
     still ends it;
-  - the status line (dev11): drawn with GPU.TXT 1 only.
+  - the status line (dev11): drawn with GPU.TXT 1 only;
+  - the film roll (dev13), with LOOKS.BIN: on a Color Profile's mode row the look's name, number and the bank's count
+    published, modes 13 / 14, INFO stepping it with the drawing kept on (no end on the mode row, and none coming back
+    up from the wheel); the bench draws the cassette in the look's colour, the film with the name and the INFO key;
+    a slot with no look a grey cassette; without LOOKS.BIN the mode row ends the drawing as before (above).
 
 Not a camera test: the frame is a software stand-in's, and where the camera's surface lands on screen is open.
 """
@@ -37,6 +41,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -195,6 +200,40 @@ def split_faults(png, shadow, highlight, cursor, axis, marks):
     for (x, y), want in CORNERS.items():
         if near(px(rows, x, y), want, 40) != marks:
             bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
+    return bad
+
+
+def name_of(bank, k):
+    """The k-th look's 12 name bytes in a LOOKS.BIN bank (32-byte header, 80-byte records, the name at +64)."""
+    at = 32 + 80 * k + 64
+    return bank[at:at + 12].rstrip(b'\0')
+
+
+ROLL_TAB = [0xe5b52a, 0xd2492a, 0x2f8f5b, 0x2f6fb5, 0x8d4fa8, 0xc8a165, 0x1f9aa0, 0xe07b26, 0xb8b8b0, 0x34343a]
+
+
+def roll_faults(png, look):
+    """gpu_wheel.c draw_roll: the cassette's body in the look's colour (grey without one), the film's brown base and
+    sprocket holes, light letters of the name on the film, the light INFO key under the film, the dark badge."""
+    if not png.exists():
+        return ['no bench picture']
+    rows = frame(png)
+    bad = []
+    body = rgb(ROLL_TAB[look]) if look is not None else (0x6a, 0x6a, 0x6a)
+    for x, y in ((50, 60), (50, 165)):
+        if not near(px(rows, x, y), body, 16):
+            bad.append(f'cassette body at ({x},{y}): {px(rows, x, y)}, want {body}')
+    if not near(px(rows, 58, 110), (0x14, 0x12, 0x10), 30) and not near(px(rows, 44, 96), (0x14, 0x12, 0x10), 30):
+        bad.append(f'badge: {px(rows, 44, 96)}')
+    if not near(px(rows, 200, 140), (0x4a, 0x38, 0x26), 16):
+        bad.append(f'film base at (200,140): {px(rows, 200, 140)}')
+    if max(px(rows, 107, 70)) > 40:
+        bad.append(f'sprocket hole at (107,70): {px(rows, 107, 70)}')
+    letters = sum(1 for y in range(96, 121) for x in range(102, 228) if min(px(rows, x, y)) > 180)
+    if letters < 150:
+        bad.append(f'name on the film: {letters} light pixels')
+    if min(px(rows, 106, 174)) < 200:
+        bad.append(f'INFO key at (106,174): {px(rows, 106, 174)}')
     return bad
 
 
@@ -445,6 +484,34 @@ def main():
     for name, card, want in (('status1', '1', True), ('status2', '2', False)):
         st, f, out = session(a, cards[card], name, OPEN + 'down main+1', watch=shows)
         check(name, [] if (st['watched'] > 0) == want else [f'the status line drawn {st["watched"]} times with GPU.TXT {card}'])
+
+    # the film roll (dev13): GPU.TXT 2 and the release's LOOKS.BIN (ten looks; the first "Portra 400")
+    looks = ROOT / 'releases/v0.3.0-dev12/LOOKS.BIN'
+    roll_card = (a.out / 'card-roll').resolve()
+    shutil.copytree(cards['2'], roll_card)
+    shutil.copy(looks, roll_card / 'OM5MOD' / 'LOOKS.BIN')
+    first = name_of(looks.read_bytes(), 0)
+    # Color Profile 1 on the mode row (no look yet), INFO (look 1), the wheel row, back up to the mode row
+    st, f, out = session(a, roll_card, 'roll-none', OPEN.rstrip(), bench=True)
+    sh = st['sh']
+    check('roll-none-published', [] if sh[1] == 14 and sh[7] & 0xff == 255 and (sh[7] >> 8) & 0xff == 10 and
+          sh[4:7] == [0, 0, 0] else [f'mode {sh[1]}, cursor word {sh[7]:#x}, name words {sh[4:7]}'])
+    check('roll-none-bench', roll_faults(out / 'bench.png', None))
+    st, f, out = session(a, roll_card, 'roll', OPEN + 'info', bench=True)
+    sh = st['sh']
+    name = b''.join(w.to_bytes(4, 'little') for w in sh[4:7]).rstrip(b'\0')
+    check('roll-published', [] if sh[1] == 14 and sh[7] == 10 << 8 and name == first else
+          [f'mode {sh[1]}, cursor word {sh[7]:#x} (want look 0 of 10, profile 0), name {name!r} (want {first!r})'])
+    check('roll-bench', roll_faults(out / 'bench.png', 0))
+    st, f, out = session(a, roll_card, 'roll-step', OPEN + 'info info delete down up')
+    lines = [ln for ln in (out / 'session.log').read_text().splitlines()
+             if ln.startswith(('right:', 'info:', 'delete:', 'down:', 'up:'))][-5:]
+    on = ['FMT_UNMODELLED' in ln for ln in lines]
+    sh = st['sh']
+    check('roll-info-steps', [] if sh[7] & 0xff == 1 and sh[1] == 14 else
+          [f'after INFO twice, the trash button, the wheel and back: cursor word {sh[7]:#x}, mode {sh[1]} (want look 1)'])
+    check('roll-kept', [] if on == [True] * 5 and st['start'] == 1 else
+          [f'background on per step (INFO, INFO, trash, wheel, mode row): {on}, START {st["start"]} (want 1)'])
 
     if faults:
         sys.exit('GPU probe g1 checks failed')

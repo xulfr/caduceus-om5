@@ -27,6 +27,7 @@ typedef int s32;
 typedef unsigned short u16;
 typedef short s16;
 typedef unsigned char u8;
+typedef signed char s8;
 
 #define UNCACHED 0x40000000u                /* cached 0x6..., uncached 0xa... */
 
@@ -36,7 +37,9 @@ typedef unsigned char u8;
 #define SH_MODE 1                           /* 0 off; 1 / 2 the wheel, 3 / 4 the tone / RGB curve, 5 / 6 Color Mix,
                                              * 7 / 8 Split toning, 9 / 10 WB Compensation, 11 / 12 blank: a Color
                                              * Profile row with no drawing, kept on so the GUI does not end the
-                                             * background there (with marks / alone) */
+                                             * background there (with marks / alone), 13 / 14 the film roll on the
+                                             * Picture Mode row (dev13: VALS the look's 12 name bytes, CUR its index,
+                                             * 255 none | the bank's count << 8 | the profile << 16) */
 #define SH_SEQ 3                            /* odd while the GUI task writes VALS..CUR */
 #define SH_VALS 4                           /* 3 words: value + 7 (0..14) of colour i in byte i, Yellow first, clockwise */
 #define SH_CUR 7                            /* the selected colour 0..11, 255 all, 254 none | the axis << 16 */
@@ -623,6 +626,230 @@ static void draw_wb(pen *p, u32 vals)
     label(p, s_a, p->cx + 98 * Q, p->cy - 3 * S_LETTER);
 }
 
+/* ---- The film roll on the Picture Mode row (v0.3.0-dev13) ----
+ * A Color Profile slot's look as a 35 mm cassette: the cassette upright on the left in the look's colour with its
+ * number on a dark badge, the film pulled out of its lip to the right with the look's name printed on it, and under
+ * the film "[INFO] Next look": INFO steps the slot to the next look (hsl.s container_info). A slot with no look yet:
+ * a grey cassette, "No look" and "[INFO] Load look". The layout is in pixels of the 256 x 256 surface, y down from
+ * its top left (RX / RY turn them into quarter pixels, y up); the camera puts the surface at about x 420..676,
+ * y 112..368 of the screen (v0.3.0-dev3), so everything stays above y 196 (screen 308), clear of OM's
+ * "Reset OK Hold" hint at the bottom right, and the name in the title under it stays OM's. Text: roll_font.h. */
+#include "roll_font.h"
+
+#define R_LOOKS 10
+static const u32 roll_tab[R_LOOKS] = {      /* cassette colours by look number, as film boxes */
+    0xe5b52affu, 0xd2492affu, 0x2f8f5bffu, 0x2f6fb5ffu, 0x8d4fa8ffu,
+    0xc8a165ffu, 0x1f9aa0ffu, 0xe07b26ffu, 0xb8b8b0ffu, 0x34343affu,
+};
+static const u8 r_next[] = "Next look";
+static const u8 r_load[] = "Load look";
+static const u8 r_none[] = "No look";
+static const u8 r_info[] = "INFO";
+
+typedef struct {
+    s32 ox, oy;                             /* the surface's top left, quarter pixels (y up) */
+} roll;
+
+#define RX(r, x) ((r)->ox + (s32)(x) * Q)
+#define RY(r, y) ((r)->oy - (s32)(y) * Q)
+
+static void rrect(pen *p, const roll *r, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    rect(p, RX(r, x0), RY(r, y1), RX(r, x1), RY(r, y0));
+}
+
+static void rpill(pen *p, const roll *r, s32 x0, s32 y0, s32 x1, s32 y1, s32 rad)   /* corners cut at 45 degrees */
+{
+    put(p, RX(r, x0 + rad), RY(r, y0));
+    put(p, RX(r, x1 - rad), RY(r, y0));
+    put(p, RX(r, x1), RY(r, y0 + rad));
+    put(p, RX(r, x1), RY(r, y1 - rad));
+    put(p, RX(r, x1 - rad), RY(r, y1));
+    put(p, RX(r, x0 + rad), RY(r, y1));
+    put(p, RX(r, x0), RY(r, y1 - rad));
+    put(p, RX(r, x0), RY(r, y0 + rad));
+    end_sub(p);
+}
+
+static u32 r_char(u32 c)                    /* what the font has: printable ASCII; '@' and the rest show '?' */
+{
+    return c >= 32 && c <= 126 && c != 64 ? c : 63;
+}
+
+/* The width of n characters at scale s (quarter pixels per font unit, Q8) */
+static s32 text_w(const u8 *t, u32 n, s32 s)
+{
+    const volatile u8 *adv = (const volatile u8 *)((u32)rf_adv + UNCACHED);
+    s32 w = 0;
+    u32 i;
+
+    for (i = 0; i < n; i++)
+        w += adv[r_char(t[i]) - 32];
+    return (w * s) >> 8;
+}
+
+/* n characters from x (quarter pixels; centred on x when centre), baseline y, at scale s, shrunk to maxw; each
+ * glyph's contours filled once, non-zero */
+static void text(pen *p, const u8 *t, u32 n, s32 x, s32 y, s32 s, s32 maxw, u32 centre, u32 rgba)
+{
+    const volatile u8 *adv = (const volatile u8 *)((u32)rf_adv + UNCACHED);
+    const volatile u16 *off = (const volatile u16 *)((u32)rf_off + UNCACHED);
+    const volatile s8 *d = (const volatile s8 *)((u32)rf_data + UNCACHED);
+    u32 i, c, nc, np, k;
+    s32 w = text_w(t, n, s), at;
+
+    while (w > maxw && s > 64) {
+        s -= s >> 4;
+        w = text_w(t, n, s);
+    }
+    if (centre)
+        x -= w >> 1;
+    for (i = 0; i < n; i++) {
+        c = r_char(t[i]) - 32;
+        at = off[c];
+        nc = (u8)d[at++];
+        for (; nc; nc--) {
+            np = (u8)d[at++];
+            for (k = 0; k < np; k++, at += 2)
+                put(p, x + ((d[at] * s) >> 8), y + ((d[at + 1] * s) >> 8));
+            end_sub(p);
+        }
+        fill(p, rgba);
+        x += (adv[c] * s) >> 8;
+    }
+}
+
+static u32 slen(const u8 *t, u32 max)       /* a string's length up to its 0, at most max */
+{
+    u32 n = 0;
+
+    while (n < max && t[n])
+        n++;
+    return n;
+}
+
+static u32 light(u32 rgba, u32 k)           /* toward white by k / 256 */
+{
+    return to_white(rgba, 256 - k);
+}
+
+/* Scales: a cap height of h pixels is h * Q * 256 / RF_CAP (constants, worked out by the compiler) */
+#define CAP(h) ((s32)((h) * Q * 256 / RF_CAP))
+
+static void draw_roll(pen *p, u32 vals[3], u32 cur)
+{
+    const volatile u32 *tab = (const volatile u32 *)((u32)roll_tab + UNCACHED);
+    const volatile u8 *next = (const volatile u8 *)((u32)r_next + UNCACHED);
+    const volatile u8 *load = (const volatile u8 *)((u32)r_load + UNCACHED);
+    const volatile u8 *none = (const volatile u8 *)((u32)r_none + UNCACHED);
+    const volatile u8 *info = (const volatile u8 *)((u32)r_info + UNCACHED);
+    roll r;
+    u8 name[12], num[3], hint[10];
+    u32 idx = cur & 0xff, i, n, body, ink, have = idx < 255;
+    s32 x;
+
+    r.ox = p->cx - 128 * Q;
+    r.oy = p->cy + 128 * Q;
+    for (i = 0; i < 12; i++)
+        name[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
+    n = slen(name, 12);
+    if (!have || !n) {                      /* no look, or a look without a name */
+        for (i = 0; i < 8; i++)
+            name[i] = none[i];
+        n = slen(name, 8);
+    }
+    for (i = 0; i < 10; i++)
+        hint[i] = have ? next[i] : load[i];
+    body = 0x6a6a6affu;
+    if (have) {
+        for (i = idx; i >= R_LOOKS; i -= R_LOOKS)
+            ;
+        body = tab[i];
+    }
+    ink = ((body >> 24) * 3 + ((body >> 16) & 0xff) * 6 + ((body >> 8) & 0xff)) > 1300 ? 0x141210ffu : 0xf2eee4ffu;
+
+    /* the film: base, the leader's cut end, sprocket holes, the name */
+    put(p, RX(&r, 98), RY(&r, 62));
+    put(p, RX(&r, 236), RY(&r, 62));
+    put(p, RX(&r, 248), RY(&r, 74));
+    put(p, RX(&r, 248), RY(&r, 112));
+    put(p, RX(&r, 230), RY(&r, 120));
+    put(p, RX(&r, 230), RY(&r, 158));
+    put(p, RX(&r, 98), RY(&r, 158));
+    end_sub(p);
+    fill(p, 0x4a3826ffu);
+    rrect(p, &r, 98, 62, 236, 64);          /* a lighter edge along the top */
+    fill(p, 0x6c5638ffu);
+    for (x = 104; x + 6 <= 226; x += 12) {
+        rrect(p, &r, x, 67, x + 6, 74);
+        rrect(p, &r, x, 146, x + 6, 153);
+    }
+    fill(p, 0x0b0b0bffu);
+    text(p, name, n, RX(&r, 164), RY(&r, 120), CAP(20), 124 * Q, 1, 0xf6e9c8ffu);
+
+    /* the cassette: the lip the film leaves by, the caps, the spool's end, the body with its shading */
+    rrect(p, &r, 90, 54, 100, 166);
+    fill(p, 0x1a1a1affu);
+    rrect(p, &r, 50, 22, 68, 36);
+    fill(p, 0x9a9a9affu);
+    rpill(p, &r, 18, 33, 98, 47, 4);
+    rpill(p, &r, 18, 173, 98, 187, 4);
+    fill(p, 0x3c3c3cffu);
+    rrect(p, &r, 22, 36, 94, 38);
+    rrect(p, &r, 22, 176, 94, 178);
+    fill(p, 0x5c5c5cffu);
+    rrect(p, &r, 24, 47, 92, 173);
+    fill(p, body);
+    rrect(p, &r, 24, 47, 32, 173);
+    fill(p, dim(body, 170));
+    rrect(p, &r, 78, 47, 84, 173);
+    fill(p, light(body, 70));
+
+    /* the badge: the look's number (1..), or "-" */
+    rpill(p, &r, 36, 88, 80, 132, 13);     /* an octagon */
+    fill(p, 0x141210ffu);
+    if (have) {
+        idx++;
+        n = 0;
+        if (idx >= 100)
+            idx = 99;
+        if (idx >= 10) {
+            for (i = 0; idx >= 10; idx -= 10)
+                i++;
+            num[n++] = (u8)('0' + i);
+        }
+        num[n++] = (u8)('0' + idx);
+    } else {
+        num[0] = '-';
+        n = 1;
+    }
+    text(p, num, n, RX(&r, 58), RY(&r, 120), CAP(20), 38 * Q, 1,
+         !have ? 0xb0b0b0ffu : ink == 0x141210ffu ? body : 0xdcdad2ffu);   /* a dark cassette: a light number */
+    if (have) {                             /* "of N" under the badge, in the body's ink */
+        idx = (cur >> 8) & 0xff;
+        num[0] = 'o';
+        num[1] = 'f';
+        n = 2;
+        text(p, num, n, RX(&r, 47), RY(&r, 154), CAP(9), 20 * Q, 1, ink);
+        n = 0;
+        if (idx >= 10) {
+            for (i = 0; idx >= 10; idx -= 10)
+                i++;
+            num[n++] = (u8)('0' + i);
+        }
+        num[n++] = (u8)('0' + idx);
+        text(p, num, n, RX(&r, 68), RY(&r, 154), CAP(9), 20 * Q, 1, ink);
+    }
+
+    /* the hint under the film: OM's key style, a light box with dark "INFO", then the action */
+    rpill(p, &r, 104, 172, 146, 192, 4);
+    fill(p, 0xf0f0f0ffu);
+    for (i = 0; i < 4; i++)
+        name[i] = info[i];
+    text(p, name, 4, RX(&r, 125), RY(&r, 187), CAP(11), 38 * Q, 1, 0x101010ffu);
+    text(p, hint, slen(hint, 10), RX(&r, 152), RY(&r, 188), CAP(13), 90 * Q, 0, 0xf4f4f4ffu);
+}
+
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
  * so the photo shows where the surface lands, its size and whether it is mirrored */
@@ -675,7 +902,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 12)              /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 14)              /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -716,7 +943,9 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 11) {
+    if (mode >= 13) {
+        draw_roll(&p, vals, cur);
+    } else if (mode >= 11) {
         /* blank: the cleared surface only */
     } else if (mode >= 9) {
         draw_wb(&p, vals[0]);

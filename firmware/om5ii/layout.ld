@@ -1,6 +1,5 @@
 /* OM-5 Mark II 1.1 (E148 build 1100) runtime addresses. */
 SECTIONS {
- .delete_pointer 0x61234464 : { *(.delete_pointer) }
  .label_hook 0x60e4ade9 : { *(.label_hook) }
  .container_pointer 0x611a0c54 : { *(.container_pointer) }
  .reset_hook 0x60e9e0f4 : { *(.reset_hook) }
@@ -63,12 +62,12 @@ SECTIONS {
  .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
  .item_vivid_ptr 0x611b7a6c : { *(.item_vivid_ptr) }
  .item_cc_ptr 0x611b7aa4 : { *(.item_cc_ptr) }
+ .item_mode_ptr 0x611b79f4 : { *(.item_mode_ptr) }
  .c3d_hook 0x60ccf4f7 : { *(.c3d_hook) }
  .item_tone_ptr 0x611b7a74 : { *(.item_tone_ptr) }
  .ext2d 0x605af7ec : { *(.ext2d) }
 }
 screen_forward = 0x60ed5c18;
-stock_delete_action = 0x60ed6476;
 stock_container = 0x60e3ca0a;
 row_match_back = 0x60e377f2;    /* column builder: movhu d1,(94,a0), the remembered row */
 row_match_skip = 0x60e377f5;
@@ -187,6 +186,7 @@ item_vivid_fw = 0x60e4ac9b;    /* item 5374's handler, as its dispatcher stub 0x
 item_back = 0x60e49e4a;        /* the item dispatcher after the handlers */
 item_tone_fw = 0x60e4b018;     /* item 5375's handler, as its dispatcher stub 0x60e49e43 calls it */
 item_cc_stub = 0x60e49e1f;     /* item 5029's dispatcher stub (Color Creator) */
+item_mode_fw = 0x60e4a60d;     /* item 111's (the mode row's) handler, as its dispatcher stub 0x60e49e05 calls it */
 c3d_back = 0x60ccf4fe;         /* the Color Creator renderer past mov a0,a2; mov 0x60f580a8,a1 */
 gpu_sh_u = 0xa3710040;         /* the shared block, uncached view only (free DRAM gap past CB_BUF + CB_MAX) */
 gpu_work_u = 0xa3710100;       /* the renderer's path data */

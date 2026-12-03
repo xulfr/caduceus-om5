@@ -443,10 +443,121 @@ gpu_keep:
 gk_out:
  ret [d2,d3,a2,a3],24
 
+/* ---- CPU 0, the GUI task: from gpu.s gv_mode after OM's handler of item 111, the Picture Mode row (entered by
+ * calls, a0 = the panel; dev13). With the probe on, a Color Profile (1..3) on the strip and a LOOKS.BIN bank loaded:
+ * publish the slot's look for the film roll (modes 13 / 14, the switch's 1 / 2 + 12): SH_VALS the 12 name bytes as
+ * the slot stores them (films.s fl_cells; the renderer shows only printable ASCII), SH_CUR the look's index (255:
+ * the slot holds none) | the bank's count << 8 | p << 16; then the panel's Color Creator background as gpu_item
+ * writes it, so the GUI keeps the drawing on (and no longer ends it, the flash, coming up from the wheel). Otherwise
+ * mode 0 and the background as OM's handler leaves it (the dispatcher clears it): the GUI ends the drawing as
+ * before. Reads only; writes the shared block and the panel's background bytes. Same frame as gpu_item. */
+GM_FL_STATE = 64                /* films.s: P + 64 the bank's state (1 loaded), + 65 its count */
+GM_FL_N = 65
+GM_TAG = 0x464c                 /* films.s FL_TAG */
+GM_ROLL = 12
+.global gpu_mode
+gpu_mode:
+ movm [d2,d3,a2,a3],(sp)
+ add -20,sp
+ mov a0,(16,sp)
+ mov gpu_sh_u,a2
+ mov (SH_MAGIC,a2),d0
+ cmp GPU_MAGIC,d0
+ bne gu_out
+ mov (SH_ITEMS,a2),d0
+ inc d0
+ mov d0,(SH_ITEMS,a2)
+ call st_ptr,[],8
+ cmp 0,a0
+ beq gm_off
+ mov a0,a3                       /* a3 = P */
+ movbu (GM_FL_STATE,a3),d0
+ cmp 1,d0
+ bne gm_off
+ mov 111,d0                      /* Color Profile p = 0..2 (111 = 54..56) */
+ call stock_get,[],4
+ sub 54,d0
+ cmp 3,d0
+ bcc gm_off
+ mov d0,d3                       /* d3 = p */
+ add d0,d0
+ mov gm_cells,a0
+ add d0,a0
+ movhu (a0),d2                   /* d2 = the slot's tag cell; its name in the next three */
+ mov d2,d0
+ mov 1,d1
+ call active_read,[d2],8
+ mov d0,d1
+ lsr 16,d1
+ cmp GM_TAG,d1
+ bne gm_none
+ lsr 8,d0
+ and 255,d0
+ movbu (GM_FL_N,a3),d1
+ cmp d1,d0
+ bcs gm_have
+gm_none:
+ mov 255,d0
+ mov d0,(12,sp)                  /* the index: none; no name */
+ clr d0
+ mov d0,(4,sp)
+ mov d0,(8,sp)
+ bra gm_pub
+gm_have:
+ mov d0,(12,sp)
+ mov d2,d0                       /* the three name words */
+ inc d0
+ mov 1,d1
+ call active_read,[d2],8
+ mov d0,(4,sp)
+ mov d2,d0
+ add 2,d0
+ mov 1,d1
+ call active_read,[d2],8
+ mov d0,(8,sp)
+ mov d2,d0
+ add 3,d0
+ mov 1,d1
+ call active_read,[d2],8
+ mov d0,d2                       /* the third word in d2 */
+ bra gm_pub2
+gm_pub:
+ clr d2
+gm_pub2:
+ movbu (GM_FL_N,a3),d0           /* SH_CUR: index | count << 8 | p << 16 */
+ asl 8,d0
+ mov (12,sp),d1
+ or d1,d0
+ asl 16,d3
+ or d0,d3
+ mov (SH_SEQ,a2),d0              /* publish: odd while written */
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ mov (4,sp),d0
+ mov d0,(SH_VALS,a2)
+ mov (8,sp),d0
+ mov d0,(SH_VALS + 4,a2)
+ mov d2,(SH_VALS + 8,a2)
+ mov d3,(SH_CUR,a2)
+ mov (SH_WANT,a2),d0
+ add GM_ROLL,d0
+ mov d0,(SH_MODE,a2)
+ mov (SH_SEQ,a2),d0
+ inc d0
+ mov d0,(SH_SEQ,a2)
+ bra gu_order
+gm_off:
+ clr d0                          /* mode 0; the background bytes as the dispatcher and OM's handler leave them */
+ mov d0,(SH_MODE,a2)
+ bra gu_out
+.balign 2
+gm_cells:                        /* films.s fl_cells: a slot's tag cell, then its three name cells */
+ .hword 916, 924, 972
+
 /* ---- CPU 0, the GUI task: pages_hook, armed, after OM's layout (wbrow.s wb_page), a3 = the direct screen's
  * controller. With the Color Creator background on, OM also shows the direct screen's child 6, Color Creator's own
  * page: its "Color" / "Vivid" dial labels over our top line (camera, v0.3.0-dev3; OM-Emu: child 6 visible only
- * then). While our GPU mode is on (1..12), hide it with OM's own calls (child_get, set_visible); OM shows it again
+ * then). While our GPU mode is on (1..14), hide it with OM's own calls (child_get, set_visible); OM shows it again
  * for the stock Color Creator item, where gv_cc sets mode 0. call gpu_pages,[d2,d3,a2,a3],24 */
 .global gpu_pages
 gpu_pages:
@@ -456,7 +567,7 @@ gpu_pages:
  bne gp_out
  mov (SH_MODE,a0),d0
  add -1,d0
- cmp 12,d0
+ cmp 14,d0
  bcc gp_out
  mov a3,a0
  mov 6,d0
