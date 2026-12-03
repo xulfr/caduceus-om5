@@ -70,6 +70,7 @@ def main():
         card = a.out.resolve() / ('card-' + name)
         (card / 'OM5MOD').mkdir(parents=True)
         shutil.copy(block, card / 'OM5MOD' / 'CADUCEUS.BIN')
+        shutil.copy(block.parent / 'GPU.TXT', card / 'OM5MOD' / 'GPU.TXT')   # the CPU drawings (card_block.card_for)
         if look:
             (card / 'OM5MOD' / 'LOOKS.BIN').write_bytes(
                 looks_bin(json.loads((ROOT / 'tools/dev/films-test.json').read_text())))
