@@ -30,7 +30,8 @@ on the card:
 
 ## Checks (OM-Emu only)
 
-See [research/OM5II-DEV13-FILM-ROLL-2026-12-03.md](../../research/OM5II-DEV13-FILM-ROLL-2026-12-03.md).
+`check.py full` passed (2026-12-03): the Python tests, the strict build (this package), the emulator suite, the
+build audit. See [research/OM5II-DEV13-FILM-ROLL-2026-12-03.md](../../research/OM5II-DEV13-FILM-ROLL-2026-12-03.md).
 `run_gpu_wheel` 64/64 (six new film-roll cases; the picture is the card block's own code drawing through an
 OpenVG stand-in), `run_emulator` 21/21 (looks on INFO, `trash-inert`, `unarmed-info`). The camera's own drawing,
 the roll's place on the screen and the flash are camera-only.

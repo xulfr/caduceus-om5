@@ -153,7 +153,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   carousel: a cassette in the look's colour with its number, the film with the look's name, "[INFO] Next look"
   (GPU, modes 13 / 14; item 111's branch word → `gv_mode` in section 7, room from the trash hook). With looks loaded
   the mode row keeps the Color Creator background on (the carousel flash should be gone coming up from the wheel).
-  To be released as v0.3.0-alpha1 instead of dev12's duplicate on `claude/v0.3.0-alpha1` once camera-checked.
+  `check.py full` passed 2026-12-03 (75 tests, 3 skips; strict build; emulator; audit); `run_gpu_wheel` 64/64;
+  other runners pass except the pre-existing `run_ui_activity` `idle`. To be released as v0.3.0-alpha1 instead of dev12's duplicate on `claude/v0.3.0-alpha1` once camera-checked.
   [Note](research/OM5II-DEV13-FILM-ROLL-2026-12-03.md), [releases/v0.3.0-dev13](releases/v0.3.0-dev13/README.md).
 - **dev12 (a reflash; not camera-tested):** room in sections 7 / 2b (the colour page's title strings and `hl_reset`
   moved), then `col_paint` (the column's paint method: "*" on every repaint), `def_hook`'s tail (the carousel's
