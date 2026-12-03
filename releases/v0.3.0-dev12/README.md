@@ -37,7 +37,8 @@ on the card:
 
 ## Checks (OM-Emu only)
 
-- `check.py full` (see the commit message for the result).
+- `check.py full` passed (2026-12-03): 75 Python tests (3 skipped), the strict build (the same package,
+  `8e02e5d5…ebed`), the emulator suite, the build audit.
 - `run_wb_row` 4/4 + the earlier cases, `run_changed_marks` 7/7 (new: `om-page`, `carousel`), `run_gpu_wheel` 58/58
   (WB cases now use the blank mode and OM's pictures). Note:
   [research/OM5II-DEV12-PROFILE-UI-2026-12-02.md](../../research/OM5II-DEV12-PROFILE-UI-2026-12-02.md).

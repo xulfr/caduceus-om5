@@ -153,6 +153,8 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   Reset hint sees our rows), `row_match` (the WB return). Card block: `cp_reset` on OK held on the carousel, OM's WB
   grid pictures at OM's places (GPU blank on that row), page titles, a Mix / WB "*" fix. Section 7 has 142 bytes
   free. [Note](research/OM5II-DEV12-PROFILE-UI-2026-12-02.md), [releases/v0.3.0-dev12](releases/v0.3.0-dev12/README.md).
+  Package `8e02e5d5…ebed`; `check.py full` passed 2026-12-03. After MENU from the grid, the GPU is not re-published
+  until the focus moves (mode 0; the CPU grid shows). Open: OM's own carousel reset after ours (not modelled).
 - **dev11 (card files only, package as dev10; not camera-tested):** the release writes `GPU.TXT` = `2`; the status
   line only with `1`; `gpu_keep` (from `sharp_knob_b`) keeps the background on the Shading / Sharpness / Contrast
   rows (blank mode 11 / 12). The mode row still ends it (no hook, no flash room). `run_gpu_wheel` 60/60;
