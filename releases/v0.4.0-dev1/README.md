@@ -287,3 +287,38 @@ means the first attempt succeeded.
      freeze came before or after the first button press.
    - **Only `write` fails:** run `dry` once more on the same base, to check that the symptom follows the file.
    - **Both are healthy:** reflash dev1 and run plain `diag2k` as the control.
+
+**Probe results (owner, 2026-12-03):**
+
+| Line | Start | Lock held | When |
+|---|---|---|---|
+| `P00000000 D T3FE79432 3FE75DD3 R000000FA` | `probe-dry`: healthy (one start) | 13 919 µs | 1.60 s after the counter started |
+| `P0000000C W T3FE59F64 3FE568F4 R000000FA` | `probe-write` | 13 936 µs | 1.73 s |
+| `P00000000 W T3FDC07CE 3FDBD176 R000000FA` | `probe-write` | 13 912 µs | 2.36 s |
+
+What this shows:
+
+- `probe-write` froze. Its rows show that the loader got the lock on the first attempt, wrote the byte, returned
+  from `f_unlock` and reached `start`. So the camera does not hang inside the lock; the fault comes afterwards.
+- `dry` and `write` held the lock equally long, so in this pair the store is the only difference.
+- The engine holds the lock, with interrupts and dispatch off, for about **14 ms**. 2t's card store held it for
+  microseconds.
+- `P0000000C` means some start before that row ended at step 12, without calling `start`. It also means the word
+  survived into the next start, which happens on a restart without power loss. That points to an unrecorded start
+  that then restarted on its own.
+
+After this, the owner reflashed the dev1 base.
+
+**The next pair (card only, dev1 base).** It separates "a store at the end of a long interrupts-off window" from "a
+store by the flashed engine". Both files have an empty table, so the engine writes nothing and holds its lock only
+briefly. `init` does 2t's store inside a lock that the card body itself holds as long as the engine's: f_lock, then
+spin on the counter until 13 900 µs have passed, then the store, then f_unlock. `diag2v` is the same without the
+store. After `f_unlock`, `init` appends `P<step> L B<byte> S|N T<t0> <t1>` to `OM5MOD/PROBE.TXT`; `start` appends
+`E`. Source: `tools/dev/probe_spin_body.s` (`--defsym NOSTORE=1` for 2v). OM-Emu: both log and install. `probe-spin`
+is the same `diag2u` body for the probe base.
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2u/OM5MOD/CADUCEUS.BIN` | Lock 13.9 ms, then 2t's store | `10e8b9ea27d70fc9a350b2aae51cae8540cdaf0f3def9b23bf5325d66527f7e2` |
+| `diag2v/OM5MOD/CADUCEUS.BIN` | Lock 13.9 ms, no store | `a8cd7f4ec023d0be723f671983480030506ca53c686f81e8b19c202a51204bae` |
+| `probe-spin/OM5MOD/CADUCEUS.BIN` | `diag2u`'s body for the probe base | `891efcfd6bbb12044356834bd5974fab7c4e5cf228674ff48c1c9c6d9eb74623` |

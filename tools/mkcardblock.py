@@ -165,7 +165,7 @@ def staged(name, kind, stage):
 # lines, nothing changed). '2c': only the data entries that hold no address in the card body and do not need one
 # (BODY_FREE). The first '2a' (every entry as written, with the stub body) was invalid: 22 entries are pointers into
 # the body, which the stub replaces, so the firmware's first call through one fails.
-DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t')
+DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v')
 # After 2g restarted too (owner, 2026-12-03): '2i' is 2g's no-change writes only above DbgSup's write-protected range
 # (0x60000200..0x60cbe7ff, research note §2), '2j' only inside it (refresh_cases, cp_button_items, cp_nd_descriptors).
 PROTECTED_END = PROT_END
@@ -230,7 +230,7 @@ def diag_file(data, names, stage):
                 chunk = e['stock'][at - e['address']:cut - e['address']]
                 keep.append((at, KIND_HOOK, e['flags'], chunk, chunk))
                 at = cut
-        elif stage in ('2m', '2s', '2t'):
+        elif stage in ('2m', '2s', '2t', '2u', '2v'):
             continue
         elif stage in ('2k', '2n', '2r'):
             if n == 'pm_act_ptr':
@@ -244,7 +244,8 @@ def diag_file(data, names, stage):
     if stage == '2m':
         keep = [(OMKIT_SITE[0], KIND_HOOK, 0, OMKIT_SITE[1], OMKIT_SITE[1])]
     body, start = {'2n': (DELAY_STUB, DELAY_START), '2r': (CRASH_STUB, CRASH_START), '2s': (OMK_STUB, OMK_START),
-                   '2t': (LOG_STUB, LOG_START)}.get(stage, (STUB, STUB_START))
+                   '2t': (LOG_STUB, LOG_START), '2u': (SPIN_STUB, SPIN_START),
+                   '2v': (SPIN_NOSTORE_STUB, SPIN_START)}.get(stage, (STUB, STUB_START))
     assert p['body_address'] == CARD_BODY
     return card2(keep, body, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + start,
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
@@ -269,6 +270,26 @@ def probe_file(data, names, dry):
             for e, n in zip(p['entries'], names) if n == 'pm_act_ptr']
     assert len(keep) == 1 and p['body_address'] == CARD_BODY
     return card2(keep, PROBE_STUB, base_id=PROBE_BASE_ID, init=CARD_BODY, start=CARD_BODY + PROBE_START,
+                 release=p['release'], build_id=p['build_id'], align=p['header_length'])
+
+
+# After probe-dry (one start, healthy) and probe-write (froze; rows written, so start was reached), with the engine's lock
+# held about 14 ms in both (owner, 2026-12-03): 'spin' is 2t's card store made inside a lock held as long (an empty
+# table, so the engine writes nothing). Body: tools/dev/probe_spin_body.s, assembled at 0x63601000; start at +0x2b4.
+SPIN_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fca24c019098fca44c019098f1d9f101fce1ffffff3ffac94c36c4ecfcdc104423a1f0408558a018c906f05085534208460cfca34c0190985804dd45d6a6fc8008f1dbfcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249804cf052498020f052498042f05249590884f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249580cf052498020f052498054f052498d84f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249f1dd84f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249800df05249800af05249f1dafcc20000975cfcdcf6126063fcdd0a136063dd36910afd0004b000c81c93fcdc000069a38001899ddda7910afdf0189cdd21910afdb010f8fe1000dff01000cff0f8fef08a03fcdcf6126063fcdd0a136063ddf6900afd0004b000c81c93fcdcf31260638001899ddd67910afdf0189cdde1900afdb010f8fe1000dff010450d0a433a5c4f4d354d4f445c50524f42452e54585400616200000000')
+SPIN_STUB += b'\xcb' * (-len(SPIN_STUB) % 64)
+SPIN_START = 0x2b4
+# The same body assembled with --defsym NOSTORE=1: the lock, spin, read and compare, no store ("N").
+SPIN_NOSTORE_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fca24c019098fca44c019098f1d9f101fce1ffffff3ffac94c36c4ecfcdc104423a1f0408558a018c904854e4208460cfca34c0190985804dd47d6a6fc8008f1dbfcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249804cf052498020f052498042f05249590884f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249580cf052498020f052498054f052498d84f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249f1dd84f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249800df05249800af05249f1dafcc20000975cfcdcf6126063fcdd0a136063dd38910afd0004b000c81c93fcdc000069a38001899ddda9910afdf0189cdd23910afdb010f8fe1000dff010000000cff0f8fef08a03fcdcf6126063fcdd0a136063ddf6900afd0004b000c81c93fcdcf31260638001899ddd67910afdf0189cdde1900afdb010f8fe1000dff010450d0a433a5c4f4d354d4f445c50524f42452e54585400616200000000')
+SPIN_NOSTORE_STUB += b'\xcb' * (-len(SPIN_NOSTORE_STUB) % 64)
+# On the dev1 base (owner reflashed it, 2026-12-03) the same bodies are diag2u (store) and diag2v (no store).
+
+
+def probe_spin_file(data):
+    """The probe base's card file with an empty table and the long-lock card store body."""
+    p = parse2(data)
+    assert p['body_address'] == CARD_BODY
+    return card2([], SPIN_STUB, base_id=PROBE_BASE_ID, init=CARD_BODY, start=CARD_BODY + SPIN_START,
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
 
 

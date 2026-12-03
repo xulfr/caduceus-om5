@@ -58,6 +58,11 @@ CASES = [
     ('diag2r-crash-record', 'diag2r', True, 'wait:4000 s1', dict(diag=14, armed=False)),
     ('diag2s-omkit-write-from-card', 'diag2s', True, 'wait:4000 s1', dict(diag=14, armed=False)),
     # 2t: 2s plus its record. The emulator's previous step word is 0 (no earlier start); the byte matched and was stored
+    # 2u / 2v: the card store inside a lock held 13.9 ms (as the engine's on the camera), and the same without the store
+    ('diag2u-long-lock-card-store', 'diag2u', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 S T[0-9A-F]{8} [0-9A-F]{8}$')),
+    ('diag2v-long-lock-no-store', 'diag2v', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 N T[0-9A-F]{8} [0-9A-F]{8}$')),
     ('diag2t-omkit-write-logged', 'diag2t', True, 'wait:4000 s1', dict(diag=14, armed=False, line='P00000000 B18 S')),
 ]
 
@@ -72,6 +77,8 @@ PROBE_CASES = [
                                                          probe=dict(set=True, tries=250))),
     ('probe-write', 'probe-write', True, 'wait:4000 s1', dict(diag=14, armed=False, line_re=PROBE_LINE % 'W',
                                                              probe=dict(set=True, tries=250))),
+    ('probe-spin-card-store', 'probe-spin', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 S T[0-9A-F]{8} [0-9A-F]{8}$')),
     ('probe-dry-spare-unchanged', 'probe-dry-spare', True, 'wait:4000', dict(diag=14, byte=[SPARE, None])),
     ('probe-write-spare-changed', 'probe-write-spare', True, 'wait:4000', dict(diag=14, byte=[SPARE, None])),
 ]
@@ -82,7 +89,8 @@ def probe_blocks(build):
     import mkcardblock as m
     full = card_file(build).read_bytes()
     names = [e['name'] for e in json.loads((Path(build).resolve() / 'card.json').read_text())['entries']]
-    blocks = {'probe-dry': m.probe_file(full, names, True), 'probe-write': m.probe_file(full, names, False)}
+    blocks = {'probe-dry': m.probe_file(full, names, True), 'probe-write': m.probe_file(full, names, False),
+              'probe-spin': m.probe_spin_file(full)}
     image = (Path(build) / 'decoded/0100.bin').read_bytes()
     old = image[SPARE - 0x60021020:][:1]
     new = bytes([old[0] ^ 0x5a])
@@ -111,7 +119,7 @@ def main():
     bad[-1] ^= 1                      # the file no longer matches its CRC-32
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
     blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
-    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t')})
+    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v')})
     cases = CASES
     if a.probe:
         sys.path.insert(0, str(ROOT / 'tools'))
