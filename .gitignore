@@ -4,4 +4,5 @@ generated/
 !card/*.BIN
 !releases/*/LOOKS.BIN
 !releases/*/CADUCEUS.BIN
+!releases/*/stage*/OM5MOD/CADUCEUS.BIN
 node_modules/
