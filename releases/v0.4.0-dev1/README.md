@@ -221,3 +221,44 @@ Each start's lines in `DIAG2T.TXT`:
 
 OM-Emu runs both paths: `P00000000 B18 S` as built, and `X` with the compare changed to `0x19` (`run_boot_arm`
 `diag2t-omkit-write-logged`). Source: `tools/dev/diag2t_body.s`.
+
+**Results:** `diag2t` gave four starts, each `P00000000 B18 S` then `T`. The owner reported three power-ons, all
+healthy (2026-12-03); the fourth record is not yet explained. So the compare matched, the byte was stored and the lock
+was released on every start recorded. A no-change write made OMKit's way from card code, in `init`, was harmless on
+those starts. `P` was 0 every time, so the step word does not survive a normal power cycle; don't rely on it.
+
+## The probe base (a camera diagnostic, reflash; never a release)
+
+This is a read-only control for the flashed engine. 2s and 2t changed three things at once: where the writing code
+lives, when the write happens and how much the lock covers. The probe base keeps the flashed engine's whole path and
+removes only the store.
+
+**What changed:**
+
+- `firmware/om5ii-probe`: `loader.s` built with `LD_PROBE`. The normal base still builds to package `e25c57cc…afb1`.
+- On the lock's last attempt it reads OMKit's microsecond down-counter (`0x9890014c`) once after `f_lock` returns and
+  once before `f_unlock`. After `f_unlock` returns, it stores both readings and the attempts left (d2, from 250) at
+  `0xa377ff20..2b`.
+- An entry flagged `0x80` is traversed and its new bytes read, but the store to the image is skipped. The stack scan,
+  the locked recheck, the table walk, the unlock, `start` and the task's end are unchanged. The few added instructions
+  are the same in both files below.
+- Base id `0x50524f42`: it refuses ordinary card files, and the ordinary base refuses these (step 7, nothing runs).
+  `sharp_values` moved 18 bytes (the engine grew); the schema pointers follow it.
+
+**Files:**
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| Probe base package (`DCOLYMP/E1489999.BIN`, not distributed; built by `tools/oly_patch.py firmware/om5ii-probe`) | The flashed probe base | `096bae45df079005683604495bcab4f6f768b8619115ff508dae3b8e56e9fc74` |
+| `probe-dry/OM5MOD/CADUCEUS.BIN` | 2k's one no-change entry (`pm_act_ptr`'s first byte), flagged dry: everything but the store | `d9a485a476c5cb54a860291a83480275a973ec80d98fa8e98c7b30080d5c70aa` |
+| `probe-write/OM5MOD/CADUCEUS.BIN` | The same entry, written, as 2k | `22cf8d7bfc22e0be668261fd3b117725ffc3de0443dc82ebe792407db63a2f38` |
+
+Both files' `init` clear the probe words. `start` appends `P<step word> D|W T<t0> <t1> R<attempts left>` to
+`OM5MOD/PROBE.TXT`; no card I/O happens under the lock. The lock was held `(t0 - t1) & 0x3fffffff` µs. `R000000FA`
+means the first attempt succeeded.
+
+**OM-Emu:** `run_boot_arm --probe` passes all four cases:
+
+- `dry` and `write` log their line and install (diag 14);
+- a test-only dry entry changing a spare byte (`0x604ef400`) leaves it unchanged;
+- the same entry, written, changes it.

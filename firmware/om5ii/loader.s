@@ -38,6 +38,17 @@ IMG_LO    = 0x60021020           /* the expanded main image */
 IMG_HI    = 0x617e1020
 KCB_PTR   = 0x8ff00004           /* CPU 0's kernel control block pointer (OMKit kernel.c) */
 KCB_CPU0  = 0x60041cf4
+.ifdef LD_PROBE
+/* The probe base only (firmware/om5ii-probe, a camera diagnostic; never a release): the lock's last attempt timed with
+ * OMKit's microsecond down-counter (drv_ticks: 0x3fffffff - (0x9890014c)), read once after f_lock returns and once
+ * before f_unlock; stored after f_unlock with the attempts left (d2, from 250). An entry with flag PR_DRY is
+ * traversed and its new bytes read, but the image store is skipped. */
+PR_TICKS  = 0x9890014c
+PR_T0_U   = 0xa377ff20           /* the counter after f_lock (the last attempt) */
+PR_T1_U   = 0xa377ff24           /* the counter before f_unlock */
+PR_TRY_U  = 0xa377ff28           /* d2: attempts left of 250 */
+PR_DRY    = 0x80
+.endif
 LD_PRIO   = 66                   /* below every firmware service task (OMKit's OMK_LOAD) */
 LD_STACK  = 0x800
 
@@ -243,6 +254,9 @@ lt_try:
  clr d0
  call f_lock,[d2],8
  mov d0,(4,sp)
+.ifdef LD_PROBE
+ mov (PR_TICKS),a2
+.endif
  call ld_busy,[d2,d3,a2,a3],28
  cmp 0,d0
  bne lt_wait
@@ -253,8 +267,16 @@ lt_try:
  call ld_write,[d2,d3,a2,a3],32
  mov 13,d3                       /* 13: installed; start running */
 lt_unlock:
+.ifdef LD_PROBE
+ mov (PR_TICKS),a3
+.endif
  mov (4,sp),d0
  call f_unlock,[d2],8
+.ifdef LD_PROBE
+ mov a2,(PR_T0_U)
+ mov a3,(PR_T1_U)
+ mov d2,(PR_TRY_U)
+.endif
  cmp 13,d3
  bne lt_clear
  mov 2,d0                        /* the data entries' cache lines */
@@ -448,15 +470,30 @@ lw_kind:
  add 8,a1
  add d1,a1
  mov 1,d3
+.ifdef LD_PROBE
+ movbu (7,a2),d2                 /* d2 = PR_DRY: no store */
+ and PR_DRY,d2
+.endif
 lw_byte:
  cmp d1,d3
  bcc lw_first
  movbu (d3,a1),d0
+.ifdef LD_PROBE
+ cmp 0,d2
+ bne lw_dry
+.endif
  movbu d0,(d3,a0)
+.ifdef LD_PROBE
+lw_dry:
+.endif
  inc d3
  bra lw_byte
 lw_first:
  movbu (a1),d0                   /* byte 0 last */
+.ifdef LD_PROBE
+ cmp 0,d2
+ bne lw_skip
+.endif
  movbu d0,(a0)
 lw_skip:
  mov (12,sp),a2

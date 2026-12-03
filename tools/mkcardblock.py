@@ -250,6 +250,28 @@ def diag_file(data, names, stage):
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
 
 
+# The probe base (firmware/om5ii-probe: loader.s with LD_PROBE; a camera diagnostic, never a release). Its id is not a
+# hash, so it refuses ordinary card files and the ordinary base refuses these. Its loader times the lock's last attempt
+# and skips the image store of an entry flagged PR_DRY. After diag2t (owner, 2026-12-03: four starts, each "B18 S" then
+# "T", the camera healthy), these hold 2k's one entry (pm_act_ptr's first byte, no change): 'dry' traverses it without
+# the store, 'write' stores it. Body: tools/dev/probe_body.s, assembled at 0x63601000; start at +0x20.
+PROBE_BASE_ID = 0x50524f42
+PR_DRY = 0x80
+PROBE_STUB = bytes.fromhex('cff0f8fef000fc8120ff77a3fc8124ff77a3fc8128ff77a3f8fe1000dff01000cff0f8fef0fcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249fca8470060a3f8e0808557a000c8048544f056498020f052498054f05249fca520ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249fca524ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f052498052f05249fca528ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249800df05249800af05249f1dafcc20000975cfcdc04136063fcdd18136063dde5900afd0004b000c81c93fcdc000069a38001899ddd56910afdf0189cddd0900afdb010f8fe1000dff010433a5c4f4d354d4f445c50524f42452e5458540061620000')
+PROBE_STUB += b'\xcb' * (-len(PROBE_STUB) % 64)
+PROBE_START = 0x20
+
+
+def probe_file(data, names, dry):
+    """The probe base's card file: 2k's one no-change entry, flagged PR_DRY when `dry`, with the probe logger body."""
+    p = parse2(data)
+    keep = [(e['address'], KIND_HOOK, e['flags'] | (PR_DRY if dry else 0), e['stock'][:1], e['stock'][:1])
+            for e, n in zip(p['entries'], names) if n == 'pm_act_ptr']
+    assert len(keep) == 1 and p['body_address'] == CARD_BODY
+    return card2(keep, PROBE_STUB, base_id=PROBE_BASE_ID, init=CARD_BODY, start=CARD_BODY + PROBE_START,
+                 release=p['release'], build_id=p['build_id'], align=p['header_length'])
+
+
 def stage_file(data, names, stage):
     """The camera-stage file `stage` (1..3) made from a full card file and its entries' names (card.json, in table
     order): the same header fields and body, only the table filtered. The header keeps its length, so the body stays

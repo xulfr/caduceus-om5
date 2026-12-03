@@ -61,6 +61,38 @@ CASES = [
     ('diag2t-omkit-write-logged', 'diag2t', True, 'wait:4000 s1', dict(diag=14, armed=False, line='P00000000 B18 S')),
 ]
 
+# --probe: the probe base (firmware/om5ii-probe, built with tools/oly_patch.py and tools/mkcardblock.py into --build)
+# with its card files (mkcardblock.probe_file): 2k's no-change entry, dry (traversed, no store) or written; and, as a
+# check of the flag, test-only files that change a spare byte (0x604ef400, the freed old 111 record table): dry
+# leaves it, write changes it. OM-Emu's down-counter runs: t0 and t1 must be set.
+SPARE = 0x604ef400
+PROBE_LINE = r'^P[0-9A-F]{8} %s T[0-9A-F]{8} [0-9A-F]{8} R000000FA$'
+PROBE_CASES = [
+    ('probe-dry', 'probe-dry', True, 'wait:4000 s1', dict(diag=14, armed=False, line_re=PROBE_LINE % 'D',
+                                                         probe=dict(set=True, tries=250))),
+    ('probe-write', 'probe-write', True, 'wait:4000 s1', dict(diag=14, armed=False, line_re=PROBE_LINE % 'W',
+                                                             probe=dict(set=True, tries=250))),
+    ('probe-dry-spare-unchanged', 'probe-dry-spare', True, 'wait:4000', dict(diag=14, byte=[SPARE, None])),
+    ('probe-write-spare-changed', 'probe-write-spare', True, 'wait:4000', dict(diag=14, byte=[SPARE, None])),
+]
+
+
+def probe_blocks(build):
+    """The probe card files for a probe build (its own card file supplies the entry and header fields)."""
+    import mkcardblock as m
+    full = card_file(build).read_bytes()
+    names = [e['name'] for e in json.loads((Path(build).resolve() / 'card.json').read_text())['entries']]
+    blocks = {'probe-dry': m.probe_file(full, names, True), 'probe-write': m.probe_file(full, names, False)}
+    image = (Path(build) / 'decoded/0100.bin').read_bytes()
+    old = image[SPARE - 0x60021020:][:1]
+    new = bytes([old[0] ^ 0x5a])
+    p = m.parse2(full)
+    for k, flags in (('probe-dry-spare', m.PR_DRY), ('probe-write-spare', 0)):
+        blocks[k] = m.card2([(SPARE, m.KIND_HOOK, flags, old, new)], m.PROBE_STUB, base_id=m.PROBE_BASE_ID,
+                            init=m.CARD_BODY, start=m.CARD_BODY + m.PROBE_START, release=p['release'],
+                            build_id=p['build_id'], align=p['header_length'])
+    return blocks, old[0], new[0]
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
@@ -68,6 +100,7 @@ def main():
     ap.add_argument('--build', type=Path, required=True)
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--case', action='append')
+    ap.add_argument('--probe', action='store_true', help='the probe base and its cases (PROBE_CASES)')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
     looks = looks_bin(json.loads((ROOT / 'tools/dev/films-test.json').read_text()))
@@ -79,8 +112,15 @@ def main():
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
     blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
     blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t')})
+    cases = CASES
+    if a.probe:
+        sys.path.insert(0, str(ROOT / 'tools'))
+        extra, old, new = probe_blocks(a.build)
+        blocks.update(extra)
+        cases = [(n, b, m, k, dict(w, byte=[w['byte'][0], old if 'dry' in n else new]) if 'byte' in w else w)
+                 for n, b, m, k, w in PROBE_CASES]
     results, failed = [], []
-    for name, block, mounted, keys, want in CASES:
+    for name, block, mounted, keys, want in cases:
         if a.case and name not in a.case:
             continue
         folder = a.out.resolve() / name
