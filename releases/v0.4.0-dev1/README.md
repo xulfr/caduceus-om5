@@ -93,8 +93,12 @@ All from 2026-12-03 on this build:
   - no medium, no file, another base, a bad CRC, a file too large, an altered stock byte (nothing written);
   - the update file present, a late mount, the crash marker, the init refusing, the stores during install;
   - OK held (it still loads).
-- Every dedicated runner on the base plus this card file. Results are in the owner report.
-  - `run_ui_activity` fails only its `idle` case, as before.
+- `check.py full` passed: 77 tests, 4 skipped; the strict build; the emulator suite; the audit. Its fresh build
+  reproduces this package, `e25c57cc…afb1`.
+- Every dedicated runner on the base plus this card file passes. `run_ui_activity` fails only its `idle` case, as
+  before.
+- Three runners needed test updates for the new design: `run_bw_tint`, `run_colour_mix` and `run_tone_icons`. No
+  firmware change was needed.
 - `run_boot_arm`, with the three stage files.
 
 OM-Emu shows nothing of the caches, DbgSup, CPU 1 / 2 or the real start-up timing. Those are what the camera stages

@@ -55,11 +55,16 @@ Design, owner decisions and the implementation summary:
 
 - These pass: static rules, the build audit, the Python unit tests and `run_loader` (13/13).
 - `run_boot_arm` passes, including the three stage cases and no-medium, which now waits 12 s.
-- These pass too: `run_emulator`, `run_gpu_wheel` 66/66, page graphics 26, WB row, RGB row, sharpness, mono
-  filter, profile rows / icons and look defaults. Wheel keys, changed marks, tone icons, colour mix and B&W tint
-  were still running at this commit.
+- These pass too: `run_emulator` 20, `run_gpu_wheel` 66/66, page graphics 26, WB row 13, RGB row 14, wheel keys
+  18, changed marks 8, sharpness 4, mono filter, profile rows / icons and look defaults 6.
+- `run_bw_tint`, `run_colour_mix` and `run_tone_icons` pass after test updates for the new design. The gamma gate
+  now runs in the card body. Without the card nothing is armed. The tone-icon check masks the row's "*" mark. Each
+  failing case was re-run and passes.
 - `run_ui_activity` fails only its pre-existing `idle` case.
-- `check.py full`: see the owner report for this session.
+- `check.py full` passed: 77 tests, 4 skipped; the strict build; the emulator suite; the audit. Its fresh build
+  reproduces package `e25c57cc…afb1`.
+- When to run which runner: [docs/TESTING.md](docs/TESTING.md) (owner, 2026-12-03). Use the feature's runners while
+  developing, and every runner once before a build goes to the owner.
 
 **Not established (camera only):**
 
