@@ -262,3 +262,28 @@ means the first attempt succeeded.
 - `dry` and `write` log their line and install (diag 14);
 - a test-only dry entry changing a spare byte (`0x604ef400`) leaves it unchanged;
 - the same entry, written, changes it.
+
+**Reading `PROBE.TXT`** (corrected after an outside review, 2026-12-03):
+
+- `T` covers only the final attempt that got the lock. It runs from just after `f_lock` returns to just before
+  `f_unlock`, so the lock and unlock calls themselves are not included.
+- A busy attempt (`lt_wait`) unlocks without the second reading and stores nothing. `250 - R` counts busy attempts but
+  says nothing about how long they took.
+- **No row** can mean: every attempt was busy; the locked recheck failed (the loader unlocks, never calls `start`);
+  the camera froze before `start`; or the append failed. The current record cannot tell these apart.
+- **A fresh row followed by a freeze** means the loader had already returned from `f_unlock` and reached `start`, so
+  the fault comes later.
+- The probe adds a timer read between the store and `f_unlock`. A peripheral read may stall the core or change the
+  order of pending memory traffic. It is the same in `dry` and `write`, but it is one way the probe differs from
+  dev1's 2k.
+
+**Camera order:**
+
+1. Three `probe-dry` runs. Note the log's length first, or start a fresh one. Film each run on a phone from power-on,
+   through the same 60 s of use, to power-off. The video ties each row to a run and catches an unnoticed restart.
+2. If all three are healthy, three `probe-write` runs under the same conditions.
+3. Stop when a result changes the decision:
+   - **`dry` fails:** pause the `write` runs, and check whether that run appended its own row. Also note whether the
+     freeze came before or after the first button press.
+   - **Only `write` fails:** run `dry` once more on the same base, to check that the symptom follows the file.
+   - **Both are healthy:** reflash dev1 and run plain `diag2k` as the control.
