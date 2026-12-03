@@ -158,6 +158,8 @@ def check_card(data, rel, base, main):
             raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} out of bounds')
         if kind == 1 and address // 16 != (end - 1) // 16:
             raise Refuse(f'CADUCEUS.BIN: hook at {address:#x} crosses a 16-byte line')
+        if address < 0x60cbe800 < end:
+            raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} crosses the end of the protected range')
         if any(address < hi and lo < end for lo, hi in edits):
             raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} overlaps the base\'s own edits')
         if data[at + 8:at + 8 + length] != main[address - IMG_LO:end - IMG_LO]:

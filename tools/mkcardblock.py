@@ -61,6 +61,7 @@ def absolute_targets(source):
 
 # ---- Card format 2 (the card-only loader, firmware/om5ii/loader.s; research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §4.3)
 F2_ABI, F2_HDR, F2_BUF_C, F2_MAX = 2, 64, 0x63600000, 0x80000
+PROT_END = 0x60cbe800     # loader.s LD_PROT_END: below, written uncached; from here on, cached and cleaned
 IMG_LO, IMG_HI = 0x60021020, 0x617e1020
 KIND_DATA, KIND_HOOK = 0, 1
 FLAG_CPU1 = 1                         # a site that CPU 1 runs (c3d_hook); informational, the loader treats it alike
@@ -77,6 +78,8 @@ def card2(entries, body, *, base_id, init, start, release='', build_id=0, align=
         assert kind in (KIND_DATA, KIND_HOOK)
         if kind == KIND_HOOK:
             assert address // 16 == (address + len(new) - 1) // 16, f'hook {address:#x} crosses a 16-byte line'
+        assert (address < PROT_END) == (address + len(new) <= PROT_END), \
+            f'{address:#x} crosses the end of the protected range (the loader picks its view from the start)'
         row = struct.pack('<IHBB', address, len(new), kind, flags) + bytes(stock) + bytes(new)
         table += row + bytes(-len(row) % 4)
     hlen = F2_HDR + len(table)
@@ -165,7 +168,7 @@ def staged(name, kind, stage):
 DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k')
 # After 2g restarted too (owner, 2026-12-03): '2i' is 2g's no-change writes only above DbgSup's write-protected range
 # (0x60000200..0x60cbe7ff, research note §2), '2j' only inside it (refresh_cases, cp_button_items, cp_nd_descriptors).
-PROTECTED_END = 0x60cbe800
+PROTECTED_END = PROT_END
 # '2k': one no-change byte, as a hook entry, above the protected range (pm_act_ptr's first byte): the shortest scan
 # under the lock (ld_busy walks every saved stack's 512 bytes against every entry) and one uncached write.
 # '2g': the same no-change writes as '2b', each cut at 16-byte lines and marked as hooks, so the loader makes no
