@@ -63,6 +63,60 @@ def absolute_targets(source):
             if (m := re.match(r'\s*(?:call|calls|jmp|b[a-z]+|l[a-z]+)\s+(\w+)', line)) and m.group(1) in equates]
 
 
+# ---- Card format 2 (the card-only loader, firmware/om5ii/loader.s; research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §4.3)
+F2_ABI, F2_HDR, F2_BUF_C, F2_MAX = 2, 64, 0x63600000, 0x80000
+IMG_LO, IMG_HI = 0x60021020, 0x617e1020
+KIND_DATA, KIND_HOOK = 0, 1
+FLAG_CPU1 = 1                         # a site that CPU 1 runs (c3d_hook); informational, the loader treats it alike
+
+
+def card2(entries, body, *, base_id, init, start, release='', build_id=0, align=64):
+    """Format 2: a 64-byte header, the patch table, padding to `align`, then the body (linked at F2_BUF_C + the
+    header's length). entries: [(address, kind, flags, stock bytes, new bytes)], data entries first is not required
+    (the loader writes all data entries, then all hooks). Returns the file's bytes."""
+    table = b''
+    for address, kind, flags, stock, new in entries:
+        assert len(stock) == len(new) and 1 <= len(new) <= 255, hex(address)
+        assert IMG_LO <= address and address + len(new) <= IMG_HI, hex(address)
+        assert kind in (KIND_DATA, KIND_HOOK)
+        if kind == KIND_HOOK:
+            assert address // 16 == (address + len(new) - 1) // 16, f'hook {address:#x} crosses a 16-byte line'
+        row = struct.pack('<IHBB', address, len(new), kind, flags) + bytes(stock) + bytes(new)
+        table += row + bytes(-len(row) % 4)
+    hlen = F2_HDR + len(table)
+    hlen += -hlen % align
+    body_addr = F2_BUF_C + hlen
+    assert body_addr <= init < body_addr + len(body) and body_addr <= start < body_addr + len(body)
+    rel = release.encode('ascii')[:16].ljust(16, b'\0')
+    tail = struct.pack('<IIII', body_addr, init, start, len(entries)) + rel + struct.pack('<II', build_id, 0)
+    head = struct.pack('<IIIII', MAGIC, F2_ABI, base_id, hlen, len(body))
+    data = bytearray(head + struct.pack('<I', 0) + tail + table)
+    data += bytes(hlen - len(data))
+    data += body
+    assert len(data) <= F2_MAX, f'{len(data)} bytes; the loader reads at most {F2_MAX}'
+    struct.pack_into('<I', data, 20, zlib.crc32(bytes(data[24:])))
+    return bytes(data)
+
+
+def parse2(data):
+    """The fields of a format-2 file (for tests and tools), with the checks the loader makes on the file itself."""
+    magic, abi, base_id, hlen, blen, crc, body_addr, init, start, count = struct.unpack_from('<10I', data)
+    assert magic == MAGIC and abi == F2_ABI, 'not format 2'
+    assert hlen % 64 == 0 and F2_HDR <= hlen <= len(data) and blen == len(data) - hlen
+    assert crc == zlib.crc32(data[24:]) and body_addr == F2_BUF_C + hlen
+    entries, at = [], F2_HDR
+    for _ in range(count):
+        address, length, kind, flags = struct.unpack_from('<IHBB', data, at)
+        stock, new = data[at + 8:at + 8 + length], data[at + 8 + length:at + 8 + 2 * length]
+        entries.append(dict(address=address, kind=kind, flags=flags, stock=bytes(stock), new=bytes(new)))
+        at += 8 + 2 * length
+        at += -at % 4
+    assert at <= hlen
+    return dict(base_id=base_id, header_length=hlen, body_length=blen, body_address=body_addr, init=init,
+                start=start, release=data[40:56].rstrip(b'\0').decode('ascii'),
+                build_id=struct.unpack_from('<I', data, 56)[0], entries=entries, body=bytes(data[hlen:]))
+
+
 def build(build_dir, out):
     elf = build_dir / 'assembly/hsl/patch.elf'
     image = (build_dir / 'decoded/0100.bin').read_bytes()
