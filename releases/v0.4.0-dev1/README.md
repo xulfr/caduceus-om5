@@ -184,3 +184,11 @@ What `CRASH.TXT` holds for each start:
 
 The record survives a restart but not a battery pull. Source: `tools/dev/diag2r_body.s`. OM-Emu shows the record built
 and the install completing (diag 14). It cannot show the file being written, because its card does not reach the host.
+
+**Results:** `diag2r` froze rather than restarting, and its records show no NMI on any CPU. With no card file and with
+`stage1`, the camera stayed responsive through menus, OK and INFO, a photo and power-off. Every file that makes even
+one write hangs or restarts it.
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2s/OM5MOD/CADUCEUS.BIN` | An empty table, so the flashed engine writes nothing. The card's own `init` makes 2k's no-change write itself, OMKit's way: `f_lock`, check, one uncached byte, `f_unlock` | `0b344368c907a1f7aaed1954407521a7017771ac4d25a1057fa0a923962efc0f` |
