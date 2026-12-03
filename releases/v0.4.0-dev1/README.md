@@ -322,3 +322,25 @@ is the same `diag2u` body for the probe base.
 | `diag2u/OM5MOD/CADUCEUS.BIN` | Lock 13.9 ms, then 2t's store | `10e8b9ea27d70fc9a350b2aae51cae8540cdaf0f3def9b23bf5325d66527f7e2` |
 | `diag2v/OM5MOD/CADUCEUS.BIN` | Lock 13.9 ms, no store | `a8cd7f4ec023d0be723f671983480030506ca53c686f81e8b19c202a51204bae` |
 | `probe-spin/OM5MOD/CADUCEUS.BIN` | `diag2u`'s body for the probe base | `891efcfd6bbb12044356834bd5974fab7c4e5cf228674ff48c1c9c6d9eb74623` |
+
+**Results (owner, 2026-12-03):**
+
+- **`diag2u`:** three starts. The first was healthy, with lock held 13 900 µs at 2.38 s. On the second and third the
+  camera froze for a moment and restarted by itself, then was fine. Those two starts logged no line.
+- **`diag2v`:** two starts. The first was healthy, with lock held 13 900 µs at 2.41 s. The second froze briefly and
+  restarted, then was fine, and logged no line.
+
+Reading:
+
+- The failing starts left no line, so the fault came during `init`: while the lock was held or soon after it. It may
+  also have come just after the line was written but before the card's file system saved it.
+- "Fine afterwards" is the crash marker at work: the restart that followed skipped the card once.
+- **The store is not needed.** 2v holds the lock 13.9 ms without storing anything, and it failed too.
+- The pattern over every file so far:
+  - those whose lock is short were clean on every start: no card file, `stage1` (empty table), 2s and 2t (a store
+    under a lock held for microseconds);
+  - every file with a non-empty table (the engine's stack scan runs per entry: about 14 ms for one entry) or with a
+    deliberately long lock failed on some starts.
+- Leading hypothesis: holding `f_lock` (interrupts and dispatch off on CPU 0) for about 14 ms, in the busy
+  start-up period about 2 s after power-on, breaks something.
+- Caveat: the numbers are small. 2u failed 2 of 3, 2v 1 of 2, and `probe-dry` passed its only run.
