@@ -103,3 +103,24 @@ All from 2026-12-03 on this build:
 
 OM-Emu shows nothing of the caches, DbgSup, CPU 1 / 2 or the real start-up timing. Those are what the camera stages
 are for.
+
+## Camera result and diagnostic files (owner, 2026-12-03)
+
+- **The full file restarts the camera** about a second after live view appears.
+  - After the restart it starts as stock: the crash marker works.
+  - Opening Picture Mode before the restart showed Caduceus's pages, then the camera froze. The battery had to be
+    taken out.
+- **`stage1` is fine. `stage2` restarts.**
+
+The files below split stage 2 on the camera. Both use stage 1's stub body, so none of Caduceus's own code runs:
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2a/OM5MOD/CADUCEUS.BIN` | Stage 2's 42 data writes and the data-cache drop | `9230122d2d6f745fde8bb1314d16bf9ab9f46d0bf075ab578e1d4d3135e03770` |
+| `diag2b/OM5MOD/CADUCEUS.BIN` | The same writes and drop over the same lines, each writing back the stock bytes | `fda4241a6bc1908d360de327a4588bc7f61ffe8c1f405497a1f78c20ee0ee043` |
+
+How to read the results:
+
+- **2b restarts:** the mechanism is at fault (the lock, the uncached writes or the cache drop `0x608442e6`).
+- **2b is fine and 2a restarts:** what the data changes is at fault.
+- **Both are fine:** Caduceus's own `init` / `start` code, running in the loader's task, is at fault.

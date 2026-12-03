@@ -53,4 +53,6 @@ def card_stage(build, stage):
     for build's full card file, as bytes."""
     import json
     names = [e['name'] for e in json.loads((Path(build).resolve() / 'card.json').read_text())['entries']]
+    if stage in mkcardblock.DIAG_STAGES:
+        return mkcardblock.diag_file(card_file(build).read_bytes(), names, stage)
     return mkcardblock.stage_file(card_file(build).read_bytes(), names, stage)

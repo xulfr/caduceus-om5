@@ -44,6 +44,10 @@ CASES = [
     ('stage2-data', 'stage2', True, 'wait:4000 s1', dict(diag=14, armed=True, pend=1, films=1, block=1, table=True)),
     ('stage3-ui-hooks', 'stage3', True, 'wait:4000 ' + CP1 + 'info s1',
      dict(diag=14, armed=True, pend=1, films=1, slot0=0)),
+    # Diagnostic files (mkcardblock.diag_file): stage 2's data entries with stage 1's stub body, as written (2a) or
+    # writing back the stock bytes (2b). Installed, nothing armed.
+    ('diag2a-data-stub-body', 'diag2a', True, 'wait:4000 s1', dict(diag=14, armed=False)),
+    ('diag2b-noop-writes', 'diag2b', True, 'wait:4000 s1', dict(diag=14, armed=False)),
 ]
 
 
@@ -63,6 +67,7 @@ def main():
     bad[-1] ^= 1                      # the file no longer matches its CRC-32
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
     blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
+    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2a', '2b')})
     results, failed = [], []
     for name, block, mounted, keys, want in CASES:
         if a.case and name not in a.case:

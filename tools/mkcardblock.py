@@ -157,6 +157,21 @@ def staged(name, kind, stage):
     return True
 
 
+# Diagnostic stages after the camera's stage-2 restart (owner, 2026-12-03): stage 1's stub body with stage 2's data
+# entries, '2a' as written ('the writes and the cache drop, without the body'), '2b' with every entry's new bytes = its
+# stock bytes ('the mechanism alone': the lock, the uncached writes and the data-cache drop over the same lines, nothing
+# changed).
+DIAG_STAGES = ('2a', '2b')
+
+
+def diag_file(data, names, stage):
+    p = parse2(data)
+    keep = [(e['address'], e['kind'], e['flags'], e['stock'], e['new'] if stage == '2a' else e['stock'])
+            for e, n in zip(p['entries'], names) if staged(n, e['kind'], 2)]
+    return card2(keep, STUB, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + STUB_START,
+                 release=p['release'], build_id=p['build_id'], align=p['header_length'])
+
+
 def stage_file(data, names, stage):
     """The camera-stage file `stage` (1..3) made from a full card file and its entries' names (card.json, in table
     order): the same header fields and body, only the table filtered. The header keeps its length, so the body stays
