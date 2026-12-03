@@ -133,7 +133,7 @@ def main():
               'nd_selector_cases': cases,
               'section_tail_space': {r['name']: next(s['end'] for s in regions if s['id'] == owners[r['name']])
                                      - int(r['address'], 16) - r['bytes']
-                                     for r in edits if r['name'] in ('ext6', 'ext7', 'ext10')}}
+                                     for r in edits if r['name'] in ('loader', 'engine')}}
     a.out.write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(result, indent=2))
 

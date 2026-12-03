@@ -266,9 +266,6 @@ def main():
             print('  restore/DCOLYMP/E1489999.BIN  OM\'s firmware 1.1, to go back')
         else:
             print(f'  (no update file: keep the base {rel["base"]["release"]} you flashed)')
-        if block and block.get('format') == 2:
-            print('After the update has run, delete DCOLYMP/E1489999.BIN from the card: Caduceus stays off (stock) while')
-            print('OM\'s update file is on the card. Without the card, or without OM5MOD/CADUCEUS.BIN, the camera is stock.')
         if block:
             print('  OM5MOD/CADUCEUS.BIN           ' + ('the card file, made for this base' if block.get('format') == 2
                                                       else 'the Picture Mode graphics, made for this update'))
@@ -276,6 +273,11 @@ def main():
             print('  OM5MOD/GPU.TXT                the GPU drawings\' switch (' + switch['text'] + ')')
         if (out / 'OM5MOD' / 'LOOKS.BIN').is_file():
             print('  OM5MOD/LOOKS.BIN              ' + ('your existing looks (kept)' if kept_looks else 'the starter looks'))
+        if block and block.get('format') == 2:
+            if image:
+                print('After the update has run, delete DCOLYMP/E1489999.BIN from the card: Caduceus stays off (stock)')
+                print('while OM\'s update file is on the card.')
+            print('Without the card, or without OM5MOD/CADUCEUS.BIN, the camera runs stock plus the base.')
         print('Next: docs/INSTALL.md')
     except Refuse as e:
         print(f'\nStopped: {e}')
