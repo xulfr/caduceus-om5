@@ -41,6 +41,25 @@
   .msg { min-height: 1.5em; font-size: .9rem; color: var(--soft); margin: .7rem 0 0; }
   .msg.bad { color: #c62828; font-weight: 600; }
   .save { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+  .cube-compare-labels:not([hidden]) { display: grid; grid-template-columns: 1fr minmax(5rem, 9rem) 1fr; gap: .5rem; align-items: center; }
+  .cube-compare-labels span:last-child { text-align: right; }
+  #cube-split { width: 100%; accent-color: var(--accent); }
+  .cube-panel { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--line); }
+  .cube-panel summary { cursor: pointer; font-weight: 650; margin-bottom: .7rem; }
+  .cube-file { position: relative; display: inline-flex; align-items: center; }
+  .cube-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+  .cube-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cube-layer-list { display: grid; gap: .45rem; list-style: none; padding: 0; margin: .8rem 0; }
+  .cube-layer-list li { border: 1px solid var(--line); border-radius: 8px; padding: .6rem; }
+  .cube-layer-title { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+  .cube-layer-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cube-order { color: var(--soft); font: .8rem var(--mono); }
+  .cube-strength { display: grid; grid-template-columns: auto minmax(0, 1fr) 3rem; gap: .6rem; margin-top: .45rem; align-items: center; font-size: .84rem; }
+  .cube-strength input { width: 100%; accent-color: var(--accent); }
+  .cube-strength output { text-align: right; font: .8rem var(--mono); }
+  .cube-fit-actions { margin: .55rem 0; }
+  .cube-fit-actions input { width: min(100%, 14rem); font: inherit; padding: .4rem .6rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  .cube-fit-actions .tools { margin-top: .4rem; }
   @media (max-width: 1100px) { .lab { grid-template-columns: 15rem minmax(0, 1fr); } .lab .edit { grid-column: 1 / -1; } }
   @media (max-width: 700px) { .lab { grid-template-columns: 1fr; } }
 </style>
@@ -60,7 +79,7 @@
       <button id="add" type="button">New</button><button id="dup" type="button">Duplicate</button><button id="del" type="button">Remove</button>
       <button id="up" type="button" aria-label="Move up">↑</button><button id="down" type="button" aria-label="Move down">↓</button>
     </div>
-    <p class="hint">Up to ten looks. On the camera, the trash button steps a Color Profile slot through them in this order. Save the file into a folder <code>OM5MOD</code> at the top of the SD card.</p>
+    <p class="hint">Up to ten looks per export. Save the file into a folder <code>OM5MOD</code> at the top of the SD card.</p>
     <div class="save">
       <button class="btn" id="savebin" type="button">Save LOOKS.BIN</button>
       <label class="file">Open LOOKS.BIN<input id="openbin" type="file" accept=".bin,.BIN"></label>
@@ -72,16 +91,45 @@
     <div class="viewbar">
       <select id="sample" aria-label="Sample photo"></select>
       <label class="file">Your own photo<input id="photo" type="file" accept="image/*"></label>
-      <span class="hint">Press and hold the picture to see it without the look. Nothing is uploaded.</span>
+      <select id="cube-view" aria-label="Preview treatment">
+        <option value="recipe">Selected look</option>
+        <option value="stack" id="cube-stack-view" disabled>Cube stack</option>
+        <option value="fit" id="cube-fitted-view" disabled>Fitted approximation</option>
+        <option value="compare" id="cube-compare-view" disabled>Stack | approximation</option>
+      </select>
+      <span class="hint">Hold the picture to see the original.</span>
     </div>
     <canvas id="view" width="900" height="600"></canvas>
+    <div id="cube-compare-labels" class="cube-compare-labels hint" hidden><span>Cube stack</span><input id="cube-split" type="range" min="10" max="90" value="50" aria-label="Comparison split"><span>Fitted approximation</span></div>
+    <details class="cube-panel" open>
+      <summary>Cube stack</summary>
+      <div class="tools">
+        <label class="file cube-file">Add cubes<input id="cube-files" type="file" aria-label="Add cubes" accept=".cube" multiple></label>
+        <button type="button" id="cube-project-save">Save stack project</button>
+        <label class="file cube-file">Open stack project<input id="cube-project-open" type="file" aria-label="Open stack project" accept=".json"></label>
+      </div>
+      <p class="hint">Use cubes designed for an sRGB reference image. Layers apply from top to bottom.</p>
+      <ol id="cube-layers" class="cube-layer-list"></ol>
+      <div class="tools"><button type="button" id="cube-fit">Fit to camera controls</button></div>
+      <div class="cube-fit-actions" id="cube-use-fit" hidden>
+        <label>Look name <input id="cube-look-name" type="text" value="Cube Fit" maxlength="12"></label>
+        <div class="tools">
+          <button type="button" id="cube-add-fit">Add to look bank</button>
+          <button type="button" id="cube-replace-fit">Replace selected look</button>
+        </div>
+      </div>
+      <p id="cube-status" class="msg" role="status"></p>
+    </details>
   </section>
   <section class="card edit" aria-label="The look's settings">
+    <h2>Selected bank look</h2>
     <div id="editor"></div>
     <div class="save"><button class="file" id="reset" type="button">Reset this look</button></div>
   </section>
 </div>
 <footer>Sample photos are public domain (<a href="samples/CREDITS.md">credits</a>). Film names say what inspired each look; they are not the film makers' products. Looks and preview adapted from <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman. Caduceus began with <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder; the firmware work builds on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s research</a>. <a href="../#credits">Credits</a>.</footer>
 <script src="app.js"></script>
+<script src="cube-stack.js"></script>
+<script src="cube-ui.js"></script>
 </body>
 </html>

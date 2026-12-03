@@ -17,6 +17,13 @@ OM5_STOCK=/path/to/OLY_E_148_1100_0000_0000.BIN python -m unittest discover -s t
 
 No stock firmware is downloaded by the tests. Supply it yourself or use patch.py's verified download.
 
+## LookLab cube checks
+
+`node --test tests/cube_stack.cjs` exercises 3D cube parsing, channel order, per-channel domains,
+layer strength and ordering, project round trips, and fitting/export to OM5F v1. The ordinary Python
+suite also runs these checks. Fit error is measured against the browser preview model on a separate
+colour grid. Camera rendering still needs controlled JPEG comparisons.
+
 ## Firmware emulator regressions
 
 Build the recorded source with GNU `mn10300-elf` binutils on PATH:
