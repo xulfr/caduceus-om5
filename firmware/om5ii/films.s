@@ -43,7 +43,6 @@ FL_TAG   = 0x464c               /* 'FL': word 0 of a slot's name cells = FL_TAG 
 
 .section .hook_str,"ax"
  jmp fl_str
- nop
 
 /* ---- section 7: the string getter's gate (stock: mov d0,d2; call lang,[],0) */
 .section .ext7,"ax"

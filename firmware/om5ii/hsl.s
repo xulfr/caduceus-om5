@@ -43,24 +43,22 @@ ST_MAGIC_VALUE = 0x55444143
  * button did). Stock INFO does nothing there (OM-Emu, dev12). The trash button is stock again on this screen. */
 .section .label_hook,"ax"
  jmp label_get
- .fill 5,1,0xcb
 .section .container_pointer,"a"
  .long hsl_container
 .section .reset_hook,"ax"
  jmp reset_hook
- nop
-.section .read_hook,"ax"
- jmp read_hook
- nop
- nop
-.section .write_hook,"ax"
- jmp write_hook
- nop
- nop
-.section .display_hook,"ax"
- jmp display_hook
- nop
- nop
+/* Phase 2 (card-only loader), step 1: every hook writes only its jmp (or call), in one 16-byte line, so a
+ * run-time install can never leave half a jump in another core's I-cache (research/OM5II-CARD-ONLY-LOADER-
+ * 2026-12-03.md §2). The nop padding after the jmps is gone: the displaced tail keeps its stock bytes and is
+ * never reached (no branch target inside any site; tools/dev/static_rules.py checks the lines).
+ * read / write / display / pm_s5 moved to the instructions just before their old 7-byte call; the
+ * *_pre stubs (.ext7) replay those instructions, then go on as before. Only the jmp's 5 bytes change. */
+.section .read_hook,"ax"         /* 0x6091c668: movhu d2,(20,sp); exthu d2; mov d2,d0 (then the old call site) */
+ jmp read_pre
+.section .write_hook,"ax"        /* 0x6091c6b8: mov (4,sp),d1; mov 1,a0; mov d2,d0 (a branch target: whole instructions) */
+ jmp write_pre
+.section .display_hook,"ax"      /* 0x60a33ea3: mov 18,d0; call 0x47001048,[d2,d3,a2,a3],28 (then the old call site) */
+ jmp display_pre
 .section .builder_hook,"ax"
  jmp builder_hook
 .section .parent_hook,"ax"
@@ -75,8 +73,6 @@ ST_MAGIC_VALUE = 0x55444143
  call cp_any_nd,[],4
 .section .pages_hook,"ax"
  jmp pages_hook
- nop
- nop
 .section .cursor_pointer,"a"
  .long wheel_cursor
 .section .value_pointer,"a"
@@ -1004,7 +1000,6 @@ light_lut:
  * power-off). The section-5 body runs only after arming. */
 .section .refresh_hook,"ax"
  jmp refresh_guard
- nop
 /* Jump-table cases 54..56 (stock: the default 0x602e06ca). Note the profile
  * for the tail, then take the stock default path unchanged. */
 .section .refresh_cases,"a"
@@ -1037,8 +1032,8 @@ refresh_stock:
  call pm_set_a2,[d2,d3],12
 .section .pm_s4,"ax"
  call pm_put,[d2,d3],12
-.section .pm_s5,"ax"
- call pm_put,[d2,d3],12
+.section .pm_s5,"ax"             /* 0x602e11f5: mov d0,a0; movhu (a2),d0; movbu (2,a2),d1 (then the old call) */
+ jmp pm_s5_pre
 .section .ext8,"ax"
 
 /* Builder output: H/L of the profile recorded in this image job. */
@@ -2732,7 +2727,6 @@ text_shhi:
  * exits live with the gamma stage in section 2. */
 .section .gs_hook,"ax"
  jmp gs_entry
- nop
 .section .ext2,"ax"
 gs_entry:
  cmp 0,d3
@@ -2993,8 +2987,11 @@ pr_done:
  * wheel's item twice, Picture Mode would reopen on the Split toning row. A 5374
  * at the Split toning row's index never takes the remembered place; the wheel
  * row above it does. Replaces cmp d0,d2; bne 0x60e377f5; mov (16,sp),a0 at
- * 0x60e377ed (d0 remembered item, d2 this row's item, d1 its index). */
+ * 0x60e377ed (d0 remembered item, d2 this row's item, d1 its index). Since the card-only loader's step 1 the
+ * jmp sits at 0x60e377e9 (one 16-byte line) and the two instructions before that compare are replayed here. */
 row_match:
+ mov (a0),a0
+ mov (d3,a0),d2
  cmp WB_ROW_I,d1                 /* dev12: back from OM's WB grid editor (MENU), the WB row takes the place */
  bne rm_item                     /* (card block wbrow.s sets P+19, wb_page clears it after the layout) */
  mov d0,d3                       /* d3 is free here: the loop sets it again (0x60e377aa) */
@@ -3513,9 +3510,6 @@ sharp_values:
  * and it calls, so the call here only uses its (0,sp). */
 .section .sharp_knob_hook,"ax"
  jmp sharp_knob
- nop
- nop
- nop
 
 /* ---- Section placement (2026-11-28): sections 9 and 10 run only once armed. Stock
  * entries (hooks, handler pointers, data reached before arming or with OK held at
@@ -3632,19 +3626,20 @@ br_zero:
 .section .ext3,"a"
 /* sharp_sty / sharp_lbl: entered from stock, before arming too. No call here: the lookups are entered with a frame that only holds d2, d3,
  * and a call writes its return address at (0,sp). d2 = where to go on. The
- * Color Profile is P's ST_P, which each refresh sets (3 and above: none). */
+ * Color Profile is P's ST_P, which each refresh sets (3 and above: none).
+ * The jmps sit 4 bytes into the lookups (one 16-byte line each, loader step 1): stock has already run
+ * mov d1,a1; clr d1; mov d1,d3. Replaced: exthu d0; cmp 7,d0; beq +0x24. d2 = the instruction after
+ * that beq; the beq's target is d2 + 0x22 in both lookups. */
 sharp_sty:
  mov bw_style_back,d2
  bra sharp_go
 sharp_lbl:
  mov bw_label_back,d2
 sharp_go:
- mov d1,a1
- clr d1
- mov d1,d3
  exthu d0
  cmp 7,d0
  bne sg_back
+ add 0x22,d2                     /* setting 7: the stock beq's target, unless a Color Profile */
  movhu (st_handle_u),d1          /* P's ST_P: the profile of the last refresh (card block mix_refresh) */
  cmp 0,d1
  beq sg_zero
@@ -3654,6 +3649,7 @@ sharp_go:
  cmp 3,d1
  bcc sg_zero
  mov 5376,d0                     /* Color Profile 1..3: Shading's 11-step -5..+5 tables */
+ add -0x22,d2                    /* ... which the lookup takes after the beq, as any other setting */
 sg_zero:
  clr d1
 sg_back:
@@ -3699,3 +3695,27 @@ sk_stock:                        /* no block: OM's 5-step scale */
  add d0,d2
  mov (8,sp),a0
  jmp sharp_knob_back
+
+/* Loader step 1: the instructions displaced by the re-sited hooks above (read_hook, write_hook, display_hook,
+ * pm_s5), replayed in order, then the hook as before. */
+.section .ext7,"ax"
+read_pre:
+ movhu d2,(20,sp)
+ exthu d2
+ mov d2,d0
+ jmp read_hook
+write_pre:
+ mov (4,sp),d1
+ mov 1,a0
+ mov d2,d0
+ jmp write_hook
+display_pre:
+ mov 18,d0
+ call display_copy,[d2,d3,a2,a3],28
+ jmp display_hook
+pm_s5_pre:
+ mov d0,a0
+ movhu (a2),d0
+ movbu (2,a2),d1
+ call pm_put,[d2,d3],12
+ jmp pm_s5_back

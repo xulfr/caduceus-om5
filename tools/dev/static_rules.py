@@ -7,6 +7,9 @@
 2. Every word / halfword data table of the patch is aligned (the camera faults on a misaligned access).
 3. Every compressed stream of the rebuilt package passes tools/oly_compress.length_fault and keeps OM's packed
    length modulo 4096 (research/OM5II-STREAM-LENGTH-2026-11-15.md).
+4. Every hook site (a code section of at most 16 bytes at a firmware address) writes bytes inside one 16-byte line,
+   so a run-time install cannot leave half a jump in a stale instruction-cache line
+   (research/OM5II-CARD-ONLY-LOADER-2026-12-03.md §2).
 Not a camera test."""
 import json, re, subprocess, sys
 from pathlib import Path
@@ -17,15 +20,15 @@ from oly_container import parse
 from oly_resource import alias_images
 
 TABLES = {'hue_lut': 2, 'light_lut': 2, 'rs_cp_table': 2, 'rs_mono_table': 2, 'rs_tone_ids': 2, 'rs_stock': 2,
-          'fl_cells': 2, 'fl_ids': 2, 'text_style': 4, 'text_saturation': 2, 'text_hue': 2, 'text_lightness': 2,
-          'ext_halfpress': 4, 'sharp_values': 2}
+          'fl_cells': 2, 'fl_ids': 2, 'text_style': 4, 'ext_halfpress': 4, 'sharp_values': 2}
+# text_hue, text_lightness and text_saturation moved to the card block (cardblock/rgb_ui.s) in dev12.
 DATA = re.compile(r'<(fl_lo|fl_wbm|fl_path|fl_mode|wb_modes|wb_mono_map|sector_of_record|hue_lut|light_lut|rs_\w+|'
                   r'fl_cells|fl_ids|text_\w+|gtab_\w+|ext_halfpress|refresh_cases|sharp_values|\.data.*)>')
 
 
 def main():
     build, stock = Path(sys.argv[1]), Path(sys.argv[2]).read_bytes()
-    bad = []
+    bad, hooks = [], []
     for unit in ('hsl', 'wb'):
         elf = build / 'assembly' / unit / 'patch.elf'
         in_data = False
@@ -43,6 +46,17 @@ def main():
                     bad.append(f'{unit}: {name} at {address} is not {TABLES[name]}-byte aligned')
         if unit == 'hsl' and seen != set(TABLES):
             bad.append(f'hsl: tables not found: {sorted(set(TABLES) - seen)}')
+        lines = subprocess.check_output(['mn10300-elf-objdump', '-h', str(elf)], text=True).splitlines()
+        for line, flags in zip(lines, lines[1:]):
+            f = line.split()
+            if len(f) >= 7 and f[0].isdigit() and 'CODE' in flags:
+                name, size, vma = f[1], int(f[2], 16), int(f[3], 16)
+                if 0 < size <= 16 and 0x60021020 <= vma < 0x617e1020 and not name.startswith('.ext'):
+                    hooks.append(name)
+                    if vma // 16 != (vma + size - 1) // 16:
+                        bad.append(f'{unit}: hook {name} at {vma:#x} ({size} bytes) crosses a 16-byte line')
+    if not hooks:
+        bad.append('no hook sites found')
     blocks = {b.kind: b for b in parse(stock)}
     spec = json.loads((ROOT / 'firmware/om5ii/patch.json').read_text())
     main_stored = oc.repack_image(blocks[0x100].payload, (build / 'decoded/0100.bin').read_bytes(), split=True,
@@ -53,7 +67,8 @@ def main():
     for at, new in oc.stream_lengths((build / 'decoded/0101.bin').read_bytes()):
         if oc.length_fault(new):
             bad.append(f'resource stream at {at:#x}: {oc.length_fault(new)}')
-    print('\n'.join(bad) if bad else 'STATIC RULES passed: no 0xfb opcode, 14 tables aligned, stream lengths safe')
+    print('\n'.join(bad) if bad else f'STATIC RULES passed: no 0xfb opcode, {len(TABLES)} tables aligned, stream lengths safe, '
+          f'{len(hooks)} hook sites each in one 16-byte line')
     sys.exit(1 if bad else 0)
 
 

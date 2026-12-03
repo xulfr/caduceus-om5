@@ -3,9 +3,9 @@ SECTIONS {
  .label_hook 0x60e4ade9 : { *(.label_hook) }
  .container_pointer 0x611a0c54 : { *(.container_pointer) }
  .reset_hook 0x60e9e0f4 : { *(.reset_hook) }
- .read_hook 0x6091c66d : { *(.read_hook) }
- .write_hook 0x6091c6bd : { *(.write_hook) }
- .display_hook 0x60a33eac : { *(.display_hook) }
+ .read_hook 0x6091c668 : { *(.read_hook) }
+ .write_hook 0x6091c6b8 : { *(.write_hook) }
+ .display_hook 0x60a33ea3 : { *(.display_hook) }
  .builder_hook 0x603e7eb0 : { *(.builder_hook) }
  .parent_hook 0x60ea0180 : { *(.parent_hook) }
  .paint_pointer 0x610c1540 : { *(.paint_pointer) }
@@ -24,7 +24,7 @@ SECTIONS {
  .pm_s1 0x602e0f82 : { *(.pm_s1) }
  .pm_s2 0x602e1119 : { *(.pm_s2) }
  .pm_s4 0x602e0fe8 : { *(.pm_s4) }
- .pm_s5 0x602e11fc : { *(.pm_s5) }
+ .pm_s5 0x602e11f5 : { *(.pm_s5) }
  .ext8 0x613f2b80 : { *(.ext8) }
  .ext5 0x60845a00 : { *(.ext5) }
  .hook_str 0x60d52ed5 : { *(.hook_str) }
@@ -46,7 +46,7 @@ SECTIONS {
  .value_pointer 0x61211cf0 : { *(.value_pointer) }
  .cp_rows_ptr 0x60e376c5 : { *(.cp_rows_ptr) }
  .cp_rows_count 0x60e376ca : { *(.cp_rows_count) }
- .row_match_hook 0x60e377ed : { *(.row_match_hook) }
+ .row_match_hook 0x60e377e9 : { *(.row_match_hook) }
  .col_paint_ptr 0x610c53e0 : { *(.col_paint_ptr) }
  .col_icon_ptr 0x611b7bec : { *(.col_icon_ptr) }
  .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
@@ -57,8 +57,8 @@ SECTIONS {
  .sharp_d1 0x605122cc : { *(.sharp_d1) }
  .sharp_d2 0x605122e0 : { *(.sharp_d2) }
  .sharp_d3 0x605122f4 : { *(.sharp_d3) }
- .sharp_style_hook 0x60e4b02c : { *(.sharp_style_hook) }
- .sharp_label_hook 0x60e4b09d : { *(.sharp_label_hook) }
+ .sharp_style_hook 0x60e4b030 : { *(.sharp_style_hook) }
+ .sharp_label_hook 0x60e4b0a1 : { *(.sharp_label_hook) }
  .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
  .item_vivid_ptr 0x611b7a6c : { *(.item_vivid_ptr) }
  .item_cc_ptr 0x611b7aa4 : { *(.item_cc_ptr) }
@@ -100,8 +100,8 @@ cell_back = 0x60e4a37f;         /* panel row handler after mov 1016,d0; calls (a
 knob_store = 0x60e4aa35;        /* slider knob: store max d0 at (4,sp), min in a3 */
 sharp_knob_back = 0x60e4aa99;  /* slider knob: after the 5-step x (mov (8,sp),a0 done; hsl.s sharp_knob) */
 settings_obj = 0x608eedd3;      /* -> a0 = settings object (vtable +8: value getter) */
-bw_style_back = 0x60e4b031;     /* slider style lookup after its first 5 bytes */
-bw_label_back = 0x60e4b0a2;     /* slider value-label lookup after its first 5 bytes */        /* resolver: d0 = setting -> slider row (Sharpness / Contrast path) */
+bw_style_back = 0x60e4b035;     /* slider style lookup after the replaced exthu / cmp 7 / beq (target +0x22) */
+bw_label_back = 0x60e4b0a6;     /* slider value-label lookup after the replaced exthu / cmp 7 / beq (target +0x22) */        /* resolver: d0 = setting -> slider row (Sharpness / Contrast path) */
 rfa_back = 0x60e49d87;          /* after the record loop at 0x60e49d6f */
 rfb_back = 0x60e4a1ba;          /* after the record loop at 0x60e4a1a4 */          /* tone-curve modifier after the 5 hooked bytes (bw_hook) */
 label_format = 0x611b5af0;
@@ -111,6 +111,8 @@ read_resume = 0x6091c674;
 write_resume = 0x6091c6c4;
 stock_display_next = 0x6092bbfc;
 display_resume = 0x60a33eb3;
+display_copy = 0x47001048;    /* the SRAM copy the display tail calls before display_hook (d0 18) */
+pm_s5_back = 0x602e1203;      /* the custom-mode copy after the replaced call (pm_s5) */
 builder_resume = 0x603e7eb5;
 stock_get = 0x602d000d;
 stock_ui_write = 0x60855cdc;
@@ -207,7 +209,7 @@ vg_setf = 0x613da2f9;
 vg_load_identity = 0x613da235;
 vg_clear = 0x613daad8;
 c3d_swap = 0x60ccf0f8; /* the C3D renderers' eglSwapBuffers(display, surface) */
-ASSERT(SIZEOF(.c3d_hook) == 7, "c3d_hook replaces 7 bytes")
+ASSERT(SIZEOF(.c3d_hook) == 5, "c3d_hook writes its jmp only (7 bytes displaced; c3d_back = site + 7)")
 ASSERT(ADDR(.ext2d) + SIZEOF(.ext2d) <= 0x605af800, ".ext2d leaves section 2")
 ASSERT(ADDR(.ext7) + SIZEOF(.ext7) <= 0x612a5000, ".ext7 leaves section 7")
 ASSERT(SIZEOF(.cp_any_hook) == 7, "cp_any_hook replaces 7 bytes")
