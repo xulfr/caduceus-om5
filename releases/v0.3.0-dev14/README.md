@@ -38,7 +38,12 @@ on the card:
 
 ## Checks (OM-Emu only)
 
-CHECKS_PLACEHOLDER
+The firmware package is dev13's, which passed `check.py full` (2026-12-03). For dev14 (2026-12-03): the Python
+tests 75 (3 skipped; release reproduction includes dev14), the strict build (this package), `run_gpu_wheel` 65/65
+(new `default-on`: no `GPU.TXT` gives the GPU mode, diag 0x22, no CPU wheel loop), `run_page_graphics` 26/26,
+`run_boot_arm`, `run_changed_marks` 7/7, `run_wb_row` 12/12, `run_mono_filter`, `run_rgb_row`, `run_colour_mix`,
+`run_sharpness`, `run_bw_tint`. Test cards that read the CPU's frames carry `GPU.TXT` 0 (OM-Emu does not draw the
+GPU background). The camera's own drawing is camera-only.
 
 ## Camera checks wanted
 
