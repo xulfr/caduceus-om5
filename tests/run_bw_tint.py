@@ -76,7 +76,7 @@ CASES = [
                                                                  seed={1006: RGB[0], 1010: RGB[1]})),
     ('cp1-rgb-other-profile', CP1 + WHEEL + DONE, dict(pm=54, stFlag=0, card=True, seed={1030: RGB[0]})),
     # no card file: stock + base since the card-only loader (until dev14: the flashed hooks without the card block)
-    ('cp1-rgb-no-card', CP1 + WHEEL + DONE, dict(pm=54, stFlag=0, seed={985: RGB[0]}, nocard=True)),
+    ('cp1-rgb-no-card', CP1 + WHEEL + DONE, dict(pm=54, unarmed=True, seed={985: RGB[0]}, nocard=True)),
     ('stock-after-tint', CP1 + WHEEL + DONE + ' ok ok up ' + 'left ' * 6 + DONE,
      dict(pm=5, tint={968: 0x30}, stFlag=0, seed={968: 0x30})),
 ]

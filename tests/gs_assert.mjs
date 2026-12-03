@@ -46,7 +46,10 @@ export default async function (g) {
   let gateSteps = 0, escaped;
   M.setExecTrace(pc => {
     gateSteps++;
-    if (pc < 0x6029f800 || pc >= 0x605af800) escaped ??= pc;
+    // native section 2, or the card body (card-only loader: the gate is installed with the body, which stays resident
+    // in the card buffer 0x63600000..0x63680000 from before any hook is written)
+    const inSection2 = pc >= 0x6029f800 && pc < 0x605af800, inBody = pc >= 0x63601000 && pc < 0x63680000;
+    if (!inSection2 && !inBody) escaped ??= pc;
   });
   try {
     // Even a published, valid P must be ignored before all loader bits are set.
@@ -62,7 +65,7 @@ export default async function (g) {
     }
     assert.deepEqual(table(), snapshot);
     assert.ok(gateSteps > 0, 'traced the startup path');
-    assert.equal(escaped, undefined, 'startup stayed inside native section 2');
+    assert.equal(escaped, undefined, 'startup stayed inside native section 2 or the card body');
   } finally {
     M.setExecTrace(null);
     M.dbgWrite(handle, savedHandle);

@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from card.mklooks import looks_bin
 import patch
+sys.path.insert(0, str(ROOT / 'tests'))
+from card_block import card_file  # noqa: E402
 
 
 def main():
@@ -23,6 +25,7 @@ def main():
     ap.add_argument('--stock', type=Path, required=True, help='hash-pinned E148 stock for image-store baseline')
     ap.add_argument('--case', action='append', help='run only named cases')
     a = ap.parse_args()
+    card_file(a.build)        # the build's card file (tools/mkcardblock.py), which sess.mjs puts on the card
     films = json.loads((ROOT / 'tools/dev/films-test.json').read_text())
     good = looks_bin(films)
     max_bank = looks_bin((films * 3)[:10])

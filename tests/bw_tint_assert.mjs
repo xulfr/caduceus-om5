@@ -10,6 +10,14 @@ import { pathToFileURL } from 'node:url';
 export default async function (g) {
   const G = id => g.__call(0x602d000d, { d0: id }, [0, 4]).d0 | 0;
   const h = Buffer.from(g.__M.dbgRead(0x6218c2fe, 2)).readUInt16LE();
+  const want0 = JSON.parse(process.env.OM5_BW_EXPECT || '{}');
+  if (want0.unarmed) {             // no card file: stock + base (the card-only loader); nothing of Caduceus runs
+    assert.equal(h, 0, 'not armed');
+    if (want0.pm !== undefined) assert.equal(G(111), want0.pm, 'Picture Mode');
+    console.log('BW TINT ' + JSON.stringify({ armed: false, pm: G(111) }));
+    console.log('ASSERTIONS passed');
+    return;
+  }
   assert.notEqual(h, 0, 'armed');
   const b = Buffer.from(g.__M.dbgRead(0xa1e27d80 - 1 + h + 1172, 8));
   const tintIds = [968, 969, 970, 971, 972, 973, 974, 975, 964];

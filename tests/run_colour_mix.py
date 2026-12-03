@@ -26,7 +26,8 @@ CASES = [
     ('cp2-mix', CP + 'right ' + DONE, dict(m=cm.matrix(V2)), {1050: cm.pack(V2), 1015: cm.pack(V1)}, True),
     ('cp3-other-profile', CP + 'right right ' + DONE, dict(m=None), {1015: cm.pack(V1)}, True),
     ('cp1-untagged', CP + DONE, dict(m=None), {1015: 0x00123456}, True),
-    ('cp1-no-card', CP + DONE, dict(m=None), {1015: cm.pack(V1)}, False),
+    # no card file: stock + base since the card-only loader (until dev14 the flashed hooks armed without the block)
+    ('cp1-no-card', CP + DONE, dict(m=None, unarmed=True), {1015: cm.pack(V1)}, False),
 ]
 
 
