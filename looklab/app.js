@@ -193,13 +193,16 @@ function drawEditor() {
 }
 
 let pending = 0;
+let previewOverride = null;
 function drawPreview() {
   if (!srcData) return;
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(() => {
     const c = $('view'), ctx = c.getContext('2d');
     if (showOriginal) { ctx.putImageData(srcData, 0, 0); return; }
-    const out = ctx.createImageData(srcData.width, srcData.height); render(srcData, out, cur()); ctx.putImageData(out, 0, 0);
+    const out = ctx.createImageData(srcData.width, srcData.height);
+    if (!previewOverride?.(srcData, out)) render(srcData, out, cur());
+    ctx.putImageData(out, 0, 0);
   });
 }
 function changed() { save(); drawPreview(); }
@@ -245,4 +248,4 @@ async function start() {
   drawList(); drawEditor(); loadSample(sample);
 }
 if (typeof document !== 'undefined') start();
-if (typeof module !== 'undefined') module.exports = { looksBin, readLooks, crc32, blank, nameProblem };
+if (typeof module !== 'undefined') module.exports = { looksBin, readLooks, crc32, blank, nameProblem, render };
