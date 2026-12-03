@@ -308,6 +308,8 @@ On a new branch:
 
 ## 8. Phase 2 implementation (2026-12-03, branch `claude/busy-ritchie-jfiflk`; emulator only)
 
+Camera diagnosis of this implementation (its 14 ms lock, and the fix): [OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md](OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md).
+
 Development candidate `releases/v0.4.0-dev1`: package `e25c57cc…afb1`, card file `1cfb31ce…5281`, base id
 `0xc2b2e682`, plus staged card files for the camera stages of §4.5. **Not camera-tested; not a release.**
 

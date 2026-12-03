@@ -12,7 +12,7 @@ the reasoning behind earlier decisions.
 - **v0.3.0-dev12, dev13 and dev14**: not camera-tested. dev14 (package `bebe5651…c7a8`, card file `c275b79b…4af1`)
   was to become v0.3.0-alpha1 once checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
 
-## Current work: the card-only loader (branch `claude/busy-ritchie-jfiflk`, 2026-12-03, emulator only)
+## Current work: the card-only loader (branch `claude/busy-ritchie-jfiflk`, 2026-12-03; camera diagnosis done)
 
 Design, owner decisions and the implementation summary:
 [research/OM5II-CARD-ONLY-LOADER-2026-12-03.md](research/OM5II-CARD-ONLY-LOADER-2026-12-03.md), §6 and §8.
@@ -44,7 +44,7 @@ Design, owner decisions and the implementation summary:
   - All runners were moved over.
 - `mkcardblock.py --stage 1..3` makes the camera-stage files. Stage 1 is the loader alone, with a stub body.
   Stage 2 is the body plus data. Stage 3 adds the UI hooks.
-- **Dev candidate `releases/v0.4.0-dev1`** (not a release, not camera-tested):
+- **Dev candidate `releases/v0.4.0-dev1`** (not a release; its base is on the camera, see Camera status):
   - package `e25c57cc…afb1`;
   - card file `1cfb31ce…5281`;
   - base id `0xc2b2e682`;
@@ -66,22 +66,40 @@ Design, owner decisions and the implementation summary:
 - When to run which runner: [docs/TESTING.md](docs/TESTING.md) (owner, 2026-12-03). Use the feature's runners while
   developing, and every runner once before a build goes to the owner.
 
-**Not established (camera only):**
+**Camera status (owner, 2026-12-03; dev1 base flashed now).** Full diagnosis:
+[research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md](research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md). Every
+diagnostic file and result: the [v0.4.0-dev1 README](releases/v0.4.0-dev1/README.md).
 
-- real start-up timing;
-- the I-caches of CPU 1 / 2 while hooks are written (`c3d_hook` runs on CPU 1);
-- DbgSup;
-- sleep / wake;
-- Wi-Fi / USB starts;
-- the OK-held updater with the base flashed;
-- whether the DRAM-gap crash marker survives an NMI restart.
+- The base without a card file and `stage1` are clean with use. Every file with a non-empty table restarts, loops or
+  freezes on some starts, as does the full card.
+- **Cause:**
+  - the loader holds `f_lock` (interrupts and dispatch off on CPU 0) for about 14 ms with a single entry, measured
+    on the camera;
+  - the time goes to `ld_busy`'s stack scan, which reads the card table uncached for every stack word;
+  - a lock held 13.9 ms by card code fails with or without a store (`diag2u` / `diag2v`). The same store under a lock
+    held for microseconds (`diag2t`) is clean;
+  - the "no-change write" theories (data cache, DbgSup, site, timing) are not needed to explain any result.
+- **The probe base** (`firmware/om5ii-probe`, `LD_PROBE` in `loader.s`, base id `0x50524f42`, package `096bae45…`)
+  times the lock with OMKit's counter (`0x9890014c`) and can skip stores (entry flag `0x80`). It refuses ordinary
+  card files. The owner flashed it, then went back to dev1.
 
-**Next:**
+**Next (the owner has not yet approved the fix):**
 
-1. The owner flashes v0.4.0-dev1's base. Each camera stage is then just a card-file swap (README).
-2. Fix what the stages show. Once stage 4 behaves like dev14, cut an alpha, but only with the owner's approval.
-3. From now on, feature work is card-file only, unless the settings schema or resources change. A schema change
-   gives a new base id and needs a reflash.
+1. Shorten the lock. Before `f_lock`, copy the hook sites into a cached array with their overall lowest and highest
+   address. Under the lock, test each stack word against that bound and the array: no uncached table reads. Keep the
+   timing, stored after `f_unlock`, in the normal loader. If 70 entries are still too slow, scan under a
+   dispatch-only lock and take `f_lock` only for a final check and the stores. Design in the diagnosis note.
+2. After `loader.s` changes, re-record the hashes:
+   `python3 tools/oly_patch_record.py firmware/om5ii --stock STOCK --work DIR`. Then run `run_loader`,
+   `run_boot_arm` and `run_boot_arm --probe` on a probe build. Card files stay valid, because the base id excludes
+   the loader.
+3. The owner reflashes. Camera order: 2k's file, which should be clean with the lock in microseconds; then `stage2`,
+   `stage3`, the full card.
+4. Once the full card behaves like dev14, an alpha, but only with the owner's approval. Feature work is card-file
+   only from then on, unless the settings schema or resources change.
+
+**Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
+for `c3d_hook`.
 
 ## How things fit now
 
