@@ -85,8 +85,20 @@ class ReleaseTests(unittest.TestCase):
             end = start + len(bytes.fromhex(edit['bytes']))
             self.assertFalse(any(start < address + size and end > address for address, size in restored), edit)
 
+    def test_v030_alpha1_is_dev14(self):
+        # v0.3.0-alpha1 ships dev14's package and card files unchanged; only the name differs
+        releases = ROOT / 'releases'
+        alpha = json.loads((releases / 'v0.3.0-alpha1/patch.json').read_text())
+        dev = json.loads((releases / 'v0.3.0-dev14/patch.json').read_text())
+        self.assertEqual(alpha.pop('name'), 'v0.3.0-alpha1')
+        dev.pop('name')
+        self.assertEqual(alpha, dev)
+        for name in ('CADUCEUS.BIN', 'LOOKS.BIN'):
+            self.assertEqual((releases / 'v0.3.0-alpha1' / name).read_bytes(), (releases / 'v0.3.0-dev14' / name).read_bytes())
+        self.assertFalse((releases / 'v0.3.0-alpha1/GPU.TXT').exists())
+
     def test_newest_release_and_alpha12_baseline(self):
-        self.assertEqual(patch.newest(), 'v0.2.0-alpha1')
+        self.assertEqual(patch.newest(), 'v0.3.0-alpha1')
         releases = ROOT / 'releases'
         alpha11 = releases / 'v0.1.0-alpha11'
         alpha12 = releases / 'v0.1.0-alpha12'

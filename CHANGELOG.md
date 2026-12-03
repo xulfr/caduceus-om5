@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0-alpha1 — December 2026 (OM-5 Mark II, firmware 1.1)
+
+- The same package and card files as v0.3.0-dev14. [Release notes and checksums](releases/v0.3.0-alpha1/README.md).
+- The colour wheel, Split toning, tone and RGB curves and Color Mix are drawn by the camera's graphics engine, on by
+  default (`OM5MOD/GPU.TXT` is only for debugging).
+- RGB curves and Color Mix rows, graphic row icons, page titles, OM's own WB grid on the WB row, "*" on every changed
+  row, Hold OK on the Picture Mode carousel to reset a whole profile.
+- A film roll on the Color Profile carousel shows the slot's look (colour, number, name); INFO steps to the next look
+  (the trash button is OM's own again).
+
 ## Unreleased — v0.2.0-dev (2026-11-19, emulator only)
 
 - **Black and White on the tone curve page** of Color Profile 1–3 (−7..+7, per profile, labelled Blk / Wht): INFO
