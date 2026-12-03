@@ -11,6 +11,7 @@
  *               not cover is changed, so OM shows its "Reset OK Hold" there; cp_reset (from wbrow.s wb_act, Hold OK
  *               on that row) puts every row back first. */
 .section .text,"ax"
+ST_NOAL = 9                     /* P+9 (dev14, stars.s): no RGB / Mix alias while set */
 ST_TM = 1178                    /* hsl.s: the tone page's Black / White state */
 GUI_CALLER = 0x61e4b270         /* the GUI caller's word: its bytes 0, 1 are the state (OM-Emu ports.mjs E148) */
 TONE_HI = 976                   /* + 3p: Highlights (Mid 977, Shadows 978) */
@@ -174,6 +175,8 @@ dm_tone:
  mov d0,(16,sp)
  clr d0
  movbu d0,(ST_TM,a0)
+ mov 1,d0                        /* dev14: no RGB / Mix alias of the tone ids while the defaults are read */
+ movbu d0,(ST_NOAL,a0)
  mov 1,d2
 dm_row:
  mov d2,d0
@@ -195,6 +198,8 @@ dm_put:
  mov (12,sp),a0
  mov (16,sp),d0
  movbu d0,(ST_TM,a0)
+ clr d0
+ movbu d0,(ST_NOAL,a0)
 dm_out:
  clr d0
  ret [d2,d3,a2,a3],36
@@ -215,6 +220,8 @@ cp_reset:
  mov d0,(12,sp)
  clr d0
  movbu d0,(ST_TM,a0)
+ mov 1,d0                        /* dev14: no RGB / Mix alias of the tone ids while the defaults are read */
+ movbu d0,(ST_NOAL,a0)
  /* the wheel: 928 + 12p + k */
  mov (4,sp),d2
  mov 12,d0
@@ -343,6 +350,8 @@ cr_wb_done:
  mov (8,sp),a3
  mov (12,sp),d0
  movbu d0,(ST_TM,a3)
+ clr d0
+ movbu d0,(ST_NOAL,a3)
  mov (4,sp),d3                   /* the profile's mix matrix (as rgb_ui.s after a mix write) */
  call mix_refresh_b,[d2,d3,a2,a3],48
 cr_out:

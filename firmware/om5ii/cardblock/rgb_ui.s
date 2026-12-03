@@ -14,6 +14,7 @@ ST_P = 1541                     /* hsl.s: the refresh's profile, 3.. none (sharp
 ST_HINT = 1179                  /* hsl.s: the tone hint's text (tone_text): 1 Bl/Wh, 2 Sh/Hi; here 3..5 a colour */
 IMG_HINT = 0x3e82               /* hsl.s: the blank hint with OM's INFO key */
 
+ST_NOAL = 9                     /* P+9 (dev14, stars.s): no alias while set */
 .section .text,"ax"
 
 /* d0 = which of our tone-editor rows has the focus: 1 the RGB row (list index RGB_ROW), 2 the Mix row (MIX_ROW),
@@ -73,6 +74,9 @@ rgb_alias_b:
  cmp 0,a0
  beq ral_tone
  mov a0,a3
+ movbu (ST_NOAL,a3),d0           /* dev14: the "changed" marks and resets read the tone ids themselves (stars.s) */
+ cmp 0,d0
+ bne ral_tone
  call rgb_prof,[],4
  cmp 3,d0
  bcc ral_tone

@@ -8,6 +8,8 @@
  * gfx_tone), whose context reaches the column. Rows: 0 mode, 1 wheel, 2 Split toning, 3 tone, 4 RGB, 5 Mix,
  * 6 Shading, 7 Sharpness, 8 Contrast, 9 WB (the current WB mode's shift against the look record's, wb_look). */
 .section .text,"ax"
+ST_NOAL = 9                     /* P+9 (dev14): 1 while the marks read the defaults: rgb_ui.s rgb_alias_b
+                                 * leaves the tone ids alone (fl_preset refuses aliased ids) */
 ST_TM = 1178                    /* hsl.s: the tone page's Black / White state (fl_preset refuses aliased ids) */
 MIX_TAG = 0xc5
 SR_X = 50                       /* the "*" box: x, width; y = 60 + 60 x the shown slot */
@@ -65,6 +67,8 @@ cs_page:
  mov d0,(12,sp)
  clr d0
  movbu d0,(ST_TM,a0)
+ mov 1,d0                        /* dev14: no RGB / Mix alias of the tone ids while the defaults are read */
+ movbu d0,(ST_NOAL,a0)
  /* any row 1..9 changed (for the mode row) */
  clr d0
  mov d0,(24,sp)
@@ -125,6 +129,8 @@ cs_done:
  mov (4,sp),a0
  mov (12,sp),d0
  movbu d0,(ST_TM,a0)
+ clr d0
+ movbu d0,(ST_NOAL,a0)
 cs_out:
  ret [d2,d3,a2,a3],48
 

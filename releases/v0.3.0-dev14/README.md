@@ -18,6 +18,11 @@ is already flashed, only replace `OM5MOD/CADUCEUS.BIN`; otherwise flash `DCOLYMP
   Hold OK reset at all in OM's firmware; Hold OK there now turns OM's own dial to the look's value (or 0 without a
   look: `wbrow.s wb_act`, `pmext.s row_delta`), so the slider and its text follow. The wheel, tone curve and the
   whole-profile reset on the carousel already went back to the look. Card file only.
+- **No false "*" on the RGB Curves row** (owner, camera, 2026-12-03). With a look whose tone curve is not flat, moving
+  to RGB Curves marked the tone row and the profile although nothing was changed. On the RGB and Mix rows OM's tone
+  ids are aliased to the curve's points, and the marks' look default (`fl_preset`) refuses aliased ids, so the tone
+  row was compared with 0. The marks and resets now set `P+9` while they read defaults, and `rgb_alias_b` leaves the
+  tone ids alone then (`stars.s`, `pmext.s`, `rgb_ui.s`). Card file only.
 
 ## dev13's changes (in this build too)
 
@@ -38,7 +43,7 @@ on the card:
 | File on the card | SHA-256 |
 |---|---|
 | `DCOLYMP/E1489999.BIN` | `bebe56515d6b87b2aa430b8551f6d2ca0db682c015ccafce54a49391b8dcf7a7` |
-| `OM5MOD/CADUCEUS.BIN` | `0c2f6788e4dfd6d77125e7299dfb098ef8d60e78dc9300c6f8ea94046335708f` |
+| `OM5MOD/CADUCEUS.BIN` | `c275b79bfa8a3cfc2bc25f704aa7f03e7c3a371b11bb6674387a49d343f94af1` |
 | `OM5MOD/GPU.TXT` | **none** (delete an old one) |
 | `OM5MOD/LOOKS.BIN` (as dev1) | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` |
 | `restore/DCOLYMP/E1489999.BIN` (OM's 1.1, to go back) | `9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637` |
@@ -52,11 +57,12 @@ tests 75 (3 skipped; release reproduction includes dev14), the strict build (thi
 `run_sharpness`, `run_bw_tint`. Test cards that read the CPU's frames carry `GPU.TXT` 0 (OM-Emu does not draw the
 GPU background). The camera's own drawing is camera-only.
 
-**The Hold OK re-cut (`CADUCEUS.BIN` `0c2f6788…`) was checked only with targeted OM-Emu sessions** (owner's choice:
+**The re-cut (`CADUCEUS.BIN` `c275b79b…`: Hold OK to the look, the RGB-row mark) was checked only with targeted OM-Emu sessions** (owner's choice:
 the runners wait for the next round). Look 1 (WB A3 / M2, Contrast −1, Sharpness +1, Shading +2): the grid changed to
 A2 / M1 and held → A3 / M2 (dev14 before: 0 / 0); Contrast, Sharpness and Shading each changed and held → the look's
 value, the slider redrawn, the next dial turn steps from it; a slot without a look → 0; the carousel's whole-profile
-reset still gives the look. The runner results above are from the first dev14 card file (`2e4fe465…`).
+reset still gives the look; on the RGB row with nothing changed no "*" (before: tone row and profile), a real RGB
+or tone change still marks its row and the profile. The runner results above are from the first dev14 card file (`2e4fe465…`).
 
 ## Camera checks wanted
 
