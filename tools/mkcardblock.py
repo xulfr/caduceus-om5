@@ -165,10 +165,18 @@ def staged(name, kind, stage):
 # lines, nothing changed). '2c': only the data entries that hold no address in the card body and do not need one
 # (BODY_FREE). The first '2a' (every entry as written, with the stub body) was invalid: 22 entries are pointers into
 # the body, which the stub replaces, so the firmware's first call through one fails.
-DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k')
+DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n')
 # After 2g restarted too (owner, 2026-12-03): '2i' is 2g's no-change writes only above DbgSup's write-protected range
 # (0x60000200..0x60cbe7ff, research note §2), '2j' only inside it (refresh_cases, cp_button_items, cp_nd_descriptors).
 PROTECTED_END = PROT_END
+# After 2j looped on its second start and stage 1 started cleanly five times (owner, 2026-12-03): one write is enough.
+# OMKit writes the same way (lock, check, uncached bytes, byte 0 last: drv.c drv_code_jump), so test where and when:
+# '2m': 2k's kind of no-change write at OMKit's camera-verified site 0x602d7964 (cf 80 f8 fe fc), at the usual time;
+# '2n': 2k's no-change byte (pm_act_ptr) 15 s later: DELAY_STUB's init sleeps 15 s (dly_tsk) before the loader writes
+# (assembled at the body address 0x63601000: init at +0, start at +0x18; any header of 4 KiB puts it there).
+OMKIT_SITE = (0x602d7964, bytes.fromhex('cf80f8fefc'))
+DELAY_STUB = bytes.fromhex('cff0f8fef82c983add230aa5fc8008f8fe0800dff0100000cff000dff0100000').ljust(64, b'\xcb')
+DELAY_START = 0x18
 # '2k': one no-change byte, as a hook entry, above the protected range (pm_act_ptr's first byte): the shortest scan
 # under the lock (ld_busy walks every saved stack's 512 bytes against every entry) and one uncached write.
 # '2g': the same no-change writes as '2b', each cut at 16-byte lines and marked as hooks, so the loader makes no
@@ -202,7 +210,9 @@ def diag_file(data, names, stage):
                 chunk = e['stock'][at - e['address']:cut - e['address']]
                 keep.append((at, KIND_HOOK, e['flags'], chunk, chunk))
                 at = cut
-        elif stage == '2k':
+        elif stage == '2m':
+            continue
+        elif stage in ('2k', '2n'):
             if n == 'pm_act_ptr':
                 keep.append((e['address'], KIND_HOOK, e['flags'], e['stock'][:1], e['stock'][:1]))
         elif stage == '2h':
@@ -211,7 +221,11 @@ def diag_file(data, names, stage):
         elif n.split('+')[0] in BODY_FREE:
             assert not body_refs(e['new']), n
             keep.append((e['address'], e['kind'], e['flags'], e['stock'], e['new']))
-    return card2(keep, STUB, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + STUB_START,
+    if stage == '2m':
+        keep = [(OMKIT_SITE[0], KIND_HOOK, 0, OMKIT_SITE[1], OMKIT_SITE[1])]
+    body, start = (DELAY_STUB, DELAY_START) if stage == '2n' else (STUB, STUB_START)
+    assert p['body_address'] == CARD_BODY
+    return card2(keep, body, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + start,
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
 
 

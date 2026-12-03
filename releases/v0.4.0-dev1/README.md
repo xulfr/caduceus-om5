@@ -156,3 +156,15 @@ How to read the results:
 - **(a)** predicts that 2j restarts and that 2i and 2k are fine.
 - **(b)** predicts that 2i restarts, that 2k is fine, and that 2j (a fifth of the scan) is most likely fine.
 - **(c)** predicts that all three restart.
+
+**Results:** `diag2k` restarts. `diag2j` was fine on its first start and looped on its second. `stage1` started cleanly
+five times out of five. So one no-change write is enough to trigger the fault, intermittently, with loops that begin
+after the loader has finished.
+
+OMKit writes the same way: lock, check, uncached bytes, byte 0 last (`src/platform/om5m2/fw1100/drv.c`
+`drv_code_jump`). What differs is where and when:
+
+| File | What it does | SHA-256 |
+|---|---|---|
+| `diag2m/OM5MOD/CADUCEUS.BIN` | One no-change 5-byte write at OMKit's camera-verified site `0x602d7964`, at the usual time | `5e761d0c24a957a598ff491b802054efaa12e711faeeb35412c0b2b4f0b35d0e` |
+| `diag2n/OM5MOD/CADUCEUS.BIN` | 2k's no-change byte, written 15 s later: the stub's `init` sleeps first | `311221f7243f3129a5cd60e0320ff42d69f02b66334a203ac434c2f2bb8e2ef0` |
