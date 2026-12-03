@@ -148,6 +148,13 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
 - **Camera, 2026-12-02 (owner, dev11):** only the flash back to the carousel is left (accepted). Asked for: consistent
   "*" marks (the carousel too), a whole-profile Hold OK reset on the carousel, OM's own WB grid in OM's place, MENU in
   the grid back to the WB row, names for the rows.
+- **dev13 (a reflash; not camera-tested; branch `ccr-72c5bab3-viko4n`, from dev12):** owner, 2026-12-03: looks on
+  **INFO** instead of the trash button (trash hook removed, stock again), and a **film roll** on the Color Profile
+  carousel: a cassette in the look's colour with its number, the film with the look's name, "[INFO] Next look"
+  (GPU, modes 13 / 14; item 111's branch word → `gv_mode` in section 7, room from the trash hook). With looks loaded
+  the mode row keeps the Color Creator background on (the carousel flash should be gone coming up from the wheel).
+  To be released as v0.3.0-alpha1 instead of dev12's duplicate on `claude/v0.3.0-alpha1` once camera-checked.
+  [Note](research/OM5II-DEV13-FILM-ROLL-2026-12-03.md), [releases/v0.3.0-dev13](releases/v0.3.0-dev13/README.md).
 - **dev12 (a reflash; not camera-tested):** room in sections 7 / 2b (the colour page's title strings and `hl_reset`
   moved), then `col_paint` (the column's paint method: "*" on every repaint), `def_hook`'s tail (the carousel's
   Reset hint sees our rows), `row_match` (the WB return). Card block: `cp_reset` on OK held on the carousel, OM's WB

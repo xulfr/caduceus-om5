@@ -33,7 +33,7 @@ wraparound, independent slots, all H/L and saturation values, tone and WB record
 out-of-range records, mounted empty card and no card. Since alpha2 it also checks that each film step
 repaints the screen (two films that differ only in name must give different frames), that the trash button
 does nothing on the tone, Shading, Sharpness and Contrast rows, that it steps again after returning to the
-Picture Mode row, and that the super control panel's frame differs from stock once a slot holds a film.
+Picture Mode row (since dev13 the step is INFO, and `trash-inert` checks the trash button does nothing there), and that the super control panel's frame differs from stock once a slot holds a film.
 Alpha3 adds a valid maximum-size bank with a trailing byte and a pre-arm Delete case with the section-10
 extension replaced by stock bytes. Alpha4 adds a title check after returning from lower rows, name-command
 and control-byte rejection, and safe display of names persisted by older releases. Alpha5 runs every case with
