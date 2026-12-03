@@ -8,7 +8,7 @@ has a separate [pre-alpha for testers](OM5_PREALPHA.md), with no working version
 **Why only three look slots, when the OM-3 has twenty?** The OM-3's firmware had hundreds of kilobytes of room that
 its project could open up and prove on a camera. The OM-5 Mark II has about six kilobytes spread over ten places.
 The three slots are OM's own Color Profiles, which were still inside the firmware, hidden; a look is written into
-a slot's own settings, which costs almost no code. Ten looks ride on the card and the trash button swaps them in.
+a slot's own settings, which costs almost no code. Ten looks ride on the card and INFO swaps them in.
 
 **Why no grain, Glow, Halation, split toning, Blacks / Whites?** No room, and each needs its own research on this
 camera's image processor. Looks made for the OM-3 that use them lose those parts here.

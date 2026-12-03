@@ -33,7 +33,7 @@ wraparound, independent slots, all H/L and saturation values, tone and WB record
 out-of-range records, mounted empty card and no card. Since alpha2 it also checks that each film step
 repaints the screen (two films that differ only in name must give different frames), that the trash button
 does nothing on the tone, Shading, Sharpness and Contrast rows, that it steps again after returning to the
-Picture Mode row, and that the super control panel's frame differs from stock once a slot holds a film.
+Picture Mode row (since dev13 the step is INFO, and `trash-inert` checks the trash button does nothing there), and that the super control panel's frame differs from stock once a slot holds a film.
 Alpha3 adds a valid maximum-size bank with a trailing byte and a pre-arm Delete case with the section-10
 extension replaced by stock bytes. Alpha4 adds a title check after returning from lower rows, name-command
 and control-byte rejection, and safe display of names persisted by older releases. Alpha5 runs every case with
@@ -193,3 +193,17 @@ python tests/run_tone_icons.py --emu generated/om-emu --build generated/strict -
 Steps Shadows, Highlights and Midtones through all 27 sign combinations on Color Profile 1 and reads the
 selected Tone Curve row: never blank, 27 different icons, and with Midtones at 0 the glyph bends the way the
 values say. `tools/dev/imgwatch.mjs` (PRE, `IMG_LO` / `IMG_HI`) prints each image-table read. Emulator only.
+
+## GPU probe g1 (the colour wheel on the graphics engine)
+
+```sh
+python tests/run_gpu_wheel.py --emu generated/om-emu --build generated/strict --out generated/gpu-wheel
+```
+
+Seven sessions with `OM5MOD/GPU.ON` absent, `1` and `2`: the wheel row, leaving it (mode row, Split toning) and the tone row (its curve's heights against a copy of `gfx_curve`, leaving it for RGB curves). They check the GUI half: the
+shared block, the panel's Color Creator background, the GUI's START and orders (`tests/gpu_assert.mjs`), and that the
+CPU wheel is kept (mode 1) or skipped (mode 2). Then they run the card block's compiled renderer on a bench, with
+`tests/gpu_vg_standin.mjs` answering the firmware's OpenVG, and check its 256 × 256 picture (`bench.png` in each
+session folder). OM-Emu runs neither CPU 1 nor the graphics engine: this is not a camera test.
+`python tools/mkgpuwheel.py --check` compares the committed `cardblock/gpu_wheel.s` with a fresh GCC 13.3.0 compile of
+`cardblock/c/gpu_wheel.c` (research/OM5II-GPU-PROBE-G1-2026-11-29.md).

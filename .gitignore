@@ -3,4 +3,5 @@ generated/
 *.BIN
 !card/*.BIN
 !releases/*/LOOKS.BIN
+!releases/*/CADUCEUS.BIN
 node_modules/

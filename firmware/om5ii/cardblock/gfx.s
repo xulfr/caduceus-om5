@@ -25,6 +25,13 @@ cb_entries:
  .long sharp_knob_b              /* +60: sharp_knob (hsl.s, the Sharpness slider dot) */
  .long wb_act                    /* +64: act_pm / act_rev (hsl.s, the WB row's state actions; wbrow.s) */
  .long wb_page                   /* +68: pages_hook, armed (wbrow.s) */
+ .long gpu_item                  /* +72: gpu.s gv_item (item 5374 after OM's handler; cardblock/gpu.s) */
+ .long gpu_init                  /* +76: gpu.s gv_init (boot.s cb_load, the block accepted) */
+ .long gpu_tone                  /* +80: gpu.s gv_tone (item 5375 after OM's handler; cardblock/gpu.s) */
+ .long axis_text_b               /* +84: hsl.s paint_axis's title and hint (pmext.s; dev12, room in section 7) */
+ .long col_paint_b               /* +88: hsl.s col_paint, the left column's paint (pmext.s; dev12, "*" marks) */
+ .long def_more_b                /* +92: films.s def_hook's tail (pmext.s; dev12, the carousel's Reset hint) */
+ .long gpu_mode                  /* +96: gpu.s gv_mode (item 111, the mode row, after OM's handler; dev13 film roll) */
 
 /* ---- Colour wheel and tone curve graphics (section 5, armed only) ----
  * OM-3 draws both through its GPU layer: the page controller sends
@@ -73,6 +80,11 @@ gfx_wheel:
  mov sp,a1
  add 4,a1
  call gfx_save,[],4
+ call gpu_alone,[],4              /* GPU.ON '2': the camera's graphics engine draws the wheel (gpu.s) */
+ cmp 2,d0
+ beq gw_done
+ cmp 8,d0                         /* ... or Split toning (dev7) */
+ beq gw_done
  clr d2
 gw_loop:
  mov d2,d0
@@ -156,13 +168,67 @@ gw_head:
  cmp 12,d2
  bcs gw_loop
 gw_done:
- call hsl_bar,[d2,d3,a2,a3],48     /* the H / S / L bar under the wheel (hslbar.s) */
+ call gpu_status,[d2,d3,a2,a3],88 /* the GPU path's status line, GPU.TXT 1 only (gpu.s) */
+ call hsl_bar,[d2,d3,a2,a3],72     /* the H / S / L or Split toning strip under the wheel (hslbar.s) */
  call cp_stars,[d2,d3,a2,a3],48    /* the column's "*" marks (stars.s) */
  mov sp,a1
  add 4,a1
  call gfx_restore,[],4
 gw_out:
  ret [d2,d3,a2,a3],48
+
+/* (from hsl.s, 2026-11-29) d0 = x, d1 = y, d2 = width, d3 = height: one filled block: a level line
+ * with a pen as tall as the block, or a plumb line with a pen as wide. call gfx_bar,[d2,d3,a2,a3],28 */
+.global gfx_bar
+gfx_bar:
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ cmp d3,d2
+ bcs gb_tall
+ mov 1,d0
+ mov d3,d1
+ mov a2,a0
+ call pen_size,[d2,d3],8
+ mov d3,d1
+ lsr 1,d1
+ mov (8,sp),d0
+ add d0,d1
+ mov d1,(8,sp)                   /* the pen is centred on the line */
+ mov (4,sp),d0
+ mov a2,a0
+ call move_to,[],4
+ mov (4,sp),d0
+ add d2,d0
+ add -1,d0
+ mov (8,sp),d1
+ bra gb_line
+gb_tall:                         /* taller than wide: a plumb line, pen as wide */
+ mov d2,d0
+ mov 1,d1
+ mov a2,a0
+ call pen_size,[d2,d3],8
+ mov d2,d0
+ lsr 1,d0
+ mov (4,sp),d1
+ add d1,d0
+ mov d0,(4,sp)
+ mov (8,sp),d1
+ mov a2,a0
+ call move_to,[],4
+ mov (4,sp),d0
+ mov (8,sp),d1
+ add d3,d1
+ add -1,d1
+gb_line:
+ mov a2,a0
+ call line_to,[d2,d3,a2,a3],32
+ ret [d2,d3,a2,a3],28
+
+/* palette indices: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue,
+ * Blue-cyan, Cyan, Green-cyan, Green, Yellow-green */
+.global gtab_col
+gtab_col:
+ .byte 123,92,16,122,89,88,87,105,107,86,22,116
 
 /* d0 = step (-7..7), d1 = size, d2 = sector 0..11 (clockwise from the top):
  * a square centred on the spoke. sin(30 i) * 64; cos i = sin(i + 3).
@@ -245,63 +311,19 @@ gfx_tone:
  call wb_on_row,[],4               /* the WB row: the shift's preview in place of the curve (wbprev.s) */
  cmp 0,d0
  beq gt_curve
- call wb_preview,[d2,d3,a2,a3],40
+ call wb_preview,[d2,d3,a2,a3],48
  bra gt_done
 gt_curve:
- mov 111,d0
- call stock_get,[],4
- sub 54,d0
- cmp 6,d0
- bcc gt_done
- clr d1
- mov d1,(44,sp)
- mov d1,(48,sp)
- cmp 3,d0
- bcc gt_mono
- mov d0,(4,sp)
- mov bw_ids,a0
- add d0,a0
- add d0,a0
- movhu (a0),d0
- call stock_get,[],4
- mov d0,(44,sp)
- mov (4,sp),d0
- mov bw_ids+6,a0
- add d0,a0
- add d0,a0
- movhu (a0),d0
- call stock_get,[],4
- mov d0,(48,sp)
- mov (4,sp),d0
-gt_mono:
- mov d0,d2
- add d0,d0
- add d0,d2
- add 976,d2
- cmp 976+9,d2
- bcs gt_ids
- add 36,d2
-gt_ids:
- mov 2,d3
-gt_read:
- mov d2,d0
- call stock_get,[],4
- cmp -7,d0
- bge gt_lo
- mov -7,d0
-gt_lo:
- cmp 7,d0
- ble gt_hi
- mov 7,d0
-gt_hi:
- mov d3,d1
- asl2 d1
- mov sp,a0
- add d1,a0
- mov d0,(8,a0)
- inc d2
- add -1,d3
- bge gt_read
+ mov sp,a0                       /* the values at (8..52,sp), as gfx_curve reads them */
+ add 8,a0
+ call tone_vals,[d2,d3,a2,a3],24
+ cmp 0,d0
+ beq gt_done
+ call gpu_alone,[],4              /* GPU.ON '2': the camera's graphics engine draws the curve (gpu.s) */
+ cmp 4,d0
+ beq gt_done
+ cmp 6,d0                         /* ... or Color Mix */
+ beq gt_done
  mov sp,a0                       /* the RGB row: the channel's points (rgb_ui.s) */
  call rgb_gvals,[d2,d3,a2,a3],40
  /* the box with a grid at the quarters */
@@ -383,11 +405,80 @@ gt_done:
  call rgb_text,[d2,d3,a2,a3],48     /* tone_text, and the RGB / Mix rows' text (rgb_ui.s) */
  ret [d2,d3,a2,a3],72
 
+/* a0 = a buffer: the tone values as gfx_curve reads them (the three tone cells at +0, +4, +8, in gt_read's order;
+ * Black at +36, White at +40, 0 on a Monochrome Profile), each -7..+7; nothing else in it is written (gfx_tone keeps
+ * its pen at +12..+31) -> d0 = 1, or d0 = 0 when the mode
+ * is no Color / Monochrome Profile (111 = 54..59). Shared by gfx_tone and gpu.s gpu_tone (2026-11-29).
+ * call tone_vals,[d2,d3,a2,a3],24 */
+.global tone_vals
+tone_vals:
+ mov a0,a3
+ mov 111,d0
+ call stock_get,[],4
+ sub 54,d0
+ cmp 6,d0
+ bcc tvl_none
+ clr d1
+ mov d1,(36,a3)
+ mov d1,(40,a3)
+ cmp 3,d0
+ bcc tvl_mono
+ mov d0,(4,sp)
+ mov bw_ids,a0
+ add d0,a0
+ add d0,a0
+ movhu (a0),d0
+ call stock_get,[],4
+ mov d0,(36,a3)
+ mov (4,sp),d0
+ mov bw_ids+6,a0
+ add d0,a0
+ add d0,a0
+ movhu (a0),d0
+ call stock_get,[],4
+ mov d0,(40,a3)
+ mov (4,sp),d0
+tvl_mono:
+ mov d0,d2
+ add d0,d0
+ add d0,d2
+ add 976,d2
+ cmp 976+9,d2
+ bcs tvl_ids
+ add 36,d2
+tvl_ids:
+ mov 2,d3
+tvl_read:
+ mov d2,d0
+ call stock_get,[],4
+ cmp -7,d0
+ bge tvl_lo
+ mov -7,d0
+tvl_lo:
+ cmp 7,d0
+ ble tvl_hi
+ mov 7,d0
+tvl_hi:
+ mov d3,d1
+ asl2 d1
+ mov a3,a0
+ add d1,a0
+ mov d0,(a0)
+ inc d2
+ add -1,d3
+ bge tvl_read
+ mov 1,d0
+ ret [d2,d3,a2,a3],24
+tvl_none:
+ clr d0
+ ret [d2,d3,a2,a3],24
+
 /* d0 = column 0..48, a3 = the three values, Black at (36,a3), White at
  * (40,a3) -> d0 = height of the curve there (0..192): 4 per column plus
  * value * bump / 8, plus Black * (24 - column) or White * (column - 24)
  * times 21/128 (4 px per step at the ends). Frame: (4,sp) index.
  * call gfx_curve,[d2,d3],16 */
+.global gfx_curve
 gfx_curve:
  mov d0,d2
  clr d3

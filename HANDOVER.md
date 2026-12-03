@@ -78,20 +78,23 @@
 - **Card block:** the page graphics (about 1 KB) moved to `CADUCEUS.BIN`, loaded into the unused DRAM gap past
   resource record 0 (`0xa3700000`, OMKit's camera-tested arena) and checked against the build.
   `patch.py` / `mkrelease.py` ship it. [Note](research/OM5II-CARD-BLOCK-2026-11-27.md).
-- **Tests:** `tests/run_boot_arm.py` 11/11, page graphics 11/11, mono filter pass (OM-Emu).
 
 ## OM-3 parity (branch `ccr-5dce7df2-ncxvfm`, from `ccr-6992778b-4fybdu`; 2026-11-28/29, emulator only)
 
 Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMAP.md). Nothing here is camera-tested.
 
-- **Phase 1:** GPU wheel research says go, as a switchable probe g1 behind `OM5MOD/GPU.ON`; not built, waits for the
-  owner. [Note](research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md).
+- **Phase 1, GPU probe g1 (built 2026-11-29, branch `claude/cool-cray-xzbn1p`, emulator only):** OMKit's Color/Vivid
+  wheel and a tone curve (tone row; the CPU curve's own shape) drawn by the camera's graphics engine, only with `OM5MOD/GPU.ON` on the card (`1`: under the CPU wheel, with
+  calibration marks; `2`: the GPU drawing alone). Static hooks: item words 5374 / 5375 / 5029 and the C3D entry
+  `0x60ccf4f7` (`gpu.s`: section 5 and section 2's tail; room from moving `gfx_bar` / `gtab_col` to the block).
+  Renderer: OMKit's C, compiled with GCC 13.3.0 and committed as `cardblock/gpu_wheel.s` (`tools/mkgpuwheel.py --check`). `run_gpu_wheel` 23/23: the GUI
+  orders the drawing; an OpenVG stand-in bench checks the picture; Split toning turns it off. CPU 1 and the GPU are
+  camera-only. [Note and camera checklist](research/OM5II-GPU-PROBE-G1-2026-11-29.md).
 - **Phase 2 (done):** wheel keys as v0.41 (`run_wheel_keys`); **H / S / L bar** under the wheel and the tone page's
   **five values in one top line** (Bl Sh Mid Hi Wh, OM's groups moved, the two off-page values drawn with OM's own
   pictures and grey palette map) ([note](research/OM5II-TONE-TOP-LINE-2026-11-29.md)); **"*" changed marks** in the
   column (WB row too), drawn by our pages only: on the mode / slider rows' OM pages they are missing until the focus
-  returns. A column paint wrapper needs flash room there is none of, or a run-time store into the image's vtable
-  (OMKit's way; this project stopped such stores after the 8 Nov boot loop): **owner's decision**
+  returns. **Owner, 2026-11-29: leave it so** (no run-time store into the image)
   ([note](research/OM5II-CHANGED-MARKS-2026-11-29.md)).
 - **Phase 3 (done):** Split toning row, strength 0–10, Tone Balance, own icon and hint; Midtone cleared.
   [Note](research/OM5II-SPLIT-TONE-ROW-2026-11-28.md).
@@ -101,22 +104,21 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
   [WB row](research/OM5II-WB-COMP-ROW-2026-11-28.md).
 - **2026-11-29 work is card block only** (`hslbar.s`, `toneline.s`, `stars.s`, `wbprev.s`); the flash image is
   byte-identical to `ccr-6992778b-4fybdu`'s (`layout.ld` symbols and `.global fl_preset` only).
-- **Flash room:** none to speak of; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
+- **Flash room:** section 7 has 142 bytes since dev12 (moved strings), the other pre-arm sections 0..7; sections 3, 9 and 10 are armed-only (`run_emulator unarmed-delete`). New code
   goes to `CADUCEUS.BIN` behind pre-arm-safe stubs. The section-1 end raise would need a camera probe
   ([nsud notes](research/OM5II-NSUD-NOTES-ROOM-GOTCHAS-2026-11-28.md)).
-- **Open:** column-wrapper decision (above); GPU probe g1 (owner); look compatibility (#4) needs the
-  owner's go-ahead for PRs / issues on caduceus-ep7; then the camera build for the whole parity set.
-- **Validation of `b247786` (emulator only):** strict build image-identical to the baseline; 65 host tests OK
-  (4 skipped: OM-3 checkout, stock paths); 16 emulator runners pass (changed marks 3/3, WB row 12/12, page
-  graphics 26/26, tone icons 27/27, wheel keys, RGB, Mix, Sharpness, B&W tint, profile rows / icons, mono filter,
-  look defaults, boot arm, emulator) except the pre-existing `run_ui_activity` `idle` (fails on `main` too: the
-  screen stays open past 17.5 s). Later WB "*" (`stars.s` only): changed marks 5/5 and the page runners re-run.
+- **Open:** look compatibility (#4): the owner says wait. Camera test of the whole parity set (GPU probe included)
+  once the features are finished.
+- **Validation of `5792bf6` (emulator only, 2026-11-29):** `check.py full` passed (71 host tests, 3 skips: two need the
+  OM-3 checkout, one E144 paths; strict build; emulator suite; build audit); static rules pass; dedicated
+  runners pass (GPU 23/23, page graphics 26/26, WB row 12/12, changed marks 5/5, tone icons 27/27, wheel keys, RGB,
+  Mix, Sharpness, B&W tint, profile rows / icons, mono filter, look defaults, boot arm) except the pre-existing
+  `run_ui_activity` `idle` (fails on `main` too).
 
 ## Look defaults (merged, PR #14; emulator only)
 
 - Hold OK returns a look slot's values to the look, and the Reset OK Hold hint follows the look
-  ([note](research/OM5II-LOOK-DEFAULTS-2026-11-27.md)). GPU wheel: keep CPU drawing
-  ([note](research/OM5II-C3D-GPU-WHEEL-2026-11-27.md)). More room: [options](research/OM5II-CARD-CODE-OPTIONS-2026-11-27.md).
+  ([note](research/OM5II-LOOK-DEFAULTS-2026-11-27.md)). More room: [options](research/OM5II-CARD-CODE-OPTIONS-2026-11-27.md).
 
 ## Current priorities (owner, 2026-11-20)
 
@@ -124,11 +126,62 @@ Roadmap and status per item: [docs/OM3-PARITY-ROADMAP.md](docs/OM3-PARITY-ROADMA
    section 8 before checking readiness. The candidate keeps the unarmed gamma path in section 2 and the tone-view
    gate in section 7. The cause of the physical reset remains unconfirmed.
    [Comparison and boot evidence](research/OM5II-DEV0565-CAMERA-2026-11-20.md#startup-comparison-and-wheel-fix-2026-11-20-emulator-only).
-2. Wheel keys: superseded 2026-11-28 by the OM-3 v0.41 key map (see above).
-3. Colour grain is shelved. The separate split-tone row is abandoned. Keep this work on
+2. Colour grain is shelved. The separate split-tone row is abandoned. Keep this work on
    `claude/wizardly-feynman-wejd65`. Main is the alpha12 donor for the original OM-5.
 
 ## Next camera checks
+
+- **v0.3.0-dev1 on the camera, 2026-11-29 (owner):** stage 1 (no `GPU.ON`) success, no boot loop; stage 2: no GPU
+  drawing until the switch became `OM5MOD/GPU.TXT` (dev2's line: `GPU.ON` not opened). **dev3: the GPU wheel and curve
+  draw on the camera** (17/17 frames), at x 420..676, y 112..368; issues (up from Split toning, Color Creator's labels,
+  size) fixed in dev4 (card block only, emulator-checked). [Report](research/OM5II-V030DEV1-CAMERA-2026-11-29.md).
+- Continue from [docs/NEXT-SESSION-2026-11-29.md](docs/NEXT-SESSION-2026-11-29.md).
+- **dev6..dev9 (card file swaps, package `14bc6041…cbef`; not camera-tested):** dev6 RGB curves + Color Mix on the
+  GPU, dev7 Split toning on the GPU, dev8 colour-cell H / S / L strip + Split toning strip, dev9 WB Compensation grid on
+  the GPU (every Color Profile row with a graphic). dev9's `CADUCEUS.BIN` `d0bdf822…d50c` holds them all;
+  `run_gpu_wheel` 55/55, page graphics 26/26, RGB / Mix / WB rows pass.
+  [Note](research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md), releases/v0.3.0-dev6..dev9.
+- **Camera, 2026-12-02 (owner): dev9 and dev10 boot and work**, every GPU drawing present. dev10 flashed briefly
+  Color Mix → Shading and WB → Contrast (the GUI ending the Color Creator background); `GPU.TXT` 1 overlapped the
+  CPU drawings; raising the EVF on the Color Profile pages drops to the shooting screen (stock behaviour unknown).
+  [Note](research/OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md).
+- **Camera, 2026-12-02 (owner, dev11):** only the flash back to the carousel is left (accepted). Asked for: consistent
+  "*" marks (the carousel too), a whole-profile Hold OK reset on the carousel, OM's own WB grid in OM's place, MENU in
+  the grid back to the WB row, names for the rows.
+- **dev14 (card block only; not camera-tested; from dev13):** owner, 2026-12-03: no `GPU.TXT` means the GPU
+  drawings are **on** (`gpu_init` diag 0x22); `GPU.TXT` is debug only (`0` off, `1` diagnostic CPU overlap, other
+  values on). Same firmware package as dev13 (`bebe5651…c7a8`); only `OM5MOD/CADUCEUS.BIN` changes (re-cut `c275b79b…4af1`: Hold OK to the look in OM's WB grid and on
+  Shading / Sharpness / Contrast; no false tone / profile "*" on the RGB row (P+9 no-alias flag); targeted OM-Emu sessions only, runners deferred by the owner to the next round).
+  `run_gpu_wheel` 65/65 (new `default-on`); test cards that read CPU frames now carry `GPU.TXT` 0. To become
+  v0.3.0-alpha1 once camera-checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
+- **dev13 (a reflash; not camera-tested; branch `ccr-72c5bab3-viko4n`, from dev12):** owner, 2026-12-03: looks on
+  **INFO** instead of the trash button (trash hook removed, stock again), and a **film roll** on the Color Profile
+  carousel: a cassette in the look's colour with its number, the film with the look's name, "[INFO] Next look"
+  (GPU, modes 13 / 14; item 111's branch word → `gv_mode` in section 7, room from the trash hook). With looks loaded
+  the mode row keeps the Color Creator background on (the carousel flash should be gone coming up from the wheel).
+  `check.py full` passed 2026-12-03 (75 tests, 3 skips; strict build; emulator; audit); `run_gpu_wheel` 64/64;
+  other runners pass except the pre-existing `run_ui_activity` `idle`. To be released as v0.3.0-alpha1 instead of dev12's duplicate on `claude/v0.3.0-alpha1` once camera-checked.
+  [Note](research/OM5II-DEV13-FILM-ROLL-2026-12-03.md), [releases/v0.3.0-dev13](releases/v0.3.0-dev13/README.md).
+- **dev12 (a reflash; not camera-tested):** room in sections 7 / 2b (the colour page's title strings and `hl_reset`
+  moved), then `col_paint` (the column's paint method: "*" on every repaint), `def_hook`'s tail (the carousel's
+  Reset hint sees our rows), `row_match` (the WB return). Card block: `cp_reset` on OK held on the carousel, OM's WB
+  grid pictures at OM's places (GPU blank on that row), page titles, a Mix / WB "*" fix. Section 7 has 142 bytes
+  free. [Note](research/OM5II-DEV12-PROFILE-UI-2026-12-02.md), [releases/v0.3.0-dev12](releases/v0.3.0-dev12/README.md).
+  Package `8e02e5d5…ebed`; `check.py full` passed 2026-12-03. After MENU from the grid, the GPU is not re-published
+  until the focus moves (mode 0; the CPU grid shows). Open: OM's own carousel reset after ours (not modelled).
+- **dev11 (card files only, package as dev10; not camera-tested):** the release writes `GPU.TXT` = `2`; the status
+  line only with `1`; `gpu_keep` (from `sharp_knob_b`) keeps the background on the Shading / Sharpness / Contrast
+  rows (blank mode 11 / 12). The mode row still ends it (no hook, no flash room). `run_gpu_wheel` 60/60;
+  `check.py full` passed (75 tests, 3 skips).
+  [releases/v0.3.0-dev11](releases/v0.3.0-dev11/README.md).
+- **dev10 (a reflash; resources only; boots, owner 2026-12-02):** graphic column icons for Split toning, RGB curves and
+  Color Mix (`tools/mkcolicons.py`, swapped in place at the same packed size: record 0 has 3 bytes of room). Package
+  `70f754df…15c6`, card block as dev9. `check.py full` passed (75 tests, 3 skips), page graphics 26/26, profile icons.
+  [releases/v0.3.0-dev10](releases/v0.3.0-dev10/README.md). `patch.py` with no `--release` now skips `-dev`
+  candidates (default v0.2.0-alpha1 again).
+- **Candidate v0.3.0-dev1 (OM-3 parity set + GPU probe):** package
+  `14bc6041…cbef`, `CADUCEUS.BIN` `7b3d2588…707a`. Stages (without `GPU.ON`, then `1` with photos, then `2`) and
+  checksums: [releases/v0.3.0-dev1](releases/v0.3.0-dev1/README.md). Everything since alpha1 is untested on a camera.
 
 - **E148 1.1 alpha1 `c3bc45c`, owner reports overall success**. Verify the SHA-256 of **the file on the card** before flashing:
   `2b3fd53ce24433edb662036a29e1f4ea3988c61f9a15d681f0998ebe7b4a21e6`.

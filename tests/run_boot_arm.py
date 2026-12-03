@@ -33,7 +33,7 @@ CASES = [
     ('bg-block-other-build', True, True, 'wait:4000', dict(armed=True, films=1, block=2, table=False), 'other-build'),
     ('bg-block-bad-crc', True, True, 'wait:4000', dict(armed=True, films=1, block=2, table=False), 'bad-crc'),
     ('halfpress-block', False, True, 's1', dict(armed=True, pend=0, block=1, table=True)),
-    ('bg-look-without-halfpress', True, True, 'wait:4000 ' + CP1 + 'delete', dict(armed=True, pend=1, films=1, slot0=0)),
+    ('bg-look-without-halfpress', True, True, 'wait:4000 ' + CP1 + 'info', dict(armed=True, pend=1, films=1, slot0=0)),
     ('bg-then-halfpress', True, True, 'wait:4000 s1', dict(armed=True, pend=0, films=1)),
     # No card: armed, LOOKS.BIN not tried (the task waits 10 s for a medium, then leaves it to the half-press)
     ('bg-no-card', True, False, 'wait:12000', dict(armed=True, pend=1, films=0)),

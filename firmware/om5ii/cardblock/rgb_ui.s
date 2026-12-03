@@ -14,6 +14,7 @@ ST_P = 1541                     /* hsl.s: the refresh's profile, 3.. none (sharp
 ST_HINT = 1179                  /* hsl.s: the tone hint's text (tone_text): 1 Bl/Wh, 2 Sh/Hi; here 3..5 a colour */
 IMG_HINT = 0x3e82               /* hsl.s: the blank hint with OM's INFO key */
 
+ST_NOAL = 9                     /* P+9 (dev14, stars.s): no alias while set */
 .section .text,"ax"
 
 /* d0 = which of our tone-editor rows has the focus: 1 the RGB row (list index RGB_ROW), 2 the Mix row (MIX_ROW),
@@ -73,6 +74,9 @@ rgb_alias_b:
  cmp 0,a0
  beq ral_tone
  mov a0,a3
+ movbu (ST_NOAL,a3),d0           /* dev14: the "changed" marks and resets read the tone ids themselves (stars.s) */
+ cmp 0,d0
+ bne ral_tone
  call rgb_prof,[],4
  cmp 3,d0
  bcc ral_tone
@@ -428,6 +432,7 @@ rli_out:
  * call rgb_text,[d2,d3,a2,a3],48 */
 .global rgb_text
 rgb_text:
+ call pg_name,[d2,d3,a2,a3],24     /* the row's title, top right (v0.3.0-dev12) */
  call wb_on_row,[],4               /* the WB row: only the column's marks (wb_preview drew the page) */
  cmp 0,d0
  beq rt_go
@@ -475,6 +480,58 @@ rt_titles:
  call tx_draw,[d2,d3,a2,a3],44
 rt_out:
  ret [d2,d3,a2,a3],48
+/* The row's title at the top right, where the wheel page shows "Saturation" (hsl.s paint_axis: tx_draw, y 16, a box
+ * 199 wide, centred about x 602 in OM-Emu; here 300 wide about the same centre: "WB Compensation" is wider): "Tone Curve", "RGB Curves", "Color Mix" or "WB Compensation" on Color
+ * Profile 1..3 (owner, 2026-12-02: some rows had no name anywhere). a2 = the paint context.
+ * call pg_name,[d2,d3,a2,a3],24 */
+NAME_X = 452
+NAME_Y = 16
+NAME_W = 300
+NAME_WB_X = 466
+pg_name:
+ call rgb_prof,[],4
+ cmp 3,d0
+ bcc pn_out
+ call wb_on_row,[],4
+ cmp 0,d0
+ beq pn_rgb
+ mov name_wb1,a1                 /* OM's text call cuts a line at about 208 px: two parts */
+ mov NAME_WB_X,d0
+ mov NAME_Y,d1
+ mov 40,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ mov name_wb2,a1
+ mov NAME_WB_X+40,d0
+ mov NAME_Y,d1
+ mov 208,d2
+ call tx_draw,[d2,d3,a2,a3],44
+ bra pn_out
+pn_rgb:
+ call rgb_row,[],4
+ mov name_tone,a1
+ cmp 1,d0
+ bcs pn_draw
+ mov name_rgb,a1
+ beq pn_draw
+ mov name_mix,a1
+pn_draw:
+ mov NAME_X,d0
+ mov NAME_Y,d1
+ mov NAME_W,d2
+ call tx_draw,[d2,d3,a2,a3],44
+pn_out:
+ ret [d2,d3,a2,a3],24
+.balign 2
+name_tone:
+ .short 'T','o','n','e',' ','C','u','r','v','e',0
+name_rgb:
+ .short 'R','G','B',' ','C','u','r','v','e','s',0
+name_mix:
+ .short 'C','o','l','o','r',' ','M','i','x',0
+name_wb1:
+ .short 'W','B',0
+name_wb2:
+ .short 'C','o','m','p','e','n','s','a','t','i','o','n',0
 .balign 2
 text_str:
  .short 'S','t','r',0
@@ -520,6 +577,28 @@ rlv_d:
  * at the top left of the box. call rgb_gvals,[d2,d3,a2,a3],40 */
 .global rgb_gvals
 rgb_gvals:
+ call rgb_gpts,[d2,d3,a2,a3],40
+ cmp 0,d0
+ beq rgb_gv_out
+ mov d1,d0                       /* "Red" / "Green" / "Blue" */
+ asl 3,d0
+ add d1,d0
+ add d1,d0
+ add d1,d0
+ add d1,d0                       /* 12 bytes a name */
+ mov rgv_names,a1
+ add d0,a1
+ mov 200,d0
+ mov 108,d1
+ mov 80,d2
+ call tx_draw,[d2,d3,a2,a3],44
+rgb_gv_out:
+ ret [d2,d3,a2,a3],40
+
+/* The values part of rgb_gvals, also for gpu.s gpu_tone (2026-11-29): a0 as there (only (8), (12), (16), (44), (48)
+ * written) -> d0 = 0 not the RGB / Mix row, 1 RGB, 2 Mix; d1 = the channel 0..2. call rgb_gpts,[d2,d3,a2,a3],40 */
+.global rgb_gpts
+rgb_gpts:
  mov a0,a3
  call rgb_row,[],4
  cmp 0,d0
@@ -575,20 +654,11 @@ rgv_pt:
  cmp 5,d0
  bcs rgv_pt
 rgv_name:
- mov (4,sp),d0                   /* "Red" / "Green" / "Blue" */
- mov d0,d1
- asl 3,d0
- add d1,d0
- add d1,d0
- add d1,d0
- add d1,d0                       /* 12 bytes a name */
- mov rgv_names,a1
- add d0,a1
- mov 200,d0
- mov 108,d1
- mov 80,d2
- call tx_draw,[d2,d3,a2,a3],44
+ mov (4,sp),d1
+ mov (20,sp),d0
+ ret [d2,d3,a2,a3],40
 rgv_out:
+ clr d0
  ret [d2,d3,a2,a3],40
 rgv_slot:                       /* points 0..4 -> Black, Sh, Mid, Hi, White */
  .byte 44, 8, 12, 16, 48
@@ -741,6 +811,7 @@ ws_box:
  * bar's left end (the "-" mark dims there). Back at sharp_knob_back with a0 = (8,sp). */
 .global sharp_knob_b
 sharp_knob_b:
+ call gpu_keep,[d2,d3,a2,a3],24  /* GPU: keep the Color Creator background on this row (gpu.s; v0.3.0-dev11) */
  mov (12,sp),a0
  movhu (a0),d0
  cmp 7,d0                        /* Sharpness */

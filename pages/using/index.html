@@ -46,7 +46,7 @@ first half-press, so it is in place before the first photo.</p>
 </thead>
 <tbody>
 <tr>
-<td>Looks from <code>LOOKS.BIN</code> (trash button steps through them)</td>
+<td>Looks from <code>LOOKS.BIN</code> (<strong>INFO</strong> steps through them)</td>
 <td>Yes</td>
 <td>No</td>
 </tr>
@@ -131,7 +131,10 @@ checked on a camera.</p>
 <p><strong>Hold OK</strong> on a row resets it, as on OM's own picture modes. On a slot holding a look (v0.2.0-dev, emulator
 only) the colour wheel and tone curve go back to <strong>the look's values</strong>. OM's <strong>Reset OK Hold</strong> hint is shown only
 while a value differs from the look. This needs the look file read at this switch-on (the card with the same
-<code>LOOKS.BIN</code>); without it the reset gives 0 as before. Black and White are not part of a look and reset to 0.</p>
+<code>LOOKS.BIN</code>); without it the reset gives 0 as before. Black and White are not part of a look and reset to 0.
+Since v0.3.0-dev14 (emulator only) the same holds for the <strong>WB shift</strong> (Hold OK in OM's WB grid goes back to the
+look's A-B / G-M) and <strong>Shading, Sharpness and Contrast</strong> (OM has no reset on these sliders; Caduceus adds Hold OK,
+to the look's value or 0). Hold OK on the Picture Mode carousel resets the whole profile to its look.</p>
 </section>
 <section class="card">
 <h2 id="looks">Looks</h2>
@@ -140,9 +143,14 @@ while a value differs from the look. This needs the look file read at this switc
    it in a folder <code>OM5MOD</code> at the top of the card.</li>
 <li>Switch on. The camera reads the file about a second after the live view appears (up to ten looks). On
    v0.2.0-alpha1 and earlier, or with OK held at switch-on, it reads it at the first half-press instead.</li>
-<li><strong>Picture Mode › Color Profile 1</strong> (or 2, 3). Press the <strong>trash button</strong>: the slot takes a look. Press again:
-   the next look. After the last look it starts again at the first.</li>
+<li><strong>Picture Mode › Color Profile 1</strong> (or 2, 3). Press <strong>INFO</strong>: the slot takes a look. Press again: the next
+   look. After the last look it starts again at the first. (Up to v0.3.0-dev12 this was the trash button.)</li>
 <li>The title changes to the look's name at once and the rows show its values.</li>
+<li>With <code>CADUCEUS.BIN</code> on the card (the graphics engine is on by default since v0.3.0-dev14; a file
+   <code>OM5MOD/GPU.TXT</code> holding <code>0</code> turns it off, <code>1</code> is a diagnostic mode), the Picture Mode row also shows the
+   look as a film roll: a cassette in the look's colour with its number ("3 of 10"), the film pulled out with the
+   look's name on it, and <strong>[INFO] Next look</strong> under it. A slot with no look yet shows a grey cassette, "No look"
+   and <strong>[INFO] Load look</strong>.</li>
 </ol>
 <p>The first press on an empty slot gives look 1 on Color Profile 1, look 2 on Color Profile 2, look 3 on Color
 Profile 3.</p>
@@ -151,12 +159,13 @@ the white-balance shift (A/B, G/M, on the white-balance mode you are using). A l
 shift to 0, so it never keeps the shift of the look before it.</p>
 <p><strong>The look is now the slot's own settings.</strong> It is saved with the camera's settings, it is there after switching
 off, with another card or with no card, and it goes with a custom mode (C1–C4) you save. You can change any of its
-values on the camera. The card is needed again only to choose another look.</p>
+values on the camera. The looks themselves are read into the camera's memory at switch-on, so the card has to be
+in at switch-on to choose another look; after that INFO works without it until you switch off.</p>
 <p>Things to know:</p>
 <ul>
-<li><strong>The trash button steps the look only on the Picture Mode row</strong> (the strip of picture modes). A step
-  <strong>overwrites the slot's values</strong>, including changes you made. In the colour wheel the trash button switches
-  Saturation / Hue / Lightness; on the tone, Shading, Sharpness and Contrast rows it does nothing.</li>
+<li><strong>INFO steps the look only on the Picture Mode row</strong> (the strip of picture modes). A step <strong>overwrites the
+  slot's values</strong>, including changes you made. On the other rows INFO keeps its own job (the colour wheel's
+  Hue / Saturation / Lightness, the tone page's groups, and so on). The trash button does nothing on this screen.</li>
 <li>If you go down to the other rows and come back up, a slot holding a look keeps the look's name as the title. An
   empty Color Profile slot reads "Picture Mode" instead of its own name until you move along the strip.</li>
 <li>On the super control panel the look's name is the top line while the Picture Mode cell is highlighted.</li>

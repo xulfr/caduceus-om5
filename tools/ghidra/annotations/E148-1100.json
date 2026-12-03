@@ -1,5 +1,69 @@
 {
  "schema": "om5-ghidra-annotations/1",
  "target": "E148-1100",
- "entries": []
+ "entries": [
+  {
+   "address": "0x60ccf0f8",
+   "kind": "label",
+   "name": "c3d_egl_swap_buffers",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60ccf4f7",
+   "kind": "label",
+   "name": "c3d_cc_render_entry",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60ccf4f7",
+   "kind": "plate",
+   "text": "Color Creator renderer entry (C3D_MAIN, CPU 1): mov a0,a2; mov 0x60f580a8,a1; OMKit and Caduceus gpu.s hook here",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60e49e1f",
+   "kind": "label",
+   "name": "pm_item_5029_stub",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60e49e31",
+   "kind": "label",
+   "name": "pm_item_5374_stub",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60e49e4a",
+   "kind": "label",
+   "name": "pm_item_dispatch_end",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60e4ac9b",
+   "kind": "label",
+   "name": "pm_item_5374_handler",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x611b79a8",
+   "kind": "label",
+   "name": "pm_item_redraw_table",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x611b79a8",
+   "kind": "plate",
+   "text": "Picture Mode item redraw table: 32 x {u32 item - 6, u32 branch}; branch words 5374 at 0x611b7a6c, 5029 at 0x611b7aa4",
+   "added": "2026-11-29",
+   "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  }
+ ]
 }

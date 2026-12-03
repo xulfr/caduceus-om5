@@ -14,7 +14,7 @@ first half-press, so it is in place before the first photo.
 
 | | Color Profile 1–3 | Monochrome Profile 1–3 |
 |---|---|---|
-| Looks from `LOOKS.BIN` (trash button steps through them) | Yes | No |
+| Looks from `LOOKS.BIN` (**INFO** steps through them) | Yes | No |
 | Hue, Saturation, Lightness for 12 colours | Yes | No |
 | Tone curve (Shadows, Midtones, Highlights) | Yes | Yes |
 | Sharpness, Contrast, Shading | Yes | Yes |
@@ -58,6 +58,9 @@ checked on a camera.
 only) the colour wheel and tone curve go back to **the look's values**. OM's **Reset OK Hold** hint is shown only
 while a value differs from the look. This needs the look file read at this switch-on (the card with the same
 `LOOKS.BIN`); without it the reset gives 0 as before. Black and White are not part of a look and reset to 0.
+Since v0.3.0-dev14 (emulator only) the same holds for the **WB shift** (Hold OK in OM's WB grid goes back to the
+look's A-B / G-M) and **Shading, Sharpness and Contrast** (OM has no reset on these sliders; Caduceus adds Hold OK,
+to the look's value or 0). Hold OK on the Picture Mode carousel resets the whole profile to its look.
 
 ## Looks
 
@@ -65,9 +68,14 @@ while a value differs from the look. This needs the look file read at this switc
    it in a folder `OM5MOD` at the top of the card.
 2. Switch on. The camera reads the file about a second after the live view appears (up to ten looks). On
    v0.2.0-alpha1 and earlier, or with OK held at switch-on, it reads it at the first half-press instead.
-3. **Picture Mode › Color Profile 1** (or 2, 3). Press the **trash button**: the slot takes a look. Press again:
-   the next look. After the last look it starts again at the first.
+3. **Picture Mode › Color Profile 1** (or 2, 3). Press **INFO**: the slot takes a look. Press again: the next
+   look. After the last look it starts again at the first. (Up to v0.3.0-dev12 this was the trash button.)
 4. The title changes to the look's name at once and the rows show its values.
+5. With `CADUCEUS.BIN` on the card (the graphics engine is on by default since v0.3.0-dev14; a file
+   `OM5MOD/GPU.TXT` holding `0` turns it off, `1` is a diagnostic mode), the Picture Mode row also shows the
+   look as a film roll: a cassette in the look's colour with its number ("3 of 10"), the film pulled out with the
+   look's name on it, and **[INFO] Next look** under it. A slot with no look yet shows a grey cassette, "No look"
+   and **[INFO] Load look**.
 
 The first press on an empty slot gives look 1 on Color Profile 1, look 2 on Color Profile 2, look 3 on Color
 Profile 3.
@@ -78,13 +86,14 @@ shift to 0, so it never keeps the shift of the look before it.
 
 **The look is now the slot's own settings.** It is saved with the camera's settings, it is there after switching
 off, with another card or with no card, and it goes with a custom mode (C1–C4) you save. You can change any of its
-values on the camera. The card is needed again only to choose another look.
+values on the camera. The looks themselves are read into the camera's memory at switch-on, so the card has to be
+in at switch-on to choose another look; after that INFO works without it until you switch off.
 
 Things to know:
 
-- **The trash button steps the look only on the Picture Mode row** (the strip of picture modes). A step
-  **overwrites the slot's values**, including changes you made. In the colour wheel the trash button switches
-  Saturation / Hue / Lightness; on the tone, Shading, Sharpness and Contrast rows it does nothing.
+- **INFO steps the look only on the Picture Mode row** (the strip of picture modes). A step **overwrites the
+  slot's values**, including changes you made. On the other rows INFO keeps its own job (the colour wheel's
+  Hue / Saturation / Lightness, the tone page's groups, and so on). The trash button does nothing on this screen.
 - If you go down to the other rows and come back up, a slot holding a look keeps the look's name as the title. An
   empty Color Profile slot reads "Picture Mode" instead of its own name until you move along the strip.
 - On the super control panel the look's name is the top line while the Picture Mode cell is highlighted.

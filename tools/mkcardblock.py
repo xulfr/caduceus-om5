@@ -11,6 +11,7 @@ symbols (BUILD/assembly/hsl/patch.elf). boot.s (cb_load) reads it at the first c
 A block made for another build therefore fails its checks and is not run. Writes nothing but OUT."""
 import argparse
 import json
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -51,6 +52,17 @@ def code_ranges():
             if r['name'] in names and 'address' in r]
 
 
+def absolute_targets(source):
+    """Calls, jumps and branches in a block source to a symbol the file sets with `=` to a main-image address. GAS
+    assembles such a call's displacement as the address itself (no PC-relative fix-up), so the block would jump
+    to garbage; found on the OM-Emu bench of the GPU wheel (2026-11-29). Firmware entries come from layout.ld."""
+    text = source.read_text()
+    equates = {m.group(1) for m in re.finditer(r'^\s*(\w+)\s*=\s*(0x[0-9a-fA-F]+)', text, re.M)
+               if BASE <= int(m.group(2), 16) < 0x617e1020}
+    return [f'{source.name}:{n}: {line.strip()}' for n, line in enumerate(text.splitlines(), 1)
+            if (m := re.match(r'\s*(?:call|calls|jmp|b[a-z]+|l[a-z]+)\s+(\w+)', line)) and m.group(1) in equates]
+
+
 def build(build_dir, out):
     elf = build_dir / 'assembly/hsl/patch.elf'
     image = (build_dir / 'decoded/0100.bin').read_bytes()
@@ -60,6 +72,9 @@ def build(build_dir, out):
         tmp = Path(tmp)
         objects = []
         for source in sorted(SRC.glob('*.s')):
+            bad = absolute_targets(source)
+            if bad:
+                sys.exit('a call / jump to an `=` firmware address (give it in layout.ld): ' + '; '.join(bad[:8]))
             obj = tmp / (source.stem + '.o')
             subprocess.run([tool('as'), '-o', str(obj), str(source)], check=True)
             objects.append(obj)
@@ -99,7 +114,8 @@ def build(build_dir, out):
     if len(data) > MAX:
         sys.exit(f'{len(data)} bytes; boot.s reads at most {MAX}')
     out.write_bytes(data)
-    return dict(bytes=len(data), body=len(body), checks=[(hex(a), n) for a, _, n in checks])
+    return dict(bytes=len(data), body=len(body), checks=[(hex(a), n) for a, _, n in checks],
+                symbols={k: v[0] for k, v in own.items()})
 
 
 def main():

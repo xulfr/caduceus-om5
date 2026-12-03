@@ -27,7 +27,14 @@ def unpack_bitmap(data, start, max_width=180):
     raise ValueError('Truncated OSD bitmap')
 
 
-def pack_bitmap(rows):
+def packed_size(tokens):
+    """Bytes of a format-11 body of this many 12-bit tokens (five to a 64-bit word, the last word cut short)."""
+    return 8 * (tokens // 5) + ((12 * (tokens % 5) + 7) // 8 if tokens % 5 else 0)
+
+
+def pack_bitmap(rows, size=None):
+    """size: pad the encoded length to exactly this many bytes by splitting runs into more tokens (the same
+    pixels), so new artwork can take an earlier sprite's place without moving anything after it."""
     width, height = len(rows[0]), len(rows)
     if any(len(row) != width for row in rows):
         raise ValueError('Inconsistent bitmap width')
@@ -41,6 +48,20 @@ def pack_bitmap(rows):
                 run += 1
             tokens.append((value << 4) | (run - 1))
             x += run
+    if size is not None:
+        if size < 4:
+            raise ValueError('Invalid padded size')
+        want = next((t for t in range(len(tokens), width * height + 1) if packed_size(t) == size - 4), None)
+        if want is None:
+            raise ValueError(f'Bitmap cannot be padded to {size} bytes')
+        i = 0
+        while len(tokens) < want:           # split the next run of two or more pixels in two
+            while i < len(tokens) and tokens[i] & 15 == 0:
+                i += 1
+            if i == len(tokens):
+                raise ValueError('No run left to split')
+            value, run = tokens[i] >> 4, (tokens[i] & 15) + 1
+            tokens[i:i + 1] = [(value << 4), (value << 4) | (run - 2)]
     for i in range(0, len(tokens), 5):
         group = tokens[i:i + 5]
         word = sum(token << (12 * j) for j, token in enumerate(group))
@@ -99,14 +120,31 @@ def compose_glyphs(spec, source_rows):
     return [bytes(row) for row in canvas]
 
 
+ART_VALUES = {'.': 0, 'o': 7, '#': 10, '+': 11, '-': 12}
+
+
+def art_rows(art):
+    """A sprite drawn as text (tools/mkcolicons.py): one string a row, '.' clear, 'o' OM's dark outline (7), '#' white
+    (10), '+' / '-' its anti-aliased edge (11 / 12), the only values OM's own column icons use."""
+    if not art or not 1 <= len(art[0]) <= 180 or len(art) > 60 or any(len(row) != len(art[0]) for row in art):
+        raise ValueError('Invalid art canvas')
+    if any(c not in ART_VALUES for row in art for c in row):
+        raise ValueError('Art uses a character other than . o # + -')
+    return [bytes(ART_VALUES[c] for c in row) for row in art]
+
+
 def append_icons(atlas, load, sprites, source_rows):
     """Add type-14 records whose normal and alternate draws use the same artwork."""
     pointers = {}
     for sprite in sprites:
         if 'glyphs' in sprite:
-            if 'strips' in sprite:
-                raise ValueError('A sprite has strips or glyphs, not both')
+            if 'strips' in sprite or 'art' in sprite:
+                raise ValueError('A sprite has strips, glyphs or art, only one')
             sprite = dict(sprite, strips=[], rows=compose_glyphs(sprite['glyphs'], source_rows))
+        elif 'art' in sprite:
+            if 'strips' in sprite:
+                raise ValueError('A sprite has strips, glyphs or art, only one')
+            sprite = dict(sprite, strips=[], rows=art_rows(sprite['art']))
         strips = [] if 'rows' not in sprite else [sprite['rows']]
         for strip in sprite['strips']:
             rows = source_rows(int(strip['source'], 16))
@@ -127,7 +165,7 @@ def append_icons(atlas, load, sprites, source_rows):
         if len({len(rows) for rows in strips}) != 1:
             raise ValueError('Bitmap strips must have equal heights')
         rows = [bytearray().join(parts) for parts in zip(*strips)]
-        pixels = pack_bitmap(rows)
+        pixels = pack_bitmap(rows, sprite.get('size'))
         atlas.extend(bytes(-len(atlas) % 4))
         pointer = load + len(atlas)
         atlas.extend(struct.pack('<6H3I', 14, len(rows[0]), len(rows), 8, 0, 0,

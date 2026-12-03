@@ -39,12 +39,8 @@ ST_MAGIC = 60                   /* P+60: 'CADU' once the block is initialised */
 ST_MAGIC_VALUE = 0x55444143
 .section .arm_hook,"ax"
  jmp arm_hook
-/* The colour-direct screen forwards its native Delete command (0x9016) to the
- * focused widget, as it already does for INFO. On the colour wheel INFO steps
- * the axis (OM-3 v0.41 order) and Delete does nothing (stock drops it); on the
- * mode strip Delete steps the slot's look (films.s fl_delete). */
-.section .delete_pointer,"a"
- .long hsl_delete_action
+/* The mode strip's INFO steps a Color Profile slot's look (films.s fl_delete; v0.3.0-dev13, before that the trash
+ * button did). Stock INFO does nothing there (OM-Emu, dev12). The trash button is stock again on this screen. */
 .section .label_hook,"ax"
  jmp label_get
  .fill 5,1,0xcb
@@ -91,6 +87,8 @@ ST_MAGIC_VALUE = 0x55444143
  .byte CP_ROWS
 .section .row_match_hook,"ax"
  jmp row_match
+.section .col_paint_ptr,"a"
+ .long col_paint                 /* the left column's paint method (vtable 0x610c5340 + 0xa0), was 0x60d47232 */
 .section .col_icon_ptr,"a"
  .long col_icon                  /* column handler table 0x611b7b28, item 5374's slot (24) */
 .section .col_icon2_ptr,"a"
@@ -103,72 +101,11 @@ ST_MAGIC_VALUE = 0x55444143
  .long act_rev                   /* state 0x408 (the WB grid editor)'s action, was 0x60ed2557 */
 
 .section .ext7,"ax"
-/* Action-table entry of the SCP direct-setting screen for the Delete press
- * (0x9016). Stock ignores it unless setting 2163 is 1. Only in screen state
- * 0x0418 (colour/picture-mode direct page) forward it to the focused widget,
- * as the same screen already does for INFO. Elsewhere: stock. */
-hsl_delete_action:
- add -24,sp
- mov d0,(20,sp)
- mov d1,(4,sp)
- mov a0,(8,sp)
- mov a1,(12,sp)
- clr d1
- mov d1,(16,sp)
- movbu (a0),d0
- cmp 4,d0
- bne delete_restore
- movbu (1,a0),d0
- cmp 24,d0
- bne delete_restore
- mov 2163,d0
- call stock_get,[],4
- cmp 1,d0
- beq delete_restore
- mov 1,d0
- mov d0,(16,sp)
- /* Forward to the focused widget, as before. No widget consumes it now (the
-  * colour wheel's Delete is inert since the OM-3 v0.41 key map), so the axis
-  * stays and the press steps the Color Profile slot's film (films.s): nothing
-  * unless armed, on the mode strip, a film file loaded and Color Profile 1-3. */
- call st_axis,[],12
- mov d0,(16,sp)
- mov (4,sp),d1
- mov (8,sp),a0
- mov (12,sp),a1
- mov 0x9016,d0
- calls screen_forward
- mov d0,(20,sp)
- call st_axis,[],12
- mov (16,sp),d1
- cmp d1,d0
- bne delete_done
- /* Section 10 loads last. Check the published state before branching there. */
- call st_ptr,[],8
- cmp 0,a0
- beq delete_done
- call fl_delete,[d2,d3,a2,a3],44
- cmp 0,d0
- beq delete_done
- /* A film step is user activity: restart the screen's timeout (films.s) */
- call ui_film_activity,[d2,d3,a2,a3],24
-delete_done:
- mov (20,sp),d0
- add 24,sp
- rets
-delete_restore:
- mov (4,sp),d1
- mov (8,sp),a0
- mov (12,sp),a1
-delete_stock:
- mov (20,sp),d0
- add 24,sp
- jmp stock_delete_action
-
 /* Colour page container command method (vtable entry 0). Stock forwards INFO
  * to its focused child but drops 0x9016. Handle INFO only when that child is
  * the 13-child colour editor whose cursor is a colour-selection setting:
- * INFO steps Hue -> Saturation -> Lightness (OM-3 v0.41). Delete: stock. */
+ * INFO steps Hue -> Saturation -> Lightness (OM-3 v0.41). Delete: stock. On the mode strip INFO steps the
+ * look (container_info). */
 hsl_container:
  cmp 0x9014,d0
  bne container_stock
@@ -237,8 +174,33 @@ container_restore:
  beq container_info
 container_stock:
  jmp stock_container
-/* INFO: section 2 (container_info2), for space. */
+/* INFO elsewhere: on the mode strip of a Color Profile with LOOKS.BIN loaded it steps the slot's look (films.s
+ * fl_delete: armed, the mode strip, Color Profile 1-3, a bank; it checks all of that itself and writes nothing
+ * otherwise). Section 10 loads last: the published state is checked before branching there. Everything else, or
+ * before arming: section 2's container_info2 (OM's action and the activity timer), as before. Entered by a branch
+ * from the container method, a0 = the container, d0 = 0x9014, d1 / a1 the caller's. */
 container_info:
+ add -16,sp
+ mov a0,(4,sp)
+ mov a1,(8,sp)
+ mov d1,(12,sp)
+ call st_ptr,[],8
+ cmp 0,a0
+ beq cinf_stock
+ call fl_delete,[d2,d3,a2,a3],44
+ cmp 0,d0
+ beq cinf_stock
+ /* A look step is user activity: restart the screen's timeout */
+ call ui_film_activity,[d2,d3,a2,a3],24
+ mov 1,d0
+ add 16,sp
+ rets
+cinf_stock:
+ mov (4,sp),a0
+ mov (8,sp),a1
+ mov (12,sp),d1
+ mov 0x9014,d0
+ add 16,sp
  jmp container_info2
 
 /* The native value label (stock "Vivid +n", 0x60e4ad08..0x60e4ae5e) reads the
@@ -389,31 +351,13 @@ paint_hint_img:
  call label_img,[d2,a2],12
 paint_title:
  mov a2,(4,sp)
- mov a3,a2                       /* tx_draw's context */
- mov text_saturation,a1
- mov d3,d2
-label_skip:
- cmp 0,d2
- beq paint_axis_name
-label_skip_ch:
- movhu (a1),d0
- add 2,a1
- cmp 0,d0
- bne label_skip_ch
- add -1,d2
- bra label_skip
-paint_axis_name:
- mov (16,sp),d0
- mov 16,d1
- mov 199,d2
- call tx_draw,[d2,d3,a2,a3],44
- cmp 3,d3                        /* Split toning: IMG_SPLIT_HINT is the whole hint */
- bcc paint_hint
- mov text_hsl,a1                 /* the hint: "H/S/L" [INFO] */
- mov 290,d0
- mov 426,d1
- mov 68,d2
- call tx_draw,[d2,d3,a2,a3],44
+ mov a3,a2                       /* the title and the "H/S/L" hint: in the card block since dev12 (pmext.s */
+ mov (16,sp),d0                  /* axis_text_b; room in section 7) */
+ mov 84,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq paint_hint
+ calls (a1)
 paint_hint:
  call paint_strength,[d2,d3,a2,a3],24
  mov a3,a0
@@ -425,24 +369,29 @@ paint_done:
  add 20,sp
  ret [d2,d3,a2,a3],16
 
-.balign 2
-text_hsl:
- .short 'H','/','S','/','L',0
 .balign 4
 text_style:
  .long 10,15,15
  .byte 1,1
  .short 0,0,0,0,0
-text_saturation:
- .short 'S','a','t','u','r','a','t','i','o','n',0
-text_hue:
- .short 'H','u','e',0
-text_lightness:
- .short 'L','i','g','h','t','n','e','s','s',0
- .short 'S','h','a','d','o','w',' ','T','i','n','t',0
- .short 'M','i','d','t','o','n','e',' ','T','i','n','t',0
- .short 'H','i','g','h','l','i','g','h','t',' ','T','i','n','t',0
- .short 'B','a','l','a','n','c','e',0
+/* text_hsl and the axis names ("Saturation" .. "Balance") moved to the card block (pmext.s, dev12) */
+
+/* The left column's paint (dev12; entered by calls, a0 = the column, a1 = the paint context): OM's paint, then the
+ * card block's col_paint_b (pmext.s), which draws the "*" marks in Picture Mode on every repaint, the rows whose
+ * pages OM paints included. Without the block: OM's paint only. */
+col_paint:
+ movm [d2,d3,a2,a3],(sp)
+ add -8,sp
+ mov a1,a2
+ calls col_paint_stock
+ mov 88,d1
+ call cb_find,[],12
+ cmp 0,a1
+ beq cpn_out
+ mov a2,a0
+ calls (a1)
+cpn_out:
+ ret [d2,d3,a2,a3],24
 
 .section .ext6,"ax"
 read_hook:
@@ -1913,8 +1862,8 @@ cp_nd_more:
  * why) moved to OM5MOD/CADUCEUS.BIN (boot.s cb_load). Each stub keeps the frame
  * its caller built and jumps into the block's entry, or returns when no block
  * is loaded: the page then shows its labels and values without the graphic.
- * gfx_bar and gtab_col stay here: wheel_swatch uses them (and the block calls
- * gfx_bar). */
+ * gfx_bar and gtab_col moved to the block too (cardblock/gfx.s, 2026-11-29: room
+ * for gpu.s); only block code used them. */
 gfx_wheel:                       /* a0 = context. call gfx_wheel,[d2,d3,a2,a3],48 */
  clr d1
  call cb_find,[],12
@@ -1940,58 +1889,6 @@ gfx_filter:                      /* a0 = context. call gfx_filter,[d2,d3,a2,a3],
 gf_none:
  ret [d2,d3,a2,a3],44
 
-/* d0 = x, d1 = y, d2 = width, d3 = height: one filled block: a level line
- * with a pen as tall as the block, or a plumb line with a pen as wide. call gfx_bar,[d2,d3,a2,a3],28 */
-.global gfx_bar
-gfx_bar:
- mov d0,(4,sp)
- mov d1,(8,sp)
- cmp d3,d2
- bcs gb_tall
- mov 1,d0
- mov d3,d1
- mov a2,a0
- call pen_size,[d2,d3],8
- mov d3,d1
- lsr 1,d1
- mov (8,sp),d0
- add d0,d1
- mov d1,(8,sp)                   /* the pen is centred on the line */
- mov (4,sp),d0
- mov a2,a0
- call move_to,[],4
- mov (4,sp),d0
- add d2,d0
- add -1,d0
- mov (8,sp),d1
- bra gb_line
-gb_tall:                         /* taller than wide: a plumb line, pen as wide */
- mov d2,d0
- mov 1,d1
- mov a2,a0
- call pen_size,[d2,d3],8
- mov d2,d0
- lsr 1,d0
- mov (4,sp),d1
- add d1,d0
- mov d0,(4,sp)
- mov (8,sp),d1
- mov a2,a0
- call move_to,[],4
- mov (4,sp),d0
- mov (8,sp),d1
- add d3,d1
- add -1,d1
-gb_line:
- mov a2,a0
- call line_to,[d2,d3,a2,a3],32
- ret [d2,d3,a2,a3],28
-
-/* palette indices: Yellow, Orange, Orange-red, Red, Magenta, Violet, Blue,
- * Blue-cyan, Cyan, Green-cyan, Green, Yellow-green */
-.global gtab_col
-gtab_col:
- .byte 123,92,16,122,89,88,87,105,107,86,22,116
 
 .section .ext6,"ax"
 /* The tone page's view paint (vtable 0x610d6560, entry 0x610d6600, stock
@@ -3004,6 +2901,8 @@ wc_out:
  * Highlight tint on the Split toning row (tint_read / tint_write, unchanged). */
 CP_ROWS = 10
 SPLIT_ROW = 2                    /* the list index of the Split toning row */
+WB_ROW_I = 9                     /* the list index of the WB Compensation row (card block wbrow.s WB_ROW) */
+ST_WBRET = 19                    /* P+19: card block wbrow.s */
 RGB_ROW = 4                      /* the list index of the RGB curves row (the tone editor a second time) */
 MIX_ROW = 5                      /* the list index of the Color Mix row (the tone editor a third time) */
 WB_ROW = 9                       /* the list index of the WB Compensation row (the tone editor a fourth time; card block wbrow.s) */
@@ -3011,7 +2910,8 @@ WB_ROW = 9                       /* the list index of the WB Compensation row (t
 /* d0 = 1 when the Picture Mode panel's focused row is the Split toning row:
  * the panel ((scr_obj)->+4) keeps a state byte per row at +1068 + index:
  * 3 on the focused row, 4 once a dial changed it (OM-Emu, 2026-11-28).
- * call st_split,[],4 */
+ * call st_split,[],4 (also cardblock/gpu.s) */
+.global st_split
 st_split:
  mov (scr_obj),a0
  cmp 0,a0
@@ -3095,6 +2995,15 @@ pr_done:
  * row above it does. Replaces cmp d0,d2; bne 0x60e377f5; mov (16,sp),a0 at
  * 0x60e377ed (d0 remembered item, d2 this row's item, d1 its index). */
 row_match:
+ cmp WB_ROW_I,d1                 /* dev12: back from OM's WB grid editor (MENU), the WB row takes the place */
+ bne rm_item                     /* (card block wbrow.s sets P+19, wb_page clears it after the layout) */
+ mov d0,d3                       /* d3 is free here: the loop sets it again (0x60e377aa) */
+ mov ST_WBRET,d0
+ call st_getb,[],12
+ cmp 0,d0
+ bne rm_yes                      /* d0 is not read past rm_yes */
+ mov d3,d0
+rm_item:
  cmp d0,d2
  bne rm_no
  cmp SPLIT_ROW,d1

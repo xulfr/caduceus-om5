@@ -8,6 +8,8 @@
  * gfx_tone), whose context reaches the column. Rows: 0 mode, 1 wheel, 2 Split toning, 3 tone, 4 RGB, 5 Mix,
  * 6 Shading, 7 Sharpness, 8 Contrast, 9 WB (the current WB mode's shift against the look record's, wb_look). */
 .section .text,"ax"
+ST_NOAL = 9                     /* P+9 (dev14): 1 while the marks read the defaults: rgb_ui.s rgb_alias_b
+                                 * leaves the tone ids alone (fl_preset refuses aliased ids) */
 ST_TM = 1178                    /* hsl.s: the tone page's Black / White state (fl_preset refuses aliased ids) */
 MIX_TAG = 0xc5
 SR_X = 50                       /* the "*" box: x, width; y = 60 + 60 x the shown slot */
@@ -65,6 +67,8 @@ cs_page:
  mov d0,(12,sp)
  clr d0
  movbu d0,(ST_TM,a0)
+ mov 1,d0                        /* dev14: no RGB / Mix alias of the tone ids while the defaults are read */
+ movbu d0,(ST_NOAL,a0)
  /* any row 1..9 changed (for the mode row) */
  clr d0
  mov d0,(24,sp)
@@ -125,11 +129,14 @@ cs_done:
  mov (4,sp),a0
  mov (12,sp),d0
  movbu d0,(ST_TM,a0)
+ clr d0
+ movbu d0,(ST_NOAL,a0)
 cs_out:
  ret [d2,d3,a2,a3],48
 
 /* d0 = row (list index), d1 = profile p -> d0 = 1 when the row's values are not the look's (or 0).
  * Frame: (4,sp) p, (8,sp) row. call row_changed,[d2,d3,a2,a3],28 */
+.global row_changed
 row_changed:
  mov d1,(4,sp)
  mov d0,(8,sp)
@@ -265,6 +272,7 @@ rc_mix:
  bne rc_no
  and 0xffffff,d0
  bne rc_yes
+ bra rc_no                       /* dev12: an unchanged mix fell through into the WB check */
 rc_wb:                           /* the current WB mode's A-B / G-M against the look's (wb_look) */
  mov d1,d0
  call wb_look,[d2,d3,a2],24
@@ -291,6 +299,7 @@ FL_N = 65
 FL_REC0 = 152 + 32              /* FL_BANK + FL_HDR: the first record; FL_REC bytes each */
 FL_REC = 80
 FL_TAG = 0x464c
+.global wb_look
 wb_look:
  mov d0,(4,sp)
  call st_ptr,[],8

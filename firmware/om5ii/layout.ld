@@ -1,6 +1,5 @@
 /* OM-5 Mark II 1.1 (E148 build 1100) runtime addresses. */
 SECTIONS {
- .delete_pointer 0x61234464 : { *(.delete_pointer) }
  .label_hook 0x60e4ade9 : { *(.label_hook) }
  .container_pointer 0x611a0c54 : { *(.container_pointer) }
  .reset_hook 0x60e9e0f4 : { *(.reset_hook) }
@@ -48,6 +47,7 @@ SECTIONS {
  .cp_rows_ptr 0x60e376c5 : { *(.cp_rows_ptr) }
  .cp_rows_count 0x60e376ca : { *(.cp_rows_count) }
  .row_match_hook 0x60e377ed : { *(.row_match_hook) }
+ .col_paint_ptr 0x610c53e0 : { *(.col_paint_ptr) }
  .col_icon_ptr 0x611b7bec : { *(.col_icon_ptr) }
  .view_upd_ptr 0x610c1630 : { *(.view_upd_ptr) }
  .pm_act_ptr 0x61234410 : { *(.pm_act_ptr) }
@@ -60,12 +60,18 @@ SECTIONS {
  .sharp_style_hook 0x60e4b02c : { *(.sharp_style_hook) }
  .sharp_label_hook 0x60e4b09d : { *(.sharp_label_hook) }
  .sharp_knob_hook 0x60e4aa91 : { *(.sharp_knob_hook) }
+ .item_vivid_ptr 0x611b7a6c : { *(.item_vivid_ptr) }
+ .item_cc_ptr 0x611b7aa4 : { *(.item_cc_ptr) }
+ .item_mode_ptr 0x611b79f4 : { *(.item_mode_ptr) }
+ .c3d_hook 0x60ccf4f7 : { *(.c3d_hook) }
+ .item_tone_ptr 0x611b7a74 : { *(.item_tone_ptr) }
+ .ext2d 0x605af7ec : { *(.ext2d) }
 }
 screen_forward = 0x60ed5c18;
-stock_delete_action = 0x60ed6476;
 stock_container = 0x60e3ca0a;
 row_match_back = 0x60e377f2;    /* column builder: movhu d1,(94,a0), the remembered row */
 row_match_skip = 0x60e377f5;
+col_paint_stock = 0x60d47232;   /* the left column's paint method (vtable 0x610c5340 + 0xa0): a0 the column, a1 the context; calls */
 col_icon_stock = 0x60e4a3e0;    /* Picture Mode column: item 5374's row (image from the record's +28) */
 col_icon_set = 0x60e417b8;
 col_icon_tone = 0x60e4a41a;     /* Picture Mode column: item 5375's row (the tone-shape icon) */      /* column: d0 = the row's image slot, a1 = descriptor, a0 = panel */
@@ -175,6 +181,34 @@ dly_tsk = 0x60051a2b;      /* sleep d0 ms; call ...,[d2],8 */
 ext_tsk = 0x6003167e;      /* end the calling task; call ...,[a2],8 */
 key_up = 0x60130fb8;       /* d0 key code (4 = OK) -> 0 while held; call ...,[d2,d3,a2,a3],24 */
 stock_default = 0x608ef2b4; /* settings object vtable +152 (table 0x60bb6ad0): d0 id, a1 out -> d0 0; entered by calls */
+/* gpu.s: GPU probe g1 (research/OM5II-GPU-PROBE-G1-2026-11-29.md; OMKit's sites, src/platform/om5m2/fw1100/fw.ld) */
+item_vivid_fw = 0x60e4ac9b;    /* item 5374's handler, as its dispatcher stub 0x60e49e31 calls it */
+item_back = 0x60e49e4a;        /* the item dispatcher after the handlers */
+item_tone_fw = 0x60e4b018;     /* item 5375's handler, as its dispatcher stub 0x60e49e43 calls it */
+item_cc_stub = 0x60e49e1f;     /* item 5029's dispatcher stub (Color Creator) */
+item_mode_fw = 0x60e4a60d;     /* item 111's (the mode row's) handler, as its dispatcher stub 0x60e49e05 calls it */
+c3d_back = 0x60ccf4fe;         /* the Color Creator renderer past mov a0,a2; mov 0x60f580a8,a1 */
+gpu_sh_u = 0xa3710040;         /* the shared block, uncached view only (free DRAM gap past CB_BUF + CB_MAX) */
+gpu_work_u = 0xa3710100;       /* the renderer's path data */
+gpu_diag_u = 0xa37100c0;       /* gpu_init's diagnostic record (tag, step), past the shared block's 32 words */
+/* cardblock/gpu.s: the firmware's OpenVG 1.1 / EGL, the entries past their movm / add (OMKit's fw.ld) */
+vg_create_path = 0x613dab09;
+vg_clear_path = 0x613dab37;
+vg_append = 0x613dabd5;
+vg_draw_path = 0x613dacf8;
+vg_destroy_path = 0x613dab53;
+vg_create_paint = 0x613dad41;
+vg_set_color = 0x613dadc0;
+vg_set_paint = 0x613dad89;
+vg_destroy_paint = 0x613dad5a;
+vg_seti = 0x613da315;
+vg_setfv = 0x613da331;
+vg_setf = 0x613da2f9;
+vg_load_identity = 0x613da235;
+vg_clear = 0x613daad8;
+c3d_swap = 0x60ccf0f8; /* the C3D renderers' eglSwapBuffers(display, surface) */
+ASSERT(SIZEOF(.c3d_hook) == 7, "c3d_hook replaces 7 bytes")
+ASSERT(ADDR(.ext2d) + SIZEOF(.ext2d) <= 0x605af800, ".ext2d leaves section 2")
 ASSERT(ADDR(.ext7) + SIZEOF(.ext7) <= 0x612a5000, ".ext7 leaves section 7")
 ASSERT(SIZEOF(.cp_any_hook) == 7, "cp_any_hook replaces 7 bytes")
 ASSERT(SIZEOF(.bg_site) == 5, "bg_site replaces 5 bytes")

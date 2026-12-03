@@ -9,8 +9,9 @@
  *     armed): read C:\OM5MOD\LOOKS.BIN (up to 833 bytes) into the heap
  *     state block P and check it. One attempt per power-on, and only with a
  *     mounted card. Nothing is written to the settings here.
- *  2. Delete on the Picture Mode screen with the highlight on a Color
- *     Profile (GUI task, the context the camera's own editors write from):
+ *  2. INFO on the Picture Mode screen with the highlight on a Color
+ *     Profile (GUI task, the context the camera's own editors write from;
+ *     the trash button until v0.3.0-dev12; the name fl_delete stays):
  *     that slot takes the next film of the file. The values go through the
  *     camera's own UI writer, so they are saved, travel with custom modes and
  *     reach the photo exactly as values set by hand; the card is not needed
@@ -308,7 +309,7 @@ fl_crc_skip:
  not d0
  ret [d2,d3],12
 
-/* Delete on the Picture Mode screen (hsl.s hsl_delete_action, GUI task).
+/* INFO on the Picture Mode screen's mode strip (hsl.s container_info, GUI task; the trash button until dev12).
  * call fl_delete,[d2,d3,a2,a3],44. Locals: (4) p, (8) film index, (12) loop,
  * (16) name-cell base, (20) scratch. d0 = 1 when a film was written. */
 .global fl_delete
@@ -700,6 +701,14 @@ def_hook:                        /* calls: d0 = id, a0 = object, a1 = out */
  xor 1,d0
  mov d0,(a3)
 dh_ok:
+ mov 92,d1                       /* dev12: the card block's def_more_b (pmext.s): on the Picture Mode row, Tone */
+ call cb_find,[],12              /* Highlights reads as changed while a row OM's list misses is (its Reset hint) */
+ cmp 0,a1
+ beq dh_ret
+ mov d2,d0
+ mov a3,a0
+ calls (a1)
+dh_ret:
  clr d0
  ret [d2,d3,a2,a3],24
 dh_stock:
@@ -707,9 +716,11 @@ dh_stock:
  mov a2,a0
  mov a3,a1
  calls stock_default
- ret [d2,d3,a2,a3],24
+ bra dh_ok
 
-/* ui_write (hsl.s) on the Hue / Lightness axis: d2 = colour cell, d1 = the
+.section .ext7,"ax"
+/* Section 7 since dev12 (room for def_hook's tail in section 2): only ui_write_alt calls it, armed, from the GUI.
+ * ui_write (hsl.s) on the Hue / Lightness axis: d2 = colour cell, d1 = the
  * value -> d0 = the value, or during OM's reset (ST_RESET) the look's Hue /
  * Lightness of that cell, or 0. call hl_reset,[d3],8 */
 .global hl_reset
@@ -731,6 +742,8 @@ hr_keep:
  mov d3,d0
 hr_out:
  ret [d3],8
+
+.section .ext2b,"ax"
 
 /* d0 = setting id, d1 = axis for the colour cells (0 saturation, 1 hue,
  * 2 lightness) -> d1 = 1 and d0 = that value in the look the Color Profile

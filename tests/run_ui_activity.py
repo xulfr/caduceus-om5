@@ -31,7 +31,7 @@ CASES = {
     'tone-info': ('down down down', 'info', STAY),
     'tone-main-dial': ('down down down', 'main+1', STAY),
     'tone-sub-dial': ('down down down', 'sub+1', STAY),
-    'strip-film-step': ('', 'delete', STAY),
+    'strip-film-step': ('', 'info', STAY),
     'strip-dial': ('', 'main+1', STAY),
     'idle': ('down', 'wait:1', None),
 }

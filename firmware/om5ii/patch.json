@@ -12,15 +12,15 @@
       "cpu_base": "0x60021020",
       "image_transform": "olycompress",
       "stored_before_sha256": "f9c6b0bb37675a2b031ccf09292796ab5793994b8ce2053dcfd7f9fe68035cd8",
-      "stored_after_sha256": "d3d71c4243e45f65591c92e8a9fdd42e141d06514164a3bba35bf11da1fc1559",
+      "stored_after_sha256": "00e6da8a6c8c2ad85bd2524144193d1bfa878e2f7089c9a197500dd354d01122",
       "before_sha256": "7ae7d4c60990cc859c070e0ceb6cbe612f9c5b260713f2f1256e51d137851c61",
-      "after_sha256": "d22cf58f0d3bdb6cbb3e59a4346ea21e7c79378b67ec34cfd6ead97fb96e7914",
+      "after_sha256": "f56f9f808a93393191dadc96dfa2e749f390a92cadfaef85c28375ae31aae2c7",
       "repack": "split",
       "stream_length": "stock-page"
     },
     "0x101": {
       "before_sha256": "0576d786f8f40350ec9f620c7302f95c317c979fed88d9afc678c5b7e6f59fa0",
-      "after_sha256": "b9e3d77ce1c9b6fba77d62ac26fe8b70bbf5e1f7505dddb9dfaf571e0f5ef4b6"
+      "after_sha256": "d1081fea3eeb168f11e5d7846118e989b5cecb50d16eff69fbc3bf94b7abc7a8"
     }
   },
   "assembly": [
@@ -29,12 +29,12 @@
       "sources": [
         "hsl.s",
         "films.s",
-        "boot.s"
+        "boot.s",
+        "gpu.s"
       ],
       "linker": "layout.ld",
       "component": "0x100",
       "sections": {
-        "delete_pointer": "0x61234464",
         "label_hook": "0x60e4ade9",
         "container_pointer": "0x611a0c54",
         "reset_hook": "0x60e9e0f4",
@@ -80,6 +80,7 @@
         "cp_rows_ptr": "0x60e376c5",
         "cp_rows_count": "0x60e376ca",
         "row_match_hook": "0x60e377ed",
+        "col_paint_ptr": "0x610c53e0",
         "ext2c": "0x604ef064",
         "value_pointer": "0x61211cf0",
         "col_icon_ptr": "0x611b7bec",
@@ -93,7 +94,13 @@
         "sharp_label_hook": "0x60e4b09d",
         "sharp_knob_hook": "0x60e4aa91",
         "pm_act_ptr": "0x61234410",
-        "rev_act_ptr": "0x61234370"
+        "rev_act_ptr": "0x61234370",
+        "item_vivid_ptr": "0x611b7a6c",
+        "item_cc_ptr": "0x611b7aa4",
+        "item_mode_ptr": "0x611b79f4",
+        "c3d_hook": "0x60ccf4f7",
+        "item_tone_ptr": "0x611b7a74",
+        "ext2d": "0x605af7ec"
       }
     },
     {
@@ -115,19 +122,11 @@
   "ranges": [
     {
       "component": "0x100",
-      "name": "delete_pointer",
-      "address": "0x61234464",
-      "bytes": 4,
-      "before_sha256": "c2a6a656ab17f882c22a46a91661b96f8711baffd25d553006dff96f77a1acd2",
-      "after_sha256": "ea176b714498095a7d3ac2ab450234c0bc57ac2e5e7bdd45542ac64f1ee67d87"
-    },
-    {
-      "component": "0x100",
       "name": "label_hook",
       "address": "0x60e4ade9",
       "bytes": 10,
       "before_sha256": "307387d133e13f4927285f506d816c8085da65beb17cdf256eac689e0f21b1df",
-      "after_sha256": "18b02b60996b6f792264f7e2754760ac20f533432a6d9d5185222f8d09414f67"
+      "after_sha256": "e37f8956a5bbdf250830290e2a75fcfffa23b6c85e3d1925f9f34fed98a9cb52"
     },
     {
       "component": "0x100",
@@ -135,7 +134,7 @@
       "address": "0x611a0c54",
       "bytes": 4,
       "before_sha256": "626661c43b6b3abb401ea5271d305c3e32b15da2450002836c2f6b953cc8c84b",
-      "after_sha256": "ebd4151ecb4651c2efa0f37563f345e39b80cdd7c2ffc573542a90ef98eae74d"
+      "after_sha256": "ea176b714498095a7d3ac2ab450234c0bc57ac2e5e7bdd45542ac64f1ee67d87"
     },
     {
       "component": "0x100",
@@ -143,7 +142,7 @@
       "address": "0x60e9e0f4",
       "bytes": 6,
       "before_sha256": "ca65362c087f111161eaed861bc573d1514c7075e4ca3f0e225d72992fc802a3",
-      "after_sha256": "e23beb9bf207a9aef4dc530f1029c368b8c3908c93112e0da54932ffb831453e"
+      "after_sha256": "153014c5c01f0c8ff31038f1ea07f1df0e7995f0ed4ba6f44333f919295ce528"
     },
     {
       "component": "0x100",
@@ -183,7 +182,7 @@
       "address": "0x60ea0180",
       "bytes": 5,
       "before_sha256": "fe90ddd5789edb62bf46cf8a6603c92063da6d15d42bebfbc05f0b85d485b0f1",
-      "after_sha256": "7ce3c1bde000a746580e11fa0e8284d872d09fab911f8614a9ceb42e9f3ad1df"
+      "after_sha256": "b39fb6d370f25d121209130c086c6e6f7c67b27b6ce95f495f2b374ad989f909"
     },
     {
       "component": "0x100",
@@ -191,7 +190,7 @@
       "address": "0x610c1540",
       "bytes": 4,
       "before_sha256": "406b295cae9c8d6f0a57ee26e69ca6c6711605c26dbe4d5f350b2294e7b40f0d",
-      "after_sha256": "58abfefcbdb9de23d48537ceea2c95957526563b36c3b31d920744463843fde3"
+      "after_sha256": "1142858f06e66815f4de7e56ee20e6e5241b8b297bee7f0e6bf0f0639c8df296"
     },
     {
       "component": "0x100",
@@ -215,7 +214,7 @@
       "address": "0x60d22357",
       "bytes": 7,
       "before_sha256": "59213bc3eca9c086fd8975821afe2285834083199b7b6a48584efbf0f998b84f",
-      "after_sha256": "367462b87d2e99e6f1e3697bc1d83f639498da1d728f5127d384674cf790fc50"
+      "after_sha256": "3d58b5574e7811f87bb466b0cfdd126cb858b21fa3a9b659086f7762cb161e09"
     },
     {
       "component": "0x100",
@@ -239,15 +238,15 @@
       "address": "0x60ca7b00",
       "bytes": 1273,
       "before_sha256": "451dfe4ba6cf2d1d16ab91a55f61adba15a997e9c0f8c3401bf53d34c64db3ae",
-      "after_sha256": "9990df965cb279a373f21616d9a3f9d47c74f3cbf5232fc35b6da20fcca251e8"
+      "after_sha256": "09ddb0a5055a31f5a276f6c656c01cb0ebf9c31cf0b4d18abdf98365c30ccb9d"
     },
     {
       "component": "0x100",
       "name": "ext7",
       "address": "0x612a4b98",
-      "bytes": 1128,
-      "before_sha256": "c938bbf00b23f5f9fdcd34e5ecdc814172b9bcdece11b33ba62103ea58c69fe3",
-      "after_sha256": "43feaf62f924cae6fe6c0e954cf9331880cf72ed810dfce0afe1ba5e68498c50"
+      "bytes": 930,
+      "before_sha256": "5bb2fae53205435bb81313198974241c99b0f7007b35b1bb9c21f442a9138d27",
+      "after_sha256": "3b107fd79c22526c86f7322363693cba503838fb6ee0cead3e1c4556e46a22c0"
     },
     {
       "component": "0x100",
@@ -311,15 +310,15 @@
       "address": "0x613f2b80",
       "bytes": 922,
       "before_sha256": "53e0d19fe988f9bdf203e5966ed1ff8112ad30bfc13761dd42df64efb365bc1e",
-      "after_sha256": "8b3c0062fc9741d03275a5386cf924ab81ab4f5cbc6f6be37159b636292a3201"
+      "after_sha256": "855632f65dc056d47fce34739878354b8ba14c28fc353fa751034aa758bcbdf4"
     },
     {
       "component": "0x100",
       "name": "ext5",
       "address": "0x60845a00",
-      "bytes": 1528,
-      "before_sha256": "902e48a433419bb7f38a0da2c9ad4c57889178e6d4e7fba4e6e9b74837ba224b",
-      "after_sha256": "76eab3ba25f73721705c92bd84fc488790e7425092a4c356824ef3622b12e35d"
+      "bytes": 1534,
+      "before_sha256": "8c2b88d3f40df3a3e42d9f5e7bd5e5be06b04ed2cedfb3633e7aa544de8c7972",
+      "after_sha256": "adc79e3ccb33c11fb1d6a4d56398b4fc1b702fc4a8c63e666dc5eefebc9858c7"
     },
     {
       "component": "0x100",
@@ -823,7 +822,7 @@
       "offset": "0x0",
       "bytes": 12582848,
       "before_sha256": "0576d786f8f40350ec9f620c7302f95c317c979fed88d9afc678c5b7e6f59fa0",
-      "after_sha256": "b9e3d77ce1c9b6fba77d62ac26fe8b70bbf5e1f7505dddb9dfaf571e0f5ef4b6"
+      "after_sha256": "d1081fea3eeb168f11e5d7846118e989b5cecb50d16eff69fbc3bf94b7abc7a8"
     },
     {
       "component": "0x100",
@@ -847,7 +846,7 @@
       "address": "0x60d52ed5",
       "bytes": 6,
       "before_sha256": "4970c59e3298a42da3e4c01a27df0e7d67f0a858bc1ea8bb8f3a57e7a4e2cc13",
-      "after_sha256": "7a1de0e685af5531e544a9118ed788f6535aa85ab0657428dc894aa74b403e06"
+      "after_sha256": "ee439ba886d2d29161d6d31679dcef96aa8dfcf361b475aad9991b88b0624d2c"
     },
     {
       "component": "0x100",
@@ -855,7 +854,7 @@
       "address": "0x6169c820",
       "bytes": 2009,
       "before_sha256": "139b60d6842cf13681aef67625e9f4abe0dae5a67fe4c0b9e616004218094fd0",
-      "after_sha256": "20d07d706905c64d9ade4d150008ac33a332afe7f5bf87284afeab3cb84536d9"
+      "after_sha256": "bd54f81f143adf7ab0367993269c1946cb4e342cbe41eb5a1eea25ba55d8fa45"
     },
     {
       "component": "0x100",
@@ -943,7 +942,7 @@
       "address": "0x61210790",
       "bytes": 4,
       "before_sha256": "e9f8d87d4d90e1c107cbe63531cd399ceb9b5af6e358f63bbb58469390800a59",
-      "after_sha256": "2d4c647d0d9dc72eb549a647f81f481e89ec6ea858b678c3b0d28cea886430c7"
+      "after_sha256": "003614816e9d46bf5f4d310be6b890ea6a2f097aca7c61c9b55f25b92121dcd4"
     },
     {
       "component": "0x100",
@@ -951,7 +950,7 @@
       "address": "0x60621e80",
       "bytes": 384,
       "before_sha256": "a292bc4a1d8d3caa7dd32d1858f7d642a27373526b84cde7df8634faad708d2a",
-      "after_sha256": "6f1c6f370bf71a277fccf714c58601aab03a0b8162a2f2e64f0a2d7edc9a077a"
+      "after_sha256": "6d5bf0f5de45d9521df5f37f4ca3ad7ca80231d56b1cd1adb9e96484eb29db83"
     },
     {
       "component": "0x100",
@@ -959,15 +958,15 @@
       "address": "0x615ee5c8",
       "bytes": 527,
       "before_sha256": "c8d2481f543c258d59c63b5695ed448a3ae0adb67f3ad2c50a9fe8252557be54",
-      "after_sha256": "4fa87286d5635fe261a9db9accdde8960ddc94e84645c383d2f5e6fa81524961"
+      "after_sha256": "de10f69b8ecb3b7eac29a1e3386a3aa3430e4d1bbb134f9ca3e6849291a89b7c"
     },
     {
       "component": "0x100",
       "name": "ext2b",
       "address": "0x604ef120",
-      "bytes": 1017,
-      "before_sha256": "fd3617d70d9a966d0f65ff2e3cffff5db0b0cacec5eb9f935a3b6793a06aced7",
-      "after_sha256": "9c0207a2426f227eabe871d26ea5542d387eecc56243240b1ef935a1423d7a0c"
+      "bytes": 1018,
+      "before_sha256": "82431de9e72baa98c7ad7bd468d1e7c7fb38a2653e89828af7d464217e1d1e18",
+      "after_sha256": "e1416b17a4facd46a0d55f25904e82bdf5a46b0592dc6e3e4ec6214216a1bb71"
     },
     {
       "component": "0x100",
@@ -975,7 +974,7 @@
       "address": "0x60bb6b68",
       "bytes": 4,
       "before_sha256": "3c50808aa17b279dcc8b9f500be41078977e9f0d643de8c4cbbb3f0389fe0a45",
-      "after_sha256": "291415488000605a9bf0f56fddfc7ae3ec5033eec46dc4b3564beef332ee83f4"
+      "after_sha256": "360a146862fad1166e049755a4f915ae01b649c77983f3b3e6af456bb302cc70"
     },
     {
       "component": "0x100",
@@ -983,7 +982,7 @@
       "address": "0x601b1362",
       "bytes": 5,
       "before_sha256": "4bc2e1d53bef9cd7ed640943aaba9c200e1438446032929ea7eebd1b150823d3",
-      "after_sha256": "625fb68805c4e7580c24ada66fcde902c06c2190ddf284e07e43d02236f92572"
+      "after_sha256": "f13aa9c4afacf8acf33dbe98512c75fe7bb199c88e863b591ef69d4f85ef9703"
     },
     {
       "component": "0x100",
@@ -991,7 +990,7 @@
       "address": "0x60df85f3",
       "bytes": 5,
       "before_sha256": "972b228a8c2ff5e3f6cd97e0b67b3b4db546725575fcacc420c926467cdc2d99",
-      "after_sha256": "e8843d1ded5b91a567e8317e617e657226520f7adb4a04f52b02f95476f4d01a"
+      "after_sha256": "4e92b770f564d8f468748e69097092d913d270594f9f9bf80799f51bc523cb74"
     },
     {
       "component": "0x100",
@@ -999,7 +998,7 @@
       "address": "0x60df8626",
       "bytes": 5,
       "before_sha256": "5845d8c2b8e9db9f32019195fc36eba5c354a3d3f6d3333e2f654db7692b1720",
-      "after_sha256": "1fc25b65027d2408c751f8dd8152902dba7b9fc3ef31ff5d125af5c492a9d958"
+      "after_sha256": "67247ec65728f84097c4d0a1903f6adeadf053b25ae9d6fa1d37289c1b53e334"
     },
     {
       "component": "0x100",
@@ -1007,7 +1006,7 @@
       "address": "0x612107c8",
       "bytes": 4,
       "before_sha256": "e9f8d87d4d90e1c107cbe63531cd399ceb9b5af6e358f63bbb58469390800a59",
-      "after_sha256": "2d4c647d0d9dc72eb549a647f81f481e89ec6ea858b678c3b0d28cea886430c7"
+      "after_sha256": "003614816e9d46bf5f4d310be6b890ea6a2f097aca7c61c9b55f25b92121dcd4"
     },
     {
       "component": "0x100",
@@ -1015,7 +1014,7 @@
       "address": "0x61210800",
       "bytes": 4,
       "before_sha256": "e9f8d87d4d90e1c107cbe63531cd399ceb9b5af6e358f63bbb58469390800a59",
-      "after_sha256": "2d4c647d0d9dc72eb549a647f81f481e89ec6ea858b678c3b0d28cea886430c7"
+      "after_sha256": "003614816e9d46bf5f4d310be6b890ea6a2f097aca7c61c9b55f25b92121dcd4"
     },
     {
       "component": "0x100",
@@ -1163,11 +1162,19 @@
     },
     {
       "component": "0x100",
+      "name": "col_paint_ptr",
+      "address": "0x610c53e0",
+      "bytes": 4,
+      "before_sha256": "406b295cae9c8d6f0a57ee26e69ca6c6711605c26dbe4d5f350b2294e7b40f0d",
+      "after_sha256": "add62fad52465d29dea8f21bbf41bf7b0634272eed802d7e3d62c91c7b79080f"
+    },
+    {
+      "component": "0x100",
       "name": "col_icon_ptr",
       "address": "0x611b7bec",
       "bytes": 4,
       "before_sha256": "3bb2a69be37f67c2a15a04f0f52fb364492294c02a36240d791310e80fae9c65",
-      "after_sha256": "666855f2feea44e67ac2b33481bf5525b7845129718f9755484849edcb698822"
+      "after_sha256": "7d7baa658bfeb5e15a66fd3e9d055bfa7d96ed1752c9d9253c35abe8b7c9a57f"
     },
     {
       "component": "0x100",
@@ -1175,7 +1182,7 @@
       "address": "0x610c1630",
       "bytes": 4,
       "before_sha256": "e3bfa16832e107cac728f310fa710d55816fa36757d8262d982eceb1295ec5e6",
-      "after_sha256": "990502b897718aef85d39518dd563a0cac1300d26c70014930b9bda8c0b310e3"
+      "after_sha256": "d46190d251638543dd38d5e23a68c4bdf12e48d3abdbd6420e8d11412e1c3e3e"
     },
     {
       "component": "0x100",
@@ -1199,7 +1206,7 @@
       "address": "0x611b7bf4",
       "bytes": 4,
       "before_sha256": "7861b35fde0948d8cf516d267da6fb5ce8c866578a9a52f20fd551b4c1c413d8",
-      "after_sha256": "666855f2feea44e67ac2b33481bf5525b7845129718f9755484849edcb698822"
+      "after_sha256": "7d7baa658bfeb5e15a66fd3e9d055bfa7d96ed1752c9d9253c35abe8b7c9a57f"
     },
     {
       "component": "0x100",
@@ -1215,7 +1222,7 @@
       "address": "0x605122cc",
       "bytes": 10,
       "before_sha256": "52a492194e79c0b89a94cae810dd3249f086200d06d2211112f303bb1c550310",
-      "after_sha256": "0666ecba8fe395a6b784fe22c3585fba09684842a9c5a83d4edb98ab1fec1945"
+      "after_sha256": "b008102c72f76e3139c090f1aa5ddca40f01107996dd41d53619bb11c343995d"
     },
     {
       "component": "0x100",
@@ -1223,7 +1230,7 @@
       "address": "0x605122e0",
       "bytes": 10,
       "before_sha256": "52a492194e79c0b89a94cae810dd3249f086200d06d2211112f303bb1c550310",
-      "after_sha256": "0666ecba8fe395a6b784fe22c3585fba09684842a9c5a83d4edb98ab1fec1945"
+      "after_sha256": "b008102c72f76e3139c090f1aa5ddca40f01107996dd41d53619bb11c343995d"
     },
     {
       "component": "0x100",
@@ -1231,7 +1238,7 @@
       "address": "0x605122f4",
       "bytes": 10,
       "before_sha256": "52a492194e79c0b89a94cae810dd3249f086200d06d2211112f303bb1c550310",
-      "after_sha256": "0666ecba8fe395a6b784fe22c3585fba09684842a9c5a83d4edb98ab1fec1945"
+      "after_sha256": "b008102c72f76e3139c090f1aa5ddca40f01107996dd41d53619bb11c343995d"
     },
     {
       "component": "0x100",
@@ -1255,7 +1262,7 @@
       "address": "0x60e4aa91",
       "bytes": 8,
       "before_sha256": "345648abc66269dac239afb7b8ae2f98e77ebd8e52d024fe1657674a199828ac",
-      "after_sha256": "a7655755d409b3412b2733f1b8cb048378736ab0b0128db330b66fce779fd5b1"
+      "after_sha256": "f97a76773764aafcd47a765885b3be939ae9c0761566805915b7d95ce5dc5314"
     },
     {
       "component": "0x100",
@@ -1263,7 +1270,7 @@
       "address": "0x604ef064",
       "bytes": 188,
       "before_sha256": "58c815f2abdf8a740320ef7bfc54619e2337c7b22ef2616b5a7f08d1f62af9d3",
-      "after_sha256": "b8e59cbd573b73cee312a6a79bd68dce16f2073e8445264cd1f9185b2930b127"
+      "after_sha256": "e20cef1aa9e300614b8af45aa8ab29fdd4c04a0da9e7dda221ba940015dd4e24"
     },
     {
       "component": "0x100",
@@ -1272,6 +1279,54 @@
       "bytes": 4,
       "before_sha256": "54b49b5aada0088bc5f5d5790bd8ac6cf0ee49fa7d1afdaae67c074ea2742fd3",
       "after_sha256": "d3ee17a332747feabb2c556a0da1d4cb9ee3206daf0f6debf42d61e8a44f8f95"
+    },
+    {
+      "component": "0x100",
+      "name": "item_vivid_ptr",
+      "address": "0x611b7a6c",
+      "bytes": 4,
+      "before_sha256": "cb9d314eb008d8412353af7f10dcde11616ad6be2f835fd247105567dca55051",
+      "after_sha256": "fc57fcf19f728058e2ed51a69088ef75f05ca53a9cca83e92a0558cad817dc1e"
+    },
+    {
+      "component": "0x100",
+      "name": "item_cc_ptr",
+      "address": "0x611b7aa4",
+      "bytes": 4,
+      "before_sha256": "9a0b9af19eeab2ffd6c83c35e4278be12d42d9d4461d58fe9596aaf84b1809ab",
+      "after_sha256": "81736b047c17d2b021fdc19897c7e17ea6820a476b9e61d60fc99ed77ea19713"
+    },
+    {
+      "component": "0x100",
+      "name": "item_mode_ptr",
+      "address": "0x611b79f4",
+      "bytes": 4,
+      "before_sha256": "73c9c02729c61056ac56556b02615ef709fcf888858eb5b3099cae49a4544ba4",
+      "after_sha256": "d84eb3e687b9c451bfbc07cf7c8edaec09b0f283489d7de48168734b2a2171be"
+    },
+    {
+      "component": "0x100",
+      "name": "c3d_hook",
+      "address": "0x60ccf4f7",
+      "bytes": 7,
+      "before_sha256": "0c5ac03672182669e17f3562a7ceb6229486c4b2b7f0da4ff092a94a5db1fa1c",
+      "after_sha256": "54a80f1995ea35f734925e0fac94829b60efacb656861650b318dbaa8b107354"
+    },
+    {
+      "component": "0x100",
+      "name": "item_tone_ptr",
+      "address": "0x611b7a74",
+      "bytes": 4,
+      "before_sha256": "6486a140edef7dbc11506ce35e812ab7b4bd412fb289b8ef5a66c41f42c76f65",
+      "after_sha256": "e5e18574daac688c5e64d7364d03ba95f8ef54845bd2e4ef530e88014274b6e5"
+    },
+    {
+      "component": "0x100",
+      "name": "ext2d",
+      "address": "0x605af7ec",
+      "bytes": 16,
+      "before_sha256": "5ac6a5945f16500911219129984ba8b387a06f24fe383ce4e81a73294065461b",
+      "after_sha256": "294ea9989352811535b27743e3f2627b8deeda474d1b0d00626404b799d3bca6"
     }
   ],
   "data_edits": [
@@ -1753,7 +1808,7 @@
   "package": {
     "components": "all",
     "file": "DCOLYMP/E1489999.BIN",
-    "sha256": "c8a2584a36f7502fba98895e254a25d78bce5dd888319e8c17db7fb64a96d56e",
+    "sha256": "bebe56515d6b87b2aa430b8551f6d2ca0db682c015ccafce54a49391b8dcf7a7",
     "bytes": 90832896,
     "restore_sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637"
   },
@@ -2311,137 +2366,59 @@
             "ids": [
               "0x3e84"
             ],
-            "glyphs": {
-              "size": [
-                66,
-                50
-              ],
-              "core": 10,
-              "outline": [
-                2,
-                7
-              ],
-              "place": [
-                {
-                  "source": "0x1a5c",
-                  "crop": [
-                    17,
-                    25,
-                    27,
-                    43
-                  ],
-                  "at": [
-                    12,
-                    3
-                  ]
-                },
-                {
-                  "source": "0x1a5c",
-                  "crop": [
-                    37,
-                    25,
-                    47,
-                    43
-                  ],
-                  "at": [
-                    24,
-                    8
-                  ],
-                  "rotate": 180
-                },
-                {
-                  "source": "0x217",
-                  "crop": [
-                    26,
-                    5,
-                    29,
-                    23
-                  ],
-                  "at": [
-                    36,
-                    3
-                  ]
-                },
-                {
-                  "source": "0x217",
-                  "crop": [
-                    20,
-                    5,
-                    24,
-                    23
-                  ],
-                  "at": [
-                    41,
-                    3
-                  ]
-                },
-                {
-                  "source": "0x217",
-                  "crop": [
-                    30,
-                    6,
-                    37,
-                    23
-                  ],
-                  "at": [
-                    47,
-                    4
-                  ]
-                },
-                {
-                  "source": "0x110f",
-                  "crop": [
-                    41,
-                    5,
-                    52,
-                    21
-                  ],
-                  "at": [
-                    9,
-                    30
-                  ]
-                },
-                {
-                  "source": "0x21a",
-                  "crop": [
-                    36,
-                    10,
-                    47,
-                    23
-                  ],
-                  "at": [
-                    21,
-                    33
-                  ]
-                },
-                {
-                  "source": "0x759",
-                  "crop": [
-                    35,
-                    33,
-                    45,
-                    46
-                  ],
-                  "at": [
-                    34,
-                    33
-                  ]
-                },
-                {
-                  "source": "0x217",
-                  "crop": [
-                    37,
-                    10,
-                    47,
-                    23
-                  ],
-                  "at": [
-                    46,
-                    33
-                  ]
-                }
-              ]
-            }
+            "art": [
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "............................oooooooooo............................",
+              "........................oooooooooooooooooo........................",
+              ".....................ooooooooo-+##+-ooooooooo.....................",
+              "....................oooooo-+##########+-oooooo....................",
+              "...................oooo-######++--++######-oooo...................",
+              "..................oooo-####+-oooooooo-+####-oooo..................",
+              ".................oooo-##+oooooooooooooooo+##-oooo.................",
+              "................oooo-##+ooooooo....ooooooo+##-oooo................",
+              "...............oooo-##+oooo............oooo+##-oooo...............",
+              "...............ooo-##+oooo..............oooo+##-ooo...............",
+              "...............oo-##+ooooooooo...........oooo+##-oo...............",
+              "..............ooo##+ooooooooooo...........oooo+##ooo..............",
+              "..............ooo##oooo+###-ooo............oooo##ooo..............",
+              "..............oo-##ooo######-oo.............ooo##-oo..............",
+              "..............oo+#+oo-######+oo..............oo+#+oo..............",
+              ".............ooo##-oo-#######ooo.............oo-##ooo.............",
+              ".............ooo##ooo-#######ooooooo.........ooo##ooo.............",
+              ".............oo-#+oooo########ooooooo........ooo+#-oo.............",
+              ".............oo+#+ooooo+###-o+#+++ooo.........oo+#+oo.............",
+              ".............oo##-oooooooooooo-###+oo.........oo-##oo.............",
+              ".............oo##-oo.oooooooooo+##+oo.........oo-##oo.............",
+              ".............oo+#+oo........oooo++ooo.........oo+#+oo.............",
+              ".............oo-#+ooo........oooooooo........ooo+#-oo.............",
+              ".............ooo##ooo.........oooooo.........ooo##ooo.............",
+              ".............ooo##-oo........................oo-##ooo.............",
+              "..............oo+#+oo........................oo+#+oo..............",
+              "..............oo-##ooo......................ooo##-oo..............",
+              "..............ooo##oooo....................oooo##ooo..............",
+              "..............ooo##+oooo..................oooo+##ooo..............",
+              "...............oo-##+oooo................oooo+##-oo...............",
+              "...............ooo-##+oooo..............oooo+##-ooo...............",
+              "...............oooo-##+oooo............oooo+##-oooo...............",
+              "................oooo-##+ooooooo....ooooooo+##-oooo................",
+              ".................oooo-##+oooooooooooooooo+##-oooo.................",
+              "..................oooo-####+-oooooooo-+####-oooo..................",
+              "...................oooo-######++--++######-oooo...................",
+              "....................oooooo-+##########+-oooooo....................",
+              ".....................ooooooooo-+##+-ooooooooo.....................",
+              "........................oooooooooooooooooo........................",
+              "............................oooooooooo............................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              ".................................................................."
+            ],
+            "size": 1350
           },
           {
             "ids": [
@@ -2623,194 +2600,117 @@
             "ids": [
               "0x3e86"
             ],
-            "glyphs": {
-              "size": [
-                66,
-                50
-              ],
-              "core": 10,
-              "outline": [
-                2,
-                7
-              ],
-              "place": [
-                {
-                  "source": "0x218",
-                  "crop": [
-                    27,
-                    27,
-                    38,
-                    45
-                  ],
-                  "at": [
-                    14,
-                    16
-                  ]
-                },
-                {
-                  "source": "0x219",
-                  "crop": [
-                    26,
-                    27,
-                    38,
-                    45
-                  ],
-                  "at": [
-                    27,
-                    16
-                  ]
-                },
-                {
-                  "source": "0x21c",
-                  "crop": [
-                    27,
-                    27,
-                    38,
-                    45
-                  ],
-                  "at": [
-                    41,
-                    16
-                  ]
-                }
-              ]
-            }
+            "art": [
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..............oooooooooooooooooooooooooooooooooooooo..............",
+              "..............oooooooooooooooooooooooooooooooooooooo..............",
+              "..............oo-+++++++++++++++++++++++++++++++##oo..............",
+              "..............oo+#+++++++++++++++++++++++++++++###oo..............",
+              "..............oo++ooooooooooooooooooooooooooooo##+oo..............",
+              "..............oo++oooooooooooooooooooooooooooo-##+oo..............",
+              "..............oo++oo.......................ooo+##+oo..............",
+              "..............oo++oo.......................ooo###+oo..............",
+              "..............oo++oo......................ooo+##++oo..............",
+              "..............oo++oo......................ooo##-++oo..............",
+              "..............oo++oo.....................ooo+##o++oo..............",
+              "..............oo++oo.....................ooo##+o++oo..............",
+              "..............oo++oo....................ooo+##oo++oo..............",
+              "..............oo++oo.................oooooo##+oo++oo..............",
+              "..............oo++oo................oooooo+##ooo++oo..............",
+              "..............oo++oo.oooooooooooooo.ooo-+###-ooo++oo..............",
+              "..............oo++oooooooooooooooooooo-####+oooo++oo..............",
+              "..............oo++ooooo-##+####+-ooooo######oooo++oo..............",
+              "..............oo++oooo-###########+---######oooo++oo..............",
+              "..............oo++oooo######---+###########-oooo++oo..............",
+              "..............oo++oooo######ooooo-+####+##-ooooo++oo..............",
+              "..............oo++oooo+####-oooooooooooooooooooo++oo..............",
+              "..............oo++ooo-###+-ooo.oooooooooooooo.oo++oo..............",
+              "..............oo++ooo##+oooooo................oo++oo..............",
+              "..............oo++oo+##oooooo.................oo++oo..............",
+              "..............oo++oo##+ooo....................oo++oo..............",
+              "..............oo++o+##ooo.....................oo++oo..............",
+              "..............oo++o##+ooo.....................oo++oo..............",
+              "..............oo++-##ooo......................oo++oo..............",
+              "..............oo++##+ooo......................oo++oo..............",
+              "..............oo+###ooo.......................oo++oo..............",
+              "..............oo+##+ooo.......................oo++oo..............",
+              "..............oo+##-oooooooooooooooooooooooooooo++oo..............",
+              "..............oo+##ooooooooooooooooooooooooooooo++oo..............",
+              "..............oo###+++++++++++++++++++++++++++++#+oo..............",
+              "..............oo##+++++++++++++++++++++++++++++++-oo..............",
+              "..............oooooooooooooooooooooooooooooooooooooo..............",
+              "..............oooooooooooooooooooooooooooooooooooooo..............",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              ".................................................................."
+            ],
+            "size": 866
           },
           {
             "ids": [
               "0x3e87"
             ],
-            "glyphs": {
-              "size": [
-                66,
-                50
-              ],
-              "core": 10,
-              "outline": [
-                2,
-                7
-              ],
-              "place": [
-                {
-                  "source": "0x21a",
-                  "crop": [
-                    8,
-                    5,
-                    20,
-                    23
-                  ],
-                  "at": [
-                    9,
-                    3
-                  ]
-                },
-                {
-                  "source": "0x21a",
-                  "crop": [
-                    20,
-                    10,
-                    31,
-                    23
-                  ],
-                  "at": [
-                    21,
-                    8
-                  ]
-                },
-                {
-                  "source": "0x21a",
-                  "crop": [
-                    32,
-                    5,
-                    35,
-                    23
-                  ],
-                  "at": [
-                    33,
-                    3
-                  ]
-                },
-                {
-                  "source": "0x21a",
-                  "crop": [
-                    36,
-                    10,
-                    47,
-                    23
-                  ],
-                  "at": [
-                    37,
-                    8
-                  ]
-                },
-                {
-                  "source": "0x21a",
-                  "crop": [
-                    48,
-                    10,
-                    55,
-                    23
-                  ],
-                  "at": [
-                    49,
-                    8
-                  ]
-                },
-                {
-                  "source": "0x206",
-                  "crop": [
-                    41,
-                    30,
-                    56,
-                    43
-                  ],
-                  "at": [
-                    16,
-                    32
-                  ]
-                },
-                {
-                  "source": "0x217",
-                  "crop": [
-                    20,
-                    5,
-                    24,
-                    23
-                  ],
-                  "at": [
-                    33,
-                    27
-                  ]
-                },
-                {
-                  "source": "0x235e",
-                  "crop": [
-                    29,
-                    32,
-                    39,
-                    40
-                  ],
-                  "at": [
-                    39,
-                    31
-                  ]
-                },
-                {
-                  "source": "0x235e",
-                  "crop": [
-                    29,
-                    32,
-                    39,
-                    40
-                  ],
-                  "at": [
-                    39,
-                    36
-                  ],
-                  "rotate": 180
-                }
-              ]
-            }
+            "art": [
+              "..................................................................",
+              ".................................oooooo...........................",
+              "................................ooooooooo.........................",
+              "...............................oooo--ooooo........................",
+              "..............................oooo####+ooo........................",
+              "..............................ooo######-oo........................",
+              "..............................oo-#######oo........................",
+              "..............................oo-#######oo........................",
+              "..............................ooo######+oo........................",
+              "...........................oooooo+#####-oo........................",
+              ".........................ooooooooo+##+-ooo........................",
+              ".......................oooooo-+++++#+oooooo.......................",
+              ".....................oooooo+##########+oooooo.....................",
+              "....................ooooo+##+-oooo+#-+##+ooooo....................",
+              "...................oooo-##+ooooooo##ooo+##-oooo...................",
+              "...................ooo-##ooooooooo#+ooooo##-ooo...................",
+              "..................ooo-##ooooo..ooo#+oooooo##-ooo..................",
+              "..................ooo##oooo....oo-#-oo.oooo##ooo..................",
+              ".................ooo+#oooo.....oo+#ooo..oooo#+ooo.................",
+              ".................ooo#+ooo......oo+#ooo...ooo+#ooo.................",
+              "................ooo+#ooo......ooo##oo.....ooo#+ooo................",
+              "................ooo#+ooo......ooo#+oo.....ooo+#ooo................",
+              "................oo-#-oo.......oo-#+oo......oo-#-oo................",
+              "................oo+#ooo.......oo-#-oo......ooo#+oo................",
+              "................oo+#ooo.....oooo+#oooo.....ooo#+oo................",
+              "................oo+#oo....oooooo##oooooo....oo#+oo................",
+              "................oo+#oo..oooooo+####+oooooooooo#+oo................",
+              "................oo+#oooooooo-###--###-oooooooo#+oo................",
+              "................oo+#oooooo-###-oooo-###--++ooo#+oo................",
+              "................oo-#-oooo+##+oooooooo+######o-#-oo................",
+              "...............oooo#+oo+##+oooooooooooo#####-+#ooo................",
+              "...............ooo+##+###-ooooo....oooo#####-#+ooo................",
+              "...............oo-#####+ooooo........oo+####+#ooo.................",
+              "...............oo+####+ooooo.........ooo-++-#+ooo.................",
+              "...............oo-#####oooo..........oooooo##ooo..................",
+              "...............ooo+##+##ooooo........ooooo##-ooo..................",
+              "...............ooooooo-##ooooooo..ooooooo##-ooo...................",
+              "................ooooooo-##+oooooooooooo+##-oooo...................",
+              "....................ooooo+##+-oooooo-+##+ooooo....................",
+              ".....................oooooo+##########+oooooo.....................",
+              ".......................oooooo-++++++-oooooo.......................",
+              ".........................oooooooooooooooo.........................",
+              "...........................oooooooooooo...........................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              "..................................................................",
+              ".................................................................."
+            ],
+            "size": 1302
           }
         ],
         "lz4_recipe": {

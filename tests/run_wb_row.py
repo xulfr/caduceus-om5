@@ -6,7 +6,8 @@
 The row is the last of the Color Profile list (OM's WB+- icon). On it OK or a dial opens OM's WB grid editor
 (state 0x408), MENU there comes back to Picture Mode (0x418), OK leaves as OM's does; INFO, Delete and OK held do
 nothing there (OK held opens the grid and keeps the shift). The shift is stored per Color Profile (wb.s): a profile with a record keeps its own. OM's own route
-(Super Control Panel -> WB -> grid) still goes back to the WB screen (0x417). Without CADUCEUS.BIN the row is listed
+(Super Control Panel -> WB -> grid) still goes back to the WB screen (0x417). MENU from the grid opened on the row
+comes back with the WB row focused (dev12). Without CADUCEUS.BIN the row is listed
 but OK does not open the grid. With it, the row's page shows the shift (a grid with a mark, "B1 G2"). Emulator only; one session at a time.
 """
 import argparse
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CP1 = 's1 ok ok ' + 'right ' * 8                 # Picture Mode on Color Profile 1, the mode row
 CP1_WITH_CP2 = 's1 ok ok ' + 'right ' * 9 + 'left '  # the same, Color Profile 2 visited first (it has a WB record)
 WB = 'down ' * 9                                  # the WB row (list index 9)
+UP = 'up ' * 9                                    # from it to the mode row
 PM, REV, WBS, SHOOT = '0x418', '0x408', '0x417', '0x108'
 
 # name, keys, card block?, expected final state, expected settings (subset), frame check
@@ -33,16 +35,19 @@ CASES = [
     ('dial-opens-grid', CP1 + WB + 'main+1', True, REV, dict(ab=0, gm=0), None),
     ('menu-back-to-pm', CP1 + WB + 'ok main+1 main+1 sub+1 menu', True, PM, dict(pm=54, ab=-1, gm=2), None),
     ('grid-ok-leaves', CP1 + WB + 'ok sub+1 ok', True, SHOOT, dict(ab=-1, gm=0), None),
-    ('per-profile', CP1_WITH_CP2 + WB + 'ok main+1 main+1 sub+1 menu right', True, PM, dict(pm=55, ab=0, gm=0), None),
-    ('per-profile-back', CP1_WITH_CP2 + WB + 'ok main+1 main+1 sub+1 menu right left', True, PM,
+    # (dev12: MENU comes back on the WB row, so up to the mode row before changing the profile)
+    ('per-profile', CP1_WITH_CP2 + WB + 'ok main+1 main+1 sub+1 menu ' + UP + 'right', True, PM, dict(pm=55, ab=0, gm=0),
+     None),
+    ('per-profile-back', CP1_WITH_CP2 + WB + 'ok main+1 main+1 sub+1 menu ' + UP + 'right left', True, PM,
      dict(pm=54, ab=-1, gm=2), None),
     ('keys-inert', CP1 + WB + 'info delete', True, PM, dict(ab=0, gm=0, tone=[0, 0, 0]), None),
     # OK held presses OK first, which opens the grid (as on OM's WB screen); the hold does not reach the new grid,
     # so the shift is kept (OM's own grid resets on a hold: seen in OM-Emu by the Super Control Panel route)
-    ('hold-ok-opens-grid', CP1 + WB + 'ok sub+1 main+1 menu ' + WB + 'hold:ok', True, REV, dict(ab=-1, gm=1), None),
+    ('hold-ok-opens-grid', CP1 + WB + 'ok sub+1 main+1 menu hold:ok', True, REV, dict(ab=-1, gm=1), None),
     ('scp-route-unchanged', 's1 ok right ok down down main+1 menu', True, WBS, dict(), None),
-    # the row's page shows the shift (wbprev.s): MENU comes back on the mode row, so walk down to the WB row again
-    ('preview', CP1 + WB + 'ok main+1 main+1 sub+1 menu ' + WB, True, PM, dict(ab=-1, gm=2), 'preview'),
+    # the row's page shows the shift (wbprev.s); MENU comes back on the WB row (dev12: hsl.s row_match, wbrow.s
+    # ST_WBRET), so the page is the WB row's without walking down again
+    ('preview', CP1 + WB + 'ok main+1 main+1 sub+1 menu', True, PM, dict(ab=-1, gm=2), 'preview'),
     ('no-block', CP1 + WB + 'ok', False, None, dict(), 'not-grid'),
 ]
 
@@ -89,9 +94,10 @@ def main():
                     bad.append(f'{k} {got[-1][k]}, expected {v}')
             if check == 'preview':
                 rows = frame(sorted(out.glob('[0-9][0-9]-*.png'))[-1])
-                # A-B -1, G-M +2: the mark one 12 px step left of the box's centre (290, 200) and two up
-                if px(rows, 278, 176)[0] <= 200 or px(rows, 290, 200)[0] > 200:
-                    bad.append(f'no preview mark at A-B -1 / G-M +2 ({px(rows, 278, 176)}, centre {px(rows, 290, 200)})')
+                # dev12: OM's own grid pictures where its editor has them (centre (551, 240), 10 px a step); A-B -1,
+                # G-M +2: the target one step left of the centre and two up
+                if px(rows, 541, 220)[0] <= 200 or px(rows, 551, 240)[0] > 200:
+                    bad.append(f'no preview mark at A-B -1 / G-M +2 ({px(rows, 541, 220)}, centre {px(rows, 551, 240)})')
             if check == 'icon':
                 shots = sorted(out.glob('[0-9][0-9]-*.png'))
                 rows = frame(shots[-1])

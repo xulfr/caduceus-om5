@@ -86,17 +86,31 @@ def wheel(rows, values, selected):
 BAR_X, BAR_W, BAR_SY, BAR_FT = 170, 80, 398, 362   # cardblock/hslbar.s: fields H, S, L; slider line; frame top
 
 
+def strip_field(rows, left, name, mark_cell, cells):
+    """One field of the strip under the wheel (cardblock/hslbar.s, colour cells since dev8): a 3 x 6 cell at
+    x = left + 10 + 4 j for each j in cells, lit (not the black background), and the white ticks above and below the
+    value's cell."""
+    bad = []
+    for j in cells:
+        x = left + 11 + 4 * j
+        if px(rows, x, BAR_SY)[0] < 20:
+            bad.append(f'field {name}: no cell {j} at ({x},{BAR_SY}): {px(rows, x, BAR_SY)}')
+    x = left + 11 + 4 * mark_cell
+    if px(rows, x, BAR_SY - 6) != WHITE or px(rows, x, BAR_SY + 7) != WHITE:
+        bad.append(f'field {name}: no white ticks at cell {mark_cell} (x {x}): {px(rows, x, BAR_SY - 6)}, '
+                   f'{px(rows, x, BAR_SY + 7)}')
+    for j in (0, 14):
+        if j != mark_cell and WHITE in (px(rows, left + 11 + 4 * j, BAR_SY - 6), px(rows, left + 11 + 4 * j, BAR_SY + 7)):
+            bad.append(f'field {name}: a tick at cell {j}, the value is at {mark_cell}')
+    return bad
+
+
 def hsl_bar(rows, values, framed):
     """The H / S / L bar under the wheel: values = (h, s, l), framed = 0 H, 1 S, 2 L. Returns a list of faults."""
     bad = []
     for i, v in enumerate(values):
         left = BAR_X + BAR_W * i
-        mark = left + 39 + 4 * v
-        if px(rows, mark, BAR_SY) != WHITE or px(rows, mark, BAR_SY - 4) != WHITE:
-            bad.append(f'field {"HSL"[i]}: no white mark at {v:+d} (x {mark}): {px(rows, mark, BAR_SY)}')
-        for t in (-7, 7):
-            if t != v and px(rows, left + 39 + 4 * t, BAR_SY) != GREY:
-                bad.append(f'field {"HSL"[i]}: no grey slider at {t:+d}')
+        bad += strip_field(rows, left, 'HSL'[i], v + 7, range(15))
         edge = px(rows, left + 2, BAR_FT + 25) == WHITE and px(rows, left + 40, BAR_FT) == WHITE
         if edge != (i == framed):
             bad.append(f'field {"HSL"[i]}: frame {edge}, expected {i == framed}')
@@ -230,13 +244,21 @@ def main():
     if raw(17) != raw(12):
         bad.append('the wheel\'s hint (with OM\'s frame) did not come back')
     check('split-hint', bad)
-    white = [(x, y) for y in range(BAR_FT, BAR_FT + 50) for x in range(BAR_X, BAR_X + 3 * BAR_W)
-             if px(fr[13], x, y) == WHITE]
-    check('split-no-bar', ['the H / S / L bar is drawn on the Split toning row'] if white else [])
+    # the Split toning strip (dev8): "S 3" with 11 cells (0..10) and Shadows framed; then Balance framed (frame 15)
+    # and Highlights (16); the balance's 11 cells, its tick at 0
+    bad = strip_field(fr[14], BAR_X, 'S', 2 + 3, range(2, 13)) + strip_field(fr[14], BAR_X + BAR_W, 'B', 7, range(2, 13))
+    bad += strip_field(fr[16], BAR_X + 2 * BAR_W, 'H', 2, range(2, 13))
+    for n, framed in ((14, 0), (15, 1), (16, 2)):
+        for i in range(3):
+            left = BAR_X + BAR_W * i
+            edge = px(fr[n], left + 2, BAR_FT + 25) == WHITE and px(fr[n], left + 40, BAR_FT) == WHITE
+            if edge != (i == framed):
+                bad.append(f'frame {n}: field {"SBH"[i]} framed {edge}, expected {i == framed}')
+    check('split-strip', bad)
 
     if faults:
         sys.exit('page graphics regressions failed')
-    print('all 26 page graphics checks passed')
+    print('all 26 page graphics checks passed')   # 26: split-strip replaces split-no-bar
 
 
 if __name__ == '__main__':
