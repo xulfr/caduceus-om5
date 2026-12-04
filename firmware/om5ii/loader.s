@@ -15,9 +15,10 @@
  *     inside one 16-byte line, and the image holding the entry's recorded stock bytes. Any failure: nothing is
  *     written, nothing of the card is run;
  *  6. sets the install marker and calls the card's `init` (cached view, CPU 0; it allocates the state block);
- *  7. copies the hook entries' sites into cached memory (LD_MAP_C, LD_SITE_C) before the lock, then, under the
+ *  7. drops this CPU's data-cache lines for the header and table (from here they are read through the cached view),
+ *     copies the hook entries' sites into cached memory (LD_MAP_C, LD_SITE_C) before the lock, then, under the
  *     firmware lock (OMKit's drv_lock), once no other CPU-0 task's saved stack holds an address inside a hook site
- *     (tested against the cached copy only: the camera showed 14 ms under the lock when this read the table uncached,
+ *     (tested against the cached copy: the camera showed 14 ms under the lock when this read the table uncached,
  *     research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md), checks every entry's stock bytes again and writes the table
  *     through the uncached alias: the data entries (then their data-cache lines are dropped, 0x608442e6), then the
  *     hooks, each hook's first byte last. The lock's last attempt is timed (LD_T0_U..LD_TRY_U, after f_unlock);
@@ -252,7 +253,10 @@ lt_read:
  cmp d1,d0
  bne lt_end
  mov 10,d3                       /* 10: the table is malformed, the image does not hold its stock bytes, or more */
- call ld_check,[d2,d3,a2,a3],32  /* than LD_SITES hooks */
+ mov LD_BUF_C,d0                 /* than LD_SITES hooks. From here the header and table are read through the cached */
+ mov (H_HLEN,a2),d1              /* view, so the locked part makes no uncached table read: first drop any line this */
+ call f_dcache_inv,[d2,d3,a2,a3],28 /* CPU holds for them (fread wrote them uncached). A stale line could only fail */
+ call ld_check,[d2,d3,a2,a3],32  /* the stock-byte check: nothing written */
  cmp 0,d0
  bne lt_end
  call ld_sites,[d2,d3,a2,a3],28
@@ -358,14 +362,15 @@ lc_skip:
  not d0
  ret [d2,d3],12
 
-/* Walk the table at LD_BUF_U: every entry well formed and the image (uncached) holding its stock bytes.
+/* Walk the table at LD_BUF_C (cached: its lines were dropped after the CRC, see ldr_task): every entry well formed
+ * and the image (uncached) holding its stock bytes.
  * -> d0 = 0 (all good) or 1. call ld_check,[d2,d3,a2,a3],32. Locals: (4) entries left, (8) table end. */
 ld_check:
- mov LD_BUF_U,a2
+ mov LD_BUF_C,a2
  mov (H_COUNT,a2),d0
  mov d0,(4,sp)
  mov (H_HLEN,a2),d0
- add LD_BUF_U,d0
+ add LD_BUF_C,d0
  mov d0,(8,sp)
  add LD_HDR,a2
 lk_next:
@@ -451,7 +456,7 @@ lk_bad:
 ld_write:
  mov d0,(8,sp)
 lw_pass:
- mov LD_BUF_U,a2
+ mov LD_BUF_C,a2                 /* the table, cached; the image, uncached */
  mov (H_COUNT,a2),d0
  mov d0,(4,sp)
  add LD_HDR,a2
@@ -625,7 +630,7 @@ ls_zero:
  mov LD_SITE_C,a1
  mov LD_MAP_C,a0
  mov 1,d2
- mov LD_BUF_U,a2
+ mov LD_BUF_C,a2
  mov (H_COUNT,a2),d3
  add LD_HDR,a2
 ls_entry:

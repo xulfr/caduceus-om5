@@ -12,9 +12,9 @@
       "cpu_base": "0x60021020",
       "image_transform": "olycompress",
       "stored_before_sha256": "f9c6b0bb37675a2b031ccf09292796ab5793994b8ce2053dcfd7f9fe68035cd8",
-      "stored_after_sha256": "dd9d17873811fac6a744f251cf50923192c0bb46a60e2afef5f495bebfdcc2a1",
+      "stored_after_sha256": "ddb32902abed5024e4bd8653202ed2e06cce20172583571a366a315d66d80365",
       "before_sha256": "7ae7d4c60990cc859c070e0ceb6cbe612f9c5b260713f2f1256e51d137851c61",
-      "after_sha256": "6a56ace51803bdd715266d627c28432e4436bdd64826d9d62358cd1e310c13cb",
+      "after_sha256": "1535afa9879101d2a02bf7f17d936babef940d1cc73f1937813c7b7c43ab75ee",
       "repack": "split",
       "stream_length": "stock-page"
     },
@@ -568,9 +568,9 @@
       "component": "0x100",
       "name": "loader",
       "address": "0x605af4b0",
-      "bytes": 775,
-      "before_sha256": "d500a87fd00d8c5862811458a058d83579b6b0a144f8837d13b0621ee77dd6dd",
-      "after_sha256": "f9ff5049586011379cd09db57e1057347fa3aaea376e684955adffbc3ea4390b"
+      "bytes": 791,
+      "before_sha256": "fe0221102e4f1a74536934158d7f64c543dc62ac5a9104ccb450188c3e199726",
+      "after_sha256": "80167c766a2d8c7d79c3afee359d8aa8d1364bbd7986ec3e20e815a3cf49e222"
     },
     {
       "component": "0x100",
@@ -578,7 +578,7 @@
       "address": "0x604ef064",
       "bytes": 702,
       "before_sha256": "e9225f91eb0d8192f905794b970599598d9c17a415efbcb76a3571f8af13442e",
-      "after_sha256": "81abeeee4b5c4a7a507e3a51aed078fbabf718e436210d174727b8f4676407b2"
+      "after_sha256": "dfcbfb59524e3350ac9c08c0f561d1ce2e009d3a70c0736585df5ebe79657e8c"
     }
   ],
   "data_edits": [
@@ -946,7 +946,7 @@
   "package": {
     "components": "all",
     "file": "DCOLYMP/E1489999.BIN",
-    "sha256": "396f41b671f03f24871c0418925d9fcd6564edea329d0d54d93ccd3bbc9855ce",
+    "sha256": "a6aaad93a307785f16afbd3e81aa978a6283046f7ee7c2820239297cf9280395",
     "bytes": 90832896,
     "restore_sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637"
   },

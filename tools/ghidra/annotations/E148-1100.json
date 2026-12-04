@@ -3,6 +3,55 @@
  "target": "E148-1100",
  "entries": [
   {
+   "address": "0x60031397",
+   "kind": "function",
+   "name": "k_dis_dsp",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
+  },
+  {
+   "address": "0x6003147f",
+   "kind": "function",
+   "name": "k_ena_dsp",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
+  },
+  {
+   "address": "0x60054dbf",
+   "kind": "function",
+   "name": "psw_raise_im",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
+  },
+  {
+   "address": "0x60054de0",
+   "kind": "function",
+   "name": "psw_restore",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
+  },
+  {
+   "address": "0x6006e645",
+   "kind": "function",
+   "name": "f_lock",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
+  },
+  {
+   "address": "0x6006e645",
+   "kind": "plate",
+   "text": "d0 = interrupt level: dispatch off (0x60031397) if the kernel runs, not in a handler and dispatch on; then PSW IM lowered to d0<<8 only if below the current IM. Returns old PSW, bit 31 = dispatch was turned off here. d0 = 0: all maskable interrupts off; d0 = 7: dispatch only.",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md"
+  },
+  {
+   "address": "0x6006e68e",
+   "kind": "function",
+   "name": "f_unlock",
+   "added": "2026-12-04",
+   "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
+  },
+  {
    "address": "0x60ccf0f8",
    "kind": "label",
    "name": "c3d_egl_swap_buffers",
