@@ -82,9 +82,11 @@ def main():
     for other in sorted((ROOT / 'releases').glob('*/patch.json')):
         rel = json.loads(other.read_text())
         if other.parent.name != name and rel.get('base_id') == release['base_id'] and 'main' in rel:
-            if rel['package']['sha256'] != release['package']['sha256']:
-                sys.exit(f'{other.parent.name} has base id {release["base_id"]} with another package: refused')
-            known = other.parent.name
+            # The base id leaves out the loader (tools/base_id.py), so a loader change keeps the id: another package
+            # with this id is a new base release (its card files and the older base's take each other), never a
+            # card-only release for the older one
+            if rel['package']['sha256'] == release['package']['sha256']:
+                known = other.parent.name
     out = ROOT / 'releases' / name
     if known:
         release = {'schema': 'caduceus-om5-release/2', 'name': name, 'model': 'OM-5 Mark II', 'model_code': 'E148',

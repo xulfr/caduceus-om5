@@ -1,6 +1,7 @@
 # OM-5 Mark II card-only loader: why the camera hung or restarted (camera diagnosis, 2026-12-03)
 
-Status: diagnosis from camera evidence (owner, 2026-12-03). The fix is designed below but not built.
+Status: diagnosis from camera evidence (owner, 2026-12-03). The fix (steps 1–3 below) is built in
+`releases/v0.4.0-dev2` (2026-12-04, owner-approved), OM-Emu only; not camera-tested.
 Branch `claude/busy-ritchie-jfiflk`. Dev candidate `releases/v0.4.0-dev1`; every file and result is in its
 [README](../releases/v0.4.0-dev1/README.md). Design of the loader: [OM5II-CARD-ONLY-LOADER-2026-12-03.md](OM5II-CARD-ONLY-LOADER-2026-12-03.md).
 
@@ -60,7 +61,7 @@ Side observations:
   the 2u/2v ones. The mechanism behind either symptom is not known: possibly another CPU, a watchdog, or a start-up
   task with a deadline. Nothing was recorded in OM's NMI record (2r).
 
-## The fix (designed, not built; needs one reflash)
+## The fix (steps 1–3 built in v0.4.0-dev2; needs one reflash)
 
 Keep the locked part to microseconds, as OMKit does:
 
@@ -73,6 +74,23 @@ Keep the locked part to microseconds, as OMKit does:
 4. **If the scan is still too long with 70 entries:** run the full scan under a lock that only stops task switching
    (to be found in the firmware: what `f_lock`'s dispatch-off call `0x60031397` does). Then take `f_lock` only for a
    final quick scan, the recheck and the stores.
+
+**As built (2026-12-04, `loader.s`):**
+
+- `ld_sites` runs once, after the first `ld_check` and before `init`. It fills an 8 KiB byte map at `0x63700000`
+  (cached view): one byte per 16-byte line, index `(address >> 4) & 0x1fff`. A site marks the lines of its range
+  `[start + 1, start + 15]`, at most two. It also writes a list of `start + 1` at `0x63702010`, with its end at
+  `0x63702000`.
+- Under the lock, `ld_busy` reads one map byte per stack word. It walks the list only on a hit. A hash collision
+  only costs a walk.
+- At most 512 hooks: a longer table ends at step 10, before `init`. `patch.py check_card` and `card2` enforce the
+  same limit.
+- Timing: `LD_T0_U` / `LD_T1_U` / `LD_TRY_U` = `0xa377ff20` / `24` / `28`, stored on every install, as the probe
+  stored them.
+- `ld_check` and `ld_write` are unchanged and still read the table uncached under the lock. For the full card that is
+  about 1,800 + 1,200 reads and 680 byte stores. The camera files `diag2w` (2k's entry) and `diag2x` (all 70
+  entries, unchanged) log the lock time to `PROBE.TXT`. If `diag2x` reads milliseconds, apply the same cached-copy
+  approach to `ld_check` / `ld_write`'s table reads, or go to step 4.
 
 The base id does not cover the loader code, so every existing card file stays valid. After the loader changes:
 
