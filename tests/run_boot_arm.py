@@ -64,6 +64,14 @@ CASES = [
     ('diag2v-long-lock-no-store', 'diag2v', True, 'wait:4000 s1',
      dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} L B18 N T[0-9A-F]{8} [0-9A-F]{8}$')),
     ('diag2t-omkit-write-logged', 'diag2t', True, 'wait:4000 s1', dict(diag=14, armed=False, line='P00000000 B18 S')),
+    # 2w / 2x: the fixed loader's lock timing logged by the probe's body (2k's entry; every entry, unchanged). The timing
+    # words are set on every install; 250 attempts left: no task was found inside a site.
+    ('diag2w-timed-one-write', 'diag2w', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} W T[0-9A-F]{8} [0-9A-F]{8} R000000FA$',
+          probe=dict(set=True, tries=250))),
+    ('diag2x-timed-full-table-unchanged', 'diag2x', True, 'wait:4000 s1',
+     dict(diag=14, armed=False, line_re=r'^P[0-9A-F]{8} W T[0-9A-F]{8} [0-9A-F]{8} R000000FA$',
+          probe=dict(set=True, tries=250))),
 ]
 
 # --probe: the probe base (firmware/om5ii-probe, built with tools/oly_patch.py and tools/mkcardblock.py into --build)
@@ -119,7 +127,7 @@ def main():
     bad[-1] ^= 1                      # the file no longer matches its CRC-32
     blocks = {'good': good, None: None, 'other-base': bytes(other), 'bad-crc': bytes(bad)}
     blocks.update({f'stage{n}': card_stage(a.build, n) for n in (1, 2, 3)})
-    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v')})
+    blocks.update({f'diag{n}': card_stage(a.build, n) for n in ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v', '2w', '2x')})
     cases = CASES
     if a.probe:
         sys.path.insert(0, str(ROOT / 'tools'))

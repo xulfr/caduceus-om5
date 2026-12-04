@@ -42,6 +42,21 @@ class CardFileTests(unittest.TestCase):
         data = self.card([self.entry(0x100, b'\x01\x02\x03'), self.entry(0x203, b'\xdc\0\0\0\0', mc.KIND_HOOK)])
         self.assertEqual(self.check(data), 2)
 
+    def test_hook_limit(self):
+        # loader.s ld_sites keeps at most LD_SITES (512) hook sites and refuses a longer table (step 10)
+        hooks = [self.entry(0x10000 + 16 * k, self.main[0x10000 + 16 * k:][:1], mc.KIND_HOOK)
+                 for k in range(mc.HOOKS_MAX + 1)]
+        self.assertEqual(patch.CARD_HOOKS, mc.HOOKS_MAX)
+        self.assertEqual(self.check(self.card(hooks[:-1])), mc.HOOKS_MAX)
+        with self.assertRaises(AssertionError):
+            self.card(hooks)
+        data = bytearray(self.card(hooks[:-1] + [self.entry(0x20000, self.main[0x20000:][:1])]))
+        last = 64 + 12 * mc.HOOKS_MAX                     # forge the extra data entry into a hook, as card2 refuses
+        data[last + 6] = mc.KIND_HOOK
+        struct.pack_into('<I', data, 20, __import__('zlib').crc32(bytes(data[24:])))
+        with self.assertRaisesRegex(patch.Refuse, 'more than 512 hooks'):
+            self.check(bytes(data))
+
     def test_refusals(self):
         good = [self.entry(0x100, b'\x01\x02\x03')]
         with self.assertRaisesRegex(patch.Refuse, 'base'):

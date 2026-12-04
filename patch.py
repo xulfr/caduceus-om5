@@ -125,6 +125,7 @@ def base_main(rel, stock):
 
 
 CARD_MAGIC, CARD_FORMAT, CARD_BUF, CARD_MAX, IMG_LO, IMG_HI = 0x42444143, 2, 0x63600000, 0x80000, 0x60021020, 0x617e1020
+CARD_HOOKS = 512                    # firmware/om5ii/loader.s LD_SITES
 
 
 def check_card(data, rel, base, main):
@@ -149,6 +150,7 @@ def check_card(data, rel, base, main):
         raise Refuse('CADUCEUS.BIN: CRC-32 differs')
     edits = [(int(e['address'], 16), int(e['address'], 16) + len(e['bytes']) // 2) for e in base['main']['edits']]
     at = 64
+    hooks = 0
     for _ in range(count):
         if at + 8 > hlen:
             raise Refuse('CADUCEUS.BIN: the patch table runs past its header')
@@ -158,6 +160,9 @@ def check_card(data, rel, base, main):
             raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} out of bounds')
         if kind == 1 and address // 16 != (end - 1) // 16:
             raise Refuse(f'CADUCEUS.BIN: hook at {address:#x} crosses a 16-byte line')
+        hooks += kind == 1
+        if hooks > CARD_HOOKS:
+            raise Refuse(f'CADUCEUS.BIN: more than {CARD_HOOKS} hooks (the loader keeps at most that many sites)')
         if address < 0x60cbe800 < end:
             raise Refuse(f'CADUCEUS.BIN: table entry at {address:#x} crosses the end of the protected range')
         if any(address < hi and lo < end for lo, hi in edits):
