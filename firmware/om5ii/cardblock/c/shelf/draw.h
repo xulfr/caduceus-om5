@@ -11,6 +11,7 @@ struct shelf_look {
 };
 enum shelf_font { LABEL, TITLE, SERIAL };
 unsigned int shelf_jacket(const char *name);
+void shelf_cassette(void *ctx,int x,int y,int scale,int recess,const struct shelf_look *look,int index);
 void shelf_box(void *ctx, int x, int y, int width, int height, int radius, unsigned int rgb);
 void shelf_fade(void *ctx, int x, int y, int width, int height, unsigned int left, unsigned int right);
 void shelf_oval(void *ctx, int x, int y, int width, int height, unsigned int rgb);

@@ -18,10 +18,18 @@ static uint32_t quarter_bits(unsigned q)
 
 void display_begin(struct display_list *d, u8 *buffer, unsigned capacity)
 {
-    *d=(struct display_list){buffer,capacity,64,0,capacity<64};
+    *d=(struct display_list){buffer,capacity,64,0,capacity<64,256,256};
     if (d->failed) return;
     for (unsigned i=0;i<64;i++) buffer[i]=0;
     le16(buffer,1); le16(buffer+2,1); le16(buffer+4,256); le16(buffer+6,256);
+}
+
+void display_begin_full(struct display_list *d,u8 *buffer,unsigned capacity)
+{
+    display_begin(d,buffer,capacity);
+    if (d->failed) return;
+    d->width=720; d->height=480;
+    le16(buffer+4,d->width); le16(buffer+6,d->height);
 }
 
 unsigned display_finish(struct display_list *d)
@@ -52,7 +60,9 @@ void display_path(void *ctx,const u8 *ops,const short *xy,unsigned ns,unsigned n
     if (points!=np) goto invalid;
     unsigned aligned=(ns+3)&~3u, size=16+aligned+4*np;
     if (size>d->capacity-d->used) goto invalid;
-    for (unsigned i=0;i<2*np;i++) if (xy[i]<0 || xy[i]>1024) goto invalid;
+    for (unsigned i=0;i<np;i++) {
+        if ((unsigned)xy[2*i]>4*d->width || (unsigned)xy[2*i+1]>4*d->height) goto invalid;
+    }
     u8 *p=d->data+d->used;
     p[0]=quarter_width?3:1; p[1]=0; le16(p+2,0); le32(p+4,rgba);
     le32(p+8,quarter_bits(quarter_width)); le16(p+12,ns); le16(p+14,np);
@@ -87,7 +97,7 @@ void display_type(struct display_list *d,int x,int baseline,int cap,int width,in
             for (unsigned i=0;i<n;i++) {
                 ops[ns++]=i?4:2;
                 xy[2*np]=(origin+(int8_t)*p++*sx)/256;
-                xy[2*np+1]=(256-baseline)*4+(int8_t)*p++*sy/256;
+                xy[2*np+1]=((int)d->height-baseline)*4+(int8_t)*p++*sy/256;
                 np++;
             }
             ops[ns++]=0;

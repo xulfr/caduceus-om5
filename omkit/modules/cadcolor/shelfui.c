@@ -8,7 +8,7 @@ void shelf_box(void *ctx, int x, int y, int w, int h, int r, unsigned rgb)
 {
     if (w <= 0 || h <= 0)
         return;
-    int a = 4 * x, b = 1024 - 4 * y, c = a + 4 * w, d = b - 4 * h;
+    int a = 4 * x, b = 4 * ((int)((struct display_list *)ctx)->height - y), c = a + 4 * w, d = b - 4 * h;
     r *= 4;
     if (r > 2 * w)
         r = 2 * w;
@@ -30,7 +30,7 @@ void shelf_oval(void *ctx, int x, int y, int w, int h, unsigned rgb)
 {
     if (w <= 0 || h <= 0)
         return;
-    int rx = w * 2, ry = h * 2, cx = 4 * x + rx, cy = 1024 - 4 * y - ry;
+    int rx = w * 2, ry = h * 2, cx = 4 * x + rx, cy = 4 * ((int)((struct display_list *)ctx)->height - y) - ry;
     int u = (rx * 552 + 500) / 1000, v = (ry * 552 + 500) / 1000;
     const unsigned char ops[] = {2, 12, 12, 12, 12, 0};
     short xy[] = {cx + rx, cy, cx + rx, cy + v, cx + u, cy + ry, cx, cy + ry, cx - u, cy + ry, cx - rx, cy + v, cx - rx, cy,

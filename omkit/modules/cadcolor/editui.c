@@ -48,6 +48,9 @@ static int lanes(int page)
 /* Value i turned by steps: clamped, a tint's colour wraps */
 static void turn(struct edit *e, int i, int steps)
 {
+    /* Keep accelerated dial events inside the signed arithmetic range. */
+    if(i==EV_TINTS || i==EV_TINTS+4)steps%=12;
+    else steps=steps>32?32:steps < -32?-32:steps;
     int v = e->v[i] + steps;
 
     if (i == EV_TINTS || i == EV_TINTS + 4) {
@@ -200,6 +203,13 @@ static void edit_number(char *out, const char *label, int v)
         out[i++] = (char)('0' + v / 10);
     out[i++] = (char)('0' + v % 10);
     out[i] = 0;
+}
+
+void edit_instrument(const struct edit *e,const struct editor_canvas *canvas)
+{
+    struct editor_scene scene;
+    scene_of(e,&scene);
+    editor_draw(canvas,&scene);
 }
 
 u32 edit_frame(u8 *buf, u32 cap, const struct edit *e)

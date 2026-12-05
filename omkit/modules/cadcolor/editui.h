@@ -39,6 +39,8 @@ enum edit_result edit_key(struct edit *e, enum edit_key key, int steps);
 /* Values out of their ranges: 0 - none, else the first bad index + 1 */
 int edit_check(const signed char v[EV_COUNT]);
 /* The open editor's CANI bytes in buf, their number; 0 - the frame did not fit */
+struct editor_canvas;
+void edit_instrument(const struct edit *, const struct editor_canvas *);
 u32 edit_frame(u8 *buf, u32 cap, const struct edit *e);
 
 #endif

@@ -45,7 +45,7 @@ static void number(char out[3], int value)
 
 /* A 136 x 188 drawing grid shared by all three sizes. Both the
  * foil glints and the shadow on the paper jacket follow the cylinder. */
-static void cassette(void *ctx, int x, int y, int scale, int recess, const struct shelf_look *look, int index)
+void shelf_cassette(void *ctx, int x, int y, int scale, int recess, const struct shelf_look *look, int index)
 {
     unsigned int jacket = jacket_mix(look->colour, INK, recess);
     unsigned int cream = jacket_mix(PAPER, INK, recess);
@@ -133,7 +133,7 @@ static void moving_roll(void *ctx, const struct shelf *s, const struct shelf_loo
     int end = 2 + offset;
     int start = end + direction;
     int index = (s->cursor + offset + s->count) % s->count;
-    cassette(ctx,lerp(x[start], x[end], progress), lerp(y[start], y[end], progress),
+    shelf_cassette(ctx,lerp(x[start], x[end], progress), lerp(y[start], y[end], progress),
              lerp(scale[start], scale[end], progress),
              lerp(start == 2 ? 0 : 42, end == 2 ? 0 : 42, progress), &looks[index], index);
 }
@@ -219,10 +219,10 @@ void shelf_draw_panel(void *ctx, const struct shelf *s, const struct shelf_look 
     int left = s->cursor ? s->cursor - 1 : s->count - 1;
     int right = s->cursor + 1 == s->count ? 0 : s->cursor + 1;
     if (s->count > 2)
-        cassette(ctx,27,65,31,42,&looks[left],left);
+        shelf_cassette(ctx,27,65,31,42,&looks[left],left);
     if (s->count > 1)
-        cassette(ctx,192,65,31,42,&looks[right],right);
-    cassette(ctx,96,27,52,0,&looks[s->cursor],s->cursor);
+        shelf_cassette(ctx,192,65,31,42,&looks[right],right);
+    shelf_cassette(ctx,96,27,52,0,&looks[s->cursor],s->cursor);
     shelf_box(ctx,8,126,240,1,0,0x444a40);
     shelf_type(ctx,128,149,22,235,TITLE,1,PAPER,looks[s->cursor].name);
     if (s->apply_failed)

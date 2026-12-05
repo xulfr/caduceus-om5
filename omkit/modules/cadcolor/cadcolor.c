@@ -54,6 +54,8 @@
 #include "shelfui.h"
 #include "editui.h"
 #include "fullscreen.h"
+#include "studioui.h"
+#include "studioarchive.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -91,7 +93,15 @@ static struct shelf view;                   /* Codex's visit state (shelf.h); op
 static u32 visit;                           /* core's generation of the open visit, 0 none */
 static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
-static char shelf_names[LOOK_MAX][SHELF_NAME + 1];
+/* The GUI owns the current archive; the core task writes a frozen pending copy. */
+static int studio_on, imported, archive_writable;
+static struct studio_archive library, pending_library;
+static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
+static u32 job_visit;
+static int copy_job;
+static char draft_name[LOOK_NAME+1];
+static struct studio_style style;
+static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
 static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
 /* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
  * ahead of the look's Hue / Lightness and the INI's), until a look is applied to that profile */
@@ -275,7 +285,13 @@ static void look_done(void *arg)
         held[k].name[i] = looks[index].name[i];
     if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
-    if (own[k].on) {                        /* a look replaces the profile's own settings */
+    if (studio_on && index >= (u32)imported) {
+        const struct studio_copy *c=&library.copies[index-imported];
+        for (i=0;i<EV_COUNT;i++) own[k].v[i]=c->values[i];
+        own[k].on=1;
+        api->prof_sharp(self,OMK_PROF_COLOR(k+1),own[k].v[EV_SHARP]<-2?own[k].v[EV_SHARP]:0);
+        if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
+    } else if (own[k].on) {                        /* a look replaces the profile's own settings */
         own[k].on = 0;
         api->prof_sharp(self, OMK_PROF_COLOR(k + 1), 0);
         if (store)
@@ -294,8 +310,14 @@ static void shelf_draw(void)
     const char *applied = held[k].index && held[k].index <= (u32)nlooks ? shelf_names[held[k].index - 1] : "None";
     int rc;
 
-    n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
-    n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
+    if (studio_on) {
+        style.starred=(library.stars>>view.cursor)&1;
+        style.draft_name=draft_name;
+        n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
+    } else {
+        n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
+        n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
+    }
     rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "shelf: frame not shown (%u bytes), code %d", n, rc);
@@ -318,6 +340,7 @@ static int shelf_apply(u32 k, u32 i)
         for (m = 0; !rc && m < 13 && wb_order[m] != (u16)mode; m++)
             ;
         if (rc || m == 13) {
+            if(studio_on)return -1;
             api->log(self, OMK_LOG_WARN, "shelf: the white balance in use not read (%d, mode %d): the look's shift "
                      "not written", rc, mode);
         } else {
@@ -456,12 +479,147 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
     }
 }
 
+static void sync_copies(void)
+{
+    nlooks=imported+(int)library.count;
+    for (u32 i=0;i<library.count;i++) {
+        looks[imported+i]=library.copies[i].look;
+        for(int j=0;j<=LOOK_NAME;j++)shelf_names[imported+i][j]=looks[imported+i].name[j];
+    }
+}
+static void persist_library(void *arg)
+{
+    (void)arg;
+    archive_job=studio_write(api,self,&pending_library)?2:-1;
+}
+static void collect_job(void)
+{
+    int state=archive_job;
+    if(state!=2 && state!=-1)return;
+    if(state==2){
+        library=pending_library;
+        sync_copies();
+        if(view.open)view.count=nlooks;
+        if(visit && visit==job_visit && copy_job){
+            view.cursor=nlooks-1;ed.open=0;style.page=ST_LIBRARY;
+        }
+    }
+    if(visit && visit==job_visit)style.message=state==2?(copy_job?"Copy saved":"Favourite updated"):"Card write failed";
+    archive_job=0;
+}
+static void queue_library(int copy)
+{
+    if(!archive_writable){style.message="Library read only";return;}
+    if(archive_job){style.message="Saving to card";return;}
+    pending_library=library;
+    if(copy){
+        if(library.count>=STUDIO_COPIES){style.message="Copy library full";return;}
+        struct studio_copy *c=&pending_library.copies[pending_library.count];
+        c->look=style.draft;
+        int length=LOOK_NAME;
+        while(length && draft_name[length-1]==' ')length--;
+        if(!length){style.message="Choose a name";return;}
+        for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=j<length?draft_name[j]:0;
+        for(int j=0;j<nlooks;j++)if(same_name(c->look.name,shelf_names[j])){
+            style.message="Name already in use";return;
+        }
+        for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
+        for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
+        c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
+        pending_library.count++;
+    }else pending_library.stars^=1u<<view.cursor;
+    copy_job=copy;job_visit=visit;archive_job=1;
+    if(api->defer(self,persist_library,0)){archive_job=0;style.message="Busy - try again";}
+    else style.message="Saving to card";
+}
+static void open_copy(void)
+{
+    if(!archive_writable||library.count>=STUDIO_COPIES){style.message="Copy library unavailable";return;}
+    int i=view.cursor;
+    signed char v[EV_COUNT]={0}, tone[]={looks[i].shadows,looks[i].midtones,looks[i].highlights};
+    if(i>=imported)for(int j=0;j<EV_COUNT;j++)v[j]=library.copies[i-imported].values[j];
+    else{
+        pack(&ini[view.slot],v);
+        for(int j=0;j<12;j++){v[EV_HUE+j]=looks[i].hue[j];v[EV_LIGHT+j]=looks[i].light[j];}
+        v[EV_SHARP]=looks[i].sharpness;
+    }
+    style.draft=looks[i];style.tool=EP_HUE;
+    edit_open(&ed,v,tone);style.page=ST_EDITOR;
+    for(int j=0;j<LOOK_NAME;j++)draft_name[j]=' ';
+    draft_name[0]='S';draft_name[1]='t';draft_name[2]='u';draft_name[3]='d';draft_name[4]='y';
+    draft_name[6]='0';draft_name[7]='1'+(char)library.count;draft_name[LOOK_NAME]=0;
+}
+static int studio_edit_key(omk_ev_pm_key *d)
+{
+    static const char letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
+    int key=d->key;
+    if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
+    if(key==OMK_KEY_MENU){tail=OMK_KEY_MENU;style.message=0;
+        if(style.page==ST_NAME)style.page=ST_EDITOR;
+        else {style.page=ST_LIBRARY;ed.open=0;}
+    }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;
+        if(style.page==ST_EDITOR){style.page=ST_NAME;style.letter=0;}
+        else queue_library(1);
+    }else if(style.page==ST_NAME){
+        if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
+            style.letter=(style.letter+LOOK_NAME+(key==OMK_KEY_LEFT?-1:1))%LOOK_NAME;
+        else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR || key==OMK_KEY_UP || key==OMK_KEY_DOWN){
+            int n=sizeof(letters)-1,j=0;
+            while(j<n && letters[j]!=draft_name[style.letter])j++;
+            int delta=key==OMK_KEY_UP?1:key==OMK_KEY_DOWN?-1:d->steps%n;
+            draft_name[style.letter]=letters[(j+n+delta)%n];
+        }else return 0;
+    }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
+        style.tool=(style.tool+ST_TOOLS+(key==OMK_KEY_UP?-1:1))%ST_TOOLS;
+        ed.lane=0;
+        if(style.tool<EP_COUNT)ed.page=style.tool;
+    }else if(style.tool>=EP_COUNT){
+        int lanes=style.tool==ST_SAT?12:style.tool==ST_TONE?3:1;
+        if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
+            ed.lane=(ed.lane+lanes+(key==OMK_KEY_LEFT?-1:1))%lanes;
+        }else if(key==OMK_KEY_INFO || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
+            look_t *r=&style.draft;
+            signed char *v;
+            int limit=7;
+            if(style.tool==ST_SAT){v=&r->sat[ed.lane];limit=5;}
+            else if(style.tool==ST_TONE)v=ed.lane==0?&r->shadows:ed.lane==1?&r->midtones:&r->highlights;
+            else if(style.tool==ST_CONTRAST){v=&r->contrast;limit=2;}
+            else {v=key==OMK_KEY_DIAL_REAR?&r->wb_gm:&r->wb_ab;r->wb_on=1;}
+            if(key==OMK_KEY_INFO){
+                *v=0;
+                if(style.tool==ST_WB){r->wb_ab=0;r->wb_gm=0;r->wb_on=0;}
+            }else {
+                int delta=d->steps>2*limit?2*limit:d->steps < -2*limit?-2*limit:d->steps;
+                int val=*v+delta;*v=val>limit?limit:val < -limit?-limit:val;
+            }
+            ed.tone[0]=r->shadows;ed.tone[1]=r->midtones;ed.tone[2]=r->highlights;
+        }else return 0;
+    }else{
+        enum edit_key ek;
+        switch(key){
+        case OMK_KEY_UP:ek=EK_UP;break;case OMK_KEY_DOWN:ek=EK_DOWN;break;
+        case OMK_KEY_LEFT:ek=EK_LEFT;break;case OMK_KEY_RIGHT:ek=EK_RIGHT;break;
+        case OMK_KEY_DIAL_FRONT:ek=EK_FRONT;break;case OMK_KEY_DIAL_REAR:ek=EK_REAR;break;
+        case OMK_KEY_INFO:ek=EK_INFO;break;default:return 0;
+        }
+        edit_key(&ed,ek,d->steps);
+    }
+    shelf_draw();return 1;
+}
+
 /* The shelf's keys (as Codex's tools/shelf/visit.c pm_event): 1 - taken */
 static int shelf_keys(omk_ev_pm_key *d)
 {
     u32 p, k;
     int delta, rc;
 
+    int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit;
+    if(studio_on)collect_job();
+    if(completed && api->visit_now(self)==visit){
+        shelf_draw();
+        /* A second OK intended to acknowledge Save must never apply the copy. */
+        if(d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}
+    }
     if (tail) {                             /* the release and the hold after a taken OK or MENU */
         if ((tail == OMK_KEY_OK && (d->key == OMK_KEY_OK_UP || d->key == OMK_KEY_OK_HOLD)) ||
             (tail == OMK_KEY_MENU && d->key == OMK_KEY_MENU_UP)) {
@@ -482,8 +640,14 @@ static int shelf_keys(omk_ev_pm_key *d)
         k = OMK_PROF_NUM(p) - 1;
         view.open = 0;
         ed.open = 0;
-        if (!shelf_open(&view, (int)k, nlooks, held[k].index ? held[k].index - 1 : -1))
+        if (!shelf_open(&view, (int)k, studio_on?imported:nlooks, held[k].index ? held[k].index - 1 : -1))
             return 0;
+        if(studio_on){
+            view.count=nlooks;
+            view.applied=held[k].index?(int)held[k].index-1:-1;
+            view.cursor=view.applied>=0?view.applied:0;
+            style.page=ST_LIBRARY;style.message=0;
+        }
         visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
         if (!visit) {
             view.open = 0;
@@ -493,6 +657,14 @@ static int shelf_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
+    if(studio_on && archive_job==1){
+        if(d->key==OMK_KEY_OTHER)return 0;
+        style.message="Saving to card";shelf_draw();d->leave=0;return 1;
+    }
+    if(studio_on && style.page!=ST_LIBRARY){
+        if(!studio_edit_key(d))return 0;
+        d->leave=0;return 1;
+    }
     if (ed.open) {
         if (!edit_keys(d))
             return 0;
@@ -501,12 +673,14 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     switch (d->key) {
     case OMK_KEY_INFO:
-        edit_begin((u32)view.slot);
+        if(studio_on){style.message=0;open_copy();shelf_draw();}
+        else edit_begin((u32)view.slot);
         break;
     case OMK_KEY_LEFT:
     case OMK_KEY_RIGHT:
     case OMK_KEY_DIAL_FRONT:
     case OMK_KEY_DIAL_REAR:
+        if(studio_on)style.message=0;
         delta = d->key == OMK_KEY_LEFT ? -1 : d->key == OMK_KEY_RIGHT ? 1 : d->steps % view.count;
         view.cursor = (view.cursor + view.count + delta) % view.count;
         if (delta)
@@ -518,6 +692,7 @@ static int shelf_keys(omk_ev_pm_key *d)
         rc = shelf_apply((u32)view.slot, (u32)view.cursor);
         if (rc) {
             view.apply_failed = 1;
+            if(studio_on)style.message="Apply failed - retry OK";
             shelf_draw();
             break;
         }
@@ -534,8 +709,19 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_OK_UP:
     case OMK_KEY_MENU_UP:
     case OMK_KEY_OK_HOLD:
+        break;
     case OMK_KEY_UP:
+        if(studio_on){queue_library(0);shelf_draw();}
+        break;
     case OMK_KEY_DOWN:
+        if(studio_on){
+            style.message="No favourites";
+            for(int j=1;j<=nlooks;j++){
+                int idx=(view.cursor+j)%nlooks;
+                if(library.stars&(1u<<idx)){view.cursor=idx;style.message=0;break;}
+            }
+            shelf_draw();
+        }
         break;
     default:
         return 0;                           /* the firmware's: the screen may close (core then ends the visit) */
@@ -587,10 +773,12 @@ static void load_looks(void)
     held_t h;
 
     buf = api->alloc(self, LOOK_FILE_MAX + 1);
-    looks = api->alloc(self, LOOK_MAX * sizeof(look_t));
+    looks = api->alloc(self, (LOOK_MAX+STUDIO_COPIES) * sizeof(look_t));
     if (!buf || !looks)
         return;
-    f = api->file_open(self, "LOOKS.BIN", "r");
+    f = api->file_open(self,"STUDIO.BIN","r");
+    studio_on=f!=0;
+    if(!f)f=api->file_open(self,"LOOKS.BIN","r");
     if (!f) {
         api->free(self, buf);
         return;
@@ -598,12 +786,15 @@ static void load_looks(void)
     len = api->file_read(f, buf, LOOK_FILE_MAX + 1);
     api->file_close(f);
     nlooks = looks_parse(buf, len, looks);
+    u32 bank_id=looks_crc32(buf,len);
     api->free(self, buf);
     if (nlooks < 0) {
         api->log(self, OMK_LOG_WARN, "LOOKS.BIN: not a valid OM5F version 1 file (%u bytes), no looks", len);
         nlooks = 0;
         return;
     }
+    imported=nlooks;
+    if(studio_on){archive_writable=studio_read(api,self,bank_id,&library);sync_copies();}
     store = api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
     for (k = 0; k < PROFILES && store; k++) {
         if (api->store_get(store, (u16)(k + 1), &h, sizeof(h)) != (int)sizeof(h) || !h.index)
@@ -627,7 +818,7 @@ static void load_looks(void)
         for (len = 0; len < SHELF_NAME + 1; len++)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
     shelf_on = api->cfg_bool(self, "shelf", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
-    full_on = api->cfg_bool(self, "fullscreen", 1);
+    full_on = studio_on || api->cfg_bool(self, "fullscreen", 1);
     api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile %s", nlooks,
              shelf_on ? "opens the shelf" : "steps them");
 }
