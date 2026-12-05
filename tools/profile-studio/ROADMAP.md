@@ -67,6 +67,8 @@ Making it blind would risk a camera that resets on the first Color Profile shot,
 
 ## Next Claude session
 
+**First: the full-screen fault (camera, 2026-12-06).** Studio full screen draws garbage on the camera. Patch 0010 reshapes the Color Creator's small overlay layer instead of starting a full-screen kind. The diagnosis and the fix (start kind 7 in the renderer's `DISP_SET_LAYER_CUSTOM`) are in [research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md](../../research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md). The owner wants full screen fixed, not a shrunken Studio.
+
 Read CAMERA-TRIAL.md's camera pass: it is the acceptance list for everything built so far. Without camera evidence, the remaining feature work is the optics route above (an owner decision, camera-heavy) and web polish. Rebuild with `omkit/build.py OUT --test`. The MN10300 toolchain builds in about 20 minutes with OMKit's `toolchain/build-toolchain.sh`, then check that the manifest matches `omkit/expected.json`. Host tests: `node --test tools/profile-studio/*.test.mjs` and the module tests (build.py `--test`, or compile `tests/test_studioflow.c` with the patched SDK headers). `STUDIO_FRAME_DIR` captures frames and the C-written STUDY/MONO archives used as JS fixtures.
 
 Earlier notes:
