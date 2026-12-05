@@ -2,7 +2,7 @@
 
 Codex's needs list (`tools/shelf/CAMERA-NEEDS.md`, branch `ui/colour-profile-shelf` at 87e2996) against what OMKit has
 after patches 0001-0006 (camera-tested by the owner, [test 1](OM5II-OMKIT-CAMERA-1-2026-12-05.md)). Evidence labels as
-in the spike. Nothing here is built yet. Codex's host side (frames as CANI records, the visit fake, the 17 + 2 apply) is on `ui/colour-profile-shelf` (f4fddd9, main merged in at e824e00).
+in the spike. G4 is built as patch 0007 (API 27, host-tested); the rest is not built yet. Codex's host side (frames as CANI records, the visit fake, the 17 + 2 apply) is on `ui/colour-profile-shelf` (f4fddd9, main merged in at e824e00).
 
 ## 1. Needs against services
 
@@ -24,7 +24,7 @@ order per redraw, end on leaving), whose CPU 1 renderer entry OMKit hooks (`_drv
 with the firmware's OpenVG instead of the ring. The legacy shelf used the same trick on the **strip** (after the
 handler of item 111) to draw its compact shelf in the panel area; OMKit does it on the column's editor items.
 
-**Proposal (patch 0007, API 27):**
+**Proposal (patch 0008, API 28):**
 
 1. `ui_draw(m, visit, const void *list, u32 size)`: the module publishes a **display list**: CANI-style records
    (OpenVG absolute segments and s16 quarter-pixel points, fill / stroke, RGBA; isp.md section 5a), on a 256 x 256
@@ -51,8 +51,8 @@ rate of a dial step (OMKit measures `EDP_GAP_*`).
 
 ## 3. Order of work
 
-1. G4 visit helper (core only, host tests).
-2. G3 patch 0007 (driver + core), with an OM-Emu case: a test module draws a known list on the strip; the emulator's
+1. G4 visit helper (core only, host tests): **done**, patch 0007. Core ends a visit on the key handler's `leave` (covers MENU, the firmware's OK, the screen timeout), on the S1 hook, on sleep and at power-off. Modules never stop at runtime, so a dropped module's visit is cleared without a callback.
+2. G3 patch 0008 (driver + core), with an OM-Emu case: a test module draws a known list on the strip; the emulator's
    frame shows it (OM-Emu renders the OpenVG calls? to check; otherwise trace the renderer's calls).
 3. Shelf module (`CADSHELF`, phase 7): Codex's portable C + an adapter (OMKit API instead of `camera.inc`); INFO opens
    the shelf instead of CADCOLOR's stepping; apply on OK as section 1.
