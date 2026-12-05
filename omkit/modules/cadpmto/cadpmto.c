@@ -1,8 +1,8 @@
 /* CADPMTO: Caduceus's "Picture Mode stays open 30 s after the last input" (firmware/om5ii/pm_timeout.py, card_data_edits
- * pm_timeout_0..8 of the card-only loader) as an OMKit module. Technical spike, not a release: OM-Emu and host tests
+ * pm_timeout_0..8 of the card-only loader) as an OMKit module. Not a release: OM-Emu and host tests
  * only, never on a camera.
  *
- * The module writes no firmware memory: it asks core's screen timeout service (API 21, spike/omkit/patches) for the
+ * The module writes no firmware memory: it asks core's screen timeout service (API 21, omkit/patches/0001) for the
  * picture mode screen; the driver checks all nine places of E148 1.100 before it writes any, and the camera's own 8 s
  * come back if this module fails to start.
  *

@@ -1,0 +1,275 @@
+From 876b1dde79757b4f33fdfc0435f99406c356b0e9 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 13:10:56 +0000
+Subject: [PATCH] feat(isp): Sector shifts part (API 22): hue shifts and luma
+ additions over the camera's own records
+
+A block with present bit 5 (OMK_ISPB_P_SHIFTS) replaces only the hue shift and luma addition of each of the 12 sector
+records in the writer hook; the windows, reciprocals, chroma additions, enable mask and weight tables stay what the
+camera's colour builder made for the picture mode in force (for example a colour profile's 12 saturations). With the
+sectors part also present, the sectors part wins. Edits are the fast class; going back to stock is unchanged (the
+builder hook rebuilds). Host test: driver: ispshift (the fields replaced, nothing else of the records).
+---
+ Makefile                              |  6 ++-
+ docs/formats/isp.md                   |  2 +-
+ docs/platform/om5m2/color-pipeline.md |  1 +
+ src/platform/om5m2/fw1100/ispdrv.c    |  7 ++-
+ src/platform/om5m2/fw1100/ispshift.h  | 24 +++++++++
+ src/sdk/include/omk_api.h             |  5 +-
+ src/sdk/include/omk_ispb.h            |  6 +++
+ tests/host/run.sh                     |  2 +-
+ tests/host/test_ispshift.c            | 71 +++++++++++++++++++++++++++
+ 9 files changed, 117 insertions(+), 7 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/ispshift.h
+ create mode 100644 tests/host/test_ispshift.c
+
+diff --git a/Makefile b/Makefile
+index 08dbdd6..3a4059a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -226,13 +226,17 @@ $(TEST)/test_uitime: src/platform/$(PLATFORM)/uitime.h tests/host/test_uitime.c
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_uitime.c -o $@
+ 
++$(TEST)/test_ispshift: src/platform/$(PLATFORM)/ispshift.h tests/host/test_ispshift.c src/sdk/include/omk_ispb.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_ispshift.c -o $@
++
+ # HELLO.OMM and hello.elf for the loader and mkmod tests, when the MN10300 toolchain is there
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_optwork \
+-              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(TEST)/test_ispshift $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+ test-host: $(HOST_TESTS) test-hello
+diff --git a/docs/formats/isp.md b/docs/formats/isp.md
+index 3e39944..944c279 100644
+--- a/docs/formats/isp.md
++++ b/docs/formats/isp.md
+@@ -87,7 +87,7 @@ camera RGB after white balance and the camera's matrix -> MATRIX -> GAMMA R/G/B
+ | Offset | Type | Field |
+ |---|---|---|
+ | 0 | u16 | layout, 1 |
+-| 2 | u16 | present parts: bit 0 matrix, 1 gamma, 2 tone, 3 Cb/Cr gains, 4 sectors. A part that is not present keeps the base mode's |
++| 2 | u16 | present parts: bit 0 matrix, 1 gamma, 2 tone, 3 Cb/Cr gains, 4 sectors, 5 (core API 22) sector shifts: only the hue shift and luma addition of each record, over the camera's own records (bit 4 wins). A part that is not present keeps the base mode's |
+ | 4 | u16 | base picture mode (`MODE_COLORTONE` value; 2 = Natural): its other settings (sharpness, noise filter and so on) stay |
+ | 6 | u16 | 0 |
+ | 8 | s16[9] | the look's matrix F, row-major, Q7 (128 = 1.0); every row sums to 128 (white stays white; a reader refuses another sum). Applied after the camera's white balance and its own colour matrix: OM5M2 core writes S+80 = F x (the camera's matrix of the frame), so the camera keeps its matrix for the light |
+diff --git a/docs/platform/om5m2/color-pipeline.md b/docs/platform/om5m2/color-pipeline.md
+index 830465a..609aad3 100644
+--- a/docs/platform/om5m2/color-pipeline.md
++++ b/docs/platform/om5m2/color-pipeline.md
+@@ -271,6 +271,7 @@ hardware and owns the order (firmware code).
+ | sectors | the 12 records, the mask, the 10 weight pointers |
+ | gamma | the 3 gamma pointers |
+ | tone | the tone pointer, and clears bit 0x100 of S+4 |
++| sector shifts (API 22; not with sectors) | the hue shift (+18) and luma addition (+22) of each of the 12 records; the camera's windows, chroma additions, mask and weights stay |
+ 
+ **Eligible jobs:** development jobs (type 0 or 16) with a picture mode code below 100 (no ART, scene or special codes),
+ no log gamma and no HLG, and in the module's scope (live view by the subtype byte 0x01, stills otherwise). The service
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 906f8a5..f748cd4 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -28,6 +28,7 @@
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
++#include "ispshift.h"
+ 
+ #define H2_SITE 0x6037c519
+ #define H1_SITE 0x603e8fba
+@@ -50,7 +51,8 @@
+ #define P_TONE 4
+ #define P_SECTORS 16
+ #define P_MATRIX 1
+-#define P_ALL (P_MATRIX | P_SAT | P_GAMMA | P_TONE | P_SECTORS)
++#define P_SHIFTS 32                         /* API 22: the records' hue shifts and luma additions only (ispshift.h) */
++#define P_ALL (P_MATRIX | P_SAT | P_GAMMA | P_TONE | P_SECTORS | P_SHIFTS)
+ #define FULL_TURN 32767                     /* the widest hue window: the whole circle (15-bit field) */
+ 
+ /* The colour structure S and the job */
+@@ -362,7 +364,8 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+                 *(u32 *)(S + S_MASK) = d->mask;
+                 for (i = 0; i < 10; i++)
+                     ((u32 *)(S + S_LUT))[i] = d->lut[i];
+-            }
++            } else if (d->present & P_SHIFTS)
++                isp_shifts_put(S + S_RECORDS, d->rec);
+             if (d->present & P_GAMMA)
+                 for (i = 0; i < 3; i++)
+                     ((u32 *)(S + S_GAMMA))[i] = d->gamma[i];
+diff --git a/src/platform/om5m2/fw1100/ispshift.h b/src/platform/om5m2/fw1100/ispshift.h
+new file mode 100644
+index 0000000..8544f96
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ispshift.h
+@@ -0,0 +1,24 @@
++/* The sector shifts part of an ISP block (OMK_ISPB_P_SHIFTS, API 22): the hue shift and the luma addition of each of the 12
++ * sector records replace the camera's own in S; the windows, reciprocals, chroma additions, the enable mask and the weight
++ * tables stay what the camera's colour builder made. Shared by ispdrv.c (the writer hook) and the host test. The records
++ * are S+688.. on fw1100 (ispdrv.c S_RECORDS); src is the block's records as published (desc_t.rec). */
++#ifndef ISPSHIFT_H
++#define ISPSHIFT_H
++
++#include "omk_types.h"
++#include "omk_ispb.h"
++
++static inline void isp_shifts_put(u8 *recs, const volatile u8 *src)
++{
++    u32 k;
++
++    for (k = 0; k < 12; k++) {
++        u8 *r = recs + OMK_ISPB_REC_SIZE * k;
++        const volatile u8 *q = src + OMK_ISPB_REC_SIZE * k;
++
++        *(u16 *)(r + OMK_ISPB_REC_HUE) = *(const volatile u16 *)(q + OMK_ISPB_REC_HUE);
++        *(u16 *)(r + OMK_ISPB_REC_LUMA) = *(const volatile u16 *)(q + OMK_ISPB_REC_LUMA);
++    }
++}
++
++#endif
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 80d0449..bfd26c3 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 21
++#define OMK_API_VERSION 22
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -223,7 +223,8 @@ typedef struct {
+      * module_init (the hooks go in then). isp_override: the platform's ISP block - for OM5M2 the ISPB section of an .isp
+      * file (OMKit/docs/formats/isp.md, section 5), copied, may be freed after the call; 0 - back to the camera's own tables.
+      * A change of the gamma or the sector weight tables (another preset) once a second at most; from core 1.02 a change
+-     * of only the matrix, Cb/Cr, the sector records or the tone (an edit) every 40 ms, at once in live view. isp_census: the jobs of the colour path to the log at debug level (1 on, 0 off).
++     * of only the matrix, Cb/Cr, the sector records or the tone (an edit) every 40 ms, at once in live view. From API 22 a
++     * block may carry only the sector records' hue shifts and luma additions (OMK_ISPB_P_SHIFTS) over the camera's own. isp_census: the jobs of the colour path to the log at debug level (1 on, 0 off).
+      * 0; -1 a bad block; -2 too soon; -3 no service (other firmware, hooks failed); -4 the first call not from module_init;
+      * -5 another module owns it */
+     int (*isp_override)(omk_mod *m, const void *block, u32 size);
+diff --git a/src/sdk/include/omk_ispb.h b/src/sdk/include/omk_ispb.h
+index 3e2c4c0..ef357e9 100644
+--- a/src/sdk/include/omk_ispb.h
++++ b/src/sdk/include/omk_ispb.h
+@@ -12,6 +12,8 @@
+ #define OMK_ISPB_P_TONE 4                   /* the tone on Y */
+ #define OMK_ISPB_P_GAINS 8                  /* the Cb/Cr gains */
+ #define OMK_ISPB_P_SECTORS 16               /* the sector records and profiles */
++#define OMK_ISPB_P_SHIFTS 32                /* API 22: only the hue shift and luma addition of each record, over the camera's
++                                               own records (windows, chroma additions, profiles, mask stay); P_SECTORS wins */
+ #define OMK_ISPB_MATRIX 8                   /* s16[9], Q7, rows sum to 128 */
+ #define OMK_ISPB_CB 28                      /* u16 k_Cb, Q8 */
+ #define OMK_ISPB_CR 30                      /* u16 k_Cr, Q8 */
+@@ -20,6 +22,10 @@
+ #define OMK_ISPB_SECTOR_MASK 2080           /* u16: the sectors enabled */
+ #define OMK_ISPB_SECTORS 2088               /* 12 records of 24 bytes */
+ #define OMK_ISPB_PROFILES 2376              /* s16[12][7][16] */
++#define OMK_ISPB_REC_SIZE 24                /* a sector record */
++#define OMK_ISPB_REC_HUE 18                 /* s16 in a record: the hue shift, 32768 = one turn */
++#define OMK_ISPB_REC_CHROMA 20              /* s16: the chroma addition */
++#define OMK_ISPB_REC_LUMA 22                /* s16: the luma addition */
+ #define OMK_ISPB_SIZE 5064
+ #define OMK_ISPB_MONO_ROWS 2                /* matrix rows this close (Q7 steps, every column) make a black-and-white block */
+ 
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index d21253b..3c7cc1e 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -189,7 +189,7 @@ if [ "$out" = ok ]; then pass "filmlook edits: the blocks and the pace"; else fa
+ # one and the definition; the editors' quarter sine table against the full one it replaced; the optics probe's address
+ # checks, sum and stripes; the handing of its work to its worker task (request, answer, stop, the limits); the layer's
+ # curves, read, Gaussians (their sigma) and words, and the fast code against the first version (the same values); the column's switches
+-for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime; do
++for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime test_ispshift; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+diff --git a/tests/host/test_ispshift.c b/tests/host/test_ispshift.c
+new file mode 100644
+index 0000000..6d75a94
+--- /dev/null
++++ b/tests/host/test_ispshift.c
+@@ -0,0 +1,71 @@
++/* Host test of the sector shifts part (src/platform/om5m2/fw1100/ispshift.h, API 22): over 12 synthetic records of the
++ * camera's (every byte its own value), the block's hue shifts and luma additions replace the camera's, and nothing else of
++ * the records changes - windows, reciprocals and chroma additions stay the camera's. Also the offsets against the
++ * format (docs/formats/isp.md section 5: hue shift, chroma addition, luma addition are the record's last three s16).
++ * Prints "ok" or the failed checks */
++#include <stdio.h>
++#include <string.h>
++
++#include "ispshift.h"
++
++static int failed;
++
++#define CHECK(c)                                                                \
++    do {                                                                        \
++        if (!(c)) {                                                             \
++            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);             \
++            failed++;                                                           \
++        }                                                                       \
++    } while (0)
++
++static u16 get(const u8 *r, u32 off)
++{
++    u16 v;
++
++    memcpy(&v, r + off, 2);
++    return v;
++}
++
++int main(void)
++{
++    static u8 cam[12 * 24] __attribute__((aligned(4))), before[12 * 24], blk[12 * 24] __attribute__((aligned(4)));
++    u32 k, i;
++
++    CHECK(OMK_ISPB_REC_SIZE == 24);
++    CHECK(OMK_ISPB_REC_HUE == 18 && OMK_ISPB_REC_CHROMA == 20 && OMK_ISPB_REC_LUMA == 22);
++    CHECK(OMK_ISPB_SECTORS + 12 * OMK_ISPB_REC_SIZE == OMK_ISPB_PROFILES);
++    CHECK((OMK_ISPB_P_SHIFTS & (OMK_ISPB_P_MATRIX | OMK_ISPB_P_GAMMA | OMK_ISPB_P_TONE | OMK_ISPB_P_GAINS |
++                                OMK_ISPB_P_SECTORS)) == 0);
++
++    for (i = 0; i < sizeof(cam); i++)
++        cam[i] = (u8)(i * 7 + 3);
++    memcpy(before, cam, sizeof(cam));
++    memset(blk, 0xee, sizeof(blk));         /* the block's other fields must not leak in */
++    for (k = 0; k < 12; k++) {
++        s16 h = (s16)(1000 * (int)k - 7000), l = (s16)(25 * (int)k - 300);
++
++        memcpy(blk + 24 * k + OMK_ISPB_REC_HUE, &h, 2);
++        memcpy(blk + 24 * k + OMK_ISPB_REC_LUMA, &l, 2);
++    }
++    isp_shifts_put(cam, blk);
++    for (k = 0; k < 12; k++) {
++        const u8 *r = cam + 24 * k, *b = before + 24 * k;
++
++        CHECK((s16)get(r, OMK_ISPB_REC_HUE) == (s16)(1000 * (int)k - 7000));
++        CHECK((s16)get(r, OMK_ISPB_REC_LUMA) == (s16)(25 * (int)k - 300));
++        CHECK(get(r, OMK_ISPB_REC_CHROMA) == get(b, OMK_ISPB_REC_CHROMA));
++        CHECK(memcmp(r, b, OMK_ISPB_REC_HUE) == 0);     /* windows and reciprocals */
++    }
++    /* a second publication of zeros brings neutral shifts and still nothing else */
++    memset(blk, 0, sizeof(blk));
++    isp_shifts_put(cam, blk);
++    for (k = 0; k < 12; k++) {
++        CHECK(get(cam + 24 * k, OMK_ISPB_REC_HUE) == 0 && get(cam + 24 * k, OMK_ISPB_REC_LUMA) == 0);
++        CHECK(memcmp(cam + 24 * k, before + 24 * k, OMK_ISPB_REC_HUE) == 0);
++        CHECK(get(cam + 24 * k, OMK_ISPB_REC_CHROMA) == get(before + 24 * k, OMK_ISPB_REC_CHROMA));
++    }
++    if (failed)
++        return 1;
++    puts("ok");
++    return 0;
++}
+-- 
+2.43.0
+

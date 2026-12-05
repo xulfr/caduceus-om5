@@ -1,0 +1,406 @@
+From 151d1bb680c3726424c8a0589ed7838ad04c5123 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 14:41:42 +0000
+Subject: [PATCH 1/2] feat(events): Picture mode screen keys (API 24): a module
+ sees or takes OK, MENU, INFO, the arrows and the dials
+
+---
+ Makefile                             |  6 +++-
+ docs/platform/om5m2/fw1100/system.md |  1 +
+ docs/platform/om5m2/ui.md            |  1 +
+ docs/sdk.md                          |  1 +
+ src/core/event.c                     |  1 +
+ src/platform/om5m2/fw1100/drv.c      | 38 ++++++++++++++++++++++
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/pmkey.h    | 36 +++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s   | 48 +++++++++++++++++++++++++++-
+ src/sdk/include/omk_api.h            |  2 +-
+ src/sdk/include/omk_events.h         | 32 ++++++++++++++++++-
+ tests/host/host_drv.c                |  2 ++
+ tests/host/run.sh                    |  2 +-
+ tests/host/test_pmkey.c              | 35 ++++++++++++++++++++
+ 14 files changed, 201 insertions(+), 5 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/pmkey.h
+ create mode 100644 tests/host/test_pmkey.c
+
+diff --git a/Makefile b/Makefile
+index 3a4059a..4f88b61 100644
+--- a/Makefile
++++ b/Makefile
+@@ -222,6 +222,10 @@ $(TEST)/test_rowsw: src/platform/$(PLATFORM)/rowsw.h tests/host/test_rowsw.c src
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_rowsw.c -o $@
+ 
++$(TEST)/test_pmkey: src/platform/$(PLATFORM)/pmkey.h tests/host/test_pmkey.c src/sdk/include/omk_types.h src/sdk/include/omk_events.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_pmkey.c -o $@
++
+ $(TEST)/test_uitime: src/platform/$(PLATFORM)/uitime.h tests/host/test_uitime.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_uitime.c -o $@
+@@ -236,7 +240,7 @@ test-hello:
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_optwork \
+-              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(TEST)/test_ispshift $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(TEST)/test_ispshift $(TEST)/test_pmkey $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+ test-host: $(HOST_TESTS) test-hello
+diff --git a/docs/platform/om5m2/fw1100/system.md b/docs/platform/om5m2/fw1100/system.md
+index 741849b..8d3982c 100644
+--- a/docs/platform/om5m2/fw1100/system.md
++++ b/docs/platform/om5m2/fw1100/system.md
+@@ -205,6 +205,7 @@ All in the application task on CPU 0; each replaces 5 bytes after checking them
+ | Whole data cache flush | `0x60069fbf` | With interrupts off | code | not used |
+ | S1 notification hook | `0x60323a64`, API `0x80001` entry | Stock `fc cc 01 00 08` (`00`), displaced `mov 0x80001,d0` (6 bytes), back `0x60323a6a`; module event | code, camera | `drv.c` (`OMK_EV_S1_API`) |
+ | Picture mode availability hook | `0x602d7964` | Module event; see [imaging.md](imaging.md) | code, camera | `drv.c` |
++| Picture mode screen action (state 0x418; pointer at `0x61234410`) | `0x60ed5c18` | Module event `OMK_EV_PM_KEY`; displaced `movm [d2,d3,a2,a3],(sp); add -56,sp`, back `0x60ed5c1d` | code, emulator | `drv.c`, `pmkey.h` |
+ | Video compositor plane 2 scale | `0x9c000178` | Not 0 in the viewfinder; for the log | camera | `drv_power_probe` |
+ 
+ ## 8. Loader patch symbols
+diff --git a/docs/platform/om5m2/ui.md b/docs/platform/om5m2/ui.md
+index 7536c69..dcf5bfa 100644
+--- a/docs/platform/om5m2/ui.md
++++ b/docs/platform/om5m2/ui.md
+@@ -148,6 +148,7 @@ Modules see no key codes. They get:
+ | Source | What | Where it runs | Basis |
+ |---|---|---|---|
+ | event `OMK_EV_PICTMODE_CHECK` | the firmware asks whether a picture mode is allowed (strip build, SCP dial) | the GUI task, through core's event manager | OMKit code |
++| event `OMK_EV_PM_KEY` | a key or dial on the picture mode screen; a module may take it | the GUI task, through core's event manager | OMKit code, emulator |
+ | event `OMK_EV_S1_API` | a call that accompanies a half-press (preliminary, meaning not understood) | as above | OMKit code; measured on the camera (two calls a press) |
+ | profile callback (`prof_enable`) | the user picked a profile or left it | core task | OMKit code |
+ | film look callback (`look_enable`) | `OMK_LOOK_ON`, `OMK_LOOK_OFF`, `OMK_LOOK_ENTRY` (a dial chose another entry), `OMK_LOOK_EDIT` (an editor changed a value, `OMK_EDIT_EVENT(group, index, value)`; a long OK sends the group with `OMK_EDIT_RESET`) | core task | OMKit code |
+diff --git a/docs/sdk.md b/docs/sdk.md
+index ffacd72..fbd5b6d 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -339,6 +339,7 @@ log - the first two at debug level, the calls from another task as a warning, si
+ |---|---|---|---|
+ | `OMK_EV_PICTMODE_CHECK` 1 | 3 | NOTIFY_BEFORE, REPLACE, FILTER_AFTER, NOTIFY_AFTER | `omk_ev_pictmode_check { u32 mode; u32 allowed; }`: the firmware checks whether picture mode `mode` is allowed - once per mode when it builds the list of the direct selection screen, and when the dial steps over the picture mode cell of the control panel. `allowed` 1 - allowed as is, 0 - the firmware replaces it (hidden or restricted); a FILTER_AFTER handler may change it |
+ | `OMK_EV_S1_API` 2 | 3 | NOTIFY_BEFORE | none. **Preliminary:** a firmware call that accompanies a half-press of the shutter button (two calls per press were measured on the camera). For experiments, not for module logic |
++| `OMK_EV_PM_KEY` 3 | 24 | NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER | `omk_ev_pm_key { u32 key; u32 code; s32 steps; u32 leave; u32 item; }`: a key or dial on the picture mode screen, in the GUI task. `key` one of `OMK_KEY_*` (OK, its release and hold, MENU and its release, INFO, the four arrows, the front and rear dials with `steps`), `code` the firmware's event number, `item` the item under the cursor (`OMK_PM_ITEM_STRIP` 111 - the mode strip). A REPLACE handler that does not call `next` takes the key: the firmware never sees it and `leave` is what the screen does (0 - it stays open). NOTIFY_AFTER: `leave` not 0 - the screen is closing. Key numbers traced in the emulator, not yet on the camera |
+ 
+ Ids run from 1 to `OMK_EV_COUNT - 1`.
+ 
+diff --git a/src/core/event.c b/src/core/event.c
+index 4c4f593..24f0b13 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -34,6 +34,7 @@ static const struct {
+     {"", 0},
+     {"pictmode_check", sizeof(omk_ev_pictmode_check)},
+     {"s1_api", 0},
++    {"pm_key", sizeof(omk_ev_pm_key)},
+ };
+ 
+ static handler_t handlers[HANDLERS_MAX];
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 91b43e7..0425993 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -257,7 +257,9 @@ typedef struct {
+ 
+ void drv_tramp_pm(void);
+ void drv_tramp_s1(void);
++void drv_tramp_pmkey(void);
+ u32 drv_orig_pm(hook_regs *r);
++u32 drv_orig_pmkey(hook_regs *r);
+ 
+ #define PM_REJECTED 0x100                   /* response of 0x602d78a3: a rule or ONOFF replaced the mode */
+ 
+@@ -271,6 +273,11 @@ static const struct {
+      {0xcf, 0x80, 0xf8, 0xfe, 0xfc}, drv_tramp_pm},
+     /* API 0x80001: entry, the displaced instruction is mov 0x80001,d0 (6 bytes); site verified on the camera, core 0.11 */
+     {OMK_EV_S1_API, 0x60323a64, OMK_PH_NOTIFY_BEFORE, {0xfc, 0xcc, 0x01, 0x00, 0x08}, drv_tramp_s1},
++    /* the picture mode screen's action (state 0x418, its pointer at 0x61234410): entry, the displaced instructions are
++     * movm [d2,d3,a2,a3],(sp); add -56,sp; d0 the event, a1 its argument (a dial's steps), a0 the state machine; the
++     * result in d0: 0 - the screen stays, else the next state */
++    {OMK_EV_PM_KEY, 0x60ed5c18, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER,
++     {0xcf, 0xf0, 0xf8, 0xfe, 0xc8}, drv_tramp_pmkey},
+ };
+ 
+ #define NHOOKS (sizeof(hooks) / sizeof(hooks[0]))
+@@ -339,6 +346,37 @@ void drv_hook_pm(hook_regs *r)
+         r->result = d.allowed ? 0 : PM_REJECTED;
+ }
+ 
++#include "pmkey.h"
++
++static void pmkey_orig(void *data, void *ctx)
++{
++    hook_regs *r = ctx;
++    omk_ev_pm_key *d = data;
++
++    r->result = drv_orig_pmkey(r);
++    d->leave = r->result;
++}
++
++/* From the trampoline: the screen's action with the modules' handlers around it. A key taken by a REPLACE handler never
++ * reaches the firmware; the screen then does what the handler left in `leave` */
++void drv_hook_pmkey(hook_regs *r)
++{
++    omk_ev_pm_key d;
++
++    if (drv_cpu() != 0) {
++        other_cpu_calls()[OMK_EV_PM_KEY]++;
++        r->result = drv_orig_pmkey(r);
++        return;
++    }
++    d.code = r->d0 & 0xffff;
++    d.key = pmk_key(d.code);
++    d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
++    d.leave = 0;
++    d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
++    if (!ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r))
++        r->result = d.leave;
++}
++
+ static void s1_orig(void *data, void *ctx)
+ {
+     (void)data;
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index fe919c8..02b4cbb 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -46,6 +46,7 @@ f_phyalloc = 0x60023818;                /* scheap_phyalloc: uncached heap, one f
+ f_phyfree = 0x6002384a;
+ pm_back = 0x602d7969;                   /* past the displaced instructions of handler 111 */
+ s1_back = 0x60323a6a;                   /* past the displaced instruction of API 0x80001 */
++pmkey_back = 0x60ed5c1d;                /* past the displaced instructions of the picture mode screen's action */
+ /* power hooks: past the displaced instructions */
+ off_back = 0x6089e779;                  /* CameraCommon::shutDown 0x6089e774 */
+ card_back = 0x601b326d;                 /* card unmount 0x601b3267 */
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+new file mode 100644
+index 0000000..bcd8c65
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -0,0 +1,36 @@
++/* The picture mode screen's events on E148 1.100 (drv.c, event OMK_EV_PM_KEY): the firmware's event numbers as the
++ * screen's action 0x60ed5c18 gets them, to OMKit's keys. Traced at the action's entry in OM-Emu on stock firmware (the
++ * Caduceus project, omkit/emu); the same numbers its legacy line hooked there. A press comes as an even number, its
++ * release as the next odd one; only OK and MENU have a meaning for their release. The dials give their steps in a1:
++ * the emulator's "main" (front) dial is 0x9032, a turn to + gives -1; "sub" (rear) is 0x9031, a turn to - gives +1.
++ * Plain C, also run by the host tests (tests/host/test_pmkey.c) */
++#ifndef PMKEY_H
++#define PMKEY_H
++
++#include "omk_types.h"
++#include "omk_events.h"
++
++#define PMK_ACTION 0x60ed5c18               /* the action; its pointer is at 0x61234410 (state 0x418) */
++#define PMK_ITEM_NOW 2148                   /* the screen's item under the cursor (111 the strip; pictprof.c ID_ITEM_NOW) */
++#define PMK_FRONT 0x9032
++#define PMK_REAR 0x9031
++
++static const struct {
++    u16 code, key;
++} pmk_keys[] = {
++    {0x900c, OMK_KEY_OK}, {0x900d, OMK_KEY_OK_UP}, {0xf802, OMK_KEY_OK_HOLD}, {0x900e, OMK_KEY_MENU},
++    {0x900f, OMK_KEY_MENU_UP}, {0x9014, OMK_KEY_INFO}, {0x9008, OMK_KEY_LEFT}, {0x900a, OMK_KEY_RIGHT},
++    {0x9004, OMK_KEY_UP}, {0x9006, OMK_KEY_DOWN}, {PMK_FRONT, OMK_KEY_DIAL_FRONT}, {PMK_REAR, OMK_KEY_DIAL_REAR},
++};
++
++static u32 pmk_key(u32 code)
++{
++    u32 i;
++
++    for (i = 0; i < sizeof(pmk_keys) / sizeof(pmk_keys[0]); i++)
++        if (pmk_keys[i].code == (code & 0xffff))
++            return pmk_keys[i].key;
++    return OMK_KEY_OTHER;
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 2fdb887..00a9f05 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -12,7 +12,7 @@
+ 	.global	_drv_tramp_usb
+ 	.global	_drv_date
+ 	.global	_drv_mkdir, _drv_exists, _drv_dcache_inv_fw, _drv_fflush, _drv_remove, _drv_fseek, _drv_ftell, _drv_cpu, _drv_lock, _drv_unlock, _drv_fwheap_alloc, _drv_fwheap_free
+-	.global	_drv_tramp_pm, _drv_orig_pm, _drv_tramp_s1
++	.global	_drv_tramp_pm, _drv_orig_pm, _drv_tramp_s1, _drv_tramp_pmkey, _drv_orig_pmkey
+ 	.global	_drv_tramp_off, _drv_tramp_card, _drv_tramp_sleep, _drv_tramp_gate, _drv_tramp_wake
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+@@ -427,6 +427,52 @@ orig_pm_body:
+ 	.byte	0xcf,0x80,0xf8,0xfe,0xfc	# displaced: movm [d2],(sp); add -4,sp
+ 	jmp	pm_back
+ 
++# Entry of the picture mode screen's action 0x60ed5c18: as _drv_tramp_pm, with drv_hook_pmkey
++_drv_tramp_pmkey:
++	add	-24,sp
++	mov	d0,(0,sp)
++	mov	d1,(4,sp)
++	mov	a0,(8,sp)
++	mov	a1,(12,sp)
++	mov	(28,sp),d0			# the caller's stack word, kept for the original (the action takes none: harmless)
++	mov	d0,(16,sp)
++	mov	sp,a0
++	mov	a0,d0
++	mov	(8,a0),a0
++	movm	[d2,d3,a2,a3,other],(sp)
++	mov	psw,d1
++	add	-4,sp
++	mov	d1,(sp)
++	add	-32,sp
++	call	_drv_hook_pmkey,[],0
++	add	32,sp
++	mov	(sp),d1
++	add	4,sp
++	mov	d1,psw
++	movm	(sp),[d2,d3,a2,a3,other]
++	mov	(20,sp),d0			# result
++	add	24,sp
++	rets
++
++# Original action 0x60ed5c18 by hook_regs (d0 from C)
++_drv_orig_pmkey:
++	movm	[d2,d3,a2,a3],(sp)
++	mov	d0,a2
++	add	-8,sp
++	mov	(16,a2),d0
++	mov	d0,(4,sp)
++	mov	(0,a2),d0
++	mov	(4,a2),d1
++	mov	(8,a2),a0
++	mov	(12,a2),a1
++	calls	orig_pmkey_body
++	add	8,sp
++	movm	(sp),[d2,d3,a2,a3]
++	rets
++orig_pmkey_body:
++	.byte	0xcf,0xf0,0xf8,0xfe,0xc8	# displaced: movm [d2,d3,a2,a3],(sp); add -56,sp
++	jmp	pmkey_back
++
+ # Entry of API function 0x80001 0x60323a64 (accompanies S1): notification only, then the original continues
+ _drv_tramp_s1:
+ 	movm	[d2,d3,a2,a3,other],(sp)
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 3c98fad..09056d9 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 23
++#define OMK_API_VERSION 24
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+diff --git a/src/sdk/include/omk_events.h b/src/sdk/include/omk_events.h
+index 1fd022f..5e746db 100644
+--- a/src/sdk/include/omk_events.h
++++ b/src/sdk/include/omk_events.h
+@@ -27,6 +27,36 @@ typedef struct {
+  * Phases: NOTIFY_BEFORE. */
+ #define OMK_EV_S1_API 2
+ 
+-#define OMK_EV_COUNT 3                      /* ids 1..OMK_EV_COUNT-1 */
++/* A key or dial on the picture mode screen (the direct selection screen of the picture mode, OM-5 Mark II 1.1: its
++ * state's action), in the GUI task. NOTIFY_BEFORE sees every one; a REPLACE handler that does not call next takes the
++ * key: the firmware never sees it, and `leave` is what the screen does (0 - it stays). NOTIFY_AFTER sees the outcome:
++ * `leave` not 0 - the screen is closing (to another screen, back, or its timeout).
++ * `key` is one of OMK_KEY_*, `code` the firmware's own event number (for logs). Phases: NOTIFY_BEFORE, REPLACE,
++ * NOTIFY_AFTER. API 24 */
++#define OMK_EV_PM_KEY 3
++#define OMK_KEY_OTHER 0                     /* anything else: timers, the shutter, keys of no meaning here */
++#define OMK_KEY_OK 1
++#define OMK_KEY_OK_UP 2
++#define OMK_KEY_OK_HOLD 3
++#define OMK_KEY_MENU 4
++#define OMK_KEY_MENU_UP 5
++#define OMK_KEY_INFO 6
++#define OMK_KEY_LEFT 7
++#define OMK_KEY_RIGHT 8
++#define OMK_KEY_UP 9
++#define OMK_KEY_DOWN 10
++#define OMK_KEY_DIAL_FRONT 11               /* `steps`: + one way, - the other, as the firmware counts them */
++#define OMK_KEY_DIAL_REAR 12
++typedef struct {
++    u32 key;                                /* OMK_KEY_* */
++    u32 code;                               /* the firmware's event number */
++    s32 steps;                              /* dials only, else 0 */
++    u32 leave;                              /* outcome: 0 - the screen stays; else it closes */
++    u32 item;                               /* the item under the cursor as the firmware records it: OMK_PM_ITEM_STRIP - the
++                                               picture mode strip; else the column's row (a firmware item number) */
++} omk_ev_pm_key;
++#define OMK_PM_ITEM_STRIP 111
++
++#define OMK_EV_COUNT 4                      /* ids 1..OMK_EV_COUNT-1 */
+ 
+ #endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 30340a5..9e4e0b5 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -332,6 +332,8 @@ int drv_ev_supported(u32 event, u32 *phases)
+         *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_FILTER_AFTER | OMK_PH_NOTIFY_AFTER;
+     else if (event == OMK_EV_S1_API)
+         *phases = OMK_PH_NOTIFY_BEFORE;
++    else if (event == OMK_EV_PM_KEY)
++        *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER;
+     else
+         return 0;
+     return 1;
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 3c7cc1e..545bb68 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -189,7 +189,7 @@ if [ "$out" = ok ]; then pass "filmlook edits: the blocks and the pace"; else fa
+ # one and the definition; the editors' quarter sine table against the full one it replaced; the optics probe's address
+ # checks, sum and stripes; the handing of its work to its worker task (request, answer, stop, the limits); the layer's
+ # curves, read, Gaussians (their sigma) and words, and the fast code against the first version (the same values); the column's switches
+-for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime test_ispshift; do
++for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime test_ispshift test_pmkey; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+diff --git a/tests/host/test_pmkey.c b/tests/host/test_pmkey.c
+new file mode 100644
+index 0000000..58bbcfb
+--- /dev/null
++++ b/tests/host/test_pmkey.c
+@@ -0,0 +1,35 @@
++/* The picture mode screen's events to keys (src/platform/om5m2/fw1100/pmkey.h) */
++#include <stdio.h>
++#include "pmkey.h"
++
++static int failed;
++#define CHECK(c)                                                                \
++    do {                                                                        \
++        if (!(c)) {                                                             \
++            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);             \
++            failed++;                                                           \
++        }                                                                       \
++    } while (0)
++
++int main(void)
++{
++    u32 seen[13] = {0}, i;
++
++    CHECK(pmk_key(0x9014) == OMK_KEY_INFO && pmk_key(0x9015) == OMK_KEY_OTHER);     /* INFO, its release */
++    CHECK(pmk_key(0x900c) == OMK_KEY_OK && pmk_key(0x900d) == OMK_KEY_OK_UP && pmk_key(0xf802) == OMK_KEY_OK_HOLD);
++    CHECK(pmk_key(0x900e) == OMK_KEY_MENU && pmk_key(0x900f) == OMK_KEY_MENU_UP);
++    CHECK(pmk_key(0x9004) == OMK_KEY_UP && pmk_key(0x9006) == OMK_KEY_DOWN);
++    CHECK(pmk_key(0x9008) == OMK_KEY_LEFT && pmk_key(0x900a) == OMK_KEY_RIGHT && pmk_key(0x900b) == OMK_KEY_OTHER);
++    CHECK(pmk_key(0x9032) == OMK_KEY_DIAL_FRONT && pmk_key(0x9031) == OMK_KEY_DIAL_REAR);
++    CHECK(pmk_key(0x19014) == OMK_KEY_INFO);                    /* the low halfword only, as the firmware compares */
++    CHECK(pmk_key(0) == OMK_KEY_OTHER && pmk_key(500) == OMK_KEY_OTHER);
++    for (i = 0; i < sizeof(pmk_keys) / sizeof(pmk_keys[0]); i++)    /* every key once */
++        seen[pmk_keys[i].key]++;
++    for (i = 1; i < 13; i++)
++        CHECK(seen[i] == 1);
++    if (failed)
++        fprintf(stderr, "%d checks failed\n", failed);
++    else
++        printf("ok\n");
++    return failed != 0;
++}
+-- 
+2.43.0
+

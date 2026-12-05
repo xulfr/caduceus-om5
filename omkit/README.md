@@ -1,0 +1,96 @@
+# Caduceus on OMKit
+
+Caduceus features as OMKit modules, on OMKit's own loader and core
+([conversion roadmap](../docs/OMKIT-CONVERSION-ROADMAP.md), phase 1). **OM-Emu and host tests only; nothing here has run
+on a camera.** Nothing in this folder is used by the legacy Caduceus build, its installer or its releases. The
+evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-SPIKE-2026-12-05.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `OMKIT_PIN` | the upstream commit everything is built on (`necrostaz/omkit` `cc55893`, release 0.2.0 + docs) |
+| `patches/NNNN-*.patch` | the `git am` queue on top of the pin. Each patch is written as an upstream contribution (OMKit's style, its host tests) and leaves the queue once upstream has it. None has been submitted yet |
+| `modules/<name>/` | one folder per Caduceus module (`*.c`, `*.h`, `VERSION`). Only OMKit's public SDK headers; no firmware addresses (`tests/test_omkit_layout.py` checks both) |
+| `cards/<name>.ini` | `OMKIT.INI` for an OM-Emu card folder `card-<name>`; each names every module |
+| `expected.json` | the pin, the queue and the SHA-256 of `CORE.BIN` and every module, for `build.py --check` |
+| `build.py` | checks out the pin, applies the queue, builds core (release, `BUILD_ID=caduceus`) and every module, makes the card folders |
+| `apply_loader.py` | applies OMKit's own loader `patch.json` to the stock main component **for OM-Emu**, checking OMKit's recorded hashes. It writes nothing a camera can install |
+| `emu/` | the OM-Emu cases, run through `tools/dev/sess.mjs` |
+
+## Patches
+
+| # | What | Host tests |
+|---|---|---|
+| 0001 | core **screen timeout service** (API 21). On E148 1.1 the driver declares the nine places that arm the Picture Mode screen's 8 s timer, checks all of them before writing any, writes only the immediates through the uncached alias under the firmware lock; core gives the camera's own time back if the owning module fails to start | `driver: uitime`, `core: ui` |
+| 0002 | ISP **sector shifts** part (API 22): an `ISPB` with present bit 5 replaces only the hue shift and luma addition of each sector record, over the records the camera's colour builder made (for example a colour profile's 12 saturations) | `driver: ispshift` |
+| 0003 | ISP **camera gamma** (API 23): `isp_camera_gamma` gives the ISP owner the camera's own gamma R, G, B of the last live view or still job, with an id that changes when the camera uses other tables; the base for curves over the camera's | `core: all` |
+| 0004 | **picture mode key event** `OMK_EV_PM_KEY` (API 24): a hook at the Picture Mode screen's action `0x60ed5c18` (GUI task); NOTIFY_BEFORE / REPLACE / NOTIFY_AFTER; OK (press, release, hold), MENU (press, release), INFO, the four arrows, both dials with steps. A REPLACE handler can take a key from the firmware; NOTIFY_AFTER sees the screen closing. Key numbers traced on stock in OM-Emu | `driver: pmkey` |
+| 0005 | **Color Profile value write** `prof_write` (API 25): only during an OK press the module takes through 0004, in that call; up to 32 of the Color Profile settings (Sharpness, Contrast, 36 saturations, tone H/M/L) with the stock descriptors' ranges, all checked first; written through the firmware's setter `0x60855cdc`, the one the legacy look writer used | `driver: pmkey`, `core: all` |
+| 0006 | **Profile change event and white balance** (API 26): `OMK_EV_PROF_CHANGE` (from, to) after a picture mode write changed the profile (GUI task, after the firmware's setter and the rebuild; from the UI write wrapper, no new hook site); during it (and the OK / INFO press of 0005) `prof_write` also takes the WB mode 1578, the custom Kelvin 1632 and the shifts 1580..1605 (stock descriptor values), and `prof_read` reads the same settings through the firmware's getter `0x602d000d` | `driver: pmkey`, `core: all`, `module: events` |
+
+## Modules
+
+| Module | Caduceus feature | Uses |
+|---|---|---|
+| `CADPMTO` | Picture Mode stays open 30 s after the last input (legacy: `firmware/om5ii/pm_timeout.py`). `[CADPMTO] timeout = 0..32` s | `ui_timeout` (patch 0001) |
+| `CADCOLOR` | the colour engine over CREATPRF's Color Profiles: Hue and Lightness of the 12 colours (legacy `hsl.s` `builder_hook`), Color Mix (legacy `mix.s`), shadow / midtone / highlight tints, Tone Balance, Blacks and Whites (legacy `st_tint`, over the camera's gamma). `[CADCOLOR] cpN_hue`, `cpN_light` (12), `cpN_mix` (6), `cpN_tints` (colour, strength × 3), `cpN_balance`, `cpN_blacks`, `cpN_whites`, `scope`. Owns the ISP service (excludes FILMLOOK). **Looks** (phase 3): `OMKIT\CADCOLOR\LOOKS.BIN` (OM5F v1, the LookLab / `card/mklooks.py` file); INFO on a Color Profile on the mode strip steps it to the next look: its saturations, Contrast, Sharpness and tone H/M/L are written into the profile during the press, its Hue / Lightness replace `cpN_hue` / `cpN_light`; kept per profile in the module's store. Not applied: Shading, the WB shift | ISP service; sector shifts (0002); camera gamma (0003); matrix and gamma parts; key event (0004); `prof_write` (0005); store; files |
+| `CADKEYT` (test only, `cards/keys.ini`) | none: checks patches 0004 and 0005 in OM-Emu. Takes OK on the Picture Mode screen (the screen stays open) and writes Color Profile 1's Yellow saturation 3, Contrast −1, Highlights 2 during it. Never on a camera card | key event (0004); `prof_write` (0005) |
+| `CADWB` | white balance per profile (phase 5; legacy `wb.s`): Color Profiles 1..3 and Monochrome Profiles 1..3 each keep a WB (mode, Kelvin, the mode's A-B / G-M shift), the stock modes and the film look share one more. On a profile change the WB in use is kept as the old profile's and the new one's is written in the same write; a profile with none keeps the WB in use. Records in the module's store; `[CADWB] cp1..cp3, mono1..mono3, other = mode,kelvin,ab,gm` while the store has none, `mono = off` to share. WB mode names are not mapped yet (the camera's numbers) | profile change event and WB in `prof_read` / `prof_write` (0006); store |
+| `CREATPRF` (upstream, unchanged, `UPSTREAM_MODULES`) | Color Profile 1..3 and Monochrome Profile 1..3 as picture modes, their saturations, tone, sharpness, contrast, filters | profile service |
+
+## Build and check
+
+Needs OMKit's MN10300 toolchain (GCC 13.3 / binutils 2.45: `toolchain/build-toolchain.sh` in an OMKit checkout,
+about 7 minutes on 4 CPUs, installed at `~/opt/mn10300`), git and network access to OMKit (or `OMKIT_SRC=<local
+clone>`). The emulator cases also need the official E148 1.1 file and OM-Emu `xulfr/om-emu` `fix/e148-ipi-stride`
+(`bdb3347`, node 24).
+
+```sh
+OM5_STOCK=generated/stock/OLY_E_148_1100_0000_0000.BIN OM_EMU_DIR=OM_EMU python3 scripts/check.py omkit
+```
+
+That runs, in `generated/workflow-omkit/`: OMKit's host tests (both build kinds) with the queue applied, the build
+checked against `expected.json`, OMKit's loader on the stock image, and the OM-Emu cases. `check.py full` runs the
+same after the legacy checks. By hand:
+
+```sh
+python3 omkit/build.py OUT [--test] [--check] [--write-expected]
+python3 omkit/apply_loader.py OUT/OMKit generated/stock/OLY_E_148_1100_0000_0000.BIN OUT/img
+python3 omkit/emu/run_pmto.py --emu OM_EMU --img OUT/img --build OUT --out OUT/emu
+```
+
+After changing a patch or a module, run `build.py --write-expected` and commit the new `expected.json` with it.
+
+## Results (2026-12-05, OM-Emu and host only)
+
+Hashes: see `expected.json` (reproduced by `build.py --check`). OMKit host tests with the queue: release 37 ok, debug
+65 ok; module tests `cadcolor: colmap`, `cadcolor: looks`, `cadwb: wbrec` ok. OMKit's loader image reproduces OMKit's recorded main
+payload `7fd53be3…`.
+
+| Case | Keys | Picture Mode states | Timer | Cells read back at the end |
+|---|---|---|---|---|
+| `stock` (no loader) | open, idle 10 / 20 / 32 s | closed / closed / closed | 8000 ms | — |
+| `omkit-module-off` | same | closed / closed / closed | 8000 ms | — |
+| `omkit-cadpmto` | same | **open / open** / closed | **30000 ms** | — |
+| `omkit-cadpmto-tampered` (one place pre-set to 12345 ms) | same | closed / closed / closed | 8000 ms (nothing written) | — |
+| `stock-keys` | open, OK, MENU | open / closed / menu (`0xb02`) | 8000 ms | 928, 908, 976 = 0, 0, 0 |
+| `omkit-cadkeyt-keys` (CADKEYT takes OK, writes 3 cells) | same | open / **open** / menu | 8000 ms | **3, −1, 2** |
+| `omkit-cadcolor-looks` (CREATPRF + CADCOLOR with LOOKS.BIN) | open, then right + INFO × 12 | open | 8000 ms | CP1: **1, −1, −4** (look 1); CP2: **3, 2, 2** (look 2); CP3: 0, 0, 0 (look 3 has none there) |
+| `stock-wb` | open, right × 9, left × 2 | open | 8000 ms | WB 1578, 1632, 1592, 1605, 1580, 1593 (getter) = 0, 5400, 0, 0, 0, 0 |
+| `omkit-cadwb-wb` (CREATPRF + CADWB, `cp1 = 9,5400,-3,2`) | same: onto CP1, CP2, back to CP1, back to a stock mode | open | 8000 ms | 0, 5400, **−3, 2**, 0, 0: CP1's WB was written (mode 9's shifts), the stock modes' put back (Auto) |
+
+The key numbers of patch 0004 were traced on stock at the screen's action (`0x60ed5c18`); Ghidra finds no branch into
+its five displaced bytes, only the state table's pointer at `0x61234410`. OM-Emu's core task does no module work after
+"ready" (its log ends there), so a module's deferred work (CADCOLOR's hue and lightness of a look, its store) is not
+seen in the emulator; the cell writes are, since they happen in the GUI task during the press.
+
+The driver's place check also accepts all nine places of the real stock image, and its write changes exactly the 18
+bytes the legacy `pm_timeout_0..8` entries change (static).
+
+### What OM-Emu does not show
+
+OM-Emu does not run `FastEndCb` (the hook body is called the way its trampoline would), has no caches, no second or
+third CPU and no DbgSup. OMKit's optics layer is off in the cards (`[optics] layer = off`) because OM-Emu does not
+model its worker task. `pm_timer.mjs` (PRE) sets the section word OMKit's loader waits for, and puts back the eight
+stock bytes at `0x608442e6` that `sess.mjs --loader` stubs (OMKit's core checks them). Not a camera result.

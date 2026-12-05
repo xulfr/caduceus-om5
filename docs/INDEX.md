@@ -7,6 +7,7 @@
 - [Project roadmap](../ROADMAP.md)
 - [OMKit conversion roadmap: decisions, rules, phases (2026-12-05)](OMKIT-CONVERSION-ROADMAP.md)
 - [Note for Codex: the colour-profile shelf and the move to OMKit](CODEX-SHELF-ON-OMKIT.md)
+- [Caduceus on OMKit: the pinned OMKit build, patch queue, modules and checks (phase 1)](../omkit/README.md)
 - [Changelog](../CHANGELOG.md)
 - [v0.2.0 plan: space, features, tooling](V0.2.0-PLAN.md)
 - [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)
@@ -17,6 +18,12 @@
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
 - [Card-only loader (OMKit style): feasibility, design, owner decisions and the Phase 2 implementation (2026-12-03; v0.4.0-dev1, emulator only)](../research/OM5II-CARD-ONLY-LOADER-2026-12-03.md)
 - [Card-only loader camera diagnosis: the 14 ms lock, the evidence and the fix design (2026-12-03)](../research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md)
+- [Caduceus colour engine on OMKit's ISP service: hook-by-hook mapping, patch 0002 (sector shifts), CADCOLOR (2026-12-05)](../research/OM5II-OMKIT-COLOUR-ENGINE-2026-12-05.md)
+- [The colour-profile shelf on OMKit: needs, OMKit facilities, gaps G1–G4, two options (2026-12-05, draft)](../research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md)
+- [Gap G1: writing a Color Profile's values on OMKit (looks, per-profile WB; design, 2026-12-05)](../research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md)
+- [Phase 6 design: the shelf's services on OMKit](../research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md)
+- [First OMKit camera test](../research/OM5II-OMKIT-CAMERA-1-2026-12-05.md)
+- [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
 ## Cross-body research

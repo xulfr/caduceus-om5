@@ -14,9 +14,10 @@ host, camera) and the owner does all flashing.
 | Converge on OMKit rather than keep a separate Caduceus loader | **Taken** (owner, 2026-12-05) |
 | The shelf UI (`ui/colour-profile-shelf`, Codex) continues on its branch and moves to OMKit later | **Taken** (owner, 2026-12-05). Rules: [note for Codex](CODEX-SHELF-ON-OMKIT.md) |
 | Card-only loader (v0.4.0-devN): frozen, no new features | **Taken** with this roadmap |
-| Settings model: **A** (OMKit's: camera stores Natural, Caduceus profiles are virtual) or **B** (keep native C1–C4 storage with a flashed schema) | **Open: owner.** Spike §6 and §9. Phases 3–7 depend on it |
-| How to depend on OMKit: upstream contributions, a fork, or pinned upstream with a local patch queue | **Interim:** pinned upstream plus patch queue (below). Contacting OMKit's maintainers is the owner's call |
-| Whether to flash dev3 at all | **Optional (owner).** Its `diag2w` / `diag2x` lock times are still useful evidence about firmware locks; dev3 is also the fallback if OMKit stalls |
+| Settings model | **Taken: A** (owner, 2026-12-05). OMKit's model: the camera stores Natural, Caduceus profiles are virtual picture modes applied from memory, no flashed settings schema. C1–C4 recall, ND32 / 64 and Sharpness −5..+2 come back only as virtual features (phase 8 and a custom-mode recall service) |
+| How to depend on OMKit | **Pinned upstream plus our patch queue in this repository.** The owner has contacted OMKit's maintainers (2026-12-05, no reply yet) |
+| Flashing dev3 | **Not now** (owner, 2026-12-05); probably never if OMKit works |
+| Start-up time (power on to a JPEG with the profile applied) | **Owner concern.** Card code starts after `FastEndCb` (about 1.2 s on the camera, OMKit's notes); measure with a debug card in the first camera build, optimise later |
 
 ## Rules for the conversion
 
@@ -49,15 +50,15 @@ both.
 
 | Phase | Work | Depends on | Exit evidence | Size |
 |---|---|---|---|---|
-| 0 | Owner decides A or B; owner decides whether to contact OMKit | — | written decision in this file | — |
-| 1 | **Foundation.** `omkit/` in main: pin, patch queue, module folder, one build script, OM-Emu runner, host tests, all reached from `check.py` | — | `check.py` runs the OMKit build, host tests and emu cases; reproducible hashes | small |
-| 2 | **First module on the camera.** OMKit's update file + CADPMTO (Picture Mode 30 s); stock profiles, CREATPRF if wanted | 1 | owner camera result | small |
-| 3 | **Looks.** LookLab output as OMKit profile values or `.ISP` data; a Caduceus looks module | 0, 1 | emu; then camera | medium |
-| 4 | **Colour engine.** Hue / Lightness / split toning / Black-White: test whether OMKit's ISPB sector records express them (emu first); otherwise ISP-builder events in OMKit's driver | 0, 1 | static, emu, camera | large |
-| 5 | **White balance per profile.** A setting-commit event and a setting write service | 0, 1 | emu, camera | medium |
-| 6 | **UI services for the shelf.** From Codex's needs list: Picture Mode input event, display ownership, drawing surface, profile-bank access, apply | 1, Codex's list | host, emu | medium |
+| 0 | Owner decisions (done 2026-12-05: A; OMKit contacted) | — | written decision in this file | — |
+| 1 | **Foundation** (done on emu and host, 2026-12-05: [omkit/](../omkit/README.md)). `omkit/` in main: pin, patch queue, module folder, one build script, OM-Emu runner, host tests, all reached from `check.py` | — | `check.py` runs the OMKit build, host tests and emu cases; reproducible hashes | small |
+| 2 | **First module on the camera** (done 2026-12-05, owner: [camera test 1](../research/OM5II-OMKIT-CAMERA-1-2026-12-05.md); CREATPRF, CADPMTO, CADCOLOR, CADWB all work; CREATPRF's pictures refused because the legacy resource component was still flashed). OMKit's update file + CADPMTO (Picture Mode 30 s); stock profiles, CREATPRF if wanted | 1 | owner camera result | small |
+| 3 | **Looks** (built on emu and host, 2026-12-05: CADCOLOR reads `LOOKS.BIN`, INFO on a Color Profile steps it, values written by patch 0005; WB shift and Shading not applied; camera: works, owner 2026-12-05). LookLab output as OMKit profile values or `.ISP` data; a Caduceus looks module | 0, 1 | emu; then camera | medium |
+| 4 | **Colour engine** (built on emu and host, 2026-12-05: patches 0002, 0003 and `CADCOLOR`, [note](../research/OM5II-OMKIT-COLOUR-ENGINE-2026-12-05.md); camera: tables on, no fault, 2026-12-05; colour accuracy not yet judged). Hue / Lightness / split toning / Black-White: test whether OMKit's ISPB sector records express them (emu first); otherwise ISP-builder events in OMKit's driver | 0, 1 | static, emu, camera | large |
+| 5 | **White balance per profile** (built on emu and host, 2026-12-05: patch 0006, profile change event and WB in `prof_read` / `prof_write`; module CADWB, legacy `wb.s` behaviour; [G1](../research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md) 3.5; camera: works, owner 2026-12-05) | 0, 1 | emu; then camera | medium |
+| 6 | **UI services for the shelf.** (G2 Picture Mode key event built as patch 0004, emu.) From Codex's needs list: Picture Mode input event, display ownership, drawing surface, profile-bank access, apply | 1, Codex's list | host, emu | medium |
 | 7 | **Shelf on OMKit.** The shelf's portable C as an OMKit module; `camera.inc` replaced by an adapter on OMKit's API; GPU editors on OMKit's `editor.c` | 6 | emu, then camera | medium–large |
-| 8 | **Virtual settings research.** ND32 / 64, Sharpness −5..+2 without flashed schema; drop if not feasible | 0 | static, emu | uncertain |
+| 8 | **Virtual settings research** (feasible in principle, 2026-12-05: [note](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md); two static questions open). ND32 / 64, Sharpness −5..+2 without flashed schema; drop if not feasible | 0 | static, emu | uncertain |
 | 9 | **Retirement and release.** Migration for profiles users stored under the legacy line; return-to-stock check; retire `loader.s`, card format 2 and base-id tooling (keep research notes); first OMKit-based alpha (owner approval) | 2–7 | camera; owner approval | small–medium |
 
 Sizes are estimates from code size: small = one or two sessions; medium = several sessions and a camera round;
