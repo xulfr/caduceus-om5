@@ -42,5 +42,5 @@ OMKit in roadmap phase 7. This note sets the boundary so the move costs little.
 
 ## Where to look on OMKit
 
-- Spike PoC with a pinned OMKit build, a core-service patch and a module: `spike/omkit/` (moving to `omkit/` in phase 1).
+- The OMKit foundation (phase 1): [`omkit/`](../omkit/README.md), with a pinned OMKit build, the patch queue, the module folder and `scripts/check.py omkit`. A shelf module will go to `omkit/modules/` in phase 7.
 - OMKit's module API: `src/sdk/include/omk_api.h` and `omk_events.h` in `necrostaz/omkit` at the pin in `OMKIT_PIN`.

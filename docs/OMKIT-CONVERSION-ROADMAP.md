@@ -50,7 +50,7 @@ both.
 | Phase | Work | Depends on | Exit evidence | Size |
 |---|---|---|---|---|
 | 0 | Owner decides A or B; owner decides whether to contact OMKit | — | written decision in this file | — |
-| 1 | **Foundation.** `omkit/` in main: pin, patch queue, module folder, one build script, OM-Emu runner, host tests, all reached from `check.py` | — | `check.py` runs the OMKit build, host tests and emu cases; reproducible hashes | small |
+| 1 | **Foundation** (done on emu and host, 2026-12-05: [omkit/](../omkit/README.md)). `omkit/` in main: pin, patch queue, module folder, one build script, OM-Emu runner, host tests, all reached from `check.py` | — | `check.py` runs the OMKit build, host tests and emu cases; reproducible hashes | small |
 | 2 | **First module on the camera.** OMKit's update file + CADPMTO (Picture Mode 30 s); stock profiles, CREATPRF if wanted | 1 | owner camera result | small |
 | 3 | **Looks.** LookLab output as OMKit profile values or `.ISP` data; a Caduceus looks module | 0, 1 | emu; then camera | medium |
 | 4 | **Colour engine.** Hue / Lightness / split toning / Black-White: test whether OMKit's ISPB sector records express them (emu first); otherwise ISP-builder events in OMKit's driver | 0, 1 | static, emu, camera | large |

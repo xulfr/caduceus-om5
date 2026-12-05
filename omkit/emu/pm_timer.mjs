@@ -1,4 +1,4 @@
-// PRE and POST module for tools/dev/sess.mjs (spike/omkit/emu/run_pmto.py). OM-Emu only: not a camera result.
+// PRE and POST module for tools/dev/sess.mjs (omkit/emu/run_pmto.py). OM-Emu only: not a camera result.
 // PRE: mounts the card; with OMK_START=1 it also does what OM-Emu leaves out for OMKit's loader (OMK_LOAD waits for the
 // section submission word 0xa26e2698 = 0x3ff, which OM-Emu never sets) and puts back the 8 stock bytes of the data cache
 // drop 0x608442e6 that sess.mjs --loader stubs (OMKit's core checks them in its firmware fingerprint, drv.c). The loader
