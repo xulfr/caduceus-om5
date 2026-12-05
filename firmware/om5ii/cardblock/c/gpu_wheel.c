@@ -367,7 +367,7 @@ static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
         r = radius(v[cur]);
         x0 = at_x(p, r, 12 * cur);
         y0 = at_y(p, r, 12 * cur);
-        dot(p, x0, y0, 7 * Q);
+        dot(p, x0, y0, 8 * Q);
         fill(p, PANEL_FOCUS);
         dot(p, x0, y0, 6 * Q);
         fill(p, 0x101010ffu);
@@ -719,7 +719,7 @@ static void draw_marks(pen *p, s32 w, s32 h)
     rect(p, 2 * Q, 2 * Q, 2 * Q + c, 2 * Q + c);
     fill(p, 0x3060ffffu);
     rect(p, w - 2 * Q - c, 2 * Q, w - 2 * Q, 2 * Q + c);
-    fill(p, PANEL_FOCUS);
+    fill(p, 0xf0e020ffu);
 }
 
 /* Literal captions are in card rodata. Copy only their visible bytes through
@@ -861,7 +861,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 16)              /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 18)              /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -902,7 +902,16 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 15) {
+    if (mode >= 17) {
+        /* The actual WB grid, target and shift text are OM pictures on the
+         * OSD plane. Keep the centre transparent and frame the free corner. */
+        roll r = {p.cx-128*Q,p.cy+128*Q};
+        rpill(&p,&r,3,3,68,29,4);
+        fill(&p,PANEL_BASE);
+        rrect(&p,&r,9,10,12,21);
+        fill(&p,PANEL_FOCUS);
+        panel_label(&p,&r,"WB shift",17,21,9,PANEL_TEXT);
+    } else if (mode >= 15) {
         camera_panel(&p,cur,curve,vals);
     } else if (mode >= 13) {
         browse_hint(&p);

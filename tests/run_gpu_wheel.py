@@ -209,38 +209,28 @@ def name_of(bank, k):
     return bank[at:at + 12].rstrip(b'\0')
 
 
-ROLL_TAB = [0xe5b52a, 0xd2492a, 0x2f8f5b, 0x2f6fb5, 0x8d4fa8, 0xc8a165, 0x1f9aa0, 0xe07b26, 0xb8b8b0, 0x34343a]
-
-
-def roll_faults(png, look):
-    """gpu_wheel.c draw_roll: the cassette's body in the look's colour (grey without one), the film's brown base and
-    sprocket holes, light letters of the name on the film, the light INFO key under the film, the dark badge."""
-    if not png.exists():
-        return ['no bench picture']
+def shelf_pixels(png, opened):
     rows = frame(png)
+    opaque = lambda x, y: rows[y][4*x+3] > 200
+    if not opened:
+        if any(opaque(x, y) for y in range(0, 150, 4) for x in range(4, 252, 4)):
+            return ['the shelf artwork appeared before INFO']
+        return [] if opaque(52,171) and near(px(rows,52,171), rgb(0xf2b967), 18) else ['INFO hint missing']
     bad = []
-    body = rgb(ROLL_TAB[look]) if look is not None else (0x6a, 0x6a, 0x6a)
-    for x, y in ((50, 60), (50, 165)):
-        if not near(px(rows, x, y), body, 16):
-            bad.append(f'cassette body at ({x},{y}): {px(rows, x, y)}, want {body}')
-    if not near(px(rows, 58, 110), (0x14, 0x12, 0x10), 30) and not near(px(rows, 44, 96), (0x14, 0x12, 0x10), 30):
-        bad.append(f'badge: {px(rows, 44, 96)}')
-    if not near(px(rows, 200, 140), (0x4a, 0x38, 0x26), 16):
-        bad.append(f'film base at (200,140): {px(rows, 200, 140)}')
-    if max(px(rows, 107, 70)) > 40:
-        bad.append(f'sprocket hole at (107,70): {px(rows, 107, 70)}')
-    letters = sum(1 for y in range(96, 121) for x in range(102, 228) if min(px(rows, x, y)) > 180)
-    if letters < 150:
-        bad.append(f'name on the film: {letters} light pixels')
-    if min(px(rows, 106, 174)) < 200:
-        bad.append(f'INFO key at (106,174): {px(rows, 106, 174)}')
+    for name, x, y in [('left jacket',43,94), ('centre jacket',124,75), ('right jacket',208,94)]:
+        if max(px(rows,x,y)) < 100 or not opaque(x,y):
+            bad.append(f'{name} missing at {x},{y}')
+    if any(opaque(x, y) for y in range(197,256,4) for x in range(4,252,4)):
+        bad.append('shelf overlaps the native reset-hint area')
     return bad
 
 
-def session(a, card, name, keys, bench=False, watch=None):
+def session(a, card, name, keys, bench=False, watch=None, slot=False):
     out = a.out / name
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str(a.build.resolve() / 'decoded/0100.bin'),
            str(a.build.resolve() / 'decoded/0101.bin'), str(out), keys, '--ready', '--peekP', '--card=' + str(card)]
+    if slot:
+        cmd.extend(['--peek=0xa3710040:32', '--cells=916:4', '--json'])
     env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/gpu_assert.mjs'),
                POST=str(ROOT / 'tests/gpu_assert.mjs'), GPU_ITEM=str(a.gv_item), GPU_PAGES=str(a.pages_hook))
     if bench:
@@ -435,7 +425,7 @@ def main():
     # already focused, so OM sends no item call and nothing is published until the focus moves (mode 0: the GUI orders
     # no GPU drawing, the CPU grid shows); up / down publishes the edited shift
     wb_keys = OPEN + 'down ' * 9 + 'ok main+1 main+1 sub+1 menu up down'
-    for name, card, mode in (('wb1', '1', 11), ('wb2', '2', 12)):
+    for name, card, mode in (('wb1', '1', 17), ('wb2', '2', 18)):
         st, f, out = session(a, cards[card], name, wb_keys, bench=True, watch=symbol(card_elf(a.build), 'wp_img'))
         sh = st['sh']
         check(name + '-published', [] if sh[0] == MAGIC and sh[1] == mode and sh[4] == 0x906 else
@@ -445,12 +435,12 @@ def main():
         blank = frame(out / 'bench.png') if (out / 'bench.png').exists() else None
         # GPU.TXT 1 keeps its calibration marks (corners, white edge); otherwise the surface is empty
         marks = card == '1'
-        inner = [r[24 * 4:232 * 4] for r in blank[24:232]] if blank else None
+        inner = [r[48 * 4:216 * 4] for r in blank[48:208]] if blank else None
         bad = [] if b.get('ret') == 1 and b.get('swaps') == 1 and b.get('unknown') == 0 and blank else [f'bench {b}']
-        stray = [] if inner is None else [(x + 24, y + 24) for y, r in enumerate(inner) for x in range(len(r) // 4)
+        stray = [] if inner is None else [(x + 48, y + 48) for y, r in enumerate(inner) for x in range(len(r) // 4)
                                           if any(r[4 * x:4 * x + 4]) and r[4 * x:4 * x + 3] != b'\xff\xff\xff']
         bad += [] if not stray else [f'drawn inside the marks at {stray[:3]}']   # the probe's white centre cross only
-        bad += [] if not blank or marks or not any(any(r) for r in blank) else ['the surface is not blank']
+        bad += [] if blank and near(px(blank,10,19), rgb(0xf2b967), 18) else ['WB title missing']
         bad += [] if not blank or not marks or all(near(px(blank, x, y), w, 40) for (x, y), w in CORNERS.items()) else \
             ['no calibration marks with GPU.TXT 1']
         check(name + '-bench', bad)
@@ -497,28 +487,36 @@ def main():
     roll_card = (a.out / 'card-roll').resolve()
     shutil.copytree(cards[None], roll_card)
     shutil.copy(looks, roll_card / 'OM5MOD' / 'LOOKS.BIN')
-    first = name_of(looks.read_bytes(), 0)
-    # Color Profile 1 on the mode row (no look yet), INFO (look 1), the wheel row, back up to the mode row
-    st, f, out = session(a, roll_card, 'roll-none', OPEN.rstrip(), bench=True)
+    st, _, out = session(a, roll_card, 'shelf-entry', OPEN.rstrip(), bench=True)
     sh = st['sh']
-    check('roll-none-published', [] if sh[1] == 14 and sh[7] & 0xff == 255 and (sh[7] >> 8) & 0xff == 10 and
-          sh[4:7] == [0, 0, 0] else [f'mode {sh[1]}, cursor word {sh[7]:#x}, name words {sh[4:7]}'])
-    check('roll-none-bench', roll_faults(out / 'bench.png', None))
-    st, f, out = session(a, roll_card, 'roll', OPEN + 'info', bench=True)
+    check('shelf-entry', [] if sh[1] == 14 and sh[7] & 255 == 255 and sh[4:7] == [0]*3 else [str(sh[:8])])
+    check('shelf-entry-hint', shelf_pixels(out / 'bench.png', False))
+    st, _, out = session(a, roll_card, 'shelf-browse', OPEN + 'info main+1', bench=True, slot=True)
     sh = st['sh']
-    name = b''.join(w.to_bytes(4, 'little') for w in sh[4:7]).rstrip(b'\0')
-    check('roll-published', [] if sh[1] == 14 and sh[7] == 10 << 8 and name == first else
-          [f'mode {sh[1]}, cursor word {sh[7]:#x} (want look 0 of 10, profile 0), name {name!r} (want {first!r})'])
-    check('roll-bench', roll_faults(out / 'bench.png', 0))
-    st, f, out = session(a, roll_card, 'roll-step', OPEN + 'info info delete down up')
-    lines = [ln for ln in (out / 'session.log').read_text().splitlines()
-             if ln.startswith(('right:', 'info:', 'delete:', 'down:', 'up:'))][-5:]
-    on = ['FMT_UNMODELLED' in ln for ln in lines]
-    sh = st['sh']
-    check('roll-info-steps', [] if sh[7] & 0xff == 1 and sh[1] == 14 else
-          [f'after INFO twice, the trash button, the wheel and back: cursor word {sh[7]:#x}, mode {sh[1]} (want look 1)'])
-    check('roll-kept', [] if on == [True] * 5 and st['start'] == 1 else
-          [f'background on per step (INFO, INFO, trash, wheel, mode row): {on}, START {st["start"]} (want 1)'])
+    centre = b''.join(w.to_bytes(4, 'little') for w in sh[19:22]).rstrip(b'\0')
+    second = name_of(looks.read_bytes(), 1)
+    check('shelf-browse', [] if sh[1] == 16 and sh[7] == 0xff000a01 and centre == second and
+          sh[4:7] == [0]*3 else [f'{sh[:8]}, centre {centre!r}'])
+    check('shelf-cassettes', shelf_pixels(out / 'bench.png', True))
+    check('shelf-native-overlay-hidden', [] if st['child6'] == 0 else ['native colour labels cover shelf'])
+    summary = lambda folder: json.loads(next(line[5:] for line in (folder/'session.log').read_text().splitlines()
+                                             if line.startswith('JSON ')))
+    check('shelf-browse-no-writes', [] if summary(out)['cells'] == [0]*4 else [str(summary(out)['cells'])])
+
+    keys = 'info main+1 ok info main+1 menu info main-1 s1 ok ok'
+    st, _, out = session(a, roll_card, 'shelf-controls', OPEN + keys, slot=True)
+    log = summary(out)
+    steps = log['steps'][-len(keys.split()):]
+    profile = [0x464c0100] + [int.from_bytes(second.ljust(12,b'\0')[i:i+4],'little') for i in (0,4,8)]
+    check('shelf-applied-record', [] if log['cells'] == profile else [f'{log["cells"]} != {profile}'])
+    def state(line):
+        words = bytes.fromhex(line.split(' peek 0xa3710040=')[1].split()[0])
+        return (line.split()[1], int.from_bytes(words[4:8],'little'), words[28])
+    seen = list(map(state,steps))
+    wanted = [(16,0),(16,1),(14,1),(16,1),(16,2),(14,1),(16,1),(16,0)]
+    check('shelf-highlight-apply-cancel', [] if seen[:8] == [('0x418',m,i) for m,i in wanted] else [str(seen)])
+    check('shelf-shutter-exit', [] if seen[8][0] == '0x108' and seen[-1] == ('0x418',14,1) else [str(seen)])
+    check('shelf-steady-background', [] if st['start'] == 2 else [f'background starts {st["start"]}'])
 
     if faults:
         sys.exit('GPU probe g1 checks failed')

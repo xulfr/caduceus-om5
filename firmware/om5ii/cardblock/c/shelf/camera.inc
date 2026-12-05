@@ -29,7 +29,31 @@ int cam_begin(u8 *p, int slot)
     if (slot < 0 || slot >= 3 || p[64] != 1 || !p[65] || p[65] > 10)
         return 0;
     int applied = shelf_find(&c->loaded[slot], records_at(p), p[65]);
-    return shelf_open(&c->visit,slot,p[65],applied);
+    const volatile u32 *shared = (const volatile u32 *)SH_ADDR;
+    if ((shared[SH_CUR] >> 16 & 255) != (u32)slot)
+        return 0;
+    /* An imported or reset slot may have a different native tag. Its retained
+     * name can guide the cursor without declaring two recipes equivalent. */
+    if ((shared[SH_CUR] & 255) != (u32)applied)
+        applied = -1;
+    if (!shelf_open(&c->visit,slot,p[65],applied))
+        return 0;
+    if (applied < 0) {
+        int match = -1;
+        for (int i = 0; i < p[65]; i++) {
+            const char *name = records_at(p)[i].name;
+            int k = 0;
+            while (k < 12 && (u8)name[k] == (u8)(shared[SH_VALS+k/4] >> (8*(k%4))))
+                k++;
+            if (k == 12) {
+                if (match >= 0)
+                    return 1; /* duplicate label: start at first look */
+                match = i;
+            }
+        }
+        if (match >= 0) c->visit.cursor = match;
+    }
+    return 1;
 }
 
 /* Called by the existing Picture Mode action before the native handler.
