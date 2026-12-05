@@ -66,10 +66,13 @@ within the s16 field (inference: the legacy values ran on the camera from alpha1
 
 - Takes the ISP service (scope live view and stills); CREATPRF keeps the profile service, from upstream, unchanged.
 - Follows the active profile with `prof_get` on a short timer (only the profile owner gets change calls).
-- Per Colour Profile, 12 hue and 12 lightness steps (-7..7) from its settings (`[CADHSL]` in `OMKIT.INI` for now;
+- Per Colour Profile, 12 hue and 12 lightness steps (-7..7) from its settings (`[CADCOLOR]` in `OMKIT.INI` for now;
   the shelf's editors later, roadmap phase 7); the legacy tables map steps to fields.
 - Colour Profile active with any non-zero step: publishes a shifts-only block. Otherwise: the camera's own tables.
-- The ISP service has one owner: CADHSL and FILMLOOK exclude each other (spike §6).
+- The ISP service has one owner: CADCOLOR and FILMLOOK exclude each other (spike §6). Every colour part (Hue /
+  Lightness, Color Mix, later Black / White and split toning) therefore lives in this one module.
+- Color Mix (`cpN_mix`, 6 steps): the legacy Q8 matrix (every entry a multiple of 8) halved is exactly OMKit's Q7
+  look matrix, rows summing to 128 (host test against `tests/colour_mix.py`).
 
 ## 5. What OM-Emu can and cannot show
 
