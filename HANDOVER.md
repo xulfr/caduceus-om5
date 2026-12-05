@@ -86,9 +86,22 @@ for `c3d_hook`.
 
 - [Conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md): OMKit's loader and core, Caduceus features as modules,
   the shelf as the interface. The card-only loader below is **frozen** (camera-driven fixes only).
-- Open owner decisions: settings model A or B (spike §6, §9), contacting OMKit, flashing dev3 at all.
+- Owner decisions (2026-12-05): settings model **A** (camera stores Natural; virtual profiles); OMKit contacted, no
+  reply yet; dev3 not flashed. Keep porting; the owner will camera-test a later build. Watch start-up time.
 - Spike evidence (OM-Emu and host tests only): [report](research/OM5II-OMKIT-SPIKE-2026-12-05.md),
-  [spike/omkit/](spike/omkit/README.md).
+  [omkit/](omkit/README.md).
+- **Camera (OMKit), owner 2026-12-05:** [test 1](research/OM5II-OMKIT-CAMERA-1-2026-12-05.md): card `cards/camera.ini`
+  (69b1d81) works: CREATPRF, CADPMTO, looks, WB per profile. Open: legacy resource component still flashed (reflash
+  official 1.1, then OMKit's file).
+- **Built:** [omkit/](omkit/README.md), phases 1, 3, 4 and 5. Patches 0001 screen timeout, 0002 sector
+  shifts, 0003 camera gamma, 0004 Picture Mode key event (G2), 0005 Color Profile value write during OK / INFO (G1),
+  0006 profile change event and WB in `prof_read` / `prof_write`.
+  Modules `CADPMTO`, `CADCOLOR` (Hue / Lightness, Color Mix, tints, Black / White; looks from
+  `OMKIT\CADCOLOR\LOOKS.BIN`, stepped by INFO on a Color Profile), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT` (test only). `check.py omkit`:
+  9 OM-Emu cases. Colour on a picture is camera-only.
+- Designs: [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
+  [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md). Next: a camera build for the owner (debug card for
+  start-up timing); WB mode names; G3 / G4 with Codex's needs list.
 - Shelf UI (Codex, `ui/colour-profile-shelf`) continues on its branch under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 
 ## How things fit now

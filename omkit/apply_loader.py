@@ -4,14 +4,14 @@ E148 1.1 main component, for OM-Emu only. Checks the official file's SHA-256, th
 size, and the payload after, exactly as OMKit records them. Writes nothing a camera can install (no container, no
 checksum): the output is a decoded payload for tools/dev/sess.mjs.
 
-    python3 spike/omkit/apply_loader.py OMKIT_DIR STOCK.BIN OUT_DIR
+    python3 omkit/apply_loader.py OMKIT_DIR STOCK.BIN OUT_DIR
 """
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from oly_container import parse  # noqa: E402
 

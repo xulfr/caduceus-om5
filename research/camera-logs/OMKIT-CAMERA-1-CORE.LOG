@@ -1,0 +1,473 @@
+
+    1809 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run C9FD5051, started 2026-12-05 17:05:00 ========
+    1809 I config OMKIT.INI
+    1821 I store CORE: no saved data
+    1870 I store CORE: C:\OMKIT\STORE\CORE.STA made, 512 bytes, rewritten in place from now on
+    1870 I boot 1 since the store was created
+    1870 I optics: Bloom and Halation off ([optics] layer = off)
+    2014 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 6348f380
+    2028 I store CREATPRF: no saved data
+    2028 I profiles: installing hooks
+    2068 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 105
+    2076 W profiles: picture 104 not set, code -3
+    2076 W CREATPRF: picture 104 refused, code -3
+    2076 W profiles: picture 105 not set, code -3
+    2076 W CREATPRF: picture 105 refused, code -3
+    2078 W profiles: picture 302 not set, code -3
+    2078 W CREATPRF: picture 302 refused, code -3
+    2078 W profiles: picture 402 not set, code -3
+    2078 W CREATPRF: picture 402 refused, code -3
+    2078 W profiles: picture 108 not set, code -3
+    2078 W CREATPRF: picture 108 refused, code -3
+    2078 W profiles: picture 109 not set, code -3
+    2078 W CREATPRF: picture 109 refused, code -3
+    2080 W profiles: picture 304 not set, code -3
+    2080 W CREATPRF: picture 304 refused, code -3
+    2080 W profiles: picture 404 not set, code -3
+    2080 W CREATPRF: picture 404 refused, code -3
+    2080 W profiles: picture 10c not set, code -3
+    2080 W CREATPRF: picture 10c refused, code -3
+    2081 W profiles: picture 10d not set, code -3
+    2081 W CREATPRF: picture 10d refused, code -3
+    2083 W profiles: picture 306 not set, code -3
+    2083 W CREATPRF: picture 306 refused, code -3
+    2083 W profiles: picture 406 not set, code -3
+    2083 W CREATPRF: picture 406 refused, code -3
+    2083 W profiles: picture 144 not set, code -3
+    2083 W CREATPRF: picture 144 refused, code -3
+    2085 W profiles: picture 145 not set, code -3
+    2085 W CREATPRF: picture 145 refused, code -3
+    2088 W profiles: picture 322 not set, code -3
+    2088 W CREATPRF: picture 322 refused, code -3
+    2088 W profiles: picture 422 not set, code -3
+    2088 W CREATPRF: picture 422 refused, code -3
+    2088 W profiles: picture 148 not set, code -3
+    2088 W CREATPRF: picture 148 refused, code -3
+    2089 W profiles: picture 149 not set, code -3
+    2089 W CREATPRF: picture 149 refused, code -3
+    2091 W profiles: picture 324 not set, code -3
+    2091 W CREATPRF: picture 324 refused, code -3
+    2091 W profiles: picture 424 not set, code -3
+    2091 W CREATPRF: picture 424 refused, code -3
+    2091 W profiles: picture 14c not set, code -3
+    2091 W CREATPRF: picture 14c refused, code -3
+    2093 W profiles: picture 14d not set, code -3
+    2093 W CREATPRF: picture 14d refused, code -3
+    2094 W profiles: picture 326 not set, code -3
+    2094 W CREATPRF: picture 326 refused, code -3
+    2095 W profiles: picture 426 not set, code -3
+    2095 W CREATPRF: picture 426 refused, code -3
+    2095 W profiles: picture 500 not set, code -3
+    2095 W CREATPRF: picture 500 refused, code -3
+    2095 W profiles: picture 501 not set, code -3
+    2095 W CREATPRF: picture 501 refused, code -3
+    2096 W profiles: picture 502 not set, code -3
+    2096 W CREATPRF: picture 502 refused, code -3
+    2096 W profiles: picture 503 not set, code -3
+    2096 W CREATPRF: picture 503 refused, code -3
+    2096 W profiles: picture 504 not set, code -3
+    2096 W CREATPRF: picture 504 refused, code -3
+    2096 W profiles: picture 505 not set, code -3
+    2096 W CREATPRF: picture 505 refused, code -3
+    2096 W profiles: picture 506 not set, code -3
+    2097 W CREATPRF: picture 506 refused, code -3
+    2097 W profiles: picture 507 not set, code -3
+    2097 W CREATPRF: picture 507 refused, code -3
+    2097 W profiles: picture 508 not set, code -3
+    2097 W CREATPRF: picture 508 refused, code -3
+    2098 W CREATPRF: 7 pictures set, 1 not in the module file, 33 failed
+    2110 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63490fc0
+    2110 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2110 I CADPMTO: picture mode stays open 30 s after the last input
+    2127 I module CADCOLOR 0.1: image 6264, bss 276, resources 0, at 634913c0
+    2146 I store CADCOLOR: no saved data
+    2146 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile steps them
+    2147 I isp: colour path hooks installed, owned by CADCOLOR
+    2147 I isp: tables for live view stills
+    2161 I module CADWB 0.1: image 2268, bss 84, resources 0, at 6349abc0
+    2194 I store CADWB: no saved data
+    2194 I CADWB: white balance per profile
+    2194 I modules: 4 running, 0 failed
+    2194 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.1, CADWB 0.1
+    2194 I event pm_key: 1. CADCOLOR replace priority 0
+    2194 I event pm_key: hook installed, 1 handlers
+    2194 I event prof_change: 1. CADWB notify_after priority 0
+    2194 I event prof_change: hook installed, 1 handlers
+    2194 I ready, api 26
+   13123 I CADWB: other -> mono3: WB in use kept (0), none of its own yet (0)
+   13150 I profiles: the user chose monochrome 3
+   13151 I CREATPRF: monochrome profile 3 chosen
+   13206 I store CREATPRF: C:\OMKIT\STORE\CREATPRF.STA made, 512 bytes, rewritten in place from now on
+   13288 I CADWB: mono3 -> mono2: WB in use kept (0), none of its own yet (0)
+   13313 I profiles: the user chose monochrome 2
+   13313 I CREATPRF: monochrome profile 2 chosen
+   13471 I CADWB: mono2 -> mono1: WB in use kept (0), none of its own yet (0)
+   13493 I profiles: the user chose monochrome 1
+   13493 I CREATPRF: monochrome profile 1 chosen
+   13649 I CADWB: mono1 -> cp3: WB in use kept (0), none of its own yet (0)
+   13674 I profiles: the user chose colour 3
+   13674 I CREATPRF: colour profile 3 chosen
+   13721 I store CREATPRF: C:\OMKIT\STORE\CREATPRF.STB made, 512 bytes, rewritten in place from now on
+   13859 I CADWB: cp3 -> cp2: WB in use kept (0), none of its own yet (0)
+   13885 I profiles: the user chose colour 2
+   13885 I CREATPRF: colour profile 2 chosen
+   14219 I CADWB: cp2 -> cp1: WB in use kept (0), none of its own yet (0)
+   14242 I profiles: the user chose colour 1
+   14242 I CREATPRF: colour profile 1 chosen
+   14449 I profiles: CADWB wrote 4 values, from setting 1578
+   14449 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   14472 I profiles: the user chose stock 0
+   14472 I CREATPRF: stock mode 0 chosen
+   14990 I profiles: CADWB wrote 4 values, from setting 1578
+   14990 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   15014 I profiles: the user chose colour 1
+   15014 I CREATPRF: colour profile 1 chosen
+   15191 I profiles: CADWB wrote 4 values, from setting 1578
+   15191 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   15213 I profiles: the user chose colour 2
+   15213 I CREATPRF: colour profile 2 chosen
+   15668 I profiles: CADWB wrote 4 values, from setting 1578
+   15668 I CADWB: cp2 -> cp3: WB in use kept (0), its own written (0)
+   15691 I profiles: the user chose colour 3
+   15691 I CREATPRF: colour profile 3 chosen
+   16244 I store CADWB: C:\OMKIT\STORE\CADWB.STA made, 512 bytes, rewritten in place from now on
+   17072 I profiles: CADWB wrote 4 values, from setting 1578
+   17072 I CADWB: cp3 -> cp2: WB in use kept (0), its own written (0)
+   17094 I profiles: the user chose colour 2
+   17094 I CREATPRF: colour profile 2 chosen
+   17243 I profiles: CADWB wrote 4 values, from setting 1578
+   17243 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   17263 I profiles: the user chose colour 1
+   17263 I CREATPRF: colour profile 1 chosen
+   17622 I profiles: CADWB wrote 4 values, from setting 1578
+   17622 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   17645 I profiles: the user chose colour 2
+   17646 I CREATPRF: colour profile 2 chosen
+   17797 I profiles: CADWB wrote 4 values, from setting 1578
+   17799 I CADWB: cp2 -> cp3: WB in use kept (0), its own written (0)
+   17822 I profiles: the user chose colour 3
+   17822 I CREATPRF: colour profile 3 chosen
+   17956 I profiles: CADWB wrote 4 values, from setting 1578
+   17956 I CADWB: cp3 -> mono1: WB in use kept (0), its own written (0)
+   17979 I profiles: the user chose monochrome 1
+   17979 I CREATPRF: monochrome profile 1 chosen
+   18444 I profiles: CADWB wrote 4 values, from setting 1578
+   18444 I CADWB: mono1 -> mono2: WB in use kept (0), its own written (0)
+   18471 I profiles: the user chose monochrome 2
+   18471 I CREATPRF: monochrome profile 2 chosen
+   19609 I profiles: CADWB wrote 4 values, from setting 1578
+   19609 I CADWB: mono2 -> mono1: WB in use kept (0), its own written (0)
+   19631 I profiles: the user chose monochrome 1
+   19631 I CREATPRF: monochrome profile 1 chosen
+   20055 I profiles: CADWB wrote 4 values, from setting 1578
+   20055 I CADWB: mono1 -> cp3: WB in use kept (0), its own written (0)
+   20081 I profiles: the user chose colour 3
+   20081 I CREATPRF: colour profile 3 chosen
+   20447 I profiles: CADWB wrote 4 values, from setting 1578
+   20447 I CADWB: cp3 -> cp2: WB in use kept (0), its own written (0)
+   20473 I profiles: the user chose colour 2
+   20473 I CREATPRF: colour profile 2 chosen
+   20650 I profiles: CADWB wrote 4 values, from setting 1578
+   20650 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   20677 I profiles: the user chose colour 1
+   20677 I CREATPRF: colour profile 1 chosen
+   82839 I power-off: power lever flag (polled), 0 ms after the hook
+   84647 I power: card off, core ready, waited 0 ms
+   84675 I store CORE: C:\OMKIT\STORE\CORE.STB made, 512 bytes, rewritten in place from now on
+
+    1623 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run AE38269E, started 2026-12-05 17:06:36 ========
+    1623 I config OMKIT.INI
+    1643 I store CORE: loaded version 2, 40 bytes
+    1657 I boot 2 since the store was created
+    1657 I optics: Bloom and Halation off ([optics] layer = off)
+    1757 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 6348f380
+    1785 I store CREATPRF: loaded version 5, 12 bytes
+    1785 I profiles: installing hooks
+    1817 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    1827 W profiles: picture 104 not set, code -3
+    1827 W CREATPRF: picture 104 refused, code -3
+    1828 W profiles: picture 105 not set, code -3
+    1828 W CREATPRF: picture 105 refused, code -3
+    1830 W profiles: picture 302 not set, code -3
+    1830 W CREATPRF: picture 302 refused, code -3
+    1830 W profiles: picture 402 not set, code -3
+    1830 W CREATPRF: picture 402 refused, code -3
+    1830 W profiles: picture 108 not set, code -3
+    1830 W CREATPRF: picture 108 refused, code -3
+    1830 W profiles: picture 109 not set, code -3
+    1830 W CREATPRF: picture 109 refused, code -3
+    1833 W profiles: picture 304 not set, code -3
+    1833 W CREATPRF: picture 304 refused, code -3
+    1833 W profiles: picture 404 not set, code -3
+    1833 W CREATPRF: picture 404 refused, code -3
+    1833 W profiles: picture 10c not set, code -3
+    1835 W CREATPRF: picture 10c refused, code -3
+    1836 W profiles: picture 10d not set, code -3
+    1836 W CREATPRF: picture 10d refused, code -3
+    1837 W profiles: picture 306 not set, code -3
+    1837 W CREATPRF: picture 306 refused, code -3
+    1838 W profiles: picture 406 not set, code -3
+    1838 W CREATPRF: picture 406 refused, code -3
+    1838 W profiles: picture 144 not set, code -3
+    1838 W CREATPRF: picture 144 refused, code -3
+    1838 W profiles: picture 145 not set, code -3
+    1838 W CREATPRF: picture 145 refused, code -3
+    1840 W profiles: picture 322 not set, code -3
+    1840 W CREATPRF: picture 322 refused, code -3
+    1841 W profiles: picture 422 not set, code -3
+    1841 W CREATPRF: picture 422 refused, code -3
+    1841 W profiles: picture 148 not set, code -3
+    1843 W CREATPRF: picture 148 refused, code -3
+    1843 W profiles: picture 149 not set, code -3
+    1843 W CREATPRF: picture 149 refused, code -3
+    1846 W profiles: picture 324 not set, code -3
+    1846 W CREATPRF: picture 324 refused, code -3
+    1846 W profiles: picture 424 not set, code -3
+    1846 W CREATPRF: picture 424 refused, code -3
+    1847 W profiles: picture 14c not set, code -3
+    1847 W CREATPRF: picture 14c refused, code -3
+    1847 W profiles: picture 14d not set, code -3
+    1847 W CREATPRF: picture 14d refused, code -3
+    1848 W profiles: picture 326 not set, code -3
+    1848 W CREATPRF: picture 326 refused, code -3
+    1849 W profiles: picture 426 not set, code -3
+    1849 W CREATPRF: picture 426 refused, code -3
+    1850 W profiles: picture 500 not set, code -3
+    1850 W CREATPRF: picture 500 refused, code -3
+    1850 W profiles: picture 501 not set, code -3
+    1850 W CREATPRF: picture 501 refused, code -3
+    1850 W profiles: picture 502 not set, code -3
+    1852 W CREATPRF: picture 502 refused, code -3
+    1852 W profiles: picture 503 not set, code -3
+    1852 W CREATPRF: picture 503 refused, code -3
+    1852 W profiles: picture 504 not set, code -3
+    1852 W CREATPRF: picture 504 refused, code -3
+    1852 W profiles: picture 505 not set, code -3
+    1852 W CREATPRF: picture 505 refused, code -3
+    1852 W profiles: picture 506 not set, code -3
+    1852 W CREATPRF: picture 506 refused, code -3
+    1853 W profiles: picture 507 not set, code -3
+    1853 W CREATPRF: picture 507 refused, code -3
+    1853 W profiles: picture 508 not set, code -3
+    1853 W CREATPRF: picture 508 refused, code -3
+    1854 W CREATPRF: 7 pictures set, 1 not in the module file, 33 failed
+    1854 I profiles: colour profile 1 set by CREATPRF
+    1855 I CREATPRF: colour profile 1 restored
+    1869 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63490fc0
+    1869 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    1869 I CADPMTO: picture mode stays open 30 s after the last input
+    1942 I module CADCOLOR 0.1: image 6264, bss 276, resources 0, at 634913c0
+    1972 I store CADCOLOR: no saved data
+    1974 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile steps them
+    1974 I isp: colour path hooks installed, owned by CADCOLOR
+    1975 I isp: tables for live view stills
+    1990 I module CADWB 0.1: image 2268, bss 84, resources 0, at 6349abc0
+    2008 I store CADWB: loaded version 1, 112 bytes, one copy
+    2008 I CADWB: white balance per profile
+    2008 I modules: 4 running, 0 failed
+    2008 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.1, CADWB 0.1
+    2008 I event pm_key: 1. CADCOLOR replace priority 0
+    2008 I event pm_key: hook installed, 1 handlers
+    2008 I event prof_change: 1. CADWB notify_after priority 0
+    2008 I event prof_change: hook installed, 1 handlers
+    2008 I ready, api 26
+    4548 I profiles: CADCOLOR wrote 17 values, from setting 928
+    4549 I CADCOLOR: color profile 1: look 1, Portra 400
+    4556 I isp: override on
+    4557 I CADCOLOR: color profile 1: colour tables on
+    5214 I profiles: CADCOLOR wrote 17 values, from setting 928
+    5215 I CADCOLOR: color profile 1: look 2, Portra 160
+    5219 I CADCOLOR: color profile 1: colour tables on
+    5840 I profiles: CADCOLOR wrote 17 values, from setting 928
+    5841 I CADCOLOR: color profile 1: look 3, Gold 200
+    5848 I CADCOLOR: color profile 1: colour tables on
+    6385 I profiles: CADCOLOR wrote 17 values, from setting 928
+    6387 I CADCOLOR: color profile 1: look 4, Ektar 100
+    6391 I CADCOLOR: color profile 1: colour tables on
+    6910 I profiles: CADCOLOR wrote 17 values, from setting 928
+    6912 I CADCOLOR: color profile 1: look 5, Kodachrome64
+    6917 I CADCOLOR: color profile 1: colour tables on
+    7381 I profiles: CADCOLOR wrote 17 values, from setting 928
+    7382 I CADCOLOR: color profile 1: look 6, CineStill800
+    7386 I CADCOLOR: color profile 1: colour tables on
+    8096 I profiles: CADCOLOR wrote 17 values, from setting 928
+    8100 I CADCOLOR: color profile 1: look 7, Velvia 50
+    8103 I CADCOLOR: color profile 1: colour tables on
+    9702 I store CADCOLOR: C:\OMKIT\STORE\CADCOLOR.STA made, 512 bytes, rewritten in place from now on
+   14475 I profiles: CADCOLOR wrote 17 values, from setting 928
+   14476 I CADCOLOR: color profile 1: look 8, Provia 100F
+   14482 I CADCOLOR: color profile 1: colour tables on
+   16072 I store CADCOLOR: C:\OMKIT\STORE\CADCOLOR.STB made, 512 bytes, rewritten in place from now on
+   16894 I profiles: CADCOLOR wrote 17 values, from setting 928
+   16895 I CADCOLOR: color profile 1: look 9, Pro 400H
+   16900 I CADCOLOR: color profile 1: colour tables on
+   19646 I profiles: CADCOLOR wrote 17 values, from setting 928
+   19647 I CADCOLOR: color profile 1: look 10, Superia 400
+   19651 I CADCOLOR: color profile 1: colour tables on
+   43806 I profiles: CADWB wrote 4 values, from setting 1578
+   43806 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   43831 I profiles: the user chose colour 2
+   43831 I CREATPRF: colour profile 2 chosen
+   44110 I isp: back to the camera's own tables
+   44110 I CADCOLOR: the camera's own colour tables
+   44202 I profiles: CADWB wrote 4 values, from setting 1578
+   44202 I CADWB: cp2 -> cp3: WB in use kept (0), its own written (0)
+   44222 I profiles: the user chose colour 3
+   44222 I CREATPRF: colour profile 3 chosen
+   44852 I profiles: CADWB wrote 4 values, from setting 1578
+   44852 I CADWB: cp3 -> cp2: WB in use kept (0), its own written (0)
+   44873 I profiles: the user chose colour 2
+   44873 I CREATPRF: colour profile 2 chosen
+   45035 I profiles: CADWB wrote 4 values, from setting 1578
+   45035 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   45056 I profiles: the user chose colour 1
+   45056 I CREATPRF: colour profile 1 chosen
+   45321 I isp: override on
+   45321 I CADCOLOR: color profile 1: colour tables on
+   45538 I profiles: CADWB wrote 4 values, from setting 1578
+   45538 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   45558 I profiles: the user chose stock 0
+   45558 I CREATPRF: stock mode 0 chosen
+   46106 I profiles: CADWB wrote 4 values, from setting 1578
+   46106 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   46136 I profiles: the user chose colour 1
+   46136 I CREATPRF: colour profile 1 chosen
+   46733 I profiles: CADWB wrote 4 values, from setting 1578
+   46733 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   46755 I profiles: the user chose colour 2
+   46755 I CREATPRF: colour profile 2 chosen
+   47009 I isp: back to the camera's own tables
+   47009 I CADCOLOR: the camera's own colour tables
+   47171 I profiles: CADWB wrote 4 values, from setting 1578
+   47171 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   47191 I profiles: the user chose colour 1
+   47191 I CREATPRF: colour profile 1 chosen
+   48237 I isp: override on
+   48238 I CADCOLOR: color profile 1: colour tables on
+   50392 I profiles: CADWB wrote 4 values, from setting 1578
+   50392 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   50412 I profiles: the user chose colour 2
+   50412 I CREATPRF: colour profile 2 chosen
+   50663 I isp: back to the camera's own tables
+   50663 I CADCOLOR: the camera's own colour tables
+   50777 I profiles: CADWB wrote 4 values, from setting 1578
+   50777 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   50801 I profiles: the user chose colour 1
+   50801 I CREATPRF: colour profile 1 chosen
+   51847 I isp: override on
+   51847 I CADCOLOR: color profile 1: colour tables on
+   66942 I profiles: CADWB wrote 4 values, from setting 1578
+   66942 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   66961 I profiles: the user chose stock 0
+   66961 I CREATPRF: stock mode 0 chosen
+   67237 I isp: back to the camera's own tables
+   67237 I CADCOLOR: the camera's own colour tables
+   68598 I store CADWB: C:\OMKIT\STORE\CADWB.STB made, 512 bytes, rewritten in place from now on
+   76254 I profiles: CADWB wrote 4 values, from setting 1578
+   76254 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   76282 I profiles: the user chose colour 1
+   76282 I CREATPRF: colour profile 1 chosen
+   76565 I isp: override on
+   76568 I CADCOLOR: color profile 1: colour tables on
+   92243 I power-off: power lever flag (polled), 0 ms after the hook
+   94168 I power: card off, core ready, waited 0 ms
+
+    6167 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 38D5DC8D, started 2026-12-05 17:08:18 ========
+    6167 I config OMKIT.INI
+    6177 I store CORE: loaded version 4, 40 bytes
+    6187 I boot 3 since the store was created
+    6187 I optics: Bloom and Halation off ([optics] layer = off)
+    6223 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 6348f380
+    6233 I store CREATPRF: loaded version 10, 12 bytes
+    6233 I profiles: installing hooks
+    6252 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    6257 W profiles: picture 104 not set, code -3
+    6258 W CREATPRF: picture 104 refused, code -3
+    6258 W profiles: picture 105 not set, code -3
+    6258 W CREATPRF: picture 105 refused, code -3
+    6259 W profiles: picture 302 not set, code -3
+    6259 W CREATPRF: picture 302 refused, code -3
+    6259 W profiles: picture 402 not set, code -3
+    6259 W CREATPRF: picture 402 refused, code -3
+    6260 W profiles: picture 108 not set, code -3
+    6260 W CREATPRF: picture 108 refused, code -3
+    6260 W profiles: picture 109 not set, code -3
+    6260 W CREATPRF: picture 109 refused, code -3
+    6261 W profiles: picture 304 not set, code -3
+    6261 W CREATPRF: picture 304 refused, code -3
+    6262 W profiles: picture 404 not set, code -3
+    6262 W CREATPRF: picture 404 refused, code -3
+    6262 W profiles: picture 10c not set, code -3
+    6262 W CREATPRF: picture 10c refused, code -3
+    6262 W profiles: picture 10d not set, code -3
+    6262 W CREATPRF: picture 10d refused, code -3
+    6264 W profiles: picture 306 not set, code -3
+    6264 W CREATPRF: picture 306 refused, code -3
+    6264 W profiles: picture 406 not set, code -3
+    6264 W CREATPRF: picture 406 refused, code -3
+    6264 W profiles: picture 144 not set, code -3
+    6264 W CREATPRF: picture 144 refused, code -3
+    6264 W profiles: picture 145 not set, code -3
+    6264 W CREATPRF: picture 145 refused, code -3
+    6266 W profiles: picture 322 not set, code -3
+    6266 W CREATPRF: picture 322 refused, code -3
+    6266 W profiles: picture 422 not set, code -3
+    6266 W CREATPRF: picture 422 refused, code -3
+    6266 W profiles: picture 148 not set, code -3
+    6266 W CREATPRF: picture 148 refused, code -3
+    6266 W profiles: picture 149 not set, code -3
+    6266 W CREATPRF: picture 149 refused, code -3
+    6268 W profiles: picture 324 not set, code -3
+    6268 W CREATPRF: picture 324 refused, code -3
+    6268 W profiles: picture 424 not set, code -3
+    6268 W CREATPRF: picture 424 refused, code -3
+    6268 W profiles: picture 14c not set, code -3
+    6268 W CREATPRF: picture 14c refused, code -3
+    6268 W profiles: picture 14d not set, code -3
+    6268 W CREATPRF: picture 14d refused, code -3
+    6270 W profiles: picture 326 not set, code -3
+    6270 W CREATPRF: picture 326 refused, code -3
+    6270 W profiles: picture 426 not set, code -3
+    6270 W CREATPRF: picture 426 refused, code -3
+    6270 W profiles: picture 500 not set, code -3
+    6270 W CREATPRF: picture 500 refused, code -3
+    6270 W profiles: picture 501 not set, code -3
+    6270 W CREATPRF: picture 501 refused, code -3
+    6271 W profiles: picture 502 not set, code -3
+    6271 W CREATPRF: picture 502 refused, code -3
+    6271 W profiles: picture 503 not set, code -3
+    6271 W CREATPRF: picture 503 refused, code -3
+    6271 W profiles: picture 504 not set, code -3
+    6271 W CREATPRF: picture 504 refused, code -3
+    6271 W profiles: picture 505 not set, code -3
+    6271 W CREATPRF: picture 505 refused, code -3
+    6271 W profiles: picture 506 not set, code -3
+    6271 W CREATPRF: picture 506 refused, code -3
+    6272 W profiles: picture 507 not set, code -3
+    6272 W CREATPRF: picture 507 refused, code -3
+    6272 W profiles: picture 508 not set, code -3
+    6272 W CREATPRF: picture 508 refused, code -3
+    6274 W CREATPRF: 7 pictures set, 1 not in the module file, 33 failed
+    6274 I profiles: colour profile 1 set by CREATPRF
+    6274 I CREATPRF: colour profile 1 restored
+    6280 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63490fc0
+    6280 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    6280 I CADPMTO: picture mode stays open 30 s after the last input
+    6291 I module CADCOLOR 0.1: image 6264, bss 276, resources 0, at 634913c0
+    6310 I store CADCOLOR: loaded version 4, 24 bytes
+    6310 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile steps them
+    6311 I isp: colour path hooks installed, owned by CADCOLOR
+    6311 I isp: tables for live view stills
+    6311 I CADCOLOR: color profile 1: hue / lightness
+    6317 I isp: override on
+    6317 I CADCOLOR: color profile 1: colour tables on
+    6325 I module CADWB 0.1: image 2268, bss 84, resources 0, at 6349abc0
+    6336 I store CADWB: loaded version 2, 112 bytes
+    6337 I CADWB: white balance per profile
+    6337 I modules: 4 running, 0 failed
+    6337 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.1, CADWB 0.1
+    6337 I event pm_key: 1. CADCOLOR replace priority 0
+    6337 I event pm_key: hook installed, 1 handlers
+    6337 I event prof_change: 1. CADWB notify_after priority 0
+    6337 I event prof_change: hook installed, 1 handlers
+    6337 I ready, api 26

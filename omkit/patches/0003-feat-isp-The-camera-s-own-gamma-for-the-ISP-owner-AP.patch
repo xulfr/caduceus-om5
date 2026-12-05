@@ -1,0 +1,259 @@
+From adec753e2e95aae3760807deaa090978df392890 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 13:19:03 +0000
+Subject: [PATCH] feat(isp): The camera's own gamma for the ISP owner (API 23)
+
+The writer hook keeps the gamma pointers the colour builder wrote for the last live view and still development job,
+before any override; isp_camera_gamma copies those three tables (read past the cache, RAM only) with an id that changes
+when the camera uses other tables. A module that adds to the camera's response (a tint, black and white points) builds
+its gamma from them instead of shipping firmware tables. Owner only, as isp_override. Host test: core: all (the call's
+codes and copy through the driver stub).
+---
+ docs/platform/om5m2/color-pipeline.md |  1 +
+ src/core/api.c                        |  1 +
+ src/core/include/omk_drv.h            |  1 +
+ src/core/include/omk_isp.h            |  1 +
+ src/core/isp.c                        | 11 +++++++++
+ src/platform/om5m2/fw1100/ispdrv.c    | 35 +++++++++++++++++++++++++++
+ src/sdk/include/omk_api.h             | 10 +++++++-
+ tests/host/host_drv.c                 | 16 ++++++++++++
+ tests/host/host_drv.h                 |  1 +
+ tests/host/test_core.c                | 18 ++++++++++++++
+ 10 files changed, 94 insertions(+), 1 deletion(-)
+
+diff --git a/docs/platform/om5m2/color-pipeline.md b/docs/platform/om5m2/color-pipeline.md
+index 609aad3..b440546 100644
+--- a/docs/platform/om5m2/color-pipeline.md
++++ b/docs/platform/om5m2/color-pipeline.md
+@@ -324,6 +324,7 @@ The ISP service is API 13 of the SDK (`omk_api.h`; the module side is described
+ | `isp_scope(m, scope)` | which jobs get the tables: `OMK_ISP_LIVE` and/or `OMK_ISP_STILLS`; default stills; call before `isp_override` |
+ | `isp_override(m, block, size)` | publish an `ISPB` block (copied; the caller may free it); `NULL` - back to the camera's own tables |
+ | `isp_census(m, on)` | log every colour job (CPU, pipe, type and subtype, code, ext, change mask) at debug level |
++| `isp_camera_gamma(m, kind, gamma, id)` (API 23) | copy the camera's own gamma R, G, B of the last live view or still development job, as the builder made it before any override, and an id that changes when the camera uses other tables: the base for a module's own curves over the camera's |
+ 
+ Results: 0; -1 a bad block; -2 too soon (the class's minimum interval - the module retries later); -3 no service
+ (other firmware, hooks not installed); -4 the first call was not from `module_init`; -5 another module owns the
+diff --git a/src/core/api.c b/src/core/api.c
+index 7e530f9..dcf1111 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -366,6 +366,7 @@ static const omk_api api = {
+     api_card_busy,
+     look_optics,
+     ui_timeout,
++    isp_camera_gamma,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index bb971ba..c1e2981 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -208,6 +208,7 @@ int drv_isp_set(const u8 *block, u32 size);
+ void drv_isp_census(int on);
+ void drv_isp_scope(u32 scope);             /* OMK_ISP_LIVE | OMK_ISP_STILLS */
+ void drv_isp_service(u32 now);
++int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id);   /* API 23: the camera's own gamma, 0, -1 none yet, -3 */
+ /* The grain mask (core 1.21): the weight table of the mask pass (stage 0x900) of jobs with key `key`, built from w - the
+  * weight 0..1023 by the picture's 8-bit Y after the look's tone (256 entries) - through the published tone (no tone: the
+  * identity); 0 - off. 0, -2 too soon (40 ms between tables; again later), -3 no service. drv_isp_tone_seq changes when the
+diff --git a/src/core/include/omk_isp.h b/src/core/include/omk_isp.h
+index 6f329c9..3eff3f7 100644
+--- a/src/core/include/omk_isp.h
++++ b/src/core/include/omk_isp.h
+@@ -7,6 +7,7 @@
+ int isp_override(omk_mod *m, const void *block, u32 size);
+ int isp_census(omk_mod *m, int on);
+ int isp_scope(omk_mod *m, u32 scope);
++int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
+ void isp_service(u32 now);                  /* core loop while running: counters and the census to the log */
+ void isp_drop_module(omk_mod *m);           /* the owner failed module_init: stock tables, the service is free */
+ int isp_mono(void);                         /* 1 - the block in force is black and white (the look's grain: no colour) */
+diff --git a/src/core/isp.c b/src/core/isp.c
+index 45a2a4d..10e7888 100644
+--- a/src/core/isp.c
++++ b/src/core/isp.c
+@@ -85,6 +85,17 @@ int isp_scope(omk_mod *m, u32 scope)
+     return 0;
+ }
+ 
++int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id)
++{
++    int rc = take(m);
++
++    if (rc)
++        return rc;
++    if (!gamma || !id || (kind != OMK_ISP_LIVE && kind != OMK_ISP_STILLS))
++        return -1;
++    return drv_isp_camera_gamma(kind == OMK_ISP_STILLS, gamma, id) ? -2 : 0;
++}
++
+ int isp_mono(void)
+ {
+     return mono;
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index f748cd4..8c568aa 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -29,6 +29,7 @@
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "ispshift.h"
++#include "memread.h"
+ 
+ #define H2_SITE 0x6037c519
+ #define H1_SITE 0x603e8fba
+@@ -137,6 +138,8 @@ typedef struct {
+     mkeep_t keep[CPUS][MASK_KEEP];
+     u32 keep_next[CPUS];
+     u32 evicted[CPUS];                      /* track(): a remembered S gave its place to a new one (all TRACK in use) */
++    u32 camg[2][3];                         /* API 23: the camera's own gamma R, G, B of the last development job, before
++                                               ours: [0] live view, [1] stills (drv_isp_camera_gamma) */
+ } isp_t;
+ 
+ /* Only through slot(): the uncached alias; word 1 - the arena block (isp_t), word 2 - the tables (tables_t[2]), word 3 -
+@@ -337,6 +340,14 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     (void)base;
+     (void)mask;
+ #endif
++    /* The camera's own gamma, as the builder made it for this job (it writes the pointers in every build), before ours:
++     * the base a module may need for curves of its own (drv_isp_camera_gamma). Every development job, any scope */
++    if (B && ((type & 0xff) == 0 || (type & 0xff) == 16) && code < 100 && !B[B_LOG] && !B[B_HLG]) {
++        volatile u32 *g = s->camg[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1];
++
++        for (i = 0; i < 3; i++)
++            g[i] = ((u32 *)(S + S_GAMMA))[i];
++    }
+     gen = s->gen;
+     sgen = s->sgen;
+     if (gen && eligible(s, B, type, code)) {
+@@ -725,6 +736,30 @@ int drv_isp_grain_mask(u32 key, const u16 *w)
+ }
+ 
+ /* Core task: the pacing stamps; in a debug build also the census and the counters to the log, every 5 s */
++/* Core task: the camera's own gamma R, G, B (3 x 256 u16, 0..4095) of the last live view (still 0) or still (1) development
++ * job, read past the cache; *id names the three tables (another id - other tables). 0; -1 no such job seen yet (or a table
++ * outside RAM); -3 no service */
++int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
++{
++    volatile isp_t *s = isp();
++    u32 p[3], at, c, k;
++
++    if (!installed || !s)
++        return -3;
++    for (c = 0; c < 3; c++)
++        p[c] = s->camg[still ? 1 : 0][c];
++    for (c = 0; c < 3; c++)
++        if (!p[c] || mem_read_ok(p[c], 512, &at))
++            return -1;
++    for (c = 0; c < 3; c++) {
++        mem_read_ok(p[c], 512, &at);
++        for (k = 0; k < 256; k++)
++            out[256 * c + k] = ((const volatile u16 *)at)[k];
++    }
++    *id = p[0] ^ (p[1] << 1 | p[1] >> 31) ^ (p[2] << 2 | p[2] >> 30);
++    return 0;
++}
++
+ void drv_isp_service(u32 now)
+ {
+ #ifdef OMK_DEBUG
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index bfd26c3..3c98fad 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 22
++#define OMK_API_VERSION 23
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -327,6 +327,14 @@ typedef struct {
+      * little while (the instruction cache). 0; -1 not the owner or bad; -2 not available on this firmware (the places
+      * that arm the screen's timer are not as expected: nothing was written) */
+     int (*ui_timeout)(omk_mod *m, u32 screen, u32 ms);
++
++    /* API 23. The camera's own gamma R, G, B (3 x 256 u16, 0..4095, gamma[256 * channel + node]) of the last live view
++     * (OMK_ISP_LIVE) or still (OMK_ISP_STILLS) development job, as the camera built it before any override: the base for
++     * a module's own curves over the camera's (for example a tint added to the camera's tone response). *id names those
++     * tables: another id - the camera now uses other ones. Only the ISP service's owner (as isp_override).
++     * 0; -1 bad arguments; -2 no such job seen yet (no picture or live view since start; the emulator never has one);
++     * -3, -4, -5 as isp_override */
++    int (*isp_camera_gamma)(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
+ } omk_api;
+ 
+ #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 693331d..30340a5 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -606,6 +606,22 @@ int drv_isp_install(void)
+     return host_isp_ok ? 0 : 1;
+ }
+ 
++u32 host_isp_camg = 0;                  /* the camera gamma's id; 0 - no job seen yet */
++
++int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
++{
++    u32 k;
++
++    if (!host_isp_ok)
++        return -3;
++    if (!host_isp_camg)
++        return -1;
++    for (k = 0; k < 3 * 256; k++)
++        out[k] = (u16)(k % 256 * 16 + still);
++    *id = host_isp_camg;
++    return 0;
++}
++
+ int drv_isp_set(const u8 *block, u32 size)
+ {
+     (void)size;
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 3a4bdc5..a5d062b 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -28,6 +28,7 @@ extern int host_no_card;                 /* 1 - drv_fopen fails, as without a ca
+ extern int host_wakes;                   /* drv_wake calls */
+ extern int host_isp_ok, host_isp_busy;   /* drv_isp_install works; drv_isp_set answers -2 this many times */
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
++extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ 
+ extern int host_prev_ended;              /* what core_prev_ended returns */
+ extern u32 host_opt_level, host_opt_arms;    /* drv_optics_install's level; drv_optics_arm calls */
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index c447976..5117a60 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1288,6 +1288,24 @@ static void test_layer_rows(void)
+     mono_block[OMK_ISPB_PRESENT] = OMK_ISPB_P_GAMMA;    /* no tone: the picture mode's own - not known */
+     CHECK(omk_ispb_white(mono_block) == 0);
+     CHECK(isp_override(&mono_mod, 0, 0) == 0 && !isp_white());
++    /* API 23: the camera's own gamma, for the owner only; none seen yet - -2; then the tables and their id */
++    {
++        static u16 camg[3 * 256];
++        static omk_mod other_mod;
++        u32 camg_id = 0;
++
++        host_isp_camg = 0;
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == -2);
++        CHECK(isp_camera_gamma(&mono_mod, 7, camg, &camg_id) == -1);
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_LIVE, 0, &camg_id) == -1);
++        host_isp_camg = 0x1234;
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == 0 && camg_id == 0x1234);
++        CHECK(camg[0] == 1 && camg[255] == 255 * 16 + 1 && camg[256 + 2] == 2 * 16 + 1);
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_LIVE, camg, &camg_id) == 0 && camg[3] == 3 * 16);
++        other_mod.state = MOD_RUNNING;
++        CHECK(isp_camera_gamma(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
++        host_isp_camg = 0;
++    }
+     optics_service(1740);
+     CHECK(host_opt_str == (3u | 1u << 8) && host_opt_strs == 6);
+     host_look_str[0] = 0;
+-- 
+2.43.0
+

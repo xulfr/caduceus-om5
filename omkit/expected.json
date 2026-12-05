@@ -1,0 +1,38 @@
+{
+  "omkit_pin": "cc55893a23cefe05b9b0203cc52c7625a0e51114",
+  "patches": [
+    "0001-feat-core-Screen-timeout-service-API-21-the-picture-.patch",
+    "0002-feat-isp-Sector-shifts-part-API-22-hue-shifts-and-lu.patch",
+    "0003-feat-isp-The-camera-s-own-gamma-for-the-ISP-owner-AP.patch",
+    "0004-feat-events-Picture-mode-screen-keys-API-24.patch",
+    "0005-feat-profiles-Color-Profile-values-written-on-OK-or-INFO-API-25.patch",
+    "0006-feat-profiles-Profile-change-event-and-white-balance.patch"
+  ],
+  "build_id": "caduceus",
+  "files": {
+    "CORE.BIN": {
+      "sha256": "3f8289a1a67c0ce3fc03edca424e513800f2512442b7acbf994d614458aaa810",
+      "size": 132544
+    },
+    "CADCOLOR.OMM": {
+      "sha256": "05c735bb4c35cc7459c040783a1e740db15324e7519a7cb88fad4149bcc88268",
+      "size": 7012
+    },
+    "CADKEYT.OMM": {
+      "sha256": "c9e6ac2a23f1339eac378dedfb3a25ffdf78d12eb6379fad7293aea0a02cc486",
+      "size": 1224
+    },
+    "CADPMTO.OMM": {
+      "sha256": "b562cb0b11adb6df7a212e102ba3827d4f001ebdc5e6fd4f5076b8facfd705b3",
+      "size": 940
+    },
+    "CADWB.OMM": {
+      "sha256": "d8e703f823c18d859406c392a26887edff9c92bc0b82178db41ff4a3180f63ab",
+      "size": 2632
+    },
+    "CREATPRF.OMM": {
+      "sha256": "feacb8ecc2672e68b3a4c4befac86b79dc365880eaefde89f19d1a89a631e655",
+      "size": 71004
+    }
+  }
+}

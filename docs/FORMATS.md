@@ -38,6 +38,9 @@ not rewritten. LookLab and the Python writer also reject leading and trailing sp
 The camera checks the length, magic, version, count, CRC and every byte in the table against its range; a file
 that fails is ignored as a whole. Writers: `card/mklooks.py`, LookLab (`looklab/app.js`), byte-identical.
 
+On Caduceus for OMKit (the `omkit/` line, not released) the same file goes in `C:\OMKIT\CADCOLOR\LOOKS.BIN`:
+CADCOLOR reads it with the same checks ([omkit/README.md](../omkit/README.md)).
+
 ## Where a look lives in the camera
 
 A look is written to the slot's own settings (profile p = 0..2): Saturation 928 + 12p + colour, Hue / Lightness in

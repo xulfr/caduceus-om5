@@ -1,7 +1,7 @@
 # Caduceus on OMKit: technical spike (2026-12-05)
 
 Branch `ccr-d6bfafc5-ozb9od`. **No build change to Caduceus, no flashing, nothing camera-tested.** The proof of concept
-lives in [spike/omkit/](../spike/omkit/README.md) and is not used by the Caduceus build or installer.
+lives in [omkit/](../omkit/README.md) (moved from `spike/omkit/` on 2026-12-05) and is not used by the Caduceus build or installer.
 
 The question: can OMKit's loader, core, driver and SDK be the foundation for Caduceus on the OM-5 Mark II (E148 1.1),
 with Caduceus features as OMKit modules, instead of Caduceus keeping its own card-only loader?
@@ -203,13 +203,13 @@ OMKit's driver already hooks.
 
 ## 5. Proof of concept
 
-[spike/omkit/README.md](../spike/omkit/README.md) has the files, commands and full table.
+[omkit/README.md](../omkit/README.md) has the files, commands and full table.
 
 - **Feature:** Picture Mode stays open 30 s instead of 8 s (Caduceus `pm_timeout.py`). Chosen because it is a real
   firmware integration that Caduceus ships today, it is the class of 42 of Caduceus's 70 card entries (checked code-byte
   edits in the loaded image), it is observable in OM-Emu, and it needs nothing from the settings schema. It does not
   exercise the hook class; §3 covers that by analysis.
-- **Upstream-style OMKit change** (`spike/omkit/patches/0001-*.patch`, against `cc55893`): API 21 `ui_timeout(m, screen,
+- **Upstream-style OMKit change** (`omkit/patches/0001-*.patch`, against `cc55893`): API 21 `ui_timeout(m, screen,
   ms)`, `OMK_UI_PICTMODE`; core `ui.c` (one owner per screen, the camera's own time back when the owner fails
   `module_init`); driver `uitime.h` + `drv_ui_timeout` (all nine places checked as `mov 500,d0; mov imm16,d1; call
   0x60f10fd2` before any is written, then the immediates written uncached under `f_lock`). Host tests `driver: uitime`
@@ -241,7 +241,7 @@ OMKit's driver already hooks.
 
 ## 7. Upstream contributions (candidates; nothing has been sent)
 
-1. The screen timeout service from this spike (`spike/omkit/patches/0001`), with its host tests.
+1. The screen timeout service from this spike (`omkit/patches/0001`), with its host tests.
 2. A "setting committed" event and a guarded setting-write service (WB per profile; also generally useful).
 3. Automatic skip of modules after an unclean end at the same boot stage (Caduceus's crash marker idea), keeping OK
    as the manual bypass.
@@ -257,7 +257,7 @@ OMKit's driver already hooks.
 - Both are Apache-2.0 for code. OMKit's docs and data are CC BY 4.0. Caduceus already credits OMKit in `NOTICE` and
   carries adapted OMKit code; building on OMKit upstream would remove those copies.
 - Modules built with the OMKit SDK may be licensed as their authors choose (OMKit `NOTICE`).
-- Dependency: pin an OMKit release (as `spike/omkit/OMKIT_PIN` does), build with OMKit's toolchain (GCC 13.3, binutils
+- Dependency: pin an OMKit release (as `omkit/OMKIT_PIN` does), build with OMKit's toolchain (GCC 13.3, binutils
   2.45; Caduceus pins binutils 2.42 for its own assembly). Releases would ship OMKit's `CORE.BIN` plus Caduceus
   modules, or ask users to install OMKit first.
 - Maintenance moves from the loader, engine, base id, card format and their safety checks to module code and upstream
