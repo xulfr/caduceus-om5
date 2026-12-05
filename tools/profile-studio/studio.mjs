@@ -1,4 +1,5 @@
 import {Library,catalog,natural,available,defaults,parseImport} from './model.mjs';
+import {renderFinish} from './finish.mjs';
 import {cameraBank} from './camera-bank.mjs';
 const el=id=>document.getElementById(id);
 const browserCard={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
@@ -37,7 +38,9 @@ function picture(r){
   const dst=ctx.createImageData(photo.width,photo.height);
   if(simulated){
     const f={...defaults(natural),shading:0,...r.adjustments};
+    if(!f.wbEnabled)f.wb=null;
     window.render(photo,dst,f);
+    renderFinish(dst,f);
     if(mono)for(let i=0;i<dst.data.length;i+=4){
       const y=.299*dst.data[i]+.587*dst.data[i+1]+.114*dst.data[i+2];dst.data[i]=dst.data[i+1]=dst.data[i+2]=y;
     }
@@ -91,7 +94,7 @@ async function apply(){
 function begin(from){
   const r=from||catalog[0];sourceId=r.base?r.id:null;
   const base=r.base||r.id;
-  draft={version:1,id:sourceId||newId(),name:sourceId?r.name:r.name+' study',base,adjustments:structuredClone(r.adjustments||defaults(base))};
+  draft={version:1,id:sourceId||newId(),name:sourceId?r.name:r.name+' study',base,adjustments:{...defaults(base),...structuredClone(r.adjustments||{})}};
   original=structuredClone(draft);tool=channel=0;page='editor';tell('');draw();
 }
 function newId(){return 'recipe/'+crypto.randomUUID()}
@@ -103,7 +106,7 @@ function drawEditor(){
   choices(el('lane'),(c?.lanes||[]).map((s,i)=>[s,i]),channel);
   el('controlLabel').hidden=el('valueLabel').hidden=el('reset').hidden=!c;
   el('laneLabel').hidden=!c?.lanes;el('copy').hidden=!sourceId;
-  if(c){const v=c.lanes?draft.adjustments[c.key][channel]:draft.adjustments[c.key];el('value').min=-c.limit;el('value').max=c.limit;el('value').value=v;el('reading').value=v}
+  if(c){const v=c.lanes?draft.adjustments[c.key][channel]:draft.adjustments[c.key];el('value').min=c.min??-c.limit;el('value').max=c.limit;el('value').value=v;el('reading').value=v}
   picture(draft);
 }
 function setValue(v){
@@ -135,7 +138,7 @@ el('name').oninput=e=>{draft.name=e.target.value};el('base').onchange=e=>{
 };
 el('control').onchange=e=>{tool=Number(e.target.value);channel=0;drawEditor()};
 el('lane').onchange=e=>{channel=Number(e.target.value);drawEditor()};
-el('value').oninput=e=>setValue(+e.target.value);el('reset').onclick=()=>setValue(0);
+el('value').oninput=e=>setValue(+e.target.value);el('reset').onclick=()=>setValue(available(draft.base)[tool].initial??0);
 el('revert').onclick=()=>{draft=structuredClone(original);tool=channel=0;drawEditor()};
 el('editor').onsubmit=e=>{e.preventDefault();safe(()=>save(false))};el('copy').onclick=()=>safe(()=>save(true));
 el('star').onclick=()=>safe(async()=>{await lib.favourite(cursor);draw()});

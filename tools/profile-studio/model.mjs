@@ -11,19 +11,34 @@ export const catalog = [
 ];
 export const natural='stock/natural';
 const sectors=['Yellow','Orange','Orange-red','Red','Magenta','Violet','Blue','Blue-cyan','Cyan','Green-cyan','Green','Yellow-green'];
+const bands=['Shadows','Midtones','Highlights'];
+export const extended=[
+  {key:'mix',name:'Colour mix',limit:7,lanes:['Red hue','Red strength','Green hue','Green strength','Blue hue','Blue strength']},
+  {key:'tintHue',name:'Tint colour',min:0,limit:11,lanes:bands},
+  {key:'tintStrength',name:'Tint strength',min:0,limit:10,lanes:bands},
+  {key:'balance',name:'Tint balance',limit:5},
+  {key:'blacks',name:'Black point',limit:7},{key:'whites',name:'White point',limit:7},
+  {key:'sharpness',name:'Sharpness',min:-5,limit:2},
+  {key:'shading',name:'Shading',limit:5},
+  {key:'grain',name:'Film grain',min:0,limit:5},
+  {key:'clarity',name:'Clarity',limit:5},
+  {key:'bloom',name:'Glow (bloom)',min:0,limit:5},
+  {key:'halation',name:'Halation',min:0,limit:5},
+  {key:'wbEnabled',name:'Apply WB shift',min:0,limit:1,initial:1}
+];
 export const controls=[
   {key:'sat',name:'Sector saturation',limit:5,lanes:sectors},
   {key:'hue',name:'Sector hue',limit:7,lanes:sectors},
   {key:'light',name:'Sector lightness',limit:7,lanes:sectors},
   {key:'contrast',name:'Contrast',limit:2},
   ...['Shadows','Midtones','Highlights'].map(name=>({name,key:name.toLowerCase(),limit:7})),
-  {key:'wb',name:'White balance shift',limit:7,lanes:['Amber / blue','Green / magenta']}
+  {key:'wb',name:'White balance shift',limit:7,lanes:['Amber / blue','Green / magenta']},...extended
 ];
 // This E148 host fixture models Natural as the virtual colour engine's carrier.
 // Other native modes remain individually selectable and shareable as named bases.
 export const available=base=>base===natural?controls:base==='stock/monochrome'?controls.filter(c=>['contrast','shadows','midtones','highlights'].includes(c.key)):[];
 export function defaults(base){
-  return Object.fromEntries(available(base).map(c=>[c.key,c.lanes?Array(c.lanes.length).fill(0):0]));
+  return Object.fromEntries(available(base).map(c=>[c.key,c.lanes?Array(c.lanes.length).fill(0):(c.initial??0)]));
 }
 function requireValue(ok,message){if(!ok)throw Error(message)}
 function keys(obj,allowed){
@@ -38,9 +53,10 @@ export function validate(r){
   const fields=available(r.base);
   keys(r.adjustments,fields.map(c=>c.key));
   for(const c of fields){
+    if(extended.includes(c) && !Object.hasOwn(r.adjustments,c.key))continue;
     const v=r.adjustments[c.key], values=c.lanes?v:[v];
     requireValue(Array.isArray(values) && values.length===(c.lanes?.length||1) &&
-      values.every(x=>Number.isInteger(x)&&Math.abs(x)<=c.limit),'Invalid '+c.name+'.');
+      values.every(x=>Number.isInteger(x)&&x>=(c.min??-c.limit)&&x<=c.limit),'Invalid '+c.name+'.');
   }
   return r;
 }
