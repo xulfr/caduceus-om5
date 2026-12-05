@@ -1,11 +1,32 @@
 import {Library,catalog,natural,available,defaults,parseImport} from './model.mjs';
 const el=id=>document.getElementById(id);
-const lib=new Library({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
+const browserCard={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
+const lib=new Library(browserCard);
+let folderCard;
+function cardStorage(folder){
+  const filename='caduceus-profiles-v1.json';
+  return {
+    async getItem(){
+      // Check the directory itself first. A disconnected volume is not an empty library.
+      await folder.values().next();
+      let file;
+      try{file=await folder.getFileHandle(filename)}catch(e){if(e.name==='NotFoundError')return null;throw e}
+      const snapshot=await file.getFile();
+      if(snapshot.size>1024*1024)throw Error('Card index is too large.');
+      return snapshot.text();
+    },
+    async setItem(key,contents){
+      const file=await folder.getFileHandle(filename,{create:true});
+      const stream=await file.createWritable();
+      try{await stream.write(contents);await stream.close()}catch(e){try{await stream.abort()}catch{}throw e}
+    }
+  };
+}
 let page='scp',group='All',cursor=natural,draft,original,sourceId,tool=0,channel=0,epoch=0;
 let applied=catalog[0],photo;
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 function tell(text){el('message').textContent=text}
-function safe(fn){try{return fn()}catch(e){tell(e.message)}}
+async function safe(fn){try{return await fn()}catch(e){tell(e.message)}}
 function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
 function choices(select,items,value){select.replaceChildren(...items.map(([text,id])=>new Option(text,id)));select.value=value}
 function picture(r){
@@ -34,7 +55,7 @@ function draw(){
   const rows=entries();if(!rows.some(r=>r.id===cursor))cursor=rows[0]?.id;
   el('list').replaceChildren(...rows.map(r=>{
     const b=button(r.name,()=>{cursor=r.id;draw()});
-    const mark=document.createElement('span');mark.textContent=[lib.data.favourites.includes(r.id)?'★':'',r.id===lib.active?'Active':''].filter(Boolean).join(' ');
+    const mark=document.createElement('span');mark.textContent=[lib.data.favourites.includes(r.id)?'★':'',r.id===lib.active?(r.base&&JSON.stringify(r)!==JSON.stringify(applied)?'Saved revision':'Active'):''].filter(Boolean).join(' ');
     b.append(mark);b.setAttribute('aria-current',r.id===cursor);return b;
   }));
   if(!rows.length)el('list').textContent=group==='Favourites'?'No favourites on this card.':'No recipes on this card.';
@@ -45,13 +66,27 @@ function draw(){
   el('edit').textContent=r?.base?'Edit recipe':'Use as base';
   picture(r||applied);
 }
-function mount(){
-  epoch++;lib.mount(el('card').value);page='scp';group='All';cursor=natural;applied=catalog[0];draft=null;
+async function mount(){
+  const token=++epoch;
+  lib.storage=el('card').value==='folder'?folderCard:browserCard;
+  await lib.mount(el('card').value);if(token!==epoch)return;
+  page='scp';group='All';cursor=natural;applied=catalog[0];draft=null;
   tell(lib.error?'Card unavailable · '+lib.error:lib.card?'':'Card removed · stock profiles available');draw();
 }
 function browse(){page='browse';cursor=lib.active;group='All';draw();el('list').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'})}
 function leave(){page='scp';draft=null;draw()}
-function apply(){if(!cursor)return;lib.apply(cursor);applied=structuredClone(lib.lookup(cursor));leave();tell('Profile selected.')}
+async function apply(){
+  const id=cursor,token=epoch;
+  if(!id)return;
+  if(lib.lookup(id)?.base){
+    try{
+      const raw=await lib.storage.getItem('profile-studio/'+lib.card);
+      if(token!==epoch || page!=='browse' || cursor!==id)return;
+      if(raw!==lib.raw)throw Error('Card changed.');
+    }catch(e){if(token!==epoch)return;await mount();tell('Card changed. Choose the profile again.');return}
+  }
+  lib.apply(id);applied=structuredClone(lib.lookup(id));leave();tell('Profile selected.');
+}
 function begin(from){
   const r=from||catalog[0];sourceId=r.base?r.id:null;
   const base=r.base||r.id;
@@ -75,11 +110,21 @@ function setValue(v){
   if(c.lanes)draft.adjustments[c.key][channel]=v;else draft.adjustments[c.key]=v;
   el('reading').value=v;el('value').value=v;picture(draft);
 }
-function save(copy){
+async function save(copy){
+  const token=epoch;
   const r=structuredClone(draft);r.name=r.name.trim();
   if(copy){r.id=newId();if(r.name===original.name)r.name=r.name.slice(0,43)+' copy'}
-  lib.save(r,!!sourceId&&!copy);cursor=r.id;group='Recipes';page='browse';draw();tell('Saved to card '+lib.card+'. Select OK to use it.');
+  await lib.save(r,!!sourceId&&!copy);if(token!==epoch)return;cursor=r.id;group='Recipes';page='browse';draw();tell('Saved to card '+lib.card+'. Select OK to use it.');
 }
+el('folder').hidden=!window.showDirectoryPicker;
+el('folder').onclick=()=>safe(async()=>{
+  let dir;
+  try{dir=await window.showDirectoryPicker({mode:'readwrite'})}catch(e){if(e.name==='AbortError')return;throw e}
+  folderCard=cardStorage(dir);
+  let option=el('card').querySelector('[value=folder]');
+  if(!option){option=new Option('','folder');el('card').add(option)}
+  option.textContent=dir.name;el('card').value='folder';await mount();
+});
 el('card').onchange=mount;el('open').onclick=browse;el('use').onclick=apply;el('back').onclick=leave;el('shutter').onclick=()=>{leave();tell('Returned to shooting.')};
 el('edit').onclick=()=>begin(lib.lookup(cursor));el('create').onclick=()=>begin();el('cancel').onclick=()=>{page='browse';draw()};
 el('name').oninput=e=>{draft.name=e.target.value};el('base').onchange=e=>{
@@ -92,12 +137,12 @@ el('lane').onchange=e=>{channel=Number(e.target.value);drawEditor()};
 el('value').oninput=e=>setValue(+e.target.value);el('reset').onclick=()=>setValue(0);
 el('revert').onclick=()=>{draft=structuredClone(original);tool=channel=0;drawEditor()};
 el('editor').onsubmit=e=>{e.preventDefault();safe(()=>save(false))};el('copy').onclick=()=>safe(()=>save(true));
-el('star').onclick=()=>safe(()=>{lib.favourite(cursor);draw()});
+el('star').onclick=()=>safe(async()=>{await lib.favourite(cursor);draw()});
 el('import').onclick=()=>el('file').click();el('file').onchange=async e=>{
   const f=e.target.files[0],token=epoch;e.target.value='';if(!f)return;
   try{if(f.size>16384)throw Error('Recipe exceeds 16 KiB.');
     const r=parseImport(await f.text());if(token!==epoch)return;
-    lib.save(r);page='browse';group='Recipes';cursor=r.id;draw();tell('Recipe imported.');
+    await lib.save(r);if(token!==epoch)return;page='browse';group='Recipes';cursor=r.id;draw();tell('Recipe imported.');
   }catch(err){if(token===epoch)tell(err.message)}
 };
 el('export').onclick=()=>{const r=lib.lookup(cursor),url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));

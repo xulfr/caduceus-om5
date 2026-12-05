@@ -60,28 +60,36 @@ export function parseImport(text){
   return validate(JSON.parse(text));
 }
 export class Library {
-  constructor(storage){this.storage=storage;this.active=natural;this.mount(null)}
-  mount(card){
+  constructor(storage){this.storage=storage;this.active=natural;this.generation=0;this.data=emptyCard()}
+  async mount(card){
+    const gen=++this.generation;this.busy=false;
     this.card=card;this.active=natural;this.error='';this.data=emptyCard();this.raw=null;
     if(!card)return;
-    try{this.raw=this.storage.getItem('profile-studio/'+card);this.data=decodeCard(this.raw)}
-    catch(e){this.error=e.message}
+    try{const raw=await this.storage.getItem('profile-studio/'+card);if(gen!==this.generation)return;this.raw=raw;this.data=decodeCard(raw)}
+    catch(e){if(gen===this.generation)this.error=e.message}
   }
   get writable(){return Boolean(this.card&&!this.error)}
   get entries(){return [...this.data.recipes,...catalog]}
   lookup(id){return this.entries.find(r=>r.id===id)}
   apply(id){requireValue(this.lookup(id),'Profile is unavailable.');this.active=id}
-  write(edit){
+  async write(edit){
     requireValue(this.writable,'Insert a valid card first.');
-    const key='profile-studio/'+this.card;
-    requireValue(this.storage.getItem(key)===this.raw,'Card changed. Remount before saving.');
-    const next=structuredClone(this.data);edit(next);
-    const encoded=JSON.stringify(next);decodeCard(encoded);
-    this.storage.setItem(key,encoded);this.raw=encoded;this.data=next;
+    requireValue(!this.busy,'A card write is in progress.');
+    const gen=this.generation, key='profile-studio/'+this.card;
+    this.busy=true;
+    try{
+      const before=await this.storage.getItem(key);
+      requireValue(gen===this.generation && before===this.raw,'Card changed. Remount before saving.');
+      const next=structuredClone(this.data);edit(next);
+      const encoded=JSON.stringify(next);decodeCard(encoded);
+      await this.storage.setItem(key,encoded);
+      requireValue(gen===this.generation,'Card changed during save.');
+      this.raw=encoded;this.data=next;
+    }finally{if(gen===this.generation)this.busy=false}
   }
   save(recipe,replace=false){
     validate(recipe);
-    this.write(card=>{
+    return this.write(card=>{
       const i=card.recipes.findIndex(r=>r.id===recipe.id);
       requireValue(replace?i>=0:i<0,replace?'Recipe is missing.':'Recipe already exists. Use Save as New to duplicate.');
       if(replace)card.recipes[i]=structuredClone(recipe);else card.recipes.push(structuredClone(recipe));
@@ -89,6 +97,6 @@ export class Library {
   }
   favourite(id){
     requireValue(this.lookup(id),'Profile unavailable.');
-    this.write(card=>{card.favourites=card.favourites.includes(id)?card.favourites.filter(x=>x!==id):[...card.favourites,id]});
+    return this.write(card=>{card.favourites=card.favourites.includes(id)?card.favourites.filter(x=>x!==id):[...card.favourites,id]});
   }
 }
