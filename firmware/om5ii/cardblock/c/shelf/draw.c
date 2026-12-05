@@ -1,0 +1,134 @@
+#include "draw.h"
+
+#define PAPER 0xf7edd7
+#define AMBER 0xf2b967
+#define SILVER 0xbdc2ba
+#define INK 0x171b19
+
+static unsigned int mix(unsigned int a, unsigned int b, int weight)
+{
+    unsigned int result = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        int aa = (a >> shift) & 255, bb = (b >> shift) & 255;
+        result |= (unsigned int)((aa * (100 - weight) + bb * weight) / 100) << shift;
+    }
+    return result;
+}
+
+static void number(char out[3], int value)
+{
+    out[0] = '0' + value / 10;
+    out[1] = '0' + value % 10;
+    out[2] = 0;
+}
+
+/* A 136 x 188 mm-style drawing grid shared by all three sizes. Both the
+ * foil glints and the shadow on the paper jacket follow the cylinder. */
+static void cassette(int x, int y, int scale, const struct shelf_look *look, int index)
+{
+    int recess = scale < 100 ? 42 : 0;
+    unsigned int jacket = mix(look->colour, INK, recess);
+    unsigned int cream = mix(PAPER, INK, recess);
+    unsigned int metal = mix(SILVER, INK, recess);
+    char id[3];
+    number(id, index + 1);
+#define S(v) (((v) * scale) / 100)
+#define BOX(a,b,w,h,r,c) shelf_box(x+S(a), y+S(b), S(w), S(h), S(r), c)
+#define OVAL(a,b,w,h,c) shelf_oval(x+S(a), y+S(b), S(w), S(h), c)
+#define FADE(a,b,w,h,c,d) shelf_fade(x+S(a), y+S(b), S(w), S(h), c, d)
+#define TYPE(a,b,size,width,font,colour,str) shelf_type(x+S(a), y+S(b), S(size), S(width), font, 1, colour, str)
+    OVAL(-9,181,150,12,0x0c0e0d);
+    /* Film leader and perforations, peeking out of the felt light trap. */
+    BOX(86,62,43,90,4,0x453c2e);
+    BOX(119,80,18,61,4,0x453c2e);
+    for (int col = 0; col < 3; col++) {
+        BOX(96 + 10*col,66,5,6,1,INK);
+        BOX(96 + 10*col,141,5,6,1,INK);
+    }
+    BOX(87,28,12,147,3,0x111411);
+    BOX(15,20,78,160,0,jacket);
+    FADE(15,20,22,160,mix(jacket,INK,55),jacket);
+    FADE(69,20,24,160,jacket,mix(jacket,INK,58));
+    /* Off-white paper label wraps right around the body. */
+    BOX(15,53,78,78,0,cream);
+    FADE(15,53,15,78,mix(cream,INK,29),cream);
+    FADE(70,53,23,78,cream,mix(cream,INK,48));
+    TYPE(53,44,8,66,SERIAL,cream,"CADUCEUS");
+    TYPE(52,111,53,67,TITLE,INK,id);
+    for (int i=0; i<3; i++)
+        BOX(15,133+i*5,78,3,0,mix(cream,jacket,i*25));
+    TYPE(53,163,10,67,LABEL,cream,look->name);
+    /* Rolled steel rims, recessed lid, and winding spindle. */
+    OVAL(10,167,88,17,mix(metal,INK,52));
+    BOX(10,168,88,8,1,mix(metal,INK,24));
+    OVAL(10,163,88,13,metal);
+    OVAL(13,162,82,10,mix(jacket,INK,40));
+    BOX(10,18,88,9,2,mix(metal,INK,40));
+    OVAL(10,10,88,18,metal);
+    OVAL(15,12,78,12,mix(metal,INK,68));
+    BOX(40,5,28,13,2,INK);
+    OVAL(40,1,28,9,mix(metal,INK,31));
+    OVAL(46,3,16,5,0x191c1a);
+#undef S
+#undef TYPE
+#undef FADE
+#undef OVAL
+#undef BOX
+}
+
+void shelf_draw(const struct shelf *s, const struct shelf_look *looks)
+{
+    if (!s->open)
+        return;
+    char profile[] = "COLOUR  /  1";
+    char position[] = "00 / 00";
+    char digits[3];
+    profile[11] += s->slot;
+    number(position, s->cursor + 1);
+    position[2] = ' ';
+    number(digits, s->count);
+    position[5] = digits[0];
+    position[6] = digits[1];
+
+    shelf_box(0,0,720,480,0,0x141815);
+    shelf_box(0,0,720,53,0,0x101310);
+    shelf_box(24,17,5,19,2,AMBER);
+    shelf_type(40,33,17,164,SERIAL,0,PAPER,"C A D U C E U S");
+    shelf_type(200,33,16,120,LABEL,0,SILVER,"/   Looks");
+    shelf_type(625,33,14,150,SERIAL,1,PAPER,profile);
+
+    /* Light pool behind the selected jacket. A dark lip anchors the rolls. */
+    shelf_fade(0,54,360,227,0x141815,0x343a30);
+    shelf_fade(360,54,360,227,0x343a30,0x141815);
+    shelf_box(0,281,720,2,0,0x525548);
+    shelf_box(0,283,720,7,0,0x222720);
+    int left = s->cursor ? s->cursor - 1 : s->count - 1;
+    int right = s->cursor + 1 == s->count ? 0 : s->cursor + 1;
+    if (s->count > 2)
+        cassette(139,145,72,&looks[left],left);
+    if (s->count > 1)
+        cassette(493,145,72,&looks[right],right);
+    cassette(300,75,108,&looks[s->cursor],s->cursor);
+
+    int mark_x = 360 - (s->count * 13 - 5) / 2;
+    for (int i=0; i<s->count; i++)
+        shelf_box(mark_x+i*13,302,8,3,1,i==s->cursor ? AMBER : 0x51564e);
+    shelf_type(360,358,46,646,TITLE,1,PAPER,looks[s->cursor].name);
+    if (s->applied == s->cursor) {
+        shelf_type(360,389,18,480,LABEL,1,AMBER,"Applied to this profile");
+    } else {
+        shelf_type(292,389,17,120,LABEL,1,SILVER,"Currently applied");
+        shelf_type(365,389,17,260,LABEL,0,PAPER,s->applied < 0 ? "None" : looks[s->applied].name);
+    }
+    shelf_box(0,418,720,62,0,0x101310);
+    shelf_box(20,434,47,29,6,0x333a32);
+    shelf_type(44,454,15,41,SERIAL,1,PAPER,"DIAL");
+    shelf_type(78,455,18,96,LABEL,0,PAPER,"Browse");
+    shelf_box(181,434,43,29,6,AMBER);
+    shelf_type(203,454,16,37,SERIAL,1,INK,"OK");
+    shelf_type(235,455,18,105,LABEL,0,PAPER,"Apply");
+    shelf_box(337,434,56,29,6,0x333a32);
+    shelf_type(365,454,15,48,SERIAL,1,PAPER,"MENU");
+    shelf_type(404,455,18,110,LABEL,0,PAPER,"Back");
+    shelf_type(654,454,16,110,SERIAL,1,SILVER,position);
+}

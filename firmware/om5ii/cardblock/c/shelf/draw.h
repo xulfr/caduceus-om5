@@ -1,0 +1,19 @@
+#ifndef CADUCEUS_SHELF_DRAW_H
+#define CADUCEUS_SHELF_DRAW_H
+#include "shelf.h"
+
+/* Logical canvas 720 x 480. Colours are RGB888. Text y is its baseline.
+ * Names supplied by the adapter are validated, terminated, at most 12 bytes.
+ * The library order is frozen for the visit. */
+struct shelf_look {
+    char name[13];
+    unsigned int colour; /* Jacket colour, independent of the position. */
+};
+enum shelf_font { LABEL, TITLE, SERIAL };
+void shelf_box(int x, int y, int width, int height, int radius, unsigned int rgb);
+void shelf_fade(int x, int y, int width, int height, unsigned int left, unsigned int right);
+void shelf_oval(int x, int y, int width, int height, unsigned int rgb);
+void shelf_type(int x, int baseline, int size, int max_width, enum shelf_font font,
+                int centred, unsigned int rgb, const char *label);
+void shelf_draw(const struct shelf *s, const struct shelf_look *looks);
+#endif
