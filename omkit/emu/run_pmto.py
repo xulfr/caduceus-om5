@@ -25,6 +25,7 @@ LABELS = ('wait:10000:', 'wait:12000:')
 # MENU (passed on) closes it as stock would from the screen
 KEYS_PM = 'wait:4000 s1 ok ok wait:1500 ok wait:1600 menu wait:1700'
 LABELS_PM = ('wait:1500:', 'wait:1600:', 'wait:1700:')
+CELLS = '928,908,976'
 OPEN, CLOSED = '0x418', '0x108'
 STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
 TAMPERED9 = ' '.join(['8000'] * 5 + ['12345'] + ['8000'] * 3)     # the sixth place is 0x60e3c8de
@@ -36,9 +37,12 @@ CASES = {
     'omkit-cadpmto': ('omkit_0100.bin', 'card-on', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, CLOSED),
     'omkit-cadpmto-tampered': ('omkit_0100.bin', 'card-on', {'OMK_START': '1', 'OMK_TAMPER': '0x60e3c8de'}, 8000,
                                TAMPERED9, CLOSED, CLOSED, CLOSED),
-    'stock-keys': ('stock_0100.bin', None, {}, 8000, STOCK9, OPEN, CLOSED, '0xb02'),
-    'omkit-cadkeyt-keys': ('omkit_0100.bin', 'card-keys', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, None),
+    'stock-keys': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS}, 8000, STOCK9, OPEN, CLOSED, '0xb02'),
+    'omkit-cadkeyt-keys': ('omkit_0100.bin', 'card-keys', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS}, 8000, STOCK9,
+                           OPEN, OPEN, None),
 }
+# Color Profile 1's Yellow saturation, Contrast, Highlights at the end: CADKEYT writes 3, -1, 2 during its OK (patch 0005)
+CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2'}
 
 
 def main():
@@ -70,9 +74,11 @@ def main():
         got = [line.split()[1] for line in log.splitlines() if line.startswith(labels)]
         timer = next((line for line in log.splitlines() if line.startswith('PM_TIMER')), 'PM_TIMER none')
         placed = next((line[9:] for line in log.splitlines() if line.startswith('PM_SITES ')), None)
-        ok = run.returncode == 0 and 'ASSERTIONS passed' in log and len(got) == len(states) and all(w is None or g == w for g, w in zip(got, states)) and placed == sites
+        cells = next((line for line in log.splitlines() if line.startswith('CELLS ')), None)
+        ok = cells == CELLS_AT_END.get(name, cells)
+        ok = ok and run.returncode == 0 and 'ASSERTIONS passed' in log and len(got) == len(states) and all(w is None or g == w for g, w in zip(got, states)) and placed == sites
         failed += not ok
-        print(f'{name}: {"ok" if ok else "FAILED"}  states {" ".join(got)}  {timer}  places {placed}  ({out / "session.log"})', flush=True)
+        print(f'{name}: {"ok" if ok else "FAILED"}  states {" ".join(got)}  {timer}  places {placed}{"  " + cells if cells else ""}  ({out / "session.log"})', flush=True)
     raise SystemExit(1 if failed else 0)
 
 

@@ -1,0 +1,362 @@
+From 009b1934725ae82bd4865dbe8336e7521c01e3d8 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 14:46:48 +0000
+Subject: [PATCH] feat(profiles): Color Profile values written during the
+ user's OK on the picture mode screen (API 25)
+
+---
+ docs/platform/om5m2/fw1100/system.md |  1 +
+ docs/sdk.md                          |  2 ++
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  4 ++++
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      | 16 +++++++++++++
+ src/platform/om5m2/fw1100/drv.c      | 20 ++++++++++++++++
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/pmkey.h    | 34 ++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s   | 10 ++++++++
+ src/sdk/include/omk_api.h            | 12 +++++++++-
+ tests/host/host_drv.c                | 20 ++++++++++++++++
+ tests/host/test_core.c               | 17 ++++++++++++++
+ tests/host/test_pmkey.c              | 18 +++++++++++++++
+ 14 files changed, 156 insertions(+), 1 deletion(-)
+
+diff --git a/docs/platform/om5m2/fw1100/system.md b/docs/platform/om5m2/fw1100/system.md
+index 8d3982c..eee5609 100644
+--- a/docs/platform/om5m2/fw1100/system.md
++++ b/docs/platform/om5m2/fw1100/system.md
+@@ -206,6 +206,7 @@ All in the application task on CPU 0; each replaces 5 bytes after checking them
+ | S1 notification hook | `0x60323a64`, API `0x80001` entry | Stock `fc cc 01 00 08` (`00`), displaced `mov 0x80001,d0` (6 bytes), back `0x60323a6a`; module event | code, camera | `drv.c` (`OMK_EV_S1_API`) |
+ | Picture mode availability hook | `0x602d7964` | Module event; see [imaging.md](imaging.md) | code, camera | `drv.c` |
+ | Picture mode screen action (state 0x418; pointer at `0x61234410`) | `0x60ed5c18` | Module event `OMK_EV_PM_KEY`; displaced `movm [d2,d3,a2,a3],(sp); add -56,sp`, back `0x60ed5c1d` | code, emulator | `drv.c`, `pmkey.h` |
++| Setting setter (API 25, `prof_write`) | `0x60855cdc` | called, not hooked: d0 setting, d1 signed value, a0 1, `call ...,[d2,d3,a2,a3],20`, in the GUI task during an OK press on the picture mode screen; the cells and ranges of `pmkey.h` (stock descriptors, table `0x6050dad4`) | static; the Caduceus line's look writer (owner camera report) | `drv.c`, `thunks.s`, `pmkey.h` |
+ | Video compositor plane 2 scale | `0x9c000178` | Not 0 in the viewfinder; for the log | camera | `drv_power_probe` |
+ 
+ ## 8. Loader patch symbols
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 78a70e0..a26e46a 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -52,6 +52,7 @@ keep working data that only the module touches in static variables).
+ | `file_*`, `file_list*`, `res_read`, `sleep` | yes | yes | **no** (the card is slow; `sleep` would block a firmware task) |
+ | `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list` | **only here** | no | no |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
++| `prof_write` | no | no | only in a REPLACE handler of `OMK_EV_PM_KEY` for OK |
+ 
+ `store_*` calls are short but wait 1 ms at a time if another task is using the same store at that moment.
+ 
+@@ -210,6 +211,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)` | 8 | owner only: sets a picture (copied; `pixels` may be freed after the call). A mode icon must have the full width, a label may be narrower. 0; -1 - not the owner, bad id or size; -2 - no memory; -3 - the firmware's table is not as expected |
+ | `int prof_mono_matrix(omk_mod *m, u32 filter, u32 level, const s16 *matrix)` | 10 | owner only: the 3x3 colour filter matrix (nine `s16` in the camera's fixed point) of a monochrome filter 1..8 at level 1..3; `matrix` 0 - back to the camera's own. 0; -1 - not the owner, bad arguments or no room; -3 - the firmware's table is not as expected |
+ | `int prof_mono_matrix_get(u32 filter, u32 level, s16 *matrix)` | 18 | any module: the camera's own matrix, also while it is replaced. 0; -1 - bad arguments; -3 - the table is not as expected |
++| `int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)` | 25 | any module, only from its REPLACE handler of `OMK_EV_PM_KEY` for OK or OK held, in that call: writes up to 32 Color Profile settings through the firmware's setter, as the camera's own editor does (OM-5 Mark II 1.1: Sharpness 904..906, Contrast 908..910 -2..2; saturations 928..963 -5..5; Highlights / Midtones / Shadows 976..984 -7..7). All checked before any is written. Ordinary stock values: they persist and the camera without OMKit shows them. 0; -1 - bad arguments or a pair outside the list; -2 - not during such a press; -3 - not on this firmware |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index dcf1111..bdc63aa 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -367,6 +367,7 @@ static const omk_api api = {
+     look_optics,
+     ui_timeout,
+     isp_camera_gamma,
++    prof_write,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index c1e2981..e1fc422 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -136,6 +136,10 @@ int drv_prof_count(u32 *colors, u32 *monos);
+ int drv_prof_install(int cache_inv);        /* cache_inv: drv_dcache_inv instead of the read eviction */
+ void drv_prof_set(u32 prof);
+ u32 drv_prof_get(void);
++/* API 25: Color Profile values through the firmware's setter, during an OK press on the picture mode screen (the key
++ * event's REPLACE phase, GUI task). 0; -1 a pair outside the driver's list (nothing written); -2 not in such a press;
++ * -3 not on this firmware */
++int drv_prof_write(const u16 *cells, const s16 *values, u32 n);
+ int drv_prof_base(void);
+ u32 drv_prof_stored_mode(void);            /* the stored picture mode as the driver reads it (for the log) */
+ void drv_prof_stats(drv_prof_info *st);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 514038d..d0cab97 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -7,6 +7,7 @@
+ int prof_count(u32 *colors, u32 *monos);
+ int prof_enable(omk_mod *m, omk_prof_fn fn, void *ctx);
+ int prof_set(omk_mod *m, u32 prof);
++int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);   /* API 25 */
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 2be8847..75d2f64 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -142,6 +142,22 @@ int prof_set(omk_mod *m, u32 prof)
+     return 0;
+ }
+ 
++int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)
++{
++    int rc;
++
++    if (!m || !cells || !values || !n || n > 32)
++        return -1;
++    rc = drv_prof_write(cells, values, n);
++    if (rc == -1)
++        log_printf(OMK_LOG_WARN, "profiles: %s: values refused (a setting or value outside the list)", m->name);
++    else if (rc == -2)
++        log_printf(OMK_LOG_WARN, "profiles: %s: values written only during an OK press on the picture mode screen", m->name);
++    else if (!rc)
++        log_printf(OMK_LOG_INFO, "profiles: %s wrote %u values, from setting %u", m->name, n, cells[0]);
++    return rc;
++}
++
+ int prof_owned(void)
+ {
+     return owner != 0;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 36f2645..8db87f9 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -359,6 +359,24 @@ static void pmkey_orig(void *data, void *ctx)
+ 
+ /* From the trampoline: the screen's action with the modules' handlers around it. A key taken by a REPLACE handler never
+  * reaches the firmware; the screen then does what the handler left in `leave` */
++void drv_setting_write(u32 id, s32 value);  /* thunks.s: the firmware's setter, as the camera's own editors call it */
++
++/* 1 while an OK press on the picture mode screen is in the modules' handlers (GUI task, CPU 0 only) */
++static volatile u32 pmk_ok_press;
++
++int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
++{
++    u32 i;
++
++    if (drv_cpu() != 0 || !pmk_ok_press)
++        return -2;
++    if (pmk_cells_ok(cells, values, n))
++        return -1;
++    for (i = 0; i < n; i++)
++        drv_setting_write(cells[i], values[i]);
++    return 0;
++}
++
+ void drv_hook_pmkey(hook_regs *r)
+ {
+     omk_ev_pm_key d;
+@@ -372,8 +390,10 @@ void drv_hook_pmkey(hook_regs *r)
+     d.key = pmk_key(d.code);
+     d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
+     d.leave = 0;
++    pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD;
+     if (!ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r))
+         r->result = d.leave;
++    pmk_ok_press = 0;
+ }
+ 
+ static void s1_orig(void *data, void *ctx)
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 02b4cbb..9ae4533 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -26,6 +26,7 @@ f_date = 0x60111291;
+ f_ftell = 0x606aa5dc;
+ f_sleep = 0x60051a2b;
+ f_setting_read = 0x602f4c5b;
++f_setting_write = 0x60855cdc;              /* the setter (API 25, drv_prof_write) */
+ /* the test scenario (drv.c drv_shutter): API 0xD0002, a key of the key task's image (d0 the key's event, d1 state 0 pressed,
+  * 1 released; the shell's "ui key skey" -> 0x601310b8); posting an event to the application's queue (d0 event, d1 0) */
+ f_key_api = 0x6032b57f;
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+index b3d9706..9a1b3d7 100644
+--- a/src/platform/om5m2/fw1100/pmkey.h
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -32,4 +32,38 @@ static u32 pmk_key(u32 code)
+     return OMK_KEY_OTHER;
+ }
+ 
++/* Color Profile values a module may write while the user presses OK on the picture mode screen (API 25, prof_write):
++ * the stock settings the camera's own Color Profile editor writes, with the ranges of their stock descriptors (table
++ * 0x6050dad4, static): Sharpness 904..906 and Contrast 908..910 -2..2, the 12 saturations of profiles 1..3 928..963
++ * -5..5, Highlights / Midtones / Shadows 976..984 -7..7. Shading 912..914 has no stock descriptor: not writable. */
++#define PMK_WRITE_MAX 32
++
++static int pmk_cell_ok(u32 cell, s32 v)
++{
++    s32 lim;
++
++    if ((cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910))
++        lim = 2;
++    else if (cell >= 928 && cell <= 963)
++        lim = 5;
++    else if (cell >= 976 && cell <= 984)
++        lim = 7;
++    else
++        return 0;
++    return v >= -lim && v <= lim;
++}
++
++/* 0 - every pair may be written; -1 - none may (no pairs, too many, or one cell or value outside the list) */
++static int pmk_cells_ok(const u16 *cells, const s16 *values, u32 n)
++{
++    u32 i;
++
++    if (!cells || !values || !n || n > PMK_WRITE_MAX)
++        return -1;
++    for (i = 0; i < n; i++)
++        if (!pmk_cell_ok(cells[i], values[i]))
++            return -1;
++    return 0;
++}
++
+ #endif
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 00a9f05..83b08fa 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -241,6 +241,16 @@ _drv_fwheap_free:
+ 	add	4,sp
+ 	rets
+ 
++# The firmware's setter 0x60855cdc: d0 the setting, d1 the value (signed), a0 1 - as the camera's own editors and the
++# Caduceus line's look writer call it (call ...,[d2,d3,a2,a3],20)
++	.global	_drv_setting_write
++_drv_setting_write:
++	mov	1,a0
++	add	-4,sp
++	call	f_setting_write,[d2,d3,a2,a3],20
++	add	4,sp
++	rets
++
+ _drv_setting_read:
+ 	add	-4,sp
+ 	call	f_setting_read,[],4
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 09056d9..fef53eb 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 24
++#define OMK_API_VERSION 25
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -335,6 +335,16 @@ typedef struct {
+      * 0; -1 bad arguments; -2 no such job seen yet (no picture or live view since start; the emulator never has one);
+      * -3, -4, -5 as isp_override */
+     int (*isp_camera_gamma)(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
++
++    /* API 25. Write Color Profile values the way the camera's own editor does, during the user's own press: only from a
++     * REPLACE handler of OMK_EV_PM_KEY for OMK_KEY_OK or OMK_KEY_OK_HOLD, in that call. n pairs cells[i] = values[i],
++     * at most 32, each one of the Color Profile settings a module may write (OM-5 Mark II 1.1: Sharpness 904..906 and
++     * Contrast 908..910 -2..2, the 12 saturations of profiles 1..3 928..963 -5..5, Highlights / Midtones / Shadows
++     * 976..984 -7..7, as the camera's own ranges). All pairs are checked before any is written: one bad pair, none.
++     * The values are ordinary stock settings: they stay after a power-off and the camera without OMKit shows them as an
++     * edited profile. 0; -1 bad arguments or a pair outside the list; -2 not during an OK press on the picture mode
++     * screen; -3 not available on this firmware */
++    int (*prof_write)(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
+ } omk_api;
+ 
+ #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 9e4e0b5..55f17d1 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1240,3 +1240,23 @@ void drv_reset(u32 cause)
+     host_resets++;
+     host_reset_cause = cause;
+ }
++
++/* API 25: Color Profile values; host_pm_ok_press stands for an OK press on the picture mode screen */
++int host_pm_ok_press;
++u32 host_prof_writes;
++s16 host_cells[1024];
++
++int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
++{
++    u32 i;
++
++    if (!host_pm_ok_press)
++        return -2;
++    for (i = 0; i < n; i++)
++        if (cells[i] < 904 || cells[i] > 984 || values[i] < -7 || values[i] > 7)
++            return -1;
++    for (i = 0; i < n; i++)
++        host_cells[cells[i]] = values[i];
++    host_prof_writes += n;
++    return 0;
++}
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 5117a60..88b69c6 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -13,6 +13,7 @@
+ #include "omk_ui.h"
+ #include "omk_ispb.h"
+ #include "omk_mod.h"
++#include "omk_prof.h"
+ 
+ static int failed;
+ 
+@@ -1306,6 +1307,22 @@ static void test_layer_rows(void)
+         CHECK(isp_camera_gamma(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
+         host_isp_camg = 0;
+     }
++    {   /* API 25: Color Profile values only during an OK press on the picture mode screen, through the driver's list */
++        extern int host_pm_ok_press;
++        extern u32 host_prof_writes;
++        extern s16 host_cells[1024];
++        static const u16 cells[3] = {928, 908, 976};
++        static const s16 vals[3] = {3, -1, 7}, bad[3] = {3, -1, 9};
++
++        CHECK(prof_write(&mono_mod, cells, vals, 3) == -2 && host_prof_writes == 0);
++        host_pm_ok_press = 1;
++        CHECK(prof_write(&mono_mod, cells, bad, 3) == -1 && host_prof_writes == 0);
++        CHECK(prof_write(&mono_mod, cells, vals, 0) == -1 && prof_write(&mono_mod, cells, vals, 33) == -1);
++        CHECK(prof_write(0, cells, vals, 3) == -1 && prof_write(&mono_mod, 0, vals, 3) == -1);
++        CHECK(prof_write(&mono_mod, cells, vals, 3) == 0 && host_prof_writes == 3);
++        CHECK(host_cells[928] == 3 && host_cells[908] == -1 && host_cells[976] == 7);
++        host_pm_ok_press = 0;
++    }
+     optics_service(1740);
+     CHECK(host_opt_str == (3u | 1u << 8) && host_opt_strs == 6);
+     host_look_str[0] = 0;
+diff --git a/tests/host/test_pmkey.c b/tests/host/test_pmkey.c
+index 58bbcfb..69776be 100644
+--- a/tests/host/test_pmkey.c
++++ b/tests/host/test_pmkey.c
+@@ -27,6 +27,24 @@ int main(void)
+         seen[pmk_keys[i].key]++;
+     for (i = 1; i < 13; i++)
+         CHECK(seen[i] == 1);
++    {
++        u16 c[PMK_WRITE_MAX + 1];
++        s16 v[PMK_WRITE_MAX + 1];
++
++        CHECK(pmk_cell_ok(904, 2) && pmk_cell_ok(906, -2) && !pmk_cell_ok(904, 3) && !pmk_cell_ok(907, 0));
++        CHECK(pmk_cell_ok(908, -2) && pmk_cell_ok(910, 2) && !pmk_cell_ok(911, 0) && !pmk_cell_ok(912, 0));
++        CHECK(pmk_cell_ok(928, -5) && pmk_cell_ok(963, 5) && !pmk_cell_ok(963, 6) && !pmk_cell_ok(964, 0));
++        CHECK(pmk_cell_ok(976, 7) && pmk_cell_ok(984, -7) && !pmk_cell_ok(984, -8) && !pmk_cell_ok(985, 0));
++        CHECK(!pmk_cell_ok(111, 1) && !pmk_cell_ok(927, 0) && !pmk_cell_ok(990, 0));      /* the mode, mono sharpness */
++        for (i = 0; i <= PMK_WRITE_MAX; i++) {
++            c[i] = (u16)(928 + i % 36);
++            v[i] = (s16)(i % 11 - 5);
++        }
++        CHECK(pmk_cells_ok(c, v, PMK_WRITE_MAX) == 0);
++        CHECK(pmk_cells_ok(c, v, PMK_WRITE_MAX + 1) == -1 && pmk_cells_ok(c, v, 0) == -1 && pmk_cells_ok(0, v, 1) == -1);
++        v[7] = 6;                                                   /* one bad value: nothing */
++        CHECK(pmk_cells_ok(c, v, 8) == -1 && pmk_cells_ok(c, v, 7) == 0);
++    }
+     if (failed)
+         fprintf(stderr, "%d checks failed\n", failed);
+     else
+-- 
+2.43.0
+

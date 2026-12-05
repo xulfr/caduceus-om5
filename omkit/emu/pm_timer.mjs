@@ -5,7 +5,8 @@
 // task, already started by --loader, then reads OMKIT\CORE.BIN during the first keys. OMK_TAMPER=ADDR writes another
 // time (12345 ms) at one timer place first, as another patch would. Then it records every arm of the direct-setting
 // screen's inactivity timer (0x60f10fd2, d0 = event 500) with its time (d1, ms).
-// POST: prints the arms and C:\OMKIT\LOG\CORE.LOG; OMK_EXPECT_MS asserts the time of every arm.
+// POST: prints the arms and C:\OMKIT\LOG\CORE.LOG; OMK_EXPECT_MS asserts the time of every arm; OMK_READ_CELLS=ID,..
+// prints those settings as the firmware's raw reader gives them.
 const arms = [];
 export default async function (g) {
   const M = g.__M, s = g.__s;
@@ -25,6 +26,11 @@ export default async function (g) {
         console.log('CORE.LOG ' + n + ' bytes:\n' + Buffer.from(M.dbgRead(buf, n)).toString('latin1').replace(/\r/g, '').replace(/^/gm, '| '));
       } else console.log('CORE.LOG: none');
     } catch (e) { console.log('CORE.LOG: not read (' + e.message + ')'); }
+    if (process.env.OMK_READ_CELLS) {   // settings read back through the firmware's raw reader (OMKit's drv_setting_read)
+      const ids = process.env.OMK_READ_CELLS.split(',').map(Number);
+      const vals = ids.map((id) => g.__call(0x602f4c5b, { d0: id }, [0x00, 4]).d0 | 0);
+      console.log('CELLS ' + ids.map((id, i) => `${id}=${vals[i]}`).join(' '));
+    }
     const want = process.env.OMK_EXPECT_MS === undefined ? null : Number(process.env.OMK_EXPECT_MS);
     if (want !== null) {
       if (!arms.length) throw new Error('the picture mode timer was never armed');

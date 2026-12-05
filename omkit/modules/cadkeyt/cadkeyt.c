@@ -2,7 +2,8 @@
  * feature: the shelf (roadmap phases 6, 7) is the event's real user.
  *
  * It takes OK on the picture mode screen (the screen stays open, the mode is not chosen) and lets every other key
- * through. Its NOTIFY handlers count what they see; the counts are logged at the next OK (in the GUI task) and the
+ * through. With core API 25 it also writes three Color Profile 1 values during that OK (prof_write, patch 0005):
+ * Yellow saturation 928 = 3, Contrast 908 = -1, Highlights 976 = 2, which the emulator case reads back. Its NOTIFY handlers count what they see; the counts are logged at the next OK (in the GUI task) and the
  * last outcome is kept for a debugger. On a card only for omkit/emu's key case: on a camera, OK would no longer choose
  * a picture mode. */
 #include "omk_api.h"
@@ -10,6 +11,9 @@
 static const omk_api *api;
 static omk_mod *self;
 static volatile u32 seen[16], leaves, last_leave, taken;
+static volatile int wrote = 99;              /* prof_write's answer at the last OK; 99 - not called */
+static const u16 cells[3] = {928, 908, 976};
+static const s16 values[3] = {3, -1, 2};
 
 static void before(omk_ev *ev, void *data, void *ctx)
 {
@@ -28,7 +32,9 @@ static void replace(omk_ev *ev, void *data, void *ctx)
     if (d->key == OMK_KEY_OK) {             /* taken: the firmware never sees it, the screen stays */
         taken++;
         d->leave = 0;
-        api->log(self, OMK_LOG_INFO, "OK taken (%u); seen: info %u, dials %u/%u, arrows %u", taken, seen[OMK_KEY_INFO],
+        if (api->version >= 25)
+            wrote = api->prof_write(self, cells, values, 3);
+        api->log(self, OMK_LOG_INFO, "OK taken (%u), values %d; seen: info %u, dials %u/%u, arrows %u", taken, wrote, seen[OMK_KEY_INFO],
                  seen[OMK_KEY_DIAL_FRONT], seen[OMK_KEY_DIAL_REAR],
                  seen[OMK_KEY_LEFT] + seen[OMK_KEY_RIGHT] + seen[OMK_KEY_UP] + seen[OMK_KEY_DOWN]);
         return;
