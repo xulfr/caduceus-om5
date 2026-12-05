@@ -56,18 +56,9 @@ It supersedes dev2 (same fix without the cached table reads), which was never fl
 - `tools/mkrelease.py`: the same base id with another package is now a new base release, because the id leaves out
   the loader. A card-only release still needs the exact package.
 
-**Validation of dev3 (OM-Emu only, 2026-12-04, strict build `generated/b5`):**
-
-- The static rules pass, and `check_card` accepts every dev3 file.
-- `run_loader`: 15 of 15 (dev1's 13, `many-hooks` and `too-many-hooks`).
-- `run_boot_arm`: 26 of 26 (with `diag2w` / `diag2x`). `run_boot_arm --probe` on the probe build: 5 of 5.
-- `check.py full` passed: 78 tests, 4 skipped; the strict build; `run_emulator` 20 of 20; the audit. Its fresh build
-  reproduces `b8a3ea88…a7e2`.
-- Every dedicated runner on the packaged build passes: `run_gpu_wheel` 65/65, page graphics 26, and the rest.
-  `run_ui_activity` fails only its old `idle` case. (dev1's handover said 66 for the GPU wheel; the runner is
-  unchanged, and dev14 had 65.) Logs: `generated/runners3/`, `generated/check-logs/`.
-- dev2 (`generated/b4`) passed the same set, and `check.py full` reproduced its package. OM-Emu models no caches, so
-  the cached table reads are camera-only.
+**Validation of dev3** (OM-Emu only, 2026-12-04): static rules, `check_card`, `run_loader` 15/15, `run_boot_arm`
+26/26, `check.py full` (reproduces the package) and every dedicated runner pass, except `run_ui_activity`'s old `idle`
+case. Details: the [dev3 README](releases/v0.4.0-dev3/README.md), `generated/runners3/`.
 
 **Next:**
 
