@@ -43,3 +43,9 @@ replaces the legacy flash.
 Fix to test: flash the official 1.1 file (restores the stock resource component), then OMKit's patched file again.
 Expected: no `picture ... refused` lines and OMKit's own icons and labels. If "Picture Profile" persists after that, it
 is in CREATPRF / core (upstream) and needs a trace.
+
+**Follow-up (owner, same day):** after flashing official 1.1 and then OMKit's file again, the profile icons on the strip
+changed (OMKit's own now): the legacy resource component was the cause of the refused pictures. "Picture Profile" still
+shows after moving down the column and back, and also on stock modes such as i-Enhance, so it is not Caduceus's and
+not specific to the profiles: likely OMKit (core or CREATPRF) or the camera itself. Minor; parked (owner). To report
+upstream with a trace when OMKit replies.
