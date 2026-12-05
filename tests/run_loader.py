@@ -21,6 +21,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -114,6 +115,14 @@ def card(tmp, entries, base_id, init_ret=0):
     return out
 
 
+def table_of(file):
+    """The entries of a case's card file, or none when the file is absent or does not parse (nothing may be written)."""
+    try:
+        return mc.parse2(file)['entries'] if file is not None and len(file) <= mc.F2_MAX else []
+    except (AssertionError, struct.error):
+        return []
+
+
 def stores(log):
     summary = [json.loads(line[5:]) for line in log.splitlines() if line.startswith('JSON ')]
     return dict(summary[-1]['image_stores']) if summary else None
@@ -151,6 +160,17 @@ def main():
     refuses = card(tmp, data, TEST_BASE_ID, init_ret=1)
     busy = card(tmp, data + [busy_hook], TEST_BASE_ID)
     too_large = good + bytes(mc.F2_MAX + 1 - len(good))
+    # ld_sites keeps at most LD_SITES (512) hook sites: 512 no-change one-byte hooks in section 10's filler (never run,
+    # so never busy) install; one more is refused before init (card2 refuses it too, so the last entry is forged)
+    filler = [ENGINE_TEST_AT + 0x800 + 16 * k for k in range(mc.HOOKS_MAX + 1)]
+    assert all(st(addr, 1) == b'\xff' for addr in filler)
+    hooks = [(addr, mc.KIND_HOOK, 0, b'\xff', b'\xff') for addr in filler]
+    many = card(tmp, data + hooks[:-1], TEST_BASE_ID)
+    too_many = bytearray(card(tmp, data + hooks[:-1] + [(filler[-1], mc.KIND_DATA, 0, b'\xff', b'\xff')], TEST_BASE_ID))
+    last = mc.F2_HDR + sum((8 + 2 * len(e[3]) + 3) // 4 * 4 for e in data + hooks[:-1])
+    assert struct.unpack_from('<I', too_many, last)[0] == filler[-1]
+    too_many[last + 6] = mc.KIND_HOOK
+    struct.pack_into('<I', too_many, 20, zlib.crc32(bytes(too_many[24:])))
     poke_at = data[0][0] + 1
     new = {addr: n.hex() for addr, _, _, _, n in data}
     old = {addr: s.hex() for addr, _, _, s, _ in data}
@@ -173,6 +193,8 @@ def main():
         ('crash-marker', good, {}, {'OM5_MARK': '1'}, W, dict(diag=2, entries=old, inited=False)),
         ('init-refuses', refuses, {}, {}, W, dict(diag=11, entries=old, inited=True, started=False)),
         ('busy', busy, {}, {}, 'wait:12000', dict(diag=12, entries=old, inited=True, started=False)),
+        ('many-hooks', many, {}, {}, W, dict(diag=14, entries=new, inited=True, started=True)),
+        ('too-many-hooks', bytes(too_many), {}, {}, W, dict(diag=10, entries=old, inited=False)),
         # No OK-held bypass (owner, 2026-12-03): OK held while the loader runs changes nothing
         ('ok-held', good, {}, {}, 'hold:ok:8000', dict(diag=14, entries=new, started=True)),
     ]
@@ -214,7 +236,8 @@ def main():
         if seen is None:
             problems.append('no image-store summary')
         else:
-            tables = [(addr + UNC, addr + UNC + len(n)) for addr, n in ((e[0], e[4]) for e in data)]
+            table = table_of(file)
+            tables = [(e['address'] + UNC, e['address'] + UNC + len(e['new'])) for e in table]
             for pair, count in seen.items():
                 if count <= baselines[bkey].get(pair, 0):
                     continue

@@ -64,6 +64,7 @@ F2_ABI, F2_HDR, F2_BUF_C, F2_MAX = 2, 64, 0x63600000, 0x80000
 PROT_END = 0x60cbe800     # loader.s LD_PROT_END: below, written uncached; from here on, cached and cleaned
 IMG_LO, IMG_HI = 0x60021020, 0x617e1020
 KIND_DATA, KIND_HOOK = 0, 1
+HOOKS_MAX = 512                       # loader.s LD_SITES: ld_sites refuses a table with more hooks (step 10)
 FLAG_CPU1 = 1                         # a site that CPU 1 runs (c3d_hook); informational, the loader treats it alike
 
 
@@ -82,6 +83,7 @@ def card2(entries, body, *, base_id, init, start, release='', build_id=0, align=
             f'{address:#x} crosses the end of the protected range (the loader picks its view from the start)'
         row = struct.pack('<IHBB', address, len(new), kind, flags) + bytes(stock) + bytes(new)
         table += row + bytes(-len(row) % 4)
+    assert sum(kind == KIND_HOOK for _, kind, *_ in entries) <= HOOKS_MAX, f'more than {HOOKS_MAX} hooks'
     hlen = F2_HDR + len(table)
     hlen += -hlen % align
     body_addr = F2_BUF_C + hlen
@@ -165,7 +167,7 @@ def staged(name, kind, stage):
 # lines, nothing changed). '2c': only the data entries that hold no address in the card body and do not need one
 # (BODY_FREE). The first '2a' (every entry as written, with the stub body) was invalid: 22 entries are pointers into
 # the body, which the stub replaces, so the firmware's first call through one fails.
-DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v')
+DIAG_STAGES = ('2b', '2c', '2g', '2h', '2i', '2j', '2k', '2m', '2n', '2r', '2s', '2t', '2u', '2v', '2w', '2x')
 # After 2g restarted too (owner, 2026-12-03): '2i' is 2g's no-change writes only above DbgSup's write-protected range
 # (0x60000200..0x60cbe7ff, research note §2), '2j' only inside it (refresh_cases, cp_button_items, cp_nd_descriptors).
 PROTECTED_END = PROT_END
@@ -213,10 +215,18 @@ def body_refs(new):
                for w in (struct.unpack_from('<I', new, k)[0] for k in range(len(new) - 3)))
 
 
+# After the lock fix (ld_busy reads a cached copy of the sites; the loader times every install, LD_T0_U..LD_TRY_U, the
+# probe base's words): timed files for the normal base, with the probe's logger body (tools/dev/probe_body.s: one
+# PROBE.TXT line per start, "P<step> W T<t0> <t1> R<attempts left>"). '2w': 2k's one no-change entry (pm_act_ptr's
+# first byte), the camera's first check of the fix. '2x': every entry of the full card, each writing back its whole
+# stock bytes, hooks included: the full table's lock time and scan, with nothing changed.
 def diag_file(data, names, stage):
     p = parse2(data)
     keep = []
     for e, n in zip(p['entries'], names):
+        if stage == '2x':
+            keep.append((e['address'], e['kind'], e['flags'], e['stock'], e['stock']))
+            continue
         if not staged(n, e['kind'], 2):
             continue
         if stage == '2b':
@@ -232,7 +242,7 @@ def diag_file(data, names, stage):
                 at = cut
         elif stage in ('2m', '2s', '2t', '2u', '2v'):
             continue
-        elif stage in ('2k', '2n', '2r'):
+        elif stage in ('2k', '2n', '2r', '2w'):
             if n == 'pm_act_ptr':
                 keep.append((e['address'], KIND_HOOK, e['flags'], e['stock'][:1], e['stock'][:1]))
         elif stage == '2h':
@@ -245,7 +255,8 @@ def diag_file(data, names, stage):
         keep = [(OMKIT_SITE[0], KIND_HOOK, 0, OMKIT_SITE[1], OMKIT_SITE[1])]
     body, start = {'2n': (DELAY_STUB, DELAY_START), '2r': (CRASH_STUB, CRASH_START), '2s': (OMK_STUB, OMK_START),
                    '2t': (LOG_STUB, LOG_START), '2u': (SPIN_STUB, SPIN_START),
-                   '2v': (SPIN_NOSTORE_STUB, SPIN_START)}.get(stage, (STUB, STUB_START))
+                   '2v': (SPIN_NOSTORE_STUB, SPIN_START), '2w': (PROBE_STUB, PROBE_START),
+                   '2x': (PROBE_STUB, PROBE_START)}.get(stage, (STUB, STUB_START))
     assert p['body_address'] == CARD_BODY
     return card2(keep, body, base_id=p['base_id'], init=p['body_address'], start=p['body_address'] + start,
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])

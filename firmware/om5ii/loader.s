@@ -15,9 +15,13 @@
  *     inside one 16-byte line, and the image holding the entry's recorded stock bytes. Any failure: nothing is
  *     written, nothing of the card is run;
  *  6. sets the install marker and calls the card's `init` (cached view, CPU 0; it allocates the state block);
- *  7. under the firmware lock (OMKit's drv_lock), once no other CPU-0 task's saved stack holds an address inside a
- *     hook site, checks every entry's stock bytes again and writes the table through the uncached alias: the data
- *     entries (then their data-cache lines are dropped, 0x608442e6), then the hooks, each hook's first byte last;
+ *  7. drops this CPU's data-cache lines for the header and table (from here they are read through the cached view),
+ *     copies the hook entries' sites into cached memory (LD_MAP_C, LD_SITE_C) before the lock, then, under the
+ *     firmware lock (OMKit's drv_lock), once no other CPU-0 task's saved stack holds an address inside a hook site
+ *     (tested against the cached copy: the camera showed 14 ms under the lock when this read the table uncached,
+ *     research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md), checks every entry's stock bytes again and writes the table
+ *     through the uncached alias: the data entries (then their data-cache lines are dropped, 0x608442e6), then the
+ *     hooks, each hook's first byte last. The lock's last attempt is timed (LD_T0_U..LD_TRY_U, after f_unlock);
  *  8. calls the card's `start`, clears the install marker, ends.
  * The image is written once per power-on, only here, only at the table's addresses, only through 0xa... (owner,
  * 2026-12-03). LD_DIAG (uncached) holds the last step reached, for a debug read; nothing reads it.
@@ -38,15 +42,28 @@ IMG_LO    = 0x60021020           /* the expanded main image */
 IMG_HI    = 0x617e1020
 KCB_PTR   = 0x8ff00004           /* CPU 0's kernel control block pointer (OMKit kernel.c) */
 KCB_CPU0  = 0x60041cf4
+/* The lock's last attempt, timed with OMKit's microsecond down-counter (drv_ticks: 0x3fffffff - (0x9890014c)), read
+ * once after f_lock returns and once before f_unlock; stored after f_unlock with the attempts left (d2, from 250).
+ * Held for (t0 - t1) & 0x3fffffff us. Diagnostic only (the probe base's words; a card body may log them). */
+LD_TICKS  = 0x9890014c
+LD_T0_U   = 0xa377ff20           /* the counter after f_lock (the last attempt) */
+LD_T1_U   = 0xa377ff24           /* the counter before f_unlock */
+LD_TRY_U  = 0xa377ff28           /* d2: attempts left of 250 */
+/* The hook sites for ld_busy, in cached memory (the old card-block place 0xa3700000, free since the buffer moved; inside
+ * OMKit's tested gap, below the GPU shared block at 0xa3710040), written by ld_sites before the lock:
+ *  LD_MAP_C: one byte per 16-byte line, indexed by (address >> 4) & LD_MAP_MASK, non-zero for a line a site's busy
+ *            range [start + 1, start + 15] touches (at most two lines; another line may share a byte: a false hit
+ *            only walks the list);
+ *  LD_END_C: the end of the list; LD_SITE_C: start + 1 of each hook entry, at most LD_SITES. */
+LD_MAP_C  = 0x63700000
+LD_MAP_MASK = 0x1fff             /* 8 KiB */
+LD_MAP_WORDS = 0x800
+LD_END_C  = 0x63702000
+LD_SITE_C = 0x63702010
+LD_SITES  = 512                  /* to 0x63702810 */
 .ifdef LD_PROBE
-/* The probe base only (firmware/om5ii-probe, a camera diagnostic; never a release): the lock's last attempt timed with
- * OMKit's microsecond down-counter (drv_ticks: 0x3fffffff - (0x9890014c)), read once after f_lock returns and once
- * before f_unlock; stored after f_unlock with the attempts left (d2, from 250). An entry with flag PR_DRY is
+/* The probe base only (firmware/om5ii-probe, a camera diagnostic; never a release): an entry with flag PR_DRY is
  * traversed and its new bytes read, but the image store is skipped. */
-PR_TICKS  = 0x9890014c
-PR_T0_U   = 0xa377ff20           /* the counter after f_lock (the last attempt) */
-PR_T1_U   = 0xa377ff24           /* the counter before f_unlock */
-PR_TRY_U  = 0xa377ff28           /* d2: attempts left of 250 */
 PR_DRY    = 0x80
 .endif
 LD_PRIO   = 66                   /* below every firmware service task (OMKit's OMK_LOAD) */
@@ -235,8 +252,14 @@ lt_read:
  mov (H_CRC,a2),d1
  cmp d1,d0
  bne lt_end
- mov 10,d3                       /* 10: the table is malformed or the image does not hold its stock bytes */
- call ld_check,[d2,d3,a2,a3],32
+ mov 10,d3                       /* 10: the table is malformed, the image does not hold its stock bytes, or more */
+ mov LD_BUF_C,d0                 /* than LD_SITES hooks. From here the header and table are read through the cached */
+ mov (H_HLEN,a2),d1              /* view, so the locked part makes no uncached table read: first drop any line this */
+ call f_dcache_inv,[d2,d3,a2,a3],28 /* CPU holds for them (fread wrote them uncached). A stale line could only fail */
+ call ld_check,[d2,d3,a2,a3],32  /* the stock-byte check: nothing written */
+ cmp 0,d0
+ bne lt_end
+ call ld_sites,[d2,d3,a2,a3],28
  cmp 0,d0
  bne lt_end
  mov 11,d3                       /* 11: the card's init refused (marker set from here to the end of start) */
@@ -254,9 +277,7 @@ lt_try:
  clr d0
  call f_lock,[d2],8
  mov d0,(4,sp)
-.ifdef LD_PROBE
- mov (PR_TICKS),a2
-.endif
+ mov (LD_TICKS),a2
  call ld_busy,[d2,d3,a2,a3],28
  cmp 0,d0
  bne lt_wait
@@ -267,16 +288,12 @@ lt_try:
  call ld_write,[d2,d3,a2,a3],32
  mov 13,d3                       /* 13: installed; start running */
 lt_unlock:
-.ifdef LD_PROBE
- mov (PR_TICKS),a3
-.endif
+ mov (LD_TICKS),a3
  mov (4,sp),d0
  call f_unlock,[d2],8
-.ifdef LD_PROBE
- mov a2,(PR_T0_U)
- mov a3,(PR_T1_U)
- mov d2,(PR_TRY_U)
-.endif
+ mov a2,(LD_T0_U)
+ mov a3,(LD_T1_U)
+ mov d2,(LD_TRY_U)
  cmp 13,d3
  bne lt_clear
  mov 2,d0                        /* the data entries' cache lines */
@@ -345,14 +362,15 @@ lc_skip:
  not d0
  ret [d2,d3],12
 
-/* Walk the table at LD_BUF_U: every entry well formed and the image (uncached) holding its stock bytes.
+/* Walk the table at LD_BUF_C (cached: its lines were dropped after the CRC, see ldr_task): every entry well formed
+ * and the image (uncached) holding its stock bytes.
  * -> d0 = 0 (all good) or 1. call ld_check,[d2,d3,a2,a3],32. Locals: (4) entries left, (8) table end. */
 ld_check:
- mov LD_BUF_U,a2
+ mov LD_BUF_C,a2
  mov (H_COUNT,a2),d0
  mov d0,(4,sp)
  mov (H_HLEN,a2),d0
- add LD_BUF_U,d0
+ add LD_BUF_C,d0
  mov d0,(8,sp)
  add LD_HDR,a2
 lk_next:
@@ -438,7 +456,7 @@ lk_bad:
 ld_write:
  mov d0,(8,sp)
 lw_pass:
- mov LD_BUF_U,a2
+ mov LD_BUF_C,a2                 /* the table, cached; the image, uncached */
  mov (H_COUNT,a2),d0
  mov d0,(4,sp)
  add LD_HDR,a2
@@ -518,7 +536,8 @@ lw_done:
 /* Under the lock: d0 = 1 when a CPU-0 task other than this one has, in the 512 bytes above its saved sp, a word
  * inside a hook entry's first 16 bytes after its start (a task stopped there would resume into the new bytes); also 1
  * when the kernel block is not this firmware's. A false match only delays the install. A task whose saved sp is not
- * a DRAM word (0x6..., or its 0xa... alias) is not scanned.
+ * a DRAM word (0x6..., or its 0xa... alias) is not scanned. Reads ld_sites' cached copy, never the uncached table:
+ * per word one map byte, and the site list only on a map hit.
  * call ld_busy,[d2,d3,a2,a3],28. Locals: (4) TCBs left, (8) the TCB pointer array. */
 ld_busy:
  mov (KCB_PTR),a0
@@ -564,32 +583,26 @@ lb_cached:
  mov 128,d3                      /* 128 words */
 lb_word:
  mov d2,a0
- mov (a0),d1                     /* d1 = the word; walk the hook entries */
- mov LD_BUF_U,a2
- mov (H_COUNT,a2),a3
- add LD_HDR,a2
-lb_entry:
- cmp 0,a3
- beq lb_word_next
- add -1,a3
- movbu (6,a2),d0
+ mov (a0),d1                     /* d1 = the word: its line's map byte, then (on a hit) the site list */
+ mov d1,d0
+ lsr 4,d0
+ and LD_MAP_MASK,d0
+ mov LD_MAP_C,a1
+ movbu (d0,a1),d0
  cmp 0,d0
- beq lb_entry_next
- mov (a2),d0
- inc d0
+ beq lb_word_next
+ mov LD_SITE_C,a2
+ mov (LD_END_C),a3
+lb_site:
+ cmp a3,a2
+ beq lb_word_next
+ mov (a2),d0                     /* start + 1 */
+ inc4 a2
  mov d1,a1
  sub d0,a1                       /* word - (start + 1) < 15 */
  cmp 15,a1
  bcs lb_yes
-lb_entry_next:
- movhu (4,a2),d0
- add d0,a2
- add d0,a2
- add 8 + 3,a2
- mov a2,d0
- and -4,d0
- mov d0,a2
- bra lb_entry
+ bra lb_site
 lb_word_next:
  add 4,d2
  add -1,d3
@@ -599,6 +612,62 @@ lb_no:
  clr d0
  ret [d2,d3,a2,a3],28
 lb_yes:
+ mov 1,d0
+ ret [d2,d3,a2,a3],28
+
+/* Before the lock, after ld_check: the hook entries' sites into LD_MAP_C / LD_END_C / LD_SITE_C (cached view, this
+ * CPU; read back by ld_busy on the same CPU). -> d0 = 0, or 1 when the table holds more than LD_SITES hooks.
+ * call ld_sites,[d2,d3,a2,a3],28 */
+ld_sites:
+ mov LD_MAP_C,a0
+ mov LD_MAP_WORDS,d0
+ clr d1
+ls_zero:
+ mov d1,(a0)
+ inc4 a0
+ add -1,d0
+ bne ls_zero
+ mov LD_SITE_C,a1
+ mov LD_MAP_C,a0
+ mov 1,d2
+ mov LD_BUF_C,a2
+ mov (H_COUNT,a2),d3
+ add LD_HDR,a2
+ls_entry:
+ cmp 0,d3
+ beq ls_done
+ add -1,d3
+ movbu (6,a2),d0
+ cmp 0,d0
+ beq ls_next
+ cmp LD_SITE_C + 4 * LD_SITES,a1
+ bcc ls_full
+ mov (a2),d0
+ inc d0                          /* start + 1 */
+ mov d0,(a1)
+ inc4 a1
+ mov d0,d1
+ lsr 4,d1
+ and LD_MAP_MASK,d1
+ movbu d2,(d1,a0)
+ add 14,d0                       /* start + 15 */
+ lsr 4,d0
+ and LD_MAP_MASK,d0
+ movbu d2,(d0,a0)
+ls_next:
+ movhu (4,a2),d0
+ add d0,a2
+ add d0,a2
+ add 8 + 3,a2
+ mov a2,d0
+ and -4,d0
+ mov d0,a2
+ bra ls_entry
+ls_done:
+ mov a1,(LD_END_C)
+ clr d0
+ ret [d2,d3,a2,a3],28
+ls_full:
  mov 1,d0
  ret [d2,d3,a2,a3],28
 

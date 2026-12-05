@@ -12,9 +12,9 @@
       "cpu_base": "0x60021020",
       "image_transform": "olycompress",
       "stored_before_sha256": "f9c6b0bb37675a2b031ccf09292796ab5793994b8ce2053dcfd7f9fe68035cd8",
-      "stored_after_sha256": "015414946295fefa96b779924aea051b0e1fc266874d511fd4a98ca93e1b44d8",
+      "stored_after_sha256": "0f188f1fb6096236433443cb25766f319cff680d7d8eda6f17457edb7ab91733",
       "before_sha256": "7ae7d4c60990cc859c070e0ceb6cbe612f9c5b260713f2f1256e51d137851c61",
-      "after_sha256": "416db81dc6858475771b9fd249842c4d97908d7ff8683e89dce470e43f11a552",
+      "after_sha256": "5d9298f144a6e49ca374693e7c541f2f650723e0d2b2cfcf448738fdfc7ab109",
       "repack": "split",
       "stream_length": "stock-page"
     },
@@ -546,7 +546,7 @@
       "address": "0x605122cc",
       "bytes": 10,
       "before_sha256": "52a492194e79c0b89a94cae810dd3249f086200d06d2211112f303bb1c550310",
-      "after_sha256": "ff5f27394eb978c89240b4829eabb992d6309b3e030769ec99fd5988b8ff2085"
+      "after_sha256": "f6a5323d09bcb9df920a673d1d7226b42ec3cae492e5c7b073b6e65d375cf025"
     },
     {
       "component": "0x100",
@@ -554,7 +554,7 @@
       "address": "0x605122e0",
       "bytes": 10,
       "before_sha256": "52a492194e79c0b89a94cae810dd3249f086200d06d2211112f303bb1c550310",
-      "after_sha256": "ff5f27394eb978c89240b4829eabb992d6309b3e030769ec99fd5988b8ff2085"
+      "after_sha256": "f6a5323d09bcb9df920a673d1d7226b42ec3cae492e5c7b073b6e65d375cf025"
     },
     {
       "component": "0x100",
@@ -562,23 +562,23 @@
       "address": "0x605122f4",
       "bytes": 10,
       "before_sha256": "52a492194e79c0b89a94cae810dd3249f086200d06d2211112f303bb1c550310",
-      "after_sha256": "ff5f27394eb978c89240b4829eabb992d6309b3e030769ec99fd5988b8ff2085"
+      "after_sha256": "f6a5323d09bcb9df920a673d1d7226b42ec3cae492e5c7b073b6e65d375cf025"
     },
     {
       "component": "0x100",
       "name": "loader",
       "address": "0x605af4b0",
-      "bytes": 725,
-      "before_sha256": "ffabad447ab6455fe31a345a7cdf44b7d962b06ae0468f36040cfa82e5b7531b",
-      "after_sha256": "4d5ee7d5b44dc3cf4f84bece7c7f3c2c02eb3586e7ffd74082518780f414e369"
+      "bytes": 791,
+      "before_sha256": "fe0221102e4f1a74536934158d7f64c543dc62ac5a9104ccb450188c3e199726",
+      "after_sha256": "56bda3a24c4d8da84186d86b8ee65537d4d4432fb8edccfb0145d3567e352345"
     },
     {
       "component": "0x100",
       "name": "engine",
       "address": "0x604ef064",
-      "bytes": 570,
-      "before_sha256": "ee3b5a5d9d7a9ea60debef338f785b051d70ef17b99eec230514241788f527e9",
-      "after_sha256": "3c16f07ba3df0afd8757f18a18364a127e7d5eedf7822e1cffd369e01a73c304"
+      "bytes": 686,
+      "before_sha256": "4c1669ce255c10eefeb470724345827c94f8fb4d1be982154601da923b794583",
+      "after_sha256": "fa1a22655659f082a4692e3b120c25e4b9fbd97a3c549aaef5bf60f120283433"
     }
   ],
   "data_edits": [
@@ -946,7 +946,7 @@
   "package": {
     "components": "all",
     "file": "DCOLYMP/E1489999.BIN",
-    "sha256": "e25c57cc6173d91b2abf2653f026802f7163fe342ac594c6815f85bed123afb1",
+    "sha256": "b8a3ea8899dccb5aa9a17f934e310bd79807a9cf94c5537ec8bf3c76ea8ca7e2",
     "bytes": 90832896,
     "restore_sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637"
   },
