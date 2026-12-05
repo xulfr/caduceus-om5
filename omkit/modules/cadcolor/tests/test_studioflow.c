@@ -91,10 +91,13 @@ static int press(u32 key,int steps){
     omk_ev_pm_key d={0};d.key=key;d.steps=steps;d.item=OMK_PM_ITEM_STRIP;
     return shelf_keys(&d);
 }
-static void snapshot(const char *name){
+static void capture(const char *name,const void *data,size_t length){
     const char *dir=getenv("STUDIO_FRAME_DIR");if(!dir)return;
-    char path[512];snprintf(path,sizeof(path),"%s/%s.bin",dir,name);
-    FILE *f=fopen(path,"wb");CHECK(f);if(f){fwrite(frame,1,64+rd32(frame+12),f);fclose(f);}
+    char path[512];snprintf(path,sizeof(path),"%s/%s",dir,name);
+    FILE *f=fopen(path,"wb");CHECK(f);if(f){CHECK(fwrite(data,1,length,f)==length);fclose(f);}
+}
+static void snapshot(const char *name){
+    char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
@@ -129,6 +132,8 @@ int main(void){
     press(OMK_KEY_INFO,0);CHECK(view.cursor==4);
     press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY && writes==1);
     press(OMK_KEY_MENU,0);CHECK(!visit && writes==1);
+    capture("STUDYA.DAT",files[1].data,files[1].len);
+    capture("STUDYB.DAT",files[2].data,files[2].len);
     files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);
     free(frame);free(looks);
     if(failed)return 1;

@@ -23,7 +23,10 @@ export function cameraBank(recipes){
     bytes.set([a.shadows,a.midtones,a.highlights],p+44);
     bytes.set(new TextEncoder().encode(r.name),p+64);
   });
+  view.setUint32(8,crc32(bytes.subarray(12)),true);return bytes;
+}
+export function crc32(bytes){
   let crc=0xffffffff;
-  for(const v of bytes.subarray(12)){crc^=v;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
-  view.setUint32(8,(crc^0xffffffff)>>>0,true);return bytes;
+  for(const v of bytes){crc^=v;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  return (crc^0xffffffff)>>>0;
 }

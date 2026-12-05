@@ -1,4 +1,5 @@
 import {Library,catalog,natural,available,defaults,parseImport} from './model.mjs';
+import {archiveSize,recoverCopies} from './camera-copies.mjs';
 import {renderFinish} from './finish.mjs';
 import {cameraBank} from './camera-bank.mjs';
 const el=id=>document.getElementById(id);
@@ -65,7 +66,7 @@ function draw(){
   if(!rows.length)el('list').textContent=group==='Favourites'?'No favourites on this card.':'No recipes on this card.';
   const r=lib.lookup(cursor);
   el('use').disabled=!r;el('edit').disabled=!lib.writable||!r;el('star').disabled=!lib.writable||!r;
-  el('create').disabled=el('import').disabled=!lib.writable;el('camera-bank').disabled=!lib.data.recipes.length;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
+  el('create').disabled=el('import').disabled=el('recover').disabled=!lib.writable;el('camera-bank').disabled=!lib.data.recipes.length;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
   el('star').textContent=lib.data.favourites.includes(cursor)?'Unfavourite':'Favourite';
   el('edit').textContent=r?.base?'Edit recipe':'Use as base';
   picture(r||applied);
@@ -149,6 +150,23 @@ el('remove').onclick=()=>safe(async()=>{
   if(lib.active===r.id){lib.apply(lib.stockFallback);applied=lib.lookup(lib.active)}
   draw();tell('Recipe deleted.');
 });
+el('recover').onclick=()=>el('archives').click();
+el('archives').onchange=async e=>{
+  const files=[...e.target.files],token=epoch;e.target.value='';
+  if(!files.length)return;
+  try{
+    if(files.length>2)throw Error('Choose at most two archive slots.');
+    const slots=await Promise.all(files.map(async f=>({name:f.name,
+      bytes:f.size===archiveSize?new Uint8Array(await f.arrayBuffer()):new Uint8Array()})));
+    const {recipes,generation,warnings}=recoverCopies(slots);
+    if(token!==epoch)return;
+    const fresh=recipes.filter(r=>!lib.lookup(r.id));
+    if(fresh.length)await lib.write(card=>card.recipes.push(...fresh));
+    if(token!==epoch)return;
+    page='browse';group='Recipes';cursor=recipes[0]?.id;draw();
+    tell('Generation '+generation+' · '+fresh.length+' imported, '+(recipes.length-fresh.length)+' already present. '+warnings.join('. '));
+  }catch(err){if(token===epoch)tell(err.message)}
+};
 el('import').onclick=()=>el('file').click();el('file').onchange=async e=>{
   const f=e.target.files[0],token=epoch;e.target.value='';if(!f)return;
   try{if(f.size>16384)throw Error('Recipe exceeds 16 KiB.');
