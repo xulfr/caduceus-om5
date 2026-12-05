@@ -525,58 +525,6 @@ _stroke:
 	call _paint,[],0
 	ret [],20
 	.size	_stroke, .-_stroke
-	.type	_label, @function
-_label:
-	movm [d2,a2,a3],(sp)
-	add -20,sp
-	mov d0,a3
-	mov 1073741824,a2
-	add d1,a2
-	mov 1,d2
-	mov d2,(28,a3)
-.L58:
-	movbu (a2),d0
-	extbu d0
-	cmp 254,d0
-	beq .L63
-	movbu (a2),d0
-	extbu d0
-	cmp 255,d0
-	bne .L59
-	mov d2,(28,a3)
-	jmp .L60
-.L59:
-	movbu (a2),d0
-	mov 1,a0
-	add a2,a0
-	movbu (a0),d1
-	extbu d0
-	asl2 d0
-	add d0,d0
-	extbu d1
-	asl2 d1
-	add d1,d1
-	mov (48,sp),a0
-	add a0,d1
-	mov d1,(12,sp)
-	mov (44,sp),d1
-	add d0,d1
-	mov a3,d0
-	call _put,[],0
-.L60:
-	add 2,a2
-	jmp .L58
-.L63:
-	mov 1,d0
-	mov d0,(28,a3)
-	mov 1069547520,d1
-	mov d1,(16,sp)
-	mov d0,(12,sp)
-	mov -522133249,d1
-	mov a3,d0
-	call _paint,[],0
-	ret [d2,a2,a3],32
-	.size	_label, .-_label
 	.type	_dot, @function
 _dot:
 	movm [d2,d3,a2,a3],(sp)
@@ -584,7 +532,7 @@ _dot:
 	mov d0,d2
 	mov d1,a2
 	clr d3
-.L65:
+.L58:
 	mov d3,d1
 	mov d2,d0
 	call _sin_at,[],0
@@ -612,7 +560,7 @@ _dot:
 	call _put,[],0
 	add 12,d3
 	cmp 144,d3
-	bne .L65
+	bne .L58
 	mov d2,d0
 	call _end_sub,[],0
 	ret [d2,d3,a2,a3],32
@@ -626,26 +574,26 @@ _tint_point:
 	mov d1,d3
 	and 15,d3
 	cmp 11,d3
-	bhi .L73
+	bhi .L66
 	lsr 4,d2
 	cmp 10,d2
-	bhi .L73
+	bhi .L66
 	mov 0,a0
 	cmp a0,d2
-	beq .L70
+	beq .L63
 	mov 2411872,d0
 	nop
 	nop
 	mul d2,d0
 	asr 16,d0
 	mov d0,a0
-	jmp .L70
-.L73:
+	jmp .L63
+.L66:
 	clr d2
 	mov 12,d3
 	mov d2,a0
 	mov d2,a1
-.L69:
+.L62:
 	mov a1,(12,sp)
 	mov a0,d1
 	mov a2,d0
@@ -683,7 +631,7 @@ _tint_point:
 	call _dot,[],0
 	mov -1,d1
 	cmp 0,d2
-	beq .L71
+	beq .L64
 	asl2 d3
 	mov _hue_tab+1073741824,a0
 	add d3,a0
@@ -691,17 +639,17 @@ _tint_point:
 	mov 224,d1
 	call _to_white,[],0
 	mov d0,d1
-.L71:
+.L64:
 	mov a2,d0
 	call _fill,[],0
 	ret [d2,d3,a2,a3],48
-.L70:
+.L63:
 	mov 12,d0
 	nop
 	nop
 	mul d3,d0
 	mov d0,a1
-	jmp .L69
+	jmp .L62
 	.size	_tint_point, .-_tint_point
 	.type	_text_w, @function
 _text_w:
@@ -711,19 +659,19 @@ _text_w:
 	add d0,d1
 	clr d0
 	mov 63,d3
-.L81:
+.L74:
 	cmp d1,a1
-	beq .L86
+	beq .L79
 	movbu (a1),d2
 	mov -32,a0
 	add d2,a0
 	cmp 94,a0
-	bhi .L84
+	bhi .L77
 	cmp 64,d2
-	bne .L82
-.L84:
+	bne .L75
+.L77:
 	mov d3,d2
-.L82:
+.L75:
 	mov -32,a0
 	add d2,a0
 	add a2,a0
@@ -731,8 +679,8 @@ _text_w:
 	extbu d2
 	add d2,d0
 	inc a1
-	jmp .L81
-.L86:
+	jmp .L74
+.L79:
 	mov (24,sp),d1
 	nop
 	nop
@@ -749,46 +697,46 @@ _text:
 	mov (72,sp),d2
 	mov (84,sp),d3
 	mov (88,sp),a3
-.L102:
+.L95:
 	mov d3,(12,sp)
 	mov d2,d1
 	mov a2,d0
 	call _text_w,[],0
 	cmp a3,d0
-	bgt .L89
-.L93:
+	bgt .L82
+.L86:
 	mov (92,sp),a3
 	cmp 0,a3
-	beq .L91
+	beq .L84
 	asr 1,d0
 	mov (76,sp),a3
 	sub d0,a3
 	mov a3,(76,sp)
-	jmp .L91
-.L89:
+	jmp .L84
+.L82:
 	cmp 64,d3
-	ble .L93
+	ble .L86
 	mov d3,d0
 	asr 4,d0
 	sub d0,d3
-	jmp .L102
-.L91:
+	jmp .L95
+.L84:
 	add a2,d2
 	mov d2,(40,sp)
-.L94:
+.L87:
 	mov (40,sp),a3
 	cmp a3,a2
-	beq .L104
+	beq .L97
 	movbu (a2),d0
 	mov -32,d1
 	add d0,d1
 	cmp 94,d1
-	bhi .L101
+	bhi .L94
 	cmp 64,d0
-	bne .L95
-.L101:
+	bne .L88
+.L94:
 	mov 63,d0
-.L95:
+.L88:
 	add -32,d0
 	mov d0,(28,sp)
 	mov d0,a0
@@ -803,10 +751,10 @@ _text:
 	movbu (a1),d0
 	extbu d0
 	mov d0,(24,sp)
-.L96:
+.L89:
 	mov (24,sp),d0
 	cmp 0,d0
-	beq .L105
+	beq .L98
 	mov 1,a3
 	add a0,a3
 	mov a3,(32,sp)
@@ -818,10 +766,10 @@ _text:
 	mov d0,(36,sp)
 	add _rf_data+1073741825,a0
 	mov 0,a1
-.L97:
+.L90:
 	mov (36,sp),d0
 	cmp d0,a1
-	bcc .L106
+	bcc .L99
 	movbu (a0),d0
 	mov 1,d1
 	add a0,d1
@@ -850,8 +798,8 @@ _text:
 	inc a1
 	mov (16,sp),a0
 	add 2,a0
-	jmp .L97
-.L106:
+	jmp .L90
+.L99:
 	extbu d2
 	add d2,d2
 	mov (32,sp),a0
@@ -863,8 +811,8 @@ _text:
 	add -1,d1
 	mov d1,(24,sp)
 	mov (16,sp),a0
-	jmp .L96
-.L105:
+	jmp .L89
+.L98:
 	mov (96,sp),d1
 	mov (64,sp),d0
 	call _fill,[],0
@@ -880,18 +828,218 @@ _text:
 	add d0,a3
 	mov a3,(76,sp)
 	inc a2
-	jmp .L94
-.L104:
+	jmp .L87
+.L97:
 	ret [d2,d3,a2,a3],60
 	.size	_text, .-_text
+	.type	_panel_value.constprop.0, @function
+_panel_value.constprop.0:
+	movm [d2,d3,a2,a3],(sp)
+	add -44,sp
+	mov d1,a1
+	mov (76,sp),d2
+	mov 0,a0
+	cmp a0,d2
+	beq .L101
+	mov 43,d1
+	bge .L102
+	mov 45,d1
+.L102:
+	movbu d1,(41,sp)
+	cmp 0,d2
+	bge .L103
+	not d2
+	inc d2
+.L103:
+	mov 1,a0
+	cmp 9,d2
+	ble .L101
+	mov 49,d1
+	movbu d1,(42,sp)
+	mov 2,a0
+.L101:
+	mov sp,a2
+	add 41,a2
+	add a0,a2
+	mov 10,d1
+	clr d3
+	mov d3,mdr
+	divu d1,d2
+	mov mdr,d1
+	add 48,d1
+	movbu d1,(a2)
+	mov -222730241,d1
+	mov d1,(36,sp)
+	mov d3,(32,sp)
+	mov 112,d1
+	mov d1,(28,sp)
+	mov 124,d1
+	mov d1,(24,sp)
+	mov (4,a1),d1
+	add -980,d1
+	mov d1,(20,sp)
+	mov (72,sp),d1
+	mov d1,d2
+	asl2 d2
+	mov (a1),d1
+	add d2,d1
+	mov d1,(16,sp)
+	inc a0
+	mov a0,(12,sp)
+	mov sp,a0
+	mov 41,d1
+	add a0,d1
+	call _text,[],0
+	ret [d2,d3,a2,a3],60
+	.size	_panel_value.constprop.0, .-_panel_value.constprop.0
+	.type	_panel_label.constprop.0, @function
+_panel_label.constprop.0:
+	movm [d2,d3,a2,a3],(sp)
+	add -60,sp
+	mov d1,a1
+	mov (88,sp),d2
+	add 1073741824,d2
+	mov 0,a0
+.L110:
+	mov a0,a2
+	add d2,a2
+	movbu (a2),d1
+	extbu d1
+	cmp 0,d1
+	beq .L111
+	movbu (a2),d1
+	mov sp,a2
+	add 42,a2
+	add a0,a2
+	movbu d1,(a2)
+	inc a0
+	cmp 18,a0
+	bne .L110
+.L111:
+	mov -135407617,d1
+	mov d1,(36,sp)
+	clr d1
+	mov d1,(32,sp)
+	mov 660,d1
+	mov d1,(28,sp)
+	mov (100,sp),d2
+	asl 10,d2
+	mov 82,d1
+	clr d3
+	mov d3,mdr
+	divu d1,d2
+	mov d2,(24,sp)
+	mov (96,sp),d1
+	mov d1,d2
+	asl2 d2
+	mov (4,a1),d1
+	sub d2,d1
+	mov d1,(20,sp)
+	mov (92,sp),d1
+	mov d1,d2
+	asl2 d2
+	mov (a1),d1
+	add d2,d1
+	mov d1,(16,sp)
+	mov a0,(12,sp)
+	mov sp,a0
+	add 42,a0
+	mov a0,d1
+	call _text,[],0
+	ret [d2,d3,a2,a3],76
+	.size	_panel_label.constprop.0, .-_panel_label.constprop.0
+	.type	_label, @function
+_label:
+	movm [d2,a2,a3],(sp)
+	add -20,sp
+	mov d0,a3
+	mov 1073741824,a2
+	add d1,a2
+	mov 1,d2
+	mov d2,(28,a3)
+.L118:
+	movbu (a2),d0
+	extbu d0
+	cmp 254,d0
+	beq .L123
+	movbu (a2),d0
+	extbu d0
+	cmp 255,d0
+	bne .L119
+	mov d2,(28,a3)
+	jmp .L120
+.L119:
+	movbu (a2),d0
+	mov 1,a0
+	add a2,a0
+	movbu (a0),d1
+	extbu d0
+	asl2 d0
+	add d0,d0
+	extbu d1
+	asl2 d1
+	add d1,d1
+	mov (48,sp),a0
+	add a0,d1
+	mov d1,(12,sp)
+	mov (44,sp),d1
+	add d0,d1
+	mov a3,d0
+	call _put,[],0
+.L120:
+	add 2,a2
+	jmp .L118
+.L123:
+	mov 1,d0
+	mov d0,(28,a3)
+	mov 1069547520,d1
+	mov d1,(16,sp)
+	mov d0,(12,sp)
+	mov -522133249,d1
+	mov a3,d0
+	call _paint,[],0
+	ret [d2,a2,a3],32
+	.size	_label, .-_label
+	.section	.rodata
+.LC0:
+	.string	"Saturation"
+.LC1:
+	.string	"Hue"
+.LC2:
+	.string	"Lightness"
+.LC3:
+	.string	"All colours"
+.LC4:
+	.string	"Select colour"
+.LC5:
+	.string	"Tone curve"
+.LC6:
+	.string	"Highlights"
+.LC7:
+	.string	"Balance"
+.LC8:
+	.string	"Shadows"
+.LC9:
+	.string	"Split toning"
+.LC10:
+	.string	"White balance"
+.LC11:
+	.string	"Colour mix"
+.LC12:
+	.string	"Strength"
+.LC13:
+	.string	"A-B"
+.LC14:
+	.string	"G-M"
+	.section .text
 	.global _gw_draw
 	.type	_gw_draw, @function
 _gw_draw:
 	movm [d2,d3,a2,a3],(sp)
-	add -372,sp
+	add -388,sp
 	mov (-1552875456),d0
 	cmp 827674695,d0
-	bne .L109
+	bne .L126
 	mov -1552875416,a0
 	mov (a0),d0
 	inc d0
@@ -908,135 +1056,135 @@ _gw_draw:
 	movbu (a1),d0
 	extbu d0
 	cmp 4,d0
-	bne .L109
+	bne .L126
 	movbu (a0),d0
 	extbu d0
 	cmp 24,d0
-	bne .L109
+	bne .L126
 	clr d0
-	mov d0,(64,sp)
+	mov d0,(56,sp)
 	mov d0,(76,sp)
 	mov -1552875444,a0
 	mov -1552875440,a2
-.L114:
+.L131:
 	mov (a0),d2
 	mov d2,d1
 	and 1,d1
-	bne .L111
+	bne .L128
 	mov -1552875452,a1
 	mov (a1),d3
 	mov d3,(76,sp)
 	mov (a2),d3
-	mov d3,(112,sp)
+	mov d3,(140,sp)
 	mov (-1552875436),d3
-	mov d3,(116,sp)
+	mov d3,(144,sp)
 	mov (-1552875432),d3
-	mov d3,(120,sp)
+	mov d3,(148,sp)
 	mov (-1552875428),d3
-	mov d3,(64,sp)
-.L112:
+	mov d3,(56,sp)
+.L129:
 	mov -1552875392,a3
 	add d1,a3
 	mov (a3),d3
 	mov sp,a3
-	add 204,a3
+	add 220,a3
 	add d1,a3
 	mov d3,(a3)
 	add 4,d1
 	cmp 52,d1
-	bne .L112
+	bne .L129
 	mov (a0),d1
 	cmp d2,d1
-	beq .L113
-.L111:
+	beq .L130
+.L128:
 	inc d0
 	cmp 3,d0
-	bne .L114
-.L113:
+	bne .L131
+.L130:
 	mov (76,sp),d1
 	add -1,d1
 	cmp 13,d1
-	bhi .L109
-	mov (1650149212),d2
-	mov (1650149216),d3
+	bhi .L126
+	mov (1650149212),d3
+	mov (1650149216),a2
 	cmp 3,d0
-	beq .L115
-	mov -256,d0
-	add d2,d0
-	cmp 768,d0
-	bhi .L115
+	beq .L132
 	mov -256,d0
 	add d3,d0
 	cmp 768,d0
-	bls .L116
-.L115:
+	bhi .L132
+	mov -256,d0
+	add a2,d0
+	cmp 768,d0
+	bls .L133
+.L132:
 	mov -1552875420,a0
 	mov (a0),d0
 	inc d0
 	mov d0,(a0)
-.L109:
+.L126:
 	clr d0
-	jmp .L107
-.L116:
-	mov _sin_q+1073741824,a3
+	jmp .L124
+.L133:
+	mov _sin_q+1073741824,d1
 	mov -1552875264,d0
-	mov d0,(268,sp)
+	mov d0,(284,sp)
 	mov -1552874912,d0
-	mov d0,(272,sp)
+	mov d0,(288,sp)
 	clr d0
-	mov d0,(280,sp)
-	mov d0,(276,sp)
+	mov d0,(296,sp)
+	mov d0,(292,sp)
 	mov 1,a0
-	mov a0,(284,sp)
-	mov d0,(264,sp)
-	mov d2,d1
-	asl2 d1
-	mov d1,(80,sp)
-	lsr 1,d1
-	mov d1,(48,sp)
-	mov d1,(288,sp)
-	mov d3,d1
-	asl2 d1
-	mov d1,(84,sp)
-	lsr 1,d1
-	mov d1,(56,sp)
-	mov d1,(292,sp)
-.L118:
-	mov a3,a0
-	add d0,a0
-	movhu (a0),d1
+	mov a0,(300,sp)
+	mov d0,(280,sp)
+	mov d3,d2
+	asl2 d2
+	mov d2,(92,sp)
+	lsr 1,d2
+	mov d2,(48,sp)
+	mov d2,(304,sp)
+	mov a2,d2
+	asl2 d2
+	mov d2,(96,sp)
+	lsr 1,d2
+	mov d2,(52,sp)
+	mov d2,(308,sp)
+.L135:
+	mov d0,a0
+	add d1,a0
+	movhu (a0),d2
 	mov sp,a0
-	add 256,a0
+	add 272,a0
 	add d0,a0
-	movhu d1,(40,a0)
+	movhu d2,(40,a0)
 	add 2,d0
 	cmp 74,d0
-	bne .L118
+	bne .L135
 	call _cb_vg_create_path,[],0
-	mov d0,a3
-	mov d0,(256,sp)
+	mov d0,d2
+	mov d0,(272,sp)
 	cmp 0,d0
-	beq .L115
+	beq .L132
 	call _cb_vg_create_paint,[],0
-	mov d0,a2
-	mov d0,(260,sp)
+	mov d0,a3
+	mov d0,(276,sp)
 	cmp 0,d0
-	beq .L120
-	mov 0,a3
-	mov a3,(136,sp)
-	mov a3,(140,sp)
-	mov a3,(144,sp)
-	mov a3,(148,sp)
+	beq .L137
+	clr d2
+	mov d2,(152,sp)
+	mov d2,(156,sp)
+	mov d2,(160,sp)
+	mov d2,(164,sp)
 	mov sp,a0
-	add 136,a0
+	add 152,a0
 	mov a0,(12,sp)
 	mov 4,d1
 	mov 4385,d0
 	call _cb_vg_setfv,[],0
-	mov d3,(16,sp)
-	mov d2,(12,sp)
-	mov a3,d1
-	mov a3,d0
+	mov a2,(16,sp)
+	mov d3,(12,sp)
+	mov d2,d1
+	mov d2,d0
 	call _cb_vg_clear,[],0
 	mov 5120,d1
 	mov 4352,d0
@@ -1048,10 +1196,10 @@ _gw_draw:
 	mov 8193,d1
 	mov 4356,d0
 	call _cb_vg_seti,[],0
-	mov a3,d1
+	mov d2,d1
 	mov 4400,d0
 	call _cb_vg_seti,[],0
-	mov a3,d1
+	mov d2,d1
 	mov 4401,d0
 	call _cb_vg_seti,[],0
 	mov 5888,d1
@@ -1061,128 +1209,127 @@ _gw_draw:
 	mov 4370,d0
 	call _cb_vg_seti,[],0
 	mov 3,d1
-	mov a2,d0
+	mov a3,d0
 	call _cb_vg_set_paint,[],0
-	mov (76,sp),d2
-	cmp 12,d2
-	bls .L281
+	mov (76,sp),d3
+	cmp 12,d3
+	bls .L327
 	mov _r_next+1073741824,d1
-	mov _r_load+1073741824,a1
-	mov (64,sp),d3
+	mov _r_load+1073741824,a0
+	mov (56,sp),d3
 	extbu d3
-	mov d3,(60,sp)
+	mov d3,(64,sp)
 	mov (48,sp),d0
 	add -512,d0
-	mov d0,(104,sp)
-	mov (56,sp),d0
+	mov d0,(120,sp)
+	mov (52,sp),d0
 	add 512,d0
-	mov d0,(108,sp)
-	mov a3,d0
-	jmp .L123
-.L120:
-	mov a3,d0
+	mov d0,(124,sp)
+	jmp .L140
+.L137:
+	mov d2,d0
 	call _cb_vg_destroy_path,[],0
-	jmp .L115
-.L123:
-	mov sp,a0
-	add 155,a0
-	add d0,a0
-	mov d0,d2
-	lsr 2,d2
-	asl2 d2
+	jmp .L132
+.L140:
+	mov sp,a1
+	add 171,a1
+	add d2,a1
+	mov d2,d0
+	lsr 2,d0
+	asl2 d0
 	mov sp,a2
-	add 112,a2
-	add d2,a2
-	mov d0,d3
+	add 140,a2
+	add d0,a2
+	mov d2,d3
 	asl2 d3
 	add d3,d3
-	mov (a2),d2
-	lsr d3,d2
-	movbu d2,(a0)
-	inc d0
-	cmp 12,d0
-	bne .L123
+	mov (a2),d0
+	lsr d3,d0
+	movbu d0,(a1)
+	inc d2
+	cmp 12,d2
+	bne .L140
 	mov 0,a2
-.L124:
-	mov sp,a0
-	add 155,a0
-	add a2,a0
-	movbu (a0),d0
+.L141:
+	mov sp,a1
+	add 171,a1
+	add a2,a1
+	movbu (a1),d0
 	cmp 0,d0
-	beq .L125
+	beq .L142
 	inc a2
 	cmp 12,a2
-	bne .L124
-.L125:
-	mov (60,sp),d2
+	bne .L141
+.L142:
+	mov (64,sp),d2
 	cmp 255,d2
-	beq .L127
+	beq .L144
 	cmp 0,a2
-	bne .L128
-.L127:
+	bne .L145
+.L144:
 	mov _r_none+1073741824,d2
 	clr d0
-.L129:
-	mov d0,a0
-	add d2,a0
-	movbu (a0),d3
-	mov sp,a0
-	add 155,a0
-	add d0,a0
-	movbu d3,(a0)
+.L146:
+	mov d0,a1
+	add d2,a1
+	movbu (a1),d3
+	mov sp,a1
+	add 171,a1
+	add d0,a1
+	movbu d3,(a1)
 	inc d0
 	cmp 8,d0
-	bne .L129
+	bne .L146
 	mov 0,a2
-.L130:
-	mov sp,a0
-	add 155,a0
-	add a2,a0
-	movbu (a0),d0
+.L147:
+	mov sp,a1
+	add 171,a1
+	add a2,a1
+	movbu (a1),d0
 	cmp 0,d0
-	beq .L128
+	beq .L145
 	inc a2
 	cmp 8,a2
-	bne .L130
-.L128:
+	bne .L147
+.L145:
 	clr d0
-.L134:
-	mov (60,sp),d2
-	mov d0,a0
-	add d1,a0
+.L151:
+	mov (64,sp),d2
+	mov d0,a1
+	add d1,a1
 	cmp 255,d2
-	bne .L283
-	mov a1,a0
-	add d0,a0
-.L283:
-	movbu (a0),d2
-	mov sp,a0
-	add 124,a0
-	add d0,a0
-	movbu d2,(a0)
+	bne .L329
+	mov a0,a1
+	add d0,a1
+.L329:
+	movbu (a1),d2
+	mov sp,a1
+	add 128,a1
+	add d0,a1
+	movbu d2,(a1)
 	inc d0
 	cmp 10,d0
-	bne .L134
-	mov (60,sp),d2
-	mov (60,sp),d0
+	bne .L151
+	mov (64,sp),d2
+	mov (64,sp),d0
 	cmp 255,d2
-	bne .L135
+	bne .L152
 	mov 1785359103,d3
-	mov d3,(52,sp)
+	mov d3,(60,sp)
 	mov -219224833,a0
 	mov a0,(68,sp)
-	jmp .L136
-.L135:
+	jmp .L153
+.L152:
 	cmp 9,d0
-	bls .L291
+	bls .L334
 	add -10,d0
-	jmp .L135
-.L291:
+	jmp .L152
+.L334:
 	asl2 d0
 	mov _roll_tab+1073741824,a0
 	add d0,a0
 	mov (a0),d2
-	mov d2,(52,sp)
+	mov d2,(60,sp)
 	mov d2,d0
 	lsr 24,d0
 	mov 3,d1
@@ -1202,78 +1349,78 @@ _gw_draw:
 	mul d2,d1
 	add d1,d0
 	cmp 1300,d0
-	bls .L207
+	bls .L238
 	mov 336728319,d2
 	mov d2,(68,sp)
-	jmp .L136
-.L207:
+	jmp .L153
+.L238:
 	mov -219224833,d3
 	mov d3,(68,sp)
-.L136:
+.L153:
 	mov (48,sp),d2
 	add -120,d2
-	mov (56,sp),d3
+	mov (52,sp),d3
 	add 264,d3
 	mov d3,(12,sp)
 	mov d2,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _put,[],0
 	mov d3,(12,sp)
 	mov (48,sp),d1
 	add 432,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _put,[],0
 	mov (48,sp),d3
 	add 480,d3
-	mov (56,sp),d0
+	mov (52,sp),d0
 	add 216,d0
 	mov d0,(12,sp)
 	mov d3,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _put,[],0
-	mov (56,sp),d0
+	mov (52,sp),d0
 	add 64,d0
 	mov d0,(12,sp)
 	mov d3,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _put,[],0
 	mov (48,sp),d3
 	add 408,d3
-	mov (56,sp),a1
+	mov (52,sp),a1
 	add 32,a1
 	mov a1,(72,sp)
 	mov a1,(12,sp)
 	mov d3,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _put,[],0
-	mov (56,sp),a3
+	mov (52,sp),a3
 	add -120,a3
 	mov a3,(12,sp)
 	mov d3,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _put,[],0
 	mov a3,(12,sp)
 	mov d2,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _put,[],0
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _end_sub,[],0
 	mov 1245193983,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 64,d0
@@ -1284,18 +1431,18 @@ _gw_draw:
 	mov d0,(16,sp)
 	mov 98,d0
 	mov d0,(12,sp)
-	mov 104,d1
+	mov 120,d1
 	add a3,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _rrect,[],0
 	mov 1817590015,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 104,d3
 	mov 153,d2
-.L138:
+.L155:
 	mov 6,a3
 	add d3,a3
 	mov 74,d0
@@ -1305,9 +1452,9 @@ _gw_draw:
 	mov d0,(16,sp)
 	mov d3,(12,sp)
 	mov sp,a1
-	mov 104,d1
+	mov 120,d1
 	add a1,d1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _rrect,[],0
 	mov d2,(24,sp)
@@ -1316,17 +1463,17 @@ _gw_draw:
 	mov d0,(16,sp)
 	mov d3,(12,sp)
 	mov sp,a1
-	mov 104,d1
+	mov 120,d1
 	add a1,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _rrect,[],0
 	add 12,d3
 	cmp 224,d3
-	bne .L138
+	bne .L155
 	mov 185273343,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov -152450817,d0
@@ -1344,10 +1491,10 @@ _gw_draw:
 	mov d0,(16,sp)
 	mov a2,(12,sp)
 	mov sp,a0
-	add 155,a0
+	add 171,a0
 	mov a0,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _text,[],0
 	mov 166,d0
@@ -1359,129 +1506,135 @@ _gw_draw:
 	mov 90,d0
 	mov d0,(12,sp)
 	mov sp,a2
-	mov 104,d1
+	mov 120,d1
 	add a2,d1
-	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _rrect,[],0
 	mov 437918463,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
-	mov 36,a1
-	mov a1,(24,sp)
+	mov 36,a2
+	mov a2,(24,sp)
 	mov 68,d0
 	mov d0,(20,sp)
-	mov 22,a2
-	mov a2,(16,sp)
+	mov 22,a3
+	mov a3,(16,sp)
 	mov 50,d0
 	mov d0,(12,sp)
-	mov 104,d1
-	add a3,d1
-	mov 256,d0
-	add a3,d0
+	mov sp,a1
+	mov 120,d1
+	add a1,d1
+	mov 272,d0
+	add a1,d0
 	call _rrect,[],0
 	mov -1701143809,d1
-	mov 256,d0
-	add a3,d0
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
 	call _fill,[],0
-	mov 4,a0
-	mov a0,(28,sp)
+	mov 4,d0
+	mov d0,(28,sp)
 	mov 47,d2
 	mov d2,(24,sp)
 	mov 98,d3
 	mov d3,(20,sp)
 	mov 33,d0
 	mov d0,(16,sp)
-	mov 18,a3
-	mov a3,(12,sp)
+	mov 18,a0
+	mov a0,(12,sp)
 	mov sp,a1
-	mov 104,d1
+	mov 120,d1
 	add a1,d1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	mov a0,(40,sp)
 	call _rpill,[],0
-	mov (40,sp),a0
-	mov a0,(28,sp)
+	mov 4,d0
+	mov d0,(28,sp)
 	mov 187,d0
 	mov d0,(24,sp)
 	mov d3,(20,sp)
 	mov 173,d3
 	mov d3,(16,sp)
-	mov a3,(12,sp)
-	mov sp,a3
-	mov 104,d1
-	add a3,d1
-	mov 256,d0
-	add a3,d0
+	mov (40,sp),a0
+	mov a0,(12,sp)
+	mov sp,a0
+	mov 120,d1
+	add a0,d1
+	mov 272,d0
+	add a0,d0
 	call _rpill,[],0
 	mov 1010580735,d1
-	mov 256,d0
-	add a3,d0
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
 	call _fill,[],0
 	mov 38,d0
 	mov d0,(24,sp)
-	mov 94,a3
-	mov a3,(20,sp)
-	mov 36,d0
-	mov d0,(16,sp)
-	mov a2,(12,sp)
-	mov sp,a0
-	mov 104,d1
-	add a0,d1
-	mov 256,d0
-	add a0,d0
+	mov 94,a0
+	mov a0,(20,sp)
+	mov a2,(16,sp)
+	mov a3,(12,sp)
+	mov sp,a1
+	mov 120,d1
+	add a1,d1
+	mov 272,d0
+	add a1,d0
+	mov a0,(40,sp)
 	call _rrect,[],0
 	mov 178,d0
 	mov d0,(24,sp)
-	mov a3,(20,sp)
+	mov (40,sp),a0
+	mov a0,(20,sp)
 	mov 176,d0
 	mov d0,(16,sp)
-	mov a2,(12,sp)
-	mov sp,a2
-	mov 104,d1
-	add a2,d1
+	mov a3,(12,sp)
 	mov sp,a3
-	mov 256,d0
-	add a2,d0
+	mov 120,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
 	call _rrect,[],0
 	mov 1549556991,d1
-	mov 256,d0
-	add a2,d0
+	mov 272,d0
+	add a3,d0
 	call _fill,[],0
 	mov d3,(24,sp)
 	mov 92,d0
 	mov d0,(20,sp)
 	mov d2,(16,sp)
-	mov 24,a2
-	mov a2,(12,sp)
-	mov 104,d1
-	add a3,d1
-	mov 256,d0
-	add a3,d0
+	mov 24,a3
+	mov a3,(12,sp)
+	mov sp,a0
+	mov 120,d1
+	add a0,d1
+	mov 272,d0
+	add a0,d0
 	call _rrect,[],0
-	mov (52,sp),d1
-	mov 256,d0
-	add a3,d0
+	mov (60,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
 	call _fill,[],0
 	mov d3,(24,sp)
 	mov 32,d0
 	mov d0,(20,sp)
 	mov d2,(16,sp)
-	mov a2,(12,sp)
-	mov 104,d1
-	add a3,d1
-	mov sp,a2
-	mov 256,d0
-	add a3,d0
+	mov a3,(12,sp)
+	mov sp,a1
+	mov 120,d1
+	add a1,d1
+	mov sp,a3
+	mov 272,d0
+	add a1,d0
 	call _rrect,[],0
 	mov 170,d1
-	mov (52,sp),d0
+	mov (60,sp),d0
 	call _dim,[],0
 	mov d0,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov d3,(24,sp)
@@ -1490,16 +1643,16 @@ _gw_draw:
 	mov d2,(16,sp)
 	mov 78,d0
 	mov d0,(12,sp)
-	mov 104,d1
+	mov 120,d1
 	add a3,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _rrect,[],0
 	mov 186,d1
-	mov (52,sp),d0
+	mov (60,sp),d0
 	call _to_white,[],0
 	mov d0,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 13,d0
@@ -1510,69 +1663,68 @@ _gw_draw:
 	mov d0,(20,sp)
 	mov 88,d0
 	mov d0,(16,sp)
-	mov 36,a3
-	mov a3,(12,sp)
-	mov 104,d1
-	add a2,d1
-	mov 256,d0
-	add a2,d0
+	mov a2,(12,sp)
+	mov 120,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
 	call _rpill,[],0
 	mov 336728319,d1
-	mov 256,d0
-	add a2,d0
+	mov 272,d0
+	add a3,d0
 	call _fill,[],0
-	mov (60,sp),d2
+	mov (64,sp),d2
 	cmp 255,d2
-	beq .L139
+	beq .L156
 	mov d2,d0
 	inc d0
 	mov d0,a0
 	cmp 99,d0
-	bls .L140
+	bls .L157
 	mov 99,a0
-.L140:
+.L157:
 	clr d1
 	cmp 9,d0
-	bls .L141
-.L142:
+	bls .L158
+.L159:
 	inc d1
 	add -10,a0
 	cmp 9,a0
-	bhi .L142
+	bhi .L159
 	add 48,d1
-	movbu d1,(101,sp)
+	movbu d1,(117,sp)
 	mov 1,d1
-.L141:
+.L158:
 	mov 1,d0
 	add d1,d0
 	mov sp,a1
-	add 372,a1
+	add 388,a1
 	add d1,a1
 	mov 48,d1
 	add a0,d1
 	movbu d1,(-271,a1)
-	jmp .L143
-.L139:
+	jmp .L160
+.L156:
 	mov 45,d0
-	movbu d0,(101,sp)
+	movbu d0,(117,sp)
 	mov 1,d0
-.L143:
+.L160:
 	mov (48,sp),d1
 	add -280,d1
-	mov (60,sp),d2
+	mov (64,sp),d2
 	cmp 255,d2
-	beq .L209
+	beq .L240
 	mov (68,sp),d3
 	cmp 336728319,d3
-	beq .L144
+	beq .L161
 	mov -589638913,d3
-	mov d3,(52,sp)
-	jmp .L144
-.L209:
+	mov d3,(60,sp)
+	jmp .L161
+.L240:
 	mov -1330597633,d2
-	mov d2,(52,sp)
-.L144:
-	mov (52,sp),d2
+	mov d2,(60,sp)
+.L161:
+	mov (60,sp),d2
 	mov d2,(36,sp)
 	mov 1,d2
 	mov d2,(32,sp)
@@ -1585,22 +1737,22 @@ _gw_draw:
 	mov d1,(16,sp)
 	mov d0,(12,sp)
 	mov sp,a0
-	mov 101,d1
+	mov 117,d1
 	add a0,d1
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _text,[],0
-	mov (60,sp),d3
-	cmp 255,d3
-	beq .L145
 	mov (64,sp),d3
+	cmp 255,d3
+	beq .L162
+	mov (56,sp),d3
 	lsr 8,d3
 	extbu d3
 	mov 111,d0
-	movbu d0,(101,sp)
+	movbu d0,(117,sp)
 	mov 102,d0
-	movbu d0,(102,sp)
-	mov (56,sp),a2
+	movbu d0,(118,sp)
+	mov (52,sp),a2
 	add -104,a2
 	mov (68,sp),a0
 	mov a0,(36,sp)
@@ -1616,25 +1768,25 @@ _gw_draw:
 	mov 2,d0
 	mov d0,(12,sp)
 	mov sp,a1
-	mov 101,d1
+	mov 117,d1
 	add a1,d1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _text,[],0
 	clr d0
 	cmp 9,d3
-	bls .L146
-.L147:
+	bls .L163
+.L164:
 	inc d0
 	add -10,d3
 	cmp 9,d3
-	bhi .L147
+	bhi .L164
 	add 48,d0
-	movbu d0,(101,sp)
+	movbu d0,(117,sp)
 	mov 1,d0
-.L146:
+.L163:
 	mov sp,a0
-	add 101,a0
+	add 117,a0
 	add d0,a0
 	add 48,d3
 	movbu d3,(a0)
@@ -1653,13 +1805,13 @@ _gw_draw:
 	inc d0
 	mov d0,(12,sp)
 	mov sp,a0
-	mov 101,d1
+	mov 117,d1
 	add a0,d1
 	mov sp,a1
-	add 256,a1
+	add 272,a1
 	mov a1,d0
 	call _text,[],0
-.L145:
+.L162:
 	mov 4,d0
 	mov d0,(28,sp)
 	mov 192,d0
@@ -1671,28 +1823,28 @@ _gw_draw:
 	mov 104,d0
 	mov d0,(12,sp)
 	mov sp,a2
-	add d0,a2
+	add 120,a2
 	mov a2,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _rpill,[],0
 	mov -252645121,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	clr d0
-.L148:
+.L165:
 	mov _r_info+1073741824,a0
 	add d0,a0
 	movbu (a0),d1
 	mov sp,a0
-	add 155,a0
+	add 171,a0
 	add d0,a0
 	movbu d1,(a0)
 	inc d0
 	cmp 4,d0
-	bne .L148
+	bne .L165
 	mov 269488383,d1
 	mov d1,(36,sp)
 	mov 1,d1
@@ -1701,7 +1853,7 @@ _gw_draw:
 	mov d1,(28,sp)
 	mov 137,d1
 	mov d1,(24,sp)
-	mov (56,sp),d1
+	mov (52,sp),d1
 	add -236,d1
 	mov d1,(20,sp)
 	mov (48,sp),d1
@@ -1709,24 +1861,24 @@ _gw_draw:
 	mov d1,(16,sp)
 	mov d0,(12,sp)
 	mov sp,a2
-	mov 155,d1
+	mov 171,d1
 	add a2,d1
 	mov sp,a0
-	add 256,a0
+	add 272,a0
 	mov a0,d0
 	call _text,[],0
 	clr d0
-.L149:
+.L166:
 	mov sp,a0
-	add 124,a0
+	add 128,a0
 	add d0,a0
 	movbu (a0),d1
 	cmp 0,d1
-	beq .L150
+	beq .L167
 	inc d0
 	cmp 10,d0
-	bne .L149
-.L150:
+	bne .L166
+.L167:
 	mov -185273089,d1
 	mov d1,(36,sp)
 	clr d1
@@ -1735,7 +1887,7 @@ _gw_draw:
 	mov d1,(28,sp)
 	mov 162,d1
 	mov d1,(24,sp)
-	mov (56,sp),d1
+	mov (52,sp),d1
 	add -240,d1
 	mov d1,(20,sp)
 	mov (48,sp),d1
@@ -1743,1122 +1895,94 @@ _gw_draw:
 	mov d1,(16,sp)
 	mov d0,(12,sp)
 	mov sp,a2
-	add 124,a2
+	add 128,a2
 	mov a2,d1
 	mov sp,a0
-	add 256,a0
+	add 272,a0
 	mov a0,d0
 	call _text,[],0
-	jmp .L152
-.L281:
-	mov (76,sp),d2
-	cmp 10,d2
-	bhi .L152
-	cmp 8,d2
-	bls .L154
-	mov (112,sp),d1
-	extbu d1
-	mov (112,sp),d0
-	lsr 8,d0
-	extbu d0
-	mov (48,sp),d3
-	add -360,d3
-	mov d3,(60,sp)
-	mov (56,sp),a0
-	add -360,a0
-	mov a0,(64,sp)
-	mov a3,(88,sp)
-	cmp 14,d1
-	bhi .L155
-	add -7,d1
-	mov d1,(88,sp)
-.L155:
-	mov 0,a1
-	mov a1,(92,sp)
-	cmp 14,d0
-	bhi .L156
-	add -7,d0
-	mov d0,(92,sp)
-.L156:
-	mov (56,sp),d0
-	add 496,d0
-	mov d0,(20,sp)
-	mov (48,sp),d0
-	add 496,d0
-	mov d0,(16,sp)
-	mov (56,sp),d0
-	add -496,d0
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	add -496,d1
-	mov sp,a2
-	mov 256,d0
-	add a2,d0
-	call _rect,[],0
-	mov 404232416,d1
-	mov 256,d0
-	add a2,d0
-	call _fill,[],0
-	mov (64,sp),d2
-	mov d2,(68,sp)
-	mov -7,a3
-.L157:
-	mov (68,sp),a2
-	mov a2,(96,sp)
-	mov a2,d2
-	add 48,d2
-	mov d2,(68,sp)
-	mov (60,sp),d3
-	mov d3,(52,sp)
-	mov d3,(72,sp)
-	mov -7,a2
-.L162:
-	mov (72,sp),d1
-	mov d1,d3
-	add 48,d3
-	mov d3,(72,sp)
-	mov (68,sp),a0
-	mov a0,(20,sp)
-	mov d3,(16,sp)
-	mov (96,sp),a1
-	mov a1,(12,sp)
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	cmp 0,a2
-	ble .L158
-	mov a2,(12,sp)
-	mov 240,d1
-	mov 112,d0
-	call _toward,[],0
-	mov d0,d2
-	mov a2,(12,sp)
-	mov 150,d1
-	mov 112,d0
-	call _toward,[],0
-	mov d0,d3
-	mov a2,(12,sp)
-	mov 30,d1
-	jmp .L284
-.L158:
-	beq .L214
-	mov 0,a0
-	sub a2,a0
-	mov a0,(12,sp)
-	mov 40,d1
-	mov 112,d0
-	mov a0,(40,sp)
-	call _toward,[],0
-	mov d0,d2
-	mov (40,sp),a0
-	mov a0,(12,sp)
-	mov 110,d1
-	mov 112,d0
-	call _toward,[],0
-	mov d0,d3
-	mov (40,sp),a0
-	mov a0,(12,sp)
-	mov 240,d1
-.L284:
-	mov 112,d0
-	call _toward,[],0
-	mov d0,a0
-	jmp .L159
-.L214:
-	mov 112,a0
-	mov a0,d3
-	mov a0,d2
-.L159:
-	cmp 0,a3
-	ble .L160
-	mov a3,(12,sp)
-	mov 50,d1
-	mov d2,d0
-	mov a0,(40,sp)
-	call _toward,[],0
-	mov d0,d2
-	mov a3,(12,sp)
-	mov 200,d1
-	mov d3,d0
-	call _toward,[],0
-	mov d0,d3
-	mov a3,(12,sp)
-	mov 70,d1
-	jmp .L285
-.L160:
-	beq .L161
-	mov 0,a1
-	sub a3,a1
-	mov a1,(12,sp)
-	mov 220,d1
-	mov d2,d0
-	mov a0,(40,sp)
-	mov a1,(44,sp)
-	call _toward,[],0
-	mov d0,d2
-	mov (44,sp),a1
-	mov a1,(12,sp)
-	mov 60,d1
-	mov d3,d0
-	call _toward,[],0
-	mov d0,d3
-	mov (44,sp),a1
-	mov a1,(12,sp)
-	mov 190,d1
-.L285:
-	mov (40,sp),a0
-	mov a0,d0
-	call _toward,[],0
-	mov d0,a0
-.L161:
-	mov d2,d1
-	asl 24,d1
-	mov a0,d0
-	asl 8,d0
-	or d0,d1
-	asl 16,d3
-	or d3,d1
-	or 255,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _fill,[],0
-	inc a2
-	cmp 8,a2
-	bne .L162
-	inc a3
-	cmp 8,a3
-	bne .L157
-	mov (48,sp),a2
-	add 408,a2
-	mov (56,sp),d3
-	add 360,d3
-	mov (48,sp),d2
-	add 360,d2
-.L164:
-	mov d3,(20,sp)
-	mov (52,sp),d0
-	mov d0,(16,sp)
-	mov (64,sp),a0
-	mov a0,(12,sp)
-	mov d0,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _rect,[],0
-	mov (56,sp),d0
-	mov (48,sp),d1
-	sub d1,d0
-	mov (52,sp),d1
-	add d1,d0
-	mov d0,(20,sp)
-	mov d2,(16,sp)
-	mov d0,(12,sp)
-	mov (60,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	mov (52,sp),d0
-	add 48,d0
-	mov d0,(52,sp)
-	cmp d0,a2
-	bne .L164
-	mov 1065353216,a2
-	mov a2,(12,sp)
-	mov 269488256,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _stroke,[],0
-	mov (288,sp),d1
-	mov d3,(20,sp)
-	mov d1,(16,sp)
-	mov (64,sp),a1
-	mov a1,(12,sp)
-	mov sp,a3
-	mov 256,d0
-	add a3,d0
-	call _rect,[],0
-	mov (292,sp),d0
-	mov d0,(20,sp)
-	mov d2,(16,sp)
-	mov d0,(12,sp)
-	mov (60,sp),d1
-	mov 256,d0
-	add a3,d0
-	call _rect,[],0
-	mov a2,(12,sp)
-	mov -522133344,d1
-	mov 256,d0
-	add a3,d0
-	call _stroke,[],0
-	mov (88,sp),d2
-	add 7,d2
-	mov 48,d1
-	nop
-	nop
-	mul d1,d2
-	mov (60,sp),d3
-	add d3,d2
-	mov (92,sp),d0
-	add 7,d0
-	nop
-	nop
-	mul d1,d0
-	mov (64,sp),d3
-	add d0,d3
-	mov 56,d0
-	add d3,d0
-	mov d0,(20,sp)
-	mov 56,d0
-	add d2,d0
-	mov d0,(16,sp)
-	mov -8,d0
-	add d3,d0
-	mov d0,(12,sp)
-	mov -8,d1
-	add d2,d1
-	mov 256,d0
-	add a3,d0
-	call _rect,[],0
-	mov 1082130432,d0
-	mov d0,(12,sp)
-	mov 255,d1
-	mov 256,d0
-	add a3,d0
-	call _stroke,[],0
-	mov 52,d0
-	add d3,d0
-	mov d0,(20,sp)
-	mov 52,d0
-	add d2,d0
-	mov d0,(16,sp)
-	mov -4,d0
-	add d3,d0
-	mov d0,(12,sp)
-	mov -4,d1
-	add d2,d1
-	mov sp,a2
-	mov 256,d0
-	add a3,d0
-	call _rect,[],0
-	mov 1073741824,d0
-	mov d0,(12,sp)
-	mov -1,d1
-	mov 256,d0
-	add a3,d0
-	call _stroke,[],0
-	mov 8,d0
-	mov d0,(16,sp)
-	mov 24,d0
-	add d3,d0
-	mov d0,(12,sp)
-	mov 24,d1
-	add d2,d1
-	mov 256,d0
-	add a3,d0
-	call _dot,[],0
-	mov -1,d1
-	mov 256,d0
-	add a3,d0
-	call _fill,[],0
-	mov (292,sp),d0
-	add 384,d0
-	mov d0,(16,sp)
-	mov (288,sp),d0
-	add -16,d0
-	mov d0,(12,sp)
-	mov _s_g,d1
-	mov 256,d0
-	add a3,d0
-	call _label,[],0
-	mov (292,sp),d0
-	add -432,d0
-	mov d0,(16,sp)
-	mov (288,sp),d0
-	add -16,d0
-	mov d0,(12,sp)
-	mov _s_m,d1
-	mov 256,d0
-	add a3,d0
-	call _label,[],0
-	mov (292,sp),d0
-	add -24,d0
-	mov d0,(16,sp)
-	mov (288,sp),d0
-	add -424,d0
-	mov d0,(12,sp)
-	mov _s_b,d1
-	mov 256,d0
-	add a3,d0
-	call _label,[],0
-	mov (292,sp),d0
-	add -24,d0
-	mov d0,(16,sp)
-	mov (288,sp),d0
-	add 392,d0
-	mov d0,(12,sp)
-	mov _s_a,d1
-	jmp .L288
-.L154:
-	mov (64,sp),d2
-	extbu d2
-	mov d2,(52,sp)
+	jmp .L169
+.L327:
 	mov (76,sp),d3
-	cmp 6,d3
-	bls .L165
-	mov _hue_tab+1073741824,a0
-	mov a0,(60,sp)
-	mov (64,sp),d2
-	lsr 16,d2
-	mov d2,a2
-	mov (112,sp),d3
-	extbu d3
-	mov d3,(64,sp)
-	mov (112,sp),d0
-	lsr 8,d0
-	extbu d0
-	mov d0,(68,sp)
-	mov (56,sp),d0
-	add 496,d0
-	mov d0,(20,sp)
+	cmp 10,d3
+	bhi .L169
 	mov (48,sp),d0
-	add 448,d0
-	mov d0,(16,sp)
-	mov (56,sp),d0
-	add -496,d0
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	add -448,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	mov 404232416,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _fill,[],0
-	mov 138,a1
-.L166:
-	mov -138,d2
-	add a1,d2
-	mov d2,(56,sp)
-	mov -132,d3
-	add a1,d3
-	mov d3,(72,sp)
-	mov 0,a3
-.L167:
-	mov 46,d0
-	mov a3,d2
-	nop
-	nop
-	mul d0,d2
-	mov d2,(88,sp)
-	inc a3
-	mov a3,d0
-	mov 368,d1
-	nop
-	nop
-	mul d1,d0
-	asr 3,d0
-	mov d0,(48,sp)
-	mov a3,d3
-	mov 727996,d0
-	nop
-	nop
-	mul d0,d3
-	add -727996,d3
-	asr 14,d3
-	mov 15826,d2
-	mov (48,sp),d0
-	nop
-	nop
-	mul d0,d2
-	asr 14,d2
-	mov a1,(12,sp)
-	mov d3,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	mov a1,(44,sp)
-	call _polar,[],0
-	mov (56,sp),a0
-	mov a0,(12,sp)
-	mov (88,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _polar,[],0
-	mov (72,sp),a0
-	mov a0,(12,sp)
-	mov d3,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _polar,[],0
-	mov (72,sp),d3
-	mov d3,(12,sp)
-	mov d2,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _polar,[],0
-	mov (56,sp),d3
-	mov d3,(12,sp)
-	mov (48,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _polar,[],0
-	mov (44,sp),a1
-	mov a1,(12,sp)
-	mov d2,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _polar,[],0
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _end_sub,[],0
-	mov (60,sp),a0
-	mov (a0),d0
-	mov a3,d1
-	asl 5,d1
-	call _to_white,[],0
-	mov d0,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _fill,[],0
-	mov (44,sp),a1
-	cmp 8,a3
-	bne .L167
-	add 12,a1
-	mov (60,sp),a3
-	inc4 a3
-	mov a3,(60,sp)
-	cmp 282,a1
-	bne .L166
-	mov 368,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _hue_gon,[],0
-	mov 1065353216,d0
-	mov d0,(12,sp)
-	mov -1701143809,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _stroke,[],0
-	cmp 3,a2
-	beq .L169
-	cmp 5,a2
-	beq .L292
-	cmp 6,a2
-	bne .L172
-	mov 5,d2
-	mov d2,(12,sp)
-	mov (64,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _tint_point,[],0
-	mov d2,(12,sp)
-	mov (68,sp),d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	jmp .L287
-.L292:
-	mov (52,sp),d2
-	cmp 11,d2
-	bhi .L205
-.L204:
-	mov 12,d2
-	mov (52,sp),d3
-	nop
-	nop
-	mul d3,d2
-	mov d2,(12,sp)
-	mov 380,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _polar,[],0
-	mov 3,d0
-	add d2,d0
-	mov d0,(12,sp)
-	mov 412,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _polar,[],0
-	add 141,d2
-	mov d2,(12,sp)
-	mov 412,d1
-	mov sp,a3
-	mov 256,d0
-	add a3,d0
-	call _polar,[],0
-	mov 256,d0
-	add a3,d0
-	call _end_sub,[],0
-	mov -1,d1
-	mov 256,d0
-	add a3,d0
-	call _fill,[],0
-	cmp 5,a2
-	beq .L205
-.L172:
-	mov 3,d0
-	mov d0,(12,sp)
-	mov (68,sp),d1
-	mov sp,a2
-	mov 256,d0
-	add a2,d0
-	call _tint_point,[],0
-	mov 7,d0
-	mov d0,(12,sp)
-	mov (64,sp),d1
-.L286:
-	mov sp,a3
-	mov 256,d0
-	add a3,d0
-.L287:
-	call _tint_point,[],0
-	mov (292,sp),d0
-	add 416,d0
-	mov d0,(16,sp)
-	mov (288,sp),d0
-	add -112,d0
-	mov d0,(12,sp)
-	mov _s_color,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _label,[],0
-	mov (292,sp),d0
-	add -464,d0
-	mov d0,(16,sp)
-	mov (288,sp),d0
-	add -88,d0
-	mov d0,(12,sp)
-	mov _s_tint,d1
-.L288:
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _label,[],0
-	jmp .L152
-.L165:
-	mov (76,sp),d2
-	cmp 4,d2
-	bls .L174
-	mov (112,sp),d3
-	mov d3,(60,sp)
-	mov (52,sp),a0
-	add -1,a0
-	mov a0,(52,sp)
-	mov (48,sp),d2
-	add -384,d2
-	mov d2,(64,sp)
-	mov (56,sp),a2
-	add -384,a2
-	mov (48,sp),d3
-	add 384,d3
-	mov (56,sp),d2
-	add 384,d2
-	mov (56,sp),d0
-	add 424,d0
-	mov d0,(20,sp)
-	mov (48,sp),d0
-	add 424,d0
-	mov d0,(16,sp)
-	mov (56,sp),d0
-	add -424,d0
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	add -424,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	mov 404232416,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _fill,[],0
-	mov d2,(20,sp)
-	mov d3,(16,sp)
-	mov a2,(12,sp)
-	mov (64,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	mov 1069547520,d0
-	mov d0,(12,sp)
-	mov -1701143809,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _stroke,[],0
-	mov (288,sp),d1
-	mov d2,(20,sp)
-	mov d1,(16,sp)
-	mov a2,(12,sp)
-	mov sp,a2
-	mov 256,d0
-	add a2,d0
-	call _rect,[],0
-	mov (292,sp),d0
-	mov d0,(20,sp)
-	mov d3,(16,sp)
-	mov d0,(12,sp)
-	mov (64,sp),d1
-	mov 256,d0
-	add a2,d0
-	call _rect,[],0
-	mov 1065353216,d0
-	mov d0,(12,sp)
-	mov 1785359103,d1
-	mov 256,d0
-	add a2,d0
-	call _stroke,[],0
-.L175:
-	mov a3,(12,sp)
-	mov 256,d1
-	mov sp,a2
-	mov d1,d0
-	add a2,d0
-	call _polar,[],0
-	add 3,a3
-	cmp 144,a3
-	bne .L175
-	mov 1073741824,d0
-	mov d0,(12,sp)
-	mov -522133249,d1
-	mov 256,d0
-	add a2,d0
-	call _stroke,[],0
-	mov 0,a2
-.L180:
-	mov a2,d1
-	asl2 d1
-	add d1,d1
-	mov (60,sp),d2
-	lsr d1,d2
-	mov d2,d0
-	and 15,d0
-	and 8,d2
-	beq .L176
-	add -16,d0
-.L176:
-	mov 4,d2
-	add d1,d2
-	mov (60,sp),d1
-	lsr d2,d1
-	mov d1,d3
-	and 15,d3
-	and 8,d1
-	beq .L177
-	add -16,d3
-.L177:
-	mov 24,d2
-	mov a2,d1
-	nop
-	nop
-	mul d1,d2
-	add d0,d2
-	add 72,d2
-	add d2,d2
-	mov 20,d0
-	nop
-	nop
-	mul d0,d3
-	add 256,d3
-	mov (292,sp),d0
-	mov d0,(12,sp)
-	mov (288,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _put,[],0
-	mov d2,(12,sp)
-	mov d3,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _at_x,[],0
-	mov d0,a3
-	mov d2,(12,sp)
-	mov d3,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _at_y,[],0
-	mov d0,(12,sp)
-	mov a3,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _put,[],0
-	mov a2,d0
-	asl2 d0
-	mov _col.0+1073741824,a3
-	add d0,a3
-	mov (a3),d1
-	mov 1,d0
-	mov d0,(284,sp)
-	mov 1073741824,a0
-	mov a0,(16,sp)
-	mov d0,(12,sp)
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _paint,[],0
-	mov d2,(12,sp)
-	mov d3,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _at_x,[],0
-	mov d0,(48,sp)
-	mov d2,(12,sp)
-	mov d3,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _at_y,[],0
-	mov 20,d1
-	mov (52,sp),a1
-	cmp a2,a1
-	bne .L178
-	mov 36,d1
-.L178:
-	mov d1,(16,sp)
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _dot,[],0
-	mov -1,d1
-	mov (52,sp),a1
-	cmp a2,a1
-	beq .L179
-	mov (a3),d1
-.L179:
-	mov sp,a3
-	mov 256,d0
-	add a3,d0
-	call _fill,[],0
-	inc a2
-	cmp 3,a2
-	bne .L180
-	jmp .L152
-.L174:
-	mov (76,sp),d2
-	mov a3,d1
-	cmp 2,d2
-	bls .L217
-	mov -64,d3
-.L184:
-	mov sp,a0
-	add 155,a0
-	add d1,a0
-	mov d1,d0
-	lsr 2,d0
-	asl2 d0
-	mov sp,a1
-	add 372,a1
-	add d0,a1
-	mov d1,d2
-	asl2 d2
-	add d2,d2
-	mov (-168,a1),d0
-	lsr d2,d0
-	movbu d0,(a0)
-	mov d0,d2
-	extbu d0
-	cmp 192,d0
-	bls .L183
-	mov d3,d2
-.L183:
-	movbu d2,(a0)
-	inc d1
-	cmp 49,d1
-	bne .L184
-	mov (48,sp),d2
-	add -384,d2
-	mov d2,(60,sp)
-	mov (56,sp),d3
-	add -384,d3
-	mov (48,sp),a2
-	add 384,a2
-	mov (56,sp),a3
-	add 384,a3
-	mov (56,sp),d0
-	add 424,d0
-	mov d0,(20,sp)
-	mov (48,sp),d0
-	add 424,d0
-	mov d0,(16,sp)
-	mov (56,sp),d0
-	add -424,d0
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	add -424,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	mov 404232416,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _fill,[],0
-	mov a3,(20,sp)
-	mov a2,(16,sp)
-	mov d3,(12,sp)
-	mov (60,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	mov 1069547520,d0
-	mov d0,(12,sp)
-	mov -1701143809,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _stroke,[],0
-	mov (48,sp),d2
-	add -192,d2
-	mov (56,sp),a0
-	mov (48,sp),d0
-	sub d0,a0
-	mov a0,(56,sp)
-.L185:
-	mov a3,(20,sp)
-	mov d2,(16,sp)
-	mov d3,(12,sp)
-	mov d2,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _rect,[],0
-	mov (56,sp),d0
-	add d2,d0
-	mov d0,(20,sp)
-	mov a2,(16,sp)
-	mov d0,(12,sp)
-	mov (60,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _rect,[],0
-	add 192,d2
-	cmp d2,a2
-	bne .L185
-	mov 1065353216,d2
-	mov d2,(12,sp)
-	mov 1785359103,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _stroke,[],0
-	mov d3,(12,sp)
-	mov (60,sp),d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _put,[],0
-	mov a3,(12,sp)
-	mov a2,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _put,[],0
-	mov 1,d0
-	mov d0,(284,sp)
-	mov d2,(16,sp)
-	mov d0,(12,sp)
-	mov -192,d1
-	mov sp,a2
-	mov 256,d0
-	add a2,d0
-	call _paint,[],0
-	mov 0,a2
-	mov (48,sp),d2
-	add -384,d2
-.L186:
-	mov a2,d1
-	asl2 d1
-	asl2 d1
-	mov sp,a0
-	add 155,a0
-	add a2,a0
-	movbu (a0),d0
-	asl2 d0
-	add d3,d0
-	mov d0,(12,sp)
-	add d2,d1
-	mov sp,a0
-	add 256,a0
-	mov a0,d0
-	call _put,[],0
-	inc a2
-	cmp 49,a2
-	bne .L186
+	add -512,d0
+	mov d0,(128,sp)
 	mov (52,sp),d0
-	add -1,d0
-	cmp 2,d0
-	bhi .L218
-	asl2 d0
-	mov d0,a1
-	mov (_CSWTCH.102,a1),d1
-	jmp .L187
-.L218:
-	mov -252645121,d1
-.L187:
-	mov 1,d0
-	mov d0,(284,sp)
-	mov 1075838976,a0
-	mov a0,(16,sp)
+	add 512,d0
+	mov d0,(132,sp)
+	mov (56,sp),d3
+	extbu d3
+	mov d3,(48,sp)
+	mov (56,sp),d3
+	lsr 16,d3
+	mov d3,(56,sp)
+	mov 6,d0
+	mov d0,(28,sp)
+	mov 253,d0
+	mov d0,(24,sp)
+	mov d0,(20,sp)
+	mov 3,d0
+	mov d0,(16,sp)
 	mov d0,(12,sp)
+	mov sp,a0
+	add 128,a0
+	mov a0,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _rpill,[],0
+	mov 354031359,d1
 	mov sp,a2
-	add 256,a2
-	mov a2,d0
-	call _paint,[],0
-	mov 0,a3
-	mov 192,a2
-.L188:
-	mov a3,d0
-	mov a2,d1
-	nop
-	nop
-	mul d1,d0
-	mov d0,(48,sp)
-	mov 20,d0
-	mov d0,(16,sp)
-	mov 12,a0
-	mov a0,d0
-	mov a3,d1
-	nop
-	nop
-	mul d1,d0
-	mov d0,a0
-	mov sp,a1
-	add 155,a1
-	add a1,a0
-	movbu (a0),d0
-	asl2 d0
-	add d3,d0
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	add d2,d1
-	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _dot,[],0
-	inc a3
-	cmp 5,a3
-	bne .L188
-	mov 269488383,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
+	mov 272,d0
+	add a2,d0
 	call _fill,[],0
-	mov 0,a3
-	mov 192,a2
-.L189:
-	mov a3,d0
-	mov a2,d1
-	nop
-	nop
-	mul d1,d0
-	mov d0,(48,sp)
-	mov 16,d0
-	mov d0,(16,sp)
-	mov 12,a0
-	mov a0,d0
-	mov a3,d1
-	nop
-	nop
-	mul d1,d0
-	mov d0,a0
-	mov sp,a1
-	add 155,a1
-	add a1,a0
-	movbu (a0),d0
-	asl2 d0
-	add d3,d0
-	mov d0,(12,sp)
-	mov (48,sp),d1
-	add d2,d1
+	mov (76,sp),d3
+	cmp 2,d3
+	bhi .L170
+	mov 14,d1
+.L172:
 	mov sp,a0
-	mov 256,d0
-	add a0,d0
-	call _dot,[],0
-	inc a3
-	cmp 5,a3
-	bne .L189
-	mov -252645121,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	jmp .L289
-.L217:
-	mov 14,d3
-.L182:
-	mov sp,a0
-	add 124,a0
-	add d1,a0
-	mov d1,d0
+	add 171,a0
+	add d2,a0
+	mov d2,d0
 	lsr 2,d0
 	asl2 d0
 	mov sp,a1
-	add 372,a1
+	add 140,a1
 	add d0,a1
-	mov d1,d2
-	asl2 d2
-	add d2,d2
-	mov (-260,a1),d0
-	lsr d2,d0
-	movbu d0,(a0)
-	mov d0,d2
+	mov d2,d3
+	asl2 d3
+	add d3,d3
+	mov (a1),d0
+	lsr d3,d0
 	extbu d0
 	cmp 14,d0
-	bls .L190
-	mov d3,d2
-.L190:
-	movbu d2,(a0)
-	inc d1
-	cmp 12,d1
-	bne .L182
+	bls .L171
+	mov d1,d0
+.L171:
+	movbu d0,(a0)
+	inc d2
+	cmp 12,d2
+	bne .L172
 	mov 448,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _hue_gon,[],0
 	mov 1347440895,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 0,a0
-.L192:
+.L174:
 	inc a0
 	mov 0,a3
 	cmp 12,a0
-	beq .L191
+	beq .L173
 	mov a0,a3
-.L191:
+.L173:
 	mov 12,d3
 	mov a0,d0
 	nop
@@ -2869,7 +1993,7 @@ _gw_draw:
 	mov a2,(12,sp)
 	mov 448,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	mov a0,(40,sp)
 	call _at_x,[],0
@@ -2881,45 +2005,27 @@ _gw_draw:
 	mov d3,(12,sp)
 	mov 448,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_x,[],0
 	add d0,d2
 	ext d2
 	mov 2,d0
 	div d0,d2
-	mov d2,(48,sp)
+	mov d2,(52,sp)
 	mov a2,(12,sp)
 	mov 448,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
 	mov d0,d2
 	mov d3,(12,sp)
 	mov 448,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
-	add d0,d2
-	ext d2
-	mov 2,d0
-	div d0,d2
-	mov d2,(56,sp)
-	mov a2,(12,sp)
-	mov 416,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _at_x,[],0
-	mov d0,d2
-	mov d3,(12,sp)
-	mov 416,d1
-	mov sp,a1
-	mov 256,d0
-	add a1,d0
-	call _at_x,[],0
 	add d0,d2
 	ext d2
 	mov 2,d0
@@ -2928,14 +2034,32 @@ _gw_draw:
 	mov a2,(12,sp)
 	mov 416,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
+	add a1,d0
+	call _at_x,[],0
+	mov d0,d2
+	mov d3,(12,sp)
+	mov 416,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _at_x,[],0
+	add d0,d2
+	ext d2
+	mov 2,d0
+	div d0,d2
+	mov d2,(64,sp)
+	mov a2,(12,sp)
+	mov 416,d1
+	mov sp,a1
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
 	mov d0,d2
 	mov d3,(12,sp)
 	mov 416,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
 	add d0,d2
@@ -2945,29 +2069,29 @@ _gw_draw:
 	mov a2,(12,sp)
 	mov 448,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _polar,[],0
-	mov (56,sp),d0
+	mov (60,sp),d0
 	mov d0,(12,sp)
-	mov (48,sp),d1
+	mov (52,sp),d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _put,[],0
 	mov d2,(12,sp)
-	mov (60,sp),d1
+	mov (64,sp),d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _put,[],0
 	mov a2,(12,sp)
 	mov 416,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _polar,[],0
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _end_sub,[],0
 	mov (40,sp),a0
@@ -2984,36 +2108,36 @@ _gw_draw:
 	call _mix,[],0
 	mov d0,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _fill,[],0
 	mov d3,(12,sp)
 	mov 448,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _polar,[],0
 	mov d3,(12,sp)
 	mov 416,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _polar,[],0
 	mov d2,(12,sp)
-	mov (60,sp),d1
+	mov (64,sp),d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _put,[],0
-	mov (56,sp),d2
+	mov (60,sp),d2
 	mov d2,(12,sp)
-	mov (48,sp),d1
+	mov (52,sp),d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _put,[],0
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _end_sub,[],0
 	mov (a3),d0
@@ -3021,33 +2145,33 @@ _gw_draw:
 	call _mix,[],0
 	mov d0,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
 	mov (40,sp),a0
 	cmp 12,a0
-	bne .L192
+	bne .L174
 	mov 416,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _hue_gon,[],0
 	mov 538976511,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
 	clr d2
-.L194:
+.L176:
 	inc d2
 	mov 0,a1
 	cmp 12,d2
-	beq .L193
+	beq .L175
 	mov d2,a1
-.L193:
-	mov (292,sp),d0
+.L175:
+	mov (308,sp),d0
 	mov d0,(12,sp)
-	mov (288,sp),d1
+	mov (304,sp),d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	mov a1,(44,sp)
 	call _put,[],0
@@ -3062,31 +2186,31 @@ _gw_draw:
 	mov a2,(12,sp)
 	mov 416,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _at_x,[],0
-	mov d0,(48,sp)
+	mov d0,(52,sp)
 	mov a3,(12,sp)
 	mov 416,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _at_x,[],0
 	mov d0,d3
 	mov a2,(12,sp)
 	mov 416,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _at_y,[],0
 	mov d0,a2
 	mov a3,(12,sp)
 	mov 416,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _at_y,[],0
-	mov (48,sp),d1
+	mov (52,sp),d1
 	add d3,d1
 	mov 2,a0
 	ext d1
@@ -3097,21 +2221,21 @@ _gw_draw:
 	div d3,d0
 	mov d0,(12,sp)
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	mov a0,(40,sp)
 	call _put,[],0
 	mov a3,(12,sp)
 	mov 416,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _polar,[],0
 	mov a3,(12,sp)
 	mov 416,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _at_x,[],0
-	mov d0,(48,sp)
+	mov d0,(52,sp)
 	mov (44,sp),a1
 	mov a1,d3
 	mov 12,d0
@@ -3120,24 +2244,24 @@ _gw_draw:
 	mul d0,d3
 	mov d3,(12,sp)
 	mov 416,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _at_x,[],0
 	mov d0,a2
 	mov a3,(12,sp)
 	mov 416,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _at_y,[],0
 	mov d0,a3
 	mov d3,(12,sp)
 	mov 416,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
-	mov (48,sp),d1
+	mov (52,sp),d1
 	add a2,d1
 	ext d1
 	mov (40,sp),a0
@@ -3148,11 +2272,11 @@ _gw_draw:
 	div d3,d0
 	mov d0,(12,sp)
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _put,[],0
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _end_sub,[],0
 	mov d2,d0
@@ -3166,55 +2290,55 @@ _gw_draw:
 	and -256,d1
 	or 208,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
 	cmp 12,d2
-	bne .L194
+	bne .L176
 	mov 414,d2
-.L195:
+.L177:
 	mov d2,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _hue_gon,[],0
 	mov 437917736,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	add -69,d2
-	bne .L195
+	bne .L177
 	mov 134,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _hue_gon,[],0
-	mov 1785359103,d1
-	mov 256,d0
+	mov 1078410751,d1
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 134,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _hue_gon,[],0
 	mov 249,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _hue_gon,[],0
 	mov 364,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _hue_gon,[],0
 	mov 1065353216,d0
 	mov d0,(12,sp)
 	mov -192,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _stroke,[],0
 	mov d2,a2
 	mov 23,a3
-.L196:
+.L178:
 	mov sp,a0
-	add 124,a0
+	add 171,a0
 	add a2,a0
 	movbu (a0),d1
 	mov a3,d0
@@ -3229,26 +2353,26 @@ _gw_draw:
 	mov d0,(12,sp)
 	add 88,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _polar,[],0
 	inc a2
 	cmp 12,a2
-	bne .L196
+	bne .L178
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _end_sub,[],0
-	mov -656877408,d1
+	mov -135407803,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
 	mov d2,a2
 	mov 23,a3
-.L197:
+.L179:
 	mov sp,a0
-	add 124,a0
+	add 171,a0
 	add a2,a0
 	movbu (a0),d1
 	mov a3,d0
@@ -3263,71 +2387,71 @@ _gw_draw:
 	mov d0,(12,sp)
 	add 88,d1
 	mov sp,a0
-	add 256,a0
+	add 272,a0
 	mov a0,d0
 	call _polar,[],0
 	inc a2
 	cmp 12,a2
-	bne .L197
-	mov (52,sp),d3
+	bne .L179
+	mov (48,sp),d3
 	cmp 255,d3
-	bne .L221
-	mov -253746945,d1
+	bne .L245
+	mov -222730241,d1
 	mov 1075838976,d0
-	jmp .L198
-.L221:
-	mov 269488383,d1
+	jmp .L180
+.L245:
+	mov -135407617,d1
 	mov 1069547520,d0
-.L198:
+.L180:
 	mov d0,(12,sp)
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _stroke,[],0
-	mov (52,sp),d3
+	mov (48,sp),d3
 	cmp 11,d3
-	bhi .L199
+	bhi .L181
 	mov 12,d3
-	mov (52,sp),d0
+	mov (48,sp),d0
 	nop
 	nop
 	mul d0,d3
 	mov 88,a2
 	mov 3,a3
-.L200:
+.L182:
 	mov d3,(12,sp)
 	mov a2,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _at_x,[],0
-	mov d0,(48,sp)
+	mov d0,(52,sp)
 	mov d3,(12,sp)
 	mov a2,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
 	mov a3,(16,sp)
 	mov d0,(12,sp)
-	mov (48,sp),d1
+	mov (52,sp),d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _dot,[],0
 	add 23,a2
 	cmp 433,a2
-	bne .L200
+	bne .L182
 	mov -522133249,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _fill,[],0
-.L199:
+.L181:
 	mov d2,a2
-.L201:
+.L183:
 	mov sp,a1
-	add 124,a1
+	add 171,a1
 	add a2,a1
 	movbu (a1),d3
 	mov 23,d0
@@ -3344,34 +2468,34 @@ _gw_draw:
 	mov d1,(12,sp)
 	mov d3,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _at_x,[],0
-	mov d0,(48,sp)
+	mov d0,(52,sp)
 	mov a3,(12,sp)
 	mov d3,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
 	mov 16,d1
 	mov d1,(16,sp)
 	mov d0,(12,sp)
-	mov (48,sp),d1
+	mov (52,sp),d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _dot,[],0
 	inc a2
 	cmp 12,a2
-	bne .L201
+	bne .L183
 	mov 269488383,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
-.L202:
+.L184:
 	mov sp,a0
-	add 124,a0
+	add 171,a0
 	add d2,a0
 	movbu (a0),d3
 	mov 23,d0
@@ -3388,21 +2512,21 @@ _gw_draw:
 	mov d0,(12,sp)
 	mov d3,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _at_x,[],0
-	mov d0,(48,sp)
+	mov d0,(52,sp)
 	mov a3,(12,sp)
 	mov d3,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _at_y,[],0
 	mov a2,(16,sp)
 	mov d0,(12,sp)
-	mov (48,sp),d1
+	mov (52,sp),d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _dot,[],0
 	mov d2,d0
@@ -3411,17 +2535,17 @@ _gw_draw:
 	add d0,a0
 	mov (a0),d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
 	inc d2
 	cmp 12,d2
-	bne .L202
-	mov (52,sp),d3
+	bne .L184
+	mov (48,sp),d3
 	cmp 11,d3
-	bhi .L152
+	bhi .L185
 	mov sp,a0
-	add 124,a0
+	add 171,a0
 	add d3,a0
 	movbu (a0),d3
 	mov 23,d0
@@ -3429,20 +2553,20 @@ _gw_draw:
 	nop
 	mul d0,d3
 	add 88,d3
-	mov (52,sp),d0
+	mov (48,sp),d0
 	nop
 	nop
 	mul d2,d0
 	mov d0,a2
 	mov d0,(12,sp)
 	mov d3,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _at_x,[],0
 	mov d0,d2
 	mov a2,(12,sp)
 	mov d3,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _at_y,[],0
 	mov d0,d3
@@ -3450,64 +2574,1412 @@ _gw_draw:
 	mov d0,(16,sp)
 	mov d3,(12,sp)
 	mov d2,d1
-	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _dot,[],0
-	mov -253746945,d1
-	mov 256,d0
+	mov -222730241,d1
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 24,d0
 	mov d0,(16,sp)
 	mov d3,(12,sp)
 	mov d2,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _dot,[],0
 	mov 269488383,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
 	mov 20,d0
 	mov d0,(16,sp)
 	mov d3,(12,sp)
 	mov d2,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _dot,[],0
-	mov (52,sp),d0
+	mov (48,sp),d0
 	asl2 d0
 	mov _hue_tab+1073741824,a0
 	add d0,a0
 	mov (a0),d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
-.L289:
 	call _fill,[],0
-.L152:
+	mov (56,sp),d2
+	cmp 1,d2
+	bne .L186
+	mov .LC1,d2
+	jmp .L236
+.L186:
+	mov (56,sp),d2
+	cmp 2,d2
+	bne .L335
+	mov .LC2,d2
+.L236:
+	mov 9,d0
+	mov d0,(24,sp)
+	mov 245,d0
+	mov d0,(20,sp)
+	mov 14,d0
+	mov d0,(16,sp)
+	mov 13,d0
+	mov (48,sp),d3
+	nop
+	nop
+	mul d3,d0
+	add _sectors.1,d0
+	mov d0,(12,sp)
+	mov sp,a0
+	mov 128,d1
+	add a0,d1
+	mov 272,d0
+	add a0,d0
+	call _panel_label.constprop.0,[],0
+	mov sp,a0
+	add 388,a0
+	add d3,a0
+	movbu (-217,a0),d0
+	add -7,d0
+	mov d0,(16,sp)
+	mov 221,d0
+	mov d0,(12,sp)
+	mov sp,a3
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	jmp .L332
+.L170:
+	mov (304,sp),a2
+	mov (308,sp),a3
+	mov (76,sp),d3
+	cmp 4,d3
+	bhi .L189
+	mov 192,d1
+.L191:
+	mov sp,a1
+	add 171,a1
+	add d2,a1
+	mov a1,(52,sp)
+	mov d2,d0
+	lsr 2,d0
+	asl2 d0
+	mov sp,a1
+	add 220,a1
+	add d0,a1
+	mov d2,d3
+	asl2 d3
+	add d3,d3
+	mov (a1),d0
+	lsr d3,d0
+	extbu d0
+	cmp 192,d0
+	bls .L190
+	mov d1,d0
+.L190:
+	mov (52,sp),a1
+	movbu d0,(a1)
+	inc d2
+	cmp 49,d2
+	bne .L191
+	mov -384,d2
+	add a2,d2
+	mov d2,(56,sp)
+	mov -384,d2
+	add a3,d2
+	mov 384,d3
+	add a2,d3
+	mov 384,a0
+	add a3,a0
+	mov a0,(52,sp)
+	mov 424,d0
+	add a3,d0
+	mov d0,(20,sp)
+	mov 424,d0
+	add a2,d0
+	mov d0,(16,sp)
+	mov -424,d0
+	add a3,d0
+	mov d0,(12,sp)
+	mov -424,d1
+	add a2,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _rect,[],0
+	mov 354031359,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _fill,[],0
+	mov (52,sp),a1
+	mov a1,(20,sp)
+	mov d3,(16,sp)
+	mov d2,(12,sp)
+	mov (56,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _rect,[],0
+	mov 1069547520,d0
+	mov d0,(12,sp)
+	mov 1145716991,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _stroke,[],0
+	mov -192,a0
+	add a2,a0
+	sub a2,a3
+.L192:
+	mov (52,sp),a1
+	mov a1,(20,sp)
+	mov a0,(16,sp)
+	mov d2,(12,sp)
+	mov a0,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	mov a0,(40,sp)
+	call _rect,[],0
+	mov (40,sp),a0
+	mov a0,d0
+	add a3,d0
+	mov d0,(20,sp)
+	mov d3,(16,sp)
+	mov d0,(12,sp)
+	mov (56,sp),d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _rect,[],0
+	mov (40,sp),a0
+	add 192,a0
+	cmp a0,d3
+	bne .L192
+	mov 1065353216,a3
+	mov a3,(12,sp)
+	mov 1398361855,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _stroke,[],0
+	mov d2,(12,sp)
+	mov (56,sp),d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _put,[],0
+	mov (52,sp),a0
+	mov a0,(12,sp)
+	mov d3,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _put,[],0
+	mov 1,d0
+	mov d0,(300,sp)
+	mov a3,(16,sp)
+	mov d0,(12,sp)
+	mov -192,d1
+	mov sp,a3
+	mov 272,d0
+	add a3,d0
+	call _paint,[],0
+	clr d3
+	add -384,a2
+.L193:
+	mov d3,d1
+	asl2 d1
+	asl2 d1
+	mov sp,a0
+	add 171,a0
+	add d3,a0
+	movbu (a0),d0
+	asl2 d0
+	add d2,d0
+	mov d0,(12,sp)
+	add a2,d1
+	mov sp,a0
+	add 272,a0
+	mov a0,d0
+	call _put,[],0
+	inc d3
+	cmp 49,d3
+	bne .L193
+	mov (48,sp),d3
+	add -1,d3
+	cmp 2,d3
+	bhi .L247
+	mov d3,d0
+	asl2 d0
+	mov d0,a1
+	mov (_CSWTCH.126,a1),d1
+	jmp .L194
+.L247:
+	mov -252645121,d1
+.L194:
+	mov 1,d0
+	mov d0,(300,sp)
+	mov 1075838976,a0
+	mov a0,(16,sp)
+	mov d0,(12,sp)
+	mov sp,a0
+	add 272,a0
+	mov a0,d0
+	call _paint,[],0
+	mov 0,a3
+.L195:
+	mov a3,d0
+	mov 192,d1
+	nop
+	nop
+	mul d1,d0
+	mov d0,(48,sp)
+	mov 20,d0
+	mov d0,(16,sp)
+	mov 12,d0
+	mov a3,d1
+	nop
+	nop
+	mul d1,d0
+	mov sp,a1
+	add 171,a1
+	add d0,a1
+	movbu (a1),d0
+	asl2 d0
+	add d2,d0
+	mov d0,(12,sp)
+	mov (48,sp),d1
+	add a2,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _dot,[],0
+	inc a3
+	cmp 5,a3
+	bne .L195
+	mov 269488383,d1
+	mov sp,a3
+	mov 272,d0
+	add a3,d0
+	call _fill,[],0
+	mov 0,a3
+.L196:
+	mov a3,d0
+	mov 192,d1
+	nop
+	nop
+	mul d1,d0
+	mov d0,(48,sp)
+	mov 16,d0
+	mov d0,(16,sp)
+	mov 12,d0
+	mov a3,d1
+	nop
+	nop
+	mul d1,d0
+	mov sp,a1
+	add 171,a1
+	add d0,a1
+	movbu (a1),d0
+	asl2 d0
+	add d2,d0
+	mov d0,(12,sp)
+	mov (48,sp),d1
+	add a2,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _dot,[],0
+	inc a3
+	cmp 5,a3
+	bne .L196
+	mov -252645121,d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _fill,[],0
+	cmp 2,d3
+	bhi .L248
+	asl2 d3
+	mov d3,a3
+	mov (_CSWTCH.131,a3),d2
+	jmp .L197
+.L248:
+	mov .LC5,d2
+.L197:
+	mov 32,a2
+	mov 19650176,d3
+.L198:
+	mov a2,a3
+	add 12,a2
+	mov 241,d0
+	mov d0,(24,sp)
+	mov a2,(20,sp)
+	mov 236,d0
+	mov d0,(16,sp)
+	mov a3,(12,sp)
+	mov sp,a0
+	mov 128,d1
+	add a0,d1
+	mov 272,d0
+	add a0,d0
+	call _rrect,[],0
+	mov a3,d1
+	nop
+	nop
+	mul d3,d1
+	add -241416448,d1
+	or 255,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _fill,[],0
+	cmp 224,a2
+	bne .L198
+	jmp .L187
+.L189:
+	mov (140,sp),d3
+	mov d3,(52,sp)
+	mov (76,sp),d3
+	cmp 6,d3
+	bhi .L199
+	mov (48,sp),d3
+	add -1,d3
+	mov d3,(56,sp)
+	mov -384,d3
+	add a2,d3
+	mov d3,(60,sp)
+	mov -384,a0
+	add a3,a0
+	mov a0,(64,sp)
+	mov 384,d3
+	add a2,d3
+	mov 384,a1
+	add a3,a1
+	mov a1,(68,sp)
+	mov 424,d0
+	add a3,d0
+	mov d0,(20,sp)
+	mov 424,d0
+	add a2,d0
+	mov d0,(16,sp)
+	mov -424,d0
+	add a3,d0
+	mov d0,(12,sp)
+	mov -424,d1
+	add a2,d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _rect,[],0
+	mov 354031359,d1
+	mov 272,d0
+	add a2,d0
+	call _fill,[],0
+	mov (68,sp),a0
+	mov a0,(20,sp)
+	mov d3,(16,sp)
+	mov (64,sp),a1
+	mov a1,(12,sp)
+	mov (60,sp),d1
+	mov 272,d0
+	add a2,d0
+	call _rect,[],0
+	mov 1069547520,d0
+	mov d0,(12,sp)
+	mov 1145716991,d1
+	mov 272,d0
+	add a2,d0
+	call _stroke,[],0
+	mov (304,sp),d1
+	mov (68,sp),a0
+	mov a0,(20,sp)
+	mov d1,(16,sp)
+	mov (64,sp),a1
+	mov a1,(12,sp)
+	mov 272,d0
+	add a2,d0
+	call _rect,[],0
+	mov (308,sp),d0
+	mov d0,(20,sp)
+	mov d3,(16,sp)
+	mov d0,(12,sp)
+	mov (60,sp),d1
+	mov 272,d0
+	add a2,d0
+	call _rect,[],0
+	mov 1065353216,d0
+	mov d0,(12,sp)
+	mov 1398361855,d1
+	mov 272,d0
+	add a2,d0
+	call _stroke,[],0
+.L200:
+	mov d2,(12,sp)
+	mov 256,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _polar,[],0
+	add 3,d2
+	cmp 144,d2
+	bne .L200
+	mov 1073741824,d0
+	mov d0,(12,sp)
+	mov -522133249,d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _stroke,[],0
+	mov 0,a2
+.L205:
+	mov a2,d1
+	asl2 d1
+	add d1,d1
+	mov (52,sp),d2
+	lsr d1,d2
+	mov d2,d0
+	and 15,d0
+	and 8,d2
+	beq .L201
+	add -16,d0
+.L201:
+	mov 4,d2
+	add d1,d2
+	mov (52,sp),d1
+	lsr d2,d1
+	mov d1,d3
+	and 15,d3
+	and 8,d1
+	beq .L202
+	add -16,d3
+.L202:
+	mov 24,d2
+	mov a2,d1
+	nop
+	nop
+	mul d1,d2
+	add d0,d2
+	add 72,d2
+	add d2,d2
+	mov 20,d0
+	nop
+	nop
+	mul d0,d3
+	add 256,d3
+	mov (308,sp),d0
+	mov d0,(12,sp)
+	mov (304,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _put,[],0
+	mov d2,(12,sp)
+	mov d3,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _at_x,[],0
+	mov d0,a3
+	mov d2,(12,sp)
+	mov d3,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _at_y,[],0
+	mov d0,(12,sp)
+	mov a3,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _put,[],0
+	mov a2,d0
+	asl2 d0
+	mov _col.0+1073741824,a3
+	add d0,a3
+	mov (a3),d1
+	mov 1,d0
+	mov d0,(300,sp)
+	mov 1073741824,a0
+	mov a0,(16,sp)
+	mov d0,(12,sp)
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _paint,[],0
+	mov d2,(12,sp)
+	mov d3,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _at_x,[],0
+	mov d0,(60,sp)
+	mov d2,(12,sp)
+	mov d3,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _at_y,[],0
+	mov 20,d1
+	mov (56,sp),d2
+	cmp a2,d2
+	bne .L203
+	mov 36,d1
+.L203:
+	mov d1,(16,sp)
+	mov d0,(12,sp)
+	mov (60,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _dot,[],0
+	mov -1,d1
+	mov (56,sp),d2
+	cmp a2,d2
+	beq .L204
+	mov (a3),d1
+.L204:
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _fill,[],0
+	inc a2
+	cmp 3,a2
+	bne .L205
+	mov (56,sp),d2
+	cmp 2,d2
+	bhi .L251
+	mov d2,d0
+	asl2 d0
+	mov d0,a0
+	mov (_CSWTCH.132,a0),d2
+	mov 9,d0
+	mov d0,(24,sp)
+	mov 245,d0
+	mov d0,(20,sp)
+	mov 16,d0
+	mov d0,(16,sp)
+	mov .LC1,d0
+	mov d0,(12,sp)
+	mov sp,a1
+	add 128,a1
+	mov a1,d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _panel_label.constprop.0,[],0
+	mov (56,sp),d0
+	asl2 d0
+	add d0,d0
+	mov (52,sp),d1
+	lsr d0,d1
+	mov d1,d0
+	and 15,d0
+	and 8,d1
+	beq .L206
+	add -16,d0
+.L206:
+	mov d0,(16,sp)
+	mov 55,d0
+	mov d0,(12,sp)
+	mov sp,a3
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	call _panel_value.constprop.0,[],0
+	mov 9,d0
+	mov d0,(24,sp)
+	mov 245,d0
+	mov d0,(20,sp)
+	mov 136,d0
+	mov d0,(16,sp)
+	mov .LC12,d0
+	mov d0,(12,sp)
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	call _panel_label.constprop.0,[],0
+	mov (48,sp),d1
+	asl2 d1
+	add d1,d1
+	add -4,d1
+	mov (52,sp),d0
+	lsr d1,d0
+	mov d0,d1
+	and 15,d1
+	and 8,d0
+	beq .L207
+	add -16,d1
+.L207:
+	mov d1,(16,sp)
+	mov 213,d0
+	mov d0,(12,sp)
+	mov sp,a0
+	add 128,a0
+	mov a0,d1
+	mov sp,a1
+	add 272,a1
+	mov a1,d0
+.L332:
+	call _panel_value.constprop.0,[],0
+	jmp .L187
+.L199:
+	mov (52,sp),d3
+	extbu d3
+	mov d3,(60,sp)
+	mov (52,sp),d0
+	lsr 8,d0
+	extbu d0
+	mov d0,(64,sp)
+	mov -496,d0
+	add a3,d0
+	mov 496,d1
+	add a3,d1
+	mov (76,sp),d3
+	cmp 8,d3
+	bhi .L208
+	mov _hue_tab+1073741824,a0
+	mov a0,(68,sp)
+	mov d1,(20,sp)
+	mov 448,d1
+	add a2,d1
+	mov d1,(16,sp)
+	mov d0,(12,sp)
+	mov -448,d1
+	add a2,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _rect,[],0
+	mov 354031359,d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _fill,[],0
+	mov 138,a3
+.L209:
+	mov -138,a2
+	add a3,a2
+	mov a2,(80,sp)
+	mov -132,d2
+	add a3,d2
+	mov d2,(84,sp)
+	mov 0,a2
+.L210:
+	mov 46,d0
+	mov a2,d2
+	nop
+	nop
+	mul d0,d2
+	mov d2,(88,sp)
+	inc a2
+	mov a2,d0
+	mov 368,d1
+	nop
+	nop
+	mul d1,d0
+	asr 3,d0
+	mov d0,(72,sp)
+	mov a2,d3
+	mov 727996,d0
+	nop
+	nop
+	mul d0,d3
+	add -727996,d3
+	asr 14,d3
+	mov 15826,d2
+	mov (72,sp),d0
+	nop
+	nop
+	mul d0,d2
+	asr 14,d2
+	mov a3,(12,sp)
+	mov d3,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _polar,[],0
+	mov (80,sp),a1
+	mov a1,(12,sp)
+	mov (88,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _polar,[],0
+	mov (84,sp),a1
+	mov a1,(12,sp)
+	mov d3,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _polar,[],0
+	mov (84,sp),a1
+	mov a1,(12,sp)
+	mov d2,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _polar,[],0
+	mov (80,sp),a1
+	mov a1,(12,sp)
+	mov (72,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _polar,[],0
+	mov a3,(12,sp)
+	mov d2,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _polar,[],0
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _end_sub,[],0
+	mov (68,sp),a1
+	mov (a1),d0
+	mov a2,d1
+	asl 5,d1
+	call _to_white,[],0
+	mov d0,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _fill,[],0
+	cmp 8,a2
+	bne .L210
+	add 12,a3
+	mov (68,sp),a1
+	inc4 a1
+	mov a1,(68,sp)
+	cmp 282,a3
+	bne .L209
+	mov 368,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _hue_gon,[],0
+	mov 1065353216,d0
+	mov d0,(12,sp)
+	mov 1145716991,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _stroke,[],0
+	mov (56,sp),d2
+	cmp 3,d2
+	beq .L212
+	cmp 5,d2
+	beq .L336
+	mov (56,sp),d2
+	cmp 6,d2
+	bne .L215
+	mov 5,d2
+	mov d2,(12,sp)
+	mov (60,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _tint_point,[],0
+	mov d2,(12,sp)
+	mov (64,sp),d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _tint_point,[],0
+	mov .LC7,d0
+	jmp .L216
+.L212:
+	mov (48,sp),d3
+	cmp 11,d3
+	bhi .L215
+.L234:
+	mov 12,d2
+	mov (48,sp),d3
+	nop
+	nop
+	mul d3,d2
+	mov d2,(12,sp)
+	mov 380,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _polar,[],0
+	mov 3,d0
+	add d2,d0
+	mov d0,(12,sp)
+	mov 412,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _polar,[],0
+	add 141,d2
+	mov d2,(12,sp)
+	mov 412,d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _polar,[],0
+	mov 272,d0
+	add a2,d0
+	call _end_sub,[],0
+	mov -1,d1
+	mov 272,d0
+	add a2,d0
+	call _fill,[],0
+	mov (56,sp),d2
+	cmp 5,d2
+	beq .L235
+.L215:
+	mov 3,d0
+	mov d0,(12,sp)
+	mov (64,sp),d1
+	mov sp,a2
+	mov 272,d0
+	add a2,d0
+	call _tint_point,[],0
+	mov 7,d0
+	mov d0,(12,sp)
+	mov (60,sp),d1
+	mov 272,d0
+	add a2,d0
+	call _tint_point,[],0
+	mov .LC8,d0
+.L216:
+	mov 10,d1
+	mov d1,(24,sp)
+	mov 245,d1
+	mov d1,(20,sp)
+	mov 16,d1
+	mov d1,(16,sp)
+	mov d0,(12,sp)
+	mov sp,a0
+	add 128,a0
+	mov a0,d1
+	mov sp,a1
+	add 272,a1
+	mov a1,d0
+	call _panel_label.constprop.0,[],0
+	mov (56,sp),d2
+	cmp 5,d2
+	beq .L252
+	cmp 6,d2
+	bne .L253
+	mov (52,sp),d1
+	lsr 16,d1
+	extbu d1
+	clr d0
+	cmp 10,d1
+	bhi .L218
+	mov -5,d0
+	add d1,d0
+	jmp .L218
+.L252:
+	mov 12,d0
+	jmp .L217
+.L253:
+	mov 4,d0
+.L217:
+	mov (52,sp),d1
+	lsr d0,d1
+	and 15,d1
+	clr d0
+	cmp 10,d1
+	bhi .L218
+	mov d1,d0
+.L218:
+	mov d0,(16,sp)
+	mov 219,d0
+	mov d0,(12,sp)
+	mov sp,a0
+	add 128,a0
+	mov a0,d1
+	mov sp,a1
+	add 272,a1
+	mov a1,d0
+	call _panel_value.constprop.0,[],0
+	mov .LC9,d2
+	jmp .L187
+.L208:
+	mov (60,sp),d3
+	add -7,d3
+	mov d3,(88,sp)
+	mov (64,sp),a0
+	add -7,a0
+	mov a0,(100,sp)
+	mov -360,d3
+	add a2,d3
+	mov d3,(68,sp)
+	mov -360,a0
+	add a3,a0
+	mov a0,(84,sp)
+	mov d2,(104,sp)
+	mov (60,sp),d2
+	cmp 14,d2
+	bhi .L219
+	mov (88,sp),d3
+	mov d3,(104,sp)
+.L219:
+	mov 0,a0
+	mov a0,(108,sp)
+	mov (64,sp),d2
+	cmp 14,d2
+	bhi .L220
+	mov (100,sp),d3
+	mov d3,(108,sp)
+.L220:
+	mov d1,(20,sp)
+	mov 496,d1
+	add a2,d1
+	mov d1,(16,sp)
+	mov d0,(12,sp)
+	mov -496,d1
+	add a2,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _rect,[],0
+	mov 354031359,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _fill,[],0
+	mov (84,sp),d2
+	mov d2,(72,sp)
+	mov -7,d3
+	mov d3,(48,sp)
+.L221:
+	mov (72,sp),d2
+	mov d2,(112,sp)
+	mov d2,d3
+	add 48,d3
+	mov d3,(72,sp)
+	mov (68,sp),d2
+	mov d2,(52,sp)
+	mov d2,(80,sp)
+	mov -7,d2
+.L226:
+	mov (80,sp),d1
+	mov d1,a0
+	add 48,a0
+	mov a0,(80,sp)
+	mov (72,sp),a1
+	mov a1,(20,sp)
+	mov a0,(16,sp)
+	mov (112,sp),d3
+	mov d3,(12,sp)
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _rect,[],0
+	cmp 0,d2
+	ble .L222
+	mov d2,(12,sp)
+	mov 240,d1
+	mov 112,d0
+	call _toward,[],0
+	mov d0,(56,sp)
+	mov d2,(12,sp)
+	mov 150,d1
+	mov 112,d0
+	call _toward,[],0
+	mov d0,d3
+	mov d2,(12,sp)
+	mov 30,d1
+	jmp .L330
+.L222:
+	beq .L258
+	mov 0,a0
+	sub d2,a0
+	mov a0,(12,sp)
+	mov 40,d1
+	mov 112,d0
+	mov a0,(40,sp)
+	call _toward,[],0
+	mov d0,(56,sp)
+	mov (40,sp),a0
+	mov a0,(12,sp)
+	mov 110,d1
+	mov 112,d0
+	call _toward,[],0
+	mov d0,d3
+	mov (40,sp),a0
+	mov a0,(12,sp)
+	mov 240,d1
+.L330:
+	mov 112,d0
+	call _toward,[],0
+	mov d0,a0
+	jmp .L223
+.L258:
+	mov 112,a0
+	mov a0,d3
+	mov a0,(56,sp)
+.L223:
+	mov (48,sp),a1
+	cmp 0,a1
+	ble .L224
+	mov a1,(12,sp)
+	mov 50,d1
+	mov (56,sp),d0
+	mov a0,(40,sp)
+	call _toward,[],0
+	mov d0,(56,sp)
+	mov (48,sp),a1
+	mov a1,(12,sp)
+	mov 200,d1
+	mov d3,d0
+	call _toward,[],0
+	mov d0,d3
+	mov (48,sp),a1
+	mov a1,(12,sp)
+	mov 70,d1
+	jmp .L331
+.L224:
+	mov (48,sp),a1
+	cmp 0,a1
+	beq .L225
+	mov a1,d0
+	mov 0,a1
+	sub d0,a1
+	mov a1,(12,sp)
+	mov 220,d1
+	mov (56,sp),d0
+	mov a0,(40,sp)
+	mov a1,(44,sp)
+	call _toward,[],0
+	mov d0,(56,sp)
+	mov (44,sp),a1
+	mov a1,(12,sp)
+	mov 60,d1
+	mov d3,d0
+	call _toward,[],0
+	mov d0,d3
+	mov (44,sp),a1
+	mov a1,(12,sp)
+	mov 190,d1
+.L331:
+	mov (40,sp),a0
+	mov a0,d0
+	call _toward,[],0
+	mov d0,a0
+.L225:
+	mov (56,sp),d1
+	asl 24,d1
+	mov a0,d0
+	asl 8,d0
+	or d0,d1
+	asl 16,d3
+	or d3,d1
+	or 255,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _fill,[],0
+	inc d2
+	cmp 8,d2
+	bne .L226
+	mov (48,sp),a1
+	inc a1
+	mov a1,(48,sp)
+	cmp 8,a1
+	bne .L221
+	mov 408,a0
+	add a2,a0
+	mov 360,d3
+	add a3,d3
+	mov 360,d2
+	add a2,d2
+.L228:
+	mov d3,(20,sp)
+	mov (52,sp),d0
+	mov d0,(16,sp)
+	mov (84,sp),a1
+	mov a1,(12,sp)
+	mov d0,d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	mov a0,(40,sp)
+	call _rect,[],0
+	mov a3,d0
+	sub a2,d0
+	mov (52,sp),d1
+	add d1,d0
+	mov d0,(20,sp)
+	mov d2,(16,sp)
+	mov d0,(12,sp)
+	mov (68,sp),d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _rect,[],0
+	mov (52,sp),d0
+	add 48,d0
+	mov d0,(52,sp)
+	mov (40,sp),a0
+	cmp d0,a0
+	bne .L228
+	mov 1065353216,a2
+	mov a2,(12,sp)
+	mov 269488256,d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
+	call _stroke,[],0
+	mov (304,sp),d1
+	mov d3,(20,sp)
+	mov d1,(16,sp)
+	mov (84,sp),a1
+	mov a1,(12,sp)
+	mov sp,a3
+	mov 272,d0
+	add a3,d0
+	call _rect,[],0
+	mov (308,sp),d0
+	mov d0,(20,sp)
+	mov d2,(16,sp)
+	mov d0,(12,sp)
+	mov (68,sp),d1
+	mov 272,d0
+	add a3,d0
+	call _rect,[],0
+	mov a2,(12,sp)
+	mov -522133344,d1
+	mov 272,d0
+	add a3,d0
+	call _stroke,[],0
+	mov (104,sp),d2
+	add 7,d2
+	mov 48,d1
+	nop
+	nop
+	mul d1,d2
+	mov (68,sp),d3
+	add d3,d2
+	mov (108,sp),d0
+	add 7,d0
+	nop
+	nop
+	mul d1,d0
+	mov (84,sp),d3
+	add d0,d3
+	mov 56,d0
+	add d3,d0
+	mov d0,(20,sp)
+	mov 56,d0
+	add d2,d0
+	mov d0,(16,sp)
+	mov -8,d0
+	add d3,d0
+	mov d0,(12,sp)
+	mov -8,d1
+	add d2,d1
+	mov 272,d0
+	add a3,d0
+	call _rect,[],0
+	mov 1082130432,d0
+	mov d0,(12,sp)
+	mov 255,d1
+	mov 272,d0
+	add a3,d0
+	call _stroke,[],0
+	mov 52,d0
+	add d3,d0
+	mov d0,(20,sp)
+	mov 52,d0
+	add d2,d0
+	mov d0,(16,sp)
+	mov -4,d0
+	add d3,d0
+	mov d0,(12,sp)
+	mov -4,d1
+	add d2,d1
+	mov 272,d0
+	add a3,d0
+	call _rect,[],0
+	mov 1073741824,d0
+	mov d0,(12,sp)
+	mov -1,d1
+	mov 272,d0
+	add a3,d0
+	call _stroke,[],0
+	mov 8,d0
+	mov d0,(16,sp)
+	mov 24,d0
+	add d3,d0
+	mov d0,(12,sp)
+	mov 24,d1
+	add d2,d1
+	mov 272,d0
+	add a3,d0
+	call _dot,[],0
+	mov -1,d1
+	mov 272,d0
+	add a3,d0
+	call _fill,[],0
+	mov (308,sp),d0
+	add 384,d0
+	mov d0,(16,sp)
+	mov (304,sp),d0
+	add -16,d0
+	mov d0,(12,sp)
+	mov _s_g,d1
+	mov 272,d0
+	add a3,d0
+	call _label,[],0
+	mov (308,sp),d0
+	add -432,d0
+	mov d0,(16,sp)
+	mov (304,sp),d0
+	add -16,d0
+	mov d0,(12,sp)
+	mov _s_m,d1
+	mov 272,d0
+	add a3,d0
+	call _label,[],0
+	mov (308,sp),d0
+	add -24,d0
+	mov d0,(16,sp)
+	mov (304,sp),d0
+	add -424,d0
+	mov d0,(12,sp)
+	mov _s_b,d1
+	mov 272,d0
+	add a3,d0
+	call _label,[],0
+	mov (308,sp),d0
+	add -24,d0
+	mov d0,(16,sp)
+	mov (304,sp),d0
+	add 392,d0
+	mov d0,(12,sp)
+	mov _s_a,d1
+	mov 272,d0
+	add a3,d0
+	call _label,[],0
+	mov 9,d3
+	mov d3,(24,sp)
+	mov 245,d2
+	mov d2,(20,sp)
+	mov 16,d0
+	mov d0,(16,sp)
+	mov .LC13,d0
+	mov d0,(12,sp)
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	call _panel_label.constprop.0,[],0
+	mov d3,(24,sp)
+	mov d2,(20,sp)
+	mov 146,d0
+	mov d0,(16,sp)
+	mov .LC14,d0
+	mov d0,(12,sp)
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	call _panel_label.constprop.0,[],0
+	mov (60,sp),d2
+	cmp 14,d2
+	bls .L229
+	clr d3
+	mov d3,(88,sp)
+.L229:
+	mov (88,sp),a0
+	mov a0,(16,sp)
+	mov 60,d0
+	mov d0,(12,sp)
+	mov sp,a1
+	add 128,a1
+	mov a1,d1
+	mov sp,a2
+	add 272,a2
+	mov a2,d0
+	call _panel_value.constprop.0,[],0
+	mov (64,sp),d2
+	cmp 14,d2
+	bls .L230
+	clr d3
+	mov d3,(100,sp)
+.L230:
+	mov (100,sp),a0
+	mov a0,(16,sp)
+	mov 190,d0
+	mov d0,(12,sp)
+	mov sp,a1
+	add 128,a1
+	mov a1,d1
+	mov sp,a2
+	add 272,a2
+	mov a2,d0
+	call _panel_value.constprop.0,[],0
+	mov .LC10,d2
+	jmp .L187
+.L251:
+	mov .LC11,d2
+.L187:
+	mov 22,d3
+	mov d3,(24,sp)
+	mov 16,d0
+	mov d0,(20,sp)
+	mov 11,d0
+	mov d0,(16,sp)
+	mov 13,d0
+	mov d0,(12,sp)
+	mov sp,a3
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	call _rrect,[],0
+	mov -222730241,d1
+	mov 272,d0
+	add a3,d0
+	call _fill,[],0
+	mov 10,d0
+	mov d0,(24,sp)
+	mov d3,(20,sp)
+	mov d3,(16,sp)
+	mov d2,(12,sp)
+	mov sp,a2
+	mov 128,d1
+	add a3,d1
+	mov 272,d0
+	add a3,d0
+	call _panel_label.constprop.0,[],0
+.L169:
 	mov (76,sp),d2
 	btst 1,d2
-	beq .L203
-	mov (84,sp),d3
+	beq .L231
+	mov (96,sp),d3
 	mov d3,(20,sp)
-	mov (80,sp),d2
+	mov (92,sp),d2
 	mov d2,(16,sp)
 	clr d1
 	mov d1,(12,sp)
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _rect,[],0
 	mov 1082130432,d0
 	mov d0,(12,sp)
 	mov -1,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _stroke,[],0
-	mov (288,sp),d1
-	mov (292,sp),d0
+	mov (304,sp),d1
+	mov (308,sp),d0
 	mov 2,a0
 	add d0,a0
 	mov a0,(20,sp)
@@ -3518,11 +3990,11 @@ _gw_draw:
 	mov d0,(12,sp)
 	add -40,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _rect,[],0
-	mov (288,sp),d1
-	mov (292,sp),d0
+	mov (304,sp),d1
+	mov (308,sp),d0
 	mov 40,a0
 	add d0,a0
 	mov a0,(20,sp)
@@ -3533,45 +4005,45 @@ _gw_draw:
 	mov d0,(12,sp)
 	add -2,d1
 	mov sp,a3
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _rect,[],0
 	mov -1,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
-	mov (84,sp),d3
+	mov (96,sp),d3
 	add -56,d3
-	mov (84,sp),a2
+	mov (96,sp),a2
 	add -8,a2
 	mov a2,(20,sp)
 	mov 56,d2
 	mov d2,(16,sp)
 	mov d3,(12,sp)
 	mov 8,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _rect,[],0
 	mov -14671617,d1
-	mov 256,d0
+	mov 272,d0
 	add a3,d0
 	call _fill,[],0
-	mov (80,sp),d0
+	mov (92,sp),d0
 	add -56,d0
 	mov d0,(48,sp)
-	mov (80,sp),a3
+	mov (92,sp),a3
 	add -8,a3
 	mov a2,(20,sp)
 	mov a3,(16,sp)
 	mov d3,(12,sp)
 	mov d0,d1
 	mov sp,a0
-	mov 256,d0
+	mov 272,d0
 	add a0,d0
 	call _rect,[],0
 	mov 551559423,d1
 	mov sp,a1
-	mov 256,d0
+	mov 272,d0
 	add a1,d0
 	call _fill,[],0
 	mov d2,(20,sp)
@@ -3580,28 +4052,28 @@ _gw_draw:
 	mov d3,(12,sp)
 	mov d3,d1
 	mov sp,a2
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _rect,[],0
 	mov 811663359,d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
 	mov d2,(20,sp)
 	mov a3,(16,sp)
 	mov d3,(12,sp)
 	mov (48,sp),d1
-	mov 256,d0
+	mov 272,d0
 	add a2,d0
 	call _rect,[],0
-	mov -253746945,d1
-	mov 256,d0
+	mov -222730241,d1
+	mov 272,d0
 	add a2,d0
 	call _fill,[],0
-.L203:
-	mov (260,sp),d0
+.L231:
+	mov (276,sp),d0
 	call _cb_vg_destroy_paint,[],0
-	mov (256,sp),d0
+	mov (272,sp),d0
 	call _cb_vg_destroy_path,[],0
 	call _cb_c3d_swap,[],0
 	mov -1552875424,a0
@@ -3609,33 +4081,104 @@ _gw_draw:
 	inc d0
 	mov d0,(a0)
 	mov 1,d0
-	jmp .L107
-.L205:
+	jmp .L124
+.L185:
+	mov (56,sp),d2
+	cmp 1,d2
+	bne .L232
+	mov .LC1,d2
+.L233:
+	mov (48,sp),d3
+	cmp 255,d3
+	bne .L246
+	mov .LC3,d0
+	jmp .L188
+.L246:
+	mov .LC4,d0
+.L188:
+	mov 9,d1
+	mov d1,(24,sp)
+	mov 245,d1
+	mov d1,(20,sp)
+	mov 14,d1
+	mov d1,(16,sp)
+	mov d0,(12,sp)
+	mov sp,a0
+	add 128,a0
+	mov a0,d1
+	mov sp,a1
+	add 272,a1
+	mov a1,d0
+	call _panel_label.constprop.0,[],0
+	jmp .L187
+.L336:
+	mov (48,sp),d2
+	cmp 11,d2
+	bls .L234
+.L235:
 	mov 3,d0
 	mov d0,(12,sp)
-	mov (64,sp),d1
-	mov sp,a2
-	mov 256,d0
-	add a2,d0
+	mov (60,sp),d1
+	mov sp,a0
+	mov 272,d0
+	add a0,d0
 	call _tint_point,[],0
 	mov 7,d0
 	mov d0,(12,sp)
-	mov (68,sp),d1
-	jmp .L286
-.L169:
-	mov (52,sp),d3
-	cmp 11,d3
-	bhi .L172
-	jmp .L204
-.L107:
-	add 372,sp
+	mov (64,sp),d1
+	mov sp,a1
+	mov 272,d0
+	add a1,d0
+	call _tint_point,[],0
+	mov .LC6,d0
+	jmp .L216
+.L232:
+	mov (56,sp),d3
+	cmp 2,d3
+	bne .L337
+	mov .LC2,d2
+	jmp .L233
+.L337:
+	mov .LC0,d2
+	jmp .L233
+.L335:
+	mov .LC0,d2
+	jmp .L236
+.L124:
+	add 388,sp
 	ret [d2,d3,a2,a3],16
 	.size	_gw_draw, .-_gw_draw
 	.section	.rodata
+.LC15:
+	.string	"Red mix"
+.LC16:
+	.string	"Green mix"
+.LC17:
+	.string	"Blue mix"
 	.align 2
-	.type	_CSWTCH.102, @object
-	.size	_CSWTCH.102, 12
-_CSWTCH.102:
+	.type	_CSWTCH.132, @object
+	.size	_CSWTCH.132, 12
+_CSWTCH.132:
+	.long	.LC15
+	.long	.LC16
+	.long	.LC17
+.LC18:
+	.string	"Red curve"
+.LC19:
+	.string	"Green curve"
+.LC20:
+	.string	"Blue curve"
+	.align 2
+	.type	_CSWTCH.131, @object
+	.size	_CSWTCH.131, 12
+_CSWTCH.131:
+	.long	.LC18
+	.long	.LC19
+	.long	.LC20
+	.align 2
+	.type	_CSWTCH.126, @object
+	.size	_CSWTCH.126, 12
+_CSWTCH.126:
 	.long	-263171841
 	.long	1355833599
 	.long	1351679999
@@ -3646,6 +4189,32 @@ _col.0:
 	.long	-257933057
 	.long	1624269055
 	.long	1084813567
+	.type	_sectors.1, @object
+	.size	_sectors.1, 156
+_sectors.1:
+	.string	"Yellow"
+	.zero	6
+	.string	"Orange"
+	.zero	6
+	.string	"Orange-red"
+	.zero	2
+	.string	"Red"
+	.zero	9
+	.string	"Magenta"
+	.zero	5
+	.string	"Violet"
+	.zero	6
+	.string	"Blue"
+	.zero	8
+	.string	"Blue-cyan"
+	.zero	3
+	.string	"Cyan"
+	.zero	8
+	.string	"Green-cyan"
+	.zero	2
+	.string	"Green"
+	.zero	7
+	.string	"Yellow-green"
 	.type	_r_info, @object
 	.size	_r_info, 5
 _r_info:
@@ -4015,45 +4584,6 @@ _s_g:
 	.string	"\001\001"
 	.string	"\003"
 	.string	"\004\001\004\003\002\003\376"
-	.type	_s_tint, @object
-	.size	_s_tint, 58
-_s_tint:
-	.string	""
-	.string	"\006\004\006\377"
-	.string	"\002\006\002"
-	.string	"\377"
-	.string	"\b"
-	.string	"\b\004\377"
-	.string	"\b\005\b\006\377"
-	.string	"\f"
-	.string	"\f\004\377"
-	.string	"\f\003\r\004\017\004\020\003\020"
-	.string	"\377"
-	.string	"\024\006\024\001\025"
-	.string	"\026"
-	.string	"\377"
-	.string	"\022\004\026\004\376"
-	.type	_s_color, @object
-	.size	_s_color, 62
-_s_color:
-	.string	"\004\005\003\006\001\006"
-	.string	"\005"
-	.string	"\001\001"
-	.string	"\003"
-	.string	"\004\001\377"
-	.string	"\006"
-	.string	"\n"
-	.string	"\n\004\006\004\006"
-	.string	"\377"
-	.string	"\016\006\016"
-	.string	"\377"
-	.string	"\022"
-	.string	"\026"
-	.string	"\026\004\022\004\022"
-	.string	"\377"
-	.string	"\030"
-	.string	"\030\004\377"
-	.string	"\030\002\032\004\034\004\376"
 	.align 2
 	.type	_hue_tab, @object
 	.size	_hue_tab, 48

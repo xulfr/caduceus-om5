@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus · Profile editors</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:clamp(16px,4vw,48px);color:#f7edd7;background:#101310;font:16px system-ui,sans-serif}
+main{max-width:940px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #41473e;margin-bottom:18px}h1{font:500 clamp(28px,5vw,46px) Georgia,serif;margin:0 0 15px}a{color:#f2b967}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}article{padding:10px;background:#20251f;border:1px solid #353d32;border-radius:10px}canvas{display:block;width:100%;aspect-ratio:1}label{display:block;padding:8px 4px 0;color:#dadbd2;font-size:14px}input{width:100%;accent-color:#f2b967;min-height:40px;margin:0}
+</style>
+<main><header><h1>Profile editors</h1><a href="./">Look shelf</a></header><section aria-label="Editor previews"></section></main>
+<script type="module">
+let gpu,ctx;
+const types=new DataView(new ArrayBuffer(4));
+function path(seg,xy,n,rgba,bits){
+ const ops=new Uint8Array(gpu.memory.buffer,seg,n), points=new Int16Array(gpu.memory.buffer,xy);
+ const ink='#'+(rgba>>>0).toString(16).padStart(8,'0');
+ ctx.beginPath();
+ for(let i=0,k=0;i<n;i++){
+   if(ops[i]===0){ctx.closePath();continue}
+   const x=points[k++]/4, y=256-points[k++]/4;
+   if(ops[i]===2)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ }
+ if(!bits){ctx.fillStyle=ink;ctx.fill();return}
+ types.setUint32(0,bits);ctx.lineWidth=types.getFloat32(0);ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.stroke();
+}
+const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
+gpu=(await WebAssembly.instantiate(bytes,{env:{path}})).instance.exports;
+const bump=[0,1,2,5,8,12,16,20,24,27,30,31,32,31,30,27,24,20,16,12,8,5,2,1,0];
+function curve(mem,mid){
+ for(let i=0;i<49;i++)mem[12+i]=Math.max(0,Math.min(192,i*4+((mid*(bump[i-12]||0))>>3)));
+}
+const examples=[
+ ['Colour wheel','Red saturation',2,3,-5,5,2,(m,v)=>{m.fill(7,0,12);m[3]=v+7}],
+ ['Tone curve','Midtones',4,0,-7,7,3,curve],
+ ['RGB curve','Green midtones',4,2,-7,7,-4,curve],
+ ['Colour mix','Green strength',6,2,-7,7,2,(m,v)=>{m[1]=(v&15)<<4}],
+ ['Split toning','Shadow strength',8,(3<<16)|7,0,10,5,(m,v)=>{m[0]=v<<4|7;m[1]=0x31;m[2]=5}],
+ ['White balance','Amber / blue',10,0,-7,7,2,(m,v)=>{m[0]=v+7;m[1]=8}]
+];
+for(const [name,control,mode,cursor,min,max,initial,write] of examples){
+ const card=document.createElement('article'), canvas=document.createElement('canvas'), label=document.createElement('label'), slider=document.createElement('input');
+ canvas.width=canvas.height=512;
+ canvas.setAttribute('aria-label',name);
+ slider.type='range';slider.min=min;slider.max=max;slider.value=initial;
+ const caption=document.createElement('span');
+ label.append(caption,slider);card.append(canvas,label);document.querySelector('section').append(card);
+ function draw(){
+   const v=Number(slider.value);
+   caption.textContent=control+'   '+(v>0?'+':'')+v;
+   const data=new Uint8Array(gpu.memory.buffer,gpu.editor_data(),64);
+   data.fill(0);write(data,v);
+   ctx=canvas.getContext('2d');ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,256,256);
+   gpu.editor_preview(mode,cursor);
+ }
+ slider.oninput=draw;draw();
+}
+</script></html>

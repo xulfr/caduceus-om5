@@ -49,19 +49,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--zig', default='zig', help='Zig 0.13 with its bundled C compiler')
+    parser.add_argument('--editors', action='store_true', help='Build the editor proof sheet instead')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         (folder / 'fixture.h').write_text(fixture(BANK.read_bytes()))
         binary = folder / 'shelf.wasm'
         exports = ('paint', 'input', 'active_name', 'selected_name', 'picture_mode', 'screen')
+        sources = [HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c']
+        includes = ['-include', HERE / 'imports.h']
+        template = 'preview.html'
+        if args.editors:
+            exports = ('editor_data', 'editor_preview')
+            includes = []
+            sources = [HERE / 'editors.c']
+            template = 'editors.html'
         subprocess.run([args.zig, 'cc', '-target', 'wasm32-freestanding', '-std=c99',
                         '-Wall', '-Wextra', '-Werror', '-Oz', '-nostdlib', '-Wl,--no-entry',
-                        '-Wl,--export-memory', '-include', HERE / 'imports.h',
+                        '-Wl,--export-memory', *includes,
                         *[f'-Wl,--export={e}' for e in exports], '-I', SRC, '-I', folder,
-                        HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c', '-o', binary], check=True)
+                        *sources, '-o', binary], check=True)
         wasm = base64.b64encode(binary.read_bytes()).decode('ascii')
-    args.output.write_text((HERE / 'preview.html').read_text().replace('@@WASM@@', wasm))
+    args.output.write_text((HERE / template).read_text().replace('@@WASM@@', wasm))
 
 
 if __name__ == '__main__':

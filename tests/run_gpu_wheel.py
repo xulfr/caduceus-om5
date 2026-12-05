@@ -84,11 +84,11 @@ def bench_faults(png, values, selected, marks):
             bad.append(f'colour {i}: no dot at {v:+d} ({x},{y}): {px(rows, x, y)}, want {want}')
     if selected is not None:
         x, y = dot_at(values[selected], selected)
-        yellowish = lambda c: c[0] > 150 and c[1] > 130 and c[2] < 90   # the 1-px ring, anti-aliased
-        ring = [any(yellowish(px(rows, x + dx * d, y + dy * d)) for d in range(5, 9))
+        amber = lambda c: near(c, (242, 185, 103), 45)   # the 1-px ring, anti-aliased
+        ring = [any(amber(px(rows, x + dx * d, y + dy * d)) for d in range(5, 9))
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
         if not all(ring):
-            bad.append(f'selected colour {selected}: no yellow ring round ({x},{y}): {ring}')
+            bad.append(f'selected colour {selected}: no amber ring round ({x},{y}): {ring}')
     for (x, y), want in CORNERS.items():
         if near(px(rows, x, y), want, 40) != marks:
             bad.append(f'corner ({x},{y}): {px(rows, x, y)}, calibration marks expected {marks}')
@@ -193,8 +193,8 @@ def split_faults(png, shadow, highlight, cursor, axis, marks):
     x, y = round(128 + 99 * math.sin(a)), round(128 - 99 * math.cos(a))
     if not near(px(rows, x, y), WHITE, 40):
         bad.append(f'cursor mark at ({x},{y}): {px(rows, x, y)}')
-    for name, y0 in (('Color', 12), ('Tint', 232)):
-        light = sum(1 for yy in range(y0, y0 + 13) for xx in range(96, 160) if min(px(rows, xx, yy)) > 180)
+    for name, x0, y0 in (('Split toning', 22, 11), ('active tonal range', 16, 234)):
+        light = sum(1 for yy in range(y0, y0 + 13) for xx in range(x0, x0 + 76) if min(px(rows, xx, yy)) > 180)
         if light < 12:
             bad.append(f'label {name}: {light} light pixels at y {y0}..{y0 + 12}')
     for (x, y), want in CORNERS.items():

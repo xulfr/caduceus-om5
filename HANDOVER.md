@@ -90,6 +90,15 @@ cancel, shooting exit and recipe matching after reorder or replacement. The bran
 The next integration step is routing Picture Mode input into the compact shelf and validating display ownership.
 The loader investigation can continue independently.
 
+The editor renderer now shares the shelf palette, with axis/sector readouts on the wheel, input luminance on
+curves, selected-channel mix values and a tonal-range readout for split toning. The white-balance design is
+available in the proof sheet; the actual WB row still uses the owner's native grid. Generate the six adjustable
+previews with `python tools/shelf/build.py --editors editors.html` (Zig 0.13). Browser checks rendered all six
+and changed each slider. GCC 13.3 reproduced the generated assembly and the card linked against dev3
+(base ID 0xc2b2e682, 70 entries). This is a development checkpoint. The updated GPU pixel assertions still
+need a full emulator run. Check OSD overlap and legibility on E148 hardware. Shelf input routing and
+apply-on-OK remain pending; the current card retains the existing INFO action.
+
 ## How things fit now
 
 - **The base build:**
