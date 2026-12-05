@@ -21,6 +21,7 @@
 - [Caduceus colour engine on OMKit's ISP service: hook-by-hook mapping, patch 0002 (sector shifts), CADCOLOR (2026-12-05)](../research/OM5II-OMKIT-COLOUR-ENGINE-2026-12-05.md)
 - [The colour-profile shelf on OMKit: needs, OMKit facilities, gaps G1–G4, two options (2026-12-05, draft)](../research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md)
 - [Gap G1: writing a Color Profile's values on OMKit (looks, per-profile WB; design, 2026-12-05)](../research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md)
+- [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
 ## Cross-body research

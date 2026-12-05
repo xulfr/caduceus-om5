@@ -54,11 +54,11 @@ both.
 | 1 | **Foundation** (done on emu and host, 2026-12-05: [omkit/](../omkit/README.md)). `omkit/` in main: pin, patch queue, module folder, one build script, OM-Emu runner, host tests, all reached from `check.py` | — | `check.py` runs the OMKit build, host tests and emu cases; reproducible hashes | small |
 | 2 | **First module on the camera.** OMKit's update file + CADPMTO (Picture Mode 30 s); stock profiles, CREATPRF if wanted | 1 | owner camera result | small |
 | 3 | **Looks.** LookLab output as OMKit profile values or `.ISP` data; a Caduceus looks module | 0, 1 | emu; then camera | medium |
-| 4 | **Colour engine.** Hue / Lightness / split toning / Black-White: test whether OMKit's ISPB sector records express them (emu first); otherwise ISP-builder events in OMKit's driver | 0, 1 | static, emu, camera | large |
-| 5 | **White balance per profile.** A setting-commit event and a setting write service | 0, 1 | emu, camera | medium |
+| 4 | **Colour engine** (built on emu and host, 2026-12-05: patches 0002, 0003 and `CADCOLOR`, [note](../research/OM5II-OMKIT-COLOUR-ENGINE-2026-12-05.md); camera next). Hue / Lightness / split toning / Black-White: test whether OMKit's ISPB sector records express them (emu first); otherwise ISP-builder events in OMKit's driver | 0, 1 | static, emu, camera | large |
+| 5 | **White balance per profile.** A setting-commit event and a setting write service ([G1 design](../research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md)) | 0, 1 | emu, camera | medium |
 | 6 | **UI services for the shelf.** From Codex's needs list: Picture Mode input event, display ownership, drawing surface, profile-bank access, apply | 1, Codex's list | host, emu | medium |
 | 7 | **Shelf on OMKit.** The shelf's portable C as an OMKit module; `camera.inc` replaced by an adapter on OMKit's API; GPU editors on OMKit's `editor.c` | 6 | emu, then camera | medium–large |
-| 8 | **Virtual settings research.** ND32 / 64, Sharpness −5..+2 without flashed schema; drop if not feasible | 0 | static, emu | uncertain |
+| 8 | **Virtual settings research** (feasible in principle, 2026-12-05: [note](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md); two static questions open). ND32 / 64, Sharpness −5..+2 without flashed schema; drop if not feasible | 0 | static, emu | uncertain |
 | 9 | **Retirement and release.** Migration for profiles users stored under the legacy line; return-to-stock check; retire `loader.s`, card format 2 and base-id tooling (keep research notes); first OMKit-based alpha (owner approval) | 2–7 | camera; owner approval | small–medium |
 
 Sizes are estimates from code size: small = one or two sessions; medium = several sessions and a camera round;

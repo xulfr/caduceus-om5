@@ -90,10 +90,14 @@ for `c3d_hook`.
   reply yet; dev3 not flashed. Keep porting; the owner will camera-test a later build. Watch start-up time.
 - Spike evidence (OM-Emu and host tests only): [report](research/OM5II-OMKIT-SPIKE-2026-12-05.md),
   [omkit/](omkit/README.md).
-- **Phase 1 (foundation) done, emu and host only:** [omkit/](omkit/README.md) holds the pin, the patch queue (0001:
-  screen timeout service), `CADPMTO`, card templates and `expected.json`; `check.py omkit` runs OMKit's host tests,
-  the reproducible build, OMKit's loader image and 4 of 4 OM-Emu cases. Next: phases 3–5 on the A model; a camera build
-  when there is enough to test (debug card for start-up timing).
+- **Phase 1 done; phase 4 built (emu and host only).** [omkit/](omkit/README.md): pin, patches 0001 (screen timeout),
+  0002 (sector shifts), 0003 (camera gamma); modules `CADPMTO` and `CADCOLOR` (Hue / Lightness, Color Mix, tints,
+  Black / White over CREATPRF's profiles); `check.py omkit` passes 4 of 4 OM-Emu cases. Colour on a picture is
+  camera-only (OM-Emu runs no colour chain).
+- Designs, not built: [G1 profile value write](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md) (rides on a user
+  commit, so with G2), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
+  [phase 8 virtual ND / Sharpness](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md). Next: a camera build of
+  CADPMTO + CREATPRF + CADCOLOR for the owner (debug card for start-up timing); G2 with Codex's needs list.
 - Shelf UI (Codex, `ui/colour-profile-shelf`) continues on its branch under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 
 ## How things fit now
