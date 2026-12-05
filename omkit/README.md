@@ -25,6 +25,8 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 | 0001 | core **screen timeout service** (API 21). On E148 1.1 the driver declares the nine places that arm the Picture Mode screen's 8 s timer, checks all of them before writing any, writes only the immediates through the uncached alias under the firmware lock; core gives the camera's own time back if the owning module fails to start | `driver: uitime`, `core: ui` |
 | 0002 | ISP **sector shifts** part (API 22): an `ISPB` with present bit 5 replaces only the hue shift and luma addition of each sector record, over the records the camera's colour builder made (for example a colour profile's 12 saturations) | `driver: ispshift` |
 | 0003 | ISP **camera gamma** (API 23): `isp_camera_gamma` gives the ISP owner the camera's own gamma R, G, B of the last live view or still job, with an id that changes when the camera uses other tables; the base for curves over the camera's | `core: all` |
+| 0004 | **picture mode key event** `OMK_EV_PM_KEY` (API 24): a hook at the Picture Mode screen's action `0x60ed5c18` (GUI task); NOTIFY_BEFORE / REPLACE / NOTIFY_AFTER; OK (press, release, hold), MENU (press, release), INFO, the four arrows, both dials with steps. A REPLACE handler can take a key from the firmware; NOTIFY_AFTER sees the screen closing. Key numbers traced on stock in OM-Emu | `driver: pmkey` |
+| 0005 | **Color Profile value write** `prof_write` (API 25): only during an OK press the module takes through 0004, in that call; up to 32 of the Color Profile settings (Sharpness, Contrast, 36 saturations, tone H/M/L) with the stock descriptors' ranges, all checked first; written through the firmware's setter `0x60855cdc`, the one the legacy look writer used | `driver: pmkey`, `core: all` |
 
 ## Modules
 
@@ -32,6 +34,7 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 |---|---|---|
 | `CADPMTO` | Picture Mode stays open 30 s after the last input (legacy: `firmware/om5ii/pm_timeout.py`). `[CADPMTO] timeout = 0..32` s | `ui_timeout` (patch 0001) |
 | `CADCOLOR` | the colour engine over CREATPRF's Color Profiles: Hue and Lightness of the 12 colours (legacy `hsl.s` `builder_hook`), Color Mix (legacy `mix.s`), shadow / midtone / highlight tints, Tone Balance, Blacks and Whites (legacy `st_tint`, over the camera's gamma). `[CADCOLOR] cpN_hue`, `cpN_light` (12), `cpN_mix` (6), `cpN_tints` (colour, strength × 3), `cpN_balance`, `cpN_blacks`, `cpN_whites`, `scope`. Owns the ISP service (excludes FILMLOOK) | ISP service; sector shifts (0002); camera gamma (0003); matrix and gamma parts |
+| `CADKEYT` (test only, `cards/keys.ini`) | none: checks patches 0004 and 0005 in OM-Emu. Takes OK on the Picture Mode screen (the screen stays open) and writes Color Profile 1's Yellow saturation 3, Contrast −1, Highlights 2 during it. Never on a camera card | key event (0004); `prof_write` (0005) |
 | `CREATPRF` (upstream, unchanged, `UPSTREAM_MODULES`) | Color Profile 1..3 and Monochrome Profile 1..3 as picture modes, their saturations, tone, sharpness, contrast, filters | profile service |
 
 ## Build and check
