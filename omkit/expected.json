@@ -10,36 +10,41 @@
     "0007-feat-ui-Visits-over-a-screen-API-27.patch",
     "0008-feat-ui-A-module-s-drawing-on-the-picture-mode-strip.patch",
     "0009-feat-profiles-Stills-sharpness-below-the-camera-s-ra.patch",
-    "0010-feat-ui-A-module-s-drawing-on-the-whole-screen-API-3.patch"
+    "0010-feat-ui-A-module-s-drawing-on-the-whole-screen-API-3.patch",
+    "0011-feat-profiles-Live-ND32-ND64-in-place-of-ND16-API-31.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "2d95f78a93a2c697f030374d53dd12cf65e01e44d2f8b7156045e3d18d56e274",
-      "size": 135680
+      "sha256": "c0e2eb867210b6091b987d216741036dfecfb54622a7dbfcdba750824d3be860",
+      "size": 136384
     },
     "CADCOLOR.OMM": {
-      "sha256": "1e9bffa5f9b6c1c0401b0b9f54ae8a385ba9ce7f6719d301634da298cae1ea43",
+      "sha256": "07d04963a37616073bbe816fea2e427366c10027ed11978a8ba796d98aec99d1",
       "size": 32192
     },
     "CADDRAWT.OMM": {
-      "sha256": "d735c7b1f7adb0edabd4cd0365aa5b36535e6486f8b6cec9df055fef12c3a2e7",
+      "sha256": "a07258bf781744d788892d1eef615b57d4b837bf53dc81efa0d0088bcb058aa5",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "4f58a8b8e0e1ee2f8f0ad9145bcdeb3816c5e03a71cf4a22baf1fce04cab3f0f",
+      "sha256": "3e87a925fcad2f5207dbb56f933440e22c713abb0d93d312d25e3a4cf458fb3a",
       "size": 1224
     },
+    "CADND.OMM": {
+      "sha256": "7a0b53ba0ba86bcebc828807d4597ba87235bdf21ea956fa4a3e69aa63e66bf6",
+      "size": 884
+    },
     "CADPMTO.OMM": {
-      "sha256": "51fa1f6b6016fad2c6ec980a79f520d048e182c9bb3ff84d1baddfd2a30ba9c8",
+      "sha256": "06aa53ae2b2f3ec41e8d7fec71c785679af72e6471f0950723f5cba94efe0292",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "77b89a227c8db24d127e449fcf9ddd79ed4b75caf83f8fa7139da56193ae21cf",
+      "sha256": "d17114cd67192535540810d53ccdde159e4b6189f7764f867ee22c39a201d1b3",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "4e1432685bd278384edc21ec4f394da6aae3682ab832107ce6ee49e907add765",
+      "sha256": "cf8dbdf3dda75680db97aa06ac88a57b2442b39a39045a4037c80a652dfd4816",
       "size": 71004
     }
   }
