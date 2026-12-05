@@ -63,7 +63,9 @@ CASES = {
 }
 # Color Profile 1's Yellow saturation, Contrast, Highlights at the end: CADKEYT writes 3, -1, 2 during its OK (patch 0005)
 CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2',
-                'omkit-cadcolor-looks': 'CELLS 928=1 940=3 952=0 908=-1 909=2 910=0 976=-4 979=2 982=0'}
+                'omkit-cadcolor-looks': 'CELLS 928=1 940=3 952=0 908=-1 909=2 910=0 976=-4 979=2 982=0',
+                'stock-wb': 'CELLS 1578=0 1632=5400 1592=0 1605=0 1580=0 1593=0',
+                'omkit-cadwb-wb': 'CELLS 1578=0 1632=5400 1592=-3 1605=2 1580=0 1593=0'}
 
 
 def main():

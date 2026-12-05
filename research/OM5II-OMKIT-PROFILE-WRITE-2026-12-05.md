@@ -1,9 +1,10 @@
-# Gap G1: writing a Color Profile's values on OMKit (roadmap phases 3, 5, 6; design, not built)
+# Gap G1: writing a Color Profile's values on OMKit (roadmap phases 3, 5, 6; built in OM-Emu: patches 0005, 0006)
 
 Draft, 2026-12-05. G1 is the "profile value write" gap of
 [the shelf services draft](OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md): applying a look (or the shelf's recipe) to a Color
-Profile, and per-profile white balance, both need values written into the camera's settings. Nothing here is built
-or tested. Evidence labels as in the spike: **code**, **static**, **camera (legacy)** (the owner's reports on legacy
+Profile, and per-profile white balance, both need values written into the camera's settings. Built since: the write
+on OK / INFO (patch 0005, CADCOLOR's looks) and the per-profile white balance (patch 0006, CADWB), in OM-Emu and host
+tests only; nothing here is camera-tested. Evidence labels as in the spike: **code**, **static**, **camera (legacy)** (the owner's reports on legacy
 releases), **camera (OMKit)**, **inference**.
 
 ## 1. What has to be written
@@ -64,10 +65,17 @@ Same shape as the ISP service: a module publishes data to core; the driver appli
      press (a second trigger point, same rules);
    - the film look service's commit is a UI write: performed there, as in 3.
    A request with no following user action is not performed (inference: acceptable, and the safe default).
-5. **Per-profile white balance** (phase 5) is the same mechanism triggered by the 111 write that chooses a profile
-   (`drv_ui_write_fix` sees it): the profile's WB recipe is written in that write. Open: whether WB mode and shift
-   written inside a 111 write leave the live view's WB consistent (legacy `wb.s` kept a per-profile WB record and
-   restored it; static work needed before building).
+5. **Per-profile white balance** (phase 5; **built 2026-12-05 as patch 0006 and CADWB, OM-Emu and host only**). The
+   111 write that changes the profile is noted in `drv_ui_write_fix` (GUI task, CPU 0) and dispatched as
+   `OMK_EV_PROF_CHANGE` from `drv_ui_after_write`, after the firmware's setter returned and the picture mode was
+   rebuilt: the place legacy `wb.s` wrote its WB recall (after the stock 111 commit, through `0x60855cdc`, a0 1;
+   static). During it `prof_write` takes the WB mode 1578, Kelvin 1632 and shifts 1580..1605 with the stock
+   descriptors' values (13 modes; 56 Kelvin steps 2000..14000; -7..7), and `prof_read` reads them through the getter
+   `0x602d000d` (the raw reader gives 0 for the shifts; the legacy WB note). The shift of WB mode m is at 1580 + k /
+   1593 + k, k the place of m in the firmware's table `0x6123536c` (static). CADWB keeps one record per Color and
+   Monochrome Profile and one for the rest. OM-Emu: stepping onto Color Profile 1 wrote its INI white balance (mode 9
+   shifts -3 / +2 read back), stepping back to a stock mode put Auto / 5400 K back. Open: whether the live view's WB
+   follows such a write on the camera (the legacy line's `wb.s` was emulator-only too).
 6. **Return to stock.** The written values are ordinary stock values in stock cells: the camera without OMKit reads
    them as a Color Profile the user edited. Nothing outside the cells' ranges can be written (core's checks).
 
@@ -99,4 +107,5 @@ apply anything. B is a fallback if a write inside the UI write proves unsafe on 
    (legacy kept it in otherwise unused cells 916–919, 924–927, 972–975; under model A that would be a further write).
 2. Whether the stock setter accepts a burst of 20 writes inside one UI write without redrawing per write (static, or
    emulator timing).
-3. WB per profile: see 3.5.
+3. WB per profile: built (3.5); camera behaviour open.
+4. The WB mode numbers' names (1578: 0 is Auto; the others not mapped), for a readable INI and the shelf.

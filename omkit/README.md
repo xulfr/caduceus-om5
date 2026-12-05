@@ -65,7 +65,7 @@ After changing a patch or a module, run `build.py --write-expected` and commit t
 ## Results (2026-12-05, OM-Emu and host only)
 
 Hashes: see `expected.json` (reproduced by `build.py --check`). OMKit host tests with the queue: release 37 ok, debug
-65 ok; module tests `cadcolor: colmap`, `cadcolor: looks` ok. OMKit's loader image reproduces OMKit's recorded main
+65 ok; module tests `cadcolor: colmap`, `cadcolor: looks`, `cadwb: wbrec` ok. OMKit's loader image reproduces OMKit's recorded main
 payload `7fd53be3…`.
 
 | Case | Keys | Picture Mode states | Timer | Cells read back at the end |
@@ -77,6 +77,8 @@ payload `7fd53be3…`.
 | `stock-keys` | open, OK, MENU | open / closed / menu (`0xb02`) | 8000 ms | 928, 908, 976 = 0, 0, 0 |
 | `omkit-cadkeyt-keys` (CADKEYT takes OK, writes 3 cells) | same | open / **open** / menu | 8000 ms | **3, −1, 2** |
 | `omkit-cadcolor-looks` (CREATPRF + CADCOLOR with LOOKS.BIN) | open, then right + INFO × 12 | open | 8000 ms | CP1: **1, −1, −4** (look 1); CP2: **3, 2, 2** (look 2); CP3: 0, 0, 0 (look 3 has none there) |
+| `stock-wb` | open, right × 9, left × 2 | open | 8000 ms | WB 1578, 1632, 1592, 1605, 1580, 1593 (getter) = 0, 5400, 0, 0, 0, 0 |
+| `omkit-cadwb-wb` (CREATPRF + CADWB, `cp1 = 9,5400,-3,2`) | same: onto CP1, CP2, back to CP1, back to a stock mode | open | 8000 ms | 0, 5400, **−3, 2**, 0, 0: CP1's WB was written (mode 9's shifts), the stock modes' put back (Auto) |
 
 The key numbers of patch 0004 were traced on stock at the screen's action (`0x60ed5c18`); Ghidra finds no branch into
 its five displaced bytes, only the state table's pointer at `0x61234410`. OM-Emu's core task does no module work after
