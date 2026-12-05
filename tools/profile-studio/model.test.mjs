@@ -40,3 +40,17 @@ test('card removal returns to the last stock mode even after custom application'
   const {lib,r}=await fixture();lib.apply('art/instant-film');await lib.save(r);lib.apply(r.id);
   await lib.mount(null);assert.equal(lib.active,'art/instant-film');
 });
+
+import {cameraBank} from './camera-bank.mjs';
+import {createRequire} from 'node:module';
+const {looksBin}=createRequire(import.meta.url)('../../looklab/app.js');
+test('camera export matches the LookLab wire format and rejects unsupported recipes',async()=>{
+  const {r}=await fixture();
+  Object.assign(r.adjustments,{wb:[-2,5],contrast:-2,highlights:7,shadows:-7});
+  r.adjustments.hue[3]=-6;r.adjustments.light[11]=4;r.adjustments.sat[1]=5;
+  assert.deepEqual(cameraBank([r]),looksBin([{...r.adjustments,name:r.name}]));
+  assert.throws(()=>cameraBank([r,r]),/unique/);
+  assert.throws(()=>cameraBank([{...r,name:'Long camera name'}]),/ASCII/);
+  assert.throws(()=>cameraBank([{...r,base:'stock/vivid',adjustments:{}}]),/base/);
+  assert.throws(()=>cameraBank(Array(11).fill(r)),/1–10/);
+});

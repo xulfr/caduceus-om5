@@ -1,0 +1,125 @@
+/* Drive the camera module with the same key events the strip delivers. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../shelf_state.c"
+#include "../shelf_panel.c"
+#include "../shelf_list.c"
+#include "../shelfui.c"
+#include "../shelf_editor.c"
+#include "../editui.c"
+#include "../fullscreen.c"
+#undef PAPER
+#define label studio_label
+#include "../studioui.c"
+#undef label
+#define le32 read_little32
+#include "../looks.c"
+#include "../colmap.c"
+#include "../studioarchive.c"
+#define shelf_draw draw_visit
+#include "../cadcolor.c"
+#undef shelf_draw
+#include "cani_check.h"
+#include "looks_fixture.h"
+
+struct omk_file { u8 data[4096]; u32 len, pos; };
+static struct omk_file files[3];
+static int busy, writes;
+static s16 last_sat;
+static u32 generation;
+static void (*queued)(void *);
+static void *argument;
+static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
+{
+    (void)m;
+    const char *names[]={"STUDIO.BIN","STUDYA.DAT","STUDYB.DAT"};
+    for(int i=0;i<3;i++)if(!strcmp(names[i],name)){
+        omk_file *f=files+i;
+        if(*mode=='r' && !f->len)return NULL;
+        if(*mode=='w')f->len=0;
+        f->pos=0;return f;
+    }
+    return NULL;
+}
+static u32 read_file(omk_file *f,void *out,u32 n){
+    if(n>f->len-f->pos)n=f->len-f->pos;
+    memcpy(out,f->data+f->pos,n);f->pos+=n;return n;
+}
+static u32 write_file(omk_file *f,const void *in,u32 n){
+    if(n>sizeof(f->data)-f->pos)return 0;
+    memcpy(f->data+f->pos,in,n);f->pos+=n;f->len=f->pos;return n;
+}
+static void close_file(omk_file *f){(void)f;}
+static int card(void){return busy;}
+static void *reserve(omk_mod *m,u32 n){(void)m;return calloc(1,n);}
+static void release(omk_mod *m,void *p){(void)m;free(p);}
+static int config(omk_mod *m,const char *key,int def){(void)m;(void)key;return def;}
+static void logger(omk_mod *m,int level,const char *fmt,...){(void)m;(void)level;(void)fmt;}
+static u32 profile(void){return OMK_PROF_COLOR(1);}
+static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
+    (void)m;(void)end;(void)ctx;CHECK(screen==OMK_UI_PICTMODE);return ++generation;
+}
+static u32 now(omk_mod *m){(void)m;return generation;}
+static int end_visit(omk_mod *m,u32 g){(void)m;CHECK(g==generation);return 0;}
+static int draw(omk_mod *m,u32 g,const void *data,u32 n){
+    (void)m;CHECK(g==generation && !cani(data,n) && rd16((const u8 *)data+4)==720);
+    if(n>max_bytes)max_bytes=n;
+    u32 records=rd16((const u8 *)data+8);
+    if(records>max_records)max_records=records;
+    return 0;
+}
+static int defer_job(omk_mod *m,void (*fn)(void *),void *arg){
+    (void)m;CHECK(!queued);queued=fn;argument=arg;return 0;
+}
+static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
+static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
+    (void)m;CHECK(n==1 && c[0]==1578);v[0]=18;return 0;
+}
+static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
+    (void)m;CHECK(n==19 && c[0]==928 && c[17]==1581 && c[18]==1594);
+    last_sat=v[0];writes++;return 0;
+}
+static int press(u32 key,int steps){
+    omk_ev_pm_key d={0};d.key=key;d.steps=steps;d.item=OMK_PM_ITEM_STRIP;
+    return shelf_keys(&d);
+}
+static void snapshot(const char *name){
+    const char *dir=getenv("STUDIO_FRAME_DIR");if(!dir)return;
+    char path[512];snprintf(path,sizeof(path),"%s/%s.bin",dir,name);
+    FILE *f=fopen(path,"wb");CHECK(f);if(f){fwrite(frame,1,64+rd32(frame+12),f);fclose(f);}
+}
+int main(void){
+    omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
+        .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
+        .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
+        .ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells};
+    api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
+    load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
+    CHECK(press(OMK_KEY_INFO,0));snapshot("library");
+    CHECK(press(OMK_KEY_UP,0));flush_job();press(OMK_KEY_OK_UP,0);CHECK(library.stars==1);
+    press(OMK_KEY_INFO,0);snapshot("hue");
+    for(int i=0;i<ST_TOOLS;i++){
+        CHECK(style.tool==i);if(i==ST_TONE)snapshot("tone");
+        press(OMK_KEY_DOWN,0);
+    }
+    for(int i=0;i<ST_SAT;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_DIAL_FRONT,-3);int expected=style.draft.sat[0];
+    CHECK(expected==looks[0].sat[0]-3);
+    press(OMK_KEY_OK,0);snapshot("name");press(OMK_KEY_OK_UP,0);
+    busy=1;press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_NAME && !library.count && !writes);
+    busy=0;press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(nlooks==5 && view.cursor==4 && library.count==1 && !writes);
+    struct studio_archive restored;
+    CHECK(studio_read(api,NULL,library.bank,&restored) && restored.count==1);
+    CHECK(!strcmp(restored.copies[0].look.name,"Study 01"));
+    press(OMK_KEY_OK,0);CHECK(writes==1 && !visit && last_sat==expected);
+    press(OMK_KEY_INFO,0);CHECK(view.cursor==4);
+    press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY && writes==1);
+    press(OMK_KEY_MENU,0);CHECK(!visit && writes==1);
+    files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);
+    free(frame);free(looks);
+    if(failed)return 1;
+    puts("ok");return 0;
+}
