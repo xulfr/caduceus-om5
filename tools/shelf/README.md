@@ -12,6 +12,8 @@ The large title and centre cassette always describe the browsing selection. The 
 
 The full layout moves the jackets over 145 ms. OK, MENU and shutter act immediately during travel. Reduced-motion mode and the compact layout change selection in one frame. A monochrome library can reuse these silhouettes, numerals, and text states with silver jackets and a different slot title. OM5F v1 carries no colour/mono family field.
 
+Open with `?retry` (or `?panel&retry`) to simulate the first OK being rejected. The highlighted look stays in place. Press OK again to apply or MENU to leave. Hiding the browser tab releases the shelf and discards its selection.
+
 ## Profile editors
 
 Build the adjustable nine-panel proof sheet with the same toolchain:

@@ -41,7 +41,8 @@ def main():
         folder = Path(tmp)
         (folder / 'fixture.h').write_text(fixture(BANK.read_bytes()))
         binary = folder / 'shelf.wasm'
-        exports = ('paint', 'input', 'active_name', 'selected_name', 'picture_mode', 'screen')
+        exports = ('paint', 'input', 'active_name', 'selected_name', 'picture_mode', 'screen',
+                   'visit_token', 'leave', 'fail_next_apply', 'apply_failed')
         sources = [HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c']
         includes = ['-include', HERE / 'imports.h']
         template = 'preview.html'

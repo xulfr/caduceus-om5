@@ -41,6 +41,7 @@ const env={
 };
 const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
 camera=(await WebAssembly.instantiate(bytes,{env})).instance.exports;
+if(new URLSearchParams(location.search).has('retry'))camera.fail_next_apply();
 const modes=['Natural','Colour Profile 1','Colour Profile 2','Colour Profile 3','Art Filter'];
 function render(direction=0, progress=100){
   const screen=camera.screen(), mode=camera.picture_mode(), active=string(camera.active_name());
@@ -55,9 +56,9 @@ function render(direction=0, progress=100){
       type(28,65,28,470,0,0,0xf1ebdd,modes[mode]);
       ctx.save();ctx.translate(420,112);
     }
-    camera.paint(compact?1:0, direction, progress);
+    camera.paint(camera.visit_token(), compact?1:0, direction, progress);
     if(compact)ctx.restore();
-    status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active;
+    status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active+(camera.apply_failed()?'. Could not apply. Press OK to retry.':'');
     return;
   }
   box(0,0,720,480,0,0x181c19);
@@ -72,19 +73,28 @@ let animation=0;
 function input(key){
   cancelAnimationFrame(animation);
   const turning=camera.screen()===1 && key<2;
-  camera.input(key);
+  const visit=camera.visit_token();
+  camera.input(visit,key);
   if(!turning || compact || matchMedia('(prefers-reduced-motion: reduce)').matches){
     render();
     return;
   }
   const direction=key===1?1:-1, start=performance.now();
   function frame(now){
+    if(camera.visit_token()!==visit)return;
     const t=Math.min(1,(now-start)/145);
     render(direction,Math.round(100*(1-(1-t)**3)));
     if(t<1)animation=requestAnimationFrame(frame);
   }
   frame(start);
 }
+function relinquish(){
+  cancelAnimationFrame(animation);
+  camera.leave(camera.visit_token());
+  render();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)relinquish()});
+window.addEventListener('pagehide',relinquish);
 for(const b of controls)b.onclick=()=>input(Number(b.dataset.key));
 const keys={ArrowLeft:0,ArrowRight:1,Enter:2,Escape:3,' ':4,i:5,I:5};
 document.addEventListener('keydown',e=>{

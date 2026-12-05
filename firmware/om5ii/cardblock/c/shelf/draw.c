@@ -183,7 +183,9 @@ void shelf_draw(void *ctx, const struct shelf *s, const struct shelf_look *looks
     for (int i=0; i<s->count; i++)
         shelf_box(ctx,mark_x+i*13,302,8,3,1,i==s->cursor ? AMBER : 0x51564e);
     shelf_type(ctx,360,358,46,646,TITLE,1,PAPER,looks[s->cursor].name);
-    if (s->applied == s->cursor) {
+    if (s->apply_failed) {
+        shelf_type(ctx,360,389,18,480,LABEL,1,AMBER,"Could not apply this look");
+    } else if (s->applied == s->cursor) {
         shelf_type(ctx,360,389,18,480,LABEL,1,AMBER,"Applied to this profile");
     } else {
         shelf_type(ctx,292,389,17,120,LABEL,1,SILVER,"Currently applied");
@@ -195,7 +197,7 @@ void shelf_draw(void *ctx, const struct shelf *s, const struct shelf_look *looks
     shelf_type(ctx,78,455,18,96,LABEL,0,PAPER,"Browse");
     shelf_box(ctx,181,434,43,29,6,AMBER);
     shelf_type(ctx,203,454,16,37,SERIAL,1,INK,"OK");
-    shelf_type(ctx,235,455,18,105,LABEL,0,PAPER,"Apply");
+    shelf_type(ctx,235,455,18,105,LABEL,0,PAPER,s->apply_failed ? "Retry" : "Apply");
     shelf_box(ctx,337,434,56,29,6,0x333a32);
     shelf_type(ctx,365,454,15,48,SERIAL,1,PAPER,"MENU");
     shelf_type(ctx,404,455,18,110,LABEL,0,PAPER,"Back");
@@ -223,13 +225,15 @@ void shelf_draw_panel(void *ctx, const struct shelf *s, const struct shelf_look 
     cassette(ctx,96,27,52,0,&looks[s->cursor],s->cursor);
     shelf_box(ctx,8,126,240,1,0,0x444a40);
     shelf_type(ctx,128,149,22,235,TITLE,1,PAPER,looks[s->cursor].name);
-    if (s->applied == s->cursor)
+    if (s->apply_failed)
+        shelf_type(ctx,128,166,12,236,LABEL,1,AMBER,"Could not apply this look");
+    else if (s->applied == s->cursor)
         shelf_type(ctx,128,166,12,236,LABEL,1,AMBER,"Applied to this profile");
     else {
         shelf_type(ctx,49,166,12,59,LABEL,0,SILVER,"Applied");
         shelf_type(ctx,103,166,12,144,LABEL,0,PAPER,applied_name);
     }
     shelf_type(ctx,12,189,12,84,LABEL,0,PAPER,"Dial  Browse");
-    shelf_type(ctx,101,189,12,75,LABEL,0,AMBER,"OK  Apply");
+    shelf_type(ctx,101,189,12,75,LABEL,0,AMBER,s->apply_failed ? "OK  Retry" : "OK  Apply");
     shelf_type(ctx,176,189,12,72,LABEL,0,PAPER,"MENU  Back");
 }
