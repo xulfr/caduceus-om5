@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus · Colour profile shelf</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#090c0a;color:#f5eedf;font:16px system-ui,sans-serif}
+main{width:min(100%,760px);padding:16px}canvas{display:block;width:100%;height:auto;border-radius:7px;background:#191e19}
+nav{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:16px}button{color:#f4eddd;background:#232923;border:1px solid #495246;border-radius:8px;font:inherit;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:3px solid #efbe74;outline-offset:2px}button:disabled{color:#899085;background:#151815;border-color:#31372f;cursor:default}button:active:enabled{background:#534932}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+<main><canvas width="720" height="480" aria-label="Camera screen"></canvas>
+<p id="status" class="sr" role="status"></p>
+<nav aria-label="Camera controls">
+<button data-key="0" aria-label="Dial left">◀</button><button data-key="1" aria-label="Dial right">▶</button>
+<button data-key="5">INFO</button><button data-key="2">OK</button><button data-key="3">MENU</button><button data-key="4">Half-press</button>
+</nav></main>
+<script type="module">
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const controls=[...document.querySelectorAll('button')];
+const status=document.getElementById('status');
+let camera;
+const textDecoder=new TextDecoder();
+function string(p){
+  const bytes=new Uint8Array(camera.memory.buffer);
+  return textDecoder.decode(bytes.subarray(p,bytes.indexOf(0,p)));
+}
+const rgb=n=>'#'+(n>>>0).toString(16).padStart(6,'0');
+function box(x,y,w,h,r,c){ctx.fillStyle=rgb(c);ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function type(x,y,size,width,font,center,c,label){
+  const family=['system-ui, sans-serif','Georgia, serif','monospace'][font];
+  ctx.font=(font===1?'bold ':font===2?'600 ':'500 ')+size+'px '+family;
+  ctx.textAlign=center?'center':'left';ctx.fillStyle=rgb(c);ctx.fillText(label,x,y,width);
+}
+const env={
+  shelf_box:box,
+  shelf_fade(x,y,w,h,a,b){const g=ctx.createLinearGradient(x,y,x+w,y);g.addColorStop(0,rgb(a));g.addColorStop(1,rgb(b));ctx.fillStyle=g;ctx.fillRect(x,y,w,h)},
+  shelf_oval(x,y,w,h,c){ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,2*Math.PI);ctx.fillStyle=rgb(c);ctx.fill()},
+  shelf_type(x,y,size,width,font,center,c,p){type(x,y,size,width,font,center,c,string(p))}
+};
+const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
+camera=(await WebAssembly.instantiate(bytes,{env})).instance.exports;
+const modes=['Natural','Colour Profile 1','Colour Profile 2','Colour Profile 3','Art Filter'];
+function render(){
+  const screen=camera.screen(), mode=camera.picture_mode(), active=string(camera.active_name());
+  const supported=mode>=1&&mode<=3;
+  for(const b of controls){
+    const k=Number(b.dataset.key);
+    b.disabled=screen===2?k!==3:screen===1?k===5:k===2||k===3||(k===5&&!supported)||(k===0&&mode===0)||(k===1&&mode===4);
+  }
+  if(screen===1){
+    camera.paint();status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active;
+    return;
+  }
+  box(0,0,720,480,0,0x181c19);
+  type(32,48,20,520,2,0,0xc4c8bb,screen===2?'SHOOTING':'PICTURE MODE');
+  type(32,221,52,650,1,0,0xf6efdf,modes[mode]);
+  if(supported)type(34,266,23,640,0,0,0xc6cbbc,'Applied look   /   '+active);
+  const hint=screen===2?'MENU   Picture Mode':supported?'INFO   Browse looks':'◀  ▶   Picture Mode';
+  type(34,432,21,650,2,0,0xedbe76,hint);
+  status.textContent=modes[mode]+'. '+hint+'. Applied: '+active;
+}
+function input(key){camera.input(key);render()}
+for(const b of controls)b.onclick=()=>input(Number(b.dataset.key));
+const keys={ArrowLeft:0,ArrowRight:1,Enter:2,Escape:3,' ':4,i:5,I:5};
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||!(e.key in keys))return;
+  if((e.key==='Enter'||e.key===' ')&&document.activeElement.tagName==='BUTTON')return;
+  e.preventDefault();
+  if(!e.repeat||keys[e.key]<2)input(keys[e.key]);
+});
+render();
+</script>
+</html>
