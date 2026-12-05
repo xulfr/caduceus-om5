@@ -1,0 +1,33 @@
+/* CADCOLOR's arithmetic, without the API: settings text to steps, steps to the parts of an ISPB block. Plain C, also built
+ * on the host (tests/test_colmap.c, run by omkit/build.py --test). */
+#ifndef COLMAP_H
+#define COLMAP_H
+
+#include "omk_types.h"
+
+#define COL_COLOURS 12                      /* the Color Profile's colour sectors, in the camera's editor order */
+#define COL_MIX 6                           /* Color Mix: hue and strength of red, green, blue */
+#define COL_STEP_MAX 7                      /* every step -7..7; the legacy editors wrote -5..5 (HSL) and -7..7 (mix) */
+
+/* "a,b,c,..." -> n steps. Missing values are 0; more than n values, a value out of -7..7 or not a number makes the whole
+ * text bad. 0 - good, -1 - bad (out is then all 0) */
+int col_parse(const char *text, signed char *out, u32 n);
+
+/* 1 when any of the n steps is not 0 */
+int col_any(const signed char *v, u32 n);
+
+/* Into an ISPB (OMK_ISPB_SIZE bytes, zeroed by the caller; the first call also writes the layout): */
+/* the sector shifts part (OMK_ISPB_P_SHIFTS): each record's hue shift and luma addition from the legacy tables
+ * (firmware/om5ii/hsl.s hue_lut, light_lut), record r taking colour 2 * (r % 6) + r / 6 as the camera's builder lays them */
+void col_put_hsl(u8 *block, const signed char hue[COL_COLOURS], const signed char light[COL_COLOURS]);
+/* the matrix part (OMK_ISPB_P_MATRIX): the legacy Color Mix (firmware/om5ii/cardblock/mix.s, tests/colour_mix.py), its
+ * Q8 matrix halved to OMKit's Q7; every row sums to 128 */
+void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
+
+/* The field values themselves, for the log and the tests */
+s16 col_hue_field(int step);
+s16 col_light_field(int step);
+u32 col_record_colour(u32 r);
+void col_mix_matrix(const signed char mix[COL_MIX], s16 f[9]);     /* Q7, f[3 * row + column] */
+
+#endif

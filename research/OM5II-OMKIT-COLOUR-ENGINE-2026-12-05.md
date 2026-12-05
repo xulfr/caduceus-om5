@@ -62,7 +62,7 @@ within the s16 field (inference: the legacy values ran on the camera from alpha1
 - **API:** 22 (`OMK_API_VERSION`), so a module can refuse an older core that would ignore the bit.
 - Host-tested arithmetic in a platform header (as the screen timeout's `uitime.h`).
 
-## 4. Module: CADHSL
+## 4. Module: CADCOLOR (first written as CADHSL)
 
 - Takes the ISP service (scope live view and stills); CREATPRF keeps the profile service, from upstream, unchanged.
 - Follows the active profile with `prof_get` on a short timer (only the profile owner gets change calls).

@@ -30,6 +30,8 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 | Module | Caduceus feature | Uses |
 |---|---|---|
 | `CADPMTO` | Picture Mode stays open 30 s after the last input (legacy: `firmware/om5ii/pm_timeout.py`). `[CADPMTO] timeout = 0..32` s | `ui_timeout` (patch 0001) |
+| `CADCOLOR` | the colour engine over CREATPRF's Color Profiles: Hue and Lightness of the 12 colours (legacy `hsl.s` `builder_hook`) and Color Mix (legacy `mix.s`). `[CADCOLOR] cpN_hue`, `cpN_light` (12 steps), `cpN_mix` (6 steps), `scope`. Owns the ISP service (excludes FILMLOOK) | ISP service; sector shifts (patch 0002); matrix part |
+| `CREATPRF` (upstream, unchanged, `UPSTREAM_MODULES`) | Color Profile 1..3 and Monochrome Profile 1..3 as picture modes, their saturations, tone, sharpness, contrast, filters | profile service |
 
 ## Build and check
 
