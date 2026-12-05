@@ -1,5 +1,8 @@
 # Caduceus v0.4.0-dev2: the loader's lock fix (NOT a release, NOT camera-tested)
 
+**Superseded by [v0.4.0-dev3](../v0.4.0-dev3/README.md) before it was flashed** (dev3 also reads the table through the
+cached view). Kept for the record; flash dev3 instead.
+
 For the OM-5 Mark II (E148), stock firmware 1.1. A development candidate for the owner's camera checks. It has been
 checked only in OM-Emu. **A new base package (reflash).** The base id is unchanged (`0xc2b2e682`), so dev1's card files
 work with this base and these card files work with dev1's base.

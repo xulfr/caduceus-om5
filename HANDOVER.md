@@ -29,7 +29,7 @@ camera fault and its fix: [research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md](r
    unaffected: the loader does nothing while `DCOLYMP/E1489999.BIN` is on the card.
 3. Run-time image writes are approved: once per power-on, through the uncached alias, after every stock byte is
    checked.
-4. (2026-12-04) The lock fix (the diagnosis note's steps 1–3) is approved and built as dev2.
+4. (2026-12-04) The lock fix (the diagnosis note's steps 1–3) is approved; built as dev2, then dev3.
 
 **v0.4.0-dev1** (merged to main in #23; [README](releases/v0.4.0-dev1/README.md)): the loader, card format 2, the card
 file, the stage files, the diagnostic files and the probe base. On the camera the base without a card file and
@@ -39,36 +39,42 @@ file, the stage files, the diagnostic files and the probe base. On the camera th
 - **The probe base** (`firmware/om5ii-probe`, `LD_PROBE`, base id `0x50524f42`) timed it. It refuses ordinary card
   files. Its hashes were re-recorded with the loader change.
 
-**Dev candidate `releases/v0.4.0-dev2`** ([README](releases/v0.4.0-dev2/README.md)): a reflash, not camera-tested.
-- Package `da1dcb40…6217`, full card `0e184cb8…0c65`. The base id is unchanged (`0xc2b2e682`), so dev1's and dev2's
-  card files are interchangeable.
-- `loader.s`: before the lock, `ld_sites` copies the hook sites to cached memory at `0x63700000` (an 8 KiB hashed
-  line map and a site list). Under the lock, `ld_busy` reads only that copy. Every install stores its lock time at
-  `0xa377ff20..2b`. At most 512 hooks (step 10; `patch.py` and `card2` refuse them too).
+**Dev candidate `releases/v0.4.0-dev3`** ([README](releases/v0.4.0-dev3/README.md)): a reflash, not camera-tested.
+It supersedes dev2 (same fix without the cached table reads), which was never flashed.
+- Package `b8a3ea88…a7e2`, full card `2cad25b1…8c7f`. The base id is unchanged (`0xc2b2e682`), so dev1's, dev2's
+  and dev3's card files are interchangeable.
+- `loader.s`:
+  - Before the lock, `ld_sites` copies the hook sites to cached memory at `0x63700000` (an 8 KiB hashed line map and
+    a site list). Under the lock, `ld_busy` reads only that copy.
+  - After the CRC check, `f_dcache_inv` drops the header and table lines. From then on the table is read through the
+    cached view. Under the lock, the only uncached accesses left are the image's: 680 recheck reads and 680 stores
+    for the full card.
+  - Every install stores its lock time at `0xa377ff20..2b`. At most 512 hooks (step 10; `patch.py` and `card2`
+    refuse them too).
 - New camera files: `diag2w` (2k's entry) and `diag2x` (all 70 entries written back unchanged). Both log the lock
   time to `OM5MOD/PROBE.TXT` with the probe's body.
 - `tools/mkrelease.py`: the same base id with another package is now a new base release, because the id leaves out
   the loader. A card-only release still needs the exact package.
-- Still under the lock: `ld_check` and `ld_write`, which read the table uncached (about 3,000 reads for the full
-  card). `diag2x` measures that.
 
-**Validation of dev2 (OM-Emu only, 2026-12-04, strict build `generated/b4`):**
+**Validation of dev3 (OM-Emu only, 2026-12-04, strict build `generated/b5`):**
 
-- The static rules pass, and `check_card` accepts every dev2 file. The strict build reproduces the package.
+- The static rules pass, and `check_card` accepts every dev3 file.
 - `run_loader`: 15 of 15 (dev1's 13, `many-hooks` and `too-many-hooks`).
 - `run_boot_arm`: 26 of 26 (with `diag2w` / `diag2x`). `run_boot_arm --probe` on the probe build: 5 of 5.
 - `check.py full` passed: 78 tests, 4 skipped; the strict build; `run_emulator` 20 of 20; the audit. Its fresh build
-  reproduces `da1dcb40…6217`.
-- Every dedicated runner on the packaged build passes: `run_gpu_wheel` 65/65, page graphics 26, WB row 12, changed
-  marks 7, and the rest. `run_ui_activity` fails only its old `idle` case. (dev1's handover said 66 for the GPU
-  wheel; the runner is unchanged, and dev14 had 65.) Logs: `generated/runners/`, `generated/check-logs/`.
+  reproduces `b8a3ea88…a7e2`.
+- Every dedicated runner on the packaged build passes: `run_gpu_wheel` 65/65, page graphics 26, and the rest.
+  `run_ui_activity` fails only its old `idle` case. (dev1's handover said 66 for the GPU wheel; the runner is
+  unchanged, and dev14 had 65.) Logs: `generated/runners3/`, `generated/check-logs/`.
+- dev2 (`generated/b4`) passed the same set, and `check.py full` reproduced its package. OM-Emu models no caches, so
+  the cached table reads are camera-only.
 
 **Next:**
 
-1. The owner flashes dev2. Camera order: `diag2w`, then `diag2x`. Send back the `PROBE.TXT` lines. Then `stage2`,
+1. The owner flashes dev3. Camera order: `diag2w`, then `diag2x`. Send back the `PROBE.TXT` lines. Then `stage2`,
    `stage3` and the full card.
-2. If `diag2x`'s lock is in milliseconds, move `ld_check` / `ld_write`'s table reads to a cached copy, or scan
-   under a dispatch-only lock (diagnosis note, step 4). Either needs another base.
+2. If `diag2x`'s lock is in milliseconds, scan under a dispatch-only lock (diagnosis note, step 4), with
+   `f_lock` only for a final check and the stores. That needs another base.
 3. Once the full card behaves like dev14, make an alpha, but only with the owner's approval. Feature work is
    card-file only from then on, unless the settings schema or resources change.
 4. Optionally have a card body log the lock words on every start, so the full card reports them too.

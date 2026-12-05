@@ -1,7 +1,8 @@
 # OM-5 Mark II card-only loader: why the camera hung or restarted (camera diagnosis, 2026-12-03)
 
 Status: diagnosis from camera evidence (owner, 2026-12-03). The fix (steps 1–3 below) is built in
-`releases/v0.4.0-dev2` (2026-12-04, owner-approved), OM-Emu only; not camera-tested.
+`releases/v0.4.0-dev3` (2026-12-04, owner-approved; dev2 was the same without the cached table reads and was
+superseded before it was flashed), OM-Emu only; not camera-tested.
 Branch `claude/busy-ritchie-jfiflk`. Dev candidate `releases/v0.4.0-dev1`; every file and result is in its
 [README](../releases/v0.4.0-dev1/README.md). Design of the loader: [OM5II-CARD-ONLY-LOADER-2026-12-03.md](OM5II-CARD-ONLY-LOADER-2026-12-03.md).
 
@@ -61,7 +62,7 @@ Side observations:
   the 2u/2v ones. The mechanism behind either symptom is not known: possibly another CPU, a watchdog, or a start-up
   task with a deadline. Nothing was recorded in OM's NMI record (2r).
 
-## The fix (steps 1–3 built in v0.4.0-dev2; needs one reflash)
+## The fix (steps 1–3 built in v0.4.0-dev3; needs one reflash)
 
 Keep the locked part to microseconds, as OMKit does:
 
@@ -75,6 +76,20 @@ Keep the locked part to microseconds, as OMKit does:
    (to be found in the firmware: what `f_lock`'s dispatch-off call `0x60031397` does). Then take `f_lock` only for a
    final quick scan, the recheck and the stores.
 
+   **Found (static, E148 1.1 disassembly, 2026-12-04; not run):**
+   - `f_lock` (`0x6006e645`, d0 = level) first turns dispatch off, through `k_dis_dsp` `0x60031397`. It does that only
+     when the kernel is running (`0x8ff006fc` = `0x77777777`), the caller is not a handler, and dispatch is still on.
+     `k_dis_dsp` sets the CPU's dispatch-off byte (`[kcb+0x1c]+2`) and status bit 4.
+   - Then `psw_raise_im` (`0x60054dbf`) sets the PSW interrupt mask to `d0 << 8`, but only when that is below the
+     current mask.
+   - It returns the old PSW, with bit 31 set when this call turned dispatch off.
+   - `f_unlock` (`0x6006e68e`) restores the PSW (`0x60054de0`). When bit 31 is set it turns dispatch back on, through
+     `k_ena_dsp` `0x6003147f`, which also runs any pending dispatch.
+   - So **`f_lock` with d0 = 7 should be the dispatch-only lock**: task switching stops and the interrupt mask is left
+     alone. d0 = 0, as now, masks every maskable interrupt too.
+   - The step-4 scan would run under `f_lock(7)`, then `f_lock(0)` for the final check and the stores. Names are in
+     `tools/ghidra/annotations/`.
+
 **As built (2026-12-04, `loader.s`):**
 
 - `ld_sites` runs once, after the first `ld_check` and before `init`. It fills an 8 KiB byte map at `0x63700000`
@@ -87,10 +102,14 @@ Keep the locked part to microseconds, as OMKit does:
   same limit.
 - Timing: `LD_T0_U` / `LD_T1_U` / `LD_TRY_U` = `0xa377ff20` / `24` / `28`, stored on every install, as the probe
   stored them.
-- `ld_check` and `ld_write` are unchanged and still read the table uncached under the lock. For the full card that is
-  about 1,800 + 1,200 reads and 680 byte stores. The camera files `diag2w` (2k's entry) and `diag2x` (all 70
-  entries, unchanged) log the lock time to `PROBE.TXT`. If `diag2x` reads milliseconds, apply the same cached-copy
-  approach to `ld_check` / `ld_write`'s table reads, or go to step 4.
+- dev3: after the CRC check, `f_dcache_inv` drops this CPU's lines for the header and table (outside the lock).
+  From then on `ld_check`, `ld_sites` and `ld_write` read the table through the cached view (`LD_BUF_C`). dev2 still
+  read it uncached under the lock, about 1,800 + 1,200 reads for the full card. A stale line could only fail the
+  stock-byte check, so nothing would be written (step 10).
+- Under the lock, the uncached accesses left are the image itself: the recheck reads (680 bytes for the full card) and
+  the 680 byte stores.
+- The camera files `diag2w` (2k's entry) and `diag2x` (all 70 entries, unchanged) log the lock time to `PROBE.TXT`.
+  If `diag2x` reads milliseconds, go to step 4.
 
 The base id does not cover the loader code, so every existing card file stays valid. After the loader changes:
 
