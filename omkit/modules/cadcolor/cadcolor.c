@@ -22,10 +22,19 @@
  *                        midtone and highlight tints (strength 0 - none)
  *   cpN_balance          -5..5: the tints' hand-over point
  *   cpN_blacks, cpN_whites  -7..7 steps
- *   scope                both (default), live, stills */
+ *   scope                both (default), live, stills
+ *
+ * Looks (roadmap phase 3; the legacy line's INFO step, films.s fl_delete, until the shelf replaces it): with a valid
+ * LOOKS.BIN (OM5F version 1, docs/FORMATS.md) in OMKIT\CADCOLOR, INFO on the picture mode strip of Color Profile n steps
+ * that profile to the next look (an empty profile n starts on look n). During that press the look's 12 saturations,
+ * Contrast, Sharpness and tone H / M / L are written into the profile (core API 25, prof_write: the camera keeps them,
+ * as an edited profile); its Hue and Lightness replace cpN_hue / cpN_light in CADCOLOR's tables. Which look each
+ * profile holds is kept in the module's store; a look whose name no longer matches the file is dropped at start.
+ * Not applied from a look: Shading (no Color Profile setting) and the WB shift (per-profile WB, roadmap phase 5). */
 #include "omk_api.h"
 #include "omk_ispb.h"
 #include "colmap.h"
+#include "looks.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -44,6 +53,19 @@ static u16 *camera;                         /* the camera's gamma, 3 x 256 */
 static s16 (*deltas)[256];                  /* 3 x 256 */
 static u32 shown = OMK_PROF_NONE;           /* the profile whose tables are in force: the camera's own at start */
 static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma part was built on */
+static int dirty;                           /* the tables of a profile changed: publish again */
+
+/* Looks: the file's, and per profile the look it holds (stored as {index + 1, name}; 0 - none) */
+typedef struct {
+    u8 index;                               /* look + 1; 0 - none */
+    char name[LOOK_NAME];
+} held_t;
+static look_t *looks;
+static int nlooks;
+static held_t held[PROFILES];
+static volatile u8 stepped[PROFILES];       /* the look the last INFO wrote, + 1 (GUI task only), ahead of `held` */
+static omk_store *store;
+static signed char ini_hue[PROFILES][COL_COLOURS], ini_light[PROFILES][COL_COLOURS];
 
 static void read_range(u32 p, const char *what, signed char *out, u32 n, int min, int max)
 {
@@ -112,8 +134,9 @@ static void publish(u32 wanted)
         p = &prof[OMK_PROF_NUM(wanted) - 1];
         gamma = camera_gamma(p);            /* also fills `deltas` and `camera` */
     }
-    if (wanted == shown && gamma == shown_gamma)
+    if (wanted == shown && gamma == shown_gamma && !dirty)
         return;
+    dirty = 0;
     if (!p) {
         rc = api->isp_override(self, 0, 0);
     } else {
@@ -142,6 +165,117 @@ static void publish(u32 wanted)
     shown_gamma = gamma;
 }
 
+/* Profile k's Hue and Lightness: its look's, or the INI's */
+static void use_look(u32 k)
+{
+    const signed char *h = ini_hue[k], *l = ini_light[k];
+    u32 i;
+
+    if (held[k].index && held[k].index <= (u32)nlooks) {
+        h = looks[held[k].index - 1].hue;
+        l = looks[held[k].index - 1].light;
+    }
+    for (i = 0; i < COL_COLOURS; i++) {
+        prof[k].hue[i] = h[i];
+        prof[k].light[i] = l[i];
+    }
+}
+
+static int same_name(const char *a, const char *b)
+{
+    u32 i;
+
+    for (i = 0; i < LOOK_NAME; i++)
+        if (a[i] != b[i])
+            return 0;
+        else if (!a[i])
+            return 1;
+    return 1;
+}
+
+/* Core task, after the INFO press: profile k now holds look index (0-based), already in its cells */
+static void look_done(void *arg)
+{
+    u32 k = (u32)(uptr)arg & 0xff, index = (u32)(uptr)arg >> 8, i;
+
+    held[k].index = (u8)(index + 1);
+    for (i = 0; i < LOOK_NAME; i++)
+        held[k].name[i] = looks[index].name[i];
+    if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
+        api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
+    use_look(k);
+    dirty = 1;
+    api->log(self, OMK_LOG_INFO, "color profile %u: look %u, %s", k + 1, index + 1, looks[index].name);
+    publish(target(api->prof_get()));
+}
+
+/* INFO on the picture mode strip of a Color Profile: its next look, written during this press */
+static void on_key(omk_ev *ev, void *data, void *ctx)
+{
+    omk_ev_pm_key *d = data;
+    u16 cells[LOOK_CELLS];
+    s16 values[LOOK_CELLS];
+    u32 p = api->prof_get(), k, next;
+
+    (void)ctx;
+    if (d->key != OMK_KEY_INFO || d->item != OMK_PM_ITEM_STRIP || p == OMK_PROF_NONE || OMK_PROF_IS_MONO(p) ||
+        OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES) {
+        api->next(ev);
+        return;
+    }
+    k = OMK_PROF_NUM(p) - 1;
+    next = stepped[k] ? stepped[k] : held[k].index;
+    next = next && next <= (u32)nlooks ? next % (u32)nlooks : k % (u32)nlooks;
+    look_cells(&looks[next], k, cells, values);
+    if (api->prof_write(self, cells, values, LOOK_CELLS)) {
+        api->next(ev);                      /* refused (logged by core): INFO as the camera has it */
+        return;
+    }
+    d->leave = 0;                           /* taken: the screen stays */
+    stepped[k] = (u8)(next + 1);
+    if (api->defer(self, look_done, (void *)(uptr)(k | next << 8)))
+        api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
+                 next + 1);
+}
+
+/* LOOKS.BIN from the module folder, and the looks the profiles held */
+static void load_looks(void)
+{
+    omk_file *f;
+    u8 *buf;
+    u32 len, k;
+    held_t h;
+
+    buf = api->alloc(self, LOOK_FILE_MAX + 1);
+    looks = api->alloc(self, LOOK_MAX * sizeof(look_t));
+    if (!buf || !looks)
+        return;
+    f = api->file_open(self, "LOOKS.BIN", "r");
+    if (!f) {
+        api->free(self, buf);
+        return;
+    }
+    len = api->file_read(f, buf, LOOK_FILE_MAX + 1);
+    api->file_close(f);
+    nlooks = looks_parse(buf, len, looks);
+    api->free(self, buf);
+    if (nlooks < 0) {
+        api->log(self, OMK_LOG_WARN, "LOOKS.BIN: not a valid OM5F version 1 file (%u bytes), no looks", len);
+        nlooks = 0;
+        return;
+    }
+    store = api->store_open(self, PROFILES * (8 + 16));
+    for (k = 0; k < PROFILES && store; k++) {
+        if (api->store_get(store, (u16)(k + 1), &h, sizeof(h)) != (int)sizeof(h) || !h.index)
+            continue;
+        if (h.index <= (u32)nlooks && same_name(h.name, looks[h.index - 1].name))
+            held[k] = h;
+        else
+            api->log(self, OMK_LOG_INFO, "color profile %u: its look is no longer in LOOKS.BIN", k + 1);
+    }
+    api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile steps them", nlooks);
+}
+
 static void step(void *ctx)
 {
     (void)ctx;
@@ -156,7 +290,8 @@ int module_init(const omk_api *a, omk_mod *m)
     int rc;
 
     if (a->version < OMK_API_VERSION || a->size < sizeof(*a))
-        return 1;                           /* core without the sector shifts (API 22) or the camera gamma (API 23) */
+        return 1;                           /* core without the sector shifts (22), the camera gamma (23), the picture mode
+                                               keys (24) or the profile write (25) */
     api = a;
     self = m;
     OMK_MODULE_KIND(api, self);
@@ -170,8 +305,8 @@ int module_init(const omk_api *a, omk_mod *m)
     if (!block || !camera || !deltas)
         return 3;
     for (p = 0; p < PROFILES; p++) {
-        read_range(p, "hue", prof[p].hue, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
-        read_range(p, "light", prof[p].light, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
+        read_range(p, "hue", ini_hue[p], COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
+        read_range(p, "light", ini_light[p], COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
         read_range(p, "mix", prof[p].mix, COL_MIX, -COL_STEP_MAX, COL_STEP_MAX);
         read_range(p, "tints", prof[p].tints, COL_TINTS, 0, 11);
         read_range(p, "balance", one, 1, -5, 5);
@@ -186,6 +321,11 @@ int module_init(const omk_api *a, omk_mod *m)
                 prof[p].tints[rc] = 0;
             }
     }
+    load_looks();
+    for (p = 0; p < PROFILES; p++)
+        use_look(p);
+    if (nlooks && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
+        api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: looks are not stepped");
     scope = api->cfg_str(self, "scope", "both");
     if (scope[0] == 'l')
         isp_scope = OMK_ISP_LIVE;

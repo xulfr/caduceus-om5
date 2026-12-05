@@ -72,6 +72,12 @@ class OmkitLayoutTests(unittest.TestCase):
             for mod in modules():
                 self.assertIn(mod.name.upper(), named, f'{ini.name} does not name {mod.name.upper()}')
 
+    def test_looks_fixture_matches_the_legacy_writer(self):
+        import subprocess, sys
+        r = subprocess.run([sys.executable, str(ROOT / 'tools/dev/mklooks_fixture.py'), '--check'],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

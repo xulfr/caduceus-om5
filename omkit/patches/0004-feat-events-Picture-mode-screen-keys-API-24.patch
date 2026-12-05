@@ -1,7 +1,7 @@
-From 80a9cd0eca94c34ff80c7722077c50f1a968ad48 Mon Sep 17 00:00:00 2001
+From 151d1bb680c3726424c8a0589ed7838ad04c5123 Mon Sep 17 00:00:00 2001
 From: Caduceus spike <noreply@anthropic.com>
 Date: Sat, 5 Dec 2026 14:41:42 +0000
-Subject: [PATCH] feat(events): Picture mode screen keys (API 24): a module
+Subject: [PATCH 1/2] feat(events): Picture mode screen keys (API 24): a module
  sees or takes OK, MENU, INFO, the arrows and the dials
 
 ---
@@ -10,16 +10,16 @@ Subject: [PATCH] feat(events): Picture mode screen keys (API 24): a module
  docs/platform/om5m2/ui.md            |  1 +
  docs/sdk.md                          |  1 +
  src/core/event.c                     |  1 +
- src/platform/om5m2/fw1100/drv.c      | 37 +++++++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c      | 38 ++++++++++++++++++++++
  src/platform/om5m2/fw1100/fw.ld      |  1 +
- src/platform/om5m2/fw1100/pmkey.h    | 35 ++++++++++++++++++++
+ src/platform/om5m2/fw1100/pmkey.h    | 36 +++++++++++++++++++++
  src/platform/om5m2/fw1100/thunks.s   | 48 +++++++++++++++++++++++++++-
  src/sdk/include/omk_api.h            |  2 +-
- src/sdk/include/omk_events.h         | 29 ++++++++++++++++-
+ src/sdk/include/omk_events.h         | 32 ++++++++++++++++++-
  tests/host/host_drv.c                |  2 ++
  tests/host/run.sh                    |  2 +-
  tests/host/test_pmkey.c              | 35 ++++++++++++++++++++
- 14 files changed, 196 insertions(+), 5 deletions(-)
+ 14 files changed, 201 insertions(+), 5 deletions(-)
  create mode 100644 src/platform/om5m2/fw1100/pmkey.h
  create mode 100644 tests/host/test_pmkey.c
 
@@ -72,14 +72,14 @@ index 7536c69..dcf5bfa 100644
  | profile callback (`prof_enable`) | the user picked a profile or left it | core task | OMKit code |
  | film look callback (`look_enable`) | `OMK_LOOK_ON`, `OMK_LOOK_OFF`, `OMK_LOOK_ENTRY` (a dial chose another entry), `OMK_LOOK_EDIT` (an editor changed a value, `OMK_EDIT_EVENT(group, index, value)`; a long OK sends the group with `OMK_EDIT_RESET`) | core task | OMKit code |
 diff --git a/docs/sdk.md b/docs/sdk.md
-index ffacd72..78a70e0 100644
+index ffacd72..fbd5b6d 100644
 --- a/docs/sdk.md
 +++ b/docs/sdk.md
 @@ -339,6 +339,7 @@ log - the first two at debug level, the calls from another task as a warning, si
  |---|---|---|---|
  | `OMK_EV_PICTMODE_CHECK` 1 | 3 | NOTIFY_BEFORE, REPLACE, FILTER_AFTER, NOTIFY_AFTER | `omk_ev_pictmode_check { u32 mode; u32 allowed; }`: the firmware checks whether picture mode `mode` is allowed - once per mode when it builds the list of the direct selection screen, and when the dial steps over the picture mode cell of the control panel. `allowed` 1 - allowed as is, 0 - the firmware replaces it (hidden or restricted); a FILTER_AFTER handler may change it |
  | `OMK_EV_S1_API` 2 | 3 | NOTIFY_BEFORE | none. **Preliminary:** a firmware call that accompanies a half-press of the shutter button (two calls per press were measured on the camera). For experiments, not for module logic |
-+| `OMK_EV_PM_KEY` 3 | 24 | NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER | `omk_ev_pm_key { u32 key; u32 code; s32 steps; u32 leave; }`: a key or dial on the picture mode screen, in the GUI task. `key` one of `OMK_KEY_*` (OK, its release and hold, MENU and its release, INFO, the four arrows, the front and rear dials with `steps`), `code` the firmware's event number. A REPLACE handler that does not call `next` takes the key: the firmware never sees it and `leave` is what the screen does (0 - it stays open). NOTIFY_AFTER: `leave` not 0 - the screen is closing. Key numbers traced in the emulator, not yet on the camera |
++| `OMK_EV_PM_KEY` 3 | 24 | NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER | `omk_ev_pm_key { u32 key; u32 code; s32 steps; u32 leave; u32 item; }`: a key or dial on the picture mode screen, in the GUI task. `key` one of `OMK_KEY_*` (OK, its release and hold, MENU and its release, INFO, the four arrows, the front and rear dials with `steps`), `code` the firmware's event number, `item` the item under the cursor (`OMK_PM_ITEM_STRIP` 111 - the mode strip). A REPLACE handler that does not call `next` takes the key: the firmware never sees it and `leave` is what the screen does (0 - it stays open). NOTIFY_AFTER: `leave` not 0 - the screen is closing. Key numbers traced in the emulator, not yet on the camera |
  
  Ids run from 1 to `OMK_EV_COUNT - 1`.
  
@@ -96,7 +96,7 @@ index 4c4f593..24f0b13 100644
  
  static handler_t handlers[HANDLERS_MAX];
 diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
-index 91b43e7..36f2645 100644
+index 91b43e7..0425993 100644
 --- a/src/platform/om5m2/fw1100/drv.c
 +++ b/src/platform/om5m2/fw1100/drv.c
 @@ -257,7 +257,9 @@ typedef struct {
@@ -121,7 +121,7 @@ index 91b43e7..36f2645 100644
  };
  
  #define NHOOKS (sizeof(hooks) / sizeof(hooks[0]))
-@@ -339,6 +346,36 @@ void drv_hook_pm(hook_regs *r)
+@@ -339,6 +346,37 @@ void drv_hook_pm(hook_regs *r)
          r->result = d.allowed ? 0 : PM_REJECTED;
  }
  
@@ -151,6 +151,7 @@ index 91b43e7..36f2645 100644
 +    d.key = pmk_key(d.code);
 +    d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
 +    d.leave = 0;
++    d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
 +    if (!ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r))
 +        r->result = d.leave;
 +}
@@ -172,10 +173,10 @@ index fe919c8..02b4cbb 100644
  card_back = 0x601b326d;                 /* card unmount 0x601b3267 */
 diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
 new file mode 100644
-index 0000000..b3d9706
+index 0000000..bcd8c65
 --- /dev/null
 +++ b/src/platform/om5m2/fw1100/pmkey.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +/* The picture mode screen's events on E148 1.100 (drv.c, event OMK_EV_PM_KEY): the firmware's event numbers as the
 + * screen's action 0x60ed5c18 gets them, to OMKit's keys. Traced at the action's entry in OM-Emu on stock firmware (the
 + * Caduceus project, omkit/emu); the same numbers its legacy line hooked there. A press comes as an even number, its
@@ -189,6 +190,7 @@ index 0000000..b3d9706
 +#include "omk_events.h"
 +
 +#define PMK_ACTION 0x60ed5c18               /* the action; its pointer is at 0x61234410 (state 0x418) */
++#define PMK_ITEM_NOW 2148                   /* the screen's item under the cursor (111 the strip; pictprof.c ID_ITEM_NOW) */
 +#define PMK_FRONT 0x9032
 +#define PMK_REAR 0x9031
 +
@@ -291,10 +293,10 @@ index 3c98fad..09056d9 100644
  #define OMK_LOG_OFF 0
  #define OMK_LOG_ERROR 1
 diff --git a/src/sdk/include/omk_events.h b/src/sdk/include/omk_events.h
-index 1fd022f..56be92d 100644
+index 1fd022f..5e746db 100644
 --- a/src/sdk/include/omk_events.h
 +++ b/src/sdk/include/omk_events.h
-@@ -27,6 +27,33 @@ typedef struct {
+@@ -27,6 +27,36 @@ typedef struct {
   * Phases: NOTIFY_BEFORE. */
  #define OMK_EV_S1_API 2
  
@@ -324,7 +326,10 @@ index 1fd022f..56be92d 100644
 +    u32 code;                               /* the firmware's event number */
 +    s32 steps;                              /* dials only, else 0 */
 +    u32 leave;                              /* outcome: 0 - the screen stays; else it closes */
++    u32 item;                               /* the item under the cursor as the firmware records it: OMK_PM_ITEM_STRIP - the
++                                               picture mode strip; else the column's row (a firmware item number) */
 +} omk_ev_pm_key;
++#define OMK_PM_ITEM_STRIP 111
 +
 +#define OMK_EV_COUNT 4                      /* ids 1..OMK_EV_COUNT-1 */
  

@@ -10,12 +10,12 @@
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "3a8988b751a250ae2cc73fb2c83c7fd23018fbb163c03ab31b4cc8f82be0e14a",
+      "sha256": "410ef66423586642120a1b296ad42cbae542b13330b70795fa0bdc1fe5860c8b",
       "size": 131584
     },
     "CADCOLOR.OMM": {
-      "sha256": "af0d84e748f1cd8689f13c7c1b105ae671b5dab96365f8a05962d6536c2259a3",
-      "size": 4312
+      "sha256": "09c145b20b3ae40068f187327f32cb83f2b5eefdce164ded9ba924435e730262",
+      "size": 7012
     },
     "CADKEYT.OMM": {
       "sha256": "bc566433948361f2ffe29976b47796a5f0b2fce525cd9d0366f34a1c170012db",

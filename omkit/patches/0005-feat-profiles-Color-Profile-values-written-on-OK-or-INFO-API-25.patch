@@ -1,7 +1,7 @@
-From 3bb667d34daacfb6d895c6df19d320b8e9888697 Mon Sep 17 00:00:00 2001
+From fe93bba445357a998ffba37c5566232ebeebf18c Mon Sep 17 00:00:00 2001
 From: Caduceus spike <noreply@anthropic.com>
 Date: Sat, 5 Dec 2026 14:46:48 +0000
-Subject: [PATCH] feat(profiles): Color Profile values written during the
+Subject: [PATCH 2/2] feat(profiles): Color Profile values written during the
  user's OK or INFO on the picture mode screen (API 25)
 
 ---
@@ -34,7 +34,7 @@ index 8d3982c..c950b9b 100644
  
  ## 8. Loader patch symbols
 diff --git a/docs/sdk.md b/docs/sdk.md
-index 78a70e0..863ad24 100644
+index fbd5b6d..45af2ed 100644
 --- a/docs/sdk.md
 +++ b/docs/sdk.md
 @@ -52,6 +52,7 @@ keep working data that only the module touches in static variables).
@@ -120,7 +120,7 @@ index 2be8847..e2b200f 100644
  {
      return owner != 0;
 diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
-index 36f2645..c46530b 100644
+index 0425993..065247a 100644
 --- a/src/platform/om5m2/fw1100/drv.c
 +++ b/src/platform/om5m2/fw1100/drv.c
 @@ -359,6 +359,24 @@ static void pmkey_orig(void *data, void *ctx)
@@ -148,10 +148,10 @@ index 36f2645..c46530b 100644
  void drv_hook_pmkey(hook_regs *r)
  {
      omk_ev_pm_key d;
-@@ -372,8 +390,10 @@ void drv_hook_pmkey(hook_regs *r)
-     d.key = pmk_key(d.code);
+@@ -373,8 +391,10 @@ void drv_hook_pmkey(hook_regs *r)
      d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
      d.leave = 0;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
 +    pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD || d.key == OMK_KEY_INFO;
      if (!ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r))
          r->result = d.leave;
@@ -172,10 +172,10 @@ index 02b4cbb..9ae4533 100644
   * 1 released; the shell's "ui key skey" -> 0x601310b8); posting an event to the application's queue (d0 event, d1 0) */
  f_key_api = 0x6032b57f;
 diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
-index b3d9706..9a1b3d7 100644
+index bcd8c65..252dd61 100644
 --- a/src/platform/om5m2/fw1100/pmkey.h
 +++ b/src/platform/om5m2/fw1100/pmkey.h
-@@ -32,4 +32,38 @@ static u32 pmk_key(u32 code)
+@@ -33,4 +33,38 @@ static u32 pmk_key(u32 code)
      return OMK_KEY_OTHER;
  }
  

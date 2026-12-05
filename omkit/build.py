@@ -24,6 +24,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 UPSTREAM = 'https://github.com/necrostaz/omkit'
 BUILD_ID = 'caduceus'
 GIT_ID = ['-c', 'user.name=caduceus-omkit', '-c', 'user.email=caduceus-omkit@localhost']
@@ -107,6 +108,10 @@ def module_tests(repo, out):
     return failed
 
 
+# Files a card folder gets besides core, the modules and its INI: OMKIT-relative path -> the films JSON mklooks.py reads
+CARD_FILES = {'looks': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'}}
+
+
 def build(repo, out, tc):
     run(['make', '-s', 'BUILD=release', f'BUILD_ID={BUILD_ID}', f'TC={tc}'], cwd=repo)
     built = {}
@@ -129,6 +134,10 @@ def build(repo, out, tc):
         for name, omm in built.items():
             (card / 'MODULES' / omm.name).write_bytes(omm.read_bytes())
         (card / 'OMKIT.INI').write_bytes(ini.read_bytes())
+        for rel, json_src in CARD_FILES.get(ini.stem, {}).items():    # generated, never committed
+            dest = card / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            run([sys.executable, ROOT / 'card/mklooks.py', ROOT / json_src, dest], quiet=True)
     return core, built
 
 
