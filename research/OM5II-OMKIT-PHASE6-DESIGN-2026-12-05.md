@@ -68,8 +68,8 @@ Color Creator page, and the frame rate of a dial step (`EDP_GAP_*`).
 1. G4 visit helper (core only, host tests): **done**, patch 0007. Core ends a visit on the key handler's `leave` (covers MENU, the firmware's OK, the screen timeout), on the S1 hook, on sleep and at power-off. Modules never stop at runtime, so a dropped module's visit is cleared without a callback.
 2. G3 patch 0008 (driver + core): **done** in the emulator (`omkit-caddrawt-draw`: the test module CADDRAWT draws on the
    strip; OM-Emu does not run the renderer, so the case checks the published buffers and the redraws); camera check pending.
-3. The shelf (phase 7): Codex's portable C (`ui/colour-profile-shelf`) + an adapter (OMKit API instead of `camera.inc`)
-   **in CADCOLOR**, which already owns `LOOKS.BIN` (the same OM5F records as `shelf_record`), INFO on the strip and the
-   applied look per profile: INFO opens the shelf instead of stepping; apply on OK as section 1. The adapter must avoid
-   floating point (`display_path` computes the stroke width as a float; modules link no runtime library).
+3. The shelf (phase 7): **done** in the emulator, in CADCOLOR 0.2 (`omkit-cadcolor-shelf`; frames: host test
+   `test_shelfui`, at most 264 records / 34.9 KB). Codex's `shelf.c`, `draw.c` (panel) and `display.c` through wrapper
+   files; `display.c` made float-free and its glyph scratch static. OK writes the 17 cells plus the look's WB shift into
+   the shift cells of the WB in use (`prof_read` 1578). Camera check pending.
 4. Editor rows (phase 7b) on the same surface.
