@@ -15,6 +15,7 @@ void shelf_fade(int x, int y, int width, int height, unsigned int left, unsigned
 void shelf_oval(int x, int y, int width, int height, unsigned int rgb);
 void shelf_type(int x, int baseline, int size, int max_width, enum shelf_font font,
                 int centred, unsigned int rgb, const char *label);
-void shelf_draw(const struct shelf *s, const struct shelf_look *looks);
-void shelf_draw_panel(const struct shelf *s, const struct shelf_look *looks);
+void shelf_draw(const struct shelf *s, const struct shelf_look *looks,
+                const char *applied_name, int direction, int progress);
+void shelf_draw_panel(const struct shelf *s, const struct shelf_look *looks, const char *applied_name);
 #endif

@@ -42,7 +42,7 @@ const env={
 const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
 camera=(await WebAssembly.instantiate(bytes,{env})).instance.exports;
 const modes=['Natural','Colour Profile 1','Colour Profile 2','Colour Profile 3','Art Filter'];
-function render(){
+function render(direction=0, progress=100){
   const screen=camera.screen(), mode=camera.picture_mode(), active=string(camera.active_name());
   const supported=mode>=1&&mode<=3;
   for(const b of controls){
@@ -55,7 +55,7 @@ function render(){
       type(28,65,28,470,0,0,0xf1ebdd,modes[mode]);
       ctx.save();ctx.translate(420,112);
     }
-    camera.paint(compact?1:0);
+    camera.paint(compact?1:0, direction, progress);
     if(compact)ctx.restore();
     status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active;
     return;
@@ -68,7 +68,23 @@ function render(){
   type(34,432,21,650,2,0,0xedbe76,hint);
   status.textContent=modes[mode]+'. '+hint+'. Applied: '+active;
 }
-function input(key){camera.input(key);render()}
+let animation=0;
+function input(key){
+  cancelAnimationFrame(animation);
+  const turning=camera.screen()===1 && key<2;
+  camera.input(key);
+  if(!turning || compact || matchMedia('(prefers-reduced-motion: reduce)').matches){
+    render();
+    return;
+  }
+  const direction=key===1?1:-1, start=performance.now();
+  function frame(now){
+    const t=Math.min(1,(now-start)/145);
+    render(direction,Math.round(100*(1-(1-t)**3)));
+    if(t<1)animation=requestAnimationFrame(frame);
+  }
+  frame(start);
+}
 for(const b of controls)b.onclick=()=>input(Number(b.dataset.key));
 const keys={ArrowLeft:0,ArrowRight:1,Enter:2,Escape:3,' ':4,i:5,I:5};
 document.addEventListener('keydown',e=>{

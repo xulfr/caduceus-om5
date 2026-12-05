@@ -24,9 +24,8 @@ static void number(char out[3], int value)
 
 /* A 136 x 188 drawing grid shared by all three sizes. Both the
  * foil glints and the shadow on the paper jacket follow the cylinder. */
-static void cassette(int x, int y, int scale, const struct shelf_look *look, int index)
+static void cassette(int x, int y, int scale, int recess, const struct shelf_look *look, int index)
 {
-    int recess = scale < 100 ? 42 : 0;
     unsigned int jacket = mix(look->colour, INK, recess);
     unsigned int cream = mix(PAPER, INK, recess);
     unsigned int metal = mix(SILVER, INK, recess);
@@ -96,7 +95,29 @@ static void cassette(int x, int y, int scale, const struct shelf_look *look, int
 #undef BOX
 }
 
-void shelf_draw(const struct shelf *s, const struct shelf_look *looks)
+static int lerp(int start, int end, int amount)
+{
+    return start + (end - start) * amount / 100;
+}
+
+/* Positions belong to the shelf, so the jacket follows the dial even across
+ * the wrap from the last record to the first. Paint the largest jacket last. */
+static void moving_roll(const struct shelf *s, const struct shelf_look *looks,
+                        int offset, int direction, int progress)
+{
+    static const int x[] = {-130,139,300,493,738};
+    static const int y[] = {173,145,75,145,173};
+    static const int scale[] = {57,72,108,72,57};
+    int end = 2 + offset;
+    int start = end + direction;
+    int index = (s->cursor + offset + s->count) % s->count;
+    cassette(lerp(x[start], x[end], progress), lerp(y[start], y[end], progress),
+             lerp(scale[start], scale[end], progress),
+             lerp(start == 2 ? 0 : 42, end == 2 ? 0 : 42, progress), &looks[index], index);
+}
+
+void shelf_draw(const struct shelf *s, const struct shelf_look *looks,
+                const char *applied_name, int direction, int progress)
 {
     if (!s->open)
         return;
@@ -122,13 +143,19 @@ void shelf_draw(const struct shelf *s, const struct shelf_look *looks)
     shelf_fade(360,54,360,227,0x343a30,0x141815);
     shelf_box(0,281,720,2,0,0x525548);
     shelf_box(0,283,720,7,0,0x222720);
-    int left = s->cursor ? s->cursor - 1 : s->count - 1;
-    int right = s->cursor + 1 == s->count ? 0 : s->cursor + 1;
-    if (s->count > 2)
-        cassette(139,145,72,&looks[left],left);
-    if (s->count > 1)
-        cassette(493,145,72,&looks[right],right);
-    cassette(300,75,108,&looks[s->cursor],s->cursor);
+    if (s->count >= 3 && (direction == -1 || direction == 1) && progress >= 0 && progress < 100) {
+        moving_roll(s, looks, -2 * direction, direction, progress);
+        moving_roll(s, looks, direction, direction, progress);
+        int front = progress < 50 ? -direction : 0;
+        moving_roll(s, looks, -direction - front, direction, progress);
+        moving_roll(s, looks, front, direction, progress);
+    } else {
+        if (s->count > 2)
+            moving_roll(s, looks, -1, 0, 100);
+        if (s->count > 1)
+            moving_roll(s, looks, 1, 0, 100);
+        moving_roll(s, looks, 0, 0, 100);
+    }
 
     int mark_x = 360 - (s->count * 13 - 5) / 2;
     for (int i=0; i<s->count; i++)
@@ -138,7 +165,7 @@ void shelf_draw(const struct shelf *s, const struct shelf_look *looks)
         shelf_type(360,389,18,480,LABEL,1,AMBER,"Applied to this profile");
     } else {
         shelf_type(292,389,17,120,LABEL,1,SILVER,"Currently applied");
-        shelf_type(365,389,17,260,LABEL,0,PAPER,s->applied < 0 ? "None" : looks[s->applied].name);
+        shelf_type(365,389,17,260,LABEL,0,PAPER,applied_name);
     }
     shelf_box(0,418,720,62,0,0x101310);
     shelf_box(20,434,47,29,6,0x333a32);
@@ -155,7 +182,7 @@ void shelf_draw(const struct shelf *s, const struct shelf_look *looks)
 
 /* For the current Picture Mode surface, only y=0..195 are available above
  * the native reset hint. The stock row already supplies the profile title. */
-void shelf_draw_panel(const struct shelf *s, const struct shelf_look *looks)
+void shelf_draw_panel(const struct shelf *s, const struct shelf_look *looks, const char *applied_name)
 {
     if (!s->open)
         return;
@@ -167,17 +194,17 @@ void shelf_draw_panel(const struct shelf *s, const struct shelf_look *looks)
     int left = s->cursor ? s->cursor - 1 : s->count - 1;
     int right = s->cursor + 1 == s->count ? 0 : s->cursor + 1;
     if (s->count > 2)
-        cassette(27,65,31,&looks[left],left);
+        cassette(27,65,31,42,&looks[left],left);
     if (s->count > 1)
-        cassette(192,65,31,&looks[right],right);
-    cassette(96,27,52,&looks[s->cursor],s->cursor);
+        cassette(192,65,31,42,&looks[right],right);
+    cassette(96,27,52,0,&looks[s->cursor],s->cursor);
     shelf_box(8,126,240,1,0,0x444a40);
     shelf_type(128,149,22,235,TITLE,1,PAPER,looks[s->cursor].name);
     if (s->applied == s->cursor)
         shelf_type(128,166,12,236,LABEL,1,AMBER,"Applied to this profile");
     else {
         shelf_type(49,166,12,59,LABEL,0,SILVER,"Applied");
-        shelf_type(103,166,12,144,LABEL,0,PAPER,s->applied < 0 ? "None" : looks[s->applied].name);
+        shelf_type(103,166,12,144,LABEL,0,PAPER,applied_name);
     }
     shelf_type(12,189,12,84,LABEL,0,PAPER,"Dial  Browse");
     shelf_type(101,189,12,75,LABEL,0,AMBER,"OK  Apply");

@@ -18,12 +18,12 @@ const char *active_name(void)
     return assigned[mode-1].record.name;
 }
 const char *selected_name(void) { return visit.open ? library[visit.cursor].name : ""; }
-void paint(int compact)
+void paint(int compact, int direction, int progress)
 {
     if (compact)
-        shelf_draw_panel(&visit, library);
+        shelf_draw_panel(&visit, library, active_name());
     else
-        shelf_draw(&visit, library);
+        shelf_draw(&visit, library, active_name(), direction, progress);
 }
 
 void input(int key)

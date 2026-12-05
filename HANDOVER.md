@@ -82,6 +82,14 @@ It supersedes dev2 (same fix without the cached table reads), which was never fl
 **Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
 for `c3d_hook`.
 
+## Colour profile shelf branch
+
+`ui/colour-profile-shelf` starts at dev3 main. The portable C controller, two layouts and interactive preview
+are in [the shelf guide](tools/shelf/README.md). Host coverage includes bounded bank navigation, explicit apply,
+cancel, shooting exit and recipe matching after reorder or replacement. The branch has no new camera package.
+The next integration step is routing Picture Mode input into the compact shelf and validating display ownership.
+The loader investigation can continue independently.
+
 ## How things fit now
 
 - **The base build:**
