@@ -95,6 +95,14 @@ export class Library {
       if(replace)card.recipes[i]=structuredClone(recipe);else card.recipes.push(structuredClone(recipe));
     });
   }
+  remove(id){
+    return this.write(card=>{
+      const i=card.recipes.findIndex(r=>r.id===id);
+      requireValue(i>=0,'Only a card recipe can be deleted.');
+      card.recipes.splice(i,1);
+      card.favourites=card.favourites.filter(x=>x!==id);
+    });
+  }
   favourite(id){
     requireValue(this.lookup(id),'Profile unavailable.');
     return this.write(card=>{card.favourites=card.favourites.includes(id)?card.favourites.filter(x=>x!==id):[...card.favourites,id]});

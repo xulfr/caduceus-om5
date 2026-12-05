@@ -61,7 +61,7 @@ function draw(){
   if(!rows.length)el('list').textContent=group==='Favourites'?'No favourites on this card.':'No recipes on this card.';
   const r=lib.lookup(cursor);
   el('use').disabled=!r;el('edit').disabled=!lib.writable||!r;el('star').disabled=!lib.writable||!r;
-  el('create').disabled=el('import').disabled=!lib.writable;el('export').disabled=!r?.base;
+  el('create').disabled=el('import').disabled=!lib.writable;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
   el('star').textContent=lib.data.favourites.includes(cursor)?'Unfavourite':'Favourite';
   el('edit').textContent=r?.base?'Edit recipe':'Use as base';
   picture(r||applied);
@@ -138,6 +138,13 @@ el('value').oninput=e=>setValue(+e.target.value);el('reset').onclick=()=>setValu
 el('revert').onclick=()=>{draft=structuredClone(original);tool=channel=0;drawEditor()};
 el('editor').onsubmit=e=>{e.preventDefault();safe(()=>save(false))};el('copy').onclick=()=>safe(()=>save(true));
 el('star').onclick=()=>safe(async()=>{await lib.favourite(cursor);draw()});
+el('remove').onclick=()=>safe(async()=>{
+  const r=lib.lookup(cursor),token=epoch;
+  if(!r?.base||!confirm('Delete “'+r.name+'” from this card?'))return;
+  await lib.remove(r.id);if(token!==epoch)return;
+  if(lib.active===r.id){lib.apply(natural);applied=catalog[0]}
+  draw();tell('Recipe deleted.');
+});
 el('import').onclick=()=>el('file').click();el('file').onchange=async e=>{
   const f=e.target.files[0],token=epoch;e.target.value='';if(!f)return;
   try{if(f.size>16384)throw Error('Recipe exceeds 16 KiB.');

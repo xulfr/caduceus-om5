@@ -29,3 +29,9 @@ test('failed and stale writes retain working library and card bytes',async()=>{
   files.set('profile-studio/A',original+' ');await assert.rejects(()=>lib.save({...r,name:'Two'},true),/remount/i);
   assert.equal(lib.lookup(r.id).name,'One');
 });
+
+test('deleting a card recipe also retires its favourite',async()=>{
+  const {lib,r}=await fixture();await lib.save(r);await lib.favourite(r.id);
+  await assert.rejects(()=>lib.remove(natural));await lib.remove(r.id);
+  assert.equal(lib.lookup(r.id),undefined);assert.deepEqual(lib.data.favourites,[]);
+});
