@@ -90,7 +90,10 @@ for `c3d_hook`.
   reply yet; dev3 not flashed. Keep porting; the owner will camera-test a later build. Watch start-up time.
 - Spike evidence (OM-Emu and host tests only): [report](research/OM5II-OMKIT-SPIKE-2026-12-05.md),
   [omkit/](omkit/README.md).
-- **Built on emu and host only:** [omkit/](omkit/README.md), phases 1, 3, 4 and 5. Patches 0001 screen timeout, 0002 sector
+- **Camera (OMKit), owner 2026-12-05:** [test 1](research/OM5II-OMKIT-CAMERA-1-2026-12-05.md): card `cards/camera.ini`
+  (69b1d81) works: CREATPRF, CADPMTO, looks, WB per profile. Open: legacy resource component still flashed (reflash
+  official 1.1, then OMKit's file).
+- **Built:** [omkit/](omkit/README.md), phases 1, 3, 4 and 5. Patches 0001 screen timeout, 0002 sector
   shifts, 0003 camera gamma, 0004 Picture Mode key event (G2), 0005 Color Profile value write during OK / INFO (G1),
   0006 profile change event and WB in `prof_read` / `prof_write`.
   Modules `CADPMTO`, `CADCOLOR` (Hue / Lightness, Color Mix, tints, Black / White; looks from

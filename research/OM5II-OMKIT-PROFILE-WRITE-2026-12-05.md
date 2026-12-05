@@ -74,8 +74,8 @@ Same shape as the ISP service: a module publishes data to core; the driver appli
    `0x602d000d` (the raw reader gives 0 for the shifts; the legacy WB note). The shift of WB mode m is at 1580 + k /
    1593 + k, k the place of m in the firmware's table `0x6123536c` (static). CADWB keeps one record per Color and
    Monochrome Profile and one for the rest. OM-Emu: stepping onto Color Profile 1 wrote its INI white balance (mode 9
-   shifts -3 / +2 read back), stepping back to a stock mode put Auto / 5400 K back. Open: whether the live view's WB
-   follows such a write on the camera (the legacy line's `wb.s` was emulator-only too).
+   shifts -3 / +2 read back), stepping back to a stock mode put Auto / 5400 K back. Camera (OMKit, owner 2026-12-05): the JPEG
+   follows ([first camera test](OM5II-OMKIT-CAMERA-1-2026-12-05.md)).
 6. **Return to stock.** The written values are ordinary stock values in stock cells: the camera without OMKit reads
    them as a Color Profile the user edited. Nothing outside the cells' ranges can be written (core's checks).
 
@@ -107,5 +107,5 @@ apply anything. B is a fallback if a write inside the UI write proves unsafe on 
    (legacy kept it in otherwise unused cells 916–919, 924–927, 972–975; under model A that would be a further write).
 2. Whether the stock setter accepts a burst of 20 writes inside one UI write without redrawing per write (static, or
    emulator timing).
-3. WB per profile: built (3.5); camera behaviour open.
+3. WB per profile: built (3.5); camera-tested by the owner (JPEG).
 4. The WB mode numbers' names (1578: 0 is Auto; the others not mapped), for a readable INI and the shelf.
