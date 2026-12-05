@@ -579,7 +579,7 @@ static void scalar_panel(pen *p, const roll *r, enum editor_kind kind, int live,
 
 void editor_draw(const struct editor_canvas *canvas, const struct editor_scene *scene)
 {
-    pen storage;
+    static pen storage;                     /* 1.7 KB off the GUI task's stack (one drawer) */
     pen *p = &storage;
     p->canvas=canvas;
     p->np=p->ns=0;
