@@ -109,7 +109,32 @@ def module_tests(repo, out):
 
 
 # Files a card folder gets besides core, the modules and its INI: OMKIT-relative path -> the films JSON mklooks.py reads
-CARD_FILES = {'looks': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'}}
+# ('starter': the legacy release's set, card/starter.json's films from looklab/films.json, as tools/mkrelease.py makes it)
+CARD_FILES = {'looks': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'},
+              'camera': {'CADCOLOR/LOOKS.BIN': 'starter'}}
+# Cards for a camera: only the modules their INI turns on are copied (test modules such as CADKEYT never go on one)
+CAMERA_CARDS = {'camera'}
+
+
+def films_json(src, tmp):
+    if src != 'starter':
+        return ROOT / src
+    films = {f['name']: f for f in json.loads((ROOT / 'looklab/films.json').read_text(encoding='utf-8'))['films']}
+    tmp.write_text(json.dumps([films[n] for n in json.loads((ROOT / 'card/starter.json').read_text(encoding='utf-8'))]))
+    return tmp
+
+
+def modules_on(ini):
+    on, section = set(), ''
+    for line in ini.read_text().splitlines():
+        line = line.split(';')[0].strip()
+        if line.startswith('['):
+            section = line.strip('[]').lower()
+        elif section == 'modules' and '=' in line:
+            k, v = (x.strip() for x in line.split('=', 1))
+            if v.lower() == 'on':
+                on.add(k.upper())
+    return on
 
 
 def build(repo, out, tc):
@@ -131,13 +156,16 @@ def build(repo, out, tc):
             subprocess.run(['rm', '-rf', str(card.parent)], check=True)
         (card / 'MODULES').mkdir(parents=True)
         (card / 'CORE.BIN').write_bytes(core.read_bytes())
+        wanted = modules_on(ini) if ini.stem in CAMERA_CARDS else set(built)
         for name, omm in built.items():
-            (card / 'MODULES' / omm.name).write_bytes(omm.read_bytes())
+            if name in wanted:
+                (card / 'MODULES' / omm.name).write_bytes(omm.read_bytes())
         (card / 'OMKIT.INI').write_bytes(ini.read_bytes())
         for rel, json_src in CARD_FILES.get(ini.stem, {}).items():    # generated, never committed
             dest = card / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            run([sys.executable, ROOT / 'card/mklooks.py', ROOT / json_src, dest], quiet=True)
+            src = films_json(json_src, out / f'films-{ini.stem}.json')
+            run([sys.executable, ROOT / 'card/mklooks.py', src, dest], quiet=True)
     return core, built
 
 

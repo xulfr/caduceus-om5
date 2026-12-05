@@ -58,6 +58,9 @@ CASES = {
                            OPEN, OPEN, None),
     'omkit-cadcolor-looks': ('omkit_0100.bin', 'card-looks', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS}, 8000,
                              STOCK9, OPEN),
+    # the camera card itself (cards/camera.ini: CREATPRF, CADPMTO, CADCOLOR with the starter looks, CADWB): it starts
+    # and CADPMTO holds the screen open, as on card-on
+    'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, CLOSED),
     'stock-wb': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
 }
