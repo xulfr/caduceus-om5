@@ -60,12 +60,14 @@ DRAW_LOG = ('visit 1 open, frame 0', 'visit 1: marker 1, frame 0', 'visit 1: mar
 KEYS_SHELF = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400' * 8 + ' info wait:701 right wait:702 ok wait:703 menu wait:704'
 LABELS_SHELF = ('wait:701:', 'wait:702:', 'wait:703:', 'wait:704:')
 # The editor (phase 7b, the shelf card): INFO opens the shelf on Color Profile 1, INFO again its editor (Hue), the main
-# dial turns Yellow's hue one step (one event: one frame), OK keeps it and returns to the shelf, MENU closes the shelf;
-# the screen stays open. The renderer's block after every step: our drawing with a new buffer each time while the visit
-# is open, none after MENU. The editor writes no profile cell: Color Profile 1's read back are the camera's own
+# dial turns Yellow's hue one step (one event: one frame), UP goes to the Sharpness page, the rear dial five steps down
+# (five events) to -5, OK keeps it and returns to the shelf, MENU closes the shelf; the screen stays open. The
+# renderer's block after every step: our drawing with a new buffer each time while the visit is open (an odd number of
+# frames per step), none after MENU. Color Profile 1's cells read back are the camera's own but Sharpness 904, the
+# stand-in -2 (the stills' -5 is core API 29's, not a cell)
 KEYS_EDIT = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400' * 8 + (' info wait:801 info wait:802 main+1 wait:803'
-                                                                    ' ok wait:804 menu wait:805')
-LABELS_EDIT = ('wait:801:', 'wait:802:', 'wait:803:', 'wait:804:', 'wait:805:')
+                                                                    ' up wait:804 sub+5 wait:805 ok wait:806 menu wait:807')
+LABELS_EDIT = ('wait:801:', 'wait:802:', 'wait:803:', 'wait:804:', 'wait:805:', 'wait:806:', 'wait:807:')
 EDIT_LOG = ('color profile 1: own settings',)
 OPEN, CLOSED = '0x418', '0x108'
 STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
@@ -90,8 +92,8 @@ CASES = {
     'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-cadcolor-shelf': ('omkit_0100.bin', 'card-shelf', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS}, 8000,
                              STOCK9, OPEN, OPEN, OPEN, '0xb02'),
-    'omkit-cadcolor-edit': ('omkit_0100.bin', 'card-shelf', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS}, 8000,
-                            STOCK9, OPEN, OPEN, OPEN, OPEN, OPEN),
+    'omkit-cadcolor-edit': ('omkit_0100.bin', 'card-shelf', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS + ',904'},
+                            8000, STOCK9, OPEN, OPEN, OPEN, OPEN, OPEN, OPEN, OPEN),
     'omkit-caddrawt-draw': ('omkit_0100.bin', 'card-draw', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, OPEN, OPEN,
                             OPEN),
 }
@@ -100,7 +102,7 @@ CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': '
                 'omkit-cadcolor-looks': 'CELLS 928=1 940=3 952=0 908=-1 909=2 910=0 976=-4 979=2 982=0',
                 'stock-wb': 'CELLS 1578=0 1632=5400 1592=0 1605=0 1580=0 1593=0',
                 'omkit-cadwb-wb': 'CELLS 1578=0 1632=5400 1592=-3 1605=2 1580=0 1593=0',
-                'omkit-cadcolor-edit': 'CELLS 928=0 940=1 952=4 908=0 909=0 910=0 976=0 979=3 982=4',
+                'omkit-cadcolor-edit': 'CELLS 928=0 940=1 952=4 908=0 909=0 910=0 976=0 979=3 982=4 904=-2',
                 'omkit-cadcolor-shelf': 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4'}
 
 
@@ -139,8 +141,9 @@ def edit_ok(log, labels):
     if any(x is None or len(x) < 26 for x in w):
         return False, 'no peek'
     seen = ' '.join(f'mode {x[4]} list {x[23]:#x}' for x in w)
-    ok = (all(x[4] == 9 and x[23] for x in w[:4]) and all(w[i][23] != w[i + 1][23] for i in range(3)) and
-          not w[4][23] and w[4][4] != 9)
+    n = len(w) - 1
+    ok = (all(x[4] == 9 and x[23] for x in w[:n]) and all(w[i][23] != w[i + 1][23] for i in range(n - 1)) and
+          not w[n][23] and w[n][4] != 9)
     return ok, seen
 
 

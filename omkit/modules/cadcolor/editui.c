@@ -10,11 +10,11 @@
 
 static const signed char lo[EV_COUNT] = {
     -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7, -7,
-    -7, -7, -7, -7, -7, -7, 0, 0, 0, 0, 0, 0, -5, -7, -7,
+    -7, -7, -7, -7, -7, -7, 0, 0, 0, 0, 0, 0, -5, -7, -7, -5,
 };
 static const signed char hi[EV_COUNT] = {
     7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
-    7, 7, 7, 7, 7, 7, 11, 10, 11, 10, 11, 10, 5, 7, 7,
+    7, 7, 7, 7, 7, 7, 11, 10, 11, 10, 11, 10, 5, 7, 7, 2,
 };
 
 int edit_check(const signed char v[EV_COUNT])
@@ -74,6 +74,8 @@ static int dial_value(const struct edit *e, int rear)
         return EV_TINTS + 4 + rear;
     case EP_BALANCE:
         return EV_BALANCE;
+    case EP_SHARP:
+        return EV_SHARP;
     default:
         return rear ? EV_WHITES : EV_BLACKS;
     }
@@ -161,6 +163,11 @@ static void scene_of(const struct edit *e, struct editor_scene *s)
         s->tint_strength[1] = (unsigned char)v[EV_TINTS + 5];
         s->selected = s->tint_hue[s->axis == EDIT_HIGHLIGHTS];
         s->balance = v[EV_BALANCE];
+        break;
+    case EP_SHARP:
+        s->kind = EDIT_SHARPNESS;
+        s->value = v[EV_SHARP];
+        s->reset = 0;
         break;
     default:                                /* the luminance curve, as tools/shelf/editors.c sketches it: display only */
         s->kind = EDIT_CURVE;

@@ -1,0 +1,227 @@
+From e9588fb38c6d94f6aeb40fdc582f7608652d02c7 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 18:34:35 +0000
+Subject: [PATCH] feat(profiles): Stills sharpness below the camera's range
+ (API 29)
+
+prof_sharp(m, prof, value): a colour profile's stills sharpness -5..-3 while
+its stored Sharpness is the stand-in -2. The profile block carries it as
+sharp_still; the shooting hook writes it into S+28694, which 0x6041eaae
+copies into D+5522 before recording (B+1795, the detail gain: -5 is off).
+Live view keeps the stand-in. Host tests for the arguments.
+---
+ docs/sdk.md                          |  1 +
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  3 +++
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      | 14 ++++++++++++++
+ src/platform/om5m2/fw1100/pictprof.c | 17 ++++++++++++++++-
+ src/sdk/include/omk_api.h            | 10 +++++++++-
+ tests/host/host_drv.c                |  9 +++++++++
+ tests/host/test_core.c               |  9 +++++++++
+ 9 files changed, 63 insertions(+), 2 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 1a73c9f..3e90efd 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -220,6 +220,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int visit_end(omk_mod *m, u32 gen)` | 27 | the module ends its own visit: no `end` call. 0; -1 - not its open visit |
+ | `u32 visit_now(omk_mod *m)` | 27 | the module's open visit's generation, or 0 |
+ | `int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)` | 28 | the module's drawing during its open visit `gen`, shown in the picture mode strip's place on the 256 x 256 surface of the Color Creator: a CANI drawing as for `look_art` (version 1, kind 1, 256 x 256; records of fills and strokes in quarter pixels from the bottom left, y up; [formats/isp.md](formats/isp.md) section 5a) with at most `OMK_DRAW_RECORDS` 320 records and `OMK_DRAW_BYTES` 64 KiB of them. Core checks it whole and copies it into one of two buffers; the GUI shows it from the next redraw of the strip (in a key handler: right after it) until the visit ends, then the strip shows itself again. No module drawing without the profiles service's editor items (`CREATPRF` or another owner). 0; -1 bad arguments or the drawing refused (the log says why; the last one stays); -2 not the module's open visit; -3 the renderer is still reading the frame before the last: draw again at the next key; -4 not on this firmware or no memory. Emulator only so far |
++| `int prof_sharp(omk_mod *m, u32 prof, s32 value)` | 29 | a colour profile's stills sharpness below the camera's range: `value` `OMK_SHARP_MIN` (-5) .. -3, or 0 to clear. It applies while the profile's stored Sharpness is -2, the stand-in (a module writes it with `prof_write` in the same press); a Sharpness changed on the camera's own screens takes over again. OM-5 Mark II 1.1: the shot's sharpness goes S+28694 -> D+5522 (`0x6041eaae`) -> B+1795 -> the detail gain (`0x603e39a6`: index sharpness + 5 clamped to 0..10; -5 gain 0, off). Live view keeps the stand-in. Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Not camera-tested |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index bdac74f..d37553a 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -373,6 +373,7 @@ static const omk_api api = {
+     ui_visit_end,
+     ui_visit_now,
+     ui_draw,
++    prof_sharp,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 576d264..524cf6d 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -143,6 +143,9 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n);
+ /* API 26: the same settings read through the firmware's getter, in the same calls (and during OMK_EV_PROF_CHANGE, when
+  * drv_prof_write also takes white balance). 0; -1 a setting outside the list; -2 not in such a call */
+ int drv_prof_read(const u16 *cells, s16 *values, u32 n);
++/* Colour profile k's (0-based) stills sharpness while its stored Sharpness is the stand-in -2; 0 none. 0; -3 not on this
++ * firmware */
++int drv_prof_sharp(u32 k, s32 value);
+ /* pictprof.c to drv.c: a picture mode write changed the profile; after the write, the event */
+ void drv_prof_changed(u32 from, u32 to);
+ void drv_prof_change_run(void);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 086dada..32f7c4e 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -9,6 +9,7 @@ int prof_enable(omk_mod *m, omk_prof_fn fn, void *ctx);
+ int prof_set(omk_mod *m, u32 prof);
+ int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);   /* API 25 */
+ int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);          /* API 26 */
++int prof_sharp(omk_mod *m, u32 prof, s32 value);                          /* API 29 */
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index f424677..2156a82 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -174,6 +174,20 @@ int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n)
+     return rc;
+ }
+ 
++int prof_sharp(omk_mod *m, u32 prof, s32 value)
++{
++    int rc;
++
++    if (!m || prof == OMK_PROF_NONE || OMK_PROF_IS_MONO(prof) || !valid(prof) ||
++        (value && (value < OMK_SHARP_MIN || value > -3)))
++        return -1;
++    rc = drv_prof_sharp(OMK_PROF_NUM(prof) - 1, value);
++    if (!rc)
++        log_printf(OMK_LOG_INFO, "profiles: %s: color profile %u stills sharpness %d%s", m->name, OMK_PROF_NUM(prof),
++                   (int)value, value ? " while its Sharpness is -2" : " (the camera's)");
++    return rc;
++}
++
+ int prof_owned(void)
+ {
+     return owner != 0;
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 344b246..859d6be 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -160,6 +160,7 @@
+ 
+ typedef struct {
+     u16 contrast, sharp, sat[12];
++    u16 sharp_still;                        /* a still's: sharp, or a module's below -2 while sharp is -2 (API 29) */
+     u8 tone_h, tone_m, tone_l, filter, toning, level, grain, shading;
+ } prof_block;
+ 
+@@ -294,6 +295,7 @@ typedef struct {
+      * its strengths at once: the GUI draws the column in that step, and nothing draws it again when the module's values
+      * come (no redraw can be asked from the core task) */
+     u8 o_ent[OMK_LOOK_MAX][OMK_OPTICS_ROWS];
++    signed char sharp_x[PROFILES];          /* API 29: colour profile k's stills sharpness while its Sharpness is -2; 0 none */
+ } shared_t;
+ 
+ #define UNCACHED DRV_UNCACHED
+@@ -753,7 +755,7 @@ void drv_take_filter(u8 *s)
+     s[S_MODE] = mono ? 12 : 11;
+     s[S_NUMBER] = OMK_PROF_NUM(p);
+     put16(s, S_CONTRAST, b.contrast);
+-    put16(s, S_SHARP, b.sharp);
++    put16(s, S_SHARP, b.sharp_still);       /* S -> D+5522 (0x6041eaae) -> B+1795, the detail gain (0x603e39a6) */
+     put16(s, S_SATURATION, 0);
+     put16(s, S_GRADATION, 1);
+     s[S_EFFECT] = 0;
+@@ -847,6 +849,16 @@ static void publish_lv(volatile shared_t *sh)
+  * lock when they differ from the block. The cells are read every time rather than on a "written" flag: they change by
+  * writes of every kind (a value, a dial step, a reset - the H&S screen, decision R7), by custom mode recall, by a full reset
+  * and by the import, and a flag set on one path missed the others. 22 getter calls per 250 ms */
++int drv_prof_sharp(u32 k, s32 value)
++{
++    volatile shared_t *sh = shared();
++
++    if (!sh || k >= PROFILES)
++        return -3;
++    sh->sharp_x[k] = (signed char)value;    /* the core task's next drv_prof_prepare publishes it */
++    return 0;
++}
++
+ void drv_prof_prepare(void)
+ {
+     volatile shared_t *sh = shared();
+@@ -870,6 +882,9 @@ void drv_prof_prepare(void)
+     tone = (mono ? CELL_M_TONE : CELL_C_TONE) + 3 * k;
+     b.contrast = drv_setting_read((mono ? CELL_M_CONTRAST : CELL_C_CONTRAST) + k);
+     b.sharp = drv_setting_read((mono ? CELL_M_SHARP : CELL_C_SHARP) + k);
++    b.sharp_still = b.sharp;
++    if (!mono && k < PROFILES && sh->sharp_x[k] && (s16)b.sharp == -2)
++        b.sharp_still = (u16)(s16)sh->sharp_x[k];
+     for (i = 0; i < 12; i++)
+         b.sat[i] = mono ? 0 : drv_setting_read(CELL_C_SAT + 12 * k + i);
+     b.tone_h = drv_setting_read(tone);
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 9320991..b4f4fce 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 28
++#define OMK_API_VERSION 29
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -381,8 +381,16 @@ typedef struct {
+      * visit; -3 the screen is still drawing the frame before the last one: call again at the next key; -4 not on this
+      * firmware or no memory */
+     int (*ui_draw)(omk_mod *m, u32 gen, const void *cani, u32 size);
++    /* API 29. Sharpness below the camera's range for a colour profile's stills: prof OMK_PROF_COLOR(n), value
++     * OMK_SHARP_MIN..-3 (OM-5 Mark II 1.1: -5 turns the detail enhancement off, -4 and -3 weaker than -2), or 0 to clear.
++     * It applies while the profile's stored Sharpness is -2, the stand-in (write it with prof_write in the same press):
++     * a Sharpness changed on the camera's own screens takes over again. Live view keeps the stand-in. Not kept over a
++     * power-off: the module gives it again at its start. Any task. 0; -1 bad arguments; -3 not on this firmware */
++    int (*prof_sharp)(omk_mod *m, u32 prof, s32 value);
+ } omk_api;
+ 
++#define OMK_SHARP_MIN -5
++
+ #define OMK_DRAW_RECORDS 320
+ #define OMK_DRAW_BYTES 65536
+ 
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 6763aa6..505dd4e 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1291,6 +1291,15 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+ }
+ 
+ /* API 26: the same cells read back; also during a profile change (host_pm_ok_press stands for both) */
++s32 host_sharp[3];
++int drv_prof_sharp(u32 k, s32 value)
++{
++    if (k >= 3)
++        return -3;
++    host_sharp[k] = value;
++    return 0;
++}
++
+ int drv_prof_read(const u16 *cells, s16 *values, u32 n)
+ {
+     u32 i;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 4d927d5..860e4bf 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1320,6 +1320,15 @@ static void test_layer_rows(void)
+         CHECK(prof_write(&mono_mod, cells, vals, 0) == -1 && prof_write(&mono_mod, cells, vals, 33) == -1);
+         CHECK(prof_write(0, cells, vals, 3) == -1 && prof_write(&mono_mod, 0, vals, 3) == -1);
+         CHECK(prof_write(&mono_mod, cells, vals, 3) == 0 && host_prof_writes == 3);
++        {   /* API 29: a colour profile's stills sharpness -5..-3, or 0 */
++            extern s32 host_sharp[3];
++            CHECK(prof_sharp(&mono_mod, OMK_PROF_COLOR(2), -5) == 0 && host_sharp[1] == -5);
++            CHECK(prof_sharp(&mono_mod, OMK_PROF_COLOR(2), 0) == 0 && host_sharp[1] == 0);
++            CHECK(prof_sharp(&mono_mod, OMK_PROF_COLOR(1), -2) == -1 && prof_sharp(&mono_mod, OMK_PROF_COLOR(1), -6) == -1);
++            CHECK(prof_sharp(&mono_mod, OMK_PROF_COLOR(1), 1) == -1 && prof_sharp(0, OMK_PROF_COLOR(1), -3) == -1);
++            CHECK(prof_sharp(&mono_mod, OMK_PROF_MONO(1), -3) == -1 && prof_sharp(&mono_mod, OMK_PROF_NONE, -3) == -1);
++            CHECK(host_sharp[0] == 0);
++        }
+         CHECK(host_cells[928] == 3 && host_cells[908] == -1 && host_cells[976] == 7);
+         {   /* API 26: read back through the driver, same rules */
+             s16 got[3] = {0, 0, 0};
+-- 
+2.43.0
+

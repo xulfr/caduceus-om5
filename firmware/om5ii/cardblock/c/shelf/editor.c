@@ -548,7 +548,8 @@ static void panel_value(pen *p, const roll *r, int x, int y, int value)
 static void scalar_panel(pen *p, const roll *r, enum editor_kind kind, int live, int reset)
 {
     int limit = kind == EDIT_SHADING ? 5 : 2;
-    if (live < -limit || live > limit || reset < -limit || reset > limit)
+    int lo = kind == EDIT_SHARPNESS ? -5 : -limit;    /* Sharpness -5..+2: below -2 a virtual setting (stills only) */
+    if (live < lo || live > limit || reset < lo || reset > limit)
         return;
     rpill(p,r,4,32,252,220,6);
     fill(p,PANEL_BASE);
@@ -556,20 +557,21 @@ static void scalar_panel(pen *p, const roll *r, enum editor_kind kind, int live,
     fill(p,PANEL_FOCUS);
     panel_label(p,r,kind == EDIT_SHADING ? "Shading" : kind == EDIT_SHARPNESS ? "Sharpness" : "Contrast",24,58,11,PANEL_TEXT);
     value_at(p,r,24,112,live,33,PANEL_TEXT);
-    for (int i=-limit; i<=limit; i++) {
-        int x = 128+i*(100/limit);
+#define SCALE_X(v) (28+((v)-lo)*200/(limit-lo))
+    for (int i=lo; i<=limit; i++) {
+        int x = SCALE_X(i);
         rrect(p,r,x-1,139,x+1,i == 0 ? 156 : 149);
     }
     rrect(p,r,28,137,229,139);
     fill(p,PANEL_GRID);
-    int x = 128+live*(100/limit);
+    int x = SCALE_X(live);
     put(p,RX(r,x-5),RY(r,125)); put(p,RX(r,x+5),RY(r,125)); put(p,RX(r,x),RY(r,135));
     fill(p,PANEL_FOCUS);
-    x = 128+reset*(100/limit);
+    x = SCALE_X(reset);
     put(p,RX(r,x),RY(r,155)); put(p,RX(r,x+4),RY(r,160));
     put(p,RX(r,x),RY(r,165)); put(p,RX(r,x-4),RY(r,160));
     stroke(p,PANEL_TEXT,F_1_5);
-    value_at(p,r,20,182,-limit,8,PANEL_TEXT);
+    value_at(p,r,20,182,lo,8,PANEL_TEXT);
     value_at(p,r,217,182,limit,8,PANEL_TEXT);
     rrect(p,r,15,190,241,191);
     fill(p,PANEL_RIM);

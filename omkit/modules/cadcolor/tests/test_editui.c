@@ -57,7 +57,7 @@ int main(void)
     CHECK(edit_check(v) == 0);
     CHECK(edit_check(low) == 1);
     edit_open(&e, low, tone0);              /* clamped into range */
-    CHECK(edit_check(e.v) == 0 && e.v[EV_HUE] == -7 && e.v[EV_TINTS] == 0 && e.v[EV_BALANCE] == -5);
+    CHECK(edit_check(e.v) == 0 && e.v[EV_HUE] == -7 && e.v[EV_TINTS] == 0 && e.v[EV_BALANCE] == -5 && e.v[EV_SHARP] == -5);
     memcpy(low, e.v, sizeof(low));
     edit_open(&e, high, tone0);
     CHECK(edit_check(e.v) == 0 && e.v[EV_TINTS] == 11 && e.v[EV_TINTS + 1] == 10 && e.v[EV_BALANCE] == 5);
@@ -95,8 +95,14 @@ int main(void)
     edit_key(&e, EK_FRONT, -1);
     edit_key(&e, EK_REAR, 2);
     CHECK(e.v[EV_BLACKS] == -1 && e.v[EV_WHITES] == 2);
+    CHECK(edit_key(&e, EK_DOWN, 0) == ER_REDRAW && e.page == EP_SHARP);  /* sharpness -5..2 */
+    edit_key(&e, EK_REAR, -9);
+    CHECK(e.v[EV_SHARP] == -5);
+    edit_key(&e, EK_FRONT, 9);
+    CHECK(e.v[EV_SHARP] == 2);
+    CHECK(edit_key(&e, EK_INFO, 0) == ER_REDRAW && e.v[EV_SHARP] == 0);
     CHECK(edit_key(&e, EK_DOWN, 0) == ER_REDRAW && e.page == EP_HUE);
-    CHECK(edit_key(&e, EK_UP, 0) == ER_REDRAW && e.page == EP_TONE);
+    CHECK(edit_key(&e, EK_UP, 0) == ER_REDRAW && e.page == EP_SHARP);
     CHECK(edit_check(e.v) == 0);
     CHECK(edit_key(&e, EK_OK, 0) == ER_SAVE && !e.open);
     CHECK(edit_key(&e, EK_FRONT, 1) == ER_NONE);

@@ -43,7 +43,9 @@
  * The editor (roadmap phase 7b; editui.c over Codex's editor.c): INFO on the open shelf edits the profile's settings
  * above as they apply now (pages Hue, Lightness, Colour mix, Shadow / Highlight tint, Tint balance, Blacks / whites; keys
  * in editui.h). OK keeps them as the profile's own (the module's store), ahead of the INI's and the look's Hue /
- * Lightness, and returns to the shelf; MENU returns without them. Applying a look to the profile drops its own settings. */
+ * Lightness, and returns to the shelf; MENU returns without them. Applying a look to the profile drops its own settings.
+ * Its Sharpness page (-5..2) writes the profile's Sharpness during that OK; below the camera's -2 it stores -2 and gives
+ * the stills the lower value through core API 29 (prof_sharp), while the stored Sharpness stays -2. */
 #include "omk_api.h"
 #include "omk_ispb.h"
 #include "colmap.h"
@@ -272,6 +274,7 @@ static void look_done(void *arg)
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
     if (own[k].on) {                        /* a look replaces the profile's own settings */
         own[k].on = 0;
+        api->prof_sharp(self, OMK_PROF_COLOR(k + 1), 0);
         if (store)
             api->store_del(store, (u16)(4 + k));
     }
@@ -359,18 +362,35 @@ static void edit_draw(void)
 /* INFO on the shelf: the editor on Color Profile k's settings as they apply now */
 static void edit_begin(u32 k)
 {
-    u16 cells[3] = {(u16)(978 + 3 * k), (u16)(977 + 3 * k), (u16)(976 + 3 * k)};
-    s16 t[3] = {0, 0, 0};
+    u16 cells[4] = {(u16)(978 + 3 * k), (u16)(977 + 3 * k), (u16)(976 + 3 * k), (u16)(904 + k)};
+    s16 t[4] = {0, 0, 0, 0};
     signed char v[EV_COUNT], tone[3];
     u32 i;
 
     pack(&prof[k], v);
-    if (api->prof_read(self, cells, t, 3))
-        t[0] = t[1] = t[2] = 0;             /* the curve is drawn flat; the values are unaffected */
+    if (api->prof_read(self, cells, t, 4))
+        t[0] = t[1] = t[2] = t[3] = 0;      /* the curve is drawn flat, Sharpness shown as 0 */
+    v[EV_SHARP] = (signed char)t[3];        /* the stored Sharpness, or ours below it while -2 is stored */
+    if (t[3] == -2 && own[k].on && own[k].v[EV_SHARP] < -2)
+        v[EV_SHARP] = own[k].v[EV_SHARP];
     for (i = 0; i < 3; i++)
         tone[i] = (signed char)t[i];
     edit_open(&ed, v, tone);
     edit_draw();
+}
+
+/* The editor's Sharpness into profile k during its OK: the stored setting (-2 for anything below), and the stills' value
+ * below -2 (core API 29) */
+static void edit_sharp(u32 k, int v)
+{
+    u16 cell = (u16)(904 + k);
+    s16 stored = (s16)(v < -2 ? -2 : v);
+    int rc = api->prof_write(self, &cell, &stored, 1);
+
+    if (rc)
+        api->log(self, OMK_LOG_WARN, "color profile %u: Sharpness not written, code %d", k + 1, rc);
+    else if (api->prof_sharp(self, OMK_PROF_COLOR(k + 1), v < -2 ? v : 0))
+        api->log(self, OMK_LOG_WARN, "color profile %u: stills sharpness %d not available", k + 1, v);
 }
 
 /* A key while the editor is shown: 1 - taken (all are but the firmware's own) */
@@ -403,6 +423,7 @@ static int edit_keys(omk_ev_pm_key *d)
     case ER_SAVE:
         for (u32 i = 0; i < EV_COUNT; i++)
             pending[k][i] = ed.v[i];
+        edit_sharp(k, ed.v[EV_SHARP]);
         if (api->defer(self, edit_done, (void *)(uptr)k))
             api->log(self, OMK_LOG_WARN, "color profile %u: its settings not kept (queue full)", k + 1);
         shelf_draw();                       /* back on the shelf */
@@ -650,8 +671,11 @@ int module_init(const omk_api *a, omk_mod *m)
             }
     }
     load_looks();
-    for (p = 0; p < PROFILES; p++)
+    for (p = 0; p < PROFILES; p++) {
         use_look(p);
+        if (own[p].on && own[p].v[EV_SHARP] < -2)   /* core keeps it only while the stored Sharpness is -2 */
+            api->prof_sharp(self, OMK_PROF_COLOR(p + 1), own[p].v[EV_SHARP]);
+    }
     if (nlooks && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: looks are not stepped");
     scope = api->cfg_str(self, "scope", "both");

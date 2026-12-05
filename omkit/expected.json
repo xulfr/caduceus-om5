@@ -8,36 +8,37 @@
     "0005-feat-profiles-Color-Profile-values-written-on-OK-or-INFO-API-25.patch",
     "0006-feat-profiles-Profile-change-event-and-white-balance.patch",
     "0007-feat-ui-Visits-over-a-screen-API-27.patch",
-    "0008-feat-ui-A-module-s-drawing-on-the-picture-mode-strip.patch"
+    "0008-feat-ui-A-module-s-drawing-on-the-picture-mode-strip.patch",
+    "0009-feat-profiles-Stills-sharpness-below-the-camera-s-ra.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "2661c81ce3be4e49349547876ef6f493b4dbe3fcb796e0bd2592180c9c3bfd1d",
-      "size": 134336
+      "sha256": "69ab2d1d39ce182c864d754d50ee8a6a4549e077b0d34492ad61ff410f6c91e2",
+      "size": 134656
     },
     "CADCOLOR.OMM": {
-      "sha256": "f2572a1f03eec27b8a891f8912175c3f217e20f36e4928c0426352767bc324e4",
-      "size": 30944
+      "sha256": "b8ff5aff5b4091df9b6a7fc81dfcd4e56388ecb0fdff7d24a75dfe5889677dff",
+      "size": 31420
     },
     "CADDRAWT.OMM": {
-      "sha256": "7af29f17e712b71e46c5db2b7257b48ed3f420b7977c961ce69f4b9f12b2e336",
+      "sha256": "8a269b7975bec8cdacb388e898b44772362792d4e0d7f25c470028c624ffa000",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "95aba6ff99dce3fcdfe533451b7e253905842768b2eb0adc6f260abf39b27e1c",
+      "sha256": "a29356963cca22c544e161f53b82f4ff90edeb250d1576f96667534dca9cdfb9",
       "size": 1224
     },
     "CADPMTO.OMM": {
-      "sha256": "6a63478b1f4a63e1851a8768220d7181afd6dc994c081ca9dab12fd317036d75",
+      "sha256": "9145183c6419d7124f913432ff9d564626cf72a2d1d2549a301725cb35817ea3",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "3f8e37d80e8f11e8bd1f78e49f2f29f9abbfc98c197cf65e19c265d9e2b48278",
+      "sha256": "04b9a0ab349f27c47a077a51f12e70e1df6a5c30a1e5f7258e8e008b7d953d7e",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "9d2b268a6f5037d864fa85344169def9d2fdd61167c33d57c6c662f47bcda215",
+      "sha256": "d89ceead3102ea0a316c4f307d0cb832fcfe4c7b2bac2463921e86daa2e8d2ee",
       "size": 71004
     }
   }
