@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""OM-Emu runs of the OMKit spike: OMKit's own loader patch, its core with the spike's screen timeout service, and the
+CADPMTO module (Caduceus's Picture Mode 30 s), against stock. OM-Emu only: not a camera result.
+
+    python3 spike/omkit/emu/run_pmto.py --emu OM_EMU --img IMG_DIR --build BUILD --out NEW_DIR [--case NAME]
+
+IMG_DIR is spike/omkit/apply_loader.py's output (omkit_0100.bin, stock_0101.bin) plus stock_0100.bin; BUILD is
+spike/omkit/build.sh's (card-on/, card-off/). OM-Emu does not run FastEndCb: sess.mjs --loader calls OMKit's hook body
+(omk_hook, 0x605af510) the way FastEndCb's trampoline would, and lets its task run; pm_timer.mjs (PRE) then sets the
+section word the task waits for. Each case opens Picture Mode (S1, OK, OK) once core has had 4 s, idles, and records
+the screen's state and every arm of its 8 s timer.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+OMK_HOOK = '0x605af510'
+KEYS = 'wait:4000 s1 ok ok wait:10000 wait:10000 wait:12000'
+OPEN, CLOSED = '0x418', '0x108'
+STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
+TAMPERED9 = ' '.join(['8000'] * 5 + ['12345'] + ['8000'] * 3)     # the sixth place is 0x60e3c8de
+# name: (main, card, env, timer ms, the nine places' times at the end, state after 10 s, after 20 s, after 32 s)
+CASES = {
+    'stock': ('stock_0100.bin', None, {}, 8000, STOCK9, CLOSED, CLOSED, CLOSED),
+    'omkit-module-off': ('omkit_0100.bin', 'card-off', {'OMK_START': '1'}, 8000, STOCK9, CLOSED, CLOSED, CLOSED),
+    'omkit-cadpmto': ('omkit_0100.bin', 'card-on', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, CLOSED),
+    'omkit-cadpmto-tampered': ('omkit_0100.bin', 'card-on', {'OMK_START': '1', 'OMK_TAMPER': '0x60e3c8de'}, 8000,
+                               TAMPERED9, CLOSED, CLOSED, CLOSED),
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--emu', type=Path, required=True)
+    ap.add_argument('--img', type=Path, required=True)
+    ap.add_argument('--build', type=Path, required=True)
+    ap.add_argument('--out', type=Path, required=True)
+    ap.add_argument('--case', action='append')
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=False)
+    failed = 0
+    for name, (main_bin, card, env, ms, sites, *states) in CASES.items():
+        if a.case and name not in a.case:
+            continue
+        out = a.out / name
+        cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / main_bin).resolve()),
+               str((a.img / 'stock_0101.bin').resolve()), str(out), KEYS, '--ready']
+        if card:
+            cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
+        e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
+                 OMK_EXPECT_MS=str(ms), **env)
+        run = subprocess.run(cmd, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
+        log = run.stdout.decode('utf-8', errors='replace')
+        out.mkdir(parents=True, exist_ok=True)
+        (out / 'session.log').write_text(log, encoding='utf-8')
+        got = [line.split()[1] for line in log.splitlines() if line.startswith(('wait:10000:', 'wait:12000:'))]
+        timer = next((line for line in log.splitlines() if line.startswith('PM_TIMER')), 'PM_TIMER none')
+        placed = next((line[9:] for line in log.splitlines() if line.startswith('PM_SITES ')), None)
+        ok = run.returncode == 0 and 'ASSERTIONS passed' in log and got == list(states) and placed == sites
+        failed += not ok
+        print(f'{name}: {"ok" if ok else "FAILED"}  states {" ".join(got)}  {timer}  places {placed}  ({out / "session.log"})', flush=True)
+    raise SystemExit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

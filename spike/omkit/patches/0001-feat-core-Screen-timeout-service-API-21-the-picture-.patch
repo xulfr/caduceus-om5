@@ -1,0 +1,588 @@
+From 3f7a8c1e8ff356c86ae66d637c17909a0d609a3e Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 11:24:15 +0000
+Subject: [PATCH] feat(core): Screen timeout service (API 21): the picture mode
+ screen's timer, nine checked places on fw1100
+
+A module asks core how long a screen stays open after its last input; the driver checks every place that arms the
+screen's timer (mov 500,d0; mov imm16,d1; call 0x60f10fd2) before it writes any, writes only the immediates through the
+uncached alias under the firmware lock, and core gives the camera's own time back when the owner fails module_init.
+Host tests: the places over a synthetic image (driver: uitime) and the ownership (core: ui).
+---
+ Makefile                           |  10 ++-
+ src/core/api.c                     |   2 +
+ src/core/include/omk_drv.h         |   3 +
+ src/core/include/omk_ui.h          |  10 +++
+ src/core/module.c                  |   2 +
+ src/core/ui.c                      |  49 ++++++++++++++
+ src/platform/om5m2/fw1100/drv.c    |  27 ++++++++
+ src/platform/om5m2/fw1100/uitime.h |  68 +++++++++++++++++++
+ src/sdk/include/omk_api.h          |  12 +++-
+ tests/host/host_drv.c              |  14 ++++
+ tests/host/host_drv.h              |   4 +-
+ tests/host/run.sh                  |   4 +-
+ tests/host/test_core.c             |  41 ++++++++++++
+ tests/host/test_uitime.c           | 103 +++++++++++++++++++++++++++++
+ 14 files changed, 342 insertions(+), 7 deletions(-)
+ create mode 100644 src/core/include/omk_ui.h
+ create mode 100644 src/core/ui.c
+ create mode 100644 src/platform/om5m2/fw1100/uitime.h
+ create mode 100644 tests/host/test_uitime.c
+
+diff --git a/Makefile b/Makefile
+index 7390628..08dbdd6 100644
+--- a/Makefile
++++ b/Makefile
+@@ -34,7 +34,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ # The parts of a debug build alone: the task dump, the debug service with its RAM ring, the test scenario and its run
+ # without hands. The other files keep their debug parts under #ifdef OMK_DEBUG
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o handsfree.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o event.o api.o power.o prof.o look.o isp.o grain.o optics.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o opticsdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o event.o api.o power.o prof.o look.o isp.o ui.o grain.o optics.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o opticsdrv.o kernel.o thunks.o)
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -161,7 +161,7 @@ HOST_CC ?= gcc
+ TEST := $(OUT)/test
+ HOST_CFLAGS := -std=gnu99 -Wall -Wextra -Werror $(KIND_CFLAGS)
+ HOST_INC := -Isrc/core/include -Isrc/sdk/include -Itests/host
+-HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c))
++HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c ui.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c))
+ HOST_DEPS := src/core/include/*.h src/sdk/include/*.h tests/host/host_drv.h tests/host/host_drv.c
+ HAVE_TC = $(shell command -v $(TC)gcc 2>/dev/null)
+ HAVE_NUMPY = $(shell $(PYTHON) -c "import numpy" 2>/dev/null && echo yes)
+@@ -222,13 +222,17 @@ $(TEST)/test_rowsw: src/platform/$(PLATFORM)/rowsw.h tests/host/test_rowsw.c src
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_rowsw.c -o $@
+ 
++$(TEST)/test_uitime: src/platform/$(PLATFORM)/uitime.h tests/host/test_uitime.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_uitime.c -o $@
++
+ # HELLO.OMM and hello.elf for the loader and mkmod tests, when the MN10300 toolchain is there
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_optwork \
+-              $(TEST)/test_optlayer $(TEST)/test_rowsw $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+ test-host: $(HOST_TESTS) test-hello
+diff --git a/src/core/api.c b/src/core/api.c
+index 077328a..7e530f9 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -5,6 +5,7 @@
+ #include "omk_power.h"
+ #include "omk_prof.h"
+ #include "omk_isp.h"
++#include "omk_ui.h"
+ #include "omk_look.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+@@ -364,6 +365,7 @@ static const omk_api api = {
+     prof_mono_matrix_get,
+     api_card_busy,
+     look_optics,
++    ui_timeout,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 56d760a..bb971ba 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -184,6 +184,9 @@ int drv_look_picture(u32 pic, u32 w, u32 h, const u8 *pixels);
+  * 117 printable characters, 0 - the camera's own. 0, -1 no shared state (neither profiles nor look installed).
+  * drv_exif_count: pictures that got it */
+ int drv_exif_text(const char *t);
++/* Screen timeouts (core/ui.c): how long screen OMK_UI_* stays open after its last input, ms 0 - the firmware's own.
++ * Core task. 0; -1 bad screen or ms; -2 the places are not as expected, nothing written */
++int drv_ui_timeout(u32 screen, u32 ms);
+ u32 drv_exif_count(void);
+ /* Graphic profile editors (platform editor.c): install (0 or a code), the core loop's check, counters for drv_prof_stats */
+ int drv_edp_install(void);
+diff --git a/src/core/include/omk_ui.h b/src/core/include/omk_ui.h
+new file mode 100644
+index 0000000..621abe7
+--- /dev/null
++++ b/src/core/include/omk_ui.h
+@@ -0,0 +1,10 @@
++/* Screen timeout service (core/ui.c): one owner per screen; the driver writes the firmware's places */
++#ifndef OMK_UI_H
++#define OMK_UI_H
++
++#include "omk_api.h"
++
++int ui_timeout(omk_mod *m, u32 screen, u32 ms);
++void ui_drop_module(omk_mod *m);            /* the owner failed module_init: the camera's own times, the screens are free */
++
++#endif
+diff --git a/src/core/module.c b/src/core/module.c
+index b12279b..837bf2e 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -10,6 +10,7 @@
+ #include "omk_prof.h"
+ #include "omk_look.h"
+ #include "omk_isp.h"
++#include "omk_ui.h"
+ 
+ #define MOD_DIR "MODULES"
+ #define MAX_IMAGE (2u << 20)
+@@ -274,6 +275,7 @@ static void load_one(const char *key)
+         look_drop_module(m);
+         grain_drop_module(m);               /* after the look: its entries are gone, then the grain chosen for them */
+         isp_drop_module(m);
++        ui_drop_module(m);
+         if (m->store)
+             store_close(m->store);
+         m->store = 0;
+diff --git a/src/core/ui.c b/src/core/ui.c
+new file mode 100644
+index 0000000..4a48d6f
+--- /dev/null
++++ b/src/core/ui.c
+@@ -0,0 +1,49 @@
++/* Screen timeout service (omk_ui.h): how long a screen of the camera stays open after its last input. The first module
++ * that sets a screen's time owns that screen; the driver checks every place it writes before writing any. */
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_log.h"
++#include "omk_mod.h"
++#include "omk_ui.h"
++
++#define UI_MS_MIN 1000
++#define UI_MS_MAX 32767                     /* the firmware arms the timer with a signed 16-bit immediate */
++
++static omk_mod *owner[OMK_UI_SCREENS];
++
++int ui_timeout(omk_mod *m, u32 screen, u32 ms)
++{
++    int rc;
++
++    if (!m || !screen || screen >= OMK_UI_SCREENS || (ms && (ms < UI_MS_MIN || ms > UI_MS_MAX)))
++        return -1;
++    if (m->state != MOD_LOADING && m->state != MOD_RUNNING)
++        return -1;
++    if (owner[screen] && owner[screen] != m) {
++        log_printf(OMK_LOG_WARN, "ui: %s: screen %u belongs to %s", m->name, screen, owner[screen]->name);
++        return -1;
++    }
++    rc = drv_ui_timeout(screen, ms);
++    if (rc) {
++        log_printf(OMK_LOG_WARN, "ui: %s: screen %u timeout not set, code %d", m->name, screen, rc);
++        return rc;
++    }
++    owner[screen] = ms ? m : 0;
++    if (ms)
++        log_printf(OMK_LOG_INFO, "ui: %s: screen %u stays open %u ms after its last input", m->name, screen, ms);
++    else
++        log_printf(OMK_LOG_INFO, "ui: %s: screen %u back to the camera's own time", m->name, screen);
++    return 0;
++}
++
++void ui_drop_module(omk_mod *m)
++{
++    u32 i;
++
++    for (i = 1; i < OMK_UI_SCREENS; i++)
++        if (owner[i] == m) {
++            owner[i] = 0;
++            log_printf(OMK_LOG_WARN, "ui: %s failed to start, screen %u back to the camera's own time%s", m->name, i,
++                       drv_ui_timeout(i, 0) ? " (refused: left as it was)" : "");
++        }
++}
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 734de75..91b43e7 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -2,6 +2,8 @@
+ #include "omk_drv.h"
+ #include "omk_ev.h"
+ #include "omk_power.h"
++#include "omk_api.h"
++#include "uitime.h"
+ 
+ #define CRASH_BASE 0x62ad5580
+ #define CRASH_STEP 0x40
+@@ -178,6 +180,31 @@ int drv_code_jump(u32 site, const u8 *before, void *target)
+     return 0;
+ }
+ 
++/* Screen timeouts (uitime.h). The picture mode screen's nine places are checked, all of them, before any is written:
++ * each must arm the timer with the stock 8 s or with the time written last. The immediates are written through the
++ * uncached alias under the firmware lock (no task of CPU 0 runs the screen's handlers meanwhile; they run in the GUI
++ * task), the opcodes stay. The places lie past the protected range (0x60e3...), in code that only CPU 0 runs */
++static s32 pm_ms = UT_STOCK_MS;
++
++int drv_ui_timeout(u32 screen, u32 ms)
++{
++    u32 st;
++    int rc;
++
++    if (screen != OMK_UI_PICTMODE || ms > 32767)
++        return -1;
++    if (!ms)
++        ms = UT_STOCK_MS;
++    st = drv_lock();
++    rc = ut_check(UNCACHED, ut_pm_sites, UT_PM_SITES, pm_ms);
++    if (!rc) {
++        ut_write(UNCACHED, ut_pm_sites, UT_PM_SITES, ms);
++        pm_ms = ms;
++    }
++    drv_unlock(st);
++    return rc;
++}
++
+ int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s */
+ 
+ /* Only lines that cannot be dirty: the protected range is never written through the cache (that would be an NMI), so
+diff --git a/src/platform/om5m2/fw1100/uitime.h b/src/platform/om5m2/fw1100/uitime.h
+new file mode 100644
+index 0000000..67a6435
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/uitime.h
+@@ -0,0 +1,68 @@
++/* Screen timeouts of E148 1.100 (drv.c, drv_ui_timeout): the picture mode screen closes 8 s after its last input. Its
++ * handlers arm the software timer 0x60f10fd2 (d0 event id 500, d1 the time in ms) from nine places, each
++ *     2c f4 01      mov 500,d0
++ *     2d lo hi      mov ms,d1      <- the site: a signed 16-bit immediate, so 32767 ms at most
++ *     dd rel32      call 0x60f10fd2
++ * (static analysis and OM-Emu traces of the Caduceus project, firmware/om5ii/pm_timeout.py: opening the screen, up,
++ * down, left, right, both dials, the sidebar's row items and a tap; the super control panel, the direct WB screen and
++ * the menus arm the same event elsewhere and keep 8 s). Plain C over the image's bytes, also run by the host tests
++ * (tests/host/test_uitime.c). The bytes are code: an instruction cache line already holding a site keeps the old time
++ * until it is evicted (no run-time invalidation on this firmware); both values are valid, so that is a delay only */
++#ifndef UITIME_H
++#define UITIME_H
++
++#include "omk_types.h"
++
++#define UT_TIMER 0x60f10fd2
++#define UT_EVENT 500
++#define UT_STOCK_MS 8000
++#define UT_PM_SITES 9
++
++static const u32 ut_pm_sites[UT_PM_SITES] = {
++    0x60e3c4f8, 0x60e3c567, 0x60e3c5ea, 0x60e3c6df, 0x60e3c7db, 0x60e3c8de, 0x60e3c9d6, 0x60e3ca98, 0x60e3daca,
++};
++
++/* The time a site arms now, in ms; -1 - the site is not `mov 500,d0; mov imm16,d1; call UT_TIMER`. delta: what turns a
++ * firmware address into a pointer to its byte (the uncached alias on the camera, a buffer in the host tests) */
++static s32 ut_site_ms(uptr delta, u32 site)
++{
++    volatile const u8 *p = (volatile const u8 *)((uptr)site + delta);
++    u32 rel;
++
++    if (p[-3] != 0x2c || p[-2] != (UT_EVENT & 0xff) || p[-1] != (UT_EVENT >> 8) || p[0] != 0x2d || p[3] != 0xdd)
++        return -1;
++    rel = p[4] | (u32)p[5] << 8 | (u32)p[6] << 16 | (u32)p[7] << 24;
++    if (site + 3 + rel != UT_TIMER)
++        return -1;
++    return (s16)(p[1] | p[2] << 8);
++}
++
++/* Every site holds the stock time or `cur`, the time written last: 0; else -2 and nothing may be written (another
++ * firmware, or someone else's patch) */
++static int ut_check(uptr delta, const u32 *sites, u32 n, s32 cur)
++{
++    u32 i;
++    s32 v;
++
++    for (i = 0; i < n; i++) {
++        v = ut_site_ms(delta, sites[i]);
++        if (v != UT_STOCK_MS && v != cur)
++            return -2;
++    }
++    return 0;
++}
++
++/* The immediates only; the opcode bytes stay. Called under the firmware lock after ut_check */
++static void ut_write(uptr delta, const u32 *sites, u32 n, u32 ms)
++{
++    volatile u8 *p;
++    u32 i;
++
++    for (i = 0; i < n; i++) {
++        p = (volatile u8 *)((uptr)sites[i] + delta);
++        p[1] = ms & 0xff;
++        p[2] = (ms >> 8) & 0xff;
++    }
++}
++
++#endif
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index d1d9cbe..80d0449 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 20
++#define OMK_API_VERSION 21
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -319,8 +319,18 @@ typedef struct {
+      * last - core takes the last ones given as the chosen entry's. Only the owner of the look; copied. 0; -1 not the owner
+      * or bad; -2 the rows are not available on this firmware; -3 no optics layer ([optics] layer off): no rows */
+     int (*look_optics)(omk_mod *m, u32 entry, const u8 *strength, u32 count);
++
++    /* API 21. How long a screen of the camera stays open after its last input (OMK_UI_*): ms 1000..32767, 0 - the
++     * camera's own again. One owner per screen, the first module that sets it; the time goes back to the camera's own
++     * when the owner fails module_init. Only from module_init and the core task. The camera may keep the old time a
++     * little while (the instruction cache). 0; -1 not the owner or bad; -2 not available on this firmware (the places
++     * that arm the screen's timer are not as expected: nothing was written) */
++    int (*ui_timeout)(omk_mod *m, u32 screen, u32 ms);
+ } omk_api;
+ 
++#define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
++#define OMK_UI_SCREENS 2                    /* ids 1..OMK_UI_SCREENS-1 */
++
+ #define OMK_ISP_LIVE 1
+ #define OMK_ISP_STILLS 2
+ 
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 730f9e2..693331d 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -213,6 +213,20 @@ int drv_task_current(u32 cpu)
+     return cpu ? -1 : host_task;
+ }
+ 
++/* Screen timeouts: what core asked for last; host_ui_refuse - the driver answers -2 (the places are not as expected) */
++int host_ui_refuse;
++u32 host_ui_ms[OMK_UI_SCREENS];
++
++int drv_ui_timeout(u32 screen, u32 ms)
++{
++    if (!screen || screen >= OMK_UI_SCREENS)
++        return -1;
++    if (host_ui_refuse)
++        return -2;
++    host_ui_ms[screen] = ms;
++    return 0;
++}
++
+ u32 drv_lock(void)
+ {
+     return 0x5a;
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index cea6c1b..3a4bdc5 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -2,7 +2,9 @@
+ #define HOST_DRV_H
+ 
+ extern u32 host_ticks;                  /* microseconds, like drv_ticks on the camera */
+-extern u32 host_cpu;                    /* what drv_cpu returns */
++extern u32 host_cpu;
++extern int host_ui_refuse;                /* drv_ui_timeout answers -2 */
++extern u32 host_ui_ms[];                  /* drv_ui_timeout: the time asked last, per screen (0 - stock) */                    /* what drv_cpu returns */
+ extern int host_task;                   /* what drv_task_current returns: the "task" the test runs as */
+ extern u32 host_region_size;            /* arena size before mem_init, at most 1 MiB */
+ extern u32 host_fw_total[3], host_fw_out[3];   /* firmware heap: blocks per class and blocks handed out */
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index f0fe150..d21253b 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -26,7 +26,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
+ 
+ # core parts (tests/host/test_core.c): the default group, then cfg, mem, power, the lever off without a power-off, the
+ # hold of card writes in a half-press and the build's kind, each on its own empty "card"
+-for group in all cfg mem power lever uihold kind; do
++for group in all cfg mem power lever uihold ui kind; do
+     mkdir "$tmp/$group"
+     arg=$group
+     [ "$group" = all ] && arg=
+@@ -189,7 +189,7 @@ if [ "$out" = ok ]; then pass "filmlook edits: the blocks and the pace"; else fa
+ # one and the definition; the editors' quarter sine table against the full one it replaced; the optics probe's address
+ # checks, sum and stripes; the handing of its work to its worker task (request, answer, stop, the limits); the layer's
+ # curves, read, Gaussians (their sigma) and words, and the fast code against the first version (the same values); the column's switches
+-for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw; do
++for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 22ea54f..c447976 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -10,6 +10,7 @@
+ #include "omk_power.h"
+ #include "host_drv.h"
+ #include "omk_isp.h"
++#include "omk_ui.h"
+ #include "omk_ispb.h"
+ #include "omk_mod.h"
+ 
+@@ -1648,6 +1649,44 @@ static void test_kind(void)
+     free(t);
+ }
+ 
++/* The screen timeout service (core/ui.c): bounds; the first module that sets a screen owns it, another is refused;
++ * 0 gives the screen back; a driver refusal leaves no owner; the owner's failed start brings the camera's time back */
++static void test_ui(void)
++{
++    omk_mod a, b;
++
++    memset(&a, 0, sizeof(a));
++    memset(&b, 0, sizeof(b));
++    strcpy(a.name, "CADPMTO");
++    strcpy(b.name, "OTHER");
++    a.state = b.state = MOD_LOADING;
++    CHECK(ui_timeout(&a, 0, 30000) == -1);
++    CHECK(ui_timeout(&a, OMK_UI_SCREENS, 30000) == -1);
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 999) == -1);
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 32768) == -1);
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 0);
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 30000) == 0);
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 30000);
++    CHECK(ui_timeout(&b, OMK_UI_PICTMODE, 20000) == -1);
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 30000);
++    a.state = MOD_RUNNING;
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 25000) == 0);
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 25000);
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 0) == 0);
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 0);
++    CHECK(ui_timeout(&b, OMK_UI_PICTMODE, 20000) == 0);   /* free again */
++    ui_drop_module(&a);                                   /* not the owner: nothing */
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 20000);
++    ui_drop_module(&b);
++    CHECK(host_ui_ms[OMK_UI_PICTMODE] == 0);
++    host_ui_refuse = 1;
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 30000) == -2);
++    host_ui_refuse = 0;
++    CHECK(ui_timeout(&b, OMK_UI_PICTMODE, 20000) == 0);   /* the refusal left no owner */
++    a.state = MOD_FAILED;
++    CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 0) == -1);
++}
++
+ int main(int argc, char **argv)
+ {
+     host_dir = argc > 1 ? argv[1] : ".";
+@@ -1678,6 +1717,8 @@ int main(int argc, char **argv)
+         test_lever();
+     else if (argc > 2 && !strcmp(argv[2], "uihold"))
+         test_ui_hold();
++    else if (argc > 2 && !strcmp(argv[2], "ui"))
++        test_ui();
+     else {
+         test_cfg_template();
+         test_log();
+diff --git a/tests/host/test_uitime.c b/tests/host/test_uitime.c
+new file mode 100644
+index 0000000..bf8f3db
+--- /dev/null
++++ b/tests/host/test_uitime.c
+@@ -0,0 +1,103 @@
++/* Host test of the screen timeouts' places (src/platform/om5m2/fw1100/uitime.h), over a synthetic image laid out as
++ * E148 1.100's nine places are (no firmware bytes): each place reads as `mov 500,d0; mov imm16,d1; call 0x60f10fd2`;
++ * a place that differs in any byte of the pattern, or calls elsewhere, is refused; ut_check refuses the whole set when
++ * one place holds neither the stock time nor the one written last, so nothing is written then; ut_write changes only the
++ * two immediate bytes. Prints "ok" or the failed checks */
++#include <stdio.h>
++#include <string.h>
++
++#include "uitime.h"
++
++static int failed;
++
++#define CHECK(c)                                                                \
++    do {                                                                        \
++        if (!(c)) {                                                             \
++            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);             \
++            failed++;                                                           \
++        }                                                                       \
++    } while (0)
++
++#define BASE 0x60e3c000u
++#define SPAN 0x2000u
++static unsigned char img[SPAN], before[SPAN];
++
++static void put(u32 site, u32 ms)
++{
++    unsigned char *p = img + (site - BASE);
++    u32 rel = UT_TIMER - (site + 3);
++
++    p[-3] = 0x2c, p[-2] = 0xf4, p[-1] = 0x01;
++    p[0] = 0x2d, p[1] = ms & 0xff, p[2] = ms >> 8;
++    p[3] = 0xdd, p[4] = rel, p[5] = rel >> 8, p[6] = rel >> 16, p[7] = rel >> 24;
++}
++
++static void fresh(void)
++{
++    u32 i;
++
++    memset(img, 0xcb, sizeof(img));
++    for (i = 0; i < UT_PM_SITES; i++)
++        put(ut_pm_sites[i], UT_STOCK_MS);
++}
++
++int main(void)
++{
++    uptr d = (uptr)img - BASE;
++    u32 i, k, diff;
++
++    for (i = 0; i < UT_PM_SITES; i++) {
++        CHECK(ut_pm_sites[i] - 3 >= BASE && ut_pm_sites[i] + 8 <= BASE + SPAN);
++        for (k = 0; k < i; k++)
++            CHECK(ut_pm_sites[i] >= ut_pm_sites[k] + 8);   /* places do not overlap */
++    }
++
++    fresh();
++    for (i = 0; i < UT_PM_SITES; i++)
++        CHECK(ut_site_ms(d, ut_pm_sites[i]) == UT_STOCK_MS);
++    CHECK(ut_check(d, ut_pm_sites, UT_PM_SITES, UT_STOCK_MS) == 0);
++
++    /* Written: only the immediates change; the set reads back as the new time and is accepted again */
++    memcpy(before, img, sizeof(img));
++    ut_write(d, ut_pm_sites, UT_PM_SITES, 30000);
++    for (i = 0, diff = 0; i < SPAN; i++)
++        diff += img[i] != before[i];
++    CHECK(diff == 2 * UT_PM_SITES);
++    for (i = 0; i < UT_PM_SITES; i++)
++        CHECK(ut_site_ms(d, ut_pm_sites[i]) == 30000);
++    CHECK(ut_check(d, ut_pm_sites, UT_PM_SITES, 30000) == 0);
++    /* ... and back to stock is byte-exact */
++    ut_write(d, ut_pm_sites, UT_PM_SITES, UT_STOCK_MS);
++    fresh();
++    memcpy(before, img, sizeof(img));
++    CHECK(!memcmp(img, before, sizeof(img)));
++
++    /* A time nobody here wrote at one place (another patch): the set is refused */
++    fresh();
++    put(ut_pm_sites[4], 12345);
++    CHECK(ut_site_ms(d, ut_pm_sites[4]) == 12345);
++    CHECK(ut_check(d, ut_pm_sites, UT_PM_SITES, UT_STOCK_MS) == -2);
++    CHECK(ut_check(d, ut_pm_sites, UT_PM_SITES, 30000) == -2);
++
++    /* Any byte of the pattern changed, at any place (another firmware, or a hook over the place): refused */
++    for (i = 0; i < UT_PM_SITES; i++) {
++        static const int at[] = {-3, -2, -1, 0, 3, 4, 5, 6, 7};
++        for (k = 0; k < sizeof(at) / sizeof(at[0]); k++) {
++            fresh();
++            img[ut_pm_sites[i] - BASE + at[k]] ^= 0x10;
++            CHECK(ut_site_ms(d, ut_pm_sites[i]) == -1);
++            CHECK(ut_check(d, ut_pm_sites, UT_PM_SITES, UT_STOCK_MS) == -2);
++        }
++    }
++
++    /* The immediate is signed: what the firmware would read for 0x8000 and above */
++    fresh();
++    put(ut_pm_sites[0], 0x9000);
++    CHECK(ut_site_ms(d, ut_pm_sites[0]) < 0);
++
++    if (failed)
++        fprintf(stderr, "%d checks failed\n", failed);
++    else
++        printf("ok\n");
++    return failed != 0;
++}
+-- 
+2.43.0
+

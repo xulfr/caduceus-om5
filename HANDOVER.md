@@ -12,7 +12,7 @@ the reasoning behind earlier decisions.
 - **v0.3.0-dev12, dev13 and dev14**: not camera-tested. dev14 (package `bebe5651…c7a8`, card file `c275b79b…4af1`)
   was to become v0.3.0-alpha1 once checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
 
-## Current work: the card-only loader's lock fix (branch `claude/om-5-caduceus-continuation-radpvn`, 2026-12-04)
+## Frozen: the card-only loader's lock fix (branch `claude/om-5-caduceus-continuation-radpvn`, 2026-12-04)
 
 Design, owner decisions and the implementation summary:
 [research/OM5II-CARD-ONLY-LOADER-2026-12-03.md](research/OM5II-CARD-ONLY-LOADER-2026-12-03.md), §6 and §8. The
@@ -81,6 +81,15 @@ It supersedes dev2 (same fix without the cached table reads), which was never fl
 
 **Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
 for `c3d_hook`.
+
+## Direction: Caduceus on OMKit (owner, 2026-12-05)
+
+- [Conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md): OMKit's loader and core, Caduceus features as modules,
+  the shelf as the interface. The card-only loader below is **frozen** (camera-driven fixes only).
+- Open owner decisions: settings model A or B (spike §6, §9), contacting OMKit, flashing dev3 at all.
+- Spike evidence (OM-Emu and host tests only): [report](research/OM5II-OMKIT-SPIKE-2026-12-05.md),
+  [spike/omkit/](spike/omkit/README.md).
+- Shelf UI (Codex, `ui/colour-profile-shelf`) continues on its branch under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 
 ## How things fit now
 

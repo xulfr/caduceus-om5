@@ -1,0 +1,107 @@
+# Atlas reference records prepared by the OMKit spike (2026-12-05), not yet in the Atlas.
+# They pass the Atlas schema and text limits, but adding any OM-5 Mark II reference record overflows the generated
+# OM-5 Mark II reference shard's routing budget (routing case looks-between-bodies-v1: about 3174 of 3000 tokens with
+# these three; the shard had about 6 tokens left before them). Raised with the Atlas maintainers in the Atlas PR.
+# Targets: the first two rows go to records/reference/om5-ii-1100.yaml, the hazard to records/reference/hazards.yaml.
+# Their sources (source.om5.omkit-spike, source.om5.pm-timeout, source.om5.loader-lock) are in the Atlas PR.
+schema_version: 1
+records:
+- type: reference
+  id: reference.om5-ii-1100.pm-screen-timer
+  title: Picture Mode screen inactivity timer
+  summary: Software timer start used by direct-setting screens; Picture Mode arms event 500 at 8000 ms from nine places.
+  source_refs:
+  - source.om5.pm-timeout
+  - source.om5.omkit-spike
+  topics:
+  - patching
+  last_reviewed: '2026-12-05'
+  category: function
+  camera_ids:
+  - camera.om5-ii
+  firmware_ids:
+  - firmware.om5-ii-1100
+  address:
+    space: runtime-cached
+    value: '0x60f10fd2'
+  note: 'd0 is the event id, d1 the time in ms, a signed 16-bit immediate at each caller (32767 ms at most). Picture Mode
+    arms event 500 from nine places, 0x60e3c4f8 to 0x60e3daca: opening, the four keys, both dials, the sidebar items
+    and a tap. The super control panel, the direct WB screen and menus keep 8 s. The places are code: changing a time
+    at run time can be delayed by a cached instruction line.'
+  observations:
+  - method: static-analysis
+    source_ref: source.om5.pm-timeout
+    project_id: project.caduceus-om5
+    summary: Each of the nine places loads event 500 and 8000 ms before calling the timer start.
+  - method: emulator
+    source_ref: source.om5.pm-timeout
+    project_id: project.caduceus-om5
+    summary: OM-Emu traces of Picture Mode found the nine arming callers; without a change the screen closed after 9 s idle.
+  - method: emulator
+    source_ref: source.om5.omkit-spike
+    project_id: project.caduceus-om5
+    summary: With all nine times set to 30000 ms at run time by an OMKit module, Picture Mode stayed open 24 s idle and
+      closed by 36 s.
+  conflicts: []
+  upstream_detail: https://github.com/xulfr/caduceus-om5/blob/447ae5450dc15fa9311cee5a1742b8aae083290b/firmware/om5ii/pm_timeout.py
+- type: reference
+  id: reference.om5-ii-1100.c3d-hook
+  title: GPU (c3d) renderer hook site
+  summary: Site on the GPU drawing path that both OMKit and Caduceus hook at run time; the two cannot both install it.
+  source_refs:
+  - source.om5.omkit-spike
+  topics:
+  - patching
+  last_reviewed: '2026-12-05'
+  category: hook-site
+  camera_ids:
+  - camera.om5-ii
+  firmware_ids:
+  - firmware.om5-ii-1100
+  address:
+    space: runtime-cached
+    value: '0x60ccf4f7'
+  note: 'OMKit''s editor drawing (C3D_SITE) and Caduceus''s colour wheel (c3d_hook) use the same address, on the CPU 1
+    renderer. Other near sites: Caduceus 0x60d52ed5 is 6 bytes from OMKit 0x60d52edb; Caduceus 0x60e4b030 and
+    0x60e4b0a1 are 19 bytes from OMKit 0x60e4b043 and 0x60e4b0b4. Check both projects before claiming any of them.'
+  observations:
+  - method: static-analysis
+    source_ref: source.om5.omkit-spike
+    project_id: project.caduceus-om5
+    summary: Site addresses compared between OMKit cc55893's driver sources and Caduceus 447ae54's card linker script.
+  conflicts: []
+  upstream_detail: https://github.com/xulfr/caduceus-om5/blob/5673a38dfb424664acacd0d3f7b2616ae57485c2/research/OM5II-OMKIT-SPIKE-2026-12-05.md#answer-in-short
+- type: reference
+  id: reference.hazard.long-firmware-lock
+  title: Keep the firmware lock to microseconds in run-time patching
+  summary: Holding the firmware lock for milliseconds during start-up restarted or froze the OM-5 Mark II on some starts.
+  source_refs:
+  - source.om5.loader-lock
+  - source.om5.omkit-spike
+  topics:
+  - patching
+  last_reviewed: '2026-12-05'
+  category: hazard
+  camera_ids:
+  - camera.om5-ii
+  firmware_ids:
+  - firmware.om5-ii-1100
+  note: 'The lock (0x6006e645 with d0 = 0) turns dispatch off and masks interrupts on CPU 0. Do slow work (scans, table
+    reads, file reads) before taking it, and take it per site or per small set: check, write, release. A dispatch-only
+    level (d0 = 7) is read statically, not run.'
+  consequence: Some starts restart, loop or freeze; the mechanism is not known (another CPU, a watchdog or a deadline).
+  symptoms:
+  - symptom.start-failure
+  - symptom.freeze
+  observations:
+  - method: physical-camera
+    source_ref: source.om5.loader-lock
+    project_id: project.caduceus-om5
+    summary: About 14 ms of lock about 2 s after power-on failed on some starts with and without a store; files with
+      microsecond locks ran clean. Small counts (2 of 3, 1 of 2).
+  - method: static-analysis
+    source_ref: source.om5.omkit-spike
+    project_id: project.caduceus-om5
+    summary: OMKit installs each hook under its own lock (5 reads, 5 writes) and runs on its developers' camera.
+  conflicts: []
+  upstream_detail: https://github.com/xulfr/caduceus-om5/blob/447ae5450dc15fa9311cee5a1742b8aae083290b/research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md#finding
