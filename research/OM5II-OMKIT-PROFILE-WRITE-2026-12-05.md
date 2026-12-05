@@ -55,12 +55,15 @@ Same shape as the ISP service: a module publishes data to core; the driver appli
    `orig_ui_write` (the original setter, so OMKit's own fixes do not see the writes), then `drv_ui_after_write` as
    today. This keeps the legacy rule (settings change only within a user action, in the task the firmware's own
    editor uses) and adds no hook site.
-4. **When the user acts.** A request made from the core task waits for the user's next UI write. That is fine where
-   the apply is the user's own commit, which is itself a UI write: the shelf's OK (G2's REPLACE phase hands core the
-   key; core applies the marked recipe in the same write) or the film look service's commit. For that, the request
-   must be marked **before** the commit: the module marks "apply recipe r on OK" when its highlight changes, and the
-   commit performs it. A request with no following user action is not performed (inference: acceptable, and the
-   safe default).
+4. **When the user acts.** A request made from the core task waits for the user's next action. Where the apply is the
+   user's own commit, the request is marked **before** it (the module marks "apply recipe r on OK" when its
+   highlight changes) and the commit performs it:
+   - the shelf's OK is a key the shelf takes through the picture mode key event (G2, patch 0004, built): the
+     firmware never sees it, so there is no UI write to ride on. The driver performs the marked recipe in the key
+     event itself, after the REPLACE handler took OK: the same GUI task and CPU 0 as the UI write, during the user's
+     press (a second trigger point, same rules);
+   - the film look service's commit is a UI write: performed there, as in 3.
+   A request with no following user action is not performed (inference: acceptable, and the safe default).
 5. **Per-profile white balance** (phase 5) is the same mechanism triggered by the 111 write that chooses a profile
    (`drv_ui_write_fix` sees it): the profile's WB recipe is written in that write. Open: whether WB mode and shift
    written inside a 111 write leave the live view's WB consistent (legacy `wb.s` kept a per-profile WB record and
@@ -77,7 +80,7 @@ Same shape as the ISP service: a module publishes data to core; the driver appli
 | C. Looks through OMKit's film look service and ISP sector records, no profile cells | camera-tested OMKit path, no write | a look then is not a Color Profile: Natural plus CADCOLOR's tables; the camera's Colour Profile builder is not used; conflicts with the shelf's "apply into the slot" |
 | D. Write from the core task through `0x60855cdc` | simple | the OM-3 hangs; not in any task the firmware's editor uses |
 
-Recommendation (inference): A, built after G2 or together with it, since without a commit to ride on it cannot
+Recommendation (inference): A, now that G2 exists (patch 0004, emulator only), since without a commit to ride on it cannot
 apply anything. B is a fallback if a write inside the UI write proves unsafe on the camera.
 
 ## 5. Tests it would need

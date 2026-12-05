@@ -19,16 +19,25 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OMK_HOOK = '0x605af510'
 KEYS = 'wait:4000 s1 ok ok wait:10000 wait:10000 wait:12000'
+LABELS = ('wait:10000:', 'wait:12000:')
+# The picture mode key event (patch 0004): OK on the open screen, then MENU. Stock: OK chooses the mode and closes the
+# screen (0x108), MENU then opens the menu (0xb02). With CADKEYT, which takes OK: the screen stays open after OK, and
+# MENU (passed on) closes it as stock would from the screen
+KEYS_PM = 'wait:4000 s1 ok ok wait:1500 ok wait:1600 menu wait:1700'
+LABELS_PM = ('wait:1500:', 'wait:1600:', 'wait:1700:')
 OPEN, CLOSED = '0x418', '0x108'
 STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
 TAMPERED9 = ' '.join(['8000'] * 5 + ['12345'] + ['8000'] * 3)     # the sixth place is 0x60e3c8de
-# name: (main, card, env, timer ms, the nine places' times at the end, state after 10 s, after 20 s, after 32 s)
+# name: (main, card, env, timer ms, the nine places' times at the end, then the states at the labels: KEYS after 10 s,
+# 20 s, 32 s; KEYS_PM (cases ending in -keys) on the open screen, after OK, after MENU)
 CASES = {
     'stock': ('stock_0100.bin', None, {}, 8000, STOCK9, CLOSED, CLOSED, CLOSED),
     'omkit-module-off': ('omkit_0100.bin', 'card-off', {'OMK_START': '1'}, 8000, STOCK9, CLOSED, CLOSED, CLOSED),
     'omkit-cadpmto': ('omkit_0100.bin', 'card-on', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, CLOSED),
     'omkit-cadpmto-tampered': ('omkit_0100.bin', 'card-on', {'OMK_START': '1', 'OMK_TAMPER': '0x60e3c8de'}, 8000,
                                TAMPERED9, CLOSED, CLOSED, CLOSED),
+    'stock-keys': ('stock_0100.bin', None, {}, 8000, STOCK9, OPEN, CLOSED, '0xb02'),
+    'omkit-cadkeyt-keys': ('omkit_0100.bin', 'card-keys', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, None),
 }
 
 
@@ -47,7 +56,9 @@ def main():
             continue
         out = a.out / name
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / main_bin).resolve()),
-               str((a.img / 'stock_0101.bin').resolve()), str(out), KEYS, '--ready']
+               str((a.img / 'stock_0101.bin').resolve()), str(out), KEYS_PM if name.endswith('-keys') else KEYS,
+               '--ready']
+        labels = LABELS_PM if name.endswith('-keys') else LABELS
         if card:
             cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
@@ -56,10 +67,10 @@ def main():
         log = run.stdout.decode('utf-8', errors='replace')
         out.mkdir(parents=True, exist_ok=True)
         (out / 'session.log').write_text(log, encoding='utf-8')
-        got = [line.split()[1] for line in log.splitlines() if line.startswith(('wait:10000:', 'wait:12000:'))]
+        got = [line.split()[1] for line in log.splitlines() if line.startswith(labels)]
         timer = next((line for line in log.splitlines() if line.startswith('PM_TIMER')), 'PM_TIMER none')
         placed = next((line[9:] for line in log.splitlines() if line.startswith('PM_SITES ')), None)
-        ok = run.returncode == 0 and 'ASSERTIONS passed' in log and got == list(states) and placed == sites
+        ok = run.returncode == 0 and 'ASSERTIONS passed' in log and len(got) == len(states) and all(w is None or g == w for g, w in zip(got, states)) and placed == sites
         failed += not ok
         print(f'{name}: {"ok" if ok else "FAILED"}  states {" ".join(got)}  {timer}  places {placed}  ({out / "session.log"})', flush=True)
     raise SystemExit(1 if failed else 0)

@@ -32,9 +32,9 @@ built or tested. It is meant to be corrected by Codex's list.
 | Gap | For | Shape | Size |
 |---|---|---|---|
 | G1 **Profile value write** | N6 (saturations, contrast, sharpness, tone of a Color Profile) and per-profile white balance (roadmap phase 5) | a core service over the firmware's own setting writer, owner-checked, only for the profile cells and WB ids, run in the task the firmware expects | medium; needs static analysis of the writer and its task (Ghidra or the Atlas workbench) |
-| G2 **Key events on the Picture Mode screen** | N1, N2 | events for INFO / dial / OK / MENU while a given screen is up, with a REPLACE phase to take a key | medium |
+| G2 **Key events on the Picture Mode screen** | N1, N2 | **built (2026-12-05, patch 0004, API 24, OM-Emu only):** `OMK_EV_PM_KEY` at the screen's action `0x60ed5c18`, NOTIFY_BEFORE / REPLACE / NOTIFY_AFTER; OK, its release and hold, MENU and release, INFO, four arrows, both dials with steps. Key numbers traced on stock in OM-Emu | medium |
 | G3 **Module drawing surface** | N3 | a module-owned GPU surface (rectangle, palette, the four drawing primitives the shelf uses), drawn on CPU 1 the way OMKit's editors are; ownership and teardown by core | large |
-| G4 **Screen life events** | N2 (native timeout, page change) | events when a screen opens or closes | small, with G2 |
+| G4 **Screen life events** | N2 (native timeout, page change) | closing is covered by G2's NOTIFY_AFTER (`leave` not 0) for anything the action handles; still open: whether the native timeout goes through the action, and an "opened" event | small |
 
 ## 4. Two ways to put the shelf on OMKit
 
