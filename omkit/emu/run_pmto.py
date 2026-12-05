@@ -26,6 +26,12 @@ LABELS = ('wait:10000:', 'wait:12000:')
 KEYS_PM = 'wait:4000 s1 ok ok wait:1500 ok wait:1600 menu wait:1700'
 LABELS_PM = ('wait:1500:', 'wait:1600:', 'wait:1700:')
 CELLS = '928,908,976'
+# CADCOLOR's looks (phase 3, the looks card): along the strip, INFO at every place. Color Profiles 1 and 2 get looks 1
+# (Portra 400) and 2 (Velvia 50) of tools/dev/films-test.json written into their cells (saturation of Yellow, Contrast,
+# Highlights); Color Profile 3 gets look 3, whose values are all 0 there
+KEYS_LOOKS = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400 info wait:400' * 12
+LABELS_LOOKS = ('wait:1000:',)
+CELLS_LOOKS = '928,940,952,908,909,910,976,979,982'
 OPEN, CLOSED = '0x418', '0x108'
 STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
 TAMPERED9 = ' '.join(['8000'] * 5 + ['12345'] + ['8000'] * 3)     # the sixth place is 0x60e3c8de
@@ -40,9 +46,12 @@ CASES = {
     'stock-keys': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS}, 8000, STOCK9, OPEN, CLOSED, '0xb02'),
     'omkit-cadkeyt-keys': ('omkit_0100.bin', 'card-keys', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS}, 8000, STOCK9,
                            OPEN, OPEN, None),
+    'omkit-cadcolor-looks': ('omkit_0100.bin', 'card-looks', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS}, 8000,
+                             STOCK9, OPEN),
 }
 # Color Profile 1's Yellow saturation, Contrast, Highlights at the end: CADKEYT writes 3, -1, 2 during its OK (patch 0005)
-CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2'}
+CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2',
+                'omkit-cadcolor-looks': 'CELLS 928=1 940=3 952=0 908=-1 909=2 910=0 976=-4 979=2 982=0'}
 
 
 def main():
@@ -60,9 +69,9 @@ def main():
             continue
         out = a.out / name
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / main_bin).resolve()),
-               str((a.img / 'stock_0101.bin').resolve()), str(out), KEYS_PM if name.endswith('-keys') else KEYS,
-               '--ready']
-        labels = LABELS_PM if name.endswith('-keys') else LABELS
+               str((a.img / 'stock_0101.bin').resolve()), str(out),
+               KEYS_LOOKS if name.endswith('-looks') else KEYS_PM if name.endswith('-keys') else KEYS, '--ready']
+        labels = LABELS_LOOKS if name.endswith('-looks') else LABELS_PM if name.endswith('-keys') else LABELS
         if card:
             cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
