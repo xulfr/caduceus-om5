@@ -7,32 +7,37 @@
     "0004-feat-events-Picture-mode-screen-keys-API-24.patch",
     "0005-feat-profiles-Color-Profile-values-written-on-OK-or-INFO-API-25.patch",
     "0006-feat-profiles-Profile-change-event-and-white-balance.patch",
-    "0007-feat-ui-Visits-over-a-screen-API-27.patch"
+    "0007-feat-ui-Visits-over-a-screen-API-27.patch",
+    "0008-feat-ui-A-module-s-drawing-on-the-picture-mode-strip.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "a7cb2a6176dba1d33fd954eac7a8f9d01f948c0e249854e6a7e4e61dcd87f14e",
-      "size": 133248
+      "sha256": "2661c81ce3be4e49349547876ef6f493b4dbe3fcb796e0bd2592180c9c3bfd1d",
+      "size": 134336
     },
     "CADCOLOR.OMM": {
-      "sha256": "3e1d17eb902b6b5643a6bfbe5375272aeffdeeb925e9c7343cb157bcf9243d37",
+      "sha256": "7bb14f281ae5eb98d4f2acb85ccd179a7f70f1061a9b92eaaa23cec59928e1c6",
       "size": 7012
     },
+    "CADDRAWT.OMM": {
+      "sha256": "7af29f17e712b71e46c5db2b7257b48ed3f420b7977c961ce69f4b9f12b2e336",
+      "size": 1916
+    },
     "CADKEYT.OMM": {
-      "sha256": "8e5ab778806a01cf11bc3ecca625d7ce8223fc19d4f09c837fc845b312849e23",
+      "sha256": "95aba6ff99dce3fcdfe533451b7e253905842768b2eb0adc6f260abf39b27e1c",
       "size": 1224
     },
     "CADPMTO.OMM": {
-      "sha256": "46e78da256b3fb8e296f7f49603f9e3a9d5352ed424d8dfdc5c4f00c6e4cdcf3",
+      "sha256": "6a63478b1f4a63e1851a8768220d7181afd6dc994c081ca9dab12fd317036d75",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "a0a27e20c89198ffc30827e989eadb5aba7ef9a840a29c5b10515704b4b038bc",
+      "sha256": "3f8e37d80e8f11e8bd1f78e49f2f29f9abbfc98c197cf65e19c265d9e2b48278",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "493114df9835fc7f41c4fdc6497e81e3c124d0dce2a37760bef7e9478d40c9e4",
+      "sha256": "9d2b268a6f5037d864fa85344169def9d2fdd61167c33d57c6c662f47bcda215",
       "size": 71004
     }
   }

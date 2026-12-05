@@ -95,13 +95,14 @@ for `c3d_hook`.
   official 1.1, then OMKit's file).
 - **Built:** [omkit/](omkit/README.md), phases 1, 3, 4 and 5. Patches 0001 screen timeout, 0002 sector
   shifts, 0003 camera gamma, 0004 Picture Mode key event (G2), 0005 Color Profile value write during OK / INFO (G1),
-  0006 profile change event and WB in `prof_read` / `prof_write`.
+  0006 profile change event and WB in `prof_read` / `prof_write`, 0007 visits (G4), 0008 a module's drawing on the
+  Picture Mode strip (G3; emulator only: OM-Emu does not run the renderer, frames are camera-only).
   Modules `CADPMTO`, `CADCOLOR` (Hue / Lightness, Color Mix, tints, Black / White; looks from
-  `OMKIT\CADCOLOR\LOOKS.BIN`, stepped by INFO on a Color Profile), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT` (test only). `check.py omkit`:
-  9 OM-Emu cases. Colour on a picture is camera-only.
+  `OMKIT\CADCOLOR\LOOKS.BIN`, stepped by INFO on a Color Profile), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT`, `CADDRAWT` (test only). `check.py omkit`:
+  11 OM-Emu cases. Colour on a picture is camera-only.
 - Designs: [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
-  [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md). Next: a camera build for the owner (debug card for
-  start-up timing); WB mode names; G3 / G4 with Codex's needs list.
+  [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md), [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md).
+  Next: the shelf in CADCOLOR (phase 7, Codex's portable C), then a camera build showing it; WB mode names.
 - Shelf UI (Codex, `ui/colour-profile-shelf`) continues on its branch under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 
 ## How things fit now

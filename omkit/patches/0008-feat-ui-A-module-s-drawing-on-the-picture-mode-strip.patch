@@ -1,0 +1,1034 @@
+From 188601053968c2f636aedaadba8864713185cd0c Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 17:01:29 +0000
+Subject: [PATCH] feat(ui): A module's drawing on the picture mode strip (API
+ 28)
+
+During its visit a module publishes a CANI drawing (up to 320 records,
+64 KiB) with ui_draw. Core checks it and copies it into one of two
+arena buffers. The strip's item handler then gives the panel the Color
+Creator background, so the GUI orders the drawing there, and the
+renderer draws the module's records. The screen is redrawn after the
+key handler. A key the visit takes restarts the screen's timer, as the
+screen does for its own keys. When the visit ends the strip shows
+itself again.
+---
+ Makefile                             |   4 +-
+ docs/sdk.md                          |   2 +
+ src/core/api.c                       |   1 +
+ src/core/cani.c                      |  84 ++++++++++++++++++++++
+ src/core/include/omk_drv.h           |   6 ++
+ src/core/include/omk_look.h          |   1 +
+ src/core/include/omk_ui.h            |   4 +-
+ src/core/look.c                      |  76 --------------------
+ src/core/ui.c                        |  31 ++++++++
+ src/platform/om5m2/fw1100/drv.c      |  70 +++++++++++++++++-
+ src/platform/om5m2/fw1100/editor.c   | 102 ++++++++++++++++++++++++---
+ src/platform/om5m2/fw1100/fw.ld      |   2 +
+ src/platform/om5m2/fw1100/pictprof.c |  15 +++-
+ src/platform/om5m2/fw1100/thunks.s   |  52 ++++++++++++++
+ src/sdk/include/omk_api.h            |  14 +++-
+ tests/host/host_drv.c                |  19 +++++
+ tests/host/run.sh                    |   2 +-
+ tests/host/test_core.c               |  94 +++++++++++++++++++++++-
+ 18 files changed, 484 insertions(+), 95 deletions(-)
+ create mode 100644 src/core/cani.c
+
+diff --git a/Makefile b/Makefile
+index 4f88b61..3e177c1 100644
+--- a/Makefile
++++ b/Makefile
+@@ -34,7 +34,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ # The parts of a debug build alone: the task dump, the debug service with its RAM ring, the test scenario and its run
+ # without hands. The other files keep their debug parts under #ifdef OMK_DEBUG
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o handsfree.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o event.o api.o power.o prof.o look.o isp.o ui.o grain.o optics.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o opticsdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o event.o api.o power.o prof.o look.o isp.o ui.o cani.o grain.o optics.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o opticsdrv.o kernel.o thunks.o)
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -161,7 +161,7 @@ HOST_CC ?= gcc
+ TEST := $(OUT)/test
+ HOST_CFLAGS := -std=gnu99 -Wall -Wextra -Werror $(KIND_CFLAGS)
+ HOST_INC := -Isrc/core/include -Isrc/sdk/include -Itests/host
+-HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c ui.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c))
++HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c ui.c cani.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c))
+ HOST_DEPS := src/core/include/*.h src/sdk/include/*.h tests/host/host_drv.h tests/host/host_drv.c
+ HAVE_TC = $(shell command -v $(TC)gcc 2>/dev/null)
+ HAVE_NUMPY = $(shell $(PYTHON) -c "import numpy" 2>/dev/null && echo yes)
+diff --git a/docs/sdk.md b/docs/sdk.md
+index b2dcaa1..1a73c9f 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -55,6 +55,7 @@ keep working data that only the module touches in static variables).
+ | `prof_write`, `prof_read` | no | no | only in a REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, or in a handler of `OMK_EV_PROF_CHANGE` |
+ | `visit_begin` | no | no | only in the module's own handler of `OMK_EV_PM_KEY`, on CPU 0 |
+ | `visit_end`, `visit_now` | yes | yes | any task |
++| `ui_draw` | yes | yes | any task, for the module's open visit; in its handler of `OMK_EV_PM_KEY` the screen is drawn again after the handler |
+ 
+ `store_*` calls are short but wait 1 ms at a time if another task is using the same store at that moment.
+ 
+@@ -218,6 +219,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `u32 visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)` | 27 | a running module, only from its handler of `OMK_EV_PM_KEY` (CPU 0), `screen` `OMK_UI_PICTMODE`: opens a visit, the module's time on the screen with keys taken, one at a time camera-wide. Returns its generation (never 0); 0 - bad arguments, not in a key handler, or another visit open. Core ends it when the screen closes (MENU, the firmware's own OK, a half-press, the screen timeout: a key the module leaves to the firmware), when the camera sleeps and at power-off, and calls `end(gen, reason, ctx)` once, outside core's lock, in the task that saw it: `OMK_VISIT_END_LEAVE` 1, `_SLEEP` 2, `_OFF` 3. The services that need a visit refuse a stale generation, so a late callback or frame of an ended visit is dropped |
+ | `int visit_end(omk_mod *m, u32 gen)` | 27 | the module ends its own visit: no `end` call. 0; -1 - not its open visit |
+ | `u32 visit_now(omk_mod *m)` | 27 | the module's open visit's generation, or 0 |
++| `int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)` | 28 | the module's drawing during its open visit `gen`, shown in the picture mode strip's place on the 256 x 256 surface of the Color Creator: a CANI drawing as for `look_art` (version 1, kind 1, 256 x 256; records of fills and strokes in quarter pixels from the bottom left, y up; [formats/isp.md](formats/isp.md) section 5a) with at most `OMK_DRAW_RECORDS` 320 records and `OMK_DRAW_BYTES` 64 KiB of them. Core checks it whole and copies it into one of two buffers; the GUI shows it from the next redraw of the strip (in a key handler: right after it) until the visit ends, then the strip shows itself again. No module drawing without the profiles service's editor items (`CREATPRF` or another owner). 0; -1 bad arguments or the drawing refused (the log says why; the last one stays); -2 not the module's open visit; -3 the renderer is still reading the frame before the last: draw again at the next key; -4 not on this firmware or no memory. Emulator only so far |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 53ae7f9..bdac74f 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -372,6 +372,7 @@ static const omk_api api = {
+     ui_visit_begin,
+     ui_visit_end,
+     ui_visit_now,
++    ui_draw,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/cani.c b/src/core/cani.c
+new file mode 100644
+index 0000000..2d44020
+--- /dev/null
++++ b/src/core/cani.c
+@@ -0,0 +1,84 @@
++/* The CANI drawing check (omk_look.h), for the film look's cassettes (look_art) and the modules' drawings (ui_draw) */
++#include "omk_core.h"
++#include "omk_look.h"
++
++/* CANI v1 (OMKit/docs/formats/isp.md): a 64-byte header {u16 version 1, u16 kind 1 (a drawing), u16 256, u16 256, u16
++ * records 1..64, u16 flags, u32 bytes of records <= 6144, texts}, then the records {u8 op 1 fill non-zero, 2 fill even-odd,
++ * 3 stroke; u8 caps 0..2; u16 0; u32 RGBA; u32 stroke width (float bits); u16 segments 1..352; u16 points 0..320} + the
++ * segments (OpenVG absolute MOVE_TO 2, LINE_TO 4, QUAD_TO 10, CUBIC_TO 12, CLOSE 0; the first a MOVE_TO) padded to 4 +
++ * the points (s16 x, y in quarter pixels, 0..1024). Everything is checked here, once: the renderer on CPU 1 trusts it */
++#define CANI_HEAD 64
++#define CANI_RECORDS 64
++#define CANI_BYTES 6144
++#define CANI_SEG 352
++#define CANI_PTS 320
++
++static u32 rd16(const u8 *p)
++{
++    return p[0] | p[1] << 8;
++}
++
++static u32 rd32(const u8 *p)
++{
++    return rd16(p) | rd16(p + 2) << 16;
++}
++
++const char *cani_check(const u8 *b, u32 n)
++{
++    return cani_check_lim(b, n, CANI_RECORDS, CANI_BYTES);
++}
++
++const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes)
++{
++    u32 count, size, o, r, i, op, width, nseg, npts, pts, s;
++
++    if (n < CANI_HEAD)
++        return "shorter than its header";
++    if (rd16(b) != 1)
++        return "not version 1";
++    if (rd16(b + 2) != 1)
++        return "not a drawing (kind 1)";
++    if (rd16(b + 4) != 256 || rd16(b + 6) != 256)
++        return "not for a 256 x 256 surface";
++    count = rd16(b + 8);
++    size = rd32(b + 12);
++    if (!count || count > records || size > bytes || n != CANI_HEAD + size)
++        return "records or size outside the limits";
++    for (r = 0, o = CANI_HEAD; r < count; r++) {
++        if (o + 16 > n)
++            return "a record cut short";
++        op = b[o];
++        width = rd32(b + o + 8);
++        nseg = rd16(b + o + 12);
++        npts = rd16(b + o + 14);
++        if (op < 1 || op > 3 || b[o + 1] > 2)
++            return "a record's operation or caps";
++        if (op == 3 && (width < 0x3c000000u || width > 0x41800000u))
++            return "a stroke width";
++        if (!nseg || nseg > CANI_SEG || npts > CANI_PTS || o + 16 + ((nseg + 3) & ~3u) + 4 * npts > n)
++            return "a record's segments or points";
++        for (i = 0, pts = 0; i < nseg; i++) {
++            s = b[o + 16 + i];
++            if (!i && s != 2)
++                return "a record not starting with MOVE_TO";
++            if (s == 2 || s == 4)
++                pts += 1;
++            else if (s == 10)
++                pts += 2;
++            else if (s == 12)
++                pts += 3;
++            else if (s)
++                return "an unknown segment";
++        }
++        if (pts != npts)
++            return "points do not match the segments";
++        o += 16 + ((nseg + 3) & ~3u);
++        for (i = 0; i < 2 * npts; i++, o += 2) {
++            s32 v = (s16)rd16(b + o);
++
++            if (v < 0 || v > 1024)
++                return "a point outside the surface";
++        }
++    }
++    return o == n ? 0 : "the records do not fill the section";
++}
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 130053e..576d264 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -148,6 +148,12 @@ void drv_prof_changed(u32 from, u32 to);
+ void drv_prof_change_run(void);
+ /* API 27: 1 while the modules' handlers of a picture mode screen key run (GUI task, CPU 0): a visit may begin */
+ int drv_pm_key_active(void);
++/* API 28 (editor.c): a module's drawing on the picture mode strip. drv_ui_draw copies a checked CANI drawing into the
++ * buffer the renderer is not reading and publishes it; in a picture mode key handler the screen is drawn again after it.
++ * 0; -3 the renderer still reads the other buffer; -4 not on this firmware or no memory. drv_ui_draw_off: no drawing,
++ * the strip its own at the next redraw (any task, CPU 0) */
++int drv_ui_draw(const void *cani, u32 size);
++void drv_ui_draw_off(void);
+ int drv_prof_base(void);
+ u32 drv_prof_stored_mode(void);            /* the stored picture mode as the driver reads it (for the log) */
+ void drv_prof_stats(drv_prof_info *st);
+diff --git a/src/core/include/omk_look.h b/src/core/include/omk_look.h
+index 403b925..eedc8eb 100644
+--- a/src/core/include/omk_look.h
++++ b/src/core/include/omk_look.h
+@@ -20,6 +20,7 @@ int look_optics(omk_mod *m, u32 entry, const u8 *strength, u32 count);   /* API
+  * task. 1 - the look is active and its owner gave them (out filled), 0 - none (out zeros) */
+ int look_optics_now(u8 *out);
+ const char *cani_check(const u8 *b, u32 n);    /* 0 - a drawing core accepts, or why not */
++const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes);   /* the same with other limits (ui_draw) */
+ void look_drop_module(omk_mod *m);          /* the owner failed module_init: release the service */
+ void look_service(u32 now);                 /* core loop while running: the user's choices to the owner */
+ 
+diff --git a/src/core/include/omk_ui.h b/src/core/include/omk_ui.h
+index e556a6d..ae7f445 100644
+--- a/src/core/include/omk_ui.h
++++ b/src/core/include/omk_ui.h
+@@ -12,6 +12,8 @@ u32 ui_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
+ int ui_visit_end(omk_mod *m, u32 gen);
+ u32 ui_visit_now(omk_mod *m);
+ int ui_visit_valid(omk_mod *m, u32 gen);    /* 1 - gen is m's open visit (for the services that act for a visit) */
+-void ui_visit_revoke(u32 reason);           /* driver and power hooks, CPU 0: the open visit ends (OMK_VISIT_END_*) */
++void ui_visit_revoke(u32 reason);
++int ui_visit_any(void);                     /* 1 - a visit is open (any module) */
++int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);   /* API 28 */           /* driver and power hooks, CPU 0: the open visit ends (OMK_VISIT_END_*) */
+ 
+ #endif
+diff --git a/src/core/look.c b/src/core/look.c
+index bb2664e..dd5245a 100644
+--- a/src/core/look.c
++++ b/src/core/look.c
+@@ -209,82 +209,6 @@ int look_optics_now(u8 *out)
+     return on;
+ }
+ 
+-/* CANI v1 (OMKit/docs/formats/isp.md): a 64-byte header {u16 version 1, u16 kind 1 (a drawing), u16 256, u16 256, u16
+- * records 1..64, u16 flags, u32 bytes of records <= 6144, texts}, then the records {u8 op 1 fill non-zero, 2 fill even-odd,
+- * 3 stroke; u8 caps 0..2; u16 0; u32 RGBA; u32 stroke width (float bits); u16 segments 1..352; u16 points 0..320} + the
+- * segments (OpenVG absolute MOVE_TO 2, LINE_TO 4, QUAD_TO 10, CUBIC_TO 12, CLOSE 0; the first a MOVE_TO) padded to 4 +
+- * the points (s16 x, y in quarter pixels, 0..1024). Everything is checked here, once: the renderer on CPU 1 trusts it */
+-#define CANI_HEAD 64
+-#define CANI_RECORDS 64
+-#define CANI_BYTES 6144
+-#define CANI_SEG 352
+-#define CANI_PTS 320
+-
+-static u32 rd16(const u8 *p)
+-{
+-    return p[0] | p[1] << 8;
+-}
+-
+-static u32 rd32(const u8 *p)
+-{
+-    return rd16(p) | rd16(p + 2) << 16;
+-}
+-
+-const char *cani_check(const u8 *b, u32 n)
+-{
+-    u32 count, size, o, r, i, op, width, nseg, npts, pts, s;
+-
+-    if (n < CANI_HEAD)
+-        return "shorter than its header";
+-    if (rd16(b) != 1)
+-        return "not version 1";
+-    if (rd16(b + 2) != 1)
+-        return "not a drawing (kind 1)";
+-    if (rd16(b + 4) != 256 || rd16(b + 6) != 256)
+-        return "not for a 256 x 256 surface";
+-    count = rd16(b + 8);
+-    size = rd32(b + 12);
+-    if (!count || count > CANI_RECORDS || size > CANI_BYTES || n != CANI_HEAD + size)
+-        return "records or size outside the limits";
+-    for (r = 0, o = CANI_HEAD; r < count; r++) {
+-        if (o + 16 > n)
+-            return "a record cut short";
+-        op = b[o];
+-        width = rd32(b + o + 8);
+-        nseg = rd16(b + o + 12);
+-        npts = rd16(b + o + 14);
+-        if (op < 1 || op > 3 || b[o + 1] > 2)
+-            return "a record's operation or caps";
+-        if (op == 3 && (width < 0x3c000000u || width > 0x41800000u))
+-            return "a stroke width";
+-        if (!nseg || nseg > CANI_SEG || npts > CANI_PTS || o + 16 + ((nseg + 3) & ~3u) + 4 * npts > n)
+-            return "a record's segments or points";
+-        for (i = 0, pts = 0; i < nseg; i++) {
+-            s = b[o + 16 + i];
+-            if (!i && s != 2)
+-                return "a record not starting with MOVE_TO";
+-            if (s == 2 || s == 4)
+-                pts += 1;
+-            else if (s == 10)
+-                pts += 2;
+-            else if (s == 12)
+-                pts += 3;
+-            else if (s)
+-                return "an unknown segment";
+-        }
+-        if (pts != npts)
+-            return "points do not match the segments";
+-        o += 16 + ((nseg + 3) & ~3u);
+-        for (i = 0; i < 2 * npts; i++, o += 2) {
+-            s32 v = (s16)rd16(b + o);
+-
+-            if (v < 0 || v > 1024)
+-                return "a point outside the surface";
+-        }
+-    }
+-    return o == n ? 0 : "the records do not fill the section";
+-}
+-
+ int look_art(omk_mod *m, u32 index, const void *data, u32 size)
+ {
+     const char *why;
+diff --git a/src/core/ui.c b/src/core/ui.c
+index 6c858e9..f6ca00e 100644
+--- a/src/core/ui.c
++++ b/src/core/ui.c
+@@ -5,6 +5,7 @@
+ #include "omk_log.h"
+ #include "omk_mod.h"
+ #include "omk_ui.h"
++#include "omk_look.h"
+ 
+ #define UI_MS_MIN 1000
+ #define UI_MS_MAX 32767                     /* the firmware arms the timer with a signed 16-bit immediate */
+@@ -95,6 +96,8 @@ static int take(omk_mod *m, u32 gen)
+         v_gen = 0;
+     }
+     drv_unlock(st);
++    if (ok)
++        drv_ui_draw_off();                  /* the strip shows its own again (at the screen's next redraw) */
+     return ok;
+ }
+ 
+@@ -111,6 +114,11 @@ u32 ui_visit_now(omk_mod *m)
+     return gen;
+ }
+ 
++int ui_visit_any(void)
++{
++    return v_owner != 0;
++}
++
+ int ui_visit_valid(omk_mod *m, u32 gen)
+ {
+     return gen && ui_visit_now(m) == gen;
+@@ -133,6 +141,29 @@ void ui_visit_revoke(u32 reason)
+         gen = 0;
+     }
+     drv_unlock(st);
++    if (gen)
++        drv_ui_draw_off();
+     if (gen && end)
+         end(gen, reason, ctx);
+ }
++
++/* API 28: the module's drawing during its visit. Checked whole (cani_check_lim), then the driver copies it */
++int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)
++{
++    const char *why;
++    int rc;
++
++    if (!m || !cani)
++        return -1;
++    if (!ui_visit_valid(m, gen))
++        return -2;
++    why = cani_check_lim(cani, size, OMK_DRAW_RECORDS, OMK_DRAW_BYTES);
++    if (why) {
++        log_printf(OMK_LOG_WARN, "ui: %s: drawing refused: %s", m->name, why);
++        return -1;
++    }
++    rc = drv_ui_draw(cani, size);
++    if (rc == -4)
++        log_printf(OMK_LOG_WARN, "ui: %s: drawing not shown: not on this firmware or no memory", m->name);
++    return rc;
++}
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index a154978..71640f5 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -371,6 +371,8 @@ u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0
+ static volatile u32 pmk_ok_press;
+ /* 1 while any picture mode screen key is in the modules' handlers (API 27: a visit may begin) */
+ static volatile u32 pmk_active;
++/* API 28: a module's drawing changed: the screen's panel is drawn again after the key's handlers */
++static volatile u32 pmk_repaint;
+ /* 1 while OMK_EV_PROF_CHANGE is in the modules' handlers (GUI task, CPU 0); the change waiting for its dispatch */
+ static volatile u32 pc_busy, pc_pending, pc_from, pc_to;
+ 
+@@ -444,9 +446,61 @@ void drv_prof_change_run(void)
+     pc_busy = 0;
+ }
+ 
++/* The screen's panel update, as the screen runs it after an action that changed something (FUN_60ec8d94: the
++ * direct-setting screen object 0x61e588f4, +4 its panel, the panel's method 0): the items are drawn again, the strip's
++ * handler with them (the legacy line's fl_repaint). Pointers checked before the call. GUI task */
++#define SCR_OBJ 0x61e588f4
++#define CODE_LO 0x60021020u                 /* the main program's code */
++#define CODE_HI 0x617e0fe0u
++void drv_call_a0(u32 fn, u32 obj);          /* thunks.s */
++static int ram_ptr(u32 p);
++
++static void pm_repaint(void)
++{
++    u32 o = *(volatile u32 *)SCR_OBJ, p, vt, fn;
++
++    if (!ram_ptr(o))
++        return;
++    p = *(volatile u32 *)(o + 4);
++    if (!ram_ptr(p))
++        return;
++    vt = *(volatile u32 *)p;
++    if (!ram_ptr(vt))
++        return;
++    fn = *(volatile u32 *)vt;
++    if (fn < CODE_LO || fn >= CODE_HI)
++        return;
++    drv_call_a0(fn, p);
++}
++
++/* The screen's timer restarted with its time now (pm_ms) on its container (*SCR_OBJ), when the container's +92 is 1, as
++ * the container does itself after a consumed command; the timer's code checked once (its first bytes) */
++void drv_ui_timer(u32 ms, u32 container);   /* thunks.s */
++static const u8 ut_timer_head[8] = {0x87, 0x82, 0xdd, 0xef, 0x8a, 0xe6, 0xff, 0x00};
++
++static void pm_activity(void)
++{
++    static int code_ok = -1;
++    u32 c = *(volatile u32 *)SCR_OBJ, i;
++
++    if (code_ok < 0) {
++        code_ok = 1;
++        for (i = 0; i < sizeof(ut_timer_head); i++)
++            if (((const volatile u8 *)(UT_TIMER + UNCACHED))[i] != ut_timer_head[i])
++                code_ok = 0;                /* another firmware: the screen keeps its own timer */
++    }
++    if (!code_ok || !ram_ptr(c))
++        return;
++    c = *(volatile u32 *)c;
++    if (!ram_ptr(c) || *(volatile u32 *)(c + 92) != 1)
++        return;
++    drv_ui_timer((u32)pm_ms, c);
++}
++
+ void drv_hook_pmkey(hook_regs *r)
+ {
+     omk_ev_pm_key d;
++    int taken;
+ 
+     if (drv_cpu() != 0) {
+         other_cpu_calls()[OMK_EV_PM_KEY]++;
+@@ -460,12 +514,26 @@ void drv_hook_pmkey(hook_regs *r)
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+     pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD || d.key == OMK_KEY_INFO;
+     pmk_active = 1;
+-    if (!ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r))
++    taken = !ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r);
++    if (taken)
+         r->result = d.leave;
+     pmk_active = 0;
+     pmk_ok_press = 0;
+     if (r->result)                          /* the screen closes (another screen, back, its timeout): a visit over it ends */
+         ui_visit_revoke(OMK_VISIT_END_LEAVE);
++    else {
++        if (taken && ui_visit_any())        /* a key of the visit is the user's activity: the screen stays its time */
++            pm_activity();
++        if (pmk_repaint)
++            pm_repaint();
++    }
++    pmk_repaint = 0;
++}
++
++void drv_pm_repaint_want(void)
++{
++    if (drv_cpu() == 0 && pmk_active)
++        pmk_repaint = 1;
+ }
+ 
+ int drv_pm_key_active(void)
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 132cbf4..7ef329b 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -45,7 +45,11 @@
+ #define EDP_GNAMES 20                       /* film look's grain item: the tiles' names, LOOK_NAME bytes each (arena) */
+ #define EDP_GVALUE 21                       /* ... the tile shown (0xff none) | the number of tiles << 8 | the strength << 16 */
+ #define EDP_DROPPED 22                      /* points that did not fit a path (MAX_PTS, MAX_SEG): that drawing is incomplete */
++#define EDP_MLIST 23                        /* a module's drawing (API 28): the published buffer (arena, CANI), 0 - none */
++#define EDP_MBUSY 24                        /* renderer: the module buffer it reads now, 0 - none (CPU 0 never writes that one) */
++#define EDP_STRIP 25                        /* calls of the strip's item handler (GUI task) */
+ #define EDP_WORDS 32
++#define SEQ_TRIES 100000                    /* the renderer's reads of the block while CPU 0 writes it (odd) */
+ #define EDP_OFF 0
+ #define EDP_LEVEL 1
+ #define EDP_VIVID 2
+@@ -55,7 +59,8 @@
+ #define EDP_LOOK_VIVID 6                    /* item 5374 of a colour preset: Color/Vivid on the preset's sectors (drv_edp_lk) */
+ #define EDP_LOOK_CURVE 7                    /* item 5375: the preset's curve (drv_edp_lk) and its three points */
+ #define EDP_LOOK_GRAIN 8                    /* item 5374 of the look as its grain item: the tile's name, the four strengths */
+-#define EDP_LAST EDP_LOOK_GRAIN
++#define EDP_MODULE 9                        /* the picture mode strip (item 111) during a module's visit: its drawing */
++#define EDP_LAST EDP_MODULE
+ #define LOOK_NAME 32
+ #define HUES 12
+ #define MAX_PTS 320                         /* points per path (one fill) */
+@@ -97,6 +102,7 @@ static volatile u32 *edl(void)
+ #define ITEM_VIVID 5374
+ #define ITEM_CURVE 5375
+ #define ITEM_CC 5029
++#define ITEM_STRIP 111
+ #define CELL_C_TONE 976                     /* + 3k: Hi, Mid, Sh (-7..7) */
+ #define CELL_M_TONE 1021
+ #define CELL_C_TONE_MID 2189                /* + k: 1 - INFO chose Mid (both dials edit it), 0 - Hi and Sh */
+@@ -437,7 +443,7 @@ void drv_edp_service(void)
+         item = g[0] == 0x04 && g[1] == 0x18 ? drv_setting_read(ID_ITEM) : 0;
+         if (item != (mode == EDP_LEVEL ? ITEM_LEVEL :
+                      mode == EDP_VIVID || mode == EDP_LOOK_VIVID || mode == EDP_LOOK_LEVEL || mode == EDP_LOOK_GRAIN ? ITEM_VIVID :
+-                     mode == EDP_LOOK ? ITEM_CC : ITEM_CURVE) &&
++                     mode == EDP_LOOK ? ITEM_CC : mode == EDP_MODULE ? ITEM_STRIP : ITEM_CURVE) &&
+             !(mode == EDP_LOOK && (item == ITEM_VIVID || item == ITEM_CURVE)))   /* the look's editors without values */
+             e[EDP_MODE] = mode = EDP_OFF;
+     }
+@@ -497,6 +503,74 @@ void drv_edp_look(u32 names, u32 index, u32 count)
+     e[EDP_SEQ]++;
+ }
+ 
++/* ------------------------------------------------------------------------------------------------------------------
++ * A module's drawing on the picture mode strip (API 28, core/ui.c). The strip's item handler (thunks.s _drv_item_strip,
++ * in place of its dispatcher stub) asks drv_edp_strip after the native handler: while a drawing is published, the panel
++ * gets the Color Creator background as the editor items give it, so the GUI orders the Color Creator drawing for the strip
++ * too (start, an order per redraw, end when the strip leaves it) and the renderer draws the module's records
++ * (EDP_MODULE) - the same mechanism as the legacy line's film roll on the strip (its gv_mode, dev13). The drawing is copied
++ * into one of two arena buffers (uncached: CPU 1 reads it as written), never the one the renderer marked in EDP_MBUSY */
++#define DRAW_MAX (64 + 65536)               /* OMK_DRAW_BYTES after the CANI header */
++static u8 *mbuf[2];
++void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
++int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
++
++/* GUI task, from _drv_item_strip after the strip's own handler: 1 - give the panel the Color Creator background */
++u32 drv_edp_strip(void)
++{
++    volatile u32 *e = edp();
++    u32 st = drv_lock(), on = e[EDP_MLIST] != 0, mode = e[EDP_MODE];
++
++    e[EDP_STRIP]++;
++    if (on || mode == EDP_MODULE) {
++        e[EDP_SEQ]++;
++        e[EDP_MODE] = on ? EDP_MODULE : EDP_OFF;
++        e[EDP_SEQ]++;
++    }
++    drv_unlock(st);
++    return on;
++}
++
++int drv_ui_draw(const void *cani, u32 size)
++{
++    volatile u32 *e = edp();
++    u32 st, i, back;
++
++    if (!e[EDP_WORK] || !drv_edp_items_on() || size > DRAW_MAX)
++        return -4;
++    for (i = 0; i < 2; i++)
++        if (!mbuf[i] && !(mbuf[i] = mem_alloc(DRAW_MAX)))
++            return -4;
++    st = drv_lock();
++    back = e[EDP_MLIST] == (u32)mbuf[0] ? 1 : 0;
++    e[EDP_SEQ]++;                           /* odd first, then the renderer's mark: it marks before it checks the word */
++    if (e[EDP_MBUSY] == (u32)mbuf[back]) {
++        e[EDP_SEQ]++;
++        drv_unlock(st);
++        return -3;
++    }
++    mem_copy(mbuf[back], cani, size);
++    e[EDP_MLIST] = (u32)mbuf[back];
++    e[EDP_SEQ]++;
++    drv_unlock(st);
++    drv_pm_repaint_want();
++    return 0;
++}
++
++void drv_ui_draw_off(void)
++{
++    volatile u32 *e = edp();
++    u32 st = drv_lock();
++
++    if (e[EDP_MLIST]) {
++        e[EDP_SEQ]++;
++        e[EDP_MLIST] = 0;                   /* the mode stays: clear frames until the strip's handler ends it */
++        e[EDP_SEQ]++;
++    }
++    drv_unlock(st);
++    drv_pm_repaint_want();
++}
++
+ /* The firmware code the editor calls, as in this firmware: the first 8 bytes of each entry (thunks.s, fw.ld) */
+ static const struct {
+     u32 addr;
+@@ -522,6 +596,8 @@ static const struct {
+     {0x60e4b018, {0x80, 0x01, 0xfa, 0x51, 0x07, 0x01, 0xfa, 0x21}},   /* handler of the tone curve item */
+     {0x60e49e1f, {0x9c, 0x91, 0xcd, 0x19, 0x0d, 0xf0, 0x2c, 0xca}},   /* the dispatcher's Color Creator branch */
+     {0x60e4ab3a, {0x00, 0x42, 0x10, 0x42, 0x14, 0x42, 0x18, 0xf1}},   /* handler of the Color Creator item (film look) */
++    {0x60e49e05, {0x5c, 0x08, 0x80, 0x01, 0xfa, 0x50, 0xf4, 0x00}},   /* the dispatcher's branch of the strip (item 111) */
++    {0x60e4a60d, {0x47, 0x14, 0xdd, 0xf4, 0xd6, 0x0e, 0x00, 0x00}},   /* handler of the strip */
+ };
+ 
+ /* Core task, at the profiles' install, before the renderer hook. 0, 1 - the firmware code differs, 2 - no memory */
+@@ -1359,11 +1435,11 @@ static u32 put_number(u8 *out, u32 v)
+ #define ART_TOP 84
+ #define ART_LIFT (ART_TOP * Q - (ART_SURFACE / 2 - C_BACK))
+ 
+-static void draw_art(pen *p, u32 art)
++static void draw_art(pen *p, u32 art, s32 lift)
+ {
+     const volatile u8 *b = (const volatile u8 *)art;
+     u32 count = b[8] | b[9] << 8, r, o = CANI_HEAD, op, caps, rgba, width, nseg, npts, i;
+-    s32 dx = p->cx - ART_SURFACE / 2, dy = p->cy - ART_SURFACE / 2 + ART_LIFT;
++    s32 dx = p->cx - ART_SURFACE / 2, dy = p->cy - ART_SURFACE / 2 + lift;
+     const volatile u8 *seg;
+     const volatile u8 *xy;
+ 
+@@ -1411,7 +1487,7 @@ static void draw_look(pen *p, u32 names, u32 index, u32 count, u32 arts)
+     if (arts && names && index < count)
+         art = ((const volatile u32 *)arts)[index];
+     if (art) {                              /* the preset's cassette, "n / N" under it */
+-        draw_art(p, art);
++        draw_art(p, art, ART_LIFT);
+         k = put_number(num, index + 1);
+         num[k++] = ' ';
+         num[k++] = '/';
+@@ -1553,6 +1629,7 @@ int drv_edp_draw(void)
+ {
+     volatile u32 *e = edp();
+     u32 s, mode = EDP_OFF, value = 0, cur = 0, names = 0, index = 0, arts = 0, w, h, paint, k, i, gnames = 0, gvalue = 0;
++    u32 mlist = 0;
+     u32 zero[4], satw[3], lk[EDL_WORDS];
+     volatile u32 *l = edl();
+     const volatile s16 *sq = (const volatile s16 *)((u32)edp_sin_q + UNCACHED);
+@@ -1562,7 +1639,7 @@ int drv_edp_draw(void)
+     mode = e[EDP_MODE];
+     if (mode < EDP_LEVEL || mode > EDP_LAST)  /* not ours: the native ring */
+         return 0;
+-    for (k = 0; k < 3; k++) {
++    for (k = 0; k < SEQ_TRIES; k++) {     /* a module's drawing is copied with the word odd: up to a few ms */
+         s = e[EDP_SEQ];
+         if (s & 1)
+             continue;
+@@ -1578,12 +1655,15 @@ int drv_edp_draw(void)
+         gvalue = e[EDP_GVALUE];
+         for (i = 0; i < EDL_WORDS; i++)
+             lk[i] = l[i];
++        mlist = e[EDP_MLIST];
++        e[EDP_MBUSY] = mode == EDP_MODULE ? mlist : 0;  /* before the check: CPU 0 then leaves that buffer alone */
+         if (e[EDP_SEQ] == s)
+             break;
+     }
+     w = *(volatile u32 *)SURFACE_W;
+     h = *(volatile u32 *)SURFACE_H;
+-    if (k == 3 || mode < EDP_LEVEL || mode > EDP_LAST || !e[EDP_WORK] || w < 256 || h < 256 || w > 1024 || h > 1024) {
++    if (k == SEQ_TRIES || mode < EDP_LEVEL || mode > EDP_LAST || !e[EDP_WORK] || w < 256 || h < 256 || w > 1024 || h > 1024) {
++        e[EDP_MBUSY] = 0;
+         e[EDP_FAILED]++;
+         return 0;
+     }
+@@ -1600,12 +1680,14 @@ int drv_edp_draw(void)
+     p.ring = (const volatile u32 *)((u32)ring_tab + UNCACHED);
+     p.path = drv_vg_create_path(0, VG_PATH_DATATYPE_S_16, F_QUARTER, 0, MAX_SEG, 2 * MAX_PTS, VG_PATH_CAPABILITY_ALL);
+     if (!p.path) {
++        e[EDP_MBUSY] = 0;
+         e[EDP_FAILED]++;
+         return 0;
+     }
+     p.paint = paint = drv_vg_create_paint();
+     if (!paint) {
+         drv_vg_destroy_path(p.path);
++        e[EDP_MBUSY] = 0;
+         e[EDP_FAILED]++;
+         return 0;
+     }
+@@ -1628,7 +1710,10 @@ int drv_edp_draw(void)
+         k = lk[EDL_ANGLE + i / 4] >> (8 * (i % 4)) & 0xff;
+         ang[i] = (u8)(k >= STEPS ? k - STEPS : k);   /* a byte: below two turns */
+     }
+-    if (mode == EDP_LOOK)
++    if (mode == EDP_MODULE) {
++        if (mlist)                          /* none: the surface stays clear (the visit ended, the strip not yet redrawn) */
++            draw_art(&p, mlist, 0);
++    } else if (mode == EDP_LOOK)
+         draw_look(&p, names, index & 0xffff, index >> 16, arts);
+     else if (mode == EDP_LOOK_GRAIN)
+         draw_look_grain(&p, gnames, gvalue & 0xff, gvalue >> 8 & 0xff, gvalue >> 16 & 0xff);
+@@ -1647,6 +1732,7 @@ int drv_edp_draw(void)
+     drv_vg_destroy_paint(paint);
+     drv_vg_destroy_path(p.path);
+     drv_c3d_swap();
++    e[EDP_MBUSY] = 0;
+     e[EDP_DRAWN]++;
+     if (p.dropped)                          /* the frame is shown as it is; the core task logs the count (drv_edp_service) */
+         e[EDP_DROPPED] += p.dropped;
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 6849576..4c2465e 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -67,6 +67,8 @@ column_back = 0x60e376d5;               /* the column function's common part aft
+ lva_back = 0x6033e139;                  /* past mov (8,sp),a0; mov (4,sp),a1; movbu (129,a0),d0 at 0x6033e131 */
+ /* graphic profile editors, pictprof.c */
+ item_level_fw = 0x60e4af24;             /* handler of the editor item Color/Level 5373, as its dispatcher stub 0x60e49e3a calls it */
++ut_timer_fw = 0x60f10fd2;               /* restart GUI timer d0 for d1 ms (the screen timeout sites call it; uitime.h) */
++item_strip_fw = 0x60e4a60d;             /* handler of the picture mode strip 111, as its dispatcher stub 0x60e49e05 calls it */
+ item_back = 0x60e49e4a;                 /* the item dispatcher after the handlers */
+ c3d_back = 0x60ccf4fe;                  /* past mov a0,a2; mov 0x60f580a8,a1 at the Color Creator renderer 0x60ccf4f7 */
+ item_vivid_fw = 0x60e4ac9b;             /* handler of the editor item Color/Vivid 5374, as its stub 0x60e49e31 calls it */
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index ea9065d..344b246 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -114,6 +114,8 @@
+ #define ITEM_CURVE_STUB 0x60e49e43
+ #define ITEM_CC_KEY 0x611b7aa0              /* 5029 - 6 */
+ #define ITEM_CC_STUB 0x60e49e1f
++#define ITEM_STRIP_KEY 0x611b79f0           /* 111 - 6: the picture mode strip (API 28, a module's drawing; editor.c) */
++#define ITEM_STRIP_STUB 0x60e49e05
+ #define C3D_SITE 0x60ccf4f7
+ #define TAKE_RECENT_MS 3000                 /* the camera is writing a picture for a while after the reader ran */
+ /* Profile cells (settings): colour profile k (0..2), monochrome k */
+@@ -354,6 +356,7 @@ void drv_item_level(void);                  /* thunks.s: the Color/Level item ha
+ void drv_item_vivid(void);                  /* thunks.s: the Color/Vivid item handler with the "background" */
+ void drv_item_curve(void);                  /* thunks.s: the tone curve item handler with the "background" */
+ void drv_item_cc(void);                     /* thunks.s: the Color Creator item: our drawing off */
++void drv_item_strip(void);                  /* thunks.s: the picture mode strip (item 111): a module's drawing (API 28) */
+ void drv_tramp_c3d(void);                   /* thunks.s: entry of the Color Creator renderer, CPU 1 */
+ void drv_tramp_lva(void);
+ void drv_fw_mode_changed(void);             /* thunks.s: the stock callback of 111 0x602dd18d, GUI task only */
+@@ -1635,19 +1638,25 @@ static int item_put(u32 key, u32 item, u32 stub, void (*ours)(void))
+     return 1;
+ }
+ 
++int drv_edp_items_on(void)
++{
++    return editor_set;
++}
++
+ /* The Color Creator item first: our drawing must never stay on for its ring. 0, 1 (put), -1 */
+ static int editor_put(void)
+ {
+-    int a = item_put(ITEM_CC_KEY, 5029, ITEM_CC_STUB, drv_item_cc), b, c, d;
++    int a = item_put(ITEM_CC_KEY, 5029, ITEM_CC_STUB, drv_item_cc), b, c, d, s;
+ 
+     if (a < 0)
+         return -1;
+     b = item_put(ITEM_LEVEL_KEY, 5373, ITEM_LEVEL_STUB, drv_item_level);
+     c = item_put(ITEM_VIVID_KEY, 5374, ITEM_VIVID_STUB, drv_item_vivid);
+     d = item_put(ITEM_CURVE_KEY, 5375, ITEM_CURVE_STUB, drv_item_curve);
+-    if (b < 0 || c < 0 || d < 0)
++    s = item_put(ITEM_STRIP_KEY, 111, ITEM_STRIP_STUB, drv_item_strip);
++    if (b < 0 || c < 0 || d < 0 || s < 0)
+         return -1;
+-    return a | b | c | d;
++    return a | b | c | d | s;
+ }
+ 
+ /* ------------------------------------------------------------------------------------------------------------------
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index d6c58eb..3471427 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -17,6 +17,7 @@
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+ 	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+ 	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
+@@ -994,6 +995,57 @@ _drv_item_cc:
+ 	movhu	d0,(2,a0)			# the rear dial's value text ("+-0", widget 0x3dc): empty
+ 	jmp	item_back
+ 
++# Item 111, the picture mode strip, in place of its stub 0x60e49e05 (a3 the panel): as the stub - its byte store into the
++# dispatcher's object, the strip's handler - then drv_edp_strip (editor.c, API 28): 1 - a module's drawing is published:
++# the panel gets the Color Creator background as the editor items give it (no Reset hint), so the GUI orders the drawing
++# here too; 0 - the background as the handler left it. The legacy line's gv_mode / gpu_mode did the same (dev13)
++_drv_item_strip:
++	mov	(8,sp),a0
++	mov	1,d0
++	movbu	d0,(244,a0)
++	mov	a3,a0
++	mov	a0,a1
++	call	item_strip_fw,[d2,d3,a2,a3],88
++	add	-32,sp
++	call	_drv_edp_strip,[],0		# a3 is kept by C
++	add	32,sp
++	cmp	0,d0
++	beq	1f
++	mov	4278,a0
++	add	a3,a0
++	clr	d0
++	movbu	d0,(8,a0)
++	movbu	d0,(9,a0)
++	mov	0xfff8,d0
++	movhu	d0,(10,a0)
++	mov	1,d0
++	movbu	d0,(12,a0)
++	movbu	d0,(17,a3)
++1:	jmp	item_back
++
++# A firmware method by its pointer, as the screen calls its panel's update (calls (a1), a0 the object; FUN_60ec8d94):
++# d0 the code, d1 the object
++_drv_call_a0:
++	movm	[d2,d3,a2,a3],(sp)
++	mov	d0,a1
++	mov	d1,a0
++	add	-8,sp
++	calls	(a1)
++	add	8,sp
++	movm	(sp),[d2,d3,a2,a3]
++	rets
++
++# The screen's timer again, as its container restarts it when a child consumed a command (stock 0x60e3ca89..0x60e3ca9b;
++# the legacy line's ui_activity): event 500 for d0 ms, a0 the container (d1). GUI task
++_drv_ui_timer:
++	mov	d1,a0
++	mov	d0,d1
++	mov	500,d0
++	add	-4,sp
++	call	ut_timer_fw,[d2,d3],12
++	add	4,sp
++	rets
++
+ # Entry of the Color Creator renderer 0x60ccf4f7 (C3D_MAIN, CPU 1; a0 the 4 bytes of data, the caller made the frame with
+ # call ...,[d2,d3,a2,a3],212). d0, d1, a1 are written there before they are read; d2..a3 are saved by that call. drv_edp_draw
+ # (editor.c) draws our editor and returns 1: then return as the renderer does; 0 - the native code (the 7 displaced bytes).
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 2797e55..9320991 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 27
++#define OMK_API_VERSION 28
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -372,8 +372,20 @@ typedef struct {
+     u32 (*visit_begin)(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
+     int (*visit_end)(omk_mod *m, u32 gen);
+     u32 (*visit_now)(omk_mod *m);
++    /* API 28: the module's drawing during its visit on the picture mode screen's strip (the 256 x 256 surface of the
++     * Color Creator; editors/drawing as for look_art: a CANI drawing, version 1, kind 1, 256 x 256, points in quarter
++     * pixels from the surface's bottom left, y up) of at most OMK_DRAW_RECORDS records and OMK_DRAW_BYTES after its header. Core
++     * checks it whole and copies it; the GUI shows it in the strip's place from then on, until the visit ends. Called in
++     * the module's handler of OMK_EV_PM_KEY, the screen is drawn again after the handler; elsewhere the drawing waits for
++     * the screen's next redraw. 0; -1 bad arguments or the drawing refused (the log says why); -2 not the module's open
++     * visit; -3 the screen is still drawing the frame before the last one: call again at the next key; -4 not on this
++     * firmware or no memory */
++    int (*ui_draw)(omk_mod *m, u32 gen, const void *cani, u32 size);
+ } omk_api;
+ 
++#define OMK_DRAW_RECORDS 320
++#define OMK_DRAW_BYTES 65536
++
+ #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+ #define OMK_UI_SCREENS 2                    /* ids 1..OMK_UI_SCREENS-1 */
+ 
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index ea538bd..6763aa6 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -235,6 +235,25 @@ int drv_pm_key_active(void)
+     return host_cpu == 0 && host_pm_key;
+ }
+ 
++/* Module drawing: the last drawing the driver took (size, first byte of its first record), how often it was turned
++ * off; host_draw_rc - what the driver answers */
++int host_draw_rc;
++u32 host_draw_size, host_draw_off;
++
++int drv_ui_draw(const void *cani, u32 size)
++{
++    (void)cani;
++    if (host_draw_rc)
++        return host_draw_rc;
++    host_draw_size = size;
++    return 0;
++}
++
++void drv_ui_draw_off(void)
++{
++    host_draw_off++;
++}
++
+ u32 drv_lock(void)
+ {
+     return 0x5a;
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 90ffd8e..d30e909 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -26,7 +26,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
+ 
+ # core parts (tests/host/test_core.c): the default group, then cfg, mem, power, the lever off without a power-off, the
+ # hold of card writes in a half-press and the build's kind, each on its own empty "card"
+-for group in all cfg mem power lever uihold ui visit kind; do
++for group in all cfg mem power lever uihold ui visit draw kind; do
+     mkdir "$tmp/$group"
+     arg=$group
+     [ "$group" = all ] && arg=
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index b05b48f..4d927d5 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1775,7 +1775,7 @@ static void test_visit(void)
+     /* begin, one at a time */
+     g = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
+     CHECK(g != 0);
+-    CHECK(ui_visit_now(&a) == g && ui_visit_now(&b) == 0);
++    CHECK(ui_visit_now(&a) == g && ui_visit_now(&b) == 0 && ui_visit_any());
+     CHECK(ui_visit_valid(&a, g) && !ui_visit_valid(&b, g) && !ui_visit_valid(&a, g + 1));
+     CHECK(ui_visit_begin(&b, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
+     CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
+@@ -1784,7 +1784,7 @@ static void test_visit(void)
+ 
+     /* the module ends it: no callback; the generation is stale afterwards */
+     CHECK(ui_visit_end(&a, g) == 0);
+-    CHECK(v_calls == 0 && ui_visit_now(&a) == 0 && !ui_visit_valid(&a, g));
++    CHECK(v_calls == 0 && ui_visit_now(&a) == 0 && !ui_visit_valid(&a, g) && !ui_visit_any());
+     CHECK(ui_visit_end(&a, g) == -1);
+     ui_visit_revoke(OMK_VISIT_END_LEAVE);                 /* nothing open: nothing called */
+     CHECK(v_calls == 0);
+@@ -1818,6 +1818,94 @@ static void test_visit(void)
+     CHECK(v_calls == 3 && ui_visit_now(&a) == 0 && !ui_visit_valid(&a, g));
+ }
+ 
++/* A module's drawing (API 28): only for its open visit, checked whole, the driver's refusals passed on; the drawing is
++ * turned off whenever the visit ends */
++static void put16(u8 *p, u32 v)
++{
++    p[0] = (u8)v;
++    p[1] = (u8)(v >> 8);
++}
++
++static void put32(u8 *p, u32 v)
++{
++    put16(p, v & 0xffff);
++    put16(p + 2, v >> 16);
++}
++
++static u32 cani_tri(u8 *b, u32 count)       /* count filled triangles; the size */
++{
++    u32 r, o = 64, size = 32 * count;
++
++    memset(b, 0, 64 + size);
++    put16(b, 1);
++    put16(b + 2, 1);
++    put16(b + 4, 256);
++    put16(b + 6, 256);
++    put16(b + 8, count);
++    put32(b + 12, size);
++    for (r = 0; r < count; r++, o += 32) {
++        b[o] = 1;
++        put32(b + o + 4, 0xff0000ffu);
++        put16(b + o + 12, 4);
++        put16(b + o + 14, 3);
++        b[o + 16] = 2;
++        b[o + 17] = 4;
++        b[o + 18] = 4;
++        b[o + 19] = 0;
++        put16(b + o + 20, 40);
++        put16(b + o + 22, 40);
++        put16(b + o + 24, 400);
++        put16(b + o + 26, 40);
++        put16(b + o + 28, 200);
++        put16(b + o + 30, 400);
++    }
++    return 64 + size;
++}
++
++static void test_draw(void)
++{
++    extern int host_pm_key, host_draw_rc;
++    extern u32 host_draw_size, host_draw_off;
++    static u8 b[64 + 32 * (OMK_DRAW_RECORDS + 1)];
++    omk_mod a;
++    u32 g, n, off;
++
++    memset(&a, 0, sizeof(a));
++    strcpy(a.name, "CADSHELF");
++    a.state = MOD_RUNNING;
++    log_setup(1, OMK_LOG_DEBUG);
++    n = cani_tri(b, 3);
++    CHECK(ui_draw(&a, 1, b, n) == -2);                  /* no visit */
++    host_pm_key = 1;
++    g = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    host_pm_key = 0;
++    CHECK(g != 0);
++    CHECK(ui_draw(&a, g, 0, n) == -1);
++    CHECK(ui_draw(&a, g + 1, b, n) == -2);              /* stale */
++    CHECK(ui_draw(&a, g, b, n) == 0 && host_draw_size == n);
++    CHECK(ui_draw(&a, g, b, n - 1) == -1);              /* cut short */
++    b[64 + 16] = 4;                                     /* not starting with MOVE_TO */
++    CHECK(ui_draw(&a, g, b, n) == -1);
++    n = cani_tri(b, OMK_DRAW_RECORDS);
++    CHECK(ui_draw(&a, g, b, n) == 0 && host_draw_size == n);   /* the limit: more than look_art takes */
++    n = cani_tri(b, OMK_DRAW_RECORDS + 1);
++    CHECK(ui_draw(&a, g, b, n) == -1);
++    n = cani_tri(b, 2);
++    host_draw_rc = -3;
++    CHECK(ui_draw(&a, g, b, n) == -3);
++    host_draw_rc = 0;
++    off = host_draw_off;
++    CHECK(ui_visit_end(&a, g) == 0 && host_draw_off == off + 1);
++    CHECK(ui_draw(&a, g, b, n) == -2);
++    host_pm_key = 1;
++    g = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    host_pm_key = 0;
++    ui_visit_revoke(OMK_VISIT_END_LEAVE);
++    CHECK(host_draw_off == off + 2);
++    ui_visit_revoke(OMK_VISIT_END_LEAVE);               /* nothing open: nothing turned off */
++    CHECK(host_draw_off == off + 2);
++}
++
+ int main(int argc, char **argv)
+ {
+     host_dir = argc > 1 ? argv[1] : ".";
+@@ -1852,6 +1940,8 @@ int main(int argc, char **argv)
+         test_ui();
+     else if (argc > 2 && !strcmp(argv[2], "visit"))
+         test_visit();
++    else if (argc > 2 && !strcmp(argv[2], "draw"))
++        test_draw();
+     else {
+         test_cfg_template();
+         test_log();
+-- 
+2.43.0
+

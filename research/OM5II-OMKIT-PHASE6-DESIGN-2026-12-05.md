@@ -2,7 +2,7 @@
 
 Codex's needs list (`tools/shelf/CAMERA-NEEDS.md`, branch `ui/colour-profile-shelf` at 87e2996) against what OMKit has
 after patches 0001-0006 (camera-tested by the owner, [test 1](OM5II-OMKIT-CAMERA-1-2026-12-05.md)). Evidence labels as
-in the spike. G4 is built as patch 0007 (API 27, host-tested); the rest is not built yet. Codex's host side (frames as CANI records, the visit fake, the 17 + 2 apply) is on `ui/colour-profile-shelf` (f4fddd9, main merged in at e824e00).
+in the spike. G4 is built as patch 0007 (API 27, host-tested), G3 as patch 0008 (API 28, host-tested and the emulator's `omkit-caddrawt-draw`); the shelf module is not built yet. Codex's host side (frames as CANI records, the visit fake, the 17 + 2 apply) is on `ui/colour-profile-shelf` (f4fddd9, main merged in at e824e00).
 
 ## 1. Needs against services
 
@@ -24,7 +24,7 @@ order per redraw, end on leaving), whose CPU 1 renderer entry OMKit hooks (`_drv
 with the firmware's OpenVG instead of the ring. The legacy shelf used the same trick on the **strip** (after the
 handler of item 111) to draw its compact shelf in the panel area; OMKit does it on the column's editor items.
 
-**Proposal (patch 0008, API 28):**
+**Built (patch 0008, API 28), as proposed except where noted:**
 
 1. `ui_draw(m, visit, const void *list, u32 size)`: the module publishes a **display list**: CANI-style records
    (OpenVG absolute segments and s16 quarter-pixel points, fill / stroke, RGBA; isp.md section 5a), on a 256 x 256
@@ -45,15 +45,31 @@ handler of item 111) to draw its compact shelf in the panel area; OMKit does it 
 `text(...)`; the adapter turns `path` into a display-list record and `text` into glyph paths. `draw.c`'s compact
 layout (y 0..195 of 256) matches the surface.
 
-**To check first (static, then OM-Emu):** that item 111's handler can take the background without the flash the legacy
-line fixed in dev11 (`gpu_keep`); that OMKit's renderer hook sees frames while the cursor is on the strip; the frame
-rate of a dial step (OMKit measures `EDP_GAP_*`).
+**What was found while building it.**
+
+- The strip's dispatcher entry is the item table's tenth (key 105 at `0x611b79f0`, stub `0x60e49e05`, handler
+  `0x60e4a60d`, stock image bytes checked); it is put with the editor items (`item_put`), all or nothing.
+- The redraw: the screen's panel update (`*(0x61e588f4)` + 4, its method 0), called after the key handler with every
+  pointer checked, as the legacy `fl_repaint`. The emulator shows the strip's handler run again after every taken key.
+- **A taken key does not restart the screen's timer** (the firmware never sees it): the screen closed 8 s after the last
+  key the firmware saw, mid-visit (emulator). The driver now restarts timer 500 on the screen's container after a key
+  the visit takes, with the screen's current time, as the container does for its own keys (legacy `ui_activity`).
+- Two buffers of 64 KiB + 64 in the arena (uncached: CPU 1 reads them as written); the renderer marks the buffer it reads
+  (`EDP_MBUSY`) before it checks the sequence word, CPU 0 makes the word odd before it looks at the mark, so it never
+  writes the buffer being drawn (`ui_draw` answers -3 in that rare case). Coordinates are OpenVG's: y up.
+- The redraw request is honoured only inside the module's key handler; elsewhere the drawing waits for the next redraw.
+
+**Still to check on the camera** (OM-Emu does not run CPU 1): the frames themselves, the flash the legacy line fixed in
+dev11 (`gpu_keep`), whether the native strip shows through or around the 256 x 256 surface, the dial labels of the
+Color Creator page, and the frame rate of a dial step (`EDP_GAP_*`).
 
 ## 3. Order of work
 
 1. G4 visit helper (core only, host tests): **done**, patch 0007. Core ends a visit on the key handler's `leave` (covers MENU, the firmware's OK, the screen timeout), on the S1 hook, on sleep and at power-off. Modules never stop at runtime, so a dropped module's visit is cleared without a callback.
-2. G3 patch 0008 (driver + core), with an OM-Emu case: a test module draws a known list on the strip; the emulator's
-   frame shows it (OM-Emu renders the OpenVG calls? to check; otherwise trace the renderer's calls).
-3. Shelf module (`CADSHELF`, phase 7): Codex's portable C + an adapter (OMKit API instead of `camera.inc`); INFO opens
-   the shelf instead of CADCOLOR's stepping; apply on OK as section 1.
+2. G3 patch 0008 (driver + core): **done** in the emulator (`omkit-caddrawt-draw`: the test module CADDRAWT draws on the
+   strip; OM-Emu does not run the renderer, so the case checks the published buffers and the redraws); camera check pending.
+3. The shelf (phase 7): Codex's portable C (`ui/colour-profile-shelf`) + an adapter (OMKit API instead of `camera.inc`)
+   **in CADCOLOR**, which already owns `LOOKS.BIN` (the same OM5F records as `shelf_record`), INFO on the strip and the
+   applied look per profile: INFO opens the shelf instead of stepping; apply on OK as section 1. The adapter must avoid
+   floating point (`display_path` computes the stroke width as a float; modules link no runtime library).
 4. Editor rows (phase 7b) on the same surface.
