@@ -5,12 +5,12 @@
     "0002-feat-isp-Sector-shifts-part-API-22-hue-shifts-and-lu.patch",
     "0003-feat-isp-The-camera-s-own-gamma-for-the-ISP-owner-AP.patch",
     "0004-feat-events-Picture-mode-screen-keys-API-24.patch",
-    "0005-feat-profiles-Color-Profile-values-written-on-OK-API-25.patch"
+    "0005-feat-profiles-Color-Profile-values-written-on-OK-or-INFO-API-25.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "2a2d8fb5397da1e2964adeb0696d97cb892c914e17c91a122b848b351ef450da",
+      "sha256": "3a8988b751a250ae2cc73fb2c83c7fd23018fbb163c03ab31b4cc8f82be0e14a",
       "size": 131584
     },
     "CADCOLOR.OMM": {
