@@ -95,11 +95,12 @@ host adapter in `tools/shelf/` ([guide](tools/shelf/README.md), [camera needs](t
   0006 profile change event and WB in `prof_read` / `prof_write`, 0007 visits (G4), 0008 a module's drawing on the
   Picture Mode strip (G3; emulator only: OM-Emu does not run the renderer, frames are camera-only).
   Modules `CADPMTO`, `CADCOLOR` (Hue / Lightness, Color Mix, tints, Black / White; looks from
-  `OMKIT\CADCOLOR\LOOKS.BIN`; since 0.2 INFO on a Color Profile opens the shelf, phase 7, Codex's portable code), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT`, `CADDRAWT` (test only). `check.py omkit`:
-  12 OM-Emu cases. Colour on a picture is camera-only.
+  `OMKIT\CADCOLOR\LOOKS.BIN`; since 0.2 INFO on a Color Profile opens the shelf, phase 7, Codex's portable code; since 0.3 INFO on the shelf opens the editor for its own settings, phase 7b), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT`, `CADDRAWT` (test only). `check.py omkit`:
+  13 OM-Emu cases. Colour on a picture is camera-only.
 - Designs: [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
   [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md), [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md).
-  Next: camera test 2 (the shelf; card only); then editor rows (phase 7b), ND / Sharpness (phase 8).
+  Camera test 2 package (shelf, CADCOLOR 0.2): `generated/camera-test/omkit-shelf-test2.zip`, not sent (owner away;
+  owner: carry on and test at the end). Next: ND / Sharpness (phase 8, two static questions first), start-up timing.
 - Shelf UI: Codex's `ui/colour-profile-shelf` is merged into this branch; Claude carries it on (owner, 2026-12-05).
   Codex can be brought back for larger pieces under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 

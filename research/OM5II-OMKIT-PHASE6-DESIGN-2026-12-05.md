@@ -72,4 +72,8 @@ Color Creator page, and the frame rate of a dial step (`EDP_GAP_*`).
    `test_shelfui`, at most 264 records / 34.9 KB). Codex's `shelf.c`, `draw.c` (panel) and `display.c` through wrapper
    files; `display.c` made float-free and its glyph scratch static. OK writes the 17 cells plus the look's WB shift into
    the shift cells of the WB in use (`prof_read` 1578). Camera check pending.
-4. Editor rows (phase 7b) on the same surface.
+4. Editor (phase 7b): **done** in the emulator, CADCOLOR 0.3 (`omkit-cadcolor-edit`; frames: host test `test_editui`,
+   at most 136 records / 11 KB). Inside the shelf's visit rather than as native Color Creator rows: no new driver
+   work, the same surface. INFO on the shelf opens it; Codex's `editor.c` draws Hue / Lightness (wheel), Colour mix,
+   the tints (split toning) and blacks / whites (luminance curve, display only). OK keeps the draft as the profile's own
+   settings in the module's store. Native rows stay possible later through `item_put`.
