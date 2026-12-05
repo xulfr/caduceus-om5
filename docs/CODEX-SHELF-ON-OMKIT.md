@@ -36,8 +36,9 @@ OMKit in roadmap phase 7. This note sets the boundary so the move costs little.
    - what "apply" changes in the camera, and the cancel / shooting-exit behaviour.
 
    Roadmap phase 6 turns this list into OMKit services. It is the most useful thing the branch can hand over.
-5. **The settings model is still open** (owner: A, virtual profiles with the camera storing Natural; or B, native
-   C1–C4 storage). Keep the bank and apply logic behind the adapter so either can sit underneath.
+5. **The settings model is A** (owner, 2026-12-05): the camera stores Natural and Caduceus profiles are virtual,
+   applied from memory by an OMKit module that keeps them in its own card store. The shelf's bank and "apply" go
+   through that module, not through native profile cells. Keep them behind the adapter.
 6. **Merging to main** is fine at any checkpoint that follows rule 3. Expect a conflict only in `HANDOVER.md`.
 
 ## Where to look on OMKit

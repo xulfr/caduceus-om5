@@ -86,13 +86,14 @@ for `c3d_hook`.
 
 - [Conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md): OMKit's loader and core, Caduceus features as modules,
   the shelf as the interface. The card-only loader below is **frozen** (camera-driven fixes only).
-- Open owner decisions: settings model A or B (spike §6, §9), contacting OMKit, flashing dev3 at all.
+- Owner decisions (2026-12-05): settings model **A** (camera stores Natural; virtual profiles); OMKit contacted, no
+  reply yet; dev3 not flashed. Keep porting; the owner will camera-test a later build. Watch start-up time.
 - Spike evidence (OM-Emu and host tests only): [report](research/OM5II-OMKIT-SPIKE-2026-12-05.md),
   [omkit/](omkit/README.md).
 - **Phase 1 (foundation) done, emu and host only:** [omkit/](omkit/README.md) holds the pin, the patch queue (0001:
   screen timeout service), `CADPMTO`, card templates and `expected.json`; `check.py omkit` runs OMKit's host tests,
-  the reproducible build, OMKit's loader image and 4 of 4 OM-Emu cases. Next: phase 2 (owner camera run) once the
-  owner wants it, and phases 3–5 once the settings model is decided.
+  the reproducible build, OMKit's loader image and 4 of 4 OM-Emu cases. Next: phases 3–5 on the A model; a camera build
+  when there is enough to test (debug card for start-up timing).
 - Shelf UI (Codex, `ui/colour-profile-shelf`) continues on its branch under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 
 ## How things fit now
