@@ -48,7 +48,7 @@ but it is not the shelf's own look: the column, not cassettes. A conflict to res
 mode Natural with the colour from the ISP owner, while a Color Profile is CREATPRF's; a recipe would have to apply
 to a profile, not be a look of its own.
 
-Recommendation (inference, for the owner and Codex): build G1 first in either case (it also unlocks per-profile white
+Recommendation (inference, for the owner and Codex): build G1 first in either case ([design](OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md): it rides on a user commit, so it comes with G2 or the look service) (it also unlocks per-profile white
 balance and looks), then decide between options with Codex's list. Option 2 is the faster route to something on the
 camera; option 1 is the intended product.
 
