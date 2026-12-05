@@ -38,12 +38,18 @@
  * along the looks, OK writes the look under the cursor into the profile as a step would, and also the look's WB shift
  * into the shift cells of the white balance in use, then closes the shelf; a refused write keeps the shelf open with
  * "Could not apply". MENU closes it; core closes it when the screen does (a half-press, its timeout, sleep). The
- * release and hold of a taken OK or MENU are taken too. shelf = off: INFO steps as before. */
+ * release and hold of a taken OK or MENU are taken too. shelf = off: INFO steps as before.
+ *
+ * The editor (roadmap phase 7b; editui.c over Codex's editor.c): INFO on the open shelf edits the profile's settings
+ * above as they apply now (pages Hue, Lightness, Colour mix, Shadow / Highlight tint, Tint balance, Blacks / whites; keys
+ * in editui.h). OK keeps them as the profile's own (the module's store), ahead of the INI's and the look's Hue /
+ * Lightness, and returns to the shelf; MENU returns without them. Applying a look to the profile drops its own settings. */
 #include "omk_api.h"
 #include "omk_ispb.h"
 #include "colmap.h"
 #include "looks.h"
 #include "shelfui.h"
+#include "editui.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -81,7 +87,16 @@ static u32 visit;                           /* core's generation of the open vis
 static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 static char shelf_names[LOOK_MAX][SHELF_NAME + 1];
-static signed char ini_hue[PROFILES][COL_COLOURS], ini_light[PROFILES][COL_COLOURS];
+static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
+/* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
+ * ahead of the look's Hue / Lightness and the INI's), until a look is applied to that profile */
+typedef struct {
+    u8 on;
+    signed char v[EV_COUNT];
+} own_t;
+static own_t own[PROFILES];
+static struct edit ed;                      /* open while the editor is shown in our visit */
+static signed char pending[PROFILES][EV_COUNT];    /* a kept draft, GUI task to core task */
 
 static void read_range(u32 p, const char *what, signed char *out, u32 n, int min, int max)
 {
@@ -181,20 +196,56 @@ static void publish(u32 wanted)
     shown_gamma = gamma;
 }
 
-/* Profile k's Hue and Lightness: its look's, or the INI's */
-static void use_look(u32 k)
+/* A profile's settings as the editor's draft, and back */
+static void pack(const prof_t *p, signed char v[EV_COUNT])
 {
-    const signed char *h = ini_hue[k], *l = ini_light[k];
     u32 i;
 
-    if (held[k].index && held[k].index <= (u32)nlooks) {
-        h = looks[held[k].index - 1].hue;
-        l = looks[held[k].index - 1].light;
-    }
     for (i = 0; i < COL_COLOURS; i++) {
-        prof[k].hue[i] = h[i];
-        prof[k].light[i] = l[i];
+        v[EV_HUE + i] = p->hue[i];
+        v[EV_LIGHT + i] = p->light[i];
     }
+    for (i = 0; i < COL_MIX; i++)
+        v[EV_MIX + i] = p->mix[i];
+    for (i = 0; i < COL_TINTS; i++)
+        v[EV_TINTS + i] = p->tints[i];
+    v[EV_BALANCE] = p->balance;
+    v[EV_BLACKS] = p->blacks;
+    v[EV_WHITES] = p->whites;
+}
+
+static void unpack(const signed char v[EV_COUNT], prof_t *p)
+{
+    u32 i;
+
+    for (i = 0; i < COL_COLOURS; i++) {
+        p->hue[i] = v[EV_HUE + i];
+        p->light[i] = v[EV_LIGHT + i];
+    }
+    for (i = 0; i < COL_MIX; i++)
+        p->mix[i] = v[EV_MIX + i];
+    for (i = 0; i < COL_TINTS; i++)
+        p->tints[i] = v[EV_TINTS + i];
+    p->balance = v[EV_BALANCE];
+    p->blacks = v[EV_BLACKS];
+    p->whites = v[EV_WHITES];
+}
+
+/* Profile k's settings: its own (the editor's), else the INI's with its look's Hue and Lightness */
+static void use_look(u32 k)
+{
+    u32 i;
+
+    if (own[k].on) {
+        unpack(own[k].v, &prof[k]);
+        return;
+    }
+    prof[k] = ini[k];
+    if (held[k].index && held[k].index <= (u32)nlooks)
+        for (i = 0; i < COL_COLOURS; i++) {
+            prof[k].hue[i] = looks[held[k].index - 1].hue[i];
+            prof[k].light[i] = looks[held[k].index - 1].light[i];
+        }
 }
 
 static int same_name(const char *a, const char *b)
@@ -219,6 +270,11 @@ static void look_done(void *arg)
         held[k].name[i] = looks[index].name[i];
     if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
+    if (own[k].on) {                        /* a look replaces the profile's own settings */
+        own[k].on = 0;
+        if (store)
+            api->store_del(store, (u16)(4 + k));
+    }
     use_look(k);
     dirty = 1;
     api->log(self, OMK_LOG_INFO, "color profile %u: look %u, %s", k + 1, index + 1, looks[index].name);
@@ -274,6 +330,92 @@ static int shelf_apply(u32 k, u32 i)
     return 0;
 }
 
+/* Core task, after OK in the editor: profile k's own settings are pending[k] */
+static void edit_done(void *arg)
+{
+    u32 k = (u32)(uptr)arg;
+
+    own[k].on = 1;
+    for (u32 i = 0; i < EV_COUNT; i++)
+        own[k].v[i] = pending[k][i];
+    if (store && api->store_set(store, (u16)(4 + k), &own[k], sizeof(own[k]), OMK_STORE_PERSIST))
+        api->log(self, OMK_LOG_WARN, "color profile %u: its settings not stored", k + 1);
+    use_look(k);
+    dirty = 1;
+    api->log(self, OMK_LOG_INFO, "color profile %u: own settings", k + 1);
+    publish(target(api->prof_get()));
+}
+
+/* The editor's page for the open visit */
+static void edit_draw(void)
+{
+    u32 n = edit_frame(frame, SHELF_FRAME_MAX, &ed);
+    int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
+
+    if (rc && rc != -3)
+        api->log(self, OMK_LOG_WARN, "editor: frame not shown (%u bytes), code %d", n, rc);
+}
+
+/* INFO on the shelf: the editor on Color Profile k's settings as they apply now */
+static void edit_begin(u32 k)
+{
+    u16 cells[3] = {(u16)(978 + 3 * k), (u16)(977 + 3 * k), (u16)(976 + 3 * k)};
+    s16 t[3] = {0, 0, 0};
+    signed char v[EV_COUNT], tone[3];
+    u32 i;
+
+    pack(&prof[k], v);
+    if (api->prof_read(self, cells, t, 3))
+        t[0] = t[1] = t[2] = 0;             /* the curve is drawn flat; the values are unaffected */
+    for (i = 0; i < 3; i++)
+        tone[i] = (signed char)t[i];
+    edit_open(&ed, v, tone);
+    edit_draw();
+}
+
+/* A key while the editor is shown: 1 - taken (all are but the firmware's own) */
+static int edit_keys(omk_ev_pm_key *d)
+{
+    enum edit_key key;
+    u32 k = (u32)view.slot;
+
+    switch (d->key) {
+    case OMK_KEY_UP: key = EK_UP; break;
+    case OMK_KEY_DOWN: key = EK_DOWN; break;
+    case OMK_KEY_LEFT: key = EK_LEFT; break;
+    case OMK_KEY_RIGHT: key = EK_RIGHT; break;
+    case OMK_KEY_DIAL_FRONT: key = EK_FRONT; break;
+    case OMK_KEY_DIAL_REAR: key = EK_REAR; break;
+    case OMK_KEY_OK: key = EK_OK; tail = OMK_KEY_OK; break;
+    case OMK_KEY_MENU: key = EK_MENU; tail = OMK_KEY_MENU; break;
+    case OMK_KEY_INFO: key = EK_INFO; break;
+    case OMK_KEY_OK_UP:
+    case OMK_KEY_MENU_UP:
+    case OMK_KEY_OK_HOLD:
+        return 1;
+    default:
+        return 0;
+    }
+    switch (edit_key(&ed, key, d->steps)) {
+    case ER_REDRAW:
+        edit_draw();
+        break;
+    case ER_SAVE:
+        for (u32 i = 0; i < EV_COUNT; i++)
+            pending[k][i] = ed.v[i];
+        if (api->defer(self, edit_done, (void *)(uptr)k))
+            api->log(self, OMK_LOG_WARN, "color profile %u: its settings not kept (queue full)", k + 1);
+        shelf_draw();                       /* back on the shelf */
+        break;
+    case ER_CANCEL:
+        shelf_draw();
+        break;
+    case ER_NONE:
+        break;
+    }
+    return 1;
+}
+
 /* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
 static void shelf_over(u32 gen, u32 reason, void *ctx)
 {
@@ -282,6 +424,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
     if (gen == visit) {
         visit = 0;
         view.open = 0;
+        ed.open = 0;
         tail = 0;
     }
 }
@@ -311,6 +454,7 @@ static int shelf_keys(omk_ev_pm_key *d)
             return 0;
         k = OMK_PROF_NUM(p) - 1;
         view.open = 0;
+        ed.open = 0;
         if (!shelf_open(&view, (int)k, nlooks, held[k].index ? held[k].index - 1 : -1))
             return 0;
         visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
@@ -322,7 +466,16 @@ static int shelf_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
+    if (ed.open) {
+        if (!edit_keys(d))
+            return 0;
+        d->leave = 0;
+        return 1;
+    }
     switch (d->key) {
+    case OMK_KEY_INFO:
+        edit_begin((u32)view.slot);
+        break;
     case OMK_KEY_LEFT:
     case OMK_KEY_RIGHT:
     case OMK_KEY_DIAL_FRONT:
@@ -354,7 +507,6 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_OK_UP:
     case OMK_KEY_MENU_UP:
     case OMK_KEY_OK_HOLD:
-    case OMK_KEY_INFO:
     case OMK_KEY_UP:
     case OMK_KEY_DOWN:
         break;
@@ -425,7 +577,7 @@ static void load_looks(void)
         nlooks = 0;
         return;
     }
-    store = api->store_open(self, PROFILES * (8 + 16));
+    store = api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
     for (k = 0; k < PROFILES && store; k++) {
         if (api->store_get(store, (u16)(k + 1), &h, sizeof(h)) != (int)sizeof(h) || !h.index)
             continue;
@@ -433,6 +585,16 @@ static void load_looks(void)
             held[k] = h;
         else
             api->log(self, OMK_LOG_INFO, "color profile %u: its look is no longer in LOOKS.BIN", k + 1);
+    }
+    for (k = 0; k < PROFILES && store; k++) {
+        own_t o;
+
+        if (api->store_get(store, (u16)(4 + k), &o, sizeof(o)) != (int)sizeof(o) || !o.on)
+            continue;
+        if (edit_check(o.v))
+            api->log(self, OMK_LOG_WARN, "color profile %u: stored settings out of range, not used", k + 1);
+        else
+            own[k] = o;
     }
     for (k = 0; k < (u32)nlooks; k++)
         for (len = 0; len < SHELF_NAME + 1; len++)
@@ -471,20 +633,20 @@ int module_init(const omk_api *a, omk_mod *m)
     if (!block || !camera || !deltas)
         return 3;
     for (p = 0; p < PROFILES; p++) {
-        read_range(p, "hue", ini_hue[p], COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
-        read_range(p, "light", ini_light[p], COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
-        read_range(p, "mix", prof[p].mix, COL_MIX, -COL_STEP_MAX, COL_STEP_MAX);
-        read_range(p, "tints", prof[p].tints, COL_TINTS, 0, 11);
+        read_range(p, "hue", ini[p].hue, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
+        read_range(p, "light", ini[p].light, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
+        read_range(p, "mix", ini[p].mix, COL_MIX, -COL_STEP_MAX, COL_STEP_MAX);
+        read_range(p, "tints", ini[p].tints, COL_TINTS, 0, 11);
         read_range(p, "balance", one, 1, -5, 5);
-        prof[p].balance = one[0];
+        ini[p].balance = one[0];
         read_range(p, "blacks", one, 1, -COL_STEP_MAX, COL_STEP_MAX);
-        prof[p].blacks = one[0];
+        ini[p].blacks = one[0];
         read_range(p, "whites", one, 1, -COL_STEP_MAX, COL_STEP_MAX);
-        prof[p].whites = one[0];
+        ini[p].whites = one[0];
         for (rc = 1; rc < COL_TINTS; rc += 2)
-            if (prof[p].tints[rc] > 10) {
+            if (ini[p].tints[rc] > 10) {
                 api->log(self, OMK_LOG_WARN, "cp%u_tints: a strength over 10, that tint off", p + 1);
-                prof[p].tints[rc] = 0;
+                ini[p].tints[rc] = 0;
             }
     }
     load_looks();
