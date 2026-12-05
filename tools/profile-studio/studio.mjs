@@ -1,4 +1,5 @@
 import {Library,catalog,natural,available,defaults,parseImport} from './model.mjs';
+import {cameraBank} from './camera-bank.mjs';
 const el=id=>document.getElementById(id);
 const browserCard={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
 const lib=new Library(browserCard);
@@ -61,7 +62,7 @@ function draw(){
   if(!rows.length)el('list').textContent=group==='Favourites'?'No favourites on this card.':'No recipes on this card.';
   const r=lib.lookup(cursor);
   el('use').disabled=!r;el('edit').disabled=!lib.writable||!r;el('star').disabled=!lib.writable||!r;
-  el('create').disabled=el('import').disabled=!lib.writable;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
+  el('create').disabled=el('import').disabled=!lib.writable;el('camera-bank').disabled=!lib.data.recipes.length;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
   el('star').textContent=lib.data.favourites.includes(cursor)?'Unfavourite':'Favourite';
   el('edit').textContent=r?.base?'Edit recipe':'Use as base';
   picture(r||applied);
@@ -152,8 +153,11 @@ el('import').onclick=()=>el('file').click();el('file').onchange=async e=>{
     await lib.save(r);if(token!==epoch)return;page='browse';group='Recipes';cursor=r.id;draw();tell('Recipe imported.');
   }catch(err){if(token===epoch)tell(err.message)}
 };
-el('export').onclick=()=>{const r=lib.lookup(cursor),url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download=r.id.slice(7)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+function download(blob,name){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+el('export').onclick=()=>{const r=lib.lookup(cursor);download(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}),r.id.slice(7)+'.json')};
+el('camera-bank').onclick=()=>safe(()=>download(new Blob([cameraBank(lib.data.recipes)],{type:'application/octet-stream'}),'STUDIO.BIN'));
 window.addEventListener('storage',e=>{if(lib.card&&(e.key===null||e.key==='profile-studio/'+lib.card))mount()});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();if(page==='editor'){page='browse';draw()}else leave();return}

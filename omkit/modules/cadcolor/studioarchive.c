@@ -1,5 +1,5 @@
 #include "studioarchive.h"
-#include <stddef.h>
+
 static struct studio_archive scratch;
 static u8 bank_buf[LOOK_FILE_MAX+1];
 static const char *const paths[]={"STUDYA.DAT","STUDYB.DAT"};
@@ -19,25 +19,28 @@ static int valid_copy(const struct studio_copy *c)
 }
 static u32 checksum(const struct studio_archive *a)
 {
-    return looks_crc32((const u8 *)a,offsetof(struct studio_archive,crc));
+    return looks_crc32((const u8 *)a,sizeof(*a)-sizeof(a->crc));
 }
-static int read_slot(const omk_api *api,omk_mod *m,int slot,u32 bank,struct studio_archive *a)
+static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archive *a)
 {
     omk_file *f=api->file_open(m,paths[slot],"r");
     if(!f)return 0;
     u8 extra;
     u32 size=api->file_read(f,a,sizeof(*a)), tail=api->file_read(f,&extra,1);
     api->file_close(f);
-    if(size!=sizeof(*a) || tail || a->version!=1 || a->bank!=bank || !a->generation ||
+    if(size!=sizeof(*a) || tail || a->version!=1 || !a->generation ||
        (int)(a->generation&1)!=slot || a->count>STUDIO_COPIES || a->crc!=checksum(a))return -1;
     for(u32 i=0;i<a->count;i++)if(!valid_copy(&a->copies[i]))return -1;
     return 1;
 }
 int studio_read(const omk_api *api,omk_mod *m,u32 bank,struct studio_archive *out)
 {
-    int first=read_slot(api,m,0,bank,out),second=read_slot(api,m,1,bank,&scratch);
-    if(second==1 && (first!=1 || scratch.generation>out->generation)){*out=scratch;return 1;}
-    if(first==1)return 1;
+    int first=read_slot(api,m,0,out),second=read_slot(api,m,1,&scratch);
+    if(second==1 && (first!=1 || scratch.generation>out->generation))*out=scratch;
+    if(first==1 || second==1){
+        if(out->bank!=bank){out->bank=bank;out->stars=0;}
+        return 1;
+    }
     for(u32 i=0;i<sizeof(*out);i++)((u8 *)out)[i]=0;
     out->version=1;out->bank=bank;
     return !first && !second;
@@ -51,13 +54,13 @@ int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
     if(!f)return 0;
     u32 n=api->file_read(f,bank_buf,sizeof(bank_buf));api->file_close(f);
     if(looks_crc32(bank_buf,n)!=next->bank || !studio_read(api,m,next->bank,&disk) ||
-       disk.generation!=next->generation)return 0;
+       disk.generation!=next->generation || disk.crc!=next->crc)return 0;
     next->generation++;
     next->crc=checksum(next);
     int slot=(int)(next->generation&1);
     f=api->file_open(m,paths[slot],"w");
     if(!f)return 0;
     n=api->file_write(f,next,sizeof(*next));api->file_close(f);
-    return n==sizeof(*next) && read_slot(api,m,slot,next->bank,&disk)==1 &&
+    return n==sizeof(*next) && read_slot(api,m,slot,&disk)==1 &&
            disk.generation==next->generation && disk.crc==next->crc;
 }

@@ -96,6 +96,8 @@ static u8 *frame;                           /* SHELF_FRAME_MAX: the display list
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
 static struct studio_archive library, pending_library;
+static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in high byte */
+static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
 static int copy_job;
@@ -286,8 +288,7 @@ static void look_done(void *arg)
     if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
     if (studio_on && index >= (u32)imported) {
-        const struct studio_copy *c=&library.copies[index-imported];
-        for (i=0;i<EV_COUNT;i++) own[k].v[i]=c->values[i];
+        for (i=0;i<EV_COUNT;i++) own[k].v[i]=copy_values[index-imported][i];
         own[k].on=1;
         api->prof_sharp(self,OMK_PROF_COLOR(k+1),own[k].v[EV_SHARP]<-2?own[k].v[EV_SHARP]:0);
         if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
@@ -307,7 +308,8 @@ static void look_done(void *arg)
 static void shelf_draw(void)
 {
     u32 k = (u32)view.slot, n;
-    const char *applied = held[k].index && held[k].index <= (u32)nlooks ? shelf_names[held[k].index - 1] : "None";
+    unsigned active=studio_on?stepped[k]:held[k].index;
+    const char *applied = active && active <= (u32)nlooks ? shelf_names[active - 1] : "None";
     int rc;
 
     if (studio_on) {
@@ -334,6 +336,7 @@ static int shelf_apply(u32 k, u32 i)
     u32 n = LOOK_CELLS, m;
     int rc;
 
+    if(studio_on && studio_apply_job)return -1;
     look_cells(&looks[i], k, cells, values);
     if (looks[i].wb_on) {
         rc = api->prof_read(self, &mode_cell, &mode, 1);
@@ -354,6 +357,7 @@ static int shelf_apply(u32 k, u32 i)
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
+    if(studio_on){studio_apply_job=(k<<8)|(i+1);return 0;}
     if (api->defer(self, look_done, (void *)(uptr)(k | i << 8)))
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
                  i + 1);
@@ -481,11 +485,12 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
 
 static void sync_copies(void)
 {
-    nlooks=imported+(int)library.count;
-    for (u32 i=0;i<library.count;i++) {
+    for (u32 i=(u32)(nlooks-imported);i<library.count;i++) {
+        for(int j=0;j<EV_COUNT;j++)copy_values[i][j]=library.copies[i].values[j];
         looks[imported+i]=library.copies[i].look;
         for(int j=0;j<=LOOK_NAME;j++)shelf_names[imported+i][j]=looks[imported+i].name[j];
     }
+    nlooks=imported+(int)library.count;
 }
 static void persist_library(void *arg)
 {
@@ -644,7 +649,7 @@ static int shelf_keys(omk_ev_pm_key *d)
             return 0;
         if(studio_on){
             view.count=nlooks;
-            view.applied=held[k].index?(int)held[k].index-1:-1;
+            view.applied=stepped[k]?(int)stepped[k]-1:-1;
             view.cursor=view.applied>=0?view.applied:0;
             style.page=ST_LIBRARY;style.message=0;
         }
@@ -795,7 +800,7 @@ static void load_looks(void)
     }
     imported=nlooks;
     if(studio_on){archive_writable=studio_read(api,self,bank_id,&library);sync_copies();}
-    store = api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
+    store = studio_on ? 0 : api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
     for (k = 0; k < PROFILES && store; k++) {
         if (api->store_get(store, (u16)(k + 1), &h, sizeof(h)) != (int)sizeof(h) || !h.index)
             continue;
@@ -826,6 +831,12 @@ static void load_looks(void)
 static void step(void *ctx)
 {
     (void)ctx;
+    unsigned job=studio_apply_job;
+    if(job){
+        unsigned k=job>>8,index=(job&255)-1;
+        look_done((void *)(uptr)(k|(index<<8)));
+        studio_apply_job=0;
+    }
     publish(target(api->prof_get()));
 }
 
