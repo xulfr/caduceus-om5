@@ -1,4 +1,4 @@
-From 6d8aae6d48e6dab134ff3fc0600475ca0ffe554d Mon Sep 17 00:00:00 2001
+From 21e82f1daa70423042678258c5fe624f5cee9199 Mon Sep 17 00:00:00 2001
 From: Caduceus spike <noreply@anthropic.com>
 Date: Sat, 5 Dec 2026 20:16:42 +0000
 Subject: [PATCH] feat(ui): A module's drawing on the whole screen (API 30)
@@ -9,16 +9,16 @@ drawing's next start, and the picture mode screen's widget tree is hidden.
 Limits raised to 512 records, 96 KiB.
 ---
  docs/sdk.md                        |  1 +
- src/core/cani.c                    | 15 ++++---
+ src/core/cani.c                    | 15 +++---
  src/core/include/omk_look.h        |  2 +-
  src/core/ui.c                      |  2 +-
- src/platform/om5m2/fw1100/drv.c    | 31 +++++++++++++
- src/platform/om5m2/fw1100/editor.c | 70 +++++++++++++++++++++++++++++-
+ src/platform/om5m2/fw1100/drv.c    | 56 ++++++++++++++++++++++
+ src/platform/om5m2/fw1100/editor.c | 74 +++++++++++++++++++++++++++++-
  src/platform/om5m2/fw1100/fw.ld    |  1 +
- src/platform/om5m2/fw1100/thunks.s | 14 +++++-
+ src/platform/om5m2/fw1100/thunks.s | 15 +++++-
  src/sdk/include/omk_api.h          | 12 +++--
  tests/host/test_core.c             | 18 ++++++++
- 10 files changed, 151 insertions(+), 15 deletions(-)
+ 10 files changed, 181 insertions(+), 15 deletions(-)
 
 diff --git a/docs/sdk.md b/docs/sdk.md
 index 3e90efd..b39b327 100644
@@ -102,41 +102,72 @@ index f6ca00e..f810f7e 100644
          log_printf(OMK_LOG_WARN, "ui: %s: drawing refused: %s", m->name, why);
          return -1;
 diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
-index 71640f5..2f511dd 100644
+index 71640f5..190c363 100644
 --- a/src/platform/om5m2/fw1100/drv.c
 +++ b/src/platform/om5m2/fw1100/drv.c
-@@ -473,6 +473,37 @@ static void pm_repaint(void)
+@@ -1,5 +1,6 @@
+ /* OM-5 Mark II driver, firmware 1.1. Firmware addresses live only here, in thunks.s and in fw.ld. */
+ #include "omk_drv.h"
++#include "omk_log.h"
+ #include "omk_ev.h"
+ #include "omk_power.h"
+ #include "omk_api.h"
+@@ -473,6 +474,61 @@ static void pm_repaint(void)
      drv_call_a0(fn, p);
  }
  
 +/* API 30: the screen's own widgets hidden while a module's full-screen drawing is up (the strip's surface then covers the
-+ * screen, under the OSD): the screen's widget tree (*SCR_OBJ) made invisible with the firmware's set_visible. From the
-+ * strip's handler (GUI task) at every panel update: shown again at the first one without a full drawing, if the tree is
-+ * still the one hidden (a screen built anew has its own, visible) */
++ * screen, under the OSD). The picture mode screen's window (0x61e4b53c, OM-Emu: the same in 0x61e4b558, 0x61e4bdc4) has
++ * two children: its page controller at +416 (class 0x610093cc: the 0x1901 layout 0x60dad480 sets its 23 children's
++ * visibility from block 0x115, child_get 0x60dad302) and a panel at +456; each a widget (+20 its parent; vtable 76 / 80
++ * the widget base's set / get, 0x60d41f41 / 0x60d4205a). Both made invisible with the firmware's set_visible: the
++ * layouts set their children only. From the strip's handler (GUI task) at every panel update; shown again at the first
++ * one without a full drawing, if the window is still the one hidden (a screen built anew has its own, visible) */
++#define PM_WINDOW 0x61e4b53c
++#define PM_CTRL_VT 0x610093ccu
++#define W_SET 0x60d41f41u
++#define W_GET 0x60d4205au
 +void drv_set_visible(u32 widget, u32 on);  /* thunks.s */
-+static u32 pm_hidden;
++u32 drv_call_get(u32 fn, u32 obj);          /* thunks.s: drv_call_a0 with the method's d0 */
++static u32 pm_hidden, pm_hid[2];
++static const u16 pm_child[2] = {416, 456};
++
++static int pm_widget(u32 w, u32 parent)
++{
++    u32 vt;
++
++    if (!ram_ptr(w) || *(volatile u32 *)(w + 20) != parent)
++        return 0;
++    vt = *(volatile u32 *)w;
++    return ram_ptr(vt) && *(volatile u32 *)(vt + 76) == W_SET && *(volatile u32 *)(vt + 80) == W_GET;
++}
 +
 +void drv_pm_widgets(int hide)
 +{
-+    u32 c = *(volatile u32 *)SCR_OBJ, t = 0, vt;
++    u32 win = *(volatile u32 *)PM_WINDOW, c, i;
 +
 +    if (drv_cpu() != 0)
 +        return;
-+    if (ram_ptr(c)) {
-+        t = *(volatile u32 *)c;
-+        vt = ram_ptr(t) ? *(volatile u32 *)t : 0;
-+        if (!ram_ptr(vt) || *(volatile u32 *)(vt + 76) < CODE_LO || *(volatile u32 *)(vt + 76) >= CODE_HI ||
-+            *(volatile u32 *)(vt + 80) < CODE_LO || *(volatile u32 *)(vt + 80) >= CODE_HI)
-+            t = 0;
-+    }
-+    if (pm_hidden && pm_hidden != t)
-+        pm_hidden = 0;                      /* another tree: the hidden one is gone */
-+    if (hide && t && !pm_hidden) {
-+        drv_set_visible(t, 0);
-+        pm_hidden = t;
++    if (!ram_ptr(win) || !pm_widget(c = *(volatile u32 *)(win + pm_child[0]), win) ||
++        *(volatile u32 *)c != PM_CTRL_VT)
++        win = 0;                            /* not the picture mode screen as on this firmware */
++    if (pm_hidden && pm_hidden != win)
++        pm_hidden = 0;                      /* another window: the hidden one is gone */
++    if (hide && win && !pm_hidden) {
++        for (i = 0; i < 2; i++) {
++            c = *(volatile u32 *)(win + pm_child[i]);
++            pm_hid[i] = pm_widget(c, win) && (drv_call_get(W_GET, c) & 0xffff) == 1 ? c : 0;   /* visible ones only */
++            if (pm_hid[i])
++                drv_set_visible(c, 0);
++        }
++        pm_hidden = win;
++        log_printf(OMK_LOG_INFO, "ui: the screen's widgets hidden (a full-screen drawing; window 0x%08x)", win);
 +    } else if (!hide && pm_hidden) {
-+        drv_set_visible(pm_hidden, 1);
++        for (i = 0; i < 2; i++)
++            if (pm_hid[i] && *(volatile u32 *)(pm_hidden + pm_child[i]) == pm_hid[i])
++                drv_set_visible(pm_hid[i], 1);
 +        pm_hidden = 0;
++        log_printf(OMK_LOG_INFO, "ui: the screen's widgets shown again");
 +    }
 +}
 +
@@ -144,10 +175,10 @@ index 71640f5..2f511dd 100644
   * the container does itself after a consumed command; the timer's code checked once (its first bytes) */
  void drv_ui_timer(u32 ms, u32 container);   /* thunks.s */
 diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
-index 7ef329b..0c360a4 100644
+index 7ef329b..d903ec3 100644
 --- a/src/platform/om5m2/fw1100/editor.c
 +++ b/src/platform/om5m2/fw1100/editor.c
-@@ -510,10 +510,70 @@ void drv_edp_look(u32 names, u32 index, u32 count)
+@@ -510,10 +510,74 @@ void drv_edp_look(u32 names, u32 index, u32 count)
   * too (start, an order per redraw, end when the strip leaves it) and the renderer draws the module's records
   * (EDP_MODULE) - the same mechanism as the legacy line's film roll on the strip (its gv_mode, dev13). The drawing is copied
   * into one of two arena buffers (uncached: CPU 1 reads it as written), never the one the renderer marked in EDP_MBUSY */
@@ -161,8 +192,8 @@ index 7ef329b..0c360a4 100644
 + * Creator's kind (1) has a 256 x 256 surface at the right; kinds 5, 7 and 8 the whole screen (720 x 480 at 0, 0 on the
 + * LCD; 640 x 480 for some EVF modes and HDMI). While a full drawing is published, kind 1 has kind 7's rows: the next start
 + * of the strip's drawing (the strip's handler, drv_edp_strip) takes them; the old rows return when it is off, for the
-+ * next start (the native Color Creator). The table is outside the protected range; written through the uncached view,
-+ * then this CPU's lines dropped; the renderer (CPU 1) drops its own on every frame (drv_edp_draw) */
++ * next start (the native Color Creator). The table is outside the protected range (geom_copy); the renderer (CPU 1)
++ * drops its own lines of the rows on every frame (drv_edp_draw) */
 +#define GEOM_ROWS 0x60f584d4u
 +#define GEOM_HDMI 0x60f58d44u
 +#define GEOM_CC 1
@@ -180,14 +211,18 @@ index 7ef329b..0c360a4 100644
 +    return r[0] == (w | h << 16);
 +}
 +
++/* Each word through the uncached view (memory, for CPU 1), then the cached one (this CPU's lines, if it holds any; they
++ * reach memory later with the same value): no cache operation on CPU 0 (OM-Emu has no cache controller) */
 +static void geom_copy(u32 to, const volatile u32 *from, u32 n)
 +{
-+    volatile u32 *t = (volatile u32 *)(to + UNCACHED);
-+    u32 i;
++    volatile u32 *t = (volatile u32 *)(to + UNCACHED), *c = (volatile u32 *)to;
++    u32 i, v;
 +
-+    for (i = 0; i < n / 4; i++)
-+        t[i] = from[i];
-+    drv_dcache_inv_fw(to, n);
++    for (i = 0; i < n / 4; i++) {
++        v = from[i];
++        t[i] = v;
++        c[i] = v;
++    }
 +}
 +
 +static void geom_full(int on)
@@ -219,7 +254,7 @@ index 7ef329b..0c360a4 100644
  
  /* GUI task, from _drv_item_strip after the strip's own handler: 1 - give the panel the Color Creator background */
  u32 drv_edp_strip(void)
-@@ -528,6 +588,7 @@ u32 drv_edp_strip(void)
+@@ -528,6 +592,7 @@ u32 drv_edp_strip(void)
          e[EDP_SEQ]++;
      }
      drv_unlock(st);
@@ -227,7 +262,7 @@ index 7ef329b..0c360a4 100644
      return on;
  }
  
-@@ -541,6 +602,7 @@ int drv_ui_draw(const void *cani, u32 size)
+@@ -541,6 +606,7 @@ int drv_ui_draw(const void *cani, u32 size)
      for (i = 0; i < 2; i++)
          if (!mbuf[i] && !(mbuf[i] = mem_alloc(DRAW_MAX)))
              return -4;
@@ -235,7 +270,7 @@ index 7ef329b..0c360a4 100644
      st = drv_lock();
      back = e[EDP_MLIST] == (u32)mbuf[0] ? 1 : 0;
      e[EDP_SEQ]++;                           /* odd first, then the renderer's mark: it marks before it checks the word */
-@@ -568,6 +630,7 @@ void drv_ui_draw_off(void)
+@@ -568,6 +634,7 @@ void drv_ui_draw_off(void)
          e[EDP_SEQ]++;
      }
      drv_unlock(st);
@@ -243,7 +278,7 @@ index 7ef329b..0c360a4 100644
      drv_pm_repaint_want();
  }
  
-@@ -598,6 +661,7 @@ static const struct {
+@@ -598,6 +665,7 @@ static const struct {
      {0x60e4ab3a, {0x00, 0x42, 0x10, 0x42, 0x14, 0x42, 0x18, 0xf1}},   /* handler of the Color Creator item (film look) */
      {0x60e49e05, {0x5c, 0x08, 0x80, 0x01, 0xfa, 0x50, 0xf4, 0x00}},   /* the dispatcher's branch of the strip (item 111) */
      {0x60e4a60d, {0x47, 0x14, 0xdd, 0xf4, 0xd6, 0x0e, 0x00, 0x00}},   /* handler of the strip */
@@ -251,7 +286,7 @@ index 7ef329b..0c360a4 100644
  };
  
  /* Core task, at the profiles' install, before the renderer hook. 0, 1 - the firmware code differs, 2 - no memory */
-@@ -1439,7 +1503,7 @@ static void draw_art(pen *p, u32 art, s32 lift)
+@@ -1439,7 +1507,7 @@ static void draw_art(pen *p, u32 art, s32 lift)
  {
      const volatile u8 *b = (const volatile u8 *)art;
      u32 count = b[8] | b[9] << 8, r, o = CANI_HEAD, op, caps, rgba, width, nseg, npts, i;
@@ -260,7 +295,7 @@ index 7ef329b..0c360a4 100644
      const volatile u8 *seg;
      const volatile u8 *xy;
  
-@@ -1636,6 +1700,8 @@ int drv_edp_draw(void)
+@@ -1636,6 +1704,8 @@ int drv_edp_draw(void)
      u8 sat[HUES], ang[HUES];
      pen p;
  
@@ -282,7 +317,7 @@ index 4c2465e..dac8190 100644
  f_ev_wait = 0x60051143;                 /* OlyEvWt */
  f_ev_set = 0x60051078;                  /* OlyEvSt */
 diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
-index 3471427..eb9b573 100644
+index 3471427..0fc5a05 100644
 --- a/src/platform/om5m2/fw1100/thunks.s
 +++ b/src/platform/om5m2/fw1100/thunks.s
 @@ -17,7 +17,7 @@
@@ -290,11 +325,19 @@ index 3471427..eb9b573 100644
  	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
  	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap
 -	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer
-+	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_set_visible
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_set_visible, _drv_call_get
  	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
  	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
  	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
-@@ -1035,6 +1035,18 @@ _drv_call_a0:
+@@ -1026,6 +1026,7 @@ _drv_item_strip:
+ # A firmware method by its pointer, as the screen calls its panel's update (calls (a1), a0 the object; FUN_60ec8d94):
+ # d0 the code, d1 the object
+ _drv_call_a0:
++_drv_call_get:				# the same, d0 the method's result
+ 	movm	[d2,d3,a2,a3],(sp)
+ 	mov	d0,a1
+ 	mov	d1,a0
+@@ -1035,6 +1036,18 @@ _drv_call_a0:
  	movm	(sp),[d2,d3,a2,a3]
  	rets
  

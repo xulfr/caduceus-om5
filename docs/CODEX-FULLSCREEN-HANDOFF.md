@@ -1,4 +1,7 @@
-# Codex handoff: full-screen shelf and editors (720 x 480)
+# Codex handoff: full-screen shelf and editors (720 x 480) - WITHDRAWN
+
+**Withdrawn (owner, 2026-12-05): not passed to Codex.** Claude does the full-screen work. CADCOLOR 0.4 lays the 256 x 256
+frames onto the whole screen (`omkit/modules/cadcolor/fullscreen.c`); dedicated 720 x 480 layouts are Claude's, later.
 
 Owner request (2026-12-05): INFO on a Color Profile opens a **full-screen** Caduceus, and the pages are moved between
 as now. Camera test 2 showed the compact 256 x 256 shelf and editor drawing correctly on the camera (photos: the shelf
@@ -61,4 +64,4 @@ least compile those tests with gcc as in that script), and the branch is pushed.
 ## Status
 
 - Claude: OMKit side in progress (2026-12-05).
-- Codex: not started.
+- Codex: not given this task.

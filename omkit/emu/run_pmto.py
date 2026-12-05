@@ -176,6 +176,7 @@ def main():
             cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
         if name.endswith(('-draw', '-shelf', '-edit')):
             cmd += [f'--peek=0x{edp_addr(a.build) + 0x40000000:x}:104']   # the uncached alias, as CPU 1 reads it
+        cmd += ['--peek=' + p for p in os.environ.get('OMK_PEEK', '').split()]   # extra guest words, ADDR:LEN each
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
                  OMK_EXPECT_MS=str(ms), **env)
         run = subprocess.run(cmd, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
