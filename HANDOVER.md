@@ -82,6 +82,19 @@ It supersedes dev2 (same fix without the cached table reads), which was never fl
 **Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
 for `c3d_hook`.
 
+## Portable colour profile shelf (W2)
+
+The [phase 6 camera needs](tools/shelf/CAMERA-NEEDS.md) cover input, drawing ownership, library identity and
+apply/cancel for either settings model. The [preview guide](tools/shelf/README.md) builds the shelf and nine
+editable instrument examples. The editor renderer consumes typed values and emits paths and text. The legacy
+adapter experiment is preserved at `6843c81`; the current UI work does not change the legacy camera build.
+The preview now exercises a synchronous acquire/apply/release adapter. A rejected write keeps the shelf open for retry.
+A visit token guards delayed input and drawing after release. The host test covers retry, revocation, stale events,
+MENU and shutter exit. The main browser preview now opens slot-specific colour and monochrome editors from Picture Mode.
+The preview guide lists editable controls, OM5F mappings and provisional monochrome behaviour.
+The phase 6 host adapter replays roll-font CANI records and applies 17/19 settings during a taken OK.
+The camera needs list records measured G3 frame sizes and the proposed 320-record / 64 KiB limit. OMKit module integration and hardware validation remain open.
+
 ## Direction: Caduceus on OMKit (owner, 2026-12-05)
 
 - [Conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md): OMKit's loader and core, Caduceus features as modules,

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus · Colour profile shelf</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#090c0a;color:#f5eedf;font:16px system-ui,sans-serif}
+main{width:min(100%,760px);padding:16px}canvas{display:block;width:100%;height:auto;border-radius:7px;background:#191e19}
+nav{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:16px}button{color:#f4eddd;background:#232923;border:1px solid #495246;border-radius:8px;font:inherit;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:3px solid #efbe74;outline-offset:2px}button:disabled{color:#899085;background:#151815;border-color:#31372f;cursor:default}button:active:enabled{background:#534932}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+#editor{background:#181e1a;border:1px solid #40473f;border-radius:12px;padding:clamp(14px,3vw,28px)}
+#editor header,#editor footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:500 clamp(26px,5vw,38px) Georgia,serif;margin:0}
+.workspace{margin:20px 0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:center;gap:20px}
+.settings{display:grid;gap:12px}label{display:block;color:#d5d7cc;font-size:14px}
+select,input{display:block;width:100%;margin-top:4px;font:inherit;accent-color:#f4bf74}
+select{background:#222a23;color:#fff5df;border:1px solid #525b50;padding:8px;border-radius:6px}
+output{float:right;color:#f3c780}footer{border-top:1px solid #41493f;padding-top:15px}
+#save-profile{background:#ebc58c;color:#181d19}input{min-height:30px}
+@media(max-width:520px){.workspace{grid-template-columns:1fr}.workspace canvas{max-width:245px;margin:auto}}
+</style>
+<main><div id="camera-view"><canvas width="720" height="480" aria-label="Camera screen"></canvas>
+<p id="status" class="sr" role="status"></p>
+<nav aria-label="Camera controls">
+<button data-key="0" aria-label="Dial left">◀</button><button data-key="1" aria-label="Dial right">▶</button>
+<button data-key="5">INFO</button><button data-key="2">OK</button><button data-key="3">MENU</button><button data-key="4">Half-press</button>
+<button id="edit-profile">Edit profile</button>
+</nav></div>
+<section id="editor" hidden aria-labelledby="profile-title">
+<header><h1 id="profile-title"></h1><button id="discard-profile">Cancel</button></header>
+<div class="workspace"><canvas id="instrument" width="512" height="512"></canvas>
+<div class="settings"><label>Instrument<select id="tool"></select></label>
+<label>Channel<select id="channel"></select></label><label>Adjustment<select id="axis"></select></label>
+<label><span id="param-label"></span><output id="reading" for="adjust"></output><input id="adjust" type="range"></label>
+<button id="reset-field">Reset adjustment</button></div></div>
+<footer><button id="shoot-profile">Half-press</button><button id="save-profile">Apply to profile</button></footer>
+</section></main>
+<script type="module">
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const compact = new URLSearchParams(location.search).has('panel');
+const controls=[...document.querySelectorAll('[data-key]')];
+const status=document.getElementById('status');
+let camera;
+const textDecoder=new TextDecoder();
+function string(p){
+  const bytes=new Uint8Array(camera.memory.buffer);
+  return textDecoder.decode(bytes.subarray(p,bytes.indexOf(0,p)));
+}
+const rgb=n=>'#'+(n>>>0).toString(16).padStart(6,'0');
+function box(x,y,w,h,r,c){ctx.fillStyle=rgb(c);ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function type(x,y,size,width,font,center,c,label){
+  const family=['system-ui, sans-serif','Georgia, serif','monospace'][font];
+  ctx.font=(font===1?'bold ':font===2?'600 ':'500 ')+size+'px '+family;
+  ctx.textAlign=center?'center':'left';ctx.fillStyle=rgb(c);ctx.fillText(label,x,y,width);
+}
+@@EDITOR_CANVAS@@
+const env={
+  shelf_box:(_, ...args)=>box(...args),
+  shelf_fade(_,x,y,w,h,a,b){const g=ctx.createLinearGradient(x,y,x+w,y);g.addColorStop(0,rgb(a));g.addColorStop(1,rgb(b));ctx.fillStyle=g;ctx.fillRect(x,y,w,h)},
+  shelf_oval(_,x,y,w,h,c){ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,2*Math.PI);ctx.fillStyle=rgb(c);ctx.fill()},
+  shelf_type(_,x,y,size,width,font,center,c,p){type(x,y,size,width,font,center,c,string(p))}
+};
+const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
+camera=(await WebAssembly.instantiate(bytes,{env})).instance.exports;
+if(new URLSearchParams(location.search).has('retry'))camera.fail_next_apply();
+const modes=['Natural','Colour Profile 1','Colour Profile 2','Colour Profile 3','Monochrome Profile 1','Monochrome Profile 2','Monochrome Profile 3','Art Filter'];
+@@PROFILE_EDITOR@@
+function render(direction=0, progress=100){
+  const screen=camera.screen(), mode=camera.picture_mode(), active=string(camera.active_name());
+  const supported=mode>=1&&mode<=3;
+  field('edit-profile').hidden=screen!==0||mode<1||mode>6;
+  for(const b of controls){
+    const k=Number(b.dataset.key);
+    b.disabled=screen===2?k!==3:screen===1?k===5:k===2||k===3||(k===5&&!supported)||(k===0&&mode===0)||(k===1&&mode===7);
+  }
+  if(screen===1){
+    if(compact){
+      box(0,0,720,480,0,0x252925);
+      type(28,65,28,470,0,0,0xf1ebdd,modes[mode]);
+      ctx.save();ctx.translate(420,112);
+    }
+    const drawn=camera.paint(camera.visit_token(), compact?1:0, direction, progress);
+    if(compact){if(drawn)replayFrame(ctx,camera);ctx.restore()}
+    status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active+(camera.apply_failed()?'. Could not apply. Press OK to retry.':'');
+    return;
+  }
+  box(0,0,720,480,0,0x181c19);
+  type(32,48,20,520,2,0,0xc4c8bb,screen===2?'SHOOTING':'PICTURE MODE');
+  type(32,221,52,650,1,0,0xf6efdf,modes[mode]);
+  if(supported)type(34,266,23,640,0,0,0xc6cbbc,'Applied look   /   '+active);
+  const hint=screen===2?'MENU   Picture Mode':supported?'INFO   Browse looks':mode>=4&&mode<=6?'Edit profile   Adjust monochrome':'◀  ▶   Picture Mode';
+  type(34,432,21,650,2,0,0xedbe76,hint);
+  status.textContent=modes[mode]+'. '+hint+'. Applied: '+active;
+}
+let animation=0;
+function input(key){
+  cancelAnimationFrame(animation);
+  const turning=camera.screen()===1 && key<2;
+  const visit=camera.visit_token();
+  if(turning)camera.pm_input(visit,111,11,key===1?1:-1);
+  else camera.input(visit,key);
+  if(visit && (key===2||key===3))camera.pm_input(visit,111,key===2?2:5,0);
+  if(visit && key===2 && camera.screen()===0)saved.delete(camera.picture_mode());
+  if(!turning || compact || matchMedia('(prefers-reduced-motion: reduce)').matches){
+    render();
+    return;
+  }
+  const direction=key===1?1:-1, start=performance.now();
+  function frame(now){
+    if(camera.visit_token()!==visit)return;
+    const t=Math.min(1,(now-start)/145);
+    render(direction,Math.round(100*(1-(1-t)**3)));
+    if(t<1)animation=requestAnimationFrame(frame);
+  }
+  frame(start);
+}
+function relinquish(reason){
+  cancelAnimationFrame(animation);
+  if(editable())finishEditor(false);
+  camera.end_visit(camera.visit_token(),reason);
+  render();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)relinquish(2)});
+window.addEventListener('pagehide',()=>relinquish(3));
+for(const b of controls)b.onclick=()=>input(Number(b.dataset.key));
+const keys={ArrowLeft:0,ArrowRight:1,Enter:2,Escape:3,' ':4,i:5,I:5};
+document.addEventListener('keydown',e=>{
+  if(editable()){
+    if(e.key==="Escape"){e.preventDefault();finishEditor(false)}
+    return;
+  }
+  if(e.altKey||e.ctrlKey||e.metaKey||!(e.key in keys))return;
+  if((e.key==='Enter'||e.key===' ')&&document.activeElement.tagName==='BUTTON')return;
+  e.preventDefault();
+  if(!e.repeat||keys[e.key]<2)input(keys[e.key]);
+});
+render();
+</script>
+</html>

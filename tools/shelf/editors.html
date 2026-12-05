@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus · Profile editors</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:clamp(16px,4vw,48px);color:#f7edd7;background:#101310;font:16px system-ui,sans-serif}
+main{max-width:940px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #41473e;margin-bottom:18px}h1{font:500 clamp(28px,5vw,46px) Georgia,serif;margin:0 0 15px}a{color:#f2b967}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}article{padding:10px;background:#20251f;border:1px solid #353d32;border-radius:10px}canvas{display:block;width:100%;aspect-ratio:1}label{display:block;padding:8px 4px 0;color:#dadbd2;font-size:14px}input{width:100%;accent-color:#f2b967;min-height:40px;margin:0}
+</style>
+<main><header><h1>Profile editors</h1><a href="./">Look shelf</a></header><section aria-label="Editor previews"></section></main>
+<script type="module">
+let gpu,ctx;
+
+@@EDITOR_CANVAS@@
+const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
+gpu=(await WebAssembly.instantiate(bytes,{env:{}})).instance.exports;
+const examples=[
+ ['Colour wheel','Red saturation',-5,5,2],['Tone curve','Midtones',-7,7,3],
+ ['RGB curve','Green midtones',-7,7,-4],['Colour mix','Green strength',-7,7,2],
+ ['Split toning','Shadow strength',0,10,5],['White balance','Amber / blue',-7,7,2],
+ ['Shading','Shading',-5,5,-2],['Sharpness','Sharpness',-2,2,1],['Contrast','Contrast',-2,2,2]
+];
+for(const [example,[name,control,min,max,initial]] of examples.entries()){
+ const card=document.createElement('article'), canvas=document.createElement('canvas'), label=document.createElement('label'), slider=document.createElement('input');
+ canvas.width=canvas.height=512;
+ canvas.setAttribute('aria-label',name);
+ slider.type='range';slider.min=min;slider.max=max;slider.value=initial;
+ const caption=document.createElement('span');
+ label.append(caption,slider);card.append(canvas,label);document.querySelector('section').append(card);
+ function draw(){
+   const v=Number(slider.value);
+   caption.textContent=control+'   '+(v>0?'+':'')+v;
+   ctx=canvas.getContext('2d');ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,256,256);
+   gpu.editor_preview(example,v);replayFrame(ctx,gpu);
+ }
+ slider.oninput=draw;draw();
+}
+</script></html>
