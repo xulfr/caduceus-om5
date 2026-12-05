@@ -101,6 +101,57 @@ int main(void)
             CHECK(get(b + OMK_ISPB_MATRIX + 2 * i) == want[i]);
         CHECK(get(b + OMK_ISPB_SECTORS + OMK_ISPB_REC_HUE) == col_hue_field(h[0]));
     }
+    {
+        /* Tone over the camera's gamma: reference values from the legacy model (tests/st_assert.mjs), computed
+         * independently in Python: sums per channel, then channel c at nodes 0, 40, 128, 200, 255 */
+        static const struct {
+            signed char tints[COL_TINTS];
+            int blacks, whites, balance;
+            s32 sum[3];
+            s16 at[15];
+        } ref[] = {
+            {{6, 3, 2, 1, 9, 5}, 2, -1, 0, {2791, 6189, 6638},
+             {112, 104, 32, -67, -215, 112, 78, -16, -13, 55, 256, 146, -16, -56, -80}},
+            {{0, 10, -1, 0, 4, 7}, -3, 5, 2, {20926, 3355, 5448},
+             {-80, -112, 4, 272, 507, -80, -112, -9, 130, 176, -560, -272, 4, 272, 507}},
+        };
+        static const u32 node[5] = {0, 40, 128, 200, 255};
+        static s16 d[3][256];
+        static u16 cam[3 * 256];
+        signed char none[COL_TINTS] = {1, 0, 1, 0, 1, 0};
+        u32 t, c, n;
+        s32 sum;
+
+        for (t = 0; t < sizeof(ref) / sizeof(ref[0]); t++) {
+            CHECK(col_tone_deltas(ref[t].tints, ref[t].blacks, ref[t].whites, ref[t].balance, d) == 1);
+            for (c = 0; c < 3; c++) {
+                for (sum = 0, n = 0; n < 256; n++)
+                    sum += d[c][n];
+                CHECK(sum == ref[t].sum[c]);
+                for (n = 0; n < 5; n++)
+                    CHECK(d[c][node[n]] == ref[t].at[5 * c + n]);
+            }
+        }
+        CHECK(col_tone_deltas(none, 0, 0, -3, d) == 0);
+        /* the gamma part: c' = clamp(c + d[c >> 4]); a ramp camera gamma and the first reference */
+        col_tone_deltas(ref[0].tints, ref[0].blacks, ref[0].whites, 0, d);
+        for (c = 0; c < 3; c++)
+            for (n = 0; n < 256; n++)
+                cam[256 * c + n] = (u16)(n * 4095 / 255);
+        memset(b, 0, sizeof(b));
+        col_put_gamma(b, cam, d);
+        CHECK(get(b + OMK_ISPB_PRESENT) == OMK_ISPB_P_GAMMA && get(b + OMK_ISPB_LAYOUT) == 1);
+        for (c = 0; c < 3; c++)
+            for (n = 0; n < 256; n++) {
+                s32 v = cam[256 * c + n] + d[c][cam[256 * c + n] >> 4];
+
+                v = v < 0 ? 0 : v > 4095 ? 4095 : v;
+                CHECK(get(b + OMK_ISPB_GAMMA + 512 * c + 2 * n) == v);
+            }
+        CHECK(get(b + OMK_ISPB_GAMMA) == 112);                  /* black lifted by the shadow tint and Blacks */
+        CHECK(col_parse_range("6,3,2,1,9,5", none, COL_TINTS, 0, 11) == 0 && none[4] == 9);
+        CHECK(col_parse_range("12,3", none, COL_TINTS, 0, 11) == -1);
+    }
     if (failed)
         return 1;
     puts("ok");

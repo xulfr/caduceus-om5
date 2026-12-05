@@ -24,6 +24,16 @@ void col_put_hsl(u8 *block, const signed char hue[COL_COLOURS], const signed cha
  * Q8 matrix halved to OMKit's Q7; every row sums to 128 */
 void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
 
+/* Tone over the camera's gamma (legacy hsl.s tint_refresh / tn_tables and wb.s st_tint; tests/st_assert.mjs is the
+ * reference): per channel a delta by output level, c' = clamp(c + d[c >> 4], 0, 4095).
+ * tints: shadows, midtones, highlights, each a colour 0..11 (Yellow at the top, clockwise) and a strength 0..10 (0 - none);
+ * blacks, whites: steps (20 curve units each; + whites brightens); balance -5..5 moves the tints' hand-over point.
+ * col_tone_deltas: 0 - every delta 0 (nothing to do), 1 - some */
+#define COL_TINTS 6                         /* colour, strength of shadows, midtones, highlights */
+int col_parse_range(const char *text, signed char *out, u32 n, int min, int max);
+int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256]);
+void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256]);     /* camera: 3 x 256, R, G, B */
+
 /* The field values themselves, for the log and the tests */
 s16 col_hue_field(int step);
 s16 col_light_field(int step);

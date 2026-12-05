@@ -31,6 +31,11 @@ u32 col_record_colour(u32 r)
 
 int col_parse(const char *text, signed char *out, u32 n)
 {
+    return col_parse_range(text, out, n, -COL_STEP_MAX, COL_STEP_MAX);
+}
+
+int col_parse_range(const char *text, signed char *out, u32 n, int min, int max)
+{
     u32 got = 0, k;
     int v, neg, digits;
 
@@ -50,7 +55,7 @@ int col_parse(const char *text, signed char *out, u32 n)
             neg = *text++ == '-';
         for (v = 0, digits = 0; *text >= '0' && *text <= '9' && digits < 3; text++, digits++)
             v = v * 10 + (*text - '0');
-        if (!digits || v > COL_STEP_MAX)
+        if (!digits || (neg ? -v : v) < min || (neg ? -v : v) > max)
             goto bad;
         out[got++] = (signed char)(neg ? -v : v);
         while (*text == ' ' || *text == '\t')
@@ -135,4 +140,57 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX])
     add_part(block, OMK_ISPB_P_MATRIX);
     for (i = 0; i < 9; i++)
         put16(block + OMK_ISPB_MATRIX + 2 * i, f[i]);
+}
+
+/* R, G, B of each wheel colour, 64 cos(h - 120 c), h = 60 - 30 k degrees (legacy hsl.s tint_rgb) */
+static const signed char tint_rgb[12][3] = {{32, 32, -64}, {55, 0, -55}, {64, -32, -32}, {55, -55, 0},
+                                           {32, -64, 32}, {0, -55, 55}, {-32, -32, 64}, {-55, 0, 55},
+                                           {-64, 32, 32}, {-55, 55, 0}, {-32, 64, -32}, {0, 55, -55}};
+
+static s32 asr(s32 x, u32 n)                /* x >> n rounding down, as the CPU's asr and JavaScript's >> */
+{
+    return x >= 0 ? x >> n : -((-x + (1 << n) - 1) >> n);
+}
+
+int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256])
+{
+    s32 t[3][3], u, v, w, cc, bb = 20 * blacks, ww = -20 * whites, x, any = 0;
+    u32 z, c, i;
+    int k, s;
+
+    for (z = 0; z < 3; z++) {
+        k = tints[2 * z];
+        s = tints[2 * z + 1];
+        for (c = 0; c < 3; c++)
+            t[z][c] = k >= 0 && k < 12 && s > 0 && s <= 10 ? asr(s * tint_rgb[k][c], 1) : 0;
+    }
+    balance = balance < -5 ? -5 : balance > 5 ? 5 : balance;
+    cc = 128 - 16 * balance;
+    for (i = 0; i < 256; i++) {
+        u = (s32)i - 128;
+        v = !balance ? u : (s32)i < cc ? ((s32)i - cc) * 128 / cc : ((s32)i - cc) * 128 / (256 - cc);
+        w = v * v;
+        for (c = 0; c < 3; c++) {
+            x = asr(w * t[v < 0 ? 0 : 2][c] + (16384 - w) * t[1][c], 14) - asr((u < 0 ? bb : ww) * u, 5);
+            d[c][i] = (s16)x;
+            any |= x != 0;
+        }
+    }
+    return any != 0;
+}
+
+void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256])
+{
+    u32 c, i;
+    s32 v;
+
+    add_part(block, OMK_ISPB_P_GAMMA);
+    for (c = 0; c < 3; c++)
+        for (i = 0; i < 256; i++) {
+            v = camera[256 * c + i];
+            v = v > 4095 ? 4095 : v;
+            v += d[c][v >> 4];
+            v = v < 0 ? 0 : v > 4095 ? 4095 : v;
+            put16(block + OMK_ISPB_GAMMA + 512 * c + 2 * i, (s16)v);
+        }
 }
