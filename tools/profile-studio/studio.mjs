@@ -1,5 +1,5 @@
 import {Library,catalog,natural,available,defaults,parseImport} from './model.mjs';
-import {archiveSize,recoverCopies} from './camera-copies.mjs';
+import {archiveSize,recoverCopies,makeCameraCopies} from './camera-copies.mjs';
 import {renderFinish} from './finish.mjs';
 import {cameraBank} from './camera-bank.mjs';
 const el=id=>document.getElementById(id);
@@ -66,7 +66,7 @@ function draw(){
   if(!rows.length)el('list').textContent=group==='Favourites'?'No favourites on this card.':'No recipes on this card.';
   const r=lib.lookup(cursor);
   el('use').disabled=!r;el('edit').disabled=!lib.writable||!r;el('star').disabled=!lib.writable||!r;
-  el('create').disabled=el('import').disabled=el('recover').disabled=!lib.writable;el('camera-bank').disabled=!lib.data.recipes.length;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
+  el('create').disabled=el('import').disabled=el('recover').disabled=!lib.writable;el('camera-bank').disabled=el('seed').disabled=!lib.data.recipes.length;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
   el('star').textContent=lib.data.favourites.includes(cursor)?'Unfavourite':'Favourite';
   el('edit').textContent=r?.base?'Edit recipe':'Use as base';
   picture(r||applied);
@@ -150,6 +150,20 @@ el('remove').onclick=()=>safe(async()=>{
   if(lib.active===r.id){lib.apply(lib.stockFallback);applied=lib.lookup(lib.active)}
   draw();tell('Recipe deleted.');
 });
+el('seed').onclick=()=>{
+  tell('Choose the STUDIO.BIN for your new copy library.');
+  el('base-bank').click();
+};
+el('base-bank').onchange=async e=>{
+  const file=e.target.files[0],token=epoch;e.target.value='';if(!file)return;
+  try{
+    if(file.size>832)throw Error('Choose the camera’s STUDIO.BIN base bank.');
+    const bank=new Uint8Array(await file.arrayBuffer());if(token!==epoch)return;
+    const archive=makeCameraCopies(lib.data.recipes,bank);
+    download(new Blob([archive],{type:'application/octet-stream'}),'STUDYB.DAT');
+    tell('New library downloaded. Use beside that STUDIO.BIN in a folder with no existing STUDYA.DAT or STUDYB.DAT.');
+  }catch(err){if(token===epoch)tell(err.message)}
+};
 el('recover').onclick=()=>el('archives').click();
 el('archives').onchange=async e=>{
   const files=[...e.target.files],token=epoch;e.target.value='';

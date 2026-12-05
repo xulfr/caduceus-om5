@@ -43,3 +43,42 @@ export function recoverCopies(files){
   valid.sort((a,b)=>b.generation-a.generation);
   return {...valid[0],warnings};
 }
+
+// Seed a new copy library. The selected OM5F remains the read-only base bank.
+// Camera-written generations on an existing card must be backed up first.
+export function makeCameraCopies(recipes,bank){
+  const size=bank.length;
+  if(size<112 || size>832 || (size-32)%80)throw Error('Choose a valid STUDIO.BIN base bank.');
+  const b=new DataView(bank.buffer,bank.byteOffset,size),count=(size-32)/80;
+  if(b.getUint32(0)!==0x4f4d3546 || b.getUint32(4,true)!==size ||
+     b.getUint16(12,true)!==1 || b.getUint16(14,true)!==count ||
+     b.getUint32(8,true)!==crc32(bank.subarray(12)))throw Error('Invalid OM5F bank header or checksum.');
+  if(!recipes.length||recipes.length>8)throw Error('A new camera copy library holds 1–8 recipes.');
+  const names=new Set();
+  for(let i=0;i<count;i++){
+    const field=bank.subarray(96+80*i,108+80*i),end=field.indexOf(0);
+    names.add(String.fromCharCode(...(end<0?field:field.subarray(0,end))));
+  }
+  const bytes=new Uint8Array(archiveSize),view=new DataView(bytes.buffer);
+  const word=(offset,v)=>view.setUint32(offset,v,true);
+  word(0,1);word(4,1);word(8,crc32(bank));word(16,recipes.length);
+  recipes.forEach((recipe,i)=>{
+    validate(recipe);
+    if(recipe.base!==natural)throw Error(recipe.name+' needs a different camera base.');
+    if(!/^[ -~]{1,12}$/.test(recipe.name)||recipe.name.includes('@')||names.has(recipe.name))
+      throw Error('Use a unique 1–12 character camera name: '+recipe.name);
+    names.add(recipe.name);
+    const a={...defaults(natural),...recipe.adjustments};
+    for(const key of ['bloom','halation','grain','clarity','shading']){
+      if(a[key])throw Error(recipe.name+' uses '+key+'; CADCOLOR 0.5 cannot apply it. Use recipe JSON to keep this effect.');
+    }
+    const p=20+i*98;
+    bytes.set([...a.hue,...a.light,...a.sat,a.wbEnabled,...a.wb,a.contrast,Math.max(-2,a.sharpness),
+      a.shading,a.shadows,a.midtones,a.highlights],p);
+    bytes.set(new TextEncoder().encode(recipe.name),p+45);
+    const tints=a.tintHue.flatMap((h,j)=>[h,a.tintStrength[j]]);
+    bytes.set([...a.hue,...a.light,...a.mix,...tints,a.balance,a.blacks,a.whites,a.sharpness],p+58);
+  });
+  word(804,crc32(bytes.subarray(0,804)));
+  return bytes;
+}

@@ -19,3 +19,20 @@ test('damaged newer slot falls back, two damaged slots refuse recovery',()=>{
   files[1].bytes=files[1].bytes.subarray(0,44);assert.throws(()=>recoverCopies(files),/checksum/);
   assert.throws(()=>recoverCopies([files[0],files[0]]),/once/);
 });
+
+import {makeCameraCopies} from './camera-copies.mjs';
+import {cameraBank} from './camera-bank.mjs';
+test('new library reproduces the C writer’s entire copy and carries extended values',()=>{
+  const [slot]=slots(),[r]=recoverCopies([slot]).recipes;
+  r.adjustments.shading=0; // CADCOLOR preserves this incoming byte but cannot apply it.
+  slot.bytes[20+41]=0;
+  const bank=cameraBank([{...r,name:'Base'}]);
+  let bytes=makeCameraCopies([r],bank);
+  assert.deepEqual([...bytes.subarray(20,118)],[...slot.bytes.subarray(20,118)]);
+  Object.assign(r.adjustments,{mix:[4,-3,2,-1,0,7],sharpness:-5,blacks:-7,
+    whites:3,tintHue:[2,4,11],tintStrength:[1,5,10],balance:-4,wbEnabled:0});
+  bytes=makeCameraCopies([r],bank);
+  assert.deepEqual(recoverCopies([{name:'STUDYB.DAT',bytes}]).recipes[0].adjustments,r.adjustments);
+  r.adjustments.halation=2;assert.throws(()=>makeCameraCopies([r],bank),/halation/);
+  r.adjustments.halation=0;assert.throws(()=>makeCameraCopies([{...r,name:'Base'}],bank),/unique/);
+});
