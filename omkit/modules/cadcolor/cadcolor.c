@@ -30,7 +30,7 @@ static const omk_api *api;
 static omk_mod *self;
 static prof_t prof[PROFILES];
 static u8 *block;
-static u32 shown = 0xffffffffu;             /* the profile whose tables are in force; ~0 - none published yet */
+static u32 shown = OMK_PROF_NONE;          /* the profile whose tables are in force: the camera's own at start */
 
 static void read_list(u32 p, const char *what, signed char *out, u32 n)
 {
