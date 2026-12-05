@@ -2,7 +2,7 @@
 
 Codex's needs list (`tools/shelf/CAMERA-NEEDS.md`, branch `ui/colour-profile-shelf` at 87e2996) against what OMKit has
 after patches 0001-0006 (camera-tested by the owner, [test 1](OM5II-OMKIT-CAMERA-1-2026-12-05.md)). Evidence labels as
-in the spike. Nothing here is built yet.
+in the spike. Nothing here is built yet. Codex's host side (frames as CANI records, the visit fake, the 17 + 2 apply) is on `ui/colour-profile-shelf` (f4fddd9, main merged in at e824e00).
 
 ## 1. Needs against services
 
@@ -28,7 +28,7 @@ handler of item 111) to draw its compact shelf in the panel area; OMKit does it 
 
 1. `ui_draw(m, visit, const void *list, u32 size)`: the module publishes a **display list**: CANI-style records
    (OpenVG absolute segments and s16 quarter-pixel points, fill / stroke, RGBA; isp.md section 5a), on a 256 x 256
-   surface, with larger limits (records, bytes: to be measured, about 256 records / 24 KB). Core checks every record
+   surface, with larger limits: **320 records and 64 KiB per frame** (Codex's measurement on the shelf branch, `tools/shelf/measure.py`: the compact shelf peaks at 254 records / 34.6 KB, 262 / 54.8 KB with 12-character stress names; the WB editor 259 / 14.7 KB), two buffers, 128 KiB; an oversized frame is refused whole and the last accepted one stays. Core checks every record
    (as `cani_check`) and copies it into an arena double buffer; the renderer swaps on the next frame. Only during the
    module's open visit (G4); a stale generation is refused.
 2. `editor.c` gets a mode `EDP_MODULE`: draw the published list, nothing native. Same CPU 1 rules as today (uncached
@@ -37,7 +37,8 @@ handler of item 111) to draw its compact shelf in the panel area; OMKit does it 
    background after the native handler (as legacy `gpu_mode`), through OMKit's item table (as `item_put` wraps 5374),
    so the GUI keeps ordering frames; at the visit's end it leaves the block as the native handler did. A redraw request
    (`ui_redraw`) sets the panel's "changed" state the way a dial step does.
-4. Text is the module's: glyph outlines as paths (the legacy `roll_font.h` from `tools/mkrollfont.py`), so core stays
+4. Origin: the 256 x 256 surface's own, without the FILMLOOK cassette's 66-pixel lift (CAMERA-NEEDS).
+5. Text is the module's: glyph outlines as paths (the legacy `roll_font.h` from `tools/mkrollfont.py`), so core stays
    path-only.
 
 **Codex's side fits as is:** `editor.h` already emits `path(ctx, segments, points, nseg, npts, rgba)` and
