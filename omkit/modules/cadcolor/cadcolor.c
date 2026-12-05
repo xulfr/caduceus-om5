@@ -184,7 +184,6 @@ static void publish(u32 wanted)
     }
     if (wanted == shown && gamma == shown_gamma && !dirty)
         return;
-    dirty = 0;
     if (!p) {
         rc = api->isp_override(self, 0, 0);
     } else {
@@ -200,8 +199,11 @@ static void publish(u32 wanted)
         }
         rc = block[OMK_ISPB_PRESENT] ? api->isp_override(self, block, OMK_ISPB_SIZE) : api->isp_override(self, 0, 0);
     }
-    if (rc == -2)
+    if (rc == -2) {
+        dirty = 1;
         return;
+    }
+    dirty = 0;
     if (rc)
         api->log(self, OMK_LOG_ERROR, "colour tables refused, code %d", rc);
     else if (!p)
@@ -847,6 +849,7 @@ static void step(void *ctx)
         unsigned k=job>>8,index=(job&255)-1;
         look_done((void *)(uptr)(k|(index<<8)));
         studio_apply_job=0;
+        return;  /* look_done already published this step */
     }
     publish(target(api->prof_get()));
 }

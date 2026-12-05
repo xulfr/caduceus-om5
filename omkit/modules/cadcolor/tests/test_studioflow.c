@@ -25,7 +25,14 @@
 
 struct omk_file { u8 data[4096]; u32 len, pos; };
 static struct omk_file files[3];
-static int busy, writes;
+static int busy, writes, publications;
+static int override(omk_mod *m,const void *data,u32 size){
+    (void)m;CHECK(data && size==OMK_ISPB_SIZE);
+    return ++publications==1?-2:0;
+}
+static int sharp(omk_mod *m,u32 p,s32 value){
+    (void)m;CHECK(p==OMK_PROF_COLOR(1) && value==0);return 0;
+}
 static s16 last_sat;
 static u32 generation;
 static void (*queued)(void *);
@@ -93,7 +100,7 @@ int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
-        .ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells};
+        .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
@@ -115,6 +122,10 @@ int main(void){
     CHECK(studio_read(api,NULL,library.bank,&restored) && restored.count==1);
     CHECK(!strcmp(restored.copies[0].look.name,"Study 01"));
     press(OMK_KEY_OK,0);CHECK(writes==1 && !visit && last_sat==expected);
+    static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];
+    block=tables;deltas=adjustments;shown=OMK_PROF_COLOR(1);
+    step(NULL);CHECK(own[0].on && publications==1 && dirty);
+    step(NULL);CHECK(publications==2 && !dirty && prof[0].hue[0]==library.copies[0].look.hue[0]);
     press(OMK_KEY_INFO,0);CHECK(view.cursor==4);
     press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY && writes==1);
     press(OMK_KEY_MENU,0);CHECK(!visit && writes==1);
