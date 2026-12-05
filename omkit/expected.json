@@ -1,16 +1,17 @@
 {
   "omkit_pin": "cc55893a23cefe05b9b0203cc52c7625a0e51114",
   "patches": [
-    "0001-feat-core-Screen-timeout-service-API-21-the-picture-.patch"
+    "0001-feat-core-Screen-timeout-service-API-21-the-picture-.patch",
+    "0002-feat-isp-Sector-shifts-part-API-22-hue-shifts-and-lu.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "5eb57933921f6dbf6d053e7dadc6eb7e1b061d6f7e96f2987b454399c2118663",
-      "size": 130176
+      "sha256": "33044e2a42902781fd789397326fee4c2d6692f99ae51692c50ef32b0c2c0065",
+      "size": 130240
     },
     "CADPMTO.OMM": {
-      "sha256": "aee7357615298083439728c92d970e92247fe2fb3a8f155b9fc5aab41a22baba",
+      "sha256": "f942992bc94c6cff7d1ad9b7a037b8a72893d814a353b6a983162d34930d74f5",
       "size": 940
     }
   }

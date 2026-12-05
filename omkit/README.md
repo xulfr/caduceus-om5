@@ -23,6 +23,7 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 | # | What | Host tests |
 |---|---|---|
 | 0001 | core **screen timeout service** (API 21). On E148 1.1 the driver declares the nine places that arm the Picture Mode screen's 8 s timer, checks all of them before writing any, writes only the immediates through the uncached alias under the firmware lock; core gives the camera's own time back if the owning module fails to start | `driver: uitime`, `core: ui` |
+| 0002 | ISP **sector shifts** part (API 22): an `ISPB` with present bit 5 replaces only the hue shift and luma addition of each sector record, over the records the camera's colour builder made (for example a colour profile's 12 saturations) | `driver: ispshift` |
 
 ## Modules
 
