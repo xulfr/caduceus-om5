@@ -47,14 +47,14 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     display_begin_full(&d,buf,cap);
     shelf_box(&d,0,0,720,480,0,BASE);
     label(&d,36,34,15,160,GOLD,"CADUCEUS");
-    label(&d,186,34,14,210,MUTED,s->page==ST_LIBRARY?"Profile library":
+    label(&d,186,34,14,210,MUTED,s->page==ST_LIBRARY?(s->mono?"Mono library":"Profile library"):
           s->page==ST_MANAGE||s->page==ST_CONFIRM||s->renaming?"Manage copy":"Recipe editor");
-    char cp[]="COLOUR 1"; cp[7]+=(char)v->slot;
-    label(&d,529,34,12,100,PAPER,cp);
+    char cp[]="COLOUR 1", mp[]="MONO 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
+    label(&d,529,34,12,100,PAPER,s->mono?mp:cp);
     shelf_box(&d,36,51,591,2,0,LINE);
     struct shelf_look look;
     for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[v->cursor][i];
-    look.colour=shelf_jacket(look.name);
+    look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
     if(s->page==ST_LIBRARY || s->page==ST_MANAGE || s->page==ST_CONFIRM){
         shelf_box(&d,36,75,253,291,8,0x222a22);
         shelf_oval(&d,70,317,187,21,0x141914);
@@ -90,9 +90,27 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         shelf_box(&d,313,206,300,3,0,look.colour);
         label(&d,313,249,14,297,MUTED,s->applied_gone?"Currently applied - deleted copy":"Currently applied");
         label(&d,313,281,20,296,PAPER,applied);
-        label(&d,313,335,14,297,GOLD,s->message?s->message:"Dial to browse");
+        if(s->message || !s->summary)label(&d,313,335,14,297,GOLD,s->message?s->message:"Dial to browse");
+        else label(&d,313,335,13,297,MUTED,s->summary);
         hint(&d,36,415,"OK","Apply"); hint(&d,232,415,"INFO",s->is_copy?"Manage":"Edit copy"); hint(&d,432,415,"UP","Favourite");
         hint(&d,36,454,"MENU","Stock modes"); hint(&d,232,454,"DOWN","Next favourite");
+    }else if(s->page==ST_EDITOR && s->mono && s->mono_draft){
+        for(int i=0;i<MC_COUNT;i++){
+            int y=74+30*i,on=i==s->mono_row;
+            char number[8];
+            if(on)shelf_box(&d,36,y,330,27,5,GOLD);
+            label(&d,50,y+20,14,170,on?BASE:PAPER,mono_label(i));
+            label(&d,226,y+20,14,130,on?BASE:GOLD,mono_text(i,s->mono_draft->v[i],number));
+        }
+        char number[8];
+        label(&d,392,108,14,230,MUTED,"EDITING MONO COPY");
+        label(&d,392,153,24,230,PAPER,mono_label(s->mono_row));
+        label(&d,392,205,13,230,MUTED,"Setting");
+        label(&d,392,244,26,230,GOLD,mono_text(s->mono_row,s->mono_draft->v[s->mono_row],number));
+        label(&d,392,296,13,230,MUTED,"Native Monochrome Profile");
+        label(&d,392,320,13,230,MUTED,"setting, written on Apply");
+        hint(&d,36,415,"UP/DN","Setting"); hint(&d,230,415,"DIAL","Change"); hint(&d,432,415,"INFO","Reset");
+        hint(&d,36,454,"OK","Name copy"); hint(&d,230,454,"MENU","Discard");
     }else if(s->page==ST_EDITOR){
         struct editor_canvas canvas={&d,instrument_path,instrument_text};
         if(s->tool<EP_COUNT)edit_instrument(e,&canvas);

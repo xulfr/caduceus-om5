@@ -17,6 +17,7 @@
 #include "../looks.c"
 #include "../colmap.c"
 #include "../studioarchive.c"
+#include "../mono.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
 #undef shelf_draw
@@ -24,7 +25,10 @@
 #include "looks_fixture.h"
 
 struct omk_file { u8 data[4096]; u32 len, pos; };
-static struct omk_file files[3];
+static struct omk_file files[5];
+static u32 current_profile=OMK_PROF_COLOR(1);
+static s16 cell_store[2048];
+static int mono_writes;
 static int busy, writes, publications, short_write;
 static int override(omk_mod *m,const void *data,u32 size){
     (void)m;CHECK(data && size==OMK_ISPB_SIZE);
@@ -40,8 +44,8 @@ static void *argument;
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
 {
     (void)m;
-    const char *names[]={"STUDIO.BIN","STUDYA.DAT","STUDYB.DAT"};
-    for(int i=0;i<3;i++)if(!strcmp(names[i],name)){
+    const char *names[]={"STUDIO.BIN","STUDYA.DAT","STUDYB.DAT","MONOA.DAT","MONOB.DAT"};
+    for(int i=0;i<5;i++)if(!strcmp(names[i],name)){
         omk_file *f=files+i;
         if(*mode=='r' && !f->len)return NULL;
         if(*mode=='w')f->len=0;
@@ -64,7 +68,7 @@ static void *reserve(omk_mod *m,u32 n){(void)m;return calloc(1,n);}
 static void release(omk_mod *m,void *p){(void)m;free(p);}
 static int config(omk_mod *m,const char *key,int def){(void)m;(void)key;return def;}
 static void logger(omk_mod *m,int level,const char *fmt,...){(void)m;(void)level;(void)fmt;}
-static u32 profile(void){return OMK_PROF_COLOR(1);}
+static u32 profile(void){return current_profile;}
 static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
     (void)m;(void)end;(void)ctx;CHECK(screen==OMK_UI_PICTMODE);return ++generation;
 }
@@ -82,10 +86,19 @@ static int defer_job(omk_mod *m,void (*fn)(void *),void *arg){
 }
 static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
-    (void)m;CHECK(n==1 && c[0]==1578);v[0]=18;return 0;
+    (void)m;
+    if(n==1 && c[0]==1578){v[0]=18;return 0;}
+    CHECK(n==MONO_CELLS && c[0]>=1007 && c[0]<=1009);
+    for(u32 i=0;i<n;i++)v[i]=cell_store[c[i]];
+    return 0;
 }
 static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
-    (void)m;CHECK(n==19 && c[0]==928 && c[17]==1581 && c[18]==1594);
+    (void)m;
+    if(n==MONO_CELLS){                      /* a mono recipe: the profile's ten cells, inside the core's list */
+        for(u32 i=0;i<n;i++){CHECK(c[i]>=990 && c[i]<=1029);cell_store[c[i]]=v[i];}
+        mono_writes++;return 0;
+    }
+    CHECK(n==19 && c[0]==928 && c[17]==1581 && c[18]==1594);
     last_sat=v[0];writes++;return 0;
 }
 static int press(u32 key,int steps){
@@ -202,6 +215,62 @@ static void card_management(void){
     CHECK(studio_read(api,NULL,library.bank,&restarted) && restarted.count==6 && restarted.stars==library.stars);
     for(u32 i=0;i<restarted.count;i++)CHECK(!strcmp(restarted.copies[i].look.name,library.copies[i].look.name));
 }
+static void mono_flow(void){
+    struct mono_archive disk;
+    current_profile=OMK_PROF_MONO(2);
+    mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();
+    CHECK(mono_writable && !mono_lib.count);
+    for(int i=0;i<MONO_PRESETS;i++)CHECK(mono_valid(&mono_presets[i]));
+    /* The profile's own cells match no recipe; opening is INFO on the strip */
+    CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit && mono.slot==1 && mono.count==MONO_PRESETS);
+    CHECK(!mono_applied[1] && mono_own[1]);snapshot("mono-library");
+    /* Apply Red Filter: ten cells of Monochrome Profile 2 */
+    press(OMK_KEY_RIGHT,0);CHECK(mono.cursor==1);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(mono_writes==1 && !visit && !mono_visit && mono_applied[1]==2);
+    CHECK(cell_store[1008]==3 && cell_store[1013]==2 && cell_store[995]==1 && cell_store[991]==0);
+    CHECK(cell_store[1007]==0 && cell_store[1012]==0);   /* profiles 1 and 3 untouched */
+    /* After a restart the cells still say Red Filter */
+    mono_applied[1]=0;
+    press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
+    /* Edit it as a new copy */
+    press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
+    press(OMK_KEY_DIAL_FRONT,4);CHECK(mono.draft.v[MC_FILTER]==4);        /* Red, Magenta, Blue, Cyan, Green */
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,1);
+    CHECK(mono.row==MC_TONING && mono.draft.v[MC_TONING]==1);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);   /* clamped at High */
+    press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);CHECK(mono.draft.v[MC_TONING]==0);          /* reset */
+    press(OMK_KEY_DIAL_FRONT,1);snapshot("mono-editor");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_NAME);
+    /* A torn write keeps the library and the card as they were */
+    short_write=1;press(OMK_KEY_OK,0);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(mono.message,"Card write failed") && !mono_lib.count && mono.page==MP_NAME);
+    CHECK(!mono_read(api,NULL,&disk));    /* the only slot is torn: read only until a good write */
+    files[4].len=0;                         /* the photographer removes the torn file (generation 1: slot B) */
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(mono.message,"Copy saved") && mono_lib.count==1 && mono.cursor==MONO_PRESETS);
+    CHECK(!strcmp(mono_names[MONO_PRESETS],"Mono 01") && mono.page==MP_LIBRARY);
+    CHECK(mono_read(api,NULL,&disk) && disk.count==1 && disk.copies[0].v[MC_GRAIN]==3 && disk.copies[0].v[MC_TONING]==1);
+    /* Favourite and apply the copy, then delete it: favourite gone, the profile keeps its settings */
+    press(OMK_KEY_UP,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_lib.stars==1u<<MONO_PRESETS);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);
+    CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
+    press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
+    press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE);snapshot("mono-manage");
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
+    int before=mono_writes;
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_lib.stars && !mono_applied[1]);
+    CHECK(!strcmp(mono_gone[1],"Mono 01") && mono_writes==before && cell_store[1000]==3);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
+    /* Reopened: the cells match no recipe now */
+    press(OMK_KEY_INFO,0);CHECK(!mono_applied[1] && mono_own[1]);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* Both generations damaged: read only, no write is attempted */
+    files[3].data[0]^=1;files[4].data[0]^=1;files[3].len=files[4].len=sizeof(struct mono_archive);
+    CHECK(!mono_read(api,NULL,&disk));
+    current_profile=OMK_PROF_COLOR(1);
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -239,6 +308,7 @@ int main(void){
     capture("STUDYB.DAT",files[2].data,files[2].len);
     files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);
     card_management();
+    mono_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");

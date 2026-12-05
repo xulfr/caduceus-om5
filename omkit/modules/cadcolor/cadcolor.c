@@ -105,6 +105,16 @@ static u32 job_visit;
 enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE };
 static int archive_op, op_index;
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
+/* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
+static int mono_visit, mono_writable;
+static struct mono_archive mono_lib, mono_pending;
+static struct mono_ui mono;
+static u8 mono_applied[PROFILES];              /* list index + 1 the profile's cells match (or the last apply), 0 none */
+static int mono_own[PROFILES];                 /* its cells were read and match no recipe */
+static char mono_gone[PROFILES][LOOK_NAME+1];
+static char mono_names[MONO_MAX][SHELF_NAME+1];
+static volatile int mono_job;                  /* as archive_job */
+static u32 mono_job_visit;
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
 static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
@@ -489,7 +499,193 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         view.open = 0;
         ed.open = 0;
         tail = 0;
+        mono_visit = 0;
     }
+}
+
+/* ---- Monochrome Profiles ---- */
+
+static void mono_sync(void)
+{
+    for (int i = 0; i < MONO_PRESETS + (int)mono_lib.count; i++)
+        for (int j = 0; j <= SHELF_NAME; j++)
+            mono_names[i][j] = j < LOOK_NAME ? mono_at(&mono_lib, i)->name[j] : 0;
+}
+static void mono_draw(void)
+{
+    static char summary[48];
+    static struct studio_style ms;
+    struct shelf mv = {1, mono.slot, mono.count, -1, mono.cursor, 0};
+    u32 k = (u32)mono.slot, n = 0;
+    const struct mono_look *l = mono_at(&mono_lib, mono.cursor);
+    const char *applied = mono_applied[k] ? mono_names[mono_applied[k] - 1] : mono_gone[k][0] ? mono_gone[k] :
+                          mono_own[k] ? "Profile's own settings" : "None";
+    char number[8];
+    const char *part;
+
+    /* "Red +2 / Sepia / Grain Low" */
+    for (int c = MC_FILTER; c <= MC_GRAIN; c++) {
+        if (c == MC_LEVEL || !l->v[c])
+            continue;
+        part = mono_text(c, l->v[c], number);
+        if (n)
+            for (const char *t = " / "; *t && n < sizeof(summary) - 1; t++)
+                summary[n++] = *t;
+        if (c == MC_GRAIN)
+            for (const char *t = "Grain "; *t && n < sizeof(summary) - 1; t++)
+                summary[n++] = *t;
+        for (; *part && n < sizeof(summary) - 1; part++)
+            summary[n++] = *part;
+        if (c == MC_FILTER)
+            for (part = mono_text(MC_LEVEL, l->v[MC_LEVEL], number), summary[n++] = ' ';
+                 *part && n < sizeof(summary) - 1; part++)
+                summary[n++] = *part;
+    }
+    summary[n] = 0;
+    for (u32 i = 0; i < sizeof(ms); i++)
+        ((u8 *)&ms)[i] = 0;
+    ms.page = mono.page == MP_LIBRARY ? ST_LIBRARY : mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME :
+              mono.page == MP_MANAGE ? ST_MANAGE : ST_CONFIRM;
+    ms.mono = 1;
+    ms.mono_row = mono.row;
+    ms.mono_draft = &mono.draft;
+    ms.summary = n ? summary : "No filter, toning or grain";
+    ms.message = mono.message;
+    ms.draft_name = mono.name;
+    ms.letter = mono.letter;
+    ms.renaming = mono.renaming;
+    ms.choice = mono.choice;
+    ms.is_copy = mono.cursor >= MONO_PRESETS;
+    ms.starred = (mono_lib.stars >> mono.cursor) & 1;
+    ms.applied_gone = !mono_applied[k] && mono_gone[k][0];
+    n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, &ms, 0);
+    int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
+    if (rc && rc != -3)
+        api->log(self, OMK_LOG_WARN, "mono: frame not shown (%u bytes), code %d", n, rc);
+}
+/* During the INFO or OK press: which recipe Monochrome Profile k now holds, from its own cells */
+static void mono_match(u32 k)
+{
+    u16 cells[MONO_CELLS];
+    s16 now[MONO_CELLS], want[MONO_CELLS];
+
+    mono_cells(&mono_presets[0], k, cells, want);
+    if (api->prof_read(self, cells, now, MONO_CELLS))
+        return;                             /* not readable here: keep this session's record */
+    mono_applied[k] = 0;
+    mono_own[k] = 1;
+    for (int i = 0; i < MONO_PRESETS + (int)mono_lib.count; i++) {
+        int same = 1;
+        mono_cells(mono_at(&mono_lib, i), k, cells, want);
+        for (int j = 0; j < MONO_CELLS; j++)
+            same &= now[j] == want[j];
+        if (same) {
+            mono_applied[k] = (u8)(i + 1);
+            mono_own[k] = 0;
+            mono_gone[k][0] = 0;
+            return;
+        }
+    }
+}
+static void mono_persist(void *arg)
+{
+    (void)arg;
+    mono_job = mono_write(api, self, &mono_pending) ? 2 : -1;
+}
+static void mono_collect(void)
+{
+    int state = mono_job;
+    static struct mono_archive old;
+
+    if (state != 2 && state != -1)
+        return;
+    if (state == 2) {
+        old = mono_lib;
+        mono_lib = mono_pending;
+        mono_commit(&mono, &old, &mono_lib, mono_applied, mono_gone);
+        mono_sync();
+    }
+    if (state == -1 && visit && visit == mono_job_visit)
+        mono.message = "Card write failed";
+    mono_job = 0;
+}
+static void mono_end(void)
+{
+    api->visit_end(self, visit);
+    visit = 0;
+    mono_visit = 0;
+}
+/* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
+static int mono_keys(omk_ev_pm_key *d)
+{
+    if (!visit) {
+        u32 k = OMK_PROF_NUM(api->prof_get()) - 1;
+        mono_match(k);
+        mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
+        visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
+        if (!visit)
+            return 0;
+        mono_visit = 1;
+        mono_draw();
+        d->leave = 0;
+        return 1;
+    }
+    if (mono_job == 1) {                    /* the card write is under way: only MENU leaves */
+        if (d->key == OMK_KEY_OTHER)
+            return 0;
+        if (d->key == OMK_KEY_MENU) {
+            tail = OMK_KEY_MENU;
+            mono_end();
+        } else {
+            mono.message = "Saving to card";
+            mono_draw();
+        }
+        d->leave = 0;
+        return 1;
+    }
+    if (d->key == OMK_KEY_OK || d->key == OMK_KEY_MENU)
+        tail = d->key;
+    switch (mono_key(&mono, &mono_lib, mono_writable, d->key, d->steps)) {
+    case MA_PASS:
+        return 0;
+    case MA_LEAVE:
+        mono_end();
+        break;
+    case MA_APPLY: {
+        u16 cells[MONO_CELLS];
+        s16 values[MONO_CELLS];
+        u32 k = (u32)mono.slot;
+        mono_cells(mono_at(&mono_lib, mono.cursor), k, cells, values);
+        if (api->prof_write(self, cells, values, MONO_CELLS)) {
+            mono.message = "Apply failed - retry OK";
+            mono_draw();
+            break;
+        }
+        mono_applied[k] = (u8)(mono.cursor + 1);
+        mono_own[k] = 0;
+        mono_gone[k][0] = 0;
+        api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, mono_names[mono.cursor]);
+        mono_end();
+        break;
+    }
+    case MA_SAVE:
+        if (!mono_writable)
+            mono.message = "Library read only";
+        else if (mono_prepare(&mono, &mono_lib, &mono_pending)) {
+            mono_job_visit = visit;
+            mono_job = 1;
+            if (api->defer(self, mono_persist, 0)) {
+                mono_job = 0;
+                mono.message = "Busy - try again";
+            }
+        }
+        mono_draw();
+        break;
+    default:
+        mono_draw();
+    }
+    d->leave = 0;
+    return 1;
 }
 
 static void sync_copies(void)
@@ -709,7 +905,12 @@ static int shelf_keys(omk_ev_pm_key *d)
     int delta, rc;
 
     int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit;
-    if(studio_on)collect_job();
+    int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
+    if(studio_on){collect_job();mono_collect();}
+    if(mono_done && mono_visit && api->visit_now(self)==visit){
+        mono_draw();
+        if(d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}   /* acknowledging Save never applies */
+    }
     if(completed && api->visit_now(self)==visit){
         shelf_draw();
         /* A second OK intended to acknowledge Save must never apply the copy. */
@@ -727,8 +928,13 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     if (visit && api->visit_now(self) != visit)
         shelf_over(visit, 0, 0);            /* defensive: core no longer has it */
+    if (studio_on && visit && mono_visit)
+        return mono_keys(d);
     if (!visit) {
         p = api->prof_get();
+        if (studio_on && d->key == OMK_KEY_INFO && d->item == OMK_PM_ITEM_STRIP && p != OMK_PROF_NONE &&
+            OMK_PROF_IS_MONO(p) && OMK_PROF_NUM(p) >= 1 && OMK_PROF_NUM(p) <= PROFILES)
+            return mono_keys(d);
         if (d->key != OMK_KEY_INFO || d->item != OMK_PM_ITEM_STRIP || p == OMK_PROF_NONE || OMK_PROF_IS_MONO(p) ||
             OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES)
             return 0;
@@ -905,7 +1111,10 @@ static void load_looks(void)
     if (!nlooks)
         return;
     imported=nlooks;
-    if(studio_on){archive_writable=studio_read(api,self,bank_id,&library);sync_copies();}
+    if(studio_on){
+        archive_writable=studio_read(api,self,bank_id,&library);sync_copies();
+        mono_writable=mono_read(api,self,&mono_lib);mono_sync();
+    }
     store = studio_on ? 0 : api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
     for (k = 0; k < PROFILES && store; k++) {
         if (api->store_get(store, (u16)(k + 1), &h, sizeof(h)) != (int)sizeof(h) || !h.index)

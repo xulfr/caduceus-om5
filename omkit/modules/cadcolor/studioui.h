@@ -3,6 +3,7 @@
 #include "shelfui.h"
 #include "editui.h"
 #include "looks.h"
+#include "mono.h"
 enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM };
 /* The Manage page's choices, for a saved copy (INFO on a copy in the library) */
 enum studio_choice { SC_EDIT, SC_RENAME, SC_DELETE, SC_COUNT };
@@ -16,6 +17,10 @@ struct studio_style {
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
     look_t draft;
     const char *message, *draft_name;
+    /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */
+    int mono, mono_row;
+    const struct mono_look *mono_draft;
+    const char *summary;    /* the highlighted mono recipe's settings, under its name */
 };
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);

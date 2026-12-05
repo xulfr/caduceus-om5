@@ -10,7 +10,8 @@ parser.add_argument("output", type=Path)
 args = parser.parse_args()
 screens = {"library": "Profile library", "hue": "Sector hue", "tone": "Tone curve", "name": "Save new recipe",
            "manage": "Manage copy", "delete": "Delete copy", "rename": "Rename copy",
-           "library-deleted": "Applied copy deleted"}
+           "library-deleted": "Applied copy deleted", "mono-library": "Mono library",
+           "mono-editor": "Mono editor", "mono-manage": "Mono manage"}
 replay = (Path(__file__).resolve().parents[1] / "shelf/editor-canvas.js").read_text()
 frames = {title: b64encode((args.frames / (key + ".bin")).read_bytes()).decode()
           for key, title in screens.items()}

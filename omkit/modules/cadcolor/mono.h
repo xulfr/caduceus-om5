@@ -1,0 +1,68 @@
+/* Monochrome recipes for CADCOLOR: native Monochrome Profile settings only (core API 32, prof_write).
+ * A mono recipe never touches the ISP service: CADCOLOR publishes nothing for a monochrome profile (target()).
+ * Plain C, also built on the host (tests/test_studioflow.c). */
+#ifndef MONO_H
+#define MONO_H
+#include "omk_api.h"
+#include "looks.h"
+
+#define MONO_PRESETS 6
+#define MONO_COPIES 8
+#define MONO_MAX (MONO_PRESETS + MONO_COPIES)
+#define MONO_CELLS 10
+
+/* The editor's rows, also the order of a recipe's values */
+enum mono_control { MC_FILTER, MC_LEVEL, MC_TONING, MC_GRAIN, MC_CONTRAST, MC_SHARP, MC_SHADING, MC_HIGH, MC_MID,
+                    MC_SHADOW, MC_COUNT };
+
+struct mono_look {
+    char name[LOOK_NAME + 1];
+    signed char v[MC_COUNT];
+};
+
+/* MONOA.DAT / MONOB.DAT: version 1, generation (odd in B), favourites (bit i - list index i, presets first), copies */
+struct mono_archive {
+    u32 version, generation, stars, count;
+    struct mono_look copies[MONO_COPIES];
+    u32 crc;
+};
+
+extern const struct mono_look mono_presets[MONO_PRESETS];
+
+int mono_valid(const struct mono_look *l);
+/* Look l as Monochrome Profile p's (0..2) ten stock settings */
+void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS]);
+const char *mono_label(int control);
+/* The value as the camera names it ("Red", "Sepia", "+2"); buf of 8 for numbers */
+const char *mono_text(int control, int value, char buf[8]);
+/* One step of the dial on a row: the camera's own order for the filter */
+int mono_step(int control, int value, int delta);
+
+/* Newest valid generation; 1 - read (or none on the card: empty, writable), 0 - unreadable pair: read only */
+int mono_read(const omk_api *api, omk_mod *m, struct mono_archive *out);
+/* next must carry the generation and CRC read back from the card; 1 - written and verified */
+int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next);
+
+/* The visit's state and its keys. Every result that needs the card or the camera is an action for the caller. */
+enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
+enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE };
+enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_LEAVE };
+struct mono_ui {
+    int page, cursor, count, row, choice, letter, renaming, slot;
+    int op, op_index;                       /* MA_SAVE: what and on which list index */
+    struct mono_look draft;
+    char name[LOOK_NAME + 1];
+    const char *message;
+};
+/* List index i (presets, then the archive's copies) */
+const struct mono_look *mono_at(const struct mono_archive *a, int i);
+void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int applied);
+/* keys are OMK_KEY_*; writable 0 - the archive is read only */
+enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int writable, u32 key, s32 steps);
+/* The archive the queued op makes from a; 0 - refused (ui->message says why) */
+int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_archive *next);
+/* After a verified write: next is the card's; each profile's applied index (+1, 0 none) follows a delete */
+void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struct mono_archive *next, u8 applied[3],
+                 char gone[3][LOOK_NAME + 1]);
+
+#endif
