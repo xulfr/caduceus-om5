@@ -82,6 +82,12 @@ It supersedes dev2 (same fix without the cached table reads), which was never fl
 **Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
 for `c3d_hook`.
 
+## Spike: Caduceus on OMKit (branch `ccr-d6bfafc5-ozb9od`, 2026-12-05; OM-Emu and host tests only)
+
+Findings and the recommendation (converge on OMKit's loader and settings model, in stages; owner decision needed):
+[research/OM5II-OMKIT-SPIKE-2026-12-05.md](research/OM5II-OMKIT-SPIKE-2026-12-05.md). Proof of concept, outside the build:
+[spike/omkit/](spike/omkit/README.md). It changes nothing in the Caduceus build or the dev3 camera plan above.
+
 ## How things fit now
 
 - **The base build:**
