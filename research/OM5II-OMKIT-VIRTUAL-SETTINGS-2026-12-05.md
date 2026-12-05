@@ -54,6 +54,18 @@ count's step, ideally one read of setting 1710), plus a way to choose it (an INI
 smallest; native menu entries need the descriptor edit and UI read / write fixes of section 1). Not built: several
 hours of static work, and the result is camera-only (Live ND does not run in OM-Emu).
 
+### 2.6 Built (2026-12-05): patch 0011, API 31, `CADND`
+
+Both readers fill their block with `0x6023b5f5`, which calls the property reader in the word `0x626ffa0c`
+(`0x6023dabe`, registered by `0x6023cafd`; still 0 in OM-Emu). Property 7745 gives block +28 (Live ND on, 1) and +29
+(the step): `0x6023c7c1` reads them at `(52,sp)` / `(53,sp)` (the selector), `0x6023ca4c` the same (the frame count).
+So one substitution serves both: the core task swaps the word for `drv_prop_tramp` (the firmware's reader, then step
+4 -> 5 / 6 while a module asked) once the firmware has registered it. The selector gets a run-time `drv_code_jump` to
+`drv_nd_sel` (steps 1..6 by nd64.py's bounded addition, back to the stock store `0x6023c875`; other steps to its error
+path), the same values for 1..4. No flashed change; the camera's screens show ND16. Choice: `[CADND] nd16 = 16 | 32 |
+64`. OM-Emu: the selector's jmp in place. Open, camera-only: the shots; whether EXIF or the screens' shutter display
+read the step elsewhere (they would say ND16).
+
 ## 3. Sharpness −5..+2 on Color Profiles (cells 904..906)
 
 1. **UI.** The legacy flashed list `sharp_values` (−5..+2, 8 hwords) replaced the stock list `0x6050ccf4` (−2..+2)

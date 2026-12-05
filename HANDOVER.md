@@ -95,15 +95,17 @@ host adapter in `tools/shelf/` ([guide](tools/shelf/README.md), [camera needs](t
   0006 profile change event and WB in `prof_read` / `prof_write`, 0007 visits (G4), 0008 a module's drawing on the
   Picture Mode strip (G3; emulator only: OM-Emu does not run the renderer, frames are camera-only).
   Modules `CADPMTO`, `CADCOLOR` (Hue / Lightness, Color Mix, tints, Black / White; looks from
-  `OMKIT\CADCOLOR\LOOKS.BIN`; since 0.2 INFO on a Color Profile opens the shelf, phase 7, Codex's portable code; since 0.3 INFO on the shelf opens the editor for its own settings, phase 7b), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT`, `CADDRAWT` (test only). `check.py omkit`:
+  `OMKIT\CADCOLOR\LOOKS.BIN`; since 0.2 INFO on a Color Profile opens the shelf, phase 7, Codex's portable code; since 0.3 INFO on the shelf opens the editor for its own settings, phase 7b; since 0.4 both full screen, patch 0010), `CADND` (Live ND16 as ND32 / 64, patch 0011), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT`, `CADDRAWT` (test only). `check.py omkit`:
   13 OM-Emu cases. Colour on a picture is camera-only.
 - Designs: [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
   [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md), [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md).
-  Camera test 2 package (shelf, CADCOLOR 0.2): `generated/camera-test/omkit-shelf-test2.zip`, not sent (owner away;
-  owner: carry on and test at the end). Phase 8: Sharpness -5..+2 built (patch 0009, CADCOLOR
-  0.3's editor; static path in the [phase 8 note](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md) 3.5). Next: ND32 / 64.
+  Camera test 2 (owner photos, 2026-12-05; CADCOLOR 0.3): the shelf and the editor draw and work on the camera, in the
+  256 x 256 surface at the right with the native column, strip and labels around them. Owner: INFO should open a
+  **full-screen** Caduceus. Patch 0010 / CADCOLOR 0.4 do (geometry swap, widgets hidden; OM-Emu checks the widgets
+  only). Phase 8: Sharpness -5..+2 (patch 0009) and Live ND32 / 64 (patch 0011, `CADND`; selector jmp seen in OM-Emu,
+  shots camera-only) built. Next: camera test 3 (full screen, Sharpness, ND64).
 - Shelf UI: Codex's `ui/colour-profile-shelf` is merged into this branch; Claude carries it on (owner, 2026-12-05).
-  Codex can be brought back for larger pieces under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
+  Codex is on a separate spike: hand it nothing (owner, 2026-12-05).
 
 ## How things fit now
 
