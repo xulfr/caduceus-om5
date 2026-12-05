@@ -43,7 +43,7 @@ The Monochrome Profile setting ids come from two independent places that agree: 
 - Camera event routing, apply and draft transitions live in `omkit/modules/cadcolor/cadcolor.c`. The twelve instruments render through `studioui.c`; `studioarchive.c` owns the alternating card generations.
 - Run the single-program host test `omkit/modules/cadcolor/tests/test_studioflow.c` against the project's patched SDK headers. Set `STUDIO_FRAME_DIR` to an existing directory to capture its frames. The gallery generator is `tools/profile-studio/frame-gallery.py`.
 - The web library lives in `model.mjs`, its event handlers in `studio.mjs`. Run `node --test tools/profile-studio/*.test.mjs` and serve the repository root to test the UI. The web recipe schema and camera archive have different capabilities. Keep any loss of information explicit.
-- Rebuild a trial ZIP with `python3 tools/profile-studio/pack-trial.py path/to/CADCOLOR.OMM trial.zip`. Preserve the owner's original module for rollback.
+- Rebuild a trial ZIP with `python3 tools/profile-studio/pack-trial.py OUT/card-camera/OMKIT/CORE.BIN OUT/modules/CADCOLOR.OMM trial.zip` after `omkit/build.py OUT`. Preserve the owner's original core and module for rollback.
 
 ## Effects and colour controls
 
@@ -52,18 +52,27 @@ Implemented in the web editor: sector H/S/L, RGB colour mix, three tint bands an
 The pinned OMKit SDK (`cc55893`, `src/sdk/include/omk_api.h`, `look_optics`) defines **Bloom** and **Halation** as separate 0–5 rows for the film-look owner. Upstream documents a stills path in `docs/modules/filmlook/optics.md`; the repository's first core log records the optics layer off. The missing work is exposing those strengths to a CREATPRF Color Profile while CADCOLOR owns its colour tables. Check owner, active-profile scope and independent reset on exit. Test off / bloom only / halation only / both on the same high-contrast subject, JPEG and live view separately. Shading, grain and clarity also need their own verified carrier and application path. OM5F has a shading byte but CADCOLOR does not apply it.
 
 
-## Optics on Color Profiles: blocked on a camera probe
+## Optics on Color Profiles: job key found, route not built
 
-Core's optics layer (bloom, halation) runs only inside the film look's still jobs. The grain driver's planner hook `tex_job` (`graindrv.c`) takes a job only when its key (h+11308) is Natural's key 2 and `drv_look_active()`. The optics step rides that mask route. A Color Profile still has not been identified by key or type. Caduceus's own Color Profile grain (v0.2.0-dev, `research/OM5II-CP-GRAIN-2026-11-18.md`) failed on the camera for the same reason. OM-Emu builds no pictures. The next step is a logging probe: record H_KEY and H_TYPE of still jobs in Natural, a Color Profile and a Monochrome Profile (as the OM-3 project's gl1–gl3). Only then design an API for the ISP owner's optics strengths per profile. Until then, recipes with bloom or halation export only as JSON.
+Core's optics layer (bloom, halation) runs only inside the film look's still jobs. The grain driver's planner hook `tex_job` (`graindrv.c`) takes a job when its key (h+11308) is the look's key 2 and `drv_look_active()`. Static analysis (2026-12-05, [research/OM5II-CP-JOB-KEY-2026-12-05.md](../../research/OM5II-CP-JOB-KEY-2026-12-05.md)) shows the key is the capture's `mode_color_tone`. **Every Color Profile still has key 11, and every Monochrome Profile still has key 12.** The profile number is not in the key. So no logging probe is needed to find the key.
+
+The route is still not built. The optics step needs the grain hooks, which install only with a film look's grain tiles (Caduceus cards have no film look), and it takes its strengths and white point from the look. Upstream needed a long camera bisection of resets to make the layer work. Building a key-11 route needs:
+
+- core: hooks without tiles, gated on Color Profile n being selected and its strengths not 0;
+- an API for CADCOLOR's per-profile strengths;
+- white 255;
+- a fresh camera bisection.
+
+Making it blind would risk a camera that resets on the first Color Profile shot, so it waits for the owner's decision and a camera session given to it. Until then, recipes with bloom or halation export only as JSON.
 
 ## Next Claude session
 
-Read CAMERA-TRIAL.md's camera pass: it is the acceptance list for everything built so far. Without camera evidence, the remaining feature work is the optics probe design above and web polish. Rebuild with `omkit/build.py OUT --test`. The MN10300 toolchain builds in about 20 minutes with OMKit's `toolchain/build-toolchain.sh`, then check that the manifest matches `omkit/expected.json`. Host tests: `node --test tools/profile-studio/*.test.mjs` and the module tests (build.py `--test`, or compile `tests/test_studioflow.c` with the patched SDK headers). `STUDIO_FRAME_DIR` captures frames and the C-written STUDY/MONO archives used as JS fixtures.
+Read CAMERA-TRIAL.md's camera pass: it is the acceptance list for everything built so far. Without camera evidence, the remaining feature work is the optics route above (an owner decision, camera-heavy) and web polish. Rebuild with `omkit/build.py OUT --test`. The MN10300 toolchain builds in about 20 minutes with OMKit's `toolchain/build-toolchain.sh`, then check that the manifest matches `omkit/expected.json`. Host tests: `node --test tools/profile-studio/*.test.mjs` and the module tests (build.py `--test`, or compile `tests/test_studioflow.c` with the patched SDK headers). `STUDIO_FRAME_DIR` captures frames and the C-written STUDY/MONO archives used as JS fixtures.
 
 Earlier notes:
 
-Pull this branch. The existing CADCOLOR 0.5 binary is still the hardware trial. Recent changes are in the browser and host tests. Use `node --test tools/profile-studio/*.test.mjs`; regenerate the C fixtures by running the host studioflow test with `STUDIO_FRAME_DIR` set. Recovery tests compare against its two card generations. To smoke-test in a browser, recover the files, edit tint strength, save, then create a new copy library against the ten-look starter STUDIO.BIN. Import it on an empty web card and compare the settings. A recipe with halation above zero must export as JSON and must explain why camera export is unavailable.
+Pull this branch. Recent changes are in the browser and host tests. Use `node --test tools/profile-studio/*.test.mjs`; regenerate the C fixtures by running the host studioflow test with `STUDIO_FRAME_DIR` set. Recovery tests compare against its two card generations. To smoke-test in a browser, recover the files, edit tint strength, save, then create a new copy library against the ten-look starter STUDIO.BIN. Import it on an empty web card and compare the settings. A recipe with halation above zero must export as JSON and must explain why camera export is unavailable.
 
-For the next camera milestone, start with the optics service ownership question above. Rename/delete is done in source (0.6) and host-tested. It needs an MN10300 build (none in the 2026-12-05 cloud session) and is not part of the 0.5 trial package. Keep 0.5 as the first physical trial; offer 0.6 only once the owner has 0.5 results.
+(Superseded 2026-12-05: 0.6 is built and is the trial; the owner tests once features are complete.)
 
 Verified on this branch: all 11 JS tests, the host module flow, and a Chromium round trip from C-written archives through editing, JSON download, camera copy export and re-import on another web card. The production C archive reader accepted the browser-produced seed. To repeat that last check, put STUDIO.BIN and the downloaded STUDYB.DAT in a test directory and run the compiled studioflow test with `STUDIO_SEED_TEST_DIR` pointing there. Build a single-file preview with `python3 tools/profile-studio/build-preview.py Profile-Studio.html`.

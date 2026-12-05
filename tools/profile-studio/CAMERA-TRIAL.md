@@ -51,7 +51,7 @@ A colour recipe's extended settings belong to the module session; the native Col
 
 ## Not in this build
 
-Bloom and halation on Color Profiles: core's optics layer runs only for the film look's stills. The Color Profile still job has not been identified (see the roadmap). Selecting stock or ART modes from inside Studio, and live preview while browsing, both wait for camera evidence. The stock strip remains available through MENU.
+Bloom and halation on Color Profiles: core's optics layer runs only for the film look's stills. Color Profile stills are now identified statically (job key 11), but the route needs a core change and its own camera bisection (see the roadmap). Selecting stock or ART modes from inside Studio, and live preview while browsing, both wait for camera evidence. The stock strip remains available through MENU.
 
 ## Build evidence
 
