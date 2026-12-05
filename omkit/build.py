@@ -6,11 +6,12 @@ install; the cards are for OM-Emu.
     python3 omkit/build.py OUT [--src URL_OR_DIR] [--tc PREFIX] [--test] [--check]
 
 OUT/OMKit        the OMKit checkout: the pin, then omkit/patches/*.patch applied with git am (reset on every run)
-OUT/modules      NAME.OMM for each module
+OUT/modules      NAME.OMM for each module, and for OMKit's own modules named in omkit/UPSTREAM_MODULES
 OUT/card-<name>  OMKIT/CORE.BIN, OMKIT/MODULES/*.OMM, OMKIT/OMKIT.INI from omkit/cards/<name>.ini
 OUT/manifest.json  pin, patches, SHA-256 and size of CORE.BIN and every module
 
---test   runs OMKit's host tests (make test-host) for the release and the debug kind first; any FAIL stops the build
+--test   runs OMKit's host tests (make test-host) for the release and the debug kind, then each module's
+         tests/test_*.c on the host, first; any failure stops the build
 --check  compares the manifest's hashes with omkit/expected.json (written with --write-expected)
 --tc     the MN10300 tool prefix (default ~/opt/mn10300/bin/mn10300-elf-, OMKit's toolchain/build-toolchain.sh)
 """
@@ -50,6 +51,12 @@ def modules():
     return sorted(p for p in (HERE / 'modules').iterdir() if p.is_dir() and any(p.glob('*.c')))
 
 
+def upstream_modules():
+    """omkit/UPSTREAM_MODULES: OMKit's own modules built from the pinned tree, unchanged: [(name, version)]"""
+    lines = (HERE / 'UPSTREAM_MODULES').read_text().splitlines()
+    return [tuple(line.split()[:2]) for line in lines if line.strip() and not line.startswith('#')]
+
+
 def checkout(out, src, pin):
     """OUT/OMKit at the pin with the patch queue, from scratch each time (a failed git am leaves nothing behind)."""
     repo = out / 'OMKit'
@@ -68,7 +75,7 @@ def checkout(out, src, pin):
     return repo
 
 
-def host_tests(repo, tc):
+def host_tests(repo, out, tc):
     failed = []
     for kind in ('release', 'debug'):
         log = run(['make', '-s', 'test-host', f'BUILD={kind}', f'TC={tc}'], cwd=repo, quiet=True)
@@ -78,8 +85,26 @@ def host_tests(repo, tc):
         failed += [f'{kind}: {f}' for f in fails]
         if not oks:
             failed.append(f'{kind}: no test ran')
+    failed += module_tests(repo, out)
     if failed:
-        sys.exit('OMKit host tests failed:\n  ' + '\n  '.join(failed))
+        sys.exit('host tests failed:\n  ' + '\n  '.join(failed))
+
+
+def module_tests(repo, out):
+    """omkit/modules/<name>/tests/test_*.c: host programs against the pinned SDK headers; each prints "ok" """
+    failed = []
+    for test in sorted((HERE / 'modules').glob('*/tests/test_*.c')):
+        exe = out / 'module-tests' / f'{test.parent.parent.name}-{test.stem}'
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        run([os.environ.get('HOST_CC', 'gcc'), '-std=c99', '-O1', '-Wall', '-Wextra', '-Werror',
+             '-I', repo / 'src/sdk/include', '-I', test.parent.parent, test, '-o', exe], quiet=True)
+        r = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        name = f'{test.parent.parent.name}: {test.stem[5:]}'
+        if r.returncode or r.stdout.strip() != 'ok':
+            failed.append(f'module {name}: ' + r.stdout.strip().replace('\n', '; '))
+        else:
+            print(f'module test {name}: ok')
+    return failed
 
 
 def build(repo, out, tc):
@@ -90,6 +115,10 @@ def build(repo, out, tc):
         run(['make', '-s', '-C', 'src/modules', f'MOD={mod.name}', f'MODDIR={mod}', f'VERSION={version}',
              f'OUT={out / "modules"}', f'TC={tc}'], cwd=repo)
         built[mod.name.upper()] = out / 'modules' / f'{mod.name.upper()}.OMM'
+    for name, version in upstream_modules():
+        run(['make', '-s', '-C', 'src/modules', f'MOD={name}', f'VERSION={version}', 'BUILD=release', 'RES_OVER=',
+             f'OUT={out / "modules"}', f'TC={tc}'], cwd=repo)
+        built[name.upper()] = out / 'modules' / f'{name.upper()}.OMM'
     core = repo / 'build' / 'CORE.BIN'
     for ini in sorted((HERE / 'cards').glob('*.ini')):
         card = out / f'card-{ini.stem}' / 'OMKIT'
@@ -119,7 +148,7 @@ def main():
     pin = (HERE / 'OMKIT_PIN').read_text().strip()
     repo = checkout(out, a.src, pin)
     if a.test:
-        host_tests(repo, a.tc)
+        host_tests(repo, out, a.tc)
     core, built = build(repo, out, a.tc)
     manifest = {
         'omkit_pin': pin,

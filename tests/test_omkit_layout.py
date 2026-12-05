@@ -54,6 +54,14 @@ class OmkitLayoutTests(unittest.TestCase):
                     ok = header in own or (header.startswith('omk_') and header not in DRIVER_ONLY)
                     self.assertTrue(ok, f'{src.relative_to(ROOT)}: includes {header}')
 
+    def test_upstream_modules_are_listed(self):
+        expected = json.loads((OMKIT / 'expected.json').read_text())
+        for line in (OMKIT / 'UPSTREAM_MODULES').read_text().splitlines():
+            if line.strip() and not line.startswith('#'):
+                name, version = line.split()[:2]
+                self.assertRegex(version, r'^[0-9]+(\.[0-9]+)*$')
+                self.assertIn(name.upper() + '.OMM', expected['files'])
+
     def test_cards_name_every_module(self):
         cards = sorted((OMKIT / 'cards').glob('*.ini'))
         self.assertTrue(cards)
