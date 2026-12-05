@@ -1,40 +1,54 @@
-/* Display adapter for the editor proof sheet. The graph and every character
- * run the card renderer. Only its OpenVG path submission goes to Canvas. */
-#define UNCACHED 0u
-#include "../../firmware/om5ii/cardblock/c/gpu_wheel.c"
+/* Browser adapter for the portable editor gallery. Each draw receives one
+ * resolved snapshot. The nine controls change example values in memory. */
+#include "editor.h"
 
 __attribute__((import_module("env"),import_name("path")))
-void preview_path(const u8 *segments, const s16 *points, int count, u32 rgba, u32 width);
+void preview_path(const unsigned char *,const short *,unsigned,int,int);
+__attribute__((import_module("env"),import_name("text")))
+void preview_text(int,int,int,unsigned,const char *);
 
-static const u8 *segments;
-static const s16 *points;
-static u32 count, colour, width;
-void cb_vg_clear_path(u32 path, u32 caps) { (void)path; (void)caps; }
-void cb_vg_append(u32 path, u32 n, const u8 *seg, const void *xy)
+static void path(void *ctx,const unsigned char *ops,const short *points,
+                 unsigned count,unsigned colour,unsigned width)
 {
-    (void)path;
-    count = n;
-    segments = seg;
-    points = xy;
+    (void)ctx;
+    preview_path(ops,points,count,colour,width);
 }
-void cb_vg_set_color(u32 paint_id, u32 rgba) { (void)paint_id; colour = rgba; }
-void cb_vg_setf(u32 type, u32 value) { (void)type; width = value; }
-void cb_vg_draw_path(u32 path, u32 mode)
+static void text(void *ctx,int x,int y,int size,unsigned colour,const char *str)
 {
-    (void)path;
-    preview_path(segments, points, count, colour, mode == VG_FILL_PATH ? 0 : width);
+    (void)ctx;
+    preview_text(x,y,size,colour,str);
 }
 
-/* Return the exact logical input layout used by editor(): 3 packed words,
- * then the 13 words of curve samples. */
-static u32 scene[16];
-u32 *editor_data(void) { return scene; }
-void editor_preview(int mode, u32 cur)
+void editor_preview(int example,int value)
 {
-    u8 ops[MAX_SEG];
-    s16 xy[2*MAX_PTS];
-    pen p = {.seg = ops, .xy = xy, .start = 1, .cx = 128*Q, .cy = 128*Q};
-    for (u32 i = 0; i < SIN_N; i++)
-        p.sin[i] = sin_q[i];
-    editor(&p, mode, scene, cur, scene+3);
+    const struct editor_canvas canvas = {0,path,text};
+    struct editor_scene s = {0};
+    static const unsigned char bump[] = {0,1,2,5,8,12,16,20,24,27,30,31,32,31,30,27,24,20,16,12,8,5,2,1,0};
+    switch (example) {
+    case 0:
+        s.kind=EDIT_WHEEL; s.selected=3; s.wheel[3]=value;
+        break;
+    case 1: case 2:
+        s.kind=EDIT_CURVE; s.selected=example==2 ? 2 : 0;
+        for (int i=0;i<49;i++) {
+            int delta=i>=12 && i<=36 ? value*bump[i-12] : 0;
+            int level=4*i+(delta>>3);
+            s.curve[i]=level<0 ? 0 : level>192 ? 192 : level;
+        }
+        break;
+    case 3:
+        s.kind=EDIT_MIX; s.selected=1; s.mix_strength[1]=value;
+        break;
+    case 4:
+        s.kind=EDIT_SPLIT; s.axis=EDIT_SHADOWS; s.selected=7;
+        s.tint_hue[0]=7; s.tint_strength[0]=value;
+        s.tint_hue[1]=1; s.tint_strength[1]=3;
+        break;
+    case 5: s.kind=EDIT_WB; s.ab=value; s.gm=1; break;
+    case 6: s.kind=EDIT_SHADING; s.value=value; s.reset=-1; break;
+    case 7: s.kind=EDIT_SHARPNESS; s.value=value; break;
+    case 8: s.kind=EDIT_CONTRAST; s.value=value; s.reset=1; break;
+    default: return;
+    }
+    editor_draw(&canvas,&s);
 }

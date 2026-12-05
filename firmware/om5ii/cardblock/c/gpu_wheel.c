@@ -29,10 +29,7 @@ typedef short s16;
 typedef unsigned char u8;
 typedef signed char s8;
 
-#ifndef UNCACHED
 #define UNCACHED 0x40000000u                /* cached 0x6..., uncached 0xa... */
-
-#endif
 
 /* The shared block (cardblock/gpu.s keeps the same numbers): words, uncached only */
 #define SH_ADDR 0xa3710040u
@@ -99,15 +96,6 @@ void cb_c3d_swap(void);                     /* the renderer's own end: eglSwapBu
 #define VG_MOVE_TO_ABS 2
 #define VG_LINE_TO_ABS 4
 #define VG_CLOSE_PATH 0
-
-/* Common inks of the cassette library. The channel and tint samples retain
- * their colour meaning inside this frame. */
-#define PANEL_BASE  0x151a16ffu
-#define PANEL_RIM   0x444a40ffu
-#define PANEL_GRID  0x53594effu
-#define PANEL_TEXT  0xf7edd7ffu
-#define PANEL_FOCUS 0xf2b967ffu
-#define PANEL_SHADE 0x101310ffu
 
 #define HUES 12
 #define MAX_PTS 320                         /* points per path (one fill) */
@@ -336,7 +324,7 @@ static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
         fill(p, 0x1a1a1828u);
     }
     hue_gon(p, radius(2));                  /* the centre: -5 and below */
-    fill(p, 0x40473dffu);
+    fill(p, 0x6a6a6affu);
     hue_gon(p, radius(2));                  /* the scale: -5, 0, +5 */
     hue_gon(p, radius(7));
     hue_gon(p, radius(12));
@@ -344,10 +332,10 @@ static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
     for (i = 0; i < HUES; i++)              /* the values */
         polar(p, radius(v[i]), 12 * i);
     end_sub(p);
-    fill(p, 0xf7edd745u);
+    fill(p, 0xd8d8d8a0u);
     for (i = 0; i < HUES; i++)
         polar(p, radius(v[i]), 12 * i);
-    stroke(p, all ? PANEL_FOCUS : PANEL_TEXT, all ? F_2_5 : F_1_5);
+    stroke(p, all ? 0xf0e020ffu : 0x101010ffu, all ? F_2_5 : F_1_5);
     if (!all && cur < HUES) {               /* the spoke of the selected colour: a dot per step, -7..+7 */
         for (b = 0; b <= 14; b++)
             dot(p, at_x(p, radius(b), 12 * cur), at_y(p, radius(b), 12 * cur), 3 * Q / 4);
@@ -363,12 +351,12 @@ static void draw_wheel(pen *p, const u8 *v, u32 cur, u32 all)
         dot(p, at_x(p, r, 12 * i), at_y(p, r, 12 * i), 3 * Q);
         fill(p, hue[i]);
     }
-    if (!all && cur < HUES) {               /* the selected colour: a large dot in an amber ring */
+    if (!all && cur < HUES) {               /* the selected colour: a large dot in a yellow ring */
         r = radius(v[cur]);
         x0 = at_x(p, r, 12 * cur);
         y0 = at_y(p, r, 12 * cur);
-        dot(p, x0, y0, 8 * Q);
-        fill(p, PANEL_FOCUS);
+        dot(p, x0, y0, 7 * Q);
+        fill(p, 0xf0e020ffu);
         dot(p, x0, y0, 6 * Q);
         fill(p, 0x101010ffu);
         dot(p, x0, y0, 5 * Q);
@@ -387,14 +375,14 @@ static void draw_curve(pen *p, const u8 *h, u32 channel)   /* channel: 0 tone, 1
     u32 c, k;
 
     rect(p, x0 - 10 * Q, y0 - 10 * Q, x1 + 10 * Q, y1 + 10 * Q);
-    fill(p, PANEL_BASE);
+    fill(p, 0x181818e0u);
     rect(p, x0, y0, x1, y1);
-    stroke(p, PANEL_RIM, F_1_5);
+    stroke(p, 0x9a9a9affu, F_1_5);
     for (k = 1; k < 4; k++) {               /* the grid at the quarters */
         rect(p, x0 + (s32)k * (T_HALF / 2), y0, x0 + (s32)k * (T_HALF / 2), y1);
         rect(p, x0, y0 + (s32)k * (T_HALF / 2), x1, y0 + (s32)k * (T_HALF / 2));
     }
-    stroke(p, PANEL_GRID, F_1);
+    stroke(p, 0x6a6a6affu, F_1);
     put(p, x0, y0);                         /* the straight line */
     put(p, x1, y1);
     stroke_open(p, 0xffffff40u, F_1);
@@ -427,12 +415,12 @@ static void draw_mix(pen *p, u32 raw, u32 sel)
     u32 a, j;
 
     rect(p, x0 - 10 * Q, y0 - 10 * Q, x1 + 10 * Q, y1 + 10 * Q);
-    fill(p, PANEL_BASE);
+    fill(p, 0x181818e0u);
     rect(p, x0, y0, x1, y1);
-    stroke(p, PANEL_RIM, F_1_5);
+    stroke(p, 0x9a9a9affu, F_1_5);
     rect(p, p->cx, y0, p->cx, y1);          /* the grid, 2 x 2 */
     rect(p, x0, p->cy, x1, p->cy);
-    stroke(p, PANEL_GRID, F_1);
+    stroke(p, 0x6a6a6affu, F_1);
     for (a = 0; a < STEPS; a += 3)          /* the circle: strength 0 */
         polar(p, 64 * Q, a);
     stroke(p, 0xe0e0e0ffu, F_2);
@@ -461,6 +449,21 @@ static void draw_mix(pen *p, u32 raw, u32 sel)
 #define S_LETTER (2 * Q)                    /* the labels' unit: letters 4 x 6 units, 6 apart */
 #define S_UP 0xff                           /* label strokes: pen up */
 #define S_END 0xfe
+
+/* "Color" and "Tint" as strokes: x, y pairs in letter units (y up), S_UP between strokes, S_END at the end */
+static const u8 s_color[] = {
+    4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0, 3, 0, 4, 1, S_UP, 0,                 /* C */
+    6, 0, 10, 0, 10, 4, 6, 4, 6, 0, S_UP, 0,                                 /* o */
+    14, 6, 14, 0, S_UP, 0,                                                   /* l */
+    18, 0, 22, 0, 22, 4, 18, 4, 18, 0, S_UP, 0,                              /* o */
+    24, 0, 24, 4, S_UP, 0, 24, 2, 26, 4, 28, 4, S_END, 0,                    /* r */
+};
+static const u8 s_tint[] = {
+    0, 6, 4, 6, S_UP, 0, 2, 6, 2, 0, S_UP, 0,                                /* T */
+    8, 0, 8, 4, S_UP, 0, 8, 5, 8, 6, S_UP, 0,                                /* i */
+    12, 0, 12, 4, S_UP, 0, 12, 3, 13, 4, 15, 4, 16, 3, 16, 0, S_UP, 0,       /* n */
+    20, 6, 20, 1, 21, 0, 22, 0, S_UP, 0, 18, 4, 22, 4, S_END, 0,             /* t */
+};
 
 static void label(pen *p, const u8 *str, s32 x0, s32 y0)
 {
@@ -523,14 +526,14 @@ static void draw_split(pen *p, u32 vals, u32 cur)
     u32 axis = cur >> 16, k = cur & 0xff, sh = vals & 0xff, hi = (vals >> 8) & 0xff, i, b;
 
     rect(p, p->cx - 112 * Q, p->cy - 124 * Q, p->cx + 112 * Q, p->cy + 124 * Q);
-    fill(p, PANEL_BASE);
+    fill(p, 0x181818e0u);
     for (i = 0; i < HUES; i++)
         for (b = 0; b < S_BANDS; b++) {
             s_band(p, i, S_R * (s32)b / S_BANDS, S_R * (s32)(b + 1) / S_BANDS);
             fill(p, to_white(hue[i], (b + 1) * (256 / S_BANDS)));
         }
     hue_gon(p, S_R);
-    stroke(p, PANEL_RIM, F_1);
+    stroke(p, 0x9a9a9affu, F_1);
     if ((axis == 3 || axis == 5) && k < HUES) {   /* the cursor: a wedge pointing in at its corner */
         polar(p, S_R + 3 * Q, 12 * k);
         polar(p, S_R + 11 * Q, 12 * k + 3);
@@ -548,6 +551,8 @@ static void draw_split(pen *p, u32 vals, u32 cur)
         tint_point(p, hi, 3);
         tint_point(p, sh, 7);
     }
+    label(p, s_color, p->cx - 14 * S_LETTER, p->cy + 104 * Q);   /* y is up: "Color" above, "Tint" below */
+    label(p, s_tint, p->cx - 11 * S_LETTER, p->cy - 116 * Q);
 }
 
 /* WB Compensation (the WB row, dev9), as OM's WB grid editor: 15 x 15 cells coloured from the axes' colours (G green
@@ -593,7 +598,7 @@ static void draw_wb(pen *p, u32 vals)
     if (gm < -7 || gm > 7)
         gm = 0;
     rect(p, p->cx - 124 * Q, p->cy - 124 * Q, p->cx + 124 * Q, p->cy + 124 * Q);
-    fill(p, PANEL_BASE);
+    fill(p, 0x181818e0u);
     for (r = 0; r < 15; r++)                /* y is up: row 0 is M's edge */
         for (c = 0; c < 15; c++) {
             rect(p, x0 + c * W_CELL, y0 + r * W_CELL, x0 + (c + 1) * W_CELL, y0 + (r + 1) * W_CELL);
@@ -621,8 +626,25 @@ static void draw_wb(pen *p, u32 vals)
     label(p, s_a, p->cx + 98 * Q, p->cy - 3 * S_LETTER);
 }
 
-/* Panel typography and fixed-point geometry, shared by the shelf and editors. */
+/* ---- The film roll on the Picture Mode row (v0.3.0-dev13) ----
+ * A Color Profile slot's look as a 35 mm cassette: the cassette upright on the left in the look's colour with its
+ * number on a dark badge, the film pulled out of its lip to the right with the look's name printed on it, and under
+ * the film "[INFO] Next look": INFO steps the slot to the next look (hsl.s container_info). A slot with no look yet:
+ * a grey cassette, "No look" and "[INFO] Load look". The layout is in pixels of the 256 x 256 surface, y down from
+ * its top left (RX / RY turn them into quarter pixels, y up); the camera puts the surface at about x 420..676,
+ * y 112..368 of the screen (v0.3.0-dev3), so everything stays above y 196 (screen 308), clear of OM's
+ * "Reset OK Hold" hint at the bottom right, and the name in the title under it stays OM's. Text: roll_font.h. */
 #include "roll_font.h"
+
+#define R_LOOKS 10
+static const u32 roll_tab[R_LOOKS] = {      /* cassette colours by look number, as film boxes */
+    0xe5b52affu, 0xd2492affu, 0x2f8f5bffu, 0x2f6fb5ffu, 0x8d4fa8ffu,
+    0xc8a165ffu, 0x1f9aa0ffu, 0xe07b26ffu, 0xb8b8b0ffu, 0x34343affu,
+};
+static const u8 r_next[] = "Next look";
+static const u8 r_load[] = "Load look";
+static const u8 r_none[] = "No look";
+static const u8 r_info[] = "INFO";
 
 typedef struct {
     s32 ox, oy;                             /* the surface's top left, quarter pixels (y up) */
@@ -697,8 +719,136 @@ static void text(pen *p, const u8 *t, u32 n, s32 x, s32 y, s32 s, s32 maxw, u32 
     }
 }
 
+static u32 slen(const u8 *t, u32 max)       /* a string's length up to its 0, at most max */
+{
+    u32 n = 0;
+
+    while (n < max && t[n])
+        n++;
+    return n;
+}
+
+static u32 light(u32 rgba, u32 k)           /* toward white by k / 256 */
+{
+    return to_white(rgba, 256 - k);
+}
+
 /* Scales: a cap height of h pixels is h * Q * 256 / RF_CAP (constants, worked out by the compiler) */
 #define CAP(h) ((s32)((h) * Q * 256 / RF_CAP))
+
+static void draw_roll(pen *p, u32 vals[3], u32 cur)
+{
+    const volatile u32 *tab = (const volatile u32 *)((u32)roll_tab + UNCACHED);
+    const volatile u8 *next = (const volatile u8 *)((u32)r_next + UNCACHED);
+    const volatile u8 *load = (const volatile u8 *)((u32)r_load + UNCACHED);
+    const volatile u8 *none = (const volatile u8 *)((u32)r_none + UNCACHED);
+    const volatile u8 *info = (const volatile u8 *)((u32)r_info + UNCACHED);
+    roll r;
+    u8 name[12], num[3], hint[10];
+    u32 idx = cur & 0xff, i, n, body, ink, have = idx < 255;
+    s32 x;
+
+    r.ox = p->cx - 128 * Q;
+    r.oy = p->cy + 128 * Q;
+    for (i = 0; i < 12; i++)
+        name[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
+    n = slen(name, 12);
+    if (!have || !n) {                      /* no look, or a look without a name */
+        for (i = 0; i < 8; i++)
+            name[i] = none[i];
+        n = slen(name, 8);
+    }
+    for (i = 0; i < 10; i++)
+        hint[i] = have ? next[i] : load[i];
+    body = 0x6a6a6affu;
+    if (have) {
+        for (i = idx; i >= R_LOOKS; i -= R_LOOKS)
+            ;
+        body = tab[i];
+    }
+    ink = ((body >> 24) * 3 + ((body >> 16) & 0xff) * 6 + ((body >> 8) & 0xff)) > 1300 ? 0x141210ffu : 0xf2eee4ffu;
+
+    /* the film: base, the leader's cut end, sprocket holes, the name */
+    put(p, RX(&r, 98), RY(&r, 62));
+    put(p, RX(&r, 236), RY(&r, 62));
+    put(p, RX(&r, 248), RY(&r, 74));
+    put(p, RX(&r, 248), RY(&r, 112));
+    put(p, RX(&r, 230), RY(&r, 120));
+    put(p, RX(&r, 230), RY(&r, 158));
+    put(p, RX(&r, 98), RY(&r, 158));
+    end_sub(p);
+    fill(p, 0x4a3826ffu);
+    rrect(p, &r, 98, 62, 236, 64);          /* a lighter edge along the top */
+    fill(p, 0x6c5638ffu);
+    for (x = 104; x + 6 <= 226; x += 12) {
+        rrect(p, &r, x, 67, x + 6, 74);
+        rrect(p, &r, x, 146, x + 6, 153);
+    }
+    fill(p, 0x0b0b0bffu);
+    text(p, name, n, RX(&r, 164), RY(&r, 120), CAP(20), 124 * Q, 1, 0xf6e9c8ffu);
+
+    /* the cassette: the lip the film leaves by, the caps, the spool's end, the body with its shading */
+    rrect(p, &r, 90, 54, 100, 166);
+    fill(p, 0x1a1a1affu);
+    rrect(p, &r, 50, 22, 68, 36);
+    fill(p, 0x9a9a9affu);
+    rpill(p, &r, 18, 33, 98, 47, 4);
+    rpill(p, &r, 18, 173, 98, 187, 4);
+    fill(p, 0x3c3c3cffu);
+    rrect(p, &r, 22, 36, 94, 38);
+    rrect(p, &r, 22, 176, 94, 178);
+    fill(p, 0x5c5c5cffu);
+    rrect(p, &r, 24, 47, 92, 173);
+    fill(p, body);
+    rrect(p, &r, 24, 47, 32, 173);
+    fill(p, dim(body, 170));
+    rrect(p, &r, 78, 47, 84, 173);
+    fill(p, light(body, 70));
+
+    /* the badge: the look's number (1..), or "-" */
+    rpill(p, &r, 36, 88, 80, 132, 13);     /* an octagon */
+    fill(p, 0x141210ffu);
+    if (have) {
+        idx++;
+        n = 0;
+        if (idx >= 100)
+            idx = 99;
+        if (idx >= 10) {
+            for (i = 0; idx >= 10; idx -= 10)
+                i++;
+            num[n++] = (u8)('0' + i);
+        }
+        num[n++] = (u8)('0' + idx);
+    } else {
+        num[0] = '-';
+        n = 1;
+    }
+    text(p, num, n, RX(&r, 58), RY(&r, 120), CAP(20), 38 * Q, 1,
+         !have ? 0xb0b0b0ffu : ink == 0x141210ffu ? body : 0xdcdad2ffu);   /* a dark cassette: a light number */
+    if (have) {                             /* "of N" under the badge, in the body's ink */
+        idx = (cur >> 8) & 0xff;
+        num[0] = 'o';
+        num[1] = 'f';
+        n = 2;
+        text(p, num, n, RX(&r, 47), RY(&r, 154), CAP(9), 20 * Q, 1, ink);
+        n = 0;
+        if (idx >= 10) {
+            for (i = 0; idx >= 10; idx -= 10)
+                i++;
+            num[n++] = (u8)('0' + i);
+        }
+        num[n++] = (u8)('0' + idx);
+        text(p, num, n, RX(&r, 68), RY(&r, 154), CAP(9), 20 * Q, 1, ink);
+    }
+
+    /* the hint under the film: OM's key style, a light box with dark "INFO", then the action */
+    rpill(p, &r, 104, 172, 146, 192, 4);
+    fill(p, 0xf0f0f0ffu);
+    for (i = 0; i < 4; i++)
+        name[i] = info[i];
+    text(p, name, 4, RX(&r, 125), RY(&r, 187), CAP(11), 38 * Q, 1, 0x101010ffu);
+    text(p, hint, slen(hint, 10), RX(&r, 152), RY(&r, 188), CAP(13), 90 * Q, 0, 0xf4f4f4ffu);
+}
 
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
@@ -722,116 +872,6 @@ static void draw_marks(pen *p, s32 w, s32 h)
     fill(p, 0xf0e020ffu);
 }
 
-/* Literal captions are in card rodata. Copy only their visible bytes through
- * the CPU 1 alias. Dynamic numeric strings are already on the caller's stack. */
-static void panel_label(pen *p, const roll *r, const char *literal, int x, int y, int cap, u32 colour)
-{
-    const volatile u8 *source = (const volatile u8 *)((u32)literal + UNCACHED);
-    u8 buf[18];
-    u32 n = 0;
-    while (n < sizeof(buf) && source[n]) {
-        buf[n] = source[n];
-        n++;
-    }
-    text(p, buf, n, RX(r,x), RY(r,y), CAP(cap), 165*Q, 0, colour);
-}
-
-/* Quiet entry affordance on the stock strip; only INFO opens the shelf. */
-static void browse_hint(pen *p)
-{
-    roll r = {p->cx-128*Q,p->cy+128*Q};
-    rpill(p,&r,45,156,211,186,5);
-    fill(p,PANEL_BASE);
-    rpill(p,&r,50,160,90,182,3);
-    fill(p,PANEL_FOCUS);
-    panel_label(p,&r,"INFO",56,176,9,PANEL_SHADE);
-    panel_label(p,&r,"Browse looks",98,176,11,PANEL_TEXT);
-}
-
-static void panel_value(pen *p, const roll *r, int x, int y, int value)
-{
-    u8 digits[3];
-    u32 n = 0;
-    if (value != 0) {
-        digits[n++] = value < 0 ? '-' : '+';
-        if (value < 0)
-            value = -value;
-    }
-    if (value >= 10)
-        digits[n++] = '1';
-    digits[n++] = '0' + value % 10;
-    text(p, digits, n, RX(r,x), RY(r,y), CAP(10), 28*Q, 0, PANEL_FOCUS);
-}
-
-static void editor(pen *p, u32 mode, const u32 vals[3], u32 cur, const u32 curve[13])
-{
-    roll r = {p->cx - 128*Q, p->cy + 128*Q};
-    u32 i, sel = cur & 255, axis = cur >> 16;
-    u8 points[CURVE_N];
-    const char *title;
-
-    rpill(p, &r, 3, 3, 253, 253, 6);
-    fill(p, PANEL_BASE);
-    if (mode <= 2) {
-        for (i = 0; i < HUES; i++) {
-            u32 value = (vals[i/4] >> (8*(i%4))) & 255;
-            points[i] = value > 14 ? 14 : value;
-        }
-        draw_wheel(p, points, sel, sel == 255);
-        title = axis == 1 ? "Hue" : axis == 2 ? "Lightness" : "Saturation";
-        if (sel < HUES) {
-            static const char sectors[HUES][13] = {"Yellow","Orange","Orange-red","Red","Magenta","Violet",
-                "Blue","Blue-cyan","Cyan","Green-cyan","Green","Yellow-green"};
-            panel_label(p,&r,sectors[sel],14,245,9,PANEL_TEXT);
-            panel_value(p,&r,221,245,(int)points[sel] - 7);
-        } else {
-            panel_label(p,&r,sel == 255 ? "All colours" : "Select colour",14,245,9,PANEL_TEXT);
-        }
-    } else if (mode <= 4) {
-        for (i = 0; i < CURVE_N; i++) {
-            u32 height = (curve[i/4] >> (8*(i%4))) & 255;
-            points[i] = height > 192 ? 192 : height;
-        }
-        draw_curve(p,points,sel);
-        title = sel == 1 ? "Red curve" : sel == 2 ? "Green curve" : sel == 3 ? "Blue curve" : "Tone curve";
-        /* A small input-luminance scale, aligned to the actual graph endpoints. */
-        for (i = 0; i < 16; i++) {
-            u32 level = 23 + 14*i;
-            rrect(p,&r,32+i*12,236,44+i*12,241);
-            fill(p,(level << 24) | (level << 16) | (level << 8) | 255);
-        }
-    } else if (mode <= 6) {
-        draw_mix(p,vals[0],sel-1);
-        title = sel == 1 ? "Red mix" : sel == 2 ? "Green mix" : sel == 3 ? "Blue mix" : "Colour mix";
-        if (sel >= 1 && sel <= 3) {
-            panel_label(p,&r,"Hue",16,245,9,PANEL_TEXT);
-            panel_value(p,&r,55,245,nib(vals[0],2*(sel-1)));
-            panel_label(p,&r,"Strength",136,245,9,PANEL_TEXT);
-            panel_value(p,&r,213,245,nib(vals[0],2*(sel-1)+1));
-        }
-    } else if (mode <= 8) {
-        draw_split(p,vals[0],cur);
-        title = "Split toning";
-        panel_label(p,&r,axis == 5 ? "Highlights" : axis == 6 ? "Balance" : "Shadows",16,245,10,PANEL_TEXT);
-        int balance = (int)((vals[0] >> 16) & 255) - 5;
-        int strength = (vals[0] >> (axis == 5 ? 12 : 4)) & 15;
-        panel_value(p,&r,219,245,axis == 6 ? (balance < -5 || balance > 5 ? 0 : balance) : (strength > 10 ? 0 : strength));
-    } else {
-        draw_wb(p,vals[0]);
-        title = "White balance";
-        panel_label(p,&r,"A-B",16,245,9,PANEL_TEXT);
-        panel_label(p,&r,"G-M",146,245,9,PANEL_TEXT);
-        u32 ab = vals[0] & 255, gm = (vals[0] >> 8) & 255;
-        panel_value(p,&r,60,245,ab > 14 ? 0 : (int)ab-7);
-        panel_value(p,&r,190,245,gm > 14 ? 0 : (int)gm-7);
-    }
-    rrect(p,&r,13,11,16,22);
-    fill(p,PANEL_FOCUS);
-    panel_label(p,&r,title,22,22,10,PANEL_TEXT);
-}
-
-#include "shelf/camera.inc"
-
 /* CPU 1, from gv_c3d (flash) at the Color Creator renderer's entry. 1: drawn and swapped; 0: the native code */
 u32 gw_draw(void)
 {
@@ -840,6 +880,7 @@ u32 gw_draw(void)
     const volatile s16 *sq = (const volatile s16 *)((u32)sin_q + UNCACHED);
     u32 s = 0, mode = 0, cur = 0, k, i, w, h, vals[3], curve[13];
     u32 zero[4];
+    u8 v[HUES], t[CURVE_N];
     pen p;
 
     if (e[SH_MAGIC] != MAGIC)
@@ -861,7 +902,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 18)              /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 14)              /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -902,23 +943,28 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 17) {
-        /* The actual WB grid, target and shift text are OM pictures on the
-         * OSD plane. Keep the centre transparent and frame the free corner. */
-        roll r = {p.cx-128*Q,p.cy+128*Q};
-        rpill(&p,&r,3,3,68,29,4);
-        fill(&p,PANEL_BASE);
-        rrect(&p,&r,9,10,12,21);
-        fill(&p,PANEL_FOCUS);
-        panel_label(&p,&r,"WB shift",17,21,9,PANEL_TEXT);
-    } else if (mode >= 15) {
-        camera_panel(&p,cur,curve,vals);
-    } else if (mode >= 13) {
-        browse_hint(&p);
+    if (mode >= 13) {
+        draw_roll(&p, vals, cur);
     } else if (mode >= 11) {
         /* blank: the cleared surface only */
+    } else if (mode >= 9) {
+        draw_wb(&p, vals[0]);
+    } else if (mode >= 7) {
+        draw_split(&p, vals[0], cur);
+    } else if (mode >= 5) {
+        draw_mix(&p, vals[0], (cur & 0xff) - 1);
+    } else if (mode >= 3) {
+        for (i = 0; i < CURVE_N; i++) {
+            t[i] = (u8)(curve[i / 4] >> (8 * (i % 4)));
+            t[i] = t[i] > 192 ? 192 : t[i];
+        }
+        draw_curve(&p, t, cur & 0xff);    /* SH_CUR: 0 the tone curve (white), 1..3 the RGB row's channel */
     } else {
-        editor(&p,mode,vals,cur,curve);
+        for (i = 0; i < HUES; i++) {
+            v[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
+            v[i] = v[i] > 14 ? 14 : v[i];
+        }
+        draw_wheel(&p, v, cur & 0xff, (cur & 0xff) == 255);   /* 255 all colours; 254 none selected yet */
     }
     if (mode & 1)
         draw_marks(&p, (s32)(w * Q), (s32)(h * Q));

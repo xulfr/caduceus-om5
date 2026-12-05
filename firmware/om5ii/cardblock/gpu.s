@@ -506,8 +506,6 @@ gpu_mode:
  movbu (GM_FL_N,a3),d1
  cmp d1,d0
  bcs gm_have
- mov 255,d0                      /* retain the slot name if its old index left the bank */
- bra gm_have
 gm_none:
  mov 255,d0
  mov d0,(12,sp)                  /* the index: none; no name */
@@ -554,11 +552,6 @@ gm_pub2:
  mov (SH_WANT,a2),d0
  add GM_ROLL,d0
  mov d0,(SH_MODE,a2)
- mov a3,d0
- mov a2,d1
- add -12,sp
- call _cam_publish,[],0
- add 12,sp
  mov (SH_SEQ,a2),d0
  inc d0
  mov d0,(SH_SEQ,a2)
@@ -574,7 +567,7 @@ gm_cells:                        /* films.s fl_cells: a slot's tag cell, then it
 /* ---- CPU 0, the GUI task: pages_hook, armed, after OM's layout (wbrow.s wb_page), a3 = the direct screen's
  * controller. With the Color Creator background on, OM also shows the direct screen's child 6, Color Creator's own
  * page: its "Color" / "Vivid" dial labels over our top line (camera, v0.3.0-dev3; OM-Emu: child 6 visible only
- * then). While our GPU mode is on (1..18), hide it with OM's own calls (child_get, set_visible); OM shows it again
+ * then). While our GPU mode is on (1..14), hide it with OM's own calls (child_get, set_visible); OM shows it again
  * for the stock Color Creator item, where gv_cc sets mode 0. call gpu_pages,[d2,d3,a2,a3],24 */
 .global gpu_pages
 gpu_pages:
@@ -584,7 +577,7 @@ gpu_pages:
  bne gp_out
  mov (SH_MODE,a0),d0
  add -1,d0
- cmp 18,d0
+ cmp 14,d0
  bcc gp_out
  mov a3,a0
  mov 6,d0
@@ -943,7 +936,7 @@ gt_wb:
  clr d0
  mov d0,(SH_CUR,a2)
  mov (SH_WANT,a2),d0
- add 16,d0                       /* WB title only; native grid and target stay with wbprev.s */
+ add GP_BLANK,d0                 /* dev12: blank (11 / 12); the CPU draws OM's own grid pictures (wbprev.s) */
  mov d0,(SH_MODE,a2)
  mov (SH_SEQ,a2),d0
  inc d0

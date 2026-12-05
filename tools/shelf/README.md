@@ -12,13 +12,14 @@ The large title and centre cassette always describe the browsing selection. The 
 
 The full layout moves the jackets over 145 ms. OK, MENU and shutter act immediately during travel. Reduced-motion mode and the compact layout change selection in one frame. A monochrome library can reuse these silhouettes, numerals, and text states with silver jackets and a different slot title. OM5F v1 carries no colour/mono family field.
 
-## Camera integration status
+## Profile editors
 
-`firmware/om5ii/cardblock/c/shelf/` is freestanding C. The release build still uses the existing Picture Mode roll and INFO action. The browser supplies the four drawing primitives, a stand-in Picture Mode row and an in-memory slot writer. It reads the bundled dev3 bank at build time. Its text metrics and gradients reflect the browser backend.
+Build the adjustable nine-panel proof sheet with the same toolchain:
 
-For the first camera integration, use the compact layout. The camera's existing GPU surface is 256 × 256, under the native OSD. The compact artwork occupies y=0..195. The larger layout needs separately verified display ownership. No loader change is needed for host development.
+    python tools/shelf/build.py --editors editors.html
 
-- On explicit INFO entry, pass the validated bank, current Color Profile slot and verified applied index to the shelf. Keep the same bank alive for the visit. The renderer accepts the separately retained applied name even when that record no longer exists in the bank.
-- Dispatch shelf input only while the modal owns it. OK returns an apply request. Use the highlighted record's index and call `shelf_applied` after the slot writer succeeds. MENU must restore native focus and half-press must reach the shooting task. Verify teardown on native timeout and page changes.
-- Test an emulator event trace covering open, repeated dial, apply, reopen, cancel and shutter. Check the slot cells before and after each path. On hardware check native OSD overlap, type size, redraw latency and shooting return.
-- The retained RAM record supports exact matching and detects ambiguous identical copies. Persistent user saves, edited-slot flags, saved-look browsing, the editing surface and LookLab exchange remain future work. The preview does not write camera media.
+The graphs cover the colour wheel, tone and RGB curves, colour mix, split toning, white balance, shading, sharpness and contrast. A solid pointer shows a scalar's current value and a hollow marker shows its reset value. The portable renderer consumes typed editor values and emits paths and text through two callbacks. The browser supplies example data and draws the output.
+
+## OMKit handoff
+
+The [camera needs list](CAMERA-NEEDS.md) specifies event ownership, display leases, library identity, cancellation and confirmed apply for roadmap phase 6. The legacy camera integration is preserved in the branch history at `6843c81`. Current development uses portable sources and host previews. OMKit integration and physical-camera validation are pending.

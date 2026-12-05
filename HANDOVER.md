@@ -12,7 +12,7 @@ the reasoning behind earlier decisions.
 - **v0.3.0-dev12, dev13 and dev14**: not camera-tested. dev14 (package `bebe5651…c7a8`, card file `c275b79b…4af1`)
   was to become v0.3.0-alpha1 once checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
 
-## Current work: the card-only loader's lock fix (branch `claude/om-5-caduceus-continuation-radpvn`, 2026-12-04)
+## Frozen: the card-only loader's lock fix (branch `claude/om-5-caduceus-continuation-radpvn`, 2026-12-04)
 
 Design, owner decisions and the implementation summary:
 [research/OM5II-CARD-ONLY-LOADER-2026-12-03.md](research/OM5II-CARD-ONLY-LOADER-2026-12-03.md), §6 and §8. The
@@ -82,22 +82,22 @@ It supersedes dev2 (same fix without the cached table reads), which was never fl
 **Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
 for `c3d_hook`.
 
-## Colour profile shelf branch
+## Portable colour profile shelf (W2)
 
-`ui/colour-profile-shelf` starts at dev3 main. The portable C controller, two layouts and interactive preview
-are in [the shelf guide](tools/shelf/README.md). Host coverage includes bounded bank navigation, explicit apply,
-cancel, shooting exit and recipe matching after reorder or replacement. The branch has no new camera package.
-The next integration step is routing Picture Mode input into the compact shelf and validating display ownership.
-The loader investigation can continue independently.
+The [phase 6 camera needs](tools/shelf/CAMERA-NEEDS.md) cover input, drawing ownership, library identity and
+apply/cancel for either settings model. The [preview guide](tools/shelf/README.md) builds the shelf and nine
+editable instrument examples. The editor renderer consumes typed values and emits paths and text. The legacy
+adapter experiment is preserved at `6843c81`; the current UI work does not change the legacy camera build.
+OMKit module integration and hardware validation remain open.
 
-The editor renderer now shares the shelf palette, with axis/sector readouts on the wheel, input luminance on
-curves, selected-channel mix values and a tonal-range readout for split toning. The white-balance design is
-available in the proof sheet; the actual WB row still uses the owner's native grid. Generate the six adjustable
-previews with `python tools/shelf/build.py --editors editors.html` (Zig 0.13). Browser checks rendered all six
-and changed each slider. GCC 13.3 reproduced the generated assembly and the card linked against dev3
-(base ID 0xc2b2e682, 70 entries). This is a development checkpoint. The updated GPU pixel assertions still
-need a full emulator run. Check OSD overlap and legibility on E148 hardware. Shelf input routing and
-apply-on-OK remain pending; the current card retains the existing INFO action.
+## Direction: Caduceus on OMKit (owner, 2026-12-05)
+
+- [Conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md): OMKit's loader and core, Caduceus features as modules,
+  the shelf as the interface. The card-only loader below is **frozen** (camera-driven fixes only).
+- Open owner decisions: settings model A or B (spike §6, §9), contacting OMKit, flashing dev3 at all.
+- Spike evidence (OM-Emu and host tests only): [report](research/OM5II-OMKIT-SPIKE-2026-12-05.md),
+  [spike/omkit/](spike/omkit/README.md).
+- Shelf UI (Codex, `ui/colour-profile-shelf`) continues on its branch under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 
 ## How things fit now
 

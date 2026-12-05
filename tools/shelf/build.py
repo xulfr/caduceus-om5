@@ -46,9 +46,9 @@ def main():
         includes = ['-include', HERE / 'imports.h']
         template = 'preview.html'
         if args.editors:
-            exports = ('editor_data', 'editor_preview')
+            exports = ('editor_preview',)
             includes = []
-            sources = [HERE / 'editors.c']
+            sources = [HERE / 'editors.c', SRC / 'editor.c']
             template = 'editors.html'
         subprocess.run([args.zig, 'cc', '-target', 'wasm32-freestanding', '-std=c99',
                         '-Wall', '-Wextra', '-Werror', '-Oz', '-nostdlib', '-Wl,--no-entry',

@@ -9,7 +9,7 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px
 <main><header><h1>Profile editors</h1><a href="./">Look shelf</a></header><section aria-label="Editor previews"></section></main>
 <script type="module">
 let gpu,ctx;
-const types=new DataView(new ArrayBuffer(4));
+const decoder=new TextDecoder();
 function path(seg,xy,n,rgba,bits){
  const ops=new Uint8Array(gpu.memory.buffer,seg,n), points=new Int16Array(gpu.memory.buffer,xy);
  const ink='#'+(rgba>>>0).toString(16).padStart(8,'0');
@@ -20,23 +20,24 @@ function path(seg,xy,n,rgba,bits){
    if(ops[i]===2)ctx.moveTo(x,y);else ctx.lineTo(x,y);
  }
  if(!bits){ctx.fillStyle=ink;ctx.fill();return}
- types.setUint32(0,bits);ctx.lineWidth=types.getFloat32(0);ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.stroke();
+ ctx.lineWidth=bits/4;ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.stroke();
+}
+function text(x,y,size,rgba,p){
+ const data=new Uint8Array(gpu.memory.buffer);
+ const label=decoder.decode(data.subarray(p,data.indexOf(0,p)));
+ ctx.font='600 '+Math.round(size*1.35)+'px system-ui,sans-serif';
+ ctx.fillStyle='#'+(rgba>>>0).toString(16).padStart(8,'0');
+ ctx.fillText(label,x,y);
 }
 const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
-gpu=(await WebAssembly.instantiate(bytes,{env:{path}})).instance.exports;
-const bump=[0,1,2,5,8,12,16,20,24,27,30,31,32,31,30,27,24,20,16,12,8,5,2,1,0];
-function curve(mem,mid){
- for(let i=0;i<49;i++)mem[12+i]=Math.max(0,Math.min(192,i*4+((mid*(bump[i-12]||0))>>3)));
-}
+gpu=(await WebAssembly.instantiate(bytes,{env:{path,text}})).instance.exports;
 const examples=[
- ['Colour wheel','Red saturation',2,3,-5,5,2,(m,v)=>{m.fill(7,0,12);m[3]=v+7}],
- ['Tone curve','Midtones',4,0,-7,7,3,curve],
- ['RGB curve','Green midtones',4,2,-7,7,-4,curve],
- ['Colour mix','Green strength',6,2,-7,7,2,(m,v)=>{m[1]=(v&15)<<4}],
- ['Split toning','Shadow strength',8,(3<<16)|7,0,10,5,(m,v)=>{m[0]=v<<4|7;m[1]=0x31;m[2]=5}],
- ['White balance','Amber / blue',10,0,-7,7,2,(m,v)=>{m[0]=v+7;m[1]=8}]
+ ['Colour wheel','Red saturation',-5,5,2],['Tone curve','Midtones',-7,7,3],
+ ['RGB curve','Green midtones',-7,7,-4],['Colour mix','Green strength',-7,7,2],
+ ['Split toning','Shadow strength',0,10,5],['White balance','Amber / blue',-7,7,2],
+ ['Shading','Shading',-5,5,-2],['Sharpness','Sharpness',-2,2,1],['Contrast','Contrast',-2,2,2]
 ];
-for(const [name,control,mode,cursor,min,max,initial,write] of examples){
+for(const [example,[name,control,min,max,initial]] of examples.entries()){
  const card=document.createElement('article'), canvas=document.createElement('canvas'), label=document.createElement('label'), slider=document.createElement('input');
  canvas.width=canvas.height=512;
  canvas.setAttribute('aria-label',name);
@@ -46,10 +47,8 @@ for(const [name,control,mode,cursor,min,max,initial,write] of examples){
  function draw(){
    const v=Number(slider.value);
    caption.textContent=control+'   '+(v>0?'+':'')+v;
-   const data=new Uint8Array(gpu.memory.buffer,gpu.editor_data(),64);
-   data.fill(0);write(data,v);
    ctx=canvas.getContext('2d');ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,256,256);
-   gpu.editor_preview(mode,cursor);
+   gpu.editor_preview(example,v);
  }
  slider.oninput=draw;draw();
 }

@@ -1,0 +1,71 @@
+# Roadmap: Caduceus on OMKit (full conversion)
+
+Adopted by the owner on 2026-12-05, after the [OMKit spike](../research/OM5II-OMKIT-SPIKE-2026-12-05.md). This
+replaces the card-only loader as the direction for the OM-5 Mark II (E148 1.1). The goal: **Caduceus features as
+OMKit modules on OMKit's loader and core, with the colour-profile shelf as Caduceus's user interface.**
+
+Nothing in this plan is camera-tested yet. Every step keeps the evidence labels from the spike (code, static, emu,
+host, camera) and the owner does all flashing.
+
+## Decisions
+
+| Decision | State |
+|---|---|
+| Converge on OMKit rather than keep a separate Caduceus loader | **Taken** (owner, 2026-12-05) |
+| The shelf UI (`ui/colour-profile-shelf`, Codex) continues on its branch and moves to OMKit later | **Taken** (owner, 2026-12-05). Rules: [note for Codex](CODEX-SHELF-ON-OMKIT.md) |
+| Card-only loader (v0.4.0-devN): frozen, no new features | **Taken** with this roadmap |
+| Settings model: **A** (OMKit's: camera stores Natural, Caduceus profiles are virtual) or **B** (keep native C1–C4 storage with a flashed schema) | **Open: owner.** Spike §6 and §9. Phases 3–7 depend on it |
+| How to depend on OMKit: upstream contributions, a fork, or pinned upstream with a local patch queue | **Interim:** pinned upstream plus patch queue (below). Contacting OMKit's maintainers is the owner's call |
+| Whether to flash dev3 at all | **Optional (owner).** Its `diag2w` / `diag2x` lock times are still useful evidence about firmware locks; dev3 is also the fallback if OMKit stalls |
+
+## Rules for the conversion
+
+1. **No third loader.** OMKit's loader patch is used unchanged. Caduceus does not ship its own loader, base or card
+   format for OMKit builds.
+2. **OMKit is a pinned dependency, not a copy.** `omkit/OMKIT_PIN` names the upstream commit; `omkit/patches/` is a
+   `git am` queue on top of it. Never edit a vendored copy. Every patch is written as an upstream contribution
+   (OMKit's style, host tests, one service per patch) and dropped from the queue once upstream has it.
+3. **Firmware addresses live only in OMKit's driver** (in our patches), never in a Caduceus module. A Caduceus module
+   uses only OMKit's API and events.
+4. **One owner per service** and all-or-nothing writes with stock-byte checks, as in OMKit's core and the spike's
+   screen timeout.
+5. **Return to stock** must stay true at every step: removing the card (or turning a module off) gives stock
+   behaviour.
+6. **The legacy line** (v0.2 / v0.3 alphas and the dev3 card-only loader) gets fixes only when a camera result asks
+   for one. No new features there.
+7. Evidence is labelled; emulator results are never called camera results.
+
+## Workstreams
+
+- **W1 – OMKit foundation and feature modules** (Claude sessions): phases 1–6 and 8.
+- **W2 – Shelf UI** (Codex, `ui/colour-profile-shelf`): portable controller, layouts, editors and preview now; moves to
+  OMKit in phase 7. Until then it follows [the note for Codex](CODEX-SHELF-ON-OMKIT.md).
+- **W3 – Legacy line** (frozen): camera-driven fixes only.
+
+W1 and W2 meet at phase 6 (the UI services) and phase 7 (the shelf as an OMKit module). The settings decision feeds
+both.
+
+## Phases
+
+| Phase | Work | Depends on | Exit evidence | Size |
+|---|---|---|---|---|
+| 0 | Owner decides A or B; owner decides whether to contact OMKit | — | written decision in this file | — |
+| 1 | **Foundation.** `omkit/` in main: pin, patch queue, module folder, one build script, OM-Emu runner, host tests, all reached from `check.py` | — | `check.py` runs the OMKit build, host tests and emu cases; reproducible hashes | small |
+| 2 | **First module on the camera.** OMKit's update file + CADPMTO (Picture Mode 30 s); stock profiles, CREATPRF if wanted | 1 | owner camera result | small |
+| 3 | **Looks.** LookLab output as OMKit profile values or `.ISP` data; a Caduceus looks module | 0, 1 | emu; then camera | medium |
+| 4 | **Colour engine.** Hue / Lightness / split toning / Black-White: test whether OMKit's ISPB sector records express them (emu first); otherwise ISP-builder events in OMKit's driver | 0, 1 | static, emu, camera | large |
+| 5 | **White balance per profile.** A setting-commit event and a setting write service | 0, 1 | emu, camera | medium |
+| 6 | **UI services for the shelf.** From Codex's needs list: Picture Mode input event, display ownership, drawing surface, profile-bank access, apply | 1, Codex's list | host, emu | medium |
+| 7 | **Shelf on OMKit.** The shelf's portable C as an OMKit module; `camera.inc` replaced by an adapter on OMKit's API; GPU editors on OMKit's `editor.c` | 6 | emu, then camera | medium–large |
+| 8 | **Virtual settings research.** ND32 / 64, Sharpness −5..+2 without flashed schema; drop if not feasible | 0 | static, emu | uncertain |
+| 9 | **Retirement and release.** Migration for profiles users stored under the legacy line; return-to-stock check; retire `loader.s`, card format 2 and base-id tooling (keep research notes); first OMKit-based alpha (owner approval) | 2–7 | camera; owner approval | small–medium |
+
+Sizes are estimates from code size: small = one or two sessions; medium = several sessions and a camera round;
+large = several camera rounds.
+
+## Merging
+
+- W1 merges to main phase by phase. Each phase is a reviewable PR with its tests.
+- W2 can merge to main at any checkpoint that follows the Codex note's rules (no new hooks, flashed data or
+  state-block layout on the legacy loader). Phase 7 is where its camera adapter is rewritten.
+- `HANDOVER.md` carries the current phase of each workstream.

@@ -313,10 +313,6 @@ fl_crc_skip:
  * (16) name-cell base, (20) scratch. d0 = 1 when a film was written. */
 .global fl_delete
 fl_delete:
- mov -1,d0                       /* INFO entry or, with GPU explicitly off, legacy step */
-.global fl_select
-fl_select:
- mov d0,(24,sp)                  /* nonnegative only from the modal OK event */
  call st_ptr,[],8
  cmp 0,a0
  beq fl_d_no
@@ -353,38 +349,6 @@ fl_select:
  add d0,d0
  movhu (d0,a0),d2
  mov d2,(16,sp)
- mov (24,sp),d0
- cmp 0,d0
- bge fl_target
- mov (gpu_sh_u),d1
- cmp 0x31555047,d1
- bne fl_legacy
- mov (gpu_sh_u+4),d1
- add -13,d1
- cmp 2,d1
- bcc fl_d_no                     /* only open when the mode strip has its GPU surface */
- mov a2,d0
- mov d3,d1
- add -12,sp
- call _cam_begin,[],0
- add 12,sp
- cmp 0,d0
- beq fl_d_no
- bra fl_refresh
-fl_target:
- mov a2,d0
- mov d3,d1
- add -12,sp
- call _cam_can_apply,[],0
- add 12,sp
- cmp 0,d0
- beq fl_d_no
- mov (24,sp),d0
- movbu (FL_N,a2),d1
- cmp d1,d0
- bcc fl_d_no
- bra fl_d_idx
-fl_legacy:
  mov d2,d0
  mov 1,d1
  call active_read,[d2],8
@@ -547,32 +511,21 @@ fl_d_nw:
  call active_write,[d2],8
  clr d0
  movbu d0,(FL_BUSY,a2)
- mov a2,d0
- add -12,sp
- call _cam_applied,[],0
- add 12,sp
  /* Show it now: mark the title for repainting (pg_title, below), then run
   * the screen's own panel update, as the screen does after a press that
   * changed a value (stock 0x60ec8ea9). It re-reads the values, invalidates
   * what changed and lets the page lay itself out again. */
  mov 1,d0
  movbu d0,(FL_DIRTY,a2)
-fl_refresh:
- call fl_repaint,[],4
- bra fl_d_done
-.global fl_repaint
-fl_repaint:
  mov (scr_obj),a0
  cmp 0,a0
- beq fl_repaint_done
+ beq fl_d_done
  mov (4,a0),a0
  cmp 0,a0
- beq fl_repaint_done
+ beq fl_d_done
  mov (a0),a1
  mov (a1),a1
  calls (a1)
-fl_repaint_done:
- ret [],4
 fl_d_done:
  mov 1,d0
  ret [d2,d3,a2,a3],44

@@ -5,6 +5,8 @@
 - [Current handover](../HANDOVER.md)
 - [Shared agent rules](../AGENTS.md)
 - [Project roadmap](../ROADMAP.md)
+- [OMKit conversion roadmap: decisions, rules, phases (2026-12-05)](OMKIT-CONVERSION-ROADMAP.md)
+- [Note for Codex: the colour-profile shelf and the move to OMKit](CODEX-SHELF-ON-OMKIT.md)
 - [Changelog](../CHANGELOG.md)
 - [v0.2.0 plan: space, features, tooling](V0.2.0-PLAN.md)
 - [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)
@@ -15,6 +17,7 @@
 - [Alpha12 release notes and camera findings](../releases/v0.1.0-alpha12/README.md)
 - [Card-only loader (OMKit style): feasibility, design, owner decisions and the Phase 2 implementation (2026-12-03; v0.4.0-dev1, emulator only)](../research/OM5II-CARD-ONLY-LOADER-2026-12-03.md)
 - [Card-only loader camera diagnosis: the 14 ms lock, the evidence and the fix design (2026-12-03)](../research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md)
+- [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
 ## Cross-body research
 

@@ -18,7 +18,7 @@ ST_AXIS = 0
 ST_EDITOR = 4
 ST_RESET = 8
 ST_BUSY = 12
-ST_SIZE = 1840                  /* shelf state at 1564; 1544 before the colour mix (ST_MIX); 1024 before the Shading descriptors' nodes, 1040 before CP grain's, 1136 with the Blacks/Whites/Split tone rows, 1528 before gs_hook's table */
+ST_SIZE = 1564                  /* the heap block P; 1544 before the colour mix (ST_MIX); 1024 before the Shading descriptors' nodes, 1040 before CP grain's, 1136 with the Blacks/Whites/Split tone rows, 1528 before gs_hook's table */
 /* v0.2.0-dev fields of P (after the 23 descriptor nodes at P+988..1171): */
 BW_B = 1172                     /* s16 Blacks of the active Color Profile, curve units */
 BW_W = 1174                     /* s16 Whites: positive lowers the white end */
@@ -1762,7 +1762,6 @@ ui_act_out:
 
 /* After fl_delete stepped a film: the screen's container is (scr_obj)+0.
  * call ui_film_activity,[d2,d3,a2,a3],24 */
-.global ui_film_activity
 ui_film_activity:
  mov (scr_obj),a0
  cmp 0,a0
