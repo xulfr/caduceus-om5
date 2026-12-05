@@ -34,10 +34,10 @@ function type(x,y,size,width,font,center,c,label){
   ctx.textAlign=center?'center':'left';ctx.fillStyle=rgb(c);ctx.fillText(label,x,y,width);
 }
 const env={
-  shelf_box:box,
-  shelf_fade(x,y,w,h,a,b){const g=ctx.createLinearGradient(x,y,x+w,y);g.addColorStop(0,rgb(a));g.addColorStop(1,rgb(b));ctx.fillStyle=g;ctx.fillRect(x,y,w,h)},
-  shelf_oval(x,y,w,h,c){ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,2*Math.PI);ctx.fillStyle=rgb(c);ctx.fill()},
-  shelf_type(x,y,size,width,font,center,c,p){type(x,y,size,width,font,center,c,string(p))}
+  shelf_box:(_, ...args)=>box(...args),
+  shelf_fade(_,x,y,w,h,a,b){const g=ctx.createLinearGradient(x,y,x+w,y);g.addColorStop(0,rgb(a));g.addColorStop(1,rgb(b));ctx.fillStyle=g;ctx.fillRect(x,y,w,h)},
+  shelf_oval(_,x,y,w,h,c){ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,2*Math.PI);ctx.fillStyle=rgb(c);ctx.fill()},
+  shelf_type(_,x,y,size,width,font,center,c,p){type(x,y,size,width,font,center,c,string(p))}
 };
 const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
 camera=(await WebAssembly.instantiate(bytes,{env})).instance.exports;

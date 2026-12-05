@@ -621,25 +621,8 @@ static void draw_wb(pen *p, u32 vals)
     label(p, s_a, p->cx + 98 * Q, p->cy - 3 * S_LETTER);
 }
 
-/* ---- The film roll on the Picture Mode row (v0.3.0-dev13) ----
- * A Color Profile slot's look as a 35 mm cassette: the cassette upright on the left in the look's colour with its
- * number on a dark badge, the film pulled out of its lip to the right with the look's name printed on it, and under
- * the film "[INFO] Next look": INFO steps the slot to the next look (hsl.s container_info). A slot with no look yet:
- * a grey cassette, "No look" and "[INFO] Load look". The layout is in pixels of the 256 x 256 surface, y down from
- * its top left (RX / RY turn them into quarter pixels, y up); the camera puts the surface at about x 420..676,
- * y 112..368 of the screen (v0.3.0-dev3), so everything stays above y 196 (screen 308), clear of OM's
- * "Reset OK Hold" hint at the bottom right, and the name in the title under it stays OM's. Text: roll_font.h. */
+/* Panel typography and fixed-point geometry, shared by the shelf and editors. */
 #include "roll_font.h"
-
-#define R_LOOKS 10
-static const u32 roll_tab[R_LOOKS] = {      /* cassette colours by look number, as film boxes */
-    0xe5b52affu, 0xd2492affu, 0x2f8f5bffu, 0x2f6fb5ffu, 0x8d4fa8ffu,
-    0xc8a165ffu, 0x1f9aa0ffu, 0xe07b26ffu, 0xb8b8b0ffu, 0x34343affu,
-};
-static const u8 r_next[] = "Next look";
-static const u8 r_load[] = "Load look";
-static const u8 r_none[] = "No look";
-static const u8 r_info[] = "INFO";
 
 typedef struct {
     s32 ox, oy;                             /* the surface's top left, quarter pixels (y up) */
@@ -714,136 +697,8 @@ static void text(pen *p, const u8 *t, u32 n, s32 x, s32 y, s32 s, s32 maxw, u32 
     }
 }
 
-static u32 slen(const u8 *t, u32 max)       /* a string's length up to its 0, at most max */
-{
-    u32 n = 0;
-
-    while (n < max && t[n])
-        n++;
-    return n;
-}
-
-static u32 light(u32 rgba, u32 k)           /* toward white by k / 256 */
-{
-    return to_white(rgba, 256 - k);
-}
-
 /* Scales: a cap height of h pixels is h * Q * 256 / RF_CAP (constants, worked out by the compiler) */
 #define CAP(h) ((s32)((h) * Q * 256 / RF_CAP))
-
-static void draw_roll(pen *p, u32 vals[3], u32 cur)
-{
-    const volatile u32 *tab = (const volatile u32 *)((u32)roll_tab + UNCACHED);
-    const volatile u8 *next = (const volatile u8 *)((u32)r_next + UNCACHED);
-    const volatile u8 *load = (const volatile u8 *)((u32)r_load + UNCACHED);
-    const volatile u8 *none = (const volatile u8 *)((u32)r_none + UNCACHED);
-    const volatile u8 *info = (const volatile u8 *)((u32)r_info + UNCACHED);
-    roll r;
-    u8 name[12], num[3], hint[10];
-    u32 idx = cur & 0xff, i, n, body, ink, have = idx < 255;
-    s32 x;
-
-    r.ox = p->cx - 128 * Q;
-    r.oy = p->cy + 128 * Q;
-    for (i = 0; i < 12; i++)
-        name[i] = (u8)(vals[i / 4] >> (8 * (i % 4)));
-    n = slen(name, 12);
-    if (!have || !n) {                      /* no look, or a look without a name */
-        for (i = 0; i < 8; i++)
-            name[i] = none[i];
-        n = slen(name, 8);
-    }
-    for (i = 0; i < 10; i++)
-        hint[i] = have ? next[i] : load[i];
-    body = 0x6a6a6affu;
-    if (have) {
-        for (i = idx; i >= R_LOOKS; i -= R_LOOKS)
-            ;
-        body = tab[i];
-    }
-    ink = ((body >> 24) * 3 + ((body >> 16) & 0xff) * 6 + ((body >> 8) & 0xff)) > 1300 ? 0x141210ffu : 0xf2eee4ffu;
-
-    /* the film: base, the leader's cut end, sprocket holes, the name */
-    put(p, RX(&r, 98), RY(&r, 62));
-    put(p, RX(&r, 236), RY(&r, 62));
-    put(p, RX(&r, 248), RY(&r, 74));
-    put(p, RX(&r, 248), RY(&r, 112));
-    put(p, RX(&r, 230), RY(&r, 120));
-    put(p, RX(&r, 230), RY(&r, 158));
-    put(p, RX(&r, 98), RY(&r, 158));
-    end_sub(p);
-    fill(p, 0x4a3826ffu);
-    rrect(p, &r, 98, 62, 236, 64);          /* a lighter edge along the top */
-    fill(p, 0x6c5638ffu);
-    for (x = 104; x + 6 <= 226; x += 12) {
-        rrect(p, &r, x, 67, x + 6, 74);
-        rrect(p, &r, x, 146, x + 6, 153);
-    }
-    fill(p, 0x0b0b0bffu);
-    text(p, name, n, RX(&r, 164), RY(&r, 120), CAP(20), 124 * Q, 1, 0xf6e9c8ffu);
-
-    /* the cassette: the lip the film leaves by, the caps, the spool's end, the body with its shading */
-    rrect(p, &r, 90, 54, 100, 166);
-    fill(p, 0x1a1a1affu);
-    rrect(p, &r, 50, 22, 68, 36);
-    fill(p, 0x9a9a9affu);
-    rpill(p, &r, 18, 33, 98, 47, 4);
-    rpill(p, &r, 18, 173, 98, 187, 4);
-    fill(p, 0x3c3c3cffu);
-    rrect(p, &r, 22, 36, 94, 38);
-    rrect(p, &r, 22, 176, 94, 178);
-    fill(p, 0x5c5c5cffu);
-    rrect(p, &r, 24, 47, 92, 173);
-    fill(p, body);
-    rrect(p, &r, 24, 47, 32, 173);
-    fill(p, dim(body, 170));
-    rrect(p, &r, 78, 47, 84, 173);
-    fill(p, light(body, 70));
-
-    /* the badge: the look's number (1..), or "-" */
-    rpill(p, &r, 36, 88, 80, 132, 13);     /* an octagon */
-    fill(p, 0x141210ffu);
-    if (have) {
-        idx++;
-        n = 0;
-        if (idx >= 100)
-            idx = 99;
-        if (idx >= 10) {
-            for (i = 0; idx >= 10; idx -= 10)
-                i++;
-            num[n++] = (u8)('0' + i);
-        }
-        num[n++] = (u8)('0' + idx);
-    } else {
-        num[0] = '-';
-        n = 1;
-    }
-    text(p, num, n, RX(&r, 58), RY(&r, 120), CAP(20), 38 * Q, 1,
-         !have ? 0xb0b0b0ffu : ink == 0x141210ffu ? body : 0xdcdad2ffu);   /* a dark cassette: a light number */
-    if (have) {                             /* "of N" under the badge, in the body's ink */
-        idx = (cur >> 8) & 0xff;
-        num[0] = 'o';
-        num[1] = 'f';
-        n = 2;
-        text(p, num, n, RX(&r, 47), RY(&r, 154), CAP(9), 20 * Q, 1, ink);
-        n = 0;
-        if (idx >= 10) {
-            for (i = 0; idx >= 10; idx -= 10)
-                i++;
-            num[n++] = (u8)('0' + i);
-        }
-        num[n++] = (u8)('0' + idx);
-        text(p, num, n, RX(&r, 68), RY(&r, 154), CAP(9), 20 * Q, 1, ink);
-    }
-
-    /* the hint under the film: OM's key style, a light box with dark "INFO", then the action */
-    rpill(p, &r, 104, 172, 146, 192, 4);
-    fill(p, 0xf0f0f0ffu);
-    for (i = 0; i < 4; i++)
-        name[i] = info[i];
-    text(p, name, 4, RX(&r, 125), RY(&r, 187), CAP(11), 38 * Q, 1, 0x101010ffu);
-    text(p, hint, slen(hint, 10), RX(&r, 152), RY(&r, 188), CAP(13), 90 * Q, 0, 0xf4f4f4ffu);
-}
 
 /* Probe g1's calibration marks, for a photo of the camera's screen: the surface's edge (2 px, white), a cross at its
  * centre and a 12 x 12 square in each corner - top left red, top right green, bottom left blue, bottom right yellow -
@@ -879,6 +734,18 @@ static void panel_label(pen *p, const roll *r, const char *literal, int x, int y
         n++;
     }
     text(p, buf, n, RX(r,x), RY(r,y), CAP(cap), 165*Q, 0, colour);
+}
+
+/* Quiet entry affordance on the stock strip; only INFO opens the shelf. */
+static void browse_hint(pen *p)
+{
+    roll r = {p->cx-128*Q,p->cy+128*Q};
+    rpill(p,&r,45,156,211,186,5);
+    fill(p,PANEL_BASE);
+    rpill(p,&r,50,160,90,182,3);
+    fill(p,PANEL_FOCUS);
+    panel_label(p,&r,"INFO",56,176,9,PANEL_SHADE);
+    panel_label(p,&r,"Browse looks",98,176,11,PANEL_TEXT);
 }
 
 static void panel_value(pen *p, const roll *r, int x, int y, int value)
@@ -963,6 +830,8 @@ static void editor(pen *p, u32 mode, const u32 vals[3], u32 cur, const u32 curve
     panel_label(p,&r,title,22,22,10,PANEL_TEXT);
 }
 
+#include "shelf/camera.inc"
+
 /* CPU 1, from gv_c3d (flash) at the Color Creator renderer's entry. 1: drawn and swapped; 0: the native code */
 u32 gw_draw(void)
 {
@@ -992,7 +861,7 @@ u32 gw_draw(void)
         if (e[SH_SEQ] == s)
             break;
     }
-    if (mode < 1 || mode > 14)              /* not ours (also Color Creator's own item): the native ring */
+    if (mode < 1 || mode > 16)              /* not ours (also Color Creator's own item): the native ring */
         return 0;
     w = *(volatile u32 *)SURFACE_W;
     h = *(volatile u32 *)SURFACE_H;
@@ -1033,8 +902,10 @@ u32 gw_draw(void)
     cb_vg_seti(VG_STROKE_CAP_STYLE, VG_CAP_BUTT);
     cb_vg_seti(VG_STROKE_JOIN_STYLE, VG_JOIN_ROUND);
     cb_vg_set_paint(p.paint, VG_FILL_PATH | VG_STROKE_PATH);
-    if (mode >= 13) {
-        draw_roll(&p, vals, cur);
+    if (mode >= 15) {
+        camera_panel(&p,cur,curve,vals);
+    } else if (mode >= 13) {
+        browse_hint(&p);
     } else if (mode >= 11) {
         /* blank: the cleared surface only */
     } else {

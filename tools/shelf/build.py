@@ -12,19 +12,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SRC = ROOT / 'firmware/om5ii/cardblock/c/shelf'
 BANK = ROOT / 'releases/v0.4.0-dev3/LOOKS.BIN'
-# Earth, amber, lacquer and petrol inks. Binding to the record keeps a jacket
-# stable across a reorder and gives different recipes with one name a chance
-# to use different inks.
-INKS = (0xa04b34, 0xae7734, 0x536f62, 0x8d544c, 0x536882, 0x6c617d, 0x92763c)
-
-
-# Art direction for the ten bundled jackets. Custom recipes get a stable ink.
-JACKETS = {'Ektar 100': 0xa43526, 'Portra 400': 0xa66e38, 'Portra 160': 0x937847,
-           'Gold 200': 0xcc8e2a, 'Kodachrome64': 0x96512d, 'CineStill800': 0x476a75,
-           'Velvia 50': 0x62694b, 'Provia 100F': 0x477765, 'Pro 400H': 0x607b69,
-           'Superia 400': 0x506944}
-
-
 def fixture(data):
     magic, size, crc, version, count = struct.unpack_from('<4sIIHH', data)
     if ((magic, version, size, crc) != (b'OM5F', 1, len(data), zlib.crc32(data[12:]))
@@ -39,10 +26,9 @@ def fixture(data):
             raise ValueError('Invalid name in fixture')
         values = ','.join(str(v) for v in record[:64])
         records.append('    {{' + values + '},' + json.dumps(name) + '}')
-        ink = JACKETS.get(name, INKS[zlib.crc32(record) % len(INKS)])
-        entries.append(f'    {{{json.dumps(name)}, 0x{ink:06x}}}')
+        entries.append(f'    {{{json.dumps(name)}, 0}}')
     body = 'static const struct shelf_record records[] = {\n' + ',\n'.join(records) + '\n};\n'
-    return body + 'static const struct shelf_look library[] = {\n' + ',\n'.join(entries) + '\n};\n'
+    return body + 'static struct shelf_look library[] = {\n' + ',\n'.join(entries) + '\n};\n'
 
 
 def main():

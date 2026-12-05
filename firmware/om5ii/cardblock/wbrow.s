@@ -80,6 +80,27 @@ wb_act:
  movbu (1,a0),d0
  cmp S_PM,d0
  bne wa_stock
+ mov (8,sp),d0
+ mov d2,d1
+ add -16,sp
+ mov a3,(12,sp)
+ call _cam_event,[],0
+ add 16,sp
+ cmp 0,d0
+ beq wa_normal
+ cmp 1,d0
+ beq wa_none
+ cmp 2,d0
+ beq wa_shelf_draw
+ add -16,d0
+ call fl_select,[d2,d3,a2,a3],44
+ bra wa_shelf_activity
+wa_shelf_draw:
+ call fl_repaint,[],4
+wa_shelf_activity:
+ call ui_film_activity,[d2,d3,a2,a3],24
+ bra wa_none
+wa_normal:
  mov (8,sp),a0
  clr d0                          /* Picture Mode runs: no grid editor of ours is open */
  movbu d0,(ST_WBPM,a0)
@@ -147,6 +168,15 @@ wa_stock:
  call st_ptr,[],8                /* again: OM's action may have used the slots; preserves d0 */
  cmp 0,a0
  beq wa_out
+ cmp 0,d0
+ beq wa_out
+ mov d0,(4,sp)
+ mov a0,d0
+ add -12,sp
+ call _cam_leave,[],0
+ add 12,sp
+ mov (4,sp),d0
+ call st_ptr,[],8
  movbu (ST_WBPM,a0),d1           /* the grid editor opened from Picture Mode goes back there */
  cmp 0,d1
  beq wa_out

@@ -552,6 +552,11 @@ gm_pub2:
  mov (SH_WANT,a2),d0
  add GM_ROLL,d0
  mov d0,(SH_MODE,a2)
+ mov a3,d0
+ mov a2,d1
+ add -12,sp
+ call _cam_publish,[],0
+ add 12,sp
  mov (SH_SEQ,a2),d0
  inc d0
  mov d0,(SH_SEQ,a2)
