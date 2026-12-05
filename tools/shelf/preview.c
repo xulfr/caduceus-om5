@@ -16,7 +16,13 @@ const char *active_name(void)
     return idx < 0 ? "None" : library[idx].name;
 }
 const char *selected_name(void) { return visit.open ? library[visit.cursor].name : ""; }
-void paint(void) { shelf_draw(&visit, library); }
+void paint(int compact)
+{
+    if (compact)
+        shelf_draw_panel(&visit, library);
+    else
+        shelf_draw(&visit, library);
+}
 
 void input(int key)
 {

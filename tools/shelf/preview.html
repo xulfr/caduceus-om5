@@ -17,6 +17,7 @@ button:focus-visible{outline:3px solid #efbe74;outline-offset:2px}button:disable
 </nav></main>
 <script type="module">
 const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const compact = new URLSearchParams(location.search).has('panel');
 const controls=[...document.querySelectorAll('button')];
 const status=document.getElementById('status');
 let camera;
@@ -49,7 +50,14 @@ function render(){
     b.disabled=screen===2?k!==3:screen===1?k===5:k===2||k===3||(k===5&&!supported)||(k===0&&mode===0)||(k===1&&mode===4);
   }
   if(screen===1){
-    camera.paint();status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active;
+    if(compact){
+      box(0,0,720,480,0,0x252925);
+      type(28,65,28,470,0,0,0xf1ebdd,modes[mode]);
+      ctx.save();ctx.translate(420,112);
+    }
+    camera.paint(compact?1:0);
+    if(compact)ctx.restore();
+    status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active;
     return;
   }
   box(0,0,720,480,0,0x181c19);

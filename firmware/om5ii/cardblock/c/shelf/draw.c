@@ -22,7 +22,7 @@ static void number(char out[3], int value)
     out[2] = 0;
 }
 
-/* A 136 x 188 mm-style drawing grid shared by all three sizes. Both the
+/* A 136 x 188 drawing grid shared by all three sizes. Both the
  * foil glints and the shadow on the paper jacket follow the cylinder. */
 static void cassette(int x, int y, int scale, const struct shelf_look *look, int index)
 {
@@ -32,6 +32,24 @@ static void cassette(int x, int y, int scale, const struct shelf_look *look, int
     unsigned int metal = mix(SILVER, INK, recess);
     char id[3];
     number(id, index + 1);
+    char wordmark[13];
+    int length = 0;
+    while (look->name[length])
+        length++;
+    int split = length;
+    while (split && look->name[split-1] >= '0' && look->name[split-1] <= '9')
+        split--;
+    const char *mark = id;
+    int prefix = length;
+    if (split && split < length) {
+        mark = look->name + split;
+        prefix = split;
+        while (prefix && look->name[prefix-1] == ' ')
+            prefix--;
+    }
+    for (int i = 0; i < prefix; i++)
+        wordmark[i] = look->name[i];
+    wordmark[prefix] = 0;
 #define S(v) (((v) * scale) / 100)
 #define BOX(a,b,w,h,r,c) shelf_box(x+S(a), y+S(b), S(w), S(h), S(r), c)
 #define OVAL(a,b,w,h,c) shelf_oval(x+S(a), y+S(b), S(w), S(h), c)
@@ -54,10 +72,12 @@ static void cassette(int x, int y, int scale, const struct shelf_look *look, int
     FADE(15,53,15,78,mix(cream,INK,29),cream);
     FADE(70,53,23,78,cream,mix(cream,INK,48));
     TYPE(53,44,8,66,SERIAL,cream,"CADUCEUS");
-    TYPE(52,111,53,67,TITLE,INK,id);
+    TYPE(53,76,15,70,LABEL,INK,wordmark);
+    TYPE(53,116,43,72,TITLE,INK,mark);
     for (int i=0; i<3; i++)
         BOX(15,133+i*5,78,3,0,mix(cream,jacket,i*25));
-    TYPE(53,163,10,67,LABEL,cream,look->name);
+    /* The bank position doubles as the small printed roll number. */
+    TYPE(52,159,9,64,SERIAL,cream,id);
     /* Rolled steel rims, recessed lid, and winding spindle. */
     OVAL(10,167,88,17,mix(metal,INK,52));
     BOX(10,168,88,8,1,mix(metal,INK,24));
@@ -131,4 +151,35 @@ void shelf_draw(const struct shelf *s, const struct shelf_look *looks)
     shelf_type(365,454,15,48,SERIAL,1,PAPER,"MENU");
     shelf_type(404,455,18,110,LABEL,0,PAPER,"Back");
     shelf_type(654,454,16,110,SERIAL,1,SILVER,position);
+}
+
+/* For the current Picture Mode surface, only y=0..195 are available above
+ * the native reset hint. The stock row already supplies the profile title. */
+void shelf_draw_panel(const struct shelf *s, const struct shelf_look *looks)
+{
+    if (!s->open)
+        return;
+    char slot[] = "COLOUR 1";
+    slot[7] += s->slot;
+    shelf_box(0,0,256,196,5,0x151a16);
+    shelf_type(9,17,12,116,SERIAL,0,AMBER,"CADUCEUS");
+    shelf_type(194,17,12,102,SERIAL,1,PAPER,slot);
+    int left = s->cursor ? s->cursor - 1 : s->count - 1;
+    int right = s->cursor + 1 == s->count ? 0 : s->cursor + 1;
+    if (s->count > 2)
+        cassette(27,65,31,&looks[left],left);
+    if (s->count > 1)
+        cassette(192,65,31,&looks[right],right);
+    cassette(96,27,52,&looks[s->cursor],s->cursor);
+    shelf_box(8,126,240,1,0,0x444a40);
+    shelf_type(128,149,22,235,TITLE,1,PAPER,looks[s->cursor].name);
+    if (s->applied == s->cursor)
+        shelf_type(128,166,12,236,LABEL,1,AMBER,"Applied to this profile");
+    else {
+        shelf_type(49,166,12,59,LABEL,0,SILVER,"Applied");
+        shelf_type(103,166,12,144,LABEL,0,PAPER,s->applied < 0 ? "None" : looks[s->applied].name);
+    }
+    shelf_type(12,189,12,84,LABEL,0,PAPER,"Dial  Browse");
+    shelf_type(101,189,12,75,LABEL,0,AMBER,"OK  Apply");
+    shelf_type(176,189,12,72,LABEL,0,PAPER,"MENU  Back");
 }

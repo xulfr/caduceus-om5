@@ -18,6 +18,13 @@ BANK = ROOT / 'releases/v0.4.0-dev3/LOOKS.BIN'
 INKS = (0xa04b34, 0xae7734, 0x536f62, 0x8d544c, 0x536882, 0x6c617d, 0x92763c)
 
 
+# Art direction for the ten bundled jackets. Custom recipes get a stable ink.
+JACKETS = {'Ektar 100': 0xa43526, 'Portra 400': 0xa66e38, 'Portra 160': 0x937847,
+           'Gold 200': 0xcc8e2a, 'Kodachrome64': 0x96512d, 'CineStill800': 0x476a75,
+           'Velvia 50': 0x62694b, 'Provia 100F': 0x477765, 'Pro 400H': 0x607b69,
+           'Superia 400': 0x506944}
+
+
 def fixture(data):
     magic, size, crc, version, count = struct.unpack_from('<4sIIHH', data)
     if ((magic, version, size, crc) != (b'OM5F', 1, len(data), zlib.crc32(data[12:]))
@@ -29,7 +36,7 @@ def fixture(data):
         name = record[64:76].split(b'\0')[0].decode('ascii')
         if not name or any(not 32 <= ord(c) < 127 or c == '@' for c in name):
             raise ValueError('Invalid name in fixture')
-        ink = INKS[zlib.crc32(record) % len(INKS)]
+        ink = JACKETS.get(name, INKS[zlib.crc32(record) % len(INKS)])
         entries.append(f'    {{{json.dumps(name)}, 0x{ink:06x}}}')
     return 'static const struct shelf_look library[] = {\n' + ',\n'.join(entries) + '\n};\n'
 
