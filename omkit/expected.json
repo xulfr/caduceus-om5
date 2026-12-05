@@ -9,36 +9,37 @@
     "0006-feat-profiles-Profile-change-event-and-white-balance.patch",
     "0007-feat-ui-Visits-over-a-screen-API-27.patch",
     "0008-feat-ui-A-module-s-drawing-on-the-picture-mode-strip.patch",
-    "0009-feat-profiles-Stills-sharpness-below-the-camera-s-ra.patch"
+    "0009-feat-profiles-Stills-sharpness-below-the-camera-s-ra.patch",
+    "0010-feat-ui-A-module-s-drawing-on-the-whole-screen-API-3.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "69ab2d1d39ce182c864d754d50ee8a6a4549e077b0d34492ad61ff410f6c91e2",
-      "size": 134656
+      "sha256": "2d95f78a93a2c697f030374d53dd12cf65e01e44d2f8b7156045e3d18d56e274",
+      "size": 135680
     },
     "CADCOLOR.OMM": {
-      "sha256": "b8ff5aff5b4091df9b6a7fc81dfcd4e56388ecb0fdff7d24a75dfe5889677dff",
-      "size": 31420
+      "sha256": "1e9bffa5f9b6c1c0401b0b9f54ae8a385ba9ce7f6719d301634da298cae1ea43",
+      "size": 32192
     },
     "CADDRAWT.OMM": {
-      "sha256": "8a269b7975bec8cdacb388e898b44772362792d4e0d7f25c470028c624ffa000",
+      "sha256": "d735c7b1f7adb0edabd4cd0365aa5b36535e6486f8b6cec9df055fef12c3a2e7",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "a29356963cca22c544e161f53b82f4ff90edeb250d1576f96667534dca9cdfb9",
+      "sha256": "4f58a8b8e0e1ee2f8f0ad9145bcdeb3816c5e03a71cf4a22baf1fce04cab3f0f",
       "size": 1224
     },
     "CADPMTO.OMM": {
-      "sha256": "9145183c6419d7124f913432ff9d564626cf72a2d1d2549a301725cb35817ea3",
+      "sha256": "51fa1f6b6016fad2c6ec980a79f520d048e182c9bb3ff84d1baddfd2a30ba9c8",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "04b9a0ab349f27c47a077a51f12e70e1df6a5c30a1e5f7258e8e008b7d953d7e",
+      "sha256": "77b89a227c8db24d127e449fcf9ddd79ed4b75caf83f8fa7139da56193ae21cf",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "d89ceead3102ea0a316c4f307d0cb832fcfe4c7b2bac2463921e86daa2e8d2ee",
+      "sha256": "4e1432685bd278384edc21ec4f394da6aae3682ab832107ce6ee49e907add765",
       "size": 71004
     }
   }
