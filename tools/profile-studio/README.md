@@ -1,5 +1,7 @@
 # Standalone picture profiles · OM-5 Mark II spike
 
+For installation, controls, card limits and rollback on the OM-5 Mark II, see the [CADCOLOR 0.5 camera trial](CAMERA-TRIAL.md).
+
 Open the repository root with `python -m http.server 8080`, then visit `http://localhost:8080/tools/profile-studio/`. Run the model tests with `node --test tools/profile-studio/model.test.mjs`.
 
 **Try a round trip.** Choose Picture Mode → Choose profile. Highlight Natural and choose **Use as base**. Name the draft, change the red sector's saturation and the white balance, and save. The new recipe is highlighted. OK selects it and returns to shooting. Reopen Picture Mode to edit, revert, save as new, favourite or export it. The active recipe is an in-memory snapshot. Saving an edit to its source leaves the shot as it was until the new revision is selected. Left/right or up/down browses the list; Enter selects, Escape backs out and the visible half-press control returns to shooting.
