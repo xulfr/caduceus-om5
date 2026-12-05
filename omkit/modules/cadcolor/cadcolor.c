@@ -664,6 +664,14 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     if(studio_on && archive_job==1){
         if(d->key==OMK_KEY_OTHER)return 0;
+        if(d->key==OMK_KEY_MENU){
+            tail=OMK_KEY_MENU;
+            view.open=0;
+            api->visit_end(self,visit);
+            visit=0;
+            d->leave=0;
+            return 1;
+        }
         style.message="Saving to card";shelf_draw();d->leave=0;return 1;
     }
     if(studio_on && style.page!=ST_LIBRARY){
@@ -781,23 +789,26 @@ static void load_looks(void)
     looks = api->alloc(self, (LOOK_MAX+STUDIO_COPIES) * sizeof(look_t));
     if (!buf || !looks)
         return;
-    f = api->file_open(self,"STUDIO.BIN","r");
-    studio_on=f!=0;
-    if(!f)f=api->file_open(self,"LOOKS.BIN","r");
-    if (!f) {
-        api->free(self, buf);
-        return;
-    }
-    len = api->file_read(f, buf, LOOK_FILE_MAX + 1);
-    api->file_close(f);
-    nlooks = looks_parse(buf, len, looks);
-    u32 bank_id=looks_crc32(buf,len);
-    api->free(self, buf);
-    if (nlooks < 0) {
-        api->log(self, OMK_LOG_WARN, "LOOKS.BIN: not a valid OM5F version 1 file (%u bytes), no looks", len);
+    const char *const banks[] = {"STUDIO.BIN", "LOOKS.BIN"};
+    u32 bank_id = 0;
+    for (unsigned candidate = 0; candidate < 2; candidate++) {
+        f = api->file_open(self, banks[candidate], "r");
+        if (!f)
+            continue;
+        len = api->file_read(f, buf, LOOK_FILE_MAX + 1);
+        api->file_close(f);
+        nlooks = looks_parse(buf, len, looks);
+        if (nlooks > 0) {
+            studio_on = candidate == 0;
+            bank_id = looks_crc32(buf, len);
+            break;
+        }
+        api->log(self, OMK_LOG_WARN, "%s: invalid OM5F file (%u bytes)", banks[candidate], len);
         nlooks = 0;
-        return;
     }
+    api->free(self, buf);
+    if (!nlooks)
+        return;
     imported=nlooks;
     if(studio_on){archive_writable=studio_read(api,self,bank_id,&library);sync_copies();}
     store = studio_on ? 0 : api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));

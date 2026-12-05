@@ -11,7 +11,7 @@ function replayFrame(ctx,module){
     const segments=word(record+12), points=word(record+14), start=record+16;
     let cursor=start+((segments+3)&~3);
     const next=()=>{
-      const x=list.getInt16(cursor,true)/4,y=256-list.getInt16(cursor+2,true)/4;
+      const x=list.getInt16(cursor,true)/4,y=word(6)-list.getInt16(cursor+2,true)/4;
       cursor+=4;
       return [x,y];
     };
