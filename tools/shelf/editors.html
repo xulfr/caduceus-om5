@@ -9,28 +9,10 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px
 <main><header><h1>Profile editors</h1><a href="./">Look shelf</a></header><section aria-label="Editor previews"></section></main>
 <script type="module">
 let gpu,ctx;
-const decoder=new TextDecoder();
-function path(seg,xy,n,rgba,bits){
- const ops=new Uint8Array(gpu.memory.buffer,seg,n), points=new Int16Array(gpu.memory.buffer,xy);
- const ink='#'+(rgba>>>0).toString(16).padStart(8,'0');
- ctx.beginPath();
- for(let i=0,k=0;i<n;i++){
-   if(ops[i]===0){ctx.closePath();continue}
-   const x=points[k++]/4, y=256-points[k++]/4;
-   if(ops[i]===2)ctx.moveTo(x,y);else ctx.lineTo(x,y);
- }
- if(!bits){ctx.fillStyle=ink;ctx.fill();return}
- ctx.lineWidth=bits/4;ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.stroke();
-}
-function text(x,y,size,rgba,p){
- const data=new Uint8Array(gpu.memory.buffer);
- const label=decoder.decode(data.subarray(p,data.indexOf(0,p)));
- ctx.font='600 '+Math.round(size*1.35)+'px system-ui,sans-serif';
- ctx.fillStyle='#'+(rgba>>>0).toString(16).padStart(8,'0');
- ctx.fillText(label,x,y);
-}
+
+@@EDITOR_CANVAS@@
 const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
-gpu=(await WebAssembly.instantiate(bytes,{env:{path,text}})).instance.exports;
+gpu=(await WebAssembly.instantiate(bytes,{env:editorCanvas(()=>ctx,()=>gpu.memory)})).instance.exports;
 const examples=[
  ['Colour wheel','Red saturation',-5,5,2],['Tone curve','Midtones',-7,7,3],
  ['RGB curve','Green midtones',-7,7,-4],['Colour mix','Green strength',-7,7,2],

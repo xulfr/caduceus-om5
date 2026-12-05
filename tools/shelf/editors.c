@@ -52,3 +52,50 @@ void editor_preview(int example,int value)
     }
     editor_draw(&canvas,&s);
 }
+
+/* Preview controls address logical fields in this array. The first 47 use
+ * OM5F's documented fields; the remaining controls are local draft values. */
+static signed char settings[80];
+
+signed char *editor_settings(void) { return settings; }
+
+void render_profile(int kind, int axis, int selected, int reset)
+{
+    const struct editor_canvas canvas = {0,path,text};
+    struct editor_scene scene = {.kind=kind, .axis=axis, .selected=selected, .reset=reset};
+    if (kind == EDIT_WHEEL) {
+        int start = axis == 0 ? 24 : axis == 1 ? 0 : 12;
+        for (int i=0; i<12; i++) scene.wheel[i] = settings[start+i];
+    } else if (kind == EDIT_CURVE) {
+        if (selected < 0 || selected > 3) return;
+        const signed char *band = settings + (selected ? 47+3*(selected-1) : 44);
+        /* Piecewise response for display only. All three bands contribute. */
+        int black = selected ? 0 : 4*settings[71];
+        int white = selected ? 192 : 192+4*settings[72];
+        int anchor[] = {black, 48+4*band[0], 96+4*band[1], 144+4*band[2], white};
+        for (int i=0; i<48; i++) {
+            int n = i/12, t = i%12;
+            int y = (anchor[n]*(12-t)+anchor[n+1]*t)/12;
+            scene.curve[i] = y<0 ? 0 : y>192 ? 192 : y;
+        }
+        scene.curve[48] = white>192 ? 192 : white;
+    } else if (kind == EDIT_MIX) {
+        for (int i=0; i<3; i++) {
+            scene.mix_hue[i] = settings[56+i];
+            scene.mix_strength[i] = settings[59+i];
+        }
+    } else if (kind == EDIT_SPLIT) {
+        for (int i=0; i<2; i++) {
+            scene.tint_hue[i] = settings[62+i];
+            scene.tint_strength[i] = settings[64+i];
+        }
+        scene.selected = scene.tint_hue[axis == EDIT_HIGHLIGHTS];
+        scene.balance = settings[66];
+    } else if (kind == EDIT_WB) {
+        scene.ab = settings[37];
+        scene.gm = settings[38];
+    } else if (kind >= EDIT_SHADING && kind <= EDIT_CONTRAST) {
+        scene.value = settings[43-(kind-EDIT_SHADING)];
+    } else return;
+    editor_draw(&canvas,&scene);
+}

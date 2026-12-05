@@ -42,8 +42,10 @@ def main():
         (folder / 'fixture.h').write_text(fixture(BANK.read_bytes()))
         binary = folder / 'shelf.wasm'
         exports = ('paint', 'input', 'active_name', 'selected_name', 'picture_mode', 'screen',
-                   'visit_token', 'leave', 'fail_next_apply', 'apply_failed')
-        sources = [HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c']
+                   'visit_token', 'leave', 'fail_next_apply', 'apply_failed', 'recipe',
+                   'mark_modified', 'editor_settings', 'render_profile')
+        sources = [HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c',
+                   HERE / 'editors.c', SRC / 'editor.c']
         includes = ['-include', HERE / 'imports.h']
         template = 'preview.html'
         if args.editors:
@@ -57,7 +59,9 @@ def main():
                         *[f'-Wl,--export={e}' for e in exports], '-I', SRC, '-I', folder,
                         *sources, '-o', binary], check=True)
         wasm = base64.b64encode(binary.read_bytes()).decode('ascii')
-    args.output.write_text((HERE / template).read_text().replace('@@WASM@@', wasm))
+    args.output.write_text((HERE / template).read_text().replace('@@WASM@@', wasm)
+                           .replace('@@EDITOR_CANVAS@@', (HERE / 'editor-canvas.js').read_text())
+                           .replace('@@PROFILE_EDITOR@@', (HERE / 'profile-editor.js').read_text()))
 
 
 if __name__ == '__main__':

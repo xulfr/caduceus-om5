@@ -90,7 +90,8 @@ editable instrument examples. The editor renderer consumes typed values and emit
 adapter experiment is preserved at `6843c81`; the current UI work does not change the legacy camera build.
 The preview now exercises a synchronous acquire/apply/release adapter. A rejected write keeps the shelf open for retry.
 A visit token guards delayed input and drawing after release. The host test covers retry, revocation, stale events,
-MENU and shutter exit. OMKit module integration and hardware validation remain open.
+MENU and shutter exit. The main browser preview now opens slot-specific colour and monochrome editors from Picture Mode.
+The preview guide lists editable controls, OM5F mappings and provisional monochrome behaviour. OMKit module integration and hardware validation remain open.
 
 ## Direction: Caduceus on OMKit (owner, 2026-12-05)
 

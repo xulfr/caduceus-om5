@@ -573,7 +573,7 @@ static void scalar_panel(pen *p, const roll *r, enum editor_kind kind, int live,
     value_at(p,r,217,182,limit,8,PANEL_TEXT);
     rrect(p,r,15,190,241,191);
     fill(p,PANEL_RIM);
-    panel_label(p,r,"Hold OK to reset",17,210,9,PANEL_TEXT);
+    panel_label(p,r,"Reset value",17,210,9,PANEL_TEXT);
     panel_value(p,r,215,210,reset);
 }
 

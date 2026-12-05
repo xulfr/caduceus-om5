@@ -8,6 +8,7 @@ static struct shelf_session session;
 static struct shelf_snapshot assigned[3];
 static int mode = 1; /* Natural, Colour 1–3, Art */
 static int shooting;
+static int modified[6];
 
 static int held, reject_next;
 enum { FIXTURE_BANK = 1 };
@@ -30,6 +31,7 @@ static int apply(void *ctx, unsigned target, unsigned bank, int index)
         reject_next = 0;
         return 0;
     }
+    modified[target] = 0;
     shelf_capture(&assigned[target], &records[index]);
     return 1;
 }
@@ -44,8 +46,18 @@ int apply_failed(void) { return session.view.open && session.view.apply_failed; 
 
 int screen(void) { return shooting ? 2 : session.view.open; }
 int picture_mode(void) { return mode; }
+const unsigned char *recipe(void)
+{
+    return mode >= 1 && mode <= 3 && assigned[mode-1].valid
+        ? assigned[mode-1].record.recipe : 0;
+}
+void mark_modified(int changed)
+{
+    if (mode >= 1 && mode <= 6) modified[mode-1] = changed;
+}
 const char *active_name(void)
 {
+    if (mode >= 1 && mode <= 6 && modified[mode-1]) return "Custom";
     if (mode < 1 || mode > 3 || !assigned[mode-1].valid)
         return "None";
     return assigned[mode-1].record.name;
@@ -71,10 +83,10 @@ void input(unsigned token, int key)
     } else if (key == 5 && mode >= 1 && mode <= 3) {
         int count = sizeof(library)/sizeof(library[0]);
         for (int i=0;i<count;i++) library[i].colour = shelf_jacket(library[i].name);
-        shelf_enter(&session, &services, mode-1, FIXTURE_BANK, mode-1, count, shelf_find(&assigned[mode-1], records, count));
+        shelf_enter(&session, &services, mode-1, FIXTURE_BANK, mode-1, count, modified[mode-1] ? -1 : shelf_find(&assigned[mode-1], records, count));
     } else if (key == SHELF_PREVIOUS && mode > 0) {
         mode--;
-    } else if (key == SHELF_NEXT && mode < 4) {
+    } else if (key == SHELF_NEXT && mode < 7) {
         mode++;
     } else if (key == SHELF_SHUTTER) {
         shooting = 1;
