@@ -253,6 +253,9 @@ static void mono_flow(void){
     CHECK(mono_read(api,NULL,&disk) && disk.count==1 && disk.copies[0].v[MC_GRAIN]==3 && disk.copies[0].v[MC_TONING]==1);
     /* Favourite and apply the copy, then delete it: favourite gone, the profile keeps its settings */
     press(OMK_KEY_UP,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_lib.stars==1u<<MONO_PRESETS);
+    CHECK(sizeof(struct mono_archive)==204 && files[3].len==204 && files[4].len==204);  /* the web's layout */
+    capture("MONOA.DAT",files[3].data,files[3].len);
+    capture("MONOB.DAT",files[4].data,files[4].len);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);

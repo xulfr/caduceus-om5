@@ -1,6 +1,6 @@
 // CADCOLOR 0.5 archive v1. The little-endian C layout is fixed for E148.
 // 5 u32s, 8 x (58-byte look_t + 40 editor bytes), then a u32 CRC.
-import {defaults,natural,validate} from './model.mjs';
+import {defaults,natural,monochrome,validate} from './model.mjs';
 import {crc32} from './camera-bank.mjs';
 export const archiveSize=808;
 function decodeSlot({name,bytes}){
@@ -80,5 +80,67 @@ export function makeCameraCopies(recipes,bank){
     bytes.set([...a.hue,...a.light,...a.mix,...tints,a.balance,a.blacks,a.whites,a.sharpness],p+58);
   });
   word(804,crc32(bytes.subarray(0,804)));
+  return bytes;
+}
+
+// CADCOLOR mono archive v1 (MONOA.DAT / MONOB.DAT): 4 u32s (version, generation, favourites, count),
+// 8 x (13-byte name + 10 signed values), then a u32 CRC. Values in the camera editor's row order.
+export const monoSize=204;
+const monoKeys=['filter','filterLevel','toning','filmGrain','contrast','sharpness','shading','highlights','midtones','shadows'];
+const monoLo=[0,0,0,0,-2,-2,-5,-7,-7,-7], monoHi=[8,3,4,3,2,2,5,7,7,7];
+export const monoPresets=['Neutral','Red Filter','Yellow Sky','Sepia Print','Grain Std','Hard Mono'];
+function decodeMono({name,bytes}){
+  if(bytes.length!==monoSize)throw Error('incomplete file');
+  const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),word=p=>d.getUint32(p,true);
+  if(word(0)!==1)throw Error('unknown archive version');
+  const generation=word(4),count=word(12);
+  if(!generation || (generation%2)!==Number(name==='MONOB.DAT') || count>8)throw Error('invalid archive header');
+  if(crc32(bytes.subarray(0,200))!==word(200))throw Error('checksum mismatch');
+  const recipes=[];
+  for(let i=0;i<count;i++){
+    const p=16+23*i,raw=bytes.subarray(p,p+13),end=raw.indexOf(0);
+    if(end<1)throw Error('invalid recipe name');
+    const name=String.fromCharCode(...raw.subarray(0,end));
+    if(!/^[ -~]+$/.test(name)||name.includes('@'))throw Error('invalid recipe name');
+    const v=monoKeys.map((_,j)=>d.getInt8(p+13+j));
+    if(v.some((x,j)=>x<monoLo[j]||x>monoHi[j]))throw Error('setting out of range');
+    const adjustments={...defaults(monochrome),...Object.fromEntries(monoKeys.map((k,j)=>[k,v[j]]))};
+    const id='recipe/mono-'+crc32(bytes.subarray(p,p+23)).toString(16)+'-'+i;
+    recipes.push(validate({id,name,version:1,base:monochrome,adjustments}));
+  }
+  return {generation,recipes};
+}
+export function recoverMonoCopies(files){
+  if(!files.length || files.length>2)throw Error('Select MONOA.DAT, MONOB.DAT or both from one card.');
+  const valid=[],warnings=[],seen=new Set();
+  for(const file of files){
+    const name=file.name.toUpperCase();
+    if(!/^MONO[AB]\.DAT$/.test(name)||seen.has(name))throw Error('Select each archive slot once from one card.');
+    seen.add(name);
+    try{valid.push(decodeMono({...file,name}))}catch(e){warnings.push(name+' — '+e.message)}
+  }
+  if(!valid.length)throw Error(warnings.join('. '));
+  valid.sort((a,b)=>b.generation-a.generation);
+  return {...valid[0],warnings};
+}
+// A new mono copy library, written as generation 1 (MONOB.DAT). The camera's six presets stay built in.
+export function makeMonoCopies(recipes){
+  if(!recipes.length||recipes.length>8)throw Error('A new camera mono library holds 1–8 monochrome recipes.');
+  const bytes=new Uint8Array(monoSize),view=new DataView(bytes.buffer),names=new Set(monoPresets);
+  view.setUint32(0,1,true);view.setUint32(4,1,true);view.setUint32(12,recipes.length,true);
+  recipes.forEach((recipe,i)=>{
+    validate(recipe);
+    if(recipe.base!==monochrome)throw Error(recipe.name+' is not a monochrome recipe.');
+    if(!/^[ -~]{1,12}$/.test(recipe.name)||recipe.name.includes('@')||names.has(recipe.name))
+      throw Error('Use a unique 1–12 character camera name: '+recipe.name);
+    names.add(recipe.name);
+    const a={...defaults(monochrome),...recipe.adjustments},v=monoKeys.map(k=>a[k]);
+    const bad=monoKeys.find((k,j)=>v[j]<monoLo[j]||v[j]>monoHi[j]);
+    if(bad)throw Error(recipe.name+': '+bad+' is outside the camera’s range.');
+    const p=16+23*i;
+    bytes.set(new TextEncoder().encode(recipe.name),p);
+    v.forEach((x,j)=>view.setInt8(p+13+j,x));
+  });
+  view.setUint32(200,crc32(bytes.subarray(0,200)),true);
   return bytes;
 }

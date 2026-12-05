@@ -36,3 +36,25 @@ test('new library reproduces the C writer’s entire copy and carries extended v
   r.adjustments.halation=2;assert.throws(()=>makeCameraCopies([r],bank),/halation/);
   r.adjustments.halation=0;assert.throws(()=>makeCameraCopies([{...r,name:'Base'}],bank),/unique/);
 });
+
+import {recoverMonoCopies,makeMonoCopies,monoSize} from './camera-copies.mjs';
+import {defaults} from './model.mjs';
+// Unmodified MONOA.DAT / MONOB.DAT from test_studioflow.c: a copy saved, then favourited.
+const monoSlots=()=>[
+  {name:'MONOA.DAT',bytes:inflateRawSync(Buffer.from('Y2RgYGBiYGBwYGBgYGRgYPDNz8tXMDBkAAMWJkZmRoYhAQp3XdoAAA==','base64'))},
+  {name:'MONOB.DAT',bytes:inflateRawSync(Buffer.from('Y2RgYGBkgAAQ7Zufl69gYAgRYGFiZIZJDnJQoqymDwA=','base64'))}
+];
+test('recovers the camera’s mono copy with its native settings',()=>{
+  const slots=monoSlots();assert.equal(slots[0].bytes.length,monoSize);
+  const result=recoverMonoCopies(slots);assert.equal(result.generation,2);
+  const [r]=result.recipes;assert.equal(r.name,'Mono 01');assert.equal(r.base,'stock/monochrome');
+  assert.deepEqual([r.adjustments.filter,r.adjustments.filterLevel,r.adjustments.toning,r.adjustments.filmGrain,r.adjustments.contrast],[4,2,1,3,1]);
+  slots[0].bytes[20]^=1;const older=recoverMonoCopies(slots);assert.equal(older.generation,1);assert.equal(older.warnings.length,1);
+});
+test('a web mono library reproduces the camera’s copy bytes and refuses what the camera cannot hold',()=>{
+  const [r]=recoverMonoCopies(monoSlots()).recipes, b=monoSlots()[1].bytes, bytes=makeMonoCopies([r]);
+  assert.deepEqual([...bytes],[...b]);   // generation 1, no favourites: the camera's first save
+  assert.throws(()=>makeMonoCopies([{...r,name:'Red Filter'}]),/unique/);
+  assert.throws(()=>makeMonoCopies([{...r,adjustments:{...r.adjustments,sharpness:-4}}]),/sharpness/);
+  assert.throws(()=>makeMonoCopies([{...r,base:'stock/natural',adjustments:defaults('stock/natural')}]),/monochrome/);
+});

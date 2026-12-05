@@ -1,5 +1,5 @@
-import {Library,catalog,natural,available,defaults,parseImport} from './model.mjs';
-import {archiveSize,recoverCopies,makeCameraCopies} from './camera-copies.mjs';
+import {Library,catalog,natural,monochrome,available,defaults,parseImport} from './model.mjs';
+import {archiveSize,recoverCopies,makeCameraCopies,monoSize,recoverMonoCopies,makeMonoCopies} from './camera-copies.mjs';
 import {renderFinish} from './finish.mjs';
 import {cameraBank} from './camera-bank.mjs';
 const el=id=>document.getElementById(id);
@@ -66,7 +66,7 @@ function draw(){
   if(!rows.length)el('list').textContent=group==='Favourites'?'No favourites on this card.':'No recipes on this card.';
   const r=lib.lookup(cursor);
   el('use').disabled=!r;el('edit').disabled=!lib.writable||!r;el('star').disabled=!lib.writable||!r;
-  el('create').disabled=el('import').disabled=el('recover').disabled=!lib.writable;el('camera-bank').disabled=el('seed').disabled=!lib.data.recipes.length;el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
+  el('create').disabled=el('import').disabled=el('recover').disabled=!lib.writable;el('camera-bank').disabled=el('seed').disabled=!lib.data.recipes.length;el('mono-seed').disabled=!lib.data.recipes.some(x=>x.base===monochrome);el('export').disabled=!r?.base;el('remove').hidden=!r?.base;
   el('star').textContent=lib.data.favourites.includes(cursor)?'Unfavourite':'Favourite';
   el('edit').textContent=r?.base?'Edit recipe':'Use as base';
   picture(r||applied);
@@ -123,6 +123,7 @@ function drawEditor(){
   picture(draft);
 }
 function reading(c,v){
+  if(c.names)return c.names[v];
   if(c.key==='tintHue')return ['Yellow','Orange','Orange-red','Red','Magenta','Violet','Blue','Blue-cyan','Cyan','Green-cyan','Green','Yellow-green'][v];
   if(c.key==='wbEnabled')return v?'Apply shift':'Keep current';
   if(['grain','halation','bloom'].includes(c.key)&&v===0)return 'Off';
@@ -177,20 +178,28 @@ el('base-bank').onchange=async e=>{
   try{
     if(file.size>832)throw Error('Choose the camera’s STUDIO.BIN base bank.');
     const bank=new Uint8Array(await file.arrayBuffer());if(token!==epoch)return;
-    const archive=makeCameraCopies(lib.data.recipes,bank);
+    const colour=lib.data.recipes.filter(r=>r.base===natural),skipped=lib.data.recipes.length-colour.length;
+    const archive=makeCameraCopies(colour,bank);
     download(new Blob([archive],{type:'application/octet-stream'}),'STUDYB.DAT');
-    tell('New library downloaded. Use beside that STUDIO.BIN in a folder with no existing STUDYA.DAT or STUDYB.DAT.');
+    tell('New library downloaded. Use beside that STUDIO.BIN in a folder with no existing STUDYA.DAT or STUDYB.DAT.'+
+      (skipped?' '+skipped+' recipe(s) on other bases were left out; monochrome ones go in the mono library.':''));
   }catch(err){if(token===epoch)tell(err.message)}
 };
+el('mono-seed').onclick=()=>safe(()=>{
+  const mono=lib.data.recipes.filter(r=>r.base===monochrome);
+  download(new Blob([makeMonoCopies(mono)],{type:'application/octet-stream'}),'MONOB.DAT');
+  tell('Mono library downloaded. Put MONOB.DAT in OMKIT/CADCOLOR on a card with no existing MONOA.DAT or MONOB.DAT.');
+});
 el('recover').onclick=()=>el('archives').click();
 el('archives').onchange=async e=>{
   const files=[...e.target.files],token=epoch;e.target.value='';
   if(!files.length)return;
   try{
     if(files.length>2)throw Error('Choose at most two archive slots.');
+    const mono=files.every(f=>/^mono[ab]\.dat$/i.test(f.name)),size=mono?monoSize:archiveSize;
     const slots=await Promise.all(files.map(async f=>({name:f.name,
-      bytes:f.size===archiveSize?new Uint8Array(await f.arrayBuffer()):new Uint8Array()})));
-    const {recipes,generation,warnings}=recoverCopies(slots);
+      bytes:f.size===size?new Uint8Array(await f.arrayBuffer()):new Uint8Array()})));
+    const {recipes,generation,warnings}=(mono?recoverMonoCopies:recoverCopies)(slots);
     if(token!==epoch)return;
     const fresh=recipes.filter(r=>!lib.lookup(r.id));
     if(fresh.length)await lib.write(card=>card.recipes.push(...fresh));
@@ -210,7 +219,7 @@ function download(blob,name){
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 el('export').onclick=()=>{const r=lib.lookup(cursor);download(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}),r.id.slice(7)+'.json')};
-el('camera-bank').onclick=()=>safe(()=>download(new Blob([cameraBank(lib.data.recipes)],{type:'application/octet-stream'}),'STUDIO.BIN'));
+el('camera-bank').onclick=()=>safe(()=>download(new Blob([cameraBank(lib.data.recipes.filter(r=>r.base===natural))],{type:'application/octet-stream'}),'STUDIO.BIN'));
 window.addEventListener('storage',e=>{if(lib.card&&(e.key===null||e.key==='profile-studio/'+lib.card))mount()});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();if(page==='editor'){page='browse';draw()}else leave();return}

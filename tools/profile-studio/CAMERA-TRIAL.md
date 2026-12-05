@@ -1,41 +1,58 @@
-# Profile Studio camera trial · CADCOLOR 0.5
+# Profile Studio camera trial · CADCOLOR 0.6 on core API 32
 
-For the **OM-5 Mark II (E148), firmware 1.1**, with Caduceus OMKit already installed. This is a module-only trial. It requires the API 31 build of CORE.BIN from Claude's branch, SHA-256 `c0e2eb867210b6091b987d216741036dfecfb54622a7dbfcdba750824d3be860`, with CREATPRF and CADCOLOR enabled and the CADCOLOR shelf enabled. An earlier working compact shelf alone does not establish that this core is installed.
+For the **OM-5 Mark II (E148), firmware 1.1**, with Caduceus OMKit already installed and CREATPRF, CADCOLOR and the CADCOLOR shelf enabled in OMKIT.INI. **Not camera-tested.** This is a card-only trial: it replaces `OMKIT/CORE.BIN` and `OMKIT/MODULES/CADCOLOR.OMM` on the card. Nothing is flashed.
+
+| File | SHA-256 | Bytes |
+|---|---|---|
+| `OMKIT/CORE.BIN` (pin `cc55893` + patches 0001–0012, API 32) | `9348a1fffaec33253531bc59d3f932851bd31e92b6c96254e769292c2d9107d9` | 136,576 |
+| `OMKIT/MODULES/CADCOLOR.OMM` 0.6 | `5c78e7e40bda75f6e9d23f04c3053c5a2bdb52c8698ea08ddc7b5db86d927069` | 50,044 |
+
+The comparison and rollback point is the 0.5 trial: core `c0e2eb867210b6091b987d216741036dfecfb54622a7dbfcdba750824d3be860` (API 31) and module `c761cc27390b034ed0fa762351487bd09f8bc3a9e443db7a15210ce603b2d1fd`. The owner has not tested 0.5 either.
 
 ## Install on a copy of the working card
 
-1. Power the camera off. Back up the card's current `OMKIT/MODULES/CADCOLOR.OMM` and any existing `OMKIT/CADCOLOR/STUDIO.BIN`. Before testing Apply, record the working Color Profile's settings and the current WB shift if you want them back.
-2. Merge the trial's two files into the existing OMKIT folder. The archive includes a ten-look starter bank. Keep your current OMKIT.INI, CORE.BIN and LOOKS.BIN. The module loads the Studio bank at startup. A missing or invalid Studio bank falls back to LOOKS.BIN and the earlier shelf if available.
-3. Start the camera, open **Super Control Panel → Picture Mode**, move to **Color Profile 1, 2 or 3**, then press **INFO**. The profile number in the header identifies where Apply will write.
+1. Power the camera off. Back up `OMKIT/CORE.BIN`, `OMKIT/MODULES/CADCOLOR.OMM` and the whole `OMKIT/CADCOLOR` folder. Before testing Apply, note the settings of the Color Profile and Monochrome Profile you will use, and the current WB shift.
+2. Merge the trial's three files into the existing OMKIT folder: core, module and the ten-look starter bank `STUDIO.BIN`. Keep your OMKIT.INI and LOOKS.BIN. A missing or invalid Studio bank falls back to LOOKS.BIN and the earlier shelf.
+3. Start the camera. Open **Super Control Panel → Picture Mode**, move to **Color Profile 1, 2 or 3** or **Monochrome Profile 1, 2 or 3**, and press **INFO**. The header names the profile Apply writes to (`COLOUR n` or `MONO n`).
+
+**Rollback.** Power down and restore the three backed-up items. The 0.6 module does not start on an older core: it requires API 32. The 0.5 module runs on either core. Keep `STUDYA/B.DAT` and `MONOA/B.DAT` if you want the saved copies later. Native profile settings written by Apply stay until you change them on the camera.
 
 ## Physical controls
 
 | Screen | Browse or adjust | Confirm | Leave |
 |---|---|---|---|
-| Library | Either dial or Left/Right browses. Up toggles a favourite. Down jumps to the next favourite. | OK applies to the indicated Color Profile. INFO starts an editable copy of the highlighted look. | MENU returns to the native mode strip with stock, mono and ART choices. |
-| Editor | Up/Down changes tool. Left/Right selects a channel where applicable. The labels beside the instrument explain each dial. INFO resets the selected adjustment. | OK opens the name screen. | MENU discards the draft. |
-| Name | Left/Right moves the cursor. Either dial or Up/Down changes the character. | OK saves a new copy to the card. The library highlights the copy after the write. Press OK in the library to apply it. | MENU returns to the draft before saving. |
+| Library (colour or mono) | Either dial or Left/Right browses. Up toggles a favourite. Down jumps to the next favourite. | OK applies to the profile in the header. INFO on a built-in look starts an editable copy; INFO on a saved copy opens **Manage**. | MENU returns to the native strip with stock, mono and ART choices. |
+| Colour editor | Up/Down changes page. Left/Right selects a channel. INFO resets the adjustment. | OK opens the name screen. | MENU discards the draft. |
+| Mono editor | Up/Down selects one of ten rows. A dial or Left/Right changes it. INFO resets the row. | OK opens the name screen. | MENU discards the draft. |
+| Name | Left/Right moves the cursor. Either dial or Up/Down changes the character. | OK saves a new copy, or renames when it came from Manage. | MENU returns to the editor, or to Manage. |
+| Manage | Up/Down or a dial chooses Edit as new copy, Rename or Delete. | OK selects. Delete asks again; OK deletes, MENU keeps. | MENU returns to the library. |
 
-Half-press is the camera's normal exit back to shooting. Browsing, favouriting and saving a copy leave the shooting settings alone. The twelve editor pages cover hue, lightness, colour mix, shadow tint, highlight tint, tint balance, black/white points, sharpness, saturation, tone curve, contrast and WB shift. The tone curve represents three editable bands. The frame gallery includes actual module draw lists captured on the host.
+Half-press is the camera's normal exit to shooting. Browsing, favouriting, saving, renaming and deleting leave the shooting settings alone; only OK in the library writes profile settings.
 
-## First camera pass
+The mono rows are the camera's own Monochrome Profile settings: colour filter and its level, toning, film grain, contrast, sharpness, shading, highlights, midtones and shadows. Six presets are built in: Neutral, Red Filter, Yellow Sky, Sepia Print, Grain Std and Hard Mono. A mono recipe never uses CADCOLOR's colour tables.
 
-1. Browse on the rear LCD. Check the profile name, active label, left and right screen edges and footer. Repeat in the EVF, where OMKit documents a narrower visible area. Exit with MENU and confirm the stock Picture Mode strip redraws.
-2. Edit one colour sector and one tone band. Discard. Reopen and check that the original values remain. Repeat and save under the suggested name. Check the source and copy can be browsed separately and the active label has not changed.
-3. Apply the copy on a spare Color Profile. Reopen and confirm it is marked active for this session. Inspect the native settings, take a JPEG of a fixed subject and compare with the original. Include a WB shift in this test if desired. The 17 native cells and optional two WB cells use one settings write. CADCOLOR publishes its ISP adjustments on its subsequent core step.
-4. Favourite the copy, half-press, reopen and jump to the favourite. Power-cycle after card activity settles. The copy and favourite should still exist. Reapply the copy to restore the complete Studio rendering after startup.
-5. Record model, firmware, core and module hashes, screen/EVF mode, key sequence and observed result. In particular, note clipping, lingering stock widgets, redraw delay, an unexpected setting change, or a favourite/save that disappears after restart.
+## Camera pass
+
+Record the model, firmware, both hashes, LCD or EVF, the key sequence and what you saw for each step.
+
+1. **Display.** Browse the colour library on the LCD, then the EVF. Check the edges, footer and active label. MENU must redraw the stock strip. Repeat after entering through the Super Control Panel tile and through the camera's own Picture Mode route, if you use both.
+2. **Colour copies.** Edit one sector and one tone band, discard, reopen; the source must be unchanged. Save under the suggested name. Apply it to a spare Color Profile and take a JPEG of a fixed subject; compare it with the source look. Favourite it, half-press, reopen, jump to it with Down. Power-cycle once card activity settles: the copy and favourite stay.
+3. **Manage.** On that copy press INFO → Rename, change one character, OK. Then favourite a second copy, apply a third, and delete the first. The favourite and the "Currently applied" label must follow their copies. Delete the applied copy: the label reads "deleted copy" and the photos keep its look. Power-cycle; nothing deleted may come back.
+4. **Mono settings.** On Monochrome Profile 2, apply **Red Filter**. Leave Studio and open the camera's own Monochrome Profile 2 settings: expect Color Filter Red, level +2, Contrast +1, everything else at its neutral value. Monochrome Profiles 1 and 3 must be unchanged. Take a JPEG.
+5. **Mono names.** Apply **Sepia Print** and **Grain Std** in turn, checking on the camera's own screens that the toning is Sepia and the film grain Standard. These two value orders come from static analysis and are the most likely to be wrong. Note any mismatch exactly.
+6. **Mono combinations.** Save a copy with a colour filter, toning and grain High together. Apply it, take a JPEG and check playback. Reopen Studio after a power-cycle: the library must mark that copy as applied, recognised from the profile's own settings. Change one setting on the camera's own screen and reopen: it must say "Profile's own settings".
+7. **Card.** With a full eight-copy library, INFO on a built-in look says the library is full; Manage still works. Swap cards only with the camera off.
 
 ## Persistence and recovery
 
-The imported bank is read-only on camera. Studio holds up to ten imported recipes and eight named copies per card. Copies include their editor values; favourites and copies alternate between STUDYA.DAT and STUDYB.DAT in OMKIT/CADCOLOR. Each save checks the mounted bank, previous generation, write length and checksum. One valid generation can recover a damaged newer one. Two damaged generations leave editing read-only. Preserve both files when moving a Studio library. Power down before swapping cards and restart to load the new library.
+Studio holds up to ten imported colour looks plus eight colour copies, and six mono presets plus eight mono copies, per card. Colour copies alternate between `STUDYA.DAT` and `STUDYB.DAT`, mono copies between `MONOA.DAT` and `MONOB.DAT`, all in `OMKIT/CADCOLOR`. Each save checks the card still holds what was read, writes the other slot and reads it back; the previous generation stays in the first slot until the next save. A damaged newer slot falls back to the older one. If neither slot is readable, that library is read-only so a computer can recover it (Profile Studio: **Recover camera copies** reads either pair).
 
-An applied recipe's name and extended ISP settings belong to the module session. The native Color Profile cells and current WB mode's shift can persist independently. To revert, power down, restore your backed-up module and Studio bank (remove the trial bank if there was none), then restore any native settings you changed. Keep the two archive files if you want the saved copies later.
+A colour recipe's extended settings belong to the module session; the native Color Profile cells and the WB shift persist on their own. A mono recipe is only native settings, so it persists entirely in the camera.
 
-## Scope and build evidence
+## Not in this build
 
-The API delivers Picture Mode keys once the native strip is open. Direct SCP tile takeover, arbitrary stock/ART profile selection through CADCOLOR, monochrome recipe editing, live preview while browsing, and in-camera deletion are outside this camera build. Stock and ART remain available through the camera. The browser experiments with a broader library. Its **Export camera bank** action writes compatible Natural-based recipes to STUDIO.BIN. Other bases and unsupported names are rejected. The updated web editor can recover camera copies from both archive generations and can seed a new copy library with extended colour controls. See the [web workflow](README.md).
+Bloom and halation on Color Profiles: core's optics layer runs only for the film look's stills. The Color Profile still job has not been identified (see the roadmap). Selecting stock or ART modes from inside Studio, and live preview while browsing, both wait for camera evidence. The stock strip remains available through MENU.
 
-The 0.5 module built byte-for-byte identically in two fresh output directories using the pinned OMKit SDK with the API 31 headers and GCC 13.3.0. Its SHA-256 is `c761cc27390b034ed0fa762351487bd09f8bc3a9e443db7a15210ce603b2d1fd` (40,608 bytes). Host tests feed the module strip events, validate generated 720 × 480 frames against core limits, exercise busy-card and damaged-generation handling, and verify the saved copy's settings write. Physical display, shutter behaviour and JPEG rendering of this build await the camera trial.
+## Build evidence
 
-In this environment a rebuild of the earlier 0.4 module had SHA-256 `9adeea7d514d75e52dba77a703e9d5a19873d398ebb01ce2414056a3e98ed9ef`, different from the recorded 0.4 release hash. The trial therefore uses the owner's backed-up module for rollback. The full core build and integration audit were not run for this spike.
+Built in a cloud session on 2026-12-05 with `omkit/build.py --test`. The test run covers OMKit's host tests for both build kinds, the module host tests, and binutils 2.45 / GCC 13.3.0 built with OMKit's `toolchain/build-toolchain.sh`. A second build in a fresh output directory produced an identical manifest. The same toolchain reproduces the 0.5 baseline's CORE.BIN and six of its seven modules exactly from `ed3b66c`. CADCOLOR from that commit built at 40,396 bytes instead of the recorded 40,608 (`c761cc27…`). The 0.5 trial module therefore cannot be regenerated from its commit here: keep the owner's backed-up module for rollback. OM-Emu integration and the stock-firmware audit were not run (no stock image or emulator in that environment).

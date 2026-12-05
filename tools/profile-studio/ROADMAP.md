@@ -1,17 +1,17 @@
 # Profile Studio handoff
 
-Work on `spike/standalone-profiles`. Pull before continuing. The camera trial baseline is `ed3b66c` (CADCOLOR 0.5). The owner has not tested that binary yet. Preserve it as a comparison point. See [installation and controls](CAMERA-TRIAL.md).
+Work continues from `spike/standalone-profiles`; the 2026-12-05 session pushed to `ccr-ec1f7aa6-3mp5up`. The owner will test on the camera once the features are complete. The trial is now CADCOLOR 0.6 on core API 32 ([installation, controls and the full camera pass](CAMERA-TRIAL.md)). 0.5 (`ed3b66c`) stays the comparison point.
 
 | Priority | Work | Completion evidence |
 |---|---|---|
 | Done on host | Recover camera-authored copies on the computer | Open STUDYA.DAT and STUDYB.DAT read-only, choose a valid generation, inspect every adjustment, and export a named recipe without losing extended settings. Test against the C writer, including a damaged slot. |
 | Done on host | Send extended web recipes to camera | Create camera copy library exports generation one. Node tests compare the copy payload with the C writer and exercise full extended values. Physical replay is pending. |
-| Done on host (source 0.6, not built) | Camera card management | INFO on a saved copy opens **Manage**: Edit as new copy, Rename, Delete (with a confirm page). Archive format unchanged (version 1). Favourite bits and each profile's applied index follow a delete; a deleted applied copy keeps its settings and the library shows "Currently applied - deleted copy". Delete is refused while an apply is in flight. `test_studioflow` covers a full eight-copy library, busy card, torn write with recovery from the older generation, rename collision and the restart read-back. Needs an MN10300 build and a camera pass. |
-| 3 | First physical trial | Follow CAMERA-TRIAL.md. Record module/core hashes, EVF and LCD margins, shutter exit, post-restart state and JPEG comparison. Check controls before changing the hit areas or defaults. |
-| 4 | Monochrome | Model capabilities separately from colour. Start with a monochrome carrier and verified contrast/tone controls. Confirm native filter and grain combinations on hardware before exposing them. |
-| 5 | Native selection and live preview | Identify an OMKit service for entering from the SCP tile and enumerating/selecting native and ART modes. Prove preview rollback on half-press, sleep and card change before enabling browse-to-preview. |
+| Done on host and built (0.6) | Camera card management | INFO on a saved copy opens **Manage**: Edit as new copy, Rename, Delete (with a confirm page). Archive format unchanged (version 1). Favourite bits and each profile's applied index follow a delete; a deleted applied copy keeps its settings and the library shows "Currently applied - deleted copy". Delete is refused while an apply is in flight. `test_studioflow` covers a full eight-copy library, busy card, torn write with recovery from the older generation, rename collision and the restart read-back. Needs an MN10300 build and a camera pass. |
+| 3 | Physical trial (owner, after feature completion) | Follow CAMERA-TRIAL.md for 0.6: one pass covers display, colour copies, Manage, mono settings and names, mono combinations and a full library. Build the package with `omkit/build.py OUT --test`, then `pack-trial.py OUT/card-camera/OMKIT/CORE.BIN OUT/modules/CADCOLOR.OMM trial.zip`. |
+| Done on host and built (0.6) | Monochrome | Patch 0012 (API 32) lets `prof_write`/`prof_read` take the ten Monochrome Profile settings. CADCOLOR opens a mono library on Monochrome Profiles: six presets, eight copies in MONOA/MONOB.DAT, a ten-row editor, Manage and favourites. The web editor recovers and seeds mono libraries byte-identically. Needs the camera pass (steps 4–6). Filter/toning/grain value orders are static inferences. |
+| Camera-gated | Native selection and live preview | The SCP Picture Mode tile opens the same screen, so INFO entry should already work there (camera step 1). Selecting stock or ART modes from Studio means writing picture mode 111 outside the strip; preview needs a UI that leaves the finder visible. Both need rollback evidence (half-press, sleep, card change) first. MENU to the stock strip covers selection meanwhile. |
 
-## Card management (CADCOLOR 0.6 source)
+## Card management (CADCOLOR 0.6)
 
 Library INFO on an imported look still opens the editor. On a copy it opens Manage: Up/Down or a dial chooses, OK selects, MENU goes back. Rename reuses the name page, prefilled, and MENU returns to Manage. Delete asks for OK a second time; MENU keeps the copy. Each change is one verified archive generation, and the other slot keeps the previous one until the next save. Rules:
 
@@ -22,6 +22,21 @@ Library INFO on an imported look still opens the editor. On a copy it opens Mana
 - Web recovery IDs include the slot index, so a recovered copy's web ID changes after a camera delete. The web does not read favourites from the archive.
 
 Frames: `manage`, `delete`, `rename` and `library-deleted` in the studioflow capture and the gallery.
+
+## Monochrome (CADCOLOR 0.6, core API 32)
+
+The Monochrome Profile setting ids come from two independent places that agree: the camera's profile refresh (E148 caller `0x602e082f`, recorded in `firmware/om5ii/hsl.s`) and the sidebar's row resolver `0x60e3ccba` with its `{picture mode, setting}` tables from `0x6119ff50`. Picture mode 111 is 54–56 for Color Profiles 1–3 and 57–59 for Monochrome Profiles 1–3. The ranges come from the stock descriptors at `0x6050dad4`.
+
+| Setting | Cell (p = 0..2) | Values | Source of the meaning |
+|---|---|---|---|
+| Sharpness / Contrast | 990+p / 994+p | -2..2 | row resolver (items 7, 8) |
+| Film grain | 999+p | 0..3 Off, Low, Standard, High | row 0x1501, descriptor |
+| Toning | 1003+p | 0..4 None, Sepia, Blue, Purple, Green (order inferred from Monotone's shared row 0x83) | row resolver |
+| Colour filter / level | 1007+p / 1012+p | 0..8 (strings 2763–2771) / 0..3 | emulator note OM5II-MONO-FILTER-CP |
+| Shading | 1017+p | -5..5 | refresh, descriptor |
+| Highlights, Midtones, Shadows | 1021+3p.. | -7..7 | refresh; order assumed as the Color Profiles' 976+3p |
+
+`mono.c` holds the data, archive and a pure key state machine; `cadcolor.c` performs its actions (`prof_write` on OK, deferred card writes). On opening, `prof_read` of the ten cells marks the matching recipe, so the applied label survives a restart and notices camera-side edits.
 
 ## Starting points
 
@@ -37,7 +52,15 @@ Implemented in the web editor: sector H/S/L, RGB colour mix, three tint bands an
 The pinned OMKit SDK (`cc55893`, `src/sdk/include/omk_api.h`, `look_optics`) defines **Bloom** and **Halation** as separate 0–5 rows for the film-look owner. Upstream documents a stills path in `docs/modules/filmlook/optics.md`; the repository's first core log records the optics layer off. The missing work is exposing those strengths to a CREATPRF Color Profile while CADCOLOR owns its colour tables. Check owner, active-profile scope and independent reset on exit. Test off / bloom only / halation only / both on the same high-contrast subject, JPEG and live view separately. Shading, grain and clarity also need their own verified carrier and application path. OM5F has a shading byte but CADCOLOR does not apply it.
 
 
+## Optics on Color Profiles: blocked on a camera probe
+
+Core's optics layer (bloom, halation) runs only inside the film look's still jobs. The grain driver's planner hook `tex_job` (`graindrv.c`) takes a job only when its key (h+11308) is Natural's key 2 and `drv_look_active()`. The optics step rides that mask route. A Color Profile still has not been identified by key or type. Caduceus's own Color Profile grain (v0.2.0-dev, `research/OM5II-CP-GRAIN-2026-11-18.md`) failed on the camera for the same reason. OM-Emu builds no pictures. The next step is a logging probe: record H_KEY and H_TYPE of still jobs in Natural, a Color Profile and a Monochrome Profile (as the OM-3 project's gl1–gl3). Only then design an API for the ISP owner's optics strengths per profile. Until then, recipes with bloom or halation export only as JSON.
+
 ## Next Claude session
+
+Read CAMERA-TRIAL.md's camera pass: it is the acceptance list for everything built so far. Without camera evidence, the remaining feature work is the optics probe design above and web polish. Rebuild with `omkit/build.py OUT --test`. The MN10300 toolchain builds in about 20 minutes with OMKit's `toolchain/build-toolchain.sh`, then check that the manifest matches `omkit/expected.json`. Host tests: `node --test tools/profile-studio/*.test.mjs` and the module tests (build.py `--test`, or compile `tests/test_studioflow.c` with the patched SDK headers). `STUDIO_FRAME_DIR` captures frames and the C-written STUDY/MONO archives used as JS fixtures.
+
+Earlier notes:
 
 Pull this branch. The existing CADCOLOR 0.5 binary is still the hardware trial. Recent changes are in the browser and host tests. Use `node --test tools/profile-studio/*.test.mjs`; regenerate the C fixtures by running the host studioflow test with `STUDIO_FRAME_DIR` set. Recovery tests compare against its two card generations. To smoke-test in a browser, recover the files, edit tint strength, save, then create a new copy library against the ten-look starter STUDIO.BIN. Import it on an empty web card and compare the settings. A recipe with halation above zero must export as JSON and must explain why camera export is unavailable.
 

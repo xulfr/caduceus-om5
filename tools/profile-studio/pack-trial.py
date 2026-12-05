@@ -1,4 +1,7 @@
-"""Assemble the two SD files and instructions for the standalone-profile trial."""
+"""Assemble the SD files and instructions for the standalone-profile trial.
+
+CADCOLOR 0.6 needs core API 32 (patch 0012), so the trial carries the branch's CORE.BIN beside the module. Both are
+card files under OMKIT/; nothing here is flashed. Each must match omkit/expected.json."""
 import argparse
 from hashlib import sha256
 import json
@@ -7,15 +10,18 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("core", type=Path, help="compiled CORE.BIN (omkit/build.py OUT/card-*/OMKIT/CORE.BIN)")
 parser.add_argument("module", type=Path, help="compiled CADCOLOR.OMM")
 parser.add_argument("output", type=Path)
 args = parser.parse_args()
-module = args.module.read_bytes()
-expected = json.loads((root / "omkit/expected.json").read_text())["files"]["CADCOLOR.OMM"]
-if len(module) != expected["size"] or sha256(module).hexdigest() != expected["sha256"]:
-    parser.error("CADCOLOR.OMM does not match the branch manifest")
+manifest = json.loads((root / "omkit/expected.json").read_text())["files"]
+built = {"CORE.BIN": args.core.read_bytes(), "CADCOLOR.OMM": args.module.read_bytes()}
+for name, data in built.items():
+    if len(data) != manifest[name]["size"] or sha256(data).hexdigest() != manifest[name]["sha256"]:
+        parser.error(f"{name} does not match the branch manifest")
 files = {
-    "OMKIT/MODULES/CADCOLOR.OMM": module,
+    "OMKIT/CORE.BIN": built["CORE.BIN"],
+    "OMKIT/MODULES/CADCOLOR.OMM": built["CADCOLOR.OMM"],
     "OMKIT/CADCOLOR/STUDIO.BIN": (root / "releases/v0.4.0-dev3/LOOKS.BIN").read_bytes(),
     "CAMERA-TRIAL.md": Path(__file__).with_name("CAMERA-TRIAL.md").read_bytes(),
 }

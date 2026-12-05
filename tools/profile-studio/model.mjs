@@ -26,6 +26,18 @@ export const extended=[
   {key:'halation',name:'Halation',min:0,limit:5},
   {key:'wbEnabled',name:'Apply WB shift',min:0,limit:1,initial:1}
 ];
+// Monochrome Profile settings the camera writes natively (CADCOLOR mono recipes, core API 32). Optional, so
+// monochrome recipes saved before these existed stay valid.
+export const monoFilters=['None','Yellow','Orange','Red','Green','Yellow-green','Magenta','Blue','Cyan'];
+export const monoTonings=['None','Sepia','Blue','Purple','Green'];
+export const monoGrains=['Off','Low','Standard','High'];
+export const monoExtended=[
+  {key:'filter',name:'Colour filter',min:0,limit:8,names:monoFilters},
+  {key:'filterLevel',name:'Filter level',min:0,limit:3,initial:2},
+  {key:'toning',name:'Toning',min:0,limit:4,names:monoTonings},
+  {key:'filmGrain',name:'Film grain',min:0,limit:3,names:monoGrains}
+];
+export const monochrome='stock/monochrome';
 export const controls=[
   {key:'sat',name:'Sector saturation',limit:5,lanes:sectors},
   {key:'hue',name:'Sector hue',limit:7,lanes:sectors},
@@ -36,7 +48,8 @@ export const controls=[
 ];
 // This E148 host fixture models Natural as the virtual colour engine's carrier.
 // Other native modes remain individually selectable and shareable as named bases.
-export const available=base=>base===natural?controls:base==='stock/monochrome'?controls.filter(c=>['contrast','shadows','midtones','highlights'].includes(c.key)):[];
+export const available=base=>base===natural?controls:base===monochrome?
+  [...monoExtended,...controls.filter(c=>['contrast','shadows','midtones','highlights','sharpness','shading'].includes(c.key))]:[];
 export function defaults(base){
   return Object.fromEntries(available(base).map(c=>[c.key,c.lanes?Array(c.lanes.length).fill(0):(c.initial??0)]));
 }
@@ -53,7 +66,7 @@ export function validate(r){
   const fields=available(r.base);
   keys(r.adjustments,fields.map(c=>c.key));
   for(const c of fields){
-    if(extended.includes(c) && !Object.hasOwn(r.adjustments,c.key))continue;
+    if((extended.includes(c)||monoExtended.includes(c)) && !Object.hasOwn(r.adjustments,c.key))continue;
     const v=r.adjustments[c.key], values=c.lanes?v:[v];
     requireValue(Array.isArray(values) && values.length===(c.lanes?.length||1) &&
       values.every(x=>Number.isInteger(x)&&x>=(c.min??-c.limit)&&x<=c.limit),'Invalid '+c.name+'.');
