@@ -103,17 +103,35 @@ function drawEditor(){
   el('edTitle').textContent=sourceId?'Edit recipe':'New recipe';el('name').value=draft.name;
   choices(el('base'),catalog.map(r=>[r.name,r.id]),draft.base);
   const fields=available(draft.base),c=fields[tool];
-  choices(el('control'),fields.map((x,i)=>[x.name,i]),tool);
+  const sections=new Map();
+  const groups={contrast:'Tone',shadows:'Tone',midtones:'Tone',highlights:'Tone',blacks:'Tone',whites:'Tone',
+    tintHue:'Toning',tintStrength:'Toning',balance:'Toning',wb:'White balance',wbEnabled:'White balance',
+    sharpness:'Detail',clarity:'Detail',grain:'Effects',shading:'Effects',halation:'Effects',bloom:'Effects'};
+  fields.forEach((field,index)=>{
+    const name=groups[field.key]||'Colour';
+    if(!sections.has(name)){const g=document.createElement('optgroup');g.label=name;sections.set(name,g)}
+    sections.get(name).append(new Option(field.name,index));
+  });
+  el('control').replaceChildren(...sections.values());el('control').value=tool;
+  const previewOnly=['clarity','grain','shading','halation','bloom'].includes(c?.key);
+  el('scope').textContent=previewOnly?'Browser preview · retained in recipe JSON':'';
+
   choices(el('lane'),(c?.lanes||[]).map((s,i)=>[s,i]),channel);
   el('controlLabel').hidden=el('valueLabel').hidden=el('reset').hidden=!c;
   el('laneLabel').hidden=!c?.lanes;el('copy').hidden=!sourceId;
-  if(c){const v=c.lanes?draft.adjustments[c.key][channel]:draft.adjustments[c.key];el('value').min=c.min??-c.limit;el('value').max=c.limit;el('value').value=v;el('reading').value=v}
+  if(c){const v=c.lanes?draft.adjustments[c.key][channel]:draft.adjustments[c.key];el('value').min=c.min??-c.limit;el('value').max=c.limit;el('value').value=v;el('reading').value=reading(c,v)}
   picture(draft);
+}
+function reading(c,v){
+  if(c.key==='tintHue')return ['Yellow','Orange','Orange-red','Red','Magenta','Violet','Blue','Blue-cyan','Cyan','Green-cyan','Green','Yellow-green'][v];
+  if(c.key==='wbEnabled')return v?'Apply shift':'Keep current';
+  if(['grain','halation','bloom'].includes(c.key)&&v===0)return 'Off';
+  return v;
 }
 function setValue(v){
   const c=available(draft.base)[tool];
   if(c.lanes)draft.adjustments[c.key][channel]=v;else draft.adjustments[c.key]=v;
-  el('reading').value=v;el('value').value=v;picture(draft);
+  el('reading').value=reading(c,v);el('value').value=v;picture(draft);
 }
 async function save(copy){
   const token=epoch;

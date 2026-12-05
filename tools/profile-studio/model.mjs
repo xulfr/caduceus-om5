@@ -48,7 +48,7 @@ function keys(obj,allowed){
 export function validate(r){
   keys(r,['version','id','name','base','adjustments']);
   requireValue(r.version===1 && typeof r.id==='string' && /^recipe\/[a-zA-Z0-9-]{1,64}$/.test(r.id),'Unsupported recipe version or ID.');
-  requireValue(typeof r.name==='string' && r.name.trim()===r.name && r.name.length>0 && r.name.length<=48 && !/[\u0000-\u001f\u007f]/u.test(r.name),'Use a name of 1–48 printable characters.');
+  requireValue(typeof r.name==='string' && r.name.trim().length>0 && r.name.length<=48 && !/[\u0000-\u001f\u007f]/u.test(r.name),'Use a name of 1–48 printable characters.');
   requireValue(catalog.some(c=>c.id===r.base),'This body does not offer that base.');
   const fields=available(r.base);
   keys(r.adjustments,fields.map(c=>c.key));

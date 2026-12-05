@@ -14,7 +14,7 @@ export function cameraBank(recipes){
       if(c.key==='wbEnabled' || c.key==='sharpness' && (a.sharpness??0)>=-2)continue;
       if([a[c.key]??0].flat().some(v=>v!==0))throw Error(r.name+' uses '+c.name+' which the camera bank cannot reproduce. Export recipe JSON to keep it.');
     }
-    if(r.name.length>12 || !/^[ -~]+$/.test(r.name) || r.name.includes('@'))
+    if(r.name!==r.name.trim() || r.name.length>12 || !/^[ -~]+$/.test(r.name) || r.name.includes('@'))
       throw Error('Camera names must be 1–12 printable ASCII characters without @: '+r.name);
     if(names.has(r.name))throw Error('Camera names must be unique: '+r.name);
     names.add(r.name);

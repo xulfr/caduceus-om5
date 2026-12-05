@@ -135,6 +135,24 @@ int main(void){
     capture("STUDYA.DAT",files[1].data,files[1].len);
     capture("STUDYB.DAT",files[2].data,files[2].len);
     files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);
+    /* Optional reverse interoperability check. Read a browser-authored seed
+       beside its base bank, using the production camera archive reader. */
+    const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");
+    if(seed_dir){
+        const char *paths[]={"STUDIO.BIN","STUDYB.DAT"};
+        memset(files,0,sizeof(files));
+        for(int i=0;i<2;i++){
+            char path[512];snprintf(path,sizeof(path),"%s/%s",seed_dir,paths[i]);
+            FILE *input=fopen(path,"rb");CHECK(input);
+            if(input){
+                struct omk_file *f=files+(i?2:0);
+                f->len=(u32)fread(f->data,1,sizeof(f->data),input);fclose(input);
+            }
+        }
+        u32 bank=looks_crc32(files[0].data,files[0].len);
+        CHECK(studio_read(api,NULL,bank,&restored));
+        CHECK(restored.count>0 && restored.generation==1 && restored.crc==checksum(&restored));
+    }
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;
