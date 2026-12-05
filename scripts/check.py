@@ -4,6 +4,7 @@
 import argparse
 import datetime
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -55,11 +56,50 @@ def require_path(value, label):
     return path
 
 
+def omkit_checks(stock, emu):
+    """Caduceus on OMKit (omkit/README.md): OMKit's host tests, the
+    build against omkit/expected.json, OMKit's own loader on the stock
+    image, and the OM-Emu cases. Needs OMKit's MN10300 toolchain
+    (OMKIT_TC, default ~/opt/mn10300/bin/mn10300-elf-) and network
+    access to OMKit, or OMKIT_SRC pointing to a local clone."""
+    out = ROOT / "generated" / "workflow-omkit"
+    execute(
+        "omkit-build",
+        [sys.executable, "omkit/build.py", str(out), "--test", "--check"],
+    )
+    execute(
+        "omkit-loader-image",
+        [
+            sys.executable,
+            "omkit/apply_loader.py",
+            str(out / "OMKit"),
+            str(stock),
+            str(out / "img"),
+        ],
+    )
+    shutil.rmtree(out / "emu", ignore_errors=True)
+    execute(
+        "omkit-emulator",
+        [
+            sys.executable,
+            "omkit/emu/run_pmto.py",
+            "--emu",
+            str(emu),
+            "--img",
+            str(out / "img"),
+            "--build",
+            str(out),
+            "--out",
+            str(out / "emu"),
+        ],
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "level",
-        choices=["fast", "integration", "full"],
+        choices=["fast", "integration", "full", "omkit"],
     )
     parser.add_argument(
         "--case",
@@ -95,6 +135,11 @@ def main():
         os.environ.get("OM_EMU_DIR"),
         "OM_EMU_DIR",
     )
+
+    if args.level == "omkit":
+        omkit_checks(stock, emu)
+        print("OMKit checks complete.")
+        return
 
     build = ROOT / "generated" / "workflow-strict"
     results = ROOT / "generated" / "workflow-regressions"
@@ -149,6 +194,8 @@ def main():
                 ),
             ],
         )
+
+        omkit_checks(stock, emu)
 
         print(
             "Full wrapper checks complete. Review "

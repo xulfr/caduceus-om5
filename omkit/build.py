@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Build Caduceus on OMKit: OMKit at the pinned commit with this repository's patch queue, its core, every Caduceus
+module in omkit/modules/, and one OM-Emu card folder per omkit/cards/*.ini. Nothing here builds firmware a camera can
+install; the cards are for OM-Emu.
+
+    python3 omkit/build.py OUT [--src URL_OR_DIR] [--tc PREFIX] [--test] [--check]
+
+OUT/OMKit        the OMKit checkout: the pin, then omkit/patches/*.patch applied with git am (reset on every run)
+OUT/modules      NAME.OMM for each module
+OUT/card-<name>  OMKIT/CORE.BIN, OMKIT/MODULES/*.OMM, OMKIT/OMKIT.INI from omkit/cards/<name>.ini
+OUT/manifest.json  pin, patches, SHA-256 and size of CORE.BIN and every module
+
+--test   runs OMKit's host tests (make test-host) for the release and the debug kind first; any FAIL stops the build
+--check  compares the manifest's hashes with omkit/expected.json (written with --write-expected)
+--tc     the MN10300 tool prefix (default ~/opt/mn10300/bin/mn10300-elf-, OMKit's toolchain/build-toolchain.sh)
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+UPSTREAM = 'https://github.com/necrostaz/omkit'
+BUILD_ID = 'caduceus'
+GIT_ID = ['-c', 'user.name=caduceus-omkit', '-c', 'user.email=caduceus-omkit@localhost']
+
+
+def run(cmd, cwd=None, quiet=False):
+    print('+', ' '.join(str(c) for c in cmd), flush=True)
+    r = subprocess.run([str(c) for c in cmd], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if r.returncode or not quiet:
+        sys.stdout.write(r.stdout)
+    if r.returncode:
+        sys.exit(f'failed ({r.returncode}): {" ".join(str(c) for c in cmd)}')
+    return r.stdout
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def patches():
+    return sorted((HERE / 'patches').glob('[0-9][0-9][0-9][0-9]-*.patch'))
+
+
+def modules():
+    return sorted(p for p in (HERE / 'modules').iterdir() if p.is_dir() and any(p.glob('*.c')))
+
+
+def checkout(out, src, pin):
+    """OUT/OMKit at the pin with the patch queue, from scratch each time (a failed git am leaves nothing behind)."""
+    repo = out / 'OMKit'
+    if not (repo / '.git').is_dir():
+        run(['git', 'clone', '-q', src, repo])
+    if subprocess.run(['git', 'cat-file', '-e', pin + '^{commit}'], cwd=repo, capture_output=True).returncode:
+        run(['git', 'fetch', '-q', src, pin], cwd=repo)
+    if (repo / '.git' / 'rebase-apply').exists():
+        run(['git', 'am', '--abort'], cwd=repo)
+    run(['git', 'checkout', '-q', '-f', '--detach', pin], cwd=repo)
+    run(['git', 'clean', '-q', '-fdx', '-e', 'toolchain/'], cwd=repo)
+    if patches():
+        run(['git', *GIT_ID, 'am', '-q', '--committer-date-is-author-date', *patches()], cwd=repo)
+    head = run(['git', 'rev-parse', 'HEAD'], cwd=repo, quiet=True).strip()
+    print(f'OMKit {head[:12]}: pin {pin[:12]} + {len(patches())} patch(es)')
+    return repo
+
+
+def host_tests(repo, tc):
+    failed = []
+    for kind in ('release', 'debug'):
+        log = run(['make', '-s', 'test-host', f'BUILD={kind}', f'TC={tc}'], cwd=repo, quiet=True)
+        oks = sum(1 for line in log.splitlines() if line.startswith('  ok'))
+        fails = [line.strip() for line in log.splitlines() if line.startswith('  FAIL')]
+        print(f'host tests ({kind}): {oks} ok, {len(fails)} failed')
+        failed += [f'{kind}: {f}' for f in fails]
+        if not oks:
+            failed.append(f'{kind}: no test ran')
+    if failed:
+        sys.exit('OMKit host tests failed:\n  ' + '\n  '.join(failed))
+
+
+def build(repo, out, tc):
+    run(['make', '-s', 'BUILD=release', f'BUILD_ID={BUILD_ID}', f'TC={tc}'], cwd=repo)
+    built = {}
+    for mod in modules():
+        version = (mod / 'VERSION').read_text().strip() if (mod / 'VERSION').exists() else '0.1'
+        run(['make', '-s', '-C', 'src/modules', f'MOD={mod.name}', f'MODDIR={mod}', f'VERSION={version}',
+             f'OUT={out / "modules"}', f'TC={tc}'], cwd=repo)
+        built[mod.name.upper()] = out / 'modules' / f'{mod.name.upper()}.OMM'
+    core = repo / 'build' / 'CORE.BIN'
+    for ini in sorted((HERE / 'cards').glob('*.ini')):
+        card = out / f'card-{ini.stem}' / 'OMKIT'
+        if card.parent.exists():
+            subprocess.run(['rm', '-rf', str(card.parent)], check=True)
+        (card / 'MODULES').mkdir(parents=True)
+        (card / 'CORE.BIN').write_bytes(core.read_bytes())
+        for name, omm in built.items():
+            (card / 'MODULES' / omm.name).write_bytes(omm.read_bytes())
+        (card / 'OMKIT.INI').write_bytes(ini.read_bytes())
+    return core, built
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('out', type=Path)
+    ap.add_argument('--src', default=os.environ.get('OMKIT_SRC', UPSTREAM))
+    ap.add_argument('--tc', default=os.environ.get('OMKIT_TC', str(Path.home() / 'opt/mn10300/bin/mn10300-elf-')))
+    ap.add_argument('--test', action='store_true')
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--write-expected', action='store_true')
+    a = ap.parse_args()
+    if not Path(a.tc + 'gcc').exists():
+        sys.exit(f'no MN10300 compiler {a.tc}gcc: build it with OMKit toolchain/build-toolchain.sh or pass --tc')
+    out = a.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    pin = (HERE / 'OMKIT_PIN').read_text().strip()
+    repo = checkout(out, a.src, pin)
+    if a.test:
+        host_tests(repo, a.tc)
+    core, built = build(repo, out, a.tc)
+    manifest = {
+        'omkit_pin': pin,
+        'patches': [p.name for p in patches()],
+        'build_id': BUILD_ID,
+        'files': {'CORE.BIN': {'sha256': sha256(core), 'size': core.stat().st_size},
+                  **{p.name: {'sha256': sha256(p), 'size': p.stat().st_size} for p in built.values()}},
+    }
+    (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    for name, f in manifest['files'].items():
+        print(f'{f["sha256"]}  {f["size"]:7d}  {name}')
+    expected_path = HERE / 'expected.json'
+    if a.write_expected:
+        expected_path.write_text(json.dumps(manifest, indent=2) + '\n')
+        print(f'wrote {expected_path}')
+    if a.check:
+        expected = json.loads(expected_path.read_text())
+        if expected != manifest:
+            sys.exit(f'build differs from {expected_path}: rebuild with --write-expected if the change is intended')
+        print('build matches omkit/expected.json')
+
+
+if __name__ == '__main__':
+    main()

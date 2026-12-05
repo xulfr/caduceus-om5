@@ -5,6 +5,7 @@ Run from the repository root:
     python scripts/check.py fast
     python scripts/check.py integration
     python scripts/check.py full
+    python scripts/check.py omkit
 
 ## Fast
 
@@ -15,6 +16,14 @@ This is the default for ordinary source and tooling changes.
 Some existing tests may report skips when external firmware
 is unavailable. Review the summary rather than treating
 skipped tests as successful validation.
+
+## OMKit
+
+Caduceus on OMKit ([omkit/README.md](../omkit/README.md)): OMKit's host tests with the patch queue applied, the
+build checked against `omkit/expected.json`, OMKit's own loader on the stock image and the OM-Emu cases. Needs
+`OM5_STOCK`, `OM_EMU_DIR`, OMKit's MN10300 toolchain (`OMKIT_TC`, default `~/opt/mn10300/bin/mn10300-elf-`) and access
+to OMKit (or `OMKIT_SRC`). `full` runs it after the legacy checks. `fast` checks `omkit/`'s static rules only
+(`tests/test_omkit_layout.py`).
 
 ## Integration
 
@@ -74,6 +83,7 @@ hour. Run them in tiers (owner, 2026-12-03):
 | WB row and grid (`wb.s`, `cardblock/wbrow.s`, `cardblock/wbprev.s`) | `run_wb_row` |
 | "*" marks, Hold OK resets (`cardblock/stars.s`, `cardblock/pmext.s`) | `run_changed_marks`, `run_look_defaults` |
 | Sharpness, Shading, Film Grain, Color Filter rows | `run_sharpness`, `run_profile_rows`, `run_mono_filter` |
+| `omkit/` (patches, modules, cards, `build.py`) | `check.py omkit` |
 | Settings schema, resources (`color_profiles.py`, `cp_nd.py`, `nd64.py`, `pm_timeout.py`, `resource_aliases`) | `run_profile_icons`, `run_tone_icons`, `run_emulator`; a new base id means a reflash |
 
 `hsl.s` is large and shared. When a change there is not clearly inside one feature, run the full set.

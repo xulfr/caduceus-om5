@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""OM-Emu runs of the OMKit spike: OMKit's own loader patch, its core with the spike's screen timeout service, and the
+"""OM-Emu runs of Caduceus on OMKit: OMKit's own loader patch, its core with the screen timeout service, and the
 CADPMTO module (Caduceus's Picture Mode 30 s), against stock. OM-Emu only: not a camera result.
 
-    python3 spike/omkit/emu/run_pmto.py --emu OM_EMU --img IMG_DIR --build BUILD --out NEW_DIR [--case NAME]
+    python3 omkit/emu/run_pmto.py --emu OM_EMU --img IMG_DIR --build BUILD --out NEW_DIR [--case NAME]
 
-IMG_DIR is spike/omkit/apply_loader.py's output (omkit_0100.bin, stock_0101.bin) plus stock_0100.bin; BUILD is
-spike/omkit/build.sh's (card-on/, card-off/). OM-Emu does not run FastEndCb: sess.mjs --loader calls OMKit's hook body
+IMG_DIR is omkit/apply_loader.py's output (omkit_0100.bin, stock_0101.bin) plus stock_0100.bin; BUILD is
+omkit/build.py's (card-on/, card-off/). OM-Emu does not run FastEndCb: sess.mjs --loader calls OMKit's hook body
 (omk_hook, 0x605af510) the way FastEndCb's trampoline would, and lets its task run; pm_timer.mjs (PRE) then sets the
 section word the task waits for. Each case opens Picture Mode (S1, OK, OK) once core has had 4 s, idles, and records
 the screen's state and every arm of its 8 s timer.
@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OMK_HOOK = '0x605af510'
 KEYS = 'wait:4000 s1 ok ok wait:10000 wait:10000 wait:12000'
