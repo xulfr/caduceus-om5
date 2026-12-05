@@ -60,10 +60,10 @@ export function parseImport(text){
   return validate(JSON.parse(text));
 }
 export class Library {
-  constructor(storage){this.storage=storage;this.active=natural;this.generation=0;this.data=emptyCard()}
+  constructor(storage){this.storage=storage;this.stockFallback=natural;this.active=natural;this.generation=0;this.data=emptyCard()}
   async mount(card){
     const gen=++this.generation;this.busy=false;
-    this.card=card;this.active=natural;this.error='';this.data=emptyCard();this.raw=null;
+    this.card=card;this.active=this.stockFallback;this.error='';this.data=emptyCard();this.raw=null;
     if(!card)return;
     try{const raw=await this.storage.getItem('profile-studio/'+card);if(gen!==this.generation)return;this.raw=raw;this.data=decodeCard(raw)}
     catch(e){if(gen===this.generation)this.error=e.message}
@@ -71,7 +71,11 @@ export class Library {
   get writable(){return Boolean(this.card&&!this.error)}
   get entries(){return [...this.data.recipes,...catalog]}
   lookup(id){return this.entries.find(r=>r.id===id)}
-  apply(id){requireValue(this.lookup(id),'Profile is unavailable.');this.active=id}
+  apply(id){
+    const entry=this.lookup(id);requireValue(entry,'Profile is unavailable.');
+    this.active=id;
+    if(!entry.base)this.stockFallback=id;
+  }
   async write(edit){
     requireValue(this.writable,'Insert a valid card first.');
     requireValue(!this.busy,'A card write is in progress.');

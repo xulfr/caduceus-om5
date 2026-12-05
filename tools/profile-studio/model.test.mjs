@@ -35,3 +35,8 @@ test('deleting a card recipe also retires its favourite',async()=>{
   await assert.rejects(()=>lib.remove(natural));await lib.remove(r.id);
   assert.equal(lib.lookup(r.id),undefined);assert.deepEqual(lib.data.favourites,[]);
 });
+
+test('card removal returns to the last stock mode even after custom application',async()=>{
+  const {lib,r}=await fixture();lib.apply('art/instant-film');await lib.save(r);lib.apply(r.id);
+  await lib.mount(null);assert.equal(lib.active,'art/instant-film');
+});

@@ -67,4 +67,3 @@ function render(src, dst, f) {
     d[p] = clamp01(y + 1.402 * cr) * 255 + 0.5; d[p + 1] = clamp01(y - 0.344136 * cb - 0.714136 * cr) * 255 + 0.5; d[p + 2] = clamp01(y + 1.772 * cb) * 255 + 0.5; d[p + 3] = 255;
   }
 }
-

@@ -70,7 +70,7 @@ async function mount(){
   const token=++epoch;
   lib.storage=el('card').value==='folder'?folderCard:browserCard;
   await lib.mount(el('card').value);if(token!==epoch)return;
-  page='scp';group='All';cursor=natural;applied=catalog[0];draft=null;
+  page='scp';group='All';cursor=lib.active;applied=lib.lookup(cursor);draft=null;
   tell(lib.error?'Card unavailable · '+lib.error:lib.card?'':'Card removed · stock profiles available');draw();
 }
 function browse(){page='browse';cursor=lib.active;group='All';draw();el('list').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'})}
@@ -142,7 +142,7 @@ el('remove').onclick=()=>safe(async()=>{
   const r=lib.lookup(cursor),token=epoch;
   if(!r?.base||!confirm('Delete “'+r.name+'” from this card?'))return;
   await lib.remove(r.id);if(token!==epoch)return;
-  if(lib.active===r.id){lib.apply(natural);applied=catalog[0]}
+  if(lib.active===r.id){lib.apply(lib.stockFallback);applied=lib.lookup(lib.active)}
   draw();tell('Recipe deleted.');
 });
 el('import').onclick=()=>el('file').click();el('file').onchange=async e=>{
