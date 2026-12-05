@@ -16,6 +16,9 @@ OMKIT = ROOT / 'omkit'
 FW_ADDRESS = re.compile(r'\b0[xX][5-6a-cA-C][0-9a-fA-F]{7}\b')
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 DRIVER_ONLY = {'omk_drv.h'}
+# The portable shelf (Codex's; firmware/om5ii/cardblock/c/shelf): modules may include it by this relative path
+SHARED = ROOT / 'firmware/om5ii/cardblock/c/shelf'
+SHARED_PREFIX = '../../../firmware/om5ii/cardblock/c/shelf/'
 
 
 def modules():
@@ -51,8 +54,19 @@ class OmkitLayoutTests(unittest.TestCase):
             own = {p.name for p in mod.glob('*.h')}
             for src in sorted(mod.glob('*.[ch]')):
                 for header in INCLUDE.findall(src.read_text()):
-                    ok = header in own or (header.startswith('omk_') and header not in DRIVER_ONLY)
+                    ok = (header in own or (header.startswith('omk_') and header not in DRIVER_ONLY) or
+                          header.startswith(SHARED_PREFIX))
                     self.assertTrue(ok, f'{src.relative_to(ROOT)}: includes {header}')
+
+    def test_shared_shelf_code_is_portable(self):
+        """The portable shelf (Codex's, used by the legacy card block and by CADCOLOR) holds no firmware address and
+        includes nothing but its own files and the C library's fixed-width types"""
+        for src in sorted(SHARED.glob('*.[ch]')) + [SHARED.parent / 'roll_font.h']:
+            text = src.read_text()
+            self.assertEqual(FW_ADDRESS.findall(text), [], f'{src.relative_to(ROOT)}: firmware address')
+            for header in INCLUDE.findall(text):
+                self.assertTrue(header in {'stdint.h', '../roll_font.h'} or (SHARED / header).is_file(),
+                                f'{src.relative_to(ROOT)}: includes {header}')
 
     def test_upstream_modules_are_listed(self):
         expected = json.loads((OMKIT / 'expected.json').read_text())

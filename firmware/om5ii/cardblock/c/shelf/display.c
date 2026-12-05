@@ -6,6 +6,16 @@ typedef uint16_t u16;
 static void le16(u8 *p, unsigned v) { p[0]=v; p[1]=v>>8; }
 static void le32(u8 *p, unsigned v) { le16(p,v); le16(p+2,v>>16); }
 
+/* q / 4 as IEEE-754 single bits, q 0..64: no floating point, so the camera
+ * code links without a soft-float runtime. */
+static uint32_t quarter_bits(unsigned q)
+{
+    unsigned e=0;
+    if (!q) return 0;
+    while (q>>(e+1)) e++;
+    return (uint32_t)(125+e)<<23 | ((q<<(23-e))&0x7fffffu);
+}
+
 void display_begin(struct display_list *d, u8 *buffer, unsigned capacity)
 {
     *d=(struct display_list){buffer,capacity,64,0,capacity<64};
@@ -45,8 +55,7 @@ void display_path(void *ctx,const u8 *ops,const short *xy,unsigned ns,unsigned n
     for (unsigned i=0;i<2*np;i++) if (xy[i]<0 || xy[i]>1024) goto invalid;
     u8 *p=d->data+d->used;
     p[0]=quarter_width?3:1; p[1]=0; le16(p+2,0); le32(p+4,rgba);
-    union {float f; uint32_t bits;} width={.f=quarter_width*0.25f};
-    le32(p+8,width.bits); le16(p+12,ns); le16(p+14,np);
+    le32(p+8,quarter_bits(quarter_width)); le16(p+12,ns); le16(p+14,np);
     for (unsigned i=0;i<aligned;i++) p[16+i]=i<ns?ops[i]:0;
     for (unsigned i=0;i<2*np;i++) le16(p+16+aligned+2*i,xy[i]);
     d->used+=size; d->records++;
@@ -70,7 +79,7 @@ void display_type(struct display_list *d,int x,int baseline,int cap,int width,in
     for (;*str;str++) {
         int g=glyph(*str);
         const u8 *p=rf_data+rf_off[g];
-        u8 ops[352]; short xy[640];
+        static u8 ops[352]; static short xy[640];   /* 1.6 KB off the GUI task's stack (one drawer) */
         unsigned ns=0,np=0, contours=*p++;
         for (unsigned c=0;c<contours;c++) {
             unsigned n=*p++;

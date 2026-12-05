@@ -30,11 +30,20 @@
  * Contrast, Sharpness and tone H / M / L are written into the profile (core API 25, prof_write: the camera keeps them,
  * as an edited profile); its Hue and Lightness replace cpN_hue / cpN_light in CADCOLOR's tables. Which look each
  * profile holds is kept in the module's store; a look whose name no longer matches the file is dropped at start.
- * Not applied from a look: Shading (no Color Profile setting) and the WB shift (per-profile WB, roadmap phase 5). */
+ * Not applied from a look: Shading (no Color Profile setting).
+ *
+ * The shelf (roadmap phase 7; core API 27 visits, 28 drawing; shelf = on, the default): INFO on Color Profile n opens
+ * Codex's compact shelf over the strip (firmware/om5ii/cardblock/c/shelf: shelf.c, draw.c's panel, display.c's records,
+ * through shelf_state.c, shelf_panel.c, shelf_list.c and shelfui.c) instead of stepping. The arrows and both dials move
+ * along the looks, OK writes the look under the cursor into the profile as a step would, and also the look's WB shift
+ * into the shift cells of the white balance in use, then closes the shelf; a refused write keeps the shelf open with
+ * "Could not apply". MENU closes it; core closes it when the screen does (a half-press, its timeout, sleep). The
+ * release and hold of a taken OK or MENU are taken too. shelf = off: INFO steps as before. */
 #include "omk_api.h"
 #include "omk_ispb.h"
 #include "colmap.h"
 #include "looks.h"
+#include "shelfui.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -65,6 +74,13 @@ static int nlooks;
 static held_t held[PROFILES];
 static volatile u8 stepped[PROFILES];       /* the look the last INFO wrote, + 1 (GUI task only), ahead of `held` */
 static omk_store *store;
+/* The shelf (core API 27 visits, 28 drawing; roadmap phase 7): INFO on a Color Profile opens it over the strip */
+static int shelf_on;
+static struct shelf view;                   /* Codex's visit state (shelf.h); open while our visit is */
+static u32 visit;                           /* core's generation of the open visit, 0 none */
+static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
+static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
+static char shelf_names[LOOK_MAX][SHELF_NAME + 1];
 static signed char ini_hue[PROFILES][COL_COLOURS], ini_light[PROFILES][COL_COLOURS];
 
 static void read_range(u32 p, const char *what, signed char *out, u32 n, int min, int max)
@@ -209,6 +225,146 @@ static void look_done(void *arg)
     publish(target(api->prof_get()));
 }
 
+/* The shelf's panel for the open visit: drawn by core after this key */
+static void shelf_draw(void)
+{
+    u32 k = (u32)view.slot, n;
+    const char *applied = held[k].index && held[k].index <= (u32)nlooks ? shelf_names[held[k].index - 1] : "None";
+    int rc;
+
+    n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
+    rc = n ? api->ui_draw(self, visit, frame, n) : -1;
+    if (rc && rc != -3)
+        api->log(self, OMK_LOG_WARN, "shelf: frame not shown (%u bytes), code %d", n, rc);
+}
+
+/* OK on the shelf: look i into Color Profile k during this press - its 17 cells, and the A-B / G-M shift of the white
+ * balance in use when the look has one (the shift cells of that WB mode, as CADWB and the legacy wb.s place them).
+ * 0 - written; else nothing was */
+static int shelf_apply(u32 k, u32 i)
+{
+    static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
+    u16 cells[LOOK_CELLS + 2], mode_cell = 1578;
+    s16 values[LOOK_CELLS + 2], mode = 0;
+    u32 n = LOOK_CELLS, m;
+    int rc;
+
+    look_cells(&looks[i], k, cells, values);
+    if (looks[i].wb_on) {
+        rc = api->prof_read(self, &mode_cell, &mode, 1);
+        for (m = 0; !rc && m < 13 && wb_order[m] != (u16)mode; m++)
+            ;
+        if (rc || m == 13) {
+            api->log(self, OMK_LOG_WARN, "shelf: the white balance in use not read (%d, mode %d): the look's shift "
+                     "not written", rc, mode);
+        } else {
+            cells[n] = (u16)(1580 + m);
+            values[n++] = looks[i].wb_ab;
+            cells[n] = (u16)(1593 + m);
+            values[n++] = looks[i].wb_gm;
+        }
+    }
+    rc = api->prof_write(self, cells, values, n);
+    if (rc)
+        return rc;
+    stepped[k] = (u8)(i + 1);
+    if (api->defer(self, look_done, (void *)(uptr)(k | i << 8)))
+        api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
+                 i + 1);
+    return 0;
+}
+
+/* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
+static void shelf_over(u32 gen, u32 reason, void *ctx)
+{
+    (void)ctx;
+    (void)reason;
+    if (gen == visit) {
+        visit = 0;
+        view.open = 0;
+        tail = 0;
+    }
+}
+
+/* The shelf's keys (as Codex's tools/shelf/visit.c pm_event): 1 - taken */
+static int shelf_keys(omk_ev_pm_key *d)
+{
+    u32 p, k;
+    int delta, rc;
+
+    if (tail) {                             /* the release and the hold after a taken OK or MENU */
+        if ((tail == OMK_KEY_OK && (d->key == OMK_KEY_OK_UP || d->key == OMK_KEY_OK_HOLD)) ||
+            (tail == OMK_KEY_MENU && d->key == OMK_KEY_MENU_UP)) {
+            if (d->key != OMK_KEY_OK_HOLD)
+                tail = 0;
+            d->leave = 0;
+            return 1;
+        }
+        tail = 0;
+    }
+    if (visit && api->visit_now(self) != visit)
+        shelf_over(visit, 0, 0);            /* defensive: core no longer has it */
+    if (!visit) {
+        p = api->prof_get();
+        if (d->key != OMK_KEY_INFO || d->item != OMK_PM_ITEM_STRIP || p == OMK_PROF_NONE || OMK_PROF_IS_MONO(p) ||
+            OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES)
+            return 0;
+        k = OMK_PROF_NUM(p) - 1;
+        view.open = 0;
+        if (!shelf_open(&view, (int)k, nlooks, held[k].index ? held[k].index - 1 : -1))
+            return 0;
+        visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
+        if (!visit) {
+            view.open = 0;
+            return 0;
+        }
+        shelf_draw();
+        d->leave = 0;
+        return 1;
+    }
+    switch (d->key) {
+    case OMK_KEY_LEFT:
+    case OMK_KEY_RIGHT:
+    case OMK_KEY_DIAL_FRONT:
+    case OMK_KEY_DIAL_REAR:
+        delta = d->key == OMK_KEY_LEFT ? -1 : d->key == OMK_KEY_RIGHT ? 1 : d->steps % view.count;
+        view.cursor = (view.cursor + view.count + delta) % view.count;
+        if (delta)
+            view.apply_failed = 0;
+        shelf_draw();
+        break;
+    case OMK_KEY_OK:
+        tail = OMK_KEY_OK;
+        rc = shelf_apply((u32)view.slot, (u32)view.cursor);
+        if (rc) {
+            view.apply_failed = 1;
+            shelf_draw();
+            break;
+        }
+        shelf_applied(&view);
+        api->visit_end(self, visit);
+        visit = 0;
+        break;
+    case OMK_KEY_MENU:
+        tail = OMK_KEY_MENU;
+        view.open = 0;
+        api->visit_end(self, visit);
+        visit = 0;
+        break;
+    case OMK_KEY_OK_UP:
+    case OMK_KEY_MENU_UP:
+    case OMK_KEY_OK_HOLD:
+    case OMK_KEY_INFO:
+    case OMK_KEY_UP:
+    case OMK_KEY_DOWN:
+        break;
+    default:
+        return 0;                           /* the firmware's: the screen may close (core then ends the visit) */
+    }
+    d->leave = 0;
+    return 1;
+}
+
 /* INFO on the picture mode strip of a Color Profile: its next look, written during this press */
 static void on_key(omk_ev *ev, void *data, void *ctx)
 {
@@ -218,6 +374,11 @@ static void on_key(omk_ev *ev, void *data, void *ctx)
     u32 p = api->prof_get(), k, next;
 
     (void)ctx;
+    if (shelf_on) {
+        if (!shelf_keys(d))
+            api->next(ev);
+        return;
+    }
     if (d->key != OMK_KEY_INFO || d->item != OMK_PM_ITEM_STRIP || p == OMK_PROF_NONE || OMK_PROF_IS_MONO(p) ||
         OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES) {
         api->next(ev);
@@ -273,7 +434,12 @@ static void load_looks(void)
         else
             api->log(self, OMK_LOG_INFO, "color profile %u: its look is no longer in LOOKS.BIN", k + 1);
     }
-    api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile steps them", nlooks);
+    for (k = 0; k < (u32)nlooks; k++)
+        for (len = 0; len < SHELF_NAME + 1; len++)
+            shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
+    shelf_on = api->cfg_bool(self, "shelf", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
+    api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile %s", nlooks,
+             shelf_on ? "opens the shelf" : "steps them");
 }
 
 static void step(void *ctx)

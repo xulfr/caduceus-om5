@@ -52,6 +52,13 @@ KEYS_DRAW = ('wait:4000 s1 ok ok wait:1000 info wait:601 right wait:602 right wa
 LABELS_DRAW = ('wait:601:', 'wait:602:', 'wait:603:', 'wait:604:', 'wait:605:')
 DRAW_LOG = ('visit 1 open, frame 0', 'visit 1: marker 1, frame 0', 'visit 1: marker 2, frame 0',
             'visit 1 closed by the module (MENU): end 0; frames 3, refused 0')
+# The shelf (phase 7, the shelf card: CREATPRF and CADCOLOR, shelf on): along the strip onto Color Profile 1 (eight
+# places right of the start, as KEYS_WB), INFO opens the shelf (cursor on look 1: the profile holds none), right moves
+# it to look 2, OK applies look 2 (Velvia 50) to Color Profile 1 and closes the shelf; the screen stays open (OK and its
+# release taken). Then MENU closes the screen as stock. Color Profile 1's cells read back are look 2's; Color Profiles 2
+# and 3 keep the camera's own (stock: 940=1 952=4 979=3 982=4)
+KEYS_SHELF = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400' * 8 + ' info wait:701 right wait:702 ok wait:703 menu wait:704'
+LABELS_SHELF = ('wait:701:', 'wait:702:', 'wait:703:', 'wait:704:')
 OPEN, CLOSED = '0x418', '0x108'
 STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
 TAMPERED9 = ' '.join(['8000'] * 5 + ['12345'] + ['8000'] * 3)     # the sixth place is 0x60e3c8de
@@ -73,6 +80,8 @@ CASES = {
     'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, CLOSED),
     'stock-wb': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
+    'omkit-cadcolor-shelf': ('omkit_0100.bin', 'card-shelf', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS}, 8000,
+                             STOCK9, OPEN, OPEN, OPEN, '0xb02'),
     'omkit-caddrawt-draw': ('omkit_0100.bin', 'card-draw', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, OPEN, OPEN,
                             OPEN),
 }
@@ -80,7 +89,8 @@ CASES = {
 CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2',
                 'omkit-cadcolor-looks': 'CELLS 928=1 940=3 952=0 908=-1 909=2 910=0 976=-4 979=2 982=0',
                 'stock-wb': 'CELLS 1578=0 1632=5400 1592=0 1605=0 1580=0 1593=0',
-                'omkit-cadwb-wb': 'CELLS 1578=0 1632=5400 1592=-3 1605=2 1580=0 1593=0'}
+                'omkit-cadwb-wb': 'CELLS 1578=0 1632=5400 1592=-3 1605=2 1580=0 1593=0',
+                'omkit-cadcolor-shelf': 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4'}
 
 
 def edp_words(line):
@@ -130,13 +140,13 @@ def main():
         out = a.out / name
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / main_bin).resolve()),
                str((a.img / 'stock_0101.bin').resolve()), str(out),
-               KEYS_DRAW if name.endswith('-draw') else KEYS_WB if name.endswith('-wb') else KEYS_LOOKS if name.endswith('-looks') else
+               KEYS_SHELF if name.endswith('-shelf') else KEYS_DRAW if name.endswith('-draw') else KEYS_WB if name.endswith('-wb') else KEYS_LOOKS if name.endswith('-looks') else
                KEYS_PM if name.endswith('-keys') else KEYS, '--ready']
-        labels = (LABELS_DRAW if name.endswith('-draw') else LABELS_WB if name.endswith('-wb') else LABELS_LOOKS if name.endswith('-looks') else
+        labels = (LABELS_SHELF if name.endswith('-shelf') else LABELS_DRAW if name.endswith('-draw') else LABELS_WB if name.endswith('-wb') else LABELS_LOOKS if name.endswith('-looks') else
                   LABELS_PM if name.endswith('-keys') else LABELS)
         if card:
             cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
-        if name.endswith('-draw'):
+        if name.endswith(('-draw', '-shelf')):
             cmd += [f'--peek=0x{edp_addr(a.build) + 0x40000000:x}:104']   # the uncached alias, as CPU 1 reads it
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
                  OMK_EXPECT_MS=str(ms), **env)
