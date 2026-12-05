@@ -1,0 +1,539 @@
+From 94b3455f89874ac637c5164f31cc52b1163da3f9 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 15:03:56 +0000
+Subject: [PATCH] feat(profiles): Profile change event and white balance in
+ prof_write / prof_read (API 26)
+
+A write of the picture mode that changes the profile is dispatched as
+OMK_EV_PROF_CHANGE (from, to) in the GUI task after the firmware's setter
+returned. During it, and during an OK or INFO press on the picture mode
+screen, prof_write also takes the white balance settings (mode, Kelvin,
+shifts; stock descriptor values) and the new prof_read reads the same
+settings through the firmware's getter 0x602d000d.
+---
+ docs/platform/om5m2/fw1100/system.md |  3 +-
+ docs/sdk.md                          |  6 ++-
+ src/core/api.c                       |  1 +
+ src/core/event.c                     |  1 +
+ src/core/include/omk_drv.h           |  6 +++
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      | 18 +++++++-
+ src/platform/om5m2/fw1100/drv.c      | 68 +++++++++++++++++++++++++++-
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/pictprof.c | 18 +++++++-
+ src/platform/om5m2/fw1100/pmkey.h    | 36 ++++++++++++++-
+ src/platform/om5m2/fw1100/thunks.s   |  9 ++++
+ src/sdk/include/omk_api.h            | 10 +++-
+ src/sdk/include/omk_events.h         | 13 +++++-
+ tests/host/host_drv.c                | 17 +++++++
+ tests/host/test_core.c               | 10 ++++
+ tests/host/test_mod.c                |  1 +
+ tests/host/test_pmkey.c              | 10 ++++
+ 18 files changed, 219 insertions(+), 10 deletions(-)
+
+diff --git a/docs/platform/om5m2/fw1100/system.md b/docs/platform/om5m2/fw1100/system.md
+index c950b9b..6803e23 100644
+--- a/docs/platform/om5m2/fw1100/system.md
++++ b/docs/platform/om5m2/fw1100/system.md
+@@ -206,7 +206,8 @@ All in the application task on CPU 0; each replaces 5 bytes after checking them
+ | S1 notification hook | `0x60323a64`, API `0x80001` entry | Stock `fc cc 01 00 08` (`00`), displaced `mov 0x80001,d0` (6 bytes), back `0x60323a6a`; module event | code, camera | `drv.c` (`OMK_EV_S1_API`) |
+ | Picture mode availability hook | `0x602d7964` | Module event; see [imaging.md](imaging.md) | code, camera | `drv.c` |
+ | Picture mode screen action (state 0x418; pointer at `0x61234410`) | `0x60ed5c18` | Module event `OMK_EV_PM_KEY`; displaced `movm [d2,d3,a2,a3],(sp); add -56,sp`, back `0x60ed5c1d` | code, emulator | `drv.c`, `pmkey.h` |
+-| Setting setter (API 25, `prof_write`) | `0x60855cdc` | called, not hooked: d0 setting, d1 signed value, a0 1, `call ...,[d2,d3,a2,a3],20`, in the GUI task during an OK or INFO press on the picture mode screen; the cells and ranges of `pmkey.h` (stock descriptors, table `0x6050dad4`) | static; the Caduceus line's look writer (owner camera report) | `drv.c`, `thunks.s`, `pmkey.h` |
++| Setting setter (API 25, `prof_write`) | `0x60855cdc` | called, not hooked: d0 setting, d1 signed value, a0 1, `call ...,[d2,d3,a2,a3],20`, in the GUI task during an OK or INFO press on the picture mode screen or a profile change event (API 26); the cells and ranges of `pmkey.h` (stock descriptors, table `0x6050dad4`) | static; the Caduceus line's look writer (owner camera report) | `drv.c`, `thunks.s`, `pmkey.h` |
++| Setting getter (API 26, `prof_read`) | `0x602d000d` | called, not hooked: d0 setting -> d0 value, `call ...,[],4`; the WB shifts 1580..1605 read 0 through the raw reader `0x602f4c5b`, the getter gives what the WB screens show. Profile change event `OMK_EV_PROF_CHANGE`: no site, dispatched from the UI write wrapper after the picture mode write (`pictprof.c`), WB settings and values from the stock descriptors | static; the Caduceus line's `wb.s` (emulator) | `drv.c`, `thunks.s`, `pmkey.h`, `pictprof.c` |
+ | Video compositor plane 2 scale | `0x9c000178` | Not 0 in the viewfinder; for the log | camera | `drv_power_probe` |
+ 
+ ## 8. Loader patch symbols
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 45af2ed..bbe5366 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -52,7 +52,7 @@ keep working data that only the module touches in static variables).
+ | `file_*`, `file_list*`, `res_read`, `sleep` | yes | yes | **no** (the card is slow; `sleep` would block a firmware task) |
+ | `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list` | **only here** | no | no |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
+-| `prof_write` | no | no | only in a REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO |
++| `prof_write`, `prof_read` | no | no | only in a REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, or in a handler of `OMK_EV_PROF_CHANGE` |
+ 
+ `store_*` calls are short but wait 1 ms at a time if another task is using the same store at that moment.
+ 
+@@ -211,7 +211,8 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)` | 8 | owner only: sets a picture (copied; `pixels` may be freed after the call). A mode icon must have the full width, a label may be narrower. 0; -1 - not the owner, bad id or size; -2 - no memory; -3 - the firmware's table is not as expected |
+ | `int prof_mono_matrix(omk_mod *m, u32 filter, u32 level, const s16 *matrix)` | 10 | owner only: the 3x3 colour filter matrix (nine `s16` in the camera's fixed point) of a monochrome filter 1..8 at level 1..3; `matrix` 0 - back to the camera's own. 0; -1 - not the owner, bad arguments or no room; -3 - the firmware's table is not as expected |
+ | `int prof_mono_matrix_get(u32 filter, u32 level, s16 *matrix)` | 18 | any module: the camera's own matrix, also while it is replaced. 0; -1 - bad arguments; -3 - the table is not as expected |
+-| `int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)` | 25 | any module, only from its REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, in that call: writes up to 32 Color Profile settings through the firmware's setter, as the camera's own editor does (OM-5 Mark II 1.1: Sharpness 904..906, Contrast 908..910 -2..2; saturations 928..963 -5..5; Highlights / Midtones / Shadows 976..984 -7..7). All checked before any is written. Ordinary stock values: they persist and the camera without OMKit shows them. 0; -1 - bad arguments or a pair outside the list; -2 - not during such a press; -3 - not on this firmware |
++| `int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)` | 25 | any module, only from its REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, in that call: writes up to 32 Color Profile settings through the firmware's setter, as the camera's own editor does (OM-5 Mark II 1.1: Sharpness 904..906, Contrast 908..910 -2..2; saturations 928..963 -5..5; Highlights / Midtones / Shadows 976..984 -7..7). All checked before any is written. Ordinary stock values: they persist and the camera without OMKit shows them. Since API 26 also from a handler of `OMK_EV_PROF_CHANGE`, and white balance too: the WB mode 1578 (0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9), the custom WB's Kelvin 1632 (the camera's 56 steps, 2000..14000), the A-B and G-M shifts 1580 + k and 1593 + k -7..7, k the mode's place in 0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9. 0; -1 - bad arguments or a pair outside the list; -2 - not during such a call; -3 - not on this firmware |
++| `int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n)` | 26 | any module, in the same calls as `prof_write`: up to 32 of the settings `prof_write` knows, read through the firmware's getter as the camera's own screens read them. 0; -1 - bad arguments or a setting outside the list; -2 - not in such a call; -3 - not on this firmware |
+ 
+ Picture ids (`pic`):
+ 
+@@ -342,6 +343,7 @@ log - the first two at debug level, the calls from another task as a warning, si
+ | `OMK_EV_PICTMODE_CHECK` 1 | 3 | NOTIFY_BEFORE, REPLACE, FILTER_AFTER, NOTIFY_AFTER | `omk_ev_pictmode_check { u32 mode; u32 allowed; }`: the firmware checks whether picture mode `mode` is allowed - once per mode when it builds the list of the direct selection screen, and when the dial steps over the picture mode cell of the control panel. `allowed` 1 - allowed as is, 0 - the firmware replaces it (hidden or restricted); a FILTER_AFTER handler may change it |
+ | `OMK_EV_S1_API` 2 | 3 | NOTIFY_BEFORE | none. **Preliminary:** a firmware call that accompanies a half-press of the shutter button (two calls per press were measured on the camera). For experiments, not for module logic |
+ | `OMK_EV_PM_KEY` 3 | 24 | NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER | `omk_ev_pm_key { u32 key; u32 code; s32 steps; u32 leave; u32 item; }`: a key or dial on the picture mode screen, in the GUI task. `key` one of `OMK_KEY_*` (OK, its release and hold, MENU and its release, INFO, the four arrows, the front and rear dials with `steps`), `code` the firmware's event number, `item` the item under the cursor (`OMK_PM_ITEM_STRIP` 111 - the mode strip). A REPLACE handler that does not call `next` takes the key: the firmware never sees it and `leave` is what the screen does (0 - it stays open). NOTIFY_AFTER: `leave` not 0 - the screen is closing. Key numbers traced in the emulator, not yet on the camera |
++| `OMK_EV_PROF_CHANGE` 4 | 26 | NOTIFY_BEFORE, NOTIFY_AFTER | `omk_ev_prof_change { u32 from; u32 to; }` (`OMK_PROF_*`): a write of the picture mode changed the profile (the picture mode screen's strip, the super control panel, the menu), in the GUI task after the firmware's setter returned and the picture mode was rebuilt. `prof_read` and `prof_write` (white balance included) may be called in its handlers. Needs the profiles service's owner (its wrapper of the UI write); a change found only on a read (a reset, a custom mode recalled) is not an event. Emulator only so far |
+ 
+ Ids run from 1 to `OMK_EV_COUNT - 1`.
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index bdc63aa..9d8f1b4 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -368,6 +368,7 @@ static const omk_api api = {
+     ui_timeout,
+     isp_camera_gamma,
+     prof_write,
++    prof_read,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/event.c b/src/core/event.c
+index 24f0b13..b375fd7 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -35,6 +35,7 @@ static const struct {
+     {"pictmode_check", sizeof(omk_ev_pictmode_check)},
+     {"s1_api", 0},
+     {"pm_key", sizeof(omk_ev_pm_key)},
++    {"prof_change", sizeof(omk_ev_prof_change)},
+ };
+ 
+ static handler_t handlers[HANDLERS_MAX];
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 9875fd5..1d4556a 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -140,6 +140,12 @@ u32 drv_prof_get(void);
+  * event's REPLACE phase, GUI task). 0; -1 a pair outside the driver's list (nothing written); -2 not in such a press;
+  * -3 not on this firmware */
+ int drv_prof_write(const u16 *cells, const s16 *values, u32 n);
++/* API 26: the same settings read through the firmware's getter, in the same calls (and during OMK_EV_PROF_CHANGE, when
++ * drv_prof_write also takes white balance). 0; -1 a setting outside the list; -2 not in such a call */
++int drv_prof_read(const u16 *cells, s16 *values, u32 n);
++/* pictprof.c to drv.c: a picture mode write changed the profile; after the write, the event */
++void drv_prof_changed(u32 from, u32 to);
++void drv_prof_change_run(void);
+ int drv_prof_base(void);
+ u32 drv_prof_stored_mode(void);            /* the stored picture mode as the driver reads it (for the log) */
+ void drv_prof_stats(drv_prof_info *st);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index d0cab97..086dada 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -8,6 +8,7 @@ int prof_count(u32 *colors, u32 *monos);
+ int prof_enable(omk_mod *m, omk_prof_fn fn, void *ctx);
+ int prof_set(omk_mod *m, u32 prof);
+ int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);   /* API 25 */
++int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);          /* API 26 */
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index e2b200f..f424677 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -152,12 +152,28 @@ int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)
+     if (rc == -1)
+         log_printf(OMK_LOG_WARN, "profiles: %s: values refused (a setting or value outside the list)", m->name);
+     else if (rc == -2)
+-        log_printf(OMK_LOG_WARN, "profiles: %s: values written only during an OK or INFO press on the picture mode screen", m->name);
++        log_printf(OMK_LOG_WARN, "profiles: %s: values written only during an OK or INFO press on the picture mode screen "
++                   "or a profile change", m->name);
+     else if (!rc)
+         log_printf(OMK_LOG_INFO, "profiles: %s wrote %u values, from setting %u", m->name, n, cells[0]);
+     return rc;
+ }
+ 
++int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n)
++{
++    int rc;
++
++    if (!m || !cells || !values || !n || n > 32)
++        return -1;
++    rc = drv_prof_read(cells, values, n);
++    if (rc == -1)
++        log_printf(OMK_LOG_WARN, "profiles: %s: read refused (a setting outside the list)", m->name);
++    else if (rc == -2)
++        log_printf(OMK_LOG_WARN, "profiles: %s: values read only during an OK or INFO press on the picture mode screen "
++                   "or a profile change", m->name);
++    return rc;
++}
++
+ int prof_owned(void)
+ {
+     return owner != 0;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 065247a..6db6bd0 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -278,6 +278,9 @@ static const struct {
+      * result in d0: 0 - the screen stays, else the next state */
+     {OMK_EV_PM_KEY, 0x60ed5c18, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER,
+      {0xcf, 0xf0, 0xf8, 0xfe, 0xc8}, drv_tramp_pmkey},
++    /* no site of its own: dispatched from the picture mode write's wrapper (pictprof.c drv_ui_after_write), which the
++     * profiles service installs */
++    {OMK_EV_PROF_CHANGE, 0, OMK_PH_NOTIFY_BEFORE | OMK_PH_NOTIFY_AFTER, {0}, 0},
+ };
+ 
+ #define NHOOKS (sizeof(hooks) / sizeof(hooks[0]))
+@@ -300,7 +303,7 @@ int drv_ev_install(u32 event)
+ 
+     for (i = 0; i < NHOOKS; i++)
+         if (hooks[i].event == event)
+-            return drv_code_jump(hooks[i].site, hooks[i].before, (void *)hooks[i].tramp);
++            return hooks[i].site ? drv_code_jump(hooks[i].site, hooks[i].before, (void *)hooks[i].tramp) : 0;
+     return 3;
+ }
+ 
+@@ -361,14 +364,23 @@ static void pmkey_orig(void *data, void *ctx)
+  * reaches the firmware; the screen then does what the handler left in `leave` */
+ void drv_setting_write(u32 id, s32 value);  /* thunks.s: the firmware's setter, as the camera's own editors call it */
+ 
++u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0x602d000d (reads the WB shifts too) */
++
+ /* 1 while a press of OK (or its hold) or INFO on the picture mode screen is in the modules' handlers (GUI task, CPU 0) */
+ static volatile u32 pmk_ok_press;
++/* 1 while OMK_EV_PROF_CHANGE is in the modules' handlers (GUI task, CPU 0); the change waiting for its dispatch */
++static volatile u32 pc_busy, pc_pending, pc_from, pc_to;
++
++static int prof_window(void)
++{
++    return drv_cpu() == 0 && (pmk_ok_press || pc_busy);
++}
+ 
+ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+ {
+     u32 i;
+ 
+-    if (drv_cpu() != 0 || !pmk_ok_press)
++    if (!prof_window())
+         return -2;
+     if (pmk_cells_ok(cells, values, n))
+         return -1;
+@@ -377,6 +389,58 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+     return 0;
+ }
+ 
++int drv_prof_read(const u16 *cells, s16 *values, u32 n)
++{
++    u32 i;
++
++    if (!prof_window())
++        return -2;
++    if (!cells || !values || !n || n > PMK_WRITE_MAX)
++        return -1;
++    for (i = 0; i < n; i++)
++        if (!pmk_cell_known(cells[i]))
++            return -1;
++    for (i = 0; i < n; i++)
++        values[i] = (s16)drv_setting_get(cells[i]);
++    return 0;
++}
++
++/* pictprof.c, in the picture mode write (GUI task, CPU 0): the profile changed. The first change of a write is kept; the
++ * dispatch comes after the firmware's setter returned (drv_prof_change_run) */
++void drv_prof_changed(u32 from, u32 to)
++{
++    if (drv_cpu() != 0 || pc_busy)
++        return;
++    if (!pc_pending)
++        pc_from = from;
++    pc_to = to;
++    pc_pending = 1;
++}
++
++static void pc_orig(void *data, void *ctx)
++{
++    (void)data;
++    (void)ctx;                              /* nothing to replace */
++}
++
++/* pictprof.c drv_ui_after_write: the modules see the change; their writes go through the setter, whose own UI writes
++ * (if any) come back here and are not dispatched again (pc_busy) */
++void drv_prof_change_run(void)
++{
++    omk_ev_prof_change d;
++
++    if (drv_cpu() != 0 || !pc_pending || pc_busy)
++        return;
++    pc_pending = 0;
++    if (pc_from == pc_to)
++        return;
++    d.from = pc_from;
++    d.to = pc_to;
++    pc_busy = 1;
++    ev_dispatch(OMK_EV_PROF_CHANGE, &d, pc_orig, 0);
++    pc_busy = 0;
++}
++
+ void drv_hook_pmkey(hook_regs *r)
+ {
+     omk_ev_pm_key d;
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 9ae4533..6849576 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -27,6 +27,7 @@ f_ftell = 0x606aa5dc;
+ f_sleep = 0x60051a2b;
+ f_setting_read = 0x602f4c5b;
+ f_setting_write = 0x60855cdc;              /* the setter (API 25, drv_prof_write) */
++f_setting_get = 0x602d000d;                /* the getter (API 26, drv_prof_read; also the WB shifts) */
+ /* the test scenario (drv.c drv_shutter): API 0xD0002, a key of the key task's image (d0 the key's event, d1 state 0 pressed,
+  * 1 released; the shell's "ui key skey" -> 0x601310b8); posting an event to the application's queue (d0 event, d1 0) */
+ f_key_api = 0x6032b57f;
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 76f9367..ea9065d 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -484,6 +484,7 @@ void drv_ui_after_write(void)
+ 
+     if (sh)
+         recalc_if_needed(sh);
++    drv_prof_change_run();                  /* API 26: the modules see a profile change, after the rebuild */
+ }
+ 
+ static void look_ed_read(volatile shared_t *sh, u32 id, u32 ret, u32 *where);
+@@ -569,11 +570,26 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+     }
+ }
+ 
++static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value);
++
+ /* Before the UI write methods: the value to store. 111 = 54..59 - the profile, Natural stored; other 111 - profile off;
+- * 2149 never gets a profile mode */
++ * 2149 never gets a profile mode. A write of 111 that changed the profile is noted for OMK_EV_PROF_CHANGE (drv.c) */
+ u32 drv_ui_write_fix(u32 id, u32 value)
+ {
+     volatile shared_t *sh = shared();
++    u32 from, r;
++
++    if (!sh || id != ID_COLORTONE || drv_cpu())
++        return ui_write_fix(sh, id, value);
++    from = sh->prof;
++    r = ui_write_fix(sh, id, value);
++    if (sh->prof != from)
++        drv_prof_changed(from, sh->prof);
++    return r;
++}
++
++static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value)
++{
+     u32 p = prof_of_mode(value);
+ 
+     if (!sh)
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+index 252dd61..db85b6b 100644
+--- a/src/platform/om5m2/fw1100/pmkey.h
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -39,15 +39,49 @@ static u32 pmk_key(u32 code)
+  * -5..5, Highlights / Midtones / Shadows 976..984 -7..7. Shading 912..914 has no stock descriptor: not writable. */
+ #define PMK_WRITE_MAX 32
+ 
++/* White balance (API 26), the stock descriptors again: the WB mode 1578 (its 13 values), the Kelvin of the custom WB 1632
++ * (its 56 values), the A-B shift 1580..1592 and G-M shift 1593..1605 of each WB mode, -7..7 */
++static const u16 pmk_wb_modes[] = {0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9};
++static const u16 pmk_kelvin[] = {
++    2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900, 3000,
++    3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
++    6000, 6200, 6400, 6600, 6800, 7000, 7400, 7800, 8200, 8600, 9000, 9400, 9800, 10000, 11000, 12000, 13000, 14000};
++#define PMK_WB_MODE 1578
++#define PMK_WB_KELVIN 1632
++#define PMK_WB_AB 1580                      /* + the mode's place in the shifts' order: the firmware's table 0x6123536c */
++#define PMK_WB_GM 1593                      /* (Auto -> 1580, 18 -> 1581, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9 -> 1592) */
++
++static int pmk_in(const u16 *list, u32 n, s32 v)
++{
++    u32 i;
++
++    for (i = 0; i < n; i++)
++        if ((s32)list[i] == v)
++            return 1;
++    return 0;
++}
++
++/* 1 - the cell is one prof_read / prof_write know (any value) */
++static int pmk_cell_known(u32 cell)
++{
++    return (cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910) || (cell >= 928 && cell <= 963) ||
++           (cell >= 976 && cell <= 984) || cell == PMK_WB_MODE || cell == PMK_WB_KELVIN ||
++           (cell >= PMK_WB_AB && cell <= PMK_WB_GM + 12);
++}
++
+ static int pmk_cell_ok(u32 cell, s32 v)
+ {
+     s32 lim;
+ 
++    if (cell == PMK_WB_MODE)
++        return pmk_in(pmk_wb_modes, sizeof(pmk_wb_modes) / sizeof(pmk_wb_modes[0]), v);
++    if (cell == PMK_WB_KELVIN)
++        return pmk_in(pmk_kelvin, sizeof(pmk_kelvin) / sizeof(pmk_kelvin[0]), v);
+     if ((cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910))
+         lim = 2;
+     else if (cell >= 928 && cell <= 963)
+         lim = 5;
+-    else if (cell >= 976 && cell <= 984)
++    else if ((cell >= 976 && cell <= 984) || (cell >= PMK_WB_AB && cell <= PMK_WB_GM + 12))
+         lim = 7;
+     else
+         return 0;
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 83b08fa..d6c58eb 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -251,6 +251,15 @@ _drv_setting_write:
+ 	add	4,sp
+ 	rets
+ 
++# The firmware's getter 0x602d000d: d0 the setting -> d0 its value. Reads what the camera's own screens read, the WB
++# shifts 1580..1605 included (the raw reader f_setting_read gives 0 there); the Caduceus line's wb.s calls it the same way
++	.global	_drv_setting_get
++_drv_setting_get:
++	add	-4,sp
++	call	f_setting_get,[],4
++	add	4,sp
++	rets
++
+ _drv_setting_read:
+ 	add	-4,sp
+ 	call	f_setting_read,[],4
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index dc951f8..f68bb6b 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 25
++#define OMK_API_VERSION 26
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -345,6 +345,14 @@ typedef struct {
+      * edited profile. 0; -1 bad arguments or a pair outside the list; -2 not during such a press on the picture mode
+      * screen; -3 not available on this firmware */
+     int (*prof_write)(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
++
++    /* API 26. During OMK_EV_PROF_CHANGE (both phases, in that call) prof_write also may be called, and then also takes the
++     * white balance: the WB mode 1578 (one of 0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9), the custom WB's Kelvin 1632
++     * (one of the camera's 56 steps, 2000..14000), the A-B shift 1580..1592 and G-M shift 1593..1605 of each WB mode
++     * (1580 + k, 1593 + k, k the mode's place in 0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9) -7..7; so may an OK or
++     * INFO press. prof_read reads any setting prof_write knows, in the same calls, as the camera's own screens read it.
++     * 0; -1 bad arguments or a setting outside the list; -2 not in such a call; -3 not available on this firmware */
++    int (*prof_read)(omk_mod *m, const u16 *cells, s16 *values, u32 n);
+ } omk_api;
+ 
+ #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+diff --git a/src/sdk/include/omk_events.h b/src/sdk/include/omk_events.h
+index 5e746db..94883f9 100644
+--- a/src/sdk/include/omk_events.h
++++ b/src/sdk/include/omk_events.h
+@@ -57,6 +57,17 @@ typedef struct {
+ } omk_ev_pm_key;
+ #define OMK_PM_ITEM_STRIP 111
+ 
+-#define OMK_EV_COUNT 4                      /* ids 1..OMK_EV_COUNT-1 */
++/* The picture profile changed by a write of the picture mode (the picture mode screen's strip, the super control panel,
++ * the menu), in the GUI task on CPU 0, after the firmware's own setter returned and the picture mode was rebuilt. `from`
++ * and `to` are OMK_PROF_* (OMK_PROF_NONE: a stock picture mode or the film look). A change the driver finds only on a
++ * read (a reset, a custom mode recalled) is not an event. Nothing to replace: NOTIFY_BEFORE and NOTIFY_AFTER come in turn;
++ * during both, prof_read and prof_write (white balance included) may be called. API 26 */
++#define OMK_EV_PROF_CHANGE 4
++typedef struct {
++    u32 from;                               /* the profile before the write */
++    u32 to;                                 /* the profile now */
++} omk_ev_prof_change;
++
++#define OMK_EV_COUNT 5                      /* ids 1..OMK_EV_COUNT-1 */
+ 
+ #endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 55f17d1..d3d4d65 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -334,6 +334,8 @@ int drv_ev_supported(u32 event, u32 *phases)
+         *phases = OMK_PH_NOTIFY_BEFORE;
+     else if (event == OMK_EV_PM_KEY)
+         *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER;
++    else if (event == OMK_EV_PROF_CHANGE)
++        *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_NOTIFY_AFTER;
+     else
+         return 0;
+     return 1;
+@@ -1260,3 +1262,18 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+     host_prof_writes += n;
+     return 0;
+ }
++
++/* API 26: the same cells read back; also during a profile change (host_pm_ok_press stands for both) */
++int drv_prof_read(const u16 *cells, s16 *values, u32 n)
++{
++    u32 i;
++
++    if (!host_pm_ok_press)
++        return -2;
++    for (i = 0; i < n; i++)
++        if (cells[i] < 904 || cells[i] > 1632)
++            return -1;
++    for (i = 0; i < n; i++)
++        values[i] = cells[i] < 1024 ? host_cells[cells[i]] : 0;
++    return 0;
++}
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 88b69c6..b2f2f3d 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1321,6 +1321,16 @@ static void test_layer_rows(void)
+         CHECK(prof_write(0, cells, vals, 3) == -1 && prof_write(&mono_mod, 0, vals, 3) == -1);
+         CHECK(prof_write(&mono_mod, cells, vals, 3) == 0 && host_prof_writes == 3);
+         CHECK(host_cells[928] == 3 && host_cells[908] == -1 && host_cells[976] == 7);
++        {   /* API 26: read back through the driver, same rules */
++            s16 got[3] = {0, 0, 0};
++            static const u16 off[1] = {2000};
++
++            CHECK(prof_read(&mono_mod, cells, got, 3) == 0 && got[0] == 3 && got[1] == -1 && got[2] == 7);
++            CHECK(prof_read(&mono_mod, off, got, 1) == -1 && prof_read(&mono_mod, cells, got, 33) == -1);
++            CHECK(prof_read(0, cells, got, 3) == -1 && prof_read(&mono_mod, cells, 0, 3) == -1);
++            host_pm_ok_press = 0;
++            CHECK(prof_read(&mono_mod, cells, got, 3) == -2);
++        }
+         host_pm_ok_press = 0;
+     }
+     optics_service(1740);
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 28f64e5..92df63f 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -398,6 +398,7 @@ static void test_events(void)
+ 
+     CHECK(host_installs[OMK_EV_PICTMODE_CHECK] == 1 && host_installs[OMK_EV_S1_API] == 0);   /* s1 is disabled in the INI */
+     CHECK(ev_register(module_at(0), OMK_EV_S1_API, OMK_PH_NOTIFY_BEFORE, 0, h_s1, 0) == -3);
++    CHECK(ev_name(OMK_EV_PROF_CHANGE)[0] == 'p' && ev_name(OMK_EV_PROF_CHANGE)[5] == 'c');
+ 
+     d.mode = 7;
+     d.allowed = 1;
+diff --git a/tests/host/test_pmkey.c b/tests/host/test_pmkey.c
+index 69776be..793e35f 100644
+--- a/tests/host/test_pmkey.c
++++ b/tests/host/test_pmkey.c
+@@ -36,6 +36,16 @@ int main(void)
+         CHECK(pmk_cell_ok(928, -5) && pmk_cell_ok(963, 5) && !pmk_cell_ok(963, 6) && !pmk_cell_ok(964, 0));
+         CHECK(pmk_cell_ok(976, 7) && pmk_cell_ok(984, -7) && !pmk_cell_ok(984, -8) && !pmk_cell_ok(985, 0));
+         CHECK(!pmk_cell_ok(111, 1) && !pmk_cell_ok(927, 0) && !pmk_cell_ok(990, 0));      /* the mode, mono sharpness */
++        /* API 26: white balance, the stock descriptors' values */
++        CHECK(pmk_cell_ok(1578, 0) && pmk_cell_ok(1578, 9) && pmk_cell_ok(1578, 18) && !pmk_cell_ok(1578, 2));
++        CHECK(!pmk_cell_ok(1578, 10) && !pmk_cell_ok(1578, -1) && !pmk_cell_ok(1578, 19));
++        CHECK(pmk_cell_ok(1632, 2000) && pmk_cell_ok(1632, 5400) && pmk_cell_ok(1632, 14000) && pmk_cell_ok(1632, 2050));
++        CHECK(!pmk_cell_ok(1632, 5300) && !pmk_cell_ok(1632, 1950) && !pmk_cell_ok(1632, 14100) && !pmk_cell_ok(1632, 0));
++        CHECK(pmk_cell_ok(1580, -7) && pmk_cell_ok(1605, 7) && !pmk_cell_ok(1605, 8) && !pmk_cell_ok(1579, 0));
++        CHECK(!pmk_cell_ok(1606, 0) && !pmk_cell_ok(1631, 0) && !pmk_cell_ok(1633, 2000));
++        CHECK(sizeof(pmk_kelvin) / sizeof(pmk_kelvin[0]) == 56 && sizeof(pmk_wb_modes) / sizeof(pmk_wb_modes[0]) == 13);
++        CHECK(pmk_cell_known(1578) && pmk_cell_known(1632) && pmk_cell_known(1592) && pmk_cell_known(904));
++        CHECK(!pmk_cell_known(907) && !pmk_cell_known(111) && !pmk_cell_known(1606) && !pmk_cell_known(912));
+         for (i = 0; i <= PMK_WRITE_MAX; i++) {
+             c[i] = (u16)(928 + i % 36);
+             v[i] = (s16)(i % 11 - 5);
+-- 
+2.43.0
+

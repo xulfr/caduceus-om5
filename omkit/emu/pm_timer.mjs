@@ -6,7 +6,7 @@
 // time (12345 ms) at one timer place first, as another patch would. Then it records every arm of the direct-setting
 // screen's inactivity timer (0x60f10fd2, d0 = event 500) with its time (d1, ms).
 // POST: prints the arms and C:\OMKIT\LOG\CORE.LOG; OMK_EXPECT_MS asserts the time of every arm; OMK_READ_CELLS=ID,..
-// prints those settings as the firmware's raw reader gives them.
+// prints those settings as the firmware's raw reader gives them (gID: its getter).
 const arms = [], traced = [];
 export default async function (g) {
   const M = g.__M, s = g.__s;
@@ -28,8 +28,11 @@ export default async function (g) {
       } else console.log('CORE.LOG: none');
     } catch (e) { console.log('CORE.LOG: not read (' + e.message + ')'); }
     if (process.env.OMK_READ_CELLS) {   // settings read back through the firmware's raw reader (OMKit's drv_setting_read)
-      const ids = process.env.OMK_READ_CELLS.split(',').map(Number);
-      const vals = ids.map((id) => g.__call(0x602f4c5b, { d0: id }, [0x00, 4]).d0 | 0);
+      // an id written gNNN is read through the firmware's getter 0x602d000d instead (OMKit's drv_setting_get, prof_read):
+      // the WB shifts 1580..1605 read 0 through the raw reader
+      const items = process.env.OMK_READ_CELLS.split(',');
+      const ids = items.map((t) => Number(t.replace(/^g/, '')));
+      const vals = items.map((t, i) => g.__call(t[0] === 'g' ? 0x602d000d : 0x602f4c5b, { d0: ids[i] }, [0x00, 4]).d0 | 0);
       console.log('CELLS ' + ids.map((id, i) => `${id}=${vals[i]}`).join(' '));
     }
     const want = process.env.OMK_EXPECT_MS === undefined ? null : Number(process.env.OMK_EXPECT_MS);

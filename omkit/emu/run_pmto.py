@@ -9,8 +9,9 @@ omkit/build.py's (card-on/, card-off/). OM-Emu does not run FastEndCb: sess.mjs 
 (omk_hook, 0x605af510) the way FastEndCb's trampoline would, and lets its task run; pm_timer.mjs (PRE) then sets the
 section word the task waits for. Each case opens Picture Mode (S1, OK, OK) once core has had 4 s and records the
 screen's state and every arm of its 8 s timer. The timer cases then idle; the key cases (patches 0004, 0005: CADKEYT)
-press OK and MENU; the looks case (CADCOLOR) presses INFO along the strip. Key and looks cases also read Color Profile
-settings back at the end through the firmware's raw reader.
+press OK and MENU; the looks case (CADCOLOR) presses INFO along the strip; the WB cases (CADWB) step along the strip
+onto the Color Profiles and back. Key, looks and WB cases also read settings back at the end (the raw reader; the
+firmware's getter for the white balance).
 """
 import argparse
 import os
@@ -34,6 +35,13 @@ CELLS = '928,908,976'
 KEYS_LOOKS = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400 info wait:400' * 12
 LABELS_LOOKS = ('wait:1000:',)
 CELLS_LOOKS = '928,940,952,908,909,910,976,979,982'
+# CADWB (phase 5, the wb card; patch 0006): along the strip onto Color Profile 1 (the eighth place right of the start:
+# 111 = 2, 5, 3, 6, 20, 28, 21, then 54), on to Color Profile 2, back to 1, back to the stock mode 21. CADWB writes Color
+# Profile 1's INI white balance (mode 9, 5400 K, A-B -3, G-M +2: 1592, 1605) when the strip reaches it, keeps it as
+# Color Profile 2's (none of its own), and puts the stock modes' back at the end; the shifts of mode 9 stay as written
+KEYS_WB = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400' * 9 + ' left wait:400' * 2 + ' wait:600'
+LABELS_WB = ('wait:600:',)
+CELLS_WB = 'g1578,g1632,g1592,g1605,g1580,g1593'
 OPEN, CLOSED = '0x418', '0x108'
 STOCK9, OURS9 = ' '.join(['8000'] * 9), ' '.join(['30000'] * 9)
 TAMPERED9 = ' '.join(['8000'] * 5 + ['12345'] + ['8000'] * 3)     # the sixth place is 0x60e3c8de
@@ -50,6 +58,8 @@ CASES = {
                            OPEN, OPEN, None),
     'omkit-cadcolor-looks': ('omkit_0100.bin', 'card-looks', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_LOOKS}, 8000,
                              STOCK9, OPEN),
+    'stock-wb': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
+    'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
 }
 # Color Profile 1's Yellow saturation, Contrast, Highlights at the end: CADKEYT writes 3, -1, 2 during its OK (patch 0005)
 CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2',
@@ -72,8 +82,10 @@ def main():
         out = a.out / name
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / main_bin).resolve()),
                str((a.img / 'stock_0101.bin').resolve()), str(out),
-               KEYS_LOOKS if name.endswith('-looks') else KEYS_PM if name.endswith('-keys') else KEYS, '--ready']
-        labels = LABELS_LOOKS if name.endswith('-looks') else LABELS_PM if name.endswith('-keys') else LABELS
+               KEYS_WB if name.endswith('-wb') else KEYS_LOOKS if name.endswith('-looks') else
+               KEYS_PM if name.endswith('-keys') else KEYS, '--ready']
+        labels = (LABELS_WB if name.endswith('-wb') else LABELS_LOOKS if name.endswith('-looks') else
+                  LABELS_PM if name.endswith('-keys') else LABELS)
         if card:
             cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
