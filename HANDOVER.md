@@ -1,6 +1,7 @@
 # OM-5 firmware development handover
 
 On branch `spike/standalone-profiles`, CADCOLOR 0.5 adds a full-screen recipe library, twelve editor pages and named SD copies. The [camera trial guide](tools/profile-studio/CAMERA-TRIAL.md) records entry, controls, exact module/core hashes, rollback and pending physical checks. The host flow test exercises the module key handler.
+See the [Profile Studio roadmap and Claude handoff](tools/profile-studio/ROADMAP.md) for unfinished work, test entry points and acceptance criteria.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and
