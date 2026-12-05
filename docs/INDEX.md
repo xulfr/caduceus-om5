@@ -5,6 +5,8 @@
 - [Current handover](../HANDOVER.md)
 - [Shared agent rules](../AGENTS.md)
 - [Project roadmap](../ROADMAP.md)
+- [OMKit conversion roadmap: decisions, rules, phases (2026-12-05)](OMKIT-CONVERSION-ROADMAP.md)
+- [Note for Codex: the colour-profile shelf and the move to OMKit](CODEX-SHELF-ON-OMKIT.md)
 - [Changelog](../CHANGELOG.md)
 - [v0.2.0 plan: space, features, tooling](V0.2.0-PLAN.md)
 - [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)

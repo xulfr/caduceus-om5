@@ -4,6 +4,13 @@ Alpha12 is the current build and runs on the owner's OM-5 Mark II ([camera findi
 Alpha8 through alpha11 also booted there. Their reports are listed in [docs/INDEX.md](docs/INDEX.md).
 The owner performs any physical test; development sessions prepare and check files only.
 
+## Direction from 2026-12-05: Caduceus on OMKit
+
+The owner chose OMKit's loader and core as Caduceus's foundation on the OM-5 Mark II. Caduceus features become OMKit
+modules and the colour-profile shelf becomes the interface. The card-only loader is frozen. Phases, decisions and
+rules: [OMKit conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md). The shelf branch's boundary:
+[note for Codex](docs/CODEX-SHELF-ON-OMKIT.md).
+
 ## First priority: OM-5 Mark II (E148, firmware 1.1)
 
 - Implemented: restored Color Profile 1–3 and Monochrome Profile 1–3, twelve-colour HSL,
