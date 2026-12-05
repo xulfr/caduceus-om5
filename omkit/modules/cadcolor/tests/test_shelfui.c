@@ -9,6 +9,7 @@
 #include "../shelf_panel.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
+#include "../fullscreen.c"
 
 #include "cani_check.h"
 
@@ -43,6 +44,8 @@ static void frames(int count, int stress)
                     max_records = rd16(buf + 8);
                 if (n > max_bytes)
                     max_bytes = n;
+                n = n ? full_frame(buf, n, sizeof(buf)) : 0;
+                CHECK(n && !cani(buf, n));          /* on the whole screen */
             }
         }
 }

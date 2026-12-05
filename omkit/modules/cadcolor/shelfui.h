@@ -6,7 +6,7 @@
 #include "omk_types.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/shelf.h"
 
-#define SHELF_FRAME_MAX (64 + 65536)        /* OMK_DRAW_BYTES after the header */
+#define SHELF_FRAME_MAX (64 + 98304)        /* OMK_DRAW_BYTES (API 30) after the header */
 #define SHELF_NAME 12
 
 /* The panel of visit s with the looks' names (count s->count, SHELF_NAME bytes each, NUL-padded), the applied look's

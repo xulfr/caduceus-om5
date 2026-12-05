@@ -38,7 +38,8 @@
  * along the looks, OK writes the look under the cursor into the profile as a step would, and also the look's WB shift
  * into the shift cells of the white balance in use, then closes the shelf; a refused write keeps the shelf open with
  * "Could not apply". MENU closes it; core closes it when the screen does (a half-press, its timeout, sleep). The
- * release and hold of a taken OK or MENU are taken too. shelf = off: INFO steps as before.
+ * release and hold of a taken OK or MENU are taken too. shelf = off: INFO steps as before. fullscreen = on (the default,
+ * core API 30): the shelf and the editor cover the whole screen (fullscreen.h); off: the 256 x 256 surface at the right.
  *
  * The editor (roadmap phase 7b; editui.c over Codex's editor.c): INFO on the open shelf edits the profile's settings
  * above as they apply now (pages Hue, Lightness, Colour mix, Shadow / Highlight tint, Tint balance, Blacks / whites; keys
@@ -52,6 +53,7 @@
 #include "looks.h"
 #include "shelfui.h"
 #include "editui.h"
+#include "fullscreen.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -84,6 +86,7 @@ static volatile u8 stepped[PROFILES];       /* the look the last INFO wrote, + 1
 static omk_store *store;
 /* The shelf (core API 27 visits, 28 drawing; roadmap phase 7): INFO on a Color Profile opens it over the strip */
 static int shelf_on;
+static int full_on;                         /* the shelf and editor on the whole screen (core API 30; INI fullscreen) */
 static struct shelf view;                   /* Codex's visit state (shelf.h); open while our visit is */
 static u32 visit;                           /* core's generation of the open visit, 0 none */
 static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
@@ -292,6 +295,7 @@ static void shelf_draw(void)
     int rc;
 
     n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
+    n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
     rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "shelf: frame not shown (%u bytes), code %d", n, rc);
@@ -353,8 +357,10 @@ static void edit_done(void *arg)
 static void edit_draw(void)
 {
     u32 n = edit_frame(frame, SHELF_FRAME_MAX, &ed);
-    int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
+    int rc;
 
+    n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
+    rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "editor: frame not shown (%u bytes), code %d", n, rc);
 }
@@ -621,6 +627,7 @@ static void load_looks(void)
         for (len = 0; len < SHELF_NAME + 1; len++)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
     shelf_on = api->cfg_bool(self, "shelf", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
+    full_on = api->cfg_bool(self, "fullscreen", 1);
     api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile %s", nlooks,
              shelf_on ? "opens the shelf" : "steps them");
 }

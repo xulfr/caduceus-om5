@@ -1,0 +1,391 @@
+From 6d8aae6d48e6dab134ff3fc0600475ca0ffe554d Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 20:16:42 +0000
+Subject: [PATCH] feat(ui): A module's drawing on the whole screen (API 30)
+
+ui_draw takes a 720 x 480 drawing too. While one is published the Color Creator
+kind's C3D geometry rows are kind 7's (the whole screen), read at the strip
+drawing's next start, and the picture mode screen's widget tree is hidden.
+Limits raised to 512 records, 96 KiB.
+---
+ docs/sdk.md                        |  1 +
+ src/core/cani.c                    | 15 ++++---
+ src/core/include/omk_look.h        |  2 +-
+ src/core/ui.c                      |  2 +-
+ src/platform/om5m2/fw1100/drv.c    | 31 +++++++++++++
+ src/platform/om5m2/fw1100/editor.c | 70 +++++++++++++++++++++++++++++-
+ src/platform/om5m2/fw1100/fw.ld    |  1 +
+ src/platform/om5m2/fw1100/thunks.s | 14 +++++-
+ src/sdk/include/omk_api.h          | 12 +++--
+ tests/host/test_core.c             | 18 ++++++++
+ 10 files changed, 151 insertions(+), 15 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 3e90efd..b39b327 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -221,6 +221,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `u32 visit_now(omk_mod *m)` | 27 | the module's open visit's generation, or 0 |
+ | `int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)` | 28 | the module's drawing during its open visit `gen`, shown in the picture mode strip's place on the 256 x 256 surface of the Color Creator: a CANI drawing as for `look_art` (version 1, kind 1, 256 x 256; records of fills and strokes in quarter pixels from the bottom left, y up; [formats/isp.md](formats/isp.md) section 5a) with at most `OMK_DRAW_RECORDS` 320 records and `OMK_DRAW_BYTES` 64 KiB of them. Core checks it whole and copies it into one of two buffers; the GUI shows it from the next redraw of the strip (in a key handler: right after it) until the visit ends, then the strip shows itself again. No module drawing without the profiles service's editor items (`CREATPRF` or another owner). 0; -1 bad arguments or the drawing refused (the log says why; the last one stays); -2 not the module's open visit; -3 the renderer is still reading the frame before the last: draw again at the next key; -4 not on this firmware or no memory. Emulator only so far |
+ | `int prof_sharp(omk_mod *m, u32 prof, s32 value)` | 29 | a colour profile's stills sharpness below the camera's range: `value` `OMK_SHARP_MIN` (-5) .. -3, or 0 to clear. It applies while the profile's stored Sharpness is -2, the stand-in (a module writes it with `prof_write` in the same press); a Sharpness changed on the camera's own screens takes over again. OM-5 Mark II 1.1: the shot's sharpness goes S+28694 -> D+5522 (`0x6041eaae`) -> B+1795 -> the detail gain (`0x603e39a6`: index sharpness + 5 clamped to 0..10; -5 gain 0, off). Live view keeps the stand-in. Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Not camera-tested |
++| `int ui_draw(...)`, full screen | 30 | `ui_draw` also takes a 720 x 480 drawing (points 0..2880 x 0..1920): during the visit the strip's surface covers the screen (OM-5 Mark II 1.1: the C3D geometry rows of the Color Creator kind, `0x60f584d4 + 240` and the HDMI table `0x60f58d44 + 144`, swapped with kind 7's, read at the drawing's next start; the renderer on CPU 1 drops its cache lines of them every frame) and the screen's widget tree is hidden (`set_visible` `0x60f04d10`), shown again at the first panel update without a full drawing. EVF and HDMI surfaces may be 640 x 480: the drawing is centred. Limits for both sizes raised to 512 records, 96 KiB. Not camera-tested |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/cani.c b/src/core/cani.c
+index 2d44020..73370ce 100644
+--- a/src/core/cani.c
++++ b/src/core/cani.c
+@@ -25,12 +25,13 @@ static u32 rd32(const u8 *p)
+ 
+ const char *cani_check(const u8 *b, u32 n)
+ {
+-    return cani_check_lim(b, n, CANI_RECORDS, CANI_BYTES);
++    return cani_check_lim(b, n, CANI_RECORDS, CANI_BYTES, 0);
+ }
+ 
+-const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes)
++/* full: a 720 x 480 drawing is also taken (ui_draw, API 30); the points then within 0..2880 x 0..1920 */
++const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes, int full)
+ {
+-    u32 count, size, o, r, i, op, width, nseg, npts, pts, s;
++    u32 count, size, o, r, i, op, width, nseg, npts, pts, s, w, h;
+ 
+     if (n < CANI_HEAD)
+         return "shorter than its header";
+@@ -38,8 +39,10 @@ const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes)
+         return "not version 1";
+     if (rd16(b + 2) != 1)
+         return "not a drawing (kind 1)";
+-    if (rd16(b + 4) != 256 || rd16(b + 6) != 256)
+-        return "not for a 256 x 256 surface";
++    w = rd16(b + 4);
++    h = rd16(b + 6);
++    if (!(w == 256 && h == 256) && !(full && w == 720 && h == 480))
++        return full ? "not for a 256 x 256 or 720 x 480 surface" : "not for a 256 x 256 surface";
+     count = rd16(b + 8);
+     size = rd32(b + 12);
+     if (!count || count > records || size > bytes || n != CANI_HEAD + size)
+@@ -76,7 +79,7 @@ const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes)
+         for (i = 0; i < 2 * npts; i++, o += 2) {
+             s32 v = (s16)rd16(b + o);
+ 
+-            if (v < 0 || v > 1024)
++            if (v < 0 || v > (s32)(4 * (i & 1 ? h : w)))
+                 return "a point outside the surface";
+         }
+     }
+diff --git a/src/core/include/omk_look.h b/src/core/include/omk_look.h
+index eedc8eb..e383aa5 100644
+--- a/src/core/include/omk_look.h
++++ b/src/core/include/omk_look.h
+@@ -20,7 +20,7 @@ int look_optics(omk_mod *m, u32 entry, const u8 *strength, u32 count);   /* API
+  * task. 1 - the look is active and its owner gave them (out filled), 0 - none (out zeros) */
+ int look_optics_now(u8 *out);
+ const char *cani_check(const u8 *b, u32 n);    /* 0 - a drawing core accepts, or why not */
+-const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes);   /* the same with other limits (ui_draw) */
++const char *cani_check_lim(const u8 *b, u32 n, u32 records, u32 bytes, int full);   /* other limits; full: 720 x 480 too */
+ void look_drop_module(omk_mod *m);          /* the owner failed module_init: release the service */
+ void look_service(u32 now);                 /* core loop while running: the user's choices to the owner */
+ 
+diff --git a/src/core/ui.c b/src/core/ui.c
+index f6ca00e..f810f7e 100644
+--- a/src/core/ui.c
++++ b/src/core/ui.c
+@@ -157,7 +157,7 @@ int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)
+         return -1;
+     if (!ui_visit_valid(m, gen))
+         return -2;
+-    why = cani_check_lim(cani, size, OMK_DRAW_RECORDS, OMK_DRAW_BYTES);
++    why = cani_check_lim(cani, size, OMK_DRAW_RECORDS, OMK_DRAW_BYTES, 1);
+     if (why) {
+         log_printf(OMK_LOG_WARN, "ui: %s: drawing refused: %s", m->name, why);
+         return -1;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 71640f5..2f511dd 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -473,6 +473,37 @@ static void pm_repaint(void)
+     drv_call_a0(fn, p);
+ }
+ 
++/* API 30: the screen's own widgets hidden while a module's full-screen drawing is up (the strip's surface then covers the
++ * screen, under the OSD): the screen's widget tree (*SCR_OBJ) made invisible with the firmware's set_visible. From the
++ * strip's handler (GUI task) at every panel update: shown again at the first one without a full drawing, if the tree is
++ * still the one hidden (a screen built anew has its own, visible) */
++void drv_set_visible(u32 widget, u32 on);  /* thunks.s */
++static u32 pm_hidden;
++
++void drv_pm_widgets(int hide)
++{
++    u32 c = *(volatile u32 *)SCR_OBJ, t = 0, vt;
++
++    if (drv_cpu() != 0)
++        return;
++    if (ram_ptr(c)) {
++        t = *(volatile u32 *)c;
++        vt = ram_ptr(t) ? *(volatile u32 *)t : 0;
++        if (!ram_ptr(vt) || *(volatile u32 *)(vt + 76) < CODE_LO || *(volatile u32 *)(vt + 76) >= CODE_HI ||
++            *(volatile u32 *)(vt + 80) < CODE_LO || *(volatile u32 *)(vt + 80) >= CODE_HI)
++            t = 0;
++    }
++    if (pm_hidden && pm_hidden != t)
++        pm_hidden = 0;                      /* another tree: the hidden one is gone */
++    if (hide && t && !pm_hidden) {
++        drv_set_visible(t, 0);
++        pm_hidden = t;
++    } else if (!hide && pm_hidden) {
++        drv_set_visible(pm_hidden, 1);
++        pm_hidden = 0;
++    }
++}
++
+ /* The screen's timer restarted with its time now (pm_ms) on its container (*SCR_OBJ), when the container's +92 is 1, as
+  * the container does itself after a consumed command; the timer's code checked once (its first bytes) */
+ void drv_ui_timer(u32 ms, u32 container);   /* thunks.s */
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 7ef329b..0c360a4 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -510,10 +510,70 @@ void drv_edp_look(u32 names, u32 index, u32 count)
+  * too (start, an order per redraw, end when the strip leaves it) and the renderer draws the module's records
+  * (EDP_MODULE) - the same mechanism as the legacy line's film roll on the strip (its gv_mode, dev13). The drawing is copied
+  * into one of two arena buffers (uncached: CPU 1 reads it as written), never the one the renderer marked in EDP_MBUSY */
+-#define DRAW_MAX (64 + 65536)               /* OMK_DRAW_BYTES after the CANI header */
++#define DRAW_MAX (64 + 98304)               /* OMK_DRAW_BYTES after the CANI header */
+ static u8 *mbuf[2];
++
++/* A 720 x 480 drawing (API 30): the whole screen. The renderer task (C3D_MAIN) takes its surface's geometry when the GUI
++ * starts a drawing kind (0x60cd07a5: a 24-byte row of 0x60f584d4 + 240 * kind + 24 * output, or of 0x60f58d44 + 144 * kind
++ * + 24 * row on HDMI, into 0x621b9aac): {u16 w, h, stride, 0, out w, out h, x, y, 4, 0, u32 buffer bytes}. The Color
++ * Creator's kind (1) has a 256 x 256 surface at the right; kinds 5, 7 and 8 the whole screen (720 x 480 at 0, 0 on the
++ * LCD; 640 x 480 for some EVF modes and HDMI). While a full drawing is published, kind 1 has kind 7's rows: the next start
++ * of the strip's drawing (the strip's handler, drv_edp_strip) takes them; the old rows return when it is off, for the
++ * next start (the native Color Creator). The table is outside the protected range; written through the uncached view,
++ * then this CPU's lines dropped; the renderer (CPU 1) drops its own on every frame (drv_edp_draw) */
++#define GEOM_ROWS 0x60f584d4u
++#define GEOM_HDMI 0x60f58d44u
++#define GEOM_CC 1
++#define GEOM_FULL 7
++#define GEOM_N 240                          /* bytes of a kind: 10 rows */
++#define GEOM_HDMI_N 144                     /* 6 rows */
++int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s: this CPU's lines of a range dropped (L1, L2) */
++static u32 geom_save[(GEOM_N + GEOM_HDMI_N) / 4];
++static u8 geom_on;
++
++static int geom_known(u32 a, u32 w, u32 h)  /* a row 0 of this kind as on firmware 1.1 */
++{
++    const volatile u32 *r = (const volatile u32 *)(a + UNCACHED);
++
++    return r[0] == (w | h << 16);
++}
++
++static void geom_copy(u32 to, const volatile u32 *from, u32 n)
++{
++    volatile u32 *t = (volatile u32 *)(to + UNCACHED);
++    u32 i;
++
++    for (i = 0; i < n / 4; i++)
++        t[i] = from[i];
++    drv_dcache_inv_fw(to, n);
++}
++
++static void geom_full(int on)
++{
++    u32 cc = GEOM_ROWS + GEOM_N * GEOM_CC, ccx = GEOM_HDMI + GEOM_HDMI_N * GEOM_CC, i;
++    u32 full = GEOM_ROWS + GEOM_N * GEOM_FULL, fullx = GEOM_HDMI + GEOM_HDMI_N * GEOM_FULL;
++
++    if (!on == !geom_on)
++        return;
++    if (on) {
++        if (!geom_known(cc, 256, 256) || !geom_known(full, 720, 480) || !geom_known(ccx, 256, 256) ||
++            !geom_known(fullx, 640, 480))
++            return;                         /* not as on this firmware: the drawing stays on the 256 x 256 surface */
++        for (i = 0; i < GEOM_N / 4; i++)
++            geom_save[i] = ((const volatile u32 *)(cc + UNCACHED))[i];
++        for (i = 0; i < GEOM_HDMI_N / 4; i++)
++            geom_save[GEOM_N / 4 + i] = ((const volatile u32 *)(ccx + UNCACHED))[i];
++        geom_copy(cc, (const volatile u32 *)(full + UNCACHED), GEOM_N);
++        geom_copy(ccx, (const volatile u32 *)(fullx + UNCACHED), GEOM_HDMI_N);
++    } else {
++        geom_copy(cc, geom_save, GEOM_N);
++        geom_copy(ccx, geom_save + GEOM_N / 4, GEOM_HDMI_N);
++    }
++    geom_on = (u8)on;
++}
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
+ int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
++void drv_pm_widgets(int hide);              /* drv.c: the screen's widgets hidden (a full drawing) or shown */
+ 
+ /* GUI task, from _drv_item_strip after the strip's own handler: 1 - give the panel the Color Creator background */
+ u32 drv_edp_strip(void)
+@@ -528,6 +588,7 @@ u32 drv_edp_strip(void)
+         e[EDP_SEQ]++;
+     }
+     drv_unlock(st);
++    drv_pm_widgets(on && geom_on);          /* API 30: a full drawing covers the screen: its widgets hidden */
+     return on;
+ }
+ 
+@@ -541,6 +602,7 @@ int drv_ui_draw(const void *cani, u32 size)
+     for (i = 0; i < 2; i++)
+         if (!mbuf[i] && !(mbuf[i] = mem_alloc(DRAW_MAX)))
+             return -4;
++    geom_full(((const u8 *)cani)[4] == (720 & 0xff) && ((const u8 *)cani)[5] == 720 >> 8);   /* before the start */
+     st = drv_lock();
+     back = e[EDP_MLIST] == (u32)mbuf[0] ? 1 : 0;
+     e[EDP_SEQ]++;                           /* odd first, then the renderer's mark: it marks before it checks the word */
+@@ -568,6 +630,7 @@ void drv_ui_draw_off(void)
+         e[EDP_SEQ]++;
+     }
+     drv_unlock(st);
++    geom_full(0);
+     drv_pm_repaint_want();
+ }
+ 
+@@ -598,6 +661,7 @@ static const struct {
+     {0x60e4ab3a, {0x00, 0x42, 0x10, 0x42, 0x14, 0x42, 0x18, 0xf1}},   /* handler of the Color Creator item (film look) */
+     {0x60e49e05, {0x5c, 0x08, 0x80, 0x01, 0xfa, 0x50, 0xf4, 0x00}},   /* the dispatcher's branch of the strip (item 111) */
+     {0x60e4a60d, {0x47, 0x14, 0xdd, 0xf4, 0xd6, 0x0e, 0x00, 0x00}},   /* handler of the strip */
++    {0x60f04d10, {0x82, 0x92, 0xba, 0x00, 0xc8, 0x1d, 0x83, 0x17}},   /* set_visible (drv.c drv_pm_widgets) */
+ };
+ 
+ /* Core task, at the profiles' install, before the renderer hook. 0, 1 - the firmware code differs, 2 - no memory */
+@@ -1439,7 +1503,7 @@ static void draw_art(pen *p, u32 art, s32 lift)
+ {
+     const volatile u8 *b = (const volatile u8 *)art;
+     u32 count = b[8] | b[9] << 8, r, o = CANI_HEAD, op, caps, rgba, width, nseg, npts, i;
+-    s32 dx = p->cx - ART_SURFACE / 2, dy = p->cy - ART_SURFACE / 2 + lift;
++    s32 dx = p->cx - (s32)(b[4] | b[5] << 8) * Q / 2, dy = p->cy - (s32)(b[6] | b[7] << 8) * Q / 2 + lift;   /* centred */
+     const volatile u8 *seg;
+     const volatile u8 *xy;
+ 
+@@ -1636,6 +1700,8 @@ int drv_edp_draw(void)
+     u8 sat[HUES], ang[HUES];
+     pen p;
+ 
++    drv_dcache_inv_fw(GEOM_ROWS + GEOM_N * GEOM_CC, GEOM_N);   /* every frame: the next start reads the rows afresh */
++    drv_dcache_inv_fw(GEOM_HDMI + GEOM_HDMI_N * GEOM_CC, GEOM_HDMI_N);
+     mode = e[EDP_MODE];
+     if (mode < EDP_LEVEL || mode > EDP_LAST)  /* not ours: the native ring */
+         return 0;
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 4c2465e..dac8190 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -16,6 +16,7 @@ f_rename = 0x606aa6ba;                  /* a0 old path, a1 new path -> d0 0; req
+ f_mkdir = 0x606aa81f;
+ f_exists = 0x606ab659;
+ f_dcache_inv = 0x608442e6;              /* invalidate a data cache range, L1 and second level, this CPU */
++f_set_visible = 0x60f04d10;             /* a widget shown or hidden: a0 the widget, d0 0 / 1 (GUI task) */
+ f_ev_create = 0x60051ace;               /* acre_Event1 */
+ f_ev_wait = 0x60051143;                 /* OlyEvWt */
+ f_ev_set = 0x60051078;                  /* OlyEvSt */
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 3471427..eb9b573 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -17,7 +17,7 @@
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+ 	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap
+-	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_set_visible
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+ 	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
+@@ -1035,6 +1035,18 @@ _drv_call_a0:
+ 	movm	(sp),[d2,d3,a2,a3]
+ 	rets
+ 
++# A widget shown or hidden (stock set_visible 0x60f04d10: a0 the widget, d0 0 / 1; its vtable entries 80 get, 76 set):
++# d0 the widget, d1 the flag. GUI task
++_drv_set_visible:
++	movm	[d2,d3,a2,a3],(sp)
++	mov	d0,a0
++	mov	d1,d0
++	add	-8,sp
++	call	f_set_visible,[d2,d3,a2],16
++	add	8,sp
++	movm	(sp),[d2,d3,a2,a3]
++	rets
++
+ # The screen's timer again, as its container restarts it when a child consumed a command (stock 0x60e3ca89..0x60e3ca9b;
+ # the legacy line's ui_activity): event 500 for d0 ms, a0 the container (d1). GUI task
+ _drv_ui_timer:
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index b4f4fce..f2e98cb 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 29
++#define OMK_API_VERSION 30
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -379,7 +379,11 @@ typedef struct {
+      * the module's handler of OMK_EV_PM_KEY, the screen is drawn again after the handler; elsewhere the drawing waits for
+      * the screen's next redraw. 0; -1 bad arguments or the drawing refused (the log says why); -2 not the module's open
+      * visit; -3 the screen is still drawing the frame before the last one: call again at the next key; -4 not on this
+-     * firmware or no memory */
++     * firmware or no memory.
++     * API 30: also a 720 x 480 drawing (header 720 x 480, points 0..2880 x 0..1920): the whole screen. The strip's surface
++     * then covers the screen during the visit and the screen's own widgets are hidden; on the camera's EVF and HDMI
++     * outputs the surface may be 640 x 480 (the drawing centred: keep what matters within x 40..680). Limits for both
++     * sizes: OMK_DRAW_RECORDS, OMK_DRAW_BYTES (raised in API 30 from 320, 65536) */
+     int (*ui_draw)(omk_mod *m, u32 gen, const void *cani, u32 size);
+     /* API 29. Sharpness below the camera's range for a colour profile's stills: prof OMK_PROF_COLOR(n), value
+      * OMK_SHARP_MIN..-3 (OM-5 Mark II 1.1: -5 turns the detail enhancement off, -4 and -3 weaker than -2), or 0 to clear.
+@@ -391,8 +395,8 @@ typedef struct {
+ 
+ #define OMK_SHARP_MIN -5
+ 
+-#define OMK_DRAW_RECORDS 320
+-#define OMK_DRAW_BYTES 65536
++#define OMK_DRAW_RECORDS 512
++#define OMK_DRAW_BYTES 98304
+ 
+ #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+ #define OMK_UI_SCREENS 2                    /* ids 1..OMK_UI_SCREENS-1 */
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 860e4bf..269bc84 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -10,6 +10,7 @@
+ #include "omk_power.h"
+ #include "host_drv.h"
+ #include "omk_isp.h"
++#include "omk_look.h"
+ #include "omk_ui.h"
+ #include "omk_ispb.h"
+ #include "omk_mod.h"
+@@ -1899,6 +1900,23 @@ static void test_draw(void)
+     CHECK(ui_draw(&a, g, b, n) == 0 && host_draw_size == n);   /* the limit: more than look_art takes */
+     n = cani_tri(b, OMK_DRAW_RECORDS + 1);
+     CHECK(ui_draw(&a, g, b, n) == -1);
++    n = cani_tri(b, 2);                                 /* API 30: the whole screen */
++    put16(b + 4, 720);
++    put16(b + 6, 480);
++    put16(b + 64 + 24, 2880);                           /* a point at the right edge */
++    CHECK(ui_draw(&a, g, b, n) == 0 && host_draw_size == n);
++    CHECK(cani_check(b, n) != 0);                       /* look_art keeps 256 x 256 */
++    put16(b + 64 + 24, 2881);
++    CHECK(ui_draw(&a, g, b, n) == -1);
++    put16(b + 64 + 24, 400);
++    put16(b + 64 + 26, 1921);
++    CHECK(ui_draw(&a, g, b, n) == -1);
++    put16(b + 6, 720);                                  /* 720 x 720: no such surface */
++    put16(b + 64 + 26, 40);
++    CHECK(ui_draw(&a, g, b, n) == -1);
++    n = cani_tri(b, 2);
++    put16(b + 64 + 24, 1025);                           /* beyond a 256 x 256 drawing */
++    CHECK(ui_draw(&a, g, b, n) == -1);
+     n = cani_tri(b, 2);
+     host_draw_rc = -3;
+     CHECK(ui_draw(&a, g, b, n) == -3);
+-- 
+2.43.0
+

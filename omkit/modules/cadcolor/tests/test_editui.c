@@ -10,6 +10,7 @@
 #include "../shelfui.c"
 #include "../shelf_editor.c"
 #include "../editui.c"
+#include "../fullscreen.c"
 
 #include "cani_check.h"
 
@@ -34,6 +35,11 @@ static void frames(const signed char *v, const signed char *tone)
                 max_records = rd16(buf + 8);
             if (n > max_bytes)
                 max_bytes = n;
+            n = n ? full_frame(buf, n, sizeof(buf)) : 0;     /* the same page on the whole screen */
+            why = n ? cani(buf, n) : "no full frame";
+            if (why)
+                fprintf(stderr, "page %d lane %d full: %s\n", e.page, e.lane, why);
+            CHECK(!why && rd16(buf + 4) == 720 && rd16(buf + 6) == 480);
             if (edit_key(&e, EK_RIGHT, 0) == ER_NONE)
                 break;
         }

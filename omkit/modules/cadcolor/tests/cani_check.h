@@ -1,4 +1,4 @@
-/* The host tests' check of a frame: core/cani.c's checks with ui_draw's limits (API 28: 320 records, 64 KiB), and
+/* The host tests' check of a frame: core/cani.c's checks with ui_draw's limits (API 30: 512 records, 96 KiB; 256 x 256 or 720 x 480), and
  * CHECK. Included by test_shelfui.c and test_editui.c after <stdio.h> and omk_types.h */
 static int failed;
 static u32 max_records, max_bytes;
@@ -24,12 +24,16 @@ static u32 rd32(const u8 *p)
 /* core/cani.c's checks with ui_draw's limits: 0 - taken */
 static const char *cani(const u8 *b, u32 n)
 {
-    u32 count, o, r, i, nseg, npts, pts, s;
+    u32 count, o, r, i, nseg, npts, pts, s, w, h;
 
-    if (n < 64 || rd16(b) != 1 || rd16(b + 2) != 1 || rd16(b + 4) != 256 || rd16(b + 6) != 256)
+    if (n < 64 || rd16(b) != 1 || rd16(b + 2) != 1)
         return "header";
+    w = rd16(b + 4);
+    h = rd16(b + 6);
+    if (!(w == 256 && h == 256) && !(w == 720 && h == 480))
+        return "size";
     count = rd16(b + 8);
-    if (!count || count > 320 || rd32(b + 12) > 65536 || n != 64 + rd32(b + 12))
+    if (!count || count > 512 || rd32(b + 12) > 98304 || n != 64 + rd32(b + 12))
         return "limits";
     for (r = 0, o = 64; r < count; r++) {
         if (o + 16 > n || b[o] < 1 || b[o] > 3 || b[o + 1] > 2)
@@ -52,7 +56,7 @@ static const char *cani(const u8 *b, u32 n)
             return "points";
         o += 16 + ((nseg + 3) & ~3u);
         for (i = 0; i < 2 * npts; i++, o += 2)
-            if ((s16)rd16(b + o) < 0 || (s16)rd16(b + o) > 1024)
+            if ((s16)rd16(b + o) < 0 || (s16)rd16(b + o) > (s32)(4 * (i & 1 ? h : w)))
                 return "outside";
     }
     return o == n ? 0 : "length";
