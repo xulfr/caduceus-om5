@@ -7,12 +7,13 @@
 // screen's inactivity timer (0x60f10fd2, d0 = event 500) with its time (d1, ms).
 // POST: prints the arms and C:\OMKIT\LOG\CORE.LOG; OMK_EXPECT_MS asserts the time of every arm; OMK_READ_CELLS=ID,..
 // prints those settings as the firmware's raw reader gives them.
-const arms = [];
+const arms = [], traced = [];
 export default async function (g) {
   const M = g.__M, s = g.__s;
   if (g.__pmTimer) {
     const ms = [...new Set(arms.map((a) => a.ms))];
     console.log(`PM_TIMER arms=${arms.length} ms=${JSON.stringify(ms)}`);
+    if (process.env.OMK_TRACE_PC) console.log('TRACE ' + JSON.stringify(traced));
     const sites = [0x60e3c4f8, 0x60e3c567, 0x60e3c5ea, 0x60e3c6df, 0x60e3c7db, 0x60e3c8de, 0x60e3c9d6, 0x60e3ca98, 0x60e3daca];
     console.log('PM_SITES ' + sites.map((a) => Buffer.from(M.dbgRead(a + 0x40000000 + 1, 2)).readInt16LE()).join(' '));
     try {   // the firmware's own fopen / fread / fclose, with the frames OMKit's thunks.s uses for them
@@ -52,7 +53,13 @@ export default async function (g) {
     const allow = g.__lab.lt.allow, has = allow.has.bind(allow);
     allow.has = (e) => (e >= 0x6345a000 && e < 0x63780000) || has(e);
   }
+  const tracePc = process.env.OMK_TRACE_PC ? parseInt(process.env.OMK_TRACE_PC, 16) : -1;
   M.setExecTrace((pc) => {
+    if (pc === tracePc) {     // OMK_TRACE_PC=ADDR: d0, d1 at each entry (for example core's drv_ui_write_fix: id, value)
+      const r = M.getRegs();
+      traced.push([r[0] >>> 0, r[1] | 0]);
+      return;
+    }
     if (pc !== 0x60f10fd2) return;
     const r = M.getRegs();
     if ((r[0] >>> 0) === 500) arms.push({ ms: r[1] | 0 });

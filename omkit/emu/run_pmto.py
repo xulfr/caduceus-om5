@@ -7,8 +7,10 @@ CADPMTO module (Caduceus's Picture Mode 30 s), against stock. OM-Emu only: not a
 IMG_DIR is omkit/apply_loader.py's output (omkit_0100.bin, stock_0101.bin) plus stock_0100.bin; BUILD is
 omkit/build.py's (card-on/, card-off/). OM-Emu does not run FastEndCb: sess.mjs --loader calls OMKit's hook body
 (omk_hook, 0x605af510) the way FastEndCb's trampoline would, and lets its task run; pm_timer.mjs (PRE) then sets the
-section word the task waits for. Each case opens Picture Mode (S1, OK, OK) once core has had 4 s, idles, and records
-the screen's state and every arm of its 8 s timer.
+section word the task waits for. Each case opens Picture Mode (S1, OK, OK) once core has had 4 s and records the
+screen's state and every arm of its 8 s timer. The timer cases then idle; the key cases (patches 0004, 0005: CADKEYT)
+press OK and MENU; the looks case (CADCOLOR) presses INFO along the strip. Key and looks cases also read Color Profile
+settings back at the end through the firmware's raw reader.
 """
 import argparse
 import os

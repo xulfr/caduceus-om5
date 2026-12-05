@@ -60,18 +60,26 @@ python3 omkit/emu/run_pmto.py --emu OM_EMU --img OUT/img --build OUT --out OUT/e
 
 After changing a patch or a module, run `build.py --write-expected` and commit the new `expected.json` with it.
 
-## Results (2026-12-05)
+## Results (2026-12-05, OM-Emu and host only)
 
-`CORE.BIN` `5eb57933…8663` (130,176 bytes), `CADPMTO.OMM` `aee73576…baba` (940 bytes), reproduced from two fresh
-checkouts of upstream. OMKit's loader image reproduces OMKit's recorded main payload `7fd53be3…`. OMKit host tests
-with the queue: release 35 ok, debug 63 ok.
+Hashes: see `expected.json` (reproduced by `build.py --check`). OMKit host tests with the queue: release 37 ok, debug
+65 ok; module tests `cadcolor: colmap`, `cadcolor: looks` ok. OMKit's loader image reproduces OMKit's recorded main
+payload `7fd53be3…`.
 
-| Case | Picture Mode after 10 / 20 / 32 s idle | Timer armed with | Nine places at the end | Core's log |
+| Case | Keys | Picture Mode states | Timer | Cells read back at the end |
 |---|---|---|---|---|
-| `stock` (no loader) | closed / closed / closed | 8000 ms | all 8000 | — |
-| `omkit-module-off` (`CADPMTO = off`) | closed / closed / closed | 8000 ms | all 8000 | `modules: 0 running` |
-| `omkit-cadpmto` | **open / open** / closed | **30000 ms** | all 30000 | `ui: CADPMTO: screen 1 stays open 30000 ms` |
-| `omkit-cadpmto-tampered` (one place pre-set to 12345 ms) | closed / closed / closed | 8000 ms | 8 × 8000, 1 × 12345 (nothing written) | `timeout not set, code -2` … `module_init returned 2, unloaded` |
+| `stock` (no loader) | open, idle 10 / 20 / 32 s | closed / closed / closed | 8000 ms | — |
+| `omkit-module-off` | same | closed / closed / closed | 8000 ms | — |
+| `omkit-cadpmto` | same | **open / open** / closed | **30000 ms** | — |
+| `omkit-cadpmto-tampered` (one place pre-set to 12345 ms) | same | closed / closed / closed | 8000 ms (nothing written) | — |
+| `stock-keys` | open, OK, MENU | open / closed / menu (`0xb02`) | 8000 ms | 928, 908, 976 = 0, 0, 0 |
+| `omkit-cadkeyt-keys` (CADKEYT takes OK, writes 3 cells) | same | open / **open** / menu | 8000 ms | **3, −1, 2** |
+| `omkit-cadcolor-looks` (CREATPRF + CADCOLOR with LOOKS.BIN) | open, then right + INFO × 12 | open | 8000 ms | CP1: **1, −1, −4** (look 1); CP2: **3, 2, 2** (look 2); CP3: 0, 0, 0 (look 3 has none there) |
+
+The key numbers of patch 0004 were traced on stock at the screen's action (`0x60ed5c18`); Ghidra finds no branch into
+its five displaced bytes, only the state table's pointer at `0x61234410`. OM-Emu's core task does no module work after
+"ready" (its log ends there), so a module's deferred work (CADCOLOR's hue and lightness of a look, its store) is not
+seen in the emulator; the cell writes are, since they happen in the GUI task during the press.
 
 The driver's place check also accepts all nine places of the real stock image, and its write changes exactly the 18
 bytes the legacy `pm_timeout_0..8` entries change (static).
