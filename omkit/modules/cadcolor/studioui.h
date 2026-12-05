@@ -3,11 +3,17 @@
 #include "shelfui.h"
 #include "editui.h"
 #include "looks.h"
-enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME };
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM };
+/* The Manage page's choices, for a saved copy (INFO on a copy in the library) */
+enum studio_choice { SC_EDIT, SC_RENAME, SC_DELETE, SC_COUNT };
 enum studio_tool { ST_SAT=EP_COUNT, ST_TONE, ST_CONTRAST, ST_WB, ST_TOOLS };
 struct studio_style {
     enum studio_page page;
     int starred, letter, tool;
+    int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
+    int choice;        /* ST_MANAGE: enum studio_choice */
+    int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
+    int applied_gone;  /* the applied look was deleted; its settings stay in force */
     look_t draft;
     const char *message, *draft_name;
 };

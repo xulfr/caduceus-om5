@@ -100,7 +100,11 @@ static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in hig
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
-static int copy_job;
+/* What the queued archive write does. Delete moves later copies down one index: favourites (bits of `stars`) and each
+ * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
+enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE };
+static int archive_op, op_index;
+static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
 static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
@@ -315,6 +319,9 @@ static void shelf_draw(void)
     int rc;
 
     if (studio_on) {
+        style.applied_gone=!active && gone_name[k][0];
+        if(style.applied_gone)applied=gone_name[k];
+        style.is_copy=view.cursor>=imported;
         style.starred=(library.stars>>view.cursor)&1;
         style.draft_name=draft_name;
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
@@ -359,7 +366,7 @@ static int shelf_apply(u32 k, u32 i)
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
-    if(studio_on){studio_apply_job=(k<<8)|(i+1);return 0;}
+    if(studio_on){gone_name[k][0]=0;studio_apply_job=(k<<8)|(i+1);return 0;}
     if (api->defer(self, look_done, (void *)(uptr)(k | i << 8)))
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
                  i + 1);
@@ -487,7 +494,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
 
 static void sync_copies(void)
 {
-    for (u32 i=(u32)(nlooks-imported);i<library.count;i++) {
+    for (u32 i=0;i<library.count;i++) {    /* all of them: a rename or delete changes earlier copies */
         for(int j=0;j<EV_COUNT;j++)copy_values[i][j]=library.copies[i].values[j];
         looks[imported+i]=library.copies[i].look;
         for(int j=0;j<=LOOK_NAME;j++)shelf_names[imported+i][j]=looks[imported+i].name[j];
@@ -505,37 +512,87 @@ static void collect_job(void)
     if(state!=2 && state!=-1)return;
     if(state==2){
         library=pending_library;
+        if(archive_op==OP_DELETE)
+            for(u32 k=0;k<PROFILES;k++){
+                /* No apply can be pending: delete is refused while one is, and no key applies before this */
+                int at=(int)stepped[k]-1;
+                if(at==op_index){
+                    for(int j=0;j<=LOOK_NAME;j++)gone_name[k][j]=shelf_names[at][j];
+                    stepped[k]=0;
+                }else if(at>op_index)stepped[k]--;
+                at=(int)held[k].index-1;
+                if(at==op_index)held[k].index=0;
+                else if(at>op_index)held[k].index--;
+            }
+        if(archive_op==OP_RENAME)
+            for(u32 k=0;k<PROFILES;k++)
+                if((int)held[k].index-1==op_index)
+                    for(int j=0;j<LOOK_NAME;j++)held[k].name[j]=library.copies[op_index-imported].look.name[j];
         sync_copies();
-        if(view.open)view.count=nlooks;
-        if(visit && visit==job_visit && copy_job){
-            view.cursor=nlooks-1;ed.open=0;style.page=ST_LIBRARY;
+        if(view.open){
+            view.count=nlooks;
+            view.applied=view.slot>=0&&stepped[view.slot]?(int)stepped[view.slot]-1:-1;
+            if(view.cursor>=nlooks)view.cursor=nlooks-1;
+        }
+        if(visit && visit==job_visit && archive_op!=OP_STAR){
+            if(archive_op==OP_COPY)view.cursor=nlooks-1;
+            ed.open=0;style.page=ST_LIBRARY;style.renaming=0;
         }
     }
-    if(visit && visit==job_visit)style.message=state==2?(copy_job?"Copy saved":"Favourite updated"):"Card write failed";
+    if(visit && visit==job_visit){
+        static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted"};
+        style.message=state==2?done[archive_op]:"Card write failed";
+    }
     archive_job=0;
 }
-static void queue_library(int copy)
+/* draft_name, trimmed, into name: 0 - empty or taken by another look than `self` (-1 none) */
+static int take_name(char name[LOOK_NAME+1],int self)
 {
+    int length=LOOK_NAME;
+    while(length && draft_name[length-1]==' ')length--;
+    if(!length){style.message="Choose a name";return 0;}
+    for(int j=0;j<=LOOK_NAME;j++)name[j]=j<length?draft_name[j]:0;
+    for(int j=0;j<nlooks;j++)if(j!=self && same_name(name,shelf_names[j])){
+        style.message="Name already in use";return 0;
+    }
+    return 1;
+}
+static void queue_library(int op)
+{
+    int at=view.cursor,c0=at-imported;
     if(!archive_writable){style.message="Library read only";return;}
     if(archive_job){style.message="Saving to card";return;}
     pending_library=library;
-    if(copy){
+    if(op==OP_COPY){
         if(library.count>=STUDIO_COPIES){style.message="Copy library full";return;}
         struct studio_copy *c=&pending_library.copies[pending_library.count];
         c->look=style.draft;
-        int length=LOOK_NAME;
-        while(length && draft_name[length-1]==' ')length--;
-        if(!length){style.message="Choose a name";return;}
-        for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=j<length?draft_name[j]:0;
-        for(int j=0;j<nlooks;j++)if(same_name(c->look.name,shelf_names[j])){
-            style.message="Name already in use";return;
-        }
+        if(!take_name(c->look.name,-1))return;
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.count++;
-    }else pending_library.stars^=1u<<view.cursor;
-    copy_job=copy;job_visit=visit;archive_job=1;
+    }else if(op==OP_RENAME){
+        if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
+        if(!take_name(pending_library.copies[c0].look.name,at))return;
+        if(same_name(pending_library.copies[c0].look.name,shelf_names[at])){
+            style.page=ST_LIBRARY;style.renaming=0;style.message="Name unchanged";return;
+        }
+    }else if(op==OP_DELETE){
+        if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
+        /* Applying a look moves through the core task: delete waits for it, so its index cannot be renumbered */
+        if(studio_apply_job){style.message="Applying - try again";return;}
+        for(u32 j=(u32)c0;j+1<library.count;j++)pending_library.copies[j]=library.copies[j+1];
+        pending_library.count--;
+        for(int j=0;j<EV_COUNT;j++)pending_library.copies[pending_library.count].values[j]=0;
+        {
+            look_t *z=&pending_library.copies[pending_library.count].look;
+            for(u32 j=0;j<sizeof(*z);j++)((u8 *)z)[j]=0;
+        }
+        u32 below=library.stars&((1u<<at)-1u), above=library.stars>>(at+1);
+        pending_library.stars=below|(above<<at);
+    }else pending_library.stars^=1u<<at;
+    archive_op=op;op_index=at;job_visit=visit;archive_job=1;
     if(api->defer(self,persist_library,0)){archive_job=0;style.message="Busy - try again";}
     else style.message="Saving to card";
 }
@@ -554,7 +611,17 @@ static void open_copy(void)
     edit_open(&ed,v,tone);style.page=ST_EDITOR;
     for(int j=0;j<LOOK_NAME;j++)draft_name[j]=' ';
     draft_name[0]='S';draft_name[1]='t';draft_name[2]='u';draft_name[3]='d';draft_name[4]='y';
-    draft_name[6]='0';draft_name[7]='1'+(char)library.count;draft_name[LOOK_NAME]=0;
+    draft_name[LOOK_NAME]=0;
+    for(int n=1;n<=STUDIO_COPIES+LOOK_MAX;n++){   /* the first "Study NN" no look uses, after deletes too */
+        int used=0;
+        draft_name[6]=(char)('0'+n/10);draft_name[7]=(char)('0'+n%10);
+        for(int j=0;j<nlooks && !used;j++){
+            int same=1;
+            for(int q=0;q<8;q++)if(shelf_names[j][q]!=draft_name[q])same=0;
+            used=same && !shelf_names[j][8];
+        }
+        if(!used)break;
+    }
 }
 static int studio_edit_key(omk_ev_pm_key *d)
 {
@@ -562,11 +629,32 @@ static int studio_edit_key(omk_ev_pm_key *d)
     int key=d->key;
     if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
     if(key==OMK_KEY_MENU){tail=OMK_KEY_MENU;style.message=0;
-        if(style.page==ST_NAME)style.page=ST_EDITOR;
+        if(style.page==ST_NAME)style.page=style.renaming?ST_MANAGE:ST_EDITOR;
+        else if(style.page==ST_CONFIRM)style.page=ST_MANAGE;
         else {style.page=ST_LIBRARY;ed.open=0;}
-    }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;
+        if(style.page!=ST_NAME)style.renaming=0;
+    }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
         if(style.page==ST_EDITOR){style.page=ST_NAME;style.letter=0;}
-        else queue_library(1);
+        else if(style.page==ST_MANAGE){
+            if(style.choice==SC_EDIT)open_copy();
+            else if(style.choice==SC_DELETE)style.page=ST_CONFIRM;
+            else {
+                const char *name=shelf_names[view.cursor];
+                int end=0;
+                for(int j=0;j<LOOK_NAME;j++){if(!name[j])end=1;draft_name[j]=end?' ':name[j];}
+                draft_name[LOOK_NAME]=0;
+                style.renaming=1;style.letter=0;style.page=ST_NAME;
+            }
+        }
+        else if(style.page==ST_CONFIRM)queue_library(OP_DELETE);
+        else queue_library(style.renaming?OP_RENAME:OP_COPY);
+    }else if(style.page==ST_MANAGE || style.page==ST_CONFIRM){
+        if(key==OMK_KEY_OTHER)return 0;     /* the firmware's, as on the other pages */
+        if(style.page==ST_CONFIRM || (key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT &&
+                                      key!=OMK_KEY_DIAL_REAR))
+            return 1;                       /* taken, nothing to do: only OK or MENU leave these pages */
+        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%SC_COUNT;
+        style.choice=(style.choice+SC_COUNT+delta)%SC_COUNT;style.message=0;
     }else if(style.page==ST_NAME){
         if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
             style.letter=(style.letter+LOOK_NAME+(key==OMK_KEY_LEFT?-1:1))%LOOK_NAME;
@@ -688,7 +776,12 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     switch (d->key) {
     case OMK_KEY_INFO:
-        if(studio_on){style.message=0;open_copy();shelf_draw();}
+        if(studio_on){
+            style.message=0;
+            if(view.cursor>=imported){style.page=ST_MANAGE;style.choice=SC_EDIT;}
+            else open_copy();
+            shelf_draw();
+        }
         else edit_begin((u32)view.slot);
         break;
     case OMK_KEY_LEFT:
@@ -726,7 +819,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_OK_HOLD:
         break;
     case OMK_KEY_UP:
-        if(studio_on){queue_library(0);shelf_draw();}
+        if(studio_on){queue_library(OP_STAR);shelf_draw();}
         break;
     case OMK_KEY_DOWN:
         if(studio_on){

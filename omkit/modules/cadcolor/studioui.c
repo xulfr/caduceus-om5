@@ -47,17 +47,40 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     display_begin_full(&d,buf,cap);
     shelf_box(&d,0,0,720,480,0,BASE);
     label(&d,36,34,15,160,GOLD,"CADUCEUS");
-    label(&d,186,34,14,210,MUTED,s->page==ST_LIBRARY?"Profile library":"Recipe editor");
+    label(&d,186,34,14,210,MUTED,s->page==ST_LIBRARY?"Profile library":
+          s->page==ST_MANAGE||s->page==ST_CONFIRM||s->renaming?"Manage copy":"Recipe editor");
     char cp[]="COLOUR 1"; cp[7]+=(char)v->slot;
     label(&d,529,34,12,100,PAPER,cp);
     shelf_box(&d,36,51,591,2,0,LINE);
-    if(s->page==ST_LIBRARY){
-        struct shelf_look look;
-        for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[v->cursor][i];
-        look.colour=shelf_jacket(look.name);
+    struct shelf_look look;
+    for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[v->cursor][i];
+    look.colour=shelf_jacket(look.name);
+    if(s->page==ST_LIBRARY || s->page==ST_MANAGE || s->page==ST_CONFIRM){
         shelf_box(&d,36,75,253,291,8,0x222a22);
         shelf_oval(&d,70,317,187,21,0x141914);
         shelf_cassette(&d,83,92,122,0,&look,v->cursor);
+    }
+    if(s->page==ST_MANAGE){
+        static const char *const choices[SC_COUNT]={"Edit as new copy","Rename","Delete from card"};
+        label(&d,313,111,14,297,MUTED,"MANAGE SAVED COPY");
+        label(&d,311,160,27,309,PAPER,look.name);
+        for(int i=0;i<SC_COUNT;i++){
+            int y=196+44*i,on=i==s->choice;
+            shelf_box(&d,311,y,300,36,6,on?GOLD:LINE);
+            label(&d,327,y+25,15,270,on?BASE:PAPER,choices[i]);
+        }
+        label(&d,313,362,14,297,GOLD,s->message?s->message:"Favourites and applied looks are kept");
+        hint(&d,36,415,"UP/DN","Choose"); hint(&d,232,415,"OK","Select"); hint(&d,432,415,"MENU","Back");
+    }else if(s->page==ST_CONFIRM){
+        label(&d,313,111,14,297,GOLD,"DELETE SAVED COPY?");
+        label(&d,311,182,40,309,PAPER,look.name);
+        shelf_box(&d,313,206,300,3,0,look.colour);
+        label(&d,313,249,14,297,MUTED,"Removed from this card's library.");
+        label(&d,313,273,14,297,MUTED,"A profile using it keeps its");
+        label(&d,313,297,14,297,MUTED,"settings until you apply another.");
+        label(&d,313,345,14,297,GOLD,s->message?s->message:"This cannot be undone on the camera");
+        hint(&d,36,415,"OK","Delete"); hint(&d,232,415,"MENU","Keep");
+    }else if(s->page==ST_LIBRARY){
         char position[]="01 / 10";
         position[0]='0'+(v->cursor+1)/10; position[1]='0'+(v->cursor+1)%10;
         position[5]='0'+v->count/10; position[6]='0'+v->count%10;
@@ -65,10 +88,10 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         if(s->starred)label(&d,434,111,14,170,GOLD,"FAVOURITE");
         label(&d,311,182,40,309,PAPER,look.name);
         shelf_box(&d,313,206,300,3,0,look.colour);
-        label(&d,313,249,14,160,MUTED,"Currently applied");
+        label(&d,313,249,14,297,MUTED,s->applied_gone?"Currently applied - deleted copy":"Currently applied");
         label(&d,313,281,20,296,PAPER,applied);
         label(&d,313,335,14,297,GOLD,s->message?s->message:"Dial to browse");
-        hint(&d,36,415,"OK","Apply"); hint(&d,232,415,"INFO","Edit copy"); hint(&d,432,415,"UP","Favourite");
+        hint(&d,36,415,"OK","Apply"); hint(&d,232,415,"INFO",s->is_copy?"Manage":"Edit copy"); hint(&d,432,415,"UP","Favourite");
         hint(&d,36,454,"MENU","Stock modes"); hint(&d,232,454,"DOWN","Next favourite");
     }else if(s->page==ST_EDITOR){
         struct editor_canvas canvas={&d,instrument_path,instrument_text};
@@ -101,14 +124,14 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         hint(&d,36,415,"UP/DN","Page"); hint(&d,230,415,"L / R","Channel"); hint(&d,432,415,"INFO","Reset");
         hint(&d,36,454,"OK","Name copy"); hint(&d,230,454,"MENU","Discard");
     }else{
-        label(&d,54,120,17,300,MUTED,"SAVE NEW RECIPE");
+        label(&d,54,120,17,300,MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
         for(int i=0;i<12;i++){
             char ch[]={s->draft_name[i],0};int x=54+47*i;
             shelf_box(&d,x,155,41,60,5,i==s->letter?GOLD:LINE);
             display_type(&d,x+20,198,24,36,1,rgba(i==s->letter?BASE:PAPER),ch);
         }
         label(&d,54,280,17,555,PAPER,s->message?s->message:"Turn a dial to choose a character");
-        hint(&d,36,415,"L / R","Position"); hint(&d,232,415,"OK","Save copy"); hint(&d,432,415,"MENU","Back");
+        hint(&d,36,415,"L / R","Position"); hint(&d,232,415,"OK",s->renaming?"Rename":"Save copy"); hint(&d,432,415,"MENU","Back");
     }
     return display_finish(&d);
 }

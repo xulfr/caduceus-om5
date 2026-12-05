@@ -25,7 +25,7 @@
 
 struct omk_file { u8 data[4096]; u32 len, pos; };
 static struct omk_file files[3];
-static int busy, writes, publications;
+static int busy, writes, publications, short_write;
 static int override(omk_mod *m,const void *data,u32 size){
     (void)m;CHECK(data && size==OMK_ISPB_SIZE);
     return ++publications==1?-2:0;
@@ -55,6 +55,7 @@ static u32 read_file(omk_file *f,void *out,u32 n){
 }
 static u32 write_file(omk_file *f,const void *in,u32 n){
     if(n>sizeof(f->data)-f->pos)return 0;
+    if(short_write)n/=2;                    /* power or media lost mid-write: a torn slot */
     memcpy(f->data+f->pos,in,n);f->pos+=n;f->len=f->pos;return n;
 }
 static void close_file(omk_file *f){(void)f;}
@@ -99,6 +100,108 @@ static void capture(const char *name,const void *data,size_t length){
 static void snapshot(const char *name){
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
+/* Library helpers for the card management checks */
+static void browse(int target){
+    if(view.cursor!=target)press(OMK_KEY_DIAL_FRONT,target-view.cursor);
+    CHECK(view.cursor==target);
+}
+static void finish_save(void){flush_job();press(OMK_KEY_OK_UP,0);}
+static void save_copy(void){
+    browse(0);press(OMK_KEY_INFO,0);CHECK(style.page==ST_EDITOR);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_OK,0);finish_save();
+}
+static void manage(int target,int choice){
+    browse(target);press(OMK_KEY_INFO,0);CHECK(style.page==ST_MANAGE && style.choice==SC_EDIT);
+    for(int i=0;i<choice;i++)press(OMK_KEY_DOWN,0);
+    CHECK(style.choice==choice);
+}
+static int named(int index,const char *name){return !strcmp(shelf_names[index],name);}
+static void disk_matches(void){
+    struct studio_archive disk;
+    CHECK(studio_read(api,NULL,library.bank,&disk) && disk.generation==library.generation &&
+          disk.count==library.count && disk.stars==library.stars && disk.crc==library.crc);
+}
+static void card_management(void){
+    files[1].data[0]^=1;                    /* undo the damage check */
+    CHECK(press(OMK_KEY_INFO,0) && visit && view.cursor==4);
+    /* A full library: every default name is distinct, then a ninth copy is refused */
+    while(library.count<STUDIO_COPIES){
+        save_copy();
+        CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Copy saved"));
+    }
+    CHECK(nlooks==12 && named(5,"Study 02") && named(11,"Study 08"));
+    disk_matches();
+    browse(0);press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Copy library unavailable"));
+    manage(11,SC_EDIT);snapshot("manage");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_MANAGE && !strcmp(style.message,"Copy library unavailable"));
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
+    /* Favourite Study 03 and Study 08; apply Study 04 */
+    browse(6);press(OMK_KEY_UP,0);finish_save();
+    browse(11);press(OMK_KEY_UP,0);finish_save();
+    CHECK(library.stars==(1u|1u<<6|1u<<11));
+    browse(7);int before=writes;press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(writes==before+1 && !visit && stepped[0]==8);
+    step(NULL);CHECK(held[0].index==8 && own[0].on);
+    own_t applied=own[0];prof_t rendered=prof[0];
+    /* Delete Study 02 with the card busy, then torn: nothing moves and the older generation still reads */
+    press(OMK_KEY_INFO,0);CHECK(view.cursor==7);
+    struct studio_archive kept=library;
+    manage(5,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_CONFIRM);
+    snapshot("delete");
+    busy=1;press(OMK_KEY_OK,0);finish_save();busy=0;
+    CHECK(!strcmp(style.message,"Card write failed") && style.page==ST_CONFIRM);
+    CHECK(!memcmp(&library,&kept,sizeof(kept)) && stepped[0]==8 && nlooks==12);
+    short_write=1;press(OMK_KEY_OK,0);finish_save();short_write=0;
+    CHECK(!strcmp(style.message,"Card write failed") && !memcmp(&library,&kept,sizeof(kept)));
+    disk_matches();                         /* the torn slot is rejected; the previous generation remains */
+    press(OMK_KEY_OK,0);finish_save();
+    CHECK(!strcmp(style.message,"Copy deleted") && style.page==ST_LIBRARY);
+    CHECK(library.count==7 && nlooks==11 && view.count==11 && view.cursor==5 && named(5,"Study 03"));
+    CHECK(library.stars==(1u|1u<<5|1u<<10));   /* favourites follow their copies */
+    CHECK(stepped[0]==7 && held[0].index==7 && named(6,"Study 04") && !gone_name[0][0]);
+    disk_matches();
+    /* The applied copy itself: its settings stay in force and the library says so */
+    manage(6,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_OK,0);finish_save();
+    CHECK(!strcmp(style.message,"Copy deleted") && library.count==6 && !stepped[0] && !held[0].index);
+    CHECK(!strcmp(gone_name[0],"Study 04") && style.applied_gone && library.stars==(1u|1u<<5|1u<<9));
+    CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
+    step(NULL);CHECK(!memcmp(&prof[0],&rendered,sizeof(rendered)));
+    snapshot("library-deleted");
+    /* A new copy takes the lowest free default name */
+    save_copy();CHECK(named(10,"Study 02") && library.count==7);
+    /* Rename a favourite: identity, index and star stay */
+    manage(5,SC_RENAME);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_NAME && style.renaming && !strncmp(draft_name,"Study 03    ",LOOK_NAME));
+    snapshot("rename");
+    for(int i=0;i<7;i++)press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_DOWN,0);                  /* "Study 03" -> "Study 02": taken */
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(style.message,"Name already in use") && !archive_job && style.page==ST_NAME);
+    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);/* "Study 04": free since its copy was deleted */
+    press(OMK_KEY_OK,0);finish_save();
+    CHECK(!strcmp(style.message,"Copy renamed") && style.page==ST_LIBRARY && !style.renaming);
+    CHECK(named(5,"Study 04") && !strcmp(library.copies[1].look.name,"Study 04") && view.cursor==5);
+    CHECK(library.stars==(1u|1u<<5|1u<<9) && library.count==7);
+    disk_matches();
+    /* MENU from rename returns to Manage, then the library, without a write */
+    u32 generation_now=library.generation;
+    manage(5,SC_RENAME);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_MANAGE && !style.renaming);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && library.generation==generation_now);
+    /* Delete waits for an apply the core task has not finished */
+    browse(6);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(studio_apply_job && stepped[0]==7 && !gone_name[0][0]);
+    press(OMK_KEY_INFO,0);manage(6,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(style.message,"Applying - try again") && !queued && library.count==7);
+    step(NULL);CHECK(!studio_apply_job && held[0].index==7);
+    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy deleted") && !stepped[0]);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
+    /* After a restart the card holds exactly what the library showed */
+    struct studio_archive restarted;
+    CHECK(studio_read(api,NULL,library.bank,&restarted) && restarted.count==6 && restarted.stars==library.stars);
+    for(u32 i=0;i<restarted.count;i++)CHECK(!strcmp(restarted.copies[i].look.name,library.copies[i].look.name));
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -135,6 +238,7 @@ int main(void){
     capture("STUDYA.DAT",files[1].data,files[1].len);
     capture("STUDYB.DAT",files[2].data,files[2].len);
     files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);
+    card_management();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");

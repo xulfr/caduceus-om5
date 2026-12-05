@@ -8,7 +8,9 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("frames", type=Path)
 parser.add_argument("output", type=Path)
 args = parser.parse_args()
-screens = {"library": "Profile library", "hue": "Sector hue", "tone": "Tone curve", "name": "Save new recipe"}
+screens = {"library": "Profile library", "hue": "Sector hue", "tone": "Tone curve", "name": "Save new recipe",
+           "manage": "Manage copy", "delete": "Delete copy", "rename": "Rename copy",
+           "library-deleted": "Applied copy deleted"}
 replay = (Path(__file__).resolve().parents[1] / "shelf/editor-canvas.js").read_text()
 frames = {title: b64encode((args.frames / (key + ".bin")).read_bytes()).decode()
           for key, title in screens.items()}
