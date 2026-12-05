@@ -100,7 +100,8 @@ host adapter in `tools/shelf/` ([guide](tools/shelf/README.md), [camera needs](t
 - Designs: [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
   [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md), [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md).
   Camera test 2 package (shelf, CADCOLOR 0.2): `generated/camera-test/omkit-shelf-test2.zip`, not sent (owner away;
-  owner: carry on and test at the end). Next: ND / Sharpness (phase 8, two static questions first), start-up timing.
+  owner: carry on and test at the end). Phase 8: Sharpness -5..+2 built (patch 0009, CADCOLOR
+  0.3's editor; static path in the [phase 8 note](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md) 3.5). Next: ND32 / 64.
 - Shelf UI: Codex's `ui/colour-profile-shelf` is merged into this branch; Claude carries it on (owner, 2026-12-05).
   Codex can be brought back for larger pieces under [these rules](docs/CODEX-SHELF-ON-OMKIT.md).
 

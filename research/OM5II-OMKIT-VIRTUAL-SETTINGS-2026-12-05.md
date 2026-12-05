@@ -62,6 +62,22 @@ tables through the uncached alias (code: `GUARD_LO`, `UI_VT`, `AVAIL_SLOT`), so 
    no function at `0x6034138d`, and the key reader's source (`d1 = d3`) is not traced.
 4. **Live view** keeps the stand-in (−2), as the OM-3's Sharp did (inference: acceptable; the effect is on stills).
 
+### 3.5 Settled and built (2026-12-05)
+
+**Static (Ghidra, cache g0001):** `0x6041eaae` (OMKit: "copy S -> D before recording") writes D+5522 = (s8) S+28694 and
+D+5523 = S+28700 (contrast) for every recording job it builds; D+5522 is the field the capture read at `0x6034138d`
+also fills (key `0x8119`) and that `0x6038accb` turns into B+1795. OMKit's shooting hook already writes S+28694 and
+S+28700 for its virtual profiles, and their contrast reaches pictures (camera, OMKit; our camera test 1's looks), so the
+S path is the one a still uses after the key read. The other readers of S+28694 are the maker note (`0x602c9f02`) and
+a debug dump (`0x61653303`, "exifparam ... mode_shp"). OM-Emu cannot confirm the order: it stands in for the still
+pipeline (no development job), so this stays static plus OMKit's camera evidence.
+
+**Built:** patch 0009 (API 29, `prof_sharp`): a colour profile's stills sharpness -5..-3 while its stored Sharpness is
+the stand-in -2; the profile block's `sharp_still` goes into S+28694; live view keeps -2. CADCOLOR 0.3's editor has a
+Sharpness page -5..+2 (writes the stored value during OK, -2 for anything below). The UI is the shelf's editor, not the
+native slider, so the descriptor and slider edits of 3.1 are not needed. **Camera:** a still at -5 should show no
+detail enhancement (index 0, gain 0); -3 / -4 weaker than -2.
+
 ## 4. What it would take in OMKit
 
 A core service, "virtual values" (API n): a module declares, for one setting id, the extra values, the stand-in and
