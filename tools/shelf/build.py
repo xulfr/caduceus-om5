@@ -31,14 +31,18 @@ def fixture(data):
             or not 1 <= count <= 10 or size != 32 + count * 80):
         raise ValueError('Invalid OM5F fixture')
     entries = []
+    records = []
     for i in range(count):
         record = data[32+i*80:32+(i+1)*80]
         name = record[64:76].split(b'\0')[0].decode('ascii')
         if not name or any(not 32 <= ord(c) < 127 or c == '@' for c in name):
             raise ValueError('Invalid name in fixture')
+        values = ','.join(str(v) for v in record[:64])
+        records.append('    {{' + values + '},' + json.dumps(name) + '}')
         ink = JACKETS.get(name, INKS[zlib.crc32(record) % len(INKS)])
         entries.append(f'    {{{json.dumps(name)}, 0x{ink:06x}}}')
-    return 'static const struct shelf_look library[] = {\n' + ',\n'.join(entries) + '\n};\n'
+    body = 'static const struct shelf_record records[] = {\n' + ',\n'.join(records) + '\n};\n'
+    return body + 'static const struct shelf_look library[] = {\n' + ',\n'.join(entries) + '\n};\n'
 
 
 def main():
@@ -55,7 +59,7 @@ def main():
                         '-Wall', '-Wextra', '-Werror', '-Oz', '-nostdlib', '-Wl,--no-entry',
                         '-Wl,--export-memory', '-include', HERE / 'imports.h',
                         *[f'-Wl,--export={e}' for e in exports], '-I', SRC, '-I', folder,
-                        HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', '-o', binary], check=True)
+                        HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c', '-o', binary], check=True)
         wasm = base64.b64encode(binary.read_bytes()).decode('ascii')
     args.output.write_text((HERE / 'preview.html').read_text().replace('@@WASM@@', wasm))
 

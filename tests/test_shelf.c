@@ -1,8 +1,21 @@
 #include <assert.h>
+#include "../firmware/om5ii/cardblock/c/shelf/bank.h"
 #include "../firmware/om5ii/cardblock/c/shelf/shelf.h"
 
 int main(void)
 {
+    struct shelf_snapshot slot = {0};
+    struct shelf_record records[3] = {{{0}, "Same"}, {{1}, "Same"}, {{2}, "Other"}};
+    assert(shelf_find(&slot, records, 3) == -1);
+    shelf_capture(&slot, &records[1]);
+    assert(shelf_find(&slot, records, 3) == 1);
+    records[1].recipe[0] = 4;
+    assert(shelf_find(&slot, records, 3) == -1);
+    records[0] = slot.record;
+    assert(shelf_find(&slot, records, 3) == 0);
+    records[2] = slot.record;
+    assert(shelf_find(&slot, records, 3) == -1);
+
     struct shelf s = {0};
     assert(shelf_key(&s, SHELF_NEXT) == SHELF_PASS);
     assert(!shelf_open(&s, -1, 10, 0));
