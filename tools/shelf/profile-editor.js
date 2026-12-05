@@ -5,7 +5,6 @@ const graph = field('instrument'), graphCtx = graph.getContext('2d');
 const sectors = ['Yellow','Orange','Orange-red','Red','Magenta','Violet','Blue','Blue-cyan','Cyan','Green-cyan','Green','Yellow-green'];
 const bands = ['Shadows','Midtones','Highlights'], channels = ['Red','Green','Blue'];
 const filters = ['None','Yellow','Orange','Red','Magenta','Blue','Cyan','Green','Yellow-green'];
-const swatches = ['#82877f','#d9c856','#de924c','#cf6559','#b76997','#788ad1','#6fb7ba','#7aa67d','#abb772'];
 const grains = ['Off','Low','Standard','High'], tones = ['Neutral','Warm','Cool'];
 const tabNames = ['Colour wheel','Tone curve','RGB curve','Colour mix','Split toning','White balance','Shading','Sharpness','Contrast','Colour filter','Film grain','Toning'];
 const saved = new Map();
@@ -73,37 +72,6 @@ function parameter() {
   }
   return {axes,lanes,index,min,max,kind,axis,selected,names};
 }
-function drawMono(){
-  const c=graphCtx;
-  c.fillStyle='#171c19';c.fillRect(0,0,256,256);
-  c.textAlign='center';
-  if(tab===9){
-    for(let i=1;i<=8;i++){
-      const a=(i-1)*Math.PI/4,x=128+73*Math.sin(a),y=113-73*Math.cos(a);
-      c.beginPath();c.arc(x,y,draft[67]===i?14:10,0,2*Math.PI);
-      c.fillStyle=swatches[i];c.fill();
-      if(draft[67]===i){c.strokeStyle='#fff5de';c.lineWidth=3;c.stroke()}
-    }
-    c.fillStyle=swatches[draft[67]];c.fillRect(110,95,36,36);
-    for(let level=0;level<4;level++){
-      c.fillStyle=level<=draft[68]?'#e1dac9':'#424840';
-      c.fillRect(98+level*16,229,11,3);
-    }
-  }else{
-    const colours=tab===11?[['#242824','#ccd0c9'],['#383029','#e5cfae'],['#252e36','#c2d1e1']][draft[70]]:['#222622','#d7dbd2'];
-    const ramp=c.createLinearGradient(22,0,234,0);
-    colours.forEach((v,i)=>ramp.addColorStop(i,v));c.fillStyle=ramp;c.fillRect(22,62,212,102);
-    if(tab===10){
-      let seed=17;
-      for(let i=0;i<draft[69]*1100;i++){
-        seed=(Math.imul(1664525,seed)+1013904223)>>>0;
-        c.fillStyle=seed&256?'#ffffff47':'#00000052';
-        c.fillRect(22+seed%212,62+(seed>>>16)%102,1,1);
-      }
-    }
-  }
-  c.fillStyle='#eeeade';c.font='600 22px system-ui';c.fillText(tab===9?filters[draft[67]]:tab===10?grains[draft[69]]:tones[draft[70]],128,211);
-}
 function updateEditor(){
   const p=parameter();
   options('axis',p.axes,dim);options('channel',p.lanes,channel);
@@ -114,11 +82,9 @@ function updateEditor(){
   slider.setAttribute('aria-valuetext',field('reading').textContent);
   graph.setAttribute('aria-label',tabNames[tab]);
   graphCtx.setTransform(2,0,0,2,0,0);graphCtx.clearRect(0,0,256,256);
-  if(p.kind===undefined)drawMono();
-  else{
-    new Int8Array(camera.memory.buffer,camera.editor_settings(),80).set(draft);
-    camera.render_profile(p.kind,p.axis,p.selected,base[p.index]);
-  }
+  new Int8Array(camera.memory.buffer,camera.editor_settings(),80).set(draft);
+  camera.render_profile(p.kind===undefined?tab-1:p.kind,p.axis,p.selected,base[p.index]);
+  replayFrame(graphCtx,camera);
 }
 field('tool').onchange=e=>{tab=Number(e.target.value);dim=channel=0;updateEditor()};
 field('axis').onchange=e=>{dim=Number(e.target.value);updateEditor()};

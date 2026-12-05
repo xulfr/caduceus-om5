@@ -120,7 +120,7 @@ static void polar(pen *p, s32 r, u32 a)
 static void paint(pen *p, u32 rgba, u32 width)
 {
     if (p->np >= (width ? 2u : 3u))
-        p->canvas->path(p->canvas->ctx,p->seg,p->xy,p->ns,rgba,width);
+        p->canvas->path(p->canvas->ctx,p->seg,p->xy,p->ns,p->np,rgba,width);
     p->ns=p->np=0;
     p->start=1;
 }

@@ -36,9 +36,34 @@ Route editorial input only while the module owns the visit. An editor needs both
 
 The portable controller never needs a native setting ID, file handle, firmware address or the identity of the underlying Picture Mode. The adapter owns persistence and write ordering. The preview keeps assignments in RAM; its successful apply is a host simulation.
 
-## Existing SDK and phase 6 gaps
+## Phase 6 host results and service sizing
 
-At the spike pin, `prof_count`, `prof_enable`, `prof_get` and `prof_set` cover profile discovery/selection with an owner. `look_list`, `look_art` and `look_edits` provide useful look/editor precedents. The documented film-look UI steps the selected entry immediately on a dial turn. The shelf needs an independent candidate, an explicit commit result, scoped input and a revocable drawing surface. Map these behaviours in the core before binding the module. The spike's screen-timeout service addresses duration; the shelf still needs a leave notification. [Pinned SDK](https://github.com/necrostaz/omkit/blob/cc55893a23cefe05b9b0203cc52c7625a0e51114/src/sdk/include/omk_api.h)
+The proposed G3 service can replay the compact shelf and every profile instrument with path records alone. The browser now replays those exact bytes. Each frame has the 64-byte CANI header, followed by little-endian records with four-byte segment padding and absolute quarter-pixel points. Stroke width is an IEEE-754 pixel value. Glyph contours use the existing roll font and share one nonzero fill per glyph, including its counters. Camera replay needs the 256 × 256 origin without the FILMLOOK cassette lift. The 720 × 480 preview remains a separate host presentation.
+
+**Allow 320 records and 65,536 bytes per complete frame** as a first integration budget. The proposed 256 records / 24 KiB misses both dimensions. Two 64 KiB buffers require 128 KiB before bookkeeping. These are observed workloads with headroom, not a camera memory reservation. Reject an oversized frame as a whole and retain the last accepted frame for the current visit.
+
+| Frame | Peak records | Peak bytes including header |
+|---|---:|---:|
+| Compact shelf, released bank | 254 | 34,608 |
+| Compact shelf, 12-character stress names | 262 | 54,828 |
+| Colour wheel | 91 | 10,848 |
+| Tone curve | 34 | 3,784 |
+| RGB curves | 35 | 4,196 |
+| Colour mix | 35 | 6,120 |
+| Split toning | 129 | 10,072 |
+| White balance | 259 | 14,732 |
+| Shading | 31 | 6,304 |
+| Sharpness | 33 | 6,676 |
+| Contrast | 32 | 5,924 |
+| Monochrome filter | 27 | 3,216 |
+| Monochrome grain | 15 | 4,228 |
+| Monochrome toning | 12 | 1,604 |
+
+Reproduce with `python tools/shelf/measure.py`. It compiles the host C adapter, walks the released bank, and draws a synthetic shelf of three cassettes named with twelve copies of the most expensive allowed outline glyph. The same name also occupies the applied-name label. Editor samples cover channels, axes, neutral and extreme adjustments, independent reset markers, and wheel all/no-selection. Peaks in each column are independent. Each frame is decoded separately to check headers, operations, point counts, padding and coordinates. These samples do not establish an exhaustive bound on all future scenes.
+
+**Visit lifecycle.** The native strip opens with INFO on CP1–3. Accepted visits receive a nonzero generation. Both dials deliver signed steps, either arrow moves once, and OK commits synchronously. Keep ownership of the matching OK hold/release or MENU release even when the press has just closed the view. S1, screen leave, sleep and module stop revoke the generation. A delayed key, draw or end for that generation cannot change a later visit.
+
+**Apply.** One accepted OK submits 17 signed setting values in one call. They are the twelve saturations, contrast, sharpness and tone in highlights/midtones/shadows order. When the look includes WB, read the current mode (1578) during the press, find its position in CADWB's mode table, and append both shifts to the same call. An unknown mode rejects that apply. A look without WB leaves both shift cells alone. The fake checks all entries before changing any and advances the applied record only after success. Hue/lightness belong to CADCOLOR's ISP state after confirmation. Shading and editor draft extensions have no cell in this transaction. The photo response and persistent module store are outside the host test.
 
 ## Phase 6 acceptance
 

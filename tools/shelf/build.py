@@ -42,20 +42,20 @@ def main():
         (folder / 'fixture.h').write_text(fixture(BANK.read_bytes()))
         binary = folder / 'shelf.wasm'
         exports = ('paint', 'input', 'active_name', 'selected_name', 'picture_mode', 'screen',
-                   'visit_token', 'leave', 'fail_next_apply', 'apply_failed', 'recipe',
+                   'pm_input', 'end_visit', 'visit_token', 'leave', 'fail_next_apply', 'apply_failed', 'recipe',
                    'mark_modified', 'editor_settings', 'render_profile')
-        sources = [HERE / 'preview.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c',
+        sources = [HERE / 'preview.c', HERE / 'visit.c', SRC / 'shelf.c', SRC / 'draw.c', SRC / 'bank.c',
                    HERE / 'editors.c', SRC / 'editor.c']
-        includes = ['-include', HERE / 'imports.h']
         template = 'preview.html'
         if args.editors:
             exports = ('editor_preview',)
-            includes = []
             sources = [HERE / 'editors.c', SRC / 'editor.c']
             template = 'editors.html'
+        exports += ('frame_data', 'frame_bytes')
+        sources += [HERE / 'frames.c', SRC / 'display.c']
         subprocess.run([args.zig, 'cc', '-target', 'wasm32-freestanding', '-std=c99',
                         '-Wall', '-Wextra', '-Werror', '-Oz', '-nostdlib', '-Wl,--no-entry',
-                        '-Wl,--export-memory', *includes,
+                        '-Wl,--export-memory',
                         *[f'-Wl,--export={e}' for e in exports], '-I', SRC, '-I', folder,
                         *sources, '-o', binary], check=True)
         wasm = base64.b64encode(binary.read_bytes()).decode('ascii')

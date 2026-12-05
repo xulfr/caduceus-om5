@@ -7,7 +7,8 @@
  * Both callbacks consume their buffers synchronously. Ink is RGBA8888. */
 struct editor_canvas {
     void *ctx;
-    void (*path)(void *,const unsigned char *,const short *,unsigned int,unsigned int,unsigned int);
+    void (*path)(void *ctx,const unsigned char *segments,const short *xy,unsigned nseg,
+                 unsigned npoints,unsigned rgba,unsigned quarter_width);
     void (*text)(void *,int,int,int,unsigned int,const char *);
 };
 enum editor_kind { EDIT_WHEEL, EDIT_CURVE, EDIT_MIX, EDIT_SPLIT, EDIT_WB,

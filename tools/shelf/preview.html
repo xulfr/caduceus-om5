@@ -56,7 +56,6 @@ function type(x,y,size,width,font,center,c,label){
 }
 @@EDITOR_CANVAS@@
 const env={
-  ...editorCanvas(()=>graphCtx,()=>camera.memory),
   shelf_box:(_, ...args)=>box(...args),
   shelf_fade(_,x,y,w,h,a,b){const g=ctx.createLinearGradient(x,y,x+w,y);g.addColorStop(0,rgb(a));g.addColorStop(1,rgb(b));ctx.fillStyle=g;ctx.fillRect(x,y,w,h)},
   shelf_oval(_,x,y,w,h,c){ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,2*Math.PI);ctx.fillStyle=rgb(c);ctx.fill()},
@@ -81,8 +80,8 @@ function render(direction=0, progress=100){
       type(28,65,28,470,0,0,0xf1ebdd,modes[mode]);
       ctx.save();ctx.translate(420,112);
     }
-    camera.paint(camera.visit_token(), compact?1:0, direction, progress);
-    if(compact)ctx.restore();
+    const drawn=camera.paint(camera.visit_token(), compact?1:0, direction, progress);
+    if(compact){if(drawn)replayFrame(ctx,camera);ctx.restore()}
     status.textContent=modes[mode]+'. Browsing '+string(camera.selected_name())+'. Currently applied: '+active+(camera.apply_failed()?'. Could not apply. Press OK to retry.':'');
     return;
   }
@@ -99,7 +98,9 @@ function input(key){
   cancelAnimationFrame(animation);
   const turning=camera.screen()===1 && key<2;
   const visit=camera.visit_token();
-  camera.input(visit,key);
+  if(turning)camera.pm_input(visit,111,11,key===1?1:-1);
+  else camera.input(visit,key);
+  if(visit && (key===2||key===3))camera.pm_input(visit,111,key===2?2:5,0);
   if(visit && key===2 && camera.screen()===0)saved.delete(camera.picture_mode());
   if(!turning || compact || matchMedia('(prefers-reduced-motion: reduce)').matches){
     render();
@@ -114,14 +115,14 @@ function input(key){
   }
   frame(start);
 }
-function relinquish(){
+function relinquish(reason){
   cancelAnimationFrame(animation);
   if(editable())finishEditor(false);
-  camera.leave(camera.visit_token());
+  camera.end_visit(camera.visit_token(),reason);
   render();
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)relinquish()});
-window.addEventListener('pagehide',relinquish);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)relinquish(2)});
+window.addEventListener('pagehide',()=>relinquish(3));
 for(const b of controls)b.onclick=()=>input(Number(b.dataset.key));
 const keys={ArrowLeft:0,ArrowRight:1,Enter:2,Escape:3,' ':4,i:5,I:5};
 document.addEventListener('keydown',e=>{

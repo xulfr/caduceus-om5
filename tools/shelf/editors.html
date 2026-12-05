@@ -12,7 +12,7 @@ let gpu,ctx;
 
 @@EDITOR_CANVAS@@
 const bytes=Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0));
-gpu=(await WebAssembly.instantiate(bytes,{env:editorCanvas(()=>ctx,()=>gpu.memory)})).instance.exports;
+gpu=(await WebAssembly.instantiate(bytes,{env:{}})).instance.exports;
 const examples=[
  ['Colour wheel','Red saturation',-5,5,2],['Tone curve','Midtones',-7,7,3],
  ['RGB curve','Green midtones',-7,7,-4],['Colour mix','Green strength',-7,7,2],
@@ -30,7 +30,7 @@ for(const [example,[name,control,min,max,initial]] of examples.entries()){
    const v=Number(slider.value);
    caption.textContent=control+'   '+(v>0?'+':'')+v;
    ctx=canvas.getContext('2d');ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,256,256);
-   gpu.editor_preview(example,v);
+   gpu.editor_preview(example,v);replayFrame(ctx,gpu);
  }
  slider.oninput=draw;draw();
 }
