@@ -123,6 +123,7 @@ static volatile int mono_job;                  /* as archive_job */
 static u32 mono_job_visit;
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
+static struct ws_draft wsd;                 /* the workspace's recipe (workspace.h) */
 static struct lib_list lib;                 /* the library list (liblist.h), rebuilt before each use */
 static int lib_scroll, mono_item, mono_scroll;
 static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
@@ -330,6 +331,7 @@ static void look_done(void *arg)
 
 /* The shelf's panel for the open visit: drawn by core after this key */
 static void resolve(int i,struct recipe *r);
+static void ws_texts(void);
 /* The colour list from the library as it is; a recipe row follows view.cursor */
 static void lib_sync(void)
 {
@@ -354,6 +356,7 @@ static int shelf_draw(void)
         style.lib=&lib;style.lib_scroll=&lib_scroll;
         style.applied_item=!no_dest&&active?(int)active-1:-1;
         resolve(view.cursor,&style.sel);
+        if(style.page==ST_WORKSPACE)ws_texts();
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
     } else {
         n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
@@ -932,120 +935,180 @@ static void default_name(const char *prefix)
         if(!used)break;
     }
 }
-/* The editor on recipe r: editing a saved copy in place (0-based), or -1 a new copy named on OK */
-static void open_draft(const struct recipe *r,int editing)
+static void put_text(char *t,u32 cap,u32 *n,const char *s)
 {
-    signed char tone[]={r->look.shadows,r->look.midtones,r->look.highlights};
-    style.draft=r->look;style.tool=EP_HUE;style.editing=editing;
-    edit_open(&ed,r->v,tone);style.page=ST_EDITOR;
+    while(*s && *n+1<cap)t[(*n)++]=*s++;
+    t[*n]=0;
 }
 static int copy_room(void)
 {
     if(!archive_writable||library.count>=STUDIO_COPIES){style.message="Copy library unavailable";return 0;}
     return 1;
 }
-static void open_copy(void)
-{
-    struct recipe r;
-    if(!copy_room())return;
-    resolve(view.cursor,&r);
-    open_draft(&r,-1);
-    default_name("Study");
-}
-/* Neutral settings: every CADCOLOR value and camera cell 0, no WB shift */
-static void open_new(void)
-{
-    struct recipe r;
-    if(!copy_room())return;
-    for(u32 j=0;j<sizeof(r);j++)((u8 *)&r)[j]=0;
-    open_draft(&r,-1);
-    default_name("New");
-}
-/* The destination Colour Profile as it is now: its camera cells (saturations, Contrast, Sharpness, tone) read through the
- * cell reader, and CADCOLOR's settings in force for it (own, else INI and look). Not the WB shift, which is no profile
- * cell. The draft says where it came from in its name */
-static void open_capture(void)
+/* The Colour Profile's settings as they are now (Base: Start from Colour n now): its camera cells (saturations,
+ * Contrast, Sharpness, tone) read through the cell reader, and CADCOLOR's settings in force for it (own, else INI and
+ * look). Not the WB shift, which is no profile cell. 0; -1 not read (style.message says why) */
+static int capture_recipe(struct recipe *r)
 {
     u32 k=(u32)view.slot;
     u16 cells[LOOK_CELLS];s16 got[LOOK_CELLS];
-    struct recipe r;
-    if(!copy_room())return;
-    if(no_dest || k>=PROFILES){style.message="No Colour Profile to capture";return;}
-    for(u32 j=0;j<sizeof(r);j++)((u8 *)&r)[j]=0;
-    look_cells(&r.look,k,cells,got);
-    if(api->prof_read(self,cells,got,LOOK_CELLS)){style.message="Camera settings not read";return;}
-    for(int j=0;j<12;j++)r.look.sat[j]=(signed char)got[j];
-    r.look.contrast=(signed char)got[12];r.look.sharpness=(signed char)got[13];
-    r.look.highlights=(signed char)got[14];r.look.midtones=(signed char)got[15];r.look.shadows=(signed char)got[16];
-    pack(&prof[k],r.v);
-    for(int j=0;j<12;j++){r.look.hue[j]=r.v[EV_HUE+j];r.look.light[j]=r.v[EV_LIGHT+j];}
-    r.v[EV_SHARP]=r.look.sharpness;
-    if(r.look.sharpness==-2 && own[k].on && own[k].v[EV_SHARP]<-2)r.v[EV_SHARP]=own[k].v[EV_SHARP];
-    if(recipe_check(&r)){style.message="Camera settings out of range";return;}
-    open_draft(&r,-1);
-    for(int j=0;j<LOOK_NAME;j++)draft_name[j]="Capture CP1 "[j];
-    draft_name[10]=(char)('1'+k);
+    if(no_dest || k>=PROFILES){style.message="No Colour Profile to capture";return -1;}
+    for(u32 j=0;j<sizeof(*r);j++)((u8 *)r)[j]=0;
+    look_cells(&r->look,k,cells,got);
+    if(api->prof_read(self,cells,got,LOOK_CELLS)){style.message="Camera settings not read";return -1;}
+    for(int j=0;j<12;j++)r->look.sat[j]=(signed char)got[j];
+    r->look.contrast=(signed char)got[12];r->look.sharpness=(signed char)got[13];
+    r->look.highlights=(signed char)got[14];r->look.midtones=(signed char)got[15];r->look.shadows=(signed char)got[16];
+    pack(&prof[k],r->v);
+    for(int j=0;j<12;j++){r->look.hue[j]=r->v[EV_HUE+j];r->look.light[j]=r->v[EV_LIGHT+j];}
+    r->v[EV_SHARP]=r->look.sharpness;
+    if(r->look.sharpness==-2 && own[k].on && own[k].v[EV_SHARP]<-2)r->v[EV_SHARP]=own[k].v[EV_SHARP];
+    if(recipe_check(r)){style.message="Camera settings out of range";return -1;}
+    return 0;
 }
-/* The actions INFO offers on library entry i (studioui.h) */
+static void neutral(struct recipe *r){for(u32 j=0;j<sizeof(*r);j++)((u8 *)r)[j]=0;}
+/* The workspace on a recipe: src the library index (-1 a new recipe), starting from base_src's values */
+static void ws_open(int src,int base_src,const struct recipe *base)
+{
+    for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
+    wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
+    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
+    for(int t=0;t<WT_COUNT;t++)style.ws_ctl[t]=0;
+}
+static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
+/* The workspace's texts for the frame */
+static void ws_texts(void)
+{
+    static char what[40],base[16];
+    u32 n=0;
+    style.ws=&wsd;
+    style.ws_title=wsd.src>=0&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
+    if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
+    else if(wsd.base_src==WS_CAPTURE){n=0;put_text(base,sizeof(base),&n,"Colour 1 now");base[7]=(char)('1'+view.slot);style.ws_base=base;}
+    else style.ws_base=wsd.base_src<nlooks?shelf_names[wsd.base_src]:"?";
+    style.ws_blend=wsd.blend>=0&&wsd.blend<nlooks?shelf_names[wsd.blend]:"Off";
+    n=0;what[0]=0;
+    if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
+    else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
+    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"Built-in: saves as a new recipe");
+    else put_text(what,sizeof(what),&n,"Your recipe");
+    style.ws_what=what;
+    style.ws_ok=wsd.src>=imported&&archive_writable?"Save":"Save as new";
+}
+/* Base's Start from and Blend with: the next choice steps away (Neutral, Colour n now, then the library; Off, then the
+ * library) */
+static void ws_cycle(int blend,int steps)
+{
+    int first=blend?-1:no_dest?-1:-2,count=nlooks-first,cur=blend?wsd.blend:wsd.base_src;
+    if(!blend && cur==WS_CAPTURE && no_dest)cur=WS_NEUTRAL;
+    int at=((cur-first+steps)%count+count)%count+first;
+    if(!blend && at==-2)at=WS_CAPTURE;
+    struct recipe r;
+    if(blend){
+        if(at>=0){resolve(at,&wsd.b);if(wsd.blend<0)wsd.share=50;}
+        wsd.blend=at;
+    }else{
+        if(at==WS_NEUTRAL)neutral(&r);
+        else if(at==WS_CAPTURE){if(capture_recipe(&r))return;}
+        else resolve(at,&r);
+        wsd.base=r;wsd.base_src=at;
+    }
+    wsd.dirty=1;
+}
+/* A dial on control c */
+static void ws_dial(const struct ws_ctl *c,int key,int steps)
+{
+    int rear=key==OMK_KEY_DIAL_REAR;
+    switch(c->kind){
+    case CK_NUM:ws_step(&wsd,c->front,steps);break;
+    case CK_PAIR:{
+        struct recipe v;
+        int p=rear&&c->rear>=0?c->rear:c->front;
+        ws_value(&wsd,&v);
+        ws_step(&wsd,p,steps);
+        if(!rear && c->front>=WP_TINT && c->front<WP_BALANCE && !ws_get(&v,c->rear))ws_set(&wsd,c->rear,3);
+        break;}
+    case CK_SECTOR:style.ws_sector=((style.ws_sector+steps)%12+12)%12;break;
+    case CK_START:ws_cycle(0,steps);break;
+    case CK_BLEND:ws_cycle(1,steps);break;
+    case CK_AMOUNT:
+        if(wsd.blend>=0){
+            int w=wsd.share+(rear?10*steps:steps);
+            wsd.share=w<0?0:w>MIX_MAX?MIX_MAX:w;wsd.dirty=1;
+        }
+        break;
+    }
+}
+static void ws_reset_ctl(const struct ws_ctl *c)
+{
+    struct recipe r;
+    switch(c->kind){
+    case CK_NUM:ws_reset(&wsd,c->front);break;
+    case CK_PAIR:ws_reset(&wsd,c->front);ws_reset(&wsd,c->rear);break;
+    case CK_START:
+        if(wsd.src>=0){resolve(wsd.src,&r);wsd.base_src=wsd.src;}else{neutral(&r);wsd.base_src=WS_NEUTRAL;}
+        wsd.base=r;wsd.dirty=1;break;
+    case CK_BLEND:if(wsd.blend>=0){wsd.blend=-1;wsd.dirty=1;}break;
+    case CK_AMOUNT:if(wsd.blend>=0){wsd.share=50;wsd.dirty=1;}break;
+    }
+}
+/* OK on the tool list: a saved copy on a writable card is replaced in place (its name, place and favourite kept);
+ * anything else is named as a new copy */
+static void ws_commit(void)
+{
+    struct recipe v;
+    ws_value(&wsd,&v);
+    if(recipe_check(&v)){style.message="Settings out of range";return;}
+    style.draft=v.look;
+    for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
+    if(wsd.src>=imported && wsd.src<nlooks && archive_writable){
+        style.editing=wsd.src-imported;view.cursor=wsd.src;
+        queue_library(OP_REPLACE);
+        return;
+    }
+    if(!copy_room())return;
+    style.editing=-1;
+    default_name(wsd.blend>=0?"Mix":wsd.base_src==WS_CAPTURE?"Capt":wsd.src<0?"New":"Study");
+    style.page=ST_NAME;style.letter=0;style.renaming=0;
+}
+/* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
+static int workspace_key(omk_ev_pm_key *d)
+{
+    struct ws_ctl c[WS_CTLS];
+    int key=d->key,t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),*sel=&style.ws_ctl[t];
+    if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
+    if(key==OMK_KEY_OTHER)return 0;
+    if(*sel<0||*sel>=n)*sel=0;
+    style.message=0;
+    if(!style.ws_focus){
+        if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
+            style.ws_tool=(t+WT_COUNT+(key==OMK_KEY_UP?-1:1))%WT_COUNT;
+        else if(key==OMK_KEY_RIGHT)style.ws_focus=1;
+        else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
+            style.ws_focus=1;*sel=0;ws_dial(&c[0],key,d->steps);
+        }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;ws_commit();}
+        else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
+            if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
+            style.page=ST_LIBRARY;style.editing=-1;
+            if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
+        }
+    }else{
+        if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
+        else if(key==OMK_KEY_LEFT || key==OMK_KEY_OK || key==OMK_KEY_MENU){
+            if(key!=OMK_KEY_LEFT)tail=key;
+            style.ws_focus=0;
+        }else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
+        else if(key==OMK_KEY_INFO)ws_reset_ctl(&c[*sel]);
+    }
+    shelf_draw();
+    return 1;
+}
 static void actions_open(void)
 {
     int n=0,copy=view.cursor>=imported;
     style.choices[n++]=SC_STAR;
-    if(copy)style.choices[n++]=SC_EDIT;
-    style.choices[n++]=SC_COPY;
-    style.choices[n++]=SC_MIX;
     if(copy){style.choices[n++]=SC_RENAME;style.choices[n++]=SC_DELETE;}
-    style.choices[n++]=SC_NEW;
-    if(!no_dest)style.choices[n++]=SC_CAPTURE;
     style.nchoices=n;style.choice=0;style.page=ST_MANAGE;style.message=0;
-}
-static void put_text(char *t,u32 cap,u32 *n,const char *s)
-{
-    while(*s && *n+1<cap)t[(*n)++]=*s++;
-    t[*n]=0;
-}
-static void put_signed(char *t,u32 cap,u32 *n,int v)
-{
-    char b[5];u32 m=0;
-    b[m++]=v<0?'-':'+';
-    if(v<0)v=-v;
-    if(v>=10)b[m++]=(char)('0'+v/10%10);
-    b[m++]=(char)('0'+v%10);b[m]=0;
-    put_text(t,cap,n,b);
-}
-/* The mix of A and B at the share into r: 0, or -1 (then a message) */
-static int mix_result(struct recipe *r)
-{
-    struct recipe a,b;
-    resolve(style.mix_a,&a);resolve(style.mix_b,&b);
-    if(recipe_mix(&a,&b,style.mix_share,r)){style.message="These recipes cannot be mixed";return -1;}
-    return 0;
-}
-/* ST_MIX's three lines: what the result holds */
-static void mix_update(void)
-{
-    struct recipe r;
-    u32 n,cap=sizeof(style.mix_text[0]);
-    for(int i=0;i<3;i++)style.mix_text[i][0]=0;
-    if(mix_result(&r))return;
-    n=0;put_text(style.mix_text[0],cap,&n,"Contrast ");put_signed(style.mix_text[0],cap,&n,r.look.contrast);
-    put_text(style.mix_text[0],cap,&n,"  Sharpness ");put_signed(style.mix_text[0],cap,&n,r.v[EV_SHARP]);
-    n=0;put_text(style.mix_text[1],cap,&n,"Tone S ");put_signed(style.mix_text[1],cap,&n,r.look.shadows);
-    put_text(style.mix_text[1],cap,&n," M ");put_signed(style.mix_text[1],cap,&n,r.look.midtones);
-    put_text(style.mix_text[1],cap,&n," H ");put_signed(style.mix_text[1],cap,&n,r.look.highlights);
-    n=0;
-    if(r.look.wb_on){
-        put_text(style.mix_text[2],cap,&n,"WB A-B ");put_signed(style.mix_text[2],cap,&n,r.look.wb_ab);
-        put_text(style.mix_text[2],cap,&n," G-M ");put_signed(style.mix_text[2],cap,&n,r.look.wb_gm);
-    }else put_text(style.mix_text[2],cap,&n,"No WB shift");
-}
-static void mix_open(void)
-{
-    struct recipe r;
-    if(!copy_room())return;
-    if(mix_result(&r))return;
-    open_draft(&r,-1);
-    default_name("Mix");
 }
 /* ST_DEST's OK: Colour Profile style.dest chosen as the camera's picture mode (core API 34, as the strip's OK) and the
  * highlighted recipe applied to it, both in this press; then back to shooting. 1 - applied (the visit is over, d->leave
@@ -1071,37 +1134,18 @@ static int studio_edit_key(omk_ev_pm_key *d)
 {
     static const char letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
     int key=d->key;
+    if(style.page==ST_WORKSPACE)return workspace_key(d);
     if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
     if(key==OMK_KEY_MENU){tail=OMK_KEY_MENU;style.message=0;
-        if(style.page==ST_NAME)style.page=style.renaming?ST_MANAGE:ST_EDITOR;
-        else if(style.page==ST_CONFIRM || style.page==ST_MIX_PICK)style.page=ST_MANAGE;
-        else if(style.page==ST_MIX)style.page=ST_MIX_PICK;
-        else if(style.page==ST_DEST)style.page=ST_LIBRARY;
-        else {style.page=ST_LIBRARY;ed.open=0;style.editing=-1;}
+        if(style.page==ST_NAME)style.page=style.renaming?ST_MANAGE:ST_WORKSPACE;
+        else if(style.page==ST_CONFIRM)style.page=ST_MANAGE;
+        else style.page=ST_LIBRARY;
         if(style.page!=ST_NAME)style.renaming=0;
     }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
-        if(style.page==ST_EDITOR){
-            if(style.editing>=0)queue_library(OP_REPLACE);
-            else {style.page=ST_NAME;style.letter=0;}
-        }
-        else if(style.page==ST_MIX_PICK){style.page=ST_MIX;style.mix_share=50;mix_update();}
-        else if(style.page==ST_DEST){if(dest_apply(d))return 1;}
-        else if(style.page==ST_MIX)mix_open();
+        if(style.page==ST_DEST){if(dest_apply(d))return 1;}
         else if(style.page==ST_MANAGE){
-            int c=style.choice>=0&&style.choice<style.nchoices?style.choices[style.choice]:SC_COPY;
-            if(c==SC_EDIT){
-                struct recipe r;
-                resolve(view.cursor,&r);
-                if(view.cursor<imported||!archive_writable)style.message="Library read only";
-                else open_draft(&r,view.cursor-imported);
-            }
-            else if(c==SC_COPY)open_copy();
-            else if(c==SC_NEW)open_new();
-            else if(c==SC_CAPTURE)open_capture();
-            else if(c==SC_MIX){
-                if(copy_room()){style.mix_a=style.mix_b=view.cursor;style.page=ST_MIX_PICK;}
-            }
-            else if(c==SC_DELETE)style.page=ST_CONFIRM;
+            int c=style.choice>=0&&style.choice<style.nchoices?style.choices[style.choice]:SC_STAR;
+            if(c==SC_DELETE)style.page=ST_CONFIRM;
             else if(c==SC_STAR){style.page=ST_LIBRARY;queue_library(OP_STAR);}
             else {
                 const char *name=shelf_names[view.cursor];
@@ -1118,22 +1162,6 @@ static int studio_edit_key(omk_ev_pm_key *d)
         if(key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)return 1;
         int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%PROFILES;
         style.dest=(style.dest+PROFILES+delta)%PROFILES;style.message=0;
-    }else if(style.page==ST_MIX_PICK || style.page==ST_MIX){
-        if(key==OMK_KEY_OTHER)return 0;
-        if(style.page==ST_MIX_PICK){
-            if(key!=OMK_KEY_LEFT && key!=OMK_KEY_RIGHT && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)return 1;
-            int delta=key==OMK_KEY_LEFT?-1:key==OMK_KEY_RIGHT?1:d->steps%nlooks;
-            style.mix_b=(style.mix_b+nlooks+delta)%nlooks;style.message=0;
-        }else{
-            int w=style.mix_share;
-            if(key==OMK_KEY_LEFT)w-=10;
-            else if(key==OMK_KEY_RIGHT)w+=10;
-            else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)w+=d->steps<-100?-100:d->steps>100?100:d->steps;
-            else if(key==OMK_KEY_INFO)w=50;
-            else return 1;                  /* taken: only OK or MENU leave the page */
-            style.mix_share=w<0?0:w>MIX_MAX?MIX_MAX:w;style.message=0;
-            mix_update();
-        }
     }else if(style.page==ST_MANAGE || style.page==ST_CONFIRM){
         if(key==OMK_KEY_OTHER)return 0;     /* the firmware's, as on the other pages */
         if(style.page==ST_CONFIRM || (key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT &&
@@ -1151,41 +1179,7 @@ static int studio_edit_key(omk_ev_pm_key *d)
             int delta=key==OMK_KEY_UP?1:key==OMK_KEY_DOWN?-1:d->steps%n;
             draft_name[style.letter]=letters[(j+n+delta)%n];
         }else return 0;
-    }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
-        style.tool=(style.tool+ST_TOOLS+(key==OMK_KEY_UP?-1:1))%ST_TOOLS;
-        ed.lane=0;
-        if(style.tool<EP_COUNT)ed.page=style.tool;
-    }else if(style.tool>=EP_COUNT){
-        int lanes=style.tool==ST_SAT?12:style.tool==ST_TONE?3:1;
-        if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
-            ed.lane=(ed.lane+lanes+(key==OMK_KEY_LEFT?-1:1))%lanes;
-        }else if(key==OMK_KEY_INFO || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
-            look_t *r=&style.draft;
-            signed char *v;
-            int limit=7;
-            if(style.tool==ST_SAT){v=&r->sat[ed.lane];limit=5;}
-            else if(style.tool==ST_TONE)v=ed.lane==0?&r->shadows:ed.lane==1?&r->midtones:&r->highlights;
-            else if(style.tool==ST_CONTRAST){v=&r->contrast;limit=2;}
-            else {v=key==OMK_KEY_DIAL_REAR?&r->wb_gm:&r->wb_ab;r->wb_on=1;}
-            if(key==OMK_KEY_INFO){
-                *v=0;
-                if(style.tool==ST_WB){r->wb_ab=0;r->wb_gm=0;r->wb_on=0;}
-            }else {
-                int delta=d->steps>2*limit?2*limit:d->steps < -2*limit?-2*limit:d->steps;
-                int val=*v+delta;*v=val>limit?limit:val < -limit?-limit:val;
-            }
-            ed.tone[0]=r->shadows;ed.tone[1]=r->midtones;ed.tone[2]=r->highlights;
-        }else return 0;
-    }else{
-        enum edit_key ek;
-        switch(key){
-        case OMK_KEY_UP:ek=EK_UP;break;case OMK_KEY_DOWN:ek=EK_DOWN;break;
-        case OMK_KEY_LEFT:ek=EK_LEFT;break;case OMK_KEY_RIGHT:ek=EK_RIGHT;break;
-        case OMK_KEY_DIAL_FRONT:ek=EK_FRONT;break;case OMK_KEY_DIAL_REAR:ek=EK_REAR;break;
-        case OMK_KEY_INFO:ek=EK_INFO;break;default:return 0;
-        }
-        edit_key(&ed,ek,d->steps);
-    }
+    }else return 0;
     shelf_draw();return 1;
 }
 
@@ -1193,8 +1187,8 @@ static int studio_edit_key(omk_ev_pm_key *d)
 static void edit_selected(void)
 {
     struct recipe r;
-    if(view.cursor>=imported && archive_writable){resolve(view.cursor,&r);open_draft(&r,view.cursor-imported);}
-    else open_copy();
+    resolve(view.cursor,&r);
+    ws_open(view.cursor,view.cursor,&r);
 }
 /* Leave for the camera's own Picture Mode screen (MENU, or OK on Picture modes) */
 static void stock_modes(void)

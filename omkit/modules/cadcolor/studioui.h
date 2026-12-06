@@ -6,24 +6,20 @@
 #include "mono.h"
 #include "liblist.h"
 #include "recipemix.h"
-/* ST_MIX_PICK: recipe B for a mix with the highlighted A; ST_MIX: B's share, then the editor inspects the result */
+#include "workspace.h"
 /* ST_DEST: opened over a mode that is no Colour Profile, OK asks which Colour Profile to choose and apply to */
-enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_MIX_PICK, ST_MIX, ST_DEST };
-/* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_EDIT changes a saved
- * copy in place (its name, place and favourite kept); SC_COPY edits any entry into a new copy; SC_MIX blends it with a
- * second recipe; SC_NEW starts from neutral settings; SC_CAPTURE reads the Colour Profile's own camera settings and
- * CADCOLOR's settings in force for it into a draft */
-enum studio_choice { SC_STAR, SC_EDIT, SC_COPY, SC_MIX, SC_RENAME, SC_DELETE, SC_NEW, SC_CAPTURE, SC_COUNT };
-enum studio_tool { ST_SAT=EP_COUNT, ST_TONE, ST_CONTRAST, ST_WB, ST_TOOLS };
+/* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_DEST, ST_WORKSPACE };
+/* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_COPY is mono's edit as
+ * a new copy (mono.c's Manage) */
+enum studio_choice { SC_STAR, SC_COPY, SC_RENAME, SC_DELETE, SC_COUNT };
 struct studio_style {
     enum studio_page page;
-    int starred, letter, tool;
+    int starred, letter;
     int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
     int choice;        /* ST_MANAGE: the row under the cursor, of choices[0..nchoices-1] (enum studio_choice) */
     int choices[SC_COUNT], nchoices;
-    int editing;       /* ST_EDITOR: the saved copy (0-based) OK replaces; -1 a new copy (OK names it) */
-    int mix_a, mix_b, mix_share;   /* ST_MIX_PICK / ST_MIX: library indices and B's share 0..100 % */
-    char mix_text[3][40];          /* ST_MIX: the result's settings in short */
+    int editing;       /* the saved copy (0-based) the workspace's OK replaces; -1 a new copy (OK names it) */
     int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
     int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
@@ -41,6 +37,14 @@ struct studio_style {
     int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */
     const struct mono_look *mono_sel;  /* mono: the selected recipe */
+    /* The workspace (ST_WORKSPACE) */
+    const struct ws_draft *ws;
+    int ws_focus;           /* 0 the tool list (navigating), 1 the tool's controls (editing) */
+    int ws_tool, ws_ctl[WT_COUNT], ws_sector;
+    const char *ws_title;   /* the recipe's name, or New recipe */
+    const char *ws_what;    /* what OK does with it: Your recipe, Built-in: saves as a new recipe, ... */
+    const char *ws_ok;      /* OK's hint on the tool list */
+    const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
 };
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);

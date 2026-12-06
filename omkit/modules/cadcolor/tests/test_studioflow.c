@@ -12,6 +12,7 @@
 #undef PAPER
 #define label studio_label
 #include "../liblist.c"
+#include "../workspace.c"
 #include "../studioui.c"
 #undef label
 #define le32 read_little32
@@ -140,10 +141,10 @@ static void action(int choice){
     for(int i=0;i<SC_COUNT && style.choices[style.choice]!=choice;i++)press(OMK_KEY_DOWN,0);
     CHECK(style.choices[style.choice]==choice);
 }
-static void save_copy(void){
-    browse(0);press(OMK_KEY_INFO,0);action(SC_COPY);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_EDITOR && style.editing==-1);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_OK,0);finish_save();
+static void save_copy(void){              /* a built-in look into the workspace, saved as a new copy unchanged */
+    browse(0);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_NAME);
+    press(OMK_KEY_OK,0);finish_save();
 }
 static void manage(int target,int choice){
     browse(target);press(OMK_KEY_INFO,0);action(choice);
@@ -168,12 +169,10 @@ static void card_management(void){
     }
     CHECK(nlooks==12 && named(5,"Study 02") && named(11,"Study 08"));
     disk_matches();
-    manage(0,SC_COPY);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_MANAGE && !strcmp(style.message,"Copy library unavailable"));
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    manage(11,SC_COPY);snapshot("manage");
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_MANAGE && !strcmp(style.message,"Copy library unavailable"));
+    browse(0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Copy library unavailable"));
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
+    manage(11,SC_RENAME);snapshot("manage");
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Favourite Study 03 and Study 08; apply Study 04 */
     star(6);star(11);
@@ -308,11 +307,15 @@ static int index_of(const char *name){
     for(int i=0;i<nlooks;i++)if(!strcmp(shelf_names[i],name))return i;
     return -1;
 }
-static void save_named(void){         /* the editor's OK, then the name page's OK */
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_NAME);
-    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved"));
+static int writes_at_start;
+static int writes_changed(void){return writes!=writes_at_start;}
+/* The workspace (spec 5.2): edit in place, a new recipe, Start from Colour n now, Blend with */
+static void ws_to(int tool,int control){  /* from the tool list: to a tool's control, focused */
+    while(style.ws_tool!=tool)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_RIGHT,0);
+    while(style.ws_ctl[tool]!=control)press(OMK_KEY_DOWN,0);
+    CHECK(style.ws_focus);
 }
-/* Profile Studio plan, section 3: edit in place, new, capture, mix */
 static void actions_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && library.count==6 && archive_writable);
     /* Edit a saved favourite in place: name, place and favourite stay; the applied snapshot stays until Apply */
@@ -323,82 +326,82 @@ static void actions_flow(void){
     press(OMK_KEY_INFO,0);browse(target);
     if(!((library.stars>>target)&1))star(target);
     u32 stars=library.stars,count=library.count,generation_now=library.generation;
-    manage(target,SC_EDIT);snapshot("actions-copy");
-    CHECK(style.nchoices==8 && style.choices[0]==SC_STAR && style.choices[1]==SC_EDIT && style.choices[7]==SC_CAPTURE);
-    /* MENU discards: nothing written */
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_EDITOR && style.editing==1);
-    press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    CHECK(style.page==ST_LIBRARY && library.generation==generation_now && style.editing==-1);
-    manage(target,SC_EDIT);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    int hue=ed.v[EV_HUE]+2>7?5:ed.v[EV_HUE]+2;
-    press(OMK_KEY_DIAL_FRONT,hue-ed.v[EV_HUE]);CHECK(ed.v[EV_HUE]==hue);snapshot("edit-in-place");
+    manage(target,SC_RENAME);snapshot("actions-copy");
+    CHECK(style.nchoices==3 && style.choices[0]==SC_STAR && style.choices[2]==SC_DELETE);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* Left discards: nothing written */
+    press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
+    ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);
+    CHECK(style.page==ST_LIBRARY && library.generation==generation_now && view.cursor==target);
+    press(OMK_KEY_RIGHT,0);CHECK(!wsd.dirty);
+    ws_to(WT_COLOUR,1);
+    struct recipe v;ws_value(&wsd,&v);
+    int hue=v.v[EV_HUE]+2>7?5:v.v[EV_HUE]+2;
+    press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);snapshot("edit-in-place");
+    /* INFO resets one control only */
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_INFO,0);ws_value(&wsd,&v);
+    CHECK(v.v[EV_HUE]==hue && !wsd.adj[WP_SAT]);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.ws_focus && style.page==ST_WORKSPACE);
     press(OMK_KEY_OK,0);finish_save();      /* no name page: the copy is replaced */
     CHECK(!strcmp(style.message,"Copy updated") && style.page==ST_LIBRARY && view.cursor==target);
     CHECK(library.count==count && library.stars==stars && named(target,name) && copy_values[1][EV_HUE]==hue);
     CHECK(library.copies[1].look.hue[0]==hue && library.generation==generation_now+1);
     CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
     disk_matches();
-    /* New: neutral settings, a free default name */
-    manage(0,SC_NEW);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_EDITOR && style.editing==-1 && !strncmp(draft_name,"New 01      ",LOOK_NAME));
-    for(int j=0;j<EV_COUNT;j++)CHECK(!ed.v[j]);
-    CHECK(!style.draft.sat[0] && !style.draft.contrast && !style.draft.wb_on);
-    save_named();
+    /* New recipe: neutral settings, a free default name */
+    for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_WORKSPACE && wsd.src==-1 && wsd.base_src==WS_NEUTRAL && !strcmp(style.ws_what,"From Neutral"));
+    ws_value(&wsd,&v);
+    for(int j=0;j<EV_COUNT;j++)CHECK(!v.v[j]);
+    CHECK(!v.look.sat[0] && !v.look.contrast && !v.look.wb_on);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_NAME && !strncmp(draft_name,"New 01      ",LOOK_NAME));
+    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved"));
     int fresh=index_of("New 01");CHECK(fresh==nlooks-1 && library.count==count+1);
     for(int j=0;j<EV_COUNT;j++)CHECK(!copy_values[fresh-imported][j]);
-    /* Capture: Colour Profile 1's camera cells and CADCOLOR's settings in force for it */
+    writes_at_start=writes;
+    /* Start from Colour 1 now: Colour Profile 1's camera cells and CADCOLOR's settings in force for it */
     for(int j=0;j<12;j++)cell_store[928+j]=(s16)(j%11-5);
     cell_store[908]=1;cell_store[904]=-1;cell_store[976]=2;cell_store[977]=-3;cell_store[978]=4;
-    manage(0,SC_CAPTURE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_EDITOR && !strncmp(draft_name,"Capture CP1 ",LOOK_NAME));
-    CHECK(style.draft.sat[0]==-5 && style.draft.sat[11]==-5 && style.draft.sat[5]==0 && style.draft.contrast==1);
-    CHECK(style.draft.sharpness==-1 && ed.v[EV_SHARP]==-1 && style.draft.highlights==2 && style.draft.midtones==-3);
-    CHECK(style.draft.shadows==4 && ed.v[EV_HUE]==prof[0].hue[0]);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    cell_store[928]=9;                      /* out of the camera's range: refused, nothing opened */
-    manage(0,SC_CAPTURE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_MANAGE && !strcmp(style.message,"Camera settings out of range"));
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_BASE,0);
+    press(OMK_KEY_DIAL_FRONT,-2);CHECK(wsd.base_src==WS_CAPTURE && !strcmp(style.ws_base,"Colour 1 now"));
+    ws_value(&wsd,&v);
+    CHECK(v.look.sat[0]==-5 && v.look.sat[11]==-5 && v.look.sat[5]==0 && v.look.contrast==1);
+    CHECK(v.look.sharpness==-1 && v.v[EV_SHARP]==-1 && v.look.highlights==2 && v.look.midtones==-3);
+    CHECK(v.look.shadows==4 && v.v[EV_HUE]==prof[0].hue[0]);
+    snapshot("ws-capture");
+    cell_store[928]=9;                      /* out of the camera's range: refused, the base stays */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.base_src==WS_NEUTRAL);
+    press(OMK_KEY_DIAL_FRONT,-1);CHECK(wsd.base_src==WS_NEUTRAL && !strcmp(style.message,"Camera settings out of range"));
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && !writes_changed());
     for(int j=0;j<20;j++)cell_store[904+j]=0;
     for(int j=0;j<12;j++)cell_store[928+j]=0;
     for(int j=0;j<9;j++)cell_store[976+j]=0;
-    /* Mix: A built-in look 0, B the new neutral copy. Cancelled first, then 0 %, 100 % and 30 % */
-    manage(0,SC_MIX);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_MIX_PICK && style.mix_a==0 && style.mix_b==0);
-    press(OMK_KEY_DIAL_FRONT,fresh);CHECK(style.mix_b==fresh);snapshot("mix-pick");
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_MIX && style.mix_share==50 && style.mix_text[0][0]);
-    snapshot("mix");
-    generation_now=library.generation;
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_MIX_PICK);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_MANAGE);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && library.generation==generation_now);
+    /* Blend with: A built-in look 0, B the new neutral copy, at 0 %, 100 % and 30 % */
     struct recipe a,b,want;
     resolve(0,&a);resolve(fresh,&b);
-    manage(0,SC_MIX);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DIAL_FRONT,fresh);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    for(int i=0;i<6;i++)press(OMK_KEY_LEFT,0);
-    CHECK(style.mix_share==0);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_EDITOR && !memcmp(ed.v,a.v,EV_COUNT));
-    CHECK(!memcmp(style.draft.sat,a.look.sat,12) && style.draft.contrast==a.look.contrast);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    manage(0,SC_MIX);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DIAL_FRONT,fresh);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DIAL_REAR,200);CHECK(style.mix_share==100);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!memcmp(ed.v,b.v,EV_COUNT) && !style.draft.sat[0]);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    manage(0,SC_MIX);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DIAL_FRONT,fresh);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_INFO,0);press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);
-    CHECK(style.mix_share==30 && !recipe_mix(&a,&b,30,&want));
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_EDITOR && !memcmp(ed.v,want.v,EV_COUNT) && !strncmp(draft_name,"Mix 01      ",LOOK_NAME));
-    save_named();
+    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_BASE,1);
+    press(OMK_KEY_DIAL_FRONT,fresh+1);CHECK(wsd.blend==fresh && wsd.share==50 && !strcmp(style.ws_blend,"New 01"));
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,-6);CHECK(wsd.share==0);
+    ws_value(&wsd,&v);CHECK(!memcmp(v.v,a.v,EV_COUNT) && !memcmp(v.look.sat,a.look.sat,12) && v.look.contrast==a.look.contrast);
+    press(OMK_KEY_DIAL_REAR,20);CHECK(wsd.share==100);
+    ws_value(&wsd,&v);CHECK(!memcmp(v.v,b.v,EV_COUNT) && !v.look.sat[0]);
+    press(OMK_KEY_DIAL_REAR,-7);CHECK(wsd.share==30 && !recipe_mix(&a,&b,30,&want));
+    ws_value(&wsd,&v);CHECK(!memcmp(v.v,want.v,EV_COUNT) && !memcmp(v.look.sat,want.look.sat,12));
+    snapshot("ws-blend");
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_NAME && !strncmp(draft_name,"Mix 01      ",LOOK_NAME));
+    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved"));
     int mixed=index_of("Mix 01");CHECK(mixed==nlooks-1 && library.count==count+2);
     CHECK(!memcmp(copy_values[mixed-imported],want.v,EV_COUNT) && !memcmp(library.copies[mixed-imported].look.sat,
                                                                           want.look.sat,12));
     disk_matches();
-    /* The library is full: Mix is refused before anything opens */
+    /* The library is full: Save as new is refused, the workspace stays */
     CHECK(library.count==STUDIO_COPIES);
-    manage(0,SC_MIX);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_MANAGE && !strcmp(style.message,"Copy library unavailable"));
+    browse(0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Copy library unavailable"));
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Source deletion: the mix keeps its own values */
     manage(fresh,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_OK,0);finish_save();
@@ -436,10 +439,10 @@ static void list_flow(void){
     /* New recipe: OK opens neutral settings, nothing applied */
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_EDITOR && style.editing==-1 && writes==w && style.lib_item>=0);
+    CHECK(style.page==ST_WORKSPACE && wsd.src==-1 && writes==w && style.lib_item>=0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Right edits: a saved copy in place */
-    browse(nlooks-1);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_EDITOR && style.editing==nlooks-1-imported);
+    browse(nlooks-1);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==nlooks-1);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Picture modes: OK gives the camera's own screen, nothing written */
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_STOCK;i++)press(OMK_KEY_DOWN,0);
@@ -514,17 +517,32 @@ int main(void){
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(library.stars==1);
-    press(OMK_KEY_INFO,0);CHECK(style.page==ST_MANAGE && style.choices[1]==SC_COPY && style.nchoices==5);
-    snapshot("actions");action(SC_COPY);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_EDITOR && style.editing==-1);snapshot("hue");
-    for(int i=0;i<ST_TOOLS;i++){
-        CHECK(style.tool==i);if(i==ST_TONE)snapshot("tone");
+    press(OMK_KEY_INFO,0);CHECK(style.page==ST_MANAGE && style.choices[0]==SC_STAR && style.nchoices==1);
+    snapshot("actions");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* The workspace on a built-in look: every tool opens and returns; nothing reaches the profile */
+    press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
+    static const char *const shots[WT_COUNT]={"ws-base","ws-colour","ws-split","ws-wb","ws-tone","ws-mix","ws-detail"};
+    for(int t=0;t<WT_COUNT;t++){
+        CHECK(style.ws_tool==t && !style.ws_focus);snapshot(shots[t]);
+        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);
+        struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
+        for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+        CHECK(style.ws_ctl[t]==0);
+        press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_tool==t);
         press(OMK_KEY_DOWN,0);
     }
-    for(int i=0;i<ST_SAT;i++)press(OMK_KEY_DOWN,0);
-    press(OMK_KEY_DIAL_FRONT,-3);int expected=style.draft.sat[0];
-    CHECK(expected==looks[0].sat[0]-3);
-    press(OMK_KEY_OK,0);snapshot("name");press(OMK_KEY_OK_UP,0);
+    CHECK(style.ws_tool==WT_BASE && !wsd.dirty && !writes && !queued);
+    /* The dial shortcut: Down to Colour, a dial enters it on its first control (the colour) */
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.ws_sector==1 && !wsd.dirty);
+    press(OMK_KEY_DIAL_FRONT,-1);CHECK(style.ws_sector==0);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_COLOUR]==2);   /* Saturation */
+    press(OMK_KEY_DIAL_FRONT,-3);
+    struct recipe now;ws_value(&wsd,&now);int expected=now.look.sat[0];
+    CHECK(expected==(looks[0].sat[0]-3<-5?-5:looks[0].sat[0]-3) && wsd.dirty);
+    snapshot("ws-colour-edit");
+    CHECK(!writes && !queued);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_OK,0);snapshot("name");press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_NAME && !strncmp(draft_name,"Study 01",8));
     busy=1;press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_NAME && !library.count && !writes);
     busy=0;press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);

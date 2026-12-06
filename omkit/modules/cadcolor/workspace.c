@@ -1,0 +1,287 @@
+/* Studio's workspace: workspace.h */
+#include "workspace.h"
+#include "colmap.h"
+
+#define R_LOOK(f) ((short)__builtin_offsetof(struct recipe, look.f))
+#define R_V(i) ((short)(__builtin_offsetof(struct recipe, v) + (i)))
+
+static short ws_at(int p)
+{
+    if (p < WP_HUE)
+        return (short)(R_LOOK(sat) + p);
+    if (p < WP_LIGHT)
+        return (short)R_V(EV_HUE + p - WP_HUE);
+    if (p < WP_MIX)
+        return (short)R_V(EV_LIGHT + p - WP_LIGHT);
+    if (p < WP_TINT)
+        return (short)R_V(EV_MIX + p - WP_MIX);
+    if (p < WP_BALANCE)
+        return (short)R_V(EV_TINTS + p - WP_TINT);
+    switch (p) {
+    case WP_BALANCE: return R_V(EV_BALANCE);
+    case WP_BLACKS: return R_V(EV_BLACKS);
+    case WP_WHITES: return R_V(EV_WHITES);
+    case WP_SHADOWS: return R_LOOK(shadows);
+    case WP_MIDTONES: return R_LOOK(midtones);
+    case WP_HIGHLIGHTS: return R_LOOK(highlights);
+    case WP_CONTRAST: return R_LOOK(contrast);
+    case WP_AB: return R_LOOK(wb_ab);
+    case WP_GM: return R_LOOK(wb_gm);
+    default: return R_V(EV_SHARP);
+    }
+}
+
+static int is_tint_colour(int p)
+{
+    return p >= WP_TINT && p < WP_BALANCE && !((p - WP_TINT) & 1);
+}
+
+int ws_lo(int p)
+{
+    if (p < WP_HUE)
+        return -5;
+    if (p >= WP_TINT && p < WP_BALANCE)
+        return 0;
+    return p == WP_BALANCE || p == WP_SHARP ? -5 : p == WP_CONTRAST ? -2 : -7;
+}
+
+int ws_hi(int p)
+{
+    if (p < WP_HUE)
+        return 5;
+    if (p >= WP_TINT && p < WP_BALANCE)
+        return (p - WP_TINT) & 1 ? 10 : 11;
+    return p == WP_BALANCE ? 5 : p == WP_SHARP ? 2 : p == WP_CONTRAST ? 2 : 7;
+}
+
+int ws_get(const struct recipe *r, int p)
+{
+    return ((const signed char *)r)[ws_at(p)];
+}
+
+static void ws_put(struct recipe *r, int p, int v)
+{
+    ((signed char *)r)[ws_at(p)] = (signed char)v;
+}
+
+static int ws_held(int p, int v)
+{
+    if (is_tint_colour(p))
+        return (v % 12 + 12) % 12;
+    return v < ws_lo(p) ? ws_lo(p) : v > ws_hi(p) ? ws_hi(p) : v;
+}
+
+/* The base and blend, before the adjustments */
+static void ws_start(const struct ws_draft *d, struct recipe *out)
+{
+    if (d->blend < 0 || recipe_mix(&d->base, &d->b, d->share, out))
+        *out = d->base;
+}
+
+void ws_value(const struct ws_draft *d, struct recipe *out)
+{
+    ws_start(d, out);
+    for (int p = 0; p < WP_COUNT; p++)
+        ws_put(out, p, ws_held(p, ws_get(out, p) + d->adj[p]));
+    for (int i = 0; i < 12; i++) {
+        out->look.hue[i] = out->v[EV_HUE + i];
+        out->look.light[i] = out->v[EV_LIGHT + i];
+    }
+    out->look.sharpness = (signed char)(out->v[EV_SHARP] < -2 ? -2 : out->v[EV_SHARP]);
+    if (d->adj[WP_AB] || d->adj[WP_GM] || out->look.wb_ab || out->look.wb_gm)
+        out->look.wb_on = 1;
+}
+
+void ws_set(struct ws_draft *d, int p, int v)
+{
+    struct recipe s;
+    int a;
+
+    if (p < 0 || p >= WP_COUNT)
+        return;
+    ws_start(d, &s);
+    v = ws_held(p, v);
+    a = v - ws_get(&s, p);
+    if (is_tint_colour(p))                  /* the shorter way round */
+        a = ((a % 12) + 12) % 12 > 6 ? ((a % 12) + 12) % 12 - 12 : ((a % 12) + 12) % 12;
+    d->adj[p] = (signed char)a;
+    d->dirty = 1;
+}
+
+void ws_step(struct ws_draft *d, int p, int steps)
+{
+    struct recipe v;
+
+    if (p < 0 || p >= WP_COUNT || !steps)
+        return;
+    if (steps > 24)
+        steps = 24;
+    if (steps < -24)
+        steps = -24;
+    ws_value(d, &v);
+    ws_set(d, p, ws_get(&v, p) + steps);
+}
+
+void ws_reset(struct ws_draft *d, int p)
+{
+    if (p < 0 || p >= WP_COUNT || !d->adj[p])
+        return;
+    d->adj[p] = 0;
+    d->dirty = 1;
+}
+
+const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Split tone", "White balance", "Tone curve",
+                                             "Channel mix", "Detail"};
+const char *const ws_sectors[12] = {"Yellow", "Orange", "Red-orange", "Red", "Magenta", "Purple", "Blue",
+                                    "Blue-cyan", "Cyan", "Teal", "Green", "Yellow-green"};
+
+static void ws_def(struct ws_ctl *c, const char *label, int kind, int front, int rear, const char *note)
+{
+    c->label = label;
+    c->kind = (signed char)kind;
+    c->front = (signed char)front;
+    c->rear = (signed char)rear;
+    c->note = note;
+}
+
+int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
+{
+    static const char *const bands[3] = {"Shadows", "Midtones", "Highlights"};
+    static const char *const channels[3] = {"Red", "Green", "Blue"};
+    int n = 0;
+
+    sector = (sector % 12 + 12) % 12;
+    switch (t) {
+    case WT_BASE:
+        ws_def(&out[n++], "Start from", CK_START, -1, -1, 0);
+        ws_def(&out[n++], "Blend with", CK_BLEND, -1, -1, 0);
+        ws_def(&out[n++], "Amount", CK_AMOUNT, -1, -1, "Choose a recipe to blend with first");
+        break;
+    case WT_COLOUR:
+        ws_def(&out[n++], "Colour", CK_SECTOR, -1, -1, 0);
+        ws_def(&out[n++], "Hue", CK_NUM, WP_HUE + sector, -1, 0);
+        ws_def(&out[n++], "Saturation", CK_NUM, WP_SAT + sector, -1, 0);
+        ws_def(&out[n++], "Lightness", CK_NUM, WP_LIGHT + sector, -1, 0);
+        break;
+    case WT_SPLIT:
+        for (int b = 0; b < 3; b++)
+            ws_def(&out[n++], bands[b], CK_PAIR, WP_TINT + 2 * b, WP_TINT + 2 * b + 1, 0);
+        ws_def(&out[n++], "Balance", CK_NUM, WP_BALANCE, -1, 0);
+        break;
+    case WT_WB:
+        ws_def(&out[n++], "Amber - blue", CK_NUM, WP_AB, -1, 0);
+        ws_def(&out[n++], "Green - magenta", CK_NUM, WP_GM, -1, 0);
+        break;
+    case WT_TONE:
+        ws_def(&out[n++], "Black point", CK_NUM, WP_BLACKS, -1, 0);
+        ws_def(&out[n++], "Shadows", CK_NUM, WP_SHADOWS, -1, 0);
+        ws_def(&out[n++], "Midtones", CK_NUM, WP_MIDTONES, -1, 0);
+        ws_def(&out[n++], "Highlights", CK_NUM, WP_HIGHLIGHTS, -1, 0);
+        ws_def(&out[n++], "White point", CK_NUM, WP_WHITES, -1, 0);
+        ws_def(&out[n++], "Contrast", CK_NUM, WP_CONTRAST, -1, 0);
+        break;
+    case WT_MIX:
+        for (int c = 0; c < 3; c++)
+            ws_def(&out[n++], channels[c], CK_PAIR, WP_MIX + 2 * c, WP_MIX + 2 * c + 1, 0);
+        break;
+    case WT_DETAIL:
+        ws_def(&out[n++], "Sharpness", CK_NUM, WP_SHARP, -1, 0);
+        /* effects: a row goes live only once the firmware work lands (MIGRATION.md FW-1, FW-2), never before */
+        ws_def(&out[n++], "Halation", CK_OFF, -1, -1, "Halation needs the Film Look mode, for now");
+        ws_def(&out[n++], "Glow", CK_OFF, -1, -1, "Glow needs the Film Look mode, for now");
+        ws_def(&out[n++], "Grain", CK_OFF, -1, -1, "Colour Profiles have no grain yet");
+        break;
+    }
+    return n;
+}
+
+static const char *ws_num(int v, char buf[16])
+{
+    int n = 0, a = v < 0 ? -v : v;
+    if (v)
+        buf[n++] = v < 0 ? '-' : '+';
+    if (a >= 10)
+        buf[n++] = (char)('0' + a / 10 % 10);
+    buf[n++] = (char)('0' + a % 10);
+    buf[n] = 0;
+    return buf;
+}
+
+const char *ws_text(const struct recipe *v, int p, char buf[16])
+{
+    int x = ws_get(v, p);
+    if (p >= WP_TINT && p < WP_BALANCE) {
+        int b = (p - WP_TINT) / 2, s = ws_get(v, WP_TINT + 2 * b + 1);
+        if (!s)
+            return (p - WP_TINT) & 1 ? "-" : "Off";
+        if (is_tint_colour(p))
+            return ws_sectors[x % 12];
+        buf[0] = (char)(x >= 10 ? '1' : '0' + x);
+        buf[1] = x >= 10 ? '0' : 0;
+        buf[2] = 0;
+        return buf;
+    }
+    return ws_num(x, buf);
+}
+
+static void ws_cat(char *b, int *n, const char *s)
+{
+    while (*s && *n < 15)
+        b[(*n)++] = *s++;
+    b[*n] = 0;
+}
+
+const char *ws_summary(int t, const struct recipe *v, char buf[16])
+{
+    int n = 0, k = 0;
+    char t2[16];
+    buf[0] = 0;
+    switch (t) {
+    case WT_COLOUR:
+        for (int i = 0; i < 12; i++)
+            k += v->look.sat[i] || v->v[EV_HUE + i] || v->v[EV_LIGHT + i];
+        if (!k)
+            return "Off";
+        ws_cat(buf, &n, ws_num(k, t2) + (k > 0));
+        ws_cat(buf, &n, k > 1 ? " hues" : " hue");
+        return buf;
+    case WT_SPLIT:
+        for (int b = 0; b < 3; b++)
+            k += v->v[EV_TINTS + 2 * b + 1] != 0;
+        if (!k)
+            return "Off";
+        ws_cat(buf, &n, ws_num(k, t2) + 1);
+        ws_cat(buf, &n, k > 1 ? " bands" : " band");
+        return buf;
+    case WT_WB:
+        if (!v->look.wb_ab && !v->look.wb_gm)
+            return "Off";
+        ws_cat(buf, &n, "A");
+        ws_cat(buf, &n, ws_num(v->look.wb_ab, t2));
+        ws_cat(buf, &n, " G");
+        ws_cat(buf, &n, ws_num(v->look.wb_gm, t2));
+        return buf;
+    case WT_TONE: {
+        int b = v->v[EV_BLACKS], w = v->v[EV_WHITES], s = v->look.shadows, m = v->look.midtones,
+            h = v->look.highlights, c = v->look.contrast;
+        if (!b && !w && !s && !m && !h && !c)
+            return "Straight";
+        if (c > 0 || (s < 0 && h > 0))
+            return "S-curve";
+        if (c < 0 || (s > 0 && h < 0))
+            return "Soft";
+        return b > 0 ? "Faded" : "Custom";
+    }
+    case WT_MIX:
+        for (int i = 0; i < COL_MIX; i++)
+            k |= v->v[EV_MIX + i];
+        return k ? "On" : "Off";
+    case WT_DETAIL:
+        if (!v->v[EV_SHARP])
+            return "Standard";
+        ws_cat(buf, &n, "Sharp ");
+        ws_cat(buf, &n, ws_num(v->v[EV_SHARP], t2));
+        return buf;
+    }
+    return buf;
+}

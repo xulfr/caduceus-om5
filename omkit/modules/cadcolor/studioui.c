@@ -138,25 +138,25 @@ static void st_header(struct display_list *d,const char *right,unsigned colour)
     if(right)label_right(d,692,32,13,300,colour,right);
     shelf_box(d,28,46,664,1,0,T_LINE);
 }
-static const char *const pages[ST_TOOLS]={"Hue","Lightness","Colour mix","Shadow tint","Midtone tint","Highlight tint","Tint balance","Black / white","Sharpness","Saturation","Tone curve","Contrast","White balance"};
-static const char *const front[ST_TOOLS]={"Hue","Lightness","Hue","Colour","Colour","Colour","Balance","Black point","Sharpness","Saturation","Value","Contrast","Amber / blue"};
-static const char *const rear[ST_TOOLS]={"Hue","Lightness","Strength","Strength","Strength","Strength","Balance","White point","Sharpness","Saturation","Value","Contrast","Green / magenta"};
-
-/* Draw one instrument on the left. The editor emits 256-square quarter-pixel geometry. */
+/* An instrument (the editor's 256-square pictures, quarter pixels, y up) drawn size px square with its top left at
+ * ins_x, ins_y */
+static int ins_x=36,ins_y=66,ins_size=320;
 static void instrument_path(void *ctx,const unsigned char *ops,const short *xy,unsigned ns,
                             unsigned np,unsigned colour,unsigned width)
 {
     static short points[640];
-    if (np>320) { ((struct display_list *)ctx)->failed=1; return; }
+    struct display_list *d=ctx;
+    if (np>320) { d->failed=1; return; }
     for (unsigned i=0;i<np;i++) {
-        points[2*i]=4*36+xy[2*i]*5/4;
-        points[2*i+1]=4*94+xy[2*i+1]*5/4;
+        points[2*i]=(short)(4*ins_x+xy[2*i]*ins_size/256);
+        points[2*i+1]=(short)(4*((int)d->height-ins_y-ins_size)+xy[2*i+1]*ins_size/256);
     }
-    display_path(ctx,ops,points,ns,np,colour,width*5/4);
+    unsigned w=width*(unsigned)ins_size/256;
+    display_path(ctx,ops,points,ns,np,colour,width&&!w?1:w);
 }
 static void instrument_text(void *ctx,int x,int y,int cap,unsigned colour,const char *s)
 {
-    display_type(ctx,36+5*x/4,66+5*y/4,5*cap/4,324-5*x/4,0,colour,s);
+    display_type(ctx,ins_x+ins_size*x/256,ins_y+ins_size*y/256,ins_size*cap/256,ins_size-ins_size*x/256,0,colour,s);
 }
 #define HINTS2(dl,...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(dl,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
 
@@ -210,6 +210,16 @@ static void ln_num(char *b,int cap,int *n,int v,int sign)
     if(v>=10)t[m++]=(char)('0'+v/10%10);
     t[m++]=(char)('0'+v%10);t[m]=0;ln_put(b,cap,n,t);
 }
+/* Twelve swatches of the recipe's colours w wide, h high: the camera's on top, the recipe's below (one row: recipe only
+ * when camera 0) */
+static void swatches(struct display_list *d,int x,int y,int w,int h,const struct recipe *r,int camera)
+{
+    int sw=w/12,top=camera?h*45/100:0;
+    for(int i=0;i<12;i++){
+        if(camera)shelf_box(d,x+i*sw,y,sw-2,top,0,hsl(sector_hue[i],62,52));
+        shelf_box(d,x+i*sw,y+top,sw-2,h-top,0,hsl(sector_hue[i]+4*r->v[EV_HUE+i],62+7*r->look.sat[i],52+3*r->v[EV_LIGHT+i]));
+    }
+}
 /* The selected recipe's summary at X: swatches (or the mono ramp), the curve and its lines */
 static void draw_summary(struct display_list *d,const struct studio_style *s,int X)
 {
@@ -229,12 +239,8 @@ static void draw_summary(struct display_list *d,const struct studio_style *s,int
         if(m->v[MC_SHADING]&&nl<3){n=0;ln_put(line[nl],32,&n,"Vignette ");ln_num(line[nl],32,&n,m->v[MC_SHADING],1);nl++;}
     }else{
         const struct recipe *r=&s->sel;int hues=0,bands=0,n;
-        for(int i=0;i<12;i++){
-            int h=r->v[EV_HUE+i],sa=r->look.sat[i],li=r->v[EV_LIGHT+i];
-            hues+=h||sa||li;
-            shelf_box(d,X+i*28,136,26,15,0,hsl(sector_hue[i],62,52));
-            shelf_box(d,X+i*28,151,26,19,0,hsl(sector_hue[i]+4*h,62+7*sa,52+3*li));
-        }
+        for(int i=0;i<12;i++)hues+=r->v[EV_HUE+i]||r->look.sat[i]||r->v[EV_LIGHT+i];
+        swatches(d,X,136,336,34,r,1);
         for(int b=0;b<3;b++)bands+=r->v[EV_TINTS+2*b+1]!=0;
         t[0]=r->v[EV_BLACKS];t[1]=r->look.shadows;t[2]=r->look.midtones;t[3]=r->look.highlights;t[4]=r->v[EV_WHITES];
         t[5]=r->look.contrast;
@@ -321,28 +327,138 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         HINTS2(d,{"OK","Open"});
     }
 }
+
+/* The workspace (spec 5.2): the header, the tool list and the selected tool's panel */
+static void draw_workspace(struct display_list *d,const struct studio_style *s)
+{
+    const struct ws_draft *w=s->ws;
+    struct recipe v;struct ws_ctl c[WS_CTLS];char buf[16],buf2[16];
+    const int X=300,W=392;
+    int nav=!s->ws_focus,t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool;
+    ws_value(w,&v);
+    int n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t]<0||s->ws_ctl[t]>=n?0:s->ws_ctl[t];
+    /* the header: the name (a gold dot when unsaved) and what saving does */
+    int tw=display_advance(20,s->ws_title);if(tw>380)tw=380;
+    label(d,28,36,20,380,T_CREAM,s->ws_title);
+    if(w->dirty)st_dot(d,28+tw+12,29,4,T_GOLD);
+    label_right(d,692,34,12,260,T_MUTED,s->ws_what);
+    shelf_box(d,28,52,664,1,0,T_LINE);
+    /* the tool list: where the gold bar is, the D-pad is */
+    for(int i=0;i<WT_COUNT;i++){
+        int y=64+44*i,on=i==t;
+        const char *sum;
+        if(on){shelf_box(d,28,y,236,38,5,T_RAISED);if(nav)shelf_box(d,28,y,3,38,1,T_GOLD);}
+        label(d,42,y+25,15,132,on||nav?T_CREAM:T_MUTED,ws_tool_names[i]);
+        if(i==WT_BASE){
+            int q=0;buf[0]=0;
+            if(w->blend>=0){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
+            else sum=s->ws_base;
+        }else sum=ws_summary(i,&v,buf);
+        label_right(d,250,y+25,12,70,T_MUTED,sum);
+    }
+    shelf_box(d,280,64,1,368,0,T_LINE);
+    /* the panel: the tool's picture, then its controls as one column of rows */
+    int rx=X,rw=W,ry=64;
+    if(t==WT_COLOUR || t==WT_WB){
+        struct editor_canvas canvas={d,instrument_path,instrument_text};
+        struct editor_scene scene={0};
+        int ax=c[sel].front==WP_HUE+s->ws_sector?1:c[sel].front==WP_LIGHT+s->ws_sector?2:0;
+        if(t==WT_COLOUR){
+            scene.kind=EDIT_WHEEL;scene.selected=(unsigned char)s->ws_sector;scene.axis=(unsigned char)ax;
+            for(int j=0;j<12;j++)scene.wheel[j]=(signed char)(ax==1?v.v[EV_HUE+j]:ax==2?v.v[EV_LIGHT+j]:v.look.sat[j]);
+        }else{scene.kind=EDIT_WB;scene.ab=v.look.wb_ab;scene.gm=v.look.wb_gm;}
+        ins_x=X;ins_y=64;ins_size=188;
+        editor_draw(&canvas,&scene);
+        rx=X+206;rw=W-206;
+    }else if(t==WT_TONE){
+        int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
+        curve_box(d,X,64,188,188,tv);
+        rx=X+206;rw=W-206;
+    }else if(t==WT_SPLIT){
+        for(int k=0;k<24;k++){
+            int b=k<8?0:k<16?1:2,col=v.v[EV_TINTS+2*b],st=v.v[EV_TINTS+2*b+1];
+            shelf_box(d,X+k*W/24,64,W/24+1,30,0,hsl(sector_hue[col%12],st*6,6+k*88/23));
+        }
+        ry=108;
+    }
+    int pairs=0;
+    for(int i=0;i<n;i++)pairs|=c[i].kind==CK_PAIR;
+    if(pairs){
+        label_right(d,rx+rw-76,ry+8,9,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,9,60,T_MUTED,"REAR");ry+=14;
+    }
+    for(int i=0;i<n;i++){
+        int y=ry+40*i,on=!nav&&i==sel,off=c[i].kind==CK_OFF||(c[i].kind==CK_AMOUNT&&w->blend<0);
+        const char *text="";
+        if(on){shelf_box(d,rx,y,rw,34,5,T_RAISED);shelf_box(d,rx,y,3,34,1,T_GOLD);}
+        label(d,rx+12,y+23,14,c[i].kind==CK_PAIR?rw-200:rw*62/100,off?T_DIM:on?T_CREAM:T_MUTED,c[i].label);
+        unsigned vc=off?T_DIM:on?T_GOLD:T_CREAM;
+        if(c[i].kind==CK_PAIR){
+            int b=(c[i].front-WP_TINT)/2;
+            if(c[i].front>=WP_TINT&&c[i].front<WP_BALANCE&&v.v[EV_TINTS+2*b+1])
+                shelf_box(d,rx+rw-190,y+10,14,14,3,hsl(sector_hue[v.v[EV_TINTS+2*b]%12],70,50));
+            label_right(d,rx+rw-76,y+23,14,100,vc,ws_text(&v,c[i].front,buf));
+            label_right(d,rx+rw-12,y+23,14,40,vc,ws_text(&v,c[i].rear,buf2));
+            continue;
+        }
+        if(c[i].kind==CK_NUM)text=ws_text(&v,c[i].front,buf);
+        else if(c[i].kind==CK_SECTOR)text=ws_sectors[s->ws_sector%12];
+        else if(c[i].kind==CK_START)text=s->ws_base;
+        else if(c[i].kind==CK_BLEND)text=w->blend>=0?s->ws_blend:"Off";
+        else if(c[i].kind==CK_AMOUNT){
+            int q=0;buf[0]=0;
+            if(w->blend>=0){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
+            text=buf;
+        }else if(t==WT_DETAIL)text=c[i].label[0]=='G'&&c[i].label[1]=='r'?"Mono only":"Film Look only";
+        label_right(d,rx+rw-12,y+23,14,rw/2,vc,text);
+    }
+    if(t==WT_COLOUR){
+        int y=ry+40*n+6;
+        shelf_box(d,rx,y,86,40,4,hsl(sector_hue[s->ws_sector%12],62,52));
+        int k=s->ws_sector%12;
+        shelf_box(d,rx+100,y,86,40,4,hsl(sector_hue[k]+4*v.v[EV_HUE+k],62+7*v.look.sat[k],52+3*v.v[EV_LIGHT+k]));
+        st_section(d,rx,y+56,"CAMERA");st_section(d,rx+100,y+56,"RECIPE");
+    }else if(t==WT_BASE){
+        int y=ry+40*n+22,L=X+64,ww=W-64;
+        struct recipe a=w->base;
+        st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&a,0);
+        label(d,X,y+44,10,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
+        if(w->blend>=0){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
+    }
+    /* the selected control's note, at the foot of the panel */
+    const char *note=0;
+    if(!nav){
+        if(c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend<0))note=c[sel].note;
+        else if(c[sel].front==WP_SHARP&&v.v[EV_SHARP]<-2)note="Below -2 applies to stills only";
+    }
+    if(s->message)label(d,X,428,13,W,T_GOLD,s->message);
+    else if(note)label(d,X,428,13,W,T_MUTED,note);
+    int off=c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend<0);
+    if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"});
+    else if(off)HINTS2(d,{K_LEFT,"Tools"});
+    else HINTS2(d,{K_LEFT,"Tools"},{"INFO","Reset"});
+}
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
 {
+    (void)e;                            /* the compact editor's state: the workspace draws from s->ws */
     if (!v->open || v->count<1 || v->cursor<0 || v->cursor>=v->count) return 0;
     struct display_list d;
     display_begin_full(&d,buf,cap);
     shelf_box(&d,0,0,720,480,0,T_BG);
     if(s->page==ST_LIBRARY && s->lib){draw_library(&d,v,names,applied,s);return display_finish(&d);}
+    if(s->page==ST_WORKSPACE && s->ws){draw_workspace(&d,s);return display_finish(&d);}
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
     label(&d,150,32,13,260,T_MUTED,s->page==ST_LIBRARY?(s->mono?"Mono library":"Library"):
           s->page==ST_MANAGE||s->page==ST_CONFIRM||s->renaming?"Actions":
-          s->page==ST_MIX_PICK||s->page==ST_MIX?"Mix recipes":s->page==ST_DEST?"Apply to":
+          s->page==ST_DEST?"Apply to":
           s->page==ST_NAME?"Name":"Recipe editor");
     struct shelf_look look;
-    int shown=s->page==ST_MIX_PICK||s->page==ST_MIX?s->mix_b:v->cursor;
-    if(shown<0||shown>=v->count)shown=v->cursor;
+    int shown=v->cursor;
     for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[shown][i];
     look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
-    int side=s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_MIX_PICK ||
-             s->page==ST_MIX || s->page==ST_DEST;
+    int side=s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_DEST;
     if(side){
         st_can(&d,28,66,52,look.colour);
         label(&d,72,104,21,240,T_CREAM,look.name);
@@ -352,13 +468,11 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         shelf_box(&d,330,60,1,370,0,T_LINE);
     }
     if(s->page==ST_MANAGE){
-        static const char *const choices[SC_COUNT]={"Add to favourites","Edit","Edit as new copy","Mix with...","Rename",
-                                                    "Delete","New neutral recipe","Capture Colour 1"};
-        char capture[]="Capture Colour 1";capture[15]+=(char)v->slot;
+        static const char *const choices[SC_COUNT]={"Add to favourites","Edit as new copy","Rename","Delete"};
         for(int i=0;i<s->nchoices && i<SC_COUNT;i++){
             int c=s->choices[i];
             st_row(&d,352,64+38*i,340,(i==s->choice?ROW_SELECTED|ROW_FOCUS:0)|(c==SC_DELETE?ROW_ALERT:0),
-                   c==SC_CAPTURE?capture:c==SC_STAR&&s->starred?"Remove from favourites":
+                   c==SC_STAR&&s->starred?"Remove from favourites":
                    c>=0&&c<SC_COUNT?choices[c]:"",0);
         }
         label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Applied looks keep their settings");
@@ -373,28 +487,6 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         label(&d,368,272,13,320,T_MUTED,"and the recipe is applied to it.");
         label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Its own settings are replaced");
         HINTS({"OK","Apply"},{K_UD,"Choose"});
-    }else if(s->page==ST_MIX_PICK || s->page==ST_MIX){
-        int a=s->mix_a>=0&&s->mix_a<v->count?s->mix_a:v->cursor;
-        st_section(&d,368,84,s->page==ST_MIX_PICK?"MIX: CHOOSE RECIPE B":"MIX: B'S SHARE");
-        label(&d,368,118,13,30,T_MUTED,"A");label(&d,396,118,16,290,T_CREAM,names[a]);
-        label(&d,368,148,13,30,T_MUTED,"B");label(&d,396,148,16,290,T_CREAM,names[shown]);
-        if(s->page==ST_MIX_PICK){
-            label(&d,368,198,13,320,T_MUTED,"A new copy: A blended towards B.");
-            label(&d,368,222,13,320,T_MUTED,"Your recipes and built-in looks");
-            label(&d,368,246,13,320,T_MUTED,"stay as they are.");
-            label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Dial to choose B");
-            HINTS({"OK","Next"},{"DIAL","Choose B"});
-        }else{
-            int w=s->mix_share<0?0:s->mix_share>100?100:s->mix_share;
-            char pct[]="B 100 %";
-            pct[2]=w==100?'1':' ';pct[3]=w>=10?(char)('0'+w/10%10):' ';pct[4]=(char)('0'+w%10);
-            label(&d,368,196,21,200,T_GOLD,pct);
-            shelf_box(&d,368,210,300,10,4,T_LINE);
-            if(w)shelf_box(&d,368,210,300*w/100<8?8:300*w/100,10,4,T_GOLD);
-            for(int i=0;i<3;i++)label(&d,368,256+24*i,13,320,T_MUTED,s->mix_text[i]);
-            label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"0 % is A, 100 % is B exactly");
-            HINTS({"OK","Inspect"},{K_LR,"10 %"},{"INFO","50 %"});
-        }
     }else if(s->page==ST_CONFIRM){
         int y=st_sheet(&d,2,1,"Delete this saved copy?","A profile using it keeps its settings.");
         st_row(&d,160,y,400,0,"Keep (MENU)",0);
@@ -415,36 +507,6 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         label(&d,392,230,13,290,T_MUTED,"Native Monochrome Profile");
         label(&d,392,252,13,290,T_MUTED,"setting, written on Apply");
         HINTS({"OK","Name copy"},{K_UD,"Setting"},{"INFO","Reset"});
-    }else if(s->page==ST_EDITOR){
-        struct editor_canvas canvas={&d,instrument_path,instrument_text};
-        if(s->tool<EP_COUNT)edit_instrument(e,&canvas);
-        else {
-            struct editor_scene scene={0};
-            if(s->tool==ST_SAT){
-                scene.kind=EDIT_WHEEL;scene.selected=e->lane;
-                for(int j=0;j<12;j++)scene.wheel[j]=s->draft.sat[j];
-            }else if(s->tool==ST_CONTRAST){scene.kind=EDIT_CONTRAST;scene.value=s->draft.contrast;}
-            else if(s->tool==ST_WB){scene.kind=EDIT_WB;scene.ab=s->draft.wb_ab;scene.gm=s->draft.wb_gm;}
-            else {
-                scene.kind=EDIT_CURVE;
-                int anchors[]={0,48+4*s->draft.shadows,96+4*s->draft.midtones,144+4*s->draft.highlights,192};
-                for(int j=0;j<48;j++)scene.curve[j]=(anchors[j/12]*(12-j%12)+anchors[j/12+1]*(j%12))/12;
-                scene.curve[48]=192;
-            }
-            editor_draw(&canvas,&scene);
-        }
-        shelf_box(&d,372,60,1,370,0,T_LINE);
-        st_section(&d,392,90,s->editing>=0?"SAVED COPY":"NEW COPY");
-        label(&d,392,130,21,290,T_CREAM,pages[s->tool]);
-        st_section(&d,392,180,"FRONT DIAL"); label(&d,392,204,15,290,T_CREAM,front[s->tool]);
-        st_section(&d,392,244,"REAR DIAL"); label(&d,392,268,15,290,T_CREAM,rear[s->tool]);
-        if(s->tool==ST_TONE){
-            const char *const band[]={"Shadows","Midtones","Highlights"};
-            int value=e->lane==0?s->draft.shadows:e->lane==1?s->draft.midtones:s->draft.highlights;
-            char number[]={value<0?'-':'+',(char)('0'+(value<0?-value:value)),0};
-            st_row(&d,380,300,312,ROW_SELECTED|ROW_FOCUS,band[e->lane],number);
-        }
-        HINTS({"OK",s->editing>=0?"Save":"Name copy"},{K_UD,"Page"},{"INFO","Reset"});
     }else{
         label(&d,54,120,10,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
         for(int i=0;i<12;i++){
