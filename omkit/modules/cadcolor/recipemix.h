@@ -15,7 +15,14 @@
  *    tint is off (strength 0) its colour is ignored and the other's is kept; both off: A's colour, strength 0;
  *  - the WB shift: on when either recipe has one; a recipe without one then counts as no shift (0, 0) in the blend
  *    (neither: off, the stored values blend as they are);
- *  - the look's Sharpness cell stays -2..2; the stills value below it (EV_SHARP -5..-3) blends on its own.
+ *  - the look's Sharpness cell stays -2..2; the stills value below it (EV_SHARP -5..-3) blends on its own;
+ *  - "the larger share" is B's when w > 50, else A's (a tie goes to A, the recipe the draft starts from);
+ *  - an effect (halation, glow): on or off as the recipe with the larger share has it; when on, its strength is the
+ *    two strengths blended by the share (an effect that is off counts as strength 0), at least 1; its radius and
+ *    threshold blend when both are on, else they are the one that is on's (neither: blended as they are);
+ *  - the WB mode: the larger share's, except that two modes with a colour temperature (Daylight, Shade, Cloudy, Kelvin)
+ *    that differ give Kelvin, their temperatures blended (in K, by the share) and held to the camera's nearest step.
+ *    The Kelvin of a recipe not in Kelvin mode is the larger share's. The A-B / G-M shift blends as above on top.
  * Monochrome recipes are not mixed (their filter and toning are discrete). */
 #ifndef RECIPEMIX_H
 #define RECIPEMIX_H
@@ -23,9 +30,25 @@
 #include "looks.h"
 #include "editui.h"
 
+/* Recipe format v2 (ROADMAP section 3): the fields after the look and CADCOLOR's settings, x[RX_COUNT]. Every one is 0
+ * in a recipe saved before them (and in a look from LOOKS.BIN): the camera's WB, no effects */
+#define RX_WB 0                             /* the WB mode: enum rx_wb */
+#define RX_KELVIN 1                         /* Kelvin mode's temperature: the camera's step from 5400 K, -35..20 */
+#define RX_HALATION 2                       /* strength 0..5 (0 off), radius -2..2, threshold -2..2 (0: the default) */
+#define RX_GLOW 5                           /* the same three */
+#define RX_COUNT 8
+#define RX_FX_MAX 5
+#define RX_SHAPE 2
+#define RX_KELVIN_LO (-35)                  /* 2000 K */
+#define RX_KELVIN_HI 20                     /* 14000 K */
+/* RXW_CAMERA: not set, the recipe leaves the camera's WB as it is. The others are the camera's WB modes of those names */
+enum rx_wb { RXW_CAMERA, RXW_AUTO, RXW_DAYLIGHT, RXW_SHADE, RXW_CLOUDY, RXW_KELVIN, RXW_COUNT };
+extern const char *const rx_wb_names[RXW_COUNT];
+
 struct recipe {
     look_t look;
     signed char v[EV_COUNT];
+    signed char x[RX_COUNT];
 };
 
 #define MIX_MAX 100
@@ -37,5 +60,22 @@ void mix_tint(int ca, int sa, int cb, int sb, int w, int *c, int *s);
 int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct recipe *out);
 /* Values out of their ranges: 0 none, else the first bad field + 1 */
 int recipe_check(const struct recipe *r);
+/* The format v2 fields alone out of their ranges: 0 none, else the first bad field + 1 */
+int rx_check(const signed char x[RX_COUNT]);
+
+/* One effect (strength, radius, threshold) of A and B at w: out */
+void mix_effect(const signed char a[3], const signed char b[3], int w, signed char out[3]);
+/* The WB mode and Kelvin step of A and B at w: *mode, *step */
+void mix_wb(int ma, int ka, int mb, int kb, int w, int *mode, int *step);
+/* The Kelvin of a step (RX_KELVIN_LO..RX_KELVIN_HI): the camera's 2000..14000 K; the step nearest a Kelvin (a tie: the
+ * lower) */
+int rx_kelvin(int step);
+int rx_kelvin_step(int kelvin);
+/* A mode's colour temperature in K (Kelvin mode: its step's); 0 - none (Auto, the camera's) */
+int rx_wb_kelvin(int mode, int step);
+/* The camera's number for a WB mode (setting 1578), -1 for RXW_CAMERA. Inferred, not checked on the camera: the
+ * firmware's shift table orders the 13 modes 0, 18, 3, 1, 6, 17, 7, 8, 13..16, 9, which reads as the WB menu (Auto,
+ * Daylight, Shade, Cloudy, Incandescent, Fluorescent, Underwater, Flash, One-touch 1..4, Custom Kelvin) */
+int rx_wb_camera(int mode);
 
 #endif
