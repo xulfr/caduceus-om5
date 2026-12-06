@@ -21,6 +21,9 @@ The owner does all flashing and camera tests. Evidence is labelled **host**, **e
   - library actions: edit in place, edit as copy, mix, new, capture, rename, delete;
   - the midtone tint;
   - monochrome recipes.
+- **Studio redesign, steps 1–4 (host only):** library list, workspace, one-OK Save and apply, sheets. Trial card
+  `caduceus-studio-redesign-4.zip` (`19222f9f…6ffc`), the same core as the 0017 fix card, so it also carries the
+  0016/0017 re-test.
 
 ## 1. Stabilise (now)
 
@@ -38,8 +41,14 @@ controls take several presses to reach; and every screen carries a block of key 
 
 | Work | State |
 |---|---|
-| Design spike: tabs (Looks, Edit, Profiles), lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 ([spec](tools/profile-studio/design/STUDIO-UX-SPEC.md), [mockups](tools/profile-studio/design/mockups.html), [migration](tools/profile-studio/design/MIGRATION.md)) | delivered 2026-12-06; owner review and open questions next |
-| Build the agreed design in CADCOLOR, reusing the existing colour and mono editors | after the spike |
+| Design spike: a library and a recipe workspace, lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 ([spec](tools/profile-studio/design/STUDIO-UX-SPEC.md), [mockups](tools/profile-studio/design/mockups.html), [migration](tools/profile-studio/design/MIGRATION.md)) | agreed (owner, 2026-12-06) |
+| Redesign steps 1–4 ([migration](tools/profile-studio/design/MIGRATION.md)): tokens and primitives; the library list with sections and a summary; the workspace (seven tools, editable); the draft with one-OK Save and apply, sheets (More, Keep these changes?, Delete?), Applied-not-saved and kept drafts | host (frames, flow tests); trial card `19222f9f…6ffc` ([trial](tools/profile-studio/FULLSCREEN-TRIAL.md)); camera pending |
+| Step 5: merged tools' range tests and `mix_vectors` checks | next |
+| Step 6: home profiles (`SH_HOME`, Profile slots), unified apply with mono `pm_select` | planned |
+| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail) | planned |
+| Step 8: resume of tool and control; effect rows from a capability table | planned |
+| Step 9: archive v2 (`RECIPES_MAX`), v1 → v2 migration keeping the last good v1 generation, `camera-copies.mjs` | planned |
+| FW-8: no screen timeout while Studio is up | later (core) |
 
 ## 3. Recipes as ingredients
 

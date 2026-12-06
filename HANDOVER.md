@@ -6,11 +6,10 @@
 Continue xulfr/caduceus-om5 on ccr-ec1f7aa6-3mp5up. Pull first. Read AGENTS.md,
 ROADMAP.md (the one roadmap since 2026-12-06) and
 research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
-tools/profile-studio/design/ (the agreed design, after the owner's review).
-Then continue the roadmap in
-order: stabilise (camera results for 0016/0017, the early Picture Mode
-case), the agreed Studio design, recipes as ingredients, colour and tone
-controls. Card-only, no loader changes, no force-push, no PR. Emulator
+tools/profile-studio/design/ (the agreed design; MIGRATION.md steps 1-4
+are built). Then continue the roadmap in order: stabilise (camera results
+for 0016/0017, the early Picture Mode case), redesign steps 5-9, recipes
+as ingredients, colour and tone controls. Card-only, no loader changes, no force-push, no PR. Emulator
 regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
 ```
@@ -31,8 +30,15 @@ their links.
   - `run_scp.py` now has `studio-scp-timeout` (card `studio-pmto`, CADPMTO 5 s) and `studio-scp-quick`.
   - OM-Emu runs no C3D, so 0017's drop is not exercised there (the tables come back at once); the cases' extra 2.5 s
     waits after MENU or OK are a margin only.
-- **Design spike:** delivered in `tools/profile-studio/design/` (spec, mockups, migration). The owner reviews it and
-  answers its open questions before it is built.
+- **Studio redesign** (design agreed; `tools/profile-studio/design/`): steps 1–4 of MIGRATION.md built, host-tested,
+  pushed (`5eb00b4`, `616b383`, `781c034`, `a63d931`). Card `caduceus-studio-redesign-4.zip` `19222f9f…6ffc`, CADCOLOR.OMM
+  `08a9e3da…45c6` (71,796 bytes), core unchanged; [trial](tools/profile-studio/FULLSCREEN-TRIAL.md). Next: step 5.
+  - Deviations from MIGRATION.md: the step 3 workspace is editable; mono keeps `ST_MANAGE`/`ST_CONFIRM`/`ST_EDITOR`
+    until step 7; `ST_DEST` still serves Natural until home profiles (step 6), with `dest_draft` for a draft.
+  - Rules kept: profile writes only on OK presses (`prof_write`, `pm_select`), never on OK_UP; nothing asked after
+    Studio closes; ≤ 480 display records per frame (asserted in `test_studioflow.c`); compact shelf unchanged.
+  - `ws_keep`: 1 a draft kept by half-press or timeout, 2 applied but not saved (shown on the next visit). Save new and
+    apply moves the profile to the new copy only after the core task's apply (`collect_job` waits).
 - **Built before (0014/0015, CADCOLOR 0.7):**
   - SCP entry from any mode;
   - Apply to (`pm_select`, API 34);
