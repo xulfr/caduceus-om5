@@ -64,12 +64,17 @@ Built from this branch with OMKit `cc55893` plus patches 0001–0018 (`omkit/exp
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `caduceus-studio-redesign-10.zip` | in the session report (not in the ZIP's own copy) | |
+| `caduceus-studio-redesign-11.zip` | in the session report (not in the ZIP's own copy) | |
 | `OMKIT/CORE.BIN` | `28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97` | 140,416 |
-| `OMKIT/MODULES/CADCOLOR.OMM` | `2566f4268982ac6117c5dcb5141d87158ffbc393aedb35439475d6dfcc774197` | 87,216 |
+| `OMKIT/MODULES/CADCOLOR.OMM` | `81809590f1ed0c3f295c58882f4cb087004ec154f297a84b5427651a7a175ed9` | 87,256 |
 
-The previous card was `caduceus-studio-redesign-9.zip` (`85f8cf97…8d7f`). Only CADCOLOR.OMM differs from it. The
-archive files are the same format: recipes saved with redesign-9 load here.
+The previous card was `caduceus-studio-redesign-10.zip` (`bb3a2c35…b7a7`). Only CADCOLOR.OMM differs from it: the
+drawing uses less of the camera task's stack (see A below), and Profile slots' HOME mark no longer overlaps the
+longer names. The archive files are the same format as redesign-9 and -10.
+
+**A debug variant, `caduceus-studio-redesign-11-debug.zip`, is the one to use this round.** It is the same card with
+the debug core (`a799a646…8613`, the same core sources) and `log_level = debug`. If the camera restarts, its next start
+writes an `NMI record` line with where it stopped.
 
 ## Install (fresh card folder)
 
@@ -100,15 +105,16 @@ name page write only the card.
 Note the `SHA256SUMS.txt` you installed, LCD or EVF, and what you see at each step. Photograph the screen when
 something looks wrong. If the camera restarts, note what you pressed just before, and send `CORE.LOG`.
 
-**A. Restarts.** Your redesign-9 log had two restarts with Studio: one just after opening Studio with INFO on the
-Picture Mode strip, after cycling CP1 → CP2 → CP3 → CP2 → CP1 → CP2; one about three seconds after start-up.
+**A. Restarts.** Your redesign-9 and redesign-10 logs each had two kinds of restart: one a few seconds after start-up
+with nothing pressed (seen before the redesign too, runs `74EC2D51`, `DE84EC2E`), and one while Studio was up after
+opening it from the control panel. Redesign-10 drew with about twice the stack of redesign-8; redesign-11 draws with
+less than redesign-8 did. That is a guess at the second kind, not a finding: the debug card's log will say.
 1. Cycle the Colour Profiles on the Picture Mode strip a few times, then INFO. Repeat five times. Expected: Studio
    opens every time, no restart.
 2. Open SCP → Picture Mode, then leave it with no input for 35 s. Expected: back to shooting.
 3. Half-press while Studio is up. Expected: shooting, no restart.
-If any of these restarts the camera, the redesign-9 debug card (`caduceus-studio-redesign-9-debug.zip`) records why:
-its CADCOLOR is redesign-9's, which is where the restarts happened. Reproduce it there once, switch off and on, and
-send `CORE.LOG`.
+With the debug card, a restart is recorded on the next start: switch the camera off and on after one, and send
+`CORE.LOG` with a note of what you pressed.
 
 **B. The library.**
 

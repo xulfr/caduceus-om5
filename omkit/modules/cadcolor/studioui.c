@@ -220,7 +220,8 @@ static int curve_y(const int t[6],int i){return curve_at(t,i*50);}
 #define ST_CURVE_N 40
 static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t[6],int focus,const int *start)
 {
-    unsigned char ops[ST_CURVE_N+4];short xy[2*(ST_CURVE_N+3)];
+    /* static: drawing runs only on the camera's UI task, whose stack is small and not ours to size */
+    static unsigned char ops[ST_CURVE_N+4];static short xy[2*(ST_CURVE_N+3)],g[2*(ST_CURVE_N+1)];
     int H=(int)d->height,ix=x+6,iy=y+6,iw=w-12,ih=h-12;
     shelf_box(d,x,y,w,h,6,T_SURFACE);
 
@@ -248,7 +249,6 @@ static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t
     int moved=0;
     for(int k=0;start&&k<6;k++)moved|=start[k]!=t[k];
     if(moved){                              /* where it started: a dim line under the curve */
-        short g[2*(ST_CURVE_N+1)];
         for(int i=0;i<=ST_CURVE_N;i++){
             g[2*i]=xy[2*i];
             g[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(start,i*1000/ST_CURVE_N)/1000);
@@ -575,12 +575,13 @@ static void colour_lines(struct display_list *d,const struct recipe *v,int x,int
 static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
     const struct ws_draft *w=s->ws;
-    struct recipe v;struct ws_ctl c[WS_CTLS];char buf[16],buf2[16];
+    static struct recipe v,st;static struct ws_draft z;     /* static: see curve_box */
+    struct ws_ctl c[WS_CTLS];char buf[16],buf2[16];
     int nav=!s->ws_focus,t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool;
     const int X=nav?300:28,W=nav?392:664,S=340;
     ws_value(w,&v);
-    struct recipe st;                       /* where the draft started: its values before any adjustment */
-    {struct ws_draft z=*w;for(int p=0;p<WP_COUNT;p++)z.adj[p]=0;ws_value(&z,&st);}
+    z=*w;for(int p=0;p<WP_COUNT;p++)z.adj[p]=0;  /* where the draft started: its values before any adjustment */
+    ws_value(&z,&st);
     int n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t]<0||s->ws_ctl[t]>=n?0:s->ws_ctl[t];
     /* the header: the name (a gold dot when unsaved) and what saving does */
     int tw=display_advance(20,s->ws_title);if(tw>380)tw=380;
@@ -692,8 +693,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     }
     if(t==WT_BASE){
         int y=ry+(lines?lh*n:40*n)+22,L=X+64,ww=W-64;
-        struct recipe a=w->base;
-        st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&a,0);
+        st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&w->base,0);
         label(d,X,y+44,10,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
         if(w->blend!=WS_OFF){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
     }

@@ -136,7 +136,7 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host, OM-Emu; camera pending</td>
 </tr>
 <tr>
-<td>Owner, redesign-9 CORE.LOG: two restarts with Studio (one about 0.1 s after a full screen opened from the strip's INFO after CP1→2→3→2→1→2; one about 3 s after <code>ready</code>); not reproduced on OM-Emu; debug card <code>4296d82d…897</code> sent to capture the NMI record</td>
+<td>Owner, redesign-9 and redesign-10 CORE.LOGs: restarts a few seconds after <code>ready</code> with no input (as runs <code>74EC2D51</code>, <code>DE84EC2E</code> before the redesign), and restarts while Studio is up after a control-panel entry; not reproduced on OM-Emu. Redesign-10 drew with 768 + 452 bytes of stack (redesign-8: 472 + 152); redesign-11 makes the drawing buffers static (376). Debug card <code>redesign-11-debug</code> (debug core <code>a799a646…8613</code>) to capture the NMI record</td>
 <td>open (owner's debug log)</td>
 </tr>
 <tr>
