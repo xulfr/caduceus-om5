@@ -741,8 +741,9 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
     for(int i=0;i<SLOTS;i++){
         int y=i<3?86+38*i:258+38*(i-3),home=s->home[i/3]==i%3,sel=i==s->slot_row;
         st_row(d,28,y,664,sel?ROW_SELECTED|ROW_FOCUS:0,names[i],s->slot_text[i]);
-        if(home)label(d,250,y+25,10,60,T_GOLD,"HOME");
-        if(i==s->slot_in_use)st_dot(d,236,y+20,4,T_GOLD);
+        int nx=44+display_advance(15,names[i])+14;     /* after the name, however long */
+        if(i==s->slot_in_use){st_dot(d,nx+4,y+20,4,T_GOLD);nx+=16;}
+        if(home)label(d,nx,y+25,10,60,T_GOLD,"HOME");
     }
     label(d,28,420,13,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
           "OK sets the home profile for the selected kind.");
