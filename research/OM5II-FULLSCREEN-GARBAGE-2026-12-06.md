@@ -147,3 +147,42 @@ widgets. CORE.LOG has been requested: it shows which widgets were found and whet
   owner: "the first time on the EVF, pressing MENU for Caduceus rebooted the camera; then it worked, also after a
   restart". The cause is not in the log, which may have lost its last lines. The suspected sequence is Studio open on
   the LCD, the eye sensor switching to the EVF, then MENU. It has not been reproduced.
+
+### Picture Mode entry and the OSD producer (static, E148 1.1)
+
+Rechecked against the SHA-256-verified stock main component with AM33-2 objdump,
+base 0x60021020. These are candidate integration points for the SCP design.
+
+- **Entry.** 0x60ed5d08 puts 111 in 0x61e58914, reads the current and
+  remembered menu settings, and can set the current item (2148) to 111 or
+  a remembered row. At 0x60ed5dec it calls 0x60ec8bb2 with 18 and the
+  screen item, then stores the returned object in 0x61e588f4 at 0x60ed5df3.
+  0x60ed5e0d destroys this same object and clears the global. Pointers to
+  these routines occur at 0x61235168 and 0x612351d0. The existing key
+  action at 0x60ed5c18 passes this object to 0x60ec8d94. Trace the entry
+  caller on each route. Object construction alone does not identify the SCP.
+- **OSD producer.** The panel update at 0x60e49c2b clears its output blocks
+  on every update. 0x60e49d89 and 0x60e49dc0 populate shared layout data
+  before dispatch to the strip handler at 0x60e49e05. The common tail
+  starting at 0x60e49e4a publishes block 0x115 (panel+16, 252 bytes),
+  0x101 (+268, 812), 0xfe (+1080, 3168), 0xff (+4248, 30) and 0x116
+  (+4278, 14), among others. The current OMKit strip hook edits the 0x116
+  background and panel+17. 0x60dad480 fetches 0x115; 0x60dad4eb uses its
+  visibility bytes and passes its descriptors at +4 and +120 to
+  0x60f05251. Thus there is an observable layout producer upstream of
+  paint. Trace each visible element to its input before suppressing it.
+  In particular, clearing all of 0x115 would also clear panel+17.
+- **Setting 15455.** Requests 10/11 set it to one at 0x60887999.
+  0x60855ab0 wraps the generic setting write at 0x602cff94. The code
+  at 0x608867c2 reads it and conditionally clears it; 0x60887166 and
+  0x608871c5 also clear it in display cleanup. A different consumer
+  at 0x60a44860 takes an early-return path via 0x6093778f when it is one.
+  0x60888668 selects and fills output buffer slots from handles for the
+  selected output. These observations establish a shared layout-state
+  flag; they do not establish an independent OSD visibility switch.
+- **Inference to test.** Omit just the strip and sidebar presentation
+  fields in one panel update during a successful full-screen visit. Let
+  the next native panel update regenerate them. Compare OSD-only captures
+  and the published C3D background with the unmodified panel on entry,
+  exit and re-entry. No global plane disable or saved widget pointers are
+  required if the comparison succeeds.

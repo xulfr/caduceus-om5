@@ -185,11 +185,25 @@
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
   },
   {
+   "address": "0x60e49e4a",
+   "kind": "plate",
+   "text": "Common Picture Mode panel publication after item dispatch: 0x115 row descriptors, 0x101 and 0xfe list data, 0x116 background.",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
    "address": "0x60e4ac9b",
    "kind": "label",
    "name": "pm_item_5374_handler",
    "added": "2026-11-29",
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60ed5d08",
+   "kind": "plate",
+   "text": "Picture Mode setup reads remembered row, constructs direct screen, stores object at 0x61e588f4. Shared entry origin still needs tracing.",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
   },
   {
    "address": "0x611b79a8",
