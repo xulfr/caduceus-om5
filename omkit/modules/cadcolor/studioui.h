@@ -36,12 +36,14 @@ struct studio_style {
     const struct mono_ui *mono_ui;
     /* The library list (ST_LIBRARY) */
     const struct lib_list *lib;
-    int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK */
+    int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK / LR_MODE(k) */
     int colour_count;
     const char (*colour_names)[SHELF_NAME+1], (*mono_names)[SHELF_NAME+1];
     const u8 *colour_favs, *mono_favs;  /* favourites by local index: a star on the row */
     int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
     int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
+    int stock_n;            /* the Camera tab: the camera's own modes (UI numbers) and whether each is offered now */
+    const u8 *stock_mode, *stock_on;
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */
     const struct mono_look *mono_sel;  /* mono: the selected recipe */
     /* The workspace (ST_WORKSPACE) */

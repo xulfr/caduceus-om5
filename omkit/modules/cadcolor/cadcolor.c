@@ -368,12 +368,26 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS]={LR_NEW,0,LR_STOCK};   /* the row each tab was left on (the rear dial comes back to it) */
+static int tab_item[LIB_TABS]={LR_NEW,0,LR_MODE_BASE};   /* the row each tab was left on (the rear dial comes back to it) */
+/* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
+ * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
+ * drawings between keys */
+static u8 stock_mode[LIB_STOCK_MAX],stock_on[LIB_STOCK_MAX];
+static int stocks;
+static void stock_scan(void)
+{
+    u32 p;
+    int n=0,rc;
+    while(n<LIB_STOCK_MAX && (rc=api->pm_stock((u32)n,&p))>=0){
+        stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;n++;
+    }
+    stocks=n;
+}
 static void lib_tab_build(int item)
 {
     int monos=MONO_PRESETS+(int)mono_lib.count;
     lib_build(&lib,lib_tab_of(item,nlooks,imported,MONO_PRESETS),nlooks,imported,colour_favs(),monos,MONO_PRESETS,
-              mono_lib.fav);
+              mono_lib.fav,stocks);
 }
 static void lib_sync(void)
 {
@@ -386,7 +400,7 @@ static int lib_tab_turn(int item,int dir)
 {
     int t=(lib.tab+(dir>0?1:-1)+LIB_TABS)%LIB_TABS,want=tab_item[t];
     tab_item[lib.tab]=item;
-    lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
+    lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
     if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
     return want;
 }
@@ -398,6 +412,7 @@ static const char *library_status(struct studio_style *s)
     u32 p=api->prof_get(), n=OMK_PROF_NUM(p);
     s->colour_count=nlooks;s->colour_names=shelf_names;s->mono_names=mono_names;
     s->colour_favs=colour_favs();s->mono_favs=mono_lib.fav;
+    s->stock_n=stocks;s->stock_mode=stock_mode;s->stock_on=stock_on;
     s->applied_item=-1;
     if(p==OMK_PROF_NONE || n<1 || n>PROFILES)return "No profile";
     int k=(int)n-1;
@@ -927,6 +942,27 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
     d->leave=0;return 1;
 }
 
+/* OK on one of the camera's own picture modes (the Camera tab): chosen as the strip's OK chooses it (core API 36), the
+ * visit over and back to shooting, as home_apply. 1 - chosen (d->leave set); 0 - not (*message says why) */
+static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
+{
+    int k=LR_MODE_INDEX(it),rc;
+    const char *name;
+    if(k<0||k>=stocks)return 0;
+    if(!stock_on[k]){*message="Not available now";return 0;}
+    rc=api->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
+    if(rc){*message=rc==-4?"Not in this shooting mode":rc==-5?"Not available now":"Picture mode not changed";return 0;}
+    name=lib_mode_name(stock_mode[k]);
+    api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
+    tab_item[LT_CAMERA]=it;
+    view.open=0;
+    api->visit_end(self,visit);
+    visit=0;mono_visit=0;from_scp=0;no_dest=0;
+    style.page=ST_LIBRARY;
+    homes_persist();
+    d->leave=OMK_PM_LEAVE_SHOOTING;
+    return 1;
+}
 static void sheet_open(int kind);
 static int sheet_key(omk_ev_pm_key *d);
 static int studio_edit_key(omk_ev_pm_key *d);
@@ -958,6 +994,7 @@ static int mono_keys(omk_ev_pm_key *d)
         tail = d->key;
     if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
         int key = d->key, row, it;
+        stock_scan();
         mono_lib_sync();
         row = lib_find(&lib, mono_item>=0?nlooks+mono_item:mono_item);
         if (row < 0)
@@ -974,7 +1011,15 @@ static int mono_keys(omk_ev_pm_key *d)
             d->leave = 0;
             return 1;
         }
-        if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && it == LR_STOCK)) {
+        if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && (it == LR_STOCK || LR_IS_MODE(it)))) {
+            d->leave = 0;
+            return 1;
+        }
+        if (LR_IS_MODE(it) && key == OMK_KEY_OK) {
+            tail = OMK_KEY_OK;
+            if (stock_choose(d, it, &mono.message))
+                return 1;
+            mono_draw();
             d->leave = 0;
             return 1;
         }
@@ -1737,6 +1782,7 @@ static void stock_modes(void)
 static int library_key(omk_ev_pm_key *d)
 {
     int key=d->key,row,it;
+    stock_scan();
     lib_sync();
     row=lib_find(&lib,style.lib_item);
     if(row<0)row=lib_step(&lib,0,1);
@@ -1755,6 +1801,11 @@ static int library_key(omk_ev_pm_key *d)
         if(it==LR_STOCK){
             if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
             stock_modes();d->leave=0;return 1;
+        }
+        if(LR_IS_MODE(it)){
+            if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
+            if(stock_choose(d,it,&style.message))return 1;
+            shelf_draw();d->leave=0;return 1;
         }
         if(it==LR_NEW)open_new();
         else edit_selected();
