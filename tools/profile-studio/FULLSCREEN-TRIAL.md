@@ -14,11 +14,18 @@ Only `CORE.BIN` (patch 0013). The five modules are byte-identical to the 0.6 tri
 
 Diagnosis: `research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md`.
 
-## Install
+## Install (fresh card folder)
 
-1. Back up the card's current `OMKIT` folder (the working compact setup) as `OMKIT-compact`.
-2. Copy this ZIP's `OMKIT` folder to the card root, replacing the old one.
-3. Check the hashes against `SHA256SUMS.txt` if you can.
+This ZIP holds the whole `OMKIT` folder. The only thing outside it is OMKit's loader, which stays flashed on the camera
+as it is now.
+
+1. Copy the card's current `OMKIT` folder to your computer as `OMKIT-compact`, for rollback. It also keeps your Studio
+   copies (`STUDYA.DAT` / `STUDYB.DAT`, `MONOA.DAT` / `MONOB.DAT`) and each module's saved settings.
+2. Delete `OMKIT` from the card.
+3. Unzip and copy this ZIP's `OMKIT` folder to the card root. Check the hashes against `SHA256SUMS.txt` if you can.
+
+A fresh folder starts with no Studio copies and no saved per-profile looks or white balance. That doesn't matter for
+this test. To get your copies back afterwards, copy those `.DAT` files from `OMKIT-compact` back to the same places.
 
 `OMKIT.INI` has `[CADCOLOR] fullscreen = on`. `OMKIT/CADCOLOR/STUDIO.BIN` is present, so INFO opens Studio.
 
@@ -53,7 +60,7 @@ Diagnosis: `research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md`.
   - Set `[CADCOLOR] fullscreen = off` in `OMKIT.INI`.
 
   The 256 x 256 shelf doesn't use the new code path.
-- **Exactly the earlier card:** delete this `OMKIT` folder and rename `OMKIT-compact` back to `OMKIT`. The earlier
+- **Exactly the earlier card:** delete the card's `OMKIT` folder and copy `OMKIT-compact` back to the card as `OMKIT`. The earlier
   0.6 `CORE.BIN` is SHA-256 `9348a1fffaec33253531bc59d3f932851bd31e92b6c96254e769292c2d9107d9` (136,576 bytes).
 - **Without OMKit:** remove the `OMKIT` folder. The camera then runs stock.
 
