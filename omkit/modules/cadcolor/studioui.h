@@ -42,6 +42,8 @@ struct studio_style {
     /* The library list (ST_LIBRARY) */
     const struct lib_list *lib;
     int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK */
+    int colour_count;
+    const char (*colour_names)[SHELF_NAME+1], (*mono_names)[SHELF_NAME+1];
     int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
     int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */

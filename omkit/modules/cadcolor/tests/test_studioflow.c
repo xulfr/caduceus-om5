@@ -133,8 +133,8 @@ static void snapshot(const char *name){
 }
 /* Library helpers for the card management checks */
 static void browse(int target){            /* down the list (favourites first) to recipe target */
-    for(int i=0;i<LIB_ROWS && (view.cursor!=target || style.lib_item!=target);i++)press(OMK_KEY_DOWN,0);
-    CHECK(view.cursor==target && style.lib_item==target);
+    for(int i=0;i<LIB_ROWS && (mono_visit || view.cursor!=target || style.lib_item!=target);i++)press(OMK_KEY_DOWN,0);
+    CHECK(!mono_visit && view.cursor==target && style.lib_item==target);
 }
 static void finish_save(void){flush_job();press(OMK_KEY_OK_UP,0);}
 static void sheet_to(int row){              /* an open sheet's cursor to row */
@@ -287,7 +287,7 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE && mono.choice==0);
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_lib.stars==1u<<MONO_PRESETS);
     CHECK(mono.page==MP_LIBRARY && mono.cursor==MONO_PRESETS && mono_item==MONO_PRESETS);
-    CHECK(lib.row[0]==LR_FAVS && lib.row[1]==MONO_PRESETS && lib.row[2]==LR_MONO);  /* favourites first, once */
+    CHECK(lib.row[0]==LR_FAVS && lib_find(&lib,nlooks+MONO_PRESETS)<lib_find(&lib,LR_COLOUR) && lib_find(&lib,LR_MONO)>0);  /* favourites first, once */
     snapshot("mono-favourite");
     CHECK(sizeof(struct mono_archive)==204 && files[3].len==204 && files[4].len==204);  /* the web's layout */
     capture("MONOA.DAT",files[3].data,files[3].len);
@@ -458,7 +458,7 @@ static void list_flow(void){
     lib_sync();
     int favs=0;
     for(int i=0;i<nlooks;i++)favs+=(int)((library.stars>>i)&1u);
-    CHECK(lib.row[0]==LR_FAVS && lib.row[favs+1]==LR_COLOUR && lib.n==nlooks+5);
+    CHECK(lib.row[0]==LR_FAVS && lib.row[favs+1]==LR_COLOUR && lib.n==nlooks+MONO_PRESETS+(int)mono_lib.count+6);
     CHECK(lib.row[lib.n-3]==LR_SEP && lib.row[lib.n-2]==LR_NEW && lib.row[lib.n-1]==LR_STOCK);
     for(int r=0;r<lib.n;r++)if(lib.row[r]>=0)CHECK(lib_find(&lib,lib.row[r])==r);   /* each recipe once */
     browse(lib.row[1]);
@@ -467,7 +467,9 @@ static void list_flow(void){
     press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_NEW);snapshot("library-new");
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.lib_item==lib.row[1]);   /* and back */
     press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==lib.row[favs+2]);  /* the next section: Colour */
+    press(OMK_KEY_DIAL_REAR,1);CHECK(mono_visit && mono_item==0);
     press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==LR_NEW);
+    press(OMK_KEY_DIAL_REAR,-1);CHECK(mono_visit && mono_item==0);
     press(OMK_KEY_DIAL_REAR,-1);CHECK(style.lib_item==lib.row[favs+2]);
     press(OMK_KEY_DIAL_FRONT,2);CHECK(style.lib_item==lib.row[favs+4]);
     press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
@@ -592,6 +594,27 @@ static void entry_flow(void){
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && !visit && !mono_visit);
+    press(OMK_KEY_OK_UP,0);
+    /* Pick a mono recipe from CP2. Cancel and a refused selection both leave the camera alone. */
+    current_profile=OMK_PROF_COLOR(2);style.home[1]=-1;
+    CHECK(entry());press(OMK_KEY_OK_UP,0);
+    for(int i=0;i<LIB_ROWS && !mono_visit;i++)press(OMK_KEY_DOWN,0);
+    CHECK(mono_visit && no_dest && selects==3 && mono_writes==m+1);
+    CHECK(leave_of(OMK_KEY_OK)==0 && style.sheet==SH_HOME && style.sheet_row==1);
+    snapshot("mono-home-picker");press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(!style.sheet && mono_visit && style.home[1]<0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && style.home[1]<0 && mono_writes==m+1);
+    press(OMK_KEY_OK_UP,0);select_rc=0;
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DOWN,0);
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && mono_writes==m+2);
+    CHECK(selected==OMK_PROF_MONO(3) && style.home[1]==2 && selects==4);
+    press(OMK_KEY_OK_UP,0);
+    current_profile=OMK_PROF_COLOR(2);CHECK(entry());press(OMK_KEY_OK_UP,0);
+    for(int i=0;i<LIB_ROWS && !mono_visit;i++)press(OMK_KEY_DOWN,0);
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && mono_writes==m+3);
+    CHECK(selected==OMK_PROF_MONO(3) && selects==5);
     press(OMK_KEY_OK_UP,0);
     /* Not taken: preference off, a visit already open, the first frame refused */
     current_profile=OMK_PROF_COLOR(1);

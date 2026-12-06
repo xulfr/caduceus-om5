@@ -343,8 +343,27 @@ static void slots_open(void);
 /* The colour list from the library as it is; a recipe row follows view.cursor */
 static void lib_sync(void)
 {
-    lib_build(&lib,nlooks,library.stars,0);
+    lib_build(&lib,nlooks,library.stars,MONO_PRESETS+(int)mono_lib.count,mono_lib.stars);
     if(style.lib_item>=0 || lib_find(&lib,style.lib_item)<0)style.lib_item=view.cursor;
+}
+/* The dot and header follow the camera while the cursor moves between recipe kinds. */
+static const char *library_status(struct studio_style *s)
+{
+    static const char *const slots[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
+                                           "Monochrome 1","Monochrome 2","Monochrome 3"};
+    u32 p=api->prof_get(), n=OMK_PROF_NUM(p);
+    s->colour_count=nlooks;s->colour_names=shelf_names;s->mono_names=mono_names;
+    s->applied_item=-1;
+    if(p==OMK_PROF_NONE || n<1 || n>PROFILES)return "No profile";
+    int k=(int)n-1;
+    if(OMK_PROF_IS_MONO(p)){
+        if(!mono_applied[k])return slots[PROFILES+k];
+        s->applied_item=nlooks+mono_applied[k]-1;
+        return mono_names[mono_applied[k]-1];
+    }
+    if(!stepped[k] || stepped[k]>nlooks)return slots[k];
+    s->applied_item=stepped[k]-1;
+    return shelf_names[s->applied_item];
 }
 static int shelf_draw(void)
 {
@@ -361,8 +380,8 @@ static int shelf_draw(void)
         style.draft_name=draft_name;
         style.no_dest=no_dest;
         lib_sync();
+        if(style.page==ST_LIBRARY)applied=library_status(&style);
         style.lib=&lib;style.lib_scroll=&lib_scroll;
-        style.applied_item=!no_dest&&active?(int)active-1:-1;
         resolve(view.cursor,&style.sel);
         if(style.page==ST_WORKSPACE)ws_texts();
         slots_fill();
@@ -596,7 +615,7 @@ static void mono_sync(void)
 /* The mono list; a recipe row follows mono.cursor */
 static void mono_lib_sync(void)
 {
-    lib_build(&lib, mono.count, mono_lib.stars, 1);
+    lib_build(&lib,nlooks,library.stars,mono.count,mono_lib.stars);
     if (mono_item >= 0 || lib_find(&lib, mono_item) < 0)
         mono_item = mono.cursor;
 }
@@ -657,9 +676,17 @@ static int mono_draw(void)
     ms.applied_gone = !mono_applied[k] && mono_gone[k][0];
     mono_lib_sync();
     ms.lib = &lib;
-    ms.lib_item = mono_item;
+    if(ms.page==ST_LIBRARY)applied=library_status(&ms);
+    ms.lib_item = mono_item>=0?nlooks+mono_item:mono_item;
+    ms.no_dest=no_dest;
+    ms.home[1]=style.home[1];
+    if(style.sheet==SH_HOME){
+        ms.sheet=style.sheet;ms.sheet_row=style.sheet_row;ms.sheet_n=style.sheet_n;
+        ms.sheet_title="Which Monochrome Profile?";ms.sheet_body=style.sheet_body;
+        for(int i=0;i<ms.sheet_n;i++)ms.sheet_rows[i]=style.sheet_rows[i];
+        for(int i=0;i<SLOTS;i++)ms.slot_text[i]=style.slot_text[i];
+    }
     ms.lib_scroll = &mono_scroll;
-    ms.applied_item = mono_applied[k] ? mono_applied[k] - 1 : -1;
     ms.mono_sel = l;
     n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, &ms, 0);
     int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
@@ -723,6 +750,7 @@ static void mono_end(void)
 /* Monochrome Profile k's library in a new visit (INFO on its strip, or the control panel's cell): 1 - open and drawn */
 static int mono_visit_open(u32 k)
 {
+    style.page=ST_LIBRARY;style.sheet=SH_NONE;no_dest=0;
     mono_match(k);
     mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
     mono_item = mono.cursor;
@@ -737,6 +765,72 @@ static int mono_visit_open(u32 k)
     }
     return 1;
 }
+/* Moving between kinds changes only the editor context. Camera selection waits for OK. */
+static void library_focus(int item)
+{
+    u32 p=api->prof_get(), n=OMK_PROF_NUM(p);
+    int valid=p!=OMK_PROF_NONE && n>=1 && n<=PROFILES;
+    int kind=item>=0?item>=nlooks:valid && OMK_PROF_IS_MONO(p);
+    if(kind!=mono_visit){
+        mono_visit=kind;
+        no_dest=!valid || !!OMK_PROF_IS_MONO(p)!=mono_visit;
+        int slot=no_dest?0:(int)n-1;
+        if(mono_visit){
+            mono_open(&mono,&mono_lib,slot,-1);
+            mono_scroll=lib_scroll;
+        }else{
+            view.open=1;view.slot=slot;view.count=nlooks;
+            if(view.cursor<0 || view.cursor>=nlooks)view.cursor=0;
+            view.applied=no_dest?-1:(int)stepped[slot]-1;
+            style.page=ST_LIBRARY;style.sheet=SH_NONE;lib_scroll=mono_scroll;
+        }
+    }
+    if(mono_visit){
+        mono_item=item>=0?item-nlooks:item;
+        if(item>=0)mono.cursor=mono_item;
+        mono.message=0;
+    }else{
+        style.lib_item=item;
+        if(item>=0)view.cursor=item;
+        style.message=0;view.apply_failed=0;
+    }
+    if(mono_visit)mono_draw();else shelf_draw();
+}
+
+static int mono_apply(omk_ev_pm_key *d,u32 k)
+{
+    u16 cells[MONO_CELLS];
+    s16 values[MONO_CELLS];
+    if(no_dest){
+        int rc=api->pm_select(self,OMK_PROF_MONO(k+1));
+        if(rc){
+            mono.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";
+            mono_draw();
+            return 0;
+        }
+        mono.slot=(int)k;style.home[1]=(int)k;no_dest=0;
+    }
+    mono_cells(mono_at(&mono_lib, mono.cursor), k, cells, values);
+    if (api->prof_write(self, cells, values, MONO_CELLS)) {
+        mono.message = "Apply failed - retry OK";
+        mono_draw();
+        return 0;
+    }
+    mono_applied[k] = (u8)(mono.cursor + 1);
+    mono_own[k] = 0;
+    mono_gone[k][0] = 0;
+    api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, mono_names[mono.cursor]);
+    if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
+        mono_end();
+        d->leave = OMK_PM_LEAVE_SHOOTING;
+        return 1;
+    }
+    mono_end();
+    d->leave=0;return 1;
+}
+
+static void sheet_open(int kind);
+static int sheet_key(omk_ev_pm_key *d);
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static int mono_keys(omk_ev_pm_key *d)
 {
@@ -746,6 +840,7 @@ static int mono_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
+    if(style.sheet==SH_HOME){d->leave=0;return sheet_key(d);}
     if (mono_job == 1) {                    /* the card write is under way: only MENU leaves */
         if (d->key == OMK_KEY_OTHER)
             return 0;
@@ -764,7 +859,7 @@ static int mono_keys(omk_ev_pm_key *d)
     if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
         int key = d->key, row, it;
         mono_lib_sync();
-        row = lib_find(&lib, mono_item);
+        row = lib_find(&lib, mono_item>=0?nlooks+mono_item:mono_item);
         if (row < 0)
             row = lib_step(&lib, 0, 1);
         it = lib.row[row];
@@ -772,11 +867,7 @@ static int mono_keys(omk_ev_pm_key *d)
             int delta = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : d->steps;
             if (delta) {
                 row = key == OMK_KEY_DIAL_REAR ? lib_jump(&lib, row, delta) : lib_step(&lib, row, delta);
-                mono_item = lib.row[row];
-                if (mono_item >= 0)
-                    mono.cursor = mono_item;
-                mono.message = 0;
-                mono_draw();
+                library_focus(lib.row[row]);
             }
             d->leave = 0;
             return 1;
@@ -805,25 +896,10 @@ static int mono_keys(omk_ev_pm_key *d)
         mono_end();
         break;
     case MA_APPLY: {
-        u16 cells[MONO_CELLS];
-        s16 values[MONO_CELLS];
-        u32 k = (u32)mono.slot;
-        mono_cells(mono_at(&mono_lib, mono.cursor), k, cells, values);
-        if (api->prof_write(self, cells, values, MONO_CELLS)) {
-            mono.message = "Apply failed - retry OK";
+        if(no_dest && style.home[1]<0){
+            sheet_open(SH_HOME);
             mono_draw();
-            break;
-        }
-        mono_applied[k] = (u8)(mono.cursor + 1);
-        mono_own[k] = 0;
-        mono_gone[k][0] = 0;
-        api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, mono_names[mono.cursor]);
-        if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
-            mono_end();
-            d->leave = OMK_PM_LEAVE_SHOOTING;
-            return 1;
-        }
-        mono_end();
+        }else if(mono_apply(d,no_dest?style.home[1]:mono.slot))return 1;
         break;
     }
     case MA_SAVE:
@@ -1286,12 +1362,13 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_CP1:case SR_CP2:case SR_CP3:{
             int draft=style.home_draft;
             style.home_draft=0;
+            if(mono_visit){mono_apply(d,(u32)(row-SR_CP1));return 1;}
             if(home_apply(d,(u32)(row-SR_CP1),draft))return 1;
             break;}
         default:break;                      /* Keep editing, Keep */
         }
     }else return 1;                         /* taken: a sheet leaves only by its rows, MENU or Left */
-    shelf_draw();
+    if(mono_visit)mono_draw();else shelf_draw();
     return 1;
 }
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
@@ -1445,9 +1522,8 @@ static int library_key(omk_ev_pm_key *d)
         int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps;
         if(!delta){d->leave=0;return 1;}
         row=key==OMK_KEY_DIAL_REAR?lib_jump(&lib,row,delta):lib_step(&lib,row,delta);
-        style.lib_item=lib.row[row];
-        if(style.lib_item>=0)view.cursor=style.lib_item;
-        style.message=0;view.apply_failed=0;
+        library_focus(lib.row[row]);
+        d->leave=0;return 1;
     }else if(key==OMK_KEY_LEFT){
         d->leave=0;return 1;
     }else if(key==OMK_KEY_RIGHT || (key==OMK_KEY_OK && it<0)){

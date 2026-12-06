@@ -14,8 +14,8 @@ struct lib_list {
     int n;
 };
 
-/* count recipes 0..count-1 of one kind (mono 1: the Monochrome heading), stars bit i: recipe i is a favourite (i < 32) */
-void lib_build(struct lib_list *l, int count, u32 stars, int mono);
+/* Colour indices first, then monochrome. Each kind's favourite mask uses local indices. */
+void lib_build(struct lib_list *l, int colours, u32 colour_stars, int monos, u32 mono_stars);
 int lib_selectable(int item);
 /* The row holding item: -1 none */
 int lib_find(const struct lib_list *l, int item);

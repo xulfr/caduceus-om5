@@ -269,7 +269,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
     if(s->applied_item>=0){
         int w=label_right(d,692,32,13,220,T_CREAM,applied);
         st_dot(d,692-w-12,27,4,T_GOLD);
-    }else label_right(d,692,32,13,300,T_MUTED,s->no_dest?"No profile":s->mono?mp:cp);
+    }else label_right(d,692,32,13,300,T_MUTED,applied);
     shelf_box(d,28,46,664,1,0,T_LINE);
     for(int r=0;r<l->n;r++){tops[r]=acc;acc+=lib_height(l->row[r]);}
     int sc=s->lib_scroll?*s->lib_scroll:0;
@@ -285,9 +285,11 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
             st_section(d,L+12,y+19,it==LR_FAVS?"FAVOURITES":it==LR_MONO?"MONOCHROME":"COLOUR");continue;
         }
         if(on){shelf_box(d,L,y+2,R-L,34,5,T_RAISED);shelf_box(d,L,y+2,3,34,1,T_GOLD);}
-        if(it>=0&&it<v->count){
-            st_can(d,L+14,y+7,24,s->mono?0x8e8f88u:shelf_jacket(names[it]));
-            label(d,L+38,y+26,16,R-L-70,T_CREAM,names[it]);
+        if(it>=0){
+            int mono=it>=s->colour_count;
+            const char *name=mono?s->mono_names[it-s->colour_count]:s->colour_names[it];
+            st_can(d,L+14,y+7,24,mono?0x8e8f88u:shelf_jacket(name));
+            label(d,L+38,y+26,16,R-L-70,T_CREAM,name);
             if(it==s->applied_item)st_dot(d,R-16,y+20,4,T_GOLD);
         }else if(it==LR_NEW){
             shelf_box(d,L+18,y+18,12,2,1,T_MUTED);shelf_box(d,L+23,y+13,2,12,1,T_MUTED);
@@ -300,9 +302,10 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
     }
     if(acc>view){int bh=view*view/acc;shelf_box(d,R+10,y0+sc*view/acc,3,bh<12?12:bh,1,T_LINE);}
     int it=l->row[sel];
-    if(it>=0&&it<v->count){
-        st_can(d,X,62,52,s->mono?0x8e8f88u:shelf_jacket(names[it]));
-        label(d,X+50,86,22,282,T_CREAM,names[it]);
+    if(it>=0){
+        int local=v->cursor;
+        st_can(d,X,62,52,s->mono?0x8e8f88u:shelf_jacket(names[local]));
+        label(d,X+50,86,22,282,T_CREAM,names[local]);
         const char *kind=s->mono?(s->is_copy?"Your recipe, monochrome":"Built-in, monochrome"):s->is_copy?"Your recipe":"Built-in";
         label(d,X+50,110,13,230,T_MUTED,kind);
         if(s->starred)st_star(d,X+62+display_advance(13,kind),105,6,T_MUTED);
@@ -311,9 +314,12 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         char where[40];int n=0;
         where[0]=0;
         if(s->message)ln_put(where,40,&n,s->message);
-        else if(s->no_dest&&s->home[0]<0)ln_put(where,40,&n,"OK asks which Colour Profile");
+        else if(s->no_dest&&s->home[s->mono]<0)ln_put(where,40,&n,s->mono?"OK asks which Monochrome Profile":"OK asks which Colour Profile");
         else if(s->no_dest){
-            char h[]="Applies to Colour Profile 1 (home)";h[26]=(char)('1'+s->home[0]);ln_put(where,40,&n,h);
+            char h[]="1 (home)";
+            h[0]+=(char)s->home[s->mono];
+            ln_put(where,40,&n,s->mono?"Applies to Monochrome Profile ":"Applies to Colour Profile ");
+            ln_put(where,40,&n,h);
         }
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,318,12,332,s->message?T_GOLD:T_MUTED,where);
@@ -452,10 +458,11 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
     int alert=s->sheet==SH_DELETE,y=st_sheet(d,s->sheet_n,alert,s->sheet_title?s->sheet_title:"",s->sheet_body);
     for(int i=0;i<s->sheet_n;i++){
         int r=s->sheet_rows[i];
-        const char *l=r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
+        static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
+        const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
                       r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
-               (r==SR_SLOTS?ROW_OPENS:0),l,r>=SR_CP1&&r<=SR_CP3?s->slot_text[r-SR_CP1]:0);
+               (r==SR_SLOTS?ROW_OPENS:0),l,r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:0);
     }
 }
 /* Profile slots (spec 5.5): each profile, what it holds, the one in use (gold dot) and the home of each kind */

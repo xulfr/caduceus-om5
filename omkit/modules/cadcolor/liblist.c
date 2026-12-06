@@ -12,29 +12,20 @@ static int starred(u32 stars, int i)
     return i < 32 && (stars >> i) & 1u;
 }
 
-void lib_build(struct lib_list *l, int count, u32 stars, int mono)
+void lib_build(struct lib_list *l, int colours, u32 colour_stars, int monos, u32 mono_stars)
 {
-    int any = 0, rest = 0;
-
     l->n = 0;
-    if (count > LIB_ROWS - 5)
-        count = LIB_ROWS - 5;
-    for (int i = 0; i < count; i++)
-        if (starred(stars, i))
-            any = 1;
-        else
-            rest = 1;
-    if (any) {
-        lib_put(l, LR_FAVS);
-        for (int i = 0; i < count; i++)
-            if (starred(stars, i))
-                lib_put(l, i);
-    }
-    if (rest) {
-        lib_put(l, mono ? LR_MONO : LR_COLOUR);
-        for (int i = 0; i < count; i++)
-            if (!starred(stars, i))
-                lib_put(l, i);
+    for (int section = 0; section < 3; section++) {
+        int start = l->n;
+        for (int i = 0; i < colours + monos; i++) {
+            int mono = i >= colours;
+            int fav = mono ? starred(mono_stars, i - colours) : starred(colour_stars, i);
+            if (section != (fav ? 0 : mono ? 2 : 1))
+                continue;
+            if (l->n == start)
+                lib_put(l, section == 0 ? LR_FAVS : mono ? LR_MONO : LR_COLOUR);
+            lib_put(l, i);
+        }
     }
     lib_put(l, LR_SEP);
     lib_put(l, LR_NEW);
