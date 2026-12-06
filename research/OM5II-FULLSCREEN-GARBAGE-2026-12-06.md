@@ -128,3 +128,22 @@ noise, the drawing was not stretched, and live view was covered.
 
 They overlap Studio's footer. So the OSD plane is above the kind-7 C3D plane, and `drv_pm_widgets` did not hide these
 widgets. CORE.LOG has been requested: it shows which widgets were found and whether the screen re-showed them.
+
+### CORE.LOG for that test (owner, 2026-12-06; five runs, 09:21–09:25)
+
+- **The substituted start works as designed.** Every INFO logged `kind 7, C3D id 8, EGL surface 720x480 (renderer
+  720x480)`.
+  - LCD: `plane row 720x480 stride 720, out 720x480 at 0,0`.
+  - EVF: `plane row 640x480 stride 720, out 1024x768 at 0,0`. Kind 7's EVF plane reads 640 of the 720 columns,
+    apparently from x 0. The drawing is centred on 720, so the EVF may lose about 80 px on the right; to be confirmed.
+  - Every exit logged `kind tables back (C3D id 0)`, and MENU returned to the stock strip (owner).
+- **Widget hiding has no visible effect.** `+416` and `+456` of window `0x6220b34c` were found visible and hidden, and
+  were never re-shown (`re-hidden 0`). The column and the strip stayed on screen (photo). So they are either other
+  widgets, or an OSD plane above C3D that `set_visible` does not clear.
+- **Widgets left hidden (pre-existing in 0010's logic).** When the screen closed without a strip update, `pm_hidden`
+  was dropped without showing them again. The next open found `+456 visible 0`.
+- **A reboot.** Run `B9FC14EB` ended without a power-off (`did not end with a power-off` at the next start). Its last
+  lines are a normal open (55979, LCD rows) and `full screen over` (58241), with no `widgets shown again` before it. The
+  owner: "the first time on the EVF, pressing MENU for Caduceus rebooted the camera; then it worked, also after a
+  restart". The cause is not in the log, which may have lost its last lines. The suspected sequence is Studio open on
+  the LCD, the eye sensor switching to the EVF, then MENU. It has not been reproduced.
