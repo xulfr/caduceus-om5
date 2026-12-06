@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caduceus Studio: menu and screen mockups (OM-5 Mark II, 720 x 480)</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0a08;color:#e9e2cf;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{display:flex;gap:22px;flex-wrap:wrap;padding:18px;max-width:1240px;margin:auto}
+.cam{flex:none}
+.bezel{background:#1b1a17;border-radius:14px;padding:14px;box-shadow:0 0 0 1px #2d2a24}
+canvas{display:block;width:720px;height:480px;background:#000}
+#where{margin-top:8px;color:#a89f8c;font-size:13px;min-height:2.6em}
+#where b{color:#e2b866;font-weight:600}
+aside{flex:1;min-width:300px;max-width:470px}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#a89f8c;margin:18px 0 6px}
+p{margin:4px 0}
+.small{font-size:12px;color:#a89f8c}
+button{font:inherit;font-size:12.5px;border:1px solid #4a443a;border-radius:4px;background:#191712;color:#e9e2cf;padding:4px 8px;margin:0 4px 4px 0;cursor:pointer}
+button:hover{border-color:#e2b866}
+button[aria-pressed=true]{background:#e2b866;color:#14110d;border-color:#e2b866}
+kbd{display:inline-block;min-width:1.6em;text-align:center;border:1px solid #4a443a;border-bottom-width:2px;border-radius:3px;padding:0 4px;font:12px ui-monospace,monospace;color:#f3eddb;background:#1d1a15}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td{padding:2px 6px 2px 0;vertical-align:top}
+ol{padding-left:18px;margin:4px 0}
+li{margin:2px 0}
+.flows button{display:block;width:100%;text-align:left;margin:0 0 3px}
+#log{font:11.5px ui-monospace,monospace;color:#8f8775;height:5.5em;overflow:auto;white-space:pre-wrap;border-top:1px solid #2d2a24;margin-top:6px;padding-top:4px}
+</style>
+</head>
+<body>
+<main>
+<div class="cam">
+  <div class="bezel"><canvas id="screen" width="720" height="480" tabindex="0" aria-label="Camera screen"></canvas></div>
+  <div id="where"></div>
+  <div id="log" aria-live="polite"></div>
+</div>
+<aside>
+  <h1>Caduceus Studio mockups</h1>
+  <p class="small">The design spike for the OM-5 Mark II full-screen Studio: one 720 x 480 surface, drawn as the CADCOLOR display list
+  can draw it (rectangles, rounded boxes, lines, simple paths and one sans vector font, ASCII only). No photographs, images or blur.
+  Spec: <code>STUDIO-UX-SPEC.md</code>. Click the screen, then use the keys.</p>
+  <h2>Keys</h2>
+  <table>
+    <tr><td><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></td><td>D-pad</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>OK (hold 0.6 s: OK-hold)</td></tr>
+    <tr><td><kbd>Esc</kbd> or <kbd>Backspace</kbd></td><td>MENU</td></tr>
+    <tr><td><kbd>I</kbd></td><td>INFO</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>front dial, one step down / up</td></tr>
+    <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td>rear dial, one step down / up</td></tr>
+    <tr><td><kbd>H</kbd></td><td>shutter half-press: always back to shooting</td></tr>
+    <tr><td><kbd>P</kbd></td><td>from shooting: SCP &rarr; Picture Mode (opens Studio)</td></tr>
+  </table>
+  <h2>Start the camera in</h2>
+  <div id="scenarios"></div>
+  <h2>Walk a flow (plays the keys)</h2>
+  <div class="flows" id="flows"></div>
+  <p class="small">A flow starts from its own scenario and plays real key presses; you can take over at any point.</p>
+</aside>
+</main>
+<script>
+"use strict";
+/* ======================================================================================================
+ * Display-list primitives. Each call is what CADCOLOR's display list can emit: a filled (rounded) box,
+ * a stroked or filled path, or type in the single vector font (one record per glyph, ASCII 32..126).
+ * The record counter mirrors the camera's budget (OMK_DRAW_RECORDS 512).
+ * ====================================================================================================*/
+const T = {             /* colour tokens (STUDIO-UX-SPEC.md, "Tokens") */
+  bg:'#12100c', surface:'#1c1913', raised:'#29241b', line:'#3b352a', cream:'#f3eddb', muted:'#a99f8b',
+  dim:'#6f6757', gold:'#e2b866', goldDeep:'#9a7a43', ink:'#14110d', alert:'#e8876a', good:'#a9c79a'
+};
+const FONT = '"DejaVu Sans","Segoe UI",system-ui,sans-serif';
+const cv = document.getElementById('screen');
+const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+cv.width = 720 * dpr; cv.height = 480 * dpr;
+const g = cv.getContext('2d');
+let records = 0;
+function box(x, y, w, h, r, c) { records++; g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r || 0); g.fill(); }
+function frameBox(x, y, w, h, r, c, fill, t) { t = t || 2; box(x, y, w, h, r, c); box(x + t, y + t, w - 2 * t, h - 2 * t, Math.max(0, r - t), fill); }
+function path(pts, c, w, close, fill) {
+  records++; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  if (close) g.closePath();
+  if (fill) { g.fillStyle = c; g.fill(); } else { g.strokeStyle = c; g.lineWidth = w || 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
+}
+function disc(x, y, r, c) { records++; g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function ring(x, y, r, c, w) { records++; g.strokeStyle = c; g.lineWidth = w || 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
+/* type: cap height in px (the camera's display_type takes the cap height), ASCII only; squeezed horizontally to maxw */
+function type(x, base, cap, c, s, align, maxw, weight) {
+  s = String(s); g.font = `${weight || 600} ${Math.round(cap / 0.73)}px ${FONT}`;
+  for (const ch of s) if (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) > 126) throw new Error('not in the camera font: ' + JSON.stringify(ch) + ' in ' + s);
+  records += s.replace(/ /g, '').length;
+  let w = g.measureText(s).width, sx = 1;
+  if (maxw && w > maxw) { sx = maxw / w; w = maxw; }
+  let ox = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  g.save(); g.translate(ox, base); g.scale(sx, 1); g.fillStyle = c; g.fillText(s, 0, 0); g.restore();
+  return w;
+}
+function measure(cap, s, weight) { g.font = `${weight || 600} ${Math.round(cap / 0.73)}px ${FONT}`; return g.measureText(s).width; }
+/* Drawn signs: the font has no arrows, stars or chevrons */
+function chevron(x, y, c, dir, s) { s = s || 6; const d = dir === 'left' ? -1 : 1; path([[x - d * s / 2, y - s], [x + d * s / 2, y], [x - d * s / 2, y + s]], c, 2.4); }
+function tri(x, y, s, c, dir) {
+  const p = { up: [[x, y - s], [x + s, y + s * .7], [x - s, y + s * .7]], down: [[x, y + s], [x + s, y - s * .7], [x - s, y - s * .7]],
+              left: [[x - s, y], [x + s * .7, y - s], [x + s * .7, y + s]], right: [[x + s, y], [x - s * .7, y - s], [x - s * .7, y + s]] }[dir];
+  path(p, c, 0, true, true);
+}
+function star(x, y, r, c, filled) {
+  const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; p.push([x + rr * Math.cos(a), y + rr * Math.sin(a)]); }
+  path(p, c, 1.8, true, filled);
+}
+function middot(x, y, c) { box(x - 2, y - 2, 4, 4, 2, c); }
+
+/* ======================================================================================================
+ * Recipe model (as CADCOLOR's look_t + EV_* values, recipemix.c's rules; values only illustrative)
+ * ====================================================================================================*/
+const SECTORS = ['Yellow', 'Orange', 'Red-orange', 'Red', 'Magenta', 'Purple', 'Blue', 'Blue-cyan', 'Cyan', 'Teal', 'Green', 'Yellow-green'];
+const SECTOR_HUE = [56, 36, 18, 2, 320, 282, 228, 205, 188, 166, 122, 84];
+const RANGE = { hue: [-7, 7], sat: [-5, 5], light: [-7, 7], mixH: [-7, 7], mixS: [-7, 7], tintC: [0, 11], tintS: [0, 10], bal: [-5, 5],
+  black: [-7, 7], white: [-7, 7], sh: [-7, 7], mid: [-7, 7], hi: [-7, 7], contrast: [-2, 2], sharp: [-5, 2], wbab: [-7, 7], wbgm: [-7, 7] };
+const MONO_RANGE = { filter: [0, 8], level: [0, 3], toning: [0, 4], grain: [0, 3], contrast: [-2, 2], sharp: [-2, 2], shading: [-5, 5], hi: [-7, 7], mid: [-7, 7], sh: [-7, 7] };
+const FILTERS = ['None', 'Yellow', 'Orange', 'Red', 'Green', 'Yellow-Green', 'Magenta', 'Blue', 'Cyan'];
+const FILTER_ORDER = [0, 1, 2, 3, 6, 7, 8, 4, 5];
+const TONINGS = ['None', 'Sepia', 'Blue', 'Purple', 'Green'];
+const GRAINS = ['Off', 'Low', 'Standard', 'High'];
+function neutral() { return { hue: Array(12).fill(0), sat: Array(12).fill(0), light: Array(12).fill(0), mixH: [0, 0, 0], mixS: [0, 0, 0],
+  tintC: [1, 1, 8], tintS: [0, 0, 0], bal: 0, black: 0, white: 0, sh: 0, mid: 0, hi: 0, contrast: 0, sharp: 0, wbab: 0, wbgm: 0 }; }
+function rec(over) { const r = neutral(); for (const k in over) r[k] = Array.isArray(over[k]) ? over[k].slice() : over[k]; return r; }
+function clone(r) { return JSON.parse(JSON.stringify(r)); }
+function clamp(v, [lo, hi]) { return Math.max(lo, Math.min(hi, v)); }
+function roundAway(x) { return x < 0 ? -Math.round(-x) : Math.round(x); }
+function mixValue(a, b, w, range) { return clamp(a + roundAway((b - a) * w / 100), range); }
+function mixRecipe(A, B, w) {
+  const out = neutral();
+  for (const k in RANGE) {
+    if (k === 'tintC' || k === 'tintS') continue;
+    if (Array.isArray(A[k])) out[k] = A[k].map((v, i) => mixValue(v, B[k][i], w, RANGE[k])); else out[k] = mixValue(A[k], B[k], w, RANGE[k]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const ca = A.tintC[i], sa = A.tintS[i], cb = B.tintC[i], sb = B.tintS[i];
+    out.tintS[i] = mixValue(sa, sb, w, RANGE.tintS);
+    if (sa && sb) { let d = ((cb - ca) % 12 + 12) % 12; if (d > 6) d -= 12; out.tintC[i] = ((ca + roundAway(d * w / 100)) % 12 + 12) % 12; }
+    else out.tintC[i] = sa ? ca : sb ? cb : ca;
+  }
+  return out;
+}
+function addDelta(base, delta) { const r = clone(base); for (const k in RANGE) { if (k === 'tintC') { r[k] = r[k].map((v, i) => ((v + delta[k][i]) % 12 + 12) % 12); continue; }
+  if (Array.isArray(r[k])) r[k] = r[k].map((v, i) => clamp(v + delta[k][i], RANGE[k])); else r[k] = clamp(r[k] + delta[k], RANGE[k]); } return r; }
+function zeroDelta() { const d = neutral(); d.tintC = [0, 0, 0]; return d; }
+function monoNeutral() { return { filter: 0, level: 2, toning: 0, grain: 0, contrast: 0, sharp: 0, shading: 0, hi: 0, mid: 0, sh: 0 }; }
+function mrec(o) { return Object.assign(monoNeutral(), o); }
+function changedSectors(r) { let n = 0; for (let i = 0; i < 12; i++) if (r.hue[i] || r.sat[i] || r.light[i]) n++; return n; }
+function signed(v) { return v > 0 ? '+' + v : String(v); }
+function curveShape(r) { const t = [r.black, r.sh, r.mid, r.hi, r.white, r.contrast]; if (t.every(v => !v)) return 'Straight';
+  if (r.contrast > 0 || (r.sh < 0 && r.hi > 0)) return 'S-curve'; if (r.contrast < 0 || (r.sh > 0 && r.hi < 0)) return 'Soft'; if (r.black > 0) return 'Faded'; return 'Custom'; }
+function summary(r) {
+  const parts = []; const n = changedSectors(r); if (n) parts.push(n + ' colours');
+  if (r.tintS.some(v => v)) parts.push('Split tone'); if (r.wbab || r.wbgm) parts.push('WB ' + (r.wbab ? 'A' + signed(r.wbab) : '') + (r.wbgm ? ' G' + signed(r.wbgm) : ''));
+  const c = curveShape(r); if (c !== 'Straight') parts.push(c); if (r.mixS.some(v => v)) parts.push('Colour mix'); if (r.sharp) parts.push('Sharp ' + signed(r.sharp));
+  return parts.length ? parts : ['Neutral'];
+}
+function monoSummary(m) { const p = []; if (m.filter) p.push(FILTERS[m.filter] + ' filter'); if (m.toning) p.push(TONINGS[m.toning]); if (m.grain) p.push('Grain ' + GRAINS[m.grain]);
+  if (m.shading) p.push('Vignette ' + signed(m.shading)); if (m.contrast) p.push('Contrast ' + signed(m.contrast)); return p.length ? p : ['Plain mono']; }
+
+/* sRGB of a sector after the recipe's shifts: a diagram, not a rendering of the camera's pipeline */
+function hsl(h, s, l) { return `hsl(${Math.round((h % 360 + 360) % 360)} ${Math.round(clamp(s, [0, 100]))}% ${Math.round(clamp(l, [0, 100]))}%)`; }
+function sectorColour(r, i, applied) { if (!applied) return hsl(SECTOR_HUE[i], 62, 52); return hsl(SECTOR_HUE[i] + r.hue[i] * 4, 62 + r.sat[i] * 7, 52 + r.light[i] * 3); }
+function tintColour(c, s) { return hsl(SECTOR_HUE[c], 70, 50); }
+/* The schematic curve: x 0..1 -> y 0..1 from black, shadows, midtones, highlights, white, contrast */
+function curveY(r, x, mono) {
+  const pts = [[0, (mono ? 0 : r.black) * .02], [.25, .25 + r.sh * .022], [.5, .5 + r.mid * .022], [.75, .75 + r.hi * .022], [1, 1 + (mono ? 0 : r.white) * .02]];
+  let i = Math.min(3, Math.floor(x * 4)); const t = (x - pts[i][0]) / .25;
+  const y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * (t * t * (3 - 2 * t));
+  return clamp(y - r.contrast * .045 * Math.sin(2 * Math.PI * x), [0, 1]);
+}
+
+/* ======================================================================================================
+ * The card and the camera (one scenario's starting state)
+ * ====================================================================================================*/
+const JACKETS = ['#b8752f', '#3e6f8e', '#b33b2e', '#5e8a3a', '#8c4b8c', '#c9a43a', '#4b7d7a', '#9a5a3c'];
+function builtins() {
+  return [
+    { name: 'Portra 400', kind: 'built', jacket: '#c08033', rec: rec({ hue: [0, 1, 1, 0, 0, 0, -1, 0, 0, 0, -1, 0], sat: [-1, 0, 0, -1, -1, 0, -1, 0, -1, 0, -2, -1], light: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], sh: 1, hi: -1, contrast: -1, wbab: 1 }) },
+    { name: 'Harbour Night', kind: 'built', jacket: '#2f5f7c', rec: rec({ hue: [0, 0, 0, 0, 0, 0, 1, 2, 1, 1, 0, 0], sat: [0, 1, 0, 0, 0, 0, 1, 1, 1, 0, -1, 0], tintC: [8, 1, 1], tintS: [4, 0, 3], sh: -1, hi: 1, contrast: 1, wbab: -2 }) },
+    { name: 'Ektar 100', kind: 'built', jacket: '#b3352a', rec: rec({ sat: [1, 2, 2, 2, 1, 0, 1, 1, 1, 1, 1, 1], contrast: 1, hi: 1 }) },
+    { name: 'Velvia 50', kind: 'built', jacket: '#4d7d33', rec: rec({ sat: [2, 2, 3, 3, 2, 2, 3, 2, 2, 2, 3, 2], contrast: 2, sh: -2, black: -1 }) },
+    { name: 'Cine 800T', kind: 'built', jacket: '#7b4a86', rec: rec({ hue: [0, 0, -1, -1, 0, 0, 0, 0, 1, 1, 0, 0], wbab: -4, wbgm: 1, tintC: [7, 1, 1], tintS: [3, 0, 0], black: 2, contrast: -1 }) },
+    { name: 'Gold 200', kind: 'built', jacket: '#d1a33a', rec: rec({ hue: [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0], light: [1, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1], wbab: 2, tintC: [1, 1, 0], tintS: [2, 0, 3] }) },
+  ];
+}
+function copies() {
+  return [
+    { name: 'Study 04', kind: 'saved', jacket: '#9a5a3c', rec: rec({ hue: [0, 2, 1, 0, 0, 0, 0, 0, 0, 0, -1, 0], sat: [0, 1, 0, -1, 0, 0, 0, 0, 0, 0, -1, 0], light: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tintC: [8, 1, 1], tintS: [2, 0, 4], sh: 2, mid: 0, hi: -1, black: 1, contrast: 1, sharp: -1, wbab: 2, wbgm: -1 }) },
+    { name: 'Harbour Warm', kind: 'saved', jacket: '#4b7d7a', rec: rec({ hue: [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0], tintC: [8, 1, 0], tintS: [3, 0, 4], wbab: 1, contrast: 1 }) },
+    { name: 'Mix 01', kind: 'saved', jacket: '#8c4b8c', rec: rec({ sat: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1], contrast: 1, sh: -1 }) },
+  ];
+}
+function monoLib() {
+  return [
+    { name: 'Neutral', kind: 'built', m: mrec({}) }, { name: 'Red Filter', kind: 'built', m: mrec({ filter: 3, contrast: 1 }) },
+    { name: 'Yellow Sky', kind: 'built', m: mrec({ filter: 1, level: 1 }) }, { name: 'Sepia Print', kind: 'built', m: mrec({ toning: 1, contrast: -1, shading: -1, sh: 1 }) },
+    { name: 'Grain Std', kind: 'built', m: mrec({ grain: 2, contrast: 1 }) }, { name: 'Hard Mono', kind: 'built', m: mrec({ filter: 2, level: 3, grain: 1, contrast: 2, sharp: 1, shading: -2, hi: 2, sh: -2 }) },
+    { name: 'Mono 01', kind: 'saved', m: mrec({ filter: 3, level: 2, toning: 1, grain: 2, shading: -2, sh: -1 }) },
+  ];
+}
+const SCENARIOS = {
+  cp2: { label: 'Colour Profile 2', mode: { kind: 'cp', n: 2 } },
+  natural: { label: 'Natural', mode: { kind: 'natural' } },
+  mono1: { label: 'Monochrome 1', mode: { kind: 'mono', n: 1 } },
+  full: { label: 'CP 2, library full (8 of 8)', mode: { kind: 'cp', n: 2 }, full: true },
+  readonly: { label: 'CP 2, card library read only', mode: { kind: 'cp', n: 2 }, readonly: true },
+  empty: { label: 'CP 1, no looks on the card', mode: { kind: 'cp', n: 1 }, empty: true },
+  failing: { label: 'CP 2, the next apply fails', mode: { kind: 'cp', n: 2 }, failApply: true },
+};
+const COPY_MAX = 8;
+let S;
+function reset(id) {
+  const sc = SCENARIOS[id];
+  const lib = sc.empty ? [] : builtins().concat(copies());
+  if (sc.full) { let n = 5; while (lib.filter(e => e.kind === 'saved').length < COPY_MAX) lib.push({ name: 'Study ' + String(n++).padStart(2, '0'), kind: 'saved', jacket: JACKETS[n % 8], rec: rec({ sat: Array(12).fill(n % 3 - 1), contrast: n % 2 }) }); }
+  const mono = monoLib();
+  clearTimeout(toast.h); clearTimeout(playing);
+  S = { scenario: id, sc, lib, mono, favs: new Set([lib[0], lib[6]].filter(Boolean)), monoFavs: new Set([mono[1]]),
+    mode: clone(sc.mode), scene: 'shooting', tab: 'looks', stack: [], cursor: {}, toast: null, draft: null, resume: null,
+    readonly: !!sc.readonly, failApply: !!sc.failApply, forDest: null, stockAt: 0,
+    profiles: { colour: [{ e: lib[0] || null }, { e: lib[6] || null }, { e: null }], mono: [{ e: mono[1] }, { e: null }, { e: mono[6] }] } };
+  if (sc.empty) S.profiles.colour = [{ e: null }, { e: null }, { e: null }];
+  log('scenario: ' + sc.label + ' (shooting). P opens Studio.');
+  render();
+}
+
+/* ---------------------------------------------------------------- helpers on the state */
+function dest() { return S.forDest || S.mode; }
+function destKind() { const d = dest(); return d.kind === 'mono' ? 'mono' : 'colour'; }
+function destName(d, long) { d = d || dest(); if (d.kind === 'cp') return (long ? 'Colour Profile ' : 'Colour ') + d.n; if (d.kind === 'mono') return (long ? 'Monochrome ' : 'Mono ') + d.n; return 'Natural'; }
+function library(kind) { return (kind || destKind()) === 'mono' ? S.mono : S.lib; }
+function favs(kind) { return (kind || destKind()) === 'mono' ? S.monoFavs : S.favs; }
+function savedCount(kind) { return library(kind).filter(e => e.kind === 'saved').length; }
+function slotOf(d) { return d.kind === 'cp' ? S.profiles.colour[d.n - 1] : d.kind === 'mono' ? S.profiles.mono[d.n - 1] : null; }
+function appliedEntry(d) { const s = slotOf(d || dest()); return s ? s.e : null; }
+function looksItems() { const l = library(); return l.concat([{ name: 'New recipe', kind: 'new' }]); }
+function topScreen() { return S.stack[S.stack.length - 1] || null; }
+function push(scr) { S.stack.push(scr); }
+function pop() { S.stack.pop(); }
+function toast(t, ms, then) { S.toast = t; render(); clearTimeout(toast.h); toast.h = setTimeout(() => { S.toast = null; if (then) then(); render(); }, ms || 1300); }
+function logline(s) { const el = document.getElementById('log'); el.textContent += s + '\n'; el.scrollTop = 1e9; }
+function log(s) { logline(s); }
+
+/* ---------------------------------------------------------------- drafts (Recipe tab) */
+function draftFrom(entry, kind) {
+  kind = kind || destKind();
+  if (kind === 'mono') return { kind, src: entry && entry.kind === 'saved' ? entry : null, from: entry, baseLabel: entry ? entry.name : 'Neutral', m: clone(entry ? entry.m : monoNeutral()), dirty: false, name: entry ? entry.name : null, row: 0 };
+  const base = entry ? clone(entry.rec) : neutral();
+  return { kind, src: entry && entry.kind === 'saved' ? entry : null, from: entry, baseLabel: entry ? (entry.kind === 'saved' ? 'Saved settings' : entry.name) : 'Neutral',
+           base, B: null, share: 30, delta: zeroDelta(), dirty: false, name: entry ? entry.name : null, row: 0 };
+}
+function value(d) { return d.kind === 'mono' ? d.m : addDelta(d.B ? mixRecipe(d.base, d.B.rec, d.share) : d.base, d.delta); }
+function setField(d, k, i, v) { /* the shown value becomes v: the change goes into the draft's own adjustments */
+  const cur = value(d); const now = i == null ? cur[k] : cur[k][i];
+  if (k === 'tintC') { v = ((v % 12) + 12) % 12; const dd = v - now; d.delta[k][i] += dd; }
+  else { v = clamp(v, RANGE[k]); if (i == null) d.delta[k] += v - now; else d.delta[k][i] += v - now; }
+  d.dirty = true;
+}
+function draftMode(d) { if (!d.src && !d.from) return 'new'; if (d.src) return d.dirty ? 'edit' : 'saved'; return d.dirty ? 'new' : 'built'; }
+function ensureDraft() { const items = looksItems(); const at = items[S.cursor.looks || 0];
+  if (S.draft && S.draft.dirty) return; S.draft = at && at.kind !== 'new' ? draftFrom(at) : draftFrom(null); if (!at || at.kind === 'new') S.draft.dirty = false; }
+
+/* ======================================================================================================
+ * Rendering
+ * ====================================================================================================*/
+function render() {
+  records = 0;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.textBaseline = 'alphabetic';
+  if (S.scene === 'shooting') drawShooting(); else if (S.scene === 'stock') drawStock(); else drawStudio();
+  const where = document.getElementById('where');
+  const name = S.scene !== 'studio' ? (S.scene === 'stock' ? 'Camera: stock Picture Mode screen' : 'Camera: shooting') : screenName();
+  where.innerHTML = `<b>${name}</b> &middot; display list ${records} records of 512` + (records > 480 ? ' <b style="color:#e8876a">over the 480 target</b>' : '') +
+    `<br>${S.scene === 'studio' ? 'Mode: ' + modeWord() + ' &middot; destination ' + destName(null, true) : 'Picture mode: ' + destName(S.mode, true)}`;
+  cv.dataset.screen = S.scene === 'studio' ? (topScreen() ? topScreen().t : S.tab) : S.scene;
+  cv.dataset.records = records;
+}
+function modeWord() { if (S.tab === 'looks' && !topScreen()) return 'Choose'; if (S.tab === 'profiles' && !topScreen()) return 'Profiles'; if (topScreen() && ['dest', 'pickLook'].includes(topScreen().t) && topScreen().purpose === 'apply') return 'Choose'; return 'Create / edit'; }
+function screenName() { const t = topScreen(); if (!t) return { looks: 'Looks (choose)', recipe: 'Recipe (create / edit)', profiles: 'Profiles' }[S.tab]; return SCREEN_TITLES[t.t] || t.t; }
+const SCREEN_TITLES = { dest: 'Apply to (sheet)', pick: 'Look picker', blend: 'Blend', hue: 'Colour by hue', mixrgb: 'Colour mix', tints: 'Split tone', wb: 'White balance',
+  curve: 'Tone curve', name: 'Name', sheet: 'Sheet' };
+
+function header(dimTabs) {
+  box(0, 0, 720, 480, 0, T.bg);
+  type(28, 34, 12, T.gold, 'CADUCEUS', 'left', 0, 700);
+  const tabs = [['looks', 'Looks'], ['recipe', 'Recipe'], ['profiles', 'Profiles']];
+  let x = 168;
+  for (const [id, label] of tabs) {
+    const on = S.tab === id, w = measure(16, label);
+    type(x, 35, 16, on ? (dimTabs ? T.muted : T.cream) : T.dim, label);
+    if (on) box(x, 44, w, 3, 1, dimTabs ? T.goldDeep : T.gold);
+    if (id === 'recipe' && S.draft && S.draft.dirty) disc(x + w + 7, 22, 3.5, T.gold);
+    x += w + 30;
+  }
+  if (!dimTabs) keycap(x - 6, 29, 'INFO', true);
+  const chip = (S.forDest ? 'FOR ' : '') + destName().toUpperCase();
+  const cw = measure(12, chip) + 22;
+  frameBox(692 - cw, 14, cw, 28, 5, S.forDest ? T.gold : T.line, T.bg, 1.5);
+  type(692 - cw / 2, 33, 12, S.forDest ? T.gold : T.cream, chip, 'center');
+  box(28, 52, 664, 1, 0, T.line);
+}
+function statement(s, colour) { type(28, 80, 13, colour || T.muted, s, 'left', 664, 500); }
+function crumb(parts) { /* "< Study 04 / Colour by hue": where a sub-screen sits */
+  chevron(32, 75, T.muted, 'left', 5); let x = 44;
+  parts.forEach((p, i) => { const last = i === parts.length - 1; x += type(x, 80, 13, last ? T.cream : T.muted, p, 'left', 0, last ? 600 : 500) + 8; if (!last) { type(x, 80, 13, T.dim, '/'); x += 16; } });
+}
+function keycap(x, base, key, small) {
+  const glyphs = { UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right' };
+  if (key === 'LR' || key === 'UD') { const w = 40; box(x, base - 15, w, 20, 4, T.line); if (key === 'LR') { tri(x + 12, base - 5, 5, T.cream, 'left'); tri(x + 28, base - 5, 5, T.cream, 'right'); } else { tri(x + 12, base - 5, 5, T.cream, 'up'); tri(x + 28, base - 5, 5, T.cream, 'down'); } return w; }
+  if (glyphs[key]) { box(x, base - 15, 24, 20, 4, T.line); tri(x + 12, base - 5, 5, T.cream, glyphs[key]); return 24; }
+  const cap = small ? 9 : 10, w = measure(cap, key, 700) + 14;
+  box(x, base - 15, w, 20, 4, small ? T.surface : T.line); type(x + w / 2, base - 1, cap, small ? T.muted : T.cream, key, 'center', 0, 700); return w;
+}
+function hints(list) { /* at most three, context specific */
+  if (list.length > 3) throw new Error('more than three hints');
+  let x = 28; for (const [k, label] of list) { x += keycap(x, 462, k) + 8; x += type(x, 461, 13, T.muted, label, 'left', 0, 500) + 26; }
+}
+function footerToast() { if (S.toast) { const w = measure(14, S.toast.text) + 24; frameBox(692 - w, 440, w, 30, 6, S.toast.alert ? T.alert : T.gold, T.surface, 1.5); type(692 - w / 2, 461, 14, S.toast.alert ? T.alert : T.gold, S.toast.text, 'center'); } }
+
+function drawStudio() {
+  const t = topScreen();
+  const sub = t && !['sheet', 'dest'].includes(t.t);
+  header(!!sub);
+  if (!t) { if (S.tab === 'looks') drawLooks(false); else if (S.tab === 'recipe') drawRecipe(false); else drawProfiles(false); }
+  if (t) ({ pick: drawPick, blend: drawBlend, hue: drawHue, mixrgb: drawMixRGB, tints: drawTints, wb: drawWB, curve: drawCurve, name: drawName, sheet: drawSheet, dest: drawDest })[t.t](t);
+  footerToast();
+}
+
+/* ---------------------------------------------------------------- canisters and recipe diagrams */
+function canister(cx, y, s, entry, index, faded) {
+  const w = 96 * s, h = 150 * s, x = cx - w / 2;
+  if (!entry || entry.kind === 'new') {
+    frameBox(x, y + 8 * s, w, h - 8 * s, 10 * s, faded ? T.line : T.goldDeep, T.bg, 2);
+    box(cx - 2.5 * s, y + h / 2 - 22 * s, 5 * s, 44 * s, 2, faded ? T.dim : T.gold); box(cx - 22 * s, y + h / 2 - 2.5 * s, 44 * s, 5 * s, 2, faded ? T.dim : T.gold);
+    return;
+  }
+  const mono = !entry.rec, jacket = mono ? '#8e8f88' : entry.jacket;
+  box(x + w - 6 * s, y + 30 * s, 22 * s, h - 60 * s, 4 * s, faded ? '#2a2620' : '#4a4236');      /* the film leader */
+  box(x + 18 * s, y, w - 36 * s, 12 * s, 3 * s, faded ? '#3a362e' : '#77705f');                   /* the spool */
+  box(x, y + 10 * s, w, h - 10 * s, 9 * s, faded ? '#3b382f' : '#d9d2bf');                         /* the can */
+  box(x, y + 18 * s, w, 22 * s, 0, faded ? shade(jacket, .35) : jacket);
+  box(x, y + h - 30 * s, w, 22 * s, 0, faded ? shade(jacket, .35) : jacket);
+  if (s > .8) {
+    type(cx, y + 34 * s, 9 * s, faded ? T.dim : T.cream, entry.kind === 'saved' ? 'SAVED' : mono ? 'MONO' : 'CADUCEUS', 'center', w - 12, 700);
+    const words = entry.name.split(' '); const big = words.length > 1 && /\d/.test(words[words.length - 1]) ? words.pop() : null;
+    type(cx, y + 74 * s, 12 * s, T.ink, words.join(' '), 'center', w - 14, 700);
+    if (big) type(cx, y + 104 * s, 24 * s, T.ink, big, 'center', w - 14, 800);
+    else box(cx - 24 * s, y + 92 * s, 48 * s, 3 * s, 1, jacket);
+  }
+}
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, n >> 8 & 255, n & 255].map(v => Math.round(v * f + 18 * (1 - f))); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
+function swatchStrip(x, y, w, h, r, label) { /* the twelve hue sectors: neutral above, the recipe's below */
+  const sw = w / 12;
+  for (let i = 0; i < 12; i++) { box(x + i * sw, y, sw - 2, h / 2, 0, sectorColour(r, i, false)); box(x + i * sw, y + h / 2, sw - 2, h / 2, 0, sectorColour(r, i, true)); }
+  if (label) { type(x - 8, y + h / 2 - 4, 9, T.dim, 'CAMERA', 'right', 0, 600); type(x - 8, y + h - 3, 9, T.dim, 'RECIPE', 'right', 0, 600); }
+}
+function miniCurve(x, y, w, h, r, mono, colour) {
+  frameBox(x, y, w, h, 4, T.line, T.bg, 1);
+  path([[x + 3, y + h - 3], [x + w - 3, y + 3]], T.line, 1);
+  const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push([x + 3 + t * (w - 6), y + h - 3 - curveY(r, t, mono) * (h - 6)]); }
+  path(pts, colour || T.cream, 2);
+}
+function monoStrip(x, y, w, h, m) { /* a grey ramp through the mono recipe: filter shown as the colour it darkens */
+  const n = 10, sw = w / n, tone = TONINGS[m.toning];
+  const tint = { None: [0, 0], Sepia: [32, 30], Blue: [215, 22], Purple: [280, 18], Green: [120, 16] }[tone];
+  for (let i = 0; i < n; i++) { const t = i / (n - 1); const yv = curveY(m, t, true); box(x + i * sw, y, sw - 1, h, 0, hsl(tint[0], tint[1], 6 + yv * 88)); }
+  if (m.shading) { box(x, y, 4, h, 0, T.bg); box(x + w - 5, y, 4, h, 0, T.bg); }
+}
+
+/* ---------------------------------------------------------------- Looks (choose) */
+function drawLooks(under) {
+  const items = looksItems(), at = clamp(S.cursor.looks || 0, [0, items.length - 1]); S.cursor.looks = at;
+  const entry = items[at], applied = appliedEntry(), kind = destKind();
+  if (!library().length) statement('No looks on the card yet. Create one, or add STUDIO.BIN to OMKIT\\CADCOLOR.', T.muted);
+  else if (S.forDest) statement('Choose a look for ' + destName(null, true) + '. The camera switches to it.', T.gold);
+  else if (S.mode.kind === 'natural') statement('Choose a look. OK asks which Colour Profile it goes on.');
+  else statement('Choose a look for ' + destName(null, true) + '.');
+  /* the carousel: three canisters, the middle one chosen */
+  for (const off of [-2, -1, 1, 2]) { const i = at + off; if (i < 0 || i >= items.length) continue; const far = Math.abs(off) === 2;
+    canister(360 + off * (far ? 125 : 140) + (far ? Math.sign(off) * 70 : 0), far ? 150 : 126, far ? .5 : .72, items[i], i, true); }
+  canister(360, 98, 1.02, entry, at, false);
+  const pos = String(at + 1).padStart(2, '0') + ' / ' + String(items.length).padStart(2, '0');
+  type(28, 112, 12, T.dim, pos, 'left', 0, 600);
+  /* the name, its standing, its ingredients */
+  const nameW = type(360, 296, 26, T.cream, entry.name, 'center', 560, 600);
+  if (entry.kind !== 'new' && favs().has(entry)) star(360 + nameW / 2 + 20, 287, 10, T.gold, true);
+  let tag = entry.kind === 'new' ? 'START FROM NEUTRAL OR ANY LOOK' : entry.kind === 'saved' ? 'YOUR RECIPE' : 'BUILT-IN LOOK';
+  if (entry === applied) tag = 'ON ' + destName().toUpperCase() + ' NOW';
+  else if (S.profiles.colour.concat(S.profiles.mono).some(p => p.gone && p.gone === entry.name)) tag = 'DELETED';
+  type(360, 320, 11, entry === applied ? T.gold : T.muted, tag, 'center', 0, 700);
+  if (entry.kind !== 'new') {
+    if (kind === 'mono') { monoStrip(196, 340, 208, 34, entry.m); miniCurve(420, 336, 70, 42, entry.m, true); type(360, 404, 13, T.muted, monoSummary(entry.m).join('  /  '), 'center', 600, 500); }
+    else { swatchStrip(196, 338, 216, 36, entry.rec, true); miniCurve(426, 336, 70, 42, entry.rec, false); type(360, 404, 13, T.muted, summary(entry.rec).join('  /  '), 'center', 600, 500); }
+  } else type(360, 360, 13, T.muted, kind === 'mono' ? 'A new mono recipe, from Neutral' : 'A new colour recipe, from Neutral', 'center', 0, 500);
+  if (under) return;
+  if (entry.kind === 'new') hints([['OK', 'Create']]);
+  else hints([['OK', S.forDest ? 'Switch and apply' : S.mode.kind === 'natural' ? 'Apply to...' : 'Apply'], ['UP', favs().has(entry) ? 'Unfavourite' : 'Favourite']]);
+}
+
+/* ---------------------------------------------------------------- Recipe (create / edit) */
+function recipeRows() {
+  const d = S.draft, v = value(d), rows = [], ro = S.readonly, mode = draftMode(d), here = S.mode.kind !== 'natural' && !S.forDest;
+  const target = destName();
+  if (d.kind === 'mono') {
+    rows.push({ sec: 'BASE' }, { id: 'base', label: 'Start from', val: d.baseLabel, drill: true });
+    rows.push({ sec: 'MONOCHROME' }, { id: 'filter', label: 'Colour filter', val: FILTERS[v.filter], mv: 'filter' }, { id: 'level', label: 'Filter strength', val: v.filter ? signed(v.level) || '0' : 'No filter', mv: 'level', off: !v.filter },
+      { id: 'toning', label: 'Toning', val: TONINGS[v.toning], mv: 'toning' });
+    rows.push({ sec: 'TONE' }, { id: 'curve', label: 'Tone curve', val: curveShape(Object.assign({ black: 0, white: 0 }, v)), drill: true }, { id: 'sharp', label: 'Sharpness', val: v.sharp ? signed(v.sharp) : '0', mv: 'sharp' });
+    rows.push({ sec: 'EFFECTS' }, { id: 'grain', label: 'Film grain', val: GRAINS[v.grain], mv: 'grain' }, { id: 'shading', label: 'Vignette', val: v.shading ? signed(v.shading) : 'Off', mv: 'shading' },
+      { id: 'halation', label: 'Halation', val: 'Film Look only', disabled: 'halation' }, { id: 'glow', label: 'Glow', val: 'Film Look only', disabled: 'glow' });
+  } else {
+    rows.push({ sec: 'BASE' }, { id: 'base', label: 'Start from', val: d.baseLabel, drill: true }, { id: 'blend', label: 'Blend with', val: d.B ? d.B.name + '  ' + d.share + '%' : 'Off', drill: true });
+    rows.push({ sec: 'COLOUR' }, { id: 'hue', label: 'Colour by hue', val: changedSectors(v) ? changedSectors(v) + ' colours changed' : 'Unchanged', drill: true },
+      { id: 'tints', label: 'Split tone', val: v.tintS.some(x => x) ? ['Shadows', 'Midtones', 'Highlights'].filter((_, i) => v.tintS[i]).join(', ') : 'Off', drill: true },
+      { id: 'mixrgb', label: 'Colour mix', val: v.mixS.some(x => x) || v.mixH.some(x => x) ? 'On' : 'Off', drill: true },
+      { id: 'wb', label: 'White balance shift', val: v.wbab || v.wbgm ? 'A' + signed(v.wbab) + '  G' + signed(v.wbgm) : 'Off', drill: true });
+    rows.push({ sec: 'TONE' }, { id: 'curve', label: 'Tone curve', val: curveShape(v), drill: true }, { id: 'sharp', label: 'Sharpness', val: (v.sharp ? signed(v.sharp) : '0') + (v.sharp < -2 ? '  stills' : ''), cv: 'sharp' });
+    rows.push({ sec: 'EFFECTS' }, { id: 'halation', label: 'Halation', val: 'Film Look only', disabled: 'halation' }, { id: 'glow', label: 'Glow', val: 'Film Look only', disabled: 'glow' },
+      { id: 'grainv', label: 'Grain and vignette', val: 'Mono only', disabled: 'grainv' });
+  }
+  rows.push({ sec: 'RECIPE' });
+  const save = ro ? { disabledText: 'Card read only' } : {};
+  if (mode === 'edit') {
+    rows.push({ id: 'saveApply', label: here ? 'Save and apply to ' + target : 'Save and apply...', action: true, ...save },
+      { id: 'save', label: 'Save changes to ' + d.src.name, action: true, ...save }, { id: 'saveNew', label: 'Save as a new recipe', drill: true, ...save }, { id: 'discard', label: 'Discard changes', action: true });
+  } else if (mode === 'new') {
+    rows.push({ id: 'saveNewApply', label: here ? 'Save and apply to ' + target : 'Save and apply...', drill: true, ...save }, { id: 'saveNew', label: 'Save as a new recipe', drill: true, ...save },
+      { id: 'discard', label: 'Discard', action: true });
+  } else {
+    if (d.from) rows.push({ id: 'apply', label: here ? 'Apply to ' + target : 'Apply...', action: true });
+    rows.push({ id: 'saveNew', label: 'Make a copy', drill: true, ...save });
+    if (mode === 'saved') rows.push({ id: 'rename', label: 'Rename', drill: true, ...save }, { id: 'delete', label: 'Delete', action: true, alert: true, ...save });
+  }
+  return rows;
+}
+function banner(d) {
+  const mode = draftMode(d), name = d.src ? d.src.name : d.from ? d.from.name : 'Neutral';
+  const spec = { edit: ['EDITING', T.gold, T.ink, name + '  -  saves in place'], saved: ['YOUR RECIPE', T.line, T.cream, name + '  -  changes save in place'],
+    built: ['BUILT-IN', T.line, T.cream, name + '  -  changes make a new recipe'], new: ['NEW RECIPE', T.cream, T.ink, (d.from ? 'from ' + name : 'from Neutral') + '  -  not saved yet'] }[mode];
+  const w = measure(10, spec[0], 700) + 16; box(28, 64, w, 22, 4, spec[1]); type(28 + w / 2, 79, 10, spec[2], spec[0], 'center', 0, 700);
+  type(28 + w + 12, 80, 14, T.cream, spec[3], 'left', 640 - w, 600);
+  if (S.readonly) type(692, 80, 11, T.alert, 'READ ONLY', 'right', 0, 700);
+}
+function listView(rows, cur, y0, y1, opts) { /* the drill-in list: label left, value right, chevron for a sub-screen */
+  opts = opts || {}; const RH = 31, SH = 24;
+  const heights = rows.map(r => r.sec ? SH : RH); const tops = []; let acc = 0; heights.forEach(h => { tops.push(acc); acc += h; });
+  let scroll = opts.scroll || 0; const view = y1 - y0;
+  const ci = cur; if (tops[ci] - scroll < 0) scroll = Math.max(0, tops[ci] - (ci > 0 && rows[ci - 1].sec ? SH : 0)); if (tops[ci] + RH - scroll > view) scroll = tops[ci] + RH - view;
+  const x0 = opts.x || 28, x1 = opts.x1 || 692;
+  rows.forEach((r, i) => {
+    const y = y0 + tops[i] - scroll; if (y < y0 - 2 || y + heights[i] > y1 + 2) return;
+    if (r.sec) { type(x0 + 8, y + 18, 10, T.goldDeep, r.sec, 'left', 0, 700); return; }
+    const on = i === cur, off = r.disabled || r.disabledText || r.off;
+    if (on) frameBox(x0, y + 1, x1 - x0, RH - 3, 6, off ? T.muted : T.gold, T.raised, 2);
+    const lc = off ? T.dim : r.alert ? T.alert : T.cream;
+    type(x0 + 14 + (opts.indent || 0), y + 21, 15, lc, r.label, 'left', (x1 - x0) * .55, r.action ? 600 : 500);
+    const vx = x1 - (r.drill ? 28 : 14);
+    const val = r.disabledText || r.val;
+    if (val != null) type(vx, y + 21, 14, off ? T.dim : (r.mv || r.cv) ? T.gold : T.muted, val, 'right', (x1 - x0) * .42, (r.mv || r.cv) ? 600 : 500);
+    if (r.drill) chevron(x1 - 14, y + 15, off ? T.dim : on ? T.gold : T.muted, 'right', 5);
+  });
+  if (acc > view) { const bh = view * view / acc, by = y0 + scroll / acc * view; box(x1 + 8, y0, 2, view, 1, T.surface); box(x1 + 7, by, 4, bh, 2, T.muted); }
+  return scroll;
+}
+function selectable(rows, i, dir) { const n = rows.length; for (let k = 0; k < n; k++) { i = (i + dir + n) % n; if (!rows[i].sec) return i; } return i; }
+function drawRecipe(under) {
+  if (!S.draft) ensureDraft();
+  const d = S.draft, rows = recipeRows();
+  if (d.row == null || rows[d.row] == null || rows[d.row].sec) d.row = selectable(rows, -1, 1);
+  banner(d);
+  d.scroll = listView(rows, d.row, 96, 432, { scroll: d.scroll });
+  if (under) return;
+  const r = rows[d.row];
+  if (r.disabled) hints([['OK', 'Why?']]);
+  else if (r.mv || r.cv) hints(d.dirty ? [['DIAL', 'Change'], ['MENU', 'Save or discard']] : [['DIAL', 'Change']]);
+  else if (d.dirty) hints([['MENU', 'Save or discard']]);
+  else hints([]);
+}
+
+/* ---------------------------------------------------------------- Profiles */
+function profileRows() {
+  const rows = [{ sec: 'COLOUR PROFILES' }];
+  const cur = S.mode;
+  for (let n = 1; n <= 3; n++) { const p = S.profiles.colour[n - 1]; rows.push({ id: 'cp' + n, d: { kind: 'cp', n }, label: 'Colour Profile ' + n, val: p.e ? p.e.name + (p.stale ? '  (older version)' : '') : p.gone ? p.gone + '  (deleted)' : 'Camera settings', drill: true, now: cur.kind === 'cp' && cur.n === n }); }
+  rows.push({ sec: 'MONOCHROME PROFILES' });
+  for (let n = 1; n <= 3; n++) { const p = S.profiles.mono[n - 1]; rows.push({ id: 'mono' + n, d: { kind: 'mono', n }, label: 'Monochrome ' + n, val: p.e ? p.e.name + (p.stale ? '  (older version)' : '') : p.gone ? p.gone + '  (deleted)' : 'Camera settings', drill: true, now: cur.kind === 'mono' && cur.n === n }); }
+  rows.push({ sec: 'OTHER PICTURE MODES' }, { id: 'stock', label: 'Natural, Vivid, ART...', val: cur.kind === 'natural' ? 'Natural now' : "Camera's screen", drill: true, now: cur.kind === 'natural' });
+  return rows;
+}
+function drawProfiles(under) {
+  statement('What each picture mode holds. The gold mark is the one the camera uses now.');
+  const rows = profileRows(); let c = S.cursor.profiles; if (c == null || !rows[c] || rows[c].sec) c = S.cursor.profiles = selectable(rows, -1, 1);
+  listView(rows, c, 96, 432, { x: 28, indent: 12 });
+  let y = 96; rows.forEach(r => { const h = r.sec ? 24 : 31; if (r.now) disc(45, y + 15, 4, T.gold); y += h; });
+  if (under) return;
+  hints([]);
+}
+
+/* ---------------------------------------------------------------- sheets */
+function sheet(title, body, rows, cur, opts) {
+  opts = opts || {}; const w = opts.w || 470, bodyH = body.length * 21, h = 70 + bodyH + rows.length * 36 + 18, x = 360 - w / 2, y = Math.max(70, 250 - h / 2);
+  frameBox(x, y, w, h, 10, opts.alert ? T.alert : T.goldDeep, T.surface, 1.5);
+  type(x + 24, y + 38, 19, opts.alert ? T.alert : T.cream, title, 'left', w - 48, 600);
+  body.forEach((b, i) => type(x + 24, y + 66 + i * 21, 13, T.muted, b, 'left', w - 48, 500));
+  rows.forEach((r, i) => { const ry = y + 60 + bodyH + i * 36 + 6, on = i === cur;
+    if (on) frameBox(x + 14, ry, w - 28, 32, 6, r.off ? T.muted : T.gold, T.raised, 2);
+    type(x + 28, ry + 22, 15, r.off ? T.dim : r.alert ? T.alert : T.cream, r.label, 'left', w * .6, 600);
+    if (r.val) type(x + w - (r.drill ? 46 : 28), ry + 22, 14, T.muted, r.val, 'right', w * .38, 500);
+    if (r.drill) chevron(x + w - 30, ry + 16, on ? T.gold : T.muted, 'right', 5); });
+}
+function sheetRows(t) {
+  const d = S.draft;
+  switch (t.kind) {
+    case 'unsaved': return { title: 'Unsaved changes', body: [(d.src ? d.src.name : 'This new recipe') + ' has changes that are not on the card.'],
+      rows: (d.src ? [{ id: 'saveApply', label: S.mode.kind !== 'natural' && !S.forDest ? 'Save and apply to ' + destName() : 'Save and apply...' }, { id: 'save', label: 'Save changes' }, { id: 'saveNew', label: 'Save as a new recipe', drill: true }]
+                   : [{ id: 'saveNewApply', label: S.mode.kind !== 'natural' && !S.forDest ? 'Save and apply to ' + destName() : 'Save and apply...', drill: true }, { id: 'saveNew', label: 'Save as a new recipe', drill: true }])
+        .concat([{ id: 'discard', label: 'Discard changes', alert: true }, { id: 'keep', label: 'Keep editing' }]).map(r => S.readonly && r.id.startsWith('save') ? Object.assign(r, { off: true, val: 'read only' }) : r) };
+    case 'delete': return { title: 'Delete ' + d.src.name + '?', body: ['It leaves this card\'s library.', ...profilesUsing(d.src).map(p => destName(p, true) + ' keeps its settings.')],
+      rows: [{ id: 'keep', label: 'Keep it' }, { id: 'delete', label: 'Delete', alert: true }], alert: true };
+    case 'effect': { const what = { halation: 'Halation', glow: 'Glow', grainv: 'Grain and vignette' }[t.effect];
+      const body = t.effect === 'grainv' ? ['Grain and vignette are Monochrome Profile settings.', 'Colour Profiles have no path for them yet,', 'so the recipe cannot carry them.']
+        : [what + ' renders only in the Film Look mode today.', 'Colour and Monochrome Profiles need new firmware', 'support first; this row turns on when it lands.'];
+      return { title: what + ': not available here', body, rows: [{ id: 'close', label: 'OK' }] }; }
+    case 'full': return { title: 'Recipe library full', body: [COPY_MAX + ' of ' + COPY_MAX + ' saved recipes. Choose one to overwrite,', 'or keep editing and delete one first.'],
+      rows: [{ id: 'overwrite', label: 'Overwrite a recipe', drill: true }, { id: 'keep', label: 'Keep editing' }] };
+    case 'overwrite': return { title: 'Overwrite ' + t.target.name + '?', body: ['Its name and favourite stay; its settings', 'become this recipe\'s.'], rows: [{ id: 'keep', label: 'Cancel' }, { id: 'do', label: 'Overwrite', alert: true }], alert: true };
+    case 'profile': { const p = slotOf(t.d), cur = S.mode.kind === t.d.kind && S.mode.n === t.d.n, rows = [];
+      rows.push({ id: 'choose', label: 'Choose a look for it', drill: true });
+      if (p.e && p.e.kind === 'saved' && p.stale) rows.push({ id: 'reapply', label: 'Apply ' + p.e.name + ' again', val: 'latest' });
+      if (p.e) rows.push({ id: 'edit', label: 'Edit ' + p.e.name, drill: true });
+      if (cur && t.d.kind === 'cp') rows.push({ id: 'capture', label: 'Capture as a new recipe', drill: true });
+      if (!cur) rows.push({ id: 'switch', label: 'Switch the camera to it' });
+      return { title: destName(t.d, true), body: ['Holds ' + (p.e ? p.e.name + (p.stale ? ', an older version' : '') : p.gone ? p.gone + ', since deleted' : "the camera's own settings") + '.' + (cur ? ' In use now.' : '')], rows }; }
+    case 'stockinfo': return { title: "The camera's Picture Mode screen", body: ['Natural, Vivid, Muted, Portrait, ART and the', "rest stay on the camera's own screen. Studio", 'opens again from SCP > Picture Mode.'], rows: [{ id: 'go', label: "Open the camera's screen" }, { id: 'keep', label: 'Stay in Studio' }] };
+  }
+}
+function drawSheet(t) { const s = sheetRows(t); t.n = s.rows.length; t.cur = clamp(t.cur || 0, [0, s.rows.length - 1]); sheet(s.title, s.body, s.rows, t.cur, { alert: s.alert }); }
+
+/* Apply to: the Colour Profiles and what each holds now */
+function drawDest(t) {
+  const e = t.entry, rows = [1, 2, 3].map(n => { const p = S.profiles.colour[n - 1]; return { label: 'Colour Profile ' + n, val: p.e ? p.e.name : p.gone ? p.gone + ' (deleted)' : 'Camera settings' }; });
+  sheet('Apply ' + e.name + ' to', ['The camera switches to that profile; what it holds', 'now is replaced.'], rows, t.cur || 0);
+  hints([['OK', 'Switch and apply']]);
+}
+
+/* ---------------------------------------------------------------- pickers: start from / blend with / overwrite */
+function pickItems(t) {
+  const kind = S.draft ? S.draft.kind : destKind();
+  if (t.purpose === 'overwrite') return library(kind).filter(e => e.kind === 'saved');
+  const l = library(kind).slice();
+  if (t.purpose === 'base') { const extra = [{ name: 'Neutral', kind: 'neutral', rec: neutral(), m: monoNeutral() }];
+    if (kind === 'colour' && S.mode.kind === 'cp') extra.push({ name: destName(S.mode) + ' now', kind: 'capture', rec: rec({ sat: [0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], contrast: 1, sh: -1 }), sub: "the camera's settings" });
+    return extra.concat(l); }
+  return l;
+}
+function drawPick(t) {
+  const items = pickItems(t), d = S.draft; t.cur = clamp(t.cur || 0, [0, items.length - 1]);
+  const title = { base: 'Start from', blend: 'Blend with', overwrite: 'Overwrite' }[t.purpose];
+  crumb([d && (d.src || d.from) ? (d.src || d.from).name : 'New recipe', title]);
+  const rows = items.map(e => ({ label: e.name, val: e.kind === 'saved' ? 'yours' : e.kind === 'capture' ? 'camera' : e.kind === 'neutral' ? '' : 'built-in' }));
+  listView(rows, t.cur, 96, 432, { x: 28, x1: 330, scroll: t.scroll });
+  items.forEach((e, i) => { });
+  const e = items[t.cur], x = 360;
+  frameBox(x, 96, 332, 336, 10, T.line, T.surface, 1);
+  type(x + 20, 132, 22, T.cream, e.name, 'left', 290);
+  type(x + 20, 154, 11, T.muted, e.kind === 'capture' ? 'READ FROM THE CAMERA NOW' : e.kind === 'saved' ? 'YOUR RECIPE' : e.kind === 'neutral' ? 'EVERYTHING AT ZERO' : 'BUILT-IN LOOK', 'left', 0, 700);
+  if (d && d.kind === 'mono') { monoStrip(x + 20, 176, 292, 40, e.m); miniCurve(x + 20, 232, 130, 100, e.m, true); monoSummary(e.m).forEach((s, i) => type(x + 166, 252 + i * 22, 13, T.muted, s, 'left', 146, 500)); }
+  else { swatchStrip(x + 70, 176, 240, 40, e.rec, true); miniCurve(x + 20, 232, 130, 100, e.rec); summary(e.rec).slice(0, 4).forEach((s, i) => type(x + 166, 252 + i * 22, 13, T.muted, s, 'left', 146, 500)); }
+  if (t.purpose === 'blend') { type(x + 20, 368, 13, T.muted, 'Mixed into ' + (d.src || d.from ? (d.src || d.from).name : 'the recipe') + ' at ' + d.share + '%;', 'left', 292, 500); type(x + 20, 390, 13, T.muted, 'the share is set on the next screen.', 'left', 292, 500); }
+  if (t.purpose === 'base' && d && (d.dirty)) { type(x + 20, 368, 13, T.muted, 'Your adjustments stay on top', 'left', 292, 500); type(x + 20, 390, 13, T.muted, 'of the new base.', 'left', 292, 500); }
+  hints([['OK', t.purpose === 'overwrite' ? 'Overwrite...' : 'Use']]);
+}
+
+/* ---------------------------------------------------------------- blend */
+function drawBlend(t) {
+  const d = S.draft, A = d.base, B = d.B, w = d.share, R = mixRecipe(A, B.rec, w);
+  crumb([(d.src || d.from) ? (d.src || d.from).name : 'New recipe', 'Blend']);
+  const rows = [{ id: 'b', label: 'Look B', val: B.name, drill: true }, { id: 'share', label: "B's share", val: w + '%', cv: 1 }, { id: 'remove', label: 'Remove the blend', action: true }];
+  listView(rows, t.cur || 0, 100, 210, { x: 28, x1: 692 });
+  const L = 150, Wd = 440;
+  type(28, 252, 11, T.muted, 'A', 'left', 0, 700); type(48, 252, 13, T.cream, d.baseLabel, 'left', 96, 600); swatchStrip(L, 236, Wd, 22, A);
+  type(28, 300, 11, T.gold, 'RESULT', 'left', 0, 700); swatchStrip(L, 280, Wd, 30, R);
+  type(28, 348, 11, T.muted, 'B', 'left', 0, 700); type(48, 348, 13, T.cream, B.name, 'left', 96, 600); swatchStrip(L, 332, Wd, 22, B.rec);
+  box(L, 382, Wd, 6, 3, T.line); box(L, 382, Wd * w / 100, 6, 3, T.goldDeep); disc(L + Wd * w / 100, 385, 8, T.gold);
+  type(L, 410, 11, T.muted, '0%  A', 'left', 0, 600); type(L + Wd, 410, 11, T.muted, 'B  100%', 'right', 0, 600);
+  miniCurve(606, 236, 86, 70, R);
+  type(606, 326, 11, T.muted, 'RESULT CURVE', 'left', 86, 600);
+  if ((t.cur || 0) === 1) hints([['DIAL', '1%'], ['LR', '10%']]); else hints([]);
+}
+
+/* ---------------------------------------------------------------- colour by hue */
+function wedge(cx, cy, r0, r1, a0, a1) { const p = []; for (let k = 0; k <= 4; k++) { const a = a0 + (a1 - a0) * k / 4; p.push([cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)]); } for (let k = 4; k >= 0; k--) { const a = a0 + (a1 - a0) * k / 4; p.push([cx + r0 * Math.cos(a), cy + r0 * Math.sin(a)]); } return p; }
+function drawHue(t) {
+  const d = S.draft, v = value(d), i = t.sector || 0, prop = t.prop || 0;
+  crumb([(d.src || d.from) ? (d.src || d.from).name : 'New recipe', 'Colour by hue']);
+  const cx = 196, cy = 262, step = Math.PI * 2 / 12;
+  for (let k = 0; k < 12; k++) { const a0 = -Math.PI / 2 + (k - .5) * step + .02, a1 = a0 + step - .04;
+    path(wedge(cx, cy, 126, 150, a0, a1), sectorColour(v, k, false), 0, true, true);
+    path(wedge(cx, cy, 58, 122, a0, a1), sectorColour(v, k, true), 0, true, true); }
+  /* the chosen property's twelve values as a ring of dots, zero on the middle circle */
+  ring(cx, cy, 90, T.line, 1);
+  const key = ['hue', 'sat', 'light'][prop], lim = RANGE[key][1];
+  const pts = []; for (let k = 0; k < 12; k++) { const a = -Math.PI / 2 + k * step, rr = 90 + v[key][k] / lim * 30; pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); }
+  path(pts, T.cream, 2, true);
+  const a = -Math.PI / 2 + i * step; path(wedge(cx, cy, 56, 152, a - step / 2, a + step / 2), T.gold, 3, true);
+  disc(cx, cy, 44, T.bg); type(cx, cy + 6, 13, T.cream, SECTORS[i], 'center', 80, 600);
+  /* the chosen colour's three settings */
+  const x = 390; type(x, 124, 24, T.cream, SECTORS[i], 'left', 300);
+  const props = [['Hue', 'hue'], ['Saturation', 'sat'], ['Lightness', 'light']];
+  props.forEach(([lab, k], j) => { const y = 146 + j * 50, on = j === prop;
+    if (on) frameBox(x - 10, y, 312, 44, 6, T.gold, T.raised, 2);
+    type(x + 4, y + 28, 15, T.cream, lab, 'left', 0, 500); const val = v[k][i]; type(x + 290, y + 28, 16, T.gold, val ? signed(val) : '0', 'right', 0, 700);
+    const sx = x + 120, sw = 120, lim2 = RANGE[k][1]; box(sx, y + 21, sw, 3, 1, T.line); box(sx + sw / 2 - 1, y + 16, 2, 13, 1, T.dim); disc(sx + sw / 2 + val / lim2 * sw / 2, y + 22.5, 5, on ? T.gold : T.muted); });
+  type(x, 326, 11, T.muted, 'CAMERA', 'left', 0, 700); type(x + 160, 326, 11, T.muted, 'RECIPE', 'left', 0, 700);
+  box(x, 334, 148, 64, 6, sectorColour(v, i, false)); box(x + 160, 334, 148, 64, 6, sectorColour(v, i, true));
+  hints([['LR', 'Colour'], ['UD', 'Setting'], ['INFO', 'Reset']]);
+}
+/* ---------------------------------------------------------------- colour mix (RGB) */
+function drawMixRGB(t) {
+  const d = S.draft, v = value(d), c = t.cur || 0;
+  crumb([(d.src || d.from) ? (d.src || d.from).name : 'New recipe', 'Colour mix']);
+  type(300, 118, 10, T.goldDeep, 'FRONT DIAL', 'center', 0, 700); type(300, 134, 13, T.muted, 'Hue', 'center', 0, 500);
+  type(470, 118, 10, T.goldDeep, 'REAR DIAL', 'center', 0, 700); type(470, 134, 13, T.muted, 'Strength', 'center', 0, 500);
+  const base = [[0, 80], [120, 60], [225, 70]];
+  ['Red', 'Green', 'Blue'].forEach((n, j) => { const y = 150 + j * 70, on = j === c;
+    if (on) frameBox(28, y, 664, 58, 8, T.gold, T.raised, 2);
+    box(48, y + 15, 28, 28, 5, hsl(base[j][0], base[j][1], 48)); type(92, y + 36, 17, T.cream, n, 'left', 0, 600);
+    type(300, y + 37, 18, T.gold, v.mixH[j] ? signed(v.mixH[j]) : '0', 'center', 0, 700); type(470, y + 37, 18, T.gold, v.mixS[j] ? signed(v.mixS[j]) : '0', 'center', 0, 700);
+    box(580, y + 15, 40, 28, 5, hsl(base[j][0], base[j][1], 48)); chevron(632, y + 29, T.dim, 'right', 4); box(644, y + 15, 40, 28, 5, hsl(base[j][0] + v.mixH[j] * 6, base[j][1] + v.mixS[j] * 4, 48)); });
+  type(28, 386, 13, T.muted, "Moves each primary's hue and how strongly it mixes into its neighbours.", 'left', 664, 500);
+  hints([['UD', 'Channel'], ['INFO', 'Reset']]);
+}
+/* ---------------------------------------------------------------- split tone */
+function drawTints(t) {
+  const d = S.draft, v = value(d), c = t.cur || 0;
+  crumb([(d.src || d.from) ? (d.src || d.from).name : 'New recipe', 'Split tone']);
+  const n = 24, x0 = 28, w = 664 / n;   /* the tonal ramp, tinted where the bands reach */
+  for (let k = 0; k < n; k++) { const tt = k / (n - 1); const band = tt < .34 ? 0 : tt < .67 ? 1 : 2; const s = v.tintS[band] * (1 + (band === 0 ? -v.bal : band === 2 ? v.bal : 0) * .1);
+    box(x0 + k * w, 96, w + .5, 40, 0, hsl(SECTOR_HUE[v.tintC[band]], Math.max(0, s) * 6, 6 + tt * 88)); }
+  ['SHADOWS', 'MIDTONES', 'HIGHLIGHTS'].forEach((s, j) => type(28 + 111 + j * 221, 152, 9, T.dim, s, 'center', 0, 700));
+  type(330, 178, 10, T.goldDeep, 'FRONT DIAL: COLOUR', 'center', 0, 700); type(560, 178, 10, T.goldDeep, 'REAR DIAL: STRENGTH', 'center', 0, 700);
+  const rows = ['Shadows', 'Midtones', 'Highlights', 'Balance'];
+  rows.forEach((r, j) => { const y = 188 + j * 52, on = j === c;
+    if (on) frameBox(28, y, 664, 44, 6, T.gold, T.raised, 2);
+    type(46, y + 29, 16, T.cream, r, 'left', 0, 500);
+    if (j < 3) { box(272, y + 11, 22, 22, 4, v.tintS[j] ? tintColour(v.tintC[j]) : T.line); type(304, y + 29, 15, v.tintS[j] ? T.gold : T.dim, SECTORS[v.tintC[j]], 'left', 150, 600);
+      type(560, y + 29, 17, T.gold, v.tintS[j] ? String(v.tintS[j]) : 'Off', 'center', 0, 700); }
+    else { type(440, y + 29, 17, T.gold, v.bal ? signed(v.bal) : '0', 'center', 0, 700); type(500, y + 29, 12, T.muted, 'toward ' + (v.bal >= 0 ? 'highlights' : 'shadows'), 'left', 0, 500); } });
+  hints([['UD', 'Band'], ['INFO', 'Reset']]);
+}
+/* ---------------------------------------------------------------- white balance shift */
+function drawWB(t) {
+  const d = S.draft, v = value(d);
+  crumb([(d.src || d.from) ? (d.src || d.from).name : 'New recipe', 'White balance shift']);
+  const x = 60, y = 116, s = 292, c = s / 15;
+  box(x, y, s, s, 8, T.surface);
+  for (let k = 0; k <= 14; k++) { box(x + k * c + c / 2 - .5, y + 6, 1, s - 12, 0, k === 7 ? T.muted : T.line); box(x + 6, y + k * c + c / 2 - .5, s - 12, 1, 0, k === 7 ? T.muted : T.line); }
+  type(x - 10, y + s / 2 + 5, 13, hsl(215, 60, 60), 'B', 'right', 0, 700); type(x + s + 10, y + s / 2 + 5, 13, hsl(36, 70, 58), 'A', 'left', 0, 700);
+  type(x + s / 2, y - 6, 13, hsl(120, 45, 55), 'G', 'center', 0, 700); type(x + s / 2, y + s + 18, 13, hsl(310, 45, 62), 'M', 'center', 0, 700);
+  const px = x + (v.wbab + 7) * c + c / 2, py = y + (7 - v.wbgm) * c + c / 2; ring(px, py, 10, T.gold, 3); disc(px, py, 4, T.gold);
+  const r = 420; type(r, 150, 10, T.goldDeep, 'FRONT DIAL', 'left', 0, 700); type(r, 178, 16, T.cream, 'Amber - blue', 'left', 0, 500); type(692, 178, 18, T.gold, v.wbab ? 'A' + signed(v.wbab) : '0', 'right', 0, 700);
+  type(r, 230, 10, T.goldDeep, 'REAR DIAL', 'left', 0, 700); type(r, 258, 16, T.cream, 'Green - magenta', 'left', 0, 500); type(692, 258, 18, T.gold, v.wbgm ? 'G' + signed(v.wbgm) : '0', 'right', 0, 700);
+  type(r, 316, 13, T.muted, 'On top of the camera\'s white', 'left', 272, 500); type(r, 337, 13, T.muted, 'balance, whichever mode is set.', 'left', 272, 500);
+  hints([['INFO', 'No shift']]);
+}
+/* ---------------------------------------------------------------- tone curve */
+function curveControls(mono) { return mono ? [['sh', 'Shadows', .25], ['mid', 'Midtones', .5], ['hi', 'Highlights', .75], ['contrast', 'Contrast']] : [['black', 'Black point', 0], ['sh', 'Shadows', .25], ['mid', 'Midtones', .5], ['hi', 'Highlights', .75], ['white', 'White point', 1], ['contrast', 'Contrast']]; }
+function drawCurve(t) {
+  const d = S.draft, mono = d.kind === 'mono', v = value(d), ctl = curveControls(mono), c = clamp(t.cur || 0, [0, ctl.length - 1]); t.cur = c;
+  const v2 = mono ? Object.assign({ black: 0, white: 0 }, v) : v;
+  crumb([(d.src || d.from) ? (d.src || d.from).name : 'New recipe', 'Tone curve']);
+  const x = 52, y = 98, s = 268;
+  box(x, y, s, s, 6, T.surface);
+  for (let k = 1; k < 4; k++) { box(x + k * s / 4, y, 1, s, 0, T.line); box(x, y + k * s / 4, s, 1, 0, T.line); }
+  path([[x, y + s], [x + s, y]], T.dim, 1);
+  const pts = []; for (let k = 0; k <= 40; k++) { const tt = k / 40; pts.push([x + tt * s, y + s - curveY(v2, tt, mono) * s]); }
+  path(pts, T.cream, 2.5);
+  for (let k = 0; k < 16; k++) box(x + k * s / 16, y + s + 8, s / 16 + .5, 10, 0, hsl(0, 0, 4 + k * 6));
+  ctl.forEach(([k, label, at], j) => { if (at == null) return; const px = x + at * s, py = y + s - curveY(v2, at, mono) * s;
+    if (j === c) { ring(px, py, 11, T.gold, 3); disc(px, py, 5, T.gold); } else { disc(px, py, 6, T.cream); disc(px, py, 3.5, T.surface); } });
+  /* contrast: the curve's slope, its own stop after the points */
+  const cy = y + s + 46; type(x, cy + 5, 12, c === ctl.length - 1 ? T.gold : T.muted, 'CONTRAST', 'left', 0, 700);
+  const sx = x + 104, sw = 164; box(sx, cy, sw, 3, 1, T.line); for (let k = -2; k <= 2; k++) box(sx + (k + 2) * sw / 4 - 1, cy - 4, 2, 11, 1, k ? T.dim : T.muted);
+  const on = c === ctl.length - 1; disc(sx + (v.contrast + 2) * sw / 4, cy + 1.5, on ? 8 : 6, on ? T.gold : T.cream);
+  /* the readout */
+  const rx = 372; ctl.forEach(([k, label], j) => { const yy = 104 + j * 40, sel = j === c;
+    if (sel) frameBox(rx - 12, yy, 332, 36, 6, T.gold, T.raised, 2);
+    type(rx, yy + 24, 15, T.cream, label, 'left', 0, 500); type(680, yy + 24, 16, T.gold, v[k] ? signed(v[k]) : '0', 'right', 0, 700); });
+  const ny = 104 + ctl.length * 40 + 14;
+  type(rx, ny + 10, 12, T.muted, mono ? 'Shadows, midtones, highlights and contrast' : 'Black and white points are Caduceus\'s;', 'left', 320, 500);
+  type(rx, ny + 30, 12, T.muted, mono ? 'are the Monochrome Profile\'s own.' : 'the rest are the camera\'s own settings.', 'left', 320, 500);
+  hints([['LR', 'Point'], ['UD', 'Raise / lower'], ['INFO', 'Reset']]);
+}
+
+/* ---------------------------------------------------------------- name */
+const LETTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-';
+function drawName(t) {
+  crumb([t.purpose === 'rename' ? 'Rename' : 'Save as a new recipe', 'Name']);
+  type(360, 150, 13, T.muted, t.purpose === 'rename' ? 'A NEW NAME FOR ' + t.old.toUpperCase() : t.then === 'apply' ? 'NAME IT; IT IS SAVED AND APPLIED' : 'NAME THE NEW RECIPE', 'center', 0, 700);
+  for (let i = 0; i < 12; i++) { const x = 360 - 6 * 50 + i * 50 + 3, on = i === t.pos;
+    if (on) frameBox(x, 180, 44, 64, 6, T.gold, T.raised, 2); else box(x, 180, 44, 64, 6, T.surface);
+    type(x + 22, 226, 26, on ? T.gold : T.cream, t.name[i] === ' ' ? '' : t.name[i], 'center', 36, 600);
+    if (on) { tri(x + 22, 168, 6, T.gold, 'up'); tri(x + 22, 257, 6, T.gold, 'down'); } }
+  if (t.msg) type(360, 300, 14, T.alert, t.msg, 'center', 0, 600);
+  else type(360, 300, 13, T.muted, 'A-Z, a-z, 0-9, space and -', 'center', 0, 500);
+  hints([['LR', 'Move'], ['UD', 'Letter'], ['OK', t.purpose === 'rename' ? 'Rename' : t.then === 'apply' ? 'Save and apply' : 'Save']]);
+}
+
+/* ---------------------------------------------------------------- the camera around Studio */
+function drawShooting() {
+  box(0, 0, 720, 480, 0, '#0c0d0c');
+  for (let k = 0; k < 9; k++) box(0, 300 + k * 20, 720, 20, 0, hsl(30, 8, 8 + k * 2));
+  box(0, 0, 720, 36, 0, '#000'); box(0, 444, 720, 36, 0, '#000');
+  type(20, 25, 13, '#ffffff', 'P', 'left', 0, 700); type(60, 25, 13, '#ffffff', destName(S.mode, true) + (appliedEntry(S.mode) ? '  ' + appliedEntry(S.mode).name : ''), 'left', 0, 600);
+  type(700, 25, 13, '#ffffff', 'ISO 200   1/250   F4.0', 'right', 0, 600);
+  ring(360, 240, 40, 'rgba(255,255,255,.5)', 1.5);
+  type(360, 400, 13, '#c9c9c9', 'Shooting (the camera\'s own live view). P: SCP > Picture Mode', 'center', 0, 500);
+  footerToast();
+}
+const STOCK = ['Natural', 'Vivid', 'Muted', 'Portrait', 'Mono', 'Color Profile 1', 'Color Profile 2', 'Color Profile 3', 'Monochrome 1', 'Monochrome 2', 'Monochrome 3', 'ART 1 Pop Art'];
+function drawStock() {
+  box(0, 0, 720, 480, 0, '#202020');
+  type(24, 40, 16, '#ffffff', "Picture Mode (the camera's own screen, stock)", 'left', 0, 600);
+  type(24, 70, 12, '#b0b0b0', 'Studio is closed. Left / right: mode, OK: choose and shoot, MENU: shoot.', 'left', 0, 500);
+  const at = S.stockAt; for (let k = -2; k <= 2; k++) { const i = (at + k + STOCK.length) % STOCK.length, x = 360 + k * 136 - 62;
+    box(x, 380, 124, 56, 4, k ? '#3a3a3a' : '#e0e0e0'); type(x + 62, 413, 12, k ? '#d0d0d0' : '#101010', STOCK[i], 'center', 112, 600); }
+}
+
+/* ======================================================================================================
+ * Keys
+ * ====================================================================================================*/
+function key(k, steps) {
+  if (S.scene === 'shooting') { if (k === 'SCP') openStudio(); return render(); }
+  if (S.scene === 'stock') { stockKey(k, steps); return render(); }
+  if (k === 'HALF') { leave('half-press'); return render(); }
+  if (S.toast && S.toast.busy) return;
+  const t = topScreen();
+  if (t) subKey(t, k, steps); else if (S.tab === 'looks') looksKey(k, steps); else if (S.tab === 'recipe') recipeKey(k, steps); else profilesKey(k, steps);
+  render();
+}
+function openStudio() {
+  S.scene = 'studio'; S.stack = []; S.forDest = null;
+  if (S.draft && S.draft.dirty && S.resume) { S.tab = 'recipe'; log('Studio: a draft is open, back on the Recipe tab'); return; }
+  S.tab = 'looks'; S.draft = null;
+  const l = looksItems(), a = appliedEntry(); S.cursor.looks = a ? Math.max(0, l.indexOf(a)) : 0;
+  log('Studio from SCP > Picture Mode on ' + destName(S.mode, true));
+}
+function leave(why) { S.scene = 'shooting'; S.resume = S.draft && S.draft.dirty ? true : null; S.forDest = null; log('back to shooting (' + why + ')' + (S.resume ? '; the draft is kept' : '')); }
+function nextTab(dir) { const order = ['looks', 'recipe', 'profiles']; S.tab = order[(order.indexOf(S.tab) + (dir || 1) + 3) % 3]; if (S.tab === 'recipe') ensureDraft(); }
+function looksKey(k, steps) {
+  const items = looksItems(), n = items.length; let at = S.cursor.looks || 0; const e = items[at];
+  if (k === 'LEFT' || k === 'RIGHT' || k === 'FRONT' || k === 'REAR') { const dd = k === 'LEFT' ? -1 : k === 'RIGHT' ? 1 : steps; S.cursor.looks = clamp(at + dd, [0, n - 1]); return; }
+  if (k === 'UP' && e.kind !== 'new') { const f = favs(); f.has(e) ? f.delete(e) : f.add(e); toast({ text: f.has(e) ? 'Favourite' : 'Not a favourite' }, 900); return; }
+  if (k === 'DOWN') { const f = favs(); for (let j = 1; j <= n; j++) { const i = (at + j) % n; if (f.has(items[i])) { S.cursor.looks = i; return; } } toast({ text: 'No favourites' }, 900); return; }
+  if (k === 'INFO') { nextTab(1); return; }
+  if (k === 'MENU') { if (S.forDest) { S.forDest = null; S.tab = 'profiles'; return; } S.scene = 'stock'; S.stockAt = 0; log("MENU: the camera's own Picture Mode screen"); return; }
+  if (k === 'OK') {
+    if (e.kind === 'new') { S.draft = draftFrom(null); S.draft.dirty = false; S.draft.fresh = true; S.tab = 'recipe'; log('New recipe from Neutral'); return; }
+    applyTo(e);
+  }
+}
+function applyHere(e, then) {
+  if (S.failApply) { S.failApply = false; toast({ text: 'Not applied. Press OK to try again', alert: true }, 1800); log('apply failed (simulated): nothing changed'); return false; }
+  const s = slotOf(S.mode); s.e = e; s.stale = false; s.gone = null; log('applied ' + e.name + ' to ' + destName(S.mode, true));
+  toast({ text: 'Applied to ' + destName(S.mode), busy: true }, 700, () => leave('applied')); return true;
+}
+/* Apply e where this visit points: a profile chosen on the Profiles tab, the Apply to sheet on Natural, or the profile in use */
+function applyTo(e) {
+  if (S.forDest) return switchAndApply(S.forDest, e);
+  if (S.mode.kind === 'natural') { S.stack = []; push({ t: 'dest', entry: e, cur: 0 }); return; }
+  applyHere(e);
+}
+function switchAndApply(d, e) {
+  if (S.failApply) { S.failApply = false; toast({ text: 'Not applied. Press OK to try again', alert: true }, 1800); return; }
+  S.mode = clone(d); const s = slotOf(d); s.e = e; s.stale = false; s.gone = null; S.forDest = null; S.stack = [];
+  log('camera switched to ' + destName(d, true) + ' and ' + e.name + ' applied');
+  toast({ text: destName(d) + ': ' + e.name, busy: true }, 700, () => leave('switched and applied'));
+}
+function stockKey(k) {
+  if (k === 'LEFT' || k === 'RIGHT') S.stockAt = (S.stockAt + (k === 'LEFT' ? -1 : 1) + STOCK.length) % STOCK.length;
+  if (k === 'OK') { const m = STOCK[S.stockAt]; S.mode = /^Color Profile/.test(m) ? { kind: 'cp', n: +m.slice(-1) } : /^Monochrome/.test(m) ? { kind: 'mono', n: +m.slice(-1) } : { kind: 'natural', stock: m }; S.scene = 'shooting'; S.draft = S.draft && S.draft.dirty ? S.draft : null; log('stock screen: ' + m + ' chosen'); }
+  if (k === 'MENU' || k === 'HALF') { S.scene = 'shooting'; log('stock screen closed'); }
+}
+function recipeKey(k, steps) {
+  const d = S.draft, rows = recipeRows(), r = rows[d.row];
+  if (k === 'UP' || k === 'DOWN') { d.row = selectable(rows, d.row, k === 'UP' ? -1 : 1); return; }
+  if (k === 'INFO') { nextTab(1); return; }
+  if (k === 'MENU') { if (d.dirty) push({ t: 'sheet', kind: 'unsaved', cur: 0 }); else { S.tab = 'looks'; if (d.src || d.from) S.cursor.looks = Math.max(0, looksItems().indexOf(d.src || d.from)); } return; }
+  if ((k === 'FRONT' || k === 'REAR' || k === 'LEFT' || k === 'RIGHT') && (r.mv || r.cv)) { const dd = k === 'LEFT' ? -1 : k === 'RIGHT' ? 1 : steps;
+    if (r.mv) { if (r.off) return; const m = d.m; m[r.mv] = r.mv === 'filter' ? FILTER_ORDER[(FILTER_ORDER.indexOf(m.filter) + dd + 9) % 9] : clamp(m[r.mv] + dd, MONO_RANGE[r.mv]); d.dirty = true; }
+    else setField(d, 'sharp', null, value(d).sharp + dd); return; }
+  if (k === 'RIGHT' || k === 'OK') {
+    if (r.disabled) { if (k === 'OK' || k === 'RIGHT') push({ t: 'sheet', kind: 'effect', effect: r.disabled, cur: 0 }); return; }
+    if (r.disabledText || r.off) { toast({ text: r.disabledText || 'Choose a colour filter first', alert: true }, 1100); return; }
+    if (k === 'RIGHT' && !r.drill) return;
+    return recipeAction(r.id);
+  }
+}
+function recipeAction(id) {
+  const d = S.draft;
+  switch (id) {
+    case 'base': push({ t: 'pick', purpose: 'base', cur: 0 }); return;
+    case 'blend': if (d.B) push({ t: 'blend', cur: 0 }); else push({ t: 'pick', purpose: 'blend', cur: 0 }); return;
+    case 'hue': push({ t: 'hue', sector: 0, prop: 0 }); return;
+    case 'tints': push({ t: 'tints', cur: 0 }); return;
+    case 'mixrgb': push({ t: 'mixrgb', cur: 0 }); return;
+    case 'wb': push({ t: 'wb' }); return;
+    case 'curve': push({ t: 'curve', cur: d.kind === 'mono' ? 0 : 1 }); return;
+    case 'apply': applyTo(d.from); return;
+    case 'saveNew': case 'saveNewApply': return startSaveNew(id === 'saveNewApply' ? 'apply' : null);
+    case 'save': saveInPlace(false); return;
+    case 'saveApply': saveInPlace(true); return;
+    case 'discard': { const e = d.src || d.from; S.draft = e ? draftFrom(e, d.kind) : draftFrom(null, d.kind); S.draft.row = 0; toast({ text: 'Changes discarded' }, 900); return; }
+    case 'rename': push({ t: 'name', purpose: 'rename', old: d.src.name, name: d.src.name.padEnd(12, ' ').slice(0, 12).split(''), pos: 0 }); return;
+    case 'delete': push({ t: 'sheet', kind: 'delete', cur: 0 }); return;
+  }
+}
+function defaultName(kind) { const l = library(kind), prefix = kind === 'mono' ? 'Mono ' : S.draft && S.draft.B ? 'Mix ' : 'Study '; for (let n = 1; n < 99; n++) { const s = prefix + String(n).padStart(2, '0'); if (!l.some(e => e.name === s)) return s; } return prefix + '99'; }
+function startSaveNew(then) {
+  const d = S.draft; if (S.readonly) return toast({ text: 'Card read only', alert: true }, 1100);
+  if (savedCount(d.kind) >= COPY_MAX) { push({ t: 'sheet', kind: 'full', cur: 0, then }); return; }
+  push({ t: 'name', purpose: 'new', then, name: defaultName(d.kind).padEnd(12, ' ').split(''), pos: 0 });
+}
+function saving(text, done) { toast({ text: 'Saving to card...', busy: true }, 650, () => { done(); }); }
+function saveInPlace(apply) {
+  const d = S.draft, e = d.src; if (S.readonly) return;
+  saving('', () => {
+    if (d.kind === 'mono') e.m = clone(d.m); else e.rec = value(d);
+    for (const p of S.profiles.colour.concat(S.profiles.mono)) if (p.e === e) p.stale = true;
+    S.draft = draftFrom(e, d.kind); S.draft.row = d.row; S.draft.scroll = d.scroll; log('saved ' + e.name + ' in place');
+    if (apply) { S.toast = null; applyTo(e); }
+    else { S.toast = { text: 'Saved' }; setTimeout(() => { S.toast = null; render(); }, 900); }
+    render();
+  });
+}
+function commitNew(name, then, overwrite) {
+  const d = S.draft, l = library(d.kind);
+  let e;
+  if (overwrite) { e = overwrite; if (d.kind === 'mono') e.m = clone(d.m); else e.rec = value(d); for (const p of S.profiles.colour.concat(S.profiles.mono)) if (p.e === e) p.stale = true; }
+  else { e = d.kind === 'mono' ? { name, kind: 'saved', m: clone(d.m) } : { name, kind: 'saved', jacket: JACKETS[l.length % 8], rec: value(d) }; l.push(e); }
+  S.stack = [];
+  saving('', () => { S.draft = draftFrom(e, d.kind); S.draft.row = 0; S.cursor.looks = library().indexOf(e); log((overwrite ? 'overwrote ' : 'saved new recipe ') + e.name);
+    if (then === 'apply') { S.toast = null; applyTo(e); }
+    else { S.toast = { text: (overwrite ? 'Overwrote ' : 'Saved as ') + e.name }; setTimeout(() => { S.toast = null; render(); }, 1100); } render(); });
+}
+function profilesKey(k) {
+  const rows = profileRows(); let c = S.cursor.profiles;
+  if (k === 'UP' || k === 'DOWN') { S.cursor.profiles = selectable(rows, c, k === 'UP' ? -1 : 1); return; }
+  if (k === 'INFO') { nextTab(1); return; }
+  if (k === 'MENU') { S.tab = 'looks'; return; }
+  if (k === 'OK' || k === 'RIGHT') { const r = rows[c]; if (r.id === 'stock') push({ t: 'sheet', kind: 'stockinfo', cur: 0 }); else push({ t: 'sheet', kind: 'profile', d: r.d, cur: 0 }); }
+}
+function profilesUsing(e) { const out = []; S.profiles.colour.forEach((p, i) => { if (p.e === e) out.push({ kind: 'cp', n: i + 1 }); }); S.profiles.mono.forEach((p, i) => { if (p.e === e) out.push({ kind: 'mono', n: i + 1 }); }); return out; }
+
+function subKey(t, k, steps) {
+  const d = S.draft;
+  const dial = k === 'FRONT' || k === 'REAR';
+  switch (t.t) {
+    case 'sheet': return sheetKey(t, k);
+    case 'dest': {
+      if (k === 'UP' || k === 'DOWN' || dial) { t.cur = (t.cur + (k === 'UP' ? -1 : k === 'DOWN' ? 1 : steps) + 3) % 3; return; }
+      if (k === 'MENU') { pop(); return; }
+      if (k === 'OK') { switchAndApply({ kind: 'cp', n: t.cur + 1 }, t.entry); return; }
+      return;
+    }
+    case 'pick': {
+      const items = pickItems(t);
+      if (k === 'UP' || k === 'DOWN' || dial) { t.cur = clamp((t.cur || 0) + (k === 'UP' ? -1 : k === 'DOWN' ? 1 : steps), [0, items.length - 1]); return; }
+      if (k === 'MENU' || k === 'LEFT') { pop(); return; }
+      if (k === 'OK' || k === 'RIGHT') {
+        const e = items[t.cur];
+        if (t.purpose === 'overwrite') { push({ t: 'sheet', kind: 'overwrite', target: e, cur: 0, then: t.then }); return; }
+        if (t.purpose === 'base') {
+          if (d.kind === 'mono') { d.m = clone(e.m); d.baseLabel = e.name; }
+          else { d.base = clone(e.rec); d.baseLabel = e.kind === 'capture' ? e.name : e.name; }
+          if (!d.src && !d.from) d.from = null; d.dirty = true; d.baseFrom = e; pop(); log('start from ' + e.name); return;
+        }
+        if (t.purpose === 'blend') { d.B = e; d.dirty = true; pop(); push({ t: 'blend', cur: 1 }); log('blend with ' + e.name); return; }
+      }
+      return;
+    }
+    case 'blend': {
+      if (k === 'MENU' || (k === 'LEFT' && (t.cur || 0) !== 1)) { pop(); return; }
+      if (k === 'UP' || k === 'DOWN') { t.cur = ((t.cur || 0) + (k === 'UP' ? -1 : 1) + 3) % 3; return; }
+      if ((t.cur || 0) === 1 && (dial || k === 'LEFT' || k === 'RIGHT')) { const dd = k === 'LEFT' ? -10 : k === 'RIGHT' ? 10 : steps; d.share = clamp(d.share + dd, [0, 100]); d.dirty = true; return; }
+      if (k === 'INFO' && (t.cur || 0) === 1) { d.share = 50; return; }
+      if ((k === 'OK' || k === 'RIGHT') && (t.cur || 0) === 0) { push({ t: 'pick', purpose: 'blend', cur: Math.max(0, library().indexOf(d.B)) }); S.stack.splice(S.stack.length - 2, 1); return; }
+      if (k === 'OK' && t.cur === 2) { d.B = null; d.dirty = true; pop(); toast({ text: 'Blend removed' }, 900); return; }
+      if (k === 'OK') { pop(); return; }
+      return;
+    }
+    case 'hue': {
+      if (k === 'MENU') { pop(); return; }
+      if (k === 'LEFT' || k === 'RIGHT') { t.sector = (t.sector + (k === 'LEFT' ? -1 : 1) + 12) % 12; return; }
+      if (k === 'UP' || k === 'DOWN') { t.prop = (t.prop + (k === 'UP' ? -1 : 1) + 3) % 3; return; }
+      const key = ['hue', 'sat', 'light'][t.prop];
+      if (dial) { setField(d, key, t.sector, value(d)[key][t.sector] + steps); return; }
+      if (k === 'INFO') { setField(d, key, t.sector, 0); return; }
+      if (k === 'OK') { pop(); return; }
+      return;
+    }
+    case 'mixrgb': {
+      if (k === 'MENU' || k === 'OK' || k === 'LEFT') { pop(); return; }
+      if (k === 'UP' || k === 'DOWN') { t.cur = (t.cur + (k === 'UP' ? -1 : 1) + 3) % 3; return; }
+      if (k === 'FRONT') setField(d, 'mixH', t.cur, value(d).mixH[t.cur] + steps);
+      if (k === 'REAR') setField(d, 'mixS', t.cur, value(d).mixS[t.cur] + steps);
+      if (k === 'INFO') { setField(d, 'mixH', t.cur, 0); setField(d, 'mixS', t.cur, 0); }
+      return;
+    }
+    case 'tints': {
+      if (k === 'MENU' || k === 'OK' || k === 'LEFT') { pop(); return; }
+      if (k === 'UP' || k === 'DOWN') { t.cur = (t.cur + (k === 'UP' ? -1 : 1) + 4) % 4; return; }
+      const v = value(d);
+      if (t.cur === 3) { if (dial) setField(d, 'bal', null, v.bal + steps); if (k === 'INFO') setField(d, 'bal', null, 0); return; }
+      if (k === 'FRONT') { setField(d, 'tintC', t.cur, v.tintC[t.cur] + steps); if (!v.tintS[t.cur]) setField(d, 'tintS', t.cur, 3); }
+      if (k === 'REAR') setField(d, 'tintS', t.cur, v.tintS[t.cur] + steps);
+      if (k === 'INFO') setField(d, 'tintS', t.cur, 0);
+      return;
+    }
+    case 'wb': {
+      if (k === 'MENU' || k === 'OK' || k === 'LEFT') { pop(); return; }
+      const v = value(d);
+      if (k === 'FRONT') setField(d, 'wbab', null, v.wbab + steps);
+      if (k === 'REAR') setField(d, 'wbgm', null, v.wbgm + steps);
+      if (k === 'INFO') { setField(d, 'wbab', null, 0); setField(d, 'wbgm', null, 0); }
+      return;
+    }
+    case 'curve': {
+      const ctl = curveControls(d.kind === 'mono');
+      if (k === 'MENU' || k === 'OK') { pop(); return; }
+      if (k === 'LEFT' || k === 'RIGHT') { t.cur = clamp(t.cur + (k === 'LEFT' ? -1 : 1), [0, ctl.length - 1]); return; }
+      const field = ctl[t.cur][0], dd = k === 'UP' ? 1 : k === 'DOWN' ? -1 : dial ? steps : 0;
+      if (d.kind === 'mono') { if (dd) { d.m[field] = clamp(d.m[field] + dd, MONO_RANGE[field]); d.dirty = true; } if (k === 'INFO') { d.m[field] = 0; d.dirty = true; } return; }
+      if (dd) setField(d, field, null, value(d)[field] + dd);
+      if (k === 'INFO') setField(d, field, null, 0);
+      return;
+    }
+    case 'name': {
+      t.msg = null;
+      if (k === 'MENU') { pop(); return; }
+      if (k === 'LEFT' || k === 'RIGHT') { t.pos = (t.pos + (k === 'LEFT' ? -1 : 1) + 12) % 12; return; }
+      if (k === 'UP' || k === 'DOWN' || dial) { const n = LETTERS.length, j = LETTERS.indexOf(t.name[t.pos]); t.name[t.pos] = LETTERS[(j + (k === 'UP' ? 1 : k === 'DOWN' ? -1 : steps) + n * 10) % n]; return; }
+      if (k === 'OK') {
+        const name = t.name.join('').trim();
+        if (!name) { t.msg = 'Choose a name'; return; }
+        const l = library(S.draft ? S.draft.kind : destKind());
+        if (t.purpose === 'rename') { if (name === t.old) { pop(); toast({ text: 'Name unchanged' }, 900); return; }
+          if (l.some(e => e.name === name)) { t.msg = 'Name already in use'; return; }
+          const e = S.draft.src; S.stack = []; saving('', () => { e.name = name; S.draft.name = name; log('renamed ' + t.old + ' to ' + name); toast({ text: 'Renamed' }, 900); }); return; }
+        if (l.some(e => e.name === name)) { t.msg = 'Name already in use'; return; }
+        commitNew(name, t.then);
+      }
+      return;
+    }
+  }
+}
+function sheetKey(t, k) {
+  const s = sheetRows(t), rows = s.rows;
+  if (k === 'UP' || k === 'DOWN' || k === 'FRONT' || k === 'REAR') { t.cur = (t.cur + (k === 'UP' || k === 'FRONT' ? -1 : 1) + rows.length) % rows.length; return; }
+  if (k === 'MENU') { pop(); return; }
+  if (k !== 'OK' && k !== 'RIGHT') return;
+  const r = rows[t.cur]; if (r.off) { toast({ text: 'Card read only', alert: true }, 1000); return; }
+  const d = S.draft;
+  switch (t.kind + ':' + r.id) {
+    case 'unsaved:keep': case 'delete:keep': case 'effect:close': case 'full:keep': case 'overwrite:keep': case 'stockinfo:keep': pop(); return;
+    case 'unsaved:discard': pop(); recipeAction('discard'); S.tab = 'looks'; return;
+    case 'unsaved:save': pop(); saveInPlace(false); return;
+    case 'unsaved:saveApply': pop(); saveInPlace(true); return;
+    case 'unsaved:saveNew': pop(); startSaveNew(null); return;
+    case 'unsaved:saveNewApply': pop(); startSaveNew('apply'); return;
+    case 'delete:delete': { const e = d.src; pop(); saving('', () => { const l = library(d.kind); l.splice(l.indexOf(e), 1); favs(d.kind).delete(e);
+      for (const p of S.profiles.colour.concat(S.profiles.mono)) if (p.e === e) { p.e = null; p.gone = e.name; }
+      S.draft = null; S.tab = 'looks'; S.cursor.looks = 0; log('deleted ' + e.name); toast({ text: 'Deleted ' + e.name }, 1100); }); return; }
+    case 'full:overwrite': pop(); push({ t: 'pick', purpose: 'overwrite', cur: 0, then: t.then }); return;
+    case 'overwrite:do': commitNew(null, t.then, t.target); return;
+    case 'stockinfo:go': S.stack = []; S.scene = 'stock'; S.stockAt = 0; return;
+    case 'profile:choose': S.stack = []; S.forDest = clone(t.d); S.tab = 'looks'; { const a = appliedEntry(); S.cursor.looks = a ? Math.max(0, looksItems().indexOf(a)) : 0; } return;
+    case 'profile:reapply': { const p = slotOf(t.d); S.stack = []; switchAndApply(t.d, p.e); return; }
+    case 'profile:edit': { const p = slotOf(t.d); S.stack = []; S.forDest = clone(t.d); S.draft = draftFrom(p.e, t.d.kind === 'mono' ? 'mono' : 'colour'); S.tab = 'recipe'; return; }
+    case 'profile:capture': { S.stack = []; S.draft = draftFrom(null, 'colour'); S.draft.base = clone(pickItems({ purpose: 'base' })[1].rec); S.draft.baseLabel = destName(S.mode) + ' now'; S.draft.dirty = true; S.draft.from = null; S.tab = 'recipe'; log('captured ' + destName(S.mode, true) + ' into a new draft'); return; }
+    case 'profile:switch': { S.stack = []; S.mode = clone(t.d); log('camera switched to ' + destName(t.d, true)); toast({ text: 'Now ' + destName(t.d), busy: true }, 700, () => leave('switched')); return; }
+  }
+}
+
+/* ---------------------------------------------------------------- input */
+const KEYMAP = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN', Escape: 'MENU', Backspace: 'MENU', i: 'INFO', I: 'INFO', h: 'HALF', H: 'HALF', p: 'SCP', P: 'SCP' };
+let okTimer = null, okHeld = false;
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'BUTTON' && ev.key === 'Enter') return;
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.key === 'Enter') { ev.preventDefault(); if (ev.repeat) return; okHeld = false; key('OK'); okTimer = setTimeout(() => { okHeld = true; key('OK_HOLD'); }, 600); return; }
+  if (ev.key === '[' || ev.key === ']') { ev.preventDefault(); return key('FRONT', ev.key === ']' ? 1 : -1); }
+  if (ev.key === '-' || ev.key === '=') { ev.preventDefault(); return key('REAR', ev.key === '=' ? 1 : -1); }
+  const k = KEYMAP[ev.key]; if (k) { ev.preventDefault(); key(k); }
+});
+document.addEventListener('keyup', ev => { if (ev.key === 'Enter') { clearTimeout(okTimer); } });
+
+/* ---------------------------------------------------------------- scenarios and flows */
+const FLOWS = [
+  ['Apply a look', 'cp2', 'P RIGHT OK'],
+  ['Favourites: mark one, jump between them', 'cp2', 'P RIGHT UP DOWN DOWN'],
+  ['Edit the applied recipe, save in place', 'cp2', 'P INFO DOWN DOWN OK RIGHT ] ] DOWN ] MENU MENU OK'],
+  ['Create a recipe from a look, save and apply', 'cp2', 'P LEFT LEFT LEFT LEFT LEFT LEFT INFO DOWN DOWN DOWN OK ] = = MENU MENU OK OK'],
+  ['New recipe from neutral', 'cp2', 'P RIGHT RIGHT RIGHT OK DOWN DOWN DOWN DOWN DOWN OK ] ] = MENU MENU DOWN OK OK'],
+  ['Mix two looks', 'cp2', 'P INFO DOWN OK DOWN OK RIGHT RIGHT ] MENU MENU DOWN DOWN OK OK'],
+  ['Add an effect (and see why not)', 'cp2', 'P INFO DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN OK'],
+  ['Edit the tone curve', 'cp2', 'P INFO DOWN DOWN DOWN DOWN DOWN DOWN OK DOWN DOWN RIGHT RIGHT UP UP RIGHT RIGHT ] LEFT LEFT LEFT LEFT LEFT UP'],
+  ['Rename a recipe', 'cp2', 'P INFO UP UP OK RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT ] OK'],
+  ['Delete a recipe in use', 'cp2', 'P INFO UP OK DOWN OK INFO INFO'],
+  ['Apply to on Natural', 'natural', 'P RIGHT OK DOWN DOWN OK'],
+  ['Monochrome recipe', 'mono1', 'P INFO DOWN ] DOWN DOWN ] DOWN DOWN DOWN ] ] MENU OK OK'],
+  ['Profiles: give Monochrome 2 a recipe', 'cp2', 'P INFO INFO DOWN DOWN DOWN DOWN OK OK RIGHT RIGHT OK'],
+  ['Profiles: capture Colour 2 as a recipe', 'cp2', 'P INFO INFO DOWN OK DOWN DOWN OK'],
+  ['Stock modes (Natural, ART...)', 'cp2', 'P INFO INFO UP OK OK RIGHT OK'],
+  ['Unsaved changes on MENU', 'cp2', 'P INFO DOWN DOWN DOWN OK ] = MENU MENU'],
+  ['Half-press keeps the draft', 'cp2', 'P INFO DOWN DOWN OK ] ] MENU H P'],
+  ['Library full on Save as new', 'full', 'P INFO DOWN DOWN DOWN DOWN DOWN OK ] MENU MENU DOWN DOWN OK OK DOWN OK DOWN OK'],
+  ['Card library read only', 'readonly', 'P INFO DOWN DOWN OK ] MENU MENU'],
+  ['No looks on the card', 'empty', 'P'],
+  ['Apply fails, then retry', 'failing', 'P RIGHT OK OK'],
+];
+const scen = document.getElementById('scenarios');
+for (const id in SCENARIOS) { const b = document.createElement('button'); b.textContent = SCENARIOS[id].label; b.onclick = () => { reset(id); document.getElementById('log').textContent = ''; log('scenario: ' + SCENARIOS[id].label); cv.focus(); }; scen.append(b); }
+const fl = document.getElementById('flows');
+let playing = null;
+function play(steps, i, done) {
+  if (i >= steps.length) { playing = null; if (done) done(); return; }
+  const s = steps[i], map = { ']': ['FRONT', 1], '[': ['FRONT', -1], '=': ['REAR', 1], '-': ['REAR', -1], P: ['SCP'], H: ['HALF'] };
+  const [k, n] = map[s] || [s];
+  const wait = S.toast && S.toast.busy ? 250 : 0;
+  if (wait) { playing = setTimeout(() => play(steps, i, done), wait); return; }
+  key(k, n); playing = setTimeout(() => play(steps, i + 1, done), window.FLOW_DELAY || 380);
+}
+window.runFlow = (n, done) => { const [name, sc, keys] = FLOWS[n]; clearTimeout(playing); reset(sc); document.getElementById('log').textContent = ''; log('flow: ' + name); play(keys.split(' '), 0, done); };
+FLOWS.forEach(([name], n) => { const b = document.createElement('button'); b.textContent = (n + 1) + '. ' + name; b.onclick = () => { runFlow(n); cv.focus(); }; fl.append(b); });
+/* for automated walk-throughs: what is on screen and under the cursor */
+window.peek = () => { const t = topScreen(); let at = null;
+  if (S.scene !== 'studio') at = S.scene === 'stock' ? STOCK[S.stockAt] : null;
+  else if (!t && S.tab === 'looks') at = looksItems()[S.cursor.looks || 0].name;
+  else if (!t && S.tab === 'recipe') at = recipeRows()[S.draft.row].label;
+  else if (!t && S.tab === 'profiles') at = profileRows()[S.cursor.profiles].label;
+  else if (t.t === 'sheet') at = sheetRows(t).rows[t.cur || 0].label;
+  else if (t.t === 'pick') at = pickItems(t)[t.cur || 0].name;
+  else if (t.t === 'name') at = t.name.join('');
+  else at = t.cur != null ? String(t.cur) : t.sector != null ? SECTORS[t.sector] : null;
+  return { scene: S.scene, tab: S.tab, screen: t ? t.t + (t.kind ? ':' + t.kind : '') + (t.purpose ? ':' + t.purpose : '') : null, at, records, toast: S.toast && S.toast.text }; };
+window.press = (k, n) => key(k, n);
+reset('cp2');
+cv.focus();
+</script>
+</body>
+</html>
