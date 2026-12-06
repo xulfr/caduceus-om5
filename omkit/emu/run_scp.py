@@ -30,25 +30,24 @@ CELLS = '928,940,952,908,909,910,976,979,982'
 # controller; core checks those bytes at its start). The steps: each `wait:9NN` labels the state after the key before it.
 # Per label: (state - None: another screen than Picture Mode and shooting, Studio drawn, tables full)
 CASES = {
-    # Natural (the camera's start): the entry opens the colour library with no profile to apply to; OK asks for one
-    # (Apply to) and applies nothing; MENU back to the library; MENU is Stock modes (the camera's screen, its strip
-    # moves); MENU again is the camera's own
-    'studio-scp-natural': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:901 ok wait:902 menu menu wait:903 wait:2500'
+    # Natural (the camera's start): the entry opens the colour library; MENU is Stock modes (the camera's screen, its
+    # strip moves); MENU again is the camera's own
+    'studio-scp-natural': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:901 menu wait:903 wait:2500'
                            ' right wait:904 wait:2500 wait:905 menu wait:906',
-                           [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, None), (OPEN, 0, 0), (MENU, 0, 0)],
+                           [(OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, None), (OPEN, 0, 0), (MENU, 0, 0)],
                            ('pm: entry 1 from the control panel', 'control panel entry: colour library')),
-    # Natural, the colour library with no home yet: OK asks which Colour Profile (the sheet opens on Colour Profile 2), OK
-    # chooses it as the picture mode (core API 34, the strip's own write) and applies the look to it, then shooting; the
-    # cell then opens Studio over Colour Profile 2; MENU shows the camera's screen on C2
-    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:962 wait:963'
-                        ' ok wait:2500 wait:964 s1 ok ok wait:965 menu wait:966',
-                        [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
+    # Natural: OK on a look asks nothing (owner, redesign-9 notes): it chooses the working Colour Profile 2 as the
+    # picture mode (core API 34, the strip's own write), applies the look to it and goes back to shooting; the cell
+    # then opens Studio over Colour Profile 2; MENU shows the camera's screen on C2
+    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:2500 wait:964'
+                        ' s1 ok ok wait:965 menu wait:966',
+                        [(OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
                         ('profiles: CADCOLOR chose the picture mode: colour 2', 'pm: entry 2 from the control panel')),
     # Fresh studio card: four colour recipes, then monochrome Neutral and Red Filter.
-    # Start on Natural, choose Red Filter, accept the suggested mono home and check its native cells.
+    # Start on Natural, choose Red Filter: OK applies it to Monochrome Profile 2 with no question; check its cells.
     'studio-scp-mono-home': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:981' +
-                             ' down wait:400' * 5 + ' ok wait:982 ok wait:2500 wait:983',
-                             [(OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None)],
+                             ' down wait:400' * 5 + ' ok wait:2500 wait:983',
+                             [(OPEN, 1, 1), (SHOOT, 0, None)],
                              ('profiles: CADCOLOR chose the picture mode: monochrome 2',
                               'monochrome profile 2: Red Filter')),
     # Colour Profile 1: Stock modes, along the strip onto it, the camera's OK (to shooting); the panel's cell again opens
