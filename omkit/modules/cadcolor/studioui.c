@@ -733,7 +733,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     else if(t==WT_COLOUR)HINTS2(d,{K_LEFT,"Tools"},{K_UD,"Colour"},{"FRONT","Shift"});
     else if(t==WT_WB)HINTS2(d,{K_LEFT,"Tools"},{"DIALS","Shift"},{"INFO","Reset both"});
     else if(off)HINTS2(d,{K_LEFT,"Tools"});
-    else HINTS2(d,{K_LEFT,"Tools"},{"INFO","Reset"});
+    else HINTS2(d,{"OK","See through"},{K_LEFT,"Tools"},{"INFO","Reset"});
 }
 
 /* The open sheet over the page (spec 5.3) */
@@ -773,6 +773,35 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
     HINTS2(d,{"OK","Make home"},{K_UD,"Choose"},{"MENU","Back"});
 }
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
+/* See-through (owner, 2026-12-06): while adjusting, OK leaves only this bar at the foot; the drawing's surface starts
+ * clear, so what is above it is the camera's own picture (the Color Creator's ring shows live view the same way; camera
+ * check pending). The tool, its controls (the selected one gold) and the keys */
+static void draw_see_through(struct display_list *d,const struct studio_style *s)
+{
+    /* static: drawing runs only on the camera's UI task, whose stack is small and not ours to size */
+    static struct ws_ctl c[WS_CTLS];
+    static struct recipe v;
+    static char a[16],b[16];
+    int t=s->ws_tool,n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t];
+    ws_value(s->ws,&v);
+    shelf_box(d,0,296,720,184,0,T_BG);
+    shelf_box(d,0,296,720,1,0,T_LINE);
+    label(d,28,326,17,300,T_CREAM,t==WT_COLOUR?ws_sectors[s->ws_sector]:ws_tool_names[t]);
+    {   /* the live preview carries the colour tables only: hue, lightness, mix, split tone, black and white points */
+        int f=sel>=0&&sel<n?c[sel].front:-1;
+        int live=f>=WP_HUE&&f<WP_SHADOWS;
+        label_right(d,692,326,14,260,live?T_MUTED:T_GOLD,f<0?"":live?"Live":"Shows after Save");
+    }
+    for(int i=0;i<n && i<6;i++){
+        int x=28+(i/3)*336,y=358+(i%3)*26,on=i==sel;
+        const char *fa=c[i].front>=0?ws_text(&v,c[i].front,a):"",*rb=c[i].rear>=0?ws_text(&v,c[i].rear,b):0;
+        label(d,x,y,15,180,on?T_GOLD:T_MUTED,c[i].label);
+        label_right(d,x+300-(rb?60:0),y,15,80,on?T_GOLD:T_CREAM,c[i].kind==CK_OFF?"-":fa);
+        if(rb)label_right(d,x+300,y,15,56,on?T_GOLD:T_CREAM,rb);
+    }
+    if(t==WT_WB)HINTS2(d,{"OK","Panel"},{"DIALS","Shift"},{"INFO","Reset both"});
+    else HINTS2(d,{"OK","Panel"},{K_UD,t==WT_COLOUR?"Colour":"Control"},{"DIAL","Adjust"});
+}
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
 {
@@ -780,6 +809,10 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     if (!v->open || v->count<1 || v->cursor<0 || v->cursor>=v->count) return 0;
     struct display_list d;
     display_begin_full(&d,buf,cap);
+    if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
+        draw_see_through(&d,s);
+        return display_finish(&d);
+    }
     shelf_box(&d,0,0,720,480,0,T_BG);
     if((s->page==ST_LIBRARY && s->lib) || (s->page==ST_WORKSPACE && s->ws)){
         if(s->page==ST_LIBRARY)draw_library(&d,v,names,applied,s);else draw_workspace(&d,s);

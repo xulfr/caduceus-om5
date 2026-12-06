@@ -415,7 +415,15 @@ static void actions_flow(void){
     /* INFO resets one control only */
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_INFO,0);ws_value(&wsd,&v);
     CHECK(v.v[EV_HUE]==hue && !wsd.adj[WP_SAT]);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.ws_focus && style.page==ST_WORKSPACE);
+    /* OK while adjusting: see-through - only a bar drawn, the draft's tables previewed on the profile; again: the panel */
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.see_through && style.ws_focus && preview_k==view.slot && preview.hue[0]==hue);
+    snapshot("ws-see-through");
+    {prof_t was=preview;press(OMK_KEY_DIAL_FRONT,-1);CHECK(memcmp(&was,&preview,sizeof(was)));   /* the preview follows */
+     press(OMK_KEY_DIAL_FRONT,1);CHECK(!memcmp(&was,&preview,sizeof(was)));}
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
+    press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     int w=writes;
     press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && queued && stepped[0]==target+1);
     finish_save();                          /* no name page: the copy is replaced */

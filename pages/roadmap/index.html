@@ -191,8 +191,8 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host (flow tests, frames); camera timing pending</td>
 </tr>
 <tr>
-<td>See-through mode: on any adjust page, a key hides the panel and draws the controls over live view so the change can be seen as it is made; needs the full-screen drawing to leave live view visible (research: plane alpha, or a smaller panel)</td>
-<td>research</td>
+<td>See-through mode: while adjusting, OK leaves only a bar at the foot (the tool, its controls, the keys) and draws nothing above it; OK again or Left brings the panel back. The draft's colour tables are previewed on the profile in use as it changes (hue, lightness, channel mix, split tone, black and white points: "Live"); saturations, tone points, contrast, WB and sharpness are camera settings written only on Save ("Shows after Save"). Static: the full drawing's surface is cleared to transparent every frame (editor.c), as the Color Creator ring over live view; whether the camera shows live view under it, and the preview's timing (slow table changes at most once a second), are camera checks. No preview over a mode that is no Colour Profile (until Color Creator)</td>
+<td>host (flow test, frame); camera pending</td>
 </tr>
 </tbody>
 </table></div>

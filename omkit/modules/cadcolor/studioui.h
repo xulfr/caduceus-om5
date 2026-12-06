@@ -57,7 +57,8 @@ struct studio_style {
     const char *sheet_title, *sheet_body;
     int name_back;          /* ST_NAME: the page MENU returns to */
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
-    const char *paste_label, *paste_from;   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
+    const char *paste_label, *paste_from;
+    int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
 };
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);

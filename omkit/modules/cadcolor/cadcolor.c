@@ -76,6 +76,11 @@ static s16 (*deltas)[256];                  /* 3 x 256 */
 static u32 shown = OMK_PROF_NONE;           /* the profile whose tables are in force: the camera's own at start */
 static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma part was built on */
 static int dirty;                           /* the tables of a profile changed: publish again */
+/* See-through's preview: the workspace draft's table part in place of profile preview_k's (-1 none). Written by the GUI
+ * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
+static prof_t preview;
+static volatile int preview_k = -1;
+static const prof_t *settings(u32 n) { return (int)n - 1 == preview_k ? &preview : &prof[n - 1]; }
 
 /* Looks: the file's, and per profile the look it holds (stored as {index + 1, name}; 0 - none) */
 typedef struct {
@@ -188,7 +193,7 @@ static u32 target(u32 active)
     if (active == OMK_PROF_NONE || OMK_PROF_IS_MONO(active))
         return OMK_PROF_NONE;
     n = OMK_PROF_NUM(active);
-    if (n < 1 || n > PROFILES || !any_set(&prof[n - 1]))
+    if (n < 1 || n > PROFILES || !any_set(settings(n)))
         return OMK_PROF_NONE;
     return active;
 }
@@ -214,7 +219,7 @@ static void publish(u32 wanted)
     int rc;
 
     if (wanted != OMK_PROF_NONE) {
-        p = &prof[OMK_PROF_NUM(wanted) - 1];
+        p = settings(OMK_PROF_NUM(wanted));
         gamma = camera_gamma(p);            /* also fills `deltas` and `camera` */
     }
     if (wanted == shown && gamma == shown_gamma && !dirty)
@@ -1564,6 +1569,19 @@ static int sheet_key(omk_ev_pm_key *d)
     if(mono_visit)mono_draw();else shelf_draw();
     return 1;
 }
+/* See-through's preview follows the draft while it is on, over a Colour Profile; off, the profile's own again */
+static void preview_follow(void)
+{
+    if(style.see_through && style.page==ST_WORKSPACE && style.ws_focus && !no_dest && !mono_visit && visit){
+        struct recipe r;
+        ws_value(&wsd,&r);
+        unpack(r.v,&preview);
+        preview_k=view.slot;dirty=1;
+    }else{
+        style.see_through=0;
+        if(preview_k>=0){preview_k=-1;dirty=1;}
+    }
+}
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
 static int workspace_key(omk_ev_pm_key *d)
 {
@@ -1601,12 +1619,14 @@ static int workspace_key(omk_ev_pm_key *d)
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
-        else if(key==OMK_KEY_LEFT || key==OMK_KEY_OK || key==OMK_KEY_MENU){
+        else if(key==OMK_KEY_OK){tail=key;style.see_through=!style.see_through;}   /* see-through, on and off */
+        else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
             if(key!=OMK_KEY_LEFT)tail=key;
-            style.ws_focus=0;
+            style.ws_focus=0;style.see_through=0;
         }else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
         else if(key==OMK_KEY_INFO)ws_reset_ctl(&c[*sel]);
     }
+    preview_follow();
     shelf_draw();
     return 1;
 }
@@ -2084,6 +2104,7 @@ static void step(void *ctx)
         studio_apply_job=0;
         return;  /* look_done already published this step */
     }
+    if(!visit && preview_k>=0){preview_k=-1;style.see_through=0;dirty=1;}   /* see-through's preview ends with the visit */
     publish(target(api->prof_get()));
 }
 
