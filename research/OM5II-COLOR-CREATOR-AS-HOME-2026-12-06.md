@@ -55,6 +55,33 @@ Color Creator is a **real stock mode** (UI mode 21, its editor item 5029, dial c
 6. **Studio.** The home becomes Color Creator, and the "applies to Colour Profile n" text and the Profile slots
    page are dropped for colour. The archive keeps `home` for mono.
 
+## Done so far
+
+- **Core patch 0019 (API 35):** `pm_select` takes `OMK_PROF_CC` and writes UI mode 21 as the strip's OK does.
+  The UI write turns any profile off and stores Color Creator itself. `pm_mode()` answers the active profile,
+  else `OMK_PROF_CC` while the stored raw 111 is 11, else `OMK_PROF_NONE`. Host tests cover both.
+  CADCOLOR does not use it yet.
+
+## The camera settings in a recipe
+
+A Studio recipe is two parts:
+- the colour tables Studio overrides (hue and lightness per sector, the channel mix, the tone curve). These do not
+  depend on the picture mode, so they work under Color Creator as they are;
+- camera settings written with `prof_write` in the OK press: Sharpness 904..906, Contrast 908..910, the 12
+  saturations 928..963 and Highlights / Midtones / Shadows 976..984, **one set per Colour Profile**. The setting
+  name at 904 is `MODE_COLOR_CREATOR_2_SHARP_SET1`, so CP1..3 are "Color Creator 2" sets 1..3.
+
+Under the stock Color Creator these cells do nothing, and writing them would change CP1..3, which must stay the
+camera's. Options, in order of preference:
+1. **Color Creator's own cells**, if it has them. The gaps 907, 911 and 915 next to the three profile sets
+   (Sharpness, Contrast, Shading) are candidates. The setting-name table (component 0x106, 52 bytes a name at
+   `0xae563750`) is not loaded in OM-Emu, so the names have to come from the camera: a debug core that logs the
+   names of 900..1030 and 5029 once.
+2. **The ISP for the saturations:** each sector record has a chroma addition (`OMK_ISPB_REC_CHROMA`) next to the
+   hue and luma Studio already writes. Matching the camera's saturation steps needs stills measured on the
+   camera.
+3. Sharpness and contrast without a cell: no ISP route known.
+
 ## Not established
 
 - Whether the stills tables CADCOLOR overrides are used the same way in stock Color Creator as under a virtual
