@@ -113,6 +113,10 @@ less than redesign-8 did. That is a guess at the second kind, not a finding: the
    opens every time, no restart.
 2. Open SCP → Picture Mode, then leave it with no input for 35 s. Expected: back to shooting.
 3. Half-press while Studio is up. Expected: shooting, no restart.
+4. Photos (your redesign-10 log: a restart taking a photo just after Pro 400H was applied to CP2). With Kodachrome64
+   on CP2, take five photos. Then apply Pro 400H and take five more. Note which restarts. Pro 400H differs from
+   Kodachrome64 by hue shifts, a white balance shift (A-2, the 19 values written instead of 17) and Sharpness -1, so
+   if only Pro 400H restarts, also try a recipe with hue shifts and no white balance shift.
 With the debug card, a restart is recorded on the next start: switch the camera off and on after one, and send
 `CORE.LOG` with a note of what you pressed.
 

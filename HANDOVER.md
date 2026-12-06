@@ -48,7 +48,7 @@ their links.
   - Card `caduceus-studio-redesign-10.zip` `bb3a2c35…b7a7` (steps 10–11): the owner's log has two restarts (one
     early with no input, one with Studio up). Redesign-11 (CADCOLOR `81809590…5ed9`, 87,256 bytes) makes the
     drawing buffers static (`studio_frame` stack 768 → 376 bytes) and fixes HOME's overlap; use its debug variant
-    (debug core `a799a646…8613`, log_level debug; ZIPs `46891523…5d3b`, debug `6d5f359d…ff26`) for the NMI record. Next: that log, Paste from…, live view.
+    (debug core `a799a646…8613`, log_level debug; ZIPs `0f592d06…699e`, debug `518382a3…dbba`) for the NMI record. Next: that log, Paste from…, live view.
   - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
     panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
     section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool
