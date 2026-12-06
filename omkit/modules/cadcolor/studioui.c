@@ -255,6 +255,12 @@ static void draw_summary(struct display_list *d,const struct studio_style *s,int
     curve_box(d,X,186,128,104,t);
     for(int i=0;i<nl;i++)label(d,X+146,206+24*i,13,186,T_CREAM,line[i]);
 }
+static int lib_fav(const struct studio_style *s,int it)
+{
+    if(it<0)return 0;
+    if(it<s->colour_count)return s->colour_favs&&s->colour_favs[it];
+    return s->mono_favs&&s->mono_favs[it-s->colour_count];
+}
 /* The library (spec 5.1): the sectioned list on the left, the selected recipe on the right */
 static void draw_library(struct display_list *d,const struct shelf *v,const char names[][SHELF_NAME+1],
                     const char *applied,const struct studio_style *s)
@@ -288,14 +294,16 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         if(y<y0||y+h>y1)continue;           /* whole rows only */
         if(it==LR_SEP){shelf_box(d,L+12,y+4,R-L-12,1,0,T_LINE);continue;}
         if(!lib_selectable(it)){
-            st_section(d,L+12,y+19,it==LR_FAVS?"FAVOURITES":it==LR_MONO?"MONOCHROME":"COLOUR");continue;
+            st_section(d,L+12,y+19,it==LR_YOURS?"YOUR RECIPES":"LOOKS");continue;
         }
         if(on){shelf_box(d,L,y+2,R-L,34,5,T_RAISED);shelf_box(d,L,y+2,3,34,1,T_GOLD);}
         if(it>=0){
             int mono=it>=s->colour_count;
             const char *name=mono?s->mono_names[it-s->colour_count]:s->colour_names[it];
             st_can(d,L+14,y+7,24,mono?0x8e8f88u:shelf_jacket(name));
-            label(d,L+38,y+26,16,R-L-70,T_CREAM,name);
+            int nw=display_advance(16,name);if(nw>R-L-86)nw=R-L-86;
+            label(d,L+38,y+26,16,R-L-86,T_CREAM,name);
+            if(lib_fav(s,it))st_star(d,L+38+nw+12,y+20,5,T_MUTED);
             if(it==s->applied_item)st_dot(d,R-16,y+20,4,T_GOLD);
         }else if(it==LR_NEW){
             shelf_box(d,L+18,y+18,12,2,1,T_MUTED);shelf_box(d,L+23,y+13,2,12,1,T_MUTED);
@@ -312,7 +320,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         int local=v->cursor;
         st_can(d,X,62,52,s->mono?0x8e8f88u:shelf_jacket(names[local]));
         label(d,X+50,86,22,282,T_CREAM,names[local]);
-        const char *kind=s->mono?(s->is_copy?"Your recipe, monochrome":"Built-in, monochrome"):s->is_copy?"Your recipe":"Built-in";
+        const char *kind=s->mono?(s->is_copy?"Your recipe, monochrome":"Look, monochrome"):s->is_copy?"Your recipe":"Look";
         label(d,X+50,110,13,230,T_MUTED,kind);
         if(s->starred)st_star(d,X+62+display_advance(13,kind),105,6,T_MUTED);
         if(it==s->applied_item)label_right(d,692,110,13,80,T_GOLD,"Active");
@@ -322,7 +330,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         if(s->message)ln_put(where,40,&n,s->message);
         else if(s->no_dest&&s->home[s->mono]<0)ln_put(where,40,&n,s->mono?"OK asks which Monochrome Profile":"OK asks which Colour Profile");
         else if(s->no_dest){
-            char h[]="1 (home)";
+            char h[]="1";
             h[0]+=(char)s->home[s->mono];
             ln_put(where,40,&n,s->mono?"Applies to Monochrome Profile ":"Applies to Colour Profile ");
             ln_put(where,40,&n,h);
@@ -332,7 +340,8 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
-        label(d,X,116,13,330,T_MUTED,"Starts from neutral settings.");
+        label(d,X,116,13,330,T_MUTED,"From scratch: neutral settings,");
+        label(d,X,136,13,330,T_MUTED,"or press Right on a look to start from it.");
         if(s->message)label(d,X,318,12,332,T_GOLD,s->message);
         if(!s->sheet)HINTS2(d,{"OK","Create"});
     }else{

@@ -38,6 +38,7 @@ struct studio_style {
     int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK */
     int colour_count;
     const char (*colour_names)[SHELF_NAME+1], (*mono_names)[SHELF_NAME+1];
+    const u8 *colour_favs, *mono_favs;  /* favourites by local index: a star on the row */
     int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
     int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */

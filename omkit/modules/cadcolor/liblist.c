@@ -8,23 +8,23 @@ static void lib_put(struct lib_list *l, int item)
 }
 
 
-void lib_build(struct lib_list *l, int colours, const u8 *colour_fav, int monos, const u8 *mono_fav)
+void lib_build(struct lib_list *l, int colours, int colour_looks, const u8 *colour_fav, int monos, int mono_looks,
+               const u8 *mono_fav)
 {
     l->n = 0;
-    for (int section = 0; section < 3; section++) {
-        int start = l->n;
-        for (int i = 0; i < colours + monos; i++) {
-            int mono = i >= colours;
-            int fav = mono ? mono_fav[i - colours] : colour_fav[i];
-            if (section != (fav ? 0 : mono ? 2 : 1))
-                continue;
-            if (l->n == start)
-                lib_put(l, section == 0 ? LR_FAVS : mono ? LR_MONO : LR_COLOUR);
-            lib_put(l, i);
-        }
+    for (int looks = 0; looks < 2; looks++) {
+        lib_put(l, looks ? LR_LOOKS : LR_YOURS);
+        if (!looks)
+            lib_put(l, LR_NEW);
+        for (int fav = 1; fav >= 0; fav--)
+            for (int i = 0; i < colours + monos; i++) {
+                int mono = i >= colours, local = mono ? i - colours : i;
+                int look = local < (mono ? mono_looks : colour_looks);
+                if (look == looks && ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav)
+                    lib_put(l, i);
+            }
     }
     lib_put(l, LR_SEP);
-    lib_put(l, LR_NEW);
     lib_put(l, LR_STOCK);
 }
 

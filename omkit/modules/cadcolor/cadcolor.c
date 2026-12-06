@@ -363,7 +363,7 @@ static const u8 *colour_favs(void)
 /* The colour list from the library as it is; a recipe row follows view.cursor */
 static void lib_sync(void)
 {
-    lib_build(&lib,nlooks,colour_favs(),MONO_PRESETS+(int)mono_lib.count,mono_lib.fav);
+    lib_build(&lib,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
     if(style.lib_item>=0 || lib_find(&lib,style.lib_item)<0)style.lib_item=view.cursor;
 }
 /* The dot and header follow the camera while the cursor moves between recipe kinds. */
@@ -373,6 +373,7 @@ static const char *library_status(struct studio_style *s)
                                            "Monochrome 1","Monochrome 2","Monochrome 3"};
     u32 p=api->prof_get(), n=OMK_PROF_NUM(p);
     s->colour_count=nlooks;s->colour_names=shelf_names;s->mono_names=mono_names;
+    s->colour_favs=colour_favs();s->mono_favs=mono_lib.fav;
     s->applied_item=-1;
     if(p==OMK_PROF_NONE || n<1 || n>PROFILES)return "No profile";
     int k=(int)n-1;
@@ -610,15 +611,17 @@ static int edit_keys(omk_ev_pm_key *d)
  * under way (a write during the visit would refuse the photographer's own save). Otherwise it goes with the next write */
 static void persist_library(void *arg);
 static void mono_persist(void *arg);
+#define HOME_DEFAULT 1                      /* Colour or Monochrome Profile 2: an archive without a home means it */
+static int home_of(signed char stored){return stored>=0 && stored<PROFILES?stored:HOME_DEFAULT;}
 static void homes_persist(void)
 {
-    if(archive_writable && !archive_job && studio_on && library.home!=(signed char)style.home[0]){
+    if(archive_writable && !archive_job && studio_on && home_of(library.home)!=style.home[0]){
         pending_library=library;pending_library.home=(signed char)style.home[0];
         archive_op=OP_HOME;op_index=-1;job_visit=0;archive_job=1;
         if(api->defer(self,persist_library,0))archive_job=0;
         return;                             /* one job at a time: the other kind at the next visit's end */
     }
-    if(mono_writable && !mono_job && mono_lib.home!=(signed char)style.home[1]){
+    if(mono_writable && !mono_job && home_of(mono_lib.home)!=style.home[1]){
         mono_pending=mono_lib;mono_pending.home=(signed char)style.home[1];
         mono_job_ui=mono;mono_job_ui.op=MO_HOME;mono_job_visit=0;mono_saved_slot=-1;mono_job=1;
         if(api->defer(self,mono_persist,0))mono_job=0;
@@ -657,7 +660,7 @@ static void mono_sync(void)
 /* The mono list; a recipe row follows mono.cursor */
 static void mono_lib_sync(void)
 {
-    lib_build(&lib,nlooks,colour_favs(),mono.count,mono_lib.fav);
+    lib_build(&lib,nlooks,imported,colour_favs(),mono.count,MONO_PRESETS,mono_lib.fav);
     if (mono_item >= 0 || lib_find(&lib, mono_item) < 0)
         mono_item = mono.cursor;
 }
@@ -1253,7 +1256,7 @@ static void ws_texts(void)
     static char what[40],base[16];
     u32 n=0;
     style.ws=&wsd;
-    style.ws_title=wsd.src>=0&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
+    style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
     else if(wsd.base_src==WS_CAPTURE){n=0;put_text(base,sizeof(base),&n,"Colour 1 now");base[7]=(char)('1'+view.slot);style.ws_base=base;}
     else if(wsd.base_src==WS_KEPT)style.ws_base=wsd.base.look.name[0]?wsd.base.look.name:"Neutral";
@@ -1262,7 +1265,7 @@ static void ws_texts(void)
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
-    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"Built-in: saves as a new recipe");
+    else if(wsd.src<imported){put_text(what,sizeof(what),&n,"From the look ");put_text(what,sizeof(what),&n,shelf_names[wsd.src]);}
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
     {
@@ -1969,8 +1972,10 @@ static void load_looks(void)
     if(studio_on){
         archive_writable=studio_read(api,self,bank_id,&library);sync_copies();
         mono_writable=mono_read(api,self,&mono_lib);mono_sync();
-        style.home[0]=library.home>=0 && library.home<PROFILES?library.home:-1;    /* archive v2: kept across power-off */
-        style.home[1]=mono_lib.home>=0 && mono_lib.home<PROFILES?mono_lib.home:-1;
+        /* The working profile of each kind (owner, 2026-12-06): Colour and Monochrome Profile 2 unless changed under
+           Profile slots, never asked; never Colour Profile 1, the camera's reset profile. Kept across power-off */
+        style.home[0]=home_of(library.home);
+        style.home[1]=home_of(mono_lib.home);
     }
     store = studio_on ? 0 : api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
     for (k = 0; k < PROFILES && store; k++) {

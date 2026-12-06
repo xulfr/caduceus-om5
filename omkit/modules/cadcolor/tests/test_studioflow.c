@@ -325,7 +325,8 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE && mono.choice==0);
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_stars_of(&mono_lib)==1u<<MONO_PRESETS);
     CHECK(mono.page==MP_LIBRARY && mono.cursor==MONO_PRESETS && mono_item==MONO_PRESETS);
-    CHECK(lib.row[0]==LR_FAVS && lib_find(&lib,nlooks+MONO_PRESETS)<lib_find(&lib,LR_COLOUR) && lib_find(&lib,LR_MONO)>0);  /* favourites first, once */
+    CHECK(lib.row[0]==LR_YOURS && lib.row[1]==LR_NEW && lib_find(&lib,nlooks+MONO_PRESETS)<lib_find(&lib,LR_LOOKS));   /* your recipes */
+    CHECK(lib_find(&lib,nlooks)>lib_find(&lib,LR_LOOKS));                                                          /* presets: looks */
     snapshot("mono-favourite");
     CHECK(files[3].len==REC_SIZE(1,sizeof(struct mono_look)) && files[4].len);
     capture("MONO2A.DAT",files[3].data,files[3].len);
@@ -527,31 +528,36 @@ static void actions_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && writes==w);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
 }
-/* The library list (spec 5.1): favourites first and once, Up and Down wrap, the rear dial jumps a section; New recipe and
+static int on_row(int r)                    /* the cursor is on row r (a recipe of either kind, or a row of its own) */
+{
+    int it=lib.row[r];
+    return it>=nlooks?mono_visit && mono_item==it-nlooks:!mono_visit && style.lib_item==it;
+}
+/* The library list (spec 5.1, owner 2026-12-06): Your recipes, then Looks, favourites first in each, Up and Down wrap, the rear dial jumps a section; New recipe and
  * Picture modes are rows OK never applies; browsing writes nothing */
 static void list_flow(void){
     int w=writes;
     CHECK(press(OMK_KEY_INFO,0) && visit && style.page==ST_LIBRARY && stars_of(&library));
     lib_sync();
-    int favs=0;
-    for(int i=0;i<nlooks;i++)favs+=(int)((stars_of(&library)>>i)&1u);
-    CHECK(lib.row[0]==LR_FAVS && lib.row[favs+1]==LR_COLOUR && lib.n==nlooks+MONO_PRESETS+(int)mono_lib.count+6);
-    CHECK(lib.row[lib.n-3]==LR_SEP && lib.row[lib.n-2]==LR_NEW && lib.row[lib.n-1]==LR_STOCK);
+    int total=nlooks+MONO_PRESETS+(int)mono_lib.count,own=nlooks-imported+(int)mono_lib.count,looks_at=lib_find(&lib,LR_LOOKS);
+    CHECK(lib.row[0]==LR_YOURS && lib.row[1]==LR_NEW && looks_at==own+2 && lib.n==total+5);
+    CHECK(lib.row[lib.n-2]==LR_SEP && lib.row[lib.n-1]==LR_STOCK);
+    for(int r=2;r<looks_at;r++){int it=lib.row[r];CHECK(it>=nlooks?it-nlooks>=MONO_PRESETS:it>=imported);}  /* yours */
+    for(int r=looks_at+1;r<lib.n-2;r++){int it=lib.row[r];CHECK(it>=nlooks?it-nlooks<MONO_PRESETS:it<imported);}
     for(int r=0;r<lib.n;r++)if(lib.row[r]>=0)CHECK(lib_find(&lib,lib.row[r])==r);   /* each recipe once */
-    int selectable=nlooks+MONO_PRESETS+(int)mono_lib.count+2;
+    int selectable=total+2;
     CHECK(lib_step(&lib,1,INT_MAX)==lib_step(&lib,1,INT_MAX%selectable));
     CHECK(lib_step(&lib,1,INT_MIN)==lib_step(&lib,1,INT_MIN%selectable));
-    browse(lib.row[1]);
+    for(int i=0;i<LIB_ROWS && (mono_visit || style.lib_item!=LR_NEW);i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);                 /* wraps to Picture modes */
     snapshot("library-stock");
-    press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_NEW);snapshot("library-new");
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.lib_item==lib.row[1]);   /* and back */
-    press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==lib.row[favs+2]);  /* the next section: Colour */
-    press(OMK_KEY_DIAL_REAR,1);CHECK(mono_visit && mono_item==0);
+    press(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_NEW);snapshot("library-new");
+    press(OMK_KEY_DIAL_REAR,1);CHECK(on_row(looks_at+1));                /* the next section: Looks */
+    press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==LR_STOCK);
     press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==LR_NEW);
-    press(OMK_KEY_DIAL_REAR,-1);CHECK(mono_visit && mono_item==0);
-    press(OMK_KEY_DIAL_REAR,-1);CHECK(style.lib_item==lib.row[favs+2]);
-    press(OMK_KEY_DIAL_FRONT,2);CHECK(style.lib_item==lib.row[favs+4]);
+    press(OMK_KEY_DIAL_REAR,-1);CHECK(style.lib_item==LR_STOCK);
+    press(OMK_KEY_DIAL_REAR,-1);CHECK(on_row(looks_at+1));
+    press(OMK_KEY_DIAL_FRONT,2);CHECK(on_row(looks_at+3));
     press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && visit);
     snapshot("library-list");
@@ -592,32 +598,23 @@ static void entry_flow(void){
     int cursor=view.cursor;studio_apply_job=0;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && writes==w+1 && !visit && !from_scp);   /* applied, to shooting */
     CHECK(stepped[0]==cursor+1);press(OMK_KEY_OK_UP,0);
-    /* Natural (no profile), no home yet: OK asks which Colour Profile, the cursor never on Colour Profile 1; MENU closes
-     * the question and nothing is written */
+    /* Natural (no profile): the library over the working profile, Colour Profile 2 (owner, 2026-12-06: never asked);
+     * MENU and Down give the camera's screen, nothing written */
     current_profile=OMK_PROF_NONE;
-    CHECK(entry() && visit && no_dest && view.applied==-1 && style.home[0]<0);snapshot("entry-natural");
+    CHECK(entry() && visit && no_dest && view.applied==-1 && style.home[0]==1);snapshot("entry-natural");
     press(OMK_KEY_OK_UP,0);
-    CHECK(leave_of(OMK_KEY_OK)==0 && writes==w+1 && visit && style.sheet==SH_HOME && !selects);   /* asks where */
-    CHECK(style.sheet_n==3 && style.sheet_row==1 && style.sheet_rows[0]==SR_CP1 && !strcmp(style.slot_text[0],
-          shelf_names[cursor]) && !strcmp(style.slot_text[1],"Not known"));
-    press(OMK_KEY_OK_UP,0);snapshot("sheet-home");
-    press(OMK_KEY_DOWN,0);CHECK(style.sheet_row==2);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit && !selects && writes==w+1 && style.home[0]<0);
     press(OMK_KEY_DOWN,0);
-    CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && !from_scp && !no_dest);   /* Stock modes: the camera's screen */
+    CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && !from_scp && !no_dest && writes==w+1);   /* Stock modes */
     CHECK(!press(OMK_KEY_RIGHT,0));                                       /* the strip is the camera's again */
     press(OMK_KEY_MENU_UP,0);
-    /* Natural again: a refused picture mode keeps Studio open and sets no home; then Colour Profile 2 chosen as the
-     * picture mode and home, the recipe written to it, in one OK */
+    /* Natural again: a refused picture mode keeps Studio open; then Colour Profile 2 chosen as the picture mode and the
+     * recipe written to it, in one OK, no question */
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
     while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);
     cursor=view.cursor;
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_HOME && style.sheet_row==1);
     select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && !selects && writes==w+1 && style.message);  /* refused */
-    CHECK(style.home[0]<0 && style.sheet==SH_NONE && style.page==ST_LIBRARY);
+    CHECK(style.sheet==SH_NONE && style.page==ST_LIBRARY);
     press(OMK_KEY_OK_UP,0);select_rc=0;studio_apply_job=0;
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_HOME);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==1 && selected==OMK_PROF_COLOR(2));
     CHECK(writes_at_select==w+1 && writes==w+2 && last_first==940 && stepped[1]==cursor+1 && !visit && !no_dest);
     CHECK(style.home[0]==1);
@@ -631,20 +628,13 @@ static void entry_flow(void){
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==2 && selected==OMK_PROF_COLOR(2) && writes==w+3);
     press(OMK_KEY_OK_UP,0);
     step(NULL);current_profile=OMK_PROF_NONE;
-    /* A changed draft with no home: OK asks (MENU returns to the draft), then Colour Profile 3 chosen, the draft applied
+    /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied
      * to it and saved as new, in one OK */
-    style.home[0]=-1;
+    style.home[0]=2;
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
     browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,2);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
     struct recipe v;ws_value(&wsd,&v);
     int copies=(int)library.count;
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.sheet==SH_HOME && style.home_draft && style.page==ST_WORKSPACE && visit && writes==w+3 && !queued);
-    snapshot("sheet-home-draft");
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    CHECK(style.page==ST_WORKSPACE && style.sheet==SH_NONE && wsd.dirty && selects==2);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_HOME && style.home_draft);
-    press(OMK_KEY_DOWN,0);CHECK(style.sheet_row==2);
     studio_apply_job=0;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==3 && selected==OMK_PROF_COLOR(3));
     CHECK(writes==w+4 && last_first==952 && !visit && !no_dest && queued && last_sat==v.look.sat[0]);
@@ -685,18 +675,13 @@ static void entry_flow(void){
     if(queued)flush_job();
     {struct mono_archive a;CHECK(mono_read(api,NULL,&a) && a.home==2);}
     /* Pick a mono recipe from CP2. Cancel and a refused selection both leave the camera alone. */
-    current_profile=OMK_PROF_COLOR(2);style.home[1]=-1;
+    current_profile=OMK_PROF_COLOR(2);
     CHECK(entry());press(OMK_KEY_OK_UP,0);
     for(int i=0;i<LIB_ROWS && !mono_visit;i++)press(OMK_KEY_DOWN,0);
     CHECK(mono_visit && no_dest && selects==3 && mono_writes==m+1);
-    CHECK(leave_of(OMK_KEY_OK)==0 && style.sheet==SH_HOME && style.sheet_row==1);
-    snapshot("mono-home-picker");press(OMK_KEY_OK_UP,0);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    CHECK(!style.sheet && mono_visit && style.home[1]<0);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && style.home[1]<0 && mono_writes==m+1);
+    snapshot("mono-from-colour");
+    select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && mono_writes==m+1 && !style.sheet);
     press(OMK_KEY_OK_UP,0);select_rc=0;
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DOWN,0);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && mono_writes==m+2);
     CHECK(selected==OMK_PROF_MONO(3) && style.home[1]==2 && selects==4);
     press(OMK_KEY_OK_UP,0);
