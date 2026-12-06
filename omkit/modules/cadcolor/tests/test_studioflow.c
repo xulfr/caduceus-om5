@@ -383,7 +383,7 @@ static int writes_changed(void){return writes!=writes_at_start;}
 static void ws_to(int tool,int control){  /* from the tool list: to a tool's control, focused */
     while(style.ws_tool!=tool)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_RIGHT,0);
-    while(style.ws_ctl[tool]!=control)press(OMK_KEY_DOWN,0);
+    while(style.ws_ctl[tool]!=control)press(tool==WT_COLOUR?OMK_KEY_DIAL_REAR:OMK_KEY_DOWN,1);   /* Colour: tabs */
     CHECK(style.ws_focus);
 }
 static void actions_flow(void){
@@ -401,12 +401,12 @@ static void actions_flow(void){
     /* Leaving a changed draft: Discard writes nothing */
     press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
     CHECK(!strcmp(style.ws_ok,"Apply"));
-    ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty && !strcmp(style.ws_ok,"Save and apply"));
+    ws_to(WT_COLOUR,0);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty && !strcmp(style.ws_ok,"Save and apply"));
     press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_LEAVE);
     sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_LIBRARY && library.generation==generation_now && view.cursor==target && !queued);
     press(OMK_KEY_RIGHT,0);CHECK(!wsd.dirty);
-    ws_to(WT_COLOUR,1);
+    ws_to(WT_COLOUR,0);
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]+2>7?5:v.v[EV_HUE]+2;
     press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);snapshot("edit-in-place");
@@ -496,7 +496,7 @@ static void actions_flow(void){
     disk_matches();
     /* The library is full: Save new and apply applies and keeps the draft, Applied, not saved */
     CHECK(library.count==STUDIO_COPIES);
-    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,2);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
+    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
     w=writes;press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && !queued && !stepped[0]);
     press(OMK_KEY_OK_UP,0);step(NULL);CHECK(own[0].on && !held[0].index);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && !strcmp(style.message,"Applied, not saved"));
@@ -632,7 +632,7 @@ static void entry_flow(void){
      * to it and saved as new, in one OK */
     style.home[0]=2;
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
-    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,2);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
+    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
     struct recipe v;ws_value(&wsd,&v);
     int copies=(int)library.count;
     studio_apply_job=0;
@@ -721,16 +721,21 @@ int main(void){
                                                    "ws-tone-adjust","ws-mix-adjust","ws-detail-adjust"};
         press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);snapshot(adjust[t]);
         struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
-        for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
-        CHECK(style.ws_ctl[t]==0);
+        if(t==WT_COLOUR){                   /* rows are colours, the rear dial picks the tab */
+            for(int i=0;i<12;i++){CHECK(style.ws_sector==i);press(OMK_KEY_DOWN,0);}
+            for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DIAL_REAR,1);}
+            press(OMK_KEY_UP,0);CHECK(style.ws_sector==11);press(OMK_KEY_DOWN,0);
+        }else for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+        CHECK(style.ws_ctl[t]==0 && style.ws_sector==0 && !wsd.dirty);
         press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_tool==t);
         press(OMK_KEY_DOWN,0);
     }
     CHECK(style.ws_tool==WT_BASE && !wsd.dirty && !writes && !queued);
     /* The dial shortcut: Down to Colour, a dial enters it on its first control (the colour) */
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.ws_sector==1 && !wsd.dirty);
-    press(OMK_KEY_DIAL_FRONT,-1);CHECK(style.ws_sector==0);
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_COLOUR]==2);   /* Saturation */
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.ws_sector==0 && !wsd.dirty);
+    press(OMK_KEY_DOWN,0);CHECK(style.ws_sector==1);press(OMK_KEY_UP,0);CHECK(style.ws_sector==0);
+    press(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_ctl[WT_COLOUR]==1);   /* Saturation */
+    press(OMK_KEY_DIAL_REAR,-2);CHECK(style.ws_ctl[WT_COLOUR]==2);press(OMK_KEY_DIAL_REAR,2);CHECK(style.ws_ctl[WT_COLOUR]==1);
     press(OMK_KEY_DIAL_FRONT,-3);
     struct recipe now;ws_value(&wsd,&now);int expected=now.look.sat[0];
     CHECK(expected==(looks[0].sat[0]-3<-5?-5:looks[0].sat[0]-3) && wsd.dirty);

@@ -52,6 +52,8 @@ controls take several presses to reach; and every screen carries a block of key 
 | Owner, redesign card photo: the camera's "Color · Vivid" dial hints over every Studio page; patch 0018 hides them while Studio's drawing is up | host, OM-Emu (no crash); camera pending |
 | Step 9a: the recipe archive (`recfile.h`): records with a favourite flag, 100 per kind, homes kept across power-off, `STUDY2A/B.DAT` and `MONO2A/B.DAT`, `camera-copies.mjs`; no v1 migration (owner: nobody holds v1 libraries) | host, OM-Emu; camera pending |
 | Step 9b: a recipe saved from Blend reopens as the blend (base, B, amount, adjustments in the record), even after A or B is deleted | host, OM-Emu; camera pending |
+| Owner, redesign-9 notes (step 10): YOUR RECIPES (with + New recipe) and LOOKS sections; one working profile per kind (Profile 2) used without asking; the picture first with shorthand values; Colour as Lightroom-style bands (row per colour, tab per property); prettier tone curves; channel mix and split-tone pictures | host, OM-Emu; camera pending |
+| Owner, redesign-9 CORE.LOG: two restarts with Studio (one about 0.1 s after a full screen opened from the strip's INFO after CP1→2→3→2→1→2; one about 3 s after `ready`); not reproduced on OM-Emu; debug card `4296d82d…897` sent to capture the NMI record | open (owner's debug log) |
 | FW-8: no screen timeout while Studio is up | later (core) |
 
 ## 3. Recipes as ingredients

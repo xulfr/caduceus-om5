@@ -159,7 +159,6 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Amount", CK_AMOUNT, -1, -1, "Choose a recipe to blend with first");
         break;
     case WT_COLOUR:
-        ws_def(&out[n++], "Colour", CK_SECTOR, -1, -1, 0);
         ws_def(&out[n++], "Hue", CK_NUM, WP_HUE + sector, -1, 0);
         ws_def(&out[n++], "Saturation", CK_NUM, WP_SAT + sector, -1, 0);
         ws_def(&out[n++], "Lightness", CK_NUM, WP_LIGHT + sector, -1, 0);

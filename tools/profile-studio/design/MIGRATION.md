@@ -218,6 +218,32 @@ The cap of eight (`STUDIO_COPIES`, `MONO_COPIES`) is a property of the v1 format
 
 This step can come before steps 4–7 if a larger library is wanted early. Nothing in those steps depends on the count.
 
+**Step 10. The owner's redesign-9 notes: what a recipe is, and the picture first.**
+
+*Status (host and OM-Emu; camera pending):* from the owner's redesign-9 photos and notes (2026-12-06).
+
+- **Your recipes and Looks.** The library is two sections. YOUR RECIPES has "+ New recipe" first, then your saved
+  recipes (favourites first, starred). LOOKS holds the built-in looks, which are read only: Right on a look opens a
+  new recipe started from it (header "New recipe", "From the look Portra 400"). Picture modes stays last.
+  `liblist.c` (`LR_YOURS`, `LR_NEW`, `LR_LOOKS`).
+- **One working profile, no question.** Studio applies to the working Colour Profile and Monochrome Profile: Colour
+  Profile 2 and Monochrome Profile 2 unless the archive header stores another (never Profile 1, the camera's reset
+  profile). On Natural or any stock mode, OK switches to it and applies without the Apply to sheet. Profile slots
+  stays under More for choosing another. `home_of()` in `cadcolor.c`.
+- **The picture first.** Navigating, the panel shows the tool's picture with its values in shorthand under it: the
+  twelve colours before and after with `Red H-1 S+4 L-2` lines, the tone curve, the white balance grid, the split-tone
+  ramp, the channel mix's six colours before and after, and the mono tone curve. Adjusting names the controls.
+- **Colour as bands (after Lightroom's HSL panel).** Adjusting Colour shows a tab per property (Hue, Saturation,
+  Lightness) and a row per colour, each with a band of what the property does to that colour and a marker at the
+  recipe's value. Up and Down pick the colour, the rear dial picks the tab, and the front dial moves the marker. Left
+  stays "back to the tools", as in every tool, so the dial rather than Left/Right moves the marker. A hue step is drawn
+  as 4 degrees (the camera's scale is not measured).
+- **Prettier curves.** Quarter grid, the straight line for reference, the curve filled beneath it and smoothed over 40
+  points, its five points marked; the point the selected control moves is gold (the whole curve for Contrast).
+- Removed: the CAMERA/RECIPE swatches (the owner's camera drew them white; not explained).
+- Tests: `test_studioflow.c` (sections, New recipe, no-question apply, Colour rows and tabs, ≤ 480 records per frame),
+  `test_workspace.c` (Colour's three tabs); frames `library-*`, `ws-*`, `mono-tone*`.
+
 ## 4. Behaviours that must survive
 
 Each behaviour has a host test today, or gets one in the step that touches it.

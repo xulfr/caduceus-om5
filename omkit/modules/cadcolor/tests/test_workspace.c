@@ -74,7 +74,7 @@ static void tools(void)
         }
     for (int p = 0; p < WP_COUNT; p++)
         CHECK(reached[p]);                  /* every setting a recipe holds has a control */
-    CHECK(ws_controls(WT_COLOUR, 13, c) == 4 && c[1].front == WP_HUE + 1);   /* the sector wraps */
+    CHECK(ws_controls(WT_COLOUR, 13, c) == 3 && c[0].front == WP_HUE + 1);   /* the sector wraps */
 }
 
 /* A control's range is the recipe's: its ends pass recipe_check and one past them fails */

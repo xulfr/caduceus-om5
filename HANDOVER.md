@@ -8,7 +8,8 @@ ROADMAP.md (the one roadmap since 2026-12-06) and
 research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
 tools/profile-studio/design/ (the agreed design; MIGRATION.md steps 1-4
 are the camera trial baseline). Then continue the roadmap in order: stabilise (camera results
-for 0016/0017/0018, the early Picture Mode case), camera results for redesign step 9, recipes
+for 0016/0017/0018, the restarts in the redesign-9 log, the early Picture Mode case), camera
+results for redesign step 10, recipes
 as ingredients, colour and tone controls. Card-only, no loader changes, no force-push, no PR. Emulator
 regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
@@ -26,10 +27,9 @@ their links.
   on, with no log after `ready`. A debug card was sent to capture it.
 - **Fix card:** `caduceus-studio-0017.zip` `c7d98e84…c1f163`, CORE.BIN `4d73a45f…ad50`. Modules unchanged. Debug variant
   `8296cb79…cab3`. [Trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
-- **Emulator:** `run_scp.py` (nine cases, about 7 min). OM-Emu runs no C3D, so 0017's drop is not exercised there.
+- **Emulator:** `run_scp.py` (eleven cases, about 10 min). OM-Emu runs no C3D, so 0017's drop is not exercised there.
 - **Studio redesign** (design agreed; `tools/profile-studio/design/`): steps 1–4 of MIGRATION.md built, host-tested,
-  pushed (`5eb00b4`, `616b383`, `781c034`, `a63d931`). Card `caduceus-studio-redesign-4.zip` `19222f9f…6ffc`, CADCOLOR.OMM
-  `08a9e3da…45c6` (71,796 bytes), core unchanged; [trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
+  pushed (`5eb00b4`, `616b383`, `781c034`, `a63d931`); [trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
   - Step 5 landed in `79b9688`. Step 6 now has a shared library and separate homes for colour and monochrome.
     A cross-kind OK switches mode and writes the selected recipe. Both kinds offer Profile slots.
   - Step 7 (Codex): the mono five-tool workspace, edit in place, Save and apply with draft recovery. Step 8: Detail
@@ -39,8 +39,13 @@ their links.
     neither read nor removed). Step 9b: a recipe saved from a blend keeps base, B, amount and adjustments as values in
     a record section and reopens as the blend. Host (`test_archive.c`, `test_studioflow.c`, JS) and OM-Emu; camera
     pending. CADCOLOR bss 130,004 bytes (arena about 3 MB): live and pending libraries with blends, one file buffer.
-  - Card `caduceus-studio-redesign-9.zip` `85f8cf97…8d7f` (CORE.BIN `28982e21…4e97` as redesign-8, CADCOLOR.OMM
-    `eacc026c…5028`). Previous: `caduceus-studio-redesign-8.zip` `59609293…af7c`. Next: recipes as ingredients.
+  - Card `caduceus-studio-redesign-9.zip` `85f8cf97…8d7f` (CORE.BIN `28982e21…4e97`): camera-tested by the owner.
+    Its CORE.LOG had two restarts with Studio, not reproduced on OM-Emu; debug variant `4296d82d…897` sent to catch
+    the NMI record (open). Owner's notes then became step 10 (MIGRATION.md): YOUR RECIPES / LOOKS, + New recipe,
+    one working profile per kind (Profile 2, `home_of()`) with no Apply to question, the picture first with shorthand,
+    Colour as HSL bands (Up/Down colour, rear dial tab, front dial value), prettier curves, mix and split pictures.
+  - Card `caduceus-studio-redesign-10.zip` (hash in the session report; CORE.BIN unchanged, CADCOLOR.OMM
+    `db365f15…c151`, 84,148 bytes). Next: camera results, then recipes as ingredients.
   - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
     panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
     section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool
@@ -49,8 +54,7 @@ their links.
     Studio closes; ≤ 480 display records per frame (asserted in `test_studioflow.c`); compact shelf unchanged.
   - `ws_keep`: 1 a draft kept by half-press or timeout, 2 applied but not saved (shown on the next visit). Save new and
     apply moves the profile to the new copy only after the core task's apply (`collect_job` waits).
-- **Built before (0014/0015, CADCOLOR 0.7):** SCP entry from any mode; Apply to (`pm_select`, API 34); the library
-  actions; midtone tint; mono recipes.
+- **Built before (0014/0015, CADCOLOR 0.7):** SCP entry from any mode, `pm_select` (API 34), midtone tint, mono.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and
@@ -61,18 +65,13 @@ the reasoning behind earlier decisions.
 - **v0.2.0-alpha1** (E148 1.1, `c3bc45c`): the owner reports it works (20 November).
   [Release notes](releases/v0.2.0-alpha1/README.md).
 - **v0.3.0-dev9 / dev10 / dev11**: boot and work on the camera (owner, 2 December), with every GPU drawing present.
-- **v0.3.0-dev12, dev13 and dev14**: not camera-tested. dev14 (package `bebe5651…c7a8`, card file `c275b79b…4af1`)
-  was to become v0.3.0-alpha1 once checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
+- **v0.3.0-dev12–dev14**: not camera-tested ([dev14](releases/v0.3.0-dev14/README.md), package `bebe5651…c7a8`).
 
 ## Frozen card-only loader work
 
 The separate v0.4.0-dev3 loader candidate is documented in [its README](releases/v0.4.0-dev3/README.md) and the [lock diagnosis](research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md). Its physical diagnostics remain pending. Current Studio work uses the already installed OMKit loader.
 
-## Portable colour profile shelf (W2, Codex)
-
-Portable C in `firmware/om5ii/cardblock/c/shelf/` (state, panel, CANI display list, editors) with a browser preview and
-host adapter in `tools/shelf/` ([guide](tools/shelf/README.md), [camera needs](tools/shelf/CAMERA-NEEDS.md)). CADCOLOR
-0.2 uses the state, panel and display list on OMKit; the editors (phase 7b) are not wired yet.
+Portable shelf C (Codex): `firmware/om5ii/cardblock/c/shelf/`, preview in `tools/shelf/` ([guide](tools/shelf/README.md)).
 
 ## Direction: Caduceus on OMKit (owner, 2026-12-05)
 
@@ -103,8 +102,7 @@ host adapter in `tools/shelf/` ([guide](tools/shelf/README.md), [camera needs](t
   camera-tested) starts the strip's drawing as the camera's full-screen kind 7 instead (the earlier note's hook point was the
   debug shell; corrected in [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md)). Card ZIP: `pack-card.py`; trial:
   [FULLSCREEN-TRIAL.md](tools/profile-studio/FULLSCREEN-TRIAL.md). Working fallback: no STUDIO.BIN, `fullscreen = off`.
-- Shelf UI: Codex's `ui/colour-profile-shelf` is merged into this branch; Claude carries it on (owner, 2026-12-05).
-  Codex is on a separate spike: hand it nothing (owner, 2026-12-05).
+- Shelf UI: Codex's branch is merged here; Claude carries it on. Hand Codex nothing (owner, 2026-12-05).
 
 ## How things fit now
 

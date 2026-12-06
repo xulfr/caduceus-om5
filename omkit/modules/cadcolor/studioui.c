@@ -1,5 +1,6 @@
 #include "studioui.h"
 #include "effects.h"
+#include "colmap.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/editor.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/draw.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/display.h"
@@ -172,26 +173,49 @@ static unsigned hsl(int h,int s,int l)
     else{r=c;b=x;}
     return (unsigned)((r+m)*255/100)<<16|(unsigned)((g+m)*255/100)<<8|(unsigned)((b+m)*255/100);
 }
-/* The curve's height (0..1000) at x = i/20: the five tone points with a smoothstep between them, bent by contrast */
-static int curve_y(const int t[6],int i)
+/* The curve's height (0..1000) at x (0..1000): the five tone points with a smoothstep between them, bent by contrast
+ * (a sine over the whole width, Bhaskara's approximation) */
+static int curve_at(const int t[6],int x)
 {
-    static const short sine[21]={0,309,588,809,951,1000,951,809,588,309,0,-309,-588,-809,-951,-1000,-951,-809,-588,-309,0};
     int p[5]={t[0]*20,250+t[1]*22,500+t[2]*22,750+t[3]*22,1000+t[4]*20};
-    int seg=i/5<4?i/5:3,f=(i-5*seg)*200,y;               /* f: 0..1000 within the segment */
+    int seg=x/250<4?x/250:3,f=(x-250*seg)*4;           /* f: 0..1000 within the segment */
     int sm=f*f/1000*(3000-2*f)/1000;
-    y=p[seg]+(p[seg+1]-p[seg])*sm/1000-t[5]*45*sine[i]/1000;
+    int u=x%500*2,q=u*(1000-u)/1000,sine=16*q*1000/(5000-4*q);
+    if(x>=500)sine=-sine;
+    int y=p[seg]+(p[seg+1]-p[seg])*sm/1000-t[5]*45*sine/1000;
     return y<0?0:y>1000?1000:y;
 }
-static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t[6])
+static int curve_y(const int t[6],int i){return curve_at(t,i*50);}
+/* The tone curve in a w x h box: quarter grid, the straight line for reference, the curve filled beneath, its five
+ * points. focus: the point a control moves (0..4) gold, 5 the whole curve (contrast), -1 none */
+#define ST_CURVE_N 40
+static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t[6],int focus)
 {
-    unsigned char ops[21];short xy[42];
-    shelf_box(d,x,y,w,h,4,T_SURFACE);
-    for(int i=0;i<=20;i++){
-        ops[i]=i?4:2;
-        xy[2*i]=(short)(4*(x+3)+4*(w-6)*i/20);
-        xy[2*i+1]=(short)(4*((int)d->height-(y+h-3))+4*(h-6)*curve_y(t,i)/1000);
+    unsigned char ops[ST_CURVE_N+4];short xy[2*(ST_CURVE_N+3)];
+    int H=(int)d->height,ix=x+6,iy=y+6,iw=w-12,ih=h-12;
+    shelf_box(d,x,y,w,h,6,T_SURFACE);
+    for(int k=1;k<4;k++){
+        shelf_box(d,ix+iw*k/4,iy,1,ih,0,T_LINE);
+        shelf_box(d,ix,iy+ih*k/4,iw,1,0,T_LINE);
     }
-    display_path(d,ops,xy,21,21,rgba(T_CREAM),8);
+    {const unsigned char o[]={2,4};short p[]={(short)(4*ix),(short)(4*(H-iy-ih)),(short)(4*(ix+iw)),(short)(4*(H-iy))};
+     display_path(d,o,p,2,2,rgba(T_DIM),4);}
+    for(int i=0;i<=ST_CURVE_N;i++){
+        ops[i]=i?4:2;
+        xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
+        xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(t,i*1000/ST_CURVE_N)/1000);
+    }
+    /* the fill: the curve, then down the right side and back along the floor */
+    ops[ST_CURVE_N+1]=4;ops[ST_CURVE_N+2]=4;ops[ST_CURVE_N+3]=0;
+    xy[2*ST_CURVE_N+2]=(short)(4*(ix+iw));xy[2*ST_CURVE_N+3]=(short)(4*(H-iy-ih));
+    xy[2*ST_CURVE_N+4]=(short)(4*ix);xy[2*ST_CURVE_N+5]=(short)(4*(H-iy-ih));
+    display_path(d,ops,xy,ST_CURVE_N+4,ST_CURVE_N+3,rgba(0x3a3223u),0);
+    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(focus==5?T_GOLD:T_CREAM),10);
+    for(int k=0;k<5;k++){
+        int px=ix+iw*k/4,py=iy+ih-ih*curve_at(t,250*k)/1000;
+        if(k==focus){st_dot(d,px,py,7,T_GOLD);st_dot(d,px,py,3,T_SURFACE);}
+        else st_dot(d,px,py,4,T_CREAM);
+    }
 }
 static const char *curve_word(const int t[6])
 {
@@ -252,7 +276,7 @@ static void draw_summary(struct display_list *d,const struct studio_style *s,int
         if(r->v[EV_SHARP]&&nl<3){n=0;ln_put(line[nl],32,&n,"Sharpness ");ln_num(line[nl],32,&n,r->v[EV_SHARP],1);nl++;}
     }
     {int n=0;ln_put(line[nl],32,&n,"Curve: ");ln_put(line[nl],32,&n,curve_word(t));nl++;}
-    curve_box(d,X,186,128,104,t);
+    curve_box(d,X,186,128,104,t,-1);
     for(int i=0;i<nl;i++)label(d,X+146,206+24*i,13,186,T_CREAM,line[i]);
 }
 static int lib_fav(const struct studio_style *s,int it)
@@ -337,7 +361,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         }
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,318,12,332,s->message?T_GOLD:T_MUTED,where);
-        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
+        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,s->is_copy?"Edit":"New from it"},{"INFO","More"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
         label(d,X,116,13,330,T_MUTED,"From scratch: neutral settings,");
@@ -353,14 +377,110 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
 }
 
 /* (sheet drawing below the pages) */
-/* The workspace (spec 5.2): the header, the tool list and the selected tool's panel */
+/* The swatch of colour k with the recipe's hue, saturation and lightness (a step of hue is drawn as 4 degrees) */
+static unsigned sector_rgb(const struct recipe *v,int k,int dh,int ds,int dl)
+{
+    return hsl(sector_hue[k]+4*(v->v[EV_HUE+k]+dh),62+7*(v->look.sat[k]+ds),52+3*(v->v[EV_LIGHT+k]+dl));
+}
+/* The Colour tool adjusting (spec 5.2, after Lightroom's HSL panel): a tab per property, a row per colour with a band
+ * of what that property does to it, the marker where the recipe has it. Up and Down pick the row, the rear dial the
+ * tab, the front dial moves the marker */
+#define BAND_SEGS 12
+static void draw_hsl(struct display_list *d,const struct recipe *v,int sector,int tab,int x,int y,int w)
+{
+    static const char *const tabs[3]={"Hue","Saturation","Lightness"};
+    static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};
+    int tx=x;
+    for(int i=0;i<3;i++){
+        int tw=display_advance(14,tabs[i]);
+        label(d,tx,y+18,14,200,i==tab?T_CREAM:T_MUTED,tabs[i]);
+        if(i==tab)shelf_box(d,tx,y+25,tw,3,1,T_GOLD);
+        tx+=tw+28;
+    }
+    label_right(d,x+w,y+18,10,200,T_DIM,"REAR DIAL");
+    int bx=x+132,bw=w-132-52,lo=ws_lo(base[tab]),hi=ws_hi(base[tab]),top=y+38,rh=27;
+    char buf[16];
+    for(int k=0;k<12;k++){
+        int ry=top+rh*k,on=k==sector,val=ws_get(v,base[tab]+k);
+        if(on){shelf_box(d,x-8,ry,w+8,rh-2,4,T_RAISED);shelf_box(d,x-8,ry,3,rh-2,1,T_GOLD);}
+        label(d,x+6,ry+18,12,120,on?T_CREAM:T_MUTED,ws_sectors[k]);
+        int bh=on?15:9,by=ry+(rh-2-bh)/2;
+        for(int j=0;j<BAND_SEGS;j++){
+            int at=lo*2*BAND_SEGS+(hi-lo)*(2*j+1),sx=bx+bw*j/BAND_SEGS;   /* the step at the segment's middle, x 2N */
+            int dh=0,ds=0,dl=0,step=at/(2*BAND_SEGS);
+            if(tab==0)dh=step-v->v[EV_HUE+k];else if(tab==1)ds=step-v->look.sat[k];else dl=step-v->v[EV_LIGHT+k];
+            shelf_box(d,sx,by,bx+bw*(j+1)/BAND_SEGS-sx,bh,0,sector_rgb(v,k,dh,ds,dl));
+        }
+        int mx=bx+bw*(val-lo)/(hi-lo);
+        shelf_box(d,bx+bw*(-lo)/(hi-lo),by+bh,1,3,0,T_DIM);
+        shelf_box(d,mx-2,by-3,4,bh+6,1,on?T_GOLD:T_CREAM);
+        if(val||on)label_right(d,x+w-6,ry+18,12,44,on?T_GOLD:T_CREAM,ws_text(v,base[tab]+k,buf));
+    }
+}
+/* The tint a split-tone ramp shows at k of n (0 black .. n-1 white) */
+static unsigned split_rgb(const struct recipe *v,int k,int n)
+{
+    int b=k*3/n,col=v->v[EV_TINTS+2*b],st=v->v[EV_TINTS+2*b+1];
+    return hsl(sector_hue[col%12],st*6,6+k*88/(n-1));
+}
+static void ws_split_pic(struct display_list *d,const struct recipe *v,int x,int y,int w,int h)
+{
+    for(int k=0;k<24;k++){
+        int sx=x+k*w/24;
+        shelf_box(d,sx,y,x+(k+1)*w/24-sx,h,0,split_rgb(v,k,24));
+        shelf_box(d,sx,y+h+3,x+(k+1)*w/24-sx,8,0,hsl(0,0,6+k*88/23));
+    }
+    int bal=v->v[EV_BALANCE],mx=x+w/2+w*bal/24;                 /* balance: where shadows meet highlights */
+    st_tri(d,mx,y+h+19,5,0,T_CREAM);
+}
+/* The channel mix's picture: six colours before (top) and after (below) the mixer */
+static void ws_mix_pic(struct display_list *d,const struct recipe *v,int x,int y,int w,int h)
+{
+    static const unsigned char in[6][3]={{210,50,50},{210,200,50},{50,190,60},{50,190,200},{60,80,210},{200,60,200}};
+    signed char mix[COL_MIX];s16 f[9];
+    for(int i=0;i<COL_MIX;i++)mix[i]=v->v[EV_MIX+i];
+    col_mix_matrix(mix,f);
+    int cw=w/6;
+    for(int c=0;c<6;c++){
+        unsigned out=0;
+        for(int i=0;i<3;i++){
+            int o=(f[3*i]*in[c][0]+f[3*i+1]*in[c][1]+f[3*i+2]*in[c][2])/128;
+            out=out<<8|(unsigned)(o<0?0:o>255?255:o);
+        }
+        unsigned before=(unsigned)in[c][0]<<16|(unsigned)in[c][1]<<8|in[c][2];
+        shelf_box(d,x+c*cw,y,cw-6,h/3,0,before);
+        shelf_box(d,x+c*cw,y+h/3+3,cw-6,h-h/3-3,0,out);
+    }
+}
+/* The navigating view's shorthand: changed colours as "Red  H+2 S-1", up to `rows` lines from y */
+static void colour_lines(struct display_list *d,const struct recipe *v,int x,int y,int w,int rows)
+{
+    int shown=0,more=0;
+    for(int k=0;k<12;k++){
+        int h=v->v[EV_HUE+k],sa=v->look.sat[k],l=v->v[EV_LIGHT+k];
+        if(!h&&!sa&&!l)continue;
+        if(shown==rows){more++;continue;}
+        char b[24];int n=0;b[0]=0;
+        if(h){ln_put(b,24,&n,"H");ln_num(b,24,&n,h,1);ln_put(b,24,&n," ");}
+        if(sa){ln_put(b,24,&n,"S");ln_num(b,24,&n,sa,1);ln_put(b,24,&n," ");}
+        if(l){ln_put(b,24,&n,"L");ln_num(b,24,&n,l,1);}
+        st_dot(d,x+6,y+22*shown-5,5,sector_rgb(v,k,0,0,0));
+        label(d,x+20,y+22*shown,13,130,T_MUTED,ws_sectors[k]);
+        label_right(d,x+w,y+22*shown,13,w-150,T_CREAM,b);
+        shown++;
+    }
+    if(!shown)label(d,x,y,13,w,T_MUTED,"No colour changes");
+    if(more){char b[16];int n=0;b[0]=0;ln_put(b,16,&n,"+");ln_num(b,16,&n,more,0);ln_put(b,16,&n," more");
+             label(d,x,y+22*shown,13,w,T_DIM,b);}
+}
+/* The workspace (spec 5.2): the header, the tool list and the selected tool's panel. Navigating, the panel shows the
+ * tool's picture with its values in shorthand below; adjusting, the list folds away, the picture grows and the
+ * controls are named beside or below it */
 static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
     const struct ws_draft *w=s->ws;
     struct recipe v;struct ws_ctl c[WS_CTLS];char buf[16],buf2[16];
     int nav=!s->ws_focus,t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool;
-    /* navigating: the tool list, and the tool's values on the right; adjusting: the list folds away and the
-       tool's picture comes in at full height, its controls beside it (or under it, for a strip) */
     const int X=nav?300:28,W=nav?392:664,S=340;
     ws_value(w,&v);
     int n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t]<0||s->ws_ctl[t]>=n?0:s->ws_ctl[t];
@@ -374,8 +494,8 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     for(int i=0;nav&&i<WT_COUNT;i++){
         int y=64+44*i,on=i==t;
         const char *sum;
-        if(on){shelf_box(d,28,y,236,38,5,T_RAISED);if(nav)shelf_box(d,28,y,3,38,1,T_GOLD);}
-        label(d,42,y+25,15,132,on||nav?T_CREAM:T_MUTED,ws_tool_names[i]);
+        if(on){shelf_box(d,28,y,236,38,5,T_RAISED);shelf_box(d,28,y,3,38,1,T_GOLD);}
+        label(d,42,y+25,15,132,T_CREAM,ws_tool_names[i]);
         if(i==WT_BASE){
             int q=0;buf[0]=0;
             if(w->blend!=WS_OFF){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
@@ -384,54 +504,69 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         label_right(d,250,y+25,12,70,T_MUTED,sum);
     }
     if(nav)shelf_box(d,280,64,1,368,0,T_LINE);
-    /* the panel: the tool's picture (adjusting only), then its controls as one column of rows */
-    int rx=X,rw=W,ry=64;
-    if(nav);
-    else if(t==WT_COLOUR || t==WT_WB){
+    int rx=X,rw=W,ry=64,lines=0;                /* lines: the controls as shorthand text under the picture */
+    int focus=nav?-1:c[sel].front;
+    if(t==WT_COLOUR && !nav){
+        draw_hsl(d,&v,s->ws_sector%12,sel,X+8,60,W-8);
+        n=0;
+    }else if(t==WT_COLOUR){
+        for(int k=0;k<12;k++){
+            int cw=W/12,sx=X+k*cw;
+            shelf_box(d,sx,64,cw-3,14,0,hsl(sector_hue[k],62,52));
+            shelf_box(d,sx,80,cw-3,96,0,sector_rgb(&v,k,0,0,0));
+        }
+        label(d,X,200,10,200,T_DIM,"BEFORE ABOVE, RECIPE BELOW");
+        colour_lines(d,&v,X,230,W,8);
+        n=0;
+    }else if(t==WT_WB){
         struct editor_canvas canvas={d,instrument_path,instrument_text};
         struct editor_scene scene={0};
-        int ax=c[sel].front==WP_HUE+s->ws_sector?1:c[sel].front==WP_LIGHT+s->ws_sector?2:0;
-        if(t==WT_COLOUR){
-            scene.kind=EDIT_WHEEL;scene.selected=(unsigned char)s->ws_sector;scene.axis=(unsigned char)ax;
-            for(int j=0;j<12;j++)scene.wheel[j]=(signed char)(ax==1?v.v[EV_HUE+j]:ax==2?v.v[EV_LIGHT+j]:v.look.sat[j]);
-        }else{scene.kind=EDIT_WB;scene.ab=v.look.wb_ab;scene.gm=v.look.wb_gm;}
-        ins_x=X;ins_y=64;ins_size=S;
+        scene.kind=EDIT_WB;scene.ab=v.look.wb_ab;scene.gm=v.look.wb_gm;
+        ins_x=X;ins_y=64;ins_size=nav?240:S;
         editor_draw(&canvas,&scene);
-        rx=X+S+24;rw=W-S-24;
+        if(nav){ry=64+240+16;lines=1;}else{rx=X+S+24;rw=W-S-24;}
     }else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
-        curve_box(d,X,64,S,S,tv);
-        rx=X+S+24;rw=W-S-24;
-    }
-    if(t==WT_SPLIT){
-        for(int k=0;k<24;k++){
-            int b=k<8?0:k<16?1:2,col=v.v[EV_TINTS+2*b],st=v.v[EV_TINTS+2*b+1];
-            shelf_box(d,X+k*W/24,64,W/24+1,30,0,hsl(sector_hue[col%12],st*6,6+k*88/23));
-        }
-        ry=108;
-    }
-    if(!nav){st_section(d,rx+12,ry+10,ws_tool_names[t]);ry+=18;}
+        int pt=focus==WP_BLACKS?0:focus==WP_SHADOWS?1:focus==WP_MIDTONES?2:focus==WP_HIGHLIGHTS?3:
+               focus==WP_WHITES?4:focus==WP_CONTRAST?5:-1;
+        if(nav){curve_box(d,X,64,W,236,tv,-1);ry=64+236+16;lines=1;}
+        else{curve_box(d,X,64,S,S,tv,pt);rx=X+S+24;rw=W-S-24;}
+    }else if(t==WT_SPLIT){
+        ws_split_pic(d,&v,X,64,W,nav?120:54);
+        ry=nav?64+120+40:64+54+36;lines=nav;
+    }else if(t==WT_MIX){
+        ws_mix_pic(d,&v,X,64,W,nav?150:90);
+        label(d,X,64+(nav?150:90)+18,10,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
+        ry=64+(nav?150:90)+30;lines=nav;
+    }else if(t==WT_DETAIL || t==WT_BASE)lines=nav;
+    if(!nav && n){st_section(d,rx+12,ry+10,ws_tool_names[t]);ry+=18;}
     int pairs=0;
     for(int i=0;i<n;i++)pairs|=c[i].kind==CK_PAIR;
-    if(pairs){
+    if(pairs && !lines){
         label_right(d,rx+rw-76,ry+8,9,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,9,60,T_MUTED,"REAR");ry+=14;
     }
+    /* shorthand: two columns when there are more than four */
+    int cols=lines&&t==WT_TONE?2:1,lh=lines?24:40,cwid=rw/cols;
     for(int i=0;i<n;i++){
-        int y=ry+40*i,on=!nav&&i==sel,off=c[i].kind==CK_OFF||(c[i].kind==CK_AMOUNT&&w->blend==WS_OFF);
+        int col=lines?i%cols:0,row=lines?i/cols:i;
+        int y=ry+lh*row,cx=rx+col*cwid,cw=cwid-(col?0:(cols>1?16:0)),on=!nav&&i==sel;
+        int off=c[i].kind==CK_OFF||(c[i].kind==CK_AMOUNT&&w->blend==WS_OFF);
         const char *text="";
-        if(on){shelf_box(d,rx,y,rw,34,5,T_RAISED);shelf_box(d,rx,y,3,34,1,T_GOLD);}
-        label(d,rx+12,y+23,14,c[i].kind==CK_PAIR?rw-200:rw*62/100,off?T_DIM:on?T_CREAM:T_MUTED,c[i].label);
+        if(lines){y-=12;}
+        else if(on){shelf_box(d,cx,y,cw,34,5,T_RAISED);shelf_box(d,cx,y,3,34,1,T_GOLD);}
+        int cap=lines?13:14,base=lines?y+22:y+23;
+        label(d,cx+(lines?0:12),base,cap,c[i].kind==CK_PAIR?cw-200:cw*62/100,off?T_DIM:on||!lines?(on?T_CREAM:T_MUTED):T_MUTED,c[i].label);
         unsigned vc=off?T_DIM:on?T_GOLD:T_CREAM;
+        int right=cx+cw-(lines?0:12);
         if(c[i].kind==CK_PAIR){
             int b=(c[i].front-WP_TINT)/2;
             if(c[i].front>=WP_TINT&&c[i].front<WP_BALANCE&&v.v[EV_TINTS+2*b+1])
-                shelf_box(d,rx+rw-190,y+10,14,14,3,hsl(sector_hue[v.v[EV_TINTS+2*b]%12],70,50));
-            label_right(d,rx+rw-76,y+23,14,100,vc,ws_text(&v,c[i].front,buf));
-            label_right(d,rx+rw-12,y+23,14,40,vc,ws_text(&v,c[i].rear,buf2));
+                shelf_box(d,right-178,base-13,14,14,3,hsl(sector_hue[v.v[EV_TINTS+2*b]%12],70,50));
+            label_right(d,right-64,base,cap,100,vc,ws_text(&v,c[i].front,buf));
+            label_right(d,right,base,cap,40,vc,ws_text(&v,c[i].rear,buf2));
             continue;
         }
         if(c[i].kind==CK_NUM)text=ws_text(&v,c[i].front,buf);
-        else if(c[i].kind==CK_SECTOR)text=ws_sectors[s->ws_sector%12];
         else if(c[i].kind==CK_START)text=s->ws_base;
         else if(c[i].kind==CK_BLEND)text=w->blend!=WS_OFF?s->ws_blend:"Off";
         else if(c[i].kind==CK_AMOUNT){
@@ -439,16 +574,10 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             if(w->blend!=WS_OFF){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
             text=buf;
         }else if(t==WT_DETAIL)text=c[i].note;
-        label_right(d,rx+rw-12,y+23,14,rw/2,vc,text);
+        label_right(d,right,base,cap,cw/2,vc,text);
     }
-    if(t==WT_COLOUR){
-        int y=ry+40*n+6;
-        shelf_box(d,rx,y,86,40,4,hsl(sector_hue[s->ws_sector%12],62,52));
-        int k=s->ws_sector%12;
-        shelf_box(d,rx+100,y,86,40,4,hsl(sector_hue[k]+4*v.v[EV_HUE+k],62+7*v.look.sat[k],52+3*v.v[EV_LIGHT+k]));
-        st_section(d,rx,y+56,"CAMERA");st_section(d,rx+100,y+56,"RECIPE");
-    }else if(t==WT_BASE){
-        int y=ry+40*n+22,L=X+64,ww=W-64;
+    if(t==WT_BASE){
+        int y=ry+(lines?lh*n:40*n)+22,L=X+64,ww=W-64;
         struct recipe a=w->base;
         st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&a,0);
         label(d,X,y+44,10,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
@@ -456,15 +585,16 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     }
     /* the selected control's note, at the foot of the panel */
     const char *note=0;
-    if(!nav){
+    if(!nav && n){
         if(c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF))note=c[sel].note;
         else if(c[sel].front==WP_SHARP&&v.v[EV_SHARP]<-2)note="Below -2 applies to stills only";
     }
-    if(s->message)label(d,X,428,13,W,T_GOLD,s->message);
-    else if(note)label(d,X,428,13,W,T_MUTED,note);
-    int off=c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF);
+    if(s->message)label(d,X,432,13,W,T_GOLD,s->message);
+    else if(note)label(d,X,432,13,W,T_MUTED,note);
+    int off=n&&(c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
+    else if(t==WT_COLOUR)HINTS2(d,{K_LEFT,"Tools"},{K_UD,"Colour"},{"FRONT","Shift"});
     else if(off)HINTS2(d,{K_LEFT,"Tools"});
     else HINTS2(d,{K_LEFT,"Tools"},{"INFO","Reset"});
 }
@@ -529,15 +659,17 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         int tool=ui->tool;
         /* as in the colour workspace: adjusting folds the tool list away and brings the curve in */
         int x=300,w=392,y=64;
+        int tone[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
         if(!ui->focus){
             for(int i=0;i<MT_COUNT;i++)
                 st_row(&d,28,64+42*i,236,i==tool?ROW_SELECTED|ROW_FOCUS:0,mono_tools[i],0);
             shelf_box(&d,280,64,1,368,0,T_LINE);
+            if(tool==MT_TONE){curve_box(&d,300,64,392,190,tone,-1);y=266;}     /* the picture first */
         }else{
             x=28;w=664;
             if(tool==MT_TONE){
-                int tone[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
-                curve_box(&d,28,64,340,340,tone);
+                int c=ui->focus?mono_control_at(tool,ui->row[tool]):-1;
+                curve_box(&d,28,64,340,340,tone,c==MC_SHADOW?1:c==MC_MID?2:c==MC_HIGH?3:c==MC_CONTRAST?5:-1);
                 x=392;w=300;
             }
             st_section(&d,x+12,y+10,mono_tools[tool]);y+=18;

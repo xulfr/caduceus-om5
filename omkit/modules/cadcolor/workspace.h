@@ -46,7 +46,6 @@ enum ws_tool { WT_BASE, WT_COLOUR, WT_SPLIT, WT_WB, WT_TONE, WT_MIX, WT_DETAIL, 
 enum ws_kind {
     CK_NUM,                                 /* one value, either dial */
     CK_PAIR,                                /* front and rear values (a tint: colour and strength) */
-    CK_SECTOR,                              /* the colour the Colour tool's rows act on */
     CK_START, CK_BLEND, CK_AMOUNT,          /* the Base tool's rows (the caller resolves recipes) */
     CK_OFF                                  /* shown but not available: `note` says why */
 };
@@ -57,7 +56,8 @@ struct ws_ctl {
 #define WS_CTLS 6
 extern const char *const ws_tool_names[WT_COUNT];
 extern const char *const ws_sectors[12];
-/* Tool t's controls (the Colour tool's act on sector): their number */
+/* Tool t's controls: their number. The Colour tool's are its tabs, Hue, Saturation and Lightness, acting on sector
+ * (Up and Down choose the sector there, the rear dial the tab) */
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS]);
 /* A short text of the tool's state for the tool list, from the value (Base: the caller's) */
 const char *ws_summary(int t, const struct recipe *v, char buf[16]);

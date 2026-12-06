@@ -1307,7 +1307,6 @@ static void ws_dial(const struct ws_ctl *c,int key,int steps)
         ws_step(&wsd,p,steps);
         if(!rear && c->front>=WP_TINT && c->front<WP_BALANCE && !ws_get(&v,c->rear))ws_set(&wsd,c->rear,3);
         break;}
-    case CK_SECTOR:style.ws_sector=((style.ws_sector+steps)%12+12)%12;break;
     case CK_START:ws_cycle(0,steps);break;
     case CK_BLEND:ws_cycle(1,steps);break;
     case CK_AMOUNT:
@@ -1525,7 +1524,8 @@ static int workspace_key(omk_ev_pm_key *d)
             style.ws_tool=(t+WT_COUNT+(key==OMK_KEY_UP?-1:1))%WT_COUNT;
         else if(key==OMK_KEY_RIGHT)style.ws_focus=1;
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
-            style.ws_focus=1;*sel=0;ws_dial(&c[0],key,d->steps);
+            style.ws_focus=1;*sel=0;
+            if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);         /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
@@ -1537,7 +1537,10 @@ static int workspace_key(omk_ev_pm_key *d)
             }
         }
     }else{
-        if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
+        if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
+            style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
+        else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
+        else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_OK || key==OMK_KEY_MENU){
             if(key!=OMK_KEY_LEFT)tail=key;
             style.ws_focus=0;
