@@ -1,5 +1,6 @@
 /* Drive the camera module with the same key events the strip delivers. */
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../shelf_state.c"
@@ -499,6 +500,9 @@ static void list_flow(void){
     CHECK(lib.row[0]==LR_FAVS && lib.row[favs+1]==LR_COLOUR && lib.n==nlooks+MONO_PRESETS+(int)mono_lib.count+6);
     CHECK(lib.row[lib.n-3]==LR_SEP && lib.row[lib.n-2]==LR_NEW && lib.row[lib.n-1]==LR_STOCK);
     for(int r=0;r<lib.n;r++)if(lib.row[r]>=0)CHECK(lib_find(&lib,lib.row[r])==r);   /* each recipe once */
+    int selectable=nlooks+MONO_PRESETS+(int)mono_lib.count+2;
+    CHECK(lib_step(&lib,1,INT_MAX)==lib_step(&lib,1,INT_MAX%selectable));
+    CHECK(lib_step(&lib,1,INT_MIN)==lib_step(&lib,1,INT_MIN%selectable));
     browse(lib.row[1]);
     press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);                 /* wraps to Picture modes */
     snapshot("library-stock");

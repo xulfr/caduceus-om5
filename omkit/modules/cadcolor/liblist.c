@@ -47,48 +47,42 @@ int lib_find(const struct lib_list *l, int item)
 
 int lib_step(const struct lib_list *l, int row, int delta)
 {
-    int dir = delta < 0 ? -1 : 1, n = l->n;
+    int n=l->n, selectable=0;
+    if(n==0)return 0;
+    if(row<0 || row>=n)row=0;
+    if(!delta)return row;
+    for(int r=0;r<n;r++)selectable+=lib_selectable(l->row[r]);
+    if(!selectable)return row;
 
-    if (n < 1)
-        return 0;
-    if (row < 0 || row >= n)
-        row = 0;
-    for (int moved = 0; moved < (delta < 0 ? -delta : delta);) {
-        int r = row, k;
-        for (k = 0; k < n; k++) {
-            r = (r + dir + n) % n;
-            if (lib_selectable(l->row[r]))
-                break;
-        }
-        if (k == n)
-            return row;
-        row = r;
-        moved++;
-        if (moved >= n)                     /* a dial spun far: no need to go round again */
-            break;
+    /* Start at the nearest selectable row in the direction of travel. Reducing the
+     * remainder after this first step also handles a heading as the initial cursor. */
+    int dir=delta<0?-1:1;
+    do{row=(row+n+dir)%n;}while(!lib_selectable(l->row[row]));
+    delta=(delta-dir)%selectable;
+    while(delta){
+        row=(row+n+dir)%n;
+        if(lib_selectable(l->row[row]))delta-=dir;
     }
     return row;
 }
 
 int lib_jump(const struct lib_list *l, int row, int dir)
 {
-    int starts[LIB_ROWS], ns = 0;
-
-    for (int r = 0; r + 1 < l->n; r++)
-        if (!lib_selectable(l->row[r]) && lib_selectable(l->row[r + 1]))
-            starts[ns++] = r + 1;
-    if (!ns)
-        return row;
-    if (dir > 0) {
-        for (int i = 0; i < ns; i++)
-            if (starts[i] > row)
-                return starts[i];
-        return starts[0];
+    int wrap=-1;
+    if(dir>0){
+        for(int r=1;r<l->n;r++){
+            if(lib_selectable(l->row[r-1]) || !lib_selectable(l->row[r]))continue;
+            if(wrap<0)wrap=r;
+            if(r>row)return r;
+        }
+    }else{
+        for(int r=l->n-1;r>0;r--){
+            if(lib_selectable(l->row[r-1]) || !lib_selectable(l->row[r]))continue;
+            if(wrap<0)wrap=r;
+            if(r<row)return r;
+        }
     }
-    for (int i = ns - 1; i >= 0; i--)
-        if (starts[i] < row)
-            return starts[i];
-    return starts[ns - 1];
+    return wrap<0?row:wrap;
 }
 
 int lib_height(int item)

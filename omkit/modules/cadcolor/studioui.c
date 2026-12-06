@@ -261,7 +261,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
 {
     const struct lib_list *l=s->lib;
     const int y0=54,y1=432,L=28,R=330,view=y1-y0,X=360;
-    int tops[LIB_ROWS],acc=0,sel=lib_find(l,s->lib_item);
+    int selected_top=0,acc=0,sel=lib_find(l,s->lib_item);
     char cp[]="Colour Profile 1",mp[]="Monochrome 1";
     cp[15]+=(char)v->slot;mp[11]+=(char)v->slot;
     if(sel<0)sel=lib_step(l,0,1);
@@ -272,14 +272,19 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         st_dot(d,692-w-12,27,4,T_GOLD);
     }else label_right(d,692,32,13,300,T_MUTED,applied);
     shelf_box(d,28,46,664,1,0,T_LINE);
-    for(int r=0;r<l->n;r++){tops[r]=acc;acc+=lib_height(l->row[r]);}
+    for(int r=0;r<l->n;r++){
+        if(r==sel)selected_top=acc;
+        acc+=lib_height(l->row[r]);
+    }
     int sc=s->lib_scroll?*s->lib_scroll:0;
-    if(tops[sel]-sc<26)sc=tops[sel]-26<0?0:tops[sel]-26;
-    if(tops[sel]+38-sc>view)sc=tops[sel]+38-view;
+    if(selected_top-sc<26)sc=selected_top-26<0?0:selected_top-26;
+    if(selected_top+38-sc>view)sc=selected_top+38-view;
     if(sc>acc-view)sc=acc-view>0?acc-view:0;
     if(s->lib_scroll)*s->lib_scroll=sc;
-    for(int r=0;r<l->n;r++){
-        int it=l->row[r],y=y0+tops[r]-sc,h=lib_height(it),on=r==sel;
+    for(int r=0,top=0;r<l->n;r++){
+        int it=l->row[r],y=y0+top-sc,h=lib_height(it),on=r==sel;
+        top+=h;
+        if(y>=y1)break;
         if(y<y0||y+h>y1)continue;           /* whole rows only */
         if(it==LR_SEP){shelf_box(d,L+12,y+4,R-L-12,1,0,T_LINE);continue;}
         if(!lib_selectable(it)){
