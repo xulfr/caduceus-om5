@@ -228,3 +228,31 @@ presentation only. Earlier evidence about the independent block 278
 lifecycle is in [the background study](OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md).
 The private Ghidra snapshot could not be restored with this session's
 credentials. The checked-in annotations record the stock disassembly.
+
+### The "Color · Vivid" hints over Studio (static, stock main component; patch 0018)
+
+**Camera (owner photo, redesign card, Colour tool on "Pro 400H"):** the screen's "Color · Vivid" dial hints draw at the
+upper right over every Studio page. This is the `Blank 0x115 except byte 1 = 1` row of the OM-Emu table above: patch
+0014 blanks the block but keeps byte 1.
+
+The panel's layout `0x60dad480` fetches block 0x115 into `+884` of its object (`0x60d42f19`, 252 bytes). Only if the
+block changed does it call `0x60dad4eb`. That function sets each child's visibility with `set_visible` (`0x60f04d10`),
+from one byte of the published block per child (`child_get` `0x60dad302`):
+
+| Child | Byte | What (OM-Emu table above, the photo) |
+|---|---|---|
+| 1 | 0 | the column |
+| 6 | 1 | the dial hints, "Color" / "Vivid" at the upper right |
+| 7 | 2 | not identified |
+| 8 | 119 | not identified |
+| 9 | 228 | not identified |
+
+Back in `0x60dad480`, when bytes 1 **and** 2 are both 0, it calls `0x60f1175d` (`chgBackGround`) with `-3` (at
+`0x60dad4c5`). That would take away the Color Creator background the strip's drawing is on, so byte 1 cannot simply be
+cleared.
+
+Patch 0018 hooks `0x60dad513` (`movbu (1,a1),d0; cmp 0,d0`, 5 bytes in one cache line; checked: `mov a3,a0; mov 6,d0`
+before it, `beq +4; mov 1,d0` after it). The trampoline hides child 6 only when byte 0 is 0 and a full drawing is up
+(`kt_on`): that is only the block 0014 blanked. Otherwise it leaves the camera's own value and flags. OM-Emu cannot
+composite the screen while Studio is up (`FMT_UNMODELLED`), so whether the hints go is camera only. Child 7 (byte 2) was
+not used for this because what it shows is unknown.

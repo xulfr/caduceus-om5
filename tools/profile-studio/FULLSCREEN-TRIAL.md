@@ -1,17 +1,22 @@
-# Studio redesign: camera trial (patches 0001–0017; CADCOLOR redesign steps 1–4)
+# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–8)
 
-**Nothing on this card is camera-tested yet: not the redesign, and not patches 0016 and 0017.** For the OM-5 Mark II
+**Nothing on this card is camera-tested yet: not the redesign, and not patches 0016, 0017 and 0018.** For the OM-5 Mark II
 (E148), firmware 1.1, with OMKit's loader already installed. The ZIP holds only card files. Nothing is flashed, and the
 loader is unchanged.
 
 ## What this card is
 
-- **Core.** CORE.BIN is byte-identical to the 0017 fix card (`4d73a45f…ad50`), so the 0016/0017 re-test below still
-  applies.
-- **The Studio redesign, steps 1–4.** This answers the first camera test: it was unclear whether you were choosing,
+- **Core.** The 0017 fix card's core plus patch 0018: the camera's "Color · Vivid" hints at the upper right are left
+  out while Studio is up (your photo of the redesign-4 card). The 0016/0017 re-test below still applies.
+- **The Studio redesign, steps 1–8.** This answers the first camera test: it was unclear whether you were choosing,
   editing or creating a recipe, the colour controls were several presses deep, and every screen carried a block of key
   legends. Design: [spec](design/STUDIO-UX-SPEC.md), [mockups](design/mockups.html), [migration](design/MIGRATION.md).
-- **Monochrome.** Monochrome recipes use the new list style, but still have their old editor (step 7).
+- **Since the redesign-4 card.**
+  - Home profiles and **Profile slots** (step 6).
+  - Monochrome recipes in the same library, with their own five-tool workspace (step 7).
+  - Detail rows from the effects table (step 8).
+  - The workspace layout you asked for: moving right into a tool folds the tool list away and brings the tool's picture
+    in at full height, with its controls beside it. Left brings the list back.
 - **Saved copies.** The card format of saved copies (`STUDYA/B.DAT`, `MONOA/B.DAT`) is unchanged, so your copies carry
   over.
 
@@ -22,7 +27,9 @@ loader is unchanged.
   - OK applies the recipe and goes back to shooting.
   - Right (›) opens it in the workspace.
   - INFO opens **More**.
-- **Workspace.** One page holds the tool list on the left and the selected tool on the right. The tools are Base,
+- **Workspace.** While you choose a tool, the page holds the tool list on the left and the tool's values on the right.
+  Right (›) enters the tool: the list folds away, and the colour wheel, the white balance grid or the tone curve fills
+  the left of the screen, with the controls beside it. Left goes back to the list. The tools are Base,
   Colour, Split tone, White balance, Tone curve, Channel mix and Detail. The header says what OK will do with the
   recipe:
   - **Apply**: unchanged, or the card is read only;
@@ -44,18 +51,18 @@ loader is unchanged.
 
 ## Files
 
-Built from this branch with OMKit `cc55893` plus patches 0001–0017 (`omkit/expected.json`), and packed with
+Built from this branch with OMKit `cc55893` plus patches 0001–0018 (`omkit/expected.json`), and packed with
 `tools/profile-studio/pack-card.py`. The ZIP is not committed; the owner gets it from the session.
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `caduceus-studio-redesign-4.zip` | `19222f9f9d11b779065870bd067e7757b4f0a78cb22288d7f5a87e5ceac51b4c` (not in the ZIP's own copy) | 155,446 |
-| `OMKIT/CORE.BIN` | `4d73a45f7f7effa7459c98614d844c31bc3d3fc8ad6d0ea6b260ffb0bccead50` | 140,160 |
-| `OMKIT/MODULES/CADCOLOR.OMM` | `08a9e3da6e4269340c02bb31d4b0d32dfee3b8579c69c4fcc1bb495eb22045c6` | 71,796 |
+| `caduceus-studio-redesign-8.zip` | in the session report (not in the ZIP's own copy) | |
+| `OMKIT/CORE.BIN` | `28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97` | 140,416 |
+| `OMKIT/MODULES/CADCOLOR.OMM` | `e59fb9cb236f863c0f6cd888ad575ea560595b0c78a3b9e7e7915321434e61fa` | 76,480 |
 | `OMKIT/CADCOLOR/STUDIO.BIN` | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` | 832 |
 
-The previous card was `caduceus-studio-0017.zip` (`c7d98e84…f163`, CADCOLOR.OMM `31635357…be81`). Only CADCOLOR.OMM
-differs from it.
+The previous card was `caduceus-studio-redesign-4.zip` (`19222f9f…1b4c`). CORE.BIN (patch 0018) and CADCOLOR.OMM differ
+from it; STUDIO.BIN and the other modules are the same.
 
 ## Install (fresh card folder)
 
@@ -69,7 +76,7 @@ differs from it.
 | Where | Up / Down, dials | Right | Left | OK | INFO | MENU |
 |---|---|---|---|---|---|---|
 | Library | Up/Down and the front dial step through the list; the rear dial jumps a section | Workspace | — | Apply, then shooting. On New recipe: a neutral workspace. On Picture modes: the camera's screen. On Natural: **Apply to** | More | Stock modes (the camera's screen) |
-| Workspace, tool list | Up/Down choose a tool; a dial enters the tool and changes its first control | Into the tool | Leave (asks if changed) | Apply / Save and apply / Save new and apply | More | Leave (asks if changed) |
+| Workspace, tool list | Up/Down choose a tool; a dial enters the tool and changes its first control | Into the tool (the list folds away) | Leave (asks if changed) | Apply / Save and apply / Save new and apply | More | Leave (asks if changed) |
 | Workspace, in a tool | Up/Down choose a control; the front dial changes the value; on paired rows the rear dial changes the second value | — | Back to the tools | Back to the tools | Reset this control | Back to the tools |
 | A sheet | Up/Down or a dial choose | — | Close | Do it | — | Close |
 | Apply to | Up/Down or a dial: Colour Profile 1–3 | — | — | Switch the camera to that profile, apply (and save a changed draft), then shooting | — | Back to the library or the draft |
@@ -119,16 +126,28 @@ something looks wrong.
 
 13. In the library, press INFO on one of your recipes. Expected: More with favourites, Duplicate, Rename and Delete.
     Choose Delete. Expected: the question opens on Keep. Keep it.
-14. On Natural, open SCP → Picture Mode. Right on a recipe, change a value, and press OK. Expected: **Apply to**,
-    showing `Changed, not yet saved`. MENU returns to the draft. OK again, choose Colour Profile 2, then OK. Expected:
-    the camera is on CP2 with the change, and the new recipe is in the library.
+14. On Natural, open SCP → Picture Mode. Right on a recipe, change a value, and press OK. Expected, with no home Colour
+    Profile yet: **Apply to**, showing `Changed, not yet saved`. MENU returns to the draft. OK again, choose Colour
+    Profile 2, then OK. Expected: the camera is on CP2 with the change, and the new recipe is in the library. With a
+    home Colour Profile, the library line says `Applies to Colour Profile n (home)` and OK applies there without asking.
 
 **E. Monochrome and the rest.**
 
-15. Switch to a Monochrome Profile, then SCP → Picture Mode. Expected: the mono recipes as a list. Apply one, and check
-    that the camera's own Monochrome Profile settings match.
+15. Switch to a Monochrome Profile, then SCP → Picture Mode. Expected: the mono recipes in the library. Apply one, and
+    check that the camera's own Monochrome Profile settings match. Right on a mono recipe opens its workspace (Base,
+    Filter, Toning, Tone curve, Detail); Right on Tone curve brings the curve in.
 16. Repeat step 5 through the EVF.
-17. Send back `OMKIT/LOG/CORE.LOG` and your notes.
+
+**F. Since the redesign-4 card.**
+
+17. On every Studio page (library, workspace, a sheet), look at the upper right. Expected: no "Color · Vivid" hints and
+    no other camera control over Studio. If anything of the camera's still shows, photograph it.
+18. In the workspace, Colour tool: press Right. Expected: the tool list goes, the colour wheel is about twice as large on
+    the left, and Colour, Hue, Saturation and Lightness are on the right. Left: the tool list is back, with the values
+    only. Do the same on White balance and Tone curve.
+19. In the library, INFO → **Profile slots**. Expected: the three Colour and three Monochrome Profiles, what each holds,
+    and HOME on one of each kind. OK on another one makes it home.
+20. Send back `OMKIT/LOG/CORE.LOG` and your notes.
 
 ### Lines to look for in CORE.LOG
 
@@ -140,6 +159,7 @@ something looks wrong.
 | `full screen over … N ms after the end` | 0016: Studio came down before the screen closed |
 | `profiles: CADCOLOR chose the picture mode: colour N` | Apply to switched the camera to Colour Profile N |
 | `control panel entry: colour library (visit N)` / `mono library` | Studio opened from the control panel |
+| `ui: full screen: the screen's dial hints may show over it (hook N)` | 0018 could not install: the hints may still show (send the log) |
 
 ## Still open: opening Picture Mode before Caduceus has started
 
@@ -158,18 +178,16 @@ Use the debug card only for this, then go back to this card.
 
 - **Exactly the earlier card:** delete `OMKIT`, then copy `OMKIT-before` back as `OMKIT`.
 - **Only the redesign, keeping 0016/0017:** copy `OMKIT-before/MODULES/CADCOLOR.OMM` over the card's own.
+- **Without 0018 only:** copy `OMKIT-before/CORE.BIN` over the card's own (the hints may show again).
 - **Camera's screen behind the cell, Studio still on INFO:** `[CADCOLOR] scp = off` in `OMKIT.INI`.
 - **Compact shelf without full screen:** delete `OMKIT/CADCOLOR/STUDIO.BIN` and set `[CADCOLOR] fullscreen = off`.
 - **Without OMKit:** remove the `OMKIT` folder; the camera then runs stock.
 
 If the camera freezes or restarts, take the battery out, roll back as above, and send `CORE.LOG` if it was written.
 
-## Not in this trial (redesign steps 5–9 and beyond)
+## Not in this trial (redesign step 9 and beyond)
 
-- **Home profiles.** Applying from Natural without asking every time, and the Profile slots page (step 6).
-- **The mono workspace** (step 7). Mono recipes keep their old editor and Manage page.
-- **Resume and effects.** Remembering the tool and control between visits beyond a kept draft, and effect rows from a
-  capability table (step 8).
 - **Archive v2** (step 9). Until then, 8 copies at most.
 - **Effects and processing.** Bloom, halation, clarity, colour grain and colour shading on Colour Profiles: no processing
-  path yet, so no control.
+  path yet, so their rows say why they are off.
+- **No screen timeout while Studio is up** (FW-8): the camera's 30 s timeout still closes Studio; the draft is kept.

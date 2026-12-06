@@ -1,0 +1,155 @@
+From e4b2d171f2c89bdf87726960df72a6838ad0f306 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 16:29:00 +0000
+Subject: [PATCH] fix(ui): The screen's dial hints left out with its column
+ during a full drawing
+
+Camera (redesign card): the picture mode screen's "Color" / "Vivid"
+hints showed at the upper right over every Studio page. They are child
+6 of the panel, shown from byte 1 of block 0x115 (the panel's layout
+0x60dad4eb). drv_edp_osd keeps that byte while a full drawing is up:
+with bytes 1 and 2 both 0 the layout calls chgBackGround and the
+background the drawing is on goes (0x60dad4c5). OM-Emu, stock Natural:
+block 0x115 blank but byte 1 showed exactly these hints.
+
+A jmp at 0x60dad513 (movbu (1,a1),d0; cmp 0,d0, with the context
+before and after checked) to _drv_tramp_hint: child 6 is hidden when
+byte 0 (the column) is 0 and a full drawing of ours is up (kt_on), the
+only case where drv_edp_osd blanked the block. Otherwise the flags and
+d0 are as the camera's code leaves them. The hook is optional: if the
+code differs, a warning, and the hints show as before.
+---
+ src/platform/om5m2/fw1100/editor.c   |  3 ++-
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/pictprof.c | 29 ++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s   | 23 +++++++++++++++++++++-
+ 4 files changed, 54 insertions(+), 2 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index a2c41ef..604545d 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -557,7 +557,8 @@ static const struct {
+ };
+ int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s: this CPU's lines of a range dropped (L1, L2) */
+ static u8 kt_ok;                            /* the tables and the kind-7 hook are as on this firmware (drv_edp_full_ok) */
+-static u8 kt_on, kt_started, kt_seen;       /* entries swapped; a start went out swapped; our kind-7 drawing seen running */
++u8 kt_on;                                   /* entries swapped (thunks.s _drv_tramp_hint reads it too) */
++static u8 kt_started, kt_seen;              /* a start went out swapped; our kind-7 drawing seen running */
+ static u8 kt_logged;
+ static u32 kt_off_ms;                       /* when the full drawing was taken down (0: still up) */
+ /* API 33: the entries go back only after the bridge has shown no kind-7 drawing for KT_QUIET_MS on end (a change of output,
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 7a85337..8817e16 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -75,6 +75,7 @@ item_strip_fw = 0x60e4a60d;             /* handler of the picture mode strip 111
+ item_back = 0x60e49e4a;                 /* the item dispatcher after the handlers */
+ c3d_back = 0x60ccf4fe;                  /* past mov a0,a2; mov 0x60f580a8,a1 at the Color Creator renderer 0x60ccf4f7 */
+ c3d7_back = 0x60ccfaae;                 /* past mov a0,a3; mov 0x60f58114,a1 at the renderer's kind-7 case 0x60ccfaa7 */
++hint_back = 0x60dad518;                 /* past movbu (1,a1),d0; cmp 0,d0 in the panel's layout 0x60dad4eb (child 6) */
+ item_vivid_fw = 0x60e4ac9b;             /* handler of the editor item Color/Vivid 5374, as its stub 0x60e49e31 calls it */
+ item_curve_fw = 0x60e4b018;             /* handler of the editor item tone curve 5375, as its stub 0x60e49e43 calls it */
+ item_cc_handler = 0x60e4ab3a;            /* handler of the Color Creator item 5029, as the branch item_cc_fw calls it */
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 571bdd9..ffd3536 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -118,6 +118,7 @@
+ #define ITEM_STRIP_STUB 0x60e49e05
+ #define C3D_SITE 0x60ccf4f7
+ #define C3D7_SITE 0x60ccfaa7                /* the renderer's kind-7 case (full screen, API 30) */
++#define HINT_SITE 0x60dad513                /* the panel's layout: child 6's (the dial hints') visibility from block 0x115 */
+ #define TAKE_RECENT_MS 3000                 /* the camera is writing a picture for a while after the reader ran */
+ /* Profile cells (settings): colour profile k (0..2), monochrome k */
+ #define CELL_C_SHARP 904                    /* + k */
+@@ -362,6 +363,7 @@ void drv_item_cc(void);                     /* thunks.s: the Color Creator item:
+ void drv_item_strip(void);                  /* thunks.s: the picture mode strip (item 111): a module's drawing (API 28) */
+ void drv_tramp_c3d(void);                   /* thunks.s: entry of the Color Creator renderer, CPU 1 */
+ void drv_tramp_c3d7(void);                  /* thunks.s: entry of the renderer's kind-7 case, CPU 1 */
++void drv_tramp_hint(void);                  /* thunks.s: the dial hints left out with the column during a full drawing */
+ void drv_edp_full_check(int hook_ok);       /* editor.c: full-screen drawings possible */
+ void drv_tramp_lva(void);
+ void drv_fw_mode_changed(void);             /* thunks.s: the stock callback of 111 0x602dd18d, GUI task only */
+@@ -1127,6 +1129,31 @@ static int install_shared(void)
+     return 0;
+ }
+ 
++/* The dial hints (child 6 of the picture mode panel, "Color" / "Vivid" at the upper right) during a full drawing. The
++ * camera shows them over the drawing: drv_edp_osd must keep byte 1 of block 0x115 for the background, and that byte is
++ * also the hints' visibility. The hook is optional: without it the hints stay (logged). Its context: child_get with 6
++ * before it, the branch and mov 1,d0 after it */
++static void install_hint(void)
++{
++    static const u8 hint_site[5] = {0xf8, 0x41, 0x01, 0xa0, 0x00};    /* movbu (1,a1),d0; cmp 0,d0 */
++    static const u8 before[3] = {0x9c, 0x80, 0x06};                    /* mov a3,a0; mov 6,d0 (0x60dad509) */
++    static const u8 after[4] = {0xc8, 0x04, 0x80, 0x01};               /* beq +4; mov 1,d0 (0x60dad518) */
++    int rc = 0;
++    u32 k;
++
++    for (k = 0; k < sizeof(before); k++)
++        if (*(const volatile u8 *)(0x60dad509 + k + UNCACHED) != before[k])
++            rc = 10;
++    for (k = 0; k < sizeof(after); k++)
++        if (*(const volatile u8 *)(HINT_SITE + 5 + k + UNCACHED) != after[k])
++            rc = 10;
++    log_checkpoint("profiles: dial hint hook at %x", HINT_SITE);
++    if (!rc)
++        rc = drv_code_jump(HINT_SITE, hint_site, (void *)drv_tramp_hint);
++    if (rc)
++        log_printf(OMK_LOG_WARN, "ui: full screen: the screen's dial hints may show over it (hook %d)", rc);
++}
++
+ /* The graphic editors' renderer hook, once: not needed for the profiles or the look themselves - without it only the drawing
+  * is missing. The hook goes first, the item words (put_pointers) only with it in place */
+ static int editor_tried;
+@@ -1158,6 +1185,8 @@ static void install_editor(void)
+         if (rc)
+             log_printf(OMK_LOG_WARN, "profiles: no full-screen renderer hook: %d", rc);
+         drv_edp_full_check(!rc);
++        if (!rc)
++            install_hint();
+     }
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 0a7fe55..7ff5ac2 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -16,7 +16,7 @@
+ 	.global	_drv_tramp_off, _drv_tramp_card, _drv_tramp_sleep, _drv_tramp_gate, _drv_tramp_wake
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+-	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7
++	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7, _drv_tramp_hint
+ 	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_ui_call_write, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+@@ -1983,3 +1983,24 @@ _drv_ui_call_write:
+ 	mov	(a2),a2
+ 	calls	(a2)
+ 	ret	[d2,d3,a2,a3],40
++
++# The panel's layout 0x60dad4eb at 0x60dad513 (GUI task, CPU 0), a1 the published block 0x115: child 6, the editor's
++# dial hints ("Color", "Vivid" at the upper right), is shown from byte 1. drv_edp_osd keeps that byte while a full
++# drawing is up (with bytes 1 and 2 both 0 the panel drops the background the drawing is on, 0x60dad4c5) and blanks the
++# rest, byte 0 (the column) included. With our full drawing up (kt_on) and the column out, the hints stay hidden too.
++# Leaves d0 and the flags as the displaced movbu and cmp would for the branch at 0x60dad518: Z - hidden
++_drv_tramp_hint:
++	movbu	(1,a1),d0
++	cmp	0,d0
++	beq	1f
++	movbu	(a1),d0
++	cmp	0,d0
++	bne	2f
++	movbu	(_kt_on),d0
++	cmp	0,d0
++	beq	2f
++	clr	d0
++	jmp	hint_back
++2:	mov	1,d0
++	cmp	0,d0
++1:	jmp	hint_back
+-- 
+2.43.0
+

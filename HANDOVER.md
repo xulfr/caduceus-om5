@@ -8,7 +8,7 @@ ROADMAP.md (the one roadmap since 2026-12-06) and
 research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
 tools/profile-studio/design/ (the agreed design; MIGRATION.md steps 1-4
 are the camera trial baseline). Then continue the roadmap in order: stabilise (camera results
-for 0016/0017, the early Picture Mode case), remaining redesign steps 7–9, recipes
+for 0016/0017/0018, the early Picture Mode case), redesign step 9 (archive v2), recipes
 as ingredients, colour and tone controls. Card-only, no loader changes, no force-push, no PR. Emulator
 regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
@@ -26,10 +26,7 @@ their links.
   on, with no log after `ready`. A debug card was sent to capture it.
 - **Fix card:** `caduceus-studio-0017.zip` `c7d98e84…c1f163`, CORE.BIN `4d73a45f…ad50`. Modules unchanged. Debug variant
   `8296cb79…cab3`. [Trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
-- **Emulator:**
-  - `run_scp.py` now has `studio-scp-timeout` (card `studio-pmto`, CADPMTO 5 s) and `studio-scp-quick`.
-  - OM-Emu runs no C3D, so 0017's drop is not exercised there (the tables come back at once); the cases' extra 2.5 s
-    waits after MENU or OK are a margin only.
+- **Emulator:** `run_scp.py` (nine cases, about 7 min). OM-Emu runs no C3D, so 0017's drop is not exercised there.
 - **Studio redesign** (design agreed; `tools/profile-studio/design/`): steps 1–4 of MIGRATION.md built, host-tested,
   pushed (`5eb00b4`, `616b383`, `781c034`, `a63d931`). Card `caduceus-studio-redesign-4.zip` `19222f9f…6ffc`, CADCOLOR.OMM
   `08a9e3da…45c6` (71,796 bytes), core unchanged; [trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
@@ -37,17 +34,19 @@ their links.
     A cross-kind OK switches mode and writes the selected recipe. Both kinds offer Profile slots. Homes last until
     power-off pending archive v2. Host tests cover cancellation, refusal and reuse. Run the new
     `studio-scp-mono-home` emulator case and check FW-5 on the owner's camera before treating it as validated there.
-  - Step 7 has More and Delete sheets on mono. The five-tool workspace and editing saved copies are next.
+  - Step 7 (Codex): the mono five-tool workspace, edit in place, Save and apply with draft recovery. Step 8: Detail
+    rows from the effects table. Step 9 (archive v2) is next.
+  - Card `caduceus-studio-redesign-8.zip` `59609293…af7c` (CORE.BIN `28982e21…4e97`, CADCOLOR.OMM `e59fb9cb…61fa`).
+  - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
+    panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
+    section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool
+    list away, and the picture is drawn at 340 px with its controls beside it (frames `ws-*-adjust`).
   - Rules kept: profile writes only on OK presses (`prof_write`, `pm_select`), never on OK_UP; nothing asked after
     Studio closes; ≤ 480 display records per frame (asserted in `test_studioflow.c`); compact shelf unchanged.
   - `ws_keep`: 1 a draft kept by half-press or timeout, 2 applied but not saved (shown on the next visit). Save new and
     apply moves the profile to the new copy only after the core task's apply (`collect_job` waits).
-- **Built before (0014/0015, CADCOLOR 0.7):**
-  - SCP entry from any mode;
-  - Apply to (`pm_select`, API 34);
-  - Actions: edit in place, as a copy, mix, new, capture, rename, delete;
-  - midtone tint;
-  - mono recipes.
+- **Built before (0014/0015, CADCOLOR 0.7):** SCP entry from any mode; Apply to (`pm_select`, API 34); the library
+  actions; midtone tint; mono recipes.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and

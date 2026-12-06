@@ -44,9 +44,10 @@ keep their files for their research links, each marked as superseded by this pag
 <li>library actions: edit in place, edit as copy, mix, new, capture, rename, delete;</li>
 <li>the midtone tint;</li>
 <li>monochrome recipes.</li>
-<li><strong>Studio redesign, steps 1–4 (host only):</strong> library list, workspace, one-OK Save and apply, sheets. Trial card
-  <code>caduceus-studio-redesign-4.zip</code> (<code>19222f9f…6ffc</code>), the same core as the 0017 fix card, so it also carries the
-  0016/0017 re-test.</li>
+<li><strong>Studio redesign, steps 1–8 (host, OM-Emu):</strong> library list, workspace (folds the tool list while adjusting), one-OK
+  Save and apply, sheets, home profiles and Profile slots, the mono workspace. Trial card
+  <code>caduceus-studio-redesign-8.zip</code> (<code>59609293…af7c</code>): the 0017 core plus patch 0018 (the camera's dial hints left out),
+  so it also carries the 0016/0017 re-test.</li>
 </ul>
 </section>
 <section class="card">
@@ -107,12 +108,20 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host; emulator and owner camera pass pending</td>
 </tr>
 <tr>
-<td>Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail)</td>
-<td>More and Delete sheets on host; workspace next</td>
+<td>Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail), edit in place, Save and apply with draft recovery</td>
+<td>host (Codex, 40805d1..aee3806)</td>
 </tr>
 <tr>
-<td>Step 8: resume of tool and control; effect rows from a capability table</td>
-<td>planned</td>
+<td>Step 8: effect rows from a capability table (2aea998); resume of tool and control with a kept draft</td>
+<td>host</td>
+</tr>
+<tr>
+<td>Owner, redesign card photo: adjusting folds the tool list away and the tool's picture (colour wheel, WB grid, tone curve; mono tone curve) comes in at 340 px with its controls beside it; navigating shows the list and the values only</td>
+<td>host (frames <code>ws-*-adjust</code>, <code>mono-tone-adjust</code>)</td>
+</tr>
+<tr>
+<td>Owner, redesign card photo: the camera's "Color · Vivid" dial hints over every Studio page; patch 0018 hides them while Studio's drawing is up</td>
+<td>host, OM-Emu (no crash); camera pending</td>
 </tr>
 <tr>
 <td>Step 9: archive v2 (<code>RECIPES_MAX</code>), v1 → v2 migration keeping the last good v1 generation, <code>camera-copies.mjs</code></td>

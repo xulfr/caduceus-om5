@@ -21,9 +21,10 @@ The owner does all flashing and camera tests. Evidence is labelled **host**, **e
   - library actions: edit in place, edit as copy, mix, new, capture, rename, delete;
   - the midtone tint;
   - monochrome recipes.
-- **Studio redesign, steps 1–4 (host only):** library list, workspace, one-OK Save and apply, sheets. Trial card
-  `caduceus-studio-redesign-4.zip` (`19222f9f…6ffc`), the same core as the 0017 fix card, so it also carries the
-  0016/0017 re-test.
+- **Studio redesign, steps 1–8 (host, OM-Emu):** library list, workspace (folds the tool list while adjusting), one-OK
+  Save and apply, sheets, home profiles and Profile slots, the mono workspace. Trial card
+  `caduceus-studio-redesign-8.zip` (`59609293…af7c`): the 0017 core plus patch 0018 (the camera's dial hints left out),
+  so it also carries the 0016/0017 re-test.
 
 ## 1. Stabilise (now)
 
@@ -45,8 +46,10 @@ controls take several presses to reach; and every screen carries a block of key 
 | Redesign steps 1–4 ([migration](tools/profile-studio/design/MIGRATION.md)): tokens and primitives; the library list with sections and a summary; the workspace (seven tools, editable); the draft with one-OK Save and apply, sheets (More, Keep these changes?, Delete?), Applied-not-saved and kept drafts | host (frames, flow tests); trial card `19222f9f…6ffc` ([trial](tools/profile-studio/FULLSCREEN-TRIAL.md)); camera pending |
 | Step 5: merged tools' range tests and `mix_vectors` checks | host (79b9688) |
 | Step 6: home profiles for both kinds, shared recipe list, cross-kind apply, Profile slots from either kind | host; emulator and owner camera pass pending |
-| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail) | More and Delete sheets on host; workspace next |
-| Step 8: resume of tool and control; effect rows from a capability table | planned |
+| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail), edit in place, Save and apply with draft recovery | host (Codex, 40805d1..aee3806) |
+| Step 8: effect rows from a capability table (2aea998); resume of tool and control with a kept draft | host |
+| Owner, redesign card photo: adjusting folds the tool list away and the tool's picture (colour wheel, WB grid, tone curve; mono tone curve) comes in at 340 px with its controls beside it; navigating shows the list and the values only | host (frames `ws-*-adjust`, `mono-tone-adjust`) |
+| Owner, redesign card photo: the camera's "Color · Vivid" dial hints over every Studio page; patch 0018 hides them while Studio's drawing is up | host, OM-Emu (no crash); camera pending |
 | Step 9: archive v2 (`RECIPES_MAX`), v1 → v2 migration keeping the last good v1 generation, `camera-copies.mjs` | planned |
 | FW-8: no screen timeout while Studio is up | later (core) |
 

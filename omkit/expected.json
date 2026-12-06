@@ -17,17 +17,18 @@
     "0014-feat-ui-Picture-mode-entry-from-the-control-panel-fu.patch",
     "0015-feat-profiles-Picture-mode-chosen-from-a-visit-as-th.patch",
     "0016-fix-ui-The-picture-mode-screen-s-timeout-with-a-draw.patch",
-    "0017-fix-ui-No-picture-mode-key-while-a-full-drawing-come.patch"
+    "0017-fix-ui-No-picture-mode-key-while-a-full-drawing-come.patch",
+    "0018-fix-ui-The-screen-s-dial-hints-left-out-with-its-col.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "4d73a45f7f7effa7459c98614d844c31bc3d3fc8ad6d0ea6b260ffb0bccead50",
-      "size": 140160
+      "sha256": "28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97",
+      "size": 140416
     },
     "CADCOLOR.OMM": {
-      "sha256": "905d1f2f169136b3fe370504b8e6d183059c4b2e6cf1a7989933275d4e840c82",
-      "size": 73052
+      "sha256": "e59fb9cb236f863c0f6cd888ad575ea560595b0c78a3b9e7e7915321434e61fa",
+      "size": 76480
     },
     "CADDRAWT.OMM": {
       "sha256": "309dbd18fae7c97595a4b6cec4af245ee12316a27ea0d9b7bdbd59d839593d18",
