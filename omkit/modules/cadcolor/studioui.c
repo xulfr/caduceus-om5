@@ -463,6 +463,41 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
         if(val||on)label_right(d,x+w-6,ry+18,12,44,on?T_GOLD:T_CREAM,ws_text(v,base[tab]+k,buf));
     }
 }
+/* White balance as two sliders (after Lightroom's Temp and Tint): amber - blue on the front dial, green - magenta on
+ * the rear, each a band of the shift's colour cast with the marker at the value and a dim one where it started */
+static unsigned wb_rgb(int ab,int gm)       /* as the camera's fine-tune grid (editor.c wb_colour) */
+{
+    int r=112,g=112,b=112;
+#define TOWARD(v,t,n) ((v)+((t)-(v))*(n)/7)
+    if(ab>0){r=TOWARD(r,240,ab);g=TOWARD(g,150,ab);b=TOWARD(b,30,ab);}
+    else if(ab<0){r=TOWARD(r,40,-ab);g=TOWARD(g,110,-ab);b=TOWARD(b,240,-ab);}
+    if(gm>0){r=TOWARD(r,50,gm);g=TOWARD(g,200,gm);b=TOWARD(b,70,gm);}
+    else if(gm<0){r=TOWARD(r,220,-gm);g=TOWARD(g,60,-gm);b=TOWARD(b,190,-gm);}
+#undef TOWARD
+    return (unsigned)r<<16|(unsigned)g<<8|(unsigned)b;
+}
+static void draw_wb_sliders(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int w)
+{
+    static const char *const names[2]={"Temperature","Tint"},*const ends[2][2]={{"Cooler","Warmer"},{"Magenta","Green"}},
+                      *const dials[2]={"FRONT DIAL","REAR DIAL"};
+    char buf[16];
+    for(int k=0;k<2;k++){
+        int p=k?WP_GM:WP_AB,val=ws_get(v,p),was=ws_get(st,p),by=y+150*k+38,bh=30;
+        label(d,x,y+150*k+22,16,300,T_CREAM,names[k]);
+        label(d,x+display_advance(16,names[k])+14,y+150*k+21,10,120,T_DIM,dials[k]);
+        label_right(d,x+w,y+150*k+22,16,80,T_GOLD,ws_text(v,p,buf));
+        for(int j=0;j<15;j++){
+            int sx=x+w*j/15;
+            shelf_box(d,sx,by,x+w*(j+1)/15-sx,bh,0,k?wb_rgb(0,j-7):wb_rgb(j-7,0));
+        }
+        shelf_box(d,x+w/2,by+bh,1,5,0,T_DIM);
+        if(was!=val){int gx=x+w*(2*(was+7)+1)/30;shelf_box(d,gx-1,by-4,2,bh+8,0,T_MUTED);}
+        int mx=x+w*(2*(val+7)+1)/30;
+        shelf_box(d,mx-3,by-5,6,bh+10,2,T_BG);shelf_box(d,mx-2,by-4,4,bh+8,1,T_GOLD);
+        label(d,x,by+bh+24,12,200,T_MUTED,ends[k][0]);
+        label_right(d,x+w,by+bh+24,12,200,T_MUTED,ends[k][1]);
+    }
+}
 /* The tint a split-tone ramp shows at k of n (0 black .. n-1 white) */
 static unsigned split_rgb(const struct recipe *v,int k,int n)
 {
@@ -592,6 +627,9 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         label(d,X+2*R+24,166,12,W-2*R-24,T_DIM,"Outward: saturation");
         colour_lines(d,&v,X,292,W,6);
         n=0;
+    }else if(t==WT_WB && !nav){
+        draw_wb_sliders(d,&v,&st,X+12,72,W-24);
+        n=0;
     }else if(t==WT_WB){
         struct editor_canvas canvas={d,instrument_path,instrument_text};
         struct editor_scene scene={0};
@@ -671,6 +709,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
     else if(t==WT_COLOUR)HINTS2(d,{K_LEFT,"Tools"},{K_UD,"Colour"},{"FRONT","Shift"});
+    else if(t==WT_WB)HINTS2(d,{K_LEFT,"Tools"},{"DIALS","Shift"},{"INFO","Reset both"});
     else if(off)HINTS2(d,{K_LEFT,"Tools"});
     else HINTS2(d,{K_LEFT,"Tools"},{"INFO","Reset"});
 }

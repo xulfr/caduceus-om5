@@ -44,9 +44,9 @@ their links.
     the NMI record (open). Owner's notes then became step 10 (MIGRATION.md): YOUR RECIPES / LOOKS, + New recipe,
     one working profile per kind (Profile 2, `home_of()`) with no Apply to question, the picture first with shorthand,
     Colour as HSL bands (Up/Down colour, rear dial tab, front dial value), prettier curves, mix and split pictures.
-  - Step 11 (owner agreed): colour wheel overview, split tone as grading wheels, start markers, curve regions.
+  - Step 11 (owner agreed): colour wheel overview, grading wheels, start markers, curve regions, WB sliders.
   - Card `caduceus-studio-redesign-10.zip` (steps 10–11; hash in the session report; CORE.BIN unchanged, CADCOLOR.OMM
-    `9d62a54c…7e9a`, 86,084 bytes). Next: camera results, Paste from…, live-view research.
+    `2566f426…4197`, 87,216 bytes). Next: camera results, Paste from…, live-view research.
   - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
     panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
     section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool

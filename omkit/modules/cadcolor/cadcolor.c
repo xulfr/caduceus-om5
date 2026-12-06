@@ -1525,7 +1525,8 @@ static int workspace_key(omk_ev_pm_key *d)
         else if(key==OMK_KEY_RIGHT)style.ws_focus=1;
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
             style.ws_focus=1;*sel=0;
-            if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);         /* Colour: in, on its first colour, nothing moved */
+            if(t==WT_WB)ws_step(&wsd,key==OMK_KEY_DIAL_FRONT?WP_AB:WP_GM,d->steps);
+            else if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);    /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
@@ -1537,7 +1538,12 @@ static int workspace_key(omk_ev_pm_key *d)
             }
         }
     }else{
-        if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
+        if(t==WT_WB && (key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR || key==OMK_KEY_INFO)){
+            /* White balance: both sliders at once, the front dial amber - blue, the rear green - magenta */
+            if(key==OMK_KEY_INFO){ws_reset(&wsd,WP_AB);ws_reset(&wsd,WP_GM);}
+            else ws_step(&wsd,key==OMK_KEY_DIAL_FRONT?WP_AB:WP_GM,d->steps);
+        }else if(t==WT_WB && (key==OMK_KEY_UP || key==OMK_KEY_DOWN));
+        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;

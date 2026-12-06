@@ -256,6 +256,10 @@ This step can come before steps 4–7 if a larger library is wanted early. Nothi
 - **Start markers:** the draft's values before adjustments (`adj` zeroed through `ws_value`) shown dim: on the HSL
   bands, the grading wheels and as a line under the tone curve. Not on the mono workspace yet.
 - **Curve regions:** the selected tone point's part of the curve marked with a gold floor bar and dim edges.
+- **White balance sliders:** adjusting shows Temperature (blue - amber, front dial) and Tint (magenta - green, rear
+  dial) as bands in the camera grid's colours, both live at once (no Up/Down), INFO resets both; the ends say Cooler /
+  Warmer, not Kelvin, since the shift is relative to the camera's WB and its step is not measured. The grid stays as the
+  overview while choosing tools. A WB mode and Kelvin in the recipe are on the roadmap (recipes as ingredients).
 - Next for this direction: "Paste from…" per tool (roadmap 3), and research on seeing the photo while editing.
 
 ## 4. Behaviours that must survive

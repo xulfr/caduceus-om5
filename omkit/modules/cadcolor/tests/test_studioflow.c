@@ -725,7 +725,8 @@ int main(void){
             for(int i=0;i<12;i++){CHECK(style.ws_sector==i);press(OMK_KEY_DOWN,0);}
             for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DIAL_REAR,1);}
             press(OMK_KEY_UP,0);CHECK(style.ws_sector==11);press(OMK_KEY_DOWN,0);
-        }else for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+        }else if(t==WT_WB){press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[t]==0);}   /* both sliders on the dials */
+        else for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
         CHECK(style.ws_ctl[t]==0 && style.ws_sector==0 && !wsd.dirty);
         press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_tool==t);
         press(OMK_KEY_DOWN,0);
@@ -753,6 +754,15 @@ int main(void){
     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
     for(int p=WP_TINT;p<WP_COUNT;p++)CHECK(!wsd.adj[p]);
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
+    CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
+    /* White balance: the front dial is amber - blue, the rear green - magenta, INFO resets both */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);
+    {struct recipe w0,w1;ws_value(&wsd,&w0);
+     press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-1);ws_value(&wsd,&w1);
+     CHECK(w1.look.wb_ab==(w0.look.wb_ab+2>7?7:w0.look.wb_ab+2) && w1.look.wb_gm==(w0.look.wb_gm-1<-7?-7:w0.look.wb_gm-1));
+     snapshot("ws-wb-sliders");
+     press(OMK_KEY_INFO,0);CHECK(!wsd.adj[WP_AB] && !wsd.adj[WP_GM]);}
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);
     /* Leaving a changed draft asks; MENU and Left on the question keep editing */

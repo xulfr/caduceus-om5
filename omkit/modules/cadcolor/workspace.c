@@ -169,8 +169,8 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Balance", CK_NUM, WP_BALANCE, -1, 0);
         break;
     case WT_WB:
-        ws_def(&out[n++], "Amber - blue", CK_NUM, WP_AB, -1, 0);
-        ws_def(&out[n++], "Green - magenta", CK_NUM, WP_GM, -1, 0);
+        ws_def(&out[n++], "Temperature (A-B)", CK_NUM, WP_AB, -1, 0);
+        ws_def(&out[n++], "Tint (G-M)", CK_NUM, WP_GM, -1, 0);
         break;
     case WT_TONE:
         ws_def(&out[n++], "Black point", CK_NUM, WP_BLACKS, -1, 0);

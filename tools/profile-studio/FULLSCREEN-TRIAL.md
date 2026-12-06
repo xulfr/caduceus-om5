@@ -32,6 +32,8 @@ card files. Nothing is flashed, and the loader is unchanged.
   - **Split tone as grading wheels (step 11).** Three wheels, shadows, midtones and highlights, with a dot at the
     band's colour, further out the stronger it is; the band you are adjusting is ringed in gold. The tinted grey ramp
     under them shows the result.
+  - **White balance as sliders (step 11).** Moving into White balance shows Temperature (cooler – warmer) on the front
+    dial and Tint (magenta – green) on the rear, both at once; INFO resets both. The grid stays on the tool list.
   - **Where you started (step 11).** A faint marker shows the value the recipe opened with: on each colour band, on
     the grading wheels, and as a thin line under the tone curve.
 - **Still from the redesign-9 card:** the recipe archive (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, 100 per kind), blends that
@@ -64,7 +66,7 @@ Built from this branch with OMKit `cc55893` plus patches 0001–0018 (`omkit/exp
 |---|---|---|
 | `caduceus-studio-redesign-10.zip` | in the session report (not in the ZIP's own copy) | |
 | `OMKIT/CORE.BIN` | `28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97` | 140,416 |
-| `OMKIT/MODULES/CADCOLOR.OMM` | `9d62a54ca2800b1befa30e6da94a7df567c745436f80f6f1b971f9d4e1c97e9a` | 86,084 |
+| `OMKIT/MODULES/CADCOLOR.OMM` | `2566f4268982ac6117c5dcb5141d87158ffbc393aedb35439475d6dfcc774197` | 87,216 |
 
 The previous card was `caduceus-studio-redesign-9.zip` (`85f8cf97…8d7f`). Only CADCOLOR.OMM differs from it. The
 archive files are the same format: recipes saved with redesign-9 load here.
@@ -84,6 +86,7 @@ archive files are the same format: recipes saved with redesign-9 load here.
 | Library | Up/Down and the front dial step through the list; the rear dial jumps a section | Workspace (on a look: a new recipe from it) | — | Apply to the working profile, then shooting. On + New recipe: a neutral workspace. On Picture modes: the camera's screen | More | Stock modes (the camera's screen) |
 | Workspace, tool list | Up/Down choose a tool; a dial enters the tool and changes its first control (Colour: enters only) | Into the tool (the list folds away) | Leave (asks if changed) | Apply / Save and apply / Save new and apply | More | Leave (asks if changed) |
 | Workspace, in a tool | Up/Down choose a control; the front dial changes the value; on paired rows the rear dial changes the second value | — | Back to the tools | Back to the tools | Reset this control | Back to the tools |
+| Workspace, in White balance | The front dial: Temperature (amber – blue); the rear dial: Tint (green – magenta); Up/Down do nothing | — | Back to the tools | Back to the tools | Reset both | Back to the tools |
 | Workspace, in Colour | Up/Down choose the colour; the rear dial the tab (Hue, Saturation, Lightness); the front dial moves the marker | — | Back to the tools | Back to the tools | Reset this colour's value on this tab | Back to the tools |
 | A sheet | Up/Down or a dial choose | — | Close | Do it | — | Close |
 | Name | Left/Right position; dials or Up/Down character | | | Save | | Back |
@@ -126,7 +129,8 @@ send `CORE.LOG`.
 9. On Tone curve, Right, then Up/Down. Expected: the point that control moves is gold with a gold bar under its part of
    the curve; Contrast makes the whole curve gold. Change Shadows: a thin line stays where the curve started. On Split
    tone, Right: the wheel of the band you are on is ringed gold, and the front dial moves its dot round the wheel.
-   Back on the tool list, Colour shows the wheel with a line from each small dot to its large dot.
+   Back on the tool list, Colour shows the wheel with a line from each small dot to its large dot. On White balance,
+   Right: turn the front dial (Temperature) and the rear (Tint); check the camera's own WB fine-tune matches after OK.
 10. Press OK. Expected: **Save new and apply**: back to shooting, CP2 changed, and the next visit lists the new recipe
     under YOUR RECIPES.
 11. OK on **+ New recipe**. Expected: a workspace with neutral settings. Change something and press OK.
