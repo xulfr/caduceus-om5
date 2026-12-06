@@ -82,8 +82,7 @@ int mono_step(int control, int value, int delta)
     }
     if(delta>mono_hi[control]-value)return mono_hi[control];
     if(delta<mono_lo[control]-value)return mono_lo[control];
-    int v = value + delta;
-    return v;
+    return value + delta;
 }
 
 /* ---- The archive: two alternating generations, as studioarchive.c ---- */
@@ -193,13 +192,14 @@ int mono_enabled(const struct mono_look *look,int control)
     return control!=MC_HALATION && control!=MC_GLOW && (control!=MC_LEVEL || look->v[MC_FILTER]);
 }
 
-static void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
+void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
 {
     if (i >= 0)
         ui->draft = *mono_at(a, i);
     else
         for (int c = 0; c < MC_COUNT; c++)
             ui->draft.v[c] = mono_neutral[c];
+    ui->source=i;ui->dirty=i<0;
     ui->base=i<0?0:i;
     ui->editing=-1;
     ui->tool=MT_BASE;
@@ -287,6 +287,7 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         ui->message=0;
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
             if(ui->focus)ui->focus=0;
+            else if(ui->dirty)return MA_LEAVE_DRAFT;
             else ui->page=MP_LIBRARY;
         }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
             int step=key==OMK_KEY_UP?-1:1;
@@ -296,21 +297,21 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             ui->focus=1;
         }else if(key==OMK_KEY_OK){
             if(ui->focus)ui->focus=0;
-            else if(ui->editing>=0){
-                ui->op=MO_REPLACE;ui->op_index=ui->editing;
-                return MA_SAVE;
-            }else{
-                ui->page=MP_NAME;ui->letter=0;ui->renaming=0;
-            }
+            else return MA_COMMIT;
+        }else if(key==OMK_KEY_INFO && !ui->focus){
+            return MA_MORE;
         }else if(mono_dial(key) && steps){
             if(!ui->focus){ui->focus=1;*row=0;control=mono_control_at(tool,0);}
             if(control==MC_BASE){
                 ui->base=(ui->base+ui->count+steps%ui->count)%ui->count;
-                ui->draft=*mono_at(a,ui->base);
+                ui->draft=*mono_at(a,ui->base);ui->dirty=1;
             }else if(mono_enabled(&ui->draft,control)){
-                ui->draft.v[control]=(signed char)mono_step(control,ui->draft.v[control],steps);
+                int next=mono_step(control,ui->draft.v[control],steps);
+                if(next!=ui->draft.v[control])ui->dirty=1;
+                ui->draft.v[control]=(signed char)next;
             }
         }else if(key==OMK_KEY_INFO && ui->focus && control<MC_COUNT && mono_enabled(&ui->draft,control)){
+            if(ui->draft.v[control]!=mono_neutral[control])ui->dirty=1;
             ui->draft.v[control]=mono_neutral[control];
         }
         return MA_DRAW;
@@ -351,7 +352,10 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 ui->op_index = ui->cursor;
                 return MA_SAVE;
             } else if (c == MM_COPY) {
-                mono_edit(ui, a, writable, ui->cursor);
+                if(mono_edit(ui,a,writable,ui->cursor)){
+                    ui->op=MO_COPY;ui->op_index=ui->cursor;ui->page=MP_MANAGE;
+                    return MA_SAVE;
+                }
             } else if (c == MM_DELETE) {
                 ui->choice = 0;
                 ui->page = MP_CONFIRM;

@@ -279,7 +279,11 @@ static void mono_flow(void){
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
-    snapshot("mono-editor");press(OMK_KEY_LEFT,0);
+    snapshot("mono-editor");
+    shelf_over(visit,0,0);CHECK(mono_keep && !visit);
+    press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.focus && mono.tool==MT_DETAIL && mono.row[MT_DETAIL]==1);
+    CHECK(mono.draft.v[MC_GRAIN]==3 && !mono_keep);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_WSMORE);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_NAME);
     /* A torn write keeps the library and the card as they were */
     short_write=1;press(OMK_KEY_OK,0);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
@@ -302,12 +306,13 @@ static void mono_flow(void){
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
-    /* Replace a saved copy without changing its name, favourite, position or the camera's live cells. */
+    /* Replace a saved copy and apply it in the same OK; keep the name, favourite and position. */
     press(OMK_KEY_RIGHT,0);CHECK(mono.editing==MONO_PRESETS);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
-    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_OK,0);CHECK(!visit && cell_store[1008]==5 && queued);
+    flush_job();press(OMK_KEY_OK_UP,0);press(OMK_KEY_INFO,0);
     CHECK(mono_lib.count==1 && mono_lib.stars==(1u<<MONO_PRESETS) && mono.cursor==MONO_PRESETS);
-    CHECK(!strcmp(mono_names[mono.cursor],"Mono 01") && mono_lib.copies[0].v[MC_FILTER]==5 && cell_store[1008]==4);
+    CHECK(!strcmp(mono_names[mono.cursor],"Mono 01") && mono_lib.copies[0].v[MC_FILTER]==5 && cell_store[1008]==5);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE);snapshot("mono-manage");
     for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
@@ -320,6 +325,20 @@ static void mono_flow(void){
     /* Reopened: the cells match no recipe now */
     press(OMK_KEY_INFO,0);CHECK(!mono_applied[1] && mono_own[1]);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* A failed automatic save leaves the profile applied and returns to the same draft on re-entry. */
+    press(OMK_KEY_INFO,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.sheet==SH_LEAVE);short_write=1;
+    press(OMK_KEY_OK,0);CHECK(!visit && queued);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
+    CHECK(mono_keep==2 && !mono_lib.count);
+    press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.tool==MT_FILTER && mono.dirty);
+    CHECK(!strcmp(mono.message,"Applied, not saved"));
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(!visit && !mono_keep && mono_lib.count==1 && mono_applied[1]==MONO_PRESETS+1);
+    press(OMK_KEY_INFO,0);press(OMK_KEY_INFO,0);
+    for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);
+    flush_job();press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Both generations damaged: read only, no write is attempted */
     files[3].data[0]^=1;files[4].data[0]^=1;files[3].len=files[4].len=sizeof(struct mono_archive);
     CHECK(!mono_read(api,NULL,&disk));

@@ -124,6 +124,8 @@ static char mono_gone[PROFILES][LOOK_NAME+1];
 static char mono_names[MONO_MAX][SHELF_NAME+1];
 static volatile int mono_job;                  /* as archive_job */
 static u32 mono_job_visit;
+static struct mono_ui mono_job_ui,mono_resume;
+static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save */
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
 static struct ws_draft wsd;                 /* the workspace's recipe (workspace.h) */
@@ -592,7 +594,10 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
     (void)ctx;
     (void)reason;
     if (gen == visit) {
-        if(studio_on && style.page==ST_WORKSPACE && wsd.dirty)ws_keep=1;   /* half-press, timeout: kept */
+        if(mono_visit && mono.page==MP_EDITOR && mono.dirty){
+            mono_resume=mono;mono_keep=1;
+        }
+        if(studio_on && !mono_visit && style.page==ST_WORKSPACE && wsd.dirty)ws_keep=1;   /* half-press, timeout: kept */
         style.sheet=SH_NONE;
         visit = 0;
         view.open = 0;
@@ -684,9 +689,9 @@ static int mono_draw(void)
     ms.lib_item = mono_item>=0?nlooks+mono_item:mono_item;
     ms.no_dest=no_dest;
     ms.home[1]=style.home[1];
-    if(style.sheet==SH_HOME){
+    if(style.sheet){
         ms.sheet=style.sheet;ms.sheet_row=style.sheet_row;ms.sheet_n=style.sheet_n;
-        ms.sheet_title="Which Monochrome Profile?";ms.sheet_body=style.sheet_body;
+        ms.sheet_title=style.sheet==SH_HOME?"Which Monochrome Profile?":style.sheet_title;ms.sheet_body=style.sheet_body;
         for(int i=0;i<ms.sheet_n;i++)ms.sheet_rows[i]=style.sheet_rows[i];
         for(int i=0;i<SLOTS;i++)ms.slot_text[i]=style.slot_text[i];
     }
@@ -735,13 +740,29 @@ static void mono_collect(void)
 
     if (state != 2 && state != -1)
         return;
+    int same_visit=mono_visit && visit && visit==mono_job_visit;
     if (state == 2) {
         old = mono_lib;
         mono_lib = mono_pending;
-        mono_commit(&mono, &old, &mono_lib, mono_applied, mono_gone);
+        mono_commit(&mono_job_ui, &old, &mono_lib, mono_applied, mono_gone);
+        if(same_visit)mono=mono_job_ui;
+        else mono.count=MONO_PRESETS+(int)mono_lib.count;
+        if(mono_job_ui.op==MO_REPLACE){
+            for(int k=0;k<PROFILES;k++){
+                if(mono_applied[k]==mono_job_ui.op_index+1){
+                    mono_applied[k]=0;mono_own[k]=1;
+                }
+            }
+        }
+        if(mono_saved_slot>=0){
+            mono_applied[mono_saved_slot]=(u8)(mono_job_ui.cursor+1);
+            mono_own[mono_saved_slot]=0;
+        }
         mono_sync();
     }
-    if (state == -1 && visit && visit == mono_job_visit)
+    if(state==-1 && mono_saved_slot>=0){mono_resume=mono_job_ui;mono_keep=2;}
+    mono_saved_slot=-1;
+    if (state == -1 && same_visit)
         mono.message = "Card write failed";
     mono_job = 0;
 }
@@ -753,11 +774,17 @@ static void mono_end(void)
     from_scp = 0;
 }
 /* Monochrome Profile k's library in a new visit (INFO on its strip, or the control panel's cell): 1 - open and drawn */
-static int mono_visit_open(u32 k)
+static int mono_visit_open(u32 k,int nodest)
 {
-    style.page=ST_LIBRARY;style.sheet=SH_NONE;no_dest=0;
-    mono_match(k);
+    mono_collect();
+    style.page=ST_LIBRARY;style.sheet=SH_NONE;no_dest=nodest;
+    if(!nodest)mono_match(k);
     mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
+    int restore=mono_keep && !mono_job;
+    if(restore){
+        mono=mono_resume;mono.slot=(int)k;
+        mono.message=mono_keep==2?"Applied, not saved":0;
+    }
     mono_item = mono.cursor;
     mono_scroll = 0;
     visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
@@ -768,6 +795,7 @@ static int mono_visit_open(u32 k)
         mono_end();
         return 0;
     }
+    if(restore)mono_keep=0;
     return 1;
 }
 /* Moving between kinds changes only the editor context. Camera selection waits for OK. */
@@ -802,6 +830,17 @@ static void library_focus(int item)
     if(mono_visit)mono_draw();else shelf_draw();
 }
 
+static int mono_queue_save(void)
+{
+    if(!mono_writable){mono.message="Library read only";return 0;}
+    if(!mono_prepare(&mono,&mono_lib,&mono_pending))return 0;
+    mono_job_ui=mono;mono_job_visit=visit;mono_job=1;
+    if(api->defer(self,mono_persist,0)){
+        mono_job=0;mono.message="Busy - try again";return 0;
+    }
+    return 1;
+}
+
 static int mono_apply(omk_ev_pm_key *d,u32 k)
 {
     u16 cells[MONO_CELLS];
@@ -815,16 +854,24 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
         }
         mono.slot=(int)k;style.home[1]=(int)k;no_dest=0;
     }
-    mono_cells(mono_at(&mono_lib, mono.cursor), k, cells, values);
+    int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
+    const struct mono_look *look=draft?&mono.draft:mono_at(&mono_lib,mono.cursor);
+    mono_cells(look,k,cells,values);
     if (api->prof_write(self, cells, values, MONO_CELLS)) {
         mono.message = "Apply failed - retry OK";
         mono_draw();
         return 0;
     }
-    mono_applied[k] = (u8)(mono.cursor + 1);
-    mono_own[k] = 0;
+    mono_applied[k] = save?0:(u8)(mono.cursor+1);
+    mono_own[k] = save;
+    if(save){
+        mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
+        mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
+        if(mono_queue_save())mono_saved_slot=(int)k;
+        else{mono_resume=mono;mono_keep=2;}
+    }
     mono_gone[k][0] = 0;
-    api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, mono_names[mono.cursor]);
+    api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, save?"draft":mono_names[mono.cursor]);
     if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
         mono_end();
         d->leave = OMK_PM_LEAVE_SHOOTING;
@@ -841,13 +888,13 @@ static int studio_edit_key(omk_ev_pm_key *d);
 static int mono_keys(omk_ev_pm_key *d)
 {
     if (!visit) {
-        if (!mono_visit_open(OMK_PROF_NUM(api->prof_get()) - 1))
+        if (!mono_visit_open(OMK_PROF_NUM(api->prof_get()) - 1,0))
             return 0;
         d->leave = 0;
         return 1;
     }
     if(style.page==ST_SLOTS){d->leave=0;return studio_edit_key(d);}
-    if(style.sheet==SH_HOME){d->leave=0;return sheet_key(d);}
+    if(style.sheet){d->leave=0;return sheet_key(d);}
     if (mono_job == 1) {                    /* the card write is under way: only MENU leaves */
         if (d->key == OMK_KEY_OTHER)
             return 0;
@@ -902,6 +949,11 @@ static int mono_keys(omk_ev_pm_key *d)
     case MA_LEAVE:
         mono_end();
         break;
+    case MA_MORE:
+        sheet_open(SH_WSMORE);mono_draw();break;
+    case MA_LEAVE_DRAFT:
+        sheet_open(SH_LEAVE);mono_draw();break;
+    case MA_COMMIT:
     case MA_APPLY: {
         if(no_dest && style.home[1]<0){
             sheet_open(SH_HOME);
@@ -912,16 +964,7 @@ static int mono_keys(omk_ev_pm_key *d)
     case MA_SLOTS:
         slots_open();mono_draw();break;
     case MA_SAVE:
-        if (!mono_writable)
-            mono.message = "Library read only";
-        else if (mono_prepare(&mono, &mono_lib, &mono_pending)) {
-            mono_job_visit = visit;
-            mono_job = 1;
-            if (api->defer(self, mono_persist, 0)) {
-                mono_job = 0;
-                mono.message = "Busy - try again";
-            }
-        }
+        mono_queue_save();
         mono_draw();
         break;
     default:
@@ -1287,6 +1330,10 @@ static void sheet_open(int kind)
         if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
         style.sheet_rows[n++]=SR_SLOTS;
         style.sheet_title=shelf_names[view.cursor];
+    }else if(kind==SH_WSMORE && mono_visit){
+        if(mono_writable)style.sheet_rows[n++]=SR_SAVEAS;
+        if(mono.dirty)style.sheet_rows[n++]=SR_DISCARD;
+        style.sheet_title="Monochrome recipe";
     }else if(kind==SH_WSMORE){
         if(archive_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
@@ -1341,6 +1388,22 @@ static int sheet_key(omk_ev_pm_key *d)
         int row=style.sheet_rows[style.sheet_row];
         struct recipe r;
         tail=OMK_KEY_OK;style.sheet=SH_NONE;
+        if(mono_visit && (kind==SH_LEAVE || kind==SH_WSMORE)){
+            if(row==SR_SAVEAS){mono.page=MP_NAME;mono.renaming=0;mono.letter=0;}
+            if(row==SR_DISCARD){
+                if(kind==SH_LEAVE){mono.page=MP_LIBRARY;mono.dirty=0;}
+                else{
+                    int editing=mono.editing;
+                    mono_edit_from(&mono,&mono_lib,mono.source);
+                    mono.editing=editing;
+                }
+            }
+            if(row==SR_COMMIT){
+                if(no_dest && style.home[1]<0)sheet_open(SH_HOME);
+                else if(mono_apply(d,no_dest?style.home[1]:mono.slot))return 1;
+            }
+            mono_draw();return 1;
+        }
         switch(row){
         case SR_FAV:case SR_UNFAV:queue_library(OP_STAR);break;
         case SR_DUP:
@@ -1780,8 +1843,16 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
         api->next(ev);
         return;
     }
-    if (p != OMK_PROF_NONE && n >= 1 && n <= PROFILES)
-        ok = OMK_PROF_IS_MONO(p) ? mono_visit_open(n - 1) : library_open(n - 1, 0);
+    mono_collect();
+    int valid=p!=OMK_PROF_NONE && n>=1 && n<=PROFILES;
+    if(mono_keep && !mono_job){
+        int same=valid && OMK_PROF_IS_MONO(p);
+        ok=mono_visit_open(same?n-1:0,!same);
+    }else if(ws_keep && !archive_job){
+        int same=valid && !OMK_PROF_IS_MONO(p);
+        ok=library_open(same?n-1:0,!same);
+    }else if(valid)
+        ok = OMK_PROF_IS_MONO(p) ? mono_visit_open(n - 1,0) : library_open(n - 1, 0);
     else
         ok = library_open(0, 1);
     if (!ok) {

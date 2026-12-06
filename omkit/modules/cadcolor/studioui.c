@@ -459,7 +459,7 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
     for(int i=0;i<s->sheet_n;i++){
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
-        const char *l=s->mono && r==SR_DUP?"Edit as new copy":s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
+        const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
                       r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
                (r==SR_SLOTS?ROW_OPENS:0),l,r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:0);
@@ -525,8 +525,9 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
             st_row(&d,300,y+40*i,392,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
         }
         if(s->message)label(&d,300,428,13,392,T_GOLD,s->message);
-        if(ui->focus)HINTS({K_LEFT,"Tools"},{K_UD,"Control"},{"DIAL","Adjust"});
-        else HINTS({"OK",ui->editing>=0?"Save changes":"Name copy"},{K_RIGHT,"Adjust"});
+        if(s->sheet)draw_sheet(&d,s);
+        else if(ui->focus)HINTS({K_LEFT,"Tools"},{K_UD,"Control"},{"DIAL","Adjust"});
+        else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
         label(&d,54,120,10,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
         for(int i=0;i<12;i++){
