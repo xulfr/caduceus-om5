@@ -34,11 +34,11 @@ static s16 cell_store[2048];
 static int mono_writes;
 static int busy, writes, publications, short_write;
 static int override(omk_mod *m,const void *data,u32 size){
-    (void)m;CHECK(data && size==OMK_ISPB_SIZE);
+    (void)m;CHECK((data && size==OMK_ISPB_SIZE) || (!data && !size));   /* NULL: no override (neutral) */
     return ++publications==1?-2:0;
 }
 static int sharp(omk_mod *m,u32 p,s32 value){
-    (void)m;CHECK(p==OMK_PROF_COLOR(1) && value==0);return 0;
+    (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);return 0;
 }
 static s16 last_sat;static u16 last_first;
 static u32 generation;
@@ -109,7 +109,8 @@ static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
         for(u32 i=0;i<n;i++){CHECK(c[i]>=990 && c[i]<=1029);cell_store[c[i]]=v[i];}
         mono_writes++;return 0;
     }
-    CHECK(n==19 && c[0]>=928 && c[0]<=952 && (c[0]-928)%12==0 && c[17]==1581 && c[18]==1594);
+    CHECK((n==17 || n==19) && c[0]>=928 && c[0]<=952 && (c[0]-928)%12==0);   /* 19: the look's WB shift too */
+    if(n==19)CHECK(c[17]==1581 && c[18]==1594);
     last_sat=v[0];last_first=c[0];writes++;return 0;
 }
 static u32 selected=0xff;static int select_rc,selects,writes_at_select;
@@ -136,22 +137,26 @@ static void browse(int target){            /* down the list (favourites first) t
     CHECK(view.cursor==target && style.lib_item==target);
 }
 static void finish_save(void){flush_job();press(OMK_KEY_OK_UP,0);}
-static void action(int choice){
-    CHECK(style.page==ST_MANAGE && style.choice==0);
-    for(int i=0;i<SC_COUNT && style.choices[style.choice]!=choice;i++)press(OMK_KEY_DOWN,0);
-    CHECK(style.choices[style.choice]==choice);
+static void sheet_to(int row){              /* an open sheet's cursor to row */
+    CHECK(style.sheet!=SH_NONE && style.sheet_row==0);
+    for(int i=0;i<style.sheet_n && style.sheet_rows[style.sheet_row]!=row;i++)press(OMK_KEY_DOWN,0);
+    CHECK(style.sheet_rows[style.sheet_row]==row);
 }
-static void save_copy(void){              /* a built-in look into the workspace, saved as a new copy unchanged */
-    browse(0);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==0);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_NAME);
-    press(OMK_KEY_OK,0);finish_save();
+static void manage(int target,int row){     /* INFO on target: More, cursor on row */
+    browse(target);press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE);sheet_to(row);
 }
-static void manage(int target,int choice){
-    browse(target);press(OMK_KEY_INFO,0);action(choice);
+static void save_copy(void){                /* More -> Duplicate on built-in look 0 */
+    manage(0,SR_DUP);press(OMK_KEY_OK,0);finish_save();
 }
-static void finish_save(void);
-static void star(int target){              /* Actions -> Add to (or Remove from) favourites */
-    manage(target,SC_STAR);press(OMK_KEY_OK,0);CHECK(style.page==ST_LIBRARY);finish_save();
+static void star(int target){              /* More -> Add to (or Remove from) favourites */
+    browse(target);press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE);
+    CHECK(style.sheet_rows[0]==SR_FAV || style.sheet_rows[0]==SR_UNFAV);
+    press(OMK_KEY_OK,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);finish_save();
+}
+static void delete_at(int target){         /* More -> Delete, then Delete? -> Delete (the cursor starts on Keep) */
+    manage(target,SR_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.sheet==SH_DELETE && style.sheet_rows[0]==SR_KEEP);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);
 }
 static int named(int index,const char *name){return !strcmp(shelf_names[index],name);}
 static void disk_matches(void){
@@ -162,77 +167,80 @@ static void disk_matches(void){
 static void card_management(void){
     files[1].data[0]^=1;                    /* undo the damage check */
     CHECK(press(OMK_KEY_INFO,0) && visit && view.cursor==4);
-    /* A full library: every default name is distinct, then a ninth copy is refused */
+    /* A full library: Duplicate gives every copy a distinct name from its source, then a ninth is refused */
     while(library.count<STUDIO_COPIES){
         save_copy();
         CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Copy saved"));
     }
-    CHECK(nlooks==12 && named(5,"Study 02") && named(11,"Study 08"));
+    CHECK(nlooks==12 && named(5,"Portra 02") && named(11,"Portra 08"));
     disk_matches();
-    browse(0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Copy library unavailable"));
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
-    manage(11,SC_RENAME);snapshot("manage");
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
-    /* Favourite Study 03 and Study 08; apply Study 04 */
+    manage(0,SR_DUP);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Copy library full") && !queued && nlooks==12);
+    manage(11,SR_RENAME);CHECK(style.sheet_n==4 && style.sheet_rows[3]==SR_DELETE);snapshot("sheet-more-copy");
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);
+    /* Favourite Portra 03 and Portra 08; apply Portra 04 */
     star(6);star(11);
     CHECK(library.stars==(1u|1u<<6|1u<<11));
     browse(7);int before=writes;press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(writes==before+1 && !visit && stepped[0]==8);
     step(NULL);CHECK(held[0].index==8 && own[0].on);
     own_t applied=own[0];prof_t rendered=prof[0];
-    /* Delete Study 02 with the card busy, then torn: nothing moves and the older generation still reads */
+    /* Delete Portra 02 with the card busy, then torn: nothing moves and the older generation still reads */
     press(OMK_KEY_INFO,0);CHECK(view.cursor==7);
     struct studio_archive kept=library;
-    manage(5,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_CONFIRM);
-    snapshot("delete");
-    busy=1;press(OMK_KEY_OK,0);finish_save();busy=0;
-    CHECK(!strcmp(style.message,"Card write failed") && style.page==ST_CONFIRM);
+    manage(5,SR_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.sheet==SH_DELETE && style.sheet_row==0 && style.sheet_rows[0]==SR_KEEP && !style.sheet_body);
+    CHECK(!strcmp(style.sheet_title,"Delete Portra 02?"));
+    snapshot("sheet-delete");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_NONE && !queued && nlooks==12);  /* Keep */
+    busy=1;delete_at(5);finish_save();busy=0;
+    CHECK(!strcmp(style.message,"Card write failed") && style.page==ST_LIBRARY);
     CHECK(!memcmp(&library,&kept,sizeof(kept)) && stepped[0]==8 && nlooks==12);
-    short_write=1;press(OMK_KEY_OK,0);finish_save();short_write=0;
+    short_write=1;delete_at(5);finish_save();short_write=0;
     CHECK(!strcmp(style.message,"Card write failed") && !memcmp(&library,&kept,sizeof(kept)));
     disk_matches();                         /* the torn slot is rejected; the previous generation remains */
-    press(OMK_KEY_OK,0);finish_save();
+    delete_at(5);finish_save();
     CHECK(!strcmp(style.message,"Copy deleted") && style.page==ST_LIBRARY);
-    CHECK(library.count==7 && nlooks==11 && view.count==11 && view.cursor==5 && named(5,"Study 03"));
+    CHECK(library.count==7 && nlooks==11 && view.count==11 && view.cursor==5 && named(5,"Portra 03"));
     CHECK(library.stars==(1u|1u<<5|1u<<10));   /* favourites follow their copies */
-    CHECK(stepped[0]==7 && held[0].index==7 && named(6,"Study 04") && !gone_name[0][0]);
+    CHECK(stepped[0]==7 && held[0].index==7 && named(6,"Portra 04") && !gone_name[0][0]);
     disk_matches();
-    /* The applied copy itself: its settings stay in force and the library says so */
-    manage(6,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_OK,0);finish_save();
+    /* The applied copy itself: the question says so, its settings stay in force and the library says so */
+    manage(6,SR_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.sheet_body && !strcmp(style.sheet_body,"Colour Profile 1 keeps its settings."));
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);finish_save();
     CHECK(!strcmp(style.message,"Copy deleted") && library.count==6 && !stepped[0] && !held[0].index);
-    CHECK(!strcmp(gone_name[0],"Study 04") && style.applied_gone && library.stars==(1u|1u<<5|1u<<9));
+    CHECK(!strcmp(gone_name[0],"Portra 04") && style.applied_gone && library.stars==(1u|1u<<5|1u<<9));
     CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
     step(NULL);CHECK(!memcmp(&prof[0],&rendered,sizeof(rendered)));
     snapshot("library-deleted");
     /* A new copy takes the lowest free default name */
-    save_copy();CHECK(named(10,"Study 02") && library.count==7);
+    save_copy();CHECK(named(10,"Portra 02") && library.count==7);
     /* Rename a favourite: identity, index and star stay */
-    manage(5,SC_RENAME);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_NAME && style.renaming && !strncmp(draft_name,"Study 03    ",LOOK_NAME));
+    manage(5,SR_RENAME);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_NAME && style.renaming && !strncmp(draft_name,"Portra 03   ",LOOK_NAME));
     snapshot("rename");
-    for(int i=0;i<7;i++)press(OMK_KEY_RIGHT,0);
-    press(OMK_KEY_DOWN,0);                  /* "Study 03" -> "Study 02": taken */
+    for(int i=0;i<8;i++)press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_DOWN,0);                  /* "Portra 03" -> "Portra 02": taken */
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(style.message,"Name already in use") && !archive_job && style.page==ST_NAME);
-    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);/* "Study 04": free since its copy was deleted */
+    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);/* "Portra 04": free since its copy was deleted */
     press(OMK_KEY_OK,0);finish_save();
     CHECK(!strcmp(style.message,"Copy renamed") && style.page==ST_LIBRARY && !style.renaming);
-    CHECK(named(5,"Study 04") && !strcmp(library.copies[1].look.name,"Study 04") && view.cursor==5);
+    CHECK(named(5,"Portra 04") && !strcmp(library.copies[1].look.name,"Portra 04") && view.cursor==5);
     CHECK(library.stars==(1u|1u<<5|1u<<9) && library.count==7);
     disk_matches();
-    /* MENU from rename returns to Manage, then the library, without a write */
+    /* MENU from rename returns to the library without a write */
     u32 generation_now=library.generation;
-    manage(5,SC_RENAME);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_MANAGE && !style.renaming);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && library.generation==generation_now);
+    manage(5,SR_RENAME);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && !style.renaming && library.generation==generation_now && visit);
     /* Delete waits for an apply the core task has not finished */
     browse(6);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(studio_apply_job && stepped[0]==7 && !gone_name[0][0]);
-    press(OMK_KEY_INFO,0);manage(6,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_INFO,0);delete_at(6);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(style.message,"Applying - try again") && !queued && library.count==7);
     step(NULL);CHECK(!studio_apply_job && held[0].index==7);
-    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy deleted") && !stepped[0]);
+    delete_at(6);finish_save();CHECK(!strcmp(style.message,"Copy deleted") && !stepped[0]);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* After a restart the card holds exactly what the library showed */
     struct studio_archive restarted;
@@ -318,22 +326,23 @@ static void ws_to(int tool,int control){  /* from the tool list: to a tool's con
 }
 static void actions_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && library.count==6 && archive_writable);
-    /* Edit a saved favourite in place: name, place and favourite stay; the applied snapshot stays until Apply */
+    /* Edit a saved favourite in place: name, place and favourite stay; Save and apply writes the profile once */
     int target=imported+1;
     char name[SHELF_NAME+1];strcpy(name,shelf_names[target]);
     browse(target);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);step(NULL);CHECK(stepped[0]==target+1 && own[0].on);
-    own_t applied=own[0];
     press(OMK_KEY_INFO,0);browse(target);
     if(!((library.stars>>target)&1))star(target);
     u32 stars=library.stars,count=library.count,generation_now=library.generation;
-    manage(target,SC_RENAME);snapshot("actions-copy");
-    CHECK(style.nchoices==3 && style.choices[0]==SC_STAR && style.choices[2]==SC_DELETE);
+    manage(target,SR_RENAME);
+    CHECK(style.sheet_n==4 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    /* Left discards: nothing written */
+    /* Leaving a changed draft: Discard writes nothing */
     press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
-    ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty);
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);
-    CHECK(style.page==ST_LIBRARY && library.generation==generation_now && view.cursor==target);
+    CHECK(!strcmp(style.ws_ok,"Apply"));
+    ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty && !strcmp(style.ws_ok,"Save and apply"));
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_LEAVE);
+    sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_LIBRARY && library.generation==generation_now && view.cursor==target && !queued);
     press(OMK_KEY_RIGHT,0);CHECK(!wsd.dirty);
     ws_to(WT_COLOUR,1);
     struct recipe v;ws_value(&wsd,&v);
@@ -343,22 +352,43 @@ static void actions_flow(void){
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_INFO,0);ws_value(&wsd,&v);
     CHECK(v.v[EV_HUE]==hue && !wsd.adj[WP_SAT]);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.ws_focus && style.page==ST_WORKSPACE);
-    press(OMK_KEY_OK,0);finish_save();      /* no name page: the copy is replaced */
-    CHECK(!strcmp(style.message,"Copy updated") && style.page==ST_LIBRARY && view.cursor==target);
+    int w=writes;
+    press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && queued && stepped[0]==target+1);
+    finish_save();                          /* no name page: the copy is replaced */
     CHECK(library.count==count && library.stars==stars && named(target,name) && copy_values[1][EV_HUE]==hue);
-    CHECK(library.copies[1].look.hue[0]==hue && library.generation==generation_now+1);
-    CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
+    CHECK(library.copies[1].look.hue[0]==hue && library.generation==generation_now+1 && !wsd.dirty);
+    step(NULL);CHECK(held[0].index==target+1 && own[0].v[EV_HUE]==hue && writes==w+1);
     disk_matches();
-    /* New recipe: neutral settings, a free default name */
+    /* Unchanged: plain Apply, nothing saved */
+    CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY && view.cursor==target);
+    press(OMK_KEY_RIGHT,0);CHECK(!strcmp(style.ws_ok,"Apply"));
+    press(OMK_KEY_OK,0);CHECK(writes==w+2 && !visit && !queued && library.generation==generation_now+1);
+    press(OMK_KEY_OK_UP,0);step(NULL);
+    /* A half-press keeps a changed draft; the next visit opens on it, the tool as it was */
+    CHECK(press(OMK_KEY_INFO,0));press(OMK_KEY_RIGHT,0);ws_to(WT_TONE,0);press(OMK_KEY_DIAL_FRONT,1);
+    CHECK(wsd.dirty);ws_value(&wsd,&v);
+    shelf_over(visit,0,0);CHECK(!visit);
+    CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && style.ws_tool==WT_TONE && !style.message);
+    {struct recipe again;ws_value(&wsd,&again);CHECK(!memcmp(&again,&v,sizeof(v)));}
+    snapshot("ws-resumed");
+    /* MENU on the question keeps editing; Discard there returns to the library */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.sheet==SH_LEAVE);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && visit);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_LIBRARY && !wsd.dirty && writes==w+2);
+    /* New recipe: neutral settings; Save new and apply gives it a free default name and applies it */
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_WORKSPACE && wsd.src==-1 && wsd.base_src==WS_NEUTRAL && !strcmp(style.ws_what,"From Neutral"));
+    CHECK(!strcmp(style.ws_ok,"Save new and apply"));
     ws_value(&wsd,&v);
     for(int j=0;j<EV_COUNT;j++)CHECK(!v.v[j]);
     CHECK(!v.look.sat[0] && !v.look.contrast && !v.look.wb_on);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_NAME && !strncmp(draft_name,"New 01      ",LOOK_NAME));
-    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved"));
+    press(OMK_KEY_OK,0);CHECK(writes==w+3 && !visit && !strncmp(draft_name,"New 01      ",LOOK_NAME));
+    finish_save();step(NULL);
+    CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY);
     int fresh=index_of("New 01");CHECK(fresh==nlooks-1 && library.count==count+1);
+    CHECK(stepped[0]==fresh+1 && held[0].index==fresh+1 && view.cursor==fresh);
     for(int j=0;j<EV_COUNT;j++)CHECK(!copy_values[fresh-imported][j]);
     writes_at_start=writes;
     /* Start from Colour 1 now: Colour Profile 1's camera cells and CADCOLOR's settings in force for it */
@@ -369,12 +399,13 @@ static void actions_flow(void){
     ws_value(&wsd,&v);
     CHECK(v.look.sat[0]==-5 && v.look.sat[11]==-5 && v.look.sat[5]==0 && v.look.contrast==1);
     CHECK(v.look.sharpness==-1 && v.v[EV_SHARP]==-1 && v.look.highlights==2 && v.look.midtones==-3);
-    CHECK(v.look.shadows==4 && v.v[EV_HUE]==prof[0].hue[0]);
+    CHECK(v.look.shadows==4 && v.v[EV_HUE]==own[0].v[EV_HUE]);
     snapshot("ws-capture");
     cell_store[928]=9;                      /* out of the camera's range: refused, the base stays */
     press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.base_src==WS_NEUTRAL);
     press(OMK_KEY_DIAL_FRONT,-1);CHECK(wsd.base_src==WS_NEUTRAL && !strcmp(style.message,"Camera settings out of range"));
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_LIBRARY && !writes_changed());
     for(int j=0;j<20;j++)cell_store[904+j]=0;
     for(int j=0;j<12;j++)cell_store[928+j]=0;
@@ -391,20 +422,27 @@ static void actions_flow(void){
     press(OMK_KEY_DIAL_REAR,-7);CHECK(wsd.share==30 && !recipe_mix(&a,&b,30,&want));
     ws_value(&wsd,&v);CHECK(!memcmp(v.v,want.v,EV_COUNT) && !memcmp(v.look.sat,want.look.sat,12));
     snapshot("ws-blend");
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    /* More -> Save as new: the name page, saved without applying */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_NAME && !strncmp(draft_name,"Mix 01      ",LOOK_NAME));
-    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved"));
-    int mixed=index_of("Mix 01");CHECK(mixed==nlooks-1 && library.count==count+2);
+    press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved") && style.page==ST_LIBRARY);
+    int mixed=index_of("Mix 01");CHECK(mixed==nlooks-1 && library.count==count+2 && writes_changed()==0);
     CHECK(!memcmp(copy_values[mixed-imported],want.v,EV_COUNT) && !memcmp(library.copies[mixed-imported].look.sat,
                                                                           want.look.sat,12));
     disk_matches();
-    /* The library is full: Save as new is refused, the workspace stays */
+    /* The library is full: Save new and apply applies and keeps the draft, Applied, not saved */
     CHECK(library.count==STUDIO_COPIES);
-    browse(0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,2);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
+    w=writes;press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && !queued && !stepped[0]);
+    press(OMK_KEY_OK_UP,0);step(NULL);CHECK(own[0].on && !held[0].index);
+    CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && !strcmp(style.message,"Applied, not saved"));
+    press(OMK_KEY_INFO,0);sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Copy library unavailable"));
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    press(OMK_KEY_INFO,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_WORKSPACE && !wsd.dirty && wsd.src==0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Source deletion: the mix keeps its own values */
-    manage(fresh,SC_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_OK,0);finish_save();
+    delete_at(fresh);finish_save();
     CHECK(!strcmp(style.message,"Copy deleted") && index_of("New 01")<0);
     mixed=index_of("Mix 01");CHECK(mixed>=imported && !memcmp(copy_values[mixed-imported],want.v,EV_COUNT));
     disk_matches();
@@ -495,6 +533,25 @@ static void entry_flow(void){
     CHECK(writes_at_select==w+1 && writes==w+2 && last_first==940 && stepped[1]==cursor+1 && !visit && !no_dest);
     press(OMK_KEY_OK_UP,0);
     step(NULL);current_profile=OMK_PROF_NONE;
+    /* Natural, a changed draft: OK asks where (MENU returns to the draft), then Colour Profile 3 chosen, the draft
+     * applied to it and saved as new, in one OK */
+    CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,2);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
+    struct recipe v;ws_value(&wsd,&v);
+    int copies=(int)library.count;
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_DEST && style.dest_draft && visit && writes==w+2 && selects==1 && !queued);
+    snapshot("entry-dest-draft");
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_WORKSPACE && wsd.dirty && !style.dest_draft);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_DEST);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.dest==2);
+    studio_apply_job=0;
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==2 && selected==OMK_PROF_COLOR(3));
+    CHECK(writes==w+3 && last_first==952 && !visit && !no_dest && queued && last_sat==v.look.sat[0]);
+    flush_job();step(NULL);CHECK(held[2].index==0 && own[2].on);
+    press(OMK_KEY_OK_UP,0);                 /* collected after the core task's apply: Colour Profile 3 holds the copy */
+    CHECK((int)library.count==copies+1 && !wsd.dirty && stepped[2]==nlooks && held[2].index==nlooks);
+    current_profile=OMK_PROF_NONE;
     /* A Monochrome Profile: its own library; Apply goes to shooting */
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
@@ -517,8 +574,11 @@ int main(void){
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(library.stars==1);
-    press(OMK_KEY_INFO,0);CHECK(style.page==ST_MANAGE && style.choices[0]==SC_STAR && style.nchoices==1);
-    snapshot("actions");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* More on a built-in look: favourite and Duplicate only; MENU closes it and nothing else */
+    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==2);
+    CHECK(style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP);
+    snapshot("sheet-more");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);
     /* The workspace on a built-in look: every tool opens and returns; nothing reaches the profile */
     press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
     static const char *const shots[WT_COUNT]={"ws-base","ws-colour","ws-split","ws-wb","ws-tone","ws-mix","ws-detail"};
@@ -541,23 +601,46 @@ int main(void){
     CHECK(expected==(looks[0].sat[0]-3<-5?-5:looks[0].sat[0]-3) && wsd.dirty);
     snapshot("ws-colour-edit");
     CHECK(!writes && !queued);
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_OK,0);snapshot("name");press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_NAME && !strncmp(draft_name,"Study 01",8));
-    busy=1;press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_NAME && !library.count && !writes);
-    busy=0;press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
-    CHECK(nlooks==5 && view.cursor==4 && library.count==1 && !writes);
-    struct studio_archive restored;
-    CHECK(studio_read(api,NULL,library.bank,&restored) && restored.count==1);
-    CHECK(!strcmp(restored.copies[0].look.name,"Study 01"));
-    press(OMK_KEY_OK,0);CHECK(writes==1 && !visit && last_sat==expected);
+    /* Leaving a changed draft asks; MENU and Left on the question keep editing */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);
+    CHECK(style.sheet==SH_LEAVE && style.sheet_n==3 && style.sheet_rows[0]==SR_COMMIT && style.sheet_rows[1]==SR_DISCARD);
+    CHECK(style.sheet_rows[2]==SR_STAY);snapshot("sheet-leave");press(OMK_KEY_MENU_UP,0);
+    press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && visit);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);sheet_to(SR_STAY);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && !writes && !queued);
+    /* More in the workspace: Save as new names it from the base; MENU on the name returns to the draft */
+    press(OMK_KEY_INFO,0);
+    CHECK(style.sheet==SH_WSMORE && style.sheet_n==2 && style.sheet_rows[0]==SR_SAVEAS && style.sheet_rows[1]==SR_DISCARD);
+    snapshot("sheet-wsmore");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_NAME && !style.renaming && !strncmp(draft_name,"Portra 01   ",LOOK_NAME));snapshot("name");
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_WORKSPACE && wsd.dirty && !queued);
+    /* Save new and apply, the card busy: the profile is written in this press, the save fails, the draft is kept */
+    CHECK(!strcmp(style.ws_ok,"Save new and apply"));
+    ws_value(&wsd,&now);
+    busy=1;press(OMK_KEY_OK,0);
+    CHECK(writes==1 && !visit && last_sat==expected && queued && stepped[0]==0 && studio_apply_job);
+    flush_job();busy=0;press(OMK_KEY_OK_UP,0);
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];
     block=tables;deltas=adjustments;shown=OMK_PROF_COLOR(1);
-    step(NULL);CHECK(own[0].on && publications==1 && dirty);
-    step(NULL);CHECK(publications==2 && !dirty && prof[0].hue[0]==library.copies[0].look.hue[0]);
-    press(OMK_KEY_INFO,0);CHECK(view.cursor==4);
-    press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY && writes==1);
-    press(OMK_KEY_MENU,0);CHECK(!visit && writes==1);
+    step(NULL);CHECK(own[0].on && publications==1 && dirty && !studio_apply_job && !held[0].index);
+    CHECK(!memcmp(own[0].v,now.v,EV_COUNT));
+    step(NULL);CHECK(publications==2 && !dirty && prof[0].hue[0]==now.v[EV_HUE]);
+    CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && !strcmp(style.message,"Applied, not saved"));
+    CHECK(wsd.dirty && !library.count && style.ws_tool==WT_COLOUR && nlooks==4);
+    snapshot("ws-unsaved");
+    /* Again with the card free: saved as Portra 01, which the profile then holds */
+    press(OMK_KEY_OK,0);CHECK(writes==2 && !visit && queued);
+    flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(archive_job==2);                  /* collected after the core task's apply */
+    step(NULL);CHECK(held[0].index==0);
+    CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY && !wsd.dirty);
+    CHECK(nlooks==5 && view.cursor==4 && library.count==1 && stepped[0]==5 && held[0].index==5 && writes==2);
+    struct studio_archive restored;
+    CHECK(studio_read(api,NULL,library.bank,&restored) && restored.count==1);
+    CHECK(!strcmp(restored.copies[0].look.name,"Portra 01") && !memcmp(restored.copies[0].values,now.v,EV_COUNT));
+    press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY && writes==2);
+    press(OMK_KEY_MENU,0);CHECK(!visit && writes==2);
     capture("STUDYA.DAT",files[1].data,files[1].len);
     capture("STUDYB.DAT",files[2].data,files[2].len);
     files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);

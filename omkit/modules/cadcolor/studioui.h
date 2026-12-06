@@ -13,6 +13,9 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_DES
 /* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_COPY is mono's edit as
  * a new copy (mono.c's Manage) */
 enum studio_choice { SC_STAR, SC_COPY, SC_RENAME, SC_DELETE, SC_COUNT };
+/* Sheets drawn over the library or the workspace (spec 5.3), and their rows */
+enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE };
+enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP };
 struct studio_style {
     enum studio_page page;
     int starred, letter;
@@ -45,6 +48,11 @@ struct studio_style {
     const char *ws_what;    /* what OK does with it: Your recipe, Built-in: saves as a new recipe, ... */
     const char *ws_ok;      /* OK's hint on the tool list */
     const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
+    /* A sheet over the page */
+    int sheet, sheet_row, sheet_n, sheet_rows[6];
+    const char *sheet_title, *sheet_body;
+    int name_back;          /* ST_NAME: the page MENU returns to */
+    int dest_draft;         /* ST_DEST: OK saves and applies the workspace's recipe (not the library's) */
 };
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);

@@ -102,7 +102,10 @@ static u8 *frame;                           /* SHELF_FRAME_MAX: the display list
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
 static struct studio_archive library, pending_library;
-static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in high byte */
+static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in high byte; APPLY_VALUES: applied_values */
+#define APPLY_VALUES 0x10000u
+static struct recipe applied_values;        /* what Save and apply wrote, for the core task (with studio_apply_job) */
+static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
@@ -126,6 +129,9 @@ static struct studio_style style;
 static struct ws_draft wsd;                 /* the workspace's recipe (workspace.h) */
 static struct lib_list lib;                 /* the library list (liblist.h), rebuilt before each use */
 static int lib_scroll, mono_item, mono_scroll;
+static int ws_keep;                         /* a changed draft waits for the next visit (spec 6.4): 1 kept, 2 applied
+                                             * but not saved */
+static int copy_applied = -1;               /* Save new and apply: the profile that holds the copy being saved */
 static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
 static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
 /* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
@@ -371,7 +377,10 @@ static int shelf_draw(void)
 /* OK on the shelf: look i into Color Profile k during this press - its 17 cells, and the A-B / G-M shift of the white
  * balance in use when the look has one (the shift cells of that WB mode, as CADWB and the legacy wb.s place them).
  * 0 - written; else nothing was */
-static int shelf_apply(u32 k, u32 i)
+/* Look l's cells into Color Profile k during this press - its 17 cells, and the A-B / G-M shift of the white balance in
+ * use when the look has one (the shift cells of that WB mode, as CADWB and the legacy wb.s place them). 0 - written;
+ * else nothing was */
+static int write_look(u32 k, const look_t *l)
 {
     static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
     u16 cells[LOOK_CELLS + 2], mode_cell = 1578;
@@ -379,9 +388,8 @@ static int shelf_apply(u32 k, u32 i)
     u32 n = LOOK_CELLS, m;
     int rc;
 
-    if(studio_on && studio_apply_job)return -1;
-    look_cells(&looks[i], k, cells, values);
-    if (looks[i].wb_on) {
+    look_cells(l, k, cells, values);
+    if (l->wb_on) {
         rc = api->prof_read(self, &mode_cell, &mode, 1);
         for (m = 0; !rc && m < 13 && wb_order[m] != (u16)mode; m++)
             ;
@@ -391,12 +399,21 @@ static int shelf_apply(u32 k, u32 i)
                      "not written", rc, mode);
         } else {
             cells[n] = (u16)(1580 + m);
-            values[n++] = looks[i].wb_ab;
+            values[n++] = l->wb_ab;
             cells[n] = (u16)(1593 + m);
-            values[n++] = looks[i].wb_gm;
+            values[n++] = l->wb_gm;
         }
     }
-    rc = api->prof_write(self, cells, values, n);
+    return api->prof_write(self, cells, values, n);
+}
+
+/* OK on the shelf: look i into Color Profile k during this press. 0 - written; else nothing was */
+static int shelf_apply(u32 k, u32 i)
+{
+    int rc;
+
+    if(studio_on && studio_apply_job)return -1;
+    rc = write_look(k, &looks[i]);
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
@@ -405,6 +422,40 @@ static int shelf_apply(u32 k, u32 i)
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
                  i + 1);
     return 0;
+}
+
+/* Save and apply: recipe r (the workspace's values) into Color Profile k during this press, its camera cells now and
+ * CADCOLOR's settings on the core task. index: the library entry it is saved as, -1 none (yet). 0 - written */
+static int apply_recipe(u32 k, const struct recipe *r, int index, const char *name)
+{
+    int rc;
+
+    if(studio_apply_job)return -1;
+    rc=write_look(k,&r->look);
+    if(rc)return rc;
+    applied_values=*r;
+    for(int j=0;j<LOOK_NAME;j++)applied_name[j]=name[j];
+    applied_name[LOOK_NAME]=0;
+    stepped[k]=(u8)(index+1);
+    gone_name[k][0]=0;
+    studio_apply_job=APPLY_VALUES|(k<<8)|(u32)(index+1);
+    return 0;
+}
+
+/* Core task, after Save and apply: profile k's own settings are applied_values; held names the saved entry */
+static void values_done(u32 k, int index)
+{
+    held[k].index=(u8)(index+1);
+    for(int i=0;i<LOOK_NAME;i++)held[k].name[i]=applied_name[i];
+    if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
+    for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
+    own[k].on=1;
+    api->prof_sharp(self,OMK_PROF_COLOR(k+1),own[k].v[EV_SHARP]<-2?own[k].v[EV_SHARP]:0);
+    if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
+    use_look(k);
+    dirty=1;
+    api->log(self,OMK_LOG_INFO,"color profile %u: recipe %s saved and applied",k+1,applied_name);
+    publish(target(api->prof_get()));
 }
 
 /* Core task, after OK in the editor: profile k's own settings are pending[k] */
@@ -519,6 +570,8 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
     (void)ctx;
     (void)reason;
     if (gen == visit) {
+        if(studio_on && style.page==ST_WORKSPACE && wsd.dirty)ws_keep=1;   /* half-press, timeout: kept */
+        style.sheet=SH_NONE;
         visit = 0;
         view.open = 0;
         ed.open = 0;
@@ -808,6 +861,7 @@ static void collect_job(void)
 {
     int state=archive_job;
     if(state!=2 && state!=-1)return;
+    if(copy_applied>=0 && studio_apply_job)return;  /* Save new and apply: the core task's held first, then the new index */
     if(state==2){
         library=pending_library;
         if(archive_op==OP_DELETE)
@@ -832,11 +886,18 @@ static void collect_job(void)
             view.applied=view.slot>=0&&stepped[view.slot]?(int)stepped[view.slot]-1:-1;
             if(view.cursor>=nlooks)view.cursor=nlooks-1;
         }
+        if(archive_op==OP_COPY && copy_applied>=0){        /* Save new and apply: the profile holds the new copy */
+            stepped[copy_applied]=(u8)nlooks;held[copy_applied].index=(u8)nlooks;
+        }
+        if(archive_op==OP_COPY || archive_op==OP_REPLACE){ws_keep=0;wsd.dirty=0;}
         if(visit && visit==job_visit && archive_op!=OP_STAR){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
             ed.open=0;style.page=ST_LIBRARY;style.renaming=0;style.editing=-1;
         }
     }
+    if(state==-1 && (archive_op==OP_COPY || archive_op==OP_REPLACE) && copy_applied>=-1 && wsd.dirty)
+        ws_keep=2;                          /* Applied, not saved: the draft waits for the next visit */
+    copy_applied=-1;
     if(visit && visit==job_visit){
         static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated"};
         style.message=state==2?done[archive_op]:"Card write failed";
@@ -917,22 +978,25 @@ static void resolve(int i,struct recipe *r)
         r->v[EV_SHARP]=looks[i].sharpness;
     }
 }
-/* draft_name: "<prefix> NN", the first number no look's name uses (after deletes too); prefix up to 5 characters */
+/* draft_name: "<prefix> NN", the first number no look's name uses (after deletes too), past 99 while it fits LOOK_NAME;
+ * the prefix is the first word of p, at most 8 characters */
 static void default_name(const char *prefix)
 {
     int p=0;
     for(int j=0;j<LOOK_NAME;j++)draft_name[j]=' ';
     draft_name[LOOK_NAME]=0;
-    while(prefix[p] && p<5){draft_name[p]=prefix[p];p++;}
-    for(int n=1;n<=STUDIO_COPIES+LOOK_MAX;n++){
-        int used=0;
-        draft_name[p+1]=(char)('0'+n/10);draft_name[p+2]=(char)('0'+n%10);
+    while(prefix[p] && prefix[p]!=' ' && p<8){draft_name[p]=prefix[p];p++;}
+    for(int n=1;n<1000;n++){
+        int used=0,digits=n<100?2:3,end=p+1+digits;
+        if(end>LOOK_NAME)break;
+        for(int q=0;q<digits;q++)draft_name[end-1-q]=(char)('0'+(q==0?n%10:q==1?n/10%10:n/100));
         for(int j=0;j<nlooks && !used;j++){
             int same=1;
-            for(int q=0;q<p+3;q++)if(shelf_names[j][q]!=draft_name[q])same=0;
-            used=same && !shelf_names[j][p+3];
+            for(int q=0;q<end;q++)if(shelf_names[j][q]!=draft_name[q])same=0;
+            used=same && !shelf_names[j][end];
         }
-        if(!used)break;
+        if(!used)return;
+        for(int q=p+1;q<LOOK_NAME;q++)draft_name[q]=' ';
     }
 }
 static void put_text(char *t,u32 cap,u32 *n,const char *s)
@@ -977,6 +1041,20 @@ static void ws_open(int src,int base_src,const struct recipe *base)
 }
 static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
 /* The workspace's texts for the frame */
+/* What OK does with the workspace's recipe (spec 6.2): apply it unchanged (or, on a read only card, unsaved), save
+ * your recipe in place, or save a new one; each then applied */
+enum { WC_APPLY, WC_SAVE, WC_SAVE_NEW };
+static int ws_commit_kind(void)
+{
+    if((!wsd.dirty && wsd.src>=0) || !archive_writable)return WC_APPLY;
+    return wsd.src>=imported && wsd.src<nlooks?WC_SAVE:WC_SAVE_NEW;
+}
+/* A new recipe's automatic name comes from its base (spec 6.2) */
+static const char *ws_prefix(void)
+{
+    return wsd.blend>=0?"Mix":wsd.base_src==WS_CAPTURE?"Capture":wsd.base_src>=0&&wsd.base_src<nlooks?
+           shelf_names[wsd.base_src]:"New";
+}
 static void ws_texts(void)
 {
     static char what[40],base[16];
@@ -993,7 +1071,10 @@ static void ws_texts(void)
     else if(wsd.src<imported)put_text(what,sizeof(what),&n,"Built-in: saves as a new recipe");
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
-    style.ws_ok=wsd.src>=imported&&archive_writable?"Save":"Save as new";
+    {
+        static const char *const ok[]={"Apply","Save and apply","Save new and apply"};
+        style.ws_ok=ok[ws_commit_kind()];
+    }
 }
 /* Base's Start from and Blend with: the next choice steps away (Neutral, Colour n now, then the library; Off, then the
  * library) */
@@ -1052,24 +1133,145 @@ static void ws_reset_ctl(const struct ws_ctl *c)
     case CK_AMOUNT:if(wsd.blend>=0){wsd.share=50;wsd.dirty=1;}break;
     }
 }
-/* OK on the tool list: a saved copy on a writable card is replaced in place (its name, place and favourite kept);
- * anything else is named as a new copy */
-static void ws_commit(void)
+/* OK on the tool list, or Save and apply on Keep these changes?: the recipe applied to the visit's Colour Profile in
+ * this press, then saved by the archive job (spec 6.2). A failed save keeps the draft for the next visit. 1 - applied,
+ * the visit is over (d->leave set); 0 - not (a message says why), or Apply to asks where first */
+static int ws_save_apply(omk_ev_pm_key *d)
 {
+    u32 k=(u32)view.slot;
     struct recipe v;
+    int kind=ws_commit_kind(),rc,index=-1;
+    const char *name;
     ws_value(&wsd,&v);
-    if(recipe_check(&v)){style.message="Settings out of range";return;}
-    style.draft=v.look;
-    for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
-    if(wsd.src>=imported && wsd.src<nlooks && archive_writable){
-        style.editing=wsd.src-imported;view.cursor=wsd.src;
-        queue_library(OP_REPLACE);
-        return;
+    if(recipe_check(&v)){style.message="Settings out of range";return 0;}
+    if(no_dest){style.page=ST_DEST;style.dest=0;style.dest_draft=1;style.message=0;return 0;}
+    if(kind==WC_APPLY && !wsd.dirty)rc=shelf_apply(k,(u32)wsd.src);
+    else{
+        if(kind==WC_SAVE){index=wsd.src;name=shelf_names[wsd.src];}
+        else if(kind==WC_SAVE_NEW){default_name(ws_prefix());name=draft_name;}
+        else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
+        rc=apply_recipe(k,&v,index,name);
+        if(!rc){
+            style.draft=v.look;
+            for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
+            ws_keep=2;                      /* until the archive job says it is saved */
+            if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
+            else if(kind==WC_SAVE_NEW){copy_applied=(int)k;queue_library(OP_COPY);}
+            if(kind==WC_APPLY || archive_job!=1){copy_applied=-1;}
+            if(kind!=WC_APPLY && archive_job!=1)
+                api->log(self,OMK_LOG_WARN,"studio: applied, not saved (%s)",style.message?style.message:"");
+        }
     }
-    if(!copy_room())return;
-    style.editing=-1;
-    default_name(wsd.blend>=0?"Mix":wsd.base_src==WS_CAPTURE?"Capt":wsd.src<0?"New":"Study");
-    style.page=ST_NAME;style.letter=0;style.renaming=0;
+    if(rc){view.apply_failed=1;style.message="Not applied - OK to try again";return 0;}
+    if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
+    style.page=ST_LIBRARY;style.sheet=SH_NONE;style.editing=-1;
+    shelf_applied(&view);
+    api->visit_end(self,visit);
+    visit=0;
+    if(from_scp){from_scp=0;no_dest=0;d->leave=OMK_PM_LEAVE_SHOOTING;}
+    return 1;
+}
+/* The draft back to what it was opened on, on the same tool */
+static void ws_discard(void)
+{
+    struct recipe r;
+    int t=style.ws_tool;
+    if(wsd.src>=0)resolve(wsd.src,&r);else neutral(&r);
+    ws_open(wsd.src,wsd.src>=0?wsd.src:WS_NEUTRAL,&r);
+    style.ws_tool=t;ws_keep=0;
+}
+/* Sheets (spec 5.3): rows for the kind, the cursor on the first (Keep on Delete?) */
+static void sheet_open(int kind)
+{
+    static char title[24];
+    static char body[40];
+    int n=0;u32 q=0;
+    style.sheet=kind;style.sheet_row=0;style.sheet_body=0;style.message=0;
+    if(kind==SH_MORE){
+        int copy=view.cursor>=imported;
+        style.sheet_rows[n++]=(library.stars>>view.cursor)&1?SR_UNFAV:SR_FAV;
+        if(archive_writable)style.sheet_rows[n++]=SR_DUP;
+        if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
+        style.sheet_title=shelf_names[view.cursor];
+    }else if(kind==SH_WSMORE){
+        if(archive_writable)style.sheet_rows[n++]=SR_SAVEAS;
+        if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
+        if(archive_writable&&wsd.src>=imported&&wsd.src<nlooks)style.sheet_rows[n++]=SR_RENAME;
+        style.sheet_title=style.ws_title;
+    }else if(kind==SH_LEAVE){
+        style.sheet_rows[n++]=SR_COMMIT;style.sheet_rows[n++]=SR_DISCARD;style.sheet_rows[n++]=SR_STAY;
+        style.sheet_title="Keep these changes?";
+    }else{
+        style.sheet_rows[n++]=SR_KEEP;style.sheet_rows[n++]=SR_DELETE;
+        title[0]=0;put_text(title,sizeof(title),&q,"Delete ");put_text(title,sizeof(title),&q,shelf_names[view.cursor]);
+        put_text(title,sizeof(title),&q,"?");
+        style.sheet_title=title;
+        for(u32 k=0;k<PROFILES;k++)
+            if((int)stepped[k]-1==view.cursor){
+                q=0;put_text(body,sizeof(body),&q,"Colour Profile 1 keeps its settings.");body[15]=(char)('1'+k);
+                style.sheet_body=body;break;
+            }
+    }
+    style.sheet_n=n;
+    if(!n)style.sheet=SH_NONE;
+}
+static void name_open(int renaming,int back)
+{
+    if(renaming){
+        const char *name=shelf_names[view.cursor];
+        int end=0;
+        for(int j=0;j<LOOK_NAME;j++){if(!name[j])end=1;draft_name[j]=end?' ':name[j];}
+        draft_name[LOOK_NAME]=0;
+    }
+    style.renaming=renaming;style.letter=0;style.page=ST_NAME;style.name_back=back;
+}
+/* A sheet's keys: Up, Down and the dials choose; OK acts; MENU and Left close it and do nothing else */
+static int sheet_key(omk_ev_pm_key *d)
+{
+    int key=d->key,kind=style.sheet;
+    if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
+    if(key==OMK_KEY_OTHER)return 0;
+    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
+        int n=style.sheet_n,delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%n;
+        style.sheet_row=((style.sheet_row+delta)%n+n)%n;
+    }else if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
+        if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
+        style.sheet=SH_NONE;
+    }else if(key==OMK_KEY_OK){
+        int row=style.sheet_rows[style.sheet_row];
+        struct recipe r;
+        tail=OMK_KEY_OK;style.sheet=SH_NONE;
+        switch(row){
+        case SR_FAV:case SR_UNFAV:queue_library(OP_STAR);break;
+        case SR_DUP:
+            resolve(view.cursor,&r);style.draft=r.look;
+            for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
+            default_name(shelf_names[view.cursor]);queue_library(OP_COPY);break;
+        case SR_RENAME:
+            if(kind==SH_WSMORE)view.cursor=wsd.src;
+            name_open(1,kind==SH_WSMORE?ST_WORKSPACE:ST_LIBRARY);break;
+        case SR_DELETE:
+            if(kind==SH_MORE)sheet_open(SH_DELETE);else queue_library(OP_DELETE);
+            break;
+        case SR_SAVEAS:
+            ws_value(&wsd,&r);
+            if(recipe_check(&r)){style.message="Settings out of range";break;}
+            if(!copy_room())break;
+            style.draft=r.look;
+            for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
+            default_name(ws_prefix());name_open(0,ST_WORKSPACE);break;
+        case SR_DISCARD:
+            ws_discard();
+            if(kind==SH_LEAVE){style.page=ST_LIBRARY;if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}}
+            break;
+        case SR_COMMIT:
+            if(ws_save_apply(d))return 1;
+            break;
+        default:break;                      /* Keep editing, Keep */
+        }
+    }else return 1;                         /* taken: a sheet leaves only by its rows, MENU or Left */
+    shelf_draw();
+    return 1;
 }
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
 static int workspace_key(omk_ev_pm_key *d)
@@ -1086,11 +1288,15 @@ static int workspace_key(omk_ev_pm_key *d)
         else if(key==OMK_KEY_RIGHT)style.ws_focus=1;
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
             style.ws_focus=1;*sel=0;ws_dial(&c[0],key,d->steps);
-        }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;ws_commit();}
+        }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
+        else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
             if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
-            style.page=ST_LIBRARY;style.editing=-1;
-            if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
+            if(wsd.dirty)sheet_open(SH_LEAVE);
+            else{
+                style.page=ST_LIBRARY;style.editing=-1;ws_keep=0;
+                if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
+            }
         }
     }else{
         if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
@@ -1103,13 +1309,6 @@ static int workspace_key(omk_ev_pm_key *d)
     shelf_draw();
     return 1;
 }
-static void actions_open(void)
-{
-    int n=0,copy=view.cursor>=imported;
-    style.choices[n++]=SC_STAR;
-    if(copy){style.choices[n++]=SC_RENAME;style.choices[n++]=SC_DELETE;}
-    style.nchoices=n;style.choice=0;style.page=ST_MANAGE;style.message=0;
-}
 /* ST_DEST's OK: Colour Profile style.dest chosen as the camera's picture mode (core API 34, as the strip's OK) and the
  * highlighted recipe applied to it, both in this press; then back to shooting. 1 - applied (the visit is over, d->leave
  * set); 0 - not (a message says why; when the mode changed but the apply failed, the visit carries on over that profile) */
@@ -1121,6 +1320,11 @@ static int dest_apply(omk_ev_pm_key *d)
     rc=api->pm_select(self,OMK_PROF_COLOR(k+1));
     if(rc){style.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return 0;}
     no_dest=0;view.slot=(int)k;            /* from here the visit is over Colour Profile k */
+    if(style.dest_draft){
+        style.dest_draft=0;
+        if(ws_save_apply(d))return 1;
+        style.page=ST_WORKSPACE;return 0;
+    }
     rc=shelf_apply(k,(u32)view.cursor);
     if(rc){view.apply_failed=1;style.page=ST_LIBRARY;style.message="Apply failed - retry OK";return 0;}
     shelf_applied(&view);
@@ -1137,39 +1341,18 @@ static int studio_edit_key(omk_ev_pm_key *d)
     if(style.page==ST_WORKSPACE)return workspace_key(d);
     if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
     if(key==OMK_KEY_MENU){tail=OMK_KEY_MENU;style.message=0;
-        if(style.page==ST_NAME)style.page=style.renaming?ST_MANAGE:ST_WORKSPACE;
-        else if(style.page==ST_CONFIRM)style.page=ST_MANAGE;
+        if(style.page==ST_NAME)style.page=style.name_back==ST_WORKSPACE?ST_WORKSPACE:ST_LIBRARY;
+        else if(style.page==ST_DEST && style.dest_draft){style.page=ST_WORKSPACE;style.dest_draft=0;}
         else style.page=ST_LIBRARY;
         if(style.page!=ST_NAME)style.renaming=0;
     }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
         if(style.page==ST_DEST){if(dest_apply(d))return 1;}
-        else if(style.page==ST_MANAGE){
-            int c=style.choice>=0&&style.choice<style.nchoices?style.choices[style.choice]:SC_STAR;
-            if(c==SC_DELETE)style.page=ST_CONFIRM;
-            else if(c==SC_STAR){style.page=ST_LIBRARY;queue_library(OP_STAR);}
-            else {
-                const char *name=shelf_names[view.cursor];
-                int end=0;
-                for(int j=0;j<LOOK_NAME;j++){if(!name[j])end=1;draft_name[j]=end?' ':name[j];}
-                draft_name[LOOK_NAME]=0;
-                style.renaming=1;style.letter=0;style.page=ST_NAME;
-            }
-        }
-        else if(style.page==ST_CONFIRM)queue_library(OP_DELETE);
         else queue_library(style.renaming?OP_RENAME:OP_COPY);
     }else if(style.page==ST_DEST){
         if(key==OMK_KEY_OTHER)return 0;
         if(key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)return 1;
         int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%PROFILES;
         style.dest=(style.dest+PROFILES+delta)%PROFILES;style.message=0;
-    }else if(style.page==ST_MANAGE || style.page==ST_CONFIRM){
-        if(key==OMK_KEY_OTHER)return 0;     /* the firmware's, as on the other pages */
-        if(style.page==ST_CONFIRM || (key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT &&
-                                      key!=OMK_KEY_DIAL_REAR))
-            return 1;                       /* taken, nothing to do: only OK or MENU leave these pages */
-        int rows=style.nchoices>0?style.nchoices:1;
-        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%rows;
-        style.choice=(style.choice+rows+delta)%rows;style.message=0;
     }else if(style.page==ST_NAME){
         if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
             style.letter=(style.letter+LOOK_NAME+(key==OMK_KEY_LEFT?-1:1))%LOOK_NAME;
@@ -1248,7 +1431,11 @@ static int library_open(u32 k, int nodest)
         view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
         view.cursor=view.applied>=0?view.applied:0;
         style.page=ST_LIBRARY;style.message=nodest?"Browse - no Colour Profile to apply to":0;
-        style.lib_item=view.cursor;lib_scroll=0;
+        style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.dest_draft=0;
+        collect_job();
+        if(ws_keep && wsd.dirty && !archive_job){   /* a changed draft waits: the workspace as it was left (spec 6.4) */
+            style.page=ST_WORKSPACE;style.message=ws_keep==2?"Applied, not saved":0;ws_keep=0;
+        }
     }
     visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit) {
@@ -1321,6 +1508,10 @@ static int shelf_keys(omk_ev_pm_key *d)
         }
         style.message="Saving to card";shelf_draw();d->leave=0;return 1;
     }
+    if(studio_on && style.sheet){
+        d->leave=0;
+        return sheet_key(d);
+    }
     if(studio_on && style.page!=ST_LIBRARY){
         d->leave=0;
         return studio_edit_key(d);          /* d->leave: OMK_PM_LEAVE_SHOOTING once applied from ST_DEST */
@@ -1335,8 +1526,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     switch (d->key) {
     case OMK_KEY_INFO:
         if(studio_on){
-            style.message=0;
-            actions_open();
+            sheet_open(SH_MORE);
             shelf_draw();
         }
         else edit_begin((u32)view.slot);
@@ -1533,6 +1723,11 @@ static void step(void *ctx)
 {
     (void)ctx;
     unsigned job=studio_apply_job;
+    if(job&APPLY_VALUES){
+        values_done((job>>8)&255,(int)(job&255)-1);
+        studio_apply_job=0;
+        return;
+    }
     if(job){
         unsigned k=job>>8,index=(job&255)-1;
         look_done((void *)(uptr)(k|(index<<8)));

@@ -314,20 +314,21 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         else if(s->no_dest)ln_put(where,40,&n,"OK asks which Colour Profile");
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,318,12,332,s->message?T_GOLD:T_MUTED,where);
-        HINTS2(d,{"OK",s->no_dest?"Apply to":"Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
+        if(!s->sheet)HINTS2(d,{"OK",s->no_dest?"Apply to":"Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
         label(d,X,116,13,330,T_MUTED,"Starts from neutral settings.");
         if(s->message)label(d,X,318,12,332,T_GOLD,s->message);
-        HINTS2(d,{"OK","Create"});
+        if(!s->sheet)HINTS2(d,{"OK","Create"});
     }else{
         label(d,X,90,22,330,T_CREAM,"Picture modes");
         label(d,X,116,13,330,T_MUTED,"Natural, Vivid, ART and the camera's");
         label(d,X,136,13,330,T_MUTED,"own modes. Also MENU.");
-        HINTS2(d,{"OK","Open"});
+        if(!s->sheet)HINTS2(d,{"OK","Open"});
     }
 }
 
+/* (sheet drawing below the pages) */
 /* The workspace (spec 5.2): the header, the tool list and the selected tool's panel */
 static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
@@ -433,9 +434,24 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     if(s->message)label(d,X,428,13,W,T_GOLD,s->message);
     else if(note)label(d,X,428,13,W,T_MUTED,note);
     int off=c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend<0);
-    if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"});
+    if(s->sheet);
+    else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
     else if(off)HINTS2(d,{K_LEFT,"Tools"});
     else HINTS2(d,{K_LEFT,"Tools"},{"INFO","Reset"});
+}
+
+/* The open sheet over the page (spec 5.3) */
+static void draw_sheet(struct display_list *d,const struct studio_style *s)
+{
+    static const char *const labels[]={"Add to favourites","Remove from favourites","Duplicate","Rename","Delete",
+                                       "Save as new recipe","Discard changes","Save and apply","Keep editing","Keep"};
+    int alert=s->sheet==SH_DELETE,y=st_sheet(d,s->sheet_n,alert,s->sheet_title?s->sheet_title:"",s->sheet_body);
+    for(int i=0;i<s->sheet_n;i++){
+        int r=s->sheet_rows[i];
+        const char *l=r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
+                      r>=0&&r<=SR_KEEP?labels[r]:"";
+        st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0),l,0);
+    }
 }
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
@@ -446,8 +462,11 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     shelf_box(&d,0,0,720,480,0,T_BG);
-    if(s->page==ST_LIBRARY && s->lib){draw_library(&d,v,names,applied,s);return display_finish(&d);}
-    if(s->page==ST_WORKSPACE && s->ws){draw_workspace(&d,s);return display_finish(&d);}
+    if((s->page==ST_LIBRARY && s->lib) || (s->page==ST_WORKSPACE && s->ws)){
+        if(s->page==ST_LIBRARY)draw_library(&d,v,names,applied,s);else draw_workspace(&d,s);
+        if(s->sheet)draw_sheet(&d,s);
+        return display_finish(&d);
+    }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
     label(&d,150,32,13,260,T_MUTED,s->page==ST_LIBRARY?(s->mono?"Mono library":"Library"):
@@ -459,7 +478,12 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[shown][i];
     look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
     int side=s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_DEST;
-    if(side){
+    if(side && s->page==ST_DEST && s->dest_draft){  /* the workspace's draft, not the library's selection */
+        st_can(&d,28,66,52,look.colour);
+        label(&d,72,104,21,240,T_CREAM,s->ws_title?s->ws_title:"New recipe");
+        label(&d,28,154,13,260,T_MUTED,"Changed, not yet saved");
+        shelf_box(&d,330,60,1,370,0,T_LINE);
+    }else if(side){
         st_can(&d,28,66,52,look.colour);
         label(&d,72,104,21,240,T_CREAM,look.name);
         if(s->starred)st_star(&d,40,148,8,T_GOLD);
@@ -486,7 +510,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         label(&d,368,250,13,320,T_MUTED,"The camera changes to that profile");
         label(&d,368,272,13,320,T_MUTED,"and the recipe is applied to it.");
         label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Its own settings are replaced");
-        HINTS({"OK","Apply"},{K_UD,"Choose"});
+        HINTS({"OK",s->dest_draft&&s->ws_ok?s->ws_ok:"Apply"},{K_UD,"Choose"});
     }else if(s->page==ST_CONFIRM){
         int y=st_sheet(&d,2,1,"Delete this saved copy?","A profile using it keeps its settings.");
         st_row(&d,160,y,400,0,"Keep (MENU)",0);
