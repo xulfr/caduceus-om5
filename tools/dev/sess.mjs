@@ -5,10 +5,12 @@
 // keys: ok menu up down left right info delete s1 s2 play ... (OM-Emu key ids); main+N / sub-N turn a dial; wait:MS idles;
 // hold:KEY:MS holds a key down for MS ms (default 1500) and releases it (a long press, e.g. hold:ok for Reset);
 // tap:X,Y touches the TFT panel at (X, Y) (down, 100 ms, up); eye:1 / eye:0 the eye sensor (EVF / TFT, OM-Emu's live switch);
+// poke:ADDR=HEX writes guest memory between keys (no step line; e.g. a firmware routine OM-Emu cannot run, stubbed once
+// OMKit's core has checked its bytes at its start);
 // T+ / T- switch a PRE module's tracing (tools/dev/calls.mjs, trace.mjs) on and off between keys.
 // --ready     publish all ten section-completion bits (0xa26e2694) after the start; OM-Emu does not run E148's loader
 // --watch     log every store into the loaded main image (both aliases) and every access to the state handle word
-// --peek=ADDR:LEN  print guest memory after each step
+// --peek=ADDR:LEN  print guest memory after each step (@ADDR,OFF,..: through pointers, see `at`)
 // --json      print one JSON summary line at the end: image stores, handle accesses, steps, state block, cells
 // --card=DIR  write DIR's files to the emulated card through the firmware's own file layer (C:\...)
 // --peekP     print the heap state block's fields after each step
@@ -76,7 +78,10 @@ if (opts.includes('--watch')) {
       const k = hex(pc) + ' -> ' + hex(ad); hits.set(k, (hits.get(k) ?? 0) + 1); } });
 }
 const peeks = opts.filter((o) => o.startsWith('--peek=')).map((o) => o.slice(7).split(':'));
-const peek = () => peeks.length ? ' peek ' + peeks.map(([a, n]) => a + '=' + Buffer.from(M.dbgRead(parseInt(a, 16), Number(n ?? 4))).toString('hex')).join(' ') : '';
+// --peek=@ADDR,OFF,..:LEN follows pointers: ADDR, then for each OFF the word read there plus OFF (0 - a null pointer)
+const at = (a) => { if (!a.startsWith('@')) return parseInt(a, 16); const [p0, ...offs] = a.slice(1).split(',');
+  let p = parseInt(p0, 16); for (const o of offs) { const w = Buffer.from(M.dbgRead(p, 4)).readUInt32LE(); if (!w) return 0; p = w + parseInt(o, 16); } return p; };
+const peek = () => peeks.length ? ' peek ' + peeks.map(([a, n]) => { const p = at(a); return a + '=' + (p ? Buffer.from(M.dbgRead(p, Number(n ?? 4))).toString('hex') : 'null'); }).join(' ') : '';
 const gapOpt = opts.find((o) => o.startsWith('--gap='));
 const gapHits = new Map();
 if (gapOpt) { const [lo, hi] = gapOpt.slice(6).split('-').map((x) => parseInt(x, 16));
@@ -155,6 +160,7 @@ try {
     if (tok.startsWith('wait:')) { s.idle_slice(lab.lab_time() + Number(tok.slice(5)) * 1e6); }
     else if (tok.startsWith('hold:')) { const [, k, ms] = tok.split(':'); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + Number(ms ?? 1500) * 1e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('tap:')) { const [x, y] = tok.slice(4).split(',').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 100e6); s.touch('up', x, y); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
+    else if (tok.startsWith('poke:')) { const [a, hx] = tok.slice(5).split('='); M.dbgWrite(parseInt(a, 16), Uint8Array.from(Buffer.from(hx, 'hex'))); console.log(`${tok}: written`); continue; }
     else if (/^eye:[01]$/.test(tok)) { s.display_input('eye', Number(tok.slice(4))); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (/^(main|sub)[+-]\d+$/.test(tok)) { const m = tok.match(/^(main|sub)([+-]\d+)$/); s.dial_input(m[1], Number(m[2])); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else press(tok);

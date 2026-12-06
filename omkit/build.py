@@ -112,6 +112,8 @@ def module_tests(repo, out):
 # ('starter': the legacy release's set, card/starter.json's films from looklab/films.json, as tools/mkrelease.py makes it)
 CARD_FILES = {'looks': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'},
               'shelf': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'},
+              'studio': {'CADCOLOR/STUDIO.BIN': 'tools/dev/films-test.json'},
+              'studio-off': {'CADCOLOR/STUDIO.BIN': 'tools/dev/films-test.json'},
               'camera': {'CADCOLOR/LOOKS.BIN': 'starter'}}
 # Cards for a camera: only the modules their INI turns on are copied (test modules such as CADKEYT never go on one)
 CAMERA_CARDS = {'camera'}

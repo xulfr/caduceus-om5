@@ -56,6 +56,7 @@
 #include "fullscreen.h"
 #include "studioui.h"
 #include "studioarchive.h"
+#include "recipemix.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -92,6 +93,11 @@ static int full_on;                         /* the shelf and editor on the whole
 static struct shelf view;                   /* Codex's visit state (shelf.h); open while our visit is */
 static u32 visit;                           /* core's generation of the open visit, 0 none */
 static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
+/* Core API 33: the control panel's Picture Mode cell opens Studio directly ([CADCOLOR] scp = on, the default with
+ * STUDIO.BIN; scp = off keeps the camera's own screen there) */
+static int scp_on;
+static int from_scp;                        /* the open visit came from the control panel: OK applies and goes to shooting */
+static int no_dest;                         /* opened over a mode that is no Colour Profile: nothing to apply to yet */
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
@@ -102,7 +108,7 @@ static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
 /* What the queued archive write does. Delete moves later copies down one index: favourites (bits of `stars`) and each
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
-enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE };
+enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE };
 static int archive_op, op_index;
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 /* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
@@ -321,7 +327,7 @@ static void look_done(void *arg)
 }
 
 /* The shelf's panel for the open visit: drawn by core after this key */
-static void shelf_draw(void)
+static int shelf_draw(void)
 {
     u32 k = (u32)view.slot, n;
     unsigned active=studio_on?stepped[k]:held[k].index;
@@ -334,6 +340,7 @@ static void shelf_draw(void)
         style.is_copy=view.cursor>=imported;
         style.starred=(library.stars>>view.cursor)&1;
         style.draft_name=draft_name;
+        style.no_dest=no_dest;
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
     } else {
         n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
@@ -342,6 +349,7 @@ static void shelf_draw(void)
     rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "shelf: frame not shown (%u bytes), code %d", n, rc);
+    return rc == -3 ? 0 : rc;
 }
 
 /* OK on the shelf: look i into Color Profile k during this press - its 17 cells, and the A-B / G-M shift of the white
@@ -500,6 +508,8 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         ed.open = 0;
         tail = 0;
         mono_visit = 0;
+        from_scp = 0;
+        no_dest = 0;
     }
 }
 
@@ -511,7 +521,7 @@ static void mono_sync(void)
         for (int j = 0; j <= SHELF_NAME; j++)
             mono_names[i][j] = j < LOOK_NAME ? mono_at(&mono_lib, i)->name[j] : 0;
 }
-static void mono_draw(void)
+static int mono_draw(void)
 {
     static char summary[48];
     static struct studio_style ms;
@@ -555,6 +565,11 @@ static void mono_draw(void)
     ms.letter = mono.letter;
     ms.renaming = mono.renaming;
     ms.choice = mono.choice;
+    ms.choices[0] = SC_COPY;                /* mono.c's Manage rows: edit as new copy, rename, delete */
+    ms.choices[1] = SC_RENAME;
+    ms.choices[2] = SC_DELETE;
+    ms.nchoices = 3;
+    ms.editing = -1;
     ms.is_copy = mono.cursor >= MONO_PRESETS;
     ms.starred = (mono_lib.stars >> mono.cursor) & 1;
     ms.applied_gone = !mono_applied[k] && mono_gone[k][0];
@@ -562,6 +577,7 @@ static void mono_draw(void)
     int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "mono: frame not shown (%u bytes), code %d", n, rc);
+    return rc == -3 ? 0 : rc;
 }
 /* During the INFO or OK press: which recipe Monochrome Profile k now holds, from its own cells */
 static void mono_match(u32 k)
@@ -614,19 +630,29 @@ static void mono_end(void)
     api->visit_end(self, visit);
     visit = 0;
     mono_visit = 0;
+    from_scp = 0;
+}
+/* Monochrome Profile k's library in a new visit (INFO on its strip, or the control panel's cell): 1 - open and drawn */
+static int mono_visit_open(u32 k)
+{
+    mono_match(k);
+    mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
+    visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
+    if (!visit)
+        return 0;
+    mono_visit = 1;
+    if (mono_draw()) {                      /* not shown: the camera's screen stays usable */
+        mono_end();
+        return 0;
+    }
+    return 1;
 }
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static int mono_keys(omk_ev_pm_key *d)
 {
     if (!visit) {
-        u32 k = OMK_PROF_NUM(api->prof_get()) - 1;
-        mono_match(k);
-        mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
-        visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
-        if (!visit)
+        if (!mono_visit_open(OMK_PROF_NUM(api->prof_get()) - 1))
             return 0;
-        mono_visit = 1;
-        mono_draw();
         d->leave = 0;
         return 1;
     }
@@ -665,6 +691,11 @@ static int mono_keys(omk_ev_pm_key *d)
         mono_own[k] = 0;
         mono_gone[k][0] = 0;
         api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, mono_names[mono.cursor]);
+        if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
+            mono_end();
+            d->leave = OMK_PM_LEAVE_SHOOTING;
+            return 1;
+        }
         mono_end();
         break;
     }
@@ -732,11 +763,11 @@ static void collect_job(void)
         }
         if(visit && visit==job_visit && archive_op!=OP_STAR){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
-            ed.open=0;style.page=ST_LIBRARY;style.renaming=0;
+            ed.open=0;style.page=ST_LIBRARY;style.renaming=0;style.editing=-1;
         }
     }
     if(visit && visit==job_visit){
-        static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted"};
+        static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated"};
         style.message=state==2?done[archive_op]:"Card write failed";
     }
     archive_job=0;
@@ -768,6 +799,17 @@ static void queue_library(int op)
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.count++;
+    }else if(op==OP_REPLACE){               /* the copy being edited, in place: its name, index and favourite stay */
+        c0=style.editing;at=imported+c0;
+        if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
+        struct studio_copy *c=&pending_library.copies[c0];
+        char name[LOOK_NAME+1];
+        for(int j=0;j<=LOOK_NAME;j++)name[j]=c->look.name[j];
+        c->look=style.draft;
+        for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=name[j];
+        for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
+        for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
+        c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
     }else if(op==OP_RENAME){
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         if(!take_name(pending_library.copies[c0].look.name,at))return;
@@ -792,32 +834,149 @@ static void queue_library(int op)
     if(api->defer(self,persist_library,0)){archive_job=0;style.message="Busy - try again";}
     else style.message="Saving to card";
 }
-static void open_copy(void)
+/* Library entry i as a recipe: a saved copy's own values; a built-in look over the destination profile's INI settings with
+ * the look's Hue, Lightness and Sharpness (what applying it gives the profile) */
+static void resolve(int i,struct recipe *r)
 {
-    if(!archive_writable||library.count>=STUDIO_COPIES){style.message="Copy library unavailable";return;}
-    int i=view.cursor;
-    signed char v[EV_COUNT]={0}, tone[]={looks[i].shadows,looks[i].midtones,looks[i].highlights};
-    if(i>=imported)for(int j=0;j<EV_COUNT;j++)v[j]=library.copies[i-imported].values[j];
+    r->look=looks[i];
+    if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
     else{
-        pack(&ini[view.slot],v);
-        for(int j=0;j<12;j++){v[EV_HUE+j]=looks[i].hue[j];v[EV_LIGHT+j]=looks[i].light[j];}
-        v[EV_SHARP]=looks[i].sharpness;
+        pack(&ini[view.slot],r->v);
+        for(int j=0;j<12;j++){r->v[EV_HUE+j]=looks[i].hue[j];r->v[EV_LIGHT+j]=looks[i].light[j];}
+        r->v[EV_SHARP]=looks[i].sharpness;
     }
-    style.draft=looks[i];style.tool=EP_HUE;
-    edit_open(&ed,v,tone);style.page=ST_EDITOR;
+}
+/* draft_name: "<prefix> NN", the first number no look's name uses (after deletes too); prefix up to 5 characters */
+static void default_name(const char *prefix)
+{
+    int p=0;
     for(int j=0;j<LOOK_NAME;j++)draft_name[j]=' ';
-    draft_name[0]='S';draft_name[1]='t';draft_name[2]='u';draft_name[3]='d';draft_name[4]='y';
     draft_name[LOOK_NAME]=0;
-    for(int n=1;n<=STUDIO_COPIES+LOOK_MAX;n++){   /* the first "Study NN" no look uses, after deletes too */
+    while(prefix[p] && p<5){draft_name[p]=prefix[p];p++;}
+    for(int n=1;n<=STUDIO_COPIES+LOOK_MAX;n++){
         int used=0;
-        draft_name[6]=(char)('0'+n/10);draft_name[7]=(char)('0'+n%10);
+        draft_name[p+1]=(char)('0'+n/10);draft_name[p+2]=(char)('0'+n%10);
         for(int j=0;j<nlooks && !used;j++){
             int same=1;
-            for(int q=0;q<8;q++)if(shelf_names[j][q]!=draft_name[q])same=0;
-            used=same && !shelf_names[j][8];
+            for(int q=0;q<p+3;q++)if(shelf_names[j][q]!=draft_name[q])same=0;
+            used=same && !shelf_names[j][p+3];
         }
         if(!used)break;
     }
+}
+/* The editor on recipe r: editing a saved copy in place (0-based), or -1 a new copy named on OK */
+static void open_draft(const struct recipe *r,int editing)
+{
+    signed char tone[]={r->look.shadows,r->look.midtones,r->look.highlights};
+    style.draft=r->look;style.tool=EP_HUE;style.editing=editing;
+    edit_open(&ed,r->v,tone);style.page=ST_EDITOR;
+}
+static int copy_room(void)
+{
+    if(!archive_writable||library.count>=STUDIO_COPIES){style.message="Copy library unavailable";return 0;}
+    return 1;
+}
+static void open_copy(void)
+{
+    struct recipe r;
+    if(!copy_room())return;
+    resolve(view.cursor,&r);
+    open_draft(&r,-1);
+    default_name("Study");
+}
+/* Neutral settings: every CADCOLOR value and camera cell 0, no WB shift */
+static void open_new(void)
+{
+    struct recipe r;
+    if(!copy_room())return;
+    for(u32 j=0;j<sizeof(r);j++)((u8 *)&r)[j]=0;
+    open_draft(&r,-1);
+    default_name("New");
+}
+/* The destination Colour Profile as it is now: its camera cells (saturations, Contrast, Sharpness, tone) read through the
+ * cell reader, and CADCOLOR's settings in force for it (own, else INI and look). Not the WB shift, which is no profile
+ * cell. The draft says where it came from in its name */
+static void open_capture(void)
+{
+    u32 k=(u32)view.slot;
+    u16 cells[LOOK_CELLS];s16 got[LOOK_CELLS];
+    struct recipe r;
+    if(!copy_room())return;
+    if(no_dest || k>=PROFILES){style.message="No Colour Profile to capture";return;}
+    for(u32 j=0;j<sizeof(r);j++)((u8 *)&r)[j]=0;
+    look_cells(&r.look,k,cells,got);
+    if(api->prof_read(self,cells,got,LOOK_CELLS)){style.message="Camera settings not read";return;}
+    for(int j=0;j<12;j++)r.look.sat[j]=(signed char)got[j];
+    r.look.contrast=(signed char)got[12];r.look.sharpness=(signed char)got[13];
+    r.look.highlights=(signed char)got[14];r.look.midtones=(signed char)got[15];r.look.shadows=(signed char)got[16];
+    pack(&prof[k],r.v);
+    for(int j=0;j<12;j++){r.look.hue[j]=r.v[EV_HUE+j];r.look.light[j]=r.v[EV_LIGHT+j];}
+    r.v[EV_SHARP]=r.look.sharpness;
+    if(r.look.sharpness==-2 && own[k].on && own[k].v[EV_SHARP]<-2)r.v[EV_SHARP]=own[k].v[EV_SHARP];
+    if(recipe_check(&r)){style.message="Camera settings out of range";return;}
+    open_draft(&r,-1);
+    for(int j=0;j<LOOK_NAME;j++)draft_name[j]="Capture CP1 "[j];
+    draft_name[10]=(char)('1'+k);
+}
+/* The actions INFO offers on library entry i (studioui.h) */
+static void actions_open(void)
+{
+    int n=0,copy=view.cursor>=imported;
+    if(copy)style.choices[n++]=SC_EDIT;
+    style.choices[n++]=SC_COPY;
+    style.choices[n++]=SC_MIX;
+    if(copy){style.choices[n++]=SC_RENAME;style.choices[n++]=SC_DELETE;}
+    style.choices[n++]=SC_NEW;
+    if(!no_dest)style.choices[n++]=SC_CAPTURE;
+    style.nchoices=n;style.choice=0;style.page=ST_MANAGE;style.message=0;
+}
+static void put_text(char *t,u32 cap,u32 *n,const char *s)
+{
+    while(*s && *n+1<cap)t[(*n)++]=*s++;
+    t[*n]=0;
+}
+static void put_signed(char *t,u32 cap,u32 *n,int v)
+{
+    char b[5];u32 m=0;
+    b[m++]=v<0?'-':'+';
+    if(v<0)v=-v;
+    if(v>=10)b[m++]=(char)('0'+v/10%10);
+    b[m++]=(char)('0'+v%10);b[m]=0;
+    put_text(t,cap,n,b);
+}
+/* The mix of A and B at the share into r: 0, or -1 (then a message) */
+static int mix_result(struct recipe *r)
+{
+    struct recipe a,b;
+    resolve(style.mix_a,&a);resolve(style.mix_b,&b);
+    if(recipe_mix(&a,&b,style.mix_share,r)){style.message="These recipes cannot be mixed";return -1;}
+    return 0;
+}
+/* ST_MIX's three lines: what the result holds */
+static void mix_update(void)
+{
+    struct recipe r;
+    u32 n,cap=sizeof(style.mix_text[0]);
+    for(int i=0;i<3;i++)style.mix_text[i][0]=0;
+    if(mix_result(&r))return;
+    n=0;put_text(style.mix_text[0],cap,&n,"Contrast ");put_signed(style.mix_text[0],cap,&n,r.look.contrast);
+    put_text(style.mix_text[0],cap,&n,"  Sharpness ");put_signed(style.mix_text[0],cap,&n,r.v[EV_SHARP]);
+    n=0;put_text(style.mix_text[1],cap,&n,"Tone S ");put_signed(style.mix_text[1],cap,&n,r.look.shadows);
+    put_text(style.mix_text[1],cap,&n," M ");put_signed(style.mix_text[1],cap,&n,r.look.midtones);
+    put_text(style.mix_text[1],cap,&n," H ");put_signed(style.mix_text[1],cap,&n,r.look.highlights);
+    n=0;
+    if(r.look.wb_on){
+        put_text(style.mix_text[2],cap,&n,"WB A-B ");put_signed(style.mix_text[2],cap,&n,r.look.wb_ab);
+        put_text(style.mix_text[2],cap,&n," G-M ");put_signed(style.mix_text[2],cap,&n,r.look.wb_gm);
+    }else put_text(style.mix_text[2],cap,&n,"No WB shift");
+}
+static void mix_open(void)
+{
+    struct recipe r;
+    if(!copy_room())return;
+    if(mix_result(&r))return;
+    open_draft(&r,-1);
+    default_name("Mix");
 }
 static int studio_edit_key(omk_ev_pm_key *d)
 {
@@ -826,14 +985,32 @@ static int studio_edit_key(omk_ev_pm_key *d)
     if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
     if(key==OMK_KEY_MENU){tail=OMK_KEY_MENU;style.message=0;
         if(style.page==ST_NAME)style.page=style.renaming?ST_MANAGE:ST_EDITOR;
-        else if(style.page==ST_CONFIRM)style.page=ST_MANAGE;
-        else {style.page=ST_LIBRARY;ed.open=0;}
+        else if(style.page==ST_CONFIRM || style.page==ST_MIX_PICK)style.page=ST_MANAGE;
+        else if(style.page==ST_MIX)style.page=ST_MIX_PICK;
+        else {style.page=ST_LIBRARY;ed.open=0;style.editing=-1;}
         if(style.page!=ST_NAME)style.renaming=0;
     }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
-        if(style.page==ST_EDITOR){style.page=ST_NAME;style.letter=0;}
+        if(style.page==ST_EDITOR){
+            if(style.editing>=0)queue_library(OP_REPLACE);
+            else {style.page=ST_NAME;style.letter=0;}
+        }
+        else if(style.page==ST_MIX_PICK){style.page=ST_MIX;style.mix_share=50;mix_update();}
+        else if(style.page==ST_MIX)mix_open();
         else if(style.page==ST_MANAGE){
-            if(style.choice==SC_EDIT)open_copy();
-            else if(style.choice==SC_DELETE)style.page=ST_CONFIRM;
+            int c=style.choice>=0&&style.choice<style.nchoices?style.choices[style.choice]:SC_COPY;
+            if(c==SC_EDIT){
+                struct recipe r;
+                resolve(view.cursor,&r);
+                if(view.cursor<imported||!archive_writable)style.message="Library read only";
+                else open_draft(&r,view.cursor-imported);
+            }
+            else if(c==SC_COPY)open_copy();
+            else if(c==SC_NEW)open_new();
+            else if(c==SC_CAPTURE)open_capture();
+            else if(c==SC_MIX){
+                if(copy_room()){style.mix_a=style.mix_b=view.cursor;style.page=ST_MIX_PICK;}
+            }
+            else if(c==SC_DELETE)style.page=ST_CONFIRM;
             else {
                 const char *name=shelf_names[view.cursor];
                 int end=0;
@@ -844,13 +1021,30 @@ static int studio_edit_key(omk_ev_pm_key *d)
         }
         else if(style.page==ST_CONFIRM)queue_library(OP_DELETE);
         else queue_library(style.renaming?OP_RENAME:OP_COPY);
+    }else if(style.page==ST_MIX_PICK || style.page==ST_MIX){
+        if(key==OMK_KEY_OTHER)return 0;
+        if(style.page==ST_MIX_PICK){
+            if(key!=OMK_KEY_LEFT && key!=OMK_KEY_RIGHT && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)return 1;
+            int delta=key==OMK_KEY_LEFT?-1:key==OMK_KEY_RIGHT?1:d->steps%nlooks;
+            style.mix_b=(style.mix_b+nlooks+delta)%nlooks;style.message=0;
+        }else{
+            int w=style.mix_share;
+            if(key==OMK_KEY_LEFT)w-=10;
+            else if(key==OMK_KEY_RIGHT)w+=10;
+            else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)w+=d->steps<-100?-100:d->steps>100?100:d->steps;
+            else if(key==OMK_KEY_INFO)w=50;
+            else return 1;                  /* taken: only OK or MENU leave the page */
+            style.mix_share=w<0?0:w>MIX_MAX?MIX_MAX:w;style.message=0;
+            mix_update();
+        }
     }else if(style.page==ST_MANAGE || style.page==ST_CONFIRM){
         if(key==OMK_KEY_OTHER)return 0;     /* the firmware's, as on the other pages */
         if(style.page==ST_CONFIRM || (key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT &&
                                       key!=OMK_KEY_DIAL_REAR))
             return 1;                       /* taken, nothing to do: only OK or MENU leave these pages */
-        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%SC_COUNT;
-        style.choice=(style.choice+SC_COUNT+delta)%SC_COUNT;style.message=0;
+        int rows=style.nchoices>0?style.nchoices:1;
+        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%rows;
+        style.choice=(style.choice+rows+delta)%rows;style.message=0;
     }else if(style.page==ST_NAME){
         if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
             style.letter=(style.letter+LOOK_NAME+(key==OMK_KEY_LEFT?-1:1))%LOOK_NAME;
@@ -899,6 +1093,35 @@ static int studio_edit_key(omk_ev_pm_key *d)
 }
 
 /* The shelf's keys (as Codex's tools/shelf/visit.c pm_event): 1 - taken */
+/* The colour library in a new visit, for Colour Profile k (none: nodest, k 0 only for the editor's base): 1 - open and
+ * drawn. From INFO on a Colour Profile's strip or from the control panel's cell */
+static int library_open(u32 k, int nodest)
+{
+    view.open = 0;
+    ed.open = 0;
+    style.editing = -1;
+    if (!shelf_open(&view, (int)k, studio_on?imported:nlooks, !nodest && held[k].index ? held[k].index - 1 : -1))
+        return 0;
+    if(studio_on){
+        view.count=nlooks;
+        view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
+        view.cursor=view.applied>=0?view.applied:0;
+        style.page=ST_LIBRARY;style.message=nodest?"Browse - no Colour Profile to apply to":0;
+    }
+    visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
+    if (!visit) {
+        view.open = 0;
+        return 0;
+    }
+    no_dest = nodest;
+    if (shelf_draw()) {                     /* not shown: the camera's screen stays usable */
+        api->visit_end(self, visit);
+        shelf_over(visit, 0, 0);
+        return 0;
+    }
+    return 1;
+}
+
 static int shelf_keys(omk_ev_pm_key *d)
 {
     u32 p, k;
@@ -939,22 +1162,8 @@ static int shelf_keys(omk_ev_pm_key *d)
             OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES)
             return 0;
         k = OMK_PROF_NUM(p) - 1;
-        view.open = 0;
-        ed.open = 0;
-        if (!shelf_open(&view, (int)k, studio_on?imported:nlooks, held[k].index ? held[k].index - 1 : -1))
+        if (!library_open(k, 0))
             return 0;
-        if(studio_on){
-            view.count=nlooks;
-            view.applied=stepped[k]?(int)stepped[k]-1:-1;
-            view.cursor=view.applied>=0?view.applied:0;
-            style.page=ST_LIBRARY;style.message=0;
-        }
-        visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
-        if (!visit) {
-            view.open = 0;
-            return 0;
-        }
-        shelf_draw();
         d->leave = 0;
         return 1;
     }
@@ -984,8 +1193,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_INFO:
         if(studio_on){
             style.message=0;
-            if(view.cursor>=imported){style.page=ST_MANAGE;style.choice=SC_EDIT;}
-            else open_copy();
+            actions_open();
             shelf_draw();
         }
         else edit_begin((u32)view.slot);
@@ -1003,6 +1211,11 @@ static int shelf_keys(omk_ev_pm_key *d)
         break;
     case OMK_KEY_OK:
         tail = OMK_KEY_OK;
+        if (no_dest) {                      /* no Colour Profile under this visit: never CP1 by default */
+            style.message="MENU: choose a Colour Profile first";
+            shelf_draw();
+            break;
+        }
         rc = shelf_apply((u32)view.slot, (u32)view.cursor);
         if (rc) {
             view.apply_failed = 1;
@@ -1013,12 +1226,20 @@ static int shelf_keys(omk_ev_pm_key *d)
         shelf_applied(&view);
         api->visit_end(self, visit);
         visit = 0;
+        if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
+            from_scp = 0;
+            no_dest = 0;
+            d->leave = OMK_PM_LEAVE_SHOOTING;
+            return 1;
+        }
         break;
-    case OMK_KEY_MENU:
+    case OMK_KEY_MENU:                      /* Stock modes: the camera's own screen, open as it is */
         tail = OMK_KEY_MENU;
         view.open = 0;
         api->visit_end(self, visit);
         visit = 0;
+        from_scp = 0;
+        no_dest = 0;
         break;
     case OMK_KEY_OK_UP:
     case OMK_KEY_MENU_UP:
@@ -1076,6 +1297,36 @@ static void on_key(omk_ev *ev, void *data, void *ctx)
     if (api->defer(self, look_done, (void *)(uptr)(k | next << 8)))
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
                  next + 1);
+}
+
+/* Core API 33: the control panel's Picture Mode cell opened the screen. Studio takes it over whichever mode is in use:
+ * a Colour Profile's library, a Monochrome Profile's, or (Natural, the other camera modes, ART) the colour library to
+ * browse, with no profile to apply to. Not taken (the camera's screen) when Studio is off, the visit or its first frame
+ * fails. The OK that opened the screen has its release and hold to come: taken (tail) */
+static void on_entry(omk_ev *ev, void *data, void *ctx)
+{
+    omk_ev_pm_entry *d = data;
+    u32 p = api->prof_get(), n = OMK_PROF_NUM(p);
+    int ok;
+
+    (void)ctx;
+    if (!scp_on || !studio_on || !shelf_on || visit || d->from != OMK_PM_FROM_SCP) {
+        api->next(ev);
+        return;
+    }
+    if (p != OMK_PROF_NONE && n >= 1 && n <= PROFILES)
+        ok = OMK_PROF_IS_MONO(p) ? mono_visit_open(n - 1) : library_open(n - 1, 0);
+    else
+        ok = library_open(0, 1);
+    if (!ok) {
+        api->log(self, OMK_LOG_WARN, "control panel entry: Studio not opened, the camera's screen");
+        api->next(ev);
+        return;
+    }
+    from_scp = 1;
+    tail = OMK_KEY_OK;
+    api->log(self, OMK_LOG_INFO, "control panel entry: %s library (visit %u)%s", mono_visit ? "mono" : "colour", visit,
+             no_dest ? ", no profile to apply to" : "");
 }
 
 /* LOOKS.BIN from the module folder, and the looks the profiles held */
@@ -1139,6 +1390,7 @@ static void load_looks(void)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
     shelf_on = api->cfg_bool(self, "shelf", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
     full_on = studio_on || api->cfg_bool(self, "fullscreen", 1);
+    scp_on = studio_on && shelf_on && api->cfg_bool(self, "scp", 1);
     api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile %s", nlooks,
              shelf_on ? "opens the shelf" : "steps them");
 }
@@ -1203,6 +1455,10 @@ int module_init(const omk_api *a, omk_mod *m)
     }
     if (nlooks && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: looks are not stepped");
+    if (scp_on && api->on(self, OMK_EV_PM_ENTRY, OMK_PH_REPLACE, 0, on_entry, 0)) {
+        api->log(self, OMK_LOG_WARN, "the control panel entry is not available: Studio opens with INFO only");
+        scp_on = 0;
+    }
     scope = api->cfg_str(self, "scope", "both");
     if (scope[0] == 'l')
         isp_scope = OMK_ISP_LIVE;

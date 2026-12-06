@@ -4,17 +4,26 @@
 #include "editui.h"
 #include "looks.h"
 #include "mono.h"
-enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM };
-/* The Manage page's choices, for a saved copy (INFO on a copy in the library) */
-enum studio_choice { SC_EDIT, SC_RENAME, SC_DELETE, SC_COUNT };
+/* ST_MIX_PICK: recipe B for a mix with the highlighted A; ST_MIX: B's share, then the editor inspects the result */
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_MIX_PICK, ST_MIX };
+/* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_EDIT changes a saved
+ * copy in place (its name, place and favourite kept); SC_COPY edits any entry into a new copy; SC_MIX blends it with a
+ * second recipe; SC_NEW starts from neutral settings; SC_CAPTURE reads the Colour Profile's own camera settings and
+ * CADCOLOR's settings in force for it into a draft */
+enum studio_choice { SC_EDIT, SC_COPY, SC_MIX, SC_RENAME, SC_DELETE, SC_NEW, SC_CAPTURE, SC_COUNT };
 enum studio_tool { ST_SAT=EP_COUNT, ST_TONE, ST_CONTRAST, ST_WB, ST_TOOLS };
 struct studio_style {
     enum studio_page page;
     int starred, letter, tool;
     int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
-    int choice;        /* ST_MANAGE: enum studio_choice */
+    int choice;        /* ST_MANAGE: the row under the cursor, of choices[0..nchoices-1] (enum studio_choice) */
+    int choices[SC_COUNT], nchoices;
+    int editing;       /* ST_EDITOR: the saved copy (0-based) OK replaces; -1 a new copy (OK names it) */
+    int mix_a, mix_b, mix_share;   /* ST_MIX_PICK / ST_MIX: library indices and B's share 0..100 % */
+    char mix_text[3][40];          /* ST_MIX: the result's settings in short */
     int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
+    int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
     look_t draft;
     const char *message, *draft_name;
     /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */

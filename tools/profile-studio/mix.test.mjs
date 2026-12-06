@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {mixValue,mixTint,mixAdjustments,mixRecipes} from './mix.mjs';
+import {defaults,natural,monochrome} from './model.mjs';
+// The camera's vectors (C, recipemix.c), parsed from the shared header
+const header=readFileSync(new URL('../../omkit/modules/cadcolor/tests/mix_vectors.h',import.meta.url),'utf8');
+const rows=name=>header.split(name)[1].split('};')[0].match(/\{[-\d, ]+\}/g).map(r=>r.slice(1,-1).split(',').map(Number));
+test('the camera vectors',()=>{
+  const v=rows('mix_value_vectors'),t=rows('mix_tint_vectors');
+  assert.ok(v.length>=15&&t.length>=8);
+  for(const [a,b,w,lo,hi,want] of v)assert.equal(mixValue(a,b,w,lo,hi),want,`${a} ${b} ${w}`);
+  for(const [ca,sa,cb,sb,w,c,s] of t)assert.deepEqual(mixTint(ca,sa,cb,sb,w),[c,s],`${ca} ${cb} ${w}`);
+});
+const sample=seed=>{
+  const a=defaults(natural);
+  a.sat=a.sat.map((_,i)=>(seed+i)%11-5);a.hue=a.hue.map((_,i)=>(seed*3+i)%15-7);a.light=a.light.map((_,i)=>(seed*5+2*i)%15-7);
+  a.contrast=seed%5-2;a.shadows=seed%15-7;a.mix=a.mix.map((_,i)=>(seed*7+i)%15-7);a.sharpness=seed%8-5;
+  a.tintHue=[0,1,2].map(i=>(seed+5*i)%12);a.tintStrength=[0,1,2].map(i=>(seed+i)%11);a.wbEnabled=seed&1;a.wb=[seed%15-7,3-seed%7];
+  return a;
+};
+const recipe=(id,adjustments,base=natural)=>({version:1,id:'recipe/'+id,name:id,base,adjustments});
+test('endpoints exact, identical sources, every share in range and between the sources',()=>{
+  for(let s=1;s<30;s++){
+    const A=sample(s),B=sample(s*7+3);
+    assert.deepEqual(mixAdjustments(A,B,0),A);assert.deepEqual(mixAdjustments(A,B,100),B);
+    for(let w=0;w<=100;w+=7){
+      const m=mixRecipes(recipe('a',A),recipe('b',B),w,{id:'recipe/m',name:'Mix 01'}).adjustments;
+      assert.deepEqual(mixAdjustments(A,A,w),A);
+      m.sat.forEach((x,i)=>assert.ok((x-A.sat[i])*(x-B.sat[i])<=0));
+    }
+  }
+});
+test('tints across 11 -> 0, an off tint, WB on one side, refusals',()=>{
+  const A=defaults(natural),B=defaults(natural);
+  A.tintHue=[11,4,0];A.tintStrength=[6,0,0];B.tintHue=[1,8,0];B.tintStrength=[6,10,0];
+  A.wbEnabled=0;A.wb=[5,5];B.wbEnabled=1;B.wb=[-4,2];
+  const m=mixAdjustments(A,B,50);
+  assert.deepEqual([m.tintHue,m.tintStrength],[[0,8,0],[6,5,0]]);
+  assert.deepEqual([m.wbEnabled,m.wb],[1,[-2,1]]);
+  assert.throws(()=>mixAdjustments(A,B,101));
+  assert.throws(()=>mixRecipes(recipe('a',A),recipe('m',defaults(monochrome),monochrome),50,{id:'recipe/x',name:'X'}));
+  const src=recipe('a',A),copy=mixRecipes(src,recipe('b',B),40,{id:'recipe/x',name:'X'});
+  src.adjustments.sat[0]=5;assert.equal(copy.adjustments.sat[0],0);   // independent of its sources
+});

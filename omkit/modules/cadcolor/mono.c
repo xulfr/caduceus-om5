@@ -5,7 +5,8 @@ static const u16 mono_base[MC_COUNT] = {1007, 1012, 1003, 999, 994, 990, 1017, 1
 static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7};
 static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7};
 static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s: 1011 = 2) */
-/* The filter values in the order the camera's own mono_dial steps them (descriptor list 0x6050cb23 from None) */
+/* The filter values in the order the camera's own mono_dial steps them (its descriptor list from None: research/
+ * OM5II-MONO-FILTER-CP-2026-11-17.md) */
 static const signed char mono_filter_order[9] = {0, 1, 2, 3, 6, 7, 8, 4, 5};
 static const char *const mono_filters[9] = {"None", "Yellow", "Orange", "Red", "Green", "Yellow-Green", "Magenta", "Blue",
                                        "Cyan"};

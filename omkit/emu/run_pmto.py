@@ -57,7 +57,10 @@ DRAW_LOG = ('visit 1 open, frame 0', 'visit 1: marker 1, frame 0', 'visit 1: mar
 # it to look 2, OK applies look 2 (Velvia 50) to Color Profile 1 and closes the shelf; the screen stays open (OK and its
 # release taken). Then MENU closes the screen as stock. Color Profile 1's cells read back are look 2's; Color Profiles 2
 # and 3 keep the camera's own (stock: 940=1 952=4 979=3 982=4)
-KEYS_SHELF = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400' * 8 + ' info wait:701 right wait:702 ok wait:703 menu wait:704'
+# OM-Emu has no cache controller: once core has checked the firmware at its start, the data cache drop 0x608442e6 it
+# calls for a full-screen drawing (patch 0013's kind tables) is made a bare return, as sess.mjs --loader does before
+NODC = ' poke:608442e6=dff01c'
+KEYS_SHELF = 'wait:4000' + NODC + ' s1 ok ok wait:1000' + ' right wait:400' * 8 + ' info wait:701 right wait:702 ok wait:703 menu wait:704'
 LABELS_SHELF = ('wait:701:', 'wait:702:', 'wait:703:', 'wait:704:')
 # The editor (phase 7b, the shelf card): INFO opens the shelf on Color Profile 1, INFO again its editor (Hue), the main
 # dial turns Yellow's hue one step (one event: one frame), UP goes to the Sharpness page, the rear dial five steps down
@@ -65,7 +68,7 @@ LABELS_SHELF = ('wait:701:', 'wait:702:', 'wait:703:', 'wait:704:')
 # renderer's block after every step: our drawing with a new buffer each time while the visit is open (an odd number of
 # frames per step), none after MENU. Color Profile 1's cells read back are the camera's own but Sharpness 904, the
 # stand-in -2 (the stills' -5 is core API 29's, not a cell)
-KEYS_EDIT = 'wait:4000 s1 ok ok wait:1000' + ' right wait:400' * 8 + (' info wait:801 info wait:802 main+1 wait:803'
+KEYS_EDIT = 'wait:4000' + NODC + ' s1 ok ok wait:1000' + ' right wait:400' * 8 + (' info wait:801 info wait:802 main+1 wait:803'
                                                                     ' up wait:804 sub+5 wait:805 ok wait:806 menu wait:807')
 LABELS_EDIT = ('wait:801:', 'wait:802:', 'wait:803:', 'wait:804:', 'wait:805:', 'wait:806:', 'wait:807:')
 EDIT_LOG = ('color profile 1: own settings',)
