@@ -1,5 +1,24 @@
 # OM-5 firmware development handover
 
+## Current task and copy-paste prompt for Claude
+
+```text
+Continue xulfr/caduceus-om5 on ccr-ec1f7aa6-3mp5up. Pull first. Read AGENTS.md,
+tools/profile-studio/IMPLEMENTATION-PLAN.md, and the full
+research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md including the final emulator results.
+
+Implement Caduceus as the full-screen experience opened directly by selecting
+SCP → Picture Mode, including from Natural. Keep stock modes accessible.
+First deliver clean entry, overlay removal, reliable exit and LCD/EVF switching.
+Then implement the unified library, create/edit/save, two-source recipe mixing,
+compatible stock sources and effects as detailed in the plan. Reuse the existing
+colour and mono editors. Commit and push each tested milestone to this branch.
+Card-only, no loader changes, no force-push, no PR. Report test results, hashes,
+rollback and what still needs the owner's camera. The owner performs camera tests.
+```
+
+The owner's patch 0013 trial drew Studio full screen with the stock controls still visible and one reported reboot. The subsequent SCP/OSD experiments used stock OM-Emu. The [implementation plan](tools/profile-studio/IMPLEMENTATION-PLAN.md) takes priority over the older INFO-entry roadmap.
+
 On `spike/standalone-profiles` (continued on `ccr-ec1f7aa6-3mp5up`), CADCOLOR 0.5 added a full-screen recipe library, twelve editor pages and named SD copies. 0.6 on core API 32 (patch 0012) adds in-camera rename/delete of copies and monochrome recipes through the Monochrome Profiles' native settings. It is built and host-tested (reproducible), but not camera-tested. The owner will test once features are complete. The [camera trial guide](tools/profile-studio/CAMERA-TRIAL.md) records entry, controls, hashes, rollback and the camera pass. The [Profile Studio roadmap and Claude handoff](tools/profile-studio/ROADMAP.md) lists the unfinished work: optics on Color Profiles, and native/ART selection with preview. Both are camera-gated.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
@@ -14,66 +33,9 @@ the reasoning behind earlier decisions.
 - **v0.3.0-dev12, dev13 and dev14**: not camera-tested. dev14 (package `bebe5651…c7a8`, card file `c275b79b…4af1`)
   was to become v0.3.0-alpha1 once checked. [releases/v0.3.0-dev14](releases/v0.3.0-dev14/README.md).
 
-## Frozen: the card-only loader's lock fix (branch `claude/om-5-caduceus-continuation-radpvn`, 2026-12-04)
+## Frozen card-only loader work
 
-Design, owner decisions and the implementation summary:
-[research/OM5II-CARD-ONLY-LOADER-2026-12-03.md](research/OM5II-CARD-ONLY-LOADER-2026-12-03.md), §6 and §8. The
-camera fault and its fix: [research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md](research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md).
-
-**Owner decisions (2026-12-03):**
-
-1. Base option:
-   - The flashed part is FastEndCb's hook, the loader and its patch engine, the settings-schema data and resource
-     component 0x101.
-   - Everything else is on the card.
-   - With the card, the camera should behave exactly as dev14.
-2. No OK-held bypass. A crash marker skips the card once after a start that crashed. OM's OK-held updater must be
-   unaffected: the loader does nothing while `DCOLYMP/E1489999.BIN` is on the card.
-3. Run-time image writes are approved: once per power-on, through the uncached alias, after every stock byte is
-   checked.
-4. (2026-12-04) The lock fix (the diagnosis note's steps 1–3) is approved; built as dev2, then dev3.
-
-**v0.4.0-dev1** (merged to main in #23; [README](releases/v0.4.0-dev1/README.md)): the loader, card format 2, the card
-file, the stage files, the diagnostic files and the probe base. On the camera the base without a card file and
-`stage1` are clean. Every file with a non-empty table restarts, loops or freezes on some starts.
-- **Cause:** `ld_busy` held `f_lock` about 14 ms with one entry (measured), reading the card table uncached for
-  every saved-stack word. A lock held that long by card code fails with or without a store (`diag2u` / `diag2v`).
-- **The probe base** (`firmware/om5ii-probe`, `LD_PROBE`, base id `0x50524f42`) timed it. It refuses ordinary card
-  files. Its hashes were re-recorded with the loader change.
-
-**Dev candidate `releases/v0.4.0-dev3`** ([README](releases/v0.4.0-dev3/README.md)): a reflash, not camera-tested.
-It supersedes dev2 (same fix without the cached table reads), which was never flashed.
-- Package `b8a3ea88…a7e2`, full card `2cad25b1…8c7f`. The base id is unchanged (`0xc2b2e682`), so dev1's, dev2's
-  and dev3's card files are interchangeable.
-- `loader.s`:
-  - Before the lock, `ld_sites` copies the hook sites to cached memory at `0x63700000` (an 8 KiB hashed line map and
-    a site list). Under the lock, `ld_busy` reads only that copy.
-  - After the CRC check, `f_dcache_inv` drops the header and table lines. From then on the table is read through the
-    cached view. Under the lock, the only uncached accesses left are the image's: 680 recheck reads and 680 stores
-    for the full card.
-  - Every install stores its lock time at `0xa377ff20..2b`. At most 512 hooks (step 10; `patch.py` and `card2`
-    refuse them too).
-- New camera files: `diag2w` (2k's entry) and `diag2x` (all 70 entries written back unchanged). Both log the lock
-  time to `OM5MOD/PROBE.TXT` with the probe's body.
-- `tools/mkrelease.py`: the same base id with another package is now a new base release, because the id leaves out
-  the loader. A card-only release still needs the exact package.
-
-**Validation of dev3** (OM-Emu only, 2026-12-04): static rules, `check_card`, `run_loader` 15/15, `run_boot_arm`
-26/26, `check.py full` (reproduces the package) and every dedicated runner pass, except `run_ui_activity`'s old `idle`
-case. Details: the [dev3 README](releases/v0.4.0-dev3/README.md), `generated/runners3/`.
-
-**Next:**
-
-1. The owner flashes dev3. Camera order: `diag2w`, then `diag2x`. Send back the `PROBE.TXT` lines. Then `stage2`,
-   `stage3` and the full card.
-2. If `diag2x`'s lock is in milliseconds, scan under a dispatch-only lock (diagnosis note, step 4), with
-   `f_lock` only for a final check and the stores. That needs another base.
-3. Once the full card behaves like dev14, make an alpha, but only with the owner's approval. Feature work is
-   card-file only from then on, unless the settings schema or resources change.
-4. Optionally have a card body log the lock words on every start, so the full card reports them too.
-
-**Still camera-only:** sleep / wake, Wi-Fi / USB starts, the OK-held updater with the base flashed, CPU 1's I-cache
-for `c3d_hook`.
+The separate v0.4.0-dev3 loader candidate is documented in [its README](releases/v0.4.0-dev3/README.md) and the [lock diagnosis](research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md). Its physical diagnostics remain pending. Current Studio work uses the already installed OMKit loader.
 
 ## Portable colour profile shelf (W2, Codex)
 

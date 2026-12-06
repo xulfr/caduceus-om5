@@ -1,5 +1,8 @@
 # Profile Studio handoff
 
+Current implementation order: [SCP entry, unified profiles, mixing and effects](IMPLEMENTATION-PLAN.md). The INFO-entry trial below is the earlier baseline.
+
+
 Work continues from `spike/standalone-profiles`; the 2026-12-05 session pushed to `ccr-ec1f7aa6-3mp5up`. The owner will test on the camera once the features are complete. The trial is now CADCOLOR 0.6 on core API 32 ([installation, controls and the full camera pass](CAMERA-TRIAL.md)). 0.5 (`ed3b66c`) stays the comparison point.
 
 | Priority | Work | Completion evidence |
