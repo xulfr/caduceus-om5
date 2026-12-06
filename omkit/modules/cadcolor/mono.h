@@ -45,12 +45,20 @@ int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next);
 
 /* The visit's state and its keys. Every result that needs the card or the camera is an action for the caller. */
 enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
-enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE };
+enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE };
 enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_SLOTS, MA_LEAVE };
 /* The Manage rows (INFO on a library entry): favourite and edit as new copy; a saved copy also rename and delete */
 enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_COUNT };
+enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_COUNT };
+enum { MC_BASE=MC_COUNT, MC_HALATION, MC_GLOW };
+extern const char *const mono_tools[MT_COUNT];
+int mono_rows(int tool);
+int mono_control_at(int tool, int row);
+int mono_enabled(const struct mono_look *look, int control);
+
 struct mono_ui {
-    int page, cursor, count, row, choice, letter, renaming, slot;
+    int page, cursor, count, choice, letter, renaming, slot;
+    int tool, focus, row[MT_COUNT], base, editing;
     int op, op_index;                       /* MA_SAVE: what and on which list index */
     struct mono_look draft;
     char name[LOOK_NAME + 1];

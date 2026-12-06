@@ -31,7 +31,8 @@ struct studio_style {
     look_t draft;
     const char *message, *draft_name;
     /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */
-    int mono, mono_row;
+    int mono;
+    const struct mono_ui *mono_ui;
     const struct mono_look *mono_draft;
     const char *summary;    /* the highlighted mono recipe's settings, under its name */
     /* The library list (ST_LIBRARY) */

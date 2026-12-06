@@ -80,8 +80,10 @@ int mono_step(int control, int value, int delta)
         at = ((at % 9) + delta % 9 + 9) % 9;
         return mono_filter_order[at];
     }
+    if(delta>mono_hi[control]-value)return mono_hi[control];
+    if(delta<mono_lo[control]-value)return mono_lo[control];
     int v = value + delta;
-    return v < mono_lo[control] ? mono_lo[control] : v > mono_hi[control] ? mono_hi[control] : v;
+    return v;
 }
 
 /* ---- The archive: two alternating generations, as studioarchive.c ---- */
@@ -168,8 +170,27 @@ void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int a
     ui->count = MONO_PRESETS + (int)a->count;
     ui->cursor = applied >= 0 && applied < ui->count ? applied : 0;
     ui->slot = slot;
-    ui->row = ui->choice = ui->letter = ui->renaming = 0;
+    ui->choice = ui->letter = ui->renaming = 0;
     ui->message = 0;
+}
+
+const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail"};
+static const int controls[MT_COUNT][5]={
+    {MC_BASE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
+    {MC_SHARP,MC_GRAIN,MC_SHADING,MC_HALATION,MC_GLOW}
+};
+int mono_rows(int tool)
+{
+    static const int count[MT_COUNT]={1,2,1,4,5};
+    return count[tool];
+}
+int mono_control_at(int tool,int row)
+{
+    return controls[tool][row];
+}
+int mono_enabled(const struct mono_look *look,int control)
+{
+    return control!=MC_HALATION && control!=MC_GLOW && (control!=MC_LEVEL || look->v[MC_FILTER]);
 }
 
 static void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
@@ -179,7 +200,11 @@ static void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int
     else
         for (int c = 0; c < MC_COUNT; c++)
             ui->draft.v[c] = mono_neutral[c];
-    ui->row = 0;
+    ui->base=i<0?0:i;
+    ui->editing=-1;
+    ui->tool=MT_BASE;
+    ui->focus=0;
+    for(int t=0;t<MT_COUNT;t++)ui->row[t]=0;
     ui->page = MP_EDITOR;
     /* the first "Mono NN" no recipe uses */
     for (int n = 1; n <= MONO_MAX; n++) {
@@ -247,29 +272,49 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         if (mono_dial(key)) {
             ui->cursor = ((ui->cursor + delta) % ui->count + ui->count) % ui->count;
         } else if (key == OMK_KEY_RIGHT) {
-            mono_edit(ui, a, writable, ui->cursor);
+            if(writable && ui->cursor>=MONO_PRESETS){
+                mono_edit_from(ui,a,ui->cursor);
+                ui->editing=ui->cursor;
+            }else mono_edit(ui, a, writable, ui->cursor);
         } else if (key == OMK_KEY_INFO) {
             ui->page = MP_MANAGE;
             ui->choice = 0;
         }
         return MA_DRAW;
-    case MP_EDITOR:
-        if (key == OMK_KEY_MENU) {
-            ui->page = MP_LIBRARY;
-            ui->message = 0;
-        } else if (key == OMK_KEY_OK) {
-            ui->page = MP_NAME;
-            ui->letter = 0;
-            ui->renaming = 0;
-            ui->message = 0;
-        } else if (key == OMK_KEY_UP || key == OMK_KEY_DOWN) {
-            ui->row = (ui->row + MC_COUNT + (key == OMK_KEY_UP ? -1 : 1)) % MC_COUNT;
-        } else if (key == OMK_KEY_INFO) {
-            ui->draft.v[ui->row] = mono_neutral[ui->row];
-        } else if (delta) {
-            ui->draft.v[ui->row] = (signed char)mono_step(ui->row, ui->draft.v[ui->row], delta);
+    case MP_EDITOR: {
+        int tool=ui->tool, *row=&ui->row[tool], count=mono_rows(tool);
+        int control=mono_control_at(tool,*row);
+        ui->message=0;
+        if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
+            if(ui->focus)ui->focus=0;
+            else ui->page=MP_LIBRARY;
+        }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
+            int step=key==OMK_KEY_UP?-1:1;
+            if(ui->focus)*row=(*row+count+step)%count;
+            else ui->tool=(tool+MT_COUNT+step)%MT_COUNT;
+        }else if(key==OMK_KEY_RIGHT){
+            ui->focus=1;
+        }else if(key==OMK_KEY_OK){
+            if(ui->focus)ui->focus=0;
+            else if(ui->editing>=0){
+                ui->op=MO_REPLACE;ui->op_index=ui->editing;
+                return MA_SAVE;
+            }else{
+                ui->page=MP_NAME;ui->letter=0;ui->renaming=0;
+            }
+        }else if(mono_dial(key) && steps){
+            if(!ui->focus){ui->focus=1;*row=0;control=mono_control_at(tool,0);}
+            if(control==MC_BASE){
+                ui->base=(ui->base+ui->count+steps%ui->count)%ui->count;
+                ui->draft=*mono_at(a,ui->base);
+            }else if(mono_enabled(&ui->draft,control)){
+                ui->draft.v[control]=(signed char)mono_step(control,ui->draft.v[control],steps);
+            }
+        }else if(key==OMK_KEY_INFO && ui->focus && control<MC_COUNT && mono_enabled(&ui->draft,control)){
+            ui->draft.v[control]=mono_neutral[control];
         }
         return MA_DRAW;
+    }
     case MP_NAME:
         if (key == OMK_KEY_MENU) {
             ui->page = ui->renaming ? MP_MANAGE : MP_EDITOR;
@@ -387,7 +432,13 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
             ui->message = "Not a saved copy";
             return 0;
         }
-        if (ui->op == MO_RENAME) {
+        if (ui->op == MO_REPLACE) {
+            for(int i=0;i<MC_COUNT;i++)next->copies[c].v[i]=ui->draft.v[i];
+            if(!mono_valid(&next->copies[c])){
+                ui->message="Settings out of range";
+                return 0;
+            }
+        } else if (ui->op == MO_RENAME) {
             if (!mono_take_name(ui, a, next->copies[c].name, at))
                 return 0;
             if (mono_same(next->copies[c].name, a->copies[c].name)) {
@@ -412,7 +463,7 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
 void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struct mono_archive *next, u8 applied[3],
                  char gone[3][LOOK_NAME + 1])
 {
-    static const char *const done[] = {"Favourite updated", "Copy saved", "Copy renamed", "Copy deleted"};
+    static const char *const done[] = {"Favourite updated", "Copy saved", "Copy renamed", "Copy deleted", "Changes saved"};
     int at = ui->op_index;
 
     if (ui->op == MO_DELETE)

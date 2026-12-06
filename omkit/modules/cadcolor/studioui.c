@@ -503,21 +503,30 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
-    label(&d,150,32,13,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":"Recipe editor");
+    label(&d,150,32,13,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":s->mono_ui && s->mono_ui->editing>=0?"Edit saved recipe":"New monochrome copy");
     if(s->page==ST_EDITOR && s->mono && s->mono_draft){
-        for(int i=0;i<MC_COUNT;i++){
-            char number[8];
-            st_row(&d,28,54+36*i,330,i==s->mono_row?ROW_SELECTED|ROW_FOCUS:0,mono_label(i),
-                   mono_text(i,s->mono_draft->v[i],number));
+        const struct mono_ui *ui=s->mono_ui;
+        int tool=ui->tool;
+        for(int i=0;i<MT_COUNT;i++)
+            st_row(&d,28,64+42*i,236,i==tool?ROW_SELECTED|(ui->focus?0:ROW_FOCUS):0,mono_tools[i],0);
+        shelf_box(&d,280,64,1,368,0,T_LINE);
+        int y=64;
+        if(tool==MT_TONE){
+            int tone[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
+            curve_box(&d,304,y,132,108,tone);
+            y+=120;
         }
-        char number[8];
-        shelf_box(&d,372,60,1,370,0,T_LINE);
-        st_section(&d,392,90,"MONO COPY");
-        label(&d,392,130,21,290,T_CREAM,mono_label(s->mono_row));
-        label(&d,392,176,21,290,T_GOLD,mono_text(s->mono_row,s->mono_draft->v[s->mono_row],number));
-        label(&d,392,230,13,290,T_MUTED,"Native Monochrome Profile");
-        label(&d,392,252,13,290,T_MUTED,"setting, written on Apply");
-        HINTS({"OK","Name copy"},{K_UD,"Setting"},{"INFO","Reset"});
+        for(int i=0;i<mono_rows(tool);i++){
+            int c=mono_control_at(tool,i),off=!mono_enabled(&ui->draft,c);
+            const char *name=c==MC_BASE?"Start from":c==MC_HALATION?"Halation":c==MC_GLOW?"Glow":
+                             c==MC_SHADING?"Vignette":mono_label(c);
+            char number[8];
+            const char *value=c==MC_BASE?s->ws_base:c>=MC_COUNT?"Film Look only":mono_text(c,ui->draft.v[c],number);
+            st_row(&d,300,y+40*i,392,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
+        }
+        if(s->message)label(&d,300,428,13,392,T_GOLD,s->message);
+        if(ui->focus)HINTS({K_LEFT,"Tools"},{K_UD,"Control"},{"DIAL","Adjust"});
+        else HINTS({"OK",ui->editing>=0?"Save changes":"Name copy"},{K_RIGHT,"Adjust"});
     }else{
         label(&d,54,120,10,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
         for(int i=0;i<12;i++){

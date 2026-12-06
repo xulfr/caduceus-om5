@@ -654,7 +654,8 @@ static int mono_draw(void)
         ((u8 *)&ms)[i] = 0;
     ms.page = mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME : ST_LIBRARY;
     ms.mono = 1;
-    ms.mono_row = mono.row;
+    ms.mono_ui = &mono;
+    if(mono.page==MP_EDITOR)ms.ws_base=mono_names[mono.base];
     ms.mono_draft = &mono.draft;
     ms.summary = n ? summary : "No filter, toning or grain";
     ms.message = mono.message;

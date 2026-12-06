@@ -267,12 +267,19 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
     /* Edit it as a new copy */
     press(OMK_KEY_RIGHT,0);CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
-    press(OMK_KEY_DIAL_FRONT,4);CHECK(mono.draft.v[MC_FILTER]==4);        /* Red, Magenta, Blue, Cyan, Green */
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,1);
-    CHECK(mono.row==MC_TONING && mono.draft.v[MC_TONING]==1);
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);   /* clamped at High */
-    press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);CHECK(mono.draft.v[MC_TONING]==0);          /* reset */
-    press(OMK_KEY_DIAL_FRONT,1);snapshot("mono-editor");
+    press(OMK_KEY_DOWN,0);CHECK(mono.tool==MT_FILTER);
+    press(OMK_KEY_DIAL_FRONT,-3);CHECK(!mono.draft.v[MC_FILTER]);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(mono.draft.v[MC_LEVEL]==2);
+    snapshot("mono-filter-none");press(OMK_KEY_UP,0);
+    press(OMK_KEY_DIAL_FRONT,7);CHECK(mono.draft.v[MC_FILTER]==4); /* Green in the camera's order */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,1);
+    CHECK(mono.tool==MT_TONING && mono.draft.v[MC_TONING]==1);
+    press(OMK_KEY_INFO,0);CHECK(mono.draft.v[MC_TONING]==0);
+    press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);
+    CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
+    snapshot("mono-editor");press(OMK_KEY_LEFT,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_NAME);
     /* A torn write keeps the library and the card as they were */
     short_write=1;press(OMK_KEY_OK,0);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
@@ -295,6 +302,12 @@ static void mono_flow(void){
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
+    /* Replace a saved copy without changing its name, favourite, position or the camera's live cells. */
+    press(OMK_KEY_RIGHT,0);CHECK(mono.editing==MONO_PRESETS);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(mono_lib.count==1 && mono_lib.stars==(1u<<MONO_PRESETS) && mono.cursor==MONO_PRESETS);
+    CHECK(!strcmp(mono_names[mono.cursor],"Mono 01") && mono_lib.copies[0].v[MC_FILTER]==5 && cell_store[1008]==4);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE);snapshot("mono-manage");
     for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
