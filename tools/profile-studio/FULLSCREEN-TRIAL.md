@@ -1,6 +1,7 @@
-# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–8)
+# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–9a)
 
-**Nothing on this card is camera-tested yet: not the redesign, and not patches 0016, 0017 and 0018.** For the OM-5 Mark II
+**Camera-tested by the owner: the redesign up to step 8 (home profiles, Profile slots, the mono workspace, Detail
+rows). Not yet camera-tested: patches 0016, 0017 and 0018, the collapse layout and the new recipe archive.** For the OM-5 Mark II
 (E148), firmware 1.1, with OMKit's loader already installed. The ZIP holds only card files. Nothing is flashed, and the
 loader is unchanged.
 
@@ -17,8 +18,10 @@ loader is unchanged.
   - Detail rows from the effects table (step 8).
   - The workspace layout you asked for: moving right into a tool folds the tool list away and brings the tool's picture
     in at full height, with its controls beside it. Left brings the list back.
-- **Saved copies.** The card format of saved copies (`STUDYA/B.DAT`, `MONOA/B.DAT`) is unchanged, so your copies carry
-  over.
+- **Since the redesign-8 card: the recipe archive (step 9a).** Up to 100 recipes of your own per kind, colour and
+  monochrome, in `STUDY2A/B.DAT` and `MONO2A/B.DAT`. Favourites are kept per recipe, and the home Colour and Monochrome
+  Profiles are kept across power-off. **Recipes saved by earlier cards (`STUDYA/B.DAT`, `MONOA/B.DAT`) are not read:**
+  the library starts with the built-in recipes only. The old files stay on the card, untouched.
 
 ## The new design, in short
 
@@ -56,20 +59,21 @@ Built from this branch with OMKit `cc55893` plus patches 0001–0018 (`omkit/exp
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `caduceus-studio-redesign-8.zip` | in the session report (not in the ZIP's own copy) | |
+| `caduceus-studio-redesign-9.zip` | in the session report (not in the ZIP's own copy) | |
 | `OMKIT/CORE.BIN` | `28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97` | 140,416 |
-| `OMKIT/MODULES/CADCOLOR.OMM` | `e59fb9cb236f863c0f6cd888ad575ea560595b0c78a3b9e7e7915321434e61fa` | 76,480 |
+| `OMKIT/MODULES/CADCOLOR.OMM` | `9b8fa1dc8dc3739c235ca896a6bc9ca0c4d0cee362585dda06362125d2f8169a` | 79,176 |
 | `OMKIT/CADCOLOR/STUDIO.BIN` | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` | 832 |
 
-The previous card was `caduceus-studio-redesign-4.zip` (`19222f9f…1b4c`). CORE.BIN (patch 0018) and CADCOLOR.OMM differ
-from it; STUDIO.BIN and the other modules are the same.
+The previous card was `caduceus-studio-redesign-8.zip` (`59609293…af7c`). Only CADCOLOR.OMM differs from it; CORE.BIN,
+STUDIO.BIN and the other modules are the same.
 
 ## Install (fresh card folder)
 
-1. Copy the card's `OMKIT` folder to your computer as `OMKIT-before`. This is your rollback, and it also keeps your
-   copies (`STUDYA/B.DAT`, `MONOA/B.DAT`) and each module's settings.
+1. Copy the card's `OMKIT` folder to your computer as `OMKIT-before`. This is your rollback, and it also keeps each
+   module's settings.
 2. Delete `OMKIT` from the card. Copy this ZIP's `OMKIT` folder to the card root. Check `SHA256SUMS.txt` if you can.
-3. To keep your saved copies, copy those four `.DAT` files from `OMKIT-before/CADCOLOR` back into `OMKIT/CADCOLOR`.
+3. If you have tried this card before, copy `STUDY2A/B.DAT` and `MONO2A/B.DAT` from `OMKIT-before/CADCOLOR` back
+   into `OMKIT/CADCOLOR` to keep those recipes. Older `STUDYA/B.DAT` and `MONOA/B.DAT` are not read.
 
 ## Controls
 
@@ -119,7 +123,7 @@ something looks wrong.
 10. Open Studio, Right on any recipe, change one value, then half-press. Open Studio again. Expected: the workspace
     with your change, on the same tool.
 11. Press INFO, then Discard changes, then MENU. Expected: the library, with nothing written.
-12. Optional: lock the card or fill the library (8 copies), then change a recipe and press OK. Expected: applied, and
+12. Optional: lock the card, then change a recipe and press OK. Expected: applied, and
     the next visit opens the workspace with **Applied, not saved**.
 
 **D. Sheets and Apply to.**
@@ -147,7 +151,14 @@ something looks wrong.
     only. Do the same on White balance and Tone curve.
 19. In the library, INFO → **Profile slots**. Expected: the three Colour and three Monochrome Profiles, what each holds,
     and HOME on one of each kind. OK on another one makes it home.
-20. Send back `OMKIT/LOG/CORE.LOG` and your notes.
+
+**G. The recipe archive (redesign-9 card).**
+
+20. Save a colour recipe and a mono recipe, star one of each (INFO → More), and make Colour Profile 2 and Monochrome
+    Profile 3 home (Profile slots). Switch the camera off and on, open Studio. Expected: both recipes, both stars, and
+    HOME on CP2 and MP3. `OMKIT/CADCOLOR` now holds `STUDY2A.DAT` or `STUDY2B.DAT`, and `MONO2A.DAT` or `MONO2B.DAT`.
+21. Optional: save more than eight recipes of one kind. Expected: every one is saved; there is no "library full".
+22. Send back `OMKIT/LOG/CORE.LOG`, the four `.DAT` files from `OMKIT/CADCOLOR` and your notes.
 
 ### Lines to look for in CORE.LOG
 
@@ -177,7 +188,8 @@ Use the debug card only for this, then go back to this card.
 ## Roll back
 
 - **Exactly the earlier card:** delete `OMKIT`, then copy `OMKIT-before` back as `OMKIT`.
-- **Only the redesign, keeping 0016/0017:** copy `OMKIT-before/MODULES/CADCOLOR.OMM` over the card's own.
+- **The previous CADCOLOR, keeping this core:** copy `OMKIT-before/MODULES/CADCOLOR.OMM` over the card's own. An
+  earlier module does not read `STUDY2A/B.DAT` or `MONO2A/B.DAT`; recipes saved there come back when this module does.
 - **Without 0018 only:** copy `OMKIT-before/CORE.BIN` over the card's own (the hints may show again).
 - **Camera's screen behind the cell, Studio still on INFO:** `[CADCOLOR] scp = off` in `OMKIT.INI`.
 - **Compact shelf without full screen:** delete `OMKIT/CADCOLOR/STUDIO.BIN` and set `[CADCOLOR] fullscreen = off`.
@@ -185,9 +197,9 @@ Use the debug card only for this, then go back to this card.
 
 If the camera freezes or restarts, take the battery out, roll back as above, and send `CORE.LOG` if it was written.
 
-## Not in this trial (redesign step 9 and beyond)
+## Not in this trial (redesign step 9b and beyond)
 
-- **Archive v2** (step 9). Until then, 8 copies at most.
+- **Saved blends** (step 9b): a recipe saved from Blend reopens as a plain recipe, not as the blend.
 - **Effects and processing.** Bloom, halation, clarity, colour grain and colour shading on Colour Profiles: no processing
   path yet, so their rows say why they are off.
 - **No screen timeout while Studio is up** (FW-8): the camera's 30 s timeout still closes Studio; the draft is kept.

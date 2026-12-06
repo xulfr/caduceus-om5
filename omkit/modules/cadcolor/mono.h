@@ -7,7 +7,9 @@
 #include "looks.h"
 
 #define MONO_PRESETS 6
-#define MONO_COPIES 8
+#ifndef MONO_COPIES
+#define MONO_COPIES 100                     /* the module's RAM ceiling, as STUDIO_COPIES */
+#endif
 #define MONO_MAX (MONO_PRESETS + MONO_COPIES)
 #define MONO_CELLS 10
 
@@ -20,9 +22,11 @@ struct mono_look {
     signed char v[MC_COUNT];
 };
 
-/* MONOA.DAT / MONOB.DAT: version 1, generation (odd in B), favourites (bit i - list index i, presets first), copies */
+/* The mono library as the module holds it, from MONO2A/B.DAT (recfile.h). fav: one byte per list index (presets first). crc: the file's */
 struct mono_archive {
-    u32 version, generation, stars, count;
+    u32 generation, count;
+    signed char home;                       /* the home Monochrome Profile 0..2, -1 none */
+    u8 fav[MONO_MAX];
     struct mono_look copies[MONO_COPIES];
     u32 crc;
 };
@@ -38,14 +42,15 @@ const char *mono_text(int control, int value, char buf[8]);
 /* One step of the dial on a row: the camera's own order for the filter */
 int mono_step(int control, int value, int delta);
 
-/* Newest valid generation; 1 - read (or none on the card: empty, writable), 0 - unreadable pair: read only */
+/* Newest valid generation; 1 - read (or none on the card: empty, writable), 0 - an unreadable
+ * pair: left as it is, read only */
 int mono_read(const omk_api *api, omk_mod *m, struct mono_archive *out);
 /* next must carry the generation and CRC read back from the card; 1 - written and verified */
 int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next);
 
 /* The visit's state and its keys. Every result that needs the card or the camera is an action for the caller. */
 enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
-enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE };
+enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE, MO_HOME };
 enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_LEAVE_DRAFT, MA_SLOTS, MA_LEAVE };
 /* The Manage rows (INFO on a library entry): favourite and edit as new copy; a saved copy also rename and delete */
 enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_COUNT };

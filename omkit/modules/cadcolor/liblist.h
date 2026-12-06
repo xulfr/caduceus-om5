@@ -6,16 +6,20 @@
 
 #include "omk_types.h"
 
-#define LIB_ROWS 40
+#include "looks.h"
+#include "studioarchive.h"
+#include "mono.h"
+
+#define LIB_ROWS (LOOK_MAX + STUDIO_COPIES + MONO_MAX + 8)   /* every recipe, four headings, three rows of their own */
 /* Headings and the separator are never selected; New recipe and Picture modes are */
 enum { LR_FAVS = -1, LR_COLOUR = -2, LR_MONO = -3, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6 };
 struct lib_list {
-    signed char row[LIB_ROWS];
+    short row[LIB_ROWS];
     int n;
 };
 
-/* Colour indices first, then monochrome. Each kind's favourite mask uses local indices. */
-void lib_build(struct lib_list *l, int colours, u32 colour_stars, int monos, u32 mono_stars);
+/* Colour indices first, then monochrome. Each kind's favourites: one byte per local index */
+void lib_build(struct lib_list *l, int colours, const u8 *colour_fav, int monos, const u8 *mono_fav);
 int lib_selectable(int item);
 /* The row holding item: -1 none */
 int lib_find(const struct lib_list *l, int item);

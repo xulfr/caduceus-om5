@@ -170,6 +170,14 @@ The camera trial (`FULLSCREEN-TRIAL.md`) is updated after step 3, once the visib
 
 **Step 9. Archive v2: no fixed number of recipes.**
 
+*Status (9a, host and OM-Emu):* `recfile.h/.c`, `studioarchive.c`, `mono.c` and `camera-copies.mjs` write and read the
+format below as `STUDY2A/B.DAT` and `MONO2A/B.DAT`. The ceiling is 100 per kind (`STUDIO_COPIES`, `MONO_COPIES`), kept as
+separate arrays per kind rather than one pool; both kinds share one file buffer, and a write is checked by reading it
+back in 256-byte pieces. The home profiles live in each header and survive power-off. By the owner's decision
+(2026-12-06) there is no v1 migration: nobody holds v1 libraries, so v1 files are neither read nor removed. The
+saved blend (9b) is next. Tests: `tests/test_archive.c` (300 round-trip, refusals, a later record, the ceiling) and
+`test_studioflow.c`.
+
 The cap of eight (`STUDIO_COPIES`, `MONO_COPIES`) is a property of the v1 format, not of the card. A colour copy is a
 `look_t` plus `EV_COUNT` values, about 100 bytes, so 200 recipes are about 20 KB per bank.
 

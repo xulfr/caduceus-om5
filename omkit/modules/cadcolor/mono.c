@@ -1,5 +1,6 @@
 #include "mono.h"
 #include "effects.h"
+#include "recfile.h"
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
 static const u16 mono_base[MC_COUNT] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
@@ -16,7 +17,6 @@ static const char *const mono_tonings[5] = {"None", "Sepia", "Blue", "Purple", "
 static const char *const mono_grains[4] = {"Off", "Low", "Standard", "High"};
 static const char *const mono_labels[MC_COUNT] = {"Colour filter", "Filter level", "Toning", "Film grain", "Contrast",
                                              "Sharpness", "Shading", "Highlights", "Midtones", "Shadows"};
-static const char *const mono_paths[2] = {"MONOA.DAT", "MONOB.DAT"};
 
 const struct mono_look mono_presets[MONO_PRESETS] = {
     {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -86,65 +86,120 @@ int mono_step(int control, int value, int delta)
     return value + delta;
 }
 
-/* ---- The archive: two alternating generations, as studioarchive.c ---- */
+/* ---- The archive: two alternating generations, as studioarchive.c (recfile.h) ---- */
 
-static struct mono_archive mono_scratch;
+static const char *const mono_paths[] = {"MONO2A.DAT", "MONO2B.DAT"};
 
-static u32 mono_checksum(const struct mono_archive *a)
+static void mono_clear(struct mono_archive *a)
 {
-    return looks_crc32((const u8 *)a, sizeof(*a) - sizeof(a->crc));
+    for (u32 i = 0; i < sizeof(*a); i++)
+        ((u8 *)a)[i] = 0;
+    a->home = -1;
 }
 
-static int mono_read_slot(const omk_api *api, omk_mod *m, int slot, struct mono_archive *a)
+static int mono_slot(const omk_api *api, omk_mod *m, int slot, struct mono_archive *out, u32 *gen, u32 *crc)
 {
-    omk_file *f = api->file_open(m, mono_paths[slot], "r");
-    u8 extra;
+    struct rec_head h;
+    struct mono_look l;
+    const u8 *p;
+    u32 at = REC_HEAD, length, flags;
+    int n = rec_load(api, m, mono_paths[slot], rec_buf, REC_BUF);
 
-    if (!f)
-        return 0;
-    u32 size = api->file_read(f, a, sizeof(*a)), tail = api->file_read(f, &extra, 1);
-    api->file_close(f);
-    if (size != sizeof(*a) || tail || a->version != 1 || !a->generation || (int)(a->generation & 1) != slot ||
-        a->count > MONO_COPIES || a->crc != mono_checksum(a) || (a->stars >> (MONO_PRESETS + a->count)))
+    if (n <= 0)
+        return n;
+    if (!rec_head_read(rec_buf, (u32)n, slot, &h) || h.kind != REC_MONO || h.count > MONO_COPIES || h.bank ||
+        (h.builtin_favs >> MONO_PRESETS))
         return -1;
-    for (u32 i = 0; i < a->count; i++)
-        if (!mono_valid(&a->copies[i]))
+    if (out) {
+        mono_clear(out);
+        out->generation = h.generation;
+        out->count = h.count;
+        out->home = h.home;
+        for (u32 i = 0; i < MONO_PRESETS; i++)
+            out->fav[i] = (u8)((h.builtin_favs >> i) & 1);
+    }
+    for (u32 i = 0; i < h.count; i++) {
+        if (!rec_next(rec_buf, &h, &at, &p, &length, &flags) || length < sizeof(l) || (flags & ~REC_FAV))
             return -1;
+        for (u32 j = 0; j < sizeof(l); j++)
+            ((u8 *)&l)[j] = p[j];
+        if (!mono_valid(&l))
+            return -1;
+        if (out) {
+            out->copies[i] = l;
+            out->fav[MONO_PRESETS + i] = (u8)(flags & REC_FAV);
+        }
+    }
+    if (at != h.length - 4)
+        return -1;
+    *gen = h.generation;
+    *crc = looks_crc32(rec_buf, h.length - 4);
+    if (out)
+        out->crc = *crc;
     return 1;
+}
+
+/* The newest valid slot: 1 + slot; 0 nothing on the card; -1 files there, none valid */
+static int mono_newest(const omk_api *api, omk_mod *m, u32 *gen, u32 *crc)
+{
+    u32 g[2] = {0, 0}, c[2] = {0, 0};
+    int r[2];
+
+    for (int s = 0; s < 2; s++)
+        r[s] = mono_slot(api, m, s, 0, &g[s], &c[s]);
+    int best = r[1] == 1 && (r[0] != 1 || g[1] > g[0]) ? 1 : r[0] == 1 ? 0 : -1;
+    if (best < 0)
+        return r[0] || r[1] ? -1 : 0;
+    *gen = g[best];
+    *crc = c[best];
+    return 1 + best;
 }
 
 int mono_read(const omk_api *api, omk_mod *m, struct mono_archive *out)
 {
-    int first = mono_read_slot(api, m, 0, out), second = mono_read_slot(api, m, 1, &mono_scratch);
+    u32 gen, crc;
+    int at = mono_newest(api, m, &gen, &crc);
 
-    if (second == 1 && (first != 1 || mono_scratch.generation > out->generation))
-        *out = mono_scratch;
-    if (first == 1 || second == 1)
+    if (at > 0) {
+        mono_slot(api, m, at - 1, out, &gen, &crc);
         return 1;
-    for (u32 i = 0; i < sizeof(*out); i++)
-        ((u8 *)out)[i] = 0;
-    out->version = 1;
-    return !first && !second;
+    }
+    mono_clear(out);
+    if (at < 0) {
+        if (api->log)
+            api->log(m, OMK_LOG_WARN, "studio: MONO2A/B.DAT unreadable: kept as they are, mono library read only");
+        return 0;
+    }
+    return 1;
 }
 
 int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next)
 {
-    static struct mono_archive disk;
+    u32 gen = 0, crc = 0;
 
-    if (api->card_busy() != 0 || next->generation == 0xffffffffu)
+    if (api->card_busy() != 0 || next->generation == 0xffffffffu || next->count > MONO_COPIES)
         return 0;
-    if (!mono_read(api, m, &disk) || disk.generation != next->generation || disk.crc != next->crc)
+    int at = mono_newest(api, m, &gen, &crc);
+    if (at < 0)
+        return 0;
+    if (!at)
+        gen = crc = 0;
+    if (gen != next->generation || crc != next->crc)
         return 0;                           /* the card is not the one this library was read from */
-    next->generation++;
-    next->crc = mono_checksum(next);
-    int slot = (int)(next->generation & 1);
-    omk_file *f = api->file_open(m, mono_paths[slot], "w");
-    if (!f)
+    struct rec_head h = {next->generation + 1, 0, next->count, 0, 0, next->home, REC_MONO};
+    for (u32 i = 0; i < MONO_PRESETS; i++)
+        h.builtin_favs |= (u32)(next->fav[i] & 1) << i;
+    u32 end = rec_open(rec_buf, &h);
+    for (u32 i = 0; i < next->count; i++)
+        if (!rec_put(rec_buf, REC_BUF, &end, &next->copies[i], sizeof(next->copies[i]),
+                     next->fav[MONO_PRESETS + i] ? REC_FAV : 0, REC_MONO))
+            return 0;
+    u32 size = rec_close(rec_buf, end, &crc);
+    if (!rec_store(api, m, mono_paths[h.generation & 1], rec_buf, size))
         return 0;
-    u32 n = api->file_write(f, next, sizeof(*next));
-    api->file_close(f);
-    return n == sizeof(*next) && mono_read_slot(api, m, slot, &disk) == 1 && disk.generation == next->generation &&
-           disk.crc == next->crc;
+    next->generation = h.generation;
+    next->crc = crc;
+    return 1;
 }
 
 /* ---- The visit ---- */
@@ -212,18 +267,18 @@ void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
     ui->focus=0;
     for(int t=0;t<MT_COUNT;t++)ui->row[t]=0;
     ui->page = MP_EDITOR;
-    /* the first "Mono NN" no recipe uses */
+    /* the first "Mono NN" no recipe uses (three digits past 99) */
     for (int n = 1; n <= MONO_MAX; n++) {
         char name[LOOK_NAME + 1] = "Mono 00     ";
-        int used = 0;
-        name[5] = (char)('0' + n / 10);
-        name[6] = (char)('0' + n % 10);
-        name[7] = 0;
+        int used = 0, end = n > 99 ? 8 : 7;
+        for (int q = 0, v = n; q < end - 5; q++, v /= 10)
+            name[end - 1 - q] = (char)('0' + v % 10);
+        name[end] = 0;
         for (int j = 0; j < MONO_PRESETS + (int)a->count && !used; j++)
             used = mono_same(name, mono_at(a, j)->name);
         if (!used) {
             for (int j = 0; j < LOOK_NAME; j++)
-                ui->name[j] = j < 7 ? name[j] : ' ';
+                ui->name[j] = j < end ? name[j] : ' ';
             ui->name[LOOK_NAME] = 0;
             return;
         }
@@ -234,7 +289,7 @@ int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, in
 {
     ui->message = 0;
     if (!writable || a->count >= MONO_COPIES) {
-        ui->message = writable ? "Copy library full" : "Library read only";
+        ui->message = writable ? "Not saved: too many recipes" : "Library read only";
         return 0;
     }
     mono_edit_from(ui, a, i);
@@ -426,10 +481,11 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
 
     *next = *a;
     if (ui->op == MO_STAR) {
-        next->stars ^= 1u << at;
+        if (at >= 0 && at < MONO_MAX)
+            next->fav[at] ^= 1;
     } else if (ui->op == MO_COPY) {
         if (a->count >= MONO_COPIES) {
-            ui->message = "Copy library full";
+            ui->message = "Not saved: too many recipes";
             return 0;
         }
         struct mono_look *l = &next->copies[next->count];
@@ -463,7 +519,9 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
             next->count--;
             for (u32 j = 0; j < sizeof(next->copies[0]); j++)
                 ((u8 *)&next->copies[next->count])[j] = 0;
-            next->stars = (a->stars & ((1u << at) - 1u)) | ((a->stars >> (at + 1)) << at);
+            for (int j = at; j + 1 < MONO_MAX; j++)
+                next->fav[j] = a->fav[j + 1];
+            next->fav[MONO_MAX - 1] = 0;
         }
     }
     ui->message = "Saving to card";
@@ -473,7 +531,8 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
 void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struct mono_archive *next, u8 applied[3],
                  char gone[3][LOOK_NAME + 1])
 {
-    static const char *const done[] = {"Favourite updated", "Copy saved", "Copy renamed", "Copy deleted", "Changes saved"};
+    static const char *const done[] = {"Favourite updated", "Copy saved", "Copy renamed", "Copy deleted", "Changes saved",
+                                        "Home saved"};
     int at = ui->op_index;
 
     if (ui->op == MO_DELETE)
@@ -491,7 +550,7 @@ void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struc
         ui->cursor = ui->count - 1;
     if (ui->cursor >= ui->count)
         ui->cursor = ui->count - 1;
-    if (ui->op != MO_STAR) {
+    if (ui->op != MO_STAR && ui->op != MO_HOME) {
         ui->page = MP_LIBRARY;
         ui->renaming = 0;
     }

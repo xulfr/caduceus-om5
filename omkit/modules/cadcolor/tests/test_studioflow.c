@@ -3,6 +3,8 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#define STUDIO_COPIES 8                   /* the scenario below fills the library: a small ceiling */
+#define MONO_COPIES 8
 #include "../shelf_state.c"
 #include "../shelf_panel.c"
 #include "../shelf_list.c"
@@ -19,16 +21,30 @@
 #define le32 read_little32
 #include "../looks.c"
 #include "../colmap.c"
+#include "../recfile.c"
 #include "../studioarchive.c"
 #include "../mono.c"
 #include "../recipemix.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
 #undef shelf_draw
+/* The favourites as a mask: bit i - list index i (the bank's looks, then the copies) */
+static u32 stars_of(struct studio_archive *a)
+{
+    u32 m=0;
+    for(int i=0;i<32;i++)if(*colour_fav(a,i))m|=1u<<i;
+    return m;
+}
+static u32 mono_stars_of(const struct mono_archive *a)
+{
+    u32 m=0;
+    for(int i=0;i<32&&i<MONO_MAX;i++)if(a->fav[i])m|=1u<<i;
+    return m;
+}
 #include "cani_check.h"
 #include "looks_fixture.h"
 
-struct omk_file { u8 data[4096]; u32 len, pos; };
+struct omk_file { u8 data[16384]; u32 len, pos; };
 static struct omk_file files[5];
 static u32 current_profile=OMK_PROF_COLOR(1);
 static s16 cell_store[2048];
@@ -48,7 +64,7 @@ static void *argument;
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
 {
     (void)m;
-    const char *names[]={"STUDIO.BIN","STUDYA.DAT","STUDYB.DAT","MONOA.DAT","MONOB.DAT"};
+    const char *names[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT"};
     for(int i=0;i<5;i++)if(!strcmp(names[i],name)){
         omk_file *f=files+i;
         if(*mode=='r' && !f->len)return NULL;
@@ -89,7 +105,9 @@ static int draw(omk_mod *m,u32 g,const void *data,u32 n){
     return 0;
 }
 static int defer_job(omk_mod *m,void (*fn)(void *),void *arg){
-    (void)m;CHECK(!queued);queued=fn;argument=arg;return 0;
+    (void)m;
+    if(queued){queued(argument);queued=NULL;}   /* a job from an earlier visit (a home): the core task ran it meanwhile */
+    queued=fn;argument=arg;return 0;
 }
 static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
@@ -121,6 +139,7 @@ static int select_mode(omk_mod *m,u32 p){
     selected=p;selects++;writes_at_select=writes;current_profile=p;return 0;
 }
 static int press(u32 key,int steps){
+    if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
     omk_ev_pm_key d={0};d.key=key;d.steps=steps;d.item=OMK_PM_ITEM_STRIP;
     return shelf_keys(&d);
 }
@@ -163,7 +182,7 @@ static int named(int index,const char *name){return !strcmp(shelf_names[index],n
 static void disk_matches(void){
     struct studio_archive disk;
     CHECK(studio_read(api,NULL,library.bank,&disk) && disk.generation==library.generation &&
-          disk.count==library.count && disk.stars==library.stars && disk.crc==library.crc);
+          disk.count==library.count && stars_of(&disk)==stars_of(&library) && disk.crc==library.crc);
 }
 static void card_management(void){
     files[1].data[0]^=1;                    /* undo the damage check */
@@ -176,12 +195,12 @@ static void card_management(void){
     CHECK(nlooks==12 && named(5,"Portra 02") && named(11,"Portra 08"));
     disk_matches();
     manage(0,SR_DUP);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Copy library full") && !queued && nlooks==12);
+    CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Not saved: too many recipes") && !queued && nlooks==12);
     manage(11,SR_RENAME);CHECK(style.sheet_n==5 && style.sheet_rows[3]==SR_DELETE && style.sheet_rows[4]==SR_SLOTS);snapshot("sheet-more-copy");
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);
     /* Favourite Portra 03 and Portra 08; apply Portra 04 */
     star(6);star(11);
-    CHECK(library.stars==(1u|1u<<6|1u<<11));
+    CHECK(stars_of(&library)==(1u|1u<<6|1u<<11));
     browse(7);int before=writes;press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(writes==before+1 && !visit && stepped[0]==8);
     step(NULL);CHECK(held[0].index==8 && own[0].on);
@@ -203,7 +222,7 @@ static void card_management(void){
     delete_at(5);finish_save();
     CHECK(!strcmp(style.message,"Copy deleted") && style.page==ST_LIBRARY);
     CHECK(library.count==7 && nlooks==11 && view.count==11 && view.cursor==5 && named(5,"Portra 03"));
-    CHECK(library.stars==(1u|1u<<5|1u<<10));   /* favourites follow their copies */
+    CHECK(stars_of(&library)==(1u|1u<<5|1u<<10));   /* favourites follow their copies */
     CHECK(stepped[0]==7 && held[0].index==7 && named(6,"Portra 04") && !gone_name[0][0]);
     disk_matches();
     /* The applied copy itself: the question says so, its settings stay in force and the library says so */
@@ -211,7 +230,7 @@ static void card_management(void){
     CHECK(style.sheet_body && !strcmp(style.sheet_body,"Colour Profile 1 keeps its settings."));
     press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);finish_save();
     CHECK(!strcmp(style.message,"Copy deleted") && library.count==6 && !stepped[0] && !held[0].index);
-    CHECK(!strcmp(gone_name[0],"Portra 04") && style.applied_gone && library.stars==(1u|1u<<5|1u<<9));
+    CHECK(!strcmp(gone_name[0],"Portra 04") && style.applied_gone && stars_of(&library)==(1u|1u<<5|1u<<9));
     CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
     step(NULL);CHECK(!memcmp(&prof[0],&rendered,sizeof(rendered)));
     snapshot("library-deleted");
@@ -229,7 +248,7 @@ static void card_management(void){
     press(OMK_KEY_OK,0);finish_save();
     CHECK(!strcmp(style.message,"Copy renamed") && style.page==ST_LIBRARY && !style.renaming);
     CHECK(named(5,"Portra 04") && !strcmp(library.copies[1].look.name,"Portra 04") && view.cursor==5);
-    CHECK(library.stars==(1u|1u<<5|1u<<9) && library.count==7);
+    CHECK(stars_of(&library)==(1u|1u<<5|1u<<9) && library.count==7);
     disk_matches();
     /* MENU from rename returns to the library without a write */
     u32 generation_now=library.generation;
@@ -245,7 +264,7 @@ static void card_management(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* After a restart the card holds exactly what the library showed */
     struct studio_archive restarted;
-    CHECK(studio_read(api,NULL,library.bank,&restarted) && restarted.count==6 && restarted.stars==library.stars);
+    CHECK(studio_read(api,NULL,library.bank,&restarted) && restarted.count==6 && stars_of(&restarted)==stars_of(&library));
     for(u32 i=0;i<restarted.count;i++)CHECK(!strcmp(restarted.copies[i].look.name,library.copies[i].look.name));
 }
 static void mono_flow(void){
@@ -304,13 +323,13 @@ static void mono_flow(void){
     CHECK(mono_read(api,NULL,&disk) && disk.count==1 && disk.copies[0].v[MC_GRAIN]==3 && disk.copies[0].v[MC_TONING]==1);
     /* Favourite and apply the copy, then delete it: favourite gone, the profile keeps its settings */
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE && mono.choice==0);
-    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_lib.stars==1u<<MONO_PRESETS);
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_stars_of(&mono_lib)==1u<<MONO_PRESETS);
     CHECK(mono.page==MP_LIBRARY && mono.cursor==MONO_PRESETS && mono_item==MONO_PRESETS);
     CHECK(lib.row[0]==LR_FAVS && lib_find(&lib,nlooks+MONO_PRESETS)<lib_find(&lib,LR_COLOUR) && lib_find(&lib,LR_MONO)>0);  /* favourites first, once */
     snapshot("mono-favourite");
-    CHECK(sizeof(struct mono_archive)==204 && files[3].len==204 && files[4].len==204);  /* the web's layout */
-    capture("MONOA.DAT",files[3].data,files[3].len);
-    capture("MONOB.DAT",files[4].data,files[4].len);
+    CHECK(files[3].len==REC_SIZE(1,sizeof(struct mono_look)) && files[4].len);
+    capture("MONO2A.DAT",files[3].data,files[3].len);
+    capture("MONO2B.DAT",files[4].data,files[4].len);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
@@ -319,7 +338,7 @@ static void mono_flow(void){
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
     press(OMK_KEY_OK,0);CHECK(!visit && cell_store[1008]==5 && queued);
     flush_job();press(OMK_KEY_OK_UP,0);press(OMK_KEY_INFO,0);
-    CHECK(mono_lib.count==1 && mono_lib.stars==(1u<<MONO_PRESETS) && mono.cursor==MONO_PRESETS);
+    CHECK(mono_lib.count==1 && mono_stars_of(&mono_lib)==(1u<<MONO_PRESETS) && mono.cursor==MONO_PRESETS);
     CHECK(!strcmp(mono_names[mono.cursor],"Mono 01") && mono_lib.copies[0].v[MC_FILTER]==5 && cell_store[1008]==5);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE);snapshot("mono-manage");
     for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
@@ -327,7 +346,7 @@ static void mono_flow(void){
     int before=mono_writes;
     CHECK(mono.choice==0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
-    CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_lib.stars && !mono_applied[1]);
+    CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_stars_of(&mono_lib) && !mono_applied[1]);
     CHECK(!strcmp(mono_gone[1],"Mono 01") && mono_writes==before && cell_store[1000]==3);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* Reopened: the cells match no recipe now */
@@ -348,8 +367,9 @@ static void mono_flow(void){
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);
     flush_job();press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Both generations damaged: read only, no write is attempted */
-    files[3].data[0]^=1;files[4].data[0]^=1;files[3].len=files[4].len=sizeof(struct mono_archive);
+    files[3].data[0]^=1;files[4].data[0]^=1;
     CHECK(!mono_read(api,NULL,&disk));
+    files[3].data[0]^=1;files[4].data[0]^=1;    /* repaired: the card as it was */
     current_profile=OMK_PROF_COLOR(1);
 }
 static int index_of(const char *name){
@@ -372,8 +392,8 @@ static void actions_flow(void){
     char name[SHELF_NAME+1];strcpy(name,shelf_names[target]);
     browse(target);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);step(NULL);CHECK(stepped[0]==target+1 && own[0].on);
     press(OMK_KEY_INFO,0);browse(target);
-    if(!((library.stars>>target)&1))star(target);
-    u32 stars=library.stars,count=library.count,generation_now=library.generation;
+    if(!((stars_of(&library)>>target)&1))star(target);
+    u32 stars=stars_of(&library),count=library.count,generation_now=library.generation;
     manage(target,SR_RENAME);
     CHECK(style.sheet_n==5 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
@@ -396,7 +416,7 @@ static void actions_flow(void){
     int w=writes;
     press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && queued && stepped[0]==target+1);
     finish_save();                          /* no name page: the copy is replaced */
-    CHECK(library.count==count && library.stars==stars && named(target,name) && copy_values[1][EV_HUE]==hue);
+    CHECK(library.count==count && stars_of(&library)==stars && named(target,name) && copy_values[1][EV_HUE]==hue);
     CHECK(library.copies[1].look.hue[0]==hue && library.generation==generation_now+1 && !wsd.dirty);
     step(NULL);CHECK(held[0].index==target+1 && own[0].v[EV_HUE]==hue && writes==w+1);
     disk_matches();
@@ -478,7 +498,7 @@ static void actions_flow(void){
     press(OMK_KEY_OK_UP,0);step(NULL);CHECK(own[0].on && !held[0].index);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && !strcmp(style.message,"Applied, not saved"));
     press(OMK_KEY_INFO,0);sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Copy library unavailable"));
+    CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Not saved: too many recipes"));
     press(OMK_KEY_INFO,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_WORKSPACE && !wsd.dirty && wsd.src==0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
@@ -495,10 +515,10 @@ static void actions_flow(void){
  * Picture modes are rows OK never applies; browsing writes nothing */
 static void list_flow(void){
     int w=writes;
-    CHECK(press(OMK_KEY_INFO,0) && visit && style.page==ST_LIBRARY && library.stars);
+    CHECK(press(OMK_KEY_INFO,0) && visit && style.page==ST_LIBRARY && stars_of(&library));
     lib_sync();
     int favs=0;
-    for(int i=0;i<nlooks;i++)favs+=(int)((library.stars>>i)&1u);
+    for(int i=0;i<nlooks;i++)favs+=(int)((stars_of(&library)>>i)&1u);
     CHECK(lib.row[0]==LR_FAVS && lib.row[favs+1]==LR_COLOUR && lib.n==nlooks+MONO_PRESETS+(int)mono_lib.count+6);
     CHECK(lib.row[lib.n-3]==LR_SEP && lib.row[lib.n-2]==LR_NEW && lib.row[lib.n-1]==LR_STOCK);
     for(int r=0;r<lib.n;r++)if(lib.row[r]>=0)CHECK(lib_find(&lib,lib.row[r])==r);   /* each recipe once */
@@ -537,6 +557,7 @@ static int nexts;
 static void next_call(omk_ev *ev){(void)ev;nexts++;}
 static int entry(void){
     omk_ev_pm_entry e={OMK_PM_FROM_SCP,OMK_PM_ITEM_STRIP,1};int before=nexts;
+    if(!visit && queued){queued(argument);queued=NULL;}                         /* as press: run between visits */
     on_entry(NULL,&e,NULL);return nexts==before;
 }
 static u32 leave_of(u32 key){
@@ -634,6 +655,8 @@ static void entry_flow(void){
     press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(!visit && writes==w+4 && selects==3);
+    if(queued)flush_job();                  /* the homes are on the card: archive v2's header */
+    {struct studio_archive a;CHECK(studio_read(api,NULL,library.bank,&a) && a.home==1);}
     /* A Monochrome Profile: its own library; Apply goes to shooting */
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
@@ -643,6 +666,8 @@ static void entry_flow(void){
     CHECK(style.page==ST_LIBRARY && mono_visit && mono.page==MP_LIBRARY);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && !visit && !mono_visit);
     press(OMK_KEY_OK_UP,0);
+    if(queued)flush_job();
+    {struct mono_archive a;CHECK(mono_read(api,NULL,&a) && a.home==2);}
     /* Pick a mono recipe from CP2. Cancel and a refused selection both leave the camera alone. */
     current_profile=OMK_PROF_COLOR(2);style.home[1]=-1;
     CHECK(entry());press(OMK_KEY_OK_UP,0);
@@ -680,7 +705,7 @@ int main(void){
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
-    star(0);CHECK(library.stars==1);
+    star(0);CHECK(stars_of(&library)==1);
     /* More on a built-in look: favourite and Duplicate only; MENU closes it and nothing else */
     press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==3);
     CHECK(style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP);
@@ -750,9 +775,9 @@ int main(void){
     CHECK(!strcmp(restored.copies[0].look.name,"Portra 01") && !memcmp(restored.copies[0].values,now.v,EV_COUNT));
     press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY && writes==2);
     press(OMK_KEY_MENU,0);CHECK(!visit && writes==2);
-    capture("STUDYA.DAT",files[1].data,files[1].len);
-    capture("STUDYB.DAT",files[2].data,files[2].len);
-    files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && restored.stars==1);
+    capture("STUDY2A.DAT",files[1].data,files[1].len);
+    capture("STUDY2B.DAT",files[2].data,files[2].len);
+    files[1].data[0]^=1;CHECK(studio_read(api,NULL,library.bank,&restored) && !restored.count && stars_of(&restored)==1);
     card_management();
     actions_flow();
     mono_flow();
@@ -762,7 +787,7 @@ int main(void){
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");
     if(seed_dir){
-        const char *paths[]={"STUDIO.BIN","STUDYB.DAT"};
+        const char *paths[]={"STUDIO.BIN","STUDY2B.DAT"};
         memset(files,0,sizeof(files));
         for(int i=0;i<2;i++){
             char path[512];snprintf(path,sizeof(path),"%s/%s",seed_dir,paths[i]);
@@ -774,7 +799,7 @@ int main(void){
         }
         u32 bank=looks_crc32(files[0].data,files[0].len);
         CHECK(studio_read(api,NULL,bank,&restored));
-        CHECK(restored.count>0 && restored.generation==1 && restored.crc==checksum(&restored));
+        CHECK(restored.count>0 && restored.generation==1);
     }
     free(frame);free(looks);
     if(failed)return 1;

@@ -1,0 +1,174 @@
+/* The recipe archive (recfile.c, studioarchive.c, mono.c): first saves, a long library, the RAM ceiling,
+ * torn and refused writes, records from a later version. Host only */
+#define STUDIO_COPIES 300                   /* the format holds more than the module's ceiling: 300 round-trip here */
+#define MONO_COPIES 300
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+#include "../shelf_state.c"
+#include "../shelf_panel.c"
+#include "../shelf_list.c"
+#include "../shelfui.c"
+#include "../shelf_editor.c"
+#include "../editui.c"
+#include "../fullscreen.c"
+#define le32 read_little32
+#include "../looks.c"
+#include "../recfile.c"
+#include "../studioarchive.c"
+#include "../mono.c"
+
+static int failed;
+#define CHECK(x) do{if(!(x)){failed=1;printf("%s:%d: %s\n",__FILE__,__LINE__,#x);}}while(0)
+
+struct omk_file { u8 data[40000]; u32 len, pos; };
+static const char *const names[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT"};
+enum { F_BANK, F_V2A, F_V2B, F_M2A, F_M2B, F_COUNT };
+static struct omk_file files[F_COUNT];
+static int busy, short_write, warnings;
+static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
+{
+    (void)m;
+    for(int i=0;i<F_COUNT;i++)if(!strcmp(names[i],name)){
+        omk_file *f=files+i;
+        if(*mode=='r' && !f->len)return NULL;
+        if(*mode=='w')f->len=0;
+        f->pos=0;return f;
+    }
+    return NULL;
+}
+static u32 read_file(omk_file *f,void *out,u32 n){
+    if(n>f->len-f->pos)n=f->len-f->pos;
+    memcpy(out,f->data+f->pos,n);f->pos+=n;return n;
+}
+static u32 write_file(omk_file *f,const void *in,u32 n){
+    if(n>sizeof(f->data)-f->pos)return 0;
+    if(short_write)n/=2;                    /* the card full, or power lost mid-write */
+    memcpy(f->data+f->pos,in,n);f->pos+=n;f->len=f->pos;return n;
+}
+static void close_file(omk_file *f){(void)f;}
+static int card(void){return busy;}
+static void logger(omk_mod *m,int level,const char *fmt,...){(void)m;(void)fmt;if(level==OMK_LOG_WARN)warnings++;}
+
+static struct studio_copy copy_named(const char *name,int seed)
+{
+    struct studio_copy c;
+    memset(&c,0,sizeof(c));
+    snprintf(c.look.name,sizeof(c.look.name),"%s",name);
+    for(int i=0;i<12;i++){c.look.sat[i]=(signed char)((seed+i)%11-5);c.look.hue[i]=c.values[EV_HUE+i]=(signed char)((seed*3+i)%15-7);}
+    c.look.wb_ab=(signed char)(seed%15-7);c.values[EV_SHARP]=c.look.sharpness=(signed char)(seed%5-2);
+    for(int i=0;i<12;i++)c.look.light[i]=c.values[EV_LIGHT+i]=0;
+    return c;
+}
+static struct studio_archive lib, back;
+static struct mono_archive mlib, mback;
+
+static void first_save(const omk_api *api,u32 bank)
+{
+    /* Nothing on the card: an empty library, writable. The first save is generation 1 (STUDY2B.DAT), the next 2 (A) */
+    CHECK(studio_read(api,NULL,bank,&lib)==1 && lib.generation==0 && lib.count==0 && lib.home==-1);
+    lib.copies[0]=copy_named("Portra 01",1);lib.copies[1]=copy_named("Portra 02",2);lib.count=2;
+    lib.fav[0]=1;lib.fav[LOOK_MAX+1]=1;lib.home=1;
+    CHECK(studio_write(api,NULL,&lib) && lib.generation==1 && files[F_V2B].len && !files[F_V2A].len);
+    CHECK(studio_write(api,NULL,&lib) && lib.generation==2 && files[F_V2A].len);
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2 && back.home==1 && back.crc==lib.crc);
+    CHECK(back.count==2 && back.fav[0] && back.fav[LOOK_MAX+1] && !back.fav[LOOK_MAX]);
+    CHECK(!memcmp(back.copies,lib.copies,2*sizeof(lib.copies[0])));
+    /* Another bank: the built-in favourites are cleared, the copies stay */
+    CHECK(studio_read(api,NULL,bank^1,&back)==1 && !back.fav[0] && back.fav[LOOK_MAX+1] && back.bank==(bank^1));
+    /* Mono: the same */
+    CHECK(mono_read(api,NULL,&mlib)==1 && mlib.count==0 && mlib.home==-1);
+    snprintf(mlib.copies[0].name,sizeof(mlib.copies[0].name),"Mono 01");mlib.copies[0].v[MC_FILTER]=4;
+    mlib.count=1;mlib.fav[MONO_PRESETS]=1;mlib.home=2;
+    CHECK(mono_write(api,NULL,&mlib) && mlib.generation==1 && files[F_M2B].len);
+    CHECK(mono_write(api,NULL,&mlib) && mlib.generation==2 && files[F_M2A].len);
+    CHECK(mono_read(api,NULL,&mback)==1 && mback.home==2 && mback.fav[MONO_PRESETS] && mback.copies[0].v[MC_FILTER]==4);
+}
+
+static void long_library(const omk_api *api,u32 bank)
+{
+    /* 300 copies round-trip, favourites on every seventh */
+    for(u32 i=0;i<300;i++){
+        char name[LOOK_NAME+1];snprintf(name,sizeof(name),"Study %02u",i+1);    /* automatic names count on past 99 */
+        lib.copies[i]=copy_named(name,(int)i);lib.fav[LOOK_MAX+i]=(u8)(i%7==0);
+    }
+    lib.count=300;
+    CHECK(studio_write(api,NULL,&lib) && lib.generation==3 && files[F_V2B].len==REC_SIZE(300,sizeof(struct studio_copy)));
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.count==300 && back.generation==3);
+    CHECK(!memcmp(back.copies,lib.copies,300*sizeof(lib.copies[0])) && !memcmp(back.fav,lib.fav,sizeof(lib.fav)));
+    CHECK(!strcmp(back.copies[299].look.name,"Study 300"));
+    for(u32 i=0;i<300;i++){
+        char name[LOOK_NAME+1];snprintf(name,sizeof(name),"Mono %02u",i+1);
+        memset(&mlib.copies[i],0,sizeof(mlib.copies[i]));
+        snprintf(mlib.copies[i].name,sizeof(mlib.copies[i].name),"%s",name);
+        mlib.copies[i].v[MC_GRAIN]=(signed char)(i%4);mlib.fav[MONO_PRESETS+i]=(u8)(i%5==0);
+    }
+    mlib.count=300;
+    {   /* the next automatic mono name past 99: Mono 99 and Mono 100 are taken, Mono 101 is free */
+        struct mono_ui ui;memset(&ui,0,sizeof(ui));
+        struct mono_archive *a=&mback;*a=mlib;a->count=100;
+        mono_edit_from(&ui,a,-1);CHECK(!strncmp(ui.name,"Mono 101    ",LOOK_NAME));
+    }
+    CHECK(mono_write(api,NULL,&mlib) && mono_read(api,NULL,&mback)==1 && mback.count==300);
+    CHECK(!memcmp(mback.copies,mlib.copies,300*sizeof(mlib.copies[0])) && !memcmp(mback.fav,mlib.fav,sizeof(mlib.fav)));
+}
+
+static void refusals(const omk_api *api,u32 bank)
+{
+    struct omk_file kept[F_COUNT];
+    memcpy(kept,files,sizeof(files));
+    /* The card full or power lost while writing generation 4: refused; generation 3 still reads */
+    lib.count=10;
+    short_write=1;CHECK(!studio_write(api,NULL,&lib));short_write=0;
+    CHECK(lib.generation==3 && studio_read(api,NULL,bank,&back)==1 && back.generation==3 && back.count==300);
+    memcpy(files,kept,sizeof(files));
+    /* A card busy, or one written elsewhere meanwhile (generation differs): nothing is written */
+    busy=1;CHECK(!studio_write(api,NULL,&lib));busy=0;
+    lib.generation=2;CHECK(!studio_write(api,NULL,&lib) && !memcmp(files,kept,sizeof(files)));lib.generation=3;
+    /* A record from a later version: longer payload (a field appended) reads; an unknown flag or kind does not */
+    struct rec_head h={7,bank,1,0,0,-1,REC_COLOUR};
+    u8 *b=files[F_V2B].data;u32 at=rec_open(b,&h),crc;
+    u8 longer[sizeof(struct studio_copy)+6];
+    struct studio_copy c=copy_named("Later",9);
+    memcpy(longer,&c,sizeof(c));memset(longer+sizeof(c),0x5a,6);
+    CHECK(rec_put(b,sizeof(files[0].data),&at,longer,sizeof(longer),REC_FAV,REC_COLOUR));
+    files[F_V2B].len=rec_close(b,at,&crc);
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==7 && back.count==1 && back.fav[LOOK_MAX]);
+    CHECK(!strcmp(back.copies[0].look.name,"Later"));
+    b[REC_HEAD+3]=0x80;rf_put32(b+files[F_V2B].len-4,looks_crc32(b,files[F_V2B].len-4));
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);  /* B unreadable: A (generation 2) */
+    /* Both slots unreadable: read only, an empty library shown, nothing written */
+    files[F_V2A].data[40]^=1;warnings=0;
+    CHECK(studio_read(api,NULL,bank,&back)==0 && back.count==0 && warnings==1);
+    memcpy(kept,files,sizeof(files));
+    CHECK(!studio_write(api,NULL,&back) && !memcmp(files,kept,sizeof(files)));
+}
+
+static void ceiling(const omk_api *api,u32 bank)
+{
+    /* More records than the module's ceiling: reported (read only), never read past the arrays */
+    memset(files,0,sizeof(files));
+    memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;
+    struct rec_head h={1,bank,STUDIO_COPIES+1,0,0,-1,REC_COLOUR};
+    u8 *b=files[F_V2B].data;u32 at=rec_open(b,&h),crc;
+    struct studio_copy c=copy_named("Many",3);
+    for(int i=0;i<STUDIO_COPIES+1 && rec_put(b,sizeof(files[0].data),&at,&c,sizeof(c),0,REC_COLOUR);i++);
+    files[F_V2B].len=rec_close(b,at,&crc);
+    warnings=0;
+    CHECK(studio_read(api,NULL,bank,&back)==0 && back.count==0 && warnings==1);
+}
+
+int main(void)
+{
+    omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,.file_close=close_file,
+                  .card_busy=card,.log=logger};
+    memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;   /* STUDIO.BIN: studio_write checks its CRC */
+    u32 bank=looks_crc32(files[F_BANK].data,4);
+    first_save(&fake,bank);
+    long_library(&fake,bank);
+    refusals(&fake,bank);
+    ceiling(&fake,bank);
+    if(failed)return 1;
+    puts("ok");
+    return 0;
+}

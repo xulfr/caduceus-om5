@@ -4,22 +4,18 @@
 static void lib_put(struct lib_list *l, int item)
 {
     if (l->n < LIB_ROWS)
-        l->row[l->n++] = (signed char)item;
+        l->row[l->n++] = (short)item;
 }
 
-static int starred(u32 stars, int i)
-{
-    return i < 32 && (stars >> i) & 1u;
-}
 
-void lib_build(struct lib_list *l, int colours, u32 colour_stars, int monos, u32 mono_stars)
+void lib_build(struct lib_list *l, int colours, const u8 *colour_fav, int monos, const u8 *mono_fav)
 {
     l->n = 0;
     for (int section = 0; section < 3; section++) {
         int start = l->n;
         for (int i = 0; i < colours + monos; i++) {
             int mono = i >= colours;
-            int fav = mono ? starred(mono_stars, i - colours) : starred(colour_stars, i);
+            int fav = mono ? mono_fav[i - colours] : colour_fav[i];
             if (section != (fav ? 0 : mono ? 2 : 1))
                 continue;
             if (l->n == start)

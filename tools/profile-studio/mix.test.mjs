@@ -50,7 +50,7 @@ test('a mix saves into the camera copy format and reads back exactly, its source
   const a=recipe('a',A),b=recipe('b',B),m=mixRecipes(a,b,30,{id:'recipe/m',name:'Mix 01'});
   const bank=cameraBank([recipe('Base',defaults(natural))]);   // a plain base bank
   const bytes=makeCameraCopies([m],bank);                 // A and B are not in the library: the mix stands alone
-  const [back]=recoverCopies([{name:'STUDYB.DAT',bytes}]).recipes;
+  const [back]=recoverCopies([{name:'STUDY2B.DAT',bytes}]).recipes;
   assert.equal(back.name,'Mix 01');
   assert.deepEqual(back.adjustments,{...m.adjustments});
   assert.deepEqual(mixAdjustments(A,B,30),m.adjustments);

@@ -109,9 +109,9 @@ static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
-/* What the queued archive write does. Delete moves later copies down one index: favourites (bits of `stars`) and each
+/* What the queued archive write does. Delete moves later copies down one index: favourites (`fav`) and each
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
-enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE };
+enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_HOME };
 static int archive_op, op_index;
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 /* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
@@ -342,10 +342,26 @@ static void resolve(int i,struct recipe *r);
 static void ws_texts(void);
 static void slots_fill(void);
 static void slots_open(void);
+/* Favourites: the archive keeps the bank's looks at 0..LOOK_MAX-1 and the copies from LOOK_MAX; the list counts the
+ * looks imported, then the copies */
+static u8 *colour_fav(struct studio_archive *a,int i)
+{
+    static u8 none;
+    none=0;
+    if(i>=0 && i<imported && i<LOOK_MAX)return &a->fav[i];
+    if(i>=imported && i-imported<STUDIO_COPIES)return &a->fav[LOOK_MAX+i-imported];
+    return &none;
+}
+static const u8 *colour_favs(void)
+{
+    static u8 f[LOOK_MAX+STUDIO_COPIES];
+    for(int i=0;i<nlooks;i++)f[i]=*colour_fav(&library,i);
+    return f;
+}
 /* The colour list from the library as it is; a recipe row follows view.cursor */
 static void lib_sync(void)
 {
-    lib_build(&lib,nlooks,library.stars,MONO_PRESETS+(int)mono_lib.count,mono_lib.stars);
+    lib_build(&lib,nlooks,colour_favs(),MONO_PRESETS+(int)mono_lib.count,mono_lib.fav);
     if(style.lib_item>=0 || lib_find(&lib,style.lib_item)<0)style.lib_item=view.cursor;
 }
 /* The dot and header follow the camera while the cursor moves between recipe kinds. */
@@ -378,7 +394,7 @@ static int shelf_draw(void)
         style.applied_gone=!active && gone_name[k][0];
         if(style.applied_gone)applied=gone_name[k];
         style.is_copy=view.cursor>=imported;
-        style.starred=(library.stars>>view.cursor)&1;
+        style.starred=*colour_fav(&library,view.cursor);
         style.draft_name=draft_name;
         style.no_dest=no_dest;
         lib_sync();
@@ -588,6 +604,24 @@ static int edit_keys(omk_ev_pm_key *d)
     return 1;
 }
 
+/* A home chosen in this visit and not yet on the card: written on its own once the visit is over and no other write is
+ * under way (a write during the visit would refuse the photographer's own save). Otherwise it goes with the next write */
+static void persist_library(void *arg);
+static void mono_persist(void *arg);
+static void homes_persist(void)
+{
+    if(archive_writable && !archive_job && studio_on && library.home!=(signed char)style.home[0]){
+        pending_library=library;pending_library.home=(signed char)style.home[0];
+        archive_op=OP_HOME;op_index=-1;job_visit=0;archive_job=1;
+        if(api->defer(self,persist_library,0))archive_job=0;
+        return;                             /* one job at a time: the other kind at the next visit's end */
+    }
+    if(mono_writable && !mono_job && mono_lib.home!=(signed char)style.home[1]){
+        mono_pending=mono_lib;mono_pending.home=(signed char)style.home[1];
+        mono_job_ui=mono;mono_job_ui.op=MO_HOME;mono_job_visit=0;mono_saved_slot=-1;mono_job=1;
+        if(api->defer(self,mono_persist,0))mono_job=0;
+    }
+}
 /* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
 static void shelf_over(u32 gen, u32 reason, void *ctx)
 {
@@ -604,6 +638,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         ed.open = 0;
         tail = 0;
         mono_visit = 0;
+        homes_persist();
         from_scp = 0;
         no_dest = 0;
     }
@@ -620,7 +655,7 @@ static void mono_sync(void)
 /* The mono list; a recipe row follows mono.cursor */
 static void mono_lib_sync(void)
 {
-    lib_build(&lib,nlooks,library.stars,mono.count,mono_lib.stars);
+    lib_build(&lib,nlooks,colour_favs(),mono.count,mono_lib.fav);
     if (mono_item >= 0 || lib_find(&lib, mono_item) < 0)
         mono_item = mono.cursor;
 }
@@ -648,7 +683,7 @@ static int mono_draw(void)
         ms.sheet=SH_MORE;ms.sheet_title=mono_names[mono.cursor];
         ms.sheet_n=mono_manage_rows(&mono,rows);ms.sheet_row=mono.choice;
         for(int i=0;i<ms.sheet_n;i++)ms.sheet_rows[i]=action[rows[i]];
-        if((mono_lib.stars>>mono.cursor)&1)ms.sheet_rows[0]=SR_UNFAV;
+        if(mono.cursor>=0&&mono.cursor<MONO_MAX&&mono_lib.fav[mono.cursor])ms.sheet_rows[0]=SR_UNFAV;
     }else if(mono.page==MP_CONFIRM){
         ms.sheet=SH_DELETE;ms.sheet_title="Delete this saved copy?";
         ms.sheet_body=mono.message?mono.message:"A profile using it keeps its settings.";
@@ -656,7 +691,7 @@ static int mono_draw(void)
     }
     ms.editing = -1;
     ms.is_copy = mono.cursor >= MONO_PRESETS;
-    ms.starred = (mono_lib.stars >> mono.cursor) & 1;
+    ms.starred = mono.cursor >= 0 && mono.cursor < MONO_MAX && mono_lib.fav[mono.cursor];
     ms.applied_gone = !mono_applied[k] && mono_gone[k][0];
     mono_lib_sync();
     ms.lib = &lib;
@@ -747,6 +782,7 @@ static void mono_end(void)
     visit = 0;
     mono_visit = 0;
     from_scp = 0;
+    homes_persist();
 }
 /* Monochrome Profile k's library in a new visit (INFO on its strip, or the control panel's cell): 1 - open and drawn */
 static int mono_visit_open(u32 k,int nodest)
@@ -809,6 +845,7 @@ static int mono_queue_save(void)
 {
     if(!mono_writable){mono.message="Library read only";return 0;}
     if(!mono_prepare(&mono,&mono_lib,&mono_pending))return 0;
+    mono_pending.home=(signed char)style.home[1];
     mono_job_ui=mono;mono_job_visit=visit;mono_job=1;
     if(api->defer(self,mono_persist,0)){
         mono_job=0;mono.message="Busy - try again";return 0;
@@ -1005,7 +1042,7 @@ static void collect_job(void)
         ws_keep=2;                          /* Applied, not saved: the draft waits for the next visit */
     copy_applied=-1;
     if(visit && visit==job_visit){
-        static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated"};
+        static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated","Home saved"};
         style.message=state==2?done[archive_op]:"Card write failed";
     }
     archive_job=0;
@@ -1028,8 +1065,9 @@ static void queue_library(int op)
     if(!archive_writable){style.message="Library read only";return;}
     if(archive_job){style.message="Saving to card";return;}
     pending_library=library;
+    pending_library.home=(signed char)style.home[0];   /* the home travels with every write (archive v2 header) */
     if(op==OP_COPY){
-        if(library.count>=STUDIO_COPIES){style.message="Copy library full";return;}
+        if(library.count>=STUDIO_COPIES){style.message="Not saved: too many recipes";return;}
         struct studio_copy *c=&pending_library.copies[pending_library.count];
         c->look=style.draft;
         if(!take_name(c->look.name,-1))return;
@@ -1065,9 +1103,9 @@ static void queue_library(int op)
             look_t *z=&pending_library.copies[pending_library.count].look;
             for(u32 j=0;j<sizeof(*z);j++)((u8 *)z)[j]=0;
         }
-        u32 below=library.stars&((1u<<at)-1u), above=library.stars>>(at+1);
-        pending_library.stars=below|(above<<at);
-    }else pending_library.stars^=1u<<at;
+        for(int j=LOOK_MAX+c0;j+1<LOOK_MAX+STUDIO_COPIES;j++)pending_library.fav[j]=library.fav[j+1];
+        pending_library.fav[LOOK_MAX+STUDIO_COPIES-1]=0;
+    }else *colour_fav(&pending_library,at)^=1;
     archive_op=op;op_index=at;job_visit=visit;archive_job=1;
     if(api->defer(self,persist_library,0)){archive_job=0;style.message="Busy - try again";}
     else style.message="Saving to card";
@@ -1112,7 +1150,8 @@ static void put_text(char *t,u32 cap,u32 *n,const char *s)
 }
 static int copy_room(void)
 {
-    if(!archive_writable||library.count>=STUDIO_COPIES){style.message="Copy library unavailable";return 0;}
+    if(!archive_writable){style.message="Library read only";return 0;}
+    if(library.count>=STUDIO_COPIES){style.message="Not saved: too many recipes";return 0;}
     return 1;
 }
 /* The Colour Profile's settings as they are now (Base: Start from Colour n now): its camera cells (saturations,
@@ -1300,7 +1339,7 @@ static void sheet_open(int kind)
     style.sheet=kind;style.sheet_row=0;style.sheet_body=0;style.message=0;
     if(kind==SH_MORE){
         int copy=view.cursor>=imported;
-        style.sheet_rows[n++]=(library.stars>>view.cursor)&1?SR_UNFAV:SR_FAV;
+        style.sheet_rows[n++]=*colour_fav(&library,view.cursor)?SR_UNFAV:SR_FAV;
         if(archive_writable)style.sheet_rows[n++]=SR_DUP;
         if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
         style.sheet_rows[n++]=SR_SLOTS;
@@ -1740,6 +1779,7 @@ static int shelf_keys(omk_ev_pm_key *d)
         shelf_applied(&view);
         api->visit_end(self, visit);
         visit = 0;
+        homes_persist();
         if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
             from_scp = 0;
             no_dest = 0;
@@ -1754,6 +1794,7 @@ static int shelf_keys(omk_ev_pm_key *d)
         visit = 0;
         from_scp = 0;
         no_dest = 0;
+        homes_persist();
         break;
     case OMK_KEY_OK_UP:
     case OMK_KEY_MENU_UP:
@@ -1844,7 +1885,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
 /* LOOKS.BIN from the module folder, and the looks the profiles held */
 static void load_looks(void)
 {
-    style.home[0]=style.home[1]=-1;          /* asked once, the first time it is needed (in RAM until archive v2) */
+    style.home[0]=style.home[1]=-1;          /* asked once, the first time it is needed; then read from the archives */
     omk_file *f;
     u8 *buf;
     u32 len, k;
@@ -1878,6 +1919,8 @@ static void load_looks(void)
     if(studio_on){
         archive_writable=studio_read(api,self,bank_id,&library);sync_copies();
         mono_writable=mono_read(api,self,&mono_lib);mono_sync();
+        style.home[0]=library.home>=0 && library.home<PROFILES?library.home:-1;    /* archive v2: kept across power-off */
+        style.home[1]=mono_lib.home>=0 && mono_lib.home<PROFILES?mono_lib.home:-1;
     }
     store = studio_on ? 0 : api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
     for (k = 0; k < PROFILES && store; k++) {

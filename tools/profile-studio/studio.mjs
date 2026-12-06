@@ -1,5 +1,5 @@
 import {Library,catalog,natural,monochrome,available,defaults,parseImport} from './model.mjs';
-import {archiveSize,recoverCopies,makeCameraCopies,monoSize,recoverMonoCopies,makeMonoCopies} from './camera-copies.mjs';
+import {archiveMax,recoverCopies,makeCameraCopies,recoverMonoCopies,makeMonoCopies} from './camera-copies.mjs';
 import {renderFinish} from './finish.mjs';
 import {cameraBank} from './camera-bank.mjs';
 const el=id=>document.getElementById(id);
@@ -180,25 +180,25 @@ el('base-bank').onchange=async e=>{
     const bank=new Uint8Array(await file.arrayBuffer());if(token!==epoch)return;
     const colour=lib.data.recipes.filter(r=>r.base===natural),skipped=lib.data.recipes.length-colour.length;
     const archive=makeCameraCopies(colour,bank);
-    download(new Blob([archive],{type:'application/octet-stream'}),'STUDYB.DAT');
-    tell('New library downloaded. Use beside that STUDIO.BIN in a folder with no existing STUDYA.DAT or STUDYB.DAT.'+
+    download(new Blob([archive],{type:'application/octet-stream'}),'STUDY2B.DAT');
+    tell('New library downloaded. Use beside that STUDIO.BIN in a folder with no existing STUDY2A.DAT or STUDY2B.DAT.'+
       (skipped?' '+skipped+' recipe(s) on other bases were left out; monochrome ones go in the mono library.':''));
   }catch(err){if(token===epoch)tell(err.message)}
 };
 el('mono-seed').onclick=()=>safe(()=>{
   const mono=lib.data.recipes.filter(r=>r.base===monochrome);
-  download(new Blob([makeMonoCopies(mono)],{type:'application/octet-stream'}),'MONOB.DAT');
-  tell('Mono library downloaded. Put MONOB.DAT in OMKIT/CADCOLOR on a card with no existing MONOA.DAT or MONOB.DAT.');
+  download(new Blob([makeMonoCopies(mono)],{type:'application/octet-stream'}),'MONO2B.DAT');
+  tell('Mono library downloaded. Put MONO2B.DAT in OMKIT/CADCOLOR on a card with no existing MONO2A.DAT or MONO2B.DAT.');
 });
 el('recover').onclick=()=>el('archives').click();
 el('archives').onchange=async e=>{
   const files=[...e.target.files],token=epoch;e.target.value='';
   if(!files.length)return;
   try{
-    if(files.length>2)throw Error('Choose at most two archive slots.');
-    const mono=files.every(f=>/^mono[ab]\.dat$/i.test(f.name)),size=mono?monoSize:archiveSize;
+    if(files.length>2)throw Error('Choose at most two archive slots (A and B of one kind).');
+    const mono=files.every(f=>/^mono2[ab]\.dat$/i.test(f.name));
     const slots=await Promise.all(files.map(async f=>({name:f.name,
-      bytes:f.size===size?new Uint8Array(await f.arrayBuffer()):new Uint8Array()})));
+      bytes:f.size<=archiveMax?new Uint8Array(await f.arrayBuffer()):new Uint8Array()})));
     const {recipes,generation,warnings}=(mono?recoverMonoCopies:recoverCopies)(slots);
     if(token!==epoch)return;
     const fresh=recipes.filter(r=>!lib.lookup(r.id));

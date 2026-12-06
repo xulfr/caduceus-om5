@@ -8,7 +8,7 @@ ROADMAP.md (the one roadmap since 2026-12-06) and
 research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
 tools/profile-studio/design/ (the agreed design; MIGRATION.md steps 1-4
 are the camera trial baseline). Then continue the roadmap in order: stabilise (camera results
-for 0016/0017/0018, the early Picture Mode case), redesign step 9 (archive v2), recipes
+for 0016/0017/0018, the early Picture Mode case), redesign step 9b (saved blends), recipes
 as ingredients, colour and tone controls. Card-only, no loader changes, no force-push, no PR. Emulator
 regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
@@ -31,12 +31,15 @@ their links.
   pushed (`5eb00b4`, `616b383`, `781c034`, `a63d931`). Card `caduceus-studio-redesign-4.zip` `19222f9f…6ffc`, CADCOLOR.OMM
   `08a9e3da…45c6` (71,796 bytes), core unchanged; [trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
   - Step 5 landed in `79b9688`. Step 6 now has a shared library and separate homes for colour and monochrome.
-    A cross-kind OK switches mode and writes the selected recipe. Both kinds offer Profile slots. Homes last until
-    power-off pending archive v2. Host tests cover cancellation, refusal and reuse. Run the new
-    `studio-scp-mono-home` emulator case and check FW-5 on the owner's camera before treating it as validated there.
+    A cross-kind OK switches mode and writes the selected recipe. Both kinds offer Profile slots.
   - Step 7 (Codex): the mono five-tool workspace, edit in place, Save and apply with draft recovery. Step 8: Detail
-    rows from the effects table. Step 9 (archive v2) is next.
-  - Card `caduceus-studio-redesign-8.zip` `59609293…af7c` (CORE.BIN `28982e21…4e97`, CADCOLOR.OMM `e59fb9cb…61fa`).
+    rows from the effects table. The owner camera-tested steps 6–8 (Codex's work).
+  - Step 9a: the recipe archive (`recfile.h`), `STUDY2A/B.DAT` and `MONO2A/B.DAT`: 100 recipes per kind, a favourite
+    flag per record, homes kept across power-off. No v1 migration (owner: nobody holds v1 libraries; old files are
+    neither read nor removed). Host (`test_archive.c`, `test_studioflow.c`, JS) and OM-Emu; camera pending. CADCOLOR
+    bss 52,648 bytes (was 12,956): two copies of each library (live and pending) and one shared 10 KB file buffer.
+  - Card `caduceus-studio-redesign-9.zip` `c4139bb5…fdc0` (CORE.BIN `28982e21…4e97` as redesign-8, CADCOLOR.OMM
+    `9b8fa1dc…169a`). Previous: `caduceus-studio-redesign-8.zip` `59609293…af7c`. Step 9b (saved blends) is next.
   - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
     panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
     section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool

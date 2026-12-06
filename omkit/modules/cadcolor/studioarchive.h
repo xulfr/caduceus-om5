@@ -3,15 +3,23 @@
 #include "editui.h"
 #include "looks.h"
 #include "omk_api.h"
-#define STUDIO_COPIES 8
+/* The module's RAM ceiling for colour recipes (archive v2 has no count of its own): "Not saved: too many recipes" */
+#ifndef STUDIO_COPIES
+#define STUDIO_COPIES 100
+#endif
 struct studio_copy { look_t look; signed char values[EV_COUNT]; };
+/* The library as the module holds it, from STUDY2A/B.DAT (recfile.h). fav: the bank's looks (0..LOOK_MAX-1), then the
+ * copies (LOOK_MAX + i). crc: the file's */
 struct studio_archive {
-    u32 version, generation, bank, stars, count;
+    u32 generation, bank, count;
+    signed char home;                       /* the home Colour Profile 0..2, -1 none */
+    u8 fav[LOOK_MAX + STUDIO_COPIES];
     struct studio_copy copies[STUDIO_COPIES];
     u32 crc;
 };
-/* Read the newest verified generation for this imported bank. Missing pair = empty.
- * Existing but unrecognised pair = read only, so the photographer can recover it. */
+/* The newest verified generation for this bank. 1 - writable (also: nothing on the card yet); 0 - a pair that exists but
+ * is unreadable, left as it is (read only) */
 int studio_read(const omk_api *,omk_mod *,u32 bank,struct studio_archive *);
+/* next carries the generation and CRC read from the card; writes generation + 1. 1 - written, verified */
 int studio_write(const omk_api *,omk_mod *,struct studio_archive *);
 #endif

@@ -45,12 +45,13 @@ controls take several presses to reach; and every screen carries a block of key 
 | Design spike: a library and a recipe workspace, lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 ([spec](tools/profile-studio/design/STUDIO-UX-SPEC.md), [mockups](tools/profile-studio/design/mockups.html), [migration](tools/profile-studio/design/MIGRATION.md)) | agreed (owner, 2026-12-06) |
 | Redesign steps 1–4 ([migration](tools/profile-studio/design/MIGRATION.md)): tokens and primitives; the library list with sections and a summary; the workspace (seven tools, editable); the draft with one-OK Save and apply, sheets (More, Keep these changes?, Delete?), Applied-not-saved and kept drafts | host (frames, flow tests); trial card `19222f9f…6ffc` ([trial](tools/profile-studio/FULLSCREEN-TRIAL.md)); camera pending |
 | Step 5: merged tools' range tests and `mix_vectors` checks | host (79b9688) |
-| Step 6: home profiles for both kinds, shared recipe list, cross-kind apply, Profile slots from either kind | host; emulator and owner camera pass pending |
-| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail), edit in place, Save and apply with draft recovery | host (Codex, 40805d1..aee3806) |
-| Step 8: effect rows from a capability table (2aea998); resume of tool and control with a kept draft | host |
+| Step 6: home profiles for both kinds, shared recipe list, cross-kind apply, Profile slots from either kind | camera (owner) |
+| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail), edit in place, Save and apply with draft recovery | camera (owner; Codex, 40805d1..aee3806) |
+| Step 8: effect rows from a capability table (2aea998); resume of tool and control with a kept draft | camera (owner) |
 | Owner, redesign card photo: adjusting folds the tool list away and the tool's picture (colour wheel, WB grid, tone curve; mono tone curve) comes in at 340 px with its controls beside it; navigating shows the list and the values only | host (frames `ws-*-adjust`, `mono-tone-adjust`) |
 | Owner, redesign card photo: the camera's "Color · Vivid" dial hints over every Studio page; patch 0018 hides them while Studio's drawing is up | host, OM-Emu (no crash); camera pending |
-| Step 9: archive v2 (`RECIPES_MAX`), v1 → v2 migration keeping the last good v1 generation, `camera-copies.mjs` | planned |
+| Step 9a: the recipe archive (`recfile.h`): records with a favourite flag, 100 per kind, homes kept across power-off, `STUDY2A/B.DAT` and `MONO2A/B.DAT`, `camera-copies.mjs`; no v1 migration (owner: nobody holds v1 libraries) | host, OM-Emu; camera pending |
+| Step 9b: a recipe saved from Blend reopens as the blend (base, B, amount, adjustments in the record) | next |
 | FW-8: no screen timeout while Studio is up | later (core) |
 
 ## 3. Recipes as ingredients

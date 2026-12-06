@@ -1,8 +1,8 @@
 #include "studioarchive.h"
+#include "recfile.h"
 
-static struct studio_archive scratch;
+static const char *const paths[]={"STUDY2A.DAT","STUDY2B.DAT"};
 static u8 bank_buf[LOOK_FILE_MAX+1];
-static const char *const paths[]={"STUDYA.DAT","STUDYB.DAT"};
 
 static int bounded(int value,int limit){return value>=-limit && value<=limit;}
 static int valid_copy(const struct studio_copy *c)
@@ -17,50 +17,83 @@ static int valid_copy(const struct studio_copy *c)
         && bounded(l->contrast,2) && bounded(l->sharpness,2) && bounded(l->shading,5)
         && bounded(l->shadows,7) && bounded(l->midtones,7) && bounded(l->highlights,7);
 }
-static u32 checksum(const struct studio_archive *a)
+static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)a)[i]=0;a->home=-1;}
+
+/* One slot: 0 missing, -1 unreadable, 1 valid (decoded into out when out is given; its generation and CRC always into
+ * *gen, *crc) */
+static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archive *out,u32 *gen,u32 *crc)
 {
-    return looks_crc32((const u8 *)a,sizeof(*a)-sizeof(a->crc));
-}
-static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archive *a)
-{
-    omk_file *f=api->file_open(m,paths[slot],"r");
-    if(!f)return 0;
-    u8 extra;
-    u32 size=api->file_read(f,a,sizeof(*a)), tail=api->file_read(f,&extra,1);
-    api->file_close(f);
-    if(size!=sizeof(*a) || tail || a->version!=1 || !a->generation ||
-       (int)(a->generation&1)!=slot || a->count>STUDIO_COPIES || a->crc!=checksum(a))return -1;
-    for(u32 i=0;i<a->count;i++)if(!valid_copy(&a->copies[i]))return -1;
+    struct rec_head h;
+    struct studio_copy c;
+    int n=rec_load(api,m,paths[slot],rec_buf,REC_BUF);
+    if(n<=0)return n;
+    if(!rec_head_read(rec_buf,(u32)n,slot,&h) || h.kind!=REC_COLOUR || h.count>STUDIO_COPIES || (h.builtin_favs>>LOOK_MAX))
+        return -1;
+    if(out){clear(out);out->generation=h.generation;out->bank=h.bank;out->count=h.count;out->home=h.home;}
+    u32 at=REC_HEAD,length,flags;
+    const u8 *p;
+    for(u32 i=0;i<h.count;i++){
+        if(!rec_next(rec_buf,&h,&at,&p,&length,&flags) || length<sizeof(c) || (flags&~REC_FAV))return -1;
+        for(u32 j=0;j<sizeof(c);j++)((u8 *)&c)[j]=p[j];
+        if(!valid_copy(&c))return -1;
+        if(out){out->copies[i]=c;out->fav[LOOK_MAX+i]=(u8)(flags&REC_FAV);}
+    }
+    if(at!=h.length-4)return -1;
+    *gen=h.generation;*crc=looks_crc32(rec_buf,h.length-4);
+    if(out){
+        out->crc=*crc;
+        for(u32 i=0;i<LOOK_MAX;i++)out->fav[i]=(u8)((h.builtin_favs>>i)&1);
+    }
     return 1;
+}
+/* The newest valid slot: -1 none valid but a file there, 0 nothing, else 1 + slot */
+static int newest(const omk_api *api,omk_mod *m,u32 *gen,u32 *crc)
+{
+    u32 g[2]={0,0},c[2]={0,0};
+    int r[2];
+    for(int s=0;s<2;s++)r[s]=read_slot(api,m,s,0,&g[s],&c[s]);
+    int best=r[1]==1 && (r[0]!=1 || g[1]>g[0])?1:r[0]==1?0:-1;
+    if(best<0)return r[0]||r[1]?-1:0;
+    *gen=g[best];*crc=c[best];
+    return 1+best;
 }
 int studio_read(const omk_api *api,omk_mod *m,u32 bank,struct studio_archive *out)
 {
-    int first=read_slot(api,m,0,out),second=read_slot(api,m,1,&scratch);
-    if(second==1 && (first!=1 || scratch.generation>out->generation))*out=scratch;
-    if(first==1 || second==1){
-        if(out->bank!=bank){out->bank=bank;out->stars=0;}
+    u32 gen,crc;
+    int at=newest(api,m,&gen,&crc);
+    if(at>0){
+        read_slot(api,m,at-1,out,&gen,&crc);
+        if(out->bank!=bank){out->bank=bank;for(u32 i=0;i<LOOK_MAX;i++)out->fav[i]=0;}
         return 1;
     }
-    for(u32 i=0;i<sizeof(*out);i++)((u8 *)out)[i]=0;
-    out->version=1;out->bank=bank;
-    return !first && !second;
+    clear(out);out->bank=bank;
+    if(at<0){
+        if(api->log)api->log(m,OMK_LOG_WARN,"studio: STUDY2A/B.DAT unreadable: kept as they are, library read only");
+        return 0;
+    }
+    return 1;
 }
 int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
 {
-    static struct studio_archive disk;
+    u32 gen,crc;
     if(api->card_busy()!=0 || next->generation==0xffffffffu)return 0;
-    /* Read back the mounted bank and generation before touching either slot. */
+    /* Read back the mounted bank and the card's newest generation before touching either slot */
     omk_file *f=api->file_open(m,"STUDIO.BIN","r");
     if(!f)return 0;
     u32 n=api->file_read(f,bank_buf,sizeof(bank_buf));api->file_close(f);
-    if(looks_crc32(bank_buf,n)!=next->bank || !studio_read(api,m,next->bank,&disk) ||
-       disk.generation!=next->generation || disk.crc!=next->crc)return 0;
-    next->generation++;
-    next->crc=checksum(next);
-    int slot=(int)(next->generation&1);
-    f=api->file_open(m,paths[slot],"w");
-    if(!f)return 0;
-    n=api->file_write(f,next,sizeof(*next));api->file_close(f);
-    return n==sizeof(*next) && read_slot(api,m,slot,&disk)==1 &&
-           disk.generation==next->generation && disk.crc==next->crc;
+    if(looks_crc32(bank_buf,n)!=next->bank)return 0;
+    int at=newest(api,m,&gen,&crc);
+    if(at<0)return 0;
+    if(!at)gen=crc=0;
+    if(gen!=next->generation || crc!=next->crc || next->count>STUDIO_COPIES)return 0;
+    struct rec_head h={next->generation+1,next->bank,next->count,0,0,next->home,REC_COLOUR};
+    for(u32 i=0;i<LOOK_MAX;i++)h.builtin_favs|=(u32)(next->fav[i]&1)<<i;
+    u32 end=rec_open(rec_buf,&h);
+    for(u32 i=0;i<next->count;i++)
+        if(!rec_put(rec_buf,REC_BUF,&end,&next->copies[i],sizeof(next->copies[i]),next->fav[LOOK_MAX+i]?REC_FAV:0,
+                    REC_COLOUR))return 0;
+    u32 size=rec_close(rec_buf,end,&crc);
+    if(!rec_store(api,m,paths[h.generation&1],rec_buf,size))return 0;
+    next->generation=h.generation;next->crc=crc;
+    return 1;
 }
