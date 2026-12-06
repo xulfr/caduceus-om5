@@ -80,7 +80,8 @@ static int draw(omk_mod *m,u32 g,const void *data,u32 n){
     if(draw_fail)return -1;
     (void)m;CHECK(g==generation && !cani(data,n) && rd16((const u8 *)data+4)==720);
     if(n>max_bytes)max_bytes=n;
-    u32 records=rd16((const u8 *)data+8);
+    u32 records=rd16((const u8 *)data+8);  /* the CANI header's record count: Studio's budget is 480 of core's 512 */
+    CHECK(records<=480);
     if(records>max_records)max_records=records;
     return 0;
 }

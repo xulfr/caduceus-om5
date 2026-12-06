@@ -8,13 +8,16 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("frames", type=Path)
 parser.add_argument("output", type=Path)
 args = parser.parse_args()
-screens = {"library": "Profile library", "hue": "Sector hue", "tone": "Tone curve", "name": "Save new recipe",
-           "manage": "Manage copy", "delete": "Delete copy", "rename": "Rename copy",
-           "library-deleted": "Applied copy deleted", "mono-library": "Mono library",
-           "mono-editor": "Mono editor", "mono-manage": "Mono manage"}
+# Titles for the frames test_studioflow names; any other captured frame is listed under its file name
+titles = {"library": "Library", "hue": "Sector hue", "tone": "Tone curve", "name": "Save new recipe",
+          "manage": "Manage copy", "delete": "Delete copy", "rename": "Rename copy",
+          "library-deleted": "Applied copy deleted", "mono-library": "Mono library",
+          "mono-editor": "Mono editor", "mono-manage": "Mono manage"}
 replay = (Path(__file__).resolve().parents[1] / "shelf/editor-canvas.js").read_text()
-frames = {title: b64encode((args.frames / (key + ".bin")).read_bytes()).decode()
-          for key, title in screens.items()}
+frames = {titles.get(f.stem, f.stem): b64encode(f.read_bytes()).decode()
+          for f in sorted(args.frames.glob("*.bin"))}
+if not frames:
+    raise SystemExit(f"no frames in {args.frames}: run test_studioflow with STUDIO_FRAME_DIR set")
 args.output.write_text("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Caduceus camera frames</title>
 <style>*{box-sizing:border-box}body{background:#101410;color:#f3eddb;font:1rem system-ui;max-width:770px;margin:auto;padding:22px}
