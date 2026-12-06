@@ -1386,17 +1386,22 @@ static int studio_edit_key(omk_ev_pm_key *d)
         if(style.page==ST_NAME)style.page=style.name_back==ST_WORKSPACE?ST_WORKSPACE:ST_LIBRARY;
         else style.page=ST_LIBRARY;
         if(style.page!=ST_NAME)style.renaming=0;
-    }else if(style.page==ST_SLOTS){         /* Colour Profiles only until the library holds both kinds (step 7) */
-        static char said[]="Colour Profile 1 is home";
+    }else if(style.page==ST_SLOTS){
+        static const char *const confirmation[SLOTS]={
+            "Colour Profile 1 is home","Colour Profile 2 is home","Colour Profile 3 is home",
+            "Monochrome Profile 1 is home","Monochrome Profile 2 is home","Monochrome Profile 3 is home"
+        };
         if(key==OMK_KEY_OTHER)return 0;
         if(key==OMK_KEY_OK){
             tail=OMK_KEY_OK;
-            if(style.home[0]!=style.slot_row)
-                api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d is home",style.slot_row+1);
-            style.home[0]=style.slot_row;said[15]=(char)('1'+style.slot_row);style.message=said;
+            int kind=style.slot_row/PROFILES,slot=style.slot_row%PROFILES;
+            style.message=confirmation[style.slot_row];
+            if(style.home[kind]!=slot)
+                api->log(self,OMK_LOG_INFO,"studio: %s",style.message);
+            style.home[kind]=slot;
         }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
-            int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%PROFILES;
-            style.slot_row=(style.slot_row+PROFILES+delta)%PROFILES;style.message=0;
+            int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%SLOTS;
+            style.slot_row=(style.slot_row+SLOTS+delta)%SLOTS;style.message=0;
         }else return 1;
     }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
         queue_library(style.renaming?OP_RENAME:OP_COPY);

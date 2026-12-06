@@ -468,12 +468,12 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
     st_section(d,44,250,"MONOCHROME PROFILES");
     for(int i=0;i<SLOTS;i++){
         int y=i<3?86+38*i:258+38*(i-3),home=s->home[i/3]==i%3,sel=i==s->slot_row;
-        st_row(d,28,y,664,(sel?ROW_SELECTED|ROW_FOCUS:0)|(i>=3?ROW_OFF:0),names[i],s->slot_text[i]);
+        st_row(d,28,y,664,sel?ROW_SELECTED|ROW_FOCUS:0,names[i],s->slot_text[i]);
         if(home)label(d,250,y+25,10,60,T_GOLD,"HOME");
         if(i==s->slot_in_use)st_dot(d,236,y+20,4,T_GOLD);
     }
     label(d,28,420,13,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
-          "OK makes a Colour Profile home: recipes go there from Natural and other modes.");
+          "OK sets the home profile for the selected kind.");
     HINTS2(d,{"OK","Make home"},{K_UD,"Choose"},{"MENU","Back"});
 }
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)

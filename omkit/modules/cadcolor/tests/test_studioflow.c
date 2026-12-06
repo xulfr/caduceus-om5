@@ -577,9 +577,14 @@ static void entry_flow(void){
     CHECK(style.page==ST_SLOTS && style.slot_row==2 && style.slot_in_use==2);
     CHECK(!strcmp(style.slot_text[2],shelf_names[nlooks-1]) && !strcmp(style.slot_text[4],"Mono 01"));   /* deleted, its settings kept */
     snapshot("slots");
-    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);CHECK(style.slot_row==2);   /* colour rows only, wrapping */
+    press(OMK_KEY_DIAL_FRONT,-3);CHECK(style.slot_row==5);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.home[0]==2 && style.home[1]==2 && !strcmp(style.message,"Monochrome Profile 3 is home"));
+    snapshot("slots-mono-home");
+    press(OMK_KEY_DOWN,0);CHECK(style.slot_row==0);
+    press(OMK_KEY_DIAL_REAR,2);CHECK(style.slot_row==2);
     press(OMK_KEY_UP,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.home[0]==1 && !strcmp(style.message,"Colour Profile 2 is home") && style.page==ST_SLOTS);
+    CHECK(style.home[0]==1 && style.home[1]==2 && !strcmp(style.message,"Colour Profile 2 is home") && style.page==ST_SLOTS);
     press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(!visit && writes==w+4 && selects==3);
