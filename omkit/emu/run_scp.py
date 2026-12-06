@@ -44,6 +44,13 @@ CASES = {
                         ' ok wait:2500 wait:964 s1 ok ok wait:965 menu wait:966',
                         [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
                         ('profiles: CADCOLOR chose the picture mode: colour 2', 'pm: entry 2 from the control panel')),
+    # Fresh studio card: four colour recipes, then monochrome Neutral and Red Filter.
+    # Start on Natural, choose Red Filter, accept the suggested mono home and check its native cells.
+    'studio-scp-mono-home': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:981' +
+                             ' down wait:400' * 5 + ' ok wait:982 ok wait:2500 wait:983',
+                             [(OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None)],
+                             ('profiles: CADCOLOR chose the picture mode: monochrome 2',
+                              'monochrome profile 2: Red Filter')),
     # Colour Profile 1: Stock modes, along the strip onto it, the camera's OK (to shooting); the panel's cell again opens
     # its library; a step and OK apply the look and go back to shooting; the cell once more opens it again; a half-press
     # leaves (core ends the visit)
@@ -94,7 +101,8 @@ CASES = {
                        ('pm: entry 1 from the control panel (item 111',)),
 }
 # Cells at the end: Color Profile 1 holds the look applied (films-test look 2, Velvia 50: as omkit-cadcolor-shelf)
-CELLS_AT_END = {'studio-scp-cp1': 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4'}
+CELLS_AT_END = {'studio-scp-mono-home': 'CELLS 1008=3 1013=2 995=1',
+                'studio-scp-cp1': 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4'}
 NO_LOG = {'studio-scp-off': ('control panel entry: colour',)}
 
 
@@ -140,7 +148,7 @@ def main():
                '--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0',
                f'--peek=0x{edp:x}:120', f'--peek=0x{KT:x}:180', '--peek=' + PANEL + ':252']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
-                 OMK_START='1', OMK_READ_CELLS=CELLS)
+                 OMK_START='1', OMK_READ_CELLS='1008,1013,995' if name == 'studio-scp-mono-home' else CELLS)
         run = subprocess.run(cmd, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=2400)
         log = run.stdout.decode('utf-8', errors='replace')
         out.mkdir(parents=True, exist_ok=True)

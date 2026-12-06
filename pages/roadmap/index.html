@@ -44,6 +44,9 @@ keep their files for their research links, each marked as superseded by this pag
 <li>library actions: edit in place, edit as copy, mix, new, capture, rename, delete;</li>
 <li>the midtone tint;</li>
 <li>monochrome recipes.</li>
+<li><strong>Studio redesign, steps 1–4 (host only):</strong> library list, workspace, one-OK Save and apply, sheets. Trial card
+  <code>caduceus-studio-redesign-4.zip</code> (<code>19222f9f…6ffc</code>), the same core as the 0017 fix card, so it also carries the
+  0016/0017 re-test.</li>
 </ul>
 </section>
 <section class="card">
@@ -88,12 +91,36 @@ controls take several presses to reach; and every screen carries a block of key 
 </thead>
 <tbody>
 <tr>
-<td>Design spike: tabs (Looks, Edit, Profiles), lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/STUDIO-UX-SPEC.md">spec</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/mockups.html">mockups</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/MIGRATION.md">migration</a>)</td>
-<td>delivered 2026-12-06; owner review and open questions next</td>
+<td>Design spike: a library and a recipe workspace, lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/STUDIO-UX-SPEC.md">spec</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/mockups.html">mockups</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/MIGRATION.md">migration</a>)</td>
+<td>agreed (owner, 2026-12-06)</td>
 </tr>
 <tr>
-<td>Build the agreed design in CADCOLOR, reusing the existing colour and mono editors</td>
-<td>after the spike</td>
+<td>Redesign steps 1–4 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/MIGRATION.md">migration</a>): tokens and primitives; the library list with sections and a summary; the workspace (seven tools, editable); the draft with one-OK Save and apply, sheets (More, Keep these changes?, Delete?), Applied-not-saved and kept drafts</td>
+<td>host (frames, flow tests); trial card <code>19222f9f…6ffc</code> (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/FULLSCREEN-TRIAL.md">trial</a>); camera pending</td>
+</tr>
+<tr>
+<td>Step 5: merged tools' range tests and <code>mix_vectors</code> checks</td>
+<td>host (79b9688)</td>
+</tr>
+<tr>
+<td>Step 6: home profiles for both kinds, shared recipe list, cross-kind apply, Profile slots from either kind</td>
+<td>host; emulator and owner camera pass pending</td>
+</tr>
+<tr>
+<td>Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail)</td>
+<td>More and Delete sheets on host; workspace next</td>
+</tr>
+<tr>
+<td>Step 8: resume of tool and control; effect rows from a capability table</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>Step 9: archive v2 (<code>RECIPES_MAX</code>), v1 → v2 migration keeping the last good v1 generation, <code>camera-copies.mjs</code></td>
+<td>planned</td>
+</tr>
+<tr>
+<td>FW-8: no screen timeout while Studio is up</td>
+<td>later (core)</td>
 </tr>
 </tbody>
 </table></div>

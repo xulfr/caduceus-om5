@@ -43,9 +43,9 @@ controls take several presses to reach; and every screen carries a block of key 
 |---|---|
 | Design spike: a library and a recipe workspace, lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 ([spec](tools/profile-studio/design/STUDIO-UX-SPEC.md), [mockups](tools/profile-studio/design/mockups.html), [migration](tools/profile-studio/design/MIGRATION.md)) | agreed (owner, 2026-12-06) |
 | Redesign steps 1–4 ([migration](tools/profile-studio/design/MIGRATION.md)): tokens and primitives; the library list with sections and a summary; the workspace (seven tools, editable); the draft with one-OK Save and apply, sheets (More, Keep these changes?, Delete?), Applied-not-saved and kept drafts | host (frames, flow tests); trial card `19222f9f…6ffc` ([trial](tools/profile-studio/FULLSCREEN-TRIAL.md)); camera pending |
-| Step 5: merged tools' range tests and `mix_vectors` checks | next |
-| Step 6: home profiles (`SH_HOME`, Profile slots), unified apply with mono `pm_select` | planned |
-| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail) | planned |
+| Step 5: merged tools' range tests and `mix_vectors` checks | host (79b9688) |
+| Step 6: home profiles for both kinds, shared recipe list, cross-kind apply, Profile slots from either kind | host; emulator and owner camera pass pending |
+| Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail) | More and Delete sheets on host; workspace next |
 | Step 8: resume of tool and control; effect rows from a capability table | planned |
 | Step 9: archive v2 (`RECIPES_MAX`), v1 → v2 migration keeping the last good v1 generation, `camera-copies.mjs` | planned |
 | FW-8: no screen timeout while Studio is up | later (core) |
