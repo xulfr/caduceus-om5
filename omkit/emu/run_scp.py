@@ -33,7 +33,7 @@ CASES = {
     # Natural (the camera's start): the entry opens the colour library with no profile to apply to; OK asks for one
     # (Apply to) and applies nothing; MENU back to the library; MENU is Stock modes (the camera's screen, its strip
     # moves); MENU again is the camera's own
-    'studio-scp-natural': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:901 ok wait:902 menu menu wait:903'
+    'studio-scp-natural': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:901 ok wait:902 menu menu wait:903 wait:2500'
                            ' right wait:904 wait:2500 wait:905 menu wait:906',
                            [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, None), (OPEN, 0, 0), (MENU, 0, 0)],
                            ('pm: entry 1 from the control panel', 'control panel entry: colour library')),
@@ -41,14 +41,14 @@ CASES = {
     # chooses it as the picture mode (core API 34, the strip's own write) and applies the look to it, then shooting; the
     # cell then opens Studio over Colour Profile 2; MENU shows the camera's screen on C2
     'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:962 down wait:963'
-                        ' ok wait:964 s1 ok ok wait:965 menu wait:966',
+                        ' ok wait:2500 wait:964 s1 ok ok wait:965 menu wait:966',
                         [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
                         ('profiles: CADCOLOR chose the picture mode: colour 2', 'pm: entry 2 from the control panel')),
     # Colour Profile 1: Stock modes, along the strip onto it, the camera's OK (to shooting); the panel's cell again opens
     # its library; a step and OK apply the look and go back to shooting; the cell once more opens it again; a half-press
     # leaves (core ends the visit)
-    'studio-scp-cp1': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:300' + ' right wait:400' * 8 +
-                       ' ok wait:911 s1 ok ok wait:912 right wait:913 ok wait:914 wait:2500 s1 ok ok wait:915 s1 wait:916'
+    'studio-scp-cp1': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:2500' + ' right wait:400' * 8 +
+                       ' ok wait:911 s1 ok ok wait:912 right wait:913 ok wait:2500 wait:914 s1 ok ok wait:915 s1 wait:916'
                        ' wait:2500 wait:917',
                        [(SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (SHOOT, 0, None),
                         (SHOOT, 0, 0)],
@@ -56,7 +56,7 @@ CASES = {
                         'control panel entry: colour library (visit')),
     # Monochrome Profile 1 (three further along the strip than Color Profile 1): the cell opens its recipes; MENU is
     # Stock modes
-    'studio-scp-mono': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:300' +
+    'studio-scp-mono': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:2500' +
                         ' right wait:400' * 11 + ' ok wait:951 s1 ok ok wait:952 menu wait:953',
                         [(SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
                         ('pm: entry 2 from the control panel', 'control panel entry: mono')),
@@ -74,6 +74,20 @@ CASES = {
                          ' ok left ok wait:943 menu wait:944',
                          [(None, 0, 0), (SHOOT, 0, 0), (OPEN, 1, 1), (OPEN, 0, None)],
                          ('pm: entry 1 from the control panel',)),
+    # The screen's own timeout while Studio is up (CADPMTO, timeout = 5; the owner's card has 30): the screen goes to
+    # shooting, the drawing comes down; the cell opens Studio again; MENU is Stock modes
+    'studio-scp-timeout': ('card-studio-pmto', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:971 wait:7000 wait:972'
+                           ' s1 ok ok wait:973 menu wait:974',
+                           [(OPEN, 1, 1), (SHOOT, 0, 0), (OPEN, 1, 1), (OPEN, 0, None)],
+                           ('pm: entry 2 from the control panel',)),
+    # A strip move just after MENU (patch 0017; camera: Colour Profile 2 -> 1 about 0.3 s after MENU from Studio, then a
+    # restart): Studio on Colour Profile 1, MENU, right at once, right again, OK to shooting. OM-Emu runs no C3D: the five
+    # tables come back at once there, so 0017's drop is not exercised and both rights move the strip. A no-crash check only
+    'studio-scp-quick': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:2500' +
+                         ' right wait:400' * 8 + ' ok wait:2000 s1 ok ok wait:981 menu right wait:982 wait:2500'
+                         ' right wait:983 ok wait:984',
+                         [(OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, 0), (SHOOT, 0, 0)],
+                         ('pm: entry 2 from the control panel',)),
     # [CADCOLOR] scp = off: the camera's own screen from the cell (nobody takes the entry)
     'studio-scp-off': ('card-studio-off', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:931 right wait:932 menu wait:933',
                        [(OPEN, 0, 0), (OPEN, 0, 0), (MENU, 0, 0)],

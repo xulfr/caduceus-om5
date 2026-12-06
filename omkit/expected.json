@@ -15,13 +15,15 @@
     "0012-feat-profiles-Monochrome-Profile-settings-for-prof_w.patch",
     "0013-fix-ui-Full-screen-drawings-as-the-camera-s-C3D-kind.patch",
     "0014-feat-ui-Picture-mode-entry-from-the-control-panel-fu.patch",
-    "0015-feat-profiles-Picture-mode-chosen-from-a-visit-as-th.patch"
+    "0015-feat-profiles-Picture-mode-chosen-from-a-visit-as-th.patch",
+    "0016-fix-ui-The-picture-mode-screen-s-timeout-with-a-draw.patch",
+    "0017-fix-ui-No-picture-mode-key-while-a-full-drawing-come.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "f528bca454b7eb9c3cdeb021f7252152ea1e36ad66c35f0c0602c122b3bed290",
-      "size": 139840
+      "sha256": "4d73a45f7f7effa7459c98614d844c31bc3d3fc8ad6d0ea6b260ffb0bccead50",
+      "size": 140160
     },
     "CADCOLOR.OMM": {
       "sha256": "316353571cefa7fdb40268b700e7bddd03820de4f1e495e0736e685aca2fbe81",

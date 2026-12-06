@@ -1,7 +1,40 @@
-# Studio from the control panel: camera trial (patches 0014, 0015; CADCOLOR 0.7)
+# Studio from the control panel: camera trial (patches 0014–0017; CADCOLOR 0.7)
 
-**Not camera-tested.** OM-5 Mark II (E148), firmware 1.1, with OMKit's loader already installed. This ZIP holds only
-card files. Nothing is flashed, and the loader is unchanged.
+**0016 and 0017 are not camera-tested.** OM-5 Mark II (E148), firmware 1.1, with OMKit's loader already installed. This
+ZIP holds only card files. Nothing is flashed, and the loader is unchanged.
+
+## Fix card (2026-12-06): the two crashes from the first test
+
+The first camera test of 0014/0015 ([report](../../research/OM5II-STUDIO-CAMERA-1-2026-12-06.md)) found two restarts.
+This card changes only core (CORE.BIN); the modules and their files are byte-identical.
+
+- **Timeout with Studio up (patch 0016).** Before: at the 30 s timeout the screen went back, stopped responding, then
+  the camera restarted. Now the timeout takes Studio down first, the camera redraws its own screen, and the screen
+  closes about 0.3 s later, as after OK.
+- **Moving between profiles just after Studio (patch 0017).** Before: MENU, then left or right along the strip
+  straight away, sometimes restarted the camera. While Studio's drawing comes down (about 0.3 s), keys are now ignored.
+  A press in that moment does nothing; press again.
+
+Re-test, about five minutes:
+1. SCP → Picture Mode. Leave it with no input for 35 s. Expected: back to shooting, and the camera keeps responding.
+   SCP → Picture Mode opens Studio again.
+2. SCP → Picture Mode on CP1. Press MENU, then right at once, several times, and the reverse from CP2. Expected: no
+   restart. The first press may do nothing.
+3. The first test's sequence: on CP2, open Studio, change the film with the dials, OK, then straight across to CP1
+   and back. Expected: no restart.
+4. A half-press while Studio is up. Expected: shooting, no restart.
+5. Send `OMKIT/LOG/CORE.LOG`. Lines to look for: `pm: keys dropped while a full screen comes down` (0017 at work), and
+   `full screen over … N ms after the end`, where N is now the real time since Studio closed.
+
+**Still open: opening SCP → Picture Mode before Caduceus has started.** Caduceus then never opens until the camera is
+switched off and on. Nothing is logged after `ready` in that run, not even the power-off. The cause is not known yet.
+To help find it:
+- reproduce it once with the **debug card** (`caduceus-studio-0017-debug.zip`: the same files with a debug core and
+  `log_level = debug`);
+- then switch the camera off and on, and send `CORE.LOG`. The debug core records each run in memory and writes the
+  previous run's record at the next start.
+
+Use the debug card only for this; go back to the normal card afterwards.
 
 **SCP → Picture Mode** now opens Caduceus Studio full screen, from any picture mode. **MENU** in Studio is
 **Stock modes**: the camera's own Picture Mode screen and strip.
@@ -39,15 +72,18 @@ Studio either way.
 
 ## Files
 
-Built from this branch with OMKit `cc55893` plus patches 0001–0015 (`omkit/expected.json`), packed with
+Built from this branch with OMKit `cc55893` plus patches 0001–0017 (`omkit/expected.json`), packed with
 `tools/profile-studio/pack-card.py`. The ZIP is not committed; the owner gets it from the session.
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `caduceus-studio-fullscreen-0014-0015.zip` | `868b1c05f74a88f6f202226461ffa0830a7c96eda23af0b83b2f43218b6c4a6f` | 144,886 |
-| `OMKIT/CORE.BIN` | `f528bca454b7eb9c3cdeb021f7252152ea1e36ad66c35f0c0602c122b3bed290` | 139,840 |
+| `caduceus-studio-0017.zip` | `c7d98e84b4b34f4326ce2ddd1c08716384f6f4015867320abefe9aa6ffc1f163` (not in the ZIP's own copy) | 146,465 |
+| `caduceus-studio-0017-debug.zip`: debug `CORE.BIN` | `5df4a4b9444fb508b1e33846b0e0d98a192e052e53e0b332c2b0112f4769f93e` | 216,512 |
+| `OMKIT/CORE.BIN` | `4d73a45f7f7effa7459c98614d844c31bc3d3fc8ad6d0ea6b260ffb0bccead50` | 140,160 |
 | `OMKIT/MODULES/CADCOLOR.OMM` | `316353571cefa7fdb40268b700e7bddd03820de4f1e495e0736e685aca2fbe81` | 57,488 |
 | `OMKIT/CADCOLOR/STUDIO.BIN` | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` | 832 |
+
+The previous card (0014, 0015) was `868b1c05…f6`, CORE.BIN `f528bca4…d290`.
 
 ## Install (fresh card folder)
 

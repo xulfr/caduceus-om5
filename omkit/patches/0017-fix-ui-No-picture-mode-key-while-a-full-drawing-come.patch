@@ -1,0 +1,80 @@
+From 630ca5ff7ba9aeeb87a8ec56da7ab03f47b24474 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 11:32:38 +0000
+Subject: [PATCH] fix(ui): No picture mode key while a full drawing comes down
+
+After a full drawing goes down the five C3D kind tables stay swapped
+until our kind-7 drawing has ended (KT_QUIET_MS, KT_SETTLE_MS). A key
+that moved the strip to another mode meanwhile had the strip's drawing
+started as kind 7 with nothing of ours (camera: Color Profile 2 -> 1
+about 0.3 s after MENU from Studio, then a restart). Those keys are now
+dropped, logged once; the screen's timeout is armed again for
+PM_LEAVE_MS. The full screen's end line gave the time since start.
+---
+ src/platform/om5m2/fw1100/drv.c    | 15 +++++++++++++++
+ src/platform/om5m2/fw1100/editor.c | 11 ++++++++++-
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 4abdc17..8184e3e 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -378,6 +378,8 @@ u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0
+ 
+ /* 1 while a press of OK (or its hold) or INFO on the picture mode screen is in the modules' handlers (GUI task, CPU 0) */
+ static volatile u32 pmk_ok_press;
++static u32 pmk_dropped;                     /* keys dropped while a full drawing came down (drv_edp_full_ending) */
++int drv_edp_full_ending(void);              /* editor.c */
+ static volatile u32 pmk_key_now;              /* the key of the press in progress (API 34) */
+ /* 1 while any picture mode screen key is in the modules' handlers (API 27: a visit may begin) */
+ static volatile u32 pmk_active;
+@@ -673,6 +675,19 @@ void drv_hook_pmkey(hook_regs *r)
+     }
+     entry_armed = 0;                        /* API 33: the screen is past its entry */
+     d.code = r->d0 & 0xffff;
++    if (drv_edp_full_ending()) {            /* a full drawing is coming down: no key reaches the screen or a module */
++        if (d.code == PMK_TIMEOUT && !pm_timer_set(PM_LEAVE_MS)) {
++            r->result = drv_orig_pmkey(r);  /* no timer of this firmware's: the timeout as the camera has it */
++            if (r->result)
++                ui_visit_revoke(OMK_VISIT_END_LEAVE);
++            return;
++        }
++        if (!pmk_dropped++)
++            log_printf(OMK_LOG_INFO, "pm: keys dropped while a full screen comes down (first %x)", d.code);
++        r->result = 0;
++        return;
++    }
++    pmk_dropped = 0;
+     if (d.code == PMK_TIMEOUT && ui_visit_any()) {
+         /* The screen's timeout with a module's drawing up: the drawing goes down first and the screen draws itself
+            again, then its timer, due in PM_LEAVE_MS, closes it, as OMK_PM_LEAVE_SHOOTING does. The camera's own
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 04523b1..a2c41ef 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -666,12 +666,21 @@ static void kt_settle(void)
+                    kt_seen, e[EDP_RENDERS7]);
+     if (!kt_write(0))
+         return;
+-    kt_off_ms = 0;
+     log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames, %u restarts, %u panel "
+                "updates without controls, %u ms after the end)", id, e[EDP_FULLN], kt_restarts, osd_blanked,
+                omk_ms() - kt_off_ms);
++    kt_off_ms = 0;
+     e[EDP_FULLN] = 0;
+ }
++/* drv.c, the picture mode screen's key hook: 1 - a full drawing went down and the five tables are not back yet. The
++ * screen's strip still starts its C3D drawing as kind 7 meanwhile; a key that moves the strip to another mode then (camera:
++ * Color Profile 2 -> 1 about 0.3 s after MENU, the camera restarted) would have it drawn as kind 7 with nothing of ours */
++#define KT_KEYS_HELD_MS 1500                /* at most this long after the end: a drawing that never ends holds no keys */
++int drv_edp_full_ending(void)
++{
++    return kt_on && kt_off_ms && omk_ms() - kt_off_ms < KT_KEYS_HELD_MS;
++}
++
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
+ int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
+ 
+-- 
+2.43.0
+
