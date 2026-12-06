@@ -4,6 +4,8 @@
 #include "editui.h"
 #include "looks.h"
 #include "mono.h"
+#include "liblist.h"
+#include "recipemix.h"
 /* ST_MIX_PICK: recipe B for a mix with the highlighted A; ST_MIX: B's share, then the editor inspects the result */
 /* ST_DEST: opened over a mode that is no Colour Profile, OK asks which Colour Profile to choose and apply to */
 enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_MIX_PICK, ST_MIX, ST_DEST };
@@ -11,7 +13,7 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_MIX
  * copy in place (its name, place and favourite kept); SC_COPY edits any entry into a new copy; SC_MIX blends it with a
  * second recipe; SC_NEW starts from neutral settings; SC_CAPTURE reads the Colour Profile's own camera settings and
  * CADCOLOR's settings in force for it into a draft */
-enum studio_choice { SC_EDIT, SC_COPY, SC_MIX, SC_RENAME, SC_DELETE, SC_NEW, SC_CAPTURE, SC_COUNT };
+enum studio_choice { SC_STAR, SC_EDIT, SC_COPY, SC_MIX, SC_RENAME, SC_DELETE, SC_NEW, SC_CAPTURE, SC_COUNT };
 enum studio_tool { ST_SAT=EP_COUNT, ST_TONE, ST_CONTRAST, ST_WB, ST_TOOLS };
 struct studio_style {
     enum studio_page page;
@@ -32,6 +34,13 @@ struct studio_style {
     int mono, mono_row;
     const struct mono_look *mono_draft;
     const char *summary;    /* the highlighted mono recipe's settings, under its name */
+    /* The library list (ST_LIBRARY) */
+    const struct lib_list *lib;
+    int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK */
+    int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
+    int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
+    struct recipe sel;      /* colour: the selected recipe's values, for its summary */
+    const struct mono_look *mono_sel;  /* mono: the selected recipe */
 };
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);

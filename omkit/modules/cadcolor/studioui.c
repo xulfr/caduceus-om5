@@ -158,6 +158,169 @@ static void instrument_text(void *ctx,int x,int y,int cap,unsigned colour,const 
 {
     display_type(ctx,36+5*x/4,66+5*y/4,5*cap/4,324-5*x/4,0,colour,s);
 }
+#define HINTS2(dl,...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(dl,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
+
+/* The library's summary (spec 5.1): swatches, a small curve and up to four plain lines */
+static const short sector_hue[12]={56,36,18,2,320,282,228,205,188,166,122,84};
+static unsigned hsl(int h,int s,int l)
+{
+    h%=360;if(h<0)h+=360;
+    s=s<0?0:s>100?100:s;l=l<0?0:l>100?100:l;
+    int c=(100-(2*l-100<0?100-2*l:2*l-100))*s/100,hm=h%120-60,x=c*(60-(hm<0?-hm:hm))/60,m=l-c/2,r=0,g=0,b=0;
+    if(h<60){r=c;g=x;}else if(h<120){r=x;g=c;}else if(h<180){g=c;b=x;}else if(h<240){g=x;b=c;}else if(h<300){r=x;b=c;}
+    else{r=c;b=x;}
+    return (unsigned)((r+m)*255/100)<<16|(unsigned)((g+m)*255/100)<<8|(unsigned)((b+m)*255/100);
+}
+/* The curve's height (0..1000) at x = i/20: the five tone points with a smoothstep between them, bent by contrast */
+static int curve_y(const int t[6],int i)
+{
+    static const short sine[21]={0,309,588,809,951,1000,951,809,588,309,0,-309,-588,-809,-951,-1000,-951,-809,-588,-309,0};
+    int p[5]={t[0]*20,250+t[1]*22,500+t[2]*22,750+t[3]*22,1000+t[4]*20};
+    int seg=i/5<4?i/5:3,f=(i-5*seg)*200,y;               /* f: 0..1000 within the segment */
+    int sm=f*f/1000*(3000-2*f)/1000;
+    y=p[seg]+(p[seg+1]-p[seg])*sm/1000-t[5]*45*sine[i]/1000;
+    return y<0?0:y>1000?1000:y;
+}
+static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t[6])
+{
+    unsigned char ops[21];short xy[42];
+    shelf_box(d,x,y,w,h,4,T_SURFACE);
+    for(int i=0;i<=20;i++){
+        ops[i]=i?4:2;
+        xy[2*i]=(short)(4*(x+3)+4*(w-6)*i/20);
+        xy[2*i+1]=(short)(4*((int)d->height-(y+h-3))+4*(h-6)*curve_y(t,i)/1000);
+    }
+    display_path(d,ops,xy,21,21,rgba(T_CREAM),8);
+}
+static const char *curve_word(const int t[6])
+{
+    int any=0;
+    for(int i=0;i<6;i++)any|=t[i];
+    if(!any)return "Straight";
+    if(t[5]>0||(t[1]<0&&t[3]>0))return "S-curve";
+    if(t[5]<0||(t[1]>0&&t[3]<0))return "Soft";
+    if(t[0]>0)return "Faded";
+    return "Custom";
+}
+static void ln_put(char *b,int cap,int *n,const char *s){while(*s&&*n+1<cap)b[(*n)++]=*s++;b[*n]=0;}
+static void ln_num(char *b,int cap,int *n,int v,int sign)
+{
+    char t[6];int m=0;
+    if(v<0){t[m++]='-';v=-v;}else if(sign&&v)t[m++]='+';
+    if(v>=10)t[m++]=(char)('0'+v/10%10);
+    t[m++]=(char)('0'+v%10);t[m]=0;ln_put(b,cap,n,t);
+}
+/* The selected recipe's summary at X: swatches (or the mono ramp), the curve and its lines */
+static void draw_summary(struct display_list *d,const struct studio_style *s,int X)
+{
+    char line[4][32];int nl=0,t[6];
+    for(int i=0;i<4;i++)line[i][0]=0;
+    if(s->mono){
+        const struct mono_look *m=s->mono_sel;char num[8];int n;
+        if(!m)return;
+        static const short tint[5][2]={{0,0},{32,30},{215,22},{280,18},{120,16}};
+        int k=m->v[MC_TONING]>=0&&m->v[MC_TONING]<=4?m->v[MC_TONING]:0;
+        t[0]=0;t[1]=m->v[MC_SHADOW];t[2]=m->v[MC_MID];t[3]=m->v[MC_HIGH];t[4]=0;t[5]=m->v[MC_CONTRAST];
+        for(int i=0;i<12;i++)shelf_box(d,X+i*28,136,26,34,0,hsl(tint[k][0],tint[k][1],6+curve_y(t,i*20/11)*88/1000));
+        n=0;if(m->v[MC_FILTER]){ln_put(line[nl],32,&n,mono_text(MC_FILTER,m->v[MC_FILTER],num));ln_put(line[nl],32,&n," filter ");
+            ln_put(line[nl],32,&n,mono_text(MC_LEVEL,m->v[MC_LEVEL],num));}else ln_put(line[nl],32,&n,"No filter");nl++;
+        if(k){n=0;ln_put(line[nl],32,&n,mono_text(MC_TONING,k,num));ln_put(line[nl],32,&n," toning");nl++;}
+        if(m->v[MC_GRAIN]){n=0;ln_put(line[nl],32,&n,"Grain ");ln_put(line[nl],32,&n,mono_text(MC_GRAIN,m->v[MC_GRAIN],num));nl++;}
+        if(m->v[MC_SHADING]&&nl<3){n=0;ln_put(line[nl],32,&n,"Vignette ");ln_num(line[nl],32,&n,m->v[MC_SHADING],1);nl++;}
+    }else{
+        const struct recipe *r=&s->sel;int hues=0,bands=0,n;
+        for(int i=0;i<12;i++){
+            int h=r->v[EV_HUE+i],sa=r->look.sat[i],li=r->v[EV_LIGHT+i];
+            hues+=h||sa||li;
+            shelf_box(d,X+i*28,136,26,15,0,hsl(sector_hue[i],62,52));
+            shelf_box(d,X+i*28,151,26,19,0,hsl(sector_hue[i]+4*h,62+7*sa,52+3*li));
+        }
+        for(int b=0;b<3;b++)bands+=r->v[EV_TINTS+2*b+1]!=0;
+        t[0]=r->v[EV_BLACKS];t[1]=r->look.shadows;t[2]=r->look.midtones;t[3]=r->look.highlights;t[4]=r->v[EV_WHITES];
+        t[5]=r->look.contrast;
+        if(hues){n=0;ln_num(line[nl],32,&n,hues,0);ln_put(line[nl],32,&n,hues>1?" hues adjusted":" hue adjusted");nl++;}
+        if(bands){n=0;ln_put(line[nl],32,&n,"Split tone, ");ln_num(line[nl],32,&n,bands,0);ln_put(line[nl],32,&n,bands>1?" bands":" band");nl++;}
+        if(r->look.wb_on&&(r->look.wb_ab||r->look.wb_gm)){n=0;ln_put(line[nl],32,&n,"WB A");ln_num(line[nl],32,&n,r->look.wb_ab,1);
+            ln_put(line[nl],32,&n," G");ln_num(line[nl],32,&n,r->look.wb_gm,1);nl++;}
+        if(r->v[EV_SHARP]&&nl<3){n=0;ln_put(line[nl],32,&n,"Sharpness ");ln_num(line[nl],32,&n,r->v[EV_SHARP],1);nl++;}
+    }
+    {int n=0;ln_put(line[nl],32,&n,"Curve: ");ln_put(line[nl],32,&n,curve_word(t));nl++;}
+    curve_box(d,X,186,128,104,t);
+    for(int i=0;i<nl;i++)label(d,X+146,206+24*i,13,186,T_CREAM,line[i]);
+}
+/* The library (spec 5.1): the sectioned list on the left, the selected recipe on the right */
+static void draw_library(struct display_list *d,const struct shelf *v,const char names[][SHELF_NAME+1],
+                    const char *applied,const struct studio_style *s)
+{
+    const struct lib_list *l=s->lib;
+    const int y0=54,y1=432,L=28,R=330,view=y1-y0,X=360;
+    int tops[LIB_ROWS],acc=0,sel=lib_find(l,s->lib_item);
+    char cp[]="Colour Profile 1",mp[]="Monochrome 1";
+    cp[15]+=(char)v->slot;mp[11]+=(char)v->slot;
+    if(sel<0)sel=lib_step(l,0,1);
+    /* the header: the applied recipe with its dot, or the profile */
+    label(d,28,32,12,120,T_GOLD,"CADUCEUS");
+    if(s->applied_item>=0){
+        int w=label_right(d,692,32,13,220,T_CREAM,applied);
+        st_dot(d,692-w-12,27,4,T_GOLD);
+    }else label_right(d,692,32,13,300,T_MUTED,s->no_dest?"No profile":s->mono?mp:cp);
+    shelf_box(d,28,46,664,1,0,T_LINE);
+    for(int r=0;r<l->n;r++){tops[r]=acc;acc+=lib_height(l->row[r]);}
+    int sc=s->lib_scroll?*s->lib_scroll:0;
+    if(tops[sel]-sc<26)sc=tops[sel]-26<0?0:tops[sel]-26;
+    if(tops[sel]+38-sc>view)sc=tops[sel]+38-view;
+    if(sc>acc-view)sc=acc-view>0?acc-view:0;
+    if(s->lib_scroll)*s->lib_scroll=sc;
+    for(int r=0;r<l->n;r++){
+        int it=l->row[r],y=y0+tops[r]-sc,h=lib_height(it),on=r==sel;
+        if(y<y0||y+h>y1)continue;           /* whole rows only */
+        if(it==LR_SEP){shelf_box(d,L+12,y+4,R-L-12,1,0,T_LINE);continue;}
+        if(!lib_selectable(it)){
+            st_section(d,L+12,y+19,it==LR_FAVS?"FAVOURITES":it==LR_MONO?"MONOCHROME":"COLOUR");continue;
+        }
+        if(on){shelf_box(d,L,y+2,R-L,34,5,T_RAISED);shelf_box(d,L,y+2,3,34,1,T_GOLD);}
+        if(it>=0&&it<v->count){
+            st_can(d,L+14,y+7,24,s->mono?0x8e8f88u:shelf_jacket(names[it]));
+            label(d,L+38,y+26,16,R-L-70,T_CREAM,names[it]);
+            if(it==s->applied_item)st_dot(d,R-16,y+20,4,T_GOLD);
+        }else if(it==LR_NEW){
+            shelf_box(d,L+18,y+18,12,2,1,T_MUTED);shelf_box(d,L+23,y+13,2,12,1,T_MUTED);
+            label(d,L+38,y+26,15,220,on?T_CREAM:T_MUTED,"New recipe");
+        }else{
+            shelf_box(d,L+16,y+11,16,16,3,T_LINE);shelf_box(d,L+19,y+14,10,10,2,T_SURFACE);
+            label(d,L+38,y+26,15,220,on?T_CREAM:T_MUTED,"Picture modes");
+            st_chevron(d,R-16,y+20,5,0,on?T_CREAM:T_MUTED);
+        }
+    }
+    if(acc>view){int bh=view*view/acc;shelf_box(d,R+10,y0+sc*view/acc,3,bh<12?12:bh,1,T_LINE);}
+    int it=l->row[sel];
+    if(it>=0&&it<v->count){
+        st_can(d,X,62,52,s->mono?0x8e8f88u:shelf_jacket(names[it]));
+        label(d,X+50,86,22,282,T_CREAM,names[it]);
+        const char *kind=s->mono?(s->is_copy?"Your recipe, monochrome":"Built-in, monochrome"):s->is_copy?"Your recipe":"Built-in";
+        label(d,X+50,110,13,230,T_MUTED,kind);
+        if(s->starred)st_star(d,X+62+display_advance(13,kind),105,6,T_MUTED);
+        if(it==s->applied_item)label_right(d,692,110,13,80,T_GOLD,"Active");
+        draw_summary(d,s,X);
+        char where[40];int n=0;
+        where[0]=0;
+        if(s->message)ln_put(where,40,&n,s->message);
+        else if(s->no_dest)ln_put(where,40,&n,"OK asks which Colour Profile");
+        else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
+        label(d,X,318,12,332,s->message?T_GOLD:T_MUTED,where);
+        HINTS2(d,{"OK",s->no_dest?"Apply to":"Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
+    }else if(it==LR_NEW){
+        label(d,X,90,22,330,T_CREAM,"New recipe");
+        label(d,X,116,13,330,T_MUTED,"Starts from neutral settings.");
+        if(s->message)label(d,X,318,12,332,T_GOLD,s->message);
+        HINTS2(d,{"OK","Create"});
+    }else{
+        label(d,X,90,22,330,T_CREAM,"Picture modes");
+        label(d,X,116,13,330,T_MUTED,"Natural, Vivid, ART and the camera's");
+        label(d,X,136,13,330,T_MUTED,"own modes. Also MENU.");
+        HINTS2(d,{"OK","Open"});
+    }
+}
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
@@ -166,6 +329,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     shelf_box(&d,0,0,720,480,0,T_BG);
+    if(s->page==ST_LIBRARY && s->lib){draw_library(&d,v,names,applied,s);return display_finish(&d);}
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
     label(&d,150,32,13,260,T_MUTED,s->page==ST_LIBRARY?(s->mono?"Mono library":"Library"):
@@ -177,7 +341,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     if(shown<0||shown>=v->count)shown=v->cursor;
     for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[shown][i];
     look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
-    int side=s->page==ST_LIBRARY || s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_MIX_PICK ||
+    int side=s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_MIX_PICK ||
              s->page==ST_MIX || s->page==ST_DEST;
     if(side){
         st_can(&d,28,66,52,look.colour);
@@ -188,13 +352,14 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         shelf_box(&d,330,60,1,370,0,T_LINE);
     }
     if(s->page==ST_MANAGE){
-        static const char *const choices[SC_COUNT]={"Edit","Edit as new copy","Mix with...","Rename",
+        static const char *const choices[SC_COUNT]={"Add to favourites","Edit","Edit as new copy","Mix with...","Rename",
                                                     "Delete","New neutral recipe","Capture Colour 1"};
         char capture[]="Capture Colour 1";capture[15]+=(char)v->slot;
         for(int i=0;i<s->nchoices && i<SC_COUNT;i++){
             int c=s->choices[i];
             st_row(&d,352,64+38*i,340,(i==s->choice?ROW_SELECTED|ROW_FOCUS:0)|(c==SC_DELETE?ROW_ALERT:0),
-                   c==SC_CAPTURE?capture:c>=0&&c<SC_COUNT?choices[c]:"",0);
+                   c==SC_CAPTURE?capture:c==SC_STAR&&s->starred?"Remove from favourites":
+                   c>=0&&c<SC_COUNT?choices[c]:"",0);
         }
         label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Applied looks keep their settings");
         HINTS({"OK","Select"},{K_UD,"Choose"});
@@ -236,18 +401,6 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         st_row(&d,160,y+38,400,ROW_SELECTED|ROW_FOCUS|ROW_ALERT,"Delete",0);
         if(s->message)label(&d,28,420,13,300,T_GOLD,s->message);
         HINTS({"OK","Delete"},{"MENU","Keep"});
-    }else if(s->page==ST_LIBRARY){
-        char position[]="01 / 10";
-        position[0]='0'+(v->cursor+1)/10; position[1]='0'+(v->cursor+1)%10;
-        position[5]='0'+v->count/10; position[6]='0'+v->count%10;
-        label(&d,28,200,13,95,T_MUTED,position);
-        st_section(&d,368,84,s->applied_gone?"APPLIED (DELETED COPY)":"APPLIED");
-        st_dot(&d,374,107,4,T_GOLD);
-        label(&d,388,112,16,300,T_CREAM,applied);
-        if(s->message)label(&d,368,170,13,320,T_GOLD,s->message);
-        else if(s->summary)label(&d,368,170,13,320,T_MUTED,s->summary);
-        HINTS({"OK",s->no_dest?"Apply to":"Apply"},{K_UD,"Favourite"},
-              {"INFO",s->mono&&!s->is_copy?"Edit copy":s->mono?"Manage":"Actions"});
     }else if(s->page==ST_EDITOR && s->mono && s->mono_draft){
         for(int i=0;i<MC_COUNT;i++){
             char number[8];

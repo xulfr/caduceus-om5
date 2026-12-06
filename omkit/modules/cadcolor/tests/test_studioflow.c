@@ -11,6 +11,7 @@
 #include "../fullscreen.c"
 #undef PAPER
 #define label studio_label
+#include "../liblist.c"
 #include "../studioui.c"
 #undef label
 #define le32 read_little32
@@ -129,9 +130,9 @@ static void snapshot(const char *name){
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 /* Library helpers for the card management checks */
-static void browse(int target){
-    if(view.cursor!=target)press(OMK_KEY_DIAL_FRONT,target-view.cursor);
-    CHECK(view.cursor==target);
+static void browse(int target){            /* down the list (favourites first) to recipe target */
+    for(int i=0;i<LIB_ROWS && (view.cursor!=target || style.lib_item!=target);i++)press(OMK_KEY_DOWN,0);
+    CHECK(view.cursor==target && style.lib_item==target);
 }
 static void finish_save(void){flush_job();press(OMK_KEY_OK_UP,0);}
 static void action(int choice){
@@ -146,6 +147,10 @@ static void save_copy(void){
 }
 static void manage(int target,int choice){
     browse(target);press(OMK_KEY_INFO,0);action(choice);
+}
+static void finish_save(void);
+static void star(int target){              /* Actions -> Add to (or Remove from) favourites */
+    manage(target,SC_STAR);press(OMK_KEY_OK,0);CHECK(style.page==ST_LIBRARY);finish_save();
 }
 static int named(int index,const char *name){return !strcmp(shelf_names[index],name);}
 static void disk_matches(void){
@@ -171,8 +176,7 @@ static void card_management(void){
     CHECK(style.page==ST_MANAGE && !strcmp(style.message,"Copy library unavailable"));
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Favourite Study 03 and Study 08; apply Study 04 */
-    browse(6);press(OMK_KEY_UP,0);finish_save();
-    browse(11);press(OMK_KEY_UP,0);finish_save();
+    star(6);star(11);
     CHECK(library.stars==(1u|1u<<6|1u<<11));
     browse(7);int before=writes;press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(writes==before+1 && !visit && stepped[0]==8);
@@ -246,7 +250,7 @@ static void mono_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit && mono.slot==1 && mono.count==MONO_PRESETS);
     CHECK(!mono_applied[1] && mono_own[1]);snapshot("mono-library");
     /* Apply Red Filter: ten cells of Monochrome Profile 2 */
-    press(OMK_KEY_RIGHT,0);CHECK(mono.cursor==1);
+    press(OMK_KEY_DOWN,0);CHECK(mono.cursor==1 && mono_item==1);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(mono_writes==1 && !visit && !mono_visit && mono_applied[1]==2);
     CHECK(cell_store[1008]==3 && cell_store[1013]==2 && cell_store[995]==1 && cell_store[991]==0);
@@ -255,7 +259,7 @@ static void mono_flow(void){
     mono_applied[1]=0;
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
     /* Edit it as a new copy */
-    press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
+    press(OMK_KEY_RIGHT,0);CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
     press(OMK_KEY_DIAL_FRONT,4);CHECK(mono.draft.v[MC_FILTER]==4);        /* Red, Magenta, Blue, Cyan, Green */
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,1);
     CHECK(mono.row==MC_TONING && mono.draft.v[MC_TONING]==1);
@@ -273,7 +277,11 @@ static void mono_flow(void){
     CHECK(!strcmp(mono_names[MONO_PRESETS],"Mono 01") && mono.page==MP_LIBRARY);
     CHECK(mono_read(api,NULL,&disk) && disk.count==1 && disk.copies[0].v[MC_GRAIN]==3 && disk.copies[0].v[MC_TONING]==1);
     /* Favourite and apply the copy, then delete it: favourite gone, the profile keeps its settings */
-    press(OMK_KEY_UP,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_lib.stars==1u<<MONO_PRESETS);
+    press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE && mono.choice==0);
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_lib.stars==1u<<MONO_PRESETS);
+    CHECK(mono.page==MP_LIBRARY && mono.cursor==MONO_PRESETS && mono_item==MONO_PRESETS);
+    CHECK(lib.row[0]==LR_FAVS && lib.row[1]==MONO_PRESETS && lib.row[2]==LR_MONO);  /* favourites first, once */
+    snapshot("mono-favourite");
     CHECK(sizeof(struct mono_archive)==204 && files[3].len==204 && files[4].len==204);  /* the web's layout */
     capture("MONOA.DAT",files[3].data,files[3].len);
     capture("MONOB.DAT",files[4].data,files[4].len);
@@ -281,7 +289,8 @@ static void mono_flow(void){
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE);snapshot("mono-manage");
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
+    for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
     int before=mono_writes;
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_lib.stars && !mono_applied[1]);
@@ -312,10 +321,10 @@ static void actions_flow(void){
     browse(target);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);step(NULL);CHECK(stepped[0]==target+1 && own[0].on);
     own_t applied=own[0];
     press(OMK_KEY_INFO,0);browse(target);
-    if(!((library.stars>>target)&1)){press(OMK_KEY_UP,0);finish_save();}
+    if(!((library.stars>>target)&1))star(target);
     u32 stars=library.stars,count=library.count,generation_now=library.generation;
     manage(target,SC_EDIT);snapshot("actions-copy");
-    CHECK(style.nchoices==7 && style.choices[0]==SC_EDIT && style.choices[6]==SC_CAPTURE);
+    CHECK(style.nchoices==8 && style.choices[0]==SC_STAR && style.choices[1]==SC_EDIT && style.choices[7]==SC_CAPTURE);
     /* MENU discards: nothing written */
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_EDITOR && style.editing==1);
     press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
@@ -400,6 +409,42 @@ static void actions_flow(void){
     CHECK(studio_read(api,NULL,library.bank,&restarted) && !memcmp(restarted.copies[mixed-imported].values,want.v,EV_COUNT));
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
 }
+/* The library list (spec 5.1): favourites first and once, Up and Down wrap, the rear dial jumps a section; New recipe and
+ * Picture modes are rows OK never applies; browsing writes nothing */
+static void list_flow(void){
+    int w=writes;
+    CHECK(press(OMK_KEY_INFO,0) && visit && style.page==ST_LIBRARY && library.stars);
+    lib_sync();
+    int favs=0;
+    for(int i=0;i<nlooks;i++)favs+=(int)((library.stars>>i)&1u);
+    CHECK(lib.row[0]==LR_FAVS && lib.row[favs+1]==LR_COLOUR && lib.n==nlooks+5);
+    CHECK(lib.row[lib.n-3]==LR_SEP && lib.row[lib.n-2]==LR_NEW && lib.row[lib.n-1]==LR_STOCK);
+    for(int r=0;r<lib.n;r++)if(lib.row[r]>=0)CHECK(lib_find(&lib,lib.row[r])==r);   /* each recipe once */
+    browse(lib.row[1]);
+    press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);                 /* wraps to Picture modes */
+    snapshot("library-stock");
+    press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_NEW);snapshot("library-new");
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.lib_item==lib.row[1]);   /* and back */
+    press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==lib.row[favs+2]);  /* the next section: Colour */
+    press(OMK_KEY_DIAL_REAR,1);CHECK(style.lib_item==LR_NEW);
+    press(OMK_KEY_DIAL_REAR,-1);CHECK(style.lib_item==lib.row[favs+2]);
+    press(OMK_KEY_DIAL_FRONT,2);CHECK(style.lib_item==lib.row[favs+4]);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && visit);
+    snapshot("library-list");
+    CHECK(writes==w && !queued);                                        /* browsing writes nothing */
+    /* New recipe: OK opens neutral settings, nothing applied */
+    for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_EDITOR && style.editing==-1 && writes==w && style.lib_item>=0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
+    /* Right edits: a saved copy in place */
+    browse(nlooks-1);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_EDITOR && style.editing==nlooks-1-imported);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* Picture modes: OK gives the camera's own screen, nothing written */
+    for(int i=0;i<LIB_ROWS && style.lib_item!=LR_STOCK;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_OK,0);CHECK(!visit && writes==w);press(OMK_KEY_OK_UP,0);
+}
 /* Core API 33: the control panel's Picture Mode cell opens Studio over any mode */
 static int nexts;
 static void next_call(omk_ev *ev){(void)ev;nexts++;}
@@ -418,8 +463,8 @@ static void entry_flow(void){
     CHECK(entry() && visit && from_scp && !no_dest && !mono_visit && style.page==ST_LIBRARY && tail==OMK_KEY_OK);
     snapshot("entry-colour");
     CHECK(press(OMK_KEY_OK_HOLD,0) && press(OMK_KEY_OK_UP,0) && writes==w && visit);
-    press(OMK_KEY_RIGHT,0);
-    while(!looks[view.cursor].wb_on)press(OMK_KEY_RIGHT,0);   /* the fake cells take a look with its WB shift */
+    press(OMK_KEY_DOWN,0);
+    while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);   /* the fake cells take a look with its WB shift */
     int cursor=view.cursor;studio_apply_job=0;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && writes==w+1 && !visit && !from_scp);   /* applied, to shooting */
     CHECK(stepped[0]==cursor+1);press(OMK_KEY_OK_UP,0);
@@ -431,13 +476,13 @@ static void entry_flow(void){
     press(OMK_KEY_OK_UP,0);snapshot("entry-dest");
     press(OMK_KEY_DOWN,0);CHECK(style.dest==1);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && visit && !selects && writes==w+1);
-    press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_DOWN,0);
     CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && !from_scp && !no_dest);   /* Stock modes: the camera's screen */
     CHECK(!press(OMK_KEY_RIGHT,0));                                       /* the strip is the camera's again */
     press(OMK_KEY_MENU_UP,0);
     /* Natural again: Colour Profile 2 chosen as the picture mode, then the recipe written to it, in one OK */
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
-    while(!looks[view.cursor].wb_on)press(OMK_KEY_RIGHT,0);
+    while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);
     cursor=view.cursor;
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_DEST);
     press(OMK_KEY_DIAL_FRONT,1);
@@ -468,9 +513,9 @@ int main(void){
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
-    CHECK(press(OMK_KEY_UP,0));flush_job();press(OMK_KEY_OK_UP,0);CHECK(library.stars==1);
-    press(OMK_KEY_INFO,0);CHECK(style.page==ST_MANAGE && style.choices[0]==SC_COPY && style.nchoices==4);
-    snapshot("actions");
+    star(0);CHECK(library.stars==1);
+    press(OMK_KEY_INFO,0);CHECK(style.page==ST_MANAGE && style.choices[1]==SC_COPY && style.nchoices==5);
+    snapshot("actions");action(SC_COPY);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_EDITOR && style.editing==-1);snapshot("hue");
     for(int i=0;i<ST_TOOLS;i++){
         CHECK(style.tool==i);if(i==ST_TONE)snapshot("tone");
@@ -501,6 +546,7 @@ int main(void){
     card_management();
     actions_flow();
     mono_flow();
+    list_flow();
     entry_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */

@@ -123,6 +123,8 @@ static volatile int mono_job;                  /* as archive_job */
 static u32 mono_job_visit;
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
+static struct lib_list lib;                 /* the library list (liblist.h), rebuilt before each use */
+static int lib_scroll, mono_item, mono_scroll;
 static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
 static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
 /* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
@@ -327,6 +329,13 @@ static void look_done(void *arg)
 }
 
 /* The shelf's panel for the open visit: drawn by core after this key */
+static void resolve(int i,struct recipe *r);
+/* The colour list from the library as it is; a recipe row follows view.cursor */
+static void lib_sync(void)
+{
+    lib_build(&lib,nlooks,library.stars,0);
+    if(style.lib_item>=0 || lib_find(&lib,style.lib_item)<0)style.lib_item=view.cursor;
+}
 static int shelf_draw(void)
 {
     u32 k = (u32)view.slot, n;
@@ -341,6 +350,10 @@ static int shelf_draw(void)
         style.starred=(library.stars>>view.cursor)&1;
         style.draft_name=draft_name;
         style.no_dest=no_dest;
+        lib_sync();
+        style.lib=&lib;style.lib_scroll=&lib_scroll;
+        style.applied_item=!no_dest&&active?(int)active-1:-1;
+        resolve(view.cursor,&style.sel);
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
     } else {
         n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
@@ -521,6 +534,13 @@ static void mono_sync(void)
         for (int j = 0; j <= SHELF_NAME; j++)
             mono_names[i][j] = j < LOOK_NAME ? mono_at(&mono_lib, i)->name[j] : 0;
 }
+/* The mono list; a recipe row follows mono.cursor */
+static void mono_lib_sync(void)
+{
+    lib_build(&lib, mono.count, mono_lib.stars, 1);
+    if (mono_item >= 0 || lib_find(&lib, mono_item) < 0)
+        mono_item = mono.cursor;
+}
 static int mono_draw(void)
 {
     static char summary[48];
@@ -565,14 +585,23 @@ static int mono_draw(void)
     ms.letter = mono.letter;
     ms.renaming = mono.renaming;
     ms.choice = mono.choice;
-    ms.choices[0] = SC_COPY;                /* mono.c's Manage rows: edit as new copy, rename, delete */
-    ms.choices[1] = SC_RENAME;
-    ms.choices[2] = SC_DELETE;
-    ms.nchoices = 3;
+    {                                       /* mono.c's Manage rows, as the colour actions */
+        static const int as[] = {SC_STAR, SC_COPY, SC_RENAME, SC_DELETE};
+        int rows[4];
+        ms.nchoices = mono_manage_rows(&mono, rows);
+        for (int i = 0; i < ms.nchoices; i++)
+            ms.choices[i] = as[rows[i]];
+    }
     ms.editing = -1;
     ms.is_copy = mono.cursor >= MONO_PRESETS;
     ms.starred = (mono_lib.stars >> mono.cursor) & 1;
     ms.applied_gone = !mono_applied[k] && mono_gone[k][0];
+    mono_lib_sync();
+    ms.lib = &lib;
+    ms.lib_item = mono_item;
+    ms.lib_scroll = &mono_scroll;
+    ms.applied_item = mono_applied[k] ? mono_applied[k] - 1 : -1;
+    ms.mono_sel = l;
     n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, &ms, 0);
     int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
@@ -637,6 +666,8 @@ static int mono_visit_open(u32 k)
 {
     mono_match(k);
     mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
+    mono_item = mono.cursor;
+    mono_scroll = 0;
     visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit)
         return 0;
@@ -671,6 +702,43 @@ static int mono_keys(omk_ev_pm_key *d)
     }
     if (d->key == OMK_KEY_OK || d->key == OMK_KEY_MENU)
         tail = d->key;
+    if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
+        int key = d->key, row, it;
+        mono_lib_sync();
+        row = lib_find(&lib, mono_item);
+        if (row < 0)
+            row = lib_step(&lib, 0, 1);
+        it = lib.row[row];
+        if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_DIAL_FRONT || key == OMK_KEY_DIAL_REAR) {
+            int delta = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : d->steps;
+            if (delta) {
+                row = key == OMK_KEY_DIAL_REAR ? lib_jump(&lib, row, delta) : lib_step(&lib, row, delta);
+                mono_item = lib.row[row];
+                if (mono_item >= 0)
+                    mono.cursor = mono_item;
+                mono.message = 0;
+                mono_draw();
+            }
+            d->leave = 0;
+            return 1;
+        }
+        if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && it == LR_STOCK)) {
+            d->leave = 0;
+            return 1;
+        }
+        if (it == LR_STOCK && key == OMK_KEY_OK) {
+            mono_end();
+            d->leave = 0;
+            return 1;
+        }
+        if (it == LR_NEW && (key == OMK_KEY_OK || key == OMK_KEY_RIGHT || key == OMK_KEY_INFO)) {
+            if (key != OMK_KEY_INFO)
+                mono_edit(&mono, &mono_lib, mono_writable, -1);
+            mono_draw();
+            d->leave = 0;
+            return 1;
+        }
+    }
     switch (mono_key(&mono, &mono_lib, mono_writable, d->key, d->steps)) {
     case MA_PASS:
         return 0;
@@ -922,6 +990,7 @@ static void open_capture(void)
 static void actions_open(void)
 {
     int n=0,copy=view.cursor>=imported;
+    style.choices[n++]=SC_STAR;
     if(copy)style.choices[n++]=SC_EDIT;
     style.choices[n++]=SC_COPY;
     style.choices[n++]=SC_MIX;
@@ -1033,6 +1102,7 @@ static int studio_edit_key(omk_ev_pm_key *d)
                 if(copy_room()){style.mix_a=style.mix_b=view.cursor;style.page=ST_MIX_PICK;}
             }
             else if(c==SC_DELETE)style.page=ST_CONFIRM;
+            else if(c==SC_STAR){style.page=ST_LIBRARY;queue_library(OP_STAR);}
             else {
                 const char *name=shelf_names[view.cursor];
                 int end=0;
@@ -1119,6 +1189,56 @@ static int studio_edit_key(omk_ev_pm_key *d)
     shelf_draw();return 1;
 }
 
+/* Right on a recipe: edit it, in place for a saved copy on a writable card, else as a new copy */
+static void edit_selected(void)
+{
+    struct recipe r;
+    if(view.cursor>=imported && archive_writable){resolve(view.cursor,&r);open_draft(&r,view.cursor-imported);}
+    else open_copy();
+}
+/* Leave for the camera's own Picture Mode screen (MENU, or OK on Picture modes) */
+static void stock_modes(void)
+{
+    view.open=0;
+    api->visit_end(self,visit);
+    visit=0;from_scp=0;no_dest=0;
+}
+/* The library list's keys (spec 5.1): Up and Down wrap, the front dial a row, the rear dial a section, Right edits, OK on
+ * New recipe or Picture modes. 1 - handled here (taken, d->leave 0); 0 - the caller's (OK on a recipe, INFO, MENU) */
+static int library_key(omk_ev_pm_key *d)
+{
+    int key=d->key,row,it;
+    lib_sync();
+    row=lib_find(&lib,style.lib_item);
+    if(row<0)row=lib_step(&lib,0,1);
+    it=lib.row[row];
+    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
+        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps;
+        if(!delta){d->leave=0;return 1;}
+        row=key==OMK_KEY_DIAL_REAR?lib_jump(&lib,row,delta):lib_step(&lib,row,delta);
+        style.lib_item=lib.row[row];
+        if(style.lib_item>=0)view.cursor=style.lib_item;
+        style.message=0;view.apply_failed=0;
+    }else if(key==OMK_KEY_LEFT){
+        d->leave=0;return 1;
+    }else if(key==OMK_KEY_RIGHT || (key==OMK_KEY_OK && it<0)){
+        if(key==OMK_KEY_OK)tail=OMK_KEY_OK;
+        style.message=0;
+        if(it==LR_STOCK){
+            if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
+            stock_modes();d->leave=0;return 1;
+        }
+        if(it==LR_NEW)open_new();
+        else edit_selected();
+        if(style.page!=ST_LIBRARY)style.lib_item=view.cursor;
+    }else if(key==OMK_KEY_INFO && it<0){
+        d->leave=0;return 1;
+    }else return 0;
+    shelf_draw();
+    d->leave=0;
+    return 1;
+}
+
 /* The shelf's keys (as Codex's tools/shelf/visit.c pm_event): 1 - taken */
 /* The colour library in a new visit, for Colour Profile k (none: nodest, k 0 only for the editor's base): 1 - open and
  * drawn. From INFO on a Colour Profile's strip or from the control panel's cell */
@@ -1134,6 +1254,7 @@ static int library_open(u32 k, int nodest)
         view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
         view.cursor=view.applied>=0?view.applied:0;
         style.page=ST_LIBRARY;style.message=nodest?"Browse - no Colour Profile to apply to":0;
+        style.lib_item=view.cursor;lib_scroll=0;
     }
     visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit) {
@@ -1216,6 +1337,7 @@ static int shelf_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
+    if(studio_on && library_key(d))return 1;
     switch (d->key) {
     case OMK_KEY_INFO:
         if(studio_on){
@@ -1274,17 +1396,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_OK_HOLD:
         break;
     case OMK_KEY_UP:
-        if(studio_on){queue_library(OP_STAR);shelf_draw();}
-        break;
-    case OMK_KEY_DOWN:
-        if(studio_on){
-            style.message="No favourites";
-            for(int j=1;j<=nlooks;j++){
-                int idx=(view.cursor+j)%nlooks;
-                if(library.stars&(1u<<idx)){view.cursor=idx;style.message=0;break;}
-            }
-            shelf_draw();
-        }
+    case OMK_KEY_DOWN:                      /* Studio's list takes them (library_key); the compact shelf has no use */
         break;
     default:
         return 0;                           /* the firmware's: the screen may close (core then ends the visit) */

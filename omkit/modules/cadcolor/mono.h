@@ -47,6 +47,8 @@ int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next);
 enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
 enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE };
 enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_LEAVE };
+/* The Manage rows (INFO on a library entry): favourite and edit as new copy; a saved copy also rename and delete */
+enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE };
 struct mono_ui {
     int page, cursor, count, row, choice, letter, renaming, slot;
     int op, op_index;                       /* MA_SAVE: what and on which list index */
@@ -57,6 +59,9 @@ struct mono_ui {
 /* List index i (presets, then the archive's copies) */
 const struct mono_look *mono_at(const struct mono_archive *a, int i);
 void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int applied);
+int mono_manage_rows(const struct mono_ui *ui, int rows[4]);
+/* The editor on list index i (-1: neutral settings) for a new copy: 0 - refused (ui->message says why) */
+int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, int i);
 /* keys are OMK_KEY_*; writable 0 - the archive is read only */
 enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int writable, u32 key, s32 steps);
 /* The archive the queued op makes from a; 0 - refused (ui->message says why) */
