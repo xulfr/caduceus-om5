@@ -38,7 +38,7 @@ controls take several presses to reach; and every screen carries a block of key 
 
 | Work | State |
 |---|---|
-| Design spike: tabs (Looks, Edit, Profiles), lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 (`tools/profile-studio/design/`) | running in a separate session |
+| Design spike: tabs (Looks, Edit, Profiles), lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 ([spec](tools/profile-studio/design/STUDIO-UX-SPEC.md), [mockups](tools/profile-studio/design/mockups.html), [migration](tools/profile-studio/design/MIGRATION.md)) | delivered 2026-12-06; owner review and open questions next |
 | Build the agreed design in CADCOLOR, reusing the existing colour and mono editors | after the spike |
 
 ## 3. Recipes as ingredients

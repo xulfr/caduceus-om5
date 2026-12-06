@@ -5,8 +5,9 @@
 ```text
 Continue xulfr/caduceus-om5 on ccr-ec1f7aa6-3mp5up. Pull first. Read AGENTS.md,
 ROADMAP.md (the one roadmap since 2026-12-06) and
-research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Merge the design spike's
-tools/profile-studio/design/ if it has landed. Then continue the roadmap in
+research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
+tools/profile-studio/design/ (the agreed design, after the owner's review).
+Then continue the roadmap in
 order: stabilise (camera results for 0016/0017, the early Picture Mode
 case), the agreed Studio design, recipes as ingredients, colour and tone
 controls. Card-only, no loader changes, no force-push, no PR. Emulator
@@ -30,8 +31,8 @@ their links.
   - `run_scp.py` now has `studio-scp-timeout` (card `studio-pmto`, CADPMTO 5 s) and `studio-scp-quick`.
   - OM-Emu runs no C3D, so 0017's drop is not exercised there (the tables come back at once); the cases' extra 2.5 s
     waits after MENU or OK are a margin only.
-- **Design spike:** running in a separate session. Output in `tools/profile-studio/design/` (spec, mockups,
-  migration).
+- **Design spike:** delivered in `tools/profile-studio/design/` (spec, mockups, migration). The owner reviews it and
+  answers its open questions before it is built.
 - **Built before (0014/0015, CADCOLOR 0.7):**
   - SCP entry from any mode;
   - Apply to (`pm_select`, API 34);
