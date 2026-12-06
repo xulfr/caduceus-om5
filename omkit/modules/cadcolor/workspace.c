@@ -131,6 +131,25 @@ void ws_reset(struct ws_draft *d, int p)
     d->dirty = 1;
 }
 
+int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
+{
+    static const signed char span[WT_COUNT][2] = {
+        {0, -1}, {WP_SAT, WP_LIGHT + 11}, {WP_TINT, WP_BALANCE}, {WP_AB, WP_GM}, {WP_BLACKS, WP_CONTRAST},
+        {WP_MIX, WP_MIX + 5}, {WP_SHARP, WP_SHARP}};
+    struct recipe now;
+    int n = 0;
+
+    if (t < 0 || t >= WT_COUNT)
+        return 0;
+    ws_value(d, &now);
+    for (int p = span[t][0]; p <= span[t][1]; p++)
+        if (ws_get(&now, p) != ws_get(src, p)) {
+            ws_set(d, p, ws_get(src, p));
+            n++;
+        }
+    return n;
+}
+
 const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Split tone", "White balance", "Tone curve",
                                              "Channel mix", "Detail"};
 const char *const ws_sectors[12] = {"Yellow", "Orange", "Red-orange", "Red", "Magenta", "Purple", "Blue",

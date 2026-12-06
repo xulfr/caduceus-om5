@@ -785,11 +785,29 @@ int main(void){
     CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && !writes && !queued);
     /* More in the workspace: Save as new names it from the base; MENU on the name returns to the draft */
     press(OMK_KEY_INFO,0);
-    CHECK(style.sheet==SH_WSMORE && style.sheet_n==2 && style.sheet_rows[0]==SR_SAVEAS && style.sheet_rows[1]==SR_DISCARD);
+    CHECK(style.sheet==SH_WSMORE && style.sheet_n==3 && style.sheet_rows[0]==SR_SAVEAS && style.sheet_rows[1]==SR_DISCARD);
+    CHECK(style.sheet_rows[2]==SR_PASTE && !strcmp(style.paste_label,"Paste Colour from"));
     snapshot("sheet-wsmore");
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_NAME && !style.renaming && !strncmp(draft_name,"Portra 01   ",LOOK_NAME));snapshot("name");
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_WORKSPACE && wsd.dirty && !queued);
+    {   /* Paste from: the Colour tool's settings from another recipe; the other tools stay as they are */
+        struct recipe before,after,src;
+        ws_value(&wsd,&before);
+        press(OMK_KEY_INFO,0);sheet_to(SR_PASTE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        CHECK(style.sheet==SH_PASTE && style.sheet_n==1 && paste_src>=0 && paste_src!=wsd.src);
+        press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_DOWN,0);
+        int from=paste_src;
+        snapshot("sheet-paste");
+        press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && !writes && !queued);
+        resolve(from,&src);ws_value(&wsd,&after);
+        for(int p=0;p<WP_COUNT;p++)
+            CHECK(ws_get(&after,p)==(p<=WP_LIGHT+11?ws_get(&src,p):ws_get(&before,p)));
+        CHECK(ws_paste(&wsd,WT_COLOUR,&src)==0 && ws_paste(&wsd,WT_BASE,&src)==0);
+        for(int p=0;p<WP_COUNT;p++)wsd.adj[p]=0;   /* back to the draft the rest of the flow expects */
+        for(int p=0;p<WP_COUNT;p++)ws_set(&wsd,p,ws_get(&before,p));
+    }
     /* Save new and apply, the card busy: the profile is written in this press, the save fails, the draft is kept */
     CHECK(!strcmp(style.ws_ok,"Save new and apply"));
     ws_value(&wsd,&now);

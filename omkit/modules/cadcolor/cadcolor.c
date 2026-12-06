@@ -128,6 +128,8 @@ static struct mono_ui mono_job_ui,mono_resume;
 static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save */
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
+static int paste_src = -1;                  /* SH_PASTE: the recipe whose tool settings OK pastes */
+static char paste_text[32];
 static struct ws_draft wsd;                 /* the workspace's recipe (workspace.h) */
 static struct studio_blend save_blend;      /* what the next queued copy was blended from (on 0: a plain recipe) */
 typedef char ws_adj_fits[WP_COUNT==STUDIO_ADJ?1:-1];
@@ -421,6 +423,7 @@ static int shelf_draw(void)
         if(style.page==ST_LIBRARY)applied=library_status(&style);
         style.lib=&lib;style.lib_scroll=&lib_scroll;
         resolve(view.cursor,&style.sel);
+        style.paste_from=paste_src>=0&&paste_src<nlooks?shelf_names[paste_src]:"";
         if(style.page==ST_WORKSPACE)ws_texts();
         slots_fill();
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
@@ -1405,6 +1408,15 @@ static void ws_discard(void)
     style.ws_tool=t;ws_keep=0;
 }
 /* Sheets (spec 5.3): rows for the kind, the cursor on the first (Keep on Delete?) */
+/* The next recipe for Paste from: not the one being edited */
+static int paste_next(int i,int dir)
+{
+    for(int k=0;k<nlooks;k++){
+        i=((i+dir)%nlooks+nlooks)%nlooks;
+        if(i!=wsd.src)return i;
+    }
+    return i;
+}
 static void sheet_open(int kind)
 {
     static char title[24];
@@ -1426,7 +1438,18 @@ static void sheet_open(int kind)
         if(archive_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
         if(archive_writable&&wsd.src>=imported&&wsd.src<nlooks)style.sheet_rows[n++]=SR_RENAME;
+        if(style.ws_tool!=WT_BASE && nlooks>1){
+            u32 q=0;
+            paste_text[0]=0;put_text(paste_text,sizeof(paste_text),&q,"Paste ");
+            put_text(paste_text,sizeof(paste_text),&q,ws_tool_names[style.ws_tool]);put_text(paste_text,sizeof(paste_text),&q," from");
+            style.paste_label=paste_text;style.sheet_rows[n++]=SR_PASTE;
+        }
         style.sheet_title=style.ws_title;
+    }else if(kind==SH_PASTE){
+        style.sheet_rows[n++]=SR_PASTE_FROM;
+        if(paste_src<0||paste_src>=nlooks||paste_src==wsd.src)paste_src=paste_next(wsd.base_src>=0?wsd.base_src-1:-1,1);
+        style.sheet_title=paste_text;
+        style.sheet_body="Up, Down or a dial: the recipe. OK pastes.";
     }else if(kind==SH_HOME){                /* never Colour Profile 1 by default (the camera's reset profile) */
         for(int k=0;k<PROFILES;k++)style.sheet_rows[n++]=SR_CP1+k;
         style.sheet_row=1;
@@ -1466,7 +1489,10 @@ static int sheet_key(omk_ev_pm_key *d)
     int key=d->key,kind=style.sheet;
     if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
     if(key==OMK_KEY_OTHER)return 0;
-    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
+    if(kind==SH_PASTE && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)){
+        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps;
+        for(int k=delta<0?-delta:delta;k>0;k--)paste_src=paste_next(paste_src,delta<0?-1:1);
+    }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
         int n=style.sheet_n,delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%n;
         style.sheet_row=((style.sheet_row+delta)%n+n)%n;
     }else if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
@@ -1521,6 +1547,11 @@ static int sheet_key(omk_ev_pm_key *d)
             if(ws_save_apply(d))return 1;
             break;
         case SR_SLOTS:slots_open();break;
+        case SR_PASTE:sheet_open(SH_PASTE);break;
+        case SR_PASTE_FROM:
+            resolve(paste_src,&r);
+            style.message=ws_paste(&wsd,style.ws_tool,&r)?"Pasted":"Already the same";
+            break;
         case SR_CP1:case SR_CP2:case SR_CP3:{
             int draft=style.home_draft;
             style.home_draft=0;

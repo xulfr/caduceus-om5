@@ -63,5 +63,8 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS]);
 const char *ws_summary(int t, const struct recipe *v, char buf[16]);
 /* The text of a value: "+2", "0", "Orange", "Off" */
 const char *ws_text(const struct recipe *v, int p, char buf[16]);
+/* Paste from (owner roadmap, as Lightroom's sync): tool t's settings set to src's, the other tools' left as they are.
+ * The number of settings that changed; 0 for Base (no settings of its own) */
+int ws_paste(struct ws_draft *d, int t, const struct recipe *src);
 
 #endif

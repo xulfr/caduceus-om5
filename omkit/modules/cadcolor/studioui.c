@@ -747,9 +747,10 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
         const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
-                      r>=0&&r<=SR_CP3?labels[r]:"";
+                      r==SR_PASTE?s->paste_label:r==SR_PASTE_FROM?"From":r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
-               (r==SR_SLOTS?ROW_OPENS:0),l,r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:0);
+               (r==SR_SLOTS||r==SR_PASTE?ROW_OPENS:0),l?l:"",
+               r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:0);
     }
 }
 /* Profile slots (spec 5.5): each profile, what it holds, the one in use (gold dot) and the home of each kind */
