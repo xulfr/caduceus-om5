@@ -106,6 +106,10 @@ host adapter in `tools/shelf/` ([guide](tools/shelf/README.md), [camera needs](t
   **full-screen** Caduceus. Patch 0010 / CADCOLOR 0.4 do (geometry swap, widgets hidden; OM-Emu checks the widgets
   only). Phase 8: Sharpness -5..+2 (patch 0009) and Live ND32 / 64 (patch 0011, `CADND`; selector jmp seen in OM-Emu,
   shots camera-only) built. Next: camera test 3 (full screen, Sharpness, ND64).
+  **Camera 2026-12-06: full screen showed garbage** (0010 stretched the 256 x 256 C3D surface). **Patch 0013** (CORE.BIN only, not
+  camera-tested) starts the strip's drawing as the camera's full-screen kind 7 instead (the earlier note's hook point was the
+  debug shell; corrected in [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md)). Card ZIP: `pack-card.py`; trial:
+  [FULLSCREEN-TRIAL.md](tools/profile-studio/FULLSCREEN-TRIAL.md). Working fallback: no STUDIO.BIN, `fullscreen = off`.
 - Shelf UI: Codex's `ui/colour-profile-shelf` is merged into this branch; Claude carries it on (owner, 2026-12-05).
   Codex is on a separate spike: hand it nothing (owner, 2026-12-05).
 

@@ -39,3 +39,78 @@ brings its own layer (`8`), canvas (720 x 480) and rows, as the firmware's own f
 5. Camera test with a log line at the substituted start (kind, layer, canvas).
 
 Until then: `[CADCOLOR] fullscreen = off` without `STUDIO.BIN` is the working camera state (compact shelf).
+
+## Correction and the fix as built (2026-12-06, later session; static, stock image and Ghidra g0001)
+
+**The hook point above is wrong.** `0x60ccd4b4` is the `c3d cmd` handler of the debug shell. Its caller `0x60ccdab1`
+compares the strings `help`, `cmd`, `test` and `c3d_dbg test`, and prints `c3d cmd cmdlist`. The letters `D`, `K` and `L`
+set a test kind, a test output and `DISP_SET_LAYER_CUSTOM`. Every caller of `0x60cce3fa` and of `0x60cce5f8`/`0x60cce708`
+(the layer and canvas by kind) lies in that shell range (`0x60ccd4b4..0x60cce2b8`). A camera never runs them in normal
+use, so a hook on the 'l' case would never fire. Also, in `0x60cd07a5` the first argument picks the 240-byte block of
+rows and the second picks the 24-byte row.
+
+**The real path (observation, disassembly):**
+
+- **Display manager (CPU 0, `0x60887960`).** It stores a layout mode (0..11) at `+432` of its object. For each mode it
+  calls the plane setup `0x608872d3` -> `0x6030ece6` and fills the render buffers with `0x60888d72`. The buffers are
+  the object's fixed slots `+220/+224` and `+236/+240`, chosen by output, not by mode. It then starts C3D with
+  `0x6030f09a`.
+- **Mode-to-kind tables.** The display module turns the mode into a C3D kind with its own jump table in five
+  functions:
+
+  | Function | Table | Mode 1 case | Mode 10 case |
+  |---|---|---|---|
+  | geometry `0x6030ece6` (rows `0x60f584d4 + 240 * kind`, programmed into the display controller through `0x602e9806`, device `0x30062`) | `0x6051cccc` | `0x6030ed92` (kind 1) | `0x6030edac` (kind 7) |
+  | start request `0x6030f09a` | `0x6051ccf8` | `0x6030f19c` | `0x6030f1b7` |
+  | frame request `0x6030f344` | `0x6051cd24` | `0x6030f3d1` | `0x6030f439` |
+  | frame data `0x6030f536` (queue `0x600417f8`) | `0x6051cd50` | `0x6030f5b2` | `0x6030f627` |
+  | end request `0x6030f77f` | `0x6051cd7c` | `0x6030f7f3` | `0x6030f80d` |
+
+  Each table maps modes 1..11 to kinds 1, 0, 0, 0, 2, 3, 4, 5, 6, 7, 8. Mode 1 is the Color Creator background. The
+  frame packers differ only in an offset: kind 1 (`0x60309e7a`) writes `{in0, in1 + 4}` and kind 7 (`0x6030a89c`)
+  writes `{in0, in1}`.
+- **Requests.** Requests go to the C3D bridge (queue `0x60041924`) as `{u8 kind, u8 11, u32 *buffers}`, with type 0
+  start, 1 frame and 2 end.
+- **Bridge start (`0x60cd03bb`).** The kind picks the C3D id and the EGL surface:
+
+  | Kind | C3D id | Surface |
+  |---|---|---|
+  | 0 | 1 | 192 x 192 |
+  | 1 | 2 | 256 x 256 |
+  | 5 | 6 | 720 x 480 |
+  | 7 | 8 | 720 x 480 |
+  | 8 | 9 | 720 x 480 |
+
+  The bridge builds the start message at `0xa26439d4` (`0x60cd0908`; w and h at `0xa26439e0/e2`), sends it to C3D_MAIN
+  (type 1, with `0x60cceee0` setting `0x625b475c/60` and creating the surface), and keeps the running id at
+  `0xa26439e8`.
+- **Bridge frame (`0x60cd04b8`).** The kind must match the running id. Kind 1 sends message 4, the Color Creator
+  renderer `0x60ccf4f7`. Kind 7 sends message 10, renderer `0x60ccfaa7`, which natively draws a marker.
+- **Bridge end (`0x60cd0648`).** The end tears the drawing down only when its kind matches the running id.
+
+**Why the camera showed garbage (inference):** patch 0010 changed only the rows, which are the display plane's source
+and output geometry. C3D still made kind 1's 256 x 256 surface. The plane scanned a 720 x 480 window out of a smaller
+buffer, which showed unrelated memory. That fits the camera photo.
+
+**Fix built (patch 0013, CORE.BIN only; not camera-tested):**
+
+- While a 720 x 480 drawing is published, mode 1's word in all five tables points at that table's kind-7 case. The
+  write goes through the uncached alias (the tables are in the guarded range), then this CPU's lines are dropped, and
+  CPU 1 drops them at every frame of ours. So plane, surface, renderer and end are all native kind 7.
+- A second renderer hook at `0x60ccfaa7` (`mov a0,a3; mov 0x60f58114,a1`, back at `0x60ccfaae`, `ret [d2,d3,a2,a3],52`)
+  draws ours only while `EDP_FULL` and `EDP_MODULE` are set. Any other kind-7 drawing stays native.
+- The words go back only once `0xa26439e8` is no longer 8 after the drawing went down (2 s if a start was sent but
+  never seen running). Going back earlier would send the end as kind 1, which the bridge ignores.
+- The row swap is removed. `ui_draw` refuses a full drawing (-4) when the tables or the hook differ.
+- **Widgets:** `drv_pm_widgets` now logs what it found and hides a widget again if the screen shows it. Whether the
+  column the camera showed is one of the two widgets, or is drawn on a plane above the C3D plane, is still open. The
+  log tells.
+
+**Still camera-only:**
+
+- the z-order of kind 7's plane against the OSD;
+- EVF and HDMI rows;
+- the CPU 1 I-cache at the new hook site, installed at start-up like `0x60ccf4f7`;
+- the restore timing after MENU and on half-press.
+
+The trial note is `tools/profile-studio/FULLSCREEN-TRIAL.md`.

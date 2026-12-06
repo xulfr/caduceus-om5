@@ -52,6 +52,69 @@
    "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
   },
   {
+   "address": "0x6030ece6",
+   "kind": "function",
+   "name": "disp_c3d_plane_setup",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f09a",
+   "kind": "function",
+   "name": "disp_c3d_start_req",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f344",
+   "kind": "function",
+   "name": "disp_c3d_frame_req",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f536",
+   "kind": "function",
+   "name": "disp_c3d_frame_data",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f77f",
+   "kind": "function",
+   "name": "disp_c3d_end_req",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60ccd4b4",
+   "kind": "function",
+   "name": "c3d_dbg_cmd_parse",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60ccdab1",
+   "kind": "function",
+   "name": "c3d_dbg_shell",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60ccea04",
+   "kind": "function",
+   "name": "c3d_main_task",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cceee0",
+   "kind": "function",
+   "name": "c3d_surface_create",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
    "address": "0x60ccf0f8",
    "kind": "label",
    "name": "c3d_egl_swap_buffers",
@@ -71,6 +134,34 @@
    "text": "Color Creator renderer entry (C3D_MAIN, CPU 1): mov a0,a2; mov 0x60f580a8,a1; OMKit and Caduceus gpu.s hook here",
    "added": "2026-11-29",
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60ccfaa7",
+   "kind": "function",
+   "name": "c3d_render_kind7",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cd0314",
+   "kind": "function",
+   "name": "c3d_bridge_task",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cd08a2",
+   "kind": "function",
+   "name": "c3d_main_send",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cd0908",
+   "kind": "function",
+   "name": "c3d_bridge_start_msg",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
   },
   {
    "address": "0x60e49e1f",

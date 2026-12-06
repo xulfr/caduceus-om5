@@ -1,0 +1,63 @@
+"""Assemble a whole OMKIT card folder as a ZIP for a camera trial: the core, the camera card's modules, LOOKS.BIN,
+STUDIO.BIN, an OMKIT.INI with [CADCOLOR] fullscreen set, the trial note and SHA256SUMS.txt.
+
+    python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip [--fullscreen on|off]
+
+OUT is an omkit/build.py output. Every built file must match omkit/expected.json. Card files only: nothing is flashed."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("card", type=Path, help="omkit/build.py OUT/card-camera")
+parser.add_argument("output", type=Path)
+parser.add_argument("--fullscreen", choices=("on", "off"), default="on")
+parser.add_argument("--note", type=Path, default=Path(__file__).with_name("FULLSCREEN-TRIAL.md"),
+                    help="packed as CAMERA-TRIAL.md")
+args = parser.parse_args()
+
+manifest = json.loads((root / "omkit/expected.json").read_text())["files"]
+omkit = args.card / "OMKIT"
+files = {}
+for path in sorted(omkit.rglob("*")):
+    if not path.is_file() or path.name == "OMKIT.INI":
+        continue
+    name = path.relative_to(args.card).as_posix()
+    data = path.read_bytes()
+    if path.suffix in (".BIN", ".OMM") and path.name in manifest:
+        want = manifest[path.name]
+        if len(data) != want["size"] or sha256(data).hexdigest() != want["sha256"]:
+            parser.error(f"{name} does not match omkit/expected.json")
+    files[name] = data
+for need in ("OMKIT/CORE.BIN", "OMKIT/CADCOLOR/LOOKS.BIN"):
+    if need not in files:
+        parser.error(f"{need} missing from {args.card}")
+modules = sorted(n for n in files if n.startswith("OMKIT/MODULES/"))
+if len(modules) != 5:
+    parser.error(f"expected the camera card's five modules, found {modules}")
+
+ini = (omkit / "OMKIT.INI").read_text()
+if "[CADCOLOR]" in ini:
+    parser.error("OMKIT.INI already has a [CADCOLOR] section: set fullscreen there by hand")
+ini = ini.rstrip("\n") + (
+    "\n\n[CADCOLOR]\n"
+    "; on: Studio and the shelf cover the whole screen (core API 30, patch 0013: the camera's C3D kind 7). Studio\n"
+    "; (STUDIO.BIN present) is always full screen; for the compact 256 x 256 shelf, delete STUDIO.BIN and set off\n"
+    f"fullscreen = {args.fullscreen}\n")
+files["OMKIT/OMKIT.INI"] = ini.replace("\r\n", "\n").replace("\n", "\r\n").encode()
+files["OMKIT/CADCOLOR/STUDIO.BIN"] = (root / "releases/v0.4.0-dev3/LOOKS.BIN").read_bytes()
+files["CAMERA-TRIAL.md"] = args.note.read_bytes()
+files["SHA256SUMS.txt"] = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())).encode()
+
+with ZipFile(args.output, "w", compression=ZIP_DEFLATED) as archive:
+    for name, data in sorted(files.items()):
+        archive.writestr(name, data)
+with ZipFile(args.output) as archive:
+    for name, data in files.items():
+        if archive.read(name) != data:
+            raise ValueError(f"archive verification failed for {name}")
+print(f"{args.output}: {len(files)} files")
+print(files["SHA256SUMS.txt"].decode(), end="")

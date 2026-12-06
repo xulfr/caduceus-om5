@@ -12,13 +12,14 @@
     "0009-feat-profiles-Stills-sharpness-below-the-camera-s-ra.patch",
     "0010-feat-ui-A-module-s-drawing-on-the-whole-screen-API-3.patch",
     "0011-feat-profiles-Live-ND32-ND64-in-place-of-ND16-API-31.patch",
-    "0012-feat-profiles-Monochrome-Profile-settings-for-prof_w.patch"
+    "0012-feat-profiles-Monochrome-Profile-settings-for-prof_w.patch",
+    "0013-fix-ui-Full-screen-drawings-as-the-camera-s-C3D-kind.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "9348a1fffaec33253531bc59d3f932851bd31e92b6c96254e769292c2d9107d9",
-      "size": 136576
+      "sha256": "7d53bb299f1e073d315f7b686baeedd1bab041ed714ad48d339482d94dca3df3",
+      "size": 138496
     },
     "CADCOLOR.OMM": {
       "sha256": "5c78e7e40bda75f6e9d23f04c3053c5a2bdb52c8698ea08ddc7b5db86d927069",
