@@ -67,6 +67,35 @@ Switching the camera off and on fixes it.
   operation it does not model.
 - **Next.** The same steps with the debug core (its record of the previous run is written at the next start).
 
+## Debug card, owner, 2026-12-06 ([CORE.LOG, 3](camera-logs/OMKIT-STUDIO-3-DEBUG-CORE.LOG))
+
+The card is `caduceus-studio-0017-debug.zip`, patches 0001–0017 with a debug core. The owner's steps: wait, then
+SCP → Picture Mode (fine); off and on, then straight to SCP → Picture Mode (no Studio); back to live view, then
+Picture Mode again (Studio opened, owner).
+
+- **Runs `4FDD45D5` and `E6D75498`: normal.**
+  - Entries, applies and profile changes all work.
+  - 0017 is seen on the camera: `pm: keys dropped while a full screen comes down (first 900d)`, a key released just
+    after OK.
+  - `full screen over … N ms after the end` now reads 73–642 ms.
+  - Both runs end with a power-off.
+- **Run `76236C8E`: the rushed start.**
+  - Core starts at 2442 ms and is ready at 2933 ms. Its loop then runs for the whole log: the periodic stack and
+    memory lines continue to 63.7 s. So the earlier idea that core's loop stops is wrong for this run.
+  - Firmware `FastEndCb` comes at 1053 ms, against about 1675 ms in the other runs.
+  - The application-state path reads `app ffffffff` (not set up) at both probes.
+  - The UI word stays `000c0501` from 6.5 s to the end. No other run shows this value: live view is `0801`, the
+    panel `0304`, Picture Mode `1804`.
+  - No live view block, key, entry or profile-change event is logged at all.
+  - The log ends at 63.7 s without a power-off line, so the owner's later successful entry is not in it.
+- **Reading (inference).** In the rushed start the camera was in a state core has not seen before (UI `0501`, no
+  application object) for at least a minute. Core's hooks saw no Picture Mode key or entry in that time. Opening
+  Picture Mode before core is ready (about 2.9 s) gives the camera's own screen by design. The question left is why
+  this run then sat in `0501`, and why its end was not logged.
+- **Next.**
+  - What the screen showed at each step of the rushed run, and how the camera was switched off.
+  - The same steps once more with the debug card, switching off with the lever only after Studio has opened.
+
 ## Open
 
 - **Runs with no log lines.** `74EC2D51` (the earlier card) and `DE84EC2E` have no log line after `ready`, and the

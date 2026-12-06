@@ -1,0 +1,579 @@
+
+    2259 I ======== OMKit core 1.46 debug (caduceus-debug), om5m2 fw1100, run 4FDD45D5, started 2026-12-06 12:58:15 ========
+    2259 I config OMKIT.INI
+    2259 W restart word (0x8ff000b0) at start: 04292810 (no text in the firmware; it keeps the last restart the firmware asked for - it may be an old one)
+    2259 D cpu 0, arena 0 of 2862832 used, largest free 2862816
+    2259 D boot MainStart at 171 ms
+    2259 D boot FastEndCb at 1678 ms
+    2259 D firmware heap 128: 168 of 178 blocks free
+    2259 D firmware heap 2048: 17 of 21 blocks free
+    2259 D firmware heap 16384: 31 of 43 blocks free
+    2274 I store CORE: no saved data
+    2317 I store CORE: C:\OMKIT\STORE\CORE.STA made, 512 bytes, rewritten in place from now on
+    2317 D store CORE: saved version 1, 3 keys, 40 bytes
+    2317 I boot 1 since the store was created
+    2317 D boot: config, log and store ready
+    2385 D boot: the core task waits on an event flag
+    2385 D boot: installing power hooks
+    2392 D power: 5 of 5 hooks installed
+    2392 D taskdump: on, every 0 s, baseline at 0 s, stuck after 6 s, buffer 29440 bytes
+    2392 D modules: loading
+    2479 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 634ac640
+    2479 D module CREATPRF: calling module_init
+    2502 I store CREATPRF: no saved data
+    2503 I profiles: installing hooks
+    2508 D profiles: checking firmware tables
+    2512 D profiles: allocator hook at 60426675
+    2519 D profiles: shooting hook at 602c8ad6
+    2528 D profiles: live view hooks at 6034f966 6033e131
+    2535 D profiles: Color Creator renderer hook at 60ccf4f7
+    2541 D profiles: full-screen renderer hook at 60ccfaa7
+    2546 D profiles: loading from outside
+    2565 D profiles: UI method and availability pointers, strip list
+    2574 D profiles: pointers in place: 63481160 634811d5 6348111b 63481243
+    2578 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 101
+    2769 D module CREATPRF: module_init returned 0 in 283 ms
+    2782 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 634ae280
+    2782 D module CADPMTO: calling module_init
+    2792 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2792 I CADPMTO: picture mode stays open 30 s after the last input
+    2792 D module CADPMTO: module_init returned 0 in 0 ms
+    2919 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634ae680
+    2920 D module CADCOLOR: calling module_init
+    2964 D CADCOLOR: cannot open CADCOLOR\MONOA.DAT
+    2969 D CADCOLOR: cannot open CADCOLOR\MONOB.DAT
+    2969 I CADCOLOR: LOOKS.BIN: 11 looks; INFO on a Color Profile opens the shelf
+    2970 D isp: installing the colour path hooks
+    2976 I isp: colour path hooks installed, owned by CADCOLOR
+    2976 I isp: tables for live view stills
+    2977 D module CADCOLOR: module_init returned 0 in 49 ms
+    3026 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634e8540
+    3026 D module CADWB: calling module_init
+    3046 I store CADWB: no saved data
+    3046 I CADWB: white balance per profile
+    3046 D module CADWB: module_init returned 0 in 13 ms
+    3066 I module CADND 0.1: image 796, bss 0, resources 0, at 634e8f00
+    3066 D module CADND: calling module_init
+    3072 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    3072 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    3072 I profiles: CADND: Live ND16 shoots as ND64
+    3072 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    3072 D module CADND: module_init returned 0 in 0 ms
+    3077 I modules: 5 running, 0 failed
+    3077 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    3077 D modules: activating event hooks
+    3082 I event pm_key: 1. CADCOLOR replace priority 0
+    3082 I event pm_key: hook installed, 1 handlers
+    3082 I event prof_change: 1. CADWB notify_after priority 0
+    3082 I event prof_change: hook installed, 1 handlers
+    3082 I event pm_entry: 1. CADCOLOR replace priority 0
+    3082 I event pm_entry: hook installed, 1 handlers
+    3082 D modules: event hooks active
+    3091 I ready, api 34
+    3091 D boot: entering the service loop
+    3350 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5100, screen
+    3350 D profiles: lv slot 1/1 gen 0 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    3350 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    3351 D memory: arena 278208 of 2862832 used, largest free 2583712; firmware heap ours 0 of 0
+    3351 D memory: firmware heap 128: 172 of 178 free, lowest 172, ours 0
+    3351 D memory: firmware heap 2048: 17 of 21 free, lowest 17, ours 0
+    3351 D memory: firmware heap 16384: 31 of 43 free, lowest 31, ours 0
+    3351 D memory: CORE used 93520 peak 138432 allocs 51 fails 0 firmware heap 0
+    3351 D memory: CREATPRF used 7712 peak 7712 allocs 4 fails 0 firmware heap 0
+    3352 D memory: CADPMTO used 912 peak 912 allocs 1 fails 0 firmware heap 0
+    3352 D memory: CADCOLOR used 172176 peak 172176 allocs 7 fails 0 firmware heap 0
+    3352 D memory: CADWB used 3040 peak 3040 allocs 3 fails 0 firmware heap 0
+    3352 D memory: CADND used 848 peak 848 allocs 1 fails 0 firmware heap 0
+    4371 D profiles: lv slot 2/2 gen 0 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    4371 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    5131 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5911, screen
+    5131 D isp: cpu 2 writer 65 builder 65 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+    5382 D power probe: lever 0, hfw 0, ui 000c0304, keys 16, 00000001, app 5704, screen
+    5803 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    5807 I CADCOLOR: control panel entry: colour library (visit 1), no profile to apply to
+    5807 I pm: entry 1 from the control panel (item 111, 22 ms): a module's visit
+    5808 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    5888 D power probe: lever 0, hfw 0, ui 000c1804, keys 16, 00000001, app 5704, screen
+    6140 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+    6392 D profiles: lv slot 3/3 gen 3 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    6392 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    7407 D profiles: lv slot 3/3 gen 0 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    7407 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    9425 D profiles: lv slot 4/4 gen 2 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    9425 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+   10189 D stack: 1532 of 16384 bytes used
+   10189 D isp: cpu 2 writer 216 builder 216 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   10441 D profiles: lv slot 4/4 gen 0 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+   10441 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+   12461 D profiles: lv slot 0/0 gen 2 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+   12461 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+   13475 D profiles: lv slot 0/0 gen 0 mode 101.0 desc 101 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+   13475 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+   13475 D event pm_key: 1 calls, 0 without handlers on another cpu, 0 nested
+   13475 D event pm_entry: 1 calls, 0 without handlers on another cpu, 0 nested
+   14488 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 179 ms after the end)
+   15246 D isp: cpu 2 writer 368 builder 368 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   15749 D profiles: active 0, ui reads 0 writes 1, rebuilds 0, allocator: substituted 0 mode 1; calls on other CPUs 0
+   15749 D profiles: live view mode 0, raw 111 substituted 0, context copies 0
+   16509 D profiles: lv slot 1/1 gen 0 mode 102.1 desc 102 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+   16509 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+   17455 I CADWB: other -> mono3: WB in use kept (0), none of its own yet (0)
+   17474 I profiles: the user chose monochrome 3
+   17474 I CREATPRF: monochrome profile 3 chosen
+   17569 I CADWB: mono3 -> mono2: WB in use kept (0), none of its own yet (0)
+   17590 D profiles: lv slot 3/3 gen 1000000 mode 12.0 desc 12 flt 3,0 cc 0 mc 3 lvl/sh/gr 3,0,1
+   17590 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 0,0 tone 0,0,0 (active profile 12)
+   17590 I profiles: the user chose monochrome 2
+   17590 I CREATPRF: monochrome profile 2 chosen
+   17632 I store CREATPRF: C:\OMKIT\STORE\CREATPRF.STA made, 512 bytes, rewritten in place from now on
+   17633 D store CREATPRF: saved version 1, 1 keys, 12 bytes
+   17853 I CADWB: mono2 -> mono1: WB in use kept (0), none of its own yet (0)
+   17869 I profiles: the user chose monochrome 1
+   17869 I CREATPRF: monochrome profile 1 chosen
+   18023 I CADWB: mono1 -> cp3: WB in use kept (0), none of its own yet (0)
+   18041 I profiles: the user chose colour 3
+   18041 I CREATPRF: colour profile 3 chosen
+   18088 I store CREATPRF: C:\OMKIT\STORE\CREATPRF.STB made, 512 bytes, rewritten in place from now on
+   18088 D store CREATPRF: saved version 2, 1 keys, 12 bytes
+   18581 I CADWB: cp3 -> cp2: WB in use kept (0), none of its own yet (0)
+   18597 D profiles: lv slot 3/3 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 3 mc 0 lvl/sh/gr 0,0,0
+   18597 D profiles: lv sat/sh/gr/ct 0,255,1,0 s12 0,2 tone 255,0,255 (active profile 2)
+   18597 I profiles: the user chose colour 2
+   18597 I CREATPRF: colour profile 2 chosen
+   18753 I CADWB: cp2 -> cp1: WB in use kept (0), none of its own yet (0)
+   18770 I profiles: the user chose colour 1
+   18770 I CREATPRF: colour profile 1 chosen
+   19590 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   19594 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   19789 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   19789 D profiles: lv slot 4/4 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   19789 D profiles: lv sat/sh/gr/ct 0,255,1,0 s12 0,65535 tone 1,1,3 (active profile 1)
+   20304 D store CREATPRF: saved version 3, 1 keys, 12 bytes
+   20349 I store CADWB: C:\OMKIT\STORE\CADWB.STA made, 512 bytes, rewritten in place from now on
+   20349 D store CADWB: saved version 1, 6 keys, 96 bytes
+   20349 D stack: 1532 of 16384 bytes used
+   20349 D isp: cpu 2 writer 521 builder 521 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   20862 D profiles: lv slot 1/1 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   20862 D profiles: lv sat/sh/gr/ct 0,255,1,0 s12 0,65535 tone 1,1,3 (active profile 1)
+   21372 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 255 ms after the end)
+   21739 I profiles: CADWB wrote 4 values, from setting 1578
+   21739 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   21758 I profiles: the user chose colour 2
+   21758 I CREATPRF: colour profile 2 chosen
+   21768 D store CREATPRF: saved version 4, 1 keys, 12 bytes
+   22027 D profiles: lv slot 1/1 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   22027 D profiles: lv sat/sh/gr/ct 0,1,1,1 s12 0,3 tone 0,255,0 (active profile 2)
+   23040 D profiles: lv slot 2/2 gen 1000003 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   23040 D profiles: lv sat/sh/gr/ct 0,1,1,1 s12 0,3 tone 0,255,0 (active profile 2)
+   23333 I store CADWB: C:\OMKIT\STORE\CADWB.STB made, 512 bytes, rewritten in place from now on
+   23333 D store CADWB: saved version 2, 7 keys, 112 bytes
+   23591 D event pm_key: 27 calls, 0 without handlers on another cpu, 0 nested
+   23591 D event prof_change: 7 calls, 0 without handlers on another cpu, 0 nested
+   23987 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   23991 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   24098 D profiles: lv slot 3/3 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   24098 D profiles: lv sat/sh/gr/ct 0,1,1,1 s12 0,3 tone 0,255,0 (active profile 2)
+   24349 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   25111 D profiles: lv slot 4/4 gen 1000003 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   25111 D profiles: lv sat/sh/gr/ct 0,1,1,1 s12 0,3 tone 0,255,0 (active profile 2)
+   25362 D isp: cpu 2 writer 671 builder 671 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   25867 D profiles: active 2, ui reads 23 writes 11, rebuilds 7, allocator: substituted 32 mode 2; calls on other CPUs 0
+   25867 D profiles: live view mode 11, raw 111 substituted 255, context copies 250
+   26120 D profiles: lv slot 4/4 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   26121 D profiles: lv sat/sh/gr/ct 0,1,1,1 s12 0,3 tone 0,255,0 (active profile 2)
+   27063 I profiles: CADCOLOR wrote 19 values, from setting 940
+   27136 I ui: full screen over: kind tables back (C3D id 0, 3 frames, 0 restarts, 3 panel updates without controls, 73 ms after the end)
+   27136 I CADCOLOR: color profile 2: look 10, Superia 400
+   27157 I isp: override on
+   27157 I CADCOLOR: color profile 2: colour tables on
+   27614 I profiles: CADWB wrote 4 values, from setting 1578
+   27616 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   27632 I profiles: the user chose colour 1
+   27632 I CREATPRF: colour profile 1 chosen
+   27885 D isp: back to stock refused: -2
+   28137 D profiles: lv slot 4/4 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   28137 D profiles: lv sat/sh/gr/ct 0,255,1,0 s12 0,65535 tone 1,1,3 (active profile 1)
+   28138 D isp: back to stock refused: -2
+   28234 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   28238 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   28399 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   28400 I isp: back to the camera's own tables
+   28400 I CADCOLOR: the camera's own colour tables
+   29162 D profiles: lv slot 0/0 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   29162 D profiles: lv sat/sh/gr/ct 0,255,1,0 s12 0,65535 tone 1,1,3 (active profile 1)
+   29172 D store CREATPRF: saved version 5, 1 keys, 12 bytes
+   29184 D store CADWB: saved version 3, 7 keys, 112 bytes
+   30203 D profiles: lv slot 1/1 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   30203 D profiles: lv sat/sh/gr/ct 0,255,1,0 s12 0,65535 tone 1,1,3 (active profile 1)
+   30330 I profiles: CADCOLOR wrote 19 values, from setting 928
+   30446 I pm: keys dropped while a full screen comes down (first 900d)
+   30455 D stack: 1532 of 16384 bytes used
+   30455 D isp: cpu 2 writer 824 builder 824 patched 37 reloads 2 rebuilds 1 torn 0 (gen 2: 2 slow, 0 fast, off)
+   30455 I CADCOLOR: color profile 1: look 3, Gold 200
+   30462 I isp: override on
+   30463 I CADCOLOR: color profile 1: colour tables on
+   30973 I ui: full screen over: kind tables back (C3D id 0, 3 frames, 0 restarts, 3 panel updates without controls, 642 ms after the end)
+   31225 D profiles: lv slot 2/2 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   31225 D profiles: lv sat/sh/gr/ct 0,255,1,1 s12 1,0 tone 0,0,3 (active profile 1)
+   31578 I profiles: CADWB wrote 4 values, from setting 1578
+   31578 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   31599 I profiles: the user chose colour 2
+   31599 I CREATPRF: colour profile 2 chosen
+   31856 I CADCOLOR: color profile 2: colour tables on
+   32191 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5100, screen
+   32448 D profiles: lv slot 4/4 gen 1000003 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   32448 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   33251 D power probe: lever 0, hfw 0, ui 000c0304, keys 16, 00000001, app 5704, screen
+   33266 D store CREATPRF: saved version 6, 1 keys, 12 bytes
+   33275 D store CADWB: saved version 4, 7 keys, 112 bytes
+   33542 D profiles: lv slot 1/1 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   33543 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   33543 D memory: arena 474976 of 2862832 used, largest free 2386944; firmware heap ours 0 of 0
+   33543 D memory: firmware heap 128: 173 of 178 free, lowest 164, ours 0
+   33543 D memory: firmware heap 2048: 18 of 21 free, lowest 17, ours 0
+   33543 D memory: firmware heap 16384: 31 of 43 free, lowest 31, ours 0
+   33543 D memory: CORE used 290288 peak 290288 allocs 53 fails 0 firmware heap 0
+   33543 D memory: CREATPRF used 7712 peak 7712 allocs 4 fails 0 firmware heap 0
+   33543 D memory: CADPMTO used 912 peak 912 allocs 1 fails 0 firmware heap 0
+   33543 D memory: CADCOLOR used 172176 peak 172176 allocs 7 fails 0 firmware heap 0
+   33543 D memory: CADWB used 3040 peak 3040 allocs 3 fails 0 firmware heap 0
+   33543 D memory: CADND used 848 peak 848 allocs 1 fails 0 firmware heap 0
+   33833 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   33836 I CADCOLOR: control panel entry: colour library (visit 5)
+   33836 I pm: entry 2 from the control panel (item 111, 24 ms): a module's visit
+   33837 I ui: full screen: the screen's own controls left out (panel 61b17100)
+   33845 D power probe: lever 0, hfw 0, ui 000c1804, keys 16, 00000001, app 5704, screen
+   33846 D event pm_key: 48 calls, 0 without handlers on another cpu, 0 nested
+   33846 D event prof_change: 9 calls, 0 without handlers on another cpu, 0 nested
+   33846 D event pm_entry: 2 calls, 0 without handlers on another cpu, 0 nested
+   34105 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   34608 D profiles: lv slot 3/3 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   34608 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   35622 D profiles: lv slot 4/4 gen 1000003 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   35622 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   35622 D isp: cpu 2 writer 979 builder 979 patched 192 reloads 3 rebuilds 1 torn 0 (gen 4: 3 slow, 1 fast, on)
+   35877 D profiles: active 2, ui reads 59 writes 13, rebuilds 9, allocator: substituted 40 mode 2; calls on other CPUs 0
+   35877 D profiles: live view mode 11, raw 111 substituted 555, context copies 550
+   36642 D profiles: lv slot 4/4 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   36642 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   37146 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5101, screen
+   37146 I ui: full screen over: kind tables back (C3D id 0, 3 frames, 0 restarts, 3 panel updates without controls, 147 ms after the end)
+   37397 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5100, screen
+   37925 D card: core writes waited 779 ms, 3 ticks, while the camera used the card, shot or the lever was off
+   38687 D profiles: lv slot 0/0 gen 1000002 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   38687 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   39191 D power probe: lever 1, hfw 0, ui 000c0801, keys 17, 00000001, app 2, screen
+   39191 I power-off: power lever flag (polled), 0 ms after the hook
+   39693 D power probe: lever 1, hfw 0, ui 000c0401, keys 17, 00000001, app 200c, screen
+   39964 D power probe: lever 1, hfw 0, ui 000c0401, keys 17, 00000001, app 2001, screen
+   41231 I power: card off, core ready, waited 0 ms
+   41269 I store CORE: C:\OMKIT\STORE\CORE.STB made, 512 bytes, rewritten in place from now on
+   41269 D store CORE: saved version 2, 3 keys, 40 bytes
+
+    1978 I ======== OMKit core 1.46 debug (caduceus-debug), om5m2 fw1100, run E6D75498, started 2026-12-06 12:58:58 ========
+    1978 I config OMKIT.INI
+    1978 W restart word (0x8ff000b0) at start: 04292810 (no text in the firmware; it keeps the last restart the firmware asked for - it may be an old one)
+    1978 W NMI record cpu 0: task 167 cause ffffffff regs ffffffff ffffffff ffffffff ffffffff
+    1978 D cpu 0, arena 0 of 2862832 used, largest free 2862816
+    1978 D boot MainStart at 171 ms
+    1979 D boot FastEndCb at 1674 ms
+    1979 D firmware heap 128: 173 of 178 blocks free
+    1979 D firmware heap 2048: 17 of 21 blocks free
+    1979 D firmware heap 16384: 31 of 43 blocks free
+    2070 I store CORE: loaded version 2, 40 bytes
+    2102 D store CORE: saved version 3, 3 keys, 40 bytes
+    2102 I boot 2 since the store was created
+    2102 D boot: config, log and store ready
+    2130 D boot: the core task waits on an event flag
+    2131 D boot: installing power hooks
+    2137 D power: 5 of 5 hooks installed
+    2137 D taskdump: on, every 0 s, baseline at 0 s, stuck after 6 s, buffer 29440 bytes
+    2138 D modules: loading
+    2252 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 634ac640
+    2252 D module CREATPRF: calling module_init
+    2275 I store CREATPRF: loaded version 6, 12 bytes
+    2275 I profiles: installing hooks
+    2281 D profiles: checking firmware tables
+    2290 D profiles: allocator hook at 60426675
+    2297 D profiles: shooting hook at 602c8ad6
+    2302 D profiles: live view hooks at 6034f966 6033e131
+    2307 D profiles: Color Creator renderer hook at 60ccf4f7
+    2312 D profiles: full-screen renderer hook at 60ccfaa7
+    2319 D profiles: loading from outside
+    2336 D profiles: UI method and availability pointers, strip list
+    2344 D profiles: pointers in place: 63481160 634811d5 6348111b 63481243
+    2370 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2509 I profiles: colour profile 2 set by CREATPRF
+    2509 I CREATPRF: colour profile 2 restored
+    2509 D module CREATPRF: module_init returned 0 in 250 ms
+    2528 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 634ae280
+    2528 D module CADPMTO: calling module_init
+    2534 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2534 I CADPMTO: picture mode stays open 30 s after the last input
+    2535 D module CADPMTO: module_init returned 0 in 1 ms
+    2600 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634ae680
+    2600 D module CADCOLOR: calling module_init
+    2641 D CADCOLOR: cannot open CADCOLOR\MONOA.DAT
+    2645 D CADCOLOR: cannot open CADCOLOR\MONOB.DAT
+    2645 I CADCOLOR: LOOKS.BIN: 11 looks; INFO on a Color Profile opens the shelf
+    2645 D isp: installing the colour path hooks
+    2653 I isp: colour path hooks installed, owned by CADCOLOR
+    2653 I isp: tables for live view stills
+    2655 D module CADCOLOR: module_init returned 0 in 49 ms
+    2672 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634e8540
+    2672 D module CADWB: calling module_init
+    2697 I store CADWB: loaded version 4, 112 bytes
+    2697 I CADWB: white balance per profile
+    2697 D module CADWB: module_init returned 0 in 19 ms
+    2712 I module CADND 0.1: image 796, bss 0, resources 0, at 634e8f00
+    2712 D module CADND: calling module_init
+    2718 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2718 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2718 I profiles: CADND: Live ND16 shoots as ND64
+    2718 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2718 D module CADND: module_init returned 0 in 0 ms
+    2725 I modules: 5 running, 0 failed
+    2725 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2725 D modules: activating event hooks
+    2732 I event pm_key: 1. CADCOLOR replace priority 0
+    2732 I event pm_key: hook installed, 1 handlers
+    2732 I event prof_change: 1. CADWB notify_after priority 0
+    2732 I event prof_change: hook installed, 1 handlers
+    2732 I event pm_entry: 1. CADCOLOR replace priority 0
+    2732 I event pm_entry: hook installed, 1 handlers
+    2732 D modules: event hooks active
+    2738 I ready, api 34
+    2738 D boot: entering the service loop
+    2994 D power probe: lever 0, hfw 0, ui 000c1804, keys 16, 00000001, app 5704, screen
+    2994 D profiles: lv slot 1/1 gen 1000000 mode 2.0 desc 2 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    2994 D profiles: lv sat/sh/gr/ct 1,0,0,0 s12 65535,0 tone 0,1,2 (active profile 2)
+    2994 D memory: arena 278208 of 2862832 used, largest free 2583712; firmware heap ours 0 of 0
+    2994 D memory: firmware heap 128: 173 of 178 free, lowest 173, ours 0
+    2994 D memory: firmware heap 2048: 17 of 21 free, lowest 17, ours 0
+    2994 D memory: firmware heap 16384: 31 of 43 free, lowest 31, ours 0
+    2994 D memory: CORE used 93520 peak 138432 allocs 51 fails 0 firmware heap 0
+    2994 D memory: CREATPRF used 7712 peak 7712 allocs 4 fails 0 firmware heap 0
+    2994 D memory: CADPMTO used 912 peak 912 allocs 1 fails 0 firmware heap 0
+    2994 D memory: CADCOLOR used 172176 peak 172176 allocs 7 fails 0 firmware heap 0
+    2994 D memory: CADWB used 3040 peak 3040 allocs 3 fails 0 firmware heap 0
+    2994 D memory: CADND used 848 peak 848 allocs 1 fails 0 firmware heap 0
+    3193 I profiles: CADWB wrote 4 values, from setting 1578
+    3193 I CADWB: cp2 -> other: WB in use kept (0), its own written (0)
+    3207 I profiles: the user chose stock 0
+    3207 I CREATPRF: stock mode 0 chosen
+    4219 D profiles: lv slot 3/3 gen 1000003 mode 10.0 desc 10 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    4219 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    4740 D store CREATPRF: saved version 7, 1 keys, 12 bytes
+    5249 D profiles: lv slot 3/3 gen 0 mode 102.1 desc 102 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    5249 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    5249 D isp: cpu 2 writer 77 builder 77 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+    6190 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5101, screen
+    6441 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5100, screen
+    6943 D card: core writes waited 753 ms, 3 ticks, while the camera used the card, shot or the lever was off
+    7454 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5911, screen
+    7460 D profiles: lv slot 4/4 gen 3 mode 102.1 desc 102 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    7460 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    7722 D power probe: lever 0, hfw 0, ui 000c0304, keys 16, 00000001, app 5704, screen
+    8461 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    8465 I CADCOLOR: control panel entry: colour library (visit 1), no profile to apply to
+    8465 I pm: entry 1 from the control panel (item 111, 23 ms): a module's visit
+    8465 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    8498 D power probe: lever 0, hfw 0, ui 000c1804, keys 16, 00000001, app 5704, screen
+    8498 D profiles: lv slot 0/0 gen 0 mode 102.1 desc 102 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    8498 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+    8749 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   10013 D profiles: active 0, ui reads 1 writes 11, rebuilds 2, allocator: substituted 3 mode 1; calls on other CPUs 0
+   10013 D profiles: live view mode 0, raw 111 substituted 6, context copies 5
+   10013 D stack: 1524 of 16384 bytes used
+   10265 D isp: cpu 2 writer 226 builder 226 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   11026 D power probe: lever 0, hfw 0, ui 000c1804, keys 14, 00000001, app 5704, screen
+   11026 I ui: full screen: C3D id 0 (was 8) while published
+   11278 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5101, screen
+   11540 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5100, screen
+   11540 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 469 ms after the end)
+   12043 D card: core writes waited 765 ms, 3 ticks, while the camera used the card, shot or the lever was off
+   12803 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5911, screen
+   13055 D power probe: lever 0, hfw 0, ui 000c0304, keys 16, 00000001, app 5704, screen
+   13055 D event pm_key: 25 calls, 0 without handlers on another cpu, 0 nested
+   13055 D event prof_change: 1 calls, 0 without handlers on another cpu, 0 nested
+   13055 D event pm_entry: 1 calls, 0 without handlers on another cpu, 0 nested
+   14571 D profiles: lv slot 1/1 gen 0 mode 102.1 desc 102 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+   14571 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 65535,0 tone 0,1,2 (active profile 0)
+   14984 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   14986 I CADCOLOR: control panel entry: colour library (visit 2), no profile to apply to
+   14987 I pm: entry 2 from the control panel (item 111, 17 ms): a module's visit
+   14987 I ui: full screen: the screen's own controls left out (panel 61b17100)
+   15075 D power probe: lever 0, hfw 0, ui 000c1804, keys 16, 00000001, app 5704, screen
+   15326 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   15326 D isp: cpu 2 writer 375 builder 375 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   17596 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 149 ms after the end)
+   18640 I profiles: CADWB wrote 4 values, from setting 1578
+   18640 I CADWB: other -> mono3: WB in use kept (0), its own written (0)
+   18659 D profiles: lv slot 3/3 gen 0 mode 100.1 desc 100 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+   18659 D profiles: lv sat/sh/gr/ct 1,0,0,0 s12 65535,0 tone 0,1,2 (active profile 13)
+   18659 I profiles: the user chose monochrome 3
+   18659 I CREATPRF: monochrome profile 3 chosen
+   18834 I profiles: CADWB wrote 4 values, from setting 1578
+   18834 I CADWB: mono3 -> mono2: WB in use kept (0), its own written (0)
+   18858 I profiles: the user chose monochrome 2
+   18858 I CREATPRF: monochrome profile 2 chosen
+   18934 I profiles: CADWB wrote 4 values, from setting 1578
+   18934 I CADWB: mono2 -> mono1: WB in use kept (0), its own written (0)
+   18954 I profiles: the user chose monochrome 1
+   18954 I CREATPRF: monochrome profile 1 chosen
+   19215 I profiles: CADWB wrote 4 values, from setting 1578
+   19215 I CADWB: mono1 -> cp3: WB in use kept (0), its own written (0)
+   19231 I profiles: the user chose colour 3
+   19231 I CREATPRF: colour profile 3 chosen
+   19485 I profiles: CADWB wrote 4 values, from setting 1578
+   19486 I CADWB: cp3 -> cp2: WB in use kept (0), its own written (0)
+   19501 I profiles: the user chose colour 2
+   19501 I CREATPRF: colour profile 2 chosen
+   19754 D profiles: lv slot 1/1 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 2 mc 0 lvl/sh/gr 0,0,0
+   19754 D profiles: lv sat/sh/gr/ct 0,0,1,0 s12 3,0 tone 2,0,3 (active profile 2)
+   19846 I profiles: CADWB wrote 4 values, from setting 1578
+   19846 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   19863 I profiles: the user chose colour 1
+   19863 I CREATPRF: colour profile 1 chosen
+   20115 D profiles: active 1, ui reads 18 writes 20, rebuilds 8, allocator: substituted 31 mode 2; calls on other CPUs 0
+   20115 D profiles: live view mode 11, raw 111 substituted 50, context copies 46
+   20115 D stack: 1524 of 16384 bytes used
+   20366 D isp: cpu 2 writer 526 builder 526 patched 0 reloads 0 rebuilds 0 torn 0 (gen 0: 0 slow, 0 fast, off)
+   20869 D profiles: lv slot 0/0 gen 1000002 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   20869 D profiles: lv sat/sh/gr/ct 0,255,1,1 s12 1,0 tone 0,0,3 (active profile 1)
+   21390 D store CREATPRF: saved version 8, 1 keys, 12 bytes
+   21900 D profiles: lv slot 0/0 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   21900 D profiles: lv sat/sh/gr/ct 0,255,1,1 s12 1,0 tone 0,0,3 (active profile 1)
+   22534 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   22539 I ui: full screen: the screen's own controls left out (panel 61b17100)
+   22915 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   22915 D profiles: lv slot 1/1 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   22915 D profiles: lv sat/sh/gr/ct 0,255,1,1 s12 1,0 tone 0,0,3 (active profile 1)
+   23168 D event pm_key: 47 calls, 0 without handlers on another cpu, 0 nested
+   23168 D event prof_change: 7 calls, 0 without handlers on another cpu, 0 nested
+   23168 D event pm_entry: 2 calls, 0 without handlers on another cpu, 0 nested
+   23934 D power probe: lever 0, hfw 0, ui 000c0801, keys 16, 00000001, app 5100, screen
+   23934 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 349 ms after the end)
+   23934 D profiles: lv slot 0/0 gen 1000000 mode 11.0 desc 11 flt 0,0 cc 1 mc 0 lvl/sh/gr 0,0,0
+   23934 D profiles: lv sat/sh/gr/ct 0,255,1,1 s12 1,0 tone 0,0,3 (active profile 1)
+   24977 D power probe: lever 1, hfw 0, ui 000c0801, keys 17, 00000001, app 2, screen
+   24977 I power-off: power lever flag (polled), 0 ms after the hook
+   25228 D power probe: lever 1, hfw 0, ui 000c0401, keys 17, 00000001, app 200c, screen
+   25479 D power probe: lever 1, hfw 0, ui 000c0401, keys 17, 00000001, app 2001, screen
+   26850 I power: card off, core ready, waited 0 ms
+   26864 D store CORE: saved version 4, 3 keys, 40 bytes
+
+    2442 I ======== OMKit core 1.46 debug (caduceus-debug), om5m2 fw1100, run 76236C8E, started 2026-12-06 12:59:28 ========
+    2442 I config OMKIT.INI
+    2442 W restart word (0x8ff000b0) at start: 04292810 (no text in the firmware; it keeps the last restart the firmware asked for - it may be an old one)
+    2442 W NMI record cpu 0: task 167 cause ffffffff regs ffffffff ffffffff ffffffff ffffffff
+    2442 D cpu 0, arena 0 of 2862832 used, largest free 2862816
+    2442 D boot MainStart at 170 ms
+    2442 D boot FastEndCb at 1053 ms
+    2442 D firmware heap 128: 177 of 178 blocks free
+    2442 D firmware heap 2048: 19 of 21 blocks free
+    2442 D firmware heap 16384: 31 of 43 blocks free
+    2456 I store CORE: loaded version 4, 40 bytes
+    2469 D store CORE: saved version 5, 3 keys, 40 bytes
+    2469 I boot 3 since the store was created
+    2469 D boot: config, log and store ready
+    2490 D boot: the core task waits on an event flag
+    2490 D boot: installing power hooks
+    2495 D power: 5 of 5 hooks installed
+    2495 D taskdump: on, every 0 s, baseline at 0 s, stuck after 6 s, buffer 29440 bytes
+    2495 D modules: loading
+    2536 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 634ac640
+    2536 D module CREATPRF: calling module_init
+    2554 I store CREATPRF: loaded version 8, 12 bytes
+    2554 I profiles: installing hooks
+    2559 D profiles: checking firmware tables
+    2563 D profiles: allocator hook at 60426675
+    2568 D profiles: shooting hook at 602c8ad6
+    2572 D profiles: live view hooks at 6034f966 6033e131
+    2577 D profiles: Color Creator renderer hook at 60ccf4f7
+    2582 D profiles: full-screen renderer hook at 60ccfaa7
+    2587 D profiles: loading from outside
+    2599 D profiles: UI method and availability pointers, strip list
+    2605 D profiles: pointers in place: 63481160 634811d5 6348111b 63481243
+    2610 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2716 I profiles: colour profile 1 set by CREATPRF
+    2716 I CREATPRF: colour profile 1 restored
+    2716 D module CREATPRF: module_init returned 0 in 174 ms
+    2729 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 634ae280
+    2729 D module CADPMTO: calling module_init
+    2734 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2734 I CADPMTO: picture mode stays open 30 s after the last input
+    2734 D module CADPMTO: module_init returned 0 in 0 ms
+    2825 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634ae680
+    2825 D module CADCOLOR: calling module_init
+    2856 D CADCOLOR: cannot open CADCOLOR\MONOA.DAT
+    2860 D CADCOLOR: cannot open CADCOLOR\MONOB.DAT
+    2860 I CADCOLOR: LOOKS.BIN: 11 looks; INFO on a Color Profile opens the shelf
+    2860 D isp: installing the colour path hooks
+    2865 I isp: colour path hooks installed, owned by CADCOLOR
+    2865 I isp: tables for live view stills
+    2867 D module CADCOLOR: module_init returned 0 in 37 ms
+    2882 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634e8540
+    2882 D module CADWB: calling module_init
+    2899 I store CADWB: loaded version 4, 112 bytes
+    2899 I CADWB: white balance per profile
+    2899 D module CADWB: module_init returned 0 in 12 ms
+    2912 I module CADND 0.1: image 796, bss 0, resources 0, at 634e8f00
+    2912 D module CADND: calling module_init
+    2917 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2917 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2917 I profiles: CADND: Live ND16 shoots as ND64
+    2917 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2917 D module CADND: module_init returned 0 in 0 ms
+    2922 I modules: 5 running, 0 failed
+    2922 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2922 D modules: activating event hooks
+    2928 I event pm_key: 1. CADCOLOR replace priority 0
+    2928 I event pm_key: hook installed, 1 handlers
+    2928 I event prof_change: 1. CADWB notify_after priority 0
+    2928 I event prof_change: hook installed, 1 handlers
+    2928 I event pm_entry: 1. CADCOLOR replace priority 0
+    2928 I event pm_entry: hook installed, 1 handlers
+    2928 D modules: event hooks active
+    2933 I ready, api 34
+    2933 D boot: entering the service loop
+    3189 D power probe: lever 0, hfw 0, ui 000c010a, keys 16, 00000001, app ffffffff, screen
+    3189 D profiles: lv slot 0/0 gen 0 mode 0.0 desc 0 flt 0,0 cc 0 mc 0 lvl/sh/gr 0,0,0
+    3189 D profiles: lv sat/sh/gr/ct 0,0,0,0 s12 0,0 tone 0,0,0 (active profile 1)
+    3189 D memory: arena 278208 of 2862832 used, largest free 2583712; firmware heap ours 0 of 0
+    3189 D memory: firmware heap 128: 177 of 178 free, lowest 177, ours 0
+    3189 D memory: firmware heap 2048: 19 of 21 free, lowest 19, ours 0
+    3189 D memory: firmware heap 16384: 31 of 43 free, lowest 31, ours 0
+    3189 D memory: CORE used 93520 peak 138432 allocs 51 fails 0 firmware heap 0
+    3189 D memory: CREATPRF used 7712 peak 7712 allocs 4 fails 0 firmware heap 0
+    3189 D memory: CADPMTO used 912 peak 912 allocs 1 fails 0 firmware heap 0
+    3189 D memory: CADCOLOR used 172176 peak 172176 allocs 7 fails 0 firmware heap 0
+    3189 D memory: CADWB used 3040 peak 3040 allocs 3 fails 0 firmware heap 0
+    3189 D memory: CADND used 848 peak 848 allocs 1 fails 0 firmware heap 0
+    6462 D power probe: lever 0, hfw 0, ui 000c0501, keys 16, 00000001, app ffffffff, screen
+   10206 D stack: 1524 of 16384 bytes used
+   20251 D stack: 1524 of 16384 bytes used
+   30297 D stack: 1524 of 16384 bytes used
+   33565 D memory: arena 278208 of 2862832 used, largest free 2583712; firmware heap ours 0 of 0
+   33565 D memory: firmware heap 128: 177 of 178 free, lowest 177, ours 0
+   33565 D memory: firmware heap 2048: 19 of 21 free, lowest 19, ours 0
+   33565 D memory: firmware heap 16384: 31 of 43 free, lowest 31, ours 0
+   33565 D memory: CORE used 93520 peak 138432 allocs 51 fails 0 firmware heap 0
+   33565 D memory: CREATPRF used 7712 peak 7712 allocs 4 fails 0 firmware heap 0
+   33565 D memory: CADPMTO used 912 peak 912 allocs 1 fails 0 firmware heap 0
+   33565 D memory: CADCOLOR used 172176 peak 172176 allocs 7 fails 0 firmware heap 0
+   33565 D memory: CADWB used 3040 peak 3040 allocs 3 fails 0 firmware heap 0
+   33565 D memory: CADND used 848 peak 848 allocs 1 fails 0 firmware heap 0
+   40348 D stack: 1524 of 16384 bytes used
+   50393 D stack: 1524 of 16384 bytes used
+   60438 D stack: 1524 of 16384 bytes used
+   63706 D memory: arena 278208 of 2862832 used, largest free 2583712; firmware heap ours 0 of 0
+   63706 D memory: firmware heap 128: 177 of 178 free, lowest 177, ours 0
+   63706 D memory: firmware heap 2048: 19 of 21 free, lowest 19, ours 0
+   63706 D memory: firmware heap 16384: 31 of 43 free, lowest 31, ours 0
+   63706 D memory: CORE used 93520 peak 138432 allocs 51 fails 0 firmware heap 0
+   63706 D memory: CREATPRF used 7712 peak 7712 allocs 4 fails 0 firmware heap 0
+   63706 D memory: CADPMTO used 912 peak 912 allocs 1 fails 0 firmware heap 0
+   63706 D memory: CADCOLOR used 172176 peak 172176 allocs 7 fails 0 firmware heap 0
+   63706 D memory: CADWB used 3040 peak 3040 allocs 3 fails 0 firmware heap 0
+   63706 D memory: CADND used 848 peak 848 allocs 1 fails 0 firmware heap 0
