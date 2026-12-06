@@ -183,8 +183,8 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host (frames)</td>
 </tr>
 <tr>
-<td>Larger type: library names 16 → 20 px in 50 px rows (six at once), its summary and the key hints 13 → 15–16 px; the tools' lists next</td>
-<td>host (frames); tools planned</td>
+<td>Larger type: library names 16 → 20 px in 50 px rows (six at once), its summary and the key hints 13 → 15–16 px; the tools' small captions (sections, FRONT / REAR, dial names, HOME) 9–10 → 11–12 px. The tool list keeps 17 px names; the 12 HSL bands stay at 12 px to fit</td>
+<td>host (frames)</td>
 </tr>
 <tr>
 <td>Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. Still to do: time a frame on the camera (debug log), and list the stock modes and Art Filters in the Camera tab (needs <code>pm_select</code> for stock modes, as Color Creator in patch 0019)</td>

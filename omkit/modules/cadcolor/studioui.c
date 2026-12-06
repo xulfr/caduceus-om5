@@ -77,7 +77,7 @@ static void st_can(struct display_list *d,int x,int y,int h,unsigned jacket)
     shelf_box(d,x,y+h*74/100,w,h*18/100,0,jacket);
 }
 /* A section label (FAVOURITES, FRONT): muted, small */
-static void st_section(struct display_list *d,int x,int y,const char *s){label(d,x,y,10,240,T_MUTED,s);}
+static void st_section(struct display_list *d,int x,int y,const char *s){label(d,x,y,12,240,T_MUTED,s);}
 /* A list row 38 px high from y: the raised fill when selected, the 3 px gold bar when it also has focus. The name at
  * cap 16 (15 for commands), the value right-aligned, and a chevron when the row opens something */
 enum { ROW_SELECTED=1, ROW_FOCUS=2, ROW_OPENS=4, ROW_ALERT=8, ROW_OFF=16 };
@@ -464,7 +464,7 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
         if(i==tab)shelf_box(d,tx,y+25,tw,3,1,T_GOLD);
         tx+=tw+28;
     }
-    label_right(d,x+w,y+18,10,200,T_DIM,"REAR DIAL");
+    label_right(d,x+w,y+18,11,200,T_DIM,"REAR DIAL");
     int bx=x+132,bw=w-132-52,lo=ws_lo(base[tab]),hi=ws_hi(base[tab]),top=y+38,rh=27;
     char buf[16];
     for(int k=0;k<12;k++){
@@ -622,7 +622,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             if(w->blend!=WS_OFF){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
             else sum=s->ws_base;
         }else sum=ws_summary(i,&v,buf);
-        label_right(d,250,y+25,12,70,T_MUTED,sum);
+        label_right(d,250,y+25,13,70,T_MUTED,sum);
     }
     if(nav)shelf_box(d,280,64,1,368,0,T_LINE);
     int rx=X,rw=W,ry=64,lines=0;                /* lines: the controls as shorthand text under the picture */
@@ -673,14 +673,14 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         ry=nav?64+112+52+12:64+128+44;lines=nav;
     }else if(t==WT_MIX){
         ws_mix_pic(d,&v,X,64,W,nav?150:90);
-        label(d,X,64+(nav?150:90)+18,10,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
+        label(d,X,64+(nav?150:90)+18,11,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
         ry=64+(nav?150:90)+30;lines=nav;
     }else if(t==WT_DETAIL || t==WT_BASE)lines=nav;
     if(!nav && n){st_section(d,rx+12,ry+10,ws_tool_names[t]);ry+=18;}
     int pairs=0;
     for(int i=0;i<n;i++)pairs|=c[i].kind==CK_PAIR;
     if(pairs && !lines){
-        label_right(d,rx+rw-76,ry+8,9,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,9,60,T_MUTED,"REAR");ry+=14;
+        label_right(d,rx+rw-76,ry+8,11,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,11,60,T_MUTED,"REAR");ry+=14;
     }
     /* shorthand: two columns when there are more than four */
     int cols=lines&&t==WT_TONE?2:1,lh=lines?24:40,cwid=rw/cols;
@@ -716,7 +716,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     if(t==WT_BASE){
         int y=ry+(lines?lh*n:40*n)+22,L=X+64,ww=W-64;
         st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&w->base,0);
-        label(d,X,y+44,10,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
+        label(d,X,y+44,11,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
         if(w->blend!=WS_OFF){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
     }
     /* the selected control's note, at the foot of the panel */
@@ -766,7 +766,7 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
         st_row(d,28,y,664,sel?ROW_SELECTED|ROW_FOCUS:0,names[i],s->slot_text[i]);
         int nx=44+display_advance(15,names[i])+14;     /* after the name, however long */
         if(i==s->slot_in_use){st_dot(d,nx+4,y+20,4,T_GOLD);nx+=16;}
-        if(home)label(d,nx,y+25,10,60,T_GOLD,"HOME");
+        if(home)label(d,nx,y+25,11,60,T_GOLD,"HOME");
     }
     label(d,28,420,13,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
           "OK sets the home profile for the selected kind.");
