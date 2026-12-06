@@ -38,7 +38,7 @@ static int override(omk_mod *m,const void *data,u32 size){
 static int sharp(omk_mod *m,u32 p,s32 value){
     (void)m;CHECK(p==OMK_PROF_COLOR(1) && value==0);return 0;
 }
-static s16 last_sat;
+static s16 last_sat;static u16 last_first;
 static u32 generation;
 static void (*queued)(void *);
 static void *argument;
@@ -106,8 +106,14 @@ static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
         for(u32 i=0;i<n;i++){CHECK(c[i]>=990 && c[i]<=1029);cell_store[c[i]]=v[i];}
         mono_writes++;return 0;
     }
-    CHECK(n==19 && c[0]==928 && c[17]==1581 && c[18]==1594);
-    last_sat=v[0];writes++;return 0;
+    CHECK(n==19 && c[0]>=928 && c[0]<=952 && (c[0]-928)%12==0 && c[17]==1581 && c[18]==1594);
+    last_sat=v[0];last_first=c[0];writes++;return 0;
+}
+static u32 selected=0xff;static int select_rc,selects,writes_at_select;
+static int select_mode(omk_mod *m,u32 p){
+    (void)m;CHECK(visit && api->visit_now(m)==visit);
+    if(select_rc)return select_rc;
+    selected=p;selects++;writes_at_select=writes;current_profile=p;return 0;
 }
 static int press(u32 key,int steps){
     omk_ev_pm_key d={0};d.key=key;d.steps=steps;d.item=OMK_PM_ITEM_STRIP;
@@ -420,11 +426,26 @@ static void entry_flow(void){
     current_profile=OMK_PROF_NONE;
     CHECK(entry() && visit && no_dest && view.applied==-1);snapshot("entry-natural");
     press(OMK_KEY_OK_UP,0);
-    CHECK(leave_of(OMK_KEY_OK)==0 && writes==w+1 && visit && style.message);press(OMK_KEY_OK_UP,0);
+    CHECK(leave_of(OMK_KEY_OK)==0 && writes==w+1 && visit && style.page==ST_DEST && !selects);   /* asks where */
+    press(OMK_KEY_OK_UP,0);snapshot("entry-dest");
+    press(OMK_KEY_DOWN,0);CHECK(style.dest==1);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && visit && !selects && writes==w+1);
     press(OMK_KEY_RIGHT,0);
     CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && !from_scp && !no_dest);   /* Stock modes: the camera's screen */
     CHECK(!press(OMK_KEY_RIGHT,0));                                       /* the strip is the camera's again */
     press(OMK_KEY_MENU_UP,0);
+    /* Natural again: Colour Profile 2 chosen as the picture mode, then the recipe written to it, in one OK */
+    CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+    while(!looks[view.cursor].wb_on)press(OMK_KEY_RIGHT,0);
+    cursor=view.cursor;
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_DEST);
+    press(OMK_KEY_DIAL_FRONT,1);
+    select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && !selects && writes==w+1 && style.message);  /* refused */
+    press(OMK_KEY_OK_UP,0);select_rc=0;studio_apply_job=0;
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==1 && selected==OMK_PROF_COLOR(2));
+    CHECK(writes_at_select==w+1 && writes==w+2 && last_first==940 && stepped[1]==cursor+1 && !visit && !no_dest);
+    press(OMK_KEY_OK_UP,0);
+    step(NULL);current_profile=OMK_PROF_NONE;
     /* A Monochrome Profile: its own library; Apply goes to shooting */
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
@@ -441,7 +462,8 @@ int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
-        .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call};
+        .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
+        .pm_select=select_mode};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");

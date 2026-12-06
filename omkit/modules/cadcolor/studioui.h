@@ -5,7 +5,8 @@
 #include "looks.h"
 #include "mono.h"
 /* ST_MIX_PICK: recipe B for a mix with the highlighted A; ST_MIX: B's share, then the editor inspects the result */
-enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_MIX_PICK, ST_MIX };
+/* ST_DEST: opened over a mode that is no Colour Profile, OK asks which Colour Profile to choose and apply to */
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_MIX_PICK, ST_MIX, ST_DEST };
 /* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_EDIT changes a saved
  * copy in place (its name, place and favourite kept); SC_COPY edits any entry into a new copy; SC_MIX blends it with a
  * second recipe; SC_NEW starts from neutral settings; SC_CAPTURE reads the Colour Profile's own camera settings and
@@ -24,6 +25,7 @@ struct studio_style {
     int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
     int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
+    int dest;          /* ST_DEST: the Colour Profile (0..2) under the cursor */
     look_t draft;
     const char *message, *draft_name;
     /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */

@@ -1,5 +1,9 @@
 # Profile Studio camera trial · CADCOLOR 0.6 on core API 32
 
+> **Superseded for controls by [FULLSCREEN-TRIAL.md](FULLSCREEN-TRIAL.md)** (CADCOLOR 0.7, core API 34): the control
+> panel's cell opens Studio directly, INFO opens **Actions** on every entry, and Mix, New, Capture, Edit (replace) and
+> Apply to are new. The persistence, recovery and mono notes below still apply.
+
 For the **OM-5 Mark II (E148), firmware 1.1**, with Caduceus OMKit already installed and CREATPRF, CADCOLOR and the CADCOLOR shelf enabled in OMKIT.INI. **Not camera-tested.** This is a card-only trial: it replaces `OMKIT/CORE.BIN` and `OMKIT/MODULES/CADCOLOR.OMM` on the card. Nothing is flashed.
 
 | File | SHA-256 | Bytes |

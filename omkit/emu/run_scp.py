@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OM-Emu runs of Studio opened from the super control panel (patch 0014, core API 33; CADCOLOR 0.7 with STUDIO.BIN).
+"""OM-Emu runs of Studio opened from the super control panel (patches 0014 and 0015, core API 34; CADCOLOR 0.7 with STUDIO.BIN).
 OM-Emu only: not a camera result. OM-Emu does not run the C3D renderer (CPU 1), so the drawing is checked up to the
 published buffer and the swapped kind tables; the composite PNGs show the OSD planes only.
 
@@ -30,13 +30,20 @@ CELLS = '928,940,952,908,909,910,976,979,982'
 # controller; core checks those bytes at its start). The steps: each `wait:9NN` labels the state after the key before it.
 # Per label: (state - None: another screen than Picture Mode and shooting, Studio drawn, tables full)
 CASES = {
-    # Natural (the camera's start): the entry opens the colour library with no profile to apply to; OK applies nothing
-    # and the screen stays; MENU is Stock modes (the camera's screen, its strip moves); MENU again is the camera's own
-    'studio-scp-natural': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:901 ok wait:902 menu wait:903 right wait:904'
-                           ' wait:2500 wait:905 menu wait:906',
+    # Natural (the camera's start): the entry opens the colour library with no profile to apply to; OK asks for one
+    # (Apply to) and applies nothing; MENU back to the library; MENU is Stock modes (the camera's screen, its strip
+    # moves); MENU again is the camera's own
+    'studio-scp-natural': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:901 ok wait:902 menu menu wait:903'
+                           ' right wait:904 wait:2500 wait:905 menu wait:906',
                            [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, None), (OPEN, 0, 0), (MENU, 0, 0)],
-                           ('pm: entry 1 from the control panel', 'control panel entry: colour library',
-                            'no profile to apply to')),
+                           ('pm: entry 1 from the control panel', 'control panel entry: colour library')),
+    # Natural, the colour library with no destination: OK asks for one (Studio's page), DOWN to Colour Profile 2, OK
+    # chooses it as the picture mode (core API 34, the strip's own write) and applies the look to it, then shooting; the
+    # cell then opens Studio over Colour Profile 2; MENU shows the camera's screen on C2
+    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:962 down wait:963'
+                        ' ok wait:964 s1 ok ok wait:965 menu wait:966',
+                        [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
+                        ('profiles: CADCOLOR chose the picture mode: colour 2', 'pm: entry 2 from the control panel')),
     # Colour Profile 1: Stock modes, along the strip onto it, the camera's OK (to shooting); the panel's cell again opens
     # its library; a step and OK apply the look and go back to shooting; the cell once more opens it again; a half-press
     # leaves (core ends the visit)

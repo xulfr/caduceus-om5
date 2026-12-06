@@ -17,9 +17,20 @@ Card-only, no loader changes, no force-push, no PR. Report test results, hashes,
 rollback and what still needs the owner's camera. The owner performs camera tests.
 ```
 
-The owner's patch 0013 trial drew Studio full screen with the stock controls still visible and one reported reboot. The subsequent SCP/OSD experiments used stock OM-Emu. The [implementation plan](tools/profile-studio/IMPLEMENTATION-PLAN.md) takes priority over the older INFO-entry roadmap.
-
-On `spike/standalone-profiles` (continued on `ccr-ec1f7aa6-3mp5up`), CADCOLOR 0.5 added a full-screen recipe library, twelve editor pages and named SD copies. 0.6 on core API 32 (patch 0012) adds in-camera rename/delete of copies and monochrome recipes through the Monochrome Profiles' native settings. It is built and host-tested (reproducible), but not camera-tested. The owner will test once features are complete. The [camera trial guide](tools/profile-studio/CAMERA-TRIAL.md) records entry, controls, hashes, rollback and the camera pass. The [Profile Studio roadmap and Claude handoff](tools/profile-studio/ROADMAP.md) lists the unfinished work: optics on Color Profiles, and native/ART selection with preview. Both are camera-gated.
+**State (2026-12-06, end of the plan's roadmap; OM-Emu and host tests only, not camera-tested):**
+- Patch 0014 (API 33): SCP → Picture Mode opens Studio full screen from any mode (`OMK_EV_PM_ENTRY`); the camera's
+  column, strip and title left out (panel block 0x115 blanked while Studio is published); OK applies and returns to
+  shooting through the screen's own timeout; MENU is Stock modes; `[CADCOLOR] scp = off` restores the cell.
+- Patch 0015 (API 34): `pm_select`, the picture mode chosen from a visit's OK as the strip writes it (Natural → Apply
+  to → Colour Profile n).
+- CADCOLOR 0.7: Actions on every library entry (edit in place, edit as new copy, mix two recipes, new neutral, capture
+  a Colour Profile, rename, delete), midtone tint page. `recipemix.c` and `tools/profile-studio/mix.mjs` share vectors.
+- OM-Emu: `omkit/emu/run_scp.py` (Natural, CP1 apply/reopen, Apply to CP2, mono, EVF, another cell, scp off) and
+  `run_pmto.py`'s 13 cases. OM-Emu stops on a second eye-sensor switch (stock too): EVF → LCD is camera-only.
+- Camera trial: [FULLSCREEN-TRIAL.md](tools/profile-studio/FULLSCREEN-TRIAL.md) (controls, pass, log lines,
+  rollback). Bloom / halation on Color Profiles, clarity and stock-mode blends: not exposed (no processing path).
+- Trial card: ZIP `868b1c05…f6`, CORE.BIN `f528bca4…d290`, CADCOLOR.OMM `31635357…be81` (full hashes in the trial
+  doc). Reproducible: `omkit/build.py --check` matches `omkit/expected.json`.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and

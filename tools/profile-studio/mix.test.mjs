@@ -43,3 +43,15 @@ test('tints across 11 -> 0, an off tint, WB on one side, refusals',()=>{
   const src=recipe('a',A),copy=mixRecipes(src,recipe('b',B),40,{id:'recipe/x',name:'X'});
   src.adjustments.sat[0]=5;assert.equal(copy.adjustments.sat[0],0);   // independent of its sources
 });
+import {makeCameraCopies,recoverCopies} from './camera-copies.mjs';
+import {cameraBank} from './camera-bank.mjs';
+test('a mix saves into the camera copy format and reads back exactly, its sources gone',()=>{
+  const A=sample(4),B=sample(17);A.shading=B.shading=0;
+  const a=recipe('a',A),b=recipe('b',B),m=mixRecipes(a,b,30,{id:'recipe/m',name:'Mix 01'});
+  const bank=cameraBank([recipe('Base',defaults(natural))]);   // a plain base bank
+  const bytes=makeCameraCopies([m],bank);                 // A and B are not in the library: the mix stands alone
+  const [back]=recoverCopies([{name:'STUDYB.DAT',bytes}]).recipes;
+  assert.equal(back.name,'Mix 01');
+  assert.deepEqual(back.adjustments,{...m.adjustments});
+  assert.deepEqual(mixAdjustments(A,B,30),m.adjustments);
+});

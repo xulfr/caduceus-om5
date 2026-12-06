@@ -3,7 +3,7 @@
  * (core API 28). Plain C, also built on the host (tests/test_editui.c).
  *
  * Pages (UP / DOWN): Hue, Lightness (12 colours, -7..7), Colour mix (red, green, blue: hue -7..7 on the front dial,
- * strength -7..7 on the rear), Shadow tint and Highlight tint (colour 0..11 on the front dial, strength 0..10 on the
+ * strength -7..7 on the rear), Shadow, Midtone and Highlight tint (colour 0..11 on the front dial, strength 0..10 on the
  * rear), Tint balance (-5..5), Blacks / whites (front / rear, -7..7), Sharpness (-5..2: below the camera's -2 for
  * stills only). LEFT / RIGHT choose the colour or channel; on a page with one value per dial either dial turns it.
  * INFO sets the page's value(s) under the cursor back to 0. OK keeps the draft, MENU drops it */
@@ -23,7 +23,8 @@
 #define EV_SHARP 39                         /* -5..2; below -2 stills only, the stored Sharpness then -2 (core API 29) */
 #define EV_COUNT 40
 
-enum edit_page { EP_HUE, EP_LIGHT, EP_MIX, EP_SHADOWS, EP_HIGHLIGHTS, EP_BALANCE, EP_TONE, EP_SHARP, EP_COUNT };
+enum edit_page { EP_HUE, EP_LIGHT, EP_MIX, EP_SHADOWS, EP_MIDTONES, EP_HIGHLIGHTS, EP_BALANCE, EP_TONE, EP_SHARP,
+                 EP_COUNT };
 enum edit_key { EK_UP, EK_DOWN, EK_LEFT, EK_RIGHT, EK_FRONT, EK_REAR, EK_OK, EK_MENU, EK_INFO };
 enum edit_result { ER_NONE, ER_REDRAW, ER_SAVE, ER_CANCEL };
 

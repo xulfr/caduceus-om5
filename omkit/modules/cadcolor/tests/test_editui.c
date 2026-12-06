@@ -90,9 +90,18 @@ int main(void)
     edit_key(&e, EK_REAR, 15);
     CHECK(e.v[EV_TINTS + 1] == 10);
     CHECK(edit_key(&e, EK_INFO, 0) == ER_REDRAW && e.v[EV_TINTS + 1] == 0 && e.v[EV_TINTS] == 1);
+    CHECK(edit_key(&e, EK_DOWN, 0) == ER_REDRAW && e.page == EP_MIDTONES);   /* midtones: the same, its own pair */
+    CHECK(edit_key(&e, EK_LEFT, 0) == ER_REDRAW && e.v[EV_TINTS + 2] == 11 && e.v[EV_TINTS] == 1);
+    edit_key(&e, EK_FRONT, 3);
+    edit_key(&e, EK_REAR, 4);
+    CHECK(e.v[EV_TINTS + 2] == 2 && e.v[EV_TINTS + 3] == 4 && e.v[EV_TINTS + 1] == 0);
+    CHECK(edit_frame(buf, sizeof(buf), &e) > 0);
+    CHECK(edit_key(&e, EK_INFO, 0) == ER_REDRAW && e.v[EV_TINTS + 3] == 0 && e.v[EV_TINTS + 2] == 2);
+    edit_key(&e, EK_REAR, 4);
     edit_key(&e, EK_DOWN, 0);               /* highlights */
     edit_key(&e, EK_FRONT, 5);
-    CHECK(e.v[EV_TINTS + 4] == 5 && e.v[EV_TINTS + 2] == 0);
+    CHECK(e.v[EV_TINTS + 4] == 5 && e.v[EV_TINTS + 2] == 2 && e.v[EV_TINTS + 3] == 4);
+    CHECK(e.v[EV_TINTS] == 1 && !e.v[EV_TINTS + 1]);   /* all three tints held together */
     edit_key(&e, EK_DOWN, 0);               /* balance */
     CHECK(edit_key(&e, EK_RIGHT, 0) == ER_NONE);
     edit_key(&e, EK_REAR, -9);

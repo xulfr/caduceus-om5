@@ -19,9 +19,9 @@ static void hint(struct display_list *d,int x,int y,const char *key,const char *
     display_type(d,x+26,y,11,45,1,rgba(PAPER),key);
     label(d,x+60,y,12,110,MUTED,action);
 }
-static const char *const pages[ST_TOOLS]={"Hue","Lightness","Colour mix","Shadow tint","Highlight tint","Tint balance","Black / white","Sharpness","Saturation","Tone curve","Contrast","White balance"};
-static const char *const front[ST_TOOLS]={"Hue","Lightness","Hue","Colour","Colour","Balance","Black point","Sharpness","Saturation","Value","Contrast","Amber / blue"};
-static const char *const rear[ST_TOOLS]={"Hue","Lightness","Strength","Strength","Strength","Balance","White point","Sharpness","Saturation","Value","Contrast","Green / magenta"};
+static const char *const pages[ST_TOOLS]={"Hue","Lightness","Colour mix","Shadow tint","Midtone tint","Highlight tint","Tint balance","Black / white","Sharpness","Saturation","Tone curve","Contrast","White balance"};
+static const char *const front[ST_TOOLS]={"Hue","Lightness","Hue","Colour","Colour","Colour","Balance","Black point","Sharpness","Saturation","Value","Contrast","Amber / blue"};
+static const char *const rear[ST_TOOLS]={"Hue","Lightness","Strength","Strength","Strength","Strength","Balance","White point","Sharpness","Saturation","Value","Contrast","Green / magenta"};
 
 /* Draw one instrument on the left. The editor emits 256-square quarter-pixel geometry. */
 static void instrument_path(void *ctx,const unsigned char *ops,const short *xy,unsigned ns,
@@ -58,7 +58,8 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     if(shown<0||shown>=v->count)shown=v->cursor;
     for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[shown][i];
     look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
-    if(s->page==ST_LIBRARY || s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_MIX_PICK || s->page==ST_MIX){
+    if(s->page==ST_LIBRARY || s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_MIX_PICK || s->page==ST_MIX ||
+       s->page==ST_DEST){
         shelf_box(&d,36,75,253,291,8,0x222a22);
         shelf_oval(&d,70,317,187,21,0x141914);
         shelf_cassette(&d,83,92,122,0,&look,shown);
@@ -76,6 +77,19 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         label(&d,313,388,13,297,GOLD,s->message?s->message:"Applied looks keep their settings");
         hint(&d,36,415,"UP/DN","Choose"); hint(&d,232,415,"OK","Select"); hint(&d,432,415,"MENU","Back");
+    }else if(s->page==ST_DEST){
+        label(&d,313,100,14,297,MUTED,"APPLY TO");
+        label(&d,311,140,24,309,PAPER,look.name);
+        for(int i=0;i<3;i++){
+            char row[]="Colour Profile 1";row[15]+=(char)i;
+            int y=178+40*i,on=i==s->dest;
+            shelf_box(&d,311,y,300,32,6,on?GOLD:LINE);
+            label(&d,327,y+22,15,270,on?BASE:PAPER,row);
+        }
+        label(&d,313,330,13,297,MUTED,"The camera changes to that profile");
+        label(&d,313,354,13,297,MUTED,"and the recipe is applied to it.");
+        label(&d,313,388,13,297,GOLD,s->message?s->message:"Its own settings are replaced");
+        hint(&d,36,415,"UP/DN","Choose"); hint(&d,232,415,"OK","Apply"); hint(&d,432,415,"MENU","Back");
     }else if(s->page==ST_MIX_PICK || s->page==ST_MIX){
         int a=s->mix_a>=0&&s->mix_a<v->count?s->mix_a:v->cursor;
         label(&d,313,100,14,297,MUTED,s->page==ST_MIX_PICK?"MIX: CHOOSE RECIPE B":"MIX: B'S SHARE");
@@ -120,7 +134,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         label(&d,313,281,20,296,PAPER,applied);
         if(s->message || !s->summary)label(&d,313,335,14,297,GOLD,s->message?s->message:"Dial to browse");
         else label(&d,313,335,13,297,MUTED,s->summary);
-        hint(&d,36,415,"OK","Apply"); hint(&d,232,415,"INFO",s->mono&&!s->is_copy?"Edit copy":s->mono?"Manage":"Actions");
+        hint(&d,36,415,"OK",s->no_dest?"Apply to":"Apply"); hint(&d,232,415,"INFO",s->mono&&!s->is_copy?"Edit copy":s->mono?"Manage":"Actions");
         hint(&d,432,415,"UP","Favourite");
         hint(&d,36,454,"MENU","Stock modes"); hint(&d,232,454,"DOWN","Next favourite");
     }else if(s->page==ST_EDITOR && s->mono && s->mono_draft){

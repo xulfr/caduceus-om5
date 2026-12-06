@@ -404,7 +404,7 @@ static void draw_split(pen *p, const struct editor_scene *scene)
         }
     hue_gon(p, S_R);
     stroke(p, PANEL_RIM, F_1);
-    if ((axis == EDIT_SHADOWS || axis == EDIT_HIGHLIGHTS) && k < HUES) {   /* the cursor: a wedge pointing in at its corner */
+    if ((axis == EDIT_SHADOWS || axis == EDIT_HIGHLIGHTS || axis == EDIT_MIDTONES) && k < HUES) {   /* the cursor: a wedge pointing in at its corner */
         polar(p, S_R + 3 * Q, 12 * k);
         polar(p, S_R + 11 * Q, 12 * k + 3);
         polar(p, S_R + 11 * Q, 12 * k + STEPS - 3);
@@ -637,7 +637,7 @@ void editor_draw(const struct editor_canvas *canvas, const struct editor_scene *
     } else if (scene->kind == EDIT_SPLIT) {
         draw_split(p,scene);
         title = "Split toning";
-        panel_label(p,&r,axis == EDIT_HIGHLIGHTS ? "Highlights" : axis == EDIT_BALANCE ? "Balance" : "Shadows",16,245,10,PANEL_TEXT);
+        panel_label(p,&r,axis == EDIT_HIGHLIGHTS ? "Highlights" : axis == EDIT_BALANCE ? "Balance" : axis == EDIT_MIDTONES ? "Midtones" : "Shadows",16,245,10,PANEL_TEXT);
         int balance = scene->balance;
         int strength = scene->tint_strength[axis == EDIT_HIGHLIGHTS];
         panel_value(p,&r,219,245,axis == EDIT_BALANCE ? (balance < -5 || balance > 5 ? 0 : balance) : (strength > 10 ? 0 : strength));

@@ -13,14 +13,14 @@ struct editor_canvas {
 };
 enum editor_kind { EDIT_WHEEL, EDIT_CURVE, EDIT_MIX, EDIT_SPLIT, EDIT_WB,
                    EDIT_SHADING, EDIT_SHARPNESS, EDIT_CONTRAST };
-enum tint_axis { EDIT_SHADOWS, EDIT_HIGHLIGHTS, EDIT_BALANCE };
+enum tint_axis { EDIT_SHADOWS, EDIT_HIGHLIGHTS, EDIT_BALANCE, EDIT_MIDTONES };
 struct editor_scene {
     enum editor_kind kind;
     unsigned char selected; /* wheel 0..11 or 255 all; curve 0 luma, 1..3 RGB; mix 0..2 */
     unsigned char axis; /* wheel 0 saturation, 1 hue, 2 lightness; split: enum tint_axis */
     signed char wheel[12], mix_hue[3], mix_strength[3];
     unsigned char curve[49]; /* sampled heights 0..192 from the adapter */
-    unsigned char tint_hue[2], tint_strength[2]; /* shadows, highlights */
+    unsigned char tint_hue[2], tint_strength[2]; /* shadows (EDIT_MIDTONES: midtones), highlights */
     signed char balance, ab, gm, value, reset;
 };
 void editor_draw(const struct editor_canvas *, const struct editor_scene *);

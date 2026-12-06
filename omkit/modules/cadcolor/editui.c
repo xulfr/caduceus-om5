@@ -49,11 +49,11 @@ static int lanes(int page)
 static void turn(struct edit *e, int i, int steps)
 {
     /* Keep accelerated dial events inside the signed arithmetic range. */
-    if(i==EV_TINTS || i==EV_TINTS+4)steps%=12;
+    if(i==EV_TINTS || i==EV_TINTS+2 || i==EV_TINTS+4)steps%=12;
     else steps=steps>32?32:steps < -32?-32:steps;
     int v = e->v[i] + steps;
 
-    if (i == EV_TINTS || i == EV_TINTS + 4) {
+    if (i == EV_TINTS || i == EV_TINTS + 2 || i == EV_TINTS + 4) {
         v %= 12;
         if (v < 0)
             v += 12;
@@ -73,6 +73,8 @@ static int dial_value(const struct edit *e, int rear)
         return EV_MIX + 2 * e->lane + rear;
     case EP_SHADOWS:
         return EV_TINTS + rear;
+    case EP_MIDTONES:
+        return EV_TINTS + 2 + rear;
     case EP_HIGHLIGHTS:
         return EV_TINTS + 4 + rear;
     case EP_BALANCE:
@@ -99,7 +101,7 @@ enum edit_result edit_key(struct edit *e, enum edit_key key, int steps)
         return ER_REDRAW;
     case EK_LEFT:
     case EK_RIGHT:
-        if (e->page == EP_SHADOWS || e->page == EP_HIGHLIGHTS) {
+        if (e->page == EP_SHADOWS || e->page == EP_MIDTONES || e->page == EP_HIGHLIGHTS) {
             turn(e, dial_value(e, 0), key == EK_LEFT ? -1 : 1);
             return ER_REDRAW;
         }
@@ -116,7 +118,7 @@ enum edit_result edit_key(struct edit *e, enum edit_key key, int steps)
     case EK_INFO:
         old[0] = dial_value(e, 0);
         old[1] = dial_value(e, 1);
-        if (e->page == EP_SHADOWS || e->page == EP_HIGHLIGHTS)
+        if (e->page == EP_SHADOWS || e->page == EP_MIDTONES || e->page == EP_HIGHLIGHTS)
             old[0] = old[1];                /* the strength; the colour stays */
         e->v[old[0]] = 0;
         e->v[old[1]] = 0;
@@ -156,12 +158,14 @@ static void scene_of(const struct edit *e, struct editor_scene *s)
         }
         break;
     case EP_SHADOWS:
+    case EP_MIDTONES:
     case EP_HIGHLIGHTS:
     case EP_BALANCE:
         s->kind = EDIT_SPLIT;
-        s->axis = e->page == EP_SHADOWS ? EDIT_SHADOWS : e->page == EP_HIGHLIGHTS ? EDIT_HIGHLIGHTS : EDIT_BALANCE;
-        s->tint_hue[0] = (unsigned char)v[EV_TINTS];
-        s->tint_strength[0] = (unsigned char)v[EV_TINTS + 1];
+        s->axis = e->page == EP_SHADOWS ? EDIT_SHADOWS : e->page == EP_MIDTONES ? EDIT_MIDTONES :
+                  e->page == EP_HIGHLIGHTS ? EDIT_HIGHLIGHTS : EDIT_BALANCE;
+        s->tint_hue[0] = (unsigned char)v[EV_TINTS + (e->page == EP_MIDTONES ? 2 : 0)];   /* the midtone tint in the */
+        s->tint_strength[0] = (unsigned char)v[EV_TINTS + (e->page == EP_MIDTONES ? 3 : 1)]; /* shadow tint's place */
         s->tint_hue[1] = (unsigned char)v[EV_TINTS + 4];
         s->tint_strength[1] = (unsigned char)v[EV_TINTS + 5];
         s->selected = s->tint_hue[s->axis == EDIT_HIGHLIGHTS];
@@ -229,7 +233,7 @@ u32 edit_frame(u8 *buf, u32 cap, const struct edit *e)
     c.text = display_label;
     editor_draw(&c, &s);
     for (i = 0; i < EP_COUNT; i++)          /* the page: a row of dots, top right */
-        shelf_box(&d, 194 + 8 * i, 13, 5, 5, 2, i == e->page ? INK_FOCUS : INK_DIM);
+        shelf_box(&d, 194 + 7 * i, 13, 5, 5, 2, i == e->page ? INK_FOCUS : INK_DIM);
     if (e->page == EP_TONE) {
         edit_number(text, "Blacks ", e->v[EV_BLACKS]);
         display_type(&d, 112, 22, 7, 40, 0, INK_TEXT << 8 | 255, text);

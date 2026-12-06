@@ -978,6 +978,26 @@ static void mix_open(void)
     open_draft(&r,-1);
     default_name("Mix");
 }
+/* ST_DEST's OK: Colour Profile style.dest chosen as the camera's picture mode (core API 34, as the strip's OK) and the
+ * highlighted recipe applied to it, both in this press; then back to shooting. 1 - applied (the visit is over, d->leave
+ * set); 0 - not (a message says why; when the mode changed but the apply failed, the visit carries on over that profile) */
+static int dest_apply(omk_ev_pm_key *d)
+{
+    u32 k=(u32)style.dest;
+    int rc;
+    if(k>=PROFILES)return 0;
+    rc=api->pm_select(self,OMK_PROF_COLOR(k+1));
+    if(rc){style.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return 0;}
+    no_dest=0;view.slot=(int)k;            /* from here the visit is over Colour Profile k */
+    rc=shelf_apply(k,(u32)view.cursor);
+    if(rc){view.apply_failed=1;style.page=ST_LIBRARY;style.message="Apply failed - retry OK";return 0;}
+    shelf_applied(&view);
+    api->visit_end(self,visit);
+    visit=0;from_scp=0;
+    style.page=ST_LIBRARY;
+    d->leave=OMK_PM_LEAVE_SHOOTING;
+    return 1;
+}
 static int studio_edit_key(omk_ev_pm_key *d)
 {
     static const char letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
@@ -987,6 +1007,7 @@ static int studio_edit_key(omk_ev_pm_key *d)
         if(style.page==ST_NAME)style.page=style.renaming?ST_MANAGE:ST_EDITOR;
         else if(style.page==ST_CONFIRM || style.page==ST_MIX_PICK)style.page=ST_MANAGE;
         else if(style.page==ST_MIX)style.page=ST_MIX_PICK;
+        else if(style.page==ST_DEST)style.page=ST_LIBRARY;
         else {style.page=ST_LIBRARY;ed.open=0;style.editing=-1;}
         if(style.page!=ST_NAME)style.renaming=0;
     }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
@@ -995,6 +1016,7 @@ static int studio_edit_key(omk_ev_pm_key *d)
             else {style.page=ST_NAME;style.letter=0;}
         }
         else if(style.page==ST_MIX_PICK){style.page=ST_MIX;style.mix_share=50;mix_update();}
+        else if(style.page==ST_DEST){if(dest_apply(d))return 1;}
         else if(style.page==ST_MIX)mix_open();
         else if(style.page==ST_MANAGE){
             int c=style.choice>=0&&style.choice<style.nchoices?style.choices[style.choice]:SC_COPY;
@@ -1021,6 +1043,11 @@ static int studio_edit_key(omk_ev_pm_key *d)
         }
         else if(style.page==ST_CONFIRM)queue_library(OP_DELETE);
         else queue_library(style.renaming?OP_RENAME:OP_COPY);
+    }else if(style.page==ST_DEST){
+        if(key==OMK_KEY_OTHER)return 0;
+        if(key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)return 1;
+        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%PROFILES;
+        style.dest=(style.dest+PROFILES+delta)%PROFILES;style.message=0;
     }else if(style.page==ST_MIX_PICK || style.page==ST_MIX){
         if(key==OMK_KEY_OTHER)return 0;
         if(style.page==ST_MIX_PICK){
@@ -1180,8 +1207,8 @@ static int shelf_keys(omk_ev_pm_key *d)
         style.message="Saving to card";shelf_draw();d->leave=0;return 1;
     }
     if(studio_on && style.page!=ST_LIBRARY){
-        if(!studio_edit_key(d))return 0;
-        d->leave=0;return 1;
+        d->leave=0;
+        return studio_edit_key(d);          /* d->leave: OMK_PM_LEAVE_SHOOTING once applied from ST_DEST */
     }
     if (ed.open) {
         if (!edit_keys(d))
@@ -1211,8 +1238,9 @@ static int shelf_keys(omk_ev_pm_key *d)
         break;
     case OMK_KEY_OK:
         tail = OMK_KEY_OK;
-        if (no_dest) {                      /* no Colour Profile under this visit: never CP1 by default */
-            style.message="MENU: choose a Colour Profile first";
+        if (no_dest) {                      /* no Colour Profile under this visit: never CP1 by default - ask */
+            if(studio_on){style.page=ST_DEST;style.dest=0;style.message=0;}
+            else style.message="MENU: choose a Colour Profile first";
             shelf_draw();
             break;
         }
