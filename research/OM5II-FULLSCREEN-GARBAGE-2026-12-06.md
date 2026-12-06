@@ -114,3 +114,17 @@ buffer, which showed unrelated memory. That fits the camera photo.
 - the restore timing after MENU and on half-press.
 
 The trial note is `tools/profile-studio/FULLSCREEN-TRIAL.md`.
+
+## Camera result for patch 0013 (owner, 2026-12-06, photo; card ZIP `d53f49aa…c73a`, CORE.BIN `7d53bb29…3df3`)
+
+**Partial success.** INFO on Color Profile 1 opened Studio full screen, drawn correctly on the LCD. The Profile library
+page showed the Portra 160 cassette, "02 / 10", "Currently applied None" and the footer hints. There was no garbage or
+noise, the drawing was not stretched, and live view was covered.
+
+**Still wrong:** the native Picture Mode widgets are drawn on top of Studio. They are:
+
+- the left column: the C1 icon (green), "Color Vivid", the edit icon, S -1 and contrast ±0;
+- the bottom strip: < MENU, the picture-mode icons, C1 (green), C2, C3, > and the "Color Profile 1" label.
+
+They overlap Studio's footer. So the OSD plane is above the kind-7 C3D plane, and `drv_pm_widgets` did not hide these
+widgets. CORE.LOG has been requested: it shows which widgets were found and whether the screen re-showed them.
