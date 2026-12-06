@@ -58,6 +58,7 @@
 - [RGB curves: where 15 values per profile can live (settings stores, lists; 2026-11-28)](../research/OM5II-RGB-CURVES-STORAGE-2026-11-28.md)
 - [Sharpness −5..+2 and Color Mix: static traces (2026-11-28)](../research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)
 - [Borrowing Color Creator's GPU drawing as OMKit does: hooks, CPU 1, surface, testing, probe plan (2026-11-28)](../research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md)
+- [Color Creator as Caduceus's mode: the Colour Profiles are Color Creator run with Natural stored; what the move needs (2026-12-06)](../research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md)
 - [Arming in the background after start-up: no half-press needed (v0.2.0-dev)](../research/OM5II-BACKGROUND-ARM-2026-11-27.md)
 - [Code from the card: OM5MOD/CADUCEUS.BIN, the page graphics (v0.2.0-dev)](../research/OM5II-CARD-BLOCK-2026-11-27.md)
 - [Bird detection AF on the OM-5 Mark II: feasibility (research, no build)](../research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md)
