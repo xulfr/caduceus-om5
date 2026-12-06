@@ -99,6 +99,13 @@ CASES = {
     'studio-scp-off': ('card-studio-off', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:931 right wait:932 menu wait:933',
                        [(OPEN, 0, 0), (OPEN, 0, 0), (MENU, 0, 0)],
                        ('pm: entry 1 from the control panel (item 111',)),
+    # The owner's redesign-9 log (run 3356B96A): along the strip CP1, 2, 3, 2, 1, 2, then INFO on the strip opens Studio
+    # over Colour Profile 2 (the strip's path, not the panel's); a step, then MENU
+    'studio-strip-info': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:2500' +
+                          ' right wait:400' * 8 + ' right wait:300 right wait:300 left wait:300 left wait:300 right wait:300'
+                          ' info wait:991 wait:1500 wait:992 down wait:993 right wait:994 menu wait:995',
+                          [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1)],
+                          ()),
 }
 # Cells at the end: Color Profile 1 holds the look applied (films-test look 2, Velvia 50: as omkit-cadcolor-shelf)
 CELLS_AT_END = {'studio-scp-mono-home': 'CELLS 1008=3 1013=2 995=1',
