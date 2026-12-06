@@ -338,6 +338,8 @@ static void look_done(void *arg)
 /* The shelf's panel for the open visit: drawn by core after this key */
 static void resolve(int i,struct recipe *r);
 static void ws_texts(void);
+static void slots_fill(void);
+static void slots_open(void);
 /* The colour list from the library as it is; a recipe row follows view.cursor */
 static void lib_sync(void)
 {
@@ -363,6 +365,7 @@ static int shelf_draw(void)
         style.applied_item=!no_dest&&active?(int)active-1:-1;
         resolve(view.cursor,&style.sel);
         if(style.page==ST_WORKSPACE)ws_texts();
+        slots_fill();
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
     } else {
         n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
@@ -1136,6 +1139,8 @@ static void ws_reset_ctl(const struct ws_ctl *c)
 /* OK on the tool list, or Save and apply on Keep these changes?: the recipe applied to the visit's Colour Profile in
  * this press, then saved by the archive job (spec 6.2). A failed save keeps the draft for the next visit. 1 - applied,
  * the visit is over (d->leave set); 0 - not (a message says why), or Apply to asks where first */
+static int home_apply(omk_ev_pm_key *d,u32 k,int draft);
+static void sheet_open(int kind);
 static int ws_save_apply(omk_ev_pm_key *d)
 {
     u32 k=(u32)view.slot;
@@ -1144,7 +1149,10 @@ static int ws_save_apply(omk_ev_pm_key *d)
     const char *name;
     ws_value(&wsd,&v);
     if(recipe_check(&v)){style.message="Settings out of range";return 0;}
-    if(no_dest){style.page=ST_DEST;style.dest=0;style.dest_draft=1;style.message=0;return 0;}
+    if(no_dest){                            /* no Colour Profile under this visit: home, else ask once (spec 6.1) */
+        if(style.home[0]>=0)return home_apply(d,(u32)style.home[0],1);
+        sheet_open(SH_HOME);style.home_draft=1;return 0;
+    }
     if(kind==WC_APPLY && !wsd.dirty)rc=shelf_apply(k,(u32)wsd.src);
     else{
         if(kind==WC_SAVE){index=wsd.src;name=shelf_names[wsd.src];}
@@ -1192,12 +1200,19 @@ static void sheet_open(int kind)
         style.sheet_rows[n++]=(library.stars>>view.cursor)&1?SR_UNFAV:SR_FAV;
         if(archive_writable)style.sheet_rows[n++]=SR_DUP;
         if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
+        style.sheet_rows[n++]=SR_SLOTS;
         style.sheet_title=shelf_names[view.cursor];
     }else if(kind==SH_WSMORE){
         if(archive_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
         if(archive_writable&&wsd.src>=imported&&wsd.src<nlooks)style.sheet_rows[n++]=SR_RENAME;
         style.sheet_title=style.ws_title;
+    }else if(kind==SH_HOME){                /* never Colour Profile 1 by default (the camera's reset profile) */
+        for(int k=0;k<PROFILES;k++)style.sheet_rows[n++]=SR_CP1+k;
+        style.sheet_row=1;
+        style.sheet_title="Which Colour Profile?";
+        style.sheet_body="Studio remembers it as home.";
+        slots_fill();
     }else if(kind==SH_LEAVE){
         style.sheet_rows[n++]=SR_COMMIT;style.sheet_rows[n++]=SR_DISCARD;style.sheet_rows[n++]=SR_STAY;
         style.sheet_title="Keep these changes?";
@@ -1267,6 +1282,12 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_COMMIT:
             if(ws_save_apply(d))return 1;
             break;
+        case SR_SLOTS:slots_open();break;
+        case SR_CP1:case SR_CP2:case SR_CP3:{
+            int draft=style.home_draft;
+            style.home_draft=0;
+            if(home_apply(d,(u32)(row-SR_CP1),draft))return 1;
+            break;}
         default:break;                      /* Keep editing, Keep */
         }
     }else return 1;                         /* taken: a sheet leaves only by its rows, MENU or Left */
@@ -1309,19 +1330,38 @@ static int workspace_key(omk_ev_pm_key *d)
     shelf_draw();
     return 1;
 }
-/* ST_DEST's OK: Colour Profile style.dest chosen as the camera's picture mode (core API 34, as the strip's OK) and the
- * highlighted recipe applied to it, both in this press; then back to shooting. 1 - applied (the visit is over, d->leave
- * set); 0 - not (a message says why; when the mode changed but the apply failed, the visit carries on over that profile) */
-static int dest_apply(omk_ev_pm_key *d)
+/* Profile slots (spec 5.5): what each profile holds, as far as this session knows */
+static void slots_fill(void)
 {
-    u32 k=(u32)style.dest;
+    u32 p=api->prof_get();
+    for(int k=0;k<PROFILES;k++){
+        style.slot_text[k]=stepped[k]&&stepped[k]<=(u8)nlooks?shelf_names[stepped[k]-1]:gone_name[k][0]?gone_name[k]:
+                           own[k].on?"Its own settings":"Not known";
+        style.slot_text[3+k]=mono_applied[k]?mono_names[mono_applied[k]-1]:mono_gone[k][0]?mono_gone[k]:
+                             mono_own[k]?"Its own settings":"Not known";
+    }
+    style.slot_in_use=p==OMK_PROF_NONE||OMK_PROF_NUM(p)<1||OMK_PROF_NUM(p)>PROFILES?-1:
+                      (OMK_PROF_IS_MONO(p)?3:0)+(int)OMK_PROF_NUM(p)-1;
+}
+static void slots_open(void)
+{
+    style.page=ST_SLOTS;style.message=0;
+    style.slot_row=style.home[0]>=0?style.home[0]:1;
+}
+/* The home Colour Profile k chosen as the camera's picture mode (core API 34, as the strip's OK) and the library's
+ * recipe (draft: the workspace's, saved too) applied to it, both in this press; then back to shooting. 1 - applied (the
+ * visit is over, d->leave set); 0 - not (a message says why; when the mode changed but the apply failed, the visit
+ * carries on over that profile) */
+static int home_apply(omk_ev_pm_key *d,u32 k,int draft)
+{
     int rc;
     if(k>=PROFILES)return 0;
     rc=api->pm_select(self,OMK_PROF_COLOR(k+1));
     if(rc){style.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return 0;}
+    if(style.home[0]!=(int)k)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u is home",k+1);
+    style.home[0]=(int)k;
     no_dest=0;view.slot=(int)k;            /* from here the visit is over Colour Profile k */
-    if(style.dest_draft){
-        style.dest_draft=0;
+    if(draft){
         if(ws_save_apply(d))return 1;
         style.page=ST_WORKSPACE;return 0;
     }
@@ -1340,19 +1380,26 @@ static int studio_edit_key(omk_ev_pm_key *d)
     int key=d->key;
     if(style.page==ST_WORKSPACE)return workspace_key(d);
     if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
-    if(key==OMK_KEY_MENU){tail=OMK_KEY_MENU;style.message=0;
+    if(key==OMK_KEY_MENU || (key==OMK_KEY_LEFT && style.page==ST_SLOTS)){
+        if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
+        style.message=0;
         if(style.page==ST_NAME)style.page=style.name_back==ST_WORKSPACE?ST_WORKSPACE:ST_LIBRARY;
-        else if(style.page==ST_DEST && style.dest_draft){style.page=ST_WORKSPACE;style.dest_draft=0;}
         else style.page=ST_LIBRARY;
         if(style.page!=ST_NAME)style.renaming=0;
-    }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
-        if(style.page==ST_DEST){if(dest_apply(d))return 1;}
-        else queue_library(style.renaming?OP_RENAME:OP_COPY);
-    }else if(style.page==ST_DEST){
+    }else if(style.page==ST_SLOTS){         /* Colour Profiles only until the library holds both kinds (step 7) */
+        static char said[]="Colour Profile 1 is home";
         if(key==OMK_KEY_OTHER)return 0;
-        if(key!=OMK_KEY_UP && key!=OMK_KEY_DOWN && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)return 1;
-        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%PROFILES;
-        style.dest=(style.dest+PROFILES+delta)%PROFILES;style.message=0;
+        if(key==OMK_KEY_OK){
+            tail=OMK_KEY_OK;
+            if(style.home[0]!=style.slot_row)
+                api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d is home",style.slot_row+1);
+            style.home[0]=style.slot_row;said[15]=(char)('1'+style.slot_row);style.message=said;
+        }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
+            int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%PROFILES;
+            style.slot_row=(style.slot_row+PROFILES+delta)%PROFILES;style.message=0;
+        }else return 1;
+    }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
+        queue_library(style.renaming?OP_RENAME:OP_COPY);
     }else if(style.page==ST_NAME){
         if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
             style.letter=(style.letter+LOOK_NAME+(key==OMK_KEY_LEFT?-1:1))%LOOK_NAME;
@@ -1430,8 +1477,8 @@ static int library_open(u32 k, int nodest)
         view.count=nlooks;
         view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
         view.cursor=view.applied>=0?view.applied:0;
-        style.page=ST_LIBRARY;style.message=nodest?"Browse - no Colour Profile to apply to":0;
-        style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.dest_draft=0;
+        style.page=ST_LIBRARY;style.message=0;
+        style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
         collect_job();
         if(ws_keep && wsd.dirty && !archive_job){   /* a changed draft waits: the workspace as it was left (spec 6.4) */
             style.page=ST_WORKSPACE;style.message=ws_keep==2?"Applied, not saved":0;ws_keep=0;
@@ -1514,7 +1561,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     if(studio_on && style.page!=ST_LIBRARY){
         d->leave=0;
-        return studio_edit_key(d);          /* d->leave: OMK_PM_LEAVE_SHOOTING once applied from ST_DEST */
+        return studio_edit_key(d);
     }
     if (ed.open) {
         if (!edit_keys(d))
@@ -1545,7 +1592,11 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_OK:
         tail = OMK_KEY_OK;
         if (no_dest) {                      /* no Colour Profile under this visit: never CP1 by default - ask */
-            if(studio_on){style.page=ST_DEST;style.dest=0;style.message=0;}
+            if(studio_on){
+                style.message=0;
+                if(style.home[0]<0){sheet_open(SH_HOME);style.home_draft=0;}
+                else if(home_apply(d,(u32)style.home[0],0))return 1;
+            }
             else style.message="MENU: choose a Colour Profile first";
             shelf_draw();
             break;
@@ -1656,6 +1707,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
 /* LOOKS.BIN from the module folder, and the looks the profiles held */
 static void load_looks(void)
 {
+    style.home[0]=style.home[1]=-1;          /* asked once, the first time it is needed (in RAM until archive v2) */
     omk_file *f;
     u8 *buf;
     u32 len, k;

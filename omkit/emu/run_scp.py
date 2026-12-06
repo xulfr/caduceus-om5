@@ -37,10 +37,10 @@ CASES = {
                            ' right wait:904 wait:2500 wait:905 menu wait:906',
                            [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, None), (OPEN, 0, 0), (MENU, 0, 0)],
                            ('pm: entry 1 from the control panel', 'control panel entry: colour library')),
-    # Natural, the colour library with no destination: OK asks for one (Studio's page), DOWN to Colour Profile 2, OK
+    # Natural, the colour library with no home yet: OK asks which Colour Profile (the sheet opens on Colour Profile 2), OK
     # chooses it as the picture mode (core API 34, the strip's own write) and applies the look to it, then shooting; the
     # cell then opens Studio over Colour Profile 2; MENU shows the camera's screen on C2
-    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:962 down wait:963'
+    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:962 wait:963'
                         ' ok wait:2500 wait:964 s1 ok ok wait:965 menu wait:966',
                         [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
                         ('profiles: CADCOLOR chose the picture mode: colour 2', 'pm: entry 2 from the control panel')),

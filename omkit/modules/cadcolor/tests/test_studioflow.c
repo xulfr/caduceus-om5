@@ -176,7 +176,7 @@ static void card_management(void){
     disk_matches();
     manage(0,SR_DUP);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Copy library full") && !queued && nlooks==12);
-    manage(11,SR_RENAME);CHECK(style.sheet_n==4 && style.sheet_rows[3]==SR_DELETE);snapshot("sheet-more-copy");
+    manage(11,SR_RENAME);CHECK(style.sheet_n==5 && style.sheet_rows[3]==SR_DELETE && style.sheet_rows[4]==SR_SLOTS);snapshot("sheet-more-copy");
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);
     /* Favourite Portra 03 and Portra 08; apply Portra 04 */
     star(6);star(11);
@@ -334,7 +334,7 @@ static void actions_flow(void){
     if(!((library.stars>>target)&1))star(target);
     u32 stars=library.stars,count=library.count,generation_now=library.generation;
     manage(target,SR_RENAME);
-    CHECK(style.sheet_n==4 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
+    CHECK(style.sheet_n==5 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Leaving a changed draft: Discard writes nothing */
     press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
@@ -509,49 +509,80 @@ static void entry_flow(void){
     int cursor=view.cursor;studio_apply_job=0;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && writes==w+1 && !visit && !from_scp);   /* applied, to shooting */
     CHECK(stepped[0]==cursor+1);press(OMK_KEY_OK_UP,0);
-    /* Natural (no profile): browse only - OK writes nothing and never defaults to Colour Profile 1 */
+    /* Natural (no profile), no home yet: OK asks which Colour Profile, the cursor never on Colour Profile 1; MENU closes
+     * the question and nothing is written */
     current_profile=OMK_PROF_NONE;
-    CHECK(entry() && visit && no_dest && view.applied==-1);snapshot("entry-natural");
+    CHECK(entry() && visit && no_dest && view.applied==-1 && style.home[0]<0);snapshot("entry-natural");
     press(OMK_KEY_OK_UP,0);
-    CHECK(leave_of(OMK_KEY_OK)==0 && writes==w+1 && visit && style.page==ST_DEST && !selects);   /* asks where */
-    press(OMK_KEY_OK_UP,0);snapshot("entry-dest");
-    press(OMK_KEY_DOWN,0);CHECK(style.dest==1);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && visit && !selects && writes==w+1);
+    CHECK(leave_of(OMK_KEY_OK)==0 && writes==w+1 && visit && style.sheet==SH_HOME && !selects);   /* asks where */
+    CHECK(style.sheet_n==3 && style.sheet_row==1 && style.sheet_rows[0]==SR_CP1 && !strcmp(style.slot_text[0],
+          shelf_names[cursor]) && !strcmp(style.slot_text[1],"Not known"));
+    press(OMK_KEY_OK_UP,0);snapshot("sheet-home");
+    press(OMK_KEY_DOWN,0);CHECK(style.sheet_row==2);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit && !selects && writes==w+1 && style.home[0]<0);
     press(OMK_KEY_DOWN,0);
     CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && !from_scp && !no_dest);   /* Stock modes: the camera's screen */
     CHECK(!press(OMK_KEY_RIGHT,0));                                       /* the strip is the camera's again */
     press(OMK_KEY_MENU_UP,0);
-    /* Natural again: Colour Profile 2 chosen as the picture mode, then the recipe written to it, in one OK */
+    /* Natural again: a refused picture mode keeps Studio open and sets no home; then Colour Profile 2 chosen as the
+     * picture mode and home, the recipe written to it, in one OK */
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
     while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);
     cursor=view.cursor;
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_DEST);
-    press(OMK_KEY_DIAL_FRONT,1);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_HOME && style.sheet_row==1);
     select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && !selects && writes==w+1 && style.message);  /* refused */
+    CHECK(style.home[0]<0 && style.sheet==SH_NONE && style.page==ST_LIBRARY);
     press(OMK_KEY_OK_UP,0);select_rc=0;studio_apply_job=0;
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_HOME);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==1 && selected==OMK_PROF_COLOR(2));
     CHECK(writes_at_select==w+1 && writes==w+2 && last_first==940 && stepped[1]==cursor+1 && !visit && !no_dest);
+    CHECK(style.home[0]==1);
     press(OMK_KEY_OK_UP,0);
     step(NULL);current_profile=OMK_PROF_NONE;
-    /* Natural, a changed draft: OK asks where (MENU returns to the draft), then Colour Profile 3 chosen, the draft
-     * applied to it and saved as new, in one OK */
+    /* The second apply from Natural asks nothing: home, picture mode and recipe in one OK */
+    CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(style.slot_text[1],shelf_names[cursor]));
+    snapshot("entry-natural-home");
+    studio_apply_job=0;
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==2 && selected==OMK_PROF_COLOR(2) && writes==w+3);
+    press(OMK_KEY_OK_UP,0);
+    step(NULL);current_profile=OMK_PROF_NONE;
+    /* A changed draft with no home: OK asks (MENU returns to the draft), then Colour Profile 3 chosen, the draft applied
+     * to it and saved as new, in one OK */
+    style.home[0]=-1;
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
     browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,2);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
     struct recipe v;ws_value(&wsd,&v);
     int copies=(int)library.count;
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_DEST && style.dest_draft && visit && writes==w+2 && selects==1 && !queued);
-    snapshot("entry-dest-draft");
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_WORKSPACE && wsd.dirty && !style.dest_draft);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.page==ST_DEST);
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.dest==2);
+    CHECK(style.sheet==SH_HOME && style.home_draft && style.page==ST_WORKSPACE && visit && writes==w+3 && !queued);
+    snapshot("sheet-home-draft");
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_WORKSPACE && style.sheet==SH_NONE && wsd.dirty && selects==2);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_HOME && style.home_draft);
+    press(OMK_KEY_DOWN,0);CHECK(style.sheet_row==2);
     studio_apply_job=0;
-    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==2 && selected==OMK_PROF_COLOR(3));
-    CHECK(writes==w+3 && last_first==952 && !visit && !no_dest && queued && last_sat==v.look.sat[0]);
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==3 && selected==OMK_PROF_COLOR(3));
+    CHECK(writes==w+4 && last_first==952 && !visit && !no_dest && queued && last_sat==v.look.sat[0]);
+    CHECK(style.home[0]==2 && !style.home_draft);
     flush_job();step(NULL);CHECK(held[2].index==0 && own[2].on);
     press(OMK_KEY_OK_UP,0);                 /* collected after the core task's apply: Colour Profile 3 holds the copy */
     CHECK((int)library.count==copies+1 && !wsd.dirty && stepped[2]==nlooks && held[2].index==nlooks);
-    current_profile=OMK_PROF_NONE;
+    /* Profile slots under More: what each profile holds, home and the one in use; OK moves home, nothing is written */
+    current_profile=OMK_PROF_COLOR(3);
+    CHECK(entry() && visit && !no_dest);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE && style.sheet_rows[style.sheet_n-1]==SR_SLOTS);
+    sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_SLOTS && style.slot_row==2 && style.slot_in_use==2);
+    CHECK(!strcmp(style.slot_text[2],shelf_names[nlooks-1]) && !strcmp(style.slot_text[4],"Mono 01"));   /* deleted, its settings kept */
+    snapshot("slots");
+    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);CHECK(style.slot_row==2);   /* colour rows only, wrapping */
+    press(OMK_KEY_UP,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.home[0]==1 && !strcmp(style.message,"Colour Profile 2 is home") && style.page==ST_SLOTS);
+    press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(!visit && writes==w+4 && selects==3);
     /* A Monochrome Profile: its own library; Apply goes to shooting */
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
@@ -575,7 +606,7 @@ int main(void){
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(library.stars==1);
     /* More on a built-in look: favourite and Duplicate only; MENU closes it and nothing else */
-    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==2);
+    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==3);
     CHECK(style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP);
     snapshot("sheet-more");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);

@@ -311,10 +311,13 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         char where[40];int n=0;
         where[0]=0;
         if(s->message)ln_put(where,40,&n,s->message);
-        else if(s->no_dest)ln_put(where,40,&n,"OK asks which Colour Profile");
+        else if(s->no_dest&&s->home[0]<0)ln_put(where,40,&n,"OK asks which Colour Profile");
+        else if(s->no_dest){
+            char h[]="Applies to Colour Profile 1 (home)";h[26]=(char)('1'+s->home[0]);ln_put(where,40,&n,h);
+        }
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,318,12,332,s->message?T_GOLD:T_MUTED,where);
-        if(!s->sheet)HINTS2(d,{"OK",s->no_dest?"Apply to":"Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
+        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,"Edit"},{"INFO","More"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
         label(d,X,116,13,330,T_MUTED,"Starts from neutral settings.");
@@ -444,14 +447,34 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
 static void draw_sheet(struct display_list *d,const struct studio_style *s)
 {
     static const char *const labels[]={"Add to favourites","Remove from favourites","Duplicate","Rename","Delete",
-                                       "Save as new recipe","Discard changes","Save and apply","Keep editing","Keep"};
+                                       "Save as new recipe","Discard changes","Save and apply","Keep editing","Keep",
+                                       "Profile slots","Colour Profile 1","Colour Profile 2","Colour Profile 3"};
     int alert=s->sheet==SH_DELETE,y=st_sheet(d,s->sheet_n,alert,s->sheet_title?s->sheet_title:"",s->sheet_body);
     for(int i=0;i<s->sheet_n;i++){
         int r=s->sheet_rows[i];
         const char *l=r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
-                      r>=0&&r<=SR_KEEP?labels[r]:"";
-        st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0),l,0);
+                      r>=0&&r<=SR_CP3?labels[r]:"";
+        st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
+               (r==SR_SLOTS?ROW_OPENS:0),l,r>=SR_CP1&&r<=SR_CP3?s->slot_text[r-SR_CP1]:0);
     }
+}
+/* Profile slots (spec 5.5): each profile, what it holds, the one in use (gold dot) and the home of each kind */
+static void draw_slots(struct display_list *d,const struct studio_style *s)
+{
+    static const char *const names[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
+                                           "Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
+    st_header(d,"Profile slots",T_CREAM);
+    st_section(d,44,78,"COLOUR PROFILES");
+    st_section(d,44,250,"MONOCHROME PROFILES");
+    for(int i=0;i<SLOTS;i++){
+        int y=i<3?86+38*i:258+38*(i-3),home=s->home[i/3]==i%3,sel=i==s->slot_row;
+        st_row(d,28,y,664,(sel?ROW_SELECTED|ROW_FOCUS:0)|(i>=3?ROW_OFF:0),names[i],s->slot_text[i]);
+        if(home)label(d,250,y+25,10,60,T_GOLD,"HOME");
+        if(i==s->slot_in_use)st_dot(d,236,y+20,4,T_GOLD);
+    }
+    label(d,28,420,13,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
+          "OK makes a Colour Profile home: recipes go there from Natural and other modes.");
+    HINTS2(d,{"OK","Make home"},{K_UD,"Choose"},{"MENU","Back"});
 }
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
@@ -467,23 +490,21 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         if(s->sheet)draw_sheet(&d,s);
         return display_finish(&d);
     }
+    if(s->page==ST_SLOTS){
+        draw_slots(&d,s);
+        return display_finish(&d);
+    }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
     label(&d,150,32,13,260,T_MUTED,s->page==ST_LIBRARY?(s->mono?"Mono library":"Library"):
           s->page==ST_MANAGE||s->page==ST_CONFIRM||s->renaming?"Actions":
-          s->page==ST_DEST?"Apply to":
           s->page==ST_NAME?"Name":"Recipe editor");
     struct shelf_look look;
     int shown=v->cursor;
     for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[shown][i];
     look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
-    int side=s->page==ST_MANAGE || s->page==ST_CONFIRM || s->page==ST_DEST;
-    if(side && s->page==ST_DEST && s->dest_draft){  /* the workspace's draft, not the library's selection */
-        st_can(&d,28,66,52,look.colour);
-        label(&d,72,104,21,240,T_CREAM,s->ws_title?s->ws_title:"New recipe");
-        label(&d,28,154,13,260,T_MUTED,"Changed, not yet saved");
-        shelf_box(&d,330,60,1,370,0,T_LINE);
-    }else if(side){
+    int side=s->page==ST_MANAGE || s->page==ST_CONFIRM;
+    if(side){
         st_can(&d,28,66,52,look.colour);
         label(&d,72,104,21,240,T_CREAM,look.name);
         if(s->starred)st_star(&d,40,148,8,T_GOLD);
@@ -501,16 +522,6 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Applied looks keep their settings");
         HINTS({"OK","Select"},{K_UD,"Choose"});
-    }else if(s->page==ST_DEST){
-        st_section(&d,368,84,"APPLY TO");
-        for(int i=0;i<3;i++){
-            char row[]="Colour Profile 1";row[15]+=(char)i;
-            st_row(&d,352,96+38*i,340,i==s->dest?ROW_SELECTED|ROW_FOCUS:0,row,0);
-        }
-        label(&d,368,250,13,320,T_MUTED,"The camera changes to that profile");
-        label(&d,368,272,13,320,T_MUTED,"and the recipe is applied to it.");
-        label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Its own settings are replaced");
-        HINTS({"OK",s->dest_draft&&s->ws_ok?s->ws_ok:"Apply"},{K_UD,"Choose"});
     }else if(s->page==ST_CONFIRM){
         int y=st_sheet(&d,2,1,"Delete this saved copy?","A profile using it keeps its settings.");
         st_row(&d,160,y,400,0,"Keep (MENU)",0);

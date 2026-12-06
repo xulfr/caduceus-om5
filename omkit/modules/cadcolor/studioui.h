@@ -7,15 +7,18 @@
 #include "liblist.h"
 #include "recipemix.h"
 #include "workspace.h"
-/* ST_DEST: opened over a mode that is no Colour Profile, OK asks which Colour Profile to choose and apply to */
+/* ST_SLOTS: Profile slots (spec 5.5): what each profile holds, and which is home for its kind */
 /* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
-enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_DEST, ST_WORKSPACE };
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_SLOTS, ST_WORKSPACE };
 /* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_COPY is mono's edit as
  * a new copy (mono.c's Manage) */
 enum studio_choice { SC_STAR, SC_COPY, SC_RENAME, SC_DELETE, SC_COUNT };
 /* Sheets drawn over the library or the workspace (spec 5.3), and their rows */
-enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE };
-enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP };
+/* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1) */
+enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME };
+enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
+                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3 };
+#define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 struct studio_style {
     enum studio_page page;
     int starred, letter;
@@ -26,7 +29,10 @@ struct studio_style {
     int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
     int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
-    int dest;          /* ST_DEST: the Colour Profile (0..2) under the cursor */
+    int home[2];       /* the home Colour and Monochrome Profile (0..2), -1 none yet */
+    int slot_row;      /* ST_SLOTS: the row under the cursor (0..SLOTS-1) */
+    int slot_in_use;   /* ST_SLOTS: the row of the profile the camera is on, -1 none */
+    const char *slot_text[SLOTS];      /* what each profile holds (also SH_HOME's rows) */
     look_t draft;
     const char *message, *draft_name;
     /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */
@@ -52,7 +58,7 @@ struct studio_style {
     int sheet, sheet_row, sheet_n, sheet_rows[6];
     const char *sheet_title, *sheet_body;
     int name_back;          /* ST_NAME: the page MENU returns to */
-    int dest_draft;         /* ST_DEST: OK saves and applies the workspace's recipe (not the library's) */
+    int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
 };
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);
