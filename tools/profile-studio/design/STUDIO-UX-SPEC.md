@@ -4,7 +4,7 @@
 full-screen 720 × 480 visit that opens from **SCP → Picture Mode** on a Colour or Monochrome Profile.
 
 - Mockups: [mockups.html](mockups.html). Open it in a browser, click the screen and use the keys, or play one of the
-  22 journeys in section 4. Every screen is drawn only with what CADCOLOR's display list can draw.
+  23 journeys in section 4. Every screen is drawn only with what CADCOLOR's display list can draw.
 - Migration: [MIGRATION.md](MIGRATION.md) maps this design onto `cadcolor.c`, `studioui.c`, `editui.c`, `mono.c` and the archives.
 - Iteration 1 (three tabs: Looks, Recipe, Profiles) is in git history at `a0daf5d`. Section 2 explains what changed and why.
 
@@ -49,8 +49,8 @@ OK-hold has no meaning. Core delivers OK first, so OK's action cannot wait to se
 - **After Studio closes.** Since patch 0017, keys pressed in the first 1.5 s after Studio closes can be lost while the
   camera's colour tables come back (research/OM5II-STUDIO-CAMERA-1-2026-12-06.md). So the design never closes Studio
   and then waits for a key. Apply leaves to shooting in the same OK, and leaving is always the last step of a journey.
-- **The screen's timeout.** About 30 s without a key closes Studio (patch 0016). The design treats it like a
-  half-press: the draft survives.
+- **The screen's timeout.** About 30 s without a key closes Studio (patch 0016). For now the design treats it like a
+  half-press: the draft survives. The aim is to remove the timeout while Studio is up, later (FW-8).
 - **Effects.** Halation and glow run only in the Film Look's still jobs (FW-1). Grain and vignette exist only for mono
   (FW-2). Their rows are shown greyed out, so the photographer learns where they will be.
 - **Switching to a mono profile.** API 34 accepts `pm_select(OMK_PROF_MONO(n))`, but it has not been tried on the
@@ -170,6 +170,7 @@ dial.
 | 20 | No recipes | empty card | P | Only New recipe and Picture modes, and "No recipes on the card yet." |
 | 21 | Apply fails | failing | P, Down, OK, OK | "Not applied. OK to try again" (coral). Studio stays open. The second OK applies. |
 | 22 | Capture the profile in use | CP2 | P, Up ×3, OK, Right, ], Left, OK | New recipe, with Base set to Start from **Colour 2 now**. Saved as Capture 01. |
+| 23 | Reopen a saved blend | CP2 | P, Down, Right ×2, Down ×2, ] ], Left, OK | Harbour Warm opens as it was saved: Start from Harbour Night, Blend with Gold 200, Amount 40 %. Amount to 42 %, saved in place. |
 
 ## 5. Screens
 
@@ -331,6 +332,8 @@ and the profiles themselves. Studio does not redraw the camera's modes.
 - **Automatic names.** New recipes are named after their base: `Harbour 01`, `Study 01`, `Mix 01` (blended),
   `Mono 01` and `Capture 01`. The number keeps counting past 99. To name one now, use More → Save as new recipe; to
   rename later, use More.
+- **Saved blends stay editable.** A recipe saved with a blend keeps its base, B, amount and adjustments (archive v2), so
+  reopening it shows the Base tool as it was left (journey 23).
 - **Profiles keep the old version.** A saved recipe that a profile holds keeps its old settings in that profile until
   it is applied again. Save and apply does that in the same press.
 
@@ -435,25 +438,21 @@ What they said is now carried by:
 - **The recipe library has no fixed size** (as the owner pointed out). The cap of eight was a property of the v1
   archive format.
 
-## 10. Open questions for the owner
+## 10. Decisions
 
-1. **Home profiles.** Is "asked once, then remembered" right for applying from Natural, Vivid or ART? Or should the
-   default always be the last Colour Profile used?
-2. **Switching the camera to apply.** Is it acceptable that applying a mono recipe from a Colour Profile (journey 12),
-   or the reverse, switches the camera? Or should a colour visit show only colour recipes? (FW-5: the mono switch has
-   not been tried on the camera.)
-3. **Built-in looks.** They are never changed in place; editing one always makes a new recipe. Agreed?
-4. **Automatic names.** New recipes get names like `Harbour 01` instead of asking for a name at save, and can be
-   renamed later. Agreed?
-5. **Favourites.** They are listed at the top and not repeated in their own section. Should they also stay in their
-   section?
-6. **Large libraries.** Is the rear-dial section jump enough? Or with many recipes, would you want sorting (recent
-   first) or folders?
-7. **Saved blends.** A saved blend keeps only its values, not its A, B and amount. The archive is being versioned anyway
-   for the unlimited library (MIGRATION step 9). Should v2 also store the blend's A, B and amount?
-8. **Unavailable effects.** Should halation, glow and colour grain stay greyed out until the firmware work, or be hidden
-   until then?
-9. **The 30 s screen timeout.** It closes Studio mid-edit. The draft survives. Is that enough, or should we look at
-   extending the timeout while Studio is up (firmware work)?
-10. **Channel mix.** It is the least used tool. Keep it as its own tool, or fold it into Colour?
-11. **Capture.** "Colour 2 now" is offered only for the profile in use (FW-7). Is that enough?
+The owner asked for these to be settled with the designer's recommendation; each can be changed later.
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| 1 | Where apply goes from Natural, Vivid or ART | **Ask once, then remember** a home profile per kind; change it under Profile slots. Never Colour Profile 1 by default. | One question in the lifetime of the card, then zero. "Last used" would move silently. |
+| 2 | A mono recipe chosen from a Colour Profile (and the reverse) | **Switch the camera** to the home profile of that kind in the same OK. | One library, no mode to remember. If the camera trial of FW-5 fails, mono rows are shown greyed out in colour visits until it is fixed. |
+| 3 | Editing a built-in look | **Always makes a new recipe**; built-ins never change. | The built-ins stay a known reference, and a mistake never destroys one. |
+| 4 | Naming | **Automatic names** (`Harbour 01`, `Mix 01`, `Capture 01`), rename later, or name now with More → Save as new. | Naming on a 12-cell screen is the slowest step on the camera; most recipes never need a better name. |
+| 5 | Favourites | **At the top only**, not repeated in their section. | Shorter list, and each recipe has one place. |
+| 6 | Very large libraries | **Rear dial jumps sections**; no sorting or folders for now. | Enough for the hundreds the module can hold. Revisit with a "recent" section if a real card needs it. |
+| 7 | Saved blends | **Keep base, B, amount and adjustments** in archive v2 (MIGRATION step 9). | The format changes anyway for the unlimited library; a blend that reopens as a blend is what a photographer expects. |
+| 8 | Halation, glow, colour grain before the firmware work | **Greyed out with one line of reason**, not hidden. | It shows where they will be, and costs no keys. |
+| 9 | The 30 s screen timeout | **Draft survives it now; remove the timeout while Studio is up later** (FW-8). | Agreed with the owner. |
+| 10 | Channel mix | **Its own tool.** | Folding it into Colour would put seven rows on one panel and mix two ideas. |
+| 11 | Capture | **The profile in use only** ("Colour 2 now"). | The only read path that is proven (FW-7). |
+| — | Headings | **Sans** for everything. | A serif needs a second glyph set (FW-6) for little gain at this size. |

@@ -169,6 +169,8 @@ function reset(id) {
   if (sc.many) for (let n = 5; n < 57; n++) { const mono = n % 4 === 0; lib.push(mono ? { name: 'Mono ' + String(n).padStart(2, '0'), kind: 'saved', type: 'mono', jacket: '#8E8F88', v: mrec({ filter: n % 9, grain: n % 4, contrast: n % 3 - 1 }) }
     : { name: 'Study ' + String(n).padStart(2, '0'), kind: 'saved', type: 'colour', jacket: ['#6A5A8A', '#9A5A3C', '#4B7D7A', '#C08033'][n % 4], v: rec({ sat: Array(12).fill(n % 3 - 1), contrast: n % 2 - (n % 5 === 0), wbab: n % 5 - 2 }) }); }
   const by = n => lib.find(e => e.name === n) || null;
+  if (by('Harbour Warm')) { const A = by('Harbour Night'), B = by('Gold 200'), hw = by('Harbour Warm');
+    hw.mix = { baseName: A.name, base: clone(A.v), bName: B.name, bv: clone(B.v), share: 40, delta: zeroDelta('colour') }; hw.v = mixRecipe(A.v, B.v, 40); }
   S = { sc, lib, mode: clone(sc.mode), scene: 'shooting', screen: 'library', sheet: null, cursor: 0, toast: null, ws: null, readonly: !!sc.readonly, cardFull: !!sc.cardFull, failApply: !!sc.failApply,
     favs: new Set([by('Portra 400'), by('Study 04'), by('Harbour Warm')].filter(Boolean)),
     slots: { colour: [{ e: by('Portra 400') }, { e: by('Study 04') }, { e: null }], mono: [{ e: by('Red Filter') }, { e: null }, { e: by('Mono 01') }] },
@@ -343,6 +345,8 @@ function openWorkspace(e, type) {
   type = e ? e.type : type || 'colour';
   const capE = type === 'colour' && S.mode.kind === 'cp' ? { name: 'Colour ' + S.mode.n + ' now', type, kind: 'capture', jacket: T.dim, v: active() ? clone(active().v) : neutral() } : null;
   S.ws = { d: { type, src: e, capE, baseE: e, base: e ? clone(e.v) : (type === 'mono' ? mneutral() : neutral()), B: null, share: 30, delta: zeroDelta(type), dirty: false, sector: 1 }, tool: 0, focus: 'nav', ctl: {} };
+  /* a saved blend keeps its base, B, amount and adjustments (archive v2), so the Base tool opens as it was left */
+  if (e && e.mix) Object.assign(S.ws.d, { baseE: { name: e.mix.baseName, type }, base: clone(e.mix.base), B: { name: e.mix.bName, type, v: clone(e.mix.bv) }, share: e.mix.share, delta: clone(e.mix.delta) });
   S.screen = 'workspace';
 }
 function commitLabel(d) { if (!d.dirty || S.readonly) return 'Apply'; return d.src && d.src.kind === 'saved' ? 'Save and apply' : 'Save new and apply'; }
@@ -535,6 +539,7 @@ function commit(asNew, name) {
   let e;
   if (!asNew && d.src && d.src.kind === 'saved') { e = d.src; e.v = value(d); log('saved ' + e.name + ' in place'); }
   else { e = { name: name || autoName(d), kind: 'saved', type: d.type, jacket: d.type === 'mono' ? '#8E8F88' : (d.baseE ? d.baseE.jacket : '#9A7A43'), v: value(d) }; S.lib.push(e); log('saved new recipe ' + e.name); }
+  e.mix = d.B ? { baseName: short(d.baseE), base: clone(d.base), bName: d.B.name, bv: clone(d.B.v), share: d.share, delta: clone(d.delta) } : null;
   S.ws = null; S.screen = 'library'; S.cursor = libraryRows().findIndex(r => r.e === e);
   toast('Saved as ' + e.name, 700, () => apply(e));
 }
@@ -603,6 +608,7 @@ const FLOWS = [
   ['No recipes on the card', 'empty', 'P'],
   ['Apply fails, then retry', 'failing', 'P DOWN OK OK'],
   ['Capture the profile in use as a recipe', 'cp2', 'P UP UP UP OK RIGHT ] LEFT OK'],
+  ['Reopen a saved blend', 'cp2', 'P DOWN RIGHT RIGHT DOWN DOWN ] ] LEFT OK'],
 ];
 const scen = document.getElementById('scenarios');
 for (const id in SCENARIOS) { const b = document.createElement('button'); b.textContent = SCENARIOS[id].label; b.onclick = () => { document.getElementById('log').textContent = ''; reset(id); log(SCENARIOS[id].label + ': shooting. P opens Studio.'); cv.focus(); }; scen.append(b); }

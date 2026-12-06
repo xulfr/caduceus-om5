@@ -177,7 +177,10 @@ The cap of eight (`STUDIO_COPIES`, `MONO_COPIES`) is a property of the v1 format
   - A header with the version (2), the generation, the bank, `count`, `home[2]` and a CRC.
   - Then `count` variable records, each `{u16 length, u8 kind, u8 flags (favourite), payload}`.
   - Favourites become a per-record flag. The u32 `stars` bitmask limited them to 32 list positions, counting presets.
-  - The record length lets later fields be appended, such as the blend's A, B and amount (Open question 7) or effects.
+  - A colour record that was saved with a blend also stores its base values and name, B's values and name, the
+    amount and the adjustments (spec §10, decision 7), so it reopens as a blend. Storing values rather than references
+    means deleting or editing A or B never changes it.
+  - The record length lets later fields be appended, such as effects.
 - **Memory.** The module's static arrays (`copy_values`, `shelf_names`, `library.copies`, the mono copies) become one
   record pool, sized by `RECIPES_MAX`. That is a RAM ceiling for the module, in the low hundreds, chosen from the
   module's memory budget. It is not a design limit. Reaching it gives "Not saved: too many recipes", and there is no
@@ -197,6 +200,7 @@ The cap of eight (`STUDIO_COPIES`, `MONO_COPIES`) is a property of the v1 format
   - v1 to v2 migration;
   - a full card while writing leaves the previous generation readable;
   - the RAM ceiling is reported, not overrun;
+  - a saved blend reopens with its base, B, amount and adjustments;
   - a frame of a long library (records ≤ 480; only whole rows are drawn).
 
 This step can come before steps 4–7 if a larger library is wanted early. Nothing in those steps depends on the count.
@@ -230,5 +234,5 @@ Each behaviour has a host test today, or gets one in the step that touches it.
 | **FW-5** | `pm_select(OMK_PROF_MONO(n))` from a Studio visit | API 34 accepts it. Only colour has been exercised in OM-Emu, and neither on the camera. | Built in step 6; a camera trial is required. |
 | **FW-6** | Serif headings | A second vector glyph set in CADCOLOR (size, start-up time). | Sans. |
 | **FW-7** | Capturing a Colour Profile that is not in use | `prof_read` of other profiles' cells is unverified. | Offered only for the profile in use. |
-| **FW-8** | A longer screen timeout while Studio is up | The 30 s timeout (CADPMTO) closes Studio; patch 0016 made that safe, not longer. | The draft survives the timeout (step 8). |
+| **FW-8** | No screen timeout while Studio is up (owner agrees; later) | The 30 s timeout (CADPMTO) closes Studio; patch 0016 made that safe, not longer. Suppressing event `0x972b` while a visit is open, without leaving the camera unable to sleep, needs core work and a camera trial. | The draft survives the timeout (step 8). |
 | **R-1** | A true tone curve | The drawn curve is a schematic of the settings, not the camera's measured response. Measuring it is research, not UI. | The schematic. |
