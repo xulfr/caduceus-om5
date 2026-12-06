@@ -1,4 +1,5 @@
 #include "mono.h"
+#include "effects.h"
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
 static const u16 mono_base[MC_COUNT] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
@@ -176,7 +177,7 @@ void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int a
 const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail"};
 static const int controls[MT_COUNT][5]={
     {MC_BASE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
-    {MC_SHARP,MC_GRAIN,MC_SHADING,MC_HALATION,MC_GLOW}
+    {MC_SHARP}
 };
 int mono_rows(int tool)
 {
@@ -185,11 +186,16 @@ int mono_rows(int tool)
 }
 int mono_control_at(int tool,int row)
 {
+    if(tool==MT_DETAIL && row>0){
+        static const int order[]={FX_GRAIN,FX_VIGNETTE,FX_HALATION,FX_GLOW};
+        int effect=order[row-1], param=studio_effects[effect].mono_control;
+        return param>=0?param:MC_EFFECT_OFF+effect;
+    }
     return controls[tool][row];
 }
 int mono_enabled(const struct mono_look *look,int control)
 {
-    return control!=MC_HALATION && control!=MC_GLOW && (control!=MC_LEVEL || look->v[MC_FILTER]);
+    return control<MC_EFFECT_OFF && (control!=MC_LEVEL || look->v[MC_FILTER]);
 }
 
 void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)

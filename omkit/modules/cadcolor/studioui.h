@@ -33,8 +33,6 @@ struct studio_style {
     /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */
     int mono;
     const struct mono_ui *mono_ui;
-    const struct mono_look *mono_draft;
-    const char *summary;    /* the highlighted mono recipe's settings, under its name */
     /* The library list (ST_LIBRARY) */
     const struct lib_list *lib;
     int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK */

@@ -1,5 +1,6 @@
 /* Studio's workspace: workspace.h */
 #include "workspace.h"
+#include "effects.h"
 #include "colmap.h"
 
 #define R_LOOK(f) ((short)__builtin_offsetof(struct recipe, look.f))
@@ -186,10 +187,11 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         break;
     case WT_DETAIL:
         ws_def(&out[n++], "Sharpness", CK_NUM, WP_SHARP, -1, 0);
-        /* effects: a row goes live only once the firmware work lands (MIGRATION.md FW-1, FW-2), never before */
-        ws_def(&out[n++], "Halation", CK_OFF, -1, -1, "Halation needs the Film Look mode, for now");
-        ws_def(&out[n++], "Glow", CK_OFF, -1, -1, "Glow needs the Film Look mode, for now");
-        ws_def(&out[n++], "Grain", CK_OFF, -1, -1, "Colour Profiles have no grain yet");
+        for(int i=0;i<FX_COUNT;i++){
+            const struct effect_capability *effect=&studio_effects[i];
+            ws_def(&out[n++],effect->name,effect->colour_param<0?CK_OFF:CK_NUM,effect->colour_param,-1,
+                   effect->colour_param<0?effect->unavailable:0);
+        }
         break;
     }
     return n;

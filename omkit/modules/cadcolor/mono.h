@@ -50,7 +50,7 @@ enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_L
 /* The Manage rows (INFO on a library entry): favourite and edit as new copy; a saved copy also rename and delete */
 enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_COUNT };
 enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_COUNT };
-enum { MC_BASE=MC_COUNT, MC_HALATION, MC_GLOW };
+enum { MC_BASE=MC_COUNT, MC_EFFECT_OFF };
 extern const char *const mono_tools[MT_COUNT];
 int mono_rows(int tool);
 int mono_control_at(int tool, int row);

@@ -626,43 +626,18 @@ static void mono_lib_sync(void)
 }
 static int mono_draw(void)
 {
-    static char summary[48];
     static struct studio_style ms;
     struct shelf mv = {1, mono.slot, mono.count, -1, mono.cursor, 0};
     u32 k = (u32)mono.slot, n = 0;
     const struct mono_look *l = mono_at(&mono_lib, mono.cursor);
     const char *applied = mono_applied[k] ? mono_names[mono_applied[k] - 1] : mono_gone[k][0] ? mono_gone[k] :
                           mono_own[k] ? "Profile's own settings" : "None";
-    char number[8];
-    const char *part;
-
-    /* "Red +2 / Sepia / Grain Low" */
-    for (int c = MC_FILTER; c <= MC_GRAIN; c++) {
-        if (c == MC_LEVEL || !l->v[c])
-            continue;
-        part = mono_text(c, l->v[c], number);
-        if (n)
-            for (const char *t = " / "; *t && n < sizeof(summary) - 1; t++)
-                summary[n++] = *t;
-        if (c == MC_GRAIN)
-            for (const char *t = "Grain "; *t && n < sizeof(summary) - 1; t++)
-                summary[n++] = *t;
-        for (; *part && n < sizeof(summary) - 1; part++)
-            summary[n++] = *part;
-        if (c == MC_FILTER)
-            for (part = mono_text(MC_LEVEL, l->v[MC_LEVEL], number), summary[n++] = ' ';
-                 *part && n < sizeof(summary) - 1; part++)
-                summary[n++] = *part;
-    }
-    summary[n] = 0;
     for (u32 i = 0; i < sizeof(ms); i++)
         ((u8 *)&ms)[i] = 0;
     ms.page = mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME : ST_LIBRARY;
     ms.mono = 1;
     ms.mono_ui = &mono;
     if(mono.page==MP_EDITOR)ms.ws_base=mono_names[mono.base];
-    ms.mono_draft = &mono.draft;
-    ms.summary = n ? summary : "No filter, toning or grain";
     ms.message = mono.message;
     ms.draft_name = mono.name;
     ms.letter = mono.letter;

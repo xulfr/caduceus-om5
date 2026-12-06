@@ -279,6 +279,11 @@ static void mono_flow(void){
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
+    struct mono_look detail=mono.draft;
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,-1);
+    CHECK(!memcmp(&detail,&mono.draft,sizeof(detail)));
+    for(int i=0;i<3;i++)press(OMK_KEY_UP,0);
     snapshot("mono-editor");
     shelf_over(visit,0,0);CHECK(mono_keep && !visit);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.focus && mono.tool==MT_DETAIL && mono.row[MT_DETAIL]==1);

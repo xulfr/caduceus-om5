@@ -1,4 +1,5 @@
 #include "studioui.h"
+#include "effects.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/editor.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/draw.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/display.h"
@@ -418,7 +419,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             int q=0;buf[0]=0;
             if(w->blend>=0){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
             text=buf;
-        }else if(t==WT_DETAIL)text=c[i].label[0]=='G'&&c[i].label[1]=='r'?"Mono only":"Film Look only";
+        }else if(t==WT_DETAIL)text=c[i].note;
         label_right(d,rx+rw-12,y+23,14,rw/2,vc,text);
     }
     if(t==WT_COLOUR){
@@ -504,7 +505,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
     label(&d,150,32,13,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":s->mono_ui && s->mono_ui->editing>=0?"Edit saved recipe":"New monochrome copy");
-    if(s->page==ST_EDITOR && s->mono && s->mono_draft){
+    if(s->page==ST_EDITOR && s->mono && s->mono_ui){
         const struct mono_ui *ui=s->mono_ui;
         int tool=ui->tool;
         for(int i=0;i<MT_COUNT;i++)
@@ -518,10 +519,10 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         for(int i=0;i<mono_rows(tool);i++){
             int c=mono_control_at(tool,i),off=!mono_enabled(&ui->draft,c);
-            const char *name=c==MC_BASE?"Start from":c==MC_HALATION?"Halation":c==MC_GLOW?"Glow":
+            const char *name=c==MC_BASE?"Start from":c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].name:
                              c==MC_SHADING?"Vignette":mono_label(c);
             char number[8];
-            const char *value=c==MC_BASE?s->ws_base:c>=MC_COUNT?"Film Look only":mono_text(c,ui->draft.v[c],number);
+            const char *value=c==MC_BASE?s->ws_base:c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].unavailable:mono_text(c,ui->draft.v[c],number);
             st_row(&d,300,y+40*i,392,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
         }
         if(s->message)label(&d,300,428,13,392,T_GOLD,s->message);
