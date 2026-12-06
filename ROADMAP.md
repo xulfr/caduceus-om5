@@ -58,7 +58,7 @@ controls take several presses to reach; and every screen carries a block of key 
 | Owner, redesign-9 notes (step 10): YOUR RECIPES (with + New recipe) and LOOKS sections; one working profile per kind (Profile 2) used without asking; the picture first with shorthand values; Colour as Lightroom-style bands (row per colour, tab per property); prettier tone curves; channel mix and split-tone pictures | host, OM-Emu; camera pending |
 | Owner, redesign-9 and redesign-10 CORE.LOGs: restarts a few seconds after `ready` with no input (as runs `74EC2D51`, `DE84EC2E` before the redesign), and restarts while Studio is up after a control-panel entry; not reproduced on OM-Emu. Redesign-10 drew with 768 + 452 bytes of stack (redesign-8: 472 + 152); redesign-11 makes the drawing buffers static (376). Redesign-10 also restarted taking a photo just after Pro 400H was applied to CP2 through Studio (run `0A9356F4`, Studio closed, colour tables on); CADCOLOR's ISP publishing is unchanged since `323ffad`, so the stills colour path in core is the first suspect, unproven. Debug card `redesign-11-debug` (debug core `a799a646…8613`) to capture the NMI record | open (owner's debug log) |
 | Step 11, Lightroom-style pictures: colour wheel overview (camera dot → recipe dot), split tone as three grading wheels, faint markers at the starting values, the tone point's part of the curve marked; white balance adjusted as Temperature and Tint sliders (front and rear dial together; the grid stays as the overview) | host, OM-Emu; camera pending |
-| Seeing the photo while editing: does a profile write show in live view at once, and can Studio step aside (hold a key) to show it? Needs a camera check before any design; today nothing reaches the profile before OK | research |
+| Seeing the photo while editing: now see-through (OK while adjusting) with the colour tables previewed; camera settings still reach the profile only on OK | see the see-through row |
 | FW-8: no screen timeout while Studio is up | later (core) |
 
 ### Owner feedback, 2026-12-06 (debug session)
@@ -91,7 +91,7 @@ worked when it does nothing.
 
 | Work | State |
 |---|---|
-| Tone curve view over the camera's Highlights, Midtones, Shadows (−7..7) and Contrast: what you shape is what the camera applies | planned |
+| Tone curve view over the camera's Highlights, Midtones, Shadows (−7..7) and Contrast: what you shape is what the camera applies. The workspace's Tone curve tool draws these (with Black and White points), now as a monotone cubic | host (frames); whether the drawing matches the camera's own curve is a camera check |
 | A freeform tone curve: needs a writable tone table in the image path (not confirmed) | research |
 | Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance | built (CADCOLOR); colour accuracy on JPEGs not yet judged on the camera |
 
