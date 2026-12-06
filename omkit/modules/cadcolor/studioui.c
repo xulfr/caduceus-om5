@@ -349,8 +349,10 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
     const struct ws_draft *w=s->ws;
     struct recipe v;struct ws_ctl c[WS_CTLS];char buf[16],buf2[16];
-    const int X=300,W=392;
     int nav=!s->ws_focus,t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool;
+    /* navigating: the tool list, and the tool's values on the right; adjusting: the list folds away and the
+       tool's picture comes in at full height, its controls beside it (or under it, for a strip) */
+    const int X=nav?300:28,W=nav?392:664,S=340;
     ws_value(w,&v);
     int n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t]<0||s->ws_ctl[t]>=n?0:s->ws_ctl[t];
     /* the header: the name (a gold dot when unsaved) and what saving does */
@@ -360,7 +362,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     label_right(d,692,34,12,260,T_MUTED,s->ws_what);
     shelf_box(d,28,52,664,1,0,T_LINE);
     /* the tool list: where the gold bar is, the D-pad is */
-    for(int i=0;i<WT_COUNT;i++){
+    for(int i=0;nav&&i<WT_COUNT;i++){
         int y=64+44*i,on=i==t;
         const char *sum;
         if(on){shelf_box(d,28,y,236,38,5,T_RAISED);if(nav)shelf_box(d,28,y,3,38,1,T_GOLD);}
@@ -372,10 +374,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         }else sum=ws_summary(i,&v,buf);
         label_right(d,250,y+25,12,70,T_MUTED,sum);
     }
-    shelf_box(d,280,64,1,368,0,T_LINE);
-    /* the panel: the tool's picture, then its controls as one column of rows */
+    if(nav)shelf_box(d,280,64,1,368,0,T_LINE);
+    /* the panel: the tool's picture (adjusting only), then its controls as one column of rows */
     int rx=X,rw=W,ry=64;
-    if(t==WT_COLOUR || t==WT_WB){
+    if(nav);
+    else if(t==WT_COLOUR || t==WT_WB){
         struct editor_canvas canvas={d,instrument_path,instrument_text};
         struct editor_scene scene={0};
         int ax=c[sel].front==WP_HUE+s->ws_sector?1:c[sel].front==WP_LIGHT+s->ws_sector?2:0;
@@ -383,20 +386,22 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             scene.kind=EDIT_WHEEL;scene.selected=(unsigned char)s->ws_sector;scene.axis=(unsigned char)ax;
             for(int j=0;j<12;j++)scene.wheel[j]=(signed char)(ax==1?v.v[EV_HUE+j]:ax==2?v.v[EV_LIGHT+j]:v.look.sat[j]);
         }else{scene.kind=EDIT_WB;scene.ab=v.look.wb_ab;scene.gm=v.look.wb_gm;}
-        ins_x=X;ins_y=64;ins_size=188;
+        ins_x=X;ins_y=64;ins_size=S;
         editor_draw(&canvas,&scene);
-        rx=X+206;rw=W-206;
+        rx=X+S+24;rw=W-S-24;
     }else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
-        curve_box(d,X,64,188,188,tv);
-        rx=X+206;rw=W-206;
-    }else if(t==WT_SPLIT){
+        curve_box(d,X,64,S,S,tv);
+        rx=X+S+24;rw=W-S-24;
+    }
+    if(t==WT_SPLIT){
         for(int k=0;k<24;k++){
             int b=k<8?0:k<16?1:2,col=v.v[EV_TINTS+2*b],st=v.v[EV_TINTS+2*b+1];
             shelf_box(d,X+k*W/24,64,W/24+1,30,0,hsl(sector_hue[col%12],st*6,6+k*88/23));
         }
         ry=108;
     }
+    if(!nav){st_section(d,rx+12,ry+10,ws_tool_names[t]);ry+=18;}
     int pairs=0;
     for(int i=0;i<n;i++)pairs|=c[i].kind==CK_PAIR;
     if(pairs){
@@ -513,14 +518,20 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     if(s->page==ST_EDITOR && s->mono && s->mono_ui){
         const struct mono_ui *ui=s->mono_ui;
         int tool=ui->tool;
-        for(int i=0;i<MT_COUNT;i++)
-            st_row(&d,28,64+42*i,236,i==tool?ROW_SELECTED|(ui->focus?0:ROW_FOCUS):0,mono_tools[i],0);
-        shelf_box(&d,280,64,1,368,0,T_LINE);
-        int y=64;
-        if(tool==MT_TONE){
-            int tone[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
-            curve_box(&d,304,y,132,108,tone);
-            y+=120;
+        /* as in the colour workspace: adjusting folds the tool list away and brings the curve in */
+        int x=300,w=392,y=64;
+        if(!ui->focus){
+            for(int i=0;i<MT_COUNT;i++)
+                st_row(&d,28,64+42*i,236,i==tool?ROW_SELECTED|ROW_FOCUS:0,mono_tools[i],0);
+            shelf_box(&d,280,64,1,368,0,T_LINE);
+        }else{
+            x=28;w=664;
+            if(tool==MT_TONE){
+                int tone[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
+                curve_box(&d,28,64,340,340,tone);
+                x=392;w=300;
+            }
+            st_section(&d,x+12,y+10,mono_tools[tool]);y+=18;
         }
         for(int i=0;i<mono_rows(tool);i++){
             int c=mono_control_at(tool,i),off=!mono_enabled(&ui->draft,c);
@@ -528,7 +539,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
                              c==MC_SHADING?"Vignette":mono_label(c);
             char number[8];
             const char *value=c==MC_BASE?s->ws_base:c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].unavailable:mono_text(c,ui->draft.v[c],number);
-            st_row(&d,300,y+40*i,392,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
+            st_row(&d,x,y+40*i,w,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
         }
         if(s->message)label(&d,300,428,13,392,T_GOLD,s->message);
         if(s->sheet)draw_sheet(&d,s);

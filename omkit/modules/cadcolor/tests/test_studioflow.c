@@ -278,6 +278,8 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono.draft.v[MC_TONING]==0);
     press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
+    press(OMK_KEY_RIGHT,0);CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
+    press(OMK_KEY_LEFT,0);CHECK(!mono.focus && mono.tool==MT_TONE);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
     struct mono_look detail=mono.draft;
@@ -689,7 +691,9 @@ int main(void){
     static const char *const shots[WT_COUNT]={"ws-base","ws-colour","ws-split","ws-wb","ws-tone","ws-mix","ws-detail"};
     for(int t=0;t<WT_COUNT;t++){
         CHECK(style.ws_tool==t && !style.ws_focus);snapshot(shots[t]);
-        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);
+        static const char *const adjust[WT_COUNT]={"ws-base-adjust","ws-colour-adjust","ws-split-adjust","ws-wb-adjust",
+                                                   "ws-tone-adjust","ws-mix-adjust","ws-detail-adjust"};
+        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);snapshot(adjust[t]);
         struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
         for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
         CHECK(style.ws_ctl[t]==0);
