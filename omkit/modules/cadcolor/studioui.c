@@ -202,16 +202,29 @@ static void st_line(struct display_list *d,int x0,int y0,int x1,int y1,int quart
     short p[]={(short)(4*x0),(short)(4*((int)d->height-y0)),(short)(4*x1),(short)(4*((int)d->height-y1))};
     display_path(d,o,p,2,2,rgba(colour),(unsigned)quarter);
 }
-/* The curve's height (0..1000) at x (0..1000): the five tone points with a smoothstep between them, bent by contrast
- * (a sine over the whole width, Bhaskara's approximation) */
+/* The curve's height (0..1000) at x (0..1000): the five tone points joined by a monotone cubic (Fritsch-Carlson
+ * tangents, so no flat step at a point and no overshoot between two), bent by contrast as a sine about the middle */
 static int curve_at(const int t[6],int x)
 {
-    int p[5]={t[0]*20,250+t[1]*22,500+t[2]*22,750+t[3]*22,1000+t[4]*20};
+    int p[5]={t[0]*20,250+t[1]*22,500+t[2]*22,750+t[3]*22,1000+t[4]*20},m[5],dl[4];
     int seg=x/250<4?x/250:3,f=(x-250*seg)*4;           /* f: 0..1000 within the segment */
-    int sm=f*f/1000*(3000-2*f)/1000;
+    for(int i=0;i<4;i++)dl[i]=p[i+1]-p[i];
+    m[0]=dl[0];m[4]=dl[3];
+    for(int i=1;i<4;i++){
+        if((dl[i-1]<0)!=(dl[i]<0) || !dl[i-1] || !dl[i])m[i]=0;
+        else{
+            int a=dl[i-1]<0?-dl[i-1]:dl[i-1],b=dl[i]<0?-dl[i]:dl[i],lim=3*(a<b?a:b);
+            m[i]=(dl[i-1]+dl[i])/2;
+            if(m[i]>lim)m[i]=lim;
+            if(m[i]<-lim)m[i]=-lim;
+        }
+    }
+    int f2=f*f/1000,f3=f2*f/1000;
+    int h00=2*f3-3*f2+1000,h10=f3-2*f2+f,h01=3*f2-2*f3,h11=f3-f2;
+    int y=(h00*p[seg]+h10*m[seg]+h01*p[seg+1]+h11*m[seg+1])/1000;
     int u=x%500*2,q=u*(1000-u)/1000,sine=16*q*1000/(5000-4*q);
     if(x>=500)sine=-sine;
-    int y=p[seg]+(p[seg+1]-p[seg])*sm/1000-t[5]*45*sine/1000;
+    y-=t[5]*45*sine/1000;
     return y<0?0:y>1000?1000:y;
 }
 static int curve_y(const int t[6],int i){return curve_at(t,i*50);}

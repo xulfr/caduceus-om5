@@ -34,6 +34,9 @@ The owner does all flashing and camera tests. Evidence is labelled **host**, **e
 | No Picture Mode key reaches the camera while Studio's drawing comes down, about 0.3 s on the camera (patch 0017) | host, emu; camera pending |
 | A half-press while Studio is up: check on the camera that it never restarts | camera pending |
 | Runs that restarted with no log line after start-up (runs `74EC2D51`, `DE84EC2E` in the 2026-12-06 log): check whether core loses its last log lines before a restart | open |
+| Photo crash after Studio changed the picture mode (debug log `44144d4e`, run `E0CB4C6A`; also `0A9356F4`): both crashed runs show `CADCOLOR chose the picture mode: colour 2` (from Natural) and then a crash at the next shot, with no log line. Runs where the camera was already on Colour Profile 2 took 4 photos with 3 looks without a crash (`AD3AA5C6`). The stock carousel showing Natural for a moment after OK is the same path. Suspect: the core's `pm_select` together with the tables override in the same press. Card-side test: no mode change from Studio, or the override held back until the camera reports the profile change | open (camera) |
+| `isp: override refused: -2` when stepping CP3 → CP2 → CP1 quickly on the strip: CP2's look was not put back (run `AD3AA5C6`) | open |
+| Power on, SCP → Picture Mode at once: a restart before Studio's entry was logged (run `90C4AC9F`); the NMI record in the next run is all `ffffffff`, so it is empty | open |
 
 ## 2. Studio's design and user experience
 
@@ -57,6 +60,16 @@ controls take several presses to reach; and every screen carries a block of key 
 | Step 11, Lightroom-style pictures: colour wheel overview (camera dot → recipe dot), split tone as three grading wheels, faint markers at the starting values, the tone point's part of the curve marked; white balance adjusted as Temperature and Tint sliders (front and rear dial together; the grid stays as the overview) | host, OM-Emu; camera pending |
 | Seeing the photo while editing: does a profile write show in live view at once, and can Studio step aside (hold a key) to show it? Needs a camera check before any design; today nothing reaches the profile before OK | research |
 | FW-8: no screen timeout while Studio is up | later (core) |
+
+### Owner feedback, 2026-12-06 (debug session)
+
+| Work | State |
+|---|---|
+| One working profile: on CP1 or CP3, Studio offers to apply to that profile ("applies to Colour Profile 3"); the owner expected Studio always to use one profile. Options: always CP2 (needs a mode change, see the photo crash in Stabilise), or Color Creator as Caduceus's own mode (CREATPRF already hooks its renderer; needs research on what the camera keeps for Color Creator) | owner to choose |
+| Tone curve drawn with a smoothstep between points, so it went flat at each point; now a monotone cubic (no steps, no overshoot) | host (frames) |
+| Larger type: raise the body and list font sizes and show fewer rows at once (home list, tools) for people with poorer eyesight | planned |
+| Home list slow to scroll: draw only the rows in view and their swatches (measure first: list build, swatches, display-list size); tabs along the top by kind of look (stock modes, Art Filters, LookLab looks, your recipes), the dials moving between tabs | planned |
+| See-through mode: on any adjust page, a key hides the panel and draws the controls over live view so the change can be seen as it is made; needs the full-screen drawing to leave live view visible (research: plane alpha, or a smaller panel) | research |
 
 ## 3. Recipes as ingredients
 

@@ -76,6 +76,18 @@ keep their files for their research links, each marked as superseded by this pag
 <td>Runs that restarted with no log line after start-up (runs <code>74EC2D51</code>, <code>DE84EC2E</code> in the 2026-12-06 log): check whether core loses its last log lines before a restart</td>
 <td>open</td>
 </tr>
+<tr>
+<td>Photo crash after Studio changed the picture mode (debug log <code>44144d4e</code>, run <code>E0CB4C6A</code>; also <code>0A9356F4</code>): both crashed runs show <code>CADCOLOR chose the picture mode: colour 2</code> (from Natural) and then a crash at the next shot, with no log line. Runs where the camera was already on Colour Profile 2 took 4 photos with 3 looks without a crash (<code>AD3AA5C6</code>). The stock carousel showing Natural for a moment after OK is the same path. Suspect: the core's <code>pm_select</code> together with the tables override in the same press. Card-side test: no mode change from Studio, or the override held back until the camera reports the profile change</td>
+<td>open (camera)</td>
+</tr>
+<tr>
+<td><code>isp: override refused: -2</code> when stepping CP3 → CP2 → CP1 quickly on the strip: CP2's look was not put back (run <code>AD3AA5C6</code>)</td>
+<td>open</td>
+</tr>
+<tr>
+<td>Power on, SCP → Picture Mode at once: a restart before Studio's entry was logged (run <code>90C4AC9F</code>); the NMI record in the next run is all <code>ffffffff</code>, so it is empty</td>
+<td>open</td>
+</tr>
 </tbody>
 </table></div>
 </section>
@@ -150,6 +162,37 @@ controls take several presses to reach; and every screen carries a block of key 
 <tr>
 <td>FW-8: no screen timeout while Studio is up</td>
 <td>later (core)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="owner-feedback-2026-12-06-debug-session">Owner feedback, 2026-12-06 (debug session)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One working profile: on CP1 or CP3, Studio offers to apply to that profile ("applies to Colour Profile 3"); the owner expected Studio always to use one profile. Options: always CP2 (needs a mode change, see the photo crash in Stabilise), or Color Creator as Caduceus's own mode (CREATPRF already hooks its renderer; needs research on what the camera keeps for Color Creator)</td>
+<td>owner to choose</td>
+</tr>
+<tr>
+<td>Tone curve drawn with a smoothstep between points, so it went flat at each point; now a monotone cubic (no steps, no overshoot)</td>
+<td>host (frames)</td>
+</tr>
+<tr>
+<td>Larger type: raise the body and list font sizes and show fewer rows at once (home list, tools) for people with poorer eyesight</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>Home list slow to scroll: draw only the rows in view and their swatches (measure first: list build, swatches, display-list size); tabs along the top by kind of look (stock modes, Art Filters, LookLab looks, your recipes), the dials moving between tabs</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>See-through mode: on any adjust page, a key hides the panel and draws the controls over live view so the change can be seen as it is made; needs the full-screen drawing to leave live view visible (research: plane alpha, or a smaller panel)</td>
+<td>research</td>
 </tr>
 </tbody>
 </table></div>
