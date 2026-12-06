@@ -8,24 +8,33 @@ static void lib_put(struct lib_list *l, int item)
 }
 
 
-void lib_build(struct lib_list *l, int colours, int colour_looks, const u8 *colour_fav, int monos, int mono_looks,
-               const u8 *mono_fav)
+int lib_tab_of(int item, int colours, int colour_looks, int mono_looks)
+{
+    if (item == LR_STOCK)
+        return LT_CAMERA;
+    if (item < 0)
+        return LT_YOURS;
+    return item < colours ? (item < colour_looks ? LT_LOOKS : LT_YOURS) : (item - colours < mono_looks ? LT_LOOKS : LT_YOURS);
+}
+
+void lib_build(struct lib_list *l, int tab, int colours, int colour_looks, const u8 *colour_fav, int monos,
+               int mono_looks, const u8 *mono_fav)
 {
     l->n = 0;
-    for (int looks = 0; looks < 2; looks++) {
-        lib_put(l, looks ? LR_LOOKS : LR_YOURS);
-        if (!looks)
-            lib_put(l, LR_NEW);
-        for (int fav = 1; fav >= 0; fav--)
-            for (int i = 0; i < colours + monos; i++) {
-                int mono = i >= colours, local = mono ? i - colours : i;
-                int look = local < (mono ? mono_looks : colour_looks);
-                if (look == looks && ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav)
-                    lib_put(l, i);
-            }
+    l->tab = tab < 0 || tab >= LIB_TABS ? LT_YOURS : tab;
+    if (l->tab == LT_CAMERA) {
+        lib_put(l, LR_STOCK);
+        return;
     }
-    lib_put(l, LR_SEP);
-    lib_put(l, LR_STOCK);
+    if (l->tab == LT_YOURS)
+        lib_put(l, LR_NEW);
+    for (int fav = 1; fav >= 0; fav--)
+        for (int i = 0; i < colours + monos; i++) {
+            int mono = i >= colours, local = mono ? i - colours : i;
+            if (lib_tab_of(i, colours, colour_looks, mono_looks) == l->tab &&
+                ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav)
+                lib_put(l, i);
+        }
 }
 
 int lib_selectable(int item)
@@ -62,26 +71,7 @@ int lib_step(const struct lib_list *l, int row, int delta)
     return row;
 }
 
-int lib_jump(const struct lib_list *l, int row, int dir)
-{
-    int wrap=-1;
-    if(dir>0){
-        for(int r=1;r<l->n;r++){
-            if(lib_selectable(l->row[r-1]) || !lib_selectable(l->row[r]))continue;
-            if(wrap<0)wrap=r;
-            if(r>row)return r;
-        }
-    }else{
-        for(int r=l->n-1;r>0;r--){
-            if(lib_selectable(l->row[r-1]) || !lib_selectable(l->row[r]))continue;
-            if(wrap<0)wrap=r;
-            if(r<row)return r;
-        }
-    }
-    return wrap<0?row:wrap;
-}
-
 int lib_height(int item)
 {
-    return item == LR_SEP ? 10 : lib_selectable(item) ? 38 : 26;
+    return item == LR_SEP ? 10 : lib_selectable(item) ? LIB_ROW_H : 26;
 }

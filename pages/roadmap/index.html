@@ -183,12 +183,12 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host (frames)</td>
 </tr>
 <tr>
-<td>Larger type: raise the body and list font sizes and show fewer rows at once (home list, tools) for people with poorer eyesight</td>
-<td>planned</td>
+<td>Larger type: library names 16 → 20 px in 50 px rows (six at once), its summary and the key hints 13 → 15–16 px; the tools' lists next</td>
+<td>host (frames); tools planned</td>
 </tr>
 <tr>
-<td>Home list slow to scroll: draw only the rows in view and their swatches (measure first: list build, swatches, display-list size); tabs along the top by kind of look (stock modes, Art Filters, LookLab looks, your recipes), the dials moving between tabs</td>
-<td>planned</td>
+<td>Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. Still to do: time a frame on the camera (debug log), and list the stock modes and Art Filters in the Camera tab (needs <code>pm_select</code> for stock modes, as Color Creator in patch 0019)</td>
+<td>host (flow tests, frames); camera timing pending</td>
 </tr>
 <tr>
 <td>See-through mode: on any adjust page, a key hides the panel and draws the controls over live view so the change can be seen as it is made; needs the full-screen drawing to leave live view visible (research: plane alpha, or a smaller panel)</td>

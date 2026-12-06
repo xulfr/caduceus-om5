@@ -361,10 +361,27 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
+static int tab_item[LIB_TABS]={LR_NEW,0,LR_STOCK};   /* the row each tab was left on (the rear dial comes back to it) */
+static void lib_tab_build(int item)
+{
+    int monos=MONO_PRESETS+(int)mono_lib.count;
+    lib_build(&lib,lib_tab_of(item,nlooks,imported,MONO_PRESETS),nlooks,imported,colour_favs(),monos,MONO_PRESETS,
+              mono_lib.fav);
+}
 static void lib_sync(void)
 {
-    lib_build(&lib,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
-    if(style.lib_item>=0 || lib_find(&lib,style.lib_item)<0)style.lib_item=view.cursor;
+    if(style.lib_item>=0)style.lib_item=view.cursor;
+    lib_tab_build(style.lib_item);
+    if(lib_find(&lib,style.lib_item)<0){style.lib_item=view.cursor;lib_tab_build(style.lib_item);}
+}
+/* The rear dial: the next (dir > 0) or previous tab, on the row it was left on, else its first */
+static int lib_tab_turn(int item,int dir)
+{
+    int t=(lib.tab+(dir>0?1:-1)+LIB_TABS)%LIB_TABS,want=tab_item[t];
+    tab_item[lib.tab]=item;
+    lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
+    if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
+    return want;
 }
 /* The dot and header follow the camera while the cursor moves between recipe kinds. */
 static const char *library_status(struct studio_style *s)
@@ -660,9 +677,13 @@ static void mono_sync(void)
 /* The mono list; a recipe row follows mono.cursor */
 static void mono_lib_sync(void)
 {
-    lib_build(&lib,nlooks,imported,colour_favs(),mono.count,MONO_PRESETS,mono_lib.fav);
-    if (mono_item >= 0 || lib_find(&lib, mono_item) < 0)
+    if (mono_item >= 0)
         mono_item = mono.cursor;
+    lib_tab_build(mono_item >= 0 ? nlooks + mono_item : mono_item);
+    if (lib_find(&lib, mono_item >= 0 ? nlooks + mono_item : mono_item) < 0) {
+        mono_item = mono.cursor;
+        lib_tab_build(nlooks + mono_item);
+    }
 }
 static int mono_draw(void)
 {
@@ -937,8 +958,10 @@ static int mono_keys(omk_ev_pm_key *d)
         if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_DIAL_FRONT || key == OMK_KEY_DIAL_REAR) {
             int delta = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : d->steps;
             if (delta) {
-                row = key == OMK_KEY_DIAL_REAR ? lib_jump(&lib, row, delta) : lib_step(&lib, row, delta);
-                library_focus(lib.row[row]);
+                if (key == OMK_KEY_DIAL_REAR)
+                    library_focus(lib_tab_turn(lib.row[row], delta));
+                else
+                    library_focus(lib.row[lib_step(&lib, row, delta)]);
             }
             d->leave = 0;
             return 1;
@@ -1658,7 +1681,7 @@ static void stock_modes(void)
     api->visit_end(self,visit);
     visit=0;from_scp=0;no_dest=0;
 }
-/* The library list's keys (spec 5.1): Up and Down wrap, the front dial a row, the rear dial a section, Right edits, OK on
+/* The library list's keys (spec 5.1): Up and Down wrap, the front dial a row, the rear dial a tab, Right edits, OK on
  * New recipe or Picture modes. 1 - handled here (taken, d->leave 0); 0 - the caller's (OK on a recipe, INFO, MENU) */
 static int library_key(omk_ev_pm_key *d)
 {
@@ -1670,8 +1693,8 @@ static int library_key(omk_ev_pm_key *d)
     if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
         int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps;
         if(!delta){d->leave=0;return 1;}
-        row=key==OMK_KEY_DIAL_REAR?lib_jump(&lib,row,delta):lib_step(&lib,row,delta);
-        library_focus(lib.row[row]);
+        if(key==OMK_KEY_DIAL_REAR)library_focus(lib_tab_turn(lib.row[row],delta));
+        else library_focus(lib.row[lib_step(&lib,row,delta)]);
         d->leave=0;return 1;
     }else if(key==OMK_KEY_LEFT){
         d->leave=0;return 1;
