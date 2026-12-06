@@ -1,98 +1,128 @@
 # Roadmap
 
-Alpha12 is the current build and runs on the owner's OM-5 Mark II ([camera findings](releases/v0.1.0-alpha12/README.md)).
-Alpha8 through alpha11 also booted there. Their reports are listed in [docs/INDEX.md](docs/INDEX.md).
-The owner performs any physical test; development sessions prepare and check files only.
+**One roadmap from 2026-12-06 (owner): Caduceus Studio on OMKit.** Caduceus on the OM-5 Mark II (E148, firmware 1.1)
+is a full-screen Studio, opened from **SCP → Picture Mode**. It runs as OMKit modules on OMKit's installed loader and
+core, with Caduceus's patch queue (`omkit/patches/`). Every other line of work is closed or parked (below). Older plans
+keep their files for their research links, each marked as superseded by this page.
 
-## Direction from 2026-12-05: Caduceus on OMKit
+The owner does all flashing and camera tests. Evidence is labelled **host**, **emu** (OM-Emu), **static** or
+**camera**. Emulator results are never called camera results.
 
-The owner chose OMKit's loader and core as Caduceus's foundation on the OM-5 Mark II. Caduceus features become OMKit
-modules and the colour-profile shelf becomes the interface. The card-only loader is frozen. Phases, decisions and
-rules: [OMKit conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md). The shelf branch's boundary:
-[note for Codex](docs/CODEX-SHELF-ON-OMKIT.md).
+## Where it stands (2026-12-06)
 
-## First priority: OM-5 Mark II (E148, firmware 1.1)
+- **Camera, owner, 2026-12-06** (card `868b1c05…f6`, patches 0001–0015, CADCOLOR 0.7). Studio opens full screen from
+  SCP → Picture Mode, responds to keys, and MENU goes back to the camera's own screen.
+- **Two crashes found on the camera:**
+  - Leaving Studio idle until the screen's 30 s timeout: the screen went back, stopped responding, then restarted.
+  - Moving between Colour Profiles just after leaving Studio: a restart, not every time.
+  - Fixes: patches 0016 and 0017, see [Stabilise](#1-stabilise-now).
+- **Built and emulator-tested, not yet judged on the camera:**
+  - Apply to (Natural → Colour Profile n);
+  - library actions: edit in place, edit as copy, mix, new, capture, rename, delete;
+  - the midtone tint;
+  - monochrome recipes.
 
-- Implemented: restored Color Profile 1–3 and Monochrome Profile 1–3, twelve-colour HSL,
-  tone curve, per-profile white balance, ND32/ND64 menu entries, and looks from one `LOOKS.BIN`.
-- Implemented: LookLab, Python card writer, strict source builder, hash-checked release patcher,
-  safety gate, tour and guides. These do not establish hardware compatibility.
-- Implemented: automated Python/JavaScript writer parity, release reproduction and emulator look regressions.
-- Implemented in v0.1.0-alpha2 (emulator only): the title and values repaint on each look step; the
-  trash button steps looks only on the Picture Mode row; the super control panel shows the look name
-  while its Picture Mode cell is highlighted; the mounted-card, missing-file case is a regression test.
-- Implemented in v0.1.0-alpha4 (emulator only): the look name remains visible after returning from the lower
-  rows. Look names cannot inject camera display commands. Installer reruns preserve custom look banks.
-- Fixed in v0.1.0-alpha5 (emulator only): the title restore no longer writes a 32-bit word into the camera's
-  16-bit row descriptor fields; a look without a WB shift sets the shift to 0 instead of keeping the previous
-  look's shift.
-- Alpha10 added Color Profile Shading, the Monochrome Film Grain
-  and Color Filter sidebar icons, and ND32/64 selection in the CP carousel.
-- Alpha11’s stock filter painter and CP carousel artwork resolved both alpha10 defects. [Camera report](research/OM5II-ALPHA11-CAMERA-2026-11-16.md).
-- Alpha12 is the current experimental build. The owner reports that the filter graphic works.
-  Per-profile white balance still needs a documented camera check. [Alpha12 camera findings](releases/v0.1.0-alpha12/README.md).
-- Planned after the first alpha: **colour grain for Color Profiles** (Off / Low / Medium / High, as the
-  Monochrome Profiles' Film Grain). The camera already applies grain through effective setting 998 for Monochrome
-  Profiles; a Color Profile needs its own grain row, per-profile storage and a refresh entry (998 = 0 today).
-  Then the other effects (Glow, Halation). A first version (setting 998 only) showed no grain on the camera and
-  was removed; the stock grain pass is monochrome-only, so colour grain needs image-pipeline work, on the
-  experiment branch `claude/cp-grain-experiment` ([note](research/OM5II-CP-GRAIN-2026-11-18.md)).
-- Open: ND64 / ND32 digit artwork on the shooting screen.
-- Physical validation remains open: restart with a saved profile, settings persistence,
-  custom-mode recall, JPEG colour output, real ND32/64 capture and recovery. Use the
-  [camera test checklist](docs/FIRST_FLASH.md) and record the exact package hash.
+## 1. Stabilise (now)
 
-## Next: OM-3 Caduceus parity (owner, 2026-11-28)
+| Work | State |
+|---|---|
+| The screen's timeout with Studio up leaves the way OK does: the drawing comes down first, then the screen closes (patch 0016) | host, emu; camera pending |
+| No Picture Mode key reaches the camera while Studio's drawing comes down, about 0.3 s on the camera (patch 0017) | host, emu; camera pending |
+| A half-press while Studio is up: check on the camera that it never restarts | camera pending |
+| Runs that restarted with no log line after start-up (runs `74EC2D51`, `DE84EC2E` in the 2026-12-06 log): check whether core loses its last log lines before a restart | open |
 
-Picture Mode controls first, starting with the colour wheel's graphics; Film Rolls out of scope. After parity: one look
-format and the shared Control Panel with the other Caduceus projects ([#4](https://github.com/xulfr/caduceus-om5/issues/4)).
-[Parity roadmap](docs/OM3-PARITY-ROADMAP.md).
+## 2. Studio's design and user experience
 
-## Research: bird detection autofocus (2026-11-28, no build)
+The owner's camera test: it is unclear whether you are choosing a recipe, editing one or creating one; the colour
+controls take several presses to reach; and every screen carries a block of key legends.
 
-Feasibility only. Plausible on the OM-5 Mark II, but a large research project:
-- **Plausible:** it has the same chip and memory as the E-M5 III, where the E-M5 III notes run their own bird network
-  on the image engine beside live view. Their C-AF follows a bird in their camera tests, with tracking unfinished.
-  The OM-5 II also keeps OM's dormant subject-AF code (no network).
-- **Not public:** their engine program and models are not published.
-- **db firmware:** its release notes (to v0.4.6b) list no bird detection for the OM-5 II.
-- **What it needs:** an image-engine program, a shippable model, AF integration and camera-only testing.
-- **Next:** a static trace of E148's dormant subject-AF path, and optionally asking those authors.
+| Work | State |
+|---|---|
+| Design spike: tabs (Looks, Edit, Profiles), lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 (`tools/profile-studio/design/`) | running in a separate session |
+| Build the agreed design in CADCOLOR, reusing the existing colour and mono editors | after the spike |
 
-[Feasibility note](research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md).
+## 3. Recipes as ingredients
 
-## Second stage: original OM-5 (E144, firmware 1.2)
+A recipe is one object: a base, its looks (two mixed by share today), colour and tone settings, and effects. Saved
+recipes carry every field, even one the camera cannot render on a Colour Profile yet. A control is never shown as if it
+worked when it does nothing.
 
-The [E148-program transplant builder](patches/ports/om-5-i-from-ii/README.md) is included and rebuilt
-using this project's donor patch. Fitting and checksum validation do not show that
-the E148 program can drive E144 hardware. This is not the Mark II patch applied to E144 stock.
-Since 2026-11-14 it is offered as a **pre-alpha for testers** ([docs/OM5_PREALPHA.md](docs/OM5_PREALPHA.md)): built
-by the tester with the developer builder, with a step 0 that checks the card update with
-OM's own firmware first. Since 2026-11-16 the builder uses the alpha12 donor with its stream-length rule; pre-alpha 2 still needs a first reference build. On 2026-11-17 pre-alpha 1 failed to start on a tester's camera, and the card restore worked ([report](research/OM5I-PREALPHA1-CAMERA-2026-11-17.md)). No working version exists. It stays out of the one-step patcher. No recommendation to install it until camera
-reports exist.
-Emulator and static work reached so far (2026-11-14): look regressions and a menu tour pass in OM-Emu's
-Mark II model; OM-Emu's OM-5 model cannot run Mark II code; open questions are the controller (010e) protocol,
-renumbered identifiers, one SRAM layout shift and the relocated resource addresses. See
-`research/OM5I-TRANSPLANT-EMULATOR-AND-STATIC-2026-11-14.md`.
+| Work | State |
+|---|---|
+| Recipe format v2: effect fields (halation, glow: strength, radius, threshold) with a version number; older copies still load | planned |
+| Mixing rules for effects: strengths blend by share, on/off from the larger share | planned |
+| Halation and glow on Colour Profiles: today they render only on the film look's stills; Colour Profiles (job key 11) need a core change and camera checks | research |
+| Mixing monochrome recipes (filter and toning are discrete) | parked |
+| Blending two named stock modes, such as Natural and Vivid (needs measured stock renderings) | parked |
 
-## v0.2.0 priorities (owner, 2026-11-18)
+## 4. Colour and tone controls
 
-Tone and colour controls come before effects. Order: **Blacks / Whites**, then **split toning**, then
-**Clarity**. All three go on the v0.2.0 development branch and are camera-tested together before an alpha.
-They change the photo-processing stage, which OM-Emu does not run. Each needs its E148 hook located by static
-analysis, and only a camera test shows the result. Film Grain for Color Profiles is an experiment branch.
-The Art effects (Glow, Frame, Star Light) and loading code from the card are not planned for 0.2.0.
-[Plan](docs/V0.2.0-PLAN.md).
+| Work | State |
+|---|---|
+| Tone curve view over the camera's Highlights, Midtones, Shadows (−7..7) and Contrast: what you shape is what the camera applies | planned |
+| A freeform tone curve: needs a writable tone table in the image path (not confirmed) | research |
+| Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance | built (CADCOLOR); colour accuracy on JPEGs not yet judged on the camera |
 
-## Deferred
+## 5. Original Caduceus features on OMKit
 
-Dedicated FILM carousel entries, more than three active slots, film metadata in EXIF, extra grain,
-Glow, Art effects on Color Profiles, Halation and code loaded from the card. Looks, HSL, tone and ND64 take priority. Do not remove
-native features to gain room without measuring the need and documenting the exact tradeoff.
+The legacy build's features (v0.2 and v0.3 alphas), carried over as OMKit modules:
+
+| Feature | OMKit | State |
+|---|---|---|
+| Colour Profile 1–3, Monochrome Profile 1–3 | CREATPRF (upstream) | camera, 2026-12-05 |
+| Looks from `LOOKS.BIN` | CADCOLOR | camera, 2026-12-05 |
+| Twelve-colour hue and lightness tables | CADCOLOR, patches 0002, 0003 | camera, tables on; accuracy not judged |
+| White balance per profile | CADWB, patch 0006 | camera, 2026-12-05 |
+| Picture Mode open 30 s | CADPMTO, patch 0001 | camera, 2026-12-05 |
+| Live ND32 / ND64 | CADND, patch 0011 (Live ND16 shoots as ND32 or 64) | built; camera pending. The camera still shows ND16 |
+| ND32 / ND64 marks on the shooting screen | — | open |
+| Sharpness −5..+2 | patch 0009 | built; camera pending |
+| Split toning, black and white points | CADCOLOR tints and tone | built; camera pending |
+| Shading on Colour Profiles | — | open: the stock setting has no descriptor (`pmkey.h`) |
+| C1–C4 custom-mode recall of Caduceus profiles | a recall service | not started |
+| Clarity | — | blocked: the Soft Focus weight getter is not identified |
+| Colour grain on Colour Profiles | — | research: the stock grain pass is monochrome only ([note](research/OM5II-CP-GRAIN-2026-11-18.md)) |
+
+## 6. Release
+
+- Migration for profiles stored under the legacy line, and a return-to-stock check.
+- Retire the card-only loader's tooling (keep its research notes).
+- The first OMKit-based alpha, with the owner's approval.
+
+## Later (owner, 2026-12-06)
+
+- **Core scope.** Make core changes as Studio needs them, even while Caduceus maintains its own patches. Once Studio is
+  complete, refactor:
+  - which services stay in core (loading, logs, settings, firmware hooks and their checks, shared building blocks);
+  - what moves to modules;
+  - how Studio meets OMKit's film look;
+  - what goes upstream to OMKit.
+- **Settings model A** stays (2026-12-05): the camera stores Natural, and Caduceus profiles are virtual picture modes.
+
+## Closed or parked
+
+| Line | State |
+|---|---|
+| Legacy builds v0.2.0-alpha1 to v0.3.0-dev14 (flashed, card format 2) | closed: camera-driven fixes only, no new features |
+| Card-only loader v0.4.0-dev1..dev3 (`claude/om-5-caduceus-continuation-radpvn`) | closed, never flashed |
+| [OMKit conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md), phases 0–8 | done or folded into this page; its rules for `omkit/` still apply |
+| [Studio implementation plan](tools/profile-studio/IMPLEMENTATION-PLAN.md), [Profile Studio handoff](tools/profile-studio/ROADMAP.md) | done (CADCOLOR 0.7); what remains is here |
+| [OM-3 parity roadmap](docs/OM3-PARITY-ROADMAP.md), [v0.2.0 plan](docs/V0.2.0-PLAN.md), [next-session note](docs/NEXT-SESSION-2026-11-29.md), Codex handoffs ([shelf](docs/CODEX-SHELF-ON-OMKIT.md), [full screen](docs/CODEX-FULLSCREEN-HANDOFF.md)) | superseded |
+| Colour grain experiment (`claude/cp-grain-experiment`) | parked; folded into section 5 |
+| LookLab Cube stacks (`looklab-cube-groundwork`, one commit not merged) | parked |
+| Original OM-5 (E144) transplant pre-alpha ([note](docs/OM5_PREALPHA.md)) | parked |
+| Bird detection autofocus ([feasibility](research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md)) | parked |
+
+Remote branches whose work is already in this branch can be deleted by the owner; none is deleted from a session.
+These have unmerged commits:
+- `claude/cp-grain-experiment`
+- `claude/om-5-caduceus-continuation-radpvn`
+- `looklab-cube-groundwork`
+- `claude/v0.3.0-alpha1`
+- `claude/v0.3.0-alpha1-dev14`
 
 ## Community handover
 
-Keep builds reproducible, upstream attribution intact and the emulator's limits visible. Contributions
-should include commands, hashes and evidence. Report camera observations separately from emulator
-observations. The `UNTESTED` patcher gate and site warnings remain until documented validation supports
-a deliberate change.
+Keep builds reproducible (`omkit/expected.json`) and upstream attribution intact, and keep the emulator's limits
+visible. Contributions should include commands, hashes and evidence. Report camera observations separately from
+emulator observations.

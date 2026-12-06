@@ -1,5 +1,7 @@
 # Roadmap: OM-3 Caduceus parity on the OM-5 Mark II (drafted 2026-11-28)
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../ROADMAP.md). Kept for its links.
+
 A plan, not a result. Nothing here has been built. Compared from
 [androidfanman/caduceus-om3](https://github.com/androidfanman/caduceus-om3): `main` at `2c56343` (v0.40.3) and the
 test branch `try/v0.41-beta4`. The OM-5 Mark II side is this repo's `main` after PR #15. OM-3 statuses are that

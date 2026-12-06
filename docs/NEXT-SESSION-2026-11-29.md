@@ -1,5 +1,7 @@
 # Next session (updated 2026-11-29, late: dev6..dev10 built)
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../ROADMAP.md). Kept for its links.
+
 Branch `claude/cool-cray-xzbn1p` (caduceus-om5). Read AGENTS.md, HANDOVER.md, then
 [research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md](../research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md) and the camera
 report [research/OM5II-V030DEV1-CAMERA-2026-11-29.md](../research/OM5II-V030DEV1-CAMERA-2026-11-29.md).

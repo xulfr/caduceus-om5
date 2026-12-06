@@ -1,5 +1,7 @@
 # Roadmap: Caduceus on OMKit (full conversion)
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../ROADMAP.md). Its rules for `omkit/` still apply. Kept for its links.
+
 Adopted by the owner on 2026-12-05, after the [OMKit spike](../research/OM5II-OMKIT-SPIKE-2026-12-05.md). This
 replaces the card-only loader as the direction for the OM-5 Mark II (E148 1.1). The goal: **Caduceus features as
 OMKit modules on OMKit's loader and core, with the colour-profile shelf as Caduceus's user interface.**

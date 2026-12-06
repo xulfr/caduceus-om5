@@ -1,5 +1,7 @@
 # Caduceus from the Super Control Panel
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../../ROADMAP.md). Kept for its links.
+
 Target the OM-5 Mark II, E148 firmware 1.1, with the installed OMKit loader. The user should open **SCP → Picture Mode** from Natural, a Color Profile, a Monochrome Profile or an ART mode and land in the same full-screen Caduceus library. Browse, create, edit and mix recipes there. OK on a library entry applies it and returns to shooting. MENU backs out of an edit. Provide an explicit **Stock modes** action and a card preference for the original tile behaviour. Reusing the existing tile has an observed dispatch path and gives stock users a way back. A second tile would require separate evidence for SCP layout, focus, touch and navigation.
 
 The 0013 camera report establishes a full-size surface and a visible native overlay. CADCOLOR already has named copies, favourites, twelve colour editor pages, a ten-row mono editor, and alternating card archives. The browser prototype has a richer base and effects model. The implementation work is connecting these capabilities on the camera and proving each processing path. [Design](README.md) · [Existing controls](CAMERA-TRIAL.md) · [Stock disassembly, emulator experiments and camera report](../../research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md)

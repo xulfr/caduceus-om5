@@ -4,33 +4,40 @@
 
 ```text
 Continue xulfr/caduceus-om5 on ccr-ec1f7aa6-3mp5up. Pull first. Read AGENTS.md,
-tools/profile-studio/IMPLEMENTATION-PLAN.md, and the full
-research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md including the final emulator results.
-
-Implement Caduceus as the full-screen experience opened directly by selecting
-SCP → Picture Mode, including from Natural. Keep stock modes accessible.
-First deliver clean entry, overlay removal, reliable exit and LCD/EVF switching.
-Then implement the unified library, create/edit/save, two-source recipe mixing,
-compatible stock sources and effects as detailed in the plan. Reuse the existing
-colour and mono editors. Commit and push each tested milestone to this branch.
-Card-only, no loader changes, no force-push, no PR. Report test results, hashes,
-rollback and what still needs the owner's camera. The owner performs camera tests.
+ROADMAP.md (the one roadmap since 2026-12-06) and
+research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Merge the design spike's
+tools/profile-studio/design/ if it has landed. Then continue the roadmap in
+order: stabilise (camera results for 0016/0017, the early Picture Mode
+case), the agreed Studio design, recipes as ingredients, colour and tone
+controls. Card-only, no loader changes, no force-push, no PR. Emulator
+regressions at milestones, not after every change. Report tests, hashes,
+rollback and what needs the owner's camera.
 ```
 
-**State (2026-12-06, end of the plan's roadmap; OM-Emu and host tests only, not camera-tested):**
-- Patch 0014 (API 33): SCP → Picture Mode opens Studio full screen from any mode (`OMK_EV_PM_ENTRY`); the camera's
-  column, strip and title left out (panel block 0x115 blanked while Studio is published); OK applies and returns to
-  shooting through the screen's own timeout; MENU is Stock modes; `[CADCOLOR] scp = off` restores the cell.
-- Patch 0015 (API 34): `pm_select`, the picture mode chosen from a visit's OK as the strip writes it (Natural → Apply
-  to → Colour Profile n).
-- CADCOLOR 0.7: Actions on every library entry (edit in place, edit as new copy, mix two recipes, new neutral, capture
-  a Colour Profile, rename, delete), midtone tint page. `recipemix.c` and `tools/profile-studio/mix.mjs` share vectors.
-- OM-Emu: `omkit/emu/run_scp.py` (Natural, CP1 apply/reopen, Apply to CP2, mono, EVF, another cell, scp off) and
-  `run_pmto.py`'s 13 cases. OM-Emu stops on a second eye-sensor switch (stock too): EVF → LCD is camera-only.
-- Camera trial: [FULLSCREEN-TRIAL.md](tools/profile-studio/FULLSCREEN-TRIAL.md) (controls, pass, log lines,
-  rollback). Bloom / halation on Color Profiles, clarity and stock-mode blends: not exposed (no processing path).
-- Trial card: ZIP `868b1c05…f6`, CORE.BIN `f528bca4…d290`, CADCOLOR.OMM `31635357…be81` (full hashes in the trial
-  doc). Reproducible: `omkit/build.py --check` matches `omkit/expected.json`.
+**State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
+their links.
+
+- **Camera, owner:** card `868b1c05…f6` (0014/0015, CADCOLOR 0.7). Full-screen entry, keys and MENU back work.
+- **Two restarts found,** both fixed on host and emu, not yet on the camera
+  ([report](research/OM5II-STUDIO-CAMERA-1-2026-12-06.md)):
+  - patch 0016: the screen's timeout with Studio up now leaves as OK does;
+  - patch 0017: Picture Mode keys are dropped while Studio's drawing comes down, about 0.3 s.
+- **Open:** opening Picture Mode before core starts leaves Studio unavailable until the camera is switched off and
+  on, with no log after `ready`. A debug card was sent to capture it.
+- **Fix card:** `caduceus-studio-0017.zip` `c7d98e84…c1f163`, CORE.BIN `4d73a45f…ad50`. Modules unchanged. Debug variant
+  `8296cb79…cab3`. [Trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
+- **Emulator:**
+  - `run_scp.py` now has `studio-scp-timeout` (card `studio-pmto`, CADPMTO 5 s) and `studio-scp-quick`.
+  - OM-Emu runs no C3D, so 0017's drop is not exercised there (the tables come back at once); the cases' extra 2.5 s
+    waits after MENU or OK are a margin only.
+- **Design spike:** running in a separate session. Output in `tools/profile-studio/design/` (spec, mockups,
+  migration).
+- **Built before (0014/0015, CADCOLOR 0.7):**
+  - SCP entry from any mode;
+  - Apply to (`pm_select`, API 34);
+  - Actions: edit in place, as a copy, mix, new, capture, rename, delete;
+  - midtone tint;
+  - mono recipes.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and

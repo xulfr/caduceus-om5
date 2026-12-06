@@ -1,5 +1,7 @@
 # Codex handoff: full-screen shelf and editors (720 x 480) - WITHDRAWN
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../ROADMAP.md). Kept for its links.
+
 **Withdrawn (owner, 2026-12-05): not passed to Codex.** Claude does the full-screen work. CADCOLOR 0.4 lays the 256 x 256
 frames onto the whole screen (`omkit/modules/cadcolor/fullscreen.c`); dedicated 720 x 480 layouts are Claude's, later.
 

@@ -1,5 +1,7 @@
 # Profile Studio handoff
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../../ROADMAP.md). Kept for its links.
+
 Current implementation order: [SCP entry, unified profiles, mixing and effects](IMPLEMENTATION-PLAN.md). The INFO-entry trial below is the earlier baseline.
 
 

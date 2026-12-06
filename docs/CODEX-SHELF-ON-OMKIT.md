@@ -1,5 +1,7 @@
 # Note for Codex: the colour-profile shelf and the move to OMKit
 
+> **Superseded (owner, 2026-12-06).** The one roadmap is [ROADMAP.md](../ROADMAP.md). Kept for its links.
+
 From 2026-12-05 the owner has chosen OMKit as Caduceus's foundation on the OM-5 Mark II
 ([conversion roadmap](OMKIT-CONVERSION-ROADMAP.md), [spike report](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)).
 The card-only loader is frozen. **Carry on with `ui/colour-profile-shelf`.** It becomes Caduceus's interface on
