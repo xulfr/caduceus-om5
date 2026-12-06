@@ -1714,7 +1714,7 @@ static void slots_fill(void)
     u32 p=mode_now();
     const char *cc=colour_holds(CC_SLOT);
     style.cc=cc_home;
-    style.cc_text=cc?cc:any_set(&prof[CC_SLOT])?"Its own settings":"Camera's own";
+    style.cc_text=cc?cc:"Camera's own";
     for(int k=0;k<PROFILES;k++){
         const char *t=colour_holds(k);
         style.slot_text[k]=cc_home?"Camera's own":t?t:"Not known";

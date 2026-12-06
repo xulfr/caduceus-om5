@@ -729,12 +729,105 @@ static void entry_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit);CHECK(!entry());
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
 }
+/* home = cc (owner, 2026-12-06): colour recipes go to the stock Color Creator whatever mode is up; the Colour Profiles
+ * stay the camera's own (no cell written, no tables on them, no stills Sharpness); mono keeps its Monochrome Profile home */
+static int gamma_unknown(omk_mod *m,u32 kind,u16 *g,u32 *id){(void)m;(void)kind;(void)g;(void)id;return -1;}
+static void cc_flow(void){
+    CHECK(home_cc("cc") && home_cc("") && home_cc("CC") && !home_cc("cp"));
+    if(queued)flush_job();
+    studio_apply_job=0;
+    cc_home=1;style.cc=1;
+    int w=writes,s0=selects,m=mono_writes,sh=sharps,wb=wb_writes,home=style.home[0];
+    /* Natural: the control panel opens the colour library for Color Creator; OK chooses it and applies, never asks */
+    current_profile=OMK_PROF_NONE;cc_stored=0;
+    CHECK(entry() && visit && no_dest && view.slot==CC_SLOT && view.applied==-1 && !mono_visit);press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(library_status(&style),"No profile"));
+    snapshot("cc-entry-natural");
+    while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);   /* a look with a WB shift */
+    int cursor=view.cursor;
+    select_rc=-4;                           /* refused: Studio stays, nothing written, no question */
+    CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && wb_writes==wb && style.sheet==SH_NONE && style.message);
+    press(OMK_KEY_OK_UP,0);select_rc=0;
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==s0+1 && selected==OMK_PROF_CC && cc_stored);
+    CHECK(writes==w && wb_writes==wb+1 && last_ab==looks[cursor].wb_ab && stepped[CC_SLOT]==cursor+1 && !visit && !no_dest);
+    CHECK(style.home[0]==home && style.sheet==SH_NONE && !style.home_draft);
+    press(OMK_KEY_OK_UP,0);
+    step(NULL);CHECK(!studio_apply_job && sharps==sh && shown==target(OMK_PROF_CC));
+    /* Color Creator up: its library with the recipe it holds; a changed draft is previewed on it, then applied with no
+     * mode change and no Colour Profile cell */
+    CHECK(entry() && visit && !no_dest && view.slot==CC_SLOT && view.applied==cursor);press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(library_status(&style),shelf_names[cursor]) && style.applied_item==cursor);
+    snapshot("cc-library");
+    press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE);
+    ws_to(WT_COLOUR,0);
+    struct recipe v;ws_value(&wsd,&v);
+    int hue=v.v[EV_HUE]>=0?-3:3;
+    press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.see_through && preview_k==CC_SLOT && preview.hue[0]==hue);
+    dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
+    snapshot("cc-see-through");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0);
+    int s1=selects;wb=wb_writes;
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==s1 && writes==w && !visit);
+    CHECK(wb_writes==wb+(v.look.wb_on?1:0));
+    if(queued)flush_job();
+    step(NULL);
+    CHECK(own[CC_SLOT].on && own[CC_SLOT].v[EV_HUE]==hue && prof[CC_SLOT].hue[0]==hue && sharps==sh);
+    CHECK(target(OMK_PROF_CC)==OMK_PROF_CC && shown==OMK_PROF_CC);
+    press(OMK_KEY_OK_UP,0);
+    /* The Colour Profiles render as the camera's own, Colour Profile 2 too (its slot holds Color Creator's recipe) */
+    CHECK(target(OMK_PROF_COLOR(1))==OMK_PROF_NONE && target(OMK_PROF_COLOR(2))==OMK_PROF_NONE);
+    current_profile=OMK_PROF_COLOR(2);cc_stored=0;
+    step(NULL);CHECK(shown==OMK_PROF_NONE);
+    /* INFO on a Colour Profile's strip: the library, for Color Creator */
+    CHECK(press(OMK_KEY_INFO,0) && visit && no_dest && view.slot==CC_SLOT && view.applied==-1);
+    CHECK(!strcmp(library_status(&style),"Colour Profile 2") && style.applied_item==-1);
+    if(style.page==ST_WORKSPACE){           /* the full library refused the save: the applied draft waits; Discard */
+        CHECK(library.count==STUDIO_COPIES && !strcmp(style.message,"Applied, not saved"));
+        press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        CHECK(style.page==ST_LIBRARY && visit);
+    }
+    /* Profile slots: Colour Profiles 1-3 the camera's own, Color Creator the colour home; OK on a colour row: no home */
+    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE);sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_SLOTS && style.cc && style.slot_in_use==1);
+    for(int k=0;k<3;k++)CHECK(!strcmp(style.slot_text[k],"Camera's own"));
+    CHECK(style.cc_text && strcmp(style.cc_text,"Camera's own"));
+    snapshot("cc-slots");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.home[0]==home && !strcmp(style.message,"Colour recipes go to Color Creator") && style.page==ST_SLOTS);
+    press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
+    /* A look without a WB shift from Colour Profile 2: Color Creator chosen, nothing written at all */
+    int plain=-1;
+    for(int i=0;i<imported && plain<0;i++)if(!looks[i].wb_on)plain=i;
+    CHECK(plain>=0);
+    browse(plain);
+    s1=selects;wb=wb_writes;
+    press(OMK_KEY_OK,0);
+    CHECK(!visit && selects==s1+1 && selected==OMK_PROF_CC && cc_stored && wb_writes==wb && writes==w);
+    CHECK(stepped[CC_SLOT]==plain+1);
+    press(OMK_KEY_OK_UP,0);
+    step(NULL);CHECK(!own[CC_SLOT].on && shown==target(OMK_PROF_CC) && sharps==sh);
+    /* Mono keeps its home: from Color Creator a mono recipe goes to the home Monochrome Profile */
+    CHECK(entry() && visit && !no_dest && view.applied==plain);press(OMK_KEY_OK_UP,0);
+    for(int i=0;i<LIB_ROWS && !mono_visit;i++)press(OMK_KEY_DOWN,0);
+    CHECK(mono_visit && no_dest);
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && selected==OMK_PROF_MONO((u32)style.home[1]+1));
+    CHECK(!cc_stored);
+    press(OMK_KEY_OK_UP,0);
+    /* From the Monochrome Profile back to the colour rows: they apply to Color Creator */
+    CHECK(entry() && visit && mono_visit);press(OMK_KEY_OK_UP,0);
+    for(int i=0;i<LIB_ROWS && mono_visit;i++)press(OMK_KEY_DOWN,0);
+    CHECK(!mono_visit && no_dest && view.slot==CC_SLOT);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
+    CHECK(writes==w && sharps==sh);
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.cfg_str=config_text};
+        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.cfg_str=config_text};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
