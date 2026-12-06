@@ -136,7 +136,7 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host, OM-Emu; camera pending</td>
 </tr>
 <tr>
-<td>Owner, redesign-9 and redesign-10 CORE.LOGs: restarts a few seconds after <code>ready</code> with no input (as runs <code>74EC2D51</code>, <code>DE84EC2E</code> before the redesign), and restarts while Studio is up after a control-panel entry; not reproduced on OM-Emu. Redesign-10 drew with 768 + 452 bytes of stack (redesign-8: 472 + 152); redesign-11 makes the drawing buffers static (376). Debug card <code>redesign-11-debug</code> (debug core <code>a799a646…8613</code>) to capture the NMI record</td>
+<td>Owner, redesign-9 and redesign-10 CORE.LOGs: restarts a few seconds after <code>ready</code> with no input (as runs <code>74EC2D51</code>, <code>DE84EC2E</code> before the redesign), and restarts while Studio is up after a control-panel entry; not reproduced on OM-Emu. Redesign-10 drew with 768 + 452 bytes of stack (redesign-8: 472 + 152); redesign-11 makes the drawing buffers static (376). Redesign-10 also restarted taking a photo just after Pro 400H was applied to CP2 through Studio (run <code>0A9356F4</code>, Studio closed, colour tables on); CADCOLOR's ISP publishing is unchanged since <code>323ffad</code>, so the stills colour path in core is the first suspect, unproven. Debug card <code>redesign-11-debug</code> (debug core <code>a799a646…8613</code>) to capture the NMI record</td>
 <td>open (owner's debug log)</td>
 </tr>
 <tr>
