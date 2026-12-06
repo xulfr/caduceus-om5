@@ -186,3 +186,45 @@ base 0x60021020. These are candidate integration points for the SCP design.
   and the published C3D background with the unmodified panel on entry,
   exit and re-entry. No global plane disable or saved widget pointers are
   required if the comparison succeeds.
+
+### Stock OM-Emu experiment, 2026-12-06
+
+OM-Emu `bdb3347`, Node 24.22.3, official E148 1.1 components. From
+shooting, S1 → OK → OK went 0x108 → 0x403 (SCP) → 0x418 (Picture Mode).
+At 0x60ecf4df the dispatcher compares the highlighted item with 111.
+Its successful branch at 0x60ecf50e selects 24, then calls 0x60f14fee
+at 0x60ecf516. In two SCP entries this call stored 1 at 0x61e591a4.
+In both, the strip published its first frame *inside construction* while
+0x61e588f4 was still zero, before the store at 0x60ed5df3. Therefore arm
+entry at the verified tile branch and consume it once after construction;
+using the first strip repaint as a ready notification would be premature.
+The destructor ran on both MENU and S1 and cleared the origin flag. Native
+MENU reached 0xb02; S1 returned to 0x108. A Studio cancel should explicitly
+choose its destination. The observed flag value alone is insufficient to
+distinguish every other entry route.
+
+**Layout isolation.** On stock Natural in state 0x418, read the live panel
+pointer at (*0x61e588f4)+4. Republish copies of the panel blocks through
+0x60d42f31 (d0 id, d1 byte count, a0 data, a1=1; stock call frame [d2,a2],16),
+pump the GUI, and compare composite frames. This is a host experiment using
+the emulator's guest-call interface. The panel's source bytes stay intact.
+
+| Change to published copy | Observed stock Natural frame | Composite hash prefix |
+|---|---|---|
+| Original | Column, mode icons and title | 0c19f0f229b0 |
+| Only block 0x101 blank | Column gone, bottom strip and title remain | f8efa139e710 |
+| Only block 0xfe blank | Bottom icons gone, column and title remain | 3c3bf5514ef2 |
+| Only block 0x115 blank | All native controls gone | 7516d93ed114 |
+| Only byte 0 of 0x115 cleared | Only column gone | f8efa139e710 |
+| Blank 0x115 except byte 1 = 1 | Column and bottom gone, Color / Vivid hints appear at upper right | 9ac0cacca09c |
+| Original blocks republished | Identical to original frame | 0c19f0f229b0 |
+
+The last single-block test deliberately isolated the OSD, without a C3D
+renderer. Next compare a blank 0x115 **with** patch 0013's real 0x116
+background against the byte-1=1 control. Check whether a start and frames
+are still requested, including the call at 0x60dad4d3 when bytes 1 and 2
+are zero. If byte 1 is required, trace the hint consumer and suppress its
+presentation only. Earlier evidence about the independent block 278
+lifecycle is in [the background study](OM5II-GPU-BACKGROUND-KEEP-2026-12-02.md).
+The private Ghidra snapshot could not be restored with this session's
+credentials. The checked-in annotations record the stock disassembly.
