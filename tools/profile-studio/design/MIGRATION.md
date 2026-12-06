@@ -244,6 +244,20 @@ This step can come before steps 4–7 if a larger library is wanted early. Nothi
 - Tests: `test_studioflow.c` (sections, New recipe, no-question apply, Colour rows and tabs, ≤ 480 records per frame),
   `test_workspace.c` (Colour's three tabs); frames `library-*`, `ws-*`, `mono-tone*`.
 
+**Step 11. Lightroom-style pictures (owner, 2026-12-06).**
+
+*Status (host and OM-Emu; camera pending):*
+- **Colour wheel overview** while choosing tools: a vectorscope with each colour's camera position (small dot, on the
+  62 % saturation ring) and a line to the recipe's (large dot: hue round the wheel at 4 degrees a step, saturation
+  outwards). Lightness stays in the shorthand lines. No toggle between wheel and bands (owner agreed): the wheel is the
+  overview, the bands are for adjusting.
+- **Split tone as colour-grading wheels:** a wheel per band, the dot at the tint colour's hue and strength x 10 % of the
+  radius; the selected band ringed in gold; the tinted ramp underneath.
+- **Start markers:** the draft's values before adjustments (`adj` zeroed through `ws_value`) shown dim: on the HSL
+  bands, the grading wheels and as a line under the tone curve. Not on the mono workspace yet.
+- **Curve regions:** the selected tone point's part of the curve marked with a gold floor bar and dim edges.
+- Next for this direction: "Paste from…" per tool (roadmap 3), and research on seeing the photo while editing.
+
 ## 4. Behaviours that must survive
 
 Each behaviour has a host test today, or gets one in the step that touches it.

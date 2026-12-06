@@ -54,6 +54,8 @@ controls take several presses to reach; and every screen carries a block of key 
 | Step 9b: a recipe saved from Blend reopens as the blend (base, B, amount, adjustments in the record), even after A or B is deleted | host, OM-Emu; camera pending |
 | Owner, redesign-9 notes (step 10): YOUR RECIPES (with + New recipe) and LOOKS sections; one working profile per kind (Profile 2) used without asking; the picture first with shorthand values; Colour as Lightroom-style bands (row per colour, tab per property); prettier tone curves; channel mix and split-tone pictures | host, OM-Emu; camera pending |
 | Owner, redesign-9 CORE.LOG: two restarts with Studio (one about 0.1 s after a full screen opened from the strip's INFO after CP1→2→3→2→1→2; one about 3 s after `ready`); not reproduced on OM-Emu; debug card `4296d82d…897` sent to capture the NMI record | open (owner's debug log) |
+| Step 11, Lightroom-style pictures: colour wheel overview (camera dot → recipe dot), split tone as three grading wheels, faint markers at the starting values, the tone point's part of the curve marked | host, OM-Emu; camera pending |
+| Seeing the photo while editing: does a profile write show in live view at once, and can Studio step aside (hold a key) to show it? Needs a camera check before any design; today nothing reaches the profile before OK | research |
 | FW-8: no screen timeout while Studio is up | later (core) |
 
 ## 3. Recipes as ingredients
@@ -67,6 +69,7 @@ worked when it does nothing.
 | Recipe format v2: effect fields (halation, glow: strength, radius, threshold) with a version number; older copies still load | planned |
 | Mixing rules for effects: strengths blend by share, on/off from the larger share | planned |
 | Halation and glow on Colour Profiles: today they render only on the film look's stills; Colour Profiles (job key 11) need a core change and camera checks | research |
+| Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync | planned |
 | Mixing monochrome recipes (filter and toning are discrete) | parked |
 | Blending two named stock modes, such as Natural and Vivid (needs measured stock renderings) | parked |
 

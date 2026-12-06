@@ -1,7 +1,7 @@
-# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–10)
+# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–11)
 
 **Camera-tested by the owner: the redesign up to step 9 (the redesign-9 card), with two restarts in its CORE.LOG still
-being diagnosed. Not yet camera-tested: step 10 (this card), and patches 0016, 0017 and 0018 have no dedicated
+being diagnosed. Not yet camera-tested: steps 10 and 11 (this card), and patches 0016, 0017 and 0018 have no dedicated
 camera result.** For the OM-5 Mark II (E148), firmware 1.1, with OMKit's loader already installed. The ZIP holds only
 card files. Nothing is flashed, and the loader is unchanged.
 
@@ -23,9 +23,17 @@ card files. Nothing is flashed, and the loader is unchanged.
   - **Colour as bands.** In the Colour tool: a row per colour, each a band of what that setting does to it, and a
     marker at the recipe's value; tabs for Hue, Saturation and Lightness. Up/Down choose the colour, the **rear dial**
     the tab, the **front dial** moves the marker. Left still goes back to the tools, as in every other tool.
-  - **New pictures:** a smoother, filled tone curve with its points (the one you are adjusting is gold), the split
-    tone as a tinted ramp over a neutral one with the balance marked, and the channel mix as six colours before and
-    after. The CAMERA/RECIPE swatches (drawn white on your camera) are gone.
+  - **New pictures:** a smoother, filled tone curve with its points; the one you are adjusting is gold, with a gold
+    bar under the part of the curve it moves. The channel mix shows six colours before and after. The CAMERA/RECIPE
+    swatches (drawn white on your camera) are gone.
+  - **Colour wheel overview (step 11).** Choosing the Colour tool shows a wheel: a small dot where the camera puts each
+    colour and a line to the large dot where the recipe moves it (round the wheel for hue, outwards for saturation).
+    Lightness is in the lines below it.
+  - **Split tone as grading wheels (step 11).** Three wheels, shadows, midtones and highlights, with a dot at the
+    band's colour, further out the stronger it is; the band you are adjusting is ringed in gold. The tinted grey ramp
+    under them shows the result.
+  - **Where you started (step 11).** A faint marker shows the value the recipe opened with: on each colour band, on
+    the grading wheels, and as a thin line under the tone curve.
 - **Still from the redesign-9 card:** the recipe archive (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, 100 per kind), blends that
   reopen as blends, the folding workspace, and the mono workspace.
 
@@ -56,7 +64,7 @@ Built from this branch with OMKit `cc55893` plus patches 0001–0018 (`omkit/exp
 |---|---|---|
 | `caduceus-studio-redesign-10.zip` | in the session report (not in the ZIP's own copy) | |
 | `OMKIT/CORE.BIN` | `28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97` | 140,416 |
-| `OMKIT/MODULES/CADCOLOR.OMM` | `db365f151735cf5be1a297ffc7575d6512ae79634b32663cc0c7a97bb336c151` | 84,148 |
+| `OMKIT/MODULES/CADCOLOR.OMM` | `9d62a54ca2800b1befa30e6da94a7df567c745436f80f6f1b971f9d4e1c97e9a` | 86,084 |
 
 The previous card was `caduceus-studio-redesign-9.zip` (`85f8cf97…8d7f`). Only CADCOLOR.OMM differs from it. The
 archive files are the same format: recipes saved with redesign-9 load here.
@@ -115,8 +123,10 @@ send `CORE.LOG`.
 8. On Colour, press Right. Expected: twelve colour rows with bands, the Hue tab underlined. Up/Down move between
    colours; the front dial moves the marker and the value; the rear dial switches to Saturation and Lightness. INFO
    resets the value under the marker. Left goes back to the tools.
-9. On Tone curve, Right, then Up/Down. Expected: the point that control moves is gold; Contrast makes the whole curve
-   gold. Look at Split tone and Channel mix too: their pictures change as you turn a dial.
+9. On Tone curve, Right, then Up/Down. Expected: the point that control moves is gold with a gold bar under its part of
+   the curve; Contrast makes the whole curve gold. Change Shadows: a thin line stays where the curve started. On Split
+   tone, Right: the wheel of the band you are on is ringed gold, and the front dial moves its dot round the wheel.
+   Back on the tool list, Colour shows the wheel with a line from each small dot to its large dot.
 10. Press OK. Expected: **Save new and apply**: back to shooting, CP2 changed, and the next visit lists the new recipe
     under YOUR RECIPES.
 11. OK on **+ New recipe**. Expected: a workspace with neutral settings. Change something and press OK.

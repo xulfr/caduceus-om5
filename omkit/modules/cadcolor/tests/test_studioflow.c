@@ -740,6 +740,20 @@ int main(void){
     struct recipe now;ws_value(&wsd,&now);int expected=now.look.sat[0];
     CHECK(expected==(looks[0].sat[0]-3<-5?-5:looks[0].sat[0]-3) && wsd.dirty);
     snapshot("ws-colour-edit");
+    /* Frames of split tone and tone moved from where they started (the dim markers), then everything put back */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_SPLIT);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_DIAL_FRONT,7);press(OMK_KEY_DIAL_REAR,3);snapshot("ws-split-graded");
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);snapshot("ws-split-graded-hi");
+    press(OMK_KEY_LEFT,0);snapshot("ws-split-graded-nav");
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);snapshot("ws-tone-moved");
+    press(OMK_KEY_LEFT,0);snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);press(OMK_KEY_INFO,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
+    CHECK(style.ws_tool==WT_SPLIT && style.ws_ctl[WT_SPLIT]==2);press(OMK_KEY_INFO,0);
+    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
+    for(int p=WP_TINT;p<WP_COUNT;p++)CHECK(!wsd.adj[p]);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
+    CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);
     /* Leaving a changed draft asks; MENU and Left on the question keep editing */
     press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);
