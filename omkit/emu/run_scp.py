@@ -48,7 +48,7 @@ CASES = {
     # its library; a step and OK apply the look and go back to shooting; the cell once more opens it again; a half-press
     # leaves (core ends the visit)
     'studio-scp-cp1': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:2500' + ' right wait:400' * 8 +
-                       ' ok wait:911 s1 ok ok wait:912 right wait:913 ok wait:2500 wait:914 s1 ok ok wait:915 s1 wait:916'
+                       ' ok wait:911 s1 ok ok wait:912 down wait:913 ok wait:2500 wait:914 s1 ok ok wait:915 s1 wait:916'
                        ' wait:2500 wait:917',
                        [(SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (SHOOT, 0, None),
                         (SHOOT, 0, 0)],
