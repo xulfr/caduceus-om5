@@ -490,6 +490,8 @@ static void actions_flow(void){
     int mixed=index_of("Mix 01");CHECK(mixed==nlooks-1 && library.count==count+2 && writes_changed()==0);
     CHECK(!memcmp(copy_values[mixed-imported],want.v,EV_COUNT) && !memcmp(library.copies[mixed-imported].look.sat,
                                                                           want.look.sat,12));
+    {const struct studio_blend *bl=&library.blends[mixed-imported];    /* saved from the blend: what it was made of */
+     CHECK(bl->on && bl->share==30 && !strcmp(bl->b.look.name,"New 01") && !strcmp(bl->base.look.name,shelf_names[0]));}
     disk_matches();
     /* The library is full: Save new and apply applies and keeps the draft, Applied, not saved */
     CHECK(library.count==STUDIO_COPIES);
@@ -509,6 +511,20 @@ static void actions_flow(void){
     disk_matches();
     struct studio_archive restarted;       /* and after a restart */
     CHECK(studio_read(api,NULL,library.bank,&restarted) && !memcmp(restarted.copies[mixed-imported].values,want.v,EV_COUNT));
+    CHECK(restarted.blends[mixed-imported].on && restarted.blends[mixed-imported].share==30);
+    /* The mix reopens as its blend, though New 01 is gone: B by its values and name, 30 %, the same recipe */
+    w=writes;
+    browse(mixed);press(OMK_KEY_RIGHT,0);
+    CHECK(style.page==ST_WORKSPACE && wsd.src==mixed && wsd.blend==WS_KEPT && wsd.base_src==WS_KEPT && wsd.share==30);
+    CHECK(!strcmp(style.ws_blend,"New 01") && !strcmp(style.ws_base,shelf_names[0]) && !wsd.dirty);
+    ws_value(&wsd,&v);CHECK(!memcmp(v.v,want.v,EV_COUNT));
+    snapshot("ws-blend-kept");
+    ws_to(WT_BASE,2);press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.share==31 && wsd.dirty);   /* still a blend to change */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(wsd.blend==WS_KEPT && wsd.share==30 && !wsd.dirty);                          /* discard: the saved blend */
+    ws_to(WT_BASE,1);press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.blend==0 && wsd.share==30); /* Blend with: the list again */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && writes==w);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
 }
 /* The library list (spec 5.1): favourites first and once, Up and Down wrap, the rear dial jumps a section; New recipe and

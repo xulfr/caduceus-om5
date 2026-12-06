@@ -75,7 +75,7 @@ static int ws_held(int p, int v)
 /* The base and blend, before the adjustments */
 static void ws_start(const struct ws_draft *d, struct recipe *out)
 {
-    if (d->blend < 0 || recipe_mix(&d->base, &d->b, d->share, out))
+    if (d->blend == WS_OFF || recipe_mix(&d->base, &d->b, d->share, out))
         *out = d->base;
 }
 

@@ -1,4 +1,4 @@
-# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–9a)
+# Studio redesign: camera trial (patches 0001–0018; CADCOLOR redesign steps 1–9)
 
 **Camera-tested by the owner: the redesign up to step 8 (home profiles, Profile slots, the mono workspace, Detail
 rows). Not yet camera-tested: patches 0016, 0017 and 0018, the collapse layout and the new recipe archive.** For the OM-5 Mark II
@@ -18,10 +18,11 @@ loader is unchanged.
   - Detail rows from the effects table (step 8).
   - The workspace layout you asked for: moving right into a tool folds the tool list away and brings the tool's picture
     in at full height, with its controls beside it. Left brings the list back.
-- **Since the redesign-8 card: the recipe archive (step 9a).** Up to 100 recipes of your own per kind, colour and
+- **Since the redesign-8 card: the recipe archive (step 9).** Up to 100 recipes of your own per kind, colour and
   monochrome, in `STUDY2A/B.DAT` and `MONO2A/B.DAT`. Favourites are kept per recipe, and the home Colour and Monochrome
   Profiles are kept across power-off. **Recipes saved by earlier cards (`STUDYA/B.DAT`, `MONOA/B.DAT`) are not read:**
-  the library starts with the built-in recipes only. The old files stay on the card, untouched.
+  the library starts with the built-in recipes only. The old files stay on the card, untouched. A recipe saved from a
+  blend reopens as that blend (Start from, Blend with, Amount), even after either of its recipes is deleted.
 
 ## The new design, in short
 
@@ -61,7 +62,7 @@ Built from this branch with OMKit `cc55893` plus patches 0001–0018 (`omkit/exp
 |---|---|---|
 | `caduceus-studio-redesign-9.zip` | in the session report (not in the ZIP's own copy) | |
 | `OMKIT/CORE.BIN` | `28982e21cfb75e80e0f652bc1cd524e774d63165b5ac98633fa2566fdd214e97` | 140,416 |
-| `OMKIT/MODULES/CADCOLOR.OMM` | `9b8fa1dc8dc3739c235ca896a6bc9ca0c4d0cee362585dda06362125d2f8169a` | 79,176 |
+| `OMKIT/MODULES/CADCOLOR.OMM` | `eacc026cd22876b2df7e6a614827e17e37f2ceca745ca8a56a5ded9344fd5028` | 80,736 |
 | `OMKIT/CADCOLOR/STUDIO.BIN` | `5e72b197c6d1519b3d580abcf9a97223a98c4a7ea8b03257c119125d0432522c` | 832 |
 
 The previous card was `caduceus-studio-redesign-8.zip` (`59609293…af7c`). Only CADCOLOR.OMM differs from it; CORE.BIN,
@@ -157,8 +158,11 @@ something looks wrong.
 20. Save a colour recipe and a mono recipe, star one of each (INFO → More), and make Colour Profile 2 and Monochrome
     Profile 3 home (Profile slots). Switch the camera off and on, open Studio. Expected: both recipes, both stars, and
     HOME on CP2 and MP3. `OMKIT/CADCOLOR` now holds `STUDY2A.DAT` or `STUDY2B.DAT`, and `MONO2A.DAT` or `MONO2B.DAT`.
-21. Optional: save more than eight recipes of one kind. Expected: every one is saved; there is no "library full".
-22. Send back `OMKIT/LOG/CORE.LOG`, the four `.DAT` files from `OMKIT/CADCOLOR` and your notes.
+21. Right on a built-in recipe, Base: Blend with one of your recipes at 30 %, then OK (Save new and apply). Delete
+    the recipe you blended with. Right on the new `Mix NN`. Expected: Base shows the same Start from, Blend with (the deleted recipe's
+    name) and 30 %.
+22. Optional: save more than eight recipes of one kind. Expected: every one is saved; there is no "library full".
+23. Send back `OMKIT/LOG/CORE.LOG`, the four `.DAT` files from `OMKIT/CADCOLOR` and your notes.
 
 ### Lines to look for in CORE.LOG
 
@@ -197,9 +201,8 @@ Use the debug card only for this, then go back to this card.
 
 If the camera freezes or restarts, take the battery out, roll back as above, and send `CORE.LOG` if it was written.
 
-## Not in this trial (redesign step 9b and beyond)
+## Not in this trial (after redesign step 9)
 
-- **Saved blends** (step 9b): a recipe saved from Blend reopens as a plain recipe, not as the blend.
 - **Effects and processing.** Bloom, halation, clarity, colour grain and colour shading on Colour Profiles: no processing
   path yet, so their rows say why they are off.
 - **No screen timeout while Studio is up** (FW-8): the camera's 30 s timeout still closes Studio; the draft is kept.

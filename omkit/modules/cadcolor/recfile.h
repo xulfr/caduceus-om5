@@ -9,6 +9,8 @@
  *   28 u32 file length, CRC included
  *   32 count records: u16 payload length, u8 kind, u8 flags (bit 0 favourite), payload
  *   then u32 CRC-32 of every byte before it
+ * Colour payload: the 98-byte copy (look_t, then EV_COUNT values), then sections {u8 tag, u8 0, u16 length, data}:
+ * tag 1, a saved blend (studioarchive.c: base and B copies, the amount, STUDIO_ADJ adjustments). Mono payload: 23 bytes.
  * A payload may be longer than this reader's (fields appended later): the extra bytes are skipped. A record of another
  * kind, a newer version or an unknown flag makes the generation unreadable: the module then leaves the files alone
  * (read only) and nothing is lost. Plain C, also built on the host */

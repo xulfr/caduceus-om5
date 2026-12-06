@@ -369,7 +369,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         label(d,42,y+25,15,132,on||nav?T_CREAM:T_MUTED,ws_tool_names[i]);
         if(i==WT_BASE){
             int q=0;buf[0]=0;
-            if(w->blend>=0){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
+            if(w->blend!=WS_OFF){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
             else sum=s->ws_base;
         }else sum=ws_summary(i,&v,buf);
         label_right(d,250,y+25,12,70,T_MUTED,sum);
@@ -408,7 +408,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         label_right(d,rx+rw-76,ry+8,9,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,9,60,T_MUTED,"REAR");ry+=14;
     }
     for(int i=0;i<n;i++){
-        int y=ry+40*i,on=!nav&&i==sel,off=c[i].kind==CK_OFF||(c[i].kind==CK_AMOUNT&&w->blend<0);
+        int y=ry+40*i,on=!nav&&i==sel,off=c[i].kind==CK_OFF||(c[i].kind==CK_AMOUNT&&w->blend==WS_OFF);
         const char *text="";
         if(on){shelf_box(d,rx,y,rw,34,5,T_RAISED);shelf_box(d,rx,y,3,34,1,T_GOLD);}
         label(d,rx+12,y+23,14,c[i].kind==CK_PAIR?rw-200:rw*62/100,off?T_DIM:on?T_CREAM:T_MUTED,c[i].label);
@@ -424,10 +424,10 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         if(c[i].kind==CK_NUM)text=ws_text(&v,c[i].front,buf);
         else if(c[i].kind==CK_SECTOR)text=ws_sectors[s->ws_sector%12];
         else if(c[i].kind==CK_START)text=s->ws_base;
-        else if(c[i].kind==CK_BLEND)text=w->blend>=0?s->ws_blend:"Off";
+        else if(c[i].kind==CK_BLEND)text=w->blend!=WS_OFF?s->ws_blend:"Off";
         else if(c[i].kind==CK_AMOUNT){
             int q=0;buf[0]=0;
-            if(w->blend>=0){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
+            if(w->blend!=WS_OFF){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
             text=buf;
         }else if(t==WT_DETAIL)text=c[i].note;
         label_right(d,rx+rw-12,y+23,14,rw/2,vc,text);
@@ -443,17 +443,17 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         struct recipe a=w->base;
         st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&a,0);
         label(d,X,y+44,10,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
-        if(w->blend>=0){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
+        if(w->blend!=WS_OFF){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
     }
     /* the selected control's note, at the foot of the panel */
     const char *note=0;
     if(!nav){
-        if(c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend<0))note=c[sel].note;
+        if(c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF))note=c[sel].note;
         else if(c[sel].front==WP_SHARP&&v.v[EV_SHARP]<-2)note="Below -2 applies to stills only";
     }
     if(s->message)label(d,X,428,13,W,T_GOLD,s->message);
     else if(note)label(d,X,428,13,W,T_MUTED,note);
-    int off=c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend<0);
+    int off=c[sel].kind==CK_OFF||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF);
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
     else if(off)HINTS2(d,{K_LEFT,"Tools"});

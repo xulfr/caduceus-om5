@@ -129,6 +129,8 @@ static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a v
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
 static struct ws_draft wsd;                 /* the workspace's recipe (workspace.h) */
+static struct studio_blend save_blend;      /* what the next queued copy was blended from (on 0: a plain recipe) */
+typedef char ws_adj_fits[WP_COUNT==STUDIO_ADJ?1:-1];
 static struct lib_list lib;                 /* the library list (liblist.h), rebuilt before each use */
 static int lib_scroll, mono_item, mono_scroll;
 static int ws_keep;                         /* a changed draft waits for the next visit (spec 6.4): 1 kept, 2 applied
@@ -1064,6 +1066,8 @@ static void queue_library(int op)
     int at=view.cursor,c0=at-imported;
     if(!archive_writable){style.message="Library read only";return;}
     if(archive_job){style.message="Saving to card";return;}
+    struct studio_blend blend=save_blend;
+    save_blend.on=0;                        /* one queue only: a later save sets it again */
     pending_library=library;
     pending_library.home=(signed char)style.home[0];   /* the home travels with every write (archive v2 header) */
     if(op==OP_COPY){
@@ -1074,6 +1078,7 @@ static void queue_library(int op)
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
+        pending_library.blends[pending_library.count]=blend;
         pending_library.count++;
     }else if(op==OP_REPLACE){               /* the copy being edited, in place: its name, index and favourite stay */
         c0=style.editing;at=imported+c0;
@@ -1086,6 +1091,7 @@ static void queue_library(int op)
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
+        pending_library.blends[c0]=blend;
     }else if(op==OP_RENAME){
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         if(!take_name(pending_library.copies[c0].look.name,at))return;
@@ -1096,8 +1102,11 @@ static void queue_library(int op)
         if(c0<0 || c0>=(int)library.count){style.message="Not a saved copy";return;}
         /* Applying a look moves through the core task: delete waits for it, so its index cannot be renumbered */
         if(studio_apply_job){style.message="Applying - try again";return;}
-        for(u32 j=(u32)c0;j+1<library.count;j++)pending_library.copies[j]=library.copies[j+1];
+        for(u32 j=(u32)c0;j+1<library.count;j++){
+            pending_library.copies[j]=library.copies[j+1];pending_library.blends[j]=library.blends[j+1];
+        }
         pending_library.count--;
+        pending_library.blends[pending_library.count].on=0;
         for(int j=0;j<EV_COUNT;j++)pending_library.copies[pending_library.count].values[j]=0;
         {
             look_t *z=&pending_library.copies[pending_library.count].look;
@@ -1176,6 +1185,28 @@ static int capture_recipe(struct recipe *r)
     return 0;
 }
 static void neutral(struct recipe *r){for(u32 j=0;j<sizeof(*r);j++)((u8 *)r)[j]=0;}
+static void ws_texts(void);
+/* A name for a blend's part: the text the workspace shows, within LOOK_NAME */
+static void part_name(struct studio_copy *c,const char *name)
+{
+    int j=0;
+    for(;j<LOOK_NAME && name[j];j++)c->look.name[j]=name[j];
+    for(;j<=LOOK_NAME;j++)c->look.name[j]=0;
+}
+/* The workspace's blend for the next save (MIGRATION.md step 9): base and B as values, their names, amount, adjustments */
+static void ws_blend_out(void)
+{
+    save_blend.on=0;
+    if(wsd.blend==WS_OFF)return;
+    ws_texts();
+    for(int j=0;j<EV_COUNT;j++){save_blend.base.values[j]=wsd.base.v[j];save_blend.b.values[j]=wsd.b.v[j];}
+    save_blend.base.look=wsd.base.look;save_blend.b.look=wsd.b.look;
+    part_name(&save_blend.base,wsd.base_src==WS_NEUTRAL?"":wsd.base_src==WS_KEPT?wsd.base.look.name:style.ws_base);
+    part_name(&save_blend.b,style.ws_blend);
+    save_blend.share=(u8)wsd.share;
+    for(int p=0;p<WP_COUNT;p++)save_blend.adj[p]=wsd.adj[p];
+    save_blend.on=1;
+}
 /* The workspace on a recipe: src the library index (-1 a new recipe), starting from base_src's values */
 static void ws_open(int src,int base_src,const struct recipe *base)
 {
@@ -1185,6 +1216,23 @@ static void ws_open(int src,int base_src,const struct recipe *base)
     for(int t=0;t<WT_COUNT;t++)style.ws_ctl[t]=0;
 }
 static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
+/* The workspace on library entry i; a recipe saved from a blend opens as that blend, if it still gives the saved values */
+static void ws_open_entry(int i)
+{
+    struct recipe r,v;
+    resolve(i,&r);
+    ws_open(i,i,&r);
+    if(i<imported || i>=nlooks || !library.blends[i-imported].on)return;
+    const struct studio_blend *b=&library.blends[i-imported];
+    struct ws_draft kept=wsd;
+    kept.base.look=b->base.look;kept.b.look=b->b.look;
+    for(int j=0;j<EV_COUNT;j++){kept.base.v[j]=b->base.values[j];kept.b.v[j]=b->b.values[j];}
+    kept.base_src=kept.blend=WS_KEPT;kept.share=b->share;
+    for(int p=0;p<WP_COUNT;p++)kept.adj[p]=b->adj[p];
+    ws_value(&kept,&v);
+    for(int j=0;j<EV_COUNT;j++)if(v.v[j]!=r.v[j])return;   /* not what was saved: open the values alone */
+    wsd=kept;
+}
 /* The workspace's texts for the frame */
 /* What OK does with the workspace's recipe (spec 6.2): apply it unchanged (or, on a read only card, unsaved), save
  * your recipe in place, or save a new one; each then applied */
@@ -1197,8 +1245,8 @@ static int ws_commit_kind(void)
 /* A new recipe's automatic name comes from its base (spec 6.2) */
 static const char *ws_prefix(void)
 {
-    return wsd.blend>=0?"Mix":wsd.base_src==WS_CAPTURE?"Capture":wsd.base_src>=0&&wsd.base_src<nlooks?
-           shelf_names[wsd.base_src]:"New";
+    return wsd.blend!=WS_OFF?"Mix":wsd.base_src==WS_CAPTURE?"Capture":wsd.base_src>=0&&wsd.base_src<nlooks?
+           shelf_names[wsd.base_src]:wsd.base_src==WS_KEPT&&wsd.base.look.name[0]?wsd.base.look.name:"New";
 }
 static void ws_texts(void)
 {
@@ -1208,8 +1256,9 @@ static void ws_texts(void)
     style.ws_title=wsd.src>=0&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
     else if(wsd.base_src==WS_CAPTURE){n=0;put_text(base,sizeof(base),&n,"Colour 1 now");base[7]=(char)('1'+view.slot);style.ws_base=base;}
+    else if(wsd.base_src==WS_KEPT)style.ws_base=wsd.base.look.name[0]?wsd.base.look.name:"Neutral";
     else style.ws_base=wsd.base_src<nlooks?shelf_names[wsd.base_src]:"?";
-    style.ws_blend=wsd.blend>=0&&wsd.blend<nlooks?shelf_names[wsd.blend]:"Off";
+    style.ws_blend=wsd.blend>=0&&wsd.blend<nlooks?shelf_names[wsd.blend]:wsd.blend==WS_KEPT?wsd.b.look.name:"Off";
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
@@ -1227,11 +1276,12 @@ static void ws_cycle(int blend,int steps)
 {
     int first=blend?-1:no_dest?-1:-2,count=nlooks-first,cur=blend?wsd.blend:wsd.base_src;
     if(!blend && cur==WS_CAPTURE && no_dest)cur=WS_NEUTRAL;
+    if(cur==WS_KEPT)cur=first;              /* a saved blend's own values: the choices start over */
     int at=((cur-first+steps)%count+count)%count+first;
     if(!blend && at==-2)at=WS_CAPTURE;
     struct recipe r;
     if(blend){
-        if(at>=0){resolve(at,&wsd.b);if(wsd.blend<0)wsd.share=50;}
+        if(at>=0){resolve(at,&wsd.b);if(wsd.blend==WS_OFF)wsd.share=50;}
         wsd.blend=at;
     }else{
         if(at==WS_NEUTRAL)neutral(&r);
@@ -1258,7 +1308,7 @@ static void ws_dial(const struct ws_ctl *c,int key,int steps)
     case CK_START:ws_cycle(0,steps);break;
     case CK_BLEND:ws_cycle(1,steps);break;
     case CK_AMOUNT:
-        if(wsd.blend>=0){
+        if(wsd.blend!=WS_OFF){
             int w=wsd.share+(rear?10*steps:steps);
             wsd.share=w<0?0:w>MIX_MAX?MIX_MAX:w;wsd.dirty=1;
         }
@@ -1274,8 +1324,8 @@ static void ws_reset_ctl(const struct ws_ctl *c)
     case CK_START:
         if(wsd.src>=0){resolve(wsd.src,&r);wsd.base_src=wsd.src;}else{neutral(&r);wsd.base_src=WS_NEUTRAL;}
         wsd.base=r;wsd.dirty=1;break;
-    case CK_BLEND:if(wsd.blend>=0){wsd.blend=-1;wsd.dirty=1;}break;
-    case CK_AMOUNT:if(wsd.blend>=0){wsd.share=50;wsd.dirty=1;}break;
+    case CK_BLEND:if(wsd.blend!=WS_OFF){wsd.blend=WS_OFF;wsd.dirty=1;}break;
+    case CK_AMOUNT:if(wsd.blend!=WS_OFF){wsd.share=50;wsd.dirty=1;}break;
     }
 }
 /* OK on the tool list, or Save and apply on Keep these changes?: the recipe applied to the visit's Colour Profile in
@@ -1305,6 +1355,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
             style.draft=v.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
             ws_keep=2;                      /* until the archive job says it is saved */
+            if(kind!=WC_APPLY)ws_blend_out();
             if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
             else if(kind==WC_SAVE_NEW){copy_applied=(int)k;queue_library(OP_COPY);}
             if(kind==WC_APPLY || archive_job!=1){copy_applied=-1;}
@@ -1324,10 +1375,8 @@ static int ws_save_apply(omk_ev_pm_key *d)
 /* The draft back to what it was opened on, on the same tool */
 static void ws_discard(void)
 {
-    struct recipe r;
     int t=style.ws_tool;
-    if(wsd.src>=0)resolve(wsd.src,&r);else neutral(&r);
-    ws_open(wsd.src,wsd.src>=0?wsd.src:WS_NEUTRAL,&r);
+    if(wsd.src>=0)ws_open_entry(wsd.src);else open_new();
     style.ws_tool=t;ws_keep=0;
 }
 /* Sheets (spec 5.3): rows for the kind, the cursor on the first (Keep on Delete?) */
@@ -1423,6 +1472,8 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_DUP:
             resolve(view.cursor,&r);style.draft=r.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
+            save_blend.on=0;
+            if(view.cursor>=imported && view.cursor<nlooks)save_blend=library.blends[view.cursor-imported];
             default_name(shelf_names[view.cursor]);queue_library(OP_COPY);break;
         case SR_RENAME:
             if(kind==SH_WSMORE)view.cursor=wsd.src;
@@ -1567,6 +1618,7 @@ static int studio_edit_key(omk_ev_pm_key *d)
             style.slot_row=(style.slot_row+SLOTS+delta)%SLOTS;style.message=0;
         }else return 1;
     }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;style.message=0;
+        if(!style.renaming && style.name_back==ST_WORKSPACE)ws_blend_out();
         queue_library(style.renaming?OP_RENAME:OP_COPY);
     }else if(style.page==ST_NAME){
         if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
@@ -1585,9 +1637,7 @@ static int studio_edit_key(omk_ev_pm_key *d)
 /* Right on a recipe: edit it, in place for a saved copy on a writable card, else as a new copy */
 static void edit_selected(void)
 {
-    struct recipe r;
-    resolve(view.cursor,&r);
-    ws_open(view.cursor,view.cursor,&r);
+    ws_open_entry(view.cursor);
 }
 /* Leave for the camera's own Picture Mode screen (MENU, or OK on Picture modes) */
 static void stock_modes(void)

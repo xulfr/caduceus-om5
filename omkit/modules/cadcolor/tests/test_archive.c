@@ -128,9 +128,9 @@ static void refusals(const omk_api *api,u32 bank)
     /* A record from a later version: longer payload (a field appended) reads; an unknown flag or kind does not */
     struct rec_head h={7,bank,1,0,0,-1,REC_COLOUR};
     u8 *b=files[F_V2B].data;u32 at=rec_open(b,&h),crc;
-    u8 longer[sizeof(struct studio_copy)+6];
+    u8 longer[sizeof(struct studio_copy)+6];  /* a section this reader does not know: tag 9, two bytes */
     struct studio_copy c=copy_named("Later",9);
-    memcpy(longer,&c,sizeof(c));memset(longer+sizeof(c),0x5a,6);
+    memcpy(longer,&c,sizeof(c));memcpy(longer+sizeof(c),"\x09\x00\x02\x00\x5a\x5a",6);
     CHECK(rec_put(b,sizeof(files[0].data),&at,longer,sizeof(longer),REC_FAV,REC_COLOUR));
     files[F_V2B].len=rec_close(b,at,&crc);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==7 && back.count==1 && back.fav[LOOK_MAX]);
@@ -142,6 +142,32 @@ static void refusals(const omk_api *api,u32 bank)
     CHECK(studio_read(api,NULL,bank,&back)==0 && back.count==0 && warnings==1);
     memcpy(kept,files,sizeof(files));
     CHECK(!studio_write(api,NULL,&back) && !memcmp(files,kept,sizeof(files)));
+}
+
+static void blends(const omk_api *api,u32 bank)
+{
+    /* A recipe saved from a blend keeps its base (unnamed: Neutral), B, amount and adjustments; a plain one has none */
+    memset(files,0,sizeof(files));
+    memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;
+    memset(&lib,0,sizeof(lib));lib.home=-1;lib.bank=bank;
+    lib.copies[0]=copy_named("Mix 01",4);lib.copies[1]=copy_named("Plain",5);lib.count=2;
+    struct studio_blend *b=&lib.blends[0];
+    b->on=1;b->share=30;b->base=copy_named("x",1);b->base.look.name[0]=0;b->b=copy_named("Portra 01",2);
+    b->adj[0]=3;b->adj[STUDIO_ADJ-1]=-2;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].len==REC_SIZE(2,sizeof(struct studio_copy))+4+BLEND_BYTES);
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.blends[0].on && !back.blends[1].on);
+    CHECK(!memcmp(&back.blends[0],b,sizeof(*b)) && !strcmp(back.blends[0].b.look.name,"Portra 01"));
+    /* Malformed blends: the generation is unreadable (read only), never half read */
+    u8 *p=files[F_V2B].data+REC_HEAD+REC_ENTRY+sizeof(struct studio_copy);
+    struct omk_file good=files[F_V2B];
+    const u32 at[]={2*sizeof(struct studio_copy)+4,3,1};  /* the amount over 100; a section past the record; byte 1 set */
+    const u8 bad[]={101,0xff,1};
+    for(int i=0;i<3;i++){
+        files[F_V2B]=good;p[at[i]]=bad[i];
+        rf_put32(files[F_V2B].data+good.len-4,looks_crc32(files[F_V2B].data,good.len-4));
+        warnings=0;CHECK(studio_read(api,NULL,bank,&back)==0 && back.count==0 && warnings==1);
+    }
+    files[F_V2B]=good;
 }
 
 static void ceiling(const omk_api *api,u32 bank)
@@ -167,6 +193,7 @@ int main(void)
     first_save(&fake,bank);
     long_library(&fake,bank);
     refusals(&fake,bank);
+    blends(&fake,bank);
     ceiling(&fake,bank);
     if(failed)return 1;
     puts("ok");

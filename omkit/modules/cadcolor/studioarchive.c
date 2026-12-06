@@ -19,6 +19,55 @@ static int valid_copy(const struct studio_copy *c)
 }
 static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)a)[i]=0;a->home=-1;}
 
+/* After a record's 98-byte copy, sections: u8 tag, u8 0, u16 length, then length bytes. A tag this reader does not know is
+ * skipped (a later version's field); a malformed one makes the generation unreadable */
+#define SEC_BLEND 1
+#define BLEND_BYTES (2*sizeof(struct studio_copy)+1+STUDIO_ADJ)
+static int part_ok(const struct studio_copy *c)
+{
+    struct studio_copy t=*c;
+    if(!t.look.name[0])t.look.name[0]='-';  /* a blend's base may have no name (Neutral) */
+    return valid_copy(&t);
+}
+static int read_sections(const u8 *p,u32 length,struct studio_blend *out)
+{
+    u32 at=sizeof(struct studio_copy);
+    out->on=0;
+    while(at<length){
+        if(length-at<4 || p[at+1])return 0;
+        u32 tag=p[at],n=(u32)p[at+2]|(u32)p[at+3]<<8;
+        at+=4;
+        if(n>length-at)return 0;
+        if(tag==SEC_BLEND){
+            if(n<BLEND_BYTES)return 0;
+            u8 *o=(u8 *)&out->base;
+            for(u32 j=0;j<sizeof(out->base);j++)o[j]=p[at+j];
+            o=(u8 *)&out->b;
+            for(u32 j=0;j<sizeof(out->b);j++)o[j]=p[at+sizeof(out->base)+j];
+            out->share=p[at+2*sizeof(out->base)];
+            for(u32 j=0;j<STUDIO_ADJ;j++)out->adj[j]=(signed char)p[at+2*sizeof(out->base)+1+j];
+            if(out->share>100 || !part_ok(&out->base) || !part_ok(&out->b))return 0;
+            for(u32 j=0;j<STUDIO_ADJ;j++)if(!bounded(out->adj[j],24))return 0;
+            out->on=1;
+        }
+        at+=n;
+    }
+    return 1;
+}
+/* Copy c with its blend section (when on) into out: its length */
+static u32 write_record(const struct studio_copy *c,const struct studio_blend *b,u8 *out)
+{
+    u32 at=0;
+    for(u32 j=0;j<sizeof(*c);j++)out[at++]=((const u8 *)c)[j];
+    if(!b->on)return at;
+    out[at++]=SEC_BLEND;out[at++]=0;out[at++]=(u8)BLEND_BYTES;out[at++]=(u8)(BLEND_BYTES>>8);
+    for(u32 j=0;j<sizeof(b->base);j++)out[at++]=((const u8 *)&b->base)[j];
+    for(u32 j=0;j<sizeof(b->b);j++)out[at++]=((const u8 *)&b->b)[j];
+    out[at++]=b->share;
+    for(u32 j=0;j<STUDIO_ADJ;j++)out[at++]=(u8)b->adj[j];
+    return at;
+}
+
 /* One slot: 0 missing, -1 unreadable, 1 valid (decoded into out when out is given; its generation and CRC always into
  * *gen, *crc) */
 static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archive *out,u32 *gen,u32 *crc)
@@ -33,10 +82,11 @@ static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archiv
     u32 at=REC_HEAD,length,flags;
     const u8 *p;
     for(u32 i=0;i<h.count;i++){
+        struct studio_blend b;
         if(!rec_next(rec_buf,&h,&at,&p,&length,&flags) || length<sizeof(c) || (flags&~REC_FAV))return -1;
         for(u32 j=0;j<sizeof(c);j++)((u8 *)&c)[j]=p[j];
-        if(!valid_copy(&c))return -1;
-        if(out){out->copies[i]=c;out->fav[LOOK_MAX+i]=(u8)(flags&REC_FAV);}
+        if(!valid_copy(&c) || !read_sections(p,length,&b))return -1;
+        if(out){out->copies[i]=c;out->blends[i]=b;out->fav[LOOK_MAX+i]=(u8)(flags&REC_FAV);}
     }
     if(at!=h.length-4)return -1;
     *gen=h.generation;*crc=looks_crc32(rec_buf,h.length-4);
@@ -89,9 +139,11 @@ int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
     struct rec_head h={next->generation+1,next->bank,next->count,0,0,next->home,REC_COLOUR};
     for(u32 i=0;i<LOOK_MAX;i++)h.builtin_favs|=(u32)(next->fav[i]&1)<<i;
     u32 end=rec_open(rec_buf,&h);
-    for(u32 i=0;i<next->count;i++)
-        if(!rec_put(rec_buf,REC_BUF,&end,&next->copies[i],sizeof(next->copies[i]),next->fav[LOOK_MAX+i]?REC_FAV:0,
-                    REC_COLOUR))return 0;
+    for(u32 i=0;i<next->count;i++){
+        u8 record[sizeof(struct studio_copy)+4+BLEND_BYTES];
+        u32 len=write_record(&next->copies[i],&next->blends[i],record);
+        if(!rec_put(rec_buf,REC_BUF,&end,record,len,next->fav[LOOK_MAX+i]?REC_FAV:0,REC_COLOUR))return 0;
+    }
     u32 size=rec_close(rec_buf,end,&crc);
     if(!rec_store(api,m,paths[h.generation&1],rec_buf,size))return 0;
     next->generation=h.generation;next->crc=crc;

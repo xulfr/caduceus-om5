@@ -172,10 +172,15 @@ The camera trial (`FULLSCREEN-TRIAL.md`) is updated after step 3, once the visib
 
 *Status (9a, host and OM-Emu):* `recfile.h/.c`, `studioarchive.c`, `mono.c` and `camera-copies.mjs` write and read the
 format below as `STUDY2A/B.DAT` and `MONO2A/B.DAT`. The ceiling is 100 per kind (`STUDIO_COPIES`, `MONO_COPIES`), kept as
-separate arrays per kind rather than one pool; both kinds share one file buffer, and a write is checked by reading it
-back in 256-byte pieces. The home profiles live in each header and survive power-off. By the owner's decision
-(2026-12-06) there is no v1 migration: nobody holds v1 libraries, so v1 files are neither read nor removed. The
-saved blend (9b) is next. Tests: `tests/test_archive.c` (300 round-trip, refusals, a later record, the ceiling) and
+separate arrays per kind rather than one pool (the arena is about 3 MB; CADCOLOR's bss is 130 KB with 9b); both kinds
+share one file buffer, and a write is checked by reading it back in 256-byte pieces. The home profiles live in each header and survive power-off. By the owner's decision
+(2026-12-06) there is no v1 migration: nobody holds v1 libraries, so v1 files are neither read nor removed. 
+
+*Status (9b, host):* a colour record saved from a blend carries a section after its 98 bytes
+(`{u8 tag 1, u8 0, u16 255}`: the base and B as copies with the names the workspace showed, the amount, the 58
+adjustments). Reopening it restores Start from, Blend with and Amount as `WS_KEPT` values, but only if they still give the
+saved values; otherwise the recipe opens on its values alone. Duplicate keeps the section; an edit outside the workspace
+drops it. Unknown section tags are skipped. Profile Studio's recovery reads the recipe's values and skips the section. Tests: `tests/test_archive.c` (300 round-trip, refusals, a later record, the ceiling) and
 `test_studioflow.c`.
 
 The cap of eight (`STUDIO_COPIES`, `MONO_COPIES`) is a property of the v1 format, not of the card. A colour copy is a

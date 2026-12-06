@@ -4,7 +4,7 @@
 #include "mono.h"
 #include "studioarchive.h"
 
-#define REC_COLOUR_MAX REC_SIZE(STUDIO_COPIES, sizeof(struct studio_copy))
+#define REC_COLOUR_MAX REC_SIZE(STUDIO_COPIES, 3 * sizeof(struct studio_copy) + 5 + STUDIO_ADJ)   /* with a blend */
 #define REC_MONO_MAX REC_SIZE(MONO_COPIES, sizeof(struct mono_look))
 #define REC_WORDS (((REC_COLOUR_MAX > REC_MONO_MAX ? REC_COLOUR_MAX : REC_MONO_MAX) + 3) / 4)
 static u32 rec_buf32[REC_WORDS];

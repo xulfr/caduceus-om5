@@ -1,7 +1,8 @@
 // CADCOLOR recipe archives (STUDY2A/B.DAT and MONO2A/B.DAT; omkit/modules/cadcolor/recfile.h): a 32-byte header
 // ("CADR", version 2, generation, bank, count, home, record kind, built-in favourites, length), records
 // {u16 length, u8 kind, u8 flags, payload}, then a u32 CRC. A colour payload is a 58-byte look_t and 40 editor bytes;
-// a mono payload a 13-byte name and 10 values.
+// a mono payload a 13-byte name and 10 values. A colour record saved from a blend carries a section after its 98 bytes
+// (base, B, amount, adjustments); recovery reads the recipe's own values and skips it.
 import {defaults,natural,monochrome,validate} from './model.mjs';
 import {crc32} from './camera-bank.mjs';
 export const copiesMax=100;                 // the module's RAM ceiling per kind (STUDIO_COPIES, MONO_COPIES)

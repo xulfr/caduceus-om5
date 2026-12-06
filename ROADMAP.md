@@ -51,7 +51,7 @@ controls take several presses to reach; and every screen carries a block of key 
 | Owner, redesign card photo: adjusting folds the tool list away and the tool's picture (colour wheel, WB grid, tone curve; mono tone curve) comes in at 340 px with its controls beside it; navigating shows the list and the values only | host (frames `ws-*-adjust`, `mono-tone-adjust`) |
 | Owner, redesign card photo: the camera's "Color · Vivid" dial hints over every Studio page; patch 0018 hides them while Studio's drawing is up | host, OM-Emu (no crash); camera pending |
 | Step 9a: the recipe archive (`recfile.h`): records with a favourite flag, 100 per kind, homes kept across power-off, `STUDY2A/B.DAT` and `MONO2A/B.DAT`, `camera-copies.mjs`; no v1 migration (owner: nobody holds v1 libraries) | host, OM-Emu; camera pending |
-| Step 9b: a recipe saved from Blend reopens as the blend (base, B, amount, adjustments in the record) | next |
+| Step 9b: a recipe saved from Blend reopens as the blend (base, B, amount, adjustments in the record), even after A or B is deleted | host, OM-Emu; camera pending |
 | FW-8: no screen timeout while Studio is up | later (core) |
 
 ## 3. Recipes as ingredients

@@ -8,7 +8,7 @@ ROADMAP.md (the one roadmap since 2026-12-06) and
 research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
 tools/profile-studio/design/ (the agreed design; MIGRATION.md steps 1-4
 are the camera trial baseline). Then continue the roadmap in order: stabilise (camera results
-for 0016/0017/0018, the early Picture Mode case), redesign step 9b (saved blends), recipes
+for 0016/0017/0018, the early Picture Mode case), camera results for redesign step 9, recipes
 as ingredients, colour and tone controls. Card-only, no loader changes, no force-push, no PR. Emulator
 regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
@@ -36,10 +36,11 @@ their links.
     rows from the effects table. The owner camera-tested steps 6–8 (Codex's work).
   - Step 9a: the recipe archive (`recfile.h`), `STUDY2A/B.DAT` and `MONO2A/B.DAT`: 100 recipes per kind, a favourite
     flag per record, homes kept across power-off. No v1 migration (owner: nobody holds v1 libraries; old files are
-    neither read nor removed). Host (`test_archive.c`, `test_studioflow.c`, JS) and OM-Emu; camera pending. CADCOLOR
-    bss 52,648 bytes (was 12,956): two copies of each library (live and pending) and one shared 10 KB file buffer.
-  - Card `caduceus-studio-redesign-9.zip` `c4139bb5…fdc0` (CORE.BIN `28982e21…4e97` as redesign-8, CADCOLOR.OMM
-    `9b8fa1dc…169a`). Previous: `caduceus-studio-redesign-8.zip` `59609293…af7c`. Step 9b (saved blends) is next.
+    neither read nor removed). Step 9b: a recipe saved from a blend keeps base, B, amount and adjustments as values in
+    a record section and reopens as the blend. Host (`test_archive.c`, `test_studioflow.c`, JS) and OM-Emu; camera
+    pending. CADCOLOR bss 130,004 bytes (arena about 3 MB): live and pending libraries with blends, one file buffer.
+  - Card `caduceus-studio-redesign-9.zip` `85f8cf97…8d7f` (CORE.BIN `28982e21…4e97` as redesign-8, CADCOLOR.OMM
+    `eacc026c…5028`). Previous: `caduceus-studio-redesign-8.zip` `59609293…af7c`. Next: recipes as ingredients.
   - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
     panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
     section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool

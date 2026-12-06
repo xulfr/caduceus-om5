@@ -17,12 +17,14 @@ enum ws_param {
 };
 #define WS_NEUTRAL (-1)                     /* base_src: neutral settings */
 #define WS_CAPTURE (-2)                     /* base_src: the Colour Profile's settings as they are */
+#define WS_OFF (-1)                         /* blend: none */
+#define WS_KEPT (-3)                        /* base_src, blend: the values a saved blend kept (no library index) */
 
 struct ws_draft {
     int src;                                /* the library index it was opened on, -1 a new recipe */
     int base_src;                           /* Start from: WS_NEUTRAL, WS_CAPTURE or a library index */
     struct recipe base, b;                  /* the values of Start from and Blend with (values, not references) */
-    int blend;                              /* Blend with: a library index, -1 off */
+    int blend;                              /* Blend with: a library index, WS_KEPT, WS_OFF */
     int share;                              /* B's share 0..100 % */
     signed char adj[WP_COUNT];
     int dirty;
