@@ -419,6 +419,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         char where[40];int n=0;
         where[0]=0;
         if(s->message)ln_put(where,40,&n,s->message);
+        else if(s->cc&&!s->mono)ln_put(where,40,&n,"Applies to Color Creator");   /* whatever mode is up */
         else if(s->no_dest&&s->home[s->mono]<0)ln_put(where,40,&n,s->mono?"OK asks which Monochrome Profile":"OK asks which Colour Profile");
         else if(s->no_dest){
             char h[]="1";
@@ -759,17 +760,26 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
     static const char *const names[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
                                            "Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
     st_header(d,"Profile slots",T_CREAM);
-    st_section(d,44,78,"COLOUR PROFILES");
+    st_section(d,44,78,s->cc?"COLOUR":"COLOUR PROFILES");
     st_section(d,44,250,"MONOCHROME PROFILES");
+    int top=86;
+    if(s->cc){                              /* Color Creator first: Studio's colour home, not a row to choose */
+        static const char cc[]="Color Creator";
+        st_row(d,28,86,664,0,cc,s->cc_text);
+        int nx=44+display_advance(15,cc)+14;
+        if(s->slot_in_use==SLOT_CC){st_dot(d,nx+4,86+20,4,T_GOLD);nx+=16;}
+        label(d,nx,86+25,11,60,T_GOLD,"HOME");
+        top=124;
+    }
     for(int i=0;i<SLOTS;i++){
-        int y=i<3?86+38*i:258+38*(i-3),home=s->home[i/3]==i%3,sel=i==s->slot_row;
+        int y=i<3?top+(s->cc?36:38)*i:258+38*(i-3),home=s->home[i/3]==i%3&&!(s->cc&&i<3),sel=i==s->slot_row;
         st_row(d,28,y,664,sel?ROW_SELECTED|ROW_FOCUS:0,names[i],s->slot_text[i]);
         int nx=44+display_advance(15,names[i])+14;     /* after the name, however long */
         if(i==s->slot_in_use){st_dot(d,nx+4,y+20,4,T_GOLD);nx+=16;}
         if(home)label(d,nx,y+25,11,60,T_GOLD,"HOME");
     }
     label(d,28,420,13,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
-          "OK sets the home profile for the selected kind.");
+          s->cc?"Colour recipes go to Color Creator. OK sets the mono home.":"OK sets the home profile for the selected kind.");
     HINTS2(d,{"OK","Make home"},{K_UD,"Choose"},{"MENU","Back"});
 }
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
@@ -824,7 +834,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         return display_finish(&d);
     }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
-    st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
+    st_header(&d,s->mono?mp:s->cc?"Color Creator":s->no_dest?"No profile":cp,s->no_dest&&(s->mono||!s->cc)?T_MUTED:T_CREAM);
     label(&d,150,32,13,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":s->mono_ui && s->mono_ui->editing>=0?"Edit saved recipe":"New monochrome copy");
     if(s->page==ST_EDITOR && s->mono && s->mono_ui){
         const struct mono_ui *ui=s->mono_ui;

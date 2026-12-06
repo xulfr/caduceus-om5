@@ -54,10 +54,11 @@ static int override(omk_mod *m,const void *data,u32 size){
     (void)m;CHECK((data && size==OMK_ISPB_SIZE) || (!data && !size));   /* NULL: no override (neutral) */
     return ++publications==1?-2:0;
 }
+static int sharps;
 static int sharp(omk_mod *m,u32 p,s32 value){
-    (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);return 0;
+    (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
 }
-static s16 last_sat;static u16 last_first;
+static s16 last_sat,last_ab;static u16 last_first;static int wb_writes;
 static u32 generation;
 static void (*queued)(void *);
 static void *argument;
@@ -87,8 +88,14 @@ static int card(void){return busy;}
 static void *reserve(omk_mod *m,u32 n){(void)m;return calloc(1,n);}
 static void release(omk_mod *m,void *p){(void)m;free(p);}
 static int config(omk_mod *m,const char *key,int def){(void)m;(void)key;return def;}
+static const char *home_ini="cp";          /* [CADCOLOR] home: the flows up to entry_flow are the Colour Profile home's */
+static const char *config_text(omk_mod *m,const char *key,const char *def){
+    (void)m;return !strcmp(key,"home")?home_ini:def;
+}
 static void logger(omk_mod *m,int level,const char *fmt,...){(void)m;(void)level;(void)fmt;}
 static u32 profile(void){return current_profile;}
+static int cc_stored;                       /* the stored picture mode is the stock Color Creator (no profile active) */
+static u32 picture_mode(void){return current_profile!=OMK_PROF_NONE?current_profile:cc_stored?OMK_PROF_CC:OMK_PROF_NONE;}
 static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
     (void)m;(void)end;(void)ctx;CHECK(screen==OMK_UI_PICTMODE);return ++generation;
 }
@@ -128,6 +135,11 @@ static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
         for(u32 i=0;i<n;i++){CHECK(c[i]>=990 && c[i]<=1029);cell_store[c[i]]=v[i];}
         mono_writes++;return 0;
     }
+    if(n==2){                               /* home = cc: only the look's WB shift, never a Colour Profile cell */
+        CHECK(cc_home && c[0]==1581 && c[1]==1594);
+        last_ab=v[0];wb_writes++;return 0;
+    }
+    CHECK(!cc_home);                        /* home = cc writes no Colour Profile cell */
     CHECK((n==17 || n==19) && c[0]>=928 && c[0]<=952 && (c[0]-928)%12==0);   /* 19: the look's WB shift too */
     if(n==19)CHECK(c[17]==1581 && c[18]==1594);
     last_sat=v[0];last_first=c[0];writes++;return 0;
@@ -136,7 +148,8 @@ static u32 selected=0xff;static int select_rc,selects,writes_at_select;
 static int select_mode(omk_mod *m,u32 p){
     (void)m;CHECK(visit && api->visit_now(m)==visit);
     if(select_rc)return select_rc;
-    selected=p;selects++;writes_at_select=writes;current_profile=p;return 0;
+    selected=p;selects++;writes_at_select=writes;
+    cc_stored=p==OMK_PROF_CC;current_profile=cc_stored?OMK_PROF_NONE:p;return 0;   /* Color Creator: stored, no profile */
 }
 static int press(u32 key,int steps){
     if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
@@ -721,9 +734,9 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode};
+        .pm_select=select_mode,.pm_mode=picture_mode,.cfg_str=config_text};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
-    load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
+    load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(stars_of(&library)==1);
     /* More on a built-in look: favourite and Duplicate only; MENU closes it and nothing else */
@@ -850,6 +863,7 @@ int main(void){
     mono_flow();
     list_flow();
     entry_flow();
+    cc_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");
