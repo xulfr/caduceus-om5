@@ -59,7 +59,7 @@ static void tools(void)
             CHECK(n > 0 && n <= WS_CTLS);
             for (int i = 0; i < n; i++) {
                 CHECK(c[i].label && c[i].label[0]);
-                if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR) {
+                if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR || c[i].kind == CK_KELVIN) {
                     CHECK(c[i].front >= 0 && c[i].front < WP_COUNT);
                     reached[c[i].front] = 1;
                 }
@@ -126,7 +126,8 @@ static void values(void)
             ws_step(&d, p, 100);
             ws_value(&d, &v);
             CHECK(ws_get(&v, p) == (is_colour(p) ? (ws_get(&base, p) + 24) % 12 : hi));
-            ws_step(&d, p, -100);
+            for (int k = 0; k < 3; k++)     /* a dial turn moves at most 24 steps: Kelvin has 55 */
+                ws_step(&d, p, -100);
             ws_value(&d, &v);
             CHECK(is_colour(p) || ws_get(&v, p) == lo);
         }

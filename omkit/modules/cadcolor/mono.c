@@ -107,7 +107,8 @@ static int mono_slot(const omk_api *api, omk_mod *m, int slot, struct mono_archi
 
     if (n <= 0)
         return n;
-    if (!rec_head_read(rec_buf, (u32)n, slot, &h) || h.kind != REC_MONO || h.count > MONO_COPIES || h.bank ||
+    if (!rec_head_read(rec_buf, (u32)n, slot, &h) || h.kind != REC_MONO || h.version != REC_VERSION_MIN ||
+        h.count > MONO_COPIES || h.bank ||
         (h.builtin_favs >> MONO_PRESETS))
         return -1;
     if (out) {

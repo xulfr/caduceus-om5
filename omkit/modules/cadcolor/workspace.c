@@ -251,9 +251,29 @@ static const char *ws_num(int v, char buf[16])
     return buf;
 }
 
+int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v)
+{
+    return c->kind == CK_OFF ? 0 : c->kind == CK_KELVIN ? v->x[RX_WB] == RXW_KELVIN : 1;
+}
+
 const char *ws_text(const struct recipe *v, int p, char buf[16])
 {
     int x = ws_get(v, p);
+    if (p == WP_WBMODE)
+        return rx_wb_names[x >= 0 && x < RXW_COUNT ? x : 0];
+    if (p == WP_KELVIN) {               /* "5400 K" */
+        int k = rx_kelvin(x), n = 0;
+        char t[8];
+        do t[n++] = (char)('0' + k % 10); while ((k /= 10) && n < 6);
+        for (int i = 0; i < n; i++)
+            buf[i] = t[n - 1 - i];
+        buf[n] = ' ';
+        buf[n + 1] = 'K';
+        buf[n + 2] = 0;
+        return buf;
+    }
+    if (is_strength(p) && !x)
+        return "Off";
     if (p >= WP_TINT && p < WP_BALANCE) {
         int b = (p - WP_TINT) / 2, s = ws_get(v, WP_TINT + 2 * b + 1);
         if (!s)
@@ -298,8 +318,14 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
         ws_cat(buf, &n, k > 1 ? " bands" : " band");
         return buf;
     case WT_WB:
+        if (v->x[RX_WB] == RXW_KELVIN)
+            ws_cat(buf, &n, ws_text(v, WP_KELVIN, t2));
+        else if (v->x[RX_WB])
+            ws_cat(buf, &n, rx_wb_names[v->x[RX_WB] % RXW_COUNT]);
         if (!v->look.wb_ab && !v->look.wb_gm)
-            return "Off";
+            return n ? buf : "Off";
+        if (n)
+            return buf;                     /* a mode: the shift is in the tool */
         ws_cat(buf, &n, "A");
         ws_cat(buf, &n, ws_num(v->look.wb_ab, t2));
         ws_cat(buf, &n, " G");
@@ -321,10 +347,13 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
             k |= v->v[EV_MIX + i];
         return k ? "On" : "Off";
     case WT_DETAIL:
+        k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0);
         if (!v->v[EV_SHARP])
-            return "Standard";
+            return k == 2 ? "Halation, glow" : v->x[RX_HALATION] ? "Halation" : k ? "Glow" : "Standard";
         ws_cat(buf, &n, "Sharp ");
         ws_cat(buf, &n, ws_num(v->v[EV_SHARP], t2));
+        if (k)
+            ws_cat(buf, &n, " +fx");
         return buf;
     }
     return buf;

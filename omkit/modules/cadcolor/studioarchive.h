@@ -2,16 +2,24 @@
 #define STUDIOARCHIVE_H
 #include "editui.h"
 #include "looks.h"
+#include "recipemix.h"
 #include "omk_api.h"
 /* The module's RAM ceiling for colour recipes (archive v2 has no count of its own): "Not saved: too many recipes" */
 #ifndef STUDIO_COPIES
 #define STUDIO_COPIES 100
 #endif
-struct studio_copy { look_t look; signed char values[EV_COUNT]; };
+/* A copy: the look and CADCOLOR's settings (the record's first COPY_BYTES, as version 2 wrote them), then recipe format
+ * v2's fields (recipemix.h x[]: the WB mode and Kelvin, halation, glow), all 0 in a copy saved before them */
+struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX_COUNT]; };
+#define COPY_BYTES (sizeof(look_t) + EV_COUNT)   /* 98 */
 /* A recipe saved from a blend (MIGRATION.md step 9, spec 10 decision 7): what it was made of, as values, so editing or
  * deleting A or B never changes it. base and b carry the names the workspace showed. adj: the workspace's adjustments
- * (enum ws_param, STUDIO_ADJ of them) */
-#define STUDIO_ADJ 58
+ * (enum ws_param, STUDIO_ADJ of them: the first STUDIO_ADJ_V1 in the blend's section, the format v2 ones with its
+ * fields) */
+#define STUDIO_ADJ 66
+#define STUDIO_ADJ_V1 58
+/* The longest colour record: the copy, a blend's section and the format v2 section with its four parts */
+#define STUDIO_RECORD_MAX (3 * COPY_BYTES + 4 + 1 + STUDIO_ADJ_V1 + 4 + 2 + 4 * RX_COUNT)
 struct studio_blend {
     struct studio_copy base, b;
     signed char adj[STUDIO_ADJ];
