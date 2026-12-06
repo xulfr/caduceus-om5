@@ -48,15 +48,18 @@ their links.
   - Card `caduceus-studio-redesign-10.zip` `bb3a2c35…b7a7` (steps 10–11): the owner's log has two restarts (one
     early with no input, one with Studio up). Redesign-11 (CADCOLOR `81809590…5ed9`, 87,256 bytes) makes the
     drawing buffers static (`studio_frame` stack 768 → 376 bytes) and fixes HOME's overlap; use its debug variant
-    (debug core `a799a646…8613`, log_level debug; ZIPs `0f592d06…699e`, debug `518382a3…dbba`) for the NMI record. Next: that log, Paste from…, live view.
-  - Owner, from the redesign-4 photo: (1) the camera's "Color · Vivid" hints over every page: patch 0018 hides
-    panel child 6 while Studio is up (byte 1 of block 0x115 must stay for the background; see the diagnosis's last
-    section); camera only, OM-Emu cannot composite then. (2) Too little room for the wheel: adjusting folds the tool
-    list away, and the picture is drawn at 340 px with its controls beside it (frames `ws-*-adjust`).
+    (debug core `a799a646…8613`, log_level debug; ZIPs `0f592d06…699e`, debug `518382a3…dbba`) for the NMI record.
+  - Debug log `44144d4e` (owner): both photo crashes followed Studio's own mode change from Natural (`pm_select`);
+    runs already on CP2 shot fine. **Owner, 2026-12-06: finish the roadmap first, then bug-hunt; no trial cards until
+    then.** Color Creator becomes Caduceus's mode ([research](research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md)):
+    core patch 0019 (API 35, `pm_select(OMK_PROF_CC)`, `pm_mode`) is in the queue, CADCOLOR does not use it yet.
+    Since then (host, frames; emulator 11 cases on b25): tone curve as a monotone cubic, library tabs on the rear
+    dial with larger rows and type, Paste <tool> from, see-through (OK while adjusting) with a live preview of the
+    draft's colour tables. Next: CADCOLOR on Color Creator (needs setting names from the camera), WB mode/Kelvin.
+  - Patch 0018 hides the camera's "Color · Vivid" hints (panel child 6) while Studio is up; camera only.
   - Rules kept: profile writes only on OK presses (`prof_write`, `pm_select`), never on OK_UP; nothing asked after
     Studio closes; ≤ 480 display records per frame (asserted in `test_studioflow.c`); compact shelf unchanged.
-  - `ws_keep`: 1 a draft kept by half-press or timeout, 2 applied but not saved (shown on the next visit). Save new and
-    apply moves the profile to the new copy only after the core task's apply (`collect_job` waits).
+  - `ws_keep`: 1 a draft kept by half-press or timeout, 2 applied but not saved.
 - **Built before (0014/0015, CADCOLOR 0.7):** SCP entry from any mode, `pm_select` (API 34), midtone tint, mono.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is

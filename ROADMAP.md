@@ -83,7 +83,7 @@ worked when it does nothing.
 | Mixing rules for effects: strengths blend by share, on/off from the larger share | planned |
 | Halation and glow on Colour Profiles: today they render only on the film look's stills; Colour Profiles (job key 11) need a core change and camera checks | research |
 | Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save) | host (flow test, frames) |
-| White balance in the recipe: a mode (Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K, the camera's steps, drawn orange → white → blue), with the A-B / G-M shift as fine-tune on top; recipe format field, applied through CADWB's per-profile WB. To check on the camera: writing the mode with the profile on OK, and a look without one under Auto | planned |
+| White balance in the recipe: a mode (Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K, the camera's steps, drawn orange → white → blue), with the A-B / G-M shift as fine-tune on top; recipe format field, applied through CADWB's per-profile WB. To check on the camera: writing the mode with the profile on OK, and a look without one under Auto Depends on the Color Creator move (CADWB keeps one WB per profile; under Color Creator it is the shared "other" record) and changes three formats (LOOKS.BIN, the recipe archive, LookLab) | planned, after Color Creator |
 | Mixing monochrome recipes (filter and toning are discrete) | parked |
 | Blending two named stock modes, such as Natural and Vivid (needs measured stock renderings) | parked |
 
