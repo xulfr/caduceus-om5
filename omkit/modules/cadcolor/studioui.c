@@ -459,7 +459,7 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
     for(int i=0;i<s->sheet_n;i++){
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
-        const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
+        const char *l=s->mono && r==SR_DUP?"Edit as new copy":s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
                       r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
                (r==SR_SLOTS?ROW_OPENS:0),l,r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:0);
@@ -503,39 +503,8 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
-    label(&d,150,32,13,260,T_MUTED,s->page==ST_LIBRARY?(s->mono?"Mono library":"Library"):
-          s->page==ST_MANAGE||s->page==ST_CONFIRM||s->renaming?"Actions":
-          s->page==ST_NAME?"Name":"Recipe editor");
-    struct shelf_look look;
-    int shown=v->cursor;
-    for(int i=0;i<=SHELF_NAME;i++)look.name[i]=names[shown][i];
-    look.colour=s->mono?0x8e8f88u:shelf_jacket(look.name);
-    int side=s->page==ST_MANAGE || s->page==ST_CONFIRM;
-    if(side){
-        st_can(&d,28,66,52,look.colour);
-        label(&d,72,104,21,240,T_CREAM,look.name);
-        if(s->starred)st_star(&d,40,148,8,T_GOLD);
-        label(&d,s->starred?56:28,154,13,260,T_MUTED,s->mono?(s->is_copy?"Your mono recipe":"Built-in, monochrome"):
-              s->is_copy?"Your recipe":"Built-in");
-        shelf_box(&d,330,60,1,370,0,T_LINE);
-    }
-    if(s->page==ST_MANAGE){
-        static const char *const choices[SC_COUNT]={"Add to favourites","Edit as new copy","Rename","Delete"};
-        for(int i=0;i<s->nchoices && i<SC_COUNT;i++){
-            int c=s->choices[i];
-            st_row(&d,352,64+38*i,340,(i==s->choice?ROW_SELECTED|ROW_FOCUS:0)|(c==SC_DELETE?ROW_ALERT:0),
-                   c==SC_STAR&&s->starred?"Remove from favourites":
-                   c>=0&&c<SC_COUNT?choices[c]:"",0);
-        }
-        label(&d,28,420,13,300,s->message?T_GOLD:T_MUTED,s->message?s->message:"Applied looks keep their settings");
-        HINTS({"OK","Select"},{K_UD,"Choose"});
-    }else if(s->page==ST_CONFIRM){
-        int y=st_sheet(&d,2,1,"Delete this saved copy?","A profile using it keeps its settings.");
-        st_row(&d,160,y,400,0,"Keep (MENU)",0);
-        st_row(&d,160,y+38,400,ROW_SELECTED|ROW_FOCUS|ROW_ALERT,"Delete",0);
-        if(s->message)label(&d,28,420,13,300,T_GOLD,s->message);
-        HINTS({"OK","Delete"},{"MENU","Keep"});
-    }else if(s->page==ST_EDITOR && s->mono && s->mono_draft){
+    label(&d,150,32,13,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":"Recipe editor");
+    if(s->page==ST_EDITOR && s->mono && s->mono_draft){
         for(int i=0;i<MC_COUNT;i++){
             char number[8];
             st_row(&d,28,54+36*i,330,i==s->mono_row?ROW_SELECTED|ROW_FOCUS:0,mono_label(i),

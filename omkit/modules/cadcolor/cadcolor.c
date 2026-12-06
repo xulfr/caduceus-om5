@@ -652,8 +652,7 @@ static int mono_draw(void)
     summary[n] = 0;
     for (u32 i = 0; i < sizeof(ms); i++)
         ((u8 *)&ms)[i] = 0;
-    ms.page = mono.page == MP_LIBRARY ? ST_LIBRARY : mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME :
-              mono.page == MP_MANAGE ? ST_MANAGE : ST_CONFIRM;
+    ms.page = mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME : ST_LIBRARY;
     ms.mono = 1;
     ms.mono_row = mono.row;
     ms.mono_draft = &mono.draft;
@@ -662,13 +661,17 @@ static int mono_draw(void)
     ms.draft_name = mono.name;
     ms.letter = mono.letter;
     ms.renaming = mono.renaming;
-    ms.choice = mono.choice;
-    {                                       /* mono.c's Manage rows, as the colour actions */
-        static const int as[] = {SC_STAR, SC_COPY, SC_RENAME, SC_DELETE};
-        int rows[4];
-        ms.nchoices = mono_manage_rows(&mono, rows);
-        for (int i = 0; i < ms.nchoices; i++)
-            ms.choices[i] = as[rows[i]];
+    if(mono.page==MP_MANAGE){
+        static const int action[MM_COUNT]={SR_FAV,SR_DUP,SR_RENAME,SR_DELETE,SR_SLOTS};
+        int rows[MM_COUNT];
+        ms.sheet=SH_MORE;ms.sheet_title=mono_names[mono.cursor];
+        ms.sheet_n=mono_manage_rows(&mono,rows);ms.sheet_row=mono.choice;
+        for(int i=0;i<ms.sheet_n;i++)ms.sheet_rows[i]=action[rows[i]];
+        if((mono_lib.stars>>mono.cursor)&1)ms.sheet_rows[0]=SR_UNFAV;
+    }else if(mono.page==MP_CONFIRM){
+        ms.sheet=SH_DELETE;ms.sheet_title="Delete this saved copy?";
+        ms.sheet_body=mono.message?mono.message:"A profile using it keeps its settings.";
+        ms.sheet_n=2;ms.sheet_row=mono.choice;ms.sheet_rows[0]=SR_KEEP;ms.sheet_rows[1]=SR_DELETE;
     }
     ms.editing = -1;
     ms.is_copy = mono.cursor >= MONO_PRESETS;
@@ -688,7 +691,8 @@ static int mono_draw(void)
     }
     ms.lib_scroll = &mono_scroll;
     ms.mono_sel = l;
-    n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, &ms, 0);
+    if(style.page==ST_SLOTS)slots_fill();
+    n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, style.page==ST_SLOTS?&style:&ms, 0);
     int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "mono: frame not shown (%u bytes), code %d", n, rc);
@@ -831,6 +835,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
 
 static void sheet_open(int kind);
 static int sheet_key(omk_ev_pm_key *d);
+static int studio_edit_key(omk_ev_pm_key *d);
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static int mono_keys(omk_ev_pm_key *d)
 {
@@ -840,6 +845,7 @@ static int mono_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
+    if(style.page==ST_SLOTS){d->leave=0;return studio_edit_key(d);}
     if(style.sheet==SH_HOME){d->leave=0;return sheet_key(d);}
     if (mono_job == 1) {                    /* the card write is under way: only MENU leaves */
         if (d->key == OMK_KEY_OTHER)
@@ -902,6 +908,8 @@ static int mono_keys(omk_ev_pm_key *d)
         }else if(mono_apply(d,no_dest?style.home[1]:mono.slot))return 1;
         break;
     }
+    case MA_SLOTS:
+        slots_open();mono_draw();break;
     case MA_SAVE:
         if (!mono_writable)
             mono.message = "Library read only";
@@ -1423,7 +1431,7 @@ static void slots_fill(void)
 static void slots_open(void)
 {
     style.page=ST_SLOTS;style.message=0;
-    style.slot_row=style.home[0]>=0?style.home[0]:1;
+    style.slot_row=mono_visit*PROFILES+(style.home[mono_visit]>=0?style.home[mono_visit]:1);
 }
 /* The home Colour Profile k chosen as the camera's picture mode (core API 34, as the strip's OK) and the library's
  * recipe (draft: the workspace's, saved too) applied to it, both in this press; then back to shooting. 1 - applied (the
@@ -1492,7 +1500,8 @@ static int studio_edit_key(omk_ev_pm_key *d)
             draft_name[style.letter]=letters[(j+n+delta)%n];
         }else return 0;
     }else return 0;
-    shelf_draw();return 1;
+    if(mono_visit)mono_draw();else shelf_draw();
+    return 1;
 }
 
 /* Right on a recipe: edit it, in place for a saved copy on a writable card, else as a new copy */

@@ -299,6 +299,7 @@ static void mono_flow(void){
     for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
     int before=mono_writes;
+    CHECK(mono.choice==0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_lib.stars && !mono_applied[1]);
     CHECK(!strcmp(mono_gone[1],"Mono 01") && mono_writes==before && cell_store[1000]==3);
@@ -593,6 +594,10 @@ static void entry_flow(void){
     /* A Monochrome Profile: its own library; Apply goes to shooting */
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_INFO,0);press(OMK_KEY_UP,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.page==ST_SLOTS && style.slot_row==5 && style.slot_in_use==4);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && mono_visit && mono.page==MP_LIBRARY);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && !visit && !mono_visit);
     press(OMK_KEY_OK_UP,0);
     /* Pick a mono recipe from CP2. Cancel and a refused selection both leave the camera alone. */

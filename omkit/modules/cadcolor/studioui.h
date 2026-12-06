@@ -9,10 +9,7 @@
 #include "workspace.h"
 /* ST_SLOTS: Profile slots (spec 5.5): what each profile holds, and which is home for its kind */
 /* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
-enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_MANAGE, ST_CONFIRM, ST_SLOTS, ST_WORKSPACE };
-/* The actions page (INFO on a library entry): the ones offered for the entry, in this order. SC_COPY is mono's edit as
- * a new copy (mono.c's Manage) */
-enum studio_choice { SC_STAR, SC_COPY, SC_RENAME, SC_DELETE, SC_COUNT };
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* Sheets drawn over the library or the workspace (spec 5.3), and their rows */
 /* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1) */
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME };
@@ -23,8 +20,6 @@ struct studio_style {
     enum studio_page page;
     int starred, letter;
     int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
-    int choice;        /* ST_MANAGE: the row under the cursor, of choices[0..nchoices-1] (enum studio_choice) */
-    int choices[SC_COUNT], nchoices;
     int editing;       /* the saved copy (0-based) the workspace's OK replaces; -1 a new copy (OK names it) */
     int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
     int applied_gone;  /* the applied look was deleted; its settings stay in force */

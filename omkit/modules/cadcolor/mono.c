@@ -210,7 +210,7 @@ int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, in
     return 1;
 }
 
-int mono_manage_rows(const struct mono_ui *ui, int rows[4])
+int mono_manage_rows(const struct mono_ui *ui, int rows[MM_COUNT])
 {
     int n = 0;
     rows[n++] = MM_STAR;
@@ -219,6 +219,7 @@ int mono_manage_rows(const struct mono_ui *ui, int rows[4])
         rows[n++] = MM_RENAME;
         rows[n++] = MM_DELETE;
     }
+    rows[n++] = MM_SLOTS;
     return n;
 }
 
@@ -289,12 +290,16 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         }
         return MA_DRAW;
     case MP_MANAGE:
-        if (key == OMK_KEY_MENU) {
+        if (key == OMK_KEY_MENU || key == OMK_KEY_LEFT) {
             ui->page = MP_LIBRARY;
             ui->message = 0;
         } else if (key == OMK_KEY_OK) {
-            int rows[4], n = mono_manage_rows(ui, rows), c = rows[ui->choice >= 0 && ui->choice < n ? ui->choice : 0];
+            int rows[MM_COUNT], n = mono_manage_rows(ui, rows), c = rows[ui->choice >= 0 && ui->choice < n ? ui->choice : 0];
             ui->message = 0;
+            if (c == MM_SLOTS) {
+                ui->page = MP_LIBRARY;
+                return MA_SLOTS;
+            }
             if (c == MM_STAR) {
                 ui->page = MP_LIBRARY;
                 ui->op = MO_STAR;
@@ -303,6 +308,7 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             } else if (c == MM_COPY) {
                 mono_edit(ui, a, writable, ui->cursor);
             } else if (c == MM_DELETE) {
+                ui->choice = 0;
                 ui->page = MP_CONFIRM;
             } else {
                 const char *name = mono_at(a, ui->cursor)->name;
@@ -318,20 +324,22 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 ui->page = MP_NAME;
             }
         } else if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || mono_dial(key)) {
-            int rows[4], n = mono_manage_rows(ui, rows);
+            int rows[MM_COUNT], n = mono_manage_rows(ui, rows);
             int d = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : (int)(steps % n);
             ui->choice = ((ui->choice + d) % n + n) % n;
             ui->message = 0;
         }
         return MA_DRAW;
     default:                                /* MP_CONFIRM */
-        if (key == OMK_KEY_MENU) {
-            ui->page = MP_MANAGE;
+        if (key == OMK_KEY_MENU || key == OMK_KEY_LEFT || (key == OMK_KEY_OK && !ui->choice)) {
+            ui->page = MP_LIBRARY;
             ui->message = 0;
         } else if (key == OMK_KEY_OK) {
             ui->op = MO_DELETE;
             ui->op_index = ui->cursor;
             return MA_SAVE;
+        } else if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || (mono_dial(key) && steps % 2)) {
+            ui->choice = !ui->choice;
         }
         return MA_DRAW;
     }
