@@ -1217,7 +1217,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         swatches(d,bx,PY+182,bw,36,&v,0);
     }else if(t==WT_DETAIL){
         st_chip(d,PX,PY,PW,PH,0);st_detail_pic(d,&v,f,PX+10,PY+10,PW-20,PH-44);
-        display_type(d,PX+PW/2,PY+PH-12,14,PW,1,rgba(T_MUTED),"SKETCH, NOT THE PHOTO");
+        display_type(d,PX+PW/2,PY+PH-12,14,PW,1,rgba(T_MUTED),"SHOWS ON PICTURES ONLY");
     }
     /* along the bottom: the controls, three or four at a time about the adjusted one */
     {

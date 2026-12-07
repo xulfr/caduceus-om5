@@ -1,0 +1,39 @@
+From 7e33ee19cd1d2390909994cff6c789d874dfeda8 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 19:04:13 +0000
+Subject: [PATCH] fix(log): The effects in force at each still, for the debug
+ log
+
+Round 6 on the camera: a recipe's glow, halation, grain and vignette on
+Color Creator reached no still, and the shot line could not say why.
+The debug log now gives, for each still, the stored picture mode, whether
+it is Color Creator, the look, the effects' owner and the effects
+prof_fx_now returns.
+---
+ src/core/prof.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 3c4aa84..b81bb9d 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -456,6 +456,16 @@ void prof_service(u32 now)
+         log_printf(OMK_LOG_DEBUG, "profiles: shot %u, active %x, applied %u, skipped: mode %u, movie/scene %u, art bracketing %u, "
+                    "block %u, allocator %u (mode %u)", s.takes, drv_prof_get(), s.applied, s.skip_mode, s.skip_cam, s.skip_bkt,
+                    s.skip_block, s.skip_alloc, s.alloc_mode);
++        {                                   /* round 6: a recipe's effects on Color Creator reached no still - why */
++            omk_prof_fx f;
++            int any = prof_fx_now(&f);
++
++            log_printf(OMK_LOG_DEBUG, "profiles: shot %u effects: stored mode %u (Color Creator %d), look %d, owner %s, "
++                       "in force %d: glow %u, halation %u, grain %u, clarity %d, shading %d", s.takes,
++                       drv_prof_stored_mode(), drv_pm_is_cc(), drv_look_active(), fx_owner ? fx_owner->name : "none",
++                       any, f.optics[OMK_OPTICS_BLOOM], f.optics[OMK_OPTICS_HALATION], f.grain, (int)f.clarity,
++                       (int)f.shading);
++        }
+     }
+ #endif
+     if (s.ui_seq != seen_seq) {             /* the user picked a profile or left it: tell the owner, here in the core task */
+-- 
+2.43.0
+
