@@ -127,7 +127,7 @@ static int st_sheet(struct display_list *d,int rows,int alert,const char *title,
     if(body)label(d,x+22,y+62,13,w-44,T_MUTED,body);
     return y+52+(body?28:0);
 }
-/* Key hints: at most three, on one line at baseline 458, in the order OK, D-pad, INFO. A key is text, or one of the
+/* Key hints: at most four (three on the pages; the see-through's four), on one line at baseline 458, in the order OK, D-pad, INFO. A key is text, or one of the
  * D-pad signs; the first action (what OK does) is gold */
 #define K_UD "\x01"
 #define K_LR "\x02"
@@ -137,7 +137,7 @@ struct st_hint { const char *key, *action; };
 static void st_hints(struct display_list *d,const struct st_hint *h,int n)
 {
     int x=28;
-    if(n>3)n=3;
+    if(n>4)n=4;
     for(int i=0;i<n;i++){
         const char *k=h[i].key;int w;
         if(k[0]>=1&&k[0]<=4&&!k[1]){
@@ -1033,11 +1033,11 @@ static void st_colour_wheel(struct display_list *d,const struct recipe *v,int se
     for(int k=0;k<12;k++){
         int on=k==sector,Ro=on?R:R-8,r=R*40/100,a=90-30*k;
         unsigned col=sector_rgb(v,k,0,0,0);
-        for(int h=0;h<2;h++){                   /* two pieces of 15 degrees */
-            int a0=a+15-15*h,a1=a0-15;
-            int p[]={wheel_x(cx,Ro,a0,1000),wheel_y(cy,Ro,a0,1000),wheel_x(cx,Ro,a1,1000),wheel_y(cy,Ro,a1,1000),
-                     wheel_x(cx,r,a1,1000),wheel_y(cy,r,a1,1000),wheel_x(cx,r,a0,1000),wheel_y(cy,r,a0,1000)};
-            sign(d,p,4,col);
+        {   /* one shape: three points out, three in (no seam down the middle) */
+            int p[]={wheel_x(cx,Ro,a+15,1000),wheel_y(cy,Ro,a+15,1000),wheel_x(cx,Ro,a,1000),wheel_y(cy,Ro,a,1000),
+                     wheel_x(cx,Ro,a-15,1000),wheel_y(cy,Ro,a-15,1000),wheel_x(cx,r,a-15,1000),wheel_y(cy,r,a-15,1000),
+                     wheel_x(cx,r,a,1000),wheel_y(cy,r,a,1000),wheel_x(cx,r,a+15,1000),wheel_y(cy,r,a+15,1000)};
+            sign(d,p,6,col);
         }
         if(v->v[EV_HUE+k]||v->look.sat[k]||v->v[EV_LIGHT+k])
             st_dot(d,wheel_x(cx,Ro-9,a,1000),wheel_y(cy,Ro-9,a,1000),3,T_INK);
@@ -1073,7 +1073,7 @@ static void st_wb_grid(struct display_list *d,const struct recipe *v,const struc
 static int st_hints_w(const struct st_hint *h,int n)
 {
     int w=0;
-    if(n>3)n=3;
+    if(n>4)n=4;
     for(int i=0;i<n;i++){
         const char *k=h[i].key;int aw=display_advance(16,h[i].action);
         w+=(k[0]>=1&&k[0]<=4&&!k[1]?(k[0]<=2?40:26):display_advance(12,k)+14)+9+(aw>200?200:aw)+24;
@@ -1118,34 +1118,40 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
             label_right(d,690,44,16,ww,live?T_CREAM:T_GOLD,w);
         }
     }
-    /* bottom left: the tool's picture */
-    const int PX=16,PY=292,PW=144,PH=136;
-    int pic=1;
-    if(t==WT_COLOUR){st_chip(d,PX,PY,PW,PH,0);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,60);}
+    /* middle right: the tool's picture, large (owner, 2026-12-07: "this is all about the editing", as the OM-3's
+       Caduceus wheel) */
+    const int PW=232,PH=232,PX=704-PW,PY=72;
+    if(t==WT_COLOUR){st_chip(d,PX,PY,PW,PH,0);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,100);}
     else if(t==WT_SPLIT){
         int b=f>=WP_TINT&&f<WP_BALANCE?(f-WP_TINT)/2:1;
-        st_chip(d,PX,PY,PW,PH,0);st_grade_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2,58);
-    }else if(t==WT_WB){st_chip(d,PX,PY,PW,PH,0);st_wb_grid(d,&v,&st,PX+(PW-120)/2,PY+(PH-120)/2,8);}
+        static const char *const bands[3]={"SHADOWS","MIDTONES","HIGHLIGHTS"};
+        st_chip(d,PX,PY,PW,PH,0);st_grade_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2-8,92);
+        display_type(d,PX+PW/2,PY+PH-8,14,PW,1,rgba(T_MUTED),bands[b]);
+    }else if(t==WT_WB){st_chip(d,PX,PY,PW,PH,0);st_wb_grid(d,&v,&st,PX+(PW-210)/2,PY+(PH-210)/2,14);}
     else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
         int t0[6]={st.v[EV_BLACKS],st.look.shadows,st.look.midtones,st.look.highlights,st.v[EV_WHITES],st.look.contrast};
         int pt=f==WP_BLACKS?0:f==WP_SHADOWS?1:f==WP_MIDTONES?2:f==WP_HIGHLIGHTS?3:f==WP_WHITES?4:f==WP_CONTRAST?5:-1;
         st_chip(d,PX,PY,PW,PH,0);
-        curve_box(d,PX+4,PY+4,PW-8,PH-8,tv,pt,t0);points_box(d,PX+4,PY+4,PW-8,PH-8,&v.curve,-1);
-    }else if(t==WT_MIX){st_chip(d,PX,PY,PW,PH,0);ws_mix_pic(d,&v,PX+14,PY+14,PW-22,PH-28);}
-    else pic=0;
-    /* along the bottom: the controls, three (four without a picture) at a time about the adjusted one */
+        curve_box(d,PX+6,PY+6,PW-12,PH-12,tv,pt,t0);points_box(d,PX+6,PY+6,PW-12,PH-12,&v.curve,-1);
+    }else if(t==WT_MIX){
+        st_chip(d,PX,PY,PW,PH,0);ws_mix_pic(d,&v,PX+16,PY+16,PW-26,PH-56);
+        display_type(d,PX+PW/2,PY+PH-14,14,PW,1,rgba(T_MUTED),"BEFORE ABOVE, AFTER BELOW");
+    }
+    /* along the bottom: the controls, three or four at a time about the adjusted one */
     {
-        int x0=pic?PX+PW+12:PX,k=pic?3:4,gap=12,cw=(704-x0-gap*(k-1))/k,first=sel-1;
+        int k=n<=3?n:4,gap=12,cw=(704-16-gap*(k-1))/(k?k:1),first=sel-1;
         if(first>n-k)first=n-k;
         if(first<0)first=0;
         for(int i=first;i<n&&i<first+k;i++)
-            st_ctl_chip(d,x0+(i-first)*(cw+gap),PY+PH-88,cw,88,&c[i],&v,&st,s,i==sel);
+            st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
     }
-    {
-        const struct st_hint h[]={{"OK","Panel"},{K_UD,t==WT_COLOUR?"Colour":"Control"},{"DIAL","Adjust"}};
-        st_chip(d,16,434,st_hints_w(h,3)+24,34,0);
-        st_hints(d,h,3);
+    {   /* the keys; Right hides everything (the dials still adjust), any other key shows it again */
+        const struct st_hint h[]={{"OK","Panel"},{K_UD,t==WT_COLOUR?"Colour":"Control"},{"DIAL","Adjust"},
+                                  {K_RIGHT,"Hide"}};
+        int m=c[sel].kind==CK_POINTS?3:4;
+        st_chip(d,16,434,st_hints_w(h,m)+24,34,0);
+        st_hints(d,h,m);
     }
 }
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
@@ -1156,7 +1162,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
-        draw_see_through(&d,s);
+        if(!s->ui_hidden)draw_see_through(&d,s);     /* hidden: nothing over the picture */
         return display_finish(&d);
     }
     shelf_box(&d,0,0,720,480,0,T_BG);

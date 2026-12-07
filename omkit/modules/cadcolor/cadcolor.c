@@ -2078,6 +2078,7 @@ static void preview_follow(void)
         style.see_through=0;
         if(preview_k>=0){preview_k=-1;dirty=1;}
     }
+    if(!style.see_through)style.ui_hidden=0;
 }
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
 static int workspace_key(omk_ev_pm_key *d)
@@ -2110,7 +2111,11 @@ static int workspace_key(omk_ev_pm_key *d)
     }else{
         /* White balance: Mode, Kelvin, Fine tune (both shifts at once: the front dial amber - blue, the rear green -
            magenta) as rows */
-        if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, INFO adds */
+        /* Hide UI (owner, 2026-12-07): in see-through, Right takes everything off the picture; the dials still adjust;
+           any other key only brings it back */
+        if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)style.ui_hidden=0;
+        else if(style.see_through && key==OMK_KEY_RIGHT && c[*sel].kind!=CK_POINTS)style.ui_hidden=1;
+        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, INFO adds */
             struct rx_curve pc;
             ws_points(&wsd,&pc);
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)

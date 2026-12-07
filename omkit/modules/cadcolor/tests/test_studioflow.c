@@ -476,6 +476,12 @@ static void actions_flow(void){
     snapshot("ws-see-through");
     {prof_t was=preview;press(OMK_KEY_DIAL_FRONT,-1);CHECK(memcmp(&was,&preview,sizeof(was)));   /* the preview follows */
      press(OMK_KEY_DIAL_FRONT,1);CHECK(!memcmp(&was,&preview,sizeof(was)));}
+    /* Hide UI: Right takes it all off, the dials still adjust (the preview follows), any other key only shows it */
+    {press(OMK_KEY_RIGHT,0);CHECK(style.ui_hidden && style.see_through);snapshot("st-hidden");
+     struct recipe h0,h1;prof_t was=preview;ws_value(&wsd,&h0);press(OMK_KEY_DIAL_FRONT,-1);ws_value(&wsd,&h1);
+     CHECK(style.ui_hidden && memcmp(&h0,&h1,sizeof(h0)) && memcmp(&was,&preview,sizeof(was)));
+     press(OMK_KEY_DIAL_FRONT,1);int sec=style.ws_sector;press(OMK_KEY_DOWN,0);
+     CHECK(!style.ui_hidden && style.see_through && style.ws_sector==sec);}
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
     press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);

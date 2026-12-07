@@ -67,6 +67,7 @@ struct studio_style {
     const char *paste_label, *paste_from;
     int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
+    int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
 };
 /* The palette by name (OMKIT.INI [CADCOLOR] palette): navy, slate, graphite, warm; its index, -1 unknown (the default) */
 #define STUDIO_PALETTES 4
