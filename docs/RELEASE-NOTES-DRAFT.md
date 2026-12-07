@@ -6,14 +6,14 @@ name, version and package hashes are left for that step.
 
 Evidence labels: **camera** (owner's report on an OM-5 Mark II, E148 firmware 1.1), **emu** (OM-Emu), **host** (host
 tests), **static** (firmware analysis). An emulator result is never a camera result. State as of ROADMAP.md,
-2026-12-06.
+2026-12-07.
 
 ## What it is
 
 Caduceus for the OM-5 Mark II (E148, firmware **1.1** only) as modules on [OMKit](https://github.com/necrostaz/omkit):
 OMKit's small loader patch is flashed once with OMKit's own update file; everything else (OMKit's core with Caduceus's
-patch queue, and the modules) is on the SD card under `OMKIT/`. The camera stores only stock values: a Caduceus
-profile is applied from memory and the stored picture mode stays Natural. Take the card out, delete `OMKIT/CORE.BIN`
+patch queue, and the modules) is on the SD card under `OMKIT/`. The camera stores only stock values: Studio's
+recipes go to the stock Color Creator (the default home) and are applied from memory over it. Take the card out, delete `OMKIT/CORE.BIN`
 or hold OK at power-on and the camera behaves as stock.
 
 Not for the original OM-5 (E144) or other firmware versions. This replaces the legacy flashed builds (v0.1, v0.2
@@ -25,31 +25,31 @@ alphas, v0.3.0-devN) and the never-released card-only loader (v0.4.0-devN).
 |---|---|---|
 | Colour Profile 1–3, Monochrome Profile 1–3 | CREATPRF (OMKit, unchanged) | camera, 2026-12-05 |
 | Picture Mode screen open 30 s | CADPMTO, patch 0001 | camera, 2026-12-05 |
-| Looks from `LOOKS.BIN` | CADCOLOR | camera, 2026-12-05 |
-| Twelve-colour Hue and Lightness | CADCOLOR, patches 0002, 0003 | camera: tables on, no fault; colour accuracy on JPEGs **not judged** |
-| White balance per profile | CADWB, patch 0006 | camera, 2026-12-05. WB mode names not mapped (camera numbers) |
-| Studio, full screen from SCP → Picture Mode (opens, keys, MENU back) | CADCOLOR 0.7, patches 0010–0015 | camera, 2026-12-06 |
-| Studio library actions (edit in place / as copy, mix, new, capture, rename, delete), Apply to, the midtone tint, monochrome recipes | CADCOLOR | host, emu; **not judged on the camera** |
-| Studio redesign (library list, workspace, one-OK Save and apply, sheets, mono workspace, tabs Yours / Looks / Camera) | CADCOLOR | steps 6–8 camera (owner); later steps host, emu |
-| Recipe archive (`STUDY2A/B.DAT`, `MONO2A/B.DAT`, 100 per kind, favourites, blends kept as blends) | CADCOLOR | host, emu; camera pending |
-| See-through while adjusting, with the colour tables previewed | CADCOLOR | host; camera pending |
-| Split toning (tints), Black and White points | CADCOLOR | built; camera pending |
+| White balance per profile | CADWB, patch 0006 | camera, 2026-12-05 |
+| Studio, full screen from SCP → Picture Mode | CADCOLOR, patches 0010–0018, 0024 | camera (opens, keys, MENU back); redesign steps 6–8 camera; no crashes on the round-2 card (2026-12-07) |
+| Studio home: Recipes (yours, then built-in) and Camera (the camera's own modes); the recipe in use focused and marked | CADCOLOR | host, emu |
+| Recipe workspace: Base (mix two recipes), Colour (12 hues: hue, saturation, lightness), Split tone, White balance (mode, Kelvin, A-B / G-M), Tone curve (camera tone and freeform points), Channel mix, Detail (sharpness, vignette, clarity, grain, glow, halation); see-through on every tool; Paste from another recipe | CADCOLOR, patches 0022, 0023, 0025 | host, emu; camera pending |
+| Color Creator as Caduceus's working mode: recipes apply to it from any mode; CP1–3 stay the camera's | patches 0019, 0031 | host, emu (selection); camera pending |
+| The recipe's name on the control panel and the Picture Mode caption | patch 0030 | emu; camera pending |
+| Straight back to shooting after choosing (the screen's controls hidden while it closes) | patch 0029 | emu; camera pending |
+| Recipe archive (100 per kind, favourites, blends kept as blends), each profile's recipe kept over power-off | CADCOLOR | host, emu; camera pending |
+| Monochrome recipes (filter, toning, grain, tone, mix) | CADCOLOR | host, emu; steps 6–8 camera |
+| C1–C4 custom-mode recall of recipes | patch 0027 | host; camera pending |
+| Glow, halation, clarity on stills (`[optics] layer = on`) | patches 0023, 0025 | host; camera pending |
 | Sharpness −5..+2 (below −2 stills only) | patch 0009 | built; camera pending |
-| Live ND16 shoots as ND32 / ND64 (the camera still shows ND16) | CADND, patch 0011 | built; camera pending |
-| Studio's drawing hides the camera's dial hints | patch 0018 | host, emu; camera pending |
-| Color Creator as Caduceus's working mode | patch 0019 (core API) | host only; the rest of the move not built |
+| Live ND16 shoots as ND32 / ND64, with its mark on the shooting screen | CADND, patches 0011, 0021 | built; camera pending |
 
 ## Known problems (must be closed or accepted before an alpha)
 
-- Fixed, camera re-test pending: the 30 s screen timeout over Studio led to a restart (patch 0016); a Colour Profile
-  change just after leaving Studio restarted the camera (patch 0017).
-- Open (camera): a photo just after Studio changed the picture mode crashed (runs `E0CB4C6A`, `0A9356F4`); restarts a
-  few seconds after `ready` with no input, and after a control-panel entry (redesign-9/10 logs); a restart on SCP →
-  Picture Mode straight after power-on (run `90C4AC9F`).
-- Open: `isp: override refused: -2` when stepping CP3 → CP2 → CP1 quickly (CP2's look not put back).
-- Not yet available: ND32 / 64 marks on the shooting screen, Shading on Colour Profiles, custom-mode (C1–C4) recall of
-  Caduceus profiles, Clarity, colour grain.
-- Start-up: card code starts after `FastEndCb` (about 1.2 s); start-up time to a JPEG with the profile applied has not
+- Fixed, camera re-test pending: photo restarts on the round-1 card (half-installed grain hooks, patch 0028); the
+  screen timeout over Studio (0016); a Colour Profile change just after Studio (0017).
+- Open (camera): a restart on SCP → Picture Mode straight after power-on (run `90C4AC9F`); restarts a few seconds after
+  `ready` in the redesign-9/10 logs (not seen on the round-2 card).
+- Colour accuracy of the hue, saturation and tone steps on JPEGs not judged on the camera; whether Color Creator's
+  renderer takes the 12 saturations (patch 0031) is for the camera.
+- `[CADCOLOR] settle_ms = 1500` is still on the trial cards: a bug-hunt hold, to be removed or kept once the photo
+  restarts are closed.
+- Start-up: card code starts after `FastEndCb` (about 1.2 s); start-up time to a JPEG with the recipe applied has not
   been measured.
 
 ## Coming from a legacy build
@@ -71,7 +71,7 @@ a camera yet.
 
 ## Before publishing (checklist for the owner)
 
-1. A camera report for the exact card package: patches 0016 and 0017 re-tested, the open crashes closed or accepted.
+1. A camera report for the exact card package: the fixes above re-tested, the open crashes closed or accepted.
 2. `python3 scripts/check.py full` and `check.py omkit` on the release commit; `omkit/build.py --check` reproduces
    `omkit/expected.json`.
 3. `tools/return_to_stock.py` on the release ZIP passes (no firmware image).
