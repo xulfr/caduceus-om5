@@ -14,7 +14,7 @@
 
 > [!CAUTION]
 > ### v0.2.0-alpha1 is the current experimental build
-> Released 20 November 2026. The owner reports that it “works perfectly” on an OM-5 Mark II running stock firmware 1.1.
+> Released 20 November 2026.
 > New: Black and White on the tone curve page, split toning (Shadow, Midtone and Highlight Tint) on the colour wheel,
 > and live view that follows tone and tint changes without a half-press. [Release notes and checksum](releases/v0.2.0-alpha1/README.md).
 > Five earlier development builds failed on that camera (4–15 November 2026). Each time, OM's own firmware was put
