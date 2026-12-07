@@ -97,3 +97,18 @@ says "Copy and edit" before the press and "Copy of …" after it, which gives th
 
 Ship step A on the next trial card and ask the owner whether the three tabs still read as confused. If they do, step B
 is about half a day's work and needs no core change.
+
+## One key model (owner, 2026-12-07: consistency between screens)
+
+Studio is a ladder of steps: camera, library, tools, a tool's panel, see-through, hidden.
+
+| Key | Everywhere |
+|---|---|
+| MENU | Back one step (hidden → see-through → panel → tools → library → leaves Studio). Sheets, Slots and the name page: close or back. |
+| Left | The same as MENU wherever nothing lies further left: tools, panel, the first control in see-through, Points mode, sheets, Slots. It moves the letter on the name page. In the library it does nothing, so Studio is never left by accident. |
+| Right | In, or the next control: library → tools → see-through; next control in see-through; Points on the curve row. |
+| OK | The screen's main action: Apply (library), Save (tools; a mono control too, as it has no picture view), choose (sheets). Inside a colour tool, a step toward the picture: panel → see-through → hidden. |
+| INFO | More (library, tools). Inside a tool, reset the control; in Points mode, add or remove a point. |
+| Up / Down, dials | The row or the colour; the dials adjust. While hidden, the dials still adjust and any other key shows the controls again. |
+
+Each screen's hints name MENU for back.

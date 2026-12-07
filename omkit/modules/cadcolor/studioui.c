@@ -870,11 +870,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{"OK","See through"},{K_UD,"Colour"},{K_LEFT,"Tools"});
-    else if(off)HINTS2(d,{"OK","See through"},{K_LEFT,"Tools"});
-    else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"INFO","Add / remove"},{K_LEFT,"Done"});
-    else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{K_LEFT,"Tools"},{"INFO","Reset"});
-    else HINTS2(d,{"OK","See through"},{K_LEFT,"Tools"},{"INFO","Reset"});
+    else if(t==WT_COLOUR)HINTS2(d,{"OK","See through"},{K_UD,"Colour"},{"MENU","Tools"});
+    else if(off)HINTS2(d,{"OK","See through"},{"MENU","Tools"});
+    else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"INFO","Add / remove"},{"MENU","Done"});
+    else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{"MENU","Tools"},{"INFO","Reset"});
+    else HINTS2(d,{"OK","See through"},{"MENU","Tools"},{"INFO","Reset"});
 }
 
 /* The open sheet over the page (spec 5.3) */
@@ -1227,7 +1227,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
         if(s->sheet)draw_sheet(&d,s);
-        else if(ui->focus)HINTS({K_LEFT,"Tools"},{K_UD,"Control"},{"DIAL","Adjust"});
+        else if(ui->focus)HINTS({"OK",ui->dirty?"Save":"Apply"},{K_UD,"Control"},{"DIAL","Adjust"},{"MENU","Tools"});
         else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
         label(&d,54,120,10,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
@@ -1238,7 +1238,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
             display_type(&d,x+22,188,24,38,1,rgba(T_CREAM),ch);
         }
         label(&d,54,260,15,600,s->message?T_GOLD:T_MUTED,s->message?s->message:"Turn a dial to choose a character");
-        HINTS({"OK",s->renaming?"Rename":"Save copy"},{K_LR,"Position"});
+        HINTS({"OK",s->renaming?"Rename":"Save copy"},{K_LR,"Position"},{"MENU","Back"});
     }
     return display_finish(&d);
 }

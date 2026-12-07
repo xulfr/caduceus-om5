@@ -377,9 +377,8 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             else ui->tool=(tool+MT_COUNT+step)%MT_COUNT;
         }else if(key==OMK_KEY_RIGHT){
             ui->focus=1;
-        }else if(key==OMK_KEY_OK){
-            if(ui->focus)ui->focus=0;
-            else return MA_COMMIT;
+        }else if(key==OMK_KEY_OK){         /* OK saves from the tools and from a control alike (no picture view) */
+            return MA_COMMIT;
         }else if(key==OMK_KEY_INFO && !ui->focus){
             return MA_MORE;
         }else if(mono_dial(key) && steps){

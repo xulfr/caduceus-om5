@@ -485,11 +485,17 @@ static void actions_flow(void){
      CHECK(style.ui_hidden && memcmp(&h0,&h1,sizeof(h0)) && memcmp(&was,&preview,sizeof(was)));
      press(OMK_KEY_DIAL_FRONT,1);int sec=style.ws_sector;press(OMK_KEY_DOWN,0);
      CHECK(!style.ui_hidden && style.see_through && style.ws_sector==sec);}
-    /* Left / Right: the control (Colour: Hue, Saturation, Lightness); Left on the first: back to the tools */
+    /* Left / Right: the control (Colour: Hue, Saturation, Lightness); Left on the first: as MENU, the panel */
     {int k=style.ws_ctl[WT_COLOUR];press(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==(k<2?k+1:2) && style.see_through);
-     press(OMK_KEY_LEFT,0);CHECK(style.ws_ctl[WT_COLOUR]==(k<2?k:1));while(style.ws_ctl[WT_COLOUR]!=k)press(OMK_KEY_LEFT,0);}
+     for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]>0;i++)press(OMK_KEY_LEFT,0);
+     CHECK(style.ws_ctl[WT_COLOUR]==0 && style.see_through);
+     press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
+     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
+     for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]!=k;i++)press(OMK_KEY_RIGHT,0);
+     CHECK(style.ws_ctl[WT_COLOUR]==k);}
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
@@ -926,6 +932,7 @@ static void cc_flow(void){
         press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
         step(NULL);CHECK(publications>pv);
         press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && target(mode_now())==OMK_PROF_NONE);
+        press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
         press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
     }
     while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);   /* a look with a WB shift */
