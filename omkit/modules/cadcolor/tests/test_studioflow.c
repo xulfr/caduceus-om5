@@ -801,6 +801,7 @@ static void list_flow(void){
 /* Core API 36: the Camera tab's modes. Right, INFO and Left do nothing; OK chooses the mode (no write) and goes to
  * shooting; one the camera refuses now is drawn dimmed and OK only says why */
 static u32 leave_of(u32 key);
+static int entry(void);
 static void camera_flow(void){
     int w=writes,m=mono_writes,s0=selects,r;
     u32 was=current_profile;
