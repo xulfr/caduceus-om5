@@ -403,8 +403,10 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
     {   /* the tabs (owner, 2026-12-06): one kind at a time, the rear dial moves between them */
         static const char *const tabs[LIB_TABS]={"Yours","Built-in","Camera"};
         for(int t=0,x=L+4;t<LIB_TABS;t++){
-            int w=display_advance(17,tabs[t]);
-            label(d,x,82,17,w+4,t==l->tab?T_CREAM:T_MUTED,tabs[t]);
+            if(lib_merged&&t==LT_LOOKS)continue;
+            const char *name=lib_merged&&t==LT_YOURS?"Recipes":tabs[t];
+            int w=display_advance(17,name);
+            label(d,x,82,17,w+4,t==l->tab?T_CREAM:T_MUTED,name);
             if(t==l->tab)shelf_box(d,x,90,w,3,1,T_GOLD);
             x+=w+30;
         }
@@ -425,7 +427,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         if(y<y0||y+h>y1)continue;           /* whole rows only */
         if(it==LR_SEP){shelf_box(d,L+12,y+4,R-L-12,1,0,T_LINE);continue;}
         if(!lib_selectable(it)){
-            st_section(d,L+12,y+19,it==LR_YOURS?"YOUR RECIPES":"LOOKS");continue;
+            st_section(d,L+12,y+19,it==LR_YOURS?"YOUR RECIPES":"BUILT-IN");continue;
         }
         if(on){shelf_box(d,L,y+2,R-L,LIB_ROW_H-4,5,T_RAISED);shelf_box(d,L,y+2,3,LIB_ROW_H-4,1,T_GOLD);}
         if(it>=0){

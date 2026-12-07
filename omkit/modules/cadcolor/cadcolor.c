@@ -732,7 +732,7 @@ static void lib_sync(void)
 /* The rear dial: the next (dir > 0) or previous tab, on the row it was left on, else its first */
 static int lib_tab_turn(int item,int dir)
 {
-    int t=(lib.tab+(dir>0?1:-1)+LIB_TABS)%LIB_TABS,want=tab_item[t];
+    int t=lib_tab_next(lib.tab,dir),want=tab_item[t];
     tab_item[lib.tab]=item;
     lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
     if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
@@ -2717,6 +2717,7 @@ int module_init(const omk_api *a, omk_mod *m)
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
      * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
     names_on = api->pm_name && api->cfg_bool(self, "names", 1);
+    lib_merged = api->cfg_int ? api->cfg_int(self, "tabs", 3) == 2 : 0;   /* design spike step B: Recipes | Camera */
     custom_on = api->pm_custom && api->cfg_bool(self, "custom", 1);
     if (custom_on) {
         omk_file *f = api->file_open(self, CM_FILE, "r");

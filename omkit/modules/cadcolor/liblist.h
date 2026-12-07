@@ -44,6 +44,11 @@ unsigned lib_mode_rgb(unsigned m);
 /* The tab an item is on */
 int lib_tab_of(int item, int colours, int colour_looks, int mono_looks);
 int lib_selectable(int item);
+/* [CADCOLOR] tabs = 2 (design spike step B, research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md): Recipes | Camera. The
+ * Yours tab then holds New recipe, YOUR RECIPES and BUILT-IN (headings) and the Looks tab is skipped; 0 - three tabs */
+extern int lib_merged;
+/* The tab after (dir > 0) or before t, skipping the Looks tab while merged */
+int lib_tab_next(int t, int dir);
 /* The row holding item: -1 none */
 int lib_find(const struct lib_list *l, int item);
 /* delta selectable rows on from row, wrapping (Up and Down, the front dial) */

@@ -656,6 +656,21 @@ static void list_flow(void){
     press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && visit);
     snapshot("library-list");
+    {   /* [CADCOLOR] tabs = 2 (design step B): Recipes | Camera; Recipes is New recipe, YOUR RECIPES, BUILT-IN */
+        lib_merged=1;
+        lib_build(&t,LT_LOOKS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
+        int built=lib_find(&t,LR_LOOKS);
+        CHECK(t.tab==LT_YOURS && t.row[0]==LR_NEW && t.row[1]==LR_YOURS && built==own+2 && t.n==own+looks+3);
+        for(int r=2;r<t.n;r++)if(r!=built){int it=t.row[r];CHECK((r>built)==(it>=nlooks?it-nlooks<MONO_PRESETS:it<imported));}
+        CHECK(lib_tab_next(LT_YOURS,1)==LT_CAMERA && lib_tab_next(LT_CAMERA,1)==LT_YOURS && lib_tab_next(LT_YOURS,-1)==LT_CAMERA);
+        CHECK(lib_tab_of(0,nlooks,imported,MONO_PRESETS)==LT_YOURS && lib_tab_of(LR_MODE(0),nlooks,imported,MONO_PRESETS)==LT_CAMERA);
+        lib_sync();press(OMK_KEY_DIAL_REAR,1);press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_YOURS);
+        while(style.lib_item!=0)press(OMK_KEY_DOWN,0);
+        snapshot("library-merged");
+        press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_CAMERA);
+        press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_YOURS);
+        lib_merged=0;lib_sync();
+    }
     CHECK(writes==w && !queued);                                        /* browsing writes nothing */
     /* New recipe: OK opens neutral settings, nothing applied */
     for(int i=0;i<LIB_TABS && lib.tab!=LT_YOURS;i++)press(OMK_KEY_DIAL_REAR,1);

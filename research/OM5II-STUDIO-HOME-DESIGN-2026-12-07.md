@@ -66,7 +66,7 @@ No change to structure or keys, only what the screen says:
 
 No host test matched on the old wording. The display font is ASCII, so no middle dot is used.
 
-## Step B: two tabs (proposal, for the owner)
+## Step B: two tabs (built behind `[CADCOLOR] tabs = 2`, for the owner to compare)
 
 **Recipes | Camera.**
 
