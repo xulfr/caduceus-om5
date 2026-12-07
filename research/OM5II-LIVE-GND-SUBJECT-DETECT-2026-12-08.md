@@ -85,11 +85,26 @@ So the route to a graduated look on a Color Creator still is the vignette's rout
 Still open: the record's layout (where the picture pointer sits in the 92 bytes, and its 0x80c format), and what the
 band callback reads besides the mask.
 
+`e148_band_mask_load` (`0x603a6286`, decompiled) answers most of the first part:
+
+- The mask is not a pointer the record carries in: it is a firmware resource. Record bytes 2 and 3 pick it through
+  `FUN_603a4eaa` (byte 2, below 11, indexes a 16-bit table at `0x60565678`; byte 3 equal to 1 selects the second
+  set of 11), giving a resource number in class `0x8001`. Out of range returns `0x9ed2`.
+- Record +4 gets a fixed 64-byte header: format `0x80c`, 160 x 160, 120, 160 x 120, offset 0,0, then 80 x 60. So the
+  working mask is 160 x 120 (a 80 x 60 half-size plane beside it), 16 bits a sample: +0x4c holds `w*h*2` from the
+  ushorts at +0xe and +0x12, +0x50 the buffer kind `0x110f`.
+- `FUN_60386958` allocates; +0x44 must come back non-zero; the resource body (`FUN_603a4800(0x8001,n,...)+0x40`) is
+  copied in by `FUN_603876d3`. Errors `0x9ec3` (allocation) and `0x9ed1` (copy).
+
+So a graduated mask needs no new loader: either a resource number whose body is a ramp (a data change, owner-side),
+or a core patch that fills the 160 x 120 buffer after `e148_band_mask_load` returns 0. The second keeps the stock
+firmware untouched and suits the card-only rule. Still open: what the band callback reads besides the mask.
+
 ### Next steps (static, no build)
 
 - Done: the setup gate, the mask cache and the output callback (above).
-- The 92-byte record: `e148_band_mask_load` (`0x603a6286`) and the band callback at `0x6039192b` (no Ghidra function
-  there yet; seed one).
+- Done: the 92-byte record's mask part (`e148_band_mask_load`, above). Left: the band callback at `0x6039192b` (no
+  Ghidra function there yet; seed one).
 - The descriptor copy into the command record (E-M5 III `0x6037b35b`): its OM-5 II twin.
 - Whether gains above 1027 are taken, so that a mask can also lift (the stock masks only darken).
 - Then the data-only test on the camera (the owner): a ramp mask, one Shade Effect picture, top and bottom.

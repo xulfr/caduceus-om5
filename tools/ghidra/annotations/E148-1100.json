@@ -185,6 +185,13 @@
    "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
   },
   {
+   "address": "0x603a4eaa",
+   "kind": "function",
+   "name": "e148_band_mask_resource",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
    "address": "0x603a6286",
    "kind": "function",
    "name": "e148_band_mask_load",
