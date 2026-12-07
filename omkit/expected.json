@@ -31,12 +31,13 @@
     "0028-fix-grain-The-shading-hook-re-sited-a-failed-install.patch",
     "0029-fix-pm-The-screen-s-own-controls-stay-hidden-on-the-.patch",
     "0030-feat-profiles-The-mode-names-of-Color-Creator-and-Co.patch",
-    "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch"
+    "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch",
+    "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "8554d6482ec912ab996f7074340f6159e037b627cabb4ef56feab812d8248ab6",
+      "sha256": "796c9bff47edbeef52ecfff872e4cf908a186d16b427a9468d40ae7678eebbbc",
       "size": 147584
     },
     "CADCOLOR.OMM": {

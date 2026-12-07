@@ -1,0 +1,74 @@
+From a85e5a8237244d23ebc2017238adec9560c2540a Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 15:45:39 +0000
+Subject: [PATCH] fix(optics): The worker task is made 10 s after start, not
+ during the camera's own start
+
+Three runs of about fifteen on the owner's camera ended within half a second of
+the worker's start at about 2.8 s (release and debug): the worker at its first
+wait, the core task's heartbeat stopped. The start is held until 10 s; a still
+before then has no Bloom and Halation.
+---
+ src/core/optics.c      | 9 ++++++---
+ tests/host/test_core.c | 6 ++++--
+ 2 files changed, 10 insertions(+), 5 deletions(-)
+
+diff --git a/src/core/optics.c b/src/core/optics.c
+index d4b4bd0..d79f607 100644
+--- a/src/core/optics.c
++++ b/src/core/optics.c
+@@ -967,6 +967,10 @@ void optics_setup(void)
+ }
+ #endif
+ 
++/* Not before this long after start (owner's camera, 2026-12-07: three runs of about fifteen ended within half a second
++ * of the worker's start at about 2.8 s, while the camera was still starting - its first wait reached, the core task's
++ * heartbeat stopped). A boot race is the guess this tests: a still before then has no Bloom and Halation */
++#define OPT_WORKER_AFTER_MS 10000
+ /* The worker task, once, before a substage that needs it (core task, the card not in use): 1 running, -1 not */
+ static int opt_worker(void)
+ {
+@@ -1239,12 +1243,11 @@ void optics_service(u32 now)
+ {
+     drv_optics_info st;
+ 
+-    (void)now;
+     if (!op.on)
+         return;
+     opt_strength();
+     drv_optics_service(&st);
+-    if (!op.worker && !drv_card_busy() && !drv_prof_take_recent())
++    if (!op.worker && now >= OPT_WORKER_AFTER_MS && !drv_card_busy() && !drv_prof_take_recent())
+         opt_worker();
+ }
+ #else
+@@ -1292,7 +1295,7 @@ void optics_service(u32 now)
+         sch_service(now, busy, ended);
+         return;                             /* no cached read with a schedule */
+     }
+-    if (!op.worker && !busy && (!bis.b.run || bis.b.index == BIS_DONE))
++    if (!op.worker && now >= OPT_WORKER_AFTER_MS && !busy && (!bis.b.run || bis.b.index == BIS_DONE))
+         opt_worker();                       /* without a bisection the stills get the level's work: it needs the worker */
+     if (op.can_arm && (!bis.b.run || bis.b.index == BIS_DONE))
+         opt_arm(&st, now, busy);
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index fad30ea..a8c9fed 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1453,9 +1453,11 @@ static void test_layer_default(int phase)
+     CHECK(host_opt_layer.day[0] == 95 && host_opt_layer.day[1] == 125 && host_opt_layer.day[2] == 60 &&
+           host_opt_layer.day[3] == 140 && host_opt_layer.day[4] == 100 && host_opt_layer.day[5] == 100);
+     CHECK(host_opt_layer.white == DRV_OPTICS_WHITE_AUTO && host_opt_layer.jobs == DRV_OPTICS_JOBS_FIRST);
+-    optics_service(1000);                                   /* the worker task made: the card is not in use */
++    optics_service(1000);                                   /* not while the camera is still starting */
++    CHECK(host_opt_workers == 0);
++    optics_service(10000);                                  /* the worker task made: the card is not in use */
+     CHECK(host_opt_workers == 1);
+-    optics_service(1250);
++    optics_service(10250);
+     CHECK(host_opt_workers == 1);
+     log_flush();
+     t = read_file("LOG/CORE.LOG", &n);
+-- 
+2.43.0
+
