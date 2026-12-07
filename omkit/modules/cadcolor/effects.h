@@ -12,10 +12,10 @@ struct effect_capability {
     const char *name, *unavailable, *colour_note;
     int colour_param, mono_control;
 };
-#define FX_FILM_NOTE "Saved in the recipe. Renders with the Film Look only until a core change"
+#define FX_FILM_NOTE "Strength on Color Creator's stills (core 0023); radius and threshold saved, not yet used"
 static const struct effect_capability studio_effects[FX_COUNT]={
-    {"Halation","Film Look only",FX_FILM_NOTE,WP_HALATION,-1},
-    {"Glow","Film Look only",FX_FILM_NOTE,WP_GLOW,-1},
+    {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,-1},
+    {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,-1},
     {"Grain","Mono only",0,-1,MC_GRAIN},
     {"Vignette","Mono only",0,-1,MC_SHADING}
 };

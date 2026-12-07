@@ -389,6 +389,26 @@ static const char *dest_word(void)
 
 /* The stills' Sharpness below -2 for slot k (core API 29), 0 to clear. None under home = cc: the slot is Color
  * Creator's, whose Sharpness is not written, and the Colour Profiles keep the camera's own */
+/* Halation and glow of the recipe slot k holds (x: its format v2 fields, 0 none), on that picture mode's stills (core
+ * API 38): Color Creator's under home = cc, else Colour Profile k + 1's. Radius and threshold stay OMKIT.INI's
+ * [optics] for now (the core takes strengths only); no grain here (no colour grain field yet) */
+static void effects_of(u32 k, const signed char *x)
+{
+    omk_prof_fx fx;
+    int rc;
+
+    for (u32 i = 0; i < sizeof(fx); i++)
+        ((u8 *)&fx)[i] = 0;
+    fx.tile = -1;
+    if (x) {
+        fx.optics[OMK_OPTICS_HALATION] = (u8)(x[RX_HALATION] < 0 ? 0 : x[RX_HALATION] > 5 ? 5 : x[RX_HALATION]);
+        fx.optics[OMK_OPTICS_BLOOM] = (u8)(x[RX_GLOW] < 0 ? 0 : x[RX_GLOW] > 5 ? 5 : x[RX_GLOW]);
+    }
+    rc = api->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
+    if (rc && (fx.optics[0] || fx.optics[1]))
+        api->log(self, OMK_LOG_WARN, "%s %u: halation and glow kept, not rendered (%d)", dest_word(), k + 1, rc);
+}
+
 static void sharp_of(u32 k, int v)
 {
     if (!cc_home)
@@ -408,11 +428,13 @@ static void look_done(void *arg)
     if (studio_on && index >= (u32)imported) {
         for (i=0;i<EV_COUNT;i++) own[k].v[i]=copy_values[index-imported][i];
         own_curve[k]=copy_curve[index-imported];
+        effects_of(k,copy_x[index-imported]);
         own[k].on=1;
         sharp_of(k,own[k].v[EV_SHARP]);
         if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
     } else if (own[k].on) {                        /* a look replaces the profile's own settings */
         own[k].on = 0;
+        effects_of(k, 0);
         sharp_of(k, 0);
         if (store)
             api->store_del(store, (u16)(4 + k));
@@ -624,6 +646,7 @@ static void values_done(u32 k, int index)
     if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
     own_curve[k]=applied_values.curve;
+    effects_of(k,applied_values.x);
     own[k].on=1;
     sharp_of(k,own[k].v[EV_SHARP]);
     if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
@@ -2389,6 +2412,11 @@ int module_init(const omk_api *a, omk_mod *m)
     }
     load_looks();
     for (p = 0; p < PROFILES; p++) {
+        int c = held[p].index ? (int)held[p].index - 1 - imported : -1;
+        if (studio_on && own[p].on && c >= 0 && c < (int)library.count) {   /* the copy it holds: curve and effects */
+            own_curve[p] = copy_curve[c];
+            effects_of(p, copy_x[c]);
+        }
         use_look(p);
         if (own[p].on && own[p].v[EV_SHARP] < -2)   /* core keeps it only while the stored Sharpness is -2 */
             api->prof_sharp(self, OMK_PROF_COLOR(p + 1), own[p].v[EV_SHARP]);

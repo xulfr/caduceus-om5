@@ -805,6 +805,8 @@ static void entry_flow(void){
 /* home = cc (owner, 2026-12-06): colour recipes go to the stock Color Creator whatever mode is up; the Colour Profiles
  * stay the camera's own (no cell written, no tables on them, no stills Sharpness); mono keeps its Monochrome Profile home */
 static int gamma_unknown(omk_mod *m,u32 kind,u16 *g,u32 *id){(void)m;(void)kind;(void)g;(void)id;return -1;}
+static omk_prof_fx last_fx;static u32 last_fx_prof;static int fx_calls;
+static int effects_fake(omk_mod *m,u32 prof,const omk_prof_fx *fx){(void)m;last_fx=*fx;last_fx_prof=prof;fx_calls++;return 0;}
 static int tone_known;                  /* the fake camera tone: a gentle S (or unknown, -2) */
 static int camera_tone_fake(omk_mod *m,u32 kind,u16 *t,u32 *id){
     (void)m;(void)kind;if(!tone_known)return -2;
@@ -826,6 +828,12 @@ static void curve_flow(void){
      CHECK(want[128]>cam[128]);}      /* the midtones lifted over the camera's own */
     int n=publications;publish(OMK_PROF_CC);CHECK(publications==n);   /* nothing changed: not sent again */
     p->curve.n=0;dirty=1;publish(old);tone_known=0;
+    /* Halation and glow: the slot's recipe gives the strengths of its picture mode's stills (core API 38) */
+    {signed char x[RX_COUNT]={0};x[RX_HALATION]=4;x[RX_GLOW]=9;
+     int n0=fx_calls;effects_of(CC_SLOT,x);
+     CHECK(fx_calls==n0+1 && last_fx.optics[OMK_OPTICS_HALATION]==4 && last_fx.optics[OMK_OPTICS_BLOOM]==5 &&
+           last_fx.tile==-1 && !last_fx.grain && last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
+     effects_of(CC_SLOT,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}
 }
 static void cc_flow(void){
     CHECK(home_cc("cc") && home_cc("") && home_cc("CC") && !home_cc("cp"));
@@ -922,7 +930,7 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.cfg_str=config_text,
+        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
         .pm_stock=stock_list};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
