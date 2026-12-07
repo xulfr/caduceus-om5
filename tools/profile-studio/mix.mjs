@@ -30,7 +30,8 @@ export function mixWb(ma,ka,mb,kb,w){
   return w>MIX_MAX/2?[mb,kb]:[ma,ka];
 }
 const effects=[['halation','halationRadius','halationThreshold'],['bloom','bloomRadius','bloomThreshold']];
-const special=new Set(['tintHue','tintStrength','wbEnabled','wb','wbMode','wbKelvin',...effects.flat()]);
+const gndShape=[['gndLine',-10,10],['gndEdge',0,2],['gndTilt',-9,9]];
+const special=new Set(['tintHue','tintStrength','wbEnabled','wb','wbMode','wbKelvin',...effects.flat(),...gndShape.map(g=>g[0])]);
 // The adjustments of two Natural-carrier recipes at B's share w (0..100); w 0 is A's exactly, w 100 B's
 export function mixAdjustments(A,B,w){
   if(!Number.isInteger(w)||w<0||w>MIX_MAX)throw Error('Mix share 0–100.');
@@ -49,6 +50,8 @@ export function mixAdjustments(A,B,w){
     const m=mixEffect(keys.map(k=>a[k]),keys.map(k=>b[k]),w);
     keys.forEach((k,i)=>{out[k]=m[i]});
   }
+  // The graduated ND's line, edge and tilt: those of the recipe with the ND on; both on, blended
+  for(const [k,lo,hi] of gndShape)out[k]=!b.gnd?a[k]:!a.gnd?b[k]:mixValue(a[k],b[k],w,lo,hi);
   [out.wbMode,out.wbKelvin]=mixWb(a.wbMode,a.wbKelvin,b.wbMode,b.wbKelvin,w);
   if(a.curve?.length||b.curve?.length){const c=rcMix(a.curve,b.curve,w);if(c.length)out.curve=c;}
   out.tintHue=[];out.tintStrength=[];

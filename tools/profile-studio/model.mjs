@@ -33,7 +33,11 @@ export const extended=[
   {key:'wbMode',name:'WB mode',min:0,limit:5,names:['Camera’s','Auto','Daylight','Shade','Cloudy','Kelvin']},
   {key:'wbKelvin',name:'Kelvin',min:-35,limit:20},
   // Grain's colour noise 0..3 (none, low, medium, high): CADCOLOR's colour grain, with grain 0..3 there
-  {key:'grainColour',name:'Grain colour',min:0,limit:3}
+  {key:'grainColour',name:'Grain colour',min:0,limit:3},
+  // Graduated ND (core API 42): stops, + the top darker, - the bottom; the line as 5 % steps from the middle; the edge
+  // (soft, medium, hard); the tilt in 10 degree steps. Colour Creator's stills on the camera; not rendered here
+  {key:'gnd',name:'Graduated ND',limit:3},{key:'gndLine',name:'ND line',limit:10},
+  {key:'gndEdge',name:'ND edge',min:0,limit:2,names:['Soft','Medium','Hard']},{key:'gndTilt',name:'ND tilt',limit:9}
 ];
 // The camera's Kelvin steps (setting 1632): wbKelvin -35..20 is kelvinSteps[wbKelvin+35]
 export const kelvinSteps=[2000,2050,2100,2150,2200,2250,2300,2350,2400,2450,2500,2550,2600,2650,2700,2750,2800,2900,3000,
@@ -44,7 +48,7 @@ export const kelvin=step=>kelvinSteps[Math.min(20,Math.max(-35,step))+35];
 export const kelvinStep=k=>kelvinSteps.reduce((best,v,i)=>Math.abs(k-v)<Math.abs(k-kelvinSteps[best])?i:best,0)-35;
 // Format v2 fields in the archive's order (recipemix.h RX_*)
 export const formatV2=['wbMode','wbKelvin','halation','halationRadius','halationThreshold','bloom','bloomRadius','bloomThreshold',
-  'grain','grainColour','clarity','shading'];
+  'grain','grainColour','clarity','shading','gnd','gndLine','gndEdge','gndTilt'];
 // Monochrome Profile settings the camera writes natively (CADCOLOR mono recipes, core API 32). Optional, so
 // monochrome recipes saved before these existed stay valid.
 export const monoFilters=['None','Yellow','Orange','Red','Green','Yellow-green','Magenta','Blue','Cyan'];
