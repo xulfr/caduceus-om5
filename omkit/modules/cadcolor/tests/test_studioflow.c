@@ -198,6 +198,7 @@ static int ws_live;                         /* ws_to stays in Live View */
 static void to_panel(void){                 /* Live View to the full panel, where the checks start: no key leads there
                                                since R4-7 but Colour's INFO (its bars); the panel stays for the checks */
     if(style.see_through){style.see_through=0;preview_follow();}
+    if(mono_visit && mono.live){mono.live=0;mono_draw();}
 }
 #define STUDIO_REC_BUDGET 400
 #define STUDIO_BYTE_BUDGET 65536
@@ -207,7 +208,7 @@ static void snapshot(const char *name){
        editing, 2026-12-07, round 4b debug log, is unexplained) */
     {u32 rec=rd16(frame+8),bytes=rd32(frame+12);
      if(rec>STUDIO_REC_BUDGET||bytes>STUDIO_BYTE_BUDGET)fprintf(stderr,"%s: %u records, %u bytes\n",name,rec,bytes);
-     CHECK(rec<=STUDIO_REC_BUDGET && bytes<=STUDIO_BYTE_BUDGET);}
+     CHECK(rec>0 && rec<=STUDIO_REC_BUDGET && bytes<=STUDIO_BYTE_BUDGET);}   /* rec 0: a failed frame, nothing shown */
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 /* Library helpers for the card management checks */
@@ -395,6 +396,10 @@ static void mono_flow(void){
     press(OMK_KEY_RIGHT,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);CHECK(mono.draft.v[MC_TONING]==1);
     press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
+    /* R4-9: a mono tool opens over Live View; Left / Right the control, Left on the first back to the tools */
+    press(OMK_KEY_RIGHT,0);CHECK(mono.focus && mono.live && mono.row[MT_TONE]==0);
+    press(OMK_KEY_RIGHT,0);CHECK(mono.row[MT_TONE]==1);snapshot("mono-live-tone");
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(!mono.focus && mono.tool==MT_TONE);
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
     press(OMK_KEY_LEFT,0);CHECK(!mono.focus && mono.tool==MT_TONE);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
@@ -487,7 +492,6 @@ static void ws_to(int tool,int control){  /* from the tool list: to a tool's con
     CHECK(style.ws_focus);
     /* into a tool is Live View from the start (monochrome: the panel); INFO: the panel, where the checks
        below start */
-    CHECK(style.see_through==!mono_visit);
     if(!ws_live)to_panel();
     CHECK(style.see_through==(ws_live&&!mono_visit) && style.ws_focus);
 }

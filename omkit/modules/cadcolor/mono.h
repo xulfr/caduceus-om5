@@ -68,6 +68,7 @@ int mono_enabled(const struct mono_look *look, int control);
 struct mono_ui {
     int page, cursor, count, choice, letter, renaming, slot;
     int tool, focus, row[MT_COUNT], base, editing, source, dirty;
+    int live;                               /* adjusting over Live View (R4-9, as colour's R4-7): chips, Left / Right the control */
     int mixb, share;                        /* Mix with: a list index, -1 none; B's share 0..100 in tens */
     int op, op_index;                       /* MA_SAVE: what and on which list index */
     struct mono_look draft;

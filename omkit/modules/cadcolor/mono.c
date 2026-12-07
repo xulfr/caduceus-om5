@@ -393,6 +393,13 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         int tool=ui->tool, *row=&ui->row[tool], count=mono_rows(tool);
         int control=mono_control_at(tool,*row);
         ui->message=0;
+        if(ui->focus && ui->live && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
+            /* Live View: the controls lie left to right along the bottom; Left on the first goes back to the tools */
+            if(key==OMK_KEY_RIGHT){if(*row<count-1)(*row)++;}
+            else if(*row>0)(*row)--;
+            else ui->focus=0;
+            return MA_DRAW;
+        }
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
             if(ui->focus)ui->focus=0;
             else if(ui->dirty)return MA_LEAVE_DRAFT;
@@ -402,13 +409,13 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             if(ui->focus)*row=(*row+count+step)%count;
             else ui->tool=(tool+MT_COUNT+step)%MT_COUNT;
         }else if(key==OMK_KEY_RIGHT){
-            ui->focus=1;
+            ui->focus=1;ui->live=1;
         }else if(key==OMK_KEY_OK && !ui->focus){
             return MA_COMMIT;
         }else if(key==OMK_KEY_INFO && !ui->focus){
             return MA_MORE;
         }else if(mono_dial(key) && steps){
-            if(!ui->focus){ui->focus=1;*row=0;control=mono_control_at(tool,0);}
+            if(!ui->focus){ui->focus=1;ui->live=1;*row=0;control=mono_control_at(tool,0);}
             if(control==MC_BASE){
                 ui->base=(ui->base+ui->count+steps%ui->count)%ui->count;
                 mono_base_draft(ui,a);

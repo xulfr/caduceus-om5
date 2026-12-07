@@ -1255,6 +1255,68 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         st_hints(d,h,hn);
     }
 }
+/* A mono row's name and value, as the panel shows them */
+static void mono_row_text(const struct studio_style *s,const struct mono_ui *ui,int c,const char **name,const char **value,
+                          char number[8])
+{
+    *name=c==MC_BASE?"Start from":c==MC_MIXB?"Mix with":c==MC_SHARE?"Its share":
+          c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].name:c==MC_SHADING?"Vignette":mono_label(c);
+    if(c==MC_SHARE){int n=0;number[0]=0;ln_num(number,8,&n,ui->share,0);ln_put(number,8,&n," %");}
+    *value=c==MC_BASE?s->ws_base:c==MC_MIXB?(s->ws_blend?s->ws_blend:"None"):c==MC_SHARE?number:
+           c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].unavailable:mono_text(c,ui->draft.v[c],number);
+}
+/* A mono tool over Live View (R4-9, as colour's R4-7): the tool at the top left, the tone curve at the middle right,
+ * the controls as chips along the bottom. A Monochrome Profile's settings are the camera's own, written on Save: the
+ * picture shows the recipe in use until then, and the chip says so */
+static void draw_mono_live(struct display_list *d,const struct studio_style *s)
+{
+    static char pos[16],number[8];
+    const struct mono_ui *ui=s->mono_ui;
+    int tool=ui->tool<0||ui->tool>=MT_COUNT?0:ui->tool,n=mono_rows(tool),sel=ui->row[tool];
+    if(sel<0||sel>=n)sel=0;
+    {
+        const char *name=mono_tools[tool],*sub=0;
+        int q=0,nw=display_advance(22,name),sw;
+        if(n>3){pos[0]=0;ln_num(pos,16,&q,sel+1,0);ln_put(pos,16,&q," of ");ln_num(pos,16,&q,n,0);sub=pos;}
+        sw=sub?display_advance(16,sub)+14:0;
+        st_chip(d,16,14,nw+sw+28,44,0);
+        label(d,30,45,22,nw,T_CREAM,name);
+        if(sub)label(d,30+nw+14,44,16,sw,T_MUTED,sub);
+    }
+    {
+        const char *w="Shows after Save";
+        int ww=display_advance(16,w);
+        st_chip(d,704-ww-28,14,ww+28,44,0);
+        label_right(d,690,44,16,ww,T_GOLD,w);
+    }
+    if(tool==MT_TONE){
+        const int PW=232,PH=232,PX=704-PW,PY=72;
+        int tone[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
+        int c=mono_control_at(tool,sel);
+        st_chip(d,PX,PY,PW,PH,0);
+        curve_box(d,PX+6,PY+6,PW-12,PH-12,tone,c==MC_SHADOW?1:c==MC_MID?2:c==MC_HIGH?3:c==MC_CONTRAST?5:-1,0);
+    }
+    {
+        int k=n<=3?n:4,gap=12,cw=(704-16-gap*(k-1))/(k?k:1),first=sel-1;
+        if(first>n-k)first=n-k;
+        if(first<0)first=0;
+        for(int i=first;i<n&&i<first+k;i++){
+            int c=mono_control_at(tool,i),on=i==sel,x=16+(i-first)*(cw+gap),y=340;
+            int off=c==MC_MIXB?0:c==MC_SHARE?ui->mixb<0:c>=MC_EFFECT_OFF||!mono_enabled(&ui->draft,c);
+            const char *name,*value;
+            mono_row_text(s,ui,c,&name,&value,number);
+            st_chip(d,x,y,cw,88,on);
+            label(d,x+14,y+28,16,cw-28,off?T_DIM:on?T_CREAM:T_MUTED,name);
+            label(d,x+14,y+62,18,cw-28,off?T_DIM:on?T_GOLD:T_CREAM,value?value:"");
+        }
+    }
+    {
+        /* the same four as colour's Live View: five are wider than the screen */
+        const struct st_hint h[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Tools"}};
+        st_chip(d,16,434,st_hints_w(h,4)+24,34,0);
+        st_hints(d,h,4);
+    }
+}
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
 {
@@ -1265,6 +1327,10 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
         if(!s->ui_hidden)draw_see_through(&d,s);
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */
+        return display_finish(&d);
+    }
+    if(s->page==ST_EDITOR && s->mono && s->mono_ui && s->mono_ui->focus && s->mono_ui->live && !s->sheet){
+        draw_mono_live(&d,s);
         return display_finish(&d);
     }
     shelf_box(&d,0,0,720,480,0,T_BG);
@@ -1305,12 +1371,8 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         for(int i=0;i<mono_rows(tool);i++){
             int c=mono_control_at(tool,i),off=c==MC_MIXB?0:c==MC_SHARE?ui->mixb<0:!mono_enabled(&ui->draft,c);
-            const char *name=c==MC_BASE?"Start from":c==MC_MIXB?"Mix with":c==MC_SHARE?"Its share":
-                             c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].name:c==MC_SHADING?"Vignette":mono_label(c);
-            char number[8];
-            if(c==MC_SHARE){int n=0;ln_num(number,8,&n,ui->share,0);ln_put(number,8,&n," %");}
-            const char *value=c==MC_BASE?s->ws_base:c==MC_MIXB?(s->ws_blend?s->ws_blend:"None"):c==MC_SHARE?number:
-                              c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].unavailable:mono_text(c,ui->draft.v[c],number);
+            const char *name,*value;char number[8];
+            mono_row_text(s,ui,c,&name,&value,number);
             st_row(&d,x,y+40*i,w,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
