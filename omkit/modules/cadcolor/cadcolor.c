@@ -254,6 +254,8 @@ static u32 target(u32 active)
 {
     u32 n;
 
+    if (preview_k >= 0)                     /* see-through: the draft over the mode in use, whichever it is */
+        return cc_home ? OMK_PROF_CC : OMK_PROF_COLOR((u32)preview_k + 1);
     if (cc_home)
         return active == OMK_PROF_CC && any_set(settings(CC_SLOT + 1)) ? active : OMK_PROF_NONE;
     if (active == OMK_PROF_NONE || active == OMK_PROF_CC || OMK_PROF_IS_MONO(active))
@@ -1925,12 +1927,15 @@ static int sheet_key(omk_ev_pm_key *d)
 /* See-through's preview follows the draft while it is on, over a Colour Profile; off, the profile's own again */
 static void preview_follow(void)
 {
-    if(style.see_through && style.page==ST_WORKSPACE && style.ws_focus && !no_dest && !mono_visit && visit){
+    /* Also over a mode that is not the home (no_dest): OK always shows the picture, and the draft's tables are laid
+       over whatever mode is in use while it is on (owner, 2026-12-07: OK on Base did nothing opened from Natural) */
+    if(style.see_through && style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && visit){
         struct recipe r;
         ws_value(&wsd,&r);
         unpack(r.v,&preview);
         preview.curve=r.curve;
-        preview_k=view.slot;dirty=1;
+        preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
+        dirty=1;
     }else{
         style.see_through=0;
         if(preview_k>=0){preview_k=-1;dirty=1;}

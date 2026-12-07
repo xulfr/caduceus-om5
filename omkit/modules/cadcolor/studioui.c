@@ -842,8 +842,8 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{K_LEFT,"Tools"},{K_UD,"Colour"},{"FRONT","Shift"});
-    else if(off)HINTS2(d,{K_LEFT,"Tools"});
+    else if(t==WT_COLOUR)HINTS2(d,{"OK","See through"},{K_UD,"Colour"},{K_LEFT,"Tools"});
+    else if(off)HINTS2(d,{"OK","See through"},{K_LEFT,"Tools"});
     else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"INFO","Add / remove"},{K_LEFT,"Done"});
     else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{K_LEFT,"Tools"},{"INFO","Reset"});
     else HINTS2(d,{"OK","See through"},{K_LEFT,"Tools"},{"INFO","Reset"});

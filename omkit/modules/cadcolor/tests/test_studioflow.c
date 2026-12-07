@@ -875,6 +875,16 @@ static void cc_flow(void){
     CHECK(entry() && visit && no_dest && view.slot==CC_SLOT && view.applied==-1 && !mono_visit);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(library_status(&style),"No profile"));
     snapshot("cc-entry-natural");
+    {   /* See-through over Natural (owner, 2026-12-07: OK on Base did nothing): the picture, and the draft's tables on
+           the mode in use; Left ends it and the tables follow the mode again */
+        int pv=publications;
+        press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && no_dest);
+        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);
+        press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
+        step(NULL);CHECK(publications>pv);
+        press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && target(mode_now())==OMK_PROF_NONE);
+        press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
+    }
     while(!looks[view.cursor].wb_on || style.lib_item<0)press(OMK_KEY_DOWN,0);   /* a look with a WB shift */
     int cursor=view.cursor;
     select_rc=-4;                           /* refused: Studio stays, nothing written, no question */
