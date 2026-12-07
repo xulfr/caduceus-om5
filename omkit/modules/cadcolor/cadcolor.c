@@ -2717,7 +2717,7 @@ int module_init(const omk_api *a, omk_mod *m)
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
      * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
     names_on = api->pm_name && api->cfg_bool(self, "names", 1);
-    lib_merged = api->cfg_int ? api->cfg_int(self, "tabs", 3) == 2 : 0;   /* design spike step B: Recipes | Camera */
+    lib_merged = !api->cfg_int || api->cfg_int(self, "tabs", 2) != 3;   /* owner 2026-12-07: Recipes | Camera; tabs = 3 the old */
     custom_on = api->pm_custom && api->cfg_bool(self, "custom", 1);
     if (custom_on) {
         omk_file *f = api->file_open(self, CM_FILE, "r");

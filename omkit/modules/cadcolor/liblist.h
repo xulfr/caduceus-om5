@@ -44,7 +44,7 @@ unsigned lib_mode_rgb(unsigned m);
 /* The tab an item is on */
 int lib_tab_of(int item, int colours, int colour_looks, int mono_looks);
 int lib_selectable(int item);
-/* [CADCOLOR] tabs = 2 (design spike step B, research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md): Recipes | Camera. The
+/* Two tabs, Recipes | Camera (owner 2026-12-07; design spike step B). [CADCOLOR] tabs = 3: the old three. The
  * Yours tab then holds New recipe, YOUR RECIPES and BUILT-IN (headings) and the Looks tab is skipped; 0 - three tabs */
 extern int lib_merged;
 /* The tab after (dir > 0) or before t, skipping the Looks tab while merged */

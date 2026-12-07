@@ -1,6 +1,6 @@
 # Studio home: what is being chosen (design spike, R2-4 and R2-5)
 
-Date: 2026-12-07. Status: design. Step A is implemented on the host. Steps B and C are proposals for the owner.
+Date: 2026-12-07. Status: steps A and B are implemented on the host; B, two tabs, is the default (owner, 2026-12-07). Step C is not planned.
 
 ## The owner's feedback (round-2 card)
 
@@ -66,7 +66,7 @@ No change to structure or keys, only what the screen says:
 
 No host test matched on the old wording. The display font is ASCII, so no middle dot is used.
 
-## Step B: two tabs (built behind `[CADCOLOR] tabs = 2`, for the owner to compare)
+## Step B: two tabs (the default from 2026-12-07, owner; `[CADCOLOR] tabs = 3` for the old three)
 
 **Recipes | Camera.**
 

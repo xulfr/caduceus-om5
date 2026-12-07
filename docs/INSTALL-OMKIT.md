@@ -108,7 +108,7 @@ adds:
 | | `shelf = off` | no Studio and no shelf: INFO on a Colour Profile steps through the looks |
 | | `fullscreen = off` | without `STUDIO.BIN` only: the small shelf over the strip |
 | | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN`; glow, halation and clarity need `[optics] layer = on` |
-| | `tabs = 2` | Studio's home as two tabs, Recipes (yours, then the built-in ones) and Camera, in place of Yours, Built-in and Camera (a trial of the [design spike](../research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md)'s step B) |
+| | `tabs = 3` | Studio's home as three tabs (Yours, Built-in, Camera) in place of two, Recipes (yours, then the built-in ones) and Camera ([design spike](../research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md)) |
 | | `names = off` | the camera's own mode names: without it, the control panel and the picture mode caption show the recipe a mode holds |
 | | `custom = off` | no C1–C4 recall: a recipe applied while the dial is on C1–C4 is not kept for that mode (`CUSTOM.DAT`) |
 | | (no setting) | Studio keeps the recipe applied to each colour profile in `CURRENT.DAT`, beside `CUSTOM.DAT`, so it is still in use, and marked in Studio, after power-off |

@@ -230,7 +230,7 @@ controls take several presses to reach; and every screen carries a block of key 
 <tr>
 <td>R2-5</td>
 <td>The home's Yours / Looks / Camera mixes bases with recipes: Right on a look (Portra 400) makes a new recipe rather than editing the look. Needs a design spike</td>
-<td>host: step A is in. The middle tab is Built-in, Right on a built-in reads "Copy and edit", and the workspace says "Copy of Portra 400" and "Saves as a new recipe". Step B (two tabs: Recipes and Camera) is built behind <code>[CADCOLOR] tabs = 2</code> (host flow test, frame <code>library-merged</code>) so the owner can compare the two on the card; the default stays three tabs</td>
+<td>host: step A is in. The middle tab is Built-in, Right on a built-in reads "Copy and edit", and the workspace says "Copy of Portra 400" and "Saves as a new recipe". Step B (two tabs: Recipes and Camera) is the default (owner, 2026-12-07; host flow test, frame <code>library-merged</code>); <code>[CADCOLOR] tabs = 3</code> gives the three tabs back</td>
 </tr>
 <tr>
 <td>R2-6</td>
@@ -377,7 +377,7 @@ worked when it does nothing.</p>
 <td>host; camera pending</td>
 </tr>
 <tr>
-<td>Effects route on a Caduceus card: core 0025 installs the grain service's hooks without tiles; CADCOLOR asks for the service at start. Glow, halation and clarity also need <code>[optics] layer = on</code> (the camera card has <code>off</code>): owner's call</td>
+<td>Effects route on a Caduceus card: core 0025 installs the grain service's hooks without tiles; CADCOLOR asks for the service at start. Glow, halation and clarity need <code>[optics] layer = on</code>: on in the camera card from 2026-12-07 (owner)</td>
 <td>host; camera pending</td>
 <td></td>
 </tr>
