@@ -39,7 +39,8 @@
 #define RX_GRAIN 8                          /* grain strength 0..3: Off, Low, Medium, High (core API 38's tile gains) */
 #define RX_GRAIN_COLOUR 9                   /* colour noise in the grain 0..3: none (luma grain), low, medium, high */
 #define RX_CLARITY 10                       /* clarity -5..5: local contrast, + crisper, - softer (core API 38) */
-#define RX_COUNT 11
+#define RX_SHADING 11                       /* vignette -5..5: the firmware's shading pass, - darker corners (core API 38) */
+#define RX_COUNT 12
 #define RX_CLARITY_MAX 5
 #define RX_GRAIN_MAX 3
 #define RX_FX_MAX 5

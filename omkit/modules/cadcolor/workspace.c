@@ -35,6 +35,7 @@ static short ws_at(int p)
     case WP_GRAIN: return R_X(RX_GRAIN);
     case WP_GRAIN_COLOUR: return R_X(RX_GRAIN_COLOUR);
     case WP_CLARITY: return R_X(RX_CLARITY);
+    case WP_SHADING: return R_X(RX_SHADING);
     default: return R_X(RX_HALATION + p - WP_HALATION);  /* halation, glow */
     }
 }
@@ -54,7 +55,7 @@ int ws_lo(int p)
 {
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR)
         return 0;
-    if (p == WP_CLARITY)
+    if (p == WP_CLARITY || p == WP_SHADING)
         return -RX_CLARITY_MAX;
     if (p >= WP_HALATION)
         return p == WP_KELVIN ? RX_KELVIN_LO : p == WP_WBMODE || is_strength(p) ? 0 : -RX_SHAPE;
@@ -69,7 +70,7 @@ int ws_hi(int p)
 {
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR)
         return RX_GRAIN_MAX;
-    if (p == WP_CLARITY)
+    if (p == WP_CLARITY || p == WP_SHADING)
         return RX_CLARITY_MAX;
     if (p >= WP_HALATION)
         return p == WP_KELVIN ? RX_KELVIN_HI : p == WP_WBMODE ? RXW_COUNT - 1 : is_strength(p) ? RX_FX_MAX : RX_SHAPE;
@@ -178,7 +179,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
         {0, -1, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY}};
+        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_SHADING}};
     struct recipe now;
     int n = 0;
 
@@ -358,7 +359,7 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             int p=effect->colour_param;
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
             if(p==WP_GRAIN){ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_COLOUR,effect->colour_note);continue;}
-            if(p==WP_CLARITY){ws_def(&out[n++],effect->name,CK_NUM,WP_CLARITY,-1,effect->colour_note);continue;}
+            if(p==WP_CLARITY||p==WP_SHADING){ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);continue;}
             ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);
             ws_def(&out[n++],shape[i],CK_PAIR,p+1,p+2,"Front: radius, rear: threshold, steps over OMKIT.INI's");
         }
@@ -479,10 +480,11 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
             k |= v->v[EV_MIX + i];
         return k ? "On" : "Off";
     case WT_DETAIL:
-        k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0) + (v->x[RX_GRAIN] > 0) + (v->x[RX_CLARITY] != 0);
+        k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0) + (v->x[RX_GRAIN] > 0) + (v->x[RX_CLARITY] != 0) +
+            (v->x[RX_SHADING] != 0);
         if (!v->v[EV_SHARP])
             return k >= 2 ? "Effects" : v->x[RX_HALATION] ? "Halation" : v->x[RX_GLOW] ? "Glow" : v->x[RX_GRAIN] ?
-                   "Grain" : k ? "Clarity" : "Standard";
+                   "Grain" : v->x[RX_CLARITY] ? "Clarity" : k ? "Vignette" : "Standard";
         ws_cat(buf, &n, "Sharp ");
         ws_cat(buf, &n, ws_num(v->v[EV_SHARP], t2));
         if (k)

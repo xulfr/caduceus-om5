@@ -19,6 +19,8 @@ static const struct effect_capability studio_effects[FX_COUNT]={
     {"Grain","Mono only","Front: grain, rear: its colour. Color Creator's stills (core 0023)",WP_GRAIN,MC_GRAIN},
     {"Clarity","Not available",
      "Local contrast on Color Creator's stills (core 0023), without halation or glow on that recipe",WP_CLARITY,-1},
-    {"Vignette","Mono only",0,-1,MC_SHADING}
+    {"Vignette","Not available",
+     "Corners darker - or lighter +, the camera's own shading on Color Creator's stills (core 0023), without halation or "
+     "glow on that recipe",WP_SHADING,MC_SHADING}
 };
 #endif

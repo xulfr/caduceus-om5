@@ -75,6 +75,8 @@ int rx_check(const signed char x[RX_COUNT])
             return 1 + e;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
+    if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
+        return 1 + RX_SHADING;
     for (int e = RX_HALATION; e <= RX_GLOW; e += 3) {
         if (x[e] < 0 || x[e] > RX_FX_MAX)
             return 1 + e;
@@ -198,6 +200,7 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     for (i = RX_GRAIN; i <= RX_GRAIN_COLOUR; i++)    /* by share, as the browser's generic controls */
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_GRAIN_MAX);
     r.x[RX_CLARITY] = (signed char)mix_value(a->x[RX_CLARITY], b->x[RX_CLARITY], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
+    r.x[RX_SHADING] = (signed char)mix_value(a->x[RX_SHADING], b->x[RX_SHADING], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
     mix_wb(a->x[RX_WB], a->x[RX_KELVIN], b->x[RX_WB], b->x[RX_KELVIN], w, &c, &s);
     r.x[RX_WB] = (signed char)c;
     r.x[RX_KELVIN] = (signed char)s;
