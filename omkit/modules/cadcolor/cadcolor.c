@@ -539,6 +539,28 @@ static void custom_write(void *arg)
         api->log(self, OMK_LOG_WARN, "custom: %s not written (%u of %u bytes)", CM_FILE, w, n);
 }
 
+/* The palette chosen in the camera (More > Studio colours): STYLE.DAT, "CSP1" and its index; over OMKIT.INI's palette.
+ * Written by the core task once the visit is over (a write during a visit could refuse the photographer's own save) */
+static int pal_dirty;
+static void palette_write(void *arg)
+{
+    u8 b[5]={'C','S','P','1',0};
+    omk_file *f;u32 w=0;
+    (void)arg;
+    b[4]=(u8)studio_palette_now();
+    f=api->file_open(self,CM_STYLE,"w");
+    if(f){w=api->file_write(f,b,5);api->file_close(f);}
+    if(w!=5)api->log(self,OMK_LOG_WARN,"studio: %s not written",CM_STYLE);
+}
+static void palette_read(void)
+{
+    u8 b[8];u32 n=0;
+    omk_file *f=api->file_open(self,CM_STYLE,"r");
+    if(!f)return;
+    n=api->file_read(f,b,sizeof(b));api->file_close(f);
+    if(n==5&&b[0]=='C'&&b[1]=='S'&&b[2]=='P'&&b[3]=='1'&&studio_palette_set(b[4])>=0)
+        api->log(self,OMK_LOG_INFO,"studio: palette %s (chosen in the camera)",studio_palette_label(b[4]));
+}
 /* Core task, deferred: CURRENT.DAT, each profile's state as applied (Studio keeps no store) */
 static void current_write(void *arg)
 {
@@ -1077,6 +1099,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         tail = 0;
         mono_visit = 0;
         homes_persist();
+        if(pal_dirty && !api->defer(self,palette_write,0))pal_dirty=0;
         from_scp = 0;
         no_dest = 0;
     }
@@ -1921,6 +1944,7 @@ static void sheet_open(int kind)
         if(archive_writable)style.sheet_rows[n++]=SR_DUP;
         if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
         style.sheet_rows[n++]=SR_SLOTS;
+        if(archive_writable)style.sheet_rows[n++]=SR_PALETTE;
         style.sheet_title=shelf_names[view.cursor];
     }else if(kind==SH_WSMORE && mono_visit){
         if(mono_writable)style.sheet_rows[n++]=SR_SAVEAS;
@@ -2045,6 +2069,11 @@ static int sheet_key(omk_ev_pm_key *d)
             if(ws_save_apply(d))return 1;
             break;
         case SR_SLOTS:slots_open();break;
+        case SR_PALETTE:{                   /* the next palette, at once; the sheet stays on the row */
+            int i=style.sheet_row;
+            studio_palette_set((studio_palette_now()+1)%STUDIO_PALETTES);pal_dirty=1;
+            sheet_open(SH_MORE);if(i<style.sheet_n)style.sheet_row=i;
+            break;}
         case SR_PASTE:sheet_open(SH_PASTE);break;
         case SR_PASTE_FROM:
             resolve(paste_src,&r);
@@ -2796,6 +2825,7 @@ int module_init(const omk_api *a, omk_mod *m)
         const char *pn = api->cfg_str ? api->cfg_str(self, "palette", "navy") : "navy";
         if (studio_palette(pn) < 0)
             api->log(self, OMK_LOG_WARN, "palette \"%s\" not known: navy (or slate, graphite, warm)", pn);
+        palette_read();                     /* chosen in the camera: it wins */
     }
     settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
     if (settle_ms > 5000)

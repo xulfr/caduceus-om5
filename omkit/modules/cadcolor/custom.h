@@ -14,6 +14,7 @@
 
 #define CM_SLOTS 4                          /* C1..C4 */
 #define CM_FILE "CUSTOM.DAT"                /* the links (kind 0, CM_SLOTS records) */
+#define CM_STYLE "STYLE.DAT"              /* Studio: the palette chosen in the camera (More > Studio colours) */
 #define CM_CURRENT "CURRENT.DAT"            /* Studio: each profile's state as applied (kind 1), back after a power-off */
 #define CM_KIND_LINKS 0
 #define CM_KIND_CURRENT 1

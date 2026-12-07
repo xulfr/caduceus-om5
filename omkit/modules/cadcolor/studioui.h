@@ -16,7 +16,7 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
-                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM };
+                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 #define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
 struct studio_style {
@@ -73,6 +73,9 @@ struct studio_style {
 #define STUDIO_PALETTES 4
 #define STUDIO_PALETTE_DEFAULT 3
 int studio_palette(const char *name);
+int studio_palette_set(int k);           /* by index: k, or -1 (nothing changed) */
+int studio_palette_now(void);
+const char *studio_palette_label(int k);
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);
 #endif

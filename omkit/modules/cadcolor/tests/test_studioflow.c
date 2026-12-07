@@ -48,7 +48,7 @@ static u32 mono_stars_of(const struct mono_archive *a)
 #include "looks_fixture.h"
 
 struct omk_file { u8 data[16384]; u32 len, pos; };
-static struct omk_file files[5];
+static struct omk_file files[6];
 static u32 current_profile=OMK_PROF_COLOR(1);
 static s16 cell_store[2048];
 static int mono_writes;
@@ -70,8 +70,8 @@ static void *argument;
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
 {
     (void)m;
-    const char *names[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT"};
-    for(int i=0;i<5;i++)if(!strcmp(names[i],name)){
+    const char *names[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT","STYLE.DAT"};
+    for(int i=0;i<6;i++)if(!strcmp(names[i],name)){
         omk_file *f=files+i;
         if(*mode=='r' && !f->len)return NULL;
         if(*mode=='w')f->len=0;
@@ -241,7 +241,16 @@ static void card_management(void){
     disk_matches();
     manage(0,SR_DUP);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Not saved: too many recipes") && !queued && nlooks==12);
-    manage(11,SR_RENAME);CHECK(style.sheet_n==5 && style.sheet_rows[3]==SR_DELETE && style.sheet_rows[4]==SR_SLOTS);snapshot("sheet-more-copy");
+    manage(11,SR_RENAME);CHECK(style.sheet_n==6 && style.sheet_rows[3]==SR_DELETE && style.sheet_rows[4]==SR_SLOTS);snapshot("sheet-more-copy");
+    /* More > Studio colours: OK the next palette at once, the sheet stays on the row; kept in STYLE.DAT */
+    {int was=studio_palette_now();
+     for(int i=0;i<style.sheet_n && style.sheet_rows[style.sheet_row]!=SR_PALETTE;i++)press(OMK_KEY_DOWN,0);
+     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+     CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES && pal_dirty && style.sheet==SH_MORE);
+     CHECK(style.sheet_rows[style.sheet_row]==SR_PALETTE);snapshot("sheet-more-palette");
+     palette_write(0);studio_palette_set(was);palette_read();CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES);
+     for(int i=1;i<STUDIO_PALETTES;i++){press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);}
+     CHECK(studio_palette_now()==was && style.sheet==SH_MORE);pal_dirty=0;files[5].len=0;}
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);
     /* Favourite Portra 03 and Portra 08; apply Portra 04 */
     star(6);star(11);
@@ -458,7 +467,7 @@ static void actions_flow(void){
     if(!((stars_of(&library)>>target)&1))star(target);
     u32 stars=stars_of(&library),count=library.count,generation_now=library.generation;
     manage(target,SR_RENAME);
-    CHECK(style.sheet_n==5 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
+    CHECK(style.sheet_n==6 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Leaving a changed draft: Discard writes nothing */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
@@ -830,7 +839,7 @@ static void entry_flow(void){
     /* Profile slots under More: what each profile holds, home and the one in use; OK moves home, nothing is written */
     current_profile=OMK_PROF_COLOR(3);
     CHECK(entry() && visit && !no_dest);press(OMK_KEY_OK_UP,0);
-    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE && style.sheet_rows[style.sheet_n-1]==SR_SLOTS);
+    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE && style.sheet_rows[style.sheet_n-2]==SR_SLOTS);
     sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_SLOTS && style.slot_row==2 && style.slot_in_use==2);
     CHECK(!strcmp(style.slot_text[2],shelf_names[nlooks-1]) && !strcmp(style.slot_text[4],"Mono 01"));   /* deleted, its settings kept */
@@ -1076,7 +1085,7 @@ int main(void){
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(stars_of(&library)==1);
     /* More on a built-in look: favourite and Duplicate only; MENU closes it and nothing else */
-    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==3);
+    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==4);
     CHECK(style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP);
     snapshot("sheet-more");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);

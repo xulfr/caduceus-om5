@@ -30,6 +30,18 @@ int studio_palette(const char *name)
     pal=&st_pals[STUDIO_PALETTE_DEFAULT];
     return -1;
 }
+int studio_palette_set(int k)
+{
+    if(k<0||k>=STUDIO_PALETTES)return -1;
+    pal=&st_pals[k];
+    return k;
+}
+int studio_palette_now(void){return (int)(pal-st_pals);}
+const char *studio_palette_label(int k)
+{
+    static const char *const l[STUDIO_PALETTES]={"Warm","Slate","Graphite","Navy"};
+    return k>=0&&k<STUDIO_PALETTES?l[k]:"";
+}
 #define T_BG (pal->bg)
 #define T_SURFACE (pal->surface)
 #define T_RAISED (pal->raised)
@@ -888,10 +900,11 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
         const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
-                      r==SR_PASTE?s->paste_label:r==SR_PASTE_FROM?"From":r>=0&&r<=SR_CP3?labels[r]:"";
+                      r==SR_PASTE?s->paste_label:r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
                (r==SR_SLOTS||r==SR_PASTE?ROW_OPENS:0),l?l:"",
-               r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:0);
+               r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:
+               r==SR_PALETTE?studio_palette_label(studio_palette_now()):0);
     }
 }
 /* Profile slots (spec 5.5): each profile, what it holds, the one in use (gold dot) and the home of each kind */
