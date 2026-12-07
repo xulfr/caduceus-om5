@@ -14,6 +14,7 @@
 #include "../fullscreen.c"
 #define le32 read_little32
 #include "../looks.c"
+#include "../recipemix.c"
 #include "../recfile.c"
 #include "../studioarchive.c"
 #include "../mono.c"
@@ -93,7 +94,7 @@ static void long_library(const omk_api *api,u32 bank)
         lib.copies[i]=copy_named(name,(int)i);lib.fav[LOOK_MAX+i]=(u8)(i%7==0);
     }
     lib.count=300;
-    CHECK(studio_write(api,NULL,&lib) && lib.generation==3 && files[F_V2B].len==REC_SIZE(300,sizeof(struct studio_copy)));
+    CHECK(studio_write(api,NULL,&lib) && lib.generation==3 && files[F_V2B].len==REC_SIZE(300,COPY_BYTES));
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.count==300 && back.generation==3);
     CHECK(!memcmp(back.copies,lib.copies,300*sizeof(lib.copies[0])) && !memcmp(back.fav,lib.fav,sizeof(lib.fav)));
     CHECK(!strcmp(back.copies[299].look.name,"Study 300"));
@@ -126,11 +127,11 @@ static void refusals(const omk_api *api,u32 bank)
     busy=1;CHECK(!studio_write(api,NULL,&lib));busy=0;
     lib.generation=2;CHECK(!studio_write(api,NULL,&lib) && !memcmp(files,kept,sizeof(files)));lib.generation=3;
     /* A record from a later version: longer payload (a field appended) reads; an unknown flag or kind does not */
-    struct rec_head h={7,bank,1,0,0,-1,REC_COLOUR};
+    struct rec_head h={7,bank,1,0,0,-1,REC_COLOUR,REC_VERSION_MIN};
     u8 *b=files[F_V2B].data;u32 at=rec_open(b,&h),crc;
-    u8 longer[sizeof(struct studio_copy)+6];  /* a section this reader does not know: tag 9, two bytes */
+    u8 longer[COPY_BYTES+6];  /* a section this reader does not know: tag 9, two bytes */
     struct studio_copy c=copy_named("Later",9);
-    memcpy(longer,&c,sizeof(c));memcpy(longer+sizeof(c),"\x09\x00\x02\x00\x5a\x5a",6);
+    memcpy(longer,&c,COPY_BYTES);memcpy(longer+COPY_BYTES,"\x09\x00\x02\x00\x5a\x5a",6);
     CHECK(rec_put(b,sizeof(files[0].data),&at,longer,sizeof(longer),REC_FAV,REC_COLOUR));
     files[F_V2B].len=rec_close(b,at,&crc);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==7 && back.count==1 && back.fav[LOOK_MAX]);
@@ -153,14 +154,14 @@ static void blends(const omk_api *api,u32 bank)
     lib.copies[0]=copy_named("Mix 01",4);lib.copies[1]=copy_named("Plain",5);lib.count=2;
     struct studio_blend *b=&lib.blends[0];
     b->on=1;b->share=30;b->base=copy_named("x",1);b->base.look.name[0]=0;b->b=copy_named("Portra 01",2);
-    b->adj[0]=3;b->adj[STUDIO_ADJ-1]=-2;
-    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].len==REC_SIZE(2,sizeof(struct studio_copy))+4+BLEND_BYTES);
+    b->adj[0]=3;b->adj[STUDIO_ADJ_V1-1]=-2;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].len==REC_SIZE(2,COPY_BYTES)+4+BLEND_BYTES);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.blends[0].on && !back.blends[1].on);
     CHECK(!memcmp(&back.blends[0],b,sizeof(*b)) && !strcmp(back.blends[0].b.look.name,"Portra 01"));
     /* Malformed blends: the generation is unreadable (read only), never half read */
-    u8 *p=files[F_V2B].data+REC_HEAD+REC_ENTRY+sizeof(struct studio_copy);
+    u8 *p=files[F_V2B].data+REC_HEAD+REC_ENTRY+COPY_BYTES;
     struct omk_file good=files[F_V2B];
-    const u32 at[]={2*sizeof(struct studio_copy)+4,3,1};  /* the amount over 100; a section past the record; byte 1 set */
+    const u32 at[]={2*COPY_BYTES+4,3,1};  /* the amount over 100; a section past the record; byte 1 set */
     const u8 bad[]={101,0xff,1};
     for(int i=0;i<3;i++){
         files[F_V2B]=good;p[at[i]]=bad[i];
@@ -170,12 +171,57 @@ static void blends(const omk_api *api,u32 bank)
     files[F_V2B]=good;
 }
 
+/* Recipe format v2: the fields round-trip (a plain recipe and a blend's four parts), the file is version 3 only while a
+ * recipe has one, a later format's extra fields are skipped, a malformed section or value is refused */
+static void format_v2(const omk_api *api,u32 bank)
+{
+    memset(files,0,sizeof(files));
+    memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;
+    memset(&lib,0,sizeof(lib));lib.home=-1;lib.bank=bank;
+    lib.copies[0]=copy_named("Plain",1);lib.copies[1]=copy_named("Mix",2);lib.count=2;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==2);   /* no v2 fields: version 2, as before */
+    const signed char x[RX_COUNT]={RXW_KELVIN,-12,3,-1,2,5,0,-2};
+    memcpy(lib.copies[0].x,x,RX_COUNT);
+    struct studio_blend *b=&lib.blends[1];
+    b->on=1;b->share=60;b->base=copy_named("A",3);b->b=copy_named("B",4);
+    b->b.x[RX_GLOW]=4;b->adj[WP_WBMODE]=RXW_DAYLIGHT+1;b->adj[WP_HALATION+2]=-2;b->adj[3]=1;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==3);
+    u32 plain=REC_HEAD+REC_ENTRY+COPY_BYTES+4+2+RX_COUNT;
+    CHECK(files[F_V2A].len==plain+REC_ENTRY+COPY_BYTES+4+BLEND_BYTES+4+2+4*RX_COUNT+4);
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
+    CHECK(!memcmp(back.copies,lib.copies,2*sizeof(lib.copies[0])) && !memcmp(&back.blends[1],b,sizeof(*b)));
+    /* a later format: ten fields a part, the two this reader does not know skipped */
+    struct rec_head h={9,bank,1,0,0,-1,REC_COLOUR,REC_VERSION};
+    u8 *f=files[F_V2B].data,rec[COPY_BYTES+4+2+10];u32 at=rec_open(f,&h),crc;
+    struct studio_copy c=copy_named("Later",5);
+    memcpy(rec,&c,COPY_BYTES);memcpy(rec+COPY_BYTES,"\x02\x00\x0c\x00\x03\x0a",6);
+    memcpy(rec+COPY_BYTES+6,x,RX_COUNT);rec[COPY_BYTES+6+8]=0x77;rec[COPY_BYTES+6+9]=0x77;
+    CHECK(rec_put(f,sizeof(files[0].data),&at,rec,sizeof(rec),0,REC_COLOUR));
+    files[F_V2B].len=rec_close(f,at,&crc);
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==9 && !memcmp(back.copies[0].x,x,RX_COUNT));
+    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 4 file: generation 2 (A) is read */
+    struct omk_file good=files[F_V2B];
+    const u32 r0=REC_HEAD+REC_ENTRY,off[]={r0+COPY_BYTES+6,r0+COPY_BYTES+5,r0+COPY_BYTES+4,4};
+    const u8 bad[]={7,3,1,4};
+    for(int i=0;i<4;i++){
+        files[F_V2B]=good;files[F_V2B].data[off[i]]=bad[i];
+        rf_put32(files[F_V2B].data+good.len-4,looks_crc32(files[F_V2B].data,good.len-4));
+        CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
+    }
+    files[F_V2B]=good;
+    /* a mono archive stays version 2 and refuses 3 */
+    memset(&mlib,0,sizeof(mlib));mlib.home=-1;snprintf(mlib.copies[0].name,sizeof(mlib.copies[0].name),"M");mlib.count=1;
+    CHECK(mono_write(api,NULL,&mlib) && files[F_M2B].data[4]==2);
+    files[F_M2B].data[4]=3;rf_put32(files[F_M2B].data+files[F_M2B].len-4,looks_crc32(files[F_M2B].data,files[F_M2B].len-4));
+    warnings=0;CHECK(mono_read(api,NULL,&mback)==0);
+}
+
 static void ceiling(const omk_api *api,u32 bank)
 {
     /* More records than the module's ceiling: reported (read only), never read past the arrays */
     memset(files,0,sizeof(files));
     memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;
-    struct rec_head h={1,bank,STUDIO_COPIES+1,0,0,-1,REC_COLOUR};
+    struct rec_head h={1,bank,STUDIO_COPIES+1,0,0,-1,REC_COLOUR,REC_VERSION_MIN};
     u8 *b=files[F_V2B].data;u32 at=rec_open(b,&h),crc;
     struct studio_copy c=copy_named("Many",3);
     for(int i=0;i<STUDIO_COPIES+1 && rec_put(b,sizeof(files[0].data),&at,&c,sizeof(c),0,REC_COLOUR);i++);
@@ -194,6 +240,7 @@ int main(void)
     long_library(&fake,bank);
     refusals(&fake,bank);
     blends(&fake,bank);
+    format_v2(&fake,bank);
     ceiling(&fake,bank);
     if(failed)return 1;
     puts("ok");

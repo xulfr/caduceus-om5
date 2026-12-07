@@ -187,7 +187,7 @@ int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next)
         gen = crc = 0;
     if (gen != next->generation || crc != next->crc)
         return 0;                           /* the card is not the one this library was read from */
-    struct rec_head h = {next->generation + 1, 0, next->count, 0, 0, next->home, REC_MONO};
+    struct rec_head h = {next->generation + 1, 0, next->count, 0, 0, next->home, REC_MONO, REC_VERSION_MIN};
     for (u32 i = 0; i < MONO_PRESETS; i++)
         h.builtin_favs |= (u32)(next->fav[i] & 1) << i;
     u32 end = rec_open(rec_buf, &h);
