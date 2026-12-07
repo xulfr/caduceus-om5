@@ -343,6 +343,27 @@ static int lib_fav(const struct studio_style *s,int it)
     if(it<s->colour_count)return s->colour_favs&&s->colour_favs[it];
     return s->mono_favs&&s->mono_favs[it-s->colour_count];
 }
+/* The Camera tab's mode k: its UI number, its name (static text for one we do not know), whether it is offered now */
+static const char *stock_at(const struct studio_style *s,int k,unsigned *mode,int *offered)
+{
+    static char other[16];
+    const char *name;
+    int n=0;
+    *mode=k>=0&&k<s->stock_n&&s->stock_mode?s->stock_mode[k]:255u;
+    *offered=k>=0&&k<s->stock_n&&s->stock_on&&s->stock_on[k];
+    name=lib_mode_name(*mode);
+    if(name)return name;
+    ln_put(other,16,&n,"Mode ");ln_num(other,16,&n,(int)*mode,0);
+    return other;
+}
+/* A mode's swatch: its colour, an ART filter's split with a lighter half; dimmed when not offered now */
+static void stock_swatch(struct display_list *d,int x,int y,int w,unsigned mode,int offered)
+{
+    unsigned c=lib_mode_rgb(mode);
+    if(!offered)c=(c>>1&0x7f7f7fu)+(T_SURFACE>>1&0x7f7f7fu);
+    shelf_box(d,x,y,w,w,4,c);
+    if(lib_mode_art(mode))shelf_box(d,x+w/2,y+3,w/2-3,w-6,2,(c>>1&0x7f7f7fu)+(T_CREAM>>1&0x7f7f7fu));
+}
 /* The library (spec 5.1): the sectioned list on the left, the selected recipe on the right */
 static void draw_library(struct display_list *d,const struct shelf *v,const char names[][SHELF_NAME+1],
                     const char *applied,const struct studio_style *s)
@@ -399,9 +420,14 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         }else if(it==LR_NEW){
             shelf_box(d,L+19,y+24,16,2,1,T_MUTED);shelf_box(d,L+26,y+17,2,16,1,T_MUTED);
             label(d,L+48,y+33,20,240,on?T_CREAM:T_MUTED,"New recipe");
+        }else if(LR_IS_MODE(it)){
+            unsigned mode;int offered;
+            const char *name=stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
+            stock_swatch(d,L+14,y+13,24,mode,offered);
+            label(d,L+48,y+33,display_advance(20,name)>R-L-60?17:20,R-L-60,offered?T_CREAM:T_DIM,name);
         }else{
             shelf_box(d,L+15,y+14,22,22,3,T_LINE);shelf_box(d,L+19,y+18,14,14,2,T_SURFACE);
-            label(d,L+48,y+33,20,240,on?T_CREAM:T_MUTED,"Picture modes");
+            label(d,L+48,y+33,20,240,on?T_CREAM:T_MUTED,"Picture Mode screen");
             st_chevron(d,R-18,y+25,6,0,on?T_CREAM:T_MUTED);
         }
     }
@@ -436,10 +462,22 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         label(d,X,146,15,330,T_MUTED,"or Right on a look to start from it.");
         if(s->message)label(d,X,322,15,332,T_GOLD,s->message);
         if(!s->sheet)HINTS2(d,{"OK","Create"});
+    }else if(LR_IS_MODE(it)){
+        unsigned mode;int offered;
+        const char *name=stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
+        stock_swatch(d,X,64,40,mode,offered);
+        label(d,X+54,94,22,278,T_CREAM,name);
+        label(d,X+54,118,15,278,T_MUTED,lib_mode_art(mode)?"ART filter":"Picture mode");
+        label(d,X,172,15,330,T_MUTED,"The camera's own mode, as its");
+        label(d,X,196,15,330,T_MUTED,"settings have it.");
+        if(offered)label(d,X,232,15,330,T_MUTED,"OK chooses it and goes to shooting.");
+        else label(d,X,232,15,330,T_MUTED,"Not available in this shooting mode.");
+        if(s->message)label(d,X,322,15,332,T_GOLD,s->message);
+        if(!s->sheet&&offered)HINTS2(d,{"OK","Choose"});
     }else{
-        label(d,X,90,22,330,T_CREAM,"Picture modes");
-        label(d,X,122,15,330,T_MUTED,"Natural, Vivid, ART and the camera's");
-        label(d,X,146,15,330,T_MUTED,"own modes. Also MENU.");
+        label(d,X,90,22,330,T_CREAM,"Camera's Picture Mode screen");
+        label(d,X,122,15,330,T_MUTED,"The camera's own screen, with every");
+        label(d,X,146,15,330,T_MUTED,"mode and its settings. Also MENU.");
         if(!s->sheet)HINTS2(d,{"OK","Open"});
     }
 }

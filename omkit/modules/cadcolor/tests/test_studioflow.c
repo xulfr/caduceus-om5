@@ -149,7 +149,17 @@ static int select_mode(omk_mod *m,u32 p){
     (void)m;CHECK(visit && api->visit_now(m)==visit);
     if(select_rc)return select_rc;
     selected=p;selects++;writes_at_select=writes;
-    cc_stored=p==OMK_PROF_CC;current_profile=cc_stored?OMK_PROF_NONE:p;return 0;   /* Color Creator: stored, no profile */
+    cc_stored=p==OMK_PROF_CC || p==OMK_PROF_STOCK(21u);                         /* Color Creator: stored, no profile */
+    current_profile=cc_stored||OMK_PROF_IS_STOCK(p)?OMK_PROF_NONE:p;return 0;    /* a stock mode: no profile either */
+}
+/* Core API 36: the camera's own modes as OM-5 Mark II 1.1 lists them; stock_refused is one its rules refuse now */
+static const u8 fake_stock[]={7,0,1,2,5,3,6,20,28,21,29,30,9,31,32,11,33,34,35,36,37,38,39,40,41,16,42,43,44,45,46,47,48,
+                              49,50,51,52,53,61,62,63};
+#define FAKE_STOCKS (int)sizeof(fake_stock)
+static u32 stock_refused=0xff;
+static int stock_list(u32 i,u32 *p){
+    if(!p || i>=sizeof(fake_stock))return -1;
+    *p=OMK_PROF_STOCK(fake_stock[i]);return fake_stock[i]!=stock_refused;
 }
 static int press(u32 key,int steps){
     if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
@@ -582,14 +592,20 @@ static void list_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && style.page==ST_LIBRARY && stars_of(&library));
     int own=nlooks-imported+(int)mono_lib.count,looks=imported+MONO_PRESETS;
     struct lib_list t;
-    lib_build(&t,LT_YOURS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
+    lib_build(&t,LT_YOURS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
     CHECK(t.row[0]==LR_NEW && t.n==own+1);
     for(int r=1;r<t.n;r++){int it=t.row[r];CHECK(it>=nlooks?it-nlooks>=MONO_PRESETS:it>=imported);}   /* yours */
-    lib_build(&t,LT_LOOKS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
+    lib_build(&t,LT_LOOKS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
     CHECK(t.n==looks);
     for(int r=0;r<t.n;r++){int it=t.row[r];CHECK(it>=nlooks?it-nlooks<MONO_PRESETS:it<imported);CHECK(lib_find(&t,it)==r);}
-    lib_build(&t,LT_CAMERA,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
-    CHECK(t.n==1 && t.row[0]==LR_STOCK);
+    lib_build(&t,LT_CAMERA,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
+    CHECK(stocks==FAKE_STOCKS && t.n==FAKE_STOCKS+1 && t.row[t.n-1]==LR_STOCK);   /* the camera's modes, then its screen */
+    for(int r=0;r<FAKE_STOCKS;r++)CHECK(t.row[r]==LR_MODE(r) && LR_IS_MODE(t.row[r]) && LR_MODE_INDEX(t.row[r])==r &&
+                                        lib_tab_of(t.row[r],nlooks,imported,MONO_PRESETS)==LT_CAMERA && lib_mode_name(stock_mode[r]));
+    CHECK(!LR_IS_MODE(LR_STOCK) && !LR_IS_MODE(LR_NEW) && !LR_IS_MODE(0) && lib_mode_art(29) && !lib_mode_art(1) && !lib_mode_name(54));
+    CHECK(lib_step(&t,0,t.n)==0 && lib_step(&t,0,-1)==t.n-1);
+    lib_build(&t,LT_CAMERA,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,0);
+    CHECK(t.n==1 && t.row[0]==LR_STOCK);                                 /* a core without the list: the screen only */
     CHECK(lib_step(&t,0,INT_MAX)==0 && lib_step(&t,0,INT_MIN)==0);
     /* to Yours, then wrap within it */
     for(int i=0;i<LIB_TABS && lib.tab!=LT_YOURS;i++)press(OMK_KEY_DIAL_REAR,1);
@@ -601,8 +617,10 @@ static void list_flow(void){
     press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_LOOKS && on_row(0));  /* the next tab, its first row */
     press(OMK_KEY_DIAL_FRONT,2);CHECK(on_row(2));
     int left=lib.row[2];
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_CAMERA && style.lib_item==LR_STOCK);
-    snapshot("library-stock");
+    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_CAMERA && style.lib_item==LR_MODE(0));   /* the first of the camera's modes */
+    snapshot("library-camera");
+    press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);snapshot("library-stock");      /* wraps to its screen */
+    press(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(0));
     press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_YOURS && style.lib_item==LR_NEW);   /* wraps, back on New recipe */
     press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_CAMERA);
     press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_LOOKS && on_row(lib_find(&lib,left)));   /* the row Looks was left on */
@@ -619,10 +637,45 @@ static void list_flow(void){
     /* Right edits: a saved copy in place */
     browse(nlooks-1);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==nlooks-1);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    /* Picture modes: OK gives the camera's own screen, nothing written */
+    /* The camera's Picture Mode screen: OK gives the camera's own screen, nothing written or chosen */
+    int s0=selects;
     for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
-    CHECK(style.lib_item==LR_STOCK);
-    press(OMK_KEY_OK,0);CHECK(!visit && writes==w);press(OMK_KEY_OK_UP,0);
+    CHECK(style.lib_item==LR_MODE(0));
+    press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);
+    press(OMK_KEY_OK,0);CHECK(!visit && writes==w && selects==s0);press(OMK_KEY_OK_UP,0);
+}
+/* Core API 36: the Camera tab's modes. Right, INFO and Left do nothing; OK chooses the mode (no write) and goes to
+ * shooting; one the camera refuses now is drawn dimmed and OK only says why */
+static u32 leave_of(u32 key);
+static void camera_flow(void){
+    int w=writes,m=mono_writes,s0=selects,r;
+    u32 was=current_profile;
+    CHECK(press(OMK_KEY_INFO,0) && visit);
+    for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
+    CHECK(lib.tab==LT_CAMERA && LR_IS_MODE(style.lib_item));
+    r=lib_find(&lib,LR_MODE(8));                                   /* Underwater */
+    stock_refused=28;press(OMK_KEY_DIAL_FRONT,r-lib_find(&lib,style.lib_item));
+    CHECK(style.lib_item==LR_MODE(8) && !stock_on[8]);snapshot("library-camera-off");
+    press(OMK_KEY_RIGHT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_LEFT,0);CHECK(visit && style.page==ST_LIBRARY && !style.sheet);
+    CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && style.message);press(OMK_KEY_OK_UP,0);
+    stock_refused=0xff;
+    press(OMK_KEY_DIAL_FRONT,2);CHECK(style.lib_item==LR_MODE(10) && stock_on[10]);    /* Pop Art I */
+    snapshot("library-camera-art");
+    select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && style.message);press(OMK_KEY_OK_UP,0);
+    select_rc=0;
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && selects==s0+1 && selected==OMK_PROF_STOCK(29));
+    CHECK(writes==w && mono_writes==m && current_profile==OMK_PROF_NONE);
+    press(OMK_KEY_OK_UP,0);
+    /* back in: the Camera tab comes back on the mode chosen last; from a Monochrome Profile too */
+    current_profile=OMK_PROF_MONO(1);
+    CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit);
+    for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
+    CHECK(lib.tab==LT_CAMERA && mono_visit && mono_item==LR_MODE(10));
+    press(OMK_KEY_DIAL_FRONT,-8);CHECK(mono_item==LR_MODE(2));                   /* Natural */
+    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && !mono_visit && selected==OMK_PROF_STOCK(1));
+    CHECK(writes==w && mono_writes==m && selects==s0+2);
+    press(OMK_KEY_OK_UP,0);
+    current_profile=was;
 }
 /* Core API 33: the control panel's Picture Mode cell opens Studio over any mode */
 static int nexts;
@@ -845,7 +898,8 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.cfg_str=config_text};
+        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.cfg_str=config_text,
+        .pm_stock=stock_list};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
@@ -988,6 +1042,7 @@ int main(void){
     mono_flow();
     list_flow();
     entry_flow();
+    camera_flow();
     cc_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */

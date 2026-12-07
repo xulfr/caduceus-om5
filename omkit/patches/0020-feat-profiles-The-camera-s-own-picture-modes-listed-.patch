@@ -1,0 +1,388 @@
+From d439661af7f4052fbe977c638b06826f1c053514 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 22:30:03 +0000
+Subject: [PATCH] feat(profiles): The camera's own picture modes listed and
+ chosen from a visit (API 36)
+
+pm_stock(i) lists the stock picture modes as the screen's stock list of
+111 has them (41 on OM-5 Mark II 1.1: i-Enhance .. Color Creator, then
+the ART filters and variants), each as OMK_PROF_STOCK(m) of its UI mode,
+with whether the camera lets the user choose it now: the shooting mode
+always, the UI settings object's own check (method +36, the settings'
+rules and the availability handler) during a picture mode screen key.
+pm_select takes OMK_PROF_STOCK(m) for a mode of that list, written as
+the strip's OK writes it; -1 not in the list, -5 refused now.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMsjNJJwgaaqnyK9HMm
+---
+ docs/platform/om5m2/fw1100/imaging.md |  3 ++
+ src/core/api.c                        |  1 +
+ src/core/include/omk_drv.h            |  6 ++-
+ src/core/include/omk_prof.h           |  3 +-
+ src/core/prof.c                       | 18 ++++++++-
+ src/platform/om5m2/fw1100/drv.c       | 23 +++++++++++-
+ src/platform/om5m2/fw1100/pictprof.c  | 53 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s    | 14 ++++++-
+ src/sdk/include/omk_api.h             | 16 +++++++-
+ tests/host/host_drv.c                 | 25 +++++++++++++
+ tests/host/test_core.c                | 17 +++++++++
+ 11 files changed, 173 insertions(+), 6 deletions(-)
+
+diff --git a/docs/platform/om5m2/fw1100/imaging.md b/docs/platform/om5m2/fw1100/imaging.md
+index 6ccd47d..109c820 100644
+--- a/docs/platform/om5m2/fw1100/imaging.md
++++ b/docs/platform/om5m2/fw1100/imaging.md
+@@ -62,6 +62,9 @@ loader) is in [system.md](system.md) and [patch.md](patch.md).
+ | `0x61199b58` | picture mode screen lists `{u32 id, u32 count, u32 list}`, 41 entries; the list of 111 at `0x61199464` (entries of 20 bytes `{mode, ONOFF id, mode, variant, availability}`) | camera | `pictprof.c` (strip with the profiles before the ART filters) |
+ | `0x61199b08` / `0x61199ab8` | stock entries of modes 54..56 (colour profiles) / 57..59 (monochrome profiles) | camera | `pictprof.c` |
+ | `0x611b8d1c` | mode names `{mode, string number}` (7 -> 145 "i-Enhance", ...) | camera | `pictprof.c` (film look slot name) |
++| `0x611b8d04` | the same list read from the stock image: `{u32 mode, u32 string}` x 53 from (7, 145) "i-Enhance", (0, 1657) "Vivid", (1, 1658) "Natural"; `0x611b8d1c` itself holds (2, 183) "Muted" (strings checked against a language record of block `0x0101`) | code | - |
++| `0x61199464` (order) | the 41 stock modes in the screen's order: i-Enhance 7, Vivid 0, Natural 1, Muted 2, Portrait 5, Monotone 3, Custom 6, e-Portrait 20, Underwater 28, Color Creator 21, then the ART filters: Pop Art 29/30, Soft Focus 9, Pale & Light Color 31/32, Light Tone 11, Grainy Film 33/34, Pin Hole 35-37, Diorama 38/39, Cross Process 40/41, Gentle Sepia 16, Dramatic Tone 42/43, Key Line 44/45, Watercolor 46/47, Vintage 48-50, Partial Color 51-53, Bleach Bypass 61/62, Instant Film 63; the availability word is 0 in every stock entry | code | `pictprof.c` (API 36 `pm_stock`) |
++| `0x608eee71` | UI settings object method `+36`: a0 the object, d0 id, d1 value -> 1 the value may be chosen now (`0x608555d5`: for 111 the ART / non-ART switch check, then the settings' rules and the availability handler, `0x60855bcd`) | code | `pictprof.c` (API 36, `drv_ui_offered`; not yet run on the camera) |
+ | `0x611a19fc` | Super Control Panel picture mode list (41 entries) | emu | - |
+ | `0x608eedd3` | getter of the UI settings object (object `0x6218e9f8`) | code | - |
+ | `0xa407f540` | the loaded UI language: `+0` array of string pointers, `+4` its end; 4909 UTF-16LE strings; reloaded on a language change | camera | `pictprof.c` |
+diff --git a/src/core/api.c b/src/core/api.c
+index fe30b3e..84ec556 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -377,6 +377,7 @@ static const omk_api api = {
+     prof_nd,
+     prof_pm_select,
+     prof_pm_mode,
++    prof_pm_stock,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 2acf9de..45eaa2d 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -149,7 +149,11 @@ int drv_prof_sharp(u32 k, s32 value);
+ int drv_nd_ext(u32 step);                   /* API 31: Live ND16 shot as step 5 / 6, 0 stock; -3 not on this firmware */
+ int drv_pm_is_cc(void);                     /* API 35: 1 - the stored picture mode is Color Creator */
+ int drv_pm_select(u32 prof);                /* API 34: the picture mode as the strip's OK writes it; -2 not in an OK
+-                                               press, -3 not on this firmware, -4 the mode keeps its own picture mode */
++                                               press, -3 not on this firmware, -4 the mode keeps its own picture mode;
++                                               API 36: OMK_PROF_STOCK(m) too: -1 m not in the stock list, -5 the
++                                               firmware does not offer m now */
++int drv_pm_stock(u32 i, u32 *prof);         /* API 36: entry i of the stock list as OMK_PROF_STOCK(m): 1 offered now, 0 not;
++                                               -1 past the end, -2 not on CPU 0, -3 not on this firmware */
+ /* pictprof.c to drv.c: a picture mode write changed the profile; after the write, the event */
+ void drv_prof_changed(u32 from, u32 to);
+ void drv_prof_change_run(void);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 5d6389d..2cb9462 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -11,7 +11,8 @@ int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);   /* API
+ int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);          /* API 26 */
+ int prof_sharp(omk_mod *m, u32 prof, s32 value);                          /* API 29 */
+ int prof_nd(omk_mod *m, u32 step);                                         /* API 31 */
+-int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34, 35 */
++int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34, 35, 36 */
++int prof_pm_stock(u32 i, u32 *prof);                                       /* API 36 */
+ u32 prof_pm_mode(void);                                                    /* API 35 */
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 94fd45f..31bd40f 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -208,11 +208,14 @@ int prof_pm_select(omk_mod *m, u32 prof)
+ {
+     int rc;
+ 
+-    if (!m || (prof != OMK_PROF_NONE && prof != OMK_PROF_CC && !valid(prof)) || !ui_visit_now(m))
++    if (!m || (prof != OMK_PROF_NONE && prof != OMK_PROF_CC && !OMK_PROF_IS_STOCK(prof) && !valid(prof)) ||
++        !ui_visit_now(m))
+         return -1;
+     rc = drv_pm_select(prof);
+     if (!rc && prof == OMK_PROF_CC)
+         log_printf(OMK_LOG_INFO, "profiles: %s chose the picture mode: Color Creator", m->name);
++    else if (!rc && OMK_PROF_IS_STOCK(prof))
++        log_printf(OMK_LOG_INFO, "profiles: %s chose the picture mode: stock %u", m->name, OMK_PROF_STOCK_MODE(prof));
+     else if (!rc)
+         log_printf(OMK_LOG_INFO, "profiles: %s chose the picture mode: %s %u", m->name,
+                    prof == OMK_PROF_NONE ? "natural" : kind(prof), OMK_PROF_NUM(prof));
+@@ -230,6 +233,19 @@ u32 prof_pm_mode(void)
+     return drv_pm_is_cc() ? OMK_PROF_CC : OMK_PROF_NONE;
+ }
+ 
++int prof_pm_stock(u32 i, u32 *prof)
++{
++    u32 p = 0;
++    int rc;
++
++    if (!prof)
++        return -1;
++    rc = drv_pm_stock(i, &p);
++    if (rc >= 0)
++        *prof = p;
++    return rc;
++}
++
+ int prof_owned(void)
+ {
+     return owner != 0;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 6064b1f..9128795 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -407,11 +407,14 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+ }
+ 
+ int drv_ui_select(u32 mode);                /* pictprof.c */
++int drv_ui_stock(u32 i, u32 *mode);
++int drv_ui_offered(u32 mode, int ask);
+ 
+ /* API 34: during the user's OK press on the picture mode screen only (not INFO, not a profile change) */
+ int drv_pm_select(u32 prof)
+ {
+     u32 mode;
++    int rc;
+ 
+     if (drv_cpu() != 0 || !pmk_ok_press || pmk_key_now != OMK_KEY_OK || pc_busy)
+         return -2;
+@@ -419,11 +422,29 @@ int drv_pm_select(u32 prof)
+         mode = 1;                           /* Natural, as the UI numbers it */
+     else if (prof == OMK_PROF_CC)
+         mode = 21;                          /* Color Creator (pictprof.c MODE_CC): stored as itself, no profile */
+-    else
++    else if (OMK_PROF_IS_STOCK(prof)) {     /* API 36: a mode of the stock list the firmware lets the user choose now */
++        mode = OMK_PROF_STOCK_MODE(prof);
++        rc = drv_ui_offered(mode, 1);
++        if (rc <= 0)
++            return rc ? rc : -5;
++    } else
+         mode = (OMK_PROF_IS_MONO(prof) ? 56 : 53) + OMK_PROF_NUM(prof);
+     return drv_ui_select(mode);
+ }
+ 
++/* API 36: entry i of the stock list; the firmware's own check only during a picture mode screen key (GUI task) */
++int drv_pm_stock(u32 i, u32 *prof)
++{
++    u32 mode;
++    int rc = drv_ui_stock(i, &mode);
++
++    if (rc)
++        return rc;
++    *prof = OMK_PROF_STOCK(mode);
++    rc = drv_ui_offered(mode, pmk_active);
++    return rc == -4 ? 0 : rc;
++}
++
+ int drv_prof_read(const u16 *cells, s16 *values, u32 n)
+ {
+     u32 i;
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index fa03889..fafb734 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1065,6 +1065,59 @@ int drv_ui_select(u32 mode)
+     return 0;
+ }
+ 
++/* API 36. The camera's own picture modes are the stock list of 111 (LIST_111, section 7 data the core never writes: the
++ * strip with the profiles is a copy) in the screen's order: i-Enhance, Vivid, Natural, Muted, Portrait, Monotone, Custom,
++ * e-Portrait, Underwater, Color Creator, then the ART filters and their variants (29 Pop Art I .. 63 Instant Film). The
++ * UI's names are the strings of the list {mode, string} at 0x611b8d04 (7 -> 145 "i-Enhance", 0 -> 1657 "Vivid", ...) */
++#define UI_SELECTABLE 0x608eee71            /* the object's method +36: d0 id, d1 value; 1 - it may be chosen now */
++extern void drv_ui_selectable(void);        /* thunks.s: the optics rows' in its place (it passes 111 on) */
++u32 drv_ui_call_selectable(u32 id, u32 value);   /* thunks.s: the object's method +36 */
++
++static int stock_list_ok(void)
++{
++    u8 *list = (u8 *)LIST_111;
++
++    return *(u32 *)list == 7 && *(u32 *)(list + FIRST_ART * ENTRY) == FIRST_ART_MODE && *(u32 *)(list + 40 * ENTRY) == 63;
++}
++
++/* Entry i of the stock list: its UI mode. 0; -1 past the end; -3 the list is not the one we know */
++int drv_ui_stock(u32 i, u32 *mode)
++{
++    if (!stock_list_ok())
++        return -3;
++    if (i >= LIST_N)
++        return -1;
++    *mode = *(u32 *)(LIST_111 + i * ENTRY);
++    return 0;
++}
++
++/* Whether stock mode `mode` may be chosen now: 1 yes, 0 the firmware's rules refuse it; -1 not in the stock list, -2 not
++ * on CPU 0, -3 the list or the object is not as we know it, -4 the camera's mode keeps its own picture mode. ask: the
++ * object's own check as well (GUI task: during a picture mode screen key), else only the shooting mode */
++int drv_ui_offered(u32 mode, int ask)
++{
++    u32 o = *(volatile u32 *)UI_OBJ_PTR, i, f;
++
++    if (!stock_list_ok())
++        return -3;
++    for (i = 0; i < LIST_N && *(u32 *)(LIST_111 + i * ENTRY) != mode; i++)
++        ;
++    if (i == LIST_N)
++        return -1;
++    if (drv_cpu() != 0)
++        return -2;
++    if (!still_variant_now())
++        return -4;
++    if (!ask)
++        return 1;
++    if (o < 0x60000000u || o >= 0x64000000u || (o & 3) || *(volatile u32 *)o != UI_VT)
++        return -3;
++    f = *(volatile u32 *)(UI_VT + 36);
++    if (f != UI_SELECTABLE && f != (u32)drv_ui_selectable)
++        return -3;
++    return drv_ui_call_selectable(ID_COLORTONE, mode) != 0;
++}
++
+ static int fw_cache_inv;                     /* [core] fw_cache_inv: the firmware's cache invalidation instead of reading */
+ 
+ static int put_pointers(void)
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 7ff5ac2..87bea63 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -17,7 +17,7 @@
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+ 	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7, _drv_tramp_hint
+-	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_ui_call_write, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_ui_call_write, _drv_ui_call_selectable, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+ 	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
+@@ -1984,6 +1984,18 @@ _drv_ui_call_write:
+ 	calls	(a2)
+ 	ret	[d2,d3,a2,a3],40
+ 
++# API 36: the UI settings object's method +36, whether a value may be chosen now (0x608eee71: the settings' rules, then
++# the availability handler; pictprof.c drv_ui_offered checks the object and the method first): a0 the object, d0 id,
++# d1 value; d0 1 - it may be chosen
++_drv_ui_call_selectable:
++	movm	[d2,d3,a2,a3],(sp)
++	add	-24,sp
++	mov	(ui_obj_ptr),a0
++	mov	(a0),a2
++	mov	(36,a2),a2
++	calls	(a2)
++	ret	[d2,d3,a2,a3],40
++
+ # The panel's layout 0x60dad4eb at 0x60dad513 (GUI task, CPU 0), a1 the published block 0x115: child 6, the editor's
+ # dial hints ("Color", "Vivid" at the upper right), is shown from byte 1. drv_edp_osd keeps that byte while a full
+ # drawing is up (with bytes 1 and 2 both 0 the panel drops the background the drawing is on, 0x60dad4c5) and blanks the
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 85183fd..4639640 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 35
++#define OMK_API_VERSION 36
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -53,6 +53,10 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
+ #define OMK_PROF_NUM(p) ((p) & 0x0f)
+ /* API 35. The stock Color Creator, a real picture mode (not a profile): pm_select chooses it, pm_mode reports it */
+ #define OMK_PROF_CC 0x20
++/* API 36. One of the camera's own picture modes, m as its UI numbers them (pm_stock lists them): pm_select chooses it */
++#define OMK_PROF_STOCK(m) (0x100u | ((m) & 0xffu))
++#define OMK_PROF_IS_STOCK(p) (((p) & ~0xffu) == 0x100u)
++#define OMK_PROF_STOCK_MODE(p) ((p) & 0xffu)
+ /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
+ typedef void (*omk_prof_fn)(u32 prof, void *ctx);
+ 
+@@ -415,6 +419,16 @@ typedef struct {
+      * pm_mode: the picture mode for a module that renders over it - the active profile (as prof_get), else OMK_PROF_CC
+      * while the stored picture mode is Color Creator, else OMK_PROF_NONE (another stock mode). Any task */
+     u32 (*pm_mode)(void);
++    /* API 36. The camera's own picture modes, as its picture mode screen lists them (the profiles not among them; OM-5
++     * Mark II 1.1: i-Enhance 7, Vivid 0, Natural 1, Muted 2, Portrait 5, Monotone 3, Custom 6, e-Portrait 20, Underwater
++     * 28, Color Creator 21, then the 31 ART filters and variants, 29 .. 63). pm_stock(i): entry i as OMK_PROF_STOCK(m)
++     * in *prof; 1 the camera lets the user choose it now, 0 not now (the shooting mode keeps its own picture mode, or the
++     * firmware's rules refuse it). The firmware's own rules are asked only in a module's OMK_EV_PM_KEY handler (GUI task);
++     * elsewhere only the shooting mode is. -1 past the end (or prof 0); -2 not on CPU 0; -3 not on this firmware.
++     * pm_select takes OMK_PROF_STOCK(m) for a mode of this list: as the strip's OK chooses it, stored as itself (no
++     * profile active); -1 not in the list, -4 as for the profiles, -5 the firmware's rules refuse it now. The names are
++     * the module's (the camera's UI strings are in its language and font) */
++    int (*pm_stock)(u32 i, u32 *prof);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 1141f35..2ada4c6 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1316,12 +1316,37 @@ int drv_pm_is_cc(void)
+     return host_pm_cc;
+ }
+ 
++/* API 36: a stock list as OM-5 Mark II 1.1 begins it; host_pm_refused is a mode the firmware's rules refuse now */
++static const u8 host_stock[] = {7, 0, 1, 2, 5, 3, 6, 20, 28, 21, 29, 30, 9};
++u32 host_pm_refused = 0xffffffffu;
++static int host_stock_has(u32 mode)
++{
++    u32 i;
++
++    for (i = 0; i < sizeof(host_stock); i++)
++        if (host_stock[i] == mode)
++            return 1;
++    return 0;
++}
++
++int drv_pm_stock(u32 i, u32 *prof)
++{
++    if (i >= sizeof(host_stock))
++        return -1;
++    *prof = OMK_PROF_STOCK(host_stock[i]);
++    return host_stock[i] != host_pm_refused;
++}
++
+ /* API 34: the picture mode as the strip's OK writes it; host_pm_ok_press stands for the OK press */
+ u32 host_pm_selected = 0xffffffffu;
+ int drv_pm_select(u32 prof)
+ {
+     if (!host_pm_ok_press)
+         return -2;
++    if (OMK_PROF_IS_STOCK(prof) && !host_stock_has(OMK_PROF_STOCK_MODE(prof)))
++        return -1;
++    if (OMK_PROF_IS_STOCK(prof) && OMK_PROF_STOCK_MODE(prof) == host_pm_refused)
++        return -5;
+     host_pm_selected = prof;
+     return 0;
+ }
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 45337bd..4a53730 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1813,6 +1813,23 @@ static void test_visit(void)
+         CHECK(prof_pm_select(&a, OMK_PROF_MONO(3)) == 0 && host_pm_selected == OMK_PROF_MONO(3));
+         CHECK(prof_pm_select(&a, OMK_PROF_NONE) == 0 && host_pm_selected == OMK_PROF_NONE);
+         CHECK(prof_pm_select(&a, OMK_PROF_CC) == 0 && host_pm_selected == OMK_PROF_CC);   /* API 35 */
++        {   /* API 36: the camera's own modes */
++            extern u32 host_pm_refused;
++            u32 p = 0, i;
++
++            CHECK(prof_pm_stock(0, &p) == 1 && p == OMK_PROF_STOCK(7) && OMK_PROF_IS_STOCK(p));
++            CHECK(OMK_PROF_STOCK_MODE(p) == 7 && !OMK_PROF_IS_STOCK(OMK_PROF_CC) && !OMK_PROF_IS_STOCK(OMK_PROF_MONO(1)));
++            for (i = 0; prof_pm_stock(i, &p) >= 0; i++)
++                ;
++            CHECK(i == 13 && prof_pm_stock(0, 0) == -1);
++            CHECK(prof_pm_select(&a, OMK_PROF_STOCK(29)) == 0 && host_pm_selected == OMK_PROF_STOCK(29));
++            CHECK(prof_pm_select(&a, OMK_PROF_STOCK(54)) == -1 && host_pm_selected == OMK_PROF_STOCK(29));
++            host_pm_refused = 30;
++            CHECK(prof_pm_stock(11, &p) == 0 && p == OMK_PROF_STOCK(30));
++            CHECK(prof_pm_select(&a, OMK_PROF_STOCK(30)) == -5 && host_pm_selected == OMK_PROF_STOCK(29));
++            host_pm_refused = 0xffffffffu;
++            CHECK(prof_pm_select(&a, 0x200 | 7) == -1);       /* neither a profile nor a stock mode */
++        }
+         host_pm_ok_press = 0;
+     }
+     {   /* API 35: pm_mode - the profile, else Color Creator while it is stored, else none */
+-- 
+2.43.0
+
