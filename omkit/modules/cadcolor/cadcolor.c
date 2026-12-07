@@ -815,6 +815,15 @@ static const char *library_status(struct studio_style *s)
     s->applied_item=stepped[k]-1;
     return shelf_names[s->applied_item];
 }
+/* Debug cards: each frame's size, so a restart's log ends on the last frame drawn (2026-12-07: an unexplained restart
+ * while editing, round 4b) */
+static void frame_log(u32 n)
+{
+    if (n && studio_on)
+        api->log(self, OMK_LOG_DEBUG, "studio: frame page %d tool %d focus %d view %d sheet %d mono %d: %u bytes, %u records",
+                 style.page, style.ws_tool, style.ws_focus, style.see_through + style.ui_hidden, style.sheet, mono_visit,
+                 n - 64, (u32)(frame[8] | frame[9] << 8));
+}
 static int shelf_draw(void)
 {
     u32 k = (u32)view.slot, n;
@@ -841,6 +850,7 @@ static int shelf_draw(void)
         n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
         n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
     }
+    frame_log(n);
     rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "shelf: frame not shown (%u bytes), code %d", n, rc);
@@ -1177,7 +1187,9 @@ static int mono_draw(void)
     ms.mono_sel = l;
     if(style.page==ST_SLOTS)slots_fill();
     n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, style.page==ST_SLOTS?&style:&ms, 0);
-    int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
+    int rc;
+    frame_log(n);
+    rc = n ? api->ui_draw(self, visit, frame, n) : -1;
     if (rc && rc != -3)
         api->log(self, OMK_LOG_WARN, "mono: frame not shown (%u bytes), code %d", n, rc);
     return rc == -3 ? 0 : rc;

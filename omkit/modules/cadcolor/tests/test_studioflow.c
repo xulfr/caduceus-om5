@@ -194,8 +194,15 @@ static void hold_ok(void){press(OMK_KEY_OK,0);press(OMK_KEY_OK_HOLD,0);press(OMK
 static void to_panel(void){                 /* see-through to the full panel (INFO), where the checks start */
     if(style.see_through){press(OMK_KEY_INFO,0);}
 }
+#define STUDIO_REC_BUDGET 400
+#define STUDIO_BYTE_BUDGET 65536
 static void snapshot(const char *name){
     CHECK(!frames_lost);frames_lost=0;
+    /* a frame budget inside core's (512 records, 96 KB): the camera's renderer has not been measured (a restart while
+       editing, 2026-12-07, round 4b debug log, is unexplained) */
+    {u32 rec=rd16(frame+8),bytes=rd32(frame+12);
+     if(rec>STUDIO_REC_BUDGET||bytes>STUDIO_BYTE_BUDGET)fprintf(stderr,"%s: %u records, %u bytes\n",name,rec,bytes);
+     CHECK(rec<=STUDIO_REC_BUDGET && bytes<=STUDIO_BYTE_BUDGET);}
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 /* Library helpers for the card management checks */

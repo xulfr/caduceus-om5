@@ -176,26 +176,6 @@ static void st_header(struct display_list *d,const char *right,unsigned colour)
     if(right)label_right(d,692,32,13,300,colour,right);
     shelf_box(d,28,46,664,1,0,T_LINE);
 }
-/* An instrument (the editor's 256-square pictures, quarter pixels, y up) drawn size px square with its top left at
- * ins_x, ins_y */
-static int ins_x=36,ins_y=66,ins_size=320;
-static void instrument_path(void *ctx,const unsigned char *ops,const short *xy,unsigned ns,
-                            unsigned np,unsigned colour,unsigned width)
-{
-    static short points[640];
-    struct display_list *d=ctx;
-    if (np>320) { d->failed=1; return; }
-    for (unsigned i=0;i<np;i++) {
-        points[2*i]=(short)(4*ins_x+xy[2*i]*ins_size/256);
-        points[2*i+1]=(short)(4*((int)d->height-ins_y-ins_size)+xy[2*i+1]*ins_size/256);
-    }
-    unsigned w=width*(unsigned)ins_size/256;
-    display_path(ctx,ops,points,ns,np,colour,width&&!w?1:w);
-}
-static void instrument_text(void *ctx,int x,int y,int cap,unsigned colour,const char *s)
-{
-    display_type(ctx,ins_x+ins_size*x/256,ins_y+ins_size*y/256,ins_size*cap/256,ins_size-ins_size*x/256,0,colour,s);
-}
 #define HINTS2(dl,...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(dl,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
 
 /* The library's summary (spec 5.1): swatches, a small curve and up to four plain lines */
@@ -734,6 +714,7 @@ static void colour_lines(struct display_list *d,const struct recipe *v,int x,int
 /* The workspace (spec 5.2): the header, the tool list and the selected tool's panel. Navigating, the panel shows the
  * tool's picture with its values in shorthand below; adjusting, the list folds away, the picture grows and the
  * controls are named beside or below it */
+static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c);
 static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
     const struct ws_draft *w=s->ws;
@@ -784,21 +765,19 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             if(x0!=x1||y0!=y1)st_line(d,x0,y0,x1,y1,6,T_CREAM);
             st_dot(d,x1,y1,6,T_BG);st_dot(d,x1,y1,5,sector_rgb(&v,k,0,0,0));
         }
-        label(d,X+2*R+24,96,12,W-2*R-24,T_MUTED,"Small dots: the camera");
-        label(d,X+2*R+24,116,12,W-2*R-24,T_MUTED,"Large dots: this recipe");
-        label(d,X+2*R+24,146,12,W-2*R-24,T_DIM,"Round: hue");
-        label(d,X+2*R+24,166,12,W-2*R-24,T_DIM,"Outward: saturation");
-        colour_lines(d,&v,X,292,W,6);
+        label(d,X+2*R+24,96,12,W-2*R-24,T_MUTED,"Small: camera");
+        label(d,X+2*R+24,116,12,W-2*R-24,T_MUTED,"Large: recipe");
+        colour_lines(d,&v,X,292,W,5);       /* five and "+n more": clear of the message at 424, and fewer records */
         n=0;
     }else if(t==WT_WB && !nav){
         draw_wb_sliders(d,&v,&st,X+12,64,W-24,sel);
         n=0;
     }else if(t==WT_WB){
-        struct editor_canvas canvas={d,instrument_path,instrument_text};
-        struct editor_scene scene={0};
-        scene.kind=EDIT_WB;scene.ab=v.look.wb_ab;scene.gm=v.look.wb_gm;
-        ins_x=X;ins_y=64;ins_size=nav?240:S;
-        editor_draw(&canvas,&scene);
+        /* the A-B / G-M grid as Live View draws it (the editor's 15 x 15 cells were 225 records) */
+        shelf_box(d,X,64,240,240,6,T_SURFACE);
+        st_wb_grid(d,&v,&st,X+15,64+15,14);
+        label(d,X+120-4,64+13,11,20,T_MUTED,"G");label(d,X+120-5,64+240-2,11,20,T_MUTED,"M");
+        label(d,X+3,64+125,11,20,T_MUTED,"B");label(d,X+228,64+125,11,20,T_MUTED,"A");
         if(nav){ry=64+240+16;lines=1;}else{rx=X+S+24;rw=W-S-24;}
     }else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
@@ -1133,8 +1112,11 @@ static void st_grade_wheel(struct display_list *d,const struct recipe *v,const s
 /* The camera's A-B / G-M grid, c px a cell: the shift's dot, a dim one where it started */
 static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c)
 {
-    for(int gm=7;gm>=-7;gm--)for(int ab=-7;ab<=7;ab++)
-        shelf_box(d,x+(ab+7)*c,y+(7-gm)*c,c,c,0,wb_rgb(ab,gm));
+    /* two steps a cell (8 x 8, the last row and column one step): 64 records for the camera's renderer, not 225 */
+    for(int j=0;j<8;j++)for(int i=0;i<8;i++){
+        int ab=-7+2*i,gm=7-2*j,cw=i<7?2*c:c,ch=j<7?2*c:c;
+        shelf_box(d,x+(ab+7)*c,y+(7-gm)*c,cw,ch,0,wb_rgb(ab+(i<7),gm-(j<7)));
+    }
     shelf_box(d,x+7*c+c/2,y,1,15*c,0,T_BG);shelf_box(d,x,y+7*c+c/2,15*c,1,0,T_BG);
     int sx=x+(st->look.wb_ab+7)*c+c/2,sy=y+(7-st->look.wb_gm)*c+c/2,px=x+(v->look.wb_ab+7)*c+c/2,py=y+(7-v->look.wb_gm)*c+c/2;
     if(sx!=px||sy!=py)st_dot(d,sx,sy,4,T_MUTED);
@@ -1264,8 +1246,11 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     }
     shelf_box(&d,0,0,720,480,0,T_BG);
     if((s->page==ST_LIBRARY && s->lib) || (s->page==ST_WORKSPACE && s->ws)){
-        if(s->page==ST_LIBRARY)draw_library(&d,v,names,applied,s);else draw_workspace(&d,s);
+        /* under a sheet, no page (2026-12-07): every glyph is a record for the camera's renderer, and a sheet over a full
+           page made the heaviest frames (80 KB, 445 records); a restart while editing is not explained, so the frames are
+           kept well inside the limits */
         if(s->sheet)draw_sheet(&d,s);
+        else if(s->page==ST_LIBRARY)draw_library(&d,v,names,applied,s);else draw_workspace(&d,s);
         return display_finish(&d);
     }
     if(s->page==ST_SLOTS){
