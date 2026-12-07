@@ -1,6 +1,6 @@
 /* CADND: Caduceus's Live ND32 / ND64 (roadmap phase 8; the legacy line's nd64.py and its flashed 1..6 list) as an
  * OMKit module, without a flashed schema: the camera's Live ND stays ND16 in its stored setting and menus, and core API
- * 31 (omkit/patches/0011) makes its shots ND32 or ND64; with core patch 0020 the shooting screen's Live ND mark reads
+ * 31 (omkit/patches/0011) makes its shots ND32 or ND64; with core patch 0021 the shooting screen's Live ND mark reads
  * ND32 / ND64 too (core does it with the same call). Not camera-tested; Live ND does not run in OM-Emu.
  *
  * The module writes no firmware memory itself: core's driver checks the firmware code it uses first and the camera

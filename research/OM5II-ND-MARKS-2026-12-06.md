@@ -5,7 +5,7 @@ the shooting screen show ND32 / ND64? Evidence labels: **static** (stock image r
 settings 1709..1711 injected as in the legacy `tests/nd_shooting_labels.mjs`; not a camera result), **legacy** (the
 flashed line's notes), **camera (log)** (the owner's OMKit camera logs in `research/camera-logs/`).
 
-Answer: yes for the shooting screen, with core patch 0020 (no new API level, no flashed change). The Live ND menu and
+Answer: yes for the shooting screen, with core patch 0021 (no new API level, no flashed change). The Live ND menu and
 the control panel's Live ND cell are not covered (not reached in OM-Emu; see "Open").
 
 ## How the shooting screen draws the Live ND mark
@@ -40,7 +40,7 @@ B. Leave 0x2061 and point the ND16 elements `0x610eab08` / `0x61071ce0` at a stu
 
 A was built. Any other user of picture 0x2061 shows the Live ND16 mark, which with CADND on means ND32 / ND64.
 
-## Built: core patch 0020 (CADND 0.2, no API change)
+## Built: core patch 0021 (CADND 0.2, no API change)
 
 - `nd_mark` (pictprof.c), run by the core task every loop through the new `drv_nd_service` (also the property reader
   word's upkeep of 0011, which ran only from `drv_prof_prepare`, i.e. only with a profiles owner such as CADCOLOR;

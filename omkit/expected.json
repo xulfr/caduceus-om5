@@ -20,13 +20,14 @@
     "0017-fix-ui-No-picture-mode-key-while-a-full-drawing-come.patch",
     "0018-fix-ui-The-screen-s-dial-hints-left-out-with-its-col.patch",
     "0019-feat-profiles-Color-Creator-chosen-from-a-visit-the-.patch",
-    "0020-feat-profiles-The-camera-s-own-picture-modes-listed-.patch"
+    "0020-feat-profiles-The-camera-s-own-picture-modes-listed-.patch",
+    "0021-feat-profiles-Live-ND32-ND64-mark-on-the-shooting-sc.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "3d946f0055c41c7e74903a1a9927dd4d236030b5a5f18675d56e549f1f1dc5ae",
-      "size": 141056
+      "sha256": "a31888b6fddc91d0b9fe96a9aa2b8c4a9c94d909816623d2a01f6fee0eb739a7",
+      "size": 142208
     },
     "CADCOLOR.OMM": {
       "sha256": "b7b773ea09336e80413911bab5b6b72ac695c8947b359ff0fdc02d0067127609",
@@ -41,8 +42,8 @@
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "f23077fd6c47931706999dbdc2ccbee7b9abda901ecc5945d62b23758931445a",
-      "size": 884
+      "sha256": "335591d9885e46f543b5ad0b0f01b3053a77f4db56c35a9bba0c10a3df67a4d8",
+      "size": 880
     },
     "CADPMTO.OMM": {
       "sha256": "744872061a331b7142da3dd12032502ba8597f4f065336aa68f3b337536546ca",

@@ -1,4 +1,4 @@
-// PRE and POST module for tools/dev/sess.mjs: core patch 0020's Live ND32 / ND64 mark (CADND). OM-Emu only: not a camera
+// PRE and POST module for tools/dev/sess.mjs: core patch 0021's Live ND32 / ND64 mark (CADND). OM-Emu only: not a camera
 // result. OM-Emu runs no Live ND, so PRE answers the shooting screen's reads of settings 1709..1711 (ND_STEP, default 4
 // = ND16; ND_LV=0 for LV off), as the legacy tests/nd_shooting_labels.mjs did, and runs omkit/emu/pm_timer.mjs (OMKit's
 // start). POST checks the drawn Live ND prefix (y 39, right-aligned to x 98): ND_WANT=16 the camera's own picture
