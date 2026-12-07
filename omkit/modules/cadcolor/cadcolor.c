@@ -389,9 +389,9 @@ static const char *dest_word(void)
 
 /* The stills' Sharpness below -2 for slot k (core API 29), 0 to clear. None under home = cc: the slot is Color
  * Creator's, whose Sharpness is not written, and the Colour Profiles keep the camera's own */
-/* Halation and glow of the recipe slot k holds (x: its format v2 fields, 0 none), on that picture mode's stills (core
- * API 38): Color Creator's under home = cc, else Colour Profile k + 1's. Radius and threshold stay OMKIT.INI's
- * [optics] for now (the core takes strengths only); grain with its colour noise on the first tile */
+/* Halation, glow and grain of the recipe slot k holds (x: its format v2 fields, 0 none), on that picture mode's stills
+ * (core API 38): Color Creator's under home = cc, else Colour Profile k + 1's. Radius and threshold as steps over
+ * OMKIT.INI's [optics]; grain with its colour noise on the first tile */
 static void effects_of(u32 k, const signed char *x)
 {
     omk_prof_fx fx;
@@ -403,6 +403,11 @@ static void effects_of(u32 k, const signed char *x)
     if (x) {
         fx.optics[OMK_OPTICS_HALATION] = (u8)(x[RX_HALATION] < 0 ? 0 : x[RX_HALATION] > 5 ? 5 : x[RX_HALATION]);
         fx.optics[OMK_OPTICS_BLOOM] = (u8)(x[RX_GLOW] < 0 ? 0 : x[RX_GLOW] > 5 ? 5 : x[RX_GLOW]);
+        for (u32 i = 0; i < 2; i++) {       /* radius and threshold steps over OMKIT.INI [optics]'s */
+            int g = x[RX_GLOW + 1 + i], h = x[RX_HALATION + 1 + i];
+            fx.shape[i] = (signed char)(g < -RX_SHAPE ? -RX_SHAPE : g > RX_SHAPE ? RX_SHAPE : g);
+            fx.shape[2 + i] = (signed char)(h < -RX_SHAPE ? -RX_SHAPE : h > RX_SHAPE ? RX_SHAPE : h);
+        }
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* chroma: 0, 1/3, 2/3 or all of the core's range */
             fx.grain = (u8)x[RX_GRAIN];
             if (x[RX_GRAIN_COLOUR] > 0 && x[RX_GRAIN_COLOUR] <= RX_GRAIN_MAX)

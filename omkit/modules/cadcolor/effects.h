@@ -12,7 +12,7 @@ struct effect_capability {
     const char *name, *unavailable, *colour_note;
     int colour_param, mono_control;
 };
-#define FX_FILM_NOTE "Strength on Color Creator's stills (core 0023); radius and threshold saved, not yet used"
+#define FX_FILM_NOTE "On Color Creator's stills (core 0023): strength, radius and threshold"
 static const struct effect_capability studio_effects[FX_COUNT]={
     {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,-1},
     {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,-1},

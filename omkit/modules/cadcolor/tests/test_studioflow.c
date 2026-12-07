@@ -829,10 +829,13 @@ static void curve_flow(void){
     int n=publications;publish(OMK_PROF_CC);CHECK(publications==n);   /* nothing changed: not sent again */
     p->curve.n=0;dirty=1;publish(old);tone_known=0;
     /* Halation and glow: the slot's recipe gives the strengths of its picture mode's stills (core API 38) */
-    {signed char x[RX_COUNT]={0};x[RX_HALATION]=4;x[RX_GLOW]=9;
+    {signed char x[RX_COUNT]={0};x[RX_HALATION]=4;x[RX_GLOW]=9;x[RX_HALATION+2]=-2;x[RX_GLOW+1]=5;
+     x[RX_GRAIN]=2;x[RX_GRAIN_COLOUR]=3;
      int n0=fx_calls;effects_of(CC_SLOT,x);
      CHECK(fx_calls==n0+1 && last_fx.optics[OMK_OPTICS_HALATION]==4 && last_fx.optics[OMK_OPTICS_BLOOM]==5 &&
-           last_fx.tile==-1 && !last_fx.grain && last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
+           last_fx.tile==-1 && last_fx.grain==2 && last_fx.chroma==OMK_GRAIN_CHROMA_MAX &&
+           last_fx.shape[0]==2 && last_fx.shape[1]==0 && last_fx.shape[2]==0 && last_fx.shape[3]==-2 &&
+           last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
      effects_of(CC_SLOT,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}
 }
 static void cc_flow(void){
