@@ -49,6 +49,7 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 | 0026 | **Log: warnings and errors to the card at once** (no API change): a WARN/ERROR line is written at the next 250 ms service; a steady stream every 1 s (was 3 s) | host build; camera pending |
 | 0027 | **The custom mode in force** (API 39): `pm_custom()` 1..4 while the dial's C1..C4 recall is in force (setting 41), 0 none; the menu's recall is not seen | host (`core`); not run in OM-Emu or on the camera |
 | 0028 | **Fix for 0023: the shading hook re-sited; a failed grain install takes its hooks out** (no API change): G at the setup gate's mode test `0x6038a5a1` (the old site crossed a 16-byte line: every start logged `step 92` on the camera, with half the grain hooks left in); a later failing step now removes the hooks already in | host build; camera pending |
+| 0029 | **Fix: the screen's own controls stay hidden on the way to shooting** (no API change): after a module's full drawing goes down with `OMK_PM_LEAVE_SHOOTING`, the screen's panel updates leave out its strip, column and title until its timeout closes it (at most 1 s); the camera showed Color Creator and the strip for that moment | host build; OM-Emu (`studio-scp-dest`, read 60 ms after the OK); camera pending |
 
 ## Modules
 

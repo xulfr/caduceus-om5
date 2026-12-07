@@ -2,7 +2,8 @@
 // Drive OM-Emu's headless player on an arbitrary (stock or patched) expanded E148 main and resource block:
 // the firmware's own GUI, key by key, with optional watchpoints over the loaded image.
 //   OM_EMU_MODEL=E148 node tools/om5ii_ui_session.mjs OM_EMU_DIR MAIN.bin RES.bin OUT_DIR 'key key ...' [options]
-// keys: ok menu up down left right info delete s1 s2 play ... (OM-Emu key ids); main+N / sub-N turn a dial; wait:MS idles;
+// keys: ok menu up down left right info delete s1 s2 play ... (OM-Emu key ids); quick:KEY presses one and reads 60 ms after
+// its release (not 1.2 s); main+N / sub-N turn a dial; wait:MS idles;
 // hold:KEY:MS holds a key down for MS ms (default 1500) and releases it (a long press, e.g. hold:ok for Reset);
 // tap:X,Y touches the TFT panel at (X, Y) (down, 100 ms, up); eye:1 / eye:0 the eye sensor (EVF / TFT, OM-Emu's live switch);
 // poke:ADDR=HEX writes guest memory between keys (no step line; e.g. a firmware routine OM-Emu cannot run, stubbed once
@@ -161,6 +162,7 @@ try {
     else if (tok.startsWith('hold:')) { const [, k, ms] = tok.split(':'); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + Number(ms ?? 1500) * 1e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('tap:')) { const [x, y] = tok.slice(4).split(',').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 100e6); s.touch('up', x, y); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('poke:')) { const [a, hx] = tok.slice(5).split('='); M.dbgWrite(parseInt(a, 16), Uint8Array.from(Buffer.from(hx, 'hex'))); console.log(`${tok}: written`); continue; }
+    else if (tok.startsWith('quick:')) { const k = tok.slice(6); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 60e6); }
     else if (/^eye:[01]$/.test(tok)) { s.display_input('eye', Number(tok.slice(4))); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (/^(main|sub)[+-]\d+$/.test(tok)) { const m = tok.match(/^(main|sub)([+-]\d+)$/); s.dial_input(m[1], Number(m[2])); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else press(tok);

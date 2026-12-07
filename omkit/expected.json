@@ -28,17 +28,18 @@
     "0025-feat-profiles-The-picture-mode-s-effects-without-gra.patch",
     "0026-fix-log-Warnings-and-errors-to-the-card-at-the-next-.patch",
     "0027-feat-profiles-The-custom-mode-in-force-API-39.patch",
-    "0028-fix-grain-The-shading-hook-re-sited-a-failed-install.patch"
+    "0028-fix-grain-The-shading-hook-re-sited-a-failed-install.patch",
+    "0029-fix-pm-The-screen-s-own-controls-stay-hidden-on-the-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "31e4f7e120ff193b375decc52e1bec9b1f8a4dabf04b6407562bbf7b95e66180",
-      "size": 146112
+      "sha256": "aba21fe044f6c5e05233ce646299e9eab323b48e90779d673ab8bb6a9dd16be2",
+      "size": 146240
     },
     "CADCOLOR.OMM": {
-      "sha256": "af7dd5f40b94194853d439a6e7f2c170c593abdf91a481c1ab7a9922366ae750",
-      "size": 110064
+      "sha256": "2d4049cd7686ed1e429edc1b0c8cb48005f4819017a7c3dfea14a16363b60b8f",
+      "size": 111220
     },
     "CADDRAWT.OMM": {
       "sha256": "b80a8fe47024546533eac7badd57380561bb8eafa5d4876c23f79e9d984fafb7",

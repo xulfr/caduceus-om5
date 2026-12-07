@@ -77,7 +77,7 @@ Log `560534f9`: the grain hooks went in whole (`the look's grain by CADCOLOR`), 
 
 | # | Work | State |
 |---|---|---|
-| R2-1 | After choosing from Studio, the camera briefly shows Color Creator and the picture mode carousel, then live view. It should go straight to live view | open |
+| R2-1 | After choosing from Studio, the camera briefly shows Color Creator and the picture mode carousel, then live view. It should go straight to live view | OM-Emu: patch 0029 keeps the screen's own controls (strip, column, title) out of its updates for the 0.3 s before it closes. The Color Creator background is the screen's own and may still show for that moment on the camera (OM-Emu does not draw it). Camera pending |
 | R2-2 | The control panel shows "Color Creator", not the recipe's name | open |
 | R2-3 | Studio opens on the list without the recipe in use in focus. Open with the applied recipe selected (scrolled to) and marked as the one in use | host (flow test): Studio now keeps each profile's applied recipe in `CURRENT.DAT`, so it survives power-off; opening focuses and marks it in Color Creator home over any mode. Camera pending |
 | R2-4 | Unclear what is being chosen: a look, a stock picture mode or a recipe | open (design spike, with R2-5) |

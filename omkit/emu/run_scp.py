@@ -28,7 +28,8 @@ CELLS = '928,940,952,908,909,910,976,979,982'
 
 # Every case first makes the data cache drop 0x608442e6 a bare return once core has started (OM-Emu has no cache
 # controller; core checks those bytes at its start). The steps: each `wait:9NN` labels the state after the key before it.
-# Per label: (state - None: another screen than Picture Mode and shooting, Studio drawn, tables full)
+# Per label: (state - None: another screen than Picture Mode and shooting, Studio drawn, tables full[, panel block]);
+# a quick:KEY step is read as a label too
 CASES = {
     # Natural (the camera's start): the entry opens the colour library; MENU is Stock modes (the camera's screen, its
     # strip moves); MENU again is the camera's own
@@ -39,9 +40,10 @@ CASES = {
     # Natural: OK on a look asks nothing: it chooses the stock Color Creator as the picture mode (home = cc, the default;
     # core API 35, the strip's own write), applies the look to it (its tables; no Colour Profile cell) and goes back to
     # shooting; the cell then opens Studio over Color Creator; MENU shows the camera's screen
-    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:2500 wait:964'
+    # (read again 60 ms after the OK: the screen, still up for its timeout, shows none of its own controls - R2-1)
+    'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 quick:ok wait:2500 wait:964'
                         ' s1 ok ok wait:965 menu wait:966',
-                        [(OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
+                        [(OPEN, 1, 1), (OPEN, 0, None, 'blank'), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
                         ('profiles: CADCOLOR chose the picture mode: Color Creator', 'pm: entry 2 from the control panel')),
     # Fresh studio card: four colour recipes, then monochrome Neutral and Red Filter.
     # Start on Natural, choose Red Filter: OK applies it to Monochrome Profile 2 with no question; check its cells.
@@ -161,9 +163,9 @@ def main():
         log = run.stdout.decode('utf-8', errors='replace')
         out.mkdir(parents=True, exist_ok=True)
         (out / 'session.log').write_text(log, encoding='utf-8')
-        steps = [l for l in log.splitlines() if re.match(r'wait:9\d\d:', l)]
+        steps = [l for l in log.splitlines() if re.match(r'(wait:9\d\d|quick:\w+):', l)]
         seen, ok = [], run.returncode == 0 and 'ASSERTIONS passed' in log and len(steps) == len(want)
-        for line, (state, drawn, full) in zip(steps, want):
+        for line, (state, drawn, full, *panel) in zip(steps, want):
             e_ = words(line, edp, 30)
             kt = words(line, KT, 45)
             st = line.split()[1]
@@ -176,7 +178,7 @@ def main():
             pb = panel_block(line)
             seen[-1] += f' panel {pb}'
             ok = ok and (st == state if state else st not in (OPEN, SHOOT)) and (mode == 9 and mlist != 0) == bool(drawn)
-            ok = ok and (st != OPEN or pb == ('blank' if drawn else 'native'))
+            ok = ok and (st != OPEN or pb == (panel[0] if panel else 'blank' if drawn else 'native'))
             ok = ok and (full is None or (is_full == full and efull == full))
         if 'CORE.LOG ' in log:              # the core log reaches the emulated card only in some runs
             for t in logs:
