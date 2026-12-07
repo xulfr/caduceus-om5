@@ -8,7 +8,8 @@ Round 6 on the camera: a recipe's glow, halation, grain and vignette on
 Color Creator reached no still, and the shot line could not say why.
 The debug log now gives, for each still, the stored picture mode, whether
 it is Color Creator, the look, the effects' owner and the effects
-prof_fx_now returns.
+prof_fx_now returns, with the CPU the line runs on and the picture mode
+prof_pm_mode reports (R4-1: setting 111 read off CPU 0).
 ---
  src/core/prof.c | 10 ++++++++++
  1 file changed, 10 insertions(+)
@@ -25,9 +26,9 @@ index 3c4aa84..b81bb9d 100644
 +            omk_prof_fx f;
 +            int any = prof_fx_now(&f);
 +
-+            log_printf(OMK_LOG_DEBUG, "profiles: shot %u effects: stored mode %u (Color Creator %d), look %d, owner %s, "
-+                       "in force %d: glow %u, halation %u, grain %u, clarity %d, shading %d", s.takes,
-+                       drv_prof_stored_mode(), drv_pm_is_cc(), drv_look_active(), fx_owner ? fx_owner->name : "none",
++            log_printf(OMK_LOG_DEBUG, "profiles: shot %u effects: cpu %u, pm mode %u, stored mode %u (Color Creator %d), "
++                       "look %d, owner %s, in force %d: glow %u, halation %u, grain %u, clarity %d, shading %d", s.takes,
++                       drv_cpu(), prof_pm_mode(), drv_prof_stored_mode(), drv_pm_is_cc(), drv_look_active(), fx_owner ? fx_owner->name : "none",
 +                       any, f.optics[OMK_OPTICS_BLOOM], f.optics[OMK_OPTICS_HALATION], f.grain, (int)f.clarity,
 +                       (int)f.shading);
 +        }
