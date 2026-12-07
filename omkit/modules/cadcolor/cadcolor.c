@@ -94,6 +94,9 @@ static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma pa
 static u32 shown_tone = NO_GAMMA;           /* and the camera tone its tone part was laid over */
 static u16 *tone;                           /* the camera's tone on Y (256), then the curve over it */
 static int dirty;                           /* the tables of a profile changed: publish again */
+static u32 settle_ms, settle_until;         /* [CADCOLOR] settle_ms: no tables for this long after Studio changed the
+                                               picture mode (a test of the photo-crash suspect, ROADMAP bug hunt); 0 off */
+static void settle(void);
 /* See-through's preview: the workspace draft's table part in place of profile preview_k's (-1 none). Written by the GUI
  * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
 static prof_t preview;
@@ -280,6 +283,11 @@ static void publish(u32 wanted)
     }
     if (wanted == shown && gamma == shown_gamma && tone_id == shown_tone && !dirty)
         return;
+    if (settle_until && (int)(api->ms() - settle_until) < 0) {   /* held back after a mode change: the next step */
+        dirty = 1;
+        return;
+    }
+    settle_until = 0;
     if (!p) {
         rc = api->isp_override(self, 0, 0);
     } else {
@@ -1058,6 +1066,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
             mono_draw();
             return 0;
         }
+        settle();
         mono.slot=(int)k;style.home[1]=(int)k;no_dest=0;
     }
     int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
@@ -1097,6 +1106,7 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     if(!stock_on[k]){*message="Not available now";return 0;}
     rc=api->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
     if(rc){*message=rc==-4?"Not in this shooting mode":rc==-5?"Not available now":"Picture mode not changed";return 0;}
+    settle();
     name=lib_mode_name(stock_mode[k]);
     api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
     tab_item[LT_CAMERA]=it;
@@ -1905,6 +1915,14 @@ static void slots_open(void)
     style.page=ST_SLOTS;style.message=0;
     style.slot_row=mono_visit*PROFILES+(style.home[mono_visit]>=0?style.home[mono_visit]:1);
 }
+/* Studio changed the picture mode: the tables wait settle_ms (0: not) */
+static void settle(void)
+{
+    if (settle_ms) {
+        settle_until = (api->ms() + settle_ms) | 1;
+        api->log(self, OMK_LOG_INFO, "studio: tables held %u ms after the mode change", settle_ms);
+    }
+}
 /* The home Colour Profile k chosen as the camera's picture mode (core API 34, as the strip's OK) and the library's
  * recipe (draft: the workspace's, saved too) applied to it, both in this press; then back to shooting. 1 - applied (the
  * visit is over, d->leave set); 0 - not (a message says why; when the mode changed but the apply failed, the visit
@@ -1915,6 +1933,7 @@ static int home_apply(omk_ev_pm_key *d,u32 k,int draft)
     if(k>=PROFILES)return 0;
     rc=api->pm_select(self,cc_home?OMK_PROF_CC:OMK_PROF_COLOR(k+1));
     if(rc){style.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return 0;}
+    settle();
     if(!cc_home){
         if(style.home[0]!=(int)k)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u is home",k+1);
         style.home[0]=(int)k;
@@ -2469,6 +2488,9 @@ int module_init(const omk_api *a, omk_mod *m)
     /* The picture mode's effects (prof_effects, API 38) run on the grain service's route: its hooks go in when a module
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
      * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
+    settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
+    if (settle_ms > 5000)
+        settle_ms = 5000;
     if (!api->cfg_bool(self, "effects", 1))  /* [CADCOLOR] effects = off: the stills stay the camera's own */
         api->log(self, OMK_LOG_INFO, "effects on stills: off ([CADCOLOR] effects)");
     else if (api->grain_list)

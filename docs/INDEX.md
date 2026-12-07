@@ -70,6 +70,7 @@
 - [A freeform tone curve on OMKit: the ISPB tone part is writable per profile today; composing over the camera's tone needs a small core API (2026-12-06, static)](../research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md)
 - [Halation and glow on Color Profiles: the gates that keep OMKit's optics layer on the film look, a key-11 subject (2026-12-06, static)](../research/OM5II-CP-OPTICS-2026-12-06.md)
 - [Colour grain on Color Profiles with the mask development: tile luma grain plus chroma noise on key 11 (2026-12-06, static)](../research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md)
+- [Bug-hunt prep: log loss (patch 0026), the `-2` refusal (by design), early SCP restart, photo crash after a mode change (`settle_ms` test) (2026-12-07, static)](../research/OM5II-BUG-HUNT-PREP-2026-12-07.md)
 - [C1–C4 custom-mode recall: the firmware recall path (setting 41 = active slot) and content-addressed effects (2026-12-07, static)](../research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md)
 - [Clarity and Shading on Color Profiles: Soft Focus weights are constants (no getter); where key 11 drops shading (2026-12-06, static)](../research/OM5II-CLARITY-SHADING-2026-12-06.md)
 - [Arming in the background after start-up: no half-press needed (v0.2.0-dev)](../research/OM5II-BACKGROUND-ARM-2026-11-27.md)
