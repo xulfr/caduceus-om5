@@ -23,6 +23,11 @@ void col_put_hsl(u8 *block, const signed char hue[COL_COLOURS], const signed cha
 /* the matrix part (OMK_ISPB_P_MATRIX): the legacy Color Mix (firmware/om5ii/cardblock/mix.s, tests/colour_mix.py), its
  * Q8 matrix halved to OMKit's Q7; every row sums to 128 */
 void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
+/* the matrix part with a white balance shift on top, for Studio's Live View preview only (R4-8): the mix (or none) with
+ * each output row scaled, A-B and G-M in the camera's steps (-7..7) as the difference from the WB in force. A step is
+ * taken as about 2.3 % (3 / 128) of the channel's gain: an approximation of the camera's own shift, a camera check.
+ * 0 - nothing to put (no mix, no shift) */
+int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm);
 
 /* Tone over the camera's gamma (legacy hsl.s tint_refresh / tn_tables and wb.s st_tint; tests/st_assert.mjs is the
  * reference): per channel a delta by output level, c' = clamp(c + d[c >> 4], 0, 4095).

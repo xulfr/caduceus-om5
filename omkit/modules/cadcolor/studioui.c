@@ -1184,7 +1184,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     }
     {   /* top right: the live preview carries the colour tables only (hue, lightness, mix, split tone, black and white
            points); the rest is a camera setting written on Save */
-        int live=f>=WP_HUE&&f<WP_SHADOWS;
+        int live=(f>=WP_HUE&&f<WP_SHADOWS)||((f==WP_AB||f==WP_GM)&&s->wb_live);
         const char *w=f<0?0:live?"Live":f>=WP_HALATION?"Saved, not applied yet":"Shows after Save";
         if(w){
             int ww=display_advance(16,w)+(live?20:0);

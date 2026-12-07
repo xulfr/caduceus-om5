@@ -130,6 +130,7 @@ static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NUL
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
     (void)m;
     if(n==1 && c[0]==1578){v[0]=18;return 0;}
+    if(n==2 && c[0]>=1580 && c[0]<1593 && c[1]==c[0]+13){v[0]=cell_store[c[0]];v[1]=cell_store[c[1]];return 0;}  /* the WB shift in force (R4-8) */
     if(n==LOOK_CELLS){                      /* a Colour Profile's camera cells (Capture) */
         CHECK(c[0]==928 && c[12]==908 && c[13]==904 && c[16]==978);
         for(u32 i=0;i<n;i++)v[i]=cell_store[c[i]];
@@ -589,6 +590,15 @@ static void actions_flow(void){
     snapshot("ws-fx-mono");
     press(OMK_KEY_INFO,0);snapshot("see-through-fx");press(OMK_KEY_INFO,0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);snapshot("ws-fx-nav");
+    /* R4-8: the A-B shift over Live View as the matrix's gains while the draft keeps the camera's WB mode */
+    ws_live=1;ws_to(WT_WB,2);press(OMK_KEY_DIAL_FRONT,2);step(NULL);
+    CHECK(style.wb_live && preview.wb_ab==2 && !preview.wb_gm && preview_k>=0 && last_block_on &&
+          ((last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8)&OMK_ISPB_P_MATRIX));
+    {   int r0=(s16)(last_block[OMK_ISPB_MATRIX]|last_block[OMK_ISPB_MATRIX+1]<<8),
+            b2=(s16)(last_block[OMK_ISPB_MATRIX+16]|last_block[OMK_ISPB_MATRIX+17]<<8);
+        CHECK(r0>128 && b2<128); }          /* A: red up, blue down */
+    snapshot("see-through-wb-live");
+    press(OMK_KEY_DIAL_FRONT,-2);CHECK(!preview.wb_ab);tap_ok();ws_live=0;
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
     ws_value(&wsd,&v);
     CHECK(v.x[RX_HALATION]==3 && v.x[RX_HALATION+1]==-1 && v.x[RX_GLOW]==2 && v.x[RX_WB]==RXW_SHADE && !recipe_check(&v));

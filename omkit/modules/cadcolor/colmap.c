@@ -142,6 +142,30 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX])
         put16(block + OMK_ISPB_MATRIX + 2 * i, f[i]);
 }
 
+int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm)
+{
+    s16 f[9];
+    s32 g[3], v;
+    u32 i, c;
+
+    if (!ab && !gm)
+        return col_any(mix, COL_MIX) ? (col_put_mix(block, mix), 1) : 0;
+    ab = ab < -14 ? -14 : ab > 14 ? 14 : ab;
+    gm = gm < -14 ? -14 : gm > 14 ? 14 : gm;
+    g[0] = 128 + 3 * ab;                    /* A: warmer, red up and blue down; B the other way */
+    g[1] = 128 + 3 * gm;                    /* G: greener; M: green down */
+    g[2] = 128 - 3 * ab;
+    col_mix_matrix(mix, f);
+    add_part(block, OMK_ISPB_P_MATRIX);
+    for (i = 0; i < 3; i++)
+        for (c = 0; c < 3; c++) {
+            v = (s32)f[3 * i + c] * g[i];
+            v = v >= 0 ? (v + 64) >> 7 : -((-v + 64) >> 7);
+            put16(block + OMK_ISPB_MATRIX + 2 * (3 * i + c), (s16)v);
+        }
+    return 1;
+}
+
 /* R, G, B of each wheel colour, 64 cos(h - 120 c), h = 60 - 30 k degrees (legacy hsl.s tint_rgb) */
 static const signed char tint_rgb[12][3] = {{32, 32, -64}, {55, 0, -55}, {64, -32, -32}, {55, -55, 0},
                                            {32, -64, 32}, {0, -55, 55}, {-32, -32, 64}, {-55, 0, 55},

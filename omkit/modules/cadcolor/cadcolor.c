@@ -78,6 +78,7 @@ typedef struct {
     signed char hue[COL_COLOURS], light[COL_COLOURS], mix[COL_MIX], tints[COL_TINTS];
     signed char balance, blacks, whites;
     struct rx_curve curve;                  /* the recipe's freeform tone curve over the camera's tone, n 0 none */
+    signed char wb_ab, wb_gm;               /* Live View preview only (R4-8): the draft's WB shift less the camera's */
 } prof_t;
 
 static const omk_api *api;
@@ -219,7 +220,7 @@ static int tone_set(const prof_t *p)
 
 static int any_set(const prof_t *p)
 {
-    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n;
+    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm;
 }
 
 /* The camera tone's id for the tone part (the curve laid over it in `tone`), or NO_GAMMA: no curve, or the camera's
@@ -308,8 +309,7 @@ static void publish(u32 wanted)
             block[i] = 0;
         if (hsl_set(p))
             col_put_hsl(block, p->hue, p->light);
-        if (col_any(p->mix, COL_MIX))
-            col_put_mix(block, p->mix);
+        col_put_mix_wb(block, p->mix, p->wb_ab, p->wb_gm);
         if (gamma != NO_GAMMA) {
             tone_set(p);
             col_put_gamma(block, camera, (const s16 (*)[256])deltas);
@@ -2164,6 +2164,48 @@ static int sheet_key(omk_ev_pm_key *d)
     return 1;
 }
 /* See-through's preview follows the draft while it is on, over a Colour Profile; off, the profile's own again */
+/* R4-8: the draft's A-B / G-M over Live View, as the difference from the shift the camera has in force for its WB
+ * mode (cells 1580 + m and 1593 + m, as write_look writes them). Only when the draft keeps the camera's WB mode, or
+ * names the one in use: a change of mode or Kelvin is the camera's to make, on Save */
+static int wb_shift_in_force(int *mode, int *ab, int *gm)
+{
+    static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
+    u16 cell = 1578, cells[2];
+    s16 m = 0, v[2] = {0, 0};
+    u32 i;
+
+    if (!api->prof_read || api->prof_read(self, &cell, &m, 1))
+        return -1;
+    for (i = 0; i < 13 && wb_order[i] != (u16)m; i++)
+        ;
+    if (i == 13)
+        return -1;
+    cells[0] = (u16)(1580 + i);
+    cells[1] = (u16)(1593 + i);
+    if (api->prof_read(self, cells, v, 2))
+        return -1;
+    *mode = m;
+    *ab = v[0];
+    *gm = v[1];
+    return 0;
+}
+static void preview_wb(const struct recipe *r)
+{
+    int mode = 0, ab = 0, gm = 0, want = rx_wb_camera(r->x[RX_WB]);
+
+    preview.wb_ab = preview.wb_gm = 0;
+    style.wb_live = 0;
+    if (wb_shift_in_force(&mode, &ab, &gm))
+        return;
+    if (want >= 0 && (want != mode || r->x[RX_WB] == RXW_KELVIN))
+        return;                             /* another mode or a Kelvin: shown after Save */
+    style.wb_live = 1;
+    if (r->look.wb_on) {
+        preview.wb_ab = (signed char)(r->look.wb_ab - ab);
+        preview.wb_gm = (signed char)(r->look.wb_gm - gm);
+    }
+}
+
 static void preview_follow(void)
 {
     /* Also over a mode that is not the home (no_dest): OK always shows the picture, and the draft's tables are laid
@@ -2173,6 +2215,7 @@ static void preview_follow(void)
         ws_value(&wsd,&r);
         unpack(r.v,&preview);
         preview.curve=r.curve;
+        preview_wb(&r);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         dirty=1;
     }else{
