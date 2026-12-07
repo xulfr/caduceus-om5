@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin} from './mix.mjs';
+import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin,mixMono} from './mix.mjs';
 import {defaults,natural,monochrome,kelvin,kelvinStep} from './model.mjs';
 // The camera's vectors (C, recipemix.c), parsed from the shared header
 const header=readFileSync(new URL('../../omkit/modules/cadcolor/tests/mix_vectors.h',import.meta.url),'utf8');
@@ -18,6 +18,15 @@ test('the camera vectors',()=>{
     const [mode,step]=mixWb(ma,kelvinStep(ka),mb,kelvinStep(kb),w);
     assert.deepEqual([mode,kelvin(step)],[m,k],`${ma} ${mb} ${w}`);
   }
+});
+test('monochrome recipes: the camera vectors, and two mono recipes mixed',()=>{
+  const m=rows('mix_mono_vectors');
+  assert.ok(m.length>=6);
+  for(const v of m)assert.deepEqual(mixMono(v.slice(0,10),v.slice(10,20),v[20]),v.slice(21),v.join(' '));
+  const A={version:1,id:'recipe/a',name:'A',base:monochrome,adjustments:{...defaults(monochrome),filter:3,filterLevel:2,contrast:1}};
+  const B={version:1,id:'recipe/b',name:'B',base:monochrome,adjustments:{...defaults(monochrome),filter:6,filterLevel:3,contrast:-2}};
+  const r=mixRecipes(A,B,30,{id:'recipe/m',name:'M'});
+  assert.deepEqual([r.base,r.adjustments.filter,r.adjustments.filterLevel,r.adjustments.contrast],[monochrome,3,2,0]);
 });
 test('effects and WB in a mix: on as the larger share, a temperature blended between two modes',()=>{
   const A={...defaults(natural),halation:4,halationRadius:1,wbMode:2},B={...defaults(natural),bloom:3,wbMode:3};

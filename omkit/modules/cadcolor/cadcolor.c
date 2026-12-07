@@ -862,7 +862,10 @@ static int mono_draw(void)
     ms.page = mono.page == MP_EDITOR ? ST_EDITOR : mono.page == MP_NAME ? ST_NAME : ST_LIBRARY;
     ms.mono = 1;
     ms.mono_ui = &mono;
-    if(mono.page==MP_EDITOR)ms.ws_base=mono_names[mono.base];
+    if(mono.page==MP_EDITOR){
+        ms.ws_base=mono_names[mono.base];
+        ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
+    }
     ms.message = mono.message;
     ms.draft_name = mono.name;
     ms.letter = mono.letter;

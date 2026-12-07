@@ -1,7 +1,7 @@
 // Recipe mixing: A and B into a new, independent draft, as CADCOLOR's recipemix.c does on the camera (the same rules,
-// checked against the same vectors: omkit/modules/cadcolor/tests/mix_vectors.h). Colour recipes on the Natural carrier
-// only: a monochrome recipe's filter and toning are discrete, an ART or stock base has no common carrier here.
-import {natural,controls,defaults,validate,kelvin,kelvinStep,validCurve,curvePoints} from './model.mjs';
+// checked against the same vectors: omkit/modules/cadcolor/tests/mix_vectors.h). Two colour recipes on the Natural
+// carrier, or two monochrome recipes (mono.c mono_mix); an ART or stock base has no common carrier here.
+import {natural,monochrome,controls,defaults,validate,kelvin,kelvinStep,validCurve,curvePoints} from './model.mjs';
 
 export const MIX_MAX=100;
 // a + (b - a) * w / 100: the change from A rounded half away from zero, then held in lo..hi
@@ -59,9 +59,24 @@ export function mixAdjustments(A,B,w){
   return out;
 }
 // A new recipe from two library recipes; the sources are copied, never referenced (deleting one later changes nothing)
+// A monochrome recipe's ten camera settings in mono.c's order (enum mono_control) with its ranges there. The filter, its
+// level and the toning are taken whole from the larger share (B's when w > 50, a tie A's); the rest blend by share
+export const monoMixKeys=['filter','filterLevel','toning','filmGrain','contrast','sharpness','shading','highlights',
+  'midtones','shadows'];
+const monoLo=[0,0,0,0,-2,-2,-5,-7,-7,-7],monoHi=[8,3,4,3,2,2,5,7,7,7];
+export function mixMono(a,b,w){
+  const larger=w>MIX_MAX/2?b:a;
+  return monoMixKeys.map((k,c)=>c<3?larger[c]:mixValue(a[c],b[c],w,monoLo[c],monoHi[c]));
+}
 export function mixRecipes(A,B,w,{id,name}){
   validate(A);validate(B);
-  if(A.base!==natural||B.base!==natural)throw Error('Mix needs two colour recipes on the Natural carrier.');
+  if(A.base===monochrome&&B.base===monochrome){
+    const at=r=>{const d={...defaults(monochrome),...r.adjustments};return monoMixKeys.map(k=>d[k]??0)};
+    const m=mixMono(at(A),at(B),w),adjustments={...defaults(monochrome),...A.adjustments};
+    monoMixKeys.forEach((k,c)=>{adjustments[k]=m[c]});
+    return validate({version:1,id,name,base:monochrome,adjustments});
+  }
+  if(A.base!==natural||B.base!==natural)throw Error('Mix needs two colour recipes on the Natural carrier, or two monochrome recipes.');
   return validate({version:1,id,name,base:natural,adjustments:mixAdjustments(A.adjustments,B.adjustments,w)});
 }
 // The freeform tone curve (recipemix.h struct rx_curve): a flat [in, out, ...] list of 0 or 2..8 points on Y, 0..255,

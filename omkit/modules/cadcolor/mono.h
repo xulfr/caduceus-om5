@@ -34,6 +34,10 @@ struct mono_archive {
 extern const struct mono_look mono_presets[MONO_PRESETS];
 
 int mono_valid(const struct mono_look *l);
+/* A and B mixed, B's share w of MIX_MAX (recipemix.h): the filter with its level and the toning are discrete, taken
+ * whole from the larger share (B's when w > 50, a tie A's); grain, Contrast, Sharpness, Shading and the tone points
+ * blend by share (mix_value). The name is A's */
+void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struct mono_look *out);
 /* Look l as Monochrome Profile p's (0..2) ten stock settings */
 void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS]);
 const char *mono_label(int control);
@@ -55,7 +59,7 @@ enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_L
 /* The Manage rows (INFO on a library entry): favourite and edit as new copy; a saved copy also rename and delete */
 enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_COUNT };
 enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_COUNT };
-enum { MC_BASE=MC_COUNT, MC_EFFECT_OFF };
+enum { MC_BASE=MC_COUNT, MC_MIXB, MC_SHARE, MC_EFFECT_OFF };   /* Base's rows: Start from, Mix with, B's share */
 extern const char *const mono_tools[MT_COUNT];
 int mono_rows(int tool);
 int mono_control_at(int tool, int row);
@@ -64,6 +68,7 @@ int mono_enabled(const struct mono_look *look, int control);
 struct mono_ui {
     int page, cursor, count, choice, letter, renaming, slot;
     int tool, focus, row[MT_COUNT], base, editing, source, dirty;
+    int mixb, share;                        /* Mix with: a list index, -1 none; B's share 0..100 in tens */
     int op, op_index;                       /* MA_SAVE: what and on which list index */
     struct mono_look draft;
     char name[LOOK_NAME + 1];

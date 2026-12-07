@@ -324,6 +324,19 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
     /* Edit it as a new copy */
     press(OMK_KEY_RIGHT,0);CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
+    /* Base: Mix with the next entry at 50 %, then its share 0 - the draft back to Start from's */
+    {
+        struct mono_look base=mono.draft,mixed;
+        press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);
+        mono_mix(mono_at(&mono_lib,mono.base),mono_at(&mono_lib,1),50,&mixed);
+        CHECK(mono.mixb==1 && mono.share==50 && !memcmp(mono.draft.v,mixed.v,MC_COUNT));
+        snapshot("mono-mix");
+        press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,-5);
+        CHECK(mono.share==0 && !memcmp(mono.draft.v,base.v,MC_COUNT));
+        press(OMK_KEY_UP,0);press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_UP,0);press(OMK_KEY_LEFT,0);
+        CHECK(mono.mixb==-1 && !mono.focus && mono.tool==MT_BASE);
+        mono.dirty=0;
+    }
     press(OMK_KEY_DOWN,0);CHECK(mono.tool==MT_FILTER);
     press(OMK_KEY_DIAL_FRONT,-3);CHECK(!mono.draft.v[MC_FILTER]);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(mono.draft.v[MC_LEVEL]==2);

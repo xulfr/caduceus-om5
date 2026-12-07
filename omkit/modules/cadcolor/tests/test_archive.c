@@ -18,6 +18,7 @@
 #include "../recfile.c"
 #include "../studioarchive.c"
 #include "../mono.c"
+#include "mix_vectors.h"
 
 static int failed;
 #define CHECK(x) do{if(!(x)){failed=1;printf("%s:%d: %s\n",__FILE__,__LINE__,#x);}}while(0)
@@ -267,8 +268,23 @@ static void ceiling(const omk_api *api,u32 bank)
     CHECK(studio_read(api,NULL,bank,&back)==0 && back.count==0 && warnings==1);
 }
 
+/* Mixing mono recipes: the shared vectors (the browser's mixMono checks the same); the colour ones are test_recipemix's */
+static void mono_mixing(void)
+{
+    CHECK(sizeof(mix_value_vectors) && sizeof(mix_tint_vectors) && sizeof(mix_effect_vectors) && sizeof(mix_wb_vectors));
+    for(u32 i=0;i<sizeof(mix_mono_vectors)/sizeof(mix_mono_vectors[0]);i++){
+        const int *v=mix_mono_vectors[i];
+        struct mono_look a={"A",{0}},b={"B",{0}},r;
+        for(int c=0;c<MC_COUNT;c++){a.v[c]=(signed char)v[c];b.v[c]=(signed char)v[10+c];}
+        mono_mix(&a,&b,v[20],&r);
+        for(int c=0;c<MC_COUNT;c++)CHECK(r.v[c]==v[21+c]);
+        CHECK(!strcmp(r.name,"A") && mono_valid(&r));
+    }
+}
+
 int main(void)
 {
+    mono_mixing();
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,.file_close=close_file,
                   .card_busy=card,.log=logger};
     memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;   /* STUDIO.BIN: studio_write checks its CRC */

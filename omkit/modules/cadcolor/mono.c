@@ -1,6 +1,7 @@
 #include "mono.h"
 #include "effects.h"
 #include "recfile.h"
+#include "recipemix.h"
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
 static const u16 mono_base[MC_COUNT] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
@@ -230,14 +231,25 @@ void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int a
     ui->message = 0;
 }
 
+void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struct mono_look *out)
+{
+    const struct mono_look *larger = w > MIX_MAX / 2 ? b : a;
+    struct mono_look r = *a;
+
+    for (int c = 0; c < MC_COUNT; c++)
+        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING ? larger->v[c] :
+                 (signed char)mix_value(a->v[c], b->v[c], w, mono_lo[c], mono_hi[c]);
+    *out = r;
+}
+
 const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail"};
 static const int controls[MT_COUNT][5]={
-    {MC_BASE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
+    {MC_BASE,MC_MIXB,MC_SHARE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
     {MC_SHARP}
 };
 int mono_rows(int tool)
 {
-    static const int count[MT_COUNT]={1,2,1,4,5};
+    static const int count[MT_COUNT]={3,2,1,4,5};
     return count[tool];
 }
 int mono_control_at(int tool,int row)
@@ -253,6 +265,13 @@ int mono_enabled(const struct mono_look *look,int control)
 {
     return control<MC_EFFECT_OFF && (control!=MC_LEVEL || look->v[MC_FILTER]);
 }
+/* The draft from Base's rows: Start from, mixed with B at its share when one is chosen */
+static void mono_base_draft(struct mono_ui *ui, const struct mono_archive *a)
+{
+    ui->draft=*mono_at(a,ui->base);
+    if(ui->mixb>=0 && ui->share>0)mono_mix(mono_at(a,ui->base),mono_at(a,ui->mixb),ui->share,&ui->draft);
+    ui->dirty=1;
+}
 
 void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
 {
@@ -263,6 +282,7 @@ void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
             ui->draft.v[c] = mono_neutral[c];
     ui->source=i;ui->dirty=i<0;
     ui->base=i<0?0:i;
+    ui->mixb=-1;ui->share=50;
     ui->editing=-1;
     ui->tool=MT_BASE;
     ui->focus=0;
@@ -366,7 +386,14 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             if(!ui->focus){ui->focus=1;*row=0;control=mono_control_at(tool,0);}
             if(control==MC_BASE){
                 ui->base=(ui->base+ui->count+steps%ui->count)%ui->count;
-                ui->draft=*mono_at(a,ui->base);ui->dirty=1;
+                mono_base_draft(ui,a);
+            }else if(control==MC_MIXB){       /* None, then the list */
+                ui->mixb=(ui->mixb+1+ui->count+1+steps%(ui->count+1))%(ui->count+1)-1;
+                mono_base_draft(ui,a);
+            }else if(control==MC_SHARE){
+                int s=ui->share+10*steps;
+                ui->share=s<0?0:s>MIX_MAX?MIX_MAX:s;
+                if(ui->mixb>=0)mono_base_draft(ui,a);
             }else if(mono_enabled(&ui->draft,control)){
                 int next=mono_step(control,ui->draft.v[control],steps);
                 if(next!=ui->draft.v[control])ui->dirty=1;

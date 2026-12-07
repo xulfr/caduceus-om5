@@ -969,11 +969,13 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
             st_section(&d,x+12,y+10,mono_tools[tool]);y+=18;
         }
         for(int i=0;i<mono_rows(tool);i++){
-            int c=mono_control_at(tool,i),off=!mono_enabled(&ui->draft,c);
-            const char *name=c==MC_BASE?"Start from":c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].name:
-                             c==MC_SHADING?"Vignette":mono_label(c);
+            int c=mono_control_at(tool,i),off=c==MC_MIXB?0:c==MC_SHARE?ui->mixb<0:!mono_enabled(&ui->draft,c);
+            const char *name=c==MC_BASE?"Start from":c==MC_MIXB?"Mix with":c==MC_SHARE?"Its share":
+                             c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].name:c==MC_SHADING?"Vignette":mono_label(c);
             char number[8];
-            const char *value=c==MC_BASE?s->ws_base:c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].unavailable:mono_text(c,ui->draft.v[c],number);
+            if(c==MC_SHARE){int n=0;ln_num(number,8,&n,ui->share,0);ln_put(number,8,&n," %");}
+            const char *value=c==MC_BASE?s->ws_base:c==MC_MIXB?(s->ws_blend?s->ws_blend:"None"):c==MC_SHARE?number:
+                              c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].unavailable:mono_text(c,ui->draft.v[c],number);
             st_row(&d,x,y+40*i,w,(ui->focus && ui->row[tool]==i?ROW_SELECTED|ROW_FOCUS:0)|(off?ROW_OFF:0),name,value);
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
