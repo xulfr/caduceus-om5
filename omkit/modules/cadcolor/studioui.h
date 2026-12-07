@@ -14,9 +14,9 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1); never for colour
  * with cc (Color Creator is the only colour destination) */
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
-enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE };
+enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
-                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE };
+                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 #define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
 struct studio_style {
@@ -64,7 +64,7 @@ struct studio_style {
     const char *sheet_title, *sheet_body;
     int name_back;          /* ST_NAME: the page MENU returns to */
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
-    const char *paste_label, *paste_from;
+    const char *paste_label, *paste_from;  /* paste_label: also Reset <tool> (one sheet at a time) */
     int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */

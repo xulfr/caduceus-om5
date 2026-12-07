@@ -1880,6 +1880,40 @@ static void ws_reset_ctl(const struct ws_ctl *c)
     case CK_POINTS:ws_reset_points(&wsd);break;
     }
 }
+/* Every control of tool t back to where the recipe opened (Colour: all twelve colours) */
+static void ws_reset_tool(int t)
+{
+    struct ws_ctl c[WS_CTLS];
+    for(int k=0;k<(t==WT_COLOUR?12:1);k++){
+        int n=ws_controls(t,k,c);
+        for(int i=0;i<n;i++)ws_reset_ctl(&c[i]);
+    }
+}
+/* Leaving the recipe with changes (R4-4, owner 2026-12-08: save as you go): saved as they are, not applied - your
+ * recipe in place, a look's changes as a new recipe under its automatic name. 1 - the save is queued */
+static void default_name(const char *prefix);
+static int copy_room(void);
+static void ws_blend_out(void);
+static int ws_save(void)
+{
+    struct recipe v;
+    int kind=ws_commit_kind();
+    if(kind==WC_APPLY)return 0;
+    ws_value(&wsd,&v);
+    if(recipe_check(&v)){style.message="Settings out of range";return 0;}
+    if(kind==WC_SAVE_NEW && !copy_room())return 0;
+    style.draft=v.look;
+    for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
+    for(int j=0;j<RX_COUNT;j++)draft_x[j]=v.x[j];
+    draft_curve=v.curve;
+    ws_blend_out();
+    copy_applied=-1;
+    if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
+    else{default_name(ws_prefix());queue_library(OP_COPY);}
+    if(archive_job!=1)return 0;
+    ws_keep=2;                              /* until the archive job says it is saved */
+    return 1;
+}
 /* OK on the tool list, or Save and apply on Keep these changes?: the recipe applied to the visit's Colour Profile in
  * this press, then saved by the archive job (spec 6.2). A failed save keeps the draft for the next visit. 1 - applied,
  * the visit is over (d->leave set); 0 - not (a message says why), or Apply to asks where first */
@@ -1984,6 +2018,13 @@ static void sheet_open(int kind)
         style.sheet_title="Which Colour Profile?";
         style.sheet_body="Studio remembers it as home.";
         slots_fill();
+    }else if(kind==SH_RESET){             /* hold MENU in a recipe (R4-4): this tool, or every change since it opened */
+        u32 q=0;
+        paste_text[0]=0;put_text(paste_text,sizeof(paste_text),&q,"Reset ");
+        put_text(paste_text,sizeof(paste_text),&q,ws_tool_names[style.ws_tool]);
+        style.paste_label=paste_text;style.sheet_rows[n++]=SR_RESET_TOOL;
+        if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
+        style.sheet_title=style.ws_title;
     }else if(kind==SH_LEAVE){
         style.sheet_rows[n++]=SR_COMMIT;style.sheet_rows[n++]=SR_DISCARD;style.sheet_rows[n++]=SR_STAY;
         style.sheet_title="Keep these changes?";
@@ -2080,6 +2121,7 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_COMMIT:
             if(ws_save_apply(d))return 1;
             break;
+        case SR_RESET_TOOL:ws_reset_tool(style.ws_tool);style.message="Reset";break;
         case SR_SLOTS:slots_open();break;
         case SR_PALETTE:{                   /* the next palette, at once; the sheet stays on the row */
             int i=style.sheet_row;
@@ -2123,6 +2165,8 @@ static void preview_follow(void)
 }
 static int ok_wait;                     /* an OK inside a tool, its release or hold to come */
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
+static u32 menu_t;                          /* MENU in a recipe: its press time, acted on at its release */
+#define MENU_HOLD_MS 600
 static int workspace_key(omk_ev_pm_key *d)
 {
     struct ws_ctl c[WS_CTLS];
@@ -2133,7 +2177,13 @@ static int workspace_key(omk_ev_pm_key *d)
         tap=key==OMK_KEY_OK_UP;hold=!tap;ok_wait=0;
         if(hold)tail=OMK_KEY_OK;            /* its release is taken, and nothing more */
         key=OMK_KEY_OK;
+    }else if(key==OMK_KEY_MENU_UP && menu_t){   /* MENU acts on its release; held, the Reset sheet (R4-4) */
+        int held=(int)(api->ms()-menu_t)>=MENU_HOLD_MS;
+        menu_t=0;
+        if(held){sheet_open(SH_RESET);shelf_draw();return 1;}
+        key=OMK_KEY_MENU;
     }else if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
+    else if(key==OMK_KEY_MENU && !style.ui_hidden && style.ws_point<0 && !mono_visit){ok_wait=0;menu_t=api->ms()|1;return 1;}
     else ok_wait=0;
     if(key==OMK_KEY_OTHER)return 0;
     if(*sel<0||*sel>=n)*sel=0;
@@ -2151,11 +2201,16 @@ static int workspace_key(omk_ev_pm_key *d)
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
             if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
-            if(wsd.dirty)sheet_open(SH_LEAVE);
-            else{
-                style.page=ST_LIBRARY;style.editing=-1;ws_keep=0;
-                if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
+            /* no Keep these changes? sheet: the changes are saved as they are (R4-4); a card that cannot take them
+               keeps the draft for the next visit */
+            if(wsd.dirty && !ws_save()){
+                if(archive_writable && style.message){shelf_draw();return 1;}   /* not saved: say why, stay */
+                ws_keep=2;
             }
+            int saved=wsd.dirty;
+            style.page=ST_LIBRARY;style.editing=-1;
+            if(!saved)ws_keep=0;
+            if(wsd.src>=0 && !(saved && ws_commit_kind()==WC_SAVE_NEW)){view.cursor=wsd.src;style.lib_item=wsd.src;}
         }
     }else{
         /* White balance: Mode, Kelvin, Fine tune (both shifts at once: the front dial amber - blue, the rear green -

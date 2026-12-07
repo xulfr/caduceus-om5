@@ -124,6 +124,8 @@ static int defer_job(omk_mod *m,void (*fn)(void *),void *arg){
     if(queued){queued(argument);queued=NULL;}   /* a job from an earlier visit (a home): the core task ran it meanwhile */
     queued=fn;argument=arg;return 0;
 }
+static u32 clock_ms=1000;
+static u32 ms_fake(void){return clock_ms;}
 static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
     (void)m;
@@ -483,13 +485,15 @@ static void actions_flow(void){
     manage(target,SR_RENAME);
     CHECK(style.sheet_n==6 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    /* Leaving a changed draft: Discard writes nothing */
+    /* Leaving a changed draft saves it as it is (R4-4): your recipe in place, not applied */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
     CHECK(!strcmp(style.ws_ok,"Apply"));
     ws_to(WT_COLOUR,0);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty && !strcmp(style.ws_ok,"Save and apply"));
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_LEAVE);
-    sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_LIBRARY && library.generation==generation_now && view.cursor==target && !queued);
+    {int st=stepped[0];
+     press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_NONE && style.page==ST_LIBRARY && queued);
+     flush_job();press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);
+     CHECK(library.generation!=generation_now && !wsd.dirty && stepped[0]==st && !strcmp(shelf_names[target],name));
+     browse(target);}
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(!wsd.dirty);
     ws_to(WT_COLOUR,0);
     struct recipe v;ws_value(&wsd,&v);
@@ -545,13 +549,13 @@ static void actions_flow(void){
     press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && queued && stepped[0]==target+1);
     finish_save();                          /* no name page: the copy is replaced */
     CHECK(library.count==count && stars_of(&library)==stars && named(target,name) && copy_values[1][EV_HUE]==hue);
-    CHECK(library.copies[1].look.hue[0]==hue && library.generation==generation_now+1 && !wsd.dirty);
+    CHECK(library.copies[1].look.hue[0]==hue && library.generation==generation_now+2 && !wsd.dirty);
     step(NULL);CHECK(held[0].index==target+1 && own[0].v[EV_HUE]==hue && writes==w+1);
     disk_matches();
     /* Unchanged: plain Apply, nothing saved */
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY && view.cursor==target);
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(!strcmp(style.ws_ok,"Apply"));
-    press(OMK_KEY_OK,0);CHECK(writes==w+2 && !visit && !queued && library.generation==generation_now+1);
+    press(OMK_KEY_OK,0);CHECK(writes==w+2 && !visit && !queued && library.generation==generation_now+2);
     press(OMK_KEY_OK_UP,0);step(NULL);
     /* A half-press keeps a changed draft; the next visit opens on it, the tool as it was */
     CHECK(press(OMK_KEY_INFO,0));press(OMK_KEY_RIGHT,0);to_panel();ws_to(WT_TONE,0);press(OMK_KEY_DIAL_FRONT,1);
@@ -560,11 +564,11 @@ static void actions_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && style.ws_tool==WT_TONE && !style.message);
     {struct recipe again;ws_value(&wsd,&again);CHECK(!memcmp(&again,&v,sizeof(v)));}
     snapshot("ws-resumed");
-    /* MENU on the question keeps editing; Discard there returns to the library */
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.sheet==SH_LEAVE);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && visit);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_LIBRARY && !wsd.dirty && writes==w+2);
+    /* Hold MENU: Undo all changes; then MENU back to the library writes nothing */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);CHECK(style.sheet==SH_RESET);
+    sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_NONE && !wsd.dirty && visit);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(style.page==ST_LIBRARY && !wsd.dirty && !queued && writes==w+2);
     /* New recipe: neutral settings; Save new and apply gives it a free default name and applies it */
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
@@ -612,8 +616,8 @@ static void actions_flow(void){
     cell_store[928]=9;                      /* out of the camera's range: refused, the base stays */
     press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.base_src==WS_NEUTRAL);
     press(OMK_KEY_DIAL_FRONT,-1);CHECK(wsd.base_src==WS_NEUTRAL && !strcmp(style.message,"Camera settings out of range"));
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);
+    sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && !writes_changed());
     for(int j=0;j<20;j++)cell_store[904+j]=0;
     for(int j=0;j<12;j++)cell_store[928+j]=0;
@@ -1023,7 +1027,8 @@ static void cc_flow(void){
     CHECK(!strcmp(library_status(&style),"Colour Profile 2") && style.applied_item==-1);
     if(style.page==ST_WORKSPACE){           /* the full library refused the save: the applied draft waits; Discard */
         CHECK(library.count==STUDIO_COPIES && !strcmp(style.message,"Applied, not saved"));
-        press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
         CHECK(style.page==ST_LIBRARY && visit);
     }
     /* Profile slots: Colour Profiles 1-3 the camera's own, Color Creator the colour home; OK on a colour row: no home */
@@ -1098,7 +1103,7 @@ int main(void){
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
         .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
-        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake};
+        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
@@ -1189,13 +1194,21 @@ int main(void){
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);
-    /* Leaving a changed draft asks; MENU and Left on the question keep editing */
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);
-    CHECK(style.sheet==SH_LEAVE && style.sheet_n==3 && style.sheet_rows[0]==SR_COMMIT && style.sheet_rows[1]==SR_DISCARD);
-    CHECK(style.sheet_rows[2]==SR_STAY);snapshot("sheet-leave");press(OMK_KEY_MENU_UP,0);
-    press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && visit);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);sheet_to(SR_STAY);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && !writes && !queued);
+    /* Hold MENU: the Reset sheet (this tool, every change); INFO closes it, nothing changed */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);
+    CHECK(style.sheet==SH_RESET && style.sheet_n==2 && style.sheet_rows[0]==SR_RESET_TOOL && style.sheet_rows[1]==SR_DISCARD);
+    CHECK(!strcmp(style.paste_label,"Reset Colour"));snapshot("sheet-reset");
+    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && !writes && !queued);
+    {   /* Reset Colour: every colour back, the other tools kept */
+        struct recipe before,after;ws_value(&wsd,&before);struct ws_draft keep=wsd;
+        press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        ws_value(&wsd,&after);
+        for(int j=0;j<12;j++)CHECK(!wsd.adj[WP_HUE+j] && !wsd.adj[WP_SAT+j] && !wsd.adj[WP_LIGHT+j]);
+        CHECK(!strcmp(style.message,"Reset") && !writes && !queued);
+        (void)before;(void)after;
+        wsd=keep;                           /* back to the draft the rest of the flow expects */
+        CHECK(style.page==ST_WORKSPACE && !style.ws_focus && wsd.dirty);
+    }
     /* More in the workspace: Save as new names it from the base; MENU on the name returns to the draft */
     press(OMK_KEY_INFO,0);
     CHECK(style.sheet==SH_WSMORE && style.sheet_n==3 && style.sheet_rows[0]==SR_SAVEAS && style.sheet_rows[1]==SR_DISCARD);
