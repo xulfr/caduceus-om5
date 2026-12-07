@@ -52,6 +52,48 @@
    "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
   },
   {
+   "address": "0x602d34ee",
+   "kind": "function",
+   "name": "e148_custom_recall",
+   "added": "2026-12-07",
+   "note": "e148_setting_store_restore(slot), wc_set(0x29=setting 41, slot), snapshot 0x620e8550 vs live diff (FUN_602f5593) then FUN_602d26c1 notifies changed IDs. Hook point for Caduceus C1-C4 recall."
+  },
+  {
+   "address": "0x602db10e",
+   "kind": "function",
+   "name": "e148_custom_recall_entry",
+   "added": "2026-12-07",
+   "note": "Recall of custom slot param_1 (0=none). Sets slot via FUN_602f504f, then e148_custom_recall. Callers: creset_hook, FUN_602d0279, FUN_602d0345 (static; slot numbering unconfirmed on camera)."
+  },
+  {
+   "address": "0x602db6a8",
+   "kind": "function",
+   "name": "e148_custom_reset_apply",
+   "added": "2026-12-07",
+   "note": "Reset path shared by FUN_602db7c1/FUN_602db7ed; same diff/notify tail as e148_custom_recall."
+  },
+  {
+   "address": "0x602f543d",
+   "kind": "function",
+   "name": "e148_snap_clear",
+   "added": "2026-12-07",
+   "note": "Clears snapshot buffers 0x620eb264 (2265 u32 = one variant) and 3000/4000/4500/15000 ranges."
+  },
+  {
+   "address": "0x602f5524",
+   "kind": "function",
+   "name": "e148_snap_take",
+   "added": "2026-12-07",
+   "note": "Copies 0x620eb264.. to 0x620e8550.. (2265 u32 + side ranges): before-image for the diff."
+  },
+  {
+   "address": "0x602f5593",
+   "kind": "function",
+   "name": "e148_snap_diff_commit",
+   "added": "2026-12-07",
+   "note": "Lists IDs whose live value differs from 0x620e8550 snapshot, writes snapshot values back; returns count for FUN_602d26c1."
+  },
+  {
    "address": "0x6030ece6",
    "kind": "function",
    "name": "disp_c3d_plane_setup",
