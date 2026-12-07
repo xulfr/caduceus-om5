@@ -1312,7 +1312,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
         if(s->sheet)draw_sheet(&d,s);
-        else if(ui->focus)HINTS({"HOLD OK","Reset"},{K_UD,"Control"},{"DIAL","Adjust"},{"MENU","Tools"});
+        else if(ui->focus)HINTS({"OK","Done"},{K_UD,"Control"},{"DIAL","Adjust"},{"HOLD OK","Reset"},{"MENU","Tools"});
         else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
         label(&d,54,120,14,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");

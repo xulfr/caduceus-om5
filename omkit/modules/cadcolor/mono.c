@@ -339,8 +339,16 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
     static const char letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
     int delta = key == OMK_KEY_LEFT ? -1 : key == OMK_KEY_RIGHT ? 1 : mono_dial(key) ? (int)steps : 0;
 
+    static int ok_tap;                      /* OK on a control: Done at its release, unless held (R4-9, as colour) */
     if (key == OMK_KEY_OTHER)
         return MA_PASS;
+    if (key == OMK_KEY_OK_UP && ok_tap && ui->page == MP_EDITOR && ui->focus) {
+        ok_tap = 0;
+        ui->focus = 0;
+        return MA_DRAW;
+    }
+    if (key != OMK_KEY_OK_UP)
+        ok_tap = key == OMK_KEY_OK && ui->page == MP_EDITOR && ui->focus;
     if (key == OMK_KEY_OK_HOLD && ui->page == MP_EDITOR && ui->focus) {    /* hold OK on a control: reset */
         int control = mono_control_at(ui->tool, ui->row[ui->tool]);
         if (control < MC_COUNT && mono_enabled(&ui->draft, control)) {

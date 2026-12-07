@@ -445,11 +445,13 @@ static void mono_flow(void){
     /* A failed automatic save leaves the profile applied and returns to the same draft on re-entry. */
     press(OMK_KEY_INFO,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    CHECK(style.sheet==SH_LEAVE);short_write=1;
-    press(OMK_KEY_OK,0);CHECK(!visit && queued);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
-    CHECK(mono_keep==2 && !mono_lib.count);
+    CHECK(style.sheet==SH_NONE && visit && queued && mono.page==MP_LIBRARY);   /* leaving saves (R4-9), no question */
+    short_write=1;flush_job();short_write=0;press(OMK_KEY_DOWN,0);
+    CHECK(mono_keep==3 && !mono_lib.count);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.tool==MT_FILTER && mono.dirty);
-    CHECK(!strcmp(mono.message,"Applied, not saved"));
+    CHECK(!strcmp(mono.message,"Not saved"));
+    press(OMK_KEY_RIGHT,0);CHECK(mono.focus);tap_ok();CHECK(!mono.focus && mono.page==MP_EDITOR);   /* OK: Done */
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
     CHECK(!visit && !mono_keep && mono_lib.count==1 && mono_applied[1]==MONO_PRESETS+1);
     press(OMK_KEY_INFO,0);press(OMK_KEY_INFO,0);

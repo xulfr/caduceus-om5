@@ -165,7 +165,8 @@ static char mono_names[MONO_MAX][SHELF_NAME+1];
 static volatile int mono_job;                  /* as archive_job */
 static u32 mono_job_visit;
 static struct mono_ui mono_job_ui,mono_resume;
-static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save */
+static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save, 3 left unsaved */
+static int mono_left;                       /* the queued save is a leave (R4-9): not applied */
 static char draft_name[LOOK_NAME+1];
 static struct studio_style style;
 static int paste_src = -1;                  /* SH_PASTE: the recipe whose tool settings OK pastes */
@@ -1251,6 +1252,8 @@ static void mono_collect(void)
         mono_sync();
     }
     if(state==-1 && mono_saved_slot>=0){mono_resume=mono_job_ui;mono_keep=2;}
+    if(state==-1 && mono_left){mono_resume=mono_job_ui;mono_resume.page=MP_EDITOR;mono_keep=3;}
+    mono_left=0;
     mono_saved_slot=-1;
     if (state == -1 && same_visit)
         mono.message = "Card write failed";
@@ -1274,7 +1277,7 @@ static int mono_visit_open(u32 k,int nodest)
     int restore=mono_keep && !mono_job;
     if(restore){
         mono=mono_resume;mono.slot=(int)k;
-        mono.message=mono_keep==2?"Applied, not saved":0;
+        mono.message=mono_keep==2?"Applied, not saved":mono_keep==3?"Not saved":0;
     }
     mono_item = mono.cursor;
     mono_scroll = 0;
@@ -1484,8 +1487,15 @@ static int mono_keys(omk_ev_pm_key *d)
         break;
     case MA_MORE:
         sheet_open(SH_WSMORE);mono_draw();break;
-    case MA_LEAVE_DRAFT:
-        sheet_open(SH_LEAVE);mono_draw();break;
+    case MA_LEAVE_DRAFT:                    /* R4-9: leaving saves the changes, as colour (no Keep these changes?) */
+        mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
+        mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
+        if(!mono_writable){mono_resume=mono;mono_keep=3;mono.page=MP_LIBRARY;}
+        else{
+            mono.page=MP_LIBRARY;
+            if(mono_queue_save())mono_left=1;else mono.page=MP_EDITOR;
+        }
+        mono_draw();break;
     case MA_COMMIT:
     case MA_APPLY: {
         if(no_dest && style.home[1]<0){
