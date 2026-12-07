@@ -113,7 +113,7 @@ static void st_can(struct display_list *d,int x,int y,int h,unsigned jacket)
     shelf_box(d,x,y+h*74/100,w,h*18/100,0,jacket);
 }
 /* A section label (FAVOURITES, FRONT): muted, small */
-static void st_section(struct display_list *d,int x,int y,const char *s){label(d,x,y,12,240,T_MUTED,s);}
+static void st_section(struct display_list *d,int x,int y,const char *s){label(d,x,y,14,240,T_MUTED,s);}
 /* A list row 38 px high from y: the raised fill when selected, the 3 px gold bar when it also has focus. The name at
  * cap 16 (15 for commands), the value right-aligned, and a chevron when the row opens something */
 enum { ROW_SELECTED=1, ROW_FOCUS=2, ROW_OPENS=4, ROW_ALERT=8, ROW_OFF=16 };
@@ -136,7 +136,7 @@ static int st_sheet(struct display_list *d,int rows,int alert,const char *title,
     shelf_box(d,x-2,y-2,w+4,h+4,11,alert?T_ALERT:T_LINE);
     shelf_box(d,x,y,w,h,10,T_SURFACE);
     label(d,x+22,y+36,17,w-44,alert?T_ALERT:T_CREAM,title);
-    if(body)label(d,x+22,y+62,13,w-44,T_MUTED,body);
+    if(body)label(d,x+22,y+62,14,w-44,T_MUTED,body);
     return y+52+(body?28:0);
 }
 /* Key hints: at most four (three on the pages; the see-through's four), on one line at baseline 458, in the order OK, D-pad, INFO. A key is text, or one of the
@@ -172,8 +172,8 @@ static void st_hints(struct display_list *d,const struct st_hint *h,int n)
 /* The header: CADUCEUS, the page on the right, the divider */
 static void st_header(struct display_list *d,const char *right,unsigned colour)
 {
-    label(d,28,32,12,120,T_GOLD,"CADUCEUS");
-    if(right)label_right(d,692,32,13,300,colour,right);
+    label(d,28,32,14,120,T_GOLD,"CADUCEUS");
+    if(right)label_right(d,692,32,14,300,colour,right);
     shelf_box(d,28,46,664,1,0,T_LINE);
 }
 #define HINTS2(dl,...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(dl,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
@@ -410,11 +410,11 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
     cp[15]+=(char)v->slot;mp[11]+=(char)v->slot;
     if(sel<0)sel=lib_step(l,0,1);
     /* the header: the applied recipe with its dot, or the profile */
-    label(d,28,32,12,120,T_GOLD,"CADUCEUS");
+    label(d,28,32,14,120,T_GOLD,"CADUCEUS");
     if(s->applied_item>=0){
-        int w=label_right(d,692,32,13,220,T_CREAM,applied);
+        int w=label_right(d,692,32,14,220,T_CREAM,applied);
         st_dot(d,692-w-12,27,4,T_GOLD);
-    }else label_right(d,692,32,13,300,T_MUTED,applied);
+    }else label_right(d,692,32,14,300,T_MUTED,applied);
     shelf_box(d,28,46,664,1,0,T_LINE);
     {   /* the tabs (owner, 2026-12-06): one kind at a time, the rear dial moves between them */
         static const char *const tabs[LIB_TABS]={"Yours","Built-in","Camera"};
@@ -542,13 +542,13 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
         if(i==tab)shelf_box(d,tx,y+25,tw,3,1,T_GOLD);
         tx+=tw+28;
     }
-    label_right(d,x+w,y+18,11,200,T_DIM,"REAR DIAL");
+    label_right(d,x+w,y+18,14,200,T_DIM,"REAR DIAL");
     int bx=x+132,bw=w-132-52,lo=ws_lo(base[tab]),hi=ws_hi(base[tab]),top=y+38,rh=27;
     char buf[16];
     for(int k=0;k<12;k++){
         int ry=top+rh*k,on=k==sector,val=ws_get(v,base[tab]+k);
         if(on){shelf_box(d,x-8,ry,w+8,rh-2,4,T_RAISED);shelf_box(d,x-8,ry,3,rh-2,1,T_GOLD);}
-        label(d,x+6,ry+18,12,120,on?T_CREAM:T_MUTED,ws_sectors[k]);
+        label(d,x+6,ry+18,14,120,on?T_CREAM:T_MUTED,ws_sectors[k]);
         int bh=on?15:9,by=ry+(rh-2-bh)/2;
         for(int j=0;j<BAND_SEGS;j++){
             int at=lo*2*BAND_SEGS+(hi-lo)*(2*j+1),sx=bx+bw*j/BAND_SEGS;   /* the step at the segment's middle, x 2N */
@@ -560,7 +560,7 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
         if(was!=val){int gx=bx+bw*(was-lo)/(hi-lo);shelf_box(d,gx-1,by-3,2,bh+6,0,T_MUTED);}
         shelf_box(d,bx+bw*(-lo)/(hi-lo),by+bh,1,3,0,T_DIM);
         shelf_box(d,mx-2,by-3,4,bh+6,1,on?T_GOLD:T_CREAM);
-        if(val||on)label_right(d,x+w-6,ry+18,12,44,on?T_GOLD:T_CREAM,ws_text(v,base[tab]+k,buf));
+        if(val||on)label_right(d,x+w-6,ry+18,14,44,on?T_GOLD:T_CREAM,ws_text(v,base[tab]+k,buf));
     }
 }
 /* White balance as two sliders (after Lightroom's Temp and Tint): amber - blue on the front dial, green - magenta on
@@ -610,35 +610,35 @@ static void draw_wb_sliders(struct display_list *d,const struct recipe *v,const 
         int ty=y+top[k]+22,on=k==sel,dim=k==1&&!kelvin;
         if(on)shelf_box(d,x-12,y+top[k]+4,3,k==2?100:k==1?74:64,1,T_GOLD);
         label(d,x,ty,16,200,dim?T_DIM:on?T_CREAM:T_MUTED,titles[k]);
-        if(!dim)label(d,x+display_advance(16,titles[k])+14,ty-1,10,240,T_DIM,dials[k]);
+        if(!dim)label(d,x+display_advance(16,titles[k])+14,ty-1,14,240,T_DIM,dials[k]);
     }
     /* Mode: the six choices, the recipe's filled */
     for(int m=0;m<RXW_COUNT;m++){
         int cx=x+w*m/RXW_COUNT,cw=w/RXW_COUNT-8,cy=y+34;
         shelf_box(d,cx,cy,cw,30,5,m==mode?(sel==0?T_GOLD:T_CREAM):T_RAISED);
         if(m==st->x[RX_WB]&&m!=mode)shelf_box(d,cx,cy+27,cw,3,1,T_MUTED);
-        display_type(d,cx+cw/2,cy+21,13,cw-6,1,rgba(m==mode?T_INK:T_MUTED),rx_wb_names[m]);
+        display_type(d,cx+cw/2,cy+21,14,cw-6,1,rgba(m==mode?T_INK:T_MUTED),rx_wb_names[m]);
     }
     /* Kelvin */
     if(kelvin){
         label_right(d,x+w,y+top[1]+22,16,100,sel==1?T_GOLD:T_CREAM,ws_text(v,WP_KELVIN,buf));
         wb_band(d,x,y+top[1]+34,w,24,RX_KELVIN_LO,RX_KELVIN_HI,v->x[RX_KELVIN],
                 st->x[RX_WB]==RXW_KELVIN?st->x[RX_KELVIN]:v->x[RX_KELVIN],0);
-        label(d,x,y+top[1]+78,11,100,T_MUTED,"2000 K");
-        label_right(d,x+w,y+top[1]+78,11,100,T_MUTED,"14000 K");
-    }else label(d,x,y+top[1]+52,13,w,sel==1?T_MUTED:T_DIM,sel==1?"Choose Kelvin as the mode first":
+        label(d,x,y+top[1]+78,14,100,T_MUTED,"2000 K");
+        label_right(d,x+w,y+top[1]+78,14,100,T_MUTED,"14000 K");
+    }else label(d,x,y+top[1]+52,14,w,sel==1?T_MUTED:T_DIM,sel==1?"Choose Kelvin as the mode first":
                 mode?"The mode's own temperature. Kelvin sets one":"The camera's WB, as it is set");
     /* Fine tune: the two shifts */
     for(int k=0;k<2;k++){
         static const char *const names[2]={"Amber - blue","Green - magenta"};
         int p=k?WP_GM:WP_AB,by=y+top[2]+36+38*k,val=ws_get(v,p);
-        label(d,x,by+16,13,150,T_MUTED,names[k]);
+        label(d,x,by+16,14,150,T_MUTED,names[k]);
         wb_band(d,x+160,by,w-160-70,22,-7,7,val,ws_get(st,p),k?2:1);
         label_right(d,x+w,by+17,15,60,sel==2?T_GOLD:T_CREAM,ws_text(v,p,buf));
     }
     /* the mode is not written to the camera yet (it waits for Color Creator): say so, the shift is */
     if(sel<2 && (mode || v->x[RX_WB]!=st->x[RX_WB]))
-        label(d,x,y+top[2]+136,13,w,T_MUTED,"Mode and Kelvin are saved in the recipe, not yet set on the camera");
+        label(d,x,y+top[2]+136,14,w,T_MUTED,"Mode and Kelvin are saved in the recipe, not yet set on the camera");
 }
 /* The tint a split-tone ramp shows at k of n (0 black .. n-1 white) */
 static unsigned split_rgb(const struct recipe *v,int k,int n)
@@ -712,13 +712,13 @@ static void colour_lines(struct display_list *d,const struct recipe *v,int x,int
         if(sa){ln_put(b,24,&n,"S");ln_num(b,24,&n,sa,1);ln_put(b,24,&n," ");}
         if(l){ln_put(b,24,&n,"L");ln_num(b,24,&n,l,1);}
         st_dot(d,x+6,y+22*shown-5,5,sector_rgb(v,k,0,0,0));
-        label(d,x+20,y+22*shown,13,130,T_MUTED,ws_sectors[k]);
-        label_right(d,x+w,y+22*shown,13,w-150,T_CREAM,b);
+        label(d,x+20,y+22*shown,14,130,T_MUTED,ws_sectors[k]);
+        label_right(d,x+w,y+22*shown,14,w-150,T_CREAM,b);
         shown++;
     }
-    if(!shown)label(d,x,y,13,w,T_MUTED,"No colour changes");
+    if(!shown)label(d,x,y,14,w,T_MUTED,"No colour changes");
     if(more){char b[16];int n=0;b[0]=0;ln_put(b,16,&n,"+");ln_num(b,16,&n,more,0);ln_put(b,16,&n," more");
-             label(d,x,y+22*shown,13,w,T_DIM,b);}
+             label(d,x,y+22*shown,14,w,T_DIM,b);}
 }
 /* The workspace (spec 5.2): the header, the tool list and the selected tool's panel. Navigating, the panel shows the
  * tool's picture with its values in shorthand below; adjusting, the list folds away, the picture grows and the
@@ -739,7 +739,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int tw=display_advance(20,s->ws_title);if(tw>380)tw=380;
     label(d,28,36,20,380,T_CREAM,s->ws_title);
     if(w->dirty)st_dot(d,28+tw+12,29,4,T_GOLD);
-    label_right(d,692,34,12,260,T_MUTED,s->ws_what);
+    label_right(d,692,34,14,260,T_MUTED,s->ws_what);
     shelf_box(d,28,52,664,1,0,T_LINE);
     /* the tool list: where the gold bar is, the D-pad is */
     for(int i=0;nav&&i<WT_COUNT;i++){
@@ -752,7 +752,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             if(w->blend!=WS_OFF){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
             else sum=s->ws_base;
         }else sum=ws_summary(i,&v,buf);
-        label_right(d,250,y+25,13,70,T_MUTED,sum);
+        label_right(d,250,y+25,14,70,T_MUTED,sum);
     }
     if(nav)shelf_box(d,280,64,1,368,0,T_LINE);
     int rx=X,rw=W,ry=64,lines=0;                /* lines: the controls as shorthand text under the picture */
@@ -774,8 +774,8 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             if(x0!=x1||y0!=y1)st_line(d,x0,y0,x1,y1,6,T_CREAM);
             st_dot(d,x1,y1,6,T_BG);st_dot(d,x1,y1,5,sector_rgb(&v,k,0,0,0));
         }
-        label(d,X+2*R+24,96,12,W-2*R-24,T_MUTED,"Small: camera");
-        label(d,X+2*R+24,116,12,W-2*R-24,T_MUTED,"Large: recipe");
+        label(d,X+2*R+24,96,14,W-2*R-24,T_MUTED,"Small: camera");
+        label(d,X+2*R+24,116,14,W-2*R-24,T_MUTED,"Large: recipe");
         colour_lines(d,&v,X,292,W,5);       /* five and "+n more": clear of the message at 424, and fewer records */
         n=0;
     }else if(t==WT_WB && !nav){
@@ -785,8 +785,8 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         /* the A-B / G-M grid as Live View draws it (the editor's 15 x 15 cells were 225 records) */
         shelf_box(d,X,64,240,240,6,T_SURFACE);
         st_wb_grid(d,&v,&st,X+15,64+15,14);
-        label(d,X+120-4,64+13,11,20,T_MUTED,"G");label(d,X+120-5,64+240-2,11,20,T_MUTED,"M");
-        label(d,X+3,64+125,11,20,T_MUTED,"B");label(d,X+228,64+125,11,20,T_MUTED,"A");
+        label(d,X+120-4,64+13,14,20,T_MUTED,"G");label(d,X+120-5,64+240-2,14,20,T_MUTED,"M");
+        label(d,X+3,64+125,14,20,T_MUTED,"B");label(d,X+228,64+125,14,20,T_MUTED,"A");
         if(nav){ry=64+240+16;lines=1;}else{rx=X+S+24;rw=W-S-24;}
     }else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
@@ -811,14 +811,14 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         }
     }else if(t==WT_MIX){
         ws_mix_pic(d,&v,X,64,W,nav?150:90);
-        label(d,X,64+(nav?150:90)+18,11,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
+        label(d,X,64+(nav?150:90)+18,14,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
         ry=64+(nav?150:90)+30;lines=nav;
     }else if(t==WT_DETAIL || t==WT_BASE)lines=nav;
     if(!nav && n){st_section(d,rx+12,ry+10,ws_tool_names[t]);ry+=18;}
     int pairs=0;
     for(int i=0;i<n;i++)pairs|=c[i].kind==CK_PAIR;
     if(pairs && !lines){
-        label_right(d,rx+rw-76,ry+8,11,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,11,60,T_MUTED,"REAR");ry+=14;
+        label_right(d,rx+rw-76,ry+8,14,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,14,60,T_MUTED,"REAR");ry+=14;
     }
     /* shorthand: two columns when there are more than four */
     int cols=lines&&t==WT_TONE?2:1,lh=lines?24:n>6?35:40,cwid=rw/cols;
@@ -829,7 +829,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         const char *text="";
         if(lines){y-=12;}
         else if(on){shelf_box(d,cx,y,cw,34,5,T_RAISED);shelf_box(d,cx,y,3,34,1,T_GOLD);}
-        int cap=lines?13:14,base=lines?y+22:y+23;
+        int cap=14,base=lines?y+22:y+23;
         label(d,cx+(lines?0:12),base,cap,c[i].kind==CK_PAIR?cw-200:cw*62/100,off?T_DIM:on||!lines?(on?T_CREAM:T_MUTED):T_MUTED,c[i].label);
         unsigned vc=off?T_DIM:on?T_GOLD:T_CREAM;
         int right=cx+cw-(lines?0:12);
@@ -859,7 +859,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     if(t==WT_BASE){
         int y=ry+(lines?lh*n:40*n)+22,L=X+64,ww=W-64;
         st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&w->base,0);
-        label(d,X,y+44,11,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
+        label(d,X,y+44,14,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
         if(w->blend!=WS_OFF){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
     }
     /* the selected control's note, at the foot of the panel */
@@ -915,7 +915,7 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
         st_row(d,28,86,664,0,cc,s->cc_text);
         int nx=44+display_advance(15,cc)+14;
         if(s->slot_in_use==SLOT_CC){st_dot(d,nx+4,86+20,4,T_GOLD);nx+=16;}
-        label(d,nx,86+25,11,60,T_GOLD,"HOME");
+        label(d,nx,86+25,14,60,T_GOLD,"HOME");
         top=124;
     }
     for(int i=0;i<SLOTS;i++){
@@ -923,9 +923,9 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
         st_row(d,28,y,664,sel?ROW_SELECTED|ROW_FOCUS:0,names[i],s->slot_text[i]);
         int nx=44+display_advance(15,names[i])+14;     /* after the name, however long */
         if(i==s->slot_in_use){st_dot(d,nx+4,y+20,4,T_GOLD);nx+=16;}
-        if(home)label(d,nx,y+25,11,60,T_GOLD,"HOME");
+        if(home)label(d,nx,y+25,14,60,T_GOLD,"HOME");
     }
-    label(d,28,420,13,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
+    label(d,28,420,14,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
           s->cc?"Colour recipes go to Color Creator. OK sets the mono home.":"OK sets the home profile for the selected kind.");
     HINTS2(d,{"OK","Make home"},{K_UD,"Choose"},{"MENU","Back"});
 }
@@ -1263,7 +1263,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
     st_header(&d,s->mono?mp:s->cc?"Color Creator":s->no_dest?"No profile":cp,s->no_dest&&(s->mono||!s->cc)?T_MUTED:T_CREAM);
-    label(&d,150,32,13,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":s->mono_ui && s->mono_ui->editing>=0?"Edit saved recipe":"New monochrome copy");
+    label(&d,150,32,14,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":s->mono_ui && s->mono_ui->editing>=0?"Edit saved recipe":"New monochrome copy");
     if(s->page==ST_EDITOR && s->mono && s->mono_ui){
         const struct mono_ui *ui=s->mono_ui;
         int tool=ui->tool;
@@ -1299,7 +1299,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         else if(ui->focus)HINTS({"HOLD OK","Reset"},{K_UD,"Control"},{"DIAL","Adjust"},{"MENU","Tools"});
         else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
-        label(&d,54,120,10,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
+        label(&d,54,120,14,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");
         for(int i=0;i<12;i++){
             char ch[]={s->draft_name[i],0};int x=54+51*i;
             shelf_box(&d,x,145,45,60,5,i==s->letter?T_RAISED:T_SURFACE);
