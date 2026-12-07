@@ -51,7 +51,7 @@ CASES = {
                              ('profiles: CADCOLOR chose the picture mode: monochrome 2',
                               'monochrome profile 2: Red Filter')),
     # Colour Profile 1: Stock modes, along the strip onto it, the camera's OK (to shooting); the panel's cell again opens
-    # its library; a step and OK apply the look and go back to shooting; the cell once more opens it again; a half-press
+    # the library; a step and OK apply the look (home = cc: to Color Creator, chosen in that OK) and go back to shooting; the cell once more opens it again; a half-press
     # leaves (core ends the visit)
     'studio-scp-cp1': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:1000 menu wait:2500' + ' right wait:400' * 8 +
                        ' ok wait:911 s1 ok ok wait:912 down wait:913 ok wait:2500 wait:914 s1 ok ok wait:915 s1 wait:916'
@@ -106,9 +106,11 @@ CASES = {
                           [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 1, 1)],
                           ()),
 }
-# Cells at the end: Color Profile 1 holds the look applied (films-test look 2, Velvia 50: as omkit-cadcolor-shelf)
+# Cells at the end. studio-scp-cp1: home = cc (the default) applies the look to Color Creator, so Colour Profile 1 keeps
+# the camera's own cells (as studio-scp-natural, where nothing is applied). With home = cp it held the look applied
+# (films-test look 2, Velvia 50: 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4', as omkit-cadcolor-shelf)
 CELLS_AT_END = {'studio-scp-mono-home': 'CELLS 1008=3 1013=2 995=1',
-                'studio-scp-cp1': 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4'}
+                'studio-scp-cp1': 'CELLS 928=0 940=1 952=4 908=0 909=0 910=0 976=0 979=3 982=4'}
 NO_LOG = {'studio-scp-off': ('control panel entry: colour',)}
 
 
