@@ -463,6 +463,10 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
             const char *name=stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
             stock_swatch(d,L+14,y+13,24,mode,offered);
             label(d,L+48,y+33,display_advance(20,name)>R-L-60?17:20,R-L-60,offered?T_CREAM:T_DIM,name);
+        }else if(it==LR_SETTINGS){
+            st_dot(d,L+26,y+25,10,on?T_CREAM:T_MUTED);st_dot(d,L+26,y+25,6,on?T_RAISED:T_BG);
+            label(d,L+48,y+33,20,240,on?T_CREAM:T_MUTED,"Settings");
+            st_chevron(d,R-18,y+25,6,0,on?T_CREAM:T_MUTED);
         }else{
             shelf_box(d,L+15,y+14,22,22,3,T_LINE);shelf_box(d,L+19,y+18,14,14,2,T_SURFACE);
             label(d,L+48,y+33,20,240,on?T_CREAM:T_MUTED,"Picture Mode screen");
@@ -495,6 +499,11 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,322,15,332,s->message?T_GOLD:T_MUTED,where);
         if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,s->is_copy?"Edit":"New recipe"},{"INFO","More"});
+    }else if(it==LR_SETTINGS){
+        label(d,X,90,22,330,T_CREAM,"Settings");
+        label(d,X,122,15,330,T_MUTED,"Profile slots and Studio colours");
+        if(s->message)label(d,X,322,15,332,T_GOLD,s->message);
+        if(!s->sheet)HINTS2(d,{"OK","Open"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
         label(d,X,122,15,330,T_MUTED,"From scratch: neutral settings,");

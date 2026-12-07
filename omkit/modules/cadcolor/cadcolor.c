@@ -1462,6 +1462,12 @@ static int mono_keys(omk_ev_pm_key *d)
             d->leave = 0;
             return 1;
         }
+        if (it == LR_SETTINGS && (key == OMK_KEY_OK || key == OMK_KEY_RIGHT || key == OMK_KEY_INFO)) {
+            sheet_open(SH_SETTINGS);
+            mono_draw();
+            d->leave = 0;
+            return 1;
+        }
         if (it == LR_NEW && (key == OMK_KEY_OK || key == OMK_KEY_RIGHT || key == OMK_KEY_INFO)) {
             if (key != OMK_KEY_INFO)
                 mono_edit(&mono, &mono_lib, mono_writable, -1);
@@ -1989,9 +1995,11 @@ static void sheet_open(int kind)
         style.sheet_rows[n++]=*colour_fav(&library,view.cursor)?SR_UNFAV:SR_FAV;
         if(archive_writable)style.sheet_rows[n++]=SR_DUP;
         if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
+        style.sheet_title=shelf_names[view.cursor];
+    }else if(kind==SH_SETTINGS){           /* R4-6: Studio's own settings, not the item's */
         style.sheet_rows[n++]=SR_SLOTS;
         if(archive_writable)style.sheet_rows[n++]=SR_PALETTE;
-        style.sheet_title=shelf_names[view.cursor];
+        style.sheet_title="Settings";
     }else if(kind==SH_WSMORE && mono_visit){
         if(mono_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(mono.dirty)style.sheet_rows[n++]=SR_DISCARD;
@@ -2126,7 +2134,7 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_PALETTE:{                   /* the next palette, at once; the sheet stays on the row */
             int i=style.sheet_row;
             studio_palette_set((studio_palette_now()+1)%STUDIO_PALETTES);pal_dirty=1;
-            sheet_open(SH_MORE);if(i<style.sheet_n)style.sheet_row=i;
+            sheet_open(SH_SETTINGS);if(i<style.sheet_n)style.sheet_row=i;
             break;}
         case SR_PASTE:sheet_open(SH_PASTE);break;
         case SR_PASTE_FROM:
@@ -2413,6 +2421,7 @@ static int library_key(omk_ev_pm_key *d)
     }else if(key==OMK_KEY_RIGHT || (key==OMK_KEY_OK && it<0)){
         if(key==OMK_KEY_OK)tail=OMK_KEY_OK;
         style.message=0;
+        if(it==LR_SETTINGS){sheet_open(SH_SETTINGS);shelf_draw();d->leave=0;return 1;}
         if(it==LR_STOCK){
             if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
             stock_modes();d->leave=0;return 1;

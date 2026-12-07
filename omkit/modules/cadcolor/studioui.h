@@ -14,7 +14,7 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1); never for colour
  * with cc (Color Creator is the only colour destination) */
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
-enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET };
+enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET, SH_SETTINGS };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
                  SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */

@@ -16,7 +16,7 @@
 #define LIB_ROWS (LOOK_MAX + STUDIO_COPIES + MONO_MAX + LIB_STOCK_MAX + 8)   /* every recipe and the rows of their own */
 /* Headings and the separator are never selected (older layouts); New recipe, the camera's modes and its Picture Mode
  * screen are. The camera's mode k (0.. in the order of its list) is the item LR_MODE_BASE - k */
-enum { LR_YOURS = -1, LR_LOOKS = -2, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6, LR_MODE_BASE = -16 };
+enum { LR_YOURS = -1, LR_LOOKS = -2, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6, LR_SETTINGS = -7, LR_MODE_BASE = -16 };   /* Settings: the last row of Recipes (R4-6) */
 #define LR_IS_MODE(it) ((it) <= LR_MODE_BASE && (it) > LR_MODE_BASE - LIB_STOCK_MAX)
 #define LR_MODE(k) (LR_MODE_BASE - (k))
 #define LR_MODE_INDEX(it) (LR_MODE_BASE - (it))

@@ -326,8 +326,7 @@ int mono_manage_rows(const struct mono_ui *ui, int rows[MM_COUNT])
         rows[n++] = MM_RENAME;
         rows[n++] = MM_DELETE;
     }
-    rows[n++] = MM_SLOTS;
-    return n;
+    return n;                               /* Profile slots: under Settings (R4-6) */
 }
 
 static int mono_dial(u32 key)

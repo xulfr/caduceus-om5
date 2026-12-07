@@ -68,6 +68,7 @@ void lib_build(struct lib_list *l, int tab, int colours, int colour_looks, const
             l->n = at;                      /* no recipes of yours yet: no heading */
         lib_put(l, LR_LOOKS);
         lib_kind(l, 1, colours, colour_looks, colour_fav, monos, mono_looks, mono_fav);
+        lib_put(l, LR_SETTINGS);
         return;
     }
     if (l->tab == LT_YOURS)
@@ -79,11 +80,13 @@ void lib_build(struct lib_list *l, int tab, int colours, int colour_looks, const
                 ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav)
                 lib_put(l, i);
         }
+    if (l->tab == LT_YOURS)
+        lib_put(l, LR_SETTINGS);             /* Studio's own settings (R4-6): not on an item's More */
 }
 
 int lib_selectable(int item)
 {
-    return item >= 0 || item == LR_NEW || item == LR_STOCK || LR_IS_MODE(item);
+    return item >= 0 || item == LR_NEW || item == LR_STOCK || item == LR_SETTINGS || LR_IS_MODE(item);
 }
 
 /* The camera's picture modes by their UI number (OM-5 Mark II 1.1: the stock list of setting 111, the names its UI

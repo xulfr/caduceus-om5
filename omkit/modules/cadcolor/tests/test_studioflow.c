@@ -216,6 +216,12 @@ static void browse(int target){            /* to target's tab (the rear dial), t
     for(int i=0;i<LIB_ROWS && (mono_visit || view.cursor!=target || style.lib_item!=target);i++)press(OMK_KEY_DOWN,0);
     CHECK(!mono_visit && view.cursor==target && style.lib_item==target);
 }
+static void to_settings(void){             /* the library's Settings row (R4-6), opened */
+    for(int i=0;i<LIB_TABS && lib.tab!=LT_YOURS;i++)press(OMK_KEY_DIAL_REAR,1);
+    for(int i=0;i<LIB_ROWS && style.lib_item!=LR_SETTINGS;i++)press(OMK_KEY_UP,0);
+    CHECK(style.lib_item==LR_SETTINGS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(style.sheet==SH_SETTINGS && style.sheet_rows[0]==SR_SLOTS);
+}
 static void finish_save(void){flush_job();press(OMK_KEY_OK_UP,0);}
 static void sheet_to(int row){              /* an open sheet's cursor to row */
     CHECK(style.sheet!=SH_NONE && style.sheet_row==0);
@@ -256,16 +262,17 @@ static void card_management(void){
     disk_matches();
     manage(0,SR_DUP);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_LIBRARY && !strcmp(style.message,"Not saved: too many recipes") && !queued && nlooks==12);
-    manage(11,SR_RENAME);CHECK(style.sheet_n==6 && style.sheet_rows[3]==SR_DELETE && style.sheet_rows[4]==SR_SLOTS);snapshot("sheet-more-copy");
-    /* More > Studio colours: OK the next palette at once, the sheet stays on the row; kept in STYLE.DAT */
-    {int was=studio_palette_now();
+    manage(11,SR_RENAME);CHECK(style.sheet_n==4 && style.sheet_rows[3]==SR_DELETE);snapshot("sheet-more-copy");
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* Settings > Studio colours: OK the next palette at once, the sheet stays on the row; kept in STYLE.DAT */
+    {int was=studio_palette_now();to_settings();
      for(int i=0;i<style.sheet_n && style.sheet_rows[style.sheet_row]!=SR_PALETTE;i++)press(OMK_KEY_DOWN,0);
      press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-     CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES && pal_dirty && style.sheet==SH_MORE);
+     CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES && pal_dirty && style.sheet==SH_SETTINGS);
      CHECK(style.sheet_rows[style.sheet_row]==SR_PALETTE);snapshot("sheet-more-palette");
      palette_write(0);studio_palette_set(was);palette_read();CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES);
      for(int i=1;i<STUDIO_PALETTES;i++){press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);}
-     CHECK(studio_palette_now()==was && style.sheet==SH_MORE);pal_dirty=0;files[5].len=0;}
+     CHECK(studio_palette_now()==was && style.sheet==SH_SETTINGS);pal_dirty=0;files[5].len=0;}
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);
     /* Favourite Portra 03 and Portra 08; apply Portra 04 */
     star(6);star(11);
@@ -483,7 +490,7 @@ static void actions_flow(void){
     if(!((stars_of(&library)>>target)&1))star(target);
     u32 stars=stars_of(&library),count=library.count,generation_now=library.generation;
     manage(target,SR_RENAME);
-    CHECK(style.sheet_n==6 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
+    CHECK(style.sheet_n==4 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Leaving a changed draft saves it as it is (R4-4): your recipe in place, not applied */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
@@ -688,8 +695,8 @@ static void list_flow(void){
     int own=nlooks-imported+(int)mono_lib.count,looks=imported+MONO_PRESETS;
     struct lib_list t;
     lib_build(&t,LT_YOURS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
-    CHECK(t.row[0]==LR_NEW && t.n==own+1);
-    for(int r=1;r<t.n;r++){int it=t.row[r];CHECK(it>=nlooks?it-nlooks>=MONO_PRESETS:it>=imported);}   /* yours */
+    CHECK(t.row[0]==LR_NEW && t.n==own+2 && t.row[t.n-1]==LR_SETTINGS);
+    for(int r=1;r<t.n-1;r++){int it=t.row[r];CHECK(it>=nlooks?it-nlooks>=MONO_PRESETS:it>=imported);}   /* yours */
     lib_build(&t,LT_LOOKS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
     CHECK(t.n==looks);
     for(int r=0;r<t.n;r++){int it=t.row[r];CHECK(it>=nlooks?it-nlooks<MONO_PRESETS:it<imported);CHECK(lib_find(&t,it)==r);}
@@ -726,8 +733,8 @@ static void list_flow(void){
         lib_merged=1;
         lib_build(&t,LT_LOOKS,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
         int built=lib_find(&t,LR_LOOKS);
-        CHECK(t.tab==LT_YOURS && t.row[0]==LR_NEW && t.row[1]==LR_YOURS && built==own+2 && t.n==own+looks+3);
-        for(int r=2;r<t.n;r++)if(r!=built){int it=t.row[r];CHECK((r>built)==(it>=nlooks?it-nlooks<MONO_PRESETS:it<imported));}
+        CHECK(t.tab==LT_YOURS && t.row[0]==LR_NEW && t.row[1]==LR_YOURS && built==own+2 && t.n==own+looks+4 && t.row[t.n-1]==LR_SETTINGS);
+        for(int r=2;r<t.n-1;r++)if(r!=built){int it=t.row[r];CHECK((r>built)==(it>=nlooks?it-nlooks<MONO_PRESETS:it<imported));}
         CHECK(lib_tab_next(LT_YOURS,1)==LT_CAMERA && lib_tab_next(LT_CAMERA,1)==LT_YOURS && lib_tab_next(LT_YOURS,-1)==LT_CAMERA);
         CHECK(lib_tab_of(0,nlooks,imported,MONO_PRESETS)==LT_YOURS && lib_tab_of(LR_MODE(0),nlooks,imported,MONO_PRESETS)==LT_CAMERA);
         lib_sync();press(OMK_KEY_DIAL_REAR,1);press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_YOURS);
@@ -858,8 +865,7 @@ static void entry_flow(void){
     /* Profile slots under More: what each profile holds, home and the one in use; OK moves home, nothing is written */
     current_profile=OMK_PROF_COLOR(3);
     CHECK(entry() && visit && !no_dest);press(OMK_KEY_OK_UP,0);
-    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE && style.sheet_rows[style.sheet_n-2]==SR_SLOTS);
-    sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    to_settings();sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_SLOTS && style.slot_row==2 && style.slot_in_use==2);
     CHECK(!strcmp(style.slot_text[2],shelf_names[nlooks-1]) && !strcmp(style.slot_text[4],"Mono 01"));   /* deleted, its settings kept */
     snapshot("slots");
@@ -879,10 +885,18 @@ static void entry_flow(void){
     /* A Monochrome Profile: its own library; Apply goes to shooting */
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
-    press(OMK_KEY_INFO,0);press(OMK_KEY_UP,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    int back=mono_item,back_tab=lib.tab;
+    for(int i=0;i<LIB_TABS && lib.tab!=LT_YOURS;i++)press(OMK_KEY_DIAL_REAR,1);
+    for(int i=0;i<LIB_ROWS && mono_item!=LR_SETTINGS;i++)press(OMK_KEY_UP,0);   /* Settings > Profile slots */
+    CHECK(mono_item==LR_SETTINGS);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_SETTINGS);
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_SLOTS && style.slot_row==5 && style.slot_in_use==4);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && mono_visit && mono.page==MP_LIBRARY);
+    for(int i=0;i<LIB_TABS && lib.tab!=back_tab;i++)press(OMK_KEY_DIAL_REAR,1);
+    for(int i=0;i<LIB_ROWS && mono_item!=back;i++)press(OMK_KEY_DOWN,0);
+    CHECK(mono_item==back);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && !visit && !mono_visit);
     press(OMK_KEY_OK_UP,0);
     if(queued)flush_job();
@@ -1027,7 +1041,7 @@ static void cc_flow(void){
         CHECK(style.page==ST_LIBRARY && visit);
     }
     /* Profile slots: Colour Profiles 1-3 the camera's own, Color Creator the colour home; OK on a colour row: no home */
-    press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_MORE);sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    to_settings();sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_SLOTS && style.cc && style.slot_in_use==1);
     for(int k=0;k<3;k++)CHECK(!strcmp(style.slot_text[k],"Camera's own"));
     CHECK(style.cc_text && strcmp(style.cc_text,"Camera's own"));
@@ -1104,7 +1118,7 @@ int main(void){
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(stars_of(&library)==1);
     /* More on a built-in look: favourite and Duplicate only; MENU closes it and nothing else */
-    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==4);
+    press(OMK_KEY_INFO,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_MORE && style.sheet_n==2);
     CHECK(style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP);
     snapshot("sheet-more");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);
