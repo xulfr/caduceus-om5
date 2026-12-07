@@ -766,10 +766,15 @@ static int tab_item[LIB_TABS]={LR_NEW,LR_NEW_MONO,0,-100,LR_MODE_BASE,-100};   /
  * drawings between keys */
 static u8 stock_mode[LIB_STOCK_MAX],stock_on[LIB_STOCK_MAX];
 static int stocks;
+/* R4-12 (round 10's log: both crashes scrolling Looks, each key having asked the firmware about all 42 stock modes,
+ * twice a move): asked once a visit; the camera's offer does not change while Studio is up */
+static int stock_seen;
 static void stock_scan(void)
 {
     u32 p;
     int n=0,rc;
+    if(stock_seen)return;
+    stock_seen=1;
     while(n<LIB_STOCK_MAX){
         if(key_trace)api->log(self,OMK_LOG_WARN,"trace: stock %d asked",n);
         if((rc=api->pm_stock((u32)n,&p))<0)break;
@@ -1301,6 +1306,7 @@ static int mono_visit_open(u32 k,int nodest)
     }
     mono_item = mono.cursor;
     mono_scroll = 0;
+    stock_seen = 0;               /* a fresh look at the stock modes each visit */
     visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit)
         return 0;
@@ -2564,6 +2570,7 @@ static int library_open(u32 k, int nodest)
             style.page=ST_WORKSPACE;style.message=ws_keep==2?"Applied, not saved":0;ws_keep=0;
         }
     }
+    stock_seen = 0;               /* a fresh look at the stock modes each visit */
     visit = api->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit) {
         view.open = 0;

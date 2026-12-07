@@ -815,11 +815,12 @@ static int entry(void);
 static void camera_flow(void){
     int w=writes,m=mono_writes,s0=selects,r;
     u32 was=current_profile;
+    stock_refused=28;                       /* asked once a visit (R4-12): refused from the start */
     CHECK(press(OMK_KEY_INFO,0) && visit);
     for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
     CHECK(lib.tab==LT_CAMERA && LR_IS_MODE(style.lib_item));
     r=lib_find(&lib,LR_MODE(8));                                   /* Underwater */
-    stock_refused=28;press(OMK_KEY_DIAL_FRONT,r-lib_find(&lib,style.lib_item));
+    press(OMK_KEY_DIAL_FRONT,r-lib_find(&lib,style.lib_item));
     CHECK(style.lib_item==LR_MODE(8) && !stock_on[8]);snapshot("library-camera-off");
     press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_INFO,0);press(OMK_KEY_LEFT,0);CHECK(visit && style.page==ST_LIBRARY && !style.sheet);
     CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && style.message);press(OMK_KEY_OK_UP,0);
