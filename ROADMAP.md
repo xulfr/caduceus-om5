@@ -104,6 +104,23 @@ Round 5 (b45) ran without a restart. Design consistency, next:
 | R3-5 | Split tone as one wheel with the shadows, midtones and highlights markers together (the split in one place), the same in the panel and in Live View | host done: one wheel with S, M, H markers in the panel (wheel right, controls left), the Tools list and Live View; camera untested |
 | R3-6 | Colour wheel in Live View: replace the pie with the selected slice pulled out (owner, 2026-12-07: "not a fan of the pie"). Start from the Tools list summary wheel (owner: "something like this one ... the hue shift is really handy here"): each colour a dot moved round by its hue shift, a line from where the camera has it. Make better use of the area: larger colour shapes that fill the wheel, growing outward with saturation and brighter or darker with lightness, the camera's position a faint mark; the selected colour ringed. Use the same wheel in the Tools list summary, so Colour has two pictures in all (this wheel and the gradient rows, per R3-3). Keep one or two records per colour (frame budget). Design first, then build | to do |
 
+### Owner feedback, 2026-12-07 (round-6 card): design sprint
+
+Round 6 (b46) ran without a restart. The owner asked for a whole-UI design sprint; the items below need design
+decisions unless marked host work. Proposals in the [design note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md),
+"Round 4: design sprint".
+
+| # | Work | State |
+|---|---|---|
+| R4-1 | Effects (vignette, glow, halation, grain) set in Studio showed neither in Live View nor in a picture taken. Debug from the round-6 CORE.LOG | host work: in progress |
+| R4-2 | OK means confirm or go forward everywhere (choose, apply, next screen); never "hide". Opening the editor needs its own key (Right, as "Copy and edit" now). Breadcrumbs along the top so Left/Right as back/forward reads as a path | design |
+| R4-3 | Looks are read-only bases; Right on one should say plainly it starts a new recipe from it, not edit the look. Separate "choose to shoot with" (OK) from "start a recipe from" (Right). Own recipes edit in place | design (owner leans: looks read-only) |
+| R4-4 | Edits save as you go: no MENU, MENU, Save to keep a change. Reset by holding MENU: the whole recipe from the tool list, one tool from inside it | design |
+| R4-5 | INFO opens a sheet but only MENU closes it: INFO must close what INFO opened | host work |
+| R4-6 | Studio colours (palette) out of the item's More sheet: that sheet is options for the selected thing; app settings go elsewhere | design (where to) |
+| R4-7 | Edit only in Live View: the panel goes; a tool opens on its Live View, and INFO cycles that tool's views only where a second one adds something (Colour: wheel by colour, then the gradient bars by H, S, L). The tool list keeps each tool's small picture. Supersedes R3-2's INFO = panel | design (owner's direction) |
+
+
 ## 3. Recipes as ingredients
 
 A recipe is one object: a base, its looks (two mixed by share today), colour and tone settings, and effects. Saved
