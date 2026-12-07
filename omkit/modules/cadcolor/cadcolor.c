@@ -2141,11 +2141,11 @@ static int workspace_key(omk_ev_pm_key *d)
     if(!style.ws_focus){
         if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
             style.ws_tool=(t+WT_COUNT+(key==OMK_KEY_UP?-1:1))%WT_COUNT;
-        /* into the tool: see-through from the start (owner, 2026-12-07: no OK back and forth to see the picture); OK
-           is the full panel. Base changes no picture: its panel */
-        else if(key==OMK_KEY_RIGHT){style.ws_focus=1;style.see_through=!mono_visit&&t!=WT_BASE;}
+        /* into the tool: Live View from the start (owner, 2026-12-07: no OK back and forth to see the picture; Base
+           too, R3-1); INFO is the full panel. Monochrome: the panel (no Live View yet) */
+        else if(key==OMK_KEY_RIGHT){style.ws_focus=1;style.see_through=!mono_visit;}
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
-            style.ws_focus=1;*sel=0;style.see_through=!mono_visit&&t!=WT_BASE;
+            style.ws_focus=1;*sel=0;style.see_through=!mono_visit;
             if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);    /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);

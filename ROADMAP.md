@@ -97,7 +97,7 @@ Round 5 (b45) ran without a restart. Design consistency, next:
 
 | # | Work | State |
 |---|---|---|
-| R3-1 | Base opens on the panel while every other tool opens in Live View: Base opens in Live View too | in progress |
+| R3-1 | Base opens on the panel while every other tool opens in Live View: Base opens in Live View too | host (flow test); camera pending |
 | R3-2 | Keys still mean different things on different screens: INFO opens a menu on the lists but switches views in a tool; OK applies, saves, chooses or hides. Options in the [design note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-keys-options) | owner decision |
 | R3-3 | One picture per tool across the summary (tool list), the panel and Live View: Colour has three (the wheel with moving dots, the page of bands, the Live View wheel), which is a lot to read between screens. Direction to choose ([note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-one-picture-per-tool)) | owner decision |
 | R3-4 | Text too small on many pages (Split tone's panel especially): a minimum of 14 px for anything read, 16 for names and values | in progress |

@@ -463,9 +463,9 @@ static void ws_to(int tool,int control){  /* from the tool list: to a tool's con
     press(OMK_KEY_RIGHT,0);
     while(style.ws_ctl[tool]!=control)press(tool==WT_COLOUR?OMK_KEY_DIAL_REAR:OMK_KEY_DOWN,1);   /* Colour: tabs */
     CHECK(style.ws_focus);
-    /* into a tool is see-through from the start (Base and monochrome: the panel); OK: the panel, where the checks
+    /* into a tool is Live View from the start (monochrome: the panel); INFO: the panel, where the checks
        below start */
-    CHECK(style.see_through==(!mono_visit&&tool!=WT_BASE));
+    CHECK(style.see_through==!mono_visit);
     if(style.see_through){press(OMK_KEY_INFO,0);CHECK(!style.see_through && style.ws_focus);}
 }
 static void actions_flow(void){
