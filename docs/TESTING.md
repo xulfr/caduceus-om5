@@ -73,7 +73,7 @@ hour. Run them in tiers (owner, 2026-12-03):
 
 | Changed | Runners |
 |---|---|
-| `loader.s`, `base.ld`, `base.s`, card format (`tools/mkcardblock.py`), `patch.py` card checks | `run_loader`, `run_boot_arm`, `run_emulator`, then the full set |
+| `loader.s`, `base.ld`, `base.s`, card format (`tools/mkcardblock.py`), `patch.py` card checks | `run_loader` (archived: `tools/archive/card-only-loader/`), `run_boot_arm`, `run_emulator`, then the full set |
 | `boot.s`, `films.s` (start-up, looks) | `run_boot_arm`, `run_look_defaults`, `run_emulator` |
 | Colour wheel, H / S / L (`hsl.s` wheel code, `cardblock/hslbar.s`) | `run_wheel_keys`, `run_page_graphics`, `run_ui_activity` |
 | Tone page, Black / White, split tone (`hsl.s` tone code, `cardblock/toneline.s`, `st_hook`, `gs_hook`) | `run_bw_tint`, `run_tone_icons`, `run_page_graphics` |

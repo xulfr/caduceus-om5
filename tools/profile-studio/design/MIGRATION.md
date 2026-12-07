@@ -183,6 +183,25 @@ saved values; otherwise the recipe opens on its values alone. Duplicate keeps th
 drops it. Unknown section tags are skipped. Profile Studio's recovery reads the recipe's values and skips the section. Tests: `tests/test_archive.c` (300 round-trip, refusals, a later record, the ceiling) and
 `test_studioflow.c`.
 
+*Recipe format v2 (host, ROADMAP section 3):* a recipe also holds eight fields (`recipemix.h` `x[]`, in this order):
+the WB mode (0 the camera's = not set, 1 Auto, 2 Daylight, 3 Shade, 4 Cloudy, 5 Kelvin), Kelvin mode's temperature as
+the camera's step from 5400 K (−35 = 2000 K .. 20 = 14000 K, setting 1632's 56 values), then halation and glow, each
+strength 0..5 (0 off), radius −2..2 and threshold −2..2 (0: the film look's default). All 0 in older copies and in
+LOOKS.BIN looks (which stays version 1). A record whose fields are not all 0 carries section
+`{u8 tag 2, u8 0, u16 2 + parts × n}`: u8 format (2), u8 n (fields per part, 8), then the recipe's own n fields and, with
+a blend, the base's, B's and the adjustments of those fields (four parts). A reader takes the first n it knows (a later
+format appends) and refuses a part count other than 1 or 4. The colour archive header says version 3 only when some
+record has the section, so a module from before reads every library without the new fields and leaves one with them
+alone (read only) instead of dropping them on its next save; mono archives stay version 2. Mixing: an effect is on as
+the larger share (B's above 50 %) has it, its strength blended with an off effect counted as 0 (at least 1), radius and
+threshold blended when both are on, else the one on's; the WB mode is the larger share's, except two different modes
+with a temperature (Daylight 5300, Shade 7500, Cloudy 6000 K as the manual gives them, or two Kelvins) give Kelvin, the
+temperatures blended and held to a step. Applying writes only the A-B / G-M shift as before: the mode and Kelvin wait for
+the move to Color Creator (TODO in `cadcolor.c` `apply_recipe`); the camera numbers of the modes (Auto 0, Daylight 18,
+Shade 3, Cloudy 1, Kelvin 9) are inferred from the shift table's order and need a camera check. Tests: `test_archive.c`
+(`format_v2`), `test_recipemix.c` and `mix_vectors.h` (shared with `mix.test.mjs`), `test_workspace.c`,
+`test_studioflow.c` (Detail and White balance by keys, a save read back, `STUDY2V3.DAT` for `camera-copies.test.mjs`).
+
 The cap of eight (`STUDIO_COPIES`, `MONO_COPIES`) is a property of the v1 format, not of the card. A colour copy is a
 `look_t` plus `EV_COUNT` values, about 100 bytes, so 200 recipes are about 20 KB per bank.
 

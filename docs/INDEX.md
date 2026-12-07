@@ -26,6 +26,12 @@
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
+## Release preparation
+
+- [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)
+- [Release notes draft for the first OMKit-based alpha (not published)](RELEASE-NOTES-DRAFT.md)
+- [Retired tooling of the card-only loader line](../tools/archive/card-only-loader/README.md)
+
 ## Cross-body research
 
 - [OM Firmware Atlas research workbench](https://github.com/xulfr/om-firmware-atlas/blob/main/workbench/README.md):
@@ -59,6 +65,10 @@
 - [Sharpness −5..+2 and Color Mix: static traces (2026-11-28)](../research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)
 - [Borrowing Color Creator's GPU drawing as OMKit does: hooks, CPU 1, surface, testing, probe plan (2026-11-28)](../research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md)
 - [Color Creator as Caduceus's mode: the Colour Profiles are Color Creator run with Natural stored; what the move needs (2026-12-06)](../research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md)
+- [A freeform tone curve on OMKit: the ISPB tone part is writable per profile today; composing over the camera's tone needs a small core API (2026-12-06, static)](../research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md)
+- [Halation and glow on Color Profiles: the gates that keep OMKit's optics layer on the film look, a key-11 subject (2026-12-06, static)](../research/OM5II-CP-OPTICS-2026-12-06.md)
+- [Colour grain on Color Profiles with the mask development: tile luma grain plus chroma noise on key 11 (2026-12-06, static)](../research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md)
+- [Clarity and Shading on Color Profiles: Soft Focus weights are constants (no getter); where key 11 drops shading (2026-12-06, static)](../research/OM5II-CLARITY-SHADING-2026-12-06.md)
 - [Arming in the background after start-up: no half-press needed (v0.2.0-dev)](../research/OM5II-BACKGROUND-ARM-2026-11-27.md)
 - [Code from the card: OM5MOD/CADUCEUS.BIN, the page graphics (v0.2.0-dev)](../research/OM5II-CARD-BLOCK-2026-11-27.md)
 - [Bird detection AF on the OM-5 Mark II: feasibility (research, no build)](../research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md)

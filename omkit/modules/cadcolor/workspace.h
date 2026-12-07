@@ -13,8 +13,17 @@ enum ws_param {
     WP_MIX = 36,                                        /* red, green, blue: hue, strength */
     WP_TINT = 42,                                       /* shadows, midtones, highlights: colour 0..11, strength 0..10 */
     WP_BALANCE = 48, WP_BLACKS, WP_WHITES, WP_SHADOWS, WP_MIDTONES, WP_HIGHLIGHTS, WP_CONTRAST, WP_AB, WP_GM,
-    WP_SHARP, WP_COUNT
+    WP_SHARP,
+    /* recipe format v2 (recipemix.h x[]) */
+    WP_HALATION,                                        /* strength 0..5, radius -2..2, threshold -2..2 */
+    WP_GLOW = WP_HALATION + 3,                          /* the same */
+    WP_WBMODE = WP_GLOW + 3,                            /* enum rx_wb: chosen, not stepped from the base (below) */
+    WP_KELVIN,                                          /* the Kelvin step, RX_KELVIN_LO..RX_KELVIN_HI */
+    WP_COUNT
 };
+#define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
+/* The WB mode is a choice, not an amount: its adjustment is the mode chosen + 1 (0: the base's mode), so a change of
+ * base or blend keeps the mode chosen */
 #define WS_NEUTRAL (-1)                     /* base_src: neutral settings */
 #define WS_CAPTURE (-2)                     /* base_src: the Colour Profile's settings as they are */
 #define WS_OFF (-1)                         /* blend: none */
@@ -47,13 +56,16 @@ enum ws_kind {
     CK_NUM,                                 /* one value, either dial */
     CK_PAIR,                                /* front and rear values (a tint: colour and strength) */
     CK_START, CK_BLEND, CK_AMOUNT,          /* the Base tool's rows (the caller resolves recipes) */
-    CK_OFF                                  /* shown but not available: `note` says why */
+    CK_OFF,                                 /* shown but not available: `note` says why */
+    CK_KELVIN                               /* one value, either dial, only while the WB mode is Kelvin (else `note`) */
 };
 struct ws_ctl {
-    const char *label, *note;
+    const char *label, *note;               /* note: of a CK_OFF or CK_KELVIN row; of a CK_NUM row, shown under it */
     signed char kind, front, rear;          /* params (enum ws_param), -1 none */
 };
-#define WS_CTLS 6
+#define WS_CTLS 9
+/* Whether control c acts on the recipe v: 0 - it is shown dimmed and its note says why */
+int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v);
 extern const char *const ws_tool_names[WT_COUNT];
 extern const char *const ws_sectors[12];
 /* Tool t's controls: their number. The Colour tool's are its tabs, Hue, Saturation and Lightness, acting on sector

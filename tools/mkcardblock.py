@@ -181,21 +181,21 @@ DELAY_STUB = bytes.fromhex('cff0f8fef82c983add230aa5fc8008f8fe0800dff0100000cff0
 DELAY_START = 0x18
 # '2r' (after 2m looped too): 2k's no-change byte, with a body whose init first appends the previous start's crash
 # record to C:\\OM5MOD\\CRASH.TXT: the loader's last step word and OM's NMI record of CPUs 0..2 (0x62ad5580 + 0x40 n:
-# task, sp, psw, pc, cause, ..., registers; OMKit drv.c drv_crash_read). Source: tools/dev/diag2r_body.s, assembled at
+# task, sp, psw, pc, cause, ..., registers; OMKit drv.c drv_crash_read). Source: tools/archive/card-only-loader/bodies/diag2r_body.s, assembled at
 # 0x63601000 (fopen 0x606aa3bd, fwrite 0x606aa444, fclose 0x606aa3c6); init at +0, start at +0x1b4.
 CRASH_STUB = bytes.fromhex('cff0f8fef0fcde000069a38044f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249800df05249800af05249fcdf8055ada20c8043f052498c2830f052498a108020f052497784f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249532affc805cc65ff800df05249800af052494caf03c805cc46fff1dafcc20000975cfcdcba116063fcddce116063dd35920afd0004b000c81c93fcdc000069a38001899ddda6920afdf0189cdd20920afdb010f8fe1000dff010cff000dff010433a5c4f4d354d4f445c43524153482e54585400616200000000')
 CRASH_STUB += b'\xcb' * (-len(CRASH_STUB) % 64)
 CRASH_START = 0x1b4
 # '2s' (no card file and stage 1 stay responsive with use; every file with one write hangs or restarts): an empty
 # table, and an init that makes 2k's write itself, OMKit's way (drv_code_jump: f_lock, check, uncached byte, f_unlock)
-# from card code in the DRAM gap instead of the flashed engine. Source: tools/dev/diag2s_body.s; start at +0x30.
+# from card code in the DRAM gap instead of the flashed engine. Source: tools/archive/card-only-loader/bodies/diag2s_body.s; start at +0x30.
 OMK_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fcdc104423a1f040a018c904f0505804dd6fd6a6fc8008f8fe1000dff010000000cff000dff0100000')
 OMK_STUB += b'\xcb' * (-len(OMK_STUB) % 64)
 OMK_START = 0x30
 # '2t' (2s ran healthy three times, owner 2026-12-03, but nothing recorded whether its compare matched): 2s's init
 # unchanged under the lock, then, after f_unlock returns, one line appended to C:\\OM5MOD\\DIAG2T.TXT:
 # "P<previous start's loader step word> B<byte read> S|X" (S stored, X mismatched); start appends "T".
-# Source: tools/dev/diag2t_body.s, assembled at 0x63601000; start at +0x154.
+# Source: tools/archive/card-only-loader/bodies/diag2t_body.s, assembled at 0x63601000; start at +0x154.
 LOG_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fcdc104423a1f0408558a018c906f05085534208460c5804dd67d6a6fc8008fcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f052498042f05249590884f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249580cf05249800df05249800af05249f1dafcc20000975cfcdc96116063fcddab116063dd96920afd0004b000c81c93fcdc000069a38001899ddd07930afdf0189cdd81920afdb010f8fe1000dff01000cff0f8fef08a03fcdc96116063fcddab116063dd56920afd0004b000c81c93fcdc931160638001899dddc7920afdf0189cdd41920afdb010f8fe1000dff010540d0a433a5c4f4d354d4f445c4449414732542e545854006162000000')
 LOG_STUB += b'\xcb' * (-len(LOG_STUB) % 64)
 LOG_START = 0x154
@@ -216,7 +216,7 @@ def body_refs(new):
 
 
 # After the lock fix (ld_busy reads a cached copy of the sites; the loader times every install, LD_T0_U..LD_TRY_U, the
-# probe base's words): timed files for the normal base, with the probe's logger body (tools/dev/probe_body.s: one
+# probe base's words): timed files for the normal base, with the probe's logger body (tools/archive/card-only-loader/bodies/probe_body.s: one
 # PROBE.TXT line per start, "P<step> W T<t0> <t1> R<attempts left>"). '2w': 2k's one no-change entry (pm_act_ptr's
 # first byte), the camera's first check of the fix. '2x': every entry of the full card, each writing back its whole
 # stock bytes, hooks included: the full table's lock time and scan, with nothing changed.
@@ -262,11 +262,11 @@ def diag_file(data, names, stage):
                  release=p['release'], build_id=p['build_id'], align=p['header_length'])
 
 
-# The probe base (firmware/om5ii-probe: loader.s with LD_PROBE; a camera diagnostic, never a release). Its id is not a
+# The probe base (tools/archive/card-only-loader/om5ii-probe: loader.s with LD_PROBE; a camera diagnostic, never a release). Its id is not a
 # hash, so it refuses ordinary card files and the ordinary base refuses these. Its loader times the lock's last attempt
 # and skips the image store of an entry flagged PR_DRY. After diag2t (owner, 2026-12-03: four starts, each "B18 S" then
 # "T", the camera healthy), these hold 2k's one entry (pm_act_ptr's first byte, no change): 'dry' traverses it without
-# the store, 'write' stores it. Body: tools/dev/probe_body.s, assembled at 0x63601000; start at +0x20.
+# the store, 'write' stores it. Body: tools/archive/card-only-loader/bodies/probe_body.s, assembled at 0x63601000; start at +0x20.
 PROBE_BASE_ID = 0x50524f42
 PR_DRY = 0x80
 PROBE_STUB = bytes.fromhex('cff0f8fef000fc8120ff77a3fc8124ff77a3fc8128ff77a3f8fe1000dff01000cff0f8fef0fcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249fca8470060a3f8e0808557a000c8048544f056498020f052498054f05249fca520ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249fca524ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f052498052f05249fca528ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249800df05249800af05249f1dafcc20000975cfcdc04136063fcdd18136063dde5900afd0004b000c81c93fcdc000069a38001899ddd56910afdf0189cddd0900afdb010f8fe1000dff010433a5c4f4d354d4f445c50524f42452e5458540061620000')
@@ -286,7 +286,7 @@ def probe_file(data, names, dry):
 
 # After probe-dry (one start, healthy) and probe-write (froze; rows written, so start was reached), with the engine's lock
 # held about 14 ms in both (owner, 2026-12-03): 'spin' is 2t's card store made inside a lock held as long (an empty
-# table, so the engine writes nothing). Body: tools/dev/probe_spin_body.s, assembled at 0x63601000; start at +0x2b4.
+# table, so the engine writes nothing). Body: tools/archive/card-only-loader/bodies/probe_spin_body.s, assembled at 0x63601000; start at +0x2b4.
 SPIN_STUB = bytes.fromhex('cff0f8fef000dd3fd6a6fc80084204fca24c019098fca44c019098f1d9f101fce1ffffff3ffac94c36c4ecfcdc104423a1f0408558a018c906f05085534208460cfca34c0190985804dd45d6a6fc8008f1dbfcde000069a38050f05249fca508ff77a384f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249804cf052498020f052498042f05249590884f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249580cf052498020f052498054f052498d84f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f052498020f05249f1dd84f8c41cf8e00fa00ac40428072830f0524984f8c418f8e00fa00ac40428072830f0524984f8c414f8e00fa00ac40428072830f0524984f8c410f8e00fa00ac40428072830f0524984f8c40cf8e00fa00ac40428072830f0524984f8c408f8e00fa00ac40428072830f0524984f8c404f8e00fa00ac40428072830f0524984f8c400f8e00fa00ac40428072830f05249800df05249800af05249f1dafcc20000975cfcdcf6126063fcdd0a136063dd36910afd0004b000c81c93fcdc000069a38001899ddda7910afdf0189cdd21910afdb010f8fe1000dff01000cff0f8fef08a03fcdcf6126063fcdd0a136063ddf6900afd0004b000c81c93fcdcf31260638001899ddd67910afdf0189cdde1900afdb010f8fe1000dff010450d0a433a5c4f4d354d4f445c50524f42452e54585400616200000000')
 SPIN_STUB += b'\xcb' * (-len(SPIN_STUB) % 64)
 SPIN_START = 0x2b4

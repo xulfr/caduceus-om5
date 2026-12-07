@@ -74,7 +74,7 @@ CASES = [
           probe=dict(set=True, tries=250))),
 ]
 
-# --probe: the probe base (firmware/om5ii-probe, built with tools/oly_patch.py and tools/mkcardblock.py into --build)
+# --probe: the probe base (tools/archive/card-only-loader/om5ii-probe, built with tools/oly_patch.py and tools/mkcardblock.py into --build)
 # with its card files (mkcardblock.probe_file): 2k's no-change entry, dry (traversed, no store) or written; and, as a
 # check of the flag, test-only files that change a spare byte (0x604ef400, the freed old 111 record table): dry
 # leaves it, write changes it. OM-Emu's down-counter runs: t0 and t1 must be set.
