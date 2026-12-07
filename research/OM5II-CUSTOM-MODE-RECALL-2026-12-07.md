@@ -1,5 +1,24 @@
 # C1–C4 custom-mode recall of Caduceus profiles (2026-12-07, static)
 
+> **Update, implemented (host only).** The colour-cell fingerprint below does not work with the default
+> `home = cc`: Color Creator has no profile cells, so all of CADCOLOR's colour lives in the module. Setting 41 also
+> turned out to be exact: `e148_custom_dial_recall` (`0x602d0279`) writes 1..4 for C1..C4 and saves the base state
+> before entering. `e148_custom_menu_recall` (`0x602d0345`) writes the old value back. So the implementation
+> follows the camera's own model instead:
+> - **Core patch 0027 (API 39):** `pm_custom()` reads setting 41.
+> - **CADCOLOR polls it every 250 ms**, and not while a visit is open.
+> - **A recipe applied while C*n* is in force is linked to C*n*.** The link holds the profile slot, the look, own
+>   settings, curve and effects, and is kept in `CUSTOM.DAT`.
+> - **Entering the C modes from none keeps the base**, which is not kept over a power-off, like the rest of
+>   CADCOLOR's state.
+> - **A linked mode gets its link**, on top of the base.
+> - **P, or an unlinked C mode, gets the base back.**
+> - **`[CADCOLOR] custom = off`** turns it off.
+> - **Limits:** a recall from the menu is not seen, and the camera's own cells for C*n* stay whatever its slot holds.
+>
+> Host tests: `tests/test_custom.c` covers the decisions and the file, and `custom_flow` in `test_studioflow.c` covers
+> the whole cycle.
+
 Status: static analysis of E148 FW 1.1 and a design. Nothing here has been
 run on a camera. Addresses are from the Ghidra project; the names are ours
 (recorded in `tools/ghidra/annotations/E148-1100.json`).

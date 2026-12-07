@@ -52,6 +52,20 @@
    "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
   },
   {
+   "address": "0x602d0279",
+   "kind": "function",
+   "name": "e148_custom_dial_recall",
+   "added": "2026-12-07",
+   "note": "Dial to C slot: if slot!=0 and setting 41==0 saves the base state (FUN_602db235(0)), then e148_custom_recall_entry; setting 41 = active C slot 1..4 (FUN_602d2e97 class 1), 0 none."
+  },
+  {
+   "address": "0x602d0345",
+   "kind": "function",
+   "name": "e148_custom_menu_recall",
+   "added": "2026-12-07",
+   "note": "Menu recall: reads 41, recalls the slot, then writes 41 back to its old value (wb_commit 0x29); notice 0x238 for slots 1..4. A module polling 41 does not see it."
+  },
+  {
    "address": "0x602d34ee",
    "kind": "function",
    "name": "e148_custom_recall",

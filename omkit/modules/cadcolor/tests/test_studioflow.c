@@ -25,6 +25,7 @@
 #include "../studioarchive.c"
 #include "../mono.c"
 #include "../recipemix.c"
+#include "../custom.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
 #undef shelf_draw
@@ -953,13 +954,42 @@ static void cc_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     CHECK(writes==w && sharps==sh);
 }
+/* C1..C4 recall (custom.h): an apply under C2 links it; P puts the base back, C2 the link, an unlinked C3 the base */
+static u32 dial;
+static u32 dial_fake(void){return dial;}
+static void custom_flow(void){
+    if(queued)flush_job();
+    studio_apply_job=0;visit=0;custom_on=1;cm_t.last=0;cm_t.touched=0;memset(cm_links,0,sizeof(cm_links));
+    signed char xs[RX_COUNT];memset(xs,0,sizeof(xs));xs[RX_GRAIN]=2;
+    u32 k=1;
+    effects_of(k,0);
+    dial=0;step(NULL);CHECK(cm_t.last==0);
+    int hue=own[k].v[EV_HUE],on=own[k].on;
+    dial=2;step(NULL);CHECK(cm_t.last==2 && !cm_links[1].used && own[k].v[EV_HUE]==hue);   /* unlinked: nothing changes */
+    for(int i=0;i<EV_COUNT;i++)pending[k][i]=own[k].v[i];
+    pending[k][EV_HUE]=(signed char)(hue>0?hue-1:hue+1);
+    effects_of(k,xs);edit_done((void *)(uptr)k);
+    CHECK(cm_links[1].used && cm_links[1].k==k && cm_links[1].v[EV_HUE]==pending[k][EV_HUE] && cm_links[1].x[RX_GRAIN]==2);
+    CHECK(cm_job && queued);flush_job();CHECK(!cm_job);
+    dial=0;step(NULL);
+    CHECK(own[k].v[EV_HUE]==hue && own[k].on==on && last_fx.grain==0);                      /* the base back */
+    dial=2;step(NULL);CHECK(own[k].v[EV_HUE]==pending[k][EV_HUE] && own[k].on && last_fx.grain==2);   /* C2's link */
+    dial=3;step(NULL);CHECK(own[k].v[EV_HUE]==hue && last_fx.grain==0);                     /* unlinked C3: base */
+    dial=2;step(NULL);CHECK(own[k].v[EV_HUE]==pending[k][EV_HUE]);
+    visit=1;dial=0;step(NULL);CHECK(cm_t.last==2);visit=0;    /* not under a visit */
+    step(NULL);CHECK(cm_t.last==0 && own[k].v[EV_HUE]==hue);
+    /* The file round trip of what was written */
+    struct cm_state back[CM_SLOTS];u8 buf[CM_FILE_MAX];u32 n=cm_pack(cm_links,buf);
+    CHECK(!cm_parse(buf,n,PROFILES,back) && back[1].used && back[1].v[EV_HUE]==cm_links[1].v[EV_HUE]);
+    custom_on=0;
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
         .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
-        .pm_stock=stock_list};
+        .pm_stock=stock_list,.pm_custom=dial_fake};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
@@ -1119,6 +1149,7 @@ int main(void){
     camera_flow();
     cc_flow();
     curve_flow();
+    custom_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");

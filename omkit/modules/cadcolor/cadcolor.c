@@ -68,6 +68,7 @@
 #include "studioui.h"
 #include "studioarchive.h"
 #include "recipemix.h"
+#include "custom.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -97,6 +98,13 @@ static int dirty;                           /* the tables of a profile changed: 
 static u32 settle_ms, settle_until;         /* [CADCOLOR] settle_ms: no tables for this long after Studio changed the
                                                picture mode (a test of the photo-crash suspect, ROADMAP bug hunt); 0 off */
 static void settle(void);
+/* C1..C4 recall (custom.h, core API 39): the links, the base kept on entering the custom modes, the poll's track */
+static int custom_on;
+static struct cm_state cm_links[CM_SLOTS], cm_base[PROFILES];
+static struct cm_track cm_t;
+static u8 cm_buf[CM_FILE_MAX];
+static volatile int cm_job;                 /* 1: CUSTOM.DAT to be written */
+static signed char own_x[PROFILES][RX_COUNT];   /* the effects last given per profile (effects_of) */
 /* See-through's preview: the workspace draft's table part in place of profile preview_k's (-1 none). Written by the GUI
  * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
 static prof_t preview;
@@ -408,6 +416,9 @@ static void effects_of(u32 k, const signed char *x)
     for (u32 i = 0; i < sizeof(fx); i++)
         ((u8 *)&fx)[i] = 0;
     fx.tile = -1;
+    if (k < PROFILES)
+        for (u32 i = 0; i < RX_COUNT; i++)
+            own_x[k][i] = x ? x[i] : 0;
     if (x) {
         fx.optics[OMK_OPTICS_HALATION] = (u8)(x[RX_HALATION] < 0 ? 0 : x[RX_HALATION] > 5 ? 5 : x[RX_HALATION]);
         fx.optics[OMK_OPTICS_BLOOM] = (u8)(x[RX_GLOW] < 0 ? 0 : x[RX_GLOW] > 5 ? 5 : x[RX_GLOW]);
@@ -437,6 +448,100 @@ static void sharp_of(u32 k, int v)
         api->prof_sharp(self, OMK_PROF_COLOR(k + 1), v < -2 ? v : 0);
 }
 
+/* C1..C4 recall (custom.h). Profile k's CADCOLOR state, and back (core task) */
+static void state_get(u32 k, struct cm_state *s)
+{
+    s->used = 1;
+    s->k = (u8)k;
+    s->on = own[k].on;
+    s->index = held[k].index;
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        s->name[i] = held[k].name[i];
+    for (u32 i = 0; i < EV_COUNT; i++)
+        s->v[i] = own[k].v[i];
+    for (u32 i = 0; i < RX_COUNT; i++)
+        s->x[i] = own_x[k][i];
+    s->curve = own_curve[k];
+}
+
+static void state_put(const struct cm_state *s)
+{
+    u32 k = s->k;
+
+    if (!s->used || k >= PROFILES)
+        return;
+    held[k].index = s->index;
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        held[k].name[i] = s->name[i];
+    if (held[k].index && (held[k].index > (u32)nlooks || !same_name(held[k].name, looks[held[k].index - 1].name)))
+        held[k].index = 0;                  /* the library changed since: the settings stay, the entry is gone */
+    own[k].on = s->on;
+    for (u32 i = 0; i < EV_COUNT; i++)
+        own[k].v[i] = s->v[i];
+    own_curve[k] = s->curve;
+    effects_of(k, s->on ? s->x : 0);
+    sharp_of(k, s->on ? own[k].v[EV_SHARP] : 0);
+    use_look(k);
+    dirty = 1;
+}
+
+/* Core task, deferred: CUSTOM.DAT as the links are now */
+static void custom_write(void *arg)
+{
+    omk_file *f;
+    u32 n = cm_pack(cm_links, cm_buf), w = 0;
+
+    (void)arg;
+    cm_job = 0;
+    f = api->file_open(self, CM_FILE, "w");
+    if (f) {
+        w = api->file_write(f, cm_buf, n);
+        api->file_close(f);
+    }
+    if (w != n)
+        api->log(self, OMK_LOG_WARN, "custom: %s not written (%u of %u bytes)", CM_FILE, w, n);
+}
+
+/* After an apply to profile k: while the dial's custom mode n is in force, n keeps it */
+static void custom_link(u32 k)
+{
+    u32 n = cm_t.last;
+
+    if (!custom_on || !n || n > CM_SLOTS || k >= PROFILES)
+        return;
+    state_get(k, &cm_links[n - 1]);
+    cm_t.touched = 1;
+    api->log(self, OMK_LOG_INFO, "custom: C%u keeps %s %u (%s)", n, dest_word(), k + 1,
+             cm_links[n - 1].index ? shelf_names[cm_links[n - 1].index - 1] : "own settings");
+    if (!cm_job) {
+        cm_job = 1;
+        if (api->defer(self, custom_write, 0)) {
+            cm_job = 0;
+            api->log(self, OMK_LOG_WARN, "custom: %s not queued", CM_FILE);
+        }
+    }
+}
+
+/* The step: the dial's custom mode now; on a change keep, restore or put on (custom.h) */
+static void custom_poll(void)
+{
+    u32 now = api->pm_custom(), was = cm_t.last, k;
+    unsigned act = cm_seen(&cm_t, now, now >= 1 && now <= CM_SLOTS && cm_links[now - 1].used);
+
+    if (now == was || (now > CM_SLOTS && !was))
+        return;
+    api->log(self, OMK_LOG_INFO, "custom: mode C%u -> C%u%s%s%s", was, cm_t.last, act & CM_SAVE_BASE ? ", base kept" : "",
+             act & CM_RESTORE ? ", base back" : "", act & CM_APPLY ? ", its link on" : "");
+    if (act & CM_SAVE_BASE)
+        for (k = 0; k < PROFILES; k++)
+            state_get(k, &cm_base[k]);
+    if (act & (CM_RESTORE | CM_APPLY))     /* a link on top of the base, never of another link */
+        for (k = 0; k < PROFILES; k++)
+            state_put(&cm_base[k]);
+    if (act & CM_APPLY)
+        state_put(&cm_links[cm_t.last - 1]);
+}
+
 /* Core task, after the INFO press: profile k now holds look index (0-based), already in its cells */
 static void look_done(void *arg)
 {
@@ -464,6 +569,7 @@ static void look_done(void *arg)
     use_look(k);
     dirty = 1;
     api->log(self, OMK_LOG_INFO, "%s %u: look %u, %s", dest_word(), k + 1, index + 1, looks[index].name);
+    custom_link(k);
     publish(target(mode_now()));
 }
 
@@ -687,6 +793,7 @@ static void values_done(u32 k, int index)
     use_look(k);
     dirty=1;
     api->log(self,OMK_LOG_INFO,"%s %u: recipe %s saved and applied",dest_word(),k+1,applied_name);
+    custom_link(k);
     publish(target(mode_now()));
 }
 
@@ -703,6 +810,7 @@ static void edit_done(void *arg)
     use_look(k);
     dirty = 1;
     api->log(self, OMK_LOG_INFO, "color profile %u: own settings", k + 1);
+    custom_link(k);
     publish(target(mode_now()));
 }
 
@@ -2415,6 +2523,7 @@ static void step(void *ctx)
         return;  /* look_done already published this step */
     }
     if(!visit && preview_k>=0){preview_k=-1;style.see_through=0;dirty=1;}   /* see-through's preview ends with the visit */
+    if(custom_on && !visit)custom_poll();   /* not under a visit: its draft and preview stay as they are */
     publish(target(mode_now()));
 }
 
@@ -2488,6 +2597,24 @@ int module_init(const omk_api *a, omk_mod *m)
     /* The picture mode's effects (prof_effects, API 38) run on the grain service's route: its hooks go in when a module
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
      * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
+    custom_on = api->pm_custom && api->cfg_bool(self, "custom", 1);
+    if (custom_on) {
+        omk_file *f = api->file_open(self, CM_FILE, "r");
+        u32 n = 0, used = 0;
+
+        if (f) {
+            n = api->file_read(f, cm_buf, sizeof(cm_buf));
+            api->file_close(f);
+            if (cm_parse(cm_buf, n, PROFILES, cm_links))
+                api->log(self, OMK_LOG_WARN, "custom: %s not read (%u bytes)", CM_FILE, n);
+        }
+        for (p = 0; p < CM_SLOTS; p++) {
+            if (cm_links[p].used && edit_check(cm_links[p].v))
+                cm_links[p].used = 0;
+            used += cm_links[p].used;
+        }
+        api->log(self, OMK_LOG_INFO, "custom: C1-C4 recall on, %u linked", used);
+    }
     settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
     if (settle_ms > 5000)
         settle_ms = 5000;
