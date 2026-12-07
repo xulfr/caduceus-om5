@@ -3,16 +3,22 @@
 ## Current task and copy-paste prompt for Claude
 
 ```text
-Continue xulfr/caduceus-om5 on ccr-ec1f7aa6-3mp5up. Pull first. Read AGENTS.md,
-ROADMAP.md (the one roadmap since 2026-12-06) and
-research/OM5II-STUDIO-CAMERA-1-2026-12-06.md. Read
-tools/profile-studio/design/ (the agreed design; MIGRATION.md steps 1-4
-are the camera trial baseline). Then continue the roadmap in order: stabilise (camera results
-for 0016/0017/0018, the restarts in the redesign-9 log, the early Picture Mode case), camera
-results for redesign step 10, recipes
-as ingredients, colour and tone controls. Card-only, no loader changes, no force-push, no PR. Emulator
-regressions at milestones, not after every change. Report tests, hashes,
-rollback and what needs the owner's camera.
+Continue xulfr/caduceus-om5 on ccr-dd0c03c5-xb0xh1 (or the branch the session
+names; merge it from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one
+roadmap) and docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-07: round 11 (b50) is
+on the owner's camera; nothing since round 9 is camera-confirmed.
+Open, in order:
+1. R4-12 restarts: round 11's log has one while scrolling the camera's own
+   Picture Mode Art filters with no CADCOLOR activity. Await the owner's
+   module-off test (OMKIT.INI [modules]: CADCOLOR, then CADPMTO, then
+   CREATPRF off).
+2. R4-13 boot priority: step 0 the timing log, then the CREATPRF cache and its
+   unlogged 180-210 ms, then the optics layer lazily (826 KB at every boot).
+3. L-1 graduated ND (core 0034, CADCOLOR Detail): camera check of row order and
+   key-11 stills.
+Card-only, no loader changes, no force-push, no PR. Build only when the owner
+asks; run only the quick flow test plus renders. Report tests, hashes and what
+needs the owner's camera.
 ```
 
 **2026-12-08 (roadmap without camera tests; owner: "we will not camera test, debug etc. until then").** Last card:

@@ -209,7 +209,7 @@ Unrelated to Studio; after it. From nsud's research in the [atlas](https://githu
 | Card-only loader v0.4.0-dev1..dev3 (`claude/om-5-caduceus-continuation-radpvn`) | closed, never flashed |
 | [OMKit conversion roadmap](docs/OMKIT-CONVERSION-ROADMAP.md), phases 0–8 | done or folded into this page; its rules for `omkit/` still apply |
 | [Studio implementation plan](tools/profile-studio/IMPLEMENTATION-PLAN.md), [Profile Studio handoff](tools/profile-studio/ROADMAP.md) | done (CADCOLOR 0.7); what remains is here |
-| [OM-3 parity roadmap](docs/OM3-PARITY-ROADMAP.md), [v0.2.0 plan](docs/V0.2.0-PLAN.md), [next-session note](docs/NEXT-SESSION-2026-11-29.md), Codex handoffs ([shelf](docs/CODEX-SHELF-ON-OMKIT.md), [full screen](docs/CODEX-FULLSCREEN-HANDOFF.md)) | superseded |
+| [OM-3 parity roadmap](docs/OM3-PARITY-ROADMAP.md), [v0.2.0 plan](docs/V0.2.0-PLAN.md), [next-session note](docs/archive/NEXT-SESSION-2026-11-29.md), Codex handoffs ([shelf](docs/CODEX-SHELF-ON-OMKIT.md), [full screen](docs/CODEX-FULLSCREEN-HANDOFF.md)) | superseded |
 | Colour grain experiment (`claude/cp-grain-experiment`) | parked; folded into section 5 |
 | LookLab Cube stacks (`looklab-cube-groundwork`, one commit not merged) | parked |
 | Original OM-5 (E144) transplant pre-alpha ([note](docs/OM5_PREALPHA.md)) | parked |
