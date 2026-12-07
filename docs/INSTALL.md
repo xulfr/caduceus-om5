@@ -55,6 +55,9 @@ Color Profile 1–3 and Monochrome Profile 1–3. [Using it](USING.md).
 
 [Safety › Going back](SAFETY.md#going-back-to-oms-firmware).
 
+To check a card (what to delete, what to copy off first, no firmware left on it) and to carry your looks over to
+Caduceus on OMKit: [Return to stock](RETURN-TO-STOCK.md).
+
 ## If something goes wrong
 
 - **Fast blinking at once, no steady light:** the file was refused. It must be `DCOLYMP/E1489999.BIN` at the top of

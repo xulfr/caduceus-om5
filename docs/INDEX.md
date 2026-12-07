@@ -26,6 +26,12 @@
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
+## Release preparation
+
+- [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)
+- [Release notes draft for the first OMKit-based alpha (not published)](RELEASE-NOTES-DRAFT.md)
+- [Retired tooling of the card-only loader line](../tools/archive/card-only-loader/README.md)
+
 ## Cross-body research
 
 - [OM Firmware Atlas research workbench](https://github.com/xulfr/om-firmware-atlas/blob/main/workbench/README.md):
