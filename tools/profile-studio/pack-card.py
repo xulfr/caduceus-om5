@@ -15,6 +15,8 @@ parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.R
 parser.add_argument("card", type=Path, help="omkit/build.py OUT/card-camera")
 parser.add_argument("output", type=Path)
 parser.add_argument("--fullscreen", choices=("on", "off"), default="on")
+parser.add_argument("--settle-ms", type=int, default=0,
+                    help="[CADCOLOR] settle_ms (bug-hunt test: tables held after Studio changes the mode); 0 leaves it out")
 parser.add_argument("--note", type=Path, default=Path(__file__).with_name("FULLSCREEN-TRIAL.md"),
                     help="packed as CAMERA-TRIAL.md")
 args = parser.parse_args()
@@ -47,6 +49,9 @@ ini = ini.rstrip("\n") + (
     "; on: Studio and the shelf cover the whole screen (core API 30, patch 0013: the camera's C3D kind 7). Studio\n"
     "; (STUDIO.BIN present) is always full screen; for the compact 256 x 256 shelf, delete STUDIO.BIN and set off\n"
     f"fullscreen = {args.fullscreen}\n")
+if args.settle_ms:
+    ini += ("; bug hunt: Studio's colour tables wait this many ms after Studio changes the picture mode (0-5000, 0 off)\n"
+            f"settle_ms = {args.settle_ms}\n")
 files["OMKIT/OMKIT.INI"] = ini.replace("\r\n", "\n").replace("\n", "\r\n").encode()
 files["OMKIT/CADCOLOR/STUDIO.BIN"] = (root / "releases/v0.4.0-dev3/LOOKS.BIN").read_bytes()
 files["CAMERA-TRIAL.md"] = args.note.read_bytes()
