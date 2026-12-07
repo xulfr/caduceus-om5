@@ -65,7 +65,7 @@ controls take several presses to reach; and every screen carries a block of key 
 
 | Work | State |
 |---|---|
-| One working profile: **Color Creator becomes Caduceus's mode** (owner, 2026-12-06). Studio applies its recipe to Color Creator, whatever mode is up; CP1–3 and MP1–3 stay the camera's own. Static findings: [research](research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md) (the Colour Profiles are already Color Creator's rendering run with Natural stored, which is the Natural flash). Steps: (1) core API to select and report Color Creator: patch 0019 (API 35), host-tested; (1b) the recipe's camera settings (Sharpness, Contrast, the 12 saturations, Highlights / Midtones / Shadows) are Colour Profile cells: find Color Creator's own (setting names from a debug core on the camera) or carry the saturations in the ISP's chroma field; (2) the colour tables override keyed to Color Creator instead of a Colour Profile; (3) Studio's home is Color Creator, the Profile slots page and the CP homes retired; (4) mono recipes: Color Creator is colour only, so mono keeps MP2 for now; (5) the camera's own Color Creator screen: replaced by Studio or left as is | decided; core API done (host); camera settings need setting names from the camera |
+| One working profile: **Color Creator becomes Caduceus's mode** (owner, 2026-12-06). Studio applies its recipe to Color Creator, whatever mode is up; CP1–3 and MP1–3 stay the camera's own. Static findings: [research](research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md) (the Colour Profiles are already Color Creator's rendering run with Natural stored, which is the Natural flash). Steps: (1) core API to select and report Color Creator: patch 0019 (API 35), host-tested; (2)+(3) done: CADCOLOR `[CADCOLOR] home = cc` (default; `cp` restores the Colour Profile home) applies colour recipes to Color Creator from any mode in the one OK press, the tables follow `pm_mode()`, CP1–3 render and stay the camera's own (no CP cell written, only the WB shift), the recipe is kept in slot 2's data, Profile slots shows a Color Creator row; OM-Emu selects Color Creator (run_scp natural, dest, mono-home, cp1). Until (1b), the recipe's saturations, Contrast, Sharpness and tone are saved but not applied; (1b) the recipe's camera settings (Sharpness, Contrast, the 12 saturations, Highlights / Midtones / Shadows) are Colour Profile cells: find Color Creator's own (setting names from a debug core on the camera) or carry the saturations in the ISP's chroma field; (2) the colour tables override keyed to Color Creator instead of a Colour Profile; (3) Studio's home is Color Creator, the Profile slots page and the CP homes retired; (4) mono recipes: Color Creator is colour only, so mono keeps MP2 for now; (5) the camera's own Color Creator screen: replaced by Studio or left as is | steps (1)–(4) host and OM-Emu; (1b) needs setting names from the camera; camera pending |
 | Tone curve drawn with a smoothstep between points, so it went flat at each point; now a monotone cubic (no steps, no overshoot) | host (frames) |
 | Larger type: library names 16 → 20 px in 50 px rows (six at once), its summary and the key hints 13 → 15–16 px; the tools' small captions (sections, FRONT / REAR, dial names, HOME) 9–10 → 11–12 px. The tool list keeps 17 px names; the 12 HSL bands stay at 12 px to fit | host (frames) |
 | Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. Still to do: time a frame on the camera (debug log), and list the stock modes and Art Filters in the Camera tab (needs `pm_select` for stock modes, as Color Creator in patch 0019) | host (flow tests, frames); camera timing pending |
@@ -79,11 +79,11 @@ worked when it does nothing.
 
 | Work | State |
 |---|---|
-| Recipe format v2: effect fields (halation, glow: strength, radius, threshold) with a version number; older copies still load | planned |
-| Mixing rules for effects: strengths blend by share, on/off from the larger share | planned |
-| Halation and glow on Colour Profiles: today they render only on the film look's stills; Colour Profiles (job key 11) need a core change and camera checks | research |
+| Recipe format v2: effect fields (halation, glow: strength, radius, threshold) and WB mode/Kelvin in a new record section (tag 2); the archive is written as version 3 only when a recipe uses them, older modules keep a v3 library read-only; older copies load with defaults; Detail rows editable (noted "renders with the Film Look only"); the browser copy library reads and writes it | host |
+| Mixing rules for effects: on/off from the larger share (B above 50 %, a tie goes to A), strengths blend by share (an effect that is off counts as 0), radius and threshold blend when both are on; WB mode from the larger share, two temperatures blend as Kelvin snapped to a camera step. C and browser on shared vectors | host |
+| Halation and glow on Colour Profiles (and Color Creator, also raw mode 11): every gate is in OMKit's own code (grain/optics hooks for job key 2 only, `drv_look_active()`, strengths from the look). Core change: a key-11 subject and a per-profile strengths API ([note](research/OM5II-CP-OPTICS-2026-12-06.md)) | research done; core change next |
 | Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save) | host (flow test, frames) |
-| White balance in the recipe: a mode (Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K, the camera's steps, drawn orange → white → blue), with the A-B / G-M shift as fine-tune on top; recipe format field, applied through CADWB's per-profile WB. To check on the camera: writing the mode with the profile on OK, and a look without one under Auto Depends on the Color Creator move (CADWB keeps one WB per profile; under Color Creator it is the shared "other" record) and changes three formats (LOOKS.BIN, the recipe archive, LookLab) | planned, after Color Creator |
+| White balance in the recipe: Mode (Camera's, Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K in the camera's 56 steps, orange → white → blue) in the WB tool, with A-B / G-M as fine tune; saved in the recipe and mixed. Applying still writes only the shift (TODO in `apply_recipe`); the camera mode numbers are inferred from the shift table, to check on the camera | host; camera write pending |
 | Mixing monochrome recipes (filter and toning are discrete) | parked |
 | Blending two named stock modes, such as Natural and Vivid (needs measured stock renderings) | parked |
 
@@ -92,7 +92,7 @@ worked when it does nothing.
 | Work | State |
 |---|---|
 | Tone curve view over the camera's Highlights, Midtones, Shadows (−7..7) and Contrast: what you shape is what the camera applies. The workspace's Tone curve tool draws these (with Black and White points), now as a monotone cubic | host (frames); whether the drawing matches the camera's own curve is a camera check |
-| A freeform tone curve: needs a writable tone table in the image path (not confirmed) | research |
+| A freeform tone curve: feasible on the existing ISP API, CADCOLOR can publish the ISPB tone part (256 nodes, 10-bit, fast class) per profile; it replaces the camera's tone (Contrast and H/M/S stop working) unless a small core API exposes the camera's built tone. Editor as a visit ([note](research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md)) | research done; build next |
 | Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance | built (CADCOLOR); colour accuracy on JPEGs not yet judged on the camera |
 
 ## 5. Original Caduceus features on OMKit
@@ -110,16 +110,19 @@ The legacy build's features (v0.2 and v0.3 alphas), carried over as OMKit module
 | ND32 / ND64 marks on the shooting screen | — | open |
 | Sharpness −5..+2 | patch 0009 | built; camera pending |
 | Split toning, black and white points | CADCOLOR tints and tone | built; camera pending |
-| Shading on Colour Profiles | — | open: the stock setting has no descriptor (`pmkey.h`) |
+| Shading on Colour Profiles | — | core change: a descriptor for 912..914 and a render path (the firmware drops key-11 shading in the S→D copy, the job flag 0x80000 and the ART setup map) ([note](research/OM5II-CLARITY-SHADING-2026-12-06.md)) |
 | C1–C4 custom-mode recall of Caduceus profiles | a recall service | not started |
-| Clarity | — | blocked: the Soft Focus weight getter is not identified |
-| Colour grain on Colour Profiles | — | research: the stock grain pass is monochrome only ([note](research/OM5II-CP-GRAIN-2026-11-18.md)) |
+| Clarity | — | unblocked: E148 has no Soft Focus weight getter, the 600/424 weights are constants in the blend builder that OMKit's optics blend hook already rewrites; needs a clarity mode in the optics layer and the key-11 subject ([note](research/OM5II-CLARITY-SHADING-2026-12-06.md)) |
+| Colour grain on Colour Profiles | — | same core change as halation on key 11: luma tile grain plus chroma noise through the mask route (camera-measured on the film look); clumped colour grain not established ([note](research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md)) |
 
 ## 6. Release
 
-- Migration for profiles stored under the legacy line, and a return-to-stock check.
-- Retire the card-only loader's tooling (keep its research notes).
-- The first OMKit-based alpha, with the owner's approval.
+| Work | State |
+|---|---|
+| Migration of legacy cards: `tools/migrate_legacy_card.py` copies `OM5MOD/LOOKS.BIN` to CADCOLOR and adds your own looks to Studio's archive as recipes; what a legacy build kept in the camera cannot be read from the card ([note](docs/RETURN-TO-STOCK.md)) | host |
+| Return-to-stock check: `tools/return_to_stock.py` (files to delete, data to copy off, no firmware image, stock values in looks, recipes and CADWB records) | host; a camera return pending |
+| Card-only loader tooling archived (`tools/archive/card-only-loader/`); `loader.s`, card format 2 and the base-id tooling stay while `check.py integration`/`full` and `patch.py` use them | owner decision on the rest |
+| First OMKit-based alpha: [draft notes](docs/RELEASE-NOTES-DRAFT.md); needs the camera re-tests, the open crashes, an OMKit install guide and the owner's approval | draft |
 
 ## Later (owner, 2026-12-06)
 

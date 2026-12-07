@@ -24,8 +24,24 @@ export const extended=[
   {key:'clarity',name:'Clarity',limit:5},
   {key:'bloom',name:'Glow (bloom)',min:0,limit:5},
   {key:'halation',name:'Halation',min:0,limit:5},
-  {key:'wbEnabled',name:'Apply WB shift',min:0,limit:1,initial:1}
+  {key:'wbEnabled',name:'Apply WB shift',min:0,limit:1,initial:1},
+  // Recipe format v2 (CADCOLOR's recipemix.h x[]): radius and threshold of each effect (0: the film look's default),
+  // the WB mode and Kelvin mode's temperature as the camera's step from 5400 K. Saved in the camera's copy library;
+  // the effects render with the film look only and the mode is not yet written to the camera
+  {key:'bloomRadius',name:'Glow radius',limit:2},{key:'bloomThreshold',name:'Glow threshold',limit:2},
+  {key:'halationRadius',name:'Halation radius',limit:2},{key:'halationThreshold',name:'Halation threshold',limit:2},
+  {key:'wbMode',name:'WB mode',min:0,limit:5,names:['Camera’s','Auto','Daylight','Shade','Cloudy','Kelvin']},
+  {key:'wbKelvin',name:'Kelvin',min:-35,limit:20}
 ];
+// The camera's Kelvin steps (setting 1632): wbKelvin -35..20 is kelvinSteps[wbKelvin+35]
+export const kelvinSteps=[2000,2050,2100,2150,2200,2250,2300,2350,2400,2450,2500,2550,2600,2650,2700,2750,2800,2900,3000,
+  3100,3200,3300,3400,3500,3600,3700,3800,3900,4000,4200,4400,4600,4800,5000,5200,5400,5600,5800,6000,6200,6400,6600,
+  6800,7000,7400,7800,8200,8600,9000,9400,9800,10000,11000,12000,13000,14000];
+export const kelvin=step=>kelvinSteps[Math.min(20,Math.max(-35,step))+35];
+// The nearest step to a temperature (a tie: the lower)
+export const kelvinStep=k=>kelvinSteps.reduce((best,v,i)=>Math.abs(k-v)<Math.abs(k-kelvinSteps[best])?i:best,0)-35;
+// Format v2 fields in the archive's order (recipemix.h RX_*)
+export const formatV2=['wbMode','wbKelvin','halation','halationRadius','halationThreshold','bloom','bloomRadius','bloomThreshold'];
 // Monochrome Profile settings the camera writes natively (CADCOLOR mono recipes, core API 32). Optional, so
 // monochrome recipes saved before these existed stay valid.
 export const monoFilters=['None','Yellow','Orange','Red','Green','Yellow-green','Magenta','Blue','Cyan'];

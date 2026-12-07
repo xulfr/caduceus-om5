@@ -59,7 +59,7 @@ static void tools(void)
             CHECK(n > 0 && n <= WS_CTLS);
             for (int i = 0; i < n; i++) {
                 CHECK(c[i].label && c[i].label[0]);
-                if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR) {
+                if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR || c[i].kind == CK_KELVIN) {
                     CHECK(c[i].front >= 0 && c[i].front < WP_COUNT);
                     reached[c[i].front] = 1;
                 }
@@ -126,7 +126,8 @@ static void values(void)
             ws_step(&d, p, 100);
             ws_value(&d, &v);
             CHECK(ws_get(&v, p) == (is_colour(p) ? (ws_get(&base, p) + 24) % 12 : hi));
-            ws_step(&d, p, -100);
+            for (int k = 0; k < 3; k++)     /* a dial turn moves at most 24 steps: Kelvin has 55 */
+                ws_step(&d, p, -100);
             ws_value(&d, &v);
             CHECK(is_colour(p) || ws_get(&v, p) == lo);
         }
@@ -246,8 +247,63 @@ static void texts(void)
     CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "12 hues"));
 }
 
+/* Recipe format v2 in the workspace: the WB mode is a choice that survives a change of base, Kelvin acts only in
+ * Kelvin mode, the effects' rows are editable with their note, Paste White balance and Detail carry them */
+static void format_v2(void)
+{
+    struct ws_draft d;
+    struct recipe a, b, v;
+    struct ws_ctl c[WS_CTLS];
+    char t[16];
+    fill(&a, 3);
+    fill(&b, 6);
+    b.x[RX_WB] = RXW_CLOUDY;
+    b.x[RX_HALATION] = 2;
+    open_on(&d, &a);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_CAMERA && !strcmp(ws_text(&v, WP_WBMODE, t), "Camera's"));
+    ws_set(&d, WP_WBMODE, RXW_DAYLIGHT);
+    d.base = b;                             /* the mode chosen stays over another base */
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_DAYLIGHT && v.x[RX_HALATION] == 2);
+    ws_reset(&d, WP_WBMODE);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_CLOUDY && !strcmp(ws_summary(WT_WB, &v, t), "Cloudy"));
+    CHECK(ws_controls(WT_WB, 0, c) == 3 && c[0].front == WP_WBMODE && c[1].kind == CK_KELVIN && c[2].kind == CK_PAIR);
+    CHECK(!ws_ctl_on(&c[1], &v) && ws_ctl_on(&c[0], &v) && ws_ctl_on(&c[2], &v));
+    ws_set(&d, WP_WBMODE, RXW_KELVIN);
+    ws_set(&d, WP_KELVIN, -2);
+    ws_value(&d, &v);
+    CHECK(ws_ctl_on(&c[1], &v) && !strcmp(ws_text(&v, WP_KELVIN, t), "5000 K") && !strcmp(ws_summary(WT_WB, &v, t), "5000 K"));
+    v.x[RX_KELVIN] = RX_KELVIN_HI;
+    CHECK(!strcmp(ws_text(&v, WP_KELVIN, t), "14000 K"));
+    /* Detail: Sharpness, halation's three, glow's three (editable, a note), Grain and Vignette (mono only) */
+    int n = ws_controls(WT_DETAIL, 0, c);
+    CHECK(n == 9 && c[1].front == WP_HALATION && c[3].front == WP_HALATION + 2 && c[4].front == WP_GLOW);
+    CHECK(c[1].kind == CK_NUM && c[1].note && c[7].kind == CK_OFF && c[8].kind == CK_OFF);
+    memset(&v, 0, sizeof(v));
+    CHECK(!strcmp(ws_text(&v, WP_HALATION, t), "Off") && !strcmp(ws_text(&v, WP_GLOW + 1, t), "0"));
+    v.x[RX_GLOW] = 4;
+    CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Glow") && !strcmp(ws_text(&v, WP_GLOW, t), "4"));
+    v.x[RX_HALATION] = 1;
+    v.v[EV_SHARP] = 1;
+    CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Sharp +1 +fx"));
+    /* Paste: White balance takes the mode and Kelvin with the shift; Detail the effects with sharpness */
+    open_on(&d, &a);
+    b.x[RX_WB] = RXW_KELVIN;
+    b.x[RX_KELVIN] = 7;
+    b.x[RX_GLOW + 1] = -2;
+    CHECK(ws_paste(&d, WT_WB, &b) >= 2);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_KELVIN && v.x[RX_KELVIN] == 7 && v.look.wb_ab == b.look.wb_ab && !v.x[RX_HALATION]);
+    CHECK(ws_paste(&d, WT_DETAIL, &b) >= 3);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_HALATION] == 2 && v.x[RX_GLOW + 1] == -2 && v.v[EV_SHARP] == b.v[EV_SHARP] && !recipe_check(&v));
+}
+
 int main(void)
 {
+    format_v2();
     tools();
     ranges();
     values();

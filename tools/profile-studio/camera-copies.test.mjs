@@ -36,8 +36,26 @@ test('a new library reproduces the C writer’s copy record; extended values rou
   const many=Array.from({length:100},(_,i)=>({...r,id:'recipe/m'+i,name:'Study '+String(i+1).padStart(2,'0')}));
   assert.equal(recoverCopies([{name:'STUDY2B.DAT',bytes:makeCameraCopies(many,bank)}]).recipes.length,100);
   assert.throws(()=>makeCameraCopies([...many,{...r,id:'recipe/x',name:'Study 101'}],bank),/1–100/);
-  r.adjustments.halation=2;assert.throws(()=>makeCameraCopies([r],bank),/halation/);
-  r.adjustments.halation=0;assert.throws(()=>makeCameraCopies([{...r,name:'Base'}],bank),/unique/);
+  assert.equal(bytes[4],2);                // no format v2 field: version 2, as older modules read
+  r.adjustments.grain=2;assert.throws(()=>makeCameraCopies([r],bank),/grain/);
+  r.adjustments.grain=0;assert.throws(()=>makeCameraCopies([{...r,name:'Base'}],bank),/unique/);
+});
+const c3='c3Z0CWJmUGAQYmBgSGz8YM4OpBkZgRhI/2FiYEgCshiZmP//+8vC+uc32y/G/0z/mP+y/GH9zf7zHxMzCytQ5s9voBbmf/+B6v79CcgvKilKVDAwZACZhEMnAypgTAIZgEMtIz5bTEDamYm3BaeL8NpiRqJfyLPFnNQQI8sWC7r4xYgUWwrAqY0E4JdaDk1gJAAmBi4GJg5mBub/QCbD/zTLvwA=';
+test('recipe format v2: halation, glow and the WB mode round-trip (version 3) and read the C writer’s',()=>{
+  const [r]=recoverCopies(v2()).recipes,bank=cameraBank([{...r,name:'Base',adjustments:{...r.adjustments,shading:0}}]);
+  r.adjustments.shading=0;
+  Object.assign(r.adjustments,{halation:3,halationRadius:-1,halationThreshold:2,bloom:5,bloomRadius:2,
+    bloomThreshold:-2,wbMode:5,wbKelvin:-12});
+  const bytes=makeCameraCopies([r],bank);
+  assert.equal(bytes[4],3);
+  assert.deepEqual(recoverCopies([{name:'STUDY2B.DAT',bytes}]).recipes[0].adjustments,r.adjustments);
+  // STUDY2V3.DAT from test_studioflow.c (generation 18, slot A): "New 01" saved with halation 3 (radius -1), glow 2, WB Shade
+  const c=inflateRawSync(Buffer.from(c3,'base64'));
+  assert.equal(c[4],3);
+  const back=recoverCopies([{name:'STUDY2A.DAT',bytes:c}]).recipes;
+  const fresh=back.find(x=>x.name==='New 01').adjustments;
+  assert.deepEqual([fresh.halation,fresh.halationRadius,fresh.bloom,fresh.bloomRadius,fresh.wbMode],[3,-1,2,0,3]);
+  assert.ok(back.filter(x=>x.name!=='New 01').every(x=>!x.adjustments.halation&&!x.adjustments.wbMode));
 });
 
 import {recoverMonoCopies,makeMonoCopies} from './camera-copies.mjs';

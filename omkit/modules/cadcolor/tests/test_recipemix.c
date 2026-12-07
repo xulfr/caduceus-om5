@@ -37,6 +37,12 @@ static void fill(struct recipe *r, int seed, const char *name)
     r->look.wb_on = (signed char)(seed & 1);
     r->look.wb_ab = r->look.wb_on ? (signed char)(seed % 15 - 7) : 0;
     r->look.wb_gm = r->look.wb_on ? (signed char)(3 - seed % 7) : 0;
+    r->x[RX_WB] = (signed char)(seed % RXW_COUNT);
+    r->x[RX_KELVIN] = (signed char)(seed % 56 + RX_KELVIN_LO);
+    r->x[RX_HALATION] = (signed char)(seed % 3 ? seed % 6 : 0);
+    r->x[RX_HALATION + 1] = (signed char)(seed % 5 - 2);
+    r->x[RX_GLOW] = (signed char)((seed / 2) % 6);
+    r->x[RX_GLOW + 2] = (signed char)(2 - seed % 5);
     strncpy(r->look.name, name, LOOK_NAME);
 }
 
@@ -53,6 +59,37 @@ int main(void)
         const int *v = mix_tint_vectors[i];
         mix_tint(v[0], v[1], v[2], v[3], v[4], &c, &s);
         CHECK(c == v[5] && s == v[6]);
+    }
+    for (int i = 0; i < N(mix_effect_vectors); i++) {
+        const int *v = mix_effect_vectors[i];
+        signed char ea[3], eb[3], eo[3];
+        for (int k = 0; k < 3; k++) {
+            ea[k] = (signed char)v[k];
+            eb[k] = (signed char)v[3 + k];
+        }
+        mix_effect(ea, eb, v[6], eo);
+        CHECK(eo[0] == v[7] && eo[1] == v[8] && eo[2] == v[9]);
+    }
+    for (int i = 0; i < N(mix_wb_vectors); i++) {
+        const int *v = mix_wb_vectors[i];
+        mix_wb(v[0], rx_kelvin_step(v[1]), v[2], rx_kelvin_step(v[3]), v[4], &c, &s);
+        CHECK(c == v[5] && rx_kelvin(s) == v[6]);
+    }
+    /* the Kelvin steps: 56 of them, 5400 K at 0, the nearest step (a tie: the lower) */
+    CHECK(rx_kelvin(RX_KELVIN_LO) == 2000 && rx_kelvin(0) == 5400 && rx_kelvin(RX_KELVIN_HI) == 14000);
+    CHECK(rx_kelvin_step(5300) == -1 && rx_kelvin_step(5301) == 0 && rx_kelvin_step(100) == RX_KELVIN_LO);
+    for (int k = RX_KELVIN_LO; k <= RX_KELVIN_HI; k++)
+        CHECK(rx_kelvin_step(rx_kelvin(k)) == k && (k == RX_KELVIN_LO || rx_kelvin(k) > rx_kelvin(k - 1)));
+    /* the camera's mode numbers (inferred) are among setting 1578's 13 */
+    {
+        static const int camera[13] = {0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9};
+        CHECK(rx_wb_camera(RXW_CAMERA) == -1 && rx_wb_camera(RXW_AUTO) == 0 && rx_wb_camera(RXW_COUNT) == -1);
+        for (int m = 1; m < RXW_COUNT; m++) {
+            int found = 0;
+            for (int i = 0; i < 13; i++)
+                found |= camera[i] == rx_wb_camera(m);
+            CHECK(found);
+        }
     }
     for (int sa = 1; sa < 40; sa++) {
         fill(&a, sa, "Portra");
@@ -71,6 +108,11 @@ int main(void)
             CHECK(!recipe_mix(&a, &a, w, &n) && !memcmp(&n, &a, sizeof(n)));   /* identical sources */
             for (int i = 0; i < 12; i++)                                         /* between the two, every value */
                 CHECK((m.look.sat[i] - a.look.sat[i]) * (m.look.sat[i] - b.look.sat[i]) <= 0);
+            for (int e = RX_HALATION; e <= RX_GLOW; e += 3)     /* an effect: on as the larger share has it */
+                CHECK((m.x[e] > 0) == ((w > 50 ? b.x[e] : a.x[e]) > 0) &&
+                      m.x[e] <= (a.x[e] > b.x[e] ? a.x[e] : b.x[e]));
+            if (!rx_wb_kelvin(a.x[RX_WB], 0) || !rx_wb_kelvin(b.x[RX_WB], 0))   /* the mode: the larger share's */
+                CHECK(m.x[RX_WB] == (w > 50 ? b.x[RX_WB] : a.x[RX_WB]));
         }
     }
     /* a recipe without a WB shift blends as no shift */

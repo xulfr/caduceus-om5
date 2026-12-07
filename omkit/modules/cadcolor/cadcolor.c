@@ -127,6 +127,8 @@ static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in hig
 static struct recipe applied_values;        /* what Save and apply wrote, for the core task (with studio_apply_job) */
 static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
+static signed char copy_x[STUDIO_COPIES][RX_COUNT];    /* each copy's recipe format v2 fields (recipemix.h) */
+static signed char draft_x[RX_COUNT];       /* the next queued copy's format v2 fields, as ed.v its settings */
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
 /* What the queued archive write does. Delete moves later copies down one index: favourites (`fav`) and each
@@ -413,12 +415,26 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS]={LR_NEW,0,LR_STOCK};   /* the row each tab was left on (the rear dial comes back to it) */
+static int tab_item[LIB_TABS]={LR_NEW,0,LR_MODE_BASE};   /* the row each tab was left on (the rear dial comes back to it) */
+/* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
+ * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
+ * drawings between keys */
+static u8 stock_mode[LIB_STOCK_MAX],stock_on[LIB_STOCK_MAX];
+static int stocks;
+static void stock_scan(void)
+{
+    u32 p;
+    int n=0,rc;
+    while(n<LIB_STOCK_MAX && (rc=api->pm_stock((u32)n,&p))>=0){
+        stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;n++;
+    }
+    stocks=n;
+}
 static void lib_tab_build(int item)
 {
     int monos=MONO_PRESETS+(int)mono_lib.count;
     lib_build(&lib,lib_tab_of(item,nlooks,imported,MONO_PRESETS),nlooks,imported,colour_favs(),monos,MONO_PRESETS,
-              mono_lib.fav);
+              mono_lib.fav,stocks);
 }
 static void lib_sync(void)
 {
@@ -431,7 +447,7 @@ static int lib_tab_turn(int item,int dir)
 {
     int t=(lib.tab+(dir>0?1:-1)+LIB_TABS)%LIB_TABS,want=tab_item[t];
     tab_item[lib.tab]=item;
-    lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav);
+    lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
     if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
     return want;
 }
@@ -443,6 +459,7 @@ static const char *library_status(struct studio_style *s)
     u32 p=mode_now(), n=OMK_PROF_NUM(p);
     s->colour_count=nlooks;s->colour_names=shelf_names;s->mono_names=mono_names;
     s->colour_favs=colour_favs();s->mono_favs=mono_lib.fav;
+    s->stock_n=stocks;s->stock_mode=stock_mode;s->stock_on=stock_on;
     s->applied_item=-1;
     if(p==OMK_PROF_CC){                     /* home = cc: Color Creator holds Studio's colour recipe */
         if(!stepped[CC_SLOT] || stepped[CC_SLOT]>nlooks)return "Color Creator";
@@ -553,6 +570,11 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
     int rc;
 
     if(studio_apply_job)return -1;
+    /* TODO(WB mode, after the move to Color Creator: ROADMAP section 3): write the recipe's WB mode and Kelvin here,
+     * in this press with the look's cells: when r->x[RX_WB] is not RXW_CAMERA, setting 1578 = rx_wb_camera(mode) (the
+     * numbers are inferred, a camera check) and, for RXW_KELVIN, 1632 = rx_kelvin(r->x[RX_KELVIN]); the shift then goes
+     * into that mode's shift cells (1580 / 1593 + its place in wb_order), not the mode in use. Until then only the
+     * A-B / G-M shift is written (write_look), as before: the mode and Kelvin are saved in the recipe and not applied */
     rc=write_look(k,&r->look);
     if(rc)return rc;
     applied_values=*r;
@@ -982,6 +1004,27 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
     d->leave=0;return 1;
 }
 
+/* OK on one of the camera's own picture modes (the Camera tab): chosen as the strip's OK chooses it (core API 36), the
+ * visit over and back to shooting, as home_apply. 1 - chosen (d->leave set); 0 - not (*message says why) */
+static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
+{
+    int k=LR_MODE_INDEX(it),rc;
+    const char *name;
+    if(k<0||k>=stocks)return 0;
+    if(!stock_on[k]){*message="Not available now";return 0;}
+    rc=api->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
+    if(rc){*message=rc==-4?"Not in this shooting mode":rc==-5?"Not available now":"Picture mode not changed";return 0;}
+    name=lib_mode_name(stock_mode[k]);
+    api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
+    tab_item[LT_CAMERA]=it;
+    view.open=0;
+    api->visit_end(self,visit);
+    visit=0;mono_visit=0;from_scp=0;no_dest=0;
+    style.page=ST_LIBRARY;
+    homes_persist();
+    d->leave=OMK_PM_LEAVE_SHOOTING;
+    return 1;
+}
 static void sheet_open(int kind);
 static int sheet_key(omk_ev_pm_key *d);
 static int studio_edit_key(omk_ev_pm_key *d);
@@ -1013,6 +1056,7 @@ static int mono_keys(omk_ev_pm_key *d)
         tail = d->key;
     if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
         int key = d->key, row, it;
+        stock_scan();
         mono_lib_sync();
         row = lib_find(&lib, mono_item>=0?nlooks+mono_item:mono_item);
         if (row < 0)
@@ -1029,7 +1073,15 @@ static int mono_keys(omk_ev_pm_key *d)
             d->leave = 0;
             return 1;
         }
-        if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && it == LR_STOCK)) {
+        if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && (it == LR_STOCK || LR_IS_MODE(it)))) {
+            d->leave = 0;
+            return 1;
+        }
+        if (LR_IS_MODE(it) && key == OMK_KEY_OK) {
+            tail = OMK_KEY_OK;
+            if (stock_choose(d, it, &mono.message))
+                return 1;
+            mono_draw();
             d->leave = 0;
             return 1;
         }
@@ -1081,6 +1133,7 @@ static void sync_copies(void)
 {
     for (u32 i=0;i<library.count;i++) {    /* all of them: a rename or delete changes earlier copies */
         for(int j=0;j<EV_COUNT;j++)copy_values[i][j]=library.copies[i].values[j];
+        for(int j=0;j<RX_COUNT;j++)copy_x[i][j]=library.copies[i].x[j];
         looks[imported+i]=library.copies[i].look;
         for(int j=0;j<=LOOK_NAME;j++)shelf_names[imported+i][j]=looks[imported+i].name[j];
     }
@@ -1165,6 +1218,7 @@ static void queue_library(int op)
         c->look=style.draft;
         if(!take_name(c->look.name,-1))return;
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
+        for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.blends[pending_library.count]=blend;
@@ -1178,6 +1232,7 @@ static void queue_library(int op)
         c->look=style.draft;
         for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=name[j];
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
+        for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.blends[c0]=blend;
@@ -1197,6 +1252,7 @@ static void queue_library(int op)
         pending_library.count--;
         pending_library.blends[pending_library.count].on=0;
         for(int j=0;j<EV_COUNT;j++)pending_library.copies[pending_library.count].values[j]=0;
+        for(int j=0;j<RX_COUNT;j++)pending_library.copies[pending_library.count].x[j]=0;
         {
             look_t *z=&pending_library.copies[pending_library.count].look;
             for(u32 j=0;j<sizeof(*z);j++)((u8 *)z)[j]=0;
@@ -1213,6 +1269,7 @@ static void queue_library(int op)
 static void resolve(int i,struct recipe *r)
 {
     r->look=looks[i];
+    for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: the camera's WB, no effects */
     if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
     else{
         pack(&ini[view.slot],r->v);
@@ -1299,6 +1356,7 @@ static void ws_blend_out(void)
     if(wsd.blend==WS_OFF)return;
     ws_texts();
     for(int j=0;j<EV_COUNT;j++){save_blend.base.values[j]=wsd.base.v[j];save_blend.b.values[j]=wsd.b.v[j];}
+    for(int j=0;j<RX_COUNT;j++){save_blend.base.x[j]=wsd.base.x[j];save_blend.b.x[j]=wsd.b.x[j];}
     save_blend.base.look=wsd.base.look;save_blend.b.look=wsd.b.look;
     part_name(&save_blend.base,wsd.base_src==WS_NEUTRAL?"":wsd.base_src==WS_KEPT?wsd.base.look.name:style.ws_base);
     part_name(&save_blend.b,style.ws_blend);
@@ -1323,13 +1381,16 @@ static void ws_open_entry(int i)
     ws_open(i,i,&r);
     if(i<imported || i>=nlooks || !library.blends[i-imported].on)return;
     const struct studio_blend *b=&library.blends[i-imported];
-    struct ws_draft kept=wsd;
+    static struct ws_draft kept;       /* static: the UI task's stack is small */
+    kept=wsd;
     kept.base.look=b->base.look;kept.b.look=b->b.look;
     for(int j=0;j<EV_COUNT;j++){kept.base.v[j]=b->base.values[j];kept.b.v[j]=b->b.values[j];}
+    for(int j=0;j<RX_COUNT;j++){kept.base.x[j]=b->base.x[j];kept.b.x[j]=b->b.x[j];}
     kept.base_src=kept.blend=WS_KEPT;kept.share=b->share;
     for(int p=0;p<WP_COUNT;p++)kept.adj[p]=b->adj[p];
     ws_value(&kept,&v);
     for(int j=0;j<EV_COUNT;j++)if(v.v[j]!=r.v[j])return;   /* not what was saved: open the values alone */
+    for(int j=0;j<RX_COUNT;j++)if(v.x[j]!=r.x[j])return;
     wsd=kept;
 }
 /* The workspace's texts for the frame */
@@ -1400,6 +1461,11 @@ static void ws_dial(const struct ws_ctl *c,int key,int steps)
     int rear=key==OMK_KEY_DIAL_REAR;
     switch(c->kind){
     case CK_NUM:ws_step(&wsd,c->front,steps);break;
+    case CK_KELVIN:{
+        struct recipe v;
+        ws_value(&wsd,&v);
+        if(ws_ctl_on(c,&v))ws_step(&wsd,c->front,rear?4*steps:steps);   /* the rear dial: 4 of the 55 steps */
+        break;}
     case CK_PAIR:{
         struct recipe v;
         int p=rear&&c->rear>=0?c->rear:c->front;
@@ -1421,7 +1487,7 @@ static void ws_reset_ctl(const struct ws_ctl *c)
 {
     struct recipe r;
     switch(c->kind){
-    case CK_NUM:ws_reset(&wsd,c->front);break;
+    case CK_NUM:case CK_KELVIN:ws_reset(&wsd,c->front);break;
     case CK_PAIR:ws_reset(&wsd,c->front);ws_reset(&wsd,c->rear);break;
     case CK_START:
         if(wsd.src>=0){resolve(wsd.src,&r);wsd.base_src=wsd.src;}else{neutral(&r);wsd.base_src=WS_NEUTRAL;}
@@ -1457,6 +1523,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
         if(!rc){
             style.draft=v.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
+            for(int j=0;j<RX_COUNT;j++)draft_x[j]=v.x[j];
             ws_keep=2;                      /* until the archive job says it is saved */
             if(kind!=WC_APPLY)ws_blend_out();
             if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
@@ -1600,6 +1667,7 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_DUP:
             resolve(view.cursor,&r);style.draft=r.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
+            for(int j=0;j<RX_COUNT;j++)draft_x[j]=r.x[j];
             save_blend.on=0;
             if(view.cursor>=imported && view.cursor<nlooks)save_blend=library.blends[view.cursor-imported];
             default_name(shelf_names[view.cursor]);queue_library(OP_COPY);break;
@@ -1615,6 +1683,7 @@ static int sheet_key(omk_ev_pm_key *d)
             if(!copy_room())break;
             style.draft=r.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
+            for(int j=0;j<RX_COUNT;j++)draft_x[j]=r.x[j];
             default_name(ws_prefix());name_open(0,ST_WORKSPACE);break;
         case SR_DISCARD:
             ws_discard();
@@ -1669,8 +1738,7 @@ static int workspace_key(omk_ev_pm_key *d)
         else if(key==OMK_KEY_RIGHT)style.ws_focus=1;
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
             style.ws_focus=1;*sel=0;
-            if(t==WT_WB)ws_step(&wsd,key==OMK_KEY_DIAL_FRONT?WP_AB:WP_GM,d->steps);
-            else if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);    /* Colour: in, on its first colour, nothing moved */
+            if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);    /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
@@ -1682,12 +1750,9 @@ static int workspace_key(omk_ev_pm_key *d)
             }
         }
     }else{
-        if(t==WT_WB && (key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR || key==OMK_KEY_INFO)){
-            /* White balance: both sliders at once, the front dial amber - blue, the rear green - magenta */
-            if(key==OMK_KEY_INFO){ws_reset(&wsd,WP_AB);ws_reset(&wsd,WP_GM);}
-            else ws_step(&wsd,key==OMK_KEY_DIAL_FRONT?WP_AB:WP_GM,d->steps);
-        }else if(t==WT_WB && (key==OMK_KEY_UP || key==OMK_KEY_DOWN));
-        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
+        /* White balance: Mode, Kelvin, Fine tune (both shifts at once: the front dial amber - blue, the rear green -
+           magenta) as rows */
+        if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
@@ -1823,6 +1888,7 @@ static void stock_modes(void)
 static int library_key(omk_ev_pm_key *d)
 {
     int key=d->key,row,it;
+    stock_scan();
     lib_sync();
     row=lib_find(&lib,style.lib_item);
     if(row<0)row=lib_step(&lib,0,1);
@@ -1841,6 +1907,11 @@ static int library_key(omk_ev_pm_key *d)
         if(it==LR_STOCK){
             if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
             stock_modes();d->leave=0;return 1;
+        }
+        if(LR_IS_MODE(it)){
+            if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
+            if(stock_choose(d,it,&style.message))return 1;
+            shelf_draw();d->leave=0;return 1;
         }
         if(it==LR_NEW)open_new();
         else edit_selected();

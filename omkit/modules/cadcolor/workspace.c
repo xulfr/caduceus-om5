@@ -5,6 +5,7 @@
 
 #define R_LOOK(f) ((short)__builtin_offsetof(struct recipe, look.f))
 #define R_V(i) ((short)(__builtin_offsetof(struct recipe, v) + (i)))
+#define R_X(i) ((short)(__builtin_offsetof(struct recipe, x) + (i)))
 
 static short ws_at(int p)
 {
@@ -28,7 +29,10 @@ static short ws_at(int p)
     case WP_CONTRAST: return R_LOOK(contrast);
     case WP_AB: return R_LOOK(wb_ab);
     case WP_GM: return R_LOOK(wb_gm);
-    default: return R_V(EV_SHARP);
+    case WP_SHARP: return R_V(EV_SHARP);
+    case WP_WBMODE: return R_X(RX_WB);
+    case WP_KELVIN: return R_X(RX_KELVIN);
+    default: return R_X(RX_HALATION + p - WP_HALATION);  /* halation, glow */
     }
 }
 
@@ -37,8 +41,16 @@ static int is_tint_colour(int p)
     return p >= WP_TINT && p < WP_BALANCE && !((p - WP_TINT) & 1);
 }
 
+/* An effect's strength (0..5) */
+static int is_strength(int p)
+{
+    return p >= WP_HALATION && p < WP_WBMODE && !((p - WP_HALATION) % 3);
+}
+
 int ws_lo(int p)
 {
+    if (p >= WP_HALATION)
+        return p == WP_KELVIN ? RX_KELVIN_LO : p == WP_WBMODE || is_strength(p) ? 0 : -RX_SHAPE;
     if (p < WP_HUE)
         return -5;
     if (p >= WP_TINT && p < WP_BALANCE)
@@ -48,6 +60,8 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p >= WP_HALATION)
+        return p == WP_KELVIN ? RX_KELVIN_HI : p == WP_WBMODE ? RXW_COUNT - 1 : is_strength(p) ? RX_FX_MAX : RX_SHAPE;
     if (p < WP_HUE)
         return 5;
     if (p >= WP_TINT && p < WP_BALANCE)
@@ -83,7 +97,10 @@ void ws_value(const struct ws_draft *d, struct recipe *out)
 {
     ws_start(d, out);
     for (int p = 0; p < WP_COUNT; p++)
-        ws_put(out, p, ws_held(p, ws_get(out, p) + d->adj[p]));
+        if (p != WP_WBMODE)
+            ws_put(out, p, ws_held(p, ws_get(out, p) + d->adj[p]));
+        else if (d->adj[p])                 /* a mode chosen */
+            ws_put(out, p, ws_held(p, d->adj[p] - 1));
     for (int i = 0; i < 12; i++) {
         out->look.hue[i] = out->v[EV_HUE + i];
         out->look.light[i] = out->v[EV_LIGHT + i];
@@ -102,7 +119,7 @@ void ws_set(struct ws_draft *d, int p, int v)
         return;
     ws_start(d, &s);
     v = ws_held(p, v);
-    a = v - ws_get(&s, p);
+    a = p == WP_WBMODE ? v + 1 : v - ws_get(&s, p);
     if (is_tint_colour(p))                  /* the shorter way round */
         a = ((a % 12) + 12) % 12 > 6 ? ((a % 12) + 12) % 12 - 12 : ((a % 12) + 12) % 12;
     d->adj[p] = (signed char)a;
@@ -133,20 +150,22 @@ void ws_reset(struct ws_draft *d, int p)
 
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
-    static const signed char span[WT_COUNT][2] = {
-        {0, -1}, {WP_SAT, WP_LIGHT + 11}, {WP_TINT, WP_BALANCE}, {WP_AB, WP_GM}, {WP_BLACKS, WP_CONTRAST},
-        {WP_MIX, WP_MIX + 5}, {WP_SHARP, WP_SHARP}};
+    /* each tool's settings: one or two runs of parameters */
+    static const signed char span[WT_COUNT][4] = {
+        {0, -1, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
+        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, 0, -1}};
     struct recipe now;
     int n = 0;
 
     if (t < 0 || t >= WT_COUNT)
         return 0;
     ws_value(d, &now);
-    for (int p = span[t][0]; p <= span[t][1]; p++)
-        if (ws_get(&now, p) != ws_get(src, p)) {
-            ws_set(d, p, ws_get(src, p));
-            n++;
-        }
+    for (int r = 0; r < 4; r += 2)
+        for (int p = span[t][r]; p <= span[t][r + 1]; p++)
+            if (ws_get(&now, p) != ws_get(src, p)) {
+                ws_set(d, p, ws_get(src, p));
+                n++;
+            }
     return n;
 }
 
@@ -187,9 +206,10 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             ws_def(&out[n++], bands[b], CK_PAIR, WP_TINT + 2 * b, WP_TINT + 2 * b + 1, 0);
         ws_def(&out[n++], "Balance", CK_NUM, WP_BALANCE, -1, 0);
         break;
-    case WT_WB:
-        ws_def(&out[n++], "Temperature (A-B)", CK_NUM, WP_AB, -1, 0);
-        ws_def(&out[n++], "Tint (G-M)", CK_NUM, WP_GM, -1, 0);
+    case WT_WB:                             /* the mode, Kelvin's temperature, then the shift as fine tune */
+        ws_def(&out[n++], "Mode", CK_NUM, WP_WBMODE, -1, 0);
+        ws_def(&out[n++], "Kelvin", CK_KELVIN, WP_KELVIN, -1, "Choose Kelvin as the mode first");
+        ws_def(&out[n++], "Fine tune", CK_PAIR, WP_AB, WP_GM, 0);
         break;
     case WT_TONE:
         ws_def(&out[n++], "Black point", CK_NUM, WP_BLACKS, -1, 0);
@@ -206,9 +226,13 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
     case WT_DETAIL:
         ws_def(&out[n++], "Sharpness", CK_NUM, WP_SHARP, -1, 0);
         for(int i=0;i<FX_COUNT;i++){
+            static const char *const parts[FX_COUNT][2]={{"Halation radius","Halation threshold"},
+                                                         {"Glow radius","Glow threshold"}};
             const struct effect_capability *effect=&studio_effects[i];
-            ws_def(&out[n++],effect->name,effect->colour_param<0?CK_OFF:CK_NUM,effect->colour_param,-1,
-                   effect->colour_param<0?effect->unavailable:0);
+            int p=effect->colour_param;
+            if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
+            ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);   /* saved, not rendered yet */
+            for(int k=0;k<2 && parts[i][k];k++)ws_def(&out[n++],parts[i][k],CK_NUM,p+1+k,-1,effect->colour_note);
         }
         break;
     }
@@ -227,9 +251,29 @@ static const char *ws_num(int v, char buf[16])
     return buf;
 }
 
+int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v)
+{
+    return c->kind == CK_OFF ? 0 : c->kind == CK_KELVIN ? v->x[RX_WB] == RXW_KELVIN : 1;
+}
+
 const char *ws_text(const struct recipe *v, int p, char buf[16])
 {
     int x = ws_get(v, p);
+    if (p == WP_WBMODE)
+        return rx_wb_names[x >= 0 && x < RXW_COUNT ? x : 0];
+    if (p == WP_KELVIN) {               /* "5400 K" */
+        int k = rx_kelvin(x), n = 0;
+        char t[8];
+        do t[n++] = (char)('0' + k % 10); while ((k /= 10) && n < 6);
+        for (int i = 0; i < n; i++)
+            buf[i] = t[n - 1 - i];
+        buf[n] = ' ';
+        buf[n + 1] = 'K';
+        buf[n + 2] = 0;
+        return buf;
+    }
+    if (is_strength(p))                     /* 1..5, no sign */
+        return x ? ws_num(x, buf) + 1 : "Off";
     if (p >= WP_TINT && p < WP_BALANCE) {
         int b = (p - WP_TINT) / 2, s = ws_get(v, WP_TINT + 2 * b + 1);
         if (!s)
@@ -274,8 +318,14 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
         ws_cat(buf, &n, k > 1 ? " bands" : " band");
         return buf;
     case WT_WB:
+        if (v->x[RX_WB] == RXW_KELVIN)
+            ws_cat(buf, &n, ws_text(v, WP_KELVIN, t2));
+        else if (v->x[RX_WB])
+            ws_cat(buf, &n, rx_wb_names[v->x[RX_WB] % RXW_COUNT]);
         if (!v->look.wb_ab && !v->look.wb_gm)
-            return "Off";
+            return n ? buf : "Off";
+        if (n)
+            return buf;                     /* a mode: the shift is in the tool */
         ws_cat(buf, &n, "A");
         ws_cat(buf, &n, ws_num(v->look.wb_ab, t2));
         ws_cat(buf, &n, " G");
@@ -297,10 +347,13 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
             k |= v->v[EV_MIX + i];
         return k ? "On" : "Off";
     case WT_DETAIL:
+        k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0);
         if (!v->v[EV_SHARP])
-            return "Standard";
+            return k == 2 ? "Halation, glow" : v->x[RX_HALATION] ? "Halation" : k ? "Glow" : "Standard";
         ws_cat(buf, &n, "Sharp ");
         ws_cat(buf, &n, ws_num(v->v[EV_SHARP], t2));
+        if (k)
+            ws_cat(buf, &n, " +fx");
         return buf;
     }
     return buf;
