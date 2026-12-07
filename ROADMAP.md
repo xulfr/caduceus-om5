@@ -71,6 +71,19 @@ controls take several presses to reach; and every screen carries a block of key 
 | Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. The Camera tab lists the camera's own picture modes (Natural, Vivid, Muted, Portrait, i-Enhance, Monotone, Custom, e-Portrait, Underwater, Color Creator, the ART filters and variants); OK chooses one and goes back to shooting, modes the camera refuses now are dimmed, a last row opens the camera's Picture Mode screen. Core patch 0020 (API 36: `pm_stock`, `pm_select` of `OMK_PROF_STOCK`). Still to do: time a frame on the camera (debug log) | host (flow tests, frames); camera pending |
 | See-through mode: while adjusting, OK leaves only a bar at the foot (the tool, its controls, the keys) and draws nothing above it; OK again or Left brings the panel back. The draft's colour tables are previewed on the profile in use as it changes (hue, lightness, channel mix, split tone, black and white points: "Live"); saturations, tone points, contrast, WB and sharpness are camera settings written only on Save ("Shows after Save"). Static: the full drawing's surface is cleared to transparent every frame (editor.c), as the Color Creator ring over live view; whether the camera shows live view under it, and the preview's timing (slow table changes at most once a second), are camera checks. No preview over a mode that is no Colour Profile (until Color Creator) | host (flow test, frame); camera pending |
 
+### Owner feedback, 2026-12-07 (round-2 card: no crashes)
+
+Log `560534f9`: the grain hooks went in whole (`the look's grain by CADCOLOR`), with no restart over two runs.
+
+| # | Work | State |
+|---|---|---|
+| R2-1 | After choosing from Studio, the camera briefly shows Color Creator and the picture mode carousel, then live view. It should go straight to live view | open |
+| R2-2 | The control panel shows "Color Creator", not the recipe's name | open |
+| R2-3 | Studio opens on the list without the recipe in use in focus. Open with the applied recipe selected (scrolled to) and marked as the one in use | open |
+| R2-4 | Unclear what is being chosen: a look, a stock picture mode or a recipe | open (design spike, with R2-5) |
+| R2-5 | The home's Yours / Looks / Camera mixes bases with recipes: Right on a look (Portra 400) makes a new recipe rather than editing the look. Needs a design spike | open (design spike) |
+| R2-6 | See-through: OK on Base shows "See through" but does nothing; see-through belongs on every tool where it helps (Colour, Split, Tone, Mix and others) | open |
+
 ## 3. Recipes as ingredients
 
 A recipe is one object: a base, its looks (two mixed by share today), colour and tone settings, and effects. Saved
