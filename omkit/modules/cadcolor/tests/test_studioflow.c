@@ -60,7 +60,7 @@ static int sharps;
 static int sharp(omk_mod *m,u32 p,s32 value){
     (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
 }
-static s16 last_sat,last_ab;static u16 last_first;static int wb_writes;
+static s16 last_sat,last_ab;static u16 last_first;static int wb_writes,wb_mode=-1,wb_kelvin;
 static u32 generation;
 static void (*queued)(void *);
 static void *argument;
@@ -133,17 +133,27 @@ static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
 }
 static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
     (void)m;
+    /* the recipe's WB mode (and Kelvin) after its Colour Profile cells: taken off, the rest checked as before */
+    u32 cp=n>=LOOK_CELLS && c[0]>=928 && c[0]<=952?LOOK_CELLS:0;
+    if(n>cp && c[cp]==1578){
+        wb_mode=v[cp];wb_kelvin=n>cp+1 && c[cp+1]==1632?v[cp+1]:0;
+        u32 skip=wb_kelvin?2:1;
+        static u16 cc[LOOK_CELLS+4];static s16 vv[LOOK_CELLS+4];
+        for(u32 i=0,j=0;i<n;i++)if(i<cp||i>=cp+skip){cc[j]=c[i];vv[j++]=v[i];}
+        c=cc;v=vv;n-=skip;
+        if(!n)return 0;
+    }
     if(n==MONO_CELLS){                      /* a mono recipe: the profile's ten cells, inside the core's list */
         for(u32 i=0;i<n;i++){CHECK(c[i]>=990 && c[i]<=1029);cell_store[c[i]]=v[i];}
         mono_writes++;return 0;
     }
     if(n==2){                               /* home = cc: only the look's WB shift, never a Colour Profile cell */
-        CHECK(cc_home && c[0]==1581 && c[1]==1594);
+        CHECK(cc_home && c[0]>=1580 && c[0]<1593 && c[1]==c[0]+13);
         last_ab=v[0];wb_writes++;return 0;
     }
     CHECK(!cc_home);                        /* home = cc writes no Colour Profile cell */
     CHECK((n==17 || n==19) && c[0]>=928 && c[0]<=952 && (c[0]-928)%12==0);   /* 19: the look's WB shift too */
-    if(n==19)CHECK(c[17]==1581 && c[18]==1594);
+    if(n==19)CHECK(c[17]>=1580 && c[17]<1593 && c[18]==c[17]+13);
     last_sat=v[0];last_first=c[0];writes++;return 0;
 }
 static u32 selected=0xff;static int select_rc,selects,writes_at_select;
@@ -492,8 +502,10 @@ static void actions_flow(void){
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
     ws_value(&wsd,&v);
     CHECK(v.x[RX_HALATION]==3 && v.x[RX_HALATION+1]==-1 && v.x[RX_GLOW]==2 && v.x[RX_WB]==RXW_SHADE && !recipe_check(&v));
+    wb_mode=-1;
     while(style.ws_tool!=WT_BASE)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);CHECK(writes==w+3 && !visit && !strncmp(draft_name,"New 01      ",LOOK_NAME));
+    CHECK(wb_mode==3 && !wb_kelvin);        /* the recipe's WB mode Shade written in the same press (camera number 3) */
     finish_save();step(NULL);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY);
     int fresh=index_of("New 01");CHECK(fresh==nlooks-1 && library.count==count+1);

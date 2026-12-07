@@ -584,18 +584,29 @@ static int shelf_draw(void)
  * white balance) is written, and nothing at all for a look without one. The cells stay in the recipe (the library entry,
  * applied_values). TODO: write them to Color Creator's own settings once those cells are known (setting names from the
  * camera; research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md, "The camera settings in a recipe") */
-static int write_look(u32 k, const look_t *l)
+/* wb: the recipe's WB mode as the camera's number (setting 1578), -1 to keep the mode in use; kelvin: setting 1632 for
+ * the custom mode (9), 0 to leave it. A mode given is written first in the same press and the shift goes into that
+ * mode's cells */
+static int write_look(u32 k, const look_t *l, int wb, int kelvin)
 {
     static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
-    u16 cells[LOOK_CELLS + 2], mode_cell = 1578;
-    s16 values[LOOK_CELLS + 2], mode = 0;
+    u16 cells[LOOK_CELLS + 4], mode_cell = 1578;
+    s16 values[LOOK_CELLS + 4], mode = 0;
     u32 n = cc_home ? 0 : LOOK_CELLS, m;
     int rc;
 
     if (!cc_home)
         look_cells(l, k, cells, values);
+    if (wb >= 0) {
+        cells[n] = mode_cell;
+        values[n++] = (s16)wb;
+        if (kelvin > 0) {
+            cells[n] = 1632;
+            values[n++] = (s16)kelvin;
+        }
+    }
     if (l->wb_on) {
-        rc = api->prof_read(self, &mode_cell, &mode, 1);
+        rc = wb >= 0 ? (mode = (s16)wb, 0) : api->prof_read(self, &mode_cell, &mode, 1);
         for (m = 0; !rc && m < 13 && wb_order[m] != (u16)mode; m++)
             ;
         if (rc || m == 13) {
@@ -618,7 +629,7 @@ static int shelf_apply(u32 k, u32 i)
     int rc;
 
     if(studio_on && studio_apply_job)return -1;
-    rc = write_look(k, &looks[i]);
+    rc = write_look(k, &looks[i], -1, 0);
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
@@ -636,12 +647,13 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
     int rc;
 
     if(studio_apply_job)return -1;
-    /* TODO(WB mode, after the move to Color Creator: ROADMAP section 3): write the recipe's WB mode and Kelvin here,
-     * in this press with the look's cells: when r->x[RX_WB] is not RXW_CAMERA, setting 1578 = rx_wb_camera(mode) (the
-     * numbers are inferred, a camera check) and, for RXW_KELVIN, 1632 = rx_kelvin(r->x[RX_KELVIN]); the shift then goes
-     * into that mode's shift cells (1580 / 1593 + its place in wb_order), not the mode in use. Until then only the
-     * A-B / G-M shift is written (write_look), as before: the mode and Kelvin are saved in the recipe and not applied */
-    rc=write_look(k,&r->look);
+    /* The recipe's WB mode and Kelvin in this press with its cells (not RXW_CAMERA): setting 1578 = rx_wb_camera(mode)
+     * (the numbers are inferred from the shift table, a camera check) and, for RXW_KELVIN, 1632 = its Kelvin; the
+     * look's A-B / G-M shift then goes into that mode's shift cells. CADWB keeps it as the profile's WB from there */
+    {
+        int mode=r->x[RX_WB],wb=rx_wb_camera(mode);
+        rc=write_look(k,&r->look,wb,wb>=0 && mode==RXW_KELVIN?rx_kelvin(r->x[RX_KELVIN]):0);
+    }
     if(rc)return rc;
     applied_values=*r;
     for(int j=0;j<LOOK_NAME;j++)applied_name[j]=name[j];
