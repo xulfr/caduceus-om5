@@ -767,7 +767,8 @@ static int tab_item[LIB_TABS]={LR_NEW,LR_NEW_MONO,0,-100,LR_MODE_BASE,-100};   /
 static u8 stock_mode[LIB_STOCK_MAX],stock_on[LIB_STOCK_MAX];
 static int stocks;
 /* R4-12 (round 10's log: both crashes scrolling Looks, each key having asked the firmware about all 42 stock modes,
- * twice a move): asked once a visit; the camera's offer does not change while Studio is up */
+ * twice a move): asked once a visit, and only when the Camera or Art page is built; the offer does not change while
+ * Studio is up */
 static int stock_seen;
 static void stock_scan(void)
 {
@@ -788,6 +789,7 @@ static void lib_tab_build(int item)
 {
     int monos=MONO_PRESETS+(int)mono_lib.count,t=lib_tab_of(item,nlooks,imported,MONO_PRESETS);
     if(item==LR_SETTINGS)t=lib.tab<LT_RECIPES?lib.tab:LT_COLOUR;    /* the last row of both Recipes pages */
+    if(t>=LT_CAMERA)stock_scan();           /* lazily: only the Camera and Art pages list the stock modes */
     lib_build(&lib,t,nlooks,imported,colour_favs(),monos,MONO_PRESETS,mono_lib.fav,stocks);
 }
 static void lib_sync(void)
@@ -803,6 +805,7 @@ static int lib_tab_turn(int item,int dir)
     tab_item[lib.tab]=item;
     for(int i=0;i<LIB_TABS;i++){            /* an empty page (Art, with no ART filter offered) is passed */
         t=lib_tab_next(t,dir);
+        if(t>=LT_CAMERA)stock_scan();
         lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
         if(lib.n)break;
     }
@@ -1479,7 +1482,6 @@ static int mono_keys(omk_ev_pm_key *d)
         if (key_trace)
             api->log(self, OMK_LOG_WARN, "trace: mono library key %x steps %d, tab %d item %d", (u32)key, (int)d->steps,
                      lib.tab, mono_item);
-        stock_scan();
         mono_lib_sync();
         row = lib_find(&lib, mono_item>=0?nlooks+mono_item:mono_item);
         if (row < 0)
@@ -2512,7 +2514,6 @@ static int library_key(omk_ev_pm_key *d)
     int key=d->key,row,it;
     if(key_trace)api->log(self,OMK_LOG_WARN,"trace: library key %x steps %d, tab %d item %d",(u32)key,(int)d->steps,
                           lib.tab,style.lib_item);
-    stock_scan();
     lib_sync();
     row=lib_find(&lib,style.lib_item);
     if(row<0)row=lib_step(&lib,0,1);
