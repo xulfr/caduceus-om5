@@ -732,6 +732,7 @@ static void colour_lines(struct display_list *d,const struct recipe *v,int x,int
 /* The workspace (spec 5.2): the header, the tool list and the selected tool's panel. Navigating, the panel shows the
  * tool's picture with its values in shorthand below; adjusting, the list folds away, the picture grows and the
  * controls are named beside or below it */
+static void st_colour_wheel(struct display_list *d,const struct recipe *v,int sector,int cx,int cy,int R);
 static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c);
 static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
@@ -777,19 +778,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     }else if(t==WT_COLOUR){
         /* a vectorscope: each colour's dot where the camera puts it, a line to where the recipe moves it (hue round
            the wheel, saturation out from the middle); lightness is in the lines below */
-        int R=100,cx=X+R,cy=64+R,r=R-8;
-        wheel_rim(d,cx,cy,R,5,24,T_SURFACE);
-        st_dot(d,cx,cy,r*62/100+1,T_LINE);st_dot(d,cx,cy,r*62/100-1,T_SURFACE);
-        for(int k=0;k<12;k++){
-            int a0=sector_hue[k],a1=a0+4*v.v[EV_HUE+k],f=10*(62+7*v.look.sat[k]);
-            f=f<0?0:f>1000?1000:f;
-            int x0=wheel_x(cx,r,a0,620),y0=wheel_y(cy,r,a0,620),x1=wheel_x(cx,r,a1,f),y1=wheel_y(cy,r,a1,f);
-            st_dot(d,x0,y0,3,T_MUTED);
-            if(x0!=x1||y0!=y1)st_line(d,x0,y0,x1,y1,6,T_CREAM);
-            st_dot(d,x1,y1,6,T_BG);st_dot(d,x1,y1,5,sector_rgb(&v,k,0,0,0));
-        }
-        label(d,X+2*R+24,96,14,W-2*R-24,T_MUTED,"Small: camera");
-        label(d,X+2*R+24,116,14,W-2*R-24,T_MUTED,"Large: recipe");
+        int R=100,cx=X+R,cy=64+R;
+        st_colour_wheel(d,&v,-1,cx,cy,R);   /* the same wheel as Live View (R3-6) */
+        label(d,X+2*R+24,96,14,W-2*R-24,T_MUTED,"Dot: camera");
+        label(d,X+2*R+24,116,14,W-2*R-24,T_MUTED,"Blob: recipe");
+        label(d,X+2*R+24,136,14,W-2*R-24,T_MUTED,"Larger: lighter");
         colour_lines(d,&v,X,292,W,5);       /* five and "+n more": clear of the message at 424, and fewer records */
         n=0;
     }else if(t==WT_WB && !nav){
@@ -1110,23 +1103,32 @@ static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const str
  * gold, and its colour in the middle */
 static void st_colour_wheel(struct display_list *d,const struct recipe *v,int sector,int cx,int cy,int R)
 {
-    for(int k=0;k<12;k++){
-        int on=k==sector,Ro=on?R:R-8,r=R*40/100,a=90-30*k;
-        unsigned col=sector_rgb(v,k,0,0,0);
-        {   /* one shape: three points out, three in (no seam down the middle) */
-            int p[]={wheel_x(cx,Ro,a+15,1000),wheel_y(cy,Ro,a+15,1000),wheel_x(cx,Ro,a,1000),wheel_y(cy,Ro,a,1000),
-                     wheel_x(cx,Ro,a-15,1000),wheel_y(cy,Ro,a-15,1000),wheel_x(cx,r,a-15,1000),wheel_y(cy,r,a-15,1000),
-                     wheel_x(cx,r,a,1000),wheel_y(cy,r,a,1000),wheel_x(cx,r,a+15,1000),wheel_y(cy,r,a+15,1000)};
-            sign(d,p,6,col);
+    /* R3-6 (owner, 2026-12-08: not the pie; "something like" the summary's wheel, the hue shift "really handy", the area
+       better used): each colour a round blob where the recipe puts it - round the wheel by its hue shift, out from the
+       middle by its saturation, larger when lighter, smaller when darker, in its new colour - and a line from a small
+       mark where the camera has it. The colour adjusted is ringed in gold, with a tick on the rim (-1: none) */
+    int r=R-14,base=R>=90?11:8;
+    wheel_rim(d,cx,cy,R,5,24,T_SURFACE);
+    st_dot(d,cx,cy,r*62/100+1,T_LINE);st_dot(d,cx,cy,r*62/100-1,T_SURFACE);
+    for(int pass=0;pass<2;pass++)           /* the marks and lines first, every blob over them */
+    for(int j=0;j<12;j++){
+        int k=sector>=0?(sector+1+j)%12:j;  /* the one adjusted last, on top */
+        int a0=sector_hue[k],a1=a0+4*v->v[EV_HUE+k],f=10*(62+7*v->look.sat[k]);
+        f=f<80?80:f>1000?1000:f;
+        int x0=wheel_x(cx,r,a0,620),y0=wheel_y(cy,r,a0,620),x1=wheel_x(cx,r,a1,f),y1=wheel_y(cy,r,a1,f);
+        int size=base+v->v[EV_LIGHT+k]*base/8;
+        size=size<base/2?base/2:size;
+        if(!pass){
+            if(x0!=x1||y0!=y1){st_dot(d,x0,y0,3,T_MUTED);st_line(d,x0,y0,x1,y1,k==sector?6:4,k==sector?T_GOLD:T_MUTED);}
+            continue;
         }
-        if(v->v[EV_HUE+k]||v->look.sat[k]||v->v[EV_LIGHT+k])
-            st_dot(d,wheel_x(cx,Ro-9,a,1000),wheel_y(cy,Ro-9,a,1000),3,T_INK);
+        if(k==sector){
+            st_dot(d,x1,y1,size+5,T_GOLD);
+            st_line(d,wheel_x(cx,R+3,a0,1000),wheel_y(cy,R+3,a0,1000),wheel_x(cx,R-7,a0,1000),wheel_y(cy,R-7,a0,1000),
+                    12,T_GOLD);
+        }
+        st_dot(d,x1,y1,size+2,T_BG);st_dot(d,x1,y1,size,sector_rgb(v,k,0,0,0));
     }
-    int a=90-30*sector;
-    for(int h=0;h<2;h++)
-        st_line(d,wheel_x(cx,R+4,a+15-15*h,1000),wheel_y(cy,R+4,a+15-15*h,1000),
-                wheel_x(cx,R+4,a-15*h,1000),wheel_y(cy,R+4,a-15*h,1000),8,T_GOLD);
-    st_dot(d,cx,cy,R*40/100-3,T_BG);st_dot(d,cx,cy,R*40/100-8,sector_rgb(v,sector,0,0,0));
 }
 /* The camera's A-B / G-M grid, c px a cell: the shift's dot, a dim one where it started */
 static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c)
