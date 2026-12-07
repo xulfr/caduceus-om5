@@ -1,0 +1,812 @@
+From 8d4ad3c17bc28fe7614735993fdbb053df9d8580 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 21:03:29 +0000
+Subject: [PATCH] feat(profiles): A graduated ND on colour profile and Color
+ Creator stills (API 42)
+
+The firmware's band shading (ART Shade Effect, flags 0x1800) multiplies a
+still by a 160 x 120 gain mask through the same pass to the outputs as the
+shading core 0023 drives. omk_prof_fx's last three bytes become gnd,
+gnd_line and gnd_shape (0: none, as older modules give). With one set, the
+profile's still takes the band pass (step 0x60391c43, callback 0x6039192b)
+in place of the plain one; the setup gate sets the flag 0x1000 and asks
+the mask cache for a load, and a new hook after the cache's loader call
+(0x603a4408) writes our gradient over the stock mask (gndmask.h: a line
+at any place and tilt, a soft, medium or hard band, 1..3 stops above or
+below). Host tests: tests/host/test_gndmask.c. Not run on the camera.
+---
+ Makefile                             |   7 +-
+ src/core/grain.c                     |  24 ++++-
+ src/core/include/omk_drv.h           |   5 +
+ src/core/prof.c                      |  22 +++-
+ src/platform/om5m2/fw1100/fw.ld      |   2 +
+ src/platform/om5m2/fw1100/gndmask.h  |  80 ++++++++++++++
+ src/platform/om5m2/fw1100/graindrv.c | 156 +++++++++++++++++++++++++--
+ src/platform/om5m2/fw1100/thunks.s   |  21 ++++
+ src/sdk/include/omk_api.h            |  11 +-
+ tests/host/host_drv.c                |   9 ++
+ tests/host/run.sh                    |   2 +-
+ tests/host/test_gndmask.c            |  99 +++++++++++++++++
+ tests/host/test_mod.c                |   2 +-
+ 13 files changed, 419 insertions(+), 21 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/gndmask.h
+ create mode 100644 tests/host/test_gndmask.c
+
+diff --git a/Makefile b/Makefile
+index 3e177c1..af58c0d 100644
+--- a/Makefile
++++ b/Makefile
+@@ -101,7 +101,7 @@ $(OUT)/ispdrv.o: src/platform/$(PLATFORM)/ispdrv.c src/core/include/*.h src/sdk/
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+-$(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/core/include/*.h src/sdk/include/*.h
++$(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/platform/$(PLATFORM)/gndmask.h src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+@@ -197,6 +197,9 @@ $(TEST)/test_filmlook: $(FILMLOOK_SRC)/*.c $(FILMLOOK_SRC)/*.h tests/host/test_f
+ $(TEST)/test_texfill: src/platform/$(PLATFORM)/texfill.h tests/host/test_texfill.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_texfill.c -o $@
++$(TEST)/test_gndmask: src/platform/$(PLATFORM)/gndmask.h tests/host/test_gndmask.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_gndmask.c -o $@
+ 
+ $(TEST)/test_optprobe: src/platform/$(PLATFORM)/optprobe.h tests/host/test_optprobe.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+@@ -239,7 +242,7 @@ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+-              $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_optwork \
++              $(TEST)/test_texfill $(TEST)/test_gndmask $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_optwork \
+               $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(TEST)/test_ispshift $(TEST)/test_pmkey $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+diff --git a/src/core/grain.c b/src/core/grain.c
+index b25519d..50e208f 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -138,7 +138,9 @@ static struct {
+     u32 llevel, prof, pchroma, psent;       /* psent: prof as given to the driver + 1 (0 - not yet) */
+     u32 pdead;                              /* the driver refused the profiles' subject: the look's only, this run */
+     s32 shade, pshade;                      /* the profile's shading -5..5 (0 none), and as given to the driver */
+-} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0};
++    u32 gnd, pgnd;                          /* API 42: the profile's graduated ND (gnd | line << 8 | shape << 16, 0
++                                               none), and as given to the driver (+ 1: given) */
++} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+ 
+ static u32 rd16(const u8 *p)
+ {
+@@ -333,7 +335,7 @@ static void gl_publish(void)
+     /* the optics layer on a still without grain: the mask route's list without the blend (its step is in that list) -
+      * a tile is still needed (the list's texture is built, not blended) */
+     /* the list alone (no grain blended) needs no tile since API 38: the driver builds no texture for it */
+-    u32 opt = !gain && (optics_route() || (gl.prof && gl.shade));
++    u32 opt = !gain && (optics_route() || (gl.prof && (gl.shade || gl.gnd)));
+     /* a profile's stills only on the mask route (the driver refuses the others): the large layout only then */
+     u32 pok = gl.prof && mk.given && mk.route != DRV_GRAIN_GF, large = (gl.look || pok) && (gain || opt);
+ 
+@@ -361,6 +363,23 @@ static void gl_publish(void)
+         log_printf(OMK_LOG_INFO, "grain: the colour profile's shading %d (the firmware's shading pass on its stills)",
+                    (int)gl.shade);
+     }
++    if (gl.gnd + 1 != gl.pgnd) {
++        int rc = drv_grain_prof_gnd(gl.gnd & 0xff, gl.gnd >> 8 & 0xff, gl.gnd >> 16 & 0xff);
++        u32 was = gl.pgnd;
++
++        if (rc != -2)                       /* no driver yet: again at the next publish */
++            gl.pgnd = gl.gnd + 1;
++        if (rc == -2)
++            ;
++        else if (rc && gl.gnd)
++            log_printf(OMK_LOG_ERROR, "grain: the colour profile's graduated ND not taken (%d)", rc);
++        else if (gl.gnd)
++            log_printf(OMK_LOG_INFO, "grain: the colour profile's graduated ND: %u stops %s the line at %u %%, shape %x "
++                       "(the firmware's band shading with our mask)", gl.gnd & 3, gl.gnd & 0x80 ? "below" : "above",
++                       gl.gnd >> 8 & 0xff, gl.gnd >> 16 & 0xff);
++        else if (was > 1)
++            log_printf(OMK_LOG_INFO, "grain: no graduated ND");
++    }
+     if (opt != gl.optics) {
+         gl.optics = opt;
+         drv_grain_look_optics(opt);
+@@ -398,6 +417,7 @@ static void gl_choose(void)
+     gl.prof = prof;
+     gl.pchroma = prof ? f.chroma : 0;
+     gl.shade = prof ? f.shading : 0;
++    gl.gnd = prof && (f.gnd & 3) ? f.gnd | (u32)f.gnd_line << 8 | (u32)f.gnd_shape << 16 : 0;
+     if (tile != gl.want) {
+         gl.want = tile;
+         gl.changed_ms = omk_ms();
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index d99ef5c..8170963 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -276,6 +276,11 @@ void drv_grain_look_gain(u32 gain);
+ void drv_grain_look_optics(u32 on);
+ /* API 38: the shading of the profile subject's stills, -5..5 (0 none), through the firmware's shading pass (graindrv.c) */
+ void drv_grain_prof_shading(s32 level);
++/* API 42: the graduated ND of the profile subject's stills (omk_prof_fx gnd, gnd_line, gnd_shape; strength 0 - none),
++ * through the firmware's band shading with our mask (graindrv.c): 0, -1 values refused, -2 no driver, -3 no mask hook */
++int drv_grain_prof_gnd(u32 gnd, u32 line, u32 shape);
++/* The band hook's masks filled and refused, the last refusal's reason: 0 - no driver, 1 - no hook, 2 - in */
++int drv_grain_band_stats(u32 *fills, u32 *errs, u32 *last);
+ /* API 38, the second subject (core task): key - the job key of a colour profile's and Color Creator's stills (below 12,
+  * not the look's; one key, kept once given), on 1 - while pm_mode has effects and the look is not active: that key's
+  * stills of the look's job type take the route with the gain, optics and chroma given for the look's (the look's subject
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 7bba91f..5619a75 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -298,7 +298,8 @@ static int fx_slot(u32 prof)
+ 
+ static int fx_any(const omk_prof_fx *f)
+ {
+-    return f->optics[OMK_OPTICS_BLOOM] || f->optics[OMK_OPTICS_HALATION] || f->grain || f->clarity || f->shading;
++    return f->optics[OMK_OPTICS_BLOOM] || f->optics[OMK_OPTICS_HALATION] || f->grain || f->clarity || f->shading ||
++           (f->gnd & 3);
+ }
+ 
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+@@ -311,7 +312,8 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+     if (f && (f->optics[OMK_OPTICS_BLOOM] > OMK_OPTICS_MAX || f->optics[OMK_OPTICS_HALATION] > OMK_OPTICS_MAX ||
+               f->grain >= OMK_GRAIN_LEVELS || f->clarity < -5 || f->clarity > 5 ||
+               f->shading < -5 || f->shading > 5 || f->tile < -1 || f->tile >= OMK_GRAIN_TILES ||
+-              f->chroma > OMK_GRAIN_CHROMA_MAX))
++              f->chroma > OMK_GRAIN_CHROMA_MAX || (f->gnd & ~0x83u) || f->gnd_line > 100 || (f->gnd_shape & 3) > 2 ||
++              (signed char)f->gnd_shape >> 2 < -18 || (signed char)f->gnd_shape >> 2 > 18))
+         return -1;
+     for (u32 i = 0; f && i < 4; i++)
+         if (f->shape[i] < -2 || f->shape[i] > 2)
+@@ -326,6 +328,9 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+         mem_copy(d->shape, f->shape, sizeof(d->shape));
+         d->clarity = f->clarity;
+         d->shading = f->shading;
++        d->gnd_line = f->gnd_line;
++        d->gnd_shape = f->gnd_shape;
++        d->gnd = f->gnd;
+         d->grain = f->grain;                /* last: the core task reads it first */
+     } else {
+         mem_set(d, 0, sizeof(*d));
+@@ -335,10 +340,11 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+         log_printf(OMK_LOG_INFO, "profiles: %s gives the effects of colour profiles and Color Creator", m->name);
+     }
+     if (was != fx_any(d) || fx_any(d))
+-        log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u, clarity %d, shading %d",
++        log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u, clarity %d, shading %d, "
++                   "gnd %x line %u shape %x",
+                    k ? "colour profile" : "Color Creator", (u32)k, d->optics[OMK_OPTICS_BLOOM],
+                    d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma, (int)d->clarity,
+-                   (int)d->shading);
++                   (int)d->shading, d->gnd, d->gnd_line, d->gnd_shape);
+     return grain_on() ? 0 : -2;            /* the route's hooks are in; grain itself needs a tile too */
+ }
+ 
+@@ -466,6 +472,14 @@ void prof_service(u32 now)
+                        any, f.optics[OMK_OPTICS_BLOOM], f.optics[OMK_OPTICS_HALATION], f.grain, (int)f.clarity,
+                        (int)f.shading);
+         }
++        {                                   /* API 42: the graduated ND's masks */
++            u32 bf = 0, be = 0, bl = 0;
++            int bh = drv_grain_band_stats(&bf, &be, &bl);
++
++            if (bh)
++                log_printf(OMK_LOG_DEBUG, "profiles: shot %u graduated ND: hook %s, masks filled %u, refused %u (last %u)",
++                           s.takes, bh > 1 ? "in" : "not in", bf, be, bl);
++        }
+     }
+ #endif
+     if (s.ui_seq != seen_seq) {             /* the user picked a profile or left it: tell the owner, here in the core task */
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index d9475e3..98f548b 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -119,6 +119,8 @@ grain_h2_back = 0x603a5319;             /* the tile node builder past mov sp,a0;
+ grain_setup_back = 0x6038a5b2;          /* the setup gate at its cmp 12,d1, after mov (11308,a0),d1; clr d0 at 0x6038a5ad */
+ grain_gate_one = 0x6038a5b6;            /* the setup gate's planner call (P+8 is 1) */
+ grain_gate_out = 0x6038a5bb;            /* the setup gate's exthu d0; ret (P+8 neither 0, 1 nor 2) */
++grain_band_ok = 0x603a441a;             /* the mask cache after a load that returned 0 (API 42, B at 0x603a4408) */
++grain_band_fail = 0x603a440d;           /* the mask cache's path for a failed load */
+ grain_h3_back = 0x6038a5d6;             /* the cleanup gate past mov (11308,a0),d0; cmp 12,d0 at 0x6038a5d0 */
+ grain_wl_back = 0x6038a537;             /* the planner selector 0x6038a4f0 past mov (11308,a2),d0; cmp 12,d0 at 0x6038a531 */
+ grain_wl_after = 0x6038a549;            /* ... after its planner call: d0 the planner's result, a2 h, a3 P */
+diff --git a/src/platform/om5m2/fw1100/gndmask.h b/src/platform/om5m2/fw1100/gndmask.h
+new file mode 100644
+index 0000000..6023a37
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/gndmask.h
+@@ -0,0 +1,80 @@
++/* The graduated ND's gain mask (API 42): plain C, run as it is by the driver's band-mask hook (graindrv.c) and by the
++ * host test (tests/host/test_gndmask.c).
++ *
++ * The firmware's band shading (the ART Shade Effect) multiplies a still by a 160 x 120 mask of u16 gains, 1027 the
++ * full picture and 0 black (resources 0x1e..0x27; E-M5 III notes, OM-5 II 1.1 the same bytes). Rows are taken top
++ * first, 160 samples a row (not yet seen on the camera: a mask that comes out upside down is the "bottom" setting).
++ *
++ * The line: through the point at line % of the height from the top, in the middle of the width, tilted by tilt x 5
++ * degrees (+ clockwise). Across it the darkening fades in over a band of 20, 10 or 5 % of the height (soft, medium,
++ * hard) with a smoothstep, to strength stops (1..3) on the dark side, which is above the line or below it. Gains are
++ * 1027 x 2^-stops, so the clear side is exactly the stock full gain. Everything is integer: Q14 sines, a Q15 table of
++ * 2^-(i/64), distances in 1/240 of the height (half a sample row). */
++#ifndef GNDMASK_H
++#define GNDMASK_H
++
++#include "omk_types.h"
++
++#define GND_W 160
++#define GND_H 120
++#define GND_SAMPLES (GND_W * GND_H)
++#define GND_BYTES (GND_SAMPLES * 2)
++#define GND_FULL 1027u                      /* the stock masks' full gain */
++#define GND_STOPS_MAX 3
++#define GND_TILT_MAX 18                     /* x 5 degrees */
++#define GND_SOFT_MAX 2
++
++/* omk_prof_fx's gnd, gnd_line, gnd_shape (omk_api.h): 0 - valid; the strength 0 is valid and means none */
++static inline int gnd_check(u32 gnd, u32 line, u32 shape)
++{
++    s32 tilt = (s32)(signed char)(u8)shape >> 2;
++
++    if ((gnd & ~0x83u) || line > 100 || (shape & 3) > GND_SOFT_MAX || tilt < -GND_TILT_MAX || tilt > GND_TILT_MAX)
++        return -1;
++    return 0;
++}
++
++/* The gain of one sample (x 0..159, y 0..119) */
++static inline u32 gnd_gain(u32 x, u32 y, u32 gnd, u32 line, u32 shape)
++{
++    static const u16 pow2[64] = {
++        32768, 32415, 32066, 31720, 31379, 31041, 30706, 30376, 30048, 29725, 29405, 29088, 28774, 28464, 28158, 27855,
++        27554, 27258, 26964, 26674, 26386, 26102, 25821, 25543, 25268, 24995, 24726, 24460, 24196, 23936, 23678, 23423,
++        23170, 22921, 22674, 22430, 22188, 21949, 21713, 21479, 21247, 21019, 20792, 20568, 20347, 20127, 19911, 19696,
++        19484, 19274, 19066, 18861, 18658, 18457, 18258, 18061, 17867, 17674, 17484, 17296, 17109, 16925, 16743, 16562};
++    static const u16 sine[GND_TILT_MAX + 1] = {
++        0, 1428, 2845, 4240, 5604, 6924, 8192, 9397, 10531, 11585, 12551, 13421, 14189, 14849, 15396, 15826, 16135,
++        16322, 16384};
++    static const s32 band[GND_SOFT_MAX + 1] = {48, 24, 12};     /* 20, 10, 5 % of the height, in 1/240 of it */
++    u32 stops = gnd & 3, idx;
++    s32 tilt = (s32)(signed char)(u8)shape >> 2, a = tilt < 0 ? -tilt : tilt;
++    s32 s = tilt < 0 ? -(s32)sine[a] : (s32)sine[a], c = sine[GND_TILT_MAX - a];
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1);     /* 1/240 of the height, from the top middle */
++    s32 L = ((s32)line * 2 * GND_H + 50) / 100, w = band[shape & 3], d, t, sm;
++
++    if (!stops)
++        return GND_FULL;
++    d = (Y - L) * c - X * s;                /* the signed distance from the line x 16384, + below it */
++    if (!(gnd & 0x80))
++        d = -d;                             /* + on the dark side */
++    t = (d + w * 8192) / (w * 16);          /* across the band 0..1024 */
++    if (t <= 0)
++        return GND_FULL;
++    if (t > 1024)
++        t = 1024;
++    sm = (t * t / 1024) * (3072 - 2 * t) / 1024;    /* smoothstep, Q10 */
++    idx = (u32)(sm * (s32)stops) >> 4;      /* stops in 1/64 */
++    return ((GND_FULL * (u32)pow2[idx & 63] + 16384) >> 15) >> (idx >> 6);
++}
++
++/* The whole mask into dst (GND_SAMPLES u16, written as words: two samples a word, the first in the low half) */
++static inline void gnd_mask_fill(volatile u32 *dst, u32 gnd, u32 line, u32 shape)
++{
++    u32 x, y;
++
++    for (y = 0; y < GND_H; y++)
++        for (x = 0; x < GND_W; x += 2)
++            *dst++ = gnd_gain(x, y, gnd, line, shape) | gnd_gain(x + 1, y, gnd, line, shape) << 16;
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 315f641..f627a9b 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -77,6 +77,7 @@
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "texfill.h"
++#include "gndmask.h"
+ 
+ #define SEL_SITE 0x603ecda1
+ #define SET_SITE 0x6036fc74
+@@ -126,6 +127,14 @@
+ #define SHADE_FLAG 0x80000u
+ #define H_FLAGS 16                          /* h+16 (P+12): the job's flags */
+ #define H_SHADE 5588                        /* h+5588: the shading level the callback reads (s8 -5..5) */
++#define BAND_FLAG 0x1000u                   /* API 42: the band shading (Shade Effect), orientation 2: the setup asks the
++                                               mask cache for (type, variant, 2) (0x6038e4d9) */
++#define H_BAND 14564                        /* h+14564: the mask record the setup got (0x603a4344), the callback reads */
++#define H_ARTKIND 34                        /* h+34: 0x19 or 0x1a - the setup takes variant 3, else h+22 (P+18) */
++#define BAND_TABLE 0x60565678u              /* u16 [2][11]: the mask's resource by orientation (1: the second row) and
++                                               variant, 0xffff none (0x603a4eaa) */
++#define BAND_SITE 0x603a4408                /* in the mask cache 0x603a4344, after its call of the loader 0x603a6286 */
++#define BAND_REQ_US 200000u                 /* a band request older than this (G to the loader) is not ours */
+ #define H_P 4
+ #define H_REQ 8                             /* P+4: the record's request C (0x6041e8dc: P+4 = a0) */
+ #define H_P8 12                             /* P+8: the gates go on only for 0 and 2 */
+@@ -166,6 +175,8 @@
+                                                with the callback 0x60391516, which does nothing. The ART planner's own
+                                                last step after 0x6038cfa5 (P+28 not 0, 0x6038dfb6) */
+ #define STEP_SF_OUT 0x603934ba              /* the Soft Focus pass to the outputs (the optics layer's chain, PAIR) */
++#define STEP_B_OUT 0x60391c43               /* API 42: the same pass with the band shading's callback 0x6039192b (the
++                                               mask's descriptor to B+532): the planner's step for flags 0x1800 */
+ #define STEP_M_OUT 0x60391b8f               /* the same pass with the shading callback 0x60391d48: the stock last step
+                                                of the monochrome list, from the job flag 0x80000 (0x6038e0a2) */
+ #define LIST_DEV 1                          /* the list the planner built (ring detail) */
+@@ -233,6 +244,8 @@ typedef struct {
+     u32 route, chroma, tag;                 /* DRV_GRAIN_*, the chroma gain and the tag the job was created with */
+     u32 t0;                                 /* drv_ticks at W: the job's time to H3 */
+     s32 shade;                              /* the profile's shading -5..5; 0 - none, or the shading pass not in the list */
++    u32 gnd;                                /* API 42: the graduated ND (gnd | line << 8 | shape << 16), 0 - none, or the
++                                               band pass not in the list; it takes the place of the shading */
+ } tex_live_t;
+ 
+ typedef struct {
+@@ -275,6 +288,11 @@ typedef struct {
+      * they take the route now (pm_mode has effects, the look is not active); the core task writes, W reads */
+     u32 key2, prof;
+     s32 shade;                              /* the profile subject's shading -5..5 (0 none); the core task writes */
++    /* API 42: the profile subject's graduated ND (gnd | line << 8 | shape << 16, 0 none; the core task writes); the
++     * band-mask hook in (install); per CPU, G's request to the mask's loader (the job, its key, when) */
++    u32 gnd, band_hook;
++    struct { u32 h, gnd, key, t0; } band[CPUS];
++    u32 band_fills, band_errs, band_last;   /* the loader hook: masks filled, refused (band_last: why, BE_*) */
+ } tex_t;
+ 
+ /* Only through slot(): the uncached alias; word 1 - the arena block */
+@@ -306,6 +324,7 @@ void drv_tramp_grain_h3(void);
+ void drv_tramp_grain_wl(void);
+ void drv_tramp_grain_det(void);
+ void drv_tramp_grain_setup(void);
++void drv_tramp_grain_band(void);
+ u32 drv_optics_list(u8 *h, u32 room, u32 *out);    /* opticsdrv.c: the optics layer's steps for a list (at most 3) */
+ void drv_optics_blend(u8 *ctx, u32 kase);   /* opticsdrv.c: the layer's blend made additive (cases 11, 12) */
+ void drv_optics_ended(u8 *h);               /* opticsdrv.c: our job ended (its substage counted) */
+@@ -502,6 +521,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+     u32 slot, e = 0, seq, st, what, rec, t0, builds, i, mode, gain = 0, fill = 0, route = 0, chroma = 0, tag = 0;
+     u32 stale = 0, age, oldest, bare = 0;
+     s32 shade = 0;
++    u32 gnd = 0;
+     u16 par[3];
+ 
+     what = tex_check(h);
+@@ -551,9 +571,11 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         route = t->route;
+         chroma = t->chroma;
+         tag = t->tag;
+-        if (*(const u32 *)(h + H_KEY) == t->key2)
++        if (*(const u32 *)(h + H_KEY) == t->key2) {
+             shade = t->shade;               /* a colour profile's shading: its stills only */
+-        if (!gain && (t->optics || shade) && route != DRV_GRAIN_GF)
++            gnd = t->band_hook ? t->gnd : 0;    /* API 42: and its graduated ND */
++        }
++        if (!gain && (t->optics || shade || gnd) && route != DRV_GRAIN_GF)
+             route = DRV_GRAIN_LIST;         /* the optics layer alone: the mask route's list, no grain blended (the
+                                                camera, card129: a picture without grain) */
+         if (*(const u32 *)(h + H_KEY) != t->key && (!t->prof || route == DRV_GRAIN_GF))
+@@ -574,6 +596,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         t->live[slot].chroma = chroma;
+         t->live[slot].tag = tag;
+         t->live[slot].shade = shade;
++        t->live[slot].gnd = gnd;
+         t->live[slot].t0 = drv_ticks();
+         t->live[slot].h = (u32)h;
+     }
+@@ -668,7 +691,7 @@ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+     if (key == t->key) {
+         if ((!t->gain && !t->optics) || !drv_look_active())
+             return 0;                       /* not the look's still, or its strength is Off and no optics layer */
+-    } else if (!t->key2 || key != t->key2 || !t->prof || (!t->gain && !t->optics && !t->shade) ||
++    } else if (!t->key2 || key != t->key2 || !t->prof || (!t->gain && !t->optics && !t->shade && !t->gnd) ||
+                t->route == DRV_GRAIN_GF ||
+                drv_look_active()) {
+         return 0;                           /* API 38: a colour profile's still only while its effects are in force, and
+@@ -711,6 +734,22 @@ u32 drv_grain_wl(u8 *h)
+ }
+ 
+ /* A step at entry k of the job's list; +4 and +8 are 0 (the creator zeroes the table, 0x603895ec, and writes them so) */
++/* API 42: the variant the setup asks the mask cache for (0x6038e4d9) has a stock mask in orientation 2, so the
++ * loader (0x603a6286) gets something to load and replace; else the setup fails the job (0x9ecf) */
++static u32 band_variant(const u8 *h)
++{
++    u8 kind = *(const u8 *)(h + H_ARTKIND);
++
++    return kind == 0x19 || kind == 0x1a ? 3 : *(const u8 *)(h + H_P18);
++}
++
++static int band_mask_there(const u8 *h)
++{
++    u32 v = band_variant(h);
++
++    return v < 11 && *(const volatile u16 *)(BAND_TABLE + 2 * v) != 0xffff;
++}
++
+ static void put_step(u8 *h, u32 k, u32 fn)
+ {
+     *(u32 *)(h + H_STEPS + 12 * k) = fn;
+@@ -743,6 +782,7 @@ void drv_grain_wl_after(u8 *h)
+         if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_M901)
+             list |= LIST_901;
+         if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_OUT || *(const u32 *)(h + H_STEPS + 12 * k) == STEP_M_OUT ||
++            *(const u32 *)(h + H_STEPS + 12 * k) == STEP_B_OUT ||
+             *(const u32 *)(h + H_STEPS + 12 * k) == STEP_SF_OUT)
+             list |= LIST_OUT;
+     }
+@@ -765,15 +805,20 @@ void drv_grain_wl_after(u8 *h)
+             put_step(h, n++, st[j]);
+         if (m)
+             list |= LIST_PROBE;
+-        if (m >= 2 || (*(const u32 *)(h + H_FLAGS) & SETUP_FLAGS & ~SHADE_FLAG))
++        if (m >= 2 || (*(const u32 *)(h + H_FLAGS) & SETUP_FLAGS & ~SHADE_FLAG)) {
+             t->live[i].shade = 0;           /* the layer's own pass to the outputs; or flags the setup would build for */
++            t->live[i].gnd = 0;
++        }
++        if (t->live[i].gnd && !band_mask_there(h))
++            t->live[i].gnd = 0;             /* no stock mask to load for this picture's variant: the setup would fail */
+         if (m < 2)                          /* the probe's step alone (or none): the plain pass to the outputs, or the
+-                                               shading pass (G gives the job its map) */
+-            put_step(h, n++, t->live[i].shade ? STEP_M_OUT : STEP_OUT);
++                                               band pass (API 42) or the shading pass (G gives the job its mask or map) */
++            put_step(h, n++, t->live[i].gnd ? STEP_B_OUT : t->live[i].shade ? STEP_M_OUT : STEP_OUT);
+         *(u16 *)(h + H_NSTEPS) = n;
+         list |= LIST_OUT;
+     } else {
+         t->live[i].shade = 0;               /* no pass of ours to the outputs */
++        t->live[i].gnd = 0;
+     }
+     r = &t->ring[t->live[i].ring & (TEX_RING - 1)];
+     r->detail = list | n << 8;
+@@ -804,13 +849,72 @@ u32 drv_grain_setup(u8 *h)
+         return key;
+     for (i = 0; i < TEX_LIVE && t->live[i].h != (u32)h; i++)
+         ;
+-    if (i == TEX_LIVE || !t->live[i].shade)
++    if (i == TEX_LIVE || (!t->live[i].shade && !t->live[i].gnd))
+         return key;
++    if (t->live[i].gnd) {                   /* API 42: the band pass is in the list (wl_after), the shading's is not */
++        u32 c = cpu_now();
++
++        t->band[c].h = (u32)h;
++        t->band[c].gnd = t->live[i].gnd;
++        t->band[c].key = *(const u16 *)(h + H_TYPE) | band_variant(h) << 16 | 2u << 24;
++        t->band[c].t0 = drv_ticks();
++        *(u32 *)(h + H_FLAGS) |= BAND_FLAG;
++        return 12;
++    }
+     *(u32 *)(h + H_FLAGS) |= SHADE_FLAG;
+     *(signed char *)(h + H_SHADE) = (signed char)t->live[i].shade;
+     return 12;
+ }
+ 
++/* The graduated ND (API 42, core 0034). The firmware's band shading (ART Shade Effect, flags 0x1800) multiplies a still
++ * by a 160 x 120 mask of u16 gains through the same pass to the outputs as the shading, with the callback 0x6039192b
++ * (the mask's descriptor to B+532); the setup 0x6038e4d9 asks the mask cache 0x603a4344 for (job type, variant,
++ * orientation) and keeps the record at h+14564, the cleanup 0x6038e8b2 releases it (0x603a46d2: freed at the last
++ * reference). Our profile's still: wl_after puts that pass (STEP_B_OUT) in place of the plain one; G sets the flag
++ * 0x1000 and asks for this CPU's next mask load; the cache loads the stock mask (0x603a6286: a firmware resource into
++ * a buffer of its own) and B, after the load, writes our gradient over it (gndmask.h). A cache hit (a job of ours still
++ * holding the mask: a burst) takes the mask as it is. The band takes the place of the shading: one callback a pass */
++
++/* B (thunks.s): the mask cache's loader returned 0 for the record rec (4-byte key, then the 64-byte descriptor at +4:
++ * the data, format 0x80c, 160 x 120, the buffer's size at +76) */
++enum { BE_KEY = 1, BE_DESC, BE_ALIGN, BE_RANGE, BE_OLD };
++void drv_grain_band_loaded(u8 *rec)
++{
++    volatile tex_t *t = tex();
++    u32 c = cpu_now(), gnd, key, data, u, e = 0;
++
++    if (!t || !rec || !t->band[c].gnd)
++        return;
++    gnd = t->band[c].gnd;
++    key = t->band[c].key;
++    t->band[c].gnd = 0;                     /* one load a request */
++    data = *(const u32 *)(rec + 4);
++    if (drv_ticks_since(t->band[c].t0) > BAND_REQ_US)
++        e = BE_OLD;
++    else if ((*(const u16 *)rec | (u32)rec[2] << 16 | (u32)rec[3] << 24) != key)
++        e = BE_KEY;                         /* another job's mask (an ART filter's): left alone */
++    else if (*(const u16 *)(rec + 12) != 0x80c || *(const u16 *)(rec + 14) != GND_W ||
++             *(const u16 *)(rec + 18) != GND_H || *(const u32 *)(rec + 76) != GND_BYTES)
++        e = BE_DESC;
++    else if ((data & 3) || data != *(const u32 *)(rec + 68))
++        e = BE_ALIGN;                       /* the data at the start of the buffer the loader allocated (+68), whose
++                                               size (+76) is the mask's */
++    else {
++        u = data >= DIRECT_LO && data < DIRECT_HI ? data + DRV_UNCACHED : data;
++        if (u < DIRECT_LO + DRV_UNCACHED || u > DIRECT_HI + DRV_UNCACHED - GND_BYTES ||
++            (u < GUARD_HI + DRV_UNCACHED && u + GND_BYTES > GUARD_LO + DRV_UNCACHED))
++            e = BE_RANGE;
++        else
++            gnd_mask_fill((volatile u32 *)u, gnd & 0xff, gnd >> 8 & 0xff, gnd >> 16 & 0xff);
++    }
++    if (e) {
++        t->band_errs++;
++        t->band_last = e;
++    } else {
++        t->band_fills++;
++    }
++}
++
+ /* The uncached alias of the tile buffer to write, after the descriptor and its allocation were checked: 0, or FE_*.
+  * Only the CPU's direct window: image buffers can have bus addresses (0xb0000000 and up) that the CPU reaches only through
+  * a window register; writing their "cached alias" 0x7... reset the camera (core 1.07). Uncached writes need no cache
+@@ -921,9 +1025,12 @@ u32 drv_grain_tex_clean(u8 *h)
+         ;
+     if (i == TEX_LIVE)
+         return key;
+-    if (t->live[i].shade && (*(const u32 *)(h + H_FLAGS) & SHADE_FLAG))
+-        key = 12;                           /* G passed it as key 12: the stock cleanup releases the map */
++    if ((t->live[i].shade && (*(const u32 *)(h + H_FLAGS) & SHADE_FLAG)) ||
++        (t->live[i].gnd && (*(const u32 *)(h + H_FLAGS) & BAND_FLAG)))
++        key = 12;                           /* G passed it as key 12: the stock cleanup releases the map or the mask */
+     cpu = cpu_now();
++    if (t->band[cpu].h == (u32)h)
++        t->band[cpu].gnd = 0;               /* a request the cache answered from a mask it held: no load came */
+     drv_optics_ended(h);                    /* the optics probe's count of the job (nothing without the probe) */
+     {
+         volatile u32 *d = &t->done[cpu][t->done_n[cpu] % DONE_RING].seq;
+@@ -981,6 +1088,7 @@ static int install(const drv_grain_cfg *c)
+     static const u8 w_site[5] = {0xfa, 0x02, 0x2c, 0x2c, 0xa0};    /* mov (11308,a2),d0; cmp 12,d0 (+ 0x0c) */
+     static const u8 d_site[5] = {0xf8, 0x24, 0x18, 0x8a, 0x01};    /* mov (24,a0),a1; mov 1,d2 */
+     static const u8 g_site[5] = {0xc8, 0x15, 0xa5, 0x02, 0xc8};    /* beq; cmp 2,d1; beq (its 08, cmp 0,d1 after) */
++    static const u8 b_site[5] = {0x1c, 0xa0, 0x00, 0xc8, 0x0f};    /* exthu d0; cmp 0,d0; beq 0x603a441a */
+     volatile tex_t *t;
+     int rc;
+ 
+@@ -1040,6 +1148,9 @@ static int install(const drv_grain_cfg *c)
+         rc += 70;
+         goto undo_g;
+     }
++    /* API 42: the band-mask hook. Alone it changes nothing (no request without G's band); without it no graduated ND,
++     * the rest stays */
++    t->band_hook = !drv_code_jump(BAND_SITE, b_site, (void *)drv_tramp_grain_band);
+     return 0;
+     /* A step that failed: the hooks already in go out again, last first - half a set must never run (camera
+      * 2026-12-07: SET, SEL, H2, H3 and D in without G and W, restarts at stills). The allocator's setup hook stays
+@@ -1263,6 +1374,33 @@ void drv_grain_prof_shading(s32 level)
+         t->shade = level < -5 ? -5 : level > 5 ? 5 : level;
+ }
+ 
++int drv_grain_prof_gnd(u32 gnd, u32 line, u32 shape)
++{
++    volatile tex_t *t = tex();
++
++    if (!t)
++        return -2;
++    if (gnd_check(gnd, line, shape))
++        return -1;
++    if (!t->band_hook)
++        return gnd & 3 ? -3 : 0;
++    t->gnd = gnd & 3 ? gnd | line << 8 | shape << 16 : 0;
++    return 0;
++}
++
++/* API 42: the band hook's counts for the log (0 - no driver) */
++int drv_grain_band_stats(u32 *fills, u32 *errs, u32 *last)
++{
++    volatile tex_t *t = tex();
++
++    if (!t)
++        return 0;
++    *fills = t->band_fills;
++    *errs = t->band_errs;
++    *last = t->band_last;
++    return 1 + (int)t->band_hook;
++}
++
+ void drv_grain_look_optics(u32 on)
+ {
+     volatile tex_t *t = tex();
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 40ce337..78f9ca7 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -1465,6 +1465,27 @@ _drv_tramp_grain_setup:
+ 	clr	d0
+ 	jmp	grain_setup_back
+ 
++# B, the mask cache 0x603a4344 at 0x603a4408, right after its call of the loader 0x603a6286 (d0 its result; the record
++# at the cache's (4,sp)): the displaced exthu d0; cmp 0,d0; beq 0x603a441a are done here. Loaded (0):
++# drv_grain_band_loaded(record) may write the graduated ND over the stock mask (API 42), then on at 0x603a441a; else
++# the failure path at 0x603a440d. No register is live at either (both reload from the stack)
++	.global	_drv_tramp_grain_band
++_drv_tramp_grain_band:
++	exthu	d0
++	cmp	0,d0
++	bne	.Lband_fail
++	mov	(4,sp),d0			# the record, before our own frame
++	add	-4,sp
++	movm	[d2,d3,a2,a3,other],(sp)
++	add	-12,sp
++	call	_drv_grain_band_loaded,[],0
++	add	12,sp
++	movm	(sp),[d2,d3,a2,a3,other]
++	add	4,sp
++	jmp	grain_band_ok
++.Lband_fail:
++	jmp	grain_band_fail
++
+ # W, the planner selector 0x6038a4f0 at 0x6038a531 (P+8 is 0 or 2; a2 = h, a3 = P): drv_grain_wl(h) 0 - the stock
+ # key test (the displaced mov (11308,a2),d0; cmp 12,d0, whose flags the bne at the return address tests); 1 - ours: the
+ # key h+11308 is the grain film's now, the ART planner 0x6038c072 is called as 0x6038a53a calls it, then
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index df5d164..9e34ad2 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 41
++#define OMK_API_VERSION 42
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -79,7 +79,14 @@ typedef struct omk_prof_fx {
+     signed char shading;                    /* -5..5: the firmware's own shading (the monochrome profile's), dark corners
+                                                - to light +; a still whose list ends in the plain pass (Bloom or Halation
+                                                on it: the layer's own pass) keeps none */
+-    u8 reserved[3];                         /* 0 */
++    /* API 42: a graduated ND on the stills (the firmware's band shading with a mask of our own); 0 - none, and the
++     * value older modules give. It takes the place of the shading above when both are set */
++    u8 gnd;                                 /* bits 0-1 the strength: 0 none, 1..3 stops; bit 7 darkens below the line
++                                               (else above it); other bits 0 */
++    u8 gnd_line;                            /* 0..100: the line's place, % of the height from the top (in the middle of
++                                               the width; landscape: the sensor's frame) */
++    u8 gnd_shape;                           /* bits 0-1 the transition: 0 soft (20 % of the height), 1 medium (10 %), 2
++                                               hard (5 %); bits 2-7 the tilt, signed, -18..18 x 5 degrees, + clockwise */
+ } omk_prof_fx;
+ /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
+ typedef void (*omk_prof_fn)(u32 prof, void *ctx);
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 174bf47..f7bdba0 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1454,3 +1454,12 @@ int drv_cc_values(const s16 *v)
+         host_cc_v[i] = v[i];
+     return 0;
+ }
++
++/* API 42: the graduated ND's band hook (graindrv.c): no driver on the host */
++int drv_grain_band_stats(u32 *fills, u32 *errs, u32 *last)
++{
++    (void)fills;
++    (void)errs;
++    (void)last;
++    return 0;
++}
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index d30e909..db5d53f 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -189,7 +189,7 @@ if [ "$out" = ok ]; then pass "filmlook edits: the blocks and the pace"; else fa
+ # one and the definition; the editors' quarter sine table against the full one it replaced; the optics probe's address
+ # checks, sum and stripes; the handing of its work to its worker task (request, answer, stop, the limits); the layer's
+ # curves, read, Gaussians (their sigma) and words, and the fast code against the first version (the same values); the column's switches
+-for t in test_texfill test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime test_ispshift test_pmkey; do
++for t in test_texfill test_gndmask test_edtrig test_optprobe test_optwork test_optlayer test_rowsw test_uitime test_ispshift test_pmkey; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+diff --git a/tests/host/test_gndmask.c b/tests/host/test_gndmask.c
+new file mode 100644
+index 0000000..733aedc
+--- /dev/null
++++ b/tests/host/test_gndmask.c
+@@ -0,0 +1,99 @@
++/* Host test of the graduated ND's mask (src/platform/om5m2/fw1100/gndmask.h, the code the band-mask hook runs): the
++ * clear side is the stock full gain, the dark side 1027 >> stops, the gain never rises towards the dark side, a level
++ * line gives level rows, "bottom" mirrors "top", a tilt moves the line's ends opposite ways, and gnd_check refuses what
++ * omk_prof_fx may not hold. Prints "ok", or what failed. */
++#include <stdio.h>
++#include <string.h>
++#include "omk_types.h"
++#include "gndmask.h"
++
++static u32 m[GND_SAMPLES / 2];
++static int bad;
++
++#define FAIL(...) do { fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); bad = 1; } while (0)
++
++static u32 at(u32 x, u32 y)
++{
++    return (m[(y * GND_W + x) / 2] >> ((x & 1) * 16)) & 0xffff;
++}
++
++static u32 shape_of(u32 soft, s32 tilt)
++{
++    return (soft & 3) | ((u32)(tilt << 2) & 0xfc);
++}
++
++int main(void)
++{
++    u32 st, soft, x, y, g;
++
++    for (st = 0; st <= GND_STOPS_MAX; st++)
++        for (soft = 0; soft <= GND_SOFT_MAX; soft++) {
++            gnd_mask_fill(m, st, 50, shape_of(soft, 0));
++            for (x = 0; x < GND_W; x++) {
++                if (at(x, GND_H - 1) != GND_FULL)
++                    FAIL("stops %u soft %u: bottom row %u not full", st, soft, at(x, GND_H - 1));
++                if (at(x, 0) != (st ? GND_FULL >> st : GND_FULL))
++                    FAIL("stops %u soft %u: top row %u, want %u", st, soft, at(x, 0), GND_FULL >> st);
++                for (y = 1; y < GND_H; y++)
++                    if (at(x, y) < at(x, y - 1))
++                        FAIL("stops %u soft %u: gain falls going down at %u,%u", st, soft, x, y);
++                for (y = 0; y < GND_H; y++)
++                    if (at(x, y) != at(0, y))
++                        FAIL("stops %u soft %u: a level line's row %u not level", st, soft, y);
++            }
++            if (st) {
++                g = at(0, GND_H / 2);       /* the line itself: about half the darkening (stops/2) */
++                if (g <= (GND_FULL >> st) || g >= GND_FULL)
++                    FAIL("stops %u soft %u: gain at the line %u", st, soft, g);
++            }
++        }
++    /* the band's width: soft wider than hard */
++    {
++        u32 n[3] = {0, 0, 0};
++
++        for (soft = 0; soft <= GND_SOFT_MAX; soft++) {
++            gnd_mask_fill(m, 2, 50, shape_of(soft, 0));
++            for (y = 0; y < GND_H; y++)
++                n[soft] += at(0, y) != GND_FULL && at(0, y) != GND_FULL >> 2;
++        }
++        if (!(n[0] > n[1] && n[1] > n[2] && n[2] >= 2))
++            FAIL("band rows soft %u, medium %u, hard %u", n[0], n[1], n[2]);
++    }
++    /* bottom mirrors top */
++    {
++        static u32 top[GND_SAMPLES / 2];
++
++        gnd_mask_fill(top, 2, 30, shape_of(1, 0));
++        gnd_mask_fill(m, 0x82, 70, shape_of(1, 0));
++        for (y = 0; y < GND_H; y++)
++        {
++            s32 a = (s32)at(5, y), b = (s32)((top[((GND_H - 1 - y) * GND_W + 5) / 2] >> 16) & 0xffff);
++
++            if (a - b > 1 || b - a > 1)     /* integer rounding only */
++                FAIL("bottom at 70 %% is not top at 30 %% mirrored, row %u: %d against %d", y, a, b);
++        }
++    }
++    /* a tilt: + clockwise lowers the right end (it reaches further down on the dark side above) */
++    gnd_mask_fill(m, 3, 50, shape_of(2, 6));
++    if (!(at(GND_W - 1, GND_H / 2 + 10) < at(0, GND_H / 2 + 10) && at(0, GND_H / 2 - 10) > at(GND_W - 1, GND_H / 2 - 10)))
++        FAIL("tilt +30: right %u left %u below the middle", at(GND_W - 1, GND_H / 2 + 10), at(0, GND_H / 2 + 10));
++    gnd_mask_fill(m, 3, 50, shape_of(2, -6));
++    if (!(at(0, GND_H / 2 + 10) < at(GND_W - 1, GND_H / 2 + 10)))
++        FAIL("tilt -30: left %u right %u below the middle", at(0, GND_H / 2 + 10), at(GND_W - 1, GND_H / 2 + 10));
++    /* line at 0 or 100: all clear or all dark beyond the band */
++    gnd_mask_fill(m, 1, 0, shape_of(2, 0));
++    if (at(0, GND_H - 1) != GND_FULL || at(0, 20) != GND_FULL)
++        FAIL("line at the top edge darkens the frame");
++    gnd_mask_fill(m, 1, 100, shape_of(2, 0));
++    if (at(0, 0) != GND_FULL >> 1 || at(0, GND_H - 20) != GND_FULL >> 1)
++        FAIL("line at the bottom edge leaves the frame clear");
++    /* the checks */
++    if (gnd_check(0, 0, 0) || gnd_check(0x83, 100, shape_of(2, 18)) || gnd_check(3, 50, shape_of(0, -18)))
++        FAIL("gnd_check refuses valid values");
++    if (!gnd_check(4, 50, 0) || !gnd_check(1, 101, 0) || !gnd_check(1, 50, 3) || !gnd_check(1, 50, shape_of(0, 19)) ||
++        !gnd_check(1, 50, shape_of(0, -19)) || !gnd_check(0x100, 50, 0))
++        FAIL("gnd_check takes invalid values");
++    if (!bad)
++        puts("ok");
++    return bad;
++}
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 24bf2b1..7658c8c 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -387,7 +387,7 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     {   /* API 38: effects of colour profiles and Color Creator - ranges, the owner, the picture mode in force */
+         extern int host_look_active, host_pm_cc;
+         extern u32 host_grain_tiles;
+-        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, {0, 0, 0}}, now;
++        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, 0, 0, 0}, now;
+         omk_mod other;
+ 
+         CHECK(api->version >= 38 && api->prof_effects != 0);
+-- 
+2.43.0
+

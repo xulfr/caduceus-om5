@@ -100,6 +100,27 @@ So a graduated mask needs no new loader: either a resource number whose body is 
 or a core patch that fills the 160 x 120 buffer after `e148_band_mask_load` returns 0. The second keeps the stock
 firmware untouched and suits the card-only rule. Still open: what the band callback reads besides the mask.
 
+### Core patch 0034 (API 42, host only)
+
+Read from the firmware image (objdump of the stock 1.1 image, base `0x60021020`):
+
+- The band callback `0x6039192b` copies the mask record's 64-byte descriptor to B+532 (stage 0) or B+148 (stage 3)
+  and sets B+1838 / B+656 to `0x0a00`. It reads no level: the gain is all in the mask.
+- The planner gives flags 0x1800 the step `0x60391c43`: the same pass to the outputs (`0x60391f1f`) as the shading's
+  `0x60391b8f`, with `0x6039192b` as its callback. One callback per pass, so the band and the shading cannot both run.
+- The setup's cache key is (job type at h+20, variant, orientation): the variant is h+22 (the picture's aspect, P+18),
+  or 3 for kinds 0x19/0x1a. The table at `0x60565678` holds resources for variants 1–4, 9 and 10 in both orientations.
+- The cache frees a mask at its last reference (`0x603a46d2`), so a mask lives only while a job holds it.
+
+The patch: `omk_prof_fx`'s three reserved bytes become `gnd` (strength 1–3 stops, bit 7 below the line),
+`gnd_line` (0–100 % from the top) and `gnd_shape` (soft/medium/hard band, tilt −90..90° in 5° steps). The profile's
+still gets the band step in place of the plain one (only when its variant has a stock mask, else the setup would fail
+the job), G sets flag 0x1000 and records a per-CPU request, and a new hook after the cache's loader call (`0x603a4408`)
+writes our gradient over the freshly loaded stock mask, after checking the record's key, descriptor and buffer.
+`gndmask.h` is integer-only and host-tested (`tests/host/test_gndmask.c`). The debug log's per-still lines count the
+masks filled and refused. CADCOLOR does not send it yet (no recipe field or tool). Not run on the camera; untested
+assumptions: the mask's row order (top first) and that the band pass on a key-11 still behaves as on an ART still.
+
 ### Next steps (static, no build)
 
 - Done: the setup gate, the mask cache and the output callback (above).

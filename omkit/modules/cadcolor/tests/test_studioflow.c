@@ -820,6 +820,14 @@ static void camera_flow(void){
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && selects==s0+1 && selected==OMK_PROF_STOCK(29));
     CHECK(writes==w && mono_writes==m && current_profile==OMK_PROF_NONE);
     press(OMK_KEY_OK_UP,0);
+    /* owner, round 9: an ART filter chosen, Studio again from the control panel, then a move: a restart */
+    CHECK(entry() && visit);press(OMK_KEY_OK_UP,0);
+    {
+        static const u32 keys[]={OMK_KEY_DOWN,OMK_KEY_UP,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,OMK_KEY_RIGHT,OMK_KEY_LEFT};
+        for(u32 k=0;k<sizeof(keys)/sizeof(keys[0]);k++){press(keys[k],k==3?-1:1);snapshot("art-reentry");}
+    }
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    CHECK(!visit);
     /* back in: the Camera tab comes back on the mode chosen last; from a Monochrome Profile too */
     current_profile=OMK_PROF_MONO(1);
     CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit);
