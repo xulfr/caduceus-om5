@@ -19,6 +19,7 @@ enum ws_param {
     WP_GLOW = WP_HALATION + 3,                          /* the same */
     WP_WBMODE = WP_GLOW + 3,                            /* enum rx_wb: chosen, not stepped from the base (below) */
     WP_KELVIN,                                          /* the Kelvin step, RX_KELVIN_LO..RX_KELVIN_HI */
+    WP_GRAIN, WP_GRAIN_COLOUR,                          /* 0..RX_GRAIN_MAX each */
     WP_COUNT
 };
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */

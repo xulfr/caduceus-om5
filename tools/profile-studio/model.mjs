@@ -31,7 +31,9 @@ export const extended=[
   {key:'bloomRadius',name:'Glow radius',limit:2},{key:'bloomThreshold',name:'Glow threshold',limit:2},
   {key:'halationRadius',name:'Halation radius',limit:2},{key:'halationThreshold',name:'Halation threshold',limit:2},
   {key:'wbMode',name:'WB mode',min:0,limit:5,names:['Camera’s','Auto','Daylight','Shade','Cloudy','Kelvin']},
-  {key:'wbKelvin',name:'Kelvin',min:-35,limit:20}
+  {key:'wbKelvin',name:'Kelvin',min:-35,limit:20},
+  // Grain's colour noise 0..3 (none, low, medium, high): CADCOLOR's colour grain, with grain 0..3 there
+  {key:'grainColour',name:'Grain colour',min:0,limit:3}
 ];
 // The camera's Kelvin steps (setting 1632): wbKelvin -35..20 is kelvinSteps[wbKelvin+35]
 export const kelvinSteps=[2000,2050,2100,2150,2200,2250,2300,2350,2400,2450,2500,2550,2600,2650,2700,2750,2800,2900,3000,
@@ -41,7 +43,8 @@ export const kelvin=step=>kelvinSteps[Math.min(20,Math.max(-35,step))+35];
 // The nearest step to a temperature (a tie: the lower)
 export const kelvinStep=k=>kelvinSteps.reduce((best,v,i)=>Math.abs(k-v)<Math.abs(k-kelvinSteps[best])?i:best,0)-35;
 // Format v2 fields in the archive's order (recipemix.h RX_*)
-export const formatV2=['wbMode','wbKelvin','halation','halationRadius','halationThreshold','bloom','bloomRadius','bloomThreshold'];
+export const formatV2=['wbMode','wbKelvin','halation','halationRadius','halationThreshold','bloom','bloomRadius','bloomThreshold',
+  'grain','grainColour'];
 // Monochrome Profile settings the camera writes natively (CADCOLOR mono recipes, core API 32). Optional, so
 // monochrome recipes saved before these existed stay valid.
 export const monoFilters=['None','Yellow','Orange','Red','Green','Yellow-green','Magenta','Blue','Cyan'];

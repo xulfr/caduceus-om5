@@ -37,7 +37,7 @@ test('a new library reproduces the C writer’s copy record; extended values rou
   assert.equal(recoverCopies([{name:'STUDY2B.DAT',bytes:makeCameraCopies(many,bank)}]).recipes.length,100);
   assert.throws(()=>makeCameraCopies([...many,{...r,id:'recipe/x',name:'Study 101'}],bank),/1–100/);
   assert.equal(bytes[4],2);                // no format v2 field: version 2, as older modules read
-  r.adjustments.grain=2;assert.throws(()=>makeCameraCopies([r],bank),/grain/);
+  r.adjustments.grain=4;assert.throws(()=>makeCameraCopies([r],bank),/grain/);
   r.adjustments.grain=0;assert.throws(()=>makeCameraCopies([{...r,name:'Base'}],bank),/unique/);
 });
 const c3='c3Z0CWJmUGAQYmBgSGz8YM4OpBkZgRhI/2FiYEgCshiZmP//+8vC+uc32y/G/0z/mP+y/GH9zf7zHxMzCytQ5s9voBbmf/+B6v79CcgvKilKVDAwZACZhEMnAypgTAIZgEMtIz5bTEDamYm3BaeL8NpiRqJfyLPFnNQQI8sWC7r4xYgUWwrAqY0E4JdaDk1gJAAmBi4GJg5mBub/QCbD/zTLvwA=';

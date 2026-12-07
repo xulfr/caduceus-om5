@@ -391,7 +391,7 @@ static const char *dest_word(void)
  * Creator's, whose Sharpness is not written, and the Colour Profiles keep the camera's own */
 /* Halation and glow of the recipe slot k holds (x: its format v2 fields, 0 none), on that picture mode's stills (core
  * API 38): Color Creator's under home = cc, else Colour Profile k + 1's. Radius and threshold stay OMKIT.INI's
- * [optics] for now (the core takes strengths only); no grain here (no colour grain field yet) */
+ * [optics] for now (the core takes strengths only); grain with its colour noise on the first tile */
 static void effects_of(u32 k, const signed char *x)
 {
     omk_prof_fx fx;
@@ -403,10 +403,15 @@ static void effects_of(u32 k, const signed char *x)
     if (x) {
         fx.optics[OMK_OPTICS_HALATION] = (u8)(x[RX_HALATION] < 0 ? 0 : x[RX_HALATION] > 5 ? 5 : x[RX_HALATION]);
         fx.optics[OMK_OPTICS_BLOOM] = (u8)(x[RX_GLOW] < 0 ? 0 : x[RX_GLOW] > 5 ? 5 : x[RX_GLOW]);
+        if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* chroma: 0, 1/3, 2/3 or all of the core's range */
+            fx.grain = (u8)x[RX_GRAIN];
+            if (x[RX_GRAIN_COLOUR] > 0 && x[RX_GRAIN_COLOUR] <= RX_GRAIN_MAX)
+                fx.chroma = (u16)(x[RX_GRAIN_COLOUR] * OMK_GRAIN_CHROMA_MAX / RX_GRAIN_MAX);
+        }
     }
     rc = api->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
-    if (rc && (fx.optics[0] || fx.optics[1]))
-        api->log(self, OMK_LOG_WARN, "%s %u: halation and glow kept, not rendered (%d)", dest_word(), k + 1, rc);
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain))
+        api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
 }
 
 static void sharp_of(u32 k, int v)

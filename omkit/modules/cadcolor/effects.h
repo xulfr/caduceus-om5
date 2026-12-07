@@ -16,7 +16,7 @@ struct effect_capability {
 static const struct effect_capability studio_effects[FX_COUNT]={
     {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,-1},
     {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,-1},
-    {"Grain","Mono only",0,-1,MC_GRAIN},
+    {"Grain","Mono only","Front: grain, rear: its colour. Color Creator's stills (core 0023)",WP_GRAIN,MC_GRAIN},
     {"Vignette","Mono only",0,-1,MC_SHADING}
 };
 #endif

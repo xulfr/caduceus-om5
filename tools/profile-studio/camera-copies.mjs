@@ -137,9 +137,10 @@ export function makeCameraCopies(recipes,bank){
       throw Error('Use a unique 1–12 character camera name: '+recipe.name);
     names.add(recipe.name);
     const a={...defaults(natural),...recipe.adjustments};
-    for(const key of ['grain','clarity','shading']){   // halation and glow travel in format v2
+    for(const key of ['clarity','shading']){   // halation, glow and grain travel in format v2
       if(a[key])throw Error(recipe.name+' uses '+key+'; CADCOLOR cannot apply it. Use recipe JSON to keep this effect.');
     }
+    if(a.grain>3)throw Error(recipe.name+' uses grain '+a.grain+'; CADCOLOR takes 0–3 (Off, Low, Medium, High).');
     const p=new Uint8Array(98);
     p.set([...a.hue,...a.light,...a.sat,a.wbEnabled,...a.wb,a.contrast,Math.max(-2,a.sharpness),
       a.shading,a.shadows,a.midtones,a.highlights].map(v=>v&255),0);
