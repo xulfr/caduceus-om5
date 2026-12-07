@@ -82,6 +82,16 @@ camera's. Options, in order of preference:
    camera.
 3. Sharpness and contrast without a cell: no ISP route known.
 
+## Update 2026-12-07: the camera settings under Color Creator (core 0031)
+
+The stock Color Creator's picture mode column is only [111, 5029] (Color/Vivid): it has no Sharpness, Contrast, saturation
+or tone cells, so option 1 above does not exist. It is raw 11, the renderer the Colour Profiles run with their cells
+substituted (pictprof.c: LVA for live view, the shooting filter for stills). Core 0031 (API 41 `cc_values`) uses the same
+substitution for Color Creator itself while it is the stored mode and no profile is active: the module's 17 values in
+place of a profile's cells, LV_CC 0, saturation 0 and gradation normal as for the profiles. CADCOLOR gives the values of
+the recipe Color Creator holds at apply, at a C1-C4 recall and at the start. Host-tested; whether the renderer reads the
+12 saturations with profile number 0 is for the camera.
+
 ## Not established
 
 - Whether the stills tables CADCOLOR overrides are used the same way in stock Color Creator as under a virtual

@@ -468,6 +468,30 @@ static void state_get(u32 k, struct cm_state *s)
     s->curve = own_curve[k];
 }
 
+/* home = cc (core API 41): the camera settings of the recipe Color Creator holds - its 12 saturations, Contrast, Sharpness
+ * and tone - go to the stock Color Creator's own renderer, as a Colour Profile takes them from its cells; CP1-3 stay the
+ * camera's. Given at each apply, at a C1-C4 recall and at the start (core does not keep them over a power-off) */
+static void cc_give(const look_t *l)
+{
+    u16 cells[LOOK_CELLS];
+    s16 v[LOOK_CELLS];
+    int rc;
+
+    if (!cc_home || !api->cc_values || !l)
+        return;
+    look_cells(l, 0, cells, v);
+    rc = api->cc_values(self, v);
+    if (rc)
+        api->log(self, OMK_LOG_WARN, "color creator: its camera settings not given (%d)", rc);
+}
+static void cc_give_held(void)
+{
+    u32 i = held[CC_SLOT].index;
+
+    if (i && i <= (u32)nlooks)
+        cc_give(&looks[i - 1]);
+}
+
 static void state_put(const struct cm_state *s)
 {
     u32 k = s->k;
@@ -493,6 +517,8 @@ static void state_put(const struct cm_state *s)
     effects_of(k, s->on ? s->x : 0);
     sharp_of(k, s->on ? own[k].v[EV_SHARP] : 0);
     use_look(k);
+    if (k == CC_SLOT)
+        cc_give_held();
     dirty = 1;
 }
 
@@ -805,8 +831,7 @@ static int shelf_draw(void)
  * home = cc: slot k is Color Creator's and the 17 cells (Sharpness 904..906, Contrast 908..910, the saturations
  * 928..963, tone 976..984) are Colour Profile 1-3's, which stay the camera's own: only the WB shift (the camera's global
  * white balance) is written, and nothing at all for a look without one. The cells stay in the recipe (the library entry,
- * applied_values). TODO: write them to Color Creator's own settings once those cells are known (setting names from the
- * camera; research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md, "The camera settings in a recipe") */
+ * applied_values) and go to the stock Color Creator through core API 41 (cc_give): it has no cells of its own for them */
 /* wb: the recipe's WB mode as the camera's number (setting 1578), -1 to keep the mode in use; kelvin: setting 1632 for
  * the custom mode (9), 0 to leave it. A mode given is written first in the same press and the shift goes into that
  * mode's cells */
@@ -820,6 +845,8 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
 
     if (!cc_home)
         look_cells(l, k, cells, values);
+    else
+        cc_give(l);                         /* core API 41: Color Creator's own camera settings */
     if (wb >= 0) {
         cells[n] = mode_cell;
         values[n++] = (s16)wb;
@@ -2697,6 +2724,7 @@ int module_init(const omk_api *a, omk_mod *m)
     }
     if (studio_on && !store)
         current_read();                     /* after the copies' curves and effects above: the state as applied wins */
+    cc_give_held();                         /* home = cc: Color Creator's camera settings (core API 41) */
     if (nlooks && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: looks are not stepped");
     if (scp_on && api->on(self, OMK_EV_PM_ENTRY, OMK_PH_REPLACE, 0, on_entry, 0)) {

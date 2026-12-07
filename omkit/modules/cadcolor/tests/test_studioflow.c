@@ -29,6 +29,7 @@
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
 #undef shelf_draw
+static s16 cc_given[OMK_CC_VALUES];static int cc_gives;   /* API 41 */
 static char mode_name[0x21][32];         /* R2-2: what pm_name gave each profile ("" the camera's own) */
 /* The favourites as a mask: bit i - list index i (the bank's looks, then the copies) */
 static u32 stars_of(struct studio_archive *a)
@@ -911,6 +912,10 @@ static void cc_flow(void){
     CHECK(style.home[0]==home && style.sheet==SH_NONE && !style.home_draft);
     press(OMK_KEY_OK_UP,0);
     step(NULL);CHECK(!studio_apply_job && sharps==sh && shown==target(OMK_PROF_CC));
+    {   /* (1b): Color Creator's own camera settings are the recipe's (core API 41) */
+        u16 c[LOOK_CELLS];s16 v[LOOK_CELLS];look_cells(&looks[cursor],0,c,v);
+        CHECK(cc_gives>0 && !memcmp(cc_given,v,sizeof(v)));
+    }
     step(NULL);CHECK(!strcmp(mode_name[OMK_PROF_CC],looks[cursor].name) && !mode_name[OMK_PROF_COLOR(CC_SLOT+1)][0]);   /* R2-2: the control panel names the recipe */
     {   /* R2-3: opened from Natural again, Studio is on the recipe Color Creator holds, marked in use */
         cc_stored=0;
@@ -992,6 +997,7 @@ static void cc_flow(void){
 /* C1..C4 recall (custom.h): an apply under C2 links it; P puts the base back, C2 the link, an unlinked C3 the base */
 static u32 dial;
 static u32 dial_fake(void){return dial;}
+static int cc_fake(omk_mod *m,const s16 *v){(void)m;cc_gives++;for(int i=0;i<OMK_CC_VALUES;i++)cc_given[i]=v?v[i]:0;return 0;}
 static int name_fake(omk_mod *m,u32 prof,const char *t){(void)m;if(prof>0x20)return -1;
     for(int i=0;i<31;i++){mode_name[prof][i]=t?t[i]:0;if(!mode_name[prof][i])break;}mode_name[prof][31]=0;return 0;}
 static void custom_flow(void){
@@ -1026,7 +1032,7 @@ int main(void){
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
         .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
-        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake};
+        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");

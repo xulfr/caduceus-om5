@@ -1,0 +1,325 @@
+From 1a80473bd229d66e893a68482848ee9e7ea3275b Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 15:03:51 +0000
+Subject: [PATCH] feat(profiles): The stock Color Creator's camera settings
+ (API 41)
+
+cc_values gives Color Creator a colour profile's 17 values (12
+saturations, Contrast, Sharpness, Highlights, Midtones, Shadows). The
+stock Color Creator is raw 11, the profiles' own renderer, and has no
+cells for these (its column is [111, 5029]). While it is the stored mode
+and no profile is active, drv_prof_prepare publishes them as a profile
+block (blk_prof OMK_PROF_CC): live view takes them through LVA (LV_CC 0),
+stills through the shooting filter (S mode 11). Sharpness below -2 is
+for stills only, as prof_sharp. Host test: ranges, owner, clear. Not run
+in OM-Emu or on the camera.
+---
+ docs/sdk.md                          |  1 +
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  1 +
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      | 23 +++++++++++
+ src/platform/om5m2/fw1100/pictprof.c | 62 ++++++++++++++++++++++++++--
+ src/sdk/include/omk_api.h            | 11 ++++-
+ tests/host/host_drv.c                | 13 ++++++
+ tests/host/test_core.c               | 19 +++++++++
+ 9 files changed, 127 insertions(+), 5 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 73d07cb..a90ae8f 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -227,6 +227,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)` | 38 | halation, glow and grain on the stills of a Color Profile (`OMK_PROF_COLOR(n)`) or of Color Creator (`OMK_PROF_CC`), as the film look's stills get them: while `pm_mode` is that profile and the film look is not active, its stills (job key 11, the look's job type) take the look's route - the monochrome profile's list with the mask development, the grain of a tile weighted by the tone mask (the ISP driver's table given for key 11), the optics layer's steps after the development. `fx`: `optics[OMK_OPTICS_BLOOM]` (glow), `optics[OMK_OPTICS_HALATION]` 0..5 (radius and threshold: `[optics]`, as the look's), `grain` 0..3, `tile` (a number from `grain_list`; -1 or gone: the first), `chroma` 0..`OMK_GRAIN_CHROMA_MAX` (colour noise in the grain, never on a black-and-white block); 0 or all zero clears. The first module that gives effects owns them; kept per profile, not over a power-off. Needs the grain service (`grain_list` from some module's `module_init`) and for glow / halation the optics layer. A still gets the profile's own picture whenever the route cannot run (no tile loaded, the allocator not yet in mode 1, the mask table not given for key 11, `[grain] mask = off`). Any task. 0; -1 bad arguments or not the owner; -2 no grain service (kept). Key 11 on this route has not run in OM-Emu or on the camera: the list built for a key-11 job, and the profile's colours through the `0x901` development, are inferred from key 2 |
+ | `u32 pm_custom(void)` | 39 | the custom mode in force: 1..4 while the mode dial's C1..C4 recall is (OM-5 Mark II 1.1: setting 41, written by the dial's recall), 0 none. The menu's recall puts the old value back and is not seen. No event: poll it. Any task |
+ | `int pm_name(omk_mod *m, u32 prof, const char *text)` | 40 | the name the camera's UI gives Color Creator (`OMK_PROF_CC`) or Colour Profile 1..3: the mode's own string (the super control panel's Picture Mode cell, the caption over the strip, every other use), in every language; up to 23 printable ASCII characters, 0 or "" the camera's own again. The first module that names one owns them. 0; -1 bad or not the owner; -2 no memory; -3 the string table or the mode list not as expected. Any task on CPU 0 |
++| `int cc_values(omk_mod *m, const s16 *v)` | 41 | the stock Color Creator's camera settings as a colour profile's cells: `v[OMK_CC_VALUES]` = 12 saturations, Contrast, Sharpness (down to `OMK_SHARP_MIN` for stills), Highlights, Midtones, Shadows. Color Creator's renderer (raw 11, the profiles') takes them in live view and stills while it is the stored mode and no profile is active; its hue and vividness stay its own. 0: the camera's own. Not kept over a power-off. One owner. 0; -1 bad or not the owner; -3 no profile service |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 6850872..46814cc 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -382,6 +382,7 @@ static const omk_api api = {
+     prof_effects,
+     prof_pm_custom,
+     prof_pm_name,
++    prof_cc_values,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 26d6fab..d99ef5c 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -154,6 +154,7 @@ int drv_pm_is_cc(void);                     /* API 35: 1 - the stored picture mo
+ u32 drv_pm_custom(void);                    /* API 39: the custom mode recalled by the dial (setting 41), 0 none */
+ int drv_pm_name(u32 k, const char *text);   /* API 40: k 0 Color Creator, 1..3 Colour Profile k; 0 - the camera's own */
+ int drv_pm_name_service(void);              /* core loop: the names back after a language load; 1 put back */
++int drv_cc_values(const s16 *v);            /* API 41: the stock Color Creator's values (OMK_CC_VALUES), 0 none */
+ int drv_pm_select(u32 prof);                /* API 34: the picture mode as the strip's OK writes it; -2 not in an OK
+                                                press, -3 not on this firmware, -4 the mode keeps its own picture mode;
+                                                API 36: OMK_PROF_STOCK(m) too: -1 m not in the stock list, -5 the
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 172ef03..1656895 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -17,6 +17,7 @@ u32 prof_pm_mode(void);                                                    /* AP
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);             /* API 38 */
+ u32 prof_pm_custom(void);                                                  /* API 39 */
+ int prof_pm_name(omk_mod *m, u32 prof, const char *text);                 /* API 40 */
++int prof_cc_values(omk_mod *m, const s16 *v);                             /* API 41 */
+ /* The effects of the picture mode in force for the stills (grain.c, optics.c; core task): 1 - pm_mode is a profile or
+  * Color Creator with effects from their owner and the film look is not active (out filled), 0 - none (out zeros) */
+ int prof_fx_now(omk_prof_fx *out);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 46abdfb..3c4aa84 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -258,6 +258,29 @@ int prof_pm_name(omk_mod *m, u32 prof, const char *text)
+     return rc;
+ }
+ 
++/* API 41: the stock Color Creator's values; the first module that gives them owns them */
++static omk_mod *cc_owner;
++
++int prof_cc_values(omk_mod *m, const s16 *v)
++{
++    int rc;
++    u32 i;
++
++    if (!m || (m->state != MOD_LOADING && m->state != MOD_RUNNING) || (cc_owner && cc_owner != m))
++        return -1;
++    for (i = 0; v && i < OMK_CC_VALUES; i++)
++        if (v[i] < (i == 13 ? OMK_SHARP_MIN : i >= 14 ? -7 : -2) || v[i] > (i >= 14 ? 7 : 2))
++            return -1;
++    cc_owner = m;
++    rc = drv_cc_values(v);
++    if (rc)
++        log_printf(OMK_LOG_WARN, "%s: cc_values: not set, code %d", m->name, rc);
++    else if (v)
++        log_printf(OMK_LOG_DEBUG, "%s: cc_values: contrast %d, sharpness %d, tone %d %d %d", m->name, v[12], v[13], v[14],
++                   v[15], v[16]);
++    return rc;
++}
++
+ /* API 38: the effects of Color Creator (fx[0]) and of colour profiles 1..15 (fx[n]); their owner (the first module that
+  * gives some). Written in any task, read by the core task: a still taken during a change may get a mix of the two */
+ #define FX_SLOTS 16
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 62b3a9d..07be067 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -37,6 +37,7 @@
+ #define NATURAL_RAW 2                       /* the same as the raw settings read (drv_setting_read) returns it, and in S;
+                                                camera, core 0.64: comparing the raw value with 1 refused every restore */
+ #define S_NATURAL NATURAL_RAW
++#define S_CC 11                             /* the stock Color Creator's raw 111 and S mode (CC_RAW below) */
+ #define FIRST_COLOR 54                      /* UI picture modes of the profiles: colour 1..3 = 54..56, mono 1..3 = 57..59 */
+ #define FIRST_MONO 57
+ #define PROFILES 3
+@@ -299,6 +300,11 @@ typedef struct {
+      * come (no redraw can be asked from the core task) */
+     u8 o_ent[OMK_LOOK_MAX][OMK_OPTICS_ROWS];
+     signed char sharp_x[PROFILES];          /* API 29: colour profile k's stills sharpness while its Sharpness is -2; 0 none */
++    /* API 41: a module's values for the stock Color Creator, as a colour profile's 17 cells (OMK_CC_VALUES order);
++     * cc_on 0 - none. Written by the core task (drv_cc_values), read by drv_prof_prepare in the same task */
++    u32 cc_on;
++    s16 cc_v[OMK_CC_VALUES];
++    u32 cc_applied;                         /* stills of the stock Color Creator that took them */
+ } shared_t;
+ 
+ #define UNCACHED DRV_UNCACHED
+@@ -729,8 +735,25 @@ void drv_take_filter(u8 *s)
+     sh->last_take = drv_ticks();
+     exif_put(sh, s);
+     p = sh->prof;
+-    if (!p)
++    if (!p) {                               /* API 41: the stock Color Creator with a module's values */
++        seq = sh->blk_seq;
++        if (sh->blk_prof != OMK_PROF_CC || (seq & 1) || s[S_MODE] != S_CC || s[S_ART_BKT] == 1 || !still_variant(sh))
++            return;
++        block_get(&b, &sh->blk);
++        if (sh->blk_seq != seq)
++            return;
++        put16(s, S_CONTRAST, b.contrast);
++        put16(s, S_SHARP, b.sharp_still);
++        put16(s, S_SATURATION, 0);          /* as live view's copy (LVA) and the profiles */
++        put16(s, S_GRADATION, 1);
++        for (i = 0; i < 12; i++)
++            put16(s, S_SAT12 + 2 * i, b.sat[i]);
++        s[S_TONE_H] = b.tone_h;
++        s[S_TONE_M] = b.tone_m;
++        s[S_TONE_L] = b.tone_l;
++        sh->cc_applied++;
+         return;
++    }
+     if (s[S_MODE] != S_NATURAL) {
+         sh->skip_mode++;
+         return;
+@@ -813,12 +836,13 @@ static void publish_lv(volatile shared_t *sh)
+ {
+     volatile u8 *l = lv();
+     u8 v[LV_SAT12 + 24];
+-    u32 p = sh->blk_prof, mono = OMK_PROF_IS_MONO(p), n = OMK_PROF_NUM(p), i, same = 1;
++    u32 p = sh->blk_prof, cc = p == OMK_PROF_CC, mono = !cc && OMK_PROF_IS_MONO(p), n = cc ? 0 : OMK_PROF_NUM(p), i,
++        same = 1;
+     prof_block b;
+ 
+     for (i = 0; i < sizeof(v); i++)
+         v[i] = 0;
+-    if (p && p == sh->prof && sh->still && (!mono || *(volatile u16 *)ALLOC_MODE == 1)) {
++    if (p && (p == sh->prof || (cc && !sh->prof)) && sh->still && (!mono || *(volatile u16 *)ALLOC_MODE == 1)) {
+         block_get(&b, &sh->blk);
+         v[LV_MODE] = mono ? 12 : 11;
+         v[LV_SHARP] = b.sharp;
+@@ -855,6 +879,23 @@ static void publish_lv(volatile shared_t *sh)
+  * lock when they differ from the block. The cells are read every time rather than on a "written" flag: they change by
+  * writes of every kind (a value, a dial step, a reset - the H&S screen, decision R7), by custom mode recall, by a full reset
+  * and by the import, and a flag set on one path missed the others. 22 getter calls per 250 ms */
++/* API 41: the stock Color Creator's values (OMK_CC_VALUES, a colour profile's cells in look order), 0 - none */
++int drv_cc_values(const s16 *v)
++{
++    volatile shared_t *sh = shared();
++    u32 i;
++
++    if (!sh)
++        return -3;
++    sh->cc_on = 0;                          /* the core task's next drv_prof_prepare publishes it */
++    if (!v)
++        return 0;
++    for (i = 0; i < OMK_CC_VALUES; i++)
++        sh->cc_v[i] = v[i];
++    sh->cc_on = 1;
++    return 0;
++}
++
+ int drv_prof_sharp(u32 k, s32 value)
+ {
+     volatile shared_t *sh = shared();
+@@ -965,13 +1006,25 @@ void drv_prof_prepare(void)
+         return;
+     sh->still = still_variant_now();
+     p = sh->prof;
+-    if (!p) {
++    if (!p && !(sh->cc_on && drv_pm_is_cc())) {
+         sh->blk_prof = 0;
+         publish_lv(sh);
+         return;
+     }
+     for (i = 0; i < sizeof(b); i++)
+         ((u8 *)&b)[i] = 0;                  /* padding too: the blocks are compared bytewise */
++    if (!p) {                               /* API 41: the stock Color Creator with a module's values, as a profile's */
++        p = OMK_PROF_CC;
++        for (i = 0; i < 12; i++)
++            b.sat[i] = (u16)sh->cc_v[i];
++        b.contrast = (u16)sh->cc_v[12];
++        b.sharp = (u16)(sh->cc_v[13] < -2 ? -2 : sh->cc_v[13]);   /* live view: the camera's range */
++        b.sharp_still = (u16)sh->cc_v[13];
++        b.tone_h = (u8)sh->cc_v[14];
++        b.tone_m = (u8)sh->cc_v[15];
++        b.tone_l = (u8)sh->cc_v[16];
++        goto put;
++    }
+     mono = OMK_PROF_IS_MONO(p);
+     k = OMK_PROF_NUM(p) - 1;
+     tone = (mono ? CELL_M_TONE : CELL_C_TONE) + 3 * k;
+@@ -990,6 +1043,7 @@ void drv_prof_prepare(void)
+     b.level = mono ? drv_setting_read(CELL_M_LEVEL + k) : 0;
+     b.grain = mono ? drv_setting_read(CELL_M_GRAIN + k) : 0;
+     b.shading = drv_setting_read((mono ? CELL_M_SHADING : CELL_C_SHADING) + k);
++put:
+     if (sh->blk_prof == p) {                /* the only writer is this task: the block cannot change under us */
+         block_get(&old, &sh->blk);
+         for (i = 0, same = 1, x = (const u8 *)&b, y = (const u8 *)&old; i < sizeof(b); i++)
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index b2e0425..df5d164 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 40
++#define OMK_API_VERSION 41
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -53,6 +53,7 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
+ #define OMK_PROF_NUM(p) ((p) & 0x0f)
+ /* API 35. The stock Color Creator, a real picture mode (not a profile): pm_select chooses it, pm_mode reports it */
+ #define OMK_PROF_CC 0x20
++#define OMK_CC_VALUES 17                    /* API 41: 12 saturations, Contrast, Sharpness, Highlights, Midtones, Shadows */
+ /* API 36. One of the camera's own picture modes, m as its UI numbers them (pm_stock lists them): pm_select chooses it */
+ #define OMK_PROF_STOCK(m) (0x100u | ((m) & 0xffu))
+ #define OMK_PROF_IS_STOCK(p) (((p) & ~0xffu) == 0x100u)
+@@ -481,6 +482,14 @@ typedef struct {
+      * camera's own back. The first module that names one owns them. 0; -1 bad or not the owner; -2 no memory; -3 the
+      * firmware's string table or its list of mode names is not as expected. Any task on CPU 0 */
+     int (*pm_name)(omk_mod *m, u32 prof, const char *text);
++    /* API 41. The stock Color Creator's camera settings, as a colour profile's cells: v[OMK_CC_VALUES] - the 12
++     * saturations (-2..2), Contrast (-2..2), Sharpness (-2..2; OMK_SHARP_MIN..-3 for stills only, as prof_sharp), then
++     * Highlights, Midtones, Shadows (-7..7) - the values a module writes into a Colour Profile's cells. Color Creator's own
++     * renderer (raw 11, the profiles') then takes them in live view and stills while it is the stored picture mode and no
++     * profile is active, as a colour profile takes its cells (saturation 0 and gradation normal, as for the profiles);
++     * Color Creator's hue and vividness stay its own. 0 - the camera's own again. Not kept over a power-off: give them at
++     * the start. The first module that gives them owns them. 0; -1 bad or not the owner; -3 no profile service */
++    int (*cc_values)(omk_mod *m, const s16 *v);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 981d372..174bf47 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1441,3 +1441,16 @@ int drv_pm_name_service(void)
+ {
+     return 0;
+ }
++
++/* API 41: the stock Color Creator's values, recorded */
++s16 host_cc_v[OMK_CC_VALUES];
++int host_cc_on;
++int drv_cc_values(const s16 *v)
++{
++    u32 i;
++
++    host_cc_on = v != 0;
++    for (i = 0; v && i < OMK_CC_VALUES; i++)
++        host_cc_v[i] = v[i];
++    return 0;
++}
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 4d9e761..fad30ea 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1874,6 +1874,25 @@ static void test_visit(void)
+         CHECK(prof_pm_name(&b, OMK_PROF_CC, "Other") == -1 && !strcmp(host_pm_name[0], "Portra 400"));
+         CHECK(prof_pm_name(&a, OMK_PROF_CC, 0) == 0 && !host_pm_name[0][0]);
+     }
++    {   /* API 41: cc_values - ranges, one owner, 0 clears */
++        extern s16 host_cc_v[OMK_CC_VALUES];
++        extern int host_cc_on;
++        omk_mod a = {0}, b = {0};
++        s16 v[OMK_CC_VALUES] = {1, -1, 2, -2, 0, 0, 0, 0, 0, 0, 0, 1, 1, -5, 7, 0, -7};
++
++        a.state = b.state = MOD_RUNNING;
++        a.name[0] = 'A';
++        b.name[0] = 'B';
++        CHECK(prof_cc_values(&a, v) == 0 && host_cc_on && host_cc_v[13] == -5 && host_cc_v[16] == -7);
++        v[0] = 3;
++        CHECK(prof_cc_values(&a, v) == -1);                 /* a saturation out of range */
++        v[0] = 0;
++        v[12] = -3;
++        CHECK(prof_cc_values(&a, v) == -1);                 /* contrast below -2 */
++        v[12] = 0;
++        CHECK(prof_cc_values(&b, v) == -1);                 /* not the owner */
++        CHECK(prof_cc_values(&a, 0) == 0 && !host_cc_on);
++    }
+     CHECK(ui_visit_end(&b, g) == -1);                     /* not the owner */
+     CHECK(ui_visit_end(&a, g + 1) == -1);                 /* wrong generation */
+ 
+-- 
+2.43.0
+
