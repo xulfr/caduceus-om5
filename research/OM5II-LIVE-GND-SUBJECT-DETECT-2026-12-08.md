@@ -118,12 +118,13 @@ still gets the band step in place of the plain one (only when its variant has a 
 the job), G sets flag 0x1000 and records a per-CPU request, and a new hook after the cache's loader call (`0x603a4408`)
 writes our gradient over the freshly loaded stock mask, after checking the record's key, descriptor and buffer.
 `gndmask.h` is integer-only and host-tested (`tests/host/test_gndmask.c`). The debug log's per-still lines count the
-masks filled and refused. CADCOLOR does not send it yet (no recipe field or tool). Not run on the camera; untested
+masks filled and refused. CADCOLOR sends it from the recipe fields RX_GND..RX_GND_TILT (Studio › Detail › Graduated
+ND and ND edge; the tilt in 10° steps). Not run on the camera; untested
 assumptions: the mask's row order (top first) and that the band pass on a key-11 still behaves as on an ART still.
 
 ### Next steps (static, no build)
 
-- Done: the setup gate, the mask cache and the output callback (above).
+- Done: the setup gate, the mask cache and the output callback (above), and the band callback (objdump, above).
 - Done: the 92-byte record's mask part (`e148_band_mask_load`, above). Left: the band callback at `0x6039192b`. It
   is referenced only as data (twice in `e148_effect_worklist` at `0x6038e026`/`0x6038e02e`, once in
   `e148_effect_output_select`, and as a parameter at `0x60391c34`/`0x60391c46`). The annotate tool could not create a
