@@ -79,7 +79,7 @@ Log `560534f9`: the grain hooks went in whole (`the look's grain by CADCOLOR`), 
 |---|---|---|
 | R2-1 | After choosing from Studio, the camera briefly shows Color Creator and the picture mode carousel, then live view. It should go straight to live view | open |
 | R2-2 | The control panel shows "Color Creator", not the recipe's name | open |
-| R2-3 | Studio opens on the list without the recipe in use in focus. Open with the applied recipe selected (scrolled to) and marked as the one in use | open |
+| R2-3 | Studio opens on the list without the recipe in use in focus. Open with the applied recipe selected (scrolled to) and marked as the one in use | host (flow test): Studio now keeps each profile's applied recipe in `CURRENT.DAT`, so it survives power-off; opening focuses and marks it in Color Creator home over any mode. Camera pending |
 | R2-4 | Unclear what is being chosen: a look, a stock picture mode or a recipe | open (design spike, with R2-5) |
 | R2-5 | The home's Yours / Looks / Camera mixes bases with recipes: Right on a look (Portra 400) makes a new recipe rather than editing the look. Needs a design spike | open (design spike) |
 | R2-6 | See-through: OK on Base shows "See through" but does nothing; see-through belongs on every tool where it helps (Colour, Split, Tone, Mix and others). Cause: see-through switched itself off when Studio was opened over a mode that is not Color Creator. Now OK always shows the picture, the draft's tables are laid over the mode in use while it is on, and every tool's hints show OK (Colour too) | host (flow test); camera pending |

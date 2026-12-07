@@ -196,6 +196,49 @@ controls take several presses to reach; and every screen carries a block of key 
 </tr>
 </tbody>
 </table></div>
+<h3 id="owner-feedback-2026-12-07-round-2-card-no-crashes">Owner feedback, 2026-12-07 (round-2 card: no crashes)</h3>
+<p>Log <code>560534f9</code>: the grain hooks went in whole (<code>the look's grain by CADCOLOR</code>), with no restart over two runs.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R2-1</td>
+<td>After choosing from Studio, the camera briefly shows Color Creator and the picture mode carousel, then live view. It should go straight to live view</td>
+<td>open</td>
+</tr>
+<tr>
+<td>R2-2</td>
+<td>The control panel shows "Color Creator", not the recipe's name</td>
+<td>open</td>
+</tr>
+<tr>
+<td>R2-3</td>
+<td>Studio opens on the list without the recipe in use in focus. Open with the applied recipe selected (scrolled to) and marked as the one in use</td>
+<td>host (flow test): Studio now keeps each profile's applied recipe in <code>CURRENT.DAT</code>, so it survives power-off; opening focuses and marks it in Color Creator home over any mode. Camera pending</td>
+</tr>
+<tr>
+<td>R2-4</td>
+<td>Unclear what is being chosen: a look, a stock picture mode or a recipe</td>
+<td>open (design spike, with R2-5)</td>
+</tr>
+<tr>
+<td>R2-5</td>
+<td>The home's Yours / Looks / Camera mixes bases with recipes: Right on a look (Portra 400) makes a new recipe rather than editing the look. Needs a design spike</td>
+<td>open (design spike)</td>
+</tr>
+<tr>
+<td>R2-6</td>
+<td>See-through: OK on Base shows "See through" but does nothing; see-through belongs on every tool where it helps (Colour, Split, Tone, Mix and others). Cause: see-through switched itself off when Studio was opened over a mode that is not Color Creator. Now OK always shows the picture, the draft's tables are laid over the mode in use while it is on, and every tool's hints show OK (Colour too)</td>
+<td>host (flow test); camera pending</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
 <h2 id="3-recipes-as-ingredients">3. Recipes as ingredients</h2>

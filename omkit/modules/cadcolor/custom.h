@@ -13,7 +13,10 @@
 #include "recipemix.h"
 
 #define CM_SLOTS 4                          /* C1..C4 */
-#define CM_FILE "CUSTOM.DAT"
+#define CM_FILE "CUSTOM.DAT"                /* the links (kind 0, CM_SLOTS records) */
+#define CM_CURRENT "CURRENT.DAT"            /* Studio: each profile's state as applied (kind 1), back after a power-off */
+#define CM_KIND_LINKS 0
+#define CM_KIND_CURRENT 1
 
 /* One profile's CADCOLOR state: what values_done gives it */
 struct cm_state {
@@ -45,5 +48,8 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);
 int cm_parse(const u8 *buf, u32 n, u32 max_k, struct cm_state links[CM_SLOTS]);
+/* The same for n records (at most CM_SLOTS) of a kind: header byte 5 is the kind */
+u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf);
+int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_state *s);
 
 #endif

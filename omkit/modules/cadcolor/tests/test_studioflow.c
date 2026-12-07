@@ -871,7 +871,7 @@ static void cc_flow(void){
     cc_home=1;style.cc=1;
     int w=writes,s0=selects,m=mono_writes,sh=sharps,wb=wb_writes,home=style.home[0];
     /* Natural: the control panel opens the colour library for Color Creator; OK chooses it and applies, never asks */
-    current_profile=OMK_PROF_NONE;cc_stored=0;
+    current_profile=OMK_PROF_NONE;cc_stored=0;stepped[CC_SLOT]=0;   /* Color Creator holds no recipe yet */
     CHECK(entry() && visit && no_dest && view.slot==CC_SLOT && view.applied==-1 && !mono_visit);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(library_status(&style),"No profile"));
     snapshot("cc-entry-natural");
@@ -895,6 +895,12 @@ static void cc_flow(void){
     CHECK(style.home[0]==home && style.sheet==SH_NONE && !style.home_draft);
     press(OMK_KEY_OK_UP,0);
     step(NULL);CHECK(!studio_apply_job && sharps==sh && shown==target(OMK_PROF_CC));
+    {   /* R2-3: opened from Natural again, Studio is on the recipe Color Creator holds, marked in use */
+        cc_stored=0;
+        CHECK(entry() && visit && no_dest && view.applied==cursor && view.cursor==cursor && style.lib_item==cursor);
+        press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
+        cc_stored=1;
+    }
     /* Color Creator up: its library with the recipe it holds; a changed draft is previewed on it, then applied with no
      * mode change and no Colour Profile cell */
     CHECK(entry() && visit && !no_dest && view.slot==CC_SLOT && view.applied==cursor);press(OMK_KEY_OK_UP,0);

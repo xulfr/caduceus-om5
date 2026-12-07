@@ -104,6 +104,8 @@ static struct cm_state cm_links[CM_SLOTS], cm_base[PROFILES];
 static struct cm_track cm_t;
 static u8 cm_buf[CM_FILE_MAX];
 static volatile int cm_job;                 /* 1: CUSTOM.DAT to be written */
+static volatile int cur_job;                /* 1: CURRENT.DAT to be written (Studio: no store) */
+static u8 cur_buf[CM_FILE_MAX];
 static signed char own_x[PROFILES][RX_COUNT];   /* the effects last given per profile (effects_of) */
 /* See-through's preview: the workspace draft's table part in place of profile preview_k's (-1 none). Written by the GUI
  * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
@@ -475,8 +477,15 @@ static void state_put(const struct cm_state *s)
     held[k].index = s->index;
     for (u32 i = 0; i < LOOK_NAME; i++)
         held[k].name[i] = s->name[i];
-    if (held[k].index && (held[k].index > (u32)nlooks || !same_name(held[k].name, looks[held[k].index - 1].name)))
-        held[k].index = 0;                  /* the library changed since: the settings stay, the entry is gone */
+    if (held[k].index && (held[k].index > (u32)nlooks || !same_name(held[k].name, looks[held[k].index - 1].name))) {
+        held[k].index = 0;                  /* the library changed since: found again by its name, else gone */
+        for (int i = 0; i < nlooks && s->index; i++)
+            if (same_name(held[k].name, looks[i].name)) {
+                held[k].index = (u8)(i + 1);
+                break;
+            }
+    }
+    stepped[k] = held[k].index;             /* Studio's "in use" follows it */
     own[k].on = s->on;
     for (u32 i = 0; i < EV_COUNT; i++)
         own[k].v[i] = s->v[i];
@@ -502,6 +511,50 @@ static void custom_write(void *arg)
     }
     if (w != n)
         api->log(self, OMK_LOG_WARN, "custom: %s not written (%u of %u bytes)", CM_FILE, w, n);
+}
+
+/* Core task, deferred: CURRENT.DAT, each profile's state as applied (Studio keeps no store) */
+static void current_write(void *arg)
+{
+    struct cm_state cur[PROFILES];
+    omk_file *f;
+    u32 n, w = 0;
+
+    (void)arg;
+    cur_job = 0;
+    for (u32 k = 0; k < PROFILES; k++)
+        state_get(k, &cur[k]);
+    n = cm_pack_n(cur, PROFILES, CM_KIND_CURRENT, cur_buf);
+    f = api->file_open(self, CM_CURRENT, "w");
+    if (f) {
+        w = api->file_write(f, cur_buf, n);
+        api->file_close(f);
+    }
+    if (w != n)
+        api->log(self, OMK_LOG_WARN, "studio: %s not written (%u of %u bytes)", CM_CURRENT, w, n);
+}
+
+/* Boot, Studio: each profile's state as last applied (CURRENT.DAT) */
+static void current_read(void)
+{
+    struct cm_state cur[PROFILES];
+    omk_file *f = api->file_open(self, CM_CURRENT, "r");
+    u32 n = 0, k, got = 0;
+
+    if (!f)
+        return;
+    n = api->file_read(f, cur_buf, sizeof(cur_buf));
+    api->file_close(f);
+    if (cm_parse_n(cur_buf, n, CM_KIND_CURRENT, PROFILES, PROFILES, cur)) {
+        api->log(self, OMK_LOG_WARN, "studio: %s not read (%u bytes)", CM_CURRENT, n);
+        return;
+    }
+    for (k = 0; k < PROFILES; k++)
+        if (cur[k].used && cur[k].k == k && !edit_check(cur[k].v)) {
+            state_put(&cur[k]);
+            got++;
+        }
+    api->log(self, OMK_LOG_INFO, "studio: %u profiles as last applied", got);
 }
 
 /* After an apply to profile k: while the dial's custom mode n is in force, n keeps it */
@@ -544,6 +597,19 @@ static void custom_poll(void)
         state_put(&cm_links[cm_t.last - 1]);
 }
 
+/* After an apply to profile k: the C mode in force keeps it; outside them, Studio's CURRENT.DAT */
+static void applied_done(u32 k)
+{
+    custom_link(k);
+    if (studio_on && !store && !(custom_on && cm_t.last) && !cur_job) {
+        cur_job = 1;
+        if (api->defer(self, current_write, 0)) {
+            cur_job = 0;
+            api->log(self, OMK_LOG_WARN, "studio: %s not queued", CM_CURRENT);
+        }
+    }
+}
+
 /* Core task, after the INFO press: profile k now holds look index (0-based), already in its cells */
 static void look_done(void *arg)
 {
@@ -571,7 +637,7 @@ static void look_done(void *arg)
     use_look(k);
     dirty = 1;
     api->log(self, OMK_LOG_INFO, "%s %u: look %u, %s", dest_word(), k + 1, index + 1, looks[index].name);
-    custom_link(k);
+    applied_done(k);
     publish(target(mode_now()));
 }
 
@@ -795,7 +861,7 @@ static void values_done(u32 k, int index)
     use_look(k);
     dirty=1;
     api->log(self,OMK_LOG_INFO,"%s %u: recipe %s saved and applied",dest_word(),k+1,applied_name);
-    custom_link(k);
+    applied_done(k);
     publish(target(mode_now()));
 }
 
@@ -812,7 +878,7 @@ static void edit_done(void *arg)
     use_look(k);
     dirty = 1;
     api->log(self, OMK_LOG_INFO, "color profile %u: own settings", k + 1);
-    custom_link(k);
+    applied_done(k);
     publish(target(mode_now()));
 }
 
@@ -2179,7 +2245,7 @@ static int library_open(u32 k, int nodest)
         return 0;
     if(studio_on){
         view.count=nlooks;
-        view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
+        view.applied=(!nodest || cc_home) && stepped[k]?(int)stepped[k]-1:-1;   /* home = cc: Color Creator's, over any mode */
         view.cursor=view.applied>=0?view.applied:0;
         style.page=ST_LIBRARY;style.message=0;
         style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
@@ -2583,6 +2649,8 @@ int module_init(const omk_api *a, omk_mod *m)
         if (own[p].on && own[p].v[EV_SHARP] < -2)   /* core keeps it only while the stored Sharpness is -2 */
             api->prof_sharp(self, OMK_PROF_COLOR(p + 1), own[p].v[EV_SHARP]);
     }
+    if (studio_on && !store)
+        current_read();                     /* after the copies' curves and effects above: the state as applied wins */
     if (nlooks && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: looks are not stepped");
     if (scp_on && api->on(self, OMK_EV_PM_ENTRY, OMK_PH_REPLACE, 0, on_entry, 0)) {

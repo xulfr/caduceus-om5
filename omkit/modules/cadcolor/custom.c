@@ -24,44 +24,58 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[8] = {'C', 'D', 'C', 'M', 1, 0, 0, 0};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 1};
 
-u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf)
+u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf)
 {
-    u32 n = 0, i;
+    u32 len = 0, i;
 
     for (i = 0; i < sizeof(magic); i++)
-        buf[n++] = magic[i];
-    for (i = 0; i < CM_SLOTS; i++) {
-        const u8 *p = (const u8 *)&links[i];
+        buf[len++] = magic[i];
+    buf[len++] = kind;
+    buf[len++] = 0;
+    buf[len++] = 0;
+    for (i = 0; i < n; i++) {
+        const u8 *p = (const u8 *)&s[i];
 
-        for (u32 j = 0; j < sizeof(links[i]); j++)
-            buf[n++] = links[i].used ? p[j] : 0;
+        for (u32 j = 0; j < sizeof(s[i]); j++)
+            buf[len++] = s[i].used ? p[j] : 0;
     }
-    return n;
+    return len;
 }
 
-int cm_parse(const u8 *buf, u32 n, u32 max_k, struct cm_state links[CM_SLOTS])
+int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_state *s)
 {
     u32 i, j;
 
-    for (i = 0; i < CM_SLOTS; i++)
-        for (j = 0; j < sizeof(links[i]); j++)
-            ((u8 *)&links[i])[j] = 0;
-    if (n != CM_FILE_MAX)
+    for (i = 0; i < n; i++)
+        for (j = 0; j < sizeof(s[i]); j++)
+            ((u8 *)&s[i])[j] = 0;
+    if (len != 8 + n * sizeof(*s))
         return -1;
     for (i = 0; i < sizeof(magic); i++)
         if (buf[i] != magic[i])
             return -1;
-    for (i = 0; i < CM_SLOTS; i++) {
-        struct cm_state *s = &links[i];
-        u8 *p = (u8 *)s;
+    if (buf[5] != kind)
+        return -1;
+    for (i = 0; i < n; i++) {
+        u8 *p = (u8 *)&s[i];
 
-        for (j = 0; j < sizeof(*s); j++)
-            p[j] = buf[8 + i * sizeof(*s) + j];
-        if (s->used != 1 || s->k >= max_k || s->on > 1 || s->curve.n > RC_POINTS)
-            for (j = 0; j < sizeof(*s); j++)
+        for (j = 0; j < sizeof(s[i]); j++)
+            p[j] = buf[8 + i * sizeof(s[i]) + j];
+        if (s[i].used != 1 || s[i].k >= max_k || s[i].on > 1 || s[i].curve.n > RC_POINTS)
+            for (j = 0; j < sizeof(s[i]); j++)
                 p[j] = 0;
     }
     return 0;
+}
+
+u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf)
+{
+    return cm_pack_n(links, CM_SLOTS, CM_KIND_LINKS, buf);
+}
+
+int cm_parse(const u8 *buf, u32 n, u32 max_k, struct cm_state links[CM_SLOTS])
+{
+    return cm_parse_n(buf, n, CM_KIND_LINKS, CM_SLOTS, max_k, links);
 }
