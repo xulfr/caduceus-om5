@@ -1,5 +1,8 @@
 # Install
 
+> **This is the legacy v0.2.0-alpha1 installer.** The OMKit line (Studio, looks and recipes on the card, OMKit's
+> loader) installs differently: [Install Caduceus on OMKit](INSTALL-OMKIT.md).
+
 > **Experimental firmware.** Read [Safety](SAFETY.md) before you start, and keep the restore file the installer makes.
 
 About 15 minutes.

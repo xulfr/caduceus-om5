@@ -29,6 +29,7 @@
 
 ## Release preparation
 
+- [Install Caduceus on OMKit: OMKit's loader once, then the card (for the first OMKit-based alpha)](INSTALL-OMKIT.md)
 - [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)
 - [Release notes draft for the first OMKit-based alpha (not published)](RELEASE-NOTES-DRAFT.md)
 - [Retired tooling of the card-only loader line](../tools/archive/card-only-loader/README.md)

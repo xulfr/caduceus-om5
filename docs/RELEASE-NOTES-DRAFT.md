@@ -75,5 +75,6 @@ a camera yet.
 2. `python3 scripts/check.py full` and `check.py omkit` on the release commit; `omkit/build.py --check` reproduces
    `omkit/expected.json`.
 3. `tools/return_to_stock.py` on the release ZIP passes (no firmware image).
-4. An install guide for the OMKit line (docs/INSTALL.md still describes the legacy v0.2.0-alpha1 installer).
+4. The install guide for the OMKit line ([INSTALL-OMKIT.md](INSTALL-OMKIT.md)): fill in the package name and link
+   once released.
 5. OMKit's licence and attribution in the package; the name and version chosen by the owner.
