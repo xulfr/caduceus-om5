@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The flashed card loader and its patch engine (firmware/om5ii/loader.s, card format 2): OM-Emu regressions.
 
-    python tests/run_loader.py --emu OM_EMU_DIR --stock E148.BIN --out generated/loader [--case NAME]
+    python tools/archive/card-only-loader/run_loader.py --emu OM_EMU_DIR --stock E148.BIN --out generated/loader [--case NAME]
 
 Without --build the image under test is **stock E148 1.1 plus the loader alone** (base.ld's places, the engine moved
 to section 10's stock filler so stock's own 111 table stays intact), and every card carries a data-only table: OM's
 nine Picture Mode timeouts (firmware/om5ii/pm_timeout.py, 8 s -> 30 s) and a test body whose init / start leave a mark.
 
-OM-Emu does not run FastEndCb: tests/loader_pre.mjs starts the task as the hook does. tests/loader_assert.mjs reads
+OM-Emu does not run FastEndCb: loader_pre.mjs (beside this file) starts the task as the hook does. loader_assert.mjs reads
 the loader's step word, the install marker, every table address and the body's marks. Every session runs with
 sess.mjs --watch: a store into the loaded image is accepted only if a stock session with the same keys makes it too,
 or if it is the engine's (PC inside base.ld's .engine) through the uncached view at a table address.
@@ -23,7 +23,7 @@ import sys
 import tempfile
 import zlib
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'firmware/om5ii'))
@@ -211,15 +211,15 @@ def main():
             (cardir / rel).parent.mkdir(parents=True, exist_ok=True)
             (cardir / rel).write_bytes(blob)
         expect = dict(want, entries=[[addr, hexs] for addr, hexs in want['entries'].items()])
-        env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/loader_pre.mjs'),
-                   POST=str(ROOT / 'tests/loader_assert.mjs'), OM5_LOADER_EXPECT=json.dumps(expect),
+        env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(Path(__file__).with_name('loader_pre.mjs')),
+                   POST=str(Path(__file__).with_name('loader_assert.mjs')), OM5_LOADER_EXPECT=json.dumps(expect),
                    OM5_LDR_START=start, **env_extra)
         command = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str(main_path), str(res_path),
                    str(folder / 'screens'), keys, '--ready', '--watch', '--json', '--card=' + str(cardir)]
         mount = {k: v for k, v in env_extra.items() if k in ('OM5_UNMOUNTED', 'OM5_LATE_MOUNT')}
         bkey = (keys, tuple(sorted(mount.items())))
         if bkey not in baselines:      # stock, the same keys and card mounting, no loader: its own image stores
-            benv = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(ROOT / 'tests/loader_pre.mjs'), **mount)
+            benv = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(Path(__file__).with_name('loader_pre.mjs')), **mount)
             bcmd = command.copy()
             bcmd[3:6] = [str(out / 'stock-0100.bin'), str(res_path), str(out / ('stock-' + name))]
             run = subprocess.run(bcmd, env=benv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
