@@ -494,7 +494,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         }
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,322,15,332,s->message?T_GOLD:T_MUTED,where);
-        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,s->is_copy?"Edit":"Copy and edit"},{"INFO","More"});
+        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,s->is_copy?"Edit":"New recipe"},{"INFO","More"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
         label(d,X,122,15,330,T_MUTED,"From scratch: neutral settings,");
@@ -739,6 +739,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int tw=display_advance(20,s->ws_title);if(tw>380)tw=380;
     label(d,28,36,20,380,T_CREAM,s->ws_title);
     if(w->dirty)st_dot(d,28+tw+12,29,4,T_GOLD);
+    if(!nav){                               /* the path (R4-2): the recipe, then the tool you are in */
+        int px=28+tw+(w->dirty?24:10);
+        st_chevron(d,px+4,29,6,0,T_MUTED);
+        label(d,px+18,36,20,692-270-px-18,T_MUTED,ws_tool_names[t]);
+    }
     label_right(d,692,34,14,260,T_MUTED,s->ws_what);
     shelf_box(d,28,52,664,1,0,T_LINE);
     /* the tool list: where the gold bar is, the D-pad is */

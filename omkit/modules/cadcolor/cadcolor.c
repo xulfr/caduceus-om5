@@ -1793,8 +1793,8 @@ static void ws_texts(void)
     u32 n=0;
     style.ws=&wsd;
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
-    if(wsd.src>=0&&wsd.src<imported){        /* R2-5: a built-in is never edited in place: its copy */
-        put_text(title,sizeof(title),&n,"Copy of ");put_text(title,sizeof(title),&n,shelf_names[wsd.src]);
+    if(wsd.src>=0&&wsd.src<imported){        /* R2-5, R4-3: a look is read-only: a new recipe from it */
+        put_text(title,sizeof(title),&n,"New recipe");
         style.ws_title=title;n=0;
     }
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
@@ -1809,7 +1809,7 @@ static void ws_texts(void)
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
-    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"Saves as a new recipe");
+    else if(wsd.src<imported){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,shelf_names[wsd.src]);}
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
     {
