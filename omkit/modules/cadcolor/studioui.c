@@ -436,6 +436,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
             label(d,L+48,y+33,20,R-L-96,T_CREAM,name);
             if(lib_fav(s,it))st_star(d,L+48+nw+14,y+25,8,T_MUTED);
             if(it==s->applied_item)st_dot(d,R-18,y+25,5,T_GOLD);
+            else if(it==s->held_item)st_dot(d,R-18,y+25,4,T_MUTED);
         }else if(it==LR_NEW){
             shelf_box(d,L+19,y+24,16,2,1,T_MUTED);shelf_box(d,L+26,y+17,2,16,1,T_MUTED);
             label(d,L+48,y+33,20,240,on?T_CREAM:T_MUTED,"New recipe");
@@ -464,6 +465,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         char where[40];int n=0;
         where[0]=0;
         if(s->message)ln_put(where,40,&n,s->message);
+        else if(it==s->held_item)ln_put(where,40,&n,"Color Creator holds it; OK uses it");
         else if(s->cc&&!s->mono)ln_put(where,40,&n,"Applies to Color Creator");   /* whatever mode is up */
         else if(s->no_dest&&s->home[s->mono]<0)ln_put(where,40,&n,s->mono?"OK asks which Monochrome Profile":"OK asks which Colour Profile");
         else if(s->no_dest){

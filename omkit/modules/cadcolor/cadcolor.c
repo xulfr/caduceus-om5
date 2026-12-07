@@ -748,6 +748,8 @@ static const char *library_status(struct studio_style *s)
     s->colour_favs=colour_favs();s->mono_favs=mono_lib.fav;
     s->stock_n=stocks;s->stock_mode=stock_mode;s->stock_on=stock_on;
     s->applied_item=-1;
+    s->held_item=cc_home && p!=OMK_PROF_CC && !OMK_PROF_IS_MONO(p) && stepped[CC_SLOT] && stepped[CC_SLOT]<=nlooks?
+                 stepped[CC_SLOT]-1:-1;    /* R2-3: what OK would bring back, marked even over another mode */
     if(p==OMK_PROF_CC){                     /* home = cc: Color Creator holds Studio's colour recipe */
         if(!stepped[CC_SLOT] || stepped[CC_SLOT]>nlooks)return "Color Creator";
         s->applied_item=stepped[CC_SLOT]-1;

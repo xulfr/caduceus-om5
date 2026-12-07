@@ -46,6 +46,7 @@ struct studio_style {
     const u8 *colour_favs, *mono_favs;  /* favourites by local index: a star on the row */
     int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
     int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
+    int held_item;          /* home = cc, another mode up: the recipe Color Creator holds (a muted dot), -1 none */
     int stock_n;            /* the Camera tab: the camera's own modes (UI numbers) and whether each is offered now */
     const u8 *stock_mode, *stock_on;
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */
