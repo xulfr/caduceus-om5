@@ -202,7 +202,7 @@ The item's More sheet holds only actions on that item. Proposal: a "Studio" row 
 ## Round 5: recipes and ingredients (owner, 2026-12-08)
 
 Owner: "treat recipes as things you create, and looks, natural etc., art filters, mono stuff all as ingredients";
-subcategories for mono, colour and art filters. Proposal (not built):
+subcategories for mono, colour and art filters. Confirmed by the owner (2026-12-08) and built on the host; starting a recipe from a camera mode is not built yet:
 
 **Two halves, six pages.** The rear dial steps through the pages; the header names the half and the page:
 

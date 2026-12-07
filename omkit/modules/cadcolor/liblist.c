@@ -1,14 +1,11 @@
 /* Studio's library list: see liblist.h */
 #include "liblist.h"
 
-int lib_merged;
+const unsigned char *lib_stock_mode;
 
 int lib_tab_next(int t, int dir)
 {
-    do
-        t = (t + (dir > 0 ? 1 : -1) + LIB_TABS) % LIB_TABS;
-    while (lib_merged && t == LT_LOOKS);
-    return t;
+    return (t + (dir > 0 ? 1 : -1) + LIB_TABS) % LIB_TABS;
 }
 
 static void lib_put(struct lib_list *l, int item)
@@ -17,62 +14,43 @@ static void lib_put(struct lib_list *l, int item)
         l->row[l->n++] = (short)item;
 }
 
+static int lib_stock_art(int k)
+{
+    return lib_stock_mode && lib_mode_art(lib_stock_mode[k]);
+}
 
 int lib_tab_of(int item, int colours, int colour_looks, int mono_looks)
 {
-    if (item == LR_STOCK || LR_IS_MODE(item))
+    if (item == LR_STOCK)
         return LT_CAMERA;
+    if (LR_IS_MODE(item))
+        return lib_stock_art(LR_MODE_INDEX(item)) ? LT_ART : LT_CAMERA;
+    if (item == LR_NEW_MONO)
+        return LT_MONO;
     if (item < 0)
-        return LT_YOURS;
-    if (lib_merged)
-        return LT_YOURS;
-    return item < colours ? (item < colour_looks ? LT_LOOKS : LT_YOURS) : (item - colours < mono_looks ? LT_LOOKS : LT_YOURS);
-}
-
-/* One kind's rows (looks or your recipes) of both colour and mono, favourites first */
-static int lib_kind(struct lib_list *l, int want_looks, int colours, int colour_looks, const u8 *colour_fav, int monos,
-                    int mono_looks, const u8 *mono_fav)
-{
-    int n = 0;
-
-    for (int fav = 1; fav >= 0; fav--)
-        for (int i = 0; i < colours + monos; i++) {
-            int mono = i >= colours, local = mono ? i - colours : i;
-            int look = mono ? local < mono_looks : i < colour_looks;
-            if (look == want_looks && ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav) {
-                lib_put(l, i);
-                n++;
-            }
-        }
-    return n;
+        return LT_COLOUR;
+    if (item < colours)
+        return item < colour_looks ? LT_LOOKS : LT_COLOUR;
+    return item - colours < mono_looks ? LT_MONO_LOOKS : LT_MONO;
 }
 
 void lib_build(struct lib_list *l, int tab, int colours, int colour_looks, const u8 *colour_fav, int monos,
                int mono_looks, const u8 *mono_fav, int stocks)
 {
     l->n = 0;
-    l->tab = tab < 0 || tab >= LIB_TABS ? LT_YOURS : tab;
-    if (l->tab == LT_CAMERA) {
+    l->tab = tab < 0 || tab >= LIB_TABS ? LT_COLOUR : tab;
+    if (l->tab == LT_CAMERA || l->tab == LT_ART) {
         for (int k = 0; k < stocks && k < LIB_STOCK_MAX; k++)
-            lib_put(l, LR_MODE(k));
-        lib_put(l, LR_STOCK);
+            if (lib_stock_art(k) == (l->tab == LT_ART))
+                lib_put(l, LR_MODE(k));
+        if (l->tab == LT_CAMERA)
+            lib_put(l, LR_STOCK);
         return;
     }
-    if (lib_merged) {                       /* Recipes: New recipe, YOUR RECIPES, BUILT-IN */
-        int at;
-        l->tab = LT_YOURS;
+    if (l->tab == LT_COLOUR)
         lib_put(l, LR_NEW);
-        at = l->n;
-        lib_put(l, LR_YOURS);
-        if (!lib_kind(l, 0, colours, colour_looks, colour_fav, monos, mono_looks, mono_fav))
-            l->n = at;                      /* no recipes of yours yet: no heading */
-        lib_put(l, LR_LOOKS);
-        lib_kind(l, 1, colours, colour_looks, colour_fav, monos, mono_looks, mono_fav);
-        lib_put(l, LR_SETTINGS);
-        return;
-    }
-    if (l->tab == LT_YOURS)
-        lib_put(l, LR_NEW);
+    if (l->tab == LT_MONO)
+        lib_put(l, LR_NEW_MONO);
     for (int fav = 1; fav >= 0; fav--)
         for (int i = 0; i < colours + monos; i++) {
             int mono = i >= colours, local = mono ? i - colours : i;
@@ -80,13 +58,13 @@ void lib_build(struct lib_list *l, int tab, int colours, int colour_looks, const
                 ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav)
                 lib_put(l, i);
         }
-    if (l->tab == LT_YOURS)
+    if (l->tab < LT_RECIPES)
         lib_put(l, LR_SETTINGS);             /* Studio's own settings (R4-6): not on an item's More */
 }
 
 int lib_selectable(int item)
 {
-    return item >= 0 || item == LR_NEW || item == LR_STOCK || item == LR_SETTINGS || LR_IS_MODE(item);
+    return item >= 0 || item == LR_NEW || item == LR_NEW_MONO || item == LR_STOCK || item == LR_SETTINGS || LR_IS_MODE(item);
 }
 
 /* The camera's picture modes by their UI number (OM-5 Mark II 1.1: the stock list of setting 111, the names its UI

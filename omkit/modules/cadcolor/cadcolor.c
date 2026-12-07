@@ -751,7 +751,8 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS]={LR_NEW,0,LR_MODE_BASE};   /* the row each tab was left on (the rear dial comes back to it) */
+static int tab_item[LIB_TABS]={LR_NEW,LR_NEW_MONO,0,-100,LR_MODE_BASE,-100};   /* the row each page was left on (the rear dial
+                                                                                 comes back to it); -100: its first */
 /* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
  * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
  * drawings between keys */
@@ -765,12 +766,13 @@ static void stock_scan(void)
         stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;n++;
     }
     stocks=n;
+    lib_stock_mode=stock_mode;              /* the Camera and Art pages (R4-10) */
 }
 static void lib_tab_build(int item)
 {
-    int monos=MONO_PRESETS+(int)mono_lib.count;
-    lib_build(&lib,lib_tab_of(item,nlooks,imported,MONO_PRESETS),nlooks,imported,colour_favs(),monos,MONO_PRESETS,
-              mono_lib.fav,stocks);
+    int monos=MONO_PRESETS+(int)mono_lib.count,t=lib_tab_of(item,nlooks,imported,MONO_PRESETS);
+    if(item==LR_SETTINGS)t=lib.tab<LT_RECIPES?lib.tab:LT_COLOUR;    /* the last row of both Recipes pages */
+    lib_build(&lib,t,nlooks,imported,colour_favs(),monos,MONO_PRESETS,mono_lib.fav,stocks);
 }
 static void lib_sync(void)
 {
@@ -781,9 +783,16 @@ static void lib_sync(void)
 /* The rear dial: the next (dir > 0) or previous tab, on the row it was left on, else its first */
 static int lib_tab_turn(int item,int dir)
 {
-    int t=lib_tab_next(lib.tab,dir),want=tab_item[t];
+    int t=lib.tab,want,from=lib.tab;
     tab_item[lib.tab]=item;
-    lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
+    for(int i=0;i<LIB_TABS;i++){            /* an empty page (Art, with no ART filter offered) is passed */
+        t=lib_tab_next(t,dir);
+        lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
+        if(lib.n)break;
+    }
+    if(!lib.n){lib_build(&lib,from,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,
+                         mono_lib.fav,stocks);return item;}
+    want=tab_item[lib.tab];
     if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
     return want;
 }
@@ -1297,7 +1306,7 @@ static void library_focus(int item)
 {
     u32 p=api->prof_get(), n=OMK_PROF_NUM(p);
     int valid=p!=OMK_PROF_NONE && n>=1 && n<=PROFILES;
-    int kind=item>=0?item>=nlooks:valid && OMK_PROF_IS_MONO(p);
+    int kind=item>=0?item>=nlooks:item==LR_NEW_MONO?1:item==LR_NEW?0:item==LR_SETTINGS?mono_visit:valid && OMK_PROF_IS_MONO(p);
     if(kind!=mono_visit){
         mono_visit=kind;
         no_dest=!valid || !!OMK_PROF_IS_MONO(p)!=mono_visit;
@@ -1391,7 +1400,7 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     settle();
     name=lib_mode_name(stock_mode[k]);
     api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
-    tab_item[LT_CAMERA]=it;
+    tab_item[lib_tab_of(it,nlooks,imported,MONO_PRESETS)]=it;
     view.open=0;
     api->visit_end(self,visit);
     visit=0;mono_visit=0;from_scp=0;no_dest=0;
@@ -1468,6 +1477,10 @@ static int mono_keys(omk_ev_pm_key *d)
             return 1;
         }
         if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && (it == LR_STOCK || LR_IS_MODE(it)))) {
+            if (key == OMK_KEY_RIGHT && LR_IS_MODE(it)) {   /* R4-10: a camera mode or ART filter is shot as it is */
+                mono.message = "Shoot only";
+                mono_draw();
+            }
             d->leave = 0;
             return 1;
         }
@@ -1490,7 +1503,7 @@ static int mono_keys(omk_ev_pm_key *d)
             d->leave = 0;
             return 1;
         }
-        if (it == LR_NEW && (key == OMK_KEY_OK || key == OMK_KEY_RIGHT || key == OMK_KEY_INFO)) {
+        if (it == LR_NEW_MONO && (key == OMK_KEY_OK || key == OMK_KEY_RIGHT || key == OMK_KEY_INFO)) {
             if (key != OMK_KEY_INFO)
                 mono_edit(&mono, &mono_lib, mono_writable, -1);
             mono_draw();
@@ -2498,7 +2511,7 @@ static int library_key(omk_ev_pm_key *d)
             stock_modes();d->leave=0;return 1;
         }
         if(LR_IS_MODE(it)){
-            if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
+            if(key==OMK_KEY_RIGHT){style.message="Shoot only";shelf_draw();d->leave=0;return 1;}   /* R4-10 */
             if(stock_choose(d,it,&style.message))return 1;
             shelf_draw();d->leave=0;return 1;
         }
@@ -2953,7 +2966,6 @@ int module_init(const omk_api *a, omk_mod *m)
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
      * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
     names_on = api->pm_name && api->cfg_bool(self, "names", 1);
-    lib_merged = !api->cfg_int || api->cfg_int(self, "tabs", 2) != 3;   /* owner 2026-12-07: Recipes | Camera; tabs = 3 the old */
     custom_on = api->pm_custom && api->cfg_bool(self, "custom", 1);
     if (custom_on) {
         omk_file *f = api->file_open(self, CM_FILE, "r");
