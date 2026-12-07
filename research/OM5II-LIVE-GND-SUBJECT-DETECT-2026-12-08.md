@@ -103,8 +103,11 @@ firmware untouched and suits the card-only rule. Still open: what the band callb
 ### Next steps (static, no build)
 
 - Done: the setup gate, the mask cache and the output callback (above).
-- Done: the 92-byte record's mask part (`e148_band_mask_load`, above). Left: the band callback at `0x6039192b` (no
-  Ghidra function there yet; seed one).
+- Done: the 92-byte record's mask part (`e148_band_mask_load`, above). Left: the band callback at `0x6039192b`. It
+  is referenced only as data (twice in `e148_effect_worklist` at `0x6038e026`/`0x6038e02e`, once in
+  `e148_effect_output_select`, and as a parameter at `0x60391c34`/`0x60391c46`). The annotate tool could not create a
+  function at `0x6039192a`, so the code there is not disassembled in the cache. That needs a disassembly pass in
+  Ghidra first; it is not needed for the core patch, which fills the buffer after the load.
 - The descriptor copy into the command record (E-M5 III `0x6037b35b`): its OM-5 II twin.
 - Whether gains above 1027 are taken, so that a mask can also lift (the stock masks only darken).
 - Then the data-only test on the camera (the owner): a ramp mask, one Shade Effect picture, top and bottom.
