@@ -100,15 +100,19 @@ is about half a day's work and needs no core change.
 
 ## One key model (owner, 2026-12-07: consistency between screens)
 
-Studio is a ladder of steps: camera, library, tools, a tool's panel, see-through, hidden.
+Studio is a ladder: camera, library, tools, a tool. A tool shows as see-through (the default, where Right lands) or as
+the full panel; INFO switches between the two, as INFO cycles the camera's own live view display.
 
 | Key | Everywhere |
 |---|---|
-| MENU | Back one step (hidden → see-through → panel → tools → library → leaves Studio). Sheets, Slots and the name page: close or back. |
-| Left | The same as MENU wherever nothing lies further left: tools, panel, the first control in see-through, Points mode, sheets, Slots. It moves the letter on the name page. In the library it does nothing, so Studio is never left by accident. |
-| Right | In, or the next control: library → tools → see-through; next control in see-through; Points on the curve row. |
-| OK | The screen's main action: Apply (library), Save (tools; a mono control too, as it has no picture view), choose (sheets). Inside a colour tool, a step toward the picture: panel → see-through → hidden. |
-| INFO | More (library, tools). Inside a tool, reset the control; in Points mode, add or remove a point. |
-| Up / Down, dials | The row or the colour; the dials adjust. While hidden, the dials still adjust and any other key shows the controls again. |
+| MENU | Back one step: a tool (either view) → tools → library → leaves Studio. Points mode: out of it. Sheets, Slots and the name page: close or back. |
+| Left | The same as MENU wherever nothing lies further left: tools, the panel, the first control in see-through, Points mode, sheets, Slots. On the name page it moves the letter. In the library it does nothing, so Studio is never left by accident. |
+| Right | In, or the next control: library → tools → see-through; the next control in see-through; Points mode on the curve row. |
+| INFO | Library and tools: More. In a tool: see-through ⇄ panel. |
+| OK | Library: Apply. Tools: Save. Sheets: choose. In a tool it acts on release: see-through hides everything (the dials still adjust; any key shows it again); Points mode adds or removes a point. |
+| Hold OK | In a tool (colour or mono): reset the control, as holding OK resets on the camera (the AF target). |
+| Up / Down, dials | The row or the colour; the dials adjust. |
 
-Each screen's hints name MENU for back.
+Holding OK has not been tried on the camera in Studio yet: OMKit delivers OK, then OK_HOLD, then OK_UP, and the tool's OK
+waits for the release or the hold (only the draft changes, so FW-4's limit, which is about pm_select and profile writes,
+does not apply).

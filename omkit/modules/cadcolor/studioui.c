@@ -137,7 +137,7 @@ struct st_hint { const char *key, *action; };
 static void st_hints(struct display_list *d,const struct st_hint *h,int n)
 {
     int x=28;
-    if(n>4)n=4;
+    if(n>5)n=5;
     for(int i=0;i<n;i++){
         const char *k=h[i].key;int w;
         if(k[0]>=1&&k[0]<=4&&!k[1]){
@@ -870,11 +870,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{"OK","See through"},{K_UD,"Colour"},{"MENU","Tools"});
-    else if(off)HINTS2(d,{"OK","See through"},{"MENU","Tools"});
-    else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"INFO","Add / remove"},{"MENU","Done"});
-    else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{"MENU","Tools"},{"INFO","Reset"});
-    else HINTS2(d,{"OK","See through"},{"MENU","Tools"},{"INFO","Reset"});
+    else if(t==WT_COLOUR)HINTS2(d,{"INFO","See through"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"MENU","Tools"});
+    else if(off)HINTS2(d,{"INFO","See through"},{"MENU","Tools"});
+    else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"OK","Add / remove"},{"MENU","Done"});
+    else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{"HOLD OK","Reset"},{"MENU","Tools"});
+    else HINTS2(d,{"INFO","See through"},{"HOLD OK","Reset"},{"MENU","Tools"});
 }
 
 /* The open sheet over the page (spec 5.3) */
@@ -1086,7 +1086,7 @@ static void st_wb_grid(struct display_list *d,const struct recipe *v,const struc
 static int st_hints_w(const struct st_hint *h,int n)
 {
     int w=0;
-    if(n>4)n=4;
+    if(n>5)n=5;
     for(int i=0;i<n;i++){
         const char *k=h[i].key;int aw=display_advance(16,h[i].action);
         w+=(k[0]>=1&&k[0]<=4&&!k[1]?(k[0]<=2?40:26):display_advance(12,k)+14)+9+(aw>200?200:aw)+24;
@@ -1163,12 +1163,12 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
             st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
     }
     {   /* the keys (cadcolor.c workspace_key): OK hides everything, Left / Right the control, Up / Down the colour,
-           MENU the full panel */
-        const struct st_hint hc[]={{"OK","Hide"},{K_LR,"H S L"},{K_UD,"Colour"},{"MENU","Panel"}};
-        const struct st_hint ho[]={{"OK","Hide"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Panel"}};
+           INFO the full panel, MENU back to the tools */
+        const struct st_hint hc[]={{"OK","Hide"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO","Panel"},{"MENU","Tools"}};
+        const struct st_hint ho[]={{"OK","Hide"},{K_LR,"Control"},{"DIAL","Adjust"},{"INFO","Panel"},{"MENU","Tools"}};
         const struct st_hint *h=t==WT_COLOUR?hc:ho;
-        st_chip(d,16,434,st_hints_w(h,4)+24,34,0);
-        st_hints(d,h,4);
+        st_chip(d,16,434,st_hints_w(h,5)+24,34,0);
+        st_hints(d,h,5);
     }
 }
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
@@ -1227,7 +1227,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
         if(s->sheet)draw_sheet(&d,s);
-        else if(ui->focus)HINTS({"OK",ui->dirty?"Save":"Apply"},{K_UD,"Control"},{"DIAL","Adjust"},{"MENU","Tools"});
+        else if(ui->focus)HINTS({"HOLD OK","Reset"},{K_UD,"Control"},{"DIAL","Adjust"},{"MENU","Tools"});
         else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
         label(&d,54,120,10,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");

@@ -1389,8 +1389,8 @@ static int mono_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
-    if (d->key == OMK_KEY_OK || d->key == OMK_KEY_MENU)
-        tail = d->key;
+    if ((d->key == OMK_KEY_OK && !(mono.page == MP_EDITOR && mono.focus)) || d->key == OMK_KEY_MENU)
+        tail = d->key;                      /* OK on a control: its hold resets (mono_key) */
     if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
         int key = d->key, row, it;
         stock_scan();
@@ -2080,12 +2080,20 @@ static void preview_follow(void)
     }
     if(!style.see_through)style.ui_hidden=0;
 }
+static int ok_wait;                     /* an OK inside a tool, its release or hold to come */
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
 static int workspace_key(omk_ev_pm_key *d)
 {
     struct ws_ctl c[WS_CTLS];
-    int key=d->key,t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),*sel=&style.ws_ctl[t];
-    if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
+    int key=d->key,t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),*sel=&style.ws_ctl[t],tap=0,hold=0;
+    /* OK inside a tool acts on its release, so that a hold can be its own action (reset, as the camera's own hold of
+       OK resets): none of them writes the camera, only the draft (FW-4's limit is for pm_select and the writes) */
+    if(ok_wait && style.ws_focus && (key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD)){
+        tap=key==OMK_KEY_OK_UP;hold=!tap;ok_wait=0;
+        if(hold)tail=OMK_KEY_OK;            /* its release is taken, and nothing more */
+        key=OMK_KEY_OK;
+    }else if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
+    else ok_wait=0;
     if(key==OMK_KEY_OTHER)return 0;
     if(*sel<0||*sel>=n)*sel=0;
     style.message=0;
@@ -2111,42 +2119,45 @@ static int workspace_key(omk_ev_pm_key *d)
     }else{
         /* White balance: Mode, Kelvin, Fine tune (both shifts at once: the front dial amber - blue, the rear green -
            magenta) as rows */
-        /* Hide UI (owner, 2026-12-07): in see-through, Right takes everything off the picture; the dials still adjust;
-           any other key only brings it back */
-        /* See-through's keys (owner, 2026-12-07: the controls lie left to right, so Left and Right move between them):
-           Left / Right the control, Up / Down the colour (else the control), the dials adjust, OK hides everything (the
-           dials still adjust; any other key only shows it again), INFO resets the control.
-           One key model everywhere (owner, 2026-12-07: consistency): MENU is back one step, Left the same where nothing
-           lies further left, Right goes in, OK toward the picture. The steps: hidden, see-through, panel, tools,
-           library, the camera. So MENU (or Left on the first control) is the panel, OK in the panel see-through */
-        if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)style.ui_hidden=0;
-        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_OK){tail=key;style.ui_hidden=1;}
-        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_MENU){tail=key;style.see_through=0;}
-        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_LEFT && *sel==0)style.see_through=0;  /* as MENU */
-        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_LEFT)(*sel)--;
-        else if(style.see_through && key==OMK_KEY_RIGHT && c[*sel].kind!=CK_POINTS){if(*sel<n-1)(*sel)++;}
-        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, INFO adds */
+        /* A tool's keys, one model with the rest of Studio (owner, 2026-12-07). A tool shows as see-through (the
+           controls left to right over the picture; where Right leads from the tools) or as the full panel:
+           INFO       see-through <-> panel, as INFO cycles the camera's live view display (Points mode too)
+           MENU       back to the tools from either (Points mode: out of it); Left the same where nothing lies further
+                      left (the first control in see-through; always in the panel)
+           OK         on release: see-through: hide everything (the dials still adjust; any other key only shows it
+                      again); Points mode: add or remove a point; the panel: nothing. Held: reset the control
+           Left/Right see-through: the control; Right on the curve row: Points mode, in the panel
+           Up/Down    the colour (Colour), else the control; the dials adjust */
+        if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR){
+            style.ui_hidden=0;
+            if(key==OMK_KEY_OK)tail=key;    /* its release shows, and does nothing more */
+        }
+        else if(key==OMK_KEY_OK && !tap && !hold){ok_wait=1;return 1;}     /* wait: a tap or a hold */
+        else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
+        else if(key==OMK_KEY_INFO && !mono_visit)style.see_through=!style.see_through;
+        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, OK adds */
             struct rx_curve pc;
             ws_points(&wsd,&pc);
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
                 style.ws_point=(style.ws_point+pc.n+(key==OMK_KEY_DOWN?-1:1))%pc.n;
             else if(key==OMK_KEY_DIAL_FRONT)style.ws_point=ws_point_move(&wsd,style.ws_point,4*d->steps,0);
             else if(key==OMK_KEY_DIAL_REAR)style.ws_point=ws_point_move(&wsd,style.ws_point,0,4*d->steps);
-            else if(key==OMK_KEY_INFO)style.ws_point=ws_point_info(&wsd,style.ws_point);
-            else if(key==OMK_KEY_OK){tail=key;style.see_through=!style.see_through;}
+            else if(key==OMK_KEY_OK)style.ws_point=ws_point_info(&wsd,style.ws_point);
             else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){if(key!=OMK_KEY_LEFT)tail=key;style.ws_point=-1;}
         }
+        else if((key==OMK_KEY_LEFT && (!style.see_through || *sel==0)) || key==OMK_KEY_MENU){
+            if(key!=OMK_KEY_LEFT)tail=key;
+            style.ws_focus=0;style.see_through=0;
+        }
+        else if(style.see_through && key==OMK_KEY_OK)style.ui_hidden=1;
+        else if(style.see_through && key==OMK_KEY_LEFT)(*sel)--;
+        else if(style.see_through && key==OMK_KEY_RIGHT && c[*sel].kind!=CK_POINTS){if(*sel<n-1)(*sel)++;}
         else if(key==OMK_KEY_RIGHT && c[*sel].kind==CK_POINTS){style.ws_point=0;style.see_through=0;}   /* the curve's panel */
         else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
-        else if(key==OMK_KEY_OK){tail=key;style.see_through=!style.see_through;}   /* see-through, on and off */
-        else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
-            if(key!=OMK_KEY_LEFT)tail=key;
-            style.ws_focus=0;style.see_through=0;
-        }else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
-        else if(key==OMK_KEY_INFO)ws_reset_ctl(&c[*sel]);
+        else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
     }
     {   /* Points mode lasts while the Points row is the one adjusted */
         int m=ws_controls(style.ws_tool,style.ws_sector,c),k=style.ws_ctl[style.ws_tool];

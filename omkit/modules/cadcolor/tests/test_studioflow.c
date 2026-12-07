@@ -186,8 +186,10 @@ static void capture(const char *name,const void *data,size_t length){
     char path[512];snprintf(path,sizeof(path),"%s/%s",dir,name);
     FILE *f=fopen(path,"wb");CHECK(f);if(f){CHECK(fwrite(data,1,length,f)==length);fclose(f);}
 }
-static void to_panel(void){                 /* see-through to the full panel (MENU), where the checks start */
-    if(style.see_through){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
+static void tap_ok(void){press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);}   /* in a tool: acts on release */
+static void hold_ok(void){press(OMK_KEY_OK,0);press(OMK_KEY_OK_HOLD,0);press(OMK_KEY_OK_UP,0);}   /* reset */
+static void to_panel(void){                 /* see-through to the full panel (INFO), where the checks start */
+    if(style.see_through){press(OMK_KEY_INFO,0);}
 }
 static void snapshot(const char *name){
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
@@ -350,7 +352,7 @@ static void mono_flow(void){
     press(OMK_KEY_DIAL_FRONT,7);CHECK(mono.draft.v[MC_FILTER]==4); /* Green in the camera's order */
     press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,1);
     CHECK(mono.tool==MT_TONING && mono.draft.v[MC_TONING]==1);
-    press(OMK_KEY_INFO,0);CHECK(mono.draft.v[MC_TONING]==0);
+    hold_ok();CHECK(mono.draft.v[MC_TONING]==0);
     press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
@@ -444,7 +446,7 @@ static void ws_to(int tool,int control){  /* from the tool list: to a tool's con
     /* into a tool is see-through from the start (Base and monochrome: the panel); OK: the panel, where the checks
        below start */
     CHECK(style.see_through==(!mono_visit&&tool!=WT_BASE));
-    if(style.see_through){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.see_through && style.ws_focus);}
+    if(style.see_through){press(OMK_KEY_INFO,0);CHECK(!style.see_through && style.ws_focus);}
 }
 static void actions_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && library.count==6 && archive_writable);
@@ -470,11 +472,11 @@ static void actions_flow(void){
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]+2>7?5:v.v[EV_HUE]+2;
     press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);snapshot("edit-in-place");
-    /* INFO resets one control only */
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_INFO,0);ws_value(&wsd,&v);
+    /* A held OK resets one control only */
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);hold_ok();ws_value(&wsd,&v);
     CHECK(v.v[EV_HUE]==hue && !wsd.adj[WP_SAT]);
-    /* OK while adjusting: see-through - only a bar drawn, the draft's tables previewed on the profile; again: the panel */
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    /* INFO while adjusting: see-through - the draft's tables previewed on the profile; again: the panel */
+    press(OMK_KEY_INFO,0);
     CHECK(style.see_through && style.ws_focus && preview_k==view.slot && preview.hue[0]==hue);
     snapshot("ws-see-through");
     {prof_t was=preview;press(OMK_KEY_DIAL_FRONT,-1);CHECK(memcmp(&was,&preview,sizeof(was)));   /* the preview follows */
@@ -485,25 +487,28 @@ static void actions_flow(void){
      CHECK(style.ui_hidden && memcmp(&h0,&h1,sizeof(h0)) && memcmp(&was,&preview,sizeof(was)));
      press(OMK_KEY_DIAL_FRONT,1);int sec=style.ws_sector;press(OMK_KEY_DOWN,0);
      CHECK(!style.ui_hidden && style.see_through && style.ws_sector==sec);}
-    /* Left / Right: the control (Colour: Hue, Saturation, Lightness); Left on the first: as MENU, the panel */
+    /* Left / Right: the control (Colour: Hue, Saturation, Lightness); Left on the first: as MENU, the tools */
     {int k=style.ws_ctl[WT_COLOUR];press(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==(k<2?k+1:2) && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]>0;i++)press(OMK_KEY_LEFT,0);
      CHECK(style.ws_ctl[WT_COLOUR]==0 && style.see_through);
-     press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
-     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
+     press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0);
+     press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]!=k;i++)press(OMK_KEY_RIGHT,0);
      CHECK(style.ws_ctl[WT_COLOUR]==k);}
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
+    /* MENU: back to the tools from either view; INFO between the two */
+    press(OMK_KEY_INFO,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
+    press(OMK_KEY_INFO,0);CHECK(style.see_through);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0);
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus && !style.see_through);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
+    CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
             {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"}};
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
             ws_to(bars[i].tool,bars[i].ctl);
-            press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);snapshot(bars[i].name);
-            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
+            press(OMK_KEY_INFO,0);CHECK(style.see_through);snapshot(bars[i].name);
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         while(style.ws_tool!=WT_COLOUR)press(OMK_KEY_UP,0);
     }
@@ -545,8 +550,8 @@ static void actions_flow(void){
     snapshot("ws-fx");
     while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<7)press(OMK_KEY_DOWN,0);
     snapshot("ws-fx-mono");
-    press(OMK_KEY_OK,0);snapshot("see-through-fx");press(OMK_KEY_MENU,0);
-    press(OMK_KEY_LEFT,0);snapshot("ws-fx-nav");
+    press(OMK_KEY_INFO,0);snapshot("see-through-fx");press(OMK_KEY_INFO,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);snapshot("ws-fx-nav");
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
     ws_value(&wsd,&v);
     CHECK(v.x[RX_HALATION]==3 && v.x[RX_HALATION+1]==-1 && v.x[RX_GLOW]==2 && v.x[RX_WB]==RXW_SHADE && !recipe_check(&v));
@@ -929,7 +934,7 @@ static void cc_flow(void){
         int pv=publications;
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && no_dest);
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);
-        press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
+        press(OMK_KEY_INFO,0);CHECK(style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
         step(NULL);CHECK(publications>pv);
         press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && target(mode_now())==OMK_PROF_NONE);
         press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
@@ -968,7 +973,7 @@ static void cc_flow(void){
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]>=0?-3:3;
     press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    press(OMK_KEY_INFO,0);
     CHECK(style.see_through && preview_k==CC_SLOT && preview.hue[0]==hue);
     dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
     snapshot("cc-see-through");
@@ -1110,12 +1115,12 @@ int main(void){
     press(OMK_KEY_LEFT,0);snapshot("ws-split-graded-nav");
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);to_panel();
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);snapshot("ws-tone-moved");
-    press(OMK_KEY_LEFT,0);snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_INFO,0);
-    /* The freeform curve: Right on Points edits them; INFO adds a point between, the dials move it, Left is done */
+    press(OMK_KEY_LEFT,0);snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);to_panel();hold_ok();
+    /* The freeform curve: Right on Points edits them; OK adds a point between, the dials move it, Left is done; held OK resets */
     {int row=style.ws_ctl[WT_TONE];struct recipe v;
      while(style.ws_ctl[WT_TONE]!=6)press(OMK_KEY_DOWN,0);
      CHECK(style.ws_point<0);press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_point==0 && !wsd.curve_own);
-     press(OMK_KEY_INFO,0);CHECK(style.ws_point==1 && wsd.curve_own && wsd.curve.n==3 && wsd.curve.pt[2]==127);
+     tap_ok();CHECK(style.ws_point==1 && wsd.curve_own && wsd.curve.n==3 && wsd.curve.pt[2]==127);
      int out=wsd.curve.pt[3];press(OMK_KEY_DIAL_REAR,5);CHECK(wsd.curve.pt[3]==out+20 && wsd.dirty);
      press(OMK_KEY_DIAL_FRONT,-2);CHECK(wsd.curve.pt[2]==119);
      press(OMK_KEY_DOWN,0);CHECK(style.ws_point==0);press(OMK_KEY_UP,0);CHECK(style.ws_point==1);
@@ -1123,11 +1128,11 @@ int main(void){
      press(OMK_KEY_LEFT,0);CHECK(style.ws_point<0 && style.ws_focus);
      ws_value(&wsd,&v);CHECK(v.curve.n==3 && v.curve.pt[3]==out+20);
      snapshot("ws-tone-points-row");
-     press(OMK_KEY_INFO,0);CHECK(!wsd.curve_own);ws_value(&wsd,&v);CHECK(!v.curve.n);
+     hold_ok();CHECK(!wsd.curve_own);ws_value(&wsd,&v);CHECK(!v.curve.n);
      while(style.ws_ctl[WT_TONE]!=row)press(OMK_KEY_UP,0);}
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
-    CHECK(style.ws_tool==WT_SPLIT && style.ws_ctl[WT_SPLIT]==2);press(OMK_KEY_INFO,0);
-    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
+    CHECK(style.ws_tool==WT_SPLIT && style.ws_ctl[WT_SPLIT]==2);hold_ok();
+    press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);hold_ok();
     for(int p=WP_TINT;p<WP_COUNT;p++)CHECK(!wsd.adj[p]);
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
@@ -1143,15 +1148,15 @@ int main(void){
      press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-1);ws_value(&wsd,&w1);
      CHECK(w1.look.wb_ab==(w0.look.wb_ab+2>7?7:w0.look.wb_ab+2) && w1.look.wb_gm==(w0.look.wb_gm-1<-7?-7:w0.look.wb_gm-1));
      snapshot("ws-wb-sliders");
-     press(OMK_KEY_INFO,0);CHECK(!wsd.adj[WP_AB] && !wsd.adj[WP_GM]);
+     hold_ok();CHECK(!wsd.adj[WP_AB] && !wsd.adj[WP_GM]);
      press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_DIAL_REAR,9);ws_value(&wsd,&w1);
      CHECK(w1.x[RX_WB]==RXW_KELVIN && wsd.adj[WP_WBMODE]==RXW_KELVIN+1);
      press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-1);ws_value(&wsd,&w1);
      CHECK(w1.x[RX_KELVIN]==-2 && rx_kelvin(w1.x[RX_KELVIN])==5000);
      snapshot("ws-wb-kelvin");
      press(OMK_KEY_LEFT,0);snapshot("ws-wb-kelvin-nav");press(OMK_KEY_RIGHT,0);to_panel();
-     CHECK(style.ws_ctl[WT_WB]==1);press(OMK_KEY_OK,0);snapshot("see-through-wb");press(OMK_KEY_MENU,0);
-     press(OMK_KEY_INFO,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
+     CHECK(style.ws_ctl[WT_WB]==1);press(OMK_KEY_INFO,0);snapshot("see-through-wb");press(OMK_KEY_INFO,0);
+     hold_ok();press(OMK_KEY_UP,0);hold_ok();
      CHECK(!wsd.adj[WP_WBMODE] && !wsd.adj[WP_KELVIN]);}
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);

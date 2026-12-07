@@ -342,6 +342,14 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
 
     if (key == OMK_KEY_OTHER)
         return MA_PASS;
+    if (key == OMK_KEY_OK_HOLD && ui->page == MP_EDITOR && ui->focus) {    /* hold OK on a control: reset */
+        int control = mono_control_at(ui->tool, ui->row[ui->tool]);
+        if (control < MC_COUNT && mono_enabled(&ui->draft, control)) {
+            if (ui->draft.v[control] != mono_neutral[control]) ui->dirty = 1;
+            ui->draft.v[control] = mono_neutral[control];
+        }
+        return MA_DRAW;
+    }
     if (key == OMK_KEY_OK_UP || key == OMK_KEY_MENU_UP || key == OMK_KEY_OK_HOLD)
         return MA_DRAW;
     switch (ui->page) {
@@ -377,7 +385,7 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             else ui->tool=(tool+MT_COUNT+step)%MT_COUNT;
         }else if(key==OMK_KEY_RIGHT){
             ui->focus=1;
-        }else if(key==OMK_KEY_OK){         /* OK saves from the tools and from a control alike (no picture view) */
+        }else if(key==OMK_KEY_OK && !ui->focus){
             return MA_COMMIT;
         }else if(key==OMK_KEY_INFO && !ui->focus){
             return MA_MORE;
@@ -398,9 +406,6 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 if(next!=ui->draft.v[control])ui->dirty=1;
                 ui->draft.v[control]=(signed char)next;
             }
-        }else if(key==OMK_KEY_INFO && ui->focus && control<MC_COUNT && mono_enabled(&ui->draft,control)){
-            if(ui->draft.v[control]!=mono_neutral[control])ui->dirty=1;
-            ui->draft.v[control]=mono_neutral[control];
         }
         return MA_DRAW;
     }
