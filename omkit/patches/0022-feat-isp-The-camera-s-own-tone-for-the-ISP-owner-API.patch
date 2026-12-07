@@ -1,0 +1,270 @@
+From 0d2f405cc46d321ddf0b01d80ed981e027601fdc Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 02:55:56 +0000
+Subject: [PATCH] feat(isp): The camera's own tone for the ISP owner (API 37)
+
+The writer hook keeps the tone pointer (S+2608) the colour builder made for the last live view and still development job,
+before any override, skipping the tone ring's and the grain mask's own tables (an S the builder did not rebuild still holds
+them) and noting a job whose tone is off; isp_camera_tone copies that table (256 values 0..1023, the ISPB tone part's form;
+read past the cache, RAM only; the linear tone when the tone is off) with an id that changes when the camera uses another
+table. A module lays its own tone curve over the camera's (the picture mode's contrast, gradation, highlights and shadows,
+the ISO remap) instead of replacing it. Owner only, as isp_override; the twin of isp_camera_gamma (API 23). Host test:
+core: all (the call's codes and copy through the driver stub).
+---
+ docs/platform/om5m2/color-pipeline.md |  1 +
+ src/core/api.c                        |  1 +
+ src/core/include/omk_drv.h            |  1 +
+ src/core/include/omk_isp.h            |  1 +
+ src/core/isp.c                        | 11 +++++++
+ src/platform/om5m2/fw1100/ispdrv.c    | 44 ++++++++++++++++++++++++++-
+ src/sdk/include/omk_api.h             | 10 +++++-
+ tests/host/host_drv.c                 | 16 ++++++++++
+ tests/host/host_drv.h                 |  1 +
+ tests/host/test_core.c                | 11 +++++++
+ 10 files changed, 95 insertions(+), 2 deletions(-)
+
+diff --git a/docs/platform/om5m2/color-pipeline.md b/docs/platform/om5m2/color-pipeline.md
+index b440546..f1c938c 100644
+--- a/docs/platform/om5m2/color-pipeline.md
++++ b/docs/platform/om5m2/color-pipeline.md
+@@ -325,6 +325,7 @@ The ISP service is API 13 of the SDK (`omk_api.h`; the module side is described
+ | `isp_override(m, block, size)` | publish an `ISPB` block (copied; the caller may free it); `NULL` - back to the camera's own tables |
+ | `isp_census(m, on)` | log every colour job (CPU, pipe, type and subtype, code, ext, change mask) at debug level |
+ | `isp_camera_gamma(m, kind, gamma, id)` (API 23) | copy the camera's own gamma R, G, B of the last live view or still development job, as the builder made it before any override, and an id that changes when the camera uses other tables: the base for a module's own curves over the camera's |
++| `isp_camera_tone(m, kind, tone, id)` (API 37) | copy the camera's own tone on Y (256 values 0..1023, the tone part's form) of the last live view or still development job, as the builder made it before any override (the linear tone when the job's tone is off), and an id: the base for a module's tone curve laid over the camera's |
+ 
+ Results: 0; -1 a bad block; -2 too soon (the class's minimum interval - the module retries later); -3 no service
+ (other firmware, hooks not installed); -4 the first call was not from `module_init`; -5 another module owns the
+diff --git a/src/core/api.c b/src/core/api.c
+index 84ec556..3afbf7a 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -378,6 +378,7 @@ static const omk_api api = {
+     prof_pm_select,
+     prof_pm_mode,
+     prof_pm_stock,
++    isp_camera_tone,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 36fb7dd..d360de5 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -239,6 +239,7 @@ void drv_isp_census(int on);
+ void drv_isp_scope(u32 scope);             /* OMK_ISP_LIVE | OMK_ISP_STILLS */
+ void drv_isp_service(u32 now);
+ int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id);   /* API 23: the camera's own gamma, 0, -1 none yet, -3 */
++int drv_isp_camera_tone(u32 still, u16 *out, u32 *id);    /* API 37: the camera's own tone, 0, -1 none yet, -3 */
+ /* The grain mask (core 1.21): the weight table of the mask pass (stage 0x900) of jobs with key `key`, built from w - the
+  * weight 0..1023 by the picture's 8-bit Y after the look's tone (256 entries) - through the published tone (no tone: the
+  * identity); 0 - off. 0, -2 too soon (40 ms between tables; again later), -3 no service. drv_isp_tone_seq changes when the
+diff --git a/src/core/include/omk_isp.h b/src/core/include/omk_isp.h
+index 3eff3f7..4492ebf 100644
+--- a/src/core/include/omk_isp.h
++++ b/src/core/include/omk_isp.h
+@@ -8,6 +8,7 @@ int isp_override(omk_mod *m, const void *block, u32 size);
+ int isp_census(omk_mod *m, int on);
+ int isp_scope(omk_mod *m, u32 scope);
+ int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
++int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id);
+ void isp_service(u32 now);                  /* core loop while running: counters and the census to the log */
+ void isp_drop_module(omk_mod *m);           /* the owner failed module_init: stock tables, the service is free */
+ int isp_mono(void);                         /* 1 - the block in force is black and white (the look's grain: no colour) */
+diff --git a/src/core/isp.c b/src/core/isp.c
+index 10e7888..d51a27c 100644
+--- a/src/core/isp.c
++++ b/src/core/isp.c
+@@ -96,6 +96,17 @@ int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id)
+     return drv_isp_camera_gamma(kind == OMK_ISP_STILLS, gamma, id) ? -2 : 0;
+ }
+ 
++int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id)
++{
++    int rc = take(m);
++
++    if (rc)
++        return rc;
++    if (!tone || !id || (kind != OMK_ISP_LIVE && kind != OMK_ISP_STILLS))
++        return -1;
++    return drv_isp_camera_tone(kind == OMK_ISP_STILLS, tone, id) ? -2 : 0;
++}
++
+ int isp_mono(void)
+ {
+     return mono;
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 8c568aa..3f954f5 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -140,6 +140,8 @@ typedef struct {
+     u32 evicted[CPUS];                      /* track(): a remembered S gave its place to a new one (all TRACK in use) */
+     u32 camg[2][3];                         /* API 23: the camera's own gamma R, G, B of the last development job, before
+                                                ours: [0] live view, [1] stills (drv_isp_camera_gamma) */
++    u32 camt[2];                            /* API 37: the camera's own tone (S+2608) of the last development job, before
++                                               ours: [0] live view, [1] stills; 1 - the tone off (linear); 0 - none yet */
+ } isp_t;
+ 
+ /* Only through slot(): the uncached alias; word 1 - the arena block (isp_t), word 2 - the tables (tables_t[2]), word 3 -
+@@ -249,6 +251,14 @@ static int is_mask(u32 p)
+     return ring && p >= ring && p < ring + MASK_RING * 512;
+ }
+ 
++/* Is this tone pointer one of the tone ring's (a published tone) */
++static int is_ring(u32 p)
++{
++    u32 ring = slot()[3];
++
++    return ring && p >= ring && p < ring + TONE_RING * 512;
++}
++
+ /* The grain mask at the writer's entry (after the look's tables): the mask pass of the grain's jobs gets our table as its
+  * tone, the S's own tone kept; on another pass of an S that still holds our table, that tone goes back (the firmware's
+  * builder rebuilds S+2608 only when its change mask says so) */
+@@ -295,7 +305,7 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     volatile track_t *e;
+     volatile desc_t *d;
+     u8 *B;
+-    u32 cpu, ext, gen, sgen, seq, type, code, i, n, want, did = 0;
++    u32 cpu, ext, gen, sgen, seq, type, code, i, n, want, cur, did = 0;
+     s16 mat0[9];
+ 
+     if (!s || !S || !ctx)
+@@ -347,6 +357,13 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+ 
+         for (i = 0; i < 3; i++)
+             g[i] = ((u32 *)(S + S_GAMMA))[i];
++        /* The tone too (drv_isp_camera_tone): not one of ours - an S the builder did not rebuild still holds the tone
++         * we gave it (the ring) or the grain's mask, and then the last one seen stays */
++        cur = *(u32 *)(S + S_TONE);
++        if (*(u32 *)(S + S_FLAGS) & 0x100)
++            s->camt[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1] = 1;
++        else if (cur && !is_mask(cur) && !is_ring(cur))
++            s->camt[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1] = cur;
+     }
+     gen = s->gen;
+     sgen = s->sgen;
+@@ -760,6 +777,31 @@ int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
+     return 0;
+ }
+ 
++/* Core task: the camera's own tone (256 u16, 0..1023) of the last live view (still 0) or still (1) development job, read
++ * past the cache; the tone off - the linear one, round(i * 1023 / 255); *id names the table (another id - another table).
++ * 0; -1 no such job seen yet (or a table outside RAM); -3 no service */
++int drv_isp_camera_tone(u32 still, u16 *out, u32 *id)
++{
++    volatile isp_t *s = isp();
++    u32 p, at, k;
++
++    if (!installed || !s)
++        return -3;
++    p = s->camt[still ? 1 : 0];
++    if (p == 1) {
++        for (k = 0; k < 256; k++)
++            out[k] = (u16)((k * 1023 + 127) / 255);
++        *id = 1;
++        return 0;
++    }
++    if (!p || mem_read_ok(p, 512, &at))
++        return -1;
++    for (k = 0; k < 256; k++)
++        out[k] = ((const volatile u16 *)at)[k];
++    *id = p;
++    return 0;
++}
++
+ void drv_isp_service(u32 now)
+ {
+ #ifdef OMK_DEBUG
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index e7817e1..aba00d2 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 36
++#define OMK_API_VERSION 37
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -429,6 +429,14 @@ typedef struct {
+      * profile active); -1 not in the list, -4 as for the profiles, -5 the firmware's rules refuse it now. The names are
+      * the module's (the camera's UI strings are in its language and font) */
+     int (*pm_stock)(u32 i, u32 *prof);
++    /* API 37. The camera's own tone on Y (256 u16, 0..1023, node i at Y = i / 256: the ISPB tone part's form) of the last
++     * live view (OMK_ISP_LIVE) or still (OMK_ISP_STILLS) development job, as the camera built it before any override (its
++     * picture mode's contrast, gradation, highlights and shadows, the ISO remap); the tone off - the linear tone. The base
++     * for a module's own tone curve laid over the camera's (OMK_ISPB_P_TONE replaces the tone outright). *id names the
++     * table: another id - the camera now uses another one. Only the ISP service's owner (as isp_override); the twin of
++     * isp_camera_gamma (API 23). 0; -1 bad arguments; -2 no such job seen yet (the emulator never has one); -3, -4, -5 as
++     * isp_override */
++    int (*isp_camera_tone)(omk_mod *m, u32 kind, u16 *tone, u32 *id);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index c0e7f6f..2679cc1 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -639,6 +639,22 @@ int drv_isp_install(void)
+     return host_isp_ok ? 0 : 1;
+ }
+ 
++u32 host_isp_camt = 0;                  /* the camera tone's id; 0 - no job seen yet */
++
++int drv_isp_camera_tone(u32 still, u16 *out, u32 *id)
++{
++    u32 k;
++
++    if (!host_isp_ok)
++        return -3;
++    if (!host_isp_camt)
++        return -1;
++    for (k = 0; k < 256; k++)
++        out[k] = (u16)(k * 4 + still);
++    *id = host_isp_camt;
++    return 0;
++}
++
+ u32 host_isp_camg = 0;                  /* the camera gamma's id; 0 - no job seen yet */
+ 
+ int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index a5d062b..4826ea2 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -28,6 +28,7 @@ extern int host_no_card;                 /* 1 - drv_fopen fails, as without a ca
+ extern int host_wakes;                   /* drv_wake calls */
+ extern int host_isp_ok, host_isp_busy;   /* drv_isp_install works; drv_isp_set answers -2 this many times */
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
++extern u32 host_isp_camt;                /* drv_isp_camera_tone: the id; 0 - no job seen yet */
+ extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ 
+ extern int host_prev_ended;              /* what core_prev_ended returns */
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 4a53730..0dc6124 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1307,6 +1307,17 @@ static void test_layer_rows(void)
+         other_mod.state = MOD_RUNNING;
+         CHECK(isp_camera_gamma(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
+         host_isp_camg = 0;
++        /* API 37: the camera's own tone, the same rules */
++        host_isp_camt = 0;
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == -2);
++        CHECK(isp_camera_tone(&mono_mod, 3, camg, &camg_id) == -1);
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_LIVE, camg, 0) == -1);
++        host_isp_camt = 0x5678;
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == 0 && camg_id == 0x5678);
++        CHECK(camg[0] == 1 && camg[255] == 255 * 4 + 1);
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_LIVE, camg, &camg_id) == 0 && camg[7] == 28);
++        CHECK(isp_camera_tone(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
++        host_isp_camt = 0;
+     }
+     {   /* API 25: Color Profile values only during an OK press on the picture mode screen, through the driver's list */
+         extern int host_pm_ok_press;
+-- 
+2.43.0
+
