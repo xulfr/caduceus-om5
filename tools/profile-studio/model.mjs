@@ -80,7 +80,8 @@ export function validate(r){
   requireValue(typeof r.name==='string' && r.name.trim().length>0 && r.name.length<=48 && !/[\u0000-\u001f\u007f]/u.test(r.name),'Use a name of 1–48 printable characters.');
   requireValue(catalog.some(c=>c.id===r.base),'This body does not offer that base.');
   const fields=available(r.base);
-  keys(r.adjustments,fields.map(c=>c.key));
+  keys(r.adjustments,[...fields.map(c=>c.key),...(r.base===natural?['curve']:[])]);
+  if(Object.hasOwn(r.adjustments,'curve'))requireValue(validCurve(r.adjustments.curve),'Invalid tone curve.');
   for(const c of fields){
     if((extended.includes(c)||monoExtended.includes(c)) && !Object.hasOwn(r.adjustments,c.key))continue;
     const v=r.adjustments[c.key], values=c.lanes?v:[v];
@@ -88,6 +89,15 @@ export function validate(r){
       values.every(x=>Number.isInteger(x)&&x>=(c.min??-c.limit)&&x<=c.limit),'Invalid '+c.name+'.');
   }
   return r;
+}
+// The freeform tone curve (CADCOLOR's recipemix.h struct rx_curve; mix.mjs reads it): [in, out, ...] for 2..8 points on
+// Y, 0..255, in strictly rising; [] or absent - none, the camera's tone as it is
+export const curvePoints=8;
+export function validCurve(c){
+  if(!Array.isArray(c))return false;
+  if(!c.length)return true;
+  if(c.length%2||c.length<4||c.length>2*curvePoints||!c.every(v=>Number.isInteger(v)&&v>=0&&v<=255))return false;
+  return c.every((v,i)=>i%2||i<2||v>c[i-2]);
 }
 export function emptyCard(){return {version:1,recipes:[],favourites:[]}}
 export function decodeCard(raw){

@@ -52,7 +52,9 @@ int recipe_check(const struct recipe *r)
     if (r->look.wb_on != 0 && r->look.wb_on != 1)
         return MIX_NFIELDS + 4;
     k = rx_check(r->x);
-    return k ? MIX_NFIELDS + 4 + k : 0;
+    if (k)
+        return MIX_NFIELDS + 4 + k;
+    return rc_check(&r->curve) ? MIX_NFIELDS + 5 + RX_COUNT : 0;
 }
 
 const char *const rx_wb_names[RXW_COUNT] = {"Camera's", "Auto", "Daylight", "Shade", "Cloudy", "Kelvin"};
@@ -191,9 +193,133 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     mix_wb(a->x[RX_WB], a->x[RX_KELVIN], b->x[RX_WB], b->x[RX_KELVIN], w, &c, &s);
     r.x[RX_WB] = (signed char)c;
     r.x[RX_KELVIN] = (signed char)s;
+    rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;
 }
 #undef LOOK_AT
 #undef V_AT
 #undef MIX_NFIELDS
+
+/* The freeform tone curve (recipemix.h). Integer only, the same steps as tools/profile-studio/mix.mjs: slopes in Q8 of
+ * 10-bit units, the segment's position and the Hermite basis in Q12, every division truncated towards zero */
+int rc_check(const struct rx_curve *c)
+{
+    if (!c->n)
+        return 0;
+    if (c->n < 2 || c->n > RC_POINTS)
+        return 1;
+    for (int i = 1; i < c->n; i++)
+        if (c->pt[2 * i] <= c->pt[2 * i - 2])
+            return 1;
+    return 0;
+}
+
+int rc_lin(int v)
+{
+    return (v * 1023 + 127) / 255;
+}
+
+int rc_eval(const struct rx_curve *c, int x)
+{
+    int n = c->n, k, X0, X1, Y0, Y1, h, d[RC_POINTS - 1], m0, m1, t, t2, t3, y, a;
+
+    if (n < 2)
+        return x;
+    if (x <= rc_lin(c->pt[0]))
+        return rc_lin(c->pt[1]);
+    if (x >= rc_lin(c->pt[2 * n - 2]))
+        return rc_lin(c->pt[2 * n - 1]);
+    for (k = 0; k + 1 < n; k++)
+        d[k] = (rc_lin(c->pt[2 * k + 3]) - rc_lin(c->pt[2 * k + 1])) * 256 /
+               (rc_lin(c->pt[2 * k + 2]) - rc_lin(c->pt[2 * k]));
+    for (k = 0; x >= rc_lin(c->pt[2 * k + 2]); k++)
+        ;
+    X0 = rc_lin(c->pt[2 * k]);
+    X1 = rc_lin(c->pt[2 * k + 2]);
+    Y0 = rc_lin(c->pt[2 * k + 1]);
+    Y1 = rc_lin(c->pt[2 * k + 3]);
+    h = X1 - X0;
+    {
+        int ms[2];
+        for (int e = 0; e < 2; e++) {
+            int i = k + e, a, b, lim;
+            if (i == 0 || i == n - 1) {
+                ms[e] = d[i == 0 ? 0 : n - 2];
+                continue;
+            }
+            if ((d[i - 1] < 0) != (d[i] < 0) || !d[i - 1] || !d[i]) {
+                ms[e] = 0;
+                continue;
+            }
+            a = d[i - 1] < 0 ? -d[i - 1] : d[i - 1];
+            b = d[i] < 0 ? -d[i] : d[i];
+            lim = 3 * (a < b ? a : b);
+            ms[e] = (d[i - 1] + d[i]) / 2;
+            ms[e] = ms[e] > lim ? lim : ms[e] < -lim ? -lim : ms[e];
+        }
+        m0 = h * ms[0] / 256;               /* the tangents times the segment's width: 10-bit units */
+        m1 = h * ms[1] / 256;
+    }
+    t = (x - X0) * 4096 / h;
+    t2 = t * t / 4096;
+    t3 = t2 * t / 4096;
+    /* the Hermite cubic as the straight line between the points plus the tangents' bend (exact on a straight segment);
+     * the line in Q12 as a quotient and a remainder (the product would not fit 32 bits) */
+    a = (Y1 - Y0) * (x - X0);
+    y = Y0 + ((a / h) * 4096 + (a % h) * 4096 / h + (3 * t2 - 2 * t3 - t) * (Y1 - Y0) + (t3 - 2 * t2 + t) * m0 +
+              (t3 - t2) * m1) / 4096;
+    return y < 0 ? 0 : y > 1023 ? 1023 : y;
+}
+
+int rc_identity(const struct rx_curve *c)
+{
+    if (c->n < 2)
+        return 1;
+    for (int v = 0; v < 256; v++)
+        if (rc_eval(c, rc_lin(v)) != rc_lin(v))
+            return 0;
+    return 1;
+}
+
+void rc_nodes(const struct rx_curve *c, const u16 *camera, u16 out[256])
+{
+    for (int i = 0; i < 256; i++)
+        out[i] = (u16)rc_eval(c, camera ? (camera[i] > 1023 ? 1023 : camera[i]) : rc_lin(i));
+}
+
+void rc_mix(const struct rx_curve *a, const struct rx_curve *b, int w, struct rx_curve *out)
+{
+    u8 xs[2 * RC_POINTS];
+    int n = 0, i = 0, j = 0;
+    struct rx_curve r;
+
+    if (w <= 0 || w >= MIX_MAX) {
+        *out = w > 0 ? *b : *a;
+        return;
+    }
+    while (i < a->n || j < b->n) {          /* the union of the inputs, in order */
+        int ta = i < a->n ? a->pt[2 * i] : 256, tb = j < b->n ? b->pt[2 * j] : 256, v = ta < tb ? ta : tb;
+        xs[n++] = (u8)v;
+        i += ta == v;
+        j += tb == v;
+    }
+    if (n > RC_POINTS) {
+        const struct rx_curve *keep = (w > MIX_MAX / 2 ? b : a)->n ? (w > MIX_MAX / 2 ? b : a) : (w > MIX_MAX / 2 ? a : b);
+        n = keep->n;
+        for (i = 0; i < n; i++)
+            xs[i] = keep->pt[2 * i];
+    }
+    for (i = 0; i < 2 * RC_POINTS; i++)
+        r.pt[i] = 0;
+    r.n = (u8)n;
+    for (i = 0; i < n; i++) {
+        int x = rc_lin(xs[i]), y = mix_value(rc_eval(a, x), rc_eval(b, x), w, 0, 1023);
+        r.pt[2 * i] = xs[i];
+        r.pt[2 * i + 1] = (u8)((y * 255 + 511) / 1023);
+    }
+    if (rc_identity(&r))
+        for (r.n = 0, i = 0; i < 2 * RC_POINTS; i++)
+            r.pt[i] = 0;
+    *out = r;
+}

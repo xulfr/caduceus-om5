@@ -37,6 +37,13 @@ static void fill(struct recipe *r, int seed, const char *name)
     r->look.wb_on = (signed char)(seed & 1);
     r->look.wb_ab = r->look.wb_on ? (signed char)(seed % 15 - 7) : 0;
     r->look.wb_gm = r->look.wb_on ? (signed char)(3 - seed % 7) : 0;
+    if (seed % 3) {                         /* a freeform curve on two seeds in three: 2..8 points */
+        r->curve.n = (u8)(2 + seed % 7);
+        for (int i = 0; i < r->curve.n; i++) {
+            r->curve.pt[2 * i] = (u8)(i * 255 / (r->curve.n - 1));
+            r->curve.pt[2 * i + 1] = (u8)((i * 255 / (r->curve.n - 1) + (seed * 37 + i * 11) % 61 - 30 + 256) % 256);
+        }
+    }
     r->x[RX_WB] = (signed char)(seed % RXW_COUNT);
     r->x[RX_KELVIN] = (signed char)(seed % 56 + RX_KELVIN_LO);
     r->x[RX_HALATION] = (signed char)(seed % 3 ? seed % 6 : 0);
@@ -140,6 +147,84 @@ int main(void)
     n.v[EV_TINTS + 4] = 12;
     CHECK(recipe_mix(&a, &n, 50, &m) == -1);
     CHECK(recipe_mix(&a, &b, -1, &m) == -1 && recipe_mix(&a, &b, 101, &m) == -1 && recipe_mix(&a, &b, 50, 0) == -1);
+    /* the freeform curve: the shared vectors, then its rules */
+    {
+        struct rx_curve ca, cb, co;
+        u16 nodes[256], cam[256];
+        for (int i = 0; i < N(rc_eval_vectors); i++) {
+            const int *v = rc_eval_vectors[i];
+            memset(&ca, 0, sizeof(ca));
+            ca.n = (u8)v[0];
+            for (int k = 0; k < 16; k++)
+                ca.pt[k] = (u8)v[1 + k];
+            CHECK(!rc_check(&ca) && rc_eval(&ca, v[17]) == v[18]);
+        }
+        for (int i = 0; i < N(rc_mix_vectors); i++) {
+            const int *v = rc_mix_vectors[i];
+            memset(&ca, 0, sizeof(ca));
+            memset(&cb, 0, sizeof(cb));
+            ca.n = (u8)v[0];
+            cb.n = (u8)v[17];
+            for (int k = 0; k < 16; k++) {
+                ca.pt[k] = (u8)v[1 + k];
+                cb.pt[k] = (u8)v[18 + k];
+            }
+            rc_mix(&ca, &cb, v[34], &co);
+            CHECK(co.n == v[35]);
+            for (int k = 0; k < 16; k++)
+                CHECK(co.pt[k] == v[36 + k]);
+        }
+        /* none: the straight line, the camera's tone unchanged */
+        memset(&ca, 0, sizeof(ca));
+        CHECK(rc_identity(&ca) && rc_eval(&ca, 517) == 517);
+        for (int i = 0; i < 256; i++)
+            cam[i] = (u16)(i * 3 + 100 > 1023 ? 1023 : i * 3 + 100);
+        rc_nodes(&ca, cam, nodes);
+        CHECK(!memcmp(nodes, cam, sizeof(nodes)));
+        rc_nodes(&ca, 0, nodes);
+        CHECK(nodes[0] == 0 && nodes[255] == 1023 && nodes[128] == 514);
+        /* checks: 1 point, 9 points, a falling input are refused; the ends are free */
+        ca.n = 1;
+        CHECK(rc_check(&ca));
+        ca.n = 9;
+        CHECK(rc_check(&ca));
+        ca.n = 3;
+        ca.pt[0] = 10; ca.pt[2] = 200; ca.pt[4] = 200;
+        CHECK(rc_check(&ca));
+        ca.pt[4] = 201;
+        CHECK(!rc_check(&ca));
+        /* through every point, flat past the ends, monotone where the points rise (within one 10-bit step: the
+         * integer cubic's rounding), held in 0..1023 */
+        ca.n = 4;
+        ca.pt[0] = 16; ca.pt[1] = 30; ca.pt[2] = 90; ca.pt[3] = 60; ca.pt[4] = 160; ca.pt[5] = 200; ca.pt[6] = 240; ca.pt[7] = 250;
+        for (int k = 0; k < 4; k++)
+            CHECK(rc_eval(&ca, rc_lin(ca.pt[2 * k])) == rc_lin(ca.pt[2 * k + 1]));
+        CHECK(rc_eval(&ca, 0) == rc_lin(30) && rc_eval(&ca, 1023) == rc_lin(250));
+        for (int x = 1; x < 1024; x++)
+            CHECK(rc_eval(&ca, x) >= rc_eval(&ca, x - 1) - 1);
+        /* a steep S: no overshoot past the outputs' range */
+        ca.n = 4;
+        ca.pt[0] = 0; ca.pt[1] = 0; ca.pt[2] = 100; ca.pt[3] = 5; ca.pt[4] = 110; ca.pt[5] = 250; ca.pt[6] = 255; ca.pt[7] = 255;
+        for (int x = 0; x < 1024; x++)
+            CHECK(rc_eval(&ca, x) >= 0 && rc_eval(&ca, x) <= 1023 && (!x || rc_eval(&ca, x) >= rc_eval(&ca, x - 1) - 1));
+        /* over the camera's tone: node i is the curve at the camera's value */
+        rc_nodes(&ca, cam, nodes);
+        for (int i = 0; i < 256; i++)
+            CHECK(nodes[i] == rc_eval(&ca, cam[i]));
+        /* the points round-trip 8 -> 10 -> 8 bits, so mixing a curve with itself gives it back */
+        for (int v = 0; v < 256; v++)
+            CHECK((rc_lin(v) * 255 + 511) / 1023 == v);
+        /* the straight line from both: none */
+        cb.n = 2;
+        cb.pt[0] = 0; cb.pt[1] = 0; cb.pt[2] = 255; cb.pt[3] = 255;
+        rc_mix(&cb, &cb, 50, &co);
+        CHECK(co.n == 0);
+        /* a recipe's curve out of range makes the recipe out of range */
+        fill(&a, 4, "A");
+        CHECK(a.curve.n && !recipe_check(&a));
+        a.curve.pt[2] = a.curve.pt[0];
+        CHECK(recipe_check(&a) && recipe_mix(&a, &b, 50, &m) == -1);
+    }
     if (failed)
         return 1;
     puts("ok");

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes} from './mix.mjs';
+import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin} from './mix.mjs';
 import {defaults,natural,monochrome,kelvin,kelvinStep} from './model.mjs';
 // The camera's vectors (C, recipemix.c), parsed from the shared header
 const header=readFileSync(new URL('../../omkit/modules/cadcolor/tests/mix_vectors.h',import.meta.url),'utf8');
@@ -68,4 +68,23 @@ test('a mix saves into the camera copy format and reads back exactly, its source
   assert.equal(back.name,'Mix 01');
   assert.deepEqual(back.adjustments,{...m.adjustments});
   assert.deepEqual(mixAdjustments(A,B,30),m.adjustments);
+});
+
+test('the freeform tone curve: the camera vectors, its mix in a recipe, the checks',()=>{
+  const pts=r=>r.slice(1,1+2*r[0]);
+  const ev=rows('rc_eval_vectors'),mv=rows('rc_mix_vectors');
+  assert.ok(ev.length>=40&&mv.length>=15);
+  for(const r of ev)assert.equal(rcEval(pts(r),r[17]),r[18],r.join(' '));
+  for(const r of mv)assert.deepEqual(rcMix(pts(r),pts(r.slice(17)),r[34]),pts(r.slice(35)),r.join(' '));
+  assert.equal(rcEval([],517),517);
+  for(let v=0;v<256;v++)assert.equal(Math.trunc((rcLin(v)*255+511)/1023),v);
+  assert.ok(rcCheck([])&&rcCheck([0,0,255,255])&&!rcCheck([0,0])&&!rcCheck([0,0,0,9])&&!rcCheck(Array(18).fill(1)));
+  const A={...defaults(natural),curve:[0,0,128,160,255,255]},B=defaults(natural);
+  assert.deepEqual(mixAdjustments(A,B,50).curve,[0,0,128,144,255,255]);
+  assert.equal(mixAdjustments(A,B,100).curve,undefined);
+  assert.deepEqual(mixAdjustments(A,B,0).curve,A.curve);
+  assert.equal(mixAdjustments({...A,curve:[0,0,255,255]},B,50).curve,undefined);
+  const r=mixRecipes(recipe('a',A),recipe('b',B),30,{id:'recipe/m',name:'m'});
+  assert.equal(r.adjustments.curve.length,6);
+  assert.throws(()=>mixRecipes(recipe('a',{...A,curve:[5,0,5,9]}),recipe('b',B),30,{id:'recipe/m',name:'m'}));
 });

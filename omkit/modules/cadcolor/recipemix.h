@@ -45,10 +45,20 @@
 enum rx_wb { RXW_CAMERA, RXW_AUTO, RXW_DAYLIGHT, RXW_SHADE, RXW_CLOUDY, RXW_KELVIN, RXW_COUNT };
 extern const char *const rx_wb_names[RXW_COUNT];
 
+/* A freeform tone curve (ROADMAP section 4): n points (in, out) on Y, 0..255 each, in strictly increasing; n 0 - none
+ * (the camera's tone as it is), else 2..RC_POINTS. Read as a monotone cubic through the points (Fritsch-Carlson tangents
+ * held to three times the smaller neighbouring slope: no overshoot where the points rise or fall), flat past the first
+ * and the last point. CADCOLOR lays it over the camera's own tone (core API 37) as the ISPB tone part */
+#define RC_POINTS 8
+struct rx_curve {
+    u8 n;
+    u8 pt[2 * RC_POINTS];                   /* in 0, out 0, in 1, out 1, ... */
+};
 struct recipe {
     look_t look;
     signed char v[EV_COUNT];
     signed char x[RX_COUNT];
+    struct rx_curve curve;
 };
 
 #define MIX_MAX 100
@@ -77,5 +87,22 @@ int rx_wb_kelvin(int mode, int step);
  * firmware's shift table orders the 13 modes 0, 18, 3, 1, 6, 17, 7, 8, 13..16, 9, which reads as the WB menu (Auto,
  * Daylight, Shade, Cloudy, Incandescent, Fluorescent, Underwater, Flash, One-touch 1..4, Custom Kelvin) */
 int rx_wb_camera(int mode);
+
+/* The curve: 0 valid (none, or 2..RC_POINTS points rising in `in`), else 1 */
+int rc_check(const struct rx_curve *c);
+/* The 10-bit form of an 8-bit level: round(v * 1023 / 255), the camera's linear tone */
+int rc_lin(int v);
+/* The curve at x (0..1023, 10-bit Y): 0..1023; none - x */
+int rc_eval(const struct rx_curve *c, int x);
+/* 1 when the curve changes nothing: none, or every 8-bit level v gives rc_lin(v) */
+int rc_identity(const struct rx_curve *c);
+/* The tone part's 256 nodes (0..1023): the curve laid over `camera` (the camera's own tone, 256 nodes; 0 - the linear
+ * tone), node i = rc_eval(c, camera[i]) */
+void rc_nodes(const struct rx_curve *c, const u16 *camera, u16 out[256]);
+/* A and B at B's share w (0..100): w 0 A, 100 B exactly; between, the points at the inputs of both (the union, in
+ * order; more than RC_POINTS: the larger share's inputs, or the other's when it has none), each output the two curves
+ * there blended by mix_value in 10 bits and rounded back to 8 (a curve that is none counts as the straight line). A
+ * result that changes nothing is none */
+void rc_mix(const struct rx_curve *a, const struct rx_curve *b, int w, struct rx_curve *out);
 
 #endif

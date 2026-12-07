@@ -1,7 +1,7 @@
 // Recipe mixing: A and B into a new, independent draft, as CADCOLOR's recipemix.c does on the camera (the same rules,
 // checked against the same vectors: omkit/modules/cadcolor/tests/mix_vectors.h). Colour recipes on the Natural carrier
 // only: a monochrome recipe's filter and toning are discrete, an ART or stock base has no common carrier here.
-import {natural,controls,defaults,validate,kelvin,kelvinStep} from './model.mjs';
+import {natural,controls,defaults,validate,kelvin,kelvinStep,validCurve,curvePoints} from './model.mjs';
 
 export const MIX_MAX=100;
 // a + (b - a) * w / 100: the change from A rounded half away from zero, then held in lo..hi
@@ -50,6 +50,7 @@ export function mixAdjustments(A,B,w){
     keys.forEach((k,i)=>{out[k]=m[i]});
   }
   [out.wbMode,out.wbKelvin]=mixWb(a.wbMode,a.wbKelvin,b.wbMode,b.wbKelvin,w);
+  if(a.curve?.length||b.curve?.length){const c=rcMix(a.curve,b.curve,w);if(c.length)out.curve=c;}
   out.tintHue=[];out.tintStrength=[];
   for(let i=0;i<3;i++){
     const [c,s]=mixTint(a.tintHue[i],a.tintStrength[i],b.tintHue[i],b.tintStrength[i],w);
@@ -62,4 +63,44 @@ export function mixRecipes(A,B,w,{id,name}){
   validate(A);validate(B);
   if(A.base!==natural||B.base!==natural)throw Error('Mix needs two colour recipes on the Natural carrier.');
   return validate({version:1,id,name,base:natural,adjustments:mixAdjustments(A.adjustments,B.adjustments,w)});
+}
+// The freeform tone curve (recipemix.h struct rx_curve): a flat [in, out, ...] list of 0 or 2..8 points on Y, 0..255,
+// in strictly rising. The same integer steps as recipemix.c (slopes in Q8 of 10-bit units, the Hermite basis in Q12,
+// every division truncated towards zero), checked against the same vectors
+export const RC_POINTS=curvePoints;
+const div=(a,b)=>Math.trunc(a/b);
+export const rcLin=v=>div(v*1023+127,255);
+export const rcCheck=validCurve;
+export function rcEval(c=[],x){
+  const n=c.length/2,X=i=>rcLin(c[2*i]),Y=i=>rcLin(c[2*i+1]);
+  if(n<2)return x;
+  if(x<=X(0))return Y(0);
+  if(x>=X(n-1))return Y(n-1);
+  const d=Array.from({length:n-1},(_,k)=>div((Y(k+1)-Y(k))*256,X(k+1)-X(k)));
+  let k=0;while(x>=X(k+1))k++;
+  const h=X(k+1)-X(k);
+  const tangent=i=>{
+    if(i===0||i===n-1)return d[i===0?0:n-2];
+    if((d[i-1]<0)!==(d[i]<0)||!d[i-1]||!d[i])return 0;
+    const lim=3*Math.min(Math.abs(d[i-1]),Math.abs(d[i]));
+    return Math.max(-lim,Math.min(lim,div(d[i-1]+d[i],2)));
+  };
+  const m0=div(h*tangent(k),256),m1=div(h*tangent(k+1),256);
+  const t=div((x-X(k))*4096,h),t2=div(t*t,4096),t3=div(t2*t,4096),dy=Y(k+1)-Y(k),a=dy*(x-X(k));
+  const y=Y(k)+div(div(a,h)*4096+div((a%h)*4096,h)+(3*t2-2*t3-t)*dy+(t3-2*t2+t)*m0+(t3-t2)*m1,4096);
+  return Math.max(0,Math.min(1023,y));
+}
+export const rcIdentity=(c=[])=>c.length<4||Array.from({length:256},(_,v)=>v).every(v=>rcEval(c,rcLin(v))===rcLin(v));
+// A and B at B's share w: the points at the union of their inputs (more than 8: the larger share's inputs, or the
+// other's when it has none), each output both curves there blended in 10 bits; a result that changes nothing is none
+export function rcMix(a=[],b=[],w){
+  if(w<=0)return [...a];
+  if(w>=MIX_MAX)return [...b];
+  let xs=[...new Set([...a.filter((_,i)=>i%2===0),...b.filter((_,i)=>i%2===0)])].sort((p,q)=>p-q);
+  if(xs.length>RC_POINTS){
+    const big=w>MIX_MAX/2?b:a,keep=big.length?big:(w>MIX_MAX/2?a:b);
+    xs=keep.filter((_,i)=>i%2===0);
+  }
+  const out=xs.flatMap(x=>[x,div(mixValue(rcEval(a,rcLin(x)),rcEval(b,rcLin(x)),w,0,1023)*255+511,1023)]);
+  return rcIdentity(out)?[]:out;
 }
