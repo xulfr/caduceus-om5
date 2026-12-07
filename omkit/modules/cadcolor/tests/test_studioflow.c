@@ -191,8 +191,10 @@ static void capture(const char *name,const void *data,size_t length){
 }
 static void tap_ok(void){press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);}   /* in a tool: acts on release */
 static void hold_ok(void){press(OMK_KEY_OK,0);press(OMK_KEY_OK_HOLD,0);press(OMK_KEY_OK_UP,0);}   /* reset */
-static void to_panel(void){                 /* see-through to the full panel (INFO), where the checks start */
-    if(style.see_through){press(OMK_KEY_INFO,0);}
+static int ws_live;                         /* ws_to stays in Live View */
+static void to_panel(void){                 /* Live View to the full panel, where the checks start: no key leads there
+                                               since R4-7 but Colour's INFO (its bars); the panel stays for the checks */
+    if(style.see_through){style.see_through=0;preview_follow();}
 }
 #define STUDIO_REC_BUDGET 400
 #define STUDIO_BYTE_BUDGET 65536
@@ -466,7 +468,8 @@ static void ws_to(int tool,int control){  /* from the tool list: to a tool's con
     /* into a tool is Live View from the start (monochrome: the panel); INFO: the panel, where the checks
        below start */
     CHECK(style.see_through==!mono_visit);
-    if(style.see_through){press(OMK_KEY_INFO,0);CHECK(!style.see_through && style.ws_focus);}
+    if(!ws_live)to_panel();
+    CHECK(style.see_through==(ws_live&&!mono_visit) && style.ws_focus);
 }
 static void actions_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && library.count==6 && archive_writable);
@@ -495,14 +498,15 @@ static void actions_flow(void){
     /* A held OK resets one control only */
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);hold_ok();ws_value(&wsd,&v);
     CHECK(v.v[EV_HUE]==hue && !wsd.adj[WP_SAT]);
-    /* INFO while adjusting: see-through - the draft's tables previewed on the profile; again: the panel */
-    press(OMK_KEY_INFO,0);
+    /* Back to the tools and into Colour again: Live View - the draft's tables previewed on the profile */
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.see_through && style.ws_focus && preview_k==view.slot && preview.hue[0]==hue);
     snapshot("ws-see-through");
     {prof_t was=preview;press(OMK_KEY_DIAL_FRONT,-1);CHECK(memcmp(&was,&preview,sizeof(was)));   /* the preview follows */
      press(OMK_KEY_DIAL_FRONT,1);CHECK(!memcmp(&was,&preview,sizeof(was)));}
     /* Hide UI: Right takes it all off, the dials still adjust (the preview follows), any other key only shows it */
-    {press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.ui_hidden && style.see_through);snapshot("st-hidden");
+    {press(OMK_KEY_INFO,0);CHECK(!style.see_through && style.ws_focus);snapshot("ws-colour-bars");   /* INFO: the bars */
+     press(OMK_KEY_INFO,0);CHECK(style.ui_hidden && style.see_through);snapshot("st-hidden");        /* again: hidden */
      struct recipe h0,h1;prof_t was=preview;ws_value(&wsd,&h0);press(OMK_KEY_DIAL_FRONT,-1);ws_value(&wsd,&h1);
      CHECK(style.ui_hidden && memcmp(&h0,&h1,sizeof(h0)) && memcmp(&was,&preview,sizeof(was)));
      press(OMK_KEY_DIAL_FRONT,1);int sec=style.ws_sector;press(OMK_KEY_DOWN,0);
@@ -515,21 +519,26 @@ static void actions_flow(void){
      press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]!=k;i++)press(OMK_KEY_RIGHT,0);
      CHECK(style.ws_ctl[WT_COLOUR]==k);}
-    /* MENU: back to the tools from either view; INFO between the two */
+    /* INFO cycles Live View, the bars, hidden; any key shows it again; MENU and OK: back to the tools */
     press(OMK_KEY_INFO,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
-    press(OMK_KEY_INFO,0);CHECK(style.see_through);
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ui_hidden);
+    press(OMK_KEY_LEFT,0);CHECK(style.see_through && !style.ui_hidden && style.ws_focus);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0);
+    press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
+    tap_ok();CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus && !style.see_through);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
             {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_BASE,1,"st-base"}};
+        ws_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
             ws_to(bars[i].tool,bars[i].ctl);
-            press(OMK_KEY_INFO,0);CHECK(style.see_through);snapshot(bars[i].name);
+            CHECK(style.see_through);snapshot(bars[i].name);
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
+        ws_live=0;
         while(style.ws_tool!=WT_COLOUR)press(OMK_KEY_UP,0);
     }
     int w=writes;
@@ -953,8 +962,7 @@ static void cc_flow(void){
            the mode in use; Left ends it and the tables follow the mode again */
         int pv=publications;
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && no_dest);
-        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);
-        press(OMK_KEY_INFO,0);CHECK(style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
+        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
         step(NULL);CHECK(publications>pv);
         press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && target(mode_now())==OMK_PROF_NONE);
         press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
@@ -993,7 +1001,7 @@ static void cc_flow(void){
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]>=0?-3:3;
     press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);
-    press(OMK_KEY_INFO,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.see_through && preview_k==CC_SLOT && preview.hue[0]==hue);
     dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
     snapshot("cc-see-through");

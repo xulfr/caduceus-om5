@@ -876,11 +876,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{"INFO","Live View"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"MENU","Tools"});
-    else if(off)HINTS2(d,{"INFO","Live View"},{"MENU","Tools"});
+    else if(t==WT_COLOUR)HINTS2(d,{"OK","Done"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"INFO","Hide"});
+    else if(off)HINTS2(d,{"OK","Done"},{"MENU","Tools"});
     else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"OK","Add / remove"},{"MENU","Done"});
-    else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{"HOLD OK","Reset"},{"MENU","Tools"});
-    else HINTS2(d,{"INFO","Live View"},{"HOLD OK","Reset"},{"MENU","Tools"});
+    else if(c[sel].kind==CK_POINTS)HINTS2(d,{"OK","Done"},{K_RIGHT,"Edit points"},{"HOLD OK","Reset"});
+    else HINTS2(d,{"OK","Done"},{"HOLD OK","Reset"},{"MENU","Tools"});
 }
 
 /* The open sheet over the page (spec 5.3) */
@@ -1228,10 +1228,10 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         for(int i=first;i<n&&i<first+k;i++)
             st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
     }
-    {   /* the keys (cadcolor.c workspace_key): OK hides everything, Left / Right the control, Up / Down the colour,
-           INFO the full panel, MENU back to the tools */
-        const struct st_hint hc[]={{"OK","Hide"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO","Panel"},{"MENU","Tools"}};
-        const struct st_hint ho[]={{"OK","Hide"},{K_LR,"Control"},{"DIAL","Adjust"},{"INFO","Panel"},{"MENU","Tools"}};
+    {   /* the keys (cadcolor.c workspace_key, R4-2): OK done (back to the tools), Left / Right the control, Up / Down
+           the colour, INFO the next view (Colour: the bars; then everything hidden), MENU back to the tools */
+        const struct st_hint hc[]={{"OK","Done"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO","Bars"},{"MENU","Tools"}};
+        const struct st_hint ho[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"INFO","Hide"},{"MENU","Tools"}};
         const struct st_hint *h=t==WT_COLOUR?hc:ho;
         st_chip(d,16,434,st_hints_w(h,5)+24,34,0);
         st_hints(d,h,5);
