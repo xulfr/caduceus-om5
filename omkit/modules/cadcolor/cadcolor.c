@@ -96,6 +96,8 @@ static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma pa
 static u32 shown_tone = NO_GAMMA;           /* and the camera tone its tone part was laid over */
 static u16 *tone;                           /* the camera's tone on Y (256), then the curve over it */
 static int dirty;                           /* the tables of a profile changed: publish again */
+static int key_trace;                      /* [CADCOLOR] trace = on: each library key and the camera's answers as WARN
+                                               lines, which reach the card at once (R4-12: a restart left no line) */
 static u32 settle_ms, settle_until;         /* [CADCOLOR] settle_ms: no tables for this long after Studio changed the
                                                picture mode (a test of the photo-crash suspect, ROADMAP bug hunt); 0 off */
 static void settle(void);
@@ -762,9 +764,12 @@ static void stock_scan(void)
 {
     u32 p;
     int n=0,rc;
-    while(n<LIB_STOCK_MAX && (rc=api->pm_stock((u32)n,&p))>=0){
+    while(n<LIB_STOCK_MAX){
+        if(key_trace)api->log(self,OMK_LOG_WARN,"trace: stock %d asked",n);
+        if((rc=api->pm_stock((u32)n,&p))<0)break;
         stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;n++;
     }
+    if(key_trace)api->log(self,OMK_LOG_WARN,"trace: %d stock modes answered",n);
     stocks=n;
     lib_stock_mode=stock_mode;              /* the Camera and Art pages (R4-10) */
 }
@@ -1459,6 +1464,9 @@ static int mono_keys(omk_ev_pm_key *d)
         tail = d->key;                      /* OK on a control: its hold resets (mono_key) */
     if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
         int key = d->key, row, it;
+        if (key_trace)
+            api->log(self, OMK_LOG_WARN, "trace: mono library key %x steps %d, tab %d item %d", (u32)key, (int)d->steps,
+                     lib.tab, mono_item);
         stock_scan();
         mono_lib_sync();
         row = lib_find(&lib, mono_item>=0?nlooks+mono_item:mono_item);
@@ -2489,6 +2497,8 @@ static void stock_modes(void)
 static int library_key(omk_ev_pm_key *d)
 {
     int key=d->key,row,it;
+    if(key_trace)api->log(self,OMK_LOG_WARN,"trace: library key %x steps %d, tab %d item %d",(u32)key,(int)d->steps,
+                          lib.tab,style.lib_item);
     stock_scan();
     lib_sync();
     row=lib_find(&lib,style.lib_item);
@@ -2991,6 +3001,7 @@ int module_init(const omk_api *a, omk_mod *m)
         palette_read();                     /* chosen in the camera: it wins */
     }
     settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
+    key_trace = api->cfg_bool(self, "trace", 0);
     if (settle_ms > 5000)
         settle_ms = 5000;
     if (!api->cfg_bool(self, "effects", 1))  /* [CADCOLOR] effects = off: the stills stay the camera's own */

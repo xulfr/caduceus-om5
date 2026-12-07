@@ -114,6 +114,7 @@ adds:
 | | `custom = off` | no C1–C4 recall: a recipe applied while the dial is on C1–C4 is not kept for that mode (`CUSTOM.DAT`) |
 | | (no setting) | Studio keeps the recipe applied to each colour profile in `CURRENT.DAT`, beside `CUSTOM.DAT`, so it is still in use, and marked in Studio, after power-off |
 | | `settle_ms = 0..5000` | bug-hunt test: hold the colour tables back this long after Studio changes the picture mode (0, off) |
+| | `trace = on` | bug hunt (R4-12): each library key and the camera's answers about its picture modes logged as warnings, which reach the card at once; off by default |
 | `[CADPMTO]` | `timeout = 0..32` | seconds the Picture Mode screen stays open after the last input (30) |
 | `[CADND]` | `nd16 = 16`, `32`, `64` | what Live ND16 shoots as (the camera's menus still say ND16) |
 | `[CADWB]` | `mono = off` | Monochrome Profiles share one white balance |
