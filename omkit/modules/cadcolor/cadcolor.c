@@ -2766,6 +2766,11 @@ int module_init(const omk_api *a, omk_mod *m)
         }
         api->log(self, OMK_LOG_INFO, "custom: C1-C4 recall on, %u linked", used);
     }
+    {   /* the drawing's palette (owner, 2026-12-07): navy by default */
+        const char *pn = api->cfg_str ? api->cfg_str(self, "palette", "navy") : "navy";
+        if (studio_palette(pn) < 0)
+            api->log(self, OMK_LOG_WARN, "palette \"%s\" not known: navy (or slate, graphite, warm)", pn);
+    }
     settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
     if (settle_ms > 5000)
         settle_ms = 5000;

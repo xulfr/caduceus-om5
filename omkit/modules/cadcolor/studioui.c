@@ -7,61 +7,40 @@
 
 /* Colour tokens (spec 8.1, tools/profile-studio/design/STUDIO-UX-SPEC.md). T_GOLD is the accent, whatever its hue:
  * it only means where the D-pad acts, what is applied or unsaved, the focused value and what OK does. The palette
- * (owner, 2026-12-07: "not sure about all this brown and yellow, something easier on the eyes"): 1 slate and teal (the
- * default), 2 graphite and blue, 3 navy and peach; 0 the first warm brown and gold. Neutral greys keep the chrome out
- * of the way of the colours being judged */
-#ifndef STUDIO_PALETTE
-#define STUDIO_PALETTE 1
-#endif
-#if STUDIO_PALETTE == 0
-#define T_BG 0x12100cu
-#define T_SURFACE 0x1c1913u
-#define T_RAISED 0x2a251cu
-#define T_LINE 0x3b352au
-#define T_CREAM 0xf3eddbu
-#define T_MUTED 0xa99f8bu
-#define T_DIM 0x6f6757u
-#define T_GOLD 0xe2b866u
-#define T_INK 0x14110du
-#define T_ALERT 0xe8876au
-#define T_FILL 0x3a3223u
-#elif STUDIO_PALETTE == 2
-#define T_BG 0x121214u
-#define T_SURFACE 0x1b1b1fu
-#define T_RAISED 0x27272cu
-#define T_LINE 0x393940u
-#define T_CREAM 0xf2f2f4u
-#define T_MUTED 0xa6a6aeu
-#define T_DIM 0x6c6c75u
-#define T_GOLD 0x74aaffu
-#define T_INK 0x0b0b0du
-#define T_ALERT 0xff8a7au
-#define T_FILL 0x232b38u
-#elif STUDIO_PALETTE == 3
-#define T_BG 0x0f1522u
-#define T_SURFACE 0x172033u
-#define T_RAISED 0x212c42u
-#define T_LINE 0x303c55u
-#define T_CREAM 0xeef2fau
-#define T_MUTED 0x9ca8c0u
-#define T_DIM 0x627089u
-#define T_GOLD 0xf4bc8cu
-#define T_INK 0x0b101au
-#define T_ALERT 0xff8f80u
-#define T_FILL 0x24324au
-#else
-#define T_BG 0x111418u
-#define T_SURFACE 0x191d23u
-#define T_RAISED 0x242a32u
-#define T_LINE 0x353d47u
-#define T_CREAM 0xedf0f4u
-#define T_MUTED 0x9da7b3u
-#define T_DIM 0x66707cu
-#define T_GOLD 0x5fcabbu
-#define T_INK 0x0c0f12u
-#define T_ALERT 0xef8a76u
-#define T_FILL 0x21323au
-#endif
+ * (owner, 2026-12-07: "not sure about all this brown and yellow, something easier on the eyes"; navy and peach chosen,
+ * the others a setting): [CADCOLOR] palette = navy (the default), slate (and teal), graphite (and blue) or warm (the
+ * first brown and gold). Cool neutrals keep the chrome out of the way of the colours being judged */
+/* The palettes, in token order: BG, SURFACE, RAISED, LINE, CREAM, MUTED, DIM, GOLD (the accent), INK, ALERT, FILL */
+struct st_pal { unsigned bg, surface, raised, line, cream, muted, dim, gold, ink, alert, fill; };
+static const struct st_pal st_pals[STUDIO_PALETTES]={
+    {0x12100cu,0x1c1913u,0x2a251cu,0x3b352au,0xf3eddbu,0xa99f8bu,0x6f6757u,0xe2b866u,0x14110du,0xe8876au,0x3a3223u},
+    {0x111418u,0x191d23u,0x242a32u,0x353d47u,0xedf0f4u,0x9da7b3u,0x66707cu,0x5fcabbu,0x0c0f12u,0xef8a76u,0x21323au},
+    {0x121214u,0x1b1b1fu,0x27272cu,0x393940u,0xf2f2f4u,0xa6a6aeu,0x6c6c75u,0x74aaffu,0x0b0b0du,0xff8a7au,0x232b38u},
+    {0x0f1522u,0x172033u,0x212c42u,0x303c55u,0xeef2fau,0x9ca8c0u,0x627089u,0xf4bc8cu,0x0b101au,0xff8f80u,0x24324au},
+};
+static const char *const st_pal_names[STUDIO_PALETTES]={"warm","slate","graphite","navy"};
+static const struct st_pal *pal=&st_pals[STUDIO_PALETTE_DEFAULT];
+int studio_palette(const char *name)
+{
+    for(int k=0;name&&k<STUDIO_PALETTES;k++){
+        const char *a=name,*b=st_pal_names[k];
+        while(*a&&*b&&(*a|32)==*b){a++;b++;}
+        if(!*a&&!*b){pal=&st_pals[k];return k;}
+    }
+    pal=&st_pals[STUDIO_PALETTE_DEFAULT];
+    return -1;
+}
+#define T_BG (pal->bg)
+#define T_SURFACE (pal->surface)
+#define T_RAISED (pal->raised)
+#define T_LINE (pal->line)
+#define T_CREAM (pal->cream)
+#define T_MUTED (pal->muted)
+#define T_DIM (pal->dim)
+#define T_GOLD (pal->gold)
+#define T_INK (pal->ink)
+#define T_ALERT (pal->alert)
+#define T_FILL (pal->fill)
 #define rgba(c) ((c)<<8|255u)
 int display_advance(int cap,const char *s);
 static void label(struct display_list *d,int x,int y,int cap,int width,unsigned colour,const char *s)
@@ -993,11 +972,18 @@ static void st_slider(struct display_list *d,int x,int y,int w,int h,const struc
     if(was!=val)shelf_box(d,gx-1,y-3,2,h+6,0,T_MUTED);
     shelf_box(d,mx-3,y-4,6,h+8,2,T_BG);shelf_box(d,mx-2,y-3,4,h+6,1,mark);
 }
-/* A floating chip over live view: a dark rounded box, ringed in gold when it is the one adjusted */
+/* A floating chip over live view (owner, 2026-12-07: "just a hint of being able to see through them"): the background
+ * at ST_GLASS of 255 so the picture shows faintly through, a faint light edge, the accent's outline when it is the
+ * one adjusted. The drawing's plane is laid over live view with its alpha (the clear surface shows the picture), so
+ * the box's alpha is what shows through; camera check pending */
+#ifndef ST_GLASS
+#define ST_GLASS 0xd8u
+#endif
 static void st_chip(struct display_list *d,int x,int y,int w,int h,int on)
 {
-    if(on)shelf_box(d,x-3,y-3,w+6,h+6,11,T_GOLD);
-    shelf_box(d,x,y,w,h,8,T_BG);
+    shelf_box_rgba(d,x,y,w,h,8,T_BG<<8|ST_GLASS,0);
+    if(on)shelf_box_rgba(d,x-1,y-1,w+2,h+2,9,T_GOLD<<8|255u,12);
+    else shelf_box_rgba(d,x,y,w,h,8,T_CREAM<<8|0x30u,4);
 }
 /* One control as a chip w x h at x, y: its name and value on top (16 and 18 px), its slider (a pair: two) below */
 static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,

@@ -68,6 +68,10 @@ struct studio_style {
     int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
 };
+/* The palette by name (OMKIT.INI [CADCOLOR] palette): navy, slate, graphite, warm; its index, -1 unknown (the default) */
+#define STUDIO_PALETTES 4
+#define STUDIO_PALETTE_DEFAULT 3
+int studio_palette(const char *name);
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);
 #endif

@@ -13,4 +13,6 @@
  * name ("" none): its CANI bytes in buf, their number; 0 - the frame did not fit */
 u32 shelfui_frame(u8 *buf, u32 cap, const struct shelf *s, const char (*names)[SHELF_NAME + 1], const char *applied);
 
+/* A rounded box in rgba (alpha the low byte); stroke 0 filled, else the outline's width in quarter pixels */
+void shelf_box_rgba(void *ctx, int x, int y, int w, int h, int r, unsigned rgba, unsigned stroke);
 #endif
