@@ -16,6 +16,12 @@ driver, and strengths that only the look's owner can give. The driver itself alr
 change is a second "subject" for the grain / optics route: key-11 stills while a Color Profile with effects is active,
 with per-profile strengths from a profile module.
 
+Since 2026-12-06 CADCOLOR's default home is the stock Color Creator (`[CADCOLOR] home = cc`,
+[note](OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md)). Color Creator's raw mode is also 11
+(`MODE_COLORTONE_COLOR_CREATOR_2`, OMKit `pictprof.c`), so its stills are expected to carry job key 11 as well
+(inference: not traced). The key-11 subject below would then serve Color Creator and the Colour Profiles alike; the
+choice of "active" is `pm_mode()` (API 35), which reports both.
+
 ## 1. How the look's stills get the layer (code, OMKit docs)
 
 1. **W** (`graindrv.c`, site `0x6038a531` in the planner selector `0x6038a4f0`): for a still of the look, the job key

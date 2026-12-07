@@ -15,6 +15,10 @@ part in the block it already builds. No core change is needed for a curve that *
 curve **over** the camera's tone (keeping the profile's Contrast and Highlight / Midtone / Shadow) needs the camera's
 built tone, which no API returns today: a small core addition, the twin of API 23.
 
+Since 2026-12-06 CADCOLOR's default home is the stock Color Creator (`home = cc`): its tables then follow
+`pm_mode()` and apply while Color Creator is the picture mode. The tone part works the same there: Color Creator's
+jobs are development jobs of a picture mode, eligible as above (code `< 100`).
+
 ## 1. The tone table (code, OMKit docs)
 
 | Fact | Where | Basis |
