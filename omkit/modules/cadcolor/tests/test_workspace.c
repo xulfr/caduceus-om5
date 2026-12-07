@@ -280,10 +280,22 @@ static void format_v2(void)
     /* Detail: Sharpness, Halation and its shape (radius front, threshold rear), Glow and its shape, Grain (grain, its
      * colour), Clarity, Vignette - each with a note */
     int n = ws_controls(WT_DETAIL, 0, c);
-    CHECK(n == 8 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
+    CHECK(n == 10 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
           c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
     CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].rear == WP_GRAIN_COLOUR &&
           c[6].front == WP_CLARITY && c[7].front == WP_SHADING && c[7].kind == CK_NUM);
+    /* the graduated ND (core API 42): stops and line, then edge and tilt */
+    CHECK(c[8].kind == CK_PAIR && c[8].front == WP_GND && c[8].rear == WP_GND_LINE && c[9].front == WP_GND_EDGE &&
+          c[9].rear == WP_GND_TILT);
+    memset(&v, 0, sizeof(v));
+    CHECK(!strcmp(ws_text(&v, WP_GND, t), "Off") && !strcmp(ws_text(&v, WP_GND_EDGE, t), "Soft"));
+    v.x[RX_GND] = -2;
+    v.x[RX_GND_LINE] = 3;
+    v.x[RX_GND_TILT] = -1;
+    CHECK(!strcmp(ws_text(&v, WP_GND, t), "Bottom 2") && !strcmp(ws_text(&v, WP_GND_LINE, t), "+15 %") &&
+          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Grad ND"));
+    v.x[RX_GND] = 4;
+    CHECK(rx_check(v.x) == 1 + RX_GND);
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_HALATION, t), "Off") && !strcmp(ws_text(&v, WP_GLOW + 1, t), "0"));
     v.x[RX_GLOW] = 4;

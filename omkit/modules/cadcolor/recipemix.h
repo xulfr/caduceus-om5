@@ -40,7 +40,16 @@
 #define RX_GRAIN_COLOUR 9                   /* colour noise in the grain 0..3: none (luma grain), low, medium, high */
 #define RX_CLARITY 10                       /* clarity -5..5: local contrast, + crisper, - softer (core API 38) */
 #define RX_SHADING 11                       /* vignette -5..5: the firmware's shading pass, - darker corners (core API 38) */
-#define RX_COUNT 12
+#define RX_GND 12                           /* graduated ND -3..3 stops: + darkens above the line (a sky), - below
+                                               (core API 42: the firmware's band shading with CADCOLOR's mask) */
+#define RX_GND_LINE 13                      /* the line -10..10 x 5 % of the height from the middle, + lower */
+#define RX_GND_EDGE 14                      /* its transition 0..2: soft (20 % of the height), medium, hard (5 %) */
+#define RX_GND_TILT 15                      /* its tilt -9..9 x 10 degrees, + clockwise */
+#define RX_COUNT 16
+#define RX_GND_MAX 3
+#define RX_GND_LINE_MAX 10
+#define RX_GND_EDGE_MAX 2
+#define RX_GND_TILT_MAX 9
 #define RX_CLARITY_MAX 5
 #define RX_GRAIN_MAX 3
 #define RX_FX_MAX 5

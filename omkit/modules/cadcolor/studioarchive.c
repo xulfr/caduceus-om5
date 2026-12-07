@@ -39,7 +39,8 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
 #define BLEND_BYTES (2*COPY_BYTES+1+STUDIO_ADJ_V1)
 /* The workspace's adjustment of format v2 field i */
 static int field_adj(int i){return i==RX_WB?WP_WBMODE:i==RX_KELVIN?WP_KELVIN:i==RX_GRAIN?WP_GRAIN:
-                               i==RX_GRAIN_COLOUR?WP_GRAIN_COLOUR:i==RX_CLARITY?WP_CLARITY:i==RX_SHADING?WP_SHADING:WP_HALATION+i-RX_HALATION;}
+                               i==RX_GRAIN_COLOUR?WP_GRAIN_COLOUR:i==RX_CLARITY?WP_CLARITY:i==RX_SHADING?WP_SHADING:
+                               i>=RX_GND?WP_GND+i-RX_GND:WP_HALATION+i-RX_HALATION;}
 static int part_ok(const struct studio_copy *c)
 {
     struct studio_copy t=*c;

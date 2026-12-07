@@ -438,6 +438,12 @@ static void effects_of(u32 k, const signed char *x)
                                    x[RX_CLARITY] > RX_CLARITY_MAX ? RX_CLARITY_MAX : x[RX_CLARITY]);
         fx.shading = (signed char)(x[RX_SHADING] < -RX_CLARITY_MAX ? -RX_CLARITY_MAX :
                                    x[RX_SHADING] > RX_CLARITY_MAX ? RX_CLARITY_MAX : x[RX_SHADING]);
+        if (x[RX_GND] && !rx_check(x)) {  /* core API 42 (0034): the graduated ND */
+            int a = x[RX_GND] < 0 ? -x[RX_GND] : x[RX_GND];
+            fx.gnd = (u8)(a | (x[RX_GND] < 0 ? 0x80 : 0));
+            fx.gnd_line = (u8)(50 + 5 * x[RX_GND_LINE]);
+            fx.gnd_shape = (u8)(x[RX_GND_EDGE] | ((u32)(2 * x[RX_GND_TILT]) << 2 & 0xfc));
+        }
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* chroma: 0, 1/3, 2/3 or all of the core's range */
             fx.grain = (u8)x[RX_GRAIN];
             if (x[RX_GRAIN_COLOUR] > 0 && x[RX_GRAIN_COLOUR] <= RX_GRAIN_MAX)
@@ -445,7 +451,7 @@ static void effects_of(u32 k, const signed char *x)
         }
     }
     rc = api->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
-    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading))
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd))
         api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
 }
 

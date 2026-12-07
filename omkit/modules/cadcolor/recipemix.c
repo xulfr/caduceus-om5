@@ -77,6 +77,14 @@ int rx_check(const signed char x[RX_COUNT])
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
         return 1 + RX_SHADING;
+    if (x[RX_GND] < -RX_GND_MAX || x[RX_GND] > RX_GND_MAX)
+        return 1 + RX_GND;
+    if (x[RX_GND_LINE] < -RX_GND_LINE_MAX || x[RX_GND_LINE] > RX_GND_LINE_MAX)
+        return 1 + RX_GND_LINE;
+    if (x[RX_GND_EDGE] < 0 || x[RX_GND_EDGE] > RX_GND_EDGE_MAX)
+        return 1 + RX_GND_EDGE;
+    if (x[RX_GND_TILT] < -RX_GND_TILT_MAX || x[RX_GND_TILT] > RX_GND_TILT_MAX)
+        return 1 + RX_GND_TILT;
     for (int e = RX_HALATION; e <= RX_GLOW; e += 3) {
         if (x[e] < 0 || x[e] > RX_FX_MAX)
             return 1 + e;
@@ -201,6 +209,16 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_GRAIN_MAX);
     r.x[RX_CLARITY] = (signed char)mix_value(a->x[RX_CLARITY], b->x[RX_CLARITY], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
     r.x[RX_SHADING] = (signed char)mix_value(a->x[RX_SHADING], b->x[RX_SHADING], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
+    /* the graduated ND: its stops by share; where it falls, from the recipe that has one (both: by share) */
+    r.x[RX_GND] = (signed char)mix_value(a->x[RX_GND], b->x[RX_GND], w, -RX_GND_MAX, RX_GND_MAX);
+    {
+        static const signed char lim[3] = {RX_GND_LINE_MAX, RX_GND_EDGE_MAX, RX_GND_TILT_MAX};
+        for (i = 0; i < 3; i++) {
+            int f = RX_GND_LINE + i, lo = i == 1 ? 0 : -lim[i];
+            r.x[f] = (signed char)(!b->x[RX_GND] ? a->x[f] : !a->x[RX_GND] ? b->x[f] :
+                                   mix_value(a->x[f], b->x[f], w, lo, lim[i]));
+        }
+    }
     mix_wb(a->x[RX_WB], a->x[RX_KELVIN], b->x[RX_WB], b->x[RX_KELVIN], w, &c, &s);
     r.x[RX_WB] = (signed char)c;
     r.x[RX_KELVIN] = (signed char)s;

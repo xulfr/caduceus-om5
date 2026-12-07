@@ -36,6 +36,10 @@ static short ws_at(int p)
     case WP_GRAIN_COLOUR: return R_X(RX_GRAIN_COLOUR);
     case WP_CLARITY: return R_X(RX_CLARITY);
     case WP_SHADING: return R_X(RX_SHADING);
+    case WP_GND: return R_X(RX_GND);
+    case WP_GND_LINE: return R_X(RX_GND_LINE);
+    case WP_GND_EDGE: return R_X(RX_GND_EDGE);
+    case WP_GND_TILT: return R_X(RX_GND_TILT);
     default: return R_X(RX_HALATION + p - WP_HALATION);  /* halation, glow */
     }
 }
@@ -53,6 +57,8 @@ static int is_strength(int p)
 
 int ws_lo(int p)
 {
+    if (p >= WP_GND && p <= WP_GND_TILT)
+        return p == WP_GND ? -RX_GND_MAX : p == WP_GND_LINE ? -RX_GND_LINE_MAX : p == WP_GND_EDGE ? 0 : -RX_GND_TILT_MAX;
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR)
         return 0;
     if (p == WP_CLARITY || p == WP_SHADING)
@@ -68,6 +74,9 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p >= WP_GND && p <= WP_GND_TILT)
+        return p == WP_GND ? RX_GND_MAX : p == WP_GND_LINE ? RX_GND_LINE_MAX : p == WP_GND_EDGE ? RX_GND_EDGE_MAX :
+               RX_GND_TILT_MAX;
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR)
         return RX_GRAIN_MAX;
     if (p == WP_CLARITY || p == WP_SHADING)
@@ -179,7 +188,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
         {0, -1, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_SHADING}};
+        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GND_TILT}};
     struct recipe now;
     int n = 0;
 
@@ -360,6 +369,11 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
             if(p==WP_GRAIN){ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_COLOUR,effect->colour_note);continue;}
             if(p==WP_CLARITY||p==WP_SHADING){ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);continue;}
+            if(p==WP_GND){              /* stops and where the line is; then its edge and tilt */
+                ws_def(&out[n++],effect->name,CK_PAIR,WP_GND,WP_GND_LINE,effect->colour_note);
+                ws_def(&out[n++],"ND edge",CK_PAIR,WP_GND_EDGE,WP_GND_TILT,"Front: soft, medium or hard; rear: the tilt");
+                continue;
+            }
             ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);
             ws_def(&out[n++],shape[i],CK_PAIR,p+1,p+2,"Front: radius, rear: threshold, steps over OMKIT.INI's");
         }
@@ -385,6 +399,8 @@ int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v)
     return c->kind == CK_OFF ? 0 : c->kind == CK_KELVIN ? v->x[RX_WB] == RXW_KELVIN : 1;
 }
 
+static void ws_cat(char *b, int *n, const char *s);
+
 const char *ws_text(const struct recipe *v, int p, char buf[16])
 {
     int x = ws_get(v, p);
@@ -404,6 +420,27 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR) {   /* Off, Low, Med, High; the colour: None.. */
         static const char *const level[RX_GRAIN_MAX + 1] = {"Off", "Low", "Med", "High"};
         return x > 0 && x <= RX_GRAIN_MAX ? level[x] : p == WP_GRAIN ? "Off" : "None";
+    }
+    if (p == WP_GND) {                      /* "Top 2", "Bottom 1": the side darkened and its stops */
+        int n = 0, a = x < 0 ? -x : x;
+        if (!x)
+            return "Off";
+        ws_cat(buf, &n, x > 0 ? "Top " : "Bottom ");
+        buf[n++] = (char)('0' + a);
+        buf[n] = 0;
+        return buf;
+    }
+    if (p == WP_GND_EDGE) {
+        static const char *const edge[RX_GND_EDGE_MAX + 1] = {"Soft", "Medium", "Hard"};
+        return edge[x >= 0 && x <= RX_GND_EDGE_MAX ? x : 0];
+    }
+    if (p == WP_GND_LINE || p == WP_GND_TILT) {    /* "+15 %", "-20 deg" */
+        char t[16];
+        int n = 0;
+        buf[0] = 0;
+        ws_cat(buf, &n, ws_num(p == WP_GND_LINE ? 5 * x : 10 * x, t));
+        ws_cat(buf, &n, p == WP_GND_LINE ? " %" : " deg");
+        return buf;
     }
     if (is_strength(p))                     /* 1..5, no sign */
         return x ? ws_num(x, buf) + 1 : "Off";
@@ -481,10 +518,10 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
         return k ? "On" : "Off";
     case WT_DETAIL:
         k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0) + (v->x[RX_GRAIN] > 0) + (v->x[RX_CLARITY] != 0) +
-            (v->x[RX_SHADING] != 0);
+            (v->x[RX_SHADING] != 0) + (v->x[RX_GND] != 0);
         if (!v->v[EV_SHARP])
             return k >= 2 ? "Effects" : v->x[RX_HALATION] ? "Halation" : v->x[RX_GLOW] ? "Glow" : v->x[RX_GRAIN] ?
-                   "Grain" : v->x[RX_CLARITY] ? "Clarity" : k ? "Vignette" : "Standard";
+                   "Grain" : v->x[RX_CLARITY] ? "Clarity" : v->x[RX_SHADING] ? "Vignette" : k ? "Grad ND" : "Standard";
         ws_cat(buf, &n, "Sharp ");
         ws_cat(buf, &n, ws_num(v->v[EV_SHARP], t2));
         if (k)

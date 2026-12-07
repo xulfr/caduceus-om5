@@ -556,11 +556,17 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,8,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
         ws_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
+            int gnd=bars[i].tool==WT_DETAIL&&bars[i].ctl==8;
             ws_to(bars[i].tool,bars[i].ctl);
+            if(gnd){                        /* 2 stops over the top, the line 10 % higher; then back as it was */
+                struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
+                CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
+            }
             CHECK(style.see_through);snapshot(bars[i].name);
+            if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         ws_live=0;
@@ -1010,6 +1016,13 @@ static void curve_flow(void){
            last_fx.shape[0]==2 && last_fx.shape[1]==0 && last_fx.shape[2]==0 && last_fx.shape[3]==-2 &&
            last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
      effects_of(CC_SLOT,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}
+    /* The graduated ND (core API 42): stops and side, the line from the top, edge and tilt (5 degree steps) */
+    {signed char x[RX_COUNT]={0};x[RX_GND]=-2;x[RX_GND_LINE]=4;x[RX_GND_EDGE]=2;x[RX_GND_TILT]=-3;
+     effects_of(CC_SLOT,x);
+     CHECK(last_fx.gnd==(0x80|2) && last_fx.gnd_line==70 && (last_fx.gnd_shape&3)==2 &&
+           (signed char)last_fx.gnd_shape>>2==-6);
+     x[RX_GND]=0;effects_of(CC_SLOT,x);CHECK(!last_fx.gnd);
+     effects_of(CC_SLOT,0);}
 }
 static void cc_flow(void){
     CHECK(home_cc("cc") && home_cc("") && home_cc("CC") && !home_cc("cp"));

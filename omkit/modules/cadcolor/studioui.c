@@ -1029,7 +1029,6 @@ static void st_detail_pic(struct display_list *d,const struct recipe *v,int f,in
     int hal=v->x[RX_HALATION],glow=v->x[RX_GLOW],grain=v->x[RX_GRAIN],gc=v->x[RX_GRAIN_COLOUR];
     int shade=v->x[RX_SHADING],edge=v->v[EV_SHARP]+v->x[RX_CLARITY];
     int sx=x+w*64/100,sy=y+h*40/100,gy=y+h*62/100;
-    (void)f;
     shelf_box(d,x,y,w,gy-y,6,0x6f8fb0u);                  /* sky, then the light at its foot */
     shelf_box(d,x,y+(gy-y)/2,w,(gy-y)/2,0,0x9fb2c4u);
     for(int i=3;i>0;i--)if(glow)st_circle(d,sx,sy,18+10*i+4*v->x[RX_GLOW+1],0xfff4dcu<<8|(unsigned)(14*glow),0);
@@ -1059,6 +1058,23 @@ static void st_detail_pic(struct display_list *d,const struct recipe *v,int f,in
     if(shade){                              /* the corners: rings growing toward the edge */
         unsigned c=shade<0?0x000000u:0xffffffu,a=(unsigned)(shade<0?-shade:shade)*(shade<0?14:8);
         for(int i=0;i<4;i++)shelf_box_rgba(d,x+3*i,y+3*i,w-6*i,h-6*i,12,c<<8|a,64-12*i);
+    }
+    if(v->x[RX_GND]){                       /* the graduated ND: the dark side in strips (the band level), its line at
+                                               the tilt in gold while one of its controls is adjusted */
+        static const int band[3]={20,10,5};
+        int g=v->x[RX_GND],stops=g<0?-g:g,line=50+5*v->x[RX_GND_LINE],bw=band[v->x[RX_GND_EDGE]%3],rows=16;
+        for(int i=0;i<rows;i++){
+            int c=100*(2*i+1)/(2*rows),u=(g>0?line-c:c-line)*1000/bw+500,t=u<0?0:u>1000?1000:u;   /* 0..1000 across */
+            int sm=t*t/1000*(3000-2*t)/1000,a=sm*(stops*50)/1000;                             /* to 150 at 3 stops */
+            if(a>0)shelf_box_rgba(d,x,y+h*i/rows,w,h*(i+1)/rows-h*i/rows,0,0x000000u<<8|(unsigned)a,0);
+        }
+        if(f>=WP_GND&&f<=WP_GND_TILT){
+            int ly=y+h*line/100,deg=10*v->x[RX_GND_TILT],cs=isin(90-(deg<0?-deg:deg)),dy;
+            dy=cs<100?(deg<0?-h:h):(w/2)*isin(deg)/cs;            /* steep: held to the picture's height */
+            if(dy>h)dy=h;
+            if(dy<-h)dy=-h;
+            st_line(d,x,ly-dy,x+w,ly+dy,6,T_GOLD);
+        }
     }
 }
 /* One control as a chip w x h at x, y: its name and value on top (16 and 18 px), its slider (a pair: two) below */
