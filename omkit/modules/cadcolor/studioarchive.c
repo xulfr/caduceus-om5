@@ -11,7 +11,7 @@ static int bounded(int value,int limit){return value>=-limit && value<=limit;}
 static int valid_copy(const struct studio_copy *c)
 {
     const look_t *l=&c->look;
-    if(edit_check(c->values) || rx_check(c->x) || !l->name[0] || l->name[LOOK_NAME])return 0;
+    if(edit_check(c->values) || rx_check(c->x) || rc_check(&c->curve) || !l->name[0] || l->name[LOOK_NAME])return 0;
     for(int i=0;i<LOOK_NAME && l->name[i];i++)
         if(l->name[i]<32 || l->name[i]>126 || l->name[i]=='@')return 0;
     for(int i=0;i<12;i++)
@@ -28,9 +28,13 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
  * SEC_V2, recipe format v2: u8 format (2), u8 n (fields per part), then one part (the recipe's own fields) or, with a
  * blend, four: its own, the base's, B's and the adjustments of those fields, each n bytes in recipemix.h's x[] order.
  * Fields past this reader's RX_COUNT are skipped (a later format appends them); fields an older writer did not have are
- * 0. Written only when a part is not all 0 */
+ * 0. Written only when a part is not all 0.
+ * SEC_CURVE, the freeform tone curve (recipemix.h struct rx_curve): u8 parts (1, or 3 with a blend), u8 flags (bit 0:
+ * the curve was edited over the blend), then each part as u8 n and n (in, out) pairs: the recipe's own curve, then the
+ * base's and B's. Written only when a curve is there (or the flag set); a record with it makes the archive version 4 */
 #define SEC_BLEND 1
 #define SEC_V2 2
+#define SEC_CURVE 3
 #define V2_FORMAT 2
 #define BLEND_BYTES (2*COPY_BYTES+1+STUDIO_ADJ_V1)
 /* The workspace's adjustment of format v2 field i */
@@ -43,11 +47,21 @@ static int part_ok(const struct studio_copy *c)
 }
 static void get_copy(struct studio_copy *c,const u8 *p){for(u32 j=0;j<COPY_BYTES;j++)((u8 *)c)[j]=p[j];}
 /* The record's sections into *x (its own format v2 fields) and out (its blend, on 0 for none) */
-static int read_sections(const u8 *p,u32 length,signed char x[RX_COUNT],struct studio_blend *out)
+/* One curve part at p (n bytes left): its length, 0 - malformed */
+static u32 get_curve(const u8 *p,u32 n,struct rx_curve *c)
+{
+    for(u32 j=0;j<sizeof(*c);j++)((u8 *)c)[j]=0;
+    if(!n || p[0]>RC_POINTS || n<1+2u*p[0])return 0;
+    c->n=p[0];
+    for(u32 j=0;j<2u*p[0];j++)c->pt[j]=p[1+j];
+    return rc_check(c)?0:1+2u*p[0];
+}
+static int read_sections(const u8 *p,u32 length,signed char x[RX_COUNT],struct rx_curve *curve,struct studio_blend *out)
 {
     u32 at=COPY_BYTES;
     for(u32 j=0;j<sizeof(*out);j++)((u8 *)out)[j]=0;
     for(int i=0;i<RX_COUNT;i++)x[i]=0;
+    for(u32 j=0;j<sizeof(*curve);j++)((u8 *)curve)[j]=0;
     while(at<length){
         if(length-at<4 || p[at+1])return 0;
         u32 tag=p[at],n=(u32)p[at+2]|(u32)p[at+3]<<8;
@@ -73,8 +87,23 @@ static int read_sections(const u8 *p,u32 length,signed char x[RX_COUNT],struct s
                 }
             }
             if(rx_check(x))return 0;
+        }else if(tag==SEC_CURVE){
+            struct rx_curve *part[3]={curve,&out->base.curve,&out->b.curve};
+            u32 q=2,parts=n>=2?p[at]:0;
+            if(parts!=1 && parts!=3)return 0;
+            out->curve_own=p[at+1]&1;
+            if(p[at+1]&~1u)return 0;
+            for(u32 k=0;k<parts;k++){
+                u32 used=get_curve(p+at+q,n-q,part[k]);
+                if(!used)return 0;
+                q+=used;
+            }
+            if(q!=n)return 0;
         }
         at+=n;
+    }
+    if(!out->on){                           /* the blend's parts mean nothing without it */
+        out->curve_own=0;out->base.curve.n=out->b.curve.n=0;
     }
     if(out->on){
         if(!part_ok(&out->base) || !part_ok(&out->b))return 0;
@@ -83,10 +112,18 @@ static int read_sections(const u8 *p,u32 length,signed char x[RX_COUNT],struct s
     return 1;
 }
 static int any(const signed char *v,u32 n){for(u32 i=0;i<n;i++)if(v[i])return 1;return 0;}
-/* Copy c with its sections (a blend when on, format v2 fields when not all 0) into out: its length; *v2 set when the
- * format v2 section is there */
-static u32 write_record(const struct studio_copy *c,const struct studio_blend *b,u8 *out,int *v2)
+static u32 put_curve(u8 *out,const struct rx_curve *c)
 {
+    u32 n=c->n<=RC_POINTS?c->n:0;
+    out[0]=(u8)n;
+    for(u32 j=0;j<2*n;j++)out[1+j]=c->pt[j];
+    return 1+2*n;
+}
+/* Copy c with its sections (a blend when on, format v2 fields when not all 0, the curve when there) into out: its
+ * length; *version: the archive version the record needs (2, 3 with format v2 fields, 4 with a curve) */
+static u32 write_record(const struct studio_copy *c,const struct studio_blend *b,u8 *out,int *version)
+{
+    int v2;
     u32 at=0;
     signed char adj[RX_COUNT];
     for(int i=0;i<RX_COUNT;i++)adj[i]=b->adj[field_adj(i)];
@@ -98,14 +135,25 @@ static u32 write_record(const struct studio_copy *c,const struct studio_blend *b
         out[at++]=b->share;
         for(u32 j=0;j<STUDIO_ADJ_V1;j++)out[at++]=(u8)b->adj[j];
     }
-    *v2=any(c->x,RX_COUNT) || (b->on && (any(b->base.x,RX_COUNT) || any(b->b.x,RX_COUNT) || any(adj,RX_COUNT)));
-    if(!*v2)return at;
-    u32 parts=b->on?4:1,n=2+parts*RX_COUNT;
-    out[at++]=SEC_V2;out[at++]=0;out[at++]=(u8)n;out[at++]=0;
-    out[at++]=V2_FORMAT;out[at++]=RX_COUNT;
-    const signed char *part[4]={c->x,b->base.x,b->b.x,adj};
-    for(u32 k=0;k<parts;k++)
-        for(int i=0;i<RX_COUNT;i++)out[at++]=(u8)part[k][i];
+    v2=any(c->x,RX_COUNT) || (b->on && (any(b->base.x,RX_COUNT) || any(b->b.x,RX_COUNT) || any(adj,RX_COUNT)));
+    *version=v2?REC_VERSION_FX:REC_VERSION_MIN;
+    if(v2){
+        u32 parts=b->on?4:1,n=2+parts*RX_COUNT;
+        out[at++]=SEC_V2;out[at++]=0;out[at++]=(u8)n;out[at++]=0;
+        out[at++]=V2_FORMAT;out[at++]=RX_COUNT;
+        const signed char *part[4]={c->x,b->base.x,b->b.x,adj};
+        for(u32 k=0;k<parts;k++)
+            for(int i=0;i<RX_COUNT;i++)out[at++]=(u8)part[k][i];
+    }
+    if(c->curve.n || (b->on && (b->base.curve.n || b->b.curve.n || b->curve_own))){
+        u32 start=at,parts=b->on?3:1;
+        out[at++]=SEC_CURVE;out[at++]=0;at+=2;
+        out[at++]=(u8)parts;out[at++]=(u8)(b->on && b->curve_own);
+        at+=put_curve(out+at,&c->curve);
+        if(b->on){at+=put_curve(out+at,&b->base.curve);at+=put_curve(out+at,&b->b.curve);}
+        out[start+2]=(u8)(at-start-4);out[start+3]=0;
+        *version=REC_VERSION;
+    }
     return at;
 }
 
@@ -126,7 +174,7 @@ static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archiv
         struct studio_blend b;
         if(!rec_next(rec_buf,&h,&at,&p,&length,&flags) || length<COPY_BYTES || (flags&~REC_FAV))return -1;
         get_copy(&c,p);
-        if(!read_sections(p,length,c.x,&b) || !valid_copy(&c))return -1;
+        if(!read_sections(p,length,c.x,&c.curve,&b) || !valid_copy(&c))return -1;
         if(out){out->copies[i]=c;out->blends[i]=b;out->fav[LOOK_MAX+i]=(u8)(flags&REC_FAV);}
     }
     if(at!=h.length-4)return -1;
@@ -182,9 +230,9 @@ int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
     u32 end=rec_open(rec_buf,&h);
     for(u32 i=0;i<next->count;i++){
         static u8 record[STUDIO_RECORD_MAX];   /* static: the core task's stack is not ours to size */
-        int v2;
-        u32 len=write_record(&next->copies[i],&next->blends[i],record,&v2);
-        if(v2 && h.version!=REC_VERSION){h.version=REC_VERSION;rec_open(rec_buf,&h);}   /* the header again: v3 */
+        int version;
+        u32 len=write_record(&next->copies[i],&next->blends[i],record,&version);
+        if(version>h.version){h.version=(u16)version;rec_open(rec_buf,&h);}   /* the header again: v3 or v4 */
         if(!rec_put(rec_buf,REC_BUF,&end,record,len,next->fav[LOOK_MAX+i]?REC_FAV:0,REC_COLOUR))return 0;
     }
     u32 size=rec_close(rec_buf,end,&crc);

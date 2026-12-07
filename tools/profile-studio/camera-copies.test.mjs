@@ -57,6 +57,21 @@ test('recipe format v2: halation, glow and the WB mode round-trip (version 3) an
   assert.deepEqual([fresh.halation,fresh.halationRadius,fresh.bloom,fresh.bloomRadius,fresh.wbMode],[3,-1,2,0,3]);
   assert.ok(back.filter(x=>x.name!=='New 01').every(x=>!x.adjustments.halation&&!x.adjustments.wbMode));
 });
+test('the freeform tone curve: tag 3 round-trips (version 4), a bad curve is refused',()=>{
+  const [r]=recoverCopies(v2()).recipes,bank=cameraBank([{...r,name:'Base',adjustments:{...r.adjustments,shading:0}}]);
+  r.adjustments.shading=0;r.adjustments.curve=[0,12,128,150,255,240];
+  let bytes=makeCameraCopies([r],bank);
+  assert.equal(bytes[4],4);
+  assert.deepEqual([...bytes.subarray(32+4+98,32+4+98+6)],[3,0,9,0,1,0]);
+  assert.deepEqual(recoverCopies([{name:'STUDY2B.DAT',bytes}]).recipes[0].adjustments,r.adjustments);
+  r.adjustments.halation=2;
+  bytes=makeCameraCopies([r],bank);
+  assert.equal(bytes[4],4);
+  assert.deepEqual(recoverCopies([{name:'STUDY2B.DAT',bytes}]).recipes[0].adjustments,r.adjustments);
+  assert.throws(()=>makeCameraCopies([{...r,adjustments:{...r.adjustments,curve:[9,0,9,9]}}],bank),/curve/);
+  delete r.adjustments.curve;
+  assert.equal(makeCameraCopies([r],bank)[4],3);
+});
 
 import {recoverMonoCopies,makeMonoCopies} from './camera-copies.mjs';
 import {defaults} from './model.mjs';

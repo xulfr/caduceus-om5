@@ -9,8 +9,9 @@
 #define STUDIO_COPIES 100
 #endif
 /* A copy: the look and CADCOLOR's settings (the record's first COPY_BYTES, as version 2 wrote them), then recipe format
- * v2's fields (recipemix.h x[]: the WB mode and Kelvin, halation, glow), all 0 in a copy saved before them */
-struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX_COUNT]; };
+ * v2's fields (recipemix.h x[]: the WB mode and Kelvin, halation, glow), all 0 in a copy saved before them, then its
+ * freeform tone curve (none in a copy saved before it) */
+struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX_COUNT]; struct rx_curve curve; };
 #define COPY_BYTES (sizeof(look_t) + EV_COUNT)   /* 98 */
 /* A recipe saved from a blend (MIGRATION.md step 9, spec 10 decision 7): what it was made of, as values, so editing or
  * deleting A or B never changes it. base and b carry the names the workspace showed. adj: the workspace's adjustments
@@ -18,12 +19,16 @@ struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX
  * fields) */
 #define STUDIO_ADJ 66
 #define STUDIO_ADJ_V1 58
-/* The longest colour record: the copy, a blend's section and the format v2 section with its four parts */
-#define STUDIO_RECORD_MAX (3 * COPY_BYTES + 4 + 1 + STUDIO_ADJ_V1 + 4 + 2 + 4 * RX_COUNT)
+/* The longest colour record: the copy, a blend's section, the format v2 section with its four parts and the curve's
+ * section with its three */
+#define STUDIO_CURVE_MAX (4 + 2 + 3 * (1 + 2 * RC_POINTS))
+#define STUDIO_RECORD_MAX (3 * COPY_BYTES + 4 + 1 + STUDIO_ADJ_V1 + 4 + 2 + 4 * RX_COUNT + STUDIO_CURVE_MAX)
 struct studio_blend {
     struct studio_copy base, b;
     signed char adj[STUDIO_ADJ];
     u8 share, on;
+    u8 curve_own;                           /* the curve was edited over the blend (ws_draft.curve_own): the copy's own
+                                               curve is the workspace's, not the blend's */
 };
 /* The library as the module holds it, from STUDY2A/B.DAT (recfile.h). fav: the bank's looks (0..LOOK_MAX-1), then the
  * copies (LOOK_MAX + i). crc: the file's */

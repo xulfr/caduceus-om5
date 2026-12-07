@@ -199,10 +199,10 @@ static void format_v2(const omk_api *api,u32 bank)
     CHECK(rec_put(f,sizeof(files[0].data),&at,rec,sizeof(rec),0,REC_COLOUR));
     files[F_V2B].len=rec_close(f,at,&crc);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==9 && !memcmp(back.copies[0].x,x,RX_COUNT));
-    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 4 file: generation 2 (A) is read */
+    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 5 file: generation 2 (A) is read */
     struct omk_file good=files[F_V2B];
     const u32 r0=REC_HEAD+REC_ENTRY,off[]={r0+COPY_BYTES+6,r0+COPY_BYTES+5,r0+COPY_BYTES+4,4};
-    const u8 bad[]={7,3,1,4};
+    const u8 bad[]={7,3,1,5};
     for(int i=0;i<4;i++){
         files[F_V2B]=good;files[F_V2B].data[off[i]]=bad[i];
         rf_put32(files[F_V2B].data+good.len-4,looks_crc32(files[F_V2B].data,good.len-4));
@@ -214,6 +214,42 @@ static void format_v2(const omk_api *api,u32 bank)
     CHECK(mono_write(api,NULL,&mlib) && files[F_M2B].data[4]==2);
     files[F_M2B].data[4]=3;rf_put32(files[F_M2B].data+files[F_M2B].len-4,looks_crc32(files[F_M2B].data,files[F_M2B].len-4));
     warnings=0;CHECK(mono_read(api,NULL,&mback)==0);
+}
+
+/* The freeform tone curve (tag 3): a plain recipe's and a blend's three parts with the edited flag round-trip, the file
+ * is version 4 only while a recipe has one, a malformed part is refused */
+static void curves(const omk_api *api,u32 bank)
+{
+    memset(files,0,sizeof(files));
+    memcpy(files[F_BANK].data,"bank",4);files[F_BANK].len=4;
+    memset(&lib,0,sizeof(lib));lib.home=-1;lib.bank=bank;
+    lib.copies[0]=copy_named("Plain",1);lib.copies[1]=copy_named("Mix",2);lib.count=2;
+    lib.copies[0].x[RX_HALATION]=2;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==3);   /* format v2 fields, no curve: version 3 */
+    const struct rx_curve s3={3,{0,10,128,150,255,245}},s2={2,{20,0,230,255}};
+    lib.copies[0].curve=s3;
+    struct studio_blend *b=&lib.blends[1];
+    b->on=1;b->share=40;b->base=copy_named("A",3);b->b=copy_named("B",4);b->b.curve=s2;b->curve_own=1;
+    lib.copies[1].curve=s2;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==4);
+    u32 plain=REC_HEAD+REC_ENTRY+COPY_BYTES+4+2+RX_COUNT+4+2+1+6;
+    CHECK(files[F_V2A].len==plain+REC_ENTRY+COPY_BYTES+4+BLEND_BYTES+4+2+(1+4)+1+(1+4)+4);
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
+    CHECK(!memcmp(back.copies,lib.copies,2*sizeof(lib.copies[0])) && !memcmp(&back.blends[1],b,sizeof(*b)));
+    CHECK(back.copies[0].curve.n==3 && back.blends[1].curve_own==1 && back.blends[1].b.curve.pt[1]==0);
+    /* refused, generation 1 (B) read instead: a point count of 1 or 9, inputs not rising, 2 parts, an unknown flag */
+    struct omk_file good=files[F_V2A];
+    const u32 r0=REC_HEAD+REC_ENTRY+COPY_BYTES+4+2+RX_COUNT,off[]={r0+6,r0+6,r0+9,r0+4,r0+5};
+    const u8 bad[]={1,9,0,2,2};
+    for(int i=0;i<5;i++){
+        files[F_V2A]=good;files[F_V2A].data[off[i]]=bad[i];
+        rf_put32(files[F_V2A].data+good.len-4,looks_crc32(files[F_V2A].data,good.len-4));
+        CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==1 && !back.copies[0].curve.n);
+    }
+    files[F_V2A]=good;
+    /* no curve again: back to version 3 */
+    lib.copies[0].curve.n=lib.copies[1].curve.n=0;b->on=0;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==3);
 }
 
 static void ceiling(const omk_api *api,u32 bank)
@@ -241,6 +277,7 @@ int main(void)
     refusals(&fake,bank);
     blends(&fake,bank);
     format_v2(&fake,bank);
+    curves(&fake,bank);
     ceiling(&fake,bank);
     if(failed)return 1;
     puts("ok");

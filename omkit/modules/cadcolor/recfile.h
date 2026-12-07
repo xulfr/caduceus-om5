@@ -2,7 +2,7 @@
  * Two alternating generations per kind: slot A holds even generations, slot B odd ones.
  *
  * Little endian, byte offsets:
- *   0  "CADR"         4  u16 version (2, or 3)   6  u16 header size (32)
+ *   0  "CADR"         4  u16 version (2, 3 or 4)   6  u16 header size (32)
  *   8  u32 generation 12 u32 bank (colour: CRC-32 of STUDIO.BIN; mono: 0)
  *   16 u32 count      20 s8 home (-1 none)    21 u8 kind of every record    22 u16 0
  *   24 u32 favourites among the built-in recipes (bit i: built-in i)
@@ -11,10 +11,11 @@
  *   then u32 CRC-32 of every byte before it
  * Colour payload: the 98-byte copy (look_t, then EV_COUNT values), then sections {u8 tag, u8 0, u16 length, data}:
  * tag 1, a saved blend (studioarchive.c: base and B copies, the amount, STUDIO_ADJ_V1 adjustments); tag 2, recipe format
- * v2's fields (studioarchive.c). Mono payload: 23 bytes.
+ * v2's fields (studioarchive.c); tag 3, a freeform tone curve (studioarchive.c). Mono payload: 23 bytes.
  * Version 3 is version 2 with tag 2 in some record: the colour archive is written as 3 only when a recipe carries a
  * format v2 field (an effect, a WB mode), so a module from before them reads every library that has none and leaves
- * one that has them alone (read only) rather than dropping the fields on its next save. Mono archives stay version 2.
+ * one that has them alone (read only) rather than dropping the fields on its next save. Version 4 is version 3 with tag
+ * 3 (a curve) in some record, for the same reason. Mono archives stay version 2.
  * A payload may be longer than this reader's (fields appended later): the extra bytes are skipped. A record of another
  * kind, a newer version or an unknown flag makes the generation unreadable: the module then leaves the files alone
  * (read only) and nothing is lost. Plain C, also built on the host */
@@ -22,7 +23,8 @@
 #define RECFILE_H
 #include "omk_api.h"
 
-#define REC_VERSION 3                       /* the newest this reader takes; 2 the oldest */
+#define REC_VERSION 4                       /* the newest this reader takes; 2 the oldest */
+#define REC_VERSION_FX 3                    /* the version of an archive with format v2 fields and no curve */
 #define REC_VERSION_MIN 2
 #define REC_HEAD 32
 #define REC_ENTRY 4                         /* a record's own bytes before its payload */
