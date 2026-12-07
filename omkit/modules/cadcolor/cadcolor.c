@@ -2113,8 +2113,18 @@ static int workspace_key(omk_ev_pm_key *d)
            magenta) as rows */
         /* Hide UI (owner, 2026-12-07): in see-through, Right takes everything off the picture; the dials still adjust;
            any other key only brings it back */
+        /* See-through's keys (owner, 2026-12-07: the controls lie left to right, so Left and Right move between them):
+           Left / Right the control (Left on the first: back to the tools), Up / Down the colour (else the control), the
+           dials adjust, OK hides everything (the dials still adjust; any other key only shows it again), MENU the full
+           panel, INFO resets the control */
         if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR)style.ui_hidden=0;
-        else if(style.see_through && key==OMK_KEY_RIGHT && c[*sel].kind!=CK_POINTS)style.ui_hidden=1;
+        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_OK){tail=key;style.ui_hidden=1;}
+        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_MENU){tail=key;style.see_through=0;}
+        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_LEFT && *sel==0){
+            style.ws_focus=0;style.see_through=0;
+        }
+        else if(style.see_through && style.ws_point<0 && key==OMK_KEY_LEFT)(*sel)--;
+        else if(style.see_through && key==OMK_KEY_RIGHT && c[*sel].kind!=CK_POINTS){if(*sel<n-1)(*sel)++;}
         else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, INFO adds */
             struct rx_curve pc;
             ws_points(&wsd,&pc);

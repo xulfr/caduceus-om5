@@ -985,6 +985,19 @@ static void st_chip(struct display_list *d,int x,int y,int w,int h,int on)
     if(on)shelf_box_rgba(d,x-1,y-1,w+2,h+2,9,T_GOLD<<8|255u,12);
     else shelf_box_rgba(d,x,y,w,h,8,T_CREAM<<8|0x30u,4);
 }
+/* A glass disc of radius r at cx, cy: what a round picture floats on, as a chip's background */
+static void st_disc(struct display_list *d,int cx,int cy,int r)
+{
+    /* a circle as shelf_oval draws it (four cubic quarters), in rgba: the glass, then its faint edge */
+    int x=4*cx,y=4*((int)d->height-cy),R=4*r,u=(R*552+500)/1000;
+    const unsigned char ops[]={2,12,12,12,12,0};
+    short xy[]={(short)(x+R),(short)y,(short)(x+R),(short)(y+u),(short)(x+u),(short)(y+R),(short)x,(short)(y+R),
+                (short)(x-u),(short)(y+R),(short)(x-R),(short)(y+u),(short)(x-R),(short)y,(short)(x-R),(short)(y-u),
+                (short)(x-u),(short)(y-R),(short)x,(short)(y-R),(short)(x+u),(short)(y-R),(short)(x+R),(short)(y-u),
+                (short)(x+R),(short)y};
+    display_path(d,ops,xy,6,13,T_BG<<8|ST_GLASS,0);
+    display_path(d,ops,xy,6,13,T_CREAM<<8|0x30u,4);
+}
 /* One control as a chip w x h at x, y: its name and value on top (16 and 18 px), its slider (a pair: two) below */
 static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
                         const struct recipe *st,const struct studio_style *s,int on)
@@ -1121,12 +1134,15 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     /* middle right: the tool's picture, large (owner, 2026-12-07: "this is all about the editing", as the OM-3's
        Caduceus wheel) */
     const int PW=232,PH=232,PX=704-PW,PY=72;
-    if(t==WT_COLOUR){st_chip(d,PX,PY,PW,PH,0);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,100);}
+    /* the round pictures need no box (owner, 2026-12-07): a faint glass disc behind them only */
+    if(t==WT_COLOUR){st_disc(d,PX+PW/2,PY+PH/2,112);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,100);}
     else if(t==WT_SPLIT){
         int b=f>=WP_TINT&&f<WP_BALANCE?(f-WP_TINT)/2:1;
         static const char *const bands[3]={"SHADOWS","MIDTONES","HIGHLIGHTS"};
-        st_chip(d,PX,PY,PW,PH,0);st_grade_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2-8,92);
-        display_type(d,PX+PW/2,PY+PH-8,14,PW,1,rgba(T_MUTED),bands[b]);
+        int lw=display_advance(14,bands[b])+24;
+        st_disc(d,PX+PW/2,PY+PH/2-14,100);st_grade_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2-14,92);
+        st_chip(d,PX+(PW-lw)/2,PY+PH-12,lw,26,0);
+        display_type(d,PX+PW/2,PY+PH+6,14,lw,1,rgba(T_CREAM),bands[b]);
     }else if(t==WT_WB){st_chip(d,PX,PY,PW,PH,0);st_wb_grid(d,&v,&st,PX+(PW-210)/2,PY+(PH-210)/2,14);}
     else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
@@ -1146,12 +1162,13 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         for(int i=first;i<n&&i<first+k;i++)
             st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
     }
-    {   /* the keys; Right hides everything (the dials still adjust), any other key shows it again */
-        const struct st_hint h[]={{"OK","Panel"},{K_UD,t==WT_COLOUR?"Colour":"Control"},{"DIAL","Adjust"},
-                                  {K_RIGHT,"Hide"}};
-        int m=c[sel].kind==CK_POINTS?3:4;
-        st_chip(d,16,434,st_hints_w(h,m)+24,34,0);
-        st_hints(d,h,m);
+    {   /* the keys (cadcolor.c workspace_key): OK hides everything, Left / Right the control, Up / Down the colour,
+           MENU the full panel */
+        const struct st_hint hc[]={{"OK","Hide"},{K_LR,"H S L"},{K_UD,"Colour"},{"MENU","Panel"}};
+        const struct st_hint ho[]={{"OK","Hide"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Panel"}};
+        const struct st_hint *h=t==WT_COLOUR?hc:ho;
+        st_chip(d,16,434,st_hints_w(h,4)+24,34,0);
+        st_hints(d,h,4);
     }
 }
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],

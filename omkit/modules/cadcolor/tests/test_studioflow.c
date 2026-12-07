@@ -186,6 +186,9 @@ static void capture(const char *name,const void *data,size_t length){
     char path[512];snprintf(path,sizeof(path),"%s/%s",dir,name);
     FILE *f=fopen(path,"wb");CHECK(f);if(f){CHECK(fwrite(data,1,length,f)==length);fclose(f);}
 }
+static void to_panel(void){                 /* see-through to the full panel (MENU), where the checks start */
+    if(style.see_through){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
+}
 static void snapshot(const char *name){
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
@@ -326,11 +329,11 @@ static void mono_flow(void){
     mono_applied[1]=0;
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
     /* Edit it as a new copy */
-    press(OMK_KEY_RIGHT,0);CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
     /* Base: Mix with the next entry at 50 %, then its share 0 - the draft back to Start from's */
     {
         struct mono_look base=mono.draft,mixed;
-        press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);
+        press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);
         mono_mix(mono_at(&mono_lib,mono.base),mono_at(&mono_lib,1),50,&mixed);
         CHECK(mono.mixb==1 && mono.share==50 && !memcmp(mono.draft.v,mixed.v,MC_COUNT));
         snapshot("mono-mix");
@@ -350,9 +353,9 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono.draft.v[MC_TONING]==0);
     press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
-    press(OMK_KEY_RIGHT,0);CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
     press(OMK_KEY_LEFT,0);CHECK(!mono.focus && mono.tool==MT_TONE);
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
     struct mono_look detail=mono.draft;
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);
@@ -388,7 +391,7 @@ static void mono_flow(void){
     CHECK(cell_store[1008]==4 && cell_store[1004]==1 && cell_store[1000]==3);   /* Green, Sepia, grain High */
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==MONO_PRESETS+1 && mono.cursor==MONO_PRESETS);
     /* Replace a saved copy and apply it in the same OK; keep the name, favourite and position. */
-    press(OMK_KEY_RIGHT,0);CHECK(mono.editing==MONO_PRESETS);
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.editing==MONO_PRESETS);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
     press(OMK_KEY_OK,0);CHECK(!visit && cell_store[1008]==5 && queued);
     flush_job();press(OMK_KEY_OK_UP,0);press(OMK_KEY_INFO,0);
@@ -407,7 +410,7 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(!mono_applied[1] && mono_own[1]);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* A failed automatic save leaves the profile applied and returns to the same draft on re-entry. */
-    press(OMK_KEY_INFO,0);press(OMK_KEY_RIGHT,0);press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_INFO,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.sheet==SH_LEAVE);short_write=1;
     press(OMK_KEY_OK,0);CHECK(!visit && queued);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
@@ -441,7 +444,7 @@ static void ws_to(int tool,int control){  /* from the tool list: to a tool's con
     /* into a tool is see-through from the start (Base and monochrome: the panel); OK: the panel, where the checks
        below start */
     CHECK(style.see_through==(!mono_visit&&tool!=WT_BASE));
-    if(style.see_through){press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.see_through && style.ws_focus);}
+    if(style.see_through){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.see_through && style.ws_focus);}
 }
 static void actions_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && library.count==6 && archive_writable);
@@ -456,13 +459,13 @@ static void actions_flow(void){
     CHECK(style.sheet_n==5 && style.sheet_rows[0]==SR_UNFAV && style.sheet_rows[1]==SR_DUP && style.sheet_rows[3]==SR_DELETE);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Leaving a changed draft: Discard writes nothing */
-    press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==target && !strcmp(style.ws_what,"Your recipe"));
     CHECK(!strcmp(style.ws_ok,"Apply"));
     ws_to(WT_COLOUR,0);press(OMK_KEY_DIAL_FRONT,2);CHECK(wsd.dirty && !strcmp(style.ws_ok,"Save and apply"));
     press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(style.sheet==SH_LEAVE);
     sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_LIBRARY && library.generation==generation_now && view.cursor==target && !queued);
-    press(OMK_KEY_RIGHT,0);CHECK(!wsd.dirty);
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(!wsd.dirty);
     ws_to(WT_COLOUR,0);
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]+2>7?5:v.v[EV_HUE]+2;
@@ -477,12 +480,15 @@ static void actions_flow(void){
     {prof_t was=preview;press(OMK_KEY_DIAL_FRONT,-1);CHECK(memcmp(&was,&preview,sizeof(was)));   /* the preview follows */
      press(OMK_KEY_DIAL_FRONT,1);CHECK(!memcmp(&was,&preview,sizeof(was)));}
     /* Hide UI: Right takes it all off, the dials still adjust (the preview follows), any other key only shows it */
-    {press(OMK_KEY_RIGHT,0);CHECK(style.ui_hidden && style.see_through);snapshot("st-hidden");
+    {press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.ui_hidden && style.see_through);snapshot("st-hidden");
      struct recipe h0,h1;prof_t was=preview;ws_value(&wsd,&h0);press(OMK_KEY_DIAL_FRONT,-1);ws_value(&wsd,&h1);
      CHECK(style.ui_hidden && memcmp(&h0,&h1,sizeof(h0)) && memcmp(&was,&preview,sizeof(was)));
      press(OMK_KEY_DIAL_FRONT,1);int sec=style.ws_sector;press(OMK_KEY_DOWN,0);
      CHECK(!style.ui_hidden && style.see_through && style.ws_sector==sec);}
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
+    /* Left / Right: the control (Colour: Hue, Saturation, Lightness); Left on the first: back to the tools */
+    {int k=style.ws_ctl[WT_COLOUR];press(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==(k<2?k+1:2) && style.see_through);
+     press(OMK_KEY_LEFT,0);CHECK(style.ws_ctl[WT_COLOUR]==(k<2?k:1));while(style.ws_ctl[WT_COLOUR]!=k)press(OMK_KEY_LEFT,0);}
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
     press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
@@ -491,7 +497,7 @@ static void actions_flow(void){
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
             ws_to(bars[i].tool,bars[i].ctl);
             press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);snapshot(bars[i].name);
-            press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
         }
         while(style.ws_tool!=WT_COLOUR)press(OMK_KEY_UP,0);
     }
@@ -504,11 +510,11 @@ static void actions_flow(void){
     disk_matches();
     /* Unchanged: plain Apply, nothing saved */
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY && view.cursor==target);
-    press(OMK_KEY_RIGHT,0);CHECK(!strcmp(style.ws_ok,"Apply"));
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(!strcmp(style.ws_ok,"Apply"));
     press(OMK_KEY_OK,0);CHECK(writes==w+2 && !visit && !queued && library.generation==generation_now+1);
     press(OMK_KEY_OK_UP,0);step(NULL);
     /* A half-press keeps a changed draft; the next visit opens on it, the tool as it was */
-    CHECK(press(OMK_KEY_INFO,0));press(OMK_KEY_RIGHT,0);ws_to(WT_TONE,0);press(OMK_KEY_DIAL_FRONT,1);
+    CHECK(press(OMK_KEY_INFO,0));press(OMK_KEY_RIGHT,0);to_panel();ws_to(WT_TONE,0);press(OMK_KEY_DIAL_FRONT,1);
     CHECK(wsd.dirty);ws_value(&wsd,&v);
     shelf_over(visit,0,0);CHECK(!visit);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && style.ws_tool==WT_TONE && !style.message);
@@ -533,7 +539,7 @@ static void actions_flow(void){
     snapshot("ws-fx");
     while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<7)press(OMK_KEY_DOWN,0);
     snapshot("ws-fx-mono");
-    press(OMK_KEY_OK,0);snapshot("see-through-fx");press(OMK_KEY_OK,0);
+    press(OMK_KEY_OK,0);snapshot("see-through-fx");press(OMK_KEY_MENU,0);
     press(OMK_KEY_LEFT,0);snapshot("ws-fx-nav");
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
     ws_value(&wsd,&v);
@@ -556,7 +562,7 @@ static void actions_flow(void){
     /* Start from Colour 1 now: Colour Profile 1's camera cells and CADCOLOR's settings in force for it */
     for(int j=0;j<12;j++)cell_store[928+j]=(s16)(j%11-5);
     cell_store[908]=1;cell_store[904]=-1;cell_store[976]=2;cell_store[977]=-3;cell_store[978]=4;
-    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_BASE,0);
+    browse(0);press(OMK_KEY_RIGHT,0);to_panel();ws_to(WT_BASE,0);
     press(OMK_KEY_DIAL_FRONT,-2);CHECK(wsd.base_src==WS_CAPTURE && !strcmp(style.ws_base,"Colour 1 now"));
     ws_value(&wsd,&v);
     CHECK(v.look.sat[0]==-5 && v.look.sat[11]==-5 && v.look.sat[5]==0 && v.look.contrast==1);
@@ -575,7 +581,7 @@ static void actions_flow(void){
     /* Blend with: A built-in look 0, B the new neutral copy, at 0 %, 100 % and 30 % */
     struct recipe a,b,want;
     resolve(0,&a);resolve(fresh,&b);
-    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_BASE,1);
+    browse(0);press(OMK_KEY_RIGHT,0);to_panel();ws_to(WT_BASE,1);
     press(OMK_KEY_DIAL_FRONT,fresh+1);CHECK(wsd.blend==fresh && wsd.share==50 && !strcmp(style.ws_blend,"New 01"));
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,-6);CHECK(wsd.share==0);
     ws_value(&wsd,&v);CHECK(!memcmp(v.v,a.v,EV_COUNT) && !memcmp(v.look.sat,a.look.sat,12) && v.look.contrast==a.look.contrast);
@@ -597,7 +603,7 @@ static void actions_flow(void){
     disk_matches();
     /* The library is full: Save new and apply applies and keeps the draft, Applied, not saved */
     CHECK(library.count==STUDIO_COPIES);
-    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
+    browse(0);press(OMK_KEY_RIGHT,0);to_panel();ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
     w=writes;press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && !queued && !stepped[0]);
     press(OMK_KEY_OK_UP,0);step(NULL);CHECK(own[0].on && !held[0].index);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_WORKSPACE && wsd.dirty && !strcmp(style.message,"Applied, not saved"));
@@ -616,7 +622,7 @@ static void actions_flow(void){
     CHECK(restarted.blends[mixed-imported].on && restarted.blends[mixed-imported].share==30);
     /* The mix reopens as its blend, though New 01 is gone: B by its values and name, 30 %, the same recipe */
     w=writes;
-    browse(mixed);press(OMK_KEY_RIGHT,0);
+    browse(mixed);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.page==ST_WORKSPACE && wsd.src==mixed && wsd.blend==WS_KEPT && wsd.base_src==WS_KEPT && wsd.share==30);
     CHECK(!strcmp(style.ws_blend,"New 01") && !strcmp(style.ws_base,shelf_names[0]) && !wsd.dirty);
     ws_value(&wsd,&v);CHECK(!memcmp(v.v,want.v,EV_COUNT));
@@ -700,7 +706,7 @@ static void list_flow(void){
     CHECK(style.page==ST_WORKSPACE && wsd.src==-1 && writes==w && style.lib_item>=0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Right edits: a saved copy in place */
-    browse(nlooks-1);press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==nlooks-1);
+    browse(nlooks-1);press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==nlooks-1);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* The camera's Picture Mode screen: OK gives the camera's own screen, nothing written or chosen */
     int s0=selects;
@@ -721,7 +727,7 @@ static void camera_flow(void){
     r=lib_find(&lib,LR_MODE(8));                                   /* Underwater */
     stock_refused=28;press(OMK_KEY_DIAL_FRONT,r-lib_find(&lib,style.lib_item));
     CHECK(style.lib_item==LR_MODE(8) && !stock_on[8]);snapshot("library-camera-off");
-    press(OMK_KEY_RIGHT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_LEFT,0);CHECK(visit && style.page==ST_LIBRARY && !style.sheet);
+    press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_INFO,0);press(OMK_KEY_LEFT,0);CHECK(visit && style.page==ST_LIBRARY && !style.sheet);
     CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && style.message);press(OMK_KEY_OK_UP,0);
     stock_refused=0xff;
     press(OMK_KEY_DIAL_FRONT,2);CHECK(style.lib_item==LR_MODE(10) && stock_on[10]);    /* Pop Art I */
@@ -800,7 +806,7 @@ static void entry_flow(void){
      * to it and saved as new, in one OK */
     style.home[0]=2;
     CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
-    browse(0);press(OMK_KEY_RIGHT,0);ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
+    browse(0);press(OMK_KEY_RIGHT,0);to_panel();ws_to(WT_COLOUR,1);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_LEFT,0);
     struct recipe v;ws_value(&wsd,&v);
     int copies=(int)library.count;
     studio_apply_job=0;
@@ -915,8 +921,8 @@ static void cc_flow(void){
     {   /* See-through over Natural (owner, 2026-12-07: OK on Base did nothing): the picture, and the draft's tables on
            the mode in use; Left ends it and the tables follow the mode again */
         int pv=publications;
-        press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && no_dest);
-        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);
+        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && no_dest);
+        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);
         press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
         step(NULL);CHECK(publications>pv);
         press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0 && target(mode_now())==OMK_PROF_NONE);
@@ -941,7 +947,7 @@ static void cc_flow(void){
         cc_stored=0;
         CHECK(entry() && visit && no_dest && view.applied==cursor && view.cursor==cursor && style.lib_item==cursor);
         press(OMK_KEY_OK_UP,0);CHECK(style.held_item==cursor && style.applied_item<0);snapshot("home-in-use");
-        press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE);step(NULL);snapshot("ws-copy-of");
+        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE);step(NULL);snapshot("ws-copy-of");
         press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
         cc_stored=1;
     }
@@ -950,7 +956,7 @@ static void cc_flow(void){
     CHECK(entry() && visit && !no_dest && view.slot==CC_SLOT && view.applied==cursor);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(library_status(&style),shelf_names[cursor]) && style.applied_item==cursor);
     snapshot("cc-library");
-    press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE);
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE);
     ws_to(WT_COLOUR,0);
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]>=0?-3:3;
@@ -959,7 +965,7 @@ static void cc_flow(void){
     CHECK(style.see_through && preview_k==CC_SLOT && preview.hue[0]==hue);
     dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
     snapshot("cc-see-through");
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0);
     int s1=selects;wb=wb_writes;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==s1 && writes==w && !visit);
     CHECK(wb_writes==wb+(v.look.wb_on?1:0));
@@ -1063,13 +1069,13 @@ int main(void){
     snapshot("sheet-more");press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);
     /* The workspace on a built-in look: every tool opens and returns; nothing reaches the profile */
-    press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
     static const char *const shots[WT_COUNT]={"ws-base","ws-colour","ws-split","ws-wb","ws-tone","ws-mix","ws-detail"};
     for(int t=0;t<WT_COUNT;t++){
         CHECK(style.ws_tool==t && !style.ws_focus);snapshot(shots[t]);
         static const char *const adjust[WT_COUNT]={"ws-base-adjust","ws-colour-adjust","ws-split-adjust","ws-wb-adjust",
                                                    "ws-tone-adjust","ws-mix-adjust","ws-detail-adjust"};
-        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus);snapshot(adjust[t]);
+        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);snapshot(adjust[t]);
         struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
         if(t==WT_COLOUR){                   /* rows are colours, the rear dial picks the tab */
             for(int i=0;i<12;i++){CHECK(style.ws_sector==i);press(OMK_KEY_DOWN,0);}
@@ -1082,7 +1088,7 @@ int main(void){
     }
     CHECK(style.ws_tool==WT_BASE && !wsd.dirty && !writes && !queued);
     /* The dial shortcut: Down to Colour, a dial enters it on its first control (the colour) */
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.ws_sector==0 && !wsd.dirty);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.see_through && style.ws_sector==0 && !wsd.dirty);to_panel();
     press(OMK_KEY_DOWN,0);CHECK(style.ws_sector==1);press(OMK_KEY_UP,0);CHECK(style.ws_sector==0);
     press(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_ctl[WT_COLOUR]==1);   /* Saturation */
     press(OMK_KEY_DIAL_REAR,-2);CHECK(style.ws_ctl[WT_COLOUR]==2);press(OMK_KEY_DIAL_REAR,2);CHECK(style.ws_ctl[WT_COLOUR]==1);
@@ -1091,17 +1097,17 @@ int main(void){
     CHECK(expected==(looks[0].sat[0]-3<-5?-5:looks[0].sat[0]-3) && wsd.dirty);
     snapshot("ws-colour-edit");
     /* Frames of split tone and tone moved from where they started (the dim markers), then everything put back */
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_SPLIT);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_SPLIT);press(OMK_KEY_RIGHT,0);to_panel();
     press(OMK_KEY_DIAL_FRONT,7);press(OMK_KEY_DIAL_REAR,3);snapshot("ws-split-graded");
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);snapshot("ws-split-graded-hi");
     press(OMK_KEY_LEFT,0);snapshot("ws-split-graded-nav");
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);to_panel();
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);snapshot("ws-tone-moved");
-    press(OMK_KEY_LEFT,0);snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);press(OMK_KEY_INFO,0);
+    press(OMK_KEY_LEFT,0);snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_INFO,0);
     /* The freeform curve: Right on Points edits them; INFO adds a point between, the dials move it, Left is done */
     {int row=style.ws_ctl[WT_TONE];struct recipe v;
      while(style.ws_ctl[WT_TONE]!=6)press(OMK_KEY_DOWN,0);
-     CHECK(style.ws_point<0);press(OMK_KEY_RIGHT,0);CHECK(style.ws_point==0 && !wsd.curve_own);
+     CHECK(style.ws_point<0);press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_point==0 && !wsd.curve_own);
      press(OMK_KEY_INFO,0);CHECK(style.ws_point==1 && wsd.curve_own && wsd.curve.n==3 && wsd.curve.pt[2]==127);
      int out=wsd.curve.pt[3];press(OMK_KEY_DIAL_REAR,5);CHECK(wsd.curve.pt[3]==out+20 && wsd.dirty);
      press(OMK_KEY_DIAL_FRONT,-2);CHECK(wsd.curve.pt[2]==119);
@@ -1112,15 +1118,15 @@ int main(void){
      snapshot("ws-tone-points-row");
      press(OMK_KEY_INFO,0);CHECK(!wsd.curve_own);ws_value(&wsd,&v);CHECK(!v.curve.n);
      while(style.ws_ctl[WT_TONE]!=row)press(OMK_KEY_UP,0);}
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_SPLIT && style.ws_ctl[WT_SPLIT]==2);press(OMK_KEY_INFO,0);
     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
     for(int p=WP_TINT;p<WP_COUNT;p++)CHECK(!wsd.adj[p]);
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     /* White balance: Mode, Kelvin (only in Kelvin mode), Fine tune: there the front dial is amber - blue, the rear green -
        magenta, INFO resets both */
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);to_panel();
     {struct recipe w0,w1;ws_value(&wsd,&w0);
      CHECK(w0.x[RX_WB]==RXW_CAMERA && style.ws_ctl[WT_WB]==0);
      press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);CHECK(!wsd.adj[WP_KELVIN]);  /* Kelvin: not in Kelvin mode */
@@ -1136,11 +1142,11 @@ int main(void){
      press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-1);ws_value(&wsd,&w1);
      CHECK(w1.x[RX_KELVIN]==-2 && rx_kelvin(w1.x[RX_KELVIN])==5000);
      snapshot("ws-wb-kelvin");
-     press(OMK_KEY_LEFT,0);snapshot("ws-wb-kelvin-nav");press(OMK_KEY_RIGHT,0);
-     CHECK(style.ws_ctl[WT_WB]==1);press(OMK_KEY_OK,0);snapshot("see-through-wb");press(OMK_KEY_OK,0);
+     press(OMK_KEY_LEFT,0);snapshot("ws-wb-kelvin-nav");press(OMK_KEY_RIGHT,0);to_panel();
+     CHECK(style.ws_ctl[WT_WB]==1);press(OMK_KEY_OK,0);snapshot("see-through-wb");press(OMK_KEY_MENU,0);
      press(OMK_KEY_INFO,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
      CHECK(!wsd.adj[WP_WBMODE] && !wsd.adj[WP_KELVIN]);}
-    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
+    press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);
     /* Leaving a changed draft asks; MENU and Left on the question keep editing */
