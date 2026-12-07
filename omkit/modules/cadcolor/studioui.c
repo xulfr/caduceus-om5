@@ -166,7 +166,7 @@ static void st_hints(struct display_list *d,const struct st_hint *h,int n)
         x+=w+9;
         int aw=display_advance(16,h[i].action);
         label(d,x,457,16,200,i?T_MUTED:T_GOLD,h[i].action);
-        x+=(aw>200?200:aw)+24;
+        x+=(aw>200?200:aw)+(n>4?14:24);   /* five keys (Live View): closer, to stay inside 720 */
     }
 }
 /* The header: CADUCEUS, the page on the right, the divider */
@@ -998,18 +998,63 @@ static void st_chip(struct display_list *d,int x,int y,int w,int h,int on)
     if(on)shelf_box_rgba(d,x-1,y-1,w+2,h+2,9,T_GOLD<<8|255u,12);
     else shelf_box_rgba(d,x,y,w,h,8,T_CREAM<<8|0x30u,4);
 }
-/* A glass disc of radius r at cx, cy: what a round picture floats on, as a chip's background */
-static void st_disc(struct display_list *d,int cx,int cy,int r)
+/* A circle of radius r at cx, cy as shelf_oval draws it (four cubic quarters), in rgba: stroke 0 fills */
+static void st_circle(struct display_list *d,int cx,int cy,int r,unsigned rgba_,unsigned stroke)
 {
-    /* a circle as shelf_oval draws it (four cubic quarters), in rgba: the glass, then its faint edge */
     int x=4*cx,y=4*((int)d->height-cy),R=4*r,u=(R*552+500)/1000;
     const unsigned char ops[]={2,12,12,12,12,0};
     short xy[]={(short)(x+R),(short)y,(short)(x+R),(short)(y+u),(short)(x+u),(short)(y+R),(short)x,(short)(y+R),
                 (short)(x-u),(short)(y+R),(short)(x-R),(short)(y+u),(short)(x-R),(short)y,(short)(x-R),(short)(y-u),
                 (short)(x-u),(short)(y-R),(short)x,(short)(y-R),(short)(x+u),(short)(y-R),(short)(x+R),(short)(y-u),
                 (short)(x+R),(short)y};
-    display_path(d,ops,xy,6,13,T_BG<<8|ST_GLASS,0);
-    display_path(d,ops,xy,6,13,T_CREAM<<8|0x30u,4);
+    display_path(d,ops,xy,6,13,rgba_,stroke);
+}
+/* A glass disc of radius r at cx, cy: what a round picture floats on, as a chip's background */
+static void st_disc(struct display_list *d,int cx,int cy,int r)
+{
+    st_circle(d,cx,cy,r,T_BG<<8|ST_GLASS,0);
+    st_circle(d,cx,cy,r,T_CREAM<<8|0x30u,4);
+}
+/* Detail's picture (Live View shows none of these until Save): a small scene, a low sun over a hill, drawn with the
+ * recipe's effects as a sketch, not a rendering: glow a soft halo, halation a red rim about the sun and the ridge,
+ * sharpness and clarity the ridge's edge, vignette the corners (- darker), grain specks (coloured with its colour). The
+ * one adjusted (f) is drawn a little stronger so it reads */
+static void st_detail_pic(struct display_list *d,const struct recipe *v,int f,int x,int y,int w,int h)
+{
+    int hal=v->x[RX_HALATION],glow=v->x[RX_GLOW],grain=v->x[RX_GRAIN],gc=v->x[RX_GRAIN_COLOUR];
+    int shade=v->x[RX_SHADING],edge=v->v[EV_SHARP]+v->x[RX_CLARITY];
+    int sx=x+w*64/100,sy=y+h*40/100,gy=y+h*62/100;
+    (void)f;
+    shelf_box(d,x,y,w,gy-y,6,0x6f8fb0u);                  /* sky, then the light at its foot */
+    shelf_box(d,x,y+(gy-y)/2,w,(gy-y)/2,0,0x9fb2c4u);
+    for(int i=3;i>0;i--)if(glow)st_circle(d,sx,sy,18+10*i+4*v->x[RX_GLOW+1],0xfff4dcu<<8|(unsigned)(14*glow),0);
+    if(hal)st_circle(d,sx,sy,22,0xff4a2au<<8|(unsigned)(30*hal),10+4*hal);
+    st_circle(d,sx,sy,17,0xfff8ecu<<8|255u,0);
+    {   /* the hill: a ridge across, its edge lit as sharpness and clarity add */
+        int x4=4*x,w4=4*w,H=(int)d->height;
+        const unsigned char ops[]={2,4,4,4,4,4,0};
+        short xy[]={(short)x4,(short)(4*(H-gy)),(short)(x4+w4*30/100),(short)(4*(H-gy+26)),
+                    (short)(x4+w4*55/100),(short)(4*(H-gy+8)),(short)(x4+w4),(short)(4*(H-gy+30)),
+                    (short)(x4+w4),(short)(4*(H-y-h+6)),(short)x4,(short)(4*(H-y-h+6))};
+        display_path(d,ops,xy,7,6,0x2c3a2eu<<8|255u,0);
+        shelf_box(d,x,y+h-6,w,6,0,0x2c3a2eu);
+        if(hal)display_path(d,ops,xy,4,4,0xff4a2au<<8|(unsigned)(28*hal),6+2*hal);
+        if(edge>0)display_path(d,ops,xy,4,4,0xffffffu<<8|(unsigned)(36*edge>200?200:36*edge),4);
+    }
+    if(grain){                              /* specks: a fixed scatter, denser with strength */
+        unsigned r=12345u;
+        static const unsigned tints[4]={0xffffffu,0xff9a7au,0x8ad0ffu,0xa8ff9au};
+        for(int i=0;i<60*grain;i++){
+            r=r*1103515245u+12345u;int px=x+(int)((r>>8)%(unsigned)(w-4));
+            r=r*1103515245u+12345u;int py=y+(int)((r>>8)%(unsigned)(h-4));
+            unsigned c=gc&&(i%(4-gc))==0?tints[1+(int)((r>>20)%3)]:(i&1?0xffffffu:0x000000u);
+            shelf_box_rgba(d,px,py,2,2,0,c<<8|0x90u,0);
+        }
+    }
+    if(shade){                              /* the corners: rings growing toward the edge */
+        unsigned c=shade<0?0x000000u:0xffffffu,a=(unsigned)(shade<0?-shade:shade)*(shade<0?14:8);
+        for(int i=0;i<4;i++)shelf_box_rgba(d,x+3*i,y+3*i,w-6*i,h-6*i,12,c<<8|a,64-12*i);
+    }
 }
 /* One control as a chip w x h at x, y: its name and value on top (16 and 18 px), its slider (a pair: two) below */
 static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
@@ -1102,9 +1147,9 @@ static int st_hints_w(const struct st_hint *h,int n)
     if(n>5)n=5;
     for(int i=0;i<n;i++){
         const char *k=h[i].key;int aw=display_advance(16,h[i].action);
-        w+=(k[0]>=1&&k[0]<=4&&!k[1]?(k[0]<=2?40:26):display_advance(12,k)+14)+9+(aw>200?200:aw)+24;
+        w+=(k[0]>=1&&k[0]<=4&&!k[1]?(k[0]<=2?40:26):display_advance(12,k)+14)+9+(aw>200?200:aw)+(n>4?14:24);
     }
-    return w-24;
+    return w-(n>4?14:24);
 }
 /* See-through (owner, 2026-12-07, after the OM-3's Color Creator: "truly transparent ... make each of the elements a
  * little bigger", readable): while a tool is adjusted the picture is the camera's own, under floating chips only - the
@@ -1166,6 +1211,9 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     }else if(t==WT_MIX){
         st_chip(d,PX,PY,PW,PH,0);ws_mix_pic(d,&v,PX+16,PY+16,PW-26,PH-56);
         display_type(d,PX+PW/2,PY+PH-14,14,PW,1,rgba(T_MUTED),"BEFORE ABOVE, AFTER BELOW");
+    }else if(t==WT_DETAIL){
+        st_chip(d,PX,PY,PW,PH,0);st_detail_pic(d,&v,f,PX+10,PY+10,PW-20,PH-44);
+        display_type(d,PX+PW/2,PY+PH-12,14,PW,1,rgba(T_MUTED),"SKETCH, NOT THE PHOTO");
     }
     /* along the bottom: the controls, three or four at a time about the adjusted one */
     {
@@ -1192,7 +1240,8 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
-        if(!s->ui_hidden)draw_see_through(&d,s);     /* hidden: nothing over the picture */
+        if(!s->ui_hidden)draw_see_through(&d,s);
+        else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */
         return display_finish(&d);
     }
     shelf_box(&d,0,0,720,480,0,T_BG);

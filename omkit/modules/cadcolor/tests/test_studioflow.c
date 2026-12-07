@@ -97,7 +97,11 @@ static const char *home_ini="cp";          /* [CADCOLOR] home: the flows up to e
 static const char *config_text(omk_mod *m,const char *key,const char *def){
     (void)m;return !strcmp(key,"home")?home_ini:def;
 }
-static void logger(omk_mod *m,int level,const char *fmt,...){(void)m;(void)level;(void)fmt;}
+static int draw_fail;
+static int frames_lost;                     /* frames Studio built and could not draw (a refused display list) */
+static void logger(omk_mod *m,int level,const char *fmt,...){
+    (void)m;(void)level;if(!draw_fail&&!strncmp(fmt,"shelf: frame not shown",22))frames_lost++;
+}
 static u32 profile(void){return current_profile;}
 static int cc_stored;                       /* the stored picture mode is the stock Color Creator (no profile active) */
 static u32 picture_mode(void){return current_profile!=OMK_PROF_NONE?current_profile:cc_stored?OMK_PROF_CC:OMK_PROF_NONE;}
@@ -106,7 +110,6 @@ static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
 }
 static u32 now(omk_mod *m){(void)m;return generation;}
 static int end_visit(omk_mod *m,u32 g){(void)m;CHECK(g==generation);return 0;}
-static int draw_fail;
 static int draw(omk_mod *m,u32 g,const void *data,u32 n){
     if(draw_fail)return -1;
     (void)m;CHECK(g==generation && !cani(data,n) && rd16((const u8 *)data+4)==720);
@@ -192,6 +195,7 @@ static void to_panel(void){                 /* see-through to the full panel (IN
     if(style.see_through){press(OMK_KEY_INFO,0);}
 }
 static void snapshot(const char *name){
+    CHECK(!frames_lost);frames_lost=0;
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 /* Library helpers for the card management checks */
