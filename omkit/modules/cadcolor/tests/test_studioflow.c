@@ -900,7 +900,9 @@ static void cc_flow(void){
     {   /* R2-3: opened from Natural again, Studio is on the recipe Color Creator holds, marked in use */
         cc_stored=0;
         CHECK(entry() && visit && no_dest && view.applied==cursor && view.cursor==cursor && style.lib_item==cursor);
-        press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
+        press(OMK_KEY_OK_UP,0);snapshot("home-in-use");
+        press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE);step(NULL);snapshot("ws-copy-of");
+        press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
         cc_stored=1;
     }
     /* Color Creator up: its library with the recipe it holds; a changed draft is previewed on it, then applied with no
