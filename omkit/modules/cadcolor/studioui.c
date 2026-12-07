@@ -870,11 +870,11 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{"INFO","See through"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"MENU","Tools"});
-    else if(off)HINTS2(d,{"INFO","See through"},{"MENU","Tools"});
+    else if(t==WT_COLOUR)HINTS2(d,{"INFO","Live View"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"MENU","Tools"});
+    else if(off)HINTS2(d,{"INFO","Live View"},{"MENU","Tools"});
     else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"OK","Add / remove"},{"MENU","Done"});
     else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{"HOLD OK","Reset"},{"MENU","Tools"});
-    else HINTS2(d,{"INFO","See through"},{"HOLD OK","Reset"},{"MENU","Tools"});
+    else HINTS2(d,{"INFO","Live View"},{"HOLD OK","Reset"},{"MENU","Tools"});
 }
 
 /* The open sheet over the page (spec 5.3) */

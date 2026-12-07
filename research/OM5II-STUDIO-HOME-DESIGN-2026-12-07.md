@@ -100,7 +100,7 @@ is about half a day's work and needs no core change.
 
 ## One key model (owner, 2026-12-07: consistency between screens)
 
-Studio is a ladder: camera, library, tools, a tool. A tool shows as see-through (the default, where Right lands) or as
+Studio is a ladder: camera, library, tools, a tool. A tool shows as Live View, see-through in the code (the default, where Right lands), or as
 the full panel; INFO switches between the two, as INFO cycles the camera's own live view display.
 
 | Key | Everywhere |
@@ -108,7 +108,7 @@ the full panel; INFO switches between the two, as INFO cycles the camera's own l
 | MENU | Back one step: a tool (either view) → tools → library → leaves Studio. Points mode: out of it. Sheets, Slots and the name page: close or back. |
 | Left | The same as MENU wherever nothing lies further left: tools, the panel, the first control in see-through, Points mode, sheets, Slots. On the name page it moves the letter. In the library it does nothing, so Studio is never left by accident. |
 | Right | In, or the next control: library → tools → see-through; the next control in see-through; Points mode on the curve row. |
-| INFO | Library and tools: More. In a tool: see-through ⇄ panel. |
+| INFO | Library and tools: More. In a tool: Live View ⇄ panel. |
 | OK | Library: Apply. Tools: Save. Sheets: choose. In a tool it acts on release: see-through hides everything (the dials still adjust; any key shows it again); Points mode adds or removes a point. |
 | Hold OK | In a tool (colour or mono): reset the control, as holding OK resets on the camera (the AF target). |
 | Up / Down, dials | The row or the colour; the dials adjust. |
