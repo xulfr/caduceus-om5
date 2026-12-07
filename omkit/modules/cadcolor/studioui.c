@@ -1020,63 +1020,6 @@ static void st_disc(struct display_list *d,int cx,int cy,int r)
     st_circle(d,cx,cy,r,T_BG<<8|ST_GLASS,0);
     st_circle(d,cx,cy,r,T_CREAM<<8|0x30u,4);
 }
-/* Detail's picture (Live View shows none of these until Save): a small scene, a low sun over a hill, drawn with the
- * recipe's effects as a sketch, not a rendering: glow a soft halo, halation a red rim about the sun and the ridge,
- * sharpness and clarity the ridge's edge, vignette the corners (- darker), grain specks (coloured with its colour). The
- * one adjusted (f) is drawn a little stronger so it reads */
-static void st_detail_pic(struct display_list *d,const struct recipe *v,int f,int x,int y,int w,int h)
-{
-    int hal=v->x[RX_HALATION],glow=v->x[RX_GLOW],grain=v->x[RX_GRAIN],gc=v->x[RX_GRAIN_COLOUR];
-    int shade=v->x[RX_SHADING],edge=v->v[EV_SHARP]+v->x[RX_CLARITY];
-    int sx=x+w*64/100,sy=y+h*40/100,gy=y+h*62/100;
-    shelf_box(d,x,y,w,gy-y,6,0x6f8fb0u);                  /* sky, then the light at its foot */
-    shelf_box(d,x,y+(gy-y)/2,w,(gy-y)/2,0,0x9fb2c4u);
-    for(int i=3;i>0;i--)if(glow)st_circle(d,sx,sy,18+10*i+4*v->x[RX_GLOW+1],0xfff4dcu<<8|(unsigned)(14*glow),0);
-    if(hal)st_circle(d,sx,sy,22,0xff4a2au<<8|(unsigned)(30*hal),10+4*hal);
-    st_circle(d,sx,sy,17,0xfff8ecu<<8|255u,0);
-    {   /* the hill: a ridge across, its edge lit as sharpness and clarity add */
-        int x4=4*x,w4=4*w,H=(int)d->height;
-        const unsigned char ops[]={2,4,4,4,4,4,0};
-        short xy[]={(short)x4,(short)(4*(H-gy)),(short)(x4+w4*30/100),(short)(4*(H-gy+26)),
-                    (short)(x4+w4*55/100),(short)(4*(H-gy+8)),(short)(x4+w4),(short)(4*(H-gy+30)),
-                    (short)(x4+w4),(short)(4*(H-y-h+6)),(short)x4,(short)(4*(H-y-h+6))};
-        display_path(d,ops,xy,7,6,0x2c3a2eu<<8|255u,0);
-        shelf_box(d,x,y+h-6,w,6,0,0x2c3a2eu);
-        if(hal)display_path(d,ops,xy,4,4,0xff4a2au<<8|(unsigned)(28*hal),6+2*hal);
-        if(edge>0)display_path(d,ops,xy,4,4,0xffffffu<<8|(unsigned)(36*edge>200?200:36*edge),4);
-    }
-    if(grain){                              /* specks: a fixed scatter, denser with strength */
-        unsigned r=12345u;
-        static const unsigned tints[4]={0xffffffu,0xff9a7au,0x8ad0ffu,0xa8ff9au};
-        for(int i=0;i<60*grain;i++){
-            r=r*1103515245u+12345u;int px=x+(int)((r>>8)%(unsigned)(w-4));
-            r=r*1103515245u+12345u;int py=y+(int)((r>>8)%(unsigned)(h-4));
-            unsigned c=gc&&(i%(4-gc))==0?tints[1+(int)((r>>20)%3)]:(i&1?0xffffffu:0x000000u);
-            shelf_box_rgba(d,px,py,2,2,0,c<<8|0x90u,0);
-        }
-    }
-    if(shade){                              /* the corners: rings growing toward the edge */
-        unsigned c=shade<0?0x000000u:0xffffffu,a=(unsigned)(shade<0?-shade:shade)*(shade<0?14:8);
-        for(int i=0;i<4;i++)shelf_box_rgba(d,x+3*i,y+3*i,w-6*i,h-6*i,12,c<<8|a,64-12*i);
-    }
-    if(v->x[RX_GND]){                       /* the graduated ND: the dark side in strips (the band level), its line at
-                                               the tilt in gold while one of its controls is adjusted */
-        static const int band[3]={20,10,5};
-        int g=v->x[RX_GND],stops=g<0?-g:g,line=50+5*v->x[RX_GND_LINE],bw=band[v->x[RX_GND_EDGE]%3],rows=16;
-        for(int i=0;i<rows;i++){
-            int c=100*(2*i+1)/(2*rows),u=(g>0?line-c:c-line)*1000/bw+500,t=u<0?0:u>1000?1000:u;   /* 0..1000 across */
-            int sm=t*t/1000*(3000-2*t)/1000,a=sm*(stops*50)/1000;                             /* to 150 at 3 stops */
-            if(a>0)shelf_box_rgba(d,x,y+h*i/rows,w,h*(i+1)/rows-h*i/rows,0,0x000000u<<8|(unsigned)a,0);
-        }
-        if(f>=WP_GND&&f<=WP_GND_TILT){
-            int ly=y+h*line/100,deg=10*v->x[RX_GND_TILT],cs=isin(90-(deg<0?-deg:deg)),dy;
-            dy=cs<100?(deg<0?-h:h):(w/2)*isin(deg)/cs;            /* steep: held to the picture's height */
-            if(dy>h)dy=h;
-            if(dy<-h)dy=-h;
-            st_line(d,x,ly-dy,x+w,ly+dy,6,T_GOLD);
-        }
-    }
-}
 /* One control as a chip w x h at x, y: its name and value on top (16 and 18 px), its slider (a pair: two) below */
 static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
                         const struct recipe *st,const struct studio_style *s,int on)
@@ -1116,6 +1059,29 @@ static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const str
         st_slider(d,ix,y+h-44,iw,10,v,c->front,ws_get(st,c->front),on);
         st_slider(d,ix,y+h-22,iw,10,v,c->rear,ws_get(st,c->rear),on);
     }else st_slider(d,ix,y+h-34,iw,16,v,c->front,ws_get(st,c->front),on);
+}
+/* One control as a row of the Detail list (owner, 2026-12-08: rows over Live View, as Colour's bars): the name and
+ * value on a line, the slider (two thin ones for a pair) under them; the adjusted row in a gold-edged chip */
+static void st_ctl_row(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
+                       const struct recipe *st,int on)
+{
+    static char a[16],b[16],line[24];
+    int off=!ws_ctl_on(c,v),ix=x+12,iw=w-24,n=0,pair=c->rear>=0;
+    if(on)st_chip(d,x,y,w,h,1);
+    line[0]=0;
+    if(off)ln_put(line,24,&n,"Off");
+    else if(c->front>=0){
+        ln_put(line,24,&n,ws_text(v,c->front,a));
+        if(pair){const char *r=ws_text(v,c->rear,b);if(!(r[0]=='-'&&!r[1])){ln_put(line,24,&n," ");ln_put(line,24,&n,r);}}
+    }
+    {   int vw=display_advance(15,line);if(vw>iw/2)vw=iw/2;
+        label_right(d,x+w-12,y+18,15,vw,off?T_DIM:on?T_GOLD:T_CREAM,line);
+        label(d,ix,y+18,15,iw-vw-8,off?T_DIM:on?T_CREAM:T_MUTED,c->label);
+    }
+    if(off||c->front<0)return;
+    if(pair){st_slider(d,ix,y+h-14,iw,5,v,c->front,ws_get(st,c->front),on);
+             st_slider(d,ix,y+h-6,iw,5,v,c->rear,ws_get(st,c->rear),on);}
+    else st_slider(d,ix,y+h-10,iw,7,v,c->front,ws_get(st,c->front),on);
 }
 /* The Colour tool's picture: the twelve colours as a wheel (Yellow at the top, clockwise, as the OM-3's Color
  * Creator), each the colour the recipe makes it, a dark dot on those it changes; the one adjusted pulled out, ringed
@@ -1216,8 +1182,13 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
        Caduceus wheel) */
     const int PW=232,PH=232,PX=704-PW,PY=72;
     /* the round pictures need no box (owner, 2026-12-07): a faint glass disc behind them only */
-    int bars=t==WT_COLOUR&&s->ws_bars;
-    if(bars){   /* R4-11: the bars by H, S, L in a narrow glass column at the left, the picture clear on the right; one
+    int bars=(t==WT_COLOUR&&s->ws_bars)||t==WT_DETAIL;
+    if(t==WT_DETAIL){   /* every control as a row in a narrow glass column at the left, Live View clear on the right */
+        int rh=n>9?34:38,top=66;
+        st_chip(d,16,top,344,n*rh+12,0);
+        for(int i=0;i<n;i++)st_ctl_row(d,22,top+6+i*rh,332,rh,&c[i],&v,&st,i==sel);
+    }
+    else if(bars){   /* R4-11: the bars by H, S, L in a narrow glass column at the left, the picture clear on the right; one
                    property at a time (the rear dial), so the twelve colours fit with no scrolling */
         st_chip(d,16,66,344,364,0);
         draw_hsl(d,&v,&st,sector,sel<3?sel:0,32,62,312);
@@ -1258,9 +1229,6 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         label(d,bx,PY+136,14,bw,T_MUTED,"BLEND WITH");
         label(d,bx,PY+160,18,bw,b?T_GOLD:T_DIM,b&&s->ws_blend?s->ws_blend:"None");
         swatches(d,bx,PY+182,bw,36,&v,0);
-    }else if(t==WT_DETAIL){
-        st_chip(d,PX,PY,PW,PH,0);st_detail_pic(d,&v,f,PX+10,PY+10,PW-20,PH-44);
-        display_type(d,PX+PW/2,PY+PH-12,14,PW,1,rgba(T_MUTED),"SHOWS ON PICTURES ONLY");
     }
     /* along the bottom: the controls, three or four at a time about the adjusted one (not with the bars: they are
        the controls) */
