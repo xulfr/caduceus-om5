@@ -106,6 +106,12 @@ void ws_value(const struct ws_draft *d, struct recipe *out)
         out->look.light[i] = out->v[EV_LIGHT + i];
     }
     out->look.sharpness = (signed char)(out->v[EV_SHARP] < -2 ? -2 : out->v[EV_SHARP]);
+    if (d->curve_own) {
+        out->curve = d->curve;
+        if (rc_check(&out->curve) || rc_identity(&out->curve))
+            for (u32 j = 0; j < sizeof(out->curve); j++)
+                ((u8 *)&out->curve)[j] = 0;
+    }
     if (d->adj[WP_AB] || d->adj[WP_GM] || out->look.wb_ab || out->look.wb_gm)
         out->look.wb_on = 1;
 }
@@ -166,7 +172,108 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
                 ws_set(d, p, ws_get(src, p));
                 n++;
             }
+    if (t == WT_TONE && (now.curve.n != src->curve.n || memcmp_u8(now.curve.pt, src->curve.pt, 2 * src->curve.n))) {
+        d->curve = src->curve;              /* the curve too: one setting */
+        d->curve_own = 1;
+        d->dirty = 1;
+        n++;
+    }
     return n;
+}
+
+void ws_points(const struct ws_draft *d, struct rx_curve *out)
+{
+    struct recipe v;
+
+    if (d->curve_own && !rc_check(&d->curve) && d->curve.n) {
+        *out = d->curve;
+        return;
+    }
+    ws_value(d, &v);
+    *out = v.curve;
+    if (!out->n) {
+        for (u32 j = 0; j < sizeof(*out); j++)
+            ((u8 *)out)[j] = 0;
+        out->n = 2;
+        out->pt[2] = out->pt[3] = 255;
+    }
+}
+
+static void ws_points_put(struct ws_draft *d, const struct rx_curve *c)
+{
+    d->curve = *c;
+    d->curve_own = 1;
+    d->dirty = 1;
+}
+
+int ws_point_move(struct ws_draft *d, int i, int din, int dout)
+{
+    struct rx_curve c;
+    int n, lo, hi, x, y;
+
+    ws_points(d, &c);
+    n = c.n;
+    if (i < 0 || i >= n)
+        return i < 0 ? 0 : n - 1;
+    lo = i ? c.pt[2 * i - 2] + 1 : 0;
+    hi = i + 1 < n ? c.pt[2 * i + 2] - 1 : 255;
+    x = c.pt[2 * i] + din;
+    y = c.pt[2 * i + 1] + dout;
+    if (i && i + 1 < n && (x < lo || x > hi)) {     /* an inner point pushed onto a neighbour: removed */
+        for (int k = i; k + 1 < n; k++) {
+            c.pt[2 * k] = c.pt[2 * k + 2];
+            c.pt[2 * k + 1] = c.pt[2 * k + 3];
+        }
+        c.n--;
+        c.pt[2 * c.n] = c.pt[2 * c.n + 1] = 0;
+        ws_points_put(d, &c);
+        return x < lo ? i - 1 : i;
+    }
+    c.pt[2 * i] = (u8)(x < lo ? lo : x > hi ? hi : x);
+    c.pt[2 * i + 1] = (u8)(y < 0 ? 0 : y > 255 ? 255 : y);
+    ws_points_put(d, &c);
+    return i;
+}
+
+int ws_point_info(struct ws_draft *d, int i)
+{
+    struct rx_curve c;
+    int n, a, x;
+
+    ws_points(d, &c);
+    n = c.n;
+    i = i < 0 ? 0 : i >= n ? n - 1 : i;
+    if (n >= RC_POINTS) {
+        if (!i || i == n - 1)
+            return i;
+        return ws_point_move(d, i, c.pt[2 * i - 2] - c.pt[2 * i] - 1, 0);   /* onto the one before: removed */
+    }
+    a = i + 1 < n ? i : i - 1;              /* the new point goes between a and a + 1 */
+    if (c.pt[2 * a + 2] - c.pt[2 * a] < 2)
+        return i;                           /* no room */
+    x = (c.pt[2 * a] + c.pt[2 * a + 2]) / 2;
+    for (int k = n; k > a + 1; k--) {
+        c.pt[2 * k] = c.pt[2 * k - 2];
+        c.pt[2 * k + 1] = c.pt[2 * k - 1];
+    }
+    c.pt[2 * a + 2] = (u8)x;
+    c.pt[2 * a + 3] = (u8)((rc_eval(&c, rc_lin(x)) * 255 + 511) / 1023);
+    c.n = (u8)(n + 1);
+    {   /* the height on the curve as it was: evaluate before the point counts */
+        struct rx_curve before;
+        ws_points(d, &before);
+        c.pt[2 * a + 3] = (u8)((rc_eval(&before, rc_lin(x)) * 255 + 511) / 1023);
+    }
+    ws_points_put(d, &c);
+    return a + 1;
+}
+
+void ws_reset_points(struct ws_draft *d)
+{
+    if (!d->curve_own)
+        return;
+    d->curve_own = 0;
+    d->dirty = 1;
 }
 
 const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Split tone", "White balance", "Tone curve",
@@ -218,6 +325,7 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Highlights", CK_NUM, WP_HIGHLIGHTS, -1, 0);
         ws_def(&out[n++], "White point", CK_NUM, WP_WHITES, -1, 0);
         ws_def(&out[n++], "Contrast", CK_NUM, WP_CONTRAST, -1, 0);
+        ws_def(&out[n++], "Points", CK_POINTS, -1, -1, "Right: move the points over the camera's tone");
         break;
     case WT_MIX:
         for (int c = 0; c < 3; c++)
