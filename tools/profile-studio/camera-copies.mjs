@@ -2,11 +2,13 @@
 // ("CADR", version 2, generation, bank, count, home, record kind, built-in favourites, length), records
 // {u16 length, u8 kind, u8 flags, payload}, then a u32 CRC. A colour payload is a 58-byte look_t and 40 editor bytes;
 // a mono payload a 13-byte name and 10 values. A colour record saved from a blend carries a section after its 98 bytes
-// (base, B, amount, adjustments); recovery reads the recipe's own values and skips it.
-import {defaults,natural,monochrome,validate} from './model.mjs';
+// (base, B, amount, adjustments); recovery reads the recipe's own values and skips it. Recipe format v2 (tag 2):
+// u8 format (2), u8 n fields per part, then the recipe's own n fields (formatV2's order) and, with a blend, three more
+// parts; recovery reads the recipe's own. An archive with tag 2 in a record is version 3 (else 2).
+import {defaults,natural,monochrome,validate,formatV2} from './model.mjs';
 import {crc32} from './camera-bank.mjs';
 export const copiesMax=100;                 // the module's RAM ceiling per kind (STUDIO_COPIES, MONO_COPIES)
-export const archiveMax=32+copiesMax*(4+98)+4;
+export const archiveMax=32+copiesMax*(4+3*98+4+1+58+4+2+4*8)+4;   // every record with a blend and format v2
 const COLOUR=1,MONO=2,FAV=1;
 function cameraName(raw){
   const end=raw.indexOf(0);
@@ -16,7 +18,7 @@ function cameraName(raw){
   return name;
 }
 // One colour copy: 98 bytes at p
-function decodeColour(bytes,p,i,tag){
+function decodeColour(bytes,p,i,tag,n=98){
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const at=n=>d.getInt8(p+n),values=(n,size)=>Array.from({length:size},(_,j)=>at(n+j));
   const name=cameraName(bytes.subarray(p+45,p+58));
@@ -27,6 +29,17 @@ function decodeColour(bytes,p,i,tag){
     balance:at(94),blacks:at(95),whites:at(96),sharpness:at(97)};
   if(a.hue.some((v,j)=>v!==at(j)) || a.light.some((v,j)=>v!==at(j+12)) ||
      at(40)!==Math.max(-2,a.sharpness))throw Error('inconsistent colour or sharpness settings');
+  for(let q=p+98;q<p+n;){                 // sections: tag, 0, u16 length, data
+    if(p+n-q<4||bytes[q+1])throw Error('invalid record section');
+    const t=bytes[q],len=d.getUint16(q+2,true);q+=4;
+    if(len>p+n-q)throw Error('invalid record section');
+    if(t===2){
+      const f=len>=2?bytes[q+1]:0,parts=f?(len-2)/f:0;
+      if(len<2||bytes[q]<2||!f||(parts!==1&&parts!==4))throw Error('invalid recipe format v2 section');
+      formatV2.forEach((k,j)=>{if(j<f)a[k]=at(q-p+2+j)});
+    }
+    q+=len;
+  }
   const id='recipe/camera-'+tag+crc32(bytes.subarray(p,p+98)).toString(16)+'-'+i;
   return validate({id,name,version:1,base:natural,adjustments:a});
 }
@@ -34,7 +47,7 @@ function decodeColour(bytes,p,i,tag){
 function decodeV2({name,bytes},kind,size){
   if(bytes.length<36)throw Error('incomplete file');
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),word=p=>d.getUint32(p,true);
-  if(String.fromCharCode(...bytes.subarray(0,4))!=='CADR' || d.getUint16(4,true)!==2 || d.getUint16(6,true)!==32 ||
+  if(String.fromCharCode(...bytes.subarray(0,4))!=='CADR' || (d.getUint16(4,true)!==2&&d.getUint16(4,true)!==3) || d.getUint16(6,true)!==32 ||
      d.getUint16(22,true))throw Error('unknown archive version');
   const generation=word(8),bank=word(12),count=word(16),home=d.getInt8(20),length=word(28);
   if(length!==bytes.length)throw Error('incomplete file');
@@ -46,7 +59,7 @@ function decodeV2({name,bytes},kind,size){
     if(p+4>length-4)throw Error('invalid record');
     const n=d.getUint16(p,true),flags=bytes[p+3];
     if(bytes[p+2]!==kind || n<size || p+4+n>length-4 || (flags&~FAV))throw Error('invalid record');
-    records.push({at:p+4,favourite:!!(flags&FAV)});p+=4+n;
+    records.push({at:p+4,n,favourite:!!(flags&FAV)});p+=4+n;
   }
   if(p!==length-4)throw Error('invalid archive length');
   return {generation,bank,home,count,favourites:word(24),records};
@@ -54,7 +67,7 @@ function decodeV2({name,bytes},kind,size){
 function decodeColourV2(file){
   const h=decodeV2(file,COLOUR,98);
   return {generation:h.generation,bank:h.bank,home:h.home,
-    recipes:h.records.map((r,i)=>decodeColour(file.bytes,r.at,i,'v2-'))};
+    recipes:h.records.map((r,i)=>decodeColour(file.bytes,r.at,i,'v2-',r.n))};
 }
 // The newest readable generation among the chosen files (the A and B slots of one kind)
 function recover(files,pattern,what,decode){
@@ -77,9 +90,9 @@ export function recoverCopies(files){
 }
 
 // Archive bytes: records of one kind, generation 1 (slot B), no home, no favourites
-function makeV2(kind,bank,payloads){
+function makeV2(kind,bank,payloads,version=2){
   const length=32+payloads.reduce((n,p)=>n+4+p.length,0)+4,bytes=new Uint8Array(length),view=new DataView(bytes.buffer);
-  bytes.set([67,65,68,82]);view.setUint16(4,2,true);view.setUint16(6,32,true);
+  bytes.set([67,65,68,82]);view.setUint16(4,version,true);view.setUint16(6,32,true);
   view.setUint32(8,1,true);view.setUint32(12,bank,true);view.setUint32(16,payloads.length,true);
   view.setInt8(20,-1);bytes[21]=kind;view.setUint32(28,length,true);
   let p=32;
@@ -109,7 +122,7 @@ export function makeCameraCopies(recipes,bank){
       throw Error('Use a unique 1–12 character camera name: '+recipe.name);
     names.add(recipe.name);
     const a={...defaults(natural),...recipe.adjustments};
-    for(const key of ['bloom','halation','grain','clarity','shading']){
+    for(const key of ['grain','clarity','shading']){   // halation and glow travel in format v2
       if(a[key])throw Error(recipe.name+' uses '+key+'; CADCOLOR cannot apply it. Use recipe JSON to keep this effect.');
     }
     const p=new Uint8Array(98);
@@ -118,9 +131,13 @@ export function makeCameraCopies(recipes,bank){
     p.set(new TextEncoder().encode(recipe.name),45);
     const tints=a.tintHue.flatMap((h,j)=>[h,a.tintStrength[j]]);
     p.set([...a.hue,...a.light,...a.mix,...tints,a.balance,a.blacks,a.whites,a.sharpness].map(v=>v&255),58);
-    return p;
+    const v2=formatV2.map(k=>a[k]??0);
+    if(!v2.some(Boolean))return p;
+    const q=new Uint8Array(98+4+2+v2.length);q.set(p);
+    q.set([2,0,2+v2.length,0,2,v2.length,...v2.map(v=>v&255)],98);
+    return q;
   });
-  return makeV2(COLOUR,crc32(bank),payloads);
+  return makeV2(COLOUR,crc32(bank),payloads,payloads.some(p=>p.length>98)?3:2);
 }
 
 // Mono records: a 13-byte name and 10 signed values, in the camera editor's row order.

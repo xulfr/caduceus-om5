@@ -1,4 +1,4 @@
-import {Library,catalog,natural,monochrome,available,defaults,parseImport} from './model.mjs';
+import {Library,catalog,natural,monochrome,available,defaults,parseImport,kelvin} from './model.mjs';
 import {archiveMax,recoverCopies,makeCameraCopies,recoverMonoCopies,makeMonoCopies} from './camera-copies.mjs';
 import {renderFinish} from './finish.mjs';
 import {cameraBank} from './camera-bank.mjs';
@@ -106,15 +106,18 @@ function drawEditor(){
   const sections=new Map();
   const groups={contrast:'Tone',shadows:'Tone',midtones:'Tone',highlights:'Tone',blacks:'Tone',whites:'Tone',
     tintHue:'Toning',tintStrength:'Toning',balance:'Toning',wb:'White balance',wbEnabled:'White balance',
-    sharpness:'Detail',clarity:'Detail',grain:'Effects',shading:'Effects',halation:'Effects',bloom:'Effects'};
+    sharpness:'Detail',clarity:'Detail',grain:'Effects',shading:'Effects',halation:'Effects',bloom:'Effects',
+    halationRadius:'Effects',halationThreshold:'Effects',bloomRadius:'Effects',bloomThreshold:'Effects',
+    wbMode:'White balance',wbKelvin:'White balance'};
   fields.forEach((field,index)=>{
     const name=groups[field.key]||'Colour';
     if(!sections.has(name)){const g=document.createElement('optgroup');g.label=name;sections.set(name,g)}
     sections.get(name).append(new Option(field.name,index));
   });
   el('control').replaceChildren(...sections.values());el('control').value=tool;
-  const previewOnly=['clarity','grain','shading','halation','bloom'].includes(c?.key);
-  el('scope').textContent=previewOnly?'Browser preview · retained in recipe JSON':'';
+  const previewOnly=['clarity','grain','shading','halation','bloom','halationRadius','halationThreshold','bloomRadius','bloomThreshold'].includes(c?.key);
+  const savedOnly=['wbMode','wbKelvin'].includes(c?.key);
+  el('scope').textContent=previewOnly?'Browser preview · retained in recipe JSON':savedOnly?'Saved in the recipe · not yet set on the camera':'';
 
   choices(el('lane'),(c?.lanes||[]).map((s,i)=>[s,i]),channel);
   el('controlLabel').hidden=el('valueLabel').hidden=el('reset').hidden=!c;
@@ -126,6 +129,7 @@ function reading(c,v){
   if(c.names)return c.names[v];
   if(c.key==='tintHue')return ['Yellow','Orange','Orange-red','Red','Magenta','Violet','Blue','Blue-cyan','Cyan','Green-cyan','Green','Yellow-green'][v];
   if(c.key==='wbEnabled')return v?'Apply shift':'Keep current';
+  if(c.key==='wbKelvin')return kelvin(v)+' K';
   if(['grain','halation','bloom'].includes(c.key)&&v===0)return 'Off';
   return v;
 }

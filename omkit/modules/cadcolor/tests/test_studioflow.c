@@ -477,7 +477,8 @@ static void actions_flow(void){
     CHECK(copy_x[fresh-imported][RX_HALATION]==3 && copy_x[fresh-imported][RX_WB]==RXW_SHADE);
     {struct studio_archive disk;           /* the card holds them: archive version 3 */
      CHECK(studio_read(api,NULL,library.bank,&disk) && !memcmp(disk.copies[fresh-imported].x,v.x,RX_COUNT));
-     CHECK(files[1+(library.generation&1)].data[4]==3);}
+     CHECK(files[1+(library.generation&1)].data[4]==3);
+     capture("STUDY2V3.DAT",files[1+(library.generation&1)].data,files[1+(library.generation&1)].len);}   /* for the JS test */
     writes_at_start=writes;
     /* Start from Colour 1 now: Colour Profile 1's camera cells and CADCOLOR's settings in force for it */
     for(int j=0;j<12;j++)cell_store[928+j]=(s16)(j%11-5);
