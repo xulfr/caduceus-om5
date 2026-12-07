@@ -646,29 +646,38 @@ static unsigned split_rgb(const struct recipe *v,int k,int n)
     int b=k*3/n,col=v->v[EV_TINTS+2*b],st=v->v[EV_TINTS+2*b+1];
     return hsl(sector_hue[col%12],st*6,6+k*88/(n-1));
 }
-/* Split tone as three colour-grading wheels (shadows, midtones, highlights): the dot at the band's colour, as far
- * out as its strength; a dim dot where it started; the band the selected control moves ringed in gold. Under them the
- * ramp of greys it tints */
-static void ws_split_pic(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int w,
-                         int size,int band)
+/* Split tone on one wheel (owner, 2026-12-07: "hi/shd/mid all on one colour wheel, so you can see the split in the
+ * same place"): S, M and H markers at each band's colour, as far out as its strength, a line from the centre; a dim dot
+ * where a band started; the band the selected control moves ringed in gold (band -1: none). A band that is off is not
+ * drawn unless selected (it would sit on the centre under the others). The panel and Live View draw the same */
+static void st_split_wheel(struct display_list *d,const struct recipe *v,const struct recipe *st,int band,int cx,int cy,int R)
 {
-    static const char *const names[3]={"SHADOWS","MIDTONES","HIGHLIGHTS"};
-    int gap=(w-3*size)/2,R=size/2;
+    static const char *const tag[3]={"S","M","H"};
+    int r=R-12,m=R>=90?12:10;
+    wheel_rim(d,cx,cy,R,8,24,T_SURFACE);
+    st_dot(d,cx,cy,2,T_DIM);
     for(int b=0;b<3;b++){
-        int cx=x+R+b*(size+gap),cy=y+R,r=R-8;
-        if(b==band)st_dot(d,cx,cy,R+3,T_GOLD);
-        wheel_rim(d,cx,cy,R,6,24,T_SURFACE);
-        st_dot(d,cx,cy,2,T_DIM);
         int col=v->v[EV_TINTS+2*b]%12,str=v->v[EV_TINTS+2*b+1],c0=st->v[EV_TINTS+2*b]%12,s0=st->v[EV_TINTS+2*b+1];
-        if(c0!=col||s0!=str)st_dot(d,wheel_x(cx,r,sector_hue[c0],100*s0),wheel_y(cy,r,sector_hue[c0],100*s0),4,T_MUTED);
-        int px=wheel_x(cx,r,sector_hue[col],100*str),py=wheel_y(cy,r,sector_hue[col],100*str);
-        if(str)st_line(d,cx,cy,px,py,4,T_MUTED);
-        st_dot(d,px,py,7,T_BG);st_dot(d,px,py,5,str?hsl(sector_hue[col],70,50):T_CREAM);
-        display_type(d,cx,y+size+16,9,size+gap,1,rgba(b==band?T_GOLD:T_MUTED),names[b]);
+        if((c0!=col||s0!=str)&&s0)st_dot(d,wheel_x(cx,r,sector_hue[c0],100*s0),wheel_y(cy,r,sector_hue[c0],100*s0),4,T_MUTED);
+        if(str)st_line(d,cx,cy,wheel_x(cx,r,sector_hue[col],100*str),wheel_y(cy,r,sector_hue[col],100*str),b==band?6:4,
+                       b==band?T_GOLD:T_MUTED);
     }
+    for(int k=0;k<3;k++){
+        int b=band>=0?(band+1+k)%3:k;           /* the selected band last, on top */
+        int col=v->v[EV_TINTS+2*b]%12,str=v->v[EV_TINTS+2*b+1];
+        if(!str&&b!=band)continue;
+        int px=wheel_x(cx,r,sector_hue[col],100*str),py=wheel_y(cy,r,sector_hue[col],100*str);
+        if(b==band)st_dot(d,px,py,m+4,T_GOLD);
+        st_dot(d,px,py,m+1,T_BG);st_dot(d,px,py,m,str?hsl(sector_hue[col],70,50):T_CREAM);
+        display_type(d,px,py+5,14,2*m,1,rgba(T_BG),tag[b]);
+    }
+}
+/* The ramp of greys split tone tints, black to white */
+static void st_split_ramp(struct display_list *d,const struct recipe *v,int x,int y,int w,int h)
+{
     for(int k=0;k<24;k++){
         int sx=x+k*w/24;
-        shelf_box(d,sx,y+size+24,x+(k+1)*w/24-sx,12,0,split_rgb(v,k,24));
+        shelf_box(d,sx,y,x+(k+1)*w/24-sx,h,0,split_rgb(v,k,24));
     }
 }
 /* The channel mix's picture: six colours before (top) and after (below) the mixer */
@@ -792,8 +801,14 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         else{curve_box(d,X,64,S,S,tv,pt,t0);points_box(d,X,64,S,S,&pc,ptmode?s->ws_point:-1);rx=X+S+24;rw=W-S-24;}
     }else if(t==WT_SPLIT){
         int band=!nav&&focus>=WP_TINT&&focus<WP_BALANCE?(focus-WP_TINT)/2:-1;
-        ws_split_pic(d,&v,&st,X,64,W,nav?112:128,band);
-        ry=nav?64+112+52+12:64+128+44;lines=nav;
+        /* one wheel; in the panel on the right with the controls down the left (owner, 2026-12-07) */
+        if(nav){st_split_wheel(d,&v,&st,-1,X+W/2,64+96,96);st_split_ramp(d,&v,X,64+204,W,14);ry=64+204+14+28;lines=1;}
+        else{
+            int R=136,cx=X+W-R-4;
+            st_split_wheel(d,&v,&st,band,cx,64+R,R);
+            st_split_ramp(d,&v,cx-R,64+2*R+16,2*R,14);
+            rw=W-2*R-40;
+        }
     }else if(t==WT_MIX){
         ws_mix_pic(d,&v,X,64,W,nav?150:90);
         label(d,X,64+(nav?150:90)+18,11,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
@@ -1098,17 +1113,6 @@ static void st_colour_wheel(struct display_list *d,const struct recipe *v,int se
                 wheel_x(cx,R+4,a-15*h,1000),wheel_y(cy,R+4,a-15*h,1000),8,T_GOLD);
     st_dot(d,cx,cy,R*40/100-3,T_BG);st_dot(d,cx,cy,R*40/100-8,sector_rgb(v,sector,0,0,0));
 }
-/* One grading wheel (split tone band b): the rim, the band's dot as far out as its strength, a dim one where it started */
-static void st_grade_wheel(struct display_list *d,const struct recipe *v,const struct recipe *st,int b,int cx,int cy,int R)
-{
-    int r=R-10,col=v->v[EV_TINTS+2*b]%12,str=v->v[EV_TINTS+2*b+1],c0=st->v[EV_TINTS+2*b]%12,s0=st->v[EV_TINTS+2*b+1];
-    wheel_rim(d,cx,cy,R,8,24,T_SURFACE);
-    st_dot(d,cx,cy,2,T_DIM);
-    if(c0!=col||s0!=str)st_dot(d,wheel_x(cx,r,sector_hue[c0],100*s0),wheel_y(cy,r,sector_hue[c0],100*s0),5,T_MUTED);
-    int px=wheel_x(cx,r,sector_hue[col],100*str),py=wheel_y(cy,r,sector_hue[col],100*str);
-    if(str)st_line(d,cx,cy,px,py,6,T_MUTED);
-    st_dot(d,px,py,9,T_BG);st_dot(d,px,py,7,str?hsl(sector_hue[col],70,50):T_CREAM);
-}
 /* The camera's A-B / G-M grid, c px a cell: the shift's dot, a dim one where it started */
 static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c)
 {
@@ -1180,7 +1184,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int b=f>=WP_TINT&&f<WP_BALANCE?(f-WP_TINT)/2:1;
         static const char *const bands[3]={"SHADOWS","MIDTONES","HIGHLIGHTS"};
         int lw=display_advance(14,bands[b])+24;
-        st_disc(d,PX+PW/2,PY+PH/2-14,100);st_grade_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2-14,92);
+        st_disc(d,PX+PW/2,PY+PH/2-14,100);st_split_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2-14,92);
         st_chip(d,PX+(PW-lw)/2,PY+PH-12,lw,26,0);
         display_type(d,PX+PW/2,PY+PH+6,14,lw,1,rgba(T_CREAM),bands[b]);
     }else if(t==WT_WB){st_chip(d,PX,PY,PW,PH,0);st_wb_grid(d,&v,&st,PX+(PW-210)/2,PY+(PH-210)/2,14);}

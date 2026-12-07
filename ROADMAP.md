@@ -101,7 +101,7 @@ Round 5 (b45) ran without a restart. Design consistency, next:
 | R3-2 | Keys still mean different things on different screens: INFO opens a menu on the lists but switches views in a tool; OK applies, saves, chooses or hides. Options in the [design note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-keys-options) | owner decision |
 | R3-3 | One picture per tool across the summary (tool list), the panel and Live View: Colour has three (the wheel with moving dots, the page of bands, the Live View wheel), which is a lot to read between screens. Direction to choose ([note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-one-picture-per-tool)) | owner decision |
 | R3-4 | Text too small on many pages (Split tone's panel especially): a minimum of 14 px for anything read, 16 for names and values | in progress |
-| R3-5 | Split tone as one wheel with the shadows, midtones and highlights markers together (the split in one place), the same in the panel and in Live View | in progress |
+| R3-5 | Split tone as one wheel with the shadows, midtones and highlights markers together (the split in one place), the same in the panel and in Live View | host done: one wheel with S, M, H markers in the panel (wheel right, controls left), the Tools list and Live View; camera untested |
 
 ## 3. Recipes as ingredients
 
