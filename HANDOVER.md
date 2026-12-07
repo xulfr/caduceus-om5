@@ -15,6 +15,17 @@ regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
 ```
 
+**2026-12-08 (roadmap without camera tests; owner: "we will not camera test, debug etc. until then").** Last card:
+round 8 (b47, core 0033, `caduceus-round8(-debug).zip`). Since then, host only (`test_studioflow.c`, renders), no
+build: colour wheel blobs one size; R4-8 WB shift previewed in Live View (`col_put_mix_wb`, cells 1578/1580/1593);
+R4-9 mono hold-MENU Reset sheet and Live View editing (`mono_ui.live`); R4-10 library as RECIPES (Colour, Mono) and
+INGREDIENTS (Looks, Mono, Camera, Art) on the rear dial, `tabs =` config removed. R4-1 (effects never on) diagnosed
+statically, not fixed: suspect `drv_pm_is_cc` reading setting 111 off CPU 0; at the next build add `drv_cpu()` and
+`prof_pm_mode()` to core 0033's per-still line. Later section of the ROADMAP: L-1 Live GND (static: the OM-5 II's
+Shade Effect mask sits beside core 0023's vignette route; the mask is a 160 x 120 16-bit resource, so a core patch can
+fill it after `e148_band_mask_load`), L-2 subject detection (parked; ask nsud). [Note](research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md).
+Next: the next build only when the owner asks; then the camera round for R4-1, R4-8..10.
+
 **2026-12-07 (owner asleep; roadmap work without camera tests, bug hunt afterwards).** Merged from parallel
 work, all host-tested, OM-Emu 11 cases: Color Creator home (`[CADCOLOR] home = cc`, default), recipe format v2
 (effects, WB mode/Kelvin; archive v3 only when used), Camera tab with the camera's own modes (core 0020, API 36),
