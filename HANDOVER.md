@@ -26,16 +26,17 @@ Then the "can start now" list, all built and host-tested, none on the camera: co
 colour), halation/glow radius and threshold per recipe, Clarity (optics PAIR route) and Shading as Vignette (the
 firmware's shading pass on key-11 stills, new hook at the setup gate `0x6038a5ad`) - all in core 0023 (API 38,
 unreleased); [INSTALL-OMKIT.md](docs/INSTALL-OMKIT.md); FW-8 (core 0024: no screen timeout over a full-screen
-visit). Build `b32`, `expected.json` updated.
+visit). Then (owner: "work through those"): WB mode/Kelvin written on Apply (cells 1578/1632), mono recipe
+mixing (C + JS), effects without grain files (core 0025; CADCOLOR takes the grain route, `effects = off` to opt out),
+C1–C4 recall [design](research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md), [bug-hunt traces](research/OM5II-BUG-HUNT-PREP-2026-12-07.md)
+(core 0026: WARN/ERROR flushed at once; `[CADCOLOR] settle_ms` test switch). Build `b33`, OM-Emu 11 cases, `expected.json`.
 
 **State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
 their links.
 
 - **Camera, owner:** card `868b1c05…f6` (0014/0015, CADCOLOR 0.7). Full-screen entry, keys and MENU back work.
-- **Two restarts found,** both fixed on host and emu, not yet on the camera
-  ([report](research/OM5II-STUDIO-CAMERA-1-2026-12-06.md)):
-  - patch 0016: the screen's timeout with Studio up now leaves as OK does;
-  - patch 0017: Picture Mode keys are dropped while Studio's drawing comes down, about 0.3 s.
+- **Two restarts fixed** on host and emu ([report](research/OM5II-STUDIO-CAMERA-1-2026-12-06.md)): 0016 (timeout
+  with Studio up leaves as OK does), 0017 (Picture Mode keys dropped ~0.3 s while Studio's drawing comes down).
 - **Open:** opening Picture Mode before core starts leaves Studio unavailable until the camera is switched off and
   on, with no log after `ready`. A debug card was sent to capture it.
 - **Fix card:** `caduceus-studio-0017.zip` `c7d98e84…c1f163`, CORE.BIN `4d73a45f…ad50`. Modules unchanged. Debug variant
@@ -69,11 +70,8 @@ their links.
     Since then (host, frames; emulator 11 cases on b25): tone curve as a monotone cubic, library tabs on the rear
     dial with larger rows and type, Paste <tool> from, see-through (OK while adjusting) with a live preview of the
     draft's colour tables. Next: CADCOLOR on Color Creator (needs setting names from the camera), WB mode/Kelvin.
-  - Patch 0018 hides the camera's "Color · Vivid" hints (panel child 6) while Studio is up; camera only.
   - Rules kept: profile writes only on OK presses (`prof_write`, `pm_select`), never on OK_UP; nothing asked after
     Studio closes; ≤ 480 display records per frame (asserted in `test_studioflow.c`); compact shelf unchanged.
-  - `ws_keep`: 1 a draft kept by half-press or timeout, 2 applied but not saved.
-- **Built before (0014/0015, CADCOLOR 0.7):** SCP entry from any mode, `pm_select` (API 34), midtone tint, mono.
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and
@@ -103,7 +101,7 @@ Portable shelf C (Codex): `firmware/om5ii/cardblock/c/shelf/`, preview in `tools
 - **Camera (OMKit), owner 2026-12-05:** [test 1](research/OM5II-OMKIT-CAMERA-1-2026-12-05.md): card `cards/camera.ini`
   (69b1d81) works: CREATPRF, CADPMTO, looks, WB per profile. Open: legacy resource component still flashed (reflash
   official 1.1, then OMKit's file).
-- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0024) and module with its evidence; designs
+- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0026) and module with its evidence; designs
   [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md),
   [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md); the full-screen history in
   [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md). Card ZIP: `pack-card.py`.

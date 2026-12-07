@@ -45,6 +45,8 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 | 0022 | **The camera's own tone for the ISP owner** (API 37): `isp_camera_tone` (stills and live), the base for CADCOLOR's freeform curve | `core: all` (host) |
 | 0023 | **Effects on Colour Profiles and Color Creator** (API 38, unreleased): `prof_effects(m, prof, omk_prof_fx)` - glow and halation (strength, radius and threshold steps), grain (strength, tile, chroma), clarity (optics PAIR route) and shading (the firmware's shading pass, hook at the setup gate `0x6038a5ad`) on key-11 stills while that mode is in force | host (`module`, `driver: optlayer`); not run in OM-Emu or on the camera |
 | 0024 | **No screen timeout over a full-screen visit** (no API change, FW-8): the timer starts again; a small drawing still leaves as 0016 | OM-Emu `studio-scp-timeout` |
+| 0025 | **Effects without grain tiles** (no API change): the grain route's hooks go in with no `GRAIN` files; clarity, shading and optics run on key-11 stills with a bare texture row | host (`module`); not run in OM-Emu or on the camera |
+| 0026 | **Log: warnings and errors to the card at once** (no API change): a WARN/ERROR line is written at the next 250 ms service; a steady stream every 1 s (was 3 s) | host build; camera pending |
 
 ## Modules
 

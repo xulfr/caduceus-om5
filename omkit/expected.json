@@ -24,17 +24,19 @@
     "0021-feat-profiles-Live-ND32-ND64-mark-on-the-shooting-sc.patch",
     "0022-feat-isp-The-camera-s-own-tone-for-the-ISP-owner-API.patch",
     "0023-feat-profiles-Halation-glow-and-grain-on-Color-Profi.patch",
-    "0024-fix-ui-No-screen-timeout-while-a-module-s-full-scree.patch"
+    "0024-fix-ui-No-screen-timeout-while-a-module-s-full-scree.patch",
+    "0025-feat-profiles-The-picture-mode-s-effects-without-gra.patch",
+    "0026-fix-log-Warnings-and-errors-to-the-card-at-the-next-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "e494ae31f284c74baa7a006ce15e7ebb3133e4f5641fe95a517ccd868b4764da",
-      "size": 145664
+      "sha256": "4112ede9939d4e1b71a6c9ba753cca9f57a394de33a3b0544b56186537cc2076",
+      "size": 145792
     },
     "CADCOLOR.OMM": {
-      "sha256": "82b131b57ee22ce3ab51d1ed38591ec5758eb5220b1bd04aaf7c27263695117e",
-      "size": 106404
+      "sha256": "b11c66c54b55b8c5222b7f0339bbb96c10caa4a23ffc030722639d187de43b8b",
+      "size": 107612
     },
     "CADDRAWT.OMM": {
       "sha256": "c7a9b89dfa93050ae45ede13aea298a78df55ca7de417f49aa31805cdc4dd66c",

@@ -73,20 +73,20 @@ keep their files for their research links, each marked as superseded by this pag
 <td>camera pending</td>
 </tr>
 <tr>
-<td>Runs that restarted with no log line after start-up (runs <code>74EC2D51</code>, <code>DE84EC2E</code> in the 2026-12-06 log): check whether core loses its last log lines before a restart</td>
-<td>open</td>
+<td>Runs that restarted with no log line after start-up (runs <code>74EC2D51</code>, <code>DE84EC2E</code> in the 2026-12-06 log): check whether core loses its last log lines before a restart. It did: up to 3 s waited in RAM; patch 0026 writes WARN/ERROR at the next 250 ms service and a stream every 1 s (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
+<td>host; camera pending</td>
 </tr>
 <tr>
-<td>Bug hunt after the roadmap is done (owner, 2026-12-06: no trial cards until then). Photo crash after Studio changed the picture mode (debug log <code>44144d4e</code>, run <code>E0CB4C6A</code>; also <code>0A9356F4</code>): both crashed runs show <code>CADCOLOR chose the picture mode: colour 2</code> (from Natural) and then a crash at the next shot, with no log line. Runs where the camera was already on Colour Profile 2 took 4 photos with 3 looks without a crash (<code>AD3AA5C6</code>). The stock carousel showing Natural for a moment after OK is the same path. Suspect: the core's <code>pm_select</code> together with the tables override in the same press. Card-side test: no mode change from Studio, or the override held back until the camera reports the profile change</td>
+<td>Bug hunt after the roadmap is done (owner, 2026-12-06: no trial cards until then). Photo crash after Studio changed the picture mode (debug log <code>44144d4e</code>, run <code>E0CB4C6A</code>; also <code>0A9356F4</code>): both crashed runs show <code>CADCOLOR chose the picture mode: colour 2</code> (from Natural) and then a crash at the next shot, with no log line. Runs where the camera was already on Colour Profile 2 took 4 photos with 3 looks without a crash (<code>AD3AA5C6</code>). The stock carousel showing Natural for a moment after OK is the same path. Suspect: the core's <code>pm_select</code> together with the tables override in the same press. Card-side test: no mode change from Studio, or the override held back until the camera reports the profile change. Test switch <code>[CADCOLOR] settle_ms = 1500</code> (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
 <td>open (camera)</td>
 </tr>
 <tr>
-<td><code>isp: override refused: -2</code> when stepping CP3 → CP2 → CP1 quickly on the strip: CP2's look was not put back (run <code>AD3AA5C6</code>)</td>
-<td>open</td>
+<td><code>isp: override refused: -2</code> when stepping CP3 → CP2 → CP1 quickly on the strip: CP2's look was not put back (run <code>AD3AA5C6</code>). By design: one slow table change a second; CP2 was on screen 350 ms and the retry published CP1 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
+<td>closed (static)</td>
 </tr>
 <tr>
-<td>Power on, SCP → Picture Mode at once: a restart before Studio's entry was logged (run <code>90C4AC9F</code>); the NMI record in the next run is all <code>ffffffff</code>, so it is empty</td>
-<td>open</td>
+<td>Power on, SCP → Picture Mode at once: a restart before Studio's entry was logged (run <code>90C4AC9F</code>); the NMI record in the next run is all <code>ffffffff</code>, so it is empty. Patch 0026 should now keep the last lines; repeat with 0026 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
+<td>open (camera)</td>
 </tr>
 </tbody>
 </table></div>
@@ -227,12 +227,12 @@ worked when it does nothing.</p>
 <td>host (flow test, frames)</td>
 </tr>
 <tr>
-<td>White balance in the recipe: Mode (Camera's, Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K in the camera's 56 steps, orange → white → blue) in the WB tool, with A-B / G-M as fine tune; saved in the recipe and mixed. Applying still writes only the shift (TODO in <code>apply_recipe</code>); the camera mode numbers are inferred from the shift table, to check on the camera</td>
-<td>host; camera write pending</td>
+<td>White balance in the recipe: Mode (Camera's, Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K in the camera's 56 steps, orange → white → blue) in the WB tool, with A-B / G-M as fine tune; saved in the recipe and mixed. Save and apply writes the mode (setting 1578) and, for Kelvin, the temperature (1632) in the same press, the A-B / G-M shift into that mode's cells; CADWB then keeps it as the profile's WB. The camera mode numbers are inferred from the shift table, to check on the camera</td>
+<td>host (flow test); camera pending</td>
 </tr>
 <tr>
-<td>Mixing monochrome recipes (filter and toning are discrete)</td>
-<td>parked</td>
+<td>Mixing monochrome recipes: the mono workspace's Base tool has Start from, Mix with (None or any entry) and its share (0–100 % in tens); the filter with its level and the toning come whole from the larger share (a tie: A), grain, Contrast, Sharpness, Shading and the tone points blend by share. C (<code>mono_mix</code>) and browser (<code>mixMono</code>, <code>mixRecipes</code> for two mono recipes) on shared vectors</td>
+<td>host (flow test, vectors)</td>
 </tr>
 <tr>
 <td>Blending two named stock modes, such as Natural and Vivid (needs measured stock renderings)</td>
@@ -326,12 +326,17 @@ worked when it does nothing.</p>
 <tr>
 <td>Shading on Colour Profiles (Vignette)</td>
 <td>CADCOLOR recipe field <code>RX_SHADING</code> (Detail › Vignette, -5..5), core 0023 <code>omk_prof_fx.shading</code></td>
-<td>built: no descriptor needed. The profile's still takes key 12's list already (grain driver); with a level it ends with the stock shading pass (<code>0x60391b8f</code>, callback <code>0x60391d48</code> → <code>0x60391649</code> reads the level at h+5588 and the map at h+14236), and a hook at the setup gate's key test (<code>0x6038a5ad</code>) writes flag 0x80000 and the level and passes the job as key 12 so the ART setup builds the map; the cleanup gate releases it the same way. Not with Bloom / Halation on the recipe (their own output pass), needs a grain tile on the card (the route builds the texture). Static and host only; camera pending (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
+<td>built: no descriptor needed. The profile's still takes key 12's list already (grain driver); with a level it ends with the stock shading pass (<code>0x60391b8f</code>, callback <code>0x60391d48</code> → <code>0x60391649</code> reads the level at h+5588 and the map at h+14236), and a hook at the setup gate's key test (<code>0x6038a5ad</code>) writes flag 0x80000 and the level and passes the job as key 12 so the ART setup builds the map; the cleanup gate releases it the same way. Not with Bloom / Halation on the recipe (their own output pass). Since core 0025 no grain tile is needed (the list alone builds no texture), and CADCOLOR takes the grain service itself at start (<code>[CADCOLOR] effects = off</code> leaves it alone): before that, a Caduceus card without FILMLOOK had none of these effects. Static and host only; camera pending (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
 </tr>
 <tr>
 <td>C1–C4 custom-mode recall of Caduceus profiles</td>
-<td>a recall service</td>
-<td>not started</td>
+<td>a recall service; design: <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md">research</a> (fingerprint ring, setting 41 poll)</td>
+<td>designed</td>
+</tr>
+<tr>
+<td>Effects route on a Caduceus card: core 0025 installs the grain service's hooks without tiles; CADCOLOR asks for the service at start. Glow, halation and clarity also need <code>[optics] layer = on</code> (the camera card has <code>off</code>): owner's call</td>
+<td>host; camera pending</td>
+<td></td>
 </tr>
 <tr>
 <td>Clarity</td>
