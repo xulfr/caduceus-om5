@@ -33,40 +33,41 @@
     "0030-feat-profiles-The-mode-names-of-Color-Creator-and-Co.patch",
     "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch",
     "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch",
-    "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch"
+    "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch",
+    "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "796c9bff47edbeef52ecfff872e4cf908a186d16b427a9468d40ae7678eebbbc",
-      "size": 147584
+      "sha256": "796355e794587fc4a0d666c1218a6b1266d881c915fc20329d5d4f5ff74143ca",
+      "size": 149504
     },
     "CADCOLOR.OMM": {
-      "sha256": "99b4b6da00da069d1913e4f5f7b6d8bd6586d0b576ff60aad49619461dff6596",
-      "size": 126236
+      "sha256": "5122f9acbfd0cbb17fa8b91fe4b6a1de17047bd65e2361c47ad68f1fc9be1c36",
+      "size": 127572
     },
     "CADDRAWT.OMM": {
-      "sha256": "7828d82f5966ac945274f2669928206db1c3f85b2bda1094b1d961093f9719e8",
+      "sha256": "6abaca7d25d365bc227226efeaf4b3ac9d69988ab12568ce89ae74f837776fee",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "71c51e3e6d824f3f2197d1cfbb52d22389387ece5b837d89ffec6700046b8c07",
+      "sha256": "21b623286ca6cfb6e84ad5f1ebf79afe1f927211f76e9d730be03f07c74d8e6d",
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "cdd110c90f3480842de0ebfa92a8b47c6ad669d5ce76b869a7e6ecbbe86297d6",
+      "sha256": "7bf625343472c079879d4e32d3121d9b2fb1984914e84f34b7dc1b6ed4d62215",
       "size": 880
     },
     "CADPMTO.OMM": {
-      "sha256": "2670bc1e5fd5ff0d839a32369fa7692c3d3b35b0da1aacd4ac44695634442280",
+      "sha256": "cb297114193ebfd7821264867364f9139f61c8adff826cdace5aa85bb2a259c7",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "6f803657b0f7cb267d512ce46bdc4f01e56ab30e8c720241efa1102e1adf2353",
+      "sha256": "1e772a55ae2834ce594b0510be0c9b05e8c8d42d836b622e868c916e712af474",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "c4d75ae3da3182390e90e6173f9c1de12588f8321d1471cee664750c5374e141",
+      "sha256": "edf258efb4e663e84e3600ca6f9928b5486663efd2b98ead1beeb8b7768e28dc",
       "size": 71004
     }
   }
