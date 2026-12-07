@@ -881,7 +881,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
     if(s->sheet);
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{"OK","Done"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"INFO","Hide"});
+    else if(t==WT_COLOUR)HINTS2(d,{"OK","Done"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"INFO","Live View"});
     else if(off)HINTS2(d,{"OK","Done"},{"MENU","Tools"});
     else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"OK","Add / remove"},{"MENU","Done"});
     else if(c[sel].kind==CK_POINTS)HINTS2(d,{"OK","Done"},{K_RIGHT,"Edit points"},{"HOLD OK","Reset"});
@@ -1236,10 +1236,11 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     {   /* the keys (cadcolor.c workspace_key, R4-2): OK done (back to the tools), Left / Right the control, Up / Down
            the colour, INFO the next view (Colour: the bars; then everything hidden), MENU back to the tools */
         const struct st_hint hc[]={{"OK","Done"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO","Bars"},{"MENU","Tools"}};
-        const struct st_hint ho[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"INFO","Hide"},{"MENU","Tools"}};
+        const struct st_hint ho[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Tools"}};
         const struct st_hint *h=t==WT_COLOUR?hc:ho;
-        st_chip(d,16,434,st_hints_w(h,5)+24,34,0);
-        st_hints(d,h,5);
+        int hn=t==WT_COLOUR?5:4;
+        st_chip(d,16,434,st_hints_w(h,hn)+24,34,0);
+        st_hints(d,h,hn);
     }
 }
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],

@@ -2230,11 +2230,10 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if(key==OMK_KEY_OK && !tap && !hold){ok_wait=1;return 1;}     /* wait: a tap or a hold */
         else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
-        /* INFO: the tool's next view, as INFO cycles the camera's display (R4-2, R4-7): Live View, then (Colour) the
-           bars by H, S, L, then everything hidden (owner, 2026-12-08: hide kept, on INFO); any key shows it again */
-        else if(key==OMK_KEY_INFO && !mono_visit){
-            if(style.see_through && t==WT_COLOUR && style.ws_point<0)style.see_through=0;
-            else{style.see_through=1;style.ui_hidden=1;}
+        /* INFO: a tool's two views, where it has two (R4-7): Colour's Live View and its bars by H, S, L. No hidden
+           view (owner, 2026-12-08: INFO toggles two, else hide goes) */
+        else if(key==OMK_KEY_INFO){
+            if(!mono_visit && t==WT_COLOUR && style.ws_point<0)style.see_through=!style.see_through;
         }
         else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, OK adds */
             struct rx_curve pc;
