@@ -598,6 +598,45 @@ static void custom_poll(void)
 }
 
 /* After an apply to profile k: the C mode in force keeps it; outside them, Studio's CURRENT.DAT */
+/* R2-2 (core API 40): the camera's name for the mode that holds a recipe is the recipe's - the control panel's Picture Mode
+ * cell, the caption over the strip. Slot k names Colour Profile k+1, or Color Creator for the home slot with home = cc; a
+ * slot without a recipe gives the camera's own name back. Polled from the core loop: every path that changes a slot's
+ * recipe (Studio, INFO, a C1-C4 recall, the library) is seen */
+static u8 names_on;
+static char mode_named[PROFILES + 1][LOOK_NAME];   /* what each mode was given: CP1..3, then Color Creator; "" the camera's */
+
+static void name_give(u32 m, const char *t)
+{
+    u32 prof = m == PROFILES ? OMK_PROF_CC : OMK_PROF_COLOR(m + 1);
+
+    if (same_name(mode_named[m], t))
+        return;
+    if (api->pm_name(self, prof, t[0] ? t : 0)) {
+        names_on = 0;                       /* refused (the table, the owner): the camera's names from here on */
+        return;
+    }
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        mode_named[m][i] = t[i];
+}
+
+static void names_poll(void)
+{
+    static const char none[LOOK_NAME];
+
+    for (u32 k = 0; k < PROFILES && names_on; k++) {
+        const char *t = held[k].name[0] ? held[k].name : none;
+
+        if (cc_home && k == CC_SLOT) {
+            name_give(PROFILES, t);
+            t = none;
+        }
+        if (names_on)
+            name_give(k, t);
+    }
+    if (!cc_home && names_on)
+        name_give(PROFILES, none);
+}
+
 static void applied_done(u32 k)
 {
     custom_link(k);
@@ -1686,10 +1725,14 @@ static const char *ws_prefix(void)
 }
 static void ws_texts(void)
 {
-    static char what[40],base[20];
+    static char what[40],base[20],title[40];
     u32 n=0;
     style.ws=&wsd;
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
+    if(wsd.src>=0&&wsd.src<imported){        /* R2-5: a built-in is never edited in place: its copy */
+        put_text(title,sizeof(title),&n,"Copy of ");put_text(title,sizeof(title),&n,shelf_names[wsd.src]);
+        style.ws_title=title;n=0;
+    }
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
     else if(wsd.base_src==WS_CAPTURE){
         n=0;put_text(base,sizeof(base),&n,cc_home?"Color Creator now":"Colour 1 now");
@@ -1702,7 +1745,7 @@ static void ws_texts(void)
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
-    else if(wsd.src<imported){put_text(what,sizeof(what),&n,"From the look ");put_text(what,sizeof(what),&n,shelf_names[wsd.src]);}
+    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"Saves as a new recipe");
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
     {
@@ -2595,6 +2638,7 @@ static void step(void *ctx)
     }
     if(!visit && preview_k>=0){preview_k=-1;style.see_through=0;dirty=1;}   /* see-through's preview ends with the visit */
     if(custom_on && !visit)custom_poll();   /* not under a visit: its draft and preview stay as they are */
+    if(names_on)names_poll();
     publish(target(mode_now()));
 }
 
@@ -2670,6 +2714,7 @@ int module_init(const omk_api *a, omk_mod *m)
     /* The picture mode's effects (prof_effects, API 38) run on the grain service's route: its hooks go in when a module
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
      * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
+    names_on = api->pm_name && api->cfg_bool(self, "names", 1);
     custom_on = api->pm_custom && api->cfg_bool(self, "custom", 1);
     if (custom_on) {
         omk_file *f = api->file_open(self, CM_FILE, "r");

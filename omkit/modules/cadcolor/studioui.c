@@ -401,7 +401,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
     }else label_right(d,692,32,13,300,T_MUTED,applied);
     shelf_box(d,28,46,664,1,0,T_LINE);
     {   /* the tabs (owner, 2026-12-06): one kind at a time, the rear dial moves between them */
-        static const char *const tabs[LIB_TABS]={"Yours","Looks","Camera"};
+        static const char *const tabs[LIB_TABS]={"Yours","Built-in","Camera"};
         for(int t=0,x=L+4;t<LIB_TABS;t++){
             int w=display_advance(17,tabs[t]);
             label(d,x,82,17,w+4,t==l->tab?T_CREAM:T_MUTED,tabs[t]);
@@ -456,7 +456,7 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         int local=v->cursor;
         st_can(d,X,62,52,s->mono?0x8e8f88u:shelf_jacket(names[local]));
         label(d,X+50,86,22,282,T_CREAM,names[local]);
-        const char *kind=s->mono?(s->is_copy?"Your recipe, mono":"Look, mono"):s->is_copy?"Your recipe":"Look";
+        const char *kind=s->mono?(s->is_copy?"Your recipe, mono":"Built-in mono, read-only"):s->is_copy?"Your recipe":"Built-in, read-only";
         label(d,X+50,112,15,230,T_MUTED,kind);
         if(s->starred)st_star(d,X+64+display_advance(15,kind),106,7,T_MUTED);
         if(it==s->applied_item)label_right(d,692,112,15,80,T_GOLD,"Active");
@@ -474,11 +474,11 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         }
         else{ln_put(where,40,&n,"Applies to ");ln_put(where,40,&n,s->mono?mp:cp);}
         label(d,X,322,15,332,s->message?T_GOLD:T_MUTED,where);
-        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,s->is_copy?"Edit":"New from it"},{"INFO","More"});
+        if(!s->sheet)HINTS2(d,{"OK","Apply"},{K_RIGHT,s->is_copy?"Edit":"Copy and edit"},{"INFO","More"});
     }else if(it==LR_NEW){
         label(d,X,90,22,330,T_CREAM,"New recipe");
         label(d,X,122,15,330,T_MUTED,"From scratch: neutral settings,");
-        label(d,X,146,15,330,T_MUTED,"or Right on a look to start from it.");
+        label(d,X,146,15,330,T_MUTED,"or Right on a built-in to copy it.");
         if(s->message)label(d,X,322,15,332,T_GOLD,s->message);
         if(!s->sheet)HINTS2(d,{"OK","Create"});
     }else if(LR_IS_MODE(it)){
@@ -486,9 +486,9 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
         const char *name=stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
         stock_swatch(d,X,64,40,mode,offered);
         label(d,X+54,94,22,278,T_CREAM,name);
-        label(d,X+54,118,15,278,T_MUTED,lib_mode_art(mode)?"ART filter":"Picture mode");
-        label(d,X,172,15,330,T_MUTED,"The camera's own mode, as its");
-        label(d,X,196,15,330,T_MUTED,"settings have it.");
+        label(d,X+54,118,15,278,T_MUTED,lib_mode_art(mode)?"Camera ART filter":"Camera mode");
+        label(d,X,172,15,330,T_MUTED,"The camera's own mode: no Studio");
+        label(d,X,196,15,330,T_MUTED,"recipe is used.");
         if(offered)label(d,X,232,15,330,T_MUTED,"OK chooses it and goes to shooting.");
         else label(d,X,232,15,330,T_MUTED,"Not available in this shooting mode.");
         if(s->message)label(d,X,322,15,332,T_GOLD,s->message);
