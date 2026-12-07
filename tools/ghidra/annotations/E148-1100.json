@@ -164,11 +164,32 @@
    "note": "Reads level s8 at h+0x15d4 (-5..5), map h+0x379c descriptor to B+0x214 (class 0) or B+0x94 (class 3), gains B+0x72e/0x732"
   },
   {
+   "address": "0x60391a67",
+   "kind": "function",
+   "name": "e148_effect_output_select",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
    "address": "0x60391d48",
    "kind": "function",
    "name": "e148_shading_out_callback",
    "added": "2026-12-07",
    "note": "Shading output pass callback: B+12=0xF005, then 0x60391649"
+  },
+  {
+   "address": "0x603a4344",
+   "kind": "function",
+   "name": "e148_band_mask_get",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
+   "address": "0x603a6286",
+   "kind": "function",
+   "name": "e148_band_mask_load",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
   },
   {
    "address": "0x603d80e8",

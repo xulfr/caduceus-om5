@@ -57,14 +57,41 @@ the body for each (mostly OM-1 II 1.3 or E-M5 III 1.7, **not** the OM-5 II).
 3. **The camera's own UI for it is in the firmware but dead.** Wiring settings 2166–2175 to a working capture would give
    the stock menu for free. The interlocks are not described.
 
+### OM-5 II 1.1, static (this session, Ghidra cache)
+
+The Shade Effect path is on the OM-5 II, beside the shading pass that core 0023 already drives for a Color Creator
+still's vignette:
+
+- **Setup gate, ART part** `FUN_6038e4d9` (the same function core 0023's vignette goes through):
+  - For P+0x10 bits 0x1800 (the band shading's 2-bit field, bits 11–12), it builds a record:
+    - the ART id from P+0x14;
+    - the variant byte (P+0x16, or 3 for kinds 0x19 / 0x1a);
+    - the orientation, `(flags >> 11) & 3`.
+  - It calls `e148_band_mask_get` (`0x603a4344`) and keeps the mask at **h+0x38e4 (14564)**. That is the offset the
+    notes give for the E-M5 III's result pointer.
+  - A null mask fails the setup with 0x9ecf, as the other effects do.
+- **The mask cache** `e148_band_mask_get`:
+  - 4 slots of 0x5c (92) bytes at 0xa26ee8ac, reference counted, with a busy-wait while a slot is loading;
+  - on a miss, `e148_band_mask_load` (`0x603a6286`). This is the notes' E-M5 III `0x6038cf08` / `0x6038ee4a` pair.
+- **Output step**: `e148_effect_output_select` (`0x60391a67`) picks the pass callback by flag:
+  - 0x1800 → `0x6039192b` (band shading);
+  - 0x80000 → `0x60391644` (the shading pass core 0023 adds for the vignette).
+
+So the route to a graduated look on a Color Creator still is the vignette's route with different bits:
+1. Set 0x800 or 0x1000 in the job's flags at the setup gate, where core 0023 sets 0x80000.
+2. Either let the stock masks load (top and bottom, five softness variants), or answer `e148_band_mask_get` with a
+   92-byte record whose picture is our own 160 × 120 gain mask.
+
+Still open: the record's layout (where the picture pointer sits in the 92 bytes, and its 0x80c format), and what the
+band callback reads besides the mask.
+
 ### Next steps (static, no build)
 
-- Find in our OM-5 II 1.1 analysis (the Ghidra cache) the equivalents of the E-M5 III Shade Effect addresses:
-  - the create-param test (`btst 0x1800`, E-M5 III `0x603781fa`);
-  - the mask cache (`0x6038cf08`) and its loader (`0x6038ee4a`);
-  - the descriptor copy into the command record (`0x6037b35b`).
-- Check whether a Color Creator or Colour Profile still can set the band-shading bits and take a mask from RAM, not
-  from the resource block. If so, a module can supply its own 160 × 120 mask without touching the firmware's resources.
+- Done: the setup gate, the mask cache and the output callback (above).
+- The 92-byte record: `e148_band_mask_load` (`0x603a6286`) and the band callback at `0x6039192b` (no Ghidra function
+  there yet; seed one).
+- The descriptor copy into the command record (E-M5 III `0x6037b35b`): its OM-5 II twin.
+- Whether gains above 1027 are taken, so that a mask can also lift (the stock masks only darken).
 - Then the data-only test on the camera (the owner): a ramp mask, one Shade Effect picture, top and bottom.
 
 ## L-2: Subject detection
