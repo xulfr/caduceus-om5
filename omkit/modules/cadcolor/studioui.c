@@ -275,6 +275,25 @@ static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t
         else st_dot(d,px,py,4,T_CREAM);
     }
 }
+/* The freeform curve over the box curve_box drew (x, y, w, h as given it): a gold line through its points, the point
+ * chosen in Points mode ringed (sel -1 none) */
+static void points_box(struct display_list *d,int x,int y,int w,int h,const struct rx_curve *c,int sel)
+{
+    static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];   /* static: the UI task's stack */
+    int H=(int)d->height,ix=x+6,iy=y+6,iw=w-12,ih=h-12;
+    if(!c->n||rc_check(c))return;
+    for(int i=0;i<=ST_CURVE_N;i++){
+        ops[i]=i?4:2;
+        xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
+        xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*rc_eval(c,rc_lin(255*i/ST_CURVE_N))/1023);
+    }
+    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(T_GOLD),6);
+    for(int k=0;k<c->n;k++){
+        int px=ix+iw*c->pt[2*k]/255,py=iy+ih-ih*c->pt[2*k+1]/255;
+        if(k==sel){st_dot(d,px,py,7,T_GOLD);st_dot(d,px,py,3,T_SURFACE);}
+        else st_dot(d,px,py,4,T_GOLD);
+    }
+}
 static const char *curve_word(const int t[6])
 {
     int any=0;
@@ -746,8 +765,12 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         int t0[6]={st.v[EV_BLACKS],st.look.shadows,st.look.midtones,st.look.highlights,st.v[EV_WHITES],st.look.contrast};
         int pt=focus==WP_BLACKS?0:focus==WP_SHADOWS?1:focus==WP_MIDTONES?2:focus==WP_HIGHLIGHTS?3:
                focus==WP_WHITES?4:focus==WP_CONTRAST?5:-1;
-        if(nav){curve_box(d,X,64,W,236,tv,-1,t0);ry=64+236+16;lines=1;}
-        else{curve_box(d,X,64,S,S,tv,pt,t0);rx=X+S+24;rw=W-S-24;}
+        static struct rx_curve pc;          /* static: the UI task's stack */
+        int ptmode=!nav&&s->ws_point>=0;
+        if(ptmode)ws_points(w,&pc);else pc=v.curve;
+        if(ptmode)pt=-1;
+        if(nav){curve_box(d,X,64,W,236,tv,-1,t0);points_box(d,X,64,W,236,&pc,-1);ry=64+236+16;lines=1;}
+        else{curve_box(d,X,64,S,S,tv,pt,t0);points_box(d,X,64,S,S,&pc,ptmode?s->ws_point:-1);rx=X+S+24;rw=W-S-24;}
     }else if(t==WT_SPLIT){
         int band=!nav&&focus>=WP_TINT&&focus<WP_BALANCE?(focus-WP_TINT)/2:-1;
         ws_split_pic(d,&v,&st,X,64,W,nav?112:128,band);
@@ -792,6 +815,10 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
             int q=0;buf[0]=0;
             if(w->blend!=WS_OFF){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
             text=buf;
+        }else if(c[i].kind==CK_POINTS){
+            int q=0;buf[0]=0;
+            if(v.curve.n){ln_num(buf,16,&q,v.curve.n,0);ln_put(buf,16,&q," points");}else ln_put(buf,16,&q,"None");
+            text=on&&s->ws_point>=0?"Editing":buf;
         }else if(t==WT_DETAIL)text=c[i].note;
         label_right(d,right,base,cap,cw/2,vc,text);
     }
@@ -806,6 +833,8 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     if(!nav && n){
         if(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF))note=c[sel].note;
         else if(c[sel].kind==CK_NUM&&c[sel].note)note=c[sel].note;      /* halation, glow: saved, not rendered */
+        else if(c[sel].kind==CK_POINTS)note=s->ws_point>=0?"FRONT moves in, REAR out; onto a neighbour removes it":
+                                       "Laid over the camera's tone; Contrast and the sliders stay";
         else if(c[sel].front==WP_SHARP&&v.v[EV_SHARP]<-2)note="Below -2 applies to stills only";
     }
     if(s->message)label(d,X,424,14,W,T_GOLD,s->message);
@@ -815,6 +844,8 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
     else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
     else if(t==WT_COLOUR)HINTS2(d,{K_LEFT,"Tools"},{K_UD,"Colour"},{"FRONT","Shift"});
     else if(off)HINTS2(d,{K_LEFT,"Tools"});
+    else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"INFO","Add / remove"},{K_LEFT,"Done"});
+    else if(c[sel].kind==CK_POINTS)HINTS2(d,{K_RIGHT,"Edit points"},{K_LEFT,"Tools"},{"INFO","Reset"});
     else HINTS2(d,{"OK","See through"},{K_LEFT,"Tools"},{"INFO","Reset"});
 }
 

@@ -76,6 +76,7 @@
 typedef struct {
     signed char hue[COL_COLOURS], light[COL_COLOURS], mix[COL_MIX], tints[COL_TINTS];
     signed char balance, blacks, whites;
+    struct rx_curve curve;                  /* the recipe's freeform tone curve over the camera's tone, n 0 none */
 } prof_t;
 
 static const omk_api *api;
@@ -90,6 +91,8 @@ static s16 (*deltas)[256];                  /* 3 x 256 */
 static int cc_home;
 static u32 shown = OMK_PROF_NONE;           /* the profile whose tables are in force: the camera's own at start */
 static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma part was built on */
+static u32 shown_tone = NO_GAMMA;           /* and the camera tone its tone part was laid over */
+static u16 *tone;                           /* the camera's tone on Y (256), then the curve over it */
 static int dirty;                           /* the tables of a profile changed: publish again */
 /* See-through's preview: the workspace draft's table part in place of profile preview_k's (-1 none). Written by the GUI
  * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
@@ -128,6 +131,8 @@ static struct recipe applied_values;        /* what Save and apply wrote, for th
 static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static signed char copy_x[STUDIO_COPIES][RX_COUNT];    /* each copy's recipe format v2 fields (recipemix.h) */
+static struct rx_curve copy_curve[STUDIO_COPIES];  /* each copy's freeform tone curve, n 0 none */
+static struct rx_curve draft_curve;           /* the next queued copy's curve */
 static signed char draft_x[RX_COUNT];       /* the next queued copy's format v2 fields, as ed.v its settings */
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
 static u32 job_visit;
@@ -169,6 +174,7 @@ typedef struct {
     signed char v[EV_COUNT];
 } own_t;
 static own_t own[PROFILES];
+static struct rx_curve own_curve[PROFILES]; /* its freeform tone curve (not in the store record: its size stays) */
 static struct edit ed;                      /* open while the editor is shown in our visit */
 static signed char pending[PROFILES][EV_COUNT];    /* a kept draft, GUI task to core task */
 
@@ -199,7 +205,24 @@ static int tone_set(const prof_t *p)
 
 static int any_set(const prof_t *p)
 {
-    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p);
+    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n;
+}
+
+/* The camera tone's id for the tone part (the curve laid over it in `tone`), or NO_GAMMA: no curve, or the camera's
+ * tone not known yet (core API 37): without it the part would replace the camera's contrast, so none is sent */
+static u32 camera_tone(const prof_t *p)
+{
+    static u16 nodes[256];                  /* static: the core task's stack */
+    u32 id;
+
+    if (!p->curve.n || rc_check(&p->curve))
+        return NO_GAMMA;
+    if (api->isp_camera_tone(self, OMK_ISP_STILLS, tone, &id) && api->isp_camera_tone(self, OMK_ISP_LIVE, tone, &id))
+        return NO_GAMMA;
+    rc_nodes(&p->curve, tone, nodes);
+    for (u32 i = 0; i < 256; i++)
+        tone[i] = nodes[i];
+    return id == NO_GAMMA ? 0 : id;
 }
 
 /* The picture mode the tables follow: the active profile; home = cc, Color Creator while it is stored (core API 35) */
@@ -247,14 +270,15 @@ static u32 camera_gamma(const prof_t *p)
 static void publish(u32 wanted)
 {
     const prof_t *p = 0;
-    u32 gamma = NO_GAMMA, i;
+    u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, i;
     int rc;
 
     if (wanted != OMK_PROF_NONE) {
         p = settings(slot_of(wanted) + 1);
         gamma = camera_gamma(p);            /* also fills `deltas` and `camera` */
+        tone_id = camera_tone(p);           /* also fills `tone` */
     }
-    if (wanted == shown && gamma == shown_gamma && !dirty)
+    if (wanted == shown && gamma == shown_gamma && tone_id == shown_tone && !dirty)
         return;
     if (!p) {
         rc = api->isp_override(self, 0, 0);
@@ -269,6 +293,8 @@ static void publish(u32 wanted)
             tone_set(p);
             col_put_gamma(block, camera, (const s16 (*)[256])deltas);
         }
+        if (tone_id != NO_GAMMA)
+            col_put_tone(block, tone);
         rc = block[OMK_ISPB_PRESENT] ? api->isp_override(self, block, OMK_ISPB_SIZE) : api->isp_override(self, 0, 0);
     }
     if (rc == -2) {
@@ -281,11 +307,13 @@ static void publish(u32 wanted)
     else if (!p)
         api->log(self, OMK_LOG_INFO, "the camera's own colour tables");
     else
-        api->log(self, OMK_LOG_INFO, "%s %u: colour tables on%s", wanted == OMK_PROF_CC ? "color creator, slot" :
+        api->log(self, OMK_LOG_INFO, "%s %u: colour tables on%s%s", wanted == OMK_PROF_CC ? "color creator, slot" :
                  "color profile", slot_of(wanted) + 1,
-                 gamma != NO_GAMMA ? ", with tone" : tone_set(p) ? ", tone when the camera's gamma is known" : "");
+                 gamma != NO_GAMMA ? ", with tone" : tone_set(p) ? ", tone when the camera's gamma is known" : "",
+                 tone_id != NO_GAMMA ? ", with curve" : p->curve.n ? ", curve when the camera's tone is known" : "");
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
     shown_gamma = gamma;
+    shown_tone = tone_id;
 }
 
 /* A profile's settings as the editor's draft, and back */
@@ -330,6 +358,7 @@ static void use_look(u32 k)
 
     if (own[k].on) {
         unpack(own[k].v, &prof[k]);
+        prof[k].curve = own_curve[k];
         return;
     }
     prof[k] = ini[k];
@@ -378,6 +407,7 @@ static void look_done(void *arg)
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
     if (studio_on && index >= (u32)imported) {
         for (i=0;i<EV_COUNT;i++) own[k].v[i]=copy_values[index-imported][i];
+        own_curve[k]=copy_curve[index-imported];
         own[k].on=1;
         sharp_of(k,own[k].v[EV_SHARP]);
         if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
@@ -593,6 +623,7 @@ static void values_done(u32 k, int index)
     for(int i=0;i<LOOK_NAME;i++)held[k].name[i]=applied_name[i];
     if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
+    own_curve[k]=applied_values.curve;
     own[k].on=1;
     sharp_of(k,own[k].v[EV_SHARP]);
     if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
@@ -1134,6 +1165,7 @@ static void sync_copies(void)
     for (u32 i=0;i<library.count;i++) {    /* all of them: a rename or delete changes earlier copies */
         for(int j=0;j<EV_COUNT;j++)copy_values[i][j]=library.copies[i].values[j];
         for(int j=0;j<RX_COUNT;j++)copy_x[i][j]=library.copies[i].x[j];
+        copy_curve[i]=library.copies[i].curve;
         looks[imported+i]=library.copies[i].look;
         for(int j=0;j<=LOOK_NAME;j++)shelf_names[imported+i][j]=looks[imported+i].name[j];
     }
@@ -1219,6 +1251,7 @@ static void queue_library(int op)
         if(!take_name(c->look.name,-1))return;
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
+        c->curve=draft_curve;
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.blends[pending_library.count]=blend;
@@ -1233,6 +1266,7 @@ static void queue_library(int op)
         for(int j=0;j<=LOOK_NAME;j++)c->look.name[j]=name[j];
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
+        c->curve=draft_curve;
         for(int j=0;j<12;j++){c->look.hue[j]=ed.v[EV_HUE+j];c->look.light[j]=ed.v[EV_LIGHT+j];}
         c->look.sharpness=ed.v[EV_SHARP]<-2?-2:ed.v[EV_SHARP];
         pending_library.blends[c0]=blend;
@@ -1270,6 +1304,7 @@ static void resolve(int i,struct recipe *r)
 {
     r->look=looks[i];
     for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: the camera's WB, no effects */
+    if(i>=imported)r->curve=copy_curve[i-imported];else for(u32 j=0;j<sizeof(r->curve);j++)((u8 *)&r->curve)[j]=0;
     if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
     else{
         pack(&ini[view.slot],r->v);
@@ -1357,6 +1392,7 @@ static void ws_blend_out(void)
     ws_texts();
     for(int j=0;j<EV_COUNT;j++){save_blend.base.values[j]=wsd.base.v[j];save_blend.b.values[j]=wsd.b.v[j];}
     for(int j=0;j<RX_COUNT;j++){save_blend.base.x[j]=wsd.base.x[j];save_blend.b.x[j]=wsd.b.x[j];}
+    save_blend.base.curve=wsd.base.curve;save_blend.b.curve=wsd.b.curve;save_blend.curve_own=(u8)wsd.curve_own;
     save_blend.base.look=wsd.base.look;save_blend.b.look=wsd.b.look;
     part_name(&save_blend.base,wsd.base_src==WS_NEUTRAL?"":wsd.base_src==WS_KEPT?wsd.base.look.name:style.ws_base);
     part_name(&save_blend.b,style.ws_blend);
@@ -1369,7 +1405,7 @@ static void ws_open(int src,int base_src,const struct recipe *base)
 {
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
-    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
+    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_point=-1;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
     for(int t=0;t<WT_COUNT;t++)style.ws_ctl[t]=0;
 }
 static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
@@ -1386,6 +1422,8 @@ static void ws_open_entry(int i)
     kept.base.look=b->base.look;kept.b.look=b->b.look;
     for(int j=0;j<EV_COUNT;j++){kept.base.v[j]=b->base.values[j];kept.b.v[j]=b->b.values[j];}
     for(int j=0;j<RX_COUNT;j++){kept.base.x[j]=b->base.x[j];kept.b.x[j]=b->b.x[j];}
+    kept.base.curve=b->base.curve;kept.b.curve=b->b.curve;
+    kept.curve_own=b->curve_own;kept.curve=r.curve;
     kept.base_src=kept.blend=WS_KEPT;kept.share=b->share;
     for(int p=0;p<WP_COUNT;p++)kept.adj[p]=b->adj[p];
     ws_value(&kept,&v);
@@ -1494,6 +1532,7 @@ static void ws_reset_ctl(const struct ws_ctl *c)
         wsd.base=r;wsd.dirty=1;break;
     case CK_BLEND:if(wsd.blend!=WS_OFF){wsd.blend=WS_OFF;wsd.dirty=1;}break;
     case CK_AMOUNT:if(wsd.blend!=WS_OFF){wsd.share=50;wsd.dirty=1;}break;
+    case CK_POINTS:ws_reset_points(&wsd);break;
     }
 }
 /* OK on the tool list, or Save and apply on Keep these changes?: the recipe applied to the visit's Colour Profile in
@@ -1524,6 +1563,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
             style.draft=v.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
             for(int j=0;j<RX_COUNT;j++)draft_x[j]=v.x[j];
+            draft_curve=v.curve;
             ws_keep=2;                      /* until the archive job says it is saved */
             if(kind!=WC_APPLY)ws_blend_out();
             if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
@@ -1668,6 +1708,7 @@ static int sheet_key(omk_ev_pm_key *d)
             resolve(view.cursor,&r);style.draft=r.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
             for(int j=0;j<RX_COUNT;j++)draft_x[j]=r.x[j];
+            draft_curve=r.curve;
             save_blend.on=0;
             if(view.cursor>=imported && view.cursor<nlooks)save_blend=library.blends[view.cursor-imported];
             default_name(shelf_names[view.cursor]);queue_library(OP_COPY);break;
@@ -1684,6 +1725,7 @@ static int sheet_key(omk_ev_pm_key *d)
             style.draft=r.look;
             for(int j=0;j<EV_COUNT;j++)ed.v[j]=r.v[j];
             for(int j=0;j<RX_COUNT;j++)draft_x[j]=r.x[j];
+            draft_curve=r.curve;
             default_name(ws_prefix());name_open(0,ST_WORKSPACE);break;
         case SR_DISCARD:
             ws_discard();
@@ -1717,6 +1759,7 @@ static void preview_follow(void)
         struct recipe r;
         ws_value(&wsd,&r);
         unpack(r.v,&preview);
+        preview.curve=r.curve;
         preview_k=view.slot;dirty=1;
     }else{
         style.see_through=0;
@@ -1752,7 +1795,19 @@ static int workspace_key(omk_ev_pm_key *d)
     }else{
         /* White balance: Mode, Kelvin, Fine tune (both shifts at once: the front dial amber - blue, the rear green -
            magenta) as rows */
-        if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
+        if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, INFO adds */
+            struct rx_curve pc;
+            ws_points(&wsd,&pc);
+            if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
+                style.ws_point=(style.ws_point+pc.n+(key==OMK_KEY_DOWN?-1:1))%pc.n;
+            else if(key==OMK_KEY_DIAL_FRONT)style.ws_point=ws_point_move(&wsd,style.ws_point,4*d->steps,0);
+            else if(key==OMK_KEY_DIAL_REAR)style.ws_point=ws_point_move(&wsd,style.ws_point,0,4*d->steps);
+            else if(key==OMK_KEY_INFO)style.ws_point=ws_point_info(&wsd,style.ws_point);
+            else if(key==OMK_KEY_OK){tail=key;style.see_through=!style.see_through;}
+            else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){if(key!=OMK_KEY_LEFT)tail=key;style.ws_point=-1;}
+        }
+        else if(key==OMK_KEY_RIGHT && c[*sel].kind==CK_POINTS)style.ws_point=0;
+        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
@@ -1762,6 +1817,10 @@ static int workspace_key(omk_ev_pm_key *d)
             style.ws_focus=0;style.see_through=0;
         }else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
         else if(key==OMK_KEY_INFO)ws_reset_ctl(&c[*sel]);
+    }
+    {   /* Points mode lasts while the Points row is the one adjusted */
+        int m=ws_controls(style.ws_tool,style.ws_sector,c),k=style.ws_ctl[style.ws_tool];
+        if(!style.ws_focus || k<0 || k>=m || c[k].kind!=CK_POINTS)style.ws_point=-1;
     }
     preview_follow();
     shelf_draw();
@@ -2308,7 +2367,8 @@ int module_init(const omk_api *a, omk_mod *m)
     block = api->alloc(self, OMK_ISPB_SIZE);
     camera = api->alloc(self, 3 * 256 * sizeof(u16));
     deltas = api->alloc(self, 3 * 256 * sizeof(s16));
-    if (!block || !camera || !deltas)
+    tone = api->alloc(self, 256 * sizeof(u16));
+    if (!block || !camera || !deltas || !tone)
         return 3;
     for (p = 0; p < PROFILES; p++) {
         read_range(p, "hue", ini[p].hue, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);

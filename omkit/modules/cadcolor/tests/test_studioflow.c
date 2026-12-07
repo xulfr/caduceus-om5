@@ -50,8 +50,10 @@ static u32 current_profile=OMK_PROF_COLOR(1);
 static s16 cell_store[2048];
 static int mono_writes;
 static int busy, writes, publications, short_write;
+static u8 last_block[OMK_ISPB_SIZE];static int last_block_on;
 static int override(omk_mod *m,const void *data,u32 size){
     (void)m;CHECK((data && size==OMK_ISPB_SIZE) || (!data && !size));   /* NULL: no override (neutral) */
+    last_block_on=data!=0;if(data)memcpy(last_block,data,OMK_ISPB_SIZE);
     return ++publications==1?-2:0;
 }
 static int sharps;
@@ -803,6 +805,28 @@ static void entry_flow(void){
 /* home = cc (owner, 2026-12-06): colour recipes go to the stock Color Creator whatever mode is up; the Colour Profiles
  * stay the camera's own (no cell written, no tables on them, no stills Sharpness); mono keeps its Monochrome Profile home */
 static int gamma_unknown(omk_mod *m,u32 kind,u16 *g,u32 *id){(void)m;(void)kind;(void)g;(void)id;return -1;}
+static int tone_known;                  /* the fake camera tone: a gentle S (or unknown, -2) */
+static int camera_tone_fake(omk_mod *m,u32 kind,u16 *t,u32 *id){
+    (void)m;(void)kind;if(!tone_known)return -2;
+    for(int i=0;i<256;i++)t[i]=(u16)(i*4+(i<128?-(i*(128-i))/64:((i-128)*(255-i))/64));
+    *id=7;return 0;
+}
+/* The freeform tone curve: published as the ISPB tone part over the camera's tone, only once that is known */
+static void curve_flow(void){
+    u32 old=shown;
+    prof_t *p=&prof[CC_SLOT];
+    struct rx_curve c={3,{0,0,128,160,255,255}};
+    p->curve=c;dirty=1;tone_known=0;
+    publish(OMK_PROF_CC);
+    CHECK(!last_block_on || !((last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8)&OMK_ISPB_P_TONE));
+    tone_known=1;dirty=1;publish(OMK_PROF_CC);
+    CHECK(last_block_on && ((last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8)&OMK_ISPB_P_TONE));
+    {u16 cam[256],want[256];u32 id;camera_tone_fake(0,0,cam,&id);rc_nodes(&c,cam,want);
+     for(int i=0;i<256;i++)CHECK((last_block[OMK_ISPB_TONE+2*i]|last_block[OMK_ISPB_TONE+2*i+1]<<8)==want[i]);
+     CHECK(want[128]>cam[128]);}      /* the midtones lifted over the camera's own */
+    int n=publications;publish(OMK_PROF_CC);CHECK(publications==n);   /* nothing changed: not sent again */
+    p->curve.n=0;dirty=1;publish(old);tone_known=0;
+}
 static void cc_flow(void){
     CHECK(home_cc("cc") && home_cc("") && home_cc("CC") && !home_cc("cp"));
     if(queued)flush_job();
@@ -898,7 +922,7 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.cfg_str=config_text,
+        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.cfg_str=config_text,
         .pm_stock=stock_list};
     api=&fake;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
@@ -945,6 +969,20 @@ int main(void){
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);snapshot("ws-tone-moved");
     press(OMK_KEY_LEFT,0);snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);press(OMK_KEY_INFO,0);
+    /* The freeform curve: Right on Points edits them; INFO adds a point between, the dials move it, Left is done */
+    {int row=style.ws_ctl[WT_TONE];struct recipe v;
+     while(style.ws_ctl[WT_TONE]!=6)press(OMK_KEY_DOWN,0);
+     CHECK(style.ws_point<0);press(OMK_KEY_RIGHT,0);CHECK(style.ws_point==0 && !wsd.curve_own);
+     press(OMK_KEY_INFO,0);CHECK(style.ws_point==1 && wsd.curve_own && wsd.curve.n==3 && wsd.curve.pt[2]==127);
+     int out=wsd.curve.pt[3];press(OMK_KEY_DIAL_REAR,5);CHECK(wsd.curve.pt[3]==out+20 && wsd.dirty);
+     press(OMK_KEY_DIAL_FRONT,-2);CHECK(wsd.curve.pt[2]==119);
+     press(OMK_KEY_DOWN,0);CHECK(style.ws_point==0);press(OMK_KEY_UP,0);CHECK(style.ws_point==1);
+     snapshot("ws-tone-points");
+     press(OMK_KEY_LEFT,0);CHECK(style.ws_point<0 && style.ws_focus);
+     ws_value(&wsd,&v);CHECK(v.curve.n==3 && v.curve.pt[3]==out+20);
+     snapshot("ws-tone-points-row");
+     press(OMK_KEY_INFO,0);CHECK(!wsd.curve_own);ws_value(&wsd,&v);CHECK(!v.curve.n);
+     while(style.ws_ctl[WT_TONE]!=row)press(OMK_KEY_UP,0);}
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.ws_tool==WT_SPLIT && style.ws_ctl[WT_SPLIT]==2);press(OMK_KEY_INFO,0);
     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
@@ -1014,8 +1052,8 @@ int main(void){
     busy=1;press(OMK_KEY_OK,0);
     CHECK(writes==1 && !visit && last_sat==expected && queued && stepped[0]==0 && studio_apply_job);
     flush_job();busy=0;press(OMK_KEY_OK_UP,0);
-    static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];
-    block=tables;deltas=adjustments;shown=OMK_PROF_COLOR(1);
+    static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
+    block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     step(NULL);CHECK(own[0].on && publications==1 && dirty && !studio_apply_job && !held[0].index);
     CHECK(!memcmp(own[0].v,now.v,EV_COUNT));
     step(NULL);CHECK(publications==2 && !dirty && prof[0].hue[0]==now.v[EV_HUE]);
@@ -1044,6 +1082,7 @@ int main(void){
     entry_flow();
     camera_flow();
     cc_flow();
+    curve_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");

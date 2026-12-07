@@ -179,6 +179,13 @@ int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, 
     return any != 0;
 }
 
+void col_put_tone(u8 *block, const u16 tone[256])
+{
+    add_part(block, OMK_ISPB_P_TONE);
+    for (u32 i = 0; i < 256; i++)
+        put16(block + OMK_ISPB_TONE + 2 * i, (s16)(tone[i] > 1023 ? 1023 : tone[i]));
+}
+
 void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256])
 {
     u32 c, i;

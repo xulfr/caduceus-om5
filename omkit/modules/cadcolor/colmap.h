@@ -32,7 +32,9 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
 #define COL_TINTS 6                         /* colour, strength of shadows, midtones, highlights */
 int col_parse_range(const char *text, signed char *out, u32 n, int min, int max);
 int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256]);
-void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256]);     /* camera: 3 x 256, R, G, B */
+void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256]);
+/* the tone part (OMK_ISPB_P_TONE): 256 nodes on Y, 0..1023; it replaces the camera's tone */
+void col_put_tone(u8 *block, const u16 tone[256]);     /* camera: 3 x 256, R, G, B */
 
 /* The field values themselves, for the log and the tests */
 s16 col_hue_field(int step);

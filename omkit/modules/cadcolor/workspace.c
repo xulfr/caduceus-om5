@@ -154,6 +154,14 @@ void ws_reset(struct ws_draft *d, int p)
     d->dirty = 1;
 }
 
+static int memcmp_u8(const u8 *a, const u8 *b, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (a[i] != b[i])
+            return 1;
+    return 0;
+}
+
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
     /* each tool's settings: one or two runs of parameters */
