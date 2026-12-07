@@ -519,7 +519,7 @@ static void actions_flow(void){
     wb_mode=-1;
     while(style.ws_tool!=WT_BASE)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);CHECK(writes==w+3 && !visit && !strncmp(draft_name,"New 01      ",LOOK_NAME));
-    CHECK(wb_mode==3 && !wb_kelvin);        /* the recipe's WB mode Shade written in the same press (camera number 3) */
+    CHECK(wb_mode==8 && !wb_kelvin);        /* the recipe's WB mode Shade written in the same press (camera number 8) */
     finish_save();step(NULL);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY);
     int fresh=index_of("New 01");CHECK(fresh==nlooks-1 && library.count==count+1);

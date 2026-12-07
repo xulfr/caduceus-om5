@@ -116,3 +116,28 @@ How to use it:
 | `-2` refusal | Designed 1 s throttle; CP2 only passed through | None |
 | Early SCP restart | No evidence in the log; finding 1 is why | None until a 0026 log |
 | Photo crash after mode change | Mode change, cells and tables in one press | `settle_ms` test switch, off by default |
+
+## Camera, 2026-12-07: the debug card's log (`caduceus-bughunt-0026-debug.zip`)
+
+The owner shot and changed profiles; the camera restarted five times (runs `27DBEF7B`, `386325BA`, `352886D7`,
+`C3457FD3`, `4407CD98`). No `NMI record` line appeared at the next start.
+
+- **Every start logged `E grain: the look's grain hooks not installed, step 92`.** Step 92 is `drv_code_jump`
+  refusing the 0023 shading hook at `0x6038a5ad`. Its 5 bytes cross a 16-byte line (`0x6038a5b0`), so the guard
+  refuses it (rc 2).
+- **Half the hooks stayed live.** By then SET, SEL, H2, H3 and D were already in, and W was never put in.
+  `install()` returned the step but left those hooks live. `grain.c` then gave up (`ngrn = 0`) with half a set
+  running on Natural's stills key.
+- **The first restart fits it.** Run `27DBEF7B` restarted right after a shot in Natural, with no Studio change.
+- **Why only now.** This came in with CADCOLOR taking the grain route at boot on every card (4e2d887 / 0025).
+  Before that, only FILMLOOK cards ever ran `install()`.
+- **Fix, patch 0028.** G moves to the gate's mode test, `0x6038a5a1`: 5 bytes in one line, with nothing branching
+  into them. The trampoline does the displaced dispatch on P+8: 1 goes to the planner call, 0 or 2 to the key
+  test, anything else out. `install()` now removes the hooks already in when a later step fails.
+- **Not every crash may be this one.** The earlier photo crashes (redesign-10, before the grain route) remain open.
+  The next log should show `grain: the look's grain by CADCOLOR` instead of `step 92`.
+
+**WB.** A recipe saved with Daylight left the camera on Underwater, although `CADCOLOR wrote 3 values, from
+setting 1578`. CADCOLOR's WB mode numbers had been taken from the shift table's order (`0, 18, 3, 1, …`). Setting
+1578's own descriptor lists the WB menu's order (`0, 6, 8, 7, 1, 3, 18, 17, …`), so 18 is Underwater. Daylight,
+Shade and Cloudy are now 6, 8 and 7. The shift cells keep the shift table's order.

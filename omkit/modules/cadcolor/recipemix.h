@@ -89,9 +89,11 @@ int rx_kelvin(int step);
 int rx_kelvin_step(int kelvin);
 /* A mode's colour temperature in K (Kelvin mode: its step's); 0 - none (Auto, the camera's) */
 int rx_wb_kelvin(int mode, int step);
-/* The camera's number for a WB mode (setting 1578), -1 for RXW_CAMERA. Inferred, not checked on the camera: the
- * firmware's shift table orders the 13 modes 0, 18, 3, 1, 6, 17, 7, 8, 13..16, 9, which reads as the WB menu (Auto,
- * Daylight, Shade, Cloudy, Incandescent, Fluorescent, Underwater, Flash, One-touch 1..4, Custom Kelvin) */
+/* The camera's number for a WB mode (setting 1578), -1 for RXW_CAMERA. Setting 1578's stock descriptor lists its 13
+ * values in the WB menu's order, 0, 6, 8, 7, 1, 3, 18, 17, 13..16, 9 (Auto, Daylight, Shade, Cloudy, Incandescent,
+ * Fluorescent, Underwater, Flash, One-touch 1..4, Custom Kelvin). The shift cells follow another order, the firmware's
+ * shift table's 0, 18, 3, 1, 6, 17, 7, 8, 13..16, 9 (cadcolor.c wb_order). Camera, 2026-12-07: a recipe with Daylight
+ * written as 18 (the shift table's second) left the camera on Underwater, so 18 is Underwater and Daylight is 6 */
 int rx_wb_camera(int mode);
 
 /* The curve: 0 valid (none, or 2..RC_POINTS points rising in `in`), else 1 */

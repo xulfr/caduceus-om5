@@ -48,6 +48,7 @@ evidence and the decision behind it: [the OMKit spike](../research/OM5II-OMKIT-S
 | 0025 | **Effects without grain tiles** (no API change): the grain route's hooks go in with no `GRAIN` files; clarity, shading and optics run on key-11 stills with a bare texture row | host (`module`); not run in OM-Emu or on the camera |
 | 0026 | **Log: warnings and errors to the card at once** (no API change): a WARN/ERROR line is written at the next 250 ms service; a steady stream every 1 s (was 3 s) | host build; camera pending |
 | 0027 | **The custom mode in force** (API 39): `pm_custom()` 1..4 while the dial's C1..C4 recall is in force (setting 41), 0 none; the menu's recall is not seen | host (`core`); not run in OM-Emu or on the camera |
+| 0028 | **Fix for 0023: the shading hook re-sited; a failed grain install takes its hooks out** (no API change): G at the setup gate's mode test `0x6038a5a1` (the old site crossed a 16-byte line: every start logged `step 92` on the camera, with half the grain hooks left in); a later failing step now removes the hooks already in | host build; camera pending |
 
 ## Modules
 

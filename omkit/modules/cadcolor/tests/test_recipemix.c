@@ -91,6 +91,8 @@ int main(void)
     {
         static const int camera[13] = {0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9};
         CHECK(rx_wb_camera(RXW_CAMERA) == -1 && rx_wb_camera(RXW_AUTO) == 0 && rx_wb_camera(RXW_COUNT) == -1);
+        CHECK(rx_wb_camera(RXW_DAYLIGHT) == 6 && rx_wb_camera(RXW_SHADE) == 8 && rx_wb_camera(RXW_CLOUDY) == 7 &&
+              rx_wb_camera(RXW_KELVIN) == 9);       /* the menu's order (1578's descriptor), not the shift table's */
         for (int m = 1; m < RXW_COUNT; m++) {
             int found = 0;
             for (int i = 0; i < 13; i++)

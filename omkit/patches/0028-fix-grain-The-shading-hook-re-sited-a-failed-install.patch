@@ -1,0 +1,221 @@
+From c7436f01bc147e4fff9d9f8b996f7144ccd4dab6 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 09:46:46 +0000
+Subject: [PATCH] fix(grain): The shading hook re-sited; a failed install takes
+ its hooks out
+
+Camera 2026-12-07 (debug log, runs 27DBEF7B..4407CD98): every start
+logged 'grain hooks not installed, step 92'. The 0023 setup gate hook
+at 0x6038a5ad crosses a 16-byte line, so drv_code_jump refused it, after
+SET, SEL, H2, H3 and D were already in and with W never put in. Half a
+set stayed live; the stills then restarted the camera.
+
+G now sits at the gate's mode test, 0x6038a5a1 (5 bytes in one line, no
+branch into it); the trampoline does the displaced dispatch on P+8.
+install() takes the hooks already in out again, last first, when a
+later step fails (drv_code_unjump). Host build; not run in OM-Emu or on
+the camera.
+---
+ src/core/include/omk_drv.h           |  2 +
+ src/platform/om5m2/fw1100/drv.c      | 20 +++++++++
+ src/platform/om5m2/fw1100/fw.ld      |  2 +
+ src/platform/om5m2/fw1100/graindrv.c | 67 +++++++++++++++++++++-------
+ src/platform/om5m2/fw1100/thunks.s   | 17 ++++++-
+ 5 files changed, 89 insertions(+), 19 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 10cbc77..55533f2 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -107,6 +107,8 @@ int drv_ev_install(u32 event);
+ 
+ /* jmp in firmware code to target. 0 - installed; 1 - unexpected bytes in place; 2 - crosses a cache line */
+ int drv_code_jump(u32 site, const u8 *before, void *target);
++/* A jump drv_code_jump put in, taken out: before back in place. 0; 1 - no jump of ours there */
++int drv_code_unjump(u32 site, const u8 *before);
+ 
+ /* Power hooks (core/power.c): install hook i, its name in *name; the result as drv_code_jump,
+  * -1 - no more hooks. The hooks call power_hook (omk_power.h) from firmware tasks.
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index d5995f1..66cb810 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -183,6 +183,26 @@ int drv_code_jump(u32 site, const u8 *before, void *target)
+     return 0;
+ }
+ 
++int drv_code_unjump(u32 site, const u8 *before)
++{
++    volatile u8 *p = (volatile u8 *)(site + UNCACHED);
++    u32 st;
++    int k;
++
++    if (site / ICACHE_LINE != (site + JMP_LEN - 1) / ICACHE_LINE)
++        return 1;
++    st = drv_lock();
++    if (p[0] != JMP_D32) {
++        drv_unlock(st);
++        return 1;
++    }
++    p[0] = before[0];                       /* the opcode first: the old bytes after it are never run as a jump's */
++    for (k = 1; k < JMP_LEN; k++)
++        p[k] = before[k];
++    drv_unlock(st);
++    return 0;
++}
++
+ /* Screen timeouts (uitime.h). The picture mode screen's nine places are checked, all of them, before any is written:
+  * each must arm the timer with the stock 8 s or with the time written last. The immediates are written through the
+  * uncached alias under the firmware lock (no task of CPU 0 runs the screen's handlers meanwhile; they run in the GUI
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index df0186b..d9475e3 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -117,6 +117,8 @@ grain_set_back = 0x6036fc79;            /* past mov (a2),a0; mov (24,a0),a0 at 0
+ /* the look's grain, graindrv.c: the texture */
+ grain_h2_back = 0x603a5319;             /* the tile node builder past mov sp,a0; add 164,a0 at 0x603a5314 */
+ grain_setup_back = 0x6038a5b2;          /* the setup gate at its cmp 12,d1, after mov (11308,a0),d1; clr d0 at 0x6038a5ad */
++grain_gate_one = 0x6038a5b6;            /* the setup gate's planner call (P+8 is 1) */
++grain_gate_out = 0x6038a5bb;            /* the setup gate's exthu d0; ret (P+8 neither 0, 1 nor 2) */
+ grain_h3_back = 0x6038a5d6;             /* the cleanup gate past mov (11308,a0),d0; cmp 12,d0 at 0x6038a5d0 */
+ grain_wl_back = 0x6038a537;             /* the planner selector 0x6038a4f0 past mov (11308,a2),d0; cmp 12,d0 at 0x6038a531 */
+ grain_wl_after = 0x6038a549;            /* ... after its planner call: d0 the planner's result, a2 h, a3 P */
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 55b0fff..315f641 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -120,7 +120,8 @@
+ #define H3_SITE 0x6038a5d0
+ #define W_SITE 0x6038a531
+ #define D_SITE 0x6036fbbb
+-#define G_SITE 0x6038a5ad                   /* the setup gate's key test (shading, see drv_grain_setup) */
++#define G_SITE 0x6038a5a1                   /* the setup gate's mode test (shading, see drv_grain_setup): 0x6038a5ad,
++                                               the key test, crosses a 16-byte line (drv_code_jump 2, camera 2026-12-07) */
+ #define SETUP_FLAGS 0x0017ff00u             /* the flags 0x6038e4d9 builds resources for (0x300 .. 0x100000) */
+ #define SHADE_FLAG 0x80000u
+ #define H_FLAGS 16                          /* h+16 (P+12): the job's flags */
+@@ -979,7 +980,7 @@ static int install(const drv_grain_cfg *c)
+     static const u8 h3_site[5] = {0xfa, 0x00, 0x2c, 0x2c, 0xa0};   /* mov (11308,a0),d0; cmp 12,d0 (+ 0x0c) */
+     static const u8 w_site[5] = {0xfa, 0x02, 0x2c, 0x2c, 0xa0};    /* mov (11308,a2),d0; cmp 12,d0 (+ 0x0c) */
+     static const u8 d_site[5] = {0xf8, 0x24, 0x18, 0x8a, 0x01};    /* mov (24,a0),a1; mov 1,d2 */
+-    static const u8 g_site[5] = {0xfa, 0x04, 0x2c, 0x2c, 0x00};    /* mov (11308,a0),d1; clr d0 (cmp 12,d1 after) */
++    static const u8 g_site[5] = {0xc8, 0x15, 0xa5, 0x02, 0xc8};    /* beq; cmp 2,d1; beq (its 08, cmp 0,d1 after) */
+     volatile tex_t *t;
+     int rc;
+ 
+@@ -991,7 +992,7 @@ static int install(const drv_grain_cfg *c)
+     if (*(volatile u8 *)(SEL_SITE + 5 + DRV_UNCACHED) != 0x41 || *(volatile u8 *)(SEL_SITE + 6 + DRV_UNCACHED) != 0x10)
+         return 2;
+     if (*(volatile u8 *)(H3_SITE + 5 + DRV_UNCACHED) != 0x0c || *(volatile u8 *)(W_SITE + 5 + DRV_UNCACHED) != 0x0c ||
+-        *(volatile u8 *)(G_SITE + 5 + DRV_UNCACHED) != 0xa5 || *(volatile u8 *)(G_SITE + 6 + DRV_UNCACHED) != 0x0c)
++        *(volatile u8 *)(G_SITE + 5 + DRV_UNCACHED) != 0x08 || *(volatile u8 *)(G_SITE + 6 + DRV_UNCACHED) != 0xa5)
+         return 3;
+     t = mem_alloc(sizeof(tex_t));
+     if (!t)
+@@ -1005,27 +1006,59 @@ static int install(const drv_grain_cfg *c)
+     if (rc)
+         return 10 + rc;
+     rc = drv_code_jump(SEL_SITE, sel_site, (void *)drv_tramp_grain_sel);
+-    if (rc)
+-        return 20 + rc;
++    if (rc) {
++        rc += 20;
++        goto undo_set;
++    }
+     rc = drv_code_jump(H2_SITE, h2_site, (void *)drv_tramp_grain_h2);
+-    if (rc)
+-        return 40 + rc;
++    if (rc) {
++        rc += 40;
++        goto undo_sel;
++    }
+     rc = drv_code_jump(H3_SITE, h3_site, (void *)drv_tramp_grain_h3);
+-    if (rc)
+-        return 50 + rc;
++    if (rc) {
++        rc += 50;
++        goto undo_h2;
++    }
+     rc = drv_alloc_large(0);                /* the setup hook; mode 1 only while the look's grain is on (grain.c) */
+-    if (rc)
+-        return 100 + rc;
++    if (rc) {
++        rc += 100;
++        goto undo_h3;
++    }
+     rc = drv_code_jump(D_SITE, d_site, (void *)drv_tramp_grain_det);
+-    if (rc)
+-        return 80 + rc;
++    if (rc) {
++        rc += 80;
++        goto undo_h3;
++    }
+     rc = drv_code_jump(G_SITE, g_site, (void *)drv_tramp_grain_setup);   /* before W: only W's jobs are shaded */
+-    if (rc)
+-        return 90 + rc;
++    if (rc) {
++        rc += 90;
++        goto undo_d;
++    }
+     rc = drv_code_jump(W_SITE, w_site, (void *)drv_tramp_grain_wl);
+-    if (rc)
+-        return 70 + rc;
++    if (rc) {
++        rc += 70;
++        goto undo_g;
++    }
+     return 0;
++    /* A step that failed: the hooks already in go out again, last first - half a set must never run (camera
++     * 2026-12-07: SET, SEL, H2, H3 and D in without G and W, restarts at stills). The allocator's setup hook stays
++     * (mode 0 is the stock layout) */
++undo_g:
++    drv_code_unjump(G_SITE, g_site);
++undo_d:
++    drv_code_unjump(D_SITE, d_site);
++undo_h3:
++    drv_code_unjump(H3_SITE, h3_site);
++undo_h2:
++    drv_code_unjump(H2_SITE, h2_site);
++undo_sel:
++    drv_code_unjump(SEL_SITE, sel_site);
++undo_set:
++    drv_code_unjump(SET_SITE, set_site);
++    slot()[1] = 0;                          /* no hook reads it now: the block is the arena's again */
++    mem_free((void *)t);
++    return rc;
+ }
+ 
+ /* Once: a second call gives the first one's result (a hook that went in stays) */
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 0592c8a..a85cc22 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -1432,10 +1432,23 @@ _drv_tramp_grain_h3:
+ 	cmp	12,d0
+ 	jmp	grain_h3_back
+ 
+-# G, the setup gate 0x6038a584 at 0x6038a5ad (P+8 is 0 or 2; a0 = h): drv_grain_setup(h) gives the key to compare (12
+-# for a shaded profile still), then the displaced clr d0; the gate goes on at its cmp 12,d1
++# G, the setup gate 0x6038a584 at 0x6038a5a1, its mode test (d1 = P+8, the flags of cmp 1,d1; a0 = h): the displaced
++# beq 0x6038a5b6; cmp 2,d1; beq 0x6038a5ad and the cmp 0,d1; beq 0x6038a5ad after them are done here - 1 to the
++# planner call, 0 or 2 to the key test, anything else out at 0x6038a5bb (d0 as it was). At the key test
++# drv_grain_setup(h) gives the key to compare (12 for a shaded profile still) in place of mov (11308,a0),d1, then the
++# displaced clr d0; the gate goes on at its cmp 12,d1
+ 	.global	_drv_tramp_grain_setup
+ _drv_tramp_grain_setup:
++	cmp	1,d1
++	beq	.Lgate_one
++	cmp	2,d1
++	beq	.Lgate_key
++	cmp	0,d1
++	beq	.Lgate_key
++	jmp	grain_gate_out
++.Lgate_one:
++	jmp	grain_gate_one
++.Lgate_key:
+ 	add	-4,sp
+ 	movm	[d2,d3,a2,a3,other],(sp)
+ 	add	-12,sp
+-- 
+2.43.0
+

@@ -114,7 +114,7 @@ int rx_wb_kelvin(int mode, int step)
 
 int rx_wb_camera(int mode)
 {
-    static const signed char camera[RXW_COUNT] = {-1, 0, 18, 3, 1, 9};
+    static const signed char camera[RXW_COUNT] = {-1, 0, 6, 8, 7, 9};   /* Daylight 6, Shade 8, Cloudy 7 */
 
     return mode >= 0 && mode < RXW_COUNT ? camera[mode] : -1;
 }
