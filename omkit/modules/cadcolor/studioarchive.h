@@ -17,7 +17,7 @@ struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX
  * deleting A or B never changes it. base and b carry the names the workspace showed. adj: the workspace's adjustments
  * (enum ws_param, STUDIO_ADJ of them: the first STUDIO_ADJ_V1 in the blend's section, the format v2 ones with its
  * fields) */
-#define STUDIO_ADJ 68
+#define STUDIO_ADJ 69
 #define STUDIO_ADJ_V1 58
 /* The longest colour record: the copy, a blend's section, the format v2 section with its four parts and the curve's
  * section with its three */

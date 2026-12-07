@@ -1,4 +1,4 @@
-From d2ed55887e21d9fe2103ca31678e048e20b10a34 Mon Sep 17 00:00:00 2001
+From bf853ef489c607cce0b4a086fb6abe135b9ea85b Mon Sep 17 00:00:00 2001
 From: Caduceus spike <noreply@anthropic.com>
 Date: Mon, 7 Dec 2026 03:03:11 +0000
 Subject: [PATCH] feat(profiles): Halation, glow and grain on Color Profiles
@@ -23,16 +23,18 @@ Key 11 on this route has not run in OM-Emu or on the camera.
  src/core/api.c                        |   1 +
  src/core/grain.c                      | 134 ++++++++++++++++++--------
  src/core/include/omk_core.h           |   1 +
- src/core/include/omk_drv.h            |   9 ++
+ src/core/include/omk_drv.h            |  13 +++
  src/core/include/omk_prof.h           |   4 +
- src/core/optics.c                     |  15 ++-
- src/core/prof.c                       |  75 ++++++++++++++
+ src/core/optics.c                     |  22 ++++-
+ src/core/prof.c                       |  76 +++++++++++++++
  src/platform/om5m2/fw1100/graindrv.c  |  57 ++++++++---
- src/platform/om5m2/fw1100/opticsdrv.c |  48 +++++++--
- src/sdk/include/omk_api.h             |  30 +++++-
- tests/host/host_drv.c                 |  19 ++++
- tests/host/test_mod.c                 |  57 +++++++++++
- 13 files changed, 391 insertions(+), 60 deletions(-)
+ src/platform/om5m2/fw1100/opticsdrv.c |  89 +++++++++++++++--
+ src/platform/om5m2/fw1100/optlayer.h  |  11 +++
+ src/sdk/include/omk_api.h             |  32 +++++-
+ tests/host/host_drv.c                 |  24 +++++
+ tests/host/test_mod.c                 |  60 ++++++++++++
+ tests/host/test_optlayer.c            |  22 +++++
+ 15 files changed, 484 insertions(+), 63 deletions(-)
 
 diff --git a/docs/sdk.md b/docs/sdk.md
 index 9298b41..fd5b315 100644
@@ -339,7 +341,7 @@ index 71429ae..d5ecc5f 100644
  /* optics.c: the optics layer - [optics] probe, its store for the cached read (level 2); before the modules */
  void optics_setup(void);
 diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
-index d360de5..ea88156 100644
+index d360de5..374d94c 100644
 --- a/src/core/include/omk_drv.h
 +++ b/src/core/include/omk_drv.h
 @@ -268,6 +268,12 @@ void drv_grain_look_gain(u32 gain);
@@ -355,13 +357,17 @@ index d360de5..ea88156 100644
  /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
   * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
   * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
-@@ -395,6 +401,9 @@ void drv_optics_set(u32 k);                 /* 0 - the first set ([optics]), 1..
+@@ -395,6 +401,13 @@ void drv_optics_set(u32 k);                 /* 0 - the first set ([optics]), 1..
   * and-white film; its light kept), white - the tables' white (isp_white: a code of Y, 0 - not known). A job takes those in
   * force when it is listed (with its set, as drv_optics_set); mono and white hold for a test's strengths too */
  void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white);
 +/* The shape of the jobs listed from now on (core task, API 38's per-profile effects): Bloom's radius step | its threshold
 + * step << 8 | Halation's radius << 16 | its threshold << 24, each signed -2..2 over the set's; 0 - the set's as it is */
 +void drv_optics_shape(u32 shape);
++/* Clarity -5..5 of the jobs listed from now on (core task, API 38): on a job without Bloom and Halation and on the PAIR
++ * route, the layer written as its own Y (or for + its inverse) and the blend's gains made picture + a (picture - blur);
++ * 0 - none */
++void drv_optics_clarity(s32 clarity);
  /* The layer's state for the log: the smallest sigma (pixels) the transport gives a picture W wide, 0 - no layer; *wsize
   * the worker's buffer, *wbuf its address (the cached one) */
  u32 drv_optics_layer_floor(u32 W, u32 *wsize, u32 *wbuf);
@@ -381,7 +387,7 @@ index 2cb9462..3c70dd4 100644
  int prof_picture_size(u32 pic, u32 *w, u32 *h);
  int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
 diff --git a/src/core/optics.c b/src/core/optics.c
-index e63dbb0..56771f7 100644
+index e63dbb0..d4b4bd0 100644
 --- a/src/core/optics.c
 +++ b/src/core/optics.c
 @@ -139,6 +139,7 @@
@@ -392,11 +398,12 @@ index e63dbb0..56771f7 100644
  #include "omk_store.h"
  
  #define OPT_STORE "OPTICS"
-@@ -1146,17 +1147,29 @@ static void opt_arm(const drv_optics_info *st, u32 now, int busy)
+@@ -1146,17 +1147,36 @@ static void opt_arm(const drv_optics_info *st, u32 now, int busy)
  /* The look's strengths now (its owner's preset, the optics rows) with whether the colour tables in force are black and
   * white (isp_mono, the rule of the look's grain: no colour in the halation then) and their white: Bloom | Halation << 8
   * | mono << 16 | white << 24 */
 +static u32 op_shape, op_shape_pushed;      /* opt_now's shape (the picture mode's effects), the driver's */
++static s32 op_clarity, op_clarity_pushed;  /* and its clarity -5..5 */
  static u32 opt_now(u8 *v)
  {
      u32 mono = isp_mono() ? 1 : 0, white = isp_white() & 0xff;
@@ -404,11 +411,13 @@ index e63dbb0..56771f7 100644
  
 -    look_optics_now(v);
 +    op_shape = 0;
++    op_clarity = 0;
 +    if (!look_optics_now(v) && prof_fx_now(&f)) {   /* API 38: the look not active - the picture mode's effects */
 +        v[OMK_OPTICS_BLOOM] = f.optics[OMK_OPTICS_BLOOM];
 +        v[OMK_OPTICS_HALATION] = f.optics[OMK_OPTICS_HALATION];
 +        op_shape = (u32)(u8)f.shape[0] | (u32)(u8)f.shape[1] << 8 | (u32)(u8)f.shape[2] << 16 |
 +                   (u32)(u8)f.shape[3] << 24;     /* the driver's: Bloom radius | threshold << 8 | Halation's << 16 */
++        op_clarity = f.clarity;
 +    }
      return v[OMK_OPTICS_BLOOM] | (u32)v[OMK_OPTICS_HALATION] << 8 | mono << 16 | white << 24;
  }
@@ -420,14 +429,18 @@ index e63dbb0..56771f7 100644
 +        op_shape_pushed = op_shape;
 +        drv_optics_shape(op_shape);
 +    }
++    if (op_clarity != op_clarity_pushed) {
++        op_clarity_pushed = op_clarity;
++        drv_optics_clarity(op_clarity);
++    }
      if (s == op.pushed)
          return;
      op.pushed = s;
 diff --git a/src/core/prof.c b/src/core/prof.c
-index 4d22fff..8d11909 100644
+index 4d22fff..20e278b 100644
 --- a/src/core/prof.c
 +++ b/src/core/prof.c
-@@ -233,6 +233,76 @@ u32 prof_pm_mode(void)
+@@ -233,6 +233,77 @@ u32 prof_pm_mode(void)
      return drv_pm_is_cc() ? OMK_PROF_CC : OMK_PROF_NONE;
  }
  
@@ -448,7 +461,7 @@ index 4d22fff..8d11909 100644
 +
 +static int fx_any(const omk_prof_fx *f)
 +{
-+    return f->optics[OMK_OPTICS_BLOOM] || f->optics[OMK_OPTICS_HALATION] || f->grain;
++    return f->optics[OMK_OPTICS_BLOOM] || f->optics[OMK_OPTICS_HALATION] || f->grain || f->clarity;
 +}
 +
 +int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
@@ -459,7 +472,7 @@ index 4d22fff..8d11909 100644
 +    if (!m || k < 0 || (m->state != MOD_LOADING && m->state != MOD_RUNNING) || (fx_owner && fx_owner != m))
 +        return -1;
 +    if (f && (f->optics[OMK_OPTICS_BLOOM] > OMK_OPTICS_MAX || f->optics[OMK_OPTICS_HALATION] > OMK_OPTICS_MAX ||
-+              f->grain >= OMK_GRAIN_LEVELS || f->reserved || f->tile < -1 || f->tile >= OMK_GRAIN_TILES ||
++              f->grain >= OMK_GRAIN_LEVELS || f->clarity < -5 || f->clarity > 5 || f->tile < -1 || f->tile >= OMK_GRAIN_TILES ||
 +              f->chroma > OMK_GRAIN_CHROMA_MAX))
 +        return -1;
 +    for (u32 i = 0; f && i < 4; i++)
@@ -473,6 +486,7 @@ index 4d22fff..8d11909 100644
 +        d->optics[OMK_OPTICS_BLOOM] = f->optics[OMK_OPTICS_BLOOM];
 +        d->optics[OMK_OPTICS_HALATION] = f->optics[OMK_OPTICS_HALATION];
 +        mem_copy(d->shape, f->shape, sizeof(d->shape));
++        d->clarity = f->clarity;
 +        d->grain = f->grain;                /* last: the core task reads it first */
 +    } else {
 +        mem_set(d, 0, sizeof(*d));
@@ -482,9 +496,9 @@ index 4d22fff..8d11909 100644
 +        log_printf(OMK_LOG_INFO, "profiles: %s gives the effects of colour profiles and Color Creator", m->name);
 +    }
 +    if (was != fx_any(d) || fx_any(d))
-+        log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u",
++        log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u, clarity %d",
 +                   k ? "colour profile" : "Color Creator", (u32)k, d->optics[OMK_OPTICS_BLOOM],
-+                   d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma);
++                   d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma, (int)d->clarity);
 +    return grain_tiles() ? 0 : -2;
 +}
 +
@@ -504,7 +518,7 @@ index 4d22fff..8d11909 100644
  int prof_pm_stock(u32 i, u32 *prof)
  {
      u32 p = 0;
-@@ -302,6 +372,11 @@ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+@@ -302,6 +373,11 @@ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
  
  void prof_drop_module(omk_mod *m)
  {
@@ -638,34 +652,46 @@ index 6a7c34a..294e14d 100644
  {
      volatile tex_t *t = tex();
 diff --git a/src/platform/om5m2/fw1100/opticsdrv.c b/src/platform/om5m2/fw1100/opticsdrv.c
-index f20e4d1..7477e22 100644
+index f20e4d1..fb3abb8 100644
 --- a/src/platform/om5m2/fw1100/opticsdrv.c
 +++ b/src/platform/om5m2/fw1100/opticsdrv.c
-@@ -345,6 +345,7 @@ typedef struct {
+@@ -197,6 +197,8 @@
+ #define BL_GAIN_B 136                       /* input B: the same */
+ #define BL_GAIN_B2 140
+ #define GAIN_ONE 0x04000400u
++#define BL_OFFSET_B 124                     /* input B's offset before the gain: Y low half, chroma high (graindrv.c) */
++#define CLARITY_STEP 64                     /* a clarity step's gain on the difference, of 1024: 5 is about 0.31 */
+ #define LAYER_GAIN 1024                     /* the layer's gain in the blend: the strength is in the layer */
+ #define OP_TEST (1u << 16)                  /* a job's strengths (str): a test's, from the INI's set */
+ #define OP_MONO (1u << 17)                  /* ... the colour tables in force black and white: the halation without colour */
+@@ -345,6 +347,8 @@ typedef struct {
      u32 lanes[1 + 4 * OL_LANES];            /* L1: ol_lanes_t */
      u32 blend_set;                          /* the blend hook made the blend additive (any CPU; after the report: the
                                                 blend's pass comes after the step - the service's count is the one logged) */
 +    u32 shape;                              /* the job's shape steps (drv_optics_shape), 0 - the set's as it is */
++    s32 clarity;                            /* the job's clarity -5..5 (drv_optics_clarity), 0 - none */
  } op_rec_t;
  
  typedef struct {
-@@ -364,6 +365,7 @@ typedef struct {
+@@ -364,6 +368,8 @@ typedef struct {
          u32 rec;                            /* the job's ring record (the step), 0 - none */
          u32 set;                            /* the layer's settings in force when it was listed */
          u32 str;                            /* ... and its strengths (as op_rec_t's) */
 +        u32 shape;                          /* ... and its shape steps (drv_optics_shape) */
++        s32 clarity;                        /* ... and its clarity (drv_optics_clarity): the blend hook's gains */
      } row[ROWS];
      u32 ended[CPUS][SUBS];                  /* H3: our jobs ended, by the substage they had (each CPU its own row) */
      /* The worker: made by the core task; the request from the step, one at a time (the job task runs one job at a time) */
-@@ -382,6 +384,7 @@ typedef struct {
+@@ -382,6 +388,8 @@ typedef struct {
      drv_optics_layer_cfg xcfg[DRV_OPTICS_SETS];    /* drv_optics_layer_set's (core task, before the schedule's first) */
      u32 nsets;                              /* sets 1..nsets given */
      u32 set;                                /* the set of the jobs listed from now on (core: drv_optics_set) */
 +    u32 shape;                              /* the shape steps of the jobs listed from now on (core: drv_optics_shape) */
++    s32 clarity;                            /* the clarity of the jobs listed from now on (core: drv_optics_clarity) */
      u32 str;                                /* the look's strengths of the jobs listed from now on: Bloom | Halation << 8,
                                                 OP_MONO (core: drv_optics_strength) */
      u32 order;                              /* py | pcb << 8 | pcr << 16 now (AUTO: the guess of the first L1 dump) */
-@@ -512,6 +515,8 @@ static void op_layer_step(volatile op_t *o, volatile op_rec_t *r, u8 *h, u32 wai
+@@ -512,6 +520,8 @@ static void op_layer_step(volatile op_t *o, volatile op_rec_t *r, u8 *h, u32 wai
  static void op_fallback(volatile op_t *o, volatile op_rec_t *r, u8 *h, u32 k);
  static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p);
  static const volatile drv_optics_layer_cfg *op_cfg(volatile op_t *o, u32 set);
@@ -674,7 +700,7 @@ index f20e4d1..7477e22 100644
  
  #ifdef OMK_DEBUG
  /* The empty loop: n iterations of 2 instructions */
-@@ -1603,8 +1608,8 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
+@@ -1603,8 +1613,8 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
      }
      /* L4: the effect */
      fl = ol_floor_sigma(r->width, lw);
@@ -685,7 +711,7 @@ index f20e4d1..7477e22 100644
      /* The look's white (card170): the tables' (core), else the shelf of the layer's Y (L.tab as its histogram: the
       * read's table is made after it), else 255 - the codes as they are */
      wt = r->str >> OP_WHITE_SHIFT;
-@@ -1620,11 +1625,11 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
+@@ -1620,11 +1630,11 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
          r->white = 255 | OW_NONE << 8;
      }
      ol_white((u16 *)L.lin, (u8 *)L.enc, L.lin, r->white & 0xff);   /* in place: lin0 read at or past what is written */
@@ -701,40 +727,96 @@ index f20e4d1..7477e22 100644
      P.mixh = cf->mixh;
      sb = r->str & 0xff;                     /* the job's strengths: steps of the strongest's gains */
      sh = r->str >> 8 & 0xff;
-@@ -1848,7 +1853,7 @@ u32 drv_optics_step(u8 *h)
+@@ -1751,7 +1761,10 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
+             ol_colour_row(&L, yy);
+             r->t_crow += drv_ticks_since(t1);
+         }
+-        r->c_px += ol_words(&L, &P, i, (volatile u32 *)(base + OL_MUL(yy, lp)), lw);
++        if (r->clarity)                     /* clarity: the layer's own Y (- softer) or its inverse (+ crisper) */
++            ol_words_clarity(&L, &P, i, (volatile u32 *)(base + OL_MUL(yy, lp)), lw, r->clarity > 0);
++        else
++            r->c_px += ol_words(&L, &P, i, (volatile u32 *)(base + OL_MUL(yy, lp)), lw);
+     }
+     if (L.bq)
+         r->t_col = r->t_csum + r->t_cgauss + r->t_cratio + r->t_crow;
+@@ -1796,7 +1809,20 @@ void drv_optics_blend(u8 *ctx, u32 kase)
+     img += IMG_BLEND;
+     if ((u32)img >= GUARD_LO && (u32)img < GUARD_HI)
+         return;                             /* never seen; a cached write there would stop the camera */
+-    if (c == CASE_402) {
++    if (c == CASE_402 && o->row[i].clarity) {   /* clarity: Y = picture + a (picture - blur), chroma the picture's */
++        s32 k = o->row[i].clarity;
++        u32 a = (u32)(k < 0 ? -k : k) * CLARITY_STEP;
++        if (k > 0) {                        /* B = 255 - blur, offset -255: (1024 + a) picture + a (-blur) */
++            *(u32 *)(img + BL_GAIN_A) = (1024 + a) | 1024u << 16;
++            *(u32 *)(img + BL_OFFSET_B) = 0xff800000u | ((0u - 255u) & 0xffff);
++        } else {                            /* B = blur: (1024 - a) picture + a blur */
++            *(u32 *)(img + BL_GAIN_A) = (1024 - a) | 1024u << 16;
++            *(u32 *)(img + BL_OFFSET_B) = 0xff800000u;
++        }
++        *(u32 *)(img + BL_GAIN_A2) = 1024;
++        *(u32 *)(img + BL_GAIN_B) = a;      /* the layer's Y only: its chroma gains 0 */
++        *(u32 *)(img + BL_GAIN_B2) = 0;
++    } else if (c == CASE_402) {
+         *(u32 *)(img + BL_GAIN_A) = GAIN_ONE;
+         *(u32 *)(img + BL_GAIN_A2) = 1024;
+         *(u32 *)(img + BL_GAIN_B) = gl;
+@@ -1848,7 +1874,8 @@ u32 drv_optics_step(u8 *h)
  {
      volatile op_t *o = op();
      volatile op_rec_t *r;
 -    u32 k, n, t, rc, seq, st, i, sub = DRV_OPTICS_A, job = 0, stk = 0, stksz = 0, set = 0, str = 0, task = 0, norow = 1;
 +    u32 k, n, t, rc, seq, st, i, sub = DRV_OPTICS_A, job = 0, stk = 0, stksz = 0, set = 0, str = 0, task = 0, norow = 1, shape = 0;
++    s32 clarity = 0;
  #ifdef OMK_DEBUG
      u32 psw, sp, mode = 0;
  #endif
-@@ -1861,6 +1866,7 @@ u32 drv_optics_step(u8 *h)
+@@ -1861,6 +1888,8 @@ u32 drv_optics_step(u8 *h)
          job = o->row[i].job;
          set = o->row[i].set;
          str = o->row[i].str;
 +        shape = o->row[i].shape;
++        clarity = o->row[i].clarity;
      }
  #ifdef OMK_DEBUG
      psw = op_psw();
-@@ -1905,6 +1911,7 @@ u32 drv_optics_step(u8 *h)
+@@ -1905,6 +1934,8 @@ u32 drv_optics_step(u8 *h)
          r->job = job;
          r->set = set <= o->nsets ? set : 0;
          r->str = str;
 +        r->shape = shape;
++        r->clarity = clarity;
          if (sub >= DRV_OPTICS_A) {
              r->task = task;
  #ifdef OMK_DEBUG
-@@ -2000,6 +2007,7 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
+@@ -1959,6 +1990,7 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
+ {
+     volatile op_t *o = op();
+     u32 i, sub, n, str = 0, set;
++    s32 clarity = 0;
+     const volatile drv_optics_layer_cfg *cf;
+ 
+     if (!o || !h)
+@@ -1975,7 +2007,8 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
+             str |= OP_TEST;
+         str |= o->str & (OP_MONO | 0xffu << OP_WHITE_SHIFT);   /* black and white and the white: the tables in force,
+                                                                   whoever gave the strengths */
+-        if (!(str & 0xffff))
++        clarity = o->cfg.route == DRV_OPTICS_PAIR && !(str & 0xffff) ? o->clarity : 0;   /* alone, on PAIR only */
++        if (!(str & 0xffff) && !clarity)
+             sub = DRV_OPTICS_N;             /* Bloom and Halation 0: no step at all (the job as without the layer) */
+         else if (cf->jobs == DRV_OPTICS_JOBS_FIRST && op_second(h)) {
+             sub = DRV_OPTICS_N;             /* the ORF's preview: no step (the job as without the layer) */
+@@ -2000,6 +2033,8 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
      o->row[i].rec = 0;
      o->row[i].set = set;
      o->row[i].str = str;
 +    o->row[i].shape = o->shape;
++    o->row[i].clarity = clarity;
      o->row[i].h = (u32)h;
      CR_PUT(CR_LISTED, o->wl);
      op_crumb(o->wl, sub, P_LISTED);
-@@ -2369,6 +2377,32 @@ void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white)
+@@ -2369,6 +2404,40 @@ void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white)
                   (white > 255 ? 255 : white) << OP_WHITE_SHIFT;
  }
  
@@ -756,6 +838,14 @@ index f20e4d1..7477e22 100644
 +    return sigma * (u32)(4 + op_step(shape)) / 4;
 +}
 +
++void drv_optics_clarity(s32 clarity)
++{
++    volatile op_t *o = op();
++
++    if (o)
++        o->clarity = clarity < -5 ? -5 : clarity > 5 ? 5 : clarity;
++}
++
 +void drv_optics_shape(u32 shape)
 +{
 +    volatile op_t *o = op();
@@ -767,8 +857,30 @@ index f20e4d1..7477e22 100644
  /* The settings of a job's set (the worker; the arena block, uncached) */
  static const volatile drv_optics_layer_cfg *op_cfg(volatile op_t *o, u32 set)
  {
+diff --git a/src/platform/om5m2/fw1100/optlayer.h b/src/platform/om5m2/fw1100/optlayer.h
+index 799acd8..4d72b78 100644
+--- a/src/platform/om5m2/fw1100/optlayer.h
++++ b/src/platform/om5m2/fw1100/optlayer.h
+@@ -1922,6 +1922,17 @@ static OL_KERNEL u32 ol_words(const ol_t *o, const ol_par_t *p, u32 i, volatile
+     return nc;
+ }
+ 
++/* Clarity's layer (opticsdrv.c, a job with clarity and no Bloom or Halation): n words from pixel i, each the layer's own
++ * Y (the blur: the ISP's reduction) or, inverted, 255 - Y; the chroma neutral (the blend takes the layer's Y only) */
++static OL_KERNEL void ol_words_clarity(const ol_t *o, const ol_par_t *p, u32 i, volatile u32 *row, u32 n, u32 inverted)
++{
++    const u8 *y = o->y + i;
++    u32 k, nw = ol_neutral(p), sh = 8 * p->py;
++
++    for (k = 0; k < n; k++)
++        row[k] = nw | (inverted ? 255u - y[k] : (u32)y[k]) << sh;
++}
++
+ /* The test pattern (substage L3): eight bands across the layer; in band k < 4 byte k is 0x60 over the neutral word,
+  * bands 4..7 neutral. With the additive blend: the Y byte's band brighter, a chroma byte's band tinted (Cb or Cr 32
+  * below neutral), the fourth byte's band unchanged - whatever the positions given were */
 diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
-index aba00d2..20f6b96 100644
+index aba00d2..9da40b4 100644
 --- a/src/sdk/include/omk_api.h
 +++ b/src/sdk/include/omk_api.h
 @@ -8,7 +8,7 @@
@@ -780,7 +892,7 @@ index aba00d2..20f6b96 100644
  
  #define OMK_LOG_OFF 0
  #define OMK_LOG_ERROR 1
-@@ -57,6 +57,23 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
+@@ -57,6 +57,25 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
  #define OMK_PROF_STOCK(m) (0x100u | ((m) & 0xffu))
  #define OMK_PROF_IS_STOCK(p) (((p) & ~0xffu) == 0x100u)
  #define OMK_PROF_STOCK_MODE(p) ((p) & 0xffu)
@@ -791,7 +903,9 @@ index aba00d2..20f6b96 100644
 +                                               look's rows (their radius and threshold: OMKIT.INI [optics]'s, moved by
 +                                               shape below) */
 +    u8 grain;                               /* the grain's strength 0..3: Off, Low, Med, High (the tile's gains) */
-+    u8 reserved;                            /* 0 */
++    signed char clarity;                    /* -5..5: local contrast against the layer's blur (the ISP's reduction of the
++                                               picture, about sigma 70 px on a 5184 still): + crisper, - softer; on a job
++                                               without glow and halation only, and only on the PAIR route */
 +    s16 tile;                               /* the grain tile, its number in grain_list; -1 (or a tile gone) - the
 +                                               first (glow or halation without grain: it carries the route, not
 +                                               blended) */
@@ -804,7 +918,7 @@ index aba00d2..20f6b96 100644
  /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
  typedef void (*omk_prof_fn)(u32 prof, void *ctx);
  
-@@ -437,6 +454,17 @@ typedef struct {
+@@ -437,6 +456,17 @@ typedef struct {
       * isp_camera_gamma (API 23). 0; -1 bad arguments; -2 no such job seen yet (the emulator never has one); -3, -4, -5 as
       * isp_override */
      int (*isp_camera_tone)(omk_mod *m, u32 kind, u16 *tone, u32 *id);
@@ -823,14 +937,19 @@ index aba00d2..20f6b96 100644
  
  #define OMK_SHARP_MIN -5
 diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
-index 2679cc1..51bbf87 100644
+index 2679cc1..c1bca62 100644
 --- a/tests/host/host_drv.c
 +++ b/tests/host/host_drv.c
-@@ -1009,6 +1009,12 @@ int look_optics_now(u8 *out)
+@@ -1009,6 +1009,17 @@ int look_optics_now(u8 *out)
      return host_look_str_on;
  }
  
 +u32 host_opt_shape;
++s32 host_opt_clarity;
++void drv_optics_clarity(s32 clarity)
++{
++    host_opt_clarity = clarity;
++}
 +void drv_optics_shape(u32 shape)
 +{
 +    host_opt_shape = shape;
@@ -839,7 +958,7 @@ index 2679cc1..51bbf87 100644
  void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white)
  {
      host_opt_str = bloom | halation << 8 | mono << 16 | white << 24;
-@@ -1338,6 +1344,19 @@ int drv_pm_is_cc(void)
+@@ -1338,6 +1349,19 @@ int drv_pm_is_cc(void)
      return host_pm_cc;
  }
  
@@ -860,10 +979,10 @@ index 2679cc1..51bbf87 100644
  static const u8 host_stock[] = {7, 0, 1, 2, 5, 3, 6, 20, 28, 21, 29, 30, 9};
  u32 host_pm_refused = 0xffffffffu;
 diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
-index 6e4243c..ebd5c03 100644
+index 6e4243c..94f87af 100644
 --- a/tests/host/test_mod.c
 +++ b/tests/host/test_mod.c
-@@ -384,6 +384,63 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+@@ -384,6 +384,66 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
          host_prof_base = 1;
          CHECK(api->prof_set(m, OMK_PROF_MONO(2)) == 0 && api->prof_get() == OMK_PROF_MONO(2));
      }
@@ -891,6 +1010,9 @@ index 6e4243c..ebd5c03 100644
 +        fx.shape[3] = 3;                    /* a shape step past 2 */
 +        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
 +        fx.shape[3] = 0;
++        fx.clarity = 6;                     /* past 5 */
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.clarity = 0;
 +        CHECK(!prof_fx_now(&now));          /* nothing given yet */
 +        host_grain_tiles = 0;
 +        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -2);  /* kept, but no grain service */
@@ -927,6 +1049,46 @@ index 6e4243c..ebd5c03 100644
      {
          /* pictures of profiles (API 8): sizes, the owner only, mode icons of full width, labels up to it */
          extern u32 host_icons;
+diff --git a/tests/host/test_optlayer.c b/tests/host/test_optlayer.c
+index 223aac6..358ccb6 100644
+--- a/tests/host/test_optlayer.c
++++ b/tests/host/test_optlayer.c
+@@ -1465,6 +1465,27 @@ static void bloom_colour(void)
+                "%u pixels looked it up; %u chroma cases\n", f0, f1, dmax, over1, 2 * n, nc, cases);
+ }
+ 
++/* Clarity's layer: the layer's own Y, or 255 - Y, in the Y byte; the chroma neutral */
++static void words_clarity(void)
++{
++    static u8 y[4] = {0, 40, 200, 255};
++    static u32 row[4];
++    ol_t o;
++    ol_par_t p;
++
++    memset(&o, 0, sizeof(o));
++    memset(&p, 0, sizeof(p));
++    p.py = 2;
++    p.pcb = 0;
++    p.pcr = 1;
++    o.y = y;
++    ol_words_clarity(&o, &p, 0, row, 4, 1);
++    check(row[0] == (0x8080u | 255u << 16) && row[1] == (0x8080u | 215u << 16) && row[3] == 0x8080u,
++          "clarity: the inverted layer");
++    ol_words_clarity(&o, &p, 0, row, 4, 0);
++    check(row[2] == (0x8080u | 200u << 16), "clarity: the layer's own Y");
++}
++
+ int main(int argc, char **argv)
+ {
+     (void)argv;
+@@ -1476,6 +1497,7 @@ int main(int argc, char **argv)
+     plans();
+     sizes();
+     words();
++    words_clarity();
+     lanes();
+     gauss_equal();
+     gauss_pace();
 -- 
 2.43.0
 

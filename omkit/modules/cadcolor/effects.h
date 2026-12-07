@@ -7,7 +7,7 @@
 #include "mono.h"
 #include "workspace.h"
 
-enum studio_effect { FX_HALATION, FX_GLOW, FX_GRAIN, FX_VIGNETTE, FX_COUNT };
+enum studio_effect { FX_HALATION, FX_GLOW, FX_GRAIN, FX_CLARITY, FX_VIGNETTE, FX_COUNT };
 struct effect_capability {
     const char *name, *unavailable, *colour_note;
     int colour_param, mono_control;
@@ -17,6 +17,8 @@ static const struct effect_capability studio_effects[FX_COUNT]={
     {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,-1},
     {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,-1},
     {"Grain","Mono only","Front: grain, rear: its colour. Color Creator's stills (core 0023)",WP_GRAIN,MC_GRAIN},
+    {"Clarity","Not available",
+     "Local contrast on Color Creator's stills (core 0023), without halation or glow on that recipe",WP_CLARITY,-1},
     {"Vignette","Mono only",0,-1,MC_SHADING}
 };
 #endif

@@ -44,7 +44,7 @@ export const kelvin=step=>kelvinSteps[Math.min(20,Math.max(-35,step))+35];
 export const kelvinStep=k=>kelvinSteps.reduce((best,v,i)=>Math.abs(k-v)<Math.abs(k-kelvinSteps[best])?i:best,0)-35;
 // Format v2 fields in the archive's order (recipemix.h RX_*)
 export const formatV2=['wbMode','wbKelvin','halation','halationRadius','halationThreshold','bloom','bloomRadius','bloomThreshold',
-  'grain','grainColour'];
+  'grain','grainColour','clarity'];
 // Monochrome Profile settings the camera writes natively (CADCOLOR mono recipes, core API 32). Optional, so
 // monochrome recipes saved before these existed stay valid.
 export const monoFilters=['None','Yellow','Orange','Red','Green','Yellow-green','Magenta','Blue','Cyan'];
