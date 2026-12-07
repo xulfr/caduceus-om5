@@ -80,12 +80,12 @@ CASES = {
                          ' ok left ok wait:943 menu wait:944',
                          [(None, 0, 0), (SHOOT, 0, 0), (OPEN, 1, 1), (OPEN, 0, None)],
                          ('pm: entry 1 from the control panel',)),
-    # The screen's own timeout while Studio is up (CADPMTO, timeout = 5; the owner's card has 30): the screen goes to
-    # shooting, the drawing comes down; the cell opens Studio again; MENU is Stock modes
+    # The screen's own timeout while Studio is up (CADPMTO, timeout = 5; the owner's card has 30): Studio is a
+    # full-screen visit, so the timer starts again and Studio stays (patch 0024, FW-8); MENU is Stock modes
     'studio-scp-timeout': ('card-studio-pmto', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:971 wait:7000 wait:972'
-                           ' s1 ok ok wait:973 menu wait:974',
-                           [(OPEN, 1, 1), (SHOOT, 0, 0), (OPEN, 1, 1), (OPEN, 0, None)],
-                           ('pm: entry 2 from the control panel',)),
+                           ' menu wait:973',
+                           [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None)],
+                           ('pm: timeout kept off a full-screen visit',)),
     # A strip move just after MENU (patch 0017; camera: Colour Profile 2 -> 1 about 0.3 s after MENU from Studio, then a
     # restart): Studio on Colour Profile 1, MENU, right at once, right again, OK to shooting. OM-Emu runs no C3D: the five
     # tables come back at once there, so 0017's drop is not exercised and both rights move the strip. A no-crash check only

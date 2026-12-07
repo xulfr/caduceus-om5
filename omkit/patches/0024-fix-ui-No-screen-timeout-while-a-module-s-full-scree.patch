@@ -1,0 +1,68 @@
+From 0b95b540b473ef880dee11f411b9d128e1fadda2 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 08:07:47 +0000
+Subject: [PATCH] fix(ui): No screen timeout while a module's full-screen visit
+ is up
+
+The Picture Mode screen's inactivity timer (event 0x972b) closed a
+full-screen visit after the screen's time (with 0016: the drawing went down,
+then the screen to shooting). A whole page of a module's (Studio) is the
+user's work, not a screen left alone: with a full drawing up the timer now
+starts again and the visit stays until its module ends it, a half-press or
+sleep. A small drawing over the strip still leaves as 0016 has it. Logged
+once a visit.
+---
+ src/platform/om5m2/fw1100/drv.c    | 12 ++++++++++++
+ src/platform/om5m2/fw1100/editor.c |  6 ++++++
+ 2 files changed, 18 insertions(+)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 9128795..d5995f1 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -380,6 +380,8 @@ u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0
+ static volatile u32 pmk_ok_press;
+ static u32 pmk_dropped;                     /* keys dropped while a full drawing came down (drv_edp_full_ending) */
+ int drv_edp_full_ending(void);              /* editor.c */
++int drv_edp_full_up(void);                  /* editor.c */
++static u32 pmk_kept;                        /* the screen's timeouts kept off a full drawing (logged once a visit) */
+ static volatile u32 pmk_key_now;              /* the key of the press in progress (API 34) */
+ /* 1 while any picture mode screen key is in the modules' handlers (API 27: a visit may begin) */
+ static volatile u32 pmk_active;
+@@ -711,6 +713,16 @@ void drv_hook_pmkey(hook_regs *r)
+         return;
+     }
+     pmk_dropped = 0;
++    if (d.code == PMK_TIMEOUT && ui_visit_any() && drv_edp_full_up() && pm_timer_set((u32)pm_ms)) {
++        /* A full-screen visit (a whole page of the module's) has no timeout: the screen's timer starts again and the
++           visit stays until its module ends it, a half-press or sleep. A small drawing over the strip leaves as below */
++        if (!pmk_kept++)
++            log_printf(OMK_LOG_INFO, "pm: timeout kept off a full-screen visit");
++        r->result = 0;
++        return;
++    }
++    if (!ui_visit_any())
++        pmk_kept = 0;
+     if (d.code == PMK_TIMEOUT && ui_visit_any()) {
+         /* The screen's timeout with a module's drawing up: the drawing goes down first and the screen draws itself
+            again, then its timer, due in PM_LEAVE_MS, closes it, as OMK_PM_LEAVE_SHOOTING does. The camera's own
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 604545d..6c9c436 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -682,6 +682,12 @@ int drv_edp_full_ending(void)
+     return kt_on && kt_off_ms && omk_ms() - kt_off_ms < KT_KEYS_HELD_MS;
+ }
+ 
++/* 1 - a module's full-screen drawing is up (the kind tables swapped for it, not coming down) */
++int drv_edp_full_up(void)
++{
++    return kt_on && !kt_off_ms && edp()[EDP_MLIST] != 0;
++}
++
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
+ int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
+ 
+-- 
+2.43.0
+
