@@ -2025,7 +2025,7 @@ static int sheet_key(omk_ev_pm_key *d)
     }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
         int n=style.sheet_n,delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%n;
         style.sheet_row=((style.sheet_row+delta)%n+n)%n;
-    }else if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
+    }else if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT || key==OMK_KEY_INFO){     /* INFO closes what INFO opened (R4-5) */
         if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
         style.sheet=SH_NONE;
     }else if(key==OMK_KEY_OK){

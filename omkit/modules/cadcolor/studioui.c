@@ -900,6 +900,7 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
                r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:
                r==SR_PALETTE?studio_palette_label(studio_palette_now()):0);
     }
+    HINTS2(d,{"OK","Choose"},{"INFO","Close"});    /* INFO closes what INFO opened (R4-5); MENU too */
 }
 /* Profile slots (spec 5.5): each profile, what it holds, the one in use (gold dot) and the home of each kind */
 static void draw_slots(struct display_list *d,const struct studio_style *s)

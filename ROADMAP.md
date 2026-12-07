@@ -116,7 +116,7 @@ decisions unless marked host work. Proposals in the [design note](research/OM5II
 | R4-2 | OK means confirm or go forward everywhere (choose, apply, next screen); never "hide". Opening the editor needs its own key (Right, as "Copy and edit" now). Breadcrumbs along the top so Left/Right as back/forward reads as a path | design |
 | R4-3 | Looks are read-only bases; Right on one should say plainly it starts a new recipe from it, not edit the look. Separate "choose to shoot with" (OK) from "start a recipe from" (Right). Own recipes edit in place | design (owner leans: looks read-only) |
 | R4-4 | Edits save as you go: no MENU, MENU, Save to keep a change. Reset by holding MENU: the whole recipe from the tool list, one tool from inside it | design |
-| R4-5 | INFO opens a sheet but only MENU closes it: INFO must close what INFO opened | host work |
+| R4-5 | INFO opens a sheet but only MENU closes it: INFO must close what INFO opened | host done: INFO closes any sheet (MENU and Left still do); sheets now show "OK Choose, INFO Close"; camera untested |
 | R4-6 | Studio colours (palette) out of the item's More sheet: that sheet is options for the selected thing; app settings go elsewhere | design (where to) |
 | R4-7 | Edit only in Live View: the panel goes; a tool opens on its Live View, and INFO cycles that tool's views only where a second one adds something (Colour: wheel by colour, then the gradient bars by H, S, L). The tool list keeps each tool's small picture. Supersedes R3-2's INFO = panel | design (owner's direction) |
 
