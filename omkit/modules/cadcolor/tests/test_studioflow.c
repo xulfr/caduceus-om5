@@ -469,12 +469,29 @@ static void actions_flow(void){
     ws_value(&wsd,&v);
     for(int j=0;j<EV_COUNT;j++)CHECK(!v.v[j]);
     CHECK(!v.look.sat[0] && !v.look.contrast && !v.look.wb_on);
+    /* Format v2 fields on it: halation 3, radius -1; glow 2; WB Shade. Detail's rows note they are saved, not rendered */
+    ws_to(WT_DETAIL,1);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,-1);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,2);
+    snapshot("ws-fx");
+    while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<7)press(OMK_KEY_DOWN,0);
+    snapshot("ws-fx-mono");
+    press(OMK_KEY_OK,0);snapshot("see-through-fx");press(OMK_KEY_OK,0);
+    press(OMK_KEY_LEFT,0);snapshot("ws-fx-nav");
+    ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
+    ws_value(&wsd,&v);
+    CHECK(v.x[RX_HALATION]==3 && v.x[RX_HALATION+1]==-1 && v.x[RX_GLOW]==2 && v.x[RX_WB]==RXW_SHADE && !recipe_check(&v));
+    while(style.ws_tool!=WT_BASE)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);CHECK(writes==w+3 && !visit && !strncmp(draft_name,"New 01      ",LOOK_NAME));
     finish_save();step(NULL);
     CHECK(press(OMK_KEY_INFO,0) && style.page==ST_LIBRARY);
     int fresh=index_of("New 01");CHECK(fresh==nlooks-1 && library.count==count+1);
     CHECK(stepped[0]==fresh+1 && held[0].index==fresh+1 && view.cursor==fresh);
     for(int j=0;j<EV_COUNT;j++)CHECK(!copy_values[fresh-imported][j]);
+    CHECK(copy_x[fresh-imported][RX_HALATION]==3 && copy_x[fresh-imported][RX_WB]==RXW_SHADE);
+    {struct studio_archive disk;           /* the card holds them: archive version 3 */
+     CHECK(studio_read(api,NULL,library.bank,&disk) && !memcmp(disk.copies[fresh-imported].x,v.x,RX_COUNT));
+     CHECK(files[1+(library.generation&1)].data[4]==3);
+     capture("STUDY2V3.DAT",files[1+(library.generation&1)].data,files[1+(library.generation&1)].len);}   /* for the JS test */
     writes_at_start=writes;
     /* Start from Colour 1 now: Colour Profile 1's camera cells and CADCOLOR's settings in force for it */
     for(int j=0;j<12;j++)cell_store[928+j]=(s16)(j%11-5);
@@ -512,6 +529,7 @@ static void actions_flow(void){
     CHECK(style.page==ST_NAME && !strncmp(draft_name,"Mix 01      ",LOOK_NAME));
     press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved") && style.page==ST_LIBRARY);
     int mixed=index_of("Mix 01");CHECK(mixed==nlooks-1 && library.count==count+2 && writes_changed()==0);
+    CHECK(!memcmp(copy_x[mixed-imported],want.x,RX_COUNT) && want.x[RX_HALATION]==0 && want.x[RX_WB]==RXW_CAMERA);
     CHECK(!memcmp(copy_values[mixed-imported],want.v,EV_COUNT) && !memcmp(library.copies[mixed-imported].look.sat,
                                                                           want.look.sat,12));
     {const struct studio_blend *bl=&library.blends[mixed-imported];    /* saved from the blend: what it was made of */
@@ -850,8 +868,7 @@ int main(void){
             for(int i=0;i<12;i++){CHECK(style.ws_sector==i);press(OMK_KEY_DOWN,0);}
             for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DIAL_REAR,1);}
             press(OMK_KEY_UP,0);CHECK(style.ws_sector==11);press(OMK_KEY_DOWN,0);
-        }else if(t==WT_WB){press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[t]==0);}   /* both sliders on the dials */
-        else for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+        }else for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
         CHECK(style.ws_ctl[t]==0 && style.ws_sector==0 && !wsd.dirty);
         press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_tool==t);
         press(OMK_KEY_DOWN,0);
@@ -880,13 +897,28 @@ int main(void){
     for(int p=WP_TINT;p<WP_COUNT;p++)CHECK(!wsd.adj[p]);
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
-    /* White balance: the front dial is amber - blue, the rear green - magenta, INFO resets both */
+    /* White balance: Mode, Kelvin (only in Kelvin mode), Fine tune: there the front dial is amber - blue, the rear green -
+       magenta, INFO resets both */
     press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);
     {struct recipe w0,w1;ws_value(&wsd,&w0);
+     CHECK(w0.x[RX_WB]==RXW_CAMERA && style.ws_ctl[WT_WB]==0);
+     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);CHECK(!wsd.adj[WP_KELVIN]);  /* Kelvin: not in Kelvin mode */
+     CHECK(!strcmp(style.message?style.message:"",""));
+     snapshot("ws-wb-kelvin-off");
+     press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_WB]==2);
      press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-1);ws_value(&wsd,&w1);
      CHECK(w1.look.wb_ab==(w0.look.wb_ab+2>7?7:w0.look.wb_ab+2) && w1.look.wb_gm==(w0.look.wb_gm-1<-7?-7:w0.look.wb_gm-1));
      snapshot("ws-wb-sliders");
-     press(OMK_KEY_INFO,0);CHECK(!wsd.adj[WP_AB] && !wsd.adj[WP_GM]);}
+     press(OMK_KEY_INFO,0);CHECK(!wsd.adj[WP_AB] && !wsd.adj[WP_GM]);
+     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_DIAL_REAR,9);ws_value(&wsd,&w1);
+     CHECK(w1.x[RX_WB]==RXW_KELVIN && wsd.adj[WP_WBMODE]==RXW_KELVIN+1);
+     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-1);ws_value(&wsd,&w1);
+     CHECK(w1.x[RX_KELVIN]==-2 && rx_kelvin(w1.x[RX_KELVIN])==5000);
+     snapshot("ws-wb-kelvin");
+     press(OMK_KEY_LEFT,0);snapshot("ws-wb-kelvin-nav");press(OMK_KEY_RIGHT,0);
+     CHECK(style.ws_ctl[WT_WB]==1);press(OMK_KEY_OK,0);snapshot("see-through-wb");press(OMK_KEY_OK,0);
+     press(OMK_KEY_INFO,0);press(OMK_KEY_UP,0);press(OMK_KEY_INFO,0);
+     CHECK(!wsd.adj[WP_WBMODE] && !wsd.adj[WP_KELVIN]);}
     press(OMK_KEY_LEFT,0);press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);

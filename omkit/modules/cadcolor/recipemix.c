@@ -51,7 +51,86 @@ int recipe_check(const struct recipe *r)
     }
     if (r->look.wb_on != 0 && r->look.wb_on != 1)
         return MIX_NFIELDS + 4;
+    k = rx_check(r->x);
+    return k ? MIX_NFIELDS + 4 + k : 0;
+}
+
+const char *const rx_wb_names[RXW_COUNT] = {"Camera's", "Auto", "Daylight", "Shade", "Cloudy", "Kelvin"};
+/* The camera's Kelvin steps (setting 1632, its 56 values: OMKit's pmkey.h pmk_kelvin, CADWB's wbrec.c) */
+static const unsigned short rx_kelvins[RX_KELVIN_HI - RX_KELVIN_LO + 1] = {
+    2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900, 3000,
+    3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
+    6000, 6200, 6400, 6600, 6800, 7000, 7400, 7800, 8200, 8600, 9000, 9400, 9800, 10000, 11000, 12000, 13000, 14000};
+
+int rx_check(const signed char x[RX_COUNT])
+{
+    if (x[RX_WB] < 0 || x[RX_WB] >= RXW_COUNT)
+        return 1 + RX_WB;
+    if (x[RX_KELVIN] < RX_KELVIN_LO || x[RX_KELVIN] > RX_KELVIN_HI)
+        return 1 + RX_KELVIN;
+    for (int e = RX_HALATION; e <= RX_GLOW; e += 3) {
+        if (x[e] < 0 || x[e] > RX_FX_MAX)
+            return 1 + e;
+        for (int i = 1; i < 3; i++)
+            if (x[e + i] < -RX_SHAPE || x[e + i] > RX_SHAPE)
+                return 1 + e + i;
+    }
     return 0;
+}
+
+int rx_kelvin(int step)
+{
+    step = step < RX_KELVIN_LO ? RX_KELVIN_LO : step > RX_KELVIN_HI ? RX_KELVIN_HI : step;
+    return rx_kelvins[step - RX_KELVIN_LO];
+}
+
+int rx_kelvin_step(int kelvin)
+{
+    int best = 0, n = (int)(sizeof(rx_kelvins) / sizeof(rx_kelvins[0]));
+
+    for (int i = 1; i < n; i++) {
+        int d = kelvin - rx_kelvins[i], e = kelvin - rx_kelvins[best];
+        if ((d < 0 ? -d : d) < (e < 0 ? -e : e))
+            best = i;
+    }
+    return best + RX_KELVIN_LO;
+}
+
+int rx_wb_kelvin(int mode, int step)
+{
+    /* the presets' temperatures as the camera's manual gives them */
+    return mode == RXW_DAYLIGHT ? 5300 : mode == RXW_SHADE ? 7500 : mode == RXW_CLOUDY ? 6000 :
+           mode == RXW_KELVIN ? rx_kelvin(step) : 0;
+}
+
+int rx_wb_camera(int mode)
+{
+    static const signed char camera[RXW_COUNT] = {-1, 0, 18, 3, 1, 9};
+
+    return mode >= 0 && mode < RXW_COUNT ? camera[mode] : -1;
+}
+
+void mix_effect(const signed char a[3], const signed char b[3], int w, signed char out[3])
+{
+    int on = (w > MIX_MAX / 2 ? b[0] : a[0]) > 0, s = mix_value(a[0], b[0], w, 0, RX_FX_MAX);
+
+    out[0] = (signed char)(on ? (s < 1 ? 1 : s) : 0);
+    for (int i = 1; i < 3; i++)
+        out[i] = (signed char)(a[0] && !b[0] ? a[i] : b[0] && !a[0] ? b[i] :
+                               mix_value(a[i], b[i], w, -RX_SHAPE, RX_SHAPE));
+}
+
+void mix_wb(int ma, int ka, int mb, int kb, int w, int *mode, int *step)
+{
+    int ta = rx_wb_kelvin(ma, ka), tb = rx_wb_kelvin(mb, kb), larger = w > MIX_MAX / 2;
+
+    if (w > 0 && w < MIX_MAX && ta && tb && (ma != mb || (ma == RXW_KELVIN && ka != kb))) {
+        *mode = RXW_KELVIN;
+        *step = rx_kelvin_step(mix_value(ta, tb, w, 2000, 14000));
+        return;
+    }
+    *mode = larger ? mb : ma;
+    *step = larger ? kb : ka;
 }
 
 /* A tint's colour along the shorter way round: the steps from a to b, -5..6 (six either way: clockwise, +6) */
@@ -107,6 +186,11 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     }
     if (r.look.sharpness < -2)
         r.look.sharpness = -2;
+    for (i = RX_HALATION; i <= RX_GLOW; i += 3)
+        mix_effect(a->x + i, b->x + i, w, r.x + i);
+    mix_wb(a->x[RX_WB], a->x[RX_KELVIN], b->x[RX_WB], b->x[RX_KELVIN], w, &c, &s);
+    r.x[RX_WB] = (signed char)c;
+    r.x[RX_KELVIN] = (signed char)s;
     *out = r;
     return 0;
 }

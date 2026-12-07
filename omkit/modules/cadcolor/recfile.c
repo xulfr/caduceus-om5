@@ -4,7 +4,7 @@
 #include "mono.h"
 #include "studioarchive.h"
 
-#define REC_COLOUR_MAX REC_SIZE(STUDIO_COPIES, 3 * sizeof(struct studio_copy) + 5 + STUDIO_ADJ)   /* with a blend */
+#define REC_COLOUR_MAX REC_SIZE(STUDIO_COPIES, STUDIO_RECORD_MAX)   /* each with a blend and format v2 fields */
 #define REC_MONO_MAX REC_SIZE(MONO_COPIES, sizeof(struct mono_look))
 #define REC_WORDS (((REC_COLOUR_MAX > REC_MONO_MAX ? REC_COLOUR_MAX : REC_MONO_MAX) + 3) / 4)
 static u32 rec_buf32[REC_WORDS];
@@ -31,8 +31,10 @@ int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap)
 int rec_head_read(const u8 *buf, u32 n, int slot, struct rec_head *h)
 {
     if (n < REC_HEAD + 4 || buf[0] != 'C' || buf[1] != 'A' || buf[2] != 'D' || buf[3] != 'R' ||
-        rf_get16(buf + 4) != REC_VERSION || rf_get16(buf + 6) != REC_HEAD || rf_get16(buf + 22))
+        rf_get16(buf + 4) < REC_VERSION_MIN || rf_get16(buf + 4) > REC_VERSION || rf_get16(buf + 6) != REC_HEAD ||
+        rf_get16(buf + 22))
         return 0;
+    h->version = (u16)rf_get16(buf + 4);
     h->generation = rf_get32(buf + 8);
     h->bank = rf_get32(buf + 12);
     h->count = rf_get32(buf + 16);
@@ -65,7 +67,7 @@ u32 rec_open(u8 *buf, const struct rec_head *h)
     for (u32 i = 0; i < REC_HEAD; i++)
         buf[i] = 0;
     buf[0] = 'C'; buf[1] = 'A'; buf[2] = 'D'; buf[3] = 'R';
-    rf_put16(buf + 4, REC_VERSION);
+    rf_put16(buf + 4, h->version ? h->version : REC_VERSION_MIN);
     rf_put16(buf + 6, REC_HEAD);
     rf_put32(buf + 8, h->generation);
     rf_put32(buf + 12, h->bank);

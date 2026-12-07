@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mixValue,mixTint,mixAdjustments,mixRecipes} from './mix.mjs';
-import {defaults,natural,monochrome} from './model.mjs';
+import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes} from './mix.mjs';
+import {defaults,natural,monochrome,kelvin,kelvinStep} from './model.mjs';
 // The camera's vectors (C, recipemix.c), parsed from the shared header
 const header=readFileSync(new URL('../../omkit/modules/cadcolor/tests/mix_vectors.h',import.meta.url),'utf8');
 const rows=name=>header.split(name)[1].split('};')[0].match(/\{[-\d, ]+\}/g).map(r=>r.slice(1,-1).split(',').map(Number));
@@ -11,6 +11,20 @@ test('the camera vectors',()=>{
   assert.ok(v.length>=15&&t.length>=8);
   for(const [a,b,w,lo,hi,want] of v)assert.equal(mixValue(a,b,w,lo,hi),want,`${a} ${b} ${w}`);
   for(const [ca,sa,cb,sb,w,c,s] of t)assert.deepEqual(mixTint(ca,sa,cb,sb,w),[c,s],`${ca} ${cb} ${w}`);
+  const e=rows('mix_effect_vectors'),b=rows('mix_wb_vectors');
+  assert.ok(e.length>=8&&b.length>=8);
+  for(const v of e)assert.deepEqual(mixEffect(v.slice(0,3),v.slice(3,6),v[6]),v.slice(7),v.join(' '));
+  for(const [ma,ka,mb,kb,w,m,k] of b){
+    const [mode,step]=mixWb(ma,kelvinStep(ka),mb,kelvinStep(kb),w);
+    assert.deepEqual([mode,kelvin(step)],[m,k],`${ma} ${mb} ${w}`);
+  }
+});
+test('effects and WB in a mix: on as the larger share, a temperature blended between two modes',()=>{
+  const A={...defaults(natural),halation:4,halationRadius:1,wbMode:2},B={...defaults(natural),bloom:3,wbMode:3};
+  const m=mixAdjustments(A,B,30);
+  assert.deepEqual([m.halation,m.halationRadius,m.bloom,m.wbMode,kelvin(m.wbKelvin)],[3,1,0,5,6000]);
+  const n=mixAdjustments(A,B,70);
+  assert.deepEqual([n.halation,n.bloom,n.bloomRadius],[0,2,0]);
 });
 const sample=seed=>{
   const a=defaults(natural);
