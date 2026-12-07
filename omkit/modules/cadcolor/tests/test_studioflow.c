@@ -459,11 +459,11 @@ static void actions_flow(void){
     /* Format v2 fields on it: halation 3, radius -1; glow 2; WB Shade. Detail's rows note they are saved, not rendered */
     ws_to(WT_DETAIL,1);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,-1);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,2);
-    snapshot("ws-detail-effects");
+    snapshot("ws-fx");
     while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<7)press(OMK_KEY_DOWN,0);
-    snapshot("ws-detail-mono-only");
-    press(OMK_KEY_OK,0);snapshot("see-through-detail");press(OMK_KEY_OK,0);
-    press(OMK_KEY_LEFT,0);snapshot("ws-detail-effects-nav");
+    snapshot("ws-fx-mono");
+    press(OMK_KEY_OK,0);snapshot("see-through-fx");press(OMK_KEY_OK,0);
+    press(OMK_KEY_LEFT,0);snapshot("ws-fx-nav");
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
     ws_value(&wsd,&v);
     CHECK(v.x[RX_HALATION]==3 && v.x[RX_HALATION+1]==-1 && v.x[RX_GLOW]==2 && v.x[RX_WB]==RXW_SHADE && !recipe_check(&v));

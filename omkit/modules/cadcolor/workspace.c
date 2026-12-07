@@ -272,8 +272,8 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
         buf[n + 2] = 0;
         return buf;
     }
-    if (is_strength(p) && !x)
-        return "Off";
+    if (is_strength(p))                     /* 1..5, no sign */
+        return x ? ws_num(x, buf) + 1 : "Off";
     if (p >= WP_TINT && p < WP_BALANCE) {
         int b = (p - WP_TINT) / 2, s = ws_get(v, WP_TINT + 2 * b + 1);
         if (!s)

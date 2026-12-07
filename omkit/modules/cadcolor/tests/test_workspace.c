@@ -284,7 +284,7 @@ static void format_v2(void)
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_HALATION, t), "Off") && !strcmp(ws_text(&v, WP_GLOW + 1, t), "0"));
     v.x[RX_GLOW] = 4;
-    CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Glow") && !strcmp(ws_text(&v, WP_GLOW, t), "+4"));
+    CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Glow") && !strcmp(ws_text(&v, WP_GLOW, t), "4"));
     v.x[RX_HALATION] = 1;
     v.v[EV_SHARP] = 1;
     CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Sharp +1 +fx"));

@@ -548,7 +548,8 @@ static void draw_wb_sliders(struct display_list *d,const struct recipe *v,const 
                 st->x[RX_WB]==RXW_KELVIN?st->x[RX_KELVIN]:v->x[RX_KELVIN],0);
         label(d,x,y+top[1]+78,11,100,T_MUTED,"2000 K");
         label_right(d,x+w,y+top[1]+78,11,100,T_MUTED,"14000 K");
-    }else label(d,x,y+top[1]+52,13,w,T_DIM,mode?"The mode's own temperature. Kelvin sets one":"The camera's WB, as it is set");
+    }else label(d,x,y+top[1]+52,13,w,sel==1?T_MUTED:T_DIM,sel==1?"Choose Kelvin as the mode first":
+                mode?"The mode's own temperature. Kelvin sets one":"The camera's WB, as it is set");
     /* Fine tune: the two shifts */
     for(int k=0;k<2;k++){
         static const char *const names[2]={"Amber - blue","Green - magenta"};
@@ -557,6 +558,9 @@ static void draw_wb_sliders(struct display_list *d,const struct recipe *v,const 
         wb_band(d,x+160,by,w-160-70,22,-7,7,val,ws_get(st,p),k?2:1);
         label_right(d,x+w,by+17,15,60,sel==2?T_GOLD:T_CREAM,ws_text(v,p,buf));
     }
+    /* the mode is not written to the camera yet (it waits for Color Creator): say so, the shift is */
+    if(sel<2 && (mode || v->x[RX_WB]!=st->x[RX_WB]))
+        label(d,x,y+top[2]+136,13,w,T_MUTED,"Mode and Kelvin are saved in the recipe, not yet set on the camera");
 }
 /* The tint a split-tone ramp shows at k of n (0 black .. n-1 white) */
 static unsigned split_rgb(const struct recipe *v,int k,int n)
