@@ -481,9 +481,9 @@ static void actions_flow(void){
     ws_value(&wsd,&v);
     for(int j=0;j<EV_COUNT;j++)CHECK(!v.v[j]);
     CHECK(!v.look.sat[0] && !v.look.contrast && !v.look.wb_on);
-    /* Format v2 fields on it: halation 3, radius -1; glow 2; WB Shade. Detail's rows note they are saved, not rendered */
+    /* Format v2 fields on it: halation 3, radius -1 (its shape row's front dial); glow 2; WB Shade */
     ws_to(WT_DETAIL,1);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,-1);
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,2);
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);
     snapshot("ws-fx");
     while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<7)press(OMK_KEY_DOWN,0);
     snapshot("ws-fx-mono");

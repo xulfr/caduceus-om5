@@ -190,12 +190,13 @@ static void format_v2(const omk_api *api,u32 bank)
     CHECK(files[F_V2A].len==plain+REC_ENTRY+COPY_BYTES+4+BLEND_BYTES+4+2+4*RX_COUNT+4);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
     CHECK(!memcmp(back.copies,lib.copies,2*sizeof(lib.copies[0])) && !memcmp(&back.blends[1],b,sizeof(*b)));
-    /* a later format: ten fields a part, the two this reader does not know skipped */
+    /* a later format: two fields a part more than this reader knows, skipped */
     struct rec_head h={9,bank,1,0,0,-1,REC_COLOUR,REC_VERSION};
-    u8 *f=files[F_V2B].data,rec[COPY_BYTES+4+2+10];u32 at=rec_open(f,&h),crc;
+    u8 *f=files[F_V2B].data,rec[COPY_BYTES+4+2+RX_COUNT+2];u32 at=rec_open(f,&h),crc;
     struct studio_copy c=copy_named("Later",5);
-    memcpy(rec,&c,COPY_BYTES);memcpy(rec+COPY_BYTES,"\x02\x00\x0c\x00\x03\x0a",6);
-    memcpy(rec+COPY_BYTES+6,x,RX_COUNT);rec[COPY_BYTES+6+8]=0x77;rec[COPY_BYTES+6+9]=0x77;
+    memcpy(rec,&c,COPY_BYTES);memcpy(rec+COPY_BYTES,"\x02\x00\x00\x00\x03\x00",6);
+    rec[COPY_BYTES+2]=(u8)(2+RX_COUNT+2);rec[COPY_BYTES+5]=(u8)(RX_COUNT+2);
+    memcpy(rec+COPY_BYTES+6,x,RX_COUNT);rec[COPY_BYTES+6+RX_COUNT]=0x77;rec[COPY_BYTES+6+RX_COUNT+1]=0x77;
     CHECK(rec_put(f,sizeof(files[0].data),&at,rec,sizeof(rec),0,REC_COLOUR));
     files[F_V2B].len=rec_close(f,at,&crc);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==9 && !memcmp(back.copies[0].x,x,RX_COUNT));

@@ -22,6 +22,11 @@ ND32/ND64 marks (core 0021), release tooling (`tools/migrate_legacy_card.py`, `t
 [draft notes](docs/RELEASE-NOTES-DRAFT.md)), research notes on tone curve, optics, colour grain, Clarity/Shading.
 Later: freeform tone curve (core 0022, API 37) and halation/glow on Color Creator's stills (core 0023, API 38),
 host only. Backup branches `ccr-ec1f7aa6-3mp5up-ag*` hold the agents' raw work; delete once reviewed. No camera tests yet.
+Then the "can start now" list, all built and host-tested, none on the camera: colour grain (front strength, rear
+colour), halation/glow radius and threshold per recipe, Clarity (optics PAIR route) and Shading as Vignette (the
+firmware's shading pass on key-11 stills, new hook at the setup gate `0x6038a5ad`) - all in core 0023 (API 38,
+unreleased); [INSTALL-OMKIT.md](docs/INSTALL-OMKIT.md); FW-8 (core 0024: no screen timeout over a full-screen
+visit). Build `b32`, `expected.json` updated.
 
 **State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
 their links.
@@ -98,24 +103,10 @@ Portable shelf C (Codex): `firmware/om5ii/cardblock/c/shelf/`, preview in `tools
 - **Camera (OMKit), owner 2026-12-05:** [test 1](research/OM5II-OMKIT-CAMERA-1-2026-12-05.md): card `cards/camera.ini`
   (69b1d81) works: CREATPRF, CADPMTO, looks, WB per profile. Open: legacy resource component still flashed (reflash
   official 1.1, then OMKit's file).
-- **Built:** [omkit/](omkit/README.md), phases 1, 3, 4 and 5. Patches 0001 screen timeout, 0002 sector
-  shifts, 0003 camera gamma, 0004 Picture Mode key event (G2), 0005 Color Profile value write during OK / INFO (G1),
-  0006 profile change event and WB in `prof_read` / `prof_write`, 0007 visits (G4), 0008 a module's drawing on the
-  Picture Mode strip (G3; emulator only: OM-Emu does not run the renderer, frames are camera-only).
-  Modules `CADPMTO`, `CADCOLOR` (Hue / Lightness, Color Mix, tints, Black / White; looks from
-  `OMKIT\CADCOLOR\LOOKS.BIN`; since 0.2 INFO on a Color Profile opens the shelf, phase 7, Codex's portable code; since 0.3 INFO on the shelf opens the editor for its own settings, phase 7b; since 0.4 both full screen, patch 0010), `CADND` (Live ND16 as ND32 / 64, patch 0011), `CADWB` (WB per profile, legacy `wb.s`), `CADKEYT`, `CADDRAWT` (test only). `check.py omkit`:
-  13 OM-Emu cases. Colour on a picture is camera-only.
-- Designs: [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [shelf services](research/OM5II-OMKIT-SHELF-SERVICES-2026-12-05.md),
-  [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md), [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md).
-  Camera test 2 (owner photos, 2026-12-05; CADCOLOR 0.3): the shelf and the editor draw and work on the camera, in the
-  256 x 256 surface at the right with the native column, strip and labels around them. Owner: INFO should open a
-  **full-screen** Caduceus. Patch 0010 / CADCOLOR 0.4 do (geometry swap, widgets hidden; OM-Emu checks the widgets
-  only). Phase 8: Sharpness -5..+2 (patch 0009) and Live ND32 / 64 (patch 0011, `CADND`; selector jmp seen in OM-Emu,
-  shots camera-only) built. Next: camera test 3 (full screen, Sharpness, ND64).
-  **Camera 2026-12-06: full screen showed garbage** (0010 stretched the 256 x 256 C3D surface). **Patch 0013** (CORE.BIN only, not
-  camera-tested) starts the strip's drawing as the camera's full-screen kind 7 instead (the earlier note's hook point was the
-  debug shell; corrected in [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md)). Card ZIP: `pack-card.py`; trial:
-  [FULLSCREEN-TRIAL.md](tools/profile-studio/FULLSCREEN-TRIAL.md). Working fallback: no STUDIO.BIN, `fullscreen = off`.
+- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0024) and module with its evidence; designs
+  [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md),
+  [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md); the full-screen history in
+  [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md). Card ZIP: `pack-card.py`.
 - Shelf UI: Codex's branch is merged here; Claude carries it on. Hand Codex nothing (owner, 2026-12-05).
 
 ## How things fit now

@@ -160,8 +160,8 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>see the see-through row</td>
 </tr>
 <tr>
-<td>FW-8: no screen timeout while Studio is up</td>
-<td>later (core)</td>
+<td>FW-8: no screen timeout while Studio is up: core patch 0024 starts the screen's timer again while a module's full-screen drawing is up (a small drawing over the strip still leaves as 0016 has it); OM-Emu <code>studio-scp-timeout</code> now expects Studio to stay</td>
+<td>host, OM-Emu; camera pending</td>
 </tr>
 </tbody>
 </table></div>
@@ -219,7 +219,7 @@ worked when it does nothing.</p>
 <td>host</td>
 </tr>
 <tr>
-<td>Halation and glow on Colour Profiles and Color Creator (raw mode 11): core patch 0023 (API 38, <code>prof_effects</code>) gives a profile's stills the film look's grain and optics route while it is the picture mode; CADCOLOR sends the strengths of the recipe a slot holds (on apply, a look replacing it, at start). Radius and threshold stay OMKIT.INI's [optics]; it refuses (the profile's own picture) whenever the route cannot run (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-OPTICS-2026-12-06.md">note</a>)</td>
+<td>Halation and glow on Colour Profiles and Color Creator (raw mode 11): core patch 0023 (API 38, <code>prof_effects</code>) gives a profile's stills the film look's grain and optics route while it is the picture mode; CADCOLOR sends the strengths of the recipe a slot holds (on apply, a look replacing it, at start). Radius and threshold per recipe: steps -2..2 over OMKIT.INI's [optics] (a radius step scales the sigmas by a quarter, a threshold step moves it 16 codes of Y), one Detail row per effect (front radius, rear threshold); it refuses (the profile's own picture) whenever the route cannot run (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-OPTICS-2026-12-06.md">note</a>)</td>
 <td>host; not run in OM-Emu or on the camera</td>
 </tr>
 <tr>
@@ -324,9 +324,9 @@ worked when it does nothing.</p>
 <td>built; camera pending</td>
 </tr>
 <tr>
-<td>Shading on Colour Profiles</td>
-<td>—</td>
-<td>core change: a descriptor for 912..914 and a render path (the firmware drops key-11 shading in the S→D copy, the job flag 0x80000 and the ART setup map) (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
+<td>Shading on Colour Profiles (Vignette)</td>
+<td>CADCOLOR recipe field <code>RX_SHADING</code> (Detail › Vignette, -5..5), core 0023 <code>omk_prof_fx.shading</code></td>
+<td>built: no descriptor needed. The profile's still takes key 12's list already (grain driver); with a level it ends with the stock shading pass (<code>0x60391b8f</code>, callback <code>0x60391d48</code> → <code>0x60391649</code> reads the level at h+5588 and the map at h+14236), and a hook at the setup gate's key test (<code>0x6038a5ad</code>) writes flag 0x80000 and the level and passes the job as key 12 so the ART setup builds the map; the cleanup gate releases it the same way. Not with Bloom / Halation on the recipe (their own output pass), needs a grain tile on the card (the route builds the texture). Static and host only; camera pending (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
 </tr>
 <tr>
 <td>C1–C4 custom-mode recall of Caduceus profiles</td>
@@ -335,13 +335,13 @@ worked when it does nothing.</p>
 </tr>
 <tr>
 <td>Clarity</td>
-<td>—</td>
-<td>unblocked: E148 has no Soft Focus weight getter, the 600/424 weights are constants in the blend builder that OMKit's optics blend hook already rewrites; needs a clarity mode in the optics layer and the key-11 subject (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
+<td>CADCOLOR recipe field <code>RX_CLARITY</code> (Detail › Clarity, -5..5), core 0023 <code>omk_prof_fx.clarity</code></td>
+<td>built: the optics layer's PAIR route blends the picture with its blurred luminance layer (way 2: + the inverted layer for crisper, the layer for softer; gain 64 a step); only on a recipe without Bloom / Halation. Host only; camera pending (edge overshoot on a test chart) (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
 </tr>
 <tr>
 <td>Colour grain on Colour Profiles</td>
-<td>—</td>
-<td>core route ready (0023 takes grain strength, tile and chroma); still to do: a recipe field for grain, its mixing and the Detail row, then camera checks. Clumped colour grain not established (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md">note</a>)</td>
+<td>CADCOLOR recipe fields <code>RX_GRAIN</code>, <code>RX_GRAIN_COLOUR</code> (Detail › Grain: front strength Off..High, rear its colour), core 0023</td>
+<td>built: mixed by share, archived (format v2), sent with the profile's effects (chroma = colour × 1024 / 3). Host only; camera pending. Clumped colour grain not established (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md">note</a>)</td>
 </tr>
 </tbody>
 </table></div>
@@ -369,7 +369,7 @@ worked when it does nothing.</p>
 <td>owner decision on the rest</td>
 </tr>
 <tr>
-<td>First OMKit-based alpha: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-DRAFT.md">draft notes</a>; needs the camera re-tests, the open crashes, an OMKit install guide and the owner's approval</td>
+<td>First OMKit-based alpha: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-DRAFT.md">draft notes</a>; needs the camera re-tests, the open crashes and the owner's approval. Install guide: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INSTALL-OMKIT.md">INSTALL-OMKIT.md</a></td>
 <td>draft</td>
 </tr>
 </tbody>

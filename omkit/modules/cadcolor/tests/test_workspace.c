@@ -277,10 +277,13 @@ static void format_v2(void)
     CHECK(ws_ctl_on(&c[1], &v) && !strcmp(ws_text(&v, WP_KELVIN, t), "5000 K") && !strcmp(ws_summary(WT_WB, &v, t), "5000 K"));
     v.x[RX_KELVIN] = RX_KELVIN_HI;
     CHECK(!strcmp(ws_text(&v, WP_KELVIN, t), "14000 K"));
-    /* Detail: Sharpness, halation's three, glow's three (editable, a note), Grain and Vignette (mono only) */
+    /* Detail: Sharpness, Halation and its shape (radius front, threshold rear), Glow and its shape, Grain (grain, its
+     * colour), Clarity, Vignette - each with a note */
     int n = ws_controls(WT_DETAIL, 0, c);
-    CHECK(n == 9 && c[1].front == WP_HALATION && c[3].front == WP_HALATION + 2 && c[4].front == WP_GLOW);
-    CHECK(c[1].kind == CK_NUM && c[1].note && c[7].kind == CK_OFF && c[8].kind == CK_OFF);
+    CHECK(n == 8 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
+          c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
+    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].rear == WP_GRAIN_COLOUR &&
+          c[6].front == WP_CLARITY && c[7].front == WP_SHADING && c[7].kind == CK_NUM);
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_HALATION, t), "Off") && !strcmp(ws_text(&v, WP_GLOW + 1, t), "0"));
     v.x[RX_GLOW] = 4;
