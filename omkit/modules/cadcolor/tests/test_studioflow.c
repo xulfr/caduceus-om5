@@ -517,7 +517,7 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_BASE,1,"st-base"}};
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
             ws_to(bars[i].tool,bars[i].ctl);
             press(OMK_KEY_INFO,0);CHECK(style.see_through);snapshot(bars[i].name);

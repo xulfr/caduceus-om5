@@ -1211,6 +1211,24 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     }else if(t==WT_MIX){
         st_chip(d,PX,PY,PW,PH,0);ws_mix_pic(d,&v,PX+16,PY+16,PW-26,PH-56);
         display_type(d,PX+PW/2,PY+PH-14,14,PW,1,rgba(T_MUTED),"BEFORE ABOVE, AFTER BELOW");
+    }else if(t==WT_BASE){                /* where the recipe starts, what it blends with and how much, the result's colours */
+        const struct ws_draft *w=s->ws;
+        int b=w->blend!=WS_OFF,sh=b?w->share:0,bx=PX+16,bw=PW-32,split=bx+bw*(100-sh)/100;
+        static char pa[8],pb[8];int qa=0,qb=0;
+        st_chip(d,PX,PY,PW,PH,0);
+        label(d,bx,PY+30,14,bw,T_MUTED,"START FROM");
+        label(d,bx,PY+54,18,bw,T_CREAM,s->ws_base?s->ws_base:"");
+        shelf_box(d,bx,PY+70,bw,14,4,T_LINE);
+        if(split>bx)shelf_box(d,bx,PY+70,split-bx,14,4,T_CREAM);
+        if(b&&sh)shelf_box(d,split,PY+70,bx+bw-split,14,4,T_GOLD);
+        pa[0]=pb[0]=0;   /* ln_num has two digits: 100 by hand */
+        if(sh)ln_num(pa,8,&qa,100-sh,0);else ln_put(pa,8,&qa,"100");ln_put(pa,8,&qa," %");
+        if(sh==100)ln_put(pb,8,&qb,"100");else ln_num(pb,8,&qb,sh,0);ln_put(pb,8,&qb," %");
+        label(d,bx,PY+104,16,bw/2,T_CREAM,pa);
+        if(b)label_right(d,bx+bw,PY+104,16,bw/2,T_GOLD,pb);
+        label(d,bx,PY+136,14,bw,T_MUTED,"BLEND WITH");
+        label(d,bx,PY+160,18,bw,b?T_GOLD:T_DIM,b&&s->ws_blend?s->ws_blend:"None");
+        swatches(d,bx,PY+182,bw,36,&v,0);
     }else if(t==WT_DETAIL){
         st_chip(d,PX,PY,PW,PH,0);st_detail_pic(d,&v,f,PX+10,PY+10,PW-20,PH-44);
         display_type(d,PX+PW/2,PY+PH-12,14,PW,1,rgba(T_MUTED),"SKETCH, NOT THE PHOTO");
