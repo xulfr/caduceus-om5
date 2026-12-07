@@ -11,12 +11,14 @@
 /* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
 enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* Sheets drawn over the library or the workspace (spec 5.3), and their rows */
-/* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1) */
+/* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1); never for colour
+ * with cc (Color Creator is the only colour destination) */
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
                  SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
+#define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
 struct studio_style {
     enum studio_page page;
     int starred, letter;
@@ -26,6 +28,8 @@ struct studio_style {
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
     int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
     int home[2];       /* the home Colour and Monochrome Profile (0..2), -1 none yet */
+    int cc;            /* home = cc: colour recipes go to the camera's Color Creator, not to a Colour Profile */
+    const char *cc_text;               /* ST_SLOTS with cc: what Color Creator holds */
     int slot_row;      /* ST_SLOTS: the row under the cursor (0..SLOTS-1) */
     int slot_in_use;   /* ST_SLOTS: the row of the profile the camera is on, -1 none */
     const char *slot_text[SLOTS];      /* what each profile holds (also SH_HOME's rows) */
