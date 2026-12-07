@@ -19,40 +19,41 @@
     "0016-fix-ui-The-picture-mode-screen-s-timeout-with-a-draw.patch",
     "0017-fix-ui-No-picture-mode-key-while-a-full-drawing-come.patch",
     "0018-fix-ui-The-screen-s-dial-hints-left-out-with-its-col.patch",
-    "0019-feat-profiles-Color-Creator-chosen-from-a-visit-the-.patch"
+    "0019-feat-profiles-Color-Creator-chosen-from-a-visit-the-.patch",
+    "0021-feat-profiles-The-camera-s-own-picture-modes-listed-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "9002c468b6769e691dcb66519823f4a20ff518392fee57f3e5f8a797730c2922",
-      "size": 140544
+      "sha256": "3d946f0055c41c7e74903a1a9927dd4d236030b5a5f18675d56e549f1f1dc5ae",
+      "size": 141056
     },
     "CADCOLOR.OMM": {
-      "sha256": "1270ec34def72f2c80da2740897880f39b643dbf1961262492066ff947e4fb3a",
-      "size": 91764
+      "sha256": "b7b773ea09336e80413911bab5b6b72ac695c8947b359ff0fdc02d0067127609",
+      "size": 99264
     },
     "CADDRAWT.OMM": {
-      "sha256": "e79420f02ccd76934f6948a48be7047b13bab8ebeb45b0a943e1594579c8fe76",
+      "sha256": "c302bc56c93b8074b9f1afd79d87e62b18b5686c6ab7193881ff8770b0bf14e6",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "f9732b30f3578c54f148e7f31bf9379ac83cff388075080fbfbfcf20a9631daa",
+      "sha256": "2c7c8f806e11af5a3fcefa2362e03bf444b6fc0b9b93cabdecd849b40d5b6f29",
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "f989e9b57afe6b5c1513e8af1d2cf384bda09b1c05f9192f8cd7a04f09548020",
+      "sha256": "f23077fd6c47931706999dbdc2ccbee7b9abda901ecc5945d62b23758931445a",
       "size": 884
     },
     "CADPMTO.OMM": {
-      "sha256": "4ac8184a86408c21c05f571e272bac596f339e6f75b860b007c2f0abbb0beefd",
+      "sha256": "744872061a331b7142da3dd12032502ba8597f4f065336aa68f3b337536546ca",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "1deff482e5d53e09a6a846a42ffaefbe3a9207dbe70f21b9f159d41143198c19",
+      "sha256": "d5a00a1fd670b69f2c88959a275c773560817f5d7d197047efaae91783b8354b",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "1265de995208f3b1ae88b74e0cc286629386d9feb454fa1e2aecb56f1f96d45a",
+      "sha256": "6bf8ba9554bcdfb3e920c0c90409bb606ebdbc50baa3375b740cb6c7e87ca246",
       "size": 71004
     }
   }
