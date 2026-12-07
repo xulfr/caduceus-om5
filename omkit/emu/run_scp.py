@@ -36,13 +36,13 @@ CASES = {
                            ' right wait:904 wait:2500 wait:905 menu wait:906',
                            [(OPEN, 1, 1), (OPEN, 0, None), (OPEN, 0, None), (OPEN, 0, 0), (MENU, 0, 0)],
                            ('pm: entry 1 from the control panel', 'control panel entry: colour library')),
-    # Natural: OK on a look asks nothing (owner, redesign-9 notes): it chooses the working Colour Profile 2 as the
-    # picture mode (core API 34, the strip's own write), applies the look to it and goes back to shooting; the cell
-    # then opens Studio over Colour Profile 2; MENU shows the camera's screen on C2
+    # Natural: OK on a look asks nothing: it chooses the stock Color Creator as the picture mode (home = cc, the default;
+    # core API 35, the strip's own write), applies the look to it (its tables; no Colour Profile cell) and goes back to
+    # shooting; the cell then opens Studio over Color Creator; MENU shows the camera's screen
     'studio-scp-dest': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:961 ok wait:2500 wait:964'
                         ' s1 ok ok wait:965 menu wait:966',
                         [(OPEN, 1, 1), (SHOOT, 0, None), (OPEN, 1, 1), (OPEN, 0, None)],
-                        ('profiles: CADCOLOR chose the picture mode: colour 2', 'pm: entry 2 from the control panel')),
+                        ('profiles: CADCOLOR chose the picture mode: Color Creator', 'pm: entry 2 from the control panel')),
     # Fresh studio card: four colour recipes, then monochrome Neutral and Red Filter.
     # Start on Natural, choose Red Filter: OK applies it to Monochrome Profile 2 with no question; check its cells.
     'studio-scp-mono-home': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:981' +
