@@ -15,6 +15,13 @@ regressions at milestones, not after every change. Report tests, hashes,
 rollback and what needs the owner's camera.
 ```
 
+**2026-12-07 (owner asleep; roadmap work without camera tests, bug hunt afterwards).** Merged from parallel
+work, all host-tested, OM-Emu 11 cases: Color Creator home (`[CADCOLOR] home = cc`, default), recipe format v2
+(effects, WB mode/Kelvin; archive v3 only when used), Camera tab with the camera's own modes (core 0020, API 36),
+ND32/ND64 marks (core 0021), release tooling (`tools/migrate_legacy_card.py`, `tools/return_to_stock.py`,
+[draft notes](docs/RELEASE-NOTES-DRAFT.md)), research notes on tone curve, optics, colour grain, Clarity/Shading.
+Backup branches `ccr-ec1f7aa6-3mp5up-ag*` hold the agents' raw work; delete once reviewed. No camera tests yet.
+
 **State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
 their links.
 

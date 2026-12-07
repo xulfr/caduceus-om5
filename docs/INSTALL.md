@@ -53,6 +53,8 @@ Color Profile 1–3 and Monochrome Profile 1–3. [Using it](USING.md).
 
 ## Going back to OM's firmware
 
+To check a card and carry your looks over to Caduceus on OMKit: [Return to stock](RETURN-TO-STOCK.md).
+
 [Safety › Going back](SAFETY.md#going-back-to-oms-firmware).
 
 ## If something goes wrong

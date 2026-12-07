@@ -187,8 +187,8 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host (frames)</td>
 </tr>
 <tr>
-<td>Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. Still to do: time a frame on the camera (debug log), and list the stock modes and Art Filters in the Camera tab (needs <code>pm_select</code> for stock modes, as Color Creator in patch 0019)</td>
-<td>host (flow tests, frames); camera timing pending</td>
+<td>Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. The Camera tab lists the camera's own picture modes (Natural, Vivid, Muted, Portrait, i-Enhance, Monotone, Custom, e-Portrait, Underwater, Color Creator, the ART filters and variants); OK chooses one and goes back to shooting, modes the camera refuses now are dimmed, a last row opens the camera's Picture Mode screen. Core patch 0020 (API 36: <code>pm_stock</code>, <code>pm_select</code> of <code>OMK_PROF_STOCK</code>). Still to do: time a frame on the camera (debug log)</td>
+<td>host (flow tests, frames); camera pending</td>
 </tr>
 <tr>
 <td>See-through mode: while adjusting, OK leaves only a bar at the foot (the tool, its controls, the keys) and draws nothing above it; OK again or Left brings the panel back. The draft's colour tables are previewed on the profile in use as it changes (hue, lightness, channel mix, split tone, black and white points: "Live"); saturations, tone points, contrast, WB and sharpness are camera settings written only on Save ("Shows after Save"). Static: the full drawing's surface is cleared to transparent every frame (editor.c), as the Color Creator ring over live view; whether the camera shows live view under it, and the preview's timing (slow table changes at most once a second), are camera checks. No preview over a mode that is no Colour Profile (until Color Creator)</td>
@@ -310,8 +310,8 @@ worked when it does nothing.</p>
 </tr>
 <tr>
 <td>ND32 / ND64 marks on the shooting screen</td>
-<td>—</td>
-<td>open</td>
+<td>CADND 0.2, core patch 0021 (the Live ND16 mark picture shows ND32 / ND64, built at run time from the camera's own pictures; 0011's reader swap now also runs without CADCOLOR) (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ND-MARKS-2026-12-06.md">note</a>)</td>
+<td>built; OM-Emu only, camera pending. The Live ND menu and control panel cell may still say ND16</td>
 </tr>
 <tr>
 <td>Sharpness −5..+2</td>
