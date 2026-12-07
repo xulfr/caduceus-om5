@@ -53,7 +53,10 @@ A was built. Any other user of picture 0x2061 shows the Live ND16 mark, which wi
   firmware artwork in the repository. Every source is checked first (type 14, width, height, the 0x0B header, data in
   0xa3xxxxxx, palette indices 0 and 7..12 only); on any mismatch the mark stays ND16 and the log says why.
 - **emu** (stock E148 1.1 image with the OMKit hook, card with CORE.BIN + CADND only, ND step 4 injected):
-  nd16 = 64 shows "ND64 -LV" / "ND64"; nd16 = 32 "ND32 -LV" / "ND32"; nd16 = 16 "ND16 -LV" (control).
+  nd16 = 64 shows "ND64 -LV" / "ND64"; nd16 = 32 "ND32 -LV" / "ND32"; nd16 = 16 "ND16 -LV" (control). Five runs
+  (64 / 32 with LV on and off, 16 with LV on) pass `omkit/emu/nd_mark.mjs` (the drawn prefix is the table's picture
+  0x2061, core's object at `0xa3560190` or the camera's at `0xa324a710`; "-LV" only with LV on). Core build of the
+  queue 0001..0021 (CORE.BIN 142208 bytes); OM-Emu does not prove the camera draws the same.
 - Host tests: `prof_service` calls `drv_nd_service` before any profiles owner (test_mod).
 
 ## Open (camera)
