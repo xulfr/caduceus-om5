@@ -20,7 +20,8 @@ work, all host-tested, OM-Emu 11 cases: Color Creator home (`[CADCOLOR] home = c
 (effects, WB mode/Kelvin; archive v3 only when used), Camera tab with the camera's own modes (core 0020, API 36),
 ND32/ND64 marks (core 0021), release tooling (`tools/migrate_legacy_card.py`, `tools/return_to_stock.py`,
 [draft notes](docs/RELEASE-NOTES-DRAFT.md)), research notes on tone curve, optics, colour grain, Clarity/Shading.
-Backup branches `ccr-ec1f7aa6-3mp5up-ag*` hold the agents' raw work; delete once reviewed. No camera tests yet.
+Later: freeform tone curve (core 0022, API 37) and halation/glow on Color Creator's stills (core 0023, API 38),
+host only. Backup branches `ccr-ec1f7aa6-3mp5up-ag*` hold the agents' raw work; delete once reviewed. No camera tests yet.
 
 **State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
 their links.

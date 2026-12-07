@@ -81,7 +81,7 @@ worked when it does nothing.
 |---|---|
 | Recipe format v2: effect fields (halation, glow: strength, radius, threshold) and WB mode/Kelvin in a new record section (tag 2); the archive is written as version 3 only when a recipe uses them, older modules keep a v3 library read-only; older copies load with defaults; Detail rows editable (noted "renders with the Film Look only"); the browser copy library reads and writes it | host |
 | Mixing rules for effects: on/off from the larger share (B above 50 %, a tie goes to A), strengths blend by share (an effect that is off counts as 0), radius and threshold blend when both are on; WB mode from the larger share, two temperatures blend as Kelvin snapped to a camera step. C and browser on shared vectors | host |
-| Halation and glow on Colour Profiles (and Color Creator, also raw mode 11): every gate is in OMKit's own code (grain/optics hooks for job key 2 only, `drv_look_active()`, strengths from the look). Core change: a key-11 subject and a per-profile strengths API ([note](research/OM5II-CP-OPTICS-2026-12-06.md)) | research done; core change next |
+| Halation and glow on Colour Profiles and Color Creator (raw mode 11): core patch 0023 (API 38, `prof_effects`) gives a profile's stills the film look's grain and optics route while it is the picture mode; CADCOLOR sends the strengths of the recipe a slot holds (on apply, a look replacing it, at start). Radius and threshold stay OMKIT.INI's [optics]; it refuses (the profile's own picture) whenever the route cannot run ([note](research/OM5II-CP-OPTICS-2026-12-06.md)) | host; not run in OM-Emu or on the camera |
 | Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save) | host (flow test, frames) |
 | White balance in the recipe: Mode (Camera's, Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K in the camera's 56 steps, orange → white → blue) in the WB tool, with A-B / G-M as fine tune; saved in the recipe and mixed. Applying still writes only the shift (TODO in `apply_recipe`); the camera mode numbers are inferred from the shift table, to check on the camera | host; camera write pending |
 | Mixing monochrome recipes (filter and toning are discrete) | parked |
@@ -92,7 +92,7 @@ worked when it does nothing.
 | Work | State |
 |---|---|
 | Tone curve view over the camera's Highlights, Midtones, Shadows (−7..7) and Contrast: what you shape is what the camera applies. The workspace's Tone curve tool draws these (with Black and White points), now as a monotone cubic | host (frames); whether the drawing matches the camera's own curve is a camera check |
-| A freeform tone curve: feasible on the existing ISP API, CADCOLOR can publish the ISPB tone part (256 nodes, 10-bit, fast class) per profile; it replaces the camera's tone (Contrast and H/M/S stop working) unless a small core API exposes the camera's built tone. Editor as a visit ([note](research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md)) | research done; build next |
+| A freeform tone curve: up to 8 points in the recipe (archive section tag 3, version 4 when used; C and browser), mixed by share; the Tone curve tool's Points row (Right edits, Up / Down a point, FRONT in, REAR out, INFO adds or removes). Published as the ISPB tone part laid over the camera's own tone (core patch 0022, API 37, `isp_camera_tone`), only once that is known, so Contrast and the sliders stay ([note](research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md)) | host (flow tests, frames); camera pending |
 | Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance | built (CADCOLOR); colour accuracy on JPEGs not yet judged on the camera |
 
 ## 5. Original Caduceus features on OMKit
@@ -113,7 +113,7 @@ The legacy build's features (v0.2 and v0.3 alphas), carried over as OMKit module
 | Shading on Colour Profiles | — | core change: a descriptor for 912..914 and a render path (the firmware drops key-11 shading in the S→D copy, the job flag 0x80000 and the ART setup map) ([note](research/OM5II-CLARITY-SHADING-2026-12-06.md)) |
 | C1–C4 custom-mode recall of Caduceus profiles | a recall service | not started |
 | Clarity | — | unblocked: E148 has no Soft Focus weight getter, the 600/424 weights are constants in the blend builder that OMKit's optics blend hook already rewrites; needs a clarity mode in the optics layer and the key-11 subject ([note](research/OM5II-CLARITY-SHADING-2026-12-06.md)) |
-| Colour grain on Colour Profiles | — | same core change as halation on key 11: luma tile grain plus chroma noise through the mask route (camera-measured on the film look); clumped colour grain not established ([note](research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md)) |
+| Colour grain on Colour Profiles | — | core route ready (0023 takes grain strength, tile and chroma); still to do: a recipe field for grain, its mixing and the Detail row, then camera checks. Clumped colour grain not established ([note](research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md)) |
 
 ## 6. Release
 

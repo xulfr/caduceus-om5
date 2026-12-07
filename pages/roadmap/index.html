@@ -219,8 +219,8 @@ worked when it does nothing.</p>
 <td>host</td>
 </tr>
 <tr>
-<td>Halation and glow on Colour Profiles (and Color Creator, also raw mode 11): every gate is in OMKit's own code (grain/optics hooks for job key 2 only, <code>drv_look_active()</code>, strengths from the look). Core change: a key-11 subject and a per-profile strengths API (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-OPTICS-2026-12-06.md">note</a>)</td>
-<td>research done; core change next</td>
+<td>Halation and glow on Colour Profiles and Color Creator (raw mode 11): core patch 0023 (API 38, <code>prof_effects</code>) gives a profile's stills the film look's grain and optics route while it is the picture mode; CADCOLOR sends the strengths of the recipe a slot holds (on apply, a look replacing it, at start). Radius and threshold stay OMKIT.INI's [optics]; it refuses (the profile's own picture) whenever the route cannot run (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-OPTICS-2026-12-06.md">note</a>)</td>
+<td>host; not run in OM-Emu or on the camera</td>
 </tr>
 <tr>
 <td>Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save)</td>
@@ -256,8 +256,8 @@ worked when it does nothing.</p>
 <td>host (frames); whether the drawing matches the camera's own curve is a camera check</td>
 </tr>
 <tr>
-<td>A freeform tone curve: feasible on the existing ISP API, CADCOLOR can publish the ISPB tone part (256 nodes, 10-bit, fast class) per profile; it replaces the camera's tone (Contrast and H/M/S stop working) unless a small core API exposes the camera's built tone. Editor as a visit (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md">note</a>)</td>
-<td>research done; build next</td>
+<td>A freeform tone curve: up to 8 points in the recipe (archive section tag 3, version 4 when used; C and browser), mixed by share; the Tone curve tool's Points row (Right edits, Up / Down a point, FRONT in, REAR out, INFO adds or removes). Published as the ISPB tone part laid over the camera's own tone (core patch 0022, API 37, <code>isp_camera_tone</code>), only once that is known, so Contrast and the sliders stay (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md">note</a>)</td>
+<td>host (flow tests, frames); camera pending</td>
 </tr>
 <tr>
 <td>Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance</td>
@@ -341,7 +341,7 @@ worked when it does nothing.</p>
 <tr>
 <td>Colour grain on Colour Profiles</td>
 <td>—</td>
-<td>same core change as halation on key 11: luma tile grain plus chroma noise through the mask route (camera-measured on the film look); clumped colour grain not established (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md">note</a>)</td>
+<td>core route ready (0023 takes grain strength, tile and chroma); still to do: a recipe field for grain, its mixing and the Detail row, then camera checks. Clumped colour grain not established (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md">note</a>)</td>
 </tr>
 </tbody>
 </table></div>
