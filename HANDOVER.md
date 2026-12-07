@@ -31,7 +31,12 @@ mixing (C + JS), effects without grain files (core 0025; CADCOLOR takes the grai
 C1–C4 recall [design](research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md), [bug-hunt traces](research/OM5II-BUG-HUNT-PREP-2026-12-07.md)
 (core 0026: WARN/ERROR flushed at once; `[CADCOLOR] settle_ms` test switch); trial cards `caduceus-bughunt-0026(-debug).zip`
 (b33) with the owner. Then C1–C4 recall implemented (core 0027, API 39 `pm_custom`; CADCOLOR `CUSTOM.DAT` links), host
-only. Build `b34`, `expected.json`.
+only. Round 1 crashed (half-installed grain hooks, fixed in core 0028); round 2 (`caduceus-bughunt2`, b35) had no
+crashes, and the owner's six notes are R2-1..R2-6 in the ROADMAP. All six are in, host-tested and on OM-Emu b37/b38 (11
+cases); none is camera-tested. Core 0029 hides the Picture Mode screen's controls during the 0.3 s leave; core 0030 (API 40
+`pm_name`) shows the recipe's name on the control panel. `CURRENT.DAT` keeps each profile's applied recipe. Studio home
+[design spike](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md): step A (wording) is in, step B (two tabs) awaits the owner.
+Build `b38`, `expected.json`; round-3 card `caduceus-round3(-debug).zip`.
 
 **State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
 their links.
