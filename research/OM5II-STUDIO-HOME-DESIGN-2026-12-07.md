@@ -116,3 +116,35 @@ the full panel; INFO switches between the two, as INFO cycles the camera's own l
 Holding OK has not been tried on the camera in Studio yet: OMKit delivers OK, then OK_HOLD, then OK_UP, and the tool's OK
 waits for the release or the hold (only the draft changes, so FW-4's limit, which is about pm_select and profile writes,
 does not apply).
+
+
+## Round 3: keys, options
+
+Owner, 2026-12-07: INFO opens a menu on the lists but switches views in a tool; OK applies, saves, chooses or hides.
+
+The constraint: on the library and the tool list, OK applies or saves at once, because the camera only lets the mode be
+chosen inside that press (FW-4). So a held OK can only be its own action inside a tool.
+
+- **A. INFO is "more" everywhere (recommended).** Lists: INFO opens More. In a tool: INFO opens a small More too:
+  Live View or Full panel, Reset this control, Reset the tool, Paste from. A held OK stays as a quick reset. One rule
+  (INFO = more, MENU = back, OK = the main action), but switching views takes two presses (INFO, OK).
+- **B. INFO is "view" everywhere, as on the camera's live view.** Library: INFO shows the recipe big over live view
+  (a preview). In a tool: Live View or panel. The More menus move to a held OK inside tools, and to a More row at the
+  end of the library list and the tool list. One press to switch views; More becomes a row.
+- **C. As now:** INFO = More on lists, views in a tool. Each hint says what it does.
+
+OK keeps one meaning in each place: lists apply or save; sheets choose; in a tool it hides the UI (Live View), adds a
+point (Points), nothing in the panel.
+
+## Round 3: one picture per tool
+
+Owner, 2026-12-07: Colour has three pictures (the summary wheel with the dots moving, the page of bands, the Live View
+wheel); each is good, but moving between them is a load.
+
+Direction proposed: **one picture per tool, the same in all three places, only its size changes.**
+- Colour: the summary wheel (the dots moving from the camera's place to the recipe's) everywhere. The colour being
+  adjusted is ringed on it; the panel lists the twelve colours as plain rows (name, H S L values) beside the wheel
+  instead of twelve gradient bands; Live View shows the same wheel.
+- Split tone: one wheel, shadows / midtones / highlights as three markers (R3-5).
+- White balance: the grid. Tone: the curve. Mix: the before / after pairs. Detail: the sketch. Base: the blend bar.
+The bands (the colour's hue, saturation or lightness as a gradient) stay only as each control's slider.

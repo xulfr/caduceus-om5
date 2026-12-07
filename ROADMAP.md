@@ -91,6 +91,18 @@ Log `560534f9`: the grain hooks went in whole (`the look's grain by CADCOLOR`), 
 | R2-12 | One key model across Studio (owner, 2026-12-07: "consistency with what each button does ... pressing menu to go back"). A tool opens in Live View (see-through); INFO switches Live View ⇄ the full panel, as INFO cycles the camera's display; MENU is back one step everywhere (a tool → tools → library → the camera), Left the same where nothing lies further left; OK taps hide the UI (Points: add a point), a held OK resets the control (colour and mono), as a held OK resets on the camera. See-through is called Live View in the hints. [Key table](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#one-key-model-owner-2026-12-07-consistency-between-screens) | host (flow test, frames); camera pending: that OK_HOLD reaches Studio |
 | R2-13 | Restart while editing a recipe (owner, 2026-12-07, round-4b debug log, run `08EFA67A`): Studio open from 3.4 s, a restart at about 51 s moving between Base and Colour in the tool list; no log line, the NMI record empty, the optics worker idle, memory and stacks well inside (GUI task 16 KB, Studio's deepest key path about 1.7 KB). Not explained. Suspect, unproven: the heaviest frames for the camera's renderer (OpenVG; every glyph a path): up to 80 KB and 458 records against core's 96 KB and 512. Now a test budget of 400 records and 64 KB a frame (no page under a sheet, the White balance grid at two steps a cell, a lighter Colour overview), and debug cards log every frame's size (`studio: frame ...`) | host; camera pending (debug card) |
 
+### Owner feedback, 2026-12-07 (round-5 card: no crashes)
+
+Round 5 (b45) ran without a restart. Design consistency, next:
+
+| # | Work | State |
+|---|---|---|
+| R3-1 | Base opens on the panel while every other tool opens in Live View: Base opens in Live View too | in progress |
+| R3-2 | Keys still mean different things on different screens: INFO opens a menu on the lists but switches views in a tool; OK applies, saves, chooses or hides. Options in the [design note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-keys-options) | owner decision |
+| R3-3 | One picture per tool across the summary (tool list), the panel and Live View: Colour has three (the wheel with moving dots, the page of bands, the Live View wheel), which is a lot to read between screens. Direction to choose ([note](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-one-picture-per-tool)) | owner decision |
+| R3-4 | Text too small on many pages (Split tone's panel especially): a minimum of 14 px for anything read, 16 for names and values | in progress |
+| R3-5 | Split tone as one wheel with the shadows, midtones and highlights markers together (the split in one place), the same in the panel and in Live View | in progress |
+
 ## 3. Recipes as ingredients
 
 A recipe is one object: a base, its looks (two mixed by share today), colour and tone settings, and effects. Saved
