@@ -4,7 +4,7 @@
  *  - a recipe applied while the dial's custom mode n is in force (core API 39, pm_custom) is linked to n;
  *  - entering a custom mode from none keeps the state in force as the base; a linked mode then gets its link;
  *  - an unlinked custom mode, or leaving them, puts the base back once a link was put on (the camera does the same
- *    with its own settings: the dial's recall saves them first, 0x602d0279).
+ *    with its own settings: the dial's recall saves them first; see the research note).
  * The links stay over a power-off (CUSTOM.DAT in the module folder); the base does not, as CADCOLOR's state does not.
  * Plain C, also built on the host (tests/test_custom.c) */
 #ifndef CUSTOM_H

@@ -29,7 +29,9 @@ unreleased); [INSTALL-OMKIT.md](docs/INSTALL-OMKIT.md); FW-8 (core 0024: no scre
 visit). Then (owner: "work through those"): WB mode/Kelvin written on Apply (cells 1578/1632), mono recipe
 mixing (C + JS), effects without grain files (core 0025; CADCOLOR takes the grain route, `effects = off` to opt out),
 C1–C4 recall [design](research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md), [bug-hunt traces](research/OM5II-BUG-HUNT-PREP-2026-12-07.md)
-(core 0026: WARN/ERROR flushed at once; `[CADCOLOR] settle_ms` test switch). Build `b33`, OM-Emu 11 cases, `expected.json`.
+(core 0026: WARN/ERROR flushed at once; `[CADCOLOR] settle_ms` test switch); trial cards `caduceus-bughunt-0026(-debug).zip`
+(b33) with the owner. Then C1–C4 recall implemented (core 0027, API 39 `pm_custom`; CADCOLOR `CUSTOM.DAT` links), host
+only. Build `b34`, `expected.json`.
 
 **State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
 their links.
@@ -101,7 +103,7 @@ Portable shelf C (Codex): `firmware/om5ii/cardblock/c/shelf/`, preview in `tools
 - **Camera (OMKit), owner 2026-12-05:** [test 1](research/OM5II-OMKIT-CAMERA-1-2026-12-05.md): card `cards/camera.ini`
   (69b1d81) works: CREATPRF, CADPMTO, looks, WB per profile. Open: legacy resource component still flashed (reflash
   official 1.1, then OMKit's file).
-- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0026) and module with its evidence; designs
+- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0027) and module with its evidence; designs
   [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md),
   [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md); the full-screen history in
   [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md). Card ZIP: `pack-card.py`.
