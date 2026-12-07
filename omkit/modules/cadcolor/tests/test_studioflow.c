@@ -475,6 +475,16 @@ static void actions_flow(void){
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);
     press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
+    {   /* the see-through bar of each tool (the frames for review; no values change) */
+        static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"}};
+        for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
+            ws_to(bars[i].tool,bars[i].ctl);
+            press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.see_through);snapshot(bars[i].name);
+            press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.ws_focus);
+        }
+        while(style.ws_tool!=WT_COLOUR)press(OMK_KEY_UP,0);
+    }
     int w=writes;
     press(OMK_KEY_OK,0);CHECK(writes==w+1 && !visit && queued && stepped[0]==target+1);
     finish_save();                          /* no name page: the copy is replaced */
