@@ -127,3 +127,26 @@ Changes:
   through `library_key` and `workspace_key` checked at each level on the host.
 - Deferred work running during a burst. Mitigation: skip passes while a job is
   in flight, and give up a step that overruns rather than block.
+
+## What core and CREATPRF carry that Caduceus may not need (2026-12-07)
+
+From b50's object sizes and the round 11 boot log (run `1837DAEC`). Code size
+matters little: CORE.BIN is 149 KB and loads in tens of ms. Boot time and RAM
+matter.
+
+| Item | Cost | Needed by Caduceus? | Proposal |
+|---|---|---|---|
+| Optics layer (Bloom and Halation, `opticsdrv`) | 826 KB worker buffer and about 45 ms at every boot, plus a task at about 10 s; 25 KB code | Only when a recipe uses glow or halation (the log: "Bloom 0, Halation 0") | Set it up on first use, when a recipe with effects becomes current; free it when none is |
+| CREATPRF's unlogged gap after "3 colour and 3 monochrome" | 178–214 ms | Unknown | Log it first (tier 1, step 2) |
+| CREATPRF's firmware-table search | about 100 ms | Yes, once | Cache by firmware hash (tier 1) |
+| Profile import from OM Workspace (`import.c`, four jumps in the USB code) | Small; hooks live in the USB path | Optional | An `OMKIT.INI` switch, off on the Caduceus card unless wanted |
+| Hands-free bench test (`handsfree.c`, USB-mode hook) | Small | No (bench testing only) | A build or INI switch, off on release cards |
+| Taskdump (29 KB buffer), debug service | 29 KB | Debug cards only | Already debug-leaning; make sure release builds leave them out |
+| Log buffer (32 KB bss) | 32 KB | Yes, smaller on release cards | Size it by build |
+| Native profile editor graphics (`editor.c`, 17 KB) | Hooks on the Color Creator renderer | Only if the camera's own profile editor is still used next to Studio | Keep for now; review once Studio covers editing |
+
+The recommendation is switches, not a fork. CREATPRF and much of core are
+shared with upstream, so a separately trimmed copy would drift. Gate each
+feature behind an `OMKIT.INI` key or a lazy first use, with Caduceus's card
+defaults turning off what it does not use. The full-screen and Color Creator
+renderer hooks stay: Studio draws through them.
