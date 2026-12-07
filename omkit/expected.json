@@ -32,7 +32,8 @@
     "0029-fix-pm-The-screen-s-own-controls-stay-hidden-on-the-.patch",
     "0030-feat-profiles-The-mode-names-of-Color-Creator-and-Co.patch",
     "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch",
-    "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch"
+    "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch",
+    "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch"
   ],
   "build_id": "caduceus",
   "files": {
@@ -41,8 +42,8 @@
       "size": 147584
     },
     "CADCOLOR.OMM": {
-      "sha256": "8997a37fcd1aed2b8ccaa0e4a282d0b5e0b574620ae25411f618faee8e9caed0",
-      "size": 122172
+      "sha256": "6b1a09516af4cc1cf21565445bb9fa9441b20e2accaecc9df07bd1ab62c84e12",
+      "size": 123548
     },
     "CADDRAWT.OMM": {
       "sha256": "7828d82f5966ac945274f2669928206db1c3f85b2bda1094b1d961093f9719e8",
