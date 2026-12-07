@@ -87,6 +87,41 @@
    "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
   },
   {
+   "address": "0x60389902",
+   "kind": "plate",
+   "text": "Job creator tail: key 12 -> P flags |= 0x80000 (not type 0x4x) and 0x800000; then planner selector 0x6038a4f0 and setup gate 0x6038a584.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x6038e4d9",
+   "kind": "plate",
+   "text": "Setup gate ART part: effect resources by P flags; flags 0x2000|0x80000 -> map from 0x603a3ea6 kept at h+0x379c (14236), read by the shading output callback 0x60391d48.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x603d80e8",
+   "kind": "function",
+   "name": "blend_image_build",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x603d80e8",
+   "kind": "plate",
+   "text": "Blend block 0x0e00 image at (ctx+8)+0x1cc4 by case (selector 0x603ecda1). Soft Focus cases 11/12: gains are immediates 600 (0x258) and 424 (0x1a8) of 1024 at +92/+96 and +136/+140 (case 11: A 600, B 424; case 12 swapped). No weight getter exists.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x6041eaae",
+   "kind": "plate",
+   "text": "S -> D processing parameters: raw mode 11 copies 12 saturations S+0x7044.. -> D+0x15a2..; raw mode 12 copies level/grain/shading S+0x705e..0x7060 -> D+0x15ae..0x15b0. Colour profile shading dropped here.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
    "address": "0x60ccd4b4",
    "kind": "function",
    "name": "c3d_dbg_cmd_parse",
