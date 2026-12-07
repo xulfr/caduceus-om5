@@ -1,4 +1,4 @@
-From 56a3cb19f1ad6e2862971ef1554d4dcbd9e2b4ac Mon Sep 17 00:00:00 2001
+From fd467db93e3201dd67485b9c892ecc94083108bc Mon Sep 17 00:00:00 2001
 From: Caduceus spike <noreply@anthropic.com>
 Date: Mon, 7 Dec 2026 02:37:46 +0000
 Subject: [PATCH] feat(profiles): Live ND32 / ND64 mark on the shooting screen
@@ -60,7 +60,7 @@ index 94fd45f..a9737fb 100644
          return;
      drv_prof_prepare();                     /* the block the shooting hook copies: here, in the core task */
 diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
-index fa03889..38ea6bf 100644
+index fa03889..a534415 100644
 --- a/src/platform/om5m2/fw1100/pictprof.c
 +++ b/src/platform/om5m2/fw1100/pictprof.c
 @@ -917,7 +917,7 @@ void drv_prop_fix(u32 prop, u8 *block)
@@ -142,18 +142,18 @@ index fa03889..38ea6bf 100644
 +static int nd_copy(u8 *px, u32 ox, u32 obj, const nd_part *q)
 +{
 +    const volatile u8 *o = (const volatile u8 *)obj, *d;
-+    u32 size, n, i, pos = 0, end = (u32)q->w * q->h;
++    u32 size, n, i, pos = 0, need = (u32)q->w * (q->y0 + ND_H);
 +
 +    if (obj < 0xa3000000u || obj >= 0xa4000000u || o[0] != IMG_TYPE || (o[2] | o[3] << 8) != q->w ||
 +        (o[4] | o[5] << 8) != q->h)
 +        return -1;
 +    size = get32(o + 12);
 +    d = (const volatile u8 *)get32(o + 16);
-+    if ((u32)d < 0xa3000000u || (u32)d >= 0xa4000000u || size < 12 || size > 8192 || (size - 4) % 8 ||
++    if ((u32)d < 0xa3000000u || (u32)d >= 0xa4000000u || size < 12 || size > 8192 ||
 +        get32(d) != (((q->h - 1u) & 0xfff) | ((q->w - 1u) & 0xfff) << 12 | (u32)BITMAP_0B << 24))
 +        return -1;
-+    n = (size - 4) / 8 * 5;
-+    for (i = 0; i < n && pos < end; i++) {
++    n = (size - 4 + 7) / 8 * 5;             /* the size in bytes: the last word may be part of it */
++    for (i = 0; i < n && pos < need; i++) {
 +        const volatile u8 *wd = d + 4 + (i / 5) * 8;
 +        u32 lo = get32(wd), hi = get32(wd + 4), bit = 12 * (i % 5), code, c, run;
 +
@@ -162,14 +162,14 @@ index fa03889..38ea6bf 100644
 +        c = code >> 4;
 +        if (c > 15 || !(ND_PALETTE >> c & 1))
 +            return -1;
-+        for (run = (code & 15) + 1; run && pos < end; run--, pos++) {
++        for (run = (code & 15) + 1; run && pos < need; run--, pos++) {
 +            u32 x = pos % q->w, y = pos / q->w;
 +
-+            if (y >= q->y0 && y < q->y0 + ND_H && x >= q->x0 && x <= q->x1)
++            if (y >= q->y0 && y < q->y0 + (u32)ND_H && x >= q->x0 && x <= q->x1)
 +                px[(y - q->y0) * ND_W + ox + x - q->x0] = c;
 +        }
 +    }
-+    return pos == end ? 0 : -1;
++    return pos >= need ? 0 : -1;            /* the rows used, at least */
 +}
 +
 +/* The ND32 (0) / ND64 (1) picture: the parts left to right, a blank column after each, right-aligned. 0, -1, -2 memory */

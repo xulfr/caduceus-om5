@@ -24,6 +24,7 @@
 - [Phase 6 design: the shelf's services on OMKit](../research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md)
 - [First OMKit camera test](../research/OM5II-OMKIT-CAMERA-1-2026-12-05.md)
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
+- [ND32 / ND64 marks on the shooting screen: how the Live ND mark is drawn, core patch 0020 (2026-12-06; emulator only)](../research/OM5II-ND-MARKS-2026-12-06.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
 ## Release preparation
