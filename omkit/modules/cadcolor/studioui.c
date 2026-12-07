@@ -640,7 +640,7 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
 {
     const struct ws_draft *w=s->ws;
     static struct recipe v,st;static struct ws_draft z;     /* static: see curve_box */
-    struct ws_ctl c[WS_CTLS];char buf[16],buf2[16];
+    static struct ws_ctl c[WS_CTLS];static char buf[16],buf2[16];   /* static: see curve_box */
     int nav=!s->ws_focus,t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool;
     const int X=nav?300:28,W=nav?392:664,S=340;
     ws_value(w,&v);

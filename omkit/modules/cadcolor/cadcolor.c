@@ -1271,7 +1271,8 @@ static void ws_open_entry(int i)
     ws_open(i,i,&r);
     if(i<imported || i>=nlooks || !library.blends[i-imported].on)return;
     const struct studio_blend *b=&library.blends[i-imported];
-    struct ws_draft kept=wsd;
+    static struct ws_draft kept;       /* static: the UI task's stack is small */
+    kept=wsd;
     kept.base.look=b->base.look;kept.b.look=b->b.look;
     for(int j=0;j<EV_COUNT;j++){kept.base.v[j]=b->base.values[j];kept.b.v[j]=b->b.values[j];}
     for(int j=0;j<RX_COUNT;j++){kept.base.x[j]=b->base.x[j];kept.b.x[j]=b->b.x[j];}
