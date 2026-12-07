@@ -175,8 +175,8 @@ controls take several presses to reach; and every screen carries a block of key 
 </thead>
 <tbody>
 <tr>
-<td>One working profile: <strong>Color Creator becomes Caduceus's mode</strong> (owner, 2026-12-06). Studio applies its recipe to Color Creator, whatever mode is up; CP1–3 and MP1–3 stay the camera's own. Static findings: <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md">research</a> (the Colour Profiles are already Color Creator's rendering run with Natural stored, which is the Natural flash). Steps: (1) core API to select and report Color Creator: patch 0019 (API 35), host-tested; (1b) the recipe's camera settings (Sharpness, Contrast, the 12 saturations, Highlights / Midtones / Shadows) are Colour Profile cells: find Color Creator's own (setting names from a debug core on the camera) or carry the saturations in the ISP's chroma field; (2) the colour tables override keyed to Color Creator instead of a Colour Profile; (3) Studio's home is Color Creator, the Profile slots page and the CP homes retired; (4) mono recipes: Color Creator is colour only, so mono keeps MP2 for now; (5) the camera's own Color Creator screen: replaced by Studio or left as is</td>
-<td>decided; core API done (host); camera settings need setting names from the camera</td>
+<td>One working profile: <strong>Color Creator becomes Caduceus's mode</strong> (owner, 2026-12-06). Studio applies its recipe to Color Creator, whatever mode is up; CP1–3 and MP1–3 stay the camera's own. Static findings: <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md">research</a> (the Colour Profiles are already Color Creator's rendering run with Natural stored, which is the Natural flash). Steps: (1) core API to select and report Color Creator: patch 0019 (API 35), host-tested; (2)+(3) done: CADCOLOR <code>[CADCOLOR] home = cc</code> (default; <code>cp</code> restores the Colour Profile home) applies colour recipes to Color Creator from any mode in the one OK press, the tables follow <code>pm_mode()</code>, CP1–3 render and stay the camera's own (no CP cell written, only the WB shift), the recipe is kept in slot 2's data, Profile slots shows a Color Creator row; OM-Emu selects Color Creator (run_scp natural, dest, mono-home, cp1). Until (1b), the recipe's saturations, Contrast, Sharpness and tone are saved but not applied; (1b) the recipe's camera settings (Sharpness, Contrast, the 12 saturations, Highlights / Midtones / Shadows) are Colour Profile cells: find Color Creator's own (setting names from a debug core on the camera) or carry the saturations in the ISP's chroma field; (2) the colour tables override keyed to Color Creator instead of a Colour Profile; (3) Studio's home is Color Creator, the Profile slots page and the CP homes retired; (4) mono recipes: Color Creator is colour only, so mono keeps MP2 for now; (5) the camera's own Color Creator screen: replaced by Studio or left as is</td>
+<td>steps (1)–(4) host and OM-Emu; (1b) needs setting names from the camera; camera pending</td>
 </tr>
 <tr>
 <td>Tone curve drawn with a smoothstep between points, so it went flat at each point; now a monotone cubic (no steps, no overshoot)</td>
@@ -211,24 +211,24 @@ worked when it does nothing.</p>
 </thead>
 <tbody>
 <tr>
-<td>Recipe format v2: effect fields (halation, glow: strength, radius, threshold) with a version number; older copies still load</td>
-<td>planned</td>
+<td>Recipe format v2: effect fields (halation, glow: strength, radius, threshold) and WB mode/Kelvin in a new record section (tag 2); the archive is written as version 3 only when a recipe uses them, older modules keep a v3 library read-only; older copies load with defaults; Detail rows editable (noted "renders with the Film Look only"); the browser copy library reads and writes it</td>
+<td>host</td>
 </tr>
 <tr>
-<td>Mixing rules for effects: strengths blend by share, on/off from the larger share</td>
-<td>planned</td>
+<td>Mixing rules for effects: on/off from the larger share (B above 50 %, a tie goes to A), strengths blend by share (an effect that is off counts as 0), radius and threshold blend when both are on; WB mode from the larger share, two temperatures blend as Kelvin snapped to a camera step. C and browser on shared vectors</td>
+<td>host</td>
 </tr>
 <tr>
-<td>Halation and glow on Colour Profiles: today they render only on the film look's stills; Colour Profiles (job key 11) need a core change and camera checks</td>
-<td>research</td>
+<td>Halation and glow on Colour Profiles (and Color Creator, also raw mode 11): every gate is in OMKit's own code (grain/optics hooks for job key 2 only, <code>drv_look_active()</code>, strengths from the look). Core change: a key-11 subject and a per-profile strengths API (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-OPTICS-2026-12-06.md">note</a>)</td>
+<td>research done; core change next</td>
 </tr>
 <tr>
 <td>Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save)</td>
 <td>host (flow test, frames)</td>
 </tr>
 <tr>
-<td>White balance in the recipe: a mode (Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K, the camera's steps, drawn orange → white → blue), with the A-B / G-M shift as fine-tune on top; recipe format field, applied through CADWB's per-profile WB. To check on the camera: writing the mode with the profile on OK, and a look without one under Auto Depends on the Color Creator move (CADWB keeps one WB per profile; under Color Creator it is the shared "other" record) and changes three formats (LOOKS.BIN, the recipe archive, LookLab)</td>
-<td>planned, after Color Creator</td>
+<td>White balance in the recipe: Mode (Camera's, Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K in the camera's 56 steps, orange → white → blue) in the WB tool, with A-B / G-M as fine tune; saved in the recipe and mixed. Applying still writes only the shift (TODO in <code>apply_recipe</code>); the camera mode numbers are inferred from the shift table, to check on the camera</td>
+<td>host; camera write pending</td>
 </tr>
 <tr>
 <td>Mixing monochrome recipes (filter and toning are discrete)</td>
@@ -256,8 +256,8 @@ worked when it does nothing.</p>
 <td>host (frames); whether the drawing matches the camera's own curve is a camera check</td>
 </tr>
 <tr>
-<td>A freeform tone curve: needs a writable tone table in the image path (not confirmed)</td>
-<td>research</td>
+<td>A freeform tone curve: feasible on the existing ISP API, CADCOLOR can publish the ISPB tone part (256 nodes, 10-bit, fast class) per profile; it replaces the camera's tone (Contrast and H/M/S stop working) unless a small core API exposes the camera's built tone. Editor as a visit (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md">note</a>)</td>
+<td>research done; build next</td>
 </tr>
 <tr>
 <td>Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance</td>
@@ -326,7 +326,7 @@ worked when it does nothing.</p>
 <tr>
 <td>Shading on Colour Profiles</td>
 <td>—</td>
-<td>open: the stock setting has no descriptor (<code>pmkey.h</code>)</td>
+<td>core change: a descriptor for 912..914 and a render path (the firmware drops key-11 shading in the S→D copy, the job flag 0x80000 and the ART setup map) (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
 </tr>
 <tr>
 <td>C1–C4 custom-mode recall of Caduceus profiles</td>
@@ -336,23 +336,44 @@ worked when it does nothing.</p>
 <tr>
 <td>Clarity</td>
 <td>—</td>
-<td>blocked: the Soft Focus weight getter is not identified</td>
+<td>unblocked: E148 has no Soft Focus weight getter, the 600/424 weights are constants in the blend builder that OMKit's optics blend hook already rewrites; needs a clarity mode in the optics layer and the key-11 subject (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
 </tr>
 <tr>
 <td>Colour grain on Colour Profiles</td>
 <td>—</td>
-<td>research: the stock grain pass is monochrome only (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-GRAIN-2026-11-18.md">note</a>)</td>
+<td>same core change as halation on key 11: luma tile grain plus chroma noise through the mask route (camera-measured on the film look); clumped colour grain not established (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md">note</a>)</td>
 </tr>
 </tbody>
 </table></div>
 </section>
 <section class="card">
 <h2 id="6-release">6. Release</h2>
-<ul>
-<li>Migration for profiles stored under the legacy line, and a return-to-stock check.</li>
-<li>Retire the card-only loader's tooling (keep its research notes).</li>
-<li>The first OMKit-based alpha, with the owner's approval.</li>
-</ul>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Migration of legacy cards: <code>tools/migrate_legacy_card.py</code> copies <code>OM5MOD/LOOKS.BIN</code> to CADCOLOR and adds your own looks to Studio's archive as recipes; what a legacy build kept in the camera cannot be read from the card (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RETURN-TO-STOCK.md">note</a>)</td>
+<td>host</td>
+</tr>
+<tr>
+<td>Return-to-stock check: <code>tools/return_to_stock.py</code> (files to delete, data to copy off, no firmware image, stock values in looks, recipes and CADWB records)</td>
+<td>host; a camera return pending</td>
+</tr>
+<tr>
+<td>Card-only loader tooling archived (<code>tools/archive/card-only-loader/</code>); <code>loader.s</code>, card format 2 and the base-id tooling stay while <code>check.py integration</code>/<code>full</code> and <code>patch.py</code> use them</td>
+<td>owner decision on the rest</td>
+</tr>
+<tr>
+<td>First OMKit-based alpha: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-DRAFT.md">draft notes</a>; needs the camera re-tests, the open crashes, an OMKit install guide and the owner's approval</td>
+<td>draft</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
 <h2 id="later-owner-2026-12-06">Later (owner, 2026-12-06)</h2>
