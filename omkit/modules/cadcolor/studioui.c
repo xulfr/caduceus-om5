@@ -554,7 +554,7 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
         if(i==tab)shelf_box(d,tx,y+25,tw,3,1,T_GOLD);
         tx+=tw+28;
     }
-    label_right(d,x+w,y+18,14,200,T_DIM,"REAR DIAL");
+    if(w>=400)label_right(d,x+w,y+18,14,200,T_DIM,"REAR DIAL");   /* not in the narrow column over Live View */
     int bx=x+132,bw=w-132-52,lo=ws_lo(base[tab]),hi=ws_hi(base[tab]),top=y+38,rh=27;
     char buf[16];
     for(int k=0;k<12;k++){
@@ -1200,7 +1200,13 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
        Caduceus wheel) */
     const int PW=232,PH=232,PX=704-PW,PY=72;
     /* the round pictures need no box (owner, 2026-12-07): a faint glass disc behind them only */
-    if(t==WT_COLOUR){st_disc(d,PX+PW/2,PY+PH/2,112);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,100);}
+    int bars=t==WT_COLOUR&&s->ws_bars;
+    if(bars){   /* R4-11: the bars by H, S, L in a narrow glass column at the left, the picture clear on the right; one
+                   property at a time (the rear dial), so the twelve colours fit with no scrolling */
+        st_chip(d,16,66,344,364,0);
+        draw_hsl(d,&v,&st,sector,sel<3?sel:0,32,62,312);
+    }
+    else if(t==WT_COLOUR){st_disc(d,PX+PW/2,PY+PH/2,112);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,100);}
     else if(t==WT_SPLIT){
         int b=f>=WP_TINT&&f<WP_BALANCE?(f-WP_TINT)/2:1;
         static const char *const bands[3]={"SHADOWS","MIDTONES","HIGHLIGHTS"};
@@ -1240,8 +1246,9 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         st_chip(d,PX,PY,PW,PH,0);st_detail_pic(d,&v,f,PX+10,PY+10,PW-20,PH-44);
         display_type(d,PX+PW/2,PY+PH-12,14,PW,1,rgba(T_MUTED),"SHOWS ON PICTURES ONLY");
     }
-    /* along the bottom: the controls, three or four at a time about the adjusted one */
-    {
+    /* along the bottom: the controls, three or four at a time about the adjusted one (not with the bars: they are
+       the controls) */
+    if(!bars){
         int k=n<=3?n:4,gap=12,cw=(704-16-gap*(k-1))/(k?k:1),first=sel-1;
         if(first>n-k)first=n-k;
         if(first<0)first=0;
@@ -1250,7 +1257,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     }
     {   /* the keys (cadcolor.c workspace_key, R4-2): OK done (back to the tools), Left / Right the control, Up / Down
            the colour, INFO the next view (Colour: the bars; then everything hidden), MENU back to the tools */
-        const struct st_hint hc[]={{"OK","Done"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO","Bars"},{"MENU","Tools"}};
+        const struct st_hint hc[]={{"OK","Done"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO",bars?"Wheel":"Bars"},{"MENU","Tools"}};
         const struct st_hint ho[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Tools"}};
         const struct st_hint *h=t==WT_COLOUR?hc:ho;
         int hn=t==WT_COLOUR?5:4;

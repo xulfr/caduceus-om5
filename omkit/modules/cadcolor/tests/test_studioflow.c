@@ -531,8 +531,12 @@ static void actions_flow(void){
     {prof_t was=preview;press(OMK_KEY_DIAL_FRONT,-1);CHECK(memcmp(&was,&preview,sizeof(was)));   /* the preview follows */
      press(OMK_KEY_DIAL_FRONT,1);CHECK(!memcmp(&was,&preview,sizeof(was)));}
     /* Hide UI: Right takes it all off, the dials still adjust (the preview follows), any other key only shows it */
-    press(OMK_KEY_INFO,0);CHECK(!style.see_through && style.ws_focus);snapshot("ws-colour-bars");   /* INFO: the bars */
-    press(OMK_KEY_INFO,0);CHECK(style.see_through && !style.ui_hidden && style.ws_focus);         /* again: Live View */
+    /* INFO: the bars by H, S, L over Live View (R4-11), the preview still on; again: the wheel */
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_bars && style.ws_focus && preview_k==view.slot);
+    snapshot("st-colour-bars");
+    {int k=style.ws_ctl[WT_COLOUR];press(OMK_KEY_DIAL_REAR,1);snapshot("st-colour-bars-sat");press(OMK_KEY_DIAL_REAR,-1);
+     CHECK(style.ws_ctl[WT_COLOUR]==k);}
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && !style.ws_bars && !style.ui_hidden && style.ws_focus);
     /* Left / Right: the control (Colour: Hue, Saturation, Lightness); Left on the first: as MENU, the tools */
     {int k=style.ws_ctl[WT_COLOUR];press(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==(k<2?k+1:2) && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]>0;i++)press(OMK_KEY_LEFT,0);
@@ -541,9 +545,9 @@ static void actions_flow(void){
      press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]!=k;i++)press(OMK_KEY_RIGHT,0);
      CHECK(style.ws_ctl[WT_COLOUR]==k);}
-    /* INFO toggles Live View and the bars; MENU and OK: back to the tools */
-    press(OMK_KEY_INFO,0);CHECK(!style.see_through && preview_k<0 && style.ws_focus);
-    press(OMK_KEY_INFO,0);CHECK(style.see_through && !style.ui_hidden && style.ws_focus);
+    /* INFO toggles the wheel and the bars, both over Live View; MENU and OK: back to the tools */
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_bars && preview_k>=0 && style.ws_focus);
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && !style.ws_bars && !style.ui_hidden && style.ws_focus);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0);
     press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
     tap_ok();CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
