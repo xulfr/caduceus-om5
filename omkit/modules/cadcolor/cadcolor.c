@@ -2091,9 +2091,11 @@ static int workspace_key(omk_ev_pm_key *d)
     if(!style.ws_focus){
         if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
             style.ws_tool=(t+WT_COUNT+(key==OMK_KEY_UP?-1:1))%WT_COUNT;
-        else if(key==OMK_KEY_RIGHT)style.ws_focus=1;
+        /* into the tool: see-through from the start (owner, 2026-12-07: no OK back and forth to see the picture); OK
+           is the full panel. Base changes no picture: its panel */
+        else if(key==OMK_KEY_RIGHT){style.ws_focus=1;style.see_through=!mono_visit&&t!=WT_BASE;}
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
-            style.ws_focus=1;*sel=0;
+            style.ws_focus=1;*sel=0;style.see_through=!mono_visit&&t!=WT_BASE;
             if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);    /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
@@ -2119,7 +2121,7 @@ static int workspace_key(omk_ev_pm_key *d)
             else if(key==OMK_KEY_OK){tail=key;style.see_through=!style.see_through;}
             else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){if(key!=OMK_KEY_LEFT)tail=key;style.ws_point=-1;}
         }
-        else if(key==OMK_KEY_RIGHT && c[*sel].kind==CK_POINTS)style.ws_point=0;
+        else if(key==OMK_KEY_RIGHT && c[*sel].kind==CK_POINTS){style.ws_point=0;style.see_through=0;}   /* the curve's panel */
         else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
