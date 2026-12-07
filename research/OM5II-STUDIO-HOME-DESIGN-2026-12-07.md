@@ -148,3 +148,53 @@ Direction proposed: **one picture per tool, the same in all three places, only i
 - Split tone: one wheel, shadows / midtones / highlights as three markers (R3-5).
 - White balance: the grid. Tone: the curve. Mix: the before / after pairs. Detail: the sketch. Base: the blend bar.
 The bands (the colour's hue, saturation or lightness as a gradient) stay only as each control's slider.
+
+## Round 4: design sprint (owner feedback on the round-6 card)
+
+Proposals for the roadmap's R4-2, R4-3, R4-4, R4-6 and R4-7. Nothing here is built yet; each needs the owner's yes.
+
+### One key model for every screen (R4-2, R4-7)
+
+| Key | Everywhere | Notes |
+|---|---|---|
+| OK | Confirm: shoot with the selected recipe (library), choose a row (sheets), done (Name) | Never "hide". In a tool, OK is "Done": back to the tool list, the edit already kept (R4-4) |
+| Right | Forward: into the selected thing (recipe → its tools → a tool's Live View) | Already how most screens work |
+| Left | Back one step | MENU no longer needed to go back; MENU kept as a synonym where the camera user expects it |
+| INFO | Cycle the views of the screen you are on, or open/close the More sheet where a screen has no second view | Library: More sheet. Tool: its views (Colour: wheel, then H/S/L bars) |
+| Hold OK | Reset the control under the cursor | As now |
+| Hold MENU | Reset sheet: this tool, or the whole recipe from the tool list (R4-4) | Needs a check that MENU_HOLD reaches Studio (OK_HOLD did) |
+| Hide UI | Moves from OK to a long press of INFO, or goes | Hide was useful to see the picture clean; the owner decides if it stays |
+
+Breadcrumbs: the header names the path, "Library › Portra 01 › Colour", the current step in cream, the rest muted. It
+replaces "Saves as a new recipe" in the header's right; that note moves to R4-3's wording.
+
+### Editing only in Live View (R4-7)
+
+- The full panel goes. Right on a tool opens its Live View; INFO cycles that tool's views where a second one adds
+  something. Proposed views: Colour (wheel by colour → H/S/L bars), Tone (curve → points), WB (grid only), Split tone
+  (one wheel only), Mix (before/after only), Detail (sketch only), Base (picture only).
+- The tool list stays as the summary with each tool's small picture (the nav panel), so the "overview" is still there.
+- Cost: Live View frames are the heaviest (glass boxes over the photo); the frame budget (400 records) holds today for
+  every Live View frame in the test.
+
+### Looks read-only, recipes your own (R4-3)
+
+Agreed: built-in looks and camera modes stay read-only; they are bases. Proposal:
+- Library sections: "Your recipes" (editable in place) and "Looks" (read-only).
+- On a look: OK = shoot with it; Right = "New recipe from Portra 400" (the hint says that, not "Copy and edit"). The
+  editor header shows "New recipe · from Portra 400" until it is named.
+- On your own recipe: Right = edit it in place, no copy. Duplicate stays in its More sheet.
+
+### Save as you go (R4-4)
+
+- Every change is kept in the recipe at once (the draft is the recipe); leaving a tool needs no Save.
+- The recipe is applied to the camera when you leave Studio with OK on it (or at once if it is the one in use, as
+  "Live" shows now).
+- A look's new recipe is created (named "Portra 01") the moment you change something, not before.
+- Undo: Hold MENU → "Reset this tool" / "Reset recipe to its look" / "Undo changes since opening".
+- Risk: a card write per change is too many; writes stay deferred to the visit's end, as now.
+
+### Studio colours out of the item's More sheet (R4-6)
+
+The item's More sheet holds only actions on that item. Proposal: a "Studio" row at the end of the library (or a
+"Settings" sheet from INFO on the library header) holding Studio colours and Profile slots.
