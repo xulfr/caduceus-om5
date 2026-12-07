@@ -1180,7 +1180,7 @@ static int mono_draw(void)
     ms.home[1]=style.home[1];
     if(style.sheet){
         ms.sheet=style.sheet;ms.sheet_row=style.sheet_row;ms.sheet_n=style.sheet_n;
-        ms.sheet_title=style.sheet==SH_HOME?"Which Monochrome Profile?":style.sheet_title;ms.sheet_body=style.sheet_body;
+        ms.sheet_title=style.sheet==SH_HOME?"Which Monochrome Profile?":style.sheet_title;ms.sheet_body=style.sheet_body;ms.paste_label=style.paste_label;
         for(int i=0;i<ms.sheet_n;i++)ms.sheet_rows[i]=style.sheet_rows[i];
         for(int i=0;i<SLOTS;i++)ms.slot_text[i]=style.slot_text[i];
     }
@@ -1403,6 +1403,8 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
 static void sheet_open(int kind);
 static int sheet_key(omk_ev_pm_key *d);
 static int studio_edit_key(omk_ev_pm_key *d);
+static u32 menu_t;                          /* MENU in a recipe: its press time, acted on at its release */
+#define MENU_HOLD_MS 600
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static int mono_keys(omk_ev_pm_key *d)
 {
@@ -1426,6 +1428,23 @@ static int mono_keys(omk_ev_pm_key *d)
         }
         d->leave = 0;
         return 1;
+    }
+    /* R4-9: in a mono recipe MENU acts on its release; held, it opens Reset (as colour's R4-4) */
+    if (mono.page == MP_EDITOR && d->key == OMK_KEY_MENU) {
+        menu_t = api->ms() | 1;
+        d->leave = 0;
+        return 1;
+    }
+    if (d->key == OMK_KEY_MENU_UP && menu_t) {
+        int held = (int)(api->ms() - menu_t) >= MENU_HOLD_MS;
+        menu_t = 0;
+        if (held && mono.page == MP_EDITOR) {
+            sheet_open(SH_RESET);
+            mono_draw();
+            d->leave = 0;
+            return 1;
+        }
+        d->key = OMK_KEY_MENU;
     }
     if ((d->key == OMK_KEY_OK && !(mono.page == MP_EDITOR && mono.focus)) || d->key == OMK_KEY_MENU)
         tail = d->key;                      /* OK on a control: its hold resets (mono_key) */
@@ -2039,10 +2058,10 @@ static void sheet_open(int kind)
     }else if(kind==SH_RESET){             /* hold MENU in a recipe (R4-4): this tool, or every change since it opened */
         u32 q=0;
         paste_text[0]=0;put_text(paste_text,sizeof(paste_text),&q,"Reset ");
-        put_text(paste_text,sizeof(paste_text),&q,ws_tool_names[style.ws_tool]);
+        put_text(paste_text,sizeof(paste_text),&q,mono_visit?mono_tools[mono.tool]:ws_tool_names[style.ws_tool]);
         style.paste_label=paste_text;style.sheet_rows[n++]=SR_RESET_TOOL;
-        if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
-        style.sheet_title=style.ws_title;
+        if(mono_visit?mono.dirty:wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
+        style.sheet_title=mono_visit?"Monochrome recipe":style.ws_title;
     }else if(kind==SH_LEAVE){
         style.sheet_rows[n++]=SR_COMMIT;style.sheet_rows[n++]=SR_DISCARD;style.sheet_rows[n++]=SR_STAY;
         style.sheet_title="Keep these changes?";
@@ -2091,7 +2110,8 @@ static int sheet_key(omk_ev_pm_key *d)
         int row=style.sheet_rows[style.sheet_row];
         struct recipe r;
         tail=OMK_KEY_OK;style.sheet=SH_NONE;
-        if(mono_visit && (kind==SH_LEAVE || kind==SH_WSMORE)){
+        if(mono_visit && (kind==SH_LEAVE || kind==SH_WSMORE || kind==SH_RESET)){
+            if(row==SR_RESET_TOOL){mono_reset_tool(&mono);mono.message="Reset";}
             if(row==SR_SAVEAS){mono.page=MP_NAME;mono.renaming=0;mono.letter=0;}
             if(row==SR_DISCARD){
                 if(kind==SH_LEAVE){mono.page=MP_LIBRARY;mono.dirty=0;}
@@ -2226,8 +2246,6 @@ static void preview_follow(void)
 }
 static int ok_wait;                     /* an OK inside a tool, its release or hold to come */
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
-static u32 menu_t;                          /* MENU in a recipe: its press time, acted on at its release */
-#define MENU_HOLD_MS 600
 static int workspace_key(omk_ev_pm_key *d)
 {
     struct ws_ctl c[WS_CTLS];

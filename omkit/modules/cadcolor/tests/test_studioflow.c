@@ -385,7 +385,15 @@ static void mono_flow(void){
     press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,1);
     CHECK(mono.tool==MT_TONING && mono.draft.v[MC_TONING]==1);
     hold_ok();CHECK(mono.draft.v[MC_TONING]==0);
-    press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);
+    /* R4-9: hold MENU in a mono recipe, Reset <tool> */
+    press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);
+    CHECK(style.sheet==SH_RESET && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.paste_label,"Reset Toning"));
+    snapshot("mono-sheet-reset");
+    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(!style.sheet && mono.page==MP_EDITOR && mono.draft.v[MC_TONING]==0);
+    press(OMK_KEY_RIGHT,0);press(OMK_KEY_DIAL_FRONT,1);press(OMK_KEY_LEFT,0);CHECK(mono.draft.v[MC_TONING]==1);
+    press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
     press(OMK_KEY_LEFT,0);CHECK(!mono.focus && mono.tool==MT_TONE);

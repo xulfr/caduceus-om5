@@ -81,6 +81,8 @@ int mono_manage_rows(const struct mono_ui *ui, int rows[MM_COUNT]);
 /* The editor on list index i (-1: neutral settings) for a new copy: 0 - refused (ui->message says why) */
 void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i);
 int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, int i);
+/* Hold MENU, Reset <tool> (R4-9): the tool's controls to neutral (Base's choices stay) */
+void mono_reset_tool(struct mono_ui *ui);
 /* keys are OMK_KEY_*; writable 0 - the archive is read only */
 enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int writable, u32 key, s32 steps);
 /* The archive the queued op makes from a; 0 - refused (ui->message says why) */

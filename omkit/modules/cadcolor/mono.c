@@ -329,6 +329,17 @@ int mono_manage_rows(const struct mono_ui *ui, int rows[MM_COUNT])
     return n;                               /* Profile slots: under Settings (R4-6) */
 }
 
+void mono_reset_tool(struct mono_ui *ui)
+{
+    for (int r = 0; r < mono_rows(ui->tool); r++) {
+        int c = mono_control_at(ui->tool, r);
+        if (c < MC_COUNT && mono_enabled(&ui->draft, c) && ui->draft.v[c] != mono_neutral[c]) {
+            ui->draft.v[c] = mono_neutral[c];
+            ui->dirty = 1;
+        }
+    }
+}
+
 static int mono_dial(u32 key)
 {
     return key == OMK_KEY_DIAL_FRONT || key == OMK_KEY_DIAL_REAR;
