@@ -198,3 +198,37 @@ Agreed: built-in looks and camera modes stay read-only; they are bases. Proposal
 
 The item's More sheet holds only actions on that item. Proposal: a "Studio" row at the end of the library (or a
 "Settings" sheet from INFO on the library header) holding Studio colours and Profile slots.
+
+## Round 5: recipes and ingredients (owner, 2026-12-08)
+
+Owner: "treat recipes as things you create, and looks, natural etc., art filters, mono stuff all as ingredients";
+subcategories for mono, colour and art filters. Proposal (not built):
+
+**Two halves, six pages.** The rear dial steps through the pages; the header names the half and the page:
+
+| Half | Pages | What is there |
+|---|---|---|
+| Recipes | Colour, Mono | What you made. "+ New recipe" first; favourites first; Settings ends the last page |
+| Ingredients | Looks, Mono, Camera, Art filters | Read-only starting points: film looks (built-in and loaded), the mono presets, the camera's own modes (Natural, Vivid, Muted, Portrait, i-Finish, Color Creator), its ART filters |
+
+Header: `RECIPES  Colour · Mono` or `INGREDIENTS  Looks · Mono · Camera · Art`, the page in gold.
+
+**One key model on both halves.**
+
+| Key | On a recipe | On an ingredient |
+|---|---|---|
+| OK | Shoot with it | Shoot with it as it is |
+| Right | Edit it (in place) | New recipe from it |
+| INFO | More: favourite, duplicate, rename, delete | More: favourite |
+
+**What can start a recipe.** Film looks and mono presets: yes (as now). Camera modes: Natural, Vivid, Muted and Portrait
+are tone and saturation settings Studio can read from the camera (the Capture route, "Colour 1 now", already does this for
+a Colour Profile); to check per mode on the camera. ART filters are whole processing chains, not settings, so a recipe
+cannot start from one: Right there says "Shoot only" (a filter as an effect on a recipe is a separate, larger question).
+
+**Names, alternatives.** Recipes / Ingredients (recommended: the owner's words, and the Base tool's "Start from" lists
+ingredients). Others: Mine / Starting points; Recipes / Bases.
+
+**Changes underneath.** The Colour / Mono split today follows the profile you came from (a Monochrome Profile opens the
+mono library). With one library, a recipe's kind decides where it goes: colour to Color Creator (or a Colour Profile),
+mono to a Monochrome Profile, each kind's home as Profile slots sets it.
