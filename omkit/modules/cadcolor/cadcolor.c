@@ -2466,6 +2466,14 @@ int module_init(const omk_api *a, omk_mod *m)
         api->log(self, OMK_LOG_ERROR, "the ISP colour service is not available, code %d", rc);
         return 4;
     }
+    /* The picture mode's effects (prof_effects, API 38) run on the grain service's route: its hooks go in when a module
+     * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in
+     * OMKIT\GRAIN glow, halation, clarity and shading still run (core 0025), grain does not */
+    if (!api->cfg_bool(self, "effects", 1))  /* [CADCOLOR] effects = off: the stills stay the camera's own */
+        api->log(self, OMK_LOG_INFO, "effects on stills: off ([CADCOLOR] effects)");
+    else if (api->grain_list)
+        api->log(self, OMK_LOG_INFO, "effects on stills: grain service taken, %u grain tiles",
+                 api->grain_list(self, 0, 0));
     if (api->every(self, STEP_MS, step, 0))
         return 5;
     for (p = 0; p < PROFILES; p++)

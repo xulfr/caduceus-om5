@@ -107,6 +107,7 @@ adds:
 | | `home = cc` / `cp` | colour recipes go to Color Creator (default) or to Colour Profiles 1–3 |
 | | `shelf = off` | no Studio and no shelf: INFO on a Colour Profile steps through the looks |
 | | `fullscreen = off` | without `STUDIO.BIN` only: the small shelf over the strip |
+| | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN`; glow, halation and clarity need `[optics] layer = on` |
 | `[CADPMTO]` | `timeout = 0..32` | seconds the Picture Mode screen stays open after the last input (30) |
 | `[CADND]` | `nd16 = 16`, `32`, `64` | what Live ND16 shoots as (the camera's menus still say ND16) |
 | `[CADWB]` | `mono = off` | Monochrome Profiles share one white balance |
