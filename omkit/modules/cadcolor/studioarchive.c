@@ -161,11 +161,13 @@ static u32 write_record(const struct studio_copy *c,const struct studio_blend *b
 
 /* One slot: 0 missing, -1 unreadable, 1 valid (decoded into out when out is given; its generation and CRC always into
  * *gen, *crc) */
+static int loaded=-1,loaded_n;              /* the slot rec_buf holds as read, and its size (studio_read: no second read) */
 static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archive *out,u32 *gen,u32 *crc)
 {
     struct rec_head h;
     struct studio_copy c;
-    int n=rec_load(api,m,paths[slot],rec_buf,REC_BUF);
+    int n=out && slot==loaded?loaded_n:rec_load(api,m,paths[slot],rec_buf,REC_BUF);
+    loaded=n>0?slot:-1;loaded_n=n;
     if(n<=0)return n;
     if(!rec_head_read(rec_buf,(u32)n,slot,&h) || h.kind!=REC_COLOUR || h.count>STUDIO_COPIES || (h.builtin_favs>>LOOK_MAX))
         return -1;
@@ -182,6 +184,7 @@ static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archiv
     if(at!=h.length-4)return -1;
     *gen=h.generation;*crc=looks_crc32(rec_buf,h.length-4);
     if(out){
+        loaded=-1;                          /* decoded: rec_buf is anyone's again */
         out->crc=*crc;
         for(u32 i=0;i<LOOK_MAX;i++)out->fav[i]=(u8)((h.builtin_favs>>i)&1);
     }
@@ -200,15 +203,21 @@ static int newest(const omk_api *api,omk_mod *m,u32 *gen,u32 *crc)
 }
 int studio_read(const omk_api *api,omk_mod *m,u32 bank,struct studio_archive *out)
 {
-    u32 gen,crc;
-    int at=newest(api,m,&gen,&crc);
-    if(at>0){
-        read_slot(api,m,at-1,out,&gen,&crc);
+    /* Two opens (2026-12-10, boot): slot A decoded into out as it is read; B checked, and decoded from the same read
+       when it is the newer */
+    u32 g[2]={0,0},c[2]={0,0};
+    int r[2];
+    loaded=-1;
+    r[0]=read_slot(api,m,0,out,&g[0],&c[0]);
+    r[1]=read_slot(api,m,1,0,&g[1],&c[1]);
+    if(r[1]==1 && (r[0]!=1 || g[1]>g[0]))r[0]=read_slot(api,m,1,out,&g[1],&c[1])==1?1:-1;
+    loaded=-1;
+    if(r[0]==1){                            /* out holds the newer valid slot */
         if(out->bank!=bank){out->bank=bank;for(u32 i=0;i<LOOK_MAX;i++)out->fav[i]=0;}
         return 1;
     }
     clear(out);out->bank=bank;
-    if(at<0){
+    if(r[0]||r[1]){
         if(api->log)api->log(m,OMK_LOG_WARN,"studio: STUDY2A/B.DAT unreadable: kept as they are, library read only");
         return 0;
     }
@@ -217,6 +226,7 @@ int studio_read(const omk_api *api,omk_mod *m,u32 bank,struct studio_archive *ou
 int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
 {
     u32 gen,crc;
+    loaded=-1;
     if(api->card_busy()!=0 || next->generation==0xffffffffu)return 0;
     /* Read back the mounted bank and the card's newest generation before touching either slot */
     omk_file *f=api->file_open(m,"STUDIO.BIN","r");

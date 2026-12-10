@@ -53,6 +53,7 @@
 #include "studioarchive.h"
 #include "recipemix.h"
 #include "custom.h"
+#include "recfile.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -580,11 +581,13 @@ static void current_write(void *arg)
         api->log(self, OMK_LOG_WARN, "studio: %s not written (%u of %u bytes)", CM_CURRENT, w, n);
 }
 
+static int boot_there(const char *path);
+
 /* Boot, Studio: each profile's state as last applied (CURRENT.DAT) */
 static void current_read(void)
 {
     struct cm_state cur[PROFILES];
-    omk_file *f = api->file_open(self, CM_CURRENT, "r");
+    omk_file *f = boot_there(CM_CURRENT) ? api->file_open(self, CM_CURRENT, "r") : 0;
     u32 n = 0, k, got = 0;
 
     if (!f)
@@ -2726,6 +2729,47 @@ static int home_cc(const char *h)
     return !(h[0]=='c' && h[1]=='p' && !h[2]);
 }
 
+/* Boot: the module folder listed once, so a file that is not there is not opened (an open of a missing file costs about
+ * 5 ms on the camera, a listing about one). Off (every file opened) without file_list or with more files than fit */
+#define BOOT_NAMES 32
+static char (*boot_names)[13];
+static u32 boot_count;
+
+static int boot_absent(const char *path)
+{
+    for (u32 i = 0; i < boot_count; i++) {
+        u32 k = 0;
+        while (k < 12 && boot_names[i][k] && boot_names[i][k] == path[k])
+            k++;
+        if (boot_names[i][k] == path[k])    /* both ended (names are at most 12 characters and a NUL) */
+            return 0;
+    }
+    return 1;
+}
+
+static void boot_list(void)
+{
+    if (!api->file_list || !(boot_names = api->alloc(self, BOOT_NAMES * 13)))
+        return;
+    boot_count = api->file_list(self, "*.*", boot_names, BOOT_NAMES);
+    if (boot_count < BOOT_NAMES)
+        rec_absent = boot_absent;
+}
+
+static void boot_list_done(void)
+{
+    rec_absent = 0;
+    if (boot_names)
+        api->free(self, boot_names);
+    boot_names = 0;
+    boot_count = 0;
+}
+
+static int boot_there(const char *path)
+{
+    return !rec_absent || !rec_absent(path);
+}
+
 /* LOOKS.BIN from the module folder, and the looks the profiles held */
 static void load_looks(void)
 {
@@ -2741,7 +2785,7 @@ static void load_looks(void)
     const char *const banks[] = {"STUDIO.BIN", "LOOKS.BIN"};
     u32 bank_id = 0;
     for (unsigned candidate = 0; candidate < 2; candidate++) {
-        f = api->file_open(self, banks[candidate], "r");
+        f = boot_there(banks[candidate]) ? api->file_open(self, banks[candidate], "r") : 0;
         if (!f)
             continue;
         len = api->file_read(f, buf, LOOK_FILE_MAX + 1);
@@ -2897,6 +2941,7 @@ int module_init(const omk_api *a, omk_mod *m)
                 ini[p].tints[rc] = 0;
             }
     }
+    boot_list();
     load_looks();
     for (p = 0; p < PROFILES; p++) {
         int c = held[p].index ? (int)held[p].index - 1 - imported : -1;
@@ -2925,6 +2970,7 @@ int module_init(const omk_api *a, omk_mod *m)
     rc = api->isp_scope(self, isp_scope);   /* takes the ISP service: from module_init only */
     if (rc) {
         api->log(self, OMK_LOG_ERROR, "the ISP colour service is not available, code %d", rc);
+        boot_list_done();
         return 4;
     }
     /* The picture mode's effects (prof_effects, API 38) run on the grain service's route: its hooks go in when a module
@@ -2933,7 +2979,7 @@ int module_init(const omk_api *a, omk_mod *m)
     names_on = api->pm_name && api->cfg_bool(self, "names", 1);
     custom_on = api->pm_custom && api->cfg_bool(self, "custom", 1);
     if (custom_on) {
-        omk_file *f = api->file_open(self, CM_FILE, "r");
+        omk_file *f = boot_there(CM_FILE) ? api->file_open(self, CM_FILE, "r") : 0;
         u32 n = 0, used = 0;
 
         if (f) {
@@ -2949,6 +2995,7 @@ int module_init(const omk_api *a, omk_mod *m)
         }
         api->log(self, OMK_LOG_INFO, "custom: C1-C4 recall on, %u linked", used);
     }
+    boot_list_done();                       /* from here every file is opened as asked */
     {   /* the drawing's palette (owner, 2026-12-07): navy by default */
         const char *pn = api->cfg_str ? api->cfg_str(self, "palette", "navy") : "navy";
         if (studio_palette(pn) < 0)

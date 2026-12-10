@@ -16,11 +16,16 @@ static u32 rf_get32(const u8 *p) { return rf_get16(p) | rf_get16(p + 2) << 16; }
 static void rf_put16(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); }
 static void rf_put32(u8 *p, u32 v) { rf_put16(p, v); rf_put16(p + 2, v >> 16); }
 
+int (*rec_absent)(const char *path);
+
 int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap)
 {
-    omk_file *f = api->file_open(m, path, "r");
+    omk_file *f;
     u8 extra;
 
+    if (rec_absent && rec_absent(path))
+        return 0;
+    f = api->file_open(m, path, "r");
     if (!f)
         return 0;
     u32 n = api->file_read(f, buf, cap), tail = api->file_read(f, &extra, 1);

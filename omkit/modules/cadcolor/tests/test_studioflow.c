@@ -57,6 +57,13 @@ static int override(omk_mod *m,const void *data,u32 size){
     last_block_on=data!=0;if(data)memcpy(last_block,data,OMK_ISPB_SIZE);
     return ++publications==1?-2:0;
 }
+static u32 list_fake(omk_mod *m,const char *pattern,char (*names)[13],u32 max){
+    (void)m;(void)pattern;
+    const char *all[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT","STYLE.DAT"};
+    u32 n=0;
+    for(int i=0;i<6 && n<max;i++)if(files[i].len)strcpy(names[n++],all[i]);
+    return n;
+}
 static int sharps;
 static int sharp(omk_mod *m,u32 p,s32 value){
     (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
@@ -66,9 +73,10 @@ static s16 fake_wb=18,fake_kelvin=5400;   /* the camera's WB mode (setting 1578)
 static u32 generation;
 static void (*queued)(void *);
 static void *argument;
+static int opens;
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
 {
-    (void)m;
+    (void)m;opens++;
     const char *names[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT","STYLE.DAT"};
     for(int i=0;i<6;i++)if(!strcmp(names[i],name)){
         omk_file *f=files+i;
@@ -346,6 +354,17 @@ static void card_management(void){
     struct studio_archive restarted;
     CHECK(studio_read(api,NULL,library.bank,&restarted) && restarted.count==6 && stars_of(&restarted)==stars_of(&library));
     for(u32 i=0;i<restarted.count;i++)CHECK(!strcmp(restarted.copies[i].look.name,library.copies[i].look.name));
+    /* Boot: each slot is opened once (the newer is decoded from the read that compared them); with the folder listed,
+       a file not there is not opened at all */
+    {   struct studio_archive again;
+        opens=0;CHECK(studio_read(api,NULL,library.bank,&again) && again.count==6 && opens==2);
+        u32 keep=files[1].len;files[1].len=0;
+        boot_list();CHECK(rec_absent && boot_absent("STUDY2A.DAT") && !boot_absent("STUDIO.BIN") && boot_absent("CUSTOM.DAT"));
+        CHECK(!boot_there("CURRENT.DAT") && boot_there("STUDY2B.DAT"));
+        opens=0;CHECK(studio_read(api,NULL,library.bank,&again) && opens==1);
+        boot_list_done();CHECK(!rec_absent && boot_there("CUSTOM.DAT"));
+        files[1].len=keep;
+    }
 }
 static void mono_flow(void){
     struct mono_archive disk;
@@ -1235,7 +1254,7 @@ int main(void){
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
         .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
-        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake};
+        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake,.file_list=list_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");

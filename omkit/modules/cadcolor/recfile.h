@@ -42,6 +42,9 @@ struct rec_head {
 
 /* The file at path into buf: 0 none on the card, -1 unreadable (too long, short read), else its length */
 int rec_load(const omk_api *api, omk_mod *m, const char *path, u8 *buf, u32 cap);
+/* Boot only: when set, 1 for a file known not to be in the module folder (one listing instead of an open per missing
+ * file, about 5 ms each on the camera); rec_load then answers missing without opening it */
+extern int (*rec_absent)(const char *path);
 /* The header of a whole file of n bytes: 1 valid (magic, version, length, CRC, generation for the slot), else 0 */
 int rec_head_read(const u8 *buf, u32 n, int slot, struct rec_head *h);
 /* The record at *at (start: REC_HEAD): its payload, length and flags; 0 - past the end or malformed */
