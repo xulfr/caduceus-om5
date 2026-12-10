@@ -39,7 +39,7 @@ alphas, v0.3.0-devN) and the never-released card-only loader (v0.4.0-devN).
 | Sharpness −5..+2 (below −2 stills only) | patch 0009 | built; camera pending |
 | Live ND16 shoots as ND32 / ND64, with its mark on the shooting screen | CADND, patches 0011, 0021 | built; camera pending |
 | Graduated ND on Colour Profile and Color Creator stills (Detail) | patch 0034 | host; camera pending |
-| Faster start: boot timing in the log; CREATPRF's profile pictures set after ready; CADCOLOR 0.8 without the old compact shelf (about 11 KB less to load) and Studio's mono library read after ready; the glow and halation layer set up 8 s after start. `[CADCOLOR] studio = off` leaves Studio out | patches 0035-0037; CADCOLOR 0.8 | host; camera pending |
+| Faster start: boot timing in the log; CREATPRF's profile pictures set after ready; CADCOLOR 0.8 without the old compact shelf (about 11 KB less to load) and Studio's mono library read after ready; the glow and halation layer set up only when first needed. `[CADCOLOR] studio = off` leaves Studio out | patches 0035-0039; CADCOLOR 0.8 | host; camera pending |
 
 ## Known problems (must be closed or accepted before an alpha)
 

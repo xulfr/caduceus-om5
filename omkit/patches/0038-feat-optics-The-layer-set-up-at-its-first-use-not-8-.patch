@@ -1,0 +1,111 @@
+From bbf5ab82916792a9457fc588fd7df6c994bfc78b Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 14:21:42 +0000
+Subject: [PATCH] feat(optics): The layer set up at its first use, not 8 s
+ after start
+
+[optics] start = later now waits, past the 8 s, until a still would take the
+layer: the look in force with a Bloom or Halation strength, or the picture
+mode's effects with glow, halation or clarity. Without such effects the
+layer is never set up: no 826 KB buffer, no size hook, no worker task (whose
+start crashed cameras still starting, 0032). start = boot as before. Host
+test: not set up while nothing would take it, then at the first strength.
+---
+ src/core/optics.c      | 31 +++++++++++++++++++++++--------
+ tests/host/test_core.c | 12 +++++++++---
+ 2 files changed, 32 insertions(+), 11 deletions(-)
+
+diff --git a/src/core/optics.c b/src/core/optics.c
+index 0c948aa..c09d92c 100644
+--- a/src/core/optics.c
++++ b/src/core/optics.c
+@@ -832,9 +832,12 @@ static void layer_sets(const drv_optics_layer_cfg *base)
+ 
+ /* [optics] start (2026-12-10, Caduceus docs/BOOT-PRIORITY-PLAN.md): later (the default) - the layer's set-up (its step, the
+  * work buffer of about 826 KB from the arena, the kernels' check against plain C, the size hook) runs from the core loop
+- * OPT_LAYER_AFTER_MS after start, when the card is not in use and no still is recent, not at boot; boot - at boot, as
+- * before. A still before it has no Bloom and Halation, as a still before the worker task (OPT_WORKER_AFTER_MS) already
+- * had none. The look's optics rows are asked for at boot either way (a look module installs its rows at its start) */
++ * at its first use: once OPT_LAYER_AFTER_MS have passed since start and a still would take it (the look in force with a
++ * Bloom or Halation strength, or the picture mode's effects with glow, halation or clarity), when the card is not in use
++ * and no still is recent; never at boot. Without such effects it is never set up: no buffer, no hook, no worker task.
++ * boot - at boot, as before. A still before it has no Bloom and Halation (logged), as a still before the worker task
++ * (OPT_WORKER_AFTER_MS) already had none. The look's optics rows are asked for at boot either way (a look module installs
++ * its rows at its start) */
+ #define OPT_LAYER_AFTER_MS 8000
+ static drv_optics_layer_cfg op_later_cfg;
+ static int op_later;                        /* 1 - the layer is set up from the core loop, not yet */
+@@ -855,23 +858,35 @@ static void opt_defer(const drv_optics_layer_cfg *c)
+     mem_copy(&op_later_cfg, c, sizeof(*c));
+     op_later = 1;
+     drv_look_rows(1);
+-    log_printf(OMK_LOG_INFO, "optics: Bloom and Halation set up %u s after start, not at boot ([optics] start = later)",
+-               OPT_LAYER_AFTER_MS / 1000);
++    log_printf(OMK_LOG_INFO, "optics: Bloom and Halation set up at their first use (%u s after start at the earliest), not "
++               "at boot ([optics] start = later)", OPT_LAYER_AFTER_MS / 1000);
+ }
+ 
+ static int opt_layer_now(const drv_optics_layer_cfg *c);
+ 
+-/* The core loop: the deferred set-up once its time has come and nothing else is under way */
++/* 1 - a still now would take the layer: the look in force with a strength, or the picture mode's effects with one */
++static int opt_wanted(void)
++{
++    u8 v[OMK_OPTICS_ROWS];
++    omk_prof_fx f;
++
++    if (look_optics_now(v))
++        return v[OMK_OPTICS_BLOOM] || v[OMK_OPTICS_HALATION];
++    return prof_fx_now(&f) && (f.optics[OMK_OPTICS_BLOOM] || f.optics[OMK_OPTICS_HALATION] || f.clarity);
++}
++
++/* The core loop: the deferred set-up at its first use, once its time has come and nothing else is under way */
+ static void opt_later(u32 now)
+ {
+     u32 t;
+ 
+-    if (now < OPT_LAYER_AFTER_MS || drv_card_busy() || drv_prof_take_recent())
++    if (now < OPT_LAYER_AFTER_MS || drv_card_busy() || drv_prof_take_recent() || !opt_wanted())
+         return;
+     op_later = 0;
+     t = omk_ms();
+     if (!opt_layer_now(&op_later_cfg))
+-        log_printf(OMK_LOG_INFO, "optics: the layer set up at %u ms, in %u ms", now, omk_ms() - t);
++        log_printf(OMK_LOG_INFO, "optics: the layer set up at %u ms for the first effects that need it, in %u ms", now,
++                   omk_ms() - t);
+ }
+ 
+ #ifdef OMK_DEBUG
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index d4ebd5b..5470bd2 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1437,7 +1437,13 @@ static void test_layer_default(int phase)
+     optics_service(8000);                                   /* nor while it writes a picture */
+     CHECK(host_opt_installs == 0);
+     host_card_busy = 0;
+-    optics_service(8250);
++    host_look_str_on = 0;
++    optics_service(8250);                                   /* nothing would take it: not set up */
++    CHECK(host_opt_installs == 0);
++    host_look_str_on = 1;                                   /* the look in force with a Bloom strength: its first use */
++    host_look_str[0] = 2;
++    host_look_str[1] = 0;
++    optics_service(8500);
+     CHECK(host_opt_installs == 1 && host_opt_level == 0 && host_opt_sub == DRV_OPTICS_L4 && host_look_rows == 1);
+     CHECK(host_opt_layer.sbv == DRV_OPTICS_ROWS && host_opt_layer.shv == DRV_OPTICS_ROWS && host_opt_layer.bench == 0);
+     /* the transport's switches: the field's */
+@@ -1483,8 +1489,8 @@ static void test_layer_default(int phase)
+                       "gain 110; Halation threshold 240, sigma 45, gain 220\r\n"));
+     CHECK(t && !strstr(t, "optics: layer: ") && !strstr(t, "optics: probe") && !strstr(t, "optics: schedule") &&
+           !strstr(t, "optics: bisect"));
+-    CHECK(t && strstr(t, "optics: Bloom and Halation set up 8 s after start, not at boot ([optics] start = later)"));
+-    CHECK(t && strstr(t, "optics: the layer set up at 8250 ms, in "));
++    CHECK(t && strstr(t, "optics: Bloom and Halation set up at their first use (8 s after start at the earliest), not at boot"));
++    CHECK(t && strstr(t, "optics: the layer set up at 8500 ms for the first effects that need it, in "));
+     CHECK(host_probes == 0);                                /* no word of the camera's state read */
+     if (phase == 3)
+         CHECK(t && strstr(t, " W config: [optics]: 14 keys are not a release build's and are not read (the first: probe)"));
+-- 
+2.43.0
+

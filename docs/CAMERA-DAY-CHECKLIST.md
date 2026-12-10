@@ -10,14 +10,15 @@ with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_lev
 as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
 `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
 
-## 1. Boot (R4-13; core 0035-0037, CREATPRF 1.7, CADCOLOR 0.8)
+## 1. Boot (R4-13; core 0035-0039, CREATPRF 1.7, CADCOLOR 0.8)
 
 - Power on, wait 10 s, half-press, take one still. Do it three times.
 - Send `CORE.LOG`. The lines wanted:
   - `boot: ready at N ms; the camera's own start ended at F ms; core from C: log, store, hooks, modules [...]`
   - `boot: first half-press seen at ...` and `boot: first still at ...`
   - `CREATPRF: N pictures set in ... ms of work, ... ms after the first`
-  - `optics: the layer set up at N ms, in M ms` (about 8 s after start)
+  - `optics: the layer set up at N ms for the first effects that need it` (only once a recipe with glow, halation or
+    clarity is in force; never without one)
 - Look for: strip icons right after start (they now appear within a few seconds of ready, not before it).
 - Compare with round 10: ready 1.55 s after the camera; CREATPRF init 371 ms; CADCOLOR load 161 ms.
 
