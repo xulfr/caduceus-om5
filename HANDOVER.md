@@ -8,18 +8,25 @@ from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
 docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 12 was the last card on
 the camera (log read: ROADMAP R5-1..9). Since then host only: core 0042-0044
 (Color Creator raw 9, sub_load, CC effects job key 9), 0045 (camera gamma never
-ours), CADCOLOR 0.17 (saved as you go; D-pad moves, dials change, MENU on press;
-mono_home = cc puts Monochrome recipes on Color Creator, R5-9).
+ours), 0046 (touch gestures logged, debug), CADCOLOR 0.17 (saved as you go;
+D-pad moves, dials change, MENU on press; mono_home = cc puts Monochrome
+recipes on Color Creator, R5-9); looks carry a WB mode (R5-3).
 Open, in order:
 1. Round 14 camera check (docs/CAMERA-DAY-CHECKLIST.md): CC effects, auto-save,
    WB numbers; then R5-9 mono in Color Creator.
 2. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
 3. R4-12 restarts in the camera's own Art list: module-off test.
-4. R5-7 touch in Live View; R4-14 OMKit 0.3.0 (owner: stay on 0.2.0).
+4. R5-7 touch: the debug card logs gestures (0046); then OMK_EV_TOUCH.
+5. R5-11 design spike (moving between tools): owner to choose.
+R4-14 OMKit 0.3.0: owner says stay on 0.2.0.
 Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-10 (evening, host only).** R5-9: CADCOLOR 0.17 `mono_home = cc`; CURRENT.DAT v2 keeps the mono. R5-3:
+LOOKS.BIN bytes 39-40 give a look its WB mode (mklooks.py, LookLab; shipped films unchanged). R5-7: gesture callback
+word 0x620c8984 found (note in research/), core 0046 logs it; Ghidra `find_str` and `disasm` queries. R5-11 spike added.
 
 **2026-12-10 (round 14 read, host only).** No stills in the log. WB write read back 6; cc_values accepted. Tone
 tables republished every 1.1 s with no key (60-131 s): the core's camera-gamma capture took our published gamma
