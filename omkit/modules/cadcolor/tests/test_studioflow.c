@@ -1121,6 +1121,7 @@ static void cc_flow(void){
     step(NULL);CHECK(!studio_apply_job && sharps==sh && shown==target(OMK_PROF_CC));
     {   /* (1b): Color Creator's own camera settings are the recipe's (core API 41) */
         u16 c[LOOK_CELLS];s16 v[LOOK_CELLS];look_cells(&looks[cursor],0,c,v);
+        for(int i=0;i<LOOK_CELLS;i++){int lo=i==13?OMK_SHARP_MIN:i>=14?-7:-2,hi=i>=14?7:2;v[i]=(s16)(v[i]<lo?lo:v[i]>hi?hi:v[i]);}   /* the cells' ranges */
         CHECK(cc_gives>0 && !memcmp(cc_given,v,sizeof(v)));
     }
     step(NULL);CHECK(!strcmp(mode_name[OMK_PROF_CC],looks[cursor].name) && !mode_name[OMK_PROF_COLOR(CC_SLOT+1)][0]);   /* R2-2: the control panel names the recipe */

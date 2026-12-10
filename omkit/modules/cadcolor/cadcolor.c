@@ -479,6 +479,10 @@ static void cc_give(const look_t *l)
     if (!cc_home || !api->cc_values || !l)
         return;
     look_cells(l, 0, cells, v);
+    for (u32 i = 0; i < LOOK_CELLS; i++) {  /* round 13: a saturation of the editor's -5..5 made the core refuse them all */
+        int lo = i == 13 ? OMK_SHARP_MIN : i >= 14 ? -7 : -2, hi = i >= 14 ? 7 : 2;
+        v[i] = (s16)(v[i] < lo ? lo : v[i] > hi ? hi : v[i]);
+    }
     rc = api->cc_values(self, v);
     if (rc)
         api->log(self, OMK_LOG_WARN, "color creator: its camera settings not given (%d)", rc);
@@ -932,7 +936,14 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
             values[n++] = l->wb_gm;
         }
     }
-    return n ? api->prof_write(self, cells, values, n) : 0;
+    rc = n ? api->prof_write(self, cells, values, n) : 0;
+    if (!rc && wb >= 0) {                   /* round 13: "WB does not change": what the camera holds after the write */
+        s16 got = -1;
+        int rr = api->prof_read(self, &mode_cell, &got, 1);
+        api->log(self, OMK_LOG_INFO, "wb: mode %d written, the camera reads %d (%d)%s", wb, got, rr,
+                 l->wb_on ? ", with the look's shift" : "");
+    }
+    return rc;
 }
 
 /* OK on the shelf: look i into Color Profile k during this press. 0 - written; else nothing was */
@@ -941,7 +952,13 @@ static int shelf_apply(u32 k, u32 i)
     int rc;
 
     if(studio_on && studio_apply_job)return -1;
-    rc = write_look(k, &looks[i], -1, 0);
+    {   /* the entry's own WB (a look: Daylight, owner round 12), as Save and apply gives it */
+        struct recipe r;
+        int wb;
+        resolve((int)i, &r);
+        wb = rx_wb_camera(r.x[RX_WB]);
+        rc = write_look(k, &looks[i], wb, wb >= 0 && r.x[RX_WB] == RXW_KELVIN ? rx_kelvin(r.x[RX_KELVIN]) : 0);
+    }
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
