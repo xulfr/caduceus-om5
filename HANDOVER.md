@@ -14,7 +14,9 @@ Open, in order:
    CREATPRF off).
 2. R4-13 boot priority: camera-read the new `boot:` line (0035) with 0036, 0037
    and CADCOLOR 0.8 (docs/CAMERA-DAY-CHECKLIST.md).
-3. L-1 graduated ND (core 0034, CADCOLOR Detail): camera check of row order and
+3. R4-14 OMKit 0.3.0 (published 2026-12-10): owner decision on moving the
+   queue off 0.2.0 (research/OMKIT-0.3.0-REBASE-2026-12-10.md).
+4. L-1 graduated ND (core 0034, CADCOLOR Detail): camera check of row order and
    key-11 stills.
 Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
