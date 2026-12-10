@@ -1,9 +1,11 @@
 """Assemble a whole OMKIT card folder as a ZIP for a camera trial: the core, the camera card's modules, LOOKS.BIN,
 STUDIO.BIN, an OMKIT.INI with [CADCOLOR] studio set, the trial note and SHA256SUMS.txt.
 
-    python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip [--studio on|off]
+    python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip [--studio on|off] [--debug-core CORE.BIN]
 
-OUT is an omkit/build.py output. Every built file must match omkit/expected.json. Card files only: nothing is flashed."""
+OUT is an omkit/build.py output. Every built file must match omkit/expected.json. --debug-core swaps in a
+debug core (OMKit's `make BUILD=debug`: OMKit/build/debug/CORE.BIN, not in the manifest; its hash is printed) and sets
+[core] log_level = debug. Card files only: nothing is flashed."""
 import argparse
 from hashlib import sha256
 import json
@@ -15,9 +17,10 @@ parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.R
 parser.add_argument("card", type=Path, help="omkit/build.py OUT/card-camera")
 parser.add_argument("output", type=Path)
 parser.add_argument("--studio", choices=("on", "off"), default="on")
+parser.add_argument("--debug-core", type=Path, help="a debug CORE.BIN instead of the release one")
 parser.add_argument("--settle-ms", type=int, default=0,
                     help="[CADCOLOR] settle_ms (bug-hunt test: tables held after Studio changes the mode); 0 leaves it out")
-parser.add_argument("--note", type=Path, default=Path(__file__).with_name("FULLSCREEN-TRIAL.md"),
+parser.add_argument("--note", type=Path, default=root / "docs/CAMERA-DAY-CHECKLIST.md",
                     help="packed as CAMERA-TRIAL.md")
 args = parser.parse_args()
 
@@ -42,6 +45,12 @@ if len(modules) != 5:
     parser.error(f"expected the camera card's five modules, found {modules}")
 
 ini = (omkit / "OMKIT.INI").read_text()
+if args.debug_core:
+    files["OMKIT/CORE.BIN"] = args.debug_core.read_bytes()
+    if "log_level = info" not in ini:
+        parser.error("OMKIT.INI has no [core] log_level = info to make debug")
+    ini = ini.replace("log_level = info", "log_level = debug", 1)
+    print(f"debug core {sha256(files['OMKIT/CORE.BIN']).hexdigest()}  {args.debug_core}")
 if "[CADCOLOR]" in ini:
     parser.error("OMKIT.INI already has a [CADCOLOR] section: set studio there by hand")
 ini = ini.rstrip("\n") + (
