@@ -8,7 +8,8 @@ install; the cards are for OM-Emu.
 OUT/OMKit        the OMKit checkout: the pin, then omkit/patches/*.patch applied with git am (reset on every run)
 OUT/modules      NAME.OMM for each module, and for OMKit's own modules named in omkit/UPSTREAM_MODULES
 OUT/card-<name>  OMKIT/CORE.BIN, OMKIT/MODULES/*.OMM, OMKIT/OMKIT.INI from omkit/cards/<name>.ini
-OUT/manifest.json  pin, patches, SHA-256 and size of CORE.BIN and every module
+OUT/OMKit/build/debug/CORE.BIN  the debug core (OMK_DEBUG), for debug cards only (pack-card.py --debug-core)
+OUT/manifest.json  pin, patches, SHA-256 and size of CORE.BIN, CORE-DEBUG.BIN and every module
 
 --test   runs OMKit's host tests (make test-host) for the release and the debug kind, then each module's
          tests/test_*.c on the host, first; any failure stops the build
@@ -152,6 +153,9 @@ def build(repo, out, tc):
              f'OUT={out / "modules"}', f'TC={tc}'], cwd=repo)
         built[name.upper()] = out / 'modules' / f'{name.upper()}.OMM'
     core = repo / 'build' / 'CORE.BIN'
+    # The debug core for debug cards (tools/profile-studio/pack-card.py --debug-core): the same sources with OMK_DEBUG,
+    # in the manifest as CORE-DEBUG.BIN; never in a card folder here
+    run(['make', '-s', 'BUILD=debug', f'BUILD_ID={BUILD_ID}', f'TC={tc}'], cwd=repo)
     for ini in sorted((HERE / 'cards').glob('*.ini')):
         card = out / f'card-{ini.stem}' / 'OMKIT'
         if card.parent.exists():
@@ -189,11 +193,13 @@ def main():
     if a.test:
         host_tests(repo, out, a.tc)
     core, built = build(repo, out, a.tc)
+    debug_core = repo / 'build' / 'debug' / 'CORE.BIN'
     manifest = {
         'omkit_pin': pin,
         'patches': [p.name for p in patches()],
         'build_id': BUILD_ID,
         'files': {'CORE.BIN': {'sha256': sha256(core), 'size': core.stat().st_size},
+                  'CORE-DEBUG.BIN': {'sha256': sha256(debug_core), 'size': debug_core.stat().st_size},
                   **{p.name: {'sha256': sha256(p), 'size': p.stat().st_size} for p in built.values()}},
     }
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

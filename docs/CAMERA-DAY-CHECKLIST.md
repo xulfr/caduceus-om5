@@ -4,8 +4,8 @@ Everything below is host-built only. None of it has been on a camera. The owner 
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card for items 1–3: their answers
 are in `OMKIT/LOG/CORE.LOG`.
 
-Build and pack (host, the owner asks first): `python3 omkit/build.py OUT --check`; the debug core with
-`make -C OUT/OMKit BUILD=debug`; then `python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip` and again
+Build and pack (host, the owner asks first): `python3 omkit/build.py OUT --check` (it builds the debug core
+too); then `python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip` and again
 with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug). This note goes in each ZIP
 as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
 `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.

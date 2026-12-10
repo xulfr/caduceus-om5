@@ -3,8 +3,8 @@ STUDIO.BIN, an OMKIT.INI with [CADCOLOR] studio set, the trial note and SHA256SU
 
     python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip [--studio on|off] [--debug-core CORE.BIN]
 
-OUT is an omkit/build.py output. Every built file must match omkit/expected.json. --debug-core swaps in a
-debug core (OMKit's `make BUILD=debug`: OMKit/build/debug/CORE.BIN, not in the manifest; its hash is printed) and sets
+OUT is an omkit/build.py output. Every built file must match omkit/expected.json. --debug-core swaps in the
+debug core (OUT/OMKit/build/debug/CORE.BIN; it must match the manifest's CORE-DEBUG.BIN) and sets
 [core] log_level = debug. Card files only: nothing is flashed."""
 import argparse
 from hashlib import sha256
@@ -47,6 +47,9 @@ if len(modules) != 5:
 ini = (omkit / "OMKIT.INI").read_text()
 if args.debug_core:
     files["OMKIT/CORE.BIN"] = args.debug_core.read_bytes()
+    want = manifest["CORE-DEBUG.BIN"]
+    if len(files["OMKIT/CORE.BIN"]) != want["size"] or sha256(files["OMKIT/CORE.BIN"]).hexdigest() != want["sha256"]:
+        parser.error(f"{args.debug_core} does not match CORE-DEBUG.BIN in omkit/expected.json")
     if "log_level = info" not in ini:
         parser.error("OMKIT.INI has no [core] log_level = info to make debug")
     ini = ini.replace("log_level = info", "log_level = debug", 1)
