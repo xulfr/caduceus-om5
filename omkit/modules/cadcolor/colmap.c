@@ -185,6 +185,35 @@ int col_wb_kelvin_gains(int from, int to, int *kr, int *kb)
     return 0;
 }
 
+/* R4-9 (experiment): a colour filter's share of R, G, B in Q7 over the luma's, by the filter's value (mono.c's list:
+ * None, Yellow, Orange, Red, Green, Yellow-Green, Magenta, Blue, Cyan) - a black and white film's filters, roughly */
+static const u8 mono_tx[9][3] = {{128, 128, 128}, {128, 128, 38}, {128, 77, 19}, {128, 32, 6}, {51, 128, 51},
+                                {90, 128, 38}, {128, 38, 128}, {38, 64, 128}, {38, 128, 128}};
+
+int col_put_mono(u8 *block, int filter, int level)
+{
+    static const u8 luma[3] = {38, 76, 14};  /* Rec. 601 in Q7 */
+    s32 w[3], sum = 0;
+    u32 i, c;
+
+    if (filter < 0 || filter > 8)
+        filter = 0;
+    level = level < 0 ? 0 : level > 3 ? 3 : level;
+    for (c = 0; c < 3; c++) {               /* the filter's transmission, level 0 none .. 3 full (2 the camera's own) */
+        s32 t = 128 + (((s32)mono_tx[filter][c] - 128) * level + 1) / 3;
+        w[c] = luma[c] * t;
+        sum += w[c];
+    }
+    add_part(block, OMK_ISPB_P_MATRIX);
+    for (c = 0; c < 3; c++)
+        w[c] = (w[c] * 128 + sum / 2) / sum;
+    w[1] = 128 - w[0] - w[2];               /* every row sums to 128: grey stays grey */
+    for (i = 0; i < 3; i++)
+        for (c = 0; c < 3; c++)
+            put16(block + OMK_ISPB_MATRIX + 2 * (3 * i + c), (s16)w[c]);
+    return 1;
+}
+
 int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm)
 {
     return col_put_mix_wb_k(block, mix, ab, gm, 128, 128);

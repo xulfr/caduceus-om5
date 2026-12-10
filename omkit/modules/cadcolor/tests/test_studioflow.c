@@ -400,6 +400,17 @@ static void mono_flow(void){
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
     /* R4-9: a mono tool opens over Live View; Left / Right the control, Left on the first back to the tools */
     press(OMK_KEY_RIGHT,0);CHECK(mono.focus && mono.live && mono.row[MT_TONE]==0);
+    /* R4-9 experiment ([CADCOLOR] mono_preview = on): the draft's filter (Green) as the matrix's grey rows, its toning
+       (Sepia) as the tints, laid over Live View while a mono tool is adjusted; off again when the switch is */
+    mono_preview_on=1;press(OMK_KEY_RIGHT,0);press(OMK_KEY_LEFT,0);step(NULL);
+    CHECK(style.mono_preview && preview.mono_on && preview.mono_filter==4 && preview.tints[0]==1 && preview.tints[1]==3 &&
+          preview_k>=0 && last_block_on);
+    {   s16 m[9];
+        for(int i=0;i<9;i++)m[i]=(s16)(last_block[OMK_ISPB_MATRIX+2*i]|last_block[OMK_ISPB_MATRIX+2*i+1]<<8);
+        CHECK(m[0]==m[3] && m[0]==m[6] && m[1]==m[4] && m[2]==m[8] && m[0]+m[1]+m[2]==128 && m[1]>m[0] && m[1]>m[2]);
+    }
+    mono_preview_on=0;press(OMK_KEY_RIGHT,0);press(OMK_KEY_LEFT,0);step(NULL);
+    CHECK(!style.mono_preview && preview_k<0);
     press(OMK_KEY_RIGHT,0);CHECK(mono.row[MT_TONE]==1);snapshot("mono-live-tone");
     press(OMK_KEY_LEFT,0);press(OMK_KEY_LEFT,0);CHECK(!mono.focus && mono.tool==MT_TONE);
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */

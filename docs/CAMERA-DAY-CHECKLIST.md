@@ -42,6 +42,7 @@ One pass, release card is fine:
 
 - [ ] OK confirms or goes forward everywhere; Right on a look says "New recipe" (R4-2, R4-3).
 - [ ] Leaving a recipe saves it; hold MENU opens Reset (R4-4, R4-9 mono too).
+- [ ] Experiment, `[CADCOLOR] mono_preview = on`: in a mono recipe's Filter or Toning tool, Live View turns grey with the filter's and toning's effect, chip "Preview (test)"; compare with the photo after Save; off again on leaving (CADCOLOR 0.10).
 - [ ] INFO closes any sheet INFO opened (R4-5).
 - [ ] Settings row at the end of Recipes: Profile slots, Studio colours (R4-6).
 - [ ] A tool opens on Live View; INFO toggles its two views only (R4-7, R4-11 colour bars over Live View).

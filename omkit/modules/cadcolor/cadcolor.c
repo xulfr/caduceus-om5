@@ -64,6 +64,7 @@ typedef struct {
     struct rx_curve curve;                  /* the recipe's freeform tone curve over the camera's tone, n 0 none */
     signed char wb_ab, wb_gm;               /* Live View preview only (R4-8): the draft's WB shift less the camera's */
     short wb_kr, wb_kb;                     /* ... and the gains of R and B less 128 of its WB temperature over the camera's */
+    signed char mono_on, mono_filter, mono_level;   /* R4-9 experiment: a mono draft's filter as the matrix */
 } prof_t;
 
 static const omk_api *api;
@@ -144,6 +145,7 @@ static int archive_op, op_index;
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 /* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
 static int mono_visit, mono_writable;
+static int mono_preview_on;                 /* [CADCOLOR] mono_preview = on (R4-9 experiment, default off) */
 static struct mono_archive mono_lib, mono_pending;
 static struct mono_ui mono;
 static u8 mono_applied[PROFILES];              /* list index + 1 the profile's cells match (or the last apply), 0 none */
@@ -295,7 +297,10 @@ static void publish(u32 wanted)
             block[i] = 0;
         if (hsl_set(p))
             col_put_hsl(block, p->hue, p->light);
-        col_put_mix_wb_k(block, p->mix, p->wb_ab, p->wb_gm, 128 + p->wb_kr, 128 + p->wb_kb);
+        if (p->mono_on)
+            col_put_mono(block, p->mono_filter, p->mono_level);
+        else
+            col_put_mix_wb_k(block, p->mix, p->wb_ab, p->wb_gm, 128 + p->wb_kr, 128 + p->wb_kb);
         if (gamma != NO_GAMMA) {
             tone_set(p);
             col_put_gamma(block, camera, (const s16 (*)[256])deltas);
@@ -1311,6 +1316,7 @@ static int studio_edit_key(omk_ev_pm_key *d);
 static u32 menu_t;                          /* MENU in a recipe: its press time, acted on at its release */
 #define MENU_HOLD_MS 600
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
+static void preview_follow(void);
 static int mono_keys(omk_ev_pm_key *d)
 {
     if (!visit) {
@@ -2188,14 +2194,31 @@ static void preview_follow(void)
         struct recipe r;
         ws_value(&wsd,&r);
         unpack(r.v,&preview);
+        preview.mono_on=0;
         preview.curve=r.curve;
         preview_wb(&r);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         dirty=1;
+    }else if(mono_preview_on && mono_visit && visit && mono.page==MP_EDITOR && mono.live){
+        /* R4-9 experiment: the mono draft's filter (as the matrix) and toning (as the tints) over Live View. Whether the
+           camera's own mono pass keeps them over a Monochrome Profile is what the camera answers */
+        static const signed char tone_colour[5]={0,1,7,5,10};   /* None, Sepia, Blue, Purple, Green on the wheel */
+        int t=mono.draft.v[MC_TONING];
+        for(u32 i=0;i<sizeof(preview);i++)((u8 *)&preview)[i]=0;
+        preview.mono_on=1;
+        preview.mono_filter=mono.draft.v[MC_FILTER];
+        preview.mono_level=mono.draft.v[MC_LEVEL];
+        if(t>0&&t<5)for(int i=0;i<3;i++){preview.tints[2*i]=tone_colour[t];preview.tints[2*i+1]=3;}
+        style.mono_preview=1;
+        if(preview_k<0)dirty=1;
+        preview_k=cc_home?CC_SLOT:(style.home[1]>=0&&style.home[1]<PROFILES?style.home[1]:HOME_DEFAULT);
+        dirty=1;
+        return;
     }else{
         style.see_through=0;
         if(preview_k>=0){preview_k=-1;dirty=1;}
     }
+    style.mono_preview=0;
     if(!style.see_through)style.ui_hidden=0;
 }
 static int ok_wait;                     /* an OK inside a tool, its release or hold to come */
@@ -2535,8 +2558,11 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     if (visit && api->visit_now(self) != visit)
         shelf_over(visit, 0, 0);            /* defensive: core no longer has it */
-    if (studio_on && visit && mono_visit)
-        return mono_keys(d);
+    if (studio_on && visit && mono_visit) {
+        int taken = mono_keys(d);
+        preview_follow();               /* R4-9 experiment: the mono draft over Live View follows its keys */
+        return taken;
+    }
     if (!visit) {
         p = api->prof_get();
         if (studio_on && d->key == OMK_KEY_INFO && d->item == OMK_PM_ITEM_STRIP && p != OMK_PROF_NONE &&
@@ -2754,6 +2780,7 @@ static void load_looks(void)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
     shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
+    mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 0);
     api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], imported,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }

@@ -1279,7 +1279,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         if(sub)label(d,30+nw+14,44,16,sw,T_MUTED,sub);
     }
     {
-        const char *w="Shows after Save";
+        const char *w=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING)?"Preview (test)":"Shows after Save";
         int ww=display_advance(16,w);
         st_chip(d,704-ww-28,14,ww+28,44,0);
         label_right(d,690,44,16,ww,T_GOLD,w);

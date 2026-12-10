@@ -33,6 +33,10 @@ int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, 
 /* R4-8: the gains of R and B (128 = 1, 64..256) that turn a picture white balanced for `from` K into one balanced for
  * `to` K (a black body's light). 0, or -1 a temperature out of 1000..20000 */
 int col_wb_kelvin_gains(int from, int to, int *kr, int *kb);
+/* R4-9 (experiment): the matrix part as a black and white picture through a colour filter: every output row the same
+ * weights of R, G, B (the luma's times the filter's transmission at level 0..3, summing to 128). filter as mono.c's
+ * MC_FILTER value. 1 */
+int col_put_mono(u8 *block, int filter, int level);
 
 /* Tone over the camera's gamma (legacy hsl.s tint_refresh / tn_tables and wb.s st_tint; tests/st_assert.mjs is the
  * reference): per channel a delta by output level, c' = clamp(c + d[c >> 4], 0, 4095).

@@ -170,6 +170,16 @@ int main(void)
         CHECK((s16)(blk[OMK_ISPB_MATRIX + 8] | blk[OMK_ISPB_MATRIX + 9] << 8) == 128);
         CHECK((s16)(blk[OMK_ISPB_MATRIX + 16] | blk[OMK_ISPB_MATRIX + 17] << 8) == 96);
     }
+    {   /* R4-9 experiment: a mono draft as grey rows, the same in R, G and B, summing to 128 */
+        u8 blk[OMK_ISPB_SIZE] = {0};
+        for (int f = 0; f < 9; f++) for (int lv = 1; lv <= 3; lv++) {
+            CHECK(col_put_mono(blk, f, lv) == 1);
+            s16 m[9];
+            for (int i = 0; i < 9; i++) m[i] = (s16)(blk[OMK_ISPB_MATRIX + 2 * i] | blk[OMK_ISPB_MATRIX + 2 * i + 1] << 8);
+            for (int c = 0; c < 3; c++) CHECK(m[c] == m[3 + c] && m[c] == m[6 + c]);
+            CHECK(m[0] + m[1] + m[2] == 128);
+        }
+    }
     puts("ok");
     return 0;
 }
