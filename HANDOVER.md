@@ -10,19 +10,27 @@ the camera (log read: ROADMAP R5-1..9). Since then host only: core 0042-0044
 (Color Creator raw 9, sub_load, CC effects job key 9), 0045 (camera gamma never
 ours), 0046 (touch gestures logged, debug), CADCOLOR 0.17 (saved as you go;
 D-pad moves, dials change, MENU on press; mono_home = cc puts Monochrome
-recipes on Color Creator, R5-9); looks carry a WB mode (R5-3).
+recipes on Color Creator, R5-9); looks carry a WB mode (R5-3). CADCOLOR 0.18
+(R5-13, idea 11, host only): the tool screen over Live View as a rail of tools
+and one titled panel; gradient sliders; INFO cycles each tool's views; touch
+areas and studio_touch ready for the core's touch event.
 Open, in order:
 1. Round 14 camera check (docs/CAMERA-DAY-CHECKLIST.md): CC effects, auto-save,
-   WB numbers; then R5-9 mono in Color Creator.
+   WB numbers; then R5-9 mono in Color Creator; then 5c, the new tool screen.
 2. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
 3. R4-12 restarts in the camera's own Art list: module-off test.
 4. R5-7 touch: the debug card logs gestures (0046); then OMK_EV_TOUCH.
-5. R5-11 design spike (moving between tools): owner to choose.
+5. R5-13 phase 4: OMK_EV_TOUCH in the core once R5-7's log shows the gestures.
 R4-14 OMKit 0.3.0: owner says stay on 0.2.0.
 Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-11 (host only).** R5-11 chosen: idea 11 (research/r5-11-mockups/idea-11-all.jpg). R5-13 built it in CADCOLOR
+0.18: `draw_see_through` is the rail (`st_rail`, `ws_rail`: Left from the first control, Up/Down the tool) and a panel
+titled with the tool and control; `st_grow`/`st_gbar` gradient sliders; `ws_views`/`ws_view[]` per tool (INFO);
+`studio_hit`/`studio_touch` (not yet called). Heaviest Live View frame 335 records. Checklist 5c.
 
 **2026-12-10 (evening, host only).** R5-9: CADCOLOR 0.17 `mono_home = cc`; CURRENT.DAT v2 keeps the mono. R5-3:
 LOOKS.BIN bytes 39-40 give a look its WB mode (mklooks.py, LookLab; shipped films unchanged). R5-7: gesture callback
@@ -43,25 +51,8 @@ MENU-back or visit end (one write); WB via `ws_wb_flush` in OK/INFO presses; see
 never reached it). CADCOLOR 0.13: rear dial halves, front dial pages, banner removed; wheel colours 30° apart; looks
 on Daylight; cc_values from the draft while previewing on Color Creator; mono preview on by default. ROADMAP R5-1..7.
 
-**2026-12-10 (boot work, host only, no camera).** Branch `ccr-dd0c03c5-xb0xh1` (0001-0034) was deleted unmerged on
-12-07; restored and merged (PR #28). Then: core 0035 boot timing log; CREATPRF 1.7 (0036) sets its icons after ready;
-CADCOLOR 0.8 drops the unused compact shelf, its editor and INFO look-stepping (owner: "if it's not used then remove
-it"), reads the mono library and palette after ready, adds `[CADCOLOR] studio = off`; core 0037/0038 set the optics layer up at its first use, never at boot (`[optics] start = boot` to undo); 0039 mode names swapped in whole; 0040 CREATPRF 1.8 packed pictures (72 → 27 KB file); 0041 + debug card `[debug] enabled = on`: a restarted run's last 20 lines in the next CORE.LOG; CADCOLOR 0.9 WB preview, 0.10 mono preview experiment (`mono_preview = on`), 0.11 fewer boot file opens; OM-Emu cases
-`omkit-cadcolor-looks/-shelf/-edit` and cards `looks`/`shelf` removed with it. Host tests and `--check` pass; OM-Emu
-not run. [Progress](docs/BOOT-PRIORITY-PLAN.md#progress-2026-12-10-host-only).
-
-**2026-12-08 (roadmap without camera tests; owner: "we will not camera test, debug etc. until then").** Last card:
-round 8 (b47, core 0033, `caduceus-round8(-debug).zip`). Since then, host only (`test_studioflow.c`, renders), no
-build: colour wheel blobs one size; R4-8 WB shift previewed in Live View (`col_put_mix_wb`, cells 1578/1580/1593);
-R4-9 mono hold-MENU Reset sheet and Live View editing (`mono_ui.live`); R4-10 library as RECIPES (Colour, Mono) and
-INGREDIENTS (Looks, Mono, Camera, Art) on the rear dial, `tabs =` config removed. R4-1 (effects never on) diagnosed
-statically, not fixed: suspect `drv_pm_is_cc` reading setting 111 off CPU 0; core 0033's per-still debug line
-already gives the CPU and `prof_pm_mode()`: read it from the next debug log. Later section of the ROADMAP: L-1 Live GND (static: the OM-5 II's
-Shade Effect mask sits beside core 0023's vignette route; the mask is a 160 x 120 16-bit resource, so a core patch can
-fill it after `e148_band_mask_load`), L-2 subject detection (parked; ask nsud). [Note](research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md).
-Next: the next build only when the owner asks; then the camera round for R4-1, R4-8..10.
-
-Earlier: 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
+Earlier: 2026-12-08 and the 12-10 boot work are in
+[docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
 steps 1-11, the restarts) are in [docs/archive/HANDOVER-2026-12-07.md](docs/archive/HANDOVER-2026-12-07.md).
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
