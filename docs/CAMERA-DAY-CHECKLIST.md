@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 13, written 2026-12-10)
+# Next camera day: what to check (round 14, written 2026-12-10)
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -10,47 +10,37 @@ with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_lev
 RAM log that outlives a restart). This note goes in each ZIP as `CAMERA-TRIAL.md`. Keep the recipes: copy
 `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
 
-## 1. Color Creator is raw 9 (core 0042): effects, tables and settings (R4-1)
+## 1. Effects on Color Creator (core 0044) - round 13: none seen
+Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are
+job 9. Core 0044 gives Color Creator's effects job key 9.
+- Color Creator, a recipe with Glow 5, Clarity 5, Vignette 5, a GND: take a still. Expect the effects in the JPEG.
+- Log: `job key 9`, and the optics worker's requests done above 0.
 
-Round 12's log: every shot said `stored mode 9 (Color Creator 0)`. The core looked for 11, so nothing of a recipe
-reached Color Creator: no glow or halation, no colour tables, no saturations or tone. Core 0042 looks for 9.
+## 2. Edit = in force, saved as you go (CADCOLOR 0.15, owner round 13)
+No Save or Apply step. Each change shows over Live View at once and is in force on Color Creator. It is saved to the card
+when you leave a tool (MENU) or the visit ends (half-press). One card write per tool visit, not per step.
+- Into Colour: Up/Down = colour, Left/Right = value, rear dial = H/S/L, MENU = back. Left never leaves the tool.
+- Every other tool: Up/Down = row, Left/Right = value, dials adjust, HOLD OK = reset that control, MENU = back.
+- Curve: on Points, OK opens Points mode over Live View (Up/Down a point, Left/Right and the dials move it,
+  OK add/remove, MENU done).
+- Change Contrast and Saturation: Live View follows at once (chip "Live").
+- Half-press mid-edit, then INFO again: expect the same tool over Live View (no full-screen panel), the change kept.
+- Power off and on: the change still there (saved), the recipe in force.
+- A built-in look edited: becomes a new recipe on the first MENU back; later edits save into that one.
+- Library full: "Not saved: too many recipes", the change still in force.
+- Hold MENU in the workspace: the Reset sheet (this tool / every change back to the recipe as opened).
 
-- Studio: apply a colour recipe with strong, easy-to-see changes (one colour's Hue +7, Saturation +2 on two colours,
-  Contrast +2) and glow 4, halation 4. Wait more than 10 s after power-on. Take two stills of something bright on dark.
-- Expected: Live View and the stills show the colour changes; the stills show glow and halation.
-- Log lines wanted: `profiles: shot N, ... its picture mode M, Color Creator values K` (M should be 9, K counts the
-  stills that took the recipe's saturations and tone) and `shot N effects: ... (Color Creator 1) ... in force 1`.
-- If Live View or the stills look wrong (colour noise, a hang), note it: Color Creator's own renderer now gets the
-  recipe's cells for the first time.
+## 3. White balance (FW-4: the camera takes it only in an OK or INFO press)
+- WB tool, change Mode or Fine tune: chip "INFO sets the WB"; press INFO. Expect the camera's WB to change.
+  Log: `wb: mode N written, the camera reads N`. **Report the numbers** (Daylight 6, Shade 8, Cloudy 7 are inferred).
+- OK anywhere in a tool also sends it. A half-press straight after a WB change: the recipe keeps it; the camera's WB
+  follows at the next OK/INFO in Studio, or when the recipe is applied from the library.
+- Library OK on a look: Daylight written (round 13 used the camera's WB by mistake).
 
-## 2. Studio crashes (round 12: three, scrolling Looks, Art and across the pages)
+## 4. Live Color Creator values (round 13: refused every time)
+Saturation beyond +-2 made the core refuse the whole set (`its camera settings not given (-1)`). Now clamped.
+- Edit Saturation/Contrast/Sharpness on Color Creator: no `not given` lines; Live View follows.
 
-All three came 3-5 s after Studio opened soon after power-on (3.0-5.4 s); the run that opened it at 10.6 s lasted
-3 minutes. Each crash came right after a Studio frame was drawn.
-
-- A: power on, open Studio at once (control panel), scroll Looks then Art for 30 s. Repeat three times.
-- B: power on, wait 15 s, then the same. Repeat three times.
-- After each restart leave the camera on 10 s at the next start (the run before's last 20 lines go in the log).
-- Rename `CORE.LOG` after A and after B (`CORE-A.LOG`, `CORE-B.LOG`).
-
-## 3. Studio changes (CADCOLOR 0.13)
-
-- [ ] No "Caduceus" banner: the top row is RECIPES | INGREDIENTS (rear dial), a line, then that half's pages (front
-      dial). Each half comes back on the page it was left on; Up / Down move in the list.
-- [ ] Colour wheel (Colour tool over Live View): the twelve colours evenly spaced, Yellow at the top.
-- [ ] A built-in Look opens with WB mode Daylight (was "Camera's"); applying it sets the camera's WB to Daylight.
-- [ ] On Color Creator, in a recipe's tool over Live View: Saturation, Contrast, Sharpness, Shadows / Midtones /
-      Highlights show "Live" and change Live View before Save (up to about a second late). Leaving the tool without
-      saving puts the applied recipe's back.
-- [ ] Mono recipe, Filter or Toning tool: Live View turns grey with the filter and toning, chip "Live" (on by
-      default now; `[CADCOLOR] mono_preview = off` turns it off).
-- [ ] Effects (glow, halation, grain, clarity, shading, graduated ND) say "Stills only": they are processed on the
-      still, not in Live View.
-
-## 4. Boot (as round 12)
-
-- Power on, wait 10 s, half-press, take one still. Three times. Lines: `boot: ready at ...`, `boot: first still at ...`.
-
-Order if time is short: 1, then 2A, then 3.
-
-Report: what was done, the ZIP hash, and the logs. Nothing here is a release.
+## 5. Still open
+- R5-2 crashes soon after power-on (A/B test on the debug card); R4-12 restarts in the Art list.
+- Round 13's restart at ~21 s had no Studio activity before it (as R4-12).

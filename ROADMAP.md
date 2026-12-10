@@ -138,6 +138,8 @@ decisions unless marked host work. Proposals in the [design note](research/OM5II
 | R5-5 | Every setting live in Live View, no "Shows after Save" | host: on Color Creator the draft's saturations, Contrast, Sharpness and tone go to its renderer while a tool shows Live View (cc_values), the applied recipe's back on leaving; mono filter and toning preview on by default. Still after Save: the WB mode where no temperature is known (Auto, presets) and a mono recipe's tone and detail (Monochrome Profile cells). Effects say "Stills only" (processed on the still) |
 | R5-6 | The colour wheel's dots are not evenly spaced | host: the twelve colours 30 degrees apart (Yellow at the top), hues between them in proportion; rim drawn to match |
 | R5-7 | Touch controls in Live View: the big HSL chips look touchable | not started: needs the touch panel's events (a core hook, unknown on this firmware) |
+| R5-8 | Round 13: edit = in force, saved as you go; Up/Down rows, Left/Right value, MENU back; no full-screen panel | host done (CADCOLOR 0.15): camera check round 14. WB in the OK/INFO press (FW-4) |
+| R5-9 | Monochrome recipes in Color Creator (no switch to Monochrome n): Studio's mono tables as CC's | not started: needs a camera test that CC's stills stay clean fully desaturated; RAW stays colour |
 
 
 ## 3. Recipes as ingredients

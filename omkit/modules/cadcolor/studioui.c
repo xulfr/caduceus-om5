@@ -1063,7 +1063,7 @@ static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const str
         shelf_box(d,ix,y+52,iw,6,3,T_LINE);shelf_box(d,ix,y+52,iw*sh/100,6,3,on?T_GOLD:T_MUTED);
         shelf_box(d,ix+iw*sh/100-3,y+44,6,22,2,on?T_GOLD:T_CREAM);return;
     }
-    if(c->kind==CK_POINTS){label(d,ix,y+62,14,iw,on?T_MUTED:T_DIM,"Right: the points");return;}
+    if(c->kind==CK_POINTS){label(d,ix,y+62,14,iw,on?T_MUTED:T_DIM,"OK: the points");return;}
     if(c->front<0)return;
     int pair=c->rear>=0,choice=c->front>=WP_TINT&&c->front<WP_BALANCE;
     line[0]=0;
@@ -1188,12 +1188,13 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         label(d,30,45,22,nw,T_CREAM,name);
         if(sub)label(d,30+nw+14,44,16,sw,T_MUTED,sub);
     }
-    {   /* top right: the live preview carries the colour tables only (hue, lightness, mix, split tone, black and white
-           points); the rest is a camera setting written on Save */
+    {   /* top right: what the picture behind shows. Every change is in force at once (round 13); the effects are the
+           still's (the optics and grain run on the shot, not Live View); the camera's WB is set in an OK or INFO press */
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
         int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
-        int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live)||(cam&&s->cc_live);
-        const char *w=f<0?0:live?"Live":f>=WP_HALATION&&!wb?"Stills only":"Shows after Save";
+        int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
+        const char *w=f<0?0:wb&&s->wb_pending?"INFO sets the WB":live||wb?"Live":f>=WP_HALATION&&!wb?"Stills only":
+                      cam?"On the camera's mode":"Set on Done";
         if(w){
             int ww=display_advance(16,w)+(live?20:0);
             st_chip(d,704-ww-28,14,ww+28,44,0);
@@ -1230,7 +1231,10 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int t0[6]={st.v[EV_BLACKS],st.look.shadows,st.look.midtones,st.look.highlights,st.v[EV_WHITES],st.look.contrast};
         int pt=f==WP_BLACKS?0:f==WP_SHADOWS?1:f==WP_MIDTONES?2:f==WP_HIGHLIGHTS?3:f==WP_WHITES?4:f==WP_CONTRAST?5:-1;
         st_chip(d,PX,PY,PW,PH,0);
-        curve_box(d,PX+6,PY+6,PW-12,PH-12,tv,pt,t0);points_box(d,PX+6,PY+6,PW-12,PH-12,&v.curve,-1);
+        static struct rx_curve pc;
+        if(s->ws_point>=0)ws_points(s->ws,&pc);else pc=v.curve;  /* Points mode over Live View too (round 13) */
+        curve_box(d,PX+6,PY+6,PW-12,PH-12,tv,s->ws_point>=0?-1:pt,t0);
+        points_box(d,PX+6,PY+6,PW-12,PH-12,&pc,s->ws_point);
     }else if(t==WT_MIX){
         st_chip(d,PX,PY,PW,PH,0);ws_mix_pic(d,&v,PX+16,PY+16,PW-26,PH-56);
         display_type(d,PX+PW/2,PY+PH-14,14,PW,1,rgba(T_MUTED),"BEFORE ABOVE, AFTER BELOW");
@@ -1262,12 +1266,15 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         for(int i=first;i<n&&i<first+k;i++)
             st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
     }
-    {   /* the keys (cadcolor.c workspace_key, R4-2): OK done (back to the tools), Left / Right the control, Up / Down
-           the colour, INFO the next view (Colour: the bars; then everything hidden), MENU back to the tools */
-        const struct st_hint hc[]={{"OK","Done"},{K_LR,"H S L"},{K_UD,"Colour"},{"INFO",bars?"Wheel":"Bars"},{"MENU","Tools"}};
-        const struct st_hint ho[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Tools"}};
-        const struct st_hint *h=t==WT_COLOUR?hc:ho;
-        int hn=t==WT_COLOUR?5:4;
+    {   /* the keys (cadcolor.c workspace_key, round 13): Up / Down the row, Left / Right the value, MENU back */
+        const struct st_hint hc[]={{K_UD,"Colour"},{K_LR,"Adjust"},{"REAR","H S L"},{"INFO",bars?"Wheel":"Bars"},{"MENU","Back"}};
+        const struct st_hint hw[]={{K_UD,"Row"},{K_LR,"Adjust"},{"INFO","Set WB"},{"HOLD OK","Reset"},{"MENU","Back"}};
+        const struct st_hint ho[]={{K_UD,"Row"},{K_LR,"Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};
+        const struct st_hint hp[]={{K_UD,"Row"},{"OK","Edit points"},{"HOLD OK","Reset"},{"MENU","Back"}};
+        const struct st_hint hm[]={{K_UD,"Point"},{K_LR,"Move"},{"OK","Add / remove"},{"MENU","Done"}};
+        int pts=c[sel].kind==CK_POINTS;
+        const struct st_hint *h=pts&&s->ws_point>=0?hm:pts?hp:t==WT_COLOUR?hc:s->wb_pending?hw:ho;
+        int hn=pts?4:t==WT_COLOUR||s->wb_pending?5:4;
         st_chip(d,16,434,st_hints_w(h,hn)+24,34,0);
         st_hints(d,h,hn);
     }

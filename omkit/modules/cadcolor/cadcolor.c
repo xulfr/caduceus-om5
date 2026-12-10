@@ -170,6 +170,20 @@ static int lib_scroll, mono_item, mono_scroll;
 static int ws_keep;                         /* a changed draft waits for the next visit (spec 6.4): 1 kept, 2 applied
                                              * but not saved */
 static int copy_applied = -1;               /* Save new and apply: the profile that holds the copy being saved */
+/* Auto-apply and auto-save (owner round 13, 2026-12-10: "you amend stuff and it auto saves", as the camera's own menus):
+ * each change to the draft is put in force on its slot at once (live: values, tables, effects, Color Creator's values;
+ * the camera's WB in the next OK press, FW-4), and saved to the library when a tool is left (MENU) or the visit ends */
+static volatile int live_due;               /* key -> core task: live_values for slot live_k */
+static struct recipe live_values, live_now;
+static u32 live_k;
+static int live_on;                         /* Color Creator's values are the draft's (live_look), not the held recipe's */
+static look_t live_look;
+static int ws_autosave;                     /* the save under way is the workspace's own: the page stays */
+static int ws_op;                           /* the save under way came from the workspace (its src follows a new copy) */
+static unsigned ws_gen, commit_gen;         /* changes made; the change the save under way holds */
+static volatile int ws_commit_due;          /* a save waits for the card (or for the visit to end) */
+static int ws_autosave_on = 1;              /* saved when a tool is left (the host tests' older flows turn it off) */
+static s16 wb_sent[5] = {-1};               /* the WB last written to the camera: mode, Kelvin, on, A-B, G-M */
 static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
 static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
 /* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
@@ -937,6 +951,13 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
         }
     }
     rc = n ? api->prof_write(self, cells, values, n) : 0;
+    if (!rc) {                              /* what the camera's WB now is, as far as Studio wrote it */
+        wb_sent[0] = (s16)wb;
+        wb_sent[1] = (s16)kelvin;
+        wb_sent[2] = (s16)l->wb_on;
+        wb_sent[3] = l->wb_ab;
+        wb_sent[4] = l->wb_gm;
+    }
     if (!rc && wb >= 0) {                   /* round 13: "WB does not change": what the camera holds after the write */
         s16 got = -1;
         int rr = api->prof_read(self, &mode_cell, &got, 1);
@@ -952,6 +973,7 @@ static int shelf_apply(u32 k, u32 i)
     int rc;
 
     if(studio_on && studio_apply_job)return -1;
+    live_on=0;                              /* a library recipe: Color Creator's values are the held one's again */
     {   /* the entry's own WB (a look: Daylight, owner round 12), as Save and apply gives it */
         struct recipe r;
         int wb;
@@ -1012,6 +1034,19 @@ static void values_done(u32 k, int index)
     publish(target(mode_now()));
 }
 
+/* Core task, auto-apply: the draft's values in force on profile k now (its tables, effects, sharpening); not stored -
+ * the save that follows (values_done) stores them */
+static void live_done(u32 k, const struct recipe *r)
+{
+    for(int i=0;i<EV_COUNT;i++)own[k].v[i]=r->v[i];
+    own_curve[k]=r->curve;
+    effects_of(k,r->x);
+    own[k].on=1;
+    sharp_of(k,own[k].v[EV_SHARP]);
+    use_look(k);
+    dirty=1;
+}
+
 /* A home chosen in this visit and not yet on the card: written on its own once the visit is over and no other write is
  * under way (a write during the visit would refuse the photographer's own save). Otherwise it goes with the next write */
 static void persist_library(void *arg);
@@ -1041,7 +1076,10 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         if(mono_visit && mono.page==MP_EDITOR && mono.dirty){
             mono_resume=mono;mono_keep=1;
         }
-        if(studio_on && !mono_visit && style.page==ST_WORKSPACE && wsd.dirty)ws_keep=1;   /* half-press, timeout: kept */
+        if(studio_on && !mono_visit && style.page==ST_WORKSPACE){   /* half-press, timeout: back to it next visit */
+            ws_keep=1;
+            if(wsd.dirty)ws_commit_due=2;  /* and saved (the core task's step) */
+        }
         style.sheet=SH_NONE;
         visit = 0;
         view.open = 0;
@@ -1529,8 +1567,12 @@ static void collect_job(void)
         if(archive_op==OP_COPY && copy_applied>=0){        /* Save new and apply: the profile holds the new copy */
             stepped[copy_applied]=(u8)nlooks;held[copy_applied].index=(u8)nlooks;
         }
-        if(archive_op==OP_COPY || archive_op==OP_REPLACE){ws_keep=0;wsd.dirty=0;}
-        if(visit && visit==job_visit && archive_op!=OP_STAR){
+        if(ws_op && archive_op==OP_COPY)wsd.src=nlooks-1;  /* auto-save: the draft is the new recipe from here */
+        if(archive_op==OP_COPY || archive_op==OP_REPLACE){
+            if(!ws_autosave)ws_keep=0;
+            if(!ws_op || ws_gen==commit_gen)wsd.dirty=0;   /* changed since: the next save takes them */
+        }
+        if(visit && visit==job_visit && archive_op!=OP_STAR && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
             ed.open=0;style.page=ST_LIBRARY;style.renaming=0;style.editing=-1;
         }
@@ -1538,11 +1580,13 @@ static void collect_job(void)
     if(state==-1 && (archive_op==OP_COPY || archive_op==OP_REPLACE) && copy_applied>=-1 && wsd.dirty)
         ws_keep=2;                          /* Applied, not saved: the draft waits for the next visit */
     copy_applied=-1;
-    if(visit && visit==job_visit){
+    if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
+    else if(visit && visit==job_visit){
         static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated","Home saved"};
         style.message=state==2?done[archive_op]:"Card write failed";
     }
     archive_job=0;
+    ws_autosave=ws_op=0;
 }
 /* draft_name, trimmed, into name: 0 - empty or taken by another look than `self` (-1 none) */
 static int take_name(char name[LOOK_NAME+1],int self)
@@ -1726,6 +1770,7 @@ static void ws_blend_out(void)
 /* The workspace on a recipe: src the library index (-1 a new recipe), starting from base_src's values */
 static void ws_open(int src,int base_src,const struct recipe *base)
 {
+    ws_commit_due=0;                        /* a save waiting was the draft before this one */
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
     style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_point=-1;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
@@ -1795,8 +1840,7 @@ static void ws_texts(void)
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
     {
-        static const char *const ok[]={"Apply","Save and apply","Save new and apply"};
-        style.ws_ok=ok[ws_commit_kind()];
+        style.ws_ok="Done";                 /* round 13: in force and saved as you go; OK sets the WB and leaves */
     }
 }
 /* Base's Start from and Blend with: the next choice steps away (Neutral, Colour n now, then the library; Off, then the
@@ -1871,31 +1915,9 @@ static void ws_reset_tool(int t)
         for(int i=0;i<n;i++)ws_reset_ctl(&c[i]);
     }
 }
-/* Leaving the recipe with changes (R4-4, owner 2026-12-08: save as you go): saved as they are, not applied - your
- * recipe in place, a look's changes as a new recipe under its automatic name. 1 - the save is queued */
 static void default_name(const char *prefix);
 static int copy_room(void);
 static void ws_blend_out(void);
-static int ws_save(void)
-{
-    struct recipe v;
-    int kind=ws_commit_kind();
-    if(kind==WC_APPLY)return 0;
-    ws_value(&wsd,&v);
-    if(recipe_check(&v)){style.message="Settings out of range";return 0;}
-    if(kind==WC_SAVE_NEW && !copy_room())return 0;
-    style.draft=v.look;
-    for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
-    for(int j=0;j<RX_COUNT;j++)draft_x[j]=v.x[j];
-    draft_curve=v.curve;
-    ws_blend_out();
-    copy_applied=-1;
-    if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
-    else{default_name(ws_prefix());queue_library(OP_COPY);}
-    if(archive_job!=1)return 0;
-    ws_keep=2;                              /* until the archive job says it is saved */
-    return 1;
-}
 /* OK on the tool list, or Save and apply on Keep these changes?: the recipe applied to the visit's Colour Profile in
  * this press, then saved by the archive job (spec 6.2). A failed save keeps the draft for the next visit. 1 - applied,
  * the visit is over (d->leave set); 0 - not (a message says why), or Apply to asks where first */
@@ -1907,6 +1929,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
     struct recipe v;
     int kind=ws_commit_kind(),rc,index=-1;
     const char *name;
+    if(archive_job){style.message="Saving to card - OK again";return 0;}
     ws_value(&wsd,&v);
     if(recipe_check(&v)){style.message="Settings out of range";return 0;}
     if(no_dest){                            /* no Colour Profile under this visit: home, else ask once (spec 6.1) */
@@ -1941,6 +1964,106 @@ static int ws_save_apply(omk_ev_pm_key *d)
     api->visit_end(self,visit);
     visit=0;
     if(from_scp){from_scp=0;no_dest=0;d->leave=OMK_PM_LEAVE_SHOOTING;}
+    return 1;
+}
+/* Auto-apply: the slot the workspace's recipe goes to (Color Creator; else the visit's Colour Profile). 0 - none */
+static int live_slot(u32 *k)
+{
+    if(cc_home){*k=CC_SLOT;return 1;}
+    if(no_dest || view.slot<0 || view.slot>=PROFILES)return 0;
+    *k=(u32)view.slot;return 1;
+}
+/* The camera's WB the draft wants, as write_look records it */
+static void ws_wb_want(const struct recipe *v,s16 w[5])
+{
+    int mode=v->x[RX_WB],wb=rx_wb_camera(mode);
+    w[0]=(s16)wb;w[1]=(s16)(wb>=0 && mode==RXW_KELVIN?rx_kelvin(v->x[RX_KELVIN]):0);
+    w[2]=(s16)v->look.wb_on;w[3]=v->look.wb_ab;w[4]=v->look.wb_gm;
+}
+/* 1 - the draft's WB is not the camera's yet (it goes in the next OK press) */
+static int ws_wb_pending(void)
+{
+    struct recipe v;
+    s16 w[5];
+    u32 k;
+    if(mono_visit || !live_slot(&k))return 0;
+    ws_value(&wsd,&v);
+    ws_wb_want(&v,w);
+    if(w[0]<0 && !w[2])return 0;            /* the camera's own WB, no shift: nothing to write */
+    for(int i=0;i<5;i++)if(w[i]!=wb_sent[i])return 1;
+    return 0;
+}
+/* In an OK or INFO press (FW-4: the camera takes its settings then): the draft's WB mode, Kelvin and shift, as Save
+ * and apply writes them; on a Colour Profile home its cells too */
+static void ws_wb_flush(void)
+{
+    struct recipe v;
+    s16 w[5];
+    u32 k;
+    if(!ws_autosave_on || !ws_wb_pending() || !live_slot(&k))return;
+    ws_value(&wsd,&v);
+    if(recipe_check(&v))return;
+    ws_wb_want(&v,w);
+    if(write_look(k,&v.look,w[0],w[1]))api->log(self,OMK_LOG_WARN,"studio: the draft's WB not written");
+}
+/* A change to the draft: in force on its slot now (the core task's live_done; Color Creator's values here) */
+static void ws_live(void)
+{
+    u32 k;
+    ws_gen++;
+    if(mono_visit || !visit || !live_slot(&k))return;
+    ws_value(&wsd,&live_values);
+    if(recipe_check(&live_values))return;
+    live_look=live_values.look;
+    live_look.sharpness=(signed char)(live_values.v[EV_SHARP]<-2?-2:live_values.v[EV_SHARP]);
+    if(cc_home){live_on=1;if(api->cc_values && api->pm_mode()==OMK_PROF_CC)cc_give(&live_look);}
+    live_k=k;
+    live_due=1;
+}
+/* Auto-save (1 - under way; 0 - nothing to save; -1 - refused: the message says why) - the draft as the slot's recipe (stored, as Save and apply stores it, its camera settings aside) and in the
+ * library - your recipe in place, a look's changes as a new recipe under its automatic name, which the draft then is.
+ * stay: the workspace stays open (a tool left); else it is being left for the library. 1 - under way */
+static int ws_commit(int stay)
+{
+    struct recipe v;
+    int kind=ws_commit_kind(),index=-1;
+    u32 k;
+    const char *name;
+    if(mono_visit || !wsd.dirty){ws_commit_due=0;return 0;}
+    if(stay && !ws_autosave_on && visit)return 0;
+    if(archive_job || studio_apply_job){if(stay)ws_commit_due=2;return 0;}   /* again when the card is free */
+    ws_commit_due=0;
+    ws_value(&wsd,&v);
+    if(recipe_check(&v)){style.message="Settings out of range";return 0;}
+    int refused=0;
+    if(kind==WC_SAVE_NEW && !copy_room()){kind=WC_APPLY;refused=1;}  /* no room: in force, not saved (the message says) */
+    if(kind==WC_SAVE){index=wsd.src;name=shelf_names[wsd.src];}
+    else if(kind==WC_SAVE_NEW){default_name(ws_prefix());name=draft_name;}
+    else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
+    if(live_slot(&k)){
+        applied_values=v;
+        for(int j=0;j<LOOK_NAME;j++)applied_name[j]=name[j];
+        applied_name[LOOK_NAME]=0;
+        stepped[k]=(u8)(index+1);
+        gone_name[k][0]=0;
+        studio_apply_job=APPLY_VALUES|(k<<8)|(u32)(index+1);
+    }else k=(u32)-1;
+    if(kind==WC_APPLY)return refused?-1:0;
+    style.draft=v.look;
+    for(int j=0;j<EV_COUNT;j++)ed.v[j]=v.v[j];
+    for(int j=0;j<RX_COUNT;j++)draft_x[j]=v.x[j];
+    draft_curve=v.curve;
+    ws_blend_out();
+    copy_applied=kind==WC_SAVE_NEW && k!=(u32)-1?(int)k:-1;
+    if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
+    else queue_library(OP_COPY);
+    if(archive_job!=1){
+        copy_applied=-1;
+        api->log(self,OMK_LOG_WARN,"studio: in force, not saved (%s)",style.message?style.message:"");
+        return -1;
+    }
+    ws_autosave=stay;ws_op=1;commit_gen=ws_gen;
+    if(stay)style.message=0;               /* saved quietly: the picture is what matters */
     return 1;
 }
 /* The draft back to what it was opened on, on the same tool */
@@ -2228,11 +2351,25 @@ static void cc_preview(const look_t *l)
         cc_give(l);cc_draft=1;style.cc_live=1;
     }else if(cc_draft){
         cc_draft=0;style.cc_live=0;
-        if(held[CC_SLOT].index)cc_give_held();else api->cc_values(self,0);
+        if(live_on)cc_give(&live_look);else if(held[CC_SLOT].index)cc_give_held();else api->cc_values(self,0);
     }
 }
 static void preview_follow(void)
 {
+    {   /* auto-apply: a change to the draft (a key, a sheet's Reset, a discard back to the saved) in force at once */
+        static struct ws_draft seen;
+        static int live_dirty;
+        const u8 *a=(const u8 *)&wsd,*b=(const u8 *)&seen;
+        u32 i=0;
+        while(i<sizeof(wsd) && a[i]==b[i])i++;
+        if(i<sizeof(wsd)){
+            if(style.page==ST_WORKSPACE && !mono_visit && visit && (wsd.dirty || live_dirty)){ws_live();live_dirty=wsd.dirty;}
+            seen=wsd;
+        }
+        /* a tool is shown over Live View only (owner round 13: no full-screen panel, after a half-press too) */
+        if(style.page==ST_WORKSPACE && style.ws_focus && !mono_visit)style.see_through=1;
+        style.wb_pending=style.page==ST_WORKSPACE && style.ws_focus && ws_wb_pending();
+    }
     /* Also over a mode that is not the home (no_dest): OK always shows the picture, and the draft's tables are laid
        over whatever mode is in use while it is on (owner, 2026-12-07: OK on Base did nothing opened from Natural) */
     if(style.see_through && style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && visit){
@@ -2304,63 +2441,60 @@ static int workspace_key(omk_ev_pm_key *d)
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
             if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
-            /* no Keep these changes? sheet: the changes are saved as they are (R4-4); a card that cannot take them
-               keeps the draft for the next visit */
-            if(wsd.dirty && !ws_save()){
-                if(archive_writable && style.message){shelf_draw();return 1;}   /* not saved: say why, stay */
-                ws_keep=2;
-            }
-            int saved=wsd.dirty;
+            /* no Keep these changes? sheet: in force already, and saved as they are (R4-4, round 13); the save's end
+               shows the library on the recipe (a look's changes: the new one) */
+            if(wsd.dirty && (archive_job || studio_apply_job)){style.message="Saving to card";shelf_draw();return 1;}
+            if(ws_commit(0)<0 && archive_writable && style.message){shelf_draw();return 1;}   /* not saved: say why, stay */
+            ws_keep=0;
             style.page=ST_LIBRARY;style.editing=-1;
-            if(!saved)ws_keep=0;
-            if(wsd.src>=0 && !(saved && ws_commit_kind()==WC_SAVE_NEW)){view.cursor=wsd.src;style.lib_item=wsd.src;}
+            if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
         }
     }else{
-        /* White balance: Mode, Kelvin, Fine tune (both shifts at once: the front dial amber - blue, the rear green -
-           magenta) as rows */
-        /* A tool's keys, one model with the rest of Studio (owner, 2026-12-07). A tool shows as see-through (the
-           controls left to right over the picture; where Right leads from the tools) or as the full panel:
-           INFO       see-through <-> panel, as INFO cycles the camera's live view display (Points mode too)
-           MENU       back to the tools from either (Points mode: out of it); Left the same where nothing lies further
-                      left (the first control in see-through; always in the panel)
-           OK         on release: see-through: hide everything (the dials still adjust; any other key only shows it
-                      again); Points mode: add or remove a point; the panel: nothing. Held: reset the control
-           Left/Right see-through: the control; Right on the curve row: Points mode, in the panel
-           Up/Down    the colour (Colour), else the control; the dials adjust */
+        /* A tool's keys (owner round 13, 2026-12-10): over Live View only, every change in force at once and saved
+           when the tool is left; nothing leaves on Left
+           Up/Down    the row (Colour: the colour; Points mode: the point)
+           Left/Right the row's value, a step at a time (Points mode: the point left and right)
+           dials      the value: front, rear (WB fine tune: green - magenta; Colour: rear H, S, L; Points: in, out)
+           OK         tap: back to the tools; on the curve's Points row: Points mode; in Points mode: add or remove a
+                      point. Held: the control back to where the recipe opened. Its press also gives the camera the
+                      draft's WB (FW-4: the camera takes its settings in an OK press only)
+           INFO       Colour: the wheel or the bars
+           MENU       back: out of Points mode, else to the tools (saved); held: the Reset sheet */
         if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR){
             style.ui_hidden=0;
             if(key==OMK_KEY_OK)tail=key;    /* its release shows, and does nothing more */
         }
-        else if(key==OMK_KEY_OK && !tap && !hold){ok_wait=1;return 1;}     /* wait: a tap or a hold */
+        else if(key==OMK_KEY_OK && !tap && !hold){ws_wb_flush();ok_wait=1;return 1;}   /* wait: a tap or a hold */
         else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
-        /* INFO: a tool's two views, where it has two (R4-7): Colour's wheel and its bars by H, S, L, both over Live
-           View (R4-11, owner round 9: the bars over the picture, not in a dark panel). No hidden view (owner,
-           2026-12-08: INFO toggles two, else hide goes) */
         else if(key==OMK_KEY_INFO){
-            if(!mono_visit && t==WT_COLOUR && style.ws_point<0){style.see_through=1;style.ws_bars=!style.ws_bars;}
+            ws_wb_flush();
+            if(t==WT_COLOUR && style.ws_point<0)style.ws_bars=!style.ws_bars;
         }
-        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, dials move it, OK adds */
+        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, Left / Right and the dials
+                                                                    move it, OK adds or removes, MENU done */
             struct rx_curve pc;
             ws_points(&wsd,&pc);
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
                 style.ws_point=(style.ws_point+pc.n+(key==OMK_KEY_DOWN?-1:1))%pc.n;
+            else if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
+                style.ws_point=ws_point_move(&wsd,style.ws_point,key==OMK_KEY_RIGHT?4:-4,0);
             else if(key==OMK_KEY_DIAL_FRONT)style.ws_point=ws_point_move(&wsd,style.ws_point,4*d->steps,0);
             else if(key==OMK_KEY_DIAL_REAR)style.ws_point=ws_point_move(&wsd,style.ws_point,0,4*d->steps);
             else if(key==OMK_KEY_OK)style.ws_point=ws_point_info(&wsd,style.ws_point);
-            else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){if(key!=OMK_KEY_LEFT)tail=key;style.ws_point=-1;}
+            else if(key==OMK_KEY_MENU){tail=key;style.ws_point=-1;}
         }
-        else if((key==OMK_KEY_LEFT && (!style.see_through || *sel==0)) || key==OMK_KEY_MENU){
-            if(key!=OMK_KEY_LEFT)tail=key;
-            style.ws_focus=0;style.see_through=0;
+        else if(key==OMK_KEY_MENU){tail=key;style.ws_focus=0;style.see_through=0;ws_commit(1);}
+        else if(key==OMK_KEY_OK){
+            if(c[*sel].kind==CK_POINTS)style.ws_point=0;
+            else{style.ws_focus=0;style.see_through=0;ws_commit(1);}     /* OK: done, back to the tools */
         }
-        else if(key==OMK_KEY_OK){style.ws_focus=0;style.see_through=0;}   /* OK: done, back to the tools (R4-2) */
-        else if(style.see_through && key==OMK_KEY_LEFT)(*sel)--;
-        else if(style.see_through && key==OMK_KEY_RIGHT && c[*sel].kind!=CK_POINTS){if(*sel<n-1)(*sel)++;}
-        else if(key==OMK_KEY_RIGHT && c[*sel].kind==CK_POINTS){style.ws_point=0;style.see_through=0;}   /* the curve's panel */
-        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour, a tab per dial */
+        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
-        else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;
+        else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;   /* H, S, L */
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
+        else if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
+            if(c[*sel].kind!=CK_POINTS)ws_dial(&c[*sel],OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);
+        }
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
     }
     {   /* Points mode lasts while the Points row is the one adjusted */
@@ -2558,8 +2692,8 @@ static int library_open(u32 k, int nodest)
         style.page=ST_LIBRARY;style.message=0;
         style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
         collect_job();
-        if(ws_keep && wsd.dirty && !archive_job){   /* a changed draft waits: the workspace as it was left (spec 6.4) */
-            style.page=ST_WORKSPACE;style.message=ws_keep==2?"Applied, not saved":0;ws_keep=0;
+        if(ws_keep){   /* the workspace as it was left (spec 6.4; round 13: over Live View, as it was) */
+            style.page=ST_WORKSPACE;style.message=ws_keep==2?"Not saved":0;ws_keep=0;
         }
     }
     stock_seen = 0;               /* a fresh look at the stock modes each visit */
@@ -2582,7 +2716,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     u32 p, k;
     int delta, rc;
 
-    int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit;
+    int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit && !ws_autosave;
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
     if(studio_on){collect_job();mono_collect();}
     if(mono_done && mono_visit && api->visit_now(self)==visit){
@@ -2632,7 +2766,8 @@ static int shelf_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
-    if(studio_on && archive_job==1){
+    if(studio_on && ws_commit_due && visit && !archive_job && !studio_apply_job && style.page==ST_WORKSPACE)ws_commit(1);
+    if(studio_on && archive_job==1 && !(ws_autosave && style.page==ST_WORKSPACE)){
         if(d->key==OMK_KEY_OTHER)return 0;
         if(d->key==OMK_KEY_MENU){
             tail=OMK_KEY_MENU;
@@ -2748,7 +2883,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
     if(mono_keep && !mono_job){
         int same=valid && OMK_PROF_IS_MONO(p);
         ok=mono_visit_open(same?n-1:0,!same);
-    }else if(ws_keep && !archive_job){
+    }else if(ws_keep){
         int same=valid && !OMK_PROF_IS_MONO(p);
         ok=cc_home?library_open(CC_SLOT,api->pm_mode()!=OMK_PROF_CC):library_open(same?n-1:0,!same);
     }else if(cc_home && !(valid && OMK_PROF_IS_MONO(p)))   /* home = cc: colour recipes go to Color Creator */
@@ -2940,7 +3075,12 @@ static void step(void *ctx)
         studio_apply_job=0;
         return;  /* look_done already published this step */
     }
-    if(!visit && preview_k>=0){preview_k=-1;style.see_through=0;dirty=1;}   /* see-through's preview ends with the visit */
+    if(live_due){                           /* auto-apply: the draft's values in force */
+        live_now=live_values;live_due=0;
+        live_done(live_k,&live_now);
+    }
+    if(!visit && ws_commit_due && !archive_job)ws_commit(1);   /* the visit ended with changes unsaved: saved now */
+    if(!visit && preview_k>=0){preview_k=-1;dirty=1;}   /* see-through's preview ends with the visit */
     if(custom_on && !visit)custom_poll();   /* not under a visit: its draft and preview stay as they are */
     if(names_on)names_poll();
     publish(target(mode_now()));

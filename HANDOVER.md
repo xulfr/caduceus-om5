@@ -6,12 +6,12 @@
 Continue xulfr/caduceus-om5 on main (or the branch the session names; merge it
 from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
 docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 12 was the last card on
-the camera (log read: ROADMAP R5-1..7). Since then host only: core 0042
-(Color Creator is raw 9), CADCOLOR 0.13 (two-dial library, banner gone, even
-wheel, looks on Daylight, live Color Creator cells, mono preview on).
+the camera (log read: ROADMAP R5-1..9). Since then host only: core 0042-0044
+(Color Creator raw 9, sub_load, CC effects job key 9), CADCOLOR 0.15 (edit =
+in force and saved as you go, D-pad model, Live View only, WB in OK/INFO).
 Open, in order:
-1. R5-1 camera check: effects, tables and settings on Color Creator now
-   (docs/CAMERA-DAY-CHECKLIST.md item 1).
+1. Round 14 camera check (docs/CAMERA-DAY-CHECKLIST.md): CC effects, auto-save,
+   WB numbers; then R5-9 mono in Color Creator.
 2. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
 3. R4-12 restarts in the camera's own Art list: module-off test.
 4. R5-7 touch in Live View; R4-14 OMKit 0.3.0 (owner: stay on 0.2.0).
@@ -19,6 +19,11 @@ Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-10 (round 13 read, host only).** Effects: optics did 0 requests (grain used job key 11, CC stills are 9):
+core 0044. cc_values refused (saturation beyond +-2): clamped. Library OK on a look kept the camera's WB: fixed, and the
+WB read-back is logged. CADCOLOR 0.15: each change goes live in RAM (core-task `live_done`), saved by `ws_commit` on
+MENU-back or visit end (one write); WB via `ws_wb_flush` in OK/INFO presses; see-through forced, no panel.
 
 **2026-12-10 (round 12 read, host only).** The log: three Studio crashes, each soon after power-on; every still
 `stored mode 9 (Color Creator 0)`. Core 0042: Color Creator is raw 9 (was 11, so R4-1 effects, tables and cc_values

@@ -67,6 +67,7 @@ struct studio_style {
     const char *paste_label, *paste_from;  /* paste_label: also Reset <tool> (one sheet at a time) */
     int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
     int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
+    int wb_pending;         /* round 13: the draft's WB goes to the camera in the next OK press */
     int cc_live;            /* round 12: the draft's saturations, Contrast, Sharpness and tone show on Color Creator */
     int wb_live;            /* R4-8: the draft's WB shows in Live View (its shift; a mode or Kelvin change as gains where
                                both temperatures are known) */
