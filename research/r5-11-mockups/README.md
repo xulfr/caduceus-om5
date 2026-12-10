@@ -16,9 +16,25 @@ renderer, and nothing here is built.
 | 4 | [Dock, as a phone editor](idea-4.jpg) | Tools in a bottom dock, controls as pills, one large slider |
 | 5 | [Clean picture, quick palette](idea-5.jpg) | One pill over a bare picture; a controls list and an all-tools grid on demand |
 
+## Round 2: hybrids (2026-12-10)
+
+The owner's review of round 1: ideas 1 and 3 strongest; 5 liked best for its
+clean picture, but a tool's controls should be visible together (colour by
+HSL, HSL by colour); 2 and 4 too cluttered, their text too small. Round 2
+mixes 1, 3 and 5, with larger text (one number per cell, 17 px or more).
+Drawn by `tools/design/r511_round2.py`.
+
+| Idea | Mosaic | In short |
+|---|---|---|
+| 6 | [Dots, and the whole tool at once](idea-6.jpg) | 1 + 5: rear dial and dots; a lower panel with every control, Colour as a 12 × H S L grid |
+| 7 | [Slim rail, every control in a list](idea-7.jpg) | 3 + 5: icon-only rail left, all controls in a list right, picture between |
+| 8 | [The picture is the control](idea-8.jpg) | 1 + visual: the wheel and curve carry their values; a colour's H S L, or one property round the rim |
+| 9 | [Overview first, then the tool](idea-9.jpg) | 5's grid as a summary of every tool, then 6's tool view with dial and dots |
+| 10 | [Chrome that steps back](idea-10.jpg) | 3 + 6 while working, 5's clean picture after two seconds idle |
+
 Every idea shows overflow (chevrons, cut-off tiles or a list) for rows
 with more controls than fit, such as the tone curve.
 
-Regenerate: `python3 tools/design/r511_mockups.py OUT_DIR` writes
-`idea-N.html`; screenshot each page's `.sheet` element at device scale 2
+Regenerate: `python3 tools/design/r511_mockups.py OUT_DIR` (ideas 1-5) and
+`python3 tools/design/r511_round2.py OUT_DIR` (6-10) write `idea-N.html`; screenshot each page's `.sheet` element at device scale 2
 (Playwright).

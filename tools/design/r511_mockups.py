@@ -222,6 +222,8 @@ class S:
                      f'stroke="{CREAM}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>')
             self.add(f'<circle cx="{x0}" cy="{y0}" r="11" fill="{CREAM}" fill-opacity="0.35" stroke="{CREAM}" '
                      'stroke-width="2"/>')
+        if not label:
+            return self
         lx = x0 if lx is None else lx
         ly = (y0 - 26) if ly is None else ly
         w = len(label) * 8.4 + 24
@@ -540,7 +542,7 @@ h1 {{ margin: 0 0 6px; font-size: 34px; }} h1 span {{ color: {GOLD}; }}
 """
 
 
-def page(n, idea):
+def page(n, idea, of='mock-up {n} of 5 (2026-12-10)'):
     title, pitch, panels, keys, touch, pros, cons = idea
     num, name = title.split(' · ', 1)
     cells = ''.join(f'<div class="cell">{s.svg()}<div class="cap"><b>{chr(65 + i)}</b>{esc(c)}</div></div>'
@@ -553,7 +555,7 @@ def page(n, idea):
             f'<body><div class="sheet">{defs}<h1>{esc(num)} · <span>{esc(name)}</span></h1>'
             f'<p class="pitch">{esc(pitch)}</p><div class="grid">{cells}</div><div class="notes">'
             f'{box("", "KEYS", keys)}{box("", "TOUCH", touch)}{box("pro", "FOR", pros)}{box("con", "AGAINST", cons)}'
-            f'</div><div class="foot">R5-11 design spike, mock-up {n} of 5 (2026-12-10). Hand-drawn in Studio\'s navy '
+            f'</div><div class="foot">R5-11 design spike, {of.format(n=n)}. Hand-drawn in Studio\'s navy '
             'palette over a sample photo for Live View; not the camera\'s renderer, not built.</div></div></body></html>')
 
 
