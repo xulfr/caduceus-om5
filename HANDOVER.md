@@ -26,7 +26,7 @@ needs the owner's camera.
 **2026-12-10 (boot work, host only, no camera).** Branch `ccr-dd0c03c5-xb0xh1` (0001-0034) was deleted unmerged on
 12-07; restored and merged (PR #28). Then: core 0035 boot timing log; CREATPRF 1.7 (0036) sets its icons after ready;
 CADCOLOR 0.8 drops the unused compact shelf, its editor and INFO look-stepping (owner: "if it's not used then remove
-it"), reads the mono library and palette after ready, adds `[CADCOLOR] studio = off`; core 0037/0038 set the optics layer up at its first use, never at boot (`[optics] start = boot` to undo); 0039 mode names swapped in whole; OM-Emu cases
+it"), reads the mono library and palette after ready, adds `[CADCOLOR] studio = off`; core 0037/0038 set the optics layer up at its first use, never at boot (`[optics] start = boot` to undo); 0039 mode names swapped in whole; 0040 CREATPRF 1.8 packed pictures (72 → 27 KB file); CADCOLOR 0.9 WB preview, 0.10 mono preview experiment (`mono_preview = on`), 0.11 fewer boot file opens; OM-Emu cases
 `omkit-cadcolor-looks/-shelf/-edit` and cards `looks`/`shelf` removed with it. Host tests and `--check` pass; OM-Emu
 not run. [Progress](docs/BOOT-PRIORITY-PLAN.md#progress-2026-12-10-host-only).
 

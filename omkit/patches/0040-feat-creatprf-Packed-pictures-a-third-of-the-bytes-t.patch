@@ -1,0 +1,381 @@
+From e82bbcf6809ff36b0e36d5229b33e404f5a2589f Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 14:36:43 +0000
+Subject: [PATCH] feat(creatprf): Packed pictures, a third of the bytes to read
+ at start
+
+Core reads and checks every byte of a module's on-demand data when it loads
+the module: CREATPRF's 40 pictures, 67 KB, cost about 90 ms of the boot (the
+2026-12-06 debug log: 87 ms for CREATPRF's load). The build now packs them in
+PackBits runs (tools/packpics.py, src/modules/Makefile PACKED_PICTURES), bit
+15 of a packed file's width set: 67408 -> 22837 bytes. load_picture unpacks
+them (packbits.h) and still takes plain files. CREATPRF 1.8. Host test
+test_packbits: round trip, runs that give more or fewer bytes, cut runs.
+---
+ Makefile                        |  8 ++-
+ src/modules/Makefile            | 16 +++++-
+ src/modules/creatprf/creatprf.c | 17 +++++-
+ src/modules/creatprf/packbits.h | 36 ++++++++++++
+ tests/host/run.sh               |  3 +
+ tests/host/test_packbits.c      | 62 +++++++++++++++++++++
+ tools/packpics.py               | 97 +++++++++++++++++++++++++++++++++
+ 7 files changed, 233 insertions(+), 6 deletions(-)
+ create mode 100644 src/modules/creatprf/packbits.h
+ create mode 100644 tests/host/test_packbits.c
+ create mode 100644 tools/packpics.py
+
+diff --git a/Makefile b/Makefile
+index 5131d33..b4c6352 100644
+--- a/Makefile
++++ b/Makefile
+@@ -135,7 +135,7 @@ $(OUT)/CORE.BIN: $(OUT)/core.body
+ # way by tools/presetset.py), and OMKIT.INI: core's own sample (src/core/cfg.c) with the bundled modules on, made by
+ # tools/cardini.py, so that the modules run from the first start (core writes its sample, which loads no module,
+ # only when the card has no OMKIT.INI). RELEASE_MODULES: name:version, in load order
+-RELEASE_MODULES := creatprf:1.7 filmlook:1.13
++RELEASE_MODULES := creatprf:1.8 filmlook:1.13
+ CARD := $(OUT)/card/OMKIT
+ 
+ card: $(OUT)/CORE.BIN
+@@ -233,6 +233,10 @@ $(TEST)/test_uitime: src/platform/$(PLATFORM)/uitime.h tests/host/test_uitime.c
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_uitime.c -o $@
+ 
++$(TEST)/test_packbits: src/modules/creatprf/packbits.h tests/host/test_packbits.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include tests/host/test_packbits.c -o $@
++
+ $(TEST)/test_ispshift: src/platform/$(PLATFORM)/ispshift.h tests/host/test_ispshift.c src/sdk/include/omk_ispb.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_ispshift.c -o $@
+@@ -243,7 +247,7 @@ test-hello:
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_gndmask $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_optwork \
+-              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(TEST)/test_ispshift $(TEST)/test_pmkey $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_optlayer $(TEST)/test_rowsw $(TEST)/test_uitime $(TEST)/test_ispshift $(TEST)/test_pmkey $(TEST)/test_packbits $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+ test-host: $(HOST_TESTS) test-hello
+diff --git a/src/modules/Makefile b/src/modules/Makefile
+index 85e835f..38c2a05 100644
+--- a/src/modules/Makefile
++++ b/src/modules/Makefile
+@@ -53,6 +53,18 @@ $(OUT)/$(MOD).elf: $(SRCS) $(HDRS) module.ld ../sdk/include/*.h $(GEN)/res_strin
+ # and made by hand with tools/mkicons_film.py (FILMLOOK) and tools/mkicons_creatprf.py (CREATPRF), e.g.
+ #   python3 OMKit/tools/mkicons_creatprf.py OMKit/resources/modules/creatprf/icons
+ RES_DISK := $(wildcard $(RESOURCES)/$(MOD)/icons)
++# Modules that unpack their pictures (CREATPRF, packbits.h): the build packs them into OUT (tools/packpics.py), about a
++# third of the bytes for core to read and check at start
++PACKED_PICTURES := creatprf
++PICS_STAMP :=
++ifneq ($(and $(RES_DISK),$(filter $(MOD),$(PACKED_PICTURES))),)
++RES_DISK_SRC := $(RES_DISK)
++RES_DISK := $(OUT)/$(MOD).pics
++PICS_STAMP := $(OUT)/$(MOD).pics.stamp
++$(PICS_STAMP): $(wildcard $(RES_DISK_SRC)/*) $(TOOLS)/packpics.py
++	$(PYTHON) $(TOOLS)/packpics.py $(RES_DISK_SRC) $(RES_DISK)
++	@touch $@
++endif
+ 
+ # RES_OVER: a folder of resources (laid out as res/: <type>_<id>.* in memory, disk/ on demand) that replace the module's
+ # own ones of the same type and id - for private experiments only (e.g. trying other pictures without changing the tree);
+@@ -65,7 +77,7 @@ RES_ARGS := --res $(MODDIR)/res $(if $(RES_DISK),--res-disk $(RES_DISK)) $(if $(
+ RES_STAMP := $(OUT)/$(MOD).resargs
+ $(shell mkdir -p $(OUT) && (echo '$(VERSION) $(RES_ARGS)' | cmp -s - $(RES_STAMP) || echo '$(VERSION) $(RES_ARGS)' > $(RES_STAMP)))
+ 
+-$(OUT)/$(UNAME).OMM: $(OUT)/$(MOD).elf $(TOOLS)/mkmod.py $(RES_STAMP) $(wildcard $(MODDIR)/res/* $(MODDIR)/res/disk/*) $(if $(RES_DISK),$(wildcard $(RES_DISK)/*)) $(if $(RES_OVER),$(wildcard $(RES_OVER)/* $(RES_OVER)/disk/*))
++$(OUT)/$(UNAME).OMM: $(OUT)/$(MOD).elf $(TOOLS)/mkmod.py $(RES_STAMP) $(PICS_STAMP) $(wildcard $(MODDIR)/res/* $(MODDIR)/res/disk/*) $(if $(RES_DISK),$(wildcard $(RES_DISK)/*)) $(if $(RES_OVER),$(wildcard $(RES_OVER)/* $(RES_OVER)/disk/*))
+ 	$(PYTHON) $(TOOLS)/mkmod.py build $(OUT)/$(MOD).elf $@ --name $(UNAME) --version $(VERSION) $(RES_ARGS)
+ 
+ # The MN10300 toolchain (toolchain/build-toolchain.sh; another prefix: TC=<prefix>/bin/mn10300-elf-)
+@@ -73,6 +85,6 @@ toolchain-check:
+ 	@command -v $(TC)gcc >/dev/null 2>&1 || { echo "OMKit: no MN10300 compiler $(TC)gcc: build it with toolchain/build-toolchain.sh, or pass TC=<prefix>/bin/mn10300-elf- (docs/build.md)" >&2; exit 1; }
+ 
+ clean:
+-	rm -rf $(OUT)/$(MOD).elf $(OUT)/$(MOD).map $(OUT)/$(UNAME).OMM $(RES_STAMP) $(KIND_STAMP) $(GEN)
++	rm -rf $(OUT)/$(MOD).elf $(OUT)/$(MOD).map $(OUT)/$(UNAME).OMM $(RES_STAMP) $(KIND_STAMP) $(GEN) $(OUT)/$(MOD).pics $(OUT)/$(MOD).pics.stamp
+ 
+ .PHONY: all clean toolchain-check
+diff --git a/src/modules/creatprf/creatprf.c b/src/modules/creatprf/creatprf.c
+index 8680040..106b01d 100644
+--- a/src/modules/creatprf/creatprf.c
++++ b/src/modules/creatprf/creatprf.c
+@@ -17,13 +17,15 @@
+  */
+ #include "omk_api.h"
+ #include "filters.h"
++#include "packbits.h"
+ 
+ #define KEY_ACTIVE 1                        /* the active profile, OMK_PROF_* */
+ #define RES_PICTURE 1                       /* id = OMK_PIC_*: u16 w, u16 h, 4-bit meaning values */
+ #define ICON_MAX (4 + 64 * 60)              /* the largest picture: 80 x 60 icons, up to 128 x 39 labels */
+ #define PAIRS 3                             /* kinds with a plain and an edited variant: menu label, panel, shooting screen */
+ 
+-static u8 icon[ICON_MAX];
++static u8 icon[ICON_MAX];                   /* a picture as read */
++static u8 pixels[ICON_MAX];                 /* a packed one's pixels (packbits.h) */
+ 
+ static const omk_api *api;
+ static omk_mod *self;
+@@ -53,6 +55,7 @@ static void on_choice(u32 prof, void *ctx)
+ /* One picture from the module file on the card to core. 1 set, 0 no resource for it, -1 refused */
+ static int load_picture(u32 pic)
+ {
++    const u8 *px;
+     u32 w, h, size, rw, rh;
+     int rc;
+ 
+@@ -65,11 +68,21 @@ static int load_picture(u32 pic)
+         return -1;
+     rw = icon[0] | icon[1] << 8;
+     rh = icon[2] | icon[3] << 8;
++    px = icon + 4;
++    if (rw & PB_PACKED) {                   /* tools/packpics.py: the runs give the pixel bytes */
++        rw &= ~PB_PACKED;
++        if (rw > w || rh != h || (rw + 1) / 2 * rh > ICON_MAX || pb_unpack(icon + 4, size - 4, pixels, (rw + 1) / 2 * rh)) {
++            api->log(self, OMK_LOG_WARN, "picture %x: packed data damaged", pic);
++            return -1;
++        }
++        size = 4 + (rw + 1) / 2 * rh;
++        px = pixels;
++    }
+     if (size != 4 + (rw + 1) / 2 * rh || rh != h || rw > w) {
+         api->log(self, OMK_LOG_WARN, "picture %x: %u x %u in the file, the camera takes %u x %u", pic, rw, rh, w, h);
+         return -1;
+     }
+-    rc = api->prof_picture(self, pic, rw, rh, icon + 4);
++    rc = api->prof_picture(self, pic, rw, rh, px);
+     if (rc)
+         api->log(self, OMK_LOG_WARN, "picture %x refused, code %d", pic, rc);
+     return rc ? -1 : 1;
+diff --git a/src/modules/creatprf/packbits.h b/src/modules/creatprf/packbits.h
+new file mode 100644
+index 0000000..bee3a39
+--- /dev/null
++++ b/src/modules/creatprf/packbits.h
+@@ -0,0 +1,36 @@
++/* Packed pictures (tools/packpics.py): a picture file's pixel bytes in PackBits runs, about a third of the size. A file
++ * is packed when bit 15 of its width is set: u16 width | 0x8000, u16 height, then the runs. A control byte c below 128 is
++ * followed by c + 1 bytes as they are; 128 or more by one byte repeated c - 125 times (3..130).
++ * Smaller module files are read faster at start: core reads and checks every byte of the on-demand data then */
++#ifndef CREATPRF_PACKBITS_H
++#define CREATPRF_PACKBITS_H
++
++#include "omk_types.h"
++
++#define PB_PACKED 0x8000u
++
++/* in, n: the runs; out: exactly want bytes. 0, or -1 when the runs do not make exactly want bytes */
++static inline int pb_unpack(const u8 *in, u32 n, u8 *out, u32 want)
++{
++    u32 i = 0, o = 0;
++
++    while (i < n) {
++        u32 c = in[i++], k;
++
++        if (c < 128) {
++            if (c + 1 > n - i || c + 1 > want - o)
++                return -1;
++            for (k = 0; k <= c; k++)
++                out[o++] = in[i++];
++        } else {
++            if (i >= n || c - 125 > want - o)
++                return -1;
++            for (k = 0; k < c - 125; k++)
++                out[o++] = in[i];
++            i++;
++        }
++    }
++    return o == want ? 0 : -1;
++}
++
++#endif
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index db5d53f..27bff6c 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -193,6 +193,9 @@ for t in test_texfill test_gndmask test_edtrig test_optprobe test_optwork test_o
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# CREATPRF's packed pictures (packbits.h): the runs give the bytes back, damaged runs refused
++if out=$("$BIN/test_packbits" 2>&1) && [ "$out" = ok ]; then pass "creatprf: packed pictures"; else fail "creatprf: packed pictures"; echo "$out" | sed 's/^/        /'; fi
++
+ if [ -z "$MODS" ] || [ -z "$TC" ]; then
+     echo "  skip  module loader and firmware symbol checks: no MN10300 toolchain (docs/build.md)"
+     exit $failed
+diff --git a/tests/host/test_packbits.c b/tests/host/test_packbits.c
+new file mode 100644
+index 0000000..6281992
+--- /dev/null
++++ b/tests/host/test_packbits.c
+@@ -0,0 +1,62 @@
++/* Host test of CREATPRF's packed pictures (src/modules/creatprf/packbits.h, tools/packpics.py): runs of every length
++ * and literal stretches give the bytes back; damaged runs (short, long, cut) are refused, never written past */
++#include <stdio.h>
++#include <string.h>
++#include "../../src/modules/creatprf/packbits.h"
++
++static int failed;
++#define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); failed = 1; } } while (0)
++
++/* As tools/packpics.py packs */
++static u32 pack(const u8 *d, u32 n, u8 *out)
++{
++    u32 i = 0, o = 0;
++    while (i < n) {
++        u32 j = i;
++        while (j < n && j - i < 130 && d[j] == d[i])
++            j++;
++        if (j - i >= 3) {
++            out[o++] = (u8)(j - i + 125);
++            out[o++] = d[i];
++            i = j;
++            continue;
++        }
++        u32 at = o++, len = 0;
++        while (i < n && len < 128 && !(i + 2 < n && d[i] == d[i + 1] && d[i] == d[i + 2]))
++            out[o++] = d[i++], len++;
++        out[at] = (u8)(len - 1);
++    }
++    return o;
++}
++
++int main(void)
++{
++    static u8 pic[4096], runs[8192], back[4096 + 16];
++    u32 seed = 1, n = sizeof(pic), r;
++
++    for (u32 i = 0; i < n;) {               /* runs of 1..300 of a value 0..6 twice a byte, as the pictures are */
++        seed = seed * 1103515245u + 12345u;
++        u32 len = 1 + (seed >> 16) % 300, v = (seed >> 8) % 7;
++        for (u32 k = 0; k < len && i < n; k++, i++)
++            pic[i] = (u8)(v << 4 | (len & 1 ? v : (v + k) % 7));
++    }
++    r = pack(pic, n, runs);
++    CHECK(r < n);
++    memset(back, 0xEE, sizeof(back));
++    CHECK(pb_unpack(runs, r, back, n) == 0 && !memcmp(back, pic, n));
++    CHECK(back[n] == 0xEE);                 /* nothing past what was asked */
++    CHECK(pb_unpack(runs, r, back, n - 1) == -1 && back[n] == 0xEE);   /* the runs give more than asked */
++    CHECK(pb_unpack(runs, r, back, n + 1) == -1);                       /* or fewer */
++    CHECK(pb_unpack(runs, r - 1, back, n) == -1);                       /* cut */
++    {   static const u8 lone[] = {130};     /* a run with no byte to repeat */
++        static const u8 lit[] = {5, 1, 2};  /* six bytes said, two there */
++        CHECK(pb_unpack(lone, 1, back, 5) == -1 && pb_unpack(lit, 3, back, 6) == -1);
++    }
++    {   static const u8 one[] = {0, 9}, two[] = {255, 3};
++        CHECK(pb_unpack(one, 2, back, 1) == 0 && back[0] == 9);
++        CHECK(pb_unpack(two, 2, back, 130) == 0 && back[0] == 3 && back[129] == 3);
++    }
++    if (!failed)
++        puts("ok");
++    return failed;
++}
+diff --git a/tools/packpics.py b/tools/packpics.py
+new file mode 100644
+index 0000000..0ef0e20
+--- /dev/null
++++ b/tools/packpics.py
+@@ -0,0 +1,97 @@
++"""Packed pictures: a module's on-demand pictures in PackBits runs (src/modules/creatprf/packbits.h), for a smaller
++module file. Core reads and checks every byte of a module's on-demand data at start, so CREATPRF's 41 pictures (67 KB,
++mostly runs of one value) cost about 90 ms of the boot as they were; packed they are about a third.
++
++    python3 OMKit/tools/packpics.py SRC DST        # SRC/1_<id>.bin -> DST/1_<id>.bin, packed where it is smaller
++
++A picture file: u16 width, u16 height (little endian), then its pixel bytes. Packed: u16 width | 0x8000, u16 height,
++then the runs: a control byte c < 128 and c + 1 bytes as they are, or c >= 128 and one byte repeated c - 125 times.
++A file that would not be smaller, and any file that is not a picture (type 1), is copied as it is. Each packed file
++is unpacked again here and compared before it is written. The build runs this (src/modules/Makefile, PACKED_PICTURES)
++"""
++import shutil
++import struct
++import sys
++from pathlib import Path
++
++PACKED = 0x8000
++
++
++def pack(data: bytes) -> bytes:
++    out = bytearray()
++    i, n = 0, len(data)
++    while i < n:
++        j = i
++        while j < n and j - i < 130 and data[j] == data[i]:
++            j += 1
++        if j - i >= 3:
++            out += bytes([j - i + 125, data[i]])
++            i = j
++            continue
++        k, lit = i, bytearray()
++        while k < n and len(lit) < 128 and not (k + 2 < n and data[k] == data[k + 1] == data[k + 2]):
++            lit.append(data[k])
++            k += 1
++        out += bytes([len(lit) - 1]) + lit
++        i = k
++    return bytes(out)
++
++
++def unpack(runs: bytes, want: int) -> bytes:
++    out, i = bytearray(), 0
++    while i < len(runs):
++        c = runs[i]
++        i += 1
++        if c < 128:
++            out += runs[i:i + c + 1]
++            i += c + 1
++        else:
++            out += bytes([runs[i]]) * (c - 125)
++            i += 1
++    if len(out) != want:
++        raise ValueError("runs give %d bytes, not %d" % (len(out), want))
++    return bytes(out)
++
++
++def pack_file(data: bytes) -> bytes:
++    if len(data) < 4:
++        return data
++    w, h = struct.unpack_from("<HH", data)
++    body = data[4:]
++    if w & PACKED or len(body) != (w + 1) // 2 * h:
++        raise ValueError("not a picture: %u x %u and %u bytes" % (w, h, len(body)))
++    runs = pack(body)
++    if 4 + len(runs) >= len(data):
++        return data
++    if unpack(runs, len(body)) != body:
++        raise ValueError("the runs do not give the picture back")
++    return struct.pack("<HH", w | PACKED, h) + runs
++
++
++def main(argv: list[str]) -> int:
++    if len(argv) != 3:
++        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
++        return 2
++    src, dst = Path(argv[1]), Path(argv[2])
++    dst.mkdir(parents=True, exist_ok=True)
++    for old in dst.iterdir():
++        if old.is_file():
++            old.unlink()
++    before = after = 0
++    for f in sorted(src.iterdir()):
++        if not f.is_file():
++            continue
++        data = f.read_bytes()
++        out = pack_file(data) if f.name.startswith("1_") else data
++        if out is data:
++            shutil.copyfile(f, dst / f.name)
++        else:
++            (dst / f.name).write_bytes(out)
++        before += len(data)
++        after += len(out)
++    print("  pack  %s: %u -> %u bytes" % (dst.name, before, after))
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv))
+-- 
+2.43.0
+

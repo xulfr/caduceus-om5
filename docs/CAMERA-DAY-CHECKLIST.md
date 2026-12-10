@@ -10,7 +10,7 @@ with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_lev
 as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
 `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
 
-## 1. Boot (R4-13; core 0035-0039, CREATPRF 1.7, CADCOLOR 0.8)
+## 1. Boot (R4-13; core 0035-0040, CREATPRF 1.8, CADCOLOR 0.11)
 
 - Power on, wait 10 s, half-press, take one still. Do it three times.
 - Send `CORE.LOG`. The lines wanted:
@@ -19,8 +19,10 @@ as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
   - `CREATPRF: N pictures set in ... ms of work, ... ms after the first`
   - `optics: the layer set up at N ms for the first effects that need it` (only once a recipe with glow, halation or
     clarity is in force; never without one)
-- Look for: strip icons right after start (they now appear within a few seconds of ready, not before it).
-- Compare with round 10: ready 1.55 s after the camera; CREATPRF init 371 ms; CADCOLOR load 161 ms.
+- Look for: strip icons right after start (they now appear within a few seconds of ready, not before it), drawn as
+  before (CREATPRF 1.8 packs them; no `packed data damaged` warning in the log).
+- Compare with round 10: ready 1.55 s after the camera; CREATPRF load 124 ms (now a 27 KB file, was 72 KB) and init
+  371 ms; CADCOLOR load 161 ms and init 85 ms (now fewer file opens).
 
 ## 2. Effects on stills (R4-1)
 

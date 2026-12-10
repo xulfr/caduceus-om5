@@ -39,7 +39,8 @@
     "0036-feat-creatprf-The-profiles-pictures-set-after-ready-.patch",
     "0037-feat-optics-The-layer-set-up-8-s-after-start-not-at-.patch",
     "0038-feat-optics-The-layer-set-up-at-its-first-use-not-8-.patch",
-    "0039-fix-profiles-A-mode-s-new-name-written-into-a-second.patch"
+    "0039-fix-profiles-A-mode-s-new-name-written-into-a-second.patch",
+    "0040-feat-creatprf-Packed-pictures-a-third-of-the-bytes-t.patch"
   ],
   "build_id": "caduceus",
   "files": {
@@ -76,8 +77,8 @@
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "7fa5f24d75826cc358ddf1599d7208db19f50f0068b4841b01ed2db18ffa8870",
-      "size": 71716
+      "sha256": "8abc4a56a7c74ad24a99166e8fb2482e17e816eff672c6151af74cb748129f48",
+      "size": 27544
     }
   }
 }
