@@ -41,6 +41,8 @@ void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struc
 /* Look l as Monochrome Profile p's (0..2) ten stock settings */
 void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS]);
 const char *mono_label(int control);
+void mono_range(int control, int *lo, int *hi);   /* a value's limits (MC_FILTER: a value, not its place in the order) */
+int mono_filter_place(int value);                  /* the filter's place in the camera's order, 0..8 */
 /* The value as the camera names it ("Red", "Sepia", "+2"); buf of 8 for numbers */
 const char *mono_text(int control, int value, char buf[8]);
 /* One step of the dial on a row: the camera's own order for the filter */
@@ -69,6 +71,7 @@ struct mono_ui {
     int page, cursor, count, choice, letter, renaming, slot;
     int tool, focus, row[MT_COUNT], base, editing, source, dirty;
     int live;                               /* adjusting over Live View (R4-9, as colour's R4-7): chips, Left / Right the control */
+    int rail;                               /* R5-13: on the rail of tools (Left from the first control): Up / Down the tool */
     int mixb, share;                        /* Mix with: a list index, -1 none; B's share 0..100 in tens */
     int op, op_index;                       /* MA_SAVE: what and on which list index */
     struct mono_look draft;

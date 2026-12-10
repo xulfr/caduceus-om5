@@ -90,11 +90,12 @@ enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CT
 struct st_hit {
     int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
     int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */
-    int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1) */
+    int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1);
+                               r < 0: upright, y from x+w+r (lo) up to x-r (hi) */
     int choice;
 };
 int studio_hit(int x,int y,struct st_hit *out);
-int studio_hit_value(const struct st_hit *h,int x);    /* HIT_BAR: the value at x */
+int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */
 /* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press
  * (a finger down: a slider under it is held) then drags to x, y; a swipe in from the left edge. 1: taken */
 enum st_touch { ST_TAP, ST_PRESS, ST_DRAG, ST_EDGE_SWIPE };

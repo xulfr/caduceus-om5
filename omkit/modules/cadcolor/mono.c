@@ -73,6 +73,21 @@ const char *mono_text(int control, int value, char buf[8])
     return buf;
 }
 
+void mono_range(int control, int *lo, int *hi)
+{
+    int c = control >= 0 && control < MC_COUNT;
+    *lo = c ? mono_lo[control] : 0;
+    *hi = c ? mono_hi[control] : 0;
+}
+
+int mono_filter_place(int value)
+{
+    int at = 0;
+    while (at < 9 && mono_filter_order[at] != value)
+        at++;
+    return at % 9;
+}
+
 int mono_step(int control, int value, int delta)
 {
     if (control == MC_FILTER) {
@@ -285,7 +300,7 @@ void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
     ui->mixb=-1;ui->share=50;
     ui->editing=-1;
     ui->tool=MT_BASE;
-    ui->focus=0;
+    ui->focus=0;ui->rail=0;
     for(int t=0;t<MT_COUNT;t++)ui->row[t]=0;
     ui->page = MP_EDITOR;
     /* the first "Mono NN" no recipe uses (three digits past 99) */
@@ -355,7 +370,10 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         return MA_PASS;
     if (key == OMK_KEY_OK_UP && ok_tap && ui->page == MP_EDITOR && ui->focus) {
         ok_tap = 0;
-        ui->focus = 0;
+        if (ui->rail)                       /* on the rail: back into the tool's controls (R5-13) */
+            ui->rail = 0;
+        else
+            ui->focus = 0;
         return MA_DRAW;
     }
     if (key != OMK_KEY_OK_UP)
@@ -396,6 +414,15 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         /* Round 14 (owner: the D-pad moves, the dials change): in a tool the controls lie in a row along the bottom -
            Left/Right the control (stopping at the ends), the dials its value, MENU back; Left never leaves a tool. On
            the tool list (a column) Up/Down the tool; Left and MENU leave as before */
+        /* R5-13 (idea 11, as colour): Left from the first control onto the rail of tools; there Up/Down the tool,
+           Right, OK or a dial back into its controls (a dial changes the one adjusted), MENU the tools list */
+        if(ui->focus && ui->rail && key!=OMK_KEY_MENU){
+            if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){ui->tool=(tool+MT_COUNT+(key==OMK_KEY_UP?-1:1))%MT_COUNT;return MA_DRAW;}
+            if(key==OMK_KEY_RIGHT){ui->rail=0;return MA_DRAW;}
+            if(!mono_dial(key))return MA_DRAW;
+            ui->rail=0;
+        }
+        if(ui->focus && key==OMK_KEY_LEFT && *row==0 && ui->live){ui->rail=1;return MA_DRAW;}
         if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
             if(key==OMK_KEY_LEFT){if(*row>0)(*row)--;}
             else if(*row<count-1)(*row)++;
@@ -403,7 +430,7 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         }
         if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN))return MA_DRAW;
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
-            if(ui->focus)ui->focus=0;
+            if(ui->focus){ui->focus=0;ui->rail=0;}
             else if(ui->dirty)return MA_LEAVE_DRAFT;
             else ui->page=MP_LIBRARY;
         }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){

@@ -76,9 +76,10 @@ the picture is not the change (WB before OK/INFO, effects, Color Creator cells) 
 - Gradient sliders: each bar shows what moving it does (a colour's hue / saturation / lightness, Kelvin, fine tune,
   tints, balance, the tone bands' greys, the mix channels); a round knob, a dim tick where it started. Readable in sun?
 - Views (INFO the next, kept per tool, shown by the switch under the title): Colour one colour / all colours / wheel;
-  Split sliders / wheel; WB sliders / grid; Tone curve / sliders; Mix sliders / chart. Base: cards and the amount.
-  Detail scrolls its sliders about the one adjusted (arrows where there are more).
-- Any lag drawing (the heaviest frame is about 335 records, all colours)?
+  Split sliders / wheel; WB sliders / grid; Tone curve / sliders. Base: cards and the amount; Mix one view. Detail
+  scrolls its sliders about the one adjusted (arrows where there are more). Monochrome's tools the same way (rail,
+  title, sliders, filter and toning as chips). Compare with research/r5-11-mockups/idea-11-all.jpg.
+- Any lag drawing (the heaviest frame is about 345 records, all colours)?
 
 ## 6. Still open
 - R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right

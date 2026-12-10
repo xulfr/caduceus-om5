@@ -308,9 +308,10 @@ void ws_reset_points(struct ws_draft *d)
 const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Split tone", "White balance", "Tone curve",
                                              "Channel mix", "Detail"};
 /* R5-13 (idea 11, owner 2026-12-11): each tool's views, INFO the next; the first is the tool's sliders (Tone: its
- * curve). Detail's 1:1 crop is not possible over Live View (the picture is the camera's, not ours to scale) */
+ * curve). Channel mix has one view (the mock-up's); Detail's 1:1 crop is not possible over Live View (the picture is the
+ * camera's, not ours to scale) */
 const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {{"", "", ""}, {"One colour", "All colours", "Wheel"},
-    {"Sliders", "Wheel", ""}, {"Sliders", "Grid", ""}, {"Curve", "Sliders", ""}, {"Sliders", "Chart", ""}, {"", "", ""}};
+    {"Sliders", "Wheel", ""}, {"Sliders", "Grid", ""}, {"Curve", "Sliders", ""}, {"", "", ""}, {"", "", ""}};
 int ws_views(int t)
 {
     int n = 0;

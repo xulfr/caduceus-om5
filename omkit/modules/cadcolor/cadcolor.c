@@ -2669,7 +2669,7 @@ int studio_touch(int kind,int x,int y)
     }
     {   /* the value under the finger, as the dial would set it (only where the dial would: Kelvin in Kelvin mode, a
            blend before its amount) */
-        int n=ws_controls(t,style.ws_sector,c),k=h.idx,val=studio_hit_value(&h,x);
+        int n=ws_controls(t,style.ws_sector,c),k=h.idx,val=studio_hit_value(&h,x,y);
         struct recipe v;
         if(k<0||k>=n)goto done;
         ws_value(&wsd,&v);
