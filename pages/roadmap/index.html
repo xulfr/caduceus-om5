@@ -425,7 +425,7 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <tr>
 <td>R5-3</td>
 <td>Looks open with WB "Camera's": they should come with their own</td>
-<td>host: a built-in look's recipe is Daylight (LOOKS.BIN has only the shift; the films are daylight stock). A per-look mode would need a LOOKS.BIN field (bytes 39, 40 unused) and its writers</td>
+<td>host done: a built-in look's recipe is Daylight, or its own WB mode and Kelvin from LOOKS.BIN bytes 39-40 (<code>wb_mode</code>, <code>kelvin</code> in films.json; mklooks.py and LookLab write and read them, LookLab's editor has a Studio WB mode select). The shipped films are unchanged: which film gets which mode (CineStill 800T as Kelvin 3200?) is the owner's call</td>
 </tr>
 <tr>
 <td>R5-4</td>

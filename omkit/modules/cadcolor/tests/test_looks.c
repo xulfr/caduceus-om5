@@ -80,7 +80,14 @@ int main(void)
     CHECK(with(112 + 36, 2) == -1 && with(112 + 37, 8) == -1);                  /* WB */
     CHECK(with(112 + 41, 3) == -1 && with(112 + 42, (u8)-3) == -1 && with(112 + 43, 6) == -1);
     CHECK(with(112 + 44, 8) == -1 && with(112 + 46, (u8)-8) == -1 && with(112 + 46, 7) == 4);
-    CHECK(with(112 + 39, 99) == 4 && with(112 + 63, 99) == 4);                  /* bytes not read */
+    CHECK(with(112 + 39, 99) == 4 && with(112 + 63, 99) == 4);                  /* bytes not range-checked */
+    {   /* R5-3: bytes 39 and 40 as each look's WB mode + 1 and Kelvin step */
+        signed char wb[LOOK_MAX][2];
+        CHECK(with(112 + 39, 6) == 4);
+        f[112 + 40] = (u8)-15;
+        looks_wb(f, 4, wb);
+        CHECK(wb[0][0] == 0 && wb[0][1] == 0 && wb[1][0] == 6 && wb[1][1] == -15);
+    }
     /* names */
     CHECK(with(112 + 64, 0) == -1 && with(112 + 64, '@') == -1 && with(112 + 65, 7) == -1 && with(112 + 65, 200) == -1);
     CHECK(with(112 + 64 + 11, 'x') == -1);                                       /* a character after the end */

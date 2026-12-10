@@ -1631,6 +1631,17 @@ int main(void){
             shelf_over(visit,0,0);}
         (void)d;mono_cc=0;
     }
+    {   /* R5-3: a look's own WB from LOOKS.BIN bytes 39-40 (mode + 1, Kelvin step), else Daylight; a bad one Daylight */
+        struct recipe r;
+        signed char keep[2]={look_wb[1][0],look_wb[1][1]};
+        resolve(1,&r);CHECK(r.x[RX_WB]==RXW_DAYLIGHT);
+        look_wb[1][0]=1+RXW_KELVIN;look_wb[1][1]=-15;resolve(1,&r);
+        CHECK(r.x[RX_WB]==RXW_KELVIN && r.x[RX_KELVIN]==-15 && rx_kelvin(-15)==3200);
+        look_wb[1][0]=1+RXW_CAMERA;resolve(1,&r);CHECK(r.x[RX_WB]==RXW_CAMERA);
+        look_wb[1][0]=1+RXW_KELVIN;look_wb[1][1]=40;resolve(1,&r);CHECK(r.x[RX_WB]==RXW_DAYLIGHT);
+        look_wb[1][0]=9;resolve(1,&r);CHECK(r.x[RX_WB]==RXW_DAYLIGHT);
+        look_wb[1][0]=keep[0];look_wb[1][1]=keep[1];
+    }
     studio_off_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */

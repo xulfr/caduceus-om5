@@ -43,6 +43,27 @@ class LooksTests(unittest.TestCase):
             self.assertEqual(looks_bin(films).hex(), js(films=films)['result'])
         self.assertEqual(looks_bin([{'name': 'Default'}]).hex(), js(films=[{'name': 'Default'}])['result'])
 
+    def test_wb_mode(self):
+        # R5-3: Studio's WB mode for a look in bytes 39 (mode + 1) and 40 (Kelvin step); both writers, and read back
+        films = [{'name': 'Tungsten', 'wb_mode': 'kelvin', 'kelvin': 3200}, {'name': 'Shade', 'wb_mode': 'shade'},
+                 {'name': 'Camera', 'wb_mode': 'camera'}, {'name': 'Plain'}]
+        data = looks_bin(films)
+        self.assertEqual(data.hex(), js(films=films)['result'])
+        self.assertEqual((data[32 + 39], struct.unpack_from('b', data, 32 + 40)[0]), (6, -15))
+        self.assertEqual((data[112 + 39], data[112 + 40], data[192 + 39], data[272 + 39]), (4, 0, 1, 0))
+        back = js(read=data.hex())['result']
+        self.assertEqual([(f.get('wb_mode'), f.get('kelvin')) for f in back],
+                         [('kelvin', 3200), ('shade', None), ('camera', None), (None, None)])
+        self.assertEqual(js(films=back)['result'], data.hex())
+        for bad in ({'wb_mode': 'tungsten'}, {'wb_mode': 'kelvin', 'kelvin': 3250}, {'wb_mode': 'kelvin'}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    looks_bin([dict(name='Test', **bad)])
+                self.assertIn('error', js(films=[dict(name='Test', **bad)]))
+        with self.assertRaises(ValueError):
+            looks_bin([{'name': 'Test', 'kelvin': 3200}])
+        self.assertIn('error', js(films=[{'name': 'Test', 'kelvin': 3200}]))
+
     def test_writers_reject_invalid_input(self):
         for bad in ({'name': ''}, {'name': ' thirteen chars'}, {'name': ' Film'}, {'name': 'é'}, {'name': '@A034@'},
                     {'sat': [6] * 12}, {'hue': [0] * 13}, {'light': [0.5] * 12},

@@ -780,6 +780,7 @@ static void look_done(void *arg)
     publish(target(mode_now()));
 }
 
+static signed char look_wb[LOOK_MAX][2];   /* R5-3: each look's WB mode + 1 (0 none) and Kelvin step (looks_wb) */
 /* The shelf's panel for the open visit: drawn by core after this key */
 static void resolve(int i,struct recipe *r);
 static void ws_texts(void);
@@ -1742,8 +1743,15 @@ static void resolve(int i,struct recipe *r)
 {
     r->look=looks[i];
     for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: no effects */
-    if(i<imported)r->x[RX_WB]=RXW_DAYLIGHT; /* owner, round 12: a look comes with its own WB, not the camera's. LOOKS.BIN
-                                               has only the shift; the films are daylight stock, so Daylight under it */
+    if(i<imported){                         /* owner, round 12: a look comes with its own WB, not the camera's: LOOKS.BIN's
+                                               (R5-3, bytes 39 and 40), else Daylight (the films are daylight stock) */
+        int m=look_wb[i][0]-1,k=look_wb[i][1];
+        r->x[RX_WB]=RXW_DAYLIGHT;
+        if(m>=0 && m<RXW_COUNT && (m!=RXW_KELVIN || (k>=RX_KELVIN_LO && k<=RX_KELVIN_HI))){
+            r->x[RX_WB]=(signed char)m;
+            if(m==RXW_KELVIN)r->x[RX_KELVIN]=(signed char)k;
+        }
+    }
     if(i>=imported)r->curve=copy_curve[i-imported];else for(u32 j=0;j<sizeof(r->curve);j++)((u8 *)&r->curve)[j]=0;
     if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
     else{
@@ -3084,6 +3092,7 @@ static void load_looks(void)
         api->file_close(f);
         nlooks = looks_parse(buf, len, looks);
         if (nlooks > 0) {
+            looks_wb(buf, nlooks, look_wb);
             studio_on = 1;                  /* LOOKS.BIN alone is the same bank (2026-12-10: no compact shelf any more) */
             which = candidate;
             bank_id = looks_crc32(buf, len);
