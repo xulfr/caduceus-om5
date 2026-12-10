@@ -52,6 +52,202 @@
    "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
   },
   {
+   "address": "0x602d0279",
+   "kind": "function",
+   "name": "e148_custom_dial_recall",
+   "added": "2026-12-07",
+   "note": "Dial to C slot: if slot!=0 and setting 41==0 saves the base state (FUN_602db235(0)), then e148_custom_recall_entry; setting 41 = active C slot 1..4 (FUN_602d2e97 class 1), 0 none."
+  },
+  {
+   "address": "0x602d0345",
+   "kind": "function",
+   "name": "e148_custom_menu_recall",
+   "added": "2026-12-07",
+   "note": "Menu recall: reads 41, recalls the slot, then writes 41 back to its old value (wb_commit 0x29); notice 0x238 for slots 1..4. A module polling 41 does not see it."
+  },
+  {
+   "address": "0x602d34ee",
+   "kind": "function",
+   "name": "e148_custom_recall",
+   "added": "2026-12-07",
+   "note": "e148_setting_store_restore(slot), wc_set(0x29=setting 41, slot), snapshot 0x620e8550 vs live diff (FUN_602f5593) then FUN_602d26c1 notifies changed IDs. Hook point for Caduceus C1-C4 recall."
+  },
+  {
+   "address": "0x602db10e",
+   "kind": "function",
+   "name": "e148_custom_recall_entry",
+   "added": "2026-12-07",
+   "note": "Recall of custom slot param_1 (0=none). Sets slot via FUN_602f504f, then e148_custom_recall. Callers: creset_hook, FUN_602d0279, FUN_602d0345 (static; slot numbering unconfirmed on camera)."
+  },
+  {
+   "address": "0x602db6a8",
+   "kind": "function",
+   "name": "e148_custom_reset_apply",
+   "added": "2026-12-07",
+   "note": "Reset path shared by FUN_602db7c1/FUN_602db7ed; same diff/notify tail as e148_custom_recall."
+  },
+  {
+   "address": "0x602f543d",
+   "kind": "function",
+   "name": "e148_snap_clear",
+   "added": "2026-12-07",
+   "note": "Clears snapshot buffers 0x620eb264 (2265 u32 = one variant) and 3000/4000/4500/15000 ranges."
+  },
+  {
+   "address": "0x602f5524",
+   "kind": "function",
+   "name": "e148_snap_take",
+   "added": "2026-12-07",
+   "note": "Copies 0x620eb264.. to 0x620e8550.. (2265 u32 + side ranges): before-image for the diff."
+  },
+  {
+   "address": "0x602f5593",
+   "kind": "function",
+   "name": "e148_snap_diff_commit",
+   "added": "2026-12-07",
+   "note": "Lists IDs whose live value differs from 0x620e8550 snapshot, writes snapshot values back; returns count for FUN_602d26c1."
+  },
+  {
+   "address": "0x6030ece6",
+   "kind": "function",
+   "name": "disp_c3d_plane_setup",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f09a",
+   "kind": "function",
+   "name": "disp_c3d_start_req",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f344",
+   "kind": "function",
+   "name": "disp_c3d_frame_req",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f536",
+   "kind": "function",
+   "name": "disp_c3d_frame_data",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x6030f77f",
+   "kind": "function",
+   "name": "disp_c3d_end_req",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60389902",
+   "kind": "plate",
+   "text": "Job creator tail: key 12 -> P flags |= 0x80000 (not type 0x4x) and 0x800000; then planner selector 0x6038a4f0 and setup gate 0x6038a584.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x6038e4d9",
+   "kind": "plate",
+   "text": "Setup gate ART part: effect resources by P flags; flags 0x2000|0x80000 -> map from 0x603a3ea6 kept at h+0x379c (14236), read by the shading output callback 0x60391d48.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x60391649",
+   "kind": "function",
+   "name": "e148_shading_pass_setup",
+   "added": "2026-12-07",
+   "note": "Reads level s8 at h+0x15d4 (-5..5), map h+0x379c descriptor to B+0x214 (class 0) or B+0x94 (class 3), gains B+0x72e/0x732"
+  },
+  {
+   "address": "0x60391a67",
+   "kind": "function",
+   "name": "e148_effect_output_select",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
+   "address": "0x60391d48",
+   "kind": "function",
+   "name": "e148_shading_out_callback",
+   "added": "2026-12-07",
+   "note": "Shading output pass callback: B+12=0xF005, then 0x60391649"
+  },
+  {
+   "address": "0x603a4344",
+   "kind": "function",
+   "name": "e148_band_mask_get",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
+   "address": "0x603a4eaa",
+   "kind": "function",
+   "name": "e148_band_mask_resource",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
+   "address": "0x603a6286",
+   "kind": "function",
+   "name": "e148_band_mask_load",
+   "added": "2026-12-07",
+   "note": "research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md"
+  },
+  {
+   "address": "0x603d80e8",
+   "kind": "function",
+   "name": "blend_image_build",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x603d80e8",
+   "kind": "plate",
+   "text": "Blend block 0x0e00 image at (ctx+8)+0x1cc4 by case (selector 0x603ecda1). Soft Focus cases 11/12: gains are immediates 600 (0x258) and 424 (0x1a8) of 1024 at +92/+96 and +136/+140 (case 11: A 600, B 424; case 12 swapped). No weight getter exists.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x6041eaae",
+   "kind": "plate",
+   "text": "S -> D processing parameters: raw mode 11 copies 12 saturations S+0x7044.. -> D+0x15a2..; raw mode 12 copies level/grain/shading S+0x705e..0x7060 -> D+0x15ae..0x15b0. Colour profile shading dropped here.",
+   "added": "2026-12-07",
+   "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x60ccd4b4",
+   "kind": "function",
+   "name": "c3d_dbg_cmd_parse",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60ccdab1",
+   "kind": "function",
+   "name": "c3d_dbg_shell",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60ccea04",
+   "kind": "function",
+   "name": "c3d_main_task",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cceee0",
+   "kind": "function",
+   "name": "c3d_surface_create",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
    "address": "0x60ccf0f8",
    "kind": "label",
    "name": "c3d_egl_swap_buffers",
@@ -71,6 +267,34 @@
    "text": "Color Creator renderer entry (C3D_MAIN, CPU 1): mov a0,a2; mov 0x60f580a8,a1; OMKit and Caduceus gpu.s hook here",
    "added": "2026-11-29",
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60ccfaa7",
+   "kind": "function",
+   "name": "c3d_render_kind7",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cd0314",
+   "kind": "function",
+   "name": "c3d_bridge_task",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cd08a2",
+   "kind": "function",
+   "name": "c3d_main_send",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60cd0908",
+   "kind": "function",
+   "name": "c3d_bridge_start_msg",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
   },
   {
    "address": "0x60e49e1f",
@@ -94,11 +318,32 @@
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
   },
   {
+   "address": "0x60e49e4a",
+   "kind": "plate",
+   "text": "Common Picture Mode panel publication after item dispatch: 0x115 row descriptors, 0x101 and 0xfe list data, 0x116 background.",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
    "address": "0x60e4ac9b",
    "kind": "label",
    "name": "pm_item_5374_handler",
    "added": "2026-11-29",
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x60ecf516",
+   "kind": "plate",
+   "text": "Observed SCP Picture Mode item-111 route. Records origin through 0x60f14fee before 0x418 constructs its screen.",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
+  },
+  {
+   "address": "0x60ed5d08",
+   "kind": "plate",
+   "text": "Picture Mode setup reads remembered row, constructs direct screen, stores object at 0x61e588f4. Shared entry origin still needs tracing.",
+   "added": "2026-12-06",
+   "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
   },
   {
    "address": "0x611b79a8",

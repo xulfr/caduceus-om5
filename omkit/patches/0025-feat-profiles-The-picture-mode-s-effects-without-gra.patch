@@ -1,0 +1,197 @@
+From ab8ccb4220cbf5d76b046bcc810cbcf605b7fb7c Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 08:31:38 +0000
+Subject: [PATCH] feat(profiles): The picture mode's effects without grain
+ tiles
+
+The grain service's hooks used to go in only with containers in
+OMKIT\GRAIN, and the list alone (glow, halation, clarity or shading with no
+grain blended) still built a texture from the slot's tile. Now grain_list
+installs the hooks without tiles too (no slot; the look's grain item gets
+none), the driver takes a list-alone job without a texture (a row without a
+record: the gates give its passes no case, H3 releases nothing; aged rows are
+taken back by the handle alone), and prof_effects answers -2 only when no
+module took the grain service. Grain itself still needs a tile.
+---
+ src/core/grain.c                     | 22 ++++++++++++++--------
+ src/core/include/omk_core.h          |  1 +
+ src/core/prof.c                      |  2 +-
+ src/platform/om5m2/fw1100/graindrv.c | 23 ++++++++++++++++++-----
+ tests/host/host_drv.c                |  5 +++++
+ 5 files changed, 39 insertions(+), 14 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index b37bd38..b25519d 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -332,7 +332,8 @@ static void gl_publish(void)
+     u32 gain = gl.want >= 0 && gl.level ? grn[gl.want].gain[gl.level] : 0;
+     /* the optics layer on a still without grain: the mask route's list without the blend (its step is in that list) -
+      * a tile is still needed (the list's texture is built, not blended) */
+-    u32 opt = !gain && gl.want >= 0 && (optics_route() || (gl.prof && gl.shade));
++    /* the list alone (no grain blended) needs no tile since API 38: the driver builds no texture for it */
++    u32 opt = !gain && (optics_route() || (gl.prof && gl.shade));
+     /* a profile's stills only on the mask route (the driver refuses the others): the large layout only then */
+     u32 pok = gl.prof && mk.given && mk.route != DRV_GRAIN_GF, large = (gl.look || pok) && (gain || opt);
+ 
+@@ -386,7 +387,7 @@ static void gl_choose(void)
+     u32 gen, level = gl.llevel, prof = !gl.look && !gl.pdead && prof_fx_now(&f);
+ 
+     if (prof) {
+-        tile = f.tile >= 0 && (u32)f.tile < ngrn ? f.tile : 0;
++        tile = f.tile >= 0 && (u32)f.tile < ngrn ? f.tile : ngrn ? 0 : -1;
+         level = f.grain;
+         if (f.tile >= 0 && (u32)f.tile >= ngrn && !gl.prof)
+             log_printf(OMK_LOG_WARN, "grain: the profile's tile %d is not there: the first taken", f.tile + 1);
+@@ -419,6 +420,11 @@ u32 grain_tiles(void)
+     return gl.on ? ngrn : 0;
+ }
+ 
++int grain_on(void)
++{
++    return gl.on;
++}
++
+ /* ---- The tone mask: the level, its route and curve, the bisection over power-ons ---- */
+ 
+ static int lv_parse(const char *s, u32 n, u32 *lv)
+@@ -727,12 +733,12 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+         if (m->state != MOD_LOADING)
+             return 0;
+         grn_scan();
+-        if (!ngrn) {
+-            log_printf(OMK_LOG_INFO, "grain: no grain containers in OMKIT\\%s", TILE_DIR);
+-            return 0;
+-        }
++        if (!ngrn)                          /* API 38: the hooks all the same - glow, halation, clarity and shading of
++                                               a picture mode take the list alone, which needs no tile */
++            log_printf(OMK_LOG_INFO, "grain: no grain containers in OMKIT\\%s: no grain, the other effects only",
++                       TILE_DIR);
+         mem_arena(&total, &used, &largest);
+-        if (largest < gl.cap + ARENA_KEEP || !(gl.slot = mem_alloc(gl.cap))) {
++        if (ngrn && (largest < gl.cap + ARENA_KEEP || !(gl.slot = mem_alloc(gl.cap)))) {
+             log_printf(OMK_LOG_ERROR, "grain: no room for the tile slot (%u bytes; arena largest free %u, %u kept)", gl.cap,
+                        largest, ARENA_KEEP);
+             ngrn = 0;
+@@ -751,7 +757,7 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+             ngrn = 0;
+             return 0;
+         }
+-        rc = drv_look_grain_tiles(grn_names, ngrn);
++        rc = ngrn ? drv_look_grain_tiles(grn_names, ngrn) : 0;
+         if (rc)
+             log_printf(OMK_LOG_WARN, "grain: the grain item has no tiles, code %d", rc);
+         gl.on = 1;
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index d5ecc5f..fe3577f 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -72,6 +72,7 @@ struct omk_mod;
+ u32 grain_list(struct omk_mod *m, char (*files)[13], u32 max);   /* API 17: the grain containers; the first call takes the service */
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
++int grain_on(void);                         /* API 38: the grain service's hooks are in (with or without tiles) */
+ u32 grain_tiles(void);                      /* API 38: the tiles of the grain service; 0 - no service (prof.c) */
+ 
+ /* optics.c: the optics layer - [optics] probe, its store for the cached read (level 2); before the modules */
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 52f8aa8..d37ea08 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -291,7 +291,7 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+                    k ? "colour profile" : "Color Creator", (u32)k, d->optics[OMK_OPTICS_BLOOM],
+                    d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma, (int)d->clarity,
+                    (int)d->shading);
+-    return grain_tiles() ? 0 : -2;
++    return grain_on() ? 0 : -2;            /* the route's hooks are in; grain itself needs a tile too */
+ }
+ 
+ int prof_fx_now(omk_prof_fx *out)
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 264dfed..55b0fff 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -198,7 +198,9 @@
+ 
+ /* What became of a shot (ring), per-CPU counters, the gates of S and A, H2 errors */
+ enum { T_BUILT = 1, T_SHARED, T_P8, T_P22, T_BUSY, T_GUARD, T_ALLOC, T_FULL, T_BUILDER, T_FILL, T_NOFILL, T_P21,
+-       T_NOTREADY, T_SUBJECT };
++       T_NOTREADY, T_SUBJECT, T_BARE };
++#define TEX_BARE 1u                         /* tex_take: taken without a texture (the list alone, no grain); never a
++                                               record's address */
+ enum { TC_JOBS, TC_TYPE, TC_CPU, TC_BUILT, TC_SHARED, TC_FAILED, TC_SKIPPED, TC_FILLS, TC_FILLERR, TC_FREED, TC_GAVE,
+        TC_WROTE, TC_DETAIL, TCN };
+ enum { TG_KIND, TG_TYPE, TG_EFFECT, TG_CLASS, TG_DESC, TG_LIVE, TG_GUARD, TG_ROUTE, TG_OK };
+@@ -497,7 +499,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+     volatile tex_entry_t *en;
+     volatile tex_fill_t *f = 0;
+     u32 slot, e = 0, seq, st, what, rec, t0, builds, i, mode, gain = 0, fill = 0, route = 0, chroma = 0, tag = 0;
+-    u32 stale = 0, age, oldest;
++    u32 stale = 0, age, oldest, bare = 0;
+     s32 shade = 0;
+     u16 par[3];
+ 
+@@ -528,7 +530,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+              * record stays referenced; a job of the same generation and parameters shares it as before */
+             for (i = 0, oldest = 0; i < TEX_LIVE; i++) {
+                 age = drv_ticks_since(t->live[i].t0);
+-                if (t->live[i].rec && age >= TEX_AGE_US && age >= oldest) {
++                if (t->live[i].h && age >= TEX_AGE_US && age >= oldest) {
+                     oldest = age;
+                     slot = i;
+                 }
+@@ -555,7 +557,9 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+                                                camera, card129: a picture without grain) */
+         if (*(const u32 *)(h + H_KEY) != t->key && (!t->prof || route == DRV_GRAIN_GF))
+             what = T_SUBJECT;               /* API 38: changed since tex_job; the second subject never on the grain film */
+-        else if (!t->ready || e >= DRV_GRAIN_GENS || (!gain && route != DRV_GRAIN_LIST))
++        else if (!gain && route == DRV_GRAIN_LIST)
++            bare = 1;                       /* the list alone: no texture, so no tile needed */
++        else if (!t->ready || e >= DRV_GRAIN_GENS || !gain)
+             what = T_NOTREADY;
+         else
+             fill = 1;
+@@ -595,6 +599,15 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         r->seq = seq + 1;
+         return 0;
+     }
++    if (bare) {                             /* the row without a record: the gates leave its passes alone (no case), H3
++                                               releases nothing; wl_after completes the ring entry */
++        t->live[slot].ring = seq;
++        t->cnt[0][TC_BUILT]++;
++        r->what = T_BARE;
++        *slot_out = slot;
++        *seq_out = seq;
++        return TEX_BARE;
++    }
+     en = &t->e[e];
+     par[0] = type;                          /* the stock parameters (0x6038e67c..0x6038e6a6), our marker at +4 */
+     par[1] = h[H_P21] | h[H_P20] << 8;
+@@ -1028,7 +1041,7 @@ static const char *tex_what(u32 w)
+     static const char *const name[] = {"?", "built", "shared", "P+8 not 0 or 2", "P+22 set", "texture already there",
+                                        "handle in the guarded range", "allocator mode", "4 textures alive",
+                                        "builder failed", "fill error", "no fill", "P+21 is 2", "tile not ready (loading)",
+-                                       "the profile's effects no longer in force"};
++                                       "the profile's effects no longer in force", "the list alone, no texture"};
+ 
+     return w < sizeof(name) / sizeof(name[0]) ? name[w] : "?";
+ }
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index c1bca62..fdc00bf 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1362,6 +1362,11 @@ u32 grain_tiles(void)
+     return host_grain_tiles;
+ }
+ 
++int grain_on(void)                          /* the service with tiles here; grain.c also takes it without */
++{
++    return host_grain_tiles != 0;
++}
++
+ /* API 36: a stock list as OM-5 Mark II 1.1 begins it; host_pm_refused is a mode the firmware's rules refuse now */
+ static const u8 host_stock[] = {7, 0, 1, 2, 5, 3, 6, 20, 28, 21, 29, 30, 9};
+ u32 host_pm_refused = 0xffffffffu;
+-- 
+2.43.0
+

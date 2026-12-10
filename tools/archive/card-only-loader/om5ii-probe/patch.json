@@ -28,10 +28,10 @@
       "name": "base",
       "sources": [
         "loader_probe.s",
-        "../om5ii/base.s",
+        "../../../../firmware/om5ii/base.s",
         "base_id.s"
       ],
-      "linker": "../om5ii/base.ld",
+      "linker": "../../../../firmware/om5ii/base.ld",
       "component": "0x100",
       "sections": {
         "bg_site": "0x601b1362",

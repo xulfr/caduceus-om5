@@ -1,0 +1,484 @@
+From 5cabcd5ddd975a025c74de55d4d159eb983136d7 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:08:01 +0000
+Subject: [PATCH] fix(ui): Full-screen drawings as the camera's C3D kind 7
+
+API 30 drew a 720 x 480 drawing by copying kind 7's geometry rows over the
+Color Creator kind's. On the camera (OM-5 Mark II 1.1) that stretched the
+Color Creator's 256 x 256 C3D surface over the screen: the display plane read
+past its buffer and showed unrelated memory.
+
+The rows are only the display plane's; the C3D bridge takes the surface size,
+the renderer and the end from the request's kind, which the display module
+derives from its layout mode through five mode-to-kind tables. While a full
+drawing is published, mode 1's entry of each table now points at its own
+kind-7 case, so the strip's drawing is a kind-7 drawing throughout (plane,
+720 x 480 surface, renderer, end), and the renderer's kind-7 case gets a
+second hook that draws the module's records. The entries go back only after
+that drawing has ended. The geometry-row swap is gone. ui_draw refuses a
+full drawing (-4) when the tables or the hook differ.
+
+The screen's widgets are hidden again if the screen shows them during the
+drawing, and the log says what was found. Log lines at the substituted start
+(kind, C3D id, EGL surface, plane row) and at its end.
+---
+ docs/sdk.md                          |   2 +-
+ src/platform/om5m2/fw1100/drv.c      |  31 ++++-
+ src/platform/om5m2/fw1100/editor.c   | 197 ++++++++++++++++++++-------
+ src/platform/om5m2/fw1100/fw.ld      |   1 +
+ src/platform/om5m2/fw1100/pictprof.c |  14 ++
+ src/platform/om5m2/fw1100/thunks.s   |  19 ++-
+ 6 files changed, 206 insertions(+), 58 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 4bf7b09..a9ac293 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -221,7 +221,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `u32 visit_now(omk_mod *m)` | 27 | the module's open visit's generation, or 0 |
+ | `int ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size)` | 28 | the module's drawing during its open visit `gen`, shown in the picture mode strip's place on the 256 x 256 surface of the Color Creator: a CANI drawing as for `look_art` (version 1, kind 1, 256 x 256; records of fills and strokes in quarter pixels from the bottom left, y up; [formats/isp.md](formats/isp.md) section 5a) with at most `OMK_DRAW_RECORDS` 320 records and `OMK_DRAW_BYTES` 64 KiB of them. Core checks it whole and copies it into one of two buffers; the GUI shows it from the next redraw of the strip (in a key handler: right after it) until the visit ends, then the strip shows itself again. No module drawing without the profiles service's editor items (`CREATPRF` or another owner). 0; -1 bad arguments or the drawing refused (the log says why; the last one stays); -2 not the module's open visit; -3 the renderer is still reading the frame before the last: draw again at the next key; -4 not on this firmware or no memory. Emulator only so far |
+ | `int prof_sharp(omk_mod *m, u32 prof, s32 value)` | 29 | a colour profile's stills sharpness below the camera's range: `value` `OMK_SHARP_MIN` (-5) .. -3, or 0 to clear. It applies while the profile's stored Sharpness is -2, the stand-in (a module writes it with `prof_write` in the same press); a Sharpness changed on the camera's own screens takes over again. OM-5 Mark II 1.1: the shot's sharpness goes S+28694 -> D+5522 (`0x6041eaae`) -> B+1795 -> the detail gain (`0x603e39a6`: index sharpness + 5 clamped to 0..10; -5 gain 0, off). Live view keeps the stand-in. Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Not camera-tested |
+-| `int ui_draw(...)`, full screen | 30 | `ui_draw` also takes a 720 x 480 drawing (points 0..2880 x 0..1920): during the visit the strip's surface covers the screen (OM-5 Mark II 1.1: the C3D geometry rows of the Color Creator kind, `0x60f584d4 + 240` and the HDMI table `0x60f58d44 + 144`, swapped with kind 7's, read at the drawing's next start; the renderer on CPU 1 drops its cache lines of them every frame) and the screen's widget tree is hidden (`set_visible` `0x60f04d10`), shown again at the first panel update without a full drawing. EVF and HDMI surfaces may be 640 x 480: the drawing is centred. Limits for both sizes raised to 512 records, 96 KiB. Not camera-tested |
++| `int ui_draw(...)`, full screen | 30 | `ui_draw` also takes a 720 x 480 drawing (points 0..2880 x 0..1920): during the visit the strip's drawing is started as the camera's own full-screen C3D kind 7 (OM-5 Mark II 1.1: mode 1's entry of the display module's five mode-to-kind tables `0x6051cccc`..`0x6051cd7c` points at their kind-7 case while the drawing is up, so the plane, the EGL surface (720 x 480), the renderer (its kind-7 case `0x60ccfaa7`, hooked) and the end are kind 7's; the entries go back once that drawing has ended) and the screen's widget tree is hidden (`set_visible` `0x60f04d10`; hidden again if the screen shows them), shown again at the first panel update without a full drawing. EVF and HDMI planes may be 640 x 480: the drawing is centred. -4 when the tables or the hook are not as on this firmware (never a stretched small layer). Limits for both sizes raised to 512 records, 96 KiB. Not camera-tested
+ | `int nd_ext(omk_mod *m, u32 step)` | 31 | Live ND32 (5) / ND64 (6) in place of ND16, 0 stock: while the camera's Live ND is ND16 its shots use the step (the exposure and the frame count). OM-5 Mark II 1.1: the shooting parameters' property reader word `0x626ffa0c` (`0x6023dabe`, called by `0x6023b5f5`) gets a wrapper that turns property 7745's step 4 into 5 / 6; the step selector `0x6023c850` gets a jmp to a version taking steps 1..6 (the legacy nd64.py's bounded addition, E147's values); the frame count and Tv / frame tables already cover 5 / 6. The camera's screens show ND16. Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Live ND does not run in OM-Emu: camera only |
+ | `prof_write`, `prof_read`: Monochrome Profiles | 32 | the same calls also take Monochrome Profiles 1..3 (p = 0..2), the settings the camera's own profile refresh copies for picture mode 111 = 57 + p (OM-5 Mark II 1.1: E148 caller `0x602e082f`; the sidebar's row resolver `0x60e3ccba` and its tables from `0x6119ff50` give the same ids), with their stock descriptors' values (`0x6050dad4`): Sharpness 990 + p and Contrast 994 + p -2..2, Film Grain 999 + p 0..3 (Off, Low, Standard, High), Toning 1003 + p 0..4, Color Filter 1007 + p 0..8 and its level 1012 + p 0..3, Shading 1017 + p -5..5, Highlights / Midtones / Shadows 1021 + 3p.. -7..7. Static analysis; not camera-tested |
+ 
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 190c363..d585471 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -502,7 +502,9 @@ static int pm_widget(u32 w, u32 parent)
+ 
+ void drv_pm_widgets(int hide)
+ {
+-    u32 win = *(volatile u32 *)PM_WINDOW, c, i;
++    static u8 told_none, told_back;
++    static u32 reshown;
++    u32 win = *(volatile u32 *)PM_WINDOW, c, i, vis[2];
+ 
+     if (drv_cpu() != 0)
+         return;
+@@ -511,21 +513,42 @@ void drv_pm_widgets(int hide)
+         win = 0;                            /* not the picture mode screen as on this firmware */
+     if (pm_hidden && pm_hidden != win)
+         pm_hidden = 0;                      /* another window: the hidden one is gone */
++    if (hide && !win && !told_none) {
++        told_none = 1;                      /* camera 2026-12-06: the column stayed; say why if it is this */
++        log_printf(OMK_LOG_WARN, "ui: full screen: the picture mode window at %08x is not as on this firmware "
++                   "(window %08x): its widgets stay", PM_WINDOW, *(volatile u32 *)PM_WINDOW);
++    }
+     if (hide && win && !pm_hidden) {
+         for (i = 0; i < 2; i++) {
+             c = *(volatile u32 *)(win + pm_child[i]);
+-            pm_hid[i] = pm_widget(c, win) && (drv_call_get(W_GET, c) & 0xffff) == 1 ? c : 0;   /* visible ones only */
++            vis[i] = pm_widget(c, win) ? drv_call_get(W_GET, c) & 0xffff : 0xffff;
++            pm_hid[i] = vis[i] == 1 ? c : 0;   /* visible ones only */
+             if (pm_hid[i])
+                 drv_set_visible(c, 0);
+         }
+         pm_hidden = win;
+-        log_printf(OMK_LOG_INFO, "ui: the screen's widgets hidden (a full-screen drawing; window 0x%08x)", win);
++        reshown = 0;
++        told_back = 0;
++        log_printf(OMK_LOG_INFO, "ui: the screen's widgets hidden (a full-screen drawing; window 0x%08x: +%u %08x "
++                   "visible %u, +%u %08x visible %u)", win, pm_child[0], *(volatile u32 *)(win + pm_child[0]), vis[0],
++                   pm_child[1], *(volatile u32 *)(win + pm_child[1]), vis[1]);
++    } else if (hide && pm_hidden) {
++        for (i = 0; i < 2; i++)             /* the screen showed one again (its panel update): hide it again */
++            if (pm_hid[i] && *(volatile u32 *)(pm_hidden + pm_child[i]) == pm_hid[i] &&
++                (drv_call_get(W_GET, pm_hid[i]) & 0xffff) == 1) {
++                drv_set_visible(pm_hid[i], 0);
++                reshown++;
++            }
++        if (reshown && !told_back) {
++            told_back = 1;
++            log_printf(OMK_LOG_INFO, "ui: the screen showed its widgets again during a full-screen drawing: hidden again");
++        }
+     } else if (!hide && pm_hidden) {
+         for (i = 0; i < 2; i++)
+             if (pm_hid[i] && *(volatile u32 *)(pm_hidden + pm_child[i]) == pm_hid[i])
+                 drv_set_visible(pm_hid[i], 1);
+         pm_hidden = 0;
+-        log_printf(OMK_LOG_INFO, "ui: the screen's widgets shown again");
++        log_printf(OMK_LOG_INFO, "ui: the screen's widgets shown again (re-hidden %u times)", reshown);
+     }
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index d903ec3..d61c19d 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -48,6 +48,10 @@
+ #define EDP_MLIST 23                        /* a module's drawing (API 28): the published buffer (arena, CANI), 0 - none */
+ #define EDP_MBUSY 24                        /* renderer: the module buffer it reads now, 0 - none (CPU 0 never writes that one) */
+ #define EDP_STRIP 25                        /* calls of the strip's item handler (GUI task) */
++#define EDP_FULL 26                         /* 1 - the kind tables are swapped: the C3D kind-7 renderer may draw ours */
++#define EDP_RENDERS7 27                     /* calls of the renderer's kind-7 entry (CPU 1) */
++#define EDP_SURF 28                         /* renderer: the surface of the last frame drawn by us, w | h << 16 */
++#define EDP_FULLN 29                        /* renderer: our frames drawn through the kind-7 entry */
+ #define EDP_WORDS 32
+ #define SEQ_TRIES 100000                    /* the renderer's reads of the block while CPU 0 writes it (odd) */
+ #define EDP_OFF 0
+@@ -421,6 +425,7 @@ void drv_edp_look_none(void)
+  * this covers the other places that order a Color Creator drawing. Also the renderer's dropped points to the log: the
+  * renderer (CPU 1) cannot log, it only counts; a warning at most every DROP_TOLD_MS while frames keep losing points */
+ #define DROP_TOLD_MS 5000
++static void kt_settle(void);                /* below: full-screen drawings (API 30) */
+ 
+ void drv_edp_service(void)
+ {
+@@ -439,6 +444,7 @@ void drv_edp_service(void)
+         }
+     }
+ 
++    kt_settle();
+     if (mode != EDP_OFF) {
+         item = g[0] == 0x04 && g[1] == 0x18 ? drv_setting_read(ID_ITEM) : 0;
+         if (item != (mode == EDP_LEVEL ? ITEM_LEVEL :
+@@ -513,67 +519,130 @@ void drv_edp_look(u32 names, u32 index, u32 count)
+ #define DRAW_MAX (64 + 98304)               /* OMK_DRAW_BYTES after the CANI header */
+ static u8 *mbuf[2];
+ 
+-/* A 720 x 480 drawing (API 30): the whole screen. The renderer task (C3D_MAIN) takes its surface's geometry when the GUI
+- * starts a drawing kind (0x60cd07a5: a 24-byte row of 0x60f584d4 + 240 * kind + 24 * output, or of 0x60f58d44 + 144 * kind
+- * + 24 * row on HDMI, into 0x621b9aac): {u16 w, h, stride, 0, out w, out h, x, y, 4, 0, u32 buffer bytes}. The Color
+- * Creator's kind (1) has a 256 x 256 surface at the right; kinds 5, 7 and 8 the whole screen (720 x 480 at 0, 0 on the
+- * LCD; 640 x 480 for some EVF modes and HDMI). While a full drawing is published, kind 1 has kind 7's rows: the next start
+- * of the strip's drawing (the strip's handler, drv_edp_strip) takes them; the old rows return when it is off, for the
+- * next start (the native Color Creator). The table is outside the protected range (geom_copy); the renderer (CPU 1)
+- * drops its own lines of the rows on every frame (drv_edp_draw) */
+-#define GEOM_ROWS 0x60f584d4u
+-#define GEOM_HDMI 0x60f58d44u
+-#define GEOM_CC 1
+-#define GEOM_FULL 7
+-#define GEOM_N 240                          /* bytes of a kind: 10 rows */
+-#define GEOM_HDMI_N 144                     /* 6 rows */
++/* A 720 x 480 drawing (API 30): the whole screen, as the camera's own full-screen C3D kind 7.
++ *
++ * How the GUI starts a C3D drawing (OM-5 Mark II 1.1, static; research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md): the
++ * display manager turns its layout mode (1..11; the Color Creator's background is mode 1) into a C3D kind with a jump
++ * table in each of five display functions - the plane geometry (0x6030ece6: the kind's 240-byte block of rows
++ * 0x60f584d4 for the display controller), the start request (0x6030f09a), the frame request (0x6030f344), the frame data
++ * (0x6030f536) and the end request (0x6030f77f). The C3D bridge then picks the renderer id and its EGL surface by kind
++ * (0x60cd03cd: kind 1 -> id 2, 256 x 256; kind 7 -> id 8, 720 x 480) and the renderer by kind for every frame (kind 1 ->
++ * message 4, the Color Creator renderer 0x60ccf4f7; kind 7 -> message 10, 0x60ccfaa7). The end tears the drawing down only
++ * when its kind matches the running id (0x60cd0648).
++ *
++ * While a full drawing is published, mode 1's entry of the five tables points at their kind-7 case instead (each a
++ * `mov 7,dN` case of the same table, the same shape as the kind-1 case it replaces), so the strip's next drawing is a
++ * kind-7 drawing in every part - plane, surface, renderer and end - as the firmware's own full-screen drawings are. The
++ * renderer's kind-7 entry has our second hook (_drv_tramp_c3d7, drv_edp_draw_full). The entries go back only once no
++ * kind-7 drawing of ours runs (the end request carries the kind it was built with: going back earlier would end a
++ * kind-7 drawing as kind 1, which the bridge ignores, leaving C3D busy). The tables lie in the protected range: written
++ * through the uncached alias only, this CPU's lines then dropped (never dirty), CPU 1's at every frame of ours */
++#define KT_TABLES 5
++#define KT_SPAN 0xdcu                       /* 0x6051cccc .. 0x6051cda8: the five tables, for the cache */
++#define C3D_ID 0xa26439e8u                  /* the bridge's running C3D id (uncached): 8 - a kind-7 drawing, 0 - none */
++#define C3D_SIZE 0xa26439e0u                /* the bridge's last start: u16 width, u16 height */
++#define C3D_ROW 0x621b9aacu                 /* the last geometry row read (0x60cd07a5): u16 w, h, stride, 0, out w, out h, x, y */
++#define C3D_ID_FULL 8
++#define KT_SETTLE_MS 2000                   /* a start sent as kind 7 not seen running: back after this long */
++static const struct {
++    u32 table, cc, full;                    /* mode 1's word; its stock target (kind 1) and mode 10's (kind 7) */
++    u8 cc_op[2], full_op[2];                /* the first bytes of both targets */
++} kt[KT_TABLES] = {
++    {0x6051cccc, 0x6030ed92, 0x6030edac, {0x8a, 0x01}, {0x8a, 0x07}},   /* plane geometry (mov N,d2) */
++    {0x6051ccf8, 0x6030f19c, 0x6030f1b7, {0x8f, 0x01}, {0x8f, 0x07}},   /* start request (mov N,d3) */
++    {0x6051cd24, 0x6030f3d1, 0x6030f439, {0x80, 0x01}, {0x80, 0x07}},   /* frame request (mov N,d0) */
++    {0x6051cd50, 0x6030f5b2, 0x6030f627, {0x80, 0x01}, {0x80, 0x07}},   /* frame data (mov N,d0) */
++    {0x6051cd7c, 0x6030f7f3, 0x6030f80d, {0x8f, 0x01}, {0x8f, 0x07}},   /* end request (mov N,d3) */
++};
+ int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s: this CPU's lines of a range dropped (L1, L2) */
+-static u32 geom_save[(GEOM_N + GEOM_HDMI_N) / 4];
+-static u8 geom_on;
++static u8 kt_ok;                            /* the tables and the kind-7 hook are as on this firmware (drv_edp_full_ok) */
++static u8 kt_on, kt_started, kt_seen;       /* entries swapped; a start went out swapped; our kind-7 drawing seen running */
++static u8 kt_logged;
++static u32 kt_off_ms;                       /* when the full drawing was taken down (0: still up) */
+ 
+-static int geom_known(u32 a, u32 w, u32 h)  /* a row 0 of this kind as on firmware 1.1 */
++/* Core task, at the profiles' install: the five tables as on firmware 1.1 and the renderer's kind-7 hook in place */
++void drv_edp_full_check(int hook_ok)
+ {
+-    const volatile u32 *r = (const volatile u32 *)(a + UNCACHED);
++    u32 i, k, w;
+ 
+-    return r[0] == (w | h << 16);
++    for (i = 0; i < KT_TABLES; i++) {
++        w = *(const volatile u32 *)(kt[i].table + UNCACHED);
++        if (w != kt[i].cc || *(const volatile u32 *)(kt[i].table + 9 * 4 + UNCACHED) != kt[i].full)
++            break;
++        for (k = 0; k < 2; k++)
++            if (*(const volatile u8 *)(kt[i].cc + k + UNCACHED) != kt[i].cc_op[k] ||
++                *(const volatile u8 *)(kt[i].full + k + UNCACHED) != kt[i].full_op[k])
++                break;
++        if (k < 2)
++            break;
++    }
++    kt_ok = i == KT_TABLES && hook_ok;
++    if (!kt_ok)
++        log_printf(OMK_LOG_WARN, "ui: no full-screen drawings: %s", i < KT_TABLES ? "C3D kind tables differ" :
++                   "no kind-7 renderer hook");
+ }
+ 
+-/* Each word through the uncached view (memory, for CPU 1), then the cached one (this CPU's lines, if it holds any; they
+- * reach memory later with the same value): no cache operation on CPU 0 (OM-Emu has no cache controller) */
+-static void geom_copy(u32 to, const volatile u32 *from, u32 n)
++static int kt_write(int full)              /* 1 - changed; under the lock: the core and GUI tasks both settle */
+ {
+-    volatile u32 *t = (volatile u32 *)(to + UNCACHED), *c = (volatile u32 *)to;
+-    u32 i, v;
++    u32 i, st = drv_lock();
++
++    if (!full == !kt_on) {
++        drv_unlock(st);
++        return 0;
++    }
++    for (i = 0; i < KT_TABLES; i++)
++        *(volatile u32 *)(kt[i].table + UNCACHED) = full ? kt[i].full : kt[i].cc;
++    drv_dcache_inv_fw(kt[0].table, KT_SPAN);
++    edp()[EDP_FULL] = (u32)full;
++    kt_on = (u8)full;
++    drv_unlock(st);
++    return 1;
++}
+ 
+-    for (i = 0; i < n / 4; i++) {
+-        v = from[i];
+-        t[i] = v;
+-        c[i] = v;
++static void kt_full(int on)
++{
++    if (on && !kt_on && kt_write(1)) {
++        kt_started = kt_seen = kt_logged = 0;
++        log_printf(OMK_LOG_INFO, "ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id %u)",
++                   *(const volatile u32 *)C3D_ID);
+     }
++    if (on)
++        kt_off_ms = 0;
++    else if (kt_on && !kt_off_ms)
++        kt_off_ms = omk_ms() | 1;
+ }
+ 
+-static void geom_full(int on)
++/* Core task every loop and GUI task at the strip's handler: the substituted start's log line, and the entries back once
++ * our kind-7 drawing has ended (or never started) after the full drawing went down */
++static void kt_settle(void)
+ {
+-    u32 cc = GEOM_ROWS + GEOM_N * GEOM_CC, ccx = GEOM_HDMI + GEOM_HDMI_N * GEOM_CC, i;
+-    u32 full = GEOM_ROWS + GEOM_N * GEOM_FULL, fullx = GEOM_HDMI + GEOM_HDMI_N * GEOM_FULL;
++    volatile u32 *e = edp();
++    const volatile u16 *row = (const volatile u16 *)C3D_ROW;   /* written by this CPU (0x6030ece6): cached view */
++    u32 id = *(const volatile u32 *)C3D_ID, size;
+ 
+-    if (!on == !geom_on)
++    if (!kt_on)
+         return;
+-    if (on) {
+-        if (!geom_known(cc, 256, 256) || !geom_known(full, 720, 480) || !geom_known(ccx, 256, 256) ||
+-            !geom_known(fullx, 640, 480))
+-            return;                         /* not as on this firmware: the drawing stays on the 256 x 256 surface */
+-        for (i = 0; i < GEOM_N / 4; i++)
+-            geom_save[i] = ((const volatile u32 *)(cc + UNCACHED))[i];
+-        for (i = 0; i < GEOM_HDMI_N / 4; i++)
+-            geom_save[GEOM_N / 4 + i] = ((const volatile u32 *)(ccx + UNCACHED))[i];
+-        geom_copy(cc, (const volatile u32 *)(full + UNCACHED), GEOM_N);
+-        geom_copy(ccx, (const volatile u32 *)(fullx + UNCACHED), GEOM_HDMI_N);
+-    } else {
+-        geom_copy(cc, geom_save, GEOM_N);
+-        geom_copy(ccx, geom_save + GEOM_N / 4, GEOM_HDMI_N);
++    if (id == C3D_ID_FULL && kt_started)
++        kt_seen = 1;
++    if (kt_seen && !kt_logged && e[EDP_FULLN]) {
++        kt_logged = 1;
++        size = *(const volatile u32 *)C3D_SIZE;
++        log_printf(OMK_LOG_INFO, "ui: full screen started: kind 7, C3D id %u, EGL surface %ux%u (renderer %ux%u), plane row "
++                   "%ux%u stride %u, out %ux%u at %u,%u; %u frames", id, size & 0xffff, size >> 16, e[EDP_SURF] & 0xffff,
++                   e[EDP_SURF] >> 16, row[0], row[1], row[2], row[4], row[5], row[6], row[7], e[EDP_FULLN]);
+     }
+-    geom_on = (u8)on;
++    if (!kt_off_ms || id == C3D_ID_FULL)
++        return;                             /* still published, or our kind-7 drawing still runs */
++    if (kt_started && !kt_seen && omk_ms() - kt_off_ms < KT_SETTLE_MS)
++        return;                             /* a start may still be on its way to the bridge */
++    if (kt_started && !kt_logged)
++        log_printf(OMK_LOG_WARN, "ui: full screen: no kind-7 frame of ours was drawn (C3D id seen %u, kind-7 calls %u)",
++                   kt_seen, e[EDP_RENDERS7]);
++    if (!kt_write(0))
++        return;
++    kt_off_ms = 0;
++    log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames)", id, e[EDP_FULLN]);
++    e[EDP_FULLN] = 0;
+ }
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
+ int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
+@@ -591,22 +660,30 @@ u32 drv_edp_strip(void)
+         e[EDP_MODE] = on ? EDP_MODULE : EDP_OFF;
+         e[EDP_SEQ]++;
+     }
++    if (on && kt_on)
++        kt_started = 1;                     /* the GUI starts (or keeps) the strip's drawing: as kind 7 */
+     drv_unlock(st);
+-    drv_pm_widgets(on && geom_on);          /* API 30: a full drawing covers the screen: its widgets hidden */
++    kt_settle();
++    drv_pm_widgets(on && kt_on);            /* API 30: a full drawing covers the screen: its widgets hidden */
+     return on;
+ }
+ 
+ int drv_ui_draw(const void *cani, u32 size)
+ {
+     volatile u32 *e = edp();
+-    u32 st, i, back;
++    u32 st, i, back, full;
+ 
+     if (!e[EDP_WORK] || !drv_edp_items_on() || size > DRAW_MAX)
+         return -4;
+     for (i = 0; i < 2; i++)
+         if (!mbuf[i] && !(mbuf[i] = mem_alloc(DRAW_MAX)))
+             return -4;
+-    geom_full(((const u8 *)cani)[4] == (720 & 0xff) && ((const u8 *)cani)[5] == 720 >> 8);   /* before the start */
++    full = ((const u8 *)cani)[4] == (720 & 0xff) && ((const u8 *)cani)[5] == 720 >> 8;
++    if (full && !kt_ok)
++        return -4;                          /* no full-screen kind on this firmware: never a stretched small layer */
++    if (full != kt_on && e[EDP_MLIST])
++        return -1;                          /* the other size while one is up: end the drawing first (one size a visit) */
++    kt_full(full);                          /* before the start: the strip's drawing starts as kind 7 */
+     st = drv_lock();
+     back = e[EDP_MLIST] == (u32)mbuf[0] ? 1 : 0;
+     e[EDP_SEQ]++;                           /* odd first, then the renderer's mark: it marks before it checks the word */
+@@ -634,7 +711,7 @@ void drv_ui_draw_off(void)
+         e[EDP_SEQ]++;
+     }
+     drv_unlock(st);
+-    geom_full(0);
++    kt_full(0);                             /* the tables go back once the kind-7 drawing has ended (kt_settle) */
+     drv_pm_repaint_want();
+ }
+ 
+@@ -1704,8 +1781,7 @@ int drv_edp_draw(void)
+     u8 sat[HUES], ang[HUES];
+     pen p;
+ 
+-    drv_dcache_inv_fw(GEOM_ROWS + GEOM_N * GEOM_CC, GEOM_N);   /* every frame: the next start reads the rows afresh */
+-    drv_dcache_inv_fw(GEOM_HDMI + GEOM_HDMI_N * GEOM_CC, GEOM_HDMI_N);
++    drv_dcache_inv_fw(kt[0].table, KT_SPAN);   /* the kind tables (never dirty): CPU 1 reads them afresh, if it does */
+     mode = e[EDP_MODE];
+     if (mode < EDP_LEVEL || mode > EDP_LAST)  /* not ours: the native ring */
+         return 0;
+@@ -1803,8 +1879,25 @@ int drv_edp_draw(void)
+     drv_vg_destroy_path(p.path);
+     drv_c3d_swap();
+     e[EDP_MBUSY] = 0;
++    e[EDP_SURF] = w | h << 16;
+     e[EDP_DRAWN]++;
+     if (p.dropped)                          /* the frame is shown as it is; the core task logs the count (drv_edp_service) */
+         e[EDP_DROPPED] += p.dropped;
+     return 1;
+ }
++
++/* From _drv_tramp_c3d7: the renderer's kind-7 entry 0x60ccfaa7 (C3D_MAIN, CPU 1; the camera's own full-screen kind). Ours only
++ * while the kind tables are swapped and a module's drawing is the strip's (EDP_FULL, EDP_MODULE); any other kind-7
++ * drawing is the firmware's own: 0, its renderer draws it */
++int drv_edp_draw_full(void)
++{
++    volatile u32 *e = edp();
++
++    e[EDP_RENDERS7]++;
++    if (!e[EDP_FULL] || e[EDP_MODE] != EDP_MODULE)
++        return 0;
++    if (!drv_edp_draw())
++        return 0;
++    e[EDP_FULLN]++;
++    return 1;
++}
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 943020e..5b9430d 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -72,6 +72,7 @@ ut_timer_fw = 0x60f10fd2;               /* restart GUI timer d0 for d1 ms (the s
+ item_strip_fw = 0x60e4a60d;             /* handler of the picture mode strip 111, as its dispatcher stub 0x60e49e05 calls it */
+ item_back = 0x60e49e4a;                 /* the item dispatcher after the handlers */
+ c3d_back = 0x60ccf4fe;                  /* past mov a0,a2; mov 0x60f580a8,a1 at the Color Creator renderer 0x60ccf4f7 */
++c3d7_back = 0x60ccfaae;                 /* past mov a0,a3; mov 0x60f58114,a1 at the renderer's kind-7 case 0x60ccfaa7 */
+ item_vivid_fw = 0x60e4ac9b;             /* handler of the editor item Color/Vivid 5374, as its stub 0x60e49e31 calls it */
+ item_curve_fw = 0x60e4b018;             /* handler of the editor item tone curve 5375, as its stub 0x60e49e43 calls it */
+ item_cc_handler = 0x60e4ab3a;            /* handler of the Color Creator item 5029, as the branch item_cc_fw calls it */
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 10d77bb..9cca8cc 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -117,6 +117,7 @@
+ #define ITEM_STRIP_KEY 0x611b79f0           /* 111 - 6: the picture mode strip (API 28, a module's drawing; editor.c) */
+ #define ITEM_STRIP_STUB 0x60e49e05
+ #define C3D_SITE 0x60ccf4f7
++#define C3D7_SITE 0x60ccfaa7                /* the renderer's kind-7 case (full screen, API 30) */
+ #define TAKE_RECENT_MS 3000                 /* the camera is writing a picture for a while after the reader ran */
+ /* Profile cells (settings): colour profile k (0..2), monochrome k */
+ #define CELL_C_SHARP 904                    /* + k */
+@@ -360,6 +361,8 @@ void drv_item_curve(void);                  /* thunks.s: the tone curve item han
+ void drv_item_cc(void);                     /* thunks.s: the Color Creator item: our drawing off */
+ void drv_item_strip(void);                  /* thunks.s: the picture mode strip (item 111): a module's drawing (API 28) */
+ void drv_tramp_c3d(void);                   /* thunks.s: entry of the Color Creator renderer, CPU 1 */
++void drv_tramp_c3d7(void);                  /* thunks.s: entry of the renderer's kind-7 case, CPU 1 */
++void drv_edp_full_check(int hook_ok);       /* editor.c: full-screen drawings possible */
+ void drv_tramp_lva(void);
+ void drv_fw_mode_changed(void);             /* thunks.s: the stock callback of 111 0x602dd18d, GUI task only */
+ void drv_ui_read(void);
+@@ -1124,6 +1127,17 @@ static void install_editor(void)
+     editor_ok = !rc;
+     if (rc)
+         log_printf(OMK_LOG_WARN, "profiles: no graphic editors: %d", rc);
++    if (!rc) {                              /* API 30: the full-screen kind's renderer, the same way */
++        static const u8 c3d7_site[5] = {0x93, 0xfc, 0xdd, 0x14, 0x81};   /* mov a0,a3; mov 0x60f58114,a1 (the last two
++                                                                             bytes are checked apart) */
++
++        log_checkpoint("profiles: full-screen renderer hook at %x", C3D7_SITE);
++        rc = *(volatile u8 *)(C3D7_SITE + 5 + UNCACHED) == 0xf5 && *(volatile u8 *)(C3D7_SITE + 6 + UNCACHED) == 0x60 ?
++             drv_code_jump(C3D7_SITE, c3d7_site, (void *)drv_tramp_c3d7) : 10;
++        if (rc)
++            log_printf(OMK_LOG_WARN, "profiles: no full-screen renderer hook: %d", rc);
++        drv_edp_full_check(!rc);
++    }
+ }
+ 
+ /* The allocator setup hook, once: for the profiles and for the grain texture. 0, or drv_code_jump's code */
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 47fec44..d1aa4ea 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -16,7 +16,7 @@
+ 	.global	_drv_tramp_off, _drv_tramp_card, _drv_tramp_sleep, _drv_tramp_gate, _drv_tramp_wake
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+-	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap
++	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7
+ 	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_set_visible, _drv_call_get, _drv_prop_tramp, _drv_nd_sel
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+@@ -1081,6 +1081,23 @@ _drv_tramp_c3d:
+ 	mov	0x60f580a8,a1
+ 	jmp	c3d_back
+ 
++# Entry of the renderer's kind-7 case 0x60ccfaa7 (C3D_MAIN, CPU 1; message 10; a0 the 4 bytes of data, the caller made the
++# frame with call ...,[d2,d3,a2,a3],52). The camera's own full-screen kind: a module's full-screen drawing is started as it
++# (editor.c, API 30). drv_edp_draw_full returns 1 when it drew ours: return as that renderer does (its ret at 0x60ccfb76);
++# 0 - the native code (the 7 displaced bytes: mov a0,a3; mov 0x60f58114,a1). a2 is kept by C
++_drv_tramp_c3d7:
++	mov	a0,a2
++	add	-32,sp
++	call	_drv_edp_draw_full,[],0
++	add	32,sp
++	cmp	0,d0
++	beq	1f
++	ret	[d2,d3,a2,a3],52
++1:	mov	a2,a0
++	mov	a0,a3
++	mov	0x60f58114,a1
++	jmp	c3d7_back
++
+ # OpenVG 1.1 of the firmware (editor.c, CPU 1). Direct entries (past the movm/add of the table entry) with
+ # the registers and frames of the firmware's own call sites; pointers go to a0/a1 first. The addresses are in fw.ld
+ _drv_vg_create_path:				# (format, type, scale, bias, seg_hint, coord_hint, caps): d0, d1, a0, a1, (4..12,sp)
+-- 
+2.43.0
+

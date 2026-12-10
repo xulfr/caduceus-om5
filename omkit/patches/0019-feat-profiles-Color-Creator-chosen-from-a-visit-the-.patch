@@ -1,0 +1,204 @@
+From f0e2c0b6a77b514809d7b56465b1ce162cafb5cb Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 21:42:57 +0000
+Subject: [PATCH] feat(profiles): Color Creator chosen from a visit; the
+ picture mode a module renders over (API 35)
+
+pm_select takes OMK_PROF_CC: the stock Color Creator (UI mode 21)
+written as the strip's OK writes it, stored as itself with no profile
+active. pm_mode answers the active profile, else OMK_PROF_CC while the
+stored picture mode is Color Creator (raw 11), else OMK_PROF_NONE, so a
+module can key its tables to Color Creator instead of a virtual profile.
+---
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  1 +
+ src/core/include/omk_prof.h          |  3 ++-
+ src/core/prof.c                      | 15 +++++++++++++--
+ src/platform/om5m2/fw1100/drv.c      |  2 ++
+ src/platform/om5m2/fw1100/pictprof.c |  8 ++++++++
+ src/sdk/include/omk_api.h            |  8 +++++++-
+ tests/host/host_drv.c                |  7 +++++++
+ tests/host/test_core.c               |  9 +++++++++
+ 9 files changed, 50 insertions(+), 4 deletions(-)
+
+diff --git a/src/core/api.c b/src/core/api.c
+index b89cc81..fe30b3e 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -376,6 +376,7 @@ static const omk_api api = {
+     prof_sharp,
+     prof_nd,
+     prof_pm_select,
++    prof_pm_mode,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 2456049..2acf9de 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -147,6 +147,7 @@ int drv_prof_read(const u16 *cells, s16 *values, u32 n);
+  * firmware */
+ int drv_prof_sharp(u32 k, s32 value);
+ int drv_nd_ext(u32 step);                   /* API 31: Live ND16 shot as step 5 / 6, 0 stock; -3 not on this firmware */
++int drv_pm_is_cc(void);                     /* API 35: 1 - the stored picture mode is Color Creator */
+ int drv_pm_select(u32 prof);                /* API 34: the picture mode as the strip's OK writes it; -2 not in an OK
+                                                press, -3 not on this firmware, -4 the mode keeps its own picture mode */
+ /* pictprof.c to drv.c: a picture mode write changed the profile; after the write, the event */
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 46bc851..5d6389d 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -11,7 +11,8 @@ int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);   /* API
+ int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);          /* API 26 */
+ int prof_sharp(omk_mod *m, u32 prof, s32 value);                          /* API 29 */
+ int prof_nd(omk_mod *m, u32 step);                                         /* API 31 */
+-int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34 */
++int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34, 35 */
++u32 prof_pm_mode(void);                                                    /* API 35 */
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 91fb370..94fd45f 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -208,10 +208,12 @@ int prof_pm_select(omk_mod *m, u32 prof)
+ {
+     int rc;
+ 
+-    if (!m || (prof != OMK_PROF_NONE && !valid(prof)) || !ui_visit_now(m))
++    if (!m || (prof != OMK_PROF_NONE && prof != OMK_PROF_CC && !valid(prof)) || !ui_visit_now(m))
+         return -1;
+     rc = drv_pm_select(prof);
+-    if (!rc)
++    if (!rc && prof == OMK_PROF_CC)
++        log_printf(OMK_LOG_INFO, "profiles: %s chose the picture mode: Color Creator", m->name);
++    else if (!rc)
+         log_printf(OMK_LOG_INFO, "profiles: %s chose the picture mode: %s %u", m->name,
+                    prof == OMK_PROF_NONE ? "natural" : kind(prof), OMK_PROF_NUM(prof));
+     else
+@@ -219,6 +221,15 @@ int prof_pm_select(omk_mod *m, u32 prof)
+     return rc;
+ }
+ 
++u32 prof_pm_mode(void)
++{
++    u32 p = drv_prof_get();
++
++    if (p != OMK_PROF_NONE)
++        return p;
++    return drv_pm_is_cc() ? OMK_PROF_CC : OMK_PROF_NONE;
++}
++
+ int prof_owned(void)
+ {
+     return owner != 0;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 8184e3e..6064b1f 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -417,6 +417,8 @@ int drv_pm_select(u32 prof)
+         return -2;
+     if (prof == OMK_PROF_NONE)
+         mode = 1;                           /* Natural, as the UI numbers it */
++    else if (prof == OMK_PROF_CC)
++        mode = 21;                          /* Color Creator (pictprof.c MODE_CC): stored as itself, no profile */
+     else
+         mode = (OMK_PROF_IS_MONO(prof) ? 56 : 53) + OMK_PROF_NUM(prof);
+     return drv_ui_select(mode);
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index ffd3536..fa03889 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1337,6 +1337,14 @@ u32 drv_prof_get(void)
+     return sh ? sh->prof : 0;
+ }
+ 
++/* API 35. The stored 111 as the raw settings read gives it: 11 is Color Creator (import.c: MODE_COLORTONE_COLOR_CREATOR_2,
++ * the raw mode live view substitutes for a colour profile). A profile stores Natural (2), so 11 is the stock mode itself */
++#define CC_RAW 11
++int drv_pm_is_cc(void)
++{
++    return drv_setting_read(ID_COLORTONE) == CC_RAW;
++}
++
+ int drv_prof_base(void)
+ {
+     return drv_setting_read(ID_COLORTONE) == NATURAL_RAW;
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index bb0283a..85183fd 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 34
++#define OMK_API_VERSION 35
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -51,6 +51,8 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
+ #define OMK_PROF_MONO(n) (0x10 | (n))
+ #define OMK_PROF_IS_MONO(p) (((p) & 0x10) != 0)
+ #define OMK_PROF_NUM(p) ((p) & 0x0f)
++/* API 35. The stock Color Creator, a real picture mode (not a profile): pm_select chooses it, pm_mode reports it */
++#define OMK_PROF_CC 0x20
+ /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
+ typedef void (*omk_prof_fn)(u32 prof, void *ctx);
+ 
+@@ -409,6 +411,10 @@ typedef struct {
+      * the camera's mode keeps its own picture mode (movie variants, scene modes). 0; -1 bad arguments or no visit of the
+      * module's; -2 not in such a call; -3 not on this firmware (or the profile service is not in place) */
+     int (*pm_select)(omk_mod *m, u32 prof);
++    /* API 35. pm_select also takes OMK_PROF_CC: the stock Color Creator stored as the picture mode (no profile active).
++     * pm_mode: the picture mode for a module that renders over it - the active profile (as prof_get), else OMK_PROF_CC
++     * while the stored picture mode is Color Creator, else OMK_PROF_NONE (another stock mode). Any task */
++    u32 (*pm_mode)(void);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index b3391a5..1141f35 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1309,6 +1309,13 @@ int drv_prof_sharp(u32 k, s32 value)
+     return 0;
+ }
+ 
++/* API 35: the stored picture mode is Color Creator */
++int host_pm_cc;
++int drv_pm_is_cc(void)
++{
++    return host_pm_cc;
++}
++
+ /* API 34: the picture mode as the strip's OK writes it; host_pm_ok_press stands for the OK press */
+ u32 host_pm_selected = 0xffffffffu;
+ int drv_pm_select(u32 prof)
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 6ce4e33..45337bd 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1812,8 +1812,17 @@ static void test_visit(void)
+         CHECK(prof_pm_select(&a, OMK_PROF_COLOR(4)) == -1 && prof_pm_select(&a, 0x77) == -1);
+         CHECK(prof_pm_select(&a, OMK_PROF_MONO(3)) == 0 && host_pm_selected == OMK_PROF_MONO(3));
+         CHECK(prof_pm_select(&a, OMK_PROF_NONE) == 0 && host_pm_selected == OMK_PROF_NONE);
++        CHECK(prof_pm_select(&a, OMK_PROF_CC) == 0 && host_pm_selected == OMK_PROF_CC);   /* API 35 */
+         host_pm_ok_press = 0;
+     }
++    {   /* API 35: pm_mode - the profile, else Color Creator while it is stored, else none */
++        extern int host_pm_cc;
++
++        host_pm_cc = 1;
++        CHECK(prof_pm_mode() == (prof_get() != OMK_PROF_NONE ? prof_get() : OMK_PROF_CC));
++        host_pm_cc = 0;
++        CHECK(prof_pm_mode() == prof_get());
++    }
+     CHECK(ui_visit_end(&b, g) == -1);                     /* not the owner */
+     CHECK(ui_visit_end(&a, g + 1) == -1);                 /* wrong generation */
+ 
+-- 
+2.43.0
+

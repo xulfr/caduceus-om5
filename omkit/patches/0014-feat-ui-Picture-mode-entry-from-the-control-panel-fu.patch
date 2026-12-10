@@ -1,0 +1,766 @@
+From 047a896d46dcb97c7fd4db61502c3082fc1417f1 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:10:55 +0000
+Subject: [PATCH] feat(ui): Picture mode entry from the control panel; full
+ screen without the screen's controls (API 33)
+
+OMK_EV_PM_ENTRY: the super control panel's Picture Mode cell opened the
+picture mode screen. On OM-5 Mark II 1.1 the panel's item-111 branch arms
+the entry where it stores the screen's origin (0x60ecf516), and the screen
+constructor's last call (0x60ed5df9) dispatches it once the screen is built,
+stored and shown, with the origin still the one armed. A REPLACE handler
+may begin a visit and draw in that call (no profile write); the screen is
+drawn again after it. Both sites and their surroundings are checked before
+either is written. OMK_PM_LEAVE_SHOOTING lets a key handler close the
+screen back to shooting as the camera's own OK does.
+
+Full-screen drawings no longer hide the screen's two widgets with
+set_visible: the camera showed that had no effect (patch 0013's log: both
+hidden, never shown again, the column and the strip still drawn). Instead
+the strip's item handler leaves the panel's block 0x115 (the column's and
+the strip's layout and visibility) blank in each panel update while a full
+drawing is published; the next update without one fills it again, so
+there is nothing to restore. The widget code, its set_visible thunk and
+fingerprint are gone.
+
+The kind tables go back only after the bridge has run no kind-7 drawing
+for 400 ms (an output change, LCD <-> EVF, ends and restarts the drawing;
+a new start may still be queued with the swapped kind). Restarts while
+published are logged with their plane row, and the end line gives the
+frames, restarts, blanked updates and delay.
+---
+ docs/sdk.md                        |   3 +-
+ src/core/event.c                   |   1 +
+ src/platform/om5m2/fw1100/drv.c    | 234 ++++++++++++++++++++---------
+ src/platform/om5m2/fw1100/editor.c |  59 +++++++-
+ src/platform/om5m2/fw1100/fw.ld    |   4 +-
+ src/platform/om5m2/fw1100/thunks.s |  47 ++++--
+ src/sdk/include/omk_api.h          |   5 +-
+ src/sdk/include/omk_events.h       |  21 ++-
+ tests/host/host_drv.c              |   2 +
+ tests/host/test_mod.c              |  29 ++++
+ 10 files changed, 306 insertions(+), 99 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index a9ac293..51337f4 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -53,7 +53,7 @@ keep working data that only the module touches in static variables).
+ | `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list` | **only here** | no | no |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
+ | `prof_write`, `prof_read` | no | no | only in a REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, or in a handler of `OMK_EV_PROF_CHANGE` |
+-| `visit_begin` | no | no | only in the module's own handler of `OMK_EV_PM_KEY`, on CPU 0 |
++| `visit_begin` | no | no | only in the module's own handler of `OMK_EV_PM_KEY` (API 33: or its REPLACE handler of `OMK_EV_PM_ENTRY`), on CPU 0 |
+ | `visit_end`, `visit_now` | yes | yes | any task |
+ | `ui_draw` | yes | yes | any task, for the module's open visit; in its handler of `OMK_EV_PM_KEY` the screen is drawn again after the handler |
+ 
+@@ -355,6 +355,7 @@ log - the first two at debug level, the calls from another task as a warning, si
+ | `OMK_EV_S1_API` 2 | 3 | NOTIFY_BEFORE | none. **Preliminary:** a firmware call that accompanies a half-press of the shutter button (two calls per press were measured on the camera). For experiments, not for module logic |
+ | `OMK_EV_PM_KEY` 3 | 24 | NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER | `omk_ev_pm_key { u32 key; u32 code; s32 steps; u32 leave; u32 item; }`: a key or dial on the picture mode screen, in the GUI task. `key` one of `OMK_KEY_*` (OK, its release and hold, MENU and its release, INFO, the four arrows, the front and rear dials with `steps`), `code` the firmware's event number, `item` the item under the cursor (`OMK_PM_ITEM_STRIP` 111 - the mode strip). A REPLACE handler that does not call `next` takes the key: the firmware never sees it and `leave` is what the screen does (0 - it stays open). NOTIFY_AFTER: `leave` not 0 - the screen is closing. Key numbers traced in the emulator, not yet on the camera |
+ | `OMK_EV_PROF_CHANGE` 4 | 26 | NOTIFY_BEFORE, NOTIFY_AFTER | `omk_ev_prof_change { u32 from; u32 to; }` (`OMK_PROF_*`): a write of the picture mode changed the profile (the picture mode screen's strip, the super control panel, the menu), in the GUI task after the firmware's setter returned and the picture mode was rebuilt. `prof_read` and `prof_write` (white balance included) may be called in its handlers. Needs the profiles service's owner (its wrapper of the UI write); a change found only on a read (a reset, a custom mode recalled) is not an event. Emulator only so far |
++| `OMK_EV_PM_ENTRY` 5 | 33 | NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER | `omk_ev_pm_entry { u32 from; u32 item; u32 taken; }`: the picture mode screen was opened from the super control panel's Picture Mode cell (`from` `OMK_PM_FROM_SCP`), in the GUI task once the screen is built and drawn, before its first key. A REPLACE handler that does not call next takes the screen: in that call it may begin a visit and draw, and the screen is drawn again after the handlers. No `prof_write` in it. The OK that opened the screen has its release (and perhaps its hold) still to come. `taken` (outcome): 1 - a REPLACE handler took it. Every other way into the screen is no event. OM-5 Mark II 1.1: two checked sites, the panel's item-111 branch (`0x60ecf516`) and the screen constructor's last call (`0x60ed5df9`). Emulator only so far |
+ 
+ Ids run from 1 to `OMK_EV_COUNT - 1`.
+ 
+diff --git a/src/core/event.c b/src/core/event.c
+index b375fd7..f665e3d 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -36,6 +36,7 @@ static const struct {
+     {"s1_api", 0},
+     {"pm_key", sizeof(omk_ev_pm_key)},
+     {"prof_change", sizeof(omk_ev_prof_change)},
++    {"pm_entry", sizeof(omk_ev_pm_entry)},
+ };
+ 
+ static handler_t handlers[HANDLERS_MAX];
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index d585471..9e7403e 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -6,6 +6,7 @@
+ #include "omk_api.h"
+ #include "omk_ui.h"
+ #include "uitime.h"
++#include "omk_core.h"
+ 
+ #define CRASH_BASE 0x62ad5580
+ #define CRASH_STEP 0x40
+@@ -263,6 +264,8 @@ void drv_tramp_pmkey(void);
+ u32 drv_orig_pm(hook_regs *r);
+ u32 drv_orig_pmkey(hook_regs *r);
+ 
++static int drv_pm_entry_install(void);      /* below: API 33 */
++
+ #define PM_REJECTED 0x100                   /* response of 0x602d78a3: a rule or ONOFF replaced the mode */
+ 
+ static const struct {
+@@ -283,6 +286,9 @@ static const struct {
+     /* no site of its own: dispatched from the picture mode write's wrapper (pictprof.c drv_ui_after_write), which the
+      * profiles service installs */
+     {OMK_EV_PROF_CHANGE, 0, OMK_PH_NOTIFY_BEFORE | OMK_PH_NOTIFY_AFTER, {0}, 0},
++    /* API 33: two sites of their own (drv_pm_entry_install): the super control panel's Picture Mode cell arms the entry,
++     * the picture mode screen's constructor dispatches it once the screen is built */
++    {OMK_EV_PM_ENTRY, 0, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, {0}, 0},
+ };
+ 
+ #define NHOOKS (sizeof(hooks) / sizeof(hooks[0]))
+@@ -303,6 +309,8 @@ int drv_ev_install(u32 event)
+ {
+     u32 i;
+ 
++    if (event == OMK_EV_PM_ENTRY)
++        return drv_pm_entry_install();
+     for (i = 0; i < NHOOKS; i++)
+         if (hooks[i].event == event)
+             return hooks[i].site ? drv_code_jump(hooks[i].site, hooks[i].before, (void *)hooks[i].tramp) : 0;
+@@ -474,82 +482,136 @@ static void pm_repaint(void)
+     drv_call_a0(fn, p);
+ }
+ 
+-/* API 30: the screen's own widgets hidden while a module's full-screen drawing is up (the strip's surface then covers the
+- * screen, under the OSD). The picture mode screen's window (0x61e4b53c, OM-Emu: the same in 0x61e4b558, 0x61e4bdc4) has
+- * two children: its page controller at +416 (class 0x610093cc: the 0x1901 layout 0x60dad480 sets its 23 children's
+- * visibility from block 0x115, child_get 0x60dad302) and a panel at +456; each a widget (+20 its parent; vtable 76 / 80
+- * the widget base's set / get, 0x60d41f41 / 0x60d4205a). Both made invisible with the firmware's set_visible: the
+- * layouts set their children only. From the strip's handler (GUI task) at every panel update; shown again at the first
+- * one without a full drawing, if the window is still the one hidden (a screen built anew has its own, visible) */
+-#define PM_WINDOW 0x61e4b53c
+-#define PM_CTRL_VT 0x610093ccu
+-#define W_SET 0x60d41f41u
+-#define W_GET 0x60d4205au
+-void drv_set_visible(u32 widget, u32 on);  /* thunks.s */
+-u32 drv_call_get(u32 fn, u32 obj);          /* thunks.s: drv_call_a0 with the method's d0 */
+-static u32 pm_hidden, pm_hid[2];
+-static const u16 pm_child[2] = {416, 456};
++/* API 33: the picture mode screen opened from the super control panel's Picture Mode cell (OMK_EV_PM_ENTRY).
++ *
++ * OM-5 Mark II 1.1 (static, and OM-Emu on stock: research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md): the panel's
++ * dispatcher compares the highlighted item with 111 at 0x60ecf4df; its branch for the cell sets the next state 0x418
++ * (a3 = 4, (12,sp) = 24) and stores the screen's origin with 0x60f14fee (d0, 1 from the panel; 2, 3 and others from the
++ * other ways in; 0 when the screen goes) at 0x60ecf516. The screen's constructor 0x60ed5d08 builds it - its strip is
++ * drawn once inside that, before the screen object is stored at 0x60ed5df3 - and then shows it (0x608f0a26, method
++ * 1064). The cell's call arms the entry (_drv_tramp_scp_pm); the constructor's last call is ours too
++ * (_drv_tramp_pm_built): after it, with the screen built and stored and the origin still the one armed, the modules
++ * see the entry once, with a visit's key window (no profile write), and the screen is drawn again if one drew. An
++ * armed entry not followed by the screen within ENTRY_MS (refused, or another screen) is dropped; any picture mode key
++ * drops it too. GUI task (CPU 0) at both sites */
++#define SCP_PM_SITE 0x60ecf516              /* call 0x60f14fee,[],0 (7 bytes), then jmp 0x60ecf71f */
++#define SCP_PM_BACK 0x60ecf71f
++#define PM_BUILT_SITE 0x60ed5df9            /* call 0x608f0a26,[],4 (7 bytes), method 1064 (1), ret [d2,a2,a3],32 */
++#define PM_ORIGIN 0x61e591a4                /* u16, 0x60f14fee / 0x60f14ff7 */
++#define ENTRY_MS 2000
++#define PM_NEXT_ARGS 0x6235f404            /* 0x60f150e8's block: the arguments of the state a screen goes to */
++#define PM_NEXT_ARGS_N 14                   /* halfwords */
++#define PM_NEXT_SET 0x60f150e8              /* its setter: mov PM_NEXT_ARGS,a1 first, checked once */
++static const u8 pm_next_head[6] = {0xfc, 0xdd, 0x04, 0xf4, 0x35, 0x62};
++
++static void pm_next_clear(void)
++{
++    static int code_ok = -1;
++    u32 i;
++
++    if (code_ok < 0) {
++        code_ok = 1;
++        for (i = 0; i < sizeof(pm_next_head); i++)
++            if (((const volatile u8 *)(PM_NEXT_SET + UNCACHED))[i] != pm_next_head[i])
++                code_ok = 0;
++    }
++    if (code_ok)
++        for (i = 0; i < PM_NEXT_ARGS_N; i++)
++            ((volatile u16 *)PM_NEXT_ARGS)[i] = 0;
++}
++#define PM_LEAVE_MS 300                     /* OMK_PM_LEAVE_SHOOTING: the screen's timeout, after its repaint */
++#define PM_STATE_SHOOTING 0x108             /* the state the screen's own OK on the strip goes to (OM-Emu, stock) */
++void drv_tramp_scp_pm(void);                /* thunks.s */
++void drv_tramp_pm_built(void);
++static volatile u32 entry_armed, entry_origin, entry_ms, entry_count;
++static volatile u32 pmk_entry;              /* 1 while OMK_EV_PM_ENTRY is in the modules' handlers */
++
++/* The bytes around both sites as on firmware 1.1 (the rest of each call, what follows it): {address, n, bytes} */
++static const struct {
++    u32 addr;
++    u8 n, bytes[13];
++} entry_ctx[] = {
++    {0x60ecf50e, 8, {0x9f, 0x04, 0x80, 0x18, 0xf8, 0x93, 0x0c, 0x8c}},      /* mov 4,a3; mov 24,d0; movhu d0,(12,sp); mov d3,d0 */
++    {0x60ecf51b, 5, {0x00, 0x00, 0xcc, 0x02, 0x02}},                         /* the call's end; jmp 0x60ecf71f */
++    {0x60ecf71f, 3, {0xf8, 0xbe, 0x0c}},                                     /* movhu (12,sp),d2 */
++    {0x60f14fee, 9, {0xfc, 0x83, 0xa4, 0x91, 0xe5, 0x61, 0xde, 0x00, 0x00}},/* movhu d0,(PM_ORIGIN); retf */
++    {0x60ed5df3, 6, {0xfc, 0x80, 0xf4, 0x88, 0xe5, 0x61}},                   /* mov a0,(SCR_OBJ) */
++    {0x60ed5dfe, 13, {0x00, 0x04, 0xf0, 0x04, 0x80, 0x01, 0xfa, 0x25, 0x28, 0x04, 0xf0, 0xf1, 0xdf}},
++    {0x60ed5e0b, 2, {0xb0, 0x20}},                                           /* ret [d2,a2,a3],32 */
++};
++
++static int drv_pm_entry_install(void)
++{
++    static const u8 scp[JMP_LEN] = {0xdd, 0xd8, 0x5a, 0x04, 0x00};    /* call 0x60f14fee */
++    static const u8 built[JMP_LEN] = {0xdd, 0x2d, 0xac, 0xa1, 0xff};  /* call 0x608f0a26 */
++    static int rc = -1;
++    u32 i, k;
+ 
+-static int pm_widget(u32 w, u32 parent)
++    if (rc >= 0)
++        return rc;
++    for (i = 0; i < sizeof(entry_ctx) / sizeof(entry_ctx[0]); i++)
++        for (k = 0; k < entry_ctx[i].n; k++)
++            if (*(const volatile u8 *)(entry_ctx[i].addr + k + UNCACHED) != entry_ctx[i].bytes[k]) {
++                log_printf(OMK_LOG_WARN, "pm: no entry from the control panel: firmware code at %x differs",
++                           entry_ctx[i].addr + k);
++                return rc = 4;
++            }
++    rc = drv_code_jump(PM_BUILT_SITE, built, (void *)drv_tramp_pm_built);   /* alone it changes nothing */
++    if (!rc)
++        rc = drv_code_jump(SCP_PM_SITE, scp, (void *)drv_tramp_scp_pm);
++    if (rc)
++        log_printf(OMK_LOG_WARN, "pm: no entry from the control panel: %d", rc);
++    return rc;
++}
++
++/* _drv_tramp_scp_pm, before the origin is stored: the panel's Picture Mode cell opens the screen. Returns the origin */
++u32 drv_pm_entry_arm(u32 origin)
+ {
+-    u32 vt;
++    if (drv_cpu() == 0) {
++        entry_origin = origin & 0xffff;
++        entry_ms = omk_ms();
++        entry_armed = 1;
++    }
++    return origin;
++}
+ 
+-    if (!ram_ptr(w) || *(volatile u32 *)(w + 20) != parent)
+-        return 0;
+-    vt = *(volatile u32 *)w;
+-    return ram_ptr(vt) && *(volatile u32 *)(vt + 76) == W_SET && *(volatile u32 *)(vt + 80) == W_GET;
++static void entry_orig(void *data, void *ctx)
++{
++    (void)ctx;
++    ((omk_ev_pm_entry *)data)->taken = 0;   /* nobody took it: the screen as the camera has it */
+ }
+ 
+-void drv_pm_widgets(int hide)
++/* _drv_tramp_pm_built: the constructor has built, stored and shown the screen */
++void drv_pm_built(void)
+ {
+-    static u8 told_none, told_back;
+-    static u32 reshown;
+-    u32 win = *(volatile u32 *)PM_WINDOW, c, i, vis[2];
++    omk_ev_pm_entry d;
++    u32 late, origin, taken;
+ 
+-    if (drv_cpu() != 0)
++    if (drv_cpu() != 0 || !entry_armed)
++        return;
++    entry_armed = 0;
++    late = omk_ms() - entry_ms;
++    origin = *(volatile u16 *)PM_ORIGIN;
++    if (late > ENTRY_MS || origin != entry_origin || !ram_ptr(*(volatile u32 *)SCR_OBJ)) {
++        log_printf(OMK_LOG_INFO, "pm: control panel entry dropped (%u ms, origin %u / %u)", late, origin, entry_origin);
+         return;
+-    if (!ram_ptr(win) || !pm_widget(c = *(volatile u32 *)(win + pm_child[0]), win) ||
+-        *(volatile u32 *)c != PM_CTRL_VT)
+-        win = 0;                            /* not the picture mode screen as on this firmware */
+-    if (pm_hidden && pm_hidden != win)
+-        pm_hidden = 0;                      /* another window: the hidden one is gone */
+-    if (hide && !win && !told_none) {
+-        told_none = 1;                      /* camera 2026-12-06: the column stayed; say why if it is this */
+-        log_printf(OMK_LOG_WARN, "ui: full screen: the picture mode window at %08x is not as on this firmware "
+-                   "(window %08x): its widgets stay", PM_WINDOW, *(volatile u32 *)PM_WINDOW);
+-    }
+-    if (hide && win && !pm_hidden) {
+-        for (i = 0; i < 2; i++) {
+-            c = *(volatile u32 *)(win + pm_child[i]);
+-            vis[i] = pm_widget(c, win) ? drv_call_get(W_GET, c) & 0xffff : 0xffff;
+-            pm_hid[i] = vis[i] == 1 ? c : 0;   /* visible ones only */
+-            if (pm_hid[i])
+-                drv_set_visible(c, 0);
+-        }
+-        pm_hidden = win;
+-        reshown = 0;
+-        told_back = 0;
+-        log_printf(OMK_LOG_INFO, "ui: the screen's widgets hidden (a full-screen drawing; window 0x%08x: +%u %08x "
+-                   "visible %u, +%u %08x visible %u)", win, pm_child[0], *(volatile u32 *)(win + pm_child[0]), vis[0],
+-                   pm_child[1], *(volatile u32 *)(win + pm_child[1]), vis[1]);
+-    } else if (hide && pm_hidden) {
+-        for (i = 0; i < 2; i++)             /* the screen showed one again (its panel update): hide it again */
+-            if (pm_hid[i] && *(volatile u32 *)(pm_hidden + pm_child[i]) == pm_hid[i] &&
+-                (drv_call_get(W_GET, pm_hid[i]) & 0xffff) == 1) {
+-                drv_set_visible(pm_hid[i], 0);
+-                reshown++;
+-            }
+-        if (reshown && !told_back) {
+-            told_back = 1;
+-            log_printf(OMK_LOG_INFO, "ui: the screen showed its widgets again during a full-screen drawing: hidden again");
+-        }
+-    } else if (!hide && pm_hidden) {
+-        for (i = 0; i < 2; i++)
+-            if (pm_hid[i] && *(volatile u32 *)(pm_hidden + pm_child[i]) == pm_hid[i])
+-                drv_set_visible(pm_hid[i], 1);
+-        pm_hidden = 0;
+-        log_printf(OMK_LOG_INFO, "ui: the screen's widgets shown again (re-hidden %u times)", reshown);
+     }
++    d.from = OMK_PM_FROM_SCP;
++    d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
++    d.taken = 1;
++    pmk_active = 1;
++    pmk_entry = 1;
++    pmk_repaint = 0;
++    ev_dispatch(OMK_EV_PM_ENTRY, &d, entry_orig, 0);
++    taken = d.taken;
++    pmk_entry = 0;
++    pmk_active = 0;
++    entry_count++;
++    log_printf(OMK_LOG_INFO, "pm: entry %u from the control panel (item %u, %u ms): %s", entry_count, d.item, late,
++               taken ? (ui_visit_any() ? "a module's visit" : "taken") : "the camera's screen");
++    if (pmk_repaint)
++        pm_repaint();
++    pmk_repaint = 0;
+ }
+ 
+ /* The screen's timer restarted with its time now (pm_ms) on its container (*SCR_OBJ), when the container's +92 is 1, as
+@@ -557,7 +619,7 @@ void drv_pm_widgets(int hide)
+ void drv_ui_timer(u32 ms, u32 container);   /* thunks.s */
+ static const u8 ut_timer_head[8] = {0x87, 0x82, 0xdd, 0xef, 0x8a, 0xe6, 0xff, 0x00};
+ 
+-static void pm_activity(void)
++static int pm_timer_set(u32 ms)
+ {
+     static int code_ok = -1;
+     u32 c = *(volatile u32 *)SCR_OBJ, i;
+@@ -569,23 +631,30 @@ static void pm_activity(void)
+                 code_ok = 0;                /* another firmware: the screen keeps its own timer */
+     }
+     if (!code_ok || !ram_ptr(c))
+-        return;
++        return 0;
+     c = *(volatile u32 *)c;
+     if (!ram_ptr(c) || *(volatile u32 *)(c + 92) != 1)
+-        return;
+-    drv_ui_timer((u32)pm_ms, c);
++        return 0;
++    drv_ui_timer(ms, c);
++    return 1;
++}
++
++static void pm_activity(void)
++{
++    pm_timer_set((u32)pm_ms);
+ }
+ 
+ void drv_hook_pmkey(hook_regs *r)
+ {
+     omk_ev_pm_key d;
+-    int taken;
++    int taken, soon;
+ 
+     if (drv_cpu() != 0) {
+         other_cpu_calls()[OMK_EV_PM_KEY]++;
+         r->result = drv_orig_pmkey(r);
+         return;
+     }
++    entry_armed = 0;                        /* API 33: the screen is past its entry */
+     d.code = r->d0 & 0xffff;
+     d.key = pmk_key(d.code);
+     d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
+@@ -594,16 +663,31 @@ void drv_hook_pmkey(hook_regs *r)
+     pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD || d.key == OMK_KEY_INFO;
+     pmk_active = 1;
+     taken = !ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r);
++    soon = taken && d.leave == OMK_PM_LEAVE_SHOOTING;
+     if (taken)
+-        r->result = d.leave;
++        r->result = soon ? 0 : d.leave;
+     pmk_active = 0;
+     pmk_ok_press = 0;
++    if (soon) {                             /* the screen stays for this key: a full drawing goes down and the screen
++                                               draws itself again (the C3D plane back to the strip's); then its own
++                                               timeout, due in PM_LEAVE_MS, takes it to shooting as the camera does. A
++                                               state given here instead closed the screen over the drawing (OM-Emu: the
++                                               plane stayed up and the control panel no longer opened) */
++        if (ui_visit_any())
++            ui_visit_revoke(OMK_VISIT_END_LEAVE);
++        pm_repaint();
++        if (!pm_timer_set(PM_LEAVE_MS)) {
++            r->result = PM_STATE_SHOOTING;  /* no timer of this firmware's: the state, as the action's end gives it */
++            pm_next_clear();
++        }
++    } else if (taken && r->result)
++        pm_next_clear();                    /* as the action's own end for every state it goes to (0x60ed5ce4) */
+     if (r->result)                          /* the screen closes (another screen, back, its timeout): a visit over it ends */
+         ui_visit_revoke(OMK_VISIT_END_LEAVE);
+     else {
+-        if (taken && ui_visit_any())        /* a key of the visit is the user's activity: the screen stays its time */
++        if (taken && !soon && ui_visit_any())   /* a key of the visit is the user's activity: the screen stays its time */
+             pm_activity();
+-        if (pmk_repaint)
++        if (pmk_repaint && !soon)
+             pm_repaint();
+     }
+     pmk_repaint = 0;
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index d61c19d..04523b1 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -426,6 +426,7 @@ void drv_edp_look_none(void)
+  * renderer (CPU 1) cannot log, it only counts; a warning at most every DROP_TOLD_MS while frames keep losing points */
+ #define DROP_TOLD_MS 5000
+ static void kt_settle(void);                /* below: full-screen drawings (API 30) */
++static u32 osd_blanked;                     /* below: the panel updates that left the controls out (API 33) */
+ 
+ void drv_edp_service(void)
+ {
+@@ -559,6 +560,12 @@ static u8 kt_ok;                            /* the tables and the kind-7 hook ar
+ static u8 kt_on, kt_started, kt_seen;       /* entries swapped; a start went out swapped; our kind-7 drawing seen running */
+ static u8 kt_logged;
+ static u32 kt_off_ms;                       /* when the full drawing was taken down (0: still up) */
++/* API 33: the entries go back only after the bridge has shown no kind-7 drawing for KT_QUIET_MS on end (a change of output,
++ * LCD <-> EVF, ends the drawing and starts it again: between the two the running id is 0 for a moment, and the new start
++ * may still be on its way to the bridge with the swapped kind) */
++#define KT_QUIET_MS 400
++static u32 kt_quiet_ms;                     /* since when the running id has not been 8 (0: it is) */
++static u32 kt_last_id, kt_restarts;
+ 
+ /* Core task, at the profiles' install: the five tables as on firmware 1.1 and the renderer's kind-7 hook in place */
+ void drv_edp_full_check(int hook_ok)
+@@ -603,6 +610,9 @@ static void kt_full(int on)
+ {
+     if (on && !kt_on && kt_write(1)) {
+         kt_started = kt_seen = kt_logged = 0;
++        kt_quiet_ms = 0;
++        kt_restarts = 0;
++        osd_blanked = 0;
+         log_printf(OMK_LOG_INFO, "ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id %u)",
+                    *(const volatile u32 *)C3D_ID);
+     }
+@@ -624,6 +634,20 @@ static void kt_settle(void)
+         return;
+     if (id == C3D_ID_FULL && kt_started)
+         kt_seen = 1;
++    if (id == C3D_ID_FULL)
++        kt_quiet_ms = 0;
++    else if (!kt_quiet_ms)
++        kt_quiet_ms = omk_ms() | 1;
++    if (kt_logged && !kt_off_ms && id != kt_last_id) {   /* the drawing ended and started again (the output changed) */
++        if (id == C3D_ID_FULL) {
++            kt_restarts++;
++            log_printf(OMK_LOG_INFO, "ui: full screen restarted (%u): C3D id %u, plane row %ux%u stride %u, out %ux%u at "
++                       "%u,%u; %u frames", kt_restarts, id, row[0], row[1], row[2], row[4], row[5], row[6], row[7],
++                       e[EDP_FULLN]);
++        } else
++            log_printf(OMK_LOG_INFO, "ui: full screen: C3D id %u (was %u) while published", id, kt_last_id);
++    }
++    kt_last_id = id;
+     if (kt_seen && !kt_logged && e[EDP_FULLN]) {
+         kt_logged = 1;
+         size = *(const volatile u32 *)C3D_SIZE;
+@@ -633,6 +657,8 @@ static void kt_settle(void)
+     }
+     if (!kt_off_ms || id == C3D_ID_FULL)
+         return;                             /* still published, or our kind-7 drawing still runs */
++    if (kt_seen && omk_ms() - kt_quiet_ms < KT_QUIET_MS)
++        return;                             /* ended only a moment ago: a new start may be on its way */
+     if (kt_started && !kt_seen && omk_ms() - kt_off_ms < KT_SETTLE_MS)
+         return;                             /* a start may still be on its way to the bridge */
+     if (kt_started && !kt_logged)
+@@ -641,12 +667,13 @@ static void kt_settle(void)
+     if (!kt_write(0))
+         return;
+     kt_off_ms = 0;
+-    log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames)", id, e[EDP_FULLN]);
++    log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames, %u restarts, %u panel "
++               "updates without controls, %u ms after the end)", id, e[EDP_FULLN], kt_restarts, osd_blanked,
++               omk_ms() - kt_off_ms);
+     e[EDP_FULLN] = 0;
+ }
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
+ int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
+-void drv_pm_widgets(int hide);              /* drv.c: the screen's widgets hidden (a full drawing) or shown */
+ 
+ /* GUI task, from _drv_item_strip after the strip's own handler: 1 - give the panel the Color Creator background */
+ u32 drv_edp_strip(void)
+@@ -664,8 +691,31 @@ u32 drv_edp_strip(void)
+         kt_started = 1;                     /* the GUI starts (or keeps) the strip's drawing: as kind 7 */
+     drv_unlock(st);
+     kt_settle();
+-    drv_pm_widgets(on && kt_on);            /* API 30: a full drawing covers the screen: its widgets hidden */
+-    return on;
++    return on ? (kt_on ? 2 : 1) : 0;        /* 2: a full drawing - the panel's own controls are left out (drv_edp_osd) */
++}
++
++/* API 33, GUI task: from _drv_item_strip, in a panel update while a full drawing of ours is published, after the strip's
++ * handler and the Color Creator background. The panel update publishes its blocks after the item handlers (the common
++ * tail at 0x60e49e4a): block 0x115 (panel+16, 252 bytes) holds the column's and the strip's visibility bytes and their
++ * descriptors (0x60dad480 lays them out, 0x60dad4eb draws them). Left blank in this update, the screen shows none of its
++ * own controls (OM-Emu, stock Natural: the composite without the column, the strip and the title); byte 1 (panel+17)
++ * stays the background's. The panel's next update without a full drawing fills the block again as the camera has it:
++ * nothing to restore */
++#define OSD_BLOCK 16
++#define OSD_BYTES 252
++
++void drv_edp_osd(u32 panel)
++{
++    volatile u8 *b = (volatile u8 *)(panel + OSD_BLOCK);
++    u32 i;
++
++    if (drv_cpu() != 0 || !kt_on || !panel)
++        return;
++    for (i = 0; i < OSD_BYTES; i++)
++        if (i != 1)
++            b[i] = 0;
++    if (!osd_blanked++)
++        log_printf(OMK_LOG_INFO, "ui: full screen: the screen's own controls left out (panel %08x)", panel);
+ }
+ 
+ int drv_ui_draw(const void *cani, u32 size)
+@@ -742,7 +792,6 @@ static const struct {
+     {0x60e4ab3a, {0x00, 0x42, 0x10, 0x42, 0x14, 0x42, 0x18, 0xf1}},   /* handler of the Color Creator item (film look) */
+     {0x60e49e05, {0x5c, 0x08, 0x80, 0x01, 0xfa, 0x50, 0xf4, 0x00}},   /* the dispatcher's branch of the strip (item 111) */
+     {0x60e4a60d, {0x47, 0x14, 0xdd, 0xf4, 0xd6, 0x0e, 0x00, 0x00}},   /* handler of the strip */
+-    {0x60f04d10, {0x82, 0x92, 0xba, 0x00, 0xc8, 0x1d, 0x83, 0x17}},   /* set_visible (drv.c drv_pm_widgets) */
+ };
+ 
+ /* Core task, at the profiles' install, before the renderer hook. 0, 1 - the firmware code differs, 2 - no memory */
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 5b9430d..b31a44a 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -16,7 +16,6 @@ f_rename = 0x606aa6ba;                  /* a0 old path, a1 new path -> d0 0; req
+ f_mkdir = 0x606aa81f;
+ f_exists = 0x606ab659;
+ f_dcache_inv = 0x608442e6;              /* invalidate a data cache range, L1 and second level, this CPU */
+-f_set_visible = 0x60f04d10;             /* a widget shown or hidden: a0 the widget, d0 0 / 1 (GUI task) */
+ f_ev_create = 0x60051ace;               /* acre_Event1 */
+ f_ev_wait = 0x60051143;                 /* OlyEvWt */
+ f_ev_set = 0x60051078;                  /* OlyEvSt */
+@@ -49,6 +48,9 @@ f_phyalloc = 0x60023818;                /* scheap_phyalloc: uncached heap, one f
+ f_phyfree = 0x6002384a;
+ pm_back = 0x602d7969;                   /* past the displaced instructions of handler 111 */
+ s1_back = 0x60323a6a;                   /* past the displaced instruction of API 0x80001 */
++pm_origin_set = 0x60f14fee;             /* API 33: the picture mode screen's origin (d0) */
++scp_pm_back = 0x60ecf71f;               /* the control panel's dispatcher after its Picture Mode cell's call */
++pm_show_get = 0x608f0a26;               /* the object whose method 1064 the screen's constructor calls last */
+ pmkey_back = 0x60ed5c1d;                /* past the displaced instructions of the picture mode screen's action */
+ /* power hooks: past the displaced instructions */
+ off_back = 0x6089e779;                  /* CameraCommon::shutDown 0x6089e774 */
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index d1aa4ea..feb20e5 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -17,7 +17,7 @@
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+ 	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7
+-	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_set_visible, _drv_call_get, _drv_prop_tramp, _drv_nd_sel
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+ 	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
+@@ -996,7 +996,8 @@ _drv_item_cc:
+ 	jmp	item_back
+ 
+ # Item 111, the picture mode strip, in place of its stub 0x60e49e05 (a3 the panel): as the stub - its byte store into the
+-# dispatcher's object, the strip's handler - then drv_edp_strip (editor.c, API 28): 1 - a module's drawing is published:
++# dispatcher's object, the strip's handler - then drv_edp_strip (editor.c, API 28): 1 - a module's drawing is published
++# (2 - a full-screen one, API 33: then drv_edp_osd leaves the screen's own controls out of this panel update):
+ # the panel gets the Color Creator background as the editor items give it (no Reset hint), so the GUI orders the drawing
+ # here too; 0 - the background as the handler left it. The legacy line's gv_mode / gpu_mode did the same (dev13)
+ _drv_item_strip:
+@@ -1011,6 +1012,7 @@ _drv_item_strip:
+ 	add	32,sp
+ 	cmp	0,d0
+ 	beq	1f
++	mov	d0,d1
+ 	mov	4278,a0
+ 	add	a3,a0
+ 	clr	d0
+@@ -1021,12 +1023,17 @@ _drv_item_strip:
+ 	mov	1,d0
+ 	movbu	d0,(12,a0)
+ 	movbu	d0,(17,a3)
++	cmp	2,d1				# API 33: a full drawing - the screen's own controls left out of this update
++	bne	1f
++	mov	a3,d0
++	add	-32,sp
++	call	_drv_edp_osd,[],0
++	add	32,sp
+ 1:	jmp	item_back
+ 
+ # A firmware method by its pointer, as the screen calls its panel's update (calls (a1), a0 the object; FUN_60ec8d94):
+ # d0 the code, d1 the object
+ _drv_call_a0:
+-_drv_call_get:				# the same, d0 the method's result
+ 	movm	[d2,d3,a2,a3],(sp)
+ 	mov	d0,a1
+ 	mov	d1,a0
+@@ -1036,17 +1043,29 @@ _drv_call_get:				# the same, d0 the method's result
+ 	movm	(sp),[d2,d3,a2,a3]
+ 	rets
+ 
+-# A widget shown or hidden (stock set_visible 0x60f04d10: a0 the widget, d0 0 / 1; its vtable entries 80 get, 76 set):
+-# d0 the widget, d1 the flag. GUI task
+-_drv_set_visible:
+-	movm	[d2,d3,a2,a3],(sp)
+-	mov	d0,a0
+-	mov	d1,d0
+-	add	-8,sp
+-	call	f_set_visible,[d2,d3,a2],16
+-	add	8,sp
+-	movm	(sp),[d2,d3,a2,a3]
+-	rets
++# API 33 (drv.c): the super control panel's Picture Mode cell, in place of its call of the screen's origin setter
++# 0x60f14fee at 0x60ecf516 (d0 the origin; a3 and (12,sp) already hold the next state 0x418): the entry armed
++# (drv_pm_entry_arm returns d0), the call as the site made it, then where the site went on (jmp 0x60ecf71f). C keeps a3
++_drv_tramp_scp_pm:
++	add	-32,sp
++	call	_drv_pm_entry_arm,[],0
++	add	32,sp
++	call	pm_origin_set,[],0
++	jmp	scp_pm_back
++
++# API 33: the picture mode screen's constructor 0x60ed5d08, in place of its last call (0x60ed5df9, after the screen
++# object is stored): the call and its method 1064 as the constructor makes them, then drv_pm_built (the entry), then
++# the constructor's own return (its frame: movm [d2,a2,a3]; add -20,sp)
++_drv_tramp_pm_built:
++	call	pm_show_get,[],4
++	mov	(a0),a1
++	mov	1,d0
++	mov	(1064,a1),a1
++	calls	(a1)
++	add	-32,sp
++	call	_drv_pm_built,[],0
++	add	32,sp
++	ret	[d2,a2,a3],32
+ 
+ # The screen's timer again, as its container restarts it when a child consumed a command (stock 0x60e3ca89..0x60e3ca9b;
+ # the legacy line's ui_activity): event 500 for d0 ms, a0 the container (d1). GUI task
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index b03b046..fafb84f 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 32
++#define OMK_API_VERSION 33
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -370,7 +370,8 @@ typedef struct {
+      * a late call from an ended visit changes nothing. Core ends the visit by itself when the screen closes (MENU, OK of
+      * the firmware, a half-press, its timeout), when the camera goes to sleep and when it powers off:
+      * end(gen, reason, ctx) is called once, in the task that ended it (keep it short: no card, no sleep), and not when the
+-     * module ends the visit itself. visit_begin: 0 - refused (not in such a call, a visit is open, bad arguments).
++     * module ends the visit itself. API 33: also from the module's REPLACE handler of OMK_EV_PM_ENTRY, in that call.
++     * visit_begin: 0 - refused (not in such a call, a visit is open, bad arguments).
+      * visit_end: 0; -1 not the module's open visit. visit_now: the module's open visit's generation, 0 none */
+     u32 (*visit_begin)(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
+     int (*visit_end)(omk_mod *m, u32 gen);
+diff --git a/src/sdk/include/omk_events.h b/src/sdk/include/omk_events.h
+index 94883f9..e439ec3 100644
+--- a/src/sdk/include/omk_events.h
++++ b/src/sdk/include/omk_events.h
+@@ -56,6 +56,10 @@ typedef struct {
+                                                picture mode strip; else the column's row (a firmware item number) */
+ } omk_ev_pm_key;
+ #define OMK_PM_ITEM_STRIP 111
++/* API 33: a `leave` a REPLACE handler may give besides 0: the screen closes back to shooting, as the camera's own OK on
++ * the strip does. The screen stays for that key (a full drawing goes down, the screen draws itself again) and its own
++ * timeout then closes it about 0.3 s later, the camera's way to shooting; the visit ends at once */
++#define OMK_PM_LEAVE_SHOOTING 0x80000001u
+ 
+ /* The picture profile changed by a write of the picture mode (the picture mode screen's strip, the super control panel,
+  * the menu), in the GUI task on CPU 0, after the firmware's own setter returned and the picture mode was rebuilt. `from`
+@@ -68,6 +72,21 @@ typedef struct {
+     u32 to;                                 /* the profile now */
+ } omk_ev_prof_change;
+ 
+-#define OMK_EV_COUNT 5                      /* ids 1..OMK_EV_COUNT-1 */
++/* API 33. The picture mode screen was opened from the super control panel's Picture Mode cell (OM-5 Mark II 1.1: the
++ * panel's item 111, with OK or a touch), in the GUI task once the screen is built and drawn, before its first key.
++ * A REPLACE handler that does not call next takes the screen: during that call it may begin a visit (visit_begin) and
++ * draw (ui_draw); the screen is drawn again after the handlers. No profile write (prof_write) during it. The OK that
++ * opened the screen still has its release (and perhaps its hold) to come: OMK_KEY_OK_UP / OMK_KEY_OK_HOLD. Every
++ * other way into the screen (the menu, a custom mode, the screen's own return) is no event. `taken`: outcome, 1 - a
++ * REPLACE handler took it (NOTIFY_AFTER). Phases: NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER */
++#define OMK_EV_PM_ENTRY 5
++#define OMK_PM_FROM_SCP 1
++typedef struct {
++    u32 from;                               /* OMK_PM_FROM_SCP */
++    u32 item;                               /* the item under the cursor as the screen opened (as omk_ev_pm_key) */
++    u32 taken;                              /* outcome */
++} omk_ev_pm_entry;
++
++#define OMK_EV_COUNT 6                      /* ids 1..OMK_EV_COUNT-1 */
+ 
+ #endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 8bbb2d1..d05292d 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -363,6 +363,8 @@ int drv_ev_supported(u32 event, u32 *phases)
+         *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER;
+     else if (event == OMK_EV_PROF_CHANGE)
+         *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_NOTIFY_AFTER;
++    else if (event == OMK_EV_PM_ENTRY)
++        *phases = OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER;
+     else
+         return 0;
+     return 1;
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 92df63f..e6afbae 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -85,6 +85,25 @@ static void h_replace_lo(omk_ev *ev, void *data, void *ctx)
+     the_api->next(ev);
+ }
+ 
++/* API 33: the control panel's entry - taken when the screen opened on the strip, else passed on */
++static u32 entry_seen;
++static void h_entry(omk_ev *ev, void *data, void *ctx)
++{
++    omk_ev_pm_entry *d = data;
++
++    (void)ctx;
++    entry_seen++;
++    if (d->from == OMK_PM_FROM_SCP && d->item == OMK_PM_ITEM_STRIP)
++        return;                             /* taken: the module shows its own view */
++    the_api->next(ev);
++}
++
++static void orig_entry(void *data, void *ctx)
++{
++    (void)ctx;
++    ((omk_ev_pm_entry *)data)->taken = 0;
++}
++
+ static void h_filter_after(omk_ev *ev, void *data, void *ctx)
+ {
+     omk_ev_pictmode_check *d = data;
+@@ -337,6 +356,8 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_FILTER_AFTER, 0, h_filter_after, 0) == 0);
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_AFTER, 0, h_notify_after, m) == 0);
+     CHECK(api->on(m, OMK_EV_S1_API, OMK_PH_NOTIFY_BEFORE, 0, h_s1, 0) == 0);
++    CHECK(api->on(m, OMK_EV_PM_ENTRY, OMK_PH_REPLACE, 0, h_entry, 0) == 0);
++    CHECK(api->on(m, OMK_EV_PM_ENTRY, OMK_PH_FILTER_AFTER, 0, h_entry, 0) == -2);   /* no such phase */
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_FILTER_BEFORE, 0, h_filter_after, 0) == -2);
+     CHECK(api->on(m, OMK_EV_S1_API, OMK_PH_REPLACE, 0, h_s1, 0) == -2);
+     CHECK(api->on(m, 99, OMK_PH_NOTIFY_BEFORE, 0, h_s1, 0) == -1);
+@@ -419,6 +440,14 @@ static void test_events(void)
+     CHECK(ev_dispatch(OMK_EV_PICTMODE_CHECK, &d, orig_pm, 0) == 1);
+     CHECK(!strcmp(trace, "nROrOfa") && d.allowed == 1 && orig_calls == 3);
+ 
++    {                                       /* API 33: the control panel's entry, taken or passed on */
++        omk_ev_pm_entry e = {OMK_PM_FROM_SCP, OMK_PM_ITEM_STRIP, 1};
++
++        CHECK(host_installs[OMK_EV_PM_ENTRY] == 1 && !strcmp(ev_name(OMK_EV_PM_ENTRY), "pm_entry"));
++        CHECK(ev_dispatch(OMK_EV_PM_ENTRY, &e, orig_entry, 0) == 0 && e.taken == 1 && entry_seen == 1);
++        e.item = 5029;
++        CHECK(ev_dispatch(OMK_EV_PM_ENTRY, &e, orig_entry, 0) == 1 && e.taken == 0 && entry_seen == 2);
++    }
+     ntrace = 0;
+     CHECK(ev_dispatch(OMK_EV_S1_API, 0, orig_pm, 0) == 1);
+     CHECK(!strcmp(trace, "O"));             /* the s1 handler is disabled in the INI: the original only */
+-- 
+2.43.0
+

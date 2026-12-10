@@ -1,0 +1,298 @@
+From 3a3be044a1704018a956f88e935876c0c9294ae9 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:51:23 +0000
+Subject: [PATCH] feat(profiles): Picture mode chosen from a visit, as the
+ strip's OK (API 34)
+
+pm_select(m, prof): the module whose visit is open, during its OK press,
+chooses Color / Monochrome Profile n or Natural through the UI settings
+object's own write method (picture mode 111, then the control panel's
+recent mode 2149), so the profile service, its change event and the
+firmware's rebuild run as for the strip. Refused outside the OK press,
+during a profile change, for another module, and where the camera mode
+keeps its own picture mode.
+---
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  2 ++
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      | 16 ++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c      | 19 +++++++++++++++++++
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/pictprof.c | 21 +++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s   | 15 ++++++++++++++-
+ src/sdk/include/omk_api.h            | 10 +++++++++-
+ tests/host/host_drv.c                | 10 ++++++++++
+ tests/host/test_core.c               | 12 ++++++++++++
+ 11 files changed, 106 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/api.c b/src/core/api.c
+index f865b3d..b89cc81 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -375,6 +375,7 @@ static const omk_api api = {
+     ui_draw,
+     prof_sharp,
+     prof_nd,
++    prof_pm_select,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 8cb429d..2456049 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -147,6 +147,8 @@ int drv_prof_read(const u16 *cells, s16 *values, u32 n);
+  * firmware */
+ int drv_prof_sharp(u32 k, s32 value);
+ int drv_nd_ext(u32 step);                   /* API 31: Live ND16 shot as step 5 / 6, 0 stock; -3 not on this firmware */
++int drv_pm_select(u32 prof);                /* API 34: the picture mode as the strip's OK writes it; -2 not in an OK
++                                               press, -3 not on this firmware, -4 the mode keeps its own picture mode */
+ /* pictprof.c to drv.c: a picture mode write changed the profile; after the write, the event */
+ void drv_prof_changed(u32 from, u32 to);
+ void drv_prof_change_run(void);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 2363700..46bc851 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -11,6 +11,7 @@ int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);   /* API
+ int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);          /* API 26 */
+ int prof_sharp(omk_mod *m, u32 prof, s32 value);                          /* API 29 */
+ int prof_nd(omk_mod *m, u32 step);                                         /* API 31 */
++int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34 */
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 8e71ae3..91fb370 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -5,6 +5,7 @@
+ #include "omk_log.h"
+ #include "omk_mod.h"
+ #include "omk_prof.h"
++#include "omk_ui.h"
+ 
+ /* [core] fw_cache_inv: the firmware's own cache invalidation in the hooks of the picture mode screen instead of the read
+  * eviction - not tried on the camera, a debug build's key; a release build always evicts by reading */
+@@ -203,6 +204,21 @@ int prof_nd(omk_mod *m, u32 step)
+     return rc;
+ }
+ 
++int prof_pm_select(omk_mod *m, u32 prof)
++{
++    int rc;
++
++    if (!m || (prof != OMK_PROF_NONE && !valid(prof)) || !ui_visit_now(m))
++        return -1;
++    rc = drv_pm_select(prof);
++    if (!rc)
++        log_printf(OMK_LOG_INFO, "profiles: %s chose the picture mode: %s %u", m->name,
++                   prof == OMK_PROF_NONE ? "natural" : kind(prof), OMK_PROF_NUM(prof));
++    else
++        log_printf(OMK_LOG_WARN, "profiles: %s: picture mode not chosen (%d)", m->name, rc);
++    return rc;
++}
++
+ int prof_owned(void)
+ {
+     return owner != 0;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 9e7403e..52708e4 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -378,6 +378,7 @@ u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0
+ 
+ /* 1 while a press of OK (or its hold) or INFO on the picture mode screen is in the modules' handlers (GUI task, CPU 0) */
+ static volatile u32 pmk_ok_press;
++static volatile u32 pmk_key_now;              /* the key of the press in progress (API 34) */
+ /* 1 while any picture mode screen key is in the modules' handlers (API 27: a visit may begin) */
+ static volatile u32 pmk_active;
+ /* API 28: a module's drawing changed: the screen's panel is drawn again after the key's handlers */
+@@ -403,6 +404,22 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+     return 0;
+ }
+ 
++int drv_ui_select(u32 mode);                /* pictprof.c */
++
++/* API 34: during the user's OK press on the picture mode screen only (not INFO, not a profile change) */
++int drv_pm_select(u32 prof)
++{
++    u32 mode;
++
++    if (drv_cpu() != 0 || !pmk_ok_press || pmk_key_now != OMK_KEY_OK || pc_busy)
++        return -2;
++    if (prof == OMK_PROF_NONE)
++        mode = 1;                           /* Natural, as the UI numbers it */
++    else
++        mode = (OMK_PROF_IS_MONO(prof) ? 56 : 53) + OMK_PROF_NUM(prof);
++    return drv_ui_select(mode);
++}
++
+ int drv_prof_read(const u16 *cells, s16 *values, u32 n)
+ {
+     u32 i;
+@@ -661,6 +678,7 @@ void drv_hook_pmkey(hook_regs *r)
+     d.leave = 0;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+     pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD || d.key == OMK_KEY_INFO;
++    pmk_key_now = d.key;
+     pmk_active = 1;
+     taken = !ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r);
+     soon = taken && d.leave == OMK_PM_LEAVE_SHOOTING;
+@@ -668,6 +686,7 @@ void drv_hook_pmkey(hook_regs *r)
+         r->result = soon ? 0 : d.leave;
+     pmk_active = 0;
+     pmk_ok_press = 0;
++    pmk_key_now = 0;
+     if (soon) {                             /* the screen stays for this key: a full drawing goes down and the screen
+                                                draws itself again (the C3D plane back to the strip's); then its own
+                                                timeout, due in PM_LEAVE_MS, takes it to shooting as the camera does. A
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index b31a44a..7a85337 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -155,6 +155,7 @@ str_back = 0x60d52ee3;                  /* the string getter past mov 0x61e53d30
+ orig_ui_count = 0x608ef279;             /* UI object +24: d0 id -> d0 the number of values */
+ orig_ui_byidx = 0x608ef4a1;             /* +28: d0 id, d1 index, a1 where (or 0) -> d0 the value, -1 past the end */
+ orig_ui_selectable = 0x608eee71;        /* +36: d0 id, d1 value -> d0 1 selectable */
++ui_obj_ptr = 0x61e44380;                /* the UI settings object (0x6218e9f8 once made; its getter 0x608eede0..) */
+ prop_cb_orig = 0x6023dabe;              /* the shooting parameters' property reader (API 31) */
+ nd_sel_store = 0x6023c875;              /* the Live ND step selector's store */
+ nd_sel_invalid = 0x6023c87b;            /* its error path */
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 9cca8cc..571bdd9 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1042,6 +1042,27 @@ static int cached_new(void)
+            *(volatile u32 *)(UI_VT + 8) == (u32)drv_ui_read && *(volatile u32 *)AVAIL_SLOT == (u32)drv_ui_avail;
+ }
+ 
++u32 drv_ui_call_write(u32 id, u32 value);  /* thunks.s: the UI settings object's method +0, kind 0 */
++#define UI_OBJ_PTR 0x61e44380               /* the UI settings object (its getter 0x608eede0: made once, at 0x6218e9f8) */
++
++/* API 34, GUI task (CPU 0), during the module's OK press: picture mode `mode` (the UI's number: 1 Natural, 54..59 the
++ * profiles) written as the strip's OK writes it - the object's own write method (drv_ui_write in front of it: the profile
++ * becomes active, Natural is stored, the profile change is noted), then the control panel's recent mode the same way.
++ * 0; -3 the object or its method table is not as installed; -4 the camera's mode keeps its own picture mode */
++int drv_ui_select(u32 mode)
++{
++    u32 o = *(volatile u32 *)UI_OBJ_PTR;
++
++    if (drv_cpu() != 0 || o < 0x60000000u || o >= 0x64000000u || (o & 3) || *(volatile u32 *)o != UI_VT ||
++        !cached_new())
++        return -3;
++    if (!still_variant_now())
++        return -4;
++    drv_ui_call_write(ID_COLORTONE, mode);
++    drv_ui_call_write(ID_RECENT_SCP, mode);
++    return 0;
++}
++
+ static int fw_cache_inv;                     /* [core] fw_cache_inv: the firmware's cache invalidation instead of reading */
+ 
+ static int put_pointers(void)
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index feb20e5..0a7fe55 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -17,7 +17,7 @@
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+ 	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7
+-	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_ui_call_write, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+ 	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
+@@ -1970,3 +1970,16 @@ _drv_nd_sel:
+ 	mov	d0,d2
+ 	jmp	nd_sel_store
+ 1:	jmp	nd_sel_invalid
++
++# API 34: the UI settings object's write method as the UI calls it (a0 the object, *a0 its method table; pictprof.c
++# drv_ui_select checks both first): d0 id, d1 value - method +0, kind 0 (a value); d0 its result
++_drv_ui_call_write:
++	movm	[d2,d3,a2,a3],(sp)
++	add	-24,sp
++	mov	d1,a1
++	clr	d1
++	mov	(ui_obj_ptr),a0
++	mov	(a0),a2
++	mov	(a2),a2
++	calls	(a2)
++	ret	[d2,d3,a2,a3],40
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index fafb84f..bb0283a 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 33
++#define OMK_API_VERSION 34
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -401,6 +401,14 @@ typedef struct {
+      * word, and the step selector taking steps 1..6 (E147's values). Not kept over a power-off. Any task. 0; -1 bad
+      * arguments; -3 not on this firmware */
+     int (*nd_ext)(omk_mod *m, u32 step);
++    /* API 34. Choose the camera's picture mode from a visit, as the picture mode strip's own OK does: the UI settings
++     * object's checked write of the picture mode (and of the control panel's recent mode), so the profile service, its
++     * profile change event (OMK_EV_PROF_CHANGE, in this call) and the firmware's own rebuild run as for the strip. prof:
++     * OMK_PROF_COLOR(n), OMK_PROF_MONO(n), or OMK_PROF_NONE for Natural. Only the module whose visit is open, from its
++     * REPLACE handler of OMK_EV_PM_KEY for OMK_KEY_OK, in that call (prof_write may follow in the same call); not while
++     * the camera's mode keeps its own picture mode (movie variants, scene modes). 0; -1 bad arguments or no visit of the
++     * module's; -2 not in such a call; -3 not on this firmware (or the profile service is not in place) */
++    int (*pm_select)(omk_mod *m, u32 prof);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index d05292d..b3391a5 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1309,6 +1309,16 @@ int drv_prof_sharp(u32 k, s32 value)
+     return 0;
+ }
+ 
++/* API 34: the picture mode as the strip's OK writes it; host_pm_ok_press stands for the OK press */
++u32 host_pm_selected = 0xffffffffu;
++int drv_pm_select(u32 prof)
++{
++    if (!host_pm_ok_press)
++        return -2;
++    host_pm_selected = prof;
++    return 0;
++}
++
+ int drv_prof_read(const u16 *cells, s16 *values, u32 n)
+ {
+     u32 i;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 5b9bcfd..6ce4e33 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1802,6 +1802,18 @@ static void test_visit(void)
+     CHECK(ui_visit_valid(&a, g) && !ui_visit_valid(&b, g) && !ui_visit_valid(&a, g + 1));
+     CHECK(ui_visit_begin(&b, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
+     CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
++    {   /* API 34: the picture mode from the open visit's owner only, during its OK press */
++        extern u32 host_pm_selected;
++        extern int host_pm_ok_press;
++
++        CHECK(prof_pm_select(&a, OMK_PROF_COLOR(2)) == -2 && host_pm_selected == 0xffffffffu);
++        host_pm_ok_press = 1;
++        CHECK(prof_pm_select(&b, OMK_PROF_COLOR(2)) == -1 && prof_pm_select(0, OMK_PROF_COLOR(2)) == -1);
++        CHECK(prof_pm_select(&a, OMK_PROF_COLOR(4)) == -1 && prof_pm_select(&a, 0x77) == -1);
++        CHECK(prof_pm_select(&a, OMK_PROF_MONO(3)) == 0 && host_pm_selected == OMK_PROF_MONO(3));
++        CHECK(prof_pm_select(&a, OMK_PROF_NONE) == 0 && host_pm_selected == OMK_PROF_NONE);
++        host_pm_ok_press = 0;
++    }
+     CHECK(ui_visit_end(&b, g) == -1);                     /* not the owner */
+     CHECK(ui_visit_end(&a, g + 1) == -1);                 /* wrong generation */
+ 
+-- 
+2.43.0
+

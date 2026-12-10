@@ -1,0 +1,83 @@
+#ifndef STUDIOUI_H
+#define STUDIOUI_H
+#include "shelfui.h"
+#include "editui.h"
+#include "looks.h"
+#include "mono.h"
+#include "liblist.h"
+#include "recipemix.h"
+#include "workspace.h"
+/* ST_SLOTS: Profile slots (spec 5.5): what each profile holds, and which is home for its kind */
+/* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
+enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
+/* Sheets drawn over the library or the workspace (spec 5.3), and their rows */
+/* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1); never for colour
+ * with cc (Color Creator is the only colour destination) */
+/* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
+enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET, SH_SETTINGS };
+enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
+                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL };
+#define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
+#define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
+struct studio_style {
+    enum studio_page page;
+    int starred, letter;
+    int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
+    int editing;       /* the saved copy (0-based) the workspace's OK replaces; -1 a new copy (OK names it) */
+    int renaming;      /* ST_NAME renames the highlighted copy instead of saving the draft */
+    int applied_gone;  /* the applied look was deleted; its settings stay in force */
+    int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
+    int home[2];       /* the home Colour and Monochrome Profile (0..2), -1 none yet */
+    int cc;            /* home = cc: colour recipes go to the camera's Color Creator, not to a Colour Profile */
+    const char *cc_text;               /* ST_SLOTS with cc: what Color Creator holds */
+    int slot_row;      /* ST_SLOTS: the row under the cursor (0..SLOTS-1) */
+    int slot_in_use;   /* ST_SLOTS: the row of the profile the camera is on, -1 none */
+    const char *slot_text[SLOTS];      /* what each profile holds (also SH_HOME's rows) */
+    look_t draft;
+    const char *message, *draft_name;
+    /* A Monochrome Profile's visit (mono.h): its editor rows instead of the colour instruments */
+    int mono;
+    const struct mono_ui *mono_ui;
+    /* The library list (ST_LIBRARY) */
+    const struct lib_list *lib;
+    int lib_item;           /* the selected row's item: a recipe, or LR_NEW / LR_STOCK / LR_MODE(k) */
+    int colour_count;
+    const char (*colour_names)[SHELF_NAME+1], (*mono_names)[SHELF_NAME+1];
+    const u8 *colour_favs, *mono_favs;  /* favourites by local index: a star on the row */
+    int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
+    int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
+    int held_item;          /* home = cc, another mode up: the recipe Color Creator holds (a muted dot), -1 none */
+    int stock_n;            /* the Camera tab: the camera's own modes (UI numbers) and whether each is offered now */
+    const u8 *stock_mode, *stock_on;
+    struct recipe sel;      /* colour: the selected recipe's values, for its summary */
+    const struct mono_look *mono_sel;  /* mono: the selected recipe */
+    /* The workspace (ST_WORKSPACE) */
+    const struct ws_draft *ws;
+    int ws_focus;           /* 0 the tool list (navigating), 1 the tool's controls (editing) */
+    int ws_tool, ws_ctl[WT_COUNT], ws_sector;
+    const char *ws_title;   /* the recipe's name, or New recipe */
+    const char *ws_what;    /* what OK does with it: Your recipe, Built-in: saves as a new recipe, ... */
+    const char *ws_ok;      /* OK's hint on the tool list */
+    const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
+    /* A sheet over the page */
+    int sheet, sheet_row, sheet_n, sheet_rows[6];
+    const char *sheet_title, *sheet_body;
+    int name_back;          /* ST_NAME: the page MENU returns to */
+    int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
+    const char *paste_label, *paste_from;  /* paste_label: also Reset <tool> (one sheet at a time) */
+    int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
+    int wb_live;            /* R4-8: the WB shift shows in Live View (the draft keeps the camera's WB mode) */
+    int ws_bars;            /* R4-11: Colour over Live View shows its bars by H, S, L (INFO), not the wheel */
+    int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
+    int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
+};
+/* The palette by name (OMKIT.INI [CADCOLOR] palette): navy, slate, graphite, warm; its index, -1 unknown (the default) */
+#define STUDIO_PALETTES 4
+#define STUDIO_PALETTE_DEFAULT 3
+int studio_palette(const char *name);
+int studio_palette_set(int k);           /* by index: k, or -1 (nothing changed) */
+int studio_palette_now(void);
+const char *studio_palette_label(int k);
+u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
+                 const char *applied,const struct studio_style *style,const struct edit *edit);
+#endif

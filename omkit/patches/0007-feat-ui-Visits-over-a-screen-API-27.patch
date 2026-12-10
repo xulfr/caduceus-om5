@@ -1,0 +1,459 @@
+From dfb3ecb83e4f06264e8bc52cfb5bd124380ccf04 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 16:51:11 +0000
+Subject: [PATCH] feat(ui): Visits over a screen (API 27)
+
+A module opens a visit from its own picture mode key handler and
+gets a generation number. Core ends the visit when the screen
+closes (the key handler's leave, a half-press), on sleep and at
+power-off, and calls the module's end callback once with the
+reason. Services that need a visit refuse a stale generation.
+---
+ docs/sdk.md                     |  5 ++
+ src/core/api.c                  |  3 ++
+ src/core/include/omk_drv.h      |  2 +
+ src/core/include/omk_ui.h       |  9 +++-
+ src/core/power.c                |  5 ++
+ src/core/ui.c                   | 89 +++++++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c | 13 +++++
+ src/sdk/include/omk_api.h       | 21 +++++++-
+ tests/host/host_drv.c           |  8 +++
+ tests/host/run.sh               |  2 +-
+ tests/host/test_core.c          | 88 ++++++++++++++++++++++++++++++++
+ 11 files changed, 242 insertions(+), 3 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index bbe5366..b2dcaa1 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -53,6 +53,8 @@ keep working data that only the module touches in static variables).
+ | `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list` | **only here** | no | no |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
+ | `prof_write`, `prof_read` | no | no | only in a REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, or in a handler of `OMK_EV_PROF_CHANGE` |
++| `visit_begin` | no | no | only in the module's own handler of `OMK_EV_PM_KEY`, on CPU 0 |
++| `visit_end`, `visit_now` | yes | yes | any task |
+ 
+ `store_*` calls are short but wait 1 ms at a time if another task is using the same store at that moment.
+ 
+@@ -213,6 +215,9 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_mono_matrix_get(u32 filter, u32 level, s16 *matrix)` | 18 | any module: the camera's own matrix, also while it is replaced. 0; -1 - bad arguments; -3 - the table is not as expected |
+ | `int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)` | 25 | any module, only from its REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, in that call: writes up to 32 Color Profile settings through the firmware's setter, as the camera's own editor does (OM-5 Mark II 1.1: Sharpness 904..906, Contrast 908..910 -2..2; saturations 928..963 -5..5; Highlights / Midtones / Shadows 976..984 -7..7). All checked before any is written. Ordinary stock values: they persist and the camera without OMKit shows them. Since API 26 also from a handler of `OMK_EV_PROF_CHANGE`, and white balance too: the WB mode 1578 (0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9), the custom WB's Kelvin 1632 (the camera's 56 steps, 2000..14000), the A-B and G-M shifts 1580 + k and 1593 + k -7..7, k the mode's place in 0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9. 0; -1 - bad arguments or a pair outside the list; -2 - not during such a call; -3 - not on this firmware |
+ | `int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n)` | 26 | any module, in the same calls as `prof_write`: up to 32 of the settings `prof_write` knows, read through the firmware's getter as the camera's own screens read them. 0; -1 - bad arguments or a setting outside the list; -2 - not in such a call; -3 - not on this firmware |
++| `u32 visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)` | 27 | a running module, only from its handler of `OMK_EV_PM_KEY` (CPU 0), `screen` `OMK_UI_PICTMODE`: opens a visit, the module's time on the screen with keys taken, one at a time camera-wide. Returns its generation (never 0); 0 - bad arguments, not in a key handler, or another visit open. Core ends it when the screen closes (MENU, the firmware's own OK, a half-press, the screen timeout: a key the module leaves to the firmware), when the camera sleeps and at power-off, and calls `end(gen, reason, ctx)` once, outside core's lock, in the task that saw it: `OMK_VISIT_END_LEAVE` 1, `_SLEEP` 2, `_OFF` 3. The services that need a visit refuse a stale generation, so a late callback or frame of an ended visit is dropped |
++| `int visit_end(omk_mod *m, u32 gen)` | 27 | the module ends its own visit: no `end` call. 0; -1 - not its open visit |
++| `u32 visit_now(omk_mod *m)` | 27 | the module's open visit's generation, or 0 |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 9d8f1b4..53ae7f9 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -369,6 +369,9 @@ static const omk_api api = {
+     isp_camera_gamma,
+     prof_write,
+     prof_read,
++    ui_visit_begin,
++    ui_visit_end,
++    ui_visit_now,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 1d4556a..130053e 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -146,6 +146,8 @@ int drv_prof_read(const u16 *cells, s16 *values, u32 n);
+ /* pictprof.c to drv.c: a picture mode write changed the profile; after the write, the event */
+ void drv_prof_changed(u32 from, u32 to);
+ void drv_prof_change_run(void);
++/* API 27: 1 while the modules' handlers of a picture mode screen key run (GUI task, CPU 0): a visit may begin */
++int drv_pm_key_active(void);
+ int drv_prof_base(void);
+ u32 drv_prof_stored_mode(void);            /* the stored picture mode as the driver reads it (for the log) */
+ void drv_prof_stats(drv_prof_info *st);
+diff --git a/src/core/include/omk_ui.h b/src/core/include/omk_ui.h
+index 621abe7..e556a6d 100644
+--- a/src/core/include/omk_ui.h
++++ b/src/core/include/omk_ui.h
+@@ -5,6 +5,13 @@
+ #include "omk_api.h"
+ 
+ int ui_timeout(omk_mod *m, u32 screen, u32 ms);
+-void ui_drop_module(omk_mod *m);            /* the owner failed module_init: the camera's own times, the screens are free */
++void ui_drop_module(omk_mod *m);            /* the owner failed module_init: the camera's own times, the screens are free;
++                                               its visit ends (no callback) */
++/* API 27: visits (core/ui.c) */
++u32 ui_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
++int ui_visit_end(omk_mod *m, u32 gen);
++u32 ui_visit_now(omk_mod *m);
++int ui_visit_valid(omk_mod *m, u32 gen);    /* 1 - gen is m's open visit (for the services that act for a visit) */
++void ui_visit_revoke(u32 reason);           /* driver and power hooks, CPU 0: the open visit ends (OMK_VISIT_END_*) */
+ 
+ #endif
+diff --git a/src/core/power.c b/src/core/power.c
+index df8e318..1a87772 100644
+--- a/src/core/power.c
++++ b/src/core/power.c
+@@ -21,6 +21,7 @@
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "omk_mod.h"
++#include "omk_ui.h"
+ #include "omk_power.h"
+ #include "omk_store.h"
+ 
+@@ -153,6 +154,10 @@ void power_hook(u32 kind, u32 arg)
+     }
+     n = n != seq;
+     drv_unlock(st);
++    if (kind == POWER_HOOK_OFF || kind == POWER_HOOK_CARD_OFF)
++        ui_visit_revoke(OMK_VISIT_END_OFF);    /* API 27: a module's view over a screen ends with it */
++    else if (kind == POWER_HOOK_SLEEP || kind == POWER_HOOK_SLEEP_GATE)
++        ui_visit_revoke(OMK_VISIT_END_SLEEP);
+     if (n)
+         drv_wake();                         /* the core task acknowledges now, not after its 250 ms wait */
+     switch (kind) {
+diff --git a/src/core/ui.c b/src/core/ui.c
+index 4a48d6f..6c858e9 100644
+--- a/src/core/ui.c
++++ b/src/core/ui.c
+@@ -36,10 +36,15 @@ int ui_timeout(omk_mod *m, u32 screen, u32 ms)
+     return 0;
+ }
+ 
++static int take(omk_mod *m, u32 gen);
++
+ void ui_drop_module(omk_mod *m)
+ {
+     u32 i;
+ 
++    if (take(m, 0))
++        log_printf(OMK_LOG_WARN, "ui: %s failed to start, its visit ended", m->name);
++
+     for (i = 1; i < OMK_UI_SCREENS; i++)
+         if (owner[i] == m) {
+             owner[i] = 0;
+@@ -47,3 +52,87 @@ void ui_drop_module(omk_mod *m)
+                        drv_ui_timeout(i, 0) ? " (refused: left as it was)" : "");
+         }
+ }
++
++/* ------------------------------------------------------------------------------------------------------------------
++ * Visits (API 27): one module's modal view over a screen at a time. Begun in the module's picture mode key handler (GUI
++ * task, CPU 0); ended by the module, or by core from the driver's key hook (the screen closed), the power hooks (sleep,
++ * power-off; firmware tasks on CPU 0) and a module's failed start. The state is taken and changed under the lock; the
++ * end callback runs after it, once, outside it */
++static omk_mod *v_owner;
++static u32 v_gen, v_last, v_screen;
++static omk_visit_fn v_end;
++static void *v_ctx;
++
++u32 ui_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)
++{
++    u32 st, gen = 0;
++
++    if (!m || screen != OMK_UI_PICTMODE || !end || m->state != MOD_RUNNING || drv_cpu() || !drv_pm_key_active())
++        return 0;
++    st = drv_lock();
++    if (!v_owner) {
++        if (!++v_last)
++            v_last = 1;
++        gen = v_gen = v_last;
++        v_owner = m;
++        v_screen = screen;
++        v_end = end;
++        v_ctx = ctx;
++    }
++    drv_unlock(st);
++    if (!gen)
++        log_printf(OMK_LOG_WARN, "ui: %s: a visit is already open (%s)", m->name, v_owner ? v_owner->name : "?");
++    return gen;
++}
++
++static int take(omk_mod *m, u32 gen)
++{
++    u32 st = drv_lock();
++    int ok = v_owner && (!m || v_owner == m) && (!gen || v_gen == gen);
++
++    if (ok) {
++        v_owner = 0;
++        v_gen = 0;
++    }
++    drv_unlock(st);
++    return ok;
++}
++
++int ui_visit_end(omk_mod *m, u32 gen)
++{
++    return m && gen && take(m, gen) ? 0 : -1;
++}
++
++u32 ui_visit_now(omk_mod *m)
++{
++    u32 st = drv_lock(), gen = m && v_owner == m ? v_gen : 0;
++
++    drv_unlock(st);
++    return gen;
++}
++
++int ui_visit_valid(omk_mod *m, u32 gen)
++{
++    return gen && ui_visit_now(m) == gen;
++}
++
++void ui_visit_revoke(u32 reason)
++{
++    u32 st, gen;
++    omk_visit_fn end;
++    void *ctx;
++
++    st = drv_lock();
++    gen = v_gen;
++    end = v_end;
++    ctx = v_ctx;
++    if (v_owner) {
++        v_owner = 0;
++        v_gen = 0;
++    } else {
++        gen = 0;
++    }
++    drv_unlock(st);
++    if (gen && end)
++        end(gen, reason, ctx);
++}
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 6db6bd0..a154978 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -3,6 +3,7 @@
+ #include "omk_ev.h"
+ #include "omk_power.h"
+ #include "omk_api.h"
++#include "omk_ui.h"
+ #include "uitime.h"
+ 
+ #define CRASH_BASE 0x62ad5580
+@@ -368,6 +369,8 @@ u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0
+ 
+ /* 1 while a press of OK (or its hold) or INFO on the picture mode screen is in the modules' handlers (GUI task, CPU 0) */
+ static volatile u32 pmk_ok_press;
++/* 1 while any picture mode screen key is in the modules' handlers (API 27: a visit may begin) */
++static volatile u32 pmk_active;
+ /* 1 while OMK_EV_PROF_CHANGE is in the modules' handlers (GUI task, CPU 0); the change waiting for its dispatch */
+ static volatile u32 pc_busy, pc_pending, pc_from, pc_to;
+ 
+@@ -456,9 +459,18 @@ void drv_hook_pmkey(hook_regs *r)
+     d.leave = 0;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+     pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD || d.key == OMK_KEY_INFO;
++    pmk_active = 1;
+     if (!ev_dispatch(OMK_EV_PM_KEY, &d, pmkey_orig, r))
+         r->result = d.leave;
++    pmk_active = 0;
+     pmk_ok_press = 0;
++    if (r->result)                          /* the screen closes (another screen, back, its timeout): a visit over it ends */
++        ui_visit_revoke(OMK_VISIT_END_LEAVE);
++}
++
++int drv_pm_key_active(void)
++{
++    return drv_cpu() == 0 && pmk_active;
+ }
+ 
+ static void s1_orig(void *data, void *ctx)
+@@ -474,6 +486,7 @@ void drv_hook_s1(void)
+         return;
+     }
+     ev_dispatch(OMK_EV_S1_API, 0, s1_orig, 0);
++    ui_visit_revoke(OMK_VISIT_END_LEAVE);   /* a half-press leaves any screen, whether its key handler saw it or not */
+ }
+ 
+ #ifdef OMK_DEBUG
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index f68bb6b..2797e55 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 26
++#define OMK_API_VERSION 27
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -123,6 +123,12 @@ typedef struct omk_look_edits {
+ /* Event handler: data is the event structure from omk_events.h, ctx is what the module passed at registration */
+ typedef void (*omk_handler)(omk_ev *ev, void *data, void *ctx);
+ 
++/* API 27: why core ended a visit (visit_begin's end callback) */
++#define OMK_VISIT_END_LEAVE 1               /* the screen closed: MENU, the firmware's OK, a half-press, its timeout */
++#define OMK_VISIT_END_SLEEP 2               /* the camera goes to sleep */
++#define OMK_VISIT_END_OFF 3                 /* power-off */
++typedef void (*omk_visit_fn)(u32 gen, u32 reason, void *ctx);
++
+ typedef struct {
+     u32 used, peak, allocs, fails, limit, fw_used;
+ } omk_mem_info;
+@@ -353,6 +359,19 @@ typedef struct {
+      * INFO press. prof_read reads any setting prof_write knows, in the same calls, as the camera's own screens read it.
+      * 0; -1 bad arguments or a setting outside the list; -2 not in such a call; -3 not available on this firmware */
+     int (*prof_read)(omk_mod *m, const u16 *cells, s16 *values, u32 n);
++
++    /* API 27. A visit: a module's modal view over a camera screen (OMK_UI_PICTMODE: a view over the picture mode screen,
++     * such as a look browser opened with INFO on the strip). Begun only from the module's own handler of OMK_EV_PM_KEY
++     * (GUI task), in that call; one visit at a time in the whole camera. The answer is the visit's generation (never 0):
++     * whatever the module later does for the visit carries it, and core refuses a generation that is no longer open, so
++     * a late call from an ended visit changes nothing. Core ends the visit by itself when the screen closes (MENU, OK of
++     * the firmware, a half-press, its timeout), when the camera goes to sleep and when it powers off:
++     * end(gen, reason, ctx) is called once, in the task that ended it (keep it short: no card, no sleep), and not when the
++     * module ends the visit itself. visit_begin: 0 - refused (not in such a call, a visit is open, bad arguments).
++     * visit_end: 0; -1 not the module's open visit. visit_now: the module's open visit's generation, 0 none */
++    u32 (*visit_begin)(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
++    int (*visit_end)(omk_mod *m, u32 gen);
++    u32 (*visit_now)(omk_mod *m);
+ } omk_api;
+ 
+ #define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index d3d4d65..ea538bd 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -227,6 +227,14 @@ int drv_ui_timeout(u32 screen, u32 ms)
+     return 0;
+ }
+ 
++/* Visits: host_pm_key - a Picture Mode key handler is running (only then may a module begin a visit) */
++int host_pm_key;
++
++int drv_pm_key_active(void)
++{
++    return host_cpu == 0 && host_pm_key;
++}
++
+ u32 drv_lock(void)
+ {
+     return 0x5a;
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 545bb68..90ffd8e 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -26,7 +26,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
+ 
+ # core parts (tests/host/test_core.c): the default group, then cfg, mem, power, the lever off without a power-off, the
+ # hold of card writes in a half-press and the build's kind, each on its own empty "card"
+-for group in all cfg mem power lever uihold ui kind; do
++for group in all cfg mem power lever uihold ui visit kind; do
+     mkdir "$tmp/$group"
+     arg=$group
+     [ "$group" = all ] && arg=
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index b2f2f3d..b05b48f 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1732,6 +1732,92 @@ static void test_ui(void)
+     CHECK(ui_timeout(&a, OMK_UI_PICTMODE, 0) == -1);
+ }
+ 
++/* Visits (core/ui.c, API 27): begun only from a key handler on CPU 0 by a running module, one at a time, a nonzero
++ * generation; ended by the module (no callback) or by core (callback once, with the reason); a stale generation refused */
++static u32 v_calls, v_gen_seen, v_reason_seen;
++
++static void visit_ended(u32 gen, u32 reason, void *ctx)
++{
++    v_calls++;
++    v_gen_seen = gen;
++    v_reason_seen = reason;
++    CHECK(ctx == &v_calls);
++}
++
++static void test_visit(void)
++{
++    extern int host_pm_key;
++    extern u32 host_cpu;
++    omk_mod a, b;
++    u32 g, g2;
++
++    memset(&a, 0, sizeof(a));
++    memset(&b, 0, sizeof(b));
++    strcpy(a.name, "CADSHELF");
++    strcpy(b.name, "OTHER");
++    a.state = b.state = MOD_RUNNING;
++    log_setup(1, OMK_LOG_DEBUG);
++
++    /* refusals */
++    CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);   /* not in a key handler */
++    host_pm_key = 1;
++    CHECK(ui_visit_begin(&a, 0, visit_ended, &v_calls) == 0);
++    CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, 0, &v_calls) == 0);
++    CHECK(ui_visit_begin(0, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
++    a.state = MOD_LOADING;
++    CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
++    a.state = MOD_RUNNING;
++    host_cpu = 1;
++    CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
++    host_cpu = 0;
++    CHECK(ui_visit_now(&a) == 0);
++
++    /* begin, one at a time */
++    g = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    CHECK(g != 0);
++    CHECK(ui_visit_now(&a) == g && ui_visit_now(&b) == 0);
++    CHECK(ui_visit_valid(&a, g) && !ui_visit_valid(&b, g) && !ui_visit_valid(&a, g + 1));
++    CHECK(ui_visit_begin(&b, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
++    CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
++    CHECK(ui_visit_end(&b, g) == -1);                     /* not the owner */
++    CHECK(ui_visit_end(&a, g + 1) == -1);                 /* wrong generation */
++
++    /* the module ends it: no callback; the generation is stale afterwards */
++    CHECK(ui_visit_end(&a, g) == 0);
++    CHECK(v_calls == 0 && ui_visit_now(&a) == 0 && !ui_visit_valid(&a, g));
++    CHECK(ui_visit_end(&a, g) == -1);
++    ui_visit_revoke(OMK_VISIT_END_LEAVE);                 /* nothing open: nothing called */
++    CHECK(v_calls == 0);
++
++    /* core ends it: the callback once, with the generation and the reason */
++    g2 = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    CHECK(g2 != 0 && g2 != g);
++    ui_visit_revoke(OMK_VISIT_END_LEAVE);
++    CHECK(v_calls == 1 && v_gen_seen == g2 && v_reason_seen == OMK_VISIT_END_LEAVE);
++    ui_visit_revoke(OMK_VISIT_END_LEAVE);
++    CHECK(v_calls == 1 && ui_visit_end(&a, g2) == -1);
++
++    /* power: sleep and off end the visit */
++    host_pm_key = 1;
++    g = ui_visit_begin(&b, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    host_pm_key = 0;
++    power_install();
++    power_hook(POWER_HOOK_SLEEP, 0);
++    CHECK(v_calls == 2 && v_gen_seen == g && v_reason_seen == OMK_VISIT_END_SLEEP);
++    host_pm_key = 1;
++    g = ui_visit_begin(&b, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    host_pm_key = 0;
++    power_hook(POWER_HOOK_OFF, 1);
++    CHECK(v_calls == 3 && v_gen_seen == g && v_reason_seen == OMK_VISIT_END_OFF);
++
++    /* the owner is dropped: the visit goes with it, no callback into the dropped module */
++    host_pm_key = 1;
++    g = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
++    host_pm_key = 0;
++    ui_drop_module(&a);
++    CHECK(v_calls == 3 && ui_visit_now(&a) == 0 && !ui_visit_valid(&a, g));
++}
++
+ int main(int argc, char **argv)
+ {
+     host_dir = argc > 1 ? argv[1] : ".";
+@@ -1764,6 +1850,8 @@ int main(int argc, char **argv)
+         test_ui_hold();
+     else if (argc > 2 && !strcmp(argv[2], "ui"))
+         test_ui();
++    else if (argc > 2 && !strcmp(argv[2], "visit"))
++        test_visit();
+     else {
+         test_cfg_template();
+         test_log();
+-- 
+2.43.0
+

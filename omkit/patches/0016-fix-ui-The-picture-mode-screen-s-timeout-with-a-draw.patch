@@ -1,0 +1,53 @@
+From 6f9b175f8a48f6e5e7c408bbca9f042c2e4a612e Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 11:27:57 +0000
+Subject: [PATCH] fix(ui): The picture mode screen's timeout with a drawing up
+ leaves as OK does
+
+The screen's inactivity timer reaches its action as event 0x972b. With a
+module's drawing up the camera closed the screen over it (camera: the
+screen went back, no response, then a restart). The drawing now goes
+down first, the screen draws itself again, and its timer closes it
+PM_LEAVE_MS later, as OMK_PM_LEAVE_SHOOTING does.
+---
+ src/platform/om5m2/fw1100/drv.c   | 11 +++++++++++
+ src/platform/om5m2/fw1100/pmkey.h |  1 +
+ 2 files changed, 12 insertions(+)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 52708e4..4abdc17 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -673,6 +673,17 @@ void drv_hook_pmkey(hook_regs *r)
+     }
+     entry_armed = 0;                        /* API 33: the screen is past its entry */
+     d.code = r->d0 & 0xffff;
++    if (d.code == PMK_TIMEOUT && ui_visit_any()) {
++        /* The screen's timeout with a module's drawing up: the drawing goes down first and the screen draws itself
++           again, then its timer, due in PM_LEAVE_MS, closes it, as OMK_PM_LEAVE_SHOOTING does. The camera's own
++           close came over the drawing (camera: the screen went back, then no response and a restart) */
++        ui_visit_revoke(OMK_VISIT_END_LEAVE);
++        pm_repaint();
++        if (pm_timer_set(PM_LEAVE_MS)) {
++            r->result = 0;
++            return;
++        }
++    }
+     d.key = pmk_key(d.code);
+     d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
+     d.leave = 0;
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+index 649f4c4..7338c81 100644
+--- a/src/platform/om5m2/fw1100/pmkey.h
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -14,6 +14,7 @@
+ #define PMK_ITEM_NOW 2148                   /* the screen's item under the cursor (111 the strip; pictprof.c ID_ITEM_NOW) */
+ #define PMK_FRONT 0x9032
+ #define PMK_REAR 0x9031
++#define PMK_TIMEOUT 0x972b                  /* the screen's inactivity timer (event 500) fired: d1 1. OM-Emu, traced at the action */
+ 
+ static const struct {
+     u16 code, key;
+-- 
+2.43.0
+

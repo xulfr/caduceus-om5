@@ -1,0 +1,204 @@
+From c78e33ab4c7babdb6cbadd33e6cbae82fdd0665d Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 22:30:00 +0000
+Subject: [PATCH] feat(profiles): Monochrome Profile settings for prof_write
+ and prof_read (API 32)
+
+prof_write and prof_read also take Monochrome Profiles 1..3: Sharpness
+990+p, Contrast 994+p, Film Grain 999+p, Toning 1003+p, Color Filter
+1007+p and its level 1012+p, Shading 1017+p and the tone 1021+3p..,
+with the ranges of their stock descriptors (table 0x6050dad4). The ids
+are those the camera's profile refresh and the sidebar's row resolver
+use for picture mode 111 = 57+p. Static analysis; not camera-tested.
+---
+ docs/sdk.md                       |  1 +
+ src/platform/om5m2/fw1100/pmkey.h | 42 +++++++++++++++++++++++++++++--
+ src/sdk/include/omk_api.h         |  7 ++++--
+ tests/host/host_drv.c             |  4 +--
+ tests/host/test_core.c            |  8 +++++-
+ tests/host/test_pmkey.c           | 13 +++++++++-
+ 6 files changed, 67 insertions(+), 8 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 244d0a7..4bf7b09 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -223,6 +223,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_sharp(omk_mod *m, u32 prof, s32 value)` | 29 | a colour profile's stills sharpness below the camera's range: `value` `OMK_SHARP_MIN` (-5) .. -3, or 0 to clear. It applies while the profile's stored Sharpness is -2, the stand-in (a module writes it with `prof_write` in the same press); a Sharpness changed on the camera's own screens takes over again. OM-5 Mark II 1.1: the shot's sharpness goes S+28694 -> D+5522 (`0x6041eaae`) -> B+1795 -> the detail gain (`0x603e39a6`: index sharpness + 5 clamped to 0..10; -5 gain 0, off). Live view keeps the stand-in. Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Not camera-tested |
+ | `int ui_draw(...)`, full screen | 30 | `ui_draw` also takes a 720 x 480 drawing (points 0..2880 x 0..1920): during the visit the strip's surface covers the screen (OM-5 Mark II 1.1: the C3D geometry rows of the Color Creator kind, `0x60f584d4 + 240` and the HDMI table `0x60f58d44 + 144`, swapped with kind 7's, read at the drawing's next start; the renderer on CPU 1 drops its cache lines of them every frame) and the screen's widget tree is hidden (`set_visible` `0x60f04d10`), shown again at the first panel update without a full drawing. EVF and HDMI surfaces may be 640 x 480: the drawing is centred. Limits for both sizes raised to 512 records, 96 KiB. Not camera-tested |
+ | `int nd_ext(omk_mod *m, u32 step)` | 31 | Live ND32 (5) / ND64 (6) in place of ND16, 0 stock: while the camera's Live ND is ND16 its shots use the step (the exposure and the frame count). OM-5 Mark II 1.1: the shooting parameters' property reader word `0x626ffa0c` (`0x6023dabe`, called by `0x6023b5f5`) gets a wrapper that turns property 7745's step 4 into 5 / 6; the step selector `0x6023c850` gets a jmp to a version taking steps 1..6 (the legacy nd64.py's bounded addition, E147's values); the frame count and Tv / frame tables already cover 5 / 6. The camera's screens show ND16. Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Live ND does not run in OM-Emu: camera only |
++| `prof_write`, `prof_read`: Monochrome Profiles | 32 | the same calls also take Monochrome Profiles 1..3 (p = 0..2), the settings the camera's own profile refresh copies for picture mode 111 = 57 + p (OM-5 Mark II 1.1: E148 caller `0x602e082f`; the sidebar's row resolver `0x60e3ccba` and its tables from `0x6119ff50` give the same ids), with their stock descriptors' values (`0x6050dad4`): Sharpness 990 + p and Contrast 994 + p -2..2, Film Grain 999 + p 0..3 (Off, Low, Standard, High), Toning 1003 + p 0..4, Color Filter 1007 + p 0..8 and its level 1012 + p 0..3, Shading 1017 + p -5..5, Highlights / Midtones / Shadows 1021 + 3p.. -7..7. Static analysis; not camera-tested |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+index db85b6b..649f4c4 100644
+--- a/src/platform/om5m2/fw1100/pmkey.h
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -39,6 +39,40 @@ static u32 pmk_key(u32 code)
+  * -5..5, Highlights / Midtones / Shadows 976..984 -7..7. Shading 912..914 has no stock descriptor: not writable. */
+ #define PMK_WRITE_MAX 32
+ 
++/* Monochrome Profiles 1..3 (API 32): the stock settings the camera's own refresh copies into the shooting cells for
++ * picture mode 111 = 57 + p (E148 caller 0x602e082f; the sidebar's row resolver 0x60e3ccba and its tables at
++ * 0x6119ff50.. give the same ids), with their stock descriptors' values (table 0x6050dad4, static):
++ * Sharpness 990..992 and Contrast 994..996 -2..2, Film Grain 999..1001 0..3 (Off, Low, Standard, High), Toning
++ * 1003..1005 0..4, Color Filter 1007..1009 0..8 (the descriptor's list 5, 0, 1, 2, 3, 6, 7, 8, 4), its level
++ * 1012..1014 0..3, Shading 1017..1019 -5..5, Highlights / Midtones / Shadows 1021..1029 -7..7 (three per profile) */
++#define PMK_MONO_SHARP 990
++#define PMK_MONO_CONTRAST 994
++#define PMK_MONO_GRAIN 999
++#define PMK_MONO_TONING 1003
++#define PMK_MONO_FILTER 1007
++#define PMK_MONO_LEVEL 1012
++#define PMK_MONO_SHADING 1017
++#define PMK_MONO_TONE 1021
++
++/* lo..hi of the Monochrome Profile setting `cell`; 0 - not one */
++static int pmk_mono_range(u32 cell, s32 *lo, s32 *hi)
++{
++    static const struct { u16 first, last; s16 lo, hi; } mono[] = {
++        {PMK_MONO_SHARP, PMK_MONO_SHARP + 2, -2, 2}, {PMK_MONO_CONTRAST, PMK_MONO_CONTRAST + 2, -2, 2},
++        {PMK_MONO_GRAIN, PMK_MONO_GRAIN + 2, 0, 3}, {PMK_MONO_TONING, PMK_MONO_TONING + 2, 0, 4},
++        {PMK_MONO_FILTER, PMK_MONO_FILTER + 2, 0, 8}, {PMK_MONO_LEVEL, PMK_MONO_LEVEL + 2, 0, 3},
++        {PMK_MONO_SHADING, PMK_MONO_SHADING + 2, -5, 5}, {PMK_MONO_TONE, PMK_MONO_TONE + 8, -7, 7}};
++    u32 i;
++
++    for (i = 0; i < sizeof(mono) / sizeof(mono[0]); i++)
++        if (cell >= mono[i].first && cell <= mono[i].last) {
++            *lo = mono[i].lo;
++            *hi = mono[i].hi;
++            return 1;
++        }
++    return 0;
++}
++
+ /* White balance (API 26), the stock descriptors again: the WB mode 1578 (its 13 values), the Kelvin of the custom WB 1632
+  * (its 56 values), the A-B shift 1580..1592 and G-M shift 1593..1605 of each WB mode, -7..7 */
+ static const u16 pmk_wb_modes[] = {0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9};
+@@ -64,19 +98,23 @@ static int pmk_in(const u16 *list, u32 n, s32 v)
+ /* 1 - the cell is one prof_read / prof_write know (any value) */
+ static int pmk_cell_known(u32 cell)
+ {
+-    return (cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910) || (cell >= 928 && cell <= 963) ||
++    s32 lo, hi;
++
++    return pmk_mono_range(cell, &lo, &hi) || (cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910) || (cell >= 928 && cell <= 963) ||
+            (cell >= 976 && cell <= 984) || cell == PMK_WB_MODE || cell == PMK_WB_KELVIN ||
+            (cell >= PMK_WB_AB && cell <= PMK_WB_GM + 12);
+ }
+ 
+ static int pmk_cell_ok(u32 cell, s32 v)
+ {
+-    s32 lim;
++    s32 lim, lo;
+ 
+     if (cell == PMK_WB_MODE)
+         return pmk_in(pmk_wb_modes, sizeof(pmk_wb_modes) / sizeof(pmk_wb_modes[0]), v);
+     if (cell == PMK_WB_KELVIN)
+         return pmk_in(pmk_kelvin, sizeof(pmk_kelvin) / sizeof(pmk_kelvin[0]), v);
++    if (pmk_mono_range(cell, &lo, &lim))
++        return v >= lo && v <= lim;
+     if ((cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910))
+         lim = 2;
+     else if (cell >= 928 && cell <= 963)
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 285e28a..b03b046 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 31
++#define OMK_API_VERSION 32
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -346,7 +346,10 @@ typedef struct {
+      * REPLACE handler of OMK_EV_PM_KEY for OMK_KEY_OK, OMK_KEY_OK_HOLD or OMK_KEY_INFO, in that call. n pairs cells[i] = values[i],
+      * at most 32, each one of the Color Profile settings a module may write (OM-5 Mark II 1.1: Sharpness 904..906 and
+      * Contrast 908..910 -2..2, the 12 saturations of profiles 1..3 928..963 -5..5, Highlights / Midtones / Shadows
+-     * 976..984 -7..7, as the camera's own ranges). All pairs are checked before any is written: one bad pair, none.
++     * 976..984 -7..7, as the camera's own ranges). API 32: Monochrome Profiles 1..3 too, p = 0..2: Sharpness 990 + p and
++     * Contrast 994 + p -2..2, Film Grain 999 + p 0..3, Toning 1003 + p 0..4, Color Filter 1007 + p 0..8 and its level
++     * 1012 + p 0..3, Shading 1017 + p -5..5, Highlights / Midtones / Shadows 1021 + 3p.. -7..7. All pairs are checked
++     * before any is written: one bad pair, none.
+      * The values are ordinary stock settings: they stay after a power-off and the camera without OMKit shows them as an
+      * edited profile. 0; -1 bad arguments or a pair outside the list; -2 not during such a press on the picture mode
+      * screen; -3 not available on this firmware */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index ca5de36..8bbb2d1 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1273,7 +1273,7 @@ void drv_reset(u32 cause)
+ /* API 25: Color Profile values; host_pm_ok_press stands for an OK press on the picture mode screen */
+ int host_pm_ok_press;
+ u32 host_prof_writes;
+-s16 host_cells[1024];
++s16 host_cells[2048];
+ 
+ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+ {
+@@ -1282,7 +1282,7 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+     if (!host_pm_ok_press)
+         return -2;
+     for (i = 0; i < n; i++)
+-        if (cells[i] < 904 || cells[i] > 984 || values[i] < -7 || values[i] > 7)
++        if (cells[i] < 904 || cells[i] > 1029 || values[i] < -7 || values[i] > 8)   /* API 32: mono to 1029, filter 8 */
+             return -1;
+     for (i = 0; i < n; i++)
+         host_cells[cells[i]] = values[i];
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index a6d5f56..5b9bcfd 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1311,7 +1311,7 @@ static void test_layer_rows(void)
+     {   /* API 25: Color Profile values only during an OK press on the picture mode screen, through the driver's list */
+         extern int host_pm_ok_press;
+         extern u32 host_prof_writes;
+-        extern s16 host_cells[1024];
++        extern s16 host_cells[2048];
+         static const u16 cells[3] = {928, 908, 976};
+         static const s16 vals[3] = {3, -1, 7}, bad[3] = {3, -1, 9};
+ 
+@@ -1338,6 +1338,12 @@ static void test_layer_rows(void)
+             CHECK(prof_nd(&mono_mod, 4) == -1 && prof_nd(&mono_mod, 7) == -1 && prof_nd(0, 6) == -1 && host_nd == 0);
+         }
+         CHECK(host_cells[928] == 3 && host_cells[908] == -1 && host_cells[976] == 7);
++        {   /* API 32: Monochrome Profile settings through the same call */
++            static const u16 mono[4] = {1007, 1012, 999, 1021};
++            static const s16 mv[4] = {3, 2, 1, -4};
++
++            CHECK(prof_write(&mono_mod, mono, mv, 4) == 0 && host_cells[1007] == 3 && host_cells[1021] == -4);
++        }
+         {   /* API 26: read back through the driver, same rules */
+             s16 got[3] = {0, 0, 0};
+             static const u16 off[1] = {2000};
+diff --git a/tests/host/test_pmkey.c b/tests/host/test_pmkey.c
+index 793e35f..ef26455 100644
+--- a/tests/host/test_pmkey.c
++++ b/tests/host/test_pmkey.c
+@@ -35,7 +35,18 @@ int main(void)
+         CHECK(pmk_cell_ok(908, -2) && pmk_cell_ok(910, 2) && !pmk_cell_ok(911, 0) && !pmk_cell_ok(912, 0));
+         CHECK(pmk_cell_ok(928, -5) && pmk_cell_ok(963, 5) && !pmk_cell_ok(963, 6) && !pmk_cell_ok(964, 0));
+         CHECK(pmk_cell_ok(976, 7) && pmk_cell_ok(984, -7) && !pmk_cell_ok(984, -8) && !pmk_cell_ok(985, 0));
+-        CHECK(!pmk_cell_ok(111, 1) && !pmk_cell_ok(927, 0) && !pmk_cell_ok(990, 0));      /* the mode, mono sharpness */
++        CHECK(!pmk_cell_ok(111, 1) && !pmk_cell_ok(927, 0) && !pmk_cell_ok(989, 0));      /* the mode, a gap */
++        /* API 32: Monochrome Profiles 1..3, the stock descriptors' ranges; the fourth profile's cells stay out */
++        CHECK(pmk_cell_ok(990, -2) && pmk_cell_ok(992, 2) && !pmk_cell_ok(992, 3) && !pmk_cell_ok(993, 0));
++        CHECK(pmk_cell_ok(994, 2) && pmk_cell_ok(996, -2) && !pmk_cell_ok(994, -3) && !pmk_cell_ok(997, 0));
++        CHECK(pmk_cell_ok(999, 0) && pmk_cell_ok(1001, 3) && !pmk_cell_ok(999, 4) && !pmk_cell_ok(999, -1));
++        CHECK(!pmk_cell_ok(998, 0) && !pmk_cell_ok(1002, 0));              /* the shooting cell, the fourth slot */
++        CHECK(pmk_cell_ok(1003, 4) && pmk_cell_ok(1005, 0) && !pmk_cell_ok(1003, 5) && !pmk_cell_ok(1006, 0));
++        CHECK(pmk_cell_ok(1007, 8) && pmk_cell_ok(1009, 0) && !pmk_cell_ok(1007, 9) && !pmk_cell_ok(1010, 0));
++        CHECK(pmk_cell_ok(1012, 3) && pmk_cell_ok(1014, 0) && !pmk_cell_ok(1012, 4) && !pmk_cell_ok(1011, 0));
++        CHECK(pmk_cell_ok(1017, -5) && pmk_cell_ok(1019, 5) && !pmk_cell_ok(1017, 6) && !pmk_cell_ok(1016, 0));
++        CHECK(pmk_cell_ok(1021, 7) && pmk_cell_ok(1029, -7) && !pmk_cell_ok(1029, 8) && !pmk_cell_ok(1030, 0));
++        CHECK(!pmk_cell_ok(1020, 0) && pmk_cell_known(1007) && pmk_cell_known(1029) && !pmk_cell_known(1030));
+         /* API 26: white balance, the stock descriptors' values */
+         CHECK(pmk_cell_ok(1578, 0) && pmk_cell_ok(1578, 9) && pmk_cell_ok(1578, 18) && !pmk_cell_ok(1578, 2));
+         CHECK(!pmk_cell_ok(1578, 10) && !pmk_cell_ok(1578, -1) && !pmk_cell_ok(1578, 19));
+-- 
+2.43.0
+

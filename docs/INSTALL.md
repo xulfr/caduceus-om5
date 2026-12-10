@@ -1,5 +1,8 @@
 # Install
 
+> **This is the legacy v0.2.0-alpha1 installer.** The OMKit line (Studio, looks and recipes on the card, OMKit's
+> loader) installs differently: [Install Caduceus on OMKit](INSTALL-OMKIT.md).
+
 > **Experimental firmware.** Read [Safety](SAFETY.md) before you start, and keep the restore file the installer makes.
 
 About 15 minutes.
@@ -52,6 +55,8 @@ Half-press the shutter button once after switching on. Then **OK › Picture Mod
 Color Profile 1–3 and Monochrome Profile 1–3. [Using it](USING.md).
 
 ## Going back to OM's firmware
+
+To check a card and carry your looks over to Caduceus on OMKit: [Return to stock](RETURN-TO-STOCK.md).
 
 [Safety › Going back](SAFETY.md#going-back-to-oms-firmware).
 

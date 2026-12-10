@@ -1,0 +1,125 @@
+/* Recipe mixing (Profile Studio plan, section 3): two colour recipes, A and B, blended into a new, independent draft.
+ * Not the RGB Colour Mix instrument. Plain C, also built on the host (tests/test_recipemix.c); the browser's
+ * tools/profile-studio/mix.mjs follows the same rules and is tested against the same vectors (tests/mix_vectors.h).
+ *
+ * A recipe is what applying it gives a Colour Profile: the look's camera cells (12 saturations, Contrast, Sharpness,
+ * tone, the WB shift) and CADCOLOR's own settings (EV_*: hue and lightness of the 12 colours, Colour Mix, the three
+ * tints, tint balance, blacks, whites, stills Sharpness), as CADCOLOR resolves a library entry (cadcolor.c).
+ *
+ * The rules, B's share w = 0..100 %:
+ *  - w 0 is A exactly and w 100 is B exactly (every byte, the name aside);
+ *  - signed continuous values: a + (b - a) * w / 100, the change from A rounded half away from zero, then held in the
+ *    value's range (so mixing is symmetric about A: A -1, B -2 at 50 % gives -2, A 1, B 2 gives 2);
+ *  - a tint (colour 0..11 on the wheel, strength 0..10): the strengths blend; the colour turns along the shorter way
+ *    round (11 -> 0 is one step; six steps either way go clockwise) by the same share when both tints are on; when one
+ *    tint is off (strength 0) its colour is ignored and the other's is kept; both off: A's colour, strength 0;
+ *  - the WB shift: on when either recipe has one; a recipe without one then counts as no shift (0, 0) in the blend
+ *    (neither: off, the stored values blend as they are);
+ *  - the look's Sharpness cell stays -2..2; the stills value below it (EV_SHARP -5..-3) blends on its own;
+ *  - "the larger share" is B's when w > 50, else A's (a tie goes to A, the recipe the draft starts from);
+ *  - an effect (halation, glow): on or off as the recipe with the larger share has it; when on, its strength is the
+ *    two strengths blended by the share (an effect that is off counts as strength 0), at least 1; its radius and
+ *    threshold blend when both are on, else they are the one that is on's (neither: blended as they are);
+ *  - the WB mode: the larger share's, except that two modes with a colour temperature (Daylight, Shade, Cloudy, Kelvin)
+ *    that differ give Kelvin, their temperatures blended (in K, by the share) and held to the camera's nearest step.
+ *    The Kelvin of a recipe not in Kelvin mode is the larger share's. The A-B / G-M shift blends as above on top.
+ * Monochrome recipes are not mixed (their filter and toning are discrete). */
+#ifndef RECIPEMIX_H
+#define RECIPEMIX_H
+
+#include "looks.h"
+#include "editui.h"
+
+/* Recipe format v2 (ROADMAP section 3): the fields after the look and CADCOLOR's settings, x[RX_COUNT]. Every one is 0
+ * in a recipe saved before them (and in a look from LOOKS.BIN): the camera's WB, no effects */
+#define RX_WB 0                             /* the WB mode: enum rx_wb */
+#define RX_KELVIN 1                         /* Kelvin mode's temperature: the camera's step from 5400 K, -35..20 */
+#define RX_HALATION 2                       /* strength 0..5 (0 off), radius -2..2, threshold -2..2 (0: the default) */
+#define RX_GLOW 5                           /* the same three */
+#define RX_GRAIN 8                          /* grain strength 0..3: Off, Low, Medium, High (core API 38's tile gains) */
+#define RX_GRAIN_COLOUR 9                   /* colour noise in the grain 0..3: none (luma grain), low, medium, high */
+#define RX_CLARITY 10                       /* clarity -5..5: local contrast, + crisper, - softer (core API 38) */
+#define RX_SHADING 11                       /* vignette -5..5: the firmware's shading pass, - darker corners (core API 38) */
+#define RX_GND 12                           /* graduated ND -3..3 stops: + darkens above the line (a sky), - below
+                                               (core API 42: the firmware's band shading with CADCOLOR's mask) */
+#define RX_GND_LINE 13                      /* the line -10..10 x 5 % of the height from the middle, + lower */
+#define RX_GND_EDGE 14                      /* its transition 0..2: soft (20 % of the height), medium, hard (5 %) */
+#define RX_GND_TILT 15                      /* its tilt -9..9 x 10 degrees, + clockwise */
+#define RX_COUNT 16
+#define RX_GND_MAX 3
+#define RX_GND_LINE_MAX 10
+#define RX_GND_EDGE_MAX 2
+#define RX_GND_TILT_MAX 9
+#define RX_CLARITY_MAX 5
+#define RX_GRAIN_MAX 3
+#define RX_FX_MAX 5
+#define RX_SHAPE 2
+#define RX_KELVIN_LO (-35)                  /* 2000 K */
+#define RX_KELVIN_HI 20                     /* 14000 K */
+/* RXW_CAMERA: not set, the recipe leaves the camera's WB as it is. The others are the camera's WB modes of those names */
+enum rx_wb { RXW_CAMERA, RXW_AUTO, RXW_DAYLIGHT, RXW_SHADE, RXW_CLOUDY, RXW_KELVIN, RXW_COUNT };
+extern const char *const rx_wb_names[RXW_COUNT];
+
+/* A freeform tone curve (ROADMAP section 4): n points (in, out) on Y, 0..255 each, in strictly increasing; n 0 - none
+ * (the camera's tone as it is), else 2..RC_POINTS. Read as a monotone cubic through the points (Fritsch-Carlson tangents
+ * held to three times the smaller neighbouring slope: no overshoot where the points rise or fall), flat past the first
+ * and the last point. CADCOLOR lays it over the camera's own tone (core API 37) as the ISPB tone part */
+#define RC_POINTS 8
+struct rx_curve {
+    u8 n;
+    u8 pt[2 * RC_POINTS];                   /* in 0, out 0, in 1, out 1, ... */
+};
+struct recipe {
+    look_t look;
+    signed char v[EV_COUNT];
+    signed char x[RX_COUNT];
+    struct rx_curve curve;
+};
+
+#define MIX_MAX 100
+
+int mix_value(int a, int b, int w, int lo, int hi);
+/* One tint (colour 0..11, strength 0..10) of A and B at w: *c, *s */
+void mix_tint(int ca, int sa, int cb, int sb, int w, int *c, int *s);
+/* out = A and B at B's share w (0..100); out's name is A's. 0; -1 bad arguments or a value of A or B out of range */
+int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct recipe *out);
+/* Values out of their ranges: 0 none, else the first bad field + 1 */
+int recipe_check(const struct recipe *r);
+/* The format v2 fields alone out of their ranges: 0 none, else the first bad field + 1 */
+int rx_check(const signed char x[RX_COUNT]);
+
+/* One effect (strength, radius, threshold) of A and B at w: out */
+void mix_effect(const signed char a[3], const signed char b[3], int w, signed char out[3]);
+/* The WB mode and Kelvin step of A and B at w: *mode, *step */
+void mix_wb(int ma, int ka, int mb, int kb, int w, int *mode, int *step);
+/* The Kelvin of a step (RX_KELVIN_LO..RX_KELVIN_HI): the camera's 2000..14000 K; the step nearest a Kelvin (a tie: the
+ * lower) */
+int rx_kelvin(int step);
+int rx_kelvin_step(int kelvin);
+/* A mode's colour temperature in K (Kelvin mode: its step's); 0 - none (Auto, the camera's) */
+int rx_wb_kelvin(int mode, int step);
+/* The camera's number for a WB mode (setting 1578), -1 for RXW_CAMERA. Setting 1578's stock descriptor lists its 13
+ * values in the WB menu's order, 0, 6, 8, 7, 1, 3, 18, 17, 13..16, 9 (Auto, Daylight, Shade, Cloudy, Incandescent,
+ * Fluorescent, Underwater, Flash, One-touch 1..4, Custom Kelvin). The shift cells follow another order, the firmware's
+ * shift table's 0, 18, 3, 1, 6, 17, 7, 8, 13..16, 9 (cadcolor.c wb_order). Camera, 2026-12-07: a recipe with Daylight
+ * written as 18 (the shift table's second) left the camera on Underwater, so 18 is Underwater and Daylight is 6 */
+int rx_wb_camera(int mode);
+
+/* The curve: 0 valid (none, or 2..RC_POINTS points rising in `in`), else 1 */
+int rc_check(const struct rx_curve *c);
+/* The 10-bit form of an 8-bit level: round(v * 1023 / 255), the camera's linear tone */
+int rc_lin(int v);
+/* The curve at x (0..1023, 10-bit Y): 0..1023; none - x */
+int rc_eval(const struct rx_curve *c, int x);
+/* 1 when the curve changes nothing: none, or every 8-bit level v gives rc_lin(v) */
+int rc_identity(const struct rx_curve *c);
+/* The tone part's 256 nodes (0..1023): the curve laid over `camera` (the camera's own tone, 256 nodes; 0 - the linear
+ * tone), node i = rc_eval(c, camera[i]) */
+void rc_nodes(const struct rx_curve *c, const u16 *camera, u16 out[256]);
+/* A and B at B's share w (0..100): w 0 A, 100 B exactly; between, the points at the inputs of both (the union, in
+ * order; more than RC_POINTS: the larger share's inputs, or the other's when it has none), each output the two curves
+ * there blended by mix_value in 10 bits and rounded back to 8 (a curve that is none counts as the straight line). A
+ * result that changes nothing is none */
+void rc_mix(const struct rx_curve *a, const struct rx_curve *b, int w, struct rx_curve *out);
+
+#endif

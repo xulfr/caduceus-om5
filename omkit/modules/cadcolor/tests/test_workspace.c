@@ -1,0 +1,332 @@
+/* Studio's workspace (workspace.h; MIGRATION.md step 5): every control's range is exactly what a saved recipe may hold
+ * (recipe_check), values are held there, tint colours wrap the shorter way, the adjustments survive a change of base or
+ * blend, a blend at 0 % and 100 % gives exactly A and B plus the adjustments, and a reset drops one control only */
+#include <stdio.h>
+#include <string.h>
+#include "../recipemix.c"
+#include "../workspace.c"
+
+static int failed;
+#define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); failed++; } } while (0)
+
+static void fill(struct recipe *r, int seed)
+{
+    memset(r, 0, sizeof(*r));
+    for (int i = 0; i < 12; i++) {
+        r->look.sat[i] = (signed char)((seed + i) % 11 - 5);
+        r->v[EV_HUE + i] = r->look.hue[i] = (signed char)((seed * 3 + i) % 15 - 7);
+        r->v[EV_LIGHT + i] = r->look.light[i] = (signed char)((seed * 5 + 2 * i) % 15 - 7);
+    }
+    for (int i = 0; i < COL_MIX; i++)
+        r->v[EV_MIX + i] = (signed char)((seed * 7 + i) % 15 - 7);
+    for (int i = 0; i < 3; i++) {
+        r->v[EV_TINTS + 2 * i] = (signed char)((seed + 5 * i) % 12);
+        r->v[EV_TINTS + 2 * i + 1] = (signed char)((seed + i) % 11);
+    }
+    r->v[EV_BALANCE] = (signed char)(seed % 11 - 5);
+    r->v[EV_BLACKS] = (signed char)(seed % 15 - 7);
+    r->v[EV_WHITES] = (signed char)(7 - seed % 15);
+    r->v[EV_SHARP] = (signed char)(seed % 8 - 5);
+    r->look.sharpness = (signed char)(r->v[EV_SHARP] < -2 ? -2 : r->v[EV_SHARP]);
+    r->look.contrast = (signed char)(seed % 5 - 2);
+    r->look.shadows = (signed char)(seed % 15 - 7);
+    r->look.midtones = (signed char)(3 - seed % 7);
+    r->look.highlights = (signed char)(seed % 9 - 4);
+    r->look.wb_ab = (signed char)(seed % 15 - 7);
+    r->look.wb_gm = (signed char)(2 - seed % 5);
+    r->look.wb_on = 1;
+}
+
+static void open_on(struct ws_draft *d, const struct recipe *base)
+{
+    memset(d, 0, sizeof(*d));
+    d->src = -1;
+    d->base_src = WS_NEUTRAL;
+    d->base = *base;
+    d->blend = -1;
+}
+
+static int is_colour(int p) { return p >= WP_TINT && p < WP_BALANCE && !((p - WP_TINT) & 1); }
+
+/* Every parameter some control reaches, from the tool table itself */
+static int reached[WP_COUNT];
+static void tools(void)
+{
+    struct ws_ctl c[WS_CTLS];
+    for (int t = 0; t < WT_COUNT; t++)
+        for (int s = 0; s < 12; s++) {
+            int n = ws_controls(t, s, c);
+            CHECK(n > 0 && n <= WS_CTLS);
+            for (int i = 0; i < n; i++) {
+                CHECK(c[i].label && c[i].label[0]);
+                if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR || c[i].kind == CK_KELVIN) {
+                    CHECK(c[i].front >= 0 && c[i].front < WP_COUNT);
+                    reached[c[i].front] = 1;
+                }
+                if (c[i].kind == CK_PAIR) {
+                    CHECK(c[i].rear == c[i].front + 1);
+                    reached[c[i].rear] = 1;
+                } else
+                    CHECK(c[i].rear == -1);
+                if (c[i].kind == CK_OFF)
+                    CHECK(c[i].note && c[i].note[0] && c[i].front == -1);   /* shown, never writes */
+            }
+        }
+    for (int p = 0; p < WP_COUNT; p++)
+        CHECK(reached[p]);                  /* every setting a recipe holds has a control */
+    CHECK(ws_controls(WT_COLOUR, 13, c) == 3 && c[0].front == WP_HUE + 1);   /* the sector wraps */
+}
+
+/* A control's range is the recipe's: its ends pass recipe_check and one past them fails */
+static void ranges(void)
+{
+    struct recipe zero, r;
+    memset(&zero, 0, sizeof(zero));
+    for (int p = 0; p < WP_COUNT; p++) {
+        int lo = ws_lo(p), hi = ws_hi(p);
+        CHECK(lo <= 0 && hi > 0);
+        r = zero;
+        ws_put(&r, p, lo);
+        CHECK(!recipe_check(&r));
+        ws_put(&r, p, hi);
+        CHECK(!recipe_check(&r));
+        if (p == WP_SHARP)                  /* the look's Sharpness copy is -2..2: ws_value holds it, not the control */
+            continue;
+        ws_put(&r, p, lo - 1);
+        CHECK(recipe_check(&r));
+        ws_put(&r, p, hi + 1);
+        CHECK(recipe_check(&r));
+    }
+}
+
+/* Setting, stepping and holding: every value of every control, over three bases */
+static void values(void)
+{
+    struct ws_draft d;
+    struct recipe base, v;
+    for (int seed = 0; seed < 3; seed++) {
+        fill(&base, seed * 4 + 1);
+        CHECK(!recipe_check(&base));
+        for (int p = 0; p < WP_COUNT; p++) {
+            int lo = ws_lo(p), hi = ws_hi(p);
+            for (int x = lo - 3; x <= hi + 3; x++) {
+                open_on(&d, &base);
+                ws_set(&d, p, x);
+                ws_value(&d, &v);
+                int want = is_colour(p) ? (x % 12 + 12) % 12 : x < lo ? lo : x > hi ? hi : x;
+                CHECK(ws_get(&v, p) == want && d.dirty && !recipe_check(&v));
+                for (int q = 0; q < WP_COUNT; q++)
+                    if (q != p)
+                        CHECK(ws_get(&v, q) == ws_get(&base, q) || (p == WP_SHARP && q == WP_SHARP));
+                if (is_colour(p))
+                    CHECK(d.adj[p] >= -5 && d.adj[p] <= 6);   /* the shorter way round */
+            }
+            /* a dial's steps from either end stop there (a colour wraps) */
+            open_on(&d, &base);
+            ws_step(&d, p, 100);
+            ws_value(&d, &v);
+            CHECK(ws_get(&v, p) == (is_colour(p) ? (ws_get(&base, p) + 24) % 12 : hi));
+            for (int k = 0; k < 3; k++)     /* a dial turn moves at most 24 steps: Kelvin has 55 */
+                ws_step(&d, p, -100);
+            ws_value(&d, &v);
+            CHECK(is_colour(p) || ws_get(&v, p) == lo);
+        }
+        /* the look mirrors the values */
+        open_on(&d, &base);
+        ws_set(&d, WP_HUE + 3, 6);
+        ws_set(&d, WP_LIGHT + 5, -6);
+        ws_set(&d, WP_SHARP, -5);
+        ws_value(&d, &v);
+        CHECK(v.look.hue[3] == 6 && v.look.light[5] == -6 && v.look.sharpness == -2 && v.v[EV_SHARP] == -5);
+    }
+    /* WB: a neutral base with a shift switches the look's WB on */
+    memset(&base, 0, sizeof(base));
+    open_on(&d, &base);
+    ws_value(&d, &v);
+    CHECK(!v.look.wb_on);
+    ws_set(&d, WP_GM, 2);
+    ws_value(&d, &v);
+    CHECK(v.look.wb_on && v.look.wb_gm == 2);
+}
+
+/* A change of base or blend keeps the adjustments; the endpoints of a blend are exactly A and B (plus them) */
+static void bases(void)
+{
+    struct ws_draft d;
+    struct recipe a, b, v, mid;
+    fill(&a, 2);
+    fill(&b, 9);
+    a.look.wb_on = b.look.wb_on = 1;
+    open_on(&d, &a);
+    ws_set(&d, WP_SAT + 4, ws_get(&a, WP_SAT + 4) - 1);
+    ws_set(&d, WP_CONTRAST, ws_get(&a, WP_CONTRAST) + 1);
+    ws_set(&d, WP_TINT + 2, ws_get(&a, WP_TINT + 2) + 3);
+    signed char adj[WP_COUNT];
+    memcpy(adj, d.adj, sizeof(adj));
+    d.base = b;                             /* Start from changes */
+    ws_value(&d, &v);
+    CHECK(!memcmp(adj, d.adj, sizeof(adj)));
+    for (int p = 0; p < WP_COUNT; p++) {
+        int x = ws_get(&b, p) + adj[p], want = is_colour(p) ? (x % 12 + 12) % 12 :
+                                                x < ws_lo(p) ? ws_lo(p) : x > ws_hi(p) ? ws_hi(p) : x;
+        CHECK(ws_get(&v, p) == want);
+    }
+    /* Blend with B at 0 %, 100 % and 40 % */
+    d.base = a;
+    d.b = b;
+    d.blend = 3;
+    for (int share = 0; share <= 100; share += 100) {
+        struct recipe end = share ? b : a;
+        d.share = share;
+        ws_value(&d, &v);
+        for (int p = 0; p < WP_COUNT; p++) {
+            int x = ws_get(&end, p) + adj[p], want = is_colour(p) ? (x % 12 + 12) % 12 :
+                                                    x < ws_lo(p) ? ws_lo(p) : x > ws_hi(p) ? ws_hi(p) : x;
+            CHECK(ws_get(&v, p) == want);
+        }
+    }
+    d.share = 40;
+    memset(d.adj, 0, sizeof(d.adj));
+    CHECK(!recipe_mix(&a, &b, 40, &mid));
+    ws_value(&d, &v);
+    CHECK(!memcmp(v.v, mid.v, EV_COUNT) && !memcmp(v.look.sat, mid.look.sat, 12) && v.look.contrast == mid.look.contrast);
+    /* A refused blend (out of range B) falls back to the base */
+    d.b.v[EV_BALANCE] = 9;
+    ws_value(&d, &v);
+    CHECK(!memcmp(v.v, a.v, EV_COUNT));
+}
+
+/* INFO: one control's adjustment only */
+static void resets(void)
+{
+    struct ws_draft d;
+    struct recipe base, v;
+    fill(&base, 5);
+    open_on(&d, &base);
+    for (int p = 0; p < WP_COUNT; p++)
+        ws_step(&d, p, p % 2 ? 1 : -1);
+    d.dirty = 0;
+    ws_reset(&d, WP_TINT + 1);
+    CHECK(!d.adj[WP_TINT + 1] && d.dirty);
+    int others = 0;
+    for (int p = 0; p < WP_COUNT; p++)
+        others += p != WP_TINT + 1 && d.adj[p];
+    CHECK(others > WP_COUNT / 2);
+    ws_value(&d, &v);
+    CHECK(ws_get(&v, WP_TINT + 1) == ws_get(&base, WP_TINT + 1));
+    d.dirty = 0;
+    ws_reset(&d, WP_TINT + 1);              /* nothing to reset: not dirty */
+    CHECK(!d.dirty);
+    ws_reset(&d, -1);
+    ws_reset(&d, WP_COUNT);
+    CHECK(!d.dirty);
+}
+
+/* The texts the rows and the tool list show */
+static void texts(void)
+{
+    struct recipe r;
+    char b[16];
+    memset(&r, 0, sizeof(r));
+    CHECK(!strcmp(ws_text(&r, WP_TINT, b), "Off") && !strcmp(ws_text(&r, WP_TINT + 1, b), "-"));
+    r.v[EV_TINTS + 1] = 10;
+    r.v[EV_TINTS] = 11;
+    CHECK(!strcmp(ws_text(&r, WP_TINT, b), "Yellow-green") && !strcmp(ws_text(&r, WP_TINT + 1, b), "10"));
+    r.look.sat[2] = -5;
+    CHECK(!strcmp(ws_text(&r, WP_SAT + 2, b), "-5") && !strcmp(ws_text(&r, WP_SAT, b), "0"));
+    CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "1 hue") && !strcmp(ws_summary(WT_SPLIT, &r, b), "1 band"));
+    CHECK(!strcmp(ws_summary(WT_TONE, &r, b), "Straight") && !strcmp(ws_summary(WT_DETAIL, &r, b), "Standard"));
+    r.look.contrast = 1;
+    r.v[EV_SHARP] = -5;
+    r.look.wb_ab = -7;
+    r.look.wb_gm = 3;
+    CHECK(!strcmp(ws_summary(WT_TONE, &r, b), "S-curve") && !strcmp(ws_summary(WT_DETAIL, &r, b), "Sharp -5"));
+    CHECK(!strcmp(ws_summary(WT_WB, &r, b), "A-7 G+3") && !strcmp(ws_summary(WT_MIX, &r, b), "Off"));
+    for (int i = 0; i < 12; i++)
+        r.v[EV_HUE + i] = 7;
+    CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "12 hues"));
+}
+
+/* Recipe format v2 in the workspace: the WB mode is a choice that survives a change of base, Kelvin acts only in
+ * Kelvin mode, the effects' rows are editable with their note, Paste White balance and Detail carry them */
+static void format_v2(void)
+{
+    struct ws_draft d;
+    struct recipe a, b, v;
+    struct ws_ctl c[WS_CTLS];
+    char t[16];
+    fill(&a, 3);
+    fill(&b, 6);
+    b.x[RX_WB] = RXW_CLOUDY;
+    b.x[RX_HALATION] = 2;
+    open_on(&d, &a);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_CAMERA && !strcmp(ws_text(&v, WP_WBMODE, t), "Camera's"));
+    ws_set(&d, WP_WBMODE, RXW_DAYLIGHT);
+    d.base = b;                             /* the mode chosen stays over another base */
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_DAYLIGHT && v.x[RX_HALATION] == 2);
+    ws_reset(&d, WP_WBMODE);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_CLOUDY && !strcmp(ws_summary(WT_WB, &v, t), "Cloudy"));
+    CHECK(ws_controls(WT_WB, 0, c) == 3 && c[0].front == WP_WBMODE && c[1].kind == CK_KELVIN && c[2].kind == CK_PAIR);
+    CHECK(!ws_ctl_on(&c[1], &v) && ws_ctl_on(&c[0], &v) && ws_ctl_on(&c[2], &v));
+    ws_set(&d, WP_WBMODE, RXW_KELVIN);
+    ws_set(&d, WP_KELVIN, -2);
+    ws_value(&d, &v);
+    CHECK(ws_ctl_on(&c[1], &v) && !strcmp(ws_text(&v, WP_KELVIN, t), "5000 K") && !strcmp(ws_summary(WT_WB, &v, t), "5000 K"));
+    v.x[RX_KELVIN] = RX_KELVIN_HI;
+    CHECK(!strcmp(ws_text(&v, WP_KELVIN, t), "14000 K"));
+    /* Detail: Sharpness, Halation and its shape (radius front, threshold rear), Glow and its shape, Grain (grain, its
+     * colour), Clarity, Vignette - each with a note */
+    int n = ws_controls(WT_DETAIL, 0, c);
+    CHECK(n == 10 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
+          c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
+    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].rear == WP_GRAIN_COLOUR &&
+          c[6].front == WP_CLARITY && c[7].front == WP_SHADING && c[7].kind == CK_NUM);
+    /* the graduated ND (core API 42): stops and line, then edge and tilt */
+    CHECK(c[8].kind == CK_PAIR && c[8].front == WP_GND && c[8].rear == WP_GND_LINE && c[9].front == WP_GND_EDGE &&
+          c[9].rear == WP_GND_TILT);
+    memset(&v, 0, sizeof(v));
+    CHECK(!strcmp(ws_text(&v, WP_GND, t), "Off") && !strcmp(ws_text(&v, WP_GND_EDGE, t), "Soft"));
+    v.x[RX_GND] = -2;
+    v.x[RX_GND_LINE] = 3;
+    v.x[RX_GND_TILT] = -1;
+    CHECK(!strcmp(ws_text(&v, WP_GND, t), "Bottom 2") && !strcmp(ws_text(&v, WP_GND_LINE, t), "+15 %") &&
+          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Grad ND"));
+    v.x[RX_GND] = 4;
+    CHECK(rx_check(v.x) == 1 + RX_GND);
+    memset(&v, 0, sizeof(v));
+    CHECK(!strcmp(ws_text(&v, WP_HALATION, t), "Off") && !strcmp(ws_text(&v, WP_GLOW + 1, t), "0"));
+    v.x[RX_GLOW] = 4;
+    CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Glow") && !strcmp(ws_text(&v, WP_GLOW, t), "4"));
+    v.x[RX_HALATION] = 1;
+    v.v[EV_SHARP] = 1;
+    CHECK(!strcmp(ws_summary(WT_DETAIL, &v, t), "Sharp +1 +fx"));
+    /* Paste: White balance takes the mode and Kelvin with the shift; Detail the effects with sharpness */
+    open_on(&d, &a);
+    b.x[RX_WB] = RXW_KELVIN;
+    b.x[RX_KELVIN] = 7;
+    b.x[RX_GLOW + 1] = -2;
+    CHECK(ws_paste(&d, WT_WB, &b) >= 2);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_WB] == RXW_KELVIN && v.x[RX_KELVIN] == 7 && v.look.wb_ab == b.look.wb_ab && !v.x[RX_HALATION]);
+    CHECK(ws_paste(&d, WT_DETAIL, &b) >= 3);
+    ws_value(&d, &v);
+    CHECK(v.x[RX_HALATION] == 2 && v.x[RX_GLOW + 1] == -2 && v.v[EV_SHARP] == b.v[EV_SHARP] && !recipe_check(&v));
+}
+
+int main(void)
+{
+    format_v2();
+    tools();
+    ranges();
+    values();
+    bases();
+    resets();
+    texts();
+    if (failed)
+        return 1;
+    puts("ok");
+    return 0;
+}

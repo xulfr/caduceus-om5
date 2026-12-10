@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus · Picture profiles</title><link rel="stylesheet" href="studio.css">
+<main>
+<header><strong>Caduceus</strong><span>OM-5 Mark II</span><label>Card <select id="card"><option>A</option><option>B</option><option value="">Removed</option></select></label><button id="folder" hidden>Open card folder</button></header>
+<div class="screen"><figure><canvas width="480" height="320" aria-label="Profile sample photograph"></canvas><figcaption id="sample"></figcaption></figure>
+<section id="panel">
+<div id="scp"><small>Super Control Panel</small><h1>Picture Mode</h1><p id="current"></p><button class="primary" id="open">Choose profile</button></div>
+<div id="browse" hidden><small>Picture Mode</small><h1>Profiles</h1><nav id="tabs" aria-label="Profile libraries"></nav><div id="list" aria-label="Profiles"></div>
+<div class="actions"><button id="use" class="primary">OK · Use profile</button><button id="edit">Edit</button><button id="star">Favourite</button></div>
+<div class="actions"><button id="create">New recipe</button><button id="import">Import</button><button id="recover">Recover camera copies</button><button id="seed">Create camera copy library</button><button id="mono-seed">Create camera mono library</button><button id="camera-bank">Export camera bank</button><button id="export">Export</button><button id="remove" hidden>Delete</button><button id="back">Menu · Back</button></div></div>
+<form id="editor" hidden><small>Recipe editor</small><h1 id="edTitle"></h1><label>Name<input id="name" maxlength="48" required></label><label>Base mode<select id="base"></select></label>
+<label id="controlLabel">Adjustment<select id="control"></select></label><label id="laneLabel">Channel<select id="lane"></select></label>
+<small id="scope"></small><label id="valueLabel">Value <output id="reading" for="value"></output><input type="range" id="value"></label>
+<div class="actions"><button type="button" id="reset">Reset adjustment</button><button type="button" id="revert">Revert draft</button></div>
+<div class="actions"><button class="primary" id="save">Save</button><button id="copy" type="button">Save as new</button><button type="button" id="cancel">Cancel</button></div></form>
+<p role="status" id="message"></p></section></div>
+<footer><span id="active"></span><button id="shutter">Half-press · Shooting</button></footer>
+<input id="base-bank" type="file" accept=".bin" hidden>
+<input id="archives" type="file" accept=".dat" multiple hidden>
+<input id="file" type="file" accept=".json,application/json" hidden>
+</main><script src="../../looklab/preview.js"></script><script type="module" src="studio.mjs"></script></html>

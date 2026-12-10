@@ -1,0 +1,179 @@
+From 59951cd14e04f1f89efe8f492975b8fef7c0ef8e Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 09:20:19 +0000
+Subject: [PATCH] feat(profiles): The custom mode in force (API 39)
+
+pm_custom: 1..4 while the mode dial's C1..C4 recall is in force (setting
+41, written by the dial's recall 0x602d0279), 0 none. The menu's recall
+puts the old value back and is not seen. No event: modules poll it.
+Host test: the range. Not run in OM-Emu or on the camera.
+---
+ docs/sdk.md                          |  1 +
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  1 +
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      |  7 +++++++
+ src/platform/om5m2/fw1100/pictprof.c |  8 ++++++++
+ src/sdk/include/omk_api.h            |  6 +++++-
+ tests/host/host_drv.c                |  7 +++++++
+ tests/host/test_core.c               | 10 ++++++++++
+ 9 files changed, 41 insertions(+), 1 deletion(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index fd5b315..c0ab421 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -225,6 +225,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int nd_ext(omk_mod *m, u32 step)` | 31 | Live ND32 (5) / ND64 (6) in place of ND16, 0 stock: while the camera's Live ND is ND16 its shots use the step (the exposure and the frame count). OM-5 Mark II 1.1: the shooting parameters' property reader word `0x626ffa0c` (`0x6023dabe`, called by `0x6023b5f5`) gets a wrapper that turns property 7745's step 4 into 5 / 6; the step selector `0x6023c850` gets a jmp to a version taking steps 1..6 (the legacy nd64.py's bounded addition, E147's values); the frame count and Tv / frame tables already cover 5 / 6. The camera's screens show ND16; since patch 0021 the shooting screen's Live ND mark (picture `0x2061` of the UI picture table, given by the info line's lists `0x610eab08` and `0x61071ce0`) is an ND32 / ND64 picture core puts together from the camera's own (ND16's "ND" and "6", the C2 / C3 / C4 marks' digits) while the step is set; a firmware whose pictures differ keeps ND16 (logged). Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Live ND does not run in OM-Emu: camera only |
+ | `prof_write`, `prof_read`: Monochrome Profiles | 32 | the same calls also take Monochrome Profiles 1..3 (p = 0..2), the settings the camera's own profile refresh copies for picture mode 111 = 57 + p (OM-5 Mark II 1.1: E148 caller `0x602e082f`; the sidebar's row resolver `0x60e3ccba` and its tables from `0x6119ff50` give the same ids), with their stock descriptors' values (`0x6050dad4`): Sharpness 990 + p and Contrast 994 + p -2..2, Film Grain 999 + p 0..3 (Off, Low, Standard, High), Toning 1003 + p 0..4, Color Filter 1007 + p 0..8 and its level 1012 + p 0..3, Shading 1017 + p -5..5, Highlights / Midtones / Shadows 1021 + 3p.. -7..7. Static analysis; not camera-tested |
+ | `int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)` | 38 | halation, glow and grain on the stills of a Color Profile (`OMK_PROF_COLOR(n)`) or of Color Creator (`OMK_PROF_CC`), as the film look's stills get them: while `pm_mode` is that profile and the film look is not active, its stills (job key 11, the look's job type) take the look's route - the monochrome profile's list with the mask development, the grain of a tile weighted by the tone mask (the ISP driver's table given for key 11), the optics layer's steps after the development. `fx`: `optics[OMK_OPTICS_BLOOM]` (glow), `optics[OMK_OPTICS_HALATION]` 0..5 (radius and threshold: `[optics]`, as the look's), `grain` 0..3, `tile` (a number from `grain_list`; -1 or gone: the first), `chroma` 0..`OMK_GRAIN_CHROMA_MAX` (colour noise in the grain, never on a black-and-white block); 0 or all zero clears. The first module that gives effects owns them; kept per profile, not over a power-off. Needs the grain service (`grain_list` from some module's `module_init`) and for glow / halation the optics layer. A still gets the profile's own picture whenever the route cannot run (no tile loaded, the allocator not yet in mode 1, the mask table not given for key 11, `[grain] mask = off`). Any task. 0; -1 bad arguments or not the owner; -2 no grain service (kept). Key 11 on this route has not run in OM-Emu or on the camera: the list built for a key-11 job, and the profile's colours through the `0x901` development, are inferred from key 2 |
++| `u32 pm_custom(void)` | 39 | the custom mode in force: 1..4 while the mode dial's C1..C4 recall is (OM-5 Mark II 1.1: setting 41, written by the dial's recall), 0 none. The menu's recall puts the old value back and is not seen. No event: poll it. Any task |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index a5c499d..9bb104b 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -380,6 +380,7 @@ static const omk_api api = {
+     prof_pm_stock,
+     isp_camera_tone,
+     prof_effects,
++    prof_pm_custom,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 6ad3162..10cbc77 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -149,6 +149,7 @@ int drv_prof_sharp(u32 k, s32 value);
+ int drv_nd_ext(u32 step);                   /* API 31: Live ND16 shot as step 5 / 6, 0 stock; -3 not on this firmware */
+ void drv_nd_service(void);                  /* core task, every loop: API 31's reader word and the ND32 / ND64 mark */
+ int drv_pm_is_cc(void);                     /* API 35: 1 - the stored picture mode is Color Creator */
++u32 drv_pm_custom(void);                    /* API 39: the custom mode recalled by the dial (setting 41), 0 none */
+ int drv_pm_select(u32 prof);                /* API 34: the picture mode as the strip's OK writes it; -2 not in an OK
+                                                press, -3 not on this firmware, -4 the mode keeps its own picture mode;
+                                                API 36: OMK_PROF_STOCK(m) too: -1 m not in the stock list, -5 the
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 3c70dd4..d803c42 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -15,6 +15,7 @@ int prof_pm_select(omk_mod *m, u32 prof);                                  /* AP
+ int prof_pm_stock(u32 i, u32 *prof);                                       /* API 36 */
+ u32 prof_pm_mode(void);                                                    /* API 35 */
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);             /* API 38 */
++u32 prof_pm_custom(void);                                                  /* API 39 */
+ /* The effects of the picture mode in force for the stills (grain.c, optics.c; core task): 1 - pm_mode is a profile or
+  * Color Creator with effects from their owner and the film look is not active (out filled), 0 - none (out zeros) */
+ int prof_fx_now(omk_prof_fx *out);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index d37ea08..321021f 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -233,6 +233,13 @@ u32 prof_pm_mode(void)
+     return drv_pm_is_cc() ? OMK_PROF_CC : OMK_PROF_NONE;
+ }
+ 
++u32 prof_pm_custom(void)
++{
++    u32 c = drv_pm_custom();
++
++    return c <= 4 ? c : 0;                  /* 1..4 the dial's C1..C4; anything else: none */
++}
++
+ /* API 38: the effects of Color Creator (fx[0]) and of colour profiles 1..15 (fx[n]); their owner (the first module that
+  * gives some). Written in any task, read by the core task: a still taken during a change may get a mix of the two */
+ #define FX_SLOTS 16
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 4d83360..969d574 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -41,6 +41,7 @@
+ #define FIRST_MONO 57
+ #define PROFILES 3
+ #define ID_COLORTONE 111
++#define ID_CUSTOM 41                        /* the custom mode in force (API 39) */
+ #define ID_RECENT_SCP 2149                  /* MODE_RECENTLY_COLORTONE_SCP: the UI writes the current mode here on OK */
+ #define ID_COLOR_SET 903                    /* which colour / mono profile: only the SCP cell reads them */
+ #define ID_MONO_SET 989
+@@ -1406,6 +1407,13 @@ int drv_pm_is_cc(void)
+     return drv_setting_read(ID_COLORTONE) == CC_RAW;
+ }
+ 
++/* Setting 41: the dial's custom recall writes its slot (1..4 for C1..C4, e148_custom_recall 0x602d34ee) and 0 when the
++ * dial leaves them; the menu's recall writes the old value back */
++u32 drv_pm_custom(void)
++{
++    return drv_setting_read(ID_CUSTOM) & 0xff;
++}
++
+ int drv_prof_base(void)
+ {
+     return drv_setting_read(ID_COLORTONE) == NATURAL_RAW;
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 5762523..bf9884c 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 38
++#define OMK_API_VERSION 39
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -471,6 +471,10 @@ typedef struct {
+      * off. Stills only; never live view or video. Any task. 0; -1 bad arguments or not the owner; -2 no grain service
+      * (kept all the same) */
+     int (*prof_effects)(omk_mod *m, u32 prof, const omk_prof_fx *fx);
++    /* API 39. The custom mode in force: 1..4 while the mode dial's C1..C4 recall is in force (OM-5 Mark II 1.1: setting
++     * 41, written by the dial's recall, 0x602d0279), 0 none. A recall from the menu (0x602d0345) puts the old value back,
++     * so it is not seen here. Poll it: the dial's recall has no event. Any task */
++    u32 (*pm_custom)(void);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index fdc00bf..fd7bbea 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1349,6 +1349,13 @@ int drv_pm_is_cc(void)
+     return host_pm_cc;
+ }
+ 
++/* API 39: the custom mode in force */
++u32 host_pm_custom;
++u32 drv_pm_custom(void)
++{
++    return host_pm_custom;
++}
++
+ /* API 38: the film look is active (prof_fx_now); the grain service's tiles (grain.c is not in the host build) */
+ int host_look_active;
+ u32 host_grain_tiles;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 0dc6124..4d608d8 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1851,6 +1851,16 @@ static void test_visit(void)
+         host_pm_cc = 0;
+         CHECK(prof_pm_mode() == prof_get());
+     }
++    {   /* API 39: pm_custom - setting 41's C1..C4, anything else none */
++        extern u32 host_pm_custom;
++
++        host_pm_custom = 3;
++        CHECK(prof_pm_custom() == 3);
++        host_pm_custom = 7;                                 /* a menu slot: not the dial's */
++        CHECK(prof_pm_custom() == 0);
++        host_pm_custom = 0;
++        CHECK(prof_pm_custom() == 0);
++    }
+     CHECK(ui_visit_end(&b, g) == -1);                     /* not the owner */
+     CHECK(ui_visit_end(&a, g + 1) == -1);                 /* wrong generation */
+ 
+-- 
+2.43.0
+

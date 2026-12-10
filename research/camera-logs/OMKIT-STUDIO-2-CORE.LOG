@@ -1,0 +1,967 @@
+
+    2406 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 91C3113A, started 2026-12-06 09:21:10 ========
+    2406 I config OMKIT.INI
+    2418 I store CORE: no saved data
+    2473 I store CORE: C:\OMKIT\STORE\CORE.STA made, 512 bytes, rewritten in place from now on
+    2474 I boot 1 since the store was created
+    2474 I optics: Bloom and Halation off ([optics] layer = off)
+    2525 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2566 I store CREATPRF: no saved data
+    2566 I profiles: installing hooks
+    2610 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2790 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2790 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2790 I CADPMTO: picture mode stays open 30 s after the last input
+    2842 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    2875 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2876 I isp: colour path hooks installed, owned by CADCOLOR
+    2876 I isp: tables for live view stills
+    2893 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    2906 I store CADWB: no saved data
+    2906 I CADWB: white balance per profile
+    2914 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    2914 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2914 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2914 I profiles: CADND: Live ND16 shoots as ND64
+    2914 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2914 I modules: 5 running, 0 failed
+    2914 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    2914 I event pm_key: 1. CADCOLOR replace priority 0
+    2914 I event pm_key: hook installed, 1 handlers
+    2914 I event prof_change: 1. CADWB notify_after priority 0
+    2914 I event prof_change: hook installed, 1 handlers
+    2914 I ready, api 32
+    6270 I CADWB: other -> cp1: WB in use kept (0), none of its own yet (0)
+    6286 I profiles: the user chose colour 1
+    6286 I CREATPRF: colour profile 1 chosen
+    6593 I CADWB: cp1 -> cp2: WB in use kept (0), none of its own yet (0)
+    6610 I profiles: the user chose colour 2
+    6611 I CREATPRF: colour profile 2 chosen
+    6657 I store CREATPRF: C:\OMKIT\STORE\CREATPRF.STA made, 512 bytes, rewritten in place from now on
+    7129 I profiles: CADWB wrote 4 values, from setting 1578
+    7129 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+    7145 I profiles: the user chose colour 1
+    7146 I CREATPRF: colour profile 1 chosen
+    7189 I store CREATPRF: C:\OMKIT\STORE\CREATPRF.STB made, 512 bytes, rewritten in place from now on
+    7537 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    7541 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+    7951 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+    8754 I store CADWB: C:\OMKIT\STORE\CADWB.STA made, 512 bytes, rewritten in place from now on
+   78260 I power-off: power lever flag (polled), 0 ms after the hook
+   80352 I power: card off, core ready, waited 0 ms
+   80386 I store CORE: C:\OMKIT\STORE\CORE.STB made, 512 bytes, rewritten in place from now on
+
+    2394 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run B9FC14EB, started 2026-12-06 09:23:47 ========
+    2394 I config OMKIT.INI
+    2407 I store CORE: loaded version 2, 40 bytes
+    2420 I boot 2 since the store was created
+    2420 I optics: Bloom and Halation off ([optics] layer = off)
+    2457 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2469 I store CREATPRF: loaded version 2, 12 bytes
+    2469 I profiles: installing hooks
+    2490 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2596 I profiles: colour profile 1 set by CREATPRF
+    2596 I CREATPRF: colour profile 1 restored
+    2604 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2604 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2604 I CADPMTO: picture mode stays open 30 s after the last input
+    2643 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    2672 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2673 I isp: colour path hooks installed, owned by CADCOLOR
+    2673 I isp: tables for live view stills
+    2684 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    2697 I store CADWB: loaded version 1, 48 bytes, one copy
+    2697 I CADWB: white balance per profile
+    2743 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    2743 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2743 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2743 I profiles: CADND: Live ND16 shoots as ND64
+    2743 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2743 I modules: 5 running, 0 failed
+    2743 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    2743 I event pm_key: 1. CADCOLOR replace priority 0
+    2743 I event pm_key: hook installed, 1 handlers
+    2744 I event prof_change: 1. CADWB notify_after priority 0
+    2744 I event prof_change: hook installed, 1 handlers
+    2744 I ready, api 32
+   29782 I power-off: power lever, 0 ms after the hook
+   35137 W power-off did not happen, running again
+   35959 I profiles: CADWB wrote 4 values, from setting 1578
+   35959 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   35975 I profiles: the user chose stock 0
+   35975 I CREATPRF: stock mode 0 chosen
+   42221 I profiles: CADWB wrote 4 values, from setting 1578
+   42221 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   42241 I profiles: the user chose colour 1
+   42241 I CREATPRF: colour profile 1 chosen
+   42677 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   42681 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+   43004 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   43640 I ui: the screen's widgets shown again (re-hidden 0 times)
+   43765 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+   44549 I profiles: CADWB wrote 4 values, from setting 1578
+   44549 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   44564 I profiles: the user chose stock 0
+   44564 I CREATPRF: stock mode 0 chosen
+   45108 I profiles: CADWB wrote 4 values, from setting 1578
+   45109 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   45124 I profiles: the user chose colour 1
+   45124 I CREATPRF: colour profile 1 chosen
+   45629 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   45634 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+   45891 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   47816 I ui: the screen's widgets shown again (re-hidden 0 times)
+   47925 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+   50726 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   50729 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+   51001 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   51815 I ui: the screen's widgets shown again (re-hidden 0 times)
+   52016 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+   55979 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   55984 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+   56318 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   58241 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+
+    2642 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run E0F386BA, started 2026-12-06 09:24:55 ========
+    2642 I config OMKIT.INI
+    2664 I store CORE: loaded version 3, 40 bytes
+    2708 I boot 3 since the store was created
+    2708 W the previous run B9FC14EB did not end with a power-off: a reboot, a crash or the battery taken out
+    2708 I optics: Bloom and Halation off ([optics] layer = off)
+    2784 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2808 I store CREATPRF: loaded version 5, 12 bytes
+    2808 I profiles: installing hooks
+    2844 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    3190 I profiles: colour profile 1 set by CREATPRF
+    3190 I CREATPRF: colour profile 1 restored
+    3208 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    3208 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    3208 I CADPMTO: picture mode stays open 30 s after the last input
+    3422 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    3510 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    3511 I isp: colour path hooks installed, owned by CADCOLOR
+    3511 I isp: tables for live view stills
+    3531 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    3552 I store CADWB: loaded version 1, 48 bytes, one copy
+    3553 I CADWB: white balance per profile
+    3571 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    3571 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    3572 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    3572 I profiles: CADND: Live ND16 shoots as ND64
+    3572 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    3572 I modules: 5 running, 0 failed
+    3572 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    3572 I event pm_key: 1. CADCOLOR replace priority 0
+    3572 I event pm_key: hook installed, 1 handlers
+    3572 I event prof_change: 1. CADWB notify_after priority 0
+    3572 I event prof_change: hook installed, 1 handlers
+    3572 I ready, api 32
+    4680 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    4684 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+    5130 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 640x480 stride 720, out 1024x768 at 0,0; 1 frames
+    6948 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+    9409 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    9414 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 0)
+    9794 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   11137 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+   13457 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   13464 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 0)
+   13774 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 640x480 stride 720, out 1024x768 at 0,0; 1 frames
+   18995 I ui: full screen over: kind tables back (C3D id 0, 9 frames)
+   19516 I power-off: power lever flag (polled), 0 ms after the hook
+   21619 I power: card off, core ready, waited 0 ms
+
+    2073 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 3852F88A, started 2026-12-06 09:25:19 ========
+    2073 I config OMKIT.INI
+    2091 I store CORE: loaded version 5, 40 bytes
+    2106 I boot 4 since the store was created
+    2107 I optics: Bloom and Halation off ([optics] layer = off)
+    2174 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2195 I store CREATPRF: loaded version 5, 12 bytes
+    2195 I profiles: installing hooks
+    2324 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2562 I profiles: colour profile 1 set by CREATPRF
+    2562 I CREATPRF: colour profile 1 restored
+    2583 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2584 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2584 I CADPMTO: picture mode stays open 30 s after the last input
+    2714 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    2844 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2845 I isp: colour path hooks installed, owned by CADCOLOR
+    2845 I isp: tables for live view stills
+    2865 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    2887 I store CADWB: loaded version 1, 48 bytes, one copy
+    2888 I CADWB: white balance per profile
+    2899 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    2899 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2899 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2899 I profiles: CADND: Live ND16 shoots as ND64
+    2899 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2899 I modules: 5 running, 0 failed
+    2899 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    2899 I event pm_key: 1. CADCOLOR replace priority 0
+    2899 I event pm_key: hook installed, 1 handlers
+    2899 I event prof_change: 1. CADWB notify_after priority 0
+    2899 I event prof_change: hook installed, 1 handlers
+    2899 I ready, api 32
+    5141 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    5148 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+    5466 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 640x480 stride 720, out 1024x768 at 0,0; 1 frames
+    8315 I ui: full screen over: kind tables back (C3D id 0, 3 frames)
+   10323 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   10329 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 0)
+   10648 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   12953 I ui: full screen over: kind tables back (C3D id 0, 4 frames)
+   15016 I power-off: power lever flag (polled), 0 ms after the hook
+   16912 I power: card off, core ready, waited 0 ms
+
+    2098 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run FF9EC8E6, started 2026-12-06 09:25:44 ========
+    2098 I config OMKIT.INI
+    2110 I store CORE: loaded version 7, 40 bytes
+    2123 I boot 5 since the store was created
+    2123 I optics: Bloom and Halation off ([optics] layer = off)
+    2161 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2173 I store CREATPRF: loaded version 5, 12 bytes
+    2173 I profiles: installing hooks
+    2195 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2301 I profiles: colour profile 1 set by CREATPRF
+    2301 I CREATPRF: colour profile 1 restored
+    2308 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2309 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2309 I CADPMTO: picture mode stays open 30 s after the last input
+    2347 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    2378 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2378 I isp: colour path hooks installed, owned by CADCOLOR
+    2378 I isp: tables for live view stills
+    2389 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    2401 I store CADWB: loaded version 1, 48 bytes, one copy
+    2401 I CADWB: white balance per profile
+    2409 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    2409 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2409 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2409 I profiles: CADND: Live ND16 shoots as ND64
+    2409 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2409 I modules: 5 running, 0 failed
+    2409 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    2409 I event pm_key: 1. CADCOLOR replace priority 0
+    2409 I event pm_key: hook installed, 1 handlers
+    2409 I event prof_change: 1. CADWB notify_after priority 0
+    2409 I event prof_change: hook installed, 1 handlers
+    2409 I ready, api 32
+   59398 I power-off: power lever flag (polled), 0 ms after the hook
+   61926 I power: card off, core ready, waited 0 ms
+
+    2019 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 74EC2D51, started 2026-12-06 09:35:51 ========
+    2019 I config OMKIT.INI
+    2037 I store CORE: loaded version 9, 40 bytes
+    2052 I boot 6 since the store was created
+    2052 I optics: Bloom and Halation off ([optics] layer = off)
+    2120 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2137 I store CREATPRF: loaded version 5, 12 bytes
+    2137 I profiles: installing hooks
+    2174 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2342 I profiles: colour profile 1 set by CREATPRF
+    2342 I CREATPRF: colour profile 1 restored
+    2353 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2353 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2353 I CADPMTO: picture mode stays open 30 s after the last input
+    2419 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    2458 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2459 I isp: colour path hooks installed, owned by CADCOLOR
+    2459 I isp: tables for live view stills
+    2511 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    2530 I store CADWB: loaded version 1, 48 bytes, one copy
+    2530 I CADWB: white balance per profile
+    2539 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    2539 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2539 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2539 I profiles: CADND: Live ND16 shoots as ND64
+    2539 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2539 I modules: 5 running, 0 failed
+    2539 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    2539 I event pm_key: 1. CADCOLOR replace priority 0
+    2539 I event pm_key: hook installed, 1 handlers
+    2539 I event prof_change: 1. CADWB notify_after priority 0
+    2539 I event prof_change: hook installed, 1 handlers
+    2539 I ready, api 32
+
+    2730 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run AE656216, started 2026-12-06 09:36:00 ========
+    2730 I config OMKIT.INI
+    2744 I store CORE: loaded version 10, 40 bytes
+    2762 I boot 7 since the store was created
+    2762 W the previous run 74EC2D51 did not end with a power-off: a reboot, a crash or the battery taken out
+    2762 I optics: Bloom and Halation off ([optics] layer = off)
+    2808 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2831 I store CREATPRF: loaded version 5, 12 bytes
+    2831 I profiles: installing hooks
+    2860 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    3017 I profiles: colour profile 1 set by CREATPRF
+    3017 I CREATPRF: colour profile 1 restored
+    3029 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    3029 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    3029 I CADPMTO: picture mode stays open 30 s after the last input
+    3110 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    3172 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    3173 I isp: colour path hooks installed, owned by CADCOLOR
+    3173 I isp: tables for live view stills
+    3187 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    3203 I store CADWB: loaded version 1, 48 bytes, one copy
+    3203 I CADWB: white balance per profile
+    3212 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    3212 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    3212 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    3212 I profiles: CADND: Live ND16 shoots as ND64
+    3212 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    3212 I modules: 5 running, 0 failed
+    3212 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    3212 I event pm_key: 1. CADCOLOR replace priority 0
+    3212 I event pm_key: hook installed, 1 handlers
+    3212 I event prof_change: 1. CADWB notify_after priority 0
+    3212 I event prof_change: hook installed, 1 handlers
+    3212 I ready, api 32
+    6838 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    6842 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 1)
+    7153 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 640x480 stride 720, out 1024x768 at 0,0; 1 frames
+    8674 I ui: full screen over: kind tables back (C3D id 0, 1 frames)
+   11784 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   11787 I ui: the screen's widgets hidden (a full-screen drawing; window 0x6220b34c: +416 6222454c visible 1, +456 6220bb70 visible 0)
+   11999 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   71010 I ui: the screen's widgets shown again (re-hidden 0 times)
+   71058 I ui: full screen over: kind tables back (C3D id 0, 53 frames)
+   72022 I profiles: CADWB wrote 4 values, from setting 1578
+   72022 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   72039 I profiles: the user chose stock 0
+   72039 I CREATPRF: stock mode 0 chosen
+   81292 I CADWB: other -> mono3: WB in use kept (0), none of its own yet (0)
+   81316 I profiles: the user chose monochrome 3
+   81316 I CREATPRF: monochrome profile 3 chosen
+   81456 I CADWB: mono3 -> mono2: WB in use kept (0), none of its own yet (0)
+   81477 I profiles: the user chose monochrome 2
+   81477 I CREATPRF: monochrome profile 2 chosen
+   81624 I CADWB: mono2 -> mono1: WB in use kept (0), none of its own yet (0)
+   81646 I profiles: the user chose monochrome 1
+   81646 I CREATPRF: monochrome profile 1 chosen
+   81825 I CADWB: mono1 -> cp3: WB in use kept (0), none of its own yet (0)
+   81844 I profiles: the user chose colour 3
+   81844 I CREATPRF: colour profile 3 chosen
+   83422 I store CADWB: C:\OMKIT\STORE\CADWB.STB made, 512 bytes, rewritten in place from now on
+   83598 I profiles: CADWB wrote 4 values, from setting 1578
+   83598 I CADWB: cp3 -> cp2: WB in use kept (0), its own written (0)
+   83617 I profiles: the user chose colour 2
+   83617 I CREATPRF: colour profile 2 chosen
+   84091 I profiles: CADWB wrote 4 values, from setting 1578
+   84091 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   84112 I profiles: the user chose colour 1
+   84112 I CREATPRF: colour profile 1 chosen
+   84432 I profiles: CADWB wrote 4 values, from setting 1578
+   84432 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   84451 I profiles: the user chose stock 0
+   84451 I CREATPRF: stock mode 0 chosen
+   96513 I profiles: CADWB wrote 4 values, from setting 1578
+   96513 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   96531 I profiles: the user chose colour 1
+   96531 I CREATPRF: colour profile 1 chosen
+  106368 I profiles: CADWB wrote 4 values, from setting 1578
+  106368 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+  106381 I profiles: the user chose stock 0
+  106381 I CREATPRF: stock mode 0 chosen
+  108529 I profiles: CADWB wrote 4 values, from setting 1578
+  108529 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+  108547 I profiles: the user chose colour 1
+  108547 I CREATPRF: colour profile 1 chosen
+  108697 I profiles: CADWB wrote 4 values, from setting 1578
+  108697 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+  108713 I profiles: the user chose colour 2
+  108713 I CREATPRF: colour profile 2 chosen
+  108849 I profiles: CADWB wrote 4 values, from setting 1578
+  108849 I CADWB: cp2 -> cp3: WB in use kept (0), its own written (0)
+  108868 I profiles: the user chose colour 3
+  108868 I CREATPRF: colour profile 3 chosen
+  109071 I profiles: CADWB wrote 4 values, from setting 1578
+  109071 I CADWB: cp3 -> mono1: WB in use kept (0), its own written (0)
+  109089 I profiles: the user chose monochrome 1
+  109089 I CREATPRF: monochrome profile 1 chosen
+  113321 I profiles: CADWB wrote 4 values, from setting 1578
+  113321 I CADWB: mono1 -> mono2: WB in use kept (0), its own written (0)
+  113342 I profiles: the user chose monochrome 2
+  113342 I CREATPRF: monochrome profile 2 chosen
+  113616 I profiles: CADWB wrote 4 values, from setting 1578
+  113616 I CADWB: mono2 -> mono3: WB in use kept (0), its own written (0)
+  113636 I profiles: the user chose monochrome 3
+  113636 I CREATPRF: monochrome profile 3 chosen
+  114138 I profiles: CADWB wrote 4 values, from setting 1578
+  114138 I CADWB: mono3 -> other: WB in use kept (0), its own written (0)
+  114152 I profiles: the user chose stock 0
+  114152 I CREATPRF: stock mode 0 chosen
+  118387 I power-off: power lever flag (polled), 0 ms after the hook
+  120610 I power: card off, core ready, waited 0 ms
+
+    2022 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run F4E47A3D, started 2026-12-06 09:40:03 ========
+    2022 I config OMKIT.INI
+    2069 I store CORE: loaded version 12, 40 bytes
+    2084 I boot 8 since the store was created
+    2084 I optics: Bloom and Halation off ([optics] layer = off)
+    2167 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2180 I store CREATPRF: loaded version 14, 12 bytes
+    2180 I profiles: installing hooks
+    2219 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 104
+    2406 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2407 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2407 I CADPMTO: picture mode stays open 30 s after the last input
+    2470 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    2509 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2510 I isp: colour path hooks installed, owned by CADCOLOR
+    2510 I isp: tables for live view stills
+    2558 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    2612 I store CADWB: loaded version 3, 112 bytes
+    2612 I CADWB: white balance per profile
+    2621 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    2621 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2621 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2621 I profiles: CADND: Live ND16 shoots as ND64
+    2622 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2622 I modules: 5 running, 0 failed
+    2622 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    2622 I event pm_key: 1. CADCOLOR replace priority 0
+    2622 I event pm_key: hook installed, 1 handlers
+    2622 I event prof_change: 1. CADWB notify_after priority 0
+    2623 I event prof_change: hook installed, 1 handlers
+    2623 I ready, api 32
+   25061 I profiles: CADWB wrote 4 values, from setting 1578
+   25061 I CADWB: other -> mono3: WB in use kept (0), its own written (0)
+   25081 I profiles: the user chose monochrome 3
+   25081 I CREATPRF: monochrome profile 3 chosen
+   25176 I profiles: CADWB wrote 4 values, from setting 1578
+   25176 I CADWB: mono3 -> mono2: WB in use kept (0), its own written (0)
+   25197 I profiles: the user chose monochrome 2
+   25197 I CREATPRF: monochrome profile 2 chosen
+   25299 I profiles: CADWB wrote 4 values, from setting 1578
+   25299 I CADWB: mono2 -> mono1: WB in use kept (0), its own written (0)
+   25319 I profiles: the user chose monochrome 1
+   25320 I CREATPRF: monochrome profile 1 chosen
+   25418 I profiles: CADWB wrote 4 values, from setting 1578
+   25418 I CADWB: mono1 -> cp3: WB in use kept (0), its own written (0)
+   25434 I profiles: the user chose colour 3
+   25434 I CREATPRF: colour profile 3 chosen
+   25537 I profiles: CADWB wrote 4 values, from setting 1578
+   25537 I CADWB: cp3 -> cp2: WB in use kept (0), its own written (0)
+   25558 I profiles: the user chose colour 2
+   25558 I CREATPRF: colour profile 2 chosen
+   25659 I profiles: CADWB wrote 4 values, from setting 1578
+   25659 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   25675 I profiles: the user chose colour 1
+   25675 I CREATPRF: colour profile 1 chosen
+   25776 I profiles: CADWB wrote 4 values, from setting 1578
+   25776 I CADWB: cp1 -> other: WB in use kept (0), its own written (0)
+   25793 I profiles: the user chose stock 0
+   25793 I CREATPRF: stock mode 0 chosen
+   38724 I power-off: power lever flag (polled), 0 ms after the hook
+   40863 I power: card off, core ready, waited 0 ms
+
+    4166 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 91CDF952, started 2026-12-06 11:27:08 ========
+    4166 I config OMKIT.INI
+    4178 I store CORE: loaded version 14, 40 bytes
+    4220 I boot 9 since the store was created
+    4220 I optics: Bloom and Halation off ([optics] layer = off)
+    4256 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    4269 I store CREATPRF: loaded version 15, 12 bytes
+    4269 I profiles: installing hooks
+    4291 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 7
+    4405 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    4405 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    4405 I CADPMTO: picture mode stays open 30 s after the last input
+    4444 I module CADCOLOR 0.6: image 45900, bss 11580, resources 0, at 634933c0
+    4515 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    4516 I isp: colour path hooks installed, owned by CADCOLOR
+    4516 I isp: tables for live view stills
+    4527 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cb840
+    4541 I store CADWB: loaded version 3, 112 bytes
+    4542 I CADWB: white balance per profile
+    4549 I module CADND 0.1: image 796, bss 0, resources 0, at 634cc200
+    4549 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    4549 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    4549 I profiles: CADND: Live ND16 shoots as ND64
+    4549 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    4549 I modules: 5 running, 0 failed
+    4549 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.6, CADWB 0.1, CADND 0.1
+    4550 I event pm_key: 1. CADCOLOR replace priority 0
+    4550 I event pm_key: hook installed, 1 handlers
+    4550 I event prof_change: 1. CADWB notify_after priority 0
+    4550 I event prof_change: hook installed, 1 handlers
+    4550 I ready, api 32
+   20961 I power-off: power lever flag (polled), 0 ms after the hook
+   24498 I power: card off, core ready, waited 0 ms
+
+    2024 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 6597697A, started 2026-12-06 11:27:32 ========
+    2024 I config OMKIT.INI
+    2053 I store CORE: loaded version 16, 40 bytes
+    2085 I boot 10 since the store was created
+    2085 I optics: Bloom and Halation off ([optics] layer = off)
+    2172 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2187 I store CREATPRF: loaded version 15, 12 bytes
+    2187 I profiles: installing hooks
+    2227 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 7
+    2414 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2414 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2414 I CADPMTO: picture mode stays open 30 s after the last input
+    2484 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    2593 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2594 I isp: colour path hooks installed, owned by CADCOLOR
+    2594 I isp: tables for live view stills
+    2607 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    2638 I store CADWB: loaded version 3, 112 bytes
+    2639 I CADWB: white balance per profile
+    2647 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    2647 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2647 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2647 I profiles: CADND: Live ND16 shoots as ND64
+    2647 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2648 I modules: 5 running, 0 failed
+    2648 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2648 I event pm_key: 1. CADCOLOR replace priority 0
+    2648 I event pm_key: hook installed, 1 handlers
+    2648 I event prof_change: 1. CADWB notify_after priority 0
+    2648 I event prof_change: hook installed, 1 handlers
+    2648 I event pm_entry: 1. CADCOLOR replace priority 0
+    2648 I event pm_entry: hook installed, 1 handlers
+    2648 I ready, api 34
+    3264 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    3266 I CADCOLOR: control panel entry: colour library (visit 1), no profile to apply to
+    3266 I pm: entry 1 from the control panel (item 111, 21 ms): a module's visit
+    3267 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    3660 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   10000 I ui: full screen over: kind tables back (C3D id 0, 4 frames, 0 restarts, 4 panel updates without controls, 10000 ms after the end)
+   12063 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   12066 I CADCOLOR: control panel entry: colour library (visit 2), no profile to apply to
+   12066 I pm: entry 2 from the control panel (item 111, 18 ms): a module's visit
+   12067 I ui: full screen: the screen's own controls left out (panel 61b17100)
+   12441 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   14460 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 14460 ms after the end)
+   19616 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   19619 I CADCOLOR: control panel entry: colour library (visit 3), no profile to apply to
+   19619 I pm: entry 3 from the control panel (item 111, 19 ms): a module's visit
+   19619 I ui: full screen: the screen's own controls left out (panel 61b2f280)
+   19917 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   21685 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 21685 ms after the end)
+   24622 I profiles: CADWB wrote 4 values, from setting 1578
+   24622 I CADWB: other -> cp1: WB in use kept (0), its own written (0)
+   24642 I profiles: the user chose colour 1
+   24642 I CREATPRF: colour profile 1 chosen
+   24967 I profiles: CADWB wrote 4 values, from setting 1578
+   24967 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   24986 I profiles: the user chose colour 2
+   24986 I CREATPRF: colour profile 2 chosen
+   25413 I profiles: CADWB wrote 4 values, from setting 1578
+   25413 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   25428 I profiles: the user chose colour 1
+   25428 I CREATPRF: colour profile 1 chosen
+   25778 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   25782 I ui: full screen: the screen's own controls left out (panel 61b2f280)
+   26185 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   51148 I power-off: power lever flag (polled), 0 ms after the hook
+   53289 I power: card off, core ready, waited 0 ms
+
+    2069 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 926BD886, started 2026-12-06 12:08:11 ========
+    2069 I config OMKIT.INI
+    2100 I store CORE: loaded version 18, 40 bytes
+    2118 I boot 11 since the store was created
+    2118 I optics: Bloom and Halation off ([optics] layer = off)
+    2200 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2215 I store CREATPRF: loaded version 16, 12 bytes
+    2215 I profiles: installing hooks
+    2252 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2435 I profiles: colour profile 1 set by CREATPRF
+    2435 I CREATPRF: colour profile 1 restored
+    2444 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2444 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2444 I CADPMTO: picture mode stays open 30 s after the last input
+    2518 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    2626 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2627 I isp: colour path hooks installed, owned by CADCOLOR
+    2627 I isp: tables for live view stills
+    2641 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    2658 I store CADWB: loaded version 3, 112 bytes
+    2658 I CADWB: white balance per profile
+    2670 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    2671 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2671 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2671 I profiles: CADND: Live ND16 shoots as ND64
+    2671 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2671 I modules: 5 running, 0 failed
+    2671 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2671 I event pm_key: 1. CADCOLOR replace priority 0
+    2671 I event pm_key: hook installed, 1 handlers
+    2671 I event prof_change: 1. CADWB notify_after priority 0
+    2671 I event prof_change: hook installed, 1 handlers
+    2671 I event pm_entry: 1. CADCOLOR replace priority 0
+    2671 I event pm_entry: hook installed, 1 handlers
+    2671 I ready, api 34
+    3257 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    3260 I CADCOLOR: control panel entry: colour library (visit 1)
+    3260 I pm: entry 1 from the control panel (item 111, 25 ms): a module's visit
+    3261 I ui: full screen: the screen's own controls left out (panel 61aeee80)
+    3445 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   24292 I ui: full screen over: kind tables back (C3D id 0, 25 frames, 0 restarts, 25 panel updates without controls, 24292 ms after the end)
+   27617 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   27622 I CADCOLOR: control panel entry: colour library (visit 2)
+   27622 I pm: entry 2 from the control panel (item 111, 24 ms): a module's visit
+   27623 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   27886 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   28900 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 28900 ms after the end)
+   28986 I profiles: CADWB wrote 4 values, from setting 1578
+   28986 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   29004 I profiles: the user chose colour 2
+   29004 I CREATPRF: colour profile 2 chosen
+   30109 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   30114 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   30527 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   33579 I profiles: CADCOLOR wrote 19 values, from setting 940
+   33584 I CADCOLOR: color profile 2: look 3, Gold 200
+   33591 I isp: override on
+   33592 I CADCOLOR: color profile 2: colour tables on
+   33852 I ui: full screen over: kind tables back (C3D id 0, 3 frames, 0 restarts, 3 panel updates without controls, 33852 ms after the end)
+   34645 I profiles: CADWB wrote 4 values, from setting 1578
+   34645 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   34664 I profiles: the user chose colour 1
+   34664 I CREATPRF: colour profile 1 chosen
+   34916 I isp: back to the camera's own tables
+   34916 I CADCOLOR: the camera's own colour tables
+   36176 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   36180 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   36466 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+
+    2654 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 3B7674D4, started 2026-12-06 12:08:51 ========
+    2654 I config OMKIT.INI
+    2674 I store CORE: loaded version 19, 40 bytes
+    2690 I boot 12 since the store was created
+    2690 W the previous run 926BD886 did not end with a power-off: a reboot, a crash or the battery taken out
+    2691 I optics: Bloom and Halation off ([optics] layer = off)
+    2751 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2766 I store CREATPRF: loaded version 18, 12 bytes
+    2766 I profiles: installing hooks
+    2822 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    3012 I profiles: colour profile 1 set by CREATPRF
+    3012 I CREATPRF: colour profile 1 restored
+    3022 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    3022 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    3022 I CADPMTO: picture mode stays open 30 s after the last input
+    3127 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    3253 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    3254 I isp: colour path hooks installed, owned by CADCOLOR
+    3254 I isp: tables for live view stills
+    3267 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    3301 I store CADWB: loaded version 4, 112 bytes
+    3301 I CADWB: white balance per profile
+    3313 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    3313 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    3313 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    3313 I profiles: CADND: Live ND16 shoots as ND64
+    3313 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    3313 I modules: 5 running, 0 failed
+    3313 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    3313 I event pm_key: 1. CADCOLOR replace priority 0
+    3313 I event pm_key: hook installed, 1 handlers
+    3313 I event prof_change: 1. CADWB notify_after priority 0
+    3313 I event prof_change: hook installed, 1 handlers
+    3313 I event pm_entry: 1. CADCOLOR replace priority 0
+    3314 I event pm_entry: hook installed, 1 handlers
+    3314 I ready, api 34
+    3893 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    3895 I CADCOLOR: control panel entry: colour library (visit 1)
+    3895 I pm: entry 1 from the control panel (item 111, 24 ms): a module's visit
+    3896 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    4078 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+    6100 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 6100 ms after the end)
+    6717 I profiles: CADWB wrote 4 values, from setting 1578
+    6717 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+    6734 I profiles: the user chose colour 2
+    6734 I CREATPRF: colour profile 2 chosen
+    7710 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    7715 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    8012 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+    9528 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 9528 ms after the end)
+    9853 I profiles: CADWB wrote 4 values, from setting 1578
+    9853 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+    9868 I profiles: the user chose colour 1
+    9868 I CREATPRF: colour profile 1 chosen
+   10476 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   10481 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   10886 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   12160 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 12160 ms after the end)
+   12447 I profiles: CADWB wrote 4 values, from setting 1578
+   12447 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   12464 I profiles: the user chose colour 2
+   12464 I CREATPRF: colour profile 2 chosen
+   13393 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   13396 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   13734 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   14072 I profiles: CADCOLOR wrote 19 values, from setting 940
+   14254 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 14254 ms after the end)
+   14254 I CADCOLOR: color profile 2: look 1, Portra 400
+   14260 I isp: override on
+   14260 I CADCOLOR: color profile 2: colour tables on
+   17638 I profiles: CADWB wrote 4 values, from setting 1578
+   17638 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   17658 I profiles: the user chose colour 1
+   17658 I CREATPRF: colour profile 1 chosen
+   17925 I isp: back to the camera's own tables
+   17925 I CADCOLOR: the camera's own colour tables
+   18832 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   18835 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   19193 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   20468 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 20468 ms after the end)
+   20756 I profiles: CADWB wrote 4 values, from setting 1578
+   20756 I CADWB: cp1 -> cp2: WB in use kept (0), its own written (0)
+   20772 I profiles: the user chose colour 2
+   20772 I CREATPRF: colour profile 2 chosen
+   21029 I isp: override on
+   21029 I CADCOLOR: color profile 2: colour tables on
+   21303 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+   21306 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+   21563 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   23178 I profiles: CADWB wrote 4 values, from setting 1578
+   23178 I CADWB: cp2 -> cp1: WB in use kept (0), its own written (0)
+   23198 I profiles: the user chose colour 1
+   23198 I CREATPRF: colour profile 1 chosen
+   23450 I ui: full screen over: kind tables back (C3D id 0, 1 frames, 0 restarts, 1 panel updates without controls, 23450 ms after the end)
+   23451 I isp: back to the camera's own tables
+   23451 I CADCOLOR: the camera's own colour tables
+
+    2793 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run DE84EC2E, started 2026-12-06 12:09:17 ========
+    2793 I config OMKIT.INI
+    2810 I store CORE: loaded version 20, 40 bytes
+    2826 I boot 13 since the store was created
+    2826 W the previous run 3B7674D4 did not end with a power-off: a reboot, a crash or the battery taken out
+    2826 I optics: Bloom and Halation off ([optics] layer = off)
+    2883 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2927 I store CREATPRF: loaded version 23, 12 bytes
+    2927 I profiles: installing hooks
+    2954 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    3108 I profiles: colour profile 2 set by CREATPRF
+    3108 I CREATPRF: colour profile 2 restored
+    3162 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    3162 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    3162 I CADPMTO: picture mode stays open 30 s after the last input
+    3222 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    3263 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    3264 I isp: colour path hooks installed, owned by CADCOLOR
+    3264 I isp: tables for live view stills
+    3276 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    3345 I store CADWB: loaded version 5, 112 bytes
+    3345 I CADWB: white balance per profile
+    3356 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    3356 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    3356 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    3356 I profiles: CADND: Live ND16 shoots as ND64
+    3356 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    3356 I modules: 5 running, 0 failed
+    3356 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    3357 I event pm_key: 1. CADCOLOR replace priority 0
+    3357 I event pm_key: hook installed, 1 handlers
+    3357 I event prof_change: 1. CADWB notify_after priority 0
+    3357 I event prof_change: hook installed, 1 handlers
+    3357 I event pm_entry: 1. CADCOLOR replace priority 0
+    3357 I event pm_entry: hook installed, 1 handlers
+    3357 I ready, api 34
+
+    2736 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run D9E9D11C, started 2026-12-06 12:10:46 ========
+    2736 I config OMKIT.INI
+    2757 I store CORE: loaded version 21, 40 bytes
+    2773 I boot 14 since the store was created
+    2773 W the previous run DE84EC2E did not end with a power-off: a reboot, a crash or the battery taken out
+    2774 I optics: Bloom and Halation off ([optics] layer = off)
+    2827 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2841 I store CREATPRF: loaded version 23, 12 bytes
+    2841 I profiles: installing hooks
+    2901 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    3048 I profiles: colour profile 2 set by CREATPRF
+    3048 I CREATPRF: colour profile 2 restored
+    3102 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    3103 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    3103 I CADPMTO: picture mode stays open 30 s after the last input
+    3182 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    3240 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    3241 I isp: colour path hooks installed, owned by CADCOLOR
+    3241 I isp: tables for live view stills
+    3253 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    3270 I store CADWB: loaded version 5, 112 bytes
+    3270 I CADWB: white balance per profile
+    3278 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    3278 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    3278 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    3278 I profiles: CADND: Live ND16 shoots as ND64
+    3278 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    3278 I modules: 5 running, 0 failed
+    3278 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    3278 I event pm_key: 1. CADCOLOR replace priority 0
+    3278 I event pm_key: hook installed, 1 handlers
+    3278 I event prof_change: 1. CADWB notify_after priority 0
+    3278 I event prof_change: hook installed, 1 handlers
+    3278 I event pm_entry: 1. CADCOLOR replace priority 0
+    3278 I event pm_entry: hook installed, 1 handlers
+    3278 I ready, api 34
+    3285 I power-off: power lever flag (polled), 0 ms after the hook
+    8006 I power: card off, core ready, waited 0 ms
+
+    2038 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 4065A482, started 2026-12-06 12:11:37 ========
+    2038 I config OMKIT.INI
+    2058 I store CORE: loaded version 23, 40 bytes
+    2074 I boot 15 since the store was created
+    2074 I optics: Bloom and Halation off ([optics] layer = off)
+    2155 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2171 I store CREATPRF: loaded version 23, 12 bytes
+    2171 I profiles: installing hooks
+    2211 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 2
+    2390 I profiles: colour profile 2 set by CREATPRF
+    2390 I CREATPRF: colour profile 2 restored
+    2400 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2400 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2400 I CADPMTO: picture mode stays open 30 s after the last input
+    2472 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    2555 I CADCOLOR: LOOKS.BIN: 10 looks; INFO on a Color Profile opens the shelf
+    2556 I isp: colour path hooks installed, owned by CADCOLOR
+    2556 I isp: tables for live view stills
+    2571 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    2632 I store CADWB: loaded version 5, 112 bytes
+    2632 I CADWB: white balance per profile
+    2644 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    2644 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2644 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2644 I profiles: CADND: Live ND16 shoots as ND64
+    2644 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2644 I modules: 5 running, 0 failed
+    2644 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2644 I event pm_key: 1. CADCOLOR replace priority 0
+    2644 I event pm_key: hook installed, 1 handlers
+    2644 I event prof_change: 1. CADWB notify_after priority 0
+    2644 I event prof_change: hook installed, 1 handlers
+    2644 I event pm_entry: 1. CADCOLOR replace priority 0
+    2644 I event pm_entry: hook installed, 1 handlers
+    2644 I ready, api 34
+    3481 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    3484 I CADCOLOR: control panel entry: colour library (visit 1)
+    3484 I pm: entry 1 from the control panel (item 111, 25 ms): a module's visit
+    3485 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    3665 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   97832 I ui: full screen: C3D id 0 (was 8) while published
+   98348 I ui: full screen over: kind tables back (C3D id 0, 35 frames, 0 restarts, 35 panel updates without controls, 98348 ms after the end)
+   98852 I power-off: power lever flag (polled), 0 ms after the hook
+  101123 I power: card off, core ready, waited 0 ms
+
+    1957 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 9C488572, started 2026-12-06 12:31:11 ========
+    1957 I config OMKIT.INI
+    1975 I store CORE: loaded version 25, 40 bytes
+    1993 I boot 16 since the store was created
+    1993 I optics: Bloom and Halation off ([optics] layer = off)
+    2071 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2087 I store CREATPRF: loaded version 23, 12 bytes
+    2087 I profiles: installing hooks
+    2129 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 1
+    2305 W profiles: the stored picture mode (1) is not the base one, colour profile 2 not applied
+    2305 I CREATPRF: colour profile 2 not restored, code -4
+    2314 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2314 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2314 I CADPMTO: picture mode stays open 30 s after the last input
+    2387 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    2455 I CADCOLOR: LOOKS.BIN: 11 looks; INFO on a Color Profile opens the shelf
+    2456 I isp: colour path hooks installed, owned by CADCOLOR
+    2456 I isp: tables for live view stills
+    2472 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    2492 I store CADWB: loaded version 5, 112 bytes
+    2492 I CADWB: white balance per profile
+    2502 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    2502 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2502 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2503 I profiles: CADND: Live ND16 shoots as ND64
+    2503 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2503 I modules: 5 running, 0 failed
+    2503 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2503 I event pm_key: 1. CADCOLOR replace priority 0
+    2503 I event pm_key: hook installed, 1 handlers
+    2503 I event prof_change: 1. CADWB notify_after priority 0
+    2503 I event prof_change: hook installed, 1 handlers
+    2503 I event pm_entry: 1. CADCOLOR replace priority 0
+    2503 I event pm_entry: hook installed, 1 handlers
+    2503 I ready, api 34
+    4595 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    4597 I CADCOLOR: control panel entry: colour library (visit 1), no profile to apply to
+    4598 I pm: entry 1 from the control panel (item 111, 21 ms): a module's visit
+    4599 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    4803 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+   93417 I power-off: power lever flag (polled), 0 ms after the hook
+   95500 I power: card off, core ready, waited 0 ms
+
+    1897 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 399CBB4A, started 2026-12-06 12:34:10 ========
+    1897 I config OMKIT.INI
+    1940 I store CORE: loaded version 27, 40 bytes
+    1956 I boot 17 since the store was created
+    1956 I optics: Bloom and Halation off ([optics] layer = off)
+    2042 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    2070 I store CREATPRF: loaded version 24, 12 bytes
+    2070 I profiles: installing hooks
+    2099 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 101
+    2285 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    2286 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    2286 I CADPMTO: picture mode stays open 30 s after the last input
+    2358 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    2431 I CADCOLOR: LOOKS.BIN: 11 looks; INFO on a Color Profile opens the shelf
+    2431 I isp: colour path hooks installed, owned by CADCOLOR
+    2431 I isp: tables for live view stills
+    2444 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    2464 I store CADWB: loaded version 5, 112 bytes
+    2464 I CADWB: white balance per profile
+    2473 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    2473 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    2473 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    2473 I profiles: CADND: Live ND16 shoots as ND64
+    2473 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    2473 I modules: 5 running, 0 failed
+    2473 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    2474 I event pm_key: 1. CADCOLOR replace priority 0
+    2474 I event pm_key: hook installed, 1 handlers
+    2474 I event prof_change: 1. CADWB notify_after priority 0
+    2474 I event prof_change: hook installed, 1 handlers
+    2474 I event pm_entry: 1. CADCOLOR replace priority 0
+    2474 I event pm_entry: hook installed, 1 handlers
+    2474 I ready, api 34
+    5444 I ui: full screen: the strip's C3D drawing starts as kind 7 (was kind 1; C3D id 0)
+    5447 I CADCOLOR: control panel entry: colour library (visit 1), no profile to apply to
+    5447 I pm: entry 1 from the control panel (item 111, 19 ms): a module's visit
+    5447 I ui: full screen: the screen's own controls left out (panel 61b02fc0)
+    5795 I ui: full screen started: kind 7, C3D id 8, EGL surface 720x480 (renderer 720x480), plane row 720x480 stride 720, out 720x480 at 0,0; 1 frames
+    7309 I power-off: power lever flag (polled), 0 ms after the hook
+    9362 I power: card off, core ready, waited 0 ms
+
+    3921 I ======== OMKit core 1.46 release (caduceus), om5m2 fw1100, run 53D74D3F, started 2026-12-06 12:34:23 ========
+    3921 I config OMKIT.INI
+    3934 I store CORE: loaded version 29, 40 bytes
+    3947 I boot 18 since the store was created
+    3947 I optics: Bloom and Halation off ([optics] layer = off)
+    3985 I module CREATPRF 1.6: image 2552, bss 3860, resources 40, at 63491380
+    3997 I store CREATPRF: loaded version 24, 12 bytes
+    3997 I profiles: installing hooks
+    4019 I profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode 101
+    4134 I module CADPMTO 0.1: image 848, bss 0, resources 0, at 63492fc0
+    4134 I ui: CADPMTO: screen 1 stays open 30000 ms after its last input
+    4134 I CADPMTO: picture mode stays open 30 s after the last input
+    4177 I module CADCOLOR 0.7: image 52560, bss 11944, resources 0, at 634933c0
+    4208 I CADCOLOR: LOOKS.BIN: 11 looks; INFO on a Color Profile opens the shelf
+    4208 I isp: colour path hooks installed, owned by CADCOLOR
+    4208 I isp: tables for live view stills
+    4219 I module CADWB 0.1: image 2268, bss 84, resources 0, at 634cd240
+    4232 I store CADWB: loaded version 5, 112 bytes
+    4232 I CADWB: white balance per profile
+    4241 I module CADND 0.1: image 796, bss 0, resources 0, at 634cdc00
+    4241 I profiles: Live ND step selector at 6023c850 takes steps 1..6
+    4241 I profiles: Live ND step 6 for ND16 (property reader at 626ffa0c)
+    4241 I profiles: CADND: Live ND16 shoots as ND64
+    4241 I CADND: Live ND16 shoots as ND64 (the camera still shows ND16)
+    4241 I modules: 5 running, 0 failed
+    4241 I modules: CREATPRF 1.6, CADPMTO 0.1, CADCOLOR 0.7, CADWB 0.1, CADND 0.1
+    4241 I event pm_key: 1. CADCOLOR replace priority 0
+    4241 I event pm_key: hook installed, 1 handlers
+    4241 I event prof_change: 1. CADWB notify_after priority 0
+    4241 I event prof_change: hook installed, 1 handlers
+    4241 I event pm_entry: 1. CADCOLOR replace priority 0
+    4241 I event pm_entry: hook installed, 1 handlers
+    4241 I ready, api 34

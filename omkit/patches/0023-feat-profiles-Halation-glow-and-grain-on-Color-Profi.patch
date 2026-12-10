@@ -1,0 +1,1353 @@
+From 243b201c7c0a33d5201f67818c4a85b74789dc87 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 03:03:11 +0000
+Subject: [PATCH] feat(profiles): Halation, glow and grain on Color Profiles
+ and Color Creator (API 38)
+
+prof_effects (API 38, after API 37 of patch 0022): per colour profile and
+for Color Creator, the optics rows' strengths (glow, halation 0..5), a grain
+strength 0..3 with its tile and the colour noise of the grain. The first
+module that gives effects owns them. While pm_mode is such a profile with
+effects and the film look is not active, core's grain service takes a second
+subject: the driver takes the stills of job key 11 (drv_grain_prof) on the
+mask route only, the ISP mask table is given for key 11, the tile, strength
+and chroma are the profile's, the optics layer gets its strengths
+(opt_now), the allocator goes to its large layout. Whenever the route cannot
+run (no tile, mode not 1, no mask table for key 11, mask = off, the subject
+changed between the gates) the still is the profile's own. The look's path
+is unchanged: its choice is kept and is the subject while the look is on.
+Host test: prof_effects ranges, owner, the picture mode in force.
+Key 11 on this route has not run in OM-Emu or on the camera.
+---
+ docs/sdk.md                           |   1 +
+ src/core/api.c                        |   1 +
+ src/core/grain.c                      | 142 +++++++++++++++++++-------
+ src/core/include/omk_core.h           |   1 +
+ src/core/include/omk_drv.h            |  15 +++
+ src/core/include/omk_prof.h           |   4 +
+ src/core/optics.c                     |  22 +++-
+ src/core/prof.c                       |  79 ++++++++++++++
+ src/platform/om5m2/fw1100/fw.ld       |   1 +
+ src/platform/om5m2/fw1100/graindrv.c  | 141 +++++++++++++++++++++----
+ src/platform/om5m2/fw1100/opticsdrv.c |  89 ++++++++++++++--
+ src/platform/om5m2/fw1100/optlayer.h  |  11 ++
+ src/platform/om5m2/fw1100/thunks.s    |  24 ++++-
+ src/sdk/include/omk_api.h             |  36 ++++++-
+ tests/host/host_drv.c                 |  24 +++++
+ tests/host/test_mod.c                 |  63 ++++++++++++
+ tests/host/test_optlayer.c            |  22 ++++
+ 17 files changed, 602 insertions(+), 74 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 9298b41..fd5b315 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -224,6 +224,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int ui_draw(...)`, full screen | 30 | `ui_draw` also takes a 720 x 480 drawing (points 0..2880 x 0..1920): during the visit the strip's drawing is started as the camera's own full-screen C3D kind 7 (OM-5 Mark II 1.1: mode 1's entry of the display module's five mode-to-kind tables `0x6051cccc`..`0x6051cd7c` points at their kind-7 case while the drawing is up, so the plane, the EGL surface (720 x 480), the renderer (its kind-7 case `0x60ccfaa7`, hooked) and the end are kind 7's; the entries go back once that drawing has ended) and the screen's widget tree is hidden (`set_visible` `0x60f04d10`; hidden again if the screen shows them), shown again at the first panel update without a full drawing. EVF and HDMI planes may be 640 x 480: the drawing is centred. -4 when the tables or the hook are not as on this firmware (never a stretched small layer). Limits for both sizes raised to 512 records, 96 KiB. Not camera-tested
+ | `int nd_ext(omk_mod *m, u32 step)` | 31 | Live ND32 (5) / ND64 (6) in place of ND16, 0 stock: while the camera's Live ND is ND16 its shots use the step (the exposure and the frame count). OM-5 Mark II 1.1: the shooting parameters' property reader word `0x626ffa0c` (`0x6023dabe`, called by `0x6023b5f5`) gets a wrapper that turns property 7745's step 4 into 5 / 6; the step selector `0x6023c850` gets a jmp to a version taking steps 1..6 (the legacy nd64.py's bounded addition, E147's values); the frame count and Tv / frame tables already cover 5 / 6. The camera's screens show ND16; since patch 0021 the shooting screen's Live ND mark (picture `0x2061` of the UI picture table, given by the info line's lists `0x610eab08` and `0x61071ce0`) is an ND32 / ND64 picture core puts together from the camera's own (ND16's "ND" and "6", the C2 / C3 / C4 marks' digits) while the step is set; a firmware whose pictures differ keeps ND16 (logged). Not kept over a power-off. 0; -1 bad arguments; -3 not on this firmware. Live ND does not run in OM-Emu: camera only |
+ | `prof_write`, `prof_read`: Monochrome Profiles | 32 | the same calls also take Monochrome Profiles 1..3 (p = 0..2), the settings the camera's own profile refresh copies for picture mode 111 = 57 + p (OM-5 Mark II 1.1: E148 caller `0x602e082f`; the sidebar's row resolver `0x60e3ccba` and its tables from `0x6119ff50` give the same ids), with their stock descriptors' values (`0x6050dad4`): Sharpness 990 + p and Contrast 994 + p -2..2, Film Grain 999 + p 0..3 (Off, Low, Standard, High), Toning 1003 + p 0..4, Color Filter 1007 + p 0..8 and its level 1012 + p 0..3, Shading 1017 + p -5..5, Highlights / Midtones / Shadows 1021 + 3p.. -7..7. Static analysis; not camera-tested |
++| `int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)` | 38 | halation, glow and grain on the stills of a Color Profile (`OMK_PROF_COLOR(n)`) or of Color Creator (`OMK_PROF_CC`), as the film look's stills get them: while `pm_mode` is that profile and the film look is not active, its stills (job key 11, the look's job type) take the look's route - the monochrome profile's list with the mask development, the grain of a tile weighted by the tone mask (the ISP driver's table given for key 11), the optics layer's steps after the development. `fx`: `optics[OMK_OPTICS_BLOOM]` (glow), `optics[OMK_OPTICS_HALATION]` 0..5 (radius and threshold: `[optics]`, as the look's), `grain` 0..3, `tile` (a number from `grain_list`; -1 or gone: the first), `chroma` 0..`OMK_GRAIN_CHROMA_MAX` (colour noise in the grain, never on a black-and-white block); 0 or all zero clears. The first module that gives effects owns them; kept per profile, not over a power-off. Needs the grain service (`grain_list` from some module's `module_init`) and for glow / halation the optics layer. A still gets the profile's own picture whenever the route cannot run (no tile loaded, the allocator not yet in mode 1, the mask table not given for key 11, `[grain] mask = off`). Any task. 0; -1 bad arguments or not the owner; -2 no grain service (kept). Key 11 on this route has not run in OM-Emu or on the camera: the list built for a key-11 job, and the profile's colours through the `0x901` development, are inferred from key 2 |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 3afbf7a..a5c499d 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -379,6 +379,7 @@ static const omk_api api = {
+     prof_pm_mode,
+     prof_pm_stock,
+     isp_camera_tone,
++    prof_effects,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 52003b2..b37bd38 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -16,6 +16,12 @@
+  * chosen tile gets no grain (the driver logs it). The image allocator is kept in its large layout only while the look is
+  * on with a strength: the change asks the GUI task for a picture mode rebuild (drv_alloc_large).
+  *
++ * API 38 (core patch 0023), a second subject: while the look is not active and the picture mode in force (pm_mode: a
++ * colour profile or Color Creator) has effects from prof_effects (prof_fx_now), the tile, strength and chroma are that
++ * profile's, the driver takes the stills of job key 11 instead of the look's (drv_grain_prof), the mask table is given
++ * for key 11 and the allocator goes to its large layout - on the mask route only: until the table is in place for key
++ * 11, or with mask = off, the profile's stills stay stock. The look's choice is kept and comes back with the look.
++ *
+  * The tone mask (core 1.21, [grain] in OMKIT.INI): mask = film | step | flat | list | off - the route of the look's stills.
+  * off: the grain film's work list (the texture blended on the development, one amplitude everywhere); the others: the
+  * monochrome profile's list with its mask development (graindrv.c), the texture weighted by a mask whose curve the ISP
+@@ -37,6 +43,7 @@
+ #include "omk_isp.h"
+ #include "omk_power.h"
+ #include "omk_store.h"
++#include "omk_prof.h"
+ 
+ #define TILE_DIR "GRAIN"
+ #define ARENA_KEEP (768u * 1024)            /* the largest free piece of the arena left after the slot: the modules that
+@@ -57,6 +64,7 @@ static u8 chunk[CHUNK];
+ enum { LV_OFF, LV_LIST, LV_FLAT, LV_STEP, LV_FILM, LV_CHROMA, LV_N };
+ static const char *const lv_names[LV_N] = {"off", "list", "flat", "step", "film", "chroma"};
+ #define MASK_KEY 2                          /* the job key of the look's stills (Natural's) */
++#define PROF_KEY 11                         /* API 38: the job key of a colour profile's and Color Creator's stills (raw 11) */
+ #define FILM_STEP 50                        /* the archive's bands: Y 0-50, 50-100, ..., their middles 25, 75, ... */
+ static const u16 film_w[5] = {481, 921, 1054, 962, 573};   /* x 1023: 0.47, 0.90, 1.03, 0.94, 0.56 (52 sec. 16) */
+ 
+@@ -98,6 +106,7 @@ static struct {
+     u32 level_test;                         /* [grain] level_test: the strength of a preset at Off, for tests (0 - none) */
+     u32 route, ch, tag, given;              /* given to the driver */
+     u32 curve, seq, warned;                 /* the curve published (LV_*, 0 none) and the tone it was built on */
++    u32 key;                                /* API 38: the job key the table was given for (the look's or a profile's) */
+     u16 w[256];
+ } mk;                                       /* mk_config fills the settings before the service starts */
+ 
+@@ -123,7 +132,13 @@ static struct {
+     u32 entry;
+     u32 unready;                            /* the slot is still marked ready with a tile no longer chosen (a fill was
+                                                reading it when the choice changed): mark it at the next service */
+-} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
++    /* API 38: want and level above are the subject's in force - the look's choice (lwant, llevel), or the effects of
++     * the picture mode in force (prof_fx_now) while the look is not active: prof 1, the profile's chroma pchroma */
++    s32 lwant;
++    u32 llevel, prof, pchroma, psent;       /* psent: prof as given to the driver + 1 (0 - not yet) */
++    u32 pdead;                              /* the driver refused the profiles' subject: the look's only, this run */
++    s32 shade, pshade;                      /* the profile's shading -5..5 (0 none), and as given to the driver */
++} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0};
+ 
+ static u32 rd16(const u8 *p)
+ {
+@@ -310,18 +325,41 @@ static int grn_load(u32 k, u32 *ms)
+     return 0;
+ }
+ 
+-/* The gain the look's stills get now, and the allocator's layout: to the driver when they change */
++/* The gain the look's stills (or, API 38, a colour profile's) get now, and the allocator's layout: to the driver when
++ * they change */
+ static void gl_publish(void)
+ {
+     u32 gain = gl.want >= 0 && gl.level ? grn[gl.want].gain[gl.level] : 0;
+     /* the optics layer on a still without grain: the mask route's list without the blend (its step is in that list) -
+      * a tile is still needed (the list's texture is built, not blended) */
+-    u32 opt = !gain && gl.want >= 0 && optics_route(), large = gl.look && (gain || opt);
+-
++    u32 opt = !gain && gl.want >= 0 && (optics_route() || (gl.prof && gl.shade));
++    /* a profile's stills only on the mask route (the driver refuses the others): the large layout only then */
++    u32 pok = gl.prof && mk.given && mk.route != DRV_GRAIN_GF, large = (gl.look || pok) && (gain || opt);
++
++    if (gl.psent != gl.prof + 1) {
++        if (drv_grain_prof(PROF_KEY, gl.prof)) {
++            if (gl.prof)
++                log_printf(OMK_LOG_ERROR, "grain: colour profiles' stills not taken by the driver");
++            gl.prof = 0;                    /* never again this run: the subject stays the look's */
++            gl.pdead = 1;
++            pok = 0;
++            large = gl.look && (gain || opt);
++        } else {
++            log_printf(OMK_LOG_INFO, "grain: %s", gl.prof ? "the effects of the picture mode in force on its stills (job "
++                       "key 11)" : "no effects on colour profiles' stills");
++        }
++        gl.psent = gl.prof + 1;
++    }
+     if (gain != gl.gain) {
+         gl.gain = gain;
+         drv_grain_look_gain(gain);
+     }
++    if (gl.shade != gl.pshade) {
++        gl.pshade = gl.shade;
++        drv_grain_prof_shading(gl.shade);
++        log_printf(OMK_LOG_INFO, "grain: the colour profile's shading %d (the firmware's shading pass on its stills)",
++                   (int)gl.shade);
++    }
+     if (opt != gl.optics) {
+         gl.optics = opt;
+         drv_grain_look_optics(opt);
+@@ -334,10 +372,53 @@ static void gl_publish(void)
+             log_printf(OMK_LOG_ERROR, "grain: allocator layout not changed");
+         else
+             log_printf(OMK_LOG_INFO, "grain: allocator %s (picture mode rebuilt at the next UI read)",
+-                       large ? "large layout (mode 1): the look's stills have grain" : "back to its own choice");
++                       large ? (gl.look ? "large layout (mode 1): the look's stills have grain" : "large layout (mode 1): "
++                       "the colour profile's stills have effects") : "back to its own choice");
+     }
+ }
+ 
++/* The subject in force: the effects of the picture mode in force while the look is not active and they have some (API
++ * 38), else the look's choice. A profile's tile -1 or gone: the first (glow and halation need one for the route) */
++static void gl_choose(void)
++{
++    omk_prof_fx f;
++    s32 tile = gl.lwant;
++    u32 gen, level = gl.llevel, prof = !gl.look && !gl.pdead && prof_fx_now(&f);
++
++    if (prof) {
++        tile = f.tile >= 0 && (u32)f.tile < ngrn ? f.tile : 0;
++        level = f.grain;
++        if (f.tile >= 0 && (u32)f.tile >= ngrn && !gl.prof)
++            log_printf(OMK_LOG_WARN, "grain: the profile's tile %d is not there: the first taken", f.tile + 1);
++    }
++    if (prof != gl.prof || (prof && f.chroma != gl.pchroma))
++        log_printf(OMK_LOG_DEBUG, "grain: subject %s, tile %d, strength %u, chroma %u", prof ? "colour profile" : "look",
++                   tile + 1, level, prof ? f.chroma : 0);
++    gl.prof = prof;
++    gl.pchroma = prof ? f.chroma : 0;
++    gl.shade = prof ? f.shading : 0;
++    if (tile != gl.want) {
++        gl.want = tile;
++        gl.changed_ms = omk_ms();
++        gl.failed = -1;
++        if (gl.loaded >= 0 && tile != gl.loaded) {
++            /* Not ready from now on: a still before the load has no grain (logged). The slot's tile counts as gone
++             * even if the choice comes back to it before the load (A, B, A within the load delay): it is loaded
++             * again, so the slot never stays marked not ready with the chosen tile "loaded". A fill reading the
++             * slot now (-1): marked at the next service, before anything else */
++            gl.unready = drv_grain_slot_begin(&gen) == -1;
++            gl.loaded = -1;
++        }
++    }
++    gl.level = level;
++    gl_publish();
++}
++
++u32 grain_tiles(void)
++{
++    return gl.on ? ngrn : 0;
++}
++
+ /* ---- The tone mask: the level, its route and curve, the bisection over power-ons ---- */
+ 
+ static int lv_parse(const char *s, u32 n, u32 *lv)
+@@ -530,14 +611,14 @@ static void bis_start(u32 run)
+  * (until then the grain film's list, untagged): a still never gets the look's tone as its mask */
+ static void mk_publish(void)
+ {
+-    u32 lv = mk_level(), route = mk_route(lv), ch, tag, seq = drv_isp_tone_seq(), curve;
++    u32 lv = mk_level(), route = mk_route(lv), ch, tag, seq = drv_isp_tone_seq(), curve, key = gl.prof ? PROF_KEY : MASK_KEY;
+     int rc;
+ 
+     curve = route == DRV_GRAIN_MASK ? (lv == LV_CHROMA ? LV_FILM : lv) : 0;
+-    if (curve != mk.curve || (curve && seq != mk.seq)) {
++    if (curve != mk.curve || (curve && (seq != mk.seq || key != mk.key))) {
+         if (curve)
+             mk_curve(curve, mk.w);
+-        rc = drv_isp_grain_mask(MASK_KEY, curve ? mk.w : 0);
++        rc = drv_isp_grain_mask(key, curve ? mk.w : 0);
+         if (!rc) {
+             if (curve != mk.curve)
+                 log_printf(OMK_LOG_INFO, "grain: mask curve %s (w at Y 0, 64, 128, 192, 255: %u %u %u %u %u)",
+@@ -546,13 +627,14 @@ static void mk_publish(void)
+                 log_printf(OMK_LOG_DEBUG, "grain: mask table built again for the look's tone");
+             mk.curve = curve;
+             mk.seq = seq;
++            mk.key = key;
+         } else if (rc == -3 && !mk.warned) {
+             log_printf(OMK_LOG_WARN, "grain: no ISP colour service (the look gave no tables): the mask route waits");
+             mk.warned = 1;
+         }
+     }
+-    if (route == DRV_GRAIN_MASK && mk.curve != curve) {
+-        route = DRV_GRAIN_GF;               /* not yet */
++    if (route == DRV_GRAIN_MASK && (mk.curve != curve || mk.key != key)) {
++        route = DRV_GRAIN_GF;               /* not yet (a profile's stills: none until then) */
+         tag = 0;
+     } else {
+ #ifdef OMK_DEBUG
+@@ -561,7 +643,7 @@ static void mk_publish(void)
+         tag = 0;
+ #endif
+     }
+-    ch = isp_mono() ? 0 : lv == LV_CHROMA ? mk.chroma_test : mk.chroma;
++    ch = isp_mono() ? 0 : gl.prof ? gl.pchroma : lv == LV_CHROMA ? mk.chroma_test : mk.chroma;
+     if (!mk.given || route != mk.route || ch != mk.ch || tag != mk.tag) {
+ #ifdef OMK_DEBUG
+         u32 freed, live;
+@@ -570,7 +652,8 @@ static void mk_publish(void)
+             bis.freed0 = freed;             /* the driver counts the releases of the tag in force */
+ #endif
+         drv_grain_route(route, ch, tag);
+-        log_printf(OMK_LOG_INFO, "grain: the look's stills: route %s, level %s, chroma %u%s", route == DRV_GRAIN_GF ? "GF" :
++        log_printf(OMK_LOG_INFO, "grain: the %s stills: route %s, level %s, chroma %u%s", gl.prof ? "profile's" : "look's",
++                   route == DRV_GRAIN_GF ? "GF" :
+                    route == DRV_GRAIN_LIST ? "list" : "mask", lv_names[lv], ch, tag ? " (mask test)" : "");
+         mk.route = route;
+         mk.ch = ch;
+@@ -687,19 +770,13 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+  * loaded later */
+ void grain_drop_module(omk_mod *m)
+ {
+-    u32 gen;
+-
+     if (!gl.on || gl_owner != m)
+         return;
+     gl_owner = 0;
+-    gl.want = -1;
+-    gl.level = 0;
++    gl.lwant = -1;
++    gl.llevel = 0;
+     gl.failed = -1;
+-    if (gl.loaded >= 0) {                   /* as in grain_look: not ready from now on */
+-        gl.unready = drv_grain_slot_begin(&gen) == -1;
+-        gl.loaded = -1;
+-    }
+-    gl_publish();
++    gl_choose();                            /* the slot's tile counts as gone unless a profile's effects keep it */
+     drv_look_grain_tiles(0, 0);
+     log_printf(OMK_LOG_WARN, "grain: %s failed to start, the look's grain is off", m->name);
+ }
+@@ -707,7 +784,6 @@ void grain_drop_module(omk_mod *m)
+ /* The owner's choice for entry `entry` (look.c checks the owner) */
+ int grain_look(u32 entry, s32 tile, u32 level)
+ {
+-    u32 gen;
+     int rc;
+ 
+     if (!gl.on)
+@@ -719,25 +795,13 @@ int grain_look(u32 entry, s32 tile, u32 level)
+     rc = drv_look_grain(entry, tile, level);
+     if (rc)
+         return rc;
+-    if (tile != gl.want) {
+-        gl.want = tile;
+-        gl.changed_ms = omk_ms();
+-        gl.failed = -1;
+-        if (gl.loaded >= 0 && tile != gl.loaded) {
+-            /* Not ready from now on: a still before the load has no grain (logged). The slot's tile counts as gone
+-             * even if the choice comes back to it before the load (A, B, A within the load delay): it is loaded
+-             * again, so the slot never stays marked not ready with the chosen tile "loaded". A fill reading the
+-             * slot now (-1): marked at the next service, before anything else */
+-            gl.unready = drv_grain_slot_begin(&gen) == -1;
+-            gl.loaded = -1;
+-        }
+-    }
+-    if (level != gl.level || entry != gl.entry)
++    if (level != gl.llevel || entry != gl.entry)
+         log_printf(OMK_LOG_DEBUG, "grain: entry %u: tile %d (%s), strength %u", entry + 1, tile + 1,
+                    tile >= 0 ? grn[tile].name : "none", level);
+-    gl.level = level;
++    gl.lwant = tile;
++    gl.llevel = level;
+     gl.entry = entry;
+-    gl_publish();
++    gl_choose();                            /* the look's choice is the subject's unless a profile's effects are in force */
+     return 0;
+ }
+ 
+@@ -750,7 +814,7 @@ static void gl_service(u32 now)
+     if (!gl.on)
+         return;
+     gl.look = drv_look_active() != 0;
+-    gl_publish();
++    gl_choose();                            /* API 38: the subject in force (the look, or the picture mode's effects) */
+     if (gl.unready) {
+         rc = drv_grain_slot_begin(&gen);
+         if (rc == -1)
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 71429ae..d5ecc5f 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -72,6 +72,7 @@ struct omk_mod;
+ u32 grain_list(struct omk_mod *m, char (*files)[13], u32 max);   /* API 17: the grain containers; the first call takes the service */
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
++u32 grain_tiles(void);                      /* API 38: the tiles of the grain service; 0 - no service (prof.c) */
+ 
+ /* optics.c: the optics layer - [optics] probe, its store for the cached read (level 2); before the modules */
+ void optics_setup(void);
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index d360de5..6ad3162 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -268,6 +268,14 @@ void drv_grain_look_gain(u32 gain);
+ /* The optics layer without grain (core task): with gain 0 and on 1 the look's stills still go the mask route's work list,
+  * as DRV_GRAIN_LIST (no grain blended), so that the layer's step is in it */
+ void drv_grain_look_optics(u32 on);
++/* API 38: the shading of the profile subject's stills, -5..5 (0 none), through the firmware's shading pass (graindrv.c) */
++void drv_grain_prof_shading(s32 level);
++/* API 38, the second subject (core task): key - the job key of a colour profile's and Color Creator's stills (below 12,
++ * not the look's; one key, kept once given), on 1 - while pm_mode has effects and the look is not active: that key's
++ * stills of the look's job type take the route with the gain, optics and chroma given for the look's (the look's subject
++ * is not active then), on the mask route only (DRV_GRAIN_MASK, DRV_GRAIN_LIST: never the grain film's list). 0; -1 bad
++ * key; -2 not installed */
++int drv_grain_prof(u32 key, u32 on);
+ /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
+  * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
+  * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
+@@ -395,6 +403,13 @@ void drv_optics_set(u32 k);                 /* 0 - the first set ([optics]), 1..
+  * and-white film; its light kept), white - the tables' white (isp_white: a code of Y, 0 - not known). A job takes those in
+  * force when it is listed (with its set, as drv_optics_set); mono and white hold for a test's strengths too */
+ void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white);
++/* The shape of the jobs listed from now on (core task, API 38's per-profile effects): Bloom's radius step | its threshold
++ * step << 8 | Halation's radius << 16 | its threshold << 24, each signed -2..2 over the set's; 0 - the set's as it is */
++void drv_optics_shape(u32 shape);
++/* Clarity -5..5 of the jobs listed from now on (core task, API 38): on a job without Bloom and Halation and on the PAIR
++ * route, the layer written as its own Y (or for + its inverse) and the blend's gains made picture + a (picture - blur);
++ * 0 - none */
++void drv_optics_clarity(s32 clarity);
+ /* The layer's state for the log: the smallest sigma (pixels) the transport gives a picture W wide, 0 - no layer; *wsize
+  * the worker's buffer, *wbuf its address (the cached one) */
+ u32 drv_optics_layer_floor(u32 W, u32 *wsize, u32 *wbuf);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 2cb9462..3c70dd4 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -14,6 +14,10 @@ int prof_nd(omk_mod *m, u32 step);                                         /* AP
+ int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34, 35, 36 */
+ int prof_pm_stock(u32 i, u32 *prof);                                       /* API 36 */
+ u32 prof_pm_mode(void);                                                    /* API 35 */
++int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);             /* API 38 */
++/* The effects of the picture mode in force for the stills (grain.c, optics.c; core task): 1 - pm_mode is a profile or
++ * Color Creator with effects from their owner and the film look is not active (out filled), 0 - none (out zeros) */
++int prof_fx_now(omk_prof_fx *out);
+ u32 prof_get(void);
+ int prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+diff --git a/src/core/optics.c b/src/core/optics.c
+index e63dbb0..d4b4bd0 100644
+--- a/src/core/optics.c
++++ b/src/core/optics.c
+@@ -139,6 +139,7 @@
+ #include "omk_isp.h"
+ #include "omk_log.h"
+ #include "omk_look.h"
++#include "omk_prof.h"
+ #include "omk_store.h"
+ 
+ #define OPT_STORE "OPTICS"
+@@ -1146,17 +1147,36 @@ static void opt_arm(const drv_optics_info *st, u32 now, int busy)
+ /* The look's strengths now (its owner's preset, the optics rows) with whether the colour tables in force are black and
+  * white (isp_mono, the rule of the look's grain: no colour in the halation then) and their white: Bloom | Halation << 8
+  * | mono << 16 | white << 24 */
++static u32 op_shape, op_shape_pushed;      /* opt_now's shape (the picture mode's effects), the driver's */
++static s32 op_clarity, op_clarity_pushed;  /* and its clarity -5..5 */
+ static u32 opt_now(u8 *v)
+ {
+     u32 mono = isp_mono() ? 1 : 0, white = isp_white() & 0xff;
++    omk_prof_fx f;
+ 
+-    look_optics_now(v);
++    op_shape = 0;
++    op_clarity = 0;
++    if (!look_optics_now(v) && prof_fx_now(&f)) {   /* API 38: the look not active - the picture mode's effects */
++        v[OMK_OPTICS_BLOOM] = f.optics[OMK_OPTICS_BLOOM];
++        v[OMK_OPTICS_HALATION] = f.optics[OMK_OPTICS_HALATION];
++        op_shape = (u32)(u8)f.shape[0] | (u32)(u8)f.shape[1] << 8 | (u32)(u8)f.shape[2] << 16 |
++                   (u32)(u8)f.shape[3] << 24;     /* the driver's: Bloom radius | threshold << 8 | Halation's << 16 */
++        op_clarity = f.clarity;
++    }
+     return v[OMK_OPTICS_BLOOM] | (u32)v[OMK_OPTICS_HALATION] << 8 | mono << 16 | white << 24;
+ }
+ 
+ /* s to the driver when it changed: the next jobs take it */
+ static void opt_push(u32 s)
+ {
++    if (op_shape != op_shape_pushed) {
++        op_shape_pushed = op_shape;
++        drv_optics_shape(op_shape);
++    }
++    if (op_clarity != op_clarity_pushed) {
++        op_clarity_pushed = op_clarity;
++        drv_optics_clarity(op_clarity);
++    }
+     if (s == op.pushed)
+         return;
+     op.pushed = s;
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 4d22fff..52f8aa8 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -233,6 +233,80 @@ u32 prof_pm_mode(void)
+     return drv_pm_is_cc() ? OMK_PROF_CC : OMK_PROF_NONE;
+ }
+ 
++/* API 38: the effects of Color Creator (fx[0]) and of colour profiles 1..15 (fx[n]); their owner (the first module that
++ * gives some). Written in any task, read by the core task: a still taken during a change may get a mix of the two */
++#define FX_SLOTS 16
++static omk_prof_fx fx[FX_SLOTS];
++static omk_mod *fx_owner;
++
++static int fx_slot(u32 prof)
++{
++    if (prof == OMK_PROF_CC)
++        return 0;
++    if (prof == OMK_PROF_NONE || OMK_PROF_IS_MONO(prof) || OMK_PROF_IS_STOCK(prof) || !valid(prof))
++        return -1;
++    return (int)OMK_PROF_NUM(prof);
++}
++
++static int fx_any(const omk_prof_fx *f)
++{
++    return f->optics[OMK_OPTICS_BLOOM] || f->optics[OMK_OPTICS_HALATION] || f->grain || f->clarity || f->shading;
++}
++
++int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
++{
++    omk_prof_fx *d;
++    int k = fx_slot(prof), was;
++
++    if (!m || k < 0 || (m->state != MOD_LOADING && m->state != MOD_RUNNING) || (fx_owner && fx_owner != m))
++        return -1;
++    if (f && (f->optics[OMK_OPTICS_BLOOM] > OMK_OPTICS_MAX || f->optics[OMK_OPTICS_HALATION] > OMK_OPTICS_MAX ||
++              f->grain >= OMK_GRAIN_LEVELS || f->clarity < -5 || f->clarity > 5 ||
++              f->shading < -5 || f->shading > 5 || f->tile < -1 || f->tile >= OMK_GRAIN_TILES ||
++              f->chroma > OMK_GRAIN_CHROMA_MAX))
++        return -1;
++    for (u32 i = 0; f && i < 4; i++)
++        if (f->shape[i] < -2 || f->shape[i] > 2)
++            return -1;
++    d = &fx[k];
++    was = fx_any(d);
++    if (f && fx_any(f)) {
++        d->tile = f->tile;
++        d->chroma = f->chroma;
++        d->optics[OMK_OPTICS_BLOOM] = f->optics[OMK_OPTICS_BLOOM];
++        d->optics[OMK_OPTICS_HALATION] = f->optics[OMK_OPTICS_HALATION];
++        mem_copy(d->shape, f->shape, sizeof(d->shape));
++        d->clarity = f->clarity;
++        d->shading = f->shading;
++        d->grain = f->grain;                /* last: the core task reads it first */
++    } else {
++        mem_set(d, 0, sizeof(*d));
++    }
++    if (!fx_owner) {
++        fx_owner = m;
++        log_printf(OMK_LOG_INFO, "profiles: %s gives the effects of colour profiles and Color Creator", m->name);
++    }
++    if (was != fx_any(d) || fx_any(d))
++        log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u, clarity %d, shading %d",
++                   k ? "colour profile" : "Color Creator", (u32)k, d->optics[OMK_OPTICS_BLOOM],
++                   d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma, (int)d->clarity,
++                   (int)d->shading);
++    return grain_tiles() ? 0 : -2;
++}
++
++int prof_fx_now(omk_prof_fx *out)
++{
++    int k = fx_owner ? fx_slot(prof_pm_mode()) : -1;
++
++    mem_set(out, 0, sizeof(*out));
++    if (k < 0 || drv_look_active())
++        return 0;
++    mem_copy(out, &fx[k], sizeof(*out));
++    if (out->grain >= OMK_GRAIN_LEVELS)     /* never: prof_effects checks; a torn read keeps the ranges */
++        out->grain = 0;
++    return fx_any(out);
++}
++
+ int prof_pm_stock(u32 i, u32 *prof)
+ {
+     u32 p = 0;
+@@ -302,6 +376,11 @@ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+ 
+ void prof_drop_module(omk_mod *m)
+ {
++    if (fx_owner && fx_owner == m) {         /* API 38: its effects are gone, another module may give some */
++        fx_owner = 0;
++        mem_set(fx, 0, sizeof(fx));
++        log_printf(OMK_LOG_WARN, "profiles: %s failed to start, no effects on colour profiles", m->name);
++    }
+     if (!owner || owner != m)
+         return;
+     drv_prof_set(OMK_PROF_NONE);
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 8817e16..df0186b 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -116,6 +116,7 @@ grain_sel_back = 0x603ecda8;            /* the selector 0x603ecda1 past mov a0,a
+ grain_set_back = 0x6036fc79;            /* past mov (a2),a0; mov (24,a0),a0 at 0x6036fc74 */
+ /* the look's grain, graindrv.c: the texture */
+ grain_h2_back = 0x603a5319;             /* the tile node builder past mov sp,a0; add 164,a0 at 0x603a5314 */
++grain_setup_back = 0x6038a5b2;          /* the setup gate at its cmp 12,d1, after mov (11308,a0),d1; clr d0 at 0x6038a5ad */
+ grain_h3_back = 0x6038a5d6;             /* the cleanup gate past mov (11308,a0),d0; cmp 12,d0 at 0x6038a5d0 */
+ grain_wl_back = 0x6038a537;             /* the planner selector 0x6038a4f0 past mov (11308,a2),d0; cmp 12,d0 at 0x6038a531 */
+ grain_wl_after = 0x6038a549;            /* ... after its planner call: d0 the planner's result, a2 h, a3 P */
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 6a7c34a..264dfed 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -8,6 +8,10 @@
+  * format: the class in the high byte (0x60372fdb takes 1, 3, 4 only, otherwise error 0x9E4C), +1838 u16 the effect code
+  * (below 260: no case). ctx+52 the job key: below 12 the stock blend case comes from the effect code only.
+  *
++ * API 38 (core patch 0023): a second subject, the stills of a colour profile or Color Creator (job key 11, drv_grain_prof)
++ * while core says their effects are in force and the look is not active - on the mask route only, the gates below
++ * finding its passes by that key as the look's by key 2. Not run on the camera or in OM-Emu yet.
++ *
+  * W 0x6038a531 - the planner selector 0x6038a4f0, where it reads the job key for P+8 0 or 2 (a2 = h): for a still of the
+  *    look (its key and type, the look active, a gain not 0) W builds the texture through the firmware's builder
+  *    0x603a3bdb with the stock parameters and our marker in byte +4 (stock: 1 or 3), puts it at h+14224, writes the grain
+@@ -116,6 +120,11 @@
+ #define H3_SITE 0x6038a5d0
+ #define W_SITE 0x6038a531
+ #define D_SITE 0x6036fbbb
++#define G_SITE 0x6038a5ad                   /* the setup gate's key test (shading, see drv_grain_setup) */
++#define SETUP_FLAGS 0x0017ff00u             /* the flags 0x6038e4d9 builds resources for (0x300 .. 0x100000) */
++#define SHADE_FLAG 0x80000u
++#define H_FLAGS 16                          /* h+16 (P+12): the job's flags */
++#define H_SHADE 5588                        /* h+5588: the shading level the callback reads (s8 -5..5) */
+ #define H_P 4
+ #define H_REQ 8                             /* P+4: the record's request C (0x6041e8dc: P+4 = a0) */
+ #define H_P8 12                             /* P+8: the gates go on only for 0 and 2 */
+@@ -189,7 +198,7 @@
+ 
+ /* What became of a shot (ring), per-CPU counters, the gates of S and A, H2 errors */
+ enum { T_BUILT = 1, T_SHARED, T_P8, T_P22, T_BUSY, T_GUARD, T_ALLOC, T_FULL, T_BUILDER, T_FILL, T_NOFILL, T_P21,
+-       T_NOTREADY };
++       T_NOTREADY, T_SUBJECT };
+ enum { TC_JOBS, TC_TYPE, TC_CPU, TC_BUILT, TC_SHARED, TC_FAILED, TC_SKIPPED, TC_FILLS, TC_FILLERR, TC_FREED, TC_GAVE,
+        TC_WROTE, TC_DETAIL, TCN };
+ enum { TG_KIND, TG_TYPE, TG_EFFECT, TG_CLASS, TG_DESC, TG_LIVE, TG_GUARD, TG_ROUTE, TG_OK };
+@@ -220,6 +229,7 @@ typedef struct {
+     u32 key, ring;                          /* the job's own key; its shot number (the ring entry W completes) */
+     u32 route, chroma, tag;                 /* DRV_GRAIN_*, the chroma gain and the tag the job was created with */
+     u32 t0;                                 /* drv_ticks at W: the job's time to H3 */
++    s32 shade;                              /* the profile's shading -5..5; 0 - none, or the shading pass not in the list */
+ } tex_live_t;
+ 
+ typedef struct {
+@@ -258,6 +268,10 @@ typedef struct {
+     u32 direct;                             /* H2: fills that read every word from the tile (not CPU 0, the buffer in
+                                                use, a side texfill.h does not take) */
+     u32 same_h, aged;                       /* W: rows of jobs that never reached H3 taken back, by the handle and by age */
++    /* API 38, the second subject: the job key of a colour profile's and Color Creator's stills (0 - none) and whether
++     * they take the route now (pm_mode has effects, the look is not active); the core task writes, W reads */
++    u32 key2, prof;
++    s32 shade;                              /* the profile subject's shading -5..5 (0 none); the core task writes */
+ } tex_t;
+ 
+ /* Only through slot(): the uncached alias; word 1 - the arena block */
+@@ -288,6 +302,7 @@ void drv_tramp_grain_h2(void);
+ void drv_tramp_grain_h3(void);
+ void drv_tramp_grain_wl(void);
+ void drv_tramp_grain_det(void);
++void drv_tramp_grain_setup(void);
+ u32 drv_optics_list(u8 *h, u32 room, u32 *out);    /* opticsdrv.c: the optics layer's steps for a list (at most 3) */
+ void drv_optics_blend(u8 *ctx, u32 kase);   /* opticsdrv.c: the layer's blend made additive (cases 11, 12) */
+ void drv_optics_ended(u8 *h);               /* opticsdrv.c: our job ended (its substage counted) */
+@@ -309,13 +324,14 @@ static int gate_tex(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key, u32
+     u32 i, v, cls, h, st, route;
+ 
+     st = *(const u16 *)(B + B_STAGE);
+-    if (key != t->key || (st != TEX_STAGE && st != MASK_STAGE))
++    if ((key != t->key && (!t->key2 || key != t->key2)) || (st != TEX_STAGE && st != MASK_STAGE))
+         return -1;
+     h = (u32)B - H_B;
+     for (i = 0; i < TEX_LIVE && !(t->live[i].h == h && t->live[i].rec); i++)
+         ;
+-    if (i == TEX_LIVE)
+-        return st == TEX_STAGE ? TG_LIVE : -1;     /* key 2 at 0x901: only ours (W); not one of them now - not counted */
++    if (i == TEX_LIVE)                      /* key 2 at 0x901: only ours (W); not one of them now - not counted. The
++                                               second subject's key: only its jobs of ours (its own stills are stock) */
++        return st == TEX_STAGE && key == t->key ? TG_LIVE : -1;
+     route = t->live[i].route;
+     if (st != (route == DRV_GRAIN_GF ? TEX_STAGE : route == DRV_GRAIN_MASK ? MASK_STAGE : 0))
+         return TG_ROUTE;
+@@ -482,6 +498,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+     volatile tex_fill_t *f = 0;
+     u32 slot, e = 0, seq, st, what, rec, t0, builds, i, mode, gain = 0, fill = 0, route = 0, chroma = 0, tag = 0;
+     u32 stale = 0, age, oldest;
++    s32 shade = 0;
+     u16 par[3];
+ 
+     what = tex_check(h);
+@@ -531,10 +548,14 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         route = t->route;
+         chroma = t->chroma;
+         tag = t->tag;
+-        if (!gain && t->optics && route != DRV_GRAIN_GF)
++        if (*(const u32 *)(h + H_KEY) == t->key2)
++            shade = t->shade;               /* a colour profile's shading: its stills only */
++        if (!gain && (t->optics || shade) && route != DRV_GRAIN_GF)
+             route = DRV_GRAIN_LIST;         /* the optics layer alone: the mask route's list, no grain blended (the
+                                                camera, card129: a picture without grain) */
+-        if (!t->ready || e >= DRV_GRAIN_GENS || (!gain && route != DRV_GRAIN_LIST))
++        if (*(const u32 *)(h + H_KEY) != t->key && (!t->prof || route == DRV_GRAIN_GF))
++            what = T_SUBJECT;               /* API 38: changed since tex_job; the second subject never on the grain film */
++        else if (!t->ready || e >= DRV_GRAIN_GENS || (!gain && route != DRV_GRAIN_LIST))
+             what = T_NOTREADY;
+         else
+             fill = 1;
+@@ -547,6 +568,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         t->live[slot].route = route;
+         t->live[slot].chroma = chroma;
+         t->live[slot].tag = tag;
++        t->live[slot].shade = shade;
+         t->live[slot].t0 = drv_ticks();
+         t->live[slot].h = (u32)h;
+     }
+@@ -627,12 +649,17 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+ /* Key, type and CPU of a job for W: the type, or 0 - not ours (counted when it is the look's key) */
+ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+ {
+-    u32 type;
+-
+-    if (*(const u32 *)(h + H_KEY) != t->key)
+-        return 0;
+-    if ((!t->gain && !t->optics) || !drv_look_active())
+-        return 0;                           /* not the look's still, or its strength is Off and no optics layer */
++    u32 type, key = *(const u32 *)(h + H_KEY);
++
++    if (key == t->key) {
++        if ((!t->gain && !t->optics) || !drv_look_active())
++            return 0;                       /* not the look's still, or its strength is Off and no optics layer */
++    } else if (!t->key2 || key != t->key2 || !t->prof || (!t->gain && !t->optics && !t->shade) ||
++               t->route == DRV_GRAIN_GF ||
++               drv_look_active()) {
++        return 0;                           /* API 38: a colour profile's still only while its effects are in force, and
++                                               only on the mask route (the grain film's list never ran with key 11) */
++    }
+     *cpu = cpu_now();
+     type = *(const u16 *)(h + H_TYPE);
+     if (!type || type != t->type) {
+@@ -724,16 +751,52 @@ void drv_grain_wl_after(u8 *h)
+             put_step(h, n++, st[j]);
+         if (m)
+             list |= LIST_PROBE;
+-        if (m < 2)
+-            put_step(h, n++, STEP_OUT);     /* the probe's step alone (or none): the plain pass to the outputs */
++        if (m >= 2 || (*(const u32 *)(h + H_FLAGS) & SETUP_FLAGS & ~SHADE_FLAG))
++            t->live[i].shade = 0;           /* the layer's own pass to the outputs; or flags the setup would build for */
++        if (m < 2)                          /* the probe's step alone (or none): the plain pass to the outputs, or the
++                                               shading pass (G gives the job its map) */
++            put_step(h, n++, t->live[i].shade ? STEP_M_OUT : STEP_OUT);
+         *(u16 *)(h + H_NSTEPS) = n;
+         list |= LIST_OUT;
++    } else {
++        t->live[i].shade = 0;               /* no pass of ours to the outputs */
+     }
+     r = &t->ring[t->live[i].ring & (TEX_RING - 1)];
+     r->detail = list | n << 8;
+     r->seq = t->live[i].ring + 1;
+ }
+ 
++/* Shading on a colour profile's stills (API 38, core 0023). The firmware shades only key 12's stills: its creator gives
++ * them the flag 0x80000 (0x60389926), the setup gate 0x6038a584 runs the ART setup 0x6038e4d9 for key 12 only (cmp 12
++ * at 0x6038a5b2), which for that flag builds the shading map (0x603a3ea6) at h+14236; the ART planner ends the list with
++ * the pass to the outputs whose callback 0x60391d48 (stage 0xF005) reads the level -5..5 at h+5588 (the D copy's
++ * S+28768, made for raw mode 12 only: 0x6041eaae) and puts the map's descriptor at B+532 with its gains (0x60391649);
++ * the cleanup 0x6038e8b2 releases the map (0x603a45b3), behind the cleanup gate's cmp 12. Our profile's stills already
++ * take key 12's list (W); with a level, the row is marked and wl_after puts that pass (STEP_M_OUT) in place of the plain
++ * one; G (the setup gate at 0x6038a5ad) writes the flag and the level and passes the job as key 12, so the setup builds
++ * the map with the firmware's own parameters; H3 passes it as key 12 too, so the stock cleanup releases it. The setup
++ * runs for a key-11 job only with no other of its flags (the builders of a key below 12 never ran on the stock camera):
++ * a job with one keeps the plain pass (wl_after). Not with the optics layer's own chain (Bloom, Halation: its pass to
++ * the outputs). W's jobs are of kind 0 or 2 without P+22 (tex_check), so the gate reaches G for every one of them */
++
++/* G (thunks.s), the setup gate (kind 0 or 2): the key it compares with 12. Our profile job with a level and the shading
++ * pass in its list: the flag and the level written, 12 */
++u32 drv_grain_setup(u8 *h)
++{
++    volatile tex_t *t = tex();
++    u32 i, key = *(const u32 *)(h + H_KEY);
++
++    if (!t || !h || key >= 12)
++        return key;
++    for (i = 0; i < TEX_LIVE && t->live[i].h != (u32)h; i++)
++        ;
++    if (i == TEX_LIVE || !t->live[i].shade)
++        return key;
++    *(u32 *)(h + H_FLAGS) |= SHADE_FLAG;
++    *(signed char *)(h + H_SHADE) = (signed char)t->live[i].shade;
++    return 12;
++}
++
+ /* The uncached alias of the tile buffer to write, after the descriptor and its allocation were checked: 0, or FE_*.
+  * Only the CPU's direct window: image buffers can have bus addresses (0xb0000000 and up) that the CPU reaches only through
+  * a window register; writing their "cached alias" 0x7... reset the camera (core 1.07). Uncached writes need no cache
+@@ -831,18 +894,21 @@ void drv_grain_tex_fill(u8 *sp)
+ }
+ 
+ /* H3 (thunks.s): the job's cleanup gate, any CPU. Only the row of this job changes: its writer here. Our reference to
+- * the texture is released; h+14224 is cleared when it still holds our record */
+-void drv_grain_tex_clean(u8 *h)
++ * the texture is released; h+14224 is cleared when it still holds our record. The key the gate compares with 12: 12 for
++ * a shaded job (G), so the stock cleanup releases its map */
++u32 drv_grain_tex_clean(u8 *h)
+ {
+     volatile tex_t *t = tex();
+-    u32 i, rec, us, cpu;
++    u32 i, rec, us, cpu, key = h ? *(const u32 *)(h + H_KEY) : 0;
+ 
+     if (!t || !h)
+-        return;
++        return key;
+     for (i = 0; i < TEX_LIVE && t->live[i].h != (u32)h; i++)
+         ;
+     if (i == TEX_LIVE)
+-        return;
++        return key;
++    if (t->live[i].shade && (*(const u32 *)(h + H_FLAGS) & SHADE_FLAG))
++        key = 12;                           /* G passed it as key 12: the stock cleanup releases the map */
+     cpu = cpu_now();
+     drv_optics_ended(h);                    /* the optics probe's count of the job (nothing without the probe) */
+     {
+@@ -871,6 +937,7 @@ void drv_grain_tex_clean(u8 *h)
+             t->t_job_max[cpu] = us;
+     }
+     t->live[i].h = 0;                       /* last */
++    return key;
+ }
+ 
+ /* The look's grain shot of our job h (its ring entry + 1), 0 - not one of our jobs now. Any CPU: the arena block only
+@@ -899,6 +966,7 @@ static int install(const drv_grain_cfg *c)
+     static const u8 h3_site[5] = {0xfa, 0x00, 0x2c, 0x2c, 0xa0};   /* mov (11308,a0),d0; cmp 12,d0 (+ 0x0c) */
+     static const u8 w_site[5] = {0xfa, 0x02, 0x2c, 0x2c, 0xa0};    /* mov (11308,a2),d0; cmp 12,d0 (+ 0x0c) */
+     static const u8 d_site[5] = {0xf8, 0x24, 0x18, 0x8a, 0x01};    /* mov (24,a0),a1; mov 1,d2 */
++    static const u8 g_site[5] = {0xfa, 0x04, 0x2c, 0x2c, 0x00};    /* mov (11308,a0),d1; clr d0 (cmp 12,d1 after) */
+     volatile tex_t *t;
+     int rc;
+ 
+@@ -909,7 +977,8 @@ static int install(const drv_grain_cfg *c)
+      * of the cleanup gate and the planner selector: the rest of cmp 12,d0 */
+     if (*(volatile u8 *)(SEL_SITE + 5 + DRV_UNCACHED) != 0x41 || *(volatile u8 *)(SEL_SITE + 6 + DRV_UNCACHED) != 0x10)
+         return 2;
+-    if (*(volatile u8 *)(H3_SITE + 5 + DRV_UNCACHED) != 0x0c || *(volatile u8 *)(W_SITE + 5 + DRV_UNCACHED) != 0x0c)
++    if (*(volatile u8 *)(H3_SITE + 5 + DRV_UNCACHED) != 0x0c || *(volatile u8 *)(W_SITE + 5 + DRV_UNCACHED) != 0x0c ||
++        *(volatile u8 *)(G_SITE + 5 + DRV_UNCACHED) != 0xa5 || *(volatile u8 *)(G_SITE + 6 + DRV_UNCACHED) != 0x0c)
+         return 3;
+     t = mem_alloc(sizeof(tex_t));
+     if (!t)
+@@ -937,6 +1006,9 @@ static int install(const drv_grain_cfg *c)
+     rc = drv_code_jump(D_SITE, d_site, (void *)drv_tramp_grain_det);
+     if (rc)
+         return 80 + rc;
++    rc = drv_code_jump(G_SITE, g_site, (void *)drv_tramp_grain_setup);   /* before W: only W's jobs are shaded */
++    if (rc)
++        return 90 + rc;
+     rc = drv_code_jump(W_SITE, w_site, (void *)drv_tramp_grain_wl);
+     if (rc)
+         return 70 + rc;
+@@ -955,7 +1027,8 @@ static const char *tex_what(u32 w)
+ {
+     static const char *const name[] = {"?", "built", "shared", "P+8 not 0 or 2", "P+22 set", "texture already there",
+                                        "handle in the guarded range", "allocator mode", "4 textures alive",
+-                                       "builder failed", "fill error", "no fill", "P+21 is 2", "tile not ready (loading)"};
++                                       "builder failed", "fill error", "no fill", "P+21 is 2", "tile not ready (loading)",
++                                       "the profile's effects no longer in force"};
+ 
+     return w < sizeof(name) / sizeof(name[0]) ? name[w] : "?";
+ }
+@@ -1118,6 +1191,32 @@ void drv_grain_look_gain(u32 gain)
+         t->gain = gain <= DRV_GRAIN_GAIN_MAX ? gain : DRV_GRAIN_GAIN_MAX;
+ }
+ 
++/* API 38: the second subject. The key passes W and H3 as the look's (cmp 12 there: keys below it take the stock
++ * planner selector's ordinary branch), and its passes keep it (B+8 from P): S, A and the ISP's mask find them by it */
++int drv_grain_prof(u32 key, u32 on)
++{
++    volatile tex_t *t = tex();
++    u32 st;
++
++    if (!t)
++        return -2;
++    if (!key || key >= 12 || key == t->key || (t->key2 && key != t->key2))
++        return -1;                          /* the key stays once given: jobs of ours made with it may still be alive */
++    st = drv_lock();                        /* W takes them together */
++    t->key2 = key;
++    t->prof = on != 0;
++    drv_unlock(st);
++    return 0;
++}
++
++void drv_grain_prof_shading(s32 level)
++{
++    volatile tex_t *t = tex();
++
++    if (t)
++        t->shade = level < -5 ? -5 : level > 5 ? 5 : level;
++}
++
+ void drv_grain_look_optics(u32 on)
+ {
+     volatile tex_t *t = tex();
+diff --git a/src/platform/om5m2/fw1100/opticsdrv.c b/src/platform/om5m2/fw1100/opticsdrv.c
+index f20e4d1..fb3abb8 100644
+--- a/src/platform/om5m2/fw1100/opticsdrv.c
++++ b/src/platform/om5m2/fw1100/opticsdrv.c
+@@ -197,6 +197,8 @@
+ #define BL_GAIN_B 136                       /* input B: the same */
+ #define BL_GAIN_B2 140
+ #define GAIN_ONE 0x04000400u
++#define BL_OFFSET_B 124                     /* input B's offset before the gain: Y low half, chroma high (graindrv.c) */
++#define CLARITY_STEP 64                     /* a clarity step's gain on the difference, of 1024: 5 is about 0.31 */
+ #define LAYER_GAIN 1024                     /* the layer's gain in the blend: the strength is in the layer */
+ #define OP_TEST (1u << 16)                  /* a job's strengths (str): a test's, from the INI's set */
+ #define OP_MONO (1u << 17)                  /* ... the colour tables in force black and white: the halation without colour */
+@@ -345,6 +347,8 @@ typedef struct {
+     u32 lanes[1 + 4 * OL_LANES];            /* L1: ol_lanes_t */
+     u32 blend_set;                          /* the blend hook made the blend additive (any CPU; after the report: the
+                                                blend's pass comes after the step - the service's count is the one logged) */
++    u32 shape;                              /* the job's shape steps (drv_optics_shape), 0 - the set's as it is */
++    s32 clarity;                            /* the job's clarity -5..5 (drv_optics_clarity), 0 - none */
+ } op_rec_t;
+ 
+ typedef struct {
+@@ -364,6 +368,8 @@ typedef struct {
+         u32 rec;                            /* the job's ring record (the step), 0 - none */
+         u32 set;                            /* the layer's settings in force when it was listed */
+         u32 str;                            /* ... and its strengths (as op_rec_t's) */
++        u32 shape;                          /* ... and its shape steps (drv_optics_shape) */
++        s32 clarity;                        /* ... and its clarity (drv_optics_clarity): the blend hook's gains */
+     } row[ROWS];
+     u32 ended[CPUS][SUBS];                  /* H3: our jobs ended, by the substage they had (each CPU its own row) */
+     /* The worker: made by the core task; the request from the step, one at a time (the job task runs one job at a time) */
+@@ -382,6 +388,8 @@ typedef struct {
+     drv_optics_layer_cfg xcfg[DRV_OPTICS_SETS];    /* drv_optics_layer_set's (core task, before the schedule's first) */
+     u32 nsets;                              /* sets 1..nsets given */
+     u32 set;                                /* the set of the jobs listed from now on (core: drv_optics_set) */
++    u32 shape;                              /* the shape steps of the jobs listed from now on (core: drv_optics_shape) */
++    s32 clarity;                            /* the clarity of the jobs listed from now on (core: drv_optics_clarity) */
+     u32 str;                                /* the look's strengths of the jobs listed from now on: Bloom | Halation << 8,
+                                                OP_MONO (core: drv_optics_strength) */
+     u32 order;                              /* py | pcb << 8 | pcr << 16 now (AUTO: the guess of the first L1 dump) */
+@@ -512,6 +520,8 @@ static void op_layer_step(volatile op_t *o, volatile op_rec_t *r, u8 *h, u32 wai
+ static void op_fallback(volatile op_t *o, volatile op_rec_t *r, u8 *h, u32 k);
+ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p);
+ static const volatile drv_optics_layer_cfg *op_cfg(volatile op_t *o, u32 set);
++static u32 op_shaped_t(u32 t, u32 shape);
++static u32 op_shaped_s(u32 sigma, u32 shape);
+ 
+ #ifdef OMK_DEBUG
+ /* The empty loop: n iterations of 2 instructions */
+@@ -1603,8 +1613,8 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
+     }
+     /* L4: the effect */
+     fl = ol_floor_sigma(r->width, lw);
+-    P.tb = L.lin[cf->tb > 255 ? 255 : cf->tb];   /* the thresholds on the look's scale: before ol_white */
+-    P.th = L.lin[cf->th > 255 ? 255 : cf->th];
++    P.tb = L.lin[op_shaped_t(cf->tb, r->shape)];  /* the thresholds on the look's scale: before ol_white */
++    P.th = L.lin[op_shaped_t(cf->th, r->shape >> 16)];
+     /* The look's white (card170): the tables' (core), else the shelf of the layer's Y (L.tab as its histogram: the
+      * read's table is made after it), else 255 - the codes as they are */
+     wt = r->str >> OP_WHITE_SHIFT;
+@@ -1620,11 +1630,11 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
+         r->white = 255 | OW_NONE << 8;
+     }
+     ol_white((u16 *)L.lin, (u8 *)L.enc, L.lin, r->white & 0xff);   /* in place: lin0 read at or past what is written */
+-    P.sb1 = r->sig[0] = ol_cpu_sigma(cf->sb & 0xffff, fl, r->width, lw);
+-    P.sb2 = r->sig[1] = ol_cpu_sigma(cf->sb >> 16, fl, r->width, lw);
++    P.sb1 = r->sig[0] = ol_cpu_sigma(op_shaped_s(cf->sb & 0xffff, r->shape), fl, r->width, lw);
++    P.sb2 = r->sig[1] = ol_cpu_sigma(op_shaped_s(cf->sb >> 16, r->shape), fl, r->width, lw);
+     P.mixb = cf->mixb;
+-    P.sh1 = r->sig[2] = ol_cpu_sigma(cf->sh & 0xffff, fl, r->width, lw);
+-    P.sh2 = r->sig[3] = ol_cpu_sigma(cf->sh >> 16, fl, r->width, lw);
++    P.sh1 = r->sig[2] = ol_cpu_sigma(op_shaped_s(cf->sh & 0xffff, r->shape >> 16), fl, r->width, lw);
++    P.sh2 = r->sig[3] = ol_cpu_sigma(op_shaped_s(cf->sh >> 16, r->shape >> 16), fl, r->width, lw);
+     P.mixh = cf->mixh;
+     sb = r->str & 0xff;                     /* the job's strengths: steps of the strongest's gains */
+     sh = r->str >> 8 & 0xff;
+@@ -1751,7 +1761,10 @@ static void op_layer_work(volatile op_t *o, volatile op_rec_t *r, pace_t *p)
+             ol_colour_row(&L, yy);
+             r->t_crow += drv_ticks_since(t1);
+         }
+-        r->c_px += ol_words(&L, &P, i, (volatile u32 *)(base + OL_MUL(yy, lp)), lw);
++        if (r->clarity)                     /* clarity: the layer's own Y (- softer) or its inverse (+ crisper) */
++            ol_words_clarity(&L, &P, i, (volatile u32 *)(base + OL_MUL(yy, lp)), lw, r->clarity > 0);
++        else
++            r->c_px += ol_words(&L, &P, i, (volatile u32 *)(base + OL_MUL(yy, lp)), lw);
+     }
+     if (L.bq)
+         r->t_col = r->t_csum + r->t_cgauss + r->t_cratio + r->t_crow;
+@@ -1796,7 +1809,20 @@ void drv_optics_blend(u8 *ctx, u32 kase)
+     img += IMG_BLEND;
+     if ((u32)img >= GUARD_LO && (u32)img < GUARD_HI)
+         return;                             /* never seen; a cached write there would stop the camera */
+-    if (c == CASE_402) {
++    if (c == CASE_402 && o->row[i].clarity) {   /* clarity: Y = picture + a (picture - blur), chroma the picture's */
++        s32 k = o->row[i].clarity;
++        u32 a = (u32)(k < 0 ? -k : k) * CLARITY_STEP;
++        if (k > 0) {                        /* B = 255 - blur, offset -255: (1024 + a) picture + a (-blur) */
++            *(u32 *)(img + BL_GAIN_A) = (1024 + a) | 1024u << 16;
++            *(u32 *)(img + BL_OFFSET_B) = 0xff800000u | ((0u - 255u) & 0xffff);
++        } else {                            /* B = blur: (1024 - a) picture + a blur */
++            *(u32 *)(img + BL_GAIN_A) = (1024 - a) | 1024u << 16;
++            *(u32 *)(img + BL_OFFSET_B) = 0xff800000u;
++        }
++        *(u32 *)(img + BL_GAIN_A2) = 1024;
++        *(u32 *)(img + BL_GAIN_B) = a;      /* the layer's Y only: its chroma gains 0 */
++        *(u32 *)(img + BL_GAIN_B2) = 0;
++    } else if (c == CASE_402) {
+         *(u32 *)(img + BL_GAIN_A) = GAIN_ONE;
+         *(u32 *)(img + BL_GAIN_A2) = 1024;
+         *(u32 *)(img + BL_GAIN_B) = gl;
+@@ -1848,7 +1874,8 @@ u32 drv_optics_step(u8 *h)
+ {
+     volatile op_t *o = op();
+     volatile op_rec_t *r;
+-    u32 k, n, t, rc, seq, st, i, sub = DRV_OPTICS_A, job = 0, stk = 0, stksz = 0, set = 0, str = 0, task = 0, norow = 1;
++    u32 k, n, t, rc, seq, st, i, sub = DRV_OPTICS_A, job = 0, stk = 0, stksz = 0, set = 0, str = 0, task = 0, norow = 1, shape = 0;
++    s32 clarity = 0;
+ #ifdef OMK_DEBUG
+     u32 psw, sp, mode = 0;
+ #endif
+@@ -1861,6 +1888,8 @@ u32 drv_optics_step(u8 *h)
+         job = o->row[i].job;
+         set = o->row[i].set;
+         str = o->row[i].str;
++        shape = o->row[i].shape;
++        clarity = o->row[i].clarity;
+     }
+ #ifdef OMK_DEBUG
+     psw = op_psw();
+@@ -1905,6 +1934,8 @@ u32 drv_optics_step(u8 *h)
+         r->job = job;
+         r->set = set <= o->nsets ? set : 0;
+         r->str = str;
++        r->shape = shape;
++        r->clarity = clarity;
+         if (sub >= DRV_OPTICS_A) {
+             r->task = task;
+ #ifdef OMK_DEBUG
+@@ -1959,6 +1990,7 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
+ {
+     volatile op_t *o = op();
+     u32 i, sub, n, str = 0, set;
++    s32 clarity = 0;
+     const volatile drv_optics_layer_cfg *cf;
+ 
+     if (!o || !h)
+@@ -1975,7 +2007,8 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
+             str |= OP_TEST;
+         str |= o->str & (OP_MONO | 0xffu << OP_WHITE_SHIFT);   /* black and white and the white: the tables in force,
+                                                                   whoever gave the strengths */
+-        if (!(str & 0xffff))
++        clarity = o->cfg.route == DRV_OPTICS_PAIR && !(str & 0xffff) ? o->clarity : 0;   /* alone, on PAIR only */
++        if (!(str & 0xffff) && !clarity)
+             sub = DRV_OPTICS_N;             /* Bloom and Halation 0: no step at all (the job as without the layer) */
+         else if (cf->jobs == DRV_OPTICS_JOBS_FIRST && op_second(h)) {
+             sub = DRV_OPTICS_N;             /* the ORF's preview: no step (the job as without the layer) */
+@@ -2000,6 +2033,8 @@ u32 drv_optics_list(u8 *h, u32 room, u32 *out)
+     o->row[i].rec = 0;
+     o->row[i].set = set;
+     o->row[i].str = str;
++    o->row[i].shape = o->shape;
++    o->row[i].clarity = clarity;
+     o->row[i].h = (u32)h;
+     CR_PUT(CR_LISTED, o->wl);
+     op_crumb(o->wl, sub, P_LISTED);
+@@ -2369,6 +2404,40 @@ void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white)
+                  (white > 255 ? 255 : white) << OP_WHITE_SHIFT;
+ }
+ 
++/* A job's shape (drv_optics_shape): per effect a radius step (bits 0..7) and a threshold step (8..15), signed -2..2,
++ * Bloom in the low half, Halation in the high. The threshold moves 16 codes of Y a step (higher: fewer sources), the
++ * radius scales both sigmas by (4 + step) / 4 (half at -2, one and a half at +2) */
++static s32 op_step(u32 b)
++{
++    s32 v = (s32)(signed char)(b & 0xff);
++    return v < -2 ? -2 : v > 2 ? 2 : v;
++}
++static u32 op_shaped_t(u32 t, u32 shape)
++{
++    s32 v = (s32)(t > 255 ? 255 : t) + 16 * op_step(shape >> 8);
++    return (u32)(v < 0 ? 0 : v > 254 ? 254 : v);
++}
++static u32 op_shaped_s(u32 sigma, u32 shape)
++{
++    return sigma * (u32)(4 + op_step(shape)) / 4;
++}
++
++void drv_optics_clarity(s32 clarity)
++{
++    volatile op_t *o = op();
++
++    if (o)
++        o->clarity = clarity < -5 ? -5 : clarity > 5 ? 5 : clarity;
++}
++
++void drv_optics_shape(u32 shape)
++{
++    volatile op_t *o = op();
++
++    if (o)
++        o->shape = shape;
++}
++
+ /* The settings of a job's set (the worker; the arena block, uncached) */
+ static const volatile drv_optics_layer_cfg *op_cfg(volatile op_t *o, u32 set)
+ {
+diff --git a/src/platform/om5m2/fw1100/optlayer.h b/src/platform/om5m2/fw1100/optlayer.h
+index 799acd8..4d72b78 100644
+--- a/src/platform/om5m2/fw1100/optlayer.h
++++ b/src/platform/om5m2/fw1100/optlayer.h
+@@ -1922,6 +1922,17 @@ static OL_KERNEL u32 ol_words(const ol_t *o, const ol_par_t *p, u32 i, volatile
+     return nc;
+ }
+ 
++/* Clarity's layer (opticsdrv.c, a job with clarity and no Bloom or Halation): n words from pixel i, each the layer's own
++ * Y (the blur: the ISP's reduction) or, inverted, 255 - Y; the chroma neutral (the blend takes the layer's Y only) */
++static OL_KERNEL void ol_words_clarity(const ol_t *o, const ol_par_t *p, u32 i, volatile u32 *row, u32 n, u32 inverted)
++{
++    const u8 *y = o->y + i;
++    u32 k, nw = ol_neutral(p), sh = 8 * p->py;
++
++    for (k = 0; k < n; k++)
++        row[k] = nw | (inverted ? 255u - y[k] : (u32)y[k]) << sh;
++}
++
+ /* The test pattern (substage L3): eight bands across the layer; in band k < 4 byte k is 0x60 over the neutral word,
+  * bands 4..7 neutral. With the additive blend: the Y byte's band brighter, a chroma byte's band tinted (Cb or Cr 32
+  * below neutral), the fourth byte's band unchanged - whatever the positions given were */
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 87bea63..0592c8a 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -1419,16 +1419,36 @@ _drv_tramp_grain_h2:
+ # H3, the cleanup gate 0x6038a5bf at 0x6038a5d0 (P+8 is 0 or 2): a0 = h. drv_grain_tex_clean(h), then the displaced
+ # mov (11308,a0),d0; cmp 12,d0 - its flags are what the bne at the return address tests
+ _drv_tramp_grain_h3:
++	add	-4,sp
+ 	movm	[d2,d3,a2,a3,other],(sp)
+ 	add	-12,sp
+ 	mov	a0,d0
+-	call	_drv_grain_tex_clean,[],0
++	call	_drv_grain_tex_clean,[],0	# the key to compare: the job's, 12 for a shaded one
+ 	add	12,sp
++	mov	d0,(48,sp)			# the slot above the 48 bytes movm saved
+ 	movm	(sp),[d2,d3,a2,a3,other]
+-	mov	(11308,a0),d0
++	mov	(sp),d0
++	add	4,sp
+ 	cmp	12,d0
+ 	jmp	grain_h3_back
+ 
++# G, the setup gate 0x6038a584 at 0x6038a5ad (P+8 is 0 or 2; a0 = h): drv_grain_setup(h) gives the key to compare (12
++# for a shaded profile still), then the displaced clr d0; the gate goes on at its cmp 12,d1
++	.global	_drv_tramp_grain_setup
++_drv_tramp_grain_setup:
++	add	-4,sp
++	movm	[d2,d3,a2,a3,other],(sp)
++	add	-12,sp
++	mov	a0,d0
++	call	_drv_grain_setup,[],0
++	add	12,sp
++	mov	d0,(48,sp)
++	movm	(sp),[d2,d3,a2,a3,other]
++	mov	(sp),d1
++	add	4,sp
++	clr	d0
++	jmp	grain_setup_back
++
+ # W, the planner selector 0x6038a4f0 at 0x6038a531 (P+8 is 0 or 2; a2 = h, a3 = P): drv_grain_wl(h) 0 - the stock
+ # key test (the displaced mov (11308,a2),d0; cmp 12,d0, whose flags the bne at the return address tests); 1 - ours: the
+ # key h+11308 is the grain film's now, the ART planner 0x6038c072 is called as 0x6038a53a calls it, then
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index aba00d2..5762523 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 37
++#define OMK_API_VERSION 38
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -57,6 +57,29 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
+ #define OMK_PROF_STOCK(m) (0x100u | ((m) & 0xffu))
+ #define OMK_PROF_IS_STOCK(p) (((p) & ~0xffu) == 0x100u)
+ #define OMK_PROF_STOCK_MODE(p) ((p) & 0xffu)
++/* API 38. Halation, glow and grain on the stills of a Color Profile or of Color Creator (prof_effects) */
++#define OMK_GRAIN_CHROMA_MAX 1024
++typedef struct omk_prof_fx {
++    u8 optics[2];                           /* by row, OMK_OPTICS_BLOOM (glow), OMK_OPTICS_HALATION: 0 (off)..5, as the
++                                               look's rows (their radius and threshold: OMKIT.INI [optics]'s, moved by
++                                               shape below) */
++    u8 grain;                               /* the grain's strength 0..3: Off, Low, Med, High (the tile's gains) */
++    signed char clarity;                    /* -5..5: local contrast against the layer's blur (the ISP's reduction of the
++                                               picture, about sigma 70 px on a 5184 still): + crisper, - softer; on a job
++                                               without glow and halation only, and only on the PAIR route */
++    s16 tile;                               /* the grain tile, its number in grain_list; -1 (or a tile gone) - the
++                                               first (glow or halation without grain: it carries the route, not
++                                               blended) */
++    u16 chroma;                             /* colour noise in the grain, 0..OMK_GRAIN_CHROMA_MAX (0 - luma grain only;
++                                               about 100: 4 levels of chroma deviation, OMKit's camera measure) */
++    signed char shape[4];                   /* -2..2 steps over OMKIT.INI [optics]: Bloom's radius, its threshold,
++                                               Halation's radius, its threshold (a radius step scales the sigmas by a
++                                               quarter, a threshold step moves it 16 codes of Y); 0 - [optics]'s */
++    signed char shading;                    /* -5..5: the firmware's own shading (the monochrome profile's), dark corners
++                                               - to light +; a still whose list ends in the plain pass (Bloom or Halation
++                                               on it: the layer's own pass) keeps none */
++    u8 reserved[3];                         /* 0 */
++} omk_prof_fx;
+ /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
+ typedef void (*omk_prof_fn)(u32 prof, void *ctx);
+ 
+@@ -437,6 +460,17 @@ typedef struct {
+      * isp_camera_gamma (API 23). 0; -1 bad arguments; -2 no such job seen yet (the emulator never has one); -3, -4, -5 as
+      * isp_override */
+     int (*isp_camera_tone)(omk_mod *m, u32 kind, u16 *tone, u32 *id);
++    /* API 38. Halation, glow and grain on the stills of a Color Profile (OMK_PROF_COLOR(n)) or of the stock Color
++     * Creator (OMK_PROF_CC), as the film look's stills get them: the profile's job key (11) takes the look's route (the
++     * monochrome profile's list with the mask development, the optics layer's steps after it) while pm_mode is that
++     * profile, the film look is not active and fx has an effect. fx 0 or all zero: none for prof. The first module that
++     * gives effects owns them (until it fails module_init); copied, kept per profile, not over a power-off. Needs the
++     * grain service (grain_list, API 17, from some module's module_init: it may be this module's) and, for glow and
++     * halation, the optics layer ([optics] layer). A still gets nothing - the profile's own picture - whenever the route
++     * cannot run: no tile loaded, the allocator not yet in its large layout, the mask table not in place, [grain] mask
++     * off. Stills only; never live view or video. Any task. 0; -1 bad arguments or not the owner; -2 no grain service
++     * (kept all the same) */
++    int (*prof_effects)(omk_mod *m, u32 prof, const omk_prof_fx *fx);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 2679cc1..c1bca62 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1009,6 +1009,17 @@ int look_optics_now(u8 *out)
+     return host_look_str_on;
+ }
+ 
++u32 host_opt_shape;
++s32 host_opt_clarity;
++void drv_optics_clarity(s32 clarity)
++{
++    host_opt_clarity = clarity;
++}
++void drv_optics_shape(u32 shape)
++{
++    host_opt_shape = shape;
++}
++
+ void drv_optics_strength(u32 bloom, u32 halation, u32 mono, u32 white)
+ {
+     host_opt_str = bloom | halation << 8 | mono << 16 | white << 24;
+@@ -1338,6 +1349,19 @@ int drv_pm_is_cc(void)
+     return host_pm_cc;
+ }
+ 
++/* API 38: the film look is active (prof_fx_now); the grain service's tiles (grain.c is not in the host build) */
++int host_look_active;
++u32 host_grain_tiles;
++int drv_look_active(void)
++{
++    return host_look_active;
++}
++
++u32 grain_tiles(void)
++{
++    return host_grain_tiles;
++}
++
+ /* API 36: a stock list as OM-5 Mark II 1.1 begins it; host_pm_refused is a mode the firmware's rules refuse now */
+ static const u8 host_stock[] = {7, 0, 1, 2, 5, 3, 6, 20, 28, 21, 29, 30, 9};
+ u32 host_pm_refused = 0xffffffffu;
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 6e4243c..24bf2b1 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -384,6 +384,69 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         host_prof_base = 1;
+         CHECK(api->prof_set(m, OMK_PROF_MONO(2)) == 0 && api->prof_get() == OMK_PROF_MONO(2));
+     }
++    {   /* API 38: effects of colour profiles and Color Creator - ranges, the owner, the picture mode in force */
++        extern int host_look_active, host_pm_cc;
++        extern u32 host_grain_tiles;
++        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, {0, 0, 0}}, now;
++        omk_mod other;
++
++        CHECK(api->version >= 38 && api->prof_effects != 0);
++        CHECK(api->prof_effects(m, OMK_PROF_NONE, &fx) == -1 && api->prof_effects(m, OMK_PROF_MONO(1), &fx) == -1);
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(4), &fx) == -1 && api->prof_effects(m, OMK_PROF_STOCK(1), &fx) == -1);
++        fx.optics[OMK_OPTICS_BLOOM] = OMK_OPTICS_MAX + 1;
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.optics[OMK_OPTICS_BLOOM] = 0;
++        fx.grain = OMK_GRAIN_LEVELS;
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.grain = 0;
++        fx.chroma = OMK_GRAIN_CHROMA_MAX + 1;
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.chroma = 0;
++        fx.tile = -2;
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.tile = -1;
++        fx.shape[3] = 3;                    /* a shape step past 2 */
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.shape[3] = 0;
++        fx.shading = -6;                    /* shading past -5 */
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.shading = 0;
++        fx.clarity = 6;                     /* past 5 */
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++        fx.clarity = 0;
++        CHECK(!prof_fx_now(&now));          /* nothing given yet */
++        host_grain_tiles = 0;
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -2);  /* kept, but no grain service */
++        host_grain_tiles = 2;
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0);
++        memset(&other, 0, sizeof(other));
++        other.state = MOD_RUNNING;
++        CHECK(api->prof_effects(&other, OMK_PROF_COLOR(2), &fx) == -1);   /* not the owner */
++        host_prof = OMK_PROF_COLOR(2);
++        CHECK(prof_fx_now(&now) == 1 && now.optics[OMK_OPTICS_HALATION] == 3 && !now.grain && now.tile == -1);
++        host_look_active = 1;
++        CHECK(!prof_fx_now(&now) && !now.optics[OMK_OPTICS_HALATION]);    /* the look's stills are the look's */
++        host_look_active = 0;
++        host_prof = OMK_PROF_COLOR(1);
++        CHECK(!prof_fx_now(&now));          /* another profile: none */
++        host_prof = OMK_PROF_NONE;
++        host_pm_cc = 1;
++        CHECK(!prof_fx_now(&now));
++        fx.optics[OMK_OPTICS_HALATION] = 0;
++        fx.grain = 2;
++        fx.tile = 1;
++        fx.chroma = 100;
++        CHECK(api->prof_effects(m, OMK_PROF_CC, &fx) == 0);
++        CHECK(prof_fx_now(&now) == 1 && now.grain == 2 && now.tile == 1 && now.chroma == 100);
++        CHECK(api->prof_effects(m, OMK_PROF_CC, 0) == 0 && !prof_fx_now(&now));      /* cleared */
++        host_pm_cc = 0;
++        host_prof = OMK_PROF_COLOR(2);
++        CHECK(prof_fx_now(&now) == 1);      /* profile 2's kept */
++        memset(&fx, 0, sizeof(fx));
++        CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0 && !prof_fx_now(&now));   /* all zero: cleared */
++        host_prof = OMK_PROF_MONO(2);
++        host_grain_tiles = 0;
++    }
+     {
+         /* pictures of profiles (API 8): sizes, the owner only, mode icons of full width, labels up to it */
+         extern u32 host_icons;
+diff --git a/tests/host/test_optlayer.c b/tests/host/test_optlayer.c
+index 223aac6..358ccb6 100644
+--- a/tests/host/test_optlayer.c
++++ b/tests/host/test_optlayer.c
+@@ -1465,6 +1465,27 @@ static void bloom_colour(void)
+                "%u pixels looked it up; %u chroma cases\n", f0, f1, dmax, over1, 2 * n, nc, cases);
+ }
+ 
++/* Clarity's layer: the layer's own Y, or 255 - Y, in the Y byte; the chroma neutral */
++static void words_clarity(void)
++{
++    static u8 y[4] = {0, 40, 200, 255};
++    static u32 row[4];
++    ol_t o;
++    ol_par_t p;
++
++    memset(&o, 0, sizeof(o));
++    memset(&p, 0, sizeof(p));
++    p.py = 2;
++    p.pcb = 0;
++    p.pcr = 1;
++    o.y = y;
++    ol_words_clarity(&o, &p, 0, row, 4, 1);
++    check(row[0] == (0x8080u | 255u << 16) && row[1] == (0x8080u | 215u << 16) && row[3] == 0x8080u,
++          "clarity: the inverted layer");
++    ol_words_clarity(&o, &p, 0, row, 4, 0);
++    check(row[2] == (0x8080u | 200u << 16), "clarity: the layer's own Y");
++}
++
+ int main(int argc, char **argv)
+ {
+     (void)argv;
+@@ -1476,6 +1497,7 @@ int main(int argc, char **argv)
+     plans();
+     sizes();
+     words();
++    words_clarity();
+     lanes();
+     gauss_equal();
+     gauss_pace();
+-- 
+2.43.0
+

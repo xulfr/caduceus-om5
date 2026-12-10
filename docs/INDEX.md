@@ -4,13 +4,13 @@
 
 - [Current handover](../HANDOVER.md)
 - [Shared agent rules](../AGENTS.md)
-- [Project roadmap](../ROADMAP.md)
-- [OMKit conversion roadmap: decisions, rules, phases (2026-12-05)](OMKIT-CONVERSION-ROADMAP.md)
+- [Project roadmap: the one roadmap (Caduceus Studio on OMKit)](../ROADMAP.md)
+- [OMKit conversion roadmap (superseded by the project roadmap; its omkit/ rules still apply)](OMKIT-CONVERSION-ROADMAP.md)
 - [Note for Codex: the colour-profile shelf and the move to OMKit](CODEX-SHELF-ON-OMKIT.md)
 - [Caduceus on OMKit: the pinned OMKit build, patch queue, modules and checks (phase 1)](../omkit/README.md)
 - [Changelog](../CHANGELOG.md)
 - [v0.2.0 plan: space, features, tooling](V0.2.0-PLAN.md)
-- [Roadmap: OM-3 Caduceus parity (drafted 2026-11-28)](OM3-PARITY-ROADMAP.md)
+- [Roadmap: OM-3 Caduceus parity (superseded)](OM3-PARITY-ROADMAP.md)
 - [GPU probe g1: the colour wheel on the camera's graphics engine (2026-11-29, emulator only)](../research/OM5II-GPU-PROBE-G1-2026-11-29.md)
 - [GPU parity drawings dev6..dev9 (RGB, Mix, Split toning, WB) and colour-cell strips; the OSD palette (2026-11-29, emulator only)](../research/OM5II-GPU-PARITY-DEV6-9-2026-11-29.md)
 - [dev12: OM's WB grid pictures, the WB return, "*" on every column paint, the carousel's whole-profile reset, flash room (2026-12-02, emulator only)](../research/OM5II-DEV12-PROFILE-UI-2026-12-02.md)
@@ -24,7 +24,15 @@
 - [Phase 6 design: the shelf's services on OMKit](../research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md)
 - [First OMKit camera test](../research/OM5II-OMKIT-CAMERA-1-2026-12-05.md)
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
+- [ND32 / ND64 marks on the shooting screen: how the Live ND mark is drawn, core patch 0021 (2026-12-06; emulator only)](../research/OM5II-ND-MARKS-2026-12-06.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
+
+## Release preparation
+
+- [Install Caduceus on OMKit: OMKit's loader once, then the card (for the first OMKit-based alpha)](INSTALL-OMKIT.md)
+- [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)
+- [Release notes draft for the first OMKit-based alpha (not published)](RELEASE-NOTES-DRAFT.md)
+- [Retired tooling of the card-only loader line](../tools/archive/card-only-loader/README.md)
 
 ## Cross-body research
 
@@ -58,6 +66,14 @@
 - [RGB curves: where 15 values per profile can live (settings stores, lists; 2026-11-28)](../research/OM5II-RGB-CURVES-STORAGE-2026-11-28.md)
 - [Sharpness −5..+2 and Color Mix: static traces (2026-11-28)](../research/OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)
 - [Borrowing Color Creator's GPU drawing as OMKit does: hooks, CPU 1, surface, testing, probe plan (2026-11-28)](../research/OM5II-OMKIT-GPU-EDITORS-2026-11-28.md)
+- [Color Creator as Caduceus's mode: the Colour Profiles are Color Creator run with Natural stored; what the move needs (2026-12-06)](../research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md)
+- [A freeform tone curve on OMKit: the ISPB tone part is writable per profile today; composing over the camera's tone needs a small core API (2026-12-06, static)](../research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md)
+- [Halation and glow on Color Profiles: the gates that keep OMKit's optics layer on the film look, a key-11 subject (2026-12-06, static)](../research/OM5II-CP-OPTICS-2026-12-06.md)
+- [Colour grain on Color Profiles with the mask development: tile luma grain plus chroma noise on key 11 (2026-12-06, static)](../research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md)
+- [Bug-hunt prep: log loss (patch 0026), the `-2` refusal (by design), early SCP restart, photo crash after a mode change (`settle_ms` test) (2026-12-07, static)](../research/OM5II-BUG-HUNT-PREP-2026-12-07.md)
+- [C1–C4 custom-mode recall: the firmware recall path (setting 41 = active slot) and content-addressed effects (2026-12-07, static)](../research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md)
+- [Studio home: what is being chosen, recipes vs built-ins vs camera modes (2026-12-07, design spike)](../research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md)
+- [Clarity and Shading on Color Profiles: Soft Focus weights are constants (no getter); where key 11 drops shading (2026-12-06, static)](../research/OM5II-CLARITY-SHADING-2026-12-06.md)
 - [Arming in the background after start-up: no half-press needed (v0.2.0-dev)](../research/OM5II-BACKGROUND-ARM-2026-11-27.md)
 - [Code from the card: OM5MOD/CADUCEUS.BIN, the page graphics (v0.2.0-dev)](../research/OM5II-CARD-BLOCK-2026-11-27.md)
 - [Bird detection AF on the OM-5 Mark II: feasibility (research, no build)](../research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md)

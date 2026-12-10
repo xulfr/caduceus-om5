@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caduceus Studio: library and recipe workspace (OM-5 Mark II, 720 x 480), iteration 2</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0a08;color:#e9e2cf;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{display:flex;gap:22px;flex-wrap:wrap;padding:18px;max-width:1260px;margin:auto}
+.cam{flex:none}
+.bezel{background:#1b1a17;border-radius:14px;padding:14px;box-shadow:0 0 0 1px #2d2a24}
+canvas{display:block;width:720px;height:480px;background:#000;outline:none}
+.evf canvas{width:480px;height:320px}
+#where{margin-top:8px;color:#a89f8c;font-size:13px;min-height:2.6em}
+#where b{color:#e2b866;font-weight:600}
+aside{flex:1;min-width:300px;max-width:470px}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#a89f8c;margin:18px 0 6px}
+p{margin:4px 0}
+.small{font-size:12px;color:#a89f8c}
+button{font:inherit;font-size:12.5px;border:1px solid #4a443a;border-radius:4px;background:#191712;color:#e9e2cf;padding:4px 8px;margin:0 4px 4px 0;cursor:pointer}
+button:hover{border-color:#e2b866}
+kbd{display:inline-block;min-width:1.6em;text-align:center;border:1px solid #4a443a;border-bottom-width:2px;border-radius:3px;padding:0 4px;font:12px ui-monospace,monospace;color:#f3eddb;background:#1d1a15}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td{padding:2px 6px 2px 0;vertical-align:top}
+.flows button{display:block;width:100%;text-align:left;margin:0 0 3px}
+#log{font:11.5px ui-monospace,monospace;color:#8f8775;height:5.5em;overflow:auto;white-space:pre-wrap;border-top:1px solid #2d2a24;margin-top:6px;padding-top:4px}
+label{font-size:12.5px;color:#a89f8c}
+</style>
+</head>
+<body>
+<main>
+<div class="cam" id="cam">
+  <div class="bezel"><canvas id="screen" width="720" height="480" tabindex="0" aria-label="Camera screen"></canvas></div>
+  <div id="where"></div>
+  <label><input type="checkbox" id="evf"> Show at the size of the camera's 3-inch LCD (about 480 x 320 CSS px)</label>
+  <div id="log" aria-live="polite"></div>
+</div>
+<aside>
+  <h1>Caduceus Studio, iteration 2</h1>
+  <p class="small">Two screens: the <b>library</b> (home) and the <b>recipe workspace</b> (a persistent tool list with the chosen
+  tool beside it). Drawn only with what CADCOLOR's display list can draw: boxes, paths and one ASCII sans font.
+  Spec: <code>STUDIO-UX-SPEC.md</code>. Click the screen, then use the keys.</p>
+  <h2>Keys</h2>
+  <table>
+    <tr><td><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd></td><td>D-pad</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>OK</td></tr>
+    <tr><td><kbd>Esc</kbd> or <kbd>Backspace</kbd></td><td>MENU</td></tr>
+    <tr><td><kbd>I</kbd></td><td>INFO</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>front dial</td></tr>
+    <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td>rear dial (in the library: next or previous section)</td></tr>
+    <tr><td><kbd>H</kbd></td><td>shutter half-press (always back to shooting)</td></tr>
+    <tr><td><kbd>P</kbd></td><td>from shooting: SCP &rarr; Picture Mode</td></tr>
+  </table>
+  <h2>Start the camera in</h2>
+  <div id="scenarios"></div>
+  <h2>Walk a journey (plays the keys)</h2>
+  <div class="flows" id="flows"></div>
+</aside>
+</main>
+<script>
+"use strict";
+/* ===================================================================================================
+ * Display-list primitives: filled (rounded) boxes, paths, discs and ASCII type, one record per glyph.
+ * ==================================================================================================*/
+const T = { bg:'#12100C', surface:'#1C1913', raised:'#2A251C', line:'#3B352A', cream:'#F3EDDB', muted:'#A99F8B',
+  dim:'#6F6757', gold:'#E2B866', ink:'#14110D', alert:'#E8876A' };
+const FONT = '"DejaVu Sans","Segoe UI",system-ui,sans-serif';
+const cv = document.getElementById('screen'), dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+cv.width = 720 * dpr; cv.height = 480 * dpr;
+const g = cv.getContext('2d');
+let records = 0;
+function box(x, y, w, h, r, c) { records++; g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r || 0); g.fill(); }
+function path(pts, c, w, close, fill) { records++; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath();
+  if (fill) { g.fillStyle = c; g.fill(); } else { g.strokeStyle = c; g.lineWidth = w || 2; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); } }
+function disc(x, y, r, c) { records++; g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function ring(x, y, r, c, w) { records++; g.strokeStyle = c; g.lineWidth = w || 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
+function type(x, base, cap, c, s, align, maxw, weight) {
+  s = String(s); g.font = `${weight || 500} ${Math.round(cap / 0.73)}px ${FONT}`;
+  for (const ch of s) if (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) > 126) throw new Error('not in the camera font: ' + JSON.stringify(ch));
+  records += s.replace(/ /g, '').length;
+  let w = g.measureText(s).width, sx = 1; if (maxw && w > maxw) { sx = maxw / w; w = maxw; }
+  const ox = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  g.save(); g.translate(ox, base); g.scale(sx, 1); g.fillStyle = c; g.fillText(s, 0, 0); g.restore(); return w;
+}
+function measure(cap, s, weight) { g.font = `${weight || 500} ${Math.round(cap / 0.73)}px ${FONT}`; return g.measureText(s).width; }
+function chevron(x, y, c, dir, s) { s = s || 5; const d = dir === 'left' ? -1 : 1; path([[x - d * s / 2, y - s], [x + d * s / 2, y], [x - d * s / 2, y + s]], c, 2.2); }
+function tri(x, y, s, c, dir) { const p = { up: [[x, y - s], [x + s, y + s * .7], [x - s, y + s * .7]], down: [[x, y + s], [x + s, y - s * .7], [x - s, y - s * .7]],
+  left: [[x - s, y], [x + s * .7, y - s], [x + s * .7, y + s]], right: [[x + s, y], [x - s * .7, y - s], [x - s * .7, y + s]] }[dir]; path(p, c, 0, true, true); }
+function star(x, y, r, c) { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; p.push([x + rr * Math.cos(a), y + rr * Math.sin(a)]); } path(p, c, 0, true, true); }
+
+/* ===================================================================================================
+ * Recipes (values as CADCOLOR's look_t + EV_* and mono_look; illustrative)
+ * ==================================================================================================*/
+const SECTORS = ['Yellow', 'Orange', 'Red-orange', 'Red', 'Magenta', 'Purple', 'Blue', 'Blue-cyan', 'Cyan', 'Teal', 'Green', 'Yellow-green'];
+const SECTOR_HUE = [56, 36, 18, 2, 320, 282, 228, 205, 188, 166, 122, 84];
+const RANGE = { hue: [-7, 7], sat: [-5, 5], light: [-7, 7], mixH: [-7, 7], mixS: [-7, 7], tintC: [0, 11], tintS: [0, 10], bal: [-5, 5],
+  black: [-7, 7], white: [-7, 7], sh: [-7, 7], mid: [-7, 7], hi: [-7, 7], contrast: [-2, 2], sharp: [-5, 2], wbab: [-7, 7], wbgm: [-7, 7] };
+const MRANGE = { filter: [0, 8], level: [0, 3], toning: [0, 4], grain: [0, 3], contrast: [-2, 2], sharp: [-2, 2], shading: [-5, 5], hi: [-7, 7], mid: [-7, 7], sh: [-7, 7] };
+const FILTERS = ['None', 'Yellow', 'Orange', 'Red', 'Green', 'Yellow-green', 'Magenta', 'Blue', 'Cyan'], FILTER_ORDER = [0, 1, 2, 3, 6, 7, 8, 4, 5];
+const TONINGS = ['None', 'Sepia', 'Blue', 'Purple', 'Green'], GRAINS = ['Off', 'Low', 'Standard', 'High'];
+const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
+const roundAway = x => x < 0 ? -Math.round(-x) : Math.round(x);
+const signed = v => v > 0 ? '+' + v : String(v);
+const clone = r => JSON.parse(JSON.stringify(r));
+function neutral() { return { hue: Array(12).fill(0), sat: Array(12).fill(0), light: Array(12).fill(0), mixH: [0, 0, 0], mixS: [0, 0, 0], tintC: [1, 1, 8], tintS: [0, 0, 0],
+  bal: 0, black: 0, white: 0, sh: 0, mid: 0, hi: 0, contrast: 0, sharp: 0, wbab: 0, wbgm: 0 }; }
+function rec(o) { return Object.assign(neutral(), clone(o)); }
+function mneutral() { return { filter: 0, level: 2, toning: 0, grain: 0, contrast: 0, sharp: 0, shading: 0, hi: 0, mid: 0, sh: 0 }; }
+function mrec(o) { return Object.assign(mneutral(), o); }
+function mixValue(a, b, w, r) { return clamp(a + roundAway((b - a) * w / 100), r); }
+function mixRecipe(A, B, w) { const o = neutral();
+  for (const k in RANGE) { if (k === 'tintC' || k === 'tintS') continue; o[k] = Array.isArray(A[k]) ? A[k].map((v, i) => mixValue(v, B[k][i], w, RANGE[k])) : mixValue(A[k], B[k], w, RANGE[k]); }
+  for (let i = 0; i < 3; i++) { const ca = A.tintC[i], sa = A.tintS[i], cb = B.tintC[i], sb = B.tintS[i]; o.tintS[i] = mixValue(sa, sb, w, RANGE.tintS);
+    if (sa && sb) { let d = ((cb - ca) % 12 + 12) % 12; if (d > 6) d -= 12; o.tintC[i] = ((ca + roundAway(d * w / 100)) % 12 + 12) % 12; } else o.tintC[i] = sa ? ca : sb ? cb : ca; }
+  return o; }
+function zeroDelta(kind) { if (kind === 'mono') { const d = mneutral(); for (const k in d) d[k] = 0; return d; } const d = neutral(); d.tintC = [0, 0, 0]; return d; }
+function addDelta(b, d, kind) { const r = clone(b), R = kind === 'mono' ? MRANGE : RANGE;
+  for (const k in R) { if (k === 'tintC') { r[k] = r[k].map((v, i) => ((v + d[k][i]) % 12 + 12) % 12); continue; }
+    if (k === 'filter') { r[k] = FILTER_ORDER[((FILTER_ORDER.indexOf(r[k]) + d[k]) % 9 + 9) % 9]; continue; }
+    r[k] = Array.isArray(r[k]) ? r[k].map((v, i) => clamp(v + d[k][i], R[k])) : clamp(r[k] + d[k], R[k]); } return r; }
+function hsl(h, s, l) { return `hsl(${Math.round((h % 360 + 360) % 360)} ${Math.round(clamp(s, [0, 100]))}% ${Math.round(clamp(l, [0, 100]))}%)`; }
+function sectorColour(r, i, applied) { return applied ? hsl(SECTOR_HUE[i] + r.hue[i] * 4, 62 + r.sat[i] * 7, 52 + r.light[i] * 3) : hsl(SECTOR_HUE[i], 62, 52); }
+function curveY(r, x, mono) { const p = [[0, (mono ? 0 : r.black) * .02], [.25, .25 + r.sh * .022], [.5, .5 + r.mid * .022], [.75, .75 + r.hi * .022], [1, 1 + (mono ? 0 : r.white) * .02]];
+  const i = Math.min(3, Math.floor(x * 4)), t = (x - p[i][0]) / .25, y = p[i][1] + (p[i + 1][1] - p[i][1]) * (t * t * (3 - 2 * t)); return clamp(y - r.contrast * .045 * Math.sin(2 * Math.PI * x), [0, 1]); }
+function hues(r) { let n = 0; for (let i = 0; i < 12; i++) if (r.hue[i] || r.sat[i] || r.light[i]) n++; return n; }
+function curveWord(r) { const t = [r.black || 0, r.sh, r.mid, r.hi, r.white || 0, r.contrast]; if (t.every(v => !v)) return 'Straight';
+  if (r.contrast > 0 || (r.sh < 0 && r.hi > 0)) return 'S-curve'; if (r.contrast < 0 || (r.sh > 0 && r.hi < 0)) return 'Soft'; if (r.black > 0) return 'Faded'; return 'Custom'; }
+function summaryLines(e) { const r = e.v; if (e.type === 'mono') { const p = [FILTERS[r.filter] === 'None' ? 'No filter' : FILTERS[r.filter] + ' filter'];
+    if (r.toning) p.push(TONINGS[r.toning] + ' toning'); if (r.grain) p.push(GRAINS[r.grain] + ' grain'); if (r.shading) p.push('Vignette ' + signed(r.shading)); p.push('Curve: ' + curveWord(r)); return p.slice(0, 4); }
+  const p = []; const n = hues(r); if (n) p.push(n + ' hues adjusted'); const b = r.tintS.filter(v => v).length; if (b) p.push('Split tone, ' + b + (b > 1 ? ' bands' : ' band'));
+  if (r.wbab || r.wbgm) p.push('WB A' + signed(r.wbab) + ' G' + signed(r.wbgm)); p.push('Curve: ' + curveWord(r)); if (r.sharp) p.push('Sharpness ' + signed(r.sharp)); return p.slice(0, 4); }
+
+/* ===================================================================================================
+ * The card and the camera
+ * ==================================================================================================*/
+function baseLibrary(empty) {
+  if (empty) return [];
+  const c = (name, kind, jacket, o) => ({ name, kind, type: 'colour', jacket, v: rec(o) }), m = (name, kind, o) => ({ name, kind, type: 'mono', jacket: '#8E8F88', v: mrec(o) });
+  return [
+    c('Portra 400', 'built', '#C08033', { hue: [0, 1, 1, 0, 0, 0, -1, 0, 0, 0, -1, 0], sat: [-1, 0, 0, -1, -1, 0, -1, 0, -1, 0, -2, -1], light: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], sh: 1, hi: -1, contrast: -1, wbab: 1 }),
+    c('Harbour Night', 'built', '#2F5F7C', { hue: [0, 0, 0, 0, 0, 0, 1, 2, 1, 1, 0, 0], sat: [0, 1, 0, 0, 0, 0, 1, 1, 1, 0, -1, 0], tintC: [8, 1, 1], tintS: [4, 0, 3], sh: -1, hi: 1, contrast: 1, wbab: -2 }),
+    c('Ektar 100', 'built', '#B3352A', { sat: [1, 2, 2, 2, 1, 0, 1, 1, 1, 1, 1, 1], contrast: 1, hi: 1 }),
+    c('Velvia 50', 'built', '#4D7D33', { sat: [2, 2, 3, 3, 2, 2, 3, 2, 2, 2, 3, 2], contrast: 2, sh: -2, black: -1 }),
+    c('Cine 800T', 'built', '#7B4A86', { hue: [0, 0, -1, -1, 0, 0, 0, 0, 1, 1, 0, 0], wbab: -4, wbgm: 1, tintC: [7, 1, 1], tintS: [3, 0, 0], black: 2, contrast: -1 }),
+    c('Gold 200', 'built', '#D1A33A', { hue: [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0], light: [1, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1], wbab: 2, tintC: [1, 1, 0], tintS: [2, 0, 3] }),
+    c('Study 04', 'saved', '#9A5A3C', { hue: [0, 2, 1, 0, 0, 0, 0, 0, 0, 0, -1, 0], sat: [0, 1, 0, -1, 0, 0, 0, 0, 0, 0, -1, 0], light: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tintC: [8, 1, 1], tintS: [2, 0, 4], sh: 2, hi: -1, black: 1, contrast: 1, sharp: -1, wbab: 2, wbgm: -1 }),
+    c('Harbour Warm', 'saved', '#4B7D7A', { hue: [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0], tintC: [8, 1, 0], tintS: [3, 0, 4], wbab: 1, contrast: 1 }),
+    m('Neutral', 'built', {}), m('Red Filter', 'built', { filter: 3, contrast: 1 }), m('Yellow Sky', 'built', { filter: 1, level: 1 }),
+    m('Sepia Print', 'built', { toning: 1, contrast: -1, shading: -1, sh: 1 }), m('Hard Mono', 'built', { filter: 2, level: 3, grain: 1, contrast: 2, sharp: 1, shading: -2, hi: 2, sh: -2 }),
+    m('Mono 01', 'saved', { filter: 3, toning: 1, grain: 2, shading: -2, sh: -1 }),
+  ];
+}
+const SCENARIOS = {
+  cp2: { label: 'Colour Profile 2', mode: { kind: 'cp', n: 2 } },
+  natural: { label: 'Natural, first use', mode: { kind: 'natural' }, noDefaults: true },
+  mono1: { label: 'Monochrome 1', mode: { kind: 'mono', n: 1 } },
+  many: { label: 'CP 2, 60 recipes on the card', mode: { kind: 'cp', n: 2 }, many: true },
+  cardfull: { label: 'CP 2, the card is full', mode: { kind: 'cp', n: 2 }, cardFull: true },
+  readonly: { label: 'CP 2, card read only', mode: { kind: 'cp', n: 2 }, readonly: true },
+  empty: { label: 'CP 1, no looks on the card', mode: { kind: 'cp', n: 1 }, empty: true },
+  failing: { label: 'CP 2, the next apply fails', mode: { kind: 'cp', n: 2 }, failApply: true },
+};
+let S, playing = null;
+function reset(id) {
+  clearTimeout(toast.h); clearTimeout(playing);
+  const sc = SCENARIOS[id], lib = baseLibrary(sc.empty);
+  if (sc.many) for (let n = 5; n < 57; n++) { const mono = n % 4 === 0; lib.push(mono ? { name: 'Mono ' + String(n).padStart(2, '0'), kind: 'saved', type: 'mono', jacket: '#8E8F88', v: mrec({ filter: n % 9, grain: n % 4, contrast: n % 3 - 1 }) }
+    : { name: 'Study ' + String(n).padStart(2, '0'), kind: 'saved', type: 'colour', jacket: ['#6A5A8A', '#9A5A3C', '#4B7D7A', '#C08033'][n % 4], v: rec({ sat: Array(12).fill(n % 3 - 1), contrast: n % 2 - (n % 5 === 0), wbab: n % 5 - 2 }) }); }
+  const by = n => lib.find(e => e.name === n) || null;
+  if (by('Harbour Warm')) { const A = by('Harbour Night'), B = by('Gold 200'), hw = by('Harbour Warm');
+    hw.mix = { baseName: A.name, base: clone(A.v), bName: B.name, bv: clone(B.v), share: 40, delta: zeroDelta('colour') }; hw.v = mixRecipe(A.v, B.v, 40); }
+  S = { sc, lib, mode: clone(sc.mode), scene: 'shooting', screen: 'library', sheet: null, cursor: 0, toast: null, ws: null, readonly: !!sc.readonly, cardFull: !!sc.cardFull, failApply: !!sc.failApply,
+    favs: new Set([by('Portra 400'), by('Study 04'), by('Harbour Warm')].filter(Boolean)),
+    slots: { colour: [{ e: by('Portra 400') }, { e: by('Study 04') }, { e: null }], mono: [{ e: by('Red Filter') }, { e: null }, { e: by('Mono 01') }] },
+    home: sc.noDefaults ? { colour: null, mono: null } : { colour: 2, mono: 1 } };
+  if (sc.empty) S.slots = { colour: [{ e: null }, { e: null }, { e: null }], mono: [{ e: null }, { e: null }, { e: null }] };
+  render();
+}
+/* slots: which Colour / Monochrome Profile holds a recipe of this type when it is applied */
+function slotFor(type) { if (type === 'colour' && S.mode.kind === 'cp') return S.mode.n; if (type === 'mono' && S.mode.kind === 'mono') return S.mode.n; return S.home[type]; }
+function slot(type, n) { return S.slots[type][n - 1]; }
+function active() { if (S.mode.kind === 'cp') return slot('colour', S.mode.n).e; if (S.mode.kind === 'mono') return slot('mono', S.mode.n).e; return null; }
+function modeName(m) { m = m || S.mode; return m.kind === 'cp' ? 'Colour Profile ' + m.n : m.kind === 'mono' ? 'Monochrome ' + m.n : m.stock || 'Natural'; }
+
+/* ===================================================================================================
+ * Rendering
+ * ==================================================================================================*/
+function render() {
+  records = 0; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (S.scene === 'shooting') drawShooting(); else if (S.scene === 'stock') drawStock();
+  else { box(0, 0, 720, 480, 0, T.bg); ({ library: drawLibrary, workspace: drawWorkspace, slots: drawSlots, name: drawName })[S.screen](); if (S.sheet) drawSheet(); drawToast(); }
+  cv.dataset.screen = S.scene === 'studio' ? S.screen + (S.sheet ? ':' + S.sheet.kind : '') : S.scene; cv.dataset.records = records;
+  document.getElementById('where').innerHTML = `<b>${cv.dataset.screen}</b> &middot; ${records} display-list records of 512` +
+    `<br>Camera picture mode: ${modeName()}${active() ? ', holding ' + active().name : ''}`;
+}
+function hints(list) { if (list.length > 3) throw new Error('more than three hints'); let x = 28;
+  for (const [k, label, gold] of list) { x += keycap(x, 458, k) + 8; x += type(x, 457, 13, gold ? T.gold : T.muted, label) + 24; } }
+function keycap(x, base, k) {
+  if (k === 'RIGHT' || k === 'LEFT' || k === 'UD') { const w = k === 'UD' ? 36 : 22; box(x, base - 15, w, 20, 4, T.line);
+    if (k === 'UD') { tri(x + 11, base - 5, 4.5, T.cream, 'up'); tri(x + 25, base - 5, 4.5, T.cream, 'down'); } else tri(x + 11, base - 5, 5, T.cream, k.toLowerCase()); return w; }
+  const w = measure(10, k, 700) + 12; box(x, base - 15, w, 20, 4, T.line); type(x + w / 2, base - 1, 10, T.cream, k, 'center', 0, 700); return w; }
+function drawToast() { if (!S.toast) return; const t = S.toast, w = measure(13, t.text) + 24; box(692 - w, 440, w, 28, 6, T.raised); type(692 - w / 2, 459, 13, t.alert ? T.alert : T.gold, t.text, 'center'); }
+function toast(text, ms, then, alert) { S.toast = { text, alert, busy: !!then }; render(); clearTimeout(toast.h); toast.h = setTimeout(() => { S.toast = null; if (then) then(); render(); }, ms || 1200); }
+function log(s) { const el = document.getElementById('log'); el.textContent += s + '\n'; el.scrollTop = 1e9; }
+
+/* a film can, small: the identity mark beside a name */
+function can(x, y, h, e) {
+  const w = Math.round(h * .66), j = e ? e.jacket : T.dim;
+  box(x + w * .25, y, w * .5, h * .12, 1.5, '#77705F'); box(x, y + h * .1, w, h * .9, 3, '#D9D2BF');
+  box(x, y + h * .18, w, h * .2, 0, j); box(x, y + h * .74, w, h * .18, 0, j);
+}
+function swatches(x, y, w, h, r) { const sw = w / 12; for (let i = 0; i < 12; i++) { box(x + i * sw, y, sw - 2, h * .45, 0, sectorColour(r, i, false)); box(x + i * sw, y + h * .45, sw - 2, h * .55, 0, sectorColour(r, i, true)); } }
+function monoRamp(x, y, w, h, m) { const tint = { 0: [0, 0], 1: [32, 30], 2: [215, 22], 3: [280, 18], 4: [120, 16] }[m.toning]; const n = 12, sw = w / n;
+  for (let i = 0; i < n; i++) box(x + i * sw, y, sw - 2, h, 0, hsl(tint[0], tint[1], 6 + curveY(m, i / (n - 1), true) * 88)); }
+function curveBox(x, y, w, h, r, mono, colour) { box(x, y, w, h, 4, T.surface); path([[x + 3, y + h - 3], [x + w - 3, y + 3]], T.line, 1);
+  const p = []; for (let i = 0; i <= 20; i++) { const t = i / 20; p.push([x + 3 + t * (w - 6), y + h - 3 - curveY(r, t, mono) * (h - 6)]); } path(p, colour || T.cream, 2); }
+
+/* ---------------------------------------------------------------- the library (home) */
+function libraryRows() {
+  const rows = [], favs = S.lib.filter(e => S.favs.has(e)), col = S.lib.filter(e => !S.favs.has(e) && e.type === 'colour'), mono = S.lib.filter(e => !S.favs.has(e) && e.type === 'mono');
+  if (favs.length) { rows.push({ sec: 'FAVOURITES' }); favs.forEach(e => rows.push({ e })); }
+  if (col.length) { rows.push({ sec: 'COLOUR' }); col.forEach(e => rows.push({ e })); }
+  if (mono.length) { rows.push({ sec: 'MONOCHROME' }); mono.forEach(e => rows.push({ e })); }
+  rows.push({ sep: true }, { id: 'new', label: 'New recipe' }, { id: 'stock', label: 'Picture modes' });
+  return rows;
+}
+function step(rows, i, d) { const n = rows.length; for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!rows[i].sec && !rows[i].sep) return i; } return i; }
+/* the rear dial: the first row of the next (or this, then the previous) section */
+function sectionJump(rows, i, d) { const starts = []; rows.forEach((r, j) => { if ((r.sec || r.sep) && rows[j + 1]) starts.push(j + 1); });
+  if (d > 0) { const t = starts.find(j => j > i); return t != null ? t : starts[0]; }
+  const before = starts.filter(j => j < i); return before.length ? before[before.length - 1] : starts[starts.length - 1]; }
+function rowHeights(r) { return r.sec ? 26 : r.sep ? 10 : 38; }
+function drawLibrary() {
+  const rows = libraryRows(); if (!rows[S.cursor] || rows[S.cursor].sec || rows[S.cursor].sep) S.cursor = step(rows, -1, 1);
+  const a = active();
+  type(28, 32, 12, T.gold, 'CADUCEUS', 'left', 0, 700);
+  if (a) { const w = type(692, 32, 13, T.cream, a.name, 'right', 220, 600); disc(692 - w - 14, 27, 4, T.gold); }
+  else type(692, 32, 13, T.muted, modeName(), 'right');
+  box(28, 46, 664, 1, 0, T.line);
+  /* the list: left column */
+  const y0 = 54, y1 = 432, L = 28, R = 330; let tops = [], acc = 0; rows.forEach(r => { tops.push(acc); acc += rowHeights(r); });
+  let sc = S.libScroll || 0; const ci = S.cursor, view = y1 - y0;
+  if (tops[ci] - sc < 26) sc = Math.max(0, tops[ci] - 26); if (tops[ci] + 38 - sc > view) sc = tops[ci] + 38 - view; S.libScroll = sc;
+  g.save(); g.beginPath(); g.rect(0, y0, 720, view); g.clip();
+  rows.forEach((r, i) => { const y = y0 + tops[i] - sc; if (y < y0 - 1 || y + rowHeights(r) > y1 + 1) return; /* whole rows only */
+    if (r.sec) { type(L + 12, y + 19, 10, T.muted, r.sec, 'left', 0, 700); return; }
+    if (r.sep) { box(L + 12, y + 4, R - L - 12, 1, 0, T.line); return; }
+    const on = i === ci; if (on) { box(L, y + 2, R - L, 34, 5, T.raised); box(L, y + 2, 3, 34, 1.5, T.gold); }
+    if (r.e) { can(L + 14, y + 7, 24, r.e); type(L + 38, y + 26, 16, T.cream, r.e.name, 'left', 220, on ? 600 : 500); if (r.e === a) disc(R - 16, y + 20, 4, T.gold); }
+    else { if (r.id === 'new') { box(L + 18, y + 18, 12, 2, 1, T.muted); box(L + 23, y + 13, 2, 12, 1, T.muted); } else { box(L + 16, y + 11, 16, 16, 3, T.line); box(L + 19, y + 14, 10, 10, 2, T.surface); }
+      type(L + 38, y + 26, 15, on ? T.cream : T.muted, r.label, 'left', 220, on ? 600 : 500); if (r.id === 'stock') chevron(R - 16, y + 20, on ? T.cream : T.muted, 'right', 5); }
+  });
+  g.restore();
+  if (acc > view) { const bh = view * view / acc; box(R + 10, y0 + sc / acc * view, 3, bh, 1.5, T.line); }
+  /* the selected recipe: right column */
+  const r = rows[ci], X = 360;
+  if (r.e) {
+    const e = r.e; can(X, 62, 52, e);
+    type(X + 50, 86, 22, T.cream, e.name, 'left', 282, 600);
+    const kind = (e.kind === 'saved' ? 'Your recipe' : 'Built-in') + (e.type === 'mono' ? ', monochrome' : '');
+    const x2 = X + 50 + type(X + 50, 110, 13, T.muted, kind, 'left', 230); if (S.favs.has(e)) star(x2 + 12, 105, 6, T.muted);
+    if (e === a) type(692, 110, 13, T.gold, 'Active', 'right', 0, 600);
+    if (e.type === 'mono') monoRamp(X, 136, 332, 34, e.v); else swatches(X, 136, 332, 34, e.v);
+    curveBox(X, 186, 128, 104, e.v, e.type === 'mono');
+    summaryLines(e).forEach((s, i) => type(X + 146, 206 + i * 24, 13, T.cream, s, 'left', 186));
+    const n = slotFor(e.type);
+    type(X, 318, 12, T.muted, n ? 'Applies to ' + (e.type === 'mono' ? 'Monochrome ' : 'Colour Profile ') + n : 'Applies to a ' + (e.type === 'mono' ? 'Monochrome' : 'Colour') + ' Profile', 'left', 332);
+  } else if (r.id === 'new') { type(X, 90, 22, T.cream, 'New recipe', 'left', 330, 600); type(X, 116, 13, T.muted, 'Starts from neutral settings.', 'left', 330); }
+  else { type(X, 90, 22, T.cream, 'Picture modes', 'left', 330, 600); type(X, 116, 13, T.muted, "Natural, Vivid, ART and the camera's", 'left', 330); type(X, 136, 13, T.muted, 'own modes. Also MENU.', 'left', 330); }
+  if (!S.lib.length) type(X, 170, 13, T.muted, 'No recipes on the card yet.', 'left', 330);
+  if (!S.sheet) { if (r.e) hints([['OK', 'Apply', true], ['RIGHT', 'Edit'], ['INFO', 'More']]); else hints([['OK', r.id === 'new' ? 'Create' : 'Open']]); }
+}
+
+/* ---------------------------------------------------------------- the recipe workspace */
+const TOOLS = {
+  colour: [
+    { id: 'base', name: 'Base', sum: (d, v) => d.B ? 'Blend ' + d.share + '%' : short(d.baseE) },
+    { id: 'colour', name: 'Colour', sum: (d, v) => hues(v) ? hues(v) + ' hues' : 'Off' },
+    { id: 'split', name: 'Split tone', sum: (d, v) => { const n = v.tintS.filter(x => x).length; return n ? n + (n > 1 ? ' bands' : ' band') : 'Off'; } },
+    { id: 'wb', name: 'White balance', sum: (d, v) => v.wbab || v.wbgm ? 'A' + signed(v.wbab) + ' G' + signed(v.wbgm) : 'Off' },
+    { id: 'tone', name: 'Tone curve', sum: (d, v) => curveWord(v) },
+    { id: 'mix', name: 'Channel mix', sum: (d, v) => v.mixS.some(x => x) || v.mixH.some(x => x) ? 'On' : 'Off' },
+    { id: 'detail', name: 'Detail', sum: (d, v) => v.sharp ? 'Sharp ' + signed(v.sharp) : 'Standard' },
+  ],
+  mono: [
+    { id: 'base', name: 'Base', sum: (d) => short(d.baseE) },
+    { id: 'filter', name: 'Filter', sum: (d, v) => v.filter ? FILTERS[v.filter] : 'None' },
+    { id: 'toning', name: 'Toning', sum: (d, v) => TONINGS[v.toning] },
+    { id: 'tone', name: 'Tone curve', sum: (d, v) => curveWord(v) },
+    { id: 'detail', name: 'Detail', sum: (d, v) => [v.sharp ? 'Sharp ' + signed(v.sharp) : '', v.grain ? 'Grain' : ''].filter(x => x).join(', ') || 'Standard' },
+  ] };
+function short(e) { return e ? e.name : 'Neutral'; }
+/* each tool's controls: label, value text, front(steps), rear(steps), reset, off() reason */
+function controls(d, id) {
+  const C = [];
+  const num = (label, k, i) => ({ label, text: () => { const x = i == null ? value(d)[k] : value(d)[k][i]; return x ? signed(x) : '0'; }, front: s => set(d, k, i, s), reset: () => set(d, k, i, null) });
+  if (d.type === 'mono') switch (id) {
+    case 'base': C.push({ label: 'Start from', text: () => short(d.baseE), front: s => cycleBase(d, s) }); break;
+    case 'filter': C.push({ label: 'Filter', text: () => FILTERS[value(d).filter], front: s => set(d, 'filter', null, s), reset: () => set(d, 'filter', null, null) },
+      { label: 'Strength', text: () => value(d).filter ? signed(value(d).level) : '-', front: s => value(d).filter && set(d, 'level', null, s), reset: () => set(d, 'level', null, null), off: () => !value(d).filter && 'Choose a filter first.' }); break;
+    case 'toning': C.push({ label: 'Toning', text: () => TONINGS[value(d).toning], front: s => set(d, 'toning', null, s), reset: () => set(d, 'toning', null, null) }); break;
+    case 'tone': C.push(num('Shadows', 'sh'), num('Midtones', 'mid'), num('Highlights', 'hi'), num('Contrast', 'contrast')); break;
+    case 'detail': C.push(num('Sharpness', 'sharp'), { label: 'Grain', text: () => GRAINS[value(d).grain], front: s => set(d, 'grain', null, s), reset: () => set(d, 'grain', null, null) },
+      { label: 'Vignette', text: () => value(d).shading ? signed(value(d).shading) : 'Off', front: s => set(d, 'shading', null, s), reset: () => set(d, 'shading', null, null) },
+      { label: 'Halation', text: () => 'Film Look only', off: () => 'Halation needs the Film Look mode, for now.' },
+      { label: 'Glow', text: () => 'Film Look only', off: () => 'Glow needs the Film Look mode, for now.' }); break;
+  } else switch (id) {
+    case 'base': C.push({ label: 'Start from', text: () => short(d.baseE), front: s => cycleBase(d, s) },
+      { label: 'Blend with', text: () => d.B ? d.B.name : 'Off', front: s => cycleBlend(d, s), reset: () => { d.B = null; d.dirty = true; } },
+      { label: 'Amount', text: () => d.B ? d.share + '%' : '-', front: s => { if (d.B) { d.share = clamp(d.share + s, [0, 100]); d.dirty = true; } }, rear: s => { if (d.B) { d.share = clamp(d.share + 10 * s, [0, 100]); d.dirty = true; } }, reset: () => { if (d.B) d.share = 50; }, off: () => !d.B && 'Choose a look to blend with first.' }); break;
+    case 'colour': {
+      C.push({ label: 'Colour', text: () => SECTORS[d.sector], front: s => { d.sector = ((d.sector + s) % 12 + 12) % 12; } });
+      for (const [label, k] of [['Hue', 'hue'], ['Saturation', 'sat'], ['Lightness', 'light']])
+        C.push({ label, text: () => { const x = value(d)[k][d.sector]; return x ? signed(x) : '0'; }, front: s => set(d, k, d.sector, s), reset: () => set(d, k, d.sector, null) });
+      break; }
+    case 'split': ['Shadows', 'Midtones', 'Highlights'].forEach((l, i) => C.push({ label: l, pair: true, text: () => value(d).tintS[i] ? SECTORS[value(d).tintC[i]] : 'Off', text2: () => value(d).tintS[i] ? String(value(d).tintS[i]) : '-',
+      front: s => { set(d, 'tintC', i, s); if (!value(d).tintS[i]) set(d, 'tintS', i, 3); }, rear: s => set(d, 'tintS', i, s), reset: () => set(d, 'tintS', i, null), tint: i }));
+      C.push(num('Balance', 'bal')); break;
+    case 'wb': C.push(num('Amber - blue', 'wbab'), num('Green - magenta', 'wbgm')); break;
+    case 'tone': C.push(num('Black point', 'black'), num('Shadows', 'sh'), num('Midtones', 'mid'), num('Highlights', 'hi'), num('White point', 'white'), num('Contrast', 'contrast')); break;
+    case 'mix': ['Red', 'Green', 'Blue'].forEach((l, i) => C.push({ label: l, pair: true, text: () => value(d).mixH[i] ? signed(value(d).mixH[i]) : '0', text2: () => value(d).mixS[i] ? signed(value(d).mixS[i]) : '0',
+      front: s => set(d, 'mixH', i, s), rear: s => set(d, 'mixS', i, s), reset: () => { set(d, 'mixH', i, null); set(d, 'mixS', i, null); } })); break;
+    case 'detail': C.push(Object.assign(num('Sharpness', 'sharp'), { note: () => value(d).sharp < -2 ? 'Below -2 applies to stills only.' : null }),
+      { label: 'Halation', text: () => 'Film Look only', off: () => 'Halation needs the Film Look mode, for now.' },
+      { label: 'Glow', text: () => 'Film Look only', off: () => 'Glow needs the Film Look mode, for now.' },
+      { label: 'Grain', text: () => 'Mono only', off: () => 'Colour Profiles have no grain yet.' }); break;
+  }
+  return C;
+}
+function value(d) { if (d.type === 'mono') return addDelta(d.base, d.delta, 'mono'); return addDelta(d.B ? mixRecipe(d.base, d.B.v, d.share) : d.base, d.delta, 'colour'); }
+/* change the shown value by s steps (null: back to what the base and blend give) */
+function set(d, k, i, s) {
+  d.dirty = true;
+  if (d.type === 'mono') { if (k === 'filter') d.delta.filter = s == null ? 0 : d.delta.filter + s; else { const cur = value(d)[k], to = s == null ? d.base[k] : clamp(cur + s, MRANGE[k]); d.delta[k] += to - cur; } return; }
+  if (s == null) { if (i == null) d.delta[k] = 0; else d.delta[k][i] = 0; return; }
+  if (k === 'tintC') { d.delta[k][i] += s; return; }
+  const cur = i == null ? value(d)[k] : value(d)[k][i], to = clamp(cur + s, RANGE[k]); if (i == null) d.delta[k] += to - cur; else d.delta[k][i] += to - cur;
+}
+function cycleBase(d, s) { const list = [null].concat(d.capE ? [d.capE] : [], S.lib.filter(e => e.type === d.type)); let i = list.indexOf(d.baseE); i = ((i + s) % list.length + list.length) % list.length;
+  d.baseE = list[i]; d.base = list[i] ? clone(list[i].v) : (d.type === 'mono' ? mneutral() : neutral()); d.dirty = true; }
+function cycleBlend(d, s) { const list = [null].concat(S.lib.filter(e => e.type === 'colour')); let i = list.indexOf(d.B); i = ((i + s) % list.length + list.length) % list.length; d.B = list[i]; d.dirty = true; }
+function openWorkspace(e, type) {
+  type = e ? e.type : type || 'colour';
+  const capE = type === 'colour' && S.mode.kind === 'cp' ? { name: 'Colour ' + S.mode.n + ' now', type, kind: 'capture', jacket: T.dim, v: active() ? clone(active().v) : neutral() } : null;
+  S.ws = { d: { type, src: e, capE, baseE: e, base: e ? clone(e.v) : (type === 'mono' ? mneutral() : neutral()), B: null, share: 30, delta: zeroDelta(type), dirty: false, sector: 1 }, tool: 0, focus: 'nav', ctl: {} };
+  /* a saved blend keeps its base, B, amount and adjustments (archive v2), so the Base tool opens as it was left */
+  if (e && e.mix) Object.assign(S.ws.d, { baseE: { name: e.mix.baseName, type }, base: clone(e.mix.base), B: { name: e.mix.bName, type, v: clone(e.mix.bv) }, share: e.mix.share, delta: clone(e.mix.delta) });
+  S.screen = 'workspace';
+}
+function commitLabel(d) { if (!d.dirty || S.readonly) return 'Apply'; return d.src && d.src.kind === 'saved' ? 'Save and apply' : 'Save new and apply'; }
+function drawWorkspace() {
+  const ws = S.ws, d = ws.d, v = value(d), tools = TOOLS[d.type], tool = tools[ws.tool];
+  /* header: the recipe's name, and what saving will do */
+  const title = d.src ? d.src.name : 'New recipe', tw = type(28, 36, 20, T.cream, title, 'left', 380, 600);
+  if (d.dirty) disc(28 + tw + 12, 29, 4, T.gold);
+  const what = S.readonly ? 'Card read only' : !d.src ? 'From ' + short(d.baseE) : d.src.kind === 'built' ? 'Built-in: saves as a new recipe' : 'Your recipe';
+  type(692, 34, 12, T.muted, what, 'right', 260);
+  box(28, 52, 664, 1, 0, T.line);
+  /* the tool list: where the gold bar is, the D-pad is */
+  const nav = ws.focus === 'nav';
+  tools.forEach((t, i) => { const y = 64 + i * 44, on = i === ws.tool;
+    if (on) { box(28, y, 236, 38, 5, T.raised); if (nav) box(28, y, 3, 38, 1.5, T.gold); }
+    type(42, y + 25, 15, on || nav ? T.cream : T.muted, t.name, 'left', 132, on ? 600 : 500);
+    type(250, y + 25, 12, T.muted, t.sum(d, v), 'right', 70);
+  });
+  box(280, 64, 1, 368, 0, T.line);
+  const C = controls(d, tool.id), sel = ws.ctl[tool.id] || 0, c = C[sel];
+  drawPanel(d, tool.id, C, sel, !nav);
+  if (S.sheet) return;
+  if (nav) hints([['OK', commitLabel(d), true], ['RIGHT', 'Adjust'], ['INFO', 'More']]);
+  else if (c && c.off && c.off()) hints([['LEFT', 'Tools']]);
+  else hints([['LEFT', 'Tools'], ['INFO', 'Reset']]);
+}
+/* the right-hand panel: the tool's picture, then its controls as one column of rows */
+function drawPanel(d, id, C, sel, focused) {
+  const v = value(d), X = 300, W = 392;
+  let rowsX = X, rowsW = W, rowsY = 64;
+  if (id === 'tone') { curvePanel(X, 64, 188, v, d.type === 'mono', focused ? (d.type === 'mono' ? sel : sel) : -1); rowsX = X + 206; rowsW = W - 206; }
+  else if (id === 'colour') { wheel(X + 92, 158, v, d.sector); rowsX = X + 206; rowsW = W - 206;
+    box(rowsX, 230, 86, 40, 4, sectorColour(v, d.sector, false)); box(rowsX + 100, 230, 86, 40, 4, sectorColour(v, d.sector, true));
+    type(rowsX, 286, 10, T.muted, 'CAMERA', 'left', 0, 700); type(rowsX + 100, 286, 10, T.muted, 'RECIPE', 'left', 0, 700); }
+  else if (id === 'wb') { wbGrid(X, 64, 188, v); rowsX = X + 206; rowsW = W - 206; }
+  else if (id === 'split') { const n = 24, w = W / n; for (let k = 0; k < n; k++) { const t = k / (n - 1), b = t < .34 ? 0 : t < .67 ? 1 : 2; box(X + k * w, 64, w + .4, 30, 0, hsl(SECTOR_HUE[v.tintC[b]], v.tintS[b] * 6, 6 + t * 88)); } rowsY = 108; }
+  else if (id === 'filter' || id === 'toning') { monoRamp(X, 64, W, 30, v); rowsY = 108; }
+  if (C.some(c => c.pair)) { type(rowsX + rowsW - 76, rowsY + 8, 9, T.muted, 'FRONT', 'right', 0, 700); type(rowsX + rowsW - 12, rowsY + 8, 9, T.muted, 'REAR', 'right', 0, 700); rowsY += 14; }
+  C.forEach((c, i) => { const y = rowsY + i * 40, on = focused && i === sel, off = c.off && c.off();
+    if (on) { box(rowsX, y, rowsW, 34, 5, T.raised); box(rowsX, y, 3, 34, 1.5, T.gold); }
+    type(rowsX + 12, y + 23, 14, off ? T.dim : on ? T.cream : T.muted, c.label, 'left', rowsW * .5);
+    if (c.tint != null && value(d).tintS[c.tint]) box(rowsX + rowsW - 190, y + 10, 14, 14, 3, hsl(SECTOR_HUE[value(d).tintC[c.tint]], 70, 50));
+    if (c.pair) { type(rowsX + rowsW - 76, y + 23, 14, on ? T.gold : T.cream, c.text(), 'right', 100, 600); type(rowsX + rowsW - 12, y + 23, 14, on ? T.gold : T.cream, c.text2(), 'right', 40, 600); }
+    else type(rowsX + rowsW - 12, y + 23, 14, off ? T.dim : on ? T.gold : T.cream, c.text(), 'right', rowsW * .5, 600); });
+  if (id === 'base' && d.type === 'colour') { const y = rowsY + C.length * 40 + 22, L = X + 64, w = W - 64;
+    type(X, y + 14, 10, T.muted, 'A', 'left', 0, 700); swatches(L, y, w, 20, d.base);
+    type(X, y + 44, 10, T.cream, 'RESULT', 'left', 0, 700); swatches(L, y + 30, w, 20, v);
+    if (d.B) { type(X, y + 74, 10, T.muted, 'B', 'left', 0, 700); swatches(L, y + 60, w, 20, d.B.v); } }
+  const c = C[sel], note = focused && c && ((c.off && c.off()) || (c.note && c.note()));
+  if (note) type(X, 424, 13, T.muted, note, 'left', W);
+}
+function curvePanel(x, y, s, r, mono, sel) {
+  box(x, y, s, s, 4, T.surface); for (let k = 1; k < 4; k++) { box(x + k * s / 4, y, 1, s, 0, T.line); box(x, y + k * s / 4, s, 1, 0, T.line); }
+  path([[x, y + s], [x + s, y]], T.dim, 1);
+  const p = []; for (let k = 0; k <= 32; k++) { const t = k / 32; p.push([x + t * s, y + s - curveY(r, t, mono) * s]); } path(p, T.cream, 2.2);
+  const at = mono ? [.25, .5, .75] : [0, .25, .5, .75, 1];
+  at.forEach((t, j) => { const px = x + t * s, py = y + s - curveY(r, t, mono) * s; if (j === sel) { ring(px, py, 9, T.gold, 2.5); disc(px, py, 4, T.gold); } else disc(px, py, 4, T.cream); });
+  for (let k = 0; k < 12; k++) box(x + k * s / 12, y + s + 6, s / 12 + .4, 8, 0, hsl(0, 0, 4 + k * 8));
+}
+function wedge(cx, cy, r0, r1, a0, a1) { const p = []; for (let k = 0; k <= 3; k++) { const a = a0 + (a1 - a0) * k / 3; p.push([cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)]); } for (let k = 3; k >= 0; k--) { const a = a0 + (a1 - a0) * k / 3; p.push([cx + r0 * Math.cos(a), cy + r0 * Math.sin(a)]); } return p; }
+function wheel(cx, cy, v, sel) { const st = Math.PI / 6;
+  for (let k = 0; k < 12; k++) { const a0 = -Math.PI / 2 + (k - .5) * st + .02, a1 = a0 + st - .04; path(wedge(cx, cy, 80, 92, a0, a1), sectorColour(v, k, false), 0, true, true); path(wedge(cx, cy, 40, 77, a0, a1), sectorColour(v, k, true), 0, true, true); }
+  const a = -Math.PI / 2 + sel * st; path(wedge(cx, cy, 38, 94, a - st / 2, a + st / 2), T.gold, 2.5, true); }
+function wbGrid(x, y, s, v) { const c = s / 15; box(x, y, s, s, 4, T.surface); box(x + s / 2 - .5, y + 4, 1, s - 8, 0, T.line); box(x + 4, y + s / 2 - .5, s - 8, 1, 0, T.line);
+  type(x + 6, y + s / 2 - 6, 11, hsl(215, 60, 62), 'B', 'left', 0, 700); type(x + s - 6, y + s / 2 - 6, 11, hsl(36, 70, 58), 'A', 'right', 0, 700);
+  type(x + s / 2 + 6, y + 16, 11, hsl(120, 45, 55), 'G', 'left', 0, 700); type(x + s / 2 + 6, y + s - 6, 11, hsl(310, 45, 62), 'M', 'left', 0, 700);
+  const px = x + (v.wbab + 7) * c + c / 2, py = y + (7 - v.wbgm) * c + c / 2; ring(px, py, 8, T.gold, 2.5); disc(px, py, 3, T.gold); }
+
+/* ---------------------------------------------------------------- sheets, name, slots */
+function drawSheet() {
+  const sh = S.sheet, s = sheetDef(sh), w = 420, h = 64 + (s.body ? s.body.length * 20 + 8 : 0) + s.rows.length * 38, x = 360 - w / 2, y = Math.max(60, 240 - h / 2);
+  box(x - 2, y - 2, w + 4, h + 4, 11, s.alert ? T.alert : T.line); box(x, y, w, h, 10, T.surface);
+  type(x + 22, y + 36, 17, s.alert ? T.alert : T.cream, s.title, 'left', w - 44, 600);
+  (s.body || []).forEach((b, i) => type(x + 22, y + 62 + i * 20, 13, T.muted, b, 'left', w - 44));
+  const ry = y + 52 + (s.body ? s.body.length * 20 + 8 : 0);
+  s.rows.forEach((r, i) => { const yy = ry + i * 38, on = i === sh.cur; if (on) { box(x + 10, yy, w - 20, 34, 5, T.raised); box(x + 10, yy, 3, 34, 1.5, T.gold); }
+    type(x + 26, yy + 23, 15, r.alert ? T.alert : on ? T.cream : T.muted, r.label, 'left', w * .62, on ? 600 : 500);
+    if (r.val) type(x + w - 24, yy + 23, 13, T.muted, r.val, 'right', w * .34); });
+}
+function sheetDef(sh) {
+  const d = S.ws && S.ws.d, e = sh.e;
+  switch (sh.kind) {
+    case 'more': { const rows = [{ id: 'fav', label: S.favs.has(e) ? 'Remove from favourites' : 'Add to favourites' }, { id: 'dup', label: 'Duplicate' }];
+      if (e.kind === 'saved') rows.push({ id: 'rename', label: 'Rename' }, { id: 'delete', label: 'Delete', alert: true });
+      rows.push({ id: 'slots', label: 'Profile slots' }); return { title: e.name, rows }; }
+    case 'wsmore': { const rows = [{ id: 'saveas', label: 'Save as new recipe' }]; if (d.dirty) rows.push({ id: 'discard', label: 'Discard changes', alert: true });
+      if (d.src && d.src.kind === 'saved') rows.push({ id: 'rename', label: 'Rename' }); return { title: d.src ? d.src.name : 'New recipe', rows }; }
+    case 'leave': return { title: 'Keep these changes?', rows: [{ id: 'commit', label: commitLabel(d) }, { id: 'discard', label: 'Discard', alert: true }, { id: 'stay', label: 'Keep editing' }] };
+    case 'delete': { const p = profilesHolding(e); return { title: 'Delete ' + e.name + '?', alert: true, body: p.length ? [p.join(', ') + ' keeps its settings.'] : null, rows: [{ id: 'keep', label: 'Keep' }, { id: 'delete', label: 'Delete', alert: true }] }; }
+    case 'home': { const t = sh.type; return { title: 'Which ' + (t === 'mono' ? 'Monochrome' : 'Colour') + ' Profile?', body: ['Caduceus keeps using it. Asked only once.'],
+      rows: [1, 2, 3].map(n => ({ id: n, label: (t === 'mono' ? 'Monochrome ' : 'Colour Profile ') + n, val: slot(t, n).e ? slot(t, n).e.name : 'Camera settings' })) }; }
+  }
+}
+function profilesHolding(e) { const o = []; S.slots.colour.forEach((s, i) => s.e === e && o.push('Colour Profile ' + (i + 1))); S.slots.mono.forEach((s, i) => s.e === e && o.push('Monochrome ' + (i + 1))); return o; }
+const LETTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-';
+function drawName() { const n = S.nameEd;
+  type(28, 36, 20, T.cream, n.title, 'left', 600, 600); box(28, 52, 664, 1, 0, T.line);
+  for (let i = 0; i < 12; i++) { const x = 60 + i * 50 + 3, on = i === n.pos; box(x, 180, 44, 64, 6, on ? T.raised : T.surface); if (on) box(x, 240, 44, 4, 2, T.gold);
+    type(x + 22, 226, 26, on ? T.gold : T.cream, n.chars[i] === ' ' ? '' : n.chars[i], 'center', 36, 600); }
+  if (n.msg) type(360, 290, 13, T.alert, n.msg, 'center');
+  hints([['OK', 'Done', true], ['LEFT', 'Move'], ['UD', 'Letter']]); }
+function slotRows() { const rows = []; let y = 0; for (const t of ['colour', 'mono']) { rows.push({ sec: t === 'colour' ? 'COLOUR PROFILES' : 'MONOCHROME PROFILES', y }); y += 26;
+  for (let n = 1; n <= 3; n++) { rows.push({ t, n, s: slot(t, n), label: (t === 'colour' ? 'Colour Profile ' : 'Monochrome ') + n, y }); y += 38; } y += 8; } return rows; }
+function drawSlots() {
+  type(28, 36, 20, T.cream, 'Profile slots', 'left', 400, 600); box(28, 52, 664, 1, 0, T.line);
+  slotRows().forEach((r, i) => { const y = 60 + r.y, on = i === S.slotCur;
+    if (r.sec) { type(40, y + 18, 10, T.muted, r.sec, 'left', 0, 700); return; }
+    if (on) { box(28, y + 2, 664, 34, 5, T.raised); box(28, y + 2, 3, 34, 1.5, T.gold); }
+    type(42, y + 25, 15, T.cream, r.label, 'left', 260, on ? 600 : 500);
+    if ((S.mode.kind === 'cp' && r.t === 'colour' || S.mode.kind === 'mono' && r.t === 'mono') && S.mode.n === r.n) disc(230, y + 20, 4, T.gold);
+    type(600, y + 25, 13, T.muted, r.s.e ? r.s.e.name : 'Camera settings', 'right', 260);
+    if (S.home[r.t] === r.n) type(680, y + 25, 10, T.gold, 'HOME', 'right', 0, 700); });
+  hints([['OK', 'Make home', true]]);
+}
+
+/* ---------------------------------------------------------------- the camera around Studio */
+function drawShooting() { box(0, 0, 720, 480, 0, '#0c0d0c'); for (let k = 0; k < 9; k++) box(0, 300 + k * 20, 720, 20, 0, hsl(30, 8, 8 + k * 2));
+  box(0, 0, 720, 36, 0, '#000'); box(0, 444, 720, 36, 0, '#000');
+  type(20, 25, 13, '#fff', modeName() + (active() ? '   ' + active().name : ''), 'left', 0, 600); type(700, 25, 13, '#fff', 'ISO 200   1/250   F4.0', 'right', 0, 600);
+  ring(360, 240, 40, 'rgba(255,255,255,.5)', 1.5); type(360, 400, 13, '#c9c9c9', "Shooting (the camera's live view). P: SCP > Picture Mode", 'center'); drawToast(); }
+const STOCK = ['Natural', 'Vivid', 'Muted', 'Portrait', 'Colour Profile 1', 'Colour Profile 2', 'Colour Profile 3', 'Monochrome 1', 'Monochrome 2', 'Monochrome 3', 'ART 1 Pop Art'];
+function drawStock() { box(0, 0, 720, 480, 0, '#202020'); type(24, 40, 16, '#fff', "Picture Mode: the camera's own screen", 'left', 0, 600);
+  type(24, 68, 12, '#b0b0b0', 'Left / right: mode. OK: choose it. MENU: back to shooting.', 'left');
+  for (let k = -2; k <= 2; k++) { const i = (S.stockAt + k + STOCK.length) % STOCK.length, x = 360 + k * 136 - 62; box(x, 380, 124, 56, 4, k ? '#3a3a3a' : '#e0e0e0'); type(x + 62, 413, 12, k ? '#d0d0d0' : '#101010', STOCK[i], 'center', 112, 600); } }
+
+/* ===================================================================================================
+ * Keys
+ * ==================================================================================================*/
+function key(k, n) {
+  if (S.scene === 'shooting') { if (k === 'SCP') openStudio(); return render(); }
+  if (S.scene === 'stock') { stockKey(k); return render(); }
+  if (S.toast && S.toast.busy) return;
+  if (k === 'HALF') { leave('half-press'); return render(); }
+  if (S.sheet) sheetKey(k, n); else ({ library: libraryKey, workspace: workspaceKey, slots: slotsKey, name: nameKey })[S.screen](k, n);
+  render();
+}
+function openStudio() { S.scene = 'studio'; S.sheet = null;
+  if (S.ws && S.ws.d.dirty) { S.screen = 'workspace'; log('Studio: back in the workspace, the draft kept'); return; }
+  S.screen = 'library'; S.ws = null; const rows = libraryRows(), a = active(), i = rows.findIndex(r => r.e && r.e === a); S.cursor = i >= 0 ? i : step(rows, -1, 1); S.libScroll = 0;
+  log('Studio from SCP > Picture Mode on ' + modeName()); }
+function leave(why) { S.scene = 'shooting'; S.sheet = null; if (S.screen !== 'workspace') S.screen = 'library'; log('back to shooting (' + why + ')' + (S.ws && S.ws.d.dirty ? '; the draft is kept' : '')); }
+function libraryKey(k, n) {
+  const rows = libraryRows(), r = rows[S.cursor];
+  if (k === 'UP' || k === 'DOWN') { S.cursor = step(rows, S.cursor, k === 'UP' ? -1 : 1); return; }
+  if (k === 'FRONT') { for (let j = 0; j < Math.abs(n); j++) S.cursor = step(rows, S.cursor, Math.sign(n)); return; }
+  if (k === 'REAR') { S.cursor = sectionJump(rows, S.cursor, Math.sign(n)); return; }
+  if (k === 'MENU') { S.scene = 'stock'; S.stockAt = 0; log("MENU: the camera's own Picture Mode screen"); return; }
+  if (r.id === 'new') { if (k === 'OK' || k === 'RIGHT') { openWorkspace(null, 'colour'); log('new recipe'); } return; }
+  if (r.id === 'stock') { if (k === 'OK' || k === 'RIGHT') { S.scene = 'stock'; S.stockAt = 0; } return; }
+  if (k === 'OK') return apply(r.e);
+  if (k === 'RIGHT') { openWorkspace(r.e); log('edit ' + r.e.name); return; }
+  if (k === 'INFO') { S.sheet = { kind: 'more', e: r.e, cur: 0 }; return; }
+}
+/* apply e to its slot during this OK (switching the camera to that profile when needed), then back to shooting */
+function apply(e) {
+  const t = e.type, n = slotFor(t);
+  if (!n) { S.sheet = { kind: 'home', type: t, cur: 0, then: () => apply(e) }; return; }
+  if (S.failApply) { S.failApply = false; toast('Not applied. OK to try again', 1800, null, true); log('apply failed: nothing written'); return; }
+  const switching = !(t === 'colour' && S.mode.kind === 'cp' && S.mode.n === n) && !(t === 'mono' && S.mode.kind === 'mono' && S.mode.n === n);
+  S.mode = t === 'colour' ? { kind: 'cp', n } : { kind: 'mono', n }; slot(t, n).e = e;
+  log((switching ? 'camera switched to ' + modeName() + ', ' : '') + e.name + ' applied');
+  toast(e.name, 600, () => leave('applied'));
+}
+function workspaceKey(k, n) {
+  const ws = S.ws, d = ws.d, tools = TOOLS[d.type], tool = tools[ws.tool], C = controls(d, tool.id), sel = ws.ctl[tool.id] || 0, c = C[sel];
+  if (ws.focus === 'nav') {
+    if (k === 'UP' || k === 'DOWN') { ws.tool = (ws.tool + (k === 'UP' ? -1 : 1) + tools.length) % tools.length; return; }
+    if (k === 'RIGHT') { ws.focus = 'panel'; return; }
+    if (k === 'FRONT' || k === 'REAR') { ws.focus = 'panel'; return dial(c, k, n); }
+    if (k === 'OK') return commit();
+    if (k === 'INFO') { S.sheet = { kind: 'wsmore', cur: 0 }; return; }
+    if (k === 'MENU' || k === 'LEFT') { if (d.dirty) S.sheet = { kind: 'leave', cur: 0 }; else { S.screen = 'library'; S.ws = null; } return; }
+    return;
+  }
+  if (k === 'LEFT' || k === 'MENU' || k === 'OK') { ws.focus = 'nav'; return; }
+  if (k === 'UP' || k === 'DOWN') { ws.ctl[tool.id] = (sel + (k === 'UP' ? -1 : 1) + C.length) % C.length; return; }
+  if (k === 'FRONT' || k === 'REAR') return dial(c, k, n);
+  if (k === 'INFO' && c.reset && !(c.off && c.off())) c.reset();
+}
+function dial(c, k, n) { if (!c || (c.off && c.off())) return; if (k === 'REAR' && c.rear) c.rear(n); else c.front(n); }
+function autoName(d) { const stem = (d.B ? 'Mix' : d.baseE ? (d.baseE.kind === 'capture' ? 'Capture' : d.baseE.name.split(' ')[0]) : d.type === 'mono' ? 'Mono' : 'Study').slice(0, 8);
+  for (let i = 1; i < 100; i++) { const nm = stem + ' ' + String(i).padStart(2, '0'); if (!S.lib.some(e => e.name === nm)) return nm; } }
+function commit(asNew, name) {
+  const d = S.ws.d;
+  if (!d.dirty && d.src && !asNew) { S.ws = null; S.screen = 'library'; return apply(d.src); }
+  if (S.cardFull) { const tmp = { name: d.src ? d.src.name : 'Unsaved', type: d.type, v: value(d), kind: 'draft', jacket: T.dim }; log('card full: the write failed; applied, draft kept');
+    S.screen = 'library'; toast('Applied, not saved: card full', 1300, () => apply(tmp)); return; }
+  if (S.readonly) { const tmp = { name: d.src ? d.src.name : 'Unsaved', type: d.type, v: value(d), kind: 'draft', jacket: T.dim }; log('card read only: applied without saving');
+    S.screen = 'library'; toast('Applied, not saved: card read only', 1100, () => apply(tmp)); return; }
+  let e;
+  if (!asNew && d.src && d.src.kind === 'saved') { e = d.src; e.v = value(d); log('saved ' + e.name + ' in place'); }
+  else { e = { name: name || autoName(d), kind: 'saved', type: d.type, jacket: d.type === 'mono' ? '#8E8F88' : (d.baseE ? d.baseE.jacket : '#9A7A43'), v: value(d) }; S.lib.push(e); log('saved new recipe ' + e.name); }
+  e.mix = d.B ? { baseName: short(d.baseE), base: clone(d.base), bName: d.B.name, bv: clone(d.B.v), share: d.share, delta: clone(d.delta) } : null;
+  S.ws = null; S.screen = 'library'; S.cursor = libraryRows().findIndex(r => r.e === e);
+  toast('Saved as ' + e.name, 700, () => apply(e));
+}
+function sheetKey(k, n) {
+  const sh = S.sheet, s = sheetDef(sh), rows = s.rows;
+  if (k === 'UP' || k === 'DOWN' || k === 'FRONT' || k === 'REAR') { const dd = k === 'UP' ? -1 : k === 'DOWN' ? 1 : Math.sign(n); sh.cur = (sh.cur + dd + rows.length) % rows.length; return; }
+  if (k === 'MENU' || k === 'LEFT') { S.sheet = null; return; }
+  if (k !== 'OK' && k !== 'RIGHT') return;
+  const r = rows[sh.cur]; S.sheet = null;
+  switch (sh.kind + ':' + (typeof r.id === 'number' ? 'n' : r.id)) {
+    case 'more:fav': S.favs.has(sh.e) ? S.favs.delete(sh.e) : S.favs.add(sh.e); S.cursor = libraryRows().findIndex(x => x.e === sh.e); toast(S.favs.has(sh.e) ? 'Added to favourites' : 'Removed from favourites'); return;
+    case 'more:dup': { const e = Object.assign(clone(sh.e), { kind: 'saved', name: autoName({ baseE: sh.e, type: sh.e.type }) }); S.lib.push(e); S.cursor = libraryRows().findIndex(x => x.e === e); toast('Saved as ' + e.name); return; }
+    case 'more:rename': return openName('Rename ' + sh.e.name, sh.e.name, nm => { sh.e.name = nm; S.screen = 'library'; toast('Renamed'); });
+    case 'more:delete': S.sheet = { kind: 'delete', e: sh.e, cur: 0 }; return;
+    case 'more:slots': S.screen = 'slots'; S.slotCur = 1; return;
+    case 'delete:delete': { const e = sh.e; S.lib.splice(S.lib.indexOf(e), 1); S.favs.delete(e); for (const t of ['colour', 'mono']) S.slots[t].forEach(x => { if (x.e === e) { x.e = null; x.gone = e.name; } }); S.cursor = 0; toast('Deleted'); return; }
+    case 'wsmore:saveas': return openName('Save as new recipe', autoName(S.ws.d), nm => commit(true, nm), true);
+    case 'wsmore:discard': case 'leave:discard': S.ws = null; S.screen = 'library'; toast('Changes discarded'); return;
+    case 'wsmore:rename': { const e = S.ws.d.src; return openName('Rename ' + e.name, e.name, nm => { e.name = nm; S.screen = 'workspace'; toast('Renamed'); }, true); }
+    case 'leave:commit': return commit();
+    case 'home:n': S.home[sh.type] = r.id; log((sh.type === 'mono' ? 'monochrome' : 'colour') + ' recipes go to profile ' + r.id + ' from now on'); return sh.then();
+  }
+}
+function openName(title, start, done, fromWs) { S.nameEd = { title, chars: start.padEnd(12, ' ').slice(0, 12).split(''), pos: 0, done, back: fromWs ? 'workspace' : 'library', old: start }; S.screen = 'name'; }
+function nameKey(k, n) { const ed = S.nameEd; ed.msg = null;
+  if (k === 'MENU') { S.screen = ed.back; return; }
+  if (k === 'LEFT' || k === 'RIGHT') { ed.pos = (ed.pos + (k === 'LEFT' ? -1 : 1) + 12) % 12; return; }
+  if (k === 'UP' || k === 'DOWN' || k === 'FRONT' || k === 'REAR') { const L = LETTERS.length, j = LETTERS.indexOf(ed.chars[ed.pos]); ed.chars[ed.pos] = LETTERS[(j + (k === 'UP' ? 1 : k === 'DOWN' ? -1 : n) + L * 10) % L]; return; }
+  if (k === 'OK') { const nm = ed.chars.join('').trim(); if (!nm) { ed.msg = 'Choose a name'; return; } if (nm !== ed.old && S.lib.some(e => e.name === nm)) { ed.msg = 'That name is taken'; return; } ed.done(nm); } }
+function slotsKey(k) { const rows = slotRows();
+  if (k === 'UP' || k === 'DOWN') { do S.slotCur = (S.slotCur + (k === 'UP' ? -1 : 1) + rows.length) % rows.length; while (rows[S.slotCur].sec); return; }
+  if (k === 'MENU' || k === 'LEFT') { S.screen = 'library'; return; }
+  if (k === 'OK') { const r = rows[S.slotCur]; S.home[r.t] = r.n; toast(r.label + ' is home'); } }
+function stockKey(k) {
+  if (k === 'LEFT' || k === 'RIGHT') S.stockAt = (S.stockAt + (k === 'LEFT' ? -1 : 1) + STOCK.length) % STOCK.length;
+  if (k === 'OK') { const m = STOCK[S.stockAt]; S.mode = /^Colour/.test(m) ? { kind: 'cp', n: +m.slice(-1) } : /^Mono/.test(m) ? { kind: 'mono', n: +m.slice(-1) } : { kind: 'natural', stock: m }; S.scene = 'shooting'; log('camera screen: ' + m); }
+  if (k === 'MENU' || k === 'HALF') S.scene = 'shooting'; }
+
+/* ---------------------------------------------------------------- input, scenarios, journeys */
+const KEYMAP = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN', Escape: 'MENU', Backspace: 'MENU', Enter: 'OK', i: 'INFO', I: 'INFO', h: 'HALF', H: 'HALF', p: 'SCP', P: 'SCP' };
+document.addEventListener('keydown', ev => { if (ev.target.tagName === 'BUTTON' && ev.key === 'Enter') return; if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.key === '[' || ev.key === ']') { ev.preventDefault(); return key('FRONT', ev.key === ']' ? 1 : -1); }
+  if (ev.key === '-' || ev.key === '=') { ev.preventDefault(); return key('REAR', ev.key === '=' ? 1 : -1); }
+  const k = KEYMAP[ev.key]; if (k) { ev.preventDefault(); if (!ev.repeat || k !== 'OK') key(k); } });
+document.getElementById('evf').onchange = e => document.getElementById('cam').classList.toggle('evf', e.target.checked);
+const FLOWS = [
+  ['Switch recipe', 'cp2', 'P DOWN OK'],
+  ['Edit the active recipe, save and apply', 'cp2', 'P RIGHT DOWN RIGHT ] DOWN ] ] LEFT OK'],
+  ['A new recipe from a built-in look', 'cp2', 'P DOWN DOWN RIGHT DOWN DOWN RIGHT ] ] = LEFT OK'],
+  ['Move between tools (a dial edits at once)', 'cp2', 'P RIGHT DOWN DOWN DOWN DOWN ] ] LEFT UP UP ] = LEFT'],
+  ['Blend two looks', 'cp2', 'P RIGHT RIGHT DOWN ] ] DOWN ] ] ] ] ] ] ] ] ] ] LEFT OK'],
+  ['Effects: why halation is off', 'cp2', 'P RIGHT UP RIGHT DOWN ]'],
+  ['New recipe from neutral', 'cp2', 'P UP UP UP OK DOWN DOWN DOWN ] ] - LEFT OK'],
+  ['Save as new with a name', 'cp2', 'P RIGHT DOWN RIGHT DOWN ] LEFT INFO OK RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT RIGHT ] OK'],
+  ['Leave with changes (MENU)', 'cp2', 'P RIGHT DOWN RIGHT DOWN ] ] MENU MENU'],
+  ['Favourite, then delete', 'cp2', 'P DOWN DOWN DOWN INFO OK DOWN INFO DOWN DOWN DOWN OK DOWN OK'],
+  ['First apply on Natural', 'natural', 'P DOWN OK DOWN OK'],
+  ['Apply a mono recipe from a Colour Profile', 'cp2', 'P UP UP UP UP OK'],
+  ['Edit a mono recipe', 'mono1', 'P RIGHT DOWN RIGHT ] DOWN ] ] LEFT DOWN DOWN DOWN RIGHT DOWN ] ] LEFT OK'],
+  ['Picture modes', 'cp2', 'P UP UP OK RIGHT OK'],
+  ['Half-press keeps the draft', 'cp2', 'P RIGHT DOWN RIGHT DOWN ] ] H P'],
+  ['Profile slots', 'cp2', 'P INFO UP OK DOWN DOWN OK'],
+  ['A long library (60 recipes)', 'many', 'P = = ] ] ] ] ] ] = - UP OK'],
+  ['Card full', 'cardfull', 'P DOWN DOWN RIGHT DOWN RIGHT DOWN ] LEFT OK'],
+  ['Card read only', 'readonly', 'P RIGHT DOWN RIGHT DOWN ] LEFT OK'],
+  ['No recipes on the card', 'empty', 'P'],
+  ['Apply fails, then retry', 'failing', 'P DOWN OK OK'],
+  ['Capture the profile in use as a recipe', 'cp2', 'P UP UP UP OK RIGHT ] LEFT OK'],
+  ['Reopen a saved blend', 'cp2', 'P DOWN RIGHT RIGHT DOWN DOWN ] ] LEFT OK'],
+];
+const scen = document.getElementById('scenarios');
+for (const id in SCENARIOS) { const b = document.createElement('button'); b.textContent = SCENARIOS[id].label; b.onclick = () => { document.getElementById('log').textContent = ''; reset(id); log(SCENARIOS[id].label + ': shooting. P opens Studio.'); cv.focus(); }; scen.append(b); }
+function play(steps, i, done) { if (i >= steps.length) { if (done) done(); return; }
+  if (S.toast && S.toast.busy) { playing = setTimeout(() => play(steps, i, done), 200); return; }
+  const map = { ']': ['FRONT', 1], '[': ['FRONT', -1], '=': ['REAR', 1], '-': ['REAR', -1], P: ['SCP'], H: ['HALF'] }, [k, n] = map[steps[i]] || [steps[i]];
+  key(k, n); playing = setTimeout(() => play(steps, i + 1, done), window.FLOW_DELAY || 420); }
+window.runFlow = (n, done) => { const [name, sc, keys] = FLOWS[n]; document.getElementById('log').textContent = ''; reset(sc); log('journey: ' + name); play(keys.split(' '), 0, done); };
+const fl = document.getElementById('flows'); FLOWS.forEach(([name], n) => { const b = document.createElement('button'); b.textContent = (n + 1) + '. ' + name; b.onclick = () => { runFlow(n); cv.focus(); }; fl.append(b); });
+window.peek = () => { let at = null; if (S.scene === 'studio') { if (S.sheet) at = sheetDef(S.sheet).rows[S.sheet.cur].label; else if (S.screen === 'library') { const r = libraryRows()[S.cursor]; at = r.e ? r.e.name : r.label; }
+  else if (S.screen === 'workspace') { const t = TOOLS[S.ws.d.type][S.ws.tool], c = controls(S.ws.d, t.id)[S.ws.ctl[t.id] || 0]; at = t.name + (S.ws.focus === 'panel' ? ' > ' + c.label + ' ' + c.text() : ''); }
+  else if (S.screen === 'name') at = S.nameEd.chars.join(''); }
+  return { scene: S.scene, screen: cv.dataset.screen, at, records, toast: S.toast && S.toast.text, mode: modeName(), active: active() && active().name }; };
+window.press = (k, n) => key(k, n);
+reset('cp2'); log('Colour Profile 2: shooting. P opens Studio.'); cv.focus();
+</script>
+</body>
+</html>

@@ -22,104 +22,485 @@
 <main class="wrap" id="content">
 <div class="lead">
 <h1 id="roadmap">Roadmap</h1>
-<p>Alpha12 is the current build and runs on the owner's OM-5 Mark II (<a href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.1.0-alpha12/README.md">camera findings</a>).
-Alpha8 through alpha11 also booted there. Their reports are listed in <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INDEX.md">docs/INDEX.md</a>.
-The owner performs any physical test; development sessions prepare and check files only.</p>
+<p><strong>One roadmap from 2026-12-06 (owner): Caduceus Studio on OMKit.</strong> Caduceus on the OM-5 Mark II (E148, firmware 1.1)
+is a full-screen Studio, opened from <strong>SCP → Picture Mode</strong>. It runs as OMKit modules on OMKit's installed loader and
+core, with Caduceus's patch queue (<code>omkit/patches/</code>). Every other line of work is closed or parked (below). Older plans
+keep their files for their research links, each marked as superseded by this page.</p>
+<p>The owner does all flashing and camera tests. Evidence is labelled <strong>host</strong>, <strong>emu</strong> (OM-Emu), <strong>static</strong> or
+<strong>camera</strong>. Emulator results are never called camera results.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#direction-from-2026-12-05-caduceus-on-omkit">Direction from 2026-12-05: Caduceus on OMKit</a><a href="#first-priority-om-5-mark-ii-e148-firmware-11">First priority: OM-5 Mark II (E148, firmware 1.1)</a><a href="#next-om-3-caduceus-parity-owner-2026-11-28">Next: OM-3 Caduceus parity (owner, 2026-11-28)</a><a href="#research-bird-detection-autofocus-2026-11-28-no-build">Research: bird detection autofocus (2026-11-28, no build)</a><a href="#second-stage-original-om-5-e144-firmware-12">Second stage: original OM-5 (E144, firmware 1.2)</a><a href="#v020-priorities-owner-2026-11-18">v0.2.0 priorities (owner, 2026-11-18)</a><a href="#deferred">Deferred</a><a href="#community-handover">Community handover</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#where-it-stands-2026-12-06">Where it stands (2026-12-06)</a><a href="#1-stabilise-now">1. Stabilise (now)</a><a href="#2-studios-design-and-user-experience">2. Studio's design and user experience</a><a href="#3-recipes-as-ingredients">3. Recipes as ingredients</a><a href="#4-colour-and-tone-controls">4. Colour and tone controls</a><a href="#5-original-caduceus-features-on-omkit">5. Original Caduceus features on OMKit</a><a href="#6-release">6. Release</a><a href="#later-owner-2026-12-06">Later (owner, 2026-12-06)</a><a href="#closed-or-parked">Closed or parked</a><a href="#community-handover">Community handover</a></nav>
 <section class="card">
-<h2 id="direction-from-2026-12-05-caduceus-on-omkit">Direction from 2026-12-05: Caduceus on OMKit</h2>
-<p>The owner chose OMKit's loader and core as Caduceus's foundation on the OM-5 Mark II. Caduceus features become OMKit
-modules and the colour-profile shelf becomes the interface. The card-only loader is frozen. Phases, decisions and
-rules: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/OMKIT-CONVERSION-ROADMAP.md">OMKit conversion roadmap</a>. The shelf branch's boundary:
-<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-SHELF-ON-OMKIT.md">note for Codex</a>.</p>
-</section>
-<section class="card">
-<h2 id="first-priority-om-5-mark-ii-e148-firmware-11">First priority: OM-5 Mark II (E148, firmware 1.1)</h2>
+<h2 id="where-it-stands-2026-12-06">Where it stands (2026-12-06)</h2>
 <ul>
-<li>Implemented: restored Color Profile 1–3 and Monochrome Profile 1–3, twelve-colour HSL,
-  tone curve, per-profile white balance, ND32/ND64 menu entries, and looks from one <code>LOOKS.BIN</code>.</li>
-<li>Implemented: LookLab, Python card writer, strict source builder, hash-checked release patcher,
-  safety gate, tour and guides. These do not establish hardware compatibility.</li>
-<li>Implemented: automated Python/JavaScript writer parity, release reproduction and emulator look regressions.</li>
-<li>Implemented in v0.1.0-alpha2 (emulator only): the title and values repaint on each look step; the
-  trash button steps looks only on the Picture Mode row; the super control panel shows the look name
-  while its Picture Mode cell is highlighted; the mounted-card, missing-file case is a regression test.</li>
-<li>Implemented in v0.1.0-alpha4 (emulator only): the look name remains visible after returning from the lower
-  rows. Look names cannot inject camera display commands. Installer reruns preserve custom look banks.</li>
-<li>Fixed in v0.1.0-alpha5 (emulator only): the title restore no longer writes a 32-bit word into the camera's
-  16-bit row descriptor fields; a look without a WB shift sets the shift to 0 instead of keeping the previous
-  look's shift.</li>
-<li>Alpha10 added Color Profile Shading, the Monochrome Film Grain
-  and Color Filter sidebar icons, and ND32/64 selection in the CP carousel.</li>
-<li>Alpha11’s stock filter painter and CP carousel artwork resolved both alpha10 defects. <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA11-CAMERA-2026-11-16.md">Camera report</a>.</li>
-<li>Alpha12 is the current experimental build. The owner reports that the filter graphic works.
-  Per-profile white balance still needs a documented camera check. <a href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.1.0-alpha12/README.md">Alpha12 camera findings</a>.</li>
-<li>Planned after the first alpha: <strong>colour grain for Color Profiles</strong> (Off / Low / Medium / High, as the
-  Monochrome Profiles' Film Grain). The camera already applies grain through effective setting 998 for Monochrome
-  Profiles; a Color Profile needs its own grain row, per-profile storage and a refresh entry (998 = 0 today).
-  Then the other effects (Glow, Halation). A first version (setting 998 only) showed no grain on the camera and
-  was removed; the stock grain pass is monochrome-only, so colour grain needs image-pipeline work, on the
-  experiment branch <code>claude/cp-grain-experiment</code> (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-GRAIN-2026-11-18.md">note</a>).</li>
-<li>Open: ND64 / ND32 digit artwork on the shooting screen.</li>
-<li>Physical validation remains open: restart with a saved profile, settings persistence,
-  custom-mode recall, JPEG colour output, real ND32/64 capture and recovery. Use the
-  <a href="../first-flash/">camera test checklist</a> and record the exact package hash.</li>
+<li><strong>Camera, owner, 2026-12-06</strong> (card <code>868b1c05…f6</code>, patches 0001–0015, CADCOLOR 0.7). Studio opens full screen from
+  SCP → Picture Mode, responds to keys, and MENU goes back to the camera's own screen.</li>
+<li><strong>Two crashes found on the camera:</strong></li>
+<li>Leaving Studio idle until the screen's 30 s timeout: the screen went back, stopped responding, then restarted.</li>
+<li>Moving between Colour Profiles just after leaving Studio: a restart, not every time.</li>
+<li>Fixes: patches 0016 and 0017, see <a href="#1-stabilise-now">Stabilise</a>.</li>
+<li><strong>Built and emulator-tested, not yet judged on the camera:</strong></li>
+<li>Apply to (Natural → Colour Profile n);</li>
+<li>library actions: edit in place, edit as copy, mix, new, capture, rename, delete;</li>
+<li>the midtone tint;</li>
+<li>monochrome recipes.</li>
+<li><strong>Studio redesign, steps 1–8 (host, OM-Emu):</strong> library list, workspace (folds the tool list while adjusting), one-OK
+  Save and apply, sheets, home profiles and Profile slots, the mono workspace. Trial card
+  <code>caduceus-studio-redesign-8.zip</code> (<code>59609293…af7c</code>): the 0017 core plus patch 0018 (the camera's dial hints left out),
+  so it also carries the 0016/0017 re-test.</li>
 </ul>
 </section>
 <section class="card">
-<h2 id="next-om-3-caduceus-parity-owner-2026-11-28">Next: OM-3 Caduceus parity (owner, 2026-11-28)</h2>
-<p>Picture Mode controls first, starting with the colour wheel's graphics; Film Rolls out of scope. After parity: one look
-format and the shared Control Panel with the other Caduceus projects (<a href="https://github.com/xulfr/caduceus-om5/issues/4">#4</a>).
-<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/OM3-PARITY-ROADMAP.md">Parity roadmap</a>.</p>
+<h2 id="1-stabilise-now">1. Stabilise (now)</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The screen's timeout with Studio up leaves the way OK does: the drawing comes down first, then the screen closes (patch 0016)</td>
+<td>host, emu; camera pending</td>
+</tr>
+<tr>
+<td>No Picture Mode key reaches the camera while Studio's drawing comes down, about 0.3 s on the camera (patch 0017)</td>
+<td>host, emu; camera pending</td>
+</tr>
+<tr>
+<td>A half-press while Studio is up: check on the camera that it never restarts</td>
+<td>camera pending</td>
+</tr>
+<tr>
+<td>Runs that restarted with no log line after start-up (runs <code>74EC2D51</code>, <code>DE84EC2E</code> in the 2026-12-06 log): check whether core loses its last log lines before a restart. It did: up to 3 s waited in RAM; patch 0026 writes WARN/ERROR at the next 250 ms service and a stream every 1 s (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
+<td>host; camera pending</td>
+</tr>
+<tr>
+<td>Bug hunt after the roadmap is done (owner, 2026-12-06: no trial cards until then). Photo crash after Studio changed the picture mode (debug log <code>44144d4e</code>, run <code>E0CB4C6A</code>; also <code>0A9356F4</code>): both crashed runs show <code>CADCOLOR chose the picture mode: colour 2</code> (from Natural) and then a crash at the next shot, with no log line. Runs where the camera was already on Colour Profile 2 took 4 photos with 3 looks without a crash (<code>AD3AA5C6</code>). The stock carousel showing Natural for a moment after OK is the same path. Suspect: the core's <code>pm_select</code> together with the tables override in the same press. Card-side test: no mode change from Studio, or the override held back until the camera reports the profile change. Test switch <code>[CADCOLOR] settle_ms = 1500</code> (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>). Debug card log, 2026-12-07: five restarts; every start had the grain hooks half-installed (<code>step 92</code>, the 0023 shading site crossed a cache line). Patch 0028 re-sites it and rolls a failed install back</td>
+<td>fix built; camera pending</td>
+</tr>
+<tr>
+<td><code>isp: override refused: -2</code> when stepping CP3 → CP2 → CP1 quickly on the strip: CP2's look was not put back (run <code>AD3AA5C6</code>). By design: one slow table change a second; CP2 was on screen 350 ms and the retry published CP1 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
+<td>closed (static)</td>
+</tr>
+<tr>
+<td>Power on, SCP → Picture Mode at once: a restart before Studio's entry was logged (run <code>90C4AC9F</code>); the NMI record in the next run is all <code>ffffffff</code>, so it is empty. Patch 0026 should now keep the last lines; repeat with 0026 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BUG-HUNT-PREP-2026-12-07.md">trace</a>)</td>
+<td>open (camera)</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
-<h2 id="research-bird-detection-autofocus-2026-11-28-no-build">Research: bird detection autofocus (2026-11-28, no build)</h2>
-<p>Feasibility only. Plausible on the OM-5 Mark II, but a large research project:
-- <strong>Plausible:</strong> it has the same chip and memory as the E-M5 III, where the E-M5 III notes run their own bird network
-  on the image engine beside live view. Their C-AF follows a bird in their camera tests, with tracking unfinished.
-  The OM-5 II also keeps OM's dormant subject-AF code (no network).
-- <strong>Not public:</strong> their engine program and models are not published.
-- <strong>db firmware:</strong> its release notes (to v0.4.6b) list no bird detection for the OM-5 II.
-- <strong>What it needs:</strong> an image-engine program, a shippable model, AF integration and camera-only testing.
-- <strong>Next:</strong> a static trace of E148's dormant subject-AF path, and optionally asking those authors.</p>
-<p><a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md">Feasibility note</a>.</p>
+<h2 id="2-studios-design-and-user-experience">2. Studio's design and user experience</h2>
+<p>The owner's camera test: it is unclear whether you are choosing a recipe, editing one or creating one; the colour
+controls take several presses to reach; and every screen carries a block of key legends.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Design spike: a library and a recipe workspace, lists that open with a › arrow and D-pad right, few key hints, mockups at 720 × 480 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/STUDIO-UX-SPEC.md">spec</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/mockups.html">mockups</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/MIGRATION.md">migration</a>)</td>
+<td>agreed (owner, 2026-12-06)</td>
+</tr>
+<tr>
+<td>Redesign steps 1–4 (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/design/MIGRATION.md">migration</a>): tokens and primitives; the library list with sections and a summary; the workspace (seven tools, editable); the draft with one-OK Save and apply, sheets (More, Keep these changes?, Delete?), Applied-not-saved and kept drafts</td>
+<td>host (frames, flow tests); trial card <code>19222f9f…6ffc</code> (<a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/FULLSCREEN-TRIAL.md">trial</a>); camera pending</td>
+</tr>
+<tr>
+<td>Step 5: merged tools' range tests and <code>mix_vectors</code> checks</td>
+<td>host (79b9688)</td>
+</tr>
+<tr>
+<td>Step 6: home profiles for both kinds, shared recipe list, cross-kind apply, Profile slots from either kind</td>
+<td>camera (owner)</td>
+</tr>
+<tr>
+<td>Step 7: the mono workspace (Base, Filter, Toning, Tone curve, Detail), edit in place, Save and apply with draft recovery</td>
+<td>camera (owner; Codex, 40805d1..aee3806)</td>
+</tr>
+<tr>
+<td>Step 8: effect rows from a capability table (2aea998); resume of tool and control with a kept draft</td>
+<td>camera (owner)</td>
+</tr>
+<tr>
+<td>Owner, redesign card photo: adjusting folds the tool list away and the tool's picture (colour wheel, WB grid, tone curve; mono tone curve) comes in at 340 px with its controls beside it; navigating shows the list and the values only</td>
+<td>host (frames <code>ws-*-adjust</code>, <code>mono-tone-adjust</code>)</td>
+</tr>
+<tr>
+<td>Owner, redesign card photo: the camera's "Color · Vivid" dial hints over every Studio page; patch 0018 hides them while Studio's drawing is up</td>
+<td>host, OM-Emu (no crash); camera pending</td>
+</tr>
+<tr>
+<td>Step 9a: the recipe archive (<code>recfile.h</code>): records with a favourite flag, 100 per kind, homes kept across power-off, <code>STUDY2A/B.DAT</code> and <code>MONO2A/B.DAT</code>, <code>camera-copies.mjs</code>; no v1 migration (owner: nobody holds v1 libraries)</td>
+<td>host, OM-Emu; camera pending</td>
+</tr>
+<tr>
+<td>Step 9b: a recipe saved from Blend reopens as the blend (base, B, amount, adjustments in the record), even after A or B is deleted</td>
+<td>host, OM-Emu; camera pending</td>
+</tr>
+<tr>
+<td>Owner, redesign-9 notes (step 10): YOUR RECIPES (with + New recipe) and LOOKS sections; one working profile per kind (Profile 2) used without asking; the picture first with shorthand values; Colour as Lightroom-style bands (row per colour, tab per property); prettier tone curves; channel mix and split-tone pictures</td>
+<td>host, OM-Emu; camera pending</td>
+</tr>
+<tr>
+<td>Owner, redesign-9 and redesign-10 CORE.LOGs: restarts a few seconds after <code>ready</code> with no input (as runs <code>74EC2D51</code>, <code>DE84EC2E</code> before the redesign), and restarts while Studio is up after a control-panel entry; not reproduced on OM-Emu. Redesign-10 drew with 768 + 452 bytes of stack (redesign-8: 472 + 152); redesign-11 makes the drawing buffers static (376). Redesign-10 also restarted taking a photo just after Pro 400H was applied to CP2 through Studio (run <code>0A9356F4</code>, Studio closed, colour tables on); CADCOLOR's ISP publishing is unchanged since <code>323ffad</code>, so the stills colour path in core is the first suspect, unproven. Debug card <code>redesign-11-debug</code> (debug core <code>a799a646…8613</code>) to capture the NMI record</td>
+<td>open (owner's debug log)</td>
+</tr>
+<tr>
+<td>Step 11, Lightroom-style pictures: colour wheel overview (camera dot → recipe dot), split tone as three grading wheels, faint markers at the starting values, the tone point's part of the curve marked; white balance adjusted as Temperature and Tint sliders (front and rear dial together; the grid stays as the overview)</td>
+<td>host, OM-Emu; camera pending</td>
+</tr>
+<tr>
+<td>Seeing the photo while editing: now see-through (OK while adjusting) with the colour tables previewed; camera settings still reach the profile only on OK</td>
+<td>see the see-through row</td>
+</tr>
+<tr>
+<td>FW-8: no screen timeout while Studio is up: core patch 0024 starts the screen's timer again while a module's full-screen drawing is up (a small drawing over the strip still leaves as 0016 has it); OM-Emu <code>studio-scp-timeout</code> now expects Studio to stay</td>
+<td>host, OM-Emu; camera pending</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="owner-feedback-2026-12-06-debug-session">Owner feedback, 2026-12-06 (debug session)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One working profile: <strong>Color Creator becomes Caduceus's mode</strong> (owner, 2026-12-06). Studio applies its recipe to Color Creator, whatever mode is up; CP1–3 and MP1–3 stay the camera's own. Static findings: <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md">research</a> (the Colour Profiles are already Color Creator's rendering run with Natural stored, which is the Natural flash). Steps: (1) core API to select and report Color Creator: patch 0019 (API 35), host-tested; (2)+(3) done: CADCOLOR <code>[CADCOLOR] home = cc</code> (default; <code>cp</code> restores the Colour Profile home) applies colour recipes to Color Creator from any mode in the one OK press, the tables follow <code>pm_mode()</code>, CP1–3 render and stay the camera's own (no CP cell written, only the WB shift), the recipe is kept in slot 2's data, Profile slots shows a Color Creator row; OM-Emu selects Color Creator (run_scp natural, dest, mono-home, cp1). Until (1b), the recipe's saturations, Contrast, Sharpness and tone are saved but not applied; (1b) the recipe's camera settings (Sharpness, Contrast, the 12 saturations, Highlights / Midtones / Shadows) are Colour Profile cells: find Color Creator's own (setting names from a debug core on the camera) or carry the saturations in the ISP's chroma field; (2) the colour tables override keyed to Color Creator instead of a Colour Profile; (3) Studio's home is Color Creator, the Profile slots page and the CP homes retired; (4) mono recipes: Color Creator is colour only, so mono keeps MP2 for now; (5) the camera's own Color Creator screen: replaced by Studio or left as is</td>
+<td>steps (1)–(4) host and OM-Emu; (1b) done another way: the stock Color Creator has no cells for them (its column is only Color/Vivid), so core 0031 (API 41 <code>cc_values</code>) feeds the recipe's 17 values to Color Creator's renderer as a profile's cells are fed; CADCOLOR gives them at apply, C1–C4 recall and start (host); camera pending</td>
+</tr>
+<tr>
+<td>Tone curve drawn with a smoothstep between points, so it went flat at each point; now a monotone cubic (no steps, no overshoot)</td>
+<td>host (frames)</td>
+</tr>
+<tr>
+<td>Larger type: library names 16 → 20 px in 50 px rows (six at once), its summary and the key hints 13 → 15–16 px; the tools' small captions (sections, FRONT / REAR, dial names, HOME) 9–10 → 11–12 px. The tool list keeps 17 px names; the 12 HSL bands stay at 12 px to fit</td>
+<td>host (frames)</td>
+</tr>
+<tr>
+<td>Home list slow to scroll. Static: each key draws the whole frame again (about 45 KB of records for the GPU), and only the rows in view were drawn already; crossing between colour and mono rows also reopens the mono state. Done: tabs Yours / Looks / Camera, the rear dial moves between them and comes back to the row a tab was left on, so fewer rows and no colour/mono crossing within a step. The Camera tab lists the camera's own picture modes (Natural, Vivid, Muted, Portrait, i-Enhance, Monotone, Custom, e-Portrait, Underwater, Color Creator, the ART filters and variants); OK chooses one and goes back to shooting, modes the camera refuses now are dimmed, a last row opens the camera's Picture Mode screen. Core patch 0020 (API 36: <code>pm_stock</code>, <code>pm_select</code> of <code>OMK_PROF_STOCK</code>). Still to do: time a frame on the camera (debug log)</td>
+<td>host (flow tests, frames); camera pending</td>
+</tr>
+<tr>
+<td>See-through mode: while adjusting, OK leaves only a bar at the foot (the tool, its controls, the keys) and draws nothing above it; OK again or Left brings the panel back. The draft's colour tables are previewed on the profile in use as it changes (hue, lightness, channel mix, split tone, black and white points: "Live"); saturations, tone points, contrast, WB and sharpness are camera settings written only on Save ("Shows after Save"). Static: the full drawing's surface is cleared to transparent every frame (editor.c), as the Color Creator ring over live view; whether the camera shows live view under it, and the preview's timing (slow table changes at most once a second), are camera checks. No preview over a mode that is no Colour Profile (until Color Creator)</td>
+<td>host (flow test, frame); camera pending</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="owner-feedback-2026-12-07-round-2-card-no-crashes">Owner feedback, 2026-12-07 (round-2 card: no crashes)</h3>
+<p>Log <code>560534f9</code>: the grain hooks went in whole (<code>the look's grain by CADCOLOR</code>), with no restart over two runs.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R2-1</td>
+<td>After choosing from Studio, the camera briefly shows Color Creator and the picture mode carousel, then live view. It should go straight to live view</td>
+<td>OM-Emu: patch 0029 keeps the screen's own controls (strip, column, title) out of its updates for the 0.3 s before it closes. The Color Creator background is the screen's own and may still show for that moment on the camera (OM-Emu does not draw it). Camera pending</td>
+</tr>
+<tr>
+<td>R2-2</td>
+<td>The control panel shows "Color Creator", not the recipe's name</td>
+<td>OM-Emu: core API 40 (patch 0030) and CADCOLOR name the mode after the recipe it holds (Color Creator with home = cc, else Colour Profile 1–3); the control panel and the caption over the strip read the recipe's name, and the camera's own name comes back when no recipe is held. <code>names = off</code> turns it off. Camera pending</td>
+</tr>
+<tr>
+<td>R2-3</td>
+<td>Studio opens on the list without the recipe in use in focus. Open with the applied recipe selected (scrolled to) and marked as the one in use</td>
+<td>host (flow test): Studio now keeps each profile's applied recipe in <code>CURRENT.DAT</code>, so it survives power-off; opening focuses and marks it in Color Creator home over any mode. With Color Creator up it has the gold dot and "Active"; over another mode, a muted dot and "Color Creator holds it; OK uses it". Camera pending</td>
+</tr>
+<tr>
+<td>R2-4</td>
+<td>Unclear what is being chosen: a look, a stock picture mode or a recipe</td>
+<td>host: design spike <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md"><code>research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md</code></a>. Step A is in: one word per kind (Your recipe; Built-in, read-only; Camera mode). Camera pending</td>
+</tr>
+<tr>
+<td>R2-5</td>
+<td>The home's Yours / Looks / Camera mixes bases with recipes: Right on a look (Portra 400) makes a new recipe rather than editing the look. Needs a design spike</td>
+<td>host: step A is in. The middle tab is Built-in, Right on a built-in reads "Copy and edit", and the workspace says "Copy of Portra 400" and "Saves as a new recipe". Step B (two tabs: Recipes and Camera) is the default (owner, 2026-12-07; host flow test, frame <code>library-merged</code>); <code>[CADCOLOR] tabs = 3</code> gives the three tabs back</td>
+</tr>
+<tr>
+<td>R2-6</td>
+<td>See-through: OK on Base shows "See through" but does nothing; see-through belongs on every tool where it helps (Colour, Split, Tone, Mix and others). Cause: see-through switched itself off when Studio was opened over a mode that is not Color Creator. Now OK always shows the picture, the draft's tables are laid over the mode in use while it is on, and every tool's hints show OK (Colour too)</td>
+<td>host (flow test); camera pending</td>
+</tr>
+<tr>
+<td>R2-7</td>
+<td>See-through bar as graphics (owner, 2026-12-07: "instead of HSL text, a mini gradient, like the OM-3 colour wheel"): each tool's picture in small on the left (Colour: the twelve colours as a wheel, Yellow at the top, the one adjusted pulled out and ringed gold, camera and recipe swatches; Split tone: the three grading wheels and the tinted ramp; WB: the A-B / G-M grid and the mode or Kelvin light; Tone: the curve with the moved point; Mix: before and after), and the controls as sliders whose bands are the control's own colours (the colour's hue, saturation and lightness; Kelvin's light; the WB casts; the tint colours and strength; the WB modes as cells), a dim tick where the value started. Detail and Base: two columns of sliders</td>
+<td>host (flow test, frames st-*); camera pending</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
-<h2 id="second-stage-original-om-5-e144-firmware-12">Second stage: original OM-5 (E144, firmware 1.2)</h2>
-<p>The <a href="https://github.com/xulfr/caduceus-om5/blob/main/patches/ports/om-5-i-from-ii/README.md">E148-program transplant builder</a> is included and rebuilt
-using this project's donor patch. Fitting and checksum validation do not show that
-the E148 program can drive E144 hardware. This is not the Mark II patch applied to E144 stock.
-Since 2026-11-14 it is offered as a <strong>pre-alpha for testers</strong> (<a href="../om5-prealpha/">docs/OM5_PREALPHA.md</a>): built
-by the tester with the developer builder, with a step 0 that checks the card update with
-OM's own firmware first. Since 2026-11-16 the builder uses the alpha12 donor with its stream-length rule; pre-alpha 2 still needs a first reference build. On 2026-11-17 pre-alpha 1 failed to start on a tester's camera, and the card restore worked (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5I-PREALPHA1-CAMERA-2026-11-17.md">report</a>). No working version exists. It stays out of the one-step patcher. No recommendation to install it until camera
-reports exist.
-Emulator and static work reached so far (2026-11-14): look regressions and a menu tour pass in OM-Emu's
-Mark II model; OM-Emu's OM-5 model cannot run Mark II code; open questions are the controller (010e) protocol,
-renumbered identifiers, one SRAM layout shift and the relocated resource addresses. See
-<code>research/OM5I-TRANSPLANT-EMULATOR-AND-STATIC-2026-11-14.md</code>.</p>
+<h2 id="3-recipes-as-ingredients">3. Recipes as ingredients</h2>
+<p>A recipe is one object: a base, its looks (two mixed by share today), colour and tone settings, and effects. Saved
+recipes carry every field, even one the camera cannot render on a Colour Profile yet. A control is never shown as if it
+worked when it does nothing.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recipe format v2: effect fields (halation, glow: strength, radius, threshold) and WB mode/Kelvin in a new record section (tag 2); the archive is written as version 3 only when a recipe uses them, older modules keep a v3 library read-only; older copies load with defaults; Detail rows editable (noted "renders with the Film Look only"); the browser copy library reads and writes it</td>
+<td>host</td>
+</tr>
+<tr>
+<td>Mixing rules for effects: on/off from the larger share (B above 50 %, a tie goes to A), strengths blend by share (an effect that is off counts as 0), radius and threshold blend when both are on; WB mode from the larger share, two temperatures blend as Kelvin snapped to a camera step. C and browser on shared vectors</td>
+<td>host</td>
+</tr>
+<tr>
+<td>Halation and glow on Colour Profiles and Color Creator (raw mode 11): core patch 0023 (API 38, <code>prof_effects</code>) gives a profile's stills the film look's grain and optics route while it is the picture mode; CADCOLOR sends the strengths of the recipe a slot holds (on apply, a look replacing it, at start). Radius and threshold per recipe: steps -2..2 over OMKIT.INI's [optics] (a radius step scales the sigmas by a quarter, a threshold step moves it 16 codes of Y), one Detail row per effect (front radius, rear threshold); it refuses (the profile's own picture) whenever the route cannot run (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-OPTICS-2026-12-06.md">note</a>)</td>
+<td>host; not run in OM-Emu or on the camera</td>
+</tr>
+<tr>
+<td>Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save)</td>
+<td>host (flow test, frames)</td>
+</tr>
+<tr>
+<td>White balance in the recipe: Mode (Camera's, Auto, Daylight, Shade, Cloudy, Kelvin) and a Kelvin slider (2000–14000 K in the camera's 56 steps, orange → white → blue) in the WB tool, with A-B / G-M as fine tune; saved in the recipe and mixed. Save and apply writes the mode (setting 1578) and, for Kelvin, the temperature (1632) in the same press, the A-B / G-M shift into that mode's cells; CADWB then keeps it as the profile's WB. Camera 2026-12-07: Daylight was written as 18, which is Underwater; the mode numbers now follow setting 1578's descriptor (menu order: Daylight 6, Shade 8, Cloudy 7, Kelvin 9)</td>
+<td>host (flow test); camera pending</td>
+</tr>
+<tr>
+<td>Mixing monochrome recipes: the mono workspace's Base tool has Start from, Mix with (None or any entry) and its share (0–100 % in tens); the filter with its level and the toning come whole from the larger share (a tie: A), grain, Contrast, Sharpness, Shading and the tone points blend by share. C (<code>mono_mix</code>) and browser (<code>mixMono</code>, <code>mixRecipes</code> for two mono recipes) on shared vectors</td>
+<td>host (flow test, vectors)</td>
+</tr>
+<tr>
+<td>Blending two named stock modes, such as Natural and Vivid (needs measured stock renderings)</td>
+<td>parked</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
-<h2 id="v020-priorities-owner-2026-11-18">v0.2.0 priorities (owner, 2026-11-18)</h2>
-<p>Tone and colour controls come before effects. Order: <strong>Blacks / Whites</strong>, then <strong>split toning</strong>, then
-<strong>Clarity</strong>. All three go on the v0.2.0 development branch and are camera-tested together before an alpha.
-They change the photo-processing stage, which OM-Emu does not run. Each needs its E148 hook located by static
-analysis, and only a camera test shows the result. Film Grain for Color Profiles is an experiment branch.
-The Art effects (Glow, Frame, Star Light) and loading code from the card are not planned for 0.2.0.
-<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/V0.2.0-PLAN.md">Plan</a>.</p>
+<h2 id="4-colour-and-tone-controls">4. Colour and tone controls</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tone curve view over the camera's Highlights, Midtones, Shadows (−7..7) and Contrast: what you shape is what the camera applies. The workspace's Tone curve tool draws these (with Black and White points), now as a monotone cubic</td>
+<td>host (frames); whether the drawing matches the camera's own curve is a camera check</td>
+</tr>
+<tr>
+<td>A freeform tone curve: up to 8 points in the recipe (archive section tag 3, version 4 when used; C and browser), mixed by share; the Tone curve tool's Points row (Right edits, Up / Down a point, FRONT in, REAR out, INFO adds or removes). Published as the ISPB tone part laid over the camera's own tone (core patch 0022, API 37, <code>isp_camera_tone</code>), only once that is known, so Contrast and the sliders stay (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md">note</a>)</td>
+<td>host (flow tests, frames); camera pending</td>
+</tr>
+<tr>
+<td>Hue and lightness for twelve colours, colour mix, shadow, midtone and highlight tints, black and white points, white balance</td>
+<td>built (CADCOLOR); colour accuracy on JPEGs not yet judged on the camera</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
-<h2 id="deferred">Deferred</h2>
-<p>Dedicated FILM carousel entries, more than three active slots, film metadata in EXIF, extra grain,
-Glow, Art effects on Color Profiles, Halation and code loaded from the card. Looks, HSL, tone and ND64 take priority. Do not remove
-native features to gain room without measuring the need and documenting the exact tradeoff.</p>
+<h2 id="5-original-caduceus-features-on-omkit">5. Original Caduceus features on OMKit</h2>
+<p>The legacy build's features (v0.2 and v0.3 alphas), carried over as OMKit modules:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>OMKit</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Colour Profile 1–3, Monochrome Profile 1–3</td>
+<td>CREATPRF (upstream)</td>
+<td>camera, 2026-12-05</td>
+</tr>
+<tr>
+<td>Looks from <code>LOOKS.BIN</code></td>
+<td>CADCOLOR</td>
+<td>camera, 2026-12-05</td>
+</tr>
+<tr>
+<td>Twelve-colour hue and lightness tables</td>
+<td>CADCOLOR, patches 0002, 0003</td>
+<td>camera, tables on; accuracy not judged</td>
+</tr>
+<tr>
+<td>White balance per profile</td>
+<td>CADWB, patch 0006</td>
+<td>camera, 2026-12-05</td>
+</tr>
+<tr>
+<td>Picture Mode open 30 s</td>
+<td>CADPMTO, patch 0001</td>
+<td>camera, 2026-12-05</td>
+</tr>
+<tr>
+<td>Live ND32 / ND64</td>
+<td>CADND, patch 0011 (Live ND16 shoots as ND32 or 64)</td>
+<td>built; camera pending. The camera still shows ND16</td>
+</tr>
+<tr>
+<td>ND32 / ND64 marks on the shooting screen</td>
+<td>CADND 0.2, core patch 0021 (the Live ND16 mark picture shows ND32 / ND64, built at run time from the camera's own pictures; 0011's reader swap now also runs without CADCOLOR) (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ND-MARKS-2026-12-06.md">note</a>)</td>
+<td>built; OM-Emu only, camera pending. The Live ND menu and control panel cell may still say ND16</td>
+</tr>
+<tr>
+<td>Sharpness −5..+2</td>
+<td>patch 0009</td>
+<td>built; camera pending</td>
+</tr>
+<tr>
+<td>Split toning, black and white points</td>
+<td>CADCOLOR tints and tone</td>
+<td>built; camera pending</td>
+</tr>
+<tr>
+<td>Shading on Colour Profiles (Vignette)</td>
+<td>CADCOLOR recipe field <code>RX_SHADING</code> (Detail › Vignette, -5..5), core 0023 <code>omk_prof_fx.shading</code></td>
+<td>built: no descriptor needed. The profile's still takes key 12's list already (grain driver); with a level it ends with the stock shading pass (<code>0x60391b8f</code>, callback <code>0x60391d48</code> → <code>0x60391649</code> reads the level at h+5588 and the map at h+14236), and a hook at the setup gate's key test (<code>0x6038a5ad</code>) writes flag 0x80000 and the level and passes the job as key 12 so the ART setup builds the map; the cleanup gate releases it the same way. Not with Bloom / Halation on the recipe (their own output pass). Since core 0025 no grain tile is needed (the list alone builds no texture), and CADCOLOR takes the grain service itself at start (<code>[CADCOLOR] effects = off</code> leaves it alone): before that, a Caduceus card without FILMLOOK had none of these effects. Static and host only; camera pending (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
+</tr>
+<tr>
+<td>C1–C4 custom-mode recall of Caduceus profiles</td>
+<td>core 0027 (API 39 <code>pm_custom</code>, setting 41); CADCOLOR links a recipe applied under C1–C4 to that mode (<code>CUSTOM.DAT</code>), puts the base back on P or an unlinked C mode (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md">research</a>); menu recall not seen</td>
+<td>host; camera pending</td>
+</tr>
+<tr>
+<td>Effects route on a Caduceus card: core 0025 installs the grain service's hooks without tiles; CADCOLOR asks for the service at start. Glow, halation and clarity need <code>[optics] layer = on</code>: on in the camera card from 2026-12-07 (owner)</td>
+<td>host; camera pending</td>
+<td></td>
+</tr>
+<tr>
+<td>Clarity</td>
+<td>CADCOLOR recipe field <code>RX_CLARITY</code> (Detail › Clarity, -5..5), core 0023 <code>omk_prof_fx.clarity</code></td>
+<td>built: the optics layer's PAIR route blends the picture with its blurred luminance layer (way 2: + the inverted layer for crisper, the layer for softer; gain 64 a step); only on a recipe without Bloom / Halation. Host only; camera pending (edge overshoot on a test chart) (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CLARITY-SHADING-2026-12-06.md">note</a>)</td>
+</tr>
+<tr>
+<td>Colour grain on Colour Profiles</td>
+<td>CADCOLOR recipe fields <code>RX_GRAIN</code>, <code>RX_GRAIN_COLOUR</code> (Detail › Grain: front strength Off..High, rear its colour), core 0023</td>
+<td>built: mixed by share, archived (format v2), sent with the profile's effects (chroma = colour × 1024 / 3). Host only; camera pending. Clumped colour grain not established (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-CP-COLOUR-GRAIN-2026-12-06.md">note</a>)</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2 id="6-release">6. Release</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Migration of legacy cards: <code>tools/migrate_legacy_card.py</code> copies <code>OM5MOD/LOOKS.BIN</code> to CADCOLOR and adds your own looks to Studio's archive as recipes; what a legacy build kept in the camera cannot be read from the card (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RETURN-TO-STOCK.md">note</a>)</td>
+<td>host</td>
+</tr>
+<tr>
+<td>Return-to-stock check: <code>tools/return_to_stock.py</code> (files to delete, data to copy off, no firmware image, stock values in looks, recipes and CADWB records)</td>
+<td>host; a camera return pending</td>
+</tr>
+<tr>
+<td>Card-only loader tooling archived (<code>tools/archive/card-only-loader/</code>); <code>loader.s</code>, card format 2 and the base-id tooling stay while <code>check.py integration</code>/<code>full</code> and <code>patch.py</code> use them</td>
+<td>owner decision on the rest</td>
+</tr>
+<tr>
+<td>First OMKit-based alpha: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RELEASE-NOTES-DRAFT.md">draft notes</a>; needs the camera re-tests, the open crashes and the owner's approval. Install guide: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INSTALL-OMKIT.md">INSTALL-OMKIT.md</a></td>
+<td>draft</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2 id="later-owner-2026-12-06">Later (owner, 2026-12-06)</h2>
+<ul>
+<li><strong>Core scope.</strong> Make core changes as Studio needs them, even while Caduceus maintains its own patches. Once Studio is
+  complete, refactor:</li>
+<li>which services stay in core (loading, logs, settings, firmware hooks and their checks, shared building blocks);</li>
+<li>what moves to modules;</li>
+<li>how Studio meets OMKit's film look;</li>
+<li>what goes upstream to OMKit.</li>
+<li><strong>Settings model A</strong> stays (2026-12-05): the camera stores Natural, and Caduceus profiles are virtual picture modes.</li>
+</ul>
+</section>
+<section class="card">
+<h2 id="closed-or-parked">Closed or parked</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Line</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Legacy builds v0.2.0-alpha1 to v0.3.0-dev14 (flashed, card format 2)</td>
+<td>closed: camera-driven fixes only, no new features</td>
+</tr>
+<tr>
+<td>Card-only loader v0.4.0-dev1..dev3 (<code>claude/om-5-caduceus-continuation-radpvn</code>)</td>
+<td>closed, never flashed</td>
+</tr>
+<tr>
+<td><a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/OMKIT-CONVERSION-ROADMAP.md">OMKit conversion roadmap</a>, phases 0–8</td>
+<td>done or folded into this page; its rules for <code>omkit/</code> still apply</td>
+</tr>
+<tr>
+<td><a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/IMPLEMENTATION-PLAN.md">Studio implementation plan</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/tools/profile-studio/ROADMAP.md">Profile Studio handoff</a></td>
+<td>done (CADCOLOR 0.7); what remains is here</td>
+</tr>
+<tr>
+<td><a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/OM3-PARITY-ROADMAP.md">OM-3 parity roadmap</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/V0.2.0-PLAN.md">v0.2.0 plan</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/NEXT-SESSION-2026-11-29.md">next-session note</a>, Codex handoffs (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-SHELF-ON-OMKIT.md">shelf</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-FULLSCREEN-HANDOFF.md">full screen</a>)</td>
+<td>superseded</td>
+</tr>
+<tr>
+<td>Colour grain experiment (<code>claude/cp-grain-experiment</code>)</td>
+<td>parked; folded into section 5</td>
+</tr>
+<tr>
+<td>LookLab Cube stacks (<code>looklab-cube-groundwork</code>, one commit not merged)</td>
+<td>parked</td>
+</tr>
+<tr>
+<td>Original OM-5 (E144) transplant pre-alpha (<a href="../om5-prealpha/">note</a>)</td>
+<td>parked</td>
+</tr>
+<tr>
+<td>Bird detection autofocus (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md">feasibility</a>)</td>
+<td>parked</td>
+</tr>
+</tbody>
+</table></div>
+<p>Remote branches whose work is already in this branch can be deleted by the owner; none is deleted from a session.
+These have unmerged commits:
+- <code>claude/cp-grain-experiment</code>
+- <code>claude/om-5-caduceus-continuation-radpvn</code>
+- <code>looklab-cube-groundwork</code>
+- <code>claude/v0.3.0-alpha1</code>
+- <code>claude/v0.3.0-alpha1-dev14</code></p>
 </section>
 <section class="card">
 <h2 id="community-handover">Community handover</h2>
-<p>Keep builds reproducible, upstream attribution intact and the emulator's limits visible. Contributions
-should include commands, hashes and evidence. Report camera observations separately from emulator
-observations. The <code>UNTESTED</code> patcher gate and site warnings remain until documented validation supports
-a deliberate change.</p>
+<p>Keep builds reproducible (<code>omkit/expected.json</code>) and upstream attribution intact, and keep the emulator's limits
+visible. Contributions should include commands, hashes and evidence. Report camera observations separately from
+emulator observations.</p>
 </section>
 <footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/ROADMAP.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
 </main>

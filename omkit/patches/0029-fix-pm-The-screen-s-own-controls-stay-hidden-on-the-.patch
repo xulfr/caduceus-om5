@@ -1,0 +1,131 @@
+From 08e46b9d9303e0f27f4e4bebe620af33140fe304 Mon Sep 17 00:00:00 2001
+From: Caduceus spike <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 10:22:38 +0000
+Subject: [PATCH] fix(pm): The screen's own controls stay hidden on the way to
+ shooting
+
+After a module's full drawing goes down with OMK_PM_LEAVE_SHOOTING, the
+screen draws itself again for its timeout (PM_LEAVE_MS) before it goes
+to shooting. Its strip, column and title showed for that moment (camera:
+Color Creator and the strip, then the live view). drv_edp_strip now
+answers 3 while that leave is under way (at most 1 s), and the strip's
+thunk leaves the controls out of those panel updates as for a full
+drawing, with the background as the handler left it.
+---
+ src/platform/om5m2/fw1100/drv.c    | 18 +++++++++++++++++-
+ src/platform/om5m2/fw1100/editor.c |  6 +++++-
+ src/platform/om5m2/fw1100/thunks.s |  7 +++++--
+ 3 files changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 66cb810..bd6a7b4 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -589,6 +589,18 @@ void drv_tramp_scp_pm(void);                /* thunks.s */
+ void drv_tramp_pm_built(void);
+ static volatile u32 entry_armed, entry_origin, entry_ms, entry_count;
+ static volatile u32 pmk_entry;              /* 1 while OMK_EV_PM_ENTRY is in the modules' handlers */
++static volatile u32 pm_leave_ms;            /* OMK_PM_LEAVE_SHOOTING from a full drawing: when (| 1), 0 none */
++#define PM_LEAVE_HIDE_MS 1000               /* at most this long: the screen's timeout closes it after PM_LEAVE_MS */
++
++/* editor.c, GUI task: 1 - the screen is on its way to shooting after a module's full drawing went down. Its own
++ * controls (the strip, the column, the title) stay out of its panel updates meanwhile: the camera showed the screen
++ * with the mode just chosen (Color Creator, the strip) for the moment before shooting */
++int drv_pm_leaving(void)
++{
++    u32 t = pm_leave_ms;
++
++    return t && omk_ms() - t < PM_LEAVE_HIDE_MS;
++}
+ 
+ /* The bytes around both sites as on firmware 1.1 (the rest of each call, what follows it): {address, n, bytes} */
+ static const struct {
+@@ -773,17 +785,21 @@ void drv_hook_pmkey(hook_regs *r)
+                                                timeout, due in PM_LEAVE_MS, takes it to shooting as the camera does. A
+                                                state given here instead closed the screen over the drawing (OM-Emu: the
+                                                plane stayed up and the control panel no longer opened) */
++        pm_leave_ms = drv_edp_full_up() || drv_edp_full_ending() ? omk_ms() | 1 : 0;   /* the module may have ended it */
+         if (ui_visit_any())
+             ui_visit_revoke(OMK_VISIT_END_LEAVE);
+         pm_repaint();
+         if (!pm_timer_set(PM_LEAVE_MS)) {
++            pm_leave_ms = 0;
+             r->result = PM_STATE_SHOOTING;  /* no timer of this firmware's: the state, as the action's end gives it */
+             pm_next_clear();
+         }
+     } else if (taken && r->result)
+         pm_next_clear();                    /* as the action's own end for every state it goes to (0x60ed5ce4) */
+-    if (r->result)                          /* the screen closes (another screen, back, its timeout): a visit over it ends */
++    if (r->result) {                        /* the screen closes (another screen, back, its timeout): a visit over it ends */
+         ui_visit_revoke(OMK_VISIT_END_LEAVE);
++        pm_leave_ms = 0;
++    }
+     else {
+         if (taken && !soon && ui_visit_any())   /* a key of the visit is the user's activity: the screen stays its time */
+             pm_activity();
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 6c9c436..2de804c 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -689,6 +689,7 @@ int drv_edp_full_up(void)
+ }
+ 
+ void drv_pm_repaint_want(void);             /* drv.c: the screen is drawn again after the key handler */
++int drv_pm_leaving(void);                   /* drv.c: on the way to shooting after a full drawing */
+ int drv_edp_items_on(void);                 /* pictprof.c: the editor items and the strip are ours */
+ 
+ /* GUI task, from _drv_item_strip after the strip's own handler: 1 - give the panel the Color Creator background */
+@@ -707,6 +708,9 @@ u32 drv_edp_strip(void)
+         kt_started = 1;                     /* the GUI starts (or keeps) the strip's drawing: as kind 7 */
+     drv_unlock(st);
+     kt_settle();
++    if (!on && drv_pm_leaving())
++        return 3;                           /* 3: on its way to shooting after a full drawing - the background as the
++                                               handler left it, the controls still left out (drv_edp_osd) */
+     return on ? (kt_on ? 2 : 1) : 0;        /* 2: a full drawing - the panel's own controls are left out (drv_edp_osd) */
+ }
+ 
+@@ -725,7 +729,7 @@ void drv_edp_osd(u32 panel)
+     volatile u8 *b = (volatile u8 *)(panel + OSD_BLOCK);
+     u32 i;
+ 
+-    if (drv_cpu() != 0 || !kt_on || !panel)
++    if (drv_cpu() != 0 || !(kt_on || drv_pm_leaving()) || !panel)
+         return;
+     for (i = 0; i < OSD_BYTES; i++)
+         if (i != 1)
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index a85cc22..40ce337 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -997,7 +997,8 @@ _drv_item_cc:
+ 
+ # Item 111, the picture mode strip, in place of its stub 0x60e49e05 (a3 the panel): as the stub - its byte store into the
+ # dispatcher's object, the strip's handler - then drv_edp_strip (editor.c, API 28): 1 - a module's drawing is published
+-# (2 - a full-screen one, API 33: then drv_edp_osd leaves the screen's own controls out of this panel update):
++# (2 - a full-screen one, API 33: then drv_edp_osd leaves the screen's own controls out of this panel update; 3 - none,
++# the screen on its way to shooting after a full one: the controls left out, the background as the handler left it):
+ # the panel gets the Color Creator background as the editor items give it (no Reset hint), so the GUI orders the drawing
+ # here too; 0 - the background as the handler left it. The legacy line's gv_mode / gpu_mode did the same (dev13)
+ _drv_item_strip:
+@@ -1010,6 +1011,8 @@ _drv_item_strip:
+ 	add	-32,sp
+ 	call	_drv_edp_strip,[],0		# a3 is kept by C
+ 	add	32,sp
++	cmp	3,d0				# 3: on the way to shooting after a full drawing - only the controls left out
++	beq	2f
+ 	cmp	0,d0
+ 	beq	1f
+ 	mov	d0,d1
+@@ -1025,7 +1028,7 @@ _drv_item_strip:
+ 	movbu	d0,(17,a3)
+ 	cmp	2,d1				# API 33: a full drawing - the screen's own controls left out of this update
+ 	bne	1f
+-	mov	a3,d0
++2:	mov	a3,d0
+ 	add	-32,sp
+ 	call	_drv_edp_osd,[],0
+ 	add	32,sp
+-- 
+2.43.0
+

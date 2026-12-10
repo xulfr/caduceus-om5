@@ -44,6 +44,28 @@ tables through the uncached alias (code: `GUARD_LO`, `UI_VT`, `AVAIL_SLOT`), so 
    ([archived handover](../docs/archive/HANDOVER.md), with the report's own limits). That was the flashed schema and
    the same selector replacement; Live ND does not run in OM-Emu.
 
+### 2.5 Finding (2026-12-05, static): one substitution point is not enough
+
+The selector `0x6023c850` turns the step (byte `(53,sp)`) into stops for the exposure; the frame count uses the step on
+its own (`1 << step` at `0x6023ca83`). The legacy line stored 5 / 6, so both saw it. With the stand-in ND16 stored and
+only the selector substituted, the camera would expose for 5 / 6 stops while averaging 16 frames: wrong pictures. A
+virtual ND32 / 64 therefore needs the step substituted where both read it (the source of `(53,sp)` and of the frame
+count's step, ideally one read of setting 1710), plus a way to choose it (an INI switch "ND16 means ND64" is the
+smallest; native menu entries need the descriptor edit and UI read / write fixes of section 1). Not built: several
+hours of static work, and the result is camera-only (Live ND does not run in OM-Emu).
+
+### 2.6 Built (2026-12-05): patch 0011, API 31, `CADND`
+
+Both readers fill their block with `0x6023b5f5`, which calls the property reader in the word `0x626ffa0c`
+(`0x6023dabe`, registered by `0x6023cafd`; still 0 in OM-Emu). Property 7745 gives block +28 (Live ND on, 1) and +29
+(the step): `0x6023c7c1` reads them at `(52,sp)` / `(53,sp)` (the selector), `0x6023ca4c` the same (the frame count).
+So one substitution serves both: the core task swaps the word for `drv_prop_tramp` (the firmware's reader, then step
+4 -> 5 / 6 while a module asked) once the firmware has registered it. The selector gets a run-time `drv_code_jump` to
+`drv_nd_sel` (steps 1..6 by nd64.py's bounded addition, back to the stock store `0x6023c875`; other steps to its error
+path), the same values for 1..4. No flashed change; the camera's screens show ND16. Choice: `[CADND] nd16 = 16 | 32 |
+64`. OM-Emu: the selector's jmp in place. Open, camera-only: the shots; whether EXIF or the screens' shutter display
+read the step elsewhere (they would say ND16).
+
 ## 3. Sharpness −5..+2 on Color Profiles (cells 904..906)
 
 1. **UI.** The legacy flashed list `sharp_values` (−5..+2, 8 hwords) replaced the stock list `0x6050ccf4` (−2..+2)
@@ -61,6 +83,22 @@ tables through the uncached alias (code: `GUARD_LO`, `UI_VT`, `AVAIL_SLOT`), so 
    gives gain 0, off; static, [trace](OM5II-SHARPNESS-COLORMIX-TRACE-2026-11-28.md)) is not established: Ghidra has
    no function at `0x6034138d`, and the key reader's source (`d1 = d3`) is not traced.
 4. **Live view** keeps the stand-in (−2), as the OM-3's Sharp did (inference: acceptable; the effect is on stills).
+
+### 3.5 Settled and built (2026-12-05)
+
+**Static (Ghidra, cache g0001):** `0x6041eaae` (OMKit: "copy S -> D before recording") writes D+5522 = (s8) S+28694 and
+D+5523 = S+28700 (contrast) for every recording job it builds; D+5522 is the field the capture read at `0x6034138d`
+also fills (key `0x8119`) and that `0x6038accb` turns into B+1795. OMKit's shooting hook already writes S+28694 and
+S+28700 for its virtual profiles, and their contrast reaches pictures (camera, OMKit; our camera test 1's looks), so the
+S path is the one a still uses after the key read. The other readers of S+28694 are the maker note (`0x602c9f02`) and
+a debug dump (`0x61653303`, "exifparam ... mode_shp"). OM-Emu cannot confirm the order: it stands in for the still
+pipeline (no development job), so this stays static plus OMKit's camera evidence.
+
+**Built:** patch 0009 (API 29, `prof_sharp`): a colour profile's stills sharpness -5..-3 while its stored Sharpness is
+the stand-in -2; the profile block's `sharp_still` goes into S+28694; live view keeps -2. CADCOLOR 0.3's editor has a
+Sharpness page -5..+2 (writes the stored value during OK, -2 for anything below). The UI is the shelf's editor, not the
+native slider, so the descriptor and slider edits of 3.1 are not needed. **Camera:** a still at -5 should show no
+detail enhancement (index 0, gain 0); -3 / -4 weaker than -2.
 
 ## 4. What it would take in OMKit
 

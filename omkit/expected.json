@@ -6,32 +6,68 @@
     "0003-feat-isp-The-camera-s-own-gamma-for-the-ISP-owner-AP.patch",
     "0004-feat-events-Picture-mode-screen-keys-API-24.patch",
     "0005-feat-profiles-Color-Profile-values-written-on-OK-or-INFO-API-25.patch",
-    "0006-feat-profiles-Profile-change-event-and-white-balance.patch"
+    "0006-feat-profiles-Profile-change-event-and-white-balance.patch",
+    "0007-feat-ui-Visits-over-a-screen-API-27.patch",
+    "0008-feat-ui-A-module-s-drawing-on-the-picture-mode-strip.patch",
+    "0009-feat-profiles-Stills-sharpness-below-the-camera-s-ra.patch",
+    "0010-feat-ui-A-module-s-drawing-on-the-whole-screen-API-3.patch",
+    "0011-feat-profiles-Live-ND32-ND64-in-place-of-ND16-API-31.patch",
+    "0012-feat-profiles-Monochrome-Profile-settings-for-prof_w.patch",
+    "0013-fix-ui-Full-screen-drawings-as-the-camera-s-C3D-kind.patch",
+    "0014-feat-ui-Picture-mode-entry-from-the-control-panel-fu.patch",
+    "0015-feat-profiles-Picture-mode-chosen-from-a-visit-as-th.patch",
+    "0016-fix-ui-The-picture-mode-screen-s-timeout-with-a-draw.patch",
+    "0017-fix-ui-No-picture-mode-key-while-a-full-drawing-come.patch",
+    "0018-fix-ui-The-screen-s-dial-hints-left-out-with-its-col.patch",
+    "0019-feat-profiles-Color-Creator-chosen-from-a-visit-the-.patch",
+    "0020-feat-profiles-The-camera-s-own-picture-modes-listed-.patch",
+    "0021-feat-profiles-Live-ND32-ND64-mark-on-the-shooting-sc.patch",
+    "0022-feat-isp-The-camera-s-own-tone-for-the-ISP-owner-API.patch",
+    "0023-feat-profiles-Halation-glow-and-grain-on-Color-Profi.patch",
+    "0024-fix-ui-No-screen-timeout-while-a-module-s-full-scree.patch",
+    "0025-feat-profiles-The-picture-mode-s-effects-without-gra.patch",
+    "0026-fix-log-Warnings-and-errors-to-the-card-at-the-next-.patch",
+    "0027-feat-profiles-The-custom-mode-in-force-API-39.patch",
+    "0028-fix-grain-The-shading-hook-re-sited-a-failed-install.patch",
+    "0029-fix-pm-The-screen-s-own-controls-stay-hidden-on-the-.patch",
+    "0030-feat-profiles-The-mode-names-of-Color-Creator-and-Co.patch",
+    "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch",
+    "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch",
+    "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch",
+    "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "3f8289a1a67c0ce3fc03edca424e513800f2512442b7acbf994d614458aaa810",
-      "size": 132544
+      "sha256": "796355e794587fc4a0d666c1218a6b1266d881c915fc20329d5d4f5ff74143ca",
+      "size": 149504
     },
     "CADCOLOR.OMM": {
-      "sha256": "05c735bb4c35cc7459c040783a1e740db15324e7519a7cb88fad4149bcc88268",
-      "size": 7012
+      "sha256": "77190f1330ae8a4c81d2a0087eb9e039760d7500d54e2bd1d2b0feaac24de64c",
+      "size": 127640
+    },
+    "CADDRAWT.OMM": {
+      "sha256": "6abaca7d25d365bc227226efeaf4b3ac9d69988ab12568ce89ae74f837776fee",
+      "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "c9e6ac2a23f1339eac378dedfb3a25ffdf78d12eb6379fad7293aea0a02cc486",
+      "sha256": "21b623286ca6cfb6e84ad5f1ebf79afe1f927211f76e9d730be03f07c74d8e6d",
       "size": 1224
     },
+    "CADND.OMM": {
+      "sha256": "7bf625343472c079879d4e32d3121d9b2fb1984914e84f34b7dc1b6ed4d62215",
+      "size": 880
+    },
     "CADPMTO.OMM": {
-      "sha256": "b562cb0b11adb6df7a212e102ba3827d4f001ebdc5e6fd4f5076b8facfd705b3",
+      "sha256": "cb297114193ebfd7821264867364f9139f61c8adff826cdace5aa85bb2a259c7",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "d8e703f823c18d859406c392a26887edff9c92bc0b82178db41ff4a3180f63ab",
+      "sha256": "1e772a55ae2834ce594b0510be0c9b05e8c8d42d836b622e868c916e712af474",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "feacb8ecc2672e68b3a4c4befac86b79dc365880eaefde89f19d1a89a631e655",
+      "sha256": "edf258efb4e663e84e3600ca6f9928b5486663efd2b98ead1beeb8b7768e28dc",
       "size": 71004
     }
   }
