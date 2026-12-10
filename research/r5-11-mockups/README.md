@@ -36,9 +36,12 @@ Drawn by `tools/design/r511_round2.py`.
 
 Ideas 7 and 8 together, with one visual and no toggle. [Idea 11](idea-11.jpg):
 the rail and every control in writing on the left (exact numbers for the keys);
-on the right, the tool as gradient sliders that show what they do (a colour's
-hue, saturation, lightness; warm to cool), with 12 before/after swatches for
-every colour at once and the tone curve as its own picture. Drawn by
+on the right, the tool as gradient sliders that show what they do (warm to
+cool, dark to light). Colour has two views of the same grid, swapped by INFO
+or a tap: one colour (12 before/after swatches, that colour's H S L) or all
+colours (H S L tabs on top, one vertical slider per colour). The keys are the
+same in both. The rail shows a tool's name only while moving, then it goes.
+The tone curve is its own picture. Drawn by
 `tools/design/r511_round3.py`.
 
 Every idea shows overflow (chevrons, cut-off tiles or a list) for rows
