@@ -62,6 +62,7 @@ static int sharp(omk_mod *m,u32 p,s32 value){
     (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
 }
 static s16 last_sat,last_ab;static u16 last_first;static int wb_writes,wb_mode=-1,wb_kelvin;
+static s16 fake_wb=18,fake_kelvin=5400;   /* the camera's WB mode (setting 1578) and Kelvin (1632) in force */
 static u32 generation;
 static void (*queued)(void *);
 static void *argument;
@@ -128,7 +129,8 @@ static u32 ms_fake(void){return clock_ms;}
 static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
     (void)m;
-    if(n==1 && c[0]==1578){v[0]=18;return 0;}
+    if(n==1 && c[0]==1578){v[0]=fake_wb;return 0;}
+    if(n==1 && c[0]==1632){v[0]=fake_kelvin;return 0;}
     if(n==2 && c[0]>=1580 && c[0]<1593 && c[1]==c[0]+13){v[0]=cell_store[c[0]];v[1]=cell_store[c[1]];return 0;}  /* the WB shift in force (R4-8) */
     if(n==LOOK_CELLS){                      /* a Colour Profile's camera cells (Capture) */
         CHECK(c[0]==928 && c[12]==908 && c[13]==904 && c[16]==978);
@@ -620,6 +622,23 @@ static void actions_flow(void){
             b2=(s16)(last_block[OMK_ISPB_MATRIX+16]|last_block[OMK_ISPB_MATRIX+17]<<8);
         CHECK(r0>128 && b2<128); }          /* A: red up, blue down */
     snapshot("see-through-wb-live");
+    /* R4-8: a change of WB mode over Live View as the temperatures' gains: Daylight (6) in force, Shade in the draft
+       (warmer: red up, blue down), Kelvin 5400 in force and the draft's 3000 K (cooler); Auto: shown after Save */
+    fake_wb=6;press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_WB]==0);
+    press(OMK_KEY_DIAL_FRONT,3);step(NULL);
+    CHECK(style.wb_live && preview.wb_kr>0 && preview.wb_kb<0 && preview.wb_ab==2 && last_block_on);
+    {   int r0=(s16)(last_block[OMK_ISPB_MATRIX]|last_block[OMK_ISPB_MATRIX+1]<<8),
+            b2=(s16)(last_block[OMK_ISPB_MATRIX+16]|last_block[OMK_ISPB_MATRIX+17]<<8);
+        CHECK(r0>140 && b2<110); }
+    snapshot("see-through-wb-mode-live");
+    press(OMK_KEY_DIAL_FRONT,-2);step(NULL);           /* Auto: no temperature */
+    CHECK(!style.wb_live && !preview.wb_kr && !preview.wb_kb);
+    fake_wb=9;fake_kelvin=5400;press(OMK_KEY_DIAL_FRONT,4);step(NULL);   /* Kelvin, the draft's step */
+    ws_value(&wsd,&v);
+    CHECK(v.x[RX_WB]==RXW_KELVIN && style.wb_live && (preview.wb_kr!=0)==(rx_kelvin(v.x[RX_KELVIN])!=5400));
+    press(OMK_KEY_DIAL_FRONT,-5);step(NULL);           /* the camera's own mode again */
+    CHECK(style.wb_live && !preview.wb_kr && !preview.wb_kb);
+    fake_wb=18;press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_WB]==2);step(NULL);
     press(OMK_KEY_DIAL_FRONT,-2);CHECK(!preview.wb_ab);tap_ok();ws_live=0;
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_LEFT,0);
     ws_value(&wsd,&v);

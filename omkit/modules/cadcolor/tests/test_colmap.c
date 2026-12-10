@@ -154,6 +154,22 @@ int main(void)
     }
     if (failed)
         return 1;
+    {   /* R4-8: a WB temperature change as the gains of R and B */
+        int kr, kb, kr2, kb2;
+        CHECK(col_wb_kelvin_gains(5300, 5300, &kr, &kb) == 0 && kr == 128 && kb == 128);
+        CHECK(col_wb_kelvin_gains(5300, 7500, &kr, &kb) == 0 && kr > 140 && kb < 110);    /* Shade: warmer */
+        CHECK(col_wb_kelvin_gains(7500, 5300, &kr2, &kb2) == 0 && kr2 < 128 && kb2 > 128);  /* back: cooler */
+        CHECK(kr * kr2 / 128 >= 124 && kr * kr2 / 128 <= 132);                       /* the two undo each other */
+        CHECK(col_wb_kelvin_gains(14000, 2000, &kr, &kb) == 0 && kr == 64 && kb == 256);  /* clamped */
+        CHECK(col_wb_kelvin_gains(0, 5300, &kr, &kb) == -1 && col_wb_kelvin_gains(5300, 30000, &kr, &kb) == -1);
+        u8 blk[OMK_ISPB_SIZE] = {0};
+        signed char nomix[COL_MIX] = {0};
+        CHECK(col_put_mix_wb_k(blk, nomix, 0, 0, 128, 128) == 0);
+        CHECK(col_put_mix_wb_k(blk, nomix, 0, 0, 160, 96) == 1);
+        CHECK((s16)(blk[OMK_ISPB_MATRIX] | blk[OMK_ISPB_MATRIX + 1] << 8) == 160);
+        CHECK((s16)(blk[OMK_ISPB_MATRIX + 8] | blk[OMK_ISPB_MATRIX + 9] << 8) == 128);
+        CHECK((s16)(blk[OMK_ISPB_MATRIX + 16] | blk[OMK_ISPB_MATRIX + 17] << 8) == 96);
+    }
     puts("ok");
     return 0;
 }

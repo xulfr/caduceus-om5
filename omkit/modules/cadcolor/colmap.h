@@ -28,6 +28,11 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
  * taken as about 2.3 % (3 / 128) of the channel's gain: an approximation of the camera's own shift, a camera check.
  * 0 - nothing to put (no mix, no shift) */
 int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm);
+/* R4-8: as col_put_mix_wb, with the gains of R and B (128 = 1, 64..256) of a WB temperature change over the shift */
+int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, int kr, int kb);
+/* R4-8: the gains of R and B (128 = 1, 64..256) that turn a picture white balanced for `from` K into one balanced for
+ * `to` K (a black body's light). 0, or -1 a temperature out of 1000..20000 */
+int col_wb_kelvin_gains(int from, int to, int *kr, int *kb);
 
 /* Tone over the camera's gamma (legacy hsl.s tint_refresh / tn_tables and wb.s st_tint; tests/st_assert.mjs is the
  * reference): per channel a delta by output level, c' = clamp(c + d[c >> 4], 0, 4095).

@@ -142,19 +142,69 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX])
         put16(block + OMK_ISPB_MATRIX + 2 * i, f[i]);
 }
 
+/* R4-8: a black body's linear sRGB, R / G and B / G in Q10, by mired 70..500 in steps of 10 (14286 K .. 2000 K): Planck's
+ * law over Wyman, Sloan and Shirley's fit of the CIE 1931 observer, XYZ to linear sRGB (6504 K comes out within 6 % of
+ * neutral). The camera's WB is its own, so this is an approximation to judge on the camera */
+static const u16 bb_rgb[44][2] = {
+    {821, 1730}, {845, 1642}, {871, 1556}, {899, 1473}, {929, 1392}, {961, 1314}, {995, 1240}, {1031, 1169},
+    {1069, 1101}, {1109, 1037}, {1151, 976}, {1194, 918}, {1240, 863}, {1287, 811}, {1337, 761}, {1388, 715},
+    {1441, 670}, {1497, 628}, {1554, 589}, {1613, 551}, {1675, 515}, {1738, 481}, {1804, 449}, {1872, 418},
+    {1942, 389}, {2015, 362}, {2090, 335}, {2168, 310}, {2248, 286}, {2331, 264}, {2417, 242}, {2506, 221},
+    {2597, 201}, {2692, 182}, {2791, 164}, {2892, 147}, {2997, 130}, {3106, 114}, {3218, 99}, {3335, 84},
+    {3456, 70}, {3581, 56}, {3710, 42}, {3845, 30}};
+
+static void bb_at(int kelvin, u32 *r, u32 *b)
+{
+    u32 m = (u32)(1000000 / kelvin), i, f;
+
+    m = m < 70 ? 70 : m > 500 ? 500 : m;
+    i = (m - 70) / 10;
+    f = (m - 70) % 10;
+    if (i >= 43) {
+        *r = bb_rgb[43][0];
+        *b = bb_rgb[43][1];
+        return;
+    }
+    *r = (bb_rgb[i][0] * (10 - f) + bb_rgb[i + 1][0] * f + 5) / 10;
+    *b = (bb_rgb[i][1] * (10 - f) + bb_rgb[i + 1][1] * f + 5) / 10;
+}
+
+int col_wb_kelvin_gains(int from, int to, int *kr, int *kb)
+{
+    u32 r0, b0, r1, b1, g;
+
+    if (from < 1000 || to < 1000 || from > 20000 || to > 20000)
+        return -1;
+    bb_at(from, &r0, &b0);
+    bb_at(to, &r1, &b1);
+    /* white balanced for `to` instead of `from`: each channel divided by the light `to` assumes, times the one `from` did */
+    g = (r0 * 128 + r1 / 2) / r1;
+    *kr = (int)(g < 64 ? 64 : g > 256 ? 256 : g);
+    g = (b0 * 128 + b1 / 2) / b1;
+    *kb = (int)(g < 64 ? 64 : g > 256 ? 256 : g);
+    return 0;
+}
+
 int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm)
+{
+    return col_put_mix_wb_k(block, mix, ab, gm, 128, 128);
+}
+
+int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, int kr, int kb)
 {
     s16 f[9];
     s32 g[3], v;
     u32 i, c;
 
-    if (!ab && !gm)
+    if (!ab && !gm && kr == 128 && kb == 128)
         return col_any(mix, COL_MIX) ? (col_put_mix(block, mix), 1) : 0;
     ab = ab < -14 ? -14 : ab > 14 ? 14 : ab;
     gm = gm < -14 ? -14 : gm > 14 ? 14 : gm;
-    g[0] = 128 + 3 * ab;                    /* A: warmer, red up and blue down; B the other way */
+    kr = kr < 64 ? 64 : kr > 256 ? 256 : kr;
+    kb = kb < 64 ? 64 : kb > 256 ? 256 : kb;
+    g[0] = ((128 + 3 * ab) * kr + 64) >> 7; /* A: warmer, red up and blue down; B the other way; then the Kelvin's gains */
     g[1] = 128 + 3 * gm;                    /* G: greener; M: green down */
-    g[2] = 128 - 3 * ab;
+    g[2] = ((128 - 3 * ab) * kb + 64) >> 7;
     col_mix_matrix(mix, f);
     add_part(block, OMK_ISPB_P_MATRIX);
     for (i = 0; i < 3; i++)

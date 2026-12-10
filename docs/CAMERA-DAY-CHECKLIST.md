@@ -45,7 +45,8 @@ One pass, release card is fine:
 - [ ] INFO closes any sheet INFO opened (R4-5).
 - [ ] Settings row at the end of Recipes: Profile slots, Studio colours (R4-6).
 - [ ] A tool opens on Live View; INFO toggles its two views only (R4-7, R4-11 colour bars over Live View).
-- [ ] WB shift previewed in Live View (R4-8).
+- [ ] WB shift previewed in Live View (R4-8); with the camera on Daylight, choosing Shade or a Kelvin in the WB tool
+      warms or cools Live View before Save (CADCOLOR 0.9; approximate: compare with the photo).
 - [ ] Rear dial: RECIPES (Colour, Mono) and INGREDIENTS (Looks, Mono, Camera, Art) (R4-10).
 - [ ] Graduated ND (Detail): row order; a still with it on (L-1).
 
