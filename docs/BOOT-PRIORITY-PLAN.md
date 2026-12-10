@@ -40,7 +40,7 @@ writes every line to the card, so a release boot is somewhat faster.
 | 1807–1850 | Power hooks; optics layer set up (825 KB worker buffer) | 43 |
 | 1850–1974 | Loading CREATPRF (a 2.5 KB image) | 124 |
 | 1974–2352 | CREATPRF `module_init` | 371 |
-| | of which the dial hint hook (2048→2124) | 76 |
+| | of which the dial hint hook (2048→2124): its own work is a few byte checks and one 5-byte write; the rest is `log_checkpoint` flushing the log to the card, which a debug build does at each checkpoint and a release build does not | 76 |
 | | of which the time after "3 colour and 3 monochrome" (2174→2352), not logged | 178 |
 | 2376–2537 | Loading CADCOLOR (115 KB image, 174 KB bss) | 161 |
 | 2537–2627 | CADCOLOR `module_init`: 6 missing-file opens of about 5 ms each, LOOKS.BIN, the ISP and grain hooks | 85 |

@@ -6,14 +6,15 @@
 Continue xulfr/caduceus-om5 on main (or the branch the session names; merge it
 from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
 docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 11 (b50) was the last card
-on the camera; 0035-0039 and CADCOLOR 0.8 are host-built only.
+on the camera; 0035-0040, CREATPRF 1.8 and CADCOLOR 0.8-0.11 are host-built only.
 Open, in order:
 1. R4-12 restarts: round 11's log has one while scrolling the camera's own
    Picture Mode Art filters with no CADCOLOR activity. Await the owner's
    module-off test (OMKIT.INI [modules]: CADCOLOR, then CADPMTO, then
    CREATPRF off).
 2. R4-13 boot priority: camera-read the new `boot:` line (0035) with 0036, 0037
-   and CADCOLOR 0.8 (docs/CAMERA-DAY-CHECKLIST.md).
+   0040 and CADCOLOR 0.8-0.11 (docs/CAMERA-DAY-CHECKLIST.md); R4-8 WB and R4-9
+   mono (opt-in) Live View previews.
 3. R4-14 OMKit 0.3.0: owner chose to stay on 0.2.0 for now (2026-12-10;
    research/OMKIT-0.3.0-REBASE-2026-12-10.md).
 4. L-1 graduated ND (core 0034, CADCOLOR Detail): camera check of row order and
@@ -35,76 +36,14 @@ round 8 (b47, core 0033, `caduceus-round8(-debug).zip`). Since then, host only (
 build: colour wheel blobs one size; R4-8 WB shift previewed in Live View (`col_put_mix_wb`, cells 1578/1580/1593);
 R4-9 mono hold-MENU Reset sheet and Live View editing (`mono_ui.live`); R4-10 library as RECIPES (Colour, Mono) and
 INGREDIENTS (Looks, Mono, Camera, Art) on the rear dial, `tabs =` config removed. R4-1 (effects never on) diagnosed
-statically, not fixed: suspect `drv_pm_is_cc` reading setting 111 off CPU 0; at the next build add `drv_cpu()` and
-`prof_pm_mode()` to core 0033's per-still line. Later section of the ROADMAP: L-1 Live GND (static: the OM-5 II's
+statically, not fixed: suspect `drv_pm_is_cc` reading setting 111 off CPU 0; core 0033's per-still debug line
+already gives the CPU and `prof_pm_mode()`: read it from the next debug log. Later section of the ROADMAP: L-1 Live GND (static: the OM-5 II's
 Shade Effect mask sits beside core 0023's vignette route; the mask is a 160 x 120 16-bit resource, so a core patch can
 fill it after `e148_band_mask_load`), L-2 subject detection (parked; ask nsud). [Note](research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md).
 Next: the next build only when the owner asks; then the camera round for R4-1, R4-8..10.
 
-**2026-12-07 (owner asleep; roadmap work without camera tests, bug hunt afterwards).** Merged from parallel
-work, all host-tested, OM-Emu 11 cases: Color Creator home (`[CADCOLOR] home = cc`, default), recipe format v2
-(effects, WB mode/Kelvin; archive v3 only when used), Camera tab with the camera's own modes (core 0020, API 36),
-ND32/ND64 marks (core 0021), release tooling (`tools/migrate_legacy_card.py`, `tools/return_to_stock.py`,
-[draft notes](docs/RELEASE-NOTES-DRAFT.md)), research notes on tone curve, optics, colour grain, Clarity/Shading.
-Later: freeform tone curve (core 0022, API 37) and halation/glow on Color Creator's stills (core 0023, API 38),
-host only. Backup branches `ccr-ec1f7aa6-3mp5up-ag*` hold the agents' raw work; delete once reviewed. No camera tests yet.
-Then the "can start now" list, all built and host-tested, none on the camera: colour grain (front strength, rear
-colour), halation/glow radius and threshold per recipe, Clarity (optics PAIR route) and Shading as Vignette (the
-firmware's shading pass on key-11 stills, new hook at the setup gate `0x6038a5ad`) - all in core 0023 (API 38,
-unreleased); [INSTALL-OMKIT.md](docs/INSTALL-OMKIT.md); FW-8 (core 0024: no screen timeout over a full-screen
-visit). Then (owner: "work through those"): WB mode/Kelvin written on Apply (cells 1578/1632), mono recipe
-mixing (C + JS), effects without grain files (core 0025; CADCOLOR takes the grain route, `effects = off` to opt out),
-C1–C4 recall [design](research/OM5II-CUSTOM-MODE-RECALL-2026-12-07.md), [bug-hunt traces](research/OM5II-BUG-HUNT-PREP-2026-12-07.md)
-(core 0026: WARN/ERROR flushed at once; `[CADCOLOR] settle_ms` test switch); trial cards `caduceus-bughunt-0026(-debug).zip`
-(b33) with the owner. Then C1–C4 recall implemented (core 0027, API 39 `pm_custom`; CADCOLOR `CUSTOM.DAT` links), host
-only. Round 1 crashed (half-installed grain hooks, fixed in core 0028); round 2 (`caduceus-bughunt2`, b35) had no
-crashes, and the owner's six notes are R2-1..R2-6 in the ROADMAP. All six are in, host-tested and on OM-Emu b37/b38 (11
-cases); none is camera-tested. Core 0029 hides the Picture Mode screen's controls during the 0.3 s leave; core 0030 (API 40
-`pm_name`) shows the recipe's name on the control panel. `CURRENT.DAT` keeps each profile's applied recipe. Studio home
-[design spike](research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md): step A (wording) is in, step B (two tabs) awaits the owner.
-Build `b38`, `expected.json`; round-3 card `caduceus-round3(-debug).zip`.
-
-**State (2026-12-06).** [ROADMAP.md](ROADMAP.md) is the only roadmap. Older plans are marked superseded and kept for
-their links.
-
-- **Camera, owner:** card `868b1c05…f6` (0014/0015, CADCOLOR 0.7). Full-screen entry, keys and MENU back work.
-- **Two restarts fixed** on host and emu ([report](research/OM5II-STUDIO-CAMERA-1-2026-12-06.md)): 0016 (timeout
-  with Studio up leaves as OK does), 0017 (Picture Mode keys dropped ~0.3 s while Studio's drawing comes down).
-- **Open:** opening Picture Mode before core starts leaves Studio unavailable until the camera is switched off and
-  on, with no log after `ready`. A debug card was sent to capture it.
-- **Fix card:** `caduceus-studio-0017.zip` `c7d98e84…c1f163`, CORE.BIN `4d73a45f…ad50`. Modules unchanged. Debug variant
-  `8296cb79…cab3`. [Trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
-- **Emulator:** `run_scp.py` (eleven cases, about 10 min). OM-Emu runs no C3D, so 0017's drop is not exercised there.
-- **Studio redesign** (design agreed; `tools/profile-studio/design/`): steps 1–4 of MIGRATION.md built, host-tested,
-  pushed (`5eb00b4`, `616b383`, `781c034`, `a63d931`); [trial](tools/profile-studio/FULLSCREEN-TRIAL.md).
-  - Step 5 landed in `79b9688`. Step 6 now has a shared library and separate homes for colour and monochrome.
-    A cross-kind OK switches mode and writes the selected recipe. Both kinds offer Profile slots.
-  - Step 7 (Codex): the mono five-tool workspace, edit in place, Save and apply with draft recovery. Step 8: Detail
-    rows from the effects table. The owner camera-tested steps 6–8 (Codex's work).
-  - Step 9a: the recipe archive (`recfile.h`), `STUDY2A/B.DAT` and `MONO2A/B.DAT`: 100 recipes per kind, a favourite
-    flag per record, homes kept across power-off. No v1 migration (owner: nobody holds v1 libraries; old files are
-    neither read nor removed). Step 9b: a recipe saved from a blend keeps base, B, amount and adjustments as values in
-    a record section and reopens as the blend. Host (`test_archive.c`, `test_studioflow.c`, JS) and OM-Emu; camera
-    pending. CADCOLOR bss 130,004 bytes (arena about 3 MB): live and pending libraries with blends, one file buffer.
-  - Card `caduceus-studio-redesign-9.zip` `85f8cf97…8d7f` (CORE.BIN `28982e21…4e97`): camera-tested by the owner.
-    Its CORE.LOG had two restarts with Studio, not reproduced on OM-Emu; debug variant `4296d82d…897` sent to catch
-    the NMI record (open). Owner's notes then became step 10 (MIGRATION.md): YOUR RECIPES / LOOKS, + New recipe,
-    one working profile per kind (Profile 2, `home_of()`) with no Apply to question, the picture first with shorthand,
-    Colour as HSL bands (Up/Down colour, rear dial tab, front dial value), prettier curves, mix and split pictures.
-  - Step 11 (owner agreed): colour wheel overview, grading wheels, start markers, curve regions, WB sliders.
-  - Card `caduceus-studio-redesign-10.zip` `bb3a2c35…b7a7` (steps 10–11): the owner's log has two restarts (one
-    early with no input, one with Studio up). Redesign-11 (CADCOLOR `81809590…5ed9`, 87,256 bytes) makes the
-    drawing buffers static (`studio_frame` stack 768 → 376 bytes) and fixes HOME's overlap; use its debug variant
-    (debug core `a799a646…8613`, log_level debug; ZIPs `0f592d06…699e`, debug `518382a3…dbba`) for the NMI record.
-  - Debug log `44144d4e` (owner): both photo crashes followed Studio's own mode change from Natural (`pm_select`);
-    runs already on CP2 shot fine. **Owner, 2026-12-06: finish the roadmap first, then bug-hunt; no trial cards until
-    then.** Color Creator becomes Caduceus's mode ([research](research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md)):
-    core patch 0019 (API 35, `pm_select(OMK_PROF_CC)`, `pm_mode`) is in the queue, CADCOLOR does not use it yet.
-    Since then (host, frames; emulator 11 cases on b25): tone curve as a monotone cubic, library tabs on the rear
-    dial with larger rows and type, Paste <tool> from, see-through (OK while adjusting) with a live preview of the
-    draft's colour tables. Next: CADCOLOR on Color Creator (needs setting names from the camera), WB mode/Kelvin.
-  - Rules kept: profile writes only on OK presses (`prof_write`, `pm_select`), never on OK_UP; nothing asked after
-    Studio closes; ≤ 480 display records per frame (asserted in `test_studioflow.c`); compact shelf unchanged.
+Earlier: 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
+steps 1-11, the restarts) are in [docs/archive/HANDOVER-2026-12-07.md](docs/archive/HANDOVER-2026-12-07.md).
 
 The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
 [docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and
