@@ -6,7 +6,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "../shelf_state.c"
-#include "../shelf_panel.c"
+#include "../jacket.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
 #include "../editui.c"

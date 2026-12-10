@@ -6,7 +6,7 @@
 #define STUDIO_COPIES 8                   /* the scenario below fills the library: a small ceiling */
 #define MONO_COPIES 8
 #include "../shelf_state.c"
-#include "../shelf_panel.c"
+#include "../jacket.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
 #include "../editui.c"
