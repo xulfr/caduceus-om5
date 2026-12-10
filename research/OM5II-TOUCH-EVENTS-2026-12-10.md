@@ -38,6 +38,17 @@ No code patch is needed: the callback is a data word.
 3. A new event, `OMK_EV_TOUCH {gesture, x, y}`, is posted from the core task to the visit's module. CADCOLOR would
    take taps and slides on its chips: a slide along a HSL chip as the dial, a tap on a tool's control to select it.
 
+## Built: the logging hook (core 0046, 2026-12-10, host only)
+
+`[debug] touch = log` (off by default). The core task swaps `tp_gesture_cb` for `drv_tramp_touch` once `tp_gesture_on`
+is 1, and again if the firmware registers anew. The trampoline (thunks.s) calls `drv_touch_seen(record)`, which copies
+the gesture, x | y << 16, the two extra words and its CPU into an 8-entry ring through the uncached alias. It then calls
+the kept callback with d0, d1 and a0 as they came. The core task logs each entry: `touch: gesture <code> at x, y (extra
+…) on cpu N`. Nothing is changed or held back.
+
+Statically, the code right after the dispatch (0x601ac7c8..) checks a gesture's points against 0x2d0 (720) and 0x1e0
+(480), so the coordinates are most likely the 720 x 480 screen's.
+
 ## To learn on the camera first
 
 - **The coordinates' space**: panel units or the 720 x 480 screen, and the rotation on the vari-angle screen. Plan: a

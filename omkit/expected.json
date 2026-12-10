@@ -45,17 +45,18 @@
     "0042-fix-profiles-The-stock-Color-Creator-is-raw-9-not-11.patch",
     "0043-feat-modules-Submodules-loaded-by-their-parent-when-.patch",
     "0044-fix-grain-Color-Creator-s-stills-are-job-key-9.patch",
-    "0045-fix-isp-The-camera-s-gamma-is-never-one-of-ours.patch"
+    "0045-fix-isp-The-camera-s-gamma-is-never-one-of-ours.patch",
+    "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "95d31843946c9eeea6a12c9c799935a93ae2ee8f0a5d449f16a66d9ae61e6a08",
-      "size": 152960
+      "sha256": "f4c4c9e0b0e90de3172ae417f9722c913ee9af8238180418a23878b99135fc66",
+      "size": 153600
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "1c71bf11be3cbf92f891ea59ba03974691829ea6a069f1e3f19d1bf36116dd0c",
-      "size": 230784
+      "sha256": "fa4aa0d59bc4d307b9a4695a3f32981ea4eada30b0ecb854a63805508657072e",
+      "size": 231424
     },
     "CADCOLOR.OMM": {
       "sha256": "2f1dd6c71f9adc8dc505267d106bb331c317536050db7569aca27aa7598ff934",

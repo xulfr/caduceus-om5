@@ -445,7 +445,7 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <tr>
 <td>R5-7</td>
 <td>Touch controls in Live View: the big HSL chips look touchable</td>
-<td>static reading done (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-TOUCH-EVENTS-2026-12-10.md">note</a>): the gesture engine calls one registered callback, a data word (0x620c8984), with the gesture (tap, slide, flick, long press, …) and x, y; a core hook can swap the pointer after start, with no code patch. Next: a logging-only hook on a debug card for the coordinates and the task, then <code>OMK_EV_TOUCH</code> and CADCOLOR's chips</td>
+<td>static reading done (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-TOUCH-EVENTS-2026-12-10.md">note</a>): the gesture engine calls one registered callback, a data word (0x620c8984), with the gesture (tap, slide, flick, long press, …) and x, y; a core hook can swap the pointer after start, with no code patch. Statically, the engine checks x against 720 and y against 480, so the coordinates are the screen's. Core 0046 (host built): <code>[debug] touch = log</code> swaps the word for a trampoline that logs each gesture (code, x, y, CPU) and calls the camera's callback unchanged. Next: that on a debug card, then <code>OMK_EV_TOUCH</code> and CADCOLOR's chips</td>
 </tr>
 <tr>
 <td>R5-8</td>

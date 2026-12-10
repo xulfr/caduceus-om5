@@ -60,6 +60,12 @@ skin smooth)? The RAW stays colour. Log: `experiment: Color Creator in monochrom
 If clean: remove `cc_mono`, set `[CADCOLOR] mono_home = cc` (0.17). OK on a Monochrome recipe then stays on Color
 Creator (log `color creator: monochrome <name>`); a colour recipe after it is colour again; power off and on keeps it.
 
+## 5b. Next debug card only: touch (R5-7, core 0046)
+`[debug] touch = log` in OMKIT.INI. Log: `touch: gestures logged`. On the shooting screen, in the camera's own menus and
+with Studio open: tap each corner, slide left and right, long-press, double-tap. Each gives `touch: gesture <code> at x,
+y ... on cpu N`. Is x, y the screen (0..719, 0..479) and the right way round with the screen flipped out? Nothing should
+behave differently with it on.
+
 ## 6. Still open
 - R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right
   after a Studio frame; opened at 10.6 s it lasted 3 minutes). A: power on, open Studio at once, scroll Looks then Art
