@@ -53,7 +53,7 @@ def modules():
 
 
 def upstream_modules():
-    """omkit/UPSTREAM_MODULES: OMKit's own modules built from the pinned tree, unchanged: [(name, version)]"""
+    """omkit/UPSTREAM_MODULES: OMKit's own modules built from the pinned tree with the queue: [(name, version)]"""
     lines = (HERE / 'UPSTREAM_MODULES').read_text().splitlines()
     return [tuple(line.split()[:2]) for line in lines if line.strip() and not line.startswith('#')]
 

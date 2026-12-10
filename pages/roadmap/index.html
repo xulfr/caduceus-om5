@@ -29,7 +29,7 @@ keep their files for their research links, each marked as superseded by this pag
 <p>The owner does all flashing and camera tests. Evidence is labelled <strong>host</strong>, <strong>emu</strong> (OM-Emu), <strong>static</strong> or
 <strong>camera</strong>. Emulator results are never called camera results.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#where-it-stands-2026-12-06">Where it stands (2026-12-06)</a><a href="#1-stabilise-now">1. Stabilise (now)</a><a href="#2-studios-design-and-user-experience">2. Studio's design and user experience</a><a href="#3-recipes-as-ingredients">3. Recipes as ingredients</a><a href="#4-colour-and-tone-controls">4. Colour and tone controls</a><a href="#5-original-caduceus-features-on-omkit">5. Original Caduceus features on OMKit</a><a href="#6-release">6. Release</a><a href="#later-owner-2026-12-06">Later (owner, 2026-12-06)</a><a href="#closed-or-parked">Closed or parked</a><a href="#community-handover">Community handover</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#where-it-stands-2026-12-06">Where it stands (2026-12-06)</a><a href="#1-stabilise-now">1. Stabilise (now)</a><a href="#2-studios-design-and-user-experience">2. Studio's design and user experience</a><a href="#3-recipes-as-ingredients">3. Recipes as ingredients</a><a href="#4-colour-and-tone-controls">4. Colour and tone controls</a><a href="#5-original-caduceus-features-on-omkit">5. Original Caduceus features on OMKit</a><a href="#6-release">6. Release</a><a href="#later-owner-2026-12-06">Later (owner, 2026-12-06)</a><a href="#later-camera-features-owner-2026-12-07">Later: camera features (owner, 2026-12-07)</a><a href="#closed-or-parked">Closed or parked</a><a href="#community-handover">Community handover</a></nav>
 <section class="card">
 <h2 id="where-it-stands-2026-12-06">Where it stands (2026-12-06)</h2>
 <ul>
@@ -191,8 +191,8 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>host (flow tests, frames); camera pending</td>
 </tr>
 <tr>
-<td>See-through mode: while adjusting, OK leaves only a bar at the foot (the tool, its controls, the keys) and draws nothing above it; OK again or Left brings the panel back. The draft's colour tables are previewed on the profile in use as it changes (hue, lightness, channel mix, split tone, black and white points: "Live"); saturations, tone points, contrast, WB and sharpness are camera settings written only on Save ("Shows after Save"). Static: the full drawing's surface is cleared to transparent every frame (editor.c), as the Color Creator ring over live view; whether the camera shows live view under it, and the preview's timing (slow table changes at most once a second), are camera checks. No preview over a mode that is no Colour Profile (until Color Creator)</td>
-<td>host (flow test, frame); camera pending</td>
+<td>See-through mode, first form (OK left a bar at the foot): replaced by Live View, rows R2-8 to R2-12. Still true: the draft's colour tables (hue, lightness, channel mix, split tone, black and white points) are previewed live; saturations, tone points, contrast, WB and sharpness are camera settings written only on Save. Camera checks: live view under the clear surface, and the preview's timing</td>
+<td>superseded; camera pending</td>
 </tr>
 </tbody>
 </table></div>
@@ -230,7 +230,7 @@ controls take several presses to reach; and every screen carries a block of key 
 <tr>
 <td>R2-5</td>
 <td>The home's Yours / Looks / Camera mixes bases with recipes: Right on a look (Portra 400) makes a new recipe rather than editing the look. Needs a design spike</td>
-<td>host: step A is in. The middle tab is Built-in, Right on a built-in reads "Copy and edit", and the workspace says "Copy of Portra 400" and "Saves as a new recipe". Step B (two tabs: Recipes and Camera) is the default (owner, 2026-12-07; host flow test, frame <code>library-merged</code>); <code>[CADCOLOR] tabs = 3</code> gives the three tabs back</td>
+<td>host: step A is in. The middle tab is Built-in, Right on a built-in reads "Copy and edit", and the workspace says "Copy of Portra 400" and "Saves as a new recipe". Step B (two tabs: Recipes and Camera) is the default (owner, 2026-12-07; host flow test, frame <code>library-merged</code>); superseded by R4-10 (Recipes and Ingredients), <code>tabs</code> removed</td>
 </tr>
 <tr>
 <td>R2-6</td>
@@ -241,6 +241,159 @@ controls take several presses to reach; and every screen carries a block of key 
 <td>R2-7</td>
 <td>See-through bar as graphics (owner, 2026-12-07: "instead of HSL text, a mini gradient, like the OM-3 colour wheel"): each tool's picture in small on the left (Colour: the twelve colours as a wheel, Yellow at the top, the one adjusted pulled out and ringed gold, camera and recipe swatches; Split tone: the three grading wheels and the tinted ramp; WB: the A-B / G-M grid and the mode or Kelvin light; Tone: the curve with the moved point; Mix: before and after), and the controls as sliders whose bands are the control's own colours (the colour's hue, saturation and lightness; Kelvin's light; the WB casts; the tint colours and strength; the WB modes as cells), a dim tick where the value started. Detail and Base: two columns of sliders</td>
 <td>host (flow test, frames st-*); camera pending</td>
+</tr>
+<tr>
+<td>R2-8</td>
+<td>Transparent see-through and reskin (owner, 2026-12-07: no OK back and forth; truly transparent, bigger, readable; "not sure about all this brown and yellow"). Choosing a tool goes straight to see-through (Base, Points and monochrome: the panel); OK is the full panel. No bar: floating chips over live view - the colour or tool with its place ("4 of 8") and Live / Shows after Save at the top, the tool's picture at the bottom left (the OM-3-style twelve-colour wheel, the band's grading wheel, the WB grid, the curve, the mixer), the controls as chips along the bottom (three, or four without a picture, about the adjusted one, ringed in the accent), the keys on a pill. Text 14 px and up (names 16, values 18, title 22). Palette: neutral slate with a teal accent by default; graphite and blue, navy and peach, and the first warm brown kept as build options (STUDIO_PALETTE)</td>
+<td>host (flow test, frames); camera pending: legibility over a real picture, and whether the clear surface shows live view</td>
+</tr>
+<tr>
+<td>R2-9</td>
+<td>Palette as a setting and glass chips (owner, 2026-12-07: navy and peach; "a setting so users can choose"; "just a hint of being able to see through them"): <code>[CADCOLOR] palette = navy</code> (default), slate, graphite or warm, read at start; the see-through chips' background at 85 % with a faint light edge, the adjusted one outlined in the accent. In camera: library → More → Studio colours, OK the next palette at once, kept in <code>STYLE.DAT</code> (over the setting)</td>
+<td>host (flow test, frames); camera pending: whether the plane's alpha shows live view through the chips</td>
+</tr>
+<tr>
+<td>R2-10</td>
+<td>See-through picture large and middle right, Hide UI (owner, 2026-12-07: "move the wheel/tone curve up to the middle right and make it bigger ... this is all about the editing"; "a 'hide UI' button"). The tool's picture is a 232 px chip at the middle right (the colour wheel 100 px in radius, the grading wheel, the WB grid at 14 px a cell, the curve, the mixer); the controls use the full width below. Right hides everything (Points keeps Right for its points); the dials still adjust and the preview follows; any other key only brings the UI back. Detail has a sketch (a low sun over a hill: glow, halation, the ridge's edge for sharpness and clarity, grain specks, vignette corners), since Live View shows none of them before Save; Base shows Start from, Blend with, the share as a bar and the result's twelve colours</td>
+<td>host (flow test, frames); camera pending</td>
+</tr>
+<tr>
+<td>R2-11</td>
+<td>See-through keys follow the layout, round pictures unboxed (owner, 2026-12-07: "the UI elements are spread left to right, so you'd expect left and right to move between them"; "the round stuff doesn't need a box"). Left / Right the control (Colour: Hue, Saturation, Lightness; Left on the first: back to the tools), Up / Down the colour (else the control), the dials adjust, OK hides everything (the dials still adjust; any other key only shows it again), MENU the full panel (MENU again: the tools), INFO resets. The colour wheel and the grading wheel float on a faint glass disc, no box</td>
+<td>host (flow test, frames); camera pending</td>
+</tr>
+<tr>
+<td>R2-12</td>
+<td>One key model across Studio (owner, 2026-12-07: "consistency with what each button does ... pressing menu to go back"). A tool opens in Live View (see-through); INFO switches Live View ⇄ the full panel, as INFO cycles the camera's display; MENU is back one step everywhere (a tool → tools → library → the camera), Left the same where nothing lies further left; OK taps hide the UI (Points: add a point), a held OK resets the control (colour and mono), as a held OK resets on the camera. See-through is called Live View in the hints. <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#one-key-model-owner-2026-12-07-consistency-between-screens">Key table</a></td>
+<td>host (flow test, frames); camera pending: that OK_HOLD reaches Studio</td>
+</tr>
+<tr>
+<td>R2-13</td>
+<td>Restart while editing a recipe (owner, 2026-12-07, round-4b debug log, run <code>08EFA67A</code>): Studio open from 3.4 s, a restart at about 51 s moving between Base and Colour in the tool list; no log line, the NMI record empty, the optics worker idle, memory and stacks well inside (GUI task 16 KB, Studio's deepest key path about 1.7 KB). Not explained. Suspect, unproven: the heaviest frames for the camera's renderer (OpenVG; every glyph a path): up to 80 KB and 458 records against core's 96 KB and 512. Now a test budget of 400 records and 64 KB a frame (no page under a sheet, the White balance grid at two steps a cell, a lighter Colour overview), and debug cards log every frame's size (<code>studio: frame ...</code>)</td>
+<td>host; camera pending (debug card)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="owner-feedback-2026-12-07-round-5-card-no-crashes">Owner feedback, 2026-12-07 (round-5 card: no crashes)</h3>
+<p>Round 5 (b45) ran without a restart. Design consistency, next:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R3-1</td>
+<td>Base opens on the panel while every other tool opens in Live View: Base opens in Live View too</td>
+<td>host (flow test); camera pending</td>
+</tr>
+<tr>
+<td>R3-2</td>
+<td>Keys still mean different things on different screens: INFO opens a menu on the lists but switches views in a tool; OK applies, saves, chooses or hides. Options in the <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-keys-options">design note</a></td>
+<td>owner, 2026-12-07: option A, INFO means "more" (menu or panel) everywhere and OK means "do it". Superseded by R4-2 and R4-7 (host done): OK is Done or Shoot, INFO toggles a tool's two views or opens More, and closes what it opened</td>
+</tr>
+<tr>
+<td>R3-3</td>
+<td>One picture per tool across the summary (tool list), the panel and Live View: Colour has three (the wheel with moving dots, the page of bands, the Live View wheel), which is a lot to read between screens. Direction to choose (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md#round-3-one-picture-per-tool">note</a>)</td>
+<td>owner, 2026-12-07: one picture per tool, the same in the panel and Live View, except where two add something: Colour keeps both the wheel (summary) and the gradient rows (adjusting). Host done with R4-7 and R3-6: one picture per tool in the tool list and Live View (the same colour wheel, split-tone wheel, WB grid, curve), Colour's bars as its second view, mono's curve the same in its panel and Live View</td>
+</tr>
+<tr>
+<td>R3-4</td>
+<td>Text too small on many pages (Split tone's panel especially): a minimum of 14 px for anything read, 16 for names and values</td>
+<td>host done: every label read on the Studio pages is 14 px or more (keycaps stay 12); camera untested</td>
+</tr>
+<tr>
+<td>R3-5</td>
+<td>Split tone as one wheel with the shadows, midtones and highlights markers together (the split in one place), the same in the panel and in Live View</td>
+<td>host done: one wheel with S, M, H markers in the panel (wheel right, controls left), the Tools list and Live View; camera untested</td>
+</tr>
+<tr>
+<td>R3-6</td>
+<td>Colour wheel in Live View: replace the pie with the selected slice pulled out (owner, 2026-12-07: "not a fan of the pie"). Start from the Tools list summary wheel (owner: "something like this one ... the hue shift is really handy here"): each colour a dot moved round by its hue shift, a line from where the camera has it. Make better use of the area: larger colour shapes that fill the wheel, growing outward with saturation and brighter or darker with lightness, the camera's position a faint mark; the selected colour ringed. Use the same wheel in the Tools list summary, so Colour has two pictures in all (this wheel and the gradient rows, per R3-3). Keep one or two records per colour (frame budget). Design first, then build</td>
+<td>host done: one wheel in Live View and the tools list: each colour a blob moved round by its hue shift and out by its saturation, larger when lighter, in its new colour, a line from a dot where the camera has it; the colour adjusted ringed in gold with a tick on the rim. The pie is gone; camera untested</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="owner-feedback-2026-12-07-round-6-card-design-sprint">Owner feedback, 2026-12-07 (round-6 card): design sprint</h3>
+<p>Round 6 (b46) ran without a restart. The owner asked for a whole-UI design sprint; the items below need design
+decisions unless marked host work. Proposals in the <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md">design note</a>,
+"Round 4: design sprint".</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R4-1</td>
+<td>Effects (vignette, glow, halation, grain) set in Studio showed neither in Live View nor in a picture taken. From the round-6 CORE.LOG: the recipe's effects reached the core ("effects of Color Creator 0: glow 4, halation 4, grain 3, clarity 4, shading -5"), but no still took them: neither the grain route nor the optics route ever saw the picture mode's effects in force (no "subject colour profile" or "job key 11" line), so the core did not count the picture mode as Color Creator, or a look was active, at those times. Grain alone also needs tile files in OMKIT\GRAIN, absent on the card. The effects are stills-only by design: Live View cannot show them (Studio's Detail sketch now says "SHOWS ON PICTURES ONLY"). Core 0033 logs, at each still, the stored mode, Color Creator or not, the look, the owner and the effects in force: the next debug card answers it Static reading (2026-12-08, host): the effects reach a still only when the grain service's <code>prof_fx_now</code> gives them, and the round-6 log never says "the effects of the picture mode in force on its stills (job key 11)", so it gave nothing at any service step after the save, shot or not. It needs (1) CADCOLOR as the effects' owner (logged), (2) no film look active (no look owner is logged, so likely none), and (3) the picture mode read as Color Creator: no colour profile held (the log's "active profile 0") and setting 111 read as 11. (3) is the suspect: <code>drv_pm_is_cc</code> reads 111 through the firmware's raw reader from the core task, and the driver elsewhere reads settings on CPU 0 only ("the settings getter is called on CPU 0 only", pictprof.c <code>hue_base</code>). Core 0033 logs the stored mode, Color Creator, the look and the owner at each still; at the next build add the CPU and <code>prof_pm_mode</code> to that line. If the read is the fault, the fix is for the GUI task to note Color Creator in the shared block, as <code>sh-&gt;still</code> is noted</td>
+<td>static diagnosis; the debug card's log to confirm</td>
+</tr>
+<tr>
+<td>R4-2</td>
+<td>OK means confirm or go forward everywhere (choose, apply, next screen); never "hide". Opening the editor needs its own key (Right, as "Copy and edit" now). Breadcrumbs along the top so Left/Right as back/forward reads as a path</td>
+<td>owner yes (2026-12-08); building. Done: in a tool OK is Done (back to the tools). No INFO or MENU long press reaches Studio (only OK has a hold), so hide is dropped and hold MENU is timed from MENU to its release. Also done: the path in the header ("New recipe › Split tone"); hold MENU opens Reset (R4-4)</td>
+</tr>
+<tr>
+<td>R4-3</td>
+<td>Looks are read-only bases; Right on one should say plainly it starts a new recipe from it, not edit the look. Separate "choose to shoot with" (OK) from "start a recipe from" (Right). Own recipes edit in place</td>
+<td>owner yes (2026-12-08); host done: on a look Right says "New recipe"; editing from a look is titled "New recipe", "From Portra 400"; your own recipes edit in place ("Edit"); camera untested</td>
+</tr>
+<tr>
+<td>R4-4</td>
+<td>Edits save as you go: no MENU, MENU, Save to keep a change. Reset by holding MENU: the whole recipe from the tool list, one tool from inside it</td>
+<td>owner yes (2026-12-08); host done for colour recipes: leaving a recipe saves its changes (your recipe in place, a look's as a new recipe under its automatic name), not applied; no Keep these changes? sheet. MENU acts on release; held 600 ms or more it opens Reset: "Reset <tool>" and "Undo all changes". OK on the tool list still saves and applies. Monochrome the same since R4-9 (leaving saves; hold MENU opens Reset); camera untested</td>
+</tr>
+<tr>
+<td>R4-5</td>
+<td>INFO opens a sheet but only MENU closes it: INFO must close what INFO opened</td>
+<td>host done: INFO closes any sheet (MENU and Left still do); sheets now show "OK Choose, INFO Close"; camera untested</td>
+</tr>
+<tr>
+<td>R4-6</td>
+<td>Studio colours (palette) out of the item's More sheet: that sheet is options for the selected thing; app settings go elsewhere</td>
+<td>host done: a "Settings" row (owner, 2026-12-08: "call it Settings") ends the Recipes list, colour and mono; it opens Profile slots and Studio colours. An item's More holds only that item's actions; camera untested</td>
+</tr>
+<tr>
+<td>R4-7</td>
+<td>Edit only in Live View: the panel goes; a tool opens on its Live View, and INFO cycles that tool's views only where a second one adds something (Colour: wheel by colour, then the gradient bars by H, S, L). The tool list keeps each tool's small picture. Supersedes R3-2's INFO = panel</td>
+<td>owner yes (2026-12-08); host done: a tool opens on Live View; INFO toggles a tool's two views where it has two (Colour: Live View and the bars), else does nothing. Hide UI dropped (owner, 2026-12-08: "only toggle between two ... drop the hidden functionality"). The panel stays only as Colour's bars and the curve's Points mode; camera untested</td>
+</tr>
+<tr>
+<td>R4-8</td>
+<td>White balance and effects in Live View (owner, 2026-12-08: "we should also show white balance and effects in the live view, no?"). WB: Studio writes the camera's WB only on apply (an OK press, FW-4), so Live View shows "Shows after Save"; a preview through the colour tables (a WB shift as a matrix in the ISP override Studio already uses for Live View) is likely possible. Effects: glow, halation, grain and clarity run on the still's job only (a CPU step per picture), far too slow for Live View's frames; vignette (the firmware's shading) may have a Live View path, to research. Options: preview WB in the tables; approximate vignette; a "Preview picture" key that takes nothing but shows one processed frame. Research (2026-12-07, host only): Studio's Live View block already carries GAMMA with per-channel deltas (split tone's path, <code>col_tone_deltas</code> into <code>col_put_gamma</code>) and a MATRIX part, so an A-B / G-M shift can be previewed as per-channel gains on top of the camera's own WB, the same as split tone shows now; a Kelvin change needs the camera's current WB to compute its ratio, which Studio does not read yet. Vignette: the atlas notes (nsud, Live GND, 2026-12-07) find the E-M5 III's Shade Effect multiplies photos by a stored 160 x 120 gain mask; whether that mask reaches Live View on the OM-5 II is to test. Built (host): while the draft keeps the camera's WB mode, Live View shows its A-B / G-M as the matrix's per-channel gains over the shift in force (read from the camera's cells), and the WB chip reads "Live"; a change of mode or Kelvin still shows after Save. A step is taken as 3/128 of a channel's gain, an approximation to judge on the camera. Vignette in Live View: still to test on the camera</td>
+<td>WB preview host done; camera untested</td>
+</tr>
+<tr>
+<td>R4-9</td>
+<td>Monochrome needs the same care (owner, 2026-12-08: "some TLC to the monochrome stuff soon"): Live View editing, OK Done, save as you go and hold-MENU Reset as colour now has; one picture per tool; the 14 px text floor on its pages</td>
+<td>part done (host): in a mono tool OK is Done (on release; held, Reset as before); leaving a changed mono recipe saves it (in place, or a new "Mono NN"), not applied, no Keep these changes? sheet; a failed save keeps the draft ("Not saved"); its text is 14 px or more. Also done (host): a mono tool opens over Live View, its controls as chips along the bottom (Left / Right the control, Left on the first back to the tools; the tone curve at the middle right); hold MENU opens Reset (Reset <tool>, Undo all changes). A Monochrome Profile's settings are the camera's own cells, written only on Save (FW-4), so Live View shows the recipe in use until then and the chip says "Shows after Save". A real mono preview would need CADCOLOR's tables over a Monochrome Profile (today it lays none there): whether the camera's mono pass comes after the matrix and tone parts is a camera test. The R4-10 library changes are in R4-10</td>
+</tr>
+<tr>
+<td>R4-10</td>
+<td>Recipes and ingredients (owner, 2026-12-08): recipes are what you make; looks, the camera's modes, mono presets and ART filters are read-only ingredients a recipe can start from (ART filters: shoot only). Library as two halves, Recipes (Colour, Mono) and Ingredients (Looks, Mono, Camera, Art filters), the rear dial through the pages; OK shoots, Right edits a recipe or starts one from an ingredient. Proposal in the <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-STUDIO-HOME-DESIGN-2026-12-07.md">design note</a>, "Round 5" Owner confirmed (2026-12-08: "all sounds good"). Host done: the library is two halves, six pages, stepped by the rear dial: RECIPES (Colour, Mono: New recipe first, your recipes favourites first, Settings last) and INGREDIENTS (Looks, Mono, Camera, Art: the film looks, the mono presets, the camera's own modes then its Picture Mode screen, its ART filters). An empty page (Art with no filter offered) is passed. OK reads "Shoot" everywhere; Right edits your recipe or starts a new one from a look or mono preset; on a camera mode or ART filter Right says "Shoot only". Each page comes back on the row it was left on. <code>[CADCOLOR] tabs</code> is gone (the old two- and three-tab layouts). Starting a recipe from a camera mode (Natural, Vivid...) is not built: the camera's per-mode settings are to read on the camera first; camera untested</td>
+<td>host done; camera untested</td>
+</tr>
+<tr>
+<td>R4-11</td>
+<td>HSL by colour over Live View (owner, round 9: "still in a panel with the dark background ... design a way of putting them over the top of the live view, but maybe not full screen width"). Proposal: a narrow glass column (about 300 px) at the left over Live View; one property at a time (Hue, Saturation or Lightness, the rear dial), so the twelve colours fit as compact gradient rows (about 28 px each) with no scrolling; Up/Down the colour, the front dial its value; INFO still toggles to the colour wheel</td>
+<td>host done (frames <code>st-colour-bars</code>, <code>st-colour-bars-sat</code>): INFO switches the wheel and the bars, both over Live View with the preview on; camera untested</td>
+</tr>
+<tr>
+<td>R4-12</td>
+<td>Restart on the camera (owner, round 9 debug log, run <code>113A84A4</code>): an ART filter (Soft Focus) chosen from Studio, Studio opened again from the control panel, one move drawn, then a restart about 0.5 s later with no log line and an empty NMI record. Not reproduced on the host (flow test <code>art-reentry</code>, also under AddressSanitizer)</td>
+<td>likely fix in round 11 (b50): round 10's log had both crashes while scrolling Looks, 84 firmware stock-mode queries a move; now asked only for the Camera and Art pages, once a visit. <code>trace = on</code> stays on the debug card. Round 11 debug log (run <code>1837DAEC</code>): a restart at about 16.5 s while scrolling Art filters with no CADCOLOR line at all (no library key, no Studio frame), so in the camera's own Picture Mode list, not Studio. The stock-mode queries are then not the (only) cause; suspects are the hooks live on that screen (CREATPRF's strip list, availability and renderer hooks; CADPMTO; CADCOLOR's pm_key pass-through). Next: the owner repeats the Art scroll with modules switched off in OMKIT.INI, one at a time (CADCOLOR, then CADPMTO, then CREATPRF)</td>
+</tr>
+<tr>
+<td>R4-13</td>
+<td>Boot priority (owner, 2026-12-07: "take a picture quickly (highest priority)", then "select the studio quickly from the SCP and not cause issues", the rest later). Round 10's log: OMKit ready 1.55 s after the stock camera; CREATPRF's init 371 ms (firmware-table check, dial hint hook, a 178 ms unlogged gap), CADCOLOR's load 161 ms and init 85 ms. Plan (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/BOOT-PRIORITY-PLAN.md">docs/BOOT-PRIORITY-PLAN.md</a>): step 0 a timing log (first half-press and still against <code>ready</code>); tier 1 the picture path only (CREATPRF's check cached by firmware hash, its UI hooks deferred; CADCOLOR's ISP hooks and current tables; module order in OMKIT.INI; CORE.STB written on change); tier 2 Studio selectable at once with a "Loading…" guard by ready level; tier 3 the library, looks and the rest from the service loop when idle. Card-only, no loader changes. 2026-12-10 (host): step 0 built (core 0035, a <code>boot:</code> line at ready and the first half-press and still); CREATPRF's icons set after ready (0036, CREATPRF 1.7, about 190 ms off the boot). <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/BOOT-PRIORITY-PLAN.md#progress-2026-12-10-host-only">Progress</a></td>
+<td>in progress; camera pending</td>
 </tr>
 </tbody>
 </table></div>
@@ -271,7 +424,7 @@ worked when it does nothing.</p>
 <td>host; not run in OM-Emu or on the camera</td>
 </tr>
 <tr>
-<td>Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on a tool → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save)</td>
+<td>Paste from…: in a tool, copy only that tool's settings from another recipe (Portra's colour with Velvia's curve), as Lightroom's sync. INFO on the tool list → More → Paste <tool> from → Up, Down or a dial chooses the recipe, OK pastes into the draft (nothing saved until Save)</td>
 <td>host (flow test, frames)</td>
 </tr>
 <tr>
@@ -304,7 +457,7 @@ worked when it does nothing.</p>
 <td>host (frames); whether the drawing matches the camera's own curve is a camera check</td>
 </tr>
 <tr>
-<td>A freeform tone curve: up to 8 points in the recipe (archive section tag 3, version 4 when used; C and browser), mixed by share; the Tone curve tool's Points row (Right edits, Up / Down a point, FRONT in, REAR out, INFO adds or removes). Published as the ISPB tone part laid over the camera's own tone (core patch 0022, API 37, <code>isp_camera_tone</code>), only once that is known, so Contrast and the sliders stay (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md">note</a>)</td>
+<td>A freeform tone curve: up to 8 points in the recipe (archive section tag 3, version 4 when used; C and browser), mixed by share; the Tone curve tool's Points row (Right edits, Up / Down a point, FRONT in, REAR out, OK adds or removes, a held OK resets). Published as the ISPB tone part laid over the camera's own tone (core patch 0022, API 37, <code>isp_camera_tone</code>), only once that is known, so Contrast and the sliders stay (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-FREEFORM-TONE-CURVE-2026-12-06.md">note</a>)</td>
 <td>host (flow tests, frames); camera pending</td>
 </tr>
 <tr>
@@ -441,6 +594,35 @@ worked when it does nothing.</p>
 </ul>
 </section>
 <section class="card">
+<h2 id="later-camera-features-owner-2026-12-07">Later: camera features (owner, 2026-12-07)</h2>
+<p>Unrelated to Studio; after it. From nsud's research in the <a href="https://github.com/xulfr/om-firmware-atlas">atlas</a>
+(Oly Firmware Notes, round 31, retrieved 2026-12-07). Nothing is built; each needs its own feasibility note first.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Item</th>
+<th>Notes</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L-1</td>
+<td>Live GND</td>
+<td>Stock OM-5 II 1.1 carries Live GND's settings and UI only; the shooting API methods are empty stubs. The OM-1 II and OM-3 merge 2^k shorter frames, then apply a gain that fades in along a line you place; their TruePic X gain curve has no equivalent here. nsud's proposed port reuses the Live ND capture with its own gain pass; the E-M5 III's Shade Effect, a stored 160 x 120 gain mask applied to photos, is a possible home for a GND at any angle (to check on the OM-5 II), with a data-only camera test proposed. Caduceus already has Live ND work to build on (CADND, patch 0011). Feasibility (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md">note</a>): a single-frame graduated look through the Shade Effect mask stage is the reachable first step; the full merge builds on CADND. Static (Ghidra): on the OM-5 II the band mask is fetched in the same setup gate core 0023 uses for the vignette (flags 0x1800 → <code>e148_band_mask_get</code> 0x603a4344, kept at h+14564), and its pass is chosen beside the vignette's (<code>e148_effect_output_select</code> 0x60391a67), so a Color Creator still can likely take it by the vignette's route. Core patch 0034 (API 42, host-tested): our gradient written over the band mask after the firmware loads it, on colour profile and Color Creator stills. CADCOLOR (host-tested): recipe fields RX_GND..RX_GND_TILT, Detail › Graduated ND (stops, line) and ND edge (soft/medium/hard, tilt ±90° in 10° steps), a preview on the picture, and Profile Studio's format v2 and mix. Next: the owner's camera test (mask row order; whether the band pass runs on key-11 stills as on ART stills)</td>
+<td>host done; camera untested</td>
+</tr>
+<tr>
+<td>L-2</td>
+<td>Subject detection</td>
+<td>Stock OM-5 II 1.1 has AI subject detection AF as dormant code (code and menu present, not reachable). nsud runs their own engine program and bird model on OM-5 II-based test firmware: 14.4 ms a pass at 480, 35 to 41 passes a second beside Live View, bit-exact on the camera, the AF point following a detected bird in C-AF; re-finding a lost subject is in progress. Neither the firmware nor the model is published. Supersedes the parked <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md">bird detection feasibility</a> as the starting point. Feasibility (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md">note</a>): the OM-5 II has the master-side code only; the detector is the whole job and is unpublished, so the route is to ask nsud and to locate the master-side code meanwhile</td>
+<td>feasibility written; parked behind Studio and L-1</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
 <h2 id="closed-or-parked">Closed or parked</h2>
 <div class="tablewrap"><table>
 <thead>
@@ -467,7 +649,7 @@ worked when it does nothing.</p>
 <td>done (CADCOLOR 0.7); what remains is here</td>
 </tr>
 <tr>
-<td><a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/OM3-PARITY-ROADMAP.md">OM-3 parity roadmap</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/V0.2.0-PLAN.md">v0.2.0 plan</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/NEXT-SESSION-2026-11-29.md">next-session note</a>, Codex handoffs (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-SHELF-ON-OMKIT.md">shelf</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-FULLSCREEN-HANDOFF.md">full screen</a>)</td>
+<td><a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/OM3-PARITY-ROADMAP.md">OM-3 parity roadmap</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/V0.2.0-PLAN.md">v0.2.0 plan</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/archive/NEXT-SESSION-2026-11-29.md">next-session note</a>, Codex handoffs (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-SHELF-ON-OMKIT.md">shelf</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CODEX-FULLSCREEN-HANDOFF.md">full screen</a>)</td>
 <td>superseded</td>
 </tr>
 <tr>

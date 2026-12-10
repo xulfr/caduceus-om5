@@ -1,2 +1,3 @@
-# OMKit modules taken from the pinned upstream tree, unchanged: name version (OMKit Makefile RELEASE_MODULES)
-creatprf 1.6
+# OMKit modules built from the pinned upstream tree with the queue applied: name version (OMKit Makefile RELEASE_MODULES)
+# creatprf: 1.7 from patch 0036 (icons set after ready); otherwise upstream
+creatprf 1.7

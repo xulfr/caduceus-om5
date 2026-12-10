@@ -1,0 +1,351 @@
+From 500be78d0357ef777a51e6fa432aaac8ce607412 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 11:58:40 +0000
+Subject: [PATCH 35/36] feat(core): Boot timing in the log: each step, each
+ module, the first half-press and still
+
+One line at ready, in both builds: the time ready was reached, the camera's own
+start (FastEndCb), the core's entry and how long the log, the store, the hooks
+and the modules took, with each module's load (file, check) and module_init.
+Then once each: the first half-press (looked for between the boot's steps and
+at each pass after) and the first still (stamped by the profiles' shooting
+hook), against ready. It answers whether the camera shoots before OMKit is
+ready and where the start's time goes.
+---
+ src/core/include/omk_core.h          |  4 ++
+ src/core/include/omk_drv.h           |  1 +
+ src/core/include/omk_mod.h           |  3 ++
+ src/core/main.c                      | 78 +++++++++++++++++++++++++++-
+ src/core/module.c                    | 47 ++++++++++++++++-
+ src/platform/om5m2/fw1100/pictprof.c |  4 ++
+ tests/host/host_drv.c                |  5 ++
+ tests/host/test_mod.c                | 12 +++++
+ 8 files changed, 151 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index fe3577f..73f5b83 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -84,4 +84,8 @@ int optics_route(void);
+ /* look.c, core task: the look's strengths (and the tables' black and white, white) to the driver now */
+ void optics_strength_now(void);
+ 
++/* main.c: boot timing (both builds). boot_poll: the camera's half-press looked for now, between the steps of the boot
++ * (module.c after each module); the service loop looks for it and for the first still after ready */
++void boot_poll(void);
++
+ #endif
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 8170963..e66044a 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -133,6 +133,7 @@ typedef struct {
+     u32 lv_mode, lv_reads, lv_applied;      /* live view: mode given to it, substitutions of the raw 111, copies */
+     u32 ed_items, ed_renders, ed_cpu;       /* graphic editors: their item handler calls, renderer calls, its CPU */
+     u32 ed_drawn, ed_failed;                /* frames drawn by core, left to the native code for a fault */
++    u32 first_take;                         /* drv_ticks of the first still's parameter build since power-on, | 1; 0 none */
+ } drv_prof_info;
+ int drv_prof_count(u32 *colors, u32 *monos);
+ int drv_prof_install(int cache_inv);        /* cache_inv: drv_dcache_inv instead of the read eviction */
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index d8c6a01..c805434 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -57,11 +57,14 @@ struct omk_mod {
+     void *tick_ctx;
+     u32 tick_ms, tick_at;
+     int dir_made;                           /* its folder OMKIT/NAME is there (api.c, the first file call) */
++    u32 load_ms, init_ms;                   /* boot timing: open, read and check of the file; module_init */
+ };
+ 
+ int modules_load(void);                     /* from [modules] in OMKIT.INI, in the core task; 0 - stopped by a power-off or
+                                                a sleep: call again when the camera runs */
+ u32 modules_count(void);
++/* Boot timing for the log: "NAME load+init, ..." of every module loaded, in load order, into buf (cut to cap - 1) */
++void modules_boot_times(char *buf, u32 cap);
+ omk_mod *module_at(u32 i);
+ 
+ /* Calls module_init; host tests replace it, module code cannot run there */
+diff --git a/src/core/main.c b/src/core/main.c
+index a44b4de..68c2834 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -296,6 +296,73 @@ void core_mark_ended(void)
+     dbg_ended();
+ }
+ 
++/* Boot timing, both builds (owner, 2026-12-07: "take a picture quickly (highest priority)"; docs/BOOT-PRIORITY-PLAN.md,
++ * step 0). ms since power-on, as omk_ms: the core's entry, the log open, the store, the power hooks and arena blocks, the
++ * modules; at ready one line with each step and each module's load + init. Then, once each: the first half-press (looked
++ * for between the boot's steps and at every pass after) and the first still (the profiles' shooting hook stamps it: a
++ * still before CREATPRF's hooks are in is not seen), against ready - can the camera shoot before OMKit is ready, and
++ * how soon does the user try. Watched BOOT_WATCH_MS after ready at most (the tick counter wraps at 1073 s) */
++#define BOOT_WATCH_MS 600000
++static u32 bt_entry, bt_log, bt_store, bt_mods, bt_ready;
++static u32 bt_half;                         /* the first half-press seen, ms; 0 - none yet */
++static int bt_half_told, bt_still_told;
++
++void boot_poll(void)
++{
++    u32 app, keys;
++
++    if (!bt_half && drv_ui_state(&app, &keys) == DRV_UI_HALF)
++        bt_half = omk_ms() | 1;
++}
++
++static const char *before_after(u32 t)
++{
++    return (s32)(t - bt_ready) < 0 ? "before" : "after";
++}
++
++static u32 apart(u32 t)
++{
++    return (s32)(t - bt_ready) < 0 ? bt_ready - t : t - bt_ready;
++}
++
++static void boot_report(void)
++{
++    char mods[200], name[21];
++    u32 i, t, fast = 0;
++
++    for (i = 0; drv_boot_event(i, name, &t); i++)
++        if (str_ieq(name, "FastEndCb"))
++            fast = t / 1000;
++    modules_boot_times(mods, sizeof(mods));
++    log_printf(OMK_LOG_INFO, "boot: ready at %u ms; the camera's own start ended at %u ms; core from %u: log %u, store %u, "
++               "hooks %u, modules %u ms [%s]", bt_ready, fast, bt_entry, bt_log - bt_entry, bt_store - bt_log,
++               bt_mods - bt_store, bt_ready - bt_mods, mods);
++}
++
++/* The service loop, after ready: the first half-press and the first still, each logged once */
++static void boot_watch(u32 now)
++{
++    drv_prof_info s;
++
++    if ((bt_half_told && bt_still_told) || now - bt_ready > BOOT_WATCH_MS)
++        return;
++    boot_poll();
++    if (bt_half && !bt_half_told) {
++        bt_half_told = 1;
++        log_printf(OMK_LOG_INFO, "boot: first half-press seen at %u ms, %u ms %s ready", bt_half, apart(bt_half),
++                   before_after(bt_half));
++    }
++    if (!bt_still_told) {
++        drv_prof_stats(&s);
++        if (s.first_take) {
++            u32 t = s.first_take / 1000;
++
++            bt_still_told = 1;
++            log_printf(OMK_LOG_INFO, "boot: first still at %u ms, %u ms %s ready", t, apart(t), before_after(t));
++        }
++    }
++}
++
+ /* Entry from the loader, in the OMK_LOAD task. Does not return: continues as the low-priority service loop */
+ void core_main(void)
+ {
+@@ -312,13 +379,15 @@ void core_main(void)
+ #ifdef OMK_DEBUG
+     restart_cause = drv_restart_cause();    /* before core does anything else */
+ #endif
+-    omk_ms();
++    bt_entry = omk_ms();
+     mem_init();
+     make_run_id();
+     cfg_state = cfg_load();
+     dbg_setup(run_id);                      /* before the log's first line: its RAM ring gets the start too */
+     dirs_ok = !core_card_ok() || (!omk_dir(LOG_DIR) & !omk_dir(STORE_DIR));   /* before the first log write and store */
+     setup_log(cfg_state);
++    bt_log = omk_ms();
++    boot_poll();
+     if (!dirs_ok)
+         log_printf(OMK_LOG_WARN, "cannot make the folders %s and %s", LOG_DIR, STORE_DIR);
+     setup_memory();
+@@ -326,6 +395,8 @@ void core_main(void)
+     log_diagnostics();
+ #endif
+     count_boot(store_open("CORE", CORE_STORE_SIZE));
++    bt_store = omk_ms();
++    boot_poll();
+     log_checkpoint("boot: config, log and store ready");
+     /* SHOOT.RUN now, not after the modules: a scenario without hands must hold USB before the firmware applies its USB
+      * choice - in the start with the cable in that is the card's mount, about when core starts (handsfree.c) */
+@@ -358,11 +429,15 @@ void core_main(void)
+         log_printf(OMK_LOG_INFO, "emu: firmware heap %u: block %x, free %u -> %u -> %u", block, (u32)(uptr)p, before, after, back);
+     }
+ #endif
++    bt_mods = omk_ms();
++    boot_poll();
+     if (power_running())
+         loaded = modules_load();            /* 0 - a power-off began meanwhile: the rest as below */
+     else
+         loaded = 0;                         /* power-off already under way: load only if it does not happen */
+     log_printf(OMK_LOG_INFO, "ready, api %u", omk_api_get()->version);
++    bt_ready = omk_ms();
++    boot_report();
+     if (loaded)
+         shoot_setup(omk_ms());              /* the test scenario after the modules: its presets are theirs */
+     log_checkpoint("boot: entering the service loop");
+@@ -390,6 +465,7 @@ void core_main(void)
+             if (loaded)
+                 shoot_setup(now);
+         }
++        boot_watch(now);
+         dbg_where(DBG_W_PROF);
+         prof_service(now);                  /* first: a new profile's live view block is published right after a wake-up by
+                                                the profile change, before the store's writes */
+diff --git a/src/core/module.c b/src/core/module.c
+index 837bf2e..d32b655 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -208,7 +208,7 @@ static void load_one(const char *key)
+     void *fp;
+     u32 limit = 0, i;
+     int rc;
+-    u32 t0;
++    u32 t0, tl = omk_ms();
+ 
+     if (omk_name83(name, key, 0) || str_ieq(name, "CORE")) {
+         log_printf(OMK_LOG_WARN, "module %s: name must be 1-8 of A-Z 0-9 _ and not CORE", key);
+@@ -254,6 +254,7 @@ static void load_one(const char *key)
+     }
+     nmods++;
+     m->state = MOD_LOADING;
++    m->load_ms = omk_ms() - tl;
+     log_printf(OMK_LOG_INFO, "module %s %u.%u: image %u, bss %u, resources %u, at %x", name, m->version >> 16,
+                m->version & 0xffff, m->image_size, m->bss, m->res_count, (u32)(uptr)m->exec);
+     log_checkpoint("module %s: calling module_init", name);
+@@ -261,6 +262,7 @@ static void load_one(const char *key)
+     api_res_batch(1);
+     rc = module_call(m->exec + m->entry, omk_api_get(), m);
+     api_res_batch(0);
++    m->init_ms = omk_ms() - t0;
+     mem_free(m->disk);                      /* from now on res_read reads the module file */
+     m->disk = 0;
+     log_checkpoint("module %s: module_init returned %d in %u ms", name, rc, omk_ms() - t0);
+@@ -368,8 +370,10 @@ int modules_load(void)
+                 log_printf(OMK_LOG_WARN, "config: [modules] %s = %s, expected on or off", key, val);
+             continue;
+         }
+-        if (on)
++        if (on) {
+             load_one(key);
++            boot_poll();
++        }
+     }
+     for (i = 0; i < nmods; i++) {
+         if (mods[i].state == MOD_RUNNING)
+@@ -385,6 +389,45 @@ int modules_load(void)
+     return 1;
+ }
+ 
++static u32 put_text(char *buf, u32 at, u32 cap, const char *s)
++{
++    while (*s && at + 1 < cap)
++        buf[at++] = *s++;
++    return at;
++}
++
++static u32 put_dec(char *buf, u32 at, u32 cap, u32 v)
++{
++    char tmp[11];
++    u32 n = 0;
++
++    do {
++        tmp[n++] = '0' + v % 10;
++        v /= 10;
++    } while (v);
++    while (n && at + 1 < cap)
++        buf[at++] = tmp[--n];
++    return at;
++}
++
++void modules_boot_times(char *buf, u32 cap)
++{
++    u32 i, at = 0;
++
++    if (!cap)
++        return;
++    for (i = 0; i < nmods; i++) {
++        if (i)
++            at = put_text(buf, at, cap, ", ");
++        at = put_text(buf, at, cap, mods[i].name);
++        at = put_text(buf, at, cap, " ");
++        at = put_dec(buf, at, cap, mods[i].load_ms);
++        at = put_text(buf, at, cap, "+");
++        at = put_dec(buf, at, cap, mods[i].init_ms);
++    }
++    buf[at] = 0;
++}
++
+ int module_every(omk_mod *m, u32 ms, void (*fn)(void *ctx), void *ctx)
+ {
+     if (!m || (ms && !fn))
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 07be067..3903f71 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -266,6 +266,7 @@ typedef struct {
+     u32 other_cpu;                          /* hook calls on CPUs 1 and 2 */
+     u32 recalc, in_recalc, recalcs;         /* the picture mode must be rebuilt for a profile change (GUI task) */
+     u32 last_take;                          /* drv_ticks of the last shooting parameter build */
++    u32 first_take;                         /* drv_ticks of the first one since power-on, | 1 (0 - none yet): boot timing */
+     u32 alloc_sub, skip_alloc, skip_block;
+     u32 alloc_large, alloc_large_n;         /* the grain texture: keep the large layout (mode 1); substitutions made */
+     /* The profile values, prepared by the core task; the shooting hook only copies them. blk_seq is odd while the block is
+@@ -733,6 +734,8 @@ void drv_take_filter(u8 *s)
+         sh->other_cpu++;
+     sh->takes++;
+     sh->last_take = drv_ticks();
++    if (!sh->first_take)
++        sh->first_take = sh->last_take | 1;
+     exif_put(sh, s);
+     p = sh->prof;
+     if (!p) {                               /* API 41: the stock Color Creator with a module's values */
+@@ -1492,6 +1495,7 @@ void drv_prof_stats(drv_prof_info *st)
+     st->reads = sh->reads;
+     st->writes = sh->writes;
+     st->takes = sh->takes;
++    st->first_take = sh->first_take;
+     st->applied = sh->applied;
+     st->skip_mode = sh->skip_mode;
+     st->skip_cam = sh->skip_cam;
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index f7bdba0..c1788b8 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1463,3 +1463,8 @@ int drv_grain_band_stats(u32 *fills, u32 *errs, u32 *last)
+     (void)last;
+     return 0;
+ }
++
++/* main.c's boot timing: main.c is not in the host tests */
++void boot_poll(void)
++{
++}
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 7658c8c..3a06258 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -628,6 +628,18 @@ static void test_load(void)
+     CHECK(modules_load() == 1);
+     CHECK(calls == 1);
+     CHECK(modules_count() == 1 && module_at(0)->state == MOD_RUNNING);
++    {
++        /* boot timing: "NAME load+init" of each module, cut to the buffer */
++        char t[40], small[8];
++        omk_mod *m = module_at(0);
++
++        m->load_ms = 87;
++        m->init_ms = 283;
++        modules_boot_times(t, sizeof(t));
++        CHECK(!strcmp(t, "HELLO 87+283"));
++        modules_boot_times(small, sizeof(small));
++        CHECK(!strcmp(small, "HELLO 8"));
++    }
+     {
+         /* whole lines for the image: 64 in front of it is not its own block's data, the block ends on a boundary */
+         omk_mod *m = module_at(0);
+-- 
+2.43.0
+

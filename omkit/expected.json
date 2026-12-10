@@ -34,13 +34,15 @@
     "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch",
     "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch",
     "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch",
-    "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch"
+    "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch",
+    "0035-feat-core-Boot-timing-in-the-log-each-step-each-modu.patch",
+    "0036-feat-creatprf-The-profiles-pictures-set-after-ready-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "796355e794587fc4a0d666c1218a6b1266d881c915fc20329d5d4f5ff74143ca",
-      "size": 149504
+      "sha256": "6b0fba3d23eff7c78c7d843c36bb6a6bf166942ae99ec00ee22bc2340013dc5e",
+      "size": 150656
     },
     "CADCOLOR.OMM": {
       "sha256": "77190f1330ae8a4c81d2a0087eb9e039760d7500d54e2bd1d2b0feaac24de64c",
@@ -67,8 +69,8 @@
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "edf258efb4e663e84e3600ca6f9928b5486663efd2b98ead1beeb8b7768e28dc",
-      "size": 71004
+      "sha256": "7fa5f24d75826cc358ddf1599d7208db19f50f0068b4841b01ed2db18ffa8870",
+      "size": 71716
     }
   }
 }

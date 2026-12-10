@@ -5,7 +5,24 @@ Owner, 2026-12-07: "I just want people to be able to 1) take a picture quickly
 not cause issues. If everything else follows in time it's fine."
 
 Constraints: card-only, no loader changes. Core patches and module changes are
-fine. Not started; nothing here is camera-tested.
+fine. Started 2026-12-10 (below); nothing here is camera-tested.
+
+## Progress (2026-12-10, host only)
+
+| Step | State |
+|---|---|
+| Step 0: timing log | **built**, core patch 0035, both builds: `boot: ready at N ms; the camera's own start ended at F ms; core from C: log, store, hooks, modules ms [CREATPRF load+init, ...]`, then `boot: first half-press seen at ...` and `boot: first still at ...` against ready |
+| CREATPRF's 190 ms gap | **built**, patch 0036 (CREATPRF 1.7): its ~35 icons set after ready, one profile a pass; `[CREATPRF] pictures = boot` restores the old way |
+| CREATPRF's "firmware-table search" | **not a search.** `stock_ok` is ten word reads; the 2026-12-06 log has CREATPRF's hooks installed in about 70 ms (2503 → 2574), each `drv_code_jump` a few ms. Nothing to cache |
+| Module file loads | **found:** a module's whole file is read and CRC-checked at load (CREATPRF's 72 KB of icons: 87 ms; CADCOLOR 127 ms). Only a smaller file or a later load saves this |
+| `CORE.STB` on every boot | **kept:** it is the "did the last run end?" marker written before the modules (crash detection) |
+| Optics layer at first use | not started: it would install firmware hooks while the camera runs instead of at boot; wants the camera's timing first |
+
+Read from the 2026-12-06 debug log (run `4FDD45D5`, `research/camera-logs/OMKIT-STUDIO-3-DEBUG-CORE.LOG`):
+`FastEndCb` at 1678 ms but the core's first line at 2259 ms (580 ms: the loader reading `CORE.BIN`, 150 KB, plus
+the core's config, folders and log; the new line splits it); module loads 87 / 13 / 127 / 49 / 20 ms for CREATPRF,
+CADPMTO, CADCOLOR, CADWB, CADND, by file size more than by work. So a smaller `CORE.BIN` and a smaller boot-time
+CADCOLOR do matter, against this plan's earlier "code size matters little".
 
 ## Where the time goes now
 
