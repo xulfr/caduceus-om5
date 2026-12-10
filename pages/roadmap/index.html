@@ -402,6 +402,53 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 </tr>
 </tbody>
 </table></div>
+<h3 id="owner-feedback-2026-12-10-round-12-card">Owner feedback, 2026-12-10 (round-12 card)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>What</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R5-1</td>
+<td>Halation, glow and the rest did not show (R4-1). Cause, from the log: Color Creator's stored raw 111 is <strong>9</strong>; the core compared with 11 (the profiles' substituted mode), so <code>drv_pm_is_cc</code> never held and no effect, colour table or cc_values reached Color Creator</td>
+<td>core 0042: raw 9, Color Creator's live view block carries 9; the shot line gives the still's mode and the Color Creator stills that took values. Host tested; camera pending</td>
+</tr>
+<tr>
+<td>R5-2</td>
+<td>Three Studio crashes scrolling Looks, Art and across pages. All three opened Studio 3.0-5.4 s after power-on and died 3-8 s later, each right after a Studio frame (core task idle); the run that opened it at 10.6 s lasted 3 minutes</td>
+<td>open: test A (open at once) against B (after 15 s) on the debug card</td>
+</tr>
+<tr>
+<td>R5-3</td>
+<td>Looks open with WB "Camera's": they should come with their own</td>
+<td>host: a built-in look's recipe is Daylight (LOOKS.BIN has only the shift; the films are daylight stock). A per-look mode would need a LOOKS.BIN field (bytes 39, 40 unused) and its writers</td>
+</tr>
+<tr>
+<td>R5-4</td>
+<td>Two rows of tabs do not read as two menus; the end of one leads to the other</td>
+<td>host: rear dial Recipes / Ingredients, front dial that half's pages (each half back on the page it was left on), Up / Down the list; the "CADUCEUS" banner gone, the two rows in its place with a line between</td>
+</tr>
+<tr>
+<td>R5-5</td>
+<td>Every setting live in Live View, no "Shows after Save"</td>
+<td>host: on Color Creator the draft's saturations, Contrast, Sharpness and tone go to its renderer while a tool shows Live View (cc_values), the applied recipe's back on leaving; mono filter and toning preview on by default. Still after Save: the WB mode where no temperature is known (Auto, presets) and a mono recipe's tone and detail (Monochrome Profile cells). Effects say "Stills only" (processed on the still)</td>
+</tr>
+<tr>
+<td>R5-6</td>
+<td>The colour wheel's dots are not evenly spaced</td>
+<td>host: the twelve colours 30 degrees apart (Yellow at the top), hues between them in proportion; rim drawn to match</td>
+</tr>
+<tr>
+<td>R5-7</td>
+<td>Touch controls in Live View: the big HSL chips look touchable</td>
+<td>not started: needs the touch panel's events (a core hook, unknown on this firmware)</td>
+</tr>
+</tbody>
+</table></div>
 </section>
 <section class="card">
 <h2 id="3-recipes-as-ingredients">3. Recipes as ingredients</h2>
