@@ -41,6 +41,11 @@ when you leave a tool (MENU) or the visit ends (half-press). One card write per 
 Saturation beyond +-2 made the core refuse the whole set (`its camera settings not given (-1)`). Now clamped.
 - Edit Saturation/Contrast/Sharpness on Color Creator: no `not given` lines; Live View follows.
 
-## 5. Still open
+## 5. Next card only: mono in Color Creator (R5-9 experiment)
+Not on the round-14 cards. When asked: `[CADCOLOR] cc_mono = red` in OMKIT.INI. Color Creator then renders black and
+white through Studio's tables. Shoot a JPEG and a RAW: is the JPEG clean grey (no colour tint, no blotches in the sky,
+skin smooth)? The RAW stays colour. Log: `experiment: Color Creator in monochrome, filter red`.
+
+## 6. Still open
 - R5-2 crashes soon after power-on (A/B test on the debug card); R4-12 restarts in the Art list.
 - Round 13's restart at ~21 s had no Studio activity before it (as R4-12).

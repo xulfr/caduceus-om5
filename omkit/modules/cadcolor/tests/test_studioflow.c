@@ -1497,6 +1497,12 @@ int main(void){
     custom_flow();
     late_flow();
     autosave_flow();
+    {   /* R5-9 experiment: [CADCOLOR] cc_mono = red renders Color Creator as monochrome (the matrix's grey rows) */
+        cc_mono=3;use_look(CC_SLOT);
+        CHECK(cc_home && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].mono_level==2);
+        use_look(0);CHECK(!prof[0].mono_on);
+        cc_mono=-1;
+    }
     studio_off_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */

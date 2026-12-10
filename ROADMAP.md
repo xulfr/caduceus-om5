@@ -139,7 +139,7 @@ decisions unless marked host work. Proposals in the [design note](research/OM5II
 | R5-6 | The colour wheel's dots are not evenly spaced | host: the twelve colours 30 degrees apart (Yellow at the top), hues between them in proportion; rim drawn to match |
 | R5-7 | Touch controls in Live View: the big HSL chips look touchable | not started: needs the touch panel's events (a core hook, unknown on this firmware) |
 | R5-8 | Round 13: edit = in force, saved as you go; Up/Down rows, Left/Right value, MENU back; no full-screen panel | host done (CADCOLOR 0.15): camera check round 14. WB in the OK/INFO press (FW-4) |
-| R5-9 | Monochrome recipes in Color Creator (no switch to Monochrome n): Studio's mono tables as CC's | not started: needs a camera test that CC's stills stay clean fully desaturated; RAW stays colour |
+| R5-9 | Monochrome recipes in Color Creator (no switch to Monochrome n): Studio's mono tables as CC's | experiment on the host (`[CADCOLOR] cc_mono`): camera test whether CC's stills stay clean; then the mono library's OK goes to Color Creator |
 
 
 ## 3. Recipes as ingredients

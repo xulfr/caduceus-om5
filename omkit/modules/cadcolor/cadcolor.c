@@ -379,6 +379,18 @@ static void unpack(const signed char v[EV_COUNT], prof_t *p)
 }
 
 /* Profile k's settings: its own (the editor's), else the INI's with its look's Hue and Lightness */
+/* R5-9 experiment ([CADCOLOR] cc_mono = red, ...; off by default): Color Creator rendered as monochrome through Studio's
+ * own tables (the filter as the matrix's grey rows, col_put_mono), whatever recipe it holds - does the stock Color
+ * Creator's still stay clean fully desaturated? -1 off, else the filter's value (mono.c) */
+static int cc_mono = -1;
+static void cc_mono_over(u32 k)
+{
+    if (k == CC_SLOT && cc_home && cc_mono >= 0) {
+        prof[k].mono_on = 1;
+        prof[k].mono_filter = (signed char)cc_mono;
+        prof[k].mono_level = 2;
+    }
+}
 static void use_look(u32 k)
 {
     u32 i;
@@ -386,6 +398,7 @@ static void use_look(u32 k)
     if (own[k].on) {
         unpack(own[k].v, &prof[k]);
         prof[k].curve = own_curve[k];
+        cc_mono_over(k);
         return;
     }
     prof[k] = ini[k];
@@ -394,6 +407,7 @@ static void use_look(u32 k)
             prof[k].hue[i] = looks[held[k].index - 1].hue[i];
             prof[k].light[i] = looks[held[k].index - 1].light[i];
         }
+    cc_mono_over(k);
 }
 
 static int same_name(const char *a, const char *b)
@@ -3005,6 +3019,20 @@ static void load_looks(void)
     shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
+    {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
+        static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
+                                         "cyan"};
+        const char *t = api->cfg_str ? api->cfg_str(self, "cc_mono", "off") : "off";
+        for (int i = 0; i < 9 && cc_mono < 0; i++) {
+            int j = 0;
+            while (f[i][j] && (t[j] | 32) == f[i][j])
+                j++;
+            if (!f[i][j] && !t[j])
+                cc_mono = i;
+        }
+        if (cc_mono >= 0)
+            api->log(self, OMK_LOG_INFO, "studio: experiment: Color Creator in monochrome, filter %s", f[cc_mono]);
+    }
     api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], imported,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
