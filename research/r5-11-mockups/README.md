@@ -44,6 +44,16 @@ same in both. The rail shows a tool's name only while moving, then it goes.
 The tone curve is its own picture. Drawn by
 `tools/design/r511_round3.py`.
 
+## Round 4: every screen (2026-12-11)
+
+The owner's cut: no written list, only the rail (names only while moving)
+and each tool's own visual with every value on it; All colours gets
+before/after swatches too. [All nine screens](idea-11-screens.jpg): Base,
+Colour (one colour, all colours), Split tone, White balance, Tone curve,
+Channel mix, Detail (with a 1:1 crop), and the rail while moving. Tools and
+controls as CADCOLOR's workspace has them. Drawn by
+`tools/design/r511_round4.py`.
+
 Every idea shows overflow (chevrons, cut-off tiles or a list) for rows
 with more controls than fit, such as the tone curve.
 

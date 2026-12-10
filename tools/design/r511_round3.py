@@ -151,7 +151,9 @@ def all_colours_visual(s, sel=0, prop='S', x=316, w=388, y=70):
         ty = bot - 10 - (bot - top - 20) * (v + 3) / 6
         s.add(f'<circle cx="{cx:.1f}" cy="{ty:.1f}" r="{11 if on else 9}" fill="{CREAM}" stroke="{INK}" '
               'stroke-width="2.5"/>')
-        s.add(f'<rect x="{cx - 9:.1f}" y="{bot + 10}" width="18" height="18" rx="5" fill="{edited(c)}"/>')
+        s.add(f'<rect x="{cx - 10:.1f}" y="{bot + 8}" width="20" height="8" rx="3" fill="{hsl(HUE[c], 72, 50)}" '
+              'opacity="0.75"/>')                                      # before, over after
+        s.add(f'<rect x="{cx - 10:.1f}" y="{bot + 18}" width="20" height="14" rx="4" fill="{edited(c)}"/>')
     return s
 
 
