@@ -838,16 +838,26 @@ static const char *library_status(struct studio_style *s)
 }
 /* Debug cards: each frame's size, so a restart's log ends on the last frame drawn (2026-12-07: an unexplained restart
  * while editing, round 4b) */
-static void frame_log(u32 n)
+/* A frame to the screen, and the debug log's line for it: its size and how long it took to build (from t0, when the
+ * draw began) and to show (ui_draw), for the camera's frame times (the home list's scrolling). 0, or ui_draw's code */
+static int frame_show(u32 n, u32 t0, const char *who)
 {
+    u32 t1 = api->ms ? api->ms() : 0, t2;
+    int rc = n ? api->ui_draw(self, visit, frame, n) : -1;
+
+    t2 = api->ms ? api->ms() : 0;
     if (n && studio_on)
-        api->log(self, OMK_LOG_DEBUG, "studio: frame page %d tool %d focus %d view %d sheet %d mono %d: %u bytes, %u records",
-                 style.page, style.ws_tool, style.ws_focus, style.see_through + style.ui_hidden, style.sheet, mono_visit,
-                 n - 64, (u32)(frame[8] | frame[9] << 8));
+        api->log(self, OMK_LOG_DEBUG, "studio: frame page %d tool %d focus %d view %d sheet %d mono %d: %u bytes, %u records; "
+                 "built in %u ms, shown in %u ms", style.page, style.ws_tool, style.ws_focus,
+                 style.see_through + style.ui_hidden, style.sheet, mono_visit, n - 64, (u32)(frame[8] | frame[9] << 8),
+                 t1 - t0, t2 - t1);
+    if (rc && rc != -3)
+        api->log(self, OMK_LOG_WARN, "%s: frame not shown (%u bytes), code %d", who, n, rc);
+    return rc;
 }
 static int shelf_draw(void)
 {
-    u32 k = (u32)view.slot, n;
+    u32 t0 = api->ms ? api->ms() : 0, k = (u32)view.slot, n;
     unsigned active=studio_on?stepped[k]:held[k].index;
     const char *applied = active && active <= (u32)nlooks ? shelf_names[active - 1] : "None";
     int rc;
@@ -868,10 +878,7 @@ static int shelf_draw(void)
         slots_fill();
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
     }
-    frame_log(n);
-    rc = n ? api->ui_draw(self, visit, frame, n) : -1;
-    if (rc && rc != -3)
-        api->log(self, OMK_LOG_WARN, "shelf: frame not shown (%u bytes), code %d", n, rc);
+    rc = frame_show(n, t0, "shelf");
     return rc == -3 ? 0 : rc;
 }
 
@@ -1049,7 +1056,7 @@ static int mono_draw(void)
 {
     static struct studio_style ms;
     struct shelf mv = {1, mono.slot, mono.count, -1, mono.cursor, 0};
-    u32 k = (u32)mono.slot, n = 0;
+    u32 t0 = api->ms ? api->ms() : 0, k = (u32)mono.slot, n = 0;
     const struct mono_look *l = mono_at(&mono_lib, mono.cursor);
     const char *applied = mono_applied[k] ? mono_names[mono_applied[k] - 1] : mono_gone[k][0] ? mono_gone[k] :
                           mono_own[k] ? "Profile's own settings" : "None";
@@ -1098,11 +1105,7 @@ static int mono_draw(void)
     ms.mono_sel = l;
     if(style.page==ST_SLOTS)slots_fill();
     n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, style.page==ST_SLOTS?&style:&ms, 0);
-    int rc;
-    frame_log(n);
-    rc = n ? api->ui_draw(self, visit, frame, n) : -1;
-    if (rc && rc != -3)
-        api->log(self, OMK_LOG_WARN, "mono: frame not shown (%u bytes), code %d", n, rc);
+    int rc = frame_show(n, t0, "mono");
     return rc == -3 ? 0 : rc;
 }
 /* During the INFO or OK press: which recipe Monochrome Profile k now holds, from its own cells */
