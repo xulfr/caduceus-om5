@@ -5,7 +5,7 @@ STUDIO.BIN, an OMKIT.INI with [CADCOLOR] studio set, the trial note and SHA256SU
 
 OUT is an omkit/build.py output. Every built file must match omkit/expected.json. --debug-core swaps in the
 debug core (OUT/OMKit/build/debug/CORE.BIN; it must match the manifest's CORE-DEBUG.BIN) and sets
-[core] log_level = debug. Card files only: nothing is flashed."""
+[core] log_level = debug and [debug] enabled = on (the RAM log that outlives a restart). Card files only: nothing is flashed."""
 import argparse
 from hashlib import sha256
 import json
@@ -53,6 +53,15 @@ if args.debug_core:
     if "log_level = info" not in ini:
         parser.error("OMKIT.INI has no [core] log_level = info to make debug")
     ini = ini.replace("log_level = info", "log_level = debug", 1)
+    if "[debug]" in ini:
+        parser.error("OMKIT.INI already has a [debug] section: set it there by hand")
+    # The debug service's RAM log (core/debug.c, dring.c): it outlives a restart, and the next power-on logs the run
+    # before ("debug: the run before ... did NOT end with a power-off", its last line, the core task's last place).
+    # The restarts with no log line (R4-12, Stabilise) need exactly this; without enabled it was never kept
+    ini = ini.rstrip("\n") + (
+        "\n\n[debug]\n"
+        "; a RAM log that outlives a restart: the next start logs the run before (debug core only)\n"
+        "enabled = on\n")
     print(f"debug core {sha256(files['OMKIT/CORE.BIN']).hexdigest()}  {args.debug_core}")
 if "[CADCOLOR]" in ini:
     parser.error("OMKIT.INI already has a [CADCOLOR] section: set studio there by hand")

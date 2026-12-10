@@ -6,7 +6,7 @@ are in `OMKIT/LOG/CORE.LOG`.
 
 Build and pack (host, the owner asks first): `python3 omkit/build.py OUT --check` (it builds the debug core
 too); then `python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip` and again
-with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug). This note goes in each ZIP
+with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug, and `[debug] enabled = on`: a RAM log that outlives a restart). This note goes in each ZIP
 as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
 `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
 
@@ -37,6 +37,10 @@ as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
 - Camera's own Picture Mode list (not Studio): scroll the Art filters for 30 s. Repeat with, in `OMKIT/OMKIT.INI`
   under `[modules]`, `CADCOLOR = off`, then `CADPMTO = off`, then `CREATPRF = off` (one at a time, the others on).
 - Note which run restarts. Send each run's `CORE.LOG`.
+- Use the debug card for this. After a restart, leave the camera on for 10 s at the next start: its log then holds
+  `debug: the run before ... did NOT end with a power-off` and that run's last 20 lines (`debug: < ...`, core 0041),
+  even when the restart left nothing on the card. No computer needed. If those lines say "no RAM log of a run
+  before", the restart cleared the RAM too: say so, it narrows the cause.
 
 ## 4. Studio (host done since round 8: R4-2 to R4-11, L-1)
 

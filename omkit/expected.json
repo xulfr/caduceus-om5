@@ -40,7 +40,8 @@
     "0037-feat-optics-The-layer-set-up-8-s-after-start-not-at-.patch",
     "0038-feat-optics-The-layer-set-up-at-its-first-use-not-8-.patch",
     "0039-fix-profiles-A-mode-s-new-name-written-into-a-second.patch",
-    "0040-feat-creatprf-Packed-pictures-a-third-of-the-bytes-t.patch"
+    "0040-feat-creatprf-Packed-pictures-a-third-of-the-bytes-t.patch",
+    "0041-feat-debug-A-restarted-run-s-last-20-lines-in-the-ca.patch"
   ],
   "build_id": "caduceus",
   "files": {
@@ -49,8 +50,8 @@
       "size": 151296
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "107b091be6a786875b1eb0fb13954ba0e055c0e80617b5c1c6e453a79d6b6c61",
-      "size": 228800
+      "sha256": "39a4a78f53616fc13e91afc4f383a9c5d651f4edbd3231bd70c157bfb47a8a1b",
+      "size": 229056
     },
     "CADCOLOR.OMM": {
       "sha256": "f5624dc67ceaad5016611b69b670bf73cf2d6e414f57f72ef8fa58836868fdab",

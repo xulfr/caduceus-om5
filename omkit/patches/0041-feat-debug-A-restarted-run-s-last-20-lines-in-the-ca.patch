@@ -1,0 +1,152 @@
+From 29eca188aa53c81b7a54cf408585d7868048bc9f Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 14:46:32 +0000
+Subject: [PATCH] feat(debug): A restarted run's last 20 lines in the card log
+
+The debug service keeps its log in RAM that outlives a restart and, at the
+next start, reported only the run before's last line; the rest needed a
+computer over USB. A run that did NOT end with a power-off now gets its last
+20 lines in the card log, oldest first ("debug: < ..."), so a restart with
+no line on the card (Caduceus R4-12, the runs after ready) can be read from
+CORE.LOG alone. A run that ended with a power-off: its last line, as before.
+Debug build only. Host test: debug prev.
+---
+ src/core/debug.c        | 16 +++++++++++---
+ tests/host/run.sh       |  2 +-
+ tests/host/test_debug.c | 47 +++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 61 insertions(+), 4 deletions(-)
+
+diff --git a/src/core/debug.c b/src/core/debug.c
+index 628da83..a84f65e 100644
+--- a/src/core/debug.c
++++ b/src/core/debug.c
+@@ -1180,9 +1180,11 @@ void dbg_setup(const char *run)
+ }
+ 
+ /* The run before, from its bank: counts and the last line of its log */
++#define PREV_LINES 20                       /* a run that did not end with a power-off: its last lines, to the card log */
+ typedef struct {
+     u32 records, lines, snaps, last_ms, gaps, skipped;
+     char last[100];
++    char tail[PREV_LINES][100];             /* the last lines, a ring: line k at tail[k % PREV_LINES] */
+ } walk_t;
+ 
+ static void walk_fn(u32 type, u32 seq, u32 ms, const u8 *data, u32 len, void *ctx)
+@@ -1197,16 +1199,17 @@ static void walk_fn(u32 type, u32 seq, u32 ms, const u8 *data, u32 len, void *ct
+         w->snaps++;
+     if (type != DR_LOG || !len)
+         return;
+-    w->lines++;
+     for (i = 0; i + 1 < len && i < sizeof(w->last) - 1; i++)
+         w->last[i] = data[i + 1] >= 0x20 && data[i + 1] < 0x7f ? data[i + 1] : '?';
+     w->last[i] = 0;
++    mem_copy(w->tail[w->lines % PREV_LINES], w->last, i + 1);
++    w->lines++;
+ }
+ 
+ static void report_prev(void)
+ {
+     dring_bank *b = &ring.bank[ring.prev];
+-    walk_t w;
++    static walk_t w;                        /* static: 2 KB of lines, the core task's stack is not the place */
+     char run[9];
+     u32 i;
+ 
+@@ -1224,8 +1227,15 @@ static void report_prev(void)
+                "at %u ms, %u lost; %u damaged places, %u bytes skipped", run, b->h[DH_BOOT], b->h[DH_FLAGS] & DF_ENDED ?
+                "ended with a power-off" : "did NOT end with a power-off", b->h[DH_BEAT], w.records, w.lines, w.snaps,
+                w.last_ms, b->h[DH_LOST], w.gaps, w.skipped);
+-    if (w.lines)
++    if (w.lines && !(b->h[DH_FLAGS] & DF_ENDED)) {   /* a restart: its last lines, so the card log alone tells what led up */
++        u32 k = w.lines > PREV_LINES ? w.lines - PREV_LINES : 0;
++
++        log_printf(OMK_LOG_WARN, "debug: the last %u lines of the run before, oldest first:", w.lines - k);
++        for (; k < w.lines; k++)
++            log_printf(OMK_LOG_INFO, "debug: < %s", w.tail[k % PREV_LINES]);   /* the line has its own time */
++    } else if (w.lines) {
+         log_printf(OMK_LOG_INFO, "debug: its last line: %s", w.last);
++    }
+     if (b->h[DH_SPARE])
+         log_printf(OMK_LOG_INFO, "debug: the core task of the run before was last at place %u at %u ms (mod 2^24)",
+                    b->h[DH_SPARE] >> 24, b->h[DH_SPARE] & 0xffffff);
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 27bff6c..9c9af91 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -112,7 +112,7 @@ fi
+ # The debug service (tests/host/test_debug.c): the RAM ring over power-ons (a torn end, wrap, a damaged header), the
+ # memory the computer may read, the USB operations and their jobs, no card writes; each on its own empty "card"
+ if [ "$KIND" = debug ]; then
+-for group in ring memread proto write nocard stuck; do
++for group in ring memread proto write nocard stuck prev; do
+     mkdir "$tmp/debug_$group"
+     out=$("$BIN/test_debug" "$tmp/debug_$group" $group 2>&1)
+     if [ "$out" = ok ]; then pass "debug: $group"; else fail "debug: $group"; echo "$out" | sed 's/^/        /'; fi
+diff --git a/tests/host/test_debug.c b/tests/host/test_debug.c
+index 88cd5b9..8353892 100644
+--- a/tests/host/test_debug.c
++++ b/tests/host/test_debug.c
+@@ -535,6 +535,51 @@ static void test_stuck(void)
+     free(t);
+ }
+ 
++static char *card_log(void)
++{
++    char p[512], *t = calloc(1, 262144);
++    FILE *f;
++
++    log_flush();
++    snprintf(p, sizeof(p), "%s/LOG/CORE.LOG", host_dir);
++    f = fopen(p, "rb");
++    if (f && t)
++        fread(t, 1, 262143, f);
++    if (f)
++        fclose(f);
++    return t;
++}
++
++/* A run that restarted (no power-off): the next start puts its last 20 lines in the card log, oldest first; a run that
++ * ended with a power-off gives its last line only */
++static void test_prev(void)
++{
++    static const char ini[] = "[debug]\r\nenabled = on\r\n";
++    char *t, *a, *b;
++    u32 i;
++
++    memset(host_keep, 0, sizeof(host_keep));
++    start(ini);
++    for (i = 0; i < 30; i++)
++        log_printf(OMK_LOG_INFO, "before the restart %02u", i);
++    start(ini);                             /* power-on 2, no dbg_ended: a restart */
++    t = card_log();
++    CHECK(t && strstr(t, "did NOT end with a power-off") && strstr(t, "debug: the last 20 lines of the run before"));
++    a = t ? strstr(t, "debug: < ") : 0;
++    CHECK(a && strstr(a, "before the restart 10") && strstr(a, "before the restart 29") &&
++          !strstr(a, "before the restart 09"));
++    b = a ? strstr(a, "before the restart 10") : 0;
++    CHECK(b && strstr(b, "before the restart 29"));             /* oldest first */
++    free(t);
++    log_printf(OMK_LOG_INFO, "the last line of run 2");
++    dbg_ended();
++    start(ini);                             /* power-on 3 after a power-off */
++    t = card_log();
++    a = t ? strstr(t, "debug: its last line:") : 0;
++    CHECK(a && !strstr(a, "debug: the last 20 lines"));
++    free(t);
++}
++
+ int main(int argc, char **argv)
+ {
+     const char *what = argc > 2 ? argv[2] : "ring";
+@@ -553,6 +598,8 @@ int main(int argc, char **argv)
+         test_nocard();
+     else if (!strcmp(what, "stuck"))
+         test_stuck();
++    else if (!strcmp(what, "prev"))
++        test_prev();
+     else
+         failed = 1;
+     if (failed)
+-- 
+2.43.0
+
