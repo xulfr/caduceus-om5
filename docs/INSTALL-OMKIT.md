@@ -117,6 +117,7 @@ adds:
 | `[CADPMTO]` | `timeout = 0..32` | seconds the Picture Mode screen stays open after the last input (30) |
 | `[CADND]` | `nd16 = 16`, `32`, `64` | what Live ND16 shoots as (the camera's menus still say ND16) |
 | `[CADWB]` | `mono = off` | Monochrome Profiles share one white balance |
+| `[optics]` | `start = boot` | the glow and halation layer set up at boot (before 0037), not 8 s after start: a still in the first 10 s has none either way |
 | `[optics]`, `[grain]` | OMKit's | glow, halation and grain settings ([OMKit's config](https://github.com/necrostaz/omkit/blob/main/docs/config.md)) |
 
 ## Updating

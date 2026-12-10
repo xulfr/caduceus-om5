@@ -36,17 +36,18 @@
     "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch",
     "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch",
     "0035-feat-core-Boot-timing-in-the-log-each-step-each-modu.patch",
-    "0036-feat-creatprf-The-profiles-pictures-set-after-ready-.patch"
+    "0036-feat-creatprf-The-profiles-pictures-set-after-ready-.patch",
+    "0037-feat-optics-The-layer-set-up-8-s-after-start-not-at-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "6b0fba3d23eff7c78c7d843c36bb6a6bf166942ae99ec00ee22bc2340013dc5e",
-      "size": 150656
+      "sha256": "bcf8077a1dc9c84c189ebfdb286c6d1de1bac81325056b174b4b90beeb3a43d1",
+      "size": 151168
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "546a35c9622cd429519d695625a93883ad8c128b1a4c669063b97a8f5d43b566",
-      "size": 228032
+      "sha256": "1afaf42cf7884f4b39c278aa1932016cd71a34cfd17c7f786d1446aebd475681",
+      "size": 228608
     },
     "CADCOLOR.OMM": {
       "sha256": "9fc6e9fc557b003cdd5deb7bfba921f822672eabf461b4e285eaa9b3e5c137d3",
