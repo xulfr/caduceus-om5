@@ -52,6 +52,41 @@
    "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
   },
   {
+   "address": "0x601ac566",
+   "kind": "function",
+   "name": "tp_gesture_register",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x601ac742",
+   "kind": "function",
+   "name": "tp_gesture_dispatch",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x601aca5b",
+   "kind": "function",
+   "name": "tp_gesture_step",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x601accb3",
+   "kind": "function",
+   "name": "tp_gesture_post",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x601ad5c9",
+   "kind": "function",
+   "name": "tp_gesture_log",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
    "address": "0x602d0279",
    "kind": "function",
    "name": "e148_custom_dial_recall",
@@ -220,6 +255,13 @@
    "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
   },
   {
+   "address": "0x608a4066",
+   "kind": "function",
+   "name": "cbc_touch_event_log",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
    "address": "0x60ccd4b4",
    "kind": "function",
    "name": "c3d_dbg_cmd_parse",
@@ -358,6 +400,34 @@
    "text": "Picture Mode item redraw table: 32 x {u32 item - 6, u32 branch}; branch words 5374 at 0x611b7a6c, 5029 at 0x611b7aa4",
    "added": "2026-11-29",
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x620c894c",
+   "kind": "label",
+   "name": "tp_gesture_on",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x620c895c",
+   "kind": "label",
+   "name": "tp_gesture_rec",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x620c896c",
+   "kind": "label",
+   "name": "tp_gesture_ctx",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
+  },
+  {
+   "address": "0x620c8984",
+   "kind": "label",
+   "name": "tp_gesture_cb",
+   "added": "2026-12-10",
+   "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
   }
  ]
 }
