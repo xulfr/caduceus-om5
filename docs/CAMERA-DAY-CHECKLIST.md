@@ -47,5 +47,9 @@ white through Studio's tables. Shoot a JPEG and a RAW: is the JPEG clean grey (n
 skin smooth)? The RAW stays colour. Log: `experiment: Color Creator in monochrome, filter red`.
 
 ## 6. Still open
-- R5-2 crashes soon after power-on (A/B test on the debug card); R4-12 restarts in the Art list.
+- R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right
+  after a Studio frame; opened at 10.6 s it lasted 3 minutes). A: power on, open Studio at once, scroll Looks then Art
+  30 s, three times. B: wait 15 s first, the same. After a restart leave the camera on 10 s. Rename the logs
+  `CORE-A.LOG`, `CORE-B.LOG`.
+- R4-12 restarts in the Art list.
 - Round 13's restart at ~21 s had no Studio activity before it (as R4-12).
