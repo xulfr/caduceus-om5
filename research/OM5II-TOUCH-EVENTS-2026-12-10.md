@@ -49,6 +49,12 @@ the kept callback with d0, d1 and a0 as they came. The core task logs each entry
 Statically, the code right after the dispatch (0x601ac7c8..) checks a gesture's points against 0x2d0 (720) and 0x1e0
 (480), so the coordinates are most likely the 720 x 480 screen's.
 
+Ghidra, 2026-12-11: `tp_gesture_post` (0x601accb3) posts only when the callback word is set and `tp_gesture_on` is 1.
+It builds the record on its own stack. Word 1 points to a stack u16 pair: x from its 2nd argument, y from its 3rd.
+For a slide (0x100) and a flick (0x1000) it keeps the 4th and 5th arguments as the extra words. For every other gesture
+it zeroes them. What the extras mean (distance, speed or the start point) is not read yet; the camera log will show it.
+Its callers, which would give the units, are the next static step.
+
 ## To learn on the camera first
 
 - **The coordinates' space**: panel units or the 720 x 480 screen, and the rotation on the vari-angle screen. Plan: a
