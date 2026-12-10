@@ -1410,6 +1410,29 @@ static void keys_flow(void){
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==1);
     press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_ctl[WT_COLOUR]==1);   /* the rear dial changes, never moves */
     press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_UP,0);
+    {   /* R5-13 phase 4: touch, by the areas the last frame drew (the rail at x 8-60, the panel from x 330) */
+        struct recipe v;struct st_hit h;
+        CHECK(style.ws_view[WT_COLOUR]==0 && style.ws_tool==WT_COLOUR && style.see_through);
+        CHECK(studio_hit(34,148,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
+        CHECK(studio_touch(ST_TAP,34,96) && style.ws_tool==WT_BASE && style.ws_focus);          /* an icon: that tool */
+        CHECK(studio_touch(ST_TAP,34,148) && style.ws_tool==WT_COLOUR);
+        CHECK(studio_touch(ST_TAP,444,130) && style.ws_sector==3);                             /* a swatch: that colour */
+        CHECK(studio_touch(ST_PRESS,677,297) && style.ws_ctl[WT_COLOUR]==1);                   /* Saturation's bar */
+        ws_value(&wsd,&v);CHECK(v.look.sat[3]==5);
+        CHECK(studio_touch(ST_DRAG,517,40));ws_value(&wsd,&v);CHECK(v.look.sat[3]==0);          /* held: y is free */
+        CHECK(studio_touch(ST_DRAG,300,40));ws_value(&wsd,&v);CHECK(v.look.sat[3]==-5);
+        snapshot("st-touch");
+        CHECK(studio_touch(ST_TAP,632,86) && style.ws_view[WT_COLOUR]==2);                     /* the switch: Wheel */
+        CHECK(studio_touch(ST_TAP,200,240) && style.ui_hidden);                                /* the picture: off */
+        CHECK(studio_touch(ST_TAP,500,300) && !style.ui_hidden && style.ws_view[WT_COLOUR]==2); /* any touch: on */
+        CHECK(studio_touch(ST_EDGE_SWIPE,2,200) && style.ws_rail);                             /* the rail's names */
+        CHECK(studio_touch(ST_TAP,34,148) && !style.ws_rail);
+        CHECK(studio_touch(ST_TAP,632,86) && style.ws_view[WT_COLOUR]==2);
+        CHECK(studio_touch(ST_TAP,400,86) && style.ws_view[WT_COLOUR]==0);
+        CHECK(studio_touch(ST_DRAG,600,300));ws_value(&wsd,&v);CHECK(v.look.sat[3]==-5);       /* no finger held */
+        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!studio_touch(ST_TAP,34,96)); /* tools: not ours */
+        press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_tool==WT_COLOUR);
+    }
     /* Reset: INFO's sheet from the tools, its first row */
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_INFO,0);
     CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.reset_label,"Reset Colour"));

@@ -2635,6 +2635,55 @@ static int workspace_key(omk_ev_pm_key *d)
     shelf_draw();
     return 1;
 }
+/* R5-13 phase 4 (touch, R5-12, idea 11's touch notes): over a tool's Live View, as keys would. Tap an icon: that tool;
+ * swipe in from the left edge: the rail and its names; tap or drag a slider, a swatch, a colour's row: that control,
+ * the value under the finger; tap a tab, the switch, a card: that one; tap the picture: the panels off, any touch on.
+ * Not yet called: the core has no touch event until R5-7's camera log shows the gestures. Runs where the keys do */
+static struct st_hit touch_held;
+static int touch_holding;
+int studio_touch(int kind,int x,int y)
+{
+    struct st_hit h;
+    struct ws_ctl c[WS_CTLS];
+    if(style.page!=ST_WORKSPACE || !style.ws_focus || !style.see_through || style.sheet || style.ws_point>=0)return 0;
+    int t=style.ws_tool;
+    if(kind==ST_DRAG){if(!touch_holding)return 1;h=touch_held;}
+    else{
+        touch_holding=0;
+        if(kind==ST_EDGE_SWIPE){style.ui_hidden=0;style.ws_rail=1;goto done;}
+        studio_hit(x,y,&h);
+        if(style.ui_hidden){style.ui_hidden=0;goto done;}       /* any touch: the panels again */
+        switch(h.kind){
+        case HIT_PICTURE:if(kind==ST_TAP){style.ui_hidden=1;style.ws_rail=0;}goto done;
+        case HIT_RAIL:style.ws_tool=h.idx;style.ws_rail=0;goto done;
+        case HIT_VIEW:style.ws_view[t]=h.idx;goto done;
+        case HIT_SECTOR:style.ws_sector=h.idx;style.ws_rail=0;goto done;
+        case HIT_CTL:style.ws_ctl[t]=h.idx;style.ws_rail=0;goto done;
+        case HIT_BAR:
+            style.ws_rail=0;style.ws_ctl[t]=h.idx;
+            if(h.sector>=0)style.ws_sector=h.sector;
+            touch_held=h;touch_holding=kind==ST_PRESS;
+            break;
+        default:return 1;
+        }
+    }
+    {   /* the value under the finger, as the dial would set it (only where the dial would: Kelvin in Kelvin mode, a
+           blend before its amount) */
+        int n=ws_controls(t,style.ws_sector,c),k=h.idx,val=studio_hit_value(&h,x);
+        struct recipe v;
+        if(k<0||k>=n)goto done;
+        ws_value(&wsd,&v);
+        if(h.p<0){if(wsd.blend!=WS_OFF && wsd.share!=val){wsd.share=val;wsd.dirty=1;}}
+        else if(c[k].kind!=CK_KELVIN || ws_ctl_on(&c[k],&v)){
+            if(ws_get(&v,h.p)!=val)ws_set(&wsd,h.p,val);
+            if(h.choice && h.p>=WP_TINT && h.p<WP_BALANCE && !ws_get(&v,h.p+1))ws_set(&wsd,h.p+1,3);  /* a tint: seen */
+        }
+    }
+done:
+    preview_follow();
+    shelf_draw();
+    return 1;
+}
 /* Profile slots (spec 5.5): what each profile holds, as far as this session knows */
 static const char *colour_holds(int k)
 {

@@ -84,6 +84,21 @@ int studio_palette(const char *name);
 int studio_palette_set(int k);           /* by index: k, or -1 (nothing changed) */
 int studio_palette_now(void);
 const char *studio_palette_label(int k);
+/* R5-13 phase 4 (touch, R5-12): the last Live View frame's touch areas, as it drew them. studio_hit: what is at x, y
+ * (HIT_PICTURE: none of them - the picture itself, or anything while the panels are hidden) */
+enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR };
+struct st_hit {
+    int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
+    int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */
+    int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1) */
+    int choice;
+};
+int studio_hit(int x,int y,struct st_hit *out);
+int studio_hit_value(const struct st_hit *h,int x);    /* HIT_BAR: the value at x */
+/* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press
+ * (a finger down: a slider under it is held) then drags to x, y; a swipe in from the left edge. 1: taken */
+enum st_touch { ST_TAP, ST_PRESS, ST_DRAG, ST_EDGE_SWIPE };
+int studio_touch(int kind,int x,int y);
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);
 #endif

@@ -560,6 +560,37 @@ static unsigned sector_rgb(const struct recipe *v,int k,int dh,int ds,int dl)
 {
     return hsl(sector_hue[k]+4*(v->v[EV_HUE+k]+dh),62+7*(v->look.sat[k]+ds),52+3*(v->v[EV_LIGHT+k]+dl));
 }
+/* R5-13 phase 4: the touch areas of the Live View frame being drawn, latest on top */
+#define ST_HITS 64
+static struct {short x,y,w,h;struct st_hit a;} st_hits[ST_HITS];
+static int st_nhits;
+static void hit_add(int x,int y,int w,int h,int kind,int idx,int p,int sector,int bx,int bw,int r)
+{
+    if(st_nhits>=ST_HITS||w<=0||h<=0)return;
+    struct st_hit *o=&st_hits[st_nhits].a;
+    st_hits[st_nhits].x=(short)x;st_hits[st_nhits].y=(short)y;st_hits[st_nhits].w=(short)w;st_hits[st_nhits].h=(short)h;
+    o->kind=kind;o->idx=idx;o->p=p;o->sector=sector;o->x=bx;o->w=bw;o->r=r;
+    o->lo=p>=0?ws_lo(p):0;o->hi=p>=0?ws_hi(p):100;
+    o->choice=p==WP_WBMODE||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
+    st_nhits++;
+}
+int studio_hit(int x,int y,struct st_hit *out)
+{
+    for(int i=st_nhits-1;i>=0;i--)
+        if(x>=st_hits[i].x&&x<st_hits[i].x+st_hits[i].w&&y>=st_hits[i].y&&y<st_hits[i].y+st_hits[i].h){
+            *out=st_hits[i].a;return out->kind;}
+    out->kind=!st_nhits||(x>=64&&x<330)?HIT_PICTURE:HIT_NONE;   /* the panel's own glass and the rail's: nothing */
+    return out->kind;
+}
+int studio_hit_value(const struct st_hit *h,int x)
+{
+    int lo=h->lo,hi=h->hi,v,span=h->w-2*h->r;
+    if(h->choice)v=lo+(x-h->x)*(hi-lo+1)/(h->w>0?h->w:1);
+    else if(span<=0)v=lo;
+    else{int a=(x-h->x-h->r)*(hi-lo);v=lo+(a<0?(a-span/2)/span:(a+span/2)/span);}
+    if(h->p<0)v=100-v;                  /* Base's amount: the blend's share grows to the left (the split's place) */
+    return v<lo?lo:v>hi?hi:v;
+}
 /* The Colour tool adjusting (spec 5.2, after Lightroom's HSL panel): a tab per property, a row per colour with a band
  * of what that property does to it, the marker where the recipe has it. Up and Down pick the row, the rear dial the
  * tab, the front dial moves the marker */
@@ -573,6 +604,7 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
         int tw=display_advance(14,tabs[i]);
         label(d,tx,y+18,14,200,i==tab?T_CREAM:T_MUTED,tabs[i]);
         if(i==tab)shelf_box(d,tx,y+25,tw,3,1,T_GOLD);
+        hit_add(tx-8,y,tw+16,32,HIT_CTL,i,-1,-1,0,0,0);
         tx+=tw+28;
     }
     if(w>=400)label_right(d,x+w,y+18,14,200,T_DIM,"REAR DIAL");   /* not in the narrow column over Live View */
@@ -581,6 +613,8 @@ static void draw_hsl(struct display_list *d,const struct recipe *v,const struct 
     for(int k=0;k<12;k++){
         int ry=top+rh*k,on=k==sector,val=ws_get(v,base[tab]+k);
         if(on){shelf_box(d,x-8,ry,w+8,rh-2,4,T_RAISED);shelf_box(d,x-8,ry,3,rh-2,1,T_GOLD);}
+        hit_add(x-8,ry,bx-x+4,rh,HIT_SECTOR,k,-1,-1,0,0,0);
+        hit_add(bx-4,ry,x+w-bx+4,rh,HIT_BAR,tab,base[tab]+k,k,bx,bw,0);
         label(d,x+6,ry+18,14,120,on?T_CREAM:T_MUTED,ws_sectors[k]);
         int bh=on?15:9,by=ry+(rh-2-bh)/2,ns=on?BAND_SEGS:BAND_SEGS/2;   /* R5-13: half the records off the row */
         for(int j=0;j<ns;j++){
@@ -1028,7 +1062,7 @@ static void st_disc(struct display_list *d,int cx,int cy,int r)
 /* One control as a row of the Detail list (owner, 2026-12-08: rows over Live View, as Colour's bars): the name and
  * value on a line, the slider (two thin ones for a pair) under them; the adjusted row in a gold-edged chip */
 static void st_ctl_row(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
-                       const struct recipe *st,int on)
+                       const struct recipe *st,int on,int idx)
 {
     static char a[16],b[16],line[24];
     int off=!ws_ctl_on(c,v),ix=x+12,iw=w-24,n=0,pair=c->rear>=0;
@@ -1043,6 +1077,7 @@ static void st_ctl_row(struct display_list *d,int x,int y,int w,int h,const stru
         label_right(d,x+w-12,y+18,15,vw,off?T_DIM:on?T_GOLD:T_CREAM,line);
         label(d,ix,y+18,15,iw-vw-8,off?T_DIM:on?T_CREAM:T_MUTED,c->label);
     }
+    if(c->front>=0)hit_add(x,y,w,h,HIT_BAR,idx,c->front,-1,ix,iw,0);else hit_add(x,y,w,h,HIT_CTL,idx,-1,-1,0,0,0);
     if(off||c->front<0)return;
     if(pair){st_slider(d,ix,y+h-14,iw,5,v,c->front,ws_get(st,c->front),on);
              st_slider(d,ix,y+h-6,iw,5,v,c->rear,ws_get(st,c->rear),on);}
@@ -1164,7 +1199,7 @@ static void st_gbar(struct display_list *d,int x,int y,int w,int h,const struct 
 }
 /* A control as a gradient slider row at y: its name and value (16 px), then its bar (a pair: two); the height used */
 static int st_grow(struct display_list *d,int x,int y,int w,int bh,const struct ws_ctl *c,const struct recipe *v,
-                   const struct recipe *st,int on)
+                   const struct recipe *st,int on,int idx)
 {
     static char a[16],b[16],line[24];
     int off=!ws_ctl_on(c,v),ix=x+12,iw=w-24,n=0,pair=c->rear>=0;
@@ -1178,8 +1213,11 @@ static int st_grow(struct display_list *d,int x,int y,int w,int bh,const struct 
     if(on)shelf_box(d,x,y,3,24,1,T_GOLD);
     label_right(d,x+w-12,y+18,16,vw,off?T_DIM:on?T_GOLD:T_CREAM,line);
     label(d,ix,y+18,16,iw-vw-8,off?T_DIM:on?T_CREAM:T_MUTED,c->label);
+    hit_add(x,y,w,26,HIT_CTL,idx,-1,-1,0,0,0);
     if(c->front<0)return 26;
     int by=y+28,h=26+bh+8;
+    hit_add(x,by-8,w,bh+(pair?12:16),HIT_BAR,idx,c->front,-1,ix,iw,bh/2);
+    if(pair)hit_add(x,by+bh+4,w,bh+12,HIT_BAR,idx,c->rear,-1,ix,iw,bh/2);
     st_gbar(d,ix,by,iw,bh,v,c->front,ws_get(st,c->front),on&&!off);
     if(pair){st_gbar(d,ix,by+bh+8,iw,bh,v,c->rear,ws_get(st,c->rear),on&&!off);h+=bh+8;}
     return h;
@@ -1191,6 +1229,7 @@ static void st_switch(struct display_list *d,int t,int at,int x,int y,int w)
     shelf_box_rgba(d,x,y,w,32,16,T_INK<<8|0x99u,0);shelf_box_rgba(d,x,y,w,32,16,T_LINE<<8|255u,4);
     for(int i=0;i<n;i++){
         if(i==at)shelf_box(d,x+2+i*hw,y+2,hw-4,28,14,T_GOLD);
+        hit_add(x+i*hw,y-4,hw,40,HIT_VIEW,i,-1,-1,0,0,0);
         display_type(d,x+i*hw+hw/2,y+22,n>2?14:15,hw-8,1,rgba(i==at?T_INK:T_CREAM),ws_view_names[t][i]);
     }
 }
@@ -1207,6 +1246,7 @@ static void st_base_view(struct display_list *d,const struct studio_style *s,int
         const char *name=i?(bl&&s->ws_blend?s->ws_blend:"None"):s->ws_base?s->ws_base:"";
         label(d,x+4,cy+14,14,w,T_MUTED,i?"BLEND WITH":"START FROM");
         st_chip(d,x,cy+22,w,56,on);
+        hit_add(x,cy,w,80,HIT_CTL,i,-1,-1,0,0,0);
         label(d,x+16,cy+58,20,w-60,i&&!bl?T_DIM:on?T_GOLD:T_CREAM,name);
         label_right(d,x+w-14,cy+58,22,30,on?T_GOLD:T_MUTED,">");
     }
@@ -1218,6 +1258,7 @@ static void st_base_view(struct display_list *d,const struct studio_style *s,int
         label(d,bx,ay+18,16,bw/2,bl?on?T_CREAM:T_MUTED:T_DIM,"Amount");
         label_right(d,bx+bw,ay+18,16,bw/2,bl?on?T_GOLD:T_CREAM:T_DIM,pa);
         if(on)shelf_box(d,bx-2,ay+26,bw+4,18,9,T_GOLD);
+        hit_add(x,ay,w,56,HIT_BAR,2,-1,-1,bx,bw,0);
         shelf_box(d,bx,ay+28,bw,14,7,bl?T_GOLD:T_RAISED);
         if(bl&&split>bx)shelf_box(d,bx,ay+28,split-bx+(split<bx+bw?7:0),14,7,T_CREAM);
         if(bl){st_dot(d,split,ay+35,11,T_BG);st_dot(d,split,ay+35,9,on?T_GOLD:T_CREAM);}
@@ -1260,6 +1301,7 @@ static void st_rail(struct display_list *d,int t,int on)
         int cy=RAIL_Y+4+i*RAIL_STEP+RAIL_STEP/2;
         if(i==t){shelf_box(d,12,cy-22,44,44,10,T_RAISED);shelf_box(d,9,cy-14,4,28,2,T_GOLD);}
         st_tool_icon(d,i,34,cy,12,i==t?T_GOLD:on?T_CREAM:T_MUTED);
+        hit_add(4,cy-RAIL_STEP/2,60,RAIL_STEP,HIT_RAIL,i,-1,-1,0,0,0);
     }
     if(on){
         int cy=RAIL_Y+4+t*RAIL_STEP+RAIL_STEP/2,nw=display_advance(22,ws_tool_names[t]);
@@ -1325,7 +1367,8 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         swatches(d,PX+4,Y0+4,PW-8,34,&v,1);
         int sw=(PW-8)/12;
         shelf_box_rgba(d,PX+4+sector*sw-3,Y0,sw+4,42,4,T_GOLD<<8|255u,10);
-        for(int i=0;i<n;i++)st_grow(d,ROWS,Y0+56+i*92,RW,18,&c[i],&v,&st,i==sel);
+        for(int k=0;k<12;k++)hit_add(PX+4+k*sw,Y0-4,sw,50,HIT_SECTOR,k,-1,-1,0,0,0);
+        for(int i=0;i<n;i++)st_grow(d,ROWS,Y0+56+i*92,RW,18,&c[i],&v,&st,i==sel,i);
     }
     else if(t==WT_COLOUR && view==1)draw_hsl(d,&v,&st,sector,sel<3?sel:0,PX+4,Y0-8,PW-8);   /* R4-11: all colours */
     else if(t==WT_DETAIL || (view==0 && t!=WT_TONE) || (t==WT_TONE && view==1))sliders=1;
@@ -1353,7 +1396,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int k=n<=4?n:4,first=sel-1;
         if(first>n-k)first=n-k;
         if(first<0)first=0;
-        for(int i=first;i<n&&i<first+k;i++)st_ctl_row(d,ROWS,PY+PH+4+(i-first)*40,RW,40,&c[i],&v,&st,i==sel);
+        for(int i=first;i<n&&i<first+k;i++)st_ctl_row(d,ROWS,PY+PH+4+(i-first)*40,RW,40,&c[i],&v,&st,i==sel,i);
     }
     if(sliders){    /* every control a gradient slider; bars as thick as the room allows, else a window about the
                        adjusted one (Detail), a mark where there are more */
@@ -1369,7 +1412,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         }
         int gap=(room-total)/(last-first+1);if(gap>22)gap=22;
         int y=Y0;
-        for(int i=first;i<=last;i++){st_grow(d,ROWS,y,RW,bh,&c[i],&v,&st,i==sel);y+=ROW_H(i)+gap;}
+        for(int i=first;i<=last;i++){st_grow(d,ROWS,y,RW,bh,&c[i],&v,&st,i==sel,i);y+=ROW_H(i)+gap;}
 #undef ROW_H
         if(first>0)st_tri(d,PANEL_X+PANEL_W-8,Y0+8,5,0,T_MUTED);
         if(last<n-1)st_tri(d,PANEL_X+PANEL_W-8,460,5,2,T_MUTED);
@@ -1446,6 +1489,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     if (!v->open || v->count<1 || v->cursor<0 || v->cursor>=v->count) return 0;
     struct display_list d;
     display_begin_full(&d,buf,cap);
+    st_nhits=0;                         /* touch areas: only what this frame draws over Live View */
     if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
         if(!s->ui_hidden)draw_see_through(&d,s);
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */
