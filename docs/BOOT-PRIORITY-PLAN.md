@@ -16,6 +16,7 @@ fine. Started 2026-12-10 (below); nothing here is camera-tested.
 | CREATPRF's "firmware-table search" | **not a search.** `stock_ok` is ten word reads; the 2026-12-06 log has CREATPRF's hooks installed in about 70 ms (2503 → 2574), each `drv_code_jump` a few ms. Nothing to cache |
 | Module file loads | **found:** a module's whole file is read and CRC-checked at load (CREATPRF's 72 KB of icons: 87 ms; CADCOLOR 127 ms). Only a smaller file or a later load saves this |
 | `CORE.STB` on every boot | **kept:** it is the "did the last run end?" marker written before the modules (crash detection) |
+| CADCOLOR's size and boot work | **built**, CADCOLOR 0.8 (owner chose one module, not a split: "moves away from OM Kit"). The unused compact shelf, its editor, `fullscreen.c` and INFO look-stepping removed: CADCOLOR.OMM 127640 → 116272 bytes (about 9 % less to read and CRC at boot). The monochrome library and palette are read after ready from the core loop; a Studio visit before that shows the mono presets alone and says "Library read only" on a mono save. `[CADCOLOR] studio = off` leaves Studio out entirely |
 | Optics layer at first use | not started: it would install firmware hooks while the camera runs instead of at boot; wants the camera's timing first |
 
 Read from the 2026-12-06 debug log (run `4FDD45D5`, `research/camera-logs/OMKIT-STUDIO-3-DEBUG-CORE.LOG`):

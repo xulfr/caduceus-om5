@@ -105,8 +105,7 @@ adds:
 |---|---|---|
 | `[CADCOLOR]` | `scp = off` | the control panel's Picture Mode cell opens the camera's own screen, not Studio |
 | | `home = cc` / `cp` | colour recipes go to Color Creator (default) or to Colour Profiles 1–3 |
-| | `shelf = off` | no Studio and no shelf: INFO on a Colour Profile steps through the looks |
-| | `fullscreen = off` | without `STUDIO.BIN` only: the small shelf over the strip |
+| | `studio = off` | no Studio: no key or entry handler, no drawing buffer, no library read. The recipes last applied keep applying (`CURRENT.DAT`); the camera's own screens stay. (`shelf` and `fullscreen` went with the old shelf on 2026-12-10) |
 | | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN`; glow, halation and clarity need `[optics] layer = on` |
 | | `palette = navy` | Studio's colours: `navy` (navy and peach, the default), `slate` (slate and teal), `graphite` (graphite and blue) or `warm` (the first brown and gold) |
 | | (no setting) | Studio colours chosen in the camera (library → INFO → More → Studio colours; OK steps through Navy, Warm, Slate, Graphite) are kept in `STYLE.DAT` beside `CURRENT.DAT` and win over `palette`. Delete `STYLE.DAT` to go back to the setting |

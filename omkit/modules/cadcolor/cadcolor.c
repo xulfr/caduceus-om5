@@ -24,29 +24,14 @@
  *   cpN_blacks, cpN_whites  -7..7 steps
  *   scope                both (default), live, stills
  *
- * Looks (roadmap phase 3; the legacy line's INFO step, films.s fl_delete, until the shelf replaces it): with a valid
- * LOOKS.BIN (OM5F version 1, docs/FORMATS.md) in OMKIT\CADCOLOR, INFO on the picture mode strip of Color Profile n steps
- * that profile to the next look (an empty profile n starts on look n). During that press the look's 12 saturations,
- * Contrast, Sharpness and tone H / M / L are written into the profile (core API 25, prof_write: the camera keeps them,
- * as an edited profile); its Hue and Lightness replace cpN_hue / cpN_light in CADCOLOR's tables. Which look each
- * profile holds is kept in the module's store; a look whose name no longer matches the file is dropped at start.
- * Not applied from a look: Shading (no Color Profile setting).
- *
- * The shelf (roadmap phase 7; core API 27 visits, 28 drawing; shelf = on, the default): INFO on Color Profile n opens
- * Codex's compact shelf over the strip (firmware/om5ii/cardblock/c/shelf: shelf.c, draw.c's panel, display.c's records,
- * through shelf_state.c, shelf_panel.c, shelf_list.c and shelfui.c) instead of stepping. The arrows and both dials move
- * along the looks, OK writes the look under the cursor into the profile as a step would, and also the look's WB shift
- * into the shift cells of the white balance in use, then closes the shelf; a refused write keeps the shelf open with
- * "Could not apply". MENU closes it; core closes it when the screen does (a half-press, its timeout, sleep). The
- * release and hold of a taken OK or MENU are taken too. shelf = off: INFO steps as before. fullscreen = on (the default,
- * core API 30): the shelf and the editor cover the whole screen (fullscreen.h); off: the 256 x 256 surface at the right.
- *
- * The editor (roadmap phase 7b; editui.c over Codex's editor.c): INFO on the open shelf edits the profile's settings
- * above as they apply now (pages Hue, Lightness, Colour mix, Shadow / Highlight tint, Tint balance, Blacks / whites; keys
- * in editui.h). OK keeps them as the profile's own (the module's store), ahead of the INI's and the look's Hue /
- * Lightness, and returns to the shelf; MENU returns without them. Applying a look to the profile drops its own settings.
- * Its Sharpness page (-5..2) writes the profile's Sharpness during that OK; below the camera's -2 it stores -2 and gives
- * the stills the lower value through core API 29 (prof_sharp), while the stored Sharpness stays -2.
+ * Studio (STUDIO.BIN, or LOOKS.BIN when there is none: the same OM5F bank, docs/FORMATS.md) is the only interface: the
+ * control panel's Picture Mode cell opens it full screen, and INFO on a Colour Profile or Color Creator on the strip too
+ * (core API 27 visits, 28/30 drawing, 33 entry). Codex's first, compact shelf over the strip and its editor (shelf = on /
+ * off, fullscreen, INFO stepping looks, the module store for the looks held) were removed on 2026-12-10 (owner: unused):
+ * their files stay in git history. [CADCOLOR] studio = off leaves Studio out (no key or entry handler, no drawing
+ * buffer, no library read): the recipes last applied keep applying from CURRENT.DAT, the camera's own screens stay.
+ * Studio's monochrome library and palette are read after ready from the core loop (they are only Studio's): a visit
+ * opened before shows the mono presets alone and cannot save mono recipes until the read is in.
  *
  * Color Creator as Studio's colour home (owner, 2026-12-06; research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md; core
  * API 35): with STUDIO.BIN and [CADCOLOR] home = cc (the default), every colour recipe goes to the camera's own Color
@@ -64,7 +49,6 @@
 #include "looks.h"
 #include "shelfui.h"
 #include "editui.h"
-#include "fullscreen.h"
 #include "studioui.h"
 #include "studioarchive.h"
 #include "recipemix.h"
@@ -125,10 +109,10 @@ static look_t *looks;
 static int nlooks;
 static held_t held[PROFILES];
 static volatile u8 stepped[PROFILES];       /* the look the last INFO wrote, + 1 (GUI task only), ahead of `held` */
-static omk_store *store;
-/* The shelf (core API 27 visits, 28 drawing; roadmap phase 7): INFO on a Color Profile opens it over the strip */
+static omk_store *store;                    /* never opened since 2026-12-10 (the compact shelf's looks held): Studio keeps
+                                               CURRENT.DAT; left for the paths that test it */
+/* Studio's visits (core API 27 visits, 28 / 30 drawing): on unless [CADCOLOR] studio = off or no drawing buffer */
 static int shelf_on;
-static int full_on;                         /* the shelf and editor on the whole screen (core API 30; INI fullscreen) */
 static struct shelf view;                   /* Codex's visit state (shelf.h); open while our visit is */
 static u32 visit;                           /* core's generation of the open visit, 0 none */
 static u32 tail;                            /* OK or MENU taken last: its release (and OK's hold) are taken too */
@@ -193,7 +177,6 @@ typedef struct {
 static own_t own[PROFILES];
 static struct rx_curve own_curve[PROFILES]; /* its freeform tone curve (not in the store record: its size stays) */
 static struct edit ed;                      /* open while the editor is shown in our visit */
-static signed char pending[PROFILES][EV_COUNT];    /* a kept draft, GUI task to core task */
 
 static void read_range(u32 p, const char *what, signed char *out, u32 n, int min, int max)
 {
@@ -561,14 +544,14 @@ static void palette_write(void *arg)
     if(f){w=api->file_write(f,b,5);api->file_close(f);}
     if(w!=5)api->log(self,OMK_LOG_WARN,"studio: %s not written",CM_STYLE);
 }
-static void palette_read(void)
+/* Core task: the palette chosen in the camera (STYLE.DAT), -1 none */
+static int palette_file(void)
 {
     u8 b[8];u32 n=0;
     omk_file *f=api->file_open(self,CM_STYLE,"r");
-    if(!f)return;
+    if(!f)return -1;
     n=api->file_read(f,b,sizeof(b));api->file_close(f);
-    if(n==5&&b[0]=='C'&&b[1]=='S'&&b[2]=='P'&&b[3]=='1'&&studio_palette_set(b[4])>=0)
-        api->log(self,OMK_LOG_INFO,"studio: palette %s (chosen in the camera)",studio_palette_label(b[4]));
+    return n==5&&b[0]=='C'&&b[1]=='S'&&b[2]=='P'&&b[3]=='1'?b[4]:-1;
 }
 /* Core task, deferred: CURRENT.DAT, each profile's state as applied (Studio keeps no store) */
 static void current_write(void *arg)
@@ -860,7 +843,7 @@ static int shelf_draw(void)
     const char *applied = active && active <= (u32)nlooks ? shelf_names[active - 1] : "None";
     int rc;
 
-    if (studio_on) {
+    {
         style.applied_gone=!active && gone_name[k][0];
         if(style.applied_gone)applied=gone_name[k];
         style.is_copy=view.cursor>=imported;
@@ -875,9 +858,6 @@ static int shelf_draw(void)
         if(style.page==ST_WORKSPACE)ws_texts();
         slots_fill();
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
-    } else {
-        n = shelfui_frame(frame, SHELF_FRAME_MAX, &view, shelf_names, applied);
-        n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
     }
     frame_log(n);
     rc = n ? api->ui_draw(self, visit, frame, n) : -1;
@@ -992,113 +972,6 @@ static void values_done(u32 k, int index)
     api->log(self,OMK_LOG_INFO,"%s %u: recipe %s saved and applied",dest_word(),k+1,applied_name);
     applied_done(k);
     publish(target(mode_now()));
-}
-
-/* Core task, after OK in the editor: profile k's own settings are pending[k] */
-static void edit_done(void *arg)
-{
-    u32 k = (u32)(uptr)arg;
-
-    own[k].on = 1;
-    for (u32 i = 0; i < EV_COUNT; i++)
-        own[k].v[i] = pending[k][i];
-    if (store && api->store_set(store, (u16)(4 + k), &own[k], sizeof(own[k]), OMK_STORE_PERSIST))
-        api->log(self, OMK_LOG_WARN, "color profile %u: its settings not stored", k + 1);
-    use_look(k);
-    dirty = 1;
-    api->log(self, OMK_LOG_INFO, "color profile %u: own settings", k + 1);
-    applied_done(k);
-    publish(target(mode_now()));
-}
-
-/* The editor's page for the open visit */
-static void edit_draw(void)
-{
-    u32 n = edit_frame(frame, SHELF_FRAME_MAX, &ed);
-    int rc;
-
-    n = n && full_on ? full_frame(frame, n, SHELF_FRAME_MAX) : n;
-    rc = n ? api->ui_draw(self, visit, frame, n) : -1;
-    if (rc && rc != -3)
-        api->log(self, OMK_LOG_WARN, "editor: frame not shown (%u bytes), code %d", n, rc);
-}
-
-/* INFO on the shelf: the editor on Color Profile k's settings as they apply now */
-static void edit_begin(u32 k)
-{
-    u16 cells[4] = {(u16)(978 + 3 * k), (u16)(977 + 3 * k), (u16)(976 + 3 * k), (u16)(904 + k)};
-    s16 t[4] = {0, 0, 0, 0};
-    signed char v[EV_COUNT], tone[3];
-    u32 i;
-
-    pack(&prof[k], v);
-    if (api->prof_read(self, cells, t, 4))
-        t[0] = t[1] = t[2] = t[3] = 0;      /* the curve is drawn flat, Sharpness shown as 0 */
-    v[EV_SHARP] = (signed char)t[3];        /* the stored Sharpness, or ours below it while -2 is stored */
-    if (t[3] == -2 && own[k].on && own[k].v[EV_SHARP] < -2)
-        v[EV_SHARP] = own[k].v[EV_SHARP];
-    for (i = 0; i < 3; i++)
-        tone[i] = (signed char)t[i];
-    edit_open(&ed, v, tone);
-    edit_draw();
-}
-
-/* The editor's Sharpness into profile k during its OK: the stored setting (-2 for anything below), and the stills' value
- * below -2 (core API 29) */
-static void edit_sharp(u32 k, int v)
-{
-    u16 cell = (u16)(904 + k);
-    s16 stored = (s16)(v < -2 ? -2 : v);
-    int rc = api->prof_write(self, &cell, &stored, 1);
-
-    if (rc)
-        api->log(self, OMK_LOG_WARN, "color profile %u: Sharpness not written, code %d", k + 1, rc);
-    else if (api->prof_sharp(self, OMK_PROF_COLOR(k + 1), v < -2 ? v : 0))
-        api->log(self, OMK_LOG_WARN, "color profile %u: stills sharpness %d not available", k + 1, v);
-}
-
-/* A key while the editor is shown: 1 - taken (all are but the firmware's own) */
-static int edit_keys(omk_ev_pm_key *d)
-{
-    enum edit_key key;
-    u32 k = (u32)view.slot;
-
-    switch (d->key) {
-    case OMK_KEY_UP: key = EK_UP; break;
-    case OMK_KEY_DOWN: key = EK_DOWN; break;
-    case OMK_KEY_LEFT: key = EK_LEFT; break;
-    case OMK_KEY_RIGHT: key = EK_RIGHT; break;
-    case OMK_KEY_DIAL_FRONT: key = EK_FRONT; break;
-    case OMK_KEY_DIAL_REAR: key = EK_REAR; break;
-    case OMK_KEY_OK: key = EK_OK; tail = OMK_KEY_OK; break;
-    case OMK_KEY_MENU: key = EK_MENU; tail = OMK_KEY_MENU; break;
-    case OMK_KEY_INFO: key = EK_INFO; break;
-    case OMK_KEY_OK_UP:
-    case OMK_KEY_MENU_UP:
-    case OMK_KEY_OK_HOLD:
-        return 1;
-    default:
-        return 0;
-    }
-    switch (edit_key(&ed, key, d->steps)) {
-    case ER_REDRAW:
-        edit_draw();
-        break;
-    case ER_SAVE:
-        for (u32 i = 0; i < EV_COUNT; i++)
-            pending[k][i] = ed.v[i];
-        edit_sharp(k, ed.v[EV_SHARP]);
-        if (api->defer(self, edit_done, (void *)(uptr)k))
-            api->log(self, OMK_LOG_WARN, "color profile %u: its settings not kept (queue full)", k + 1);
-        shelf_draw();                       /* back on the shelf */
-        break;
-    case ER_CANCEL:
-        shelf_draw();
-        break;
-    case ER_NONE:
-        break;
-    }
-    return 1;
 }
 
 /* A home chosen in this visit and not yet on the card: written on its own once the visit is over and no other write is
@@ -1296,8 +1169,10 @@ static void mono_end(void)
     homes_persist();
 }
 /* Monochrome Profile k's library in a new visit (INFO on its strip, or the control panel's cell): 1 - open and drawn */
+static void late_take(void);
 static int mono_visit_open(u32 k,int nodest)
 {
+    late_take();
     mono_collect();
     style.page=ST_LIBRARY;style.sheet=SH_NONE;no_dest=nodest;
     if(!nodest)mono_match(k);
@@ -2555,6 +2430,7 @@ static int library_key(omk_ev_pm_key *d)
  * drawn. From INFO on a Colour Profile's strip or from the control panel's cell */
 static int library_open(u32 k, int nodest)
 {
+    late_take();
     view.open = 0;
     ed.open = 0;
     style.editing = -1;
@@ -2658,20 +2534,11 @@ static int shelf_keys(omk_ev_pm_key *d)
         d->leave=0;
         return studio_edit_key(d);
     }
-    if (ed.open) {
-        if (!edit_keys(d))
-            return 0;
-        d->leave = 0;
-        return 1;
-    }
-    if(studio_on && library_key(d))return 1;
+    if(library_key(d))return 1;
     switch (d->key) {
     case OMK_KEY_INFO:
-        if(studio_on){
-            sheet_open(SH_MORE);
-            shelf_draw();
-        }
-        else edit_begin((u32)view.slot);
+        sheet_open(SH_MORE);
+        shelf_draw();
         break;
     case OMK_KEY_LEFT:
     case OMK_KEY_RIGHT:
@@ -2687,13 +2554,10 @@ static int shelf_keys(omk_ev_pm_key *d)
     case OMK_KEY_OK:
         tail = OMK_KEY_OK;
         if (no_dest) {                      /* no Colour Profile under this visit: never CP1 by default - ask */
-            if(studio_on){
-                style.message=0;
-                if(cc_home){if(home_apply(d,CC_SLOT,0))return 1;}
-                else if(style.home[0]<0){sheet_open(SH_HOME);style.home_draft=0;}
-                else if(home_apply(d,(u32)style.home[0],0))return 1;
-            }
-            else style.message="MENU: choose a Colour Profile first";
+            style.message=0;
+            if(cc_home){if(home_apply(d,CC_SLOT,0))return 1;}
+            else if(style.home[0]<0){sheet_open(SH_HOME);style.home_draft=0;}
+            else if(home_apply(d,(u32)style.home[0],0))return 1;
             shelf_draw();
             break;
         }
@@ -2738,38 +2602,12 @@ static int shelf_keys(omk_ev_pm_key *d)
     return 1;
 }
 
-/* INFO on the picture mode strip of a Color Profile: its next look, written during this press */
+/* Studio's keys on the picture mode screen (registered only with Studio on) */
 static void on_key(omk_ev *ev, void *data, void *ctx)
 {
-    omk_ev_pm_key *d = data;
-    u16 cells[LOOK_CELLS];
-    s16 values[LOOK_CELLS];
-    u32 p = api->prof_get(), k, next;
-
     (void)ctx;
-    if (shelf_on) {
-        if (!shelf_keys(d))
-            api->next(ev);
-        return;
-    }
-    if (d->key != OMK_KEY_INFO || d->item != OMK_PM_ITEM_STRIP || p == OMK_PROF_NONE || OMK_PROF_IS_MONO(p) ||
-        OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES) {
+    if (!shelf_keys(data))
         api->next(ev);
-        return;
-    }
-    k = OMK_PROF_NUM(p) - 1;
-    next = stepped[k] ? stepped[k] : held[k].index;
-    next = next && next <= (u32)nlooks ? next % (u32)nlooks : k % (u32)nlooks;
-    look_cells(&looks[next], k, cells, values);
-    if (api->prof_write(self, cells, values, LOOK_CELLS)) {
-        api->next(ev);                      /* refused (logged by core): INFO as the camera has it */
-        return;
-    }
-    d->leave = 0;                           /* taken: the screen stays */
-    stepped[k] = (u8)(next + 1);
-    if (api->defer(self, look_done, (void *)(uptr)(k | next << 8)))
-        api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
-                 next + 1);
 }
 
 /* Core API 33: the control panel's Picture Mode cell opened the screen. Studio takes it over whichever mode is in use:
@@ -2783,7 +2621,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
     int ok;
 
     (void)ctx;
-    if (!scp_on || !studio_on || !shelf_on || visit || d->from != OMK_PM_FROM_SCP) {
+    if (!scp_on || !shelf_on || visit || d->from != OMK_PM_FROM_SCP) {
         api->next(ev);
         return;
     }
@@ -2824,8 +2662,7 @@ static void load_looks(void)
     style.home[0]=style.home[1]=-1;          /* asked once, the first time it is needed; then read from the archives */
     omk_file *f;
     u8 *buf;
-    u32 len, k;
-    held_t h;
+    u32 len, k, which = 0;
 
     buf = api->alloc(self, LOOK_FILE_MAX + 1);
     looks = api->alloc(self, (LOOK_MAX+STUDIO_COPIES) * sizeof(look_t));
@@ -2841,7 +2678,8 @@ static void load_looks(void)
         api->file_close(f);
         nlooks = looks_parse(buf, len, looks);
         if (nlooks > 0) {
-            studio_on = candidate == 0;
+            studio_on = 1;                  /* LOOKS.BIN alone is the same bank (2026-12-10: no compact shelf any more) */
+            which = candidate;
             bank_id = looks_crc32(buf, len);
             break;
         }
@@ -2853,12 +2691,12 @@ static void load_looks(void)
         return;
     imported=nlooks;
     if(studio_on){
-        archive_writable=studio_read(api,self,bank_id,&library);sync_copies();
-        mono_writable=mono_read(api,self,&mono_lib);mono_sync();
+        archive_writable=studio_read(api,self,bank_id,&library);sync_copies();   /* the photo path: copies held */
+        mono_sync();                        /* the presets now; the library after ready (mono_late) */
         /* The working profile of each kind (owner, 2026-12-06): Colour and Monochrome Profile 2 unless changed under
            Profile slots, never asked; never Colour Profile 1, the camera's reset profile. Kept across power-off */
         style.home[0]=home_of(library.home);
-        style.home[1]=home_of(mono_lib.home);
+        style.home[1]=home_of(-1);          /* the mono library's own home once it is read (mono_late) */
         /* Colour recipes' home (owner, 2026-12-06): cc - the camera's Color Creator (the default), cp - the home Colour
            Profile as before. The archive's colour home is kept either way */
         const char *h=api->cfg_str(self,"home","cc");
@@ -2867,38 +2705,69 @@ static void load_looks(void)
             api->log(self,OMK_LOG_WARN,"home = %s: not cc or cp, cc",h);
         style.cc=cc_home;
     }
-    store = studio_on ? 0 : api->store_open(self, PROFILES * (8 + 16) + PROFILES * (8 + 40));
-    for (k = 0; k < PROFILES && store; k++) {
-        if (api->store_get(store, (u16)(k + 1), &h, sizeof(h)) != (int)sizeof(h) || !h.index)
-            continue;
-        if (h.index <= (u32)nlooks && same_name(h.name, looks[h.index - 1].name))
-            held[k] = h;
-        else
-            api->log(self, OMK_LOG_INFO, "color profile %u: its look is no longer in LOOKS.BIN", k + 1);
-    }
-    for (k = 0; k < PROFILES && store; k++) {
-        own_t o;
-
-        if (api->store_get(store, (u16)(4 + k), &o, sizeof(o)) != (int)sizeof(o) || !o.on)
-            continue;
-        if (edit_check(o.v))
-            api->log(self, OMK_LOG_WARN, "color profile %u: stored settings out of range, not used", k + 1);
-        else
-            own[k] = o;
-    }
     for (k = 0; k < (u32)nlooks; k++)
         for (len = 0; len < SHELF_NAME + 1; len++)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
-    shelf_on = api->cfg_bool(self, "shelf", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
-    full_on = studio_on || api->cfg_bool(self, "fullscreen", 1);
-    scp_on = studio_on && shelf_on && api->cfg_bool(self, "scp", 1);
-    api->log(self, OMK_LOG_INFO, "LOOKS.BIN: %d looks; INFO on a Color Profile %s", nlooks,
-             shelf_on ? "opens the shelf" : "steps them");
+    shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
+    scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
+    api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], imported,
+             library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
+}
+
+/* Studio's monochrome library and palette, off the boot path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
+ * core task after ready into late_mono / late_pal, taken by the GUI task when a visit opens (the library and the style
+ * are the GUI's while a visit is open, so the core task never writes them). Until then a mono visit has the presets and
+ * cannot save (mono_writable 0), and Studio draws in the INI's palette */
+static struct mono_archive *late_mono;
+static int late_writable, late_pal = -1;
+static volatile int late_state;             /* 0 to read; 1 read, for the GUI task; 2 taken or nothing to read */
+static int late_go;                         /* module_init has returned: step() runs from the core loop */
+
+static void late_read(void)
+{
+    if (late_state == 2 && late_mono) {     /* taken: the core task frees what it allocated */
+        api->free(self, late_mono);
+        late_mono = 0;
+    }
+    if (!late_go || late_state || api->card_busy())
+        return;
+    if (!studio_on || !shelf_on) {
+        late_state = 2;
+        return;
+    }
+    late_mono = api->alloc(self, sizeof(*late_mono));
+    if (!late_mono) {
+        api->log(self, OMK_LOG_WARN, "studio: no memory for the mono library, it stays read only");
+        late_state = 2;
+        return;
+    }
+    late_writable = mono_read(api, self, late_mono);
+    late_pal = palette_file();
+    __asm__ volatile("" ::: "memory");      /* all of it before the flag the GUI task reads */
+    late_state = 1;
+    OMK_LOG_D(api, self, "studio: mono library (%u recipes) and palette read after ready", late_mono->count);
+}
+
+/* GUI task, at the start of a visit */
+static void late_take(void)
+{
+    if (late_state != 1)
+        return;
+    __asm__ volatile("" ::: "memory");
+    mono_lib = *late_mono;
+    mono_writable = late_writable;
+    style.home[1] = home_of(mono_lib.home);
+    mono_sync();
+    if (late_pal >= 0 && studio_palette_set(late_pal) >= 0)
+        api->log(self, OMK_LOG_INFO, "studio: palette %s (chosen in the camera)", studio_palette_label(late_pal));
+    __asm__ volatile("" ::: "memory");
+    late_state = 2;
 }
 
 static void step(void *ctx)
 {
     (void)ctx;
+    late_read();
     unsigned job=studio_apply_job;
     if(job&APPLY_VALUES){
         values_done((job>>8)&255,(int)(job&255)-1);
@@ -2971,8 +2840,8 @@ int module_init(const omk_api *a, omk_mod *m)
     if (studio_on && !store)
         current_read();                     /* after the copies' curves and effects above: the state as applied wins */
     cc_give_held();                         /* home = cc: Color Creator's camera settings (core API 41) */
-    if (nlooks && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
-        api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: looks are not stepped");
+    if (shelf_on && api->on(self, OMK_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
+        api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: Studio opens from the control panel only");
     if (scp_on && api->on(self, OMK_EV_PM_ENTRY, OMK_PH_REPLACE, 0, on_entry, 0)) {
         api->log(self, OMK_LOG_WARN, "the control panel entry is not available: Studio opens with INFO only");
         scp_on = 0;
@@ -3013,7 +2882,7 @@ int module_init(const omk_api *a, omk_mod *m)
         const char *pn = api->cfg_str ? api->cfg_str(self, "palette", "navy") : "navy";
         if (studio_palette(pn) < 0)
             api->log(self, OMK_LOG_WARN, "palette \"%s\" not known: navy (or slate, graphite, warm)", pn);
-        palette_read();                     /* chosen in the camera: it wins */
+        /* the palette chosen in the camera wins: read after ready (late_read) */
     }
     settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
     key_trace = api->cfg_bool(self, "trace", 0);
@@ -3031,5 +2900,6 @@ int module_init(const omk_api *a, omk_mod *m)
             api->log(self, OMK_LOG_INFO, "color profile %u:%s%s%s", p + 1, hsl_set(&prof[p]) ? " hue / lightness" : "",
                      col_any(prof[p].mix, COL_MIX) ? " colour mix" : "", tone_set(&prof[p]) ? " tone" : "");
     step(0);
+    late_go = 1;
     return 0;
 }

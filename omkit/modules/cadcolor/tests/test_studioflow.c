@@ -9,9 +9,7 @@
 #include "../shelf_panel.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
-#include "../shelf_editor.c"
 #include "../editui.c"
-#include "../fullscreen.c"
 #undef PAPER
 #define label studio_label
 #include "../liblist.c"
@@ -92,7 +90,8 @@ static void close_file(omk_file *f){(void)f;}
 static int card(void){return busy;}
 static void *reserve(omk_mod *m,u32 n){(void)m;return calloc(1,n);}
 static void release(omk_mod *m,void *p){(void)m;free(p);}
-static int config(omk_mod *m,const char *key,int def){(void)m;(void)key;return def;}
+static int studio_ini=1;                   /* [CADCOLOR] studio */
+static int config(omk_mod *m,const char *key,int def){(void)m;return !strcmp(key,"studio")?studio_ini:def;}
 static const char *home_ini="cp";          /* [CADCOLOR] home: the flows up to entry_flow are the Colour Profile home's */
 static const char *config_text(omk_mod *m,const char *key,const char *def){
     (void)m;return !strcmp(key,"home")?home_ini:def;
@@ -272,7 +271,8 @@ static void card_management(void){
      press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
      CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES && pal_dirty && style.sheet==SH_SETTINGS);
      CHECK(style.sheet_rows[style.sheet_row]==SR_PALETTE);snapshot("sheet-more-palette");
-     palette_write(0);studio_palette_set(was);palette_read();CHECK(studio_palette_now()==(was+1)%STUDIO_PALETTES);
+     palette_write(0);studio_palette_set(was);CHECK(palette_file()==(was+1)%STUDIO_PALETTES);   /* read back after ready (late_read) */
+     studio_palette_set((was+1)%STUDIO_PALETTES);
      for(int i=1;i<STUDIO_PALETTES;i++){press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);}
      CHECK(studio_palette_now()==was && style.sheet==SH_SETTINGS);pal_dirty=0;files[5].len=0;}
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE);
@@ -1145,6 +1145,34 @@ static u32 dial_fake(void){return dial;}
 static int cc_fake(omk_mod *m,const s16 *v){(void)m;cc_gives++;for(int i=0;i<OMK_CC_VALUES;i++)cc_given[i]=v?v[i]:0;return 0;}
 static int name_fake(omk_mod *m,u32 prof,const char *t){(void)m;if(prof>0x20)return -1;
     for(int i=0;i<31;i++){mode_name[prof][i]=t?t[i]:0;if(!mode_name[prof][i])break;}mode_name[prof][31]=0;return 0;}
+/* Profile k's own settings applied as Studio's own-settings path does (the compact shelf's edit_done, removed 2026-12-10) */
+static signed char pending[PROFILES][EV_COUNT];
+static void own_apply(u32 k){
+    own[k].on=1;for(u32 i=0;i<EV_COUNT;i++)own[k].v[i]=pending[k][i];
+    use_look(k);dirty=1;applied_done(k);publish(target(mode_now()));
+}
+/* 2026-12-10: the mono library and palette read by the core task after ready, taken by the GUI task at a visit's start */
+static void late_flow(void){
+    late_state=0;late_go=0;late_read();CHECK(late_state==0 && !late_mono);   /* not before module_init returns */
+    late_go=1;busy=1;late_read();CHECK(late_state==0);busy=0;                /* not while the camera writes */
+    int was_writable=mono_writable;mono_writable=0;
+    late_read();CHECK(late_state==1 && late_mono);
+    struct mono_archive want=*late_mono;
+    CHECK(mono_writable==0);                /* nothing of the GUI's touched by the core task */
+    late_take();CHECK(late_state==2 && mono_lib.count==want.count && mono_writable==late_writable);
+    late_take();CHECK(late_state==2);       /* once */
+    late_read();CHECK(!late_mono);          /* freed by the core task */
+    mono_writable=was_writable;
+}
+/* [CADCOLOR] studio = off: no visits, no drawing buffer; the library (the copies the photo path holds) is still read */
+static void studio_off_flow(void){
+    if(visit){end_visit(0,visit);shelf_over(visit,0,0);}
+    free(frame);frame=0;free(looks);looks=0;
+    studio_ini=0;shelf_on=scp_on=1;
+    load_looks();CHECK(studio_on && nlooks>=4 && !shelf_on && !scp_on && !frame);
+    late_state=0;late_go=1;late_read();CHECK(late_state==2 && !late_mono);   /* nothing read for Studio */
+    studio_ini=1;
+}
 static void custom_flow(void){
     if(queued)flush_job();
     studio_apply_job=0;visit=0;custom_on=1;cm_t.last=0;cm_t.touched=0;memset(cm_links,0,sizeof(cm_links));
@@ -1156,7 +1184,7 @@ static void custom_flow(void){
     dial=2;step(NULL);CHECK(cm_t.last==2 && !cm_links[1].used && own[k].v[EV_HUE]==hue);   /* unlinked: nothing changes */
     for(int i=0;i<EV_COUNT;i++)pending[k][i]=own[k].v[i];
     pending[k][EV_HUE]=(signed char)(hue>0?hue-1:hue+1);
-    effects_of(k,xs);edit_done((void *)(uptr)k);
+    effects_of(k,xs);own_apply(k);
     CHECK(cm_links[1].used && cm_links[1].k==k && cm_links[1].v[EV_HUE]==pending[k][EV_HUE] && cm_links[1].x[RX_GRAIN]==2);
     CHECK(cm_job && queued);flush_job();CHECK(!cm_job);
     dial=0;step(NULL);
@@ -1346,6 +1374,8 @@ int main(void){
     cc_flow();
     curve_flow();
     custom_flow();
+    late_flow();
+    studio_off_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");

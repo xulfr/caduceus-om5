@@ -1,7 +1,7 @@
 """Assemble a whole OMKIT card folder as a ZIP for a camera trial: the core, the camera card's modules, LOOKS.BIN,
-STUDIO.BIN, an OMKIT.INI with [CADCOLOR] fullscreen set, the trial note and SHA256SUMS.txt.
+STUDIO.BIN, an OMKIT.INI with [CADCOLOR] studio set, the trial note and SHA256SUMS.txt.
 
-    python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip [--fullscreen on|off]
+    python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip [--studio on|off]
 
 OUT is an omkit/build.py output. Every built file must match omkit/expected.json. Card files only: nothing is flashed."""
 import argparse
@@ -14,7 +14,7 @@ root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("card", type=Path, help="omkit/build.py OUT/card-camera")
 parser.add_argument("output", type=Path)
-parser.add_argument("--fullscreen", choices=("on", "off"), default="on")
+parser.add_argument("--studio", choices=("on", "off"), default="on")
 parser.add_argument("--settle-ms", type=int, default=0,
                     help="[CADCOLOR] settle_ms (bug-hunt test: tables held after Studio changes the mode); 0 leaves it out")
 parser.add_argument("--note", type=Path, default=Path(__file__).with_name("FULLSCREEN-TRIAL.md"),
@@ -43,12 +43,12 @@ if len(modules) != 5:
 
 ini = (omkit / "OMKIT.INI").read_text()
 if "[CADCOLOR]" in ini:
-    parser.error("OMKIT.INI already has a [CADCOLOR] section: set fullscreen there by hand")
+    parser.error("OMKIT.INI already has a [CADCOLOR] section: set studio there by hand")
 ini = ini.rstrip("\n") + (
     "\n\n[CADCOLOR]\n"
-    "; on: Studio and the shelf cover the whole screen (core API 30, patch 0013: the camera's C3D kind 7). Studio\n"
-    "; (STUDIO.BIN present) is always full screen; for the compact 256 x 256 shelf, delete STUDIO.BIN and set off\n"
-    f"fullscreen = {args.fullscreen}\n")
+    "; on: Studio, full screen (core API 30, patch 0013). off leaves Studio out: no key or entry handler, no\n"
+    "; drawing buffer, no library read; the recipes last applied keep applying from CURRENT.DAT\n"
+    f"studio = {args.studio}\n")
 if args.settle_ms:
     ini += ("; bug hunt: Studio's colour tables wait this many ms after Studio changes the picture mode (0-5000, 0 off)\n"
             f"settle_ms = {args.settle_ms}\n")

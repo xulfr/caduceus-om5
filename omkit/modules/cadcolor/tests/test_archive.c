@@ -9,9 +9,7 @@
 #include "../shelf_panel.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
-#include "../shelf_editor.c"
 #include "../editui.c"
-#include "../fullscreen.c"
 #define le32 read_little32
 #include "../looks.c"
 #include "../recipemix.c"

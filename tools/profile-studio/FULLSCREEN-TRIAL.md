@@ -189,7 +189,7 @@ Use the debug card only for this, then go back to this card.
   the same `STUDY2A/B.DAT` and `MONO2A/B.DAT`; unless you chose a profile in Profile slots, it asks again which Colour Profile to apply to from Natural.
 - **Without 0018 only:** copy `OMKIT-before/CORE.BIN` over the card's own (the hints may show again).
 - **Camera's screen behind the cell, Studio still on INFO:** `[CADCOLOR] scp = off` in `OMKIT.INI`.
-- **Compact shelf without full screen:** delete `OMKIT/CADCOLOR/STUDIO.BIN` and set `[CADCOLOR] fullscreen = off`.
+- **Without Studio:** set `[CADCOLOR] studio = off` (the compact shelf was removed on 2026-12-10).
 - **Without OMKit:** remove the `OMKIT` folder; the camera then runs stock.
 
 If the camera freezes or restarts, take the battery out, roll back as above, and send `CORE.LOG` if it was written.

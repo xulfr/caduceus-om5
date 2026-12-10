@@ -3,23 +3,30 @@
 ## Current task and copy-paste prompt for Claude
 
 ```text
-Continue xulfr/caduceus-om5 on ccr-dd0c03c5-xb0xh1 (or the branch the session
-names; merge it from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one
-roadmap) and docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-07: round 11 (b50) is
-on the owner's camera; nothing since round 9 is camera-confirmed.
+Continue xulfr/caduceus-om5 on main (or the branch the session names; merge it
+from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
+docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 11 (b50) was the last card
+on the camera; 0035, 0036 and CADCOLOR 0.8 are host-built only.
 Open, in order:
 1. R4-12 restarts: round 11's log has one while scrolling the camera's own
    Picture Mode Art filters with no CADCOLOR activity. Await the owner's
    module-off test (OMKIT.INI [modules]: CADCOLOR, then CADPMTO, then
    CREATPRF off).
-2. R4-13 boot priority: step 0 the timing log, then the CREATPRF cache and its
-   unlogged 180-210 ms, then the optics layer lazily (826 KB at every boot).
+2. R4-13 boot priority: camera-read the new `boot:` line (0035) with 0036 and
+   CADCOLOR 0.8; then the optics layer lazily (826 KB at every boot).
 3. L-1 graduated ND (core 0034, CADCOLOR Detail): camera check of row order and
    key-11 stills.
 Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-10 (boot work, host only, no camera).** Branch `ccr-dd0c03c5-xb0xh1` (0001-0034) was deleted unmerged on
+12-07; restored and merged (PR #28). Then: core 0035 boot timing log; CREATPRF 1.7 (0036) sets its icons after ready;
+CADCOLOR 0.8 drops the unused compact shelf, its editor and INFO look-stepping (owner: "if it's not used then remove
+it"), reads the mono library and palette after ready, adds `[CADCOLOR] studio = off`; OM-Emu cases
+`omkit-cadcolor-looks/-shelf/-edit` and cards `looks`/`shelf` removed with it. Host tests and `--check` pass; OM-Emu
+not run. [Progress](docs/BOOT-PRIORITY-PLAN.md#progress-2026-12-10-host-only).
 
 **2026-12-08 (roadmap without camera tests; owner: "we will not camera test, debug etc. until then").** Last card:
 round 8 (b47, core 0033, `caduceus-round8(-debug).zip`). Since then, host only (`test_studioflow.c`, renders), no

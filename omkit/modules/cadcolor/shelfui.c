@@ -65,21 +65,3 @@ void shelf_type(void *ctx, int x, int y, int size, int width, enum shelf_font fo
     (void)font;
     display_type(ctx, x, y, size * 3 / 4, width, centre, rgb << 8 | 255, s);
 }
-
-u32 shelfui_frame(u8 *buf, u32 cap, const struct shelf *s, const char (*names)[SHELF_NAME + 1], const char *applied)
-{
-    struct shelf_look looks[10];
-    struct display_list d;
-    int i, k;
-
-    if (!s->open || s->count < 1 || s->count > 10)
-        return 0;
-    for (i = 0; i < s->count; i++) {
-        for (k = 0; k < SHELF_NAME + 1; k++)
-            looks[i].name[k] = k < SHELF_NAME ? names[i][k] : 0;
-        looks[i].colour = shelf_jacket(looks[i].name);
-    }
-    display_begin(&d, buf, cap);
-    shelf_draw_panel(&d, s, looks, applied);
-    return display_finish(&d);
-}
