@@ -893,25 +893,9 @@ static void draw_workspace(struct display_list *d,const struct studio_style *s)
         label(d,X,y+44,14,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
         if(w->blend!=WS_OFF){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
     }
-    /* the selected control's note, at the foot of the panel */
-    const char *note=0;
-    if(!nav && n){
-        if(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF))note=c[sel].note;
-        else if(c[sel].kind==CK_NUM&&c[sel].note)note=c[sel].note;      /* halation, glow: saved, not rendered */
-        else if(c[sel].kind==CK_POINTS)note=s->ws_point>=0?"FRONT moves in, REAR out; onto a neighbour removes it":
-                                       "Laid over the camera's tone; Contrast and the sliders stay";
-        else if(c[sel].front==WP_SHARP&&v.v[EV_SHARP]<-2)note="Below -2 applies to stills only";
-    }
+    /* A tool always shows over Live View (round 13: draw_see_through has its notes and hints); the panel is the list */
     if(s->message)label(d,X,424,14,W,T_GOLD,s->message);
-    else if(note)label(d,X,424,14,W,T_MUTED,note);
-    int off=n&&(!ws_ctl_on(&c[sel],&v)||(c[sel].kind==CK_AMOUNT&&w->blend==WS_OFF));
-    if(s->sheet);
-    else if(nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-    else if(t==WT_COLOUR)HINTS2(d,{"OK","Done"},{K_UD,"Colour"},{"HOLD OK","Reset"},{"INFO","Live View"});
-    else if(off)HINTS2(d,{"OK","Done"},{"MENU","Tools"});
-    else if(c[sel].kind==CK_POINTS&&s->ws_point>=0)HINTS2(d,{K_UD,"Point"},{"OK","Add / remove"},{"MENU","Done"});
-    else if(c[sel].kind==CK_POINTS)HINTS2(d,{"OK","Done"},{K_RIGHT,"Edit points"},{"HOLD OK","Reset"});
-    else HINTS2(d,{"OK","Done"},{"HOLD OK","Reset"},{"MENU","Tools"});
+    if(!s->sheet && nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
 }
 
 /* The open sheet over the page (spec 5.3) */
