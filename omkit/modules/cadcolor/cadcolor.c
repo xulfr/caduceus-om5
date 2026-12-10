@@ -146,7 +146,7 @@ static int archive_op, op_index;
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 /* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
 static int mono_visit, mono_writable;
-static int mono_preview_on;                 /* [CADCOLOR] mono_preview = on (R4-9 experiment, default off) */
+static int mono_preview_on;                 /* [CADCOLOR] mono_preview (R4-9; on by default since 0.13, owner round 12: all live) */
 static struct mono_archive mono_lib, mono_pending;
 static struct mono_ui mono;
 static u8 mono_applied[PROFILES];              /* list index + 1 the profile's cells match (or the last apply), 0 none */
@@ -790,19 +790,24 @@ static void lib_sync(void)
     lib_tab_build(style.lib_item);
     if(lib_find(&lib,style.lib_item)<0){style.lib_item=view.cursor;lib_tab_build(style.lib_item);}
 }
-/* The rear dial: the next (dir > 0) or previous tab, on the row it was left on, else its first */
-static int lib_tab_turn(int item,int dir)
+/* The library's two rows (owner, round 12): the rear dial switches Recipes / Ingredients, to the page that half was left
+   on; the front dial steps the pages inside the half. Each page comes back on the row it was left on, else its first */
+static int half_tab[2]={LT_COLOUR,LT_LOOKS};
+static int lib_tab_turn(int item,int dir,int half)
 {
     int t=lib.tab,want,from=lib.tab;
     tab_item[lib.tab]=item;
+    half_tab[from>=LT_RECIPES]=from;
     for(int i=0;i<LIB_TABS;i++){            /* an empty page (Art, with no ART filter offered) is passed */
-        t=lib_tab_next(t,dir);
+        t=half&&!i?half_tab[from<LT_RECIPES]:lib_page_next(t,half?1:dir);
+        if(!half&&t==from)break;
         if(t>=LT_CAMERA)stock_scan();
         lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
         if(lib.n)break;
     }
-    if(!lib.n){lib_build(&lib,from,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,
+    if(t==from||!lib.n){lib_build(&lib,from,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,
                          mono_lib.fav,stocks);return item;}
+    half_tab[t>=LT_RECIPES]=t;
     want=tab_item[lib.tab];
     if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
     return want;
@@ -1378,8 +1383,8 @@ static int mono_keys(omk_ev_pm_key *d)
         if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_DIAL_FRONT || key == OMK_KEY_DIAL_REAR) {
             int delta = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : d->steps;
             if (delta) {
-                if (key == OMK_KEY_DIAL_REAR)
-                    library_focus(lib_tab_turn(lib.row[row], delta));
+                if (key == OMK_KEY_DIAL_REAR || key == OMK_KEY_DIAL_FRONT)
+                    library_focus(lib_tab_turn(lib.row[row], delta, key == OMK_KEY_DIAL_REAR));
                 else
                     library_focus(lib.row[lib_step(&lib, row, delta)]);
             }
@@ -1602,7 +1607,9 @@ static void queue_library(int op)
 static void resolve(int i,struct recipe *r)
 {
     r->look=looks[i];
-    for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: the camera's WB, no effects */
+    for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: no effects */
+    if(i<imported)r->x[RX_WB]=RXW_DAYLIGHT; /* owner, round 12: a look comes with its own WB, not the camera's. LOOKS.BIN
+                                               has only the shift; the films are daylight stock, so Daylight under it */
     if(i>=imported)r->curve=copy_curve[i-imported];else for(u32 j=0;j<sizeof(r->curve);j++)((u8 *)&r->curve)[j]=0;
     if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
     else{
@@ -2192,6 +2199,21 @@ static void preview_wb(const struct recipe *r)
     }
 }
 
+/* Owner, round 12: every setting live, no "Shows after Save". On Color Creator the draft's camera settings (saturations,
+   Contrast, Sharpness, Highlights / Midtones / Shadows) go to its renderer while the draft is shown (cc_values, as an
+   apply gives them); the held recipe's come back when the preview ends */
+static int cc_draft;
+static void cc_preview(const look_t *l)
+{
+    if(!cc_home||!api->cc_values)return;
+    if(l){
+        if(api->pm_mode()!=OMK_PROF_CC)return;
+        cc_give(l);cc_draft=1;style.cc_live=1;
+    }else if(cc_draft){
+        cc_draft=0;style.cc_live=0;
+        if(held[CC_SLOT].index)cc_give_held();else api->cc_values(self,0);
+    }
+}
 static void preview_follow(void)
 {
     /* Also over a mode that is not the home (no_dest): OK always shows the picture, and the draft's tables are laid
@@ -2203,6 +2225,7 @@ static void preview_follow(void)
         preview.mono_on=0;
         preview.curve=r.curve;
         preview_wb(&r);
+        {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);}   /* as Save */
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         dirty=1;
     }else if(mono_preview_on && mono_visit && visit && mono.page==MP_EDITOR && mono.live){
@@ -2222,6 +2245,7 @@ static void preview_follow(void)
         return;
     }else{
         style.see_through=0;
+        cc_preview(0);
         if(preview_k>=0){preview_k=-1;dirty=1;}
     }
     style.mono_preview=0;
@@ -2469,7 +2493,8 @@ static int library_key(omk_ev_pm_key *d)
     if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
         int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps;
         if(!delta){d->leave=0;return 1;}
-        if(key==OMK_KEY_DIAL_REAR)library_focus(lib_tab_turn(lib.row[row],delta));
+        if(key==OMK_KEY_DIAL_REAR || key==OMK_KEY_DIAL_FRONT)
+            library_focus(lib_tab_turn(lib.row[row],delta,key==OMK_KEY_DIAL_REAR));
         else library_focus(lib.row[lib_step(&lib,row,delta)]);
         d->leave=0;return 1;
     }else if(key==OMK_KEY_LEFT){
@@ -2827,7 +2852,7 @@ static void load_looks(void)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
     shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
-    mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 0);
+    mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
     api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], imported,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }

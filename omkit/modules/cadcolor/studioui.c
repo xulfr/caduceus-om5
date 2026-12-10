@@ -197,21 +197,42 @@ static int isin(int a)
     int v=4000*a*(180-a)/(40500-a*(180-a));
     return neg?-v:v;
 }
-/* A colour wheel's rim: segs pieces of hue between radius R and R - ring, hue 0 (red) to the right, counter-clockwise
- * as on a vectorscope; the inside filled with `inside` */
+/* The wheels' 12 colours 30 degrees apart (owner, round 12: the camera's hues are not, so the dots were bunched): Yellow
+ * at the top, clockwise. A hue between two colours' hues sits between their places in proportion */
+static int wrap360(int a){a%=360;return a<0?a+360:a;}
+static int hue_angle(int h)
+{
+    h=wrap360(h);
+    for(int k=0;k<12;k++){
+        int hi=sector_hue[k],span=wrap360(hi-sector_hue[(k+1)%12]),off=wrap360(hi-h);
+        if(off<=span)return wrap360(90-30*k-(span?30*off/span:0));
+    }
+    return h;
+}
+static int angle_hue(int a)
+{
+    a=wrap360(a);
+    for(int k=0;k<12;k++){
+        int off=wrap360(90-30*k-a);
+        if(off<30)return wrap360(sector_hue[k]-wrap360(sector_hue[k]-sector_hue[(k+1)%12])*off/30);
+    }
+    return a;
+}
+/* A colour wheel's rim: segs pieces between radius R and R - ring, each the hue its place shows (hue_angle); the inside
+ * filled with `inside` */
 static void wheel_rim(struct display_list *d,int cx,int cy,int R,int ring,int segs,unsigned inside)
 {
     for(int i=0;i<segs;i++){
         int a0=360*i/segs,a1=360*(i+1)/segs,r=R-ring;
         int p[]={cx+R*isin(a0+90)/1000,cy-R*isin(a0)/1000,cx+R*isin(a1+90)/1000,cy-R*isin(a1)/1000,
                  cx+r*isin(a1+90)/1000,cy-r*isin(a1)/1000,cx+r*isin(a0+90)/1000,cy-r*isin(a0)/1000};
-        sign(d,p,4,hsl((a0+a1)/2,62,52));
+        sign(d,p,4,hsl(angle_hue((a0+a1)/2),62,52));
     }
     st_dot(d,cx,cy,R-ring,inside);
 }
 /* The point at hue a and f (0..1000 of radius r) of a wheel */
-static int wheel_x(int cx,int r,int a,int f){return cx+r*f/1000*isin(a+90)/1000;}
-static int wheel_y(int cy,int r,int a,int f){return cy-r*f/1000*isin(a)/1000;}
+static int wheel_x(int cx,int r,int a,int f){return cx+r*f/1000*isin(hue_angle(a)+90)/1000;}
+static int wheel_y(int cy,int r,int a,int f){return cy-r*f/1000*isin(hue_angle(a))/1000;}
 static void st_line(struct display_list *d,int x0,int y0,int x1,int y1,int quarter,unsigned colour)
 {
     const unsigned char o[]={2,4};
@@ -409,23 +430,23 @@ static void draw_library(struct display_list *d,const struct shelf *v,const char
     char cp[]="Colour Profile 1",mp[]="Monochrome 1";
     cp[15]+=(char)v->slot;mp[11]+=(char)v->slot;
     if(sel<0)sel=lib_step(l,0,1);
-    /* the header: the applied recipe with its dot, or the profile */
-    label(d,28,32,14,120,T_GOLD,"CADUCEUS");
-    if(s->applied_item>=0){
-        int w=label_right(d,692,32,14,220,T_CREAM,applied);
-        st_dot(d,692-w-12,27,4,T_GOLD);
-    }else label_right(d,692,32,14,300,T_MUTED,applied);
-    shelf_box(d,28,46,664,1,0,T_LINE);
-    {   /* the halves and their pages (R4-10): RECIPES | INGREDIENTS, the half in use bright; under it that half's
-           pages, the one shown underlined in gold. The rear dial steps through all six */
+    {   /* two menus in place of the old banner (owner, round 12): the halves RECIPES | INGREDIENTS on top (rear dial),
+           the half in use gold and underlined; a rule; under it that half's pages (front dial), the one shown cream and
+           underlined. The applied recipe with its dot stays on the right of the top row */
         static const char *const tabs[LIB_TABS]={"Colour","Mono","Looks","Mono","Camera","Art"};
-        int rec=l->tab<LT_RECIPES,hw=display_advance(14,"RECIPES");
-        label(d,L+4,66,14,hw+4,rec?T_GOLD:T_DIM,"RECIPES");
-        label(d,L+4+hw+20,66,14,140,rec?T_DIM:T_GOLD,"INGREDIENTS");
+        int rec=l->tab<LT_RECIPES,hw=display_advance(16,"RECIPES"),iw=display_advance(16,"INGREDIENTS");
+        label(d,L+4,34,16,hw+4,rec?T_GOLD:T_MUTED,"RECIPES");
+        label(d,L+4+hw+24,34,16,iw+4,rec?T_MUTED:T_GOLD,"INGREDIENTS");
+        shelf_box(d,rec?L+4:L+4+hw+24,40,rec?hw:iw,3,1,T_GOLD);
+        if(s->applied_item>=0){
+            int w=label_right(d,692,34,14,220,T_CREAM,applied);
+            st_dot(d,692-w-12,29,4,T_GOLD);
+        }else label_right(d,692,34,14,260,T_MUTED,applied);
+        shelf_box(d,28,52,664,1,0,T_LINE);
         for(int t=rec?0:LT_RECIPES,x=L+4;t<(rec?LT_RECIPES:LIB_TABS);t++){
             int w=display_advance(17,tabs[t]);
-            label(d,x,88,17,w+4,t==l->tab?T_CREAM:T_MUTED,tabs[t]);
-            if(t==l->tab)shelf_box(d,x,93,w,3,1,T_GOLD);
+            label(d,x,80,17,w+4,t==l->tab?T_CREAM:T_MUTED,tabs[t]);
+            if(t==l->tab)shelf_box(d,x,85,w,2,1,T_CREAM);
             x+=w+18;                        /* the four Ingredients pages inside the list's column */
         }
     }
@@ -1170,8 +1191,9 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     {   /* top right: the live preview carries the colour tables only (hue, lightness, mix, split tone, black and white
            points); the rest is a camera setting written on Save */
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
-        int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live);
-        const char *w=f<0?0:live?"Live":f>=WP_HALATION&&!wb?"Saved, not applied yet":"Shows after Save";
+        int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
+        int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live)||(cam&&s->cc_live);
+        const char *w=f<0?0:live?"Live":f>=WP_HALATION&&!wb?"Stills only":"Shows after Save";
         if(w){
             int ww=display_advance(16,w)+(live?20:0);
             st_chip(d,704-ww-28,14,ww+28,44,0);
@@ -1279,10 +1301,12 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         if(sub)label(d,30+nw+14,44,16,sw,T_MUTED,sub);
     }
     {
-        const char *w=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING)?"Preview (test)":"Shows after Save";
-        int ww=display_advance(16,w);
+        int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING);   /* as the colour tools' chip */
+        const char *w=live?"Live":"Shows after Save";
+        int ww=display_advance(16,w)+(live?20:0);
         st_chip(d,704-ww-28,14,ww+28,44,0);
-        label_right(d,690,44,16,ww,T_GOLD,w);
+        if(live)st_dot(d,704-ww-14+5,36,5,T_ALERT);
+        label_right(d,690,44,16,ww,live?T_CREAM:T_GOLD,w);
     }
     if(tool==MT_TONE){
         const int PW=232,PH=232,PX=704-PW,PY=72;

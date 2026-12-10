@@ -41,21 +41,22 @@
     "0038-feat-optics-The-layer-set-up-at-its-first-use-not-8-.patch",
     "0039-fix-profiles-A-mode-s-new-name-written-into-a-second.patch",
     "0040-feat-creatprf-Packed-pictures-a-third-of-the-bytes-t.patch",
-    "0041-feat-debug-A-restarted-run-s-last-20-lines-in-the-ca.patch"
+    "0041-feat-debug-A-restarted-run-s-last-20-lines-in-the-ca.patch",
+    "0042-fix-profiles-The-stock-Color-Creator-is-raw-9-not-11.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "f949c08c99d6ae220bbda8ebf9451a7a86fe376219f003cf2c98b818d5dd07cc",
-      "size": 151296
+      "sha256": "6d756716e14073057f8dba466ff354a3688367c2f0c2fd1c2445e0f3efe46544",
+      "size": 151360
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "39a4a78f53616fc13e91afc4f383a9c5d651f4edbd3231bd70c157bfb47a8a1b",
-      "size": 229056
+      "sha256": "347c444222f8bd5193c7c0b8f503774681bc0526242ecd8c97d6f1512fa5b47f",
+      "size": 229120
     },
     "CADCOLOR.OMM": {
-      "sha256": "bfa2e4cbb396350f6c2f3f415616f8ce51aae60620f58abf5137d9b77711fb82",
-      "size": 115492
+      "sha256": "bf5c72950a8bc29e9588ba1f81b09b62a668ac4034a74902e0103e87b60ea54c",
+      "size": 116284
     },
     "CADDRAWT.OMM": {
       "sha256": "6abaca7d25d365bc227226efeaf4b3ac9d69988ab12568ce89ae74f837776fee",

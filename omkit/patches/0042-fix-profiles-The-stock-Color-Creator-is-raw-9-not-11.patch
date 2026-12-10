@@ -1,0 +1,141 @@
+From 78c2bdf69d4b0f001b5302cece47a8a201f9f495 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 16:53:51 +0000
+Subject: [PATCH] fix(profiles): The stock Color Creator is raw 9, not 11
+
+Camera, round 12: after Color Creator's OK the stored 111 reads 9 and
+live view runs mode 9.0. The core compared with 11 (CC_2, the raw mode
+live view substitutes for a colour profile), so drv_pm_is_cc never held:
+no module's effects, tables or values reached Color Creator.
+
+CC_RAW and S_CC are 9; the live view block for Color Creator carries 9 so
+LVA copies it. The shot line reports the still's picture mode and how many
+Color Creator stills took a module's values.
+---
+ src/core/include/omk_drv.h           |  2 ++
+ src/core/prof.c                      |  5 +++--
+ src/platform/om5m2/fw1100/pictprof.c | 21 +++++++++++++++------
+ src/sdk/include/omk_api.h            |  4 ++--
+ 4 files changed, 22 insertions(+), 10 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index e66044a..516dc50 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -134,6 +134,8 @@ typedef struct {
+     u32 ed_items, ed_renders, ed_cpu;       /* graphic editors: their item handler calls, renderer calls, its CPU */
+     u32 ed_drawn, ed_failed;                /* frames drawn by core, left to the native code for a fault */
+     u32 first_take;                         /* drv_ticks of the first still's parameter build since power-on, | 1; 0 none */
++    u32 cc_applied;                         /* stills of the stock Color Creator that took a module's values (API 41) */
++    u32 shot_mode;                          /* the last still's picture mode in its parameters, + 1; 0 none */
+ } drv_prof_info;
+ int drv_prof_count(u32 *colors, u32 *monos);
+ int drv_prof_install(int cache_inv);        /* cache_inv: drv_dcache_inv instead of the read eviction */
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 5619a75..e94d26a 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -460,8 +460,9 @@ void prof_service(u32 now)
+     if (s.takes != seen_takes) {            /* a picture: what happened to the profile */
+         seen_takes = s.takes;
+         log_printf(OMK_LOG_DEBUG, "profiles: shot %u, active %x, applied %u, skipped: mode %u, movie/scene %u, art bracketing %u, "
+-                   "block %u, allocator %u (mode %u)", s.takes, drv_prof_get(), s.applied, s.skip_mode, s.skip_cam, s.skip_bkt,
+-                   s.skip_block, s.skip_alloc, s.alloc_mode);
++                   "block %u, allocator %u (mode %u); its picture mode %d, Color Creator values %u", s.takes, drv_prof_get(),
++                   s.applied, s.skip_mode, s.skip_cam, s.skip_bkt, s.skip_block, s.skip_alloc, s.alloc_mode,
++                   (int)s.shot_mode - 1, s.cc_applied);
+         {                                   /* round 6: a recipe's effects on Color Creator reached no still - why */
+             omk_prof_fx f;
+             int any = prof_fx_now(&f);
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index bd8a583..5ee2d76 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -37,7 +37,9 @@
+ #define NATURAL_RAW 2                       /* the same as the raw settings read (drv_setting_read) returns it, and in S;
+                                                camera, core 0.64: comparing the raw value with 1 refused every restore */
+ #define S_NATURAL NATURAL_RAW
+-#define S_CC 11                             /* the stock Color Creator's raw 111 and S mode (CC_RAW below) */
++#define S_CC 9                              /* the stock Color Creator's raw 111 and S mode (CC_RAW below); camera,
++                                               round 12: stored 9 after its OK, live view mode 9.0. 11 is CC_2, the
++                                               raw mode live view substitutes for a colour profile */
+ #define FIRST_COLOR 54                      /* UI picture modes of the profiles: colour 1..3 = 54..56, mono 1..3 = 57..59 */
+ #define FIRST_MONO 57
+ #define PROFILES 3
+@@ -87,7 +89,7 @@
+ #define LVA_SITE 0x6033e131
+ /* drv_lv_shared, bytes; the trampolines use the same offsets */
+ #define LV_SEQ 0                            /* u32, odd while the core task writes the block */
+-#define LV_MODE 4                           /* 0, 11 or 12 */
++#define LV_MODE 4                           /* 0, 11 or 12; S_CC for the stock Color Creator's values */
+ #define LV_SHARP 6
+ #define LV_CONTRAST 7
+ #define LV_FILTER 8
+@@ -306,6 +308,7 @@ typedef struct {
+     u32 cc_on;
+     s16 cc_v[OMK_CC_VALUES];
+     u32 cc_applied;                         /* stills of the stock Color Creator that took them */
++    u32 shot_mode;                          /* the last still's S mode as the firmware built it, + 1; 0 none */
+ } shared_t;
+ 
+ #define UNCACHED DRV_UNCACHED
+@@ -737,6 +740,7 @@ void drv_take_filter(u8 *s)
+     if (!sh->first_take)
+         sh->first_take = sh->last_take | 1;
+     exif_put(sh, s);
++    sh->shot_mode = s[S_MODE] + 1;
+     p = sh->prof;
+     if (!p) {                               /* API 41: the stock Color Creator with a module's values */
+         seq = sh->blk_seq;
+@@ -847,7 +851,8 @@ static void publish_lv(volatile shared_t *sh)
+         v[i] = 0;
+     if (p && (p == sh->prof || (cc && !sh->prof)) && sh->still && (!mono || *(volatile u16 *)ALLOC_MODE == 1)) {
+         block_get(&b, &sh->blk);
+-        v[LV_MODE] = mono ? 12 : 11;
++        v[LV_MODE] = cc ? S_CC : mono ? 12 : 11;   /* the stock Color Creator is stored, not substituted: LVA copies
++                                                       when the context's mode (A+260) is LV_MODE */
+         v[LV_SHARP] = b.sharp;
+         v[LV_CONTRAST] = b.contrast;
+         v[LV_FILTER] = b.filter;
+@@ -1456,9 +1461,11 @@ u32 drv_prof_get(void)
+     return sh ? sh->prof : 0;
+ }
+ 
+-/* API 35. The stored 111 as the raw settings read gives it: 11 is Color Creator (import.c: MODE_COLORTONE_COLOR_CREATOR_2,
+- * the raw mode live view substitutes for a colour profile). A profile stores Natural (2), so 11 is the stock mode itself */
+-#define CC_RAW 11
++/* API 35. The stored 111 as the raw settings read gives it: 9 is the stock Color Creator (camera, round 12: stored 9 after
++ * the strip's OK, live view mode 9.0). 11 (import.c: MODE_COLORTONE_COLOR_CREATOR_2) is only the raw mode live view
++ * substitutes for a colour profile, which stores Natural (2); comparing with 11 never matched, so no effect, table or
++ * value of a module reached Color Creator */
++#define CC_RAW S_CC
+ int drv_pm_is_cc(void)
+ {
+     return drv_setting_read(ID_COLORTONE) == CC_RAW;
+@@ -1506,6 +1513,8 @@ void drv_prof_stats(drv_prof_info *st)
+     st->skip_alloc = sh->skip_alloc;
+     st->skip_block = sh->skip_block;
+     st->alloc_mode = *(volatile u16 *)ALLOC_MODE;
++    st->cc_applied = sh->cc_applied;
++    st->shot_mode = sh->shot_mode;
+     st->lv_mode = lv()[LV_MODE];
+     st->lv_reads = ((volatile u32 *)lv())[LV_READS / 4];
+     st->lv_applied = ((volatile u32 *)lv())[LV_APPLIED / 4];
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 9e34ad2..d3492eb 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -491,8 +491,8 @@ typedef struct {
+     int (*pm_name)(omk_mod *m, u32 prof, const char *text);
+     /* API 41. The stock Color Creator's camera settings, as a colour profile's cells: v[OMK_CC_VALUES] - the 12
+      * saturations (-2..2), Contrast (-2..2), Sharpness (-2..2; OMK_SHARP_MIN..-3 for stills only, as prof_sharp), then
+-     * Highlights, Midtones, Shadows (-7..7) - the values a module writes into a Colour Profile's cells. Color Creator's own
+-     * renderer (raw 11, the profiles') then takes them in live view and stills while it is the stored picture mode and no
++     * Highlights, Midtones, Shadows (-7..7) - the values a module writes into a Colour Profile's cells. Color Creator (stored raw
++     * 9; the profiles' renderer is raw 11) then takes them in live view and stills while it is the stored picture mode and no
+      * profile is active, as a colour profile takes its cells (saturation 0 and gradation normal, as for the profiles);
+      * Color Creator's hue and vividness stay its own. 0 - the camera's own again. Not kept over a power-off: give them at
+      * the start. The first module that gives them owns them. 0; -1 bad or not the owner; -3 no profile service */
+-- 
+2.43.0
+

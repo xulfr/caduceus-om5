@@ -5,24 +5,25 @@
 ```text
 Continue xulfr/caduceus-om5 on main (or the branch the session names; merge it
 from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
-docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 11 (b50) was the last card
-on the camera; 0035-0041, CREATPRF 1.8 and CADCOLOR 0.8-0.11 are host-built only.
+docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 12 was the last card on
+the camera (log read: ROADMAP R5-1..7). Since then host only: core 0042
+(Color Creator is raw 9), CADCOLOR 0.13 (two-dial library, banner gone, even
+wheel, looks on Daylight, live Color Creator cells, mono preview on).
 Open, in order:
-1. R4-12 restarts: round 11's log has one while scrolling the camera's own
-   Picture Mode Art filters with no CADCOLOR activity. Await the owner's
-   module-off test (OMKIT.INI [modules]: CADCOLOR, then CADPMTO, then
-   CREATPRF off).
-2. R4-13 boot priority: camera-read the new `boot:` line (0035) with 0036, 0037
-   0040 and CADCOLOR 0.8-0.11 (docs/CAMERA-DAY-CHECKLIST.md); R4-8 WB and R4-9
-   mono (opt-in) Live View previews.
-3. R4-14 OMKit 0.3.0: owner chose to stay on 0.2.0 for now (2026-12-10;
-   research/OMKIT-0.3.0-REBASE-2026-12-10.md).
-4. L-1 graduated ND (core 0034, CADCOLOR Detail): camera check of row order and
-   key-11 stills.
+1. R5-1 camera check: effects, tables and settings on Color Creator now
+   (docs/CAMERA-DAY-CHECKLIST.md item 1).
+2. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
+3. R4-12 restarts in the camera's own Art list: module-off test.
+4. R5-7 touch in Live View; R4-14 OMKit 0.3.0 (owner: stay on 0.2.0).
 Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-10 (round 12 read, host only).** The log: three Studio crashes, each soon after power-on; every still
+`stored mode 9 (Color Creator 0)`. Core 0042: Color Creator is raw 9 (was 11, so R4-1 effects, tables and cc_values
+never reached it). CADCOLOR 0.13: rear dial halves, front dial pages, banner removed; wheel colours 30° apart; looks
+on Daylight; cc_values from the draft while previewing on Color Creator; mono preview on by default. ROADMAP R5-1..7.
 
 **2026-12-10 (boot work, host only, no camera).** Branch `ccr-dd0c03c5-xb0xh1` (0001-0034) was deleted unmerged on
 12-07; restored and merged (PR #28). Then: core 0035 boot timing log; CREATPRF 1.7 (0036) sets its icons after ready;

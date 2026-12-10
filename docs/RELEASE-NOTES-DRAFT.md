@@ -40,7 +40,9 @@ alphas, v0.3.0-devN) and the never-released card-only loader (v0.4.0-devN).
 | Live ND16 shoots as ND32 / ND64, with its mark on the shooting screen | CADND, patches 0011, 0021 | built; camera pending |
 | Graduated ND on Colour Profile and Color Creator stills (Detail) | patch 0034 | host; camera pending |
 | Faster start: boot timing in the log; CREATPRF's profile pictures set after ready; CADCOLOR 0.8 without the old compact shelf (about 11 KB less to load) and Studio's mono library read after ready; the glow and halation layer set up only when first needed; CREATPRF's pictures packed (module file 72 → 27 KB); CADCOLOR opens fewer files at start. `[CADCOLOR] studio = off` leaves Studio out | patches 0035-0040; CREATPRF 1.8; CADCOLOR 0.8, 0.11 | host; camera pending |
-| WB mode and Kelvin changes previewed in Live View before Save; experimental mono preview (`[CADCOLOR] mono_preview = on`) | CADCOLOR 0.9, 0.10 | host; camera pending |
+| WB mode and Kelvin changes previewed in Live View before Save; mono filter and toning preview (on by default since 0.13) | CADCOLOR 0.9, 0.10, 0.13 | host; camera pending |
+| Effects, colour tables and settings reach Color Creator (it is raw 9, not 11) | core 0042 | host; camera pending |
+| Library: rear dial Recipes / Ingredients, front dial pages, no banner; even colour wheel; looks on Daylight; Color Creator settings live before Save | CADCOLOR 0.13 | host; camera pending |
 
 ## Known problems (must be closed or accepted before an alpha)
 

@@ -1,72 +1,56 @@
-# Next camera day: what to check (written 2026-12-10)
+# Next camera day: what to check (round 13, written 2026-12-10)
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
-(the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card for items 1–3: their answers
-are in `OMKIT/LOG/CORE.LOG`.
+(the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
+`OMKIT/LOG/CORE.LOG`.
 
 Build and pack (host, the owner asks first): `python3 omkit/build.py OUT --check` (it builds the debug core
 too); then `python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip` and again
-with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug, and `[debug] enabled = on`: a RAM log that outlives a restart). This note goes in each ZIP
-as `CAMERA-TRIAL.md`. Keep the recipes: copy `STUDY2A/B.DAT`,
-`MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
+with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug, and `[debug] enabled = on`: a
+RAM log that outlives a restart). This note goes in each ZIP as `CAMERA-TRIAL.md`. Keep the recipes: copy
+`STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
 
-## 1. Boot (R4-13; core 0035-0041, CREATPRF 1.8, CADCOLOR 0.12)
+## 1. Color Creator is raw 9 (core 0042): effects, tables and settings (R4-1)
 
-- Power on, wait 10 s, half-press, take one still. Do it three times.
-- Send `CORE.LOG`. The lines wanted:
-  - `boot: ready at N ms; the camera's own start ended at F ms; core from C: log, store, hooks, modules [...]`
-  - `boot: first half-press seen at ...` and `boot: first still at ...`
-  - `CREATPRF: N pictures set in ... ms of work, ... ms after the first`
-  - `optics: the layer set up at N ms for the first effects that need it` (only once a recipe with glow, halation or
-    clarity is in force; never without one)
-- Look for: strip icons right after start (they now appear within a few seconds of ready, not before it), drawn as
-  before (CREATPRF 1.8 packs them; no `packed data damaged` warning in the log).
-- Compare with round 10: ready 1.55 s after the camera; CREATPRF load 124 ms (now a 27 KB file, was 72 KB) and init
-  371 ms; CADCOLOR load 161 ms and init 85 ms (now fewer file opens).
+Round 12's log: every shot said `stored mode 9 (Color Creator 0)`. The core looked for 11, so nothing of a recipe
+reached Color Creator: no glow or halation, no colour tables, no saturations or tone. Core 0042 looks for 9.
 
-## 2. Effects on stills (R4-1)
+- Studio: apply a colour recipe with strong, easy-to-see changes (one colour's Hue +7, Saturation +2 on two colours,
+  Contrast +2) and glow 4, halation 4. Wait more than 10 s after power-on. Take two stills of something bright on dark.
+- Expected: Live View and the stills show the colour changes; the stills show glow and halation.
+- Log lines wanted: `profiles: shot N, ... its picture mode M, Color Creator values K` (M should be 9, K counts the
+  stills that took the recipe's saturations and tone) and `shot N effects: ... (Color Creator 1) ... in force 1`.
+- If Live View or the stills look wrong (colour noise, a hang), note it: Color Creator's own renderer now gets the
+  recipe's cells for the first time.
 
-- Studio: a colour recipe with glow 4, halation 4, clarity 4 on Color Creator. Take two stills, more than 10 s after
-  power-on (before that the layer and its worker are not up: by design).
-- Send `CORE.LOG`. The line wanted: `profiles: shot N effects: cpu ..., pm mode ..., stored mode ... (Color Creator
-  ...), look ..., owner ..., in force ...`. `in force 0` with `Color Creator 1` points at the owner or the look;
-  `Color Creator 0` with Color Creator on the dial points at the mode read.
+## 2. Studio crashes (round 12: three, scrolling Looks, Art and across the pages)
 
-## 3. Restart while scrolling Art filters (R4-12)
+All three came 3-5 s after Studio opened soon after power-on (3.0-5.4 s); the run that opened it at 10.6 s lasted
+3 minutes. Each crash came right after a Studio frame was drawn.
 
-- Camera's own Picture Mode list (not Studio): scroll the Art filters for 30 s. Repeat with, in `OMKIT/OMKIT.INI`
-  under `[modules]`, `CADCOLOR = off`, then `CADPMTO = off`, then `CREATPRF = off` (one at a time, the others on).
-- Note which run restarts. Send each run's `CORE.LOG` (rename each, e.g. `CORE-cadcolor-off.LOG`, before the next run).
-- Use the debug card for this. After a restart, leave the camera on for 10 s at the next start: its log then holds
-  `debug: the run before ... did NOT end with a power-off` and that run's last 20 lines (`debug: < ...`, core 0041),
-  even when the restart left nothing on the card. No computer needed. If those lines say "no RAM log of a run
-  before", the restart cleared the RAM too: say so, it narrows the cause.
+- A: power on, open Studio at once (control panel), scroll Looks then Art for 30 s. Repeat three times.
+- B: power on, wait 15 s, then the same. Repeat three times.
+- After each restart leave the camera on 10 s at the next start (the run before's last 20 lines go in the log).
+- Rename `CORE.LOG` after A and after B (`CORE-A.LOG`, `CORE-B.LOG`).
 
-## 4. Studio (host done since round 8: R4-2 to R4-11, L-1)
+## 3. Studio changes (CADCOLOR 0.13)
 
-One pass, release card is fine:
+- [ ] No "Caduceus" banner: the top row is RECIPES | INGREDIENTS (rear dial), a line, then that half's pages (front
+      dial). Each half comes back on the page it was left on; Up / Down move in the list.
+- [ ] Colour wheel (Colour tool over Live View): the twelve colours evenly spaced, Yellow at the top.
+- [ ] A built-in Look opens with WB mode Daylight (was "Camera's"); applying it sets the camera's WB to Daylight.
+- [ ] On Color Creator, in a recipe's tool over Live View: Saturation, Contrast, Sharpness, Shadows / Midtones /
+      Highlights show "Live" and change Live View before Save (up to about a second late). Leaving the tool without
+      saving puts the applied recipe's back.
+- [ ] Mono recipe, Filter or Toning tool: Live View turns grey with the filter and toning, chip "Live" (on by
+      default now; `[CADCOLOR] mono_preview = off` turns it off).
+- [ ] Effects (glow, halation, grain, clarity, shading, graduated ND) say "Stills only": they are processed on the
+      still, not in Live View.
 
-- [ ] OK confirms or goes forward everywhere; Right on a look says "New recipe" (R4-2, R4-3).
-- [ ] Leaving a recipe saves it; hold MENU opens Reset (R4-4, R4-9 mono too).
-- [ ] Experiment, add `mono_preview = on` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`: in a mono recipe's Filter or Toning tool, Live View turns grey with the filter's and toning's effect, chip "Preview (test)"; compare with the photo after Save; off again on leaving (CADCOLOR 0.10).
-- [ ] INFO closes any sheet INFO opened (R4-5).
-- [ ] Settings row at the end of Recipes: Profile slots, Studio colours (R4-6).
-- [ ] A tool opens on Live View; INFO toggles its two views only (R4-7, R4-11 colour bars over Live View).
-- [ ] WB shift previewed in Live View (R4-8); with the camera on Daylight, choosing Shade or a Kelvin in the WB tool
-      warms or cools Live View before Save (CADCOLOR 0.9; approximate: compare with the photo).
-- [ ] Rear dial: RECIPES (Colour, Mono) and INGREDIENTS (Looks, Mono, Camera, Art) (R4-10).
-- [ ] Debug card: scroll the Colour recipes list and the Looks page for 10 s each. The log's `studio: frame ...`
-      lines now end `built in N ms, shown in M ms` (CADCOLOR 0.12): that is the list's frame time.
-- [ ] Graduated ND (Detail): row order; a still with it on (L-1).
+## 4. Boot (as round 12)
 
-## 5. New in CADCOLOR 0.8 to 0.12
+- Power on, wait 10 s, half-press, take one still. Three times. Lines: `boot: ready at ...`, `boot: first still at ...`.
 
-- [ ] Studio opens from the control panel and with INFO on a Colour Profile, as before (the old compact shelf is gone).
-- [ ] Open Studio within 2 s of power-on, Mono page: presets only, a mono save says "Library read only". Close, open
-      again: your mono recipes are there.
-- [ ] Studio colours chosen in the camera (`STYLE.DAT`) are back after a restart.
-- [ ] Optional: `[CADCOLOR] studio = off`: no Studio, the last applied recipe still on stills.
-
-Order if time is short: 1 and 2 (debug card, 5 minutes), then 4 on the release card, then 3 (the longest).
+Order if time is short: 1, then 2A, then 3.
 
 Report: what was done, the ZIP hash, and the logs. Nothing here is a release.

@@ -221,14 +221,22 @@ static void snapshot(const char *name){
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 /* Library helpers for the card management checks */
-static void browse(int target){            /* to target's tab (the rear dial), then down it (favourites first) */
-    int tab=lib_tab_of(target,nlooks,imported,MONO_PRESETS);
-    for(int i=0;i<LIB_TABS && lib.tab!=tab;i++)press(OMK_KEY_DIAL_REAR,1);
+static void to_tab(int tab){               /* the rear dial to tab's half, the front dial to the page */
+    if((lib.tab<LT_RECIPES)!=(tab<LT_RECIPES))press(OMK_KEY_DIAL_REAR,1);
+    for(int i=0;i<LIB_TABS && lib.tab!=tab;i++)press(OMK_KEY_DIAL_FRONT,1);
+    CHECK(lib.tab==tab);
+}
+static void rows(int n){                   /* the library's cursor n rows down (Up and Down: the dials step pages) */
+    for(;n>0;n--)press(OMK_KEY_DOWN,0);
+    for(;n<0;n++)press(OMK_KEY_UP,0);
+}
+static void browse(int target){            /* to target's tab, then down it (favourites first) */
+    to_tab(lib_tab_of(target,nlooks,imported,MONO_PRESETS));
     for(int i=0;i<LIB_ROWS && (mono_visit || view.cursor!=target || style.lib_item!=target);i++)press(OMK_KEY_DOWN,0);
     CHECK(!mono_visit && view.cursor==target && style.lib_item==target);
 }
 static void to_settings(void){             /* the library's Settings row (R4-6), opened */
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_YOURS;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(LT_YOURS);
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_SETTINGS;i++)press(OMK_KEY_UP,0);
     CHECK(style.lib_item==LR_SETTINGS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.sheet==SH_SETTINGS && style.sheet_rows[0]==SR_SLOTS);
@@ -724,7 +732,7 @@ static void actions_flow(void){
     CHECK(style.page==ST_NAME && !strncmp(draft_name,"Mix 01      ",LOOK_NAME));
     press(OMK_KEY_OK,0);finish_save();CHECK(!strcmp(style.message,"Copy saved") && style.page==ST_LIBRARY);
     int mixed=index_of("Mix 01");CHECK(mixed==nlooks-1 && library.count==count+2 && writes_changed()==0);
-    CHECK(!memcmp(copy_x[mixed-imported],want.x,RX_COUNT) && want.x[RX_HALATION]==0 && want.x[RX_WB]==RXW_CAMERA);
+    CHECK(!memcmp(copy_x[mixed-imported],want.x,RX_COUNT) && want.x[RX_HALATION]==0);
     CHECK(!memcmp(copy_values[mixed-imported],want.v,EV_COUNT) && !memcmp(library.copies[mixed-imported].look.sat,
                                                                           want.look.sat,12));
     {const struct studio_blend *bl=&library.blends[mixed-imported];    /* saved from the blend: what it was made of */
@@ -779,6 +787,7 @@ static void list_flow(void){
     int ownc=nlooks-imported,ownm=(int)mono_lib.count,arts=FAKE_STOCKS-10;   /* fake_stock: ten modes, then ART filters */
     struct lib_list t;
 #define BUILD(tab,n) lib_build(&t,tab,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,n)
+    stock_scan();                       /* lazily scanned: the dials may not have passed Camera yet */
     /* R4-10: Recipes (Colour, Mono), then Ingredients (Looks, Mono, Camera, Art) */
     BUILD(LT_COLOUR,stocks);
     CHECK(t.row[0]==LR_NEW && t.n==ownc+2 && t.row[t.n-1]==LR_SETTINGS);
@@ -810,39 +819,44 @@ static void list_flow(void){
 #undef BUILD
     CHECK(lib_tab_of(LR_NEW,nlooks,imported,MONO_PRESETS)==LT_COLOUR && lib_tab_of(LR_NEW_MONO,nlooks,imported,MONO_PRESETS)==LT_MONO);
     /* to Recipes > Colour, then wrap within it */
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_COLOUR;i++)press(OMK_KEY_DIAL_REAR,1);
+    for(int i=0;i<LIB_TABS && lib.tab!=LT_COLOUR;i++)press(OMK_KEY_DIAL_FRONT,1);
+    if(lib.tab!=LT_COLOUR)to_tab(LT_COLOUR);
     CHECK(lib.tab==LT_COLOUR);
+    half_tab[1]=LT_LOOKS;                   /* Ingredients as at power-on: the checks before left it elsewhere */
     for(int i=0;i<LIB_ROWS && (mono_visit || style.lib_item!=LR_NEW);i++)press(OMK_KEY_DOWN,0);
     CHECK(style.lib_item==LR_NEW);snapshot("library-new");
     press(OMK_KEY_UP,0);CHECK(on_row(lib.n-1) && lib.tab==LT_COLOUR && style.lib_item==LR_SETTINGS);   /* wraps to Settings */
     press(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_NEW);
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_MONO && mono_visit && on_row(0) && mono_item==LR_NEW_MONO);  /* Recipes > Mono */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_MONO && mono_visit && on_row(0) && mono_item==LR_NEW_MONO);  /* Recipes > Mono */
     snapshot("library-mono-own");
     press(OMK_KEY_UP,0);CHECK(lib.tab==LT_MONO && mono_item==LR_SETTINGS);  /* Settings stays on the Mono page */
     press(OMK_KEY_DOWN,0);CHECK(mono_item==LR_NEW_MONO);
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_LOOKS && !mono_visit && on_row(0));  /* Ingredients > Looks, its first row */
-    press(OMK_KEY_DIAL_FRONT,2);CHECK(on_row(2));
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_COLOUR && !mono_visit);  /* the front dial wraps inside Recipes */
+    press(OMK_KEY_DIAL_FRONT,-1);CHECK(lib.tab==LT_MONO && mono_visit);
+    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_LOOKS && !mono_visit && on_row(0));  /* the rear dial: Ingredients > Looks */
+    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(on_row(2));
     int left=lib.row[2];
     snapshot("library-looks");
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_MONO_LOOKS && mono_visit && mono_item>=0 && mono_item<MONO_PRESETS);   /* the row it was left on */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_MONO_LOOKS && mono_visit && mono_item>=0 && mono_item<MONO_PRESETS);   /* the row it was left on */
     snapshot("library-mono-looks");
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_CAMERA && style.lib_item==LR_MODE(0));   /* the first of the camera's modes */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_CAMERA && style.lib_item==LR_MODE(0));   /* the first of the camera's modes */
     snapshot("library-camera");
     press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);snapshot("library-stock");      /* wraps to its screen */
     press(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(0));
     press(OMK_KEY_RIGHT,0);CHECK(style.page==ST_LIBRARY && style.message && !strcmp(style.message,"Shoot only"));
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_ART && style.lib_item==LR_MODE(10));   /* the ART filters */
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && style.lib_item==LR_NEW);   /* wraps, back on New recipe */
-    press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_ART);
-    press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_CAMERA);
-    press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_MONO_LOOKS);
-    press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_LOOKS && on_row(lib_find(&lib,left)));   /* the row Looks was left on */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_ART && style.lib_item==LR_MODE(10));   /* the ART filters */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_LOOKS && on_row(lib_find(&lib,left)));  /* wraps inside Ingredients */
+    press(OMK_KEY_DIAL_FRONT,-1);CHECK(lib.tab==LT_ART);
+    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_MONO && mono_visit);   /* back to the Recipes page it was left on */
+    press(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_ART);                 /* and to Ingredients' */
+    press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_DIAL_FRONT,-1);press(OMK_KEY_DIAL_FRONT,-1);
+    CHECK(lib.tab==LT_LOOKS && on_row(lib_find(&lib,left)));            /* the row Looks was left on */
     press(OMK_KEY_LEFT,0);press(OMK_KEY_INFO,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && visit);
     snapshot("library-list");
     CHECK(writes==w && !queued);                                        /* browsing writes nothing */
     /* New recipe: OK opens neutral settings, nothing applied */
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_YOURS;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(LT_YOURS);
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_WORKSPACE && wsd.src==-1 && writes==w && style.lib_item>=0);
@@ -852,7 +866,7 @@ static void list_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* The camera's Picture Mode screen: OK gives the camera's own screen, nothing written or chosen */
     int s0=selects;
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(LT_CAMERA);
     CHECK(style.lib_item==LR_MODE(0));
     press(OMK_KEY_UP,0);CHECK(style.lib_item==LR_STOCK);
     press(OMK_KEY_OK,0);CHECK(!visit && writes==w && selects==s0);press(OMK_KEY_OK_UP,0);
@@ -866,15 +880,15 @@ static void camera_flow(void){
     u32 was=current_profile;
     stock_refused=28;                       /* asked once a visit (R4-12): refused from the start */
     CHECK(press(OMK_KEY_INFO,0) && visit);
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(LT_CAMERA);
     CHECK(lib.tab==LT_CAMERA && LR_IS_MODE(style.lib_item));
     r=lib_find(&lib,LR_MODE(8));                                   /* Underwater */
-    press(OMK_KEY_DIAL_FRONT,r-lib_find(&lib,style.lib_item));
+    rows(r-lib_find(&lib,style.lib_item));
     CHECK(style.lib_item==LR_MODE(8) && !stock_on[8]);snapshot("library-camera-off");
     press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_INFO,0);press(OMK_KEY_LEFT,0);CHECK(visit && style.page==ST_LIBRARY && !style.sheet);
     CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && style.message);press(OMK_KEY_OK_UP,0);
     stock_refused=0xff;
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_ART && style.lib_item==LR_MODE(10) && stock_on[10]);    /* Pop Art I */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_ART && style.lib_item==LR_MODE(10) && stock_on[10]);    /* Pop Art I */
     snapshot("library-camera-art");
     select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && style.message);press(OMK_KEY_OK_UP,0);
     select_rc=0;
@@ -892,10 +906,10 @@ static void camera_flow(void){
     /* back in: the Camera tab comes back on the mode chosen last; from a Monochrome Profile too */
     current_profile=OMK_PROF_MONO(1);
     CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit);
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_CAMERA;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(LT_CAMERA);
     CHECK(lib.tab==LT_CAMERA && mono_visit && mono_item==LR_MODE(8));            /* the row Camera was left on */
-    press(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_ART && mono_item==LR_MODE(10));  /* Art: the filter chosen last */
-    press(OMK_KEY_DIAL_REAR,-1);press(OMK_KEY_DIAL_FRONT,-6);CHECK(mono_item==LR_MODE(2));   /* Natural */
+    press(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_ART && mono_item==LR_MODE(10));  /* Art: the filter chosen last */
+    press(OMK_KEY_DIAL_FRONT,-1);for(int i=0;i<6;i++)press(OMK_KEY_UP,0);CHECK(mono_item==LR_MODE(2));   /* Natural */
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && !mono_visit && selected==OMK_PROF_STOCK(1));
     CHECK(writes==w && mono_writes==m && selects==s0+2);
     press(OMK_KEY_OK_UP,0);
@@ -993,7 +1007,7 @@ static void entry_flow(void){
     current_profile=OMK_PROF_MONO(2);
     CHECK(entry() && visit && mono_visit && from_scp);press(OMK_KEY_OK_UP,0);
     int back=mono_item,back_tab=lib.tab;
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_MONO;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(LT_MONO);
     for(int i=0;i<LIB_ROWS && mono_item!=LR_SETTINGS;i++)press(OMK_KEY_UP,0);   /* Settings > Profile slots */
     CHECK(mono_item==LR_SETTINGS);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_SETTINGS);
@@ -1001,7 +1015,7 @@ static void entry_flow(void){
     CHECK(style.page==ST_SLOTS && style.slot_row==5 && style.slot_in_use==4);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && mono_visit && mono.page==MP_LIBRARY);
-    for(int i=0;i<LIB_TABS && lib.tab!=back_tab;i++)press(OMK_KEY_DIAL_REAR,1);
+    to_tab(back_tab);
     for(int i=0;i<LIB_ROWS && mono_item!=back;i++)press(OMK_KEY_DOWN,0);
     CHECK(mono_item==back);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && !visit && !mono_visit);
@@ -1011,7 +1025,7 @@ static void entry_flow(void){
     /* Pick a mono recipe from CP2. Cancel and a refused selection both leave the camera alone. */
     current_profile=OMK_PROF_COLOR(2);
     CHECK(entry());press(OMK_KEY_OK_UP,0);
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_MONO_LOOKS;i++)press(OMK_KEY_DIAL_REAR,1);   /* Ingredients > Mono */
+    to_tab(LT_MONO_LOOKS);   /* Ingredients > Mono */
     CHECK(mono_visit && no_dest && selects==3 && mono_writes==m+1);
     snapshot("mono-from-colour");
     select_rc=-4;CHECK(leave_of(OMK_KEY_OK)==0 && visit && mono_writes==m+1 && !style.sheet);
@@ -1020,7 +1034,7 @@ static void entry_flow(void){
     CHECK(selected==OMK_PROF_MONO(3) && style.home[1]==2 && selects==4);
     press(OMK_KEY_OK_UP,0);
     current_profile=OMK_PROF_COLOR(2);CHECK(entry());press(OMK_KEY_OK_UP,0);
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_MONO_LOOKS;i++)press(OMK_KEY_DIAL_REAR,1);   /* Ingredients > Mono */
+    to_tab(LT_MONO_LOOKS);   /* Ingredients > Mono */
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && mono_writes==m+3);
     CHECK(selected==OMK_PROF_MONO(3) && selects==5);
     press(OMK_KEY_OK_UP,0);
@@ -1124,15 +1138,18 @@ static void cc_flow(void){
     CHECK(!strcmp(library_status(&style),shelf_names[cursor]) && style.applied_item==cursor);
     snapshot("cc-library");
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE);
+    int g0=cc_gives;
     ws_to(WT_COLOUR,0);
     struct recipe v;ws_value(&wsd,&v);
     int hue=v.v[EV_HUE]>=0?-3:3;
     press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);
     press(OMK_KEY_LEFT,0);press(OMK_KEY_RIGHT,0);
     CHECK(style.see_through && preview_k==CC_SLOT && preview.hue[0]==hue);
+    CHECK(style.cc_live && cc_gives>g0);    /* round 12: the draft's camera settings live on Color Creator */
     dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
     snapshot("cc-see-through");
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_LEFT,0);CHECK(!style.see_through && preview_k<0);
+    CHECK(!style.cc_live);                  /* the held recipe's again */
     int s1=selects;wb=wb_writes;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==s1 && writes==w && !visit);
     CHECK(wb_writes==wb+(v.look.wb_on?1:0));
@@ -1176,14 +1193,14 @@ static void cc_flow(void){
     step(NULL);CHECK(!own[CC_SLOT].on && shown==target(OMK_PROF_CC) && sharps==sh);
     /* Mono keeps its home: from Color Creator a mono recipe goes to the home Monochrome Profile */
     CHECK(entry() && visit && !no_dest && view.applied==plain);press(OMK_KEY_OK_UP,0);
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_MONO_LOOKS;i++)press(OMK_KEY_DIAL_REAR,1);   /* Ingredients > Mono */
+    to_tab(LT_MONO_LOOKS);   /* Ingredients > Mono */
     CHECK(mono_visit && no_dest);
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && selected==OMK_PROF_MONO((u32)style.home[1]+1));
     CHECK(!cc_stored);
     press(OMK_KEY_OK_UP,0);
     /* From the Monochrome Profile back to the colour rows: they apply to Color Creator */
     CHECK(entry() && visit && mono_visit);press(OMK_KEY_OK_UP,0);
-    for(int i=0;i<LIB_TABS && lib.tab!=LT_LOOKS;i++)press(OMK_KEY_DIAL_REAR,1);   /* Ingredients > Looks */
+    to_tab(LT_LOOKS);   /* Ingredients > Looks */
     CHECK(!mono_visit && no_dest && view.slot==CC_SLOT);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     CHECK(writes==w && sharps==sh);
@@ -1324,7 +1341,7 @@ int main(void){
        magenta, INFO resets both */
     press(OMK_KEY_LEFT,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);to_panel();
     {struct recipe w0,w1;ws_value(&wsd,&w0);
-     CHECK(w0.x[RX_WB]==RXW_CAMERA && style.ws_ctl[WT_WB]==0);
+     CHECK(w0.x[RX_WB]==RXW_DAYLIGHT && style.ws_ctl[WT_WB]==0);   /* a look: Daylight (owner, round 12) */
      press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);CHECK(!wsd.adj[WP_KELVIN]);  /* Kelvin: not in Kelvin mode */
      CHECK(!strcmp(style.message?style.message:"",""));
      snapshot("ws-wb-kelvin-off");

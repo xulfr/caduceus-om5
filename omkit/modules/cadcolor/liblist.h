@@ -53,6 +53,8 @@ int lib_tab_of(int item, int colours, int colour_looks, int mono_looks);
 int lib_selectable(int item);
 /* The page after (dir > 0) or before t, round the six */
 int lib_tab_next(int t, int dir);
+/* The next (dir > 0) or previous page inside t's half (Recipes or Ingredients), wrapping there */
+int lib_page_next(int t, int dir);
 /* The row holding item: -1 none */
 int lib_find(const struct lib_list *l, int item);
 /* delta selectable rows on from row, wrapping (Up and Down, the front dial) */

@@ -8,6 +8,13 @@ int lib_tab_next(int t, int dir)
     return (t + (dir > 0 ? 1 : -1) + LIB_TABS) % LIB_TABS;
 }
 
+int lib_page_next(int t, int dir)
+{
+    int lo = t < LT_RECIPES ? 0 : LT_RECIPES, n = t < LT_RECIPES ? LT_RECIPES : LIB_TABS - LT_RECIPES;
+
+    return lo + (t - lo + (dir > 0 ? 1 : -1) + n) % n;
+}
+
 static void lib_put(struct lib_list *l, int item)
 {
     if (l->n < LIB_ROWS)
