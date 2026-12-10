@@ -191,10 +191,42 @@ static int stock_list(u32 i,u32 *p){
     if(!p || i>=sizeof(fake_stock))return -1;
     *p=OMK_PROF_STOCK(fake_stock[i]);return fake_stock[i]!=stock_refused;
 }
-static int press(u32 key,int steps){
+static int press_raw(u32 key,int steps){
     if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
     omk_ev_pm_key d={0};d.key=key;d.steps=steps;d.item=OMK_PM_ITEM_STRIP;
     return shelf_keys(&d);
+}
+/* The flows below were written for round 13's keys inside a tool (Up/Down the control, wrapping; Left/Right the value;
+ * Colour's rear dial its H, S, L). Round 14 (the D-pad moves, the dials change) gives the same moves other keys: press()
+ * translates, so the flows keep their meaning; keys_flow checks round 14's keys themselves with press_raw */
+static int row_to(int k,int n){              /* along a row (no wrap) to control k of n */
+    int r=1;
+    for(int i=0;i<n;i++){
+        int at=mono_visit?mono.row[mono.tool]:style.ws_ctl[style.ws_tool];
+        if(at==k)break;
+        r=press_raw(at<k?OMK_KEY_RIGHT:OMK_KEY_LEFT,0);
+    }
+    return r;
+}
+static int press(u32 key,int steps){
+    int ud=key==OMK_KEY_UP||key==OMK_KEY_DOWN,lr=key==OMK_KEY_LEFT||key==OMK_KEY_RIGHT;
+    if(visit && mono_visit && mono.page==MP_EDITOR && mono.focus && !style.sheet && (ud||lr)){
+        int n=mono_rows(mono.tool),at=mono.row[mono.tool];
+        if(lr)return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);
+        return row_to(((at+(key==OMK_KEY_UP?-1:1))%n+n)%n,n);
+    }
+    if(!visit || mono_visit || style.page!=ST_WORKSPACE || !style.ws_focus || style.sheet)return press_raw(key,steps);
+    int t=style.ws_tool;
+    struct ws_ctl c[WS_CTLS];int n=ws_controls(t,style.ws_sector,c),at=style.ws_ctl[t];
+    if(style.ws_point>=0 && c[at].kind==CK_POINTS){
+        if(ud)return press_raw(key==OMK_KEY_DOWN?OMK_KEY_LEFT:OMK_KEY_RIGHT,0);
+        if(lr)return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);
+        return press_raw(key,steps);
+    }
+    if(lr)return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);   /* round 13: Left/Right the value */
+    if(t==WT_COLOUR && key==OMK_KEY_DIAL_REAR)return row_to(((at+steps)%n+n)%n,n);   /* round 13: rear, H S L */
+    if(ud && t!=WT_COLOUR && t!=WT_DETAIL)return row_to(((at+(key==OMK_KEY_UP?-1:1))%n+n)%n,n);
+    return press_raw(key,steps);
 }
 static void capture(const char *name,const void *data,size_t length){
     const char *dir=getenv("STUDIO_FRAME_DIR");if(!dir)return;
@@ -214,6 +246,13 @@ static void go_left(void){
     if((style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && !style.sheet) ||
        (mono_visit && mono.page==MP_EDITOR && mono.focus && !style.sheet)){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
     else press(OMK_KEY_LEFT,0);
+}
+/* Round 14: Reset is on INFO's sheet from the tools (hold MENU never reached Studio on the camera) */
+static void reset_sheet(void){
+    if((style.page==ST_WORKSPACE && style.ws_focus && !mono_visit) || (mono_visit && mono.focus))
+        go_left();                          /* out of a tool, if in one */
+    press_raw(OMK_KEY_INFO,0);
+    CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL);
 }
 #define STUDIO_REC_BUDGET 400
 #define STUDIO_BYTE_BUDGET 65536
@@ -423,8 +462,8 @@ static void mono_flow(void){
     hold_ok();CHECK(mono.draft.v[MC_TONING]==0);
     press(OMK_KEY_DIAL_FRONT,1);go_left();
     /* R4-9: hold MENU in a mono recipe, Reset <tool> */
-    press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);
-    CHECK(style.sheet==SH_RESET && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.paste_label,"Reset Toning"));
+    reset_sheet();
+    CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.reset_label,"Reset Toning"));
     snapshot("mono-sheet-reset");
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(!style.sheet && mono.page==MP_EDITOR && mono.draft.v[MC_TONING]==0);
@@ -460,7 +499,7 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.focus && mono.tool==MT_DETAIL && mono.row[MT_DETAIL]==1);
     CHECK(mono.draft.v[MC_GRAIN]==3 && !mono_keep);
     go_left();press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_WSMORE);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_NAME);
+    sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_NAME);
     /* A torn write keeps the library and the card as they were */
     short_write=1;press(OMK_KEY_OK,0);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(mono.message,"Card write failed") && !mono_lib.count && mono.page==MP_NAME);
@@ -641,7 +680,7 @@ static void actions_flow(void){
     {struct recipe again;ws_value(&wsd,&again);CHECK(!memcmp(&again,&v,sizeof(v)));}
     snapshot("ws-resumed");
     /* Hold MENU: Undo all changes; then MENU back to the library writes nothing */
-    go_left();press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);CHECK(style.sheet==SH_RESET);
+    go_left();reset_sheet();CHECK(style.sheet==SH_WSMORE);
     sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_NONE && !wsd.dirty && visit);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && !wsd.dirty && !queued && writes==w+2);
@@ -671,7 +710,7 @@ static void actions_flow(void){
     snapshot("see-through-wb-live");
     /* R4-8: a change of WB mode over Live View as the temperatures' gains: Daylight (6) in force, Shade in the draft
        (warmer: red up, blue down), Kelvin 5400 in force and the draft's 3000 K (cooler); Auto: shown after Save */
-    fake_wb=6;press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_WB]==0);
+    fake_wb=6;wb_snapshot();press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_WB]==0);
     press(OMK_KEY_DIAL_FRONT,3);step(NULL);
     CHECK(style.wb_live && preview.wb_kr>0 && preview.wb_kb<0 && preview.wb_ab==2 && last_block_on);
     {   int r0=(s16)(last_block[OMK_ISPB_MATRIX]|last_block[OMK_ISPB_MATRIX+1]<<8),
@@ -680,12 +719,12 @@ static void actions_flow(void){
     snapshot("see-through-wb-mode-live");
     press(OMK_KEY_DIAL_FRONT,-2);step(NULL);           /* Auto: no temperature */
     CHECK(!style.wb_live && !preview.wb_kr && !preview.wb_kb);
-    fake_wb=9;fake_kelvin=5400;press(OMK_KEY_DIAL_FRONT,4);step(NULL);   /* Kelvin, the draft's step */
+    fake_wb=9;fake_kelvin=5400;wb_snapshot();press(OMK_KEY_DIAL_FRONT,4);step(NULL);   /* Kelvin, the draft's step */
     ws_value(&wsd,&v);
     CHECK(v.x[RX_WB]==RXW_KELVIN && style.wb_live && (preview.wb_kr!=0)==(rx_kelvin(v.x[RX_KELVIN])!=5400));
     press(OMK_KEY_DIAL_FRONT,-5);step(NULL);           /* the camera's own mode again */
     CHECK(style.wb_live && !preview.wb_kr && !preview.wb_kb);
-    fake_wb=18;press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_WB]==2);step(NULL);
+    fake_wb=18;wb_snapshot();press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_WB]==2);step(NULL);
     press(OMK_KEY_DIAL_FRONT,-2);CHECK(!preview.wb_ab);tap_ok();t_live=0;
     ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);go_left();
     ws_value(&wsd,&v);
@@ -718,7 +757,7 @@ static void actions_flow(void){
     cell_store[928]=9;                      /* out of the camera's range: refused, the base stays */
     press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.base_src==WS_NEUTRAL);
     press(OMK_KEY_DIAL_FRONT,-1);CHECK(wsd.base_src==WS_NEUTRAL && !strcmp(style.message,"Camera settings out of range"));
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);reset_sheet();
     sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(style.page==ST_LIBRARY && !writes_changed());
     for(int j=0;j<20;j++)cell_store[904+j]=0;
@@ -1179,7 +1218,7 @@ static void cc_flow(void){
     CHECK(!strcmp(library_status(&style),"Colour Profile 2") && style.applied_item==-1);
     if(style.page==ST_WORKSPACE){           /* the full library refused the save: the applied draft waits; Discard */
         CHECK(library.count==STUDIO_COPIES && !strcmp(style.message,"Not saved"));
-        press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        reset_sheet();sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
         press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
         CHECK(style.page==ST_LIBRARY && visit);
     }
@@ -1319,6 +1358,51 @@ static void autosave_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     ws_autosave_on=0;
 }
+/* Round 14 (owner: "D pad is for moving around, dials are for changing controls"): the keys themselves */
+static void keys_flow(void){
+    current_profile=OMK_PROF_NONE;cc_stored=1;
+    CHECK(press_raw(OMK_KEY_INFO,0) && visit && !mono_visit);
+    browse(imported);press_raw(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && !style.ws_focus);
+    struct ws_ctl c[WS_CTLS];int n;
+    /* a row of controls (Tone): Left/Right along it, stopping at its ends; Up/Down nothing; the dials the value */
+    while(style.ws_tool!=WT_TONE)press_raw(OMK_KEY_DOWN,0);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through && style.ws_ctl[WT_TONE]==0);
+    n=ws_controls(WT_TONE,0,c);
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_ctl[WT_TONE]==0);          /* Left never leaves */
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_TONE]==1 && !wsd.dirty);              /* moves, changes nothing */
+    press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_TONE]==1 && !wsd.dirty);
+    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.dirty);                                       /* the dial changes */
+    for(int i=0;i<n+2;i++)press_raw(OMK_KEY_RIGHT,0);
+    CHECK(style.ws_ctl[WT_TONE]==n-1 && c[n-1].kind==CK_POINTS && style.ws_point<0);
+    /* the curve's points: OK opens them; Left/Right a point, the dials move it; MENU (its press) out, again the tools */
+    press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);CHECK(style.ws_point==0 && style.see_through && style.ws_focus);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_point==1);press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_point==0);
+    press_raw(OMK_KEY_MENU,0);CHECK(style.ws_point<0 && style.ws_focus);press_raw(OMK_KEY_MENU_UP,0);
+    press_raw(OMK_KEY_MENU,0);CHECK(!style.ws_focus && style.ws_tool==WT_TONE);press_raw(OMK_KEY_MENU_UP,0);
+    /* a column (Detail): Up/Down the control, Left/Right nothing */
+    while(style.ws_tool!=WT_DETAIL)press_raw(OMK_KEY_DOWN,0);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_ctl[WT_DETAIL]==0);
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_DETAIL]==1);
+    press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_ctl[WT_DETAIL]==1 && style.ws_focus);
+    press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
+    /* Colour: Up/Down the colour, Left/Right H, S, L */
+    while(style.ws_tool!=WT_COLOUR)press_raw(OMK_KEY_UP,0);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_sector==0 && style.ws_ctl[WT_COLOUR]==0);
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_sector==1);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==1);
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_ctl[WT_COLOUR]==1);   /* the rear dial changes, never moves */
+    press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_UP,0);
+    /* Reset: INFO's sheet from the tools, its first row */
+    press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_INFO,0);
+    CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.reset_label,"Reset Colour"));
+    press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);CHECK(!style.sheet && !strcmp(style.message,"Reset"));
+    for(int p=WP_HUE;p<WP_HUE+12;p++)CHECK(!wsd.adj[p]);
+    /* MENU on its press from the tools: the library (the change saved as it leaves) */
+    step(NULL);                             /* the core task's tick (the change in force) */
+    press_raw(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY);press_raw(OMK_KEY_MENU_UP,0);
+    step(NULL);if(queued)flush_job();
+    press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!visit);
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -1417,14 +1501,14 @@ int main(void){
     go_left();press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);
-    /* Hold MENU: the Reset sheet (this tool, every change); INFO closes it, nothing changed */
-    go_left();press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);
-    CHECK(style.sheet==SH_RESET && style.sheet_n==2 && style.sheet_rows[0]==SR_RESET_TOOL && style.sheet_rows[1]==SR_DISCARD);
-    CHECK(!strcmp(style.paste_label,"Reset Colour"));snapshot("sheet-reset");
+    /* Reset (INFO's sheet from the tools, round 14): this tool, every change; INFO closes it, nothing changed */
+    go_left();reset_sheet();
+    CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && style.sheet_rows[2]==SR_DISCARD);
+    CHECK(!strcmp(style.reset_label,"Reset Colour"));snapshot("sheet-reset");
     press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && !writes && !queued);
     {   /* Reset Colour: every colour back, the other tools kept */
         struct recipe before,after;ws_value(&wsd,&before);struct ws_draft keep=wsd;
-        press(OMK_KEY_MENU,0);clock_ms+=800;press(OMK_KEY_MENU_UP,0);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+        reset_sheet();press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
         ws_value(&wsd,&after);
         for(int j=0;j<12;j++)CHECK(!wsd.adj[WP_HUE+j] && !wsd.adj[WP_SAT+j] && !wsd.adj[WP_LIGHT+j]);
         CHECK(!strcmp(style.message,"Reset") && !writes && !queued);
@@ -1434,10 +1518,10 @@ int main(void){
     }
     /* More in the workspace: Save as new names it from the base; MENU on the name returns to the draft */
     press(OMK_KEY_INFO,0);
-    CHECK(style.sheet==SH_WSMORE && style.sheet_n==3 && style.sheet_rows[0]==SR_SAVEAS && style.sheet_rows[1]==SR_DISCARD);
-    CHECK(style.sheet_rows[2]==SR_PASTE && !strcmp(style.paste_label,"Paste Colour from"));
+    CHECK(style.sheet==SH_WSMORE && style.sheet_n==4 && style.sheet_rows[1]==SR_SAVEAS && style.sheet_rows[2]==SR_DISCARD);
+    CHECK(style.sheet_rows[3]==SR_PASTE && !strcmp(style.paste_label,"Paste Colour from"));
     snapshot("sheet-wsmore");
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_NAME && !style.renaming && !strncmp(draft_name,"Portra 01   ",LOOK_NAME));snapshot("name");
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_WORKSPACE && wsd.dirty && !queued);
     {   /* Paste from: the Colour tool's settings from another recipe; the other tools stay as they are */
@@ -1497,6 +1581,7 @@ int main(void){
     custom_flow();
     late_flow();
     autosave_flow();
+    keys_flow();
     {   /* R5-9 experiment: [CADCOLOR] cc_mono = red renders Color Creator as monochrome (the matrix's grey rows) */
         cc_mono=3;use_look(CC_SLOT);
         CHECK(cc_home && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].mono_level==2);

@@ -925,7 +925,7 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
         const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
-                      r==SR_PASTE||r==SR_RESET_TOOL?s->paste_label:r==SR_DISCARD&&s->sheet==SH_RESET?"Undo all changes":r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
+                      r==SR_RESET_TOOL?s->reset_label:r==SR_PASTE?s->paste_label:r==SR_DISCARD&&s->sheet==SH_RESET?"Undo all changes":r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD?ROW_ALERT:0)|
                (r==SR_SLOTS||r==SR_PASTE?ROW_OPENS:0),l?l:"",
                r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:
@@ -1266,15 +1266,17 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         for(int i=first;i<n&&i<first+k;i++)
             st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
     }
-    {   /* the keys (cadcolor.c workspace_key, round 13): Up / Down the row, Left / Right the value, MENU back */
-        const struct st_hint hc[]={{K_UD,"Colour"},{K_LR,"Adjust"},{"REAR","H S L"},{"INFO",bars?"Wheel":"Bars"},{"MENU","Back"}};
-        const struct st_hint hw[]={{K_UD,"Row"},{K_LR,"Adjust"},{"INFO","Set WB"},{"HOLD OK","Reset"},{"MENU","Back"}};
-        const struct st_hint ho[]={{K_UD,"Row"},{K_LR,"Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};
-        const struct st_hint hp[]={{K_UD,"Row"},{"OK","Edit points"},{"HOLD OK","Reset"},{"MENU","Back"}};
-        const struct st_hint hm[]={{K_UD,"Point"},{K_LR,"Move"},{"OK","Add / remove"},{"MENU","Done"}};
+    {   /* the keys (cadcolor.c workspace_key, round 14): the D-pad moves (Left / Right along the row, Up / Down down a
+           column), the dials change, MENU back */
+        int col=t==WT_DETAIL;
+        const struct st_hint hc[]={{K_UD,"Colour"},{K_LR,"H S L"},{"DIAL","Adjust"},{"INFO",bars?"Wheel":"Bars"},{"MENU","Back"}};
+        const struct st_hint hw[]={{K_LR,"Control"},{"DIAL","Adjust"},{"INFO","Set WB"},{"MENU","Back"}};
+        const struct st_hint ho[]={{col?K_UD:K_LR,"Control"},{"DIAL","Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};
+        const struct st_hint hp[]={{K_LR,"Control"},{"OK","Edit points"},{"HOLD OK","Reset"},{"MENU","Back"}};
+        const struct st_hint hm[]={{K_LR,"Point"},{"DIAL","Move"},{"OK","Add / remove"},{"MENU","Done"}};
         int pts=c[sel].kind==CK_POINTS;
         const struct st_hint *h=pts&&s->ws_point>=0?hm:pts?hp:t==WT_COLOUR?hc:s->wb_pending?hw:ho;
-        int hn=pts?4:t==WT_COLOUR||s->wb_pending?5:4;
+        int hn=t==WT_COLOUR&&!pts?5:4;
         st_chip(d,16,434,st_hints_w(h,hn)+24,34,0);
         st_hints(d,h,hn);
     }
@@ -1338,7 +1340,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     }
     {
         /* the same four as colour's Live View: five are wider than the screen */
-        const struct st_hint h[]={{K_UD,"Row"},{K_LR,"Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};   /* round 13, as colour */
+        const struct st_hint h[]={{K_LR,"Control"},{"DIAL","Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};   /* round 14, as colour */
         st_chip(d,16,434,st_hints_w(h,4)+24,34,0);
         st_hints(d,h,4);
     }
@@ -1403,7 +1405,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
         if(s->sheet)draw_sheet(&d,s);
-        else if(ui->focus)HINTS({K_UD,"Row"},{K_LR,"Adjust"},{"HOLD OK","Reset"},{"MENU","Back"});
+        else if(ui->focus)HINTS({K_LR,"Control"},{"DIAL","Adjust"},{"HOLD OK","Reset"},{"MENU","Back"});
         else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
         label(&d,54,120,14,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");

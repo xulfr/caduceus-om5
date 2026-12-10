@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 14, written 2026-12-10)
+# Next camera day: what to check (round 15, written 2026-12-10)
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -9,6 +9,18 @@ too); then `python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip` 
 with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug, and `[debug] enabled = on`: a
 RAM log that outlives a restart). This note goes in each ZIP as `CAMERA-TRIAL.md`. Keep the recipes: copy
 `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
+
+## 0. Round 14 read (host): what changed for round 15
+- Blacks crept down a step a second and went on after Studio closed: core 0045. The core took the gamma Studio had
+  published for the camera's own, so Studio laid its curve over itself at every publish (the log: tables republished
+  every 1.1 s from 60 s to 131 s with no key).
+- Controls (owner round 14): the D-pad moves, the dials change, MENU goes back on its press (on its release it did
+  nothing on the camera). Left/Right along a row of controls (Base, Split, WB, Tone, Mix, Colour's H S L, mono's
+  tools); Up/Down down a column (Detail, the colours, the tools). Curve points: OK on Points, Left/Right a point, the
+  front dial moves it in, the rear out, MENU out.
+- Reset: INFO on the tools, first row "Reset <tool>" (hold MENU never reached Studio).
+- The camera's WB is read in OK/INFO presses only (round 14 logged a refused read at every key).
+- Check: Blacks to -7 is immediate, stops when the dial stops; no `values read only` lines while editing.
 
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are

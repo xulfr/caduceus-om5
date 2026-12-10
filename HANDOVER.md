@@ -7,8 +7,8 @@ Continue xulfr/caduceus-om5 on main (or the branch the session names; merge it
 from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
 docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 12 was the last card on
 the camera (log read: ROADMAP R5-1..9). Since then host only: core 0042-0044
-(Color Creator raw 9, sub_load, CC effects job key 9), CADCOLOR 0.15 (edit =
-in force and saved as you go, D-pad model, Live View only, WB in OK/INFO).
+(Color Creator raw 9, sub_load, CC effects job key 9), 0045 (camera gamma never
+ours), CADCOLOR 0.16 (saved as you go; D-pad moves, dials change, MENU on press).
 Open, in order:
 1. Round 14 camera check (docs/CAMERA-DAY-CHECKLIST.md): CC effects, auto-save,
    WB numbers; then R5-9 mono in Color Creator.
@@ -19,6 +19,11 @@ Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-10 (round 14 read, host only).** No stills in the log. WB write read back 6; cc_values accepted. Tone
+tables republished every 1.1 s with no key (60-131 s): the core's camera-gamma capture took our published gamma
+(an S not rebuilt), so CADCOLOR stacked its curve: core 0045. MENU in tools did nothing: it acted on MENU_UP, never
+confirmed on camera; now on the press, Reset on INFO's sheet. WB read only in OK/INFO presses (cam_wb cache).
 
 **2026-12-10 (round 13 read, host only).** Effects: optics did 0 requests (grain used job key 11, CC stills are 9):
 core 0044. cc_values refused (saturation beyond +-2): clamped. Library OK on a look kept the camera's WB: fixed, and the

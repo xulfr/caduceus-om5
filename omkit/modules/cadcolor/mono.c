@@ -393,17 +393,21 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         int tool=ui->tool, *row=&ui->row[tool], count=mono_rows(tool);
         int control=mono_control_at(tool,*row);
         ui->message=0;
-        /* Round 13 (as colour): in a tool Up/Down the row, Left/Right and the dials the value, MENU back; Left never
-           leaves a tool. On the tool list Left and MENU leave as before */
-        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){key=OMK_KEY_DIAL_FRONT;steps=delta;}
+        /* Round 14 (owner: the D-pad moves, the dials change): in a tool the controls lie in a row along the bottom -
+           Left/Right the control (stopping at the ends), the dials its value, MENU back; Left never leaves a tool. On
+           the tool list (a column) Up/Down the tool; Left and MENU leave as before */
+        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
+            if(key==OMK_KEY_LEFT){if(*row>0)(*row)--;}
+            else if(*row<count-1)(*row)++;
+            return MA_DRAW;
+        }
+        if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN))return MA_DRAW;
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
             if(ui->focus)ui->focus=0;
             else if(ui->dirty)return MA_LEAVE_DRAFT;
             else ui->page=MP_LIBRARY;
         }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
-            int step=key==OMK_KEY_UP?-1:1;
-            if(ui->focus)*row=(*row+count+step)%count;
-            else ui->tool=(tool+MT_COUNT+step)%MT_COUNT;
+            ui->tool=(tool+MT_COUNT+(key==OMK_KEY_UP?-1:1))%MT_COUNT;
         }else if(key==OMK_KEY_RIGHT){
             ui->focus=1;ui->live=1;
         }else if(key==OMK_KEY_OK && !ui->focus){

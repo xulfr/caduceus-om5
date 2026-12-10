@@ -929,6 +929,7 @@ static int shelf_draw(void)
 /* wb: the recipe's WB mode as the camera's number (setting 1578), -1 to keep the mode in use; kelvin: setting 1632 for
  * the custom mode (9), 0 to leave it. A mode given is written first in the same press and the shift goes into that
  * mode's cells */
+static void wb_written(int wb, int kelvin, const look_t *l);
 static int write_look(u32 k, const look_t *l, int wb, int kelvin)
 {
     static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
@@ -971,6 +972,7 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
         wb_sent[2] = (s16)l->wb_on;
         wb_sent[3] = l->wb_ab;
         wb_sent[4] = l->wb_gm;
+        wb_written(wb, kelvin, l);
     }
     if (!rc && wb >= 0) {                   /* round 13: "WB does not change": what the camera holds after the write */
         s16 got = -1;
@@ -1393,8 +1395,6 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
 static void sheet_open(int kind);
 static int sheet_key(omk_ev_pm_key *d);
 static int studio_edit_key(omk_ev_pm_key *d);
-static u32 menu_t;                          /* MENU in a recipe: its press time, acted on at its release */
-#define MENU_HOLD_MS 600
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static void preview_follow(void);
 static int mono_keys(omk_ev_pm_key *d)
@@ -1420,23 +1420,7 @@ static int mono_keys(omk_ev_pm_key *d)
         d->leave = 0;
         return 1;
     }
-    /* R4-9: in a mono recipe MENU acts on its release; held, it opens Reset (as colour's R4-4) */
-    if (mono.page == MP_EDITOR && d->key == OMK_KEY_MENU) {
-        menu_t = api->ms() | 1;
-        d->leave = 0;
-        return 1;
-    }
-    if (d->key == OMK_KEY_MENU_UP && menu_t) {
-        int held = (int)(api->ms() - menu_t) >= MENU_HOLD_MS;
-        menu_t = 0;
-        if (held && mono.page == MP_EDITOR) {
-            sheet_open(SH_RESET);
-            mono_draw();
-            d->leave = 0;
-            return 1;
-        }
-        d->key = OMK_KEY_MENU;
-    }
+    /* MENU acts on its press (round 14, as colour); Reset is on INFO's sheet */
     if ((d->key == OMK_KEY_OK && !(mono.page == MP_EDITOR && mono.focus)) || d->key == OMK_KEY_MENU)
         tail = d->key;                      /* OK on a control: its hold resets (mono_key) */
     if (mono.page == MP_LIBRARY) {          /* the list (spec 5.1), as library_key */
@@ -2099,6 +2083,13 @@ static int paste_next(int i,int dir)
 }
 static void sheet_open(int kind)
 {
+    {   /* the Reset <tool> row's label, wherever the row is */
+        static char reset_text[32];
+        u32 q=0;
+        reset_text[0]=0;put_text(reset_text,sizeof(reset_text),&q,"Reset ");
+        put_text(reset_text,sizeof(reset_text),&q,mono_visit?mono_tools[mono.tool]:ws_tool_names[style.ws_tool]);
+        style.reset_label=reset_text;
+    }
     static char title[24];
     static char body[40];
     int n=0;u32 q=0;
@@ -2114,10 +2105,12 @@ static void sheet_open(int kind)
         if(archive_writable)style.sheet_rows[n++]=SR_PALETTE;
         style.sheet_title="Settings";
     }else if(kind==SH_WSMORE && mono_visit){
+        style.sheet_rows[n++]=SR_RESET_TOOL;     /* round 14: Reset here (hold MENU never reached Studio) */
         if(mono_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(mono.dirty)style.sheet_rows[n++]=SR_DISCARD;
         style.sheet_title="Monochrome recipe";
     }else if(kind==SH_WSMORE){
+        style.sheet_rows[n++]=SR_RESET_TOOL;     /* round 14: Reset here (hold MENU never reached Studio) */
         if(archive_writable)style.sheet_rows[n++]=SR_SAVEAS;
         if(wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
         if(archive_writable&&wsd.src>=imported&&wsd.src<nlooks)style.sheet_rows[n++]=SR_RENAME;
@@ -2140,10 +2133,7 @@ static void sheet_open(int kind)
         style.sheet_body="Studio remembers it as home.";
         slots_fill();
     }else if(kind==SH_RESET){             /* hold MENU in a recipe (R4-4): this tool, or every change since it opened */
-        u32 q=0;
-        paste_text[0]=0;put_text(paste_text,sizeof(paste_text),&q,"Reset ");
-        put_text(paste_text,sizeof(paste_text),&q,mono_visit?mono_tools[mono.tool]:ws_tool_names[style.ws_tool]);
-        style.paste_label=paste_text;style.sheet_rows[n++]=SR_RESET_TOOL;
+        style.sheet_rows[n++]=SR_RESET_TOOL;
         if(mono_visit?mono.dirty:wsd.dirty)style.sheet_rows[n++]=SR_DISCARD;
         style.sheet_title=mono_visit?"Monochrome recipe":style.ws_title;
     }else if(kind==SH_LEAVE){
@@ -2273,47 +2263,80 @@ static int sheet_key(omk_ev_pm_key *d)
  * Save; until then Live View shows it as the gains of R and B from the temperature in force to the draft's, where both
  * are known (Daylight, Shade, Cloudy, Kelvin; not Auto or the other presets: "Shows after Save") */
 static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
-static int wb_cells(int mode, int *ab, int *gm)    /* the shift the camera keeps for WB mode `mode` */
+/* The camera's WB as last read in an OK or INFO press (the only time the camera lets its settings be read, FW-4; round 14:
+ * read at every key, each refused and logged): its mode (1578), Kelvin (1632) and each mode's shift (1580 + i, 1593 + i).
+ * Kept up to date by what Studio writes (write_look) */
+static struct { int ok, mode, kelvin; s16 ab[13], gm[13]; } cam_wb;
+static void wb_snapshot(void)               /* in an OK or INFO press */
 {
-    u16 cells[2];
-    s16 v[2] = {0, 0};
+    u16 cell = 1578, cells[2];
+    s16 v[2] = {0, 0}, m = 0, k = 0;
+    if (!api->prof_read || api->prof_read(self, &cell, &m, 1))
+        return;
+    cell = 1632;
+    if (api->prof_read(self, &cell, &k, 1))
+        k = 0;
+    for (u32 i = 0; i < 13; i++) {
+        cells[0] = (u16)(1580 + i);
+        cells[1] = (u16)(1593 + i);
+        v[0] = v[1] = 0;
+        if (api->prof_read(self, cells, v, 2))
+            return;
+        cam_wb.ab[i] = v[0];
+        cam_wb.gm[i] = v[1];
+    }
+    cam_wb.mode = m;
+    cam_wb.kelvin = k;
+    cam_wb.ok = 1;
+}
+static int wb_index(int mode)
+{
     u32 i;
-
     for (i = 0; i < 13 && wb_order[i] != (u16)mode; i++)
         ;
-    if (i == 13)
+    return i == 13 ? -1 : (int)i;
+}
+static void wb_written(int wb, int kelvin, const look_t *l)   /* what write_look gave the camera */
+{
+    int i;
+    if (!cam_wb.ok)
+        return;
+    if (wb >= 0)
+        cam_wb.mode = wb;
+    if (kelvin > 0)
+        cam_wb.kelvin = kelvin;
+    i = wb_index(cam_wb.mode);
+    if (l->wb_on && i >= 0) {
+        cam_wb.ab[i] = l->wb_ab;
+        cam_wb.gm[i] = l->wb_gm;
+    }
+}
+static int wb_cells(int mode, int *ab, int *gm)    /* the shift the camera keeps for WB mode `mode` */
+{
+    int i = wb_index(mode);
+    if (i < 0 || !cam_wb.ok)
         return -1;
-    cells[0] = (u16)(1580 + i);
-    cells[1] = (u16)(1593 + i);
-    if (api->prof_read(self, cells, v, 2))
-        return -1;
-    *ab = v[0];
-    *gm = v[1];
+    *ab = cam_wb.ab[i];
+    *gm = cam_wb.gm[i];
     return 0;
 }
 static int wb_shift_in_force(int *mode, int *ab, int *gm)
 {
-    u16 cell = 1578;
-    s16 m = 0;
-
-    if (!api->prof_read || api->prof_read(self, &cell, &m, 1))
+    if (!cam_wb.ok)
         return -1;
-    *mode = m;
-    return wb_cells(m, ab, gm);
+    *mode = cam_wb.mode;
+    return wb_cells(cam_wb.mode, ab, gm);
 }
 static int wb_kelvin_in_force(int mode)     /* the temperature of the camera's WB mode, 0 not known */
 {
-    u16 cell = 1632;
-    s16 k = 0;
-
     if (mode == 6)
         return 5300;                        /* the presets as rx_wb_kelvin gives them (the manual's) */
     if (mode == 8)
         return 7500;
     if (mode == 7)
         return 6000;
-    if (mode == 9 && !api->prof_read(self, &cell, &k, 1))
-        return k;
+    if (mode == 9 && cam_wb.ok)
+        return cam_wb.kelvin;
     return 0;
 }
 static void preview_wb(const struct recipe *r)
@@ -2431,13 +2454,9 @@ static int workspace_key(omk_ev_pm_key *d)
         tap=key==OMK_KEY_OK_UP;hold=!tap;ok_wait=0;
         if(hold)tail=OMK_KEY_OK;            /* its release is taken, and nothing more */
         key=OMK_KEY_OK;
-    }else if(key==OMK_KEY_MENU_UP && menu_t){   /* MENU acts on its release; held, the Reset sheet (R4-4) */
-        int held=(int)(api->ms()-menu_t)>=MENU_HOLD_MS;
-        menu_t=0;
-        if(held){sheet_open(SH_RESET);shelf_draw();return 1;}
-        key=OMK_KEY_MENU;
     }else if(key==OMK_KEY_OK_UP || key==OMK_KEY_OK_HOLD || key==OMK_KEY_MENU_UP)return 1;
-    else if(key==OMK_KEY_MENU && !style.ui_hidden && style.ws_point<0 && !mono_visit){ok_wait=0;menu_t=api->ms()|1;return 1;}
+    /* MENU acts on its press (round 14: on its release it did nothing on the camera - the release is not known to reach
+       Studio); Reset is on INFO's sheet from the tools */
     else ok_wait=0;
     if(key==OMK_KEY_OTHER)return 0;
     if(*sel<0||*sel>=n)*sel=0;
@@ -2457,23 +2476,27 @@ static int workspace_key(omk_ev_pm_key *d)
             if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
             /* no Keep these changes? sheet: in force already, and saved as they are (R4-4, round 13); the save's end
                shows the library on the recipe (a look's changes: the new one) */
-            if(wsd.dirty && (archive_job || studio_apply_job)){style.message="Saving to card";shelf_draw();return 1;}
+            /* round 14: MENU from the tools while the tool's own save runs did nothing ("Saving to card"). That save
+               holds every change: it ends in the library as a leave's would. Only changes after it wait */
+            if(archive_job==1 && ws_op && ws_gen==commit_gen)ws_autosave=0;
+            else if(wsd.dirty && (archive_job || studio_apply_job)){style.message="Saving to card";shelf_draw();return 1;}
             if(ws_commit(0)<0 && archive_writable && style.message){shelf_draw();return 1;}   /* not saved: say why, stay */
             ws_keep=0;
             style.page=ST_LIBRARY;style.editing=-1;
             if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
         }
     }else{
-        /* A tool's keys (owner round 13, 2026-12-10): over Live View only, every change in force at once and saved
-           when the tool is left; nothing leaves on Left
-           Up/Down    the row (Colour: the colour; Points mode: the point)
-           Left/Right the row's value, a step at a time (Points mode: the point left and right)
-           dials      the value: front, rear (WB fine tune: green - magenta; Colour: rear H, S, L; Points: in, out)
-           OK         tap: back to the tools; on the curve's Points row: Points mode; in Points mode: add or remove a
-                      point. Held: the control back to where the recipe opened. Its press also gives the camera the
-                      draft's WB (FW-4: the camera takes its settings in an OK press only)
-           INFO       Colour: the wheel or the bars
-           MENU       back: out of Points mode, else to the tools (saved); held: the Reset sheet */
+        /* A tool's keys (owner round 14, 2026-12-10: "D pad is for moving around, dials are for changing controls"),
+           over Live View only, every change in force at once and saved when the tool is left:
+           Left/Right the control where the controls lie in a row (along the bottom; Colour: H, S, L)
+           Up/Down    the control where they lie in a column (Detail); Colour: the colour (a row each in the bars)
+           dials      the value: front, rear (pairs: rear the second - WB green-magenta, the tints' strength)
+           OK         on the Points row: Points mode; in Points mode: add or remove a point; else back to the tools.
+                      Held: the control as the recipe opened. The press also gives the camera the draft's WB (FW-4)
+           INFO       Colour: the wheel or the bars; the press also gives the camera the draft's WB
+           MENU       (on its press) back: out of Points mode, else to the tools, saved
+           Points mode: Left/Right the point, the front dial moves it in, the rear out */
+        int column=t==WT_DETAIL;
         if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR){
             style.ui_hidden=0;
             if(key==OMK_KEY_OK)tail=key;    /* its release shows, and does nothing more */
@@ -2484,14 +2507,11 @@ static int workspace_key(omk_ev_pm_key *d)
             ws_wb_flush();
             if(t==WT_COLOUR && style.ws_point<0)style.ws_bars=!style.ws_bars;
         }
-        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){   /* Points: Up / Down a point, Left / Right and the dials
-                                                                    move it, OK adds or removes, MENU done */
+        else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){
             struct rx_curve pc;
             ws_points(&wsd,&pc);
-            if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
-                style.ws_point=(style.ws_point+pc.n+(key==OMK_KEY_DOWN?-1:1))%pc.n;
-            else if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
-                style.ws_point=ws_point_move(&wsd,style.ws_point,key==OMK_KEY_RIGHT?4:-4,0);
+            if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
+                style.ws_point=(style.ws_point+pc.n+(key==OMK_KEY_LEFT?-1:1))%pc.n;
             else if(key==OMK_KEY_DIAL_FRONT)style.ws_point=ws_point_move(&wsd,style.ws_point,4*d->steps,0);
             else if(key==OMK_KEY_DIAL_REAR)style.ws_point=ws_point_move(&wsd,style.ws_point,0,4*d->steps);
             else if(key==OMK_KEY_OK)style.ws_point=ws_point_info(&wsd,style.ws_point);
@@ -2504,10 +2524,11 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour */
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
-        else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)*sel=((*sel+d->steps)%n+n)%n;   /* H, S, L */
-        else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)*sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
-        else if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
-            if(c[*sel].kind!=CK_POINTS)ws_dial(&c[*sel],OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);
+        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && column)
+            *sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
+        else if((key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT) && !column){       /* along the row, stopping at its ends */
+            if(key==OMK_KEY_LEFT){if(*sel>0)(*sel)--;}
+            else if(*sel<n-1)(*sel)++;
         }
         else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
     }
@@ -2733,6 +2754,8 @@ static int shelf_keys(omk_ev_pm_key *d)
     int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit && !ws_autosave;
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
     if(studio_on){collect_job();mono_collect();}
+    if(studio_on && (d->key==OMK_KEY_OK || d->key==OMK_KEY_OK_HOLD || d->key==OMK_KEY_INFO))
+        wb_snapshot();                      /* the camera's WB, readable in this press only (FW-4) */
     if(mono_done && mono_visit && api->visit_now(self)==visit){
         mono_draw();
         if(d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}   /* acknowledging Save never applies */

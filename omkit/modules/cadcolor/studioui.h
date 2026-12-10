@@ -64,7 +64,8 @@ struct studio_style {
     const char *sheet_title, *sheet_body;
     int name_back;          /* ST_NAME: the page MENU returns to */
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
-    const char *paste_label, *paste_from;  /* paste_label: also Reset <tool> (one sheet at a time) */
+    const char *paste_label, *paste_from;  /* the Paste row's label and source */
+    const char *reset_label;               /* round 14: the Reset <tool> row (INFO's sheet, SH_RESET) */
     int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
     int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
     int wb_pending;         /* round 13: the draft's WB goes to the camera in the next OK press */

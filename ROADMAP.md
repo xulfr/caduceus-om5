@@ -140,6 +140,7 @@ decisions unless marked host work. Proposals in the [design note](research/OM5II
 | R5-7 | Touch controls in Live View: the big HSL chips look touchable | not started: needs the touch panel's events (a core hook, unknown on this firmware) |
 | R5-8 | Round 13: edit = in force, saved as you go; Up/Down rows, Left/Right value, MENU back; no full-screen panel | host done (CADCOLOR 0.15): camera check round 14. WB in the OK/INFO press (FW-4) |
 | R5-9 | Monochrome recipes in Color Creator (no switch to Monochrome n): Studio's mono tables as CC's | experiment on the host (`[CADCOLOR] cc_mono`): camera test whether CC's stills stay clean; then the mono library's OK goes to Color Creator |
+| R5-10 | Round 14: one control model - the D-pad moves (Left/Right a row, Up/Down a column), the dials change, MENU back on its press; Reset on INFO's sheet; Blacks crept a step a second (core gamma feedback) | host done: CADCOLOR 0.16, core 0045; camera check next card |
 
 
 ## 3. Recipes as ingredients
