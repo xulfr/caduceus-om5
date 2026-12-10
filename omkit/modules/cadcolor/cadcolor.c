@@ -799,7 +799,7 @@ static int lib_tab_turn(int item,int dir,int half)
     tab_item[lib.tab]=item;
     half_tab[from>=LT_RECIPES]=from;
     for(int i=0;i<LIB_TABS;i++){            /* an empty page (Art, with no ART filter offered) is passed */
-        t=half&&!i?half_tab[from<LT_RECIPES]:lib_page_next(t,half?1:dir);
+        t=half&&!i?half_tab[from<LT_RECIPES]:lib_page_next(t,half?1:-dir);   /* owner, round 13: the other way */
         if(!half&&t==from)break;
         if(t>=LT_CAMERA)stock_scan();
         lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);

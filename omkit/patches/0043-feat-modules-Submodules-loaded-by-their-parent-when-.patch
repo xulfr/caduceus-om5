@@ -1,0 +1,504 @@
+From 8feea7a4b95ed4ec641a31060af5c331c569ba5d Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 17:14:32 +0000
+Subject: [PATCH] feat(modules): Submodules, loaded by their parent when it
+ asks (API 43)
+
+A prototype of the submodule idea discussed with the OMKit owner: a module
+loads MODULES\PARENT\NAME.OMM for itself at any time (module_init, after
+ready, first use). The two exchange tables; the submodule registers no
+events and opens no store or module_init-only service, so a late load
+installs nothing in the running firmware. [PARENT] NAME = off leaves it
+out, NAME_memory limits it; it stops with a parent whose init fails.
+
+Host tests: loader sub, subfail.
+---
+ docs/sdk.md                |   3 +-
+ src/core/api.c             |   1 +
+ src/core/include/omk_mod.h |   8 +-
+ src/core/module.c          | 154 ++++++++++++++++++++++++++++++++-----
+ src/sdk/include/omk_api.h  |  13 +++-
+ tests/host/run.sh          |   2 +-
+ tests/host/test_mod.c      | 148 ++++++++++++++++++++++++++++++++++-
+ 7 files changed, 305 insertions(+), 24 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index a90ae8f..aa2f79b 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -227,7 +227,8 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)` | 38 | halation, glow and grain on the stills of a Color Profile (`OMK_PROF_COLOR(n)`) or of Color Creator (`OMK_PROF_CC`), as the film look's stills get them: while `pm_mode` is that profile and the film look is not active, its stills (job key 11, the look's job type) take the look's route - the monochrome profile's list with the mask development, the grain of a tile weighted by the tone mask (the ISP driver's table given for key 11), the optics layer's steps after the development. `fx`: `optics[OMK_OPTICS_BLOOM]` (glow), `optics[OMK_OPTICS_HALATION]` 0..5 (radius and threshold: `[optics]`, as the look's), `grain` 0..3, `tile` (a number from `grain_list`; -1 or gone: the first), `chroma` 0..`OMK_GRAIN_CHROMA_MAX` (colour noise in the grain, never on a black-and-white block); 0 or all zero clears. The first module that gives effects owns them; kept per profile, not over a power-off. Needs the grain service (`grain_list` from some module's `module_init`) and for glow / halation the optics layer. A still gets the profile's own picture whenever the route cannot run (no tile loaded, the allocator not yet in mode 1, the mask table not given for key 11, `[grain] mask = off`). Any task. 0; -1 bad arguments or not the owner; -2 no grain service (kept). Key 11 on this route has not run in OM-Emu or on the camera: the list built for a key-11 job, and the profile's colours through the `0x901` development, are inferred from key 2 |
+ | `u32 pm_custom(void)` | 39 | the custom mode in force: 1..4 while the mode dial's C1..C4 recall is (OM-5 Mark II 1.1: setting 41, written by the dial's recall), 0 none. The menu's recall puts the old value back and is not seen. No event: poll it. Any task |
+ | `int pm_name(omk_mod *m, u32 prof, const char *text)` | 40 | the name the camera's UI gives Color Creator (`OMK_PROF_CC`) or Colour Profile 1..3: the mode's own string (the super control panel's Picture Mode cell, the caption over the strip, every other use), in every language; up to 23 printable ASCII characters, 0 or "" the camera's own again. The first module that names one owns them. 0; -1 bad or not the owner; -2 no memory; -3 the string table or the mode list not as expected. Any task on CPU 0 |
+-| `int cc_values(omk_mod *m, const s16 *v)` | 41 | the stock Color Creator's camera settings as a colour profile's cells: `v[OMK_CC_VALUES]` = 12 saturations, Contrast, Sharpness (down to `OMK_SHARP_MIN` for stills), Highlights, Midtones, Shadows. Color Creator's renderer (raw 11, the profiles') takes them in live view and stills while it is the stored mode and no profile is active; its hue and vividness stay its own. 0: the camera's own. Not kept over a power-off. One owner. 0; -1 bad or not the owner; -3 no profile service |
++| `int cc_values(omk_mod *m, const s16 *v)` | 41 | the stock Color Creator's camera settings as a colour profile's cells: `v[OMK_CC_VALUES]` = 12 saturations, Contrast, Sharpness (down to `OMK_SHARP_MIN` for stills), Highlights, Midtones, Shadows. Color Creator (stored raw 9) takes them in live view and stills while it is the stored mode and no profile is active; its hue and vividness stay its own. 0: the camera's own. Not kept over a power-off. One owner. 0; -1 bad or not the owner; -3 no profile service |
++| `int sub_load(omk_mod *m, const char *name, const void *mine, const void **theirs)` | 43 | a submodule: `MODULES\<this module>\<name>.OMM`, loaded for this module only, when it asks (module_init, after ready, first use). Its entry, `module_init` with two more arguments `(api, self, mine, theirs)`, gets the parent's table and gives its own in `*theirs` (layout agreed by the two, a version word first). It registers no events and opens no store, power handler or module_init-only service: its parent does. `[<this module>] <name> = off` leaves it out; `<name>_memory =` limits its own memory. It stops if the parent's init fails. Asked again: the first answer. Core task. 0; -1 off; -2 no file or damaged; -3 no slot; -4 its init failed (not retried); -5 not a name, or called by a submodule |
+ 
+ Picture ids (`pic`):
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 46814cc..fb1b131 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -383,6 +383,7 @@ static const omk_api api = {
+     prof_pm_custom,
+     prof_pm_name,
+     prof_cc_values,
++    module_sub_load,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index c805434..9dc63bf 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -35,7 +35,7 @@ typedef struct {
+ 
+ #define MOD_MAX 16
+ 
+-enum { MOD_LOADING = 1, MOD_RUNNING, MOD_FAILED };
++enum { MOD_LOADING = 1, MOD_RUNNING, MOD_FAILED, MOD_SUB_INIT };   /* MOD_SUB_INIT: a submodule's init runs */
+ 
+ struct omk_mod {
+     char name[OMM_NAME + 1];
+@@ -58,6 +58,8 @@ struct omk_mod {
+     u32 tick_ms, tick_at;
+     int dir_made;                           /* its folder OMKIT/NAME is there (api.c, the first file call) */
+     u32 load_ms, init_ms;                   /* boot timing: open, read and check of the file; module_init */
++    struct omk_mod *parent;                 /* a submodule (API 43): the module that loaded it; 0 - a top-level module */
++    const void *table;                      /* a submodule's table for its parent (its init's answer) */
+ };
+ 
+ int modules_load(void);                     /* from [modules] in OMKIT.INI, in the core task; 0 - stopped by a power-off or
+@@ -69,6 +71,10 @@ omk_mod *module_at(u32 i);
+ 
+ /* Calls module_init; host tests replace it, module code cannot run there */
+ extern int (*module_call)(void *entry, const omk_api *api, omk_mod *m);
++/* Calls a submodule's init (API 43): int sub_init(api, self, parent's table, &its table); host tests replace it */
++extern int (*sub_call)(void *entry, const omk_api *api, omk_mod *m, const void *mine, const void **theirs);
++/* API 43: MODULES\PARENT\NAME.OMM for its parent, any time after the parent's module_init began (core task) */
++int module_sub_load(omk_mod *parent, const char *name, const void *mine, const void **theirs);
+ 
+ const omk_api *omk_api_get(void);
+ 
+diff --git a/src/core/module.c b/src/core/module.c
+index d32b655..d7a468a 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -35,6 +35,13 @@ static int call_entry(void *entry, const omk_api *api, omk_mod *m)
+ 
+ int (*module_call)(void *entry, const omk_api *api, omk_mod *m) = call_entry;
+ 
++static int call_sub(void *entry, const omk_api *api, omk_mod *m, const void *mine, const void **theirs)
++{
++    return ((int (*)(const omk_api *, omk_mod *, const void *, const void **))entry)(api, m, mine, theirs);
++}
++
++int (*sub_call)(void *entry, const omk_api *api, omk_mod *m, const void *mine, const void **theirs) = call_sub;
++
+ u32 modules_count(void)
+ {
+     return nmods;
+@@ -200,6 +207,37 @@ static const char *load_file(omk_mod *m, void *fp)
+     return 0;
+ }
+ 
++/* A module whose init failed: everything it registered dropped, its memory freed but the image */
++static void drop_failed(omk_mod *m)
++{
++    u32 i;
++
++    for (i = 0; i < nmods; i++)             /* its submodules go with it: their parent's table is no more */
++        if (mods[i].parent == m && mods[i].state == MOD_RUNNING) {
++            log_printf(OMK_LOG_ERROR, "module %s: its submodule %s stopped with it", m->name, mods[i].name);
++            drop_failed(&mods[i]);
++        }
++    m->state = MOD_FAILED;
++    ev_drop_module(m);
++    m->power_fn = 0;
++    m->tick_fn = 0;
++    prof_drop_module(m);
++    look_drop_module(m);
++    grain_drop_module(m);               /* after the look: its entries are gone, then the grain chosen for them */
++    isp_drop_module(m);
++    ui_drop_module(m);
++    if (m->store)
++        store_close(m->store);
++    m->store = 0;
++    mem_free_owner(m->owner, m->image);    /* the image stays allocated: the cache may hold its lines */
++    m->image = m->exec = 0;
++    m->dir = 0;
++    m->res = 0;
++    m->res_count = 0;
++    m->strings = 0;
++    m->nstrings = 0;
++}
++
+ static void load_one(const char *key)
+ {
+     char name[OMM_NAME + 1], file[OMM_NAME + 5], path[OMK_PATH_MAX];
+@@ -268,26 +306,8 @@ static void load_one(const char *key)
+     log_checkpoint("module %s: module_init returned %d in %u ms", name, rc, omk_ms() - t0);
+     (void)t0;                               /* a release build has no checkpoints */
+     if (rc) {
+-        m->state = MOD_FAILED;
+         log_printf(OMK_LOG_ERROR, "module %s: module_init returned %d, unloaded", name, rc);
+-        ev_drop_module(m);
+-        m->power_fn = 0;
+-        m->tick_fn = 0;
+-        prof_drop_module(m);
+-        look_drop_module(m);
+-        grain_drop_module(m);               /* after the look: its entries are gone, then the grain chosen for them */
+-        isp_drop_module(m);
+-        ui_drop_module(m);
+-        if (m->store)
+-            store_close(m->store);
+-        m->store = 0;
+-        mem_free_owner(m->owner, m->image);    /* the image stays allocated: the cache may hold its lines */
+-        m->image = m->exec = 0;
+-        m->dir = 0;
+-        m->res = 0;
+-        m->res_count = 0;
+-        m->strings = 0;
+-        m->nstrings = 0;
++        drop_failed(m);
+         return;
+     }
+     m->state = MOD_RUNNING;
+@@ -342,6 +362,102 @@ static void log_versions(void)
+  * card reads and of its module_init, and the card-off gate waits for the core task one second at most); the caller
+  * calls again when the camera runs, and the loading goes on from the next line. The modules already started are
+  * running and get the power events; the event hooks go in only when all are loaded */
++/* API 43. One level only: a submodule loads none. Its name 1-8 of A-Z 0-9 _; [PARENT] NAME = off leaves it out; its
++ * memory is its own owner (so a failed one is freed alone), limit [PARENT] NAME_memory. A second call answers as the
++ * first did, without loading again */
++int module_sub_load(omk_mod *parent, const char *name83, const void *mine, const void **theirs)
++{
++    char name[OMM_NAME + 1], file[OMM_NAME + 5], dir[OMK_PATH_MAX], path[OMK_PATH_MAX], key[OMM_NAME + 8];
++    omk_mod *m;
++    const char *why;
++    void *fp;
++    u32 limit = 0, i, tl = omk_ms(), t0;
++    int rc;
++
++    if (theirs)
++        *theirs = 0;
++    if (!parent || parent->parent || (parent->state != MOD_LOADING && parent->state != MOD_RUNNING) || !name83 ||
++        omk_name83(name, name83, 0) || omk_name_ext(file, name, "OMM")) {
++        log_printf(OMK_LOG_WARN, "%s: submodule %s: not a module that can load one, or not a name",
++                   parent ? parent->name : "?", name83 ? name83 : "?");
++        return -5;
++    }
++    for (i = 0; i < nmods; i++)
++        if (mods[i].parent == parent && str_ieq(mods[i].name, name)) {
++            if (mods[i].state != MOD_RUNNING)
++                return -4;
++            if (theirs)
++                *theirs = mods[i].table;
++            return 0;
++        }
++    if (!cfg_bool(parent->name, name, 1)) {
++        log_printf(OMK_LOG_INFO, "%s: submodule %s off in OMKIT.INI", parent->name, name);
++        return -1;
++    }
++    if (nmods == MOD_MAX) {
++        log_printf(OMK_LOG_WARN, "%s: submodule %s: more than %u modules", parent->name, name, MOD_MAX);
++        return -3;
++    }
++    for (i = 0; MOD_DIR[i]; i++)            /* MODULES\PARENT */
++        dir[i] = MOD_DIR[i];
++    dir[i++] = drv_sep();
++    mem_copy(dir + i, parent->name, str_len(parent->name) + 1);
++    fp = omk_path(path, dir, file) ? 0 : drv_fopen(path, "r");
++    if (!fp) {
++        log_printf(OMK_LOG_WARN, "%s: submodule %s: no file %s", parent->name, name, path);
++        return -2;
++    }
++    m = &mods[nmods];
++    mem_set(m, 0, sizeof(*m));
++    mem_copy(m->name, name, str_len(name) + 1);
++    mem_copy(m->path, path, str_len(path) + 1);
++    m->parent = parent;
++    for (i = 0; name[i]; i++)
++        key[i] = name[i];
++    mem_copy(key + i, "_memory", 8);
++    if (cfg_size(parent->name, key, &limit) < 0)
++        log_printf(OMK_LOG_WARN, "config: [%s] %s is not a size, no limit", parent->name, key);
++    m->owner = mem_owner(name, limit);
++    if (m->owner < 0) {
++        drv_fclose(fp);
++        log_printf(OMK_LOG_ERROR, "%s: submodule %s: no memory owner slot", parent->name, name);
++        return -3;
++    }
++    why = load_file(m, fp);
++    drv_fclose(fp);
++    if (why) {
++        log_printf(OMK_LOG_ERROR, "%s: submodule %s: %s, not loaded", parent->name, name, why);
++        mem_free(m->disk);
++        m->disk = 0;
++        mem_free_owner(m->owner, 0);
++        return -2;
++    }
++    nmods++;
++    m->state = MOD_SUB_INIT;                /* no events, store, power handler or services of module_init: its parent's */
++    m->load_ms = omk_ms() - tl;
++    log_printf(OMK_LOG_INFO, "%s: submodule %s %u.%u: image %u, bss %u, resources %u, at %x, read in %u ms", parent->name,
++               name, m->version >> 16, m->version & 0xffff, m->image_size, m->bss, m->res_count, (u32)(uptr)m->exec,
++               m->load_ms);
++    t0 = omk_ms();
++    api_res_batch(1);
++    rc = sub_call(m->exec + m->entry, omk_api_get(), m, mine, &m->table);
++    api_res_batch(0);
++    m->init_ms = omk_ms() - t0;
++    mem_free(m->disk);
++    m->disk = 0;
++    if (rc) {
++        log_printf(OMK_LOG_ERROR, "%s: submodule %s: its init returned %d, unloaded", parent->name, name, rc);
++        drop_failed(m);
++        m->table = 0;
++        return -4;
++    }
++    m->state = MOD_RUNNING;
++    log_printf(OMK_LOG_INFO, "%s: submodule %s running, init %u ms", parent->name, name, m->init_ms);
++    if (theirs)
++        *theirs = m->table;
++    return 0;
++}
++
+ int modules_load(void)
+ {
+     static u32 next;                        /* the first line of OMKIT.INI not looked at yet */
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index d3492eb..c1e83fd 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 42
++#define OMK_API_VERSION 43
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -497,6 +497,17 @@ typedef struct {
+      * Color Creator's hue and vividness stay its own. 0 - the camera's own again. Not kept over a power-off: give them at
+      * the start. The first module that gives them owns them. 0; -1 bad or not the owner; -3 no profile service */
+     int (*cc_values)(omk_mod *m, const s16 *v);
++    /* API 43. A submodule (proposal to OMKit, 2026-12-10): MODULES\<this module>\<name>.OMM, loaded for this module only,
++     * when it asks (at its module_init, after ready, on first use). Its entry is its module_init with two more arguments
++     *     int module_init(const omk_api *api, omk_mod *self, const void *mine, const void **theirs)
++     * with mine the parent's table for it, and it puts its own in *theirs; both are whatever the two agree on (start
++     * them with a version word). A submodule registers no events and opens no store, power handler or service owned at
++     * module_init: its parent does, and passes on what it wants. [<this module>] <name> = off leaves it out;
++     * <name>_memory = limits its memory, kept apart from the parent's. If the parent's init fails the submodule stops
++     * with it. Asked again, the first answer. Core task. 0, *theirs set; -1 off in OMKIT.INI; -2 no file, or damaged;
++     * -3 no module or memory slot; -4 its init failed (it is not loaded again); -5 not a name, or the caller is a
++     * submodule */
++    int (*sub_load)(omk_mod *m, const char *name, const void *mine, const void **theirs);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 9c9af91..7ddec5f 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -202,7 +202,7 @@ if [ -z "$MODS" ] || [ -z "$TC" ]; then
+ fi
+ 
+ # The module loader with a real HELLO.OMM (tests/host/test_mod.c): relocation, API, refusals, unloading
+-for what in load fail power; do
++for what in load fail power sub subfail; do
+     mkdir "$tmp/mod_$what"
+     out=$("$BIN/test_mod" "$tmp/mod_$what" "$MODS/HELLO.OMM" "$what" 2>&1)
+     if [ "$out" = ok ]; then pass "loader: $what"; else fail "loader: $what"; echo "$out" | sed 's/^/        /'; fi
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 3a06258..3a4f718 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -218,6 +218,7 @@ static u32 get32(const unsigned char *p)
+ 
+ static void edit_crc(unsigned char *b, long *n);
+ 
++static const char *variant_dir = "";        /* "HELLO/": a submodule's variant */
+ /* Variant of the file MODULES/<name>.OMM: name in the header = name, a patch, CRC recomputed (except edit_crc, which corrupts after it) */
+ static void variant(const char *name, void (*edit)(unsigned char *b, long *n))
+ {
+@@ -236,7 +237,7 @@ static void variant(const char *name, void (*edit)(unsigned char *b, long *n))
+     memcpy(b + 48, &crc, 4);
+     if (edit == edit_crc)
+         edit(b, &n);
+-    snprintf(rel, sizeof(rel), "MODULES/%s.OMM", name);
++    snprintf(rel, sizeof(rel), "MODULES/%s%s.OMM", variant_dir, name);
+     write_bin(rel, b, n);
+     free(b);
+ }
+@@ -802,6 +803,123 @@ static void test_power(void)
+     CHECK(power_writes_wait(now += 600) == 0 && omk_api_get()->card_busy() == 0);
+ }
+ 
++/* Submodules (API 43): HELLO loads KID from MODULES/HELLO at its init and again later; what a submodule may not do */
++static int sub_calls, sub_rc, parent_rc;
++static const int parent_table[2] = {1, 7}, kid_table[2] = {1, 9};
++static omk_mod *kid_seen;
++static void kid_tick(void *ctx)
++{
++    (void)ctx;
++}
++static int fake_sub(void *entry, const omk_api *api, omk_mod *m, const void *mine, const void **theirs)
++{
++    const void *t = 0;
++
++    (void)entry;
++    sub_calls++;
++    kid_seen = m;
++    CHECK(m->state == MOD_SUB_INIT && m->parent && !strcmp(m->parent->name, "HELLO") && mine == parent_table);
++    CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == -3);   /* its parent's job */
++    CHECK(api->store_open(m, 64) == 0 && api->on_power(m, h_power, 0) == -3);
++    CHECK(api->sub_load(m, "GRAND", 0, &t) == -5 && !t);                                     /* one level */
++    CHECK(api->alloc(m, 1000) != 0);
++    CHECK(api->every(m, 1000, kid_tick, 0) == 0);
++    *theirs = kid_table;
++    return sub_rc;
++}
++static int parent_init(void *entry, const omk_api *api, omk_mod *m)
++{
++    const void *t = 0;
++
++    (void)entry;
++    calls++;
++    CHECK(api->sub_load(m, "KID", parent_table, &t) == 0 && t == kid_table && sub_calls == 1);
++    CHECK(api->sub_load(m, "kid", parent_table, &t) == 0 && t == kid_table && sub_calls == 1);   /* asked again */
++    CHECK(api->sub_load(m, "OFFKID", parent_table, &t) == -1 && !t);
++    CHECK(api->sub_load(m, "NOKID", parent_table, &t) == -2);
++    CHECK(api->sub_load(m, "BADKID", parent_table, &t) == -2);
++    CHECK(api->sub_load(m, "bad.name", parent_table, &t) == -5);
++    CHECK(api->sub_load(0, "KID", parent_table, &t) == -5);
++    return parent_rc;
++}
++static void test_sub(int parent_fails)
++{
++    const omk_api *api = omk_api_get();
++    const void *t = 0;
++    omk_mod *hello;
++    char *s;
++    u32 total, used, largest;
++    omk_mem_info mi;
++
++    module_call = parent_init;
++    sub_call = fake_sub;
++    parent_rc = parent_fails ? 5 : 0;
++    write_ini("[modules]\nHELLO = on\n[HELLO]\nOFFKID = off\nKID_memory = 8K\n");
++    CHECK(cfg_load() == 1);
++    CHECK(modules_load() == 1);
++    CHECK(calls == 1 && modules_count() == 2);
++    hello = module_at(0);
++    log_flush();
++    s = read_text("LOG/CORE.LOG");
++    CHECK(s && strstr(s, "HELLO: submodule KID 1.0: image "));
++    CHECK(s && strstr(s, "HELLO: submodule OFFKID off in OMKIT.INI"));
++    CHECK(s && strstr(s, "HELLO: submodule NOKID: no file "));
++    CHECK(s && strstr(s, "HELLO: submodule BADKID: checksum mismatch, not loaded"));
++    if (parent_fails) {                     /* the parent's init failed: its submodule stopped with it */
++        CHECK(hello->state == MOD_FAILED && kid_seen->state == MOD_FAILED);
++        CHECK(s && strstr(s, "module HELLO: its submodule KID stopped with it"));
++        CHECK(s && strstr(s, "modules: 0 running, 2 failed"));
++        free(s);
++        return;
++    }
++    CHECK(s && strstr(s, "HELLO: submodule KID running"));
++    CHECK(s && strstr(s, "modules: 2 running, 0 failed"));
++    free(s);
++    CHECK(hello->state == MOD_RUNNING && kid_seen->state == MOD_RUNNING && kid_seen->parent == hello);
++    api->mem_info(kid_seen, &mi);           /* its own memory owner and limit */
++    CHECK(mi.limit == 8 * 1024 && mi.used >= 1000);
++    /* later, the parent running: a second submodule, and one whose init fails (freed but its image, never retried) */
++    variant_dir = "HELLO/";
++    variant("LATE", edit_long);             /* replaced below by a good copy */
++    variant("FAILKID", edit_short);
++    variant_dir = "";
++    write_bin("MODULES/HELLO/LATE.OMM", orig, orig_len);    /* the name in the file is HELLO: refused */
++    CHECK(api->sub_load(hello, "LATE", parent_table, &t) == -2);
++    variant_dir = "HELLO/";
++    {   /* a good LATE: the HELLO file with LATE as its name */
++        unsigned char *b = malloc(orig_len);
++        u32 crc;
++
++        memcpy(b, orig, orig_len);
++        memset(b + 8, 0, 8);
++        memcpy(b + 8, "LATE", 4);
++        memset(b + 48, 0, 4);
++        crc = crc32_update(0, b, orig_len);
++        memcpy(b + 48, &crc, 4);
++        write_bin("MODULES/HELLO/LATE.OMM", b, orig_len);
++        memcpy(b + 8, "FAILKID\0", 8);
++        memset(b + 48, 0, 4);
++        crc = crc32_update(0, b, orig_len);
++        memcpy(b + 48, &crc, 4);
++        write_bin("MODULES/HELLO/FAILKID.OMM", b, orig_len);
++        free(b);
++    }
++    variant_dir = "";
++    mem_arena(&total, &used, &largest);
++    CHECK(api->sub_load(hello, "LATE", parent_table, &t) == 0 && t == kid_table && sub_calls == 2);
++    sub_rc = 3;
++    CHECK(api->sub_load(hello, "FAILKID", parent_table, &t) == -4 && !t && sub_calls == 3);
++    CHECK(api->sub_load(hello, "FAILKID", parent_table, &t) == -4 && sub_calls == 3);        /* not again */
++    sub_rc = 0;
++    CHECK(kid_seen->state == MOD_FAILED && kid_seen->tick_fn == 0);
++    CHECK(modules_count() == 4);
++    log_flush();
++    s = read_text("LOG/CORE.LOG");
++    CHECK(s && strstr(s, "HELLO: submodule LATE: name in the file differs from the file name, not loaded"));
++    CHECK(s && strstr(s, "HELLO: submodule FAILKID: its init returned 3, unloaded"));
++    free(s);
++}
++
+ int main(int argc, char **argv)
+ {
+     FILE *f;
+@@ -819,6 +937,30 @@ int main(int argc, char **argv)
+     fread(orig, 1, orig_len, f);
+     fclose(f);
+     prepare();
++    {   /* submodules of HELLO */
++        char p[512];
++
++        snprintf(p, sizeof(p), "%s/MODULES/HELLO", host_dir);
++        mkdir(p, 0777);
++        variant_dir = "HELLO/";
++        variant("KID", edit_long);          /* replaced by a good copy just below */
++        variant("BADKID", edit_crc);
++        variant_dir = "";
++        {
++            unsigned char *b = malloc(orig_len);
++            u32 crc;
++
++            memcpy(b, orig, orig_len);
++            memset(b + 8, 0, 8);
++            memcpy(b + 8, "KID", 3);
++            memset(b + 48, 0, 4);
++            crc = crc32_update(0, b, orig_len);
++            memcpy(b + 48, &crc, 4);
++            write_bin("MODULES/HELLO/KID.OMM", b, orig_len);
++            write_bin("MODULES/HELLO/OFFKID.OMM", b, orig_len);
++            free(b);
++        }
++    }
+     mem_init();
+     log_setup(1, OMK_LOG_DEBUG);
+     module_call = fake_init;
+@@ -826,6 +968,10 @@ int main(int argc, char **argv)
+         test_load();
+     else if (!strcmp(argv[3], "power"))
+         test_power();
++    else if (!strcmp(argv[3], "sub"))
++        test_sub(0);
++    else if (!strcmp(argv[3], "subfail"))
++        test_sub(1);
+     else
+         test_fail();
+     if (failed)
+-- 
+2.43.0
+

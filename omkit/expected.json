@@ -42,44 +42,45 @@
     "0039-fix-profiles-A-mode-s-new-name-written-into-a-second.patch",
     "0040-feat-creatprf-Packed-pictures-a-third-of-the-bytes-t.patch",
     "0041-feat-debug-A-restarted-run-s-last-20-lines-in-the-ca.patch",
-    "0042-fix-profiles-The-stock-Color-Creator-is-raw-9-not-11.patch"
+    "0042-fix-profiles-The-stock-Color-Creator-is-raw-9-not-11.patch",
+    "0043-feat-modules-Submodules-loaded-by-their-parent-when-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "6d756716e14073057f8dba466ff354a3688367c2f0c2fd1c2445e0f3efe46544",
-      "size": 151360
+      "sha256": "356eaf19e31b0e175ab064d0ae3146a8c3d863c245563755832791ec83ffac89",
+      "size": 152768
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "347c444222f8bd5193c7c0b8f503774681bc0526242ecd8c97d6f1512fa5b47f",
-      "size": 229120
+      "sha256": "3666697125c6f77c0d64bb14a2eba202e68954ff8983a6ef894fbe251b2c975e",
+      "size": 230656
     },
     "CADCOLOR.OMM": {
-      "sha256": "bf5c72950a8bc29e9588ba1f81b09b62a668ac4034a74902e0103e87b60ea54c",
+      "sha256": "1d8cf5b1dbcb12576c02f38b33a1e7d29980e8aaaaa818d9c76296c58408600f",
       "size": 116284
     },
     "CADDRAWT.OMM": {
-      "sha256": "6abaca7d25d365bc227226efeaf4b3ac9d69988ab12568ce89ae74f837776fee",
+      "sha256": "8d9d03c6c02d06c3b0270522d7e363e94091852ad561beaf30c31d71f05e19f9",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "21b623286ca6cfb6e84ad5f1ebf79afe1f927211f76e9d730be03f07c74d8e6d",
+      "sha256": "36afeedf28b07829f76f9d101d0de48e5d2e7e4c6cc0b6009c781336d7c995b3",
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "7bf625343472c079879d4e32d3121d9b2fb1984914e84f34b7dc1b6ed4d62215",
+      "sha256": "1c6040b579d502adeb29ccf49fdd738ade57978d82e2aa835b503e097a2aab0a",
       "size": 880
     },
     "CADPMTO.OMM": {
-      "sha256": "cb297114193ebfd7821264867364f9139f61c8adff826cdace5aa85bb2a259c7",
+      "sha256": "e4d1466a3b0d29b93ed18d1ed88c1dd74849af91c523bd4b9585f720f9adf278",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "1e772a55ae2834ce594b0510be0c9b05e8c8d42d836b622e868c916e712af474",
+      "sha256": "e9689836e7833dcf68f68f805f3c853dc57a47a6584104c138bfa508f6e5249e",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "8abc4a56a7c74ad24a99166e8fb2482e17e816eff672c6151af74cb748129f48",
+      "sha256": "0e4db2cd2559297d6afa9fa075623f6cd5f5696daaf1306955bd48ed389112a8",
       "size": 27544
     }
   }
