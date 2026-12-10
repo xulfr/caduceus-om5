@@ -1355,16 +1355,21 @@ static int mono_queue_save(void)
 static void neutral(struct recipe *r);
 /* R5-9: Monochrome recipe l as Color Creator's (mono_home = cc): its look (Contrast, Sharpness, the tone points), grain
  * and shading as the recipe's, the filter and toning as Studio's tables (cc_mono_over); written during this press. 0 */
+static void mono_look_of(const struct mono_look *l,look_t *o)
+{
+    for(u32 j=0;j<sizeof(*o);j++)((u8 *)o)[j]=0;
+    o->contrast=l->v[MC_CONTRAST];
+    o->sharpness=l->v[MC_SHARP];
+    o->highlights=l->v[MC_HIGH];
+    o->midtones=l->v[MC_MID];
+    o->shadows=l->v[MC_SHADOW];
+}
 static int mono_to_cc(const struct mono_look *l,const char *name)
 {
     struct recipe r;
     int rc;
     neutral(&r);
-    r.look.contrast=l->v[MC_CONTRAST];
-    r.look.sharpness=l->v[MC_SHARP];
-    r.look.highlights=l->v[MC_HIGH];
-    r.look.midtones=l->v[MC_MID];
-    r.look.shadows=l->v[MC_SHADOW];
+    mono_look_of(l,&r.look);
     for(int j=0;j<LOOK_NAME && name[j];j++)r.look.name[j]=name[j];
     r.v[EV_SHARP]=l->v[MC_SHARP];
     r.x[RX_GRAIN]=l->v[MC_GRAIN];
@@ -2499,6 +2504,7 @@ static void preview_follow(void)
         preview.mono_level=mono.draft.v[MC_LEVEL];
         if(t>0&&t<5)for(int i=0;i<3;i++){preview.tints[2*i]=tone_colour[t];preview.tints[2*i+1]=3;}
         style.mono_preview=1;
+        if(mono_cc){look_t l;mono_look_of(&mono.draft,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
         if(preview_k<0)dirty=1;
         preview_k=cc_home?CC_SLOT:(style.home[1]>=0&&style.home[1]<PROFILES?style.home[1]:HOME_DEFAULT);
         dirty=1;

@@ -435,7 +435,7 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <tr>
 <td>R5-5</td>
 <td>Every setting live in Live View, no "Shows after Save"</td>
-<td>host: on Color Creator the draft's saturations, Contrast, Sharpness and tone go to its renderer while a tool shows Live View (cc_values), the applied recipe's back on leaving; mono filter and toning preview on by default. Still after Save: the WB mode where no temperature is known (Auto, presets) and a mono recipe's tone and detail (Monochrome Profile cells). Effects say "Stills only" (processed on the still)</td>
+<td>host: on Color Creator the draft's saturations, Contrast, Sharpness and tone go to its renderer while a tool shows Live View (cc_values), the applied recipe's back on leaving; mono filter and toning preview on by default. Still after Save: the WB mode where no temperature is known (Auto, presets) and a mono recipe's tone and detail on a Monochrome Profile (cells; live on Color Creator with <code>mono_home = cc</code>, R5-9). Effects say "Stills only" (processed on the still)</td>
 </tr>
 <tr>
 <td>R5-6</td>
@@ -455,7 +455,7 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <tr>
 <td>R5-9</td>
 <td>Monochrome recipes in Color Creator (no switch to Monochrome n): Studio's mono tables as CC's</td>
-<td>host done (0.17): <code>[CADCOLOR] mono_home = cc</code> sends the mono library's OK to Color Creator (its look, grain and shading as the recipe's; filter and toning as Studio's tables; kept in CURRENT.DAT v2). Camera: are CC's stills clean grey, <code>cc_mono</code> first; then mono_home = cc as the default</td>
+<td>host done (0.17): <code>[CADCOLOR] mono_home = cc</code> sends the mono library's OK to Color Creator (its look, grain and shading as the recipe's; filter and toning as Studio's tables; kept in CURRENT.DAT v2); the mono draft's Contrast, Sharpness and tone go live to Color Creator while a mono tool shows Live View (the Tone chip says Live). Camera: are CC's stills clean grey, <code>cc_mono</code> first; then mono_home = cc as the default</td>
 </tr>
 <tr>
 <td>R5-10</td>

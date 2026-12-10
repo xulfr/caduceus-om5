@@ -1617,6 +1617,18 @@ int main(void){
          while(studio_apply_job)step(NULL);
          CHECK(!mono_of[CC_SLOT].on && !prof[CC_SLOT].mono_on);
          shelf_over(visit,0,0);}
+        /* a mono draft's tone live on Color Creator (cc_values) while a mono tool shows Live View; back on leaving */
+        {   int g0=cc_gives,mp=mono_preview_on;
+            current_profile=OMK_PROF_NONE;cc_stored=1;
+            CHECK(press(OMK_KEY_INFO,0) && visit);
+            mono_visit=1;mono.page=MP_EDITOR;mono.live=1;mono_preview_on=1;
+            mono.draft=mono_presets[1];mono.draft.v[MC_CONTRAST]=2;mono.draft.v[MC_HIGH]=-3;
+            preview_follow();
+            CHECK(cc_gives==g0+1 && style.cc_live && cc_given[12]==2 && cc_given[14]==-3 && style.mono_preview);
+            mono.live=0;preview_follow();
+            CHECK(cc_gives==g0+2 && !style.cc_live);
+            mono_visit=0;mono.page=MP_LIBRARY;mono_preview_on=mp;
+            shelf_over(visit,0,0);}
         (void)d;mono_cc=0;
     }
     studio_off_flow();

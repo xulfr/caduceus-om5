@@ -1294,7 +1294,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         if(sub)label(d,30+nw+14,44,16,sw,T_MUTED,sub);
     }
     {
-        int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING);   /* as the colour tools' chip */
+        int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING||(tool==MT_TONE&&s->cc_live));   /* R5-9: tone on CC */
         const char *w=live?"Live":"Shows after Save";
         int ww=display_advance(16,w)+(live?20:0);
         st_chip(d,704-ww-28,14,ww+28,44,0);
