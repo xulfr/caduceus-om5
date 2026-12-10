@@ -45,4 +45,4 @@ Rough size: days of work, not hours; the effects choice decides most of it.
   because it "moves away from OM Kit").
 - **Move after the next camera round**, so the camera results being collected now are on one base.
 
-Owner decision.
+Owner decision (2026-12-10): **stay on 0.2.0** for now.
