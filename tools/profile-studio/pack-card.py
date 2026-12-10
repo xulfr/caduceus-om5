@@ -61,7 +61,9 @@ if args.debug_core:
     ini = ini.rstrip("\n") + (
         "\n\n[debug]\n"
         "; a RAM log that outlives a restart: the next start logs the run before (debug core only)\n"
-        "enabled = on\n")
+        "enabled = on\n"
+        "; R5-7 (core 0046): each touch gesture logged, the camera's own handling unchanged\n"
+        "touch = log\n")
     print(f"debug core {sha256(files['OMKIT/CORE.BIN']).hexdigest()}  {args.debug_core}")
 if "[CADCOLOR]" in ini:
     parser.error("OMKIT.INI already has a [CADCOLOR] section: set studio there by hand")
