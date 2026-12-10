@@ -393,13 +393,9 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         int tool=ui->tool, *row=&ui->row[tool], count=mono_rows(tool);
         int control=mono_control_at(tool,*row);
         ui->message=0;
-        if(ui->focus && ui->live && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
-            /* Live View: the controls lie left to right along the bottom; Left on the first goes back to the tools */
-            if(key==OMK_KEY_RIGHT){if(*row<count-1)(*row)++;}
-            else if(*row>0)(*row)--;
-            else ui->focus=0;
-            return MA_DRAW;
-        }
+        /* Round 13 (as colour): in a tool Up/Down the row, Left/Right and the dials the value, MENU back; Left never
+           leaves a tool. On the tool list Left and MENU leave as before */
+        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){key=OMK_KEY_DIAL_FRONT;steps=delta;}
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
             if(ui->focus)ui->focus=0;
             else if(ui->dirty)return MA_LEAVE_DRAFT;
@@ -432,6 +428,7 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 ui->draft.v[control]=(signed char)next;
             }
         }
+        if(ui->focus)ui->live=1;            /* a tool is over Live View only (no panel) */
         return MA_DRAW;
     }
     case MP_NAME:

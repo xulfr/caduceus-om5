@@ -1338,7 +1338,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     }
     {
         /* the same four as colour's Live View: five are wider than the screen */
-        const struct st_hint h[]={{"OK","Done"},{K_LR,"Control"},{"DIAL","Adjust"},{"MENU","Tools"}};
+        const struct st_hint h[]={{K_UD,"Row"},{K_LR,"Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};   /* round 13, as colour */
         st_chip(d,16,434,st_hints_w(h,4)+24,34,0);
         st_hints(d,h,4);
     }
@@ -1403,7 +1403,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         }
         if(s->message)label(&d,300,424,14,392,T_GOLD,s->message);
         if(s->sheet)draw_sheet(&d,s);
-        else if(ui->focus)HINTS({"OK","Done"},{K_UD,"Control"},{"DIAL","Adjust"},{"HOLD OK","Reset"},{"MENU","Tools"});
+        else if(ui->focus)HINTS({K_UD,"Row"},{K_LR,"Adjust"},{"HOLD OK","Reset"},{"MENU","Back"});
         else HINTS({"OK",ui->dirty?(ui->editing>=0?"Save and apply":"Save new and apply"):"Apply"},{K_RIGHT,"Adjust"},{"INFO","More"});
     }else{
         label(&d,54,120,14,300,T_MUTED,s->renaming?"RENAME COPY":"SAVE NEW RECIPE");

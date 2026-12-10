@@ -211,7 +211,8 @@ static void to_panel(void){                 /* Live View to the full panel, wher
 }
 /* Round 13: inside a tool MENU goes back (Left adjusts); elsewhere Left as before */
 static void go_left(void){
-    if(style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && !style.sheet){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
+    if((style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && !style.sheet) ||
+       (mono_visit && mono.page==MP_EDITOR && mono.focus && !style.sheet)){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
     else press(OMK_KEY_LEFT,0);
 }
 #define STUDIO_REC_BUDGET 400
@@ -430,21 +431,21 @@ static void mono_flow(void){
     press(OMK_KEY_RIGHT,0);press(OMK_KEY_DIAL_FRONT,1);go_left();CHECK(mono.draft.v[MC_TONING]==1);
     press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
-    /* R4-9: a mono tool opens over Live View; Left / Right the control, Left on the first back to the tools */
+    /* R4-9: a mono tool opens over Live View; round 13: Up/Down the row, Left/Right the value, MENU back */
     press(OMK_KEY_RIGHT,0);CHECK(mono.focus && mono.live && mono.row[MT_TONE]==0);
     /* R4-9 experiment ([CADCOLOR] mono_preview = on): the draft's filter (Green) as the matrix's grey rows, its toning
        (Sepia) as the tints, laid over Live View while a mono tool is adjusted; off again when the switch is */
-    mono_preview_on=1;press(OMK_KEY_RIGHT,0);go_left();step(NULL);
+    mono_preview_on=1;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);step(NULL);
     CHECK(style.mono_preview && preview.mono_on && preview.mono_filter==4 && preview.tints[0]==1 && preview.tints[1]==3 &&
           preview_k>=0 && last_block_on);
     {   s16 m[9];
         for(int i=0;i<9;i++)m[i]=(s16)(last_block[OMK_ISPB_MATRIX+2*i]|last_block[OMK_ISPB_MATRIX+2*i+1]<<8);
         CHECK(m[0]==m[3] && m[0]==m[6] && m[1]==m[4] && m[2]==m[8] && m[0]+m[1]+m[2]==128 && m[1]>m[0] && m[1]>m[2]);
     }
-    mono_preview_on=0;press(OMK_KEY_RIGHT,0);go_left();step(NULL);
+    mono_preview_on=0;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);step(NULL);
     CHECK(!style.mono_preview && preview_k<0);
-    press(OMK_KEY_RIGHT,0);CHECK(mono.row[MT_TONE]==1);snapshot("mono-live-tone");
-    go_left();go_left();CHECK(!mono.focus && mono.tool==MT_TONE);
+    press(OMK_KEY_DOWN,0);CHECK(mono.row[MT_TONE]==1);snapshot("mono-live-tone");   /* round 13: Up/Down the row */
+    go_left();CHECK(!mono.focus && mono.tool==MT_TONE);                                 /* MENU: the tools */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
     go_left();CHECK(!mono.focus && mono.tool==MT_TONE);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
