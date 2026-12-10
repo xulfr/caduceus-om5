@@ -32,6 +32,15 @@ Drawn by `tools/design/r511_round2.py`.
 | 9 | [Overview first, then the tool](idea-9.jpg) | 5's grid as a summary of every tool, then 6's tool view with dial and dots |
 | 10 | [Chrome that steps back](idea-10.jpg) | 3 + 6 while working, 5's clean picture after two seconds idle |
 
+## Round 3: the owner's combination (2026-12-11)
+
+Ideas 7 and 8 together, with one visual and no toggle. [Idea 11](idea-11.jpg):
+the rail and every control in writing on the left (exact numbers for the keys);
+on the right, the tool as gradient sliders that show what they do (a colour's
+hue, saturation, lightness; warm to cool), with 12 before/after swatches for
+every colour at once and the tone curve as its own picture. Drawn by
+`tools/design/r511_round3.py`.
+
 Every idea shows overflow (chevrons, cut-off tiles or a list) for rows
 with more controls than fit, such as the tone curve.
 
