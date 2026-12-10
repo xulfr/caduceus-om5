@@ -54,6 +54,16 @@ Channel mix, Detail (with a 1:1 crop), and the rail while moving. Tools and
 controls as CADCOLOR's workspace has them. Drawn by
 `tools/design/r511_round4.py`.
 
+## Round 5: the view switch (2026-12-11)
+
+The One colour / All colours switch as a language for every tool: the same
+values in another picture, INFO cycles the views, the keys stay the same,
+Studio keeps the last view per tool. [The extra views](idea-11-views.jpg):
+Colour wheel (before inside, after outside), Tone curve as curve or sliders,
+Split tone wheel, White balance grid (the camera's own fine-tune grid),
+Detail as a large 1:1 crop. Base and Channel mix keep one view. Drawn by
+`tools/design/r511_round5.py`.
+
 Every idea shows overflow (chevrons, cut-off tiles or a list) for rows
 with more controls than fit, such as the tone curve.
 

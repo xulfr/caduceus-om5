@@ -37,17 +37,17 @@ def edited(c):
     return hsl(HUE[c] + HSL['H'][c] * 8, 72 + HSL['S'][c] * 9, 50 + HSL['L'][c] * 7)
 
 
-def gslider(s, x, y, w, label, value, stops, v, sel=False, lo=-3, hi=3, pos=None):
+def gslider(s, x, y, w, label, value, stops, v, sel=False, lo=-3, hi=3, pos=None, h=24):
     """A gradient slider: name and value above, the bar shows what moving it does"""
     s.text(x, y, 18, GOLD if sel else CREAM, label).text(x + w, y, 20, GOLD if sel else CREAM, value, anchor='end')
     by = y + 14
-    s.add(f'<rect x="{x}" y="{by}" width="{w}" height="24" rx="12" fill="{grad(s, stops)}" '
+    s.add(f'<rect x="{x}" y="{by}" width="{w}" height="{h}" rx="{h / 2}" fill="{grad(s, stops)}" '
           f'stroke="{GOLD if sel else LINE}" stroke-width="{2.5 if sel else 1}"/>')
-    s.add(f'<line x1="{x + w / 2}" y1="{by - 4}" x2="{x + w / 2}" y2="{by + 28}" stroke="{CREAM}" stroke-width="1.5" '
+    s.add(f'<line x1="{x + w / 2}" y1="{by - 4}" x2="{x + w / 2}" y2="{by + h + 4}" stroke="{CREAM}" stroke-width="1.5" '
           'opacity="0.5"/>')
     p = pos if pos is not None else (v - lo) / (hi - lo)
     tx = x + 12 + (w - 24) * p
-    return s.add(f'<circle cx="{tx:.1f}" cy="{by + 12}" r="{14 if sel else 12}" fill="{CREAM}" stroke="{INK}" '
+    return s.add(f'<circle cx="{tx:.1f}" cy="{by + h / 2}" r="{(14 if sel else 12) * min(1, h / 20)}" fill="{CREAM}" stroke="{INK}" '
                  'stroke-width="2.5"/>')
 
 
