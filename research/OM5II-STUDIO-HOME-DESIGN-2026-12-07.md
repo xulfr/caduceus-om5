@@ -232,3 +232,37 @@ ingredients). Others: Mine / Starting points; Recipes / Bases.
 **Changes underneath.** The Colour / Mono split today follows the profile you came from (a Monochrome Profile opens the
 mono library). With one library, a recipe's kind decides where it goes: colour to Color Creator (or a Colour Profile),
 mono to a Monochrome Profile, each kind's home as Profile slots sets it.
+
+## Round 6: moving between tools in Live View (owner, 2026-12-10; design spike R5-11)
+
+**The problem.** In a tool over Live View there is no direct way to another tool (HSL to the tone curve, say). Today it
+takes MENU (back to the tool list), Down, then Right. The camera's own colour profile editor lets you move between kinds
+of edit with the vertical icons on the left, and it is always clear which one you are editing. Studio is missing that,
+and going in and out of the editing screens feels like dropping in and out of something.
+
+**A second problem.** A tool's controls run along the bottom four at a time (`draw_see_through`: `k = n <= 3 ? n : 4`,
+scrolled about the selected one). The tone curve has more than four, and nothing shows that more lie off either end.
+
+**Options (owner's, with notes from the code):**
+
+1. **Rear dial changes tool, with dots along the top** for which screen you are on. Fastest, and the page dots carry
+   it. Against: it breaks the round-14 rule that the D-pad moves and the dials change values, because the rear dial
+   is already a value dial (Points mode's "out", the second value on two-value controls). A tool would lose its rear
+   dial, or the rule gets an exception.
+2. **Tabs, like the camera's own MENU.** The tools become a third row of tabs under Recipes / Ingredients and the
+   pages, kept on screen in the editor too, so the library and the editor read as one place. Consistent with the
+   library. Against: the biggest rethink (the tool list page goes; tabs over Live View take height from the picture);
+   and which key moves along the tabs, when Left / Right already move along a tool's row?
+3. **Icons on the left again, Caduceus-styled**, as the stock editor: a narrow rail over Live View with the tool
+   highlighted. Closest to what the camera teaches. The rail could *be* the tool list (no separate page): Up / Down on
+   the rail changes the tool and its view at once, Right goes into its controls, Left from the first control (or MENU)
+   back to the rail. Switching is then Left, Down rather than MENU, Down, Right. Against: Up / Down inside the column
+   tools (Detail, Colour's colours) mean something else, so a key leaves the rail; and the rail takes about 60 px of
+   the picture's width.
+
+**For the controls row, whichever option is chosen:** show that there are more, with an edge arrow or a part-chip at
+each end that has more, and "3 of 7" in the tool's title chip (mono's chip already shows it). Or fit them all, two
+rows or narrower chips for the tone curve.
+
+**To decide in the spike:** one of 1-3 (or a mix, such as 3's rail with 1's dots); the key for "next tool" and how
+it fits the D-pad / dial rule; mock frames of each over a real Live View capture before any rebuild.
