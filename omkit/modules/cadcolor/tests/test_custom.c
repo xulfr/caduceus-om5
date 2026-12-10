@@ -57,10 +57,47 @@ static void file(void)
     CHECK(cm_parse(buf, n, 3, b) == 0 && !b[1].used && b[3].used);
 }
 
+/* R5-9: version 2 keeps the mono; a version 1 file (before it) still reads, its records without it */
+static void mono_file(void)
+{
+    struct cm_state a[3], b[3];
+    u8 buf[8 + 3 * sizeof(struct cm_state)], v1[8 + 3 * CM_STATE_V1];
+    u32 n, i, j;
+
+    memset(a, 0, sizeof(a));
+    for (i = 0; i < 3; i++) {
+        a[i].used = 1;
+        a[i].k = (u8)i;
+        a[i].name[0] = (char)('A' + i);
+    }
+    a[2].mono.on = 1;
+    a[2].mono.filter = 3;
+    a[2].mono.level = 3;
+    a[2].mono.toning = 1;
+    n = cm_pack_n(a, 3, CM_KIND_CURRENT, buf);
+    CHECK(n == sizeof(buf) && buf[4] == 2);
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].mono.on && b[2].mono.filter == 3 &&
+          b[2].mono.level == 3 && b[2].mono.toning == 1 && !b[1].mono.on);
+    buf[8 + 2 * sizeof(struct cm_state) + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].used && !b[2].mono.on && !b[2].mono.filter);
+    /* version 1: the same records cut before the mono */
+    memcpy(v1, buf, 8);
+    v1[4] = 1;
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < CM_STATE_V1; j++)
+            v1[8 + i * CM_STATE_V1 + j] = ((u8 *)&a[i])[j];
+    CHECK(cm_parse_n(v1, sizeof(v1), CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].used && b[2].name[0] == 'C' &&
+          !b[2].mono.on);
+    CHECK(cm_parse_n(v1, sizeof(v1) - 1, CM_KIND_CURRENT, 3, 3, b) == -1);
+    v1[4] = 3;
+    CHECK(cm_parse_n(v1, sizeof(v1), CM_KIND_CURRENT, 3, 3, b) == -1);
+}
+
 int main(void)
 {
     decisions();
     file();
+    mono_file();
     if (fails)
         return 1;
     printf("ok\n");

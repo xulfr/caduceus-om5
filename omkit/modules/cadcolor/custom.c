@@ -24,7 +24,7 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[5] = {'C', 'D', 'C', 'M', 1};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 2};
 
 u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf)
 {
@@ -46,23 +46,36 @@ u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf)
 
 int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_state *s)
 {
-    u32 i, j;
+    u32 i, j, size;
 
     for (i = 0; i < n; i++)
         for (j = 0; j < sizeof(s[i]); j++)
             ((u8 *)&s[i])[j] = 0;
-    if (len != 8 + n * sizeof(*s))
+    if (len < 8)
         return -1;
-    for (i = 0; i < sizeof(magic); i++)
+    for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[5] != kind)
+    if (buf[4] == 2)
+        size = sizeof(*s);
+    else if (buf[4] == 1)                   /* before R5-9: no mono */
+        size = CM_STATE_V1;
+    else
+        return -1;
+    if (len != 8 + n * size || buf[5] != kind)
         return -1;
     for (i = 0; i < n; i++) {
         u8 *p = (u8 *)&s[i];
+        const struct cm_mono *m = &s[i].mono;
 
-        for (j = 0; j < sizeof(s[i]); j++)
-            p[j] = buf[8 + i * sizeof(s[i]) + j];
+        for (j = 0; j < size; j++)
+            p[j] = buf[8 + i * size + j];
+        if (m->on > 1 || m->filter < 0 || m->filter > 8 || m->level < 0 || m->level > 3 || m->toning < 0 ||
+            m->toning > 4 || !m->on) {
+            u8 *q = (u8 *)&s[i].mono;
+            for (j = 0; j < sizeof(s[i].mono); j++)
+                q[j] = 0;
+        }
         if (s[i].used != 1 || s[i].k >= max_k || s[i].on > 1 || s[i].curve.n > RC_POINTS)
             for (j = 0; j < sizeof(s[i]); j++)
                 p[j] = 0;

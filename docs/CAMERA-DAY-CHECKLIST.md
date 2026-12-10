@@ -57,6 +57,8 @@ Saturation beyond +-2 made the core refuse the whole set (`its camera settings n
 Not on the round-14 cards. When asked: `[CADCOLOR] cc_mono = red` in OMKIT.INI. Color Creator then renders black and
 white through Studio's tables. Shoot a JPEG and a RAW: is the JPEG clean grey (no colour tint, no blotches in the sky,
 skin smooth)? The RAW stays colour. Log: `experiment: Color Creator in monochrome, filter red`.
+If clean: remove `cc_mono`, set `[CADCOLOR] mono_home = cc` (0.17). OK on a Monochrome recipe then stays on Color
+Creator (log `color creator: monochrome <name>`); a colour recipe after it is colour again; power off and on keeps it.
 
 ## 6. Still open
 - R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right

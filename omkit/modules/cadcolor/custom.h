@@ -19,6 +19,13 @@
 #define CM_KIND_LINKS 0
 #define CM_KIND_CURRENT 1
 
+/* R5-9: a Monochrome recipe held by Color Creator - its filter as the colour tables' grey rows and its toning as their
+ * tints (the rest of it is the recipe's look and effects). on 0: colour */
+struct cm_mono {
+    u8 on;
+    signed char filter, level, toning;      /* mono.h: MC_FILTER 0..8, MC_LEVEL 0..3, MC_TONING 0..4 */
+};
+
 /* One profile's CADCOLOR state: what values_done gives it */
 struct cm_state {
     u8 used;                                /* a link: 1 set; the base: 1 kept */
@@ -29,7 +36,9 @@ struct cm_state {
     signed char v[EV_COUNT];
     signed char x[RX_COUNT];
     struct rx_curve curve;
+    struct cm_mono mono;                    /* file version 2; 0 in a version 1 record */
 };
+#define CM_STATE_V1 (sizeof(struct cm_state) - sizeof(struct cm_mono))   /* a version 1 record's length */
 
 /* The dial's custom mode as seen at each poll */
 struct cm_track {
@@ -44,7 +53,7 @@ struct cm_track {
 /* What to do on seeing custom mode now (0..4; above 4 counts as 0); linked: now has a link. 0 - nothing (no change) */
 unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 
-/* The file: "CDCM", version 1, 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
+/* The file: "CDCM", version 2 (1 read too: its records without the mono), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
  * else -1; a record out of range (k >= max_k, a curve over RC_POINTS) is dropped (used 0) */
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);

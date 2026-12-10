@@ -1588,6 +1588,37 @@ int main(void){
         use_look(0);CHECK(!prof[0].mono_on);
         cc_mono=-1;
     }
+    {   /* R5-9: [CADCOLOR] mono_home = cc - a Monochrome recipe applied to Color Creator: its look and effects as the
+           recipe's, the filter and toning as Studio's tables; kept in CURRENT.DAT; a colour apply puts colour back */
+        omk_ev_pm_key d;struct cm_state st;
+        int n0=selects;
+        memset(&d,0,sizeof(d));
+        mono_cc=1;
+        current_profile=OMK_PROF_COLOR(1);cc_stored=0;
+        CHECK(press(OMK_KEY_INFO,0) && visit);
+        mono.page=MP_LIBRARY;mono.cursor=1;     /* Red Filter: filter 3, level 2, Contrast +1 */
+        struct mono_look sepia=mono_presets[1];sepia.v[MC_TONING]=1;sepia.v[MC_GRAIN]=2;sepia.v[MC_SHADING]=-2;
+        CHECK(mono_to_cc(&sepia,"Red Sepia")==0 && selects==n0+1 && selected==OMK_PROF_CC);
+        mono_end();
+        while(studio_apply_job)step(NULL);
+        CHECK(mono_of[CC_SLOT].on && mono_of[CC_SLOT].filter==3 && mono_of[CC_SLOT].level==2 && mono_of[CC_SLOT].toning==1);
+        CHECK(prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].tints[0]==1 && prof[CC_SLOT].tints[1]==3);
+        CHECK(own[CC_SLOT].on && own_x[CC_SLOT][RX_GRAIN]==2 && own_x[CC_SLOT][RX_SHADING]==-2 && !held[CC_SLOT].index &&
+              !strncmp(held[CC_SLOT].name,"Red Sepia",9));
+        CHECK(last_fx.grain==2 && last_fx.shading==-2);
+        /* CURRENT.DAT: the mono comes back after a power-off */
+        state_get(CC_SLOT,&st);mono_of[CC_SLOT].on=0;use_look(CC_SLOT);CHECK(!prof[CC_SLOT].mono_on);
+        state_put(&st);CHECK(mono_of[CC_SLOT].on && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3);
+        /* a colour recipe through the workspace's apply: colour again */
+        {struct recipe r;neutral(&r);strcpy(r.look.name,"Colour");
+         if(visit){api->visit_end(NULL,visit);visit=0;}
+         CHECK(press(OMK_KEY_INFO,0) && visit);
+         CHECK(apply_recipe(CC_SLOT,&r,-1,"Colour")==0);
+         while(studio_apply_job)step(NULL);
+         CHECK(!mono_of[CC_SLOT].on && !prof[CC_SLOT].mono_on);
+         shelf_over(visit,0,0);}
+        (void)d;mono_cc=0;
+    }
     studio_off_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */

@@ -383,9 +383,26 @@ static void unpack(const signed char v[EV_COUNT], prof_t *p)
  * own tables (the filter as the matrix's grey rows, col_put_mono), whatever recipe it holds - does the stock Color
  * Creator's still stay clean fully desaturated? -1 off, else the filter's value (mono.c) */
 static int cc_mono = -1;
+/* R5-9 ([CADCOLOR] mono_home = cc, under home = cc): a Monochrome recipe applied to Color Creator. mono_of: what each
+ * profile holds (CURRENT.DAT keeps it); next_mono: given with the next apply_recipe, applied_mono: the one queued */
+static int mono_cc;
+static struct cm_mono mono_of[PROFILES], next_mono, applied_mono;
+static const signed char tone_colour[5] = {0, 1, 7, 5, 10};   /* None, Sepia, Blue, Purple, Green on the wheel */
 static void cc_mono_over(u32 k)
 {
-    if (k == CC_SLOT && cc_home && cc_mono >= 0) {
+    prof[k].mono_on = 0;                    /* only ever set here: a colour recipe after a mono one is colour again */
+    if (k != CC_SLOT || !cc_home)
+        return;
+    if (mono_of[k].on) {                    /* the filter as the grey rows, the toning as the tints (as the preview) */
+        int t = mono_of[k].toning;
+        prof[k].mono_on = 1;
+        prof[k].mono_filter = mono_of[k].filter;
+        prof[k].mono_level = mono_of[k].level;
+        for (int i = 0; i < 3; i++) {
+            prof[k].tints[2 * i] = t > 0 && t < 5 ? tone_colour[t] : 0;
+            prof[k].tints[2 * i + 1] = t > 0 && t < 5 ? 3 : 0;
+        }
+    } else if (cc_mono >= 0) {
         prof[k].mono_on = 1;
         prof[k].mono_filter = (signed char)cc_mono;
         prof[k].mono_level = 2;
@@ -493,6 +510,7 @@ static void state_get(u32 k, struct cm_state *s)
     for (u32 i = 0; i < RX_COUNT; i++)
         s->x[i] = own_x[k][i];
     s->curve = own_curve[k];
+    s->mono = mono_of[k];
 }
 
 /* home = cc (core API 41): the camera settings of the recipe Color Creator holds - its 12 saturations, Contrast, Sharpness
@@ -545,6 +563,7 @@ static void state_put(const struct cm_state *s)
     for (u32 i = 0; i < EV_COUNT; i++)
         own[k].v[i] = s->v[i];
     own_curve[k] = s->curve;
+    mono_of[k] = s->on ? s->mono : (struct cm_mono){0, 0, 0, 0};
     effects_of(k, s->on ? s->x : 0);
     sharp_of(k, s->on ? own[k].v[EV_SHARP] : 0);
     use_look(k);
@@ -1000,6 +1019,7 @@ static int shelf_apply(u32 k, u32 i)
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
+    mono_of[k].on = 0;                      /* R5-9: a colour entry */
     if(studio_on){gone_name[k][0]=0;studio_apply_job=(k<<8)|(i+1);return 0;}
     if (api->defer(self, look_done, (void *)(uptr)(k | i << 8)))
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
@@ -1021,8 +1041,9 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
         int mode=r->x[RX_WB],wb=rx_wb_camera(mode);
         rc=write_look(k,&r->look,wb,wb>=0 && mode==RXW_KELVIN?rx_kelvin(r->x[RX_KELVIN]):0);
     }
-    if(rc)return rc;
+    if(rc){next_mono.on=0;return rc;}
     applied_values=*r;
+    applied_mono=next_mono;next_mono.on=0;  /* R5-9: colour unless a Monochrome recipe gave it */
     for(int j=0;j<LOOK_NAME;j++)applied_name[j]=name[j];
     applied_name[LOOK_NAME]=0;
     stepped[k]=(u8)(index+1);
@@ -1039,6 +1060,7 @@ static void values_done(u32 k, int index)
     if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
     own_curve[k]=applied_values.curve;
+    mono_of[k]=applied_mono;
     effects_of(k,applied_values.x);
     own[k].on=1;
     sharp_of(k,own[k].v[EV_SHARP]);
@@ -1056,6 +1078,7 @@ static void live_done(u32 k, const struct recipe *r)
 {
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=r->v[i];
     own_curve[k]=r->curve;
+    mono_of[k].on=0;                        /* the colour workspace's draft */
     effects_of(k,r->x);
     own[k].on=1;
     sharp_of(k,own[k].v[EV_SHARP]);
@@ -1329,10 +1352,57 @@ static int mono_queue_save(void)
     return 1;
 }
 
+static void neutral(struct recipe *r);
+/* R5-9: Monochrome recipe l as Color Creator's (mono_home = cc): its look (Contrast, Sharpness, the tone points), grain
+ * and shading as the recipe's, the filter and toning as Studio's tables (cc_mono_over); written during this press. 0 */
+static int mono_to_cc(const struct mono_look *l,const char *name)
+{
+    struct recipe r;
+    int rc;
+    neutral(&r);
+    r.look.contrast=l->v[MC_CONTRAST];
+    r.look.sharpness=l->v[MC_SHARP];
+    r.look.highlights=l->v[MC_HIGH];
+    r.look.midtones=l->v[MC_MID];
+    r.look.shadows=l->v[MC_SHADOW];
+    for(int j=0;j<LOOK_NAME && name[j];j++)r.look.name[j]=name[j];
+    r.v[EV_SHARP]=l->v[MC_SHARP];
+    r.x[RX_GRAIN]=l->v[MC_GRAIN];
+    r.x[RX_SHADING]=l->v[MC_SHADING];
+    if(mode_now()!=OMK_PROF_CC){             /* FW-4: in this OK press */
+        rc=api->pm_select(self,OMK_PROF_CC);
+        if(rc){mono.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return rc;}
+        settle();
+    }
+    next_mono.on=1;
+    next_mono.filter=l->v[MC_FILTER];
+    next_mono.level=l->v[MC_LEVEL];
+    next_mono.toning=l->v[MC_TONING];
+    live_on=0;
+    rc=apply_recipe(CC_SLOT,&r,-1,name);
+    if(rc)mono.message=rc<0?"Saving to card - OK again":"Apply failed - retry OK";
+    return rc;
+}
+
 static int mono_apply(omk_ev_pm_key *d,u32 k)
 {
     u16 cells[MONO_CELLS];
     s16 values[MONO_CELLS];
+    if(mono_cc){
+        int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
+        const struct mono_look *look=draft?&mono.draft:mono_at(&mono_lib,mono.cursor);
+        if(mono_to_cc(look,draft?look->name:mono_names[mono.cursor])){mono_draw();return 0;}
+        no_dest=0;
+        if(save){
+            mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
+            mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
+            if(!mono_queue_save()){mono_resume=mono;mono_keep=2;}
+        }
+        api->log(self,OMK_LOG_INFO,"color creator: monochrome %s",save?"draft":mono_names[mono.cursor]);
+        mono_end();
+        d->leave=from_scp?OMK_PM_LEAVE_SHOOTING:0;
+        return 1;
+    }
     if(no_dest){
         int rc=api->pm_select(self,OMK_PROF_MONO(k+1));
         if(rc){
@@ -2422,7 +2492,6 @@ static void preview_follow(void)
     }else if(mono_preview_on && mono_visit && visit && mono.page==MP_EDITOR && mono.live){
         /* R4-9 experiment: the mono draft's filter (as the matrix) and toning (as the tints) over Live View. Whether the
            camera's own mono pass keeps them over a Monochrome Profile is what the camera answers */
-        static const signed char tone_colour[5]={0,1,7,5,10};   /* None, Sepia, Blue, Purple, Green on the wheel */
         int t=mono.draft.v[MC_TONING];
         for(u32 i=0;i<sizeof(preview);i++)((u8 *)&preview)[i]=0;
         preview.mono_on=1;
@@ -3055,6 +3124,12 @@ static void load_looks(void)
         }
         if (cc_mono >= 0)
             api->log(self, OMK_LOG_INFO, "studio: experiment: Color Creator in monochrome, filter %s", f[cc_mono]);
+    }
+    {   /* R5-9: Monochrome recipes go to Color Creator too ([CADCOLOR] mono_home = cc; home = cc only) */
+        const char *t = api->cfg_str ? api->cfg_str(self, "mono_home", "mono") : "mono";
+        mono_cc = cc_home && (t[0] | 32) == 'c' && (t[1] | 32) == 'c' && !t[2];
+        if (mono_cc)
+            api->log(self, OMK_LOG_INFO, "studio: Monochrome recipes apply to Color Creator");
     }
     api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], imported,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");

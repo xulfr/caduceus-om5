@@ -8,7 +8,8 @@ from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
 docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 12 was the last card on
 the camera (log read: ROADMAP R5-1..9). Since then host only: core 0042-0044
 (Color Creator raw 9, sub_load, CC effects job key 9), 0045 (camera gamma never
-ours), CADCOLOR 0.16 (saved as you go; D-pad moves, dials change, MENU on press).
+ours), CADCOLOR 0.17 (saved as you go; D-pad moves, dials change, MENU on press;
+mono_home = cc puts Monochrome recipes on Color Creator, R5-9).
 Open, in order:
 1. Round 14 camera check (docs/CAMERA-DAY-CHECKLIST.md): CC effects, auto-save,
    WB numbers; then R5-9 mono in Color Creator.
