@@ -66,13 +66,19 @@ with Studio open: tap each corner, slide left and right, long-press, double-tap.
 y ... on cpu N`. Is x, y the screen (0..719, 0..479) and the right way round with the screen flipped out? Nothing should
 behave differently with it on.
 
-## 5c. Next card: the new tool screen (CADCOLOR 0.18, R5-13 phase 1)
+## 5c. Next card: the new tool screen (CADCOLOR 0.18, R5-13 phases 1-3)
 In a tool over Live View: the tools down the left as icons, the one in use marked; one panel on the right from the top,
 titled with the tool and, in gold, the control and its value (Colour: the colour too). No Live chip, no keys pill; when
 the picture is not the change (WB before OK/INFO, effects, Color Creator cells) a small gold note at the bottom left.
-Left from the first control (Detail: any) puts the rail's edge gold and the tool's name beside it; Up/Down changes tool,
-the name following; Right, OK or a dial goes back into the controls; MENU the tools list. Is it readable in sun? Does
-the rail's name ever stay after leaving it? Any lag drawing it (more records than before)?
+- Rail: Left from the first control (Detail: any) puts the rail's edge gold and the tool's name beside it; Up/Down
+  changes tool, the name following; Right, OK or a dial goes back into the controls; MENU the tools list. Does the
+  name ever stay after leaving the rail?
+- Gradient sliders: each bar shows what moving it does (a colour's hue / saturation / lightness, Kelvin, fine tune,
+  tints, balance, the tone bands' greys, the mix channels); a round knob, a dim tick where it started. Readable in sun?
+- Views (INFO the next, kept per tool, shown by the switch under the title): Colour one colour / all colours / wheel;
+  Split sliders / wheel; WB sliders / grid; Tone curve / sliders; Mix sliders / chart. Base: cards and the amount.
+  Detail scrolls its sliders about the one adjusted (arrows where there are more).
+- Any lag drawing (the heaviest frame is about 335 records, all colours)?
 
 ## 6. Still open
 - R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right

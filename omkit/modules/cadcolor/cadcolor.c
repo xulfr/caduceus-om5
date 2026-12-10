@@ -2577,7 +2577,8 @@ static int workspace_key(omk_ev_pm_key *d)
            dials      the value: front, rear (pairs: rear the second - WB green-magenta, the tints' strength)
            OK         on the Points row: Points mode; in Points mode: add or remove a point; else back to the tools.
                       Held: the control as the recipe opened. The press also gives the camera the draft's WB (FW-4)
-           INFO       Colour: the wheel or the bars; the press also gives the camera the draft's WB
+           INFO       the tool's next view (R5-13: Colour one colour / all / wheel ...); the press also gives
+                      the camera the draft's WB
            MENU       (on its press) back: out of Points mode, else to the tools, saved
            Points mode: Left/Right the point, the front dial moves it in, the rear out */
         int column=t==WT_DETAIL;
@@ -2597,7 +2598,7 @@ static int workspace_key(omk_ev_pm_key *d)
         else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
         else if(key==OMK_KEY_INFO){
             ws_wb_flush();
-            if(t==WT_COLOUR && style.ws_point<0)style.ws_bars=!style.ws_bars;
+            if(style.ws_point<0)style.ws_view[t]=(style.ws_view[t]+1)%ws_views(t);   /* R5-13: the next view */
         }
         else if(style.ws_point>=0 && c[*sel].kind==CK_POINTS){
             struct rx_curve pc;

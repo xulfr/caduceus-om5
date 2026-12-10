@@ -261,7 +261,7 @@ static void snapshot(const char *name){
     /* a frame budget inside core's (512 records, 96 KB): the camera's renderer has not been measured (a restart while
        editing, 2026-12-07, round 4b debug log, is unexplained) */
     {u32 rec=rd16(frame+8),bytes=rd32(frame+12);
-     if(rec>STUDIO_REC_BUDGET||bytes>STUDIO_BYTE_BUDGET)fprintf(stderr,"%s: %u records, %u bytes\n",name,rec,bytes);
+     if(!rec||rec>STUDIO_REC_BUDGET||bytes>STUDIO_BYTE_BUDGET)fprintf(stderr,"%s: %u records, %u bytes\n",name,rec,bytes);
      CHECK(rec>0 && rec<=STUDIO_REC_BUDGET && bytes<=STUDIO_BYTE_BUDGET);}   /* rec 0: a failed frame, nothing shown */
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
@@ -618,11 +618,13 @@ static void actions_flow(void){
      press(OMK_KEY_DIAL_FRONT,1);CHECK(!memcmp(&was,&preview,sizeof(was)));}
     /* Hide UI: Right takes it all off, the dials still adjust (the preview follows), any other key only shows it */
     /* INFO: the bars by H, S, L over Live View (R4-11), the preview still on; again: the wheel */
-    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_bars && style.ws_focus && preview_k==view.slot);
+    snapshot("st-colour-one");             /* R5-13: one colour's H, S, L first; INFO all colours, the wheel */
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_view[WT_COLOUR]==1 && style.ws_focus && preview_k==view.slot);
     snapshot("st-colour-bars");
     {int k=style.ws_ctl[WT_COLOUR];press(OMK_KEY_DIAL_REAR,1);snapshot("st-colour-bars-sat");press(OMK_KEY_DIAL_REAR,-1);
      CHECK(style.ws_ctl[WT_COLOUR]==k);}
-    press(OMK_KEY_INFO,0);CHECK(style.see_through && !style.ws_bars && !style.ui_hidden && style.ws_focus);
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_view[WT_COLOUR]==2 && !style.ui_hidden && style.ws_focus);
+    snapshot("st-colour-wheel");
     /* Left / Right: the value, a step at a time (round 13); the control stays, Left never leaves; MENU: the tools */
     {int k=style.ws_ctl[WT_COLOUR];signed char adj[WP_COUNT];memcpy(adj,wsd.adj,sizeof adj);
      press(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==k && memcmp(adj,wsd.adj,sizeof adj) && style.see_through);
@@ -633,9 +635,10 @@ static void actions_flow(void){
      press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]!=k;i++)press(OMK_KEY_DIAL_REAR,1);
      CHECK(style.ws_ctl[WT_COLOUR]==k);}
-    /* INFO toggles the wheel and the bars, both over Live View; MENU and OK: back to the tools */
-    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_bars && preview_k>=0 && style.ws_focus);
-    press(OMK_KEY_INFO,0);CHECK(style.see_through && !style.ws_bars && !style.ui_hidden && style.ws_focus);
+    /* INFO cycles the views, all over Live View, kept per tool; MENU and OK: back to the tools */
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_view[WT_COLOUR]==0 && preview_k>=0 && style.ws_focus);
+    press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_view[WT_COLOUR]==1 && !style.ui_hidden && style.ws_focus);
+    press(OMK_KEY_INFO,0);press(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_COLOUR]==0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0);
     press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
     tap_ok();CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
@@ -654,6 +657,11 @@ static void actions_flow(void){
                 CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
             }
             CHECK(style.see_through);snapshot(bars[i].name);
+            if(ws_views(bars[i].tool)==2 && bars[i].ctl!=5){   /* R5-13: the other view, INFO; again: back */
+                char v2[32];snprintf(v2,sizeof v2,"%s-v2",bars[i].name);
+                press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==1 && style.see_through);snapshot(v2);
+                press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==0);
+            }
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }

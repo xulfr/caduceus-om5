@@ -73,6 +73,9 @@ struct ws_ctl {
 /* Whether control c acts on the recipe v: 0 - it is shown dimmed and its note says why */
 int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v);
 extern const char *const ws_tool_names[WT_COUNT];
+#define WS_VIEWS 3
+extern const char *const ws_view_names[WT_COUNT][WS_VIEWS];
+int ws_views(int t);                                    /* a tool's views (INFO cycles them), at least 1 */
 extern const char *const ws_sectors[12];
 /* Tool t's controls: their number. The Colour tool's are its tabs, Hue, Saturation and Lightness, acting on sector
  * (Up and Down choose the sector there, the rear dial the tab) */
