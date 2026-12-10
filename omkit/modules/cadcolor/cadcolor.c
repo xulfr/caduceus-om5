@@ -2571,7 +2571,8 @@ static int workspace_key(omk_ev_pm_key *d)
     }else{
         /* A tool's keys (owner round 14, 2026-12-10: "D pad is for moving around, dials are for changing controls"),
            over Live View only, every change in force at once and saved when the tool is left:
-           Left/Right the control where the controls lie in a row (along the bottom; Colour: H, S, L)
+           Left/Right the control where the controls lie in a row (Colour: H, S, L); Left from the first (Detail:
+                      any) onto the rail of tools (R5-13): there Up/Down the tool, Right / OK / a dial back
            Up/Down    the control where they lie in a column (Detail); Colour: the colour (a row each in the bars)
            dials      the value: front, rear (pairs: rear the second - WB green-magenta, the tints' strength)
            OK         on the Points row: Points mode; in Points mode: add or remove a point; else back to the tools.
@@ -2585,6 +2586,14 @@ static int workspace_key(omk_ev_pm_key *d)
             if(key==OMK_KEY_OK)tail=key;    /* its release shows, and does nothing more */
         }
         else if(key==OMK_KEY_OK && !tap && !hold){ws_wb_flush();ok_wait=1;return 1;}   /* wait: a tap or a hold */
+        else if(style.ws_rail && key!=OMK_KEY_MENU && key!=OMK_KEY_INFO){
+            /* R5-13 (idea 11): on the rail Up/Down is the tool, its name beside the rail; Right, OK or a dial back
+               into its controls (a dial changes the one adjusted) */
+            if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
+                style.ws_tool=(t+WT_COUNT+(key==OMK_KEY_UP?-1:1))%WT_COUNT;
+            else if(key==OMK_KEY_RIGHT || tap)style.ws_rail=0;
+            else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){style.ws_rail=0;ws_dial(&c[*sel],key,d->steps);}
+        }
         else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
         else if(key==OMK_KEY_INFO){
             ws_wb_flush();
@@ -2609,6 +2618,7 @@ static int workspace_key(omk_ev_pm_key *d)
             style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
         else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && column)
             *sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
+        else if(key==OMK_KEY_LEFT && style.see_through && (column || *sel==0))style.ws_rail=1;   /* R5-13: onto the rail */
         else if((key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT) && !column){       /* along the row, stopping at its ends */
             if(key==OMK_KEY_LEFT){if(*sel>0)(*sel)--;}
             else if(*sel<n-1)(*sel)++;
@@ -2619,6 +2629,7 @@ static int workspace_key(omk_ev_pm_key *d)
         int m=ws_controls(style.ws_tool,style.ws_sector,c),k=style.ws_ctl[style.ws_tool];
         if(!style.ws_focus || k<0 || k>=m || c[k].kind!=CK_POINTS)style.ws_point=-1;
     }
+    if(!style.ws_focus || !style.see_through)style.ws_rail=0;
     preview_follow();
     shelf_draw();
     return 1;

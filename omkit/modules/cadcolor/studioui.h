@@ -72,6 +72,7 @@ struct studio_style {
     int cc_live;            /* round 12: the draft's saturations, Contrast, Sharpness and tone show on Color Creator */
     int wb_live;            /* R4-8: the draft's WB shows in Live View (its shift; a mode or Kelvin change as gains where
                                both temperatures are known) */
+    int ws_rail;            /* R5-13: on the rail (Left from a tool's first control): Up / Down the tool */
     int ws_bars;            /* R4-11: Colour over Live View shows its bars by H, S, L (INFO), not the wheel */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */

@@ -66,6 +66,14 @@ with Studio open: tap each corner, slide left and right, long-press, double-tap.
 y ... on cpu N`. Is x, y the screen (0..719, 0..479) and the right way round with the screen flipped out? Nothing should
 behave differently with it on.
 
+## 5c. Next card: the new tool screen (CADCOLOR 0.18, R5-13 phase 1)
+In a tool over Live View: the tools down the left as icons, the one in use marked; one panel on the right from the top,
+titled with the tool and, in gold, the control and its value (Colour: the colour too). No Live chip, no keys pill; when
+the picture is not the change (WB before OK/INFO, effects, Color Creator cells) a small gold note at the bottom left.
+Left from the first control (Detail: any) puts the rail's edge gold and the tool's name beside it; Up/Down changes tool,
+the name following; Right, OK or a dial goes back into the controls; MENU the tools list. Is it readable in sun? Does
+the rail's name ever stay after leaving it? Any lag drawing it (more records than before)?
+
 ## 6. Still open
 - R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right
   after a Studio frame; opened at 10.6 s it lasted 3 minutes). A: power on, open Studio at once, scroll Looks then Art

@@ -1368,7 +1368,17 @@ static void keys_flow(void){
     while(style.ws_tool!=WT_TONE)press_raw(OMK_KEY_DOWN,0);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through && style.ws_ctl[WT_TONE]==0);
     n=ws_controls(WT_TONE,0,c);
-    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_ctl[WT_TONE]==0);          /* Left never leaves */
+    /* R5-13: Left from the first control onto the rail; there Up/Down the tool, Right back into its controls */
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_rail && style.ws_ctl[WT_TONE]==0);   /* never leaves */
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_rail && style.ws_tool==WT_TONE);
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_rail && style.ws_tool==WT_MIX && !wsd.dirty);
+    snapshot("st-rail");
+    press_raw(OMK_KEY_UP,0);CHECK(style.ws_rail && style.ws_tool==WT_TONE);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(!style.ws_rail && style.ws_focus && style.ws_ctl[WT_TONE]==0 && !wsd.dirty);
+    press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);
+    CHECK(!style.ws_rail && style.ws_focus && style.see_through);                            /* OK: back too */
+    press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_MENU,0);CHECK(!style.ws_rail && !style.ws_focus);   /* MENU: the tools */
+    press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && !style.ws_rail);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_TONE]==1 && !wsd.dirty);              /* moves, changes nothing */
     press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_TONE]==1 && !wsd.dirty);
     press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.dirty);                                       /* the dial changes */

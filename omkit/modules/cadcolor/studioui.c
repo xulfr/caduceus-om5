@@ -1025,46 +1025,6 @@ static void st_disc(struct display_list *d,int cx,int cy,int r)
     st_circle(d,cx,cy,r,T_BG<<8|ST_GLASS,0);
     st_circle(d,cx,cy,r,T_CREAM<<8|0x30u,4);
 }
-/* One control as a chip w x h at x, y: its name and value on top (16 and 18 px), its slider (a pair: two) below */
-static void st_ctl_chip(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
-                        const struct recipe *st,const struct studio_style *s,int on)
-{
-    static char a[16],b[16],line[24];       /* static: drawing runs only on the camera's UI task */
-    int off=!ws_ctl_on(c,v),ix=x+14,iw=w-28,n=0;
-    st_chip(d,x,y,w,h,on);
-    if(off||(c->kind!=CK_NUM&&c->kind!=CK_PAIR&&c->kind!=CK_KELVIN)||c->front<0)
-        label(d,ix,y+28,16,iw,off?T_DIM:on?T_CREAM:T_MUTED,c->label);
-    if(off){label(d,ix,y+62,14,iw,on?T_MUTED:T_DIM,on&&c->note?c->note:"Off");return;}
-    if(c->kind==CK_START||c->kind==CK_BLEND){
-        const char *t=c->kind==CK_START?s->ws_base:s->ws->blend==WS_OFF?"None":s->ws_blend;
-        label(d,ix,y+62,18,iw,on?T_GOLD:T_CREAM,t?t:"");return;
-    }
-    if(c->kind==CK_AMOUNT){
-        int sh=s->ws->share;
-        if(s->ws->blend==WS_OFF){label(d,ix,y+62,14,iw,T_DIM,c->note?c->note:"");return;}
-        a[0]=0;ln_num(a,16,&n,sh,0);ln_put(a,16,&n,"%");
-        label_right(d,x+w-14,y+28,18,iw*40/100,on?T_GOLD:T_CREAM,a);
-        shelf_box(d,ix,y+52,iw,6,3,T_LINE);shelf_box(d,ix,y+52,iw*sh/100,6,3,on?T_GOLD:T_MUTED);
-        shelf_box(d,ix+iw*sh/100-3,y+44,6,22,2,on?T_GOLD:T_CREAM);return;
-    }
-    if(c->kind==CK_POINTS){label(d,ix,y+62,14,iw,on?T_MUTED:T_DIM,"OK: the points");return;}
-    if(c->front<0)return;
-    int pair=c->rear>=0,choice=c->front>=WP_TINT&&c->front<WP_BALANCE;
-    line[0]=0;
-    if(!choice)ln_put(line,24,&n,ws_text(v,c->front,a));
-    if(pair){const char *r=ws_text(v,c->rear,b);
-             if(!(r[0]=='-'&&!r[1])){if(n)ln_put(line,24,&n," ");ln_put(line,24,&n,r);}
-             else if(!n)ln_put(line,24,&n,"Off");}
-    {   /* the value first, the name in what is left (never squeezed under 14 px: label clips) */
-        int vw=display_advance(18,line);if(vw>iw/2)vw=iw/2;
-        label_right(d,x+w-14,y+28,18,vw,on?T_GOLD:T_CREAM,line);
-        label(d,ix,y+28,iw-vw>display_advance(16,c->label)+10?16:14,iw-vw-10,on?T_CREAM:T_MUTED,c->label);
-    }
-    if(pair){
-        st_slider(d,ix,y+h-44,iw,10,v,c->front,ws_get(st,c->front),on);
-        st_slider(d,ix,y+h-22,iw,10,v,c->rear,ws_get(st,c->rear),on);
-    }else st_slider(d,ix,y+h-34,iw,16,v,c->front,ws_get(st,c->front),on);
-}
 /* One control as a row of the Detail list (owner, 2026-12-08: rows over Live View, as Colour's bars): the name and
  * value on a line, the slider (two thin ones for a pair) under them; the adjusted row in a gold-edged chip */
 static void st_ctl_row(struct display_list *d,int x,int y,int w,int h,const struct ws_ctl *c,const struct recipe *v,
@@ -1150,119 +1110,150 @@ static int st_hints_w(const struct st_hint *h,int n)
  * colour (or tool) and whether it shows live at the top, the tool's picture at the bottom left, the controls as chips
  * along the bottom (three at a time, the adjusted one ringed in gold), the keys on a pill under them. Text 14 px and up.
  * The drawing's surface starts clear (the Color Creator's ring shows live view the same way; camera check pending) */
+/* R5-13 (idea 11, owner 2026-12-11): a tool's icon for the rail, s px from its middle; on: gold */
+static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsigned colour)
+{
+    static const unsigned wheel[6]={0xe8c33au,0xe2643au,0xcf3aa8u,0x3c64d8u,0x2fc6cfu,0x3ac24au};
+    switch(t){
+    case WT_BASE:                       /* two recipes, one over the other */
+        shelf_box_rgba(d,cx-s+s/3,cy-s,s+s/3,s+s/3,3,colour<<8|0x80u,0);
+        shelf_box_rgba(d,cx-s,cy-s/3,s+s/3,s+s/3,3,colour<<8|255u,8);
+        break;
+    case WT_COLOUR:for(int i=0;i<6;i++)st_dot(d,cx+s*isin(i*60+90)/1600,cy-s*isin(i*60)/1600,s/2,wheel[i]);break;
+    case WT_SPLIT:st_dot(d,cx-s/3,cy,s*2/3,0x4f7fd8u);st_dot(d,cx+s/3,cy,s*2/3,0xe0a050u);break;
+    case WT_WB:                         /* a sun */
+        st_circle(d,cx,cy,s/2,colour<<8|255u,8);
+        for(int i=0;i<8;i++){int a=i*45;
+            st_line(d,cx+s*7/10*isin(a+90)/1000,cy-s*7/10*isin(a)/1000,cx+s*isin(a+90)/1000,cy-s*isin(a)/1000,8,colour);}
+        break;
+    case WT_TONE:
+        shelf_box_rgba(d,cx-s,cy-s,2*s,2*s,3,colour<<8|0x90u,6);
+        st_line(d,cx-s,cy+s,cx+s,cy-s,10,colour);
+        break;
+    case WT_MIX:st_dot(d,cx,cy-s/3,s/2,0xe0504au);st_dot(d,cx-s/3,cy+s/4,s/2,0x4ac060u);st_dot(d,cx+s/3,cy+s/4,s/2,0x4a7ae0u);break;
+    default:for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,cx-s*2/3+i*s*2/3,cy-s*2/3+j*s*2/3,(i+j)%2?3:2,colour);
+    }
+}
+/* The rail (R5-13): the tools as icons down the left, the one shown marked; on the rail (Left from a tool's first
+ * control) its edge is gold and the tool's name shows beside it, gone once back in the controls */
+#define RAIL_Y 66
+#define RAIL_STEP 52
+static void st_rail(struct display_list *d,int t,int on)
+{
+    st_chip(d,8,RAIL_Y,52,WT_COUNT*RAIL_STEP+8,on);
+    for(int i=0;i<WT_COUNT;i++){
+        int cy=RAIL_Y+4+i*RAIL_STEP+RAIL_STEP/2;
+        if(i==t){shelf_box(d,12,cy-22,44,44,10,T_RAISED);shelf_box(d,9,cy-14,4,28,2,T_GOLD);}
+        st_tool_icon(d,i,34,cy,12,i==t?T_GOLD:on?T_CREAM:T_MUTED);
+    }
+    if(on){
+        int cy=RAIL_Y+4+t*RAIL_STEP+RAIL_STEP/2,nw=display_advance(22,ws_tool_names[t]);
+        st_chip(d,66,cy-24,nw+32,48,1);
+        label(d,82,cy+9,22,nw,T_CREAM,ws_tool_names[t]);
+    }
+}
+/* See-through (owner, 2026-12-07, after the OM-3's Color Creator: "truly transparent ... make each of the elements a
+ * little bigger", readable): while a tool is adjusted the picture is the camera's own. R5-13 (idea 11, owner
+ * 2026-12-11): the rail of tools down the left, one glass panel on the right from the top of the screen with the tool
+ * and the control in use (and its value) as its title; no Live chip, no keys pill. The panel holds the tool's picture
+ * and its controls as rows. The drawing's surface starts clear */
+#define PANEL_X 330
+#define PANEL_W 374
 static void draw_see_through(struct display_list *d,const struct studio_style *s)
 {
     /* static: drawing runs only on the camera's UI task, whose stack is small and not ours to size */
     static struct ws_ctl c[WS_CTLS];
     static struct recipe v,st;static struct ws_draft z;
-    static char pos[16];
+    static char title[40],a[16],b[16];
     int t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool,n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t];
     if(sel<0||sel>=n)sel=0;
     ws_value(s->ws,&v);
     z=*s->ws;for(int p=0;p<WP_COUNT;p++)z.adj[p]=0;  /* where the draft started, as the workspace's */
     ws_value(&z,&st);
     int f=c[sel].front,sector=s->ws_sector%12;
-    /* top left: the colour (Colour) or the tool, and where the control is among the tool's */
-    {
-        const char *name=t==WT_COLOUR?ws_sectors[sector]:ws_tool_names[t],*sub=t==WT_COLOUR?"Colour":0;
-        int q=0,nw=display_advance(22,name),sw;
-        if(!sub&&n>3){pos[0]=0;ln_num(pos,16,&q,sel+1,0);ln_put(pos,16,&q," of ");ln_num(pos,16,&q,n,0);sub=pos;}
-        sw=sub?display_advance(16,sub)+14:0;
-        st_chip(d,16,14,nw+sw+28,44,0);
-        label(d,30,45,22,nw,T_CREAM,name);
-        if(sub)label(d,30+nw+14,44,16,sw,T_MUTED,sub);
+    st_rail(d,t,s->ws_rail);
+    st_chip(d,PANEL_X,14,PANEL_W,456,0);
+    {   /* the title: the tool, then the control in use and its value (Colour: the colour's) in gold at the right */
+        const char *name=ws_tool_names[t];
+        int q=0,nw=display_advance(22,name),room=PANEL_W-28-nw-18;
+        title[0]=0;
+        if(t==WT_COLOUR){ln_put(title,40,&q,ws_sectors[sector]);ln_put(title,40,&q," ");}
+        ln_put(title,40,&q,c[sel].label);
+        if(ws_ctl_on(&c[sel],&v)&&f>=0&&c[sel].kind!=CK_START&&c[sel].kind!=CK_BLEND){
+            const char *x=ws_text(&v,f,a);ln_put(title,40,&q," ");ln_put(title,40,&q,x);
+            if(c[sel].rear>=0){const char *r=ws_text(&v,c[sel].rear,b);if(!(r[0]=='-'&&!r[1])){ln_put(title,40,&q," ");ln_put(title,40,&q,r);}}
+        }
+        label(d,PANEL_X+16,46,22,nw,T_CREAM,name);
+        label_right(d,PANEL_X+PANEL_W-16,45,display_advance(18,title)<=room?18:15,room,T_GOLD,title);
+        shelf_box(d,PANEL_X+12,62,PANEL_W-24,1,0,T_LINE);
     }
-    {   /* top right: what the picture behind shows. Every change is in force at once (round 13); the effects are the
-           still's (the optics and grain run on the shot, not Live View); the camera's WB is set in an OK or INFO press */
+    {   /* not Live: say what the picture shows instead, small at the bottom left (every change is in force at once,
+           round 13; the effects are the still's; the camera's WB is set in an OK or INFO press) */
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
         int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
-        const char *w=f<0?0:wb&&s->wb_pending?"INFO sets the WB":live||wb?"Live":f>=WP_HALATION&&!wb?"Stills only":
+        const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"INFO sets the WB":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
         if(w){
-            int ww=display_advance(16,w)+(live?20:0);
-            st_chip(d,704-ww-28,14,ww+28,44,0);
-            if(live)st_dot(d,704-ww-14+5,36,5,T_ALERT);
-            label_right(d,690,44,16,ww,live?T_CREAM:T_GOLD,w);
+            int ww=display_advance(15,w);
+            st_chip(d,68,434,ww+24,32,0);
+            label(d,80,456,15,ww,T_GOLD,w);
         }
     }
-    /* middle right: the tool's picture, large (owner, 2026-12-07: "this is all about the editing", as the OM-3's
-       Caduceus wheel) */
-    const int PW=232,PH=232,PX=704-PW,PY=72;
-    /* the round pictures need no box (owner, 2026-12-07): a faint glass disc behind them only */
+    /* the tool's picture at the top of the panel, its controls as rows under it */
+    const int PX=PANEL_X+12,PW=PANEL_W-24,PY=70,PH=224;
     int bars=(t==WT_COLOUR&&s->ws_bars)||t==WT_DETAIL;
-    if(t==WT_DETAIL){   /* every control as a row in a narrow glass column at the left, Live View clear on the right */
-        int rh=n>9?34:38,top=66;
-        st_chip(d,16,top,344,n*rh+12,0);
-        for(int i=0;i<n;i++)st_ctl_row(d,22,top+6+i*rh,332,rh,&c[i],&v,&st,i==sel);
+    if(t==WT_DETAIL){   /* every control a row, the whole panel */
+        int rh=n?(392/n<40?392/n:40):40;
+        for(int i=0;i<n;i++)st_ctl_row(d,PANEL_X+6,70+i*rh,PANEL_W-12,rh,&c[i],&v,&st,i==sel);
     }
-    else if(bars){   /* R4-11: the bars by H, S, L in a narrow glass column at the left, the picture clear on the right; one
-                   property at a time (the rear dial), so the twelve colours fit with no scrolling */
-        st_chip(d,16,66,344,364,0);
-        draw_hsl(d,&v,&st,sector,sel<3?sel:0,32,62,312);
-    }
+    else if(bars)draw_hsl(d,&v,&st,sector,sel<3?sel:0,PX+4,66,PW-8);   /* R4-11: the bars are the controls */
     else if(t==WT_COLOUR){st_disc(d,PX+PW/2,PY+PH/2,112);st_colour_wheel(d,&v,sector,PX+PW/2,PY+PH/2,100);}
     else if(t==WT_SPLIT){
-        int b=f>=WP_TINT&&f<WP_BALANCE?(f-WP_TINT)/2:1;
+        int bnd=f>=WP_TINT&&f<WP_BALANCE?(f-WP_TINT)/2:1;
         static const char *const bands[3]={"SHADOWS","MIDTONES","HIGHLIGHTS"};
-        int lw=display_advance(14,bands[b])+24;
-        st_disc(d,PX+PW/2,PY+PH/2-14,100);st_split_wheel(d,&v,&st,b,PX+PW/2,PY+PH/2-14,92);
-        st_chip(d,PX+(PW-lw)/2,PY+PH-12,lw,26,0);
-        display_type(d,PX+PW/2,PY+PH+6,14,lw,1,rgba(T_CREAM),bands[b]);
-    }else if(t==WT_WB){st_chip(d,PX,PY,PW,PH,0);st_wb_grid(d,&v,&st,PX+(PW-210)/2,PY+(PH-210)/2,14);}
+        int lw=display_advance(14,bands[bnd])+24;
+        st_split_wheel(d,&v,&st,bnd,PX+PW/2,PY+PH/2-16,88);
+        st_chip(d,PX+(PW-lw)/2,PY+PH-30,lw,26,0);
+        display_type(d,PX+PW/2,PY+PH-12,14,lw,1,rgba(T_CREAM),bands[bnd]);
+    }else if(t==WT_WB)st_wb_grid(d,&v,&st,PX+(PW-210)/2,PY+(PH-210)/2,14);
     else if(t==WT_TONE){
         int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
         int t0[6]={st.v[EV_BLACKS],st.look.shadows,st.look.midtones,st.look.highlights,st.v[EV_WHITES],st.look.contrast};
         int pt=f==WP_BLACKS?0:f==WP_SHADOWS?1:f==WP_MIDTONES?2:f==WP_HIGHLIGHTS?3:f==WP_WHITES?4:f==WP_CONTRAST?5:-1;
-        st_chip(d,PX,PY,PW,PH,0);
         static struct rx_curve pc;
         if(s->ws_point>=0)ws_points(s->ws,&pc);else pc=v.curve;  /* Points mode over Live View too (round 13) */
-        curve_box(d,PX+6,PY+6,PW-12,PH-12,tv,s->ws_point>=0?-1:pt,t0);
-        points_box(d,PX+6,PY+6,PW-12,PH-12,&pc,s->ws_point);
+        curve_box(d,PX+6,PY+4,PW-12,PH-8,tv,s->ws_point>=0?-1:pt,t0);
+        points_box(d,PX+6,PY+4,PW-12,PH-8,&pc,s->ws_point);
     }else if(t==WT_MIX){
-        st_chip(d,PX,PY,PW,PH,0);ws_mix_pic(d,&v,PX+16,PY+16,PW-26,PH-56);
-        display_type(d,PX+PW/2,PY+PH-14,14,PW,1,rgba(T_MUTED),"BEFORE ABOVE, AFTER BELOW");
+        ws_mix_pic(d,&v,PX+16,PY+8,PW-26,PH-44);
+        display_type(d,PX+PW/2,PY+PH-10,14,PW,1,rgba(T_MUTED),"BEFORE ABOVE, AFTER BELOW");
     }else if(t==WT_BASE){                /* where the recipe starts, what it blends with and how much, the result's colours */
         const struct ws_draft *w=s->ws;
-        int b=w->blend!=WS_OFF,sh=b?w->share:0,bx=PX+16,bw=PW-32,split=bx+bw*(100-sh)/100;
+        int bl=w->blend!=WS_OFF,sh=bl?w->share:0,bx=PX+8,bw=PW-16,split=bx+bw*(100-sh)/100;
         static char pa[8],pb[8];int qa=0,qb=0;
-        st_chip(d,PX,PY,PW,PH,0);
-        label(d,bx,PY+30,14,bw,T_MUTED,"START FROM");
-        label(d,bx,PY+54,18,bw,T_CREAM,s->ws_base?s->ws_base:"");
-        shelf_box(d,bx,PY+70,bw,14,4,T_LINE);
-        if(split>bx)shelf_box(d,bx,PY+70,split-bx,14,4,T_CREAM);
-        if(b&&sh)shelf_box(d,split,PY+70,bx+bw-split,14,4,T_GOLD);
+        label(d,bx,PY+22,14,bw,T_MUTED,"START FROM");
+        label(d,bx,PY+46,18,bw,T_CREAM,s->ws_base?s->ws_base:"");
+        shelf_box(d,bx,PY+62,bw,14,4,T_LINE);
+        if(split>bx)shelf_box(d,bx,PY+62,split-bx,14,4,T_CREAM);
+        if(bl&&sh)shelf_box(d,split,PY+62,bx+bw-split,14,4,T_GOLD);
         pa[0]=pb[0]=0;   /* ln_num has two digits: 100 by hand */
         if(sh)ln_num(pa,8,&qa,100-sh,0);else ln_put(pa,8,&qa,"100");ln_put(pa,8,&qa," %");
         if(sh==100)ln_put(pb,8,&qb,"100");else ln_num(pb,8,&qb,sh,0);ln_put(pb,8,&qb," %");
-        label(d,bx,PY+104,16,bw/2,T_CREAM,pa);
-        if(b)label_right(d,bx+bw,PY+104,16,bw/2,T_GOLD,pb);
-        label(d,bx,PY+136,14,bw,T_MUTED,"BLEND WITH");
-        label(d,bx,PY+160,18,bw,b?T_GOLD:T_DIM,b&&s->ws_blend?s->ws_blend:"None");
-        swatches(d,bx,PY+182,bw,36,&v,0);
+        label(d,bx,PY+96,16,bw/2,T_CREAM,pa);
+        if(bl)label_right(d,bx+bw,PY+96,16,bw/2,T_GOLD,pb);
+        label(d,bx,PY+128,14,bw,T_MUTED,"BLEND WITH");
+        label(d,bx,PY+152,18,bw,bl?T_GOLD:T_DIM,bl&&s->ws_blend?s->ws_blend:"None");
+        swatches(d,bx,PY+172,bw,36,&v,0);
     }
-    /* along the bottom: the controls, three or four at a time about the adjusted one (not with the bars: they are
-       the controls) */
+    /* the controls as rows under the picture, four at a time about the adjusted one (not with the bars: they are the
+       controls) */
     if(!bars){
-        int k=n<=3?n:4,gap=12,cw=(704-16-gap*(k-1))/(k?k:1),first=sel-1;
+        int k=n<=4?n:4,rh=40,first=sel-1;
         if(first>n-k)first=n-k;
         if(first<0)first=0;
         for(int i=first;i<n&&i<first+k;i++)
-            st_ctl_chip(d,16+(i-first)*(cw+gap),340,cw,88,&c[i],&v,&st,s,i==sel);
-    }
-    {   /* the keys (cadcolor.c workspace_key, round 14): the D-pad moves (Left / Right along the row, Up / Down down a
-           column), the dials change, MENU back */
-        int col=t==WT_DETAIL;
-        const struct st_hint hc[]={{K_UD,"Colour"},{K_LR,"H S L"},{"DIAL","Adjust"},{"INFO",bars?"Wheel":"Bars"},{"MENU","Back"}};
-        const struct st_hint hw[]={{K_LR,"Control"},{"DIAL","Adjust"},{"INFO","Set WB"},{"MENU","Back"}};
-        const struct st_hint ho[]={{col?K_UD:K_LR,"Control"},{"DIAL","Adjust"},{"HOLD OK","Reset"},{"MENU","Back"}};
-        const struct st_hint hp[]={{K_LR,"Control"},{"OK","Edit points"},{"HOLD OK","Reset"},{"MENU","Back"}};
-        const struct st_hint hm[]={{K_LR,"Point"},{"DIAL","Move"},{"OK","Add / remove"},{"MENU","Done"}};
-        int pts=c[sel].kind==CK_POINTS;
-        const struct st_hint *h=pts&&s->ws_point>=0?hm:pts?hp:t==WT_COLOUR?hc:s->wb_pending?hw:ho;
-        int hn=t==WT_COLOUR&&!pts?5:4;
-        st_chip(d,16,434,st_hints_w(h,hn)+24,34,0);
-        st_hints(d,h,hn);
+            st_ctl_row(d,PANEL_X+6,PY+PH+6+(i-first)*rh,PANEL_W-12,rh,&c[i],&v,&st,i==sel);
     }
 }
 /* A mono row's name and value, as the panel shows them */
