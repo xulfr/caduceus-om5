@@ -17,6 +17,8 @@ from r511_round2 import slim_rail, name_pill, NAMES, HSL, PROPS, fmt  # noqa: E4
 # Each colour's hue in degrees, in Studio's order from red
 HUE = [0, 320, 280, 230, 205, 185, 165, 120, 85, 55, 30, 15]
 _gid = [0]
+VIEWS = ('One colour', 'All colours')   # round 5 on: Wheel too
+GLASS = True            # round 4 on: the panel (with its title) is drawn once by the screen
 
 
 def grad(s, stops, up=False):
@@ -87,11 +89,12 @@ def plain_list(s, rows, sel, x=68, w=236, y=70):
 
 def view_toggle(s, all_colours, x=316, w=388, y=70):
     """INFO (or a tap) swaps the right-hand picture: one colour's H S L, or one property for every colour"""
-    s.glass(x, y, w, 400, r=14, op=0.86)
-    hw = (w - 24) / 2
+    if GLASS:
+        s.glass(x, y, w, 400, r=14, op=0.86)
+    hw = (w - 24) / len(VIEWS)
     s.add(f'<rect x="{x + 12}" y="{y + 10}" width="{w - 24}" height="36" rx="18" fill="{INK}" fill-opacity="0.6" '
           f'stroke="{LINE}"/>')
-    for i, t in enumerate(('One colour', 'All colours')):
+    for i, t in enumerate(VIEWS):
         on = i == int(all_colours)
         if on:
             s.add(f'<rect x="{x + 14 + i * hw}" y="{y + 12}" width="{hw - 4}" height="32" rx="16" fill="{GOLD}"/>')

@@ -17,22 +17,8 @@ import r511_round3 as r3  # noqa: E402
 import r511_round4 as r4  # noqa: E402
 from r511_mockups import CREAM, MUTED, GOLD, INK, LINE, DIM, SURFACE, esc  # noqa: E402
 from r511_round3 import gslider, grad, hsl, edited  # noqa: E402
-from r511_round4 import screen, panel, X, W, RED, CSS  # noqa: E402
+from r511_round4 import screen, panel, switch, X, W, RED, CSS  # noqa: E402
 from r511_round2 import fmt  # noqa: E402
-
-
-def switch(s, labels, at, y=80):
-    """The view switch: one segment per view, the one shown filled"""
-    hw = (W - 24) / len(labels)
-    s.add(f'<rect x="{X + 12}" y="{y}" width="{W - 24}" height="36" rx="18" fill="{INK}" fill-opacity="0.6" '
-          f'stroke="{LINE}"/>')
-    for i, t in enumerate(labels):
-        on = i == at
-        if on:
-            s.add(f'<rect x="{X + 14 + i * hw:.1f}" y="{y + 2}" width="{hw - 4:.1f}" height="32" rx="16" '
-                  f'fill="{GOLD}"/>')
-        s.text(X + 12 + i * hw + hw / 2, y + 24, 17, INK if on else CREAM, t, anchor='middle')
-    return s
 
 
 def seg(cx, cy, r0, r1, a0, a1):
@@ -69,28 +55,6 @@ def colour_wheel():
         on = k == 'S'
         s.text(X + 170 + j * 64, 444, 18, GOLD if on else CREAM, f'{n} {fmt(r3.HSL[k][RED])}')
     return s, 'Colour, wheel: before inside, after outside; longer with more saturation'
-
-
-def tone_curve():
-    s = screen(4, 'Tone curve', 'Shadows', '+2')
-    panel(s)
-    switch(s, ('Curve', 'Sliders'), 0)
-    y0, h = 122, 246
-    s.curve(X, y0, W, h, sel=1, box=False)
-    ix, iw, iy, ih = X + 14, W - 28, y0 + 14, h - 28
-    pts = [(0, .08), (.25, .30), (.5, .52), (.75, .74), (1, .97)]
-    labels = [('Black point -2', 'start', 10, 20), ('Shadows +2', 'start', 14, 26), ('Midtones 0', 'start', 14, 26),
-              ('Highlights -1', 'end', -14, -14), ('White point 0', 'end', -14, 6)]
-    for i, ((a, b), (t, anc, dx, dy)) in enumerate(zip(pts, labels)):
-        px, py = ix + iw * a, iy + ih * (1 - b)
-        on = i == 1
-        w = len(t) * 8.6 + 22
-        bx = px + dx if anc == 'start' else px + dx - w
-        s.add(f'<rect x="{bx:.0f}" y="{py + dy - 21:.0f}" width="{w:.0f}" height="28" rx="14" fill="{INK}" '
-              f'fill-opacity="0.8" stroke="{GOLD if on else LINE}" stroke-width="{2 if on else 1}"/>')
-        s.text(bx + w / 2, py + dy - 2, 15, GOLD if on else CREAM, t, anchor='middle')
-    gslider(s, X + 16, 396, W - 32, 'Contrast', '+1', [(0, '#7d7d7d'), (1, '#f0f0f0')], 1)
-    return s, 'Tone curve, curve: values on the points (as round 4, with the switch)'
 
 
 def tone_sliders():
@@ -131,7 +95,7 @@ def split_wheel():
 
 
 def wb_grid():
-    s = screen(3, 'White balance', 'Fine tune', 'A+1 G0')
+    s = screen(3, 'White balance', 'Amber · Blue', '+1')
     panel(s)
     switch(s, ('Sliders', 'Grid'), 1)
     gslider(s, X + 16, 150, W - 32, 'Kelvin', '5300 K', [(0, '#6f9cff'), (0.45, '#f4f1ea'), (1, '#ffa040')], 0,
@@ -169,30 +133,34 @@ def detail_crop():
 
 
 def main():
+    """One mosaic of every screen and every view (owner, 2026-12-11: the views judged together)"""
     out = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
     out.mkdir(parents=True, exist_ok=True)
     m.PHOTO_URI = 'data:image/jpeg;base64,' + base64.b64encode(m.PHOTO.read_bytes()).decode()
-    panels = [f() for f in (colour_wheel, tone_curve, tone_sliders, split_wheel, wb_grid, detail_crop)]
+    order = (r4.base, r4.colour_one, r4.colour_all, colour_wheel, r4.split, split_wheel, r4.wb, wb_grid, r4.tone,
+             tone_sliders, r4.mix, r4.detail, detail_crop, r4.moving)
+    panels = [f() for f in order]
     cells = ''.join(f'<div class="cell">{s.svg()}<div class="cap"><b>{chr(65 + i)}</b>{esc(c)}</div></div>'
                     for i, (s, c) in enumerate(panels))
     box = lambda h, items: (f'<div class="box"><h3>{h}</h3><ul>' + ''.join(f'<li>{esc(i)}</li>' for i in items) +
                             '</ul></div>')
-    rules = ['INFO cycles the views; tap the switch on touch', 'The keys and dials move through the same controls '
-             'in every view: only the picture changes', 'Studio keeps the last view per tool; the default is the '
-             'exact one (sliders, one colour)']
-    views = ['Colour: one colour / all colours / wheel', 'Tone curve: curve / sliders; Split tone: sliders / wheel',
-             'White balance: sliders / grid; Detail: sliders / crop', 'Base, Channel mix: one view, no switch']
-    cost = ['Two or three views a tool at most: each is code, memory and a camera test',
-            'Wheels show values small: the pill at the top always reads the control in use']
-    html = (f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Idea 11, views</title><style>{CSS}</style>'
-            '</head><body><div class="sheet"><h1>Idea 11 · <span>the view switch</span></h1>'
-            '<p class="pitch">The One colour / All colours switch as a language for every tool: the same values in '
-            'another picture.</p>'
-            f'<div class="grid">{cells}</div><div class="notes">{box("RULES", rules)}{box("VIEWS", views)}'
-            f'{box("COST", cost)}</div><div class="foot">R5-11 design spike, round 5 (2026-12-11). Hand-drawn in '
-            'Studio\'s navy palette over a sample photo for Live View; not the camera\'s renderer, not built.'
+    rules = ['The panel\'s title: the tool, the control in use and its value; no Live chip',
+             'The rail: ◀ from the first control; ▲ ▼ the tool; its name shows only while moving',
+             'The view switch: INFO cycles (or tap it); the keys move through the same controls in every view; '
+             'the last view kept per tool, the exact one (sliders, one colour) first']
+    keys = ['◀ ▶ ▲ ▼: between the controls on the right', 'Front dial: the value; rear dial: the next colour or '
+            'point (never the tool)', 'HOLD OK: reset the control; MENU: back to the recipe']
+    touch = ['Tap an icon: that tool; swipe in from the left edge: the names', 'Drag any slider, point, dot or '
+             'swatch; tap a mode, a tab or the switch', 'Tap the picture: the panels on / off (and after a moment idle)']
+    html = (f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Idea 11, every screen and view</title>'
+            f'<style>{CSS}</style></head><body><div class="sheet"><h1>Idea 11 · <span>every screen and view</span>'
+            '</h1><p class="pitch">The rail and each tool\'s own picture with every value on it; where a tool has '
+            'more than one picture, the switch at the top cycles them. Base and Channel mix have one.</p>'
+            f'<div class="grid">{cells}</div><div class="notes">{box("RULES", rules)}{box("KEYS", keys)}'
+            f'{box("TOUCH", touch)}</div><div class="foot">R5-11 design spike, the design to build (2026-12-11). '
+            'Hand-drawn in Studio\'s navy palette over a sample photo for Live View; not the camera\'s renderer.'
             '</div></div></body></html>')
-    p = out / 'idea-11-views.html'
+    p = out / 'idea-11-all.html'
     p.write_text(html, encoding='utf-8')
     print(p)
 

@@ -48,7 +48,7 @@ The tone curve is its own picture. Drawn by
 
 The owner's cut: no written list, only the rail (names only while moving)
 and each tool's own visual with every value on it; All colours gets
-before/after swatches too. [All nine screens](idea-11-screens.jpg): Base,
+before/after swatches too. [All nine screens](idea-11-all.jpg): Base,
 Colour (one colour, all colours), Split tone, White balance, Tone curve,
 Channel mix, Detail (with a 1:1 crop), and the rail while moving. Tools and
 controls as CADCOLOR's workspace has them. Drawn by
@@ -58,11 +58,17 @@ controls as CADCOLOR's workspace has them. Drawn by
 
 The One colour / All colours switch as a language for every tool: the same
 values in another picture, INFO cycles the views, the keys stay the same,
-Studio keeps the last view per tool. [The extra views](idea-11-views.jpg):
+Studio keeps the last view per tool. [The extra views](idea-11-all.jpg):
 Colour wheel (before inside, after outside), Tone curve as curve or sliders,
 Split tone wheel, White balance grid (the camera's own fine-tune grid),
 Detail as a large 1:1 crop. Base and Channel mix keep one view. Drawn by
 `tools/design/r511_round5.py`.
+
+Owner's last amendment (2026-12-11): no Live chip; the panel starts at the top
+of the screen with the tool and the control in use as its title. Rounds 4
+and 5 are now one mosaic, [every screen and view](idea-11-all.jpg), each
+tool with its view switch (`r511_round5.py` draws it). This is the design to
+build.
 
 Every idea shows overflow (chevrons, cut-off tiles or a list) for rows
 with more controls than fit, such as the tone curve.
