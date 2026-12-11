@@ -65,7 +65,7 @@ screen shows; that run's log is in CORE.LOG.
    move; the picture should change to each look as it is highlighted (any lag? flicker?). New look shows the profile's own.
 2. INFO: the recipe card on and off. Front dial: Colour, Mono, Stock. Taps on a frame and on a tab.
 3. Down on a card look, change something, MENU: saved under the same name, a gold dot on its frame. Up (More) on it:
-   Restore card version - the card's look again.
+   Restore card version - the card's look again. The same on a mono preset (Restore built-in version).
 4. Mono tab from Colour Profile 2, OK: Monochrome Profile 2 is chosen (pill top right said so first).
 5. Stock: chips, ART rows with I/II/III; OK chooses the mode and goes to shooting; Picture Mode screen opens the camera's.
 6. Any crash: what was on screen and the last keys (the debug card's trace).

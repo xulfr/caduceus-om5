@@ -29,8 +29,8 @@ needs the owner's camera.
 **2026-12-11 (host only; R5-16 built).** Owner chose the filmstrip (research/r5-16-mockups/). CADCOLOR 0.23: tabs
 Colour | Mono | Stock (`liblist.c` `lib_build`, `lib_stock_layout`); `draw_library` (strip, card on INFO, Stock list);
 `preview_follow` shows the highlighted look over Live View (`lib_preview`); taps via `lib_touch`; card looks edited in
-place (studioarchive SEC_ORIGIN, `origin_of`/`stand_in`, Restore card version); `mono_target`: CP n -> MP n. Open: mono
-presets edited in place; the round 19 crash (owner to say what was pressed). Checklist 6.
+place (studioarchive SEC_ORIGIN, `origin_of`/`stand_in`, Restore card version); `mono_target`: CP n -> MP n. Mono presets the
+same (`mono_origin`: a copy named as a preset). Open: the round 19 crash (owner to say what was pressed). Checklist 6.
 
 **2026-12-11 (round 17b read; round 18 cards).** Freezes were not touch: round 15's card crashed too; RAM log: new ISP
 tables 7 ms into a half-press out of a tool page, restart 100 ms later. Core 0049 (`isp_override` -2 while

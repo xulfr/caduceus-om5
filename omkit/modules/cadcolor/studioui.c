@@ -769,7 +769,7 @@ static void draw_sheet(struct display_list *d,const struct studio_style *s)
         int r=s->sheet_rows[i];
         static const char *const mp[]={"Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
         const char *l=s->mono && r>=SR_CP1 && r<=SR_CP3?mp[r-SR_CP1]:r==SR_COMMIT&&s->ws_ok?s->ws_ok:r==SR_DISCARD&&s->sheet==SH_LEAVE?"Discard":
-                      r==SR_RESET_TOOL?s->reset_label:r==SR_EDIT?"Edit":r==SR_RESTORE?"Restore card version":r==SR_PASTE?s->paste_label:r==SR_DISCARD&&s->sheet==SH_RESET?"Undo all changes":r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
+                      r==SR_RESET_TOOL?s->reset_label:r==SR_EDIT?"Edit":r==SR_RESTORE?(s->restore_builtin?"Restore built-in version":"Restore card version"):r==SR_PASTE?s->paste_label:r==SR_DISCARD&&s->sheet==SH_RESET?"Undo all changes":r==SR_PASTE_FROM?"From":r==SR_PALETTE?"Studio colours":r>=0&&r<=SR_CP3?labels[r]:"";
         st_row(d,160,y+38*i,400,(i==s->sheet_row?ROW_SELECTED|ROW_FOCUS:0)|(r==SR_DELETE||r==SR_DISCARD||r==SR_RESTORE?ROW_ALERT:0)|
                (r==SR_SLOTS||r==SR_PASTE?ROW_OPENS:0),l?l:"",
                r>=SR_CP1&&r<=SR_CP3?s->slot_text[(s->mono?3:0)+r-SR_CP1]:r==SR_PASTE_FROM?s->paste_from:
@@ -1559,7 +1559,7 @@ static void lib_mark(struct display_list *d,int x,int y,int src,unsigned colour)
 }
 static const char *lib_src_words(int src)
 {
-    return src&LS_EDITED?"From card, edited":src&LS_CAMERA?"Made in camera":src&LS_CARD?"From card":
+    return src&LS_EDITED?(src&LS_BUILTIN?"Built in, edited":"From card, edited"):src&LS_CAMERA?"Made in camera":src&LS_CARD?"From card":
            src&LS_BUILTIN?"Built into Studio":"";
 }
 static const char *lib_name(const struct studio_style *s,int it)

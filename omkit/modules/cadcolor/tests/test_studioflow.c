@@ -527,8 +527,8 @@ static void mono_flow(void){
     /* After a restart the cells still say Red Filter */
     mono_applied[1]=0;
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
-    /* Edit it as a new copy */
-    press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
+    /* Edit it (R5-16): the copy it makes will stand in for the preset, under its name */
+    press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Red Filter",10) && mono.origin==2);
     {   /* R5-15 (round 18's notes): in a mono tool Up/Down or the rear dial the row, the front dial alone the value,
            Left onto the rail, Right nothing; on the tools list the rear dial the tool */
         struct mono_look keep=mono.draft;
@@ -609,7 +609,8 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.focus && mono.tool==MT_DETAIL && mono.row[MT_DETAIL]==1);
     CHECK(mono.draft.v[MC_GRAIN]==3 && !mono_keep);
     go_left();press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_WSMORE);
-    sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_NAME);
+    sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
+    CHECK(mono.page==MP_NAME && !strncmp(mono.name,"Mono 01",7) && !mono.origin);   /* Save as new: a variant */
     /* A torn write keeps the library and the card as they were */
     short_write=1;press(OMK_KEY_OK,0);flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(mono.message,"Card write failed") && !mono_lib.count && mono.page==MP_NAME);
@@ -621,6 +622,7 @@ static void mono_flow(void){
     CHECK(mono_read(api,NULL,&disk) && disk.count==1 && disk.copies[0].v[MC_GRAIN]==3 && disk.copies[0].v[MC_TONING]==1);
     /* Favourite and apply the copy, then delete it: favourite gone, the profile keeps its settings */
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE && mono.choice==0);
+    for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);   /* Edit, Duplicate, Rename, then the favourite */
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);CHECK(mono_stars_of(&mono_lib)==1u<<MONO_PRESETS);
     CHECK(mono.page==MP_LIBRARY && mono.cursor==MONO_PRESETS && mono_item==MONO_PRESETS);
     CHECK(lib.tab==LT_MONO && lib.row[0]==LR_NEW_MONO && lib_find(&lib,nlooks+MONO_PRESETS)>0);   /* your mono recipes */
@@ -640,7 +642,7 @@ static void mono_flow(void){
     CHECK(mono_lib.count==1 && mono_stars_of(&mono_lib)==(1u<<MONO_PRESETS) && mono.cursor==MONO_PRESETS);
     CHECK(!strcmp(mono_names[mono.cursor],"Mono 01") && mono_lib.copies[0].v[MC_FILTER]==5 && cell_store[1008]==5);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_MANAGE);snapshot("mono-manage");
-    for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
+    for(int i=0;i<4;i++)press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono.page==MP_CONFIRM);
     int before=mono_writes;
     CHECK(mono.choice==0);press(OMK_KEY_DOWN,0);
@@ -663,10 +665,20 @@ static void mono_flow(void){
     press(OMK_KEY_RIGHT,0);CHECK(mono.focus);tap_ok();CHECK(!mono.focus && mono.page==MP_EDITOR);   /* OK: Done */
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
     CHECK(!visit && !mono_keep && mono_lib.count==1 && mono_applied[1]==MONO_PRESETS+1);
-    press(OMK_KEY_INFO,0);press(OMK_KEY_INFO,0);
-    for(int i=0;i<3;i++)press(OMK_KEY_DOWN,0);
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);
-    flush_job();press(OMK_KEY_OK_UP,0);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+    /* R5-16: that was an edit of the preset Neutral - saved under its name, standing in for it in its place; its More
+       ends in Restore built-in version (no question), which deletes the copy, the profile keeping its settings */
+    CHECK(!strcmp(mono_names[MONO_PRESETS],"Neutral") && mono_origin(&mono_lib,MONO_PRESETS)==1);
+    CHECK(mono_stand_in(&mono_lib,0)==MONO_PRESETS);
+    press(OMK_KEY_INFO,0);CHECK(mono.cursor==MONO_PRESETS && lib_find(&lib,nlooks)<0 && lib_find(&lib,nlooks+MONO_PRESETS)==1);
+    CHECK(lib_src_cb(nlooks+MONO_PRESETS)==(LS_BUILTIN|LS_EDITED));
+    press(OMK_KEY_INFO,0);
+    {int rows[MM_COUNT],n=mono_manage_rows(&mono,&mono_lib,rows);CHECK(n==5 && rows[0]==MM_EDIT && rows[4]==MM_RESTORE);}
+    snapshot("mono-manage-standin");
+    for(int i=0;i<4;i++)press(OMK_KEY_DOWN,0);
+    press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
+    CHECK(!strcmp(mono.message,"Built-in version restored") && !mono_lib.count && mono.cursor==0 && mono.page==MP_LIBRARY);
+    CHECK(!mono_applied[1] && !strcmp(mono_gone[1],"Neutral"));
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     /* Both generations damaged: read only, no write is attempted */
     files[3].data[0]^=1;files[4].data[0]^=1;
     CHECK(!mono_read(api,NULL,&disk));
@@ -1180,7 +1192,7 @@ static void entry_flow(void){
     CHECK(entry() && visit && !no_dest);press(OMK_KEY_OK_UP,0);
     to_settings();sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_SLOTS && style.slot_row==2 && style.slot_in_use==2);
-    CHECK(!strcmp(style.slot_text[2],shelf_names[nlooks-1]) && !strcmp(style.slot_text[4],"Mono 01"));   /* deleted, its settings kept */
+    CHECK(!strcmp(style.slot_text[2],shelf_names[nlooks-1]) && !strcmp(style.slot_text[4],"Neutral"));   /* deleted, its settings kept */
     snapshot("slots");
     press(OMK_KEY_DIAL_FRONT,-3);CHECK(style.slot_row==5);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);

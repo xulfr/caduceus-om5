@@ -862,7 +862,9 @@ static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
 {
     for(int i=0;i<nlooks;i++)colour_origin_v[i]=(signed char)origin_of(i);
     c->n=nlooks;c->looks=imported;c->fav=colour_favs();c->origin=colour_origin_v;
-    m->n=MONO_PRESETS+(int)mono_lib.count;m->looks=MONO_PRESETS;m->fav=mono_lib.fav;m->origin=0;
+    static signed char mono_origin_v[MONO_MAX];
+    for(int i=0;i<MONO_PRESETS+(int)mono_lib.count && i<MONO_MAX;i++)mono_origin_v[i]=(signed char)mono_origin(&mono_lib,i);
+    m->n=MONO_PRESETS+(int)mono_lib.count;m->looks=MONO_PRESETS;m->fav=mono_lib.fav;m->origin=mono_origin_v;
 }
 static void lib_tab_put(int t)
 {
@@ -909,7 +911,7 @@ static int lib_tab_turn(int item,int dir,int half)
 static int lib_src_cb(int it)
 {
     if(it<0)return 0;
-    if(it>=nlooks)return it-nlooks<MONO_PRESETS?LS_BUILTIN:LS_CAMERA;
+    if(it>=nlooks)return it-nlooks<MONO_PRESETS?LS_BUILTIN:mono_origin(&mono_lib,it-nlooks)?LS_BUILTIN|LS_EDITED:LS_CAMERA;
     if(it<imported)return LS_CARD;
     return origin_of(it)?LS_CARD|LS_EDITED:LS_CAMERA;
 }
@@ -1230,6 +1232,11 @@ static void mono_sync(void)
 /* The mono list; a recipe row follows mono.cursor */
 static void mono_lib_sync(void)
 {
+    if (mono.cursor >= 0 && mono.cursor < MONO_PRESETS) {   /* R5-16: a preset's stand-in is drawn in its place */
+        int j = mono_stand_in(&mono_lib, mono.cursor);
+        if (j >= 0)
+            mono.cursor = j;
+    }
     if (mono_item >= 0)
         mono_item = mono.cursor;
     lib_tab_build(mono_item >= 0 ? nlooks + mono_item : mono_item);
@@ -1261,12 +1268,14 @@ static int mono_draw(void)
     ms.letter = mono.letter;
     ms.renaming = mono.renaming;
     if(mono.page==MP_MANAGE){
-        static const int action[MM_COUNT]={SR_FAV,SR_DUP,SR_RENAME,SR_DELETE,SR_SLOTS};
+        static const int action[MM_COUNT]={SR_FAV,SR_DUP,SR_RENAME,SR_DELETE,SR_SLOTS,SR_EDIT,SR_RESTORE};
         int rows[MM_COUNT];
-        ms.sheet=SH_MORE;ms.sheet_title=mono_names[mono.cursor];
-        ms.sheet_n=mono_manage_rows(&mono,rows);ms.sheet_row=mono.choice;
-        for(int i=0;i<ms.sheet_n;i++)ms.sheet_rows[i]=action[rows[i]];
-        if(mono.cursor>=0&&mono.cursor<MONO_MAX&&mono_lib.fav[mono.cursor])ms.sheet_rows[0]=SR_UNFAV;
+        ms.sheet=SH_MORE;ms.sheet_title=mono_names[mono.cursor];ms.restore_builtin=1;
+        ms.sheet_n=mono_manage_rows(&mono,&mono_lib,rows);ms.sheet_row=mono.choice;
+        for(int i=0;i<ms.sheet_n;i++){
+            ms.sheet_rows[i]=action[rows[i]];
+            if(rows[i]==MM_STAR&&mono.cursor>=0&&mono.cursor<MONO_MAX&&mono_lib.fav[mono.cursor])ms.sheet_rows[i]=SR_UNFAV;
+        }
     }else if(mono.page==MP_CONFIRM){
         ms.sheet=SH_DELETE;ms.sheet_title="Delete this saved copy?";
         ms.sheet_body=mono.message?mono.message:"A profile using it keeps its settings.";
@@ -2486,7 +2495,7 @@ static int sheet_key(omk_ev_pm_key *d)
         tail=OMK_KEY_OK;style.sheet=SH_NONE;
         if(mono_visit && (kind==SH_LEAVE || kind==SH_WSMORE || kind==SH_RESET)){
             if(row==SR_RESET_TOOL){mono_reset_tool(&mono);mono.message="Reset";}
-            if(row==SR_SAVEAS){mono.page=MP_NAME;mono.renaming=0;mono.letter=0;}
+            if(row==SR_SAVEAS){mono_new_name(&mono,&mono_lib);mono.page=MP_NAME;mono.renaming=0;mono.letter=0;}   /* R5-16: a variant */
             if(row==SR_DISCARD){
                 if(kind==SH_LEAVE){mono.page=MP_LIBRARY;mono.dirty=0;}
                 else{

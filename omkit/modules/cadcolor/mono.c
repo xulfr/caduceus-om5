@@ -288,22 +288,10 @@ static void mono_base_draft(struct mono_ui *ui, const struct mono_archive *a)
     ui->dirty=1;
 }
 
-void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
+/* The first "Mono NN" no recipe uses (three digits past 99): a recipe of its own, standing in for none */
+void mono_new_name(struct mono_ui *ui, const struct mono_archive *a)
 {
-    if (i >= 0)
-        ui->draft = *mono_at(a, i);
-    else
-        for (int c = 0; c < MC_COUNT; c++)
-            ui->draft.v[c] = mono_neutral[c];
-    ui->source=i;ui->dirty=i<0;
-    ui->base=i<0?0:i;
-    ui->mixb=-1;ui->share=50;
-    ui->editing=-1;
-    ui->tool=MT_BASE;
-    ui->focus=0;ui->rail=0;
-    for(int t=0;t<MT_COUNT;t++)ui->row[t]=0;
-    ui->page = MP_EDITOR;
-    /* the first "Mono NN" no recipe uses (three digits past 99) */
+    ui->origin = 0;
     for (int n = 1; n <= MONO_MAX; n++) {
         char name[LOOK_NAME + 1] = "Mono 00     ";
         int used = 0, end = n > 99 ? 8 : 7;
@@ -320,6 +308,52 @@ void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
         }
     }
 }
+int mono_origin(const struct mono_archive *a, int i)
+{
+    if (i < MONO_PRESETS || i >= MONO_PRESETS + (int)a->count)
+        return 0;
+    for (int p = 0; p < MONO_PRESETS; p++)
+        if (mono_same(mono_at(a, i)->name, mono_presets[p].name))
+            return p + 1;
+    return 0;
+}
+int mono_stand_in(const struct mono_archive *a, int p)
+{
+    for (int i = MONO_PRESETS; i < MONO_PRESETS + (int)a->count; i++)
+        if (mono_origin(a, i) == p + 1)
+            return i;
+    return -1;
+}
+void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i)
+{
+    if (i >= 0)
+        ui->draft = *mono_at(a, i);
+    else
+        for (int c = 0; c < MC_COUNT; c++)
+            ui->draft.v[c] = mono_neutral[c];
+    ui->source=i;ui->dirty=i<0;
+    ui->base=i<0?0:i;
+    ui->mixb=-1;ui->share=50;
+    ui->editing=-1;
+    ui->tool=MT_BASE;
+    ui->focus=0;ui->rail=0;
+    for(int t=0;t<MT_COUNT;t++)ui->row[t]=0;
+    ui->page = MP_EDITOR;
+    /* R5-16: an edit of a preset no copy stands in for yet is saved under the preset's name, in its place */
+    ui->origin = 0;
+    if (i >= 0 && i < MONO_PRESETS && mono_stand_in(a, i) < 0) {
+        int end = 0;
+        for (int j = 0; j < LOOK_NAME; j++) {
+            if (!mono_presets[i].name[j])
+                end = 1;
+            ui->name[j] = end ? ' ' : mono_presets[i].name[j];
+        }
+        ui->name[LOOK_NAME] = 0;
+        ui->origin = i + 1;
+        return;
+    }
+    mono_new_name(ui, a);
+}
 
 int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, int i)
 {
@@ -332,15 +366,16 @@ int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, in
     return 1;
 }
 
-int mono_manage_rows(const struct mono_ui *ui, int rows[MM_COUNT])
+int mono_manage_rows(const struct mono_ui *ui, const struct mono_archive *a, int rows[MM_COUNT])
 {
-    int n = 0;
-    rows[n++] = MM_STAR;
+    int n = 0, copy = ui->cursor >= MONO_PRESETS;
+    rows[n++] = MM_EDIT;
     rows[n++] = MM_COPY;
-    if (ui->cursor >= MONO_PRESETS) {
+    if (copy)
         rows[n++] = MM_RENAME;
-        rows[n++] = MM_DELETE;
-    }
+    rows[n++] = MM_STAR;
+    if (copy)
+        rows[n++] = mono_origin(a, ui->cursor) ? MM_RESTORE : MM_DELETE;
     return n;                               /* Profile slots: under Settings (R4-6) */
 }
 
@@ -495,8 +530,18 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             ui->page = MP_LIBRARY;
             ui->message = 0;
         } else if (key == OMK_KEY_OK) {
-            int rows[MM_COUNT], n = mono_manage_rows(ui, rows), c = rows[ui->choice >= 0 && ui->choice < n ? ui->choice : 0];
+            int rows[MM_COUNT], n = mono_manage_rows(ui, a, rows), c = rows[ui->choice >= 0 && ui->choice < n ? ui->choice : 0];
             ui->message = 0;
+            if (c == MM_EDIT) {             /* as Right on the library: a copy in place, a preset (its stand-in) new */
+                ui->page = MP_LIBRARY;
+                return mono_key(ui, a, writable, OMK_KEY_RIGHT, 0);
+            }
+            if (c == MM_RESTORE) {          /* the copy goes; the preset is back in its place */
+                ui->page = MP_LIBRARY;
+                ui->op = MO_DELETE;
+                ui->op_index = ui->cursor;
+                return MA_SAVE;
+            }
             if (c == MM_SLOTS) {
                 ui->page = MP_LIBRARY;
                 return MA_SLOTS;
@@ -508,6 +553,9 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 return MA_SAVE;
             } else if (c == MM_COPY) {
                 if(mono_edit(ui,a,writable,ui->cursor)){
+                    if(ui->origin){         /* Duplicate: a variant of its own, never a stand-in */
+                        mono_new_name(ui,a);
+                    }
                     ui->op=MO_COPY;ui->op_index=ui->cursor;ui->page=MP_MANAGE;
                     return MA_SAVE;
                 }
@@ -528,7 +576,7 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 ui->page = MP_NAME;
             }
         } else if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || mono_dial(key)) {
-            int rows[MM_COUNT], n = mono_manage_rows(ui, rows);
+            int rows[MM_COUNT], n = mono_manage_rows(ui, a, rows);
             int d = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : (int)(steps % n);
             ui->choice = ((ui->choice + d) % n + n) % n;
             ui->message = 0;
@@ -562,7 +610,7 @@ static int mono_take_name(struct mono_ui *ui, const struct mono_archive *a, char
     for (int j = 0; j <= LOOK_NAME; j++)
         out[j] = j < length ? ui->name[j] : 0;
     for (int j = 0; j < MONO_PRESETS + (int)a->count; j++)
-        if (j != self && mono_same(out, mono_at(a, j)->name)) {
+        if (j != self && j != ui->origin - 1 && mono_same(out, mono_at(a, j)->name)) {
             ui->message = "Name already in use";
             return 0;
         }
@@ -599,6 +647,7 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
                 return 0;
             }
         } else if (ui->op == MO_RENAME) {
+            ui->origin = mono_origin(a, at);   /* a stand-in may keep its preset's name */
             if (!mono_take_name(ui, a, next->copies[c].name, at))
                 return 0;
             if (mono_same(next->copies[c].name, a->copies[c].name)) {
@@ -649,4 +698,8 @@ void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struc
         ui->renaming = 0;
     }
     ui->message = done[ui->op];
+    if (ui->op == MO_DELETE && mono_origin(old, at)) {   /* R5-16: Restore built-in version - the cursor on it */
+        ui->cursor = mono_origin(old, at) - 1;
+        ui->message = "Built-in version restored";
+    }
 }
