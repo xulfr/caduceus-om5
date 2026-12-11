@@ -26,11 +26,18 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-11 (host only, R5-19).** Grain in Live View: core 0052 plus CADCOLOR 0.26. S gives a colour mode's
+photo Live View developments (type 0x0030, stage 0, its job key 9 or 11, stock case 0) the Monochrome Profile's Live View
+blend case 32, the generator. A writes Y 50/75/100 x `[grain] live`% and the chroma (select 0x24). The debug log
+names the Live View job key seen. The grain row's note is "Live View: approx.". Glow and vignette are not built: they
+need the ART planner or a map on the CPU 2 path (research/LIVE-VIEW-EFFECTS-2026-12-11.md). Checklist F. Not built
+for the camera yet (owner: no build now).
+
 **2026-12-11 (host only, R5-18).** Grain types: CADCOLOR 0.25. Colour grain never ran: no tiles on the card. Now
 build.py puts OMKit's 11 tiles in the camera card's OMKIT/GRAIN (grainset.py copy; NOTICE, README.TXT); RX_GRAIN_TYPE
 (recipemix.h, 17 fields; archive reads 16), WP_GRAIN_TYPE (a choice like the WB mode), `grain_types()` maps names to
 grain_list numbers; cm_state's extra field at the record's end (CDCM version 3). R5-19 (live effects) and R5-20 (RAW
-edit, low) are research rows. Checklist E. Round 21 cards (0.24) are with the owner; 0.25 not built.
+edit, low) are research rows. Checklist E.
 
 **2026-12-11 (round 20 read; host only, R5-17).** CADCOLOR 0.24: no tools-list page (`ws_focus=0` is the rail, drawn
 over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); front dial sign flipped once in the
@@ -52,17 +59,7 @@ tables 7 ms into a half-press out of a tool page, restart 100 ms later. Core 004
 logged ~10 s on, keys never reached pm_key again: touch hung the screen under Studio. Core 0048: `touch_on` is now bits
 (TOUCH_LOG, TOUCH_HOLD), `[core] touch` in both builds, the held presses counted and logged.
 
-**2026-12-11 (round 15 read; round 16 cards).** Owner: no crashes, the tool screen right; rear dial and D-pad muddled.
-R5-14 in CADCOLOR 0.19: `ws_stops`/`ws_stop_at`/`ws_stop_fix`, `style.ws_part`/`ws_half` (WS_PART_*), drawn by
-`g_part`/`g_half`; mono_key the same. Touch: core 0047 (`drv_touch_seen` answers 1 to hold back; trampoline skips the
-callback); research note's round 15 section. Tests: test_studioflow's `press()` maps round 13's intents onto the stops.
-
-**2026-12-11 (host only).** R5-11 chosen: idea 11 (research/r5-11-mockups/idea-11-all.jpg). R5-13 built it in CADCOLOR
-0.18: `draw_see_through` is the rail (`st_rail`, `ws_rail`: Left from the first control, Up/Down the tool) and a panel
-titled with the tool and control; `st_grow`/`st_gbar` gradient sliders; `ws_views`/`ws_view[]` per tool (INFO);
-`studio_hit`/`studio_touch` (not yet called). Heaviest Live View frame 335 records. Checklist 5c.
-
-Earlier: 2026-12-08 and the 12-10 boot work are in
+Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
 steps 1-11, the restarts) are in [docs/archive/HANDOVER-2026-12-07.md](docs/archive/HANDOVER-2026-12-07.md).
 

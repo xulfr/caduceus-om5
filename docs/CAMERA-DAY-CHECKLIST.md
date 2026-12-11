@@ -1,7 +1,7 @@
 # Next camera day: what to check (round 21, written 2026-12-11)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
-From CADCOLOR 0.25 (a later card): **E** (grain types) too.
+From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -76,13 +76,33 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## F. Grain in Live View (CADCOLOR 0.26, core 0052, R5-19) - only on a card built from 0.26
+The camera's own Monochrome Profile grain generator, given to a colour mode's Live View. It is per pixel: the grain
+type and size are on stills only.
+1. A colour recipe on Color Creator with Detail › Grain Med. The log should say
+   `grain: live view of job key 9: the generator, gain 75, chroma 0`.
+2. Does Live View show grain? On the debug card, the log line `grain: live view developments of job key N; the
+   generator given G, written W (key K)` tells what happened:
+   - **N = K, G and W counting up:** it works. Say how it looks: too strong or weak, smooth, and whether it shimmers.
+   - **N is not K:** Live View uses another job key. Send the number.
+   - **G = 0:** the stock pipeline gave those passes a case of its own.
+3. Grain colour High: colour speckle in Live View too.
+4. Low, Med, High: the strength steps should be visible. To make it stronger or weaker, `OMKIT.INI` `[grain] live = 150`
+   (percent, 0 off) needs no rebuild.
+5. Switch to a Monochrome Profile with its own grain: unchanged from stock. Video recording: any grain in movies?
+   (Expect none: that is another job type.)
+6. Any stutter or freeze in Live View: say so straight away (battery out). It runs on every frame.
+
+Glow and vignette in Live View are not built. The research note `research/LIVE-VIEW-EFFECTS-2026-12-11.md` says why and
+what comes next.
+
 ## E. Grain types (CADCOLOR 0.25, R5-18) - only on a card built from 0.25
 The card now carries OMKit's 11 grain tiles in `OMKIT/GRAIN`. Grain has never been on a still from Studio before.
 1. Log at power-on: `effects on stills: grain service taken, 11 grain tiles, 11 of 11 grain types` and
    `grain: the look's grain by CADCOLOR: 11 tiles, slot 589888 bytes`. Any `no room for the tile slot`: say so.
 2. A colour recipe on Color Creator (or a Colour Profile): Detail › Grain Med, then Grain type (it appears below Grain):
    front dial through the types. Take a still of a flat, mid-grey subject at each of two types, e.g. Tabular 400 and
-   Cine 500T: the grain should look clearly different (fine vs coarse). Live View shows none (stills only).
+   Cine 500T: the grain should look clearly different (fine vs coarse). Live View shows a per-pixel grain from 0.26 (F), not the type.
 3. Grain colour Medium on one still: colour speckle in the grain.
 4. Boot time: compare `ready` in the log with round 20's (2.2-2.9 s); the tiles add 11 header reads only.
 

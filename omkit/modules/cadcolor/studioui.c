@@ -1803,7 +1803,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
         int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
-        const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f>=WP_HALATION?"Stills only":
+        const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f==WP_GRAIN||f==WP_GRAIN_COLOUR?"Live View: approx.":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
         if(!s->ws_rail)g_note(d,w);
     }

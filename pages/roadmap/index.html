@@ -504,8 +504,8 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 </tr>
 <tr>
 <td>R5-19</td>
-<td><strong>Effects in Live View</strong> (owner, 2026-12-11): which effects can show live. Not halation (owner: neither real nor an imitation). Grain: the Monochrome Profile's own grain is the firmware's generator and already live (case 32, stage <code>0x902</code>); colour grain in Live View would need that generator blend in the colour live view's list - Ghidra first. Glow: the camera's Soft Focus has a live path for the ART filter (OM-3 project: a separate live view hook). Vignette: whether the shading reaches Live View (R4-8)</td>
-<td>research; nothing built</td>
+<td><strong>Effects in Live View</strong> (owner, 2026-12-11: "colour grain, soft focus glow, and vignette in live view"). Not halation (owner: neither real nor an imitation). <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/LIVE-VIEW-EFFECTS-2026-12-11.md">Research note</a>. <strong>Grain</strong>: core 0052 gives the mode's Live View developments the Monochrome Profile's Live View generator (case 32), with Y 50/75/100 for Low/Med/High scaled by <code>[grain] live</code> (0 off), and its colour in Cb/Cr. Per pixel: the type and size stay on stills. <strong>Glow</strong> and <strong>vignette</strong>: not built. They need the ART planner, its buffers or a map on Live View's CPU 2 path. The next step for each is in the note</td>
+<td>grain host done (CADCOLOR 0.26, camera check: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CAMERA-DAY-CHECKLIST.md">checklist F</a>); glow and vignette research</td>
 </tr>
 <tr>
 <td>R5-20</td>

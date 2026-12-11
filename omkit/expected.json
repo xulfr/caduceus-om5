@@ -51,21 +51,22 @@
     "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch",
     "0049-fix-isp-No-new-colour-tables-during-a-half-press-or-.patch",
     "0050-feat-ui-Touch-to-a-module-s-whole-screen-visit-the-t.patch",
-    "0051-fix-store-No-card-file-opened-while-USB-Storage-owns.patch"
+    "0051-fix-store-No-card-file-opened-while-USB-Storage-owns.patch",
+    "0052-feat-grain-The-picture-mode-s-grain-in-its-Live-View.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "b2b705fd93a830da708d27954a70696ef196f31bf08d6d6cf5c50cc7a55c2d21",
-      "size": 155200
+      "sha256": "b2a9f9b1b3afee056a6bbb183c387a553c56e6766eafe4f94f9a615d75086285",
+      "size": 155968
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "6b922d28ea5aead48b96c7caad5eee32d51be90ac4d023d5905e5c8040d23980",
-      "size": 233088
+      "sha256": "a4d424b5ea93bd5a1fc0c04c7e661fd0e58ddc090259e82f9d3f2951c07186cb",
+      "size": 233984
     },
     "CADCOLOR.OMM": {
-      "sha256": "86e09201782624414c6a1d1d98dfe98f7dca98d7d2ec0eaa8ab78e40c4f48e34",
-      "size": 142844
+      "sha256": "eb82574241d16a321526b1fcb01d51c4fca9574d51524275809edc9ef0b3a234",
+      "size": 142888
     },
     "CADDRAWT.OMM": {
       "sha256": "26464d10755a2e021903fbf8e5580d2484d49f84366b0a72df8b3e7aea705b65",
