@@ -53,10 +53,24 @@ const char *studio_palette_label(int k)
 #define T_INK (pal->ink)
 #define T_ALERT (pal->alert)
 #define T_FILL (pal->fill)
-#define rgba(c) ((c)<<8|255u)
+/* R5-15: the ink's opacity (255 but for the rail's unselected icons, which let more of Live View through) */
+static unsigned ink=255u;
+#define rgba(c) ((c)<<8|ink)
+#define INK(a) ((a)*ink/255u)
+/* R5-15 (owner 2026-12-11): the rail bigger - 7 tools 58 px apart in a 66 px column, icons 18 px from their middle (owner: bigger still) */
+#define RAIL_Y 34
+#define RAIL_STEP 58
+#define RAIL_X 8
+#define RAIL_W 66
+#define RAIL_RIGHT (RAIL_X+RAIL_W+4)
+#define RAIL_ICON 18
 int display_advance(int cap,const char *s);
+/* R5-15: how far down the panel's content reaches (labels and touch areas right of PANEL_X), for panel_fit */
+static int g_bottom;
+#define G_EXTENT(x,b) do{if((x)>=330&&(b)>g_bottom)g_bottom=(b);}while(0)
 static void label(struct display_list *d,int x,int y,int cap,int width,unsigned colour,const char *s)
 {
+    G_EXTENT(x,y+6);
     display_type(d,x,y,cap,width,0,rgba(colour),s);
 }
 /* Right-aligned at x; squeezed into width like label. Returns the width drawn */
@@ -64,6 +78,7 @@ static int label_right(struct display_list *d,int x,int y,int cap,int width,unsi
 {
     int w=display_advance(cap,s);
     if(w>width)w=width;
+    G_EXTENT(x,y+6);
     display_type(d,x-w,y,cap,width,0,rgba(colour),s);
     return w;
 }
@@ -76,7 +91,11 @@ static void sign(struct display_list *d,const int *p,unsigned n,unsigned colour)
     ops[n]=0;
     display_path(d,ops,xy,n+1,n,rgba(colour),0);
 }
-static void st_dot(struct display_list *d,int x,int y,int r,unsigned colour){shelf_oval(d,x-r,y-r,2*r,2*r,colour);}
+static void st_circle(struct display_list *d,int cx,int cy,int r,unsigned rgba_,unsigned stroke);
+static void st_dot(struct display_list *d,int x,int y,int r,unsigned colour)
+{
+    if(ink==255u)shelf_oval(d,x-r,y-r,2*r,2*r,colour);else st_circle(d,x,y,r,rgba(colour),0);
+}
 /* A chevron (> or <) as a filled outline, centred on x, y */
 static void st_chevron(struct display_list *d,int x,int y,int s,int left,unsigned colour)
 {
@@ -562,10 +581,12 @@ static unsigned sector_rgb(const struct recipe *v,int k,int dh,int ds,int dl)
 }
 /* R5-13 phase 4: the touch areas of the Live View frame being drawn, latest on top */
 #define ST_HITS 64
+static int g_panel_end=470;             /* R5-15: the panel's foot, as panel_fit left it (below it, the picture) */
 static struct {short x,y,w,h;struct st_hit a;} st_hits[ST_HITS];
 static int st_nhits;
 static void hit_add(int x,int y,int w,int h,int kind,int idx,int p,int sector,int bx,int bw,int r)
 {
+    if(kind!=HIT_RAIL)G_EXTENT(x+w,y+h);
     if(st_nhits>=ST_HITS||w<=0||h<=0)return;
     struct st_hit *o=&st_hits[st_nhits].a;
     st_hits[st_nhits].x=(short)x;st_hits[st_nhits].y=(short)y;st_hits[st_nhits].w=(short)w;st_hits[st_nhits].h=(short)h;
@@ -579,7 +600,7 @@ int studio_hit(int x,int y,struct st_hit *out)
     for(int i=st_nhits-1;i>=0;i--)
         if(x>=st_hits[i].x&&x<st_hits[i].x+st_hits[i].w&&y>=st_hits[i].y&&y<st_hits[i].y+st_hits[i].h){
             *out=st_hits[i].a;return out->kind;}
-    out->kind=!st_nhits||(x>=64&&x<330)?HIT_PICTURE:HIT_NONE;   /* the panel's own glass and the rail's: nothing */
+    out->kind=!st_nhits||(x>=RAIL_RIGHT&&x<330)||(x>=330&&y>g_panel_end)?HIT_PICTURE:HIT_NONE;   /* the panel's own glass and the rail's: nothing */
     return out->kind;
 }
 int studio_hit_value(const struct st_hit *h,int x,int y)
@@ -1062,9 +1083,11 @@ static void st_wb_grid(struct display_list *d,const struct recipe *v,const struc
  * GRAD_SEGS bands, and Detail's 1:1 crop is not possible over Live View (the picture is the camera's) */
 #define PANEL_X 330
 #define PANEL_W 374
+#define PANEL_GLASS 0x80u
+#define CARD_GLASS 0xa0u
+#define ST_R 10                           /* R5-15: every box's corners (tracks and knobs: round) */
 #define GRAD_SEGS 10
-#define RAIL_Y 70
-#define RAIL_STEP 52
+
 static const unsigned mock_hues[12]={0xd8c23au,0xe0902eu,0xe2643au,0xd93a3au,0xcf3aa8u,0x8a44d6u,0x3c64d8u,0x2f9ad8u,
                                      0x2fc6cfu,0x2fc79au,0x3ac24au,0x9ccc3au};
 /* the mock-up's glass: SURFACE at its opacity (0..255), an edge of `quarter`/4 px */
@@ -1123,6 +1146,7 @@ static void ramp3(unsigned out[GRAD_SEGS],unsigned a,unsigned b,unsigned c,int m
 static void st_band(struct display_list *d,int x,int y,int w,int h,const unsigned *cols,int up)
 {
     int r=(up?w:h)/2,len=up?h:w,sw=len/GRAD_SEGS;
+    G_EXTENT(x+w,y+h+4);
     for(int j=GRAD_SEGS-1,o=0;o<GRAD_SEGS;o++,j=o==1?0:o-1){   /* the ends first, the middle over their round */
         int a=len*j/GRAD_SEGS,b=len*(j+1)/GRAD_SEGS,e=j==GRAD_SEGS-1?-sw/2:0,f=j==0?sw/2:0,rr=e||f?r:0;
         if(!up)shelf_box(d,x+a+e,y,b-a-e+f,h,rr,cols[j]);
@@ -1170,8 +1194,8 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
 {
     switch(t){
     case WT_BASE:                       /* two stacked squares */
-        shelf_box_rgba(d,cx-s*8/10,cy-s*4/10,s*11/10,s*11/10,3,colour<<8|255u,10);
-        shelf_box_rgba(d,cx-s*3/10,cy-s*8/10,s*11/10,s*11/10,3,colour<<8|0x80u,0);
+        shelf_box_rgba(d,cx-s*8/10,cy-s*4/10,s*11/10,s*11/10,3,colour<<8|INK(255u),10);
+        shelf_box_rgba(d,cx-s*3/10,cy-s*8/10,s*11/10,s*11/10,3,colour<<8|INK(0x80u),0);
         break;
     case WT_COLOUR:                     /* a small wheel */
         for(int i=0;i<6;i++){int a0=i*60-90,a1=i*60-30,p[10],n=0;
@@ -1185,12 +1209,12 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
             sign(d,p,9,h?0xe0a050u:0x4f7fd8u);}
         break;
     case WT_WB:                         /* a sun */
-        st_circle(d,cx,cy,s*45/100,colour<<8|255u,10);
+        st_circle(d,cx,cy,s*45/100,colour<<8|INK(255u),10);
         for(int i=0;i<8;i++){int a=i*45;
             st_line(d,cx+s*7*mcos(a)/10000,cy+s*7*isin(a)/10000,cx+s*mcos(a)/1000,cy+s*isin(a)/1000,10,colour);}
         break;
     case WT_TONE:{                      /* an S in a box */
-        shelf_box_rgba(d,cx-s,cy-s,2*s,2*s,3,colour<<8|0x99u,6);
+        shelf_box_rgba(d,cx-s,cy-s,2*s,2*s,3,colour<<8|INK(0x99u),6);
         int p[18],n=0;
         for(int k=0;k<=8;k++){   /* the cubic (cx-s,cy+s) (cx-.2s,cy+s) (cx+.2s,cy-s) (cx+s,cy-s) */
             int u=k*125,v=1000-u;
@@ -1202,11 +1226,11 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
     case WT_MIX:{                       /* three circles */
         static const unsigned c[3]={0xe0504au,0x4ac060u,0x4a7ae0u};
         for(int i=0;i<3;i++){int a=i*120-90;
-            st_circle(d,cx+s*42*mcos(a)/100000,cy+s*42*isin(a)/100000,s*55/100,c[i]<<8|0xbfu,0);}
+            st_circle(d,cx+s*42*mcos(a)/100000,cy+s*42*isin(a)/100000,s*55/100,c[i]<<8|INK(0xbfu),0);}
         break;}
     case WT_COUNT:                      /* a colour filter (mono): a lens, half tinted */
         st_dot(d,cx,cy,s,0xd0503au);st_dot(d,cx,cy,s-3,T_BG);st_dot(d,cx+s/4,cy,s*2/3,0xd0503au);
-        st_circle(d,cx,cy,s,colour<<8|255u,6);
+        st_circle(d,cx,cy,s,colour<<8|INK(255u),6);
         break;
     default:                            /* Detail: grain dots */
         for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,cx-s*7/10+i*s*7/10,cy-s*7/10+j*s*7/10,(i+j)%2?3:2,colour);
@@ -1215,44 +1239,85 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
 /* round 2's slim rail (focus: on the rail, its edge gold) and round 3's rail_name while moving along it */
 static void st_rail_of(struct display_list *d,int n,const char *const *names,const signed char *icons,int t,int on)
 {
-    st_glass(d,8,RAIL_Y,52,n*RAIL_STEP+8,14,on?0xe6u:0xccu,on?T_GOLD:T_LINE,on?8:5);
+    /* R5-15: off the rail, its glass faint and the tools not in use half-seen (more Live View through); on it, as before */
+    int mid=RAIL_X+RAIL_W/2;
+    st_glass(d,RAIL_X,RAIL_Y,RAIL_W,n*RAIL_STEP+8,ST_R,on?0xe6u:0x73u,on?T_GOLD:T_LINE,on?8:4);
     for(int i=0;i<n;i++){
         int cy=RAIL_Y+4+i*RAIL_STEP+RAIL_STEP/2;
-        if(i==t){shelf_box(d,12,cy-22,44,44,10,T_RAISED);shelf_box(d,9,cy-14,4,28,2,T_GOLD);}
-        st_tool_icon(d,icons?icons[i]:i,34,cy,12,i==t?T_GOLD:on?T_CREAM:T_MUTED);
-        hit_add(4,cy-RAIL_STEP/2,60,RAIL_STEP,HIT_RAIL,i,-1,-1,0,0,0);
+        if(i==t){shelf_box(d,RAIL_X+5,cy-26,RAIL_W-10,52,ST_R,T_RAISED);shelf_box(d,RAIL_X+1,cy-16,4,32,2,T_GOLD);}
+        ink=i==t||on?255u:0x8cu;
+        st_tool_icon(d,icons?icons[i]:i,mid,cy,RAIL_ICON,i==t?T_GOLD:on?T_CREAM:T_MUTED);
+        ink=255u;
+        hit_add(RAIL_X-4,cy-RAIL_STEP/2,RAIL_W+8,RAIL_STEP,HIT_RAIL,i,-1,-1,0,0,0);
     }
     if(on){
         int cy=RAIL_Y+4+t*RAIL_STEP+RAIL_STEP/2,nw=display_advance(22,names[t]);
-        st_glass(d,66,cy-24,nw+40,48,12,0xf5u,T_GOLD,8);
-        label(d,84,cy+8,22,nw,T_CREAM,names[t]);
+        st_glass(d,RAIL_RIGHT+2,cy-24,nw+40,48,ST_R,0xf5u,T_GOLD,8);
+        label(d,RAIL_RIGHT+20,cy+8,22,nw,T_CREAM,names[t]);
     }
 }
 static void st_rail(struct display_list *d,int t,int on){st_rail_of(d,WT_COUNT,ws_tool_names,0,t,on);}
 /* round 4's title_panel: the panel from the top, the tool's icon and name, the control in use and its value in gold */
-static void g_title(struct display_list *d,int icon,const char *tool,const char *ctl,int faded)
+static unsigned g_glass_from,g_glass_to;
+static void g_title(struct display_list *d,int icon,const char *tool,const char *ctl,const char *alt,int faded)
 {
-    st_glass(d,PANEL_X,14,PANEL_W,456,14,faded?0x58u:0xdbu,T_LINE,faded?3:6);
-    st_tool_icon(d,icon,PANEL_X+26,40,11,faded?T_MUTED:T_GOLD);
-    int nw=display_advance(22,tool),room=PANEL_W-16-46-nw-14;
-    label(d,PANEL_X+46,48,22,nw,faded?T_MUTED:T_CREAM,tool);
+    /* R5-15 (owner 2026-12-11: "much more transparent ... see the live view through them"): the panel's glass about
+       half (was 0xdb), its cards and the colour row a little more. Its foot is moved up to the content by panel_fit.
+       No icon (the rail shows the tool), the corners as every box's (ST_R) */
+    (void)icon;
+    g_glass_from=d->used;
+    st_glass(d,PANEL_X,14,PANEL_W,456,ST_R,faded?0x40u:PANEL_GLASS,T_LINE,faded?3:6);
+    g_glass_to=d->used;g_bottom=66;g_panel_end=470;
+    int nw=display_advance(22,tool),room=PANEL_W-32-nw-14;
+    label(d,PANEL_X+16,48,22,nw,faded?T_MUTED:T_CREAM,tool);
+    if(ctl&&*ctl&&display_advance(19,ctl)>room&&alt&&*alt)ctl=alt;   /* R5-15: too long - the value alone */
     if(ctl&&*ctl)label_right(d,PANEL_X+PANEL_W-16,48,display_advance(19,ctl)<=room?19:16,room,faded?T_DIM:T_GOLD,ctl);
     shelf_box(d,PANEL_X+12,66,PANEL_W-24,1,0,T_LINE);
+}
+/* R5-15 (owner: the panel shows Live View through it; Base and WB left a dark block below their last control): the
+   panel's foot up to its content - the glass's two records (fill, edge), drawn first, their lower points lifted */
+static void panel_fit(struct display_list *d)
+{
+    int end=g_bottom+18;
+    if(end>470)end=470;
+    if(end<120)end=120;
+    g_panel_end=end;
+    int lift=4*(470-end),mid=4*((int)d->height-242);
+    if(!lift||d->failed)return;
+    for(unsigned at=g_glass_from;at+16<=g_glass_to;){
+        u8 *r=d->data+at;
+        unsigned ns=(unsigned)(r[12]|r[13]<<8),np=(unsigned)(r[14]|r[15]<<8),al=(ns+3)&~3u;
+        if(r[0]!=1&&r[0]!=3)return;
+        for(unsigned i=0;i<np;i++){
+            u8 *y=r+16+al+4*i+2;int v=y[0]|y[1]<<8;
+            if(v<mid){v+=lift;y[0]=(u8)v;y[1]=(u8)(v>>8);}
+        }
+        at+=16+al+4*np;
+    }
+}
+/* R5-15: what the picture shows when it is not the change (owner: not a pill over Live View) - a small line at the
+   panel's foot (a full panel: small at the picture's foot) */
+static void g_note(struct display_list *d,const char *w)
+{
+    if(!w)return;
+    if(g_bottom+22<=462){label(d,PANEL_X+16,g_bottom+22,15,PANEL_W-32,T_MUTED,w);return;}
+    int ww=display_advance(15,w);       /* a full panel: small at the picture's foot, as before */
+    st_glass(d,RAIL_RIGHT+2,436,ww+24,30,ST_R,0xb0u,T_LINE,3);
+    label(d,RAIL_RIGHT+14,456,15,ww,T_MUTED,w);
 }
 /* R5-14: the part of the panel the D-pad is on (WS_PART_*) and, on a pair, its bar; set by draw_see_through */
 static int g_part,g_half;
 /* round 4's switch: one segment per view, the one shown filled gold (a gold ring: the D-pad on it, R5-14) */
 static void g_switch(struct display_list *d,int t,int at)
 {
+    /* R5-15 (owner: the tabs too heavy, like buttons): the views as words, the one shown gold and underlined; INFO
+       goes to the next */
     int n=ws_views(t),x=PANEL_X+12,w=PANEL_W-24,y=80,hw=w/n;
-    shelf_box_rgba(d,x,y,w,36,18,T_INK<<8|0x99u,0);
-    if(g_part==WS_PART_SWITCH)shelf_box_rgba(d,x-3,y-3,w+6,42,21,T_GOLD<<8|255u,10);
-    else shelf_box_rgba(d,x,y,w,36,18,T_LINE<<8|255u,4);
     for(int i=0;i<n;i++){
         const char *l=ws_view_names[t][i];
-        int sz=display_advance(17,l)<=hw-8?17:15;
-        if(i==at)shelf_box(d,x+2+i*hw,y+2,hw-4,32,16,T_GOLD);
-        display_type(d,x+i*hw+hw/2,y+24,sz,hw-6,1,rgba(i==at?T_INK:T_CREAM),l);
+        int sz=display_advance(18,l)<=hw-8?18:15,lw=display_advance(sz,l),on=i==at;
+        display_type(d,x+i*hw+hw/2,y+22,sz,hw-6,1,rgba(on?T_GOLD:T_MUTED),l);
+        if(on)shelf_box(d,x+i*hw+hw/2-lw/2,y+29,lw,3,1,T_GOLD);
         hit_add(x+i*hw,y-4,hw,44,HIT_VIEW,i,-1,-1,0,0,0);
     }
 }
@@ -1326,25 +1391,24 @@ static void v_base(struct display_list *d,const struct studio_style *s,int sel)
     const struct ws_draft *w=s->ws;
     int bl=w->blend!=WS_OFF,q=0,X=PANEL_X,W=PANEL_W;
     for(int i=0;i<2;i++){
-        int y=86+i*118,on=sel==i;
+        int y=50+i*88,on=sel==i;     /* R5-15: no headings - the title says Start from / Blend with */
         const struct recipe *r=i?&w->b:&w->base;
         const char *name=i?(bl&&s->ws_blend?s->ws_blend:"None"):s->ws_base?s->ws_base:"";
-        label(d,X+16,y+20,16,W-32,T_MUTED,i?"BLEND WITH":"START FROM");
-        st_glass(d,X+16,y+32,W-32,66,12,0xe6u,on?T_GOLD:T_LINE,on?10:6);
+        st_glass(d,X+16,y+32,W-32,66,ST_R,CARD_GLASS,on?T_GOLD:T_LINE,on?10:6);
         label(d,X+32,y+73,21,W-210,i&&!bl?T_DIM:T_CREAM,name);
         if(!i||bl)for(int k=0;k<4;k++)shelf_box(d,X+W-170+k*28,y+50,22,30,5,sector_rgb(r,sw[k],0,0,0));
         label_right(d,X+W-30,y+74,22,20,T_MUTED,">");
-        hit_add(X+16,y,W-32,100,HIT_CTL,i,-1,-1,0,0,0);
+        hit_add(X+16,y+28,W-32,74,HIT_CTL,i,-1,-1,0,0,0);
     }
     unsigned cols[GRAD_SEGS];
     ramp2(cols,hsl(30,55,55),hsl(5,80,50));
     pa[0]=0;
     if(!bl)ln_put(pa,12,&q,"Off");else if(w->share>=100)ln_put(pa,12,&q,"100 %");
     else{ln_num(pa,12,&q,w->share,0);ln_put(pa,12,&q," %");}
-    g_slider(d,X+16,346,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
-    hit_bar(X+16,346,W-32,24,2,-1,-1,12);
+    g_slider(d,X+16,280,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
+    hit_bar(X+16,280,W-32,24,2,-1,-1,12);
     if(bl){q=0;cap[0]=0;ln_put(cap,48,&q,s->ws_base?s->ws_base:"");ln_put(cap,48,&q," <-  -> ");
-           ln_put(cap,48,&q,s->ws_blend?s->ws_blend:"");label(d,X+16,420,15,W-32,T_MUTED,cap);}
+           ln_put(cap,48,&q,s->ws_blend?s->ws_blend:"");label(d,X+16,348,15,W-32,T_MUTED,cap);}
 }
 /* B: Colour, one colour - the swatches (before over after), that colour's H, S, L */
 static void v_colour_one(struct display_list *d,const struct ws_ctl *c,int sel,int sector,const struct recipe *v)
@@ -1384,13 +1448,13 @@ static void v_colour_all(struct display_list *d,int sel,int sector,const struct 
         if(on)shelf_box(d,tx+16,162,tw-32,3,1,T_GOLD);
         hit_add(tx,128,tw,40,HIT_CTL,i,-1,-1,0,0,0);
     }
-    if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,128,w-16,42,12,T_GOLD<<8|255u,8);
+    if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,128,w-16,42,ST_R,T_GOLD<<8|255u,8);
     shelf_box(d,x+12,170,w-24,1,0,T_LINE);
     int p0=base[tab],lo=ws_lo(p0),hi=ws_hi(p0);
     for(int k=0;k<12;k++){
         int cx=x+12+k*cw+cw/2,on=k==sector,val0=ws_get(v,p0+k),h=sector_hue[k];
         unsigned cols[GRAD_SEGS];
-        if(on)shelf_box(d,cx-cw/2+1,178,cw-2,bot-178+34,8,T_RAISED),shelf_box_rgba(d,cx-cw/2+1,178,cw-2,bot-178+34,8,(g_part==WS_PART_COLOUR?T_GOLD:T_LINE)<<8|255u,g_part==WS_PART_COLOUR?8:4);
+        if(on)shelf_box(d,cx-cw/2+1,178,cw-2,bot-178+16,ST_R,T_RAISED),shelf_box_rgba(d,cx-cw/2+1,178,cw-2,bot-178+16,ST_R,(g_part==WS_PART_COLOUR?T_GOLD:T_LINE)<<8|255u,g_part==WS_PART_COLOUR?8:4);
         if(val0||on)display_type(d,cx,200,display_advance(16,ws_text(v,p0+k,val))<=cw-2?16:13,cw,1,rgba(on?T_GOLD:T_CREAM),ws_text(v,p0+k,val));
         else st_dot(d,cx,195,2,T_DIM);
         if(tab==0)ramp3(cols,hsl(h-45,75,52),hsl(h,75,52),hsl(h+45,75,52),500);
@@ -1400,8 +1464,6 @@ static void v_colour_all(struct display_list *d,int sel,int sector,const struct 
         shelf_box_rgba(d,cx-12,(top+bot)/2,24,2,0,T_CREAM<<8|0x80u,0);
         int ty=bot-10-(bot-top-20)*g_pos(val0,lo,hi)/1000,r=on?11:9;
         st_dot(d,cx,ty,r+1,T_INK);st_dot(d,cx,ty,r-1,T_CREAM);
-        shelf_box_rgba(d,cx-10,bot+8,20,8,3,hsl(h,72,50)<<8|0xbfu,0);
-        shelf_box(d,cx-10,bot+18,20,14,4,sector_rgb(v,k,0,0,0));
         hit_add(cx-cw/2,top-36,cw,bot-top+70,HIT_BAR,tab,p0+k,k,top,bot-top,-10);   /* r < 0: upright */
     }
 }
@@ -1419,9 +1481,8 @@ static void v_colour_wheel(struct display_list *d,int sel,int sector,const struc
         hit_add(cx+r*72/100*mcos(a)/1000-14,cy+r*72/100*isin(a)/1000-14,28,28,HIT_SECTOR,k,-1,-1,0,0,0);
     }
     for(int k=0;k<36;k++)st_dot(d,cx+r*86/100*mcos(k*10)/1000,cy+r*86/100*isin(k*10)/1000,1,T_CREAM);
-    display_type(d,cx,cy-4,15,120,1,rgba(T_MUTED),"BEFORE");
-    display_type(d,cx,cy+16,15,120,1,rgba(T_MUTED),"inside");
-    st_glass(d,PANEL_X+16,416,PANEL_W-32,44,12,0xe6u,g_part==WS_PART_ROW?T_GOLD:T_LINE,g_part==WS_PART_ROW?8:4);
+    /* R5-15: no BEFORE/inside, no box round the H S L line (the D-pad on it: a gold rule under it) */
+    if(g_part==WS_PART_ROW)shelf_box(d,PANEL_X+16,454,PANEL_W-32,3,1,T_GOLD);
     shelf_box(d,PANEL_X+30,429,18,18,5,sector_rgb(v,sector,0,0,0));
     label(d,PANEL_X+58,444,18,110,T_CREAM,ws_sectors[sector]);
     static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};static const char *const n[3]={"H ","S ","L "};
@@ -1461,16 +1522,25 @@ static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,con
 {
     static char val[16];
     int X=PANEL_X,W=PANEL_W,mode=ws_get(v,WP_WBMODE);
-    for(int i=0;i<RXW_COUNT;i++){
-        int x=X+16+(i%3)*116,y=126+(i/3)*42,on=i==mode;
-        shelf_box(d,x,y,108,36,18,on?T_GOLD:T_SURFACE);
-        if(!on)shelf_box_rgba(d,x,y,108,36,18,T_LINE<<8|255u,4);
-        else if(sel==0)shelf_box_rgba(d,x-2,y-2,112,40,20,T_CREAM<<8|255u,6);
-        display_type(d,x+54,y+24,17,104,1,rgba(on?T_INK:T_CREAM),rx_wb_names[i]);
-        hit_add(x,y,108,36,HIT_BAR,0,WP_WBMODE,-1,x-(i%3)*116-0,0,0);
+    /* R5-15 (owner: the six chips looked like the view tabs and were clunky to move round): the mode as one more
+       control - its name and the mode chosen above, below it a track of six stops, the knob on the one chosen. The
+       D-pad comes to it as to any control, the front dial steps it, a touch on a stop picks that one */
+    {
+        int x=X+16,w=W-32,y=150,by=y+14,on=sel==0;
+        unsigned tc=on?T_GOLD:T_CREAM;
+        int vw=label_right(d,x+w,y,20,w/2,tc,rx_wb_names[mode>=0&&mode<RXW_COUNT?mode:0]);
+        label(d,x,y,18,w-vw-10,tc,"Mode");
+        if(on)shelf_box(d,x-2,by-2,w+4,28,14,T_GOLD);else shelf_box(d,x-1,by-1,w+2,26,13,T_LINE);
+        shelf_box(d,x,by,w,24,12,T_SURFACE);
+        shelf_box(d,x+w/12,by+11,w-w/6,2,1,T_DIM);
+        for(int i=0;i<RXW_COUNT;i++){
+            int cx=x+w*(2*i+1)/12;
+            if(i==mode){st_dot(d,cx,by+12,(on?14:12)+1,T_INK);st_dot(d,cx,by+12,on?13:11,T_CREAM);}
+            else st_dot(d,cx,by+12,4,T_MUTED);
+        }
+        hit_add(x,by-20,w,48,HIT_BAR,0,WP_WBMODE,-1,x,w,0);
     }
     for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,236,&c[i],i,v,sel==i,24);
-    label(d,X+16,306,16,200,T_MUTED,"FINE TUNE");
     {   /* the shift as two sliders, each its own cast: Studio's values (amber and green positive, as the camera's) */
         int k=n-1,on=sel==k&&!g_half,on2=sel==k&&g_half;unsigned cols[GRAD_SEGS];
         ramp3(cols,0x5a8cf0u,0xd8d8d8u,0xe8a040u,500);
@@ -1514,7 +1584,6 @@ static void g_points(struct display_list *d,int y,int idx,int on,int own)
 static void v_tone(struct display_list *d,const struct studio_style *s,const struct ws_ctl *c,int n,int sel,
                    const struct recipe *v)
 {
-    static const char *const names[5]={"Black point","Shadows","Midtones","Highlights","White point"};
     static const signed char tp[5]={WP_BLACKS,WP_SHADOWS,WP_MIDTONES,WP_HIGHLIGHTS,WP_WHITES};
     static const signed char anc[5]={0,0,0,1,1},dx[5]={10,14,14,-14,-14},dy[5]={20,26,26,-14,6};
     static char t[32],val[16];
@@ -1522,8 +1591,7 @@ static void v_tone(struct display_list *d,const struct studio_style *s,const str
     static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
     int tv[6]={v->v[EV_BLACKS],v->look.shadows,v->look.midtones,v->look.highlights,v->v[EV_WHITES],v->look.contrast};
     int ix=PANEL_X+14,iy=136,iw=PANEL_W-28,ih=218,H=(int)d->height,f=sel>=0?c[sel].front:-1;
-    for(int k=1;k<4;k++){shelf_box(d,ix+iw*k/4,iy,1,ih,0,T_LINE);shelf_box(d,ix,iy+ih*k/4,iw,1,0,T_LINE);}
-    for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;   /* the straight line, dashed */
+    for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;   /* the straight line, dashed (R5-15: no grid) */
         st_line(d,ix+iw*a/1000,iy+ih-ih*a/1000,ix+iw*b/1000,iy+ih-ih*b/1000,4,T_DIM);}
     for(int i=0;i<=ST_CURVE_N;i++){
         ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
@@ -1537,7 +1605,7 @@ static void v_tone(struct display_list *d,const struct studio_style *s,const str
         int px=ix+iw*k/4,py=iy+ih-ih*curve_at(tv,250*k)/1000,on=f==tp[k],q=0;
         int idx=-1;for(int i=0;i<n;i++)if(c[i].front==tp[k])idx=i;
         st_dot(d,px,py,(on?7:4)+1,T_INK);st_dot(d,px,py,on?7:4,on?T_GOLD:T_CREAM);
-        t[0]=0;ln_put(t,32,&q,names[k]);ln_put(t,32,&q," ");ln_put(t,32,&q,ws_text(v,tp[k],val));
+        t[0]=0;ln_put(t,32,&q,ws_text(v,tp[k],val));   /* R5-15 (owner): the value only - the title names the point */
         int w=display_advance(15,t)+22,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-21;
         if(bx<PANEL_X+8)bx=PANEL_X+8;
         if(bx+w>PANEL_X+PANEL_W-8)bx=PANEL_X+PANEL_W-8-w;
@@ -1573,19 +1641,19 @@ static void v_tone_sliders(struct display_list *d,const struct studio_style *s,c
 /* K: Channel mix - red, green, blue, each a hue and a strength */
 static void v_mix(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    label(d,PANEL_X+16,100,16,PANEL_W-32,T_MUTED,"EACH CHANNEL: HUE, THEN STRENGTH");
-    for(int i=0;i<n&&i<3;i++)g_ctl_pair(d,140+i*104,&c[i],i,v,i==sel);
+    for(int i=0;i<n&&i<3;i++)g_ctl_pair(d,100+i*96,&c[i],i,v,i==sel);   /* R5-15: no heading */
 }
 /* L: Detail - each effect a slider (the 1:1 crop is not possible over Live View), a window about the one adjusted */
 static void v_detail(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-#define DH(i) (c[i].rear>=0?84:58)
+#define DH(i) (ws_ctl_hidden(c,i,v)?0:c[i].rear>=0?84:58)
     int room=470-100,first=sel,last=sel,used=DH(sel);
     if(sel>0&&used+DH(sel-1)<=room){first=sel-1;used+=DH(first);}
     while(last<n-1&&used+DH(last+1)<=room){last++;used+=DH(last);}
     while(first>0&&used+DH(first-1)<=room){first--;used+=DH(first);}
     int y=100;
     for(int i=first;i<=last;i++){
+        if(!DH(i))continue;
         if(c[i].rear>=0)g_ctl_pair(d,y,&c[i],i,v,i==sel);else g_ctl(d,y,&c[i],i,v,i==sel,24);
         y+=DH(i);
     }
@@ -1625,11 +1693,11 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
             ln_put(title,48,&q," ");ln_put(title,48,&q,g_value(&v,&c[sel],a,16));
         }
         (void)b;
-        g_title(d,t,ws_tool_names[t],title,s->ws_rail);
+        g_title(d,t,ws_tool_names[t],title,c[sel].kind==CK_POINTS?0:g_value(&v,&c[sel],a,16),s->ws_rail);
     }
     /* round 4's moving(): along the rail the panel fades (the camera draws no group opacity: faint glass, the
        title only), the name beside the rail */
-    if(s->ws_rail)return;
+    if(s->ws_rail){panel_fit(d);return;}
     if(ws_views(t)>1)g_switch(d,t,view);
     {   /* the control highlighted: none while the D-pad is on the switch (Colour: its views say, by g_part) */
         int csel=t!=WT_COLOUR&&g_part!=WS_PART_CTL?-1:sel;
@@ -1653,12 +1721,9 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
         const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"INFO sets the WB":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
-        if(w&&!s->ws_rail){
-            int ww=display_advance(15,w);
-            st_glass(d,68,436,ww+24,30,12,0xdbu,T_LINE,4);
-            label(d,80,456,15,ww,T_GOLD,w);
-        }
+        if(!s->ws_rail)g_note(d,w);
     }
+    panel_fit(d);
 }
 /* A mono row's name and value, as the panel shows them */
 static void mono_row_text(const struct studio_style *s,const struct mono_ui *ui,int c,const char **name,const char **value,
@@ -1675,9 +1740,9 @@ static void g_chips(struct display_list *d,int y,const char *const *names,int n,
 {
     for(int i=0;i<n;i++){
         int x=PANEL_X+16+(i%3)*116,yy=y+(i/3)*42,on=i==at;
-        shelf_box(d,x,yy,108,36,18,on?T_GOLD:T_SURFACE);
-        if(!on)shelf_box_rgba(d,x,yy,108,36,18,T_LINE<<8|255u,4);
-        else if(sel)shelf_box_rgba(d,x-2,yy-2,112,40,20,T_CREAM<<8|255u,6);
+        shelf_box(d,x,yy,108,36,ST_R,on?T_GOLD:T_SURFACE);
+        if(!on)shelf_box_rgba(d,x,yy,108,36,ST_R,T_LINE<<8|255u,4);
+        else if(sel)shelf_box_rgba(d,x-2,yy-2,112,40,ST_R+2,T_CREAM<<8|255u,6);
         display_type(d,x+54,yy+24,display_advance(17,names[i])<=100?17:14,104,1,rgba(on?T_INK:T_CREAM),names[i]);
     }
 }
@@ -1699,24 +1764,23 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         mono_row_text(s,ui,csel,&cn,&cv,number);
         title[0]=0;ln_put(title,48,&q,cn);
         if(cv&&csel<MC_EFFECT_OFF){ln_put(title,48,&q," ");ln_put(title,48,&q,cv);}
-        g_title(d,icons[tool],mono_tools[tool],title,ui->rail);
+        g_title(d,icons[tool],mono_tools[tool],title,cv,ui->rail);
     }
-    if(ui->rail)return;
+    if(ui->rail){panel_fit(d);return;}
     unsigned cols[GRAD_SEGS];
     if(tool==MT_BASE){
         int bl=ui->mixb>=0,q=0;
         for(int i=0;i<2;i++){
-            const char *cn,*cv;int y=86+i*118,on=sel==i;
+            const char *cn,*cv;int y=50+i*88,on=sel==i;   /* R5-15: no headings, as colour's */
             mono_row_text(s,ui,i?MC_MIXB:MC_BASE,&cn,&cv,number);
-            label(d,X+16,y+20,16,W-32,T_MUTED,i?"MIX WITH":"START FROM");
-            st_glass(d,X+16,y+32,W-32,66,12,0xe6u,on?T_GOLD:T_LINE,on?10:6);
+            st_glass(d,X+16,y+32,W-32,66,ST_R,CARD_GLASS,on?T_GOLD:T_LINE,on?10:6);
             label(d,X+32,y+73,21,W-90,i&&!bl?T_DIM:T_CREAM,cv?cv:"");
             label_right(d,X+W-30,y+74,22,20,T_MUTED,">");
         }
         pa[0]=0;if(!bl)ln_put(pa,12,&q,"Off");else if(ui->share>=100)ln_put(pa,12,&q,"100 %");
         else{ln_num(pa,12,&q,ui->share,0);ln_put(pa,12,&q," %");}
         ramp2(cols,0x5a5f6au,0xe8ebf0u);
-        g_slider(d,X+16,346,W-32,"Its share",pa,cols,bl?ui->share*10:0,sel==2,24,!bl);
+        g_slider(d,X+16,280,W-32,"Its share",pa,cols,bl?ui->share*10:0,sel==2,24,!bl);
     }else if(tool==MT_FILTER||tool==MT_TONING){
         int c=tool==MT_FILTER?MC_FILTER:MC_TONING,k=c==MC_FILTER?9:5,v=ui->draft.v[c];
         static const signed char order[9]={0,1,2,3,6,7,8,4,5};
@@ -1739,13 +1803,11 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
             }
         }
     }else if(tool==MT_TONE){
-        static const char *const names[3]={"Shadows","Midtones","Highlights"};
         static const signed char mc[3]={MC_SHADOW,MC_MID,MC_HIGH},anc[3]={0,0,1},dx[3]={14,14,-14},dy[3]={26,26,-14};
         static char t[32];
         static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
         int tv[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
         int ix=X+14,iy=84,iw=W-28,ih=270,H=(int)d->height;
-        for(int k=1;k<4;k++){shelf_box(d,ix+iw*k/4,iy,1,ih,0,T_LINE);shelf_box(d,ix,iy+ih*k/4,iw,1,0,T_LINE);}
         for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;st_line(d,ix+iw*a/1000,iy+ih-ih*a/1000,ix+iw*b/1000,iy+ih-ih*b/1000,4,T_DIM);}
         for(int i=0;i<=ST_CURVE_N;i++){ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
             xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);}
@@ -1753,7 +1815,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         for(int k=0;k<3;k++){
             int px=ix+iw*(k+1)/4,py=iy+ih-ih*curve_at(tv,250*(k+1))/1000,on=csel==mc[k],q=0;
             st_dot(d,px,py,(on?7:4)+1,T_INK);st_dot(d,px,py,on?7:4,on?T_GOLD:T_CREAM);
-            t[0]=0;ln_put(t,32,&q,names[k]);ln_put(t,32,&q," ");ln_put(t,32,&q,mono_text(mc[k],ui->draft.v[mc[k]],number));
+            t[0]=0;ln_put(t,32,&q,mono_text(mc[k],ui->draft.v[mc[k]],number));   /* R5-15: the value only */
             int w=display_advance(15,t)+22,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-21;
             if(bx+w>X+W-8)bx=X+W-8-w;
             shelf_box_rgba(d,bx,by,w,28,14,T_INK<<8|0xccu,0);
@@ -1774,9 +1836,9 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     }
     {
         int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING||(tool==MT_TONE&&s->cc_live));   /* R5-9: tone on CC */
-        if(!live&&!ui->rail){const char *w="Shows after Save";int ww=display_advance(15,w);
-            st_glass(d,68,436,ww+24,30,12,0xdbu,T_LINE,4);label(d,80,456,15,ww,T_GOLD,w);}
+        if(!live&&!ui->rail)g_note(d,"Shows after Save");
     }
+    panel_fit(d);
 }
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
@@ -1787,12 +1849,13 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     display_begin_full(&d,buf,cap);
     st_nhits=0;                         /* touch areas: only what this frame draws over Live View */
     if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
-        if(!s->ui_hidden)draw_see_through(&d,s);
+        if(!s->ui_hidden && !s->ws_peek)draw_see_through(&d,s);   /* R5-15: the trash button held - Live View only */
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */
         return display_finish(&d);
     }
     if(s->page==ST_EDITOR && s->mono && s->mono_ui && s->mono_ui->focus && s->mono_ui->live && !s->sheet){
-        draw_mono_live(&d,s);
+        if(!s->ws_peek)draw_mono_live(&d,s);
+        else shelf_box_rgba(&d,0,0,1,1,0,0u,0);
         return display_finish(&d);
     }
     shelf_box(&d,0,0,720,480,0,T_BG);

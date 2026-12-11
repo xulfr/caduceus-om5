@@ -235,11 +235,12 @@ static int press(u32 key,int steps){
     int t=style.ws_tool,view=style.ws_view[t]%ws_views(t);
     struct ws_ctl c[WS_CTLS];int n=ws_controls(t,style.ws_sector,c),at=style.ws_ctl[t];
     if(style.ws_point>=0 && c[at].kind==CK_POINTS){
+        /* R5-15: Left/Right the point, Up/Down which way the front dial moves it (0 up and down, 1 across) */
         if(ud)return press_raw(key==OMK_KEY_DOWN?OMK_KEY_LEFT:OMK_KEY_RIGHT,0);
-        if(lr)return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);
-        if(key==OMK_KEY_DIAL_REAR){         /* round 13's rear dial: the point out (R5-14: Up/Down, 4 a press) */
-            int r=1;for(int i=0;i<(steps<0?-steps:steps);i++)r=press_raw(steps<0?OMK_KEY_DOWN:OMK_KEY_UP,0);
-            return r;
+        if(lr){if(style.ws_axis!=1)press_raw(OMK_KEY_UP,0);return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);}
+        if(key==OMK_KEY_DIAL_REAR){         /* round 13's rear dial: the point up, 4 a step */
+            if(style.ws_axis!=0)press_raw(OMK_KEY_UP,0);
+            return press_raw(OMK_KEY_DIAL_FRONT,steps);
         }
         return press_raw(key,steps);
     }
@@ -262,7 +263,11 @@ static int press(u32 key,int steps){
         }
         return press_raw(key,steps);
     }
-    if(ud)return ws_stop_to(WS_PART_CTL,((at+(key==OMK_KEY_UP?-1:1))%n+n)%n,0);
+    if(ud){                                 /* the next control shown (R5-15: Detail's shapes hidden while off) */
+        struct recipe v;int k=at;ws_value(&wsd,&v);
+        do k=((k+(key==OMK_KEY_UP?-1:1))%n+n)%n;while(k!=at && ws_ctl_hidden(c,k,&v));
+        return ws_stop_to(WS_PART_CTL,k,0);
+    }
     if(lr){ws_stop_to(WS_PART_CTL,at,0);return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);}
     if(key==OMK_KEY_DIAL_FRONT){ws_stop_to(WS_PART_CTL,at,0);return press_raw(key,steps);}
     if(key==OMK_KEY_DIAL_REAR){             /* round 13's rear dial: a pair's second, Kelvin by 4, the amount by 10 */

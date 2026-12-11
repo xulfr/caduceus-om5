@@ -76,6 +76,8 @@ struct studio_style {
     int ws_view[8];         /* R5-13: each tool's view over Live View (ws_views, INFO the next; Colour 1: the bars) */
     int ws_part;            /* R5-14: the part of a tool's panel the D-pad is on (WS_PART_*) */
     int ws_half;            /* R5-14: on a pair, 0 its first bar, 1 its second */
+    int ws_axis;            /* R5-15, Points mode: 0 the front dial moves the point up and down, 1 across */
+    int ws_peek;            /* R5-15: the trash button held - Live View only, no panels */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
 };

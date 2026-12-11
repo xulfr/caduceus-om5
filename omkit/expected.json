@@ -49,44 +49,45 @@
     "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch",
     "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch",
     "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch",
-    "0049-fix-isp-No-new-colour-tables-during-a-half-press-or-.patch"
+    "0049-fix-isp-No-new-colour-tables-during-a-half-press-or-.patch",
+    "0050-feat-ui-Touch-to-a-module-s-whole-screen-visit-the-t.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "beebfd524ab60dfa753a11798d658ee70dd6704df2f6426212041cb6c35e63b1",
-      "size": 154432
+      "sha256": "cb176923646188420a55e7d7aec5bb0113f27192e77ed2b56b25bd9f4e9455cd",
+      "size": 155008
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "34c186e0f26fe924df620550d3d9049d7836729d8e43e3d95d01df94c99dc160",
-      "size": 232320
+      "sha256": "c4152c5912d81cc625a9f8771760f44043ad574f34e0baa2bc558904b2a87650",
+      "size": 232896
     },
     "CADCOLOR.OMM": {
-      "sha256": "2f9c6d1a980ef9b638e27568c5f3cd9dd79ec475c8f048a621988c9be81e0f6d",
-      "size": 135860
+      "sha256": "7b86c4786d19c17d4ba5514deb255c39adcb4facfd938007c4ce1737c391b15c",
+      "size": 136108
     },
     "CADDRAWT.OMM": {
-      "sha256": "8d9d03c6c02d06c3b0270522d7e363e94091852ad561beaf30c31d71f05e19f9",
+      "sha256": "26464d10755a2e021903fbf8e5580d2484d49f84366b0a72df8b3e7aea705b65",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "36afeedf28b07829f76f9d101d0de48e5d2e7e4c6cc0b6009c781336d7c995b3",
+      "sha256": "f2b8ea16744856fb0c06073d6c3f709b38724b693a755a99381e101ba9bb095d",
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "1c6040b579d502adeb29ccf49fdd738ade57978d82e2aa835b503e097a2aab0a",
+      "sha256": "5dfbf1a67446aa6f2448e3045916d5292488371293c95f12a42906b6305719e1",
       "size": 880
     },
     "CADPMTO.OMM": {
-      "sha256": "e4d1466a3b0d29b93ed18d1ed88c1dd74849af91c523bd4b9585f720f9adf278",
+      "sha256": "93e2abf2bfe680eab841a2cc5355f90259081265fabf6cf432f6bb4880879614",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "e9689836e7833dcf68f68f805f3c853dc57a47a6584104c138bfa508f6e5249e",
+      "sha256": "2583b50be7c5c19f4cfcf4e34c4306aa7eb7e9d9c7f68fa14b30d537ac9fb687",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "0e4db2cd2559297d6afa9fa075623f6cd5f5696daaf1306955bd48ed389112a8",
+      "sha256": "89bc28e47d338d29293ea7990bcfe161932d2a1413604d712db885b207294b85",
       "size": 27544
     }
   }

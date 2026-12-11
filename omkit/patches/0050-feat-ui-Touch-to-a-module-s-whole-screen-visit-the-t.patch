@@ -1,0 +1,283 @@
+From 67b785c74e6d3753985723ecb81cf5ecd789e34f Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 14:02:30 +0000
+Subject: [PATCH] feat(ui): Touch to a module's whole-screen visit, the trash
+ key, WB gains in the matrix (API 44)
+
+R5-7: gestures held back over a module's whole-screen drawing go to the modules as
+OMK_KEY_TOUCH (steps the gesture, x and y the point), in the GUI task: while such a
+visit is up the screen's own timer, which only the GUI task arms, fires every 40 ms and
+hands over the gestures queued since; the screen is drawn again after them.
+OMK_KEY_DELETE / OMK_KEY_DELETE_UP: the trash button (0x9016 / 0x9017).
+The look's matrix: a row's sum may be its gain, 32..512 (CADCOLOR's WB tool: every WB
+shift was refused while the sums had to be 128, round 18 on the camera).
+---
+ src/platform/om5m2/fw1100/drv.c      | 78 +++++++++++++++++++++++++---
+ src/platform/om5m2/fw1100/ispdrv.c   | 10 ++--
+ src/platform/om5m2/fw1100/pictprof.c | 33 ++++++++++++
+ src/platform/om5m2/fw1100/pmkey.h    |  1 +
+ src/sdk/include/omk_api.h            |  2 +-
+ src/sdk/include/omk_events.h         | 14 +++++
+ src/sdk/include/omk_ispb.h           |  2 +-
+ 7 files changed, 128 insertions(+), 12 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 5c3b093..f8521d2 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -381,6 +381,12 @@ void drv_hook_pm(hook_regs *r)
+ 
+ #include "pmkey.h"
+ 
++#define TOUCH_POLL_MS 40                    /* API 44: the screen's timer during a whole-screen visit (touch_deliver) */
++int drv_touch_route(void);                  /* pictprof.c */
++int drv_touch_next(u32 *gesture, u32 *x, u32 *y);
++void drv_touch_flush(void);
++static int pm_timer_set(u32 ms);
++
+ static void pmkey_orig(void *data, void *ctx)
+ {
+     hook_regs *r = ctx;
+@@ -689,6 +695,11 @@ void drv_pm_built(void)
+     if (pmk_repaint)
+         pm_repaint();
+     pmk_repaint = 0;
++    if (taken && ui_visit_any()) {          /* API 44: touch from the visit's start */
++        drv_touch_flush();
++        if (drv_edp_full_up() && drv_touch_route())
++            pm_timer_set(TOUCH_POLL_MS);
++    }
+ }
+ 
+ /* The screen's timer restarted with its time now (pm_ms) on its container (*SCR_OBJ), when the container's +92 is 1, as
+@@ -716,9 +727,55 @@ static int pm_timer_set(u32 ms)
+     return 1;
+ }
+ 
++/* API 44, R5-7: touch to a module's whole-screen visit. pictprof.c holds every gesture over the drawing back from the camera
++ * and queues it; the GUI task alone can act on it with the screen drawn again (drv_ui_draw's repaint follows a key's
++ * handlers), so while such a visit is up the screen's own timer - which the GUI task restarts itself, as it always has
++ * here - fires every TOUCH_POLL_MS instead of the visit's timeout (a whole-screen visit has none: drv_hook_pmkey keeps
++ * it off), and each firing hands the gestures queued since to the modules as OMK_KEY_TOUCH. Nothing of it runs in the
++ * touch task or the core task: the firmware's timer is only ever armed by the GUI task */
++
++static u32 visit_timer_ms(void)
++{
++    return drv_edp_full_up() && ui_visit_any() && drv_touch_route() ? TOUCH_POLL_MS : (u32)pm_ms;
++}
++
+ static void pm_activity(void)
+ {
+-    pm_timer_set((u32)pm_ms);
++    pm_timer_set(visit_timer_ms());
++}
++
++static void touch_orig(void *data, void *ctx)
++{
++    (void)data;
++    (void)ctx;                              /* nobody took it: dropped, the firmware never sees a touch here */
++}
++
++/* GUI task, from the screen's timer during a whole-screen visit: the queued gestures to the modules */
++static void touch_deliver(void)
++{
++    omk_ev_pm_key d;
++    u32 g, x, y, n = 0;
++
++    while (n < 16 && drv_touch_next(&g, &x, &y)) {
++        n++;
++        d.key = OMK_KEY_TOUCH;
++        d.code = g;
++        d.steps = (s32)g;
++        d.leave = 0;
++        d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
++        d.x = x;
++        d.y = y;
++        pmk_key_now = OMK_KEY_TOUCH;
++        pmk_active = 1;
++        ev_dispatch(OMK_EV_PM_KEY, &d, touch_orig, 0);
++        pmk_active = 0;
++        pmk_key_now = 0;
++        if (!ui_visit_any())                /* the module ended its visit */
++            break;
++    }
++    if (n && pmk_repaint && ui_visit_any())
++        pm_repaint();
++    pmk_repaint = 0;
+ }
+ 
+ void drv_hook_pmkey(hook_regs *r)
+@@ -746,13 +803,19 @@ void drv_hook_pmkey(hook_regs *r)
+         return;
+     }
+     pmk_dropped = 0;
+-    if (d.code == PMK_TIMEOUT && ui_visit_any() && drv_edp_full_up() && pm_timer_set((u32)pm_ms)) {
++    if (d.code == PMK_TIMEOUT && ui_visit_any() && drv_edp_full_up()) {
+         /* A full-screen visit (a whole page of the module's) has no timeout: the screen's timer starts again and the
+-           visit stays until its module ends it, a half-press or sleep. A small drawing over the strip leaves as below */
+-        if (!pmk_kept++)
+-            log_printf(OMK_LOG_INFO, "pm: timeout kept off a full-screen visit");
+-        r->result = 0;
+-        return;
++           visit stays until its module ends it, a half-press or sleep. A small drawing over the strip leaves as below.
++           API 44: the timer is the touch's turn too (TOUCH_POLL_MS) */
++        if (drv_touch_route())
++            touch_deliver();
++        if (ui_visit_any() && drv_edp_full_up() ? pm_timer_set(visit_timer_ms()) : 0) {
++            if (!pmk_kept++)
++                log_printf(OMK_LOG_INFO, "pm: timeout kept off a full-screen visit%s",
++                           drv_touch_route() ? "; touch to it every 40 ms" : "");
++            r->result = 0;
++            return;
++        }
+     }
+     if (!ui_visit_any())
+         pmk_kept = 0;
+@@ -776,6 +839,7 @@ void drv_hook_pmkey(hook_regs *r)
+     }
+     d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
+     d.leave = 0;
++    d.x = d.y = 0;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+     pmk_ok_press = d.key == OMK_KEY_OK || d.key == OMK_KEY_OK_HOLD || d.key == OMK_KEY_INFO;
+     pmk_key_now = d.key;
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 0600d40..b0bca88 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -579,11 +579,15 @@ static int block_bad(const u8 *b, u32 present)
+                                            get16(r + 6) > 1023 || get16(r + 8) > 1023 || get16(r + 10) > 1023))
+             return -1;
+     }
+-    /* the look's matrix F: Q7, every row sums to 128 (white stays white) */
++    /* the look's matrix F: Q7. A row's sum is its channel's gain: 128 keeps white white; a white balance moves it
++     * (CADCOLOR's WB tool, round 18 on the camera: every WB shift was refused while the sums had to be 128). Gains
++     * 0.25 .. 4 */
+     if (present & P_MATRIX)
+-        for (k = 0; k < 3; k++)
+-            if ((s16)get16(b + 8 + 6 * k) + (s16)get16(b + 10 + 6 * k) + (s16)get16(b + 12 + 6 * k) != 128)
++        for (k = 0; k < 3; k++) {
++            s32 sum = (s16)get16(b + 8 + 6 * k) + (s16)get16(b + 10 + 6 * k) + (s16)get16(b + 12 + 6 * k);
++            if (sum < 32 || sum > 512)
+                 return -1;
++        }
+     /* weight profiles: node values s16 Q14 within -1.0..16383/16384 (the hardware holds 1/64 steps up to 63/64) */
+     for (k = 0; k < 12 * 7 * 16; k++) {
+         n = get16(b + 2376 + 2 * k);
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 0e7c7f0..f11d753 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1044,6 +1044,39 @@ u32 drv_touch_seen(const u32 *rec)
+     return *own;
+ }
+ 
++/* drv.c (GUI task): 1 - touches go to a module's whole-screen visit (TOUCH_HOLD) */
++int drv_touch_route(void)
++{
++    return touch_on > 0 && (touch_on & TOUCH_HOLD) != 0;
++}
++
++/* drv.c (GUI task, CPU 0): the next gesture held back since the last call, 1; 0 none. Fallen behind by more than the
++ * ring: the oldest are lost (a slide's points; a press or a tap is never more than a few gestures old) */
++static u32 touch_taken;
++int drv_touch_next(u32 *gesture, u32 *x, u32 *y)
++{
++    u32 n = *(volatile u32 *)((u32)&touch_seq + UNCACHED);
++
++    if (n - touch_taken > TOUCH_RING)
++        touch_taken = n - TOUCH_RING;
++    while (touch_taken != n) {
++        volatile u32 *r = (volatile u32 *)((u32)touch_ring[touch_taken++ % TOUCH_RING] + UNCACHED);
++        if (!(r[4] >> 8) || r[1] == 0xffffffffu)   /* the camera's (not held back), or no point */
++            continue;
++        *gesture = r[0];
++        *x = r[1] & 0xffff;
++        *y = r[1] >> 16;
++        return 1;
++    }
++    return 0;
++}
++
++/* drv.c, at a visit's start: what came before is not the visit's */
++void drv_touch_flush(void)
++{
++    touch_taken = *(volatile u32 *)((u32)&touch_seq + UNCACHED);
++}
++
+ int drv_touch_debug(void)                   /* drv.c: the picture mode screen's other keys logged in a visit */
+ {
+     return touch_on > 0 && (touch_on & TOUCH_LOG) != 0;
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+index 7338c81..afbdfb5 100644
+--- a/src/platform/om5m2/fw1100/pmkey.h
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -22,6 +22,7 @@ static const struct {
+     {0x900c, OMK_KEY_OK}, {0x900d, OMK_KEY_OK_UP}, {0xf802, OMK_KEY_OK_HOLD}, {0x900e, OMK_KEY_MENU},
+     {0x900f, OMK_KEY_MENU_UP}, {0x9014, OMK_KEY_INFO}, {0x9008, OMK_KEY_LEFT}, {0x900a, OMK_KEY_RIGHT},
+     {0x9004, OMK_KEY_UP}, {0x9006, OMK_KEY_DOWN}, {PMK_FRONT, OMK_KEY_DIAL_FRONT}, {PMK_REAR, OMK_KEY_DIAL_REAR},
++    {0x9016, OMK_KEY_DELETE}, {0x9017, OMK_KEY_DELETE_UP},   /* API 44; research OM5II-PICTURE-MODE-SCREEN.md */
+ };
+ 
+ static u32 pmk_key(u32 code)
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index c1e83fd..0faef33 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 43
++#define OMK_API_VERSION 44
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+diff --git a/src/sdk/include/omk_events.h b/src/sdk/include/omk_events.h
+index e439ec3..f04a6ab 100644
+--- a/src/sdk/include/omk_events.h
++++ b/src/sdk/include/omk_events.h
+@@ -47,6 +47,19 @@ typedef struct {
+ #define OMK_KEY_DOWN 10
+ #define OMK_KEY_DIAL_FRONT 11               /* `steps`: + one way, - the other, as the firmware counts them */
+ #define OMK_KEY_DIAL_REAR 12
++/* API 44 */
++#define OMK_KEY_DELETE 13                   /* the trash (delete) button's press; a hold repeats it */
++#define OMK_KEY_DELETE_UP 14                /* its release */
++/* API 44: a touch over a module's whole-screen visit (only then: elsewhere every touch is the camera's). The camera never
++ * sees it ([core] touch = hold). It comes in the GUI task like a key, at most TOUCH_POLL_MS (40 ms) after the gesture:
++ * `steps` the gesture (OMK_TOUCH_*), `x`, `y` the point on the 720 x 480 screen (the vari-angle screen's turns already
++ * undone). A REPLACE handler takes it; nobody's, it is dropped (the firmware never sees it). `leave` is not read */
++#define OMK_KEY_TOUCH 15
++#define OMK_TOUCH_LIFT 0x1                  /* the finger up after a slide */
++#define OMK_TOUCH_PRESS 0x10                /* the finger down */
++#define OMK_TOUCH_TAP 0x20                  /* up again where it went down */
++#define OMK_TOUCH_DOUBLE 0x40               /* a second tap */
++#define OMK_TOUCH_SLIDE 0x100               /* moved: its point now, about every 16 ms (some may be merged) */
+ typedef struct {
+     u32 key;                                /* OMK_KEY_* */
+     u32 code;                               /* the firmware's event number */
+@@ -54,6 +67,7 @@ typedef struct {
+     u32 leave;                              /* outcome: 0 - the screen stays; else it closes */
+     u32 item;                               /* the item under the cursor as the firmware records it: OMK_PM_ITEM_STRIP - the
+                                                picture mode strip; else the column's row (a firmware item number) */
++    u32 x, y;                               /* API 44: OMK_KEY_TOUCH only, else 0 */
+ } omk_ev_pm_key;
+ #define OMK_PM_ITEM_STRIP 111
+ /* API 33: a `leave` a REPLACE handler may give besides 0: the screen closes back to shooting, as the camera's own OK on
+diff --git a/src/sdk/include/omk_ispb.h b/src/sdk/include/omk_ispb.h
+index ef357e9..210a86f 100644
+--- a/src/sdk/include/omk_ispb.h
++++ b/src/sdk/include/omk_ispb.h
+@@ -14,7 +14,7 @@
+ #define OMK_ISPB_P_SECTORS 16               /* the sector records and profiles */
+ #define OMK_ISPB_P_SHIFTS 32                /* API 22: only the hue shift and luma addition of each record, over the camera's
+                                                own records (windows, chroma additions, profiles, mask stay); P_SECTORS wins */
+-#define OMK_ISPB_MATRIX 8                   /* s16[9], Q7, rows sum to 128 */
++#define OMK_ISPB_MATRIX 8                   /* s16[9], Q7; a row's sum is its gain, 128 keeps white (API 44: 32..512) */
+ #define OMK_ISPB_CB 28                      /* u16 k_Cb, Q8 */
+ #define OMK_ISPB_CR 30                      /* u16 k_Cr, Q8 */
+ #define OMK_ISPB_GAMMA 32                   /* u16[3][256]: R, G, B */
+-- 
+2.43.0
+

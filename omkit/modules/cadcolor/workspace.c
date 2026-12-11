@@ -310,7 +310,7 @@ const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Split tone", "Wh
 /* R5-13 (idea 11, owner 2026-12-11): each tool's views, INFO the next; the first is the tool's sliders (Tone: its
  * curve). Channel mix has one view (the mock-up's); Detail's 1:1 crop is not possible over Live View (the picture is the
  * camera's, not ours to scale) */
-const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {{"", "", ""}, {"One colour", "All colours", "Wheel"},
+const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {{"", "", ""}, {"One", "All", "Wheel"},
     {"Sliders", "Wheel", ""}, {"Sliders", "Grid", ""}, {"Curve", "Sliders", ""}, {"", "", ""}, {"", "", ""}};
 int ws_views(int t)
 {
@@ -404,6 +404,16 @@ static const char *ws_num(int v, char buf[16])
     buf[n++] = (char)('0' + a % 10);
     buf[n] = 0;
     return buf;
+}
+
+int ws_ctl_hidden(const struct ws_ctl *c, int i, const struct recipe *v)
+{
+    if (i < 1 || c[i].kind != CK_PAIR || c[i - 1].front < 0)
+        return 0;
+    if (!((c[i - 1].front == WP_HALATION || c[i - 1].front == WP_GLOW) && c[i].front == c[i - 1].front + 1) &&
+        !(c[i - 1].front == WP_GND && c[i].front == WP_GND_EDGE))
+        return 0;
+    return !ws_get(v, c[i - 1].front);
 }
 
 int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v)

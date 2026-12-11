@@ -419,31 +419,23 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         /* R5-14 (owner round 15, as colour): Up/Down the control, top to bottom, stopping at the ends; Left/Right
            along the chips (filter, toning), the front dial the value, the rear dial the tool; Left where there is no
            row, or at the chips' start, onto the rail */
-        if(ui->focus && key==OMK_KEY_DIAL_REAR){
-            ui->tool=((tool+(int)steps)%MT_COUNT+MT_COUNT)%MT_COUNT;ui->rail=0;return MA_DRAW;
-        }
+        /* R5-15 (owner 2026-12-11, as colour): the D-pad moves only - Up/Down the control, stopping at the ends;
+           Left onto the rail (Right nothing); the rear dial moves quickly - the controls, as Up/Down, and on the
+           rail the tool; the front dial alone changes a value (the chips' too). INFO: nothing in a tool (no views) */
         if(ui->focus && ui->rail && key!=OMK_KEY_MENU){
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){ui->tool=(tool+MT_COUNT+(key==OMK_KEY_UP?-1:1))%MT_COUNT;return MA_DRAW;}
+            if(key==OMK_KEY_DIAL_REAR){ui->tool=((tool+(int)steps)%MT_COUNT+MT_COUNT)%MT_COUNT;return MA_DRAW;}
             if(key==OMK_KEY_RIGHT){ui->rail=0;return MA_DRAW;}
-            if(!mono_dial(key))return MA_DRAW;
+            if(key!=OMK_KEY_DIAL_FRONT)return MA_DRAW;
             ui->rail=0;
         }
-        if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN)){
-            if(key==OMK_KEY_UP){if(*row>0)(*row)--;}
-            else if(*row<count-1)(*row)++;
+        if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR)){
+            int to=*row+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:(int)steps);
+            *row=to<0?0:to>=count?count-1:to;
             return MA_DRAW;
         }
-        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
-            int chips=control==MC_FILTER||control==MC_TONING,left=key==OMK_KEY_LEFT;
-            if(chips && mono_enabled(&ui->draft,control)){
-                int v=ui->draft.v[control],start=control==MC_FILTER?mono_filter_place(v)==0:v<=mono_lo[control];
-                int end=control==MC_FILTER?mono_filter_place(v)==8:v>=mono_hi[control];
-                if(left && start){if(ui->live)ui->rail=1;}
-                else if(!(left?start:end)){
-                    ui->draft.v[control]=(signed char)mono_step(control,v,left?-1:1);
-                    ui->dirty=1;
-                }
-            }else if(left && ui->live)ui->rail=1;
+        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_INFO)){
+            if(key==OMK_KEY_LEFT && ui->live)ui->rail=1;
             return MA_DRAW;
         }
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){

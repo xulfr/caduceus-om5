@@ -72,6 +72,9 @@ struct ws_ctl {
 #define WS_CTLS 11
 /* Whether control c acts on the recipe v: 0 - it is shown dimmed and its note says why */
 int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v);
+/* R5-15: Detail's shape controls (an effect's radius and threshold, the ND's edge) while their effect is off: not
+   shown and not a stop. c: the tool's controls as ws_controls gave them, i: the one asked about */
+int ws_ctl_hidden(const struct ws_ctl *c, int i, const struct recipe *v);
 extern const char *const ws_tool_names[WT_COUNT];
 #define WS_VIEWS 3
 extern const char *const ws_view_names[WT_COUNT][WS_VIEWS];
