@@ -1306,7 +1306,7 @@ static void g_note(struct display_list *d,const char *w)
     label(d,RAIL_RIGHT+14,456,15,ww,T_MUTED,w);
 }
 /* R5-14: the part of the panel the D-pad is on (WS_PART_*) and, on a pair, its bar; set by draw_see_through */
-static int g_part,g_half;
+static int g_part,g_half,g_band;
 /* round 4's switch: one segment per view, the one shown filled gold (a gold ring: the D-pad on it, R5-14) */
 static void g_switch(struct display_list *d,int t,int at)
 {
@@ -1493,21 +1493,57 @@ static void v_colour_wheel(struct display_list *d,int sel,int sector,const struc
     }
 }
 /* E: Split tone, sliders - each band a colour and a strength, then the balance */
+/* R5-15 (owner: the rear dial between the bands, each with two notches, colour and strength, nothing showing which):
+   the band chosen on a row of its own, as Colour's H S L - Left/Right there, the rear dial anywhere; below it the
+   band's colour and its strength as two sliders, then the balance */
+static void g_bands(struct display_list *d,int y)
+{
+    static const char *const bands[3]={"Shadows","Midtones","Highlights"};
+    int x=PANEL_X,w=PANEL_W,bw=(w-24)/3;
+    for(int i=0;i<3;i++){
+        int bx=x+12+i*bw,on=i==g_band;
+        display_type(d,bx+bw/2,y+26,display_advance(18,bands[i])<=bw-10?18:15,bw-4,1,rgba(on?T_GOLD:T_MUTED),bands[i]);
+        if(on)shelf_box(d,bx+16,y+34,bw-32,3,1,T_GOLD);
+        hit_add(bx,y,bw,42,HIT_CTL,i,-1,-1,0,0,0);
+    }
+    if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,y,w-16,44,ST_R,T_GOLD<<8|255u,8);
+}
+static void g_band_sliders(struct display_list *d,int y,const struct ws_ctl *c,int sel,const struct recipe *v)
+{
+    static char val[16];
+    unsigned cols[GRAD_SEGS];
+    const struct ws_ctl *p=&c[g_band];
+    int x=PANEL_X+16,w=PANEL_W-32,col=ws_get(v,p->front)%12,st=ws_get(v,p->rear),h=sector_hue[col],dim=!st;
+    for(int j=0;j<GRAD_SEGS;j++)cols[j]=hsl(sector_hue[j*12/GRAD_SEGS],80,52);
+    g_slider(d,x,y,w,"Colour",ws_sectors[col],cols,col*1000/11,sel==g_band&&!g_half,24,0);
+    hit_bar(x,y,w,24,g_band,p->front,-1,12);
+    ramp2(cols,hsl(h,0,50),hsl(h,85,50));
+    g_slider(d,x,y+70,w,"Strength",dim?"Off":ws_text(v,p->rear,val),cols,g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),
+             sel==g_band&&g_half,24,0);
+    hit_bar(x,y+70,w,24,g_band,p->rear,-1,12);
+}
+/* E: Split tone, sliders - the band's colour and strength, then the balance */
 static void v_split(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    for(int i=0;i<3&&i<n;i++)g_ctl_pair(d,148+i*84,&c[i],i,v,i==sel);
-    if(n>3)g_ctl(d,410,&c[3],3,v,sel==3,24);
+    if(n<3)return;
+    g_bands(d,120);
+    g_band_sliders(d,200,c,sel,v);
+    if(n>3)g_ctl(d,350,&c[3],3,v,sel==3,24);
 }
-/* F: Split tone, wheel - the three bands on one wheel, colour round, strength out; the balance below */
+/* F: Split tone, wheel - the three bands on one wheel, colour round, strength out (the band chosen gold); its
+   colour and strength as numbers under the wheel, the balance below */
 static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
     static const char *const tag[3]={"S","M","H"};
-    int cx=PANEL_X+PANEL_W/2,cy=262,r=112;
+    static char t[32],u[16];
+    int cx=PANEL_X+PANEL_W/2,cy=260,r=86,q=0;
+    if(n<3)return;
+    g_bands(d,120);
     for(int k=0;k<36;k++)st_seg(d,cx,cy,r*9/10,r,k*10-95,k*10-85,rgba(hsl(k*10,75,52)));
     st_circle(d,cx,cy,r*88/100,T_INK<<8|0x8cu,0);
     st_circle(d,cx,cy,r*88*3/1000,T_LINE<<8|255u,4);st_circle(d,cx,cy,r*88*6/1000,T_LINE<<8|255u,4);
     for(int pass=0;pass<2;pass++)for(int o=0;o<3;o++){
-        int b=(sel<3?sel+1+o:o)%3,col=v->v[EV_TINTS+2*b]%12,st=v->v[EV_TINTS+2*b+1],h=sector_hue[col],on=b==sel;
+        int b=(g_band+1+o)%3,col=v->v[EV_TINTS+2*b]%12,st=v->v[EV_TINTS+2*b+1],h=sector_hue[col],on=b==g_band;
         int rr=r*88/100*st/10,px=cx+rr*mcos(h-90)/1000,py=cy+rr*isin(h-90)/1000;
         if(!pass){st_line(d,cx,cy,px,py,6,T_MUTED);continue;}
         st_dot(d,px,py,(on?15:13)+(on?2:1),on?T_GOLD:T_CREAM);
@@ -1515,18 +1551,24 @@ static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,in
         display_type(d,px,py+6,16,30,1,rgba(T_CREAM),tag[b]);
         hit_add(px-16,py-16,32,32,HIT_CTL,b,-1,-1,0,0,0);
     }
-    if(n>3)g_ctl(d,410,&c[3],3,v,sel==3,24);
+    {   /* the band's colour and strength, the D-pad's two stops */
+        const struct ws_ctl *p=&c[g_band];
+        int st=ws_get(v,p->rear);
+        t[0]=0;ln_put(t,32,&q,ws_sectors[ws_get(v,p->front)%12]);
+        label(d,PANEL_X+16,376,17,170,sel==g_band&&!g_half?T_GOLD:T_CREAM,t);
+        q=0;t[0]=0;ln_put(t,32,&q,"Strength ");ln_put(t,32,&q,st?ws_text(v,p->rear,u):"Off");
+        label_right(d,PANEL_X+PANEL_W-16,376,17,170,sel==g_band&&g_half?T_GOLD:T_CREAM,t);
+    }
+    if(n>3)g_ctl(d,416,&c[3],3,v,sel==3,24);
 }
-/* G: White balance, sliders - the mode, Kelvin, fine tune as two gradients */
-static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
+/* The WB mode as one control: its name and the mode chosen, a track of six stops, the knob on the one chosen */
+static void g_mode(struct display_list *d,int y,int mode,int on)
 {
-    static char val[16];
-    int X=PANEL_X,W=PANEL_W,mode=ws_get(v,WP_WBMODE);
     /* R5-15 (owner: the six chips looked like the view tabs and were clunky to move round): the mode as one more
        control - its name and the mode chosen above, below it a track of six stops, the knob on the one chosen. The
        D-pad comes to it as to any control, the front dial steps it, a touch on a stop picks that one */
     {
-        int x=X+16,w=W-32,y=150,by=y+14,on=sel==0;
+        int X=PANEL_X,W=PANEL_W,x=X+16,w=W-32,by=y+14;
         unsigned tc=on?T_GOLD:T_CREAM;
         int vw=label_right(d,x+w,y,20,w/2,tc,rx_wb_names[mode>=0&&mode<RXW_COUNT?mode:0]);
         label(d,x,y,18,w-vw-10,tc,"Mode");
@@ -1540,6 +1582,13 @@ static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,con
         }
         hit_add(x,by-20,w,48,HIT_BAR,0,WP_WBMODE,-1,x,w,0);
     }
+}
+/* G: White balance, sliders - the mode, Kelvin, fine tune as two gradients */
+static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
+{
+    static char val[16];
+    int X=PANEL_X,W=PANEL_W,mode=ws_get(v,WP_WBMODE);
+    g_mode(d,150,mode,sel==0);
     for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,236,&c[i],i,v,sel==i,24);
     {   /* the shift as two sliders, each its own cast: Studio's values (amber and green positive, as the camera's) */
         int k=n-1,on=sel==k&&!g_half,on2=sel==k&&g_half;unsigned cols[GRAD_SEGS];
@@ -1555,8 +1604,10 @@ static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,con
 static void v_wb_grid(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
     static char t[16],u[16];
-    int X=PANEL_X,W=PANEL_W,g=210,gx=X+W/2-105,gy=224,q;
-    for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,150,&c[i],i,v,sel==i,24);
+    /* R5-15 (owner: Kelvin could not be set here without going back to the sliders for the mode): the mode here too */
+    int X=PANEL_X,W=PANEL_W,g=160,gx=X+W/2-80,gy=278,q;
+    g_mode(d,150,ws_get(v,WP_WBMODE),sel==0);
+    for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,216,&c[i],i,v,sel==i,24);
     for(int j=0;j<8;j++)for(int i=0;i<8;i++){   /* blue to amber across, magenta (foot) to green (top) over it */
         unsigned row=i<4?mixc(0x5a8cf0u,0xcfcfcfu,i*1000/4+125):mixc(0xcfcfcfu,0xe8a040u,(i-4)*1000/4+125);
         int t2=j*1000/7;unsigned tint=t2<500?0x3cc070u:0xd050c0u;int amt=(t2<500?500-t2:t2-500)*55/50;
@@ -1565,7 +1616,8 @@ static void v_wb_grid(struct display_list *d,const struct ws_ctl *c,int n,int se
     for(int k=1;k<8;k++){shelf_box_rgba(d,gx+g*k/8,gy,1,g,0,T_INK<<8|0x40u,0);shelf_box_rgba(d,gx,gy+g*k/8,g,1,0,T_INK<<8|0x40u,0);}
     int ab=ws_get(v,WP_AB),gm=ws_get(v,WP_GM),px=gx+g/2+ab*g/16,py=gy+g/2-gm*g/16;
     st_dot(d,px,py,14,T_GOLD);st_dot(d,px,py,11,T_CREAM);
-    hit_add(gx,gy,g,g,HIT_CTL,n-1,-1,-1,0,0,0);
+    hit_add(gx,gy,g,g,HIT_GRID,n-1,WP_AB,-1,gx,g,0);  /* R5-15: a touch sets the shift (owner: it did nothing) */
+    if(st_nhits)st_hits[st_nhits-1].a.y=gy;
     display_type(d,gx+g/2,gy-6,17,20,1,rgba(T_CREAM),"G");display_type(d,gx+g/2,gy+g+20,17,20,1,rgba(T_CREAM),"M");
     display_type(d,gx-16,gy+g/2+6,17,20,1,rgba(T_CREAM),"B");display_type(d,gx+g+16,gy+g/2+6,17,20,1,rgba(T_CREAM),"A");
     q=0;t[0]=0;ln_put(t,16,&q,"A-B ");ln_put(t,16,&q,ws_text(v,WP_AB,u));
@@ -1675,7 +1727,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     if(sel<0||sel>=n)sel=0;
     ws_value(s->ws,&v);
     int f=c[sel].front,sector=s->ws_sector%12,view=s->ws_view[t]%ws_views(t);
-    g_part=s->ws_part;g_half=s->ws_half&&c[sel].kind==CK_PAIR;
+    g_part=s->ws_part;g_half=s->ws_half&&c[sel].kind==CK_PAIR;g_band=s->ws_band%3;
     st_rail(d,t,s->ws_rail);
     {   /* the title: the control in use and its value (Colour: "Red saturation +2") */
         int q=0;title[0]=0;
@@ -1719,7 +1771,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
         int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
-        const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"INFO sets the WB":f>=WP_HALATION?"Stills only":
+        const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
         if(!s->ws_rail)g_note(d,w);
     }

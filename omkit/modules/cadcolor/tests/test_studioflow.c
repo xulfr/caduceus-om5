@@ -211,6 +211,8 @@ static int row_to(int k,int n){              /* along a row (no wrap) to control
 /* R5-14 (round 15): the D-pad's stops in a tool's panel; to stop (part, control k, half) by Up/Down */
 static int ws_stop_to(int part,int k,int half){
     int r=1;
+    if(style.ws_tool==WT_SPLIT && part==WS_PART_CTL && k<3 && style.ws_band!=k)   /* R5-15: the band first */
+        press_raw(OMK_KEY_DIAL_REAR,k-style.ws_band);
     for(int i=0;i<64;i++){
         struct ws_ctl c[WS_CTLS];struct ws_stop st[2*WS_CTLS+2];
         int t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),sel=style.ws_ctl[t];
@@ -240,6 +242,10 @@ static int press(u32 key,int steps){
         if(lr){if(style.ws_axis!=1)press_raw(OMK_KEY_UP,0);return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);}
         if(key==OMK_KEY_DIAL_REAR){         /* round 13's rear dial: the point up, 4 a step */
             if(style.ws_axis!=0)press_raw(OMK_KEY_UP,0);
+            return press_raw(OMK_KEY_DIAL_FRONT,steps);
+        }
+        if(key==OMK_KEY_DIAL_FRONT){        /* round 13's front dial: the point across */
+            if(style.ws_axis!=1)press_raw(OMK_KEY_UP,0);
             return press_raw(OMK_KEY_DIAL_FRONT,steps);
         }
         return press_raw(key,steps);
@@ -489,22 +495,21 @@ static void mono_flow(void){
     press(OMK_KEY_INFO,0);CHECK(mono_applied[1]==2 && mono.cursor==1 && !mono_own[1]);
     /* Edit it as a new copy */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.page==MP_EDITOR && !strncmp(mono.name,"Mono 01",7));
-    {   /* R5-14 (owner round 15): in a mono tool Up/Down the control, Left/Right along the chips (Left at their start
-           onto the rail), the rear dial the tool - on the tools list too */
+    {   /* R5-15 (round 18's notes): in a mono tool Up/Down or the rear dial the row, the front dial alone the value,
+           Left onto the rail, Right nothing; on the tools list the rear dial the tool */
         struct mono_look keep=mono.draft;
         int was=mono.dirty,count=mono_rows(MT_FILTER);
         while(mono.tool!=MT_FILTER)press_raw(OMK_KEY_DOWN,0);
         press_raw(OMK_KEY_RIGHT,0);CHECK(mono.focus && mono.live && mono.row[MT_FILTER]==0);
         int f=mono.draft.v[MC_FILTER];
-        if(mono_filter_place(f)<8){press_raw(OMK_KEY_RIGHT,0);CHECK(mono.draft.v[MC_FILTER]==mono_step(MC_FILTER,f,1));}
-        CHECK(!mono.rail);
-        while(mono_filter_place(mono.draft.v[MC_FILTER]) && !mono.rail)press_raw(OMK_KEY_LEFT,0);
+        press_raw(OMK_KEY_RIGHT,0);CHECK(mono.draft.v[MC_FILTER]==f && !mono.rail);           /* Right: nothing */
+        if(mono_filter_place(f)<8){press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(mono.draft.v[MC_FILTER]==mono_step(MC_FILTER,f,1));}
         press_raw(OMK_KEY_LEFT,0);CHECK(mono.rail);press_raw(OMK_KEY_RIGHT,0);CHECK(!mono.rail && mono.focus);
         press_raw(OMK_KEY_UP,0);CHECK(mono.row[MT_FILTER]==0);                               /* stops at the top */
         for(int i=0;i<count+1;i++)press_raw(OMK_KEY_DOWN,0);
         CHECK(mono.row[MT_FILTER]==count-1);                                               /* and the foot */
-        press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_TONING && mono.focus);
-        press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(mono.tool==MT_FILTER && mono.focus);
+        press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(mono.tool==MT_FILTER && mono.focus && mono.row[MT_FILTER]==count-2);
+        press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_FILTER && mono.row[MT_FILTER]==count-1);   /* rear: rows */
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!mono.focus);
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_TONING && !mono.focus);
         while(mono.tool!=MT_BASE)press_raw(OMK_KEY_UP,0);
@@ -1460,27 +1465,27 @@ static void keys_flow(void){
     CHECK(!style.ws_rail && style.ws_focus && style.see_through);                            /* OK: back too */
     press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_MENU,0);CHECK(!style.ws_rail && !style.ws_focus);   /* MENU: the tools */
     press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && !style.ws_rail);
-    /* the switch above the controls: Left/Right or the front dial its view */
-    press_raw(OMK_KEY_UP,0);CHECK(style.ws_part==WS_PART_SWITCH);
-    press_raw(OMK_KEY_UP,0);CHECK(style.ws_part==WS_PART_SWITCH);                          /* stops at the top */
-    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_view[WT_TONE]==1 && style.ws_part==WS_PART_SWITCH && !wsd.dirty);
+    /* R5-15: no switch to stop on - INFO is the view; Up stops at the top control */
+    press_raw(OMK_KEY_UP,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_TONE]==0);   /* stops at the top */
+    press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_TONE]==1 && style.ws_ctl[WT_TONE]==0 && !wsd.dirty);
     snapshot("st-switch");
-    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_view[WT_TONE]==0 && !wsd.dirty);         /* wraps */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_TONE]==0);
+    while(style.ws_view[WT_TONE])press_raw(OMK_KEY_INFO,0);                                 /* round the views */
+    CHECK(style.ws_part==WS_PART_CTL && !wsd.dirty);
     press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_TONE]==1 && !wsd.dirty);               /* moves, changes nothing */
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_TONE]==1 && !style.ws_rail && !wsd.dirty);   /* no row: nothing */
     press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.dirty);                                       /* the dial changes */
-    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_tool==WT_MIX && style.ws_focus && style.see_through);   /* the tool */
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_tool==WT_TONE && style.ws_ctl[WT_TONE]==2);   /* rear: a quick move */
     press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(style.ws_tool==WT_TONE && style.ws_ctl[WT_TONE]==1);
     for(int i=0;i<n+2;i++)press_raw(OMK_KEY_DOWN,0);
     CHECK(style.ws_ctl[WT_TONE]==n-1 && c[n-1].kind==CK_POINTS && style.ws_point<0);
-    /* the curve's points: OK opens them; Left/Right a point, Up/Down and the front dial move it; MENU (its press)
-       out, again the tools */
+    /* the curve's points: OK opens them; Left/Right a point, Up/Down which way, the front dial moves it; MENU (its
+       press) out, again the tools */
     press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);CHECK(style.ws_point==0 && style.see_through && style.ws_focus);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_point==1);press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_point==0);
     {
         struct ws_draft before=wsd;
-        press_raw(OMK_KEY_UP,0);CHECK(style.ws_point>=0 && memcmp(&before,&wsd,sizeof(wsd)));
+        press_raw(OMK_KEY_UP,0);CHECK(style.ws_point>=0 && style.ws_axis==1 && !memcmp(&before,&wsd,sizeof(wsd)));
+        press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_point>=0 && memcmp(&before,&wsd,sizeof(wsd)));
     }
     press_raw(OMK_KEY_MENU,0);CHECK(style.ws_point<0 && style.ws_focus);press_raw(OMK_KEY_MENU_UP,0);
     press_raw(OMK_KEY_MENU,0);CHECK(!style.ws_focus && style.ws_tool==WT_TONE);press_raw(OMK_KEY_MENU_UP,0);
@@ -1503,17 +1508,18 @@ static void keys_flow(void){
     press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_DETAIL]==1);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_DETAIL]==1 && style.ws_focus && !style.ws_rail);
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
-    /* Colour: the colour row above H, S, L; Left/Right or the front dial the colour */
+    /* Colour: the colour row above H, S, L; Left/Right or the rear dial the colour, the front dial nothing there */
     while(style.ws_tool!=WT_COLOUR)press_raw(OMK_KEY_UP,0);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_sector==0 && style.ws_ctl[WT_COLOUR]==0);
     press_raw(OMK_KEY_UP,0);CHECK(style.ws_part==WS_PART_COLOUR);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_sector==1);
-    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_sector==2);
+    {struct ws_draft before=wsd;press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_sector==1 && !memcmp(&before,&wsd,sizeof(wsd)));}
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_sector==2);
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_sector==1);
     snapshot("st-colour-row");
     press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_COLOUR]==1);
-    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_tool==WT_SPLIT);                         /* the rear dial: the tool */
-    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(style.ws_tool==WT_COLOUR && style.ws_ctl[WT_COLOUR]==1);
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_tool==WT_COLOUR && style.ws_sector==2 && style.ws_ctl[WT_COLOUR]==1);
+    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(style.ws_sector==1 && style.ws_ctl[WT_COLOUR]==1);   /* the rear: the colour */
     /* all colours: the H S L row, then the colours (there the front dial the value) */
     press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_COLOUR]==1 && style.ws_part==WS_PART_ROW && style.ws_ctl[WT_COLOUR]==1);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_ctl[WT_COLOUR]==2);
@@ -1535,7 +1541,7 @@ static void keys_flow(void){
         struct recipe v;struct st_hit h;
         CHECK(style.ws_view[WT_COLOUR]==0 && style.ws_tool==WT_COLOUR && style.see_through);
         CHECK(studio_hit(34,148,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
-        CHECK(studio_touch(ST_TAP,34,96) && style.ws_tool==WT_BASE && style.ws_focus);          /* an icon: that tool */
+        CHECK(studio_touch(ST_TAP,40,62) && style.ws_tool==WT_BASE && style.ws_focus);          /* an icon: that tool */
         CHECK(studio_touch(ST_TAP,34,148) && style.ws_tool==WT_COLOUR);
         CHECK(studio_touch(ST_TAP,444,130) && style.ws_sector==3);                             /* a swatch: that colour */
         CHECK(studio_touch(ST_PRESS,677,297) && style.ws_ctl[WT_COLOUR]==1);                   /* Saturation's bar */
@@ -1564,6 +1570,53 @@ static void keys_flow(void){
     press_raw(OMK_KEY_MENU,0);CHECK(style.page==ST_LIBRARY);press_raw(OMK_KEY_MENU_UP,0);
     step(NULL);if(queued)flush_job();
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!visit);
+}
+/* R5-15, round 19's camera notes: Split tone's bands on a row of their own; the dial on Kelvin makes it the mode; a
+   touch on the WB grid sets the shift */
+static void r515_flow(void){
+    struct recipe v;struct st_hit h;
+    current_profile=OMK_PROF_NONE;cc_stored=1;
+    CHECK(press_raw(OMK_KEY_INFO,0) && visit && !mono_visit);
+    browse(imported);press_raw(OMK_KEY_RIGHT,0);CHECK(style.page==ST_WORKSPACE && !style.ws_focus);
+    for(int i=0;i<WT_COUNT && style.ws_tool!=WT_SPLIT;i++)press_raw(OMK_KEY_DOWN,0);
+    style.ws_view[WT_SPLIT]=0;style.ws_band=0;
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_tool==WT_SPLIT);
+    for(int i=0;i<8 && style.ws_part!=WS_PART_ROW;i++)press_raw(OMK_KEY_UP,0);
+    CHECK(style.ws_part==WS_PART_ROW && style.ws_band==0);
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==1);
+    press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_band==2 && !style.ws_rail);  /* stops at the end */
+    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(!wsd.dirty);                                    /* the row: no value */
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==2 && !style.ws_half);
+    press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&v);
+    CHECK(wsd.dirty && ws_get(&v,WP_TINT+4)==1 && ws_get(&v,WP_TINT+5)==3);              /* the colour; seen */
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_half);
+    press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+5)==4);    /* the strength */
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_SPLIT]==3);                           /* the balance */
+    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==3);  /* the band, the place kept */
+    press_raw(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_SPLIT]==1 && style.ws_half);
+    snapshot("st-split-band");
+    CHECK(studio_touch(ST_TAP,400,140) && style.ws_band==0 && style.ws_ctl[WT_SPLIT]==0);   /* a band's name */
+    /* White balance: the dial on Kelvin makes it the mode */
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_rail);
+    press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_tool==WT_WB && style.ws_focus && !style.ws_rail);
+    style.ws_view[WT_WB]=0;
+    ws_value(&wsd,&v);CHECK(ws_get(&v,WP_WBMODE)!=RXW_KELVIN);
+    for(int i=0;i<8 && style.ws_ctl[WT_WB]!=1;i++)press_raw(OMK_KEY_DOWN,0);
+    CHECK(style.ws_ctl[WT_WB]==1);
+    press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_WBMODE)==RXW_KELVIN);
+    /* the grid: a touch sets the shift, a finger held moves it */
+    press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_WB]==1);
+    snapshot("st-wb-grid");
+    CHECK(studio_hit(517,358,&h)==HIT_GRID);
+    CHECK(studio_touch(ST_TAP,547,338));ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==3 && ws_get(&v,WP_GM)==2);
+    CHECK(studio_touch(ST_PRESS,517,358));ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==0 && ws_get(&v,WP_GM)==0);
+    CHECK(studio_touch(ST_DRAG,477,398));ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==-4 && ws_get(&v,WP_GM)==-4);
+    press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
+    step(NULL);if(queued)flush_job();
+    press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);
+    step(NULL);if(queued)flush_job();
+    if(visit){press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);}
+    CHECK(!visit);
 }
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
@@ -1595,7 +1648,10 @@ int main(void){
             for(int i=0;i<12;i++){CHECK(style.ws_sector==i);press(OMK_KEY_DOWN,0);}
             for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DIAL_REAR,1);}
             press(OMK_KEY_UP,0);CHECK(style.ws_sector==11);press(OMK_KEY_DOWN,0);
-        }else for(int i=0;i<n;i++){CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+        }else{                              /* R5-15: Detail's shapes skipped while their effect is off */
+            struct recipe v;ws_value(&wsd,&v);
+            for(int i=0;i<n;i++){if(t==WT_DETAIL && ws_ctl_hidden(c,i,&v))continue;CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+        }
         CHECK(style.ws_ctl[t]==0 && style.ws_sector==0 && !wsd.dirty);
         go_left();CHECK(!style.ws_focus && style.ws_tool==t);
         press(OMK_KEY_DOWN,0);
@@ -1744,6 +1800,7 @@ int main(void){
     late_flow();
     autosave_flow();
     keys_flow();
+    r515_flow();
     {   /* R5-9 experiment: [CADCOLOR] cc_mono = red renders Color Creator as monochrome (the matrix's grey rows) */
         cc_mono=3;use_look(CC_SLOT);
         CHECK(cc_home && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].mono_level==2);

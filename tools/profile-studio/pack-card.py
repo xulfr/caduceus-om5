@@ -73,6 +73,10 @@ ini = ini.rstrip("\n") + (
     "; on: Studio, full screen (core API 30, patch 0013). off leaves Studio out: no key or entry handler, no\n"
     "; drawing buffer, no library read; the recipes last applied keep applying from CURRENT.DAT\n"
     f"studio = {args.studio}\n")
+if args.debug_core:
+    # round 19's crash (a tool page, an OK or INFO press, the screen down 10 ms later): each Studio key and where it was
+    ini += ("; debug card: each Studio key, its page and control, to the log (WARN lines \"trace:\")\n"
+            "trace = on\n")
 if args.settle_ms:
     ini += ("; bug hunt: Studio's colour tables wait this many ms after Studio changes the picture mode (0-5000, 0 off)\n"
             f"settle_ms = {args.settle_ms}\n")

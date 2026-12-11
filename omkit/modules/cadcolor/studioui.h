@@ -78,6 +78,7 @@ struct studio_style {
     int ws_half;            /* R5-14: on a pair, 0 its first bar, 1 its second */
     int ws_axis;            /* R5-15, Points mode: 0 the front dial moves the point up and down, 1 across */
     int ws_peek;            /* R5-15: the trash button held - Live View only, no panels */
+    int ws_band;            /* R5-15: Split tone's band shown (0 shadows, 1 midtones, 2 highlights) */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
 };
@@ -94,13 +95,14 @@ int studio_palette_now(void);
 const char *studio_palette_label(int k);
 /* R5-13 phase 4 (touch, R5-12): the last Live View frame's touch areas, as it drew them. studio_hit: what is at x, y
  * (HIT_PICTURE: none of them - the picture itself, or anything while the panels are hidden) */
-enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR };
+enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR, HIT_GRID };
 struct st_hit {
     int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
     int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */
     int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1);
                                r < 0: upright, y from x+w+r (lo) up to x-r (hi) */
     int choice;
+    int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side) */
 };
 int studio_hit(int x,int y,struct st_hit *out);
 int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */

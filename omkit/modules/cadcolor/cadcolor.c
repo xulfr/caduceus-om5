@@ -1971,6 +1971,7 @@ static void ws_dial(const struct ws_ctl *c,int half,int steps)
         struct recipe v;
         ws_value(&wsd,&v);
         if(ws_ctl_on(c,&v))ws_step(&wsd,c->front,steps);
+        else ws_set(&wsd,WP_WBMODE,RXW_KELVIN);  /* R5-15 (owner): the dial on Kelvin makes it the mode */
         break;}
     case CK_PAIR:{
         struct recipe v;
@@ -2004,6 +2005,14 @@ static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *
             if(part==WS_PART_CTL){for(int i=0;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}}
             else{out[k].part=(signed char)part;out[k].ctl=0;out[k++].half=0;}
         }
+        return k;
+    }
+    if(t==WT_SPLIT && n>=3){                /* R5-15: the band's row, its colour, its strength, the balance */
+        int b=style.ws_band%3;
+        out[k].part=WS_PART_ROW;out[k].ctl=0;out[k++].half=0;
+        out[k].part=WS_PART_CTL;out[k].ctl=(signed char)b;out[k++].half=0;
+        out[k].part=WS_PART_CTL;out[k].ctl=(signed char)b;out[k++].half=1;
+        for(int i=3;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
         return k;
     }
     struct recipe v;
@@ -2712,6 +2721,10 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)  /* round the wheel */
             style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
+        else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT){  /* R5-15: the band, the D-pad's place in it kept */
+            style.ws_band=((style.ws_band+d->steps)%3+3)%3;
+            if(*sel<3)*sel=style.ws_band;
+        }
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR){
             int to=at+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps);
             to=to<0?0:to>=k?k-1:to;
@@ -2722,6 +2735,9 @@ static int workspace_key(omk_ev_pm_key *d)
             if(part==WS_PART_COLOUR){
                 int s2=style.ws_sector%12+dir;
                 if(s2<0)rail=1;else if(s2<12)style.ws_sector=s2;
+            }else if(part==WS_PART_ROW && t==WT_SPLIT){     /* R5-15: along the bands */
+                int s2=style.ws_band%3+dir;
+                if(s2<0)rail=1;else if(s2<3){style.ws_band=s2;*sel=s2;}
             }else if(part==WS_PART_ROW){
                 int s2=*sel+dir;
                 if(s2<0)rail=1;else if(s2<n)*sel=s2;
@@ -2730,6 +2746,7 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if(key==OMK_KEY_DIAL_FRONT){
             if(part==WS_PART_COLOUR && view==0){}           /* one colour: the colour is the D-pad's and the rear's */
+            else if(part==WS_PART_ROW && t==WT_SPLIT){}     /* the bands' row: no value */
             else ws_dial(&c[*sel],part==WS_PART_CTL?half:0,d->steps);
         }
         ws_stop_fix();
@@ -2767,10 +2784,17 @@ int studio_touch(int kind,int x,int y)
         case HIT_VIEW:style.ws_view[t]=h.idx;goto done;     /* R5-15: a view, as INFO; the D-pad stays where it was */
         case HIT_SECTOR:style.ws_sector=h.idx;style.ws_rail=0;style.ws_part=WS_PART_COLOUR;goto done;
         case HIT_CTL:   /* R5-14: the D-pad then on what was touched */
+            if(t==WT_SPLIT && h.idx<3){style.ws_band=h.idx;style.ws_ctl[t]=h.idx;style.ws_rail=0;
+                style.ws_part=WS_PART_CTL;style.ws_half=0;goto done;}
             style.ws_ctl[t]=h.idx;style.ws_rail=0;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
             goto done;
+        case HIT_GRID:  /* R5-15: the WB shift where the finger is, and as it moves */
+            style.ws_rail=0;style.ws_ctl[t]=h.idx;style.ws_part=WS_PART_CTL;style.ws_half=0;
+            touch_held=h;touch_holding=kind==ST_PRESS;
+            break;
         case HIT_BAR:
             style.ws_rail=0;style.ws_ctl[t]=h.idx;
+            if(t==WT_SPLIT && h.idx<3)style.ws_band=h.idx;
             if(h.sector>=0)style.ws_sector=h.sector;
             {
                 int n=ws_controls(t,style.ws_sector,c);
@@ -2781,6 +2805,15 @@ int studio_touch(int kind,int x,int y)
             break;
         default:return 1;
         }
+    }
+    if(h.kind==HIT_GRID && h.w>0){
+        int ab=(x-h.x-h.w/2)*16/h.w,gm=(h.y+h.w/2-y)*16/h.w;
+        ab=ab<ws_lo(WP_AB)?ws_lo(WP_AB):ab>ws_hi(WP_AB)?ws_hi(WP_AB):ab;
+        gm=gm<ws_lo(WP_GM)?ws_lo(WP_GM):gm>ws_hi(WP_GM)?ws_hi(WP_GM):gm;
+        struct recipe v;ws_value(&wsd,&v);
+        if(ws_get(&v,WP_AB)!=ab)ws_set(&wsd,WP_AB,ab);
+        if(ws_get(&v,WP_GM)!=gm)ws_set(&wsd,WP_GM,gm);
+        goto done;
     }
     {   /* the value under the finger, as the dial would set it (only where the dial would: Kelvin in Kelvin mode, a
            blend before its amount) */
@@ -3042,6 +3075,11 @@ static int shelf_keys(omk_ev_pm_key *d)
     int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit && !ws_autosave;
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
     if(studio_on){collect_job();mono_collect();}
+    if(key_trace && d->key!=OMK_KEY_OTHER)          /* round 19's crash: which key, where */
+        api->log(self,OMK_LOG_WARN,"trace: key %x steps %d: page %d tool %d focus %d view %d part %d ctl %d rail %d "
+                 "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
+                 style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
+                 style.sheet,mono_visit,visit);
     if(d->key==OMK_KEY_TOUCH)return touch_key(d);   /* API 44: never the camera's */
     if(studio_on && (d->key==OMK_KEY_OK || d->key==OMK_KEY_OK_HOLD || d->key==OMK_KEY_INFO))
         wb_snapshot();                      /* the camera's WB, readable in this press only (FW-4) */
