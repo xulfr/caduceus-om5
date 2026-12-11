@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 16, written 2026-12-11)
+# Next camera day: what to check (round 17, written 2026-12-11)
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -40,14 +40,19 @@ installs no touch hook at all.
   before. Monochrome's tools the same way (Up/Down the control; Left/Right along filter and toning's chips).
 - Is anything still out of reach? Does any key do something unexpected?
 
-## B. Debug card only: touch held back over Studio (core 0047)
-Two passes; OMKIT.INI's `[debug] touch` is the only change between them.
-1. `touch = log` (as packed): open Studio, tap the right side three times, slide up and down on it, then tap the left
-   side (expect Studio to close, as round 15). The log now also says `pm: other key <code> ...` for whatever of a touch
-   reaches the picture mode screen: that is how touch can reach Studio with its screen redrawn.
-2. Change to `touch = take`, power off and on: the same taps and slides. Expect Studio to stay open and nothing to
-   happen (touch is held back, not yet acted on); the log's gestures end `, held back`. The camera's own screens and
-   menus must still take touch as normal. Anything odd: back to `log`.
+## 0c. Round 16b read (host): not core 0047, not R5-2 - touch under Studio hangs the camera's screen
+Round 16b (round 15's core) froze the same way: Studio open, an editing page, slides in from the left edge and two
+taps on the right (the last at 568, 398). The core went on (log lines for ~10 s after, until the battery came out);
+half-presses after it changed nothing and no key reached Studio's handler again. So it is no crash: the picture mode
+screen under Studio's drawing took the touches and stopped taking keys. Core 0048 (round 17, both cards): a touch over
+a module's whole-screen drawing is held back from the camera by default (`[core] touch = hold`; `pass` - the old way).
+
+## B. Round 17: touch over Studio does nothing (core 0048)
+Either card. Open Studio, go into a tool (Tone, Colour), then tap, slide and swipe in from the left edge all over it,
+as in round 16. Expect nothing at all to happen (touch is held back, not acted on yet), the keys still working after.
+Then close Studio: the camera's own screens and menus must take touch as normal. The log says `touch: N held back
+over a whole-screen drawing` (release) or each gesture `..., held back` (debug). A freeze again: send the log; then
+`[core] touch = pass` in OMKIT.INI puts back the old way.
 
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are

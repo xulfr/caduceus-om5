@@ -10,11 +10,12 @@ crashes; R5-13's tool screen right; touch log read, research note). Since then
 host only: CADCOLOR 0.19 (R5-14: one rule for the keys in a tool - rear dial
 the tool, Up/Down the panel's parts incl. the view switch, the colour row and
 each bar of a pair, Left/Right along rows else the rail, front dial the part);
-core 0047 ([debug] touch = take holds a touch back over a whole-screen
-drawing; the picture mode screen's other key codes logged in a visit).
+core 0047/0048 (round 16/16b: touch over Studio hung the picture mode
+screen under it - no crash, core ran on; 0048 holds touch back over a
+whole-screen drawing by default, [core] touch = hold | pass).
 Open, in order:
-1. Round 16 camera check (docs/CAMERA-DAY-CHECKLIST.md): A the keys, B touch
-   (two passes), then the round 14 items (1-5) still unconfirmed.
+1. Round 17 camera check (docs/CAMERA-DAY-CHECKLIST.md): A the keys, B touch
+   does nothing over Studio, then the round 14 items (1-5) unconfirmed.
 2. R5-7/R5-12 touch: from B's log, the GUI route for OMK_EV_TOUCH (a drawing
    shows only after a GUI-task repaint); studio_touch is ready.
 3. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
@@ -24,6 +25,10 @@ Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-11 (round 16/16b read; round 17 cards).** 16b (round 15's core) froze as 16 did: not 0047, not R5-2. The core
+logged ~10 s on, keys never reached pm_key again: touch hung the screen under Studio. Core 0048: `touch_on` is now bits
+(TOUCH_LOG, TOUCH_HOLD), `[core] touch` in both builds, the held presses counted and logged.
 
 **2026-12-11 (round 15 read; round 16 cards).** Owner: no crashes, the tool screen right; rear dial and D-pad muddled.
 R5-14 in CADCOLOR 0.19: `ws_stops`/`ws_stop_at`/`ws_stop_fix`, `style.ws_part`/`ws_half` (WS_PART_*), drawn by

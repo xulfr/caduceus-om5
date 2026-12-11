@@ -1,0 +1,173 @@
+From b96d1a6ab03d2b8592cc41568be3cfffe8593903 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 09:04:59 +0000
+Subject: [PATCH] feat(ui): Touch held back over a whole-screen drawing by
+ default ([core] touch = hold)
+
+Rounds 15 and 16 on the camera: a touch over Studio's drawing reached the picture
+mode screen under it, which closed, and once stopped taking keys. The hold is now
+core's default in both builds; [core] touch = pass gives every touch to the camera.
+[debug] touch = log (take, round 16's name, the same) logs each gesture as well.
+---
+ src/core/main.c                      |  2 +-
+ src/platform/om5m2/fw1100/pictprof.c | 63 ++++++++++++++++++++--------
+ src/platform/om5m2/fw1100/thunks.s   |  6 +--
+ 3 files changed, 49 insertions(+), 22 deletions(-)
+
+diff --git a/src/core/main.c b/src/core/main.c
+index 68c2834..4072fa0 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -75,7 +75,7 @@ static const char *const level_names[] = {"off", "error", "warn", "info", "debug
+ /* run_logs: a log file per power-on, dropped (a file made at every start); still known, so that an old
+  * OMKIT.INI gets no warning, and ignored. The keys of the second list are a debug build's: a release build does not
+  * know them ("[core] KEY unknown") and reads none */
+-static const char *const core_keys[] = {"log", "log_level", "run_logs", "fw_heap", "fw_heap_limit",
++static const char *const core_keys[] = {"log", "log_level", "run_logs", "fw_heap", "fw_heap_limit", "touch",
+ #ifdef OMK_DEBUG
+                                          "core_events", "fw_cache_inv", "taskdump", "taskdump_every", "taskdump_base",
+                                          "taskdump_stuck", "power_rescue",
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index c0fe23d..0e7c7f0 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -996,12 +996,16 @@ int drv_nd_ext(u32 step)
+ 
+ static void nd_mark(void);
+ 
+-/* Touch gestures (R5-7, research/OM5II-TOUCH-EVENTS-2026-12-10.md in Caduceus), [debug] touch = log only for now: the
+- * gesture engine 0x601ac742 calls one registered callback, the word TP_CB (calls (a1), a0 = the record: +0 the gesture,
+- * +4 a pointer to u16 x, y on the 720 x 480 screen, +8 / +12 a slide's or flick's extra). The word is given
+- * drv_tramp_touch (thunks.s): drv_touch_seen copies the gesture into touch_ring, then the callback kept in touch_orig
+- * runs as before - nothing is changed or held back. Any task, any CPU: the ring and touch_orig through the uncached
+- * alias only. The core task (touch_service) swaps the word in, again if the firmware registers anew, and logs */
++/* Touch gestures (R5-7, research/OM5II-TOUCH-EVENTS-2026-12-10.md in Caduceus): the gesture engine 0x601ac742 calls
++ * one registered callback, the word TP_CB (calls (a1), a0 = the record: +0 the gesture, +4 a pointer to u16 x, y on the
++ * 720 x 480 screen, +8 / +12 a slide's or flick's extra). The word is given drv_tramp_touch (thunks.s): drv_touch_seen
++ * copies the gesture into touch_ring, then the callback kept in touch_orig runs - unless the touch is held back. Any
++ * task, any CPU: the ring and touch_orig through the uncached alias only. The core task (touch_service) swaps the word
++ * in, again if the firmware registers anew, and logs.
++ * [core] touch = hold (the default) | pass: hold - a touch over a module's whole-screen drawing is held back from the
++ * camera (rounds 15 and 16 on the camera: such a touch reached the picture mode screen under Studio's drawing, which
++ * closed, and once stopped taking keys - the camera had to lose its battery); pass - every touch is the camera's.
++ * [debug] touch = log (a debug build): each gesture logged too */
+ #define TP_ON 0x620c894cu                   /* u8, 1 - the engine registered (tp_gesture_register 0x601ac566) */
+ #define TP_CB 0x620c8984u
+ #define TOUCH_RING 8
+@@ -1009,12 +1013,14 @@ void drv_tramp_touch(void);                 /* thunks.s */
+ u32 drv_touch_orig;                         /* thunks.s reads it (uncached) */
+ static u32 touch_ring[TOUCH_RING][5];       /* gesture, x | y << 16, extra, extra, the CPU */
+ static u32 touch_seq;                       /* written by the touch task only */
+-static int touch_on = -1;                   /* 0 off, 1 log, 2 take (the core task sets it, before the swap) */
++#define TOUCH_LOG 1
++#define TOUCH_HOLD 2
++static int touch_on = -1;                   /* TOUCH_LOG | TOUCH_HOLD, 0 - no hook (the core task sets it, before the swap) */
+ static u32 touch_own;                       /* 1 - the touch under way (from its press) is held back: a module's */
++static u32 touch_held;                      /* touches held back (their presses), written by the touch task only */
+ int drv_edp_full_up(void);                  /* editor.c */
+ 
+-/* [debug] touch = take (round 15 on the camera: a tap over Studio's whole-screen drawing reached the picture mode screen
+- * under it, which closed): while a module's whole-screen drawing is up, a touch is held back from its press (0x10) to
++/* TOUCH_HOLD: while a module's whole-screen drawing is up, a touch is held back from its press (0x10) to
+  * the next press - every gesture of it, its lift-off too, so the camera never sees half of one. A touch pressed before
+  * the drawing came up is the camera's to its end. The touch task (CPU 0): 1 - not passed on */
+ u32 drv_touch_seen(const u32 *rec)
+@@ -1024,8 +1030,11 @@ u32 drv_touch_seen(const u32 *rec)
+     volatile u32 *own = (volatile u32 *)((u32)&touch_own + UNCACHED);
+     const u16 *xy = (const u16 *)rec[1];
+ 
+-    if (rec[0] == 0x10)
+-        *own = *(volatile int *)((u32)&touch_on + UNCACHED) == 2 && drv_edp_full_up();
++    if (rec[0] == 0x10) {
++        *own = (*(volatile int *)((u32)&touch_on + UNCACHED) & TOUCH_HOLD) && drv_edp_full_up();
++        if (*own)
++            ++*(volatile u32 *)((u32)&touch_held + UNCACHED);
++    }
+     r[0] = rec[0];
+     r[1] = xy ? (u32)xy[0] | (u32)xy[1] << 16 : 0xffffffffu;
+     r[2] = rec[2];
+@@ -1037,19 +1046,26 @@ u32 drv_touch_seen(const u32 *rec)
+ 
+ int drv_touch_debug(void)                   /* drv.c: the picture mode screen's other keys logged in a visit */
+ {
+-    return touch_on > 0;
++    return touch_on > 0 && (touch_on & TOUCH_LOG) != 0;
+ }
+ 
+ static void touch_service(void)
+ {
+-    static u32 seen;
++    static u32 seen, held;
+     volatile u32 *cb = mem_word(TP_CB), *orig = mem_word((u32)&drv_touch_orig);
+     u32 n, now;
+ 
+     if (touch_on < 0) {
+-        const char *t = cfg_str("debug", "touch", "off");
+-        int on = t[0] == 'l' && t[1] == 'o' && t[2] == 'g' && !t[3] ? 1 :
+-                 t[0] == 't' && t[1] == 'a' && t[2] == 'k' && t[3] == 'e' && !t[4] ? 2 : 0;
++        const char *t = cfg_str("core", "touch", "hold");
++        int on = str_ieq(t, "pass") ? 0 : TOUCH_HOLD;
++
++        if (!str_ieq(t, "hold") && !str_ieq(t, "pass"))
++            log_printf(OMK_LOG_WARN, "config: [core] touch = %s unknown, using hold", t);
++#ifdef OMK_DEBUG
++        t = cfg_str("debug", "touch", "off");
++        if (str_ieq(t, "log") || str_ieq(t, "take"))    /* take: round 16's name, the hold now [core]'s */
++            on |= TOUCH_LOG;
++#endif
+         *(volatile int *)((u32)&touch_on + UNCACHED) = on;
+         touch_on = on;
+     }
+@@ -1059,10 +1075,21 @@ static void touch_service(void)
+     if (((const volatile u8 *)(TP_ON + UNCACHED))[0] == 1 && now && now != (u32)drv_tramp_touch) {
+         *orig = now;                        /* before the swap: a gesture in between still finds its callback */
+         *cb = (u32)drv_tramp_touch;
+-        log_printf(OMK_LOG_INFO, "touch: gestures logged ([debug] touch = %s; the callback %x kept)",
+-                   touch_on == 2 ? "take: held back over a whole-screen drawing" : "log", now);
++        log_printf(OMK_LOG_INFO, "touch: %s%s (the callback %x kept)",
++                   touch_on & TOUCH_HOLD ? "held back from the camera over a module's whole-screen drawing" :
++                                           "the camera's ([core] touch = pass)",
++                   touch_on & TOUCH_LOG ? "; gestures logged ([debug] touch = log)" : "", now);
++    }
++    n = *(volatile u32 *)((u32)&touch_held + UNCACHED);
++    if (n != held && !(touch_on & TOUCH_LOG)) {
++        log_printf(OMK_LOG_INFO, "touch: %u held back over a whole-screen drawing (%u so far)", n - held, n);
++        held = n;
+     }
+     n = *(volatile u32 *)((u32)&touch_seq + UNCACHED);
++    if (!(touch_on & TOUCH_LOG)) {
++        seen = n;
++        return;
++    }
+     if (n - seen > TOUCH_RING) {
+         log_printf(OMK_LOG_INFO, "touch: %u gestures not logged", n - seen - TOUCH_RING);
+         seen = n - TOUCH_RING;
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 8a6c775..ad312b1 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -2011,10 +2011,10 @@ _drv_prop_tramp:
+ 	mov	d3,d0
+ 	ret	[d2,d3,a2,a3],28
+ 
+-# R5-7 ([debug] touch = log, pictprof.c touch_service): the gesture engine's callback word 0x620c8984 (0x601ac7b2: a0 the
++# R5-7 ([core] touch, pictprof.c touch_service): the gesture engine's callback word 0x620c8984 (0x601ac7b2: a0 the
+ # record, calls (a1); tp_gesture_post 0x601accb3 the same). drv_touch_seen(record) copies it (uncached ring), then the
+ # callback kept in drv_touch_orig (read through the uncached alias) with d0, d1, a0 as they came; its d0 back. Not
+-# called when drv_touch_seen answers 1 ([debug] touch = take, a module's whole-screen drawing up): d0 0
++# called when drv_touch_seen answers 1 ([core] touch = hold, a module's whole-screen drawing up): d0 0
+ _drv_tramp_touch:
+ 	movm	[d2,d3,a2,a3],(sp)
+ 	add	-12,sp
+@@ -2033,7 +2033,7 @@ _drv_tramp_touch:
+ 	mov	(_drv_touch_orig+0x40000000),a3
+ 	calls	(a3)
+ 	ret	[d2,d3,a2,a3],28
+-1:	clr	d0				# held back ([debug] touch = take): the callback not called
++1:	clr	d0				# held back ([core] touch = hold): the callback not called
+ 	ret	[d2,d3,a2,a3],28
+ 
+ # The Live ND step selector 0x6023c850 (a jmp there): d0 the step, d2 the EV unit (1..3); d2 = step x unit for steps
+-- 
+2.43.0
+

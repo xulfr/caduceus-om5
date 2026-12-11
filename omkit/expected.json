@@ -47,17 +47,18 @@
     "0044-fix-grain-Color-Creator-s-stills-are-job-key-9.patch",
     "0045-fix-isp-The-camera-s-gamma-is-never-one-of-ours.patch",
     "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch",
-    "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch"
+    "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch",
+    "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "3926fbc9c6ad7e31ce86181494ca6046a3713e9a9cce65827df966d05bdd7eea",
-      "size": 153984
+      "sha256": "cfdf18db954bc0046368559ba0cb83c81ecdbabb596bde473430885f4d9c68e8",
+      "size": 154240
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "7470be33ccf454f64f506b7cbe6cfa3d7b7164a4274751432dd5d814b344b0a7",
-      "size": 231808
+      "sha256": "136e322cc273f7aa29207ee5db32c8047d3bca7b8bc468dd36bdbedbad762693",
+      "size": 232192
     },
     "CADCOLOR.OMM": {
       "sha256": "1e375f011cb86174759575446255a13ad1621f3ba566ea9ecdb0ff3631d3f21b",
