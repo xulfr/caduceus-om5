@@ -709,9 +709,14 @@ static void name_give(u32 m, const char *t)
 {
     u32 prof = m == PROFILES ? OMK_PROF_CC : OMK_PROF_COLOR(m + 1);
 
+    char z[LOOK_NAME + 1];                  /* a name of all LOOK_NAME characters has no 0 of its own */
+
     if (same_name(mode_named[m], t))
         return;
-    if (api->pm_name(self, prof, t[0] ? t : 0)) {
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        z[i] = t[i];
+    z[LOOK_NAME] = 0;
+    if (api->pm_name(self, prof, z[0] ? z : 0)) {
         names_on = 0;                       /* refused (the table, the owner): the camera's names from here on */
         return;
     }
@@ -1045,7 +1050,7 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
     if(rc){next_mono.on=0;return rc;}
     applied_values=*r;
     applied_mono=next_mono;next_mono.on=0;  /* R5-9: colour unless a Monochrome recipe gave it */
-    for(int j=0;j<LOOK_NAME;j++)applied_name[j]=name[j];
+    {int j=0;for(;j<LOOK_NAME && name[j];j++)applied_name[j]=name[j];for(;j<LOOK_NAME;j++)applied_name[j]=0;}
     applied_name[LOOK_NAME]=0;
     stepped[k]=(u8)(index+1);
     gone_name[k][0]=0;
@@ -2177,7 +2182,7 @@ static int ws_commit(int stay)
     else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
     if(live_slot(&k)){
         applied_values=v;
-        for(int j=0;j<LOOK_NAME;j++)applied_name[j]=name[j];
+        {int j=0;for(;j<LOOK_NAME && name[j];j++)applied_name[j]=name[j];for(;j<LOOK_NAME;j++)applied_name[j]=0;}
         applied_name[LOOK_NAME]=0;
         stepped[k]=(u8)(index+1);
         gone_name[k][0]=0;

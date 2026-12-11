@@ -47,18 +47,16 @@ half-presses after it changed nothing and no key reached Studio's handler again.
 screen under Studio's drawing took the touches and stopped taking keys. Core 0048 (round 17, both cards): a touch over
 a module's whole-screen drawing is held back from the camera by default (`[core] touch = hold`; `pass` - the old way).
 
-## B. Round 17: freeze in a tool (owner: froze again in Tone curve; that run's log lost to the battery)
-Round 17's log (the run after): a tap on the look list never reached the gesture hook. The camera took it as touch AF
-on the Live View behind (a half-press: key 9000 to the screen, app 5101, then a shot), and Studio closed to shooting.
-Core 0048 holds back gestures only, not touch AF. In 16b's frozen run the keys stopped reaching Studio right after
-taps in the editor, the half-presses after it did nothing. Suspect: the camera's own half-press close over Studio's
-see-through tool page (the look list page closes cleanly). Tests, round 17 card, one per power-on:
-1. Camera's touch AF / touch shutter off (the touch icon on the shooting screen). Studio, Tone curve, then a real
-   half-press, no touch. Froze?
-2. The same, touch AF still off: tap and slide all over Tone curve. Froze?
-3. Touch AF back on: in Tone curve, tap the picture behind. Froze?
-After a freeze: battery out and in, power on without the cable, wait 15 s, power off with the switch, then USB - so
-the frozen run's lines (as far as the card has them) are kept.
+## B. Round 17 read (owner, 2026-12-11): the freeze is not touch
+With the camera's touch off, a touch on the look list no longer closed Studio (0048's hold and touch AF off both
+work). But a tool page froze twice with no touch at all: once right after a half-press back to shooting (it then
+restarted by itself), once later after moving round the pages and a half-press that worked. In both frozen runs the
+core's log stops on entering Studio or a tool (the core's once-a-second lines stop too), while Studio's own keys kept
+working: the core task stalled, or its card writes did, before the freeze showed. Round 15 (CADCOLOR 0.18, the same
+tool pages, many minutes) never froze; rounds 16, 16b and 17 (0.19) all did. Host: every CADCOLOR test clean under
+AddressSanitizer and UBSan (two over-reads of 12-character look names fixed, CADCOLOR 0.20; neither a freeze).
+Next test: the round 15 card, the same steps (touch off, Studio, a tool, move round, half-press), two or three
+power-ons. No freeze: 0.19's changes are the suspect and get bisected. A freeze: it is older (R5-2).
 
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are
