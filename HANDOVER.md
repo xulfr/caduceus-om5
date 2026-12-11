@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-11 (host only; R5-16 built).** Owner chose the filmstrip (research/r5-16-mockups/). CADCOLOR 0.23: tabs
+Colour | Mono | Stock (`liblist.c` `lib_build`, `lib_stock_layout`); `draw_library` (strip, card on INFO, Stock list);
+`preview_follow` shows the highlighted look over Live View (`lib_preview`); taps via `lib_touch`; card looks edited in
+place (studioarchive SEC_ORIGIN, `origin_of`/`stand_in`, Restore card version); `mono_target`: CP n -> MP n. Open: mono
+presets edited in place; the round 19 crash (owner to say what was pressed). Checklist 6.
+
 **2026-12-11 (round 17b read; round 18 cards).** Freezes were not touch: round 15's card crashed too; RAM log: new ISP
 tables 7 ms into a half-press out of a tool page, restart 100 ms later. Core 0049 (`isp_override` -2 while
 `power_ui_held` or a passing state). CADCOLOR 0.20: two name over-reads (ASan over the host tests).
@@ -52,11 +58,6 @@ word 0x620c8984 found (note in research/), core 0046 logs it; Ghidra `find_str` 
 tables republished every 1.1 s with no key (60-131 s): the core's camera-gamma capture took our published gamma
 (an S not rebuilt), so CADCOLOR stacked its curve: core 0045. MENU in tools did nothing: it acted on MENU_UP, never
 confirmed on camera; now on the press, Reset on INFO's sheet. WB read only in OK/INFO presses (cam_wb cache).
-
-**2026-12-10 (round 13 read, host only).** Effects: optics did 0 requests (grain used job key 11, CC stills are 9):
-core 0044. cc_values refused (saturation beyond +-2): clamped. Library OK on a look kept the camera's WB: fixed, and the
-WB read-back is logged. CADCOLOR 0.15: each change goes live in RAM (core-task `live_done`), saved by `ws_commit` on
-MENU-back or visit end (one write); WB via `ws_wb_flush` in OK/INFO presses; see-through forced, no panel.
 
 **2026-12-10 (round 12 read, host only).** The log: three Studio crashes, each soon after power-on; every still
 `stored mode 9 (Color Creator 0)`. Core 0042: Color Creator is raw 9 (was 11, so R4-1 effects, tables and cc_values

@@ -280,6 +280,20 @@ static void mono_mixing(void)
     }
 }
 
+/* R5-16: a copy standing in for a card look keeps that look's index and name; a copy of its own has none */
+static void origins(const omk_api *api,u32 bank)
+{
+    files[F_V2A].len=files[F_V2B].len=0;short_write=0;busy=0;
+    CHECK(studio_read(api,NULL,bank,&lib)==1);
+    memset(lib.blends,0,sizeof(lib.blends));
+    lib.count=2;lib.copies[0]=copy_named("Portra 400",2);lib.copies[1]=copy_named("Own",3);
+    lib.copies[0].origin=4;snprintf(lib.copies[0].origin_name,sizeof(lib.copies[0].origin_name),"Portra 400");
+    CHECK(studio_write(api,NULL,&lib));
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.count==2);
+    CHECK(back.copies[0].origin==4 && !strcmp(back.copies[0].origin_name,"Portra 400"));
+    CHECK(back.copies[1].origin==0 && !back.copies[1].origin_name[0]);
+    CHECK(!memcmp(&back.copies[0],&lib.copies[0],sizeof(lib.copies[0])));
+}
 int main(void)
 {
     mono_mixing();
@@ -294,6 +308,7 @@ int main(void)
     format_v2(&fake,bank);
     curves(&fake,bank);
     ceiling(&fake,bank);
+    origins(&fake,bank);
     if(failed)return 1;
     puts("ok");
     return 0;

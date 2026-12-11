@@ -16,7 +16,8 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET, SH_SETTINGS };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
-                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL };
+                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL,
+                 SR_EDIT, SR_RESTORE };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 #define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
 struct studio_style {
@@ -60,13 +61,14 @@ struct studio_style {
     const char *ws_ok;      /* OK's hint on the tool list */
     const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
     /* A sheet over the page */
-    int sheet, sheet_row, sheet_n, sheet_rows[6];
+    int sheet, sheet_row, sheet_n, sheet_rows[7];
     const char *sheet_title, *sheet_body;
     int name_back;          /* ST_NAME: the page MENU returns to */
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
     const char *paste_label, *paste_from;  /* the Paste row's label and source */
     const char *reset_label;               /* round 14: the Reset <tool> row (INFO's sheet, SH_RESET) */
     int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
+    int lib_preview;        /* R5-16: the strip's highlighted look is over Live View */
     int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
     int wb_pending;         /* round 13: the draft's WB goes to the camera in the next OK press */
     int cc_live;            /* round 12: the draft's saturations, Contrast, Sharpness and tone show on Color Creator */
@@ -80,8 +82,16 @@ struct studio_style {
     int ws_peek;            /* R5-15: the trash button held - Live View only, no panels */
     int ws_band;            /* R5-15: Split tone's band shown (0 shadows, 1 midtones, 2 highlights) */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
-    int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
+    int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */    /* R5-16: the library as a filmstrip over Live View */
+    int lib_card;           /* INFO: the highlighted look's recipe card, until INFO again */
+    int (*lib_src)(int item);              /* where an item came from: LS_* bits */
+    int (*lib_recipe)(int item,struct recipe *out);     /* a colour item's values: 0 given */
+    const struct mono_look *(*lib_mono)(int local);     /* a mono item's (local index) */
+    const char *lib_dest;   /* where OK puts the look ("Colour Profile 2") */
 };
+/* R5-16: an item's provenance - loaded (from the card, or a preset that came with Studio), made in camera, changed in
+   camera since it was loaded */
+enum { LS_CARD = 1, LS_CAMERA = 2, LS_EDITED = 4, LS_BUILTIN = 8 };   /* LS_BUILTIN: Studio's own (the mono presets) */
 /* R5-14 (owner round 15): the parts of a tool's panel, top to bottom; the D-pad moves between them, the front dial
    changes the one highlighted, the rear dial is the tool. SWITCH: the views; COLOUR: the colour (Colour); ROW: H, S, L
    as one row (Colour, all colours and wheel); CTL: a control (a pair's each bar its own, ws_half) */

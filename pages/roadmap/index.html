@@ -482,6 +482,16 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <td><strong>One rule for the keys in a tool</strong> (owner round 15, 2026-12-11: the rear dial changed some controls and "should be reserved for changing the control screens"; the D-pad could not reach some parts)</td>
 <td>host-built (CADCOLOR 0.19, 2026-12-11): the rear dial is the tool everywhere; Up/Down the parts of the panel top to bottom (the view switch, the colour row, each control, a pair's each bar); Left/Right along a row (views, colour, H S L, WB modes), else onto the rail; the front dial the part highlighted; Points mode Up/Down moves the point; Monochrome the same. Camera check: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CAMERA-DAY-CHECKLIST.md">checklist A</a></td>
 </tr>
+<tr>
+<td>R5-15</td>
+<td><strong>Round 18/19 keys</strong> (owner, Discord feedback and round 19): INFO cycles a tool's views; the D-pad only moves; the rear dial is a quick move (Colour: the colour; Split tone: the band); the front dial only changes values; trash held shows Live View alone. Split tone's bands as their own row; WB grid takes a touch, its Mode on the grid view, the dial on Kelvin makes Kelvin the mode</td>
+<td>host done (CADCOLOR 0.21-0.22); round 19 on camera (touch works on tool pages; crash on changing recipes, key trace on the debug card)</td>
+</tr>
+<tr>
+<td>R5-16</td>
+<td><strong>Studio as a filmstrip; looks are recipes</strong> (owner, 2026-12-11, <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/r5-16-mockups">mock-ups</a>: concept A + C, then Stock). Live View previews the highlighted look full screen; looks run along the bottom as frames (marks, not thumbnails), each marked where it came from: a card (loaded), a camera (made here), a gold dot (changed in camera). INFO shows the recipe card until INFO again. Tabs Colour, Mono, Stock (no Recipes/Ingredients, no Slots: Studio writes the slot it was opened from; the Picture Mode screen assigns slots). A loaded look is edited in place (saved as a copy that stands in for it, same name, <code>origin</code> section); Restore card version removes the copy; Duplicate makes a variant; New look is the first frame (Base's Start from). Stock: the camera's picture modes as chips and its ART filters one row each with their variants, unnamed modes left out; select only (no preview, cannot be a base). A Mono look chosen from a Colour Profile goes to the Monochrome Profile of the same number</td>
+<td>host done, CADCOLOR 0.23 (2026-12-11): strip, card, tabs, Stock list, Live View preview of the highlighted look (<code>lib_preview</code>, colour and mono), touch (tap a frame or a tab), edit in place / Restore card version / Duplicate, Colour Profile n → Monochrome Profile n. Not yet: mono presets edited in place (a mono copy still gets its own name)</td>
+</tr>
 </tbody>
 </table></div>
 </section>

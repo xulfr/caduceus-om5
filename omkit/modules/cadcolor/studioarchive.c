@@ -31,10 +31,14 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
  * 0. Written only when a part is not all 0.
  * SEC_CURVE, the freeform tone curve (recipemix.h struct rx_curve): u8 parts (1, or 3 with a blend), u8 flags (bit 0:
  * the curve was edited over the blend), then each part as u8 n and n (in, out) pairs: the recipe's own curve, then the
- * base's and B's. Written only when a curve is there (or the flag set); a record with it makes the archive version 4 */
+ * base's and B's. Written only when a curve is there (or the flag set); a record with it makes the archive version 4.
+ * SEC_ORIGIN (R5-16): u8 the card look's index (0..LOOK_MAX-1) the copy stands in for, then that look's name (up to
+ * LOOK_NAME bytes, no terminator). Written only for such a copy; a reader without it skips it (the copy then shows as a
+ * recipe of its own beside the look) */
 #define SEC_BLEND 1
 #define SEC_V2 2
 #define SEC_CURVE 3
+#define SEC_ORIGIN 4
 #define V2_FORMAT 2
 #define BLEND_BYTES (2*COPY_BYTES+1+STUDIO_ADJ_V1)
 /* The workspace's adjustment of format v2 field i */
@@ -58,9 +62,13 @@ static u32 get_curve(const u8 *p,u32 n,struct rx_curve *c)
     for(u32 j=0;j<2u*p[0];j++)c->pt[j]=p[1+j];
     return rc_check(c)?0:1+2u*p[0];
 }
-static int read_sections(const u8 *p,u32 length,signed char x[RX_COUNT],struct rx_curve *curve,struct studio_blend *out)
+static int read_sections(const u8 *p,u32 length,struct studio_copy *c,struct studio_blend *out)
 {
+    signed char *x=c->x;
+    struct rx_curve *curve=&c->curve;
     u32 at=COPY_BYTES;
+    c->origin=0;
+    for(u32 j=0;j<sizeof(c->origin_name);j++)c->origin_name[j]=0;
     for(u32 j=0;j<sizeof(*out);j++)((u8 *)out)[j]=0;
     for(int i=0;i<RX_COUNT;i++)x[i]=0;
     for(u32 j=0;j<sizeof(*curve);j++)((u8 *)curve)[j]=0;
@@ -101,6 +109,13 @@ static int read_sections(const u8 *p,u32 length,signed char x[RX_COUNT],struct r
                 q+=used;
             }
             if(q!=n)return 0;
+        }else if(tag==SEC_ORIGIN){
+            if(n<2 || n>1+LOOK_NAME || p[at]>=LOOK_MAX)return 0;
+            for(u32 j=1;j<n;j++){
+                if(p[at+j]<32 || p[at+j]>126)return 0;
+                c->origin_name[j-1]=(char)p[at+j];
+            }
+            c->origin=(signed char)(p[at]+1);
         }
         at+=n;
     }
@@ -156,6 +171,13 @@ static u32 write_record(const struct studio_copy *c,const struct studio_blend *b
         out[start+2]=(u8)(at-start-4);out[start+3]=0;
         *version=REC_VERSION;
     }
+    if(c->origin>0 && c->origin<=LOOK_MAX && c->origin_name[0]){
+        u32 start=at,n=1;
+        out[at++]=SEC_ORIGIN;out[at++]=0;at+=2;
+        out[at++]=(u8)(c->origin-1);
+        for(u32 j=0;j<LOOK_NAME && c->origin_name[j];j++){out[at++]=(u8)c->origin_name[j];n++;}
+        out[start+2]=(u8)n;out[start+3]=0;
+    }
     return at;
 }
 
@@ -178,7 +200,7 @@ static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archiv
         struct studio_blend b;
         if(!rec_next(rec_buf,&h,&at,&p,&length,&flags) || length<COPY_BYTES || (flags&~REC_FAV))return -1;
         get_copy(&c,p);
-        if(!read_sections(p,length,c.x,&c.curve,&b) || !valid_copy(&c))return -1;
+        if(!read_sections(p,length,&c,&b) || !valid_copy(&c))return -1;
         if(out){out->copies[i]=c;out->blends[i]=b;out->fav[LOOK_MAX+i]=(u8)(flags&REC_FAV);}
     }
     if(at!=h.length-4)return -1;

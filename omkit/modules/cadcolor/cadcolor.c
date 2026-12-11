@@ -146,6 +146,7 @@ static int archive_op, op_index;
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 /* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
 static int mono_visit, mono_writable;
+static int lib_preview_on=1;               /* [CADCOLOR] lib_preview (R5-16): the strip's look over Live View */
 static int mono_preview_on;                 /* [CADCOLOR] mono_preview (R4-9; on by default since 0.13, owner round 12: all live) */
 static struct mono_archive mono_lib, mono_pending;
 static struct mono_ui mono;
@@ -159,6 +160,8 @@ static struct mono_ui mono_job_ui,mono_resume;
 static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save, 3 left unsaved */
 static int mono_left;                       /* the queued save is a leave (R4-9): not applied */
 static char draft_name[LOOK_NAME+1];
+static int copy_origin;
+static int restore_to=-1;                  /* Restore card version: the look the cursor goes back to */
 static struct studio_style style;
 static int paste_src = -1;                  /* SH_PASTE: the recipe whose tool settings OK pastes */
 static char paste_text[32];
@@ -808,8 +811,8 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS]={LR_NEW,LR_NEW_MONO,0,-100,LR_MODE_BASE,-100};   /* the row each page was left on (the rear dial
-                                                                                 comes back to it); -100: its first */
+static int tab_item[LIB_TABS]={-100,-100,-100};   /* the frame each tab was left on (coming back to it);
+                                                   -100: its first look (R5-16: not New, the strip's first frame) */
 /* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
  * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
  * drawings between keys */
@@ -834,44 +837,121 @@ static void stock_scan(void)
     stocks=n;
     lib_stock_mode=stock_mode;              /* the Camera and Art pages (R4-10) */
 }
+/* R5-16: the kinds as the library lists them. A copy stands in for the card look it was edited from while that look is
+ * still there under the same name (a changed LOOKS.BIN leaves it a recipe of its own) */
+static signed char colour_origin_v[LOOK_MAX+STUDIO_COPIES];
+static int origin_of(int i)
+{
+    if(i<imported || i>=nlooks)return 0;
+    const struct studio_copy *c=&library.copies[i-imported];
+    int o=c->origin;
+    if(o<=0 || o>imported)return 0;
+    for(int j=0;j<=LOOK_NAME;j++){
+        if(looks[o-1].name[j]!=c->origin_name[j])return 0;
+        if(!c->origin_name[j])break;
+    }
+    return o;
+}
+/* The recipe standing in for card look i (0..imported-1), -1 none */
+static int stand_in(int i)
+{
+    for(int j=imported;j<nlooks;j++)if(origin_of(j)==i+1)return j;
+    return -1;
+}
+static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
+{
+    for(int i=0;i<nlooks;i++)colour_origin_v[i]=(signed char)origin_of(i);
+    c->n=nlooks;c->looks=imported;c->fav=colour_favs();c->origin=colour_origin_v;
+    m->n=MONO_PRESETS+(int)mono_lib.count;m->looks=MONO_PRESETS;m->fav=mono_lib.fav;m->origin=0;
+}
+static void lib_tab_put(int t)
+{
+    struct lib_kind c,m;
+    if(t==LT_STOCK)stock_scan();            /* lazily: only Stock lists the camera's modes */
+    lib_kinds(&c,&m);
+    lib_build(&lib,t,&c,&m,stocks);
+}
 static void lib_tab_build(int item)
 {
-    int monos=MONO_PRESETS+(int)mono_lib.count,t=lib_tab_of(item,nlooks,imported,MONO_PRESETS);
-    if(item==LR_SETTINGS)t=lib.tab<LT_RECIPES?lib.tab:LT_COLOUR;    /* the last row of both Recipes pages */
-    if(t>=LT_CAMERA)stock_scan();           /* lazily: only the Camera and Art pages list the stock modes */
-    lib_build(&lib,t,nlooks,imported,colour_favs(),monos,MONO_PRESETS,mono_lib.fav,stocks);
+    int t=lib_tab_of(item,nlooks);
+    if(item==LR_SETTINGS)t=lib.tab==LT_MONO?LT_MONO:LT_COLOUR;     /* the last frame of Colour and Mono */
+    lib_tab_put(t);
 }
 static void lib_sync(void)
 {
+    if(view.cursor>=0 && view.cursor<imported){int j=stand_in(view.cursor);if(j>=0)view.cursor=j;}   /* R5-16 */
     if(style.lib_item>=0)style.lib_item=view.cursor;
     lib_tab_build(style.lib_item);
     if(lib_find(&lib,style.lib_item)<0){style.lib_item=view.cursor;lib_tab_build(style.lib_item);}
 }
-/* The library's two rows (owner, round 12): the rear dial switches Recipes / Ingredients, to the page that half was left
-   on; the front dial steps the pages inside the half. Each page comes back on the row it was left on, else its first */
-static int half_tab[2]={LT_COLOUR,LT_LOOKS};
+/* R5-16: the next tab (Up/Down, the front dial), back on the frame it was left on, else its first */
 static int lib_tab_turn(int item,int dir,int half)
 {
     int t=lib.tab,want,from=lib.tab;
+    (void)half;
     tab_item[lib.tab]=item;
-    half_tab[from>=LT_RECIPES]=from;
-    for(int i=0;i<LIB_TABS;i++){            /* an empty page (Art, with no ART filter offered) is passed */
-        t=half&&!i?half_tab[from<LT_RECIPES]:lib_page_next(t,half?1:-dir);   /* owner, round 13: the other way */
-        if(!half&&t==from)break;
-        if(t>=LT_CAMERA)stock_scan();
-        lib_build(&lib,t,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,mono_lib.fav,stocks);
+    for(int i=0;i<LIB_TABS;i++){            /* an empty tab is passed */
+        t=lib_tab_next(t,dir);
+        if(t==from)break;
+        lib_tab_put(t);
         if(lib.n)break;
     }
-    if(t==from||!lib.n){lib_build(&lib,from,nlooks,imported,colour_favs(),MONO_PRESETS+(int)mono_lib.count,MONO_PRESETS,
-                         mono_lib.fav,stocks);return item;}
-    half_tab[t>=LT_RECIPES]=t;
+    if(t==from||!lib.n){lib_tab_put(from);return item;}
     want=tab_item[lib.tab];
-    if(lib_find(&lib,want)<0)want=lib.row[lib_step(&lib,0,0)];
+    if(lib_find(&lib,want)<0){
+        want=lib.row[lib_step(&lib,0,0)];
+        for(int r=0;r<lib.n;r++)if(lib.row[r]>=0 || LR_IS_MODE(lib.row[r])){want=lib.row[r];break;}
+    }
     return want;
 }
 /* The dot and header follow the camera while the cursor moves between recipe kinds. */
+/* R5-16: the filmstrip's questions about an item */
+static int lib_src_cb(int it)
+{
+    if(it<0)return 0;
+    if(it>=nlooks)return it-nlooks<MONO_PRESETS?LS_BUILTIN:LS_CAMERA;
+    if(it<imported)return LS_CARD;
+    return origin_of(it)?LS_CARD|LS_EDITED:LS_CAMERA;
+}
+static int lib_recipe_cb(int it,struct recipe *out)
+{
+    if(it<0 || it>=nlooks)return -1;
+    resolve(it,out);
+    return 0;
+}
+static const struct mono_look *lib_mono_cb(int local)
+{
+    return local>=0 && local<MONO_PRESETS+(int)mono_lib.count?mono_at(&mono_lib,local):0;
+}
+static void put_text(char *t,u32 cap,u32 *n,const char *s);
+/* Where OK puts the highlighted look */
+/* R5-16 (owner): a mono look chosen over Colour Profile n goes to Monochrome Profile n; over any other mode (Natural,
+ * Color Creator, home = cc's camera-own Colour Profiles too) to the mono home, -1 not yet asked */
+static int mono_target(void)
+{
+    u32 p=api->prof_get(),n=OMK_PROF_NUM(p);
+    if(!no_dest)return mono.slot;
+    if(!cc_home && p!=OMK_PROF_NONE && !OMK_PROF_IS_MONO(p) && n>=1 && n<=PROFILES)return (int)n-1;
+    return style.home[1];
+}
+static const char *lib_dest_text(int mono_item)
+{
+    static char t[24];
+    u32 q=0;
+    int k;
+    t[0]=0;
+    if(cc_home && !mono_item)return "Color Creator";
+    k=mono_item?mono_target():no_dest?style.home[0]:view.slot;
+    if(mono_visit && !no_dest)k=mono.slot;
+    if(k<0 || k>=PROFILES)return no_dest?"OK asks which profile":0;
+    put_text(t,sizeof(t),&q,mono_item?"Monochrome Profile 1":"Colour Profile 1");
+    t[q-1]=(char)('1'+k);
+    return t;
+}
 static const char *library_status(struct studio_style *s)
 {
+    s->lib_src=lib_src_cb;s->lib_recipe=lib_recipe_cb;s->lib_mono=lib_mono_cb;s->lib_card=style.lib_card;
+    s->lib_dest=lib_dest_text(s->lib_item>=nlooks || s->lib_item==LR_NEW_MONO);
     static const char *const slots[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
                                            "Monochrome 1","Monochrome 2","Monochrome 3"};
     u32 p=mode_now(), n=OMK_PROF_NUM(p);
@@ -1198,8 +1278,8 @@ static int mono_draw(void)
     ms.applied_gone = !mono_applied[k] && mono_gone[k][0];
     mono_lib_sync();
     ms.lib = &lib;
-    if(ms.page==ST_LIBRARY)applied=library_status(&ms);
     ms.lib_item = mono_item>=0?nlooks+mono_item:mono_item;
+    if(ms.page==ST_LIBRARY)applied=library_status(&ms);
     ms.no_dest=no_dest;
     ms.home[1]=style.home[1];
     if(style.sheet){
@@ -1466,7 +1546,7 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     settle();
     name=lib_mode_name(stock_mode[k]);
     api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
-    tab_item[lib_tab_of(it,nlooks,imported,MONO_PRESETS)]=it;
+    tab_item[lib_tab_of(it,nlooks)]=it;
     view.open=0;
     api->visit_end(self,visit);
     visit=0;mono_visit=0;from_scp=0;no_dest=0;
@@ -1476,10 +1556,13 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     return 1;
 }
 static void sheet_open(int kind);
+static void edit_selected(void);
 static int sheet_key(omk_ev_pm_key *d);
 static int studio_edit_key(omk_ev_pm_key *d);
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static void preview_follow(void);
+static int lib_move(int row,int delta);
+static int lib_stock_move(int row,int key,int steps);
 static int mono_keys(omk_ev_pm_key *d)
 {
     if (!visit) {
@@ -1516,24 +1599,48 @@ static int mono_keys(omk_ev_pm_key *d)
         if (row < 0)
             row = lib_step(&lib, 0, 1);
         it = lib.row[row];
-        if (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_DIAL_FRONT || key == OMK_KEY_DIAL_REAR) {
-            int delta = key == OMK_KEY_UP ? -1 : key == OMK_KEY_DOWN ? 1 : d->steps;
-            if (delta) {
-                if (key == OMK_KEY_DIAL_REAR || key == OMK_KEY_DIAL_FRONT)
-                    library_focus(lib_tab_turn(lib.row[row], delta, key == OMK_KEY_DIAL_REAR));
-                else
-                    library_focus(lib.row[lib_step(&lib, row, delta)]);
-            }
+        /* R5-16, as library_key: the strip; Down edits (the editor's Right), Up its More (INFO), INFO the card */
+        if (key == OMK_KEY_DIAL_FRONT) {
+            if (d->steps)
+                library_focus(lib_tab_turn(it, d->steps, 0));
             d->leave = 0;
             return 1;
         }
-        if (key == OMK_KEY_LEFT || ((key == OMK_KEY_INFO || key == OMK_KEY_RIGHT) && (it == LR_STOCK || LR_IS_MODE(it)))) {
-            if (key == OMK_KEY_RIGHT && LR_IS_MODE(it)) {   /* R4-10: a camera mode or ART filter is shot as it is */
-                mono.message = "Shoot only";
+        if (lib.tab == LT_STOCK && (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_LEFT || key == OMK_KEY_RIGHT ||
+                                    key == OMK_KEY_DIAL_REAR)) {
+            library_focus(lib.row[lib_stock_move(row, key, d->steps)]);
+            d->leave = 0;
+            return 1;
+        }
+        if (key == OMK_KEY_LEFT || key == OMK_KEY_RIGHT || key == OMK_KEY_DIAL_REAR) {
+            int delta = key == OMK_KEY_LEFT ? -1 : key == OMK_KEY_RIGHT ? 1 : d->steps;
+            if (delta)
+                library_focus(lib.row[lib_move(row, delta)]);
+            d->leave = 0;
+            return 1;
+        }
+        if (key == OMK_KEY_INFO) {
+            if (lib.tab == LT_STOCK)
+                library_focus(lib_tab_turn(it, 1, 0));
+            else {
+                style.lib_card = !style.lib_card;
                 mono_draw();
             }
             d->leave = 0;
             return 1;
+        }
+        if (key == OMK_KEY_UP) {
+            if (it < 0) {
+                d->leave = 0;
+                return 1;
+            }
+            key = d->key = OMK_KEY_INFO;    /* mono_key: its More */
+        } else if (key == OMK_KEY_DOWN) {
+            if (it == LR_STOCK || LR_IS_MODE(it)) {
+                d->leave = 0;
+                return 1;
+            }
+            key = d->key = OMK_KEY_RIGHT;   /* mono_key: edit */
         }
         if (LR_IS_MODE(it) && key == OMK_KEY_OK) {
             tail = OMK_KEY_OK;
@@ -1590,10 +1697,10 @@ static int mono_keys(omk_ev_pm_key *d)
         mono_draw();break;
     case MA_COMMIT:
     case MA_APPLY: {
-        if(no_dest && style.home[1]<0){
+        if(mono_target()<0){
             sheet_open(SH_HOME);
             mono_draw();
-        }else if(mono_apply(d,no_dest?style.home[1]:mono.slot))return 1;
+        }else if(mono_apply(d,(u32)mono_target()))return 1;
         break;
     }
     case MA_SLOTS:
@@ -1662,6 +1769,7 @@ static void collect_job(void)
             if(!ws_autosave)ws_keep=0;
             if(!ws_op || ws_gen==commit_gen)wsd.dirty=0;   /* changed since: the next save takes them */
         }
+        if(archive_op==OP_DELETE && restore_to>=0 && view.open){view.cursor=restore_to;style.lib_item=restore_to;}
         if(visit && visit==job_visit && archive_op!=OP_STAR && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
             ed.open=0;style.page=ST_LIBRARY;style.renaming=0;style.editing=-1;
@@ -1673,8 +1781,9 @@ static void collect_job(void)
     if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
     else if(visit && visit==job_visit){
         static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated","Home saved"};
-        style.message=state==2?done[archive_op]:"Card write failed";
+        style.message=state==2?(archive_op==OP_DELETE && restore_to>=0?"Card version restored":done[archive_op]):"Card write failed";
     }
+    restore_to=-1;
     archive_job=0;
     ws_autosave=ws_op=0;
 }
@@ -1702,8 +1811,12 @@ static void queue_library(int op)
     if(op==OP_COPY){
         if(library.count>=STUDIO_COPIES){style.message="Not saved: too many recipes";return;}
         struct studio_copy *c=&pending_library.copies[pending_library.count];
+        int origin=copy_origin;
+        copy_origin=0;
         c->look=style.draft;
-        if(!take_name(c->look.name,-1))return;
+        if(!take_name(c->look.name,origin-1))return;
+        c->origin=(signed char)origin;
+        for(int j=0;j<=LOOK_NAME;j++)c->origin_name[j]=origin?looks[origin-1].name[j]:0;
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
         c->curve=draft_curve;
@@ -1743,8 +1856,10 @@ static void queue_library(int op)
         for(int j=0;j<EV_COUNT;j++)pending_library.copies[pending_library.count].values[j]=0;
         for(int j=0;j<RX_COUNT;j++)pending_library.copies[pending_library.count].x[j]=0;
         {
-            look_t *z=&pending_library.copies[pending_library.count].look;
-            for(u32 j=0;j<sizeof(*z);j++)((u8 *)z)[j]=0;
+            struct studio_copy *z=&pending_library.copies[pending_library.count];
+            for(u32 j=0;j<sizeof(z->look);j++)((u8 *)&z->look)[j]=0;
+            z->origin=0;
+            for(int j=0;j<=LOOK_NAME;j++)z->origin_name[j]=0;
         }
         for(int j=LOOK_MAX+c0;j+1<LOOK_MAX+STUDIO_COPIES;j++)pending_library.fav[j]=library.fav[j+1];
         pending_library.fav[LOOK_MAX+STUDIO_COPIES-1]=0;
@@ -1778,6 +1893,23 @@ static void resolve(int i,struct recipe *r)
 }
 /* draft_name: "<prefix> NN", the first number no look's name uses (after deletes too), past 99 while it fits LOOK_NAME;
  * the prefix is the first word of p, at most 8 characters */
+/* R5-16: a card look's edit is saved under its own name, standing in for it (copy_origin: the look + 1 for the next
+ * new copy, 0 a recipe of its own) */
+static void default_name(const char *prefix);
+static const char *ws_prefix(void);
+static void new_name(void)
+{
+    copy_origin=0;
+    if(wsd.src>=0 && wsd.src<imported && stand_in(wsd.src)<0){
+        int j=0;
+        for(;j<LOOK_NAME && shelf_names[wsd.src][j];j++)draft_name[j]=shelf_names[wsd.src][j];
+        for(;j<LOOK_NAME;j++)draft_name[j]=' ';
+        draft_name[LOOK_NAME]=0;
+        copy_origin=wsd.src+1;
+        return;
+    }
+    default_name(ws_prefix());
+}
 static void default_name(const char *prefix)
 {
     int p=0;
@@ -1917,8 +2049,8 @@ static void ws_texts(void)
     u32 n=0;
     style.ws=&wsd;
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
-    if(wsd.src>=0&&wsd.src<imported){        /* R2-5, R4-3: a look is read-only: a new recipe from it */
-        put_text(title,sizeof(title),&n,"New recipe");
+    if(wsd.src>=0&&wsd.src<imported){        /* R5-16: a card look is edited in place (a copy stands in for it) */
+        put_text(title,sizeof(title),&n,shelf_names[wsd.src]);
         style.ws_title=title;n=0;
     }
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
@@ -1933,7 +2065,7 @@ static void ws_texts(void)
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
-    else if(wsd.src<imported){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,shelf_names[wsd.src]);}
+    else if(wsd.src<imported)put_text(what,sizeof(what),&n,"From card: saved as edited");
     else put_text(what,sizeof(what),&n,"Your recipe");
     style.ws_what=what;
     {
@@ -2086,6 +2218,7 @@ static void ws_blend_out(void);
  * the visit is over (d->leave set); 0 - not (a message says why), or Apply to asks where first */
 static int home_apply(omk_ev_pm_key *d,u32 k,int draft);
 static void sheet_open(int kind);
+static void edit_selected(void);
 static int ws_save_apply(omk_ev_pm_key *d)
 {
     u32 k=(u32)view.slot;
@@ -2103,7 +2236,7 @@ static int ws_save_apply(omk_ev_pm_key *d)
     if(kind==WC_APPLY && !wsd.dirty)rc=shelf_apply(k,(u32)wsd.src);
     else{
         if(kind==WC_SAVE){index=wsd.src;name=shelf_names[wsd.src];}
-        else if(kind==WC_SAVE_NEW){default_name(ws_prefix());name=draft_name;}
+        else if(kind==WC_SAVE_NEW){new_name();name=draft_name;}
         else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
         rc=apply_recipe(k,&v,index,name);
         if(!rc){
@@ -2201,7 +2334,7 @@ static int ws_commit(int stay)
     int refused=0;
     if(kind==WC_SAVE_NEW && !copy_room()){kind=WC_APPLY;refused=1;}  /* no room: in force, not saved (the message says) */
     if(kind==WC_SAVE){index=wsd.src;name=shelf_names[wsd.src];}
-    else if(kind==WC_SAVE_NEW){default_name(ws_prefix());name=draft_name;}
+    else if(kind==WC_SAVE_NEW){new_name();name=draft_name;}
     else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
     if(live_slot(&k)){
         applied_values=v;
@@ -2259,11 +2392,13 @@ static void sheet_open(int kind)
     static char body[40];
     int n=0;u32 q=0;
     style.sheet=kind;style.sheet_row=0;style.sheet_body=0;style.message=0;
-    if(kind==SH_MORE){
-        int copy=view.cursor>=imported;
-        style.sheet_rows[n++]=*colour_fav(&library,view.cursor)?SR_UNFAV:SR_FAV;
+    if(kind==SH_MORE){                     /* R5-16: what can be done to a look */
+        int copy=view.cursor>=imported,stands=origin_of(view.cursor);
+        style.sheet_rows[n++]=SR_EDIT;
         if(archive_writable)style.sheet_rows[n++]=SR_DUP;
-        if(copy&&archive_writable){style.sheet_rows[n++]=SR_RENAME;style.sheet_rows[n++]=SR_DELETE;}
+        if(copy&&archive_writable)style.sheet_rows[n++]=SR_RENAME;
+        style.sheet_rows[n++]=*colour_fav(&library,view.cursor)?SR_UNFAV:SR_FAV;
+        if(copy&&archive_writable)style.sheet_rows[n++]=stands?SR_RESTORE:SR_DELETE;
         style.sheet_title=shelf_names[view.cursor];
     }else if(kind==SH_SETTINGS){           /* R4-6: Studio's own settings, not the item's */
         style.sheet_rows[n++]=SR_SLOTS;
@@ -2361,8 +2496,8 @@ static int sheet_key(omk_ev_pm_key *d)
                 }
             }
             if(row==SR_COMMIT){
-                if(no_dest && style.home[1]<0)sheet_open(SH_HOME);
-                else if(mono_apply(d,no_dest?style.home[1]:mono.slot))return 1;
+                if(mono_target()<0)sheet_open(SH_HOME);
+                else if(mono_apply(d,(u32)mono_target()))return 1;
             }
             mono_draw();return 1;
         }
@@ -2382,6 +2517,14 @@ static int sheet_key(omk_ev_pm_key *d)
         case SR_DELETE:
             if(kind==SH_MORE)sheet_open(SH_DELETE);else queue_library(OP_DELETE);
             break;
+        case SR_EDIT:edit_selected();if(style.page!=ST_LIBRARY)style.lib_item=view.cursor;break;
+        case SR_RESTORE:{                   /* R5-16: the card's version back - the copy standing in for it goes */
+            int o=origin_of(view.cursor);
+            if(!o)break;
+            restore_to=o-1;
+            queue_library(OP_DELETE);
+            if(archive_job!=1)restore_to=-1;
+            break;}
         case SR_SAVEAS:
             ws_value(&wsd,&r);
             if(recipe_check(&r)){style.message="Settings out of range";break;}
@@ -2584,19 +2727,38 @@ static void preview_follow(void)
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);}   /* as Save */
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         dirty=1;
-    }else if(mono_preview_on && mono_visit && visit && mono.page==MP_EDITOR && mono.live){
+    }else if(lib_preview_on && studio_on && visit && !mono_visit && style.page==ST_LIBRARY && !style.sheet &&
+             style.lib_item>=0 && style.lib_item<nlooks){
+        /* R5-16: the strip's highlighted look over Live View, full screen, as the workspace shows a draft; nothing
+           written - the profile keeps what it holds, and leaving the strip ends the preview */
+        struct recipe r;
+        resolve(style.lib_item,&r);
+        unpack(r.v,&preview);
+        preview.mono_on=0;
+        preview.curve=r.curve;
+        preview_wb(&r);
+        {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);}
+        preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
+        style.lib_preview=1;
+        dirty=1;
+        return;
+    }else if(mono_preview_on && mono_visit && visit && ((mono.page==MP_EDITOR && mono.live) ||
+             (lib_preview_on && mono.page==MP_LIBRARY && mono_item>=0 &&
+              mono_item<MONO_PRESETS+(int)mono_lib.count))){
         /* R4-9 experiment: the mono draft's filter (as the matrix) and toning (as the tints) over Live View. Whether the
-           camera's own mono pass keeps them over a Monochrome Profile is what the camera answers */
-        int t=mono.draft.v[MC_TONING];
+           camera's own mono pass keeps them over a Monochrome Profile is what the camera answers. R5-16: the strip's
+           highlighted mono look the same way */
+        const struct mono_look *ml=mono.page==MP_EDITOR?&mono.draft:mono_at(&mono_lib,mono_item);
+        int t=ml->v[MC_TONING];
         for(u32 i=0;i<sizeof(preview);i++)((u8 *)&preview)[i]=0;
         preview.mono_on=1;
-        preview.mono_filter=mono.draft.v[MC_FILTER];
-        preview.mono_level=mono.draft.v[MC_LEVEL];
+        preview.mono_filter=ml->v[MC_FILTER];
+        preview.mono_level=ml->v[MC_LEVEL];
         if(t>0&&t<5)for(int i=0;i<3;i++){preview.tints[2*i]=tone_colour[t];preview.tints[2*i+1]=3;}
         style.mono_preview=1;
-        if(mono_cc){look_t l;mono_look_of(&mono.draft,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
+        if(mono_cc){look_t l;mono_look_of(ml,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
         if(preview_k<0)dirty=1;
-        preview_k=cc_home?CC_SLOT:(style.home[1]>=0&&style.home[1]<PROFILES?style.home[1]:HOME_DEFAULT);
+        {int k=mono_target();preview_k=cc_home?CC_SLOT:(k>=0&&k<PROFILES?k:HOME_DEFAULT);}
         dirty=1;
         return;
     }else{
@@ -2604,6 +2766,7 @@ static void preview_follow(void)
         cc_preview(0);
         if(preview_k>=0){preview_k=-1;dirty=1;}
     }
+    style.lib_preview=0;
     style.mono_preview=0;
     if(!style.see_through)style.ui_hidden=0;
 }
@@ -2840,10 +3003,32 @@ done:
 #define TOUCH_EDGE_X 24
 #define TOUCH_EDGE_IN 30
 static int touch_x0,touch_y0,touch_slid,touch_edge;
+/* R5-16: a tap on the strip highlights that frame (and shows it over Live View), on a tab goes to that tab; OK still
+ * shoots and Down still edits - a tap chooses nothing */
+static int lib_touch(int x,int y)
+{
+    struct st_hit h;
+    int now=mono_visit?(mono_item>=0?nlooks+mono_item:mono_item):style.lib_item;
+    studio_hit(x,y,&h);
+    if(h.kind==HIT_SECTOR && h.idx>=0 && h.idx<lib.n && lib.tab!=LT_STOCK)library_focus(lib.row[h.idx]);
+    else if(h.kind==HIT_VIEW && h.idx>=0 && h.idx<LIB_TABS){
+        for(int i=0;i<LIB_TABS && lib.tab!=h.idx;i++){
+            int was=lib.tab;
+            library_focus(now=lib_tab_turn(now,1,0));
+            if(lib.tab==was)break;         /* the others empty */
+        }
+    }else return 0;
+    if(visit)preview_follow();
+    return 1;
+}
 static int touch_key(omk_ev_pm_key *d)
 {
     int x=(int)d->x,y=(int)d->y;
     d->leave=0;
+    if(studio_on && visit && !style.sheet && (mono_visit?mono.page==MP_LIBRARY:style.page==ST_LIBRARY)){
+        if((u32)d->steps==OMK_TOUCH_TAP || (u32)d->steps==OMK_TOUCH_DOUBLE)lib_touch(x,y);
+        return 1;
+    }
     if(!studio_on || !visit || mono_visit)return 1;
     switch((u32)d->steps){
     case OMK_TOUCH_PRESS:touch_x0=x;touch_y0=y;touch_slid=0;touch_edge=x<TOUCH_EDGE_X;break;
@@ -2986,8 +3171,35 @@ static void stock_modes(void)
     api->visit_end(self,visit);
     visit=0;from_scp=0;no_dest=0;
 }
-/* The library list's keys (spec 5.1): Up and Down wrap, the front dial a row, the rear dial a tab, Right edits, OK on
- * New recipe or Picture modes. 1 - handled here (taken, d->leave 0); 0 - the caller's (OK on a recipe, INFO, MENU) */
+/* R5-16: a move along the strip (or Stock's list), stopping at the ends */
+static int lib_move(int row,int delta)
+{
+    int to=row+delta;
+    if(to<0)to=0;
+    if(to>=lib.n)to=lib.n-1;
+    while(to>0 && !lib_selectable(lib.row[to]))to--;
+    return to<0?row:to;
+}
+/* Stock: Up/Down a line (a chip keeps its column), Left/Right along the line */
+static int lib_stock_move(int row,int key,int steps)
+{
+    static short rowof[LIB_ROWS],colof[LIB_ROWS];
+    int lines=lib_stock_layout(&lib,rowof,colof);
+    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
+        int line=rowof[row]+(key==OMK_KEY_UP?-1:1);
+        if(line<0 || line>=lines)return row;
+        int to=lib_stock_at(&lib,rowof,colof,line,colof[row]);
+        return to<0?row:to;
+    }
+    if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
+        int to=row+(key==OMK_KEY_LEFT?-1:1);
+        return to>=0 && to<lib.n && rowof[to]==rowof[row]?to:row;
+    }
+    return lib_move(row,steps);
+}
+/* The library's keys (R5-16, the filmstrip): Left/Right or the rear dial along the looks, the front dial the tab,
+ * Down edits, Up its More, INFO the recipe card, OK shoots (the caller's, on a look). Stock: the D-pad round its list.
+ * 1 - handled here (taken, d->leave 0); 0 - the caller's (OK on a look, MENU) */
 static int library_key(omk_ev_pm_key *d)
 {
     int key=d->key,row,it;
@@ -2997,33 +3209,44 @@ static int library_key(omk_ev_pm_key *d)
     row=lib_find(&lib,style.lib_item);
     if(row<0)row=lib_step(&lib,0,1);
     it=lib.row[row];
-    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
-        int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps;
-        if(!delta){d->leave=0;return 1;}
-        if(key==OMK_KEY_DIAL_REAR || key==OMK_KEY_DIAL_FRONT)
-            library_focus(lib_tab_turn(lib.row[row],delta,key==OMK_KEY_DIAL_REAR));
-        else library_focus(lib.row[lib_step(&lib,row,delta)]);
+    if(key==OMK_KEY_DIAL_FRONT){
+        if(d->steps)library_focus(lib_tab_turn(it,d->steps,0));
         d->leave=0;return 1;
-    }else if(key==OMK_KEY_LEFT){
+    }
+    if(lib.tab==LT_STOCK && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT ||
+                             key==OMK_KEY_DIAL_REAR)){
+        library_focus(lib.row[lib_stock_move(row,key,d->steps)]);
         d->leave=0;return 1;
-    }else if(key==OMK_KEY_RIGHT || (key==OMK_KEY_OK && it<0)){
+    }
+    if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_DIAL_REAR){
+        int delta=key==OMK_KEY_LEFT?-1:key==OMK_KEY_RIGHT?1:d->steps;
+        if(delta)library_focus(lib.row[lib_move(row,delta)]);
+        d->leave=0;return 1;
+    }
+    if(key==OMK_KEY_INFO){
+        if(lib.tab==LT_STOCK)library_focus(lib_tab_turn(it,1,0));   /* nothing to show: the next tab */
+        else{style.lib_card=!style.lib_card;shelf_draw();}
+        d->leave=0;return 1;
+    }
+    if(key==OMK_KEY_UP){
+        if(it>=0){style.message=0;sheet_open(SH_MORE);shelf_draw();}
+        d->leave=0;return 1;
+    }
+    if(key==OMK_KEY_DOWN || (key==OMK_KEY_OK && it<0)){
         if(key==OMK_KEY_OK)tail=OMK_KEY_OK;
         style.message=0;
         if(it==LR_SETTINGS){sheet_open(SH_SETTINGS);shelf_draw();d->leave=0;return 1;}
         if(it==LR_STOCK){
-            if(key==OMK_KEY_RIGHT){d->leave=0;return 1;}
-            stock_modes();d->leave=0;return 1;
+            if(key==OMK_KEY_OK)stock_modes();
+            d->leave=0;return 1;
         }
         if(LR_IS_MODE(it)){
-            if(key==OMK_KEY_RIGHT){style.message="Shoot only";shelf_draw();d->leave=0;return 1;}   /* R4-10 */
-            if(stock_choose(d,it,&style.message))return 1;
+            if(key==OMK_KEY_OK && stock_choose(d,it,&style.message))return 1;
             shelf_draw();d->leave=0;return 1;
         }
         if(it==LR_NEW)open_new();
         else edit_selected();
         if(style.page!=ST_LIBRARY)style.lib_item=view.cursor;
-    }else if(key==OMK_KEY_INFO && it<0){
-        d->leave=0;return 1;
     }else return 0;
     shelf_draw();
     d->leave=0;
@@ -3064,10 +3287,21 @@ static int library_open(u32 k, int nodest)
         shelf_over(visit, 0, 0);
         return 0;
     }
+    if (studio_on)
+        preview_follow();                   /* R5-16: the highlighted look over Live View from the first frame */
     return 1;
 }
 
+static int shelf_keys_in(omk_ev_pm_key *d);
+/* R5-16: the strip's preview ends with the visit at once (not at the core task's next step): a look applied, a stock
+ * mode chosen or the screen left, the camera's own again from the next frame */
 static int shelf_keys(omk_ev_pm_key *d)
+{
+    int taken=shelf_keys_in(d);
+    if(!visit && preview_k>=0){preview_k=-1;dirty=1;}
+    return taken;
+}
+static int shelf_keys_in(omk_ev_pm_key *d)
 {
     u32 p, k;
     int delta, rc;
@@ -3145,13 +3379,16 @@ static int shelf_keys(omk_ev_pm_key *d)
     }
     if(studio_on && style.sheet){
         d->leave=0;
-        return sheet_key(d);
+        int taken=sheet_key(d);
+        if(visit && style.page==ST_LIBRARY && !mono_visit)
+            preview_follow();               /* R5-16: a sheet over the strip ends its preview; closed, back again */
+        return taken;
     }
     if(studio_on && style.page!=ST_LIBRARY){
         d->leave=0;
         return studio_edit_key(d);
     }
-    if(library_key(d))return 1;
+    if(library_key(d)){if(visit)preview_follow();return 1;}   /* R5-16: the strip's look follows the cursor */
     switch (d->key) {
     case OMK_KEY_INFO:
         sheet_open(SH_MORE);
@@ -3370,6 +3607,7 @@ static void load_looks(void)
     shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
+    lib_preview_on = shelf_on && api->cfg_bool(self, "lib_preview", 1);
     {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
         static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
                                          "cyan"};

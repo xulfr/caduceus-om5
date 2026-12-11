@@ -60,6 +60,16 @@ Round 18 (core 0049, CADCOLOR 0.20), debug card, touch AF off. Several power-ons
 Also: the first power-on after copying a new OMKIT folder (owner: Studio sometimes does not load): note what the
 screen shows; that run's log is in CORE.LOG.
 
+## C. Studio as a filmstrip (CADCOLOR 0.23, R5-16) - only on a card built from 0.23
+1. INFO on a Colour Profile: Live View full screen, the looks as frames along the foot. Left/Right or the rear dial
+   move; the picture should change to each look as it is highlighted (any lag? flicker?). New look shows the profile's own.
+2. INFO: the recipe card on and off. Front dial: Colour, Mono, Stock. Taps on a frame and on a tab.
+3. Down on a card look, change something, MENU: saved under the same name, a gold dot on its frame. Up (More) on it:
+   Restore card version - the card's look again.
+4. Mono tab from Colour Profile 2, OK: Monochrome Profile 2 is chosen (pill top right said so first).
+5. Stock: chips, ART rows with I/II/III; OK chooses the mode and goes to shooting; Picture Mode screen opens the camera's.
+6. Any crash: what was on screen and the last keys (the debug card's trace).
+
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are
 job 9. Core 0044 gives Color Creator's effects job key 9.

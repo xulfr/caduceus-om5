@@ -1,0 +1,212 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+body{margin:0;background:#0b0e14;color:#cfd3da;font:15px "DejaVu Sans",sans-serif}
+h2{font-weight:600;font-size:22px;margin:22px 12px 6px;color:#f3c48c}
+p.n{margin:0 12px 10px;max-width:2200px;color:#9aa1ad;font-size:15px;line-height:1.45}
+.row{display:grid;grid-template-columns:repeat(3,720px);gap:10px;padding:0 12px}
+.t{font-size:13px;color:#7d8592;margin:3px 0 0}
+canvas{display:block;border-radius:6px}
+</style></head><body>
+<div id=root></div>
+<script>
+// ---------- palette and helpers (the tool pages' language: SURFACE glass, gold, cream, radius 10) ----------
+const C={bg:'#121826',surface:'18,24,38',ink:'#0c1018',line:'#3a4252',cream:'#f1ede4',muted:'#9aa1ad',dim:'#5c6473',
+ gold:'#f3b77a',raised:'#25304a'};
+const R=10,FONT='"DejaVu Sans",sans-serif';
+const hue=[52,38,22,4,315,280,235,205,185,160,125,80];   // Yellow clockwise, as the wheel
+const hsl=(h,s,l,a=1)=>`hsla(${h},${s}%,${l}%,${a})`;
+function rr(x,c,X,Y,W,H,r=R){x.beginPath();x.roundRect(X,Y,W,H,r);x.fillStyle=c;x.fill();}
+function rs(x,c,X,Y,W,H,r=R,w=1.5){x.beginPath();x.roundRect(X,Y,W,H,r);x.strokeStyle=c;x.lineWidth=w;x.stroke();}
+function glass(x,X,Y,W,H,a=.5,edge=C.line){rr(x,`rgba(${C.surface},${a})`,X,Y,W,H);rs(x,edge,X,Y,W,H);}
+function tx(x,s,X,Y,size,col,align='left',w=600){x.font=`${w} ${size}px ${FONT}`;x.fillStyle=col;x.textAlign=align;x.fillText(s,X,Y);}
+function tw(x,s,size,w=600){x.font=`${w} ${size}px ${FONT}`;return x.measureText(s).width;}
+function dot(x,X,Y,r,c){x.beginPath();x.arc(X,Y,r,0,7);x.fillStyle=c;x.fill();}
+function line(x,pts,c,w=2){x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.strokeStyle=c;x.lineWidth=w;x.lineJoin='round';x.stroke();}
+function photo(x,img,tint){x.drawImage(img,0,0,720,480);if(tint){x.fillStyle=tint;x.fillRect(0,0,720,480);}}
+// ---------- the recipes (made-up looks for the mock-ups) ----------
+const recipes=[
+ {n:'Portra 400',fav:1,own:0,from:'Portra 400',sat:[1,2,3,1,0,-1,-1,0,1,0,1,2],hues:12,curve:[0,3,-1,-3,0],con:-1,wb:'Daylight',ab:3,gm:-1,split:[[30,3],null,[205,2]],mix:0,detail:['Sharp +1','Grain 1'],tint:'hsla(30,60%,50%,.10)'},
+ {n:'Velvia 50',fav:1,sat:[3,2,3,4,3,2,4,4,3,3,4,3],hues:12,curve:[-1,-2,0,2,1],con:2,wb:'Daylight',ab:0,gm:1,split:null,mix:0,detail:['Sharp +2'],tint:'hsla(200,80%,40%,.10)'},
+ {n:'CineStill 8T',sat:[0,1,2,1,0,0,1,2,2,1,0,0],hues:9,curve:[1,2,0,-2,-1],con:0,wb:'Kelvin 3200 K',ab:-2,gm:0,split:[[190,4],null,[25,3]],mix:1,detail:['Halation 3','Grain 2'],tint:'hsla(190,70%,40%,.14)'},
+ {n:'Gold 200',sat:[3,3,2,1,0,-1,-2,-2,-1,0,1,2],hues:10,curve:[0,2,1,-1,0],con:1,wb:'Cloudy',ab:4,gm:-1,split:[[40,3],null,null],mix:0,detail:['Grain 1'],tint:'hsla(40,90%,50%,.12)'},
+ {n:'Portra 03',own:1,sat:[1,1,2,1,0,0,-1,0,0,0,1,1],hues:7,curve:[0,1,0,-1,0],con:0,wb:"Camera's",ab:1,gm:0,split:null,mix:0,detail:[],tint:'hsla(25,50%,50%,.08)'}];
+const SEL=2; // CineStill 8T
+const ingredients={Looks:['Portra 400','Velvia 50','CineStill 8T','Gold 200'],Mono:['Neutral','Red Filter','Yellow Sky','Sepia Print'],
+ Camera:['i-Enhance','Vivid','Natural','Muted','Portrait'],Art:['Pop Art','Soft Focus','Grainy Film','Pin Hole']};
+// ---------- the recipe's read-only marks ----------
+function hueStrip(x,X,Y,W,H,r,before=1){const cw=W/12;for(let k=0;k<12;k++){
+  if(before)rr(x,hsl(hue[k],60,50),X+k*cw+1,Y,cw-2,H*.35,3);
+  rr(x,hsl(hue[k]+4*(r.sat[k]%3),62+8*r.sat[k],50+2*r.sat[k]),X+k*cw+1,Y+(before?H*.42:0),cw-2,before?H*.58:H,3);}}
+function curveAt(c,con,u){const p=[0,.25+c[1]*.02,.5+c[2]*.02,.75+c[3]*.02,1+c[4]*.01];p[0]+=c[0]*.01;
+  const s=Math.min(3,Math.floor(u*4)),f=u*4-s;let v=p[s]+(p[s+1]-p[s])*(f*f*(3-2*f));return v+con*.03*Math.sin((u-.5)*Math.PI*2)*-.5;}
+function miniCurve(x,X,Y,W,H,r,col=C.cream){line(x,[[X,Y+H],[X+W,Y]],C.dim,1);
+  const pts=[];for(let i=0;i<=24;i++){const u=i/24;pts.push([X+W*u,Y+H-H*Math.max(0,Math.min(1,curveAt(r.curve,r.con,u)))]);}line(x,pts,col,2.5);}
+function wbMark(x,X,Y,S,r){ // the shift on a small grid, as the WB grid view
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){const a=i/3,g=j/3;rr(x,`rgb(${120+80*a-30*g},${130+40*g},${190-120*a})`,X+i*S/4,Y+j*S/4,S/4-1,S/4-1,2);}
+  dot(x,X+S/2+r.ab*S/14,Y+S/2-r.gm*S/14,5,C.ink);dot(x,X+S/2+r.ab*S/14,Y+S/2-r.gm*S/14,3.5,C.cream);}
+function splitMark(x,X,Y,rad,r){x.beginPath();x.arc(X,Y,rad,0,7);x.strokeStyle=C.line;x.lineWidth=1.5;x.stroke();
+  (r.split||[]).forEach((b,i)=>{if(!b)return;const a=(b[0]-90)*Math.PI/180,d=rad*b[1]/5;dot(x,X+Math.cos(a)*d,Y+Math.sin(a)*d,5,hsl(b[0],70,55));});
+  if(!r.split)dot(x,X,Y,3,C.dim);}
+function toolIcon(x,t,cx,cy,s,col){x.strokeStyle=col;x.fillStyle=col;x.lineWidth=2;
+  if(t==0){rs(x,col,cx-s*.8,cy-s*.4,s*1.1,s*1.1,3,2);rr(x,col+'80',cx-s*.3,cy-s*.8,s*1.1,s*1.1,3);}
+  else if(t==1){for(let k=0;k<12;k++){x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,s,k*Math.PI/6,(k+1)*Math.PI/6);x.fillStyle=hsl(hue[k],70,55);x.fill();}}
+  else if(t==2){x.beginPath();x.arc(cx,cy,s,Math.PI/2,Math.PI*1.5);x.fillStyle='#4f7fd8';x.fill();x.beginPath();x.arc(cx,cy,s,-Math.PI/2,Math.PI/2);x.fillStyle='#e0a050';x.fill();}
+  else if(t==3){dot(x,cx,cy,s*.45,col);for(let i=0;i<8;i++){const a=i*Math.PI/4;line(x,[[cx+Math.cos(a)*s*.7,cy+Math.sin(a)*s*.7],[cx+Math.cos(a)*s,cy+Math.sin(a)*s]],col,2);}}
+  else if(t==4){rs(x,col,cx-s,cy-s,2*s,2*s,3,1.5);line(x,[[cx-s,cy+s],[cx-s*.3,cy+s*.2],[cx+s*.3,cy-s*.2],[cx+s,cy-s]],col,2);}
+  else if(t==5){[['#e0504a',-90],['#4ac060',30],['#4a7ae0',150]].forEach(([c,a])=>dot(x,cx+Math.cos(a*Math.PI/180)*s*.42,cy+Math.sin(a*Math.PI/180)*s*.42,s*.55,c+'c0'));}
+  else{for(let i=0;i<3;i++)for(let j=0;j<3;j++)dot(x,cx-s*.7+i*s*.7,cy-s*.7+j*s*.7,(i+j)%2?2.5:1.8,col);}}
+const TOOLS=['Base','Colour','Split tone','White balance','Tone curve','Channel mix','Detail'];
+function toolValue(r,t){return[r.own?'From '+r.from:'Film look',r.hues+' hues',r.split?'On':'Off',r.wb,r.con?('Contrast '+(r.con>0?'+':'')+r.con):'Curve',r.mix?'On':'Off',r.detail.join(', ')||'None'][t];}
+function keys(x,list,Y=458,X=24){list.forEach(([k,l,g])=>{const w=tw(x,k,12,700)+12;rr(x,'rgba(241,237,228,.14)',X,Y-15,w,20,5);
+  tx(x,k,X+6,Y,12,C.cream,'left',700);X+=w+7;tx(x,l,X,Y,16,g?C.gold:C.cream);X+=tw(x,l,16)+20;});}
+function tabs(x,names,at,X,Y,size=18,gap=22){names.forEach((n,i)=>{tx(x,n,X,Y,size,i==at?C.gold:C.muted);
+  if(i==at)rr(x,C.gold,X,Y+7,tw(x,n,size),3,1.5);X+=tw(x,n,size)+gap;});return X;}
+function canister(x,X,Y,s,c='#d9c9a8'){rr(x,c,X,Y,s*.7,s,2);rr(x,'#9b7a4c',X-1,Y+s*.12,s*.7+2,s*.12,1);rr(x,'#9b7a4c',X-1,Y+s*.76,s*.7+2,s*.12,1);}
+// ---------- the concepts ----------
+const designs=[];
+// 1. GLASS STUDIO - the tool pages' layout for the whole of Studio
+designs.push({name:'1 · Glass Studio — the tool pages, all the way up',
+ note:'The library becomes a tool page: Live View behind, previewing the highlighted recipe as you move (the ISP tables the tool pages already send). A rail of four kinds (Recipes, Looks, Mono, Camera/Art) replaces both tab rows. The right panel is the read-only summary: one line per tool, each with its own small mark — the hue strip, the curve, the WB dot, the split dots — and only tools that do something are listed. Right opens the tool pages on that tool. One layout from the top of Studio to a slider.',
+ screens:[
+ (x,img)=>{photo(x,img,recipes[SEL].tint);
+  glass(x,8,34,66,4*58+8,.45);['R','L','M','C'].forEach((k,i)=>{const cy=38+i*58+29;if(!i){rr(x,C.raised,13,cy-26,56,52);rr(x,C.gold,9,cy-16,4,32,2);}
+   if(i==0){rs(x,C.gold,26,cy-14,22,28,3,2.5);line(x,[[31,cy-4],[43,cy-4]],C.gold,2);line(x,[[31,cy+4],[43,cy+4]],C.gold,2);}
+   else if(i==1)canister(x,31,cy-14,26);else if(i==2){x.globalAlpha=.55;canister(x,31,cy-14,26,'#bbb');x.globalAlpha=1;}else{x.globalAlpha=.55;rs(x,C.cream,24,cy-11,28,22,4,2);dot(x,38,cy,6,C.cream);x.globalAlpha=1;}});
+  glass(x,86,14,232,452,.5);tx(x,'Recipes',102,48,22,C.cream);
+  recipes.forEach((r,i)=>{const y=86+i*50;if(i==SEL){rr(x,C.raised,94,y-30,216,44);rr(x,C.gold,92,y-20,4,24,2);}
+   tx(x,r.n,108,y,19,i==SEL?C.gold:C.cream);if(r.fav)tx(x,'★',298,y,14,C.muted,'right');});
+  glass(x,330,14,374,330,.5);tx(x,'CineStill 8T',346,48,22,C.cream);tx(x,'Tungsten, halation',688,48,15,C.gold,'right');rr(x,C.line,342,66,350,1,0);
+  const r=recipes[SEL];let y=92;
+  [[1,()=>hueStrip(x,384,y-18,304,24,r,0)],[4,()=>miniCurve(x,384,y-20,70,26,r)],[3,()=>wbMark(x,384,y-22,28,r)],[2,()=>splitMark(x,398,y-8,14,r)],[6,()=>0]].forEach(([t,f],i)=>{
+   y=98+i*50;toolIcon(x,t,358,y-8,11,C.cream);f();   /* the rail's icon names the tool: no word */
+   if(t==4)tx(x,'+1  0  -2',688,y,15,C.muted,'right');if(t==3)tx(x,r.wb+'  A-2',688,y,15,C.muted,'right');if(t==2)tx(x,'Cyan / Amber',688,y,15,C.muted,'right');
+   if(t==6)tx(x,'Halation 3 · Grain 2',384,y,16,C.cream);});
+  tx(x,'From Portra 400 · Channel mix off',346,334,14,C.dim);
+  keys(x,[['OK','Shoot',1],['▶','Edit'],['INFO','More']],458,342);},
+ (x,img)=>{photo(x,img,'hsla(0,0%,50%,.0)');
+  glass(x,8,34,66,4*58+8,.45);[0,1,2,3].forEach(i=>{const cy=38+i*58+29;if(i==1){rr(x,C.raised,13,cy-26,56,52);rr(x,C.gold,9,cy-16,4,32,2);}
+   x.globalAlpha=i==1?1:.55;if(i==0)rs(x,C.cream,26,cy-14,22,28,3,2.5);else if(i<3)canister(x,31,cy-14,26,i==2?'#bbb':'#d9c9a8');else{rs(x,C.cream,24,cy-11,28,22,4,2);dot(x,38,cy,6,C.cream);}x.globalAlpha=1;});
+  glass(x,86,14,232,452,.5);tx(x,'Looks',102,48,22,C.cream);
+  ingredients.Looks.forEach((n,i)=>{const y=86+i*50;if(i==1){rr(x,C.raised,94,y-30,216,44);rr(x,C.gold,92,y-20,4,24,2);}canister(x,104,y-20,22);tx(x,n,130,y,19,i==1?C.gold:C.cream);});
+  glass(x,330,14,374,250,.5);tx(x,'Velvia 50',346,48,22,C.cream);tx(x,'Ingredient',688,48,15,C.gold,'right');rr(x,C.line,342,66,350,1,0);
+  hueStrip(x,346,84,342,40,recipes[1]);miniCurve(x,346,150,90,60,recipes[1]);tx(x,'Saturated, cool shadows',450,170,16,C.cream);tx(x,'Read-only: start a recipe',450,196,15,C.muted);
+  keys(x,[['OK','Shoot',1],['▶','New recipe'],['INFO','More']],458,342);},
+ (x,img)=>{photo(x,img,recipes[SEL].tint); // the rail moving: names beside it, the panel faint (as the tool pages)
+  glass(x,8,34,66,4*58+8,.9,C.gold);['Recipes','Looks','Mono','Camera · Art'].forEach((k,i)=>{const cy=38+i*58+29;if(i==2){rr(x,C.raised,13,cy-26,56,52);rr(x,C.gold,9,cy-16,4,32,2);}
+   if(i==0)rs(x,C.cream,26,cy-14,22,28,3,2.5);else if(i<3)canister(x,31,cy-14,26,i==2?'#bbb':'#d9c9a8');else{rs(x,C.cream,24,cy-11,28,22,4,2);dot(x,38,cy,6,C.cream);}});
+  glass(x,80,154,150,48,.95,C.gold);tx(x,'Mono',98,186,22,C.cream);
+  glass(x,330,14,374,90,.25);tx(x,'Mono',346,48,22,C.muted);tx(x,'4 looks · Monochrome 2',688,48,15,C.dim,'right');
+  tx(x,'The rail moving: the kind\'s name beside it, Live View clear',346,140,15,'rgba(241,237,228,.0)');}],
+ labels:['Recipes: rail of kinds, list, read-only summary','Ingredients: Looks on the rail, the same summary','Moving along the rail (as on the tool pages)']});
+// 2. CONTACT SHEET - recipes as cards
+designs.push({name:'2 · Contact sheet — each recipe a card you can read at a glance',
+ note:'Recipes as a 3 × 2 grid of cards on dark glass over a dimmed Live View. Each card is its summary: the hue strip and the curve are the recipe\'s fingerprint, so you can tell looks apart without opening them. The rear dial moves card to card, the D-pad too; INFO opens the full read-only sheet (screen 3). Ingredients are the same grid with a kind switch at the top. Pretty, and very scannable, but six to a page means more scrolling with a long library.',
+ screens:[
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.55)');tabs(x,['Recipes','Ingredients'],0,28,44,20);tx(x,'Colour Profile 1',692,44,15,C.muted,'right');
+  recipes.concat([{n:'New recipe',add:1}]).forEach((r,i)=>{const X=24+(i%3)*228,Y=66+Math.floor(i/3)*178,on=i==SEL;
+   glass(x,X,Y,216,166,.72,on?C.gold:C.line);if(on)rs(x,C.gold,X,Y,216,166,R,3);
+   if(r.add){tx(x,'+',X+108,Y+92,44,C.muted,'center',300);tx(x,'New recipe',X+108,Y+130,16,C.muted,'center');return;}
+   hueStrip(x,X+14,Y+14,188,26,r,0);miniCurve(x,X+14,Y+52,64,54,r);
+   tx(x,r.wb.split(' ')[0],X+92,Y+68,14,C.muted);tx(x,(r.split?'Split · ':'')+(r.detail[0]||''),X+92,Y+90,14,C.muted);
+   tx(x,r.n,X+14,Y+140,19,on?C.gold:C.cream);if(r.fav)tx(x,'★',X+202,Y+140,14,C.gold,'right');});
+  keys(x,[['OK','Shoot',1],['INFO','Details'],['▶','Edit']]);},
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.55)');tabs(x,['Recipes','Ingredients'],1,28,44,20);
+  tabs(x,['Looks','Mono','Camera','Art'],2,300,44,17,18);
+  ingredients.Camera.concat(['Monotone']).forEach((n,i)=>{const X=24+(i%3)*228,Y=66+Math.floor(i/3)*178,on=i==0;
+   glass(x,X,Y,216,166,.72,on?C.gold:C.line);if(on)rs(x,C.gold,X,Y,216,166,R,3);
+   const h=[205,0,110,40,25,0][i],s=[60,80,40,15,50,0][i];for(let k=0;k<12;k++)rr(x,hsl(hue[k],(s+20)*.9,50),X+14+k*15.7,Y+14,14,26,3);
+   rr(x,hsl(h,s,50),X+14,Y+56,40,40,8);tx(x,'Camera mode',X+66,Y+82,14,C.muted);tx(x,n,X+14,Y+140,19,on?C.gold:C.cream);});
+  keys(x,[['OK','Shoot',1],['INFO','Details']]);},
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.62)');const r=recipes[SEL];
+  glass(x,24,20,672,412,.8);tx(x,r.n,48,62,28,C.cream);tx(x,'Tungsten · Kelvin 3200 K',672,62,16,C.gold,'right');rr(x,C.line,40,80,640,1,0);
+  tx(x,'COLOUR',48,112,13,C.muted);hueStrip(x,48,122,300,46,r);
+  tx(x,'TONE',380,112,13,C.muted);miniCurve(x,380,124,120,80,r);tx(x,'+1  0  -2',520,150,16,C.cream);tx(x,'Contrast 0',520,176,16,C.muted);
+  tx(x,'WHITE BALANCE',48,226,13,C.muted);wbMark(x,48,238,56,r);tx(x,'Kelvin 3200 K',120,262,17,C.cream);tx(x,'A-2  G0',120,286,16,C.muted);
+  tx(x,'SPLIT TONE',380,226,13,C.muted);splitMark(x,410,272,30,r);tx(x,'Cyan 4 · Amber 3',460,268,16,C.cream);
+  tx(x,'DETAIL',48,340,13,C.muted);['Halation 3','Grain 2','Sharp 0'].forEach((d,i)=>{rr(x,'rgba(241,237,228,.10)',48+i*130,352,120,32,R);tx(x,d,108+i*130,374,15,i<2?C.cream:C.dim,'center');});
+  keys(x,[['OK','Shoot',1],['▶','Edit'],['INFO','Close']]);}],
+ labels:['Recipes as cards (INFO: details)','Ingredients, Camera kind','INFO: the full read-only sheet']});
+// 3. SPEC SHEET - one column, icons per row
+designs.push({name:'3 · Spec sheet — one list, every row shows what the recipe uses',
+ note:'The densest and calmest. One list over a dimmed Live View; each row carries the seven tool icons, lit where the recipe changes that tool, so you see a recipe\'s make-up in the list without a second page. The highlighted row opens downward into a two-line summary (strip, curve, WB, the detail chips). Ingredients are the same list, under a kind label. Least new drawing work: it is today\'s list with the icons from the rail.',
+ screens:[
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.66)');tabs(x,['Recipes','Ingredients'],0,28,44,20);tx(x,'Colour Profile 1',692,44,15,C.muted,'right');rr(x,C.line,24,62,672,1,0);
+  let y=74;recipes.forEach((r,i)=>{const on=i==SEL,h=on?150:44;if(on){glass(x,20,y,680,h,.6,C.gold);}
+   tx(x,r.n,40,y+29,19,on?C.gold:C.cream);if(r.fav)tx(x,'★',40+tw(x,r.n,19)+8,y+28,13,C.muted);
+   const used=[1,1,!!r.split,1,1,!!r.mix,r.detail.length>0];for(let t=1;t<7;t++){x.globalAlpha=used[t]?1:.22;toolIcon(x,t,452+(t-1)*40,y+22,10,C.cream);x.globalAlpha=1;}
+   if(on){hueStrip(x,40,y+52,250,34,r);miniCurve(x,310,y+50,70,40,r);wbMark(x,400,y+52,36,r);tx(x,r.wb,446,y+68,15,C.cream);tx(x,'A-2',446,y+88,14,C.muted);
+    ['Halation 3','Grain 2','Cyan / Amber split'].forEach((d,k)=>{const w=tw(x,d,14)+20;const X=[40,152,252][k];rr(x,'rgba(241,237,228,.10)',X,y+106,w,28,R);tx(x,d,X+10,y+125,14,C.cream);});}
+   y+=h+6;});
+  keys(x,[['OK','Shoot',1],['▶','Edit'],['INFO','More']]);},
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.66)');tabs(x,['Recipes','Ingredients'],1,28,44,20);tabs(x,['Looks','Mono','Camera','Art'],1,330,44,17,20);rr(x,C.line,24,62,672,1,0);
+  let y=74;ingredients.Mono.forEach((n,i)=>{const on=i==1,h=on?118:44;if(on)glass(x,20,y,680,h,.6,C.gold);
+   x.globalAlpha=.9;canister(x,40,y+12,24,'#bbb');x.globalAlpha=1;tx(x,n,70,y+29,19,on?C.gold:C.cream);
+   for(let k=0;k<10;k++)rr(x,`hsl(0,0%,${6+k*10}%)`,452+k*24,y+14,22,18,3);
+   if(on){tx(x,'Red filter: skies darker, skin lighter',70,y+72,16,C.cream);tx(x,'Mono ingredient · read-only',70,y+98,15,C.muted);}
+   y+=h+6;});
+  keys(x,[['OK','Shoot',1],['▶','New recipe'],['INFO','More']]);},
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.66)');tabs(x,['Recipes','Ingredients'],0,28,44,20);rr(x,C.line,24,62,672,1,0);
+  // the legend of the icons, once (INFO, or first visit)
+  glass(x,120,90,480,300,.85);tx(x,'What the icons mean',144,128,20,C.cream);
+  TOOLS.slice(1).forEach((t,i)=>{toolIcon(x,i+1,156,160+i*36,11,C.cream);tx(x,t,180,166+i*36,17,C.cream);tx(x,['the twelve colours','two tints and a balance','mode, Kelvin, fine tune','the five points and contrast','red, green, blue','sharpness and the effects'][i],576,166+i*36,15,C.muted,'right');});
+  keys(x,[['INFO','Close']]);}],
+ labels:['Recipes: icons lit per tool; the highlighted row opens','Ingredients: Mono, the same row','The icons\' legend (INFO)']});
+// 4. FILMSTRIP - full Live View, a strip along the bottom
+designs.push({name:'4 · Filmstrip — Live View first, recipes along the bottom',
+ note:'The most camera-like. (Frames are drawn marks, not thumbnails: the camera’s display list draws shapes and text only. A Mono look’s preview needs mono ISP tables, which the tool pages do not send yet.) Live View fills the screen and previews the highlighted recipe; the recipes run along the bottom as frames (rear dial or Left/Right), Up/Down change the kind (Recipes, Looks, Mono, Camera). A small summary card sits top-right and shows only what the recipe changes. Best for choosing by eye; weakest for a long library (one name visible at a time, the rest as frames).',
+ screens:[
+ (x,img)=>{photo(x,img,recipes[SEL].tint);const r=recipes[SEL];
+  glass(x,14,14,340,40,.55);tabs(x,['Recipes','Looks','Mono','Camera'],0,28,40,17,18);
+  glass(x,436,16,268,178,.55);tx(x,r.n,452,48,21,C.cream);hueStrip(x,452,62,236,24,r,0);miniCurve(x,452,100,54,40,r);
+  wbMark(x,520,102,36,r);splitMark(x,594,120,17,r);tx(x,'Kelvin 3200 K · Halation 3',452,176,14,C.muted);
+  rr(x,'rgba(8,10,16,.55)',0,330,720,150,0);
+  recipes.forEach((rc,i)=>{const X=24+(i-SEL+2)*132,on=i==SEL;if(X<-120||X>720)return;
+   glass(x,X,346,120,80,.8);hueStrip(x,X+8,354,104,22,rc,0);miniCurve(x,X+8,384,40,32,rc);tx(x,rc.wb.split(' ')[0],X+56,404,12,C.muted);
+   if(on)rs(x,C.gold,X-2,344,124,84,R,3);tx(x,rc.n,X+60,446,14,on?C.gold:C.muted,'center');});
+  keys(x,[['OK','Shoot',1],['▶','Edit'],['INFO','More']],472);},
+ (x,img)=>{photo(x,img,'hsla(0,0%,50%,.0)');x.filter='grayscale(1) contrast(1.2)';x.drawImage(img,0,0,720,480);x.filter='none';
+  glass(x,14,14,340,40,.55);tabs(x,['Recipes','Looks','Mono','Camera'],2,28,40,17,18);
+  glass(x,436,16,268,128,.55);tx(x,'Red Filter',452,48,21,C.cream);for(let k=0;k<10;k++)rr(x,`hsl(0,0%,${6+k*10}%)`,452+k*23.6,62,21,20,3);tx(x,'Skies darker, skin lighter',452,112,15,C.muted);
+  rr(x,'rgba(8,10,16,.55)',0,330,720,150,0);
+  ingredients.Mono.forEach((n,i)=>{const X=24+(i+1)*132,on=i==1;glass(x,X,346,120,80,.8);for(let k=0;k<8;k++)rr(x,`hsl(0,0%,${8+k*12+(i==1?(k<4?-4:6):0)}%)`,X+8+k*13,354,12,62,3);
+   if(on)rs(x,C.gold,X-2,344,124,84,R,3);tx(x,n,X+60,446,14,on?C.gold:C.muted,'center');});
+  keys(x,[['OK','Shoot',1],['▶','New recipe'],['INFO','More']],472);},
+ (x,img)=>{photo(x,img,recipes[SEL].tint);// trash held / or the strip hidden: the picture alone with the name
+  glass(x,24,410,220,48,.55);tx(x,'CineStill 8T',42,442,19,C.gold);tx(x,'(the strip hides while you look)',696,442,14,'rgba(241,237,228,.7)','right');}],
+ labels:['Recipes along the bottom, Live View previewing','Mono: the strip greys with it','Hold trash: the picture and the name only']});
+// 5. LEDGER - two columns, editorial (typographic) summary
+designs.push({name:'5 · Two panes — the list left, the recipe as a short sentence right',
+ note:'Closest to today\'s layout, restyled. The list on the left keeps the camera\'s familiar column; the right pane describes the recipe in words first ("Warm highlights, cool shadows, soft contrast") with the marks beneath, then the tools it uses as a row of the rail\'s icons. Kinds of ingredient become one row of text tabs. Everything sits on the same glass as the tool pages over Live View.',
+ screens:[
+ (x,img)=>{photo(x,img,recipes[SEL].tint);
+  glass(x,14,14,692,452,.55);tabs(x,['Recipes','Looks','Mono','Camera','Art'],0,32,48,18,20);tx(x,'Colour Profile 1',688,48,14,C.muted,'right');rr(x,C.line,26,66,668,1,0);
+  recipes.forEach((r,i)=>{const y=106+i*48;if(i==SEL){rr(x,C.raised,24,y-30,250,44);rr(x,C.gold,22,y-20,4,24,2);}tx(x,r.n,40,y,19,i==SEL?C.gold:C.cream);if(r.fav)tx(x,'★',262,y,13,C.muted,'right');});
+  rr(x,C.line,290,80,1,340,0);
+  tx(x,'Tungsten-balanced,',310,112,22,C.cream,'left',500);tx(x,'cyan shadows, amber halation',310,140,22,C.cream,'left',500);
+  hueStrip(x,310,166,380,34,recipes[SEL]);miniCurve(x,310,222,90,62,recipes[SEL]);wbMark(x,424,226,52,recipes[SEL]);splitMark(x,530,254,28,recipes[SEL]);
+  tx(x,'Kelvin 3200 K',580,250,15,C.muted);tx(x,'Halation 3',580,272,15,C.muted);
+  for(let t=1;t<7;t++){const used=[1,1,1,1,1,0,1][t];x.globalAlpha=used?1:.22;toolIcon(x,t,322+(t-1)*44,330,12,C.cream);x.globalAlpha=1;}
+  tx(x,'Five tools · from Portra 400',310,372,15,C.muted);
+  keys(x,[['OK','Shoot',1],['▶','Edit'],['INFO','More']],446,32);},
+ (x,img)=>{photo(x,img);
+  glass(x,14,14,692,452,.55);tabs(x,['Recipes','Looks','Mono','Camera','Art'],3,32,48,18,20);rr(x,C.line,26,66,668,1,0);
+  ingredients.Camera.forEach((n,i)=>{const y=106+i*48;if(i==1){rr(x,C.raised,24,y-30,250,44);rr(x,C.gold,22,y-20,4,24,2);}rr(x,hsl([205,0,110,40,25][i],[60,80,40,15,50][i],50),40,y-17,18,18,5);tx(x,n,68,y,19,i==1?C.gold:C.cream);});
+  rr(x,C.line,290,80,1,340,0);tx(x,'Vivid',310,112,22,C.cream,'left',500);tx(x,'The camera\'s own mode, as it is.',310,142,17,C.muted);tx(x,'OK shoots with it; it cannot start a recipe.',310,166,17,C.muted);
+  for(let k=0;k<12;k++)rr(x,hsl(hue[k],85,50),310+k*31.6,194,29,30,4);
+  keys(x,[['OK','Shoot',1],['INFO','More']],446,32);},
+ (x,img)=>{photo(x,img,'rgba(8,10,16,.4)');// profile slots in the same language
+  glass(x,14,14,692,452,.55);tx(x,'Profile slots',32,48,22,C.cream);tx(x,'OK: make home',688,48,14,C.muted,'right');rr(x,C.line,26,66,668,1,0);
+  tx(x,'COLOUR',32,100,13,C.muted);[['Colour Profile 1','CineStill 8T'],['Colour Profile 2','Portra 400'],['Colour Profile 3','Portra 03',1]].forEach(([a,b,h],i)=>{const y=134+i*40;if(h){rr(x,C.raised,24,y-28,672,40);rr(x,C.gold,22,y-18,4,22,2);}
+   tx(x,a,40,y,18,h?C.gold:C.cream);if(h)tx(x,'HOME',40+tw(x,a,18)+14,y,13,C.gold);tx(x,b,680,y,18,C.cream,'right');});
+  tx(x,'MONOCHROME',32,274,13,C.muted);[['Monochrome Profile 1','—'],['Monochrome Profile 2','Mono 01'],['Monochrome Profile 3','—']].forEach(([a,b],i)=>{const y=308+i*40;tx(x,a,40,y,18,C.cream);tx(x,b,680,y,18,b=='—'?C.dim:C.cream,'right');});
+  keys(x,[['OK','Make home',1],['MENU','Back']],446,32);}],
+ labels:['Recipes: list and a sentence with the marks','Ingredients: Camera','Profile slots in the same style']});
+// ---------- draw ----------
+const img=new Image();img.src='meadow.jpg';
+img.onload=()=>{const root=document.getElementById('root');
+ designs.forEach(d=>{const h=document.createElement('h2');h.textContent=d.name;root.append(h);const p=document.createElement('p');p.className='n';p.textContent=d.note;root.append(p);
+  const row=document.createElement('div');row.className='row';root.append(row);
+  d.screens.forEach((f,i)=>{const w=document.createElement('div');const c=document.createElement('canvas');c.width=720;c.height=480;w.append(c);
+   const t=document.createElement('div');t.className='t';t.textContent=d.labels[i];w.append(t);row.append(w);const x=c.getContext('2d');f(x,img);});});
+ document.title='done';};
+</script></body></html>

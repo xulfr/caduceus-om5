@@ -8,13 +8,6 @@ int lib_tab_next(int t, int dir)
     return (t + (dir > 0 ? 1 : -1) + LIB_TABS) % LIB_TABS;
 }
 
-int lib_page_next(int t, int dir)
-{
-    int lo = t < LT_RECIPES ? 0 : LT_RECIPES, n = t < LT_RECIPES ? LT_RECIPES : LIB_TABS - LT_RECIPES;
-
-    return lo + (t - lo + (dir > 0 ? 1 : -1) + n) % n;
-}
-
 static void lib_put(struct lib_list *l, int item)
 {
     if (l->n < LIB_ROWS)
@@ -26,47 +19,65 @@ static int lib_stock_art(int k)
     return lib_stock_mode && lib_mode_art(lib_stock_mode[k]);
 }
 
-int lib_tab_of(int item, int colours, int colour_looks, int mono_looks)
+int lib_tab_of(int item, int colours)
 {
-    if (item == LR_STOCK)
-        return LT_CAMERA;
-    if (LR_IS_MODE(item))
-        return lib_stock_art(LR_MODE_INDEX(item)) ? LT_ART : LT_CAMERA;
+    if (item == LR_STOCK || LR_IS_MODE(item))
+        return LT_STOCK;
     if (item == LR_NEW_MONO)
         return LT_MONO;
     if (item < 0)
         return LT_COLOUR;
-    if (item < colours)
-        return item < colour_looks ? LT_LOOKS : LT_COLOUR;
-    return item - colours < mono_looks ? LT_MONO_LOOKS : LT_MONO;
+    return item < colours ? LT_COLOUR : LT_MONO;
 }
 
-void lib_build(struct lib_list *l, int tab, int colours, int colour_looks, const u8 *colour_fav, int monos,
-               int mono_looks, const u8 *mono_fav, int stocks)
+/* One kind's rows: each look, or the recipe standing in for it, then the recipes of their own; favourites first */
+static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first)
+{
+    short in[LIB_ROWS];                     /* in[look]: the recipe standing in for it, -1 none */
+    int looks = k->looks < 0 ? 0 : k->looks > k->n ? k->n : k->looks;
+    for (int i = 0; i < looks && i < LIB_ROWS; i++)
+        in[i] = -1;
+    for (int i = looks; i < k->n; i++) {
+        int o = k->origin ? k->origin[i] : 0;
+        if (o > 0 && o <= looks && in[o - 1] < 0)
+            in[o - 1] = (short)i;
+    }
+    for (int fav = 1; fav >= 0; fav--) {
+        for (int i = 0; i < looks; i++) {
+            int j = in[i] >= 0 ? in[i] : i;
+            if ((k->fav[j] != 0) == fav)
+                lib_put(l, first + j);
+        }
+        for (int i = looks; i < k->n; i++) {
+            int o = k->origin ? k->origin[i] : 0;
+            if (o > 0 && o <= looks && in[o - 1] == i)
+                continue;                   /* drawn in its look's place */
+            if ((k->fav[i] != 0) == fav)
+                lib_put(l, first + i);
+        }
+    }
+}
+
+void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const struct lib_kind *mono, int stocks)
 {
     l->n = 0;
     l->tab = tab < 0 || tab >= LIB_TABS ? LT_COLOUR : tab;
-    if (l->tab == LT_CAMERA || l->tab == LT_ART) {
-        for (int k = 0; k < stocks && k < LIB_STOCK_MAX; k++)
-            if (lib_stock_art(k) == (l->tab == LT_ART))
-                lib_put(l, LR_MODE(k));
-        if (l->tab == LT_CAMERA)
-            lib_put(l, LR_STOCK);
+    if (l->tab == LT_STOCK) {
+        for (int art = 0; art <= 1; art++)  /* the picture modes, then the ART filters */
+            for (int k = 0; k < stocks && k < LIB_STOCK_MAX; k++)
+                if (lib_stock_art(k) == art && lib_stock_mode && lib_mode_named(lib_stock_mode[k]))
+                    lib_put(l, LR_MODE(k));
+        lib_put(l, LR_STOCK);
         return;
     }
-    if (l->tab == LT_COLOUR)
+    if (l->tab == LT_COLOUR) {
         lib_put(l, LR_NEW);
-    if (l->tab == LT_MONO)
+        lib_kind_rows(l, colour, 0);
+    } else {
         lib_put(l, LR_NEW_MONO);
-    for (int fav = 1; fav >= 0; fav--)
-        for (int i = 0; i < colours + monos; i++) {
-            int mono = i >= colours, local = mono ? i - colours : i;
-            if (lib_tab_of(i, colours, colour_looks, mono_looks) == l->tab &&
-                ((mono ? mono_fav[local] : colour_fav[local]) != 0) == fav)
-                lib_put(l, i);
-        }
-    if (l->tab < LT_RECIPES)
-        lib_put(l, LR_SETTINGS);             /* Studio's own settings (R4-6): not on an item's More */
+        lib_kind_rows(l, mono, colour->n);
+    }
+    lib_put(l, LR_SETTINGS);                /* Studio's own settings (R4-6): the last frame */
 }
 
 int lib_selectable(int item)
@@ -118,6 +129,36 @@ int lib_mode_art(unsigned m)
     return lib_mode_at(m) >= LIB_FIRST_ART;
 }
 
+int lib_mode_named(unsigned m)
+{
+    return lib_mode_at(m) >= 0;
+}
+
+int lib_family(unsigned m, char *out, int cap)
+{
+    const char *name = lib_mode_name(m);
+    int n = 0, v = 0;
+    if (!name)
+        name = "";
+    while (name[n])
+        n++;
+    if (lib_mode_art(m)) {                  /* a trailing " I", " II" or " III" */
+        int e = n;
+        while (e > 0 && name[e - 1] == 'I')
+            e--;
+        if (e < n && e > 0 && name[e - 1] == ' ' && n - e <= 3) {
+            v = n - e;
+            n = e - 1;
+        }
+    }
+    int i = 0;
+    for (; i < n && i < cap - 1; i++)
+        out[i] = name[i];
+    if (cap > 0)
+        out[i] = 0;
+    return v;
+}
+
 unsigned lib_mode_rgb(unsigned m)
 {
     int i = lib_mode_at(m);
@@ -156,4 +197,44 @@ int lib_step(const struct lib_list *l, int row, int delta)
 int lib_height(int item)
 {
     return item == LR_SEP ? 10 : lib_selectable(item) ? LIB_ROW_H : 26;
+}
+
+int lib_stock_layout(const struct lib_list *l, short *rowof, short *colof)
+{
+    int line = -1, col = 0, kind = -1;     /* kind: 0 chips, 1 a filter, 2 the screen */
+    char fam[24], prev[24];
+    prev[0] = 0;
+    for (int r = 0; r < l->n; r++) {
+        int it = l->row[r], k, same = 0;
+        unsigned m = LR_IS_MODE(it) && lib_stock_mode ? lib_stock_mode[LR_MODE_INDEX(it)] : 255u;
+        k = !LR_IS_MODE(it) ? 2 : lib_mode_art(m) ? 1 : 0;
+        if (k == 1) {
+            lib_family(m, fam, sizeof(fam));
+            same = kind == 1;
+            for (int i = 0; same && (fam[i] || prev[i]); i++)
+                same = fam[i] == prev[i];
+            for (int i = 0; i < (int)sizeof(prev); i++)
+                prev[i] = fam[i];
+        } else if (k == 0)
+            same = kind == 0 && col < LIB_CHIPS - 1;
+        if (same)
+            col++;
+        else {
+            line++;
+            col = 0;
+        }
+        kind = k;
+        rowof[r] = (short)line;
+        colof[r] = (short)col;
+    }
+    return line + 1;
+}
+
+int lib_stock_at(const struct lib_list *l, const short *rowof, const short *colof, int line, int col)
+{
+    int best = -1;
+    for (int r = 0; r < l->n; r++)
+        if (rowof[r] == line && (best < 0 || colof[r] <= col))
+            best = r;
+    return best;
 }
