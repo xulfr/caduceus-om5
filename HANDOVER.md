@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-11 (host only, R5-18).** Grain types: CADCOLOR 0.25. Colour grain never ran: no tiles on the card. Now
+build.py puts OMKit's 11 tiles in the camera card's OMKIT/GRAIN (grainset.py copy; NOTICE, README.TXT); RX_GRAIN_TYPE
+(recipemix.h, 17 fields; archive reads 16), WP_GRAIN_TYPE (a choice like the WB mode), `grain_types()` maps names to
+grain_list numbers; cm_state's extra field at the record's end (CDCM version 3). R5-19 (live effects) and R5-20 (RAW
+edit, low) are research rows. Checklist E. Round 21 cards (0.24) are with the owner; 0.25 not built.
+
 **2026-12-11 (round 20 read; host only, R5-17).** CADCOLOR 0.24: no tools-list page (`ws_focus=0` is the rail, drawn
 over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); front dial sign flipped once in the
 `shelf_keys` wrapper; library rear dial = tabs, front = strip. Round 20 log: 7 clean runs; "bed in" and USB card trouble
@@ -55,10 +61,6 @@ callback); research note's round 15 section. Tests: test_studioflow's `press()` 
 0.18: `draw_see_through` is the rail (`st_rail`, `ws_rail`: Left from the first control, Up/Down the tool) and a panel
 titled with the tool and control; `st_grow`/`st_gbar` gradient sliders; `ws_views`/`ws_view[]` per tool (INFO);
 `studio_hit`/`studio_touch` (not yet called). Heaviest Live View frame 335 records. Checklist 5c.
-
-**2026-12-10 (evening, host only).** R5-9: CADCOLOR 0.17 `mono_home = cc`; CURRENT.DAT v2 keeps the mono. R5-3:
-LOOKS.BIN bytes 39-40 give a look its WB mode (mklooks.py, LookLab; shipped films unchanged). R5-7: gesture callback
-word 0x620c8984 found (note in research/), core 0046 logs it; Ghidra `find_str` and `disasm` queries. R5-11 spike added.
 
 Earlier: 2026-12-08 and the 12-10 boot work are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

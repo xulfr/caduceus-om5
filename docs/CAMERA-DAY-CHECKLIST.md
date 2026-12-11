@@ -1,6 +1,7 @@
 # Next camera day: what to check (round 21, written 2026-12-11)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
+From CADCOLOR 0.25 (a later card): **E** (grain types) too.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -74,6 +75,16 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## E. Grain types (CADCOLOR 0.25, R5-18) - only on a card built from 0.25
+The card now carries OMKit's 11 grain tiles in `OMKIT/GRAIN`. Grain has never been on a still from Studio before.
+1. Log at power-on: `effects on stills: grain service taken, 11 grain tiles, 11 of 11 grain types` and
+   `grain: the look's grain by CADCOLOR: 11 tiles, slot 589888 bytes`. Any `no room for the tile slot`: say so.
+2. A colour recipe on Color Creator (or a Colour Profile): Detail › Grain Med, then Grain type (it appears below Grain):
+   front dial through the types. Take a still of a flat, mid-grey subject at each of two types, e.g. Tabular 400 and
+   Cine 500T: the grain should look clearly different (fine vs coarse). Live View shows none (stills only).
+3. Grain colour Medium on one still: colour speckle in the grain.
+4. Boot time: compare `ready` in the log with round 20's (2.2-2.9 s); the tiles add 11 header reads only.
 
 ## C. Studio as a filmstrip (CADCOLOR 0.23, R5-16) - only on a card built from 0.23
 1. INFO on a Colour Profile: Live View full screen, the looks as frames along the foot. Left/Right or the rear dial

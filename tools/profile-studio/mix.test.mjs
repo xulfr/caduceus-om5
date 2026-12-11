@@ -97,3 +97,11 @@ test('the freeform tone curve: the camera vectors, its mix in a recipe, the chec
   assert.equal(r.adjustments.curve.length,6);
   assert.throws(()=>mixRecipes(recipe('a',{...A,curve:[5,0,5,9]}),recipe('b',B),30,{id:'recipe/m',name:'m'}));
 });
+
+test('grain type: a choice, as CADCOLOR mixes it',()=>{
+  const A={...defaults(natural),grain:2,grainType:3},B={...defaults(natural),grain:1,grainType:9},N=defaults(natural);
+  assert.equal(mixAdjustments(A,B,50).grainType,3);       // a tie: A
+  assert.equal(mixAdjustments(A,B,51).grainType,9);
+  assert.equal(mixAdjustments(A,{...B,grain:0},80).grainType,3);   // only A has grain
+  assert.equal(mixAdjustments(N,B,20).grainType,9);
+});

@@ -497,6 +497,21 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <td><strong>Round 20 (owner, 2026-12-11)</strong>: Edit dropped onto the old tools list first; the front dial ran backwards; tabs on the front dial; the rail showed an empty panel; mono Toning cut off at the foot</td>
 <td>host done, CADCOLOR 0.24: no tools-list page (Edit opens the first tool, MENU on the rail leaves Studio's editor); the rail shows the highlighted tool's whole panel over Live View, nothing in it highlighted (the gold edge says rail or panel); the front dial's sign flipped once for all of Studio; library: rear dial the tabs, front dial along the strip; Toning's ramp kept above the foot. Core 0051: no module file or store save touches the card while USB Storage owns it (the owner has had to format the card). Camera check: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CAMERA-DAY-CHECKLIST.md">checklist D</a></td>
 </tr>
+<tr>
+<td>R5-18</td>
+<td><strong>Grain types</strong> (owner, 2026-12-11: "OMKit has been experimenting with different grain types ... a good next step"). Colour grain was built (0.16) but never ran on the camera: the card had no tiles (round 20 log: "no grain containers in OMKIT\GRAIN")</td>
+<td>host done, CADCOLOR 0.25: the camera package carries OMKit 0.2.0's 11 tiles in <code>OMKIT/GRAIN</code> (CC BY 4.0, unchanged; 0.3.0 has the same set); a recipe field <code>RX_GRAIN_TYPE</code> (Classic 400 default, then fine to coarse), Detail › Grain type (front dial) once there is grain, sent as <code>omk_prof_fx.tile</code> by name; chosen not mixed (the larger share); archive, CUSTOM.DAT / CURRENT.DAT version 3 (2 still read), Profile Studio the same. Stills only. Camera check: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/CAMERA-DAY-CHECKLIST.md">checklist E</a></td>
+</tr>
+<tr>
+<td>R5-19</td>
+<td><strong>Effects in Live View</strong> (owner, 2026-12-11): which effects can show live. Not halation (owner: neither real nor an imitation). Grain: the Monochrome Profile's own grain is the firmware's generator and already live (case 32, stage <code>0x902</code>); colour grain in Live View would need that generator blend in the colour live view's list - Ghidra first. Glow: the camera's Soft Focus has a live path for the ART filter (OM-3 project: a separate live view hook). Vignette: whether the shading reaches Live View (R4-8)</td>
+<td>research; nothing built</td>
+</tr>
+<tr>
+<td>R5-20</td>
+<td><strong>Recipes on a RAW in Play</strong> (owner, 2026-12-11, low priority): the camera's own RAW Data Edit runs the still's development job and OMKit's film-look grain reaches it (OMKit docs, camera); Colour Profiles' tables do not (CREATPRF docs). First a camera test, no code: a recipe on Color Creator, then RAW Data Edit with the current settings - colours and effects carried or not. Then a recipe chooser before the camera's edit</td>
+<td>low priority; nothing built</td>
+</tr>
 </tbody>
 </table></div>
 </section>

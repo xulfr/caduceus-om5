@@ -172,6 +172,13 @@ def build(repo, out, tc):
             dest.parent.mkdir(parents=True, exist_ok=True)
             src = films_json(json_src, out / f'films-{ini.stem}.json')
             run([sys.executable, ROOT / 'card/mklooks.py', src, dest], quiet=True)
+        if ini.stem in CAMERA_CARDS and 'CADCOLOR' in wanted:
+            # Round 21: OMKit's grain tiles (CC BY 4.0) for Studio's grain types; grainset checks them as core does
+            run([sys.executable, repo / 'tools/grainset.py', 'copy', card / 'GRAIN'], quiet=True)
+            (card / 'GRAIN' / 'README.TXT').write_text(
+                'Film grain tiles from OMKit (github.com/necrostaz/omkit, resources/modules/filmlook/grain),\r\n'
+                'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio uses them as\r\n'
+                "its grain types; OMKit core reads every .GRN here at power-on.\r\n", newline='')
     return core, built
 
 

@@ -40,6 +40,7 @@ static short ws_at(int p)
     case WP_GND_LINE: return R_X(RX_GND_LINE);
     case WP_GND_EDGE: return R_X(RX_GND_EDGE);
     case WP_GND_TILT: return R_X(RX_GND_TILT);
+    case WP_GRAIN_TYPE: return R_X(RX_GRAIN_TYPE);
     default: return R_X(RX_HALATION + p - WP_HALATION);  /* halation, glow */
     }
 }
@@ -55,8 +56,16 @@ static int is_strength(int p)
     return p >= WP_HALATION && p < WP_WBMODE && !((p - WP_HALATION) % 3);
 }
 
+/* A choice, not an amount: its adjustment is the one chosen + 1 (0: the base's), so a change of base keeps it */
+static int is_choice(int p)
+{
+    return p == WP_WBMODE || p == WP_GRAIN_TYPE;
+}
+
 int ws_lo(int p)
 {
+    if (p == WP_GRAIN_TYPE)
+        return 0;
     if (p >= WP_GND && p <= WP_GND_TILT)
         return p == WP_GND ? -RX_GND_MAX : p == WP_GND_LINE ? -RX_GND_LINE_MAX : p == WP_GND_EDGE ? 0 : -RX_GND_TILT_MAX;
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR)
@@ -74,6 +83,8 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p == WP_GRAIN_TYPE)
+        return RX_GRAIN_TYPES - 1;
     if (p >= WP_GND && p <= WP_GND_TILT)
         return p == WP_GND ? RX_GND_MAX : p == WP_GND_LINE ? RX_GND_LINE_MAX : p == WP_GND_EDGE ? RX_GND_EDGE_MAX :
                RX_GND_TILT_MAX;
@@ -118,7 +129,7 @@ void ws_value(const struct ws_draft *d, struct recipe *out)
 {
     ws_start(d, out);
     for (int p = 0; p < WP_COUNT; p++)
-        if (p != WP_WBMODE)
+        if (!is_choice(p))
             ws_put(out, p, ws_held(p, ws_get(out, p) + d->adj[p]));
         else if (d->adj[p])                 /* a mode chosen */
             ws_put(out, p, ws_held(p, d->adj[p] - 1));
@@ -146,7 +157,7 @@ void ws_set(struct ws_draft *d, int p, int v)
         return;
     ws_start(d, &s);
     v = ws_held(p, v);
-    a = p == WP_WBMODE ? v + 1 : v - ws_get(&s, p);
+    a = is_choice(p) ? v + 1 : v - ws_get(&s, p);
     if (is_tint_colour(p))                  /* the shorter way round */
         a = ((a % 12) + 12) % 12 > 6 ? ((a % 12) + 12) % 12 - 12 : ((a % 12) + 12) % 12;
     d->adj[p] = (signed char)a;
@@ -188,7 +199,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
         {0, -1, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GND_TILT}};
+        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
     struct recipe now;
     int n = 0;
 
@@ -379,7 +390,11 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             const struct effect_capability *effect=&studio_effects[i];
             int p=effect->colour_param;
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
-            if(p==WP_GRAIN){ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_COLOUR,effect->colour_note);continue;}
+            if(p==WP_GRAIN){            /* strength and colour; then the tile (round 21, owner: OMKit's grain types) */
+                ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_COLOUR,effect->colour_note);
+                ws_def(&out[n++],"Grain type",CK_NUM,WP_GRAIN_TYPE,-1,"OMKit's film grain tiles, fine to coarse");
+                continue;
+            }
             if(p==WP_CLARITY||p==WP_SHADING){ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);continue;}
             if(p==WP_GND){              /* stops and where the line is; then its edge and tilt */
                 ws_def(&out[n++],effect->name,CK_PAIR,WP_GND,WP_GND_LINE,effect->colour_note);
@@ -408,6 +423,8 @@ static const char *ws_num(int v, char buf[16])
 
 int ws_ctl_hidden(const struct ws_ctl *c, int i, const struct recipe *v)
 {
+    if (i >= 0 && c[i].front == WP_GRAIN_TYPE)  /* the tile while there is grain */
+        return !v->x[RX_GRAIN];
     if (i < 1 || c[i].kind != CK_PAIR || c[i - 1].front < 0)
         return 0;
     if (!((c[i - 1].front == WP_HALATION || c[i - 1].front == WP_GLOW) && c[i].front == c[i - 1].front + 1) &&
@@ -439,6 +456,8 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
         buf[n + 2] = 0;
         return buf;
     }
+    if (p == WP_GRAIN_TYPE)
+        return rx_grain_names[x >= 0 && x < RX_GRAIN_TYPES ? x : 0];
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR) {   /* Off, Low, Med, High; the colour: None.. */
         static const char *const level[RX_GRAIN_MAX + 1] = {"Off", "Low", "Med", "High"};
         return x > 0 && x <= RX_GRAIN_MAX ? level[x] : p == WP_GRAIN ? "Off" : "None";

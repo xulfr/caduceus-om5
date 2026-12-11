@@ -31,7 +31,7 @@ export function mixWb(ma,ka,mb,kb,w){
 }
 const effects=[['halation','halationRadius','halationThreshold'],['bloom','bloomRadius','bloomThreshold']];
 const gndShape=[['gndLine',-10,10],['gndEdge',0,2],['gndTilt',-9,9]];
-const special=new Set(['tintHue','tintStrength','wbEnabled','wb','wbMode','wbKelvin',...effects.flat(),...gndShape.map(g=>g[0])]);
+const special=new Set(['grainType','tintHue','tintStrength','wbEnabled','wb','wbMode','wbKelvin',...effects.flat(),...gndShape.map(g=>g[0])]);
 // The adjustments of two Natural-carrier recipes at B's share w (0..100); w 0 is A's exactly, w 100 B's
 export function mixAdjustments(A,B,w){
   if(!Number.isInteger(w)||w<0||w>MIX_MAX)throw Error('Mix share 0–100.');
@@ -52,6 +52,8 @@ export function mixAdjustments(A,B,w){
   }
   // The graduated ND's line, edge and tilt: those of the recipe with the ND on; both on, blended
   for(const [k,lo,hi] of gndShape)out[k]=!b.gnd?a[k]:!a.gnd?b[k]:mixValue(a[k],b[k],w,lo,hi);
+  // The grain type, a choice (CADCOLOR recipe_mix): the recipe with grain's; both with, the larger share's (a tie: A)
+  out.grainType=!b.grain?a.grainType:!a.grain?b.grainType:w>MIX_MAX/2?b.grainType:a.grainType;
   [out.wbMode,out.wbKelvin]=mixWb(a.wbMode,a.wbKelvin,b.wbMode,b.wbKelvin,w);
   if(a.curve?.length||b.curve?.length){const c=rcMix(a.curve,b.curve,w);if(c.length)out.curve=c;}
   out.tintHue=[];out.tintStrength=[];

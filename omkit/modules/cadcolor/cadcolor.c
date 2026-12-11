@@ -97,6 +97,9 @@ static volatile int cm_job;                 /* 1: CUSTOM.DAT to be written */
 static volatile int cur_job;                /* 1: CURRENT.DAT to be written (Studio: no store) */
 static u8 cur_buf[CM_FILE_MAX];
 static signed char own_x[PROFILES][RX_COUNT];   /* the effects last given per profile (effects_of) */
+static int grain_ready;                     /* grain_types has read the card's tiles */
+static s16 grain_tile[RX_GRAIN_TYPES];      /* each grain type's tile: its number in the core's grain_list, -1 not on
+                                               the card (the core's first tile then) */
 /* See-through's preview: the workspace draft's table part in place of profile preview_k's (-1 none). Written by the GUI
  * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
 static prof_t preview;
@@ -486,11 +489,53 @@ static void effects_of(u32 k, const signed char *x)
             fx.grain = (u8)x[RX_GRAIN];
             if (x[RX_GRAIN_COLOUR] > 0 && x[RX_GRAIN_COLOUR] <= RX_GRAIN_MAX)
                 fx.chroma = (u16)(x[RX_GRAIN_COLOUR] * OMK_GRAIN_CHROMA_MAX / RX_GRAIN_MAX);
+            if (grain_ready && x[RX_GRAIN_TYPE] >= 0 && x[RX_GRAIN_TYPE] < RX_GRAIN_TYPES)
+                fx.tile = grain_tile[x[RX_GRAIN_TYPE]];
         }
     }
     rc = api->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
     if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd))
         api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
+}
+
+/* Two tile file names the same up to the extension, any case ("CLASS400.GRN", "class400") */
+static int same_tile(const char *a, const char *b)
+{
+    for (u32 i = 0; i < 13; i++) {
+        char x = a[i] == '.' ? 0 : a[i], y = b[i] == '.' ? 0 : b[i];
+        if (x >= 'a' && x <= 'z')
+            x = (char)(x - 32);
+        if (y >= 'a' && y <= 'z')
+            y = (char)(y - 32);
+        if (x != y)
+            return 0;
+        if (!x)
+            return 1;
+    }
+    return 1;
+}
+
+/* The grain types' tiles (round 21): the card's OMKIT/GRAIN by name. Takes the grain service (module_init only) */
+static void grain_types(void)
+{
+    static char files[OMK_GRAIN_TILES][13];
+    u32 n = api->grain_list(self, files, OMK_GRAIN_TILES), found = 0;
+
+    for (u32 t = 0; t < RX_GRAIN_TYPES; t++) {
+        grain_tile[t] = -1;
+        for (u32 i = 0; i < n && i < OMK_GRAIN_TILES; i++)
+            if (same_tile(files[i], rx_grain_files[t])) {
+                grain_tile[t] = (s16)i;
+                found++;
+                break;
+            }
+        if (grain_tile[t] < 0 && n)
+            api->log(self, OMK_LOG_INFO, "grain type %s: %s not in OMKIT\\GRAIN, the first tile instead",
+                     rx_grain_names[t], rx_grain_files[t]);
+    }
+    grain_ready = 1;
+    api->log(self, OMK_LOG_INFO, "effects on stills: grain service taken, %u grain tiles, %u of %u grain types", n,
+             found, RX_GRAIN_TYPES);
 }
 
 static void sharp_of(u32 k, int v)
@@ -510,8 +555,7 @@ static void state_get(u32 k, struct cm_state *s)
         s->name[i] = held[k].name[i];
     for (u32 i = 0; i < EV_COUNT; i++)
         s->v[i] = own[k].v[i];
-    for (u32 i = 0; i < RX_COUNT; i++)
-        s->x[i] = own_x[k][i];
+    cm_x_set(s, own_x[k]);
     s->curve = own_curve[k];
     s->mono = mono_of[k];
 }
@@ -567,7 +611,11 @@ static void state_put(const struct cm_state *s)
         own[k].v[i] = s->v[i];
     own_curve[k] = s->curve;
     mono_of[k] = s->on ? s->mono : (struct cm_mono){0, 0, 0, 0};
-    effects_of(k, s->on ? s->x : 0);
+    {
+        signed char x[RX_COUNT];
+        cm_x_get(s, x);
+        effects_of(k, s->on ? x : 0);
+    }
     sharp_of(k, s->on ? own[k].v[EV_SHARP] : 0);
     use_look(k);
     if (k == CC_SLOT)
@@ -3843,8 +3891,7 @@ int module_init(const omk_api *a, omk_mod *m)
     if (!api->cfg_bool(self, "effects", 1))  /* [CADCOLOR] effects = off: the stills stay the camera's own */
         api->log(self, OMK_LOG_INFO, "effects on stills: off ([CADCOLOR] effects)");
     else if (api->grain_list)
-        api->log(self, OMK_LOG_INFO, "effects on stills: grain service taken, %u grain tiles",
-                 api->grain_list(self, 0, 0));
+        grain_types();
     if (api->every(self, STEP_MS, step, 0))
         return 5;
     for (p = 0; p < PROFILES; p++)

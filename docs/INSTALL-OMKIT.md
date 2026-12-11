@@ -71,6 +71,7 @@ Caduceus is built and tested against OMKit release 0.2.0's loader (`omkit/OMKIT_
 | `OMKIT/CADCOLOR/STUDIO.BIN` | Studio's built-in looks. The package's |
 | `OMKIT/CADCOLOR/LOOKS.BIN` | the looks of the shelf without Studio. Keep yours if you made your own |
 | `OMKIT/CADCOLOR/STUDY2A.DAT`, `STUDY2B.DAT`, `MONO2A.DAT`, `MONO2B.DAT` | your saved recipes, written by the camera. **Keep yours**; never mix one pair's A file with another's B file |
+| `OMKIT/GRAIN/*.GRN` | OMKit's 11 film grain tiles (CC BY 4.0, `README.TXT` there): Studio's grain types. The package's |
 | `OMKIT/STORE/` | what each module remembers (the look on each profile, WB records). **Keep yours** |
 | `OMKIT/LOG/CORE.LOG` | the log. Delete it when it gets long |
 
@@ -106,7 +107,7 @@ adds:
 | `[CADCOLOR]` | `scp = off` | the control panel's Picture Mode cell opens the camera's own screen, not Studio |
 | | `home = cc` / `cp` | colour recipes go to Color Creator (default) or to Colour Profiles 1–3 |
 | | `studio = off` | no Studio: no key or entry handler, no drawing buffer, no library read. The recipes last applied keep applying (`CURRENT.DAT`); the camera's own screens stay. (`shelf` and `fullscreen` went with the old shelf on 2026-12-10) |
-| | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN`; glow, halation and clarity need `[optics] layer = on` |
+| | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN` (in the package from CADCOLOR 0.25); glow, halation and clarity need `[optics] layer = on` |
 | | `mono_preview = off` | a mono tool's filter and toning previewed in Live View before Save (R4-9; on by default since CADCOLOR 0.13) |
 | | `lib_preview = off` | the strip's highlighted look not shown over Live View (R5-16; on by default since CADCOLOR 0.23) |
 | | `cc_mono = red` | experiment (R5-9): Color Creator rendered as monochrome through Studio's tables, the filter named (none, yellow, orange, red, green, yellow-green, magenta, blue, cyan); off by default |

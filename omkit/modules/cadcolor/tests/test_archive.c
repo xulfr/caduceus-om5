@@ -184,6 +184,7 @@ static void format_v2(const omk_api *api,u32 bank)
     struct studio_blend *b=&lib.blends[1];
     b->on=1;b->share=60;b->base=copy_named("A",3);b->b=copy_named("B",4);
     b->b.x[RX_GLOW]=4;b->adj[WP_WBMODE]=RXW_DAYLIGHT+1;b->adj[WP_HALATION+2]=-2;b->adj[3]=1;
+    b->b.x[RX_GRAIN]=1;b->b.x[RX_GRAIN_TYPE]=9;b->adj[WP_GRAIN_TYPE]=5+1;   /* round 21: the tile, kept */
     CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==3);
     u32 plain=REC_HEAD+REC_ENTRY+COPY_BYTES+4+2+RX_COUNT;
     CHECK(files[F_V2A].len==plain+REC_ENTRY+COPY_BYTES+4+BLEND_BYTES+4+2+4*RX_COUNT+4);
@@ -199,6 +200,17 @@ static void format_v2(const omk_api *api,u32 bank)
     CHECK(rec_put(f,sizeof(files[0].data),&at,rec,sizeof(rec),0,REC_COLOUR));
     files[F_V2B].len=rec_close(f,at,&crc);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==9 && !memcmp(back.copies[0].x,x,RX_COUNT));
+    {   /* round 21: a record from before the grain type (16 fields) reads, its type 0 */
+        u8 old[COPY_BYTES+4+2+RX_COUNT-1];u32 at2;   /* B holds the odd generations */
+        struct rec_head h2={11,bank,1,0,0,-1,REC_COLOUR,REC_VERSION};at2=rec_open(f,&h2);
+        memcpy(old,&c,COPY_BYTES);memcpy(old+COPY_BYTES,"\x02\x00\x00\x00\x03\x00",6);
+        old[COPY_BYTES+2]=(u8)(2+RX_COUNT-1);old[COPY_BYTES+5]=(u8)(RX_COUNT-1);
+        memcpy(old+COPY_BYTES+6,x,RX_COUNT-1);old[COPY_BYTES+6+RX_GRAIN]=2;
+        CHECK(rec_put(f,sizeof(files[0].data),&at2,old,sizeof(old),0,REC_COLOUR));
+        files[F_V2B].len=rec_close(f,at2,&crc);
+        CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==11 && back.copies[0].x[RX_GRAIN]==2 &&
+              back.copies[0].x[RX_GRAIN_TYPE]==0);
+    }
     /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 5 file: generation 2 (A) is read */
     struct omk_file good=files[F_V2B];
     const u32 r0=REC_HEAD+REC_ENTRY,off[]={r0+COPY_BYTES+6,r0+COPY_BYTES+5,r0+COPY_BYTES+4,4};

@@ -22,6 +22,7 @@ enum ws_param {
     WP_GRAIN, WP_GRAIN_COLOUR,                          /* 0..RX_GRAIN_MAX each */
     WP_CLARITY, WP_SHADING,                             /* -RX_CLARITY_MAX..RX_CLARITY_MAX each */
     WP_GND, WP_GND_LINE, WP_GND_EDGE, WP_GND_TILT,      /* the graduated ND (recipemix.h RX_GND..RX_GND_TILT) */
+    WP_GRAIN_TYPE,                                      /* the grain's tile (RX_GRAIN_TYPE): chosen, as the WB mode */
     WP_COUNT
 };
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
@@ -69,7 +70,7 @@ struct ws_ctl {
     const char *label, *note;               /* note: of a CK_OFF or CK_KELVIN row; of a CK_NUM row, shown under it */
     signed char kind, front, rear;          /* params (enum ws_param), -1 none */
 };
-#define WS_CTLS 11
+#define WS_CTLS 12
 /* Whether control c acts on the recipe v: 0 - it is shown dimmed and its note says why */
 int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v);
 /* R5-15: Detail's shape controls (an effect's radius and threshold, the ND's edge) while their effect is off: not

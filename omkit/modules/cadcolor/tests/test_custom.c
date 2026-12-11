@@ -75,7 +75,7 @@ static void mono_file(void)
     a[2].mono.level = 3;
     a[2].mono.toning = 1;
     n = cm_pack_n(a, 3, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 2);
+    CHECK(n == sizeof(buf) && buf[4] == 3);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].mono.on && b[2].mono.filter == 3 &&
           b[2].mono.level == 3 && b[2].mono.toning == 1 && !b[1].mono.on);
     buf[8 + 2 * sizeof(struct cm_state) + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
@@ -89,8 +89,46 @@ static void mono_file(void)
     CHECK(cm_parse_n(v1, sizeof(v1), CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].used && b[2].name[0] == 'C' &&
           !b[2].mono.on);
     CHECK(cm_parse_n(v1, sizeof(v1) - 1, CM_KIND_CURRENT, 3, 3, b) == -1);
-    v1[4] = 3;
+    v1[4] = 4;
     CHECK(cm_parse_n(v1, sizeof(v1), CM_KIND_CURRENT, 3, 3, b) == -1);
+}
+
+/* Round 21: version 3 adds the grain type at the record's end; a version 2 file (before it) still reads, type 0 */
+static void grain_type_file(void)
+{
+    struct cm_state a[2], b[2];
+    u8 buf[8 + 2 * sizeof(struct cm_state)], v2[8 + 2 * CM_STATE_V2];
+    signed char x[RX_COUNT];
+    u32 n, i, j;
+
+    memset(a, 0, sizeof(a));
+    memset(x, 0, sizeof(x));
+    x[RX_GRAIN] = 2;
+    x[RX_GRAIN_TYPE] = 7;
+    for (i = 0; i < 2; i++) {
+        a[i].used = 1;
+        a[i].k = (u8)i;
+        a[i].mono.on = 1;
+        a[i].mono.filter = 2;
+        cm_x_set(&a[i], x);
+    }
+    n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
+    CHECK(n == sizeof(buf) && buf[4] == 3);
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 7 && b[1].mono.filter == 2);
+    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more)] = RX_GRAIN_TYPES;     /* out of range: 0 */
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 0);
+    memcpy(v2, buf, 8);
+    v2[4] = 2;
+    for (i = 0; i < 2; i++)
+        for (j = 0; j < CM_STATE_V2; j++)
+            v2[8 + i * CM_STATE_V2 + j] = ((u8 *)&a[i])[j];
+    CHECK(cm_parse_n(v2, sizeof(v2), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used && b[1].mono.filter == 2);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 0);
 }
 
 int main(void)
@@ -98,6 +136,7 @@ int main(void)
     decisions();
     file();
     mono_file();
+    grain_type_file();
     if (fails)
         return 1;
     printf("ok\n");

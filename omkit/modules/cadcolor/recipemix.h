@@ -45,7 +45,10 @@
 #define RX_GND_LINE 13                      /* the line -10..10 x 5 % of the height from the middle, + lower */
 #define RX_GND_EDGE 14                      /* its transition 0..2: soft (20 % of the height), medium, hard (5 %) */
 #define RX_GND_TILT 15                      /* its tilt -9..9 x 10 degrees, + clockwise */
-#define RX_COUNT 16
+#define RX_GRAIN_TYPE 16                    /* the grain's tile, 0..RX_GRAIN_TYPES-1 in rx_grain_files' order (0: Classic 400,
+                                               also a recipe saved before it); chosen, not mixed: from the larger share */
+#define RX_COUNT 17
+#define RX_GRAIN_TYPES 11
 #define RX_GND_MAX 3
 #define RX_GND_LINE_MAX 10
 #define RX_GND_EDGE_MAX 2
@@ -59,6 +62,9 @@
 /* RXW_CAMERA: not set, the recipe leaves the camera's WB as it is. The others are the camera's WB modes of those names */
 enum rx_wb { RXW_CAMERA, RXW_AUTO, RXW_DAYLIGHT, RXW_SHADE, RXW_CLOUDY, RXW_KELVIN, RXW_COUNT };
 extern const char *const rx_wb_names[RXW_COUNT];
+/* OMKit's bundled grain tiles (OMKIT/GRAIN, CC BY 4.0): their 8.3 file names and the names Studio shows */
+extern const char *const rx_grain_files[RX_GRAIN_TYPES];
+extern const char *const rx_grain_names[RX_GRAIN_TYPES];
 
 /* A freeform tone curve (ROADMAP section 4): n points (in, out) on Y, 0..255 each, in strictly increasing; n 0 - none
  * (the camera's tone as it is), else 2..RC_POINTS. Read as a monotone cubic through the points (Fritsch-Carlson tangents

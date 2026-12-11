@@ -772,10 +772,10 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,8,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,9,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
         t_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
-            int gnd=bars[i].tool==WT_DETAIL&&bars[i].ctl==8;
+            int gnd=bars[i].tool==WT_DETAIL&&bars[i].ctl==9;
             ws_to(bars[i].tool,bars[i].ctl);
             if(gnd){                        /* 2 stops over the top, the line 10 % higher; then back as it was */
                 struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
@@ -788,6 +788,23 @@ static void actions_flow(void){
                 press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==0);
             }
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
+        }
+        {   /* Round 21: Grain type - shown once there is grain, the front dial through the tiles by name */
+            struct ws_ctl c[WS_CTLS];struct recipe r;
+            CHECK(ws_controls(WT_DETAIL,0,c)==11 && c[6].front==WP_GRAIN_TYPE);
+            ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN] && ws_ctl_hidden(c,6,&r));
+            ws_to(WT_DETAIL,5);press(OMK_KEY_DIAL_FRONT,2);
+            ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN]==2 && !ws_ctl_hidden(c,6,&r) && r.x[RX_GRAIN_TYPE]==0);
+            for(int i=0;i<4 && style.ws_ctl[WT_DETAIL]!=6;i++)press(OMK_KEY_DOWN,0);
+            CHECK(style.ws_ctl[WT_DETAIL]==6);
+            press(OMK_KEY_DIAL_FRONT,3);ws_value(&wsd,&r);
+            {char b[16];CHECK(r.x[RX_GRAIN_TYPE]==3 && !strcmp(ws_text(&r,WP_GRAIN_TYPE,b),"Fine 100"));}
+            snapshot("st-detail-grain");
+            press(OMK_KEY_DIAL_FRONT,20);ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN_TYPE]==RX_GRAIN_TYPES-1);
+            ws_set(&wsd,WP_GRAIN_TYPE,0);ws_set(&wsd,WP_GRAIN,0);
+            ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN] && !r.x[RX_GRAIN_TYPE]);
+            wsd.adj[WP_GRAIN_TYPE]=0;wsd.adj[WP_GRAIN]=0;
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         t_live=0;
@@ -1257,6 +1274,13 @@ static void entry_flow(void){
  * stay the camera's own (no cell written, no tables on them, no stills Sharpness); mono keeps its Monochrome Profile home */
 static int gamma_unknown(omk_mod *m,u32 kind,u16 *g,u32 *id){(void)m;(void)kind;(void)g;(void)id;return -1;}
 static omk_prof_fx last_fx;static u32 last_fx_prof;static int fx_calls;
+static int fake_tiles;
+static u32 tiles_fake(omk_mod *m,char (*files)[13],u32 max){
+    static const char *const t[]={"CINE500.GRN","tab400.grn","CLASS400.GRN"};(void)m;
+    if(!fake_tiles)return 0;
+    for(u32 i=0;i<3 && i<max && files;i++){u32 j=0;for(;t[i][j];j++)files[i][j]=t[i][j];files[i][j]=0;}
+    return 3;
+}
 static int effects_fake(omk_mod *m,u32 prof,const omk_prof_fx *fx){(void)m;last_fx=*fx;last_fx_prof=prof;fx_calls++;return 0;}
 static int tone_known;                  /* the fake camera tone: a gentle S (or unknown, -2) */
 static int camera_tone_fake(omk_mod *m,u32 kind,u16 *t,u32 *id){
@@ -1288,6 +1312,14 @@ static void curve_flow(void){
            last_fx.shape[0]==2 && last_fx.shape[1]==0 && last_fx.shape[2]==0 && last_fx.shape[3]==-2 &&
            last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
      effects_of(CC_SLOT,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}
+    /* Grain types (round 21): the card's tiles by name, any order and case; a type whose tile is missing - the first */
+    {fake_tiles=1;grain_types();fake_tiles=0;
+     CHECK(grain_ready && grain_tile[0]==2 && grain_tile[10]==0 && grain_tile[3]==-1);   /* CLASS400, CINE500; no FINE100 */
+     signed char x[RX_COUNT]={0};x[RX_GRAIN]=1;x[RX_GRAIN_TYPE]=10;effects_of(CC_SLOT,x);
+     CHECK(last_fx.grain==1 && last_fx.tile==0 && last_fx.chroma==0);
+     x[RX_GRAIN_TYPE]=0;effects_of(CC_SLOT,x);CHECK(last_fx.tile==2);
+     x[RX_GRAIN_TYPE]=3;effects_of(CC_SLOT,x);CHECK(last_fx.tile==-1);
+     effects_of(CC_SLOT,0);}
     /* The graduated ND (core API 42): stops and side, the line from the top, edge and tilt (5 degree steps) */
     {signed char x[RX_COUNT]={0};x[RX_GND]=-2;x[RX_GND_LINE]=4;x[RX_GND_EDGE]=2;x[RX_GND_TILT]=-3;
      effects_of(CC_SLOT,x);
@@ -1454,7 +1486,7 @@ static void studio_off_flow(void){
 static void custom_flow(void){
     if(queued)flush_job();
     studio_apply_job=0;visit=0;custom_on=1;cm_t.last=0;cm_t.touched=0;memset(cm_links,0,sizeof(cm_links));
-    signed char xs[RX_COUNT];memset(xs,0,sizeof(xs));xs[RX_GRAIN]=2;
+    signed char xs[RX_COUNT];memset(xs,0,sizeof(xs));xs[RX_GRAIN]=2;xs[RX_GRAIN_TYPE]=4;
     u32 k=1;
     effects_of(k,0);
     dial=0;step(NULL);CHECK(cm_t.last==0);
@@ -1475,6 +1507,7 @@ static void custom_flow(void){
     /* The file round trip of what was written */
     struct cm_state back[CM_SLOTS];u8 buf[CM_FILE_MAX];u32 n=cm_pack(cm_links,buf);
     CHECK(!cm_parse(buf,n,PROFILES,back) && back[1].used && back[1].v[EV_HUE]==cm_links[1].v[EV_HUE]);
+    {signed char bx[RX_COUNT];cm_x_get(&back[1],bx);CHECK(bx[RX_GRAIN]==2 && bx[RX_GRAIN_TYPE]==4);}
     custom_on=0;
 }
 /* Round 13: every change in force at once, saved when a tool is left or the visit ends (the camera's own menus) */
@@ -1705,7 +1738,7 @@ int main(void){
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
         .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
-        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake,.file_list=list_fake};
+        .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */

@@ -395,7 +395,7 @@ static void hit_add(int x,int y,int w,int h,int kind,int idx,int p,int sector,in
     st_hits[st_nhits].x=(short)x;st_hits[st_nhits].y=(short)y;st_hits[st_nhits].w=(short)w;st_hits[st_nhits].h=(short)h;
     o->kind=kind;o->idx=idx;o->p=p;o->sector=sector;o->x=bx;o->w=bw;o->r=r;
     o->lo=p>=0?ws_lo(p):0;o->hi=p>=0?ws_hi(p):100;
-    o->choice=p==WP_WBMODE||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
+    o->choice=p==WP_WBMODE||p==WP_GRAIN_TYPE||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
     st_nhits++;
 }
 int studio_hit(int x,int y,struct st_hit *out)

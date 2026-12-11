@@ -58,6 +58,11 @@ int recipe_check(const struct recipe *r)
 }
 
 const char *const rx_wb_names[RXW_COUNT] = {"Camera's", "Auto", "Daylight", "Shade", "Cloudy", "Kelvin"};
+/* Classic first (the default), then the others from the finest to the coarsest (OMKit's filmlook/grain.md) */
+const char *const rx_grain_files[RX_GRAIN_TYPES] = {"CLASS400.GRN", "TAB400.GRN", "CINE250.GRN", "FINE100.GRN",
+    "COLOR400.GRN", "DYE160.GRN", "LAB400.GRN", "PUSH1600.GRN", "HALF400.GRN", "CLOUD200.GRN", "CINE500.GRN"};
+const char *const rx_grain_names[RX_GRAIN_TYPES] = {"Classic 400", "Tabular 400", "Cine 250D", "Fine 100",
+    "Color 400", "Dye 160", "Lab scan 400", "Push 1600", "Half frame", "Cloud 200", "Cine 500T"};
 /* The camera's Kelvin steps (setting 1632, its 56 values: OMKit's pmkey.h pmk_kelvin, CADWB's wbrec.c) */
 static const unsigned short rx_kelvins[RX_KELVIN_HI - RX_KELVIN_LO + 1] = {
     2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900, 3000,
@@ -73,6 +78,8 @@ int rx_check(const signed char x[RX_COUNT])
     for (int e = RX_GRAIN; e <= RX_GRAIN_COLOUR; e++)
         if (x[e] < 0 || x[e] > RX_GRAIN_MAX)
             return 1 + e;
+    if (x[RX_GRAIN_TYPE] < 0 || x[RX_GRAIN_TYPE] >= RX_GRAIN_TYPES)
+        return 1 + RX_GRAIN_TYPE;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -207,6 +214,9 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
         mix_effect(a->x + i, b->x + i, w, r.x + i);
     for (i = RX_GRAIN; i <= RX_GRAIN_COLOUR; i++)    /* by share, as the browser's generic controls */
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_GRAIN_MAX);
+    /* the tile: a choice - the one of the recipe with grain, both with: the larger share (a tie: A) */
+    r.x[RX_GRAIN_TYPE] = !b->x[RX_GRAIN] ? a->x[RX_GRAIN_TYPE] : !a->x[RX_GRAIN] ? b->x[RX_GRAIN_TYPE] :
+                         w > 50 ? b->x[RX_GRAIN_TYPE] : a->x[RX_GRAIN_TYPE];
     r.x[RX_CLARITY] = (signed char)mix_value(a->x[RX_CLARITY], b->x[RX_CLARITY], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
     r.x[RX_SHADING] = (signed char)mix_value(a->x[RX_SHADING], b->x[RX_SHADING], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
     /* the graduated ND: its stops by share; where it falls, from the recipe that has one (both: by share) */

@@ -129,6 +129,19 @@ int main(void)
     fill(&b, 3, "B");
     CHECK(!a.look.wb_on && b.look.wb_on && b.look.wb_ab == -4);
     CHECK(!recipe_mix(&a, &b, 50, &m) && m.look.wb_on == 1 && m.look.wb_ab == -2);
+    /* round 21: the grain type is chosen - the recipe with grain, both: the larger share (a tie: A) */
+    fill(&a, 2, "A");
+    fill(&b, 3, "B");
+    a.x[RX_GRAIN] = 2; a.x[RX_GRAIN_TYPE] = 3;
+    b.x[RX_GRAIN] = 1; b.x[RX_GRAIN_TYPE] = 9;
+    CHECK(!recipe_mix(&a, &b, 50, &m) && m.x[RX_GRAIN_TYPE] == 3);
+    CHECK(!recipe_mix(&a, &b, 51, &m) && m.x[RX_GRAIN_TYPE] == 9);
+    b.x[RX_GRAIN] = 0;
+    CHECK(!recipe_mix(&a, &b, 80, &m) && m.x[RX_GRAIN_TYPE] == 3);
+    a.x[RX_GRAIN] = 0; b.x[RX_GRAIN] = 1;
+    CHECK(!recipe_mix(&a, &b, 20, &m) && m.x[RX_GRAIN_TYPE] == 9);
+    fill(&a, 2, "A");
+    fill(&b, 3, "B");
     /* the stills Sharpness blends on its own, the cell stays -2..2 */
     a.v[EV_SHARP] = -5; a.look.sharpness = -2;
     b.v[EV_SHARP] = 1; b.look.sharpness = 1;

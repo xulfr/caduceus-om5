@@ -24,7 +24,22 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[5] = {'C', 'D', 'C', 'M', 2};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 3};
+
+void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT])
+{
+    for (u32 i = 0; i < RX_COUNT; i++)
+        x[i] = i < CM_X ? s->x[i] : s->x_more[i - CM_X];
+}
+
+void cm_x_set(struct cm_state *s, const signed char x[RX_COUNT])
+{
+    for (u32 i = 0; i < RX_COUNT; i++)
+        if (i < CM_X)
+            s->x[i] = x[i];
+        else
+            s->x_more[i - CM_X] = x[i];
+}
 
 u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf)
 {
@@ -56,8 +71,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
     for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[4] == 2)
+    if (buf[4] == 3)
         size = sizeof(*s);
+    else if (buf[4] == 2)                   /* before round 21: no grain type */
+        size = CM_STATE_V2;
     else if (buf[4] == 1)                   /* before R5-9: no mono */
         size = CM_STATE_V1;
     else
@@ -76,6 +93,8 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
             for (j = 0; j < sizeof(s[i].mono); j++)
                 q[j] = 0;
         }
+        if (s[i].x_more[RX_GRAIN_TYPE - CM_X] < 0 || s[i].x_more[RX_GRAIN_TYPE - CM_X] >= RX_GRAIN_TYPES)
+            s[i].x_more[RX_GRAIN_TYPE - CM_X] = 0;
         if (s[i].used != 1 || s[i].k >= max_k || s[i].on > 1 || s[i].curve.n > RC_POINTS)
             for (j = 0; j < sizeof(s[i]); j++)
                 p[j] = 0;
