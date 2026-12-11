@@ -46,21 +46,22 @@
     "0043-feat-modules-Submodules-loaded-by-their-parent-when-.patch",
     "0044-fix-grain-Color-Creator-s-stills-are-job-key-9.patch",
     "0045-fix-isp-The-camera-s-gamma-is-never-one-of-ours.patch",
-    "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch"
+    "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch",
+    "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "f4c4c9e0b0e90de3172ae417f9722c913ee9af8238180418a23878b99135fc66",
-      "size": 153600
+      "sha256": "3926fbc9c6ad7e31ce86181494ca6046a3713e9a9cce65827df966d05bdd7eea",
+      "size": 153984
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "fa4aa0d59bc4d307b9a4695a3f32981ea4eada30b0ecb854a63805508657072e",
-      "size": 231424
+      "sha256": "7470be33ccf454f64f506b7cbe6cfa3d7b7164a4274751432dd5d814b344b0a7",
+      "size": 231808
     },
     "CADCOLOR.OMM": {
-      "sha256": "f1703527fb63e795b255e6031b2a01bc21e6246012aa1fd340bc535cbcbf4ad3",
-      "size": 133348
+      "sha256": "1e375f011cb86174759575446255a13ad1621f3ba566ea9ecdb0ff3631d3f21b",
+      "size": 135764
     },
     "CADDRAWT.OMM": {
       "sha256": "8d9d03c6c02d06c3b0270522d7e363e94091852ad561beaf30c31d71f05e19f9",

@@ -62,7 +62,8 @@ if args.debug_core:
         "\n\n[debug]\n"
         "; a RAM log that outlives a restart: the next start logs the run before (debug core only)\n"
         "enabled = on\n"
-        "; R5-7 (core 0046): each touch gesture logged, the camera's own handling unchanged\n"
+        "; R5-7 (core 0046, 0047): log - each touch gesture logged, the camera's own handling unchanged;\n"
+        "; take - also held back while a whole-screen drawing (Studio) is up\n"
         "touch = log\n")
     print(f"debug core {sha256(files['OMKIT/CORE.BIN']).hexdigest()}  {args.debug_core}")
 if "[CADCOLOR]" in ini:

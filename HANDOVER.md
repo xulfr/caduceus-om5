@@ -5,27 +5,30 @@
 ```text
 Continue xulfr/caduceus-om5 on main (or the branch the session names; merge it
 from there). Pull first. Read AGENTS.md, then ROADMAP.md (the one roadmap) and
-docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-10: round 12 was the last card on
-the camera (log read: ROADMAP R5-1..9). Since then host only: core 0042-0044
-(Color Creator raw 9, sub_load, CC effects job key 9), 0045 (camera gamma never
-ours), 0046 (touch gestures logged, debug), CADCOLOR 0.17 (saved as you go;
-D-pad moves, dials change, MENU on press; mono_home = cc puts Monochrome
-recipes on Color Creator, R5-9); looks carry a WB mode (R5-3). CADCOLOR 0.18
-(R5-13, idea 11, host only): the tool screen over Live View as a rail of tools
-and one titled panel; gradient sliders; INFO cycles each tool's views; touch
-areas and studio_touch ready for the core's touch event.
+docs/BOOT-PRIORITY-PLAN.md. State at 2026-12-11: round 15 on the camera (no
+crashes; R5-13's tool screen right; touch log read, research note). Since then
+host only: CADCOLOR 0.19 (R5-14: one rule for the keys in a tool - rear dial
+the tool, Up/Down the panel's parts incl. the view switch, the colour row and
+each bar of a pair, Left/Right along rows else the rail, front dial the part);
+core 0047 ([debug] touch = take holds a touch back over a whole-screen
+drawing; the picture mode screen's other key codes logged in a visit).
 Open, in order:
-1. Round 14 camera check (docs/CAMERA-DAY-CHECKLIST.md): CC effects, auto-save,
-   WB numbers; then R5-9 mono in Color Creator; then 5c, the new tool screen.
-2. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
-3. R4-12 restarts in the camera's own Art list: module-off test.
-4. R5-7 touch: the debug card logs gestures (0046); then OMK_EV_TOUCH.
-5. R5-13 phase 4: OMK_EV_TOUCH in the core once R5-7's log shows the gestures.
+1. Round 16 camera check (docs/CAMERA-DAY-CHECKLIST.md): A the keys, B touch
+   (two passes), then the round 14 items (1-5) still unconfirmed.
+2. R5-7/R5-12 touch: from B's log, the GUI route for OMK_EV_TOUCH (a drawing
+   shows only after a GUI-task repaint); studio_touch is ready.
+3. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
+4. R4-12 restarts in the camera's own Art list: module-off test.
 R4-14 OMKit 0.3.0: owner says stay on 0.2.0.
 Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-11 (round 15 read; round 16 cards).** Owner: no crashes, the tool screen right; rear dial and D-pad muddled.
+R5-14 in CADCOLOR 0.19: `ws_stops`/`ws_stop_at`/`ws_stop_fix`, `style.ws_part`/`ws_half` (WS_PART_*), drawn by
+`g_part`/`g_half`; mono_key the same. Touch: core 0047 (`drv_touch_seen` answers 1 to hold back; trampoline skips the
+callback); research note's round 15 section. Tests: test_studioflow's `press()` maps round 13's intents onto the stops.
 
 **2026-12-11 (host only).** R5-11 chosen: idea 11 (research/r5-11-mockups/idea-11-all.jpg). R5-13 built it in CADCOLOR
 0.18: `draw_see_through` is the rail (`st_rail`, `ws_rail`: Left from the first control, Up/Down the tool) and a panel

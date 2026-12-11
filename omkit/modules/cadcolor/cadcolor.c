@@ -1946,32 +1946,86 @@ static void ws_cycle(int blend,int steps)
     wsd.dirty=1;
 }
 /* A dial on control c */
-static void ws_dial(const struct ws_ctl *c,int key,int steps)
+/* R5-14: the front dial on a control (a pair: the bar highlighted, half 1 the second); the rear dial is the tool */
+static void ws_dial(const struct ws_ctl *c,int half,int steps)
 {
-    int rear=key==OMK_KEY_DIAL_REAR;
     switch(c->kind){
     case CK_NUM:ws_step(&wsd,c->front,steps);break;
     case CK_KELVIN:{
         struct recipe v;
         ws_value(&wsd,&v);
-        if(ws_ctl_on(c,&v))ws_step(&wsd,c->front,rear?4*steps:steps);   /* the rear dial: 4 of the 55 steps */
+        if(ws_ctl_on(c,&v))ws_step(&wsd,c->front,steps);
         break;}
     case CK_PAIR:{
         struct recipe v;
-        int p=rear&&c->rear>=0?c->rear:c->front;
+        int second=half&&c->rear>=0,p=second?c->rear:c->front;
         ws_value(&wsd,&v);
         ws_step(&wsd,p,steps);
-        if(!rear && c->front>=WP_TINT && c->front<WP_BALANCE && !ws_get(&v,c->rear))ws_set(&wsd,c->rear,3);
+        if(!second && c->front>=WP_TINT && c->front<WP_BALANCE && !ws_get(&v,c->rear))ws_set(&wsd,c->rear,3);
         break;}
     case CK_START:ws_cycle(0,steps);break;
     case CK_BLEND:ws_cycle(1,steps);break;
     case CK_AMOUNT:
         if(wsd.blend!=WS_OFF){
-            int w=wsd.share+(rear?10*steps:steps);
+            int w=wsd.share+5*steps;        /* 5 % a click: the rear dial's 10 is the tool's now */
             wsd.share=w<0?0:w>MIX_MAX?MIX_MAX:w;wsd.dirty=1;
         }
         break;
     }
+}
+/* R5-14 (owner round 15: "the rear dial should be reserved for changing the control screens", and the D-pad could not
+   reach some parts): a tool's panel as a list of stops, top to bottom, where Up/Down go */
+struct ws_stop{signed char part,ctl,half;};
+static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *out)
+{
+    int k=0;
+    if(ws_views(t)>1){out[k].part=WS_PART_SWITCH;out[k].ctl=0;out[k++].half=0;}
+    if(t==WT_COLOUR){
+        static const signed char order[3][2]={{WS_PART_COLOUR,WS_PART_CTL},{WS_PART_ROW,WS_PART_COLOUR},
+                                              {WS_PART_COLOUR,WS_PART_ROW}};
+        for(int j=0;j<2;j++){
+            int part=order[view%3][j];
+            if(part==WS_PART_CTL){for(int i=0;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}}
+            else{out[k].part=(signed char)part;out[k].ctl=0;out[k++].half=0;}
+        }
+        return k;
+    }
+    for(int i=0;i<n;i++){
+        out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;
+        if(c[i].kind==CK_PAIR){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=1;}
+    }
+    return k;
+}
+/* The stop the D-pad is on (one that is not there any more, after a view change: the first below the switch) */
+static int ws_stop_at(const struct ws_stop *st,int k,int sel)
+{
+    for(int i=0;i<k;i++){
+        if(st[i].part!=style.ws_part)continue;
+        if(st[i].part!=WS_PART_CTL || (st[i].ctl==sel && st[i].half==style.ws_half))return i;
+    }
+    for(int i=0;i<k;i++)if(st[i].part!=WS_PART_SWITCH)return i;
+    return 0;
+}
+static void ws_stop_go(const struct ws_stop *st)
+{
+    style.ws_part=st->part;
+    style.ws_half=st->half;
+    if(st->part==WS_PART_CTL)style.ws_ctl[style.ws_tool]=st->ctl;
+}
+/* Keep the D-pad on a stop the panel has (after a view, a tool or a touch changed what is shown) */
+static void ws_stop_fix(void)
+{
+    struct ws_ctl c[WS_CTLS];
+    struct ws_stop st[2*WS_CTLS+2];
+    int t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),k,*sel=&style.ws_ctl[t];
+    if(*sel<0||*sel>=n)*sel=0;
+    k=ws_stops(t,style.ws_view[t]%ws_views(t),c,n,st);
+    {   /* the ctl of a ROW stop is the ws_ctl kept (H, S or L) */
+        int i=ws_stop_at(st,k,*sel),keep=*sel;
+        ws_stop_go(&st[i]);
+        if(st[i].part!=WS_PART_CTL)*sel=keep;
+    }
+    if(style.ws_half && c[*sel].kind!=CK_PAIR)style.ws_half=0;
 }
 static void ws_reset_ctl(const struct ws_ctl *c)
 {
@@ -2550,9 +2604,11 @@ static int workspace_key(omk_ev_pm_key *d)
         /* into the tool: Live View from the start (owner, 2026-12-07: no OK back and forth to see the picture; Base
            too, R3-1); INFO is the full panel. Monochrome: the panel (no Live View yet) */
         else if(key==OMK_KEY_RIGHT){style.ws_focus=1;style.see_through=!mono_visit;}
-        else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){   /* into the tool, its first control changed */
-            style.ws_focus=1;*sel=0;style.see_through=!mono_visit;
-            if(t!=WT_COLOUR)ws_dial(&c[0],key,d->steps);    /* Colour: in, on its first colour, nothing moved */
+        else if(key==OMK_KEY_DIAL_REAR)     /* R5-14: the rear dial is the tool, everywhere */
+            style.ws_tool=((t+d->steps)%WT_COUNT+WT_COUNT)%WT_COUNT;
+        else if(key==OMK_KEY_DIAL_FRONT){   /* into the tool, its first control changed */
+            style.ws_focus=1;*sel=0;style.ws_part=WS_PART_CTL;style.ws_half=0;style.see_through=!mono_visit;
+            if(t!=WT_COLOUR)ws_dial(&c[0],0,d->steps);    /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
         else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
@@ -2569,31 +2625,39 @@ static int workspace_key(omk_ev_pm_key *d)
             if(wsd.src>=0){view.cursor=wsd.src;style.lib_item=wsd.src;}
         }
     }else{
-        /* A tool's keys (owner round 14, 2026-12-10: "D pad is for moving around, dials are for changing controls"),
-           over Live View only, every change in force at once and saved when the tool is left:
-           Left/Right the control where the controls lie in a row (Colour: H, S, L); Left from the first (Detail:
-                      any) onto the rail of tools (R5-13): there Up/Down the tool, Right / OK / a dial back
-           Up/Down    the control where they lie in a column (Detail); Colour: the colour (a row each in the bars)
-           dials      the value: front, rear (pairs: rear the second - WB green-magenta, the tints' strength)
+        /* A tool's keys, over Live View only, every change in force at once and saved when the tool is left. R5-14
+           (owner round 15, after round 14's "D pad is for moving around, dials are for changing controls"):
+           rear dial  the tool (anywhere in a tool: on the rail, in Points mode too)
+           Up/Down    the part of the panel, top to bottom (ws_stops): the views' switch, the colour, each control, a
+                      pair's each bar on its own; stopping at the ends
+           Left/Right along a row where the part is one (the views, the colour, H S L, the WB modes); Left where
+                      there is no row, or at its start: onto the rail of tools (there Up/Down the tool, Right, OK or
+                      the front dial back)
+           front dial the part highlighted: the view, the colour (all colours: the value), the value
            OK         on the Points row: Points mode; in Points mode: add or remove a point; else back to the tools.
                       Held: the control as the recipe opened. The press also gives the camera the draft's WB (FW-4)
-           INFO       the tool's next view (R5-13: Colour one colour / all / wheel ...); the press also gives
-                      the camera the draft's WB
+           INFO       the tool's next view; the press also gives the camera the draft's WB
            MENU       (on its press) back: out of Points mode, else to the tools, saved
-           Points mode: Left/Right the point, the front dial moves it in, the rear out */
-        int column=t==WT_DETAIL;
+           Points mode: Left/Right the point, Up/Down moves it up and down, the front dial across */
+        struct ws_stop st[2*WS_CTLS+2];
+        int view=style.ws_view[t]%ws_views(t),k=ws_stops(t,view,c,n,st),at=ws_stop_at(st,k,*sel);
+        int part=st[at].part,half=st[at].half;
         if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR){
             style.ui_hidden=0;
             if(key==OMK_KEY_OK)tail=key;    /* its release shows, and does nothing more */
         }
+        else if(key==OMK_KEY_DIAL_REAR){style.ws_tool=((t+d->steps)%WT_COUNT+WT_COUNT)%WT_COUNT;style.ws_point=-1;}
         else if(key==OMK_KEY_OK && !tap && !hold){ws_wb_flush();ok_wait=1;return 1;}   /* wait: a tap or a hold */
         else if(style.ws_rail && key!=OMK_KEY_MENU && key!=OMK_KEY_INFO){
-            /* R5-13 (idea 11): on the rail Up/Down is the tool, its name beside the rail; Right, OK or a dial back
-               into its controls (a dial changes the one adjusted) */
+            /* R5-13 (idea 11): on the rail Up/Down is the tool, its name beside the rail; Right, OK or the front dial
+               back into its controls (the dial changes the one adjusted) */
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
                 style.ws_tool=(t+WT_COUNT+(key==OMK_KEY_UP?-1:1))%WT_COUNT;
             else if(key==OMK_KEY_RIGHT || tap)style.ws_rail=0;
-            else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){style.ws_rail=0;ws_dial(&c[*sel],key,d->steps);}
+            else if(key==OMK_KEY_DIAL_FRONT){
+                style.ws_rail=0;
+                if(part==WS_PART_CTL)ws_dial(&c[*sel],half,d->steps);
+            }
         }
         else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
         else if(key==OMK_KEY_INFO){
@@ -2605,26 +2669,45 @@ static int workspace_key(omk_ev_pm_key *d)
             ws_points(&wsd,&pc);
             if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)
                 style.ws_point=(style.ws_point+pc.n+(key==OMK_KEY_LEFT?-1:1))%pc.n;
+            else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)
+                style.ws_point=ws_point_move(&wsd,style.ws_point,0,key==OMK_KEY_UP?4:-4);
             else if(key==OMK_KEY_DIAL_FRONT)style.ws_point=ws_point_move(&wsd,style.ws_point,4*d->steps,0);
-            else if(key==OMK_KEY_DIAL_REAR)style.ws_point=ws_point_move(&wsd,style.ws_point,0,4*d->steps);
             else if(key==OMK_KEY_OK)style.ws_point=ws_point_info(&wsd,style.ws_point);
             else if(key==OMK_KEY_MENU){tail=key;style.ws_point=-1;}
         }
         else if(key==OMK_KEY_MENU){tail=key;style.ws_focus=0;style.see_through=0;ws_commit(1);}
         else if(key==OMK_KEY_OK){
-            if(c[*sel].kind==CK_POINTS)style.ws_point=0;
+            if(part==WS_PART_CTL && c[*sel].kind==CK_POINTS)style.ws_point=0;
             else{style.ws_focus=0;style.see_through=0;ws_commit(1);}     /* OK: done, back to the tools */
         }
-        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && t==WT_COLOUR)      /* Colour: a row per colour */
-            style.ws_sector=(style.ws_sector+12+(key==OMK_KEY_UP?-1:1))%12;
-        else if((key==OMK_KEY_UP || key==OMK_KEY_DOWN) && column)
-            *sel=(*sel+n+(key==OMK_KEY_UP?-1:1))%n;
-        else if(key==OMK_KEY_LEFT && style.see_through && (column || *sel==0))style.ws_rail=1;   /* R5-13: onto the rail */
-        else if((key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT) && !column){       /* along the row, stopping at its ends */
-            if(key==OMK_KEY_LEFT){if(*sel>0)(*sel)--;}
-            else if(*sel<n-1)(*sel)++;
+        else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
+            int to=at+(key==OMK_KEY_UP?-1:1);
+            if(to>=0 && to<k)ws_stop_go(&st[to]);
         }
-        else if(key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)ws_dial(&c[*sel],key,d->steps);
+        else if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
+            int dir=key==OMK_KEY_LEFT?-1:1,rail=0;
+            if(part==WS_PART_SWITCH){
+                int nv=ws_views(t),v2=view+dir;
+                if(v2<0)rail=1;else if(v2<nv)style.ws_view[t]=v2;
+            }else if(part==WS_PART_COLOUR){
+                int s2=style.ws_sector%12+dir;
+                if(s2<0)rail=1;else if(s2<12)style.ws_sector=s2;
+            }else if(part==WS_PART_ROW){
+                int s2=*sel+dir;
+                if(s2<0)rail=1;else if(s2<n)*sel=s2;
+            }else if(c[*sel].front==WP_WBMODE){  /* the WB modes as a row of chips */
+                struct recipe v;
+                ws_value(&wsd,&v);
+                if(dir<0 && ws_get(&v,WP_WBMODE)<=ws_lo(WP_WBMODE))rail=1;else ws_step(&wsd,WP_WBMODE,dir);
+            }else rail=dir<0;
+            if(rail && style.see_through)style.ws_rail=1;   /* R5-13: onto the rail */
+        }
+        else if(key==OMK_KEY_DIAL_FRONT){
+            if(part==WS_PART_SWITCH)style.ws_view[t]=((view+d->steps)%ws_views(t)+ws_views(t))%ws_views(t);
+            else if(part==WS_PART_COLOUR && view!=1)style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
+            else ws_dial(&c[*sel],part==WS_PART_CTL?half:0,d->steps);
+        }
+        ws_stop_fix();
     }
     {   /* Points mode lasts while the Points row is the one adjusted */
         int m=ws_controls(style.ws_tool,style.ws_sector,c),k=style.ws_ctl[style.ws_tool];
@@ -2656,12 +2739,19 @@ int studio_touch(int kind,int x,int y)
         switch(h.kind){
         case HIT_PICTURE:if(kind==ST_TAP){style.ui_hidden=1;style.ws_rail=0;}goto done;
         case HIT_RAIL:style.ws_tool=h.idx;style.ws_rail=0;goto done;
-        case HIT_VIEW:style.ws_view[t]=h.idx;goto done;
-        case HIT_SECTOR:style.ws_sector=h.idx;style.ws_rail=0;goto done;
-        case HIT_CTL:style.ws_ctl[t]=h.idx;style.ws_rail=0;goto done;
+        case HIT_VIEW:style.ws_view[t]=h.idx;style.ws_part=WS_PART_SWITCH;goto done;
+        case HIT_SECTOR:style.ws_sector=h.idx;style.ws_rail=0;style.ws_part=WS_PART_COLOUR;goto done;
+        case HIT_CTL:   /* R5-14: the D-pad then on what was touched */
+            style.ws_ctl[t]=h.idx;style.ws_rail=0;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
+            goto done;
         case HIT_BAR:
             style.ws_rail=0;style.ws_ctl[t]=h.idx;
             if(h.sector>=0)style.ws_sector=h.sector;
+            {
+                int n=ws_controls(t,style.ws_sector,c);
+                style.ws_part=t==WT_COLOUR&&h.sector>=0?WS_PART_COLOUR:WS_PART_CTL;
+                style.ws_half=h.idx>=0&&h.idx<n&&c[h.idx].kind==CK_PAIR&&h.p>=0&&h.p==c[h.idx].rear;
+            }
             touch_held=h;touch_holding=kind==ST_PRESS;
             break;
         default:return 1;
@@ -2680,6 +2770,7 @@ int studio_touch(int kind,int x,int y)
         }
     }
 done:
+    ws_stop_fix();
     preview_follow();
     shelf_draw();
     return 1;

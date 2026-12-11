@@ -416,25 +416,42 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
            the tool list (a column) Up/Down the tool; Left and MENU leave as before */
         /* R5-13 (idea 11, as colour): Left from the first control onto the rail of tools; there Up/Down the tool,
            Right, OK or a dial back into its controls (a dial changes the one adjusted), MENU the tools list */
+        /* R5-14 (owner round 15, as colour): Up/Down the control, top to bottom, stopping at the ends; Left/Right
+           along the chips (filter, toning), the front dial the value, the rear dial the tool; Left where there is no
+           row, or at the chips' start, onto the rail */
+        if(ui->focus && key==OMK_KEY_DIAL_REAR){
+            ui->tool=((tool+(int)steps)%MT_COUNT+MT_COUNT)%MT_COUNT;ui->rail=0;return MA_DRAW;
+        }
         if(ui->focus && ui->rail && key!=OMK_KEY_MENU){
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){ui->tool=(tool+MT_COUNT+(key==OMK_KEY_UP?-1:1))%MT_COUNT;return MA_DRAW;}
             if(key==OMK_KEY_RIGHT){ui->rail=0;return MA_DRAW;}
             if(!mono_dial(key))return MA_DRAW;
             ui->rail=0;
         }
-        if(ui->focus && key==OMK_KEY_LEFT && *row==0 && ui->live){ui->rail=1;return MA_DRAW;}
-        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
-            if(key==OMK_KEY_LEFT){if(*row>0)(*row)--;}
+        if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN)){
+            if(key==OMK_KEY_UP){if(*row>0)(*row)--;}
             else if(*row<count-1)(*row)++;
             return MA_DRAW;
         }
-        if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN))return MA_DRAW;
+        if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT)){
+            int chips=control==MC_FILTER||control==MC_TONING,left=key==OMK_KEY_LEFT;
+            if(chips && mono_enabled(&ui->draft,control)){
+                int v=ui->draft.v[control],start=control==MC_FILTER?mono_filter_place(v)==0:v<=mono_lo[control];
+                int end=control==MC_FILTER?mono_filter_place(v)==8:v>=mono_hi[control];
+                if(left && start){if(ui->live)ui->rail=1;}
+                else if(!(left?start:end)){
+                    ui->draft.v[control]=(signed char)mono_step(control,v,left?-1:1);
+                    ui->dirty=1;
+                }
+            }else if(left && ui->live)ui->rail=1;
+            return MA_DRAW;
+        }
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
             if(ui->focus){ui->focus=0;ui->rail=0;}
             else if(ui->dirty)return MA_LEAVE_DRAFT;
             else ui->page=MP_LIBRARY;
-        }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
-            ui->tool=(tool+MT_COUNT+(key==OMK_KEY_UP?-1:1))%MT_COUNT;
+        }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR){   /* R5-14: the rear dial the tool */
+            ui->tool=(tool+MT_COUNT+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:(int)(steps%MT_COUNT)))%MT_COUNT;
         }else if(key==OMK_KEY_RIGHT){
             ui->focus=1;ui->live=1;
         }else if(key==OMK_KEY_OK && !ui->focus){

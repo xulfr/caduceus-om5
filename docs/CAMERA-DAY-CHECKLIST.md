@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 15, written 2026-12-10)
+# Next camera day: what to check (round 16, written 2026-12-11)
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -7,20 +7,40 @@ Everything below is host-built only. None of it has been on a camera. The owner 
 Build and pack (host, the owner asks first): `python3 omkit/build.py OUT --check` (it builds the debug core
 too); then `python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip` and again
 with `--debug-core OUT/OMKit/build/debug/CORE.BIN` for `card-debug.zip` (log_level debug, and `[debug] enabled = on`: a
-RAM log that outlives a restart). This note goes in each ZIP as `CAMERA-TRIAL.md`. Keep the recipes: copy
+RAM log that outlives a restart, and `[debug] touch = log`). This note goes in each ZIP as `CAMERA-TRIAL.md`. Keep the recipes: copy
 `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT` and `STYLE.DAT` from the old card's `OMKIT/CADCOLOR`.
 
-## 0. Round 14 read (host): what changed for round 15
-- Blacks crept down a step a second and went on after Studio closed: core 0045. The core took the gamma Studio had
-  published for the camera's own, so Studio laid its curve over itself at every publish (the log: tables republished
-  every 1.1 s from 60 s to 131 s with no key).
-- Controls (owner round 14): the D-pad moves, the dials change, MENU goes back on its press (on its release it did
-  nothing on the camera). Left/Right along a row of controls (Base, Split, WB, Tone, Mix, Colour's H S L, mono's
-  tools); Up/Down down a column (Detail, the colours, the tools). Curve points: OK on Points, Left/Right a point, the
-  front dial moves it in, the rear out, MENU out.
-- Reset: INFO on the tools, first row "Reset <tool>" (hold MENU never reached Studio).
-- The camera's WB is read in OK/INFO presses only (round 14 logged a refused read at every key).
-- Check: Blacks to -7 is immediate, stops when the dial stops; no `values read only` lines while editing.
+## 0. Round 15 read (host): what changed for round 16
+- No crashes; the new tool screen (R5-13) looked right (owner). Two answers from the touch log (core 0046): every
+  gesture reaches our hook on CPU 0 with x, y in screen pixels (0..719, 0..479), the same with the screen flipped out;
+  a slide reports its point about every 16 ms. With Studio open a tap on its left part closed it: the picture mode
+  screen under Studio's drawing took the touch.
+- Controls (owner round 15): the rear dial changed some controls, and the D-pad could not reach some parts. CADCOLOR
+  0.19 (R5-14) gives every tool one rule, below (section A).
+
+## A. The keys in a tool (CADCOLOR 0.19, R5-14) - check each tool and view
+- **Rear dial: the tool**, anywhere (in a tool, on the rail, in Points mode, on the tools list). Never a value.
+- **Up/Down: the parts of the panel, top to bottom**, stopping at the ends: the view switch (gold ring when on it), then
+  (Colour) the colour row, then each control. A pair (Split's tints, Mix's channels, WB fine tune, Detail's grain, ND
+  and shapes) is two stops: its first bar, then its second.
+- **Left/Right: along a row** where the part is one: the view switch (the view), the colour row (the colour), H S L
+  (Colour, all colours and wheel), the WB modes. Left where there is no row, or at a row's start: the rail (there
+  Up/Down the tool, Right / OK / the front dial back).
+- **Front dial: the part highlighted**: the view, the colour, or the value (a pair: the bar highlighted). The Base
+  amount moves 5 % a click.
+- Colour, all colours: the H S L row, then the colours (there Left/Right the colour, the front dial its value).
+- Points mode: Left/Right the point, Up/Down moves it up and down, the front dial across. OK, hold OK, INFO, MENU as
+  before. Monochrome's tools the same way (Up/Down the control; Left/Right along filter and toning's chips).
+- Is anything still out of reach? Does any key do something unexpected?
+
+## B. Debug card only: touch held back over Studio (core 0047)
+Two passes; OMKIT.INI's `[debug] touch` is the only change between them.
+1. `touch = log` (as packed): open Studio, tap the right side three times, slide up and down on it, then tap the left
+   side (expect Studio to close, as round 15). The log now also says `pm: other key <code> ...` for whatever of a touch
+   reaches the picture mode screen: that is how touch can reach Studio with its screen redrawn.
+2. Change to `touch = take`, power off and on: the same taps and slides. Expect Studio to stay open and nothing to
+   happen (touch is held back, not yet acted on); the log's gestures end `, held back`. The camera's own screens and
+   menus must still take touch as normal. Anything odd: back to `log`.
 
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are
@@ -31,10 +51,7 @@ job 9. Core 0044 gives Color Creator's effects job key 9.
 ## 2. Edit = in force, saved as you go (CADCOLOR 0.15, owner round 13)
 No Save or Apply step. Each change shows over Live View at once and is in force on Color Creator. It is saved to the card
 when you leave a tool (MENU) or the visit ends (half-press). One card write per tool visit, not per step.
-- Into Colour: Up/Down = colour, Left/Right = value, rear dial = H/S/L, MENU = back. Left never leaves the tool.
-- Every other tool: Up/Down = row, Left/Right = value, dials adjust, HOLD OK = reset that control, MENU = back.
-- Curve: on Points, OK opens Points mode over Live View (Up/Down a point, Left/Right and the dials move it,
-  OK add/remove, MENU done).
+- The keys inside a tool: section A. HOLD OK = reset that control, MENU = back.
 - Change Contrast and Saturation: Live View follows at once (chip "Live").
 - Half-press mid-edit, then INFO again: expect the same tool over Live View (no full-screen panel), the change kept.
 - Power off and on: the change still there (saved), the recipe in force.
@@ -60,26 +77,7 @@ skin smooth)? The RAW stays colour. Log: `experiment: Color Creator in monochrom
 If clean: remove `cc_mono`, set `[CADCOLOR] mono_home = cc` (0.17). OK on a Monochrome recipe then stays on Color
 Creator (log `color creator: monochrome <name>`); a colour recipe after it is colour again; power off and on keeps it.
 
-## 5b. Next debug card only: touch (R5-7, core 0046)
-`[debug] touch = log` in OMKIT.INI. Log: `touch: gestures logged`. On the shooting screen, in the camera's own menus and
-with Studio open: tap each corner, slide left and right, long-press, double-tap. Each gives `touch: gesture <code> at x,
-y ... on cpu N`. Is x, y the screen (0..719, 0..479) and the right way round with the screen flipped out? Nothing should
-behave differently with it on.
-
-## 5c. Next card: the new tool screen (CADCOLOR 0.18, R5-13 phases 1-3)
-In a tool over Live View: the tools down the left as icons, the one in use marked; one panel on the right from the top,
-titled with the tool and, in gold, the control and its value (Colour: the colour too). No Live chip, no keys pill; when
-the picture is not the change (WB before OK/INFO, effects, Color Creator cells) a small gold note at the bottom left.
-- Rail: Left from the first control (Detail: any) puts the rail's edge gold and the tool's name beside it; Up/Down
-  changes tool, the name following; Right, OK or a dial goes back into the controls; MENU the tools list. Does the
-  name ever stay after leaving the rail?
-- Gradient sliders: each bar shows what moving it does (a colour's hue / saturation / lightness, Kelvin, fine tune,
-  tints, balance, the tone bands' greys, the mix channels); a round knob, a dim tick where it started. Readable in sun?
-- Views (INFO the next, kept per tool, shown by the switch under the title): Colour one colour / all colours / wheel;
-  Split sliders / wheel; WB sliders / grid; Tone curve / sliders. Base: cards and the amount; Mix one view. Detail
-  scrolls its sliders about the one adjusted (arrows where there are more). Monochrome's tools the same way (rail,
-  title, sliders, filter and toning as chips). Compare with research/r5-11-mockups/idea-11-all.jpg.
-- Any lag drawing (the heaviest frame is about 345 records, all colours)?
+## 5c. Checked round 15: the new tool screen (CADCOLOR 0.18) looked right (owner). Any lag drawing?
 
 ## 6. Still open
 - R5-2 crashes soon after power-on (round 12: Studio opened 3.0-5.4 s after power-on, died 3-8 s later, each right

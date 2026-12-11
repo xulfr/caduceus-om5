@@ -55,6 +55,21 @@ For a slide (0x100) and a flick (0x1000) it keeps the 4th and 5th arguments as t
 it zeroes them. What the extras mean (distance, speed or the start point) is not read yet; the camera log will show it.
 Its callers, which would give the units, are the next static step.
 
+## Round 15 on the camera (2026-12-11, core 0046, debug card)
+
+- Every gesture reached the hook, on CPU 0 (the TOUCHPANEL task: the engine's code is next to the task's), with x, y in
+  screen pixels: corners logged 0..719, 0..479. Flipped out, the same: the camera turns the points itself.
+- A press is 0x10 at touch-down; a tap 0x20 at the release, at the press's point; a double tap 0x40; a slide 0x100
+  every ~16 ms with its point, its first extra the ms since the last report (the first: since the press), its second
+  0; a slide ends with lift-off 0x1. No long press 0x80 was logged for a 1.4 s hold.
+- With Studio open, a tap on its left part closed Studio (the picture mode screen under the drawing took it: the
+  camera's own handling of the touch); taps on the right did nothing. So touch must be held back over Studio.
+- A drawing is shown only when the GUI task repaints the screen (drv_ui_draw publishes, the repaint follows a key's
+  handlers). So acting on touch from the touch task or the core task would not show until the next key: the route
+  has to be the GUI task. Core 0047: `[debug] touch = take` holds every gesture of a touch back while a whole-screen
+  drawing is up (from its press; a touch begun before is the camera's to its end), and the picture mode screen's
+  other key codes during a visit are logged, to see what of a touch reaches it.
+
 ## To learn on the camera first
 
 - **The coordinates' space**: panel units or the 720 x 480 screen, and the rotation on the vari-angle screen. Plan: a

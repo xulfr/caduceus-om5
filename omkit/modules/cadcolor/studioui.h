@@ -74,9 +74,15 @@ struct studio_style {
                                both temperatures are known) */
     int ws_rail;            /* R5-13: on the rail (Left from a tool's first control): Up / Down the tool */
     int ws_view[8];         /* R5-13: each tool's view over Live View (ws_views, INFO the next; Colour 1: the bars) */
+    int ws_part;            /* R5-14: the part of a tool's panel the D-pad is on (WS_PART_*) */
+    int ws_half;            /* R5-14: on a pair, 0 its first bar, 1 its second */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
 };
+/* R5-14 (owner round 15): the parts of a tool's panel, top to bottom; the D-pad moves between them, the front dial
+   changes the one highlighted, the rear dial is the tool. SWITCH: the views; COLOUR: the colour (Colour); ROW: H, S, L
+   as one row (Colour, all colours and wheel); CTL: a control (a pair's each bar its own, ws_half) */
+enum { WS_PART_CTL, WS_PART_SWITCH, WS_PART_COLOUR, WS_PART_ROW };
 /* The palette by name (OMKIT.INI [CADCOLOR] palette): navy, slate, graphite, warm; its index, -1 unknown (the default) */
 #define STUDIO_PALETTES 4
 #define STUDIO_PALETTE_DEFAULT 3
