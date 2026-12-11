@@ -29,7 +29,8 @@ needs the owner's camera.
 **2026-12-11 (round 20 read; host only, R5-17).** CADCOLOR 0.24: no tools-list page (`ws_focus=0` is the rail, drawn
 over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); front dial sign flipped once in the
 `shelf_keys` wrapper; library rear dial = tabs, front = strip. Round 20 log: 7 clean runs; "bed in" and USB card trouble
-unexplained (CORE.STA unopenable while USB owned the card): checklist D.6 asks the owner. Checklist D.
+unexplained; core 0051: no module file or store save touches the card while USB Storage owns it (it removed and made
+files before the refused fopen). Checklist D.6 asks the owner.
 
 **2026-12-11 (host only; R5-16 built).** Owner chose the filmstrip (research/r5-16-mockups/). CADCOLOR 0.23: tabs
 Colour | Mono | Stock (`liblist.c` `lib_build`, `lib_stock_layout`); `draw_library` (strip, card on INFO, Stock list);

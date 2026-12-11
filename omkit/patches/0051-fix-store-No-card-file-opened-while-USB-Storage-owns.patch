@@ -1,0 +1,97 @@
+From 9e97740e54d7361a634c3c14e8a54bf1ae02f36e Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 19:01:45 +0000
+Subject: [PATCH] fix(store): No card file opened while USB Storage owns the
+ card
+
+A module's write file_open removed the old file, and a store save made its
+folder and removed its slot, before the fopen that the firmware refuses in PC
+mode. Nothing touches the card now until drv_card_mounted() holds again, as
+the log already does; the store's save is tried again with its pause.
+---
+ src/core/api.c         |  4 ++++
+ src/core/store.c       |  7 +++++++
+ tests/host/test_core.c | 16 ++++++++++++++++
+ tests/host/test_mod.c  |  6 ++++++
+ 4 files changed, 33 insertions(+)
+
+diff --git a/src/core/api.c b/src/core/api.c
+index fb1b131..ad2856d 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -111,6 +111,10 @@ static omk_file *api_file_open(omk_mod *m, const char *name, const char *mode)
+         log_printf(OMK_LOG_INFO, "%s: file_open(%s, w): no card writes now (the power lever is off)", m->name, n);
+         return 0;
+     }
++    if (!drv_card_mounted()) {              /* USB Storage owns the card: nothing on it (no remove, folder or open) */
++        log_printf(OMK_LOG_INFO, "%s: file_open(%s): the card is not mounted now (USB)", m->name, n);
++        return 0;
++    }
+ #ifdef OMK_DEBUG
+     if (mode[0] == 'w' && !core_card_ok()) {
+         log_printf(OMK_LOG_INFO, "%s: file_open(%s, w): no card writes ([debug] card_writes = off)", m->name, n);
+diff --git a/src/core/store.c b/src/core/store.c
+index 366900a..bbdda4c 100644
+--- a/src/core/store.c
++++ b/src/core/store.c
+@@ -256,6 +256,13 @@ static void save(omk_store *s)
+ 
+     if (!card)
+         return;
++    if (!drv_card_mounted()) {              /* USB Storage owns the card: no remove, folder or open on it until it is
++                                               mounted again (the computer may be writing its FAT) - tried later */
++        if (!s->failing)
++            log_printf(OMK_LOG_INFO, "store %s: the card is not mounted (USB), saved later", s->name);
++        save_failed(s);
++        return;
++    }
+     enter(s);
+     for (r = s->mem; r < s->mem + s->used; r += rec_size(r))
+         if (r[2] & OMK_STORE_PERSIST) {
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 5470bd2..bd1933e 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -438,6 +438,22 @@ static void test_store(void)
+         store_service(t0 + 70000 + 3000);   /* the first pause of a failing save: 3 s */
+         store_info(s, &keys, &used, &seq);
+         CHECK(seq == 9);
++        /* USB Storage owns the card: nothing is opened (no remove or folder either), the save is tried again once
++         * the volume is mounted */
++        {
++            u32 opens = host_fopens;
++
++            host_unmounted = 1;
++            v = 61;
++            store_set(s, 1, &v, 4, OMK_STORE_PERSIST);
++            store_service(t0 + 80000);
++            store_info(s, &keys, &used, &seq);
++            CHECK(seq == 9 && host_fopens == opens);
++            host_unmounted = 0;
++            store_service(t0 + 80000 + 3000);
++            store_info(s, &keys, &used, &seq);
++            CHECK(seq == 10);
++        }
+     }
+ }
+ 
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 3a4f718..69a4823 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -350,6 +350,12 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     CHECK(api->file_open(m, "../x", "r") == 0);
+     CHECK(api->file_open(m, "TOOLONGNAME.TXT", "r") == 0);
+     CHECK(api->file_open(m, "A.TXT", "rw") == 0);
++    host_unmounted = 1;                     /* USB Storage: no file of a module opens, the one there is untouched */
++    CHECK(api->file_open(m, "out.txt", "w") == 0 && api->file_open(m, "out.txt", "r") == 0);
++    host_unmounted = 0;
++    f = api->file_open(m, "out.txt", "r");
++    CHECK(f != 0);
++    api->file_close(f);
+     the_api = api;
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == 0);
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_REPLACE, 1, h_replace_lo, 0) == 0);
+-- 
+2.43.0
+

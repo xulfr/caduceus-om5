@@ -50,17 +50,18 @@
     "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch",
     "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch",
     "0049-fix-isp-No-new-colour-tables-during-a-half-press-or-.patch",
-    "0050-feat-ui-Touch-to-a-module-s-whole-screen-visit-the-t.patch"
+    "0050-feat-ui-Touch-to-a-module-s-whole-screen-visit-the-t.patch",
+    "0051-fix-store-No-card-file-opened-while-USB-Storage-owns.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "cb176923646188420a55e7d7aec5bb0113f27192e77ed2b56b25bd9f4e9455cd",
-      "size": 155008
+      "sha256": "b2b705fd93a830da708d27954a70696ef196f31bf08d6d6cf5c50cc7a55c2d21",
+      "size": 155200
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "c4152c5912d81cc625a9f8771760f44043ad574f34e0baa2bc558904b2a87650",
-      "size": 232896
+      "sha256": "6b922d28ea5aead48b96c7caad5eee32d51be90ac4d023d5905e5c8040d23980",
+      "size": 233088
     },
     "CADCOLOR.OMM": {
       "sha256": "aba9655788191458f78d1a4a5eead51c763b77f9c3277dd0da1c830e8d3730ee",

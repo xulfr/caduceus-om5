@@ -72,7 +72,8 @@ screen shows; that run's log is in CORE.LOG.
 5. Monochrome, Toning: the ramp and its rows clear of the hints at the foot.
 6. The first power-on after copying a new card: what exactly is wrong until it "beds in" (a screen? a slow start? a
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
-   (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot.
+   (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
+   says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
 ## C. Studio as a filmstrip (CADCOLOR 0.23, R5-16) - only on a card built from 0.23
 1. INFO on a Colour Profile: Live View full screen, the looks as frames along the foot. Left/Right or the rear dial
