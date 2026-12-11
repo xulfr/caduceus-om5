@@ -72,3 +72,11 @@ run on a camera.
   From that log:
   - the glow needs the Soft Focus passes (stages and cases 11/12) added to a colour job;
   - the vignette needs the pass that carries case 6, or the Monochrome Profile's shading, and what feeds its input C.
+
+## ISP lens shading (looked at, not a route)
+
+- OMKit's colour pipeline notes (§6, §7) find no programmable radial table in the ISP blocks analysed.
+- The one radial term the camera has is its own Shading Compensation menu setting. It corrects the lens's own fall-off
+  and is lens-dependent, so it is not a vignette that can be set. Turning it off is not a recipe effect, so it is not
+  used.
+- The vignette in Live View stays with the blend's input C map (block 0x0e00, case 6), waiting for the census.
