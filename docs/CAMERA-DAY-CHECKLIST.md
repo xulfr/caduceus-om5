@@ -1,4 +1,6 @@
-# Next camera day: what to check (round 18, written 2026-12-11)
+# Next camera day: what to check (round 20, written 2026-12-11)
+
+Round 20 (CADCOLOR 0.23): start with **C** (Studio as a filmstrip), then anything from round 19 still open.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
