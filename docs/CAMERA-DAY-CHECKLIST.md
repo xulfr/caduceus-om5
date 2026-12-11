@@ -18,6 +18,13 @@ RAM log that outlives a restart, and `[debug] touch = log`). This note goes in e
 - Controls (owner round 15): the rear dial changed some controls, and the D-pad could not reach some parts. CADCOLOR
   0.19 (R5-14) gives every tool one rule, below (section A).
 
+## 0b. Round 16 first try (2026-12-11): the camera froze; battery out
+Two power-ons, each log stopping about 10 s in with the core task idle (place 1, as R5-2's crashes), no Studio visit
+and no touch logged. The freeze came on touching an editing screen (owner). Either R5-2 or core 0047's touch hook
+dying on the first touch (before the core could log it). To tell them apart: `round16b-card-debug.zip` is round 15's
+core (0046, the touch hook that ran fine) with CADCOLOR 0.19; and on the round 16 debug card, `[debug] touch = off`
+installs no touch hook at all.
+
 ## A. The keys in a tool (CADCOLOR 0.19, R5-14) - check each tool and view
 - **Rear dial: the tool**, anywhere (in a tool, on the rail, in Points mode, on the tools list). Never a value.
 - **Up/Down: the parts of the panel, top to bottom**, stopping at the ends: the view switch (gold ring when on it), then
