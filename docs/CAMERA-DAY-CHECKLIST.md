@@ -47,12 +47,18 @@ half-presses after it changed nothing and no key reached Studio's handler again.
 screen under Studio's drawing took the touches and stopped taking keys. Core 0048 (round 17, both cards): a touch over
 a module's whole-screen drawing is held back from the camera by default (`[core] touch = hold`; `pass` - the old way).
 
-## B. Round 17: touch over Studio does nothing (core 0048)
-Either card. Open Studio, go into a tool (Tone, Colour), then tap, slide and swipe in from the left edge all over it,
-as in round 16. Expect nothing at all to happen (touch is held back, not acted on yet), the keys still working after.
-Then close Studio: the camera's own screens and menus must take touch as normal. The log says `touch: N held back
-over a whole-screen drawing` (release) or each gesture `..., held back` (debug). A freeze again: send the log; then
-`[core] touch = pass` in OMKIT.INI puts back the old way.
+## B. Round 17: freeze in a tool (owner: froze again in Tone curve; that run's log lost to the battery)
+Round 17's log (the run after): a tap on the look list never reached the gesture hook. The camera took it as touch AF
+on the Live View behind (a half-press: key 9000 to the screen, app 5101, then a shot), and Studio closed to shooting.
+Core 0048 holds back gestures only, not touch AF. In 16b's frozen run the keys stopped reaching Studio right after
+taps in the editor, the half-presses after it did nothing. Suspect: the camera's own half-press close over Studio's
+see-through tool page (the look list page closes cleanly). Tests, round 17 card, one per power-on:
+1. Camera's touch AF / touch shutter off (the touch icon on the shooting screen). Studio, Tone curve, then a real
+   half-press, no touch. Froze?
+2. The same, touch AF still off: tap and slide all over Tone curve. Froze?
+3. Touch AF back on: in Tone curve, tap the picture behind. Froze?
+After a freeze: battery out and in, power on without the cable, wait 15 s, power off with the switch, then USB - so
+the frozen run's lines (as far as the card has them) are kept.
 
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are
