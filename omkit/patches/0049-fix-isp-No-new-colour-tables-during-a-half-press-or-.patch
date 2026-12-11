@@ -1,0 +1,58 @@
+From 5f7911602e20893501b486cb5247b9c66de47d3e Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 13:46:33 +0000
+Subject: [PATCH] fix(isp): No new colour tables during a half-press or a
+ transition
+
+Round 17b on the camera: a half-press out of a module's tool page over Live View put
+the look's tables back 7 ms into the half-press; the camera restarted 100 ms later.
+isp_override answers -2 (too soon, the owner's retry) while the camera is in a
+passing state and UI_SETTLE_MS after it, as core's card writes wait.
+---
+ src/core/isp.c | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/src/core/isp.c b/src/core/isp.c
+index d51a27c..e457c85 100644
+--- a/src/core/isp.c
++++ b/src/core/isp.c
+@@ -5,6 +5,8 @@
+ #include "omk_mod.h"
+ #include "omk_isp.h"
+ #include "omk_ispb.h"
++#include "omk_drv.h"
++#include "omk_power.h"
+ 
+ static omk_mod *owner;
+ static int failed;
+@@ -38,12 +40,27 @@ static int take(omk_mod *m)
+     return 0;
+ }
+ 
++/* Round 17b on the camera (2026-12-11, CADCOLOR 0.18 and 0.19 alike): a half-press out of Studio's tool page, its
++ * look's tables put back 7 ms into the half-press, then the camera restarted 100 ms later. No new tables while the
++ * camera is in a half-press or a transition, nor UI_SETTLE_MS after (power_ui_held, as core's card writes): -2, too
++ * soon - the owner tries again at its next step */
++static u32 held_back;
++
+ int isp_override(omk_mod *m, const void *block, u32 size)
+ {
+     int rc = take(m);
++    u32 app, keys;
++    int st;
+ 
+     if (rc)
+         return rc;
++    st = drv_ui_state(&app, &keys);
++    if (power_ui_held() || st == DRV_UI_HALF || st == DRV_UI_TRANSIENT) {
++        if (!held_back++)
++            log_printf(OMK_LOG_INFO, "isp: new tables wait for the half-press or transition to pass (first of them)");
++        return -2;
++    }
++    held_back = 0;
+     rc = drv_isp_set(block, size);
+     if (rc >= 0) {
+         mono = block ? omk_ispb_mono(block) : 0;
+-- 
+2.43.0
+

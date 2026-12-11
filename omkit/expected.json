@@ -48,17 +48,18 @@
     "0045-fix-isp-The-camera-s-gamma-is-never-one-of-ours.patch",
     "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch",
     "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch",
-    "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch"
+    "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch",
+    "0049-fix-isp-No-new-colour-tables-during-a-half-press-or-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "cfdf18db954bc0046368559ba0cb83c81ecdbabb596bde473430885f4d9c68e8",
-      "size": 154240
+      "sha256": "beebfd524ab60dfa753a11798d658ee70dd6704df2f6426212041cb6c35e63b1",
+      "size": 154432
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "136e322cc273f7aa29207ee5db32c8047d3bca7b8bc468dd36bdbedbad762693",
-      "size": 232192
+      "sha256": "34c186e0f26fe924df620550d3d9049d7836729d8e43e3d95d01df94c99dc160",
+      "size": 232320
     },
     "CADCOLOR.OMM": {
       "sha256": "2f9c6d1a980ef9b638e27568c5f3cd9dd79ec475c8f048a621988c9be81e0f6d",

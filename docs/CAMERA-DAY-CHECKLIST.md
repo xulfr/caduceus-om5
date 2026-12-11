@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 17, written 2026-12-11)
+# Next camera day: what to check (round 18, written 2026-12-11)
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -47,16 +47,18 @@ half-presses after it changed nothing and no key reached Studio's handler again.
 screen under Studio's drawing took the touches and stopped taking keys. Core 0048 (round 17, both cards): a touch over
 a module's whole-screen drawing is held back from the camera by default (`[core] touch = hold`; `pass` - the old way).
 
-## B. Round 17 read (owner, 2026-12-11): the freeze is not touch
-With the camera's touch off, a touch on the look list no longer closed Studio (0048's hold and touch AF off both
-work). But a tool page froze twice with no touch at all: once right after a half-press back to shooting (it then
-restarted by itself), once later after moving round the pages and a half-press that worked. In both frozen runs the
-core's log stops on entering Studio or a tool (the core's once-a-second lines stop too), while Studio's own keys kept
-working: the core task stalled, or its card writes did, before the freeze showed. Round 15 (CADCOLOR 0.18, the same
-tool pages, many minutes) never froze; rounds 16, 16b and 17 (0.19) all did. Host: every CADCOLOR test clean under
-AddressSanitizer and UBSan (two over-reads of 12-character look names fixed, CADCOLOR 0.20; neither a freeze).
-Next test: the round 15 card, the same steps (touch off, Studio, a tool, move round, half-press), two or three
-power-ons. No freeze: 0.19's changes are the suspect and get bisected. A freeze: it is older (R5-2).
+## B. Round 17b read: the crash is older than 0.19 - and caught in the RAM log (core 0049, round 18)
+The round 15 card (CADCOLOR 0.18) mostly ran fine, then restarted itself, the RAM log kept: in a tool page, WB
+changed, a half-press; 7 ms into the half-press Studio's look tables were put back for Live View (the preview
+ending), the full screen came down, and 100 ms later the camera restarted (core task idle). So not 0.19 and not
+touch: new colour tables in the middle of a half-press. Core 0049: no new tables during a half-press or a
+transition, nor 0.5 s after (as core's card writes); the module tries again at its next step.
+Round 18 (core 0049, CADCOLOR 0.20), debug card, touch AF off. Several power-ons each:
+1. Studio, a tool page, change things (WB too), then half-press back to shooting. The log should say `isp: new
+   tables wait for the half-press or transition to pass`. Any restart: the next power-on's log has the RAM report.
+2. The same with a shot (full press) straight from the tool page.
+Also: the first power-on after copying a new OMKIT folder (owner: Studio sometimes does not load): note what the
+screen shows; that run's log is in CORE.LOG.
 
 ## 1. Effects on Color Creator (core 0044) - round 13: none seen
 Round 13's log: the optics worker did "0 requests done" and grain said "job key 11", while Color Creator's stills are

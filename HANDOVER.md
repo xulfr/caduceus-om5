@@ -14,8 +14,8 @@ core 0047/0048 (round 16/16b: touch over Studio hung the picture mode
 screen under it - no crash, core ran on; 0048 holds touch back over a
 whole-screen drawing by default, [core] touch = hold | pass).
 Open, in order:
-1. Round 17 camera check (docs/CAMERA-DAY-CHECKLIST.md): A the keys, B touch
-   does nothing over Studio, then the round 14 items (1-5) unconfirmed.
+1. Round 18 camera check (docs/CAMERA-DAY-CHECKLIST.md): B the half-press
+   crash (core 0049), A the keys, then the round 14 items (1-5) unconfirmed.
 2. R5-7/R5-12 touch: from B's log, the GUI route for OMK_EV_TOUCH (a drawing
    shows only after a GUI-task repaint); studio_touch is ready.
 3. R5-2 Studio crashes soon after power-on: test A/B on the debug card.
@@ -25,6 +25,10 @@ Card-only, no loader changes, no force-push, no PR. Build only when the owner
 asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
+
+**2026-12-11 (round 17b read; round 18 cards).** Freezes were not touch: round 15's card crashed too; RAM log: new ISP
+tables 7 ms into a half-press out of a tool page, restart 100 ms later. Core 0049 (`isp_override` -2 while
+`power_ui_held` or a passing state). CADCOLOR 0.20: two name over-reads (ASan over the host tests).
 
 **2026-12-11 (round 16/16b read; round 17 cards).** 16b (round 15's core) froze as 16 did: not 0047, not R5-2. The core
 logged ~10 s on, keys never reached pm_key again: touch hung the screen under Studio. Core 0048: `touch_on` is now bits
