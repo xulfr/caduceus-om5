@@ -193,7 +193,8 @@ static int stock_list(u32 i,u32 *p){
 }
 static int press_raw(u32 key,int steps){
     if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
-    omk_ev_pm_key d={0};d.key=key;d.steps=steps;d.item=OMK_PM_ITEM_STRIP;
+    omk_ev_pm_key d={0};d.key=key;d.steps=key==OMK_KEY_DIAL_FRONT?-steps:steps;d.item=OMK_PM_ITEM_STRIP;   /* round 20: the
+                                    firmware's front dial counts the other way; the flows speak of right as + */
     return shelf_keys(&d);
 }
 /* The flows below were written for round 13's keys inside a tool (Up/Down the control, wrapping; Left/Right the value;
@@ -234,11 +235,10 @@ static int press(u32 key,int steps){
             int it=lib_item_now(),row=lib_find(&lib,it);
             if(ud && row>=0 && lib.n>0){
                 int to=((row+(key==OMK_KEY_UP?-1:1))%lib.n+lib.n)%lib.n;
-                return press_raw(OMK_KEY_DIAL_REAR,to-row);
+                return press_raw(OMK_KEY_DIAL_FRONT,to-row);
             }
             if(key==OMK_KEY_RIGHT)return press_raw(OMK_KEY_DOWN,0);
             if(key==OMK_KEY_INFO && it>=0)return press_raw(OMK_KEY_UP,0);
-            if(key==OMK_KEY_DIAL_REAR)return press_raw(OMK_KEY_DIAL_FRONT,steps);
         }
     }
     if(visit && mono_visit && mono.page==MP_EDITOR && !style.sheet && key==OMK_KEY_DIAL_REAR)
@@ -338,8 +338,8 @@ static void snapshot(const char *name){
     char path[24];snprintf(path,sizeof(path),"%s.bin",name);capture(path,frame,64+rd32(frame+12));
 }
 /* Library helpers for the card management checks */
-static void to_tab(int tab){               /* R5-16: the front dial steps the tabs */
-    for(int i=0;i<LIB_TABS && lib.tab!=tab;i++)press_raw(OMK_KEY_DIAL_FRONT,1);
+static void to_tab(int tab){               /* round 20: the rear dial steps the tabs */
+    for(int i=0;i<LIB_TABS && lib.tab!=tab;i++)press_raw(OMK_KEY_DIAL_REAR,1);
     CHECK(lib.tab==tab);
 }
 static int lib_item_now(void){return mono_visit?(mono_item>=0?nlooks+mono_item:mono_item):style.lib_item;}
@@ -577,7 +577,9 @@ static void mono_flow(void){
     snapshot("mono-sheet-reset");
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(!style.sheet && mono.page==MP_EDITOR && mono.draft.v[MC_TONING]==0);
-    press(OMK_KEY_RIGHT,0);press(OMK_KEY_DIAL_FRONT,1);go_left();CHECK(mono.draft.v[MC_TONING]==1);
+    press(OMK_KEY_RIGHT,0);press(OMK_KEY_DIAL_FRONT,1);snapshot("mono-toning");
+    press_raw(OMK_KEY_DIAL_FRONT,3);snapshot("mono-toning-3");press_raw(OMK_KEY_DIAL_FRONT,-3);
+    go_left();CHECK(mono.draft.v[MC_TONING]==1);
     press(OMK_KEY_DOWN,0);
     CHECK(mono.tool==MT_TONE);snapshot("mono-tone");
     /* R4-9: a mono tool opens over Live View; round 13: Up/Down the row, Left/Right the value, MENU back */
@@ -1026,22 +1028,22 @@ static void list_flow(void){
     }
     press_raw(OMK_KEY_INFO,0);CHECK(style.lib_card && style.page==ST_LIBRARY && !style.sheet);snapshot("library-card");
     press_raw(OMK_KEY_INFO,0);CHECK(!style.lib_card);
-    press_raw(OMK_KEY_DIAL_REAR,100);CHECK(style.lib_item==LR_SETTINGS);snapshot("library-settings");
+    press_raw(OMK_KEY_DIAL_FRONT,100);CHECK(style.lib_item==LR_SETTINGS);snapshot("library-settings");
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.lib_item==LR_SETTINGS);
-    press_raw(OMK_KEY_DIAL_REAR,-2);int left=style.lib_item;CHECK(left>=0);
-    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_MONO && mono_visit && on_row(1));snapshot("library-mono");
+    press_raw(OMK_KEY_DIAL_FRONT,-2);int left=style.lib_item;CHECK(left>=0);
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_MONO && mono_visit && on_row(1));snapshot("library-mono");
     press_raw(OMK_KEY_RIGHT,0);CHECK(on_row(2));                        /* a new tab: its first look, not New */
     if(mono_preview_on)CHECK(style.mono_preview && preview.mono_on && preview_k>=0);   /* the mono look too */
     press_raw(OMK_KEY_INFO,0);CHECK(style.lib_card);snapshot("library-mono-card");press_raw(OMK_KEY_INFO,0);
-    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_STOCK && !mono_visit && style.lib_item==LR_MODE(0));
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_STOCK && !mono_visit && style.lib_item==LR_MODE(0));
     snapshot("library-stock");
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.lib_item==LR_MODE(1));                 /* along the chips */
     press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(4));                  /* the line below, same place */
-    press_raw(OMK_KEY_DIAL_REAR,100);CHECK(style.lib_item==LR_STOCK);snapshot("library-stock-pm");
-    press_raw(OMK_KEY_DIAL_REAR,-3);snapshot("library-stock-art");
+    press_raw(OMK_KEY_DIAL_FRONT,100);CHECK(style.lib_item==LR_STOCK);snapshot("library-stock-pm");
+    press_raw(OMK_KEY_DIAL_FRONT,-3);snapshot("library-stock-art");
     press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_STOCK);   /* the last line */
-    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(lib.tab==LT_COLOUR && style.lib_item==left);   /* round the tabs, back where it was */
-    press_raw(OMK_KEY_DIAL_FRONT,-1);CHECK(lib.tab==LT_STOCK && style.lib_item==LR_STOCK);
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && style.lib_item==left);   /* round the tabs, back where it was */
+    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_STOCK && style.lib_item==LR_STOCK);
     press_raw(OMK_KEY_INFO,0);CHECK(lib.tab==LT_COLOUR);                          /* Stock has no card: the next tab */
     CHECK(writes==w && !queued);                                        /* browsing writes nothing */
     /* New look: OK opens neutral settings, nothing applied */
@@ -1062,7 +1064,7 @@ static void list_flow(void){
     /* The camera's Picture Mode screen: OK gives the camera's own screen, nothing written or chosen */
     int s0=selects;
     to_tab(LT_STOCK);
-    press_raw(OMK_KEY_DIAL_REAR,100);CHECK(style.lib_item==LR_STOCK);
+    press_raw(OMK_KEY_DIAL_FRONT,100);CHECK(style.lib_item==LR_STOCK);
     press(OMK_KEY_OK,0);CHECK(!visit && writes==w && selects==s0);press(OMK_KEY_OK_UP,0);
 }
 /* Core API 36: Stock's modes. Down and Up do nothing; OK chooses the mode (no write) and goes to shooting; one the
@@ -1072,7 +1074,7 @@ static int entry(void);
 static void stock_to(int item){            /* along Stock's list to item */
     int at=lib_find(&lib,lib_item_now()),want=lib_find(&lib,item);
     CHECK(want>=0);
-    if(at>=0)press_raw(OMK_KEY_DIAL_REAR,want-at);
+    if(at>=0)press_raw(OMK_KEY_DIAL_FRONT,want-at);
     CHECK(lib_item_now()==item);
 }
 static void camera_flow(void){

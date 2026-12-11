@@ -1885,6 +1885,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
                 shelf_box(d,X+16+(W-32)*j/10,272,(W-32)/10+1,40,j==0||j==9?8:0,
                           tone_h[tt]<0?hsl(0,0,4+j*10):hsl(tone_h[tt],30,4+j*10));
             }
+            if(g_bottom<312)g_bottom=312;   /* round 20: the panel and its note below the ramp, not over it */
         }
     }else if(tool==MT_TONE){
         static const signed char mc[3]={MC_SHADOW,MC_MID,MC_HIGH},anc[3]={0,0,1},dx[3]={14,14,-14},dy[3]={26,26,-14};

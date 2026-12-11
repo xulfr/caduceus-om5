@@ -1609,19 +1609,19 @@ static int mono_keys(omk_ev_pm_key *d)
             row = lib_step(&lib, 0, 1);
         it = lib.row[row];
         /* R5-16, as library_key: the strip; Down edits (the editor's Right), Up its More (INFO), INFO the card */
-        if (key == OMK_KEY_DIAL_FRONT) {
+        if (key == OMK_KEY_DIAL_REAR) {     /* round 20: the rear dial the tabs, the front along the strip */
             if (d->steps)
                 library_focus(lib_tab_turn(it, d->steps, 0));
             d->leave = 0;
             return 1;
         }
         if (lib.tab == LT_STOCK && (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_LEFT || key == OMK_KEY_RIGHT ||
-                                    key == OMK_KEY_DIAL_REAR)) {
+                                    key == OMK_KEY_DIAL_FRONT)) {
             library_focus(lib.row[lib_stock_move(row, key, d->steps)]);
             d->leave = 0;
             return 1;
         }
-        if (key == OMK_KEY_LEFT || key == OMK_KEY_RIGHT || key == OMK_KEY_DIAL_REAR) {
+        if (key == OMK_KEY_LEFT || key == OMK_KEY_RIGHT || key == OMK_KEY_DIAL_FRONT) {
             int delta = key == OMK_KEY_LEFT ? -1 : key == OMK_KEY_RIGHT ? 1 : d->steps;
             if (delta)
                 library_focus(lib.row[lib_move(row, delta)]);
@@ -3206,7 +3206,8 @@ static int lib_stock_move(int row,int key,int steps)
     }
     return lib_move(row,steps);
 }
-/* The library's keys (R5-16, the filmstrip): Left/Right or the rear dial along the looks, the front dial the tab,
+/* The library's keys (R5-16, the filmstrip; round 20 the dials swapped): Left/Right or the front dial along the looks,
+ * the rear dial the tab,
  * Down edits, Up its More, INFO the recipe card, OK shoots (the caller's, on a look). Stock: the D-pad round its list.
  * 1 - handled here (taken, d->leave 0); 0 - the caller's (OK on a look, MENU) */
 static int library_key(omk_ev_pm_key *d)
@@ -3218,16 +3219,16 @@ static int library_key(omk_ev_pm_key *d)
     row=lib_find(&lib,style.lib_item);
     if(row<0)row=lib_step(&lib,0,1);
     it=lib.row[row];
-    if(key==OMK_KEY_DIAL_FRONT){
+    if(key==OMK_KEY_DIAL_REAR){             /* round 20 (owner): the rear dial the tabs, the front along the strip */
         if(d->steps)library_focus(lib_tab_turn(it,d->steps,0));
         d->leave=0;return 1;
     }
     if(lib.tab==LT_STOCK && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT ||
-                             key==OMK_KEY_DIAL_REAR)){
+                             key==OMK_KEY_DIAL_FRONT)){
         library_focus(lib.row[lib_stock_move(row,key,d->steps)]);
         d->leave=0;return 1;
     }
-    if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_DIAL_REAR){
+    if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_DIAL_FRONT){
         int delta=key==OMK_KEY_LEFT?-1:key==OMK_KEY_RIGHT?1:d->steps;
         if(delta)library_focus(lib.row[lib_move(row,delta)]);
         d->leave=0;return 1;
@@ -3306,7 +3307,13 @@ static int shelf_keys_in(omk_ev_pm_key *d);
  * mode chosen or the screen left, the camera's own again from the next frame */
 static int shelf_keys(omk_ev_pm_key *d)
 {
+    /* Round 20 (owner: the front dial ran backwards "a lot"): the firmware counts the front dial the other way from the
+       rear - turned right it gives minus (0.14 had turned only the library's pages round). One place for all of Studio:
+       + is right, as the rear; given back as it came when the camera gets the key */
+    int front=d->key==OMK_KEY_DIAL_FRONT;
+    if(front)d->steps=-d->steps;
     int taken=shelf_keys_in(d);
+    if(front)d->steps=-d->steps;
     if(!visit && preview_k>=0){preview_k=-1;dirty=1;}
     return taken;
 }
