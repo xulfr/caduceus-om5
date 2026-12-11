@@ -1,6 +1,6 @@
-# Next camera day: what to check (round 20, written 2026-12-11)
+# Next camera day: what to check (round 21, written 2026-12-11)
 
-Round 20 (CADCOLOR 0.23): start with **C** (Studio as a filmstrip), then anything from round 19 still open.
+Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -61,6 +61,18 @@ Round 18 (core 0049, CADCOLOR 0.20), debug card, touch AF off. Several power-ons
 2. The same with a shot (full press) straight from the tool page.
 Also: the first power-on after copying a new OMKIT folder (owner: Studio sometimes does not load): note what the
 screen shows; that run's log is in CORE.LOG.
+
+## D. Round 20 fixes (CADCOLOR 0.24, R5-17) - only on a card built from 0.24
+1. Down (Edit) on a look: straight into the first tool over Live View, no list of tools first. Same from a mono look.
+2. Left from a tool's first control: onto the rail (gold edge on the rail). Up/Down or the rear dial along the tools:
+   each tool's whole panel shows on the right as it stands, nothing highlighted. Right or OK: into the panel (gold edge
+   there). MENU on the rail: back to the strip, the change saved. Same on Monochrome.
+3. Front dial everywhere in Studio: turned right moves right / up the value; say any place it still runs backwards.
+4. Strip: rear dial Colour / Mono / Stock; front dial along the looks (and the Stock rows).
+5. Monochrome, Toning: the ramp and its rows clear of the hints at the foot.
+6. The first power-on after copying a new card: what exactly is wrong until it "beds in" (a screen? a slow start? a
+   crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
+   (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot.
 
 ## C. Studio as a filmstrip (CADCOLOR 0.23, R5-16) - only on a card built from 0.23
 1. INFO on a Colour Profile: Live View full screen, the looks as frames along the foot. Left/Right or the rear dial

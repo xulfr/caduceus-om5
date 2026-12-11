@@ -314,8 +314,8 @@ static void to_panel(void){                 /* Live View to the full panel, wher
     if(mono_visit && mono.live){mono.live=0;mono_draw();}
 }
 /* Round 13: inside a tool MENU goes back (Left adjusts); elsewhere Left as before */
-static void go_left(void){
-    if((style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && !style.sheet) ||
+static void go_left(void){                /* round 20: MENU leaves the rail too (Left there does nothing) */
+    if((style.page==ST_WORKSPACE && !mono_visit && !style.sheet) ||
        (mono_visit && mono.page==MP_EDITOR && mono.focus && !style.sheet)){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
     else press(OMK_KEY_LEFT,0);
 }
@@ -756,20 +756,20 @@ static void actions_flow(void){
      press(OMK_KEY_LEFT,0);CHECK(style.ws_ctl[WT_COLOUR]==k && !memcmp(adj,wsd.adj,sizeof adj) && style.ws_focus);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]>0;i++)press(OMK_KEY_DIAL_REAR,-1);
      CHECK(style.ws_ctl[WT_COLOUR]==0 && style.see_through);
-     go_left();CHECK(!style.ws_focus && !style.see_through && preview_k<0);
+     go_left();CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0);   /* round 20: the rail, the draft still shown */
      press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
      for(int i=0;i<3 && style.ws_ctl[WT_COLOUR]!=k;i++)press(OMK_KEY_DIAL_REAR,1);
      CHECK(style.ws_ctl[WT_COLOUR]==k);}
-    /* INFO cycles the views, all over Live View, kept per tool; MENU and OK: back to the tools */
+    /* INFO cycles the views, all over Live View, kept per tool; MENU and OK: back to the rail (round 20) */
     press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_view[WT_COLOUR]==0 && preview_k>=0 && style.ws_focus);
     press(OMK_KEY_INFO,0);CHECK(style.see_through && style.ws_view[WT_COLOUR]==1 && !style.ui_hidden && style.ws_focus);
     press(OMK_KEY_INFO,0);press(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_COLOUR]==0);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus && !style.see_through && preview_k<0);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0);
     press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through);
-    tap_ok();CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
+    tap_ok();CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus && style.see_through);   /* no panel (round 13) */
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-    CHECK(!style.ws_focus && !style.see_through && preview_k<0 && style.page==ST_WORKSPACE);
+    CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
             {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,8,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
@@ -1313,9 +1313,8 @@ static void cc_flow(void){
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && no_dest);
         press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
         step(NULL);CHECK(publications>pv);
-        go_left();CHECK(!style.see_through && preview_k<0 && target(mode_now())==OMK_PROF_NONE);
-        go_left();CHECK(!style.ws_focus);
-        go_left();CHECK(style.page==ST_LIBRARY);
+        go_left();CHECK(!style.ws_focus && style.see_through && preview_k==CC_SLOT);   /* round 20: the rail */
+        go_left();CHECK(style.page==ST_LIBRARY && !style.see_through);  /* MENU: the library, its look shown */
     }
     while(!looks[view.cursor].wb_on || style.lib_item<0 || view.cursor>=imported)
         press(OMK_KEY_DOWN,0);              /* a card look with a WB shift */
@@ -1358,8 +1357,9 @@ static void cc_flow(void){
     CHECK(style.cc_live && cc_gives>g0);    /* round 12: the draft's camera settings live on Color Creator */
     dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
     snapshot("cc-see-through");
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);go_left();CHECK(!style.see_through && preview_k<0);
-    CHECK(!style.cc_live);                  /* the held recipe's again */
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);go_left();
+    CHECK((style.page==ST_LIBRARY && !style.see_through && style.lib_preview) ||   /* round 20: the strip's look */
+          (style.page==ST_WORKSPACE && style.message));                       /* or, the library full, kept here */
     step(NULL);                             /* round 13: left, the draft is in force (the core task) and saved */
     if(queued)flush_job();
     int s1=selects;wb=wb_writes;
@@ -1506,7 +1506,7 @@ static void autosave_flow(void){
     CHECK(press(OMK_KEY_INFO,0) && visit && style.page==ST_WORKSPACE && style.ws_focus && style.see_through);
     CHECK(!wsd.dirty && library.copies[target-imported].values[EV_HUE]==was && own[k].v[EV_HUE]==was);
     /* A built-in look's changes with the library full (as the flows leave it): in force, not saved, and said so */
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY && !queued);
+    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);go_left();CHECK(style.page==ST_LIBRARY && !queued);
     CHECK(library.count==STUDIO_COPIES);
     int plain=0;while(plain<imported && stand_in(plain)>=0)plain++;   /* R5-16: a card look no edit stands in for */
     CHECK(plain<imported);
@@ -1515,9 +1515,9 @@ static void autosave_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(!queued && (studio_apply_job&APPLY_VALUES) && !strcmp(style.message,"Not saved: too many recipes"));
     step(NULL);CHECK(own[k].on && wsd.dirty && style.page==ST_WORKSPACE && !style.ws_focus);
-    press(OMK_KEY_LEFT,0);CHECK(style.page==ST_WORKSPACE && !strcmp(style.message,"Not saved: too many recipes"));
+    go_left();CHECK(style.page==ST_WORKSPACE && style.message && !strcmp(style.message,"Not saved: too many recipes"));
     style.message=0;wsd.dirty=0;            /* the flows after: a clean workspace */
-    press(OMK_KEY_LEFT,0);CHECK(style.page==ST_LIBRARY);
+    go_left();CHECK(style.page==ST_LIBRARY);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     ws_autosave_on=0;
 }
@@ -1533,16 +1533,18 @@ static void keys_flow(void){
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through && style.ws_ctl[WT_TONE]==0);
     CHECK(style.ws_part==WS_PART_CTL);
     n=ws_controls(WT_TONE,0,c);
-    /* R5-13: Left onto the rail; there Up/Down the tool, Right back into its controls */
-    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_rail && style.ws_ctl[WT_TONE]==0);   /* never leaves */
-    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_rail && style.ws_tool==WT_TONE);
+    /* R5-13, round 20: Left onto the rail (out of the tool, the tool list gone); there Up/Down the tool, its panel shown
+       as it stands; Right back into its controls; Left there does nothing; MENU leaves the workspace */
+    press_raw(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_rail && style.see_through && style.ws_tool==WT_TONE);
+    press_raw(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_rail && style.page==ST_WORKSPACE);   /* never leaves */
     press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_rail && style.ws_tool==WT_MIX && !wsd.dirty);
     snapshot("st-rail");
     press_raw(OMK_KEY_UP,0);CHECK(style.ws_rail && style.ws_tool==WT_TONE);
+    snapshot("st-rail-tone");
     press_raw(OMK_KEY_RIGHT,0);CHECK(!style.ws_rail && style.ws_focus && style.ws_ctl[WT_TONE]==0 && !wsd.dirty);
-    press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);
-    CHECK(!style.ws_rail && style.ws_focus && style.see_through);                            /* OK: back too */
-    press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_MENU,0);CHECK(!style.ws_rail && !style.ws_focus);   /* MENU: the tools */
+    press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);
+    CHECK(style.ws_rail && !style.ws_focus && style.see_through);                          /* OK: the rail too */
+    press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_MENU,0);CHECK(style.ws_rail && !style.ws_focus);   /* MENU: the rail */
     press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && !style.ws_rail);
     /* R5-15: no switch to stop on - INFO is the view; Up stops at the top control */
     press_raw(OMK_KEY_UP,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_TONE]==0);   /* stops at the top */
@@ -1636,8 +1638,8 @@ static void keys_flow(void){
         CHECK(studio_touch(ST_TAP,632,86) && style.ws_view[WT_COLOUR]==2);
         CHECK(studio_touch(ST_TAP,400,86) && style.ws_view[WT_COLOUR]==0);
         CHECK(studio_touch(ST_DRAG,600,300));ws_value(&wsd,&v);CHECK(v.look.sat[3]==-5);       /* no finger held */
-        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!studio_touch(ST_TAP,34,96)); /* tools: not ours */
-        press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_tool==WT_COLOUR);
+        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(style.ws_rail);          /* round 20: the rail */
+        CHECK(studio_touch(ST_TAP,34,148) && style.ws_focus && style.ws_tool==WT_COLOUR);      /* touch works there too */
     }
     /* Reset: INFO's sheet from the tools, its first row */
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_INFO,0);

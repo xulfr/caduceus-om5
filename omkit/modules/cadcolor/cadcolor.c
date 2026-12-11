@@ -1001,6 +1001,12 @@ static int frame_show(u32 n, u32 t0, const char *who)
 }
 static int shelf_draw(void)
 {
+    /* Round 20 (owner: no tools list between the library and a tool): the workspace is always over Live View; out of a
+       tool's controls the D-pad is on the rail (ws_focus 0), the tool's panel shown beside it as it stands */
+    if (studio_on && style.page == ST_WORKSPACE && !mono_visit) {
+        style.see_through = 1;
+        style.ws_rail = !style.ws_focus;
+    }
     u32 t0 = api->ms ? api->ms() : 0, k = (u32)view.slot, n;
     unsigned active=studio_on?stepped[k]:held[k].index;
     const char *applied = active && active <= (u32)nlooks ? shelf_names[active - 1] : "None";
@@ -1248,6 +1254,10 @@ static void mono_lib_sync(void)
 static int mono_draw(void)
 {
     static struct studio_style ms;
+    if (mono.page == MP_EDITOR) {           /* round 20: no tools list - over Live View, out of a tool on the rail */
+        mono.live = 1;
+        mono.rail = !mono.focus;
+    }
     struct shelf mv = {1, mono.slot, mono.count, -1, mono.cursor, 0};
     u32 t0 = api->ms ? api->ms() : 0, k = (u32)mono.slot, n = 0;
     const struct mono_look *l = mono_at(&mono_lib, mono.cursor);
@@ -2721,12 +2731,12 @@ static void preview_follow(void)
             seen=wsd;
         }
         /* a tool is shown over Live View only (owner round 13: no full-screen panel, after a half-press too) */
-        if(style.page==ST_WORKSPACE && style.ws_focus && !mono_visit)style.see_through=1;
+        if(style.page==ST_WORKSPACE && !mono_visit)style.see_through=1;   /* round 20: the rail too */
         style.wb_pending=style.page==ST_WORKSPACE && style.ws_focus && ws_wb_pending();
     }
     /* Also over a mode that is not the home (no_dest): OK always shows the picture, and the draft's tables are laid
        over whatever mode is in use while it is on (owner, 2026-12-07: OK on Base did nothing opened from Natural) */
-    if(style.see_through && style.page==ST_WORKSPACE && style.ws_focus && !mono_visit && visit){
+    if(style.see_through && style.page==ST_WORKSPACE && !mono_visit && visit){   /* round 20: on the rail too */
         struct recipe r;
         ws_value(&wsd,&r);
         unpack(r.v,&preview);
@@ -2748,7 +2758,7 @@ static void preview_follow(void)
         preview_wb(&r);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);}
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
-        style.lib_preview=1;
+        style.lib_preview=1;style.see_through=0;
         dirty=1;
         return;
     }else if(mono_preview_on && mono_visit && visit && ((mono.page==MP_EDITOR && mono.live) ||
@@ -2811,8 +2821,8 @@ static int workspace_key(omk_ev_pm_key *d)
             if(t!=WT_COLOUR)ws_dial(&c[0],0,d->steps);    /* Colour: in, on its first colour, nothing moved */
         }else if(key==OMK_KEY_OK){tail=OMK_KEY_OK;if(ws_save_apply(d))return 1;}
         else if(key==OMK_KEY_INFO)sheet_open(SH_WSMORE);
-        else if(key==OMK_KEY_LEFT || key==OMK_KEY_MENU){
-            if(key==OMK_KEY_MENU)tail=OMK_KEY_MENU;
+        else if(key==OMK_KEY_MENU){         /* round 20: MENU on the rail leaves; Left there does nothing */
+            tail=OMK_KEY_MENU;
             /* no Keep these changes? sheet: in force already, and saved as they are (R4-4, round 13); the save's end
                shows the library on the recipe (a look's changes: the new one) */
             /* round 14: MENU from the tools while the tool's own save runs did nothing ("Saving to card"). That save
@@ -2886,10 +2896,10 @@ static int workspace_key(omk_ev_pm_key *d)
             else if(key==OMK_KEY_OK)style.ws_point=ws_point_info(&wsd,style.ws_point);
             else if(key==OMK_KEY_MENU){tail=key;style.ws_point=-1;}
         }
-        else if(key==OMK_KEY_MENU){tail=key;style.ws_focus=0;style.see_through=0;ws_commit(1);}
+        else if(key==OMK_KEY_MENU){tail=key;style.ws_focus=0;ws_commit(1);}   /* round 20: back to the rail */
         else if(key==OMK_KEY_OK){
             if(part==WS_PART_CTL && c[*sel].kind==CK_POINTS){style.ws_point=0;style.ws_axis=0;}
-            else{style.ws_focus=0;style.see_through=0;ws_commit(1);}     /* OK: done, back to the tools */
+            else{style.ws_focus=0;ws_commit(1);}     /* OK: done, back to the rail */
         }
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)  /* round the wheel */
             style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
@@ -2914,7 +2924,7 @@ static int workspace_key(omk_ev_pm_key *d)
                 int s2=*sel+dir;
                 if(s2<0)rail=1;else if(s2<n)*sel=s2;
             }else rail=dir<0;               /* the WB modes too: a value, the front dial's (R5-15) */
-            if(rail && style.see_through)style.ws_rail=1;   /* R5-13: onto the rail */
+            if(rail)style.ws_focus=0;       /* R5-13: onto the rail (round 20: the rail is out of the tool) */
         }
         else if(key==OMK_KEY_DIAL_FRONT){
             if(part==WS_PART_COLOUR && view==0){}           /* one colour: the colour is the D-pad's and the rear's */
@@ -2927,7 +2937,7 @@ static int workspace_key(omk_ev_pm_key *d)
         int m=ws_controls(style.ws_tool,style.ws_sector,c),k=style.ws_ctl[style.ws_tool];
         if(!style.ws_focus || k<0 || k>=m || c[k].kind!=CK_POINTS)style.ws_point=-1;
     }
-    if(!style.ws_focus || !style.see_through)style.ws_rail=0;
+    style.ws_rail=style.page==ST_WORKSPACE && !mono_visit && !style.ws_focus;   /* round 20: the rail, out of a tool */
     preview_follow();
     shelf_draw();
     return 1;
@@ -2942,30 +2952,30 @@ int studio_touch(int kind,int x,int y)
 {
     struct st_hit h;
     struct ws_ctl c[WS_CTLS];
-    if(style.page!=ST_WORKSPACE || !style.ws_focus || !style.see_through || style.sheet || style.ws_point>=0)return 0;
+    if(style.page!=ST_WORKSPACE || !style.see_through || style.sheet || style.ws_point>=0)return 0;   /* round 20: the rail too */
     int t=style.ws_tool;
     if(kind==ST_DRAG){if(!touch_holding)return 1;h=touch_held;}
     else{
         touch_holding=0;
-        if(kind==ST_EDGE_SWIPE){style.ui_hidden=0;style.ws_rail=1;goto done;}
+        if(kind==ST_EDGE_SWIPE){style.ui_hidden=0;style.ws_focus=0;goto done;}   /* the rail */
         studio_hit(x,y,&h);
         if(style.ui_hidden){style.ui_hidden=0;goto done;}       /* any touch: the panels again */
         switch(h.kind){
-        case HIT_PICTURE:if(kind==ST_TAP){style.ui_hidden=1;style.ws_rail=0;}goto done;
-        case HIT_RAIL:style.ws_tool=h.idx;style.ws_rail=0;goto done;
+        case HIT_PICTURE:if(kind==ST_TAP)style.ui_hidden=1;goto done;
+        case HIT_RAIL:style.ws_tool=h.idx;style.ws_focus=1;goto done;   /* that tool, in it */
         case HIT_VIEW:style.ws_view[t]=h.idx;goto done;     /* R5-15: a view, as INFO; the D-pad stays where it was */
-        case HIT_SECTOR:style.ws_sector=h.idx;style.ws_rail=0;style.ws_part=WS_PART_COLOUR;goto done;
+        case HIT_SECTOR:style.ws_sector=h.idx;style.ws_focus=1;style.ws_part=WS_PART_COLOUR;goto done;
         case HIT_CTL:   /* R5-14: the D-pad then on what was touched */
-            if(t==WT_SPLIT && h.idx<3){style.ws_band=h.idx;style.ws_ctl[t]=h.idx;style.ws_rail=0;
+            if(t==WT_SPLIT && h.idx<3){style.ws_band=h.idx;style.ws_ctl[t]=h.idx;style.ws_focus=1;
                 style.ws_part=WS_PART_CTL;style.ws_half=0;goto done;}
-            style.ws_ctl[t]=h.idx;style.ws_rail=0;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
+            style.ws_ctl[t]=h.idx;style.ws_focus=1;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
             goto done;
         case HIT_GRID:  /* R5-15: the WB shift where the finger is, and as it moves */
-            style.ws_rail=0;style.ws_ctl[t]=h.idx;style.ws_part=WS_PART_CTL;style.ws_half=0;
+            style.ws_focus=1;style.ws_ctl[t]=h.idx;style.ws_part=WS_PART_CTL;style.ws_half=0;
             touch_held=h;touch_holding=kind==ST_PRESS;
             break;
         case HIT_BAR:
-            style.ws_rail=0;style.ws_ctl[t]=h.idx;
+            style.ws_focus=1;style.ws_ctl[t]=h.idx;
             if(t==WT_SPLIT && h.idx<3)style.ws_band=h.idx;
             if(h.sector>=0)style.ws_sector=h.sector;
             {

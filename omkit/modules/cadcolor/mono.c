@@ -470,9 +470,10 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             return MA_DRAW;
         }
         if(ui->focus && (key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_INFO)){
-            if(key==OMK_KEY_LEFT && ui->live)ui->rail=1;
+            if(key==OMK_KEY_LEFT && ui->live)ui->focus=0;   /* round 20: the rail is out of the tool */
             return MA_DRAW;
         }
+        if(key==OMK_KEY_LEFT && ui->live)return MA_DRAW;   /* round 20: on the rail Left does nothing; MENU leaves */
         if(key==OMK_KEY_MENU || key==OMK_KEY_LEFT){
             if(ui->focus){ui->focus=0;ui->rail=0;}
             else if(ui->dirty)return MA_LEAVE_DRAFT;

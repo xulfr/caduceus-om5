@@ -26,6 +26,11 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-11 (round 20 read; host only, R5-17).** CADCOLOR 0.24: no tools-list page (`ws_focus=0` is the rail, drawn
+over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); front dial sign flipped once in the
+`shelf_keys` wrapper; library rear dial = tabs, front = strip. Round 20 log: 7 clean runs; "bed in" and USB card trouble
+unexplained (CORE.STA unopenable while USB owned the card): checklist D.6 asks the owner. Checklist D.
+
 **2026-12-11 (host only; R5-16 built).** Owner chose the filmstrip (research/r5-16-mockups/). CADCOLOR 0.23: tabs
 Colour | Mono | Stock (`liblist.c` `lib_build`, `lib_stock_layout`); `draw_library` (strip, card on INFO, Stock list);
 `preview_follow` shows the highlighted look over Live View (`lib_preview`); taps via `lib_touch`; card looks edited in
@@ -53,16 +58,6 @@ titled with the tool and control; `st_grow`/`st_gbar` gradient sliders; `ws_view
 **2026-12-10 (evening, host only).** R5-9: CADCOLOR 0.17 `mono_home = cc`; CURRENT.DAT v2 keeps the mono. R5-3:
 LOOKS.BIN bytes 39-40 give a look its WB mode (mklooks.py, LookLab; shipped films unchanged). R5-7: gesture callback
 word 0x620c8984 found (note in research/), core 0046 logs it; Ghidra `find_str` and `disasm` queries. R5-11 spike added.
-
-**2026-12-10 (round 14 read, host only).** No stills in the log. WB write read back 6; cc_values accepted. Tone
-tables republished every 1.1 s with no key (60-131 s): the core's camera-gamma capture took our published gamma
-(an S not rebuilt), so CADCOLOR stacked its curve: core 0045. MENU in tools did nothing: it acted on MENU_UP, never
-confirmed on camera; now on the press, Reset on INFO's sheet. WB read only in OK/INFO presses (cam_wb cache).
-
-**2026-12-10 (round 12 read, host only).** The log: three Studio crashes, each soon after power-on; every still
-`stored mode 9 (Color Creator 0)`. Core 0042: Color Creator is raw 9 (was 11, so R4-1 effects, tables and cc_values
-never reached it). CADCOLOR 0.13: rear dial halves, front dial pages, banner removed; wheel colours 30° apart; looks
-on Daylight; cc_values from the draft while previewing on Color Creator; mono preview on by default. ROADMAP R5-1..7.
 
 Earlier: 2026-12-08 and the 12-10 boot work are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

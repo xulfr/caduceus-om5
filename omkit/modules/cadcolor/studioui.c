@@ -1779,9 +1779,9 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         (void)b;
         g_title(d,t,ws_tool_names[t],title,c[sel].kind==CK_POINTS?0:g_value(&v,&c[sel],a,16),s->ws_rail);
     }
-    /* round 4's moving(): along the rail the panel fades (the camera draws no group opacity: faint glass, the
-       title only), the name beside the rail */
-    if(s->ws_rail){panel_fit(d);return;}
+    /* Round 20 (owner): on the rail the tool's panel as it stands, nothing in it highlighted - flicking down the tools
+       shows each one's settings; the gold edge is on the rail, not the panel */
+    if(s->ws_rail)g_part=-1;
     if(ws_views(t)>1)g_switch(d,t,view);
     {   /* the control highlighted: none while the D-pad is on the switch (Colour: its views say, by g_part) */
         int csel=t!=WT_COLOUR&&g_part!=WS_PART_CTL?-1:sel;
@@ -1850,7 +1850,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         if(cv&&csel<MC_EFFECT_OFF){ln_put(title,48,&q," ");ln_put(title,48,&q,cv);}
         g_title(d,icons[tool],mono_tools[tool],title,cv,ui->rail);
     }
-    if(ui->rail){panel_fit(d);return;}
+    if(ui->rail){sel=-99;csel=-1;}     /* round 20: on the rail the tool's panel as it stands, nothing highlighted */
     unsigned cols[GRAD_SEGS];
     if(tool==MT_BASE){
         int bl=ui->mixb>=0,q=0;
@@ -1933,12 +1933,12 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     st_nhits=0;                         /* touch areas: only what this frame draws over Live View */
-    if(s->page==ST_WORKSPACE && s->ws && s->see_through && s->ws_focus && !s->sheet){
+    if(s->page==ST_WORKSPACE && s->ws && s->see_through && !s->sheet){   /* round 20: the rail too */
         if(!s->ui_hidden && !s->ws_peek)draw_see_through(&d,s);   /* R5-15: the trash button held - Live View only */
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */
         return display_finish(&d);
     }
-    if(s->page==ST_EDITOR && s->mono && s->mono_ui && s->mono_ui->focus && s->mono_ui->live && !s->sheet){
+    if(s->page==ST_EDITOR && s->mono && s->mono_ui && s->mono_ui->live && !s->sheet){   /* round 20: the rail too */
         if(!s->ws_peek)draw_mono_live(&d,s);
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);
         return display_finish(&d);
