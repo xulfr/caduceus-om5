@@ -61,3 +61,14 @@ run on a camera.
 - Next step: trace the case 6 handler's use of B+532 and the ART Live View map allocation, then decide. The other
   route is the ISP's lens shading compensation (R4-8), which is a table and not a pass. It is worth a look first,
   because it would cost nothing per frame.
+
+## Census (core 0053, debug only)
+
+- Blend case 6 turns on input C with mode bit `0x10000` (`+8 = 0x10eee`). The map itself is the pass's input C, which
+  the ART planner's pass list wires up. The blend setup never sets it, so the blend case alone cannot make a vignette.
+- To see those lists instead of guessing, the debug core's S counts every pass of a job type below `0x1000` by type,
+  stage, kind, key, effect and stock case, and logs each new one once. The release build is unchanged.
+- Checklist F.7 asks for a few seconds each of a Colour Profile, Soft Focus, Pin Hole and a shaded Monochrome Profile.
+  From that log:
+  - the glow needs the Soft Focus passes (stages and cases 11/12) added to a colour job;
+  - the vignette needs the pass that carries case 6, or the Monochrome Profile's shading, and what feeds its input C.

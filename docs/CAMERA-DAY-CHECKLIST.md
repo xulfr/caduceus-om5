@@ -93,6 +93,14 @@ type and size are on stills only.
    (Expect none: that is another job type.)
 6. Any stutter or freeze in Live View: say so straight away (battery out). It runs on every frame.
 
+7. Census for glow and vignette (debug card, core 0053). In Live View, spend about 5 s on each of:
+   - a Colour Profile;
+   - Art › Soft Focus;
+   - Art › Pin Hole;
+   - a Monochrome Profile with Shading -5.
+   Then send the log. Its `grain: live view pass on CPU ...` lines list each pass's stage and stock blend case, and
+   show what the ART filters add in Live View.
+
 Glow and vignette in Live View are not built. The research note `research/LIVE-VIEW-EFFECTS-2026-12-11.md` says why and
 what comes next.
 
