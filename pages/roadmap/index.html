@@ -512,6 +512,26 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <td><strong>Recipes on a RAW in Play</strong> (owner, 2026-12-11, low priority): the camera's own RAW Data Edit runs the still's development job and OMKit's film-look grain reaches it (OMKit docs, camera); Colour Profiles' tables do not (CREATPRF docs). First a camera test, no code: a recipe on Color Creator, then RAW Data Edit with the current settings - colours and effects carried or not. Then a recipe chooser before the camera's edit</td>
 <td>low priority; nothing built</td>
 </tr>
+<tr>
+<td>R5-21</td>
+<td><strong>Recipes on Colour Profile 1, not Color Creator</strong> (owner, round 22: "all my colour profiles seem to be very green ... basing it on colour profile 1"). Color Creator's own hue and vividness tint whatever is laid over it; a Colour Profile is Natural's engine with its 12 saturations, which the recipe sets</td>
+<td>host done, CADCOLOR 0.27: <code>home = cp</code> the default, home Profile 1 of each kind (was 2); an archive's stored home kept (Profile slots moves it); the Base page says "On Colour Profile n: Natural colour". Checklist G.1-2</td>
+</tr>
+<tr>
+<td>R5-22</td>
+<td><strong>Wheels: the rear dial round the wheel</strong> (owner, round 22: on Split tone a band's colour could not be moved round the wheel)</td>
+<td>host done, CADCOLOR 0.27: Split tone's band is one stop, the rear dial its colour, the front dial its strength; Left/Right the band. Mix's channels unchanged (ask). Checklist G.3</td>
+</tr>
+<tr>
+<td>R5-23</td>
+<td><strong>Film grain, not colour grain</strong> (owner, round 22)</td>
+<td>host done, CADCOLOR 0.27: Grain one control, no grain colour (the field kept, not sent); Live View grain luma only. Checklist G.4</td>
+</tr>
+<tr>
+<td>R5-24</td>
+<td><strong>Focus peaking drops the recipe in Live View</strong> (owner, round 22, low priority)</td>
+<td>diagnosis: core 0054 (debug) logs the Live View jobs the colour override skips (type, picture mode code, log/HLG); fix once the log names them. Checklist G.5</td>
+</tr>
 </tbody>
 </table></div>
 </section>

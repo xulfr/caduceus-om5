@@ -26,12 +26,17 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-12 (round 22 notes; host only, R5-21..24).** CADCOLOR 0.27: `home = cp` default (`home_cc` true only
+for "cc"), HOME_DEFAULT 0 (Profile 1; archives' stored home kept, header byte limited to -1..2); `style.ws_on` on the
+Base page; Split tone's band one stop (rear = colour via ws_dial half 0, front = strength); Grain CK_NUM, fx.chroma 0.
+Core 0054 (debug): `skip_*` in ispdrv logs pipe B jobs the override skips (peaking). Checklist G. Round 22 cards were
+0.26; 0.27 not built.
+
 **2026-12-11 (host only, R5-19).** Grain in Live View: core 0052 plus CADCOLOR 0.26. S gives a colour mode's
 photo Live View developments (type 0x0030, stage 0, its job key 9 or 11, stock case 0) the Monochrome Profile's Live View
 blend case 32, the generator. A writes Y 50/75/100 x `[grain] live`% and the chroma (select 0x24). The debug log
 names the Live View job key seen. The grain row's note is "Live View: approx.". Glow and vignette are not built: they
-need the ART planner or a map on the CPU 2 path (research/LIVE-VIEW-EFFECTS-2026-12-11.md). Checklist F. Not built
-for the camera yet (owner: no build now).
+need the ART planner or a map on the CPU 2 path (research/LIVE-VIEW-EFFECTS-2026-12-11.md). Checklist F. Round 22 cards.
 
 **2026-12-11 (host only, R5-18).** Grain types: CADCOLOR 0.25. Colour grain never ran: no tiles on the card. Now
 build.py puts OMKit's 11 tiles in the camera card's OMKIT/GRAIN (grainset.py copy; NOTICE, README.TXT); RX_GRAIN_TYPE
@@ -54,10 +59,6 @@ same (`mono_origin`: a copy named as a preset). Open: the round 19 crash (owner 
 **2026-12-11 (round 17b read; round 18 cards).** Freezes were not touch: round 15's card crashed too; RAM log: new ISP
 tables 7 ms into a half-press out of a tool page, restart 100 ms later. Core 0049 (`isp_override` -2 while
 `power_ui_held` or a passing state). CADCOLOR 0.20: two name over-reads (ASan over the host tests).
-
-**2026-12-11 (round 16/16b read; round 17 cards).** 16b (round 15's core) froze as 16 did: not 0047, not R5-2. The core
-logged ~10 s on, keys never reached pm_key again: touch hung the screen under Studio. Core 0048: `touch_on` is now bits
-(TOUCH_LOG, TOUCH_HOLD), `[core] touch` in both builds, the held presses counted and logged.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

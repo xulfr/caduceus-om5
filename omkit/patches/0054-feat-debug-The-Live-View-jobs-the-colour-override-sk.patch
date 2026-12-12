@@ -1,0 +1,74 @@
+From d08870e62ebb31bda39f4327b55cce6f88bd1fda Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 10:23:01 +0000
+Subject: [PATCH] feat(debug): The Live View jobs the colour override skips, in
+ the debug log
+
+Debug build only. While an override is on, the writer hook counts the pipe B (Live View)
+jobs it does not take and keeps the last one's type, picture mode code and log/HLG bytes;
+the 5 s report logs them when they change: "isp: live view jobs without the override: n, the
+last type ... code ... log/hlg ...". Owner, round 22: Live View lost the profile while focus
+peaking showed - this tells whether those frames are another kind of job.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMss6eRbRyhr9CLLjGF
+---
+ src/platform/om5m2/fw1100/ispdrv.c | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index b0bca88..286285b 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -138,6 +138,11 @@ typedef struct {
+     mkeep_t keep[CPUS][MASK_KEEP];
+     u32 keep_next[CPUS];
+     u32 evicted[CPUS];                      /* track(): a remembered S gave its place to a new one (all TRACK in use) */
++#ifdef OMK_DEBUG
++    /* Caduceus, debug only: the pipe B (live view) jobs the override skips while it is on - their count and the last
++     * one's type, code and log/HLG bytes (owner round 22: Live View lost the profile while focus peaking showed) */
++    u32 skip_n, skip_type, skip_code, skip_lh;
++#endif
+     u32 camg[2][3];                         /* API 23: the camera's own gamma R, G, B of the last development job, before
+                                                ours: [0] live view, [1] stills (drv_isp_camera_gamma) */
+     u32 camt[2];                            /* API 37: the camera's own tone (S+2608) of the last development job, before
+@@ -380,6 +385,14 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     }
+     gen = s->gen;
+     sgen = s->sgen;
++#ifdef OMK_DEBUG
++    if (gen && s->active && B && B[B_PIPE] == 2 && !eligible(s, B, type, code)) {
++        s->skip_type = type;
++        s->skip_code = code;
++        s->skip_lh = (u32)B[B_LOG] | (u32)B[B_HLG] << 8;
++        s->skip_n++;
++    }
++#endif
+     if (gen && eligible(s, B, type, code)) {
+         /* The latch: the stable copy, then the counter again - the core task may have moved on meanwhile (3 tries; a
+          * job that still saw it move keeps the last copy, the next job takes the new one). The matrix is F x the job's
+@@ -826,6 +839,7 @@ void drv_isp_service(u32 now)
+     static u32 seen_evicted[CPUS];
+     volatile isp_t *s = isp();
+     u32 cpu, i, n, told = 0;
++    static u32 skip_seen, skip_type_seen = 0xffffffffu, skip_code_seen = 0xffffffffu;
+ #else
+     (void)now;
+ #endif
+@@ -843,6 +857,13 @@ void drv_isp_service(u32 now)
+     if (!s || now - last_ms < 5000)
+         return;
+     last_ms = now;
++    if (s->skip_n != skip_seen && (s->skip_type != skip_type_seen || s->skip_code != skip_code_seen)) {
++        log_printf(OMK_LOG_DEBUG, "isp: live view jobs without the override: %u, the last type %08x code %08x log/hlg %04x",
++                   s->skip_n - skip_seen, s->skip_type, s->skip_code, s->skip_lh);
++        skip_type_seen = s->skip_type;
++        skip_code_seen = s->skip_code;
++    }
++    skip_seen = s->skip_n;
+     for (cpu = 0; cpu < CPUS; cpu++) {
+         n = s->mat_n[cpu] - seen_mat[cpu];
+         seen_mat[cpu] = s->mat_n[cpu];
+-- 
+2.43.0
+

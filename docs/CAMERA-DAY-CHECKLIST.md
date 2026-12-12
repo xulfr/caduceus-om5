@@ -1,7 +1,8 @@
-# Next camera day: what to check (round 21, written 2026-12-11)
+# Next camera day: what to check (round 23, written 2026-12-12)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
+Round 23 (CADCOLOR 0.27): **G** (round 22's notes) first, then F and E.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -76,6 +77,25 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## G. Round 22's notes (CADCOLOR 0.27, core 0054) - only on a card built from 0.27
+1. **Recipes on Colour Profile 1** (owner: everything looked green on Color Creator). Recipes now go to Colour
+   Profile 1 and mono recipes to Monochrome Profile 1. A card that already remembers Profile 2 keeps it: More ›
+   Profile slots, choose Colour Profile 1 (and Monochrome Profile 1) once. Then apply a recipe. Is the green gone?
+   Compare one recipe with a stock picture mode.
+2. **Base page:** under the cards it says "On Colour Profile 1: Natural colour". A Colour Profile is Natural's colour
+   engine with its own 12 saturations. A recipe sets those and lays the rest over them. There is no other base to
+   choose on this camera.
+3. **Split tone** (both views): pick a band with Left/Right on the band row, or on the band. The rear dial turns its
+   colour round the wheel, the front dial sets its strength. Does that feel right? Should Mix's channels work the
+   same way?
+4. **Grain:** Detail › Grain is one control (Off, Low, Med, High), then Grain type. There is no grain colour now. Check
+   film grain on a Colour Profile still, and the finer grain in Live View (F).
+5. **Focus peaking** (debug card): use manual focus until peaking shows for a few seconds, then stop. In the log, look
+   for `isp: live view jobs without the override: ... type ... code ...`. That line names the frames the colour
+   tables skip while peaking. Send it. Two quick checks help too:
+   - Peaking settings › Image Brightness Adj.: does the picture keep the recipe with it off?
+   - A stock mode (Vivid): does it look different while peaking?
+
 ## F. Grain in Live View (CADCOLOR 0.26, core 0052, R5-19) - only on a card built from 0.26
 The camera's own Monochrome Profile grain generator, given to a colour mode's Live View. It is per pixel: the grain
 type and size are on stills only.
@@ -86,7 +106,7 @@ type and size are on stills only.
    - **N = K, G and W counting up:** it works. Say how it looks: too strong or weak, smooth, and whether it shimmers.
    - **N is not K:** Live View uses another job key. Send the number.
    - **G = 0:** the stock pipeline gave those passes a case of its own.
-3. Grain colour High: colour speckle in Live View too.
+3. (0.27: no grain colour any more.)
 4. Low, Med, High: the strength steps should be visible. To make it stronger or weaker, `OMKIT.INI` `[grain] live = 150`
    (percent, 0 off) needs no rebuild.
 5. Switch to a Monochrome Profile with its own grain: unchanged from stock. Video recording: any grain in movies?

@@ -53,7 +53,8 @@
     "0050-feat-ui-Touch-to-a-module-s-whole-screen-visit-the-t.patch",
     "0051-fix-store-No-card-file-opened-while-USB-Storage-owns.patch",
     "0052-feat-grain-The-picture-mode-s-grain-in-its-Live-View.patch",
-    "0053-feat-debug-A-census-of-the-Live-View-passes-in-the-d.patch"
+    "0053-feat-debug-A-census-of-the-Live-View-passes-in-the-d.patch",
+    "0054-feat-debug-The-Live-View-jobs-the-colour-override-sk.patch"
   ],
   "build_id": "caduceus",
   "files": {
@@ -62,12 +63,12 @@
       "size": 155968
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "e838eb84f3684cc5b89d8ddcdc17e0098d84902cc197184888f1f68f6bfe8638",
-      "size": 234496
+      "sha256": "9d99464a2b3a7008921959cd2c0c0c8c135419483983f0d32867f03640a92abb",
+      "size": 234816
     },
     "CADCOLOR.OMM": {
-      "sha256": "eb82574241d16a321526b1fcb01d51c4fca9574d51524275809edc9ef0b3a234",
-      "size": 142888
+      "sha256": "16576798c5899f24cf63dd95685757f3fa3bc418049c6e5e41207fcf689ea985",
+      "size": 143192
     },
     "CADDRAWT.OMM": {
       "sha256": "26464d10755a2e021903fbf8e5580d2484d49f84366b0a72df8b3e7aea705b65",
