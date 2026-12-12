@@ -959,17 +959,39 @@ static void st_band(struct display_list *d,int x,int y,int w,int h,const unsigne
 static int g_pos(int v,int lo,int hi){return hi>lo?(v<lo?0:v>hi?1000:(v-lo)*1000/(hi-lo)):500;}
 /* round 3's gslider: the name and the value above (18 and 20 px, gold when adjusted), the bar (h px) showing what
  * moving it does, the middle marked, the knob at pos (0..1000) */
-static void g_slider(struct display_list *d,int x,int y,int w,const char *name,const char *value,const unsigned *cols,
-                     int pos,int sel,int h,int dim)
+/* The dial sign (design language, owner round 22: a picture, not "front dial" in words): the camera's two dials seen
+ * from above as it is held - the front dial the far disc (up, left), the rear the near one (down, right). The dial
+ * meant is drawn solid with its knurling, the other as an outline. 26 x 26 px, its foot on the text's baseline y */
+#define DIAL_SIGN_W 26
+static void g_dial_sign(struct display_list *d,int x,int y,int front,unsigned colour)
+{
+    const int fx=x+9,fy=y-15,rx=x+17,ry=y-5,r=8;
+    int ax=front?fx:rx,ay=front?fy:ry;
+    st_circle(d,front?rx:fx,front?ry:fy,r-1,T_MUTED<<8|255u,7);   /* the other dial */
+    st_dot(d,ax,ay,r+1,T_INK);                                   /* parted from it */
+    st_dot(d,ax,ay,r,colour);
+    for(int k=0;k<8;k++)st_seg(d,ax,ay,r-2,r+1,k*45-8,k*45+8,T_INK<<8|0xd0u);   /* the knurling */
+    G_EXTENT(x+DIAL_SIGN_W,y+3);
+}
+/* A slider: dial -1 none, else the dial sign (1 front, 0 rear) after its name */
+static void g_slider_dial(struct display_list *d,int x,int y,int w,const char *name,const char *value,const unsigned *cols,
+                          int pos,int sel,int h,int dim,int dial)
 {
     unsigned tc=dim?T_DIM:sel?T_GOLD:T_CREAM;
     int vw=label_right(d,x+w,y,20,w/2,tc,value?value:"");
-    label(d,x,y,18,w-vw-10,tc,name);
+    label(d,x,y,18,w-vw-10-(dial>=0?DIAL_SIGN_W+8:0),tc,name);
+    if(dial>=0){int nw=display_advance(18,name);if(nw>w-vw-10-DIAL_SIGN_W-8)nw=w-vw-10-DIAL_SIGN_W-8;
+                g_dial_sign(d,x+nw+8,y+4,dial,tc);}
     int by=y+14,r=(sel?14:12)*(h<20?h:20)/20,tx=x+12+(w-24)*pos/1000;
     if(sel)shelf_box(d,x-2,by-2,w+4,h+4,h/2+2,T_GOLD);else shelf_box(d,x-1,by-1,w+2,h+2,h/2+1,T_LINE);
     st_band(d,x,by,w,h,cols,0);
     shelf_box_rgba(d,x+w/2-1,by-4,2,h+8,0,T_CREAM<<8|0x80u,0);
     st_dot(d,tx,by+h/2,r+1,T_INK);st_dot(d,tx,by+h/2,r-1,T_CREAM);
+}
+static void g_slider(struct display_list *d,int x,int y,int w,const char *name,const char *value,const unsigned *cols,
+                     int pos,int sel,int h,int dim)
+{
+    g_slider_dial(d,x,y,w,name,value,cols,pos,sel,h,dim,-1);
 }
 /* round 4's pair: two thin bars under one name, a colour and its strength (hot: bit 0 the first, bit 1 the second) */
 static void g_pair(struct display_list *d,int y,const char *name,const char *value,const unsigned *c1,int p1,
@@ -1319,11 +1341,11 @@ static void g_band_sliders(struct display_list *d,int y,const struct ws_ctl *c,i
     const struct ws_ctl *p=&c[g_band];
     int x=PANEL_X+16,w=PANEL_W-32,col=ws_get(v,p->front)%12,st=ws_get(v,p->rear),h=sector_hue[col],dim=!st;
     for(int j=0;j<GRAD_SEGS;j++)cols[j]=hsl(sector_hue[j*12/GRAD_SEGS],80,52);
-    g_slider(d,x,y,w,"Colour  rear dial",ws_sectors[col],cols,col*1000/11,sel==g_band,24,0);   /* round 22: one stop */
+    g_slider_dial(d,x,y,w,"Colour",ws_sectors[col],cols,col*1000/11,sel==g_band,24,0,0);   /* round 22: the rear dial */
     hit_bar(x,y,w,24,g_band,p->front,-1,12);
     ramp2(cols,hsl(h,0,50),hsl(h,85,50));
-    g_slider(d,x,y+70,w,"Strength  front dial",dim?"Off":ws_text(v,p->rear,val),cols,
-             g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),sel==g_band,24,0);
+    g_slider_dial(d,x,y+70,w,"Strength",dim?"Off":ws_text(v,p->rear,val),cols,
+                  g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),sel==g_band,24,0,1);
     hit_bar(x,y+70,w,24,g_band,p->rear,-1,12);
 }
 /* E: Split tone, sliders - the band's colour and strength, then the balance */
@@ -1359,9 +1381,12 @@ static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,in
         const struct ws_ctl *p=&c[g_band];
         int st=ws_get(v,p->rear);
         t[0]=0;ln_put(t,32,&q,ws_sectors[ws_get(v,p->front)%12]);
-        label(d,PANEL_X+16,376,17,170,sel==g_band?T_GOLD:T_CREAM,t);
+        unsigned tc=sel==g_band?T_GOLD:T_CREAM;
+        g_dial_sign(d,PANEL_X+16,380,0,tc);            /* the rear dial: the colour */
+        label(d,PANEL_X+16+DIAL_SIGN_W+6,376,17,150,tc,t);
         q=0;t[0]=0;ln_put(t,32,&q,"Strength ");ln_put(t,32,&q,st?ws_text(v,p->rear,u):"Off");
-        label_right(d,PANEL_X+PANEL_W-16,376,17,170,sel==g_band?T_GOLD:T_CREAM,t);
+        int sw=label_right(d,PANEL_X+PANEL_W-16,376,17,150,tc,t);
+        g_dial_sign(d,PANEL_X+PANEL_W-16-sw-6-DIAL_SIGN_W,380,1,tc);   /* the front dial: the strength */
     }
     if(n>3)g_ctl(d,416,&c[3],3,v,sel==3,24);
 }

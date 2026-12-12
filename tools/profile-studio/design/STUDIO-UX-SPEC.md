@@ -416,6 +416,20 @@ What they said is now carried by:
 - the tool list (where you are);
 - the gold bar (what has focus).
 
+### 8.5 The dial sign
+
+Added in round 22 because the owner asked for a picture instead of "front dial" and "rear dial" in words. It marks a
+value that one of the camera's two dials sets. It shows both dials from above, as the camera is held:
+- the far disc, up and to the left, is the front dial;
+- the near disc, down and to the right, is the rear dial.
+
+The dial meant is drawn solid with its knurling, in the label's colour (gold when the control has focus). The other
+dial is a thin outline. The sign is 26 x 26 px and sits after a control's name, or before a value at the right.
+
+`g_dial_sign` in `studioui.c` draws it; `g_slider_dial` draws a slider with it. First use: Split tone, where the band's
+colour has the rear sign and its strength the front sign. Use the sign wherever the two dials do different things on one
+control. Don't use it where only the front dial changes values, which is the default rule.
+
 ## 9. Where this design departs from the owner's suggestions
 
 - **MENU is not "Exit".**
