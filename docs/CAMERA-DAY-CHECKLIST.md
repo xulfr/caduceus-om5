@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 26, written 2026-12-12)
+# Next camera day: what to check (round 27, written 2026-12-12)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -6,6 +6,7 @@ Round 23 (CADCOLOR 0.27): **G** (round 22's notes) first, then F and E.
 Round 24 (CADCOLOR 0.29, core 0056): **I** (the strip's look complete over Live View) and **H** (camera base) first, then G, F and E.
 Round 25 (CADCOLOR 0.30, core 0057): **J** (the restart after OK, the look's WB while scrolling) first, then I and H.
 Round 26 (CADCOLOR 0.30, core 0058): **K** (the screen after OK) first, then J, I and H.
+Round 27 (CADCOLOR 0.31, core 0060): **L** (a fresh card's first minutes) first, then K and J.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -79,6 +80,27 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## L. Round 26's notes: a fresh card's first minutes (CADCOLOR 0.31, core 0059, 0060)
+Round 26: on a fresh card the first OK on the control panel's Picture Mode did nothing and the camera restarted; then
+Studio opened but scrolling showed only part of each look until a first OK. Why: a fresh card has no saved profile
+(the log's `store CREATPRF: no saved data`), so the camera starts on plain Natural, and a look's camera settings live in
+a Colour Profile that is not in use until the first OK. That is why it happened on the first boot of each new card,
+and why it was fine after one OK - not bedding in. The restart was 4.5 s after power-on, while CREATPRF was still
+setting the 40 profiles' pictures, which the control panel lists (R5-2's pattern).
+- Core 0059 (API 47): Studio may choose the picture mode during any key of its visit. Over plain Natural the first
+  look shown puts the camera on the home Colour Profile (Colour Profile 1 until you choose one) so the whole look
+  shows; OK goes home (or asks) as before; MENU (Stock modes) puts the profile's own settings back and the camera
+  back on Natural. A half-press leaves it on that profile until Studio's next OK or MENU.
+- Core 0060: the profiles' pictures are not changed while the control panel, the picture mode screen or a menu is
+  up; CREATPRF waits and goes on after.
+Use the debug card, as a fresh card: copy only `OMKIT` without the old `OMKIT/STORE` folder (keep it aside to put back).
+1. Power on and open the control panel's Picture Mode at once (within 5 s), a few times (power off between): any
+   restart? The log's `pictures set ... (N waits)` line says how often the pictures waited.
+2. On plain Natural, open Studio and scroll: does each look show complete (colour, contrast, WB) from the first?
+   The log should say `Natural lent to Colour Profile 1 for the preview`.
+3. Then MENU: the camera's own screen on Natural (`Natural back`)? And OK on a look instead: Colour Profile 1 in use
+   with that look (`Colour Profile 1 chosen over Natural`)?
 
 ## K. Round 25's notes (core 0058)
 Round 25: no restart, but after OK the screen took about 1.5 s to go back to shooting (core 0057 waited for the

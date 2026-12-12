@@ -1185,6 +1185,13 @@ static s16 cp_own[CP_MAX],cp_now[CP_MAX];
 static int cp_n;
 static int cp_due;                       /* cp_own not back yet (a write refused): logged once */
 static int cp_writing;                   /* 1 during a preview's write (the tests tell it from an apply's) */
+static int cp_lent=-1;                    /* round 27: plain Natural lent to Colour Profile cp_lent for a preview, -1 not */
+/* The active profile as the user chose it: Natural while it is lent to a preview */
+static u32 lent_get(void)
+{
+    u32 p=api->prof_get();
+    return cp_lent>=0 && p==OMK_PROF_COLOR((u32)cp_lent+1)?OMK_PROF_NONE:p;
+}
 static void cp_applied(u32 k,const u16 *cells,u32 n);
 static int cp_own_of(u16 cell,s16 *v);
 static int write_look(u32 k, const look_t *l, int wb, int kelvin)
@@ -1567,7 +1574,7 @@ static int mono_visit_open(u32 k,int nodest)
 /* Moving between kinds changes only the editor context. Camera selection waits for OK. */
 static void library_focus(int item)
 {
-    u32 p=api->prof_get(), n=OMK_PROF_NUM(p);
+    u32 p=lent_get(), n=OMK_PROF_NUM(p);
     int valid=p!=OMK_PROF_NONE && n>=1 && n<=PROFILES;
     int kind=item>=0?item>=nlooks:item==LR_NEW_MONO?1:item==LR_NEW?0:item==LR_SETTINGS?mono_visit:valid && OMK_PROF_IS_MONO(p);
     if(kind!=mono_visit){
@@ -2892,11 +2899,13 @@ static void cc_preview(const look_t *l)
  * apply. An end outside a write window (a half-press, sleep, power-off) leaves them due: back at the next window (the
  * next key of a visit or OK / INFO on the screen), logged. [CADCOLOR] lib_cells = off: the tables only, as before */
 static int cp_put(const u16 *c,const s16 *v,u32 n);
+static int cp_preview(const look_t *l,int k,int wb,int kelvin);
 /* An apply wrote cells[0..n) into Colour Profile k (in its press): those are the profile's own now; a setting the preview
  * changed and the apply did not write (the look keeps the camera's WB) gets its own back in the same press */
 static void cp_applied(u32 k,const u16 *cells,u32 n)
 {
     u16 c[CP_MAX];s16 w[CP_MAX];u32 m=0,j;
+    if(cp_k>=0 && cp_k!=(int)k){cp_preview(0,-1,-1,0);return;}   /* the preview was in another profile: its own back */
     if(cp_k!=(int)k)return;
     for(int i=0;i<cp_n;i++){
         for(j=0;j<n && cells[j]!=cp_cell[i];j++)
@@ -2975,6 +2984,52 @@ static int cp_own_of(u16 cell,s16 *v)
     for(int i=0;i<cp_n;i++)if(cp_cell[i]==cell){*v=cp_own[i];return 1;}
     return 0;
 }
+/* Round 27 (owner: "the live view wasn't applying the profiles while scrolling ... selecting one of them worked"): a
+ * fresh card has no saved profile, so the camera starts on plain Natural, and a visit opened over it had no Colour
+ * Profile to show a look's camera settings in - only its tables - until the first OK. Core API 47: pm_select during any
+ * key of the visit. The first preview over plain Natural chooses the home Colour Profile (Colour Profile 1 until one is
+ * chosen) for it; the visit still has no profile to apply to (OK goes home or asks, as before). Left for the stock
+ * modes (MENU): the profile's own settings back, then Natural, in that key. A visit ended outside Studio's keys (a
+ * half-press) cannot choose: the camera stays on the lent profile, the next visit opens as over Natural (lent_get) and
+ * goes on with it. 1 - lent: preview_k is that profile */
+static int cp_lend(void)
+{
+    int k=style.home[0]>=0 && style.home[0]<PROFILES?style.home[0]:HOME_DEFAULT,rc;
+    if(cp_lent>=0){
+        if(api->prof_get()==OMK_PROF_COLOR((u32)cp_lent+1)){preview_k=cp_lent;return 1;}
+        cp_lent=-1;                          /* the mode changed some other way: nothing to give back */
+    }
+    if(!no_dest||cc_home||mono_visit||!visit||!lib_cells_on||!api->pm_natural||!api->pm_natural())return 0;
+    rc=api->pm_select(self,OMK_PROF_COLOR((u32)k+1));
+    if(rc){
+        static int told;
+        if(!told++)api->log(self,OMK_LOG_WARN,"studio: Natural not lent to Colour Profile %d for the preview (%d)",k+1,rc);
+        return 0;
+    }
+    settle();
+    cp_lent=k;preview_k=k;
+    api->log(self,OMK_LOG_INFO,"studio: Natural lent to Colour Profile %d for the preview",k+1);
+    return 1;
+}
+/* Leaving the visit without an apply, in its key and before visit_end: the lent profile's own settings back, then
+ * Natural (both need the visit) */
+static void cp_give_back(void)
+{
+    int rc;
+    if(cp_lent<0 || !visit)return;
+    if(cp_k>=0)cp_preview(0,-1,-1,0);
+    if(cp_k>=0)return;                      /* not back: the profile is kept until the next visit's key */
+    if(api->prof_get()!=OMK_PROF_COLOR((u32)cp_lent+1)){cp_lent=-1;return;}
+    rc=api->pm_select(self,OMK_PROF_NONE);
+    if(rc){
+        static int told;
+        if(!told++)api->log(self,OMK_LOG_WARN,"studio: Natural not back yet (%d): at the next key",rc);
+        return;
+    }
+    settle();
+    api->log(self,OMK_LOG_INFO,"studio: Natural back (Colour Profile %d was lent for the preview)",cp_lent+1);
+    cp_lent=-1;
+}
 /* The shown recipe's camera settings (l, 0 none) in the profile preview_k is, its WB with them; where the camera's WB
  * is not the recipe's, Live View's WB gains from the one in force (R4-8) */
 static void preview_cells(const look_t *l,const struct recipe *r)
@@ -3011,7 +3066,7 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
-         preview_cells(no_dest?0:&l,&r);}
+         preview_cells(no_dest && !cp_lend()?0:&l,&r);}
         dirty=1;
     }else if(lib_preview_on && studio_on && visit && !mono_visit && style.page==ST_LIBRARY && !style.sheet &&
              style.lib_item>=0 && style.lib_item<nlooks){
@@ -3025,7 +3080,7 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
-         preview_cells(no_dest?0:&l,&r);}   /* round 23: its camera settings too */
+         preview_cells(no_dest && !cp_lend()?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
         style.lib_preview=1;style.see_through=0;
         dirty=1;
         return;
@@ -3381,6 +3436,10 @@ static int home_apply(omk_ev_pm_key *d,u32 k,int draft)
     rc=api->pm_select(self,cc_home?OMK_PROF_CC:OMK_PROF_COLOR(k+1));
     if(rc){style.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return 0;}
     settle();
+    if(cp_lent>=0){                         /* round 27: chosen - Natural is not given back */
+        api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u chosen over Natural",k+1);
+        cp_lent=-1;
+    }
     if(!cc_home){
         if(style.home[0]!=(int)k)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u is home",k+1);
         style.home[0]=(int)k;
@@ -3456,6 +3515,7 @@ static void edit_selected(void)
 /* Leave for the camera's own Picture Mode screen (MENU, or OK on Picture modes) */
 static void stock_modes(void)
 {
+    cp_give_back();
     view.open=0;
     api->visit_end(self,visit);
     visit=0;from_scp=0;no_dest=0;
@@ -3666,6 +3726,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
         if(d->key==OMK_KEY_OTHER)return 0;
         if(d->key==OMK_KEY_MENU){
             tail=OMK_KEY_MENU;
+            cp_give_back();
             view.open=0;
             api->visit_end(self,visit);
             visit=0;
@@ -3732,6 +3793,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
         break;
     case OMK_KEY_MENU:                      /* Stock modes: the camera's own screen, open as it is */
         tail = OMK_KEY_MENU;
+        cp_give_back();
         view.open = 0;
         api->visit_end(self, visit);
         visit = 0;
@@ -3768,7 +3830,7 @@ static void on_key(omk_ev *ev, void *data, void *ctx)
 static void on_entry(omk_ev *ev, void *data, void *ctx)
 {
     omk_ev_pm_entry *d = data;
-    u32 p = api->prof_get(), n = OMK_PROF_NUM(p);
+    u32 p = lent_get(), n = OMK_PROF_NUM(p);
     int ok;
 
     (void)ctx;
@@ -4007,6 +4069,7 @@ static void step(void *ctx)
         api->log(self,OMK_LOG_WARN,"studio: the visit ended over a preview: Colour Profile %d keeps its camera settings "
                  "until the next key",cp_k+1);
         cp_due=1;
+        if(cp_lent>=0)api->log(self,OMK_LOG_WARN,"studio: and the camera stays on it (lent from Natural) until then");
     }
     if(custom_on && !visit)custom_poll();   /* not under a visit: its draft and preview stay as they are */
     if(names_on)names_poll();

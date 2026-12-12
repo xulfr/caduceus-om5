@@ -112,6 +112,8 @@ static void logger(omk_mod *m,int level,const char *fmt,...){
 }
 static u32 profile(void){return current_profile;}
 static int cc_stored;                       /* the stored picture mode is the stock Color Creator (no profile active) */
+static int natural_on;                      /* round 27: core API 47's pm_natural (0: as a core before it) */
+static int natural_fake(void){return natural_on && current_profile==OMK_PROF_NONE && !cc_stored;}
 static u32 picture_mode(void){return current_profile!=OMK_PROF_NONE?current_profile:cc_stored?OMK_PROF_CC:OMK_PROF_NONE;}
 static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
     (void)m;(void)end;(void)ctx;CHECK(screen==OMK_UI_PICTMODE);return ++generation;
@@ -1298,6 +1300,33 @@ static void entry_flow(void){
     studio_apply_job=0;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==2 && selected==OMK_PROF_COLOR(2) && writes==w+3);
     press(OMK_KEY_OK_UP,0);
+    {   /* Round 27 (owner, round 26: a fresh card - plain Natural - showed a look's tables only, not its camera settings,
+           until the first OK): core API 47, the first preview lends Natural to the home Colour Profile; MENU gives it
+           back with the profile's own settings; a half-press keeps it lent until the next visit, which opens as over
+           Natural; OK on the home keeps it */
+        int s0=selects,w0=writes;
+        natural_on=1;step(NULL);current_profile=OMK_PROF_NONE;
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+        CHECK(cp_lent==1 && selects==s0+1 && selected==OMK_PROF_COLOR(2) && current_profile==OMK_PROF_COLOR(2));
+        CHECK(cp_k==1 && preview_k==1 && no_dest && lent_get()==OMK_PROF_NONE && writes==w0);
+        press_raw(OMK_KEY_RIGHT,0);CHECK(cp_k==1 && selects==s0+1);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && cp_lent<0 && cp_k<0);   /* Stock modes: all back */
+        CHECK(selects==s0+2 && selected==OMK_PROF_NONE && current_profile==OMK_PROF_NONE && writes==w0);
+        press(OMK_KEY_MENU_UP,0);
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);CHECK(cp_lent==1 && selects==s0+3);
+        shelf_over(visit,0,0);step(NULL);CHECK(!visit && cp_lent==1 && cp_due);   /* a half-press: kept, logged */
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);   /* opens as over Natural, lent still */
+        CHECK(cp_lent==1 && selects==s0+3 && cp_k==1);
+        studio_apply_job=0;
+        CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && cp_lent<0 && cp_k<0 && writes==w0+1);   /* chosen */
+        CHECK(selected==OMK_PROF_COLOR(2) && current_profile==OMK_PROF_COLOR(2));
+        press(OMK_KEY_OK_UP,0);
+        natural_on=0;lib_cells_on=0;step(NULL);current_profile=OMK_PROF_NONE;   /* lib_cells off: never lent */
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);CHECK(cp_lent<0);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);lib_cells_on=1;
+        current_profile=OMK_PROF_COLOR(2);
+        selects=s0;writes=w0;               /* the counts the flow below goes on from */
+    }
     step(NULL);current_profile=OMK_PROF_NONE;
     /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied
      * to it and saved as new, in one OK */
@@ -1879,7 +1908,7 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.prof_effects=effects_fake,.cfg_str=config_text,
+        .pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.prof_effects=effects_fake,.cfg_str=config_text,
         .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);

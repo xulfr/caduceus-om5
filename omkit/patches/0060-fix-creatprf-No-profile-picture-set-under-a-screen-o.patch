@@ -1,0 +1,191 @@
+From f3dbc339f786e2e0c6a7c6ec6bf0a9cc34269b01 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 12:17:45 +0000
+Subject: [PATCH] fix(creatprf): No profile picture set under a screen of the
+ camera
+
+Round 26: a fresh card restarted as the control panel opened 4.5 s after
+power-on, while CREATPRF was setting the 40 profiles' pictures from the core
+loop - the screens list those pictures. prof_picture now answers -4 (not now)
+while the control panel, the picture mode screen, a menu, a passing state or a
+visit is up; CREATPRF does that step again once the screen is down.
+---
+ src/core/include/omk_drv.h      |  2 ++
+ src/core/prof.c                 | 17 +++++++++++++++
+ src/modules/creatprf/creatprf.c | 37 ++++++++++++++++++++++++---------
+ src/sdk/include/omk_api.h       |  3 ++-
+ tests/host/test_mod.c           |  8 +++++++
+ 5 files changed, 56 insertions(+), 11 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 4d6f69d..f917c91 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -541,6 +541,8 @@ int drv_obj_read(u32 kind, u32 id, drv_obj *o);
+ int drv_mutex_read(u32 cpu, u32 i, drv_obj *o);
+ enum { DRV_UI_HALF = 1, DRV_UI_TRANSIENT = 2 };
+ #define DRV_APP_SHOOTING 0x5100
++#define DRV_APP_PICTMODE 0x5704             /* the picture mode screen */
++#define DRV_APP_PANEL 0x5911                /* the control panel, the menus */
+ #define DRV_KEYS_S1_UP 0x02                 /* drv_ui_probe's keys: bit 1 set while the shutter is not half-pressed (camera
+                                                logs: 0x14 with the half-press state 0x5101, 0x16 after it) */
+ int drv_ui_probe(u32 *app, u32 *keys);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 9740c74..49b4885 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -420,6 +420,21 @@ int prof_picture_size(u32 pic, u32 *w, u32 *h)
+     return drv_prof_picture_size(pic, w, h);
+ }
+ 
++/* API 47: a screen of the camera over shooting (the control panel, the picture mode screen, a menu, a passing state) or
++ * a visit: the pictures it lists are not changed under it (round 26: a fresh card restarted as the control panel opened
++ * 4.5 s after power-on, while the 40 profiles' pictures were being set) */
++static int screen_up(void)
++{
++    u32 app, keys;
++    int rc = drv_ui_state(&app, &keys);
++
++    if (ui_visit_any())
++        return 1;
++    if (rc < 0)                             /* not readable: as before */
++        return 0;
++    return rc == DRV_UI_TRANSIENT || app == DRV_APP_PICTMODE || app == DRV_APP_PANEL;
++}
++
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+ {
+     u32 ww, hh;
+@@ -427,6 +442,8 @@ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+ 
+     if (!m || m != owner || !pixels || prof_picture_size(pic, &ww, &hh) || !w || w > ww || h != hh)
+         return -1;
++    if (screen_up())
++        return -4;
+     rc = drv_prof_picture(pic, w, h, pixels);
+     if (rc)
+         log_printf(OMK_LOG_WARN, "profiles: picture %x not set, code %d", pic, rc);
+diff --git a/src/modules/creatprf/creatprf.c b/src/modules/creatprf/creatprf.c
+index 106b01d..52a39bf 100644
+--- a/src/modules/creatprf/creatprf.c
++++ b/src/modules/creatprf/creatprf.c
+@@ -53,6 +53,9 @@ static void on_choice(u32 prof, void *ctx)
+ }
+ 
+ /* One picture from the module file on the card to core. 1 set, 0 no resource for it, -1 refused */
++#define LATER (-9)                          /* load_picture: a screen of the camera is up (API 47) - the step again later */
++static u32 pic_waits;
++
+ static int load_picture(u32 pic)
+ {
+     const u8 *px;
+@@ -83,6 +86,8 @@ static int load_picture(u32 pic)
+         return -1;
+     }
+     rc = api->prof_picture(self, pic, rw, rh, px);
++    if (rc == -4)
++        return LATER;
+     if (rc)
+         api->log(self, OMK_LOG_WARN, "picture %x refused, code %d", pic, rc);
+     return rc ? -1 : 1;
+@@ -118,26 +123,35 @@ static void count(int r)
+ /* 1 - more steps to come */
+ static int pictures_step(void)
+ {
+-    u32 v, prof, n = pic_step, t0 = api->ms();
++    u32 v, prof, n = pic_step, t0 = api->ms(), set = pic_set, missing = pic_missing, failed = pic_failed;
++    int r = 0;
+ 
+     if (n < pic_colors + pic_monos) {
+         prof = n < pic_colors ? OMK_PROF_COLOR(n + 1) : OMK_PROF_MONO(n - pic_colors + 1);
+         /* the plain pictures only: an "edited" variant not set shows the plain one (core); the camera has no "*" */
+-        for (v = 0; v < 2 + PAIRS; v++)
+-            count(load_picture(v < 2 ? OMK_PIC_MODE(prof, v) : v == 2 ? OMK_PIC_LABEL(prof, 0) : v == 3 ?
+-                               OMK_PIC_PANEL(prof, 0) : OMK_PIC_SHOOT(prof, 0)));
++        for (v = 0; v < 2 + PAIRS && r != LATER; v++)
++            count(r = load_picture(v < 2 ? OMK_PIC_MODE(prof, v) : v == 2 ? OMK_PIC_LABEL(prof, 0) : v == 3 ?
++                                   OMK_PIC_PANEL(prof, 0) : OMK_PIC_SHOOT(prof, 0)));
+     } else {
+-        for (v = 0; v < OMK_EDITOR_PICTURES; v++)  /* the editor's own pictures (the camera has the rest) */
+-            count(load_picture(OMK_PIC_EDITOR(v)));
++        for (v = 0; v < OMK_EDITOR_PICTURES && r != LATER; v++)  /* the editor's own pictures (the camera has the rest) */
++            count(r = load_picture(OMK_PIC_EDITOR(v)));
+     }
+     pic_ms += api->ms() - t0;
++    if (r == LATER) {                       /* the whole step again once the screen is down */
++        pic_set = set;
++        pic_missing = missing;
++        pic_failed = failed;
++        if (!pic_waits++)
++            api->log(self, OMK_LOG_INFO, "pictures wait while a screen of the camera is up (profile step %u)", n);
++        return 1;
++    }
+     pic_step++;
+     if (pic_step <= pic_colors + pic_monos)
+         return 1;
+     if (pic_failed)
+         api->log(self, OMK_LOG_WARN, "%u pictures set, %u not in the module file, %u failed", pic_set, pic_missing, pic_failed);
+-    api->log(self, OMK_LOG_INFO, "%u pictures set in %u ms of work, %u ms after the first", pic_set, pic_ms,
+-             api->ms() - pic_t0);
++    api->log(self, OMK_LOG_INFO, "%u pictures set in %u ms of work, %u ms after the first (%u waits)", pic_set, pic_ms,
++             api->ms() - pic_t0, pic_waits);
+     return 0;
+ }
+ 
+@@ -145,7 +159,7 @@ static void pictures_start(u32 colors, u32 monos)
+ {
+     pic_colors = colors;
+     pic_monos = monos;
+-    pic_step = pic_set = pic_missing = pic_failed = pic_ms = 0;
++    pic_step = pic_set = pic_missing = pic_failed = pic_ms = pic_waits = 0;
+     pic_t0 = api->ms();
+ }
+ 
+@@ -240,7 +254,10 @@ int module_init(const omk_api *a, omk_mod *m)
+     } else {
+         OMK_LOG_D(api, self, "profiles service enabled, setting the pictures");
+         while (pictures_step())
+-            ;
++            if (pic_waits) {                /* a screen is up: the rest from the core loop */
++                api->every(self, 250, pictures_tick, 0);
++                break;
++            }
+     }
+     mono_filters();
+     if (active != OMK_PROF_NONE) {
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 72bfc9f..ba3ee03 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -263,7 +263,8 @@ typedef struct {
+      * wide, a label may be narrower. 0; -1 no such picture here.
+      * prof_picture: only from the owner; the pixels may be freed after the call. An edited variant that is not set shows the
+      * plain one (the large mode icon, the not-edited label, panel and shooting sign). 0; -1 not the owner, bad id or size;
+-     * -2 no memory; -3 the firmware's table is not as expected */
++     * -2 no memory; -3 the firmware's table is not as expected; -4 (API 47) not now: a screen of the camera is over
++     * shooting (the control panel, the picture mode screen, a menu) or a visit is open - try again later */
+     int (*prof_picture_size)(u32 pic, u32 *w, u32 *h);
+     int (*prof_picture)(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+ 
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 69a4823..0c65fc7 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -478,6 +478,14 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(api->prof_picture(m, OMK_PIC_LABEL(OMK_PROF_COLOR(1), 0), 125, 39, px) == -1);     /* too wide */
+         CHECK(api->prof_picture(m, OMK_PIC_LABEL(OMK_PROF_COLOR(1), 0), 107, 40, px) == -1);     /* wrong height */
+         CHECK(api->prof_picture(m, 0x777, 66, 50, px) == -1);
++        {   /* API 47: not under a screen of the camera */
++            u32 was = host_app;
++            host_app = 0x5911;
++            CHECK(api->prof_picture(m, OMK_PIC_MODE(OMK_PROF_MONO(1), OMK_PROF_ICON_LARGE), 80, 60, px) == -4);
++            host_app = 0x5704;
++            CHECK(api->prof_picture(m, OMK_PIC_MODE(OMK_PROF_MONO(1), OMK_PROF_ICON_LARGE), 80, 60, px) == -4);
++            host_app = was;
++        }
+         CHECK(api->prof_picture(module_at(1), OMK_PIC_MODE(OMK_PROF_COLOR(1), 0), 66, 50, px) == -1 || module_at(1) == m);
+         CHECK(host_icons == before + 2);
+     }
+-- 
+2.43.0
+

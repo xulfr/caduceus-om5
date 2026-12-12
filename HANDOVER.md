@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-12 (round 26 read; round 27 cards).** Fresh card (no CORE/CREATPRF store) = plain Natural, so the strip
+had no Colour Profile to write a look's cells into until the first OK (the owner's "first boot for each card").
+Core 0059 (API 47): `drv_pm_select` also in any key of a visit (`pmk_active && ui_visit_any()`, not `pc_busy`);
+`pm_natural()`. CADCOLOR 0.31: `cp_lend` puts plain Natural on the home CP for the preview (`cp_lent`, `lent_get` keeps
+the visit no_dest); `cp_give_back` on MENU / Stock modes; `home_apply` keeps it. The SCP restart 4.6 s after boot came
+while CREATPRF set pictures: core 0060 `prof_picture` -4 under app 0x5704/0x5911/transition or a visit; CREATPRF redoes
+the step. RAM log of that run not recovered. Checklist L, ROADMAP R5-28.
+
 **2026-12-12 (round 25 read; round 26 cards).** No restart, but each OK took ~1.5 s to leave (core flip waited for the
 screen to close, the screen's timeout waited for the flip; only KT_KEYS_HELD_MS ended it), and once a half-press then
 left app 0x5704 with no key or lever answering (battery pull). Core 0058: `kt_settle(2)` from `drv_edp_settle_key` at
@@ -53,12 +61,6 @@ development job's mode fields and own Cb/Cr; the core calls the firmware's tone/
 `drv_fw_mode_k`) with another mode code. RX_BASE/RX_BASE2/RX_BASE_MIX (RX_COUNT 20, WP_BASE.., STUDIO_ADJ 78, CDCM 4,
 `mix_base` + mix.mjs `mixBase`, shared vectors); `camera_base()` in cadcolor.c: tone delta over Natural's, gains ratio
 (P_GAINS). Base page rows 3-4. research/BASE-MODES-2026-12-12.md; checklist H. In the round 24 cards.
-
-**2026-12-12 (round 22 notes; host only, R5-21..24).** CADCOLOR 0.27: `home = cp` default (`home_cc` true only
-for "cc"), HOME_DEFAULT 0 (Profile 1; archives' stored home kept, header byte limited to -1..2); `style.ws_on` on the
-Base page; Split tone's band one stop (rear = colour via ws_dial half 0, front = strength); Grain CK_NUM, fx.chroma 0.
-Core 0054 (debug): `skip_*` in ispdrv logs pipe B jobs the override skips (peaking). Checklist G. Round 22 cards were
-0.26; 0.27 not built.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
