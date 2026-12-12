@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-12 (round 24 read; round 25 cards).** Restart after OK on a strip look (3 of 4; round 23 once): each run's
+last line the core task's `kind tables back` while the screen closed. Core 0057: `kt_settle(gui)`; the core task flips
+only out of the picture mode screen (app not 0x5704, not leaving, not passing) for 300 ms; GUI path not while leaving;
+the line names the task. CADCOLOR 0.30: `cp_preview` keeps a table of every setting it wrote (`cp_cell/own/now`, up to
+48) incl. the WB mode, Kelvin and the shift as write_look gives them, so a look's WB shows with the camera on Auto;
+`preview_cells` skips the WB gains then; `cp_applied` puts back what an apply did not write; `wb_snapshot` and Capture
+read the own values (`cp_own_of`). Checklist J.
+
 **2026-12-12 (round 23 read; round 24 cards).** Owner: the green on Colour Profiles is fixed. Scrolling the strip
 showed a look only partly (tables yes, the profile cells no) until OK. Core 0056 (API 46): `prof_window()` also open
 for any picture mode screen key while a visit is up. CADCOLOR 0.29: `cp_preview()` writes the highlighted look's (or
@@ -45,12 +53,6 @@ for "cc"), HOME_DEFAULT 0 (Profile 1; archives' stored home kept, header byte li
 Base page; Split tone's band one stop (rear = colour via ws_dial half 0, front = strength); Grain CK_NUM, fx.chroma 0.
 Core 0054 (debug): `skip_*` in ispdrv logs pipe B jobs the override skips (peaking). Checklist G. Round 22 cards were
 0.26; 0.27 not built.
-
-**2026-12-11 (host only, R5-19).** Grain in Live View: core 0052 plus CADCOLOR 0.26. S gives a colour mode's
-photo Live View developments (type 0x0030, stage 0, its job key 9 or 11, stock case 0) the Monochrome Profile's Live View
-blend case 32, the generator. A writes Y 50/75/100 x `[grain] live`% and the chroma (select 0x24). The debug log
-names the Live View job key seen. The grain row's note is "Live View: approx.". Glow and vignette are not built: they
-need the ART planner or a map on the CPU 2 path (research/LIVE-VIEW-EFFECTS-2026-12-11.md). Checklist F. Round 22 cards.
 
 **2026-12-11 (round 20 read; host only, R5-17).** CADCOLOR 0.24: no tools-list page (`ws_focus=0` is the rail, drawn
 over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); front dial sign flipped once in the

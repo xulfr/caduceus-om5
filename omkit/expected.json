@@ -56,21 +56,22 @@
     "0053-feat-debug-A-census-of-the-Live-View-passes-in-the-d.patch",
     "0054-feat-debug-The-Live-View-jobs-the-colour-override-sk.patch",
     "0055-feat-isp-A-camera-picture-mode-as-a-base-its-tone-an.patch",
-    "0056-feat-prof-prof_write-during-any-key-of-a-module-s-vi.patch"
+    "0056-feat-prof-prof_write-during-any-key-of-a-module-s-vi.patch",
+    "0057-fix-ui-The-kind-tables-back-only-out-of-the-picture-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "b04aaa32730b77280b764bc3ae571420ae305e8bdeb1a62edba1bb7c2c884358",
-      "size": 156672
+      "sha256": "5bf7ac2a08769286d28a765c459b157ef3d57b7f7d4fdc10171d4fceb9c3f52d",
+      "size": 156864
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "30e4c77f51e33f2c9b92f132e715b8e6b3cec05da7e6e4dd2b07e4968ea9994e",
-      "size": 235584
+      "sha256": "f0d52f7e12470030766fb7baff42d916d443a4e48a9db7700fae560157174cc8",
+      "size": 235776
     },
     "CADCOLOR.OMM": {
-      "sha256": "a95bfb156bb8cfd07b4fbf0b09d7400e596e5b27b9d91c38a91217098d59d662",
-      "size": 147972
+      "sha256": "355a9bffccf8744d34b0237113cb0b838e5cae5fdb0b90aaf2331e1651a170d4",
+      "size": 149048
     },
     "CADDRAWT.OMM": {
       "sha256": "e65254acc73b751a6d994ad1e085c6e9b7f5f26423a8c1ec6b1cb001ebfef1b7",

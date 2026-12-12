@@ -146,17 +146,22 @@ static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
         for(u32 i=0;i<n;i++)v[i]=cell_store[c[i]];
         return 0;
     }
+    if(n==1){CHECK((c[0]>=904 && c[0]<=984) || (c[0]>=1580 && c[0]<1606));v[0]=cell_store[c[0]];return 0;}   /* round 25: a preview's, one at a time */
     CHECK(n==MONO_CELLS && c[0]>=1007 && c[0]<=1009);
     for(u32 i=0;i<n;i++)v[i]=cell_store[c[i]];
     return 0;
 }
+static int cp_idx(u16 cell){int i=0;while(i<cp_n && cp_cell[i]!=cell)i++;CHECK(i<cp_n);return i<cp_n?i:0;}   /* round 25 */
 static int cp_writes,cp_window=1;          /* round 24: a preview's cells (core API 46: a visit's keys) */
 static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
     (void)m;
     if(cp_writing){
         if(!cp_window)return -2;
-        CHECK(!cc_home && n>=1 && n<=LOOK_CELLS);
-        for(u32 i=0;i<n;i++){CHECK(c[i]>=904 && c[i]<=984);cell_store[c[i]]=v[i];}
+        CHECK(!cc_home && n>=1 && n<=32);
+        for(u32 i=0;i<n;i++){
+            if(c[i]==1578)fake_wb=v[i];else if(c[i]==1632)fake_kelvin=v[i];
+            else{CHECK((c[i]>=904 && c[i]<=984) || (c[i]>=1580 && c[i]<1606));cell_store[c[i]]=v[i];}
+        }
         cp_writes++;return 0;
     }
     /* the recipe's WB mode (and Kelvin) after its Colour Profile cells: taken off, the rest checked as before */
@@ -890,6 +895,10 @@ static void actions_flow(void){
     press(OMK_KEY_INFO,0);snapshot("see-through-fx");press(OMK_KEY_INFO,0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);snapshot("ws-fx-nav");
     /* R4-8: the A-B shift over Live View as the matrix's gains while the draft keeps the camera's WB mode */
+    lib_cells_on=0;                         /* (round 25: with lib_cells the camera's own WB is written instead, below) */
+    press_raw(OMK_KEY_INFO,0);press_raw(OMK_KEY_INFO,0);   /* the preview's own back (a key; the see-through on, off) */
+    fake_wb=18;for(int i=1580;i<1606;i++)cell_store[i]=0;wb_snapshot();   /* the camera as R4-8 has it (the fake's apply
+                                                                          writes no WB of its own) */
     t_live=1;ws_to(WT_WB,2);press(OMK_KEY_DIAL_FRONT,2);step(NULL);
     CHECK(style.wb_live && preview.wb_ab==2 && !preview.wb_gm && preview_k>=0 && last_block_on &&
           ((last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8)&OMK_ISPB_P_MATRIX));
@@ -915,7 +924,11 @@ static void actions_flow(void){
     CHECK(style.wb_live && !preview.wb_kr && !preview.wb_kb);
     fake_wb=18;wb_snapshot();press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_WB]==2);step(NULL);
     press(OMK_KEY_DIAL_FRONT,-2);CHECK(!preview.wb_ab);tap_ok();t_live=0;
-    ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);go_left();
+    lib_cells_on=1;fake_wb=18;wb_snapshot();
+    ws_to(WT_WB,0);press(OMK_KEY_DIAL_FRONT,3);
+    CHECK(fake_wb==8 && style.wb_live && !preview.wb_kr && !preview.wb_kb && cam_wb.mode==18);   /* round 25: the draft's
+                                            WB mode the camera's own while shown; Studio still knows the profile's own */
+    go_left();
     ws_value(&wsd,&v);
     CHECK(v.x[RX_HALATION]==3 && v.x[RX_HALATION+1]==-1 && v.x[RX_GLOW]==2 && v.x[RX_WB]==RXW_SHADE && !recipe_check(&v));
     wb_mode=-1;
@@ -939,8 +952,12 @@ static void actions_flow(void){
     browse(0);press(OMK_KEY_RIGHT,0);to_panel();
     {   /* round 24: a preview's cells are over them now - these stand for the profile's own (as Capture reads them) */
         u16 c[LOOK_CELLS];s16 x[LOOK_CELLS];look_t z={0};look_cells(&z,0,c,x);
-        CHECK(cp_k==0 && cp_writes);for(int j=0;j<LOOK_CELLS;j++)cp_own[j]=cell_store[c[j]]=(s16)(j<12?j%11-5:0);
-        cp_own[12]=1;cp_own[13]=-1;cp_own[14]=2;cp_own[15]=-3;cp_own[16]=4;
+        static const s16 o[5]={1,-1,2,-3,4};
+        CHECK(cp_k==0 && cp_writes);
+        for(int j=0;j<LOOK_CELLS;j++){
+            int i=0;while(i<cp_n && cp_cell[i]!=c[j])i++;
+            CHECK(i<cp_n);cp_own[i]=cell_store[c[j]]=(s16)(j<12?j%11-5:o[j-12]);
+        }
     }
     ws_to(WT_BASE,0);
     press(OMK_KEY_DIAL_FRONT,-2);CHECK(wsd.base_src==WS_CAPTURE && !strcmp(style.ws_base,"Colour 1 now"));
@@ -949,7 +966,7 @@ static void actions_flow(void){
     CHECK(v.look.sharpness==-1 && v.v[EV_SHARP]==-1 && v.look.highlights==2 && v.look.midtones==-3);
     CHECK(v.look.shadows==4 && v.v[EV_HUE]==own[0].v[EV_HUE]);
     snapshot("ws-capture");
-    cell_store[928]=9;cp_own[0]=9;          /* out of the camera's range: refused, the base stays */
+    cell_store[928]=9;{int i=0;while(i<cp_n && cp_cell[i]!=928)i++;CHECK(i<cp_n);cp_own[i]=9;}          /* out of the camera's range: refused, the base stays */
     press(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.base_src==WS_NEUTRAL);
     press(OMK_KEY_DIAL_FRONT,-1);CHECK(wsd.base_src==WS_NEUTRAL && !strcmp(style.message,"Camera settings out of range"));
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);reset_sheet();
@@ -1087,10 +1104,11 @@ static void list_flow(void){
 #define CELLS_ARE(look_x) do{for(int j=0;j<LOOK_CELLS;j++)if(j!=13)CHECK(cell_store[c[j]]==(look_x)[j]);}while(0)
         resolve(was,&r);look_cells(&r.look,(u32)preview_k,c,x);
         CHECK(cp_k==preview_k && !cp_due);CELLS_ARE(x);
-        for(int j=0;j<LOOK_CELLS;j++)own0[j]=cp_own[j];
-        cell_store[c[0]]++;cp_now[0]++;     /* one cell off (the test's looks share theirs): only it is written */
+        for(int j=0;j<LOOK_CELLS;j++)own0[j]=cp_own[cp_idx(c[j])];
+        cell_store[c[0]]++;cp_now[cp_idx(c[0])]++;   /* one cell off (the test's looks share theirs): only it is written */
         press_raw(OMK_KEY_RIGHT,0);resolve(style.lib_item,&r);look_cells(&r.look,(u32)preview_k,c,x);
-        CHECK(cp_k==preview_k && cp_writes==cw+1 && !memcmp(cp_own,own0,sizeof(own0)));CELLS_ARE(x);   /* the next */
+        CHECK(cp_k==preview_k && cp_writes==cw+1);CELLS_ARE(x);   /* the next */
+        for(int j=0;j<LOOK_CELLS;j++)CHECK(cp_own[cp_idx(c[j])]==own0[j]);
         press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==was && cp_writes==cw+1);
         press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k<0);CELLS_ARE(own0);   /* the preview over: its own back */
         press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(cp_k>=0);
@@ -1102,6 +1120,21 @@ static void list_flow(void){
         lib_cells_on=0;press_raw(OMK_KEY_RIGHT,0);CHECK(cp_k<0);CELLS_ARE(own0);   /* [CADCOLOR] lib_cells = off */
         press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==was && cp_k<0);lib_cells_on=1;
         press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_LEFT,0);CHECK(cp_k>=0);
+        {   /* Round 25 (owner, round 24: "not updating fully"): a look's WB mode the camera's own while it is shown (the
+               camera on Auto could not show a preset's temperature), the profile's own back after */
+            int fw0=fake_wb,seen=0;
+            for(int i=0;i<LIB_ROWS && !seen;i++){
+                resolve(style.lib_item,&r);
+                int want=rx_wb_camera(r.x[RX_WB]);
+                if(want>=0 && want!=fw0){CHECK(fake_wb==want && !preview.wb_kr && style.wb_live);seen=1;}
+                else press_raw(OMK_KEY_RIGHT,0);
+            }
+            CHECK(seen);
+            press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k<0 && fake_wb==fw0);
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
+            for(int i=0;i<LIB_ROWS && style.lib_item!=was;i++)press_raw(OMK_KEY_LEFT,0);
+            CHECK(style.lib_item==was);
+        }
 #undef CELLS_ARE
     }
     {   /* R5-16 touch: a frame tapped is highlighted (and shown), nothing chosen; a tab tapped is that tab */

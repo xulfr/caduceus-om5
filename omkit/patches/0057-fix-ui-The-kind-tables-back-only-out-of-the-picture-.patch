@@ -1,0 +1,115 @@
+From 2883b4cfd39f65953516a160476ed9bbad192579 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 11:55:52 +0000
+Subject: [PATCH] fix(ui): The kind tables back only out of the picture mode
+ screen (core task)
+
+Round 24 on the camera: OK on a Studio look, the screen went to shooting, froze and
+the camera restarted (3 of 4 applies; round 23 once). Each run's last line was the
+core task's 'kind tables back', 0.2..0.7 s after the full drawing ended, while the
+screen was still on its way out: the GUI task can be between two of the display
+functions of one drawing then. The core task now puts the five tables back only once
+the camera is out of the picture mode screen and not leaving it or in a passing state
+for 300 ms; the GUI task at the strip's handler as before, but not while leaving. The
+log line names which task put them back.
+---
+ src/platform/om5m2/fw1100/editor.c | 49 +++++++++++++++++++++++++-----
+ 1 file changed, 41 insertions(+), 8 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 2de804c..3fcddfd 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -425,7 +425,7 @@ void drv_edp_look_none(void)
+  * this covers the other places that order a Color Creator drawing. Also the renderer's dropped points to the log: the
+  * renderer (CPU 1) cannot log, it only counts; a warning at most every DROP_TOLD_MS while frames keep losing points */
+ #define DROP_TOLD_MS 5000
+-static void kt_settle(void);                /* below: full-screen drawings (API 30) */
++static void kt_settle(int gui);             /* below: full-screen drawings (API 30) */
+ static u32 osd_blanked;                     /* below: the panel updates that left the controls out (API 33) */
+ 
+ void drv_edp_service(void)
+@@ -445,7 +445,7 @@ void drv_edp_service(void)
+         }
+     }
+ 
+-    kt_settle();
++    kt_settle(0);
+     if (mode != EDP_OFF) {
+         item = g[0] == 0x04 && g[1] == 0x18 ? drv_setting_read(ID_ITEM) : 0;
+         if (item != (mode == EDP_LEVEL ? ITEM_LEVEL :
+@@ -623,9 +623,39 @@ static void kt_full(int on)
+         kt_off_ms = omk_ms() | 1;
+ }
+ 
+-/* Core task every loop and GUI task at the strip's handler: the substituted start's log line, and the entries back once
+- * our kind-7 drawing has ended (or never started) after the full drawing went down */
+-static void kt_settle(void)
++/* Round 24 (camera: OK on a look, the screen went to shooting, a freeze, a restart - 3 of 4 applies; round 23 once): the
++ * entries went back from the core task 0.2..0.7 s after the end, while the screen was still on its way to shooting -
++ * the run's last line each time (the RAM log stops within a millisecond). The GUI task may be between two of the five
++ * display functions of one drawing then (a Colour Profile's cells written in that press have the screen laid out
++ * again), the plane of one kind and the start or end of the other. Now the core task puts them back only once the
++ * camera is out of the picture mode screen and has stayed out (not leaving it, not the screen's state, not a passing
++ * state) for KT_CALM_MS; the GUI task at the strip's handler, between drawings, as before but not while leaving */
++#define KT_CALM_MS 300
++#define APP_PICTMODE 0x5704                 /* the application state of the picture mode screen (camera logs) */
++static u32 kt_calm_ms;                      /* since when the camera is calm for the core task's flip (0: not) */
++int drv_pm_leaving(void);                   /* drv.c: on the way to shooting after a full drawing */
++
++static int kt_core_calm(void)
++{
++    u32 app = 0, keys;
++    int rc = drv_ui_state(&app, &keys);
++
++    if (rc < 0) {                           /* not readable (USB MTP): as before */
++        kt_calm_ms = 0;
++        return 1;
++    }
++    if (rc || app == APP_PICTMODE || drv_pm_leaving()) {
++        kt_calm_ms = 0;
++        return 0;
++    }
++    if (!kt_calm_ms)
++        kt_calm_ms = omk_ms() | 1;
++    return omk_ms() - kt_calm_ms >= KT_CALM_MS;
++}
++
++/* Core task every loop (gui 0) and GUI task at the strip's handler (gui 1): the substituted start's log line, and the
++ * entries back once our kind-7 drawing has ended (or never started) after the full drawing went down */
++static void kt_settle(int gui)
+ {
+     volatile u32 *e = edp();
+     const volatile u16 *row = (const volatile u16 *)C3D_ROW;   /* written by this CPU (0x6030ece6): cached view */
+@@ -662,14 +692,17 @@ static void kt_settle(void)
+         return;                             /* ended only a moment ago: a new start may be on its way */
+     if (kt_started && !kt_seen && omk_ms() - kt_off_ms < KT_SETTLE_MS)
+         return;                             /* a start may still be on its way to the bridge */
++    if (gui ? drv_pm_leaving() : !kt_core_calm())
++        return;                             /* round 24: not while the screen is on its way out */
+     if (kt_started && !kt_logged)
+         log_printf(OMK_LOG_WARN, "ui: full screen: no kind-7 frame of ours was drawn (C3D id seen %u, kind-7 calls %u)",
+                    kt_seen, e[EDP_RENDERS7]);
+     if (!kt_write(0))
+         return;
++    kt_calm_ms = 0;
+     log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames, %u restarts, %u panel "
+-               "updates without controls, %u ms after the end)", id, e[EDP_FULLN], kt_restarts, osd_blanked,
+-               omk_ms() - kt_off_ms);
++               "updates without controls, %u ms after the end; %s)", id, e[EDP_FULLN], kt_restarts, osd_blanked,
++               omk_ms() - kt_off_ms, gui ? "GUI" : "core");
+     kt_off_ms = 0;
+     e[EDP_FULLN] = 0;
+ }
+@@ -707,7 +740,7 @@ u32 drv_edp_strip(void)
+     if (on && kt_on)
+         kt_started = 1;                     /* the GUI starts (or keeps) the strip's drawing: as kind 7 */
+     drv_unlock(st);
+-    kt_settle();
++    kt_settle(1);
+     if (!on && drv_pm_leaving())
+         return 3;                           /* 3: on its way to shooting after a full drawing - the background as the
+                                                handler left it, the controls still left out (drv_edp_osd) */
+-- 
+2.43.0
+

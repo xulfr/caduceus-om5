@@ -1,9 +1,10 @@
-# Next camera day: what to check (round 24, written 2026-12-12)
+# Next camera day: what to check (round 25, written 2026-12-12)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
 Round 23 (CADCOLOR 0.27): **G** (round 22's notes) first, then F and E.
 Round 24 (CADCOLOR 0.29, core 0056): **I** (the strip's look complete over Live View) and **H** (camera base) first, then G, F and E.
+Round 25 (CADCOLOR 0.30, core 0057): **J** (the restart after OK, the look's WB while scrolling) first, then I and H.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -77,6 +78,20 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## J. Round 24's notes (CADCOLOR 0.30, core 0057)
+Round 24: OK on a look from the strip, the screen went to shooting, froze for a second and the camera restarted (3 of
+4 applies; round 23 once). Every run's last line was `ui: full screen over: kind tables back`: the core put the
+drawing-kind tables back while the screen was still closing. Core 0057 does it only once the camera is out of the
+picture mode screen and settled for 0.3 s (the strip's own handler as before, but not while it closes). Round 24 also:
+the strip still did not show a look fully: with the camera's WB on Auto a look's WB preset could only show after OK.
+CADCOLOR 0.30 writes the look's WB (mode, Kelvin, shift) with its other settings while it is highlighted, and puts the
+camera's own back when you leave without OK (an OK on a look without a WB of its own puts it back too).
+1. OK on a look from the strip, at least 10 times, on different looks, with and without scrolling first: any freeze or
+   restart? The log now ends that line with `; core)` or `; GUI)`: send the log either way.
+2. Camera WB on Auto: scroll the strip. Do looks with a WB (Portra, Gold...) now look as they do after OK? Check the WB
+   icon on the screen after MENU out without OK: back to Auto?
+3. Same as I.1-I.4 otherwise.
 
 ## I. The strip's look complete while you scroll (CADCOLOR 0.29, core 0056) - round 23's note 2
 Round 23: scrolling the film strip changed Live View only partly; OK was needed. On a Colour Profile the look's

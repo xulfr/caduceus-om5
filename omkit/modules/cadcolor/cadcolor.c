@@ -1177,10 +1177,16 @@ static void wb_written(int wb, int kelvin, const look_t *l);
 /* Round 24: a preview's cells in a Colour Profile (cp_preview, below) */
 static int lib_cells_on=1;
 static int cp_k=-1;                      /* the Colour Profile holding a preview's cells, -1 none */
-static s16 cp_own[LOOK_CELLS],cp_now[LOOK_CELLS];
+/* Round 25: every camera setting a preview wrote - the 17 cells, and the white balance (mode 1578, Kelvin 1632, the
+ * shift of the look's WB mode, 1580 + i / 1593 + i): its own value (read before the first write) and the one it has now */
+#define CP_MAX 48
+static u16 cp_cell[CP_MAX];
+static s16 cp_own[CP_MAX],cp_now[CP_MAX];
+static int cp_n;
 static int cp_due;                       /* cp_own not back yet (a write refused): logged once */
 static int cp_writing;                   /* 1 during a preview's write (the tests tell it from an apply's) */
-static void cp_applied(u32 k);
+static void cp_applied(u32 k,const u16 *cells,u32 n);
+static int cp_own_of(u16 cell,s16 *v);
 static int write_look(u32 k, const look_t *l, int wb, int kelvin)
 {
     static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
@@ -1218,7 +1224,7 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
     }
     rc = n ? api->prof_write(self, cells, values, n) : 0;
     if (!rc && !cc_home)
-        cp_applied(k);                      /* round 24: the profile's cells are this look's now, no preview's */
+        cp_applied(k, cells, n);                      /* round 24: the profile's cells are this look's now, no preview's */
     if (!rc) {                              /* what the camera's WB now is, as far as Studio wrote it */
         wb_sent[0] = (s16)wb;
         wb_sent[1] = (s16)kelvin;
@@ -2123,9 +2129,8 @@ static int capture_recipe(struct recipe *r)
         return 0;
     }
     look_cells(&r->look,k,cells,got);
-    if(cp_k==(int)k){                       /* round 24: the profile holds a preview's: its own are these */
-        for(int j=0;j<LOOK_CELLS;j++)got[j]=cp_own[j];
-    }else if(api->prof_read(self,cells,got,LOOK_CELLS)){style.message="Camera settings not read";return -1;}
+    if(api->prof_read(self,cells,got,LOOK_CELLS)){style.message="Camera settings not read";return -1;}
+    for(int j=0;j<LOOK_CELLS;j++)cp_own_of(cells[j],&got[j]);   /* round 24: a preview's over them: their own */
     for(int j=0;j<12;j++)r->look.sat[j]=(signed char)got[j];
     r->look.contrast=(signed char)got[12];r->look.sharpness=(signed char)got[13];
     r->look.highlights=(signed char)got[14];r->look.midtones=(signed char)got[15];r->look.shadows=(signed char)got[16];
@@ -2757,15 +2762,19 @@ static void wb_snapshot(void)               /* in an OK or INFO press */
     s16 v[2] = {0, 0}, m = 0, k = 0;
     if (!api->prof_read || api->prof_read(self, &cell, &m, 1))
         return;
+    cp_own_of(1578, &m);                    /* round 25: a preview's WB over the camera's: its own */
     cell = 1632;
     if (api->prof_read(self, &cell, &k, 1))
         k = 0;
+    cp_own_of(1632, &k);
     for (u32 i = 0; i < 13; i++) {
         cells[0] = (u16)(1580 + i);
         cells[1] = (u16)(1593 + i);
         v[0] = v[1] = 0;
         if (api->prof_read(self, cells, v, 2))
             return;
+        cp_own_of(cells[0], &v[0]);
+        cp_own_of(cells[1], &v[1]);
         cam_wb.ab[i] = v[0];
         cam_wb.gm[i] = v[1];
     }
@@ -2882,44 +2891,98 @@ static void cc_preview(const look_t *l)
  * profile in use while it is shown; the profile's own, read before the first, go back when the preview ends without an
  * apply. An end outside a write window (a half-press, sleep, power-off) leaves them due: back at the next window (the
  * next key of a visit or OK / INFO on the screen), logged. [CADCOLOR] lib_cells = off: the tables only, as before */
-static void cp_applied(u32 k)
+static int cp_put(const u16 *c,const s16 *v,u32 n);
+/* An apply wrote cells[0..n) into Colour Profile k (in its press): those are the profile's own now; a setting the preview
+ * changed and the apply did not write (the look keeps the camera's WB) gets its own back in the same press */
+static void cp_applied(u32 k,const u16 *cells,u32 n)
 {
-    if(cp_k==(int)k){cp_k=-1;cp_due=0;}
+    u16 c[CP_MAX];s16 w[CP_MAX];u32 m=0,j;
+    if(cp_k!=(int)k)return;
+    for(int i=0;i<cp_n;i++){
+        for(j=0;j<n && cells[j]!=cp_cell[i];j++)
+            ;
+        if(j==n && cp_own[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=cp_own[i];}
+    }
+    if(m && cp_put(c,w,m))
+        api->log(self,OMK_LOG_WARN,"studio: Colour Profile %u: %u settings of the preview not put back",k+1,m);
+    cp_k=-1;cp_n=0;cp_due=0;
 }
-static void cp_preview(const look_t *l,int k)
+/* The preview's pairs to the camera, at most 32 a call; cp_now follows what was written. 0, else the first refusal */
+static int cp_put(const u16 *c,const s16 *v,u32 n)
 {
-    u16 cells[LOOK_CELLS];s16 v[LOOK_CELLS];
-    look_t any;
-    int rc;
-    if(cc_home||!api->prof_write||!api->prof_read)return;
+    int rc=0;
+    for(u32 at=0;at<n && !rc;at+=32){
+        u32 m=n-at<32?n-at:32;
+        cp_writing=1;rc=api->prof_write(self,c+at,v+at,m);cp_writing=0;
+        for(u32 j=0;!rc && j<m;j++)for(int i=0;i<cp_n;i++)if(cp_cell[i]==c[at+j])cp_now[i]=v[at+j];
+    }
+    return rc;
+}
+static int cp_at(u16 cell)                  /* cell's place in the table, read first if new; -1 not read (or full) */
+{
+    s16 v;
+    for(int i=0;i<cp_n;i++)if(cp_cell[i]==cell)return i;
+    if(cp_n==CP_MAX || api->prof_read(self,&cell,&v,1))return -1;
+    cp_cell[cp_n]=cell;cp_own[cp_n]=cp_now[cp_n]=v;
+    return cp_n++;
+}
+/* Look l (its cells; the WB mode wb >= 0 and Kelvin kelvin > 0 as an apply writes them; its shift) shown in Colour
+ * Profile k, or (l 0) the profile's own back. 1 - the look's white balance is the camera's now (Live View needs no WB
+ * gains of ours for it) */
+static int cp_preview(const look_t *l,int k,int wb,int kelvin)
+{
+    u16 cells[LOOK_CELLS+4],c[CP_MAX];s16 v[LOOK_CELLS+4],w[CP_MAX],want[CP_MAX];
+    u32 n,m=0;
+    int rc,wbi=-1;
+    if(cc_home||!api->prof_write||!api->prof_read)return 0;
     if(cp_k>=0 && (!l || k!=cp_k || !lib_cells_on)){      /* back to the profile's own */
-        for(u32 j=0;j<sizeof(any);j++)((u8 *)&any)[j]=0;
-        look_cells(&any,(u32)cp_k,cells,v);
-        {u32 n=0;for(int j=0;j<LOOK_CELLS;j++)if(cp_own[j]!=cp_now[j]){cells[n]=cells[j];v[n++]=cp_own[j];}
-         cp_writing=1;rc=n?api->prof_write(self,cells,v,n):0;cp_writing=0;}
+        for(int i=0;i<cp_n;i++)if(cp_own[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=cp_own[i];}
+        rc=m?cp_put(c,w,m):0;
         if(rc){
             if(!cp_due)api->log(self,OMK_LOG_WARN,"studio: Colour Profile %d's own camera settings not back yet (%d): at "
                                 "the next key",cp_k+1,rc);
             cp_due=1;
-            return;
+            return 0;
         }
         if(cp_due)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d's own camera settings back",cp_k+1);
-        cp_due=0;cp_k=-1;
+        cp_due=0;cp_k=-1;cp_n=0;
     }
-    if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))return;
+    if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))return 0;
+    if(cp_k<0)cp_n=0;
     look_cells(l,(u32)k,cells,v);
-    cp_due=0;                               /* shown again: nothing due until it ends */
-    if(cp_k<0){
-        if(api->prof_read(self,cells,cp_own,LOOK_CELLS))return;   /* not in a window: the tables only */
-        for(int j=0;j<LOOK_CELLS;j++)cp_now[j]=cp_own[j];
-        cp_k=k;
+    n=LOOK_CELLS;
+    {   /* the white balance as write_look gives it: the mode, the Kelvin, the shift into that mode's cells */
+        int mi=cp_at(1578),mode;
+        if(mi<0)return 0;                   /* not in a window: the tables only */
+        mode=wb>=0?wb:cp_own[mi];
+        if(wb>=0){cells[n]=1578;v[n++]=(s16)wb;if(kelvin>0){cells[n]=1632;v[n++]=(s16)kelvin;}}
+        if(l->wb_on && (wbi=wb_index(mode))>=0){
+            cells[n]=(u16)(1580+wbi);v[n++]=l->wb_ab;cells[n]=(u16)(1593+wbi);v[n++]=l->wb_gm;
+        }
     }
-    {   /* only the cells that change: each is a setter call and a rebuild of the picture mode */
-        u16 c[LOOK_CELLS];s16 w[LOOK_CELLS];u32 n=0;
-        for(int j=0;j<LOOK_CELLS;j++)if(v[j]!=cp_now[j]){c[n]=cells[j];w[n++]=v[j];}
-        cp_writing=1;rc=n?api->prof_write(self,c,w,n):-1;cp_writing=0;
-        if(!rc)for(int j=0;j<LOOK_CELLS;j++)cp_now[j]=v[j];
-    }
+    for(u32 j=0;j<n;j++)if(cp_at(cells[j])<0)return 0;
+    cp_k=k;cp_due=0;                        /* shown: nothing due until it ends */
+    for(int i=0;i<cp_n;i++)want[i]=cp_own[i];   /* a setting this look leaves alone: its own again */
+    for(u32 j=0;j<n;j++)want[cp_at(cells[j])]=v[j];
+    for(int i=0;i<cp_n;i++)if(want[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=want[i];}   /* only those that change */
+    if(m && cp_put(c,w,m))return 0;
+    return wb>=0 || wbi>=0;
+}
+/* A setting's own value while a preview holds it: 1 and *v */
+static int cp_own_of(u16 cell,s16 *v)
+{
+    if(cp_k<0)return 0;
+    for(int i=0;i<cp_n;i++)if(cp_cell[i]==cell){*v=cp_own[i];return 1;}
+    return 0;
+}
+/* The shown recipe's camera settings (l, 0 none) in the profile preview_k is, its WB with them; where the camera's WB
+ * is not the recipe's, Live View's WB gains from the one in force (R4-8) */
+static void preview_cells(const look_t *l,const struct recipe *r)
+{
+    int wb=rx_wb_camera(r->x[RX_WB]),kelvin=wb>=0 && r->x[RX_WB]==RXW_KELVIN?rx_kelvin(r->x[RX_KELVIN]):0;
+    if(cp_preview(l,preview_k,wb,kelvin)){   /* round 25: the camera's own WB is the recipe's now */
+        preview.wb_ab=preview.wb_gm=0;preview.wb_kr=preview.wb_kb=0;style.wb_live=1;
+    }else preview_wb(r);
 }
 static void preview_follow(void)
 {
@@ -2946,10 +3009,9 @@ static void preview_follow(void)
         preview.mono_on=0;
         preview.curve=r.curve;
         base_from(&preview,r.x);
-        preview_wb(&r);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
-         cp_preview(no_dest?0:&l,preview_k);}
+         preview_cells(no_dest?0:&l,&r);}
         dirty=1;
     }else if(lib_preview_on && studio_on && visit && !mono_visit && style.page==ST_LIBRARY && !style.sheet &&
              style.lib_item>=0 && style.lib_item<nlooks){
@@ -2961,10 +3023,9 @@ static void preview_follow(void)
         preview.mono_on=0;
         preview.curve=r.curve;
         base_from(&preview,r.x);
-        preview_wb(&r);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
-         cp_preview(no_dest?0:&l,preview_k);}   /* round 23: its camera settings too */
+         preview_cells(no_dest?0:&l,&r);}   /* round 23: its camera settings too */
         style.lib_preview=1;style.see_through=0;
         dirty=1;
         return;
@@ -2982,7 +3043,7 @@ static void preview_follow(void)
         preview.mono_level=ml->v[MC_LEVEL];
         if(t>0&&t<5)for(int i=0;i<3;i++){preview.tints[2*i]=tone_colour[t];preview.tints[2*i+1]=3;}
         style.mono_preview=1;
-        cp_preview(0,-1);
+        cp_preview(0,-1,-1,0);
         if(mono_cc){look_t l;mono_look_of(ml,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
         if(preview_k<0)dirty=1;
         {int k=mono_target();preview_k=cc_home?CC_SLOT:(k>=0&&k<PROFILES?k:HOME_DEFAULT);}
@@ -2991,7 +3052,7 @@ static void preview_follow(void)
     }else{
         style.see_through=0;
         cc_preview(0);
-        cp_preview(0,-1);
+        cp_preview(0,-1,-1,0);
         if(preview_k>=0){preview_k=-1;dirty=1;}
     }
     style.lib_preview=0;
@@ -3534,7 +3595,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     int taken=shelf_keys_in(d);
     if(front)d->steps=-d->steps;
     if(!visit && preview_k>=0){preview_k=-1;dirty=1;}
-    if(!visit && cp_k>=0)cp_preview(0,-1);  /* round 24: the left visit's preview cells back (its own key's window) */
+    if(!visit && cp_k>=0)cp_preview(0,-1,-1,0);  /* round 24: the left visit's preview cells back (its own key's window) */
     return taken;
 }
 static int shelf_keys_in(omk_ev_pm_key *d)
