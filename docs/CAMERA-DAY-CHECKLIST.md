@@ -3,7 +3,7 @@
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
 Round 23 (CADCOLOR 0.27): **G** (round 22's notes) first, then F and E.
-Round 24 (CADCOLOR 0.28, core 0055): **H** (camera base) first, then G, F and E.
+Round 24 (CADCOLOR 0.29, core 0056): **I** (the strip's look complete over Live View) and **H** (camera base) first, then G, F and E.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -77,6 +77,23 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## I. The strip's look complete while you scroll (CADCOLOR 0.29, core 0056) - round 23's note 2
+Round 23: scrolling the film strip changed Live View only partly; OK was needed. On a Colour Profile the look's
+saturations, Contrast, Sharpness and Highlights / Midtones / Shadows are the profile's own settings, which only a
+write gives - and the core let a module write them only on OK or INFO. Core 0056 lets a visit write them on any of its
+keys; CADCOLOR 0.29 writes the highlighted look's (only those that change) and puts the profile's own back when you
+leave without OK. The workspace's draft the same way.
+1. On Colour Profile 1, scroll the strip slowly, then quickly, both dials and the arrows: does Live View now show each
+   look fully (its saturation and contrast too) without OK? Any lag or stutter as you scroll? Any crash: send the log.
+2. Scroll to another look, then MENU out (no OK): the camera's Colour Profile 1 settings are as before (check them on
+   the camera's own Colour Profile editor). Same after Up (a sheet) and back.
+3. Scroll to another look, then **half-press** (no OK): the log says `the visit ended over a preview: Colour Profile 1
+   keeps its camera settings until the next key`. A still now has that look's saturations under the applied look's
+   colours (expected, a known gap). Open the picture mode screen again: the log says nothing more, and MENU out puts
+   the profile's own back. Tell us whether this matters to you (we can make a half-press keep the look instead).
+4. OK on a look: applied as before; the log has `CADCOLOR wrote ... values` and no `not back yet` line.
+5. `[CADCOLOR] lib_cells = off` in OMKIT.INI: the old behaviour (tables only).
 
 ## H. Camera base (CADCOLOR 0.28, core 0055, R5-25) - only on a card built from 0.28
 Base now has **Camera base** (Natural, Vivid, Muted, Portrait) and **Mix in** (a second base and its share). The

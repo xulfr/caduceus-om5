@@ -26,11 +26,19 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-12 (round 23 read; round 24 cards).** Owner: the green on Colour Profiles is fixed. Scrolling the strip
+showed a look only partly (tables yes, the profile cells no) until OK. Core 0056 (API 46): `prof_window()` also open
+for any picture mode screen key while a visit is up. CADCOLOR 0.29: `cp_preview()` writes the highlighted look's (or
+the draft's) changed cells into the home profile, keeps `cp_own` (read first) and puts it back when the preview ends
+without an apply; `cp_due` for a half-press (no window: back at the next key; logged); `write_look` clears it
+(`cp_applied`); Capture reads `cp_own`; `[CADCOLOR] lib_cells`. A possible crash on the strip: log inconclusive (the
+run ended without a power-off record, RAM log empty). Checklist I.
+
 **2026-12-12 (host only, R5-25 a).** CADCOLOR 0.28 + core 0055 (API 45 `isp_mode_base`): the ISP writer keeps each
 development job's mode fields and own Cb/Cr; the core calls the firmware's tone/gain choice (thunks `drv_fw_mode_tone`,
 `drv_fw_mode_k`) with another mode code. RX_BASE/RX_BASE2/RX_BASE_MIX (RX_COUNT 20, WP_BASE.., STUDIO_ADJ 78, CDCM 4,
 `mix_base` + mix.mjs `mixBase`, shared vectors); `camera_base()` in cadcolor.c: tone delta over Natural's, gains ratio
-(P_GAINS). Base page rows 3-4. research/BASE-MODES-2026-12-12.md; checklist H. Not built as cards.
+(P_GAINS). Base page rows 3-4. research/BASE-MODES-2026-12-12.md; checklist H. In the round 24 cards.
 
 **2026-12-12 (round 22 notes; host only, R5-21..24).** CADCOLOR 0.27: `home = cp` default (`home_cc` true only
 for "cc"), HOME_DEFAULT 0 (Profile 1; archives' stored home kept, header byte limited to -1..2); `style.ws_on` on the
@@ -49,16 +57,6 @@ over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); fr
 `shelf_keys` wrapper; library rear dial = tabs, front = strip. Round 20 log: 7 clean runs; "bed in" and USB card trouble
 unexplained; core 0051: no module file or store save touches the card while USB Storage owns it (it removed and made
 files before the refused fopen). Checklist D.6 asks the owner.
-
-**2026-12-11 (host only; R5-16 built).** Owner chose the filmstrip (research/r5-16-mockups/). CADCOLOR 0.23: tabs
-Colour | Mono | Stock (`liblist.c` `lib_build`, `lib_stock_layout`); `draw_library` (strip, card on INFO, Stock list);
-`preview_follow` shows the highlighted look over Live View (`lib_preview`); taps via `lib_touch`; card looks edited in
-place (studioarchive SEC_ORIGIN, `origin_of`/`stand_in`, Restore card version); `mono_target`: CP n -> MP n. Mono presets the
-same (`mono_origin`: a copy named as a preset). Open: the round 19 crash (owner to say what was pressed). Checklist 6.
-
-**2026-12-11 (round 17b read; round 18 cards).** Freezes were not touch: round 15's card crashed too; RAM log: new ISP
-tables 7 ms into a half-press out of a tool page, restart 100 ms later. Core 0049 (`isp_override` -2 while
-`power_ui_held` or a passing state). CADCOLOR 0.20: two name over-reads (ASan over the host tests).
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

@@ -537,6 +537,11 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <td><strong>Base picture mode: Natural, Vivid, Muted, Portrait ... and bases blended</strong> (owner, round 22). Owner chose route (a), the camera's own tables. <strong>Built, host only (CADCOLOR 0.28, core 0055, API 45):</strong> the core asks the firmware's own tone and Cb/Cr choice (0x603e7f72, 0x603e6f79) for another mode on the last job's block; Studio lays the tone difference and the gain ratio over the Colour Profile's own. Base page: Camera base (four chips) and Mix in (second base, share); blends blend bases. Firmware: Vivid = Natural + one saturation step; Portrait = own tone family; Muted = contrast -1 + own hues (research/BASE-MODES-2026-12-12.md). Open: Muted's hues (sector tables), camera check H</td>
 <td>camera check H; then Muted's sector tables</td>
 </tr>
+<tr>
+<td>R5-26</td>
+<td><strong>The strip's look complete over Live View while scrolling</strong> (owner, round 23: only OK showed it). <strong>Built, host only (CADCOLOR 0.29, core 0056, API 46):</strong> prof_write during any key of a visit; the highlighted look's (or the draft's) camera cells written while shown, the profile's own put back when left without OK. Open: a half-press leaves them until the next key (owner to say whether a half-press should keep the look)</td>
+<td>camera check I</td>
+</tr>
 </tbody>
 </table></div>
 </section>
