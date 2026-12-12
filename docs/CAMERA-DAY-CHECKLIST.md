@@ -86,7 +86,8 @@ screen shows; that run's log is in CORE.LOG.
    engine with its own 12 saturations. A recipe sets those and lays the rest over them. There is no other base to
    choose on this camera.
 3. **Split tone** (both views): pick a band with Left/Right on the band row, or on the band. The rear dial turns its
-   colour round the wheel, the front dial sets its strength. Does that feel right? Should Mix's channels work the
+   colour round the wheel, the front dial sets its strength. The small knurled dial marked R or F beside each
+   name shows which dial (the dial sign). Does that feel right? Should Mix's channels work the
    same way?
 4. **Grain:** Detail › Grain is one control (Off, Low, Med, High), then Grain type. There is no grain colour now. Check
    film grain on a Colour Profile still, and the finer grain in Live View (F).

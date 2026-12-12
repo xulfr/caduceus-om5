@@ -959,18 +959,17 @@ static void st_band(struct display_list *d,int x,int y,int w,int h,const unsigne
 static int g_pos(int v,int lo,int hi){return hi>lo?(v<lo?0:v>hi?1000:(v-lo)*1000/(hi-lo)):500;}
 /* round 3's gslider: the name and the value above (18 and 20 px, gold when adjusted), the bar (h px) showing what
  * moving it does, the middle marked, the knob at pos (0..1000) */
-/* The dial sign (design language, owner round 22: a picture, not "front dial" in words): the camera's two dials seen
- * from above as it is held - the front dial the far disc (up, left), the rear the near one (down, right). The dial
- * meant is drawn solid with its knurling, the other as an outline. 26 x 26 px, its foot on the text's baseline y */
-#define DIAL_SIGN_W 26
+/* The dial sign (design language, owner round 22: a picture, not "front dial" in words; style A chosen from four
+ * mock-ups, research/dial-sign-options.png): a knurled dial with F (the front dial) or R (the rear) in it, in the
+ * label's colour. 22 x 22 px, its foot on the text's baseline y */
+#define DIAL_SIGN_W 22
 static void g_dial_sign(struct display_list *d,int x,int y,int front,unsigned colour)
 {
-    const int fx=x+9,fy=y-15,rx=x+17,ry=y-5,r=8;
-    int ax=front?fx:rx,ay=front?fy:ry;
-    st_circle(d,front?rx:fx,front?ry:fy,r-1,T_MUTED<<8|255u,7);   /* the other dial */
-    st_dot(d,ax,ay,r+1,T_INK);                                   /* parted from it */
-    st_dot(d,ax,ay,r,colour);
-    for(int k=0;k<8;k++)st_seg(d,ax,ay,r-2,r+1,k*45-8,k*45+8,T_INK<<8|0xd0u);   /* the knurling */
+    const int cx=x+11,cy=y-8,r=11;
+    st_dot(d,cx,cy,r+1,T_INK);
+    st_dot(d,cx,cy,r,colour);
+    for(int k=0;k<16;k++)st_seg(d,cx,cy,r-2,r+1,k*45/2-5,k*45/2+5,T_INK<<8|0xffu);   /* the knurling */
+    display_type(d,cx,cy+5,11,18,1,rgba(T_INK),front?"F":"R");
     G_EXTENT(x+DIAL_SIGN_W,y+3);
 }
 /* A slider: dial -1 none, else the dial sign (1 front, 0 rear) after its name */
