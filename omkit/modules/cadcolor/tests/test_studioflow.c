@@ -66,7 +66,7 @@ static u32 list_fake(omk_mod *m,const char *pattern,char (*names)[13],u32 max){
 }
 static int sharps;
 static int sharp(omk_mod *m,u32 p,s32 value){
-    (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
+    (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(2) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
 }
 static s16 last_sat,last_ab;static u16 last_first;static int wb_writes,wb_mode=-1,wb_kelvin;
 static s16 fake_wb=18,fake_kelvin=5400;   /* the camera's WB mode (setting 1578) and Kelvin (1632) in force */
@@ -1326,6 +1326,26 @@ static void entry_flow(void){
         CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);lib_cells_on=1;
         current_profile=OMK_PROF_COLOR(2);
         selects=s0;writes=w0;               /* the counts the flow below goes on from */
+    }
+    {   /* Round 28 (owner, round 27: Gold highlighted, a half-press shot Gold but Studio still said Kodachrome): the
+           screen left over a look the strip shows whole keeps it, as OK; sleep does not */
+        int w0=writes,s0=selects,i;
+        u8 st=stepped[1];held_t hl=held[1];
+        CHECK(entry() && visit && !no_dest && view.slot==1);press(OMK_KEY_OK_UP,0);
+        press_raw(OMK_KEY_RIGHT,0);i=style.lib_item;
+        CHECK(cp_k==1 && cp_item==i && i!=view.applied);
+        shelf_over(visit,OMK_VISIT_END_SLEEP,0);CHECK(!visit && cp_k==1 && stepped[1]==st);   /* sleep: not kept */
+        CHECK(entry() && visit);press(OMK_KEY_OK_UP,0);
+        while(style.lib_item!=i)press_raw(OMK_KEY_RIGHT,0);
+        CHECK(cp_k==1 && cp_item==i);
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+        CHECK(!visit && cp_k<0 && stepped[1]==i+1 && studio_apply_job==(1u<<8|(u32)(i+1)) && writes==w0);
+        step(NULL);CHECK(!studio_apply_job && held[1].index==i+1);
+        CHECK(entry() && visit && view.applied==i && style.lib_item==i);press(OMK_KEY_OK_UP,0);
+        press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k<0 && cp_item<0);   /* a sheet: none */
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(stepped[1]==i+1);
+        step(NULL);
+        stepped[1]=st;held[1]=hl;selects=s0;writes=w0;
     }
     step(NULL);current_profile=OMK_PROF_NONE;
     /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied

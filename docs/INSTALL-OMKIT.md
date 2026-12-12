@@ -111,6 +111,7 @@ adds:
 | | `mono_preview = off` | a mono tool's filter and toning previewed in Live View before Save (R4-9; on by default since CADCOLOR 0.13) |
 | | `lib_preview = off` | the strip's highlighted look not shown over Live View (R5-16; on by default since CADCOLOR 0.23) |
 | | `lib_cells = off` | on a Colour Profile home, the strip's highlighted look (and a draft) shown with its tables only: its saturations, Contrast, Sharpness and Highlights / Midtones / Shadows not written into the profile while shown (round 24, CADCOLOR 0.29, on by default; the profile's own come back when the preview ends without OK) |
+| | `half_press_keeps = off` | a half-press (or the screen's timeout) over a look highlighted on the strip does not keep it: the profile's own settings come back at the next key, as before CADCOLOR 0.32 (on by default: the highlighted look becomes the profile's, as OK; round 27) |
 | | `cc_mono = red` | experiment (R5-9): Color Creator rendered as monochrome through Studio's tables, the filter named (none, yellow, orange, red, green, yellow-green, magenta, blue, cyan); off by default |
 | | `mono_home = cc` | R5-9 (0.17, home = cc only): OK on a Monochrome recipe applies it to Color Creator - no switch to Monochrome n. Off (`mono`) by default until the camera shows clean grey stills |
 | | `palette = navy` | Studio's colours: `navy` (navy and peach, the default), `slate` (slate and teal), `graphite` (graphite and blue) or `warm` (the first brown and gold) |

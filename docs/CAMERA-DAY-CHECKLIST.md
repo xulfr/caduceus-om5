@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 27, written 2026-12-12)
+# Next camera day: what to check (round 28, written 2026-12-12)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -7,6 +7,7 @@ Round 24 (CADCOLOR 0.29, core 0056): **I** (the strip's look complete over Live 
 Round 25 (CADCOLOR 0.30, core 0057): **J** (the restart after OK, the look's WB while scrolling) first, then I and H.
 Round 26 (CADCOLOR 0.30, core 0058): **K** (the screen after OK) first, then J, I and H.
 Round 27 (CADCOLOR 0.31, core 0060): **L** (a fresh card's first minutes) first, then K and J.
+Round 28 (CADCOLOR 0.32, core 0061): **M** (a half-press keeps the highlighted look) first, then L.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -80,6 +81,16 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## M. Round 27's notes: a half-press keeps the highlighted look (CADCOLOR 0.32)
+Round 27: the fresh-card problems were gone. But scrolling from Kodachrome to Gold and half-pressing shot Gold (its
+settings were in the profile for the preview), while Studio still said Kodachrome. Now a half-press (or the screen's
+own timeout) over a look shown on the strip makes it the profile's look, as OK does; from Natural it chooses the home
+Colour Profile too. Sleep and power-off do not. `[CADCOLOR] half_press_keeps = off` gives the old behaviour.
+1. Scroll to another look, half-press, take a picture: is it that look? Open Studio again: is that look the one
+   marked as applied and highlighted? The log: `the screen left over look N: Colour Profile 1 keeps it, as OK`.
+2. Half-press on the look already applied, and from a sheet (More): nothing changes.
+3. From plain Natural (a fresh card): scroll, half-press - the camera stays on Colour Profile 1 with that look.
 
 ## L. Round 26's notes: a fresh card's first minutes (CADCOLOR 0.31, core 0059, 0060)
 Round 26: on a fresh card the first OK on the control panel's Picture Mode did nothing and the camera restarted; then

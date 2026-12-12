@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-12 (round 27 read; round 28 cards).** Fresh-card issues gone (owner). A half-press over a highlighted look
+shot it (the preview's cells) while Studio kept the old one. CADCOLOR 0.32: `cp_adopt` in `shelf_over` for
+OMK_VISIT_END_LEAVE: if `cp_item` (the strip look `cp_preview` wrote whole) is shown, it becomes applied as
+`shelf_apply` without the write (stepped, `studio_apply_job`, wb_sent, lent -> chosen, home). `half_press_keeps`.
+Run 3 of the log ended at ~10 s without a power-off record and no RAM log (likely a battery pull). Checklist M, R5-29.
+
 **2026-12-12 (round 26 read; round 27 cards).** Fresh card (no CORE/CREATPRF store) = plain Natural, so the strip
 had no Colour Profile to write a look's cells into until the first OK (the owner's "first boot for each card").
 Core 0059 (API 47): `drv_pm_select` also in any key of a visit (`pmk_active && ui_visit_any()`, not `pc_busy`);
@@ -55,12 +61,6 @@ the draft's) changed cells into the home profile, keeps `cp_own` (read first) an
 without an apply; `cp_due` for a half-press (no window: back at the next key; logged); `write_look` clears it
 (`cp_applied`); Capture reads `cp_own`; `[CADCOLOR] lib_cells`. A possible crash on the strip: log inconclusive (the
 run ended without a power-off record, RAM log empty). Checklist I.
-
-**2026-12-12 (host only, R5-25 a).** CADCOLOR 0.28 + core 0055 (API 45 `isp_mode_base`): the ISP writer keeps each
-development job's mode fields and own Cb/Cr; the core calls the firmware's tone/gain choice (thunks `drv_fw_mode_tone`,
-`drv_fw_mode_k`) with another mode code. RX_BASE/RX_BASE2/RX_BASE_MIX (RX_COUNT 20, WP_BASE.., STUDIO_ADJ 78, CDCM 4,
-`mix_base` + mix.mjs `mixBase`, shared vectors); `camera_base()` in cadcolor.c: tone delta over Natural's, gains ratio
-(P_GAINS). Base page rows 3-4. research/BASE-MODES-2026-12-12.md; checklist H. In the round 24 cards.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

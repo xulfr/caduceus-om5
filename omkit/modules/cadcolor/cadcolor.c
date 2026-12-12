@@ -1185,7 +1185,10 @@ static s16 cp_own[CP_MAX],cp_now[CP_MAX];
 static int cp_n;
 static int cp_due;                       /* cp_own not back yet (a write refused): logged once */
 static int cp_writing;                   /* 1 during a preview's write (the tests tell it from an apply's) */
-static int cp_lent=-1;                    /* round 27: plain Natural lent to Colour Profile cp_lent for a preview, -1 not */
+static int cp_item=-1;                    /* round 28: the strip's look whose settings the preview wrote whole, -1 none */
+static int cp_whole;                      /* the last cp_preview of a look wrote all it needed */
+static int cp_lent=-1;
+static int adopt_on=1;                    /* [CADCOLOR] half_press_keeps (round 28), default on */                    /* round 27: plain Natural lent to Colour Profile cp_lent for a preview, -1 not */
 /* The active profile as the user chose it: Natural while it is lent to a preview */
 static u32 lent_get(void)
 {
@@ -1357,11 +1360,47 @@ static void homes_persist(void)
         if(api->defer(self,mono_persist,0))mono_job=0;
     }
 }
+/* Round 28 (owner, round 27: scrolling to Gold and half-pressing shot Gold, but Studio still said Kodachrome): the
+ * screen left by a half-press (or its timeout) over a look the strip shows whole keeps that look, as OK would - its
+ * camera settings are in the profile already (the preview wrote them); the rest (the look's name and own settings, its
+ * tables) on the core task as after OK. Sleep and power-off do not: the profile's own come back at the next key */
+static void cp_adopt(void)
+{
+    int i=cp_item,k=cp_k;
+    struct recipe r;
+    look_t l;
+    int wb,kelvin;
+    cp_item=-1;
+    if(!studio_on||mono_visit||cc_home||k<0||i<0||i>=nlooks||cp_due||studio_apply_job||style.page!=ST_LIBRARY||
+       style.sheet||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))
+        return;
+    cp_k=-1;cp_n=0;                         /* the shown settings are the profile's own now */
+    if(cp_lent>=0){
+        api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d chosen over Natural (half-press)",cp_lent+1);
+        cp_lent=-1;
+    }
+    if(!no_dest && view.slot==k && view.applied==i)return;   /* the look it held: nothing changes */
+    resolve(i,&r);
+    l=looks[i];
+    wb=rx_wb_camera(r.x[RX_WB]);
+    kelvin=wb>=0 && r.x[RX_WB]==RXW_KELVIN?rx_kelvin(r.x[RX_KELVIN]):0;
+    wb_sent[0]=(s16)wb;wb_sent[1]=(s16)kelvin;wb_sent[2]=(s16)l.wb_on;wb_sent[3]=l.wb_ab;wb_sent[4]=l.wb_gm;
+    wb_written(wb,kelvin,&l);
+    live_on=0;
+    stepped[k]=(u8)(i+1);
+    mono_of[k].on=0;
+    gone_name[k][0]=0;
+    studio_apply_job=((u32)k<<8)|(u32)(i+1);
+    if(no_dest){style.home[0]=k;no_dest=0;}
+    view.slot=k;view.applied=i;view.cursor=i;
+    api->log(self,OMK_LOG_INFO,"studio: the screen left over look %d: Colour Profile %d keeps it, as OK",i+1,k+1);
+}
 /* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
 static void shelf_over(u32 gen, u32 reason, void *ctx)
 {
     (void)ctx;
-    (void)reason;
+    if (gen == visit && reason == OMK_VISIT_END_LEAVE && adopt_on)
+        cp_adopt();
     if (gen == visit) {
         if(mono_visit && mono.page==MP_EDITOR && mono.dirty){
             mono_resume=mono;mono_keep=1;
@@ -2914,7 +2953,7 @@ static void cp_applied(u32 k,const u16 *cells,u32 n)
     }
     if(m && cp_put(c,w,m))
         api->log(self,OMK_LOG_WARN,"studio: Colour Profile %u: %u settings of the preview not put back",k+1,m);
-    cp_k=-1;cp_n=0;cp_due=0;
+    cp_k=-1;cp_n=0;cp_due=0;cp_item=-1;
 }
 /* The preview's pairs to the camera, at most 32 a call; cp_now follows what was written. 0, else the first refusal */
 static int cp_put(const u16 *c,const s16 *v,u32 n)
@@ -2954,8 +2993,9 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
             return 0;
         }
         if(cp_due)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d's own camera settings back",cp_k+1);
-        cp_due=0;cp_k=-1;cp_n=0;
+        cp_due=0;cp_k=-1;cp_n=0;cp_item=-1;
     }
+    cp_whole=0;
     if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))return 0;
     if(cp_k<0)cp_n=0;
     look_cells(l,(u32)k,cells,v);
@@ -2975,6 +3015,7 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
     for(u32 j=0;j<n;j++)want[cp_at(cells[j])]=v[j];
     for(int i=0;i<cp_n;i++)if(want[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=want[i];}   /* only those that change */
     if(m && cp_put(c,w,m))return 0;
+    cp_whole=1;
     return wb>=0 || wbi>=0;
 }
 /* A setting's own value while a preview holds it: 1 and *v */
@@ -3067,6 +3108,7 @@ static void preview_follow(void)
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
          preview_cells(no_dest && !cp_lend()?0:&l,&r);}
+        cp_item=-1;                         /* a draft: only Save and apply makes it the profile's */
         dirty=1;
     }else if(lib_preview_on && studio_on && visit && !mono_visit && style.page==ST_LIBRARY && !style.sheet &&
              style.lib_item>=0 && style.lib_item<nlooks){
@@ -3081,6 +3123,7 @@ static void preview_follow(void)
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
          preview_cells(no_dest && !cp_lend()?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
+        cp_item=cp_whole && cp_k==preview_k?style.lib_item:-1;
         style.lib_preview=1;style.see_through=0;
         dirty=1;
         return;
@@ -3969,6 +4012,7 @@ static void load_looks(void)
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
     lib_preview_on = shelf_on && api->cfg_bool(self, "lib_preview", 1);
     lib_cells_on = api->cfg_bool(self, "lib_cells", 1);
+    adopt_on = api->cfg_bool(self, "half_press_keeps", 1);
     {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
         static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
                                          "cyan"};
