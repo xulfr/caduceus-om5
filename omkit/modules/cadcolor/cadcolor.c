@@ -2220,11 +2220,11 @@ static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *
         }
         return k;
     }
-    if(t==WT_SPLIT && n>=3){                /* R5-15: the band's row, its colour, its strength, the balance */
+    if(t==WT_SPLIT && n>=3){                /* the band's row, the band (one stop: owner round 22, the rear dial turns
+                                               its colour round the wheel, the front dial its strength), the balance */
         int b=style.ws_band%3;
         out[k].part=WS_PART_ROW;out[k].ctl=0;out[k++].half=0;
         out[k].part=WS_PART_CTL;out[k].ctl=(signed char)b;out[k++].half=0;
-        out[k].part=WS_PART_CTL;out[k].ctl=(signed char)b;out[k++].half=1;
         for(int i=3;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
         return k;
     }
@@ -2905,7 +2905,8 @@ static int workspace_key(omk_ev_pm_key *d)
                       pair's each bar on its own; stopping at the ends. Left/Right along a row (the colours, H S L);
                       Left where there is no row, or at its start: onto the rail of tools (there Up/Down the tool,
                       Right, OK or the front dial back)
-           rear dial  moves quickly: Colour - the colour, round the wheel; Points mode - the point; on the rail - the
+           rear dial  moves quickly: Colour - the colour, round the wheel; Split tone - the band's colour, round the
+                      wheel (owner round 22; the D-pad picks the band); Points mode - the point; on the rail - the
                       tool; else the parts of the panel, as Up/Down
            front dial the only one that changes a value: the one highlighted (a pair: its bar highlighted; all
                       colours and the wheel: the H, S or L chosen at the colour). On the colour itself (one colour) it
@@ -2965,10 +2966,8 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)  /* round the wheel */
             style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
-        else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT){  /* R5-15: the band, the D-pad's place in it kept */
-            style.ws_band=((style.ws_band+d->steps)%3+3)%3;
-            if(*sel<3)*sel=style.ws_band;
-        }
+        else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT && n>=3 && (part==WS_PART_ROW || *sel<3))
+            ws_dial(&c[style.ws_band%3],0,d->steps);   /* owner round 22: round the wheel - the band's colour */
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR){
             int to=at+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps);
             to=to<0?0:to>=k?k-1:to;
@@ -2979,7 +2978,7 @@ static int workspace_key(omk_ev_pm_key *d)
             if(part==WS_PART_COLOUR){
                 int s2=style.ws_sector%12+dir;
                 if(s2<0)rail=1;else if(s2<12)style.ws_sector=s2;
-            }else if(part==WS_PART_ROW && t==WT_SPLIT){     /* R5-15: along the bands */
+            }else if(t==WT_SPLIT && (part==WS_PART_ROW || *sel<3)){   /* along the bands, on the row or the band */
                 int s2=style.ws_band%3+dir;
                 if(s2<0)rail=1;else if(s2<3){style.ws_band=s2;*sel=s2;}
             }else if(part==WS_PART_ROW){
@@ -2990,7 +2989,8 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if(key==OMK_KEY_DIAL_FRONT){
             if(part==WS_PART_COLOUR && view==0){}           /* one colour: the colour is the D-pad's and the rear's */
-            else if(part==WS_PART_ROW && t==WT_SPLIT){}     /* the bands' row: no value */
+            else if(t==WT_SPLIT && (part==WS_PART_ROW || *sel<3))
+                ws_dial(&c[style.ws_band%3],1,d->steps);   /* round 22: the band's strength, the rear its colour */
             else ws_dial(&c[*sel],part==WS_PART_CTL?half:0,d->steps);
         }
         ws_stop_fix();

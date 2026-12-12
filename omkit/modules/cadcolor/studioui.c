@@ -1319,11 +1319,11 @@ static void g_band_sliders(struct display_list *d,int y,const struct ws_ctl *c,i
     const struct ws_ctl *p=&c[g_band];
     int x=PANEL_X+16,w=PANEL_W-32,col=ws_get(v,p->front)%12,st=ws_get(v,p->rear),h=sector_hue[col],dim=!st;
     for(int j=0;j<GRAD_SEGS;j++)cols[j]=hsl(sector_hue[j*12/GRAD_SEGS],80,52);
-    g_slider(d,x,y,w,"Colour",ws_sectors[col],cols,col*1000/11,sel==g_band&&!g_half,24,0);
+    g_slider(d,x,y,w,"Colour  rear dial",ws_sectors[col],cols,col*1000/11,sel==g_band,24,0);   /* round 22: one stop */
     hit_bar(x,y,w,24,g_band,p->front,-1,12);
     ramp2(cols,hsl(h,0,50),hsl(h,85,50));
-    g_slider(d,x,y+70,w,"Strength",dim?"Off":ws_text(v,p->rear,val),cols,g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),
-             sel==g_band&&g_half,24,0);
+    g_slider(d,x,y+70,w,"Strength  front dial",dim?"Off":ws_text(v,p->rear,val),cols,
+             g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),sel==g_band,24,0);
     hit_bar(x,y+70,w,24,g_band,p->rear,-1,12);
 }
 /* E: Split tone, sliders - the band's colour and strength, then the balance */
@@ -1355,13 +1355,13 @@ static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,in
         display_type(d,px,py+6,16,30,1,rgba(T_CREAM),tag[b]);
         hit_add(px-16,py-16,32,32,HIT_CTL,b,-1,-1,0,0,0);
     }
-    {   /* the band's colour and strength, the D-pad's two stops */
+    {   /* the band's colour (rear dial) and strength (front dial): one stop (round 22) */
         const struct ws_ctl *p=&c[g_band];
         int st=ws_get(v,p->rear);
         t[0]=0;ln_put(t,32,&q,ws_sectors[ws_get(v,p->front)%12]);
-        label(d,PANEL_X+16,376,17,170,sel==g_band&&!g_half?T_GOLD:T_CREAM,t);
+        label(d,PANEL_X+16,376,17,170,sel==g_band?T_GOLD:T_CREAM,t);
         q=0;t[0]=0;ln_put(t,32,&q,"Strength ");ln_put(t,32,&q,st?ws_text(v,p->rear,u):"Off");
-        label_right(d,PANEL_X+PANEL_W-16,376,17,170,sel==g_band&&g_half?T_GOLD:T_CREAM,t);
+        label_right(d,PANEL_X+PANEL_W-16,376,17,170,sel==g_band?T_GOLD:T_CREAM,t);
     }
     if(n>3)g_ctl(d,416,&c[3],3,v,sel==3,24);
 }

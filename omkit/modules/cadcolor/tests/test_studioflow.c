@@ -212,8 +212,13 @@ static int row_to(int k,int n){              /* along a row (no wrap) to control
 /* R5-14 (round 15): the D-pad's stops in a tool's panel; to stop (part, control k, half) by Up/Down */
 static int ws_stop_to(int part,int k,int half){
     int r=1;
-    if(style.ws_tool==WT_SPLIT && part==WS_PART_CTL && k<3 && style.ws_band!=k)   /* R5-15: the band first */
-        press_raw(OMK_KEY_DIAL_REAR,k-style.ws_band);
+    if(style.ws_tool==WT_SPLIT && part==WS_PART_CTL && k<3){   /* the band first, along its row (round 22: one stop) */
+        half=0;
+        if(style.ws_band!=k){
+            ws_stop_to(WS_PART_ROW,0,0);
+            for(int i=0;i<3 && style.ws_band!=k;i++)press_raw(style.ws_band<k?OMK_KEY_RIGHT:OMK_KEY_LEFT,0);
+        }
+    }
     for(int i=0;i<64;i++){
         struct ws_ctl c[WS_CTLS];struct ws_stop st[2*WS_CTLS+2];
         int t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),sel=style.ws_ctl[t];
@@ -284,6 +289,11 @@ static int press(u32 key,int steps){
             return r;
         }
         return press_raw(key,steps);
+    }
+    if(t==WT_SPLIT && at<3 && (lr || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR)){
+        /* round 22: the band's colour on the rear dial, its strength on the front (round 13's were the other way) */
+        ws_stop_to(WS_PART_CTL,at,0);
+        return press_raw(key==OMK_KEY_DIAL_REAR?OMK_KEY_DIAL_FRONT:OMK_KEY_DIAL_REAR,lr?(key==OMK_KEY_RIGHT?1:-1):steps);
     }
     if(ud){                                 /* the next control shown (R5-15: Detail's shapes hidden while off) */
         struct recipe v;int k=at;ws_value(&wsd,&v);
@@ -1702,15 +1712,19 @@ static void r515_flow(void){
     CHECK(style.ws_part==WS_PART_ROW && style.ws_band==0);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==1);
     press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_band==2 && !style.ws_rail);  /* stops at the end */
-    press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(!wsd.dirty);                                    /* the row: no value */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==2 && !style.ws_half);
-    press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&v);
+    /* round 22 (owner): the rear dial turns the band's colour round the wheel, the front dial its strength - on the
+       band's row and on the band, one stop */
+    press_raw(OMK_KEY_DIAL_REAR,1);ws_value(&wsd,&v);
     CHECK(wsd.dirty && ws_get(&v,WP_TINT+4)==1 && ws_get(&v,WP_TINT+5)==3);              /* the colour; seen */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_half);
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==2 && !style.ws_half);
     press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+5)==4);    /* the strength */
+    press_raw(OMK_KEY_DIAL_REAR,2);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+4)==3 && ws_get(&v,WP_TINT+5)==4);
+    press_raw(OMK_KEY_DIAL_REAR,-2);
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==1 && !style.ws_rail);   /* the band */
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_band==2);
     press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_SPLIT]==3);                           /* the balance */
-    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==3);  /* the band, the place kept */
-    press_raw(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_SPLIT]==1 && style.ws_half);
+    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(style.ws_ctl[WT_SPLIT]==2 && style.ws_band==2);  /* the rear: the parts */
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==1);
     snapshot("st-split-band");
     CHECK(studio_touch(ST_TAP,400,140) && style.ws_band==0 && style.ws_ctl[WT_SPLIT]==0);   /* a band's name */
     /* White balance: the dial on Kelvin makes it the mode */
