@@ -485,10 +485,9 @@ static void effects_of(u32 k, const signed char *x)
             fx.gnd_line = (u8)(50 + 5 * x[RX_GND_LINE]);
             fx.gnd_shape = (u8)(x[RX_GND_EDGE] | ((u32)(2 * x[RX_GND_TILT]) << 2 & 0xfc));
         }
-        if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* chroma: 0, 1/3, 2/3 or all of the core's range */
+        if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a
+                                                                     recipe's RX_GRAIN_COLOUR is kept, not sent) */
             fx.grain = (u8)x[RX_GRAIN];
-            if (x[RX_GRAIN_COLOUR] > 0 && x[RX_GRAIN_COLOUR] <= RX_GRAIN_MAX)
-                fx.chroma = (u16)(x[RX_GRAIN_COLOUR] * OMK_GRAIN_CHROMA_MAX / RX_GRAIN_MAX);
             if (grain_ready && x[RX_GRAIN_TYPE] >= 0 && x[RX_GRAIN_TYPE] < RX_GRAIN_TYPES)
                 fx.tile = grain_tile[x[RX_GRAIN_TYPE]];
         }

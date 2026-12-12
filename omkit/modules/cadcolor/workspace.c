@@ -390,8 +390,9 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             const struct effect_capability *effect=&studio_effects[i];
             int p=effect->colour_param;
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
-            if(p==WP_GRAIN){            /* strength and colour; then the tile (round 21, owner: OMKit's grain types) */
-                ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_COLOUR,effect->colour_note);
+            if(p==WP_GRAIN){            /* film grain's strength (round 22, owner: film grain on colour profiles, not
+                                           colour noise - no colour control); then the tile (round 21: OMKit's types) */
+                ws_def(&out[n++],effect->name,CK_NUM,WP_GRAIN,-1,effect->colour_note);
                 ws_def(&out[n++],"Grain type",CK_NUM,WP_GRAIN_TYPE,-1,"OMKit's film grain tiles, fine to coarse");
                 continue;
             }

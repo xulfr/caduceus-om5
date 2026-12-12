@@ -32,8 +32,9 @@ export const extended=[
   {key:'halationRadius',name:'Halation radius',limit:2},{key:'halationThreshold',name:'Halation threshold',limit:2},
   {key:'wbMode',name:'WB mode',min:0,limit:5,names:['Camera’s','Auto','Daylight','Shade','Cloudy','Kelvin']},
   {key:'wbKelvin',name:'Kelvin',min:-35,limit:20},
-  // Grain's colour noise 0..3 (none, low, medium, high): CADCOLOR's colour grain, with grain 0..3 there
-  {key:'grainColour',name:'Grain colour',min:0,limit:3},
+  // Grain's colour noise 0..3 (none, low, medium, high). Kept in the format; the camera no longer uses it (owner, round
+  // 22: film grain on colour profiles, not colour noise) and its Studio has no control for it
+  {key:'grainColour',name:'Grain colour (not used)',min:0,limit:3},
   // Graduated ND (core API 42): stops, + the top darker, - the bottom; the line as 5 % steps from the middle; the edge
   // (soft, medium, hard); the tilt in 10 degree steps. Colour Creator's stills on the camera; not rendered here
   {key:'gnd',name:'Graduated ND',limit:3},{key:'gndLine',name:'ND line',limit:10},

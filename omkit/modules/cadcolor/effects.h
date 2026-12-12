@@ -16,7 +16,8 @@ struct effect_capability {
 static const struct effect_capability studio_effects[FX_COUNT]={
     {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,-1},
     {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,-1},
-    {"Grain","Mono only","Front: grain, rear: its colour. Color Creator's stills (core 0023)",WP_GRAIN,MC_GRAIN},
+    {"Grain","Mono only","Film grain on the Colour Profile's stills (core 0023), finer in Live View (core 0052)",WP_GRAIN,
+     MC_GRAIN},
     {"Clarity","Not available",
      "Local contrast on Color Creator's stills (core 0023), without halation or glow on that recipe",WP_CLARITY,-1},
     {"Vignette","Not available",

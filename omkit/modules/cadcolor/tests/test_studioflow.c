@@ -1321,7 +1321,7 @@ static void curve_flow(void){
      x[RX_GRAIN]=2;x[RX_GRAIN_COLOUR]=3;
      int n0=fx_calls;effects_of(CC_SLOT,x);
      CHECK(fx_calls==n0+1 && last_fx.optics[OMK_OPTICS_HALATION]==4 && last_fx.optics[OMK_OPTICS_BLOOM]==5 &&
-           last_fx.tile==-1 && last_fx.grain==2 && last_fx.chroma==OMK_GRAIN_CHROMA_MAX &&
+           last_fx.tile==-1 && last_fx.grain==2 && !last_fx.chroma &&   /* film grain only (round 22) */
            last_fx.shape[0]==2 && last_fx.shape[1]==0 && last_fx.shape[2]==0 && last_fx.shape[3]==-2 &&
            last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
      effects_of(CC_SLOT,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}

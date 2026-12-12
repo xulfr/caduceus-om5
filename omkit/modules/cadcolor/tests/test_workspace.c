@@ -73,7 +73,8 @@ static void tools(void)
             }
         }
     for (int p = 0; p < WP_COUNT; p++)
-        CHECK(reached[p]);                  /* every setting a recipe holds has a control */
+        CHECK(reached[p] || p == WP_GRAIN_COLOUR);   /* every setting a recipe holds has a control, but the grain's
+                                                        colour (round 22: film grain only; kept in the format) */
     CHECK(ws_controls(WT_COLOUR, 13, c) == 3 && c[0].front == WP_HUE + 1);   /* the sector wraps */
 }
 
@@ -282,7 +283,7 @@ static void format_v2(void)
     int n = ws_controls(WT_DETAIL, 0, c);
     CHECK(n == 11 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
           c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
-    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].rear == WP_GRAIN_COLOUR &&
+    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_NUM && c[5].front == WP_GRAIN && c[5].rear == -1 &&
           c[6].front == WP_GRAIN_TYPE && c[6].kind == CK_NUM && c[7].front == WP_CLARITY && c[8].front == WP_SHADING &&
           c[8].kind == CK_NUM);
     /* the graduated ND (core API 42): stops and line, then edge and tilt */
