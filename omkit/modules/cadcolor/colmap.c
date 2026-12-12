@@ -289,6 +289,13 @@ void col_put_tone(u8 *block, const u16 tone[256])
         put16(block + OMK_ISPB_TONE + 2 * i, (s16)(tone[i] > 1023 ? 1023 : tone[i]));
 }
 
+void col_put_gains(u8 *block, u16 cb, u16 cr)
+{
+    add_part(block, OMK_ISPB_P_GAINS);
+    put16(block + OMK_ISPB_CB, (s16)cb);
+    put16(block + OMK_ISPB_CR, (s16)cr);
+}
+
 void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256])
 {
     u32 c, i;

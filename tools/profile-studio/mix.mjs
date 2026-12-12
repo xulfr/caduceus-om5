@@ -31,7 +31,22 @@ export function mixWb(ma,ka,mb,kb,w){
 }
 const effects=[['halation','halationRadius','halationThreshold'],['bloom','bloomRadius','bloomThreshold']];
 const gndShape=[['gndLine',-10,10],['gndEdge',0,2],['gndTilt',-9,9]];
-const special=new Set(['grainType','tintHue','tintStrength','wbEnabled','wb','wbMode','wbKelvin',...effects.flat(),...gndShape.map(g=>g[0])]);
+const special=new Set(['base','base2','baseMix','grainType','tintHue','tintStrength','wbEnabled','wb','wbMode','wbKelvin',...effects.flat(),...gndShape.map(g=>g[0])]);
+// R5-25, the camera base (CADCOLOR recipemix.c mix_base): each recipe gives each mode a share in tens (base 10 - mix,
+// base2 mix); the blend's shares are A's x (100 - w) + B's x w; the two largest stay (a tie: the lower mode first), the
+// second's share of the two rounded to tens (0: none). Returns [base, base2, baseMix]
+export function mixBase(a,b,w){
+  if(w<=0)return a.slice();
+  if(w>=MIX_MAX)return b.slice();
+  const share=(x,m)=>(x[0]===m?10-x[2]:0)+(x[1]===m?x[2]:0);
+  const s=[0,1,2,3].map(m=>(MIX_MAX-w)*share(a,m)+w*share(b,m));
+  let first=0,second=-1;
+  for(let m=1;m<4;m++)if(s[m]>s[first])first=m;
+  for(let m=0;m<4;m++)if(m!==first&&s[m]&&(second<0||s[m]>s[second]))second=m;
+  if(second<0)return [first,0,0];
+  const mix=Math.floor((20*s[second]+s[first]+s[second])/(2*(s[first]+s[second])));
+  return mix?[first,second,mix]:[first,0,0];
+}
 // The adjustments of two Natural-carrier recipes at B's share w (0..100); w 0 is A's exactly, w 100 B's
 export function mixAdjustments(A,B,w){
   if(!Number.isInteger(w)||w<0||w>MIX_MAX)throw Error('Mix share 0–100.');
@@ -54,6 +69,7 @@ export function mixAdjustments(A,B,w){
   for(const [k,lo,hi] of gndShape)out[k]=!b.gnd?a[k]:!a.gnd?b[k]:mixValue(a[k],b[k],w,lo,hi);
   // The grain type, a choice (CADCOLOR recipe_mix): the recipe with grain's; both with, the larger share's (a tie: A)
   out.grainType=!b.grain?a.grainType:!a.grain?b.grainType:w>MIX_MAX/2?b.grainType:a.grainType;
+  [out.base,out.base2,out.baseMix]=mixBase([a.base??0,a.base2??0,a.baseMix??0],[b.base??0,b.base2??0,b.baseMix??0],w);
   [out.wbMode,out.wbKelvin]=mixWb(a.wbMode,a.wbKelvin,b.wbMode,b.wbKelvin,w);
   if(a.curve?.length||b.curve?.length){const c=rcMix(a.curve,b.curve,w);if(c.length)out.curve=c;}
   out.tintHue=[];out.tintStrength=[];

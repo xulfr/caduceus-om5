@@ -66,6 +66,7 @@ typedef struct {
     signed char wb_ab, wb_gm;               /* Live View preview only (R4-8): the draft's WB shift less the camera's */
     short wb_kr, wb_kb;                     /* ... and the gains of R and B less 128 of its WB temperature over the camera's */
     signed char mono_on, mono_filter, mono_level;   /* R4-9 experiment: a mono draft's filter as the matrix */
+    signed char base[3];                    /* R5-25: the camera base (recipemix.h RX_BASE, RX_BASE2, RX_BASE_MIX) */
 } prof_t;
 
 static const omk_api *api;
@@ -222,6 +223,25 @@ static int hsl_set(const prof_t *p)
     return col_any(p->hue, COL_COLOURS) || col_any(p->light, COL_COLOURS);
 }
 
+/* R5-25: the recipe's camera base (x: its format v2 fields, 0 none: Natural) */
+static void base_from(prof_t *p, const signed char *x)
+{
+    for (u32 i = 0; i < 3; i++)
+        p->base[i] = x ? x[RX_BASE + i] : 0;
+}
+
+/* Whether the base is not the Colour Profile's own (Natural) */
+static int base_on(const prof_t *p)
+{
+    signed char x[RX_COUNT];
+
+    for (u32 i = 0; i < RX_COUNT; i++)
+        x[i] = 0;
+    for (u32 i = 0; i < 3; i++)
+        x[RX_BASE + i] = p->base[i];
+    return !p->mono_on && rx_base_share(x, RXB_NATURAL) < RX_BASE_MIX_MAX;
+}
+
 static int tone_set(const prof_t *p)
 {
     return col_tone_deltas(p->tints, p->blacks, p->whites, p->balance, deltas);
@@ -229,23 +249,80 @@ static int tone_set(const prof_t *p)
 
 static int any_set(const prof_t *p)
 {
-    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm;
+    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm || base_on(p);
 }
 
-/* The camera tone's id for the tone part (the curve laid over it in `tone`), or NO_GAMMA: no curve, or the camera's
- * tone not known yet (core API 37): without it the part would replace the camera's contrast, so none is sent */
-static u32 camera_tone(const prof_t *p)
+/* R5-25: the camera base's mode codes (core API 45) by enum rx_base */
+static const u8 base_mode[RXB_COUNT] = {OMK_BASE_NATURAL, OMK_BASE_VIVID, OMK_BASE_MUTED, OMK_BASE_PORTRAIT};
+static s16 base_tone[256];                  /* the base's tone over Natural's at the camera's contrast, on Y */
+static u16 base_gain[2];                    /* the Cb, Cr gains it gives: the camera's own x the base's over Natural's */
+static u32 base_logged;                     /* the job's mode code last logged */
+
+/* The camera base of p as base_tone and base_gain (core API 45: the camera's own choice for its last job, Natural's and
+ * the base's modes, their shares blended): an id of it, or NO_GAMMA - none, or not known yet (no job seen) */
+static u32 camera_base(const prof_t *p)
+{
+    static u16 t[3][256];                   /* static: the core task's stack */
+    u16 g[3][4];
+    u32 code = 0, id = 0x9e3779b9u, kind = OMK_ISP_STILLS;
+    int m = p->base[2], rc, k;
+
+    if (!base_on(p))
+        return NO_GAMMA;
+    rc = api->isp_mode_base(self, kind, OMK_BASE_NATURAL, t[0], g[0], &code);
+    if (rc) {
+        kind = OMK_ISP_LIVE;
+        rc = api->isp_mode_base(self, kind, OMK_BASE_NATURAL, t[0], g[0], &code);
+    }
+    if (!rc)
+        rc = api->isp_mode_base(self, kind, base_mode[p->base[0] % RXB_COUNT], t[1], g[1], 0);
+    if (!rc)
+        rc = api->isp_mode_base(self, kind, base_mode[p->base[1] % RXB_COUNT], t[2], g[2], 0);
+    if (code != base_logged) {
+        base_logged = code;
+        api->log(self, OMK_LOG_INFO, "camera base: the camera's mode %u, code %d", code, rc);
+    }
+    if (rc || !g[0][0] || !g[0][1])
+        return NO_GAMMA;
+    m = m < 0 ? 0 : m > RX_BASE_MIX_MAX ? RX_BASE_MIX_MAX : m;
+    for (u32 i = 0; i < 256; i++) {
+        s32 d = (RX_BASE_MIX_MAX - m) * ((s32)t[1][i] - t[0][i]) + m * ((s32)t[2][i] - t[0][i]);
+        base_tone[i] = (s16)(d >= 0 ? (d + 5) / 10 : -((-d + 5) / 10));
+        id = (id ^ (u16)base_tone[i]) * 16777619u;
+    }
+    for (k = 0; k < 2; k++) {
+        u32 own = (u32)((RX_BASE_MIX_MAX - m) * g[1][k] + m * g[2][k]);
+        u32 v = g[0][2 + k];                /* the camera's own gain of this job */
+        v = (v * own + 5u * g[0][k]) / (10u * g[0][k]);
+        base_gain[k] = (u16)(v < 64 ? 64 : v > 1023 ? 1023 : v);
+        id = (id ^ base_gain[k]) * 16777619u;
+    }
+    return id == NO_GAMMA ? 0 : id;
+}
+
+/* The camera tone's id for the tone part (the camera base and the curve laid over it in `tone`), or NO_GAMMA: neither,
+ * or the camera's tone not known yet (core API 37): without it the part would replace the camera's contrast, so none
+ * is sent. based: camera_base gave base_tone */
+static u32 camera_tone(const prof_t *p, int based)
 {
     static u16 nodes[256];                  /* static: the core task's stack */
+    int curve = p->curve.n && !rc_check(&p->curve);
     u32 id;
 
-    if (!p->curve.n || rc_check(&p->curve))
+    if (!curve && !based)
         return NO_GAMMA;
     if (api->isp_camera_tone(self, OMK_ISP_STILLS, tone, &id) && api->isp_camera_tone(self, OMK_ISP_LIVE, tone, &id))
         return NO_GAMMA;
-    rc_nodes(&p->curve, tone, nodes);
-    for (u32 i = 0; i < 256; i++)
-        tone[i] = nodes[i];
+    if (based)
+        for (u32 i = 0; i < 256; i++) {
+            s32 v = (s32)tone[i] + base_tone[i];
+            tone[i] = (u16)(v < 0 ? 0 : v > 1023 ? 1023 : v);
+        }
+    if (curve) {
+        rc_nodes(&p->curve, tone, nodes);
+        for (u32 i = 0; i < 256; i++)
+            tone[i] = nodes[i];
+    }
     return id == NO_GAMMA ? 0 : id;
 }
 
@@ -296,13 +373,16 @@ static u32 camera_gamma(const prof_t *p)
 static void publish(u32 wanted)
 {
     const prof_t *p = 0;
-    u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, i;
+    u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, based = NO_GAMMA, i;
     int rc;
 
     if (wanted != OMK_PROF_NONE) {
         p = settings(slot_of(wanted) + 1);
         gamma = camera_gamma(p);            /* also fills `deltas` and `camera` */
-        tone_id = camera_tone(p);           /* also fills `tone` */
+        based = camera_base(p);             /* R5-25: also fills base_tone and base_gain */
+        tone_id = camera_tone(p, based != NO_GAMMA);   /* also fills `tone` */
+        if (tone_id != NO_GAMMA && based != NO_GAMMA)
+            tone_id = (tone_id ^ based) == NO_GAMMA ? 0 : tone_id ^ based;
     }
     if (wanted == shown && gamma == shown_gamma && tone_id == shown_tone && !dirty)
         return;
@@ -328,6 +408,8 @@ static void publish(u32 wanted)
         }
         if (tone_id != NO_GAMMA)
             col_put_tone(block, tone);
+        if (based != NO_GAMMA && !p->mono_on)
+            col_put_gains(block, base_gain[0], base_gain[1]);
         rc = block[OMK_ISPB_PRESENT] ? api->isp_override(self, block, OMK_ISPB_SIZE) : api->isp_override(self, 0, 0);
     }
     if (rc == -2) {
@@ -340,10 +422,11 @@ static void publish(u32 wanted)
     else if (!p)
         api->log(self, OMK_LOG_INFO, "the camera's own colour tables");
     else
-        api->log(self, OMK_LOG_INFO, "%s %u: colour tables on%s%s", wanted == OMK_PROF_CC ? "color creator, slot" :
+        api->log(self, OMK_LOG_INFO, "%s %u: colour tables on%s%s%s", wanted == OMK_PROF_CC ? "color creator, slot" :
                  "color profile", slot_of(wanted) + 1,
                  gamma != NO_GAMMA ? ", with tone" : tone_set(p) ? ", tone when the camera's gamma is known" : "",
-                 tone_id != NO_GAMMA ? ", with curve" : p->curve.n ? ", curve when the camera's tone is known" : "");
+                 tone_id != NO_GAMMA ? ", with curve" : p->curve.n ? ", curve when the camera's tone is known" : "",
+                 based != NO_GAMMA ? ", on a camera base" : base_on(p) ? ", base when the camera's mode is known" : "");
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
     shown_gamma = gamma;
     shown_tone = tone_id;
@@ -421,6 +504,7 @@ static void use_look(u32 k)
     if (own[k].on) {
         unpack(own[k].v, &prof[k]);
         prof[k].curve = own_curve[k];
+        base_from(&prof[k], own_x[k]);
         cc_mono_over(k);
         return;
     }
@@ -2139,7 +2223,7 @@ static void ws_texts(void)
         int k=view.slot>=0&&view.slot<PROFILES?view.slot:style.home[0]>=0?style.home[0]:HOME_DEFAULT;
         n=0;on[0]=0;
         if(cc_home)put_text(on,sizeof(on),&n,"On Color Creator, its hue and vividness");
-        else{put_text(on,sizeof(on),&n,"On Colour Profile 1: Natural colour");on[18]=(char)('1'+k);}
+        else{put_text(on,sizeof(on),&n,"On Colour Profile 1");on[18]=(char)('1'+k);}
         style.ws_on=on;
     }
     n=0;what[0]=0;
@@ -2191,6 +2275,7 @@ static void ws_dial(const struct ws_ctl *c,int half,int steps)
         ws_value(&wsd,&v);
         ws_step(&wsd,p,steps);
         if(!second && c->front>=WP_TINT && c->front<WP_BALANCE && !ws_get(&v,c->rear))ws_set(&wsd,c->rear,3);
+        if(!second && c->front==WP_BASE2 && !ws_get(&v,WP_BASE_MIX))ws_set(&wsd,WP_BASE_MIX,3);   /* R5-25: seen */
         break;}
     case CK_START:ws_cycle(0,steps);break;
     case CK_BLEND:ws_cycle(1,steps);break;
@@ -2803,6 +2888,7 @@ static void preview_follow(void)
         unpack(r.v,&preview);
         preview.mono_on=0;
         preview.curve=r.curve;
+        base_from(&preview,r.x);
         preview_wb(&r);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);}   /* as Save */
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
@@ -2816,6 +2902,7 @@ static void preview_follow(void)
         unpack(r.v,&preview);
         preview.mono_on=0;
         preview.curve=r.curve;
+        base_from(&preview,r.x);
         preview_wb(&r);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);}
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);

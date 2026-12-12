@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin,mixMono} from './mix.mjs';
+import {mixValue,mixTint,mixEffect,mixWb,mixBase,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin,mixMono} from './mix.mjs';
 import {defaults,natural,monochrome,kelvin,kelvinStep} from './model.mjs';
 // The camera's vectors (C, recipemix.c), parsed from the shared header
 const header=readFileSync(new URL('../../omkit/modules/cadcolor/tests/mix_vectors.h',import.meta.url),'utf8');
@@ -18,6 +18,14 @@ test('the camera vectors',()=>{
     const [mode,step]=mixWb(ma,kelvinStep(ka),mb,kelvinStep(kb),w);
     assert.deepEqual([mode,kelvin(step)],[m,k],`${ma} ${mb} ${w}`);
   }
+});
+test('the camera base: the camera vectors (R5-25)',()=>{
+  const v=rows('mix_base_vectors');
+  assert.ok(v.length>=8);
+  for(const r of v)assert.deepEqual(mixBase(r.slice(0,3),r.slice(3,6),r[6]),r.slice(7),r.join(' '));
+  const A={...defaults(natural),base:1},B={...defaults(natural)};
+  const m=mixAdjustments(A,B,30);
+  assert.deepEqual([m.base,m.base2,m.baseMix],[1,0,3]);
 });
 test('monochrome recipes: the camera vectors, and two mono recipes mixed',()=>{
   const m=rows('mix_mono_vectors');

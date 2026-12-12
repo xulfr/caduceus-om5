@@ -38,8 +38,10 @@ struct cm_state {
     signed char x[CM_X];                    /* the format v2 fields a version 1 or 2 record has (RX_* below CM_X) */
     struct rx_curve curve;
     struct cm_mono mono;                    /* file version 2; 0 in a version 1 record */
-    signed char x_more[RX_COUNT - CM_X];    /* file version 3: the fields from CM_X on (RX_GRAIN_TYPE); 0 before */
+    signed char x_more[RX_COUNT - CM_X];    /* the fields from CM_X on: file version 3 RX_GRAIN_TYPE, version 4 also
+                                               RX_BASE..RX_BASE_MIX; 0 before */
 };
+#define CM_STATE_V3 (sizeof(struct cm_state) - (RX_COUNT - RX_BASE))        /* a version 3 record's length */
 #define CM_STATE_V2 (sizeof(struct cm_state) - (RX_COUNT - CM_X))           /* a version 2 record's length */
 #define CM_STATE_V1 (CM_STATE_V2 - sizeof(struct cm_mono))                  /* a version 1 record's length */
 /* A record's format v2 fields as one array, and back */
@@ -59,7 +61,7 @@ struct cm_track {
 /* What to do on seeing custom mode now (0..4; above 4 counts as 0); linked: now has a link. 0 - nothing (no change) */
 unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 
-/* The file: "CDCM", version 3 (2 and 1 read too: their records without the grain type; 1 also without the mono), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
+/* The file: "CDCM", version 4 (3, 2 and 1 read too: 3 without the camera base, 2 also without the grain type, 1 also without the mono), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
  * else -1; a record out of range (k >= max_k, a curve over RC_POINTS) is dropped (used 0) */
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);

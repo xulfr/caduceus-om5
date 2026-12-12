@@ -23,6 +23,8 @@ enum ws_param {
     WP_CLARITY, WP_SHADING,                             /* -RX_CLARITY_MAX..RX_CLARITY_MAX each */
     WP_GND, WP_GND_LINE, WP_GND_EDGE, WP_GND_TILT,      /* the graduated ND (recipemix.h RX_GND..RX_GND_TILT) */
     WP_GRAIN_TYPE,                                      /* the grain's tile (RX_GRAIN_TYPE): chosen, as the WB mode */
+    WP_BASE, WP_BASE2,                                  /* R5-25: the camera base and a second one (enum rx_base), chosen */
+    WP_BASE_MIX,                                        /* the second's share 0..RX_BASE_MIX_MAX (x 10 %) */
     WP_COUNT
 };
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */

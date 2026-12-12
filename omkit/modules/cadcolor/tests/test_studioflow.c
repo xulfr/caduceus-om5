@@ -817,6 +817,24 @@ static void actions_flow(void){
             wsd.adj[WP_GRAIN_TYPE]=0;wsd.adj[WP_GRAIN]=0;
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
+        {   /* R5-25: Base's Camera base - the front dial through the four modes - and Mix in: its mode (a share of
+               30 % once one is chosen), then its share */
+            struct ws_ctl c[WS_CTLS];struct recipe r;
+            CHECK(ws_controls(WT_BASE,0,c)==5 && c[3].front==WP_BASE && c[4].kind==CK_PAIR && c[4].rear==WP_BASE_MIX);
+            ws_to(WT_BASE,3);press(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&r);
+            {char b[16];CHECK(r.x[RX_BASE]==RXB_VIVID && !strcmp(ws_text(&r,WP_BASE,b),"Vivid"));}
+            CHECK(preview.base[0]==RXB_VIVID);            /* over Live View as it is chosen */
+            snapshot("st-base-camera");
+            press(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_BASE]==4);
+            press(OMK_KEY_DIAL_FRONT,3);ws_value(&wsd,&r);
+            {char b[16];CHECK(r.x[RX_BASE2]==RXB_PORTRAIT && r.x[RX_BASE_MIX]==3 && !strcmp(ws_text(&r,WP_BASE_MIX,b),"30 %"));}
+            press(OMK_KEY_DIAL_REAR,2);ws_value(&wsd,&r);CHECK(r.x[RX_BASE_MIX]==5);
+            snapshot("st-base-mix");
+            press(OMK_KEY_DIAL_REAR,20);ws_value(&wsd,&r);CHECK(r.x[RX_BASE_MIX]==RX_BASE_MIX_MAX);
+            for(int p=WP_BASE;p<=WP_BASE_MIX;p++)wsd.adj[p]=0;
+            ws_value(&wsd,&r);CHECK(!r.x[RX_BASE] && !r.x[RX_BASE2] && !r.x[RX_BASE_MIX]);
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
+        }
         t_live=0;
         while(style.ws_tool!=WT_COLOUR)press(OMK_KEY_UP,0);
     }
@@ -1301,6 +1319,37 @@ static int camera_tone_fake(omk_mod *m,u32 kind,u16 *t,u32 *id){
     for(int i=0;i<256;i++)t[i]=(u16)(i*4+(i<128?-(i*(128-i))/64:((i-128)*(255-i))/64));
     *id=7;return 0;
 }
+/* R5-25: the camera's picture modes as a base (core API 45), faked: Natural and Vivid share a tone, Vivid's gains
+ * 282 over Natural's 253, Portrait's tone 8 over Natural's; the camera's own gains 300; mode_known 0 - no job yet */
+static int mode_known;
+static int mode_base_fake(omk_mod *m,u32 kind,u32 mode,u16 *t,u16 *g,u32 *code){
+    (void)m;(void)kind;if(code)*code=2001;if(!mode_known)return -2;
+    for(int i=0;i<256;i++)t[i]=(u16)(i*4+(mode==OMK_BASE_PORTRAIT?8:mode==OMK_BASE_MUTED?-(i*(255-i))/256:0));
+    g[0]=g[1]=mode==OMK_BASE_VIVID?282:253;g[2]=g[3]=300;return 0;
+}
+static u32 block_parts(void){return last_block_on?(u32)(last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8):0;}
+static int block16(int at){return (s16)(last_block[at]|last_block[at+1]<<8);}
+static void base_flow(void){
+    u32 old=shown;
+    prof_t *p=&prof[CC_SLOT];
+    u16 cam[256];u32 id;
+    tone_known=1;camera_tone_fake(0,0,cam,&id);
+    p->base[0]=RXB_VIVID;p->base[1]=0;p->base[2]=0;mode_known=0;dirty=1;publish(OMK_PROF_CC);
+    CHECK(!(block_parts()&(OMK_ISPB_P_GAINS|OMK_ISPB_P_TONE)));          /* no job seen: nothing of the base */
+    mode_known=1;dirty=1;publish(OMK_PROF_CC);
+    CHECK((block_parts()&OMK_ISPB_P_GAINS) && block16(OMK_ISPB_CB)==334 && block16(OMK_ISPB_CR)==334);  /* 300 x 282 / 253 */
+    CHECK((block_parts()&OMK_ISPB_P_TONE) && block16(OMK_ISPB_TONE+2*100)==cam[100]);   /* Vivid: Natural's tone */
+    int n=publications;publish(OMK_PROF_CC);CHECK(publications==n);  /* nothing changed: not sent again */
+    p->base[0]=RXB_PORTRAIT;dirty=1;publish(OMK_PROF_CC);
+    CHECK(block16(OMK_ISPB_TONE+2*100)==cam[100]+8 && block16(OMK_ISPB_CB)==300);
+    p->base[0]=RXB_NATURAL;p->base[1]=RXB_VIVID;p->base[2]=5;dirty=1;publish(OMK_PROF_CC);   /* half Vivid */
+    CHECK(block16(OMK_ISPB_CB)==317 && block16(OMK_ISPB_TONE+2*100)==cam[100]);
+    p->base[0]=RXB_MUTED;p->base[2]=0;dirty=1;publish(OMK_PROF_CC);
+    CHECK(block16(OMK_ISPB_TONE+2*100)<cam[100] && block16(OMK_ISPB_TONE)==cam[0]);   /* softer midtones */
+    p->mono_on=1;CHECK(!base_on(p));p->mono_on=0;
+    p->base[0]=p->base[1]=p->base[2]=0;CHECK(!base_on(p));
+    dirty=1;publish(old);tone_known=0;mode_known=0;
+}
 /* The freeform tone curve: published as the ISPB tone part over the camera's tone, only once that is known */
 static void curve_flow(void){
     u32 old=shown;
@@ -1754,7 +1803,7 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.prof_effects=effects_fake,.cfg_str=config_text,
+        .pm_select=select_mode,.pm_mode=picture_mode,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.prof_effects=effects_fake,.cfg_str=config_text,
         .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
@@ -1930,6 +1979,7 @@ int main(void){
     camera_flow();
     cc_flow();
     curve_flow();
+    base_flow();
     custom_flow();
     late_flow();
     autosave_flow();

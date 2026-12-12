@@ -77,6 +77,17 @@ int main(void)
         mix_effect(ea, eb, v[6], eo);
         CHECK(eo[0] == v[7] && eo[1] == v[8] && eo[2] == v[9]);
     }
+    for (int i = 0; i < N(mix_base_vectors); i++) {   /* R5-25: the camera base */
+        const int *v = mix_base_vectors[i];
+        signed char xa[RX_COUNT] = {0}, xb[RX_COUNT] = {0}, xo[RX_COUNT] = {0};
+        for (int k = 0; k < 3; k++) {
+            xa[RX_BASE + k] = (signed char)v[k];
+            xb[RX_BASE + k] = (signed char)v[3 + k];
+        }
+        mix_base(xa, xb, v[6], xo);
+        CHECK(xo[RX_BASE] == v[7] && xo[RX_BASE2] == v[8] && xo[RX_BASE_MIX] == v[9]);
+        CHECK(!rx_check(xo));
+    }
     for (int i = 0; i < N(mix_wb_vectors); i++) {
         const int *v = mix_wb_vectors[i];
         mix_wb(v[0], rx_kelvin_step(v[1]), v[2], rx_kelvin_step(v[3]), v[4], &c, &s);

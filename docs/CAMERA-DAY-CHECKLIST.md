@@ -1,8 +1,9 @@
-# Next camera day: what to check (round 23, written 2026-12-12)
+# Next camera day: what to check (round 24, written 2026-12-12)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
 Round 23 (CADCOLOR 0.27): **G** (round 22's notes) first, then F and E.
+Round 24 (CADCOLOR 0.28, core 0055): **H** (camera base) first, then G, F and E.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -77,14 +78,31 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## H. Camera base (CADCOLOR 0.28, core 0055, R5-25) - only on a card built from 0.28
+Base now has **Camera base** (Natural, Vivid, Muted, Portrait) and **Mix in** (a second base and its share). The
+camera's own choice of tone and saturation for that mode is read from the camera at run time and laid under the
+recipe (nothing from the firmware is on the card). What the firmware does, so you know what to look for:
+- **Vivid** = Natural's tone and colour tables with saturation one step higher. Expect only more saturation.
+- **Portrait** = its own, gentler tone curves; the same colour tables. Expect softer contrast in the midtones.
+- **Muted** = contrast one step lower, and its own colour tables. Only the contrast part is copied for now: Muted's
+  own hues are not (they need the sector tables, later).
+1. Open a recipe on Colour Profile 1, Base, Camera base: step through the four. Does Live View change as you go
+   (Vivid: more colour; Portrait: softer; Muted: flatter)? Take a still with each. Compare each with the stock mode of
+   that name (same scene, same exposure): close, or not?
+2. Mix in: choose Vivid (the share starts at 30 %), then the rear dial for the share. Does it move smoothly between?
+3. Blend two recipes with different camera bases (Blend with, Amount): the result shows Camera base and Mix in.
+4. Debug log: `camera base: the camera's mode N, code 0`. Send N (the mode code the camera's Colour Profile jobs carry:
+   we expect 2001..2003). Code not 0, or no line: the base is not applied - send the log. Also look for
+   `colour tables on ... on a camera base`.
+5. Highlight & Shadow on the camera with a base chosen: still applied on top?
+
 ## G. Round 22's notes (CADCOLOR 0.27, core 0054) - only on a card built from 0.27
 1. **Recipes on Colour Profile 1** (owner: everything looked green on Color Creator). Recipes now go to Colour
    Profile 1 and mono recipes to Monochrome Profile 1. A card that already remembers Profile 2 keeps it: More ›
    Profile slots, choose Colour Profile 1 (and Monochrome Profile 1) once. Then apply a recipe. Is the green gone?
    Compare one recipe with a stock picture mode.
-2. **Base page:** under the cards it says "On Colour Profile 1: Natural colour". A Colour Profile is Natural's colour
-   engine with its own 12 saturations. A recipe sets those and lays the rest over them. There is no other base to
-   choose on this camera.
+2. **Base page:** under the cards it says which Colour Profile the recipe is on ("On Colour Profile 1"). A Colour
+   Profile is Natural's colour engine with its own 12 saturations. From 0.28 the camera base is chosen there (H).
 3. **Split tone** (both views): pick a band with Left/Right on the band row, or on the band. The rear dial turns its
    colour round the wheel, the front dial sets its strength. The small knurled dial marked R or F beside each
    name shows which dial (the dial sign). Does that feel right? Should Mix's channels work the

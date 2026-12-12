@@ -58,6 +58,45 @@ int recipe_check(const struct recipe *r)
 }
 
 const char *const rx_wb_names[RXW_COUNT] = {"Camera's", "Auto", "Daylight", "Shade", "Cloudy", "Kelvin"};
+const char *const rx_base_names[RXB_COUNT] = {"Natural", "Vivid", "Muted", "Portrait"};
+
+int rx_base_share(const signed char x[RX_COUNT], int m)
+{
+    int mix = x[RX_BASE_MIX];
+
+    return (x[RX_BASE] == m ? RX_BASE_MIX_MAX - mix : 0) + (x[RX_BASE2] == m ? mix : 0);
+}
+
+/* The modes of A and B by share w: the two largest shares (a tie: the lower mode), the second's share of the two in
+ * tens; w 0 and 100 A's and B's as they are */
+static void mix_base(const signed char *a, const signed char *b, int w, signed char *r)
+{
+    int s[RXB_COUNT], first = 0, second = -1, m;
+
+    if (w <= 0 || w >= 100) {
+        for (m = RX_BASE; m <= RX_BASE_MIX; m++)
+            r[m] = w <= 0 ? a[m] : b[m];
+        return;
+    }
+    for (m = 0; m < RXB_COUNT; m++)
+        s[m] = (100 - w) * rx_base_share(a, m) + w * rx_base_share(b, m);
+    for (m = 1; m < RXB_COUNT; m++)
+        if (s[m] > s[first])
+            first = m;
+    for (m = 0; m < RXB_COUNT; m++)
+        if (m != first && s[m] && (second < 0 || s[m] > s[second]))
+            second = m;
+    r[RX_BASE] = (signed char)first;
+    r[RX_BASE2] = 0;
+    r[RX_BASE_MIX] = 0;
+    if (second >= 0) {
+        m = (RX_BASE_MIX_MAX * s[second] * 2 + (s[first] + s[second])) / (2 * (s[first] + s[second]));
+        if (m) {
+            r[RX_BASE2] = (signed char)second;
+            r[RX_BASE_MIX] = (signed char)m;
+        }
+    }
+}
 /* Classic first (the default), then the others from the finest to the coarsest (OMKit's filmlook/grain.md) */
 const char *const rx_grain_files[RX_GRAIN_TYPES] = {"CLASS400.GRN", "TAB400.GRN", "CINE250.GRN", "FINE100.GRN",
     "COLOR400.GRN", "DYE160.GRN", "LAB400.GRN", "PUSH1600.GRN", "HALF400.GRN", "CLOUD200.GRN", "CINE500.GRN"};
@@ -80,6 +119,11 @@ int rx_check(const signed char x[RX_COUNT])
             return 1 + e;
     if (x[RX_GRAIN_TYPE] < 0 || x[RX_GRAIN_TYPE] >= RX_GRAIN_TYPES)
         return 1 + RX_GRAIN_TYPE;
+    for (int e = RX_BASE; e <= RX_BASE2; e++)
+        if (x[e] < 0 || x[e] >= RXB_COUNT)
+            return 1 + e;
+    if (x[RX_BASE_MIX] < 0 || x[RX_BASE_MIX] > RX_BASE_MIX_MAX)
+        return 1 + RX_BASE_MIX;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -232,6 +276,7 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     mix_wb(a->x[RX_WB], a->x[RX_KELVIN], b->x[RX_WB], b->x[RX_KELVIN], w, &c, &s);
     r.x[RX_WB] = (signed char)c;
     r.x[RX_KELVIN] = (signed char)s;
+    mix_base(a->x, b->x, w, r.x);
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;

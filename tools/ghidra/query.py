@@ -12,7 +12,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-QUERIES = ('find_refs', 'callees', 'func_at', 'find_imm', 'decomp', 'find_str', 'disasm')
+QUERIES = ('find_refs', 'callees', 'func_at', 'find_imm', 'decomp', 'find_str', 'disasm', 'read_bytes')
 
 
 def jobs_from_data(data):

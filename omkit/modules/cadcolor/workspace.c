@@ -41,6 +41,9 @@ static short ws_at(int p)
     case WP_GND_EDGE: return R_X(RX_GND_EDGE);
     case WP_GND_TILT: return R_X(RX_GND_TILT);
     case WP_GRAIN_TYPE: return R_X(RX_GRAIN_TYPE);
+    case WP_BASE: return R_X(RX_BASE);
+    case WP_BASE2: return R_X(RX_BASE2);
+    case WP_BASE_MIX: return R_X(RX_BASE_MIX);
     default: return R_X(RX_HALATION + p - WP_HALATION);  /* halation, glow */
     }
 }
@@ -59,12 +62,12 @@ static int is_strength(int p)
 /* A choice, not an amount: its adjustment is the one chosen + 1 (0: the base's), so a change of base keeps it */
 static int is_choice(int p)
 {
-    return p == WP_WBMODE || p == WP_GRAIN_TYPE;
+    return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2;
 }
 
 int ws_lo(int p)
 {
-    if (p == WP_GRAIN_TYPE)
+    if (p == WP_GRAIN_TYPE || p >= WP_BASE)
         return 0;
     if (p >= WP_GND && p <= WP_GND_TILT)
         return p == WP_GND ? -RX_GND_MAX : p == WP_GND_LINE ? -RX_GND_LINE_MAX : p == WP_GND_EDGE ? 0 : -RX_GND_TILT_MAX;
@@ -85,6 +88,8 @@ int ws_hi(int p)
 {
     if (p == WP_GRAIN_TYPE)
         return RX_GRAIN_TYPES - 1;
+    if (p >= WP_BASE)
+        return p == WP_BASE_MIX ? RX_BASE_MIX_MAX : RXB_COUNT - 1;
     if (p >= WP_GND && p <= WP_GND_TILT)
         return p == WP_GND ? RX_GND_MAX : p == WP_GND_LINE ? RX_GND_LINE_MAX : p == WP_GND_EDGE ? RX_GND_EDGE_MAX :
                RX_GND_TILT_MAX;
@@ -198,7 +203,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
-        {0, -1, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
+        {WP_BASE, WP_BASE_MIX, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
         {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
     struct recipe now;
     int n = 0;
@@ -354,6 +359,9 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Start from", CK_START, -1, -1, 0);
         ws_def(&out[n++], "Blend with", CK_BLEND, -1, -1, 0);
         ws_def(&out[n++], "Amount", CK_AMOUNT, -1, -1, "Choose a recipe to blend with first");
+        /* R5-25 (owner round 22): the camera's picture mode under the recipe, and a second one mixed in */
+        ws_def(&out[n++], "Camera base", CK_NUM, WP_BASE, -1, "The camera's own tone and saturation under the recipe");
+        ws_def(&out[n++], "Mix in", CK_PAIR, WP_BASE2, WP_BASE_MIX, "A second camera base, and how much of it");
         break;
     case WT_COLOUR:
         ws_def(&out[n++], "Hue", CK_NUM, WP_HUE + sector, -1, 0);
@@ -459,6 +467,20 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
     }
     if (p == WP_GRAIN_TYPE)
         return rx_grain_names[x >= 0 && x < RX_GRAIN_TYPES ? x : 0];
+    if (p == WP_BASE || p == WP_BASE2)
+        return rx_base_names[x >= 0 && x < RXB_COUNT ? x : 0];
+    if (p == WP_BASE_MIX) {                 /* "40 %", Off */
+        int n = 0;
+        if (x <= 0)
+            return "Off";
+        if (x >= 10)
+            buf[n++] = '1';
+        buf[n++] = (char)('0' + x % 10);
+        buf[n++] = '0';
+        buf[n] = 0;
+        ws_cat(buf, &n, " %");
+        return buf;
+    }
     if (p == WP_GRAIN || p == WP_GRAIN_COLOUR) {   /* Off, Low, Med, High; the colour: None.. */
         static const char *const level[RX_GRAIN_MAX + 1] = {"Off", "Low", "Med", "High"};
         return x > 0 && x <= RX_GRAIN_MAX ? level[x] : p == WP_GRAIN ? "Off" : "None";

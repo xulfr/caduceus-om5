@@ -10,6 +10,8 @@ export const catalog = [
   }))
 ];
 export const natural='stock/natural';
+// R5-25: the camera bases a Colour Profile's recipe may sit on (CADCOLOR rx_base_names)
+export const baseNames=['Natural','Vivid','Muted','Portrait'];
 const sectors=['Yellow','Orange','Orange-red','Red','Magenta','Violet','Blue','Blue-cyan','Cyan','Green-cyan','Green','Yellow-green'];
 const bands=['Shadows','Midtones','Highlights'];
 export const extended=[
@@ -41,7 +43,12 @@ export const extended=[
   {key:'gndEdge',name:'ND edge',min:0,limit:2,names:['Soft','Medium','Hard']},{key:'gndTilt',name:'ND tilt',limit:9},
   // Grain type (round 21): OMKit's grain tile, CADCOLOR's rx_grain_names order (0 Classic 400: also before it)
   {key:'grainType',name:'Grain type',min:0,limit:10,names:['Classic 400','Tabular 400','Cine 250D','Fine 100','Color 400',
-    'Dye 160','Lab scan 400','Push 1600','Half frame','Cloud 200','Cine 500T']}
+    'Dye 160','Lab scan 400','Push 1600','Half frame','Cloud 200','Cine 500T']},
+  // Camera base (R5-25): the camera's picture mode under a Colour Profile's recipe, its tone and saturation read from
+  // the camera on the camera (core API 45); a second one mixed in by tens. Not rendered here
+  {key:'base',name:'Camera base',min:0,limit:3,names:baseNames},
+  {key:'base2',name:'Mix in base',min:0,limit:3,names:baseNames},
+  {key:'baseMix',name:'Mix in share (x 10 %)',min:0,limit:10}
 ];
 // The camera's Kelvin steps (setting 1632): wbKelvin -35..20 is kelvinSteps[wbKelvin+35]
 export const kelvinSteps=[2000,2050,2100,2150,2200,2250,2300,2350,2400,2450,2500,2550,2600,2650,2700,2750,2800,2900,3000,
@@ -52,7 +59,7 @@ export const kelvin=step=>kelvinSteps[Math.min(20,Math.max(-35,step))+35];
 export const kelvinStep=k=>kelvinSteps.reduce((best,v,i)=>Math.abs(k-v)<Math.abs(k-kelvinSteps[best])?i:best,0)-35;
 // Format v2 fields in the archive's order (recipemix.h RX_*)
 export const formatV2=['wbMode','wbKelvin','halation','halationRadius','halationThreshold','bloom','bloomRadius','bloomThreshold',
-  'grain','grainColour','clarity','shading','gnd','gndLine','gndEdge','gndTilt','grainType'];
+  'grain','grainColour','clarity','shading','gnd','gndLine','gndEdge','gndTilt','grainType','base','base2','baseMix'];
 // Monochrome Profile settings the camera writes natively (CADCOLOR mono recipes, core API 32). Optional, so
 // monochrome recipes saved before these existed stay valid.
 export const monoFilters=['None','Yellow','Orange','Red','Green','Yellow-green','Magenta','Blue','Cyan'];

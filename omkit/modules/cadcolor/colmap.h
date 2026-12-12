@@ -49,6 +49,8 @@ int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, 
 void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256]);
 /* the tone part (OMK_ISPB_P_TONE): 256 nodes on Y, 0..1023; it replaces the camera's tone */
 void col_put_tone(u8 *block, const u16 tone[256]);     /* camera: 3 x 256, R, G, B */
+/* R5-25: the Cb/Cr gains part (Q8, 256 1x), the camera base's saturation */
+void col_put_gains(u8 *block, u16 cb, u16 cr);
 
 /* The field values themselves, for the log and the tests */
 s16 col_hue_field(int step);

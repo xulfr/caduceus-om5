@@ -75,7 +75,7 @@ static void mono_file(void)
     a[2].mono.level = 3;
     a[2].mono.toning = 1;
     n = cm_pack_n(a, 3, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 3);
+    CHECK(n == sizeof(buf) && buf[4] == 4);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].mono.on && b[2].mono.filter == 3 &&
           b[2].mono.level == 3 && b[2].mono.toning == 1 && !b[1].mono.on);
     buf[8 + 2 * sizeof(struct cm_state) + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
@@ -89,7 +89,7 @@ static void mono_file(void)
     CHECK(cm_parse_n(v1, sizeof(v1), CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].used && b[2].name[0] == 'C' &&
           !b[2].mono.on);
     CHECK(cm_parse_n(v1, sizeof(v1) - 1, CM_KIND_CURRENT, 3, 3, b) == -1);
-    v1[4] = 4;
+    v1[4] = 5;
     CHECK(cm_parse_n(v1, sizeof(v1), CM_KIND_CURRENT, 3, 3, b) == -1);
 }
 
@@ -113,7 +113,7 @@ static void grain_type_file(void)
         cm_x_set(&a[i], x);
     }
     n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 3);
+    CHECK(n == sizeof(buf) && buf[4] == 4);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 7 && b[1].mono.filter == 2);
@@ -131,12 +131,51 @@ static void grain_type_file(void)
     CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 0);
 }
 
+/* R5-25: version 4 adds the camera base at the record's end; a version 3 file (before it) still reads, Natural */
+static void base_file(void)
+{
+    struct cm_state a[2], b[2];
+    u8 buf[8 + 2 * sizeof(struct cm_state)], v3[8 + 2 * CM_STATE_V3];
+    signed char x[RX_COUNT];
+    u32 n, i, j;
+
+    memset(a, 0, sizeof(a));
+    memset(x, 0, sizeof(x));
+    x[RX_GRAIN_TYPE] = 5;
+    x[RX_BASE] = RXB_MUTED;
+    x[RX_BASE2] = RXB_VIVID;
+    x[RX_BASE_MIX] = 3;
+    for (i = 0; i < 2; i++) {
+        a[i].used = 1;
+        a[i].k = (u8)i;
+        cm_x_set(&a[i], x);
+    }
+    n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
+    CHECK(n == sizeof(buf) && buf[4] == 4 && CM_STATE_V3 + 3 == sizeof(struct cm_state));
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_BASE] == RXB_MUTED && x[RX_BASE2] == RXB_VIVID && x[RX_BASE_MIX] == 3 && x[RX_GRAIN_TYPE] == 5);
+    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_BASE_MIX - CM_X] = 11;   /* out of range */
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+    cm_x_get(&b[1], x);
+    CHECK(!x[RX_BASE] && !x[RX_BASE2] && !x[RX_BASE_MIX] && x[RX_GRAIN_TYPE] == 5);
+    memcpy(v3, buf, 8);
+    v3[4] = 3;
+    for (i = 0; i < 2; i++)
+        for (j = 0; j < CM_STATE_V3; j++)
+            v3[8 + i * CM_STATE_V3 + j] = ((u8 *)&a[i])[j];
+    CHECK(cm_parse_n(v3, sizeof(v3), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_GRAIN_TYPE] == 5 && !x[RX_BASE] && !x[RX_BASE_MIX]);
+}
+
 int main(void)
 {
     decisions();
     file();
     mono_file();
     grain_type_file();
+    base_file();
     if (fails)
         return 1;
     printf("ok\n");

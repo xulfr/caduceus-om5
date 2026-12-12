@@ -395,7 +395,7 @@ static void hit_add(int x,int y,int w,int h,int kind,int idx,int p,int sector,in
     st_hits[st_nhits].x=(short)x;st_hits[st_nhits].y=(short)y;st_hits[st_nhits].w=(short)w;st_hits[st_nhits].h=(short)h;
     o->kind=kind;o->idx=idx;o->p=p;o->sector=sector;o->x=bx;o->w=bw;o->r=r;
     o->lo=p>=0?ws_lo(p):0;o->hi=p>=0?ws_hi(p):100;
-    o->choice=p==WP_WBMODE||p==WP_GRAIN_TYPE||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
+    o->choice=p==WP_WBMODE||p==WP_GRAIN_TYPE||p==WP_BASE||p==WP_BASE2||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
     st_nhits++;
 }
 int studio_hit(int x,int y,struct st_hit *out)
@@ -973,6 +973,15 @@ static void g_dial_sign(struct display_list *d,int x,int y,int front,unsigned co
     G_EXTENT(x+DIAL_SIGN_W,y+3);
 }
 /* A slider: dial -1 none, else the dial sign (1 front, 0 rear) after its name */
+/* A slider's bar alone, its top at by */
+static void g_slider_bar(struct display_list *d,int x,int by,int w,const unsigned *cols,int pos,int sel,int h,int dim)
+{
+    int r=(sel?14:12)*(h<20?h:20)/20,tx=x+12+(w-24)*pos/1000;
+    (void)dim;
+    if(sel)shelf_box(d,x-2,by-2,w+4,h+4,h/2+2,T_GOLD);else shelf_box(d,x-1,by-1,w+2,h+2,h/2+1,T_LINE);
+    st_band(d,x,by,w,h,cols,0);
+    st_dot(d,tx,by+h/2,r+1,T_INK);st_dot(d,tx,by+h/2,r-1,T_CREAM);
+}
 static void g_slider_dial(struct display_list *d,int x,int y,int w,const char *name,const char *value,const unsigned *cols,
                           int pos,int sel,int h,int dim,int dial)
 {
@@ -1208,32 +1217,56 @@ static void g_ctl_pair(struct display_list *d,int y,const struct ws_ctl *c,int i
 }
 /* ---- the screens ---- */
 /* A: Base - the recipe it starts from and one to blend with as cards, the amount between them */
-static void v_base(struct display_list *d,const struct studio_style *s,int sel)
+static void v_base(struct display_list *d,const struct studio_style *s,int sel,const struct recipe *v)
 {
     static char pa[12],cap[48];
     static const signed char sw[4]={1,0,7,2};       /* the cards' four colours: orange, yellow, blue-cyan, red-orange */
     const struct ws_draft *w=s->ws;
     int bl=w->blend!=WS_OFF,q=0,X=PANEL_X,W=PANEL_W;
     for(int i=0;i<2;i++){
-        int y=50+i*88,on=sel==i;     /* R5-15: no headings - the title says Start from / Blend with */
+        int y=48+i*72,on=sel==i;     /* R5-15: no headings - the title says Start from / Blend with */
         const struct recipe *r=i?&w->b:&w->base;
         const char *name=i?(bl&&s->ws_blend?s->ws_blend:"None"):s->ws_base?s->ws_base:"";
-        st_glass(d,X+16,y+32,W-32,66,ST_R,CARD_GLASS,on?T_GOLD:T_LINE,on?10:6);
-        label(d,X+32,y+73,21,W-210,i&&!bl?T_DIM:T_CREAM,name);
-        if(!i||bl)for(int k=0;k<4;k++)shelf_box(d,X+W-170+k*28,y+50,22,30,5,sector_rgb(r,sw[k],0,0,0));
-        label_right(d,X+W-30,y+74,22,20,T_MUTED,">");
-        hit_add(X+16,y+28,W-32,74,HIT_CTL,i,-1,-1,0,0,0);
+        st_glass(d,X+16,y+32,W-32,58,ST_R,CARD_GLASS,on?T_GOLD:T_LINE,on?10:6);
+        label(d,X+32,y+69,21,W-210,i&&!bl?T_DIM:T_CREAM,name);
+        if(!i||bl)for(int k=0;k<4;k++)shelf_box(d,X+W-170+k*28,y+46,22,30,5,sector_rgb(r,sw[k],0,0,0));
+        label_right(d,X+W-30,y+70,22,20,T_MUTED,">");
+        hit_add(X+16,y+28,W-32,66,HIT_CTL,i,-1,-1,0,0,0);
     }
     unsigned cols[GRAD_SEGS];
     ramp2(cols,hsl(30,55,55),hsl(5,80,50));
     pa[0]=0;
     if(!bl)ln_put(pa,12,&q,"Off");else if(w->share>=100)ln_put(pa,12,&q,"100 %");
     else{ln_num(pa,12,&q,w->share,0);ln_put(pa,12,&q," %");}
-    g_slider(d,X+16,280,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
-    hit_bar(X+16,280,W-32,24,2,-1,-1,12);
+    g_slider(d,X+16,250,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
+    hit_bar(X+16,250,W-32,24,2,-1,-1,12);
     if(bl){q=0;cap[0]=0;ln_put(cap,48,&q,s->ws_base?s->ws_base:"");ln_put(cap,48,&q," <-  -> ");
-           ln_put(cap,48,&q,s->ws_blend?s->ws_blend:"");label(d,X+16,348,15,W-32,T_MUTED,cap);}
-    if(s->ws_on)label(d,X+16,384,15,W-32,T_MUTED,s->ws_on);   /* the camera mode under the recipe */
+           ln_put(cap,48,&q,s->ws_blend?s->ws_blend:"");label(d,X+16,321,15,W-32,T_MUTED,cap);}
+    else if(s->ws_on)label(d,X+16,321,15,W-32,T_MUTED,s->ws_on);   /* the profile under the recipe */
+    /* R5-25 (owner round 22): the camera base - its four modes, the recipe's filled - and a second mixed in */
+    {
+        static char val[24];
+        int x=X+16,w=W-32,mode=v->x[RX_BASE],mix=v->x[RX_BASE_MIX],hot=sel==3,y=357;
+        label(d,x,y,18,w,hot?T_GOLD:T_CREAM,"Camera base");
+        for(int m=0;m<RXB_COUNT;m++){
+            int cx=x+w*m/RXB_COUNT,cw=w/RXB_COUNT-8,cy=y+12;
+            shelf_box(d,cx,cy,cw,30,5,m==mode?(hot?T_GOLD:T_CREAM):T_RAISED);
+            display_type(d,cx+cw/2,cy+21,15,cw-6,1,rgba(m==mode?T_INK:T_MUTED),rx_base_names[m]);
+        }
+        hit_add(x,y-14,w,56,HIT_BAR,3,WP_BASE,-1,x,w,0);
+        y=433;hot=sel==4;
+        int m2=hot&&!g_half,a2=hot&&g_half;
+        label(d,x,y,18,w/2,hot?T_GOLD:T_CREAM,"Mix in");
+        q=0;val[0]=0;
+        if(mix>0){ln_put(val,24,&q,rx_base_names[v->x[RX_BASE2]%RXB_COUNT]);}
+        int aw=label_right(d,x+w,y,18,80,a2?T_GOLD:T_CREAM,mix>0?ws_text(v,WP_BASE_MIX,cap):"Off");
+        if(mix>0)label_right(d,x+w-aw-14,y,18,140,m2?T_GOLD:T_MUTED,val);
+        else if(m2)label_right(d,x+w-aw-14,y,18,140,T_GOLD,rx_base_names[v->x[RX_BASE2]%RXB_COUNT]);
+        unsigned cols[GRAD_SEGS];
+        ramp2(cols,hsl(40,10,40),hsl(40,45,62));
+        g_slider_bar(d,x,y+12,w,cols,mix*100,a2,16,0);
+        hit_bar(x,y+12,w,16,4,WP_BASE_MIX,-1,12);
+    }
 }
 /* B: Colour, one colour - the swatches (before over after), that colour's H, S, L */
 static void v_colour_one(struct display_list *d,const struct ws_ctl *c,int sel,int sector,const struct recipe *v)
@@ -1811,7 +1844,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     {   /* the control highlighted: none while the D-pad is on the switch (Colour: its views say, by g_part) */
         int csel=t!=WT_COLOUR&&g_part!=WS_PART_CTL?-1:sel;
     switch(t){
-    case WT_BASE:v_base(d,s,csel);break;
+    case WT_BASE:v_base(d,s,csel,&v);break;
     case WT_COLOUR:
         if(view==0)v_colour_one(d,c,sel,sector,&v);
         else if(view==1)v_colour_all(d,sel,sector,&v);
@@ -1827,7 +1860,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     {   /* not Live: say what the picture shows instead, small at the bottom left (in the open picture) */
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
         int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
-        int live=(f>=WP_HUE&&f<WP_SHADOWS)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
+        int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
         const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f==WP_GRAIN?"Live View: approx.":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
         if(!s->ws_rail)g_note(d,w);
