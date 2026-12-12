@@ -1212,6 +1212,7 @@ static void v_base(struct display_list *d,const struct studio_style *s,int sel)
     hit_bar(X+16,280,W-32,24,2,-1,-1,12);
     if(bl){q=0;cap[0]=0;ln_put(cap,48,&q,s->ws_base?s->ws_base:"");ln_put(cap,48,&q," <-  -> ");
            ln_put(cap,48,&q,s->ws_blend?s->ws_blend:"");label(d,X+16,348,15,W-32,T_MUTED,cap);}
+    if(s->ws_on)label(d,X+16,384,15,W-32,T_MUTED,s->ws_on);   /* the camera mode under the recipe */
 }
 /* B: Colour, one colour - the swatches (before over after), that colour's H, S, L */
 static void v_colour_one(struct display_list *d,const struct ws_ctl *c,int sel,int sector,const struct recipe *v)

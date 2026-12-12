@@ -60,6 +60,7 @@ struct studio_style {
     const char *ws_what;    /* what OK does with it: Your recipe, Built-in: saves as a new recipe, ... */
     const char *ws_ok;      /* OK's hint on the tool list */
     const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
+    const char *ws_on;      /* Base: the camera mode the recipe is laid over and its own colour (owner, 2026-12-12) */
     /* A sheet over the page */
     int sheet, sheet_row, sheet_n, sheet_rows[7];
     const char *sheet_title, *sheet_body;

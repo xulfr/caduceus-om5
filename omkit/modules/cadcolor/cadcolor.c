@@ -1232,18 +1232,22 @@ static void live_done(u32 k, const struct recipe *r)
  * under way (a write during the visit would refuse the photographer's own save). Otherwise it goes with the next write */
 static void persist_library(void *arg);
 static void mono_persist(void *arg);
-#define HOME_DEFAULT 1                      /* Colour or Monochrome Profile 2: an archive without a home means it */
+/* The home Colour and Monochrome Profile (owner, 2026-12-12: Profile 1 of each kind, the recipes on a Colour Profile -
+ * the camera's own colour, Natural's weights with the profile's saturations - not on Color Creator, whose hue and
+ * vividness tint everything; was Profile 2). An archive that holds a home keeps it: More > Profile slots moves it */
+#define HOME_DEFAULT 0
 static int home_of(signed char stored){return stored>=0 && stored<PROFILES?stored:HOME_DEFAULT;}
+static signed char home_put(int k){return (signed char)(k>=0 && k<PROFILES?k:-1);}
 static void homes_persist(void)
 {
     if(archive_writable && !archive_job && studio_on && home_of(library.home)!=style.home[0]){
-        pending_library=library;pending_library.home=(signed char)style.home[0];
+        pending_library=library;pending_library.home=home_put(style.home[0]);
         archive_op=OP_HOME;op_index=-1;job_visit=0;archive_job=1;
         if(api->defer(self,persist_library,0))archive_job=0;
         return;                             /* one job at a time: the other kind at the next visit's end */
     }
     if(mono_writable && !mono_job && home_of(mono_lib.home)!=style.home[1]){
-        mono_pending=mono_lib;mono_pending.home=(signed char)style.home[1];
+        mono_pending=mono_lib;mono_pending.home=home_put(style.home[1]);
         mono_job_ui=mono;mono_job_ui.op=MO_HOME;mono_job_visit=0;mono_saved_slot=-1;mono_job=1;
         if(api->defer(self,mono_persist,0))mono_job=0;
     }
@@ -1499,7 +1503,7 @@ static int mono_queue_save(void)
 {
     if(!mono_writable){mono.message="Library read only";return 0;}
     if(!mono_prepare(&mono,&mono_lib,&mono_pending))return 0;
-    mono_pending.home=(signed char)style.home[1];
+    mono_pending.home=home_put(style.home[1]);
     mono_job_ui=mono;mono_job_visit=visit;mono_job=1;
     if(api->defer(self,mono_persist,0)){
         mono_job=0;mono.message="Busy - try again";return 0;
@@ -1874,7 +1878,7 @@ static void queue_library(int op)
     struct studio_blend blend=save_blend;
     save_blend.on=0;                        /* one queue only: a later save sets it again */
     pending_library=library;
-    pending_library.home=(signed char)style.home[0];   /* the home travels with every write (archive v2 header) */
+    pending_library.home=home_put(style.home[0]);   /* the home travels with every write (archive v2 header) */
     if(op==OP_COPY){
         if(library.count>=STUDIO_COPIES){style.message="Not saved: too many recipes";return;}
         struct studio_copy *c=&pending_library.copies[pending_library.count];
@@ -2129,6 +2133,16 @@ static void ws_texts(void)
     else if(wsd.base_src==WS_KEPT)style.ws_base=wsd.base.look.name[0]?wsd.base.look.name:"Neutral";
     else style.ws_base=wsd.base_src<nlooks?shelf_names[wsd.base_src]:"?";
     style.ws_blend=wsd.blend>=0&&wsd.blend<nlooks?shelf_names[wsd.blend]:wsd.blend==WS_KEPT?wsd.b.look.name:"Off";
+    {   /* Base (owner, 2026-12-12): what the recipe is laid over. A Colour Profile's own colour is Natural's engine
+           with the profile's 12 saturations (OMKit picture-modes.md 5.1, color-pipeline.md 3.5): the recipe's
+           saturations replace those, its other settings go on top. Color Creator's hue and vividness stay the camera's */
+        static char on[48];
+        int k=view.slot>=0&&view.slot<PROFILES?view.slot:style.home[0]>=0?style.home[0]:HOME_DEFAULT;
+        n=0;on[0]=0;
+        if(cc_home)put_text(on,sizeof(on),&n,"On Color Creator, its hue and vividness");
+        else{put_text(on,sizeof(on),&n,"On Colour Profile 1: Natural colour");on[18]=(char)('1'+k);}
+        style.ws_on=on;
+    }
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
@@ -2493,9 +2507,9 @@ static void sheet_open(int kind)
         if(paste_src<0||paste_src>=nlooks||paste_src==wsd.src)paste_src=paste_next(wsd.base_src>=0?wsd.base_src-1:-1,1);
         style.sheet_title=paste_text;
         style.sheet_body="Up, Down or a dial: the recipe. OK pastes.";
-    }else if(kind==SH_HOME){                /* never Colour Profile 1 by default (the camera's reset profile) */
+    }else if(kind==SH_HOME){                /* Colour Profile 1 by default (owner, 2026-12-12) */
         for(int k=0;k<PROFILES;k++)style.sheet_rows[n++]=SR_CP1+k;
-        style.sheet_row=1;
+        style.sheet_row=HOME_DEFAULT;
         style.sheet_title="Which Colour Profile?";
         style.sheet_body="Studio remembers it as home.";
         slots_fill();
@@ -3138,7 +3152,7 @@ static void slots_fill(void)
 static void slots_open(void)
 {
     style.page=ST_SLOTS;style.message=0;
-    style.slot_row=mono_visit*PROFILES+(style.home[mono_visit]>=0?style.home[mono_visit]:1);
+    style.slot_row=mono_visit*PROFILES+(style.home[mono_visit]>=0?style.home[mono_visit]:HOME_DEFAULT);
 }
 /* Studio changed the picture mode: the tables wait settle_ms (0: not) */
 static void settle(void)
@@ -3581,7 +3595,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
 /* [CADCOLOR] home: 0 for cp (the home Colour Profile), else 1 (cc, the default, and anything else) */
 static int home_cc(const char *h)
 {
-    return !(h[0]=='c' && h[1]=='p' && !h[2]);
+    return h[0]=='c' && h[1]=='c' && !h[2];
 }
 
 /* Boot: the module folder listed once, so a file that is not there is not opened (an open of a missing file costs about
@@ -3663,16 +3677,17 @@ static void load_looks(void)
     if(studio_on){
         archive_writable=studio_read(api,self,bank_id,&library);sync_copies();   /* the photo path: copies held */
         mono_sync();                        /* the presets now; the library after ready (mono_late) */
-        /* The working profile of each kind (owner, 2026-12-06): Colour and Monochrome Profile 2 unless changed under
-           Profile slots, never asked; never Colour Profile 1, the camera's reset profile. Kept across power-off */
+        /* The working profile of each kind: Colour and Monochrome Profile 1 (owner, 2026-12-12; was 2) unless changed
+           under Profile slots, never asked. Kept across power-off */
         style.home[0]=home_of(library.home);
         style.home[1]=home_of(-1);          /* the mono library's own home once it is read (mono_late) */
-        /* Colour recipes' home (owner, 2026-12-06): cc - the camera's Color Creator (the default), cp - the home Colour
-           Profile as before. The archive's colour home is kept either way */
-        const char *h=api->cfg_str(self,"home","cc");
+        /* Colour recipes' home: cp - the home Colour Profile (owner, 2026-12-12: the default again; Color Creator's own
+           hue and vividness tinted every recipe green), cc - the camera's Color Creator (2026-12-06..11). The
+           archive's colour home is kept either way */
+        const char *h=api->cfg_str(self,"home","cp");
         cc_home=home_cc(h);
-        if(cc_home && !(h[0]=='c' && h[1]=='c' && !h[2]))
-            api->log(self,OMK_LOG_WARN,"home = %s: not cc or cp, cc",h);
+        if(!cc_home && !(h[0]=='c' && h[1]=='p' && !h[2]))
+            api->log(self,OMK_LOG_WARN,"home = %s: not cc or cp, cp",h);
         style.cc=cc_home;
     }
     for (k = 0; k < (u32)nlooks; k++)

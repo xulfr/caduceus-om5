@@ -1162,9 +1162,12 @@ static void entry_flow(void){
     int cursor=view.cursor;studio_apply_job=0;
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && writes==w+1 && !visit && !from_scp);   /* applied, to shooting */
     CHECK(stepped[0]==cursor+1);press(OMK_KEY_OK_UP,0);
-    /* Natural (no profile): the library over the working profile, Colour Profile 2 (owner, 2026-12-06: never asked);
-     * MENU and Down give the camera's screen, nothing written */
+    /* Natural (no profile): the library over the working profile, Colour Profile 1 by default (owner, 2026-12-12; never
+     * asked). The flow below has Colour Profile 2 as home, as chosen under Profile slots. MENU and Down give the camera's
+     * screen, nothing written */
     current_profile=OMK_PROF_NONE;
+    CHECK(home_of(-1)==0 && home_of(5)==0 && home_of(2)==2);
+    style.home[0]=1;
     CHECK(entry() && visit && no_dest && view.applied==-1 && style.home[0]==1);snapshot("entry-natural");
     press(OMK_KEY_OK_UP,0);
     press(OMK_KEY_DOWN,0);
@@ -1329,7 +1332,7 @@ static void curve_flow(void){
      effects_of(CC_SLOT,0);}
 }
 static void cc_flow(void){
-    CHECK(home_cc("cc") && home_cc("") && home_cc("CC") && !home_cc("cp"));
+    CHECK(home_cc("cc") && !home_cc("") && !home_cc("CC") && !home_cc("cp"));   /* cp unless exactly cc (2026-12-12) */
     if(queued)flush_job();
     studio_apply_job=0;
     cc_home=1;style.cc=1;
