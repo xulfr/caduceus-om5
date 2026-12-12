@@ -1,10 +1,11 @@
-# Next camera day: what to check (round 25, written 2026-12-12)
+# Next camera day: what to check (round 26, written 2026-12-12)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
 Round 23 (CADCOLOR 0.27): **G** (round 22's notes) first, then F and E.
 Round 24 (CADCOLOR 0.29, core 0056): **I** (the strip's look complete over Live View) and **H** (camera base) first, then G, F and E.
 Round 25 (CADCOLOR 0.30, core 0057): **J** (the restart after OK, the look's WB while scrolling) first, then I and H.
+Round 26 (CADCOLOR 0.30, core 0058): **K** (the screen after OK) first, then J, I and H.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -78,6 +79,17 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## K. Round 25's notes (core 0058)
+Round 25: no restart, but after OK the screen took about 1.5 s to go back to shooting (core 0057 waited for the
+screen to close, the screen waited for core), and once, after a half-press in that time, Live View ran with no button
+or the power switch answering (a battery pull). Core 0058 puts the drawing tables back at the screen's own closing
+step, so OK goes back to shooting in about half a second again, as in round 23, without the swap the restarts came
+from. Also seen: opened from Natural, scrolling cannot show a look's camera settings (they live in Colour Profile 1,
+which is not the mode in use until the first OK) - only its colour tables.
+1. OK on a look, 10 times or more: back to shooting quickly (under a second)? Any restart, hang or dead buttons?
+   The log's `kind tables back` line should end `; GUI, the screen's timeout)`.
+2. Half-press right after OK, a few times: does the camera always answer afterwards?
 
 ## J. Round 24's notes (CADCOLOR 0.30, core 0057)
 Round 24: OK on a look from the strip, the screen went to shooting, froze for a second and the camera restarted (3 of

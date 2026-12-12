@@ -57,17 +57,18 @@
     "0054-feat-debug-The-Live-View-jobs-the-colour-override-sk.patch",
     "0055-feat-isp-A-camera-picture-mode-as-a-base-its-tone-an.patch",
     "0056-feat-prof-prof_write-during-any-key-of-a-module-s-vi.patch",
-    "0057-fix-ui-The-kind-tables-back-only-out-of-the-picture-.patch"
+    "0057-fix-ui-The-kind-tables-back-only-out-of-the-picture-.patch",
+    "0058-fix-ui-The-kind-tables-back-at-the-screen-s-own-time.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "5bf7ac2a08769286d28a765c459b157ef3d57b7f7d4fdc10171d4fceb9c3f52d",
-      "size": 156864
+      "sha256": "94249f7200b691527bd88b00fd729e835bcc3c8fe2954ccafc0f72d10afae6dd",
+      "size": 156928
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "f0d52f7e12470030766fb7baff42d916d443a4e48a9db7700fae560157174cc8",
-      "size": 235776
+      "sha256": "42eb95f23ed700d6a9b8e9cbc67fab1a5200936a2d6e4aa9d2ef805be794e1d9",
+      "size": 235840
     },
     "CADCOLOR.OMM": {
       "sha256": "355a9bffccf8744d34b0237113cb0b838e5cae5fdb0b90aaf2331e1651a170d4",

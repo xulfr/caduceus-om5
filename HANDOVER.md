@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-12 (round 25 read; round 26 cards).** No restart, but each OK took ~1.5 s to leave (core flip waited for the
+screen to close, the screen's timeout waited for the flip; only KT_KEYS_HELD_MS ended it), and once a half-press then
+left app 0x5704 with no key or lever answering (battery pull). Core 0058: `kt_settle(2)` from `drv_edp_settle_key` at
+the screen's own PMK_TIMEOUT in the pm key hook. From Natural the strip cannot write CP1's cells (not the mode in use):
+the owner's "only after selecting". Checklist K.
+
 **2026-12-12 (round 24 read; round 25 cards).** Restart after OK on a strip look (3 of 4; round 23 once): each run's
 last line the core task's `kind tables back` while the screen closed. Core 0057: `kt_settle(gui)`; the core task flips
 only out of the picture mode screen (app not 0x5704, not leaving, not passing) for 300 ms; GUI path not while leaving;
@@ -53,12 +59,6 @@ for "cc"), HOME_DEFAULT 0 (Profile 1; archives' stored home kept, header byte li
 Base page; Split tone's band one stop (rear = colour via ws_dial half 0, front = strength); Grain CK_NUM, fx.chroma 0.
 Core 0054 (debug): `skip_*` in ispdrv logs pipe B jobs the override skips (peaking). Checklist G. Round 22 cards were
 0.26; 0.27 not built.
-
-**2026-12-11 (round 20 read; host only, R5-17).** CADCOLOR 0.24: no tools-list page (`ws_focus=0` is the rail, drawn
-over Live View with the tool's whole panel, `g_part=-1`; mono `rail=!focus`); front dial sign flipped once in the
-`shelf_keys` wrapper; library rear dial = tabs, front = strip. Round 20 log: 7 clean runs; "bed in" and USB card trouble
-unexplained; core 0051: no module file or store save touches the card while USB Storage owns it (it removed and made
-files before the refused fopen). Checklist D.6 asks the owner.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
