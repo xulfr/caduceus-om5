@@ -25,7 +25,7 @@
 
 | Camera | Build | State |
 |---|---|---|
-| **OM-5 Mark II** (2024), firmware 1.1 | **v0.2.0-alpha1**, 20 Nov 2026 | **Runs on one camera (current build).** The owner reports the candidate from `c3bc45c` “works perfectly”. The number of starts and the on-card checksum were not separately reported. [Release notes](releases/v0.2.0-alpha1/README.md). |
+| **OM-5 Mark II** (2024), firmware 1.1 | **v0.2.0-alpha1**, 20 Nov 2026 | **Partly broken (owner, 13 December 2026).** An early report that it worked on the owner's camera has been withdrawn; what fails is not yet written up. [Release notes](releases/v0.2.0-alpha1/README.md). |
 | | v0.1.0-alpha12, 16 Nov 2026 | **Runs on one camera.** The owner reports all defects from alpha11 are fixed, including the filter graphic. [Alpha12 release notes](releases/v0.1.0-alpha12/README.md). |
 | | v0.1.0-alpha11 | **Booted on one camera.** Both alpha10 defects resolved. The native filter controls work. [Camera report](research/OM5II-ALPHA11-CAMERA-2026-11-16.md). |
 | | v0.1.0-alpha10, 17 Nov 2026 | **Booted on one camera.** Opening Monochrome Color Filter restarted the camera. ND32/64 icons were blank in the CP carousel. [Camera report](research/OM5II-ALPHA10-CAMERA-2026-11-17.md). |
