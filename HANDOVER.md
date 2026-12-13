@@ -103,7 +103,7 @@ the reasoning behind earlier decisions.
 
 ## Camera baseline
 
-- **v0.2.0-alpha1** (E148 1.1, `c3bc45c`): the owner reports it works (20 November).
+- **v0.2.0-alpha1** (E148 1.1, `c3bc45c`): partly broken (owner, 13 December); the 20 November report that it worked is withdrawn.
   [Release notes](releases/v0.2.0-alpha1/README.md).
 - **v0.3.0-dev9 / dev10 / dev11**: boot and work on the camera (owner, 2 December), with every GPU drawing present.
 - **v0.3.0-dev12–dev14**: not camera-tested ([dev14](releases/v0.3.0-dev14/README.md), package `bebe5651…c7a8`).
