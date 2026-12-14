@@ -86,6 +86,9 @@ extern const char *const ws_sectors[12];
 /* Tool t's controls: their number. The Colour tool's are its tabs, Hue, Saturation and Lightness, acting on sector
  * (Up and Down choose the sector there, the rear dial the tab) */
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS]);
+/* Round 28 (owner): the Base page's camera base and Mix in, and the stills-only effects (halation, glow, clarity,
+ * vignette, the graduated ND) left out of Studio until they are rethought; [CADCOLOR] camera_base, effects = on */
+extern int ws_base_on, ws_effects_on;
 /* A short text of the tool's state for the tool list, from the value (Base: the caller's) */
 const char *ws_summary(int t, const struct recipe *v, char buf[16]);
 /* The text of a value: "+2", "0", "Orange", "Off" */

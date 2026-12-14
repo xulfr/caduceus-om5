@@ -39,6 +39,7 @@ int mono_valid(const struct mono_look *l);
  * blend by share (mix_value). The name is A's */
 void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struct mono_look *out);
 /* Look l as Monochrome Profile p's (0..2) ten stock settings */
+extern int mono_effects_on;     /* round 28: [CADCOLOR] effects - halation and glow rows on Detail */
 void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS]);
 const char *mono_label(int control);
 void mono_range(int control, int *lo, int *hi);   /* a value's limits (MC_FILTER: a value, not its place in the order) */

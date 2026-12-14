@@ -329,6 +329,14 @@ static void format_v2(void)
 
 int main(void)
 {
+    ws_base_on = ws_effects_on = 1;         /* every row; round 28's defaults checked below */
+    {
+        struct ws_ctl c[WS_CTLS];
+        ws_base_on = ws_effects_on = 0;
+        CHECK(ws_controls(WT_BASE, 0, c) == 3);                          /* Start from, Blend with, Amount */
+        CHECK(ws_controls(WT_DETAIL, 0, c) == 3 && c[1].front == WP_GRAIN && c[2].front == WP_GRAIN_TYPE);
+        ws_base_on = ws_effects_on = 1;
+    }
     format_v2();
     tools();
     ranges();

@@ -347,6 +347,8 @@ static void ws_def(struct ws_ctl *c, const char *label, int kind, int front, int
     c->note = note;
 }
 
+int ws_base_on, ws_effects_on;
+
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
 {
     static const char *const bands[3] = {"Shadows", "Midtones", "Highlights"};
@@ -360,6 +362,8 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Blend with", CK_BLEND, -1, -1, 0);
         ws_def(&out[n++], "Amount", CK_AMOUNT, -1, -1, "Choose a recipe to blend with first");
         /* R5-25 (owner round 22): the camera's picture mode under the recipe, and a second one mixed in */
+        if (!ws_base_on)
+            break;
         ws_def(&out[n++], "Camera base", CK_NUM, WP_BASE, -1, "The camera's own tone and saturation under the recipe");
         ws_def(&out[n++], "Mix in", CK_PAIR, WP_BASE2, WP_BASE_MIX, "A second camera base, and how much of it");
         break;
@@ -397,6 +401,7 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             static const char *const shape[FX_COUNT]={"Halation shape","Glow shape"};   /* radius, threshold */
             const struct effect_capability *effect=&studio_effects[i];
             int p=effect->colour_param;
+            if(p!=WP_GRAIN && !ws_effects_on)continue;   /* round 28: grain only */
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
             if(p==WP_GRAIN){            /* film grain's strength (round 22, owner: film grain on colour profiles, not
                                            colour noise - no colour control); then the tile (round 21: OMKit's types) */

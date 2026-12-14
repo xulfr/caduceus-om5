@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 28 read; round 29 cards).** Owner's test plan results in ROADMAP R5-30..33. Crash run 053FEFAE:
+RAM log last line the core task's `kind tables back` 3 s after a half-press left the screen and 0.3 s after a RAW+JPEG
+shot: core 0062 `kt_core_calm` needs app 0x5100, `!drv_card_busy()`, `!drv_prof_take_recent()`. CADCOLOR 0.33: Stock
+live (`sp_follow` in `library_focus`, `sp_back` via `cp_give_back`/`mono_end`, kept in `shelf_over`, `last_stock` store
+key 10, `land_item` from `stock_item_now`); INFO on Stock nothing; mono `mp_preview`/`mp_adopt`/`mp_applied` share the
+cp table (`cp_mono`); `ws_base_on`/`ws_effects_on` (cfg camera_base/effects, off); camera.ini CADND off, optics off.
+
 **2026-12-12 (round 27 read; round 28 cards).** Fresh-card issues gone (owner). A half-press over a highlighted look
 shot it (the preview's cells) while Studio kept the old one. CADCOLOR 0.32: `cp_adopt` in `shelf_over` for
 OMK_VISIT_END_LEAVE: if `cp_item` (the strip look `cp_preview` wrote whole) is shown, it becomes applied as
@@ -53,14 +60,6 @@ the line names the task. CADCOLOR 0.30: `cp_preview` keeps a table of every sett
 48) incl. the WB mode, Kelvin and the shift as write_look gives them, so a look's WB shows with the camera on Auto;
 `preview_cells` skips the WB gains then; `cp_applied` puts back what an apply did not write; `wb_snapshot` and Capture
 read the own values (`cp_own_of`). Checklist J.
-
-**2026-12-12 (round 23 read; round 24 cards).** Owner: the green on Colour Profiles is fixed. Scrolling the strip
-showed a look only partly (tables yes, the profile cells no) until OK. Core 0056 (API 46): `prof_window()` also open
-for any picture mode screen key while a visit is up. CADCOLOR 0.29: `cp_preview()` writes the highlighted look's (or
-the draft's) changed cells into the home profile, keeps `cp_own` (read first) and puts it back when the preview ends
-without an apply; `cp_due` for a half-press (no window: back at the next key; logged); `write_look` clears it
-(`cp_applied`); Capture reads `cp_own`; `[CADCOLOR] lib_cells`. A possible crash on the strip: log inconclusive (the
-run ended without a power-off record, RAM log empty). Checklist I.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

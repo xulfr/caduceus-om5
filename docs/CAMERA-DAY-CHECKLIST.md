@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 28, written 2026-12-12)
+# Next camera day: what to check (round 29, written 2026-12-14)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -8,6 +8,7 @@ Round 25 (CADCOLOR 0.30, core 0057): **J** (the restart after OK, the look's WB 
 Round 26 (CADCOLOR 0.30, core 0058): **K** (the screen after OK) first, then J, I and H.
 Round 27 (CADCOLOR 0.31, core 0060): **L** (a fresh card's first minutes) first, then K and J.
 Round 28 (CADCOLOR 0.32, core 0061): **M** (a half-press keeps the highlighted look) first, then L.
+Round 29 (CADCOLOR 0.33, core 0062): **N** first.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -81,6 +82,20 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## N. Round 28's notes (CADCOLOR 0.33, core 0062)
+Round 28: a restart 3 s after leaving Studio by a half-press and shooting: the drawing tables went back from the core
+task 0.3 s after the shot, the picture still being saved. Core 0062: only in shooting itself, no picture being made
+or written. Also: Stock changes the camera's mode as you move (MENU puts back the one you had, OK and a half-press keep
+it); Studio opened over a camera mode lands on it in Stock (Natural for sure; others once chosen through Studio); INFO
+on Stock does nothing. Mono looks write their settings while shown (Sepia shows as Sepia) and a half-press keeps one.
+Left out for now (owner): Camera base / Mix in, the stills-only effects (halation, glow, clarity, vignette, GND) and
+our Live ND32/64 (CADND off) - `[CADCOLOR] camera_base`, `effects` bring them back.
+1. Pick a look, OK; another, half-press back and shoot; several times. Any restart?
+2. Stock: move over Natural, Vivid, an Art filter - Live View follows? MENU: back to what you had? Half-press: kept?
+3. On Natural, open Studio: lands on Natural in Stock?
+4. Mono strip: Sepia etc. show as they will be, before OK? Half-press keeps the highlighted one?
+5. Base page: Start from, Blend with, Amount only. Detail: Sharpness, Grain, Grain type only.
 
 ## M. Round 27's notes: a half-press keeps the highlighted look (CADCOLOR 0.32)
 Round 27: the fresh-card problems were gone. But scrolling from Kodachrome to Gold and half-pressing shot Gold (its

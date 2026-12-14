@@ -262,10 +262,11 @@ static const int controls[MT_COUNT][5]={
     {MC_BASE,MC_MIXB,MC_SHARE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
     {MC_SHARP}
 };
+int mono_effects_on;
 int mono_rows(int tool)
 {
     static const int count[MT_COUNT]={3,2,1,4,5};
-    return count[tool];
+    return tool==MT_DETAIL && !mono_effects_on?3:count[tool];   /* round 28: halation and glow left out */
 }
 int mono_control_at(int tool,int row)
 {

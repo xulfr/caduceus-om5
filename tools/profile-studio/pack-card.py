@@ -41,8 +41,8 @@ for need in ("OMKIT/CORE.BIN", "OMKIT/CADCOLOR/LOOKS.BIN"):
     if need not in files:
         parser.error(f"{need} missing from {args.card}")
 modules = sorted(n for n in files if n.startswith("OMKIT/MODULES/"))
-if len(modules) != 5:
-    parser.error(f"expected the camera card's five modules, found {modules}")
+if len(modules) != 4:                       # CREATPRF, CADPMTO, CADCOLOR, CADWB (CADND off, round 28)
+    parser.error(f"expected the camera card's four modules, found {modules}")
 
 ini = (omkit / "OMKIT.INI").read_text()
 if args.debug_core:

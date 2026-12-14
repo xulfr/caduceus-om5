@@ -543,6 +543,26 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <td>camera check J, I</td>
 </tr>
 <tr>
+<td>R5-30</td>
+<td><strong>Round 28</strong> (owner): restart after a half-press and shot (kind tables back while the picture was saved); Stock did not change Live View, Studio over Natural landed on a look, INFO on Stock jumped tabs; mono strip not complete live, half-press did not keep a mono look. <strong>Built, host only (CADCOLOR 0.33, core 0062):</strong> core flip only in shooting, no picture in hand; Stock live (<code>stock_live</code>), landing on the mode in force, INFO nothing; mono cells while shown, mono half-press keeps</td>
+<td>camera check N</td>
+</tr>
+<tr>
+<td>R5-31</td>
+<td><strong>Live ND32/64 from OMKit</strong> (owner, round 28): another developer added ND32/64 to OMKit properly; use that implementation, not CADND (now off on the card), and put it with GND in the camera's computational settings, not Studio</td>
+<td>open: take the upstream implementation when it is in an OMKit release we can pin</td>
+</tr>
+<tr>
+<td>R5-32</td>
+<td><strong>Stills-only effects rethought</strong> (owner, round 28: halation, glow, clarity, vignette, GND "not working at all"; FILMLOOK has gone further): left out of Studio (<code>[CADCOLOR] effects = off</code>, <code>[optics] layer = off</code>), grain kept. Next: study FILMLOOK's implementation of these effects and integrate what works; GND to the computational settings with ND</td>
+<td>open</td>
+</tr>
+<tr>
+<td>R5-33</td>
+<td><strong>Studio screens simpler</strong> (owner, round 28): Base page "hella confusing" - Camera base and Mix in hidden (<code>camera_base = off</code>), the page to be redesigned; Stock picker "a load of buttons", redesign to match the strip; HSL: the trash button to cycle H / S / L in Colour (and the same pattern, with a small icon, on other screens); Detail: Grain type hidden until Grain is on is odd, the screen busy</td>
+<td>open: design</td>
+</tr>
+<tr>
 <td>R5-29</td>
 <td><strong>A half-press keeps the highlighted look</strong> (owner, round 27: Gold highlighted, a half-press shot Gold, Studio still said Kodachrome; owner's proposal: treat a half-press like OK). <strong>Built, host only (CADCOLOR 0.32):</strong> the screen left by a half-press or its timeout over a look the strip shows whole makes it the profile's look (the cells are already written; names, own settings and tables on the core task as after OK). <code>[CADCOLOR] half_press_keeps</code></td>
 <td>camera check M</td>

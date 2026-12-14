@@ -148,7 +148,7 @@ static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
         for(u32 i=0;i<n;i++)v[i]=cell_store[c[i]];
         return 0;
     }
-    if(n==1){CHECK((c[0]>=904 && c[0]<=984) || (c[0]>=1580 && c[0]<1606));v[0]=cell_store[c[0]];return 0;}   /* round 25: a preview's, one at a time */
+    if(n==1){CHECK((c[0]>=904 && c[0]<=984) || (c[0]>=1580 && c[0]<1606) || (c[0]>=990 && c[0]<=1031));v[0]=cell_store[c[0]];return 0;}   /* round 25: a preview's, one at a time */
     CHECK(n==MONO_CELLS && c[0]>=1007 && c[0]<=1009);
     for(u32 i=0;i<n;i++)v[i]=cell_store[c[i]];
     return 0;
@@ -159,10 +159,11 @@ static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
     (void)m;
     if(cp_writing){
         if(!cp_window)return -2;
-        CHECK(!cc_home && n>=1 && n<=32);
+        CHECK((!cc_home || cp_mono) && n>=1 && n<=32);
         for(u32 i=0;i<n;i++){
             if(c[i]==1578)fake_wb=v[i];else if(c[i]==1632)fake_kelvin=v[i];
-            else{CHECK((c[i]>=904 && c[i]<=984) || (c[i]>=1580 && c[i]<1606));cell_store[c[i]]=v[i];}
+            else{CHECK((c[i]>=904 && c[i]<=984) || (c[i]>=1580 && c[i]<1606) || (c[i]>=990 && c[i]<=1031));
+                 cell_store[c[i]]=v[i];}   /* round 28: a mono look's too */
         }
         cp_writes++;return 0;
     }
@@ -1156,7 +1157,10 @@ static void list_flow(void){
     press_raw(OMK_KEY_RIGHT,0);CHECK(on_row(2));                        /* a new tab: its first look, not New */
     if(mono_preview_on)CHECK(style.mono_preview && preview.mono_on && preview_k>=0);   /* the mono look too */
     press_raw(OMK_KEY_INFO,0);CHECK(style.lib_card);snapshot("library-mono-card");press_raw(OMK_KEY_INFO,0);
+    int sel0=selects;u32 prof0=current_profile;stock_live_on=1;
     press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_STOCK && !mono_visit && style.lib_item==LR_MODE(0));
+    /* round 28: a stock mode highlighted is the camera's mode at once; back to a look, the mode found again */
+    CHECK(sp_active && sp_from==prof0 && selected==OMK_PROF_STOCK(fake_stock[0]) && selects==sel0+1);
     snapshot("library-stock");
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.lib_item==LR_MODE(1));                 /* along the chips */
     press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(4));                  /* the line below, same place */
@@ -1165,7 +1169,9 @@ static void list_flow(void){
     press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_STOCK);   /* the last line */
     press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && style.lib_item==left);   /* round the tabs, back where it was */
     press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_STOCK && style.lib_item==LR_STOCK);
-    press_raw(OMK_KEY_INFO,0);CHECK(lib.tab==LT_COLOUR);                          /* Stock has no card: the next tab */
+    press_raw(OMK_KEY_INFO,0);CHECK(lib.tab==LT_STOCK && style.lib_item==LR_STOCK);   /* round 28: Stock has no card, INFO nothing */
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR);
+    CHECK(!sp_active && selected==prof0 && current_profile==prof0);selects=sel0;stock_live_on=0;
     CHECK(writes==w && !queued);                                        /* browsing writes nothing */
     /* New look: OK opens neutral settings, nothing applied */
     for(int i=0;i<LIB_ROWS && style.lib_item!=LR_NEW;i++)press_raw(OMK_KEY_LEFT,0);
@@ -1327,6 +1333,27 @@ static void entry_flow(void){
         current_profile=OMK_PROF_COLOR(2);
         selects=s0;writes=w0;               /* the counts the flow below goes on from */
     }
+    {   /* Round 28 (owner: Studio opened over Natural landed on a look; Stock did not change Live View): over a stock
+           mode Studio lands on it in Stock; a stock mode highlighted is the camera's at once, MENU puts back the mode
+           found, a half-press keeps it; INFO on Stock does nothing */
+        int s0=selects,w0=writes;
+        stock_live_on=1;natural_on=1;step(NULL);current_profile=OMK_PROF_NONE;
+        CHECK(entry() && visit && no_dest && lib.tab==LT_STOCK && style.lib_item==LR_MODE(2));   /* Natural */
+        press(OMK_KEY_OK_UP,0);CHECK(selects==s0 && !sp_active && cp_lent<0);
+        press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==LR_MODE(1) && sp_active && sp_from==OMK_PROF_NONE);
+        CHECK(selected==OMK_PROF_STOCK(0) && selects==s0+1);       /* Vivid shown */
+        press_raw(OMK_KEY_INFO,0);CHECK(lib.tab==LT_STOCK && sp_active);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && !sp_active && selected==OMK_PROF_NONE && selects==s0+2);
+        press(OMK_KEY_MENU_UP,0);
+        CHECK(entry() && visit && style.lib_item==LR_MODE(2));press(OMK_KEY_OK_UP,0);
+        press_raw(OMK_KEY_LEFT,0);CHECK(sp_active && selects==s0+3);
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit && !sp_active && last_stock==1);   /* kept: Vivid */
+        natural_on=0;
+        CHECK(entry() && visit && style.lib_item==LR_MODE(1));press(OMK_KEY_OK_UP,0);   /* lands on Vivid */
+        press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && !sp_active && selects==s0+3);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);
+        stock_live_on=0;last_stock=0;current_profile=OMK_PROF_COLOR(2);selects=s0;writes=w0;
+    }
     {   /* Round 28 (owner, round 27: Gold highlighted, a half-press shot Gold but Studio still said Kodachrome): the
            screen left over a look the strip shows whole keeps it, as OK; sleep does not */
         int w0=writes,s0=selects,i;
@@ -1346,6 +1373,34 @@ static void entry_flow(void){
         shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(stepped[1]==i+1);
         step(NULL);
         stepped[1]=st;held[1]=hl;selects=s0;writes=w0;
+    }
+    {   /* Round 28 (owner: the mono strip showed Sepia as black and white until OK; a half-press did not keep it): a
+           mono look's cells in the Monochrome Profile in use while shown, its own back on MENU; a half-press keeps it */
+        u32 was=current_profile;u8 ap=mono_applied[0];u16 c[MONO_CELLS];s16 own[MONO_CELLS],v[MONO_CELLS];
+        int mpo=mono_preview_on;mono_preview_on=1;   /* (on by default; the older flows run with it off) */
+        current_profile=OMK_PROF_MONO(1);
+        CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit && !no_dest);
+        mono_cells(&mono_presets[0],0,c,v);
+        for(int j=0;j<MONO_CELLS;j++)own[j]=cell_store[c[j]];
+        int i=-1;
+        for(int n=0;n<8 && i<0;n++){
+            press_raw(OMK_KEY_RIGHT,0);
+            if(mono_item>=0 && mono_item!=(int)ap-1 && memcmp(mono_at(&mono_lib,mono_item)->v,own,sizeof(own)))i=mono_item;
+        }
+        CHECK(i>=0 && cp_k==0 && cp_mono && mp_item==i);
+        mono_cells(mono_at(&mono_lib,i),0,c,v);
+        for(int j=0;j<MONO_CELLS;j++)CHECK(cell_store[c[j]]==v[j]);     /* the look's own cells shown */
+        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!visit && cp_k<0);
+        for(int j=0;j<MONO_CELLS;j++)CHECK(cell_store[c[j]]==own[j]);   /* MENU: the profile's own */
+        CHECK(press(OMK_KEY_INFO,0) && visit && mono_visit);
+        while(mono_item!=i)press_raw(OMK_KEY_RIGHT,0);
+        CHECK(cp_mono && mp_item==i);
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+        CHECK(!visit && cp_k<0 && mono_applied[0]==i+1);                 /* kept, as OK */
+        for(int j=0;j<MONO_CELLS;j++)CHECK(cell_store[c[j]]==v[j]);
+        mono_cells(&mono_presets[0],0,c,v);
+        for(int j=0;j<MONO_CELLS;j++)cell_store[c[j]]=own[j];
+        mono_applied[0]=ap;current_profile=was;step(NULL);mono_preview_on=mpo;
     }
     step(NULL);current_profile=OMK_PROF_NONE;
     /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied
@@ -1933,6 +1988,8 @@ int main(void){
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */
+    stock_live_on=0;                        /* the older flows: a stock mode chosen with OK only (round 28's own below) */
+    ws_base_on=ws_effects_on=mono_effects_on=1;   /* the older flows: every row (round 28 leaves them out by default) */
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(stars_of(&library)==1);
     /* More on a card look (R5-16): Edit, Duplicate, favourite - nothing to rename or delete; MENU closes it */

@@ -235,6 +235,8 @@ static int base_on(const prof_t *p)
 {
     signed char x[RX_COUNT];
 
+    if (!ws_base_on)                        /* round 28: not offered - Natural, whatever a recipe holds */
+        return 0;
     for (u32 i = 0; i < RX_COUNT; i++)
         x[i] = 0;
     for (u32 i = 0; i < 3; i++)
@@ -551,7 +553,7 @@ static void effects_of(u32 k, const signed char *x)
     if (k < PROFILES)
         for (u32 i = 0; i < RX_COUNT; i++)
             own_x[k][i] = x ? x[i] : 0;
-    if (x) {
+    if (x && ws_effects_on) {               /* round 28: the stills-only effects off unless [CADCOLOR] effects = on */
         fx.optics[OMK_OPTICS_HALATION] = (u8)(x[RX_HALATION] < 0 ? 0 : x[RX_HALATION] > 5 ? 5 : x[RX_HALATION]);
         fx.optics[OMK_OPTICS_BLOOM] = (u8)(x[RX_GLOW] < 0 ? 0 : x[RX_GLOW] > 5 ? 5 : x[RX_GLOW]);
         for (u32 i = 0; i < 2; i++) {       /* radius and threshold steps over OMKIT.INI [optics]'s */
@@ -569,6 +571,8 @@ static void effects_of(u32 k, const signed char *x)
             fx.gnd_line = (u8)(50 + 5 * x[RX_GND_LINE]);
             fx.gnd_shape = (u8)(x[RX_GND_EDGE] | ((u32)(2 * x[RX_GND_TILT]) << 2 & 0xfc));
         }
+    }
+    if (x) {
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a
                                                                      recipe's RX_GRAIN_COLOUR is kept, not sent) */
             fx.grain = (u8)x[RX_GRAIN];
@@ -1187,8 +1191,24 @@ static int cp_due;                       /* cp_own not back yet (a write refused
 static int cp_writing;                   /* 1 during a preview's write (the tests tell it from an apply's) */
 static int cp_item=-1;                    /* round 28: the strip's look whose settings the preview wrote whole, -1 none */
 static int cp_whole;                      /* the last cp_preview of a look wrote all it needed */
+#define STOCK_KEY 10
+static int sp_active;                       /* a stock mode is shown, sp_from to go back to */
+static u32 sp_from,sp_mode;                 /* the mode the visit found (an OMK_PROF_*), the stock mode shown (UI number) */
+static u8 last_stock;                       /* UI number + 1 of the stock mode last chosen in Studio, 0 none */
+static int land_item;                       /* the frame the next library_open lands on (a Stock one), 0 its own */
+static int cp_preview(const look_t *l,int k,int wb,int kelvin);
+static void last_stock_put(u32 mode)
+{
+    last_stock=(u8)(mode+1);
+    if(store)api->store_set(store,STOCK_KEY,&last_stock,1,OMK_STORE_PERSIST);
+}
+static int cp_mono;                       /* round 28: the table holds a Monochrome Profile's preview (cp_k its number) */
+static int mp_item=-1;                    /* the mono strip's look the preview wrote whole, -1 none */
+static void mp_adopt(void);
+static void mp_applied(u32 k);
 static int cp_lent=-1;
-static int adopt_on=1;                    /* [CADCOLOR] half_press_keeps (round 28), default on */                    /* round 27: plain Natural lent to Colour Profile cp_lent for a preview, -1 not */
+static int adopt_on=1;
+static int stock_live_on=1;               /* [CADCOLOR] stock_live (round 28), default on */                    /* [CADCOLOR] half_press_keeps (round 28), default on */                    /* round 27: plain Natural lent to Colour Profile cp_lent for a preview, -1 not */
 /* The active profile as the user chose it: Natural while it is lent to a preview */
 static u32 lent_get(void)
 {
@@ -1400,7 +1420,13 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
 {
     (void)ctx;
     if (gen == visit && reason == OMK_VISIT_END_LEAVE && adopt_on)
-        cp_adopt();
+        cp_mono ? mp_adopt() : cp_adopt();
+    if (gen == visit && sp_active) {        /* round 28: the screen left over a stock mode shown - it stays */
+        sp_active = 0;
+        cp_lent = -1;
+        last_stock_put(sp_mode);
+        api->log(self, OMK_LOG_INFO, "studio: the screen left over stock mode %u: it stays", sp_mode);
+    }
     if (gen == visit) {
         if(mono_visit && mono.page==MP_EDITOR && mono.dirty){
             mono_resume=mono;mono_keep=1;
@@ -1574,8 +1600,10 @@ static void mono_collect(void)
         mono.message = "Card write failed";
     mono_job = 0;
 }
+static void cp_give_back(void);
 static void mono_end(void)
 {
+    cp_give_back();                         /* round 28: MENU over a stock mode shown - the mode found back */
     api->visit_end(self, visit);
     visit = 0;
     mono_visit = 0;
@@ -1610,6 +1638,62 @@ static int mono_visit_open(u32 k,int nodest)
     if(restore)mono_keep=0;
     return 1;
 }
+/* Round 28 (owner: "selecting Natural, Vivid, an Art filter from Stock, Live View doesn't update"; and Studio opened
+ * over Natural landed on a look, not on Natural): a stock mode highlighted is the camera's mode at once (core API 47,
+ * pm_select in any key of the visit), as the camera's own strip does; MENU puts back the mode the visit found, OK and a
+ * half-press keep it. last_stock (stored, key STOCK_KEY) is the stock mode last chosen through Studio: a visit opened over
+ * a stock mode lands on it (Natural is known for sure from pm_natural) */
+/* The mode in force as pm_select takes it, ~0u not known (a stock mode Studio did not choose) */
+static u32 lent_get(void);
+static u32 mode_in_force(void)
+{
+    u32 p=lent_get();
+    if(p!=OMK_PROF_NONE)return p;
+    if(api->pm_mode()==OMK_PROF_CC)return OMK_PROF_CC;
+    if(cp_lent>=0 || (api->pm_natural && api->pm_natural()))return OMK_PROF_NONE;
+    return last_stock && last_stock-1u!=1u?OMK_PROF_STOCK((u32)last_stock-1u):~0u;
+}
+/* The stock mode in force, as a Stock frame (LR_MODE(k)); 0 none known */
+static int stock_item_now(void)
+{
+    u32 p=mode_in_force(),m;
+    if(p==OMK_PROF_NONE)m=1;                /* Natural */
+    else if(p!=~0u && OMK_PROF_IS_STOCK(p))m=OMK_PROF_STOCK_MODE(p);
+    else return 0;
+    stock_scan();
+    for(int k=0;k<stocks;k++)if(stock_mode[k]==m)return LR_MODE(k);
+    return 0;
+}
+static void sp_back(void)
+{
+    int rc;
+    if(!sp_active || !visit)return;
+    rc=api->pm_select(self,sp_from);
+    if(rc){api->log(self,OMK_LOG_WARN,"studio: stock preview: the mode found not back (%d)",rc);return;}
+    settle();
+    sp_active=0;
+    api->log(self,OMK_LOG_INFO,"studio: stock preview over, the mode found back");
+}
+static void sp_follow(int item)
+{
+    int k,rc;
+    u32 from;
+    if(!stock_live_on || !visit)return;
+    if(!LR_IS_MODE(item)){sp_back();return;}
+    k=LR_MODE_INDEX(item);
+    if(k<0||k>=stocks||!stock_on[k])return;
+    if(sp_active && sp_mode==stock_mode[k])return;
+    from=sp_active?sp_from:mode_in_force();
+    if(from==~0u)return;                    /* the mode found is not known: nothing to go back to - OK only */
+    if(!sp_active && from==OMK_PROF_STOCK(stock_mode[k]))return;   /* the mode in force */
+    if(!sp_active && from==OMK_PROF_NONE && stock_mode[k]==1)return;
+    if(cp_k>=0)cp_preview(0,-1,-1,0);       /* a look's cells back first */
+    if(cp_lent>=0 && cp_k<0){cp_lent=-1;}   /* Natural is from (lent_get): it goes back with MENU */
+    rc=api->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
+    if(rc){api->log(self,OMK_LOG_WARN,"studio: stock mode %u not shown (%d)",(u32)stock_mode[k],rc);return;}
+    settle();
+    sp_from=from;sp_mode=stock_mode[k];sp_active=1;
+}
 /* Moving between kinds changes only the editor context. Camera selection waits for OK. */
 static void library_focus(int item)
 {
@@ -1640,6 +1724,7 @@ static void library_focus(int item)
         if(item>=0)view.cursor=item;
         style.message=0;view.apply_failed=0;
     }
+    sp_follow(item);
     if(mono_visit)mono_draw();else shelf_draw();
 }
 
@@ -1729,6 +1814,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
         mono_draw();
         return 0;
     }
+    mp_applied(k);
     mono_applied[k] = save?0:(u8)(mono.cursor+1);
     mono_own[k] = save;
     if(save){
@@ -1756,9 +1842,11 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     const char *name;
     if(k<0||k>=stocks)return 0;
     if(!stock_on[k]){*message="Not available now";return 0;}
-    rc=api->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
+    rc=sp_active && sp_mode==stock_mode[k]?0:api->pm_select(self,OMK_PROF_STOCK(stock_mode[k]));
     if(rc){*message=rc==-4?"Not in this shooting mode":rc==-5?"Not available now":"Picture mode not changed";return 0;}
     settle();
+    sp_active=0;cp_lent=-1;
+    last_stock_put(stock_mode[k]);
     name=lib_mode_name(stock_mode[k]);
     api->log(self,OMK_LOG_INFO,"studio: picture mode %s (%u)",name?name:"?",(u32)stock_mode[k]);
     tab_item[lib_tab_of(it,nlooks)]=it;
@@ -1835,9 +1923,7 @@ static int mono_keys(omk_ev_pm_key *d)
             return 1;
         }
         if (key == OMK_KEY_INFO) {
-            if (lib.tab == LT_STOCK)
-                library_focus(lib_tab_turn(it, 1, 0));
-            else {
+            if (lib.tab != LT_STOCK) {      /* round 28: Stock has no card */
                 style.lib_card = !style.lib_card;
                 mono_draw();
             }
@@ -2983,7 +3069,7 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
     u32 n,m=0;
     int rc,wbi=-1;
     if(cc_home||!api->prof_write||!api->prof_read)return 0;
-    if(cp_k>=0 && (!l || k!=cp_k || !lib_cells_on)){      /* back to the profile's own */
+    if(cp_k>=0 && (!l || k!=cp_k || !lib_cells_on || cp_mono)){   /* back to the profile's own */
         for(int i=0;i<cp_n;i++)if(cp_own[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=cp_own[i];}
         rc=m?cp_put(c,w,m):0;
         if(rc){
@@ -2993,11 +3079,12 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
             return 0;
         }
         if(cp_due)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d's own camera settings back",cp_k+1);
-        cp_due=0;cp_k=-1;cp_n=0;cp_item=-1;
+        cp_due=0;cp_k=-1;cp_n=0;cp_item=-1;cp_mono=0;mp_item=-1;
     }
     cp_whole=0;
     if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))return 0;
     if(cp_k<0)cp_n=0;
+    cp_mono=0;
     look_cells(l,(u32)k,cells,v);
     n=LOOK_CELLS;
     {   /* the white balance as write_look gives it: the mode, the Kelvin, the shift into that mode's cells */
@@ -3017,6 +3104,48 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
     if(m && cp_put(c,w,m))return 0;
     cp_whole=1;
     return wb>=0 || wbi>=0;
+}
+/* Round 28 (owner: scrolling the mono strip, Sepia still showed black and white until OK; a half-press did not keep
+ * the highlighted look): a mono look's (or the mono draft's) 10 cells into Monochrome Profile k while it is shown, as
+ * cp_preview does for a Colour Profile - the filter, toning and the rest are the profile's own settings, which the
+ * camera's mono pass reads. l 0: the profile's own back. 1 - shown whole */
+static int mp_preview(const struct mono_look *l,int k)
+{
+    u16 cells[MONO_CELLS],c[CP_MAX];s16 v[MONO_CELLS],w[CP_MAX];
+    u32 m=0;
+    if(!api->prof_write||!api->prof_read)return 0;
+    if(cp_k>=0 && (!l || k!=cp_k || !cp_mono || !lib_cells_on)){
+        cp_preview(0,-1,-1,0);
+        if(cp_k>=0)return 0;                /* not back yet: at the next key */
+    }
+    if(!l||!lib_cells_on||k<0||k>=PROFILES||api->prof_get()!=OMK_PROF_MONO((u32)k+1))return 0;
+    if(cp_k<0)cp_n=0;
+    mono_cells(l,(u32)k,cells,v);
+    for(u32 j=0;j<MONO_CELLS;j++)if(cp_at(cells[j])<0)return 0;
+    cp_k=k;cp_mono=1;cp_due=0;
+    for(u32 j=0;j<MONO_CELLS;j++){int i=cp_at(cells[j]);if(cp_now[i]!=v[j]){c[m]=cells[j];w[m++]=v[j];}}
+    if(m && cp_put(c,w,m))return 0;
+    return 1;
+}
+/* A mono apply wrote all of Monochrome Profile k's cells: the table is its own now (another profile's back first) */
+static void mp_applied(u32 k)
+{
+    if(cp_k>=0 && (!cp_mono || cp_k!=(int)k)){cp_preview(0,-1,-1,0);return;}
+    cp_k=-1;cp_n=0;cp_due=0;cp_mono=0;mp_item=-1;
+}
+/* The screen left by a half-press over a mono strip look shown whole: Monochrome Profile k keeps it, as OK */
+static void mp_adopt(void)
+{
+    int i=mp_item,k=cp_k;
+    mp_item=-1;
+    if(!cp_mono||k<0||i<0||i>=MONO_PRESETS+(int)mono_lib.count||cp_due||mono.page!=MP_LIBRARY||style.sheet||
+       api->prof_get()!=OMK_PROF_MONO((u32)k+1))
+        return;
+    cp_k=-1;cp_n=0;cp_mono=0;
+    if(mono_applied[k]==(u8)(i+1))return;
+    mono_applied[k]=(u8)(i+1);mono_own[k]=0;mono_gone[k][0]=0;
+    mono.slot=k;
+    api->log(self,OMK_LOG_INFO,"studio: the screen left over mono look %d: Monochrome Profile %d keeps it, as OK",i+1,k+1);
 }
 /* A setting's own value while a preview holds it: 1 and *v */
 static int cp_own_of(u16 cell,s16 *v)
@@ -3057,6 +3186,7 @@ static int cp_lend(void)
 static void cp_give_back(void)
 {
     int rc;
+    sp_back();                              /* round 28: a stock mode shown - the mode found back */
     if(cp_lent<0 || !visit)return;
     if(cp_k>=0)cp_preview(0,-1,-1,0);
     if(cp_k>=0)return;                      /* not back: the profile is kept until the next visit's key */
@@ -3141,7 +3271,11 @@ static void preview_follow(void)
         preview.mono_level=ml->v[MC_LEVEL];
         if(t>0&&t<5)for(int i=0;i<3;i++){preview.tints[2*i]=tone_colour[t];preview.tints[2*i+1]=3;}
         style.mono_preview=1;
-        cp_preview(0,-1,-1,0);
+        if(mono_cc)cp_preview(0,-1,-1,0);
+        else{   /* round 28: its cells in the Monochrome Profile in use */
+            int k=no_dest?-1:mono.slot,whole=mp_preview(ml,k);
+            mp_item=whole && mono.page==MP_LIBRARY?mono_item:-1;
+        }
         if(mono_cc){look_t l;mono_look_of(ml,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
         if(preview_k<0)dirty=1;
         {int k=mono_target();preview_k=cc_home?CC_SLOT:(k>=0&&k<PROFILES?k:HOME_DEFAULT);}
@@ -3617,8 +3751,7 @@ static int library_key(omk_ev_pm_key *d)
         d->leave=0;return 1;
     }
     if(key==OMK_KEY_INFO){
-        if(lib.tab==LT_STOCK)library_focus(lib_tab_turn(it,1,0));   /* nothing to show: the next tab */
-        else{style.lib_card=!style.lib_card;shelf_draw();}
+        if(lib.tab!=LT_STOCK){style.lib_card=!style.lib_card;shelf_draw();}   /* round 28: Stock has no card */
         d->leave=0;return 1;
     }
     if(key==OMK_KEY_UP){
@@ -3663,6 +3796,8 @@ static int library_open(u32 k, int nodest)
         view.cursor=view.applied>=0?view.applied:0;
         style.page=ST_LIBRARY;style.message=0;
         style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
+        if(land_item){style.lib_item=land_item;lib_tab_build(land_item);}   /* round 28: the stock mode in force */
+        land_item=0;
         collect_job();
         if(ws_keep){   /* the workspace as it was left (spec 6.4; round 13: over Live View, as it was) */
             style.page=ST_WORKSPACE;style.message=ws_keep==2?"Not saved":0;ws_keep=0;
@@ -3682,6 +3817,8 @@ static int library_open(u32 k, int nodest)
     }
     if (studio_on)
         preview_follow();                   /* R5-16: the highlighted look over Live View from the first frame */
+    if (cp_lent >= 0 && LR_IS_MODE(style.lib_item))
+        cp_give_back();                     /* round 28: landed on Natural in Stock - Natural again, not a lent profile */
     return 1;
 }
 
@@ -3893,8 +4030,10 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
         ok=library_open(CC_SLOT,api->pm_mode()!=OMK_PROF_CC);
     else if(valid)
         ok = OMK_PROF_IS_MONO(p) ? mono_visit_open(n - 1,0) : library_open(n - 1, 0);
-    else
+    else {
+        land_item = cc_home || !stock_live_on ? 0 : stock_item_now();   /* round 28: over a stock mode, on it in Stock */
         ok = library_open(0, 1);
+    }
     if (!ok) {
         api->log(self, OMK_LOG_WARN, "control panel entry: Studio not opened, the camera's screen");
         api->next(ev);
@@ -4012,7 +4151,13 @@ static void load_looks(void)
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
     lib_preview_on = shelf_on && api->cfg_bool(self, "lib_preview", 1);
     lib_cells_on = api->cfg_bool(self, "lib_cells", 1);
+    if (store)
+        api->store_get(store, STOCK_KEY, &last_stock, 1);
     adopt_on = api->cfg_bool(self, "half_press_keeps", 1);
+    stock_live_on = api->cfg_bool(self, "stock_live", 1);
+    ws_base_on = api->cfg_bool(self, "camera_base", 0);
+    ws_effects_on = api->cfg_bool(self, "effects", 0);
+    mono_effects_on = ws_effects_on;
     {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
         static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
                                          "cyan"};

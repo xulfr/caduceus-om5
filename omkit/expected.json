@@ -61,21 +61,22 @@
     "0058-fix-ui-The-kind-tables-back-at-the-screen-s-own-time.patch",
     "0059-feat-prof-pm_select-during-any-key-of-a-module-s-vis.patch",
     "0060-fix-creatprf-No-profile-picture-set-under-a-screen-o.patch",
-    "0061-docs-sdk-API-47-pm_natural-pm_select-in-any-visit-ke.patch"
+    "0061-docs-sdk-API-47-pm_natural-pm_select-in-any-visit-ke.patch",
+    "0062-fix-ui-The-kind-tables-back-from-the-core-task-only-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "dcd57b6318888e3b077a7f532f2e14fa538a64dd0178cdbcdb0e9723479e6a9c",
-      "size": 157056
+      "sha256": "28ac49d20e309a64e243c025cb27c89153ad1136c9a6dc8c97773f48b3e59c86",
+      "size": 157120
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "814145e55f28ef5d656d152f4683f6e47292a9ff084d04571704534c4feffbd7",
-      "size": 235968
+      "sha256": "ffbd63df46d00329046efc1517d856afdb850a4459b8ce2f4774edf6b9ade1ac",
+      "size": 236032
     },
     "CADCOLOR.OMM": {
-      "sha256": "5b5803b7484f5e3513262fe3d9558c5dfd414493fbac06712a60ff48809efb40",
-      "size": 151272
+      "sha256": "bc8c2cb4ad5856b548cb2ee21d2a1a68da6042f670ae5df7ff9a295023d4f3fe",
+      "size": 153844
     },
     "CADDRAWT.OMM": {
       "sha256": "0af68f0c1de1d34c4f18575c501087c929e77ac22f59b0208ae0b0d9f77ba8a4",
