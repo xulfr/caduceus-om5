@@ -10,7 +10,7 @@ Round 27 (CADCOLOR 0.31, core 0060): **L** (a fresh card's first minutes) first,
 Round 28 (CADCOLOR 0.32, core 0061): **M** (a half-press keeps the highlighted look) first, then L.
 Round 29 (CADCOLOR 0.33, core 0062): **N** first.
 Round 30 (CADCOLOR 0.35, core 0062): **O** first, then N where round 29 did not reach.
-Round 31 (CADCOLOR 0.36, core 0064): **P** first, then O.
+Round 31 (CADCOLOR 0.37, core 0064): **P** first, then O.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -85,7 +85,7 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
-## P. Round 31: Stock for any mode, mono over Natural, focus peaking log, mono Base, taps (CADCOLOR 0.36, core 0064)
+## P. Round 31: Stock for any mode, mono over Natural, focus peaking log, mono Base, taps (CADCOLOR 0.36-0.37, core 0064)
 - **Stock landing**: Studio opened over a mode picked on the camera's own Picture Mode screen (Vivid, Muted, ...) lands on
   that mode in Stock (core 0063, API 48: the UI's own read of the setting), not only modes picked in Studio.
 - **Mono over plain Natural**: highlighting a mono look while on Natural shows it in Live View over a Monochrome Profile
@@ -93,7 +93,7 @@ screen shows; that run's log is in CORE.LOG.
 - **Focus peaking (R5-24)**: core 0064 (debug) logs "isp: live view jobs now type ... code ... log/hlg ...; overridden N of M"
   each time the Live View jobs change kind.
 - **Mono Base** is two strips like colour (Start from / Mix with), "Its share" under; mono frames carry a filter dot.
-- **Taps**: a Stock frame tapped is highlighted (as the keys); on Base, a frame beside the middle one steps that way.
+- **Taps**: a Stock frame tapped is highlighted (as the keys); on Base (colour and mono), a frame beside the middle one steps that way.
 1. Stock: pick Vivid (or any) on the camera's screen, open Studio - lands on Stock › Vivid?
 2. On Natural: Mono tab, scroll - Live View mono per look? MENU - Natural back? Half-press - kept?
 3. Look on, focus peaking on ~10 s, off ~10 s; send `CORE.LOG`. Peaking drops the look again?

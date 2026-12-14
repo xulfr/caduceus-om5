@@ -594,6 +594,16 @@ static void mono_flow(void){
         CHECK(mono.share==0 && !memcmp(mono.draft.v,base.v,MC_COUNT));
         press(OMK_KEY_UP,0);press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_UP,0);go_left();
         CHECK(mono.mixb==-1 && !mono.focus && mono.tool==MT_BASE);
+        {   /* round 31 (R5-7): a tap on a frame beside the middle steps that way, as colour's Base */
+            omk_ev_pm_key t={0};int b=mono.base;
+            t.key=OMK_KEY_TOUCH;t.steps=OMK_TOUCH_TAP;t.x=620;t.y=215;
+            CHECK(shelf_keys(&t) && mono.mixb==0 && mono.focus && mono.row[MT_BASE]==1);   /* Mix with: the first */
+            t.x=380;CHECK(shelf_keys(&t) && mono.mixb==-1);                                /* None again */
+            t.x=620;t.y=111;CHECK(shelf_keys(&t) && mono.base==(b+1)%mono.count && mono.row[MT_BASE]==0);
+            t.x=380;CHECK(shelf_keys(&t) && mono.base==b);
+            t.x=517;CHECK(shelf_keys(&t) && mono.base==b);                                 /* the middle: nothing */
+            go_left();CHECK(!mono.focus && mono.tool==MT_BASE);
+        }
         mono.dirty=0;
     }
     press(OMK_KEY_DOWN,0);CHECK(mono.tool==MT_FILTER);

@@ -1986,6 +1986,8 @@ static void mono_strip(struct display_list *d,const struct studio_style *s,int m
         display_type(d,x+BF_W/2,y+BF_H+18,14,BF_W,1,rgba(on?(hot?T_GOLD:T_CREAM):T_MUTED),name);
     }
     hit_add(X+8,y-24,PANEL_W-16,BF_H+50,HIT_CTL,mix,-1,-1,0,0,0);
+    for(int k=-1;k<=1;k+=2)             /* a frame beside the middle: a tap steps that way (as colour's Base) */
+        hit_add(X+PANEL_W/2-BF_W/2+k*(BF_W+12),y,BF_W,BF_H+24,HIT_CTL,mix,-1,100+k,0,0,0);
 }
 /* A mono tool over Live View (R4-9; R5-13: as colour's, the rail of mono tools and one titled panel). A Monochrome
  * Profile's settings are the camera's own, written on Save: the picture shows the recipe in use until then, and a

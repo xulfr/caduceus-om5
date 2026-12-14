@@ -3611,6 +3611,18 @@ static int touch_key(omk_ev_pm_key *d)
         if((u32)d->steps==OMK_TOUCH_TAP || (u32)d->steps==OMK_TOUCH_DOUBLE)lib_touch(x,y);
         return 1;
     }
+    if(studio_on && visit && mono_visit && !style.sheet && mono.page==MP_EDITOR && mono.tool==MT_BASE &&
+       ((u32)d->steps==OMK_TOUCH_TAP || (u32)d->steps==OMK_TOUCH_DOUBLE)){
+        struct st_hit h;            /* round 31 (R5-7): the mono Base strips' frames beside the middle, one step */
+        studio_hit(x,y,&h);
+        if(h.kind==HIT_CTL && h.idx>=0 && h.idx<2 && (h.sector==99 || h.sector==101)){
+            omk_ev_pm_key k=*d;
+            mono.focus=1;mono.live=1;mono.rail=0;mono.row[MT_BASE]=h.idx;
+            k.key=OMK_KEY_DIAL_FRONT;k.steps=h.sector-100;
+            mono_keys(&k);
+        }
+        return 1;
+    }
     if(!studio_on || !visit || mono_visit)return 1;
     switch((u32)d->steps){
     case OMK_TOUCH_PRESS:touch_x0=x;touch_y0=y;touch_slid=0;touch_edge=x<TOUCH_EDGE_X;break;

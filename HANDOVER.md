@@ -30,7 +30,7 @@ needs the owner's camera.
 records the UI's read of setting 111 with the raw value, so Stock lands on a mode picked on the camera's own screen
 (`mode_in_force`). CADCOLOR 0.36: `cp_lend(mono)` lends a Monochrome Profile over plain Natural for the mono strip
 (`cp_lent_mono`, `lent_prof()`); mono Base as `mono_strip` (filter dots, `filter_dot`); Base neighbour frames tappable
-(HIT_CTL sector 99/101 -> `ws_cycle`). Core 0064 (debug): Live View job kind logged on change (R5-24). Checklist P.
+(HIT_CTL sector 99/101 -> `ws_cycle`; mono in `touch_key` as a front-dial step, 0.37). Core 0064 (debug): Live View job kind logged on change (R5-24). Checklist P.
 
 **2026-12-14 (round 29 asks; round 30 cards).** CADCOLOR 0.35 (R5-33): Stock a strip (`lib_stock`/`stock_frame`,
 the `LT_STOCK` key branches and `lib_stock_move` gone: Left/Right and the front dial via `lib_move`); Base two strips
