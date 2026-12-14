@@ -1,0 +1,42 @@
+From 3d73a65ecdd301acd131363f90ab66ce8ba2a8c8 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 22:19:10 +0000
+Subject: [PATCH] graindrv: Live View census 64 kinds a CPU, full logged
+ (debug)
+
+---
+ src/platform/om5m2/fw1100/graindrv.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 33fd52e..185d52c 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -194,7 +194,7 @@
+  * memory input, colour kept (+92/+96 0x04000400). Its handler 0x603d85ef reads nothing of the job but the request's
+  * monochrome grain level (B+0x724, its gain from 0x60531392); A writes our gains over it */
+ #define CASE_LIVE 32
+-#define PC_MAX 24                           /* debug: Live View pass kinds counted per CPU */
++#define PC_MAX 64                           /* debug: Live View pass kinds counted per CPU (R5-42: the ART modes' too) */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
+ #define LIVE_CLASS 1                        /* the live view output's format class (0x0101) */
+ #define SELECT_LIVE_CHROMA 0x24             /* select byte 0: Cb and Cr from the generator, as case 36 */
+@@ -1309,6 +1309,15 @@ static void tex_service(volatile tex_t *t)
+                          cpu, t->pc[cpu][i].type, t->pc[cpu][i].stage, t->pc[cpu][i].kind, t->pc[cpu][i].key,
+                          t->pc[cpu][i].effect, t->pc[cpu][i].kase);
+             }
++    {
++        static u32 full_seen[CPUS];
++
++        for (cpu = 0; cpu < CPUS; cpu++)
++            if (t->pc_full[cpu] && !full_seen[cpu]) {
++                full_seen[cpu] = 1;
++                log_diag("grain: live view census of CPU %u full (%u kinds): later kinds not listed", cpu, PC_MAX);
++            }
++    }
+ #endif
+     {   /* Caduceus: live view grain, when it changes */
+         static u32 lv_gave_seen, lv_key_seen;
+-- 
+2.43.0
+

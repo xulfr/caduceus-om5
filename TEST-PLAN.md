@@ -1,4 +1,4 @@
-# Test plan (round 42 card, CADCOLOR 0.50)
+# Test plan (round 43 debug card, CADCOLOR 0.50; core 0071)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 Detail: `docs/CAMERA-DAY-CHECKLIST.md` section V (items 10-12).
