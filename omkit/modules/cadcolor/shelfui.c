@@ -44,24 +44,3 @@ void shelf_oval(void *ctx, int x, int y, int w, int h, unsigned rgb)
                   cx - rx, cy - v, cx - u, cy - ry, cx, cy - ry, cx + u, cy - ry, cx + rx, cy - v, cx + rx, cy};
     display_path(ctx, ops, xy, 6, 13, rgb << 8 | 255, 0);
 }
-
-void shelf_fade(void *ctx, int x, int y, int w, int h, unsigned left, unsigned right)
-{
-    int bands = w < 4 ? w : 4;
-
-    for (int i = 0; i < bands; i++) {
-        unsigned rgb = 0;
-        for (int shift = 0; shift <= 16; shift += 8) {
-            unsigned a = (left >> shift) & 255, b = (right >> shift) & 255;
-            rgb |= ((a * (2 * bands - 2 * i - 1) + b * (2 * i + 1)) / (2 * bands)) << shift;
-        }
-        int start = w * i / bands;
-        shelf_box(ctx, x + start, y, w * (i + 1) / bands - start, h, 0, rgb);
-    }
-}
-
-void shelf_type(void *ctx, int x, int y, int size, int width, enum shelf_font font, int centre, unsigned rgb, const char *s)
-{
-    (void)font;
-    display_type(ctx, x, y, size * 3 / 4, width, centre, rgb << 8 | 255, s);
-}

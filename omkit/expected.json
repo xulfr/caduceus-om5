@@ -69,21 +69,22 @@
     "0066-fix-prof-pm_stock_now-knows-the-stock-mode-before-th.patch",
     "0067-feat-debug-A-restarted-run-s-last-60-lines-not-20.patch",
     "0068-fix-power-The-camera-going-down-0x200c-0x2001-0x2002.patch",
-    "0069-fix-pm-The-trash-button-reaches-a-module-s-visit.patch"
+    "0069-fix-pm-The-trash-button-reaches-a-module-s-visit.patch",
+    "0070-fix-pm-The-control-panel-s-Picture-Mode-entry-from-c.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "99b3bd49981f338a28be2699840f873947ddf301754f82b54afaca9cd715c4a3",
-      "size": 158016
+      "sha256": "90682d64020d0d64cb1d4be1b985a38fc37842904ff090690bd42a97b6feb767",
+      "size": 158208
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "46912bcf92d9278ac9f913a2cea880786daed021db17f76d65e93adf2ecc2a93",
-      "size": 237312
+      "sha256": "41439a43ff7e706f1a6d6a71592ca230a5f38011d99c63e982fabe3c62d68ae3",
+      "size": 237504
     },
     "CADCOLOR.OMM": {
-      "sha256": "5258bf05aacb64c8830fa2855de934a80f17583ffb18bd1344561bb4816ea65a",
-      "size": 166276
+      "sha256": "00574d7171f6d21bbaf22b2dbecbd48f639c56d3e4f862475af52a41d2de75ae",
+      "size": 151496
     },
     "CADDRAWT.OMM": {
       "sha256": "9aeaf7d22b7d1572760736b290d472cd696134329aefa100f510070691184654",

@@ -1,22 +1,23 @@
-# Test plan (round 39 card, CADCOLOR 0.47)
+# Test plan (round 40 card, CADCOLOR 0.48)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections V and U.
+Detail: `docs/CAMERA-DAY-CHECKLIST.md` section V (item 10).
 
-New: the tool panels as the mock-ups (Mono's tools and a stock mode's settings too).
+New: your six points (tone curve, MENU hint, OK flash, Studio at boot, dead code out).
 
-## 1. Panels
-- Each tool, each view (INFO): readable, nothing overlapping, Live View through the glass?
-- Colour One: swatches, dots on changed colours.
-- Colour One: unchanged colour = same before/after. Split tone: Colour track fixed length; colour turn keeps strength.
-- Detail: Sharpness, Grain strength, type tiles (faded when Off); Down onto tiles, front dial / tap a side tile.
-- Mono tools, a stock mode's settings (Vivid, an ART filter): same look; touch a row.
+## 1. Tone curve
+- Contrast +1/-1: curve points stay at their values (a 0 point does not move)? No labels on the curve.
 
-## 2. Keys
-- Colour All/Wheel, Split tone: Left onto the column, Up/Down, Right back. Trash steps down it (Split H M S).
-- Tone curve: rear dial the point, Down to Contrast. WB grid: Up to Kelvin, front A-B, rear G-M.
+## 2. Stock tab
+- Scroll every mode: all end with MENU Back.
 
-## 3. From round 35 (if not done)
-- Trash in Studio; power off with Studio open (screen goes off?).
+## 3. OK flash
+- OK on a colour, a mono and a stock profile: the camera's strip briefly shown? (shorter than before?)
+
+## 4. Studio at boot
+- Power on, straight to SCP > Picture Mode: goes back to shooting (no stock strip) until ready, then Studio opens?
+- How long after power-on before it opens?
+
+## 5. Everything else as round 39 (Detail, panels, keys): any regressions?
 
 Report: number + OK / not OK + one line.

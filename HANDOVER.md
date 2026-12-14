@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 40: owner's six points).** CADCOLOR 0.48: `v_tone` and mono tone draw the points only (`tv[5]=0`,
+Contrast not in the curve; no pills); stock library hints MENU Back for an editable mode. Dead code: `draw_workspace`
+and its helpers (studioui.c; the see-through panel is the only workspace), the Points mode (`ws_points`, `CK_POINTS`,
+`ws_point`, `ws_axis`, `points_box`, `ws_reset_points`), `jacket.c`, `shelf_fade`/`shelf_type`, editui's old enums and
+`struct edit` down to its values: CADCOLOR.OMM 166276 → 151496. Host profile: frame building is cheap (the time is the
+renderer); nothing else to cut. Core 0070: `drv_pm_entry_early` (the SCP entry hooked at core start), an entry before
+`ev_is_active()` leaves to shooting; `PM_LEAVE_MS` 100. Checklist V10, TEST-PLAN round 40.
+
 **2026-12-14 (round 36: the tool panels redesigned, owner).** Four rounds of mock-ups (`tools/design`-style HTML in the
 scratchpad; final sheet `trial/panel-mockups-final.png`, not committed). CADCOLOR 0.44 (R5-39): studioui.c `g_head`
 (views as icons, `g_views`), `g_footer` (context + dial legend), `g_row`/`row_hit` one-line controls, `g_column` (the
@@ -54,24 +62,6 @@ not review the code". `switch_matrix` (test_studioflow.c, R5-36): 9 modes x 39 s
 mode lent from, given back as the next visit opens), `library_focus` gives the lend back on the found kind, sleep and
 power-off adopt as a half-press (`shelf_over`), `mono_apply` to shooting when the mode changed, INFO on the strip
 takes a stale lend's profile. Checklist S; TEST-PLAN round 33d.
-
-**2026-12-14 (round 32 read; round 33 cards).** Log: on a fresh store `pm_stock_now` did not know the stock mode
-until the camera's own screen drew it (Studio stands in for the panel's drawing), so `sp_follow` returned (from ~0u):
-Stock scrolled without showing modes and a half-press kept nothing; Vivid (UI 0) was never known; Color Creator in
-force (`OMK_PROF_CC`) gave no `stock_item_now`, so Studio landed on the first look. Core 0066: `drv_pm_ui_mode` falls
-back to the firmware group read of 111 (`drv_setting_get`, CPU 0), ~0u not known. CADCOLOR 0.39: `STOCK_CC` in
-`stock_item_now`/`sp_follow`; stock list traced in one line. Core 0067: 60 lines of a restarted run. The restart
-(run DC0A58E6) is open: R5-35, checklist R. CADCOLOR 0.40 (33b): `cp_lend` lends from any mode found
-(`cp_lent_from`: Natural, stock, CC), `cp_give_back` selects it again; before, over i-Enhance nothing was lent. 0.41 (33c): also from a profile of the
-other kind (Hard Mono over Portra 400). Freeze F1504CCD: app 5101 stuck 30 s after a half-press (checklist R 6).
-
-Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
-[docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
-steps 1-11, the restarts) are in [docs/archive/HANDOVER-2026-12-07.md](docs/archive/HANDOVER-2026-12-07.md).
-
-The previous handover, covering alpha8 through v0.3.0-dev14 and the camera history, is
-[docs/archive/HANDOVER-2026-12-03.md](docs/archive/HANDOVER-2026-12-03.md). Read it for older camera results and
-the reasoning behind earlier decisions.
 
 ## Camera baseline
 

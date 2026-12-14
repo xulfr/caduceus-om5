@@ -66,7 +66,6 @@ enum ws_kind {
     CK_START, CK_BLEND, CK_AMOUNT,          /* the Base tool's rows (the caller resolves recipes) */
     CK_OFF,                                 /* shown but not available: `note` says why */
     CK_KELVIN,                              /* one value, either dial, only while the WB mode is Kelvin (else `note`) */
-    CK_POINTS                               /* the freeform curve's points: Right edits them (Points mode) */
 };
 struct ws_ctl {
     const char *label, *note;               /* note: of a CK_OFF or CK_KELVIN row; of a CK_NUM row, shown under it */
@@ -97,19 +96,5 @@ const char *ws_text(const struct recipe *v, int p, char buf[16]);
  * The number of settings that changed; 0 for Base (no settings of its own) */
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src);
 
-/* The Tone curve tool's Points mode (ROADMAP section 4): the freeform curve over the camera's tone, its points chosen
- * with Up and Down, moved with the dials, added and removed with INFO. ws_points: the curve to edit (the draft's value;
- * none: the straight line through 0 and 255, two points). The edits make the draft's curve its own (curve_own); a curve
- * left straight is none in the value. ws_reset_points: back to the base's (and blend's) curve */
-#define WS_POINT_STEP 4                     /* a dial step moves a point by 4 of 255 */
-void ws_points(const struct ws_draft *d, struct rx_curve *out);
-/* Point i moved by din (its input, between its neighbours) and dout (its output, 0..255). An inner point pushed onto a
- * neighbour's input is removed. The point selected after it */
-int ws_point_move(struct ws_draft *d, int i, int din, int dout);
-/* INFO on point i: a point added after it, half way to the next (on the last point: before it), at the curve's height
- * there, while there are fewer than RC_POINTS and room; with RC_POINTS points, inner point i removed. The point selected
- * after it */
-int ws_point_info(struct ws_draft *d, int i);
-void ws_reset_points(struct ws_draft *d);
 
 #endif

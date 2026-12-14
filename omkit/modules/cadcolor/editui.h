@@ -17,15 +17,8 @@
 #define EV_SHARP 39                         /* -5..2; below -2 stills only, the stored Sharpness then -2 (core API 29) */
 #define EV_COUNT 40
 
-enum edit_page { EP_HUE, EP_LIGHT, EP_MIX, EP_SHADOWS, EP_MIDTONES, EP_HIGHLIGHTS, EP_BALANCE, EP_TONE, EP_SHARP,
-                 EP_COUNT };
-enum edit_key { EK_UP, EK_DOWN, EK_LEFT, EK_RIGHT, EK_FRONT, EK_REAR, EK_OK, EK_MENU, EK_INFO };
-enum edit_result { ER_NONE, ER_REDRAW, ER_SAVE, ER_CANCEL };
-
 struct edit {
-    int open, page, lane;
-    signed char v[EV_COUNT];
-    signed char tone[3];                    /* the profile's tone, shadows, midtones, highlights (the curve only) */
+    signed char v[EV_COUNT];                /* the draft's values */
 };
 
 /* Values out of their ranges: 0 - none, else the first bad index + 1 */

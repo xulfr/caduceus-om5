@@ -6,7 +6,6 @@
 #define STUDIO_COPIES 8                   /* the scenario below fills the library: a small ceiling */
 #define MONO_COPIES 8
 #include "../shelf_state.c"
-#include "../jacket.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
 #include "../editui.c"
@@ -304,20 +303,6 @@ static int press(u32 key,int steps){
         return press_raw(key,steps);
     int t=style.ws_tool,view=style.ws_view[t]%ws_views(t);
     struct ws_ctl c[WS_CTLS];int n=ws_controls(t,style.ws_sector,c),at=style.ws_ctl[t];
-    if(style.ws_point>=0 && c[at].kind==CK_POINTS){
-        /* R5-15: Left/Right the point, Up/Down which way the front dial moves it (0 up and down, 1 across) */
-        if(ud)return press_raw(key==OMK_KEY_DOWN?OMK_KEY_LEFT:OMK_KEY_RIGHT,0);
-        if(lr){if(style.ws_axis!=1)press_raw(OMK_KEY_UP,0);return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);}
-        if(key==OMK_KEY_DIAL_REAR){         /* round 13's rear dial: the point up, 4 a step */
-            if(style.ws_axis!=0)press_raw(OMK_KEY_UP,0);
-            return press_raw(OMK_KEY_DIAL_FRONT,steps);
-        }
-        if(key==OMK_KEY_DIAL_FRONT){        /* round 13's front dial: the point across */
-            if(style.ws_axis!=1)press_raw(OMK_KEY_UP,0);
-            return press_raw(OMK_KEY_DIAL_FRONT,steps);
-        }
-        return press_raw(key,steps);
-    }
     if(t==WT_COLOUR){
         int vpart=view==0?WS_PART_CTL:WS_PART_COLOUR;   /* where the value is changed */
         if(lr){ws_stop_to(vpart,at,0);return press_raw(OMK_KEY_DIAL_FRONT,key==OMK_KEY_RIGHT?1:-1);}

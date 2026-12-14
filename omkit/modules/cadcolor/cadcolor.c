@@ -202,7 +202,7 @@ typedef struct {
 } own_t;
 static own_t own[PROFILES];
 static struct rx_curve own_curve[PROFILES]; /* its freeform tone curve (not in the store record: its size stays) */
-static struct edit ed;                      /* open while the editor is shown in our visit */
+static struct edit ed;                      /* the draft's settings (EV_*) */
 
 static void read_range(u32 p, const char *what, signed char *out, u32 n, int min, int max)
 {
@@ -1470,7 +1470,6 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         style.ws_peek=0;                    /* the trash button's release goes to the camera's screen */
         visit = 0;
         view.open = 0;
-        ed.open = 0;
         tail = 0;
         mono_visit = 0;
         homes_persist();
@@ -2236,7 +2235,7 @@ static void collect_job(void)
         if(archive_op==OP_DELETE && restore_to>=0 && view.open){view.cursor=restore_to;style.lib_item=restore_to;}
         if(visit && visit==job_visit && archive_op!=OP_STAR && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
-            ed.open=0;style.page=ST_LIBRARY;style.renaming=0;style.editing=-1;
+            style.page=ST_LIBRARY;style.renaming=0;style.editing=-1;
         }
     }
     if(state==-1 && (archive_op==OP_COPY || archive_op==OP_REPLACE) && copy_applied>=-1 && wsd.dirty)
@@ -2467,7 +2466,7 @@ static void ws_open(int src,int base_src,const struct recipe *base)
     ws_commit_due=0;                        /* a save waiting was the draft before this one */
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
-    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_point=-1;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
+    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
     for(int t=0;t<WT_COUNT;t++)style.ws_ctl[t]=0;
 }
 static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
@@ -2681,7 +2680,6 @@ static void ws_reset_ctl(const struct ws_ctl *c)
         wsd.base=r;wsd.dirty=1;break;
     case CK_BLEND:if(wsd.blend!=WS_OFF){wsd.blend=WS_OFF;wsd.dirty=1;}break;
     case CK_AMOUNT:if(wsd.blend!=WS_OFF){wsd.share=50;wsd.dirty=1;}break;
-    case CK_POINTS:ws_reset_points(&wsd);break;
     }
 }
 /* Every control of tool t back to where the recipe opened (Colour: all twelve colours) */
@@ -3577,7 +3575,7 @@ static int workspace_key(omk_ev_pm_key *d)
                       down, across) */
         struct ws_stop st[2*WS_CTLS+2];
         int view=style.ws_view[t]%ws_views(t),k=ws_stops(t,view,c,n,st),at=ws_stop_at(st,k,*sel);
-        int part=st[at].part,half=st[at].half,points=style.ws_point>=0 && c[*sel].kind==CK_POINTS;
+        int part=st[at].part,half=st[at].half;
         if(key==OMK_KEY_DELETE || key==OMK_KEY_DELETE_UP){ws_trash(key,t,view,c,n,st,k,at);shelf_draw();return 1;}
         style.ws_peek=0;trash_down=0;       /* its release lost: any other key shows the panels again */
         if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR){
@@ -3597,30 +3595,13 @@ static int workspace_key(omk_ev_pm_key *d)
                 if(part==WS_PART_CTL)ws_dial(&c[*sel],half,d->steps);
             }
         }
-        else if(hold){if(style.ws_point<0)ws_reset_ctl(&c[*sel]);}         /* hold OK: reset the control */
+        else if(hold)ws_reset_ctl(&c[*sel]);         /* hold OK: reset the control */
         else if(key==OMK_KEY_INFO){
             ws_wb_flush();
-            if(style.ws_point<0)style.ws_view[t]=(style.ws_view[t]+1)%ws_views(t);   /* R5-13: the next view */
-        }
-        else if(points){
-            struct rx_curve pc;
-            ws_points(&wsd,&pc);
-            if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_DIAL_REAR){
-                int by=key==OMK_KEY_DIAL_REAR?d->steps:key==OMK_KEY_LEFT?-1:1;
-                style.ws_point=((style.ws_point+by)%pc.n+pc.n)%pc.n;
-            }
-            else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN)style.ws_axis=!style.ws_axis;
-            else if(key==OMK_KEY_DIAL_FRONT)
-                style.ws_point=style.ws_axis?ws_point_move(&wsd,style.ws_point,4*d->steps,0):
-                                             ws_point_move(&wsd,style.ws_point,0,4*d->steps);
-            else if(key==OMK_KEY_OK)style.ws_point=ws_point_info(&wsd,style.ws_point);
-            else if(key==OMK_KEY_MENU){tail=key;style.ws_point=-1;}
+            style.ws_view[t]=(style.ws_view[t]+1)%ws_views(t);   /* R5-13: the next view */
         }
         else if(key==OMK_KEY_MENU){tail=key;style.ws_focus=0;ws_commit(1);}   /* round 20: back to the rail */
-        else if(key==OMK_KEY_OK){
-            if(part==WS_PART_CTL && c[*sel].kind==CK_POINTS){style.ws_point=0;style.ws_axis=0;}
-            else{style.ws_focus=0;ws_commit(1);}     /* OK: done, back to the rail */
-        }
+        else if(key==OMK_KEY_OK){style.ws_focus=0;ws_commit(1);}     /* OK: done, back to the rail */
         else if((key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR) && t==WT_WB && view==1 && c[*sel].kind==CK_PAIR)
             ws_dial(&c[*sel],key==OMK_KEY_DIAL_REAR,d->steps);   /* owner, 2026-12-14: on the grid the front dial is
                                                                    A-B, the rear G-M - not the stops */
@@ -3671,10 +3652,6 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         ws_stop_fix();
     }
-    {   /* Points mode lasts while the Points row is the one adjusted */
-        int m=ws_controls(style.ws_tool,style.ws_sector,c),k=style.ws_ctl[style.ws_tool];
-        if(!style.ws_focus || k<0 || k>=m || c[k].kind!=CK_POINTS)style.ws_point=-1;
-    }
     style.ws_rail=style.page==ST_WORKSPACE && !mono_visit && !style.ws_focus;   /* round 20: the rail, out of a tool */
     preview_follow();
     shelf_draw();
@@ -3690,7 +3667,7 @@ int studio_touch(int kind,int x,int y)
 {
     struct st_hit h;
     struct ws_ctl c[WS_CTLS];
-    if(style.page!=ST_WORKSPACE || !style.see_through || style.sheet || style.ws_point>=0)return 0;   /* round 20: the rail too */
+    if(style.page!=ST_WORKSPACE || !style.see_through || style.sheet)return 0;   /* round 20: the rail too */
     int t=style.ws_tool;
     if(kind==ST_DRAG){if(!touch_holding)return 1;h=touch_held;}
     else{
@@ -4026,7 +4003,6 @@ static int library_open(u32 k, int nodest)
 {
     late_take();
     view.open = 0;
-    ed.open = 0;
     style.editing = -1;
     if (!shelf_open(&view, (int)k, studio_on?imported:nlooks, !nodest && held[k].index ? held[k].index - 1 : -1))
         return 0;

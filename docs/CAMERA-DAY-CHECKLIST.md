@@ -96,6 +96,10 @@ The panels as the mock-ups: header with view icons, footer with what the dials d
 4. Tone curve: rear dial picks the point, front changes it, Down to Contrast, Up back. No Points row.
 5. WB: mode signs; grid view Up to Kelvin, front A-B, rear G-M.
 6. Touch: the view icons in the header, the column, rows and the grid.
+10. (0.48) Tone curve: Contrast +1 - the curve's points stay where their values say (no point moves with 0 under it);
+   no labels on the curve. Stock tab: every mode's hints end MENU Back. OK on a profile (colour, mono, stock): the
+   camera's own strip flashes for less time, or not at all? Power on and go straight to the control panel's Picture
+   Mode: back to shooting until Studio is ready (no camera strip), then Studio?
 9. (0.47) Detail: Sharpness, Grain strength, the type tiles (faded while Off). Down onto the tiles, front dial along;
    tap a side tile. Does the grain in Live View follow?
 8. (0.46) Colour One: a colour with H S L all 0 - before and after the same? Split tone: Colour track the same length

@@ -81,7 +81,6 @@ struct studio_style {
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
     const char *paste_label, *paste_from;  /* the Paste row's label and source */
     const char *reset_label;               /* round 14: the Reset <tool> row (INFO's sheet, SH_RESET) */
-    int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
     int restore_builtin;    /* R5-16: Restore names the built-in version (a mono preset), not the card's */
     int lib_preview;        /* R5-16: the strip's highlighted look is over Live View */
     int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
@@ -93,7 +92,6 @@ struct studio_style {
     int ws_view[8];         /* R5-13: each tool's view over Live View (ws_views, INFO the next; Colour 1: the bars) */
     int ws_part;            /* R5-14: the part of a tool's panel the D-pad is on (WS_PART_*) */
     int ws_half;            /* R5-14: on a pair, 0 its first bar, 1 its second */
-    int ws_axis;            /* R5-15, Points mode: 0 the front dial moves the point up and down, 1 across */
     int ws_peek;            /* R5-15: the trash button held - Live View only, no panels */
     int ws_band;            /* R5-15: Split tone's band shown (0 shadows, 1 midtones, 2 highlights) */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */

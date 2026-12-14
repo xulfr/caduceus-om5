@@ -202,42 +202,6 @@ static int isin(int a)
     int v=4000*a*(180-a)/(40500-a*(180-a));
     return neg?-v:v;
 }
-/* The wheels' 12 colours 30 degrees apart (owner, round 12: the camera's hues are not, so the dots were bunched): Yellow
- * at the top, clockwise. A hue between two colours' hues sits between their places in proportion */
-static int wrap360(int a){a%=360;return a<0?a+360:a;}
-static int hue_angle(int h)
-{
-    h=wrap360(h);
-    for(int k=0;k<12;k++){
-        int hi=sector_hue[k],span=wrap360(hi-sector_hue[(k+1)%12]),off=wrap360(hi-h);
-        if(off<=span)return wrap360(90-30*k-(span?30*off/span:0));
-    }
-    return h;
-}
-static int angle_hue(int a)
-{
-    a=wrap360(a);
-    for(int k=0;k<12;k++){
-        int off=wrap360(90-30*k-a);
-        if(off<30)return wrap360(sector_hue[k]-wrap360(sector_hue[k]-sector_hue[(k+1)%12])*off/30);
-    }
-    return a;
-}
-/* A colour wheel's rim: segs pieces between radius R and R - ring, each the hue its place shows (hue_angle); the inside
- * filled with `inside` */
-static void wheel_rim(struct display_list *d,int cx,int cy,int R,int ring,int segs,unsigned inside)
-{
-    for(int i=0;i<segs;i++){
-        int a0=360*i/segs,a1=360*(i+1)/segs,r=R-ring;
-        int p[]={cx+R*isin(a0+90)/1000,cy-R*isin(a0)/1000,cx+R*isin(a1+90)/1000,cy-R*isin(a1)/1000,
-                 cx+r*isin(a1+90)/1000,cy-r*isin(a1)/1000,cx+r*isin(a0+90)/1000,cy-r*isin(a0)/1000};
-        sign(d,p,4,hsl(angle_hue((a0+a1)/2),62,52));
-    }
-    st_dot(d,cx,cy,R-ring,inside);
-}
-/* The point at hue a and f (0..1000 of radius r) of a wheel */
-static int wheel_x(int cx,int r,int a,int f){return cx+r*f/1000*isin(hue_angle(a)+90)/1000;}
-static int wheel_y(int cy,int r,int a,int f){return cy-r*f/1000*isin(hue_angle(a))/1000;}
 static void st_line(struct display_list *d,int x0,int y0,int x1,int y1,int quarter,unsigned colour)
 {
     const unsigned char o[]={2,4};
@@ -315,25 +279,6 @@ static void curve_box(struct display_list *d,int x,int y,int w,int h,const int t
         int px=ix+iw*k/4,py=iy+ih-ih*curve_at(t,250*k)/1000;
         if(k==focus){st_dot(d,px,py,7,T_GOLD);st_dot(d,px,py,3,T_SURFACE);}
         else st_dot(d,px,py,4,T_CREAM);
-    }
-}
-/* The freeform curve over the box curve_box drew (x, y, w, h as given it): a gold line through its points, the point
- * chosen in Points mode ringed (sel -1 none) */
-static void points_box(struct display_list *d,int x,int y,int w,int h,const struct rx_curve *c,int sel)
-{
-    static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];   /* static: the UI task's stack */
-    int H=(int)d->height,ix=x+6,iy=y+6,iw=w-12,ih=h-12;
-    if(!c->n||rc_check(c))return;
-    for(int i=0;i<=ST_CURVE_N;i++){
-        ops[i]=i?4:2;
-        xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
-        xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*rc_eval(c,rc_lin(255*i/ST_CURVE_N))/1023);
-    }
-    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(T_GOLD),6);
-    for(int k=0;k<c->n;k++){
-        int px=ix+iw*c->pt[2*k]/255,py=iy+ih-ih*c->pt[2*k+1]/255;
-        if(k==sel){st_dot(d,px,py,7,T_GOLD);st_dot(d,px,py,3,T_SURFACE);}
-        else st_dot(d,px,py,4,T_GOLD);
     }
 }
 static const char *curve_word(const int t[6])
@@ -425,342 +370,6 @@ int studio_hit_value(const struct st_hit *h,int x,int y)
  * of what that property does to it, the marker where the recipe has it. Up and Down pick the row, the rear dial the
  * tab, the front dial moves the marker */
 #define BAND_SEGS 12
-static void draw_hsl(struct display_list *d,const struct recipe *v,const struct recipe *st,int sector,int tab,int x,int y,int w)
-{
-    static const char *const tabs[3]={"Hue","Saturation","Lightness"};
-    static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};
-    int tx=x;
-    for(int i=0;i<3;i++){
-        int tw=display_advance(14,tabs[i]);
-        label(d,tx,y+18,14,200,i==tab?T_CREAM:T_MUTED,tabs[i]);
-        if(i==tab)shelf_box(d,tx,y+25,tw,3,1,T_GOLD);
-        hit_add(tx-8,y,tw+16,32,HIT_CTL,i,-1,-1,0,0,0);
-        tx+=tw+28;
-    }
-    if(w>=400)label_right(d,x+w,y+18,14,200,T_DIM,"REAR DIAL");   /* not in the narrow column over Live View */
-    int bx=x+132,bw=w-132-52,lo=ws_lo(base[tab]),hi=ws_hi(base[tab]),top=y+38,rh=27;
-    char buf[16];
-    for(int k=0;k<12;k++){
-        int ry=top+rh*k,on=k==sector,val=ws_get(v,base[tab]+k);
-        if(on){shelf_box(d,x-8,ry,w+8,rh-2,4,T_RAISED);shelf_box(d,x-8,ry,3,rh-2,1,T_GOLD);}
-        hit_add(x-8,ry,bx-x+4,rh,HIT_SECTOR,k,-1,-1,0,0,0);
-        hit_add(bx-4,ry,x+w-bx+4,rh,HIT_BAR,tab,base[tab]+k,k,bx,bw,0);
-        label(d,x+6,ry+18,14,120,on?T_CREAM:T_MUTED,ws_sectors[k]);
-        int bh=on?15:9,by=ry+(rh-2-bh)/2,ns=on?BAND_SEGS:BAND_SEGS/2;   /* R5-13: half the records off the row */
-        for(int j=0;j<ns;j++){
-            int at=lo*2*ns+(hi-lo)*(2*j+1),sx=bx+bw*j/ns;   /* the step at the segment's middle, x 2N */
-            int dh=0,ds=0,dl=0,step=at/(2*ns);
-            if(tab==0)dh=step-v->v[EV_HUE+k];else if(tab==1)ds=step-v->look.sat[k];else dl=step-v->v[EV_LIGHT+k];
-            shelf_box(d,sx,by,bx+bw*(j+1)/ns-sx,bh,0,sector_rgb(v,k,dh,ds,dl));
-        }
-        int mx=bx+bw*(val-lo)/(hi-lo),was=ws_get(st,base[tab]+k);
-        if(was!=val){int gx=bx+bw*(was-lo)/(hi-lo);shelf_box(d,gx-1,by-3,2,bh+6,0,T_MUTED);}
-        shelf_box(d,bx+bw*(-lo)/(hi-lo),by+bh,1,3,0,T_DIM);
-        shelf_box(d,mx-2,by-3,4,bh+6,1,on?T_GOLD:T_CREAM);
-        if(val||on)label_right(d,x+w-6,ry+18,14,44,on?T_GOLD:T_CREAM,ws_text(v,base[tab]+k,buf));
-    }
-}
-/* White balance as two sliders (after Lightroom's Temp and Tint): amber - blue on the front dial, green - magenta on
- * the rear, each a band of the shift's colour cast with the marker at the value and a dim one where it started */
-static unsigned wb_rgb(int ab,int gm)       /* as the camera's fine-tune grid (editor.c wb_colour) */
-{
-    int r=112,g=112,b=112;
-#define TOWARD(v,t,n) ((v)+((t)-(v))*(n)/7)
-    if(ab>0){r=TOWARD(r,240,ab);g=TOWARD(g,150,ab);b=TOWARD(b,30,ab);}
-    else if(ab<0){r=TOWARD(r,40,-ab);g=TOWARD(g,110,-ab);b=TOWARD(b,240,-ab);}
-    if(gm>0){r=TOWARD(r,50,gm);g=TOWARD(g,200,gm);b=TOWARD(b,70,gm);}
-    else if(gm<0){r=TOWARD(r,220,-gm);g=TOWARD(g,60,-gm);b=TOWARD(b,190,-gm);}
-#undef TOWARD
-    return (unsigned)r<<16|(unsigned)g<<8|(unsigned)b;
-}
-/* The Kelvin slider's band: the light of that temperature, orange (2000 K) - white (5400 K) - blue (14000 K) */
-static unsigned kelvin_rgb(int step)
-{
-    int r,g,b;
-    if(step<0){int f=-step;r=245+(255-245)*f/35;g=242+(140-242)*f/35;b=235+(40-235)*f/35;}
-    else{r=245+(120-245)*step/20;g=242+(165-242)*step/20;b=235+(255-235)*step/20;}
-    return (unsigned)r<<16|(unsigned)g<<8|(unsigned)b;
-}
-/* One slider: a band of n colours (colour(j)), the marker at value (lo..hi), a dim one where it started */
-static void wb_band(struct display_list *d,int x,int y,int w,int h,int lo,int hi,int val,int was,int kind)
-{
-    int n=kind?hi-lo+1:28;
-    if(n>28)n=28;
-    for(int j=0;j<n;j++){
-        int sx=x+w*j/n,at=lo+(hi-lo)*(2*j+1)/(2*n);
-        shelf_box(d,sx,y,x+w*(j+1)/n-sx,h,0,kind==1?wb_rgb(lo+j,0):kind==2?wb_rgb(0,lo+j):kelvin_rgb(at));
-    }
-    if(was!=val){int gx=x+w*(2*(was-lo)+1)/(2*(hi-lo+1));shelf_box(d,gx-1,y-3,2,h+6,0,T_MUTED);}
-    int mx=x+w*(2*(val-lo)+1)/(2*(hi-lo+1));
-    shelf_box(d,mx-3,y-4,6,h+8,2,T_BG);shelf_box(d,mx-2,y-3,4,h+6,1,T_GOLD);
-}
-/* The White balance tool adjusting (after Lightroom's WB: a mode, Temp, Tint): the Mode as a row of choices, the Kelvin
- * slider while the mode is Kelvin, and the A-B / G-M shift as fine tune on top. sel: the row the D-pad is on */
-static void draw_wb_sliders(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int w,
-                            int sel)
-{
-    static const char *const titles[3]={"Mode","Kelvin","Fine tune"},*const dials[3]={"DIALS","FRONT 1, REAR 4","FRONT A-B, REAR G-M"};
-    static const short top[3]={0,84,184};
-    static char buf[16];                    /* static: drawing runs only on the camera's UI task */
-    int mode=v->x[RX_WB],kelvin=mode==RXW_KELVIN;
-    for(int k=0;k<3;k++){
-        int ty=y+top[k]+22,on=k==sel,dim=k==1&&!kelvin;
-        if(on)shelf_box(d,x-12,y+top[k]+4,3,k==2?100:k==1?74:64,1,T_GOLD);
-        label(d,x,ty,16,200,dim?T_DIM:on?T_CREAM:T_MUTED,titles[k]);
-        if(!dim)label(d,x+display_advance(16,titles[k])+14,ty-1,14,240,T_DIM,dials[k]);
-    }
-    /* Mode: the six choices, the recipe's filled */
-    for(int m=0;m<RXW_COUNT;m++){
-        int cx=x+w*m/RXW_COUNT,cw=w/RXW_COUNT-8,cy=y+34;
-        shelf_box(d,cx,cy,cw,30,5,m==mode?(sel==0?T_GOLD:T_CREAM):T_RAISED);
-        if(m==st->x[RX_WB]&&m!=mode)shelf_box(d,cx,cy+27,cw,3,1,T_MUTED);
-        display_type(d,cx+cw/2,cy+21,14,cw-6,1,rgba(m==mode?T_INK:T_MUTED),rx_wb_names[m]);
-    }
-    /* Kelvin */
-    if(kelvin){
-        label_right(d,x+w,y+top[1]+22,16,100,sel==1?T_GOLD:T_CREAM,ws_text(v,WP_KELVIN,buf));
-        wb_band(d,x,y+top[1]+34,w,24,RX_KELVIN_LO,RX_KELVIN_HI,v->x[RX_KELVIN],
-                st->x[RX_WB]==RXW_KELVIN?st->x[RX_KELVIN]:v->x[RX_KELVIN],0);
-        label(d,x,y+top[1]+78,14,100,T_MUTED,"2000 K");
-        label_right(d,x+w,y+top[1]+78,14,100,T_MUTED,"14000 K");
-    }else label(d,x,y+top[1]+52,14,w,sel==1?T_MUTED:T_DIM,sel==1?"Choose Kelvin as the mode first":
-                mode?"The mode's own temperature. Kelvin sets one":"The camera's WB, as it is set");
-    /* Fine tune: the two shifts */
-    for(int k=0;k<2;k++){
-        static const char *const names[2]={"Amber - blue","Green - magenta"};
-        int p=k?WP_GM:WP_AB,by=y+top[2]+36+38*k,val=ws_get(v,p);
-        label(d,x,by+16,14,150,T_MUTED,names[k]);
-        wb_band(d,x+160,by,w-160-70,22,-7,7,val,ws_get(st,p),k?2:1);
-        label_right(d,x+w,by+17,15,60,sel==2?T_GOLD:T_CREAM,ws_text(v,p,buf));
-    }
-    /* the mode is not written to the camera yet (it waits for Color Creator): say so, the shift is */
-    if(sel<2 && (mode || v->x[RX_WB]!=st->x[RX_WB]))
-        label(d,x,y+top[2]+136,14,w,T_MUTED,"Mode and Kelvin are saved in the recipe, not yet set on the camera");
-}
-/* The tint a split-tone ramp shows at k of n (0 black .. n-1 white) */
-static unsigned split_rgb(const struct recipe *v,int k,int n)
-{
-    int b=k*3/n,col=v->v[EV_TINTS+2*b],st=v->v[EV_TINTS+2*b+1];
-    return hsl(sector_hue[col%12],st*6,6+k*88/(n-1));
-}
-/* Split tone on one wheel (owner, 2026-12-07: "hi/shd/mid all on one colour wheel, so you can see the split in the
- * same place"): S, M and H markers at each band's colour, as far out as its strength, a line from the centre; a dim dot
- * where a band started; the band the selected control moves ringed in gold (band -1: none). A band that is off is not
- * drawn unless selected (it would sit on the centre under the others). The panel and Live View draw the same */
-static void st_split_wheel(struct display_list *d,const struct recipe *v,const struct recipe *st,int band,int cx,int cy,int R)
-{
-    static const char *const tag[3]={"S","M","H"};
-    int r=R-12,m=R>=90?12:10;
-    wheel_rim(d,cx,cy,R,8,24,T_SURFACE);
-    st_dot(d,cx,cy,2,T_DIM);
-    for(int b=0;b<3;b++){
-        int col=v->v[EV_TINTS+2*b]%12,str=v->v[EV_TINTS+2*b+1],c0=st->v[EV_TINTS+2*b]%12,s0=st->v[EV_TINTS+2*b+1];
-        if((c0!=col||s0!=str)&&s0)st_dot(d,wheel_x(cx,r,sector_hue[c0],100*s0),wheel_y(cy,r,sector_hue[c0],100*s0),4,T_MUTED);
-        if(str)st_line(d,cx,cy,wheel_x(cx,r,sector_hue[col],100*str),wheel_y(cy,r,sector_hue[col],100*str),b==band?6:4,
-                       b==band?T_GOLD:T_MUTED);
-    }
-    for(int k=0;k<3;k++){
-        int b=band>=0?(band+1+k)%3:k;           /* the selected band last, on top */
-        int col=v->v[EV_TINTS+2*b]%12,str=v->v[EV_TINTS+2*b+1];
-        if(!str&&b!=band)continue;
-        int px=wheel_x(cx,r,sector_hue[col],100*str),py=wheel_y(cy,r,sector_hue[col],100*str);
-        if(b==band)st_dot(d,px,py,m+4,T_GOLD);
-        st_dot(d,px,py,m+1,T_BG);st_dot(d,px,py,m,str?hsl(sector_hue[col],70,50):T_CREAM);
-        display_type(d,px,py+5,14,2*m,1,rgba(T_BG),tag[b]);
-    }
-}
-/* The ramp of greys split tone tints, black to white */
-static void st_split_ramp(struct display_list *d,const struct recipe *v,int x,int y,int w,int h)
-{
-    for(int k=0;k<24;k++){
-        int sx=x+k*w/24;
-        shelf_box(d,sx,y,x+(k+1)*w/24-sx,h,0,split_rgb(v,k,24));
-    }
-}
-/* The channel mix's picture: six colours before (top) and after (below) the mixer */
-static void ws_mix_pic(struct display_list *d,const struct recipe *v,int x,int y,int w,int h)
-{
-    static const unsigned char in[6][3]={{210,50,50},{210,200,50},{50,190,60},{50,190,200},{60,80,210},{200,60,200}};
-    signed char mix[COL_MIX];s16 f[9];
-    for(int i=0;i<COL_MIX;i++)mix[i]=v->v[EV_MIX+i];
-    col_mix_matrix(mix,f);
-    int cw=w/6;
-    for(int c=0;c<6;c++){
-        unsigned out=0;
-        for(int i=0;i<3;i++){
-            int o=(f[3*i]*in[c][0]+f[3*i+1]*in[c][1]+f[3*i+2]*in[c][2])/128;
-            out=out<<8|(unsigned)(o<0?0:o>255?255:o);
-        }
-        unsigned before=(unsigned)in[c][0]<<16|(unsigned)in[c][1]<<8|in[c][2];
-        shelf_box(d,x+c*cw,y,cw-6,h/3,0,before);
-        shelf_box(d,x+c*cw,y+h/3+3,cw-6,h-h/3-3,0,out);
-    }
-}
-/* The navigating view's shorthand: changed colours as "Red  H+2 S-1", up to `rows` lines from y */
-static void colour_lines(struct display_list *d,const struct recipe *v,int x,int y,int w,int rows)
-{
-    int shown=0,more=0;
-    for(int k=0;k<12;k++){
-        int h=v->v[EV_HUE+k],sa=v->look.sat[k],l=v->v[EV_LIGHT+k];
-        if(!h&&!sa&&!l)continue;
-        if(shown==rows){more++;continue;}
-        char b[24];int n=0;b[0]=0;
-        if(h){ln_put(b,24,&n,"H");ln_num(b,24,&n,h,1);ln_put(b,24,&n," ");}
-        if(sa){ln_put(b,24,&n,"S");ln_num(b,24,&n,sa,1);ln_put(b,24,&n," ");}
-        if(l){ln_put(b,24,&n,"L");ln_num(b,24,&n,l,1);}
-        st_dot(d,x+6,y+22*shown-5,5,sector_rgb(v,k,0,0,0));
-        label(d,x+20,y+22*shown,14,130,T_MUTED,ws_sectors[k]);
-        label_right(d,x+w,y+22*shown,14,w-150,T_CREAM,b);
-        shown++;
-    }
-    if(!shown)label(d,x,y,14,w,T_MUTED,"No colour changes");
-    if(more){char b[16];int n=0;b[0]=0;ln_put(b,16,&n,"+");ln_num(b,16,&n,more,0);ln_put(b,16,&n," more");
-             label(d,x,y+22*shown,14,w,T_DIM,b);}
-}
-/* The workspace (spec 5.2): the header, the tool list and the selected tool's panel. Navigating, the panel shows the
- * tool's picture with its values in shorthand below; adjusting, the list folds away, the picture grows and the
- * controls are named beside or below it */
-static void st_colour_wheel(struct display_list *d,const struct recipe *v,int sector,int cx,int cy,int R);
-static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c);
-static void draw_workspace(struct display_list *d,const struct studio_style *s)
-{
-    const struct ws_draft *w=s->ws;
-    static struct recipe v,st;static struct ws_draft z;     /* static: see curve_box */
-    static struct ws_ctl c[WS_CTLS];static char buf[16],buf2[16];   /* static: see curve_box */
-    int nav=!s->ws_focus,t=s->ws_tool<0||s->ws_tool>=WT_COUNT?0:s->ws_tool;
-    const int X=nav?300:28,W=nav?392:664,S=340;
-    ws_value(w,&v);
-    z=*w;for(int p=0;p<WP_COUNT;p++)z.adj[p]=0;  /* where the draft started: its values before any adjustment */
-    ws_value(&z,&st);
-    int n=ws_controls(t,s->ws_sector,c),sel=s->ws_ctl[t]<0||s->ws_ctl[t]>=n?0:s->ws_ctl[t];
-    /* the header: the name (a gold dot when unsaved) and what saving does */
-    int tw=display_advance(20,s->ws_title);if(tw>380)tw=380;
-    label(d,28,36,20,380,T_CREAM,s->ws_title);
-    if(w->dirty)st_dot(d,28+tw+12,29,4,T_GOLD);
-    if(!nav){                               /* the path (R4-2): the recipe, then the tool you are in */
-        int px=28+tw+(w->dirty?24:10);
-        st_chevron(d,px+4,29,6,0,T_MUTED);
-        label(d,px+18,36,20,692-270-px-18,T_MUTED,ws_tool_names[t]);
-    }
-    label_right(d,692,34,14,260,T_MUTED,s->ws_what);
-    shelf_box(d,28,52,664,1,0,T_LINE);
-    /* the tool list: where the gold bar is, the D-pad is */
-    for(int i=0;nav&&i<WT_COUNT;i++){
-        int y=64+44*i,on=i==t;
-        const char *sum;
-        if(on){shelf_box(d,28,y,236,38,5,T_RAISED);shelf_box(d,28,y,3,38,1,T_GOLD);}
-        label(d,42,y+25,15,132,T_CREAM,ws_tool_names[i]);
-        if(i==WT_BASE){
-            int q=0;buf[0]=0;
-            if(w->blend!=WS_OFF){ln_put(buf,16,&q,"Blend ");ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");sum=buf;}
-            else sum=s->ws_base;
-        }else sum=ws_summary(i,&v,buf);
-        label_right(d,250,y+25,14,70,T_MUTED,sum);
-    }
-    if(nav)shelf_box(d,280,64,1,368,0,T_LINE);
-    int rx=X,rw=W,ry=64,lines=0;                /* lines: the controls as shorthand text under the picture */
-    int focus=nav?-1:c[sel].front;
-    if(t==WT_COLOUR && !nav){
-        draw_hsl(d,&v,&st,s->ws_sector%12,sel,X+8,60,W-8);
-        n=0;
-    }else if(t==WT_COLOUR){
-        /* a vectorscope: each colour's dot where the camera puts it, a line to where the recipe moves it (hue round
-           the wheel, saturation out from the middle); lightness is in the lines below */
-        int R=100,cx=X+R,cy=64+R;
-        st_colour_wheel(d,&v,-1,cx,cy,R);   /* the same wheel as Live View (R3-6) */
-        label(d,X+2*R+24,96,14,W-2*R-24,T_MUTED,"Dot: camera");
-        label(d,X+2*R+24,116,14,W-2*R-24,T_MUTED,"Blob: recipe");
-        label(d,X+2*R+24,136,14,W-2*R-24,T_MUTED,"Shade: lightness");
-        colour_lines(d,&v,X,292,W,5);       /* five and "+n more": clear of the message at 424, and fewer records */
-        n=0;
-    }else if(t==WT_WB && !nav){
-        draw_wb_sliders(d,&v,&st,X+12,64,W-24,sel);
-        n=0;
-    }else if(t==WT_WB){
-        /* the A-B / G-M grid as Live View draws it (the editor's 15 x 15 cells were 225 records) */
-        shelf_box(d,X,64,240,240,6,T_SURFACE);
-        st_wb_grid(d,&v,&st,X+15,64+15,14);
-        label(d,X+120-4,64+13,14,20,T_MUTED,"G");label(d,X+120-5,64+240-2,14,20,T_MUTED,"M");
-        label(d,X+3,64+125,14,20,T_MUTED,"B");label(d,X+228,64+125,14,20,T_MUTED,"A");
-        if(nav){ry=64+240+16;lines=1;}else{rx=X+S+24;rw=W-S-24;}
-    }else if(t==WT_TONE){
-        int tv[6]={v.v[EV_BLACKS],v.look.shadows,v.look.midtones,v.look.highlights,v.v[EV_WHITES],v.look.contrast};
-        int t0[6]={st.v[EV_BLACKS],st.look.shadows,st.look.midtones,st.look.highlights,st.v[EV_WHITES],st.look.contrast};
-        int pt=focus==WP_BLACKS?0:focus==WP_SHADOWS?1:focus==WP_MIDTONES?2:focus==WP_HIGHLIGHTS?3:
-               focus==WP_WHITES?4:focus==WP_CONTRAST?5:-1;
-        static struct rx_curve pc;          /* static: the UI task's stack */
-        int ptmode=!nav&&s->ws_point>=0;
-        if(ptmode)ws_points(w,&pc);else pc=v.curve;
-        if(ptmode)pt=-1;
-        if(nav){curve_box(d,X,64,W,236,tv,-1,t0);points_box(d,X,64,W,236,&pc,-1);ry=64+236+16;lines=1;}
-        else{curve_box(d,X,64,S,S,tv,pt,t0);points_box(d,X,64,S,S,&pc,ptmode?s->ws_point:-1);rx=X+S+24;rw=W-S-24;}
-    }else if(t==WT_SPLIT){
-        int band=!nav&&focus>=WP_TINT&&focus<WP_BALANCE?(focus-WP_TINT)/2:-1;
-        /* one wheel; in the panel on the right with the controls down the left (owner, 2026-12-07) */
-        if(nav){st_split_wheel(d,&v,&st,-1,X+W/2,64+96,96);st_split_ramp(d,&v,X,64+204,W,14);ry=64+204+14+28;lines=1;}
-        else{
-            int R=136,cx=X+W-R-4;
-            st_split_wheel(d,&v,&st,band,cx,64+R,R);
-            st_split_ramp(d,&v,cx-R,64+2*R+16,2*R,14);
-            rw=W-2*R-40;
-        }
-    }else if(t==WT_MIX){
-        ws_mix_pic(d,&v,X,64,W,nav?150:90);
-        label(d,X,64+(nav?150:90)+18,14,300,T_DIM,"BEFORE ABOVE, AFTER BELOW");
-        ry=64+(nav?150:90)+30;lines=nav;
-    }else if(t==WT_DETAIL || t==WT_BASE)lines=nav;
-    if(!nav && n){st_section(d,rx+12,ry+10,ws_tool_names[t]);ry+=18;}
-    int pairs=0;
-    for(int i=0;i<n;i++)pairs|=c[i].kind==CK_PAIR;
-    if(pairs && !lines){
-        label_right(d,rx+rw-76,ry+8,14,60,T_MUTED,"FRONT");label_right(d,rx+rw-12,ry+8,14,60,T_MUTED,"REAR");ry+=14;
-    }
-    /* shorthand: two columns when there are more than four */
-    int cols=lines&&t==WT_TONE?2:1,lh=lines?24:n>6?35:40,cwid=rw/cols;
-    for(int i=0;i<n;i++){
-        int col=lines?i%cols:0,row=lines?i/cols:i;
-        int y=ry+lh*row,cx=rx+col*cwid,cw=cwid-(col?0:(cols>1?16:0)),on=!nav&&i==sel;
-        int off=!ws_ctl_on(&c[i],&v)||(c[i].kind==CK_AMOUNT&&w->blend==WS_OFF);
-        const char *text="";
-        if(lines){y-=12;}
-        else if(on){shelf_box(d,cx,y,cw,34,5,T_RAISED);shelf_box(d,cx,y,3,34,1,T_GOLD);}
-        int cap=14,base=lines?y+22:y+23;
-        label(d,cx+(lines?0:12),base,cap,c[i].kind==CK_PAIR?cw-200:cw*62/100,off?T_DIM:on||!lines?(on?T_CREAM:T_MUTED):T_MUTED,c[i].label);
-        unsigned vc=off?T_DIM:on?T_GOLD:T_CREAM;
-        int right=cx+cw-(lines?0:12);
-        if(c[i].kind==CK_PAIR){
-            int b=(c[i].front-WP_TINT)/2;
-            if(c[i].front>=WP_TINT&&c[i].front<WP_BALANCE&&v.v[EV_TINTS+2*b+1])
-                shelf_box(d,right-178,base-13,14,14,3,hsl(sector_hue[v.v[EV_TINTS+2*b]%12],70,50));
-            label_right(d,right-64,base,cap,100,vc,ws_text(&v,c[i].front,buf));
-            label_right(d,right,base,cap,40,vc,ws_text(&v,c[i].rear,buf2));
-            continue;
-        }
-        if(c[i].kind==CK_NUM)text=ws_text(&v,c[i].front,buf);
-        else if(c[i].kind==CK_KELVIN)text=off?"-":ws_text(&v,c[i].front,buf);
-        else if(c[i].kind==CK_START)text=s->ws_base;
-        else if(c[i].kind==CK_BLEND)text=w->blend!=WS_OFF?s->ws_blend:"Off";
-        else if(c[i].kind==CK_AMOUNT){
-            int q=0;buf[0]=0;
-            if(w->blend!=WS_OFF){ln_num(buf,16,&q,w->share,0);ln_put(buf,16,&q,"%");}else ln_put(buf,16,&q,"-");
-            text=buf;
-        }else if(c[i].kind==CK_POINTS){
-            int q=0;buf[0]=0;
-            if(v.curve.n){ln_num(buf,16,&q,v.curve.n,0);ln_put(buf,16,&q," points");}else ln_put(buf,16,&q,"None");
-            text=on&&s->ws_point>=0?"Editing":buf;
-        }else if(t==WT_DETAIL)text=c[i].note;
-        label_right(d,right,base,cap,cw/2,vc,text);
-    }
-    if(t==WT_BASE){
-        int y=ry+(lines?lh*n:40*n)+22,L=X+64,ww=W-64;
-        st_section(d,X,y+14,"A");swatches(d,L,y,ww,20,&w->base,0);
-        label(d,X,y+44,14,60,T_CREAM,"RESULT");swatches(d,L,y+30,ww,20,&v,0);
-        if(w->blend!=WS_OFF){st_section(d,X,y+74,"B");swatches(d,L,y+60,ww,20,&w->b,0);}
-    }
-    /* A tool always shows over Live View (round 13: draw_see_through has its notes and hints); the panel is the list */
-    if(s->message)label(d,X,424,14,W,T_GOLD,s->message);
-    if(!s->sheet && nav)HINTS2(d,{"OK",s->ws_ok?s->ws_ok:"Save"},{K_RIGHT,"Adjust"},{"INFO","More"});
-}
 
 /* The open sheet over the page (spec 5.3) */
 static void draw_sheet(struct display_list *d,const struct studio_style *s)
@@ -832,52 +441,6 @@ static void st_circle(struct display_list *d,int cx,int cy,int r,unsigned rgba_,
                 (short)(x-u),(short)(y-R),(short)x,(short)(y-R),(short)(x+u),(short)(y-R),(short)(x+R),(short)(y-u),
                 (short)(x+R),(short)y};
     display_path(d,ops,xy,6,13,rgba_,stroke);
-}
-/* The Colour tool's picture: the twelve colours as a wheel (Yellow at the top, clockwise, as the OM-3's Color
- * Creator), each the colour the recipe makes it, a dark dot on those it changes; the one adjusted pulled out, ringed
- * gold, and its colour in the middle */
-static void st_colour_wheel(struct display_list *d,const struct recipe *v,int sector,int cx,int cy,int R)
-{
-    /* R3-6 (owner, 2026-12-08: not the pie; "something like" the summary's wheel, the hue shift "really handy", the area
-       better used): each colour a round blob where the recipe puts it - round the wheel by its hue shift, out from the
-       middle by its saturation, in its new colour (lighter or darker in the colour itself) - and a line from a small
-       mark where the camera has it. The colour adjusted is ringed in gold, with a tick on the rim (-1: none).
-       One size for every blob (owner, round 7: sized by lightness they overlapped and were not readable): twelve
-       at 62% of the rim are about 28 px apart at R 100, a blob 14 px across with its 2 px edge */
-    int r=R-14,size=R/14<4?4:R/14;
-    wheel_rim(d,cx,cy,R,5,24,T_SURFACE);
-    st_dot(d,cx,cy,r*62/100+1,T_LINE);st_dot(d,cx,cy,r*62/100-1,T_SURFACE);
-    for(int pass=0;pass<2;pass++)           /* the marks and lines first, every blob over them */
-    for(int j=0;j<12;j++){
-        int k=sector>=0?(sector+1+j)%12:j;  /* the one adjusted last, on top */
-        int a0=sector_hue[k],a1=a0+4*v->v[EV_HUE+k],f=10*(62+7*v->look.sat[k]);
-        f=f<80?80:f>1000?1000:f;
-        int x0=wheel_x(cx,r,a0,620),y0=wheel_y(cy,r,a0,620),x1=wheel_x(cx,r,a1,f),y1=wheel_y(cy,r,a1,f);
-        if(!pass){
-            if(x0!=x1||y0!=y1){st_dot(d,x0,y0,3,T_MUTED);st_line(d,x0,y0,x1,y1,k==sector?6:4,k==sector?T_GOLD:T_MUTED);}
-            continue;
-        }
-        if(k==sector){
-            st_dot(d,x1,y1,size+6,T_GOLD);
-            st_line(d,wheel_x(cx,R+3,a0,1000),wheel_y(cy,R+3,a0,1000),wheel_x(cx,R-7,a0,1000),wheel_y(cy,R-7,a0,1000),
-                    12,T_GOLD);
-        }
-        int sz=k==sector?size+2:size;
-        st_dot(d,x1,y1,sz+2,T_BG);st_dot(d,x1,y1,sz,sector_rgb(v,k,0,0,0));
-    }
-}
-/* The camera's A-B / G-M grid, c px a cell: the shift's dot, a dim one where it started */
-static void st_wb_grid(struct display_list *d,const struct recipe *v,const struct recipe *st,int x,int y,int c)
-{
-    /* two steps a cell (8 x 8, the last row and column one step): 64 records for the camera's renderer, not 225 */
-    for(int j=0;j<8;j++)for(int i=0;i<8;i++){
-        int ab=-7+2*i,gm=7-2*j,cw=i<7?2*c:c,ch=j<7?2*c:c;
-        shelf_box(d,x+(ab+7)*c,y+(7-gm)*c,cw,ch,0,wb_rgb(ab+(i<7),gm-(j<7)));
-    }
-    shelf_box(d,x+7*c+c/2,y,1,15*c,0,T_BG);shelf_box(d,x,y+7*c+c/2,15*c,1,0,T_BG);
-    int sx=x+(st->look.wb_ab+7)*c+c/2,sy=y+(7-st->look.wb_gm)*c+c/2,px=x+(v->look.wb_ab+7)*c+c/2,py=y+(7-v->look.wb_gm)*c+c/2;
-    if(sx!=px||sy!=py)st_dot(d,sx,sy,4,T_MUTED);
-    st_dot(d,px,py,8,T_BG);st_dot(d,px,py,5,T_CREAM);
 }
 /* See-through (owner, 2026-12-07, after the OM-3's Color Creator: "truly transparent ... make each of the elements a
  * little bigger", readable): while a tool is adjusted the picture is the camera's own, under floating chips only - the
@@ -1621,16 +1184,14 @@ static void v_wb_grid(struct display_list *d,const struct ws_ctl *c,int n,int se
 }
 /* I: Tone curve, curve - every point named on the curve with its value, the one chosen gold (the rear dial picks it,
    owner R5-39); Contrast below */
-static void v_tone(struct display_list *d,const struct studio_style *s,const struct ws_ctl *c,int n,int sel,
+static void v_tone(struct display_list *d,const struct ws_ctl *c,int n,int sel,
                    const struct recipe *v)
 {
     static const signed char tp[5]={WP_BLACKS,WP_SHADOWS,WP_MIDTONES,WP_HIGHLIGHTS,WP_WHITES};
-    static const char *const tn[5]={"Black ","Shadows ","Mid ","High ","White "};
-    static const signed char anc[5]={0,0,0,1,1},dx[5]={10,14,14,-14,-14},dy[5]={-8,26,26,-14,30};
-    static char t[32],val[16];
-    static int pill[5][3];
     static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
-    int tv[6]={v->v[EV_BLACKS],v->look.shadows,v->look.midtones,v->look.highlights,v->v[EV_WHITES],v->look.contrast};
+    /* owner 2026-12-14: Contrast moved the points on the curve while their values stayed (misleading) - the curve its
+       five points alone, Contrast its own line under it; and no labels on the curve (the footer names the point) */
+    int tv[6]={v->v[EV_BLACKS],v->look.shadows,v->look.midtones,v->look.highlights,v->v[EV_WHITES],0};
     int ix=PANEL_X+20,iy=80,iw=PANEL_W-40,ih=250,H=(int)d->height,f=sel>=0?c[sel].front:-1;
     shelf_box_rgba(d,ix-6,iy-6,iw+12,ih+12,6,T_INK<<8|0x55u,0);
     for(int k=1;k<4;k++){shelf_box_rgba(d,ix+iw*k/4,iy,1,ih,0,T_LINE<<8|0xa0u,0);shelf_box_rgba(d,ix,iy+ih*k/4,iw,1,0,T_LINE<<8|0xa0u,0);}
@@ -1640,31 +1201,13 @@ static void v_tone(struct display_list *d,const struct studio_style *s,const str
         ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
         xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);
     }
-    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(f==WP_CONTRAST?T_GOLD:T_CREAM),12);
-    if(s->ws_point>=0){
-        static struct rx_curve pc;ws_points(s->ws,&pc);
-        points_box(d,ix-6,iy-6,iw+12,ih+12,&pc,s->ws_point);
-    }else for(int k=0;k<5;k++){
-        int px=ix+iw*k/4,py=iy+ih-ih*curve_at(tv,250*k)/1000,on=f==tp[k],q=0;
+    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(T_CREAM),12);
+    for(int k=0;k<5;k++){
+        int px=ix+iw*k/4,py=iy+ih-ih*curve_at(tv,250*k)/1000,on=f==tp[k];
         int idx=-1;for(int i=0;i<n;i++)if(c[i].front==tp[k])idx=i;
-        st_dot(d,px,py,(on?7:4)+1,T_INK);st_dot(d,px,py,on?7:4,on?T_GOLD:T_CREAM);
-        t[0]=0;ln_put(t,32,&q,tn[k]);ln_put(t,32,&q,ws_text(v,tp[k],val));
-        int w=display_advance(13,t)+16,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-21;
-        if(bx<ix)bx=ix;
-        if(bx+w>ix+iw)bx=ix+iw-w;
-        for(int tries=0;tries<2;tries++){   /* clear of the labels before it and inside the box */
-            int hit=by<iy||by+24>iy+ih;
-            for(int j=0;j<k;j++)hit|=bx<pill[j][0]+pill[j][2]&&pill[j][0]<bx+w&&by<pill[j][1]+26&&pill[j][1]<by+26;
-            if(!hit)break;
-            by=tries?py-12:py+(dy[k]>0?-dy[k]-5:14);
-        }
-        if(by<iy)by=iy;
-        if(by+24>iy+ih)by=iy+ih-24;
-        pill[k][0]=bx;pill[k][1]=by;pill[k][2]=w;
-        shelf_box_rgba(d,bx,by,w,24,12,T_INK<<8|0xccu,0);
-        if(on)shelf_box_rgba(d,bx,by,w,24,12,T_GOLD<<8|255u,6);
-        display_type(d,bx+w/2,by+17,13,w,1,rgba(on?T_GOLD:T_MUTED),t);
-        if(idx>=0)hit_add(bx,by,w,24,HIT_CTL,idx,-1,-1,0,0,0);
+        if(on)st_circle(d,px,py,14,T_GOLD<<8|0x50u,0);
+        st_dot(d,px,py,(on?8:5)+1,T_INK);st_dot(d,px,py,on?8:5,on?T_GOLD:T_CREAM);
+        if(idx>=0)hit_add(px-20,py-20,40,40,HIT_CTL,idx,-1,-1,0,0,0);   /* the point itself */
     }
     for(int i=0;i<n;i++)if(c[i].front==WP_CONTRAST)g_ctl(d,iy+ih+36,&c[i],i,v,sel==i,0);
     g_rear="point";g_front="value";
@@ -1970,7 +1513,8 @@ static void lib_stock(struct display_list *d,const struct studio_style *s,int se
         struct se_ctl c[SE_MAX];
         unsigned mode;int offered;
         if(LR_IS_MODE(it))stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
-        if(LR_IS_MODE(it) && se_controls(mode,c))HINTS2(d,{"OK","Shoot"},{K_DOWN,"Edit"},{K_LR,"Modes"});
+        /* owner 2026-12-14: MENU Back on every stock mode, the ones that edit too */
+        if(LR_IS_MODE(it) && se_controls(mode,c))HINTS2(d,{"OK","Shoot"},{K_DOWN,"Edit"},{K_LR,"Modes"},{"MENU","Back"});
         else HINTS2(d,{"OK",LR_IS_MODE(it)?"Shoot":"Open"},{K_LR,"Modes"},{"MENU","Back"});
     }
 }
@@ -2031,7 +1575,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
                    s->ws->blend!=WS_OFF&&s->ws_blend?s->ws_blend:"None");
         }else if(c[sel].kind==CK_AMOUNT){
             if(s->ws->blend!=WS_OFF){ln_put(title,48,&q," ");ln_num(title,48,&q,s->ws->share>99?99:s->ws->share,0);ln_put(title,48,&q," %");}
-        }else if(c[sel].kind!=CK_POINTS && !(t==WT_COLOUR && g_part==WS_PART_COLOUR && view!=1)){
+        }else if(!(t==WT_COLOUR && g_part==WS_PART_COLOUR && view!=1)){
             ln_put(title,48,&q," ");ln_put(title,48,&q,g_value(&v,&c[sel],a,16));
         }
         (void)b;
@@ -2054,7 +1598,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         break;
     case WT_SPLIT:if(view==0)v_split(d,c,n,csel,&v);else v_split_wheel(d,c,n,csel,&v);break;
     case WT_WB:if(view==0)v_wb(d,c,n,csel,&v);else v_wb_grid(d,c,n,csel,&v);break;
-    case WT_TONE:if(view==0)v_tone(d,s,c,n,csel,&v);else v_tone_sliders(d,s,c,n,csel,&v);break;
+    case WT_TONE:if(view==0)v_tone(d,c,n,csel,&v);else v_tone_sliders(d,s,c,n,csel,&v);break;
     case WT_MIX:v_mix(d,c,n,csel,&v);break;
     default:if(ws_effects_on)v_detail(d,c,n,sel,&v);else v_detail_grain(d,c,n,sel,&v);
     }
@@ -2179,10 +1723,9 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
             G_EXTENT(X+20,282);
         }
     }else if(tool==MT_TONE){
-        static const signed char mc[3]={MC_SHADOW,MC_MID,MC_HIGH},anc[3]={0,0,1},dx[3]={14,14,-14},dy[3]={26,26,-14};
-        static char t[32];
+        static const signed char mc[3]={MC_SHADOW,MC_MID,MC_HIGH};
         static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
-        int tv[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
+        int tv[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,0};   /* as colour's: no contrast */
         int ix=X+20,iy=80,iw=W-40,ih=250,H=(int)d->height;
         shelf_box_rgba(d,ix,iy,iw,ih,6,T_INK<<8|0x55u,0);
         for(int g=1;g<4;g++){shelf_box_rgba(d,ix+iw*g/4,iy,1,ih,0,T_LINE<<8|0x80u,0);
@@ -2190,19 +1733,11 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;st_line(d,ix+iw*a/1000,iy+ih-ih*a/1000,ix+iw*b/1000,iy+ih-ih*b/1000,4,T_DIM);}
         for(int i=0;i<=ST_CURVE_N;i++){ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
             xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);}
-        display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(csel==MC_CONTRAST?T_GOLD:T_CREAM),12);
+        display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(T_CREAM),12);
         for(int k=0;k<3;k++){
-            int px=ix+iw*(k+1)/4,py=iy+ih-ih*curve_at(tv,250*(k+1))/1000,on=csel==mc[k],q=0;
-            st_dot(d,px,py,(on?7:4)+1,T_INK);st_dot(d,px,py,on?7:4,on?T_GOLD:T_CREAM);
-            {static const char *const pn[3]={"Shadows ","Mid ","High "};   /* as colour's curve: the point and its value */
-            t[0]=0;ln_put(t,32,&q,pn[k]);ln_put(t,32,&q,mono_text(mc[k],ui->draft.v[mc[k]],number));}
-            int w=display_advance(13,t)+18,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-19;
-            if(bx+w>ix+iw-4)bx=ix+iw-4-w;
-            if(by<iy+4)by=iy+4;
-            if(by+24>iy+ih-4)by=iy+ih-28;
-            shelf_box_rgba(d,bx,by,w,24,12,T_INK<<8|0xccu,0);
-            shelf_box_rgba(d,bx,by,w,24,12,(on?T_GOLD:T_LINE)<<8|255u,on?8:4);
-            display_type(d,bx+w/2,by+17,13,w,1,rgba(on?T_GOLD:T_CREAM),t);
+            int px=ix+iw*(k+1)/4,py=iy+ih-ih*curve_at(tv,250*(k+1))/1000,on=csel==mc[k];
+            if(on)st_circle(d,px,py,14,T_GOLD<<8|0x50u,0);
+            st_dot(d,px,py,(on?8:5)+1,T_INK);st_dot(d,px,py,on?8:5,on?T_GOLD:T_CREAM);
         }
         int lo,hi;mono_range(MC_CONTRAST,&lo,&hi);ramp2(cols,0x6a6a6au,0xf4f4f4u);
         g_row(d,iy+ih+36,P_X0,P_W,ROW_LW,"Contrast",mono_text(MC_CONTRAST,ui->draft.v[MC_CONTRAST],number),cols,
@@ -2287,7 +1822,8 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);
         return display_finish(&d);
     }
-    if(s->page==ST_WORKSPACE && s->ws && s->see_through && !s->sheet){   /* round 20: the rail too */
+    if(s->page==ST_WORKSPACE && s->ws && !s->sheet){   /* round 20: the rail too; release sweep: always over Live View
+                                                         (the full-screen workspace removed, unreachable since round 20) */
         if(!s->ui_hidden && !s->ws_peek)draw_see_through(&d,s);   /* R5-15: the trash button held - Live View only */
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */
         return display_finish(&d);
@@ -2307,7 +1843,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
            page made the heaviest frames (80 KB, 445 records); a restart while editing is not explained, so the frames are
            kept well inside the limits */
         if(s->sheet)draw_sheet(&d,s);
-        else if(s->page==ST_LIBRARY)draw_library(&d,v,names,applied,s);else draw_workspace(&d,s);
+        else draw_library(&d,v,names,applied,s);
         return display_finish(&d);
     }
     if(s->page==ST_SLOTS){
