@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 31, written 2026-12-14)
+# Next camera day: what to check (round 32, written 2026-12-14)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -11,6 +11,7 @@ Round 28 (CADCOLOR 0.32, core 0061): **M** (a half-press keeps the highlighted l
 Round 29 (CADCOLOR 0.33, core 0062): **N** first.
 Round 30 (CADCOLOR 0.35, core 0062): **O** first, then N where round 29 did not reach.
 Round 31 (CADCOLOR 0.37, core 0064): **P** first, then O.
+Round 32 (CADCOLOR 0.38, core 0065): **Q** first, then P.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -84,6 +85,24 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## Q. Stock modes edited (CADCOLOR 0.38, core 0065, R5-34)
+Owner: each stock mode has options of its own - edit them in Studio, saved straight to the camera. Stock tab, a frame,
+**Down**: a panel over Live View with that mode's own settings (the camera's own values, as its Picture Mode screen shows
+them). Up/Down or the rear dial the setting; Left/Right or the front dial its value - written to the camera at once (the
+picture mode rebuilt, so Live View should follow). **MENU**: the values it found back. **INFO**: the camera's defaults
+(0, Gradation Normal). **OK**: kept, back to the strip. A half-press keeps them too.
+- i-Enhance: Effect, Contrast, Sharpness, Saturation, Gradation. Vivid / Natural / Muted / Portrait: the last four.
+- Monotone: Color filter, Toning, Contrast, Sharpness, Gradation.
+- ART filters: Art effect (only the ones the filter offers); Grainy Film and Dramatic Tone II also filter and toning.
+Log: "studio: stock mode ... its settings open / kept / as they were"; a refused write says "settings not written (rc)".
+1. Natural, Down, Contrast +2: Live View changes? The camera's own Picture Mode screen shows Contrast +2?
+2. Gradation (Auto / Normal / High Key / Low Key) as the camera's names it? Right order?
+3. MENU after changes: values back (check on the camera's own screen)?
+4. i-Enhance Effect; Monotone filter / toning: Live View follows?
+5. An ART filter (Pop Art, Vintage): effects listed match the camera's own list for it? Effect shows on a shot?
+6. Blur / Shade effects: which is top & bottom, which left & right (the names are a guess)?
+7. A shot after OK: the settings in it? Power off and on: still there?
 
 ## P. Round 31: Stock for any mode, mono over Natural, focus peaking log, mono Base, taps (CADCOLOR 0.36-0.37, core 0064)
 - **Stock landing**: Studio opened over a mode picked on the camera's own Picture Mode screen (Vivid, Muted, ...) lands on

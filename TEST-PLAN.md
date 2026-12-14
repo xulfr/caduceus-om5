@@ -1,25 +1,22 @@
-# Test plan (round 31b card, CADCOLOR 0.37)
+# Test plan (round 32 card, CADCOLOR 0.38)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `CAMERA-TRIAL.md` section P (then O).
+Detail: `CAMERA-TRIAL.md` section Q (then P).
 
-## 1. Stock landing (new)
-- Pick Vivid/Muted/etc. on the camera's own Picture Mode screen. Open Studio → lands on Stock › that mode?
+## 1. Stock editing (new)
+Stock tab → a frame → **Down** = its own settings. Changes go straight to the camera.
+- Natural: Contrast +2 → Live View changes? Camera's own Picture Mode screen shows +2?
+- Gradation names/order right (Auto, Normal, High Key, Low Key)?
+- MENU → values back? INFO → defaults? OK → kept, back to strip?
+- i-Enhance Effect; Monotone filter/toning: Live View follows?
+- ART (Pop Art, Vintage…): effect list = camera's own? Effect on a shot?
+- Blur/Shade: which is top/bottom vs left/right?
+- Shot after OK has them? Power cycle: still there?
 
-## 2. Mono over Natural (new)
-- On plain Natural: Mono tab, scroll → Live View mono per look?
-- MENU → Natural back? Half-press / OK → mono look kept?
-
-## 3. Focus peaking log (R5-24)
-- Look on. Peaking on ~10 s, off ~10 s. Look dropped while on? Send log.
-
-## 4. Mono Base (new: strips)
-- Edit a mono look › Base: Start from / Mix with strips, filter dots. Front dial steps?
-
-## 5. Taps (new)
-- Tap a Stock frame → highlighted? Base (colour + mono): tap frame left/right of middle → steps? Freeze?
-
-## 6. Re-check round 30 (if not done)
-- Stock/Base strips, trash = next H S L tab, Grain 2 bars.
+## 2. Round 31 (if not done)
+- Stock lands on mode chosen on camera's own screen.
+- Mono over plain Natural: scroll shows mono; MENU → Natural back.
+- Focus peaking: look on, peaking on ~10 s, off. Send log.
+- Mono Base strips; taps on Stock / Base frames.
 
 Report: number + OK / not OK + one line.

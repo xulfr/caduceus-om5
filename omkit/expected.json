@@ -64,44 +64,45 @@
     "0061-docs-sdk-API-47-pm_natural-pm_select-in-any-visit-ke.patch",
     "0062-fix-ui-The-kind-tables-back-from-the-core-task-only-.patch",
     "0063-feat-prof-The-stock-picture-mode-in-force-as-the-UI-.patch",
-    "0064-feat-debug-The-live-view-jobs-kind-logged-when-it-ch.patch"
+    "0064-feat-debug-The-live-view-jobs-kind-logged-when-it-ch.patch",
+    "0065-feat-prof-The-stock-picture-modes-own-settings-throu.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "da4bbba53c19fee7c024c801590c2a317c0f5ba54051a777de0aa312138f5093",
-      "size": 157248
+      "sha256": "03da69f10d6f650b4b369bf110d0e3465e75f048508e3fca151096e4dc47e7ea",
+      "size": 157824
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "d05d0f186412cee30958d45165049cff886b29a35f1085ef7d9a0c267b187a70",
-      "size": 236480
+      "sha256": "07ec9ae124ecb8ff88e987215375ef8728213eac6d8b03243d6ce0989eb0826d",
+      "size": 237056
     },
     "CADCOLOR.OMM": {
-      "sha256": "e3496862823fc85c41f02efc367265bcb2c5ab367eeaeb12c218667e7626c699",
-      "size": 156016
+      "sha256": "77c81c587903dab7c85123b36d0ae14d9eee4d9e105fdb4fbc5f399d48045809",
+      "size": 161108
     },
     "CADDRAWT.OMM": {
-      "sha256": "8b275ac2d7ff5e4ac4ce53f477b908feb4e0c1f8beebb07b9d620dcfa85566f6",
+      "sha256": "9aeaf7d22b7d1572760736b290d472cd696134329aefa100f510070691184654",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "bd852f97a648f7e9a0330c85cc6543c99cfe579a1ca23f8fb1e4cca27b6f809f",
+      "sha256": "85d594a50620a4b33553b8105b38413b132711759417c0d4c61bc3fc661138e2",
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "4ea3c70ede210e4d834f4ec0a0a4e71d3513b99724299b149b7af01c726eaea6",
+      "sha256": "f8a99932599f830b9cf2176606d4c3eeccc1a1065e96f53779d2597dd0207825",
       "size": 880
     },
     "CADPMTO.OMM": {
-      "sha256": "e52976eba0ba0a77d677f9acfcbd001a02458f4a6ec3f90f5b3fbb092b391d94",
+      "sha256": "a40a45f3ac6cea9f171a666ed38ec30dc7421101fa85477fa270179abc22a61e",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "1a80600b90fd14985aace6b98b8ecbea1f9ce2472cd0684bda42f1662e01a356",
+      "sha256": "edebce7c31c220215238e25a0d42cf044727247393314305a2c110eb415cdf17",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "91b87a5848f2dad781a579342dadf4021b41afa7f98c0798bc7ad03cb206b5f3",
+      "sha256": "4e983a939e5669f3e4c11e22da812b3a4431915b236671a02eaad5fe6058c195",
       "size": 27868
     }
   }

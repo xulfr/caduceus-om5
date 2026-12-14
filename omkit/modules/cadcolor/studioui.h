@@ -20,6 +20,18 @@ enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_D
                  SR_EDIT, SR_RESTORE };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 #define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
+/* The stock editor as the panel shows it (cadcolor.c fills it from stockedit.c) */
+#define SE_ROWS 6
+struct se_view {
+    int n, sel;
+    const char *title;                      /* the mode's name */
+    const char *name[SE_ROWS], *value[SE_ROWS];
+    int pos[SE_ROWS];                       /* the knob 0..1000 */
+    unsigned char sat[SE_ROWS];             /* 1 - a saturation: its bar in the mode's colour */
+    unsigned char steps[SE_ROWS], at[SE_ROWS];   /* a choice (Gradation, an effect, ...): its places and the one set; 0 a bar */
+    unsigned rgb;                           /* the mode's colour (lib_mode_rgb) */
+    const char *message;                    /* a note: not written, ... */
+};
 struct studio_style {
     enum studio_page page;
     int starred, letter;
@@ -50,6 +62,8 @@ struct studio_style {
     int held_item;          /* home = cc, another mode up: the recipe Color Creator holds (a muted dot), -1 none */
     int stock_n;            /* the Camera tab: the camera's own modes (UI numbers) and whether each is offered now */
     const u8 *stock_mode, *stock_on;
+    /* A stock mode's own settings being edited (owner, 2026-12-14; core API 49), over Live View: 0 - not */
+    const struct se_view *stock_ed;
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */
     const struct mono_look *mono_sel;  /* mono: the selected recipe */
     /* The workspace (ST_WORKSPACE) */

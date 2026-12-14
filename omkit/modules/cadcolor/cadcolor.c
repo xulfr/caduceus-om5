@@ -53,6 +53,7 @@
 #include "studioarchive.h"
 #include "recipemix.h"
 #include "custom.h"
+#include "stockedit.h"
 #include "recfile.h"
 
 #define PROFILES 3
@@ -1424,11 +1425,14 @@ static void cp_adopt(void)
     api->log(self,OMK_LOG_INFO,"studio: the screen left over look %d: Colour Profile %d keeps it, as OK",i+1,k+1);
 }
 /* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
+static void se_left(void);
 static void shelf_over(u32 gen, u32 reason, void *ctx)
 {
     (void)ctx;
     if (gen == visit && reason == OMK_VISIT_END_LEAVE && adopt_on)
         cp_mono ? mp_adopt() : cp_adopt();
+    if (gen == visit)
+        se_left();                          /* a stock mode's settings: written as they changed - they stay */
     if (gen == visit && sp_active) {        /* round 28: the screen left over a stock mode shown - it stays */
         sp_active = 0;
         cp_lent = -1;
@@ -1499,6 +1503,7 @@ static int mono_draw(void)
     ms.mono = 1;
     ms.mono_ui = &mono;
     ms.ws_peek = style.ws_peek;            /* R5-15 */
+    ms.stock_ed = style.stock_ed;          /* a stock mode's own settings */
     if(mono.page==MP_EDITOR){
         ms.ws_base=mono_names[mono.base];
         ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
@@ -1876,6 +1881,113 @@ static int stock_choose(omk_ev_pm_key *d,int it,const char **message)
     d->leave=OMK_PM_LEAVE_SHOOTING;
     return 1;
 }
+/* A stock mode's own settings (owner, 2026-12-14; core API 49): Down on a Stock frame. The camera's own values, read
+ * when it opens and written as each changes - no card copy, the camera without Studio shows them too. MENU puts back
+ * the values it found, INFO the camera's defaults, OK keeps them (back to the strip); a half-press keeps them too */
+static struct {
+    int open, n, sel, k;
+    u32 mode;
+    struct se_ctl c[SE_MAX];
+    s16 own[SE_MAX], now[SE_MAX];
+    const char *message;
+} se;
+static struct se_view se_v;
+static char se_buf[SE_MAX][8];
+static void se_fill(void)
+{
+    se_v.n=se.n;se_v.sel=se.sel;se_v.title=lib_mode_name(se.mode);se_v.rgb=lib_mode_rgb(se.mode);
+    se_v.message=se.message;
+    for(int i=0;i<se.n;i++){
+        int n=se_count(&se.c[i]),p=se_place(&se.c[i],se.now[i]);
+        se_v.name[i]=se_name(&se.c[i]);se_v.value[i]=se_text(&se.c[i],se.now[i],se_buf[i]);
+        se_v.pos[i]=n>1&&p>=0?p*1000/(n-1):500;
+        se_v.sat[i]=se.c[i].kind==SE_SLIDER&&se.c[i].what==2;
+        se_v.steps[i]=se.c[i].kind==SE_SLIDER?0:(unsigned char)n;se_v.at[i]=(unsigned char)(p<0?0:p);
+    }
+    style.stock_ed=se.open?&se_v:0;
+}
+static void se_draw(void){se_fill();if(mono_visit)mono_draw();else shelf_draw();}
+/* Writes settings i0..i1-1 with the values in v: 0 written (se.now then holds them) */
+static int se_write(int i0,int i1,const s16 *v)
+{
+    u16 cells[SE_MAX];
+    int n=0,rc;
+    for(int i=i0;i<i1;i++)cells[n++]=se.c[i].cell;
+    if(!n)return 0;
+    rc=api->prof_write(self,cells,v+i0,(u32)n);
+    if(rc){
+        se.message=rc==-3?"Needs a newer core":"Not written - try again";
+        api->log(self,OMK_LOG_WARN,"studio: stock mode %u: settings not written (%d)",se.mode,rc);
+        return rc;
+    }
+    for(int i=i0;i<i1;i++)se.now[i]=v[i];
+    se.message=0;
+    return 0;
+}
+/* Opens the editor on Stock frame it: 1 - open */
+static int se_open(int it,const char **message)
+{
+    u16 cells[SE_MAX]={0};
+    int k=LR_MODE_INDEX(it),n,rc;
+    if(k<0||k>=stocks)return 0;
+    n=se_controls(stock_mode[k],se.c);
+    if(!n){*message="No settings of its own";return 0;}
+    for(int i=0;i<n;i++)cells[i]=se.c[i].cell;
+    rc=api->prof_read(self,cells,se.own,(u32)n);
+    if(rc){*message=rc==-3||rc==-1?"Needs a newer core":"Not readable now";
+        api->log(self,OMK_LOG_WARN,"studio: stock mode %u: settings not read (%d)",(u32)stock_mode[k],rc);return 0;}
+    for(int i=0;i<n;i++){
+        if(!se_valid(&se.c[i],se.own[i]))se.own[i]=(s16)se_default(&se.c[i]);   /* shown at its default; written only when changed */
+        se.now[i]=se.own[i];
+    }
+    se.open=1;se.n=n;se.sel=0;se.k=k;se.mode=stock_mode[k];se.message=0;
+    api->log(self,OMK_LOG_INFO,"studio: stock mode %s (%u): its settings open",lib_mode_name(se.mode)?lib_mode_name(se.mode):"?",se.mode);
+    return 1;
+}
+static void se_close(void){se.open=0;se.message=0;style.stock_ed=0;}
+static void se_left(void)
+{
+    if(!se.open)return;
+    api->log(self,OMK_LOG_INFO,"studio: the screen left in stock mode %u's settings: they stay",se.mode);
+    se_close();
+}
+/* The keys while it is open: always taken */
+static int se_key(omk_ev_pm_key *d)
+{
+    u32 key=d->key;
+    int steps=(int)d->steps;
+    s16 v[SE_MAX];
+    d->leave=0;
+    for(int i=0;i<se.n;i++)v[i]=se.now[i];
+    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR){
+        int to=se.sel+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:steps);
+        se.sel=to<0?0:to>=se.n?se.n-1:to;
+    }else if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_DIAL_FRONT){
+        int i=se.sel,delta=key==OMK_KEY_LEFT?-1:key==OMK_KEY_RIGHT?1:steps;
+        v[i]=(s16)se_step(&se.c[i],se.now[i],delta);
+        if(v[i]!=se.now[i])se_write(i,i+1,v);
+    }else if(key==OMK_KEY_INFO){         /* the camera's defaults */
+        for(int i=0;i<se.n;i++)v[i]=(s16)se_default(&se.c[i]);
+        se_write(0,se.n,v);
+    }else if(key==OMK_KEY_MENU){         /* the values it found back */
+        int same=1;
+        for(int i=0;i<se.n;i++)same&=se.now[i]==se.own[i];
+        tail=OMK_KEY_MENU;
+        if(!same && se_write(0,se.n,se.own)){se_draw();return 1;}   /* not written: stays open, says so */
+        api->log(self,OMK_LOG_INFO,"studio: stock mode %u: its settings as they were",se.mode);
+        se_close();
+    }else if(key==OMK_KEY_OK){           /* kept: they are the camera's already */
+        tail=OMK_KEY_OK;
+        api->log(self,OMK_LOG_INFO,"studio: stock mode %u: its settings kept",se.mode);
+        se_close();
+    }else if(key==OMK_KEY_DELETE){       /* held: Live View only, as in a tool */
+        style.ws_peek=1;
+    }else if(key==OMK_KEY_DELETE_UP){
+        style.ws_peek=0;
+    }else if(key==OMK_KEY_OTHER)return 0;
+    se_draw();
+    return 1;
+}
 static void sheet_open(int kind);
 static void edit_selected(void);
 static int sheet_key(omk_ev_pm_key *d);
@@ -1949,6 +2061,12 @@ static int mono_keys(omk_ev_pm_key *d)
             key = d->key = OMK_KEY_INFO;    /* mono_key: its More */
         } else if (key == OMK_KEY_DOWN) {
             if (it == LR_STOCK || LR_IS_MODE(it)) {
+                if (LR_IS_MODE(it)) {       /* a stock mode's own settings */
+                    if (se_open(it, &mono.message))
+                        se_draw();
+                    else
+                        mono_draw();
+                }
                 d->leave = 0;
                 return 1;
             }
@@ -3607,6 +3725,14 @@ static int touch_key(omk_ev_pm_key *d)
 {
     int x=(int)d->x,y=(int)d->y;
     d->leave=0;
+    if(se.open){                            /* the stock editor: a bar tapped is that setting */
+        struct st_hit h;
+        if((u32)d->steps==OMK_TOUCH_TAP || (u32)d->steps==OMK_TOUCH_DOUBLE){
+            studio_hit(x,y,&h);
+            if(h.kind==HIT_BAR && h.idx>=0 && h.idx<se.n){se.sel=h.idx;se_draw();}
+        }
+        return 1;
+    }
     if(studio_on && visit && !style.sheet && (mono_visit?mono.page==MP_LIBRARY:style.page==ST_LIBRARY)){
         if((u32)d->steps==OMK_TOUCH_TAP || (u32)d->steps==OMK_TOUCH_DOUBLE)lib_touch(x,y);
         return 1;
@@ -3819,6 +3945,7 @@ static int library_key(omk_ev_pm_key *d)
         }
         if(LR_IS_MODE(it)){
             if(key==OMK_KEY_OK && stock_choose(d,it,&style.message))return 1;
+            if(key==OMK_KEY_DOWN && se_open(it,&style.message)){se_draw();d->leave=0;return 1;}
             shelf_draw();d->leave=0;return 1;
         }
         if(it==LR_NEW)open_new();
@@ -3926,6 +4053,8 @@ static int shelf_keys_in(omk_ev_pm_key *d)
     }
     if (visit && api->visit_now(self) != visit)
         shelf_over(visit, 0, 0);            /* defensive: core no longer has it */
+    if (studio_on && visit && se.open && !style.sheet)
+        return se_key(d);                   /* a stock mode's own settings */
     if (studio_on && visit && mono_visit) {
         int taken = mono_keys(d);
         preview_follow();               /* R4-9 experiment: the mono draft over Live View follows its keys */

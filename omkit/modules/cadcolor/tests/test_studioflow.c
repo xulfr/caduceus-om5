@@ -13,6 +13,7 @@
 #undef PAPER
 #define label studio_label
 #include "../liblist.c"
+#include "../stockedit.c"
 #include "../workspace.c"
 #include "../studioui.c"
 #undef label
@@ -139,8 +140,11 @@ static int defer_job(omk_mod *m,void (*fn)(void *),void *arg){
 static u32 clock_ms=1000;
 static u32 ms_fake(void){return clock_ms;}
 static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
+static int stock_cell(u16 c){return c<904 || (c>=1461 && c<=1475);}   /* core API 49: a stock mode's own */
+static int se_writes;
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
     (void)m;
+    if(stock_cell(c[0])){for(u32 i=0;i<n;i++){CHECK(stock_cell(c[i]));v[i]=cell_store[c[i]];}return 0;}
     if(n==1 && c[0]==1578){v[0]=fake_wb;return 0;}
     if(n==1 && c[0]==1632){v[0]=fake_kelvin;return 0;}
     if(n==2 && c[0]>=1580 && c[0]<1593 && c[1]==c[0]+13){v[0]=cell_store[c[0]];v[1]=cell_store[c[1]];return 0;}  /* the WB shift in force (R4-8) */
@@ -159,6 +163,7 @@ static int cp_idx(u16 cell){int i=0;while(i<cp_n && cp_cell[i]!=cell)i++;CHECK(i
 static int cp_writes,cp_window=1;          /* round 24: a preview's cells (core API 46: a visit's keys) */
 static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
     (void)m;
+    if(stock_cell(c[0])){for(u32 i=0;i<n;i++){CHECK(stock_cell(c[i]));cell_store[c[i]]=v[i];}se_writes++;return 0;}
     if(cp_writing){
         if(!cp_window)return -2;
         CHECK((!cc_home || cp_mono) && n>=1 && n<=32);
@@ -1218,7 +1223,38 @@ static void list_flow(void){
     snapshot("library-stock");
     /* round 30: Stock is a strip too - Left/Right and the front dial along it, Up/Down nothing */
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.lib_item==LR_MODE(1));
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(1) && style.page==ST_LIBRARY && !style.sheet);
+    {   /* owner 2026-12-14: Down on a stock mode - its own settings, the camera's, written as they change (API 49) */
+        int w0=se_writes;
+        cell_store[311]=1;                  /* Vivid's Gradation: Normal */
+        press_raw(OMK_KEY_DOWN,0);
+        CHECK(se.open && se.n==4 && se.mode==0 && se.sel==0 && style.stock_ed && visit && se_writes==w0);
+        CHECK(se.c[0].cell==117 && se.c[3].cell==311 && se_v.value[3] && !strcmp(se_v.value[3],"Normal"));
+        snapshot("stock-edit");
+        press_raw(OMK_KEY_RIGHT,0);CHECK(cell_store[117]==1 && se_writes==w0+1 && !strcmp(se_v.value[0],"+1"));
+        press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_RIGHT,0);CHECK(cell_store[117]==2 && se_writes==w0+2);   /* stops at +2 */
+        press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);
+        CHECK(se.sel==3);                   /* Gradation, the last: stays */
+        press_raw(OMK_KEY_RIGHT,0);CHECK(cell_store[311]==2);          /* Normal -> High Key */
+        press_raw(OMK_KEY_LEFT,0);press_raw(OMK_KEY_LEFT,0);CHECK(cell_store[311]==3);   /* -> Normal -> Auto */
+        press_raw(OMK_KEY_INFO,0);CHECK(cell_store[117]==0 && cell_store[311]==1 && se.open);   /* the camera's defaults */
+        press_raw(OMK_KEY_UP,0);press_raw(OMK_KEY_LEFT,0);CHECK(se.sel==2 && cell_store[119]==-1);
+        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);        /* as it was found */
+        CHECK(!se.open && !style.stock_ed && visit && cell_store[117]==0 && cell_store[119]==0 && cell_store[311]==1);
+        CHECK(style.lib_item==LR_MODE(1) && style.page==ST_LIBRARY && !style.sheet);
+        press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);
+        CHECK(!se.open && visit && cell_store[117]==1 && style.lib_item==LR_MODE(1));   /* OK: kept, the strip again */
+        cell_store[117]=0;cell_store[311]=0;
+        for(int i=1;i<16;i++)press_raw(OMK_KEY_RIGHT,0);
+        CHECK(style.lib_item==LR_MODE(16) && fake_stock[16]==33);   /* Grainy Film I: its effect, filter, toning */
+        press_raw(OMK_KEY_DOWN,0);CHECK(se.open && se.n==3 && se.c[0].cell==370 && se.c[1].cell==460);
+        press_raw(OMK_KEY_RIGHT,0);CHECK(cell_store[370]==2);       /* Pin Hole */
+        press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_RIGHT,0);
+        CHECK(cell_store[460]==3);snapshot("stock-edit-art");      /* Red */
+        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);
+        CHECK(!se.open && cell_store[370]==0 && cell_store[460]==0 && visit);
+        for(int i=1;i<16;i++)press_raw(OMK_KEY_LEFT,0);
+        CHECK(style.lib_item==LR_MODE(1));
+    }
     press_raw(OMK_KEY_UP,0);CHECK(style.lib_item==LR_MODE(1) && !style.sheet);
     press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==LR_MODE(0));
     press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==LR_MODE(0));                  /* stops at the ends */
@@ -1301,6 +1337,11 @@ static void camera_flow(void){
     to_tab(LT_STOCK);
     CHECK(lib.tab==LT_STOCK && mono_visit && mono_item==LR_MODE(10));          /* the frame Stock was left on */
     stock_to(LR_MODE(2));                                                       /* Natural */
+    {   /* from the mono tab's Stock as well: Down - Natural's own settings; MENU - as they were */
+        press_raw(OMK_KEY_DOWN,0);CHECK(se.open && mono_visit && se.mode==1 && se.c[0].cell==120);
+        press_raw(OMK_KEY_LEFT,0);CHECK(cell_store[120]==-1);
+        press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!se.open && visit && mono_visit && cell_store[120]==0);
+    }
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && !mono_visit && selected==OMK_PROF_STOCK(1));
     CHECK(writes==w && mono_writes==m && selects==s0+2);
     press(OMK_KEY_OK_UP,0);
@@ -1405,7 +1446,11 @@ static void entry_flow(void){
         press(OMK_KEY_MENU_UP,0);
         CHECK(entry() && visit && style.lib_item==LR_MODE(2));press(OMK_KEY_OK_UP,0);
         press_raw(OMK_KEY_LEFT,0);CHECK(sp_active && selects==s0+3);
+        {   /* a stock mode's settings open at a half-press: written as they changed, they stay */
+            press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_RIGHT,0);CHECK(se.open && cell_store[117]==1);
+        }
         shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit && !sp_active && last_stock==1);   /* kept: Vivid */
+        CHECK(!se.open && !style.stock_ed && cell_store[117]==1);cell_store[117]=0;
         natural_on=0;
         CHECK(entry() && visit && style.lib_item==LR_MODE(1));press(OMK_KEY_OK_UP,0);   /* lands on Vivid */
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && !sp_active && selects==s0+3);

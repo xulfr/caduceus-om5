@@ -1,6 +1,7 @@
 #include "studioui.h"
 #include "effects.h"
 #include "colmap.h"
+#include "stockedit.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/editor.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/draw.h"
 #include "../../../firmware/om5ii/cardblock/c/shelf/display.h"
@@ -1845,7 +1846,13 @@ static void lib_stock(struct display_list *d,const struct studio_style *s,int se
         label(d,704-ww-12,34,14,ww,T_MUTED,why);
     }
     if(s->message)lib_note(d,s->message);
-    if(!s->sheet)HINTS2(d,{"OK",LR_IS_MODE(it)?"Shoot":"Open"},{K_LR,"Modes"},{"MENU","Back"});
+    if(!s->sheet){
+        struct se_ctl c[SE_MAX];
+        unsigned mode;int offered;
+        if(LR_IS_MODE(it))stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
+        if(LR_IS_MODE(it) && se_controls(mode,c))HINTS2(d,{"OK","Shoot"},{K_DOWN,"Edit"},{K_LR,"Modes"});
+        else HINTS2(d,{"OK",LR_IS_MODE(it)?"Shoot":"Open"},{K_LR,"Modes"},{"MENU","Back"});
+    }
 }
 static void draw_library(struct display_list *d,const struct shelf *v,const char names[][SHELF_NAME+1],
                     const char *applied,const struct studio_style *s)
@@ -2080,6 +2087,39 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     }
     panel_fit(d);
 }
+/* A stock mode's own settings (owner, 2026-12-14): one panel over Live View, a bar per setting, the title the mode's
+ * name and the setting in use; written to the camera as they change */
+static void draw_stock_ed(struct display_list *d,const struct studio_style *s)
+{
+    static char title[48];
+    const struct se_view *e=s->stock_ed;
+    int sel=e->sel<0||e->sel>=e->n?0:e->sel,q=0;
+    title[0]=0;
+    if(e->n){ln_put(title,48,&q,e->name[sel]);ln_put(title,48,&q," ");ln_put(title,48,&q,e->value[sel]);}
+    g_title(d,WT_COUNT,e->title?e->title:"",title,e->n?e->value[sel]:0,0);
+    for(int i=0;i<e->n;i++){
+        int x=PANEL_X+16,y=100+i*66,w=PANEL_W-32;
+        if(e->steps[i]>1){              /* a choice: its places in a row, the one set filled */
+            int n=e->steps[i],gap=4,pw=(w-gap*(n-1))/n;
+            unsigned tc=i==sel?T_GOLD:T_CREAM;
+            int vw=label_right(d,x+w,y,20,w/2,tc,e->value[i]);
+            label(d,x,y,18,w-vw-10,tc,e->name[i]);
+            if(i==sel)shelf_box_rgba(d,x-4,y+10,w+8,32,9,T_GOLD<<8|255u,6);
+            for(int k=0;k<n;k++){
+                int px=x+k*(pw+gap),on=k==e->at[i];
+                shelf_box(d,px,y+14,pw,24,6,on?(i==sel?T_GOLD:T_CREAM):T_SURFACE);
+                if(!on)shelf_box_rgba(d,px,y+14,pw,24,6,T_LINE<<8|255u,4);
+            }
+        }else{
+            unsigned cols[GRAD_SEGS];
+            if(e->sat[i])ramp2(cols,0x6a6a6au,e->rgb);else ramp_grey(cols);
+            g_slider(d,x,y,w,e->name[i],e->value[i],cols,e->pos[i],i==sel,24,0);
+        }
+        hit_bar(x,y,w,24,i,-1,-1,12);
+    }
+    g_note(d,e->message?e->message:"MENU undoes, INFO resets");
+    panel_fit(d);
+}
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
 {
@@ -2088,6 +2128,11 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     st_nhits=0;                         /* touch areas: only what this frame draws over Live View */
+    if(s->stock_ed && !s->sheet){         /* a stock mode's own settings, over Live View */
+        if(!s->ws_peek)draw_stock_ed(&d,s);
+        else shelf_box_rgba(&d,0,0,1,1,0,0u,0);
+        return display_finish(&d);
+    }
     if(s->page==ST_WORKSPACE && s->ws && s->see_through && !s->sheet){   /* round 20: the rail too */
         if(!s->ui_hidden && !s->ws_peek)draw_see_through(&d,s);   /* R5-15: the trash button held - Live View only */
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);  /* hidden: one clear record (a list with none is refused) */

@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 32: stock modes edited, owner).** Statically mapped each stock mode's own settings (builder jump
+table 0x60499718, wrapper 0x602e082f, descriptors 0x6050dad4; OMKit picture-modes.md 4.5). Core 0065 (API 49): those
+cells in `pmk_stock`, `prof_write` then `drv_pm_rebuild` (the 111 callback via recalc). CADCOLOR 0.38: `stockedit.c`
+(per-mode controls, steps, names), `se_*` in cadcolor.c (Down on a Stock frame; prof_read on open, written per change,
+MENU back, INFO defaults, OK keeps, half-press keeps via `se_left`), `draw_stock_ed`. Checklist Q, ROADMAP R5-34.
+
 **2026-12-14 (round 31: owner's roadmap picks 1, 2, 3, 6, 8).** Core 0063 (API 48 `pm_stock_now`): `drv_ui_read_fix`
 records the UI's read of setting 111 with the raw value, so Stock lands on a mode picked on the camera's own screen
 (`mode_in_force`). CADCOLOR 0.36: `cp_lend(mono)` lends a Monochrome Profile over plain Natural for the mono strip
@@ -51,14 +57,6 @@ shot it (the preview's cells) while Studio kept the old one. CADCOLOR 0.32: `cp_
 OMK_VISIT_END_LEAVE: if `cp_item` (the strip look `cp_preview` wrote whole) is shown, it becomes applied as
 `shelf_apply` without the write (stepped, `studio_apply_job`, wb_sent, lent -> chosen, home). `half_press_keeps`.
 Run 3 of the log ended at ~10 s without a power-off record and no RAM log (likely a battery pull). Checklist M, R5-29.
-
-**2026-12-12 (round 26 read; round 27 cards).** Fresh card (no CORE/CREATPRF store) = plain Natural, so the strip
-had no Colour Profile to write a look's cells into until the first OK (the owner's "first boot for each card").
-Core 0059 (API 47): `drv_pm_select` also in any key of a visit (`pmk_active && ui_visit_any()`, not `pc_busy`);
-`pm_natural()`. CADCOLOR 0.31: `cp_lend` puts plain Natural on the home CP for the preview (`cp_lent`, `lent_get` keeps
-the visit no_dest); `cp_give_back` on MENU / Stock modes; `home_apply` keeps it. The SCP restart 4.6 s after boot came
-while CREATPRF set pictures: core 0060 `prof_picture` -4 under app 0x5704/0x5911/transition or a visit; CREATPRF redoes
-the step. RAM log of that run not recovered. Checklist L, ROADMAP R5-28.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
