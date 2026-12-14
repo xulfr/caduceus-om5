@@ -87,6 +87,15 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## U. Trash, WB grid dials, power-off (CADCOLOR 0.43, core 0068-0069, R5-38)
+The trash button never reached Studio (the firmware's Delete action skipped the key hook); core 0069 routes it during a
+visit. Every press is a step (its release never comes, so the held "Live View only" is gone).
+1. Colour tool, One view: trash moves the highlight H, S, L, round. All / Wheel views: trash the H S L tab. Split tone:
+   the band.
+2. WB tool, grid view: front dial A-B, rear dial G-M (not through the options); F and R signs by the axis labels?
+3. Trash in the camera's own screens (no Studio) still as before (Delete where it deletes)?
+4. Power off with Studio open, and with a tool open: the screen goes off properly?
+
 ## T. Profile pictures at boot (camera card, R5-37)
 Round 33d's freeze (run FD5EAC05) came 1.2 s after CREATPRF set its 40 pictures late (held back by Studio's screens for
 50 s), as Studio's full screen started from the control panel - the same pattern as DC0A58E6, R5-28 and R5-2. The card

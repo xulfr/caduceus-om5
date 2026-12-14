@@ -2133,12 +2133,8 @@ static int mono_keys(omk_ev_pm_key *d)
     }
     if (mono.page == MP_EDITOR && mono.focus && mono.live) {   /* R5-15: the trash button held - Live View only */
         if (d->key == OMK_KEY_DELETE || d->key == OMK_KEY_DELETE_UP) {
-            if (d->key == OMK_KEY_DELETE_UP)    /* round 30, as colour's ws_trash */
-                trash_down = trash_held = style.ws_peek = 0;
-            else if (!trash_down)               /* round 30: a press nothing (no subheadings); held Live View */
-                trash_down = 1;
-            else
-                style.ws_peek = 1;
+            trash_down = trash_held = style.ws_peek = 0;   /* round 33d: as colour's ws_trash - a press nothing here
+                                                          (no subheadings), no held Live View (no release comes) */
             mono_draw();
             d->leave = 0;
             return 1;
@@ -3493,27 +3489,23 @@ static int ok_wait;                     /* an OK inside a tool, its release or h
  * until it is let go */
 static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const struct ws_stop *st,int k,int at)
 {
+    /* Round 33d (owner: "trash button does nothing on the colour settings, should scroll through H S L - both for the
+       sliders and the wheel"): the key never reached Studio until core 0069, and its release still does not come, so
+       a hold cannot be told from presses - every press is a step (R5-15's held Live View is gone with it). Colour: One
+       view the highlight down H, S, L (on the sliders); All and Wheel their H S L tabs; Split tone its bands */
     int *sel=&style.ws_ctl[t];
-    if(key==OMK_KEY_DELETE_UP){trash_down=trash_held=0;style.ws_peek=0;return;}
-    if(trash_down){                         /* a repeat: held */
-        if(!trash_held){
-            trash_held=1;
-            style.ws_part=trash_was.part;style.ws_half=trash_was.half;*sel=trash_was.ctl;
-            style.ws_band=trash_was.band;style.ws_point=trash_was.point;
-        }
-        style.ws_peek=1;
-        return;
+    style.ws_peek=0;trash_down=trash_held=0;
+    if(key!=OMK_KEY_DELETE)return;
+    if(t==WT_COLOUR && view==0 && n>=3){
+        int h=style.ws_part==WS_PART_CTL && *sel>=0 && *sel<3?(*sel+1)%3:0;
+        *sel=h;style.ws_part=WS_PART_CTL;style.ws_half=0;
     }
-    trash_down=1;trash_held=0;style.ws_peek=0;
-    trash_was.part=(signed char)style.ws_part;trash_was.half=(signed char)style.ws_half;trash_was.ctl=(signed char)*sel;
-    trash_was.band=(signed char)style.ws_band;trash_was.point=(signed char)style.ws_point;
-    if(t==WT_COLOUR && view!=0)*sel=(*sel+1)%(n<3?(n>0?n:1):3);   /* the H S L tabs; the D-pad stays where it is */
+    else if(t==WT_COLOUR && view!=0)*sel=(*sel+1)%(n<3?(n>0?n:1):3);   /* the H S L tabs; the D-pad stays */
     else if(t==WT_SPLIT && n>=3){
         int b=(style.ws_band%3+1)%3;
         style.ws_band=b;*sel=b;
     }
-    (void)st;(void)k;(void)at;
-    (void)c;
+    (void)st;(void)k;(void)at;(void)c;(void)trash_was;
 }
 static int workspace_key(omk_ev_pm_key *d)
 {
@@ -3626,6 +3618,9 @@ static int workspace_key(omk_ev_pm_key *d)
             if(part==WS_PART_CTL && c[*sel].kind==CK_POINTS){style.ws_point=0;style.ws_axis=0;}
             else{style.ws_focus=0;ws_commit(1);}     /* OK: done, back to the rail */
         }
+        else if((key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR) && t==WT_WB && view==1 && c[*sel].kind==CK_PAIR)
+            ws_dial(&c[*sel],key==OMK_KEY_DIAL_REAR,d->steps);   /* owner, 2026-12-14: on the grid the front dial is
+                                                                   A-B, the rear G-M - not the stops */
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)  /* round the wheel */
             style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT && n>=3 && (part==WS_PART_ROW || *sel<3))
@@ -4466,6 +4461,11 @@ static void step(void *ctx)
 {
     (void)ctx;
     late_read();
+    /* round 33d (owner: a power-off hung with the screen on; run 6D719B4C): a recipe saved and applied here while the
+       camera was going down (0x200c), and it slept and woke instead of going off. The jobs that write - an apply's
+       tables and store, the draft's save - wait while the camera is busy or going down (core 0068: card_busy), as
+       core's own writes do; power-off drops them */
+    if((studio_apply_job || (!visit && ws_commit_due)) && api->card_busy())return;
     unsigned job=studio_apply_job;
     if(job&APPLY_VALUES){
         values_done((job>>8)&255,(int)(job&255)-1);

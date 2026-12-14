@@ -588,8 +588,7 @@ static void mono_flow(void){
         {                                   /* round 30: the trash button - no subheadings: a press nothing; held Live View */
             int r0=mono.row[MT_FILTER];
             press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==r0 && !style.ws_peek);
-            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==r0 && style.ws_peek);
-            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && mono.row[MT_FILTER]==r0);
+            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==r0 && !style.ws_peek);   /* round 33d: no held view */
         }
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!mono.focus);
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_TONING && !mono.focus);
@@ -871,26 +870,22 @@ static void actions_flow(void){
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         {   /* Round 30 (owner): the trash button - a press the next subheading tab (Colour All / Wheel: H, S, L,
-               round); on sliders only (One) nothing. Held (the camera repeats it) Live View only with the press
-               undone, its release the panels again */
+               round). Round 33d (owner: also on the sliders; core 0069 - no release comes): One view the highlight down
+               H, S, L; every press a step, no held Live View */
             ws_to(WT_COLOUR,0);
             int v0=style.ws_view[WT_COLOUR],part0;
             CHECK(v0==0 && style.ws_ctl[WT_COLOUR]==0);
-            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);   /* One: the sliders - nothing */
-            CHECK(style.ws_ctl[WT_COLOUR]==0 && !style.ws_peek);
+            /* the highlight starts on H: a press S, L, then H again */
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_COLOUR]==1 && !style.ws_peek);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==2);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==0 && style.ws_part==WS_PART_CTL);   /* round */
             press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_COLOUR]==1);part0=style.ws_part;
             press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==1 && !style.ws_peek && style.ws_part==part0);
             snapshot("st-colour-trash");
-            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek);
-            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_ctl[WT_COLOUR]==2);
-            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_ctl[WT_COLOUR]==0);   /* round */
-            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==1);
-            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_peek && style.ws_ctl[WT_COLOUR]==0);   /* held: undone, peek */
-            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_peek && style.ws_ctl[WT_COLOUR]==0);
-            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && style.ws_ctl[WT_COLOUR]==0);
-            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DIAL_REAR,1);press_raw(OMK_KEY_DIAL_REAR,-1);   /* its release lost: the next key, fresh */
-            CHECK(!style.ws_peek && style.ws_ctl[WT_COLOUR]==1);
-            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==2 && !style.ws_peek);press_raw(OMK_KEY_DELETE_UP,0);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==2);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==0);   /* round */
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==2 && !style.ws_peek);
+            press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_ctl[WT_COLOUR]==2 && !style.ws_peek);
             while(style.ws_view[WT_COLOUR]!=v0)press_raw(OMK_KEY_INFO,0);
             style.ws_ctl[WT_COLOUR]=0;
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
@@ -1496,6 +1491,9 @@ static void entry_flow(void){
         CHECK(cp_k==1 && cp_item==i);
         shelf_over(visit,OMK_VISIT_END_LEAVE,0);
         CHECK(!visit && cp_k<0 && stepped[1]==i+1 && studio_apply_job==(1u<<8|(u32)(i+1)) && writes==w0);
+        /* round 33d: not while the camera is busy or going down (card_busy, core 0068) - at the next free pass */
+        busy=1;step(NULL);CHECK(studio_apply_job && held[1].index!=i+1);
+        busy=-1;step(NULL);CHECK(studio_apply_job);busy=0;
         step(NULL);CHECK(!studio_apply_job && held[1].index==i+1);
         CHECK(entry() && visit && view.applied==i && style.lib_item==i);press(OMK_KEY_OK_UP,0);
         press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k<0 && cp_item<0);   /* a sheet: none */
@@ -2181,6 +2179,11 @@ static void r515_flow(void){
     CHECK(studio_touch(ST_TAP,547,338));ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==3 && ws_get(&v,WP_GM)==2);
     CHECK(studio_touch(ST_PRESS,517,358));ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==0 && ws_get(&v,WP_GM)==0);
     CHECK(studio_touch(ST_DRAG,477,398));ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==-4 && ws_get(&v,WP_GM)==-4);
+    /* owner, 2026-12-14: on the grid the front dial is A-B and the rear G-M, not the stops */
+    CHECK(style.ws_ctl[WT_WB]==2);
+    press_raw(OMK_KEY_DIAL_FRONT,2);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==-2 && ws_get(&v,WP_GM)==-4);
+    press_raw(OMK_KEY_DIAL_REAR,3);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_AB)==-2 && ws_get(&v,WP_GM)==-1);
+    CHECK(style.ws_ctl[WT_WB]==2);
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
     step(NULL);if(queued)flush_job();
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);

@@ -1,20 +1,19 @@
-# Test plan (round 34 card, CADCOLOR 0.42)
+# Test plan (round 35 card, CADCOLOR 0.43)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections T and S.
+Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections U and T.
 
-New: profile pictures set at start-up (your freeze came 1 s after they were set late).
+## 1. Trash (core 0069)
+- Colour tool, One view: trash steps H → S → L. All / Wheel: trash steps the H S L tab. Split tone: the band.
+- Camera's own playback: trash still deletes as normal?
 
-## 1. Early use (the freeze)
-- Power on, open Studio from the control panel at once. Edit a look, back, OK. Repeat for a minute.
-- Restart or freeze? Icons in strip / panel right away?
+## 2. WB grid
+- Front dial A-B, rear dial G-M; F / R signs by the axis labels?
 
-## 2. USB
-- Plug in straight after power-on: card readable at once?
+## 3. Power-off
+- Power off with Studio open, and inside a tool: screen goes off properly?
 
-## 3. Switching (from 33d, if not done)
-- Start on Natural / Vivid / ART / Color Creator / Colour 1 / Mono 1; cross 2-3 tabs → Live View follows?
-- MENU → start mode back? Half-press / sleep → last highlighted kept?
-- INFO on Colour 1 → Mono tab → mono look → OK → shooting on the Mono Profile?
+## 4. Early use (from round 34, if not done)
+- Power on, open Studio from the control panel at once; edit, back, OK for a minute. Restart or freeze?
 
 Report: number + OK / not OK + one line.

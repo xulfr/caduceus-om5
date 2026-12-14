@@ -1548,10 +1548,15 @@ static void v_wb_grid(struct display_list *d,const struct ws_ctl *c,int n,int se
     if(st_nhits)st_hits[st_nhits-1].a.y=gy;
     display_type(d,gx+g/2,gy-6,17,20,1,rgba(T_CREAM),"G");display_type(d,gx+g/2,gy+g+20,17,20,1,rgba(T_CREAM),"M");
     display_type(d,gx-16,gy+g/2+6,17,20,1,rgba(T_CREAM),"B");display_type(d,gx+g+16,gy+g/2+6,17,20,1,rgba(T_CREAM),"A");
-    q=0;t[0]=0;ln_put(t,16,&q,"A-B ");ln_put(t,16,&q,ws_text(v,WP_AB,u));
-    label(d,X+16,462,15,120,sel==n-1&&!g_half?T_GOLD:T_MUTED,t);
-    q=0;t[0]=0;ln_put(t,16,&q,"G-M ");ln_put(t,16,&q,ws_text(v,WP_GM,u));
-    label_right(d,X+W-16,462,15,120,sel==n-1&&g_half?T_GOLD:T_MUTED,t);
+    {   /* owner, 2026-12-14: on the grid the front dial is A-B, the rear G-M - each with its dial sign */
+        unsigned on=sel==n-1?T_GOLD:T_MUTED;
+        q=0;t[0]=0;ln_put(t,16,&q,"A-B ");ln_put(t,16,&q,ws_text(v,WP_AB,u));
+        g_dial_sign(d,X+16,466,1,on);
+        label(d,X+16+DIAL_SIGN_W+6,462,15,110,on,t);
+        q=0;t[0]=0;ln_put(t,16,&q,"G-M ");ln_put(t,16,&q,ws_text(v,WP_GM,u));
+        int w2=label_right(d,X+W-16,462,15,110,on,t);
+        g_dial_sign(d,X+W-16-w2-6-DIAL_SIGN_W,466,0,on);
+    }
 }
 /* The Points row (round 4): its name, None or Edited, and a chevron */
 static void g_points(struct display_list *d,int y,int idx,int on,int own)

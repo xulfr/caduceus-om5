@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 34 read; round 35 cards).** Trash never reached Studio: in the picture mode screen's action table
+the Delete word (0x61234464 = 0x60ed6476) calls past core's key hook. Core 0069 points it at the hook during a visit
+(`drv_pm_trash_route`, back at end/revoke). CADCOLOR 0.43: every trash press a step (no release comes; held Live View
+gone) - Colour One view H/S/L highlight, All/Wheel tabs, Split bands; WB grid front A-B, rear G-M, F/R dial signs;
+`step()` holds apply/commit jobs while `card_busy`. Stuck power-off (run 6D719B4C): a recipe saved during app 0x200c;
+core 0068 makes 0x200c/0x2001/0x2002 transient UI states. Cause not proven. Checklist U, ROADMAP R5-38.
+
 **2026-12-14 (round 33d read; round 34 card).** Freeze then reboot (run FD5EAC05, owner: Kodachrome edited, back, OK
 again, froze on the control panel): Studio's full screen starting from the control panel 1.2 s after CREATPRF set its
 40 pictures, late (52 s, 156 waits under Studio's screens). Same as DC0A58E6, R5-28, R5-2. Camera card now
@@ -53,12 +60,6 @@ table 0x60499718, wrapper 0x602e082f, descriptors 0x6050dad4; OMKit picture-mode
 cells in `pmk_stock`, `prof_write` then `drv_pm_rebuild` (the 111 callback via recalc). CADCOLOR 0.38: `stockedit.c`
 (per-mode controls, steps, names), `se_*` in cadcolor.c (Down on a Stock frame; prof_read on open, written per change,
 MENU back, INFO defaults, OK keeps, half-press keeps via `se_left`), `draw_stock_ed`. Checklist Q, ROADMAP R5-34.
-
-**2026-12-14 (round 31: owner's roadmap picks 1, 2, 3, 6, 8).** Core 0063 (API 48 `pm_stock_now`): `drv_ui_read_fix`
-records the UI's read of setting 111 with the raw value, so Stock lands on a mode picked on the camera's own screen
-(`mode_in_force`). CADCOLOR 0.36: `cp_lend(mono)` lends a Monochrome Profile over plain Natural for the mono strip
-(`cp_lent_mono`, `lent_prof()`); mono Base as `mono_strip` (filter dots, `filter_dot`); Base neighbour frames tappable
-(HIT_CTL sector 99/101 -> `ws_cycle`; mono in `touch_key` as a front-dial step, 0.37). Core 0064 (debug): Live View job kind logged on change (R5-24). Checklist P.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign
