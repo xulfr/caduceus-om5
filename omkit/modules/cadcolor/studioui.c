@@ -973,7 +973,6 @@ static void g_dial_sign(struct display_list *d,int x,int y,int front,unsigned co
     display_type(d,cx,cy+5,11,18,1,rgba(T_INK),front?"F":"R");
     G_EXTENT(x+DIAL_SIGN_W,y+3);
 }
-/* A slider: dial -1 none, else the dial sign (1 front, 0 rear) after its name */
 /* A slider's bar alone, its top at by */
 static void g_slider_bar(struct display_list *d,int x,int by,int w,const unsigned *cols,int pos,int sel,int h,int dim)
 {
@@ -982,25 +981,6 @@ static void g_slider_bar(struct display_list *d,int x,int by,int w,const unsigne
     if(sel)shelf_box(d,x-2,by-2,w+4,h+4,h/2+2,T_GOLD);else shelf_box(d,x-1,by-1,w+2,h+2,h/2+1,T_LINE);
     st_band(d,x,by,w,h,cols,0);
     st_dot(d,tx,by+h/2,r+1,T_INK);st_dot(d,tx,by+h/2,r-1,T_CREAM);
-}
-static void g_slider_dial(struct display_list *d,int x,int y,int w,const char *name,const char *value,const unsigned *cols,
-                          int pos,int sel,int h,int dim,int dial)
-{
-    unsigned tc=dim?T_DIM:sel?T_GOLD:T_CREAM;
-    int vw=label_right(d,x+w,y,20,w/2,tc,value?value:"");
-    label(d,x,y,18,w-vw-10-(dial>=0?DIAL_SIGN_W+8:0),tc,name);
-    if(dial>=0){int nw=display_advance(18,name);if(nw>w-vw-10-DIAL_SIGN_W-8)nw=w-vw-10-DIAL_SIGN_W-8;
-                g_dial_sign(d,x+nw+8,y+4,dial,tc);}
-    int by=y+14,r=(sel?14:12)*(h<20?h:20)/20,tx=x+12+(w-24)*pos/1000;
-    if(sel)shelf_box(d,x-2,by-2,w+4,h+4,h/2+2,T_GOLD);else shelf_box(d,x-1,by-1,w+2,h+2,h/2+1,T_LINE);
-    st_band(d,x,by,w,h,cols,0);
-    shelf_box_rgba(d,x+w/2-1,by-4,2,h+8,0,T_CREAM<<8|0x80u,0);
-    st_dot(d,tx,by+h/2,r+1,T_INK);st_dot(d,tx,by+h/2,r-1,T_CREAM);
-}
-static void g_slider(struct display_list *d,int x,int y,int w,const char *name,const char *value,const unsigned *cols,
-                     int pos,int sel,int h,int dim)
-{
-    g_slider_dial(d,x,y,w,name,value,cols,pos,sel,h,dim,-1);
 }
 /* a slider's touch area: the knob travels x+12 .. x+w-12 */
 static void hit_bar(int x,int y,int w,int h,int idx,int p,int sector,int travel_inset)
@@ -1192,21 +1172,6 @@ static void st_rail_of(struct display_list *d,int n,const char *const *names,con
 }
 static void st_rail(struct display_list *d,int t,int on){st_rail_of(d,WT_COUNT,ws_tool_names,0,t,on);}
 /* round 4's title_panel: the panel from the top, the tool's icon and name, the control in use and its value in gold */
-static void g_title(struct display_list *d,int icon,const char *tool,const char *ctl,const char *alt,int faded)
-{
-    /* R5-15 (owner 2026-12-11: "much more transparent ... see the live view through them"): the panel's glass about
-       half (was 0xdb), its cards and the colour row a little more. Its foot is moved up to the content by panel_fit.
-       No icon (the rail shows the tool), the corners as every box's (ST_R) */
-    (void)icon;
-    g_glass_from=d->used;
-    st_glass(d,PANEL_X,14,PANEL_W,456,ST_R,faded?0x40u:PANEL_GLASS,T_LINE,faded?3:6);
-    g_glass_to=d->used;g_bottom=66;g_panel_end=470;
-    int nw=display_advance(22,tool),room=PANEL_W-32-nw-14;
-    label(d,PANEL_X+16,48,22,nw,faded?T_MUTED:T_CREAM,tool);
-    if(ctl&&*ctl&&display_advance(19,ctl)>room&&alt&&*alt)ctl=alt;   /* R5-15: too long - the value alone */
-    if(ctl&&*ctl)label_right(d,PANEL_X+PANEL_W-16,48,display_advance(19,ctl)<=room?19:16,room,faded?T_DIM:T_GOLD,ctl);
-    shelf_box(d,PANEL_X+12,66,PANEL_W-24,1,0,T_LINE);
-}
 /* R5-15 (owner: the panel shows Live View through it; Base and WB left a dark block below their last control): the
    panel's foot up to its content - the glass's two records (fill, edge), drawn first, their lower points lifted */
 static void panel_fit(struct display_list *d)
@@ -2097,48 +2062,55 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         const char *cn,*cv;int q=0;
         mono_row_text(s,ui,csel,&cn,&cv,number);
         title[0]=0;ln_put(title,48,&q,cn);
-        if(cv&&csel<MC_EFFECT_OFF){ln_put(title,48,&q," ");ln_put(title,48,&q,cv);}
-        g_title(d,icons[tool],mono_tools[tool],title,cv,ui->rail);
+        if(cv&&csel<MC_EFFECT_OFF){ln_put(title,48,&q,"  ");ln_put(title,48,&q,cv);}
+        g_head(d,mono_tools[tool],ui->rail);   /* R5-39 (as colour's): the tool, the footer what is highlighted */
+        g_foot=title;g_rear="move";g_front="value";
     }
     if(ui->rail){sel=-99;csel=-1;}     /* round 20: on the rail the tool's panel as it stands, nothing highlighted */
     unsigned cols[GRAD_SEGS];
     if(tool==MT_BASE){
         int bl=ui->mixb>=0,q=0;
-        mono_strip(d,s,0,86,sel==0);       /* round 31 (R4-9 parity): as colour's Base, two short strips */
-        mono_strip(d,s,1,190,sel==1);
+        mono_strip(d,s,0,96,sel==0);       /* round 31 (R4-9 parity): as colour's Base, two short strips */
+        mono_strip(d,s,1,204,sel==1);
         pa[0]=0;if(!bl)ln_put(pa,12,&q,"Off");else if(ui->share>=100)ln_put(pa,12,&q,"100 %");
         else{ln_num(pa,12,&q,ui->share,0);ln_put(pa,12,&q," %");}
         ramp2(cols,0x5a5f6au,0xe8ebf0u);
-        g_slider(d,X+16,298,W-32,"Its share",pa,cols,bl?ui->share*10:0,sel==2,24,!bl);
-        hit_bar(X+16,298,W-32,24,2,-1,-1,12);
+        g_row(d,318,P_X0,P_W,ROW_LW,"Its share",pa,cols,bl?ui->share*10:0,sel==2,!bl,0,0);
+        row_hit(318,P_X0,P_W,ROW_LW,2,-1,-1);
+        if(!bl)label(d,P_X0,348,12,P_W,T_MUTED,"Choose a look to mix with first");
+        g_front="choose";
     }else if(tool==MT_FILTER||tool==MT_TONING){
         int c=tool==MT_FILTER?MC_FILTER:MC_TONING,k=c==MC_FILTER?9:5,v=ui->draft.v[c];
         static const signed char order[9]={0,1,2,3,6,7,8,4,5};
         static char names[9][8];
         for(int i=0;i<k;i++){const char *t=mono_text(c,c==MC_FILTER?order[i]:i,number);int j=0;
             while(t[j]&&j<7){names[i][j]=t[j];j++;}names[i][j]=0;chip[i]=names[i];}
-        label(d,X+16,100,16,W-32,T_MUTED,c==MC_FILTER?"COLOUR FILTER":"TONING");
-        g_chips(d,114,chip,k,c==MC_FILTER?mono_filter_place(v):v,sel==0);
+        label(d,X+16,90,14,W-32,sel==0?T_GOLD:T_MUTED,c==MC_FILTER?"Colour filter":"Toning");
+        g_chips(d,102,chip,k,c==MC_FILTER?mono_filter_place(v):v,sel==0);
         if(tool==MT_FILTER){
             int lo,hi,lv=ui->draft.v[MC_LEVEL],on=mono_enabled(&ui->draft,MC_LEVEL);
             mono_range(MC_LEVEL,&lo,&hi);ramp_grey(cols);
-            g_slider(d,X+16,286,W-32,"Filter level",on?mono_text(MC_LEVEL,lv,number):"Off",cols,g_pos(lv,lo,hi),sel==1,24,!on);
+            g_row(d,254,P_X0,P_W,ROW_LW,"Level",on?mono_text(MC_LEVEL,lv,number):"Off",cols,g_pos(lv,lo,hi),sel==1,!on,0,0);
+            G_EXTENT(X+20,272);
         }else{                          /* the toning on a grey ramp, black to white */
             static const short tone_h[5]={-1,32,215,280,120};
             int tt=v<0||v>4?0:v;
-            label(d,X+16,260,16,W-32,T_MUTED,"BLACK TO WHITE");
+            label(d,X+16,234,14,W-32,T_MUTED,"Black to white");
             for(int j=0;j<10;j++){
-                shelf_box(d,X+16+(W-32)*j/10,272,(W-32)/10+1,40,j==0||j==9?8:0,
+                shelf_box(d,X+16+(W-32)*j/10,244,(W-32)/10+1,36,j==0||j==9?8:0,
                           tone_h[tt]<0?hsl(0,0,4+j*10):hsl(tone_h[tt],30,4+j*10));
             }
-            if(g_bottom<312)g_bottom=312;   /* round 20: the panel and its note below the ramp, not over it */
+            G_EXTENT(X+20,282);
         }
     }else if(tool==MT_TONE){
         static const signed char mc[3]={MC_SHADOW,MC_MID,MC_HIGH},anc[3]={0,0,1},dx[3]={14,14,-14},dy[3]={26,26,-14};
         static char t[32];
         static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
         int tv[6]={0,ui->draft.v[MC_SHADOW],ui->draft.v[MC_MID],ui->draft.v[MC_HIGH],0,ui->draft.v[MC_CONTRAST]};
-        int ix=X+14,iy=84,iw=W-28,ih=270,H=(int)d->height;
+        int ix=X+20,iy=80,iw=W-40,ih=250,H=(int)d->height;
+        shelf_box_rgba(d,ix,iy,iw,ih,6,T_INK<<8|0x55u,0);
+        for(int g=1;g<4;g++){shelf_box_rgba(d,ix+iw*g/4,iy,1,ih,0,T_LINE<<8|0x80u,0);
+            shelf_box_rgba(d,ix,iy+ih*g/4,iw,1,0,T_LINE<<8|0x80u,0);}
         for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;st_line(d,ix+iw*a/1000,iy+ih-ih*a/1000,ix+iw*b/1000,iy+ih-ih*b/1000,4,T_DIM);}
         for(int i=0;i<=ST_CURVE_N;i++){ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
             xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);}
@@ -2147,60 +2119,77 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
             int px=ix+iw*(k+1)/4,py=iy+ih-ih*curve_at(tv,250*(k+1))/1000,on=csel==mc[k],q=0;
             st_dot(d,px,py,(on?7:4)+1,T_INK);st_dot(d,px,py,on?7:4,on?T_GOLD:T_CREAM);
             t[0]=0;ln_put(t,32,&q,mono_text(mc[k],ui->draft.v[mc[k]],number));   /* R5-15: the value only */
-            int w=display_advance(15,t)+22,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-21;
-            if(bx+w>X+W-8)bx=X+W-8-w;
-            shelf_box_rgba(d,bx,by,w,28,14,T_INK<<8|0xccu,0);
-            shelf_box_rgba(d,bx,by,w,28,14,(on?T_GOLD:T_LINE)<<8|255u,on?8:4);
-            display_type(d,bx+w/2,by+19,15,w,1,rgba(on?T_GOLD:T_CREAM),t);
+            int w=display_advance(13,t)+18,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-19;
+            if(bx+w>ix+iw-4)bx=ix+iw-4-w;
+            if(by<iy+4)by=iy+4;
+            if(by+24>iy+ih-4)by=iy+ih-28;
+            shelf_box_rgba(d,bx,by,w,24,12,T_INK<<8|0xccu,0);
+            shelf_box_rgba(d,bx,by,w,24,12,(on?T_GOLD:T_LINE)<<8|255u,on?8:4);
+            display_type(d,bx+w/2,by+17,13,w,1,rgba(on?T_GOLD:T_CREAM),t);
         }
         int lo,hi;mono_range(MC_CONTRAST,&lo,&hi);ramp2(cols,0x6a6a6au,0xf4f4f4u);
-        g_slider(d,X+16,396,W-32,"Contrast",mono_text(MC_CONTRAST,ui->draft.v[MC_CONTRAST],number),cols,
-                 g_pos(ui->draft.v[MC_CONTRAST],lo,hi),csel==MC_CONTRAST,24,0);
+        g_row(d,iy+ih+36,P_X0,P_W,ROW_LW,"Contrast",mono_text(MC_CONTRAST,ui->draft.v[MC_CONTRAST],number),cols,
+              g_pos(ui->draft.v[MC_CONTRAST],lo,hi),csel==MC_CONTRAST,0,0,lo<0&&0<hi);
+        G_EXTENT(X+20,iy+ih+54);
     }else{                              /* Detail: Sharpness, then the effects (not on Monochrome) */
         for(int i=0;i<n;i++){
-            int c=mono_control_at(tool,i),y=100+i*66;
+            int c=mono_control_at(tool,i),y=96+i*46;
             const char *cn,*cv;mono_row_text(s,ui,c,&cn,&cv,number);
             if(c<MC_COUNT){int lo,hi;mono_range(c,&lo,&hi);ramp_grey(cols);
-                g_slider(d,X+16,y,W-32,cn,cv,cols,g_pos(ui->draft.v[c],lo,hi),i==sel,24,0);}
-            else{label(d,X+16,y,18,W/2,i==sel?T_GOLD:T_DIM,cn);label_right(d,X+W-16,y,16,W/2,T_DIM,cv?cv:"");}
+                g_row(d,y,P_X0,P_W,ROW_LW,cn,cv,cols,g_pos(ui->draft.v[c],lo,hi),i==sel,0,0,lo<0&&0<hi);}
+            else{if(i==sel)shelf_box(d,P_X0-6,y-17,P_W+12,34,ST_R,T_RAISED);
+                label(d,P_X0,y+6,16,P_W/2,i==sel?T_GOLD:T_CREAM,cn);
+                label_right(d,P_X0+P_W,y+6,16,P_W/2,i==sel?T_GOLD:T_MUTED,cv?cv:"");}
+            G_EXTENT(X+20,y+18);
         }
     }
+    if(ui->rail)g_rear=g_front=0;
+    g_footer(d);
     {
         int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING||(tool==MT_TONE&&s->cc_live));   /* R5-9: tone on CC */
         if(!ui->rail)g_note(d,live?0:"Shows after Save");
     }
     panel_fit(d);
 }
-/* A stock mode's own settings (owner, 2026-12-14): one panel over Live View, a bar per setting, the title the mode's
- * name and the setting in use; written to the camera as they change */
+/* A stock mode's own settings (owner, 2026-12-14): one panel over Live View, a line per setting (R5-39: as the
+ * tools', the name, the track or the choice's places, the value), the footer the setting in use; written to the
+ * camera as they change */
 static void draw_stock_ed(struct display_list *d,const struct studio_style *s)
 {
     static char title[48];
     const struct se_view *e=s->stock_ed;
     int sel=e->sel<0||e->sel>=e->n?0:e->sel,q=0;
     title[0]=0;
-    if(e->n){ln_put(title,48,&q,e->name[sel]);ln_put(title,48,&q," ");ln_put(title,48,&q,e->value[sel]);}
-    g_title(d,WT_COUNT,e->title?e->title:"",title,e->n?e->value[sel]:0,0);
+    if(e->n){ln_put(title,48,&q,e->name[sel]);ln_put(title,48,&q,"  ");ln_put(title,48,&q,e->value[sel]);}
+    g_head(d,e->title?e->title:"",0);
+    g_foot=title;g_rear="move";g_front="value";
     for(int i=0;i<e->n;i++){
-        int x=PANEL_X+16,y=100+i*66,w=PANEL_W-32;
-        if(e->steps[i]>1){              /* a choice: its places in a row, the one set filled */
-            int n=e->steps[i],gap=4,pw=(w-gap*(n-1))/n;
-            unsigned tc=i==sel?T_GOLD:T_CREAM;
-            int vw=label_right(d,x+w,y,20,w/2,tc,e->value[i]);
-            label(d,x,y,18,w-vw-10,tc,e->name[i]);
-            if(i==sel)shelf_box_rgba(d,x-4,y+10,w+8,32,9,T_GOLD<<8|255u,6);
+        int x=P_X0,y=96+i*46,w=P_W;
+        if(e->steps[i]>1){              /* a choice: its places in a row on the line, the one set filled */
+            int n=e->steps[i],on_sel=i==sel;
+            unsigned tc=on_sel?T_GOLD:T_CREAM;
+            int vw=display_advance(16,e->value[i])+12;
+            if(vw<ROW_VW)vw=ROW_VW;
+            if(vw>130)vw=130;
+            int tx=x+ROW_LW,tw=w-ROW_LW-vw,gap=3,pw=(tw-gap*(n-1))/n;
+            if(on_sel)shelf_box(d,x-6,y-17,w+12,34,ST_R,T_RAISED);
+            label(d,x,y+6,16,ROW_LW-8,tc,e->name[i]);
+            label_right(d,x+w,y+6,16,vw-8,tc,e->value[i]);
             for(int k=0;k<n;k++){
-                int px=x+k*(pw+gap),on=k==e->at[i];
-                shelf_box(d,px,y+14,pw,24,6,on?(i==sel?T_GOLD:T_CREAM):T_SURFACE);
-                if(!on)shelf_box_rgba(d,px,y+14,pw,24,6,T_LINE<<8|255u,4);
+                int px=tx+k*(pw+gap),on=k==e->at[i];
+                shelf_box(d,px,y-7,pw,14,5,on?(on_sel?T_GOLD:T_CREAM):T_SURFACE);
+                if(!on)shelf_box_rgba(d,px,y-7,pw,14,5,T_LINE<<8|255u,3);
             }
+            g_row_tx=tx;g_row_tw=tw;
         }else{
             unsigned cols[GRAD_SEGS];
             if(e->sat[i])ramp2(cols,0x6a6a6au,e->rgb);else ramp_grey(cols);
-            g_slider(d,x,y,w,e->name[i],e->value[i],cols,e->pos[i],i==sel,24,0);
+            g_row(d,y,x,w,ROW_LW,e->name[i],e->value[i],cols,e->pos[i],i==sel,0,0,0);
         }
-        hit_bar(x,y,w,24,i,-1,-1,12);
+        row_hit(y,x,w,ROW_LW,i,-1,-1);
+        G_EXTENT(PANEL_X+20,y+18);
     }
+    g_footer(d);
     g_note(d,e->message?e->message:"MENU undoes, INFO resets");
     panel_fit(d);
 }

@@ -96,6 +96,7 @@ The panels as the mock-ups: header with view icons, footer with what the dials d
 4. Tone curve: rear dial picks the point, front changes it, Down to Contrast, Up back. No Points row.
 5. WB: mode signs; grid view Up to Kelvin, front A-B, rear G-M.
 6. Touch: the view icons in the header, the column, rows and the grid.
+7. (0.45) Mono's tools and a stock mode's settings (Vivid, an ART filter): the same header, rows, footer; touch a row.
 
 ## U. Trash, WB grid dials, power-off (CADCOLOR 0.43, core 0068-0069, R5-38)
 The trash button never reached Studio (the firmware's Delete action skipped the key hook); core 0069 routes it during a

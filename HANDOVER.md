@@ -31,7 +31,8 @@ scratchpad; final sheet `trial/panel-mockups-final.png`, not committed). CADCOLO
 (views as icons, `g_views`), `g_footer` (context + dial legend), `g_row`/`row_hit` one-line controls, `g_column` (the
 trash column: Colour All/Wheel H S L, Split H M S); keys in cadcolor.c `ws_has_column` (Left onto it, Up/Down, Right
 back), `ws_stops` for Tone curve (curve + Contrast, `tone_pt`) and the WB grid (Kelvin + grid); Points row removed
-(workspace.c). Mono's editor still the old style. Checklist V.
+(workspace.c). 0.45: `draw_mono_live` and `draw_stock_ed` the same (`g_title`/`g_slider` removed; a stock choice its places on
+the line, `row_hit`). Checklist V.
 
 **2026-12-14 (round 34 read; round 35 cards).** Trash never reached Studio: in the picture mode screen's action table
 the Delete word (0x61234464 = 0x60ed6476) calls past core's key hook. Core 0069 points it at the hook during a visit

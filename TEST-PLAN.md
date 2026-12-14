@@ -1,13 +1,14 @@
-# Test plan (round 36 card, CADCOLOR 0.44)
+# Test plan (round 37 card, CADCOLOR 0.45)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections V and U.
 
-New: the tool panels as the mock-ups.
+New: the tool panels as the mock-ups (Mono's tools and a stock mode's settings too).
 
 ## 1. Panels
 - Each tool, each view (INFO): readable, nothing overlapping, Live View through the glass?
 - Colour One: swatches, dots on changed colours.
+- Mono tools, a stock mode's settings (Vivid, an ART filter): same look; touch a row.
 
 ## 2. Keys
 - Colour All/Wheel, Split tone: Left onto the column, Up/Down, Right back. Trash steps down it (Split H M S).
