@@ -96,6 +96,8 @@ The panels as the mock-ups: header with view icons, footer with what the dials d
 4. Tone curve: rear dial picks the point, front changes it, Down to Contrast, Up back. No Points row.
 5. WB: mode signs; grid view Up to Kelvin, front A-B, rear G-M.
 6. Touch: the view icons in the header, the column, rows and the grid.
+8. (0.46) Colour One: a colour with H S L all 0 - before and after the same? Split tone: Colour track the same length
+   for every colour; turning the colour with strength Off leaves it Off. Text: anything squeezed or out of line?
 7. (0.45) Mono's tools and a stock mode's settings (Vivid, an ART filter): the same header, rows, footer; touch a row.
 
 ## U. Trash, WB grid dials, power-off (CADCOLOR 0.43, core 0068-0069, R5-38)

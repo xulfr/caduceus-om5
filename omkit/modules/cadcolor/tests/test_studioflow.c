@@ -2169,9 +2169,9 @@ static void r515_flow(void){
     /* round 22 (owner): the rear dial turns the band's colour round the wheel, the front dial its strength - on the
        band's row and on the band, one stop */
     press_raw(OMK_KEY_DIAL_REAR,1);ws_value(&wsd,&v);
-    CHECK(wsd.dirty && ws_get(&v,WP_TINT+4)==1 && ws_get(&v,WP_TINT+5)==3);              /* the colour; seen */
+    CHECK(wsd.dirty && ws_get(&v,WP_TINT+4)==1 && ws_get(&v,WP_TINT+5)==0);              /* the colour; its strength kept (owner) */
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==2 && !style.ws_half);
-    press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+5)==4);    /* the strength */
+    press_raw(OMK_KEY_DIAL_FRONT,4);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+5)==4);    /* the strength */
     press_raw(OMK_KEY_DIAL_REAR,2);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+4)==3 && ws_get(&v,WP_TINT+5)==4);
     press_raw(OMK_KEY_DIAL_REAR,-2);
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW && style.ws_band==2 && !style.ws_rail);   /* the column */

@@ -2528,16 +2528,6 @@ static void ws_texts(void)
     else if(wsd.base_src==WS_KEPT)style.ws_base=wsd.base.look.name[0]?wsd.base.look.name:"Neutral";
     else style.ws_base=wsd.base_src<nlooks?shelf_names[wsd.base_src]:"?";
     style.ws_blend=wsd.blend>=0&&wsd.blend<nlooks?shelf_names[wsd.blend]:wsd.blend==WS_KEPT?wsd.b.look.name:"Off";
-    {   /* Base (owner, 2026-12-12): what the recipe is laid over. A Colour Profile's own colour is Natural's engine
-           with the profile's 12 saturations (OMKit picture-modes.md 5.1, color-pipeline.md 3.5): the recipe's
-           saturations replace those, its other settings go on top. Color Creator's hue and vividness stay the camera's */
-        static char on[48];
-        int k=view.slot>=0&&view.slot<PROFILES?view.slot:style.home[0]>=0?style.home[0]:HOME_DEFAULT;
-        n=0;on[0]=0;
-        if(cc_home)put_text(on,sizeof(on),&n,"On Color Creator, its hue and vividness");
-        else{put_text(on,sizeof(on),&n,"On Colour Profile 1");on[18]=(char)('1'+k);}
-        style.ws_on=on;
-    }
     n=0;what[0]=0;
     if(!archive_writable)put_text(what,sizeof(what),&n,"Card read only");
     else if(wsd.src<0){put_text(what,sizeof(what),&n,"From ");put_text(what,sizeof(what),&n,style.ws_base);}
@@ -2586,7 +2576,7 @@ static void ws_dial(const struct ws_ctl *c,int half,int steps)
         int second=half&&c->rear>=0,p=second?c->rear:c->front;
         ws_value(&wsd,&v);
         ws_step(&wsd,p,steps);
-        if(!second && c->front>=WP_TINT && c->front<WP_BALANCE && !ws_get(&v,c->rear))ws_set(&wsd,c->rear,3);
+        /* owner 2026-12-14: a band's colour turned no longer sets its strength (it jumped from Off to 3) */
         if(!second && c->front==WP_BASE2 && !ws_get(&v,WP_BASE_MIX))ws_set(&wsd,WP_BASE_MIX,3);   /* R5-25: seen */
         break;}
     case CK_START:ws_cycle(0,steps);break;
@@ -3756,7 +3746,6 @@ int studio_touch(int kind,int x,int y)
         if(h.p<0){if(wsd.blend!=WS_OFF && wsd.share!=val){wsd.share=val;wsd.dirty=1;}}
         else if(c[k].kind!=CK_KELVIN || ws_ctl_on(&c[k],&v)){
             if(ws_get(&v,h.p)!=val)ws_set(&wsd,h.p,val);
-            if(h.choice && h.p>=WP_TINT && h.p<WP_BALANCE && !ws_get(&v,h.p+1))ws_set(&wsd,h.p+1,3);  /* a tint: seen */
         }
     }
 done:

@@ -81,7 +81,7 @@ const char *se_name(const struct se_ctl *c)
     case SE_ENHANCE:
         return "Effect";
     case SE_FILTER:
-        return "Color filter";
+        return "Colour filter";
     case SE_TONING:
         return "Toning";
     default:
