@@ -110,6 +110,14 @@ run on a camera.
   0xF005 with cases 11, 9, 4. Both need passes a colour profile's Live View job does not have (the planner never runs
   for it): stills first, through the ART planner list (W) and the setup gate (G) as the shading route does.
 - Frame: input B (B+468) from `0x603a40a5`'s record; a frame image, not a mask - its format next.
+- The ART planner `0x6038d263` (stills): each mask effect either hangs its callback on the previous pass to the outputs
+  (Pin Hole `0x6039151a`, band `0x6039192b`, White Edge `0x603915ec`, shading `0x60391644`, Frame `0x6039156c`) or adds
+  its own (Pin Hole `0x60391b47`, White Edge `0x60391b6b`, shading `0x60391b8f`, Frame `0x60391bb3`). Diorama (flags
+  0x300) adds steps `0x60391f88`, `0x60392193`, `0x603922fd` (variant h+0x2c4d 0..3 and h+0x19 = 0), `0x6039260f`, with
+  `0x603924b6` pending (the decompiler's index handling is unclear: read the disassembly before building). Star Light
+  (0x20000?) `0x60392809`/`0x603928cd`/`0x603929c2`, then `0x60392da8` with `0x60392c10` pending - to be confirmed.
+- Next for Diorama on stills: those steps after our development 0x901 (W, wl_after), G setting 0x300 so the setup
+  builds its resource (h+0x37e0, `0x603a419f`) for key 12, the band's place and blur from the ART job's parameters.
 
 ## Proposal
 
