@@ -66,9 +66,12 @@
 #define RX_GR_SAT 43                        /*   its strength 0..10, */
 #define RX_GR_GLUM 44                       /*   its luminance -10..10 */
 #define RX_GRADE_N 10
+#define RX_PINHOLE 45                       /* R5-42 (core API 50): the ART filters' Pin Hole 0..RX_ART_MAX (0 none), */
+#define RX_WHITE_EDGE 46                    /*   White Edge the same - Live View and stills */
+#define RX_ART_MAX 5
 #define RX_GR_LUM_MAX 10
 #define RX_GR_BLEND_MAX 5
-#define RX_COUNT 45
+#define RX_COUNT 47
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3

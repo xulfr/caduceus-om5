@@ -581,6 +581,9 @@ static void effects_of(u32 k, const signed char *x)
             fx.gnd_line = (u8)(50 + 5 * x[RX_GND_LINE]);
             fx.gnd_shape = (u8)(x[RX_GND_EDGE] | ((u32)(2 * x[RX_GND_TILT]) << 2 & 0xfc));
         }
+        /* core API 50 (0074): the ART filters' Pin Hole and White Edge */
+        fx.pinhole = (u8)(x[RX_PINHOLE] < 0 ? 0 : x[RX_PINHOLE] > RX_ART_MAX ? RX_ART_MAX : x[RX_PINHOLE]);
+        fx.white_edge = (u8)(x[RX_WHITE_EDGE] < 0 ? 0 : x[RX_WHITE_EDGE] > RX_ART_MAX ? RX_ART_MAX : x[RX_WHITE_EDGE]);
     }
     if (x) {
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a
@@ -591,7 +594,7 @@ static void effects_of(u32 k, const signed char *x)
         }
     }
     rc = api->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
-    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd))
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge))
         api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
 }
 

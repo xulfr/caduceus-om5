@@ -1,16 +1,22 @@
-# Test plan (round 46, CADCOLOR 0.52; core 0073)
+# Test plan (round 47, CADCOLOR 0.53; core 0074)
 
 Debug card preferred. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 
-New: an Effects tool (bottom of the rail) - Vignette and Graduated ND, now in Live View.
-Not done from round 45? Its sections 0-3 still stand (rail, Colour grade, RGB curves, round 40).
+New: Effects (last on the rail) is Vignette, Pin Hole, White Edge - Live View and stills. Graduated ND gone from it.
+Round 46's Vignette check folds in here.
 
-## 1. Effects in Live View (new, core 0073)
-- Rail: 8 tools, Effects last; all fit, tap each.
-- A Colour Profile, Effects, Vignette -3: corners darker in Live View? +3 lighter? 0 back to plain.
-- Graduated ND Top 2: top darker, the line where Line says? Edge Hard / Tilt: band follows?
-- Vignette and ND together: both show? A shot: like Live View (stills: ND in place of vignette).
-- Grain on that profile too: Live View grain gone while the mask is on (expected); shot has grain.
-- Live View stutter or freeze with it on? Send CORE.LOG (lines "live view mask").
+## 1. Effects in Live View (a Colour Profile)
+- Vignette -3 / +3: corners darker / lighter? 0 plain.
+- Pin Hole 1, 3, 5: round dark edge, closing in? With Vignette -3: darker still?
+- White Edge 1, 3, 5: edges to white, further in each step? (It replaces Vignette/Pin Hole in Live View.)
+- Live View stutter or freeze with any on?
 
-Report: number + OK / not OK + one line.
+## 2. Stills (most important)
+- One shot each: Pin Hole 3; White Edge 3; Pin Hole 3 + grain Medium. Do they match Live View?
+- A shot with only Vignette (no Pin Hole/White Edge): as before?
+- Any shot black, stuck "busy", or a restart: say which.
+
+## 3. Older items
+- Round 45 sections 0-3 (rail, Colour grade, RGB curves, round 40) if not done.
+
+Report: number + OK / not OK + one line. CORE.LOG lines "live view mask" show what ran.

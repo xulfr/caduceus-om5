@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 47: Pin Hole, White Edge, owner).** Owner: not after the ND; the ART effects instead. Core 0074 (API
+50, `omk_prof_fx.pinhole/.white_edge`, read from API 50 modules only - `omk_mod.api`): Pin Hole multiplies into the Live
+View gain mask (case 30, gndmask.h `pin_gain`); White Edge is a weight mask on case 13 (code 0x500; the blend's colour
+0x8080ff, white; firmware's own: radial curves 0x6036eee7). With either, the profile's stills take the mask in S on the
+plain pass to the outputs (stage 0xF005, `tex_live_t.smask`; stock shading/band passes not used). CADCOLOR 0.53: RX_PINHOLE,
+RX_WHITE_EDGE (RX_COUNT 47, CUSTOM.DAT v7, STUDIO_ADJ 105); Effects = Vignette, Pin Hole, White Edge; ND off the page.
+Fixed: Colour grade's paste span and g_ctl's RGB branch ran past WP_GRADE.
+
 **2026-12-14 (rounds 45-46: Live View mask, Effects tool, owner).** Round 45's dump (core 0072): Pin Hole's
 mask 128x96 and White Edge's 128x128, u16 format 0x080c, address uncached; 0x60372fdb scales it to the output keeping
 its aspect. Core 0073 (R5-42): `drv_grain_live_mask` - our 160x120 gain mask (gndmask.h `lv_mask_fill`: vignette x
@@ -60,16 +68,6 @@ and its helpers (studioui.c; the see-through panel is the only workspace), the P
 `struct edit` down to its values: CADCOLOR.OMM 166276 → 151496. Host profile: frame building is cheap (the time is the
 renderer); nothing else to cut. Core 0070: `drv_pm_entry_early` (the SCP entry hooked at core start), an entry before
 `ev_is_active()` leaves to shooting; `PM_LEAVE_MS` 100. Checklist V10, TEST-PLAN round 40.
-
-**2026-12-14 (round 36: the tool panels redesigned, owner).** Four rounds of mock-ups (`tools/design`-style HTML in the
-scratchpad; final sheet `trial/panel-mockups-final.png`, not committed). CADCOLOR 0.44 (R5-39): studioui.c `g_head`
-(views as icons, `g_views`), `g_footer` (context + dial legend), `g_row`/`row_hit` one-line controls, `g_column` (the
-trash column: Colour All/Wheel H S L, Split H M S); keys in cadcolor.c `ws_has_column` (Left onto it, Up/Down, Right
-back), `ws_stops` for Tone curve (curve + Contrast, `tone_pt`) and the WB grid (Kelvin + grid); Points row removed
-(workspace.c). 0.45: `draw_mono_live` and `draw_stock_ed` the same (`g_title`/`g_slider` removed; a stock choice its places on
-the line, `row_hit`). 0.46 (owner review): `FS_*` type scale, `g_lw`/`g_vw` group widths, `sector_before`, notes trimmed,
-the tint's auto-strength 3 removed (cadcolor.c CK_PAIR and touch). 0.47: `v_detail_grain`/`grain_swatch` (Detail with
-effects off: Sharpness, Grain strength, type tiles; touch in studio_touch HIT_CTL p WP_GRAIN_TYPE). Checklist V.
 
 ## Camera baseline
 

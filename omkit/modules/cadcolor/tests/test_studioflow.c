@@ -833,17 +833,18 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,0,"st-effects"},{WT_FX,1,"st-effects-gnd"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,0,"st-effects"},{WT_FX,1,"st-effects-pinhole"},{WT_FX,2,"st-effects-edge"},{WT_BASE,1,"st-base"}};
         t_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
-            int gnd=bars[i].tool==WT_FX&&bars[i].ctl==1,vig=bars[i].tool==WT_FX&&!bars[i].ctl;
+            int gnd=0,vig=bars[i].tool==WT_FX,vctl=bars[i].ctl;
             ws_to(bars[i].tool,bars[i].ctl);
             if(gnd){                        /* 2 stops over the top, the line 10 % higher; then back as it was */
                 struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
                 CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
             }
-            if(vig){                        /* R5-42: corners 2 darker, live (no note); then back */
-                struct recipe r;press(OMK_KEY_DIAL_FRONT,-2);ws_value(&wsd,&r);CHECK(r.x[RX_SHADING]==-2);
+            if(vig){                        /* R5-42: corners 2 darker / Pin Hole 3 / White Edge 3, live (no note); then back */
+                static const int px[3]={RX_SHADING,RX_PINHOLE,RX_WHITE_EDGE},by[3]={-2,3,3};
+                struct recipe r;press(OMK_KEY_DIAL_FRONT,by[vctl]);ws_value(&wsd,&r);CHECK(r.x[px[vctl]]==by[vctl]);
             }
             CHECK(style.see_through);snapshot(bars[i].name);
             if(bars[i].tool==WT_BASE){ws_base_on=0;draw_visit();snapshot("st-base-default");ws_base_on=1;draw_visit();}
@@ -869,7 +870,7 @@ static void actions_flow(void){
                 press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==0);
             }
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
-            if(vig)press(OMK_KEY_DIAL_FRONT,2);
+            if(vig){static const int by[3]={-2,3,3};press(OMK_KEY_DIAL_FRONT,-by[vctl]);}
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         {   /* Round 21: Grain type, the front dial through the tiles by name; round 30: one control, its second

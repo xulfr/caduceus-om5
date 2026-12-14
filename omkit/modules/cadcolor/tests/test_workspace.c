@@ -76,7 +76,8 @@ static void tools(void)
             }
         }
     for (int p = 0; p < WP_COUNT; p++)
-        CHECK(reached[p] || p == WP_GRAIN_COLOUR || (p >= WP_GFINE && p < WP_GFINE + 3));   /* a zone's fine hue:
+        CHECK(reached[p] || p == WP_GRAIN_COLOUR || (p >= WP_GFINE && p < WP_GFINE + 3) ||
+              (p >= WP_GND && p <= WP_GND_TILT));   /* a zone's fine hue:
                                                         its Hue's steps (ws_step) */   /* every setting a recipe holds has a control, but the grain's
                                                         colour (round 22: film grain only; kept in the format) */
     ws_channel = 2;
@@ -332,15 +333,24 @@ static void format_v2(void)
     /* round 30: Grain one pair - its strength, then its tile */
     CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].front == WP_GRAIN &&
           c[5].rear == WP_GRAIN_TYPE && c[6].front == WP_CLARITY);
-    /* R5-42: Effects - the Vignette, then the graduated ND (core API 42): stops and line, then edge and tilt */
+    /* R5-42: Effects - the Vignette, Pin Hole, White Edge (no graduated ND: owner 2026-12-14) */
     struct ws_ctl e[WS_CTLS];
     CHECK(ws_controls(WT_FX, 0, e) == 3 && e[0].front == WP_SHADING && e[0].kind == CK_NUM && e[0].note);
-    CHECK(e[1].kind == CK_PAIR && e[1].front == WP_GND && e[1].rear == WP_GND_LINE && e[2].front == WP_GND_EDGE &&
-          e[2].rear == WP_GND_TILT);
+    CHECK(e[1].front == WP_PINHOLE && e[1].kind == CK_NUM && e[2].front == WP_WEDGE && e[2].kind == CK_NUM && e[2].note);
     memset(&v, 0, sizeof(v));
-    CHECK(ws_ctl_hidden(e, 2, &v) && !strcmp(ws_summary(WT_FX, &v, t), "None"));
+    CHECK(!ws_ctl_hidden(e, 2, &v) && !strcmp(ws_summary(WT_FX, &v, t), "None"));
+    CHECK(!strcmp(ws_text(&v, WP_PINHOLE, t), "Off") && ws_lo(WP_WEDGE) == 0 && ws_hi(WP_PINHOLE) == RX_ART_MAX);
     v.x[RX_SHADING] = -2;
     CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Vignette") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Standard"));
+    v.x[RX_PINHOLE] = 3;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Several") && !strcmp(ws_text(&v, WP_PINHOLE, t), "3") && !rx_check(v.x));
+    v.x[RX_SHADING] = 0;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Pin Hole"));
+    v.x[RX_PINHOLE] = 0;
+    v.x[RX_WHITE_EDGE] = 2;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "White Edge"));
+    v.x[RX_WHITE_EDGE] = RX_ART_MAX + 1;
+    CHECK(rx_check(v.x) == 1 + RX_WHITE_EDGE);
     /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Classic 400") && !ws_ctl_hidden(c, 5, &v));
@@ -356,10 +366,7 @@ static void format_v2(void)
     v.x[RX_GND_LINE] = 3;
     v.x[RX_GND_TILT] = -1;
     CHECK(!strcmp(ws_text(&v, WP_GND, t), "Bottom 2") && !strcmp(ws_text(&v, WP_GND_LINE, t), "+15 %") &&
-          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_FX, &v, t), "Grad ND") && !ws_ctl_hidden(e, 2, &v));
-    v.x[RX_SHADING] = 1;
-    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Vignette, ND"));
-    v.x[RX_SHADING] = 0;
+          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_FX, &v, t), "None"));
     v.x[RX_GND] = 4;
     CHECK(rx_check(v.x) == 1 + RX_GND);
     memset(&v, 0, sizeof(v));

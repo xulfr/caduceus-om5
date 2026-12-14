@@ -1,0 +1,676 @@
+From 20132bf849b73ffa9c84c061830b2380dd8194b7 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 23:03:19 +0000
+Subject: [PATCH] R5-42: Pin Hole and White Edge on the colour profile, Live
+ View and stills (API 50)
+
+omk_prof_fx pinhole and white_edge (read from API 50 modules only).
+Pin Hole multiplies into our Live View gain mask (case 30); White Edge
+is its own mask of weights on case 13 (the rest the blend's white).
+With either, the profile's stills take the mask on their plain pass to
+the outputs (the stock shading and band passes then not used), as the
+stock shading callback gives its map there.
+---
+ src/core/grain.c                     | 24 +++++---
+ src/core/include/omk_drv.h           |  9 ++-
+ src/core/include/omk_mod.h           |  1 +
+ src/core/module.c                    |  1 +
+ src/core/prof.c                      | 22 ++++++--
+ src/platform/om5m2/fw1100/gndmask.h  | 84 ++++++++++++++++++++++++++--
+ src/platform/om5m2/fw1100/graindrv.c | 82 +++++++++++++++++++++------
+ src/sdk/include/omk_api.h            |  8 ++-
+ tests/host/test_gndmask.c            | 51 +++++++++++++++--
+ tests/host/test_mod.c                | 17 +++++-
+ 10 files changed, 255 insertions(+), 44 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index eb7c2c5..3cd9fbb 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -147,8 +147,9 @@ static struct {
+     u32 lv_pct, lv_key, lv_y, lv_c;
+     /* R5-42: the profile's vignette and ND in its live view (the driver's mask on case 30) - [grain] live_mask (1 on), and
+      * the key, shading and ND given (lm_sent: given once) */
+-    u32 lm_on, lm_sent, lm_key, lm_gnd;
++    u32 lm_on, lm_sent, lm_key, lm_gnd, lm_pin, lm_edge;
+     s32 lm_shade;
++    u32 pin, edge;                          /* API 50: the profile's Pin Hole and White Edge 0..5 */
+ } gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+ 
+ static u32 rd16(const u8 *p)
+@@ -344,7 +345,7 @@ static void gl_publish(void)
+     /* the optics layer on a still without grain: the mask route's list without the blend (its step is in that list) -
+      * a tile is still needed (the list's texture is built, not blended) */
+     /* the list alone (no grain blended) needs no tile since API 38: the driver builds no texture for it */
+-    u32 opt = !gain && (optics_route() || (gl.prof && (gl.shade || gl.gnd)));
++    u32 opt = !gain && (optics_route() || (gl.prof && (gl.shade || gl.gnd || (gl.lm_on && (gl.pin || gl.edge)))));
+     /* a profile's stills only on the mask route (the driver refuses the others): the large layout only then */
+     u32 pok = gl.prof && mk.given && mk.route != DRV_GRAIN_GF, large = (gl.look || pok) && (gain || opt);
+ 
+@@ -387,25 +388,30 @@ static void gl_publish(void)
+         }
+     }
+     {   /* R5-42: the profile's shading and ND in its live view, our gain mask on the photo live view development */
+-        u32 mk = gl.lm_on && gl.prof ? gl.prof : 0, mg = mk ? gl.gnd : 0;
++        u32 mk = gl.lm_on && gl.prof ? gl.prof : 0, mg = mk ? gl.gnd : 0, mp = mk ? gl.pin : 0, me = mk ? gl.edge : 0;
+         s32 ms = mk ? gl.shade : 0;
+ 
+-        if (!ms && !(mg & 3))
++        if (!ms && !(mg & 3) && !mp && !me)
+             mk = mg = 0, ms = 0;
+-        if (!gl.lm_sent || mk != gl.lm_key || ms != gl.lm_shade || mg != gl.lm_gnd) {
+-            int rc = drv_grain_live_mask(mk, ms, mg & 0xff, mg >> 8 & 0xff, mg >> 16 & 0xff);
++        if (!gl.lm_sent || mk != gl.lm_key || ms != gl.lm_shade || mg != gl.lm_gnd || mp != gl.lm_pin ||
++            me != gl.lm_edge) {
++            int rc = drv_grain_live_mask(mk, ms, mg & 0xff, mg >> 8 & 0xff, mg >> 16 & 0xff, mp, me);
+ 
+             if (rc != -2) {                 /* no driver yet: again at the next publish */
+                 gl.lm_sent = 1;
+                 gl.lm_key = mk;
+                 gl.lm_shade = ms;
+                 gl.lm_gnd = mg;
++                gl.lm_pin = mp;
++                gl.lm_edge = me;
+                 if (rc)
+                     log_printf(OMK_LOG_ERROR, "grain: the live view mask not taken (%d)", rc);
++                else if (mk && me)
++                    log_printf(OMK_LOG_INFO, "grain: live view and stills of job key %u: White Edge %u (case 13)", mk, me);
+                 else if (mk)
+                     log_printf(OMK_LOG_INFO, "grain: live view of job key %u: our mask, shading %d, ND %u stops %s %u %% "
+-                               "shape %x (case 30)", mk, (int)ms, mg & 3, mg & 0x80 ? "below" : "above", mg >> 8 & 0xff,
+-                               mg >> 16 & 0xff);
++                               "shape %x, Pin Hole %u (case 30%s)", mk, (int)ms, mg & 3, mg & 0x80 ? "below" : "above",
++                               mg >> 8 & 0xff, mg >> 16 & 0xff, mp, mp ? "; the stills too" : "");
+                 else
+                     log_printf(OMK_LOG_INFO, "grain: no mask in live view");
+             }
+@@ -475,6 +481,8 @@ static void gl_choose(void)
+     gl.pchroma = prof ? f.chroma : 0;
+     gl.shade = prof ? f.shading : 0;
+     gl.gnd = prof && (f.gnd & 3) ? f.gnd | (u32)f.gnd_line << 8 | (u32)f.gnd_shape << 16 : 0;
++    gl.pin = prof ? f.pinhole : 0;
++    gl.edge = prof ? f.white_edge : 0;
+     if (tile != gl.want) {
+         gl.want = tile;
+         gl.changed_ms = omk_ms();
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 7d0bbd6..69b0eb5 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -305,10 +305,13 @@ void drv_grain_live(u32 key, u32 y, u32 c);
+ void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen);
+ /* R5-42: the profile's live view mask. The photo live view developments of job key `key` take a gain mask (160 x 120, u16,
+  * 1027 full) on the band shading's case 30: the vignette of `shade` (-5..5) times the graduated ND (gnd, line, shape as
+- * drv_grain_prof_gnd). Key 0, or shade 0 and no ND - none. In place of the live view grain on those passes. 0; -1 bad
++ * drv_grain_prof_gnd) times Pin Hole (pin 1..5); or White Edge (edge 1..5: case 13, the picture's weights, the rest white;
++ * the gains not then). Key 0, or none of them - none. In place of the live view grain on those passes. With Pin Hole or
++ * White Edge the profile's stills take the mask too, on their pass to the outputs (core 0074; not with Bloom or
++ * Halation, whose chain has its own). 0; -1 bad
+  * values; -2 no driver; -3 no memory. drv_grain_live_mask_stats: passes given it, and those whose zoom was 0 (set 1x) */
+-int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape);
+-void drv_grain_live_mask_stats(u32 *gave, u32 *zoom);
++int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge);
++void drv_grain_live_mask_stats(u32 *gave, u32 *zoom, u32 *stills);
+ /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
+  * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
+  * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index 9dc63bf..fad67b0 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -41,6 +41,7 @@ struct omk_mod {
+     char name[OMM_NAME + 1];
+     int owner, state;
+     u32 version, image_size, bss, entry;
++    u32 api;                                /* the core API the module was built for (its header) */
+     u8 *image;                              /* write address */
+     u8 *exec;                               /* execution address */
+     omm_res *dir;
+diff --git a/src/core/module.c b/src/core/module.c
+index d7a468a..f823d5b 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -132,6 +132,7 @@ static const char *load_file(omk_mod *m, void *fp)
+     m->res_disk = h.res_disk;
+     m->disk_at = OMM_HEAD + h.image + h.relocs * 4 + h.res_count * sizeof(omm_res) + h.res_bytes;
+     m->version = h.version;
++    m->api = h.api;
+     m->image_size = h.image;
+     m->bss = h.bss;
+     m->entry = h.entry;
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 4a24568..3cc0416 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -314,16 +314,22 @@ static int fx_slot(u32 prof)
+     return (int)OMK_PROF_NUM(prof);
+ }
+ 
+-static int fx_any(const omk_prof_fx *f)
++static int fx_any_base(const omk_prof_fx *f)    /* the fields before API 50 (all a module's struct may have) */
+ {
+     return f->optics[OMK_OPTICS_BLOOM] || f->optics[OMK_OPTICS_HALATION] || f->grain || f->clarity || f->shading ||
+            (f->gnd & 3);
+ }
+ 
++static int fx_any(const omk_prof_fx *f)
++{
++    return fx_any_base(f) || f->pinhole || f->white_edge;
++}
++
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+ {
+     omk_prof_fx *d;
+     int k = fx_slot(prof), was;
++    u32 pin = 0, edge = 0;
+ 
+     if (!m || k < 0 || (m->state != MOD_LOADING && m->state != MOD_RUNNING) || (fx_owner && fx_owner != m))
+         return -1;
+@@ -336,9 +342,17 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+     for (u32 i = 0; f && i < 4; i++)
+         if (f->shape[i] < -2 || f->shape[i] > 2)
+             return -1;
++    if (f && m->api >= 50) {                /* API 50: the fields after gnd_shape (an older module's struct ends there) */
++        pin = f->pinhole;
++        edge = f->white_edge;
++        if (pin > 5 || edge > 5)
++            return -1;
++    }
+     d = &fx[k];
+     was = fx_any(d);
+-    if (f && fx_any(f)) {
++    if (f && (fx_any_base(f) || pin || edge)) {
++        d->pinhole = (u8)pin;
++        d->white_edge = (u8)edge;
+         d->tile = f->tile;
+         d->chroma = f->chroma;
+         d->optics[OMK_OPTICS_BLOOM] = f->optics[OMK_OPTICS_BLOOM];
+@@ -359,10 +373,10 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+     }
+     if (was != fx_any(d) || fx_any(d))
+         log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u, clarity %d, shading %d, "
+-                   "gnd %x line %u shape %x",
++                   "gnd %x line %u shape %x, pin hole %u, white edge %u",
+                    k ? "colour profile" : "Color Creator", (u32)k, d->optics[OMK_OPTICS_BLOOM],
+                    d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma, (int)d->clarity,
+-                   (int)d->shading, d->gnd, d->gnd_line, d->gnd_shape);
++                   (int)d->shading, d->gnd, d->gnd_line, d->gnd_shape, d->pinhole, d->white_edge);
+     return grain_on() ? 0 : -2;            /* the route's hooks are in; grain itself needs a tile too */
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/gndmask.h b/src/platform/om5m2/fw1100/gndmask.h
+index 502cc2a..88b41f7 100644
+--- a/src/platform/om5m2/fw1100/gndmask.h
++++ b/src/platform/om5m2/fw1100/gndmask.h
+@@ -108,17 +108,93 @@ static inline u32 vig_gain(u32 x, u32 y, s32 shade)
+     return (2 * GND_FULL * (u32)pow2[(64 - e) & 63] + 16384) >> 15;
+ }
+ 
+-/* The whole Live View mask into dst (as gnd_mask_fill): the vignette times the ND, 1027 the full gain */
+-static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 gnd, u32 line, u32 shape)
++/* Caduceus (R5-42, core 0074): the ART filters' Pin Hole and White Edge as masks of ours. The firmware builds both as
++ * a radial curve over r^2 (0x6036eee7: 1024 in the middle down to 0, for Pin Hole a gain on case 9, for White Edge the
++ * picture's weight on case 13 - the rest the blend's colour, white); ours are a smoothstep between two radii.
++ * Pin Hole is round (the radius in half-heights: the corner 1.667), White Edge follows the frame (the radius over the
++ * half-width and half-height: the side's middle 1, the corner 1.414). Levels 1..5, 0 - none (every sample full) */
++#define LV_SQRT_ONE 1024                    /* radii in Q10 */
++
++static inline u32 lv_isqrt(u32 v)
++{
++    u32 r = 0, b = 1u << 30;
++
++    while (b > v)
++        b >>= 2;
++    while (b) {
++        if (v >= r + b) {
++            v -= r + b;
++            r = (r >> 1) + b;
++        } else {
++            r >>= 1;
++        }
++        b >>= 2;
++    }
++    return r;
++}
++
++/* 1024 at or inside r0, 0 at or past r1, smoothstep between (Q10 radii) */
++static inline u32 lv_fall(u32 r, u32 r0, u32 r1)
++{
++    s32 t;
++
++    if (r <= r0)
++        return 1024;
++    if (r >= r1)
++        return 0;
++    t = (s32)((r - r0) * 1024 / (r1 - r0));
++    return (u32)(1024 - (t * t / 1024) * (3072 - 2 * t) / 1024);
++}
++
++/* Pin Hole's gain 0..1024: the outer radius 1.88 (level 1, the corners just dark) to 1.40 (level 5), the inner 45 % of it */
++static inline u32 pin_gain(u32 x, u32 y, u32 pin)
++{
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1) - GND_H;
++    u32 r, r1;
++
++    if (!pin)
++        return 1024;
++    r = lv_isqrt((u32)(X * X + Y * Y) * (1024u * 1024u / (GND_H * GND_H)));
++    r1 = 2048 - 123 * pin;                  /* 2.0 - 0.12 level, Q10 */
++    return lv_fall(r, r1 * 45 / 100, r1);
++}
++
++/* White Edge's weight of the picture 0..1024 (the rest white): the inner radius 1.25 (level 1: the corners) to 0.85
++ * (level 5: into the sides), the band 0.28 to 0.40 wide */
++static inline u32 edge_weight(u32 x, u32 y, u32 edge)
++{
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1) - GND_H;
++    u32 r, r0;
++
++    if (!edge)
++        return 1024;
++    r = lv_isqrt((u32)(X * X) * (1024u * 1024u / (GND_W * GND_W)) + (u32)(Y * Y) * (1024u * 1024u / (GND_H * GND_H)));
++    r0 = 1382 - 102 * edge;                 /* 1.35 - 0.10 level */
++    return lv_fall(r, r0, r0 + 256 + 31 * edge);
++}
++
++/* The whole Live View mask into dst (as gnd_mask_fill): the vignette times the ND times Pin Hole, 1027 the full gain */
++static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin)
+ {
+     u32 x, y, a, b;
+ 
+     for (y = 0; y < GND_H; y++)
+         for (x = 0; x < GND_W; x += 2) {
+-            a = vig_gain(x, y, shade) * gnd_gain(x, y, gnd, line, shape) / GND_FULL;
+-            b = vig_gain(x + 1, y, shade) * gnd_gain(x + 1, y, gnd, line, shape) / GND_FULL;
++            a = vig_gain(x, y, shade) * gnd_gain(x, y, gnd, line, shape) / GND_FULL * pin_gain(x, y, pin) / 1024;
++            b = vig_gain(x + 1, y, shade) * gnd_gain(x + 1, y, gnd, line, shape) / GND_FULL * pin_gain(x + 1, y, pin) /
++                1024;
+             *dst++ = a | b << 16;
+         }
+ }
+ 
++/* White Edge's mask into dst: the weights, 1024 the picture alone */
++static inline void lv_edge_fill(volatile u32 *dst, u32 edge)
++{
++    u32 x, y;
++
++    for (y = 0; y < GND_H; y++)
++        for (x = 0; x < GND_W; x += 2)
++            *dst++ = edge_weight(x, y, edge) | edge_weight(x + 1, y, edge) << 16;
++}
++
+ #endif
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 9fcedc5..5045686 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -203,6 +203,10 @@
+ #define LM_FORMAT 0x00a0080cu               /* +8 format 0x80c (u16 gains), +10 the row 160 samples */
+ #define LM_SIZE 0x007800a0u                 /* +12/+16 160 x 120 */
+ #define LM_MIDDLE 0x003c0050u               /* +24 the middle 80, 60 (the stock Pin Hole mask's: 64, 48 of 128 x 96) */
++#define EFFECT_EDGE 0x500                   /* core 0074: White Edge's code, case 13 - the picture's weight on input C, the
++                                               rest the blend's colour (0x8080ff, white, for a key not 0x101006c) */
++#define CASE_EDGE 13
++#define OUT_STAGE 0xF005                    /* a still's pass to the outputs (STEP_OUT, STEP_M_OUT, STEP_B_OUT) */
+ #define MD_MAX 8                            /* debug: mask effect passes dumped (R5-42) */
+ #define PC_MAX 64                           /* debug: Live View pass kinds counted per CPU (R5-42: the ART modes' too) */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
+@@ -264,6 +268,8 @@ typedef struct {
+     s32 shade;                              /* the profile's shading -5..5; 0 - none, or the shading pass not in the list */
+     u32 gnd;                                /* API 42: the graduated ND (gnd | line << 8 | shape << 16), 0 - none, or the
+                                                band pass not in the list; it takes the place of the shading */
++    u32 smask;                              /* core 0074: our mask (lm_desc) on its pass to the outputs - Pin Hole or White
++                                               Edge on the profile; the stock shading and band passes then not used */
+ } tex_live_t;
+ 
+ typedef struct {
+@@ -321,6 +327,10 @@ typedef struct {
+      * Live View developments take it (0 none), its descriptor for input C (B+532), two buffers (the core task fills the
+      * one not shown, then points the descriptor at it); S counts the passes given it */
+     u32 lm_key, lm_cur, lm_buf[2];
++    u32 lm_code, lm_case;                   /* the effect code and the case: 0xa00 / 30 the gains, 0x500 / 13 White Edge's
++                                               weights (the rest white) */
++    u32 smask;                              /* core 0074: the profile's stills take the mask too (Pin Hole, White Edge) */
++    u32 lm_sgave[CPUS];                     /* stills' passes to the outputs given it */
+     u32 lm_desc[16];
+     u32 lm_gave[CPUS], lm_zoom[CPUS];
+ #ifdef OMK_DEBUG
+@@ -449,7 +459,7 @@ static int gate_mask(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
+         *(const u16 *)(B + B_TYPE) != LIVE_TYPE || *(const u16 *)(B + B_FORMAT) >> 8 != LIVE_CLASS)
+         return 0;
+     e = *(const u16 *)(B + B_EFFECT);
+-    if (e != 0 && e != EFFECT_MASK)
++    if (e != 0 && e != t->lm_code)
+         return 0;
+     return *(const u32 *)(ctx + CTX_OUT) == (u32)(B + B_OUT);
+ }
+@@ -563,13 +573,31 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+ 
+         for (j = 0; j < 16; j++)
+             d[j] = t->lm_desc[j];
+-        *(u16 *)(B + B_EFFECT) = EFFECT_MASK;
++        *(u16 *)(B + B_EFFECT) = (u16)t->lm_code;
+         if (!*(const u16 *)(B + B_ZOOM)) {
+             *(u16 *)(B + B_ZOOM) = 0x400;
+             t->lm_zoom[cpu]++;
+         }
+         t->lm_gave[cpu]++;
+-        return CASE_MASK;                   /* the mask in place of the grain: one case a pass */
++        return t->lm_case;                  /* the mask in place of the grain: one case a pass */
++    }
++    if (t->lm_key && *(const u16 *)(B + B_STAGE) == OUT_STAGE &&
++        (!*(const u16 *)(B + B_EFFECT) || *(const u16 *)(B + B_EFFECT) == t->lm_code)) {
++        /* core 0074: a still of ours whose pass to the outputs is the plain one (wl_after with smask): the mask there,
++           as the stock shading's callback gives its map (STEP_M_OUT: the code, then the case from it) */
++        u32 h = (u32)B - H_B, i, j, *d = (u32 *)(B + B_MASK);
++
++        for (i = 0; i < TEX_LIVE && !(t->live[i].h == h && t->live[i].smask); i++)
++            ;
++        if (i < TEX_LIVE) {
++            for (j = 0; j < 16; j++)
++                d[j] = t->lm_desc[j];
++            *(u16 *)(B + B_EFFECT) = (u16)t->lm_code;
++            if (!*(const u16 *)(B + B_ZOOM))
++                *(u16 *)(B + B_ZOOM) = 0x400;
++            t->lm_sgave[cpu]++;
++            return t->lm_case;
++        }
+     }
+     if ((stock & 0xff) != 0)
+         return stock;
+@@ -727,7 +755,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+     u32 slot, e = 0, seq, st, what, rec, t0, builds, i, mode, gain = 0, fill = 0, route = 0, chroma = 0, tag = 0;
+     u32 stale = 0, age, oldest, bare = 0;
+     s32 shade = 0;
+-    u32 gnd = 0;
++    u32 gnd = 0, smask = 0;
+     u16 par[3];
+ 
+     what = tex_check(h);
+@@ -780,8 +808,9 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         if (pkey(t, *(const u32 *)(h + H_KEY))) {
+             shade = t->shade;               /* a colour profile's shading: its stills only */
+             gnd = t->band_hook ? t->gnd : 0;    /* API 42: and its graduated ND */
++            smask = t->smask;               /* core 0074: our mask on its pass to the outputs */
+         }
+-        if (!gain && (t->optics || shade || gnd) && route != DRV_GRAIN_GF)
++        if (!gain && (t->optics || shade || gnd || smask) && route != DRV_GRAIN_GF)
+             route = DRV_GRAIN_LIST;         /* the optics layer alone: the mask route's list, no grain blended (the
+                                                camera, card129: a picture without grain) */
+         if (*(const u32 *)(h + H_KEY) != t->key && (!t->prof || route == DRV_GRAIN_GF))
+@@ -803,6 +832,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         t->live[slot].tag = tag;
+         t->live[slot].shade = shade;
+         t->live[slot].gnd = gnd;
++        t->live[slot].smask = smask;
+         t->live[slot].t0 = drv_ticks();
+         t->live[slot].h = (u32)h;
+     }
+@@ -897,7 +927,7 @@ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+     if (key == t->key) {
+         if ((!t->gain && !t->optics) || !drv_look_active())
+             return 0;                       /* not the look's still, or its strength is Off and no optics layer */
+-    } else if (!pkey(t, key) || !t->prof || (!t->gain && !t->optics && !t->shade && !t->gnd) ||
++    } else if (!pkey(t, key) || !t->prof || (!t->gain && !t->optics && !t->shade && !t->gnd && !t->smask) ||
+                t->route == DRV_GRAIN_GF ||
+                drv_look_active()) {
+         return 0;                           /* API 38: a colour profile's still only while its effects are in force, and
+@@ -1014,6 +1044,11 @@ void drv_grain_wl_after(u8 *h)
+         if (m >= 2 || (*(const u32 *)(h + H_FLAGS) & SETUP_FLAGS & ~SHADE_FLAG)) {
+             t->live[i].shade = 0;           /* the layer's own pass to the outputs; or flags the setup would build for */
+             t->live[i].gnd = 0;
++            t->live[i].smask = 0;
++        }
++        if (t->live[i].smask) {             /* core 0074: our mask has the vignette and the ND in it: the plain pass */
++            t->live[i].shade = 0;
++            t->live[i].gnd = 0;
+         }
+         if (t->live[i].gnd && !band_mask_there(h))
+             t->live[i].gnd = 0;             /* no stock mask to load for this picture's variant: the setup would fail */
+@@ -1025,6 +1060,7 @@ void drv_grain_wl_after(u8 *h)
+     } else {
+         t->live[i].shade = 0;               /* no pass of ours to the outputs */
+         t->live[i].gnd = 0;
++        t->live[i].smask = 0;
+     }
+     r = &t->ring[t->live[i].ring & (TEX_RING - 1)];
+     r->detail = list | n << 8;
+@@ -1464,18 +1500,22 @@ static void tex_service(volatile tex_t *t)
+         }
+     }
+     {   /* R5-42: the live view mask, its first passes after each change of key */
+-        static u32 lm_said, lm_key_said;
+-        u32 g = 0, z = 0;
++        static u32 lm_said, lm_key_said, lm_code_said, lm_still_said;
++        u32 g = 0, z = 0, sg = 0;
+ 
+         for (i = 0; i < CPUS; i++) {
+             g += t->lm_gave[i];
+             z += t->lm_zoom[i];
++            sg += t->lm_sgave[i];
+         }
+-        if (t->lm_key != lm_key_said || (g && !lm_said)) {
+-            log_diag("grain: live view mask for job key %u (buffer %u at %08x); given %u passes, %u had zoom 0",
+-                     t->lm_key, t->lm_cur, t->lm_desc[0], g, z);
++        if (t->lm_key != lm_key_said || t->lm_code != lm_code_said || (g && !lm_said) || sg != lm_still_said) {
++            log_diag("grain: live view mask for job key %u, code %x case %u (buffer %u at %08x); given %u passes, %u had "
++                     "zoom 0; stills' passes to the outputs %u", t->lm_key, t->lm_code, t->lm_case, t->lm_cur,
++                     t->lm_desc[0], g, z, sg);
+             lm_key_said = t->lm_key;
++            lm_code_said = t->lm_code;
+             lm_said = g;
++            lm_still_said = sg;
+         }
+     }
+     k = drv_alloc_mode();
+@@ -1665,17 +1705,18 @@ void drv_grain_live(u32 key, u32 y, u32 c)
+ 
+ /* R5-42: the profile's Live View mask (core task): key 0, or no vignette and no ND - none. 0, -1 values refused, -2 no
+  * driver, -3 no memory (or not in the direct window) */
+-int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape)
++int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge)
+ {
+     volatile tex_t *t = tex();
+     u32 st, k, next, u;
+ 
+     if (!t)
+         return -2;
+-    if (shade < -5 || shade > 5 || gnd_check(gnd, line, shape) || key >= 12)
++    if (shade < -5 || shade > 5 || gnd_check(gnd, line, shape) || key >= 12 || pin > 5 || edge > 5)
+         return -1;
+-    if (!key || (!shade && !(gnd & 3))) {
++    if (!key || (!shade && !(gnd & 3) && !pin && !edge)) {
+         t->lm_key = 0;
++        t->smask = 0;
+         return 0;
+     }
+     for (k = 0; k < 2; k++)
+@@ -1691,7 +1732,10 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape)
+         }
+     next = t->lm_key ? t->lm_cur ^ 1 : t->lm_cur;  /* the one no pass reads now */
+     u = t->lm_buf[next] + DRV_UNCACHED;
+-    lv_mask_fill((volatile u32 *)u, shade, gnd, line, shape);
++    if (edge)                               /* White Edge: its weights (one case a pass - the gains not with it) */
++        lv_edge_fill((volatile u32 *)u, edge);
++    else
++        lv_mask_fill((volatile u32 *)u, shade, gnd, line, shape, pin);
+     st = drv_lock();
+     t->lm_desc[1] = 0;
+     t->lm_desc[2] = LM_FORMAT;
+@@ -1703,22 +1747,26 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape)
+         t->lm_desc[k] = 0;
+     t->lm_desc[0] = u;                      /* the uncached alias, as the stock descriptors hold */
+     t->lm_cur = next;
++    t->lm_code = edge ? EFFECT_EDGE : EFFECT_MASK;
++    t->lm_case = edge ? CASE_EDGE : CASE_MASK;
+     t->lm_key = key;
++    t->smask = pin || edge;
+     drv_unlock(st);
+     return 0;
+ }
+ 
+-void drv_grain_live_mask_stats(u32 *gave, u32 *zoom)
++void drv_grain_live_mask_stats(u32 *gave, u32 *zoom, u32 *stills)
+ {
+     volatile tex_t *t = tex();
+     u32 i;
+ 
+-    *gave = *zoom = 0;
++    *gave = *zoom = *stills = 0;
+     if (!t)
+         return;
+     for (i = 0; i < CPUS; i++) {
+         *gave += t->lm_gave[i];
+         *zoom += t->lm_zoom[i];
++        *stills += t->lm_sgave[i];
+     }
+ }
+ 
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index bb884ff..f74d419 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 49
++#define OMK_API_VERSION 50
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -97,6 +97,12 @@ typedef struct omk_prof_fx {
+                                                the width; landscape: the sensor's frame) */
+     u8 gnd_shape;                           /* bits 0-1 the transition: 0 soft (20 % of the height), 1 medium (10 %), 2
+                                                hard (5 %); bits 2-7 the tilt, signed, -18..18 x 5 degrees, + clockwise */
++    /* API 50: the ART filters' Pin Hole and White Edge, in Live View and on the stills (masks of the core's own on the
++     * Live View development and on the still's pass to the outputs, not with Bloom or Halation); read from modules
++     * built for API 50 or later only */
++    u8 pinhole;                             /* 0 none, 1..5: a round dark fall-off, stronger and closer in */
++    u8 white_edge;                          /* 0 none, 1..5: the frame's edges to white (in place of the gains above in
++                                               Live View) */
+ } omk_prof_fx;
+ /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
+ typedef void (*omk_prof_fn)(u32 prof, void *ctx);
+diff --git a/tests/host/test_gndmask.c b/tests/host/test_gndmask.c
+index b87c065..9c05be6 100644
+--- a/tests/host/test_gndmask.c
++++ b/tests/host/test_gndmask.c
+@@ -99,7 +99,7 @@ int main(void)
+         s32 sh;
+         u32 c, mid;
+ 
+-        lv_mask_fill(m, 0, 0, 50, 0);
++        lv_mask_fill(m, 0, 0, 50, 0, 0);
+         for (y = 0; y < GND_H; y++)
+             for (x = 0; x < GND_W; x++)
+                 if (at(x, y) != GND_FULL)
+@@ -107,7 +107,7 @@ int main(void)
+         for (sh = -5; sh <= 5; sh++) {
+             if (!sh)
+                 continue;
+-            lv_mask_fill(m, sh, 0, 50, 0);
++            lv_mask_fill(m, sh, 0, 50, 0, 0);
+             mid = at(GND_W / 2, GND_H / 2);
+             c = at(0, 0);
+             if (sh < 0 && !(c < mid && mid >= GND_FULL - 2))
+@@ -123,18 +123,57 @@ int main(void)
+             if (at(GND_W - 1, GND_H - 1) != c || at(GND_W - 1, 0) != c || at(0, GND_H - 1) != c)
+                 FAIL("lv mask %d: corners differ", (int)sh);
+         }
+-        lv_mask_fill(m, -5, 0, 50, 0);
++        lv_mask_fill(m, -5, 0, 50, 0, 0);
+         if (at(0, 0) > GND_FULL / 2 || at(0, 0) < GND_FULL / 4)
+             FAIL("lv mask -5: corner %u not about 1.5 stops", at(0, 0));
+-        lv_mask_fill(m, 0, 2, 50, shape_of(2, 0));
++        lv_mask_fill(m, 0, 2, 50, shape_of(2, 0), 0);
+         if (at(0, 0) != GND_FULL >> 2 || at(0, GND_H - 1) != GND_FULL)
+             FAIL("lv mask: the ND alone %u %u", at(0, 0), at(0, GND_H - 1));
+-        lv_mask_fill(m, -5, 2, 50, shape_of(2, 0));
++        lv_mask_fill(m, -5, 2, 50, shape_of(2, 0), 0);
+         g = at(0, 0);
+-        lv_mask_fill(m, -5, 0, 50, 0);
++        lv_mask_fill(m, -5, 0, 50, 0, 0);
+         if (g >= at(0, 0) || g > GND_FULL / 4)
+             FAIL("lv mask: the ND not multiplied in (%u, vignette %u)", g, at(0, 0));
+     }
++    {   /* Pin Hole (core 0074): full in the middle, darker outwards, stronger with the level, round (the same at the
++           same distance across and down); White Edge: the picture alone in the middle, less of it at the edges, the
++           level reaching further in, the frame's shape (the sides' middles alike at level 5) */
++        u32 lv, prev = GND_FULL + 1, e0;
++
++        for (lv = 1; lv <= 5; lv++) {
++            lv_mask_fill(m, 0, 0, 50, 0, lv);
++            if (at(GND_W / 2, GND_H / 2) < GND_FULL - 4 || at(30, 22) >= prev || at(0, 0) > GND_FULL / 2)
++                FAIL("pin hole %u: middle %u corner %u, inside %u (before %u)", lv, at(GND_W / 2, GND_H / 2), at(0, 0),
++                     at(30, 22), prev);
++            if (at(GND_W / 2 - 50, GND_H / 2) != at(GND_W / 2, GND_H / 2 - 50))
++                FAIL("pin hole %u: not round (%u, %u)", lv, at(GND_W / 2 - 50, GND_H / 2), at(GND_W / 2, GND_H / 2 - 50));
++            prev = at(30, 22);
++        }
++        lv_mask_fill(m, 0, 0, 50, 0, 5);
++        if (at(0, 0) != 0)
++            FAIL("pin hole 5: corner %u not black", at(0, 0));
++        lv_mask_fill(m, -3, 0, 50, 0, 2);
++        g = at(10, 10);
++        lv_mask_fill(m, 0, 0, 50, 0, 2);
++        if (g >= at(10, 10))
++            FAIL("pin hole with vignette not darker (%u, %u)", g, at(10, 10));
++        prev = 1025;
++        for (lv = 1; lv <= 5; lv++) {
++            lv_edge_fill(m, lv);
++            if (at(GND_W / 2, GND_H / 2) != 1024 || at(0, 0) > 600)
++                FAIL("white edge %u: middle %u corner %u", lv, at(GND_W / 2, GND_H / 2), at(0, 0));
++            e0 = at(0, 0);
++            if (lv > 1 && e0 >= prev && e0)
++                FAIL("white edge %u: side %u not whiter than %u", lv, e0, prev);
++            prev = e0;
++        }
++        lv_edge_fill(m, 5);
++        if (at(0, GND_H / 2) > 900 || at(GND_W / 2, 0) > 900 || at(GND_W / 2, GND_H / 4) < 1000)
++            FAIL("white edge 5: sides %u %u, inside %u", at(0, GND_H / 2), at(GND_W / 2, 0), at(GND_W / 2, GND_H / 4));
++        lv_edge_fill(m, 0);
++        if (at(0, 0) != 1024)
++            FAIL("white edge 0 not plain");
++    }
+     if (!bad)
+         puts("ok");
+     return bad;
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 0c65fc7..1e351a3 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -394,7 +394,7 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     {   /* API 38: effects of colour profiles and Color Creator - ranges, the owner, the picture mode in force */
+         extern int host_look_active, host_pm_cc;
+         extern u32 host_grain_tiles;
+-        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, 0, 0, 0}, now;
++        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, 0, 0, 0, 0, 0}, now;
+         omk_mod other;
+ 
+         CHECK(api->version >= 38 && api->prof_effects != 0);
+@@ -451,6 +451,21 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(prof_fx_now(&now) == 1);      /* profile 2's kept */
+         memset(&fx, 0, sizeof(fx));
+         CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0 && !prof_fx_now(&now));   /* all zero: cleared */
++        {   /* API 50: Pin Hole and White Edge - 0..5, read from a module built for 50 or later only */
++            u32 api_was = m->api;
++
++            m->api = 50;
++            fx.pinhole = 6;
++            CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++            fx.pinhole = 3;
++            fx.white_edge = 2;
++            CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0);
++            CHECK(prof_fx_now(&now) == 1 && now.pinhole == 3 && now.white_edge == 2);
++            m->api = 49;                    /* an older module: the fields are not its */
++            CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0 && !prof_fx_now(&now) && !now.pinhole);
++            m->api = api_was;
++            memset(&fx, 0, sizeof(fx));
++        }
+         host_prof = OMK_PROF_MONO(2);
+         host_grain_tiles = 0;
+     }
+-- 
+2.43.0
+

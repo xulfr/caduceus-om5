@@ -70,7 +70,7 @@ int ws_grade_deg(int pos)
 /* An effect's strength (0..5) */
 static int is_strength(int p)
 {
-    return p >= WP_HALATION && p < WP_WBMODE && !((p - WP_HALATION) % 3);
+    return (p >= WP_HALATION && p < WP_WBMODE && !((p - WP_HALATION) % 3)) || p == WP_PINHOLE || p == WP_WEDGE;
 }
 
 /* A choice, not an amount: its adjustment is the one chosen + 1 (0: the base's), so a change of base keeps it */
@@ -81,6 +81,8 @@ static int is_choice(int p)
 
 int ws_lo(int p)
 {
+    if (p == WP_PINHOLE || p == WP_WEDGE)
+        return 0;
     if (p >= WP_GRADE)
         return p < WP_GLUM ? -1 : p == WP_GBLEND ? -RX_GR_BLEND_MAX : p == WP_GHUE || p == WP_GSAT ? 0 : -RX_GR_LUM_MAX;
     if (p >= WP_RGB)
@@ -104,6 +106,8 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p == WP_PINHOLE || p == WP_WEDGE)
+        return RX_ART_MAX;
     if (p >= WP_GRADE)
         return p < WP_GLUM ? 1 : p == WP_GBLEND ? RX_GR_BLEND_MAX : p == WP_GHUE ? 35 : p == WP_GSAT ? 10 : RX_GR_LUM_MAX;
     if (p >= WP_RGB)
@@ -241,10 +245,10 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][6] = {
         [WT_BASE] = {WP_BASE, WP_BASE_MIX, 0, -1, 0, -1}, [WT_COLOUR] = {WP_SAT, WP_LIGHT + 11, 0, -1, 0, -1},
-        [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_COUNT - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
+        [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_GRADE + RX_GRADE_N - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
         [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1, 0, -1},
         [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
-        [WT_FX] = {WP_SHADING, WP_GND_TILT, 0, -1}};
+        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_WEDGE, 0, -1}};
     struct recipe now;
     int n = 0;
 
@@ -370,7 +374,7 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             static const char *const shape[FX_COUNT]={"Halation shape","Glow shape"};   /* radius, threshold */
             const struct effect_capability *effect=&studio_effects[i];
             int p=effect->colour_param;
-            if(p==WP_SHADING||p==WP_GND)continue;        /* R5-42: on Effects (live) */
+            if(p==WP_SHADING||p==WP_GND||p==WP_PINHOLE||p==WP_WEDGE)continue;   /* R5-42: on Effects (live) */
             if(p!=WP_GRAIN && !ws_effects_on)continue;   /* round 28: grain only */
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
             if(p==WP_GRAIN){            /* film grain's strength (round 22, owner: film grain on colour profiles, not
@@ -385,11 +389,12 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             ws_def(&out[n++],shape[i],CK_PAIR,p+1,p+2,"Front: radius, rear: threshold, steps over OMKIT.INI's");
         }
         break;
-    case WT_FX:                         /* R5-42: the effects Live View shows (core 0073: our mask on case 30) */
-        ws_def(&out[n++], studio_effects[FX_VIGNETTE].name, CK_NUM, WP_SHADING, -1, studio_effects[FX_VIGNETTE].colour_note);
-        /* stops and where the line is; then its edge and tilt */
-        ws_def(&out[n++], studio_effects[FX_GND].name, CK_PAIR, WP_GND, WP_GND_LINE, studio_effects[FX_GND].colour_note);
-        ws_def(&out[n++], "ND edge", CK_PAIR, WP_GND_EDGE, WP_GND_TILT, "Front: soft, medium or hard; rear: the tilt");
+    case WT_FX:                         /* R5-42: the effects Live View shows (core 0073/0074: our masks). The graduated
+                                           ND not here (owner 2026-12-14: not wanted); a recipe's is kept and applied */
+        for (int i = FX_VIGNETTE; i < FX_COUNT; i++)
+            if (i != FX_GND)
+                ws_def(&out[n++], studio_effects[i].name, CK_NUM, studio_effects[i].colour_param, -1,
+                       studio_effects[i].colour_note);
         break;
     }
     return n;
@@ -570,7 +575,8 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
             ws_cat(buf, &n, " +fx");
         return buf;
     case WT_FX:
-        return v->x[RX_SHADING] && v->x[RX_GND] ? "Vignette, ND" : v->x[RX_SHADING] ? "Vignette" : v->x[RX_GND] ? "Grad ND" :
+        k = (v->x[RX_SHADING] != 0) + (v->x[RX_PINHOLE] != 0) + (v->x[RX_WHITE_EDGE] != 0);
+        return k >= 2 ? "Several" : v->x[RX_SHADING] ? "Vignette" : v->x[RX_PINHOLE] ? "Pin Hole" : k ? "White Edge" :
                "None";
     }
     return buf;

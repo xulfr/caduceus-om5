@@ -91,6 +91,26 @@ run on a camera.
   the S hook with B+1838 = 0xa00 and B+1842 = 0x400 if 0. It takes the place of Live View grain on that pass.
 - Next on this route: Pin Hole and White Edge as masks of ours (same case), Frame on input B (B+468).
 
+## Pin Hole and White Edge (core 0074)
+
+- The firmware's builders: Pin Hole `0x603a3ccb` (cache of 4, parameters 2 bytes of level) -> `0x603a50a3`: mask
+  format 0x80c, size from a table by level, filled by a callback over a radial curve; White Edge `0x603a3ea6` ->
+  `0x603a557a` -> `0x6036f0e2` -> `0x6036eee7(128, 128, buf, curve, kx, ky)`: per quadrant, value = curve(kx dx^2 +
+  ky dy^2) + 7, the curve 64 shorts from 1024 to 0. So both masks are radial curves; ours are smoothsteps between two
+  radii (gndmask.h `pin_gain`, `edge_weight`), not the firmware's tables.
+- Case 13 (`0x603d80e8`): mode 0x1002, select 0x151500, +0x1d3c the colour 0x8080ff (Y 255: white; key 0x101006c Gentle
+  Sepia its own) - the mask is the picture's weight. Case 9/30: the mask a gain.
+- Stills: the profile's still ends in the plain pass to the outputs (STEP_OUT, stage 0xF005); S gives it our
+  descriptor and code as the stock shading callback does on STEP_M_OUT. Not with Bloom or Halation (their own pass).
+
+## Diorama, Star Light, Frame (next)
+
+- Live View census (round 44): Diorama (key 0x0101006a) adds stage 0xF005 kind 3 passes with cases 10 and 2 (case 10
+  blends two YUV planes, B+468/B+532: a blurred copy and the picture); Star Light (0x01010077) stages 0x501-0x504 and
+  0xF005 with cases 11, 9, 4. Both need passes a colour profile's Live View job does not have (the planner never runs
+  for it): stills first, through the ART planner list (W) and the setup gate (G) as the shading route does.
+- Frame: input B (B+468) from `0x603a40a5`'s record; a frame image, not a mask - its format next.
+
 ## Proposal
 
 1. Prove the route first with one effect that is only a last pass: a debug card where a `[CADCOLOR]`/core INI key

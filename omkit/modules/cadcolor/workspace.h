@@ -29,7 +29,8 @@ enum ws_param {
     WP_GRADE = WP_RGB + RX_RGB_N,                       /* the colour grade, RX_GRADE's fields in order: */
     WP_GFINE = WP_GRADE, WP_GLUM = WP_GRADE + 3,        /*   each zone's fine hue, luminance */
     WP_GBLEND = WP_GRADE + 6, WP_GHUE, WP_GSAT, WP_GGLUM,   /*   the overlap; the global zone's hue, strength, luminance */
-    WP_COUNT = WP_GRADE + RX_GRADE_N
+    WP_PINHOLE = WP_GRADE + RX_GRADE_N, WP_WEDGE,      /* R5-42: Pin Hole, White Edge (RX_PINHOLE, RX_WHITE_EDGE) */
+    WP_COUNT
 };
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
 /* The WB mode is a choice, not an amount: its adjustment is the mode chosen + 1 (0: the base's mode), so a change of

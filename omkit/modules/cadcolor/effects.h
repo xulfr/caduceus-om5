@@ -7,7 +7,7 @@
 #include "mono.h"
 #include "workspace.h"
 
-enum studio_effect { FX_HALATION, FX_GLOW, FX_GRAIN, FX_CLARITY, FX_VIGNETTE, FX_GND, FX_COUNT };
+enum studio_effect { FX_HALATION, FX_GLOW, FX_GRAIN, FX_CLARITY, FX_VIGNETTE, FX_GND, FX_PINHOLE, FX_WEDGE, FX_COUNT };
 struct effect_capability {
     const char *name, *unavailable, *colour_note;
     int colour_param, mono_control;
@@ -25,6 +25,12 @@ static const struct effect_capability studio_effects[FX_COUNT]={
      WP_SHADING,MC_SHADING},
     {"Graduated ND","Not available",
      "Front: stops, + the top darker, - the bottom; rear: the line. In Live View with the vignette (core 0073); on the "
-     "stills in place of it (core 0034)",WP_GND,-1}
+     "stills in place of it (core 0034)",WP_GND,-1},
+    {"Pin Hole","Not available",
+     "The ART filter's: a round dark fall-off, in Live View and on the stills (core 0074); with the vignette",
+     WP_PINHOLE,-1},
+    {"White Edge","Not available",
+     "The ART filter's: the edges to white, in Live View and on the stills (core 0074); in place of the vignette and "
+     "Pin Hole",WP_WEDGE,-1}
 };
 #endif

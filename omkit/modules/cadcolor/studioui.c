@@ -815,7 +815,7 @@ static void g_ctl(struct display_list *d,int y,const struct ws_ctl *c,int idx,co
     unsigned cols[GRAD_SEGS];
     int p=c->front,x=PANEL_X+16+g_cx,w=PANEL_W-32-g_cx;
     if(p<0)return;
-    if(p>=WP_RGB){                      /* a channel's point: its opposite to it (R cyan to red) */
+    if(p>=WP_RGB&&p<WP_GRADE){                     /* a channel's point: its opposite to it (R cyan to red) */
         static const unsigned to[3]={0xe05050u,0x50c060u,0x5080f0u},from[3]={0x40b0c0u,0xb050b0u,0xc0b040u};
         int ch=(p-WP_RGB)/5;ramp2(cols,from[ch],to[ch]);
     }
@@ -828,6 +828,8 @@ static void g_ctl(struct display_list *d,int y,const struct ws_ctl *c,int idx,co
     else if(p==WP_WHITES)ramp2(cols,0xc8c8c8u,0xffffffu);
     else if(p==WP_BALANCE){int sh=sector_hue[v->v[EV_TINTS]%12],hh=sector_hue[v->v[EV_TINTS+4]%12];
         ramp2(cols,v->v[EV_TINTS+1]?hsl(sh,60,45):hsl(185,60,45),v->v[EV_TINTS+5]?hsl(hh,80,55):hsl(35,80,55));}
+    else if(p==WP_PINHOLE)ramp2(cols,0xb8bcc4u,0x101010u);    /* R5-42: towards black */
+    else if(p==WP_WEDGE)ramp2(cols,0x5a5f6au,0xffffffu);      /* towards white */
     else ramp_grey(cols);
     (void)h;                            /* R5-39: one line, y its middle */
     int centre=ws_lo(p)<0&&ws_hi(p)>0,lw=g_lw?g_lw:lw_fit(c->label,ROW_LW);
