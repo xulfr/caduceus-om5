@@ -1,23 +1,19 @@
-# Test plan (round 40 card, CADCOLOR 0.48)
+# Test plan (round 41 card, CADCOLOR 0.49)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `docs/CAMERA-DAY-CHECKLIST.md` section V (item 10).
+Detail: `docs/CAMERA-DAY-CHECKLIST.md` section V (items 10, 11).
 
-New: your six points (tone curve, MENU hint, OK flash, Studio at boot, dead code out).
+New: R G B curves on the Tone curve. Round 40's points too.
 
-## 1. Tone curve
-- Contrast +1/-1: curve points stay at their values (a 0 point does not move)? No labels on the curve.
+## 1. R G B curves
+- Tone curve: Left onto the column RGB R G B; Up/Down; trash cycles; tap a tag.
+- R midtones +5: Live View redder in the mids (allow a second)? B black +5: blue shadows?
+- INFO to sliders: same values. Save, reopen: kept? A shot matches Live View?
 
-## 2. Stock tab
-- Scroll every mode: all end with MENU Back.
-
-## 3. OK flash
-- OK on a colour, a mono and a stock profile: the camera's strip briefly shown? (shorter than before?)
-
-## 4. Studio at boot
-- Power on, straight to SCP > Picture Mode: goes back to shooting (no stock strip) until ready, then Studio opens?
-- How long after power-on before it opens?
-
-## 5. Everything else as round 39 (Detail, panels, keys): any regressions?
+## 2. Round 40 (if not done)
+- Contrast +1: curve points stay at their values; no labels on the curve.
+- Stock tab: every mode ends MENU Back.
+- OK on a colour / mono / stock profile: camera strip flash shorter or gone?
+- Power on, straight to SCP > Picture Mode: back to shooting until ready, then Studio?
 
 Report: number + OK / not OK + one line.

@@ -124,6 +124,9 @@ int rx_check(const signed char x[RX_COUNT])
             return 1 + e;
     if (x[RX_BASE_MIX] < 0 || x[RX_BASE_MIX] > RX_BASE_MIX_MAX)
         return 1 + RX_BASE_MIX;
+    for (int e = RX_RGB; e < RX_RGB + RX_RGB_N; e++)
+        if (x[e] < -RX_RGB_MAX || x[e] > RX_RGB_MAX)
+            return 1 + e;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -277,6 +280,8 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     r.x[RX_WB] = (signed char)c;
     r.x[RX_KELVIN] = (signed char)s;
     mix_base(a->x, b->x, w, r.x);
+    for (i = RX_RGB; i < RX_RGB + RX_RGB_N; i++)     /* the R G B curves' points by share */
+        r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, -RX_RGB_MAX, RX_RGB_MAX);
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;

@@ -54,7 +54,11 @@
                                                the Colour Profile's own; also a recipe saved before it) */
 #define RX_BASE2 18                         /* a second picture mode mixed in, enum rx_base ... */
 #define RX_BASE_MIX 19                      /* ... its share 0..RX_BASE_MIX_MAX x 10 % (0: none; then RX_BASE2 is 0) */
-#define RX_COUNT 20
+#define RX_RGB 20                           /* R G B curves (owner 2026-12-14): per channel black, shadows, midtones,
+                                               highlights, white -RX_RGB_MAX..RX_RGB_MAX, at RX_RGB + 5 * channel + point */
+#define RX_RGB_N 15
+#define RX_RGB_MAX 10
+#define RX_COUNT 35
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3

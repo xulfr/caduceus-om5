@@ -282,6 +282,27 @@ int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, 
     return any != 0;
 }
 
+int col_rgb_deltas(const signed char pts[15], s16 d[3][256])
+{
+    int any = 0;
+
+    for (u32 c = 0; c < 3; c++) {
+        const signed char *o = pts + 5 * c;
+        if (!(o[0] | o[1] | o[2] | o[3] | o[4]))
+            continue;
+        any = 1;
+        for (u32 i = 0; i < 256; i++) {
+            u32 k = i >> 6, a = k * 64, len = k < 3 ? 64 : 63;
+            s32 t = k < 4 ? (s32)((i - a) * 4096 / len) : 0;             /* Q12 along the segment */
+            s32 s = (t * t >> 12) * (3 * 4096 - 2 * t) >> 12;            /* smoothstep, Q12 */
+            s32 v = k < 4 ? o[k] * (4096 - s) + o[k + 1] * s : o[4] * 4096;
+            s32 x = d[c][i] + (v * COL_RGB_STEP >> 12);
+            d[c][i] = (s16)x;
+        }
+    }
+    return any;
+}
+
 void col_put_tone(u8 *block, const u16 tone[256])
 {
     add_part(block, OMK_ISPB_P_TONE);

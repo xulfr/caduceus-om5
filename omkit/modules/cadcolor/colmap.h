@@ -46,6 +46,11 @@ int col_put_mono(u8 *block, int filter, int level);
 #define COL_TINTS 6                         /* colour, strength of shadows, midtones, highlights */
 int col_parse_range(const char *text, signed char *out, u32 n, int min, int max);
 int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256]);
+/* R G B curves (owner 2026-12-14): each channel's five points (black, shadows, midtones, highlights, white; -10..10,
+   COL_RGB_STEP a step at the point) added to d by output level, smooth between the points 64 levels apart. 1 when any
+   is set */
+#define COL_RGB_STEP 24
+int col_rgb_deltas(const signed char pts[15], s16 d[3][256]);
 void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256]);
 /* the tone part (OMK_ISPB_P_TONE): 256 nodes on Y, 0..1023; it replaces the camera's tone */
 void col_put_tone(u8 *block, const u16 tone[256]);     /* camera: 3 x 256, R, G, B */

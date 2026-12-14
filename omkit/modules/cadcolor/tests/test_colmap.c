@@ -23,8 +23,37 @@ static s16 get(const u8 *p)
     return (s16)(p[0] | p[1] << 8);
 }
 
+/* The R G B curves' deltas: nothing set changes nothing; a point's step lands at it, others' channels untouched;
+   the curve stays rising (a delta's slope under the camera tone's 16 a level) */
+static void rgb_deltas(void)
+{
+    static s16 d[3][256];
+    signed char p[15] = {0};
+    CHECK(!col_rgb_deltas(p, d) && !d[0][0] && !d[2][255]);
+    p[0] = 10;                              /* R black +10 */
+    p[7] = -10;                             /* G midtones -10 */
+    p[14] = 10;                             /* B white +10 */
+    CHECK(col_rgb_deltas(p, d) == 1);
+    CHECK(d[0][0] == 10 * COL_RGB_STEP && d[0][64] == 0 && d[0][255] == 0);
+    CHECK(d[1][128] == -10 * COL_RGB_STEP && d[1][0] == 0 && d[1][64] == 0 && d[1][192] == 0);
+    CHECK(d[2][255] == 10 * COL_RGB_STEP && d[2][192] == 0 && !d[2][0]);
+    for (int c = 0; c < 3; c++)
+        for (int i = 1; i < 256; i++)
+            CHECK(16 + d[c][i] - d[c][i - 1] > 0);
+    for (int i = 0; i < 15; i++)
+        p[i] = (signed char)(i & 1 ? 10 : -10);   /* the steepest: neighbours apart by 20 steps */
+    for (int c = 0; c < 3; c++)
+        for (int i = 0; i < 256; i++)
+            d[c][i] = 0;
+    col_rgb_deltas(p, d);
+    for (int c = 0; c < 3; c++)
+        for (int i = 1; i < 256; i++)
+            CHECK(16 + d[c][i] - d[c][i - 1] > 0);
+}
+
 int main(void)
 {
+    rgb_deltas();
     static u8 b[OMK_ISPB_SIZE];
     signed char h[COL_COLOURS], l[COL_COLOURS], z[COL_COLOURS] = {0};
     u32 r, c, i, seen = 0;

@@ -68,6 +68,7 @@ typedef struct {
     short wb_kr, wb_kb;                     /* ... and the gains of R and B less 128 of its WB temperature over the camera's */
     signed char mono_on, mono_filter, mono_level;   /* R4-9 experiment: a mono draft's filter as the matrix */
     signed char base[3];                    /* R5-25: the camera base (recipemix.h RX_BASE, RX_BASE2, RX_BASE_MIX) */
+    signed char rgb[RX_RGB_N];              /* the R G B curves (recipemix.h RX_RGB) */
 } prof_t;
 
 static const omk_api *api;
@@ -229,6 +230,8 @@ static void base_from(prof_t *p, const signed char *x)
 {
     for (u32 i = 0; i < 3; i++)
         p->base[i] = x ? x[RX_BASE + i] : 0;
+    for (u32 i = 0; i < RX_RGB_N; i++)      /* the R G B curves too: the recipe's fields the tables use */
+        p->rgb[i] = x ? x[RX_RGB + i] : 0;
 }
 
 /* Whether the base is not the Colour Profile's own (Natural) */
@@ -247,7 +250,8 @@ static int base_on(const prof_t *p)
 
 static int tone_set(const prof_t *p)
 {
-    return col_tone_deltas(p->tints, p->blacks, p->whites, p->balance, deltas);
+    int any = col_tone_deltas(p->tints, p->blacks, p->whites, p->balance, deltas);
+    return col_rgb_deltas(p->rgb, deltas) | any;   /* the R G B curves on the same gamma part */
 }
 
 static int any_set(const prof_t *p)
@@ -2466,7 +2470,7 @@ static void ws_open(int src,int base_src,const struct recipe *base)
     ws_commit_due=0;                        /* a save waiting was the draft before this one */
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
-    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;
+    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;
     for(int t=0;t<WT_COUNT;t++)style.ws_ctl[t]=0;
 }
 static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
@@ -2593,7 +2597,13 @@ static void ws_dial(const struct ws_ctl *c,int half,int steps)
 struct ws_stop{signed char part,ctl,half;};
 static int tone_pt=2;                   /* R5-39: the Tone curve's point (0 black .. 4 white) while on Contrast */
 /* R5-39: the tools with a column down the left (Colour All and Wheel: H S L; Split tone: the bands) */
-static int ws_has_column(int t,int view,int n){return (t==WT_COLOUR&&view%3!=0)||(t==WT_SPLIT&&n>=3);}
+/* The Tone curve's channel steps (RGB, R, G, B round): the D-pad's point kept, Contrast's place the midtones */
+static void tone_channel(int steps)
+{
+    ws_channel=((ws_channel+steps)%WS_CHANNELS+WS_CHANNELS)%WS_CHANNELS;
+    if(style.ws_ctl[WT_TONE]>4)style.ws_ctl[WT_TONE]=ws_channel?tone_pt:style.ws_ctl[WT_TONE];
+}
+static int ws_has_column(int t,int view,int n){return (t==WT_COLOUR&&view%3!=0)||(t==WT_SPLIT&&n>=3)||t==WT_TONE;}   /* Tone: RGB R G B */
 static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *out)
 {
     int k=0;
@@ -2612,7 +2622,7 @@ static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *
         for(int i=3;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
         return k;
     }
-    if(t==WT_TONE && view==0 && n>=6){      /* R5-39 (owner: "the dpad move down from the curve to the contrast"): the
+    if(t==WT_TONE && view==0 && n>=5){   /* R G B: five points, no Contrast */      /* R5-39 (owner: "the dpad move down from the curve to the contrast"): the
                                                curve one stop, its point the rear dial's; then Contrast */
         int s=style.ws_ctl[WT_TONE];
         if(s>=0&&s<5)tone_pt=s;
@@ -2686,10 +2696,13 @@ static void ws_reset_ctl(const struct ws_ctl *c)
 static void ws_reset_tool(int t)
 {
     struct ws_ctl c[WS_CTLS];
-    for(int k=0;k<(t==WT_COLOUR?12:1);k++){
+    int keep=ws_channel;
+    for(int k=0;k<(t==WT_COLOUR?12:t==WT_TONE?WS_CHANNELS:1);k++){   /* Tone: RGB and each channel */
+        if(t==WT_TONE)ws_channel=k;
         int n=ws_controls(t,k,c);
         for(int i=0;i<n;i++)ws_reset_ctl(&c[i]);
     }
+    ws_channel=keep;
 }
 static void default_name(const char *prefix);
 static int copy_room(void);
@@ -3506,6 +3519,7 @@ static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const s
         int b=(style.ws_band%3+2)%3;    /* R5-39: down the column - Highlights, Midtones, Shadows */
         style.ws_band=b;*sel=b;
     }
+    else if(t==WT_TONE)tone_channel(1);   /* owner 2026-12-14: RGB, R, G, B, round */
     (void)st;(void)k;(void)at;(void)c;(void)trash_was;
 }
 static int workspace_key(omk_ev_pm_key *d)
@@ -3611,6 +3625,7 @@ static int workspace_key(omk_ev_pm_key *d)
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
                 int dn=key==OMK_KEY_DOWN;
                 if(t==WT_COLOUR){int s2=*sel+(dn?1:-1);if(s2>=0&&s2<3)*sel=s2;}
+                else if(t==WT_TONE){if(ws_channel+(dn?1:-1)>=0&&ws_channel+(dn?1:-1)<WS_CHANNELS)tone_channel(dn?1:-1);}
                 else{int b=style.ws_band%3+(dn?-1:1);if(b>=0&&b<3){style.ws_band=b;*sel=b;}}
             }
             else if(key==OMK_KEY_LEFT)style.ws_focus=0;
@@ -3640,7 +3655,7 @@ static int workspace_key(omk_ev_pm_key *d)
             }else rail=dir<0;               /* the WB modes too: a value, the front dial's (R5-15) */
             if(rail && ws_has_column(t,view,n)){   /* R5-39: onto the column first */
                 style.ws_part=WS_PART_ROW;style.ws_half=0;
-                if(t==WT_SPLIT)*sel=style.ws_band%3;else if(*sel<0||*sel>2)*sel=0;
+                if(t==WT_SPLIT)*sel=style.ws_band%3;else if(t==WT_COLOUR&&(*sel<0||*sel>2))*sel=0;
             }
             else if(rail)style.ws_focus=0;  /* R5-13: onto the rail (round 20: the rail is out of the tool) */
         }
@@ -3681,6 +3696,8 @@ int studio_touch(int kind,int x,int y)
         case HIT_VIEW:style.ws_view[t]=h.idx;goto done;     /* R5-15: a view, as INFO; the D-pad stays where it was */
         case HIT_SECTOR:style.ws_sector=h.idx;style.ws_focus=1;style.ws_part=WS_PART_COLOUR;goto done;
         case HIT_CTL:   /* R5-14: the D-pad then on what was touched */
+            if(t==WT_TONE && h.idx>=100){   /* the column: that channel */
+                tone_channel(h.idx-100-ws_channel);style.ws_focus=1;style.ws_part=WS_PART_ROW;style.ws_half=0;goto done;}
             if(t==WT_SPLIT && h.idx<3){style.ws_band=h.idx;style.ws_ctl[t]=h.idx;style.ws_focus=1;
                 style.ws_part=WS_PART_CTL;style.ws_half=0;goto done;}
             style.ws_ctl[t]=h.idx;style.ws_focus=1;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;

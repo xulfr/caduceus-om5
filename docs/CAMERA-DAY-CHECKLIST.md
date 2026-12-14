@@ -96,6 +96,9 @@ The panels as the mock-ups: header with view icons, footer with what the dials d
 4. Tone curve: rear dial picks the point, front changes it, Down to Contrast, Up back. No Points row.
 5. WB: mode signs; grid view Up to Kelvin, front A-B, rear G-M.
 6. Touch: the view icons in the header, the column, rows and the grid.
+11. (0.49) Tone curve's column RGB R G B: Left onto it, Up/Down, trash round it, tap a tag. R: raise its midtones -
+   Live View redder in the mids (within about a second)? Its black point: red shadows? Sliders view the same values?
+   Save, reopen: kept? A shot: the same as Live View?
 10. (0.48) Tone curve: Contrast +1 - the curve's points stay where their values say (no point moves with 0 under it);
    no labels on the curve. Stock tab: every mode's hints end MENU Back. OK on a profile (colour, mono, stock): the
    camera's own strip flashes for less time, or not at all? Power on and go straight to the control panel's Picture

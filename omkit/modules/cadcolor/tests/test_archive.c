@@ -184,11 +184,13 @@ static void format_v2(const omk_api *api,u32 bank)
     b->on=1;b->share=60;b->base=copy_named("A",3);b->b=copy_named("B",4);
     b->b.x[RX_GLOW]=4;b->adj[WP_WBMODE]=RXW_DAYLIGHT+1;b->adj[WP_HALATION+2]=-2;b->adj[3]=1;
     b->b.x[RX_GRAIN]=1;b->b.x[RX_GRAIN_TYPE]=9;b->adj[WP_GRAIN_TYPE]=5+1;   /* round 21: the tile, kept */
+    lib.copies[0].x[RX_RGB+4]=-7;b->b.x[RX_RGB+13]=5;b->adj[WP_RGB+1]=2;   /* the R G B curves, kept */
     CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==3);
     u32 plain=REC_HEAD+REC_ENTRY+COPY_BYTES+4+2+RX_COUNT;
     CHECK(files[F_V2A].len==plain+REC_ENTRY+COPY_BYTES+4+BLEND_BYTES+4+2+4*RX_COUNT+4);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
     CHECK(!memcmp(back.copies,lib.copies,2*sizeof(lib.copies[0])) && !memcmp(&back.blends[1],b,sizeof(*b)));
+    CHECK(back.copies[0].x[RX_RGB+4]==-7 && back.blends[1].b.x[RX_RGB+13]==5 && back.blends[1].adj[WP_RGB+1]==2);
     /* a later format: two fields a part more than this reader knows, skipped */
     struct rec_head h={9,bank,1,0,0,-1,REC_COLOUR,REC_VERSION};
     u8 *f=files[F_V2B].data,rec[COPY_BYTES+4+2+RX_COUNT+2];u32 at=rec_open(f,&h),crc;

@@ -25,7 +25,8 @@ enum ws_param {
     WP_GRAIN_TYPE,                                      /* the grain's tile (RX_GRAIN_TYPE): chosen, as the WB mode */
     WP_BASE, WP_BASE2,                                  /* R5-25: the camera base and a second one (enum rx_base), chosen */
     WP_BASE_MIX,                                        /* the second's share 0..RX_BASE_MIX_MAX (x 10 %) */
-    WP_COUNT
+    WP_RGB,                                             /* R G B curves: RX_RGB's 15 points, 5 a channel */
+    WP_COUNT = WP_RGB + RX_RGB_N
 };
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
 /* The WB mode is a choice, not an amount: its adjustment is the mode chosen + 1 (0: the base's mode), so a change of
@@ -88,6 +89,10 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS]);
 /* Round 28 (owner): the Base page's camera base and Mix in, and the stills-only effects (halation, glow, clarity,
  * vignette, the graduated ND) left out of Studio until they are rethought; [CADCOLOR] camera_base, effects = on */
 extern int ws_base_on, ws_effects_on;
+/* The Tone curve's channel (owner 2026-12-14): 0 RGB - the tone's points and Contrast; 1..3 R, G, B - that channel's
+   five points (WP_RGB) */
+extern int ws_channel;
+#define WS_CHANNELS 4
 /* A short text of the tool's state for the tool list, from the value (Base: the caller's) */
 const char *ws_summary(int t, const struct recipe *v, char buf[16]);
 /* The text of a value: "+2", "0", "Orange", "Off" */

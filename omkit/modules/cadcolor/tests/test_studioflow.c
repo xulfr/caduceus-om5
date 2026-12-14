@@ -2024,17 +2024,39 @@ static void keys_flow(void){
     n=ws_controls(WT_TONE,0,c);
     /* R5-13, round 20: Left onto the rail (out of the tool, the tool list gone); there Up/Down the tool, its panel shown
        as it stands; Right back into its controls; Left there does nothing; MENU leaves the workspace */
-    press_raw(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_rail && style.see_through && style.ws_tool==WT_TONE);
+    /* owner 2026-12-14: Tone's column RGB R G B first - Up/Down along it, the trash round it, Right back */
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_focus && style.ws_part==WS_PART_ROW && ws_channel==0);
+    snapshot("st-tone-column");
+    press_raw(OMK_KEY_DOWN,0);CHECK(ws_channel==1 && ws_controls(WT_TONE,0,c)==5 && c[0].front==WP_RGB);
+    press_raw(OMK_KEY_DELETE,0);CHECK(ws_channel==2);
+    press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE,0);CHECK(ws_channel==0);   /* round */
+    press_raw(OMK_KEY_UP,0);CHECK(ws_channel==0);                                     /* the top */
+    press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_RIGHT,0);
+    CHECK(ws_channel==1 && style.ws_part==WS_PART_CTL && style.ws_ctl[WT_TONE]==0);  /* R's curve, its black */
+    press_raw(OMK_KEY_DIAL_REAR,2);press_raw(OMK_KEY_DIAL_FRONT,3);
+    {struct recipe r;ws_value(&wsd,&r);CHECK(r.x[RX_RGB+2]==3 && style.ws_ctl[WT_TONE]==2);}   /* R midtones +3 */
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_TONE]==2);                         /* no Contrast on R */
+    snapshot("st-tone-red");
+    press_raw(OMK_KEY_INFO,0);snapshot("st-tone-red-sliders");press_raw(OMK_KEY_INFO,0);
+    press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_HOLD,0);   /* hold: reset */
+    {struct recipe r;ws_value(&wsd,&r);CHECK(r.x[RX_RGB+2]==0);}
+    press_raw(OMK_KEY_DIAL_REAR,-2);CHECK(style.ws_ctl[WT_TONE]==0);
+    while(ws_channel)press_raw(OMK_KEY_DELETE,0);
+    wsd.dirty=0;
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW);press_raw(OMK_KEY_LEFT,0);
+    CHECK(!style.ws_focus && style.ws_rail && style.see_through && style.ws_tool==WT_TONE);
     press_raw(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_rail && style.page==ST_WORKSPACE);   /* never leaves */
     press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_rail && style.ws_tool==WT_MIX && !wsd.dirty);
     snapshot("st-rail");
     press_raw(OMK_KEY_UP,0);CHECK(style.ws_rail && style.ws_tool==WT_TONE);
     snapshot("st-rail-tone");
     press_raw(OMK_KEY_RIGHT,0);CHECK(!style.ws_rail && style.ws_focus && style.ws_ctl[WT_TONE]==0 && !wsd.dirty);
+    CHECK(style.ws_part==WS_PART_ROW);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_part==WS_PART_CTL);   /* the column first */
     press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);
     CHECK(style.ws_rail && !style.ws_focus && style.see_through);                          /* OK: the rail too */
     press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_MENU,0);CHECK(style.ws_rail && !style.ws_focus);   /* MENU: the rail */
     press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && !style.ws_rail);
+    if(style.ws_part==WS_PART_ROW)press_raw(OMK_KEY_RIGHT,0);
     /* R5-15: no switch to stop on - INFO is the view; Up stops at the top control */
     press_raw(OMK_KEY_UP,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_TONE]==0);   /* stops at the top */
     press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_TONE]==1 && style.ws_ctl[WT_TONE]==0 && !wsd.dirty);

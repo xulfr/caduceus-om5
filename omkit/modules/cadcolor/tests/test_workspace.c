@@ -53,8 +53,10 @@ static int reached[WP_COUNT];
 static void tools(void)
 {
     struct ws_ctl c[WS_CTLS];
+    for (int ch = 0; ch < WS_CHANNELS; ch++)   /* the Tone curve's channels: R G B their own points */
     for (int t = 0; t < WT_COUNT; t++)
         for (int s = 0; s < 12; s++) {
+            ws_channel = ch;
             int n = ws_controls(t, s, c);
             CHECK(n > 0 && n <= WS_CTLS);
             for (int i = 0; i < n; i++) {
@@ -75,6 +77,10 @@ static void tools(void)
     for (int p = 0; p < WP_COUNT; p++)
         CHECK(reached[p] || p == WP_GRAIN_COLOUR);   /* every setting a recipe holds has a control, but the grain's
                                                         colour (round 22: film grain only; kept in the format) */
+    ws_channel = 2;
+    CHECK(ws_controls(WT_TONE, 0, c) == 5 && c[0].front == WP_RGB + 5 && c[4].front == WP_RGB + 9);   /* G: no Contrast */
+    ws_channel = 0;
+    CHECK(ws_controls(WT_TONE, 0, c) == 6 && c[5].front == WP_CONTRAST);
     CHECK(ws_controls(WT_COLOUR, 13, c) == 3 && c[0].front == WP_HUE + 1);   /* the sector wraps */
 }
 

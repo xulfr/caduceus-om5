@@ -657,16 +657,16 @@ static void row_hit(int cy,int x,int w,int lw,int idx,int p,int sector)
 }
 static void g_bin(struct display_list *d,int x,int y,unsigned colour);
 /* the trash button's column: its sign at the top, then three tags, the one chosen lit (gold edge: the D-pad on it) */
-static void g_column(struct display_list *d,int y0,int y1,const char *const *tags,const signed char *idx,int on)
+static void g_column(struct display_list *d,int y0,int y1,const char *const *tags,const signed char *idx,int on,int cnt)
 {
-    int x=PANEL_X+8,h=(y1-y0-40)/3,focus=g_part==WS_PART_ROW;
+    int x=PANEL_X+8,h=(y1-y0-40)/cnt,focus=g_part==WS_PART_ROW;
     shelf_box_rgba(d,x,y0,COL_W,y1-y0,ST_R,T_INK<<8|0x66u,0);
     shelf_box_rgba(d,x,y0,COL_W,y1-y0,ST_R,(focus?T_GOLD:T_LINE)<<8|255u,focus?8:4);
     g_bin(d,x+10,y0+26,T_MUTED);
-    for(int i=0;i<3;i++){
-        int cy=y0+40+h*i+h/2,s=i==on;
+    for(int i=0;i<cnt;i++){
+        int cy=y0+40+h*i+h/2,s=i==on,big=!tags[i][1];   /* a letter; RGB smaller */
         if(s){shelf_box(d,x+4,cy-h/2+3,COL_W-8,h-6,6,T_RAISED);shelf_box_rgba(d,x+4,cy-h/2+3,COL_W-8,h-6,6,T_GOLD<<8|255u,5);}
-        display_type(d,x+COL_W/2,cy+8,20,COL_W,1,rgba(s?T_GOLD:T_MUTED),tags[i]);
+        display_type(d,x+COL_W/2,cy+(big?8:5),big?20:FS_TAG,COL_W,1,rgba(s?T_GOLD:T_MUTED),tags[i]);
         hit_add(x,cy-h/2,COL_W,h,HIT_CTL,idx[i],-1,-1,0,0,0);
     }
 }
@@ -800,13 +800,18 @@ static const char *g_value(const struct recipe *v,const struct ws_ctl *c,char *o
 /* The grey ramp of a control with no colour of its own (round 4's detail: #5a5f6a to #e8ebf0) */
 static void ramp_grey(unsigned out[GRAD_SEGS]){ramp2(out,0x5a5f6au,0xe8ebf0u);}
 /* One control as a gradient slider at baseline y, its ramp by what it is */
+static int g_cx;                        /* the rows' indent: beside a column (Tone curve's RGB R G B) */
 static void g_ctl(struct display_list *d,int y,const struct ws_ctl *c,int idx,const struct recipe *v,int sel,int h)
 {
     static char val[24];
     unsigned cols[GRAD_SEGS];
-    int p=c->front,x=PANEL_X+16,w=PANEL_W-32;
+    int p=c->front,x=PANEL_X+16+g_cx,w=PANEL_W-32-g_cx;
     if(p<0)return;
-    if(p==WP_KELVIN)ramp3(cols,0x6f9cffu,0xf4f1eau,0xffa040u,450);
+    if(p>=WP_RGB){                      /* a channel's point: its opposite to it (R cyan to red) */
+        static const unsigned to[3]={0xe05050u,0x50c060u,0x5080f0u},from[3]={0x40b0c0u,0xb050b0u,0xc0b040u};
+        int ch=(p-WP_RGB)/5;ramp2(cols,from[ch],to[ch]);
+    }
+    else if(p==WP_KELVIN)ramp3(cols,0x6f9cffu,0xf4f1eau,0xffa040u,450);
     else if(p==WP_CONTRAST)ramp2(cols,0x6a6a6au,0xf4f4f4u);
     else if(p==WP_BLACKS)ramp2(cols,0x000000u,0x3a3a3au);
     else if(p==WP_SHADOWS)ramp2(cols,0x151515u,0x707070u);
@@ -999,7 +1004,7 @@ static void v_colour_all(struct display_list *d,int sel,int sector,const struct 
     static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};
     static char val[16];
     int x=C_X0-4,w=C_W+8,cw=w/12,top=112,bot=392,tab=sel<3?sel:0,hot=g_part==WS_PART_COLOUR;
-    g_column(d,72,bot+16,hsl_tags,hsl_idx,tab);
+    g_column(d,72,bot+16,hsl_tags,hsl_idx,tab,3);
     int p0=base[tab],lo=ws_lo(p0),hi=ws_hi(p0);
     for(int k=0;k<12;k++){
         int cx=x+k*cw+cw/2,on=k==sector,val0=ws_get(v,p0+k),h=sector_hue[k];
@@ -1025,7 +1030,7 @@ static void v_colour_wheel(struct display_list *d,int sel,int sector,const struc
 {
     static char u[16];
     int cx=C_X0+C_W/2,cy=236,r=134,q=0;
-    g_column(d,72,404,hsl_tags,hsl_idx,sel<3?sel:0);
+    g_column(d,72,404,hsl_tags,hsl_idx,sel<3?sel:0,3);
     for(int k=0;k<12;k++){
         int a=-90+(3-k)*30,a0=a-14,a1=a+14,reach=r*(860+28*v->look.sat[k])/1000;
         if(reach<r*62/100)reach=r*62/100;
@@ -1081,7 +1086,7 @@ static void split_foot(const struct ws_ctl *c,const struct recipe *v)
 static void v_split(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
     if(n<3)return;
-    g_column(d,72,250,band_tags,band_idx,2-g_band);
+    g_column(d,72,250,band_tags,band_idx,2-g_band,3);
     g_band_rows(d,100,c,sel,v);
     for(int x=P_X0;x<P_X0+P_W;x+=10)shelf_box(d,x,266,5,1,0,T_LINE);
     if(n>3)g_ctl(d,298,&c[3],3,v,sel==3,0);
@@ -1092,7 +1097,7 @@ static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,in
     static const char *const tag[3]={"S","M","H"};
     int cx=C_X0+C_W/2,cy=206,r=124;
     if(n<3)return;
-    g_column(d,72,340,band_tags,band_idx,2-g_band);
+    g_column(d,72,340,band_tags,band_idx,2-g_band,3);
     for(int k=0;k<36;k++)st_seg(d,cx,cy,r*9/10,r,k*10-95,k*10-85,rgba(hsl(k*10,75,52)));
     st_circle(d,cx,cy,r*88/100,T_INK<<8|0x8cu,0);
     st_circle(d,cx,cy,r*88*3/1000,T_LINE<<8|255u,4);st_circle(d,cx,cy,r*88*6/1000,T_LINE<<8|255u,4);
@@ -1182,8 +1187,27 @@ static void v_wb_grid(struct display_list *d,const struct ws_ctl *c,int n,int se
         g_front="A-B";g_rear="G-M";
     }
 }
-/* I: Tone curve, curve - every point named on the curve with its value, the one chosen gold (the rear dial picks it,
-   owner R5-39); Contrast below */
+/* The Tone curve's column (owner 2026-12-14: "a side-selector (like we have HSL) for RGB | R | G | B"): touch idx 100+ */
+static const char *const chan_tags[WS_CHANNELS]={"RGB","R","G","B"};
+static const signed char chan_idx[WS_CHANNELS]={100,101,102,103};
+static const unsigned chan_rgb_[WS_CHANNELS]={0,0xe8605cu,0x62c46eu,0x6a96f0u};   /* RGB: the palette's cream */
+#define chan_rgb(k) ((k)?chan_rgb_[k]:T_CREAM)
+/* Channel ch's (1..3) own points at x (0..1000), in the curve's 0..1000 (8 a step: a little more than the tables'
+   5.9, to be seen), smooth between them as the tables (colmap.c col_rgb_deltas) */
+static int rgb_off(const struct recipe *v,int ch,int x)
+{
+    const signed char *o=v->x+RX_RGB+5*(ch-1);
+    int k=x/250<4?x/250:3,t=(x-250*k)*4,s=t*t/1000*(3000-2*t)/1000;
+    return (o[k]*(1000-s)+o[k+1]*s)/1000*8;
+}
+static int rgb_any(const struct recipe *v,int ch)
+{
+    const signed char *o=v->x+RX_RGB+5*(ch-1);
+    return o[0]|o[1]|o[2]|o[3]|o[4];
+}
+/* I: Tone curve, curve - the column RGB R G B; the curve's five points, the one chosen gold (the rear dial picks it,
+   owner R5-39); RGB: Contrast below, and a channel's own curve faint where one is set; R G B: that channel's curve
+   over the tone's, dim */
 static void v_tone(struct display_list *d,const struct ws_ctl *c,int n,int sel,
                    const struct recipe *v)
 {
@@ -1192,33 +1216,46 @@ static void v_tone(struct display_list *d,const struct ws_ctl *c,int n,int sel,
     /* owner 2026-12-14: Contrast moved the points on the curve while their values stayed (misleading) - the curve its
        five points alone, Contrast its own line under it; and no labels on the curve (the footer names the point) */
     int tv[6]={v->v[EV_BLACKS],v->look.shadows,v->look.midtones,v->look.highlights,v->v[EV_WHITES],0};
-    int ix=PANEL_X+20,iy=80,iw=PANEL_W-40,ih=250,H=(int)d->height,f=sel>=0?c[sel].front:-1;
+    int ch=ws_channel>0&&ws_channel<WS_CHANNELS?ws_channel:0;
+    int ix=C_X0+4,iy=80,iw=C_W-8,ih=250,H=(int)d->height,f=sel>=0?c[sel].front:-1;
+    g_column(d,72,iy+ih+6,chan_tags,chan_idx,ch,WS_CHANNELS);
     shelf_box_rgba(d,ix-6,iy-6,iw+12,ih+12,6,T_INK<<8|0x55u,0);
     for(int k=1;k<4;k++){shelf_box_rgba(d,ix+iw*k/4,iy,1,ih,0,T_LINE<<8|0xa0u,0);shelf_box_rgba(d,ix,iy+ih*k/4,iw,1,0,T_LINE<<8|0xa0u,0);}
     for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;
         st_line(d,ix+iw*a/1000,iy+ih-ih*a/1000,ix+iw*b/1000,iy+ih-ih*b/1000,4,T_DIM);}
-    for(int i=0;i<=ST_CURVE_N;i++){
-        ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
-        xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);
+    for(int pass=0;pass<WS_CHANNELS;pass++){  /* the other curves first (dim, faint), the one chosen last */
+        int k2=(ch+1+pass)%WS_CHANNELS,last=k2==ch;
+        if(k2 && !last && (ch || !rgb_any(v,k2)))continue;   /* RGB: a channel only where set; R G B: the tone's */
+        for(int i=0;i<=ST_CURVE_N;i++){
+            int x=i*1000/ST_CURVE_N,y=curve_at(tv,x)+(k2?rgb_off(v,k2,x):0);
+            y=y<0?0:y>1000?1000:y;
+            ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*y/1000);
+        }
+        display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,last?rgba(chan_rgb(k2)):chan_rgb(k2)<<8|(k2?0x90u:0x60u),last?12:6);
     }
-    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(T_CREAM),12);
     for(int k=0;k<5;k++){
-        int px=ix+iw*k/4,py=iy+ih-ih*curve_at(tv,250*k)/1000,on=f==tp[k];
-        int idx=-1;for(int i=0;i<n;i++)if(c[i].front==tp[k])idx=i;
+        int pf=ch?WP_RGB+5*(ch-1)+k:tp[k],y=curve_at(tv,250*k)+(ch?rgb_off(v,ch,250*k):0);
+        y=y<0?0:y>1000?1000:y;
+        int px=ix+iw*k/4,py=iy+ih-ih*y/1000,on=f==pf;
+        int idx=-1;for(int i=0;i<n;i++)if(c[i].front==pf)idx=i;
         if(on)st_circle(d,px,py,14,T_GOLD<<8|0x50u,0);
-        st_dot(d,px,py,(on?8:5)+1,T_INK);st_dot(d,px,py,on?8:5,on?T_GOLD:T_CREAM);
+        st_dot(d,px,py,(on?8:5)+1,T_INK);st_dot(d,px,py,on?8:5,on?T_GOLD:chan_rgb(ch));
         if(idx>=0)hit_add(px-20,py-20,40,40,HIT_CTL,idx,-1,-1,0,0,0);   /* the point itself */
     }
     for(int i=0;i<n;i++)if(c[i].front==WP_CONTRAST)g_ctl(d,iy+ih+36,&c[i],i,v,sel==i,0);
     g_rear="point";g_front="value";
 }
-/* J: Tone curve, sliders - each band's own range of grey, a line each */
+/* J: Tone curve, sliders - the column RGB R G B; each band's own range of grey (a channel: its opposite to it) */
 static void v_tone_sliders(struct display_list *d,const struct studio_style *s,const struct ws_ctl *c,int n,int sel,
                            const struct recipe *v)
 {
     (void)s;
+    int ch=ws_channel>0&&ws_channel<WS_CHANNELS?ws_channel:0;
+    g_column(d,72,96+(n-1)*46+24,chan_tags,chan_idx,ch,WS_CHANNELS);
+    g_cx=C_X0-(PANEL_X+16);
     g_lw=ROW_LW;for(int i=0;i<n;i++)g_lw=lw_fit(c[i].label,g_lw);
     for(int i=0;i<n;i++)g_ctl(d,96+i*46,&c[i],i,v,sel==i,0);
+    g_cx=0;
 }
 /* K: Channel mix - red, green, blue, each its hue and strength named */
 static void v_mix(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
@@ -1569,8 +1606,16 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         else if(t==WT_COLOUR){
             ln_put(title,48,&q,ws_sectors[sector]);ln_put(title,48,&q," ");
             int at=q;ln_put(title,48,&q,c[sel].label);if(title[at]>='A'&&title[at]<='Z')title[at]=(char)(title[at]+32);
+        }else if(t==WT_TONE && ws_channel>0 && ws_channel<WS_CHANNELS){   /* "Red midtones +3" */
+            static const char *const cn[WS_CHANNELS]={"","Red ","Green ","Blue "};
+            ln_put(title,48,&q,cn[ws_channel]);
+            int at=q;ln_put(title,48,&q,c[sel].label);if(title[at]>='A'&&title[at]<='Z')title[at]=(char)(title[at]+32);
         }else ln_put(title,48,&q,c[sel].label);
-        if(c[sel].kind==CK_START||c[sel].kind==CK_BLEND){
+        if(t==WT_TONE && g_part==WS_PART_ROW){   /* on the column: the channel */
+            static const char *const cl[WS_CHANNELS]={"All channels","Red","Green","Blue"};
+            q=0;title[0]=0;ln_put(title,48,&q,cl[ws_channel>0&&ws_channel<WS_CHANNELS?ws_channel:0]);
+        }
+        else if(c[sel].kind==CK_START||c[sel].kind==CK_BLEND){
             ln_put(title,48,&q," ");ln_put(title,48,&q,c[sel].kind==CK_START?(s->ws_base?s->ws_base:""):
                    s->ws->blend!=WS_OFF&&s->ws_blend?s->ws_blend:"None");
         }else if(c[sel].kind==CK_AMOUNT){

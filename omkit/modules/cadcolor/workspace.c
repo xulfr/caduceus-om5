@@ -19,6 +19,8 @@ static short ws_at(int p)
         return (short)R_V(EV_MIX + p - WP_MIX);
     if (p < WP_BALANCE)
         return (short)R_V(EV_TINTS + p - WP_TINT);
+    if (p >= WP_RGB)
+        return R_X(RX_RGB + p - WP_RGB);
     switch (p) {
     case WP_BALANCE: return R_V(EV_BALANCE);
     case WP_BLACKS: return R_V(EV_BLACKS);
@@ -67,6 +69,8 @@ static int is_choice(int p)
 
 int ws_lo(int p)
 {
+    if (p >= WP_RGB)
+        return -RX_RGB_MAX;
     if (p == WP_GRAIN_TYPE || p >= WP_BASE)
         return 0;
     if (p >= WP_GND && p <= WP_GND_TILT)
@@ -86,6 +90,8 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p >= WP_RGB)
+        return RX_RGB_MAX;
     if (p == WP_GRAIN_TYPE)
         return RX_GRAIN_TYPES - 1;
     if (p >= WP_BASE)
@@ -204,7 +210,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
         {WP_BASE, WP_BASE_MIX, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        {WP_BLACKS, WP_CONTRAST, 0, -1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
+        {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_COUNT - 1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
     struct recipe now;
     int n = 0;
 
@@ -253,6 +259,7 @@ static void ws_def(struct ws_ctl *c, const char *label, int kind, int front, int
 }
 
 int ws_base_on, ws_effects_on;
+int ws_channel;
 
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
 {
@@ -288,6 +295,12 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Fine tune", CK_PAIR, WP_AB, WP_GM, 0);
         break;
     case WT_TONE:
+        if (ws_channel > 0 && ws_channel < WS_CHANNELS) {   /* R, G or B: its own five points, no Contrast */
+            static const char *const pts[5] = {"Black point", "Shadows", "Midtones", "Highlights", "White point"};
+            for (int k = 0; k < 5; k++)
+                ws_def(&out[n++], pts[k], CK_NUM, WP_RGB + 5 * (ws_channel - 1) + k, -1, 0);
+            break;
+        }
         ws_def(&out[n++], "Black point", CK_NUM, WP_BLACKS, -1, 0);
         ws_def(&out[n++], "Shadows", CK_NUM, WP_SHADOWS, -1, 0);
         ws_def(&out[n++], "Midtones", CK_NUM, WP_MIDTONES, -1, 0);
@@ -478,8 +491,11 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
     case WT_TONE: {
         int b = v->v[EV_BLACKS], w = v->v[EV_WHITES], s = v->look.shadows, m = v->look.midtones,
             h = v->look.highlights, c = v->look.contrast;
+        int rgb = 0;
+        for (int i = 0; i < RX_RGB_N; i++)
+            rgb |= v->x[RX_RGB + i];
         if (!b && !w && !s && !m && !h && !c)
-            return "Straight";
+            return rgb ? "RGB" : "Straight";
         if (c > 0 || (s < 0 && h > 0))
             return "S-curve";
         if (c < 0 || (s > 0 && h < 0))

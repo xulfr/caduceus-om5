@@ -2,6 +2,7 @@
 #include "recfile.h"
 #include "workspace.h"
 
+typedef char studio_rgb_follows_base[WP_RGB==WP_BASE+RX_RGB-RX_BASE?1:-1];   /* field_adj */
 typedef char studio_adj_is_ws[STUDIO_ADJ==WP_COUNT && STUDIO_ADJ_V1==WP_V1_COUNT?1:-1];
 
 static const char *const paths[]={"STUDY2A.DAT","STUDY2B.DAT"};
