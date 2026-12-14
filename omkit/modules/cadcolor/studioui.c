@@ -1682,6 +1682,66 @@ static void v_mix(struct display_list *d,const struct ws_ctl *c,int n,int sel,co
 {
     for(int i=0;i<n&&i<3;i++)g_ctl_pair(d,92+i*108,&c[i],i,v,i==sel);
 }
+/* M: Detail with the stills-only effects off, the card's default (owner 2026-12-14: the page for grain, with the
+ * mock-up's tiles; Sharpness kept - the profile's own setting): Sharpness, then Grain - its strength and its type a line each,
+ * then the type before, the type set and the type after as tiles (as Base's strips: the front dial steps along).
+ * A tile's grain is a sketch of the type's character - fine or coarse, even or clumped - drawn as dots, its contrast
+ * the strength's; not the type's own tile */
+static void grain_swatch(struct display_list *d,int x,int y,int w,int h,int type,int strength,int on,int hot)
+{
+    /* per type: dot radius (1..4), dots, clumping (0 even .. 2 clumped) - finest to coarsest as rx_grain_files says */
+    static const unsigned char rad[RX_GRAIN_TYPES]={2,1,1,1,2,2,2,3,3,3,2};
+    static const unsigned char cnt[RX_GRAIN_TYPES]={44,52,50,56,44,40,44,34,34,30,40};
+    static const unsigned char clump[RX_GRAIN_TYPES]={0,0,1,0,1,2,0,1,2,2,1};
+    int t=type<0||type>=RX_GRAIN_TYPES?0:type,a=0x90+strength*0x12;   /* always seen: the type's character */
+    if(a>0xf0)a=0xf0;
+    shelf_box(d,x,y,w,h,6,0x7a7a7au);
+    unsigned seed=0x9e3779b9u*(unsigned)(t+1);
+    int cx=x+w/2,cy=y+h/2;
+    for(int k=0;k<cnt[t];k++){
+        seed=seed*1103515245u+12345u;int px=x+5+(int)((seed>>8)%(unsigned)(w-10));
+        seed=seed*1103515245u+12345u;int py=y+5+(int)((seed>>8)%(unsigned)(h-10));
+        if(clump[t]){px=(px*(3-clump[t])+((k&1)?x+w/3:cx+w/6)*clump[t])/3;py=(py*(3-clump[t])+((k&2)?y+h/3:cy+h/6)*clump[t])/3;}
+        unsigned c=(seed>>20)&1?0x1a1a1au:0xf0f0f0u;
+        shelf_box_rgba(d,px-rad[t],py-rad[t],2*rad[t],2*rad[t],rad[t],c<<8|(unsigned)a,0);
+    }
+    shelf_box_rgba(d,x,y,w,h,6,(on&&hot?T_GOLD:on?T_CREAM:T_LINE)<<8|255u,on&&hot?10:on?5:3);
+}
+static void v_detail(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v);
+static void v_detail_grain(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
+{
+    static char u1[16];
+    unsigned cols[GRAD_SEGS];
+    int gi=-1;
+    for(int i=0;i<n;i++)if(c[i].front==WP_GRAIN)gi=i;
+    if(gi<0){v_detail(d,c,n,sel,v);return;}
+    int st=ws_get(v,WP_GRAIN),ty=ws_get(v,WP_GRAIN_TYPE),on=sel==gi&&g_part==WS_PART_CTL,s1=on&&!g_half,s2=on&&g_half;
+    if(ty<0||ty>=RX_GRAIN_TYPES)ty=0;
+    g_lw=ROW_LW;
+    for(int i=0;i<n;i++)if(i!=gi&&c[i].rear<0)g_lw=lw_fit(c[i].label,g_lw);
+    int y=96;
+    for(int i=0;i<n;i++)if(i!=gi&&c[i].rear<0){g_ctl(d,y,&c[i],i,v,sel==i,0);y+=46;}   /* Sharpness */
+    label(d,P_X0,y-4,FS_HEAD,P_W,on?T_GOLD:T_MUTED,c[gi].label);   /* Grain: its two lines, then the tiles */
+    ramp_grey(cols);
+    g_row(d,y+24,P_X0,P_W,g_lw,"Strength",st?ws_text(v,WP_GRAIN,u1):"Off",cols,g_pos(st,ws_lo(WP_GRAIN),ws_hi(WP_GRAIN)),s1,0,1,0);
+    row_hit(y+24,P_X0,P_W,g_lw,gi,WP_GRAIN,-1);
+    /* owner 2026-12-14: no Type line - the tiles are the type (the D-pad Down onto them, the front dial along; a
+       tile beside the middle tapped, one step), faded while the grain is off */
+    int tw=(P_W-24)/3,th=78;
+    y+=56;
+    for(int k=-1;k<=1;k++){
+        int t=(ty+k+RX_GRAIN_TYPES)%RX_GRAIN_TYPES,x=P_X0+(k+1)*(tw+12);
+        grain_swatch(d,x,y,tw,th,t,st,!k,s2);
+        if(!st)shelf_box_rgba(d,x,y,tw,th,6,T_INK<<8|0xb0u,0);   /* off: faded */
+        display_type(d,x+tw/2,y+th+20,FS_HEAD,tw,1,rgba(!k?(s2?T_GOLD:st?T_CREAM:T_MUTED):T_DIM),rx_grain_names[t]);
+        hit_add(x,y,tw,th+26,HIT_CTL,gi,WP_GRAIN_TYPE,100+k,0,0,0);
+    }
+    G_EXTENT(PANEL_X+20,y+th+28);
+    g_rear="move";g_front="value";
+    if(!on){static char f[40];int q=0;f[0]=0;ln_put(f,40,&q,"Sharpness ");ln_put(f,40,&q,ws_text(v,WP_SHARP,u1));g_foot=f;}
+    else if(s2){static char f[40];int q=0;f[0]=0;ln_put(f,40,&q,"Grain ");ln_put(f,40,&q,rx_grain_names[ty]);g_foot=f;}
+    else{static char f[40];int q=0;f[0]=0;ln_put(f,40,&q,"Grain ");ln_put(f,40,&q,st?ws_text(v,WP_GRAIN,u1):"Off");g_foot=f;}
+}
 /* L: Detail - a line each, a pair its name and its two parts; a window about the one adjusted */
 static void v_detail(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
@@ -1996,7 +2056,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     case WT_WB:if(view==0)v_wb(d,c,n,csel,&v);else v_wb_grid(d,c,n,csel,&v);break;
     case WT_TONE:if(view==0)v_tone(d,s,c,n,csel,&v);else v_tone_sliders(d,s,c,n,csel,&v);break;
     case WT_MIX:v_mix(d,c,n,csel,&v);break;
-    default:v_detail(d,c,n,sel,&v);
+    default:if(ws_effects_on)v_detail(d,c,n,sel,&v);else v_detail_grain(d,c,n,sel,&v);
     }
     }
     {   /* not Live: say what the picture shows instead, small at the bottom left (in the open picture) */

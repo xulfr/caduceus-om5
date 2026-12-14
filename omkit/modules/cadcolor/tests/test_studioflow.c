@@ -680,6 +680,8 @@ static void mono_flow(void){
     CHECK(!memcmp(&detail,&mono.draft,sizeof(detail)));
     for(int i=0;i<3;i++)press(OMK_KEY_UP,0);
     snapshot("mono-editor");
+    {int k=mono_effects_on;mono_effects_on=0;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);snapshot("mono-detail-default");
+     mono_effects_on=k;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);}   /* the card's rows */
     shelf_over(visit,0,0);CHECK(mono_keep && !visit);
     press(OMK_KEY_INFO,0);CHECK(mono.page==MP_EDITOR && mono.focus && mono.tool==MT_DETAIL && mono.row[MT_DETAIL]==1);
     CHECK(mono.draft.v[MC_GRAIN]==3 && !mono_keep);
@@ -858,7 +860,19 @@ static void actions_flow(void){
             if(bars[i].tool==WT_BASE){ws_base_on=0;draw_visit();snapshot("st-base-default");ws_base_on=1;draw_visit();}
             if(bars[i].tool==WT_DETAIL&&bars[i].ctl==3){   /* round 29's default: Sharpness and Grain */
                 int keep=style.ws_ctl[WT_DETAIL];ws_effects_on=0;style.ws_ctl[WT_DETAIL]=1;draw_visit();
-                snapshot("st-detail-default");ws_effects_on=1;style.ws_ctl[WT_DETAIL]=keep;draw_visit();
+                snapshot("st-detail-default");
+                {   /* the grain's tiles (owner 2026-12-14): the one beside the middle tapped, one step; on the tiles */
+                    struct recipe r;int ty;ws_value(&wsd,&r);ty=r.x[RX_GRAIN_TYPE];
+                    CHECK(studio_touch(ST_TAP,635,237));ws_value(&wsd,&r);
+                    CHECK(r.x[RX_GRAIN_TYPE]==(ty+1)%RX_GRAIN_TYPES && style.ws_half==1 && style.ws_ctl[WT_DETAIL]==1);
+                    CHECK(studio_touch(ST_TAP,400,237));ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN_TYPE]==ty);
+                    style.ws_half=0;
+                    press_raw(OMK_KEY_DIAL_FRONT,2);press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_half==1 && style.ws_ctl[WT_DETAIL]==1);
+                    snapshot("st-detail-grain-on");                                     /* on, on the tiles */
+                    press_raw(OMK_KEY_UP,0);press_raw(OMK_KEY_DIAL_FRONT,-2);ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN]);
+                    ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN_TYPE]==ty);
+                }
+                ws_effects_on=1;style.ws_ctl[WT_DETAIL]=keep;draw_visit();
             }
             if(ws_views(bars[i].tool)==2 && bars[i].ctl!=5){   /* R5-13: the other view, INFO; again: back */
                 char v2[32];snprintf(v2,sizeof v2,"%s-v2",bars[i].name);

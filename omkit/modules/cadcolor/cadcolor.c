@@ -3709,6 +3709,10 @@ int studio_touch(int kind,int x,int y)
             style.ws_ctl[t]=h.idx;style.ws_focus=1;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
             if(t==WT_BASE && h.idx<2 && (h.sector==99 || h.sector==101) && kind==ST_TAP)
                 ws_cycle(h.idx,h.sector-100);   /* round 31: Base's strips - the frame tapped */
+            if(t==WT_DETAIL && h.p==WP_GRAIN_TYPE){   /* owner 2026-12-14: the grain's tiles - on them; beside, one step */
+                style.ws_half=1;
+                if(kind==ST_TAP && h.sector!=100)ws_step(&wsd,WP_GRAIN_TYPE,h.sector-100);
+            }
             goto done;
         case HIT_GRID:  /* R5-15: the WB shift where the finger is, and as it moves */
             style.ws_focus=1;style.ws_ctl[t]=h.idx;style.ws_part=WS_PART_CTL;style.ws_half=0;

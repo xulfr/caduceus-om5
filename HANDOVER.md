@@ -33,7 +33,8 @@ trash column: Colour All/Wheel H S L, Split H M S); keys in cadcolor.c `ws_has_c
 back), `ws_stops` for Tone curve (curve + Contrast, `tone_pt`) and the WB grid (Kelvin + grid); Points row removed
 (workspace.c). 0.45: `draw_mono_live` and `draw_stock_ed` the same (`g_title`/`g_slider` removed; a stock choice its places on
 the line, `row_hit`). 0.46 (owner review): `FS_*` type scale, `g_lw`/`g_vw` group widths, `sector_before`, notes trimmed,
-the tint's auto-strength 3 removed (cadcolor.c CK_PAIR and touch). Checklist V.
+the tint's auto-strength 3 removed (cadcolor.c CK_PAIR and touch). 0.47: `v_detail_grain`/`grain_swatch` (Detail with
+effects off: Sharpness, Grain strength, type tiles; touch in studio_touch HIT_CTL p WP_GRAIN_TYPE). Checklist V.
 
 **2026-12-14 (round 34 read; round 35 cards).** Trash never reached Studio: in the picture mode screen's action table
 the Delete word (0x61234464 = 0x60ed6476) calls past core's key hook. Core 0069 points it at the hook during a visit
