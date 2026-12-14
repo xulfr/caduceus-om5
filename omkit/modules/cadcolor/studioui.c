@@ -1006,7 +1006,7 @@ static void g_pair(struct display_list *d,int y,const char *name,const char *val
                    const unsigned *c2,int p2,int hot,int dim)
 {
     int x=PANEL_X+16,w=PANEL_W-32;
-    unsigned tc=dim?T_DIM:hot?T_GOLD:T_CREAM;
+    unsigned tc=dim&1?T_DIM:hot?T_GOLD:T_CREAM;   /* dim 2: the second bar faded (its first is off: Grain) */
     int vw=label_right(d,x+w,y,18,w/2,tc,value?value:"");
     label(d,x,y,18,w-vw-10,tc,name);
     for(int k=0;k<2;k++){
@@ -1015,6 +1015,7 @@ static void g_pair(struct display_list *d,int y,const char *name,const char *val
         st_band(d,x,by,w,18,k?c2:c1,0);
         int tx=x+9+(w-18)*p/1000,r=on?11:9;
         st_dot(d,tx,by+9,r+1,T_INK);st_dot(d,tx,by+9,r-1,T_CREAM);
+        if(k && dim&2)shelf_box_rgba(d,x-1,by-1,w+2,20,10,T_INK<<8|0xa0u,0);
     }
 }
 /* a slider's touch area: the knob travels x+12 .. x+w-12 */
@@ -1130,13 +1131,37 @@ static void panel_fit(struct display_list *d)
 }
 /* R5-15: what the picture shows when it is not the change (owner: not a pill over Live View) - a small line at the
    panel's foot (a full panel: small at the picture's foot) */
-static void g_note(struct display_list *d,const char *w)
+/* Round 30: the trash button's sign - a small bin - and what its press goes to next (ws_trash), on the note's line at
+   the panel's foot, right; a full panel: a small pill at the picture's foot, beside the note's */
+static void g_bin(struct display_list *d,int x,int y,unsigned colour)
 {
-    if(!w)return;
-    if(g_bottom+22<=462){label(d,PANEL_X+16,g_bottom+22,15,PANEL_W-32,T_MUTED,w);return;}
-    int ww=display_advance(15,w);       /* a full panel: small at the picture's foot, as before */
-    st_glass(d,RAIL_RIGHT+2,436,ww+24,30,ST_R,0xb0u,T_LINE,3);
-    label(d,RAIL_RIGHT+14,456,15,ww,T_MUTED,w);
+    shelf_box(d,x+4,y-15,6,2,1,colour);             /* the handle */
+    shelf_box(d,x,y-13,14,2,1,colour);              /* the lid */
+    shelf_box(d,x+2,y-10,10,11,2,colour);           /* the bin */
+    shelf_box(d,x+5,y-8,1,7,0,T_INK);shelf_box(d,x+8,y-8,1,7,0,T_INK);
+}
+static void g_note2(struct display_list *d,const char *w,const char *bin)
+{
+    int at=RAIL_RIGHT+2;
+    if(!w&&!bin)return;
+    if(g_bottom+22<=462){
+        int y=g_bottom+22,bw=0;
+        if(bin){bw=label_right(d,PANEL_X+PANEL_W-16,y,15,150,T_MUTED,bin);g_bin(d,PANEL_X+PANEL_W-16-bw-20,y,T_MUTED);bw+=28;}
+        if(w)label(d,PANEL_X+16,y,15,PANEL_W-32-bw,T_MUTED,w);
+        return;
+    }
+    if(w){                              /* a full panel: small at the picture's foot, as before */
+        int ww=display_advance(15,w);
+        st_glass(d,at,436,ww+24,30,ST_R,0xb0u,T_LINE,3);
+        label(d,at+12,456,15,ww,T_MUTED,w);
+        at+=ww+32;
+    }
+    if(bin && at<PANEL_X-60){
+        int ww=display_advance(15,bin);
+        if(at+ww+44>PANEL_X-4)ww=PANEL_X-4-at-44;
+        st_glass(d,at,436,ww+44,30,ST_R,0xb0u,T_LINE,3);
+        g_bin(d,at+10,457,T_MUTED);label(d,at+32,456,15,ww,T_MUTED,bin);
+    }
 }
 /* R5-14: the part of the panel the D-pad is on (WS_PART_*) and, on a pair, its bar; set by draw_see_through */
 static int g_part,g_half,g_band;
@@ -1161,6 +1186,7 @@ static const char *g_value(const struct recipe *v,const struct ws_ctl *c,char *o
     out[0]=0;
     if(!ws_ctl_on(c,v)){ln_put(out,cap,&q,"Off");return out;}
     if(c->front<0)return out;
+    if(c->front==WP_GRAIN && !ws_get(v,WP_GRAIN)){ln_put(out,cap,&q,"Off");return out;}   /* round 30: its tile faded */
     ln_put(out,cap,&q,ws_text(v,c->front,a));
     if(c->rear>=0){
         const char *r=ws_text(v,c->rear,b);
@@ -1211,38 +1237,88 @@ static void g_ctl_pair(struct display_list *d,int y,const struct ws_ctl *c,int i
         ramp_grey(c1);ramp_grey(c2);
         p1=g_pos(ws_get(v,f),ws_lo(f),ws_hi(f));p2=g_pos(ws_get(v,r),ws_lo(r),ws_hi(r));
     }
-    g_pair(d,y,c->label,g_value(v,c,val,24),c1,p1,c2,p2,sel?1<<g_half:0,!ws_ctl_on(c,v));
+    g_pair(d,y,c->label,g_value(v,c,val,24),c1,p1,c2,p2,sel?1<<g_half:0,
+           (!ws_ctl_on(c,v))|(f==WP_GRAIN&&!ws_get(v,WP_GRAIN))<<1);
     hit_add(x-4,y-20,w+8,46,HIT_BAR,idx,f,-1,x,w,9);
     hit_add(x-4,y+26,w+8,34,HIT_BAR,idx,r,-1,x,w,9);
 }
 /* ---- the screens ---- */
-/* A: Base - the recipe it starts from and one to blend with as cards, the amount between them */
+/* A: Base (round 30, owner: "match the strip") - Start from and Blend with as two short filmstrips: the choice in
+ * force in the middle, the one before and after either side (the front dial steps along), the amount
+ * between them under. The choices go round as ws_cycle: Colour n now (a profile to read), Neutral, the looks; None, the
+ * looks */
+#define BF_W 104
+static void lib_tone(const struct recipe *r,int t[6]);
+static void mini_curve(struct display_list *d,int x,int y,int w,int h,const int t[6],unsigned colour);
+static void lib_mark(struct display_list *d,int x,int y,int src,unsigned colour);
+#define BF_H 50
+static const char *base_name(const struct studio_style *s,int blend,int at)
+{
+    if(blend && at==WS_OFF)return "None";
+    if(at==WS_KEPT)return blend?(s->ws_blend?s->ws_blend:""):(s->ws_base?s->ws_base:"");
+    if(!blend && at==WS_NEUTRAL)return "Neutral";
+    if(!blend && at==WS_CAPTURE)return s->ws->base_src==WS_CAPTURE&&s->ws_base?s->ws_base:"Profile now";
+    return at>=0&&at<s->colour_count&&s->colour_names?s->colour_names[at]:"";
+}
+static void base_frame(struct display_list *d,const struct studio_style *s,int blend,int at,int x,int y,int on,int hot)
+{
+    static struct recipe r;
+    const struct ws_draft *w=s->ws;
+    int cur=at==(blend?w->blend:w->base_src),t[6];
+    unsigned ink=on?T_CREAM:T_MUTED;
+    st_glass(d,x,y,BF_W,BF_H,ST_R,0xc0u,on&&hot?T_GOLD:on?T_CREAM:T_LINE,on&&hot?10:on?5:3);
+    if(blend && at==WS_OFF){shelf_box(d,x+BF_W/2-14,y+BF_H/2-1,28,3,1,ink);return;}
+    if(!blend && at==WS_CAPTURE && !cur){lib_mark(d,x+BF_W/2-7,y+BF_H/2-8,LS_CAMERA,ink);return;}
+    if(!blend && at==WS_NEUTRAL){
+        for(int i=0;i<8;i++)shelf_box(d,x+6+i*(BF_W-12)/8,y+6,(BF_W-12)/8-2,14,2,hsl(0,0,22+i*8));
+        static const int flat[6]={0,200,400,600,800,1000};
+        mini_curve(d,x+8,y+24,40,22,flat,ink);
+        return;
+    }
+    if(cur)r=blend?w->b:w->base;
+    else if(!s->lib_recipe || s->lib_recipe(at,&r))return;
+    swatches(d,x+6,y+6,BF_W-12,14,&r,0);lib_tone(&r,t);
+    mini_curve(d,x+8,y+24,40,22,t,ink);
+}
+static void base_strip(struct display_list *d,const struct studio_style *s,int blend,int y,int hot)
+{
+    const struct ws_draft *w=s->ws;
+    int first=blend?-1:s->no_dest?-1:-2,count=s->colour_count-first,cur=blend?w->blend:w->base_src,X=PANEL_X;
+    if(!blend && cur==WS_CAPTURE && s->no_dest)cur=WS_NEUTRAL;
+    label(d,X+16,y-8,14,160,hot?T_GOLD:T_MUTED,blend?"Blend with":"Start from");
+    for(int k=-1;k<=1;k++){
+        int at=cur;
+        if(k){
+            int c=cur==WS_KEPT?first-(k>0):cur;          /* a saved blend's own values: the choices start over */
+            if(count<=0)continue;
+            at=((c-first+k)%count+count)%count+first;
+            if(!blend && at==-2)at=WS_CAPTURE;
+            if(at==cur)continue;
+        }
+        int x=X+PANEL_W/2-BF_W/2+k*(BF_W+12);
+        base_frame(d,s,blend,at,x,y,!k,hot);
+        display_type(d,x+BF_W/2,y+BF_H+18,14,BF_W,1,rgba(!k?(hot?T_GOLD:T_CREAM):T_MUTED),base_name(s,blend,at));
+    }
+    hit_add(X+8,y-24,PANEL_W-16,BF_H+50,HIT_CTL,blend,-1,-1,0,0,0);
+}
 static void v_base(struct display_list *d,const struct studio_style *s,int sel,const struct recipe *v)
 {
     static char pa[12],cap[48];
-    static const signed char sw[4]={1,0,7,2};       /* the cards' four colours: orange, yellow, blue-cyan, red-orange */
     const struct ws_draft *w=s->ws;
     int bl=w->blend!=WS_OFF,q=0,X=PANEL_X,W=PANEL_W;
-    for(int i=0;i<2;i++){
-        int y=48+i*72,on=sel==i;     /* R5-15: no headings - the title says Start from / Blend with */
-        const struct recipe *r=i?&w->b:&w->base;
-        const char *name=i?(bl&&s->ws_blend?s->ws_blend:"None"):s->ws_base?s->ws_base:"";
-        st_glass(d,X+16,y+32,W-32,58,ST_R,CARD_GLASS,on?T_GOLD:T_LINE,on?10:6);
-        label(d,X+32,y+69,21,W-210,i&&!bl?T_DIM:T_CREAM,name);
-        if(!i||bl)for(int k=0;k<4;k++)shelf_box(d,X+W-170+k*28,y+46,22,30,5,sector_rgb(r,sw[k],0,0,0));
-        label_right(d,X+W-30,y+70,22,20,T_MUTED,">");
-        hit_add(X+16,y+28,W-32,66,HIT_CTL,i,-1,-1,0,0,0);
-    }
+    base_strip(d,s,0,86,sel==0);
+    base_strip(d,s,1,190,sel==1);
     unsigned cols[GRAD_SEGS];
     ramp2(cols,hsl(30,55,55),hsl(5,80,50));
     pa[0]=0;
     if(!bl)ln_put(pa,12,&q,"Off");else if(w->share>=100)ln_put(pa,12,&q,"100 %");
     else{ln_num(pa,12,&q,w->share,0);ln_put(pa,12,&q," %");}
-    g_slider(d,X+16,250,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
-    hit_bar(X+16,250,W-32,24,2,-1,-1,12);
-    if(bl){q=0;cap[0]=0;ln_put(cap,48,&q,s->ws_base?s->ws_base:"");ln_put(cap,48,&q," <-  -> ");
-           ln_put(cap,48,&q,s->ws_blend?s->ws_blend:"");label(d,X+16,321,15,W-32,T_MUTED,cap);}
-    else if(s->ws_on)label(d,X+16,321,15,W-32,T_MUTED,s->ws_on);   /* the profile under the recipe */
+    g_slider(d,X+16,298,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
+    hit_bar(X+16,298,W-32,24,2,-1,-1,12);
+    if(!ws_base_on){                         /* round 29: the camera base is hidden by default */
+        if(s->ws_on)label(d,X+16,368,15,W-32,T_MUTED,s->ws_on);   /* the profile under the recipe */
+        (void)cap;(void)v;return;
+    }
     /* R5-25 (owner round 22): the camera base - its four modes, the recipe's filled - and a second mixed in */
     {
         static char val[24];
@@ -1711,68 +1787,67 @@ static void lib_note(struct display_list *d,const char *w)
     st_glass(d,24,LIB_FY-50,ww+24,30,ST_R,0xc0u,T_LINE,3);
     label(d,36,LIB_FY-30,15,ww,T_GOLD,w);
 }
-/* Stock: the picture modes as chips, each ART filter one line with its variants, the Picture Mode screen */
+/* Stock (round 30, owner: "match the strip"): the camera's picture modes, its ART filters, then its Picture Mode screen,
+ * as frames along the same filmstrip - a ramp in the mode's colour, ART and its variant on a filter; the front dial
+ * and Left/Right step along, the highlighted mode over Live View (stock_live) */
+static unsigned rgb_scale(unsigned c,int pc)
+{
+    unsigned r=(c>>16&255u)*(unsigned)pc/100,g=(c>>8&255u)*(unsigned)pc/100,b=(c&255u)*(unsigned)pc/100;
+    return (r>255u?255u:r)<<16|(g>255u?255u:g)<<8|(b>255u?255u:b);
+}
+static void stock_frame(struct display_list *d,const struct studio_style *s,int it,int x,int y,int on)
+{
+    st_glass(d,x,y,LIB_FW,LIB_FH,ST_R,0xc0u,on?T_GOLD:T_LINE,on?10:3);
+    if(!LR_IS_MODE(it)){                      /* the Picture Mode screen: three sliders */
+        for(int i=0;i<3;i++){
+            int ly=y+22+i*18;
+            shelf_box(d,x+24,ly,LIB_FW-48,3,1,on?T_CREAM:T_MUTED);
+            st_dot(d,x+34+((i*37+20)%(LIB_FW-68)),ly+1,5,on?T_CREAM:T_MUTED);
+        }
+        return;
+    }
+    unsigned mode;int offered;char fam[24];
+    stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
+    unsigned c=lib_mode_rgb(mode),ink=on?T_CREAM:offered?T_MUTED:T_DIM;
+    for(int i=0;i<8;i++)
+        shelf_box(d,x+8+i*(LIB_FW-16)/8,y+8,(LIB_FW-16)/8-2,30,2,offered?rgb_scale(c,35+i*14):rgb_scale(c,20+i*4));
+    if(lib_mode_art(mode)){
+        static const char *const vn[3]={"I","II","III"};
+        int v=lib_family(mode,fam,sizeof(fam));
+        label(d,x+10,y+LIB_FH-12,13,40,ink,"ART");
+        if(v>=1&&v<=3)label_right(d,x+LIB_FW-10,y+LIB_FH-12,16,40,on?T_GOLD:ink,vn[v-1]);
+    }else lib_mark(d,x+LIB_FW-28,y+LIB_FH-24,LS_CAMERA,ink);
+}
 static void lib_stock(struct display_list *d,const struct studio_style *s,int sel)
 {
-    static short rowof[LIB_ROWS],colof[LIB_ROWS];
     const struct lib_list *l=s->lib;
-    int lines=lib_stock_layout(l,rowof,colof),X=14,W=330,y0=64,lh=36,vis=9,first=0;
-    char fam[24];
-    if(sel>=0 && rowof[sel]>=vis-1)first=rowof[sel]-(vis-2);
-    if(first>lines-vis)first=lines-vis>0?lines-vis:0;
-    st_glass(d,X,y0,W,lh*vis+16,ST_R,PANEL_GLASS+0x20u,T_LINE,3);
+    shelf_box_rgba(d,0,LIB_FY-14,720,480-LIB_FY+14,0,T_INK<<8|0x90u,0);
     for(int r=0;r<l->n;r++){
-        int line=rowof[r]-first,it=l->row[r],on=r==sel;
-        if(line<0||line>=vis)continue;
-        int y=y0+8+line*lh;
-        if(!LR_IS_MODE(it)){
-            if(on)shelf_box(d,X+6,y,W-12,lh-4,ST_R,T_RAISED);
-            label(d,X+16,y+23,16,W-40,on?T_GOLD:T_CREAM,"Picture Mode screen");
-            st_chevron(d,X+W-22,y+16,6,0,on?T_CREAM:T_MUTED);
-            continue;
-        }
-        unsigned mode;int offered;
-        const char *name=stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
-        unsigned ink=on?T_GOLD:offered?T_CREAM:T_DIM;
-        if(!lib_mode_art(mode)){
-            int cx=X+8+colof[r]*104;
-            shelf_box(d,cx,y,98,lh-6,ST_R,on?T_RAISED:T_SURFACE);
-            if(on)shelf_box_rgba(d,cx,y,98,lh-6,ST_R,T_GOLD<<8|255u,8);
-            display_type(d,cx+49,y+20,display_advance(14,name)>90?12:14,94,1,rgba(ink),name);
-            continue;
-        }
-        int v=lib_family(mode,fam,sizeof(fam));
-        if(!colof[r]||on){
-            int row_on=sel>=0 && rowof[sel]==rowof[r];
-            if(!colof[r]){
-                if(row_on){shelf_box(d,X+6,y,W-12,lh-4,ST_R,T_RAISED);shelf_box(d,X+4,y+7,3,lh-18,1,T_GOLD);}
-                label(d,X+16,y+23,16,W-120,row_on?T_GOLD:offered?T_CREAM:T_DIM,fam);
-            }
-        }
-        if(v){
-            static const char *const vn[3]={"I","II","III"};
-            int vx=X+W-110+(v-1)*34;
-            if(on)shelf_box_rgba(d,vx-4,y+4,30,lh-12,5,T_GOLD<<8|255u,6);
-            display_type(d,vx+11,y+23,14,28,1,rgba(on?T_GOLD:T_MUTED),vn[v-1]);
-        }
+        int x=360-LIB_FW/2+(r-sel)*(LIB_FW+12),f=l->row[r];
+        if(x<0||x+LIB_FW>720)continue;           /* whole frames only */
+        stock_frame(d,s,f,x,LIB_FY,r==sel);
+        hit_add(x,LIB_FY,LIB_FW,LIB_FH,HIT_SECTOR,r,-1,-1,0,0,0);
+        unsigned mode;int offered=1;char fam[24];
+        const char *name=LR_IS_MODE(f)?stock_at(s,LR_MODE_INDEX(f),&mode,&offered):"Picture Mode";
+        if(LR_IS_MODE(f)&&lib_mode_art(mode)){lib_family(mode,fam,sizeof(fam));name=fam;}   /* its variant is on the frame */
+        display_type(d,x+LIB_FW/2,LIB_FY+LIB_FH+19,display_advance(14,name)>LIB_FW?12:14,LIB_FW,1,
+                     rgba(r==sel?T_GOLD:offered?T_MUTED:T_DIM),name);
     }
-    if(lines>vis){int bh=vis*lh*vis/lines;shelf_box(d,X+W+6,y0+8+first*lh*vis/lines,3,bh,1,T_LINE);}
     if(sel<0)return;
     int it=l->row[sel];
-    const char *what,*why;
+    const char *why;
     if(LR_IS_MODE(it)){
         unsigned mode;int offered;
-        what=stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
-        why=offered?"The camera's own, as it is":"Not available in this mode";
-    }else{what="Picture Mode screen";why="The camera's own settings";}
-    int ww=display_advance(22,what),w2=display_advance(14,why),bw=(ww>w2?ww:w2)+32;
-    if(bw>340)bw=340;                         /* clear of the list */
-    st_glass(d,704-bw,LIB_FY+10,bw,66,ST_R,PANEL_GLASS+0x30u,T_LINE,3);
-    label_right(d,688,LIB_FY+40,22,bw-24,T_CREAM,what);
-    label_right(d,688,LIB_FY+64,14,bw-24,T_MUTED,why);
+        stock_at(s,LR_MODE_INDEX(it),&mode,&offered);
+        why=!offered?"Not available in this mode":lib_mode_art(mode)?"ART filter, the camera's own":"The camera's own, as it is";
+    }else why="The camera's own settings";
+    {   /* small, over the picture, where the strip says where OK puts a look */
+        int ww=display_advance(14,why);
+        st_glass(d,704-ww-24,14,ww+24,30,ST_R,PANEL_GLASS,T_LINE,3);
+        label(d,704-ww-12,34,14,ww,T_MUTED,why);
+    }
     if(s->message)lib_note(d,s->message);
-    shelf_box_rgba(d,0,428,720,52,0,T_INK<<8|0x90u,0);   /* the hints' foot, as the strip's */
-    if(!s->sheet)HINTS2(d,{"OK",LR_IS_MODE(it)?"Shoot":"Open"},{K_UD,"Move"},{"INFO","Tab"});
+    if(!s->sheet)HINTS2(d,{"OK",LR_IS_MODE(it)?"Shoot":"Open"},{K_LR,"Modes"},{"MENU","Back"});
 }
 static void draw_library(struct display_list *d,const struct shelf *v,const char names[][SHELF_NAME+1],
                     const char *applied,const struct studio_style *s)
@@ -1863,7 +1938,11 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
         const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f==WP_GRAIN?"Live View: approx.":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
-        if(!s->ws_rail)g_note(d,w);
+        /* round 30: the trash button's next - Colour its H, S or L; Split tone its band; elsewhere the next */
+        static const char *const hsl_names[3]={"Hue","Saturation","Lightness"};
+        const char *bin=s->ws_point>=0?"Next point":t==WT_COLOUR?hsl_names[(sel+1)%3]:
+                        t==WT_SPLIT&&n>=3?c[(g_band+1)%3].label:"Next";
+        if(!s->ws_rail)g_note2(d,w,bin);
     }
     panel_fit(d);
 }
@@ -1979,7 +2058,9 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     }
     {
         int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING||(tool==MT_TONE&&s->cc_live));   /* R5-9: tone on CC */
-        if(!live&&!ui->rail)g_note(d,"Shows after Save");
+        const char *bn=0,*bv;
+        if(n>1){mono_row_text(s,ui,mono_control_at(tool,(ui->row[tool]+1)%n),&bn,&bv,number);}   /* round 30 */
+        if(!ui->rail)g_note2(d,live?0:"Shows after Save",bn);
     }
     panel_fit(d);
 }

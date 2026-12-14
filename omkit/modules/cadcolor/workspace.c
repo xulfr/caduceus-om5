@@ -405,8 +405,9 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
             if(p==WP_GRAIN){            /* film grain's strength (round 22, owner: film grain on colour profiles, not
                                            colour noise - no colour control); then the tile (round 21: OMKit's types) */
-                ws_def(&out[n++],effect->name,CK_NUM,WP_GRAIN,-1,effect->colour_note);
-                ws_def(&out[n++],"Grain type",CK_NUM,WP_GRAIN_TYPE,-1,"OMKit's film grain tiles, fine to coarse");
+                /* round 30 (owner: "grain type hidden until grain is on is odd"): one control, its two bars -
+                   the strength, then the tile, always there (faded while the grain is off) */
+                ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_TYPE,effect->colour_note);
                 continue;
             }
             if(p==WP_CLARITY||p==WP_SHADING){ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);continue;}
@@ -437,8 +438,6 @@ static const char *ws_num(int v, char buf[16])
 
 int ws_ctl_hidden(const struct ws_ctl *c, int i, const struct recipe *v)
 {
-    if (i >= 0 && c[i].front == WP_GRAIN_TYPE)  /* the tile while there is grain */
-        return !v->x[RX_GRAIN];
     if (i < 1 || c[i].kind != CK_PAIR || c[i - 1].front < 0)
         return 0;
     if (!((c[i - 1].front == WP_HALATION || c[i - 1].front == WP_GLOW) && c[i].front == c[i - 1].front + 1) &&

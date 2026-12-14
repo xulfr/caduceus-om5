@@ -1060,6 +1060,9 @@ static const struct mono_look *lib_mono_cb(int local)
 {
     return local>=0 && local<MONO_PRESETS+(int)mono_lib.count?mono_at(&mono_lib,local):0;
 }
+/* Round 30: the trash button (ws_trash) */
+static int trash_down,trash_held;
+static struct{signed char part,half,ctl,band,point;}trash_was;
 static void put_text(char *t,u32 cap,u32 *n,const char *s);
 /* Where OK puts the highlighted look */
 /* R5-16 (owner): a mono look chosen over Colour Profile n goes to Monochrome Profile n; over any other mode (Natural,
@@ -1865,7 +1868,6 @@ static int studio_edit_key(omk_ev_pm_key *d);
 /* The keys of a Monochrome Profile's visit, and INFO opening it: 1 - taken */
 static void preview_follow(void);
 static int lib_move(int row,int delta);
-static int lib_stock_move(int row,int key,int steps);
 static int mono_keys(omk_ev_pm_key *d)
 {
     if (!visit) {
@@ -1906,12 +1908,6 @@ static int mono_keys(omk_ev_pm_key *d)
         if (key == OMK_KEY_DIAL_REAR) {     /* round 20: the rear dial the tabs, the front along the strip */
             if (d->steps)
                 library_focus(lib_tab_turn(it, d->steps, 0));
-            d->leave = 0;
-            return 1;
-        }
-        if (lib.tab == LT_STOCK && (key == OMK_KEY_UP || key == OMK_KEY_DOWN || key == OMK_KEY_LEFT || key == OMK_KEY_RIGHT ||
-                                    key == OMK_KEY_DIAL_FRONT)) {
-            library_focus(lib.row[lib_stock_move(row, key, d->steps)]);
             d->leave = 0;
             return 1;
         }
@@ -1972,13 +1968,27 @@ static int mono_keys(omk_ev_pm_key *d)
     }
     if (mono.page == MP_EDITOR && mono.focus && mono.live) {   /* R5-15: the trash button held - Live View only */
         if (d->key == OMK_KEY_DELETE || d->key == OMK_KEY_DELETE_UP) {
-            style.ws_peek = d->key == OMK_KEY_DELETE;
+            int *row = &mono.row[mono.tool], count = mono_rows(mono.tool);
+            if (d->key == OMK_KEY_DELETE_UP)    /* round 30, as colour's ws_trash: a press the next row, held Live View */
+                trash_down = trash_held = style.ws_peek = 0;
+            else if (!trash_down) {
+                trash_down = 1;
+                trash_held = 0;
+                trash_was.ctl = (signed char)*row;
+                if (count > 0)
+                    *row = (*row + 1) % count;
+            } else {
+                if (!trash_held)
+                    *row = trash_was.ctl;
+                trash_held = style.ws_peek = 1;
+            }
             mono_draw();
             d->leave = 0;
             return 1;
         }
     }
     style.ws_peek = 0;
+    trash_down = 0;
     switch (mono_key(&mono, &mono_lib, mono_writable, d->key, d->steps)) {
     case MA_PASS:
         return 0;
@@ -2350,6 +2360,7 @@ static void ws_texts(void)
     static char what[40],base[20],title[40];
     u32 n=0;
     style.ws=&wsd;
+    style.lib_recipe=lib_recipe_cb;style.colour_count=nlooks;style.colour_names=shelf_names;   /* round 30: Base's strips */
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
     if(wsd.src>=0&&wsd.src<imported){        /* R5-16: a card look is edited in place (a copy stands in for it) */
         put_text(title,sizeof(title),&n,shelf_names[wsd.src]);
@@ -3293,6 +3304,40 @@ static void preview_follow(void)
 }
 static int ok_wait;                     /* an OK inside a tool, its release or hold to come */
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
+/* Round 30 (owner: "use the trash button to cycle Hue / Saturation / Lightness ... and the same pattern on other
+ * screens"): a press of the trash button is the next of the panel's group, going round - Colour its H, S, L; Split tone
+ * its bands; Points mode the point; elsewhere the next control - the front dial then on it. Held (the camera repeats a
+ * held key) it is R5-15's Live View only, as before: the press's step undone, the panels hidden until it is let go */
+static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const struct ws_stop *st,int k,int at)
+{
+    int *sel=&style.ws_ctl[t];
+    if(key==OMK_KEY_DELETE_UP){trash_down=trash_held=0;style.ws_peek=0;return;}
+    if(trash_down){                         /* a repeat: held */
+        if(!trash_held){
+            trash_held=1;
+            style.ws_part=trash_was.part;style.ws_half=trash_was.half;*sel=trash_was.ctl;
+            style.ws_band=trash_was.band;style.ws_point=trash_was.point;
+        }
+        style.ws_peek=1;
+        return;
+    }
+    trash_down=1;trash_held=0;style.ws_peek=0;
+    trash_was.part=(signed char)style.ws_part;trash_was.half=(signed char)style.ws_half;trash_was.ctl=(signed char)*sel;
+    trash_was.band=(signed char)style.ws_band;trash_was.point=(signed char)style.ws_point;
+    if(style.ws_point>=0){                  /* Points mode: the next point */
+        struct rx_curve pc;
+        ws_points(&wsd,&pc);
+        if(pc.n>0)style.ws_point=(style.ws_point+1)%pc.n;
+    }else if(t==WT_COLOUR){
+        *sel=(*sel+1)%(n<3?(n>0?n:1):3);
+        if(view==0)style.ws_part=WS_PART_CTL;   /* one colour: onto its slider, the front dial's */
+        style.ws_half=0;
+    }else if(t==WT_SPLIT && n>=3){
+        int b=(style.ws_band%3+1)%3;
+        style.ws_band=b;*sel=b;style.ws_part=WS_PART_CTL;style.ws_half=0;
+    }else if(k>0)ws_stop_go(&st[(at+1)%k]);
+    (void)c;
+}
 static int workspace_key(omk_ev_pm_key *d)
 {
     struct ws_ctl c[WS_CTLS];
@@ -3361,8 +3406,8 @@ static int workspace_key(omk_ev_pm_key *d)
         struct ws_stop st[2*WS_CTLS+2];
         int view=style.ws_view[t]%ws_views(t),k=ws_stops(t,view,c,n,st),at=ws_stop_at(st,k,*sel);
         int part=st[at].part,half=st[at].half,points=style.ws_point>=0 && c[*sel].kind==CK_POINTS;
-        if(key==OMK_KEY_DELETE || key==OMK_KEY_DELETE_UP){style.ws_peek=key==OMK_KEY_DELETE;shelf_draw();return 1;}
-        style.ws_peek=0;                    /* its release lost: any other key shows the panels again */
+        if(key==OMK_KEY_DELETE || key==OMK_KEY_DELETE_UP){ws_trash(key,t,view,c,n,st,k,at);shelf_draw();return 1;}
+        style.ws_peek=0;trash_down=0;       /* its release lost: any other key shows the panels again */
         if(style.ui_hidden && key!=OMK_KEY_DIAL_FRONT && key!=OMK_KEY_DIAL_REAR){
             style.ui_hidden=0;
             if(key==OMK_KEY_OK)tail=key;    /* its release shows, and does nothing more */
@@ -3531,7 +3576,7 @@ static int lib_touch(int x,int y)
     struct st_hit h;
     int now=mono_visit?(mono_item>=0?nlooks+mono_item:mono_item):style.lib_item;
     studio_hit(x,y,&h);
-    if(h.kind==HIT_SECTOR && h.idx>=0 && h.idx<lib.n && lib.tab!=LT_STOCK)library_focus(lib.row[h.idx]);
+    if(h.kind==HIT_SECTOR && h.idx>=0 && h.idx<lib.n)library_focus(lib.row[h.idx]);
     else if(h.kind==HIT_VIEW && h.idx>=0 && h.idx<LIB_TABS){
         for(int i=0;i<LIB_TABS && lib.tab!=h.idx;i++){
             int was=lib.tab;
@@ -3706,23 +3751,6 @@ static int lib_move(int row,int delta)
     while(to>0 && !lib_selectable(lib.row[to]))to--;
     return to<0?row:to;
 }
-/* Stock: Up/Down a line (a chip keeps its column), Left/Right along the line */
-static int lib_stock_move(int row,int key,int steps)
-{
-    static short rowof[LIB_ROWS],colof[LIB_ROWS];
-    int lines=lib_stock_layout(&lib,rowof,colof);
-    if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
-        int line=rowof[row]+(key==OMK_KEY_UP?-1:1);
-        if(line<0 || line>=lines)return row;
-        int to=lib_stock_at(&lib,rowof,colof,line,colof[row]);
-        return to<0?row:to;
-    }
-    if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT){
-        int to=row+(key==OMK_KEY_LEFT?-1:1);
-        return to>=0 && to<lib.n && rowof[to]==rowof[row]?to:row;
-    }
-    return lib_move(row,steps);
-}
 /* The library's keys (R5-16, the filmstrip; round 20 the dials swapped): Left/Right or the front dial along the looks,
  * the rear dial the tab,
  * Down edits, Up its More, INFO the recipe card, OK shoots (the caller's, on a look). Stock: the D-pad round its list.
@@ -3738,11 +3766,6 @@ static int library_key(omk_ev_pm_key *d)
     it=lib.row[row];
     if(key==OMK_KEY_DIAL_REAR){             /* round 20 (owner): the rear dial the tabs, the front along the strip */
         if(d->steps)library_focus(lib_tab_turn(it,d->steps,0));
-        d->leave=0;return 1;
-    }
-    if(lib.tab==LT_STOCK && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT ||
-                             key==OMK_KEY_DIAL_FRONT)){
-        library_focus(lib.row[lib_stock_move(row,key,d->steps)]);
         d->leave=0;return 1;
     }
     if(key==OMK_KEY_LEFT || key==OMK_KEY_RIGHT || key==OMK_KEY_DIAL_FRONT){

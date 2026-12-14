@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 29, written 2026-12-14)
+# Next camera day: what to check (round 30, written 2026-12-14)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -9,6 +9,7 @@ Round 26 (CADCOLOR 0.30, core 0058): **K** (the screen after OK) first, then J, 
 Round 27 (CADCOLOR 0.31, core 0060): **L** (a fresh card's first minutes) first, then K and J.
 Round 28 (CADCOLOR 0.32, core 0061): **M** (a half-press keeps the highlighted look) first, then L.
 Round 29 (CADCOLOR 0.33, core 0062): **N** first.
+Round 30 (CADCOLOR 0.34, core 0062): **O** first, then N where round 29 did not reach.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -82,6 +83,24 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## O. Round 29's asks: screens like the strip, the trash button (CADCOLOR 0.34)
+Owner (round 28 results): the Base page and Stock felt different from the strip; H S L needed Up/Down each time;
+Grain type appeared only once Grain was on. Now:
+- **Stock** is a strip too: a frame per mode (a ramp in its colour; ART and I / II / III on a filter), the Picture Mode
+  screen last. Left/Right or the front dial along it; Up/Down nothing; a small line top right says what it is.
+- **Base**: Start from and Blend with are two short strips - the choice in the middle, the ones before and after
+  beside it; the front dial steps along (the D-pad only moves, R5-15). Amount under them.
+- **Trash button, a press: the next of the panel's group, going round** - Colour: Hue, Saturation, Lightness (on One:
+  onto that slider); Split tone: the next band; Points mode: the next point; elsewhere (and Monochrome) the next
+  control. Held: Live View only as before (the press's step undone). A small bin at the panel's foot names what the
+  next press goes to.
+- **Grain** is one control with two bars: its strength, then its type - the type always there, faded while Grain is Off.
+1. Stock: does the strip feel like Colour and Mono? Live View still follows each mode?
+2. Base: is it clearer which look you start from / blend with? Anything hard to reach?
+3. Colour One: trash press steps H -> S -> L -> H, the front dial then on it? Held: picture only, back on release?
+4. Trash on Split, Tone, WB, Mono: next control/band as the bin says?
+5. Detail: Sharpness and Grain (two bars); type faded at Off, changeable?
 
 ## N. Round 28's notes (CADCOLOR 0.33, core 0062)
 Round 28: a restart 3 s after leaving Studio by a half-press and shooting: the drawing tables went back from the core

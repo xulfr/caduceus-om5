@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 29 asks; round 30 cards).** CADCOLOR 0.34 (R5-33): Stock a strip (`lib_stock`/`stock_frame`,
+the `LT_STOCK` key branches and `lib_stock_move` gone: Left/Right and the front dial via `lib_move`); Base two strips
+(`base_strip`/`base_frame` with ws_cycle's order; `ws_texts` sets `lib_recipe`/`colour_names`); trash press
+`ws_trash` (Colour H/S/L, Split band, Points point, else next stop; a repeat = held: undone + `ws_peek`; mono: next row),
+`g_note2` draws a bin and the next's name; Grain one CK_PAIR (WP_GRAIN, WP_GRAIN_TYPE), the type bar faded at Off
+(`g_pair` dim 2). Checklist O.
+
 **2026-12-14 (round 28 read; round 29 cards).** Owner's test plan results in ROADMAP R5-30..33. Crash run 053FEFAE:
 RAM log last line the core task's `kind tables back` 3 s after a half-press left the screen and 0.3 s after a RAW+JPEG
 shot: core 0062 `kt_core_calm` needs app 0x5100, `!drv_card_busy()`, `!drv_prof_take_recent()`. CADCOLOR 0.33: Stock
@@ -52,14 +59,6 @@ screen to close, the screen's timeout waited for the flip; only KT_KEYS_HELD_MS 
 left app 0x5704 with no key or lever answering (battery pull). Core 0058: `kt_settle(2)` from `drv_edp_settle_key` at
 the screen's own PMK_TIMEOUT in the pm key hook. From Natural the strip cannot write CP1's cells (not the mode in use):
 the owner's "only after selecting". Checklist K.
-
-**2026-12-12 (round 24 read; round 25 cards).** Restart after OK on a strip look (3 of 4; round 23 once): each run's
-last line the core task's `kind tables back` while the screen closed. Core 0057: `kt_settle(gui)`; the core task flips
-only out of the picture mode screen (app not 0x5704, not leaving, not passing) for 300 ms; GUI path not while leaving;
-the line names the task. CADCOLOR 0.30: `cp_preview` keeps a table of every setting it wrote (`cp_cell/own/now`, up to
-48) incl. the WB mode, Kelvin and the shift as write_look gives them, so a look's WB shows with the camera on Auto;
-`preview_cells` skips the WB gains then; `cp_applied` puts back what an apply did not write; `wb_snapshot` and Capture
-read the own values (`cp_own_of`). Checklist J.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

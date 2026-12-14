@@ -570,6 +570,14 @@ static void mono_flow(void){
         CHECK(mono.row[MT_FILTER]==count-1);                                               /* and the foot */
         press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(mono.tool==MT_FILTER && mono.focus && mono.row[MT_FILTER]==count-2);
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_FILTER && mono.row[MT_FILTER]==count-1);   /* rear: rows */
+        if(count>1){                        /* round 30: the trash button - a press the next row, round; held Live View */
+            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==0 && !style.ws_peek);snapshot("mono-trash");
+            press_raw(OMK_KEY_DELETE_UP,0);
+            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==1);
+            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==0 && style.ws_peek);
+            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && mono.row[MT_FILTER]==0);
+            mono.row[MT_FILTER]=count-1;
+        }
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!mono.focus);
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_TONING && !mono.focus);
         while(mono.tool!=MT_BASE)press_raw(OMK_KEY_UP,0);
@@ -798,16 +806,21 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,9,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,8,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
         t_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
-            int gnd=bars[i].tool==WT_DETAIL&&bars[i].ctl==9;
+            int gnd=bars[i].tool==WT_DETAIL&&bars[i].ctl==8;
             ws_to(bars[i].tool,bars[i].ctl);
             if(gnd){                        /* 2 stops over the top, the line 10 % higher; then back as it was */
                 struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
                 CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
             }
             CHECK(style.see_through);snapshot(bars[i].name);
+            if(bars[i].tool==WT_BASE){ws_base_on=0;draw_visit();snapshot("st-base-default");ws_base_on=1;draw_visit();}
+            if(bars[i].tool==WT_DETAIL&&bars[i].ctl==3){   /* round 29's default: Sharpness and Grain */
+                int keep=style.ws_ctl[WT_DETAIL];ws_effects_on=0;style.ws_ctl[WT_DETAIL]=1;draw_visit();
+                snapshot("st-detail-default");ws_effects_on=1;style.ws_ctl[WT_DETAIL]=keep;draw_visit();
+            }
             if(ws_views(bars[i].tool)==2 && bars[i].ctl!=5){   /* R5-13: the other view, INFO; again: back */
                 char v2[32];snprintf(v2,sizeof v2,"%s-v2",bars[i].name);
                 press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==1 && style.see_through);snapshot(v2);
@@ -816,21 +829,47 @@ static void actions_flow(void){
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
-        {   /* Round 21: Grain type - shown once there is grain, the front dial through the tiles by name */
+        {   /* Round 21: Grain type, the front dial through the tiles by name; round 30: one control, its second
+               bar, always there (faded while the grain is off) */
             struct ws_ctl c[WS_CTLS];struct recipe r;
-            CHECK(ws_controls(WT_DETAIL,0,c)==11 && c[6].front==WP_GRAIN_TYPE);
-            ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN] && ws_ctl_hidden(c,6,&r));
-            ws_to(WT_DETAIL,5);press(OMK_KEY_DIAL_FRONT,2);
-            ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN]==2 && !ws_ctl_hidden(c,6,&r) && r.x[RX_GRAIN_TYPE]==0);
-            for(int i=0;i<4 && style.ws_ctl[WT_DETAIL]!=6;i++)press(OMK_KEY_DOWN,0);
-            CHECK(style.ws_ctl[WT_DETAIL]==6);
-            press(OMK_KEY_DIAL_FRONT,3);ws_value(&wsd,&r);
+            CHECK(ws_controls(WT_DETAIL,0,c)==10 && c[5].front==WP_GRAIN && c[5].rear==WP_GRAIN_TYPE && c[5].kind==CK_PAIR);
+            ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN] && !ws_ctl_hidden(c,5,&r));
+            ws_to(WT_DETAIL,5);CHECK(!style.ws_half);press(OMK_KEY_DIAL_FRONT,2);
+            ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN]==2 && r.x[RX_GRAIN_TYPE]==0);
+            press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_DETAIL]==5 && style.ws_half==1);   /* the D-pad: its tile */
+            press_raw(OMK_KEY_DIAL_FRONT,3);ws_value(&wsd,&r);
             {char b[16];CHECK(r.x[RX_GRAIN_TYPE]==3 && !strcmp(ws_text(&r,WP_GRAIN_TYPE,b),"Fine 100"));}
             snapshot("st-detail-grain");
-            press(OMK_KEY_DIAL_FRONT,20);ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN_TYPE]==RX_GRAIN_TYPES-1);
+            press_raw(OMK_KEY_DIAL_FRONT,20);ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN_TYPE]==RX_GRAIN_TYPES-1);
             ws_set(&wsd,WP_GRAIN_TYPE,0);ws_set(&wsd,WP_GRAIN,0);
             ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN] && !r.x[RX_GRAIN_TYPE]);
+            draw_visit();snapshot("st-detail-grain-off");
             wsd.adj[WP_GRAIN_TYPE]=0;wsd.adj[WP_GRAIN]=0;
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
+        }
+        {   /* Round 30: the trash button - a press the next of the panel's group (Colour: H, S, L, round), held
+               (the camera repeats it) Live View only with the press undone, its release the panels again */
+            ws_to(WT_COLOUR,0);
+            int v0=style.ws_view[WT_COLOUR];
+            CHECK(style.ws_ctl[WT_COLOUR]==0);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==1 && !style.ws_peek && style.ws_part==WS_PART_CTL);
+            snapshot("st-colour-trash");
+            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek);
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_ctl[WT_COLOUR]==2);
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_ctl[WT_COLOUR]==0);   /* round */
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==1);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_peek && style.ws_ctl[WT_COLOUR]==0);   /* held: undone, peek */
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_peek && style.ws_ctl[WT_COLOUR]==0);
+            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && style.ws_ctl[WT_COLOUR]==0);
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_RIGHT,0);   /* its release lost: the next key, fresh */
+            CHECK(!style.ws_peek && style.ws_ctl[WT_COLOUR]==1);
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==2 && !style.ws_peek);press_raw(OMK_KEY_DELETE_UP,0);
+            CHECK(style.ws_view[WT_COLOUR]==v0);
+            press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
+            /* Split tone: the bands */
+            ws_to(WT_SPLIT,0);int b0=style.ws_band%3;
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_band%3==(b0+1)%3);
+            snapshot("st-split-trash");
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         {   /* R5-25: Base's Camera base - the front dial through the four modes - and Mix in: its mode (a share of
@@ -1162,11 +1201,15 @@ static void list_flow(void){
     /* round 28: a stock mode highlighted is the camera's mode at once; back to a look, the mode found again */
     CHECK(sp_active && sp_from==prof0 && selected==OMK_PROF_STOCK(fake_stock[0]) && selects==sel0+1);
     snapshot("library-stock");
-    press_raw(OMK_KEY_RIGHT,0);CHECK(style.lib_item==LR_MODE(1));                 /* along the chips */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(4));                  /* the line below, same place */
+    /* round 30: Stock is a strip too - Left/Right and the front dial along it, Up/Down nothing */
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.lib_item==LR_MODE(1));
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_MODE(1) && style.page==ST_LIBRARY && !style.sheet);
+    press_raw(OMK_KEY_UP,0);CHECK(style.lib_item==LR_MODE(1) && !style.sheet);
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==LR_MODE(0));
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.lib_item==LR_MODE(0));                  /* stops at the ends */
     press_raw(OMK_KEY_DIAL_FRONT,100);CHECK(style.lib_item==LR_STOCK);snapshot("library-stock-pm");
     press_raw(OMK_KEY_DIAL_FRONT,-3);snapshot("library-stock-art");
-    press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);CHECK(style.lib_item==LR_STOCK);   /* the last line */
+    press_raw(OMK_KEY_DIAL_FRONT,3);CHECK(style.lib_item==LR_STOCK);
     press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && style.lib_item==left);   /* round the tabs, back where it was */
     press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(lib.tab==LT_STOCK && style.lib_item==LR_STOCK);
     press_raw(OMK_KEY_INFO,0);CHECK(lib.tab==LT_STOCK && style.lib_item==LR_STOCK);   /* round 28: Stock has no card, INFO nothing */

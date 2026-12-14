@@ -64,7 +64,7 @@ static void tools(void)
                     reached[c[i].front] = 1;
                 }
                 if (c[i].kind == CK_PAIR) {
-                    CHECK(c[i].rear == c[i].front + 1);
+                    CHECK(c[i].rear == c[i].front + 1 || (c[i].front == WP_GRAIN && c[i].rear == WP_GRAIN_TYPE));
                     reached[c[i].rear] = 1;
                 } else
                     CHECK(c[i].rear == -1);
@@ -281,20 +281,20 @@ static void format_v2(void)
     /* Detail: Sharpness, Halation and its shape (radius front, threshold rear), Glow and its shape, Grain (grain, its
      * colour), Clarity, Vignette - each with a note */
     int n = ws_controls(WT_DETAIL, 0, c);
-    CHECK(n == 11 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
+    CHECK(n == 10 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
           c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
-    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_NUM && c[5].front == WP_GRAIN && c[5].rear == -1 &&
-          c[6].front == WP_GRAIN_TYPE && c[6].kind == CK_NUM && c[7].front == WP_CLARITY && c[8].front == WP_SHADING &&
-          c[8].kind == CK_NUM);
+    /* round 30: Grain one pair - its strength, then its tile */
+    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].front == WP_GRAIN &&
+          c[5].rear == WP_GRAIN_TYPE && c[6].front == WP_CLARITY && c[7].front == WP_SHADING && c[7].kind == CK_NUM);
     /* the graduated ND (core API 42): stops and line, then edge and tilt */
-    CHECK(c[9].kind == CK_PAIR && c[9].front == WP_GND && c[9].rear == WP_GND_LINE && c[10].front == WP_GND_EDGE &&
-          c[10].rear == WP_GND_TILT);
-    /* round 21: the grain type - its name, hidden without grain, chosen (not stepped) over a change of base */
+    CHECK(c[8].kind == CK_PAIR && c[8].front == WP_GND && c[8].rear == WP_GND_LINE && c[9].front == WP_GND_EDGE &&
+          c[9].rear == WP_GND_TILT);
+    /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
     memset(&v, 0, sizeof(v));
-    CHECK(!strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Classic 400") && ws_ctl_hidden(c, 6, &v));
+    CHECK(!strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Classic 400") && !ws_ctl_hidden(c, 5, &v));
     v.x[RX_GRAIN] = 1;
     v.x[RX_GRAIN_TYPE] = RX_GRAIN_TYPES - 1;
-    CHECK(!ws_ctl_hidden(c, 6, &v) && !strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Cine 500T") && !rx_check(v.x));
+    CHECK(!ws_ctl_hidden(c, 5, &v) && !strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Cine 500T") && !rx_check(v.x));
     CHECK(ws_lo(WP_GRAIN_TYPE) == 0 && ws_hi(WP_GRAIN_TYPE) == RX_GRAIN_TYPES - 1);
     v.x[RX_GRAIN_TYPE] = RX_GRAIN_TYPES;
     CHECK(rx_check(v.x) == 1 + RX_GRAIN_TYPE);
@@ -334,7 +334,7 @@ int main(void)
         struct ws_ctl c[WS_CTLS];
         ws_base_on = ws_effects_on = 0;
         CHECK(ws_controls(WT_BASE, 0, c) == 3);                          /* Start from, Blend with, Amount */
-        CHECK(ws_controls(WT_DETAIL, 0, c) == 3 && c[1].front == WP_GRAIN && c[2].front == WP_GRAIN_TYPE);
+        CHECK(ws_controls(WT_DETAIL, 0, c) == 2 && c[1].front == WP_GRAIN && c[1].rear == WP_GRAIN_TYPE);   /* round 30 */
         ws_base_on = ws_effects_on = 1;
     }
     format_v2();
