@@ -571,6 +571,8 @@ static void effects_of(u32 k, const signed char *x)
         }
         fx.clarity = (signed char)(x[RX_CLARITY] < -RX_CLARITY_MAX ? -RX_CLARITY_MAX :
                                    x[RX_CLARITY] > RX_CLARITY_MAX ? RX_CLARITY_MAX : x[RX_CLARITY]);
+    }
+    if (x) {                                /* R5-42: the vignette and the ND show in Live View too (core 0073) */
         fx.shading = (signed char)(x[RX_SHADING] < -RX_CLARITY_MAX ? -RX_CLARITY_MAX :
                                    x[RX_SHADING] > RX_CLARITY_MAX ? RX_CLARITY_MAX : x[RX_SHADING]);
         if (x[RX_GND] && !rx_check(x)) {  /* core API 42 (0034): the graduated ND */
@@ -2651,7 +2653,7 @@ static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *
     struct recipe v;
     ws_value(&wsd,&v);
     for(int i=0;i<n;i++){
-        if(t==WT_DETAIL && ws_ctl_hidden(c,i,&v))continue;     /* R5-15: an effect's shape while it is off */
+        if((t==WT_DETAIL||t==WT_FX) && ws_ctl_hidden(c,i,&v))continue;     /* R5-15: an effect's shape while it is off */
         out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;
         if(c[i].kind==CK_PAIR){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=1;}
     }

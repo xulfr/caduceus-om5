@@ -60,7 +60,7 @@ static unsigned ink=255u;
 #define INK(a) ((a)*ink/255u)
 /* R5-15 (owner 2026-12-11): the rail bigger - 7 tools 58 px apart in a 66 px column, icons 18 px from their middle (owner: bigger still) */
 #define RAIL_Y 34
-#define RAIL_STEP 58
+#define RAIL_STEP 52                        /* R5-42: eight tools (was 58 for seven) */
 #define RAIL_X 8
 #define RAIL_W 66
 #define RAIL_RIGHT (RAIL_X+RAIL_W+4)
@@ -716,6 +716,11 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
         st_dot(d,cx,cy,s,0xd0503au);st_dot(d,cx,cy,s-3,T_BG);st_dot(d,cx+s/4,cy,s*2/3,0xd0503au);
         st_circle(d,cx,cy,s,colour<<8|INK(255u),6);
         break;
+    case WT_FX:{                        /* Effects: a frame darkened to its corners, a graduated band over its top */
+        shelf_box_rgba(d,cx-s,cy-s*8/10,2*s,s*16/10,3,colour<<8|INK(255u),6);
+        for(int i=0;i<4;i++){int x=i&1?cx+s*6/10:cx-s*6/10,y=i&2?cy+s*4/10:cy-s*4/10;st_dot(d,x,y,s/4>2?s/4:2,colour);}
+        shelf_box_rgba(d,cx-s+3,cy-s*8/10+3,2*s-6,s*5/10,2,colour<<8|INK(0x66u),0);
+        break;}
     default:                            /* Detail: grain dots */
         for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,cx-s*7/10+i*s*7/10,cy-s*7/10+j*s*7/10,(i+j)%2?3:2,colour);
     }
@@ -728,7 +733,7 @@ static void st_rail_of(struct display_list *d,int n,const char *const *names,con
     st_glass(d,RAIL_X,RAIL_Y,RAIL_W,n*RAIL_STEP+8,ST_R,on?0xe6u:0x73u,on?T_GOLD:T_LINE,on?8:4);
     for(int i=0;i<n;i++){
         int cy=RAIL_Y+4+i*RAIL_STEP+RAIL_STEP/2;
-        if(i==t){shelf_box(d,RAIL_X+5,cy-26,RAIL_W-10,52,ST_R,T_RAISED);shelf_box(d,RAIL_X+1,cy-16,4,32,2,T_GOLD);}
+        if(i==t){shelf_box(d,RAIL_X+5,cy-23,RAIL_W-10,46,ST_R,T_RAISED);shelf_box(d,RAIL_X+1,cy-16,4,32,2,T_GOLD);}
         ink=i==t||on?255u:0x8cu;
         st_tool_icon(d,icons?icons[i]:i,mid,cy,RAIL_ICON,i==t?T_GOLD:on?T_CREAM:T_MUTED);
         ink=255u;
@@ -1669,13 +1674,14 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     case WT_WB:if(view==0)v_wb(d,c,n,csel,&v);else v_wb_grid(d,c,n,csel,&v);break;
     case WT_TONE:if(view==0)v_tone(d,c,n,csel,&v);else v_tone_sliders(d,s,c,n,csel,&v);break;
     case WT_MIX:v_mix(d,c,n,csel,&v);break;
+    case WT_FX:v_detail(d,c,n,sel,&v);break;
     default:if(ws_effects_on)v_detail(d,c,n,sel,&v);else v_detail_grain(d,c,n,sel,&v);
     }
     }
     {   /* not Live: say what the picture shows instead, small at the bottom left (in the open picture) */
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
         int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
-        int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
+        int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(f>=WP_SHADING&&f<=WP_GND_TILT)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
         /* R5-39 review (owner: "remove UI fluff"): a note only where Live View does not show the change - one wording
            each: Stills only (never in Live View), Shows after Save (once saved); WB's pending OK as before */
         const char *w=f<0||live||f==WP_GRAIN||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f>=WP_HALATION?"Stills only":

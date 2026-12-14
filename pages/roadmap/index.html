@@ -580,7 +580,7 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <tr>
 <td>R5-42</td>
 <td><strong>ART effects on profiles</strong> (owner, 2026-12-14: "the other 'effects' that are on the art filters ... simulated tilt shift ... apply them in an 'effects' tool page"). <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/ART-EFFECTS-ON-PROFILES-2026-12-14.md">Research note</a>: Pin Hole, Frame, White Edge are each the ART planner's last pass with a mask callback, the same route as the vignette and GND (R5-32, not seen on camera); Diorama and Star Light are multi-pass with their own buffers. Stills only (Live View planning never sees our profile). The ART filters' own Art Effect row is already on Studio's Stock tab</td>
-<td>research. Round 44 log: in Live View Pin Hole, White Edge, the band and Frame are the development pass's blend case from an effect code plus a mask descriptor (B+532 / B+468) - our S hook can give both to a profile's Live View (the Live View grain route). Core 0072 (debug) dumps the stock descriptors (test plan 4); then Studio's own masks</td>
+<td>research. Round 44 log: in Live View Pin Hole, White Edge, the band and Frame are the development pass's blend case from an effect code plus a mask descriptor (B+532 / B+468) - our S hook can give both to a profile's Live View (the Live View grain route). Core 0072 (debug) dumped them (round 45: Pin Hole 128x96, White Edge 128x128, u16 0x080c). Core 0073: our own 160x120 vignette x ND mask on case 30 in the profile's Live View; CADCOLOR 0.52 an Effects tool (Vignette, Graduated ND) - round 46 camera check. Next: Pin Hole, White Edge, Frame as our masks; Diorama and Star Light later</td>
 </tr>
 <tr>
 <td>R5-43</td>

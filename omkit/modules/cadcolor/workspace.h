@@ -63,7 +63,7 @@ void ws_step(struct ws_draft *d, int p, int steps);
 void ws_reset(struct ws_draft *d, int p);
 
 /* Tools and their controls */
-enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_COUNT };   /* the rail's order (owner
+enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_FX, WT_COUNT };   /* the rail's order (owner
                                                                   2026-12-14: light, then colour, then detail) */
 enum ws_kind {
     CK_NUM,                                 /* one value, either dial */

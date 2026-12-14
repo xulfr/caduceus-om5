@@ -325,16 +325,22 @@ static void format_v2(void)
     v.x[RX_KELVIN] = RX_KELVIN_HI;
     CHECK(!strcmp(ws_text(&v, WP_KELVIN, t), "14000 K"));
     /* Detail: Sharpness, Halation and its shape (radius front, threshold rear), Glow and its shape, Grain (grain, its
-     * colour), Clarity, Vignette - each with a note */
+     * colour), Clarity - each with a note */
     int n = ws_controls(WT_DETAIL, 0, c);
-    CHECK(n == 10 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
+    CHECK(n == 7 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
           c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
     /* round 30: Grain one pair - its strength, then its tile */
     CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].front == WP_GRAIN &&
-          c[5].rear == WP_GRAIN_TYPE && c[6].front == WP_CLARITY && c[7].front == WP_SHADING && c[7].kind == CK_NUM);
-    /* the graduated ND (core API 42): stops and line, then edge and tilt */
-    CHECK(c[8].kind == CK_PAIR && c[8].front == WP_GND && c[8].rear == WP_GND_LINE && c[9].front == WP_GND_EDGE &&
-          c[9].rear == WP_GND_TILT);
+          c[5].rear == WP_GRAIN_TYPE && c[6].front == WP_CLARITY);
+    /* R5-42: Effects - the Vignette, then the graduated ND (core API 42): stops and line, then edge and tilt */
+    struct ws_ctl e[WS_CTLS];
+    CHECK(ws_controls(WT_FX, 0, e) == 3 && e[0].front == WP_SHADING && e[0].kind == CK_NUM && e[0].note);
+    CHECK(e[1].kind == CK_PAIR && e[1].front == WP_GND && e[1].rear == WP_GND_LINE && e[2].front == WP_GND_EDGE &&
+          e[2].rear == WP_GND_TILT);
+    memset(&v, 0, sizeof(v));
+    CHECK(ws_ctl_hidden(e, 2, &v) && !strcmp(ws_summary(WT_FX, &v, t), "None"));
+    v.x[RX_SHADING] = -2;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Vignette") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Standard"));
     /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Classic 400") && !ws_ctl_hidden(c, 5, &v));
@@ -350,7 +356,10 @@ static void format_v2(void)
     v.x[RX_GND_LINE] = 3;
     v.x[RX_GND_TILT] = -1;
     CHECK(!strcmp(ws_text(&v, WP_GND, t), "Bottom 2") && !strcmp(ws_text(&v, WP_GND_LINE, t), "+15 %") &&
-          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Grad ND"));
+          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_FX, &v, t), "Grad ND") && !ws_ctl_hidden(e, 2, &v));
+    v.x[RX_SHADING] = 1;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Vignette, ND"));
+    v.x[RX_SHADING] = 0;
     v.x[RX_GND] = 4;
     CHECK(rx_check(v.x) == 1 + RX_GND);
     memset(&v, 0, sizeof(v));

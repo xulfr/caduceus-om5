@@ -239,18 +239,19 @@ static int memcmp_u8(const u8 *a, const u8 *b, int n)
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
     /* each tool's settings: one or two runs of parameters */
-    static const signed char span[WT_COUNT][4] = {
-        [WT_BASE] = {WP_BASE, WP_BASE_MIX, 0, -1}, [WT_COLOUR] = {WP_SAT, WP_LIGHT + 11, 0, -1},
-        [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_COUNT - 1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1},
-        [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
+    static const signed char span[WT_COUNT][6] = {
+        [WT_BASE] = {WP_BASE, WP_BASE_MIX, 0, -1, 0, -1}, [WT_COLOUR] = {WP_SAT, WP_LIGHT + 11, 0, -1, 0, -1},
+        [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_COUNT - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
+        [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1, 0, -1},
+        [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
+        [WT_FX] = {WP_SHADING, WP_GND_TILT, 0, -1}};
     struct recipe now;
     int n = 0;
 
     if (t < 0 || t >= WT_COUNT)
         return 0;
     ws_value(d, &now);
-    for (int r = 0; r < 4; r += 2)
+    for (int r = 0; r < 6; r += 2)
         for (int p = span[t][r]; p <= span[t][r + 1]; p++)
             if (ws_get(&now, p) != ws_get(src, p)) {
                 ws_set(d, p, ws_get(src, p));
@@ -267,13 +268,13 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 
 const char *const ws_tool_names[WT_COUNT] = {[WT_BASE] = "Base", [WT_WB] = "White balance", [WT_TONE] = "Tone curve",
                                              [WT_COLOUR] = "HSL", [WT_MIX] = "Channel mix", [WT_SPLIT] = "Colour grade",
-                                             [WT_DETAIL] = "Detail"};
+                                             [WT_DETAIL] = "Detail", [WT_FX] = "Effects"};
 /* R5-13 (idea 11, owner 2026-12-11): each tool's views, INFO the next; the first is the tool's sliders (Tone: its
  * curve). Channel mix has one view (the mock-up's); Detail's 1:1 crop is not possible over Live View (the picture is the
  * camera's, not ours to scale) */
 const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {[WT_BASE] = {"", "", ""}, [WT_COLOUR] = {"One", "All", "Wheel"},
     [WT_SPLIT] = {"Sliders", "Wheel", ""}, [WT_WB] = {"Sliders", "Grid", ""}, [WT_TONE] = {"Curve", "Sliders", ""},
-    [WT_MIX] = {"", "", ""}, [WT_DETAIL] = {"", "", ""}};
+    [WT_MIX] = {"", "", ""}, [WT_DETAIL] = {"", "", ""}, [WT_FX] = {"", "", ""}};
 int ws_views(int t)
 {
     int n = 0;
@@ -369,6 +370,7 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             static const char *const shape[FX_COUNT]={"Halation shape","Glow shape"};   /* radius, threshold */
             const struct effect_capability *effect=&studio_effects[i];
             int p=effect->colour_param;
+            if(p==WP_SHADING||p==WP_GND)continue;        /* R5-42: on Effects (live) */
             if(p!=WP_GRAIN && !ws_effects_on)continue;   /* round 28: grain only */
             if(p<0){ws_def(&out[n++],effect->name,CK_OFF,-1,-1,effect->unavailable);continue;}
             if(p==WP_GRAIN){            /* film grain's strength (round 22, owner: film grain on colour profiles, not
@@ -378,15 +380,16 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
                 ws_def(&out[n++],effect->name,CK_PAIR,WP_GRAIN,WP_GRAIN_TYPE,effect->colour_note);
                 continue;
             }
-            if(p==WP_CLARITY||p==WP_SHADING){ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);continue;}
-            if(p==WP_GND){              /* stops and where the line is; then its edge and tilt */
-                ws_def(&out[n++],effect->name,CK_PAIR,WP_GND,WP_GND_LINE,effect->colour_note);
-                ws_def(&out[n++],"ND edge",CK_PAIR,WP_GND_EDGE,WP_GND_TILT,"Front: soft, medium or hard; rear: the tilt");
-                continue;
-            }
+            if(p==WP_CLARITY){ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);continue;}
             ws_def(&out[n++],effect->name,CK_NUM,p,-1,effect->colour_note);
             ws_def(&out[n++],shape[i],CK_PAIR,p+1,p+2,"Front: radius, rear: threshold, steps over OMKIT.INI's");
         }
+        break;
+    case WT_FX:                         /* R5-42: the effects Live View shows (core 0073: our mask on case 30) */
+        ws_def(&out[n++], studio_effects[FX_VIGNETTE].name, CK_NUM, WP_SHADING, -1, studio_effects[FX_VIGNETTE].colour_note);
+        /* stops and where the line is; then its edge and tilt */
+        ws_def(&out[n++], studio_effects[FX_GND].name, CK_PAIR, WP_GND, WP_GND_LINE, studio_effects[FX_GND].colour_note);
+        ws_def(&out[n++], "ND edge", CK_PAIR, WP_GND_EDGE, WP_GND_TILT, "Front: soft, medium or hard; rear: the tilt");
         break;
     }
     return n;
@@ -557,16 +560,18 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
             k |= v->v[EV_MIX + i];
         return k ? "On" : "Off";
     case WT_DETAIL:
-        k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0) + (v->x[RX_GRAIN] > 0) + (v->x[RX_CLARITY] != 0) +
-            (v->x[RX_SHADING] != 0) + (v->x[RX_GND] != 0);
+        k = (v->x[RX_HALATION] > 0) + (v->x[RX_GLOW] > 0) + (v->x[RX_GRAIN] > 0) + (v->x[RX_CLARITY] != 0);
         if (!v->v[EV_SHARP])
             return k >= 2 ? "Effects" : v->x[RX_HALATION] ? "Halation" : v->x[RX_GLOW] ? "Glow" : v->x[RX_GRAIN] ?
-                   "Grain" : v->x[RX_CLARITY] ? "Clarity" : v->x[RX_SHADING] ? "Vignette" : k ? "Grad ND" : "Standard";
+                   "Grain" : k ? "Clarity" : "Standard";
         ws_cat(buf, &n, "Sharp ");
         ws_cat(buf, &n, ws_num(v->v[EV_SHARP], t2));
         if (k)
             ws_cat(buf, &n, " +fx");
         return buf;
+    case WT_FX:
+        return v->x[RX_SHADING] && v->x[RX_GND] ? "Vignette, ND" : v->x[RX_SHADING] ? "Vignette" : v->x[RX_GND] ? "Grad ND" :
+               "None";
     }
     return buf;
 }

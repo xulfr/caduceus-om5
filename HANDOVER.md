@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (rounds 45-46: Live View mask, Effects tool, owner).** Round 45's dump (core 0072): Pin Hole's
+mask 128x96 and White Edge's 128x128, u16 format 0x080c, address uncached; 0x60372fdb scales it to the output keeping
+its aspect. Core 0073 (R5-42): `drv_grain_live_mask` - our 160x120 gain mask (gndmask.h `lv_mask_fill`: vignette x
+graduated ND, host test `test_gndmask`) on the profile's photo Live View pass as effect 0xa00 / case 30 (the band
+shading's), descriptor to B+532 in the S hook, in place of LV grain on those passes; `[grain] live_mask = 0` off.
+CADCOLOR 0.52: an eighth tool Effects (`WT_FX`: Vignette, Graduated ND, ND edge) live, out of Detail; rail step 52.
+
 **2026-12-14 (rounds 43-44: ART census, HSL, rail order, owner).** Core 0071 (debug): the Live View census 64 kinds
 a CPU, full logged (graindrv.c `PC_MAX`), for the ART effects' Live View passes (R5-42, test plan 4; note
 research/ART-EFFECTS-ON-PROFILES-2026-12-14.md: the planner selector 0x6038a4f0 sends key 11 to the plain planner).
@@ -63,13 +70,6 @@ back), `ws_stops` for Tone curve (curve + Contrast, `tone_pt`) and the WB grid (
 the line, `row_hit`). 0.46 (owner review): `FS_*` type scale, `g_lw`/`g_vw` group widths, `sector_before`, notes trimmed,
 the tint's auto-strength 3 removed (cadcolor.c CK_PAIR and touch). 0.47: `v_detail_grain`/`grain_swatch` (Detail with
 effects off: Sharpness, Grain strength, type tiles; touch in studio_touch HIT_CTL p WP_GRAIN_TYPE). Checklist V.
-
-**2026-12-14 (round 34 read; round 35 cards).** Trash never reached Studio: in the picture mode screen's action table
-the Delete word (0x61234464 = 0x60ed6476) calls past core's key hook. Core 0069 points it at the hook during a visit
-(`drv_pm_trash_route`, back at end/revoke). CADCOLOR 0.43: every trash press a step (no release comes; held Live View
-gone) - Colour One view H/S/L highlight, All/Wheel tabs, Split bands; WB grid front A-B, rear G-M, F/R dial signs;
-`step()` holds apply/commit jobs while `card_busy`. Stuck power-off (run 6D719B4C): a recipe saved during app 0x200c;
-core 0068 makes 0x200c/0x2001/0x2002 transient UI states. Cause not proven. Checklist U, ROADMAP R5-38.
 
 ## Camera baseline
 

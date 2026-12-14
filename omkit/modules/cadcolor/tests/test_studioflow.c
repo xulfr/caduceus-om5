@@ -833,14 +833,17 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_DETAIL,8,"st-detail-gnd"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,0,"st-effects"},{WT_FX,1,"st-effects-gnd"},{WT_BASE,1,"st-base"}};
         t_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
-            int gnd=bars[i].tool==WT_DETAIL&&bars[i].ctl==8;
+            int gnd=bars[i].tool==WT_FX&&bars[i].ctl==1,vig=bars[i].tool==WT_FX&&!bars[i].ctl;
             ws_to(bars[i].tool,bars[i].ctl);
             if(gnd){                        /* 2 stops over the top, the line 10 % higher; then back as it was */
                 struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
                 CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
+            }
+            if(vig){                        /* R5-42: corners 2 darker, live (no note); then back */
+                struct recipe r;press(OMK_KEY_DIAL_FRONT,-2);ws_value(&wsd,&r);CHECK(r.x[RX_SHADING]==-2);
             }
             CHECK(style.see_through);snapshot(bars[i].name);
             if(bars[i].tool==WT_BASE){ws_base_on=0;draw_visit();snapshot("st-base-default");ws_base_on=1;draw_visit();}
@@ -866,12 +869,13 @@ static void actions_flow(void){
                 press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==0);
             }
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
+            if(vig)press(OMK_KEY_DIAL_FRONT,2);
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         {   /* Round 21: Grain type, the front dial through the tiles by name; round 30: one control, its second
                bar, always there (faded while the grain is off) */
             struct ws_ctl c[WS_CTLS];struct recipe r;
-            CHECK(ws_controls(WT_DETAIL,0,c)==10 && c[5].front==WP_GRAIN && c[5].rear==WP_GRAIN_TYPE && c[5].kind==CK_PAIR);
+            CHECK(ws_controls(WT_DETAIL,0,c)==7 && c[5].front==WP_GRAIN && c[5].rear==WP_GRAIN_TYPE && c[5].kind==CK_PAIR);
             ws_value(&wsd,&r);CHECK(!r.x[RX_GRAIN] && !ws_ctl_hidden(c,5,&r));
             ws_to(WT_DETAIL,5);CHECK(!style.ws_half);press(OMK_KEY_DIAL_FRONT,2);
             ws_value(&wsd,&r);CHECK(r.x[RX_GRAIN]==2 && r.x[RX_GRAIN_TYPE]==0);
@@ -970,7 +974,7 @@ static void actions_flow(void){
     ws_to(WT_DETAIL,1);press(OMK_KEY_DIAL_FRONT,3);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,-1);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);
     snapshot("ws-fx");
-    while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<7)press(OMK_KEY_DOWN,0);
+    while(style.ws_ctl[WT_DETAIL]<WS_CTLS-1 && style.ws_ctl[WT_DETAIL]<6)press(OMK_KEY_DOWN,0);
     snapshot("ws-fx-mono");
     press(OMK_KEY_INFO,0);snapshot("see-through-fx");press(OMK_KEY_INFO,0);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);snapshot("ws-fx-nav");
@@ -2134,7 +2138,7 @@ static void keys_flow(void){
     {   /* R5-13 phase 4: touch, by the areas the last frame drew (the rail at x 8-60, the panel from x 330) */
         struct recipe v;struct st_hit h;
         CHECK(style.ws_view[WT_COLOUR]==0 && style.ws_tool==WT_COLOUR && style.see_through);
-        CHECK(studio_hit(34,90+58*WT_COLOUR,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
+        CHECK(studio_hit(34,64+52*WT_COLOUR,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
         CHECK(studio_touch(ST_TAP,40,62) && style.ws_tool==WT_BASE && style.ws_focus);          /* an icon: that tool */
         {   /* round 31: Base's strips - a tap on the frame after or before chooses it */
             int b0=wsd.blend,s0=wsd.share;struct recipe keep=wsd.b;
@@ -2144,7 +2148,7 @@ static void keys_flow(void){
             CHECK(studio_touch(ST_TAP,517,215) && wsd.blend==WS_OFF);                          /* its own: nothing */
             wsd.b=keep;wsd.share=s0;
         }
-        CHECK(studio_touch(ST_TAP,34,90+58*WT_COLOUR) && style.ws_tool==WT_COLOUR);
+        CHECK(studio_touch(ST_TAP,34,64+52*WT_COLOUR) && style.ws_tool==WT_COLOUR);
         CHECK(studio_touch(ST_TAP,444,130) && style.ws_sector==3);                             /* a swatch: that colour */
         CHECK(studio_touch(ST_PRESS,680,326) && style.ws_ctl[WT_COLOUR]==1);                   /* Saturation's line */
         ws_value(&wsd,&v);CHECK(v.look.sat[3]==5);
@@ -2155,12 +2159,12 @@ static void keys_flow(void){
         CHECK(studio_touch(ST_TAP,200,240) && style.ui_hidden);                                /* the picture: off */
         CHECK(studio_touch(ST_TAP,500,300) && !style.ui_hidden && style.ws_view[WT_COLOUR]==2); /* any touch: on */
         CHECK(studio_touch(ST_EDGE_SWIPE,2,200) && style.ws_rail);                             /* the rail's names */
-        CHECK(studio_touch(ST_TAP,34,90+58*WT_COLOUR) && !style.ws_rail);
+        CHECK(studio_touch(ST_TAP,34,64+52*WT_COLOUR) && !style.ws_rail);
         CHECK(studio_touch(ST_TAP,674,36) && style.ws_view[WT_COLOUR]==2);
         CHECK(studio_touch(ST_TAP,610,36) && style.ws_view[WT_COLOUR]==0);
         CHECK(studio_touch(ST_DRAG,600,300));ws_value(&wsd,&v);CHECK(v.look.sat[3]==-5);       /* no finger held */
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(style.ws_rail);          /* round 20: the rail */
-        CHECK(studio_touch(ST_TAP,34,90+58*WT_COLOUR) && style.ws_focus && style.ws_tool==WT_COLOUR);      /* touch works there too */
+        CHECK(studio_touch(ST_TAP,34,64+52*WT_COLOUR) && style.ws_focus && style.ws_tool==WT_COLOUR);      /* touch works there too */
     }
     /* Reset: INFO's sheet from the tools, its first row */
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_INFO,0);
@@ -2399,12 +2403,12 @@ int main(void){
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);
     /* The workspace on a built-in look: every tool opens and returns; nothing reaches the profile */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
-    static const char *const shots[WT_COUNT]={[WT_BASE]="ws-base",[WT_COLOUR]="ws-colour",[WT_SPLIT]="ws-split",[WT_WB]="ws-wb",[WT_TONE]="ws-tone",[WT_MIX]="ws-mix",[WT_DETAIL]="ws-detail"};
+    static const char *const shots[WT_COUNT]={[WT_BASE]="ws-base",[WT_COLOUR]="ws-colour",[WT_SPLIT]="ws-split",[WT_WB]="ws-wb",[WT_TONE]="ws-tone",[WT_MIX]="ws-mix",[WT_DETAIL]="ws-detail",[WT_FX]="ws-effects"};
     for(int t=0;t<WT_COUNT;t++){
         CHECK(style.ws_tool==t && !style.ws_focus);snapshot(shots[t]);
         static const char *const adjust[WT_COUNT]={[WT_BASE]="ws-base-adjust",[WT_COLOUR]="ws-colour-adjust",
             [WT_SPLIT]="ws-split-adjust",[WT_WB]="ws-wb-adjust",[WT_TONE]="ws-tone-adjust",[WT_MIX]="ws-mix-adjust",
-            [WT_DETAIL]="ws-detail-adjust"};
+            [WT_DETAIL]="ws-detail-adjust",[WT_FX]="ws-effects-adjust"};
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);snapshot(adjust[t]);
         struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
         if(t==WT_COLOUR){                   /* rows are colours, the rear dial picks the tab */
@@ -2413,7 +2417,7 @@ int main(void){
             press(OMK_KEY_UP,0);CHECK(style.ws_sector==11);press(OMK_KEY_DOWN,0);
         }else{                              /* R5-15: Detail's shapes skipped while their effect is off */
             struct recipe v;ws_value(&wsd,&v);
-            for(int i=0;i<n;i++){if(t==WT_DETAIL && ws_ctl_hidden(c,i,&v))continue;CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
+            for(int i=0;i<n;i++){if((t==WT_DETAIL||t==WT_FX) && ws_ctl_hidden(c,i,&v))continue;CHECK(style.ws_ctl[t]==i);press(OMK_KEY_DOWN,0);}
         }
         CHECK(style.ws_ctl[t]==0 && style.ws_sector==0 && !wsd.dirty);
         go_left();CHECK(!style.ws_focus && style.ws_tool==t);

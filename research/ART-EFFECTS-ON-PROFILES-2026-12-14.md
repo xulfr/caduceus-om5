@@ -78,6 +78,19 @@ run on a camera.
   descriptors and the blend image of those passes once each, to learn the mask format; then Studio's own masks
   (vignette, pin hole, GND gradient) can be built in the arena.
 
+## Round 45 log (owner's mask dump, 2026-12-14) and core 0073
+
+- Pin Hole's pass (case 9), B+532: `aa457f40 0 0080080c 00600080 00600080 0 00300040 0 ...` - address in the uncached
+  alias, format 0x080c (u16 gains), row 128 samples, 128 x 96, middle 64, 48. White Edge (case 13): the same at
+  128 x 128, middle 64, 64. The blend image's mode 0x1002 on both; scale 0x32c = 127 * 4096 / 639 onto the 640 x 480
+  output (0x60372fdb: the smaller of the two factors, centred - the mask keeps its aspect).
+- Case 10 (0x300 on Pop Art) reads YUV planes at B+468 and B+532 (`02800302` / `02800304`, 640 x 480): not a mask.
+- Core 0073 uses the band shading's code: effect 0xa00, case 30 (mode 0x1002 as case 9, 3 -> 2 at +0xb4). Our mask
+  160 x 120 (the GND mask's size, 4:3 so it fills the frame), each sample vignette x ND, 1027 full gain, built by the
+  core task into one of two buffers (the other may be read) and given to the profile's photo Live View development by
+  the S hook with B+1838 = 0xa00 and B+1842 = 0x400 if 0. It takes the place of Live View grain on that pass.
+- Next on this route: Pin Hole and White Edge as masks of ours (same case), Frame on input B (B+468).
+
 ## Proposal
 
 1. Prove the route first with one effect that is only a last pass: a debug card where a `[CADCOLOR]`/core INI key
