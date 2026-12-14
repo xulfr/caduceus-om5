@@ -1,4 +1,4 @@
-# Test plan (round 44 debug card, CADCOLOR 0.51; core 0071)
+# Test plan (round 45 debug card, CADCOLOR 0.51; core 0072)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 Detail: `docs/CAMERA-DAY-CHECKLIST.md` section V (items 10-12).
@@ -21,9 +21,9 @@ New: Colour grade (was Split tone), as RapidRaw's. RGB curves (round 41) and rou
 ## 3. Round 40
 - Contrast: points stay at their values. Stock: MENU Back everywhere. OK flash shorter? SCP at power-on.
 
-## 4. ART effects census (for an Effects tool, R5-42)
-- Camera's own ART modes, ~5 s Live View each, no shots needed: Diorama I, then Pop Art I with Art Effect
-  Pin Hole, Frame, Star Light, White Edge, Soft Focus (Stock tab or the camera menu). Then a Colour Profile ~5 s.
-- The log lists each mode's Live View passes: which to give a profile.
+## 4. ART effects, mask dump (round 45, ~1 min, Live View only)
+- Thanks for round 44's log: it showed how the effects run in Live View. This one dumps their masks.
+- Slowly, ~5 s each: Pin Hole I; Pop Art I with Art Effect Pin Hole, then Frame, then White Edge; Gentle Sepia
+  with Pin Hole. Send CORE.LOG (lines "mask effect pass").
 
 Report: number + OK / not OK + one line.

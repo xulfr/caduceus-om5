@@ -71,7 +71,8 @@
     "0068-fix-power-The-camera-going-down-0x200c-0x2001-0x2002.patch",
     "0069-fix-pm-The-trash-button-reaches-a-module-s-visit.patch",
     "0070-fix-pm-The-control-panel-s-Picture-Mode-entry-from-c.patch",
-    "0071-graindrv-Live-View-census-64-kinds-a-CPU-full-logged.patch"
+    "0071-graindrv-Live-View-census-64-kinds-a-CPU-full-logged.patch",
+    "0072-graindrv-the-mask-effects-Live-View-passes-dumped-de.patch"
   ],
   "build_id": "caduceus",
   "files": {
@@ -80,8 +81,8 @@
       "size": 158208
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "6b59a4c284a9208efded83b487f4902b2bb6852aefcdf94346e38a8339824fc7",
-      "size": 237632
+      "sha256": "eefcc348f7b441eb47c25f4c530da60ab37b3538a1c0c17721dfa3d5550bc79d",
+      "size": 238848
     },
     "CADCOLOR.OMM": {
       "sha256": "087edb9654e77d9fe9f609eedcfbaebe9f050221cccb4360a21b05596526582e",

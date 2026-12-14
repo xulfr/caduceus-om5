@@ -61,6 +61,23 @@ run on a camera.
 - Core 0071 (debug) widens the Live View census so one session over the ART modes lists their passes (type, stage,
   kind, key, effect code, blend case). That list says which passes and buffers a profile's Live View job would need.
 
+## Round 44 log (owner's census, 2026-12-14)
+
+- Job keys in Live View are the mode's: `0x0101006b` = Cross Process I (mode 107), low byte the mode, `0x0102..` II.
+- The art effects in Live View are not extra passes. On Cross Process the development pass itself carried an effect
+  code at B+1838: 0x200 -> blend case 9, 0x300 -> case 10, 0x500 -> case 13 (Gentle Sepia: the same cases on its
+  stage 0x201 pass). Pin Hole I: its development, effect 0x200, case 9.
+- The selector `0x603ecda1`: a key above 11 looks in a per-key table first; key 11 (our profiles) goes straight to the
+  effect-code table `0x605769a8` (0x200 -> 9, 0x300 -> 10, 0x500 -> 13, 0xa00 band, 0xc00 shading, ...).
+- The blend setup `0x603d80e8` (`blend_image_build`): case 9 and 13 mode 0x1002, case 10 0x100003 - input C on. The
+  effect's step callback fills it: Pin Hole `0x6039151a` copies 16 words from its mask record (h+0x3794)+4 to B+532
+  and writes 0x200 at B+1838; White Edge `0x603915ec` (h+0x379c)+12 -> B+532, 0x500; the band `0x6039192b`
+  (h+0x38e4)+4 -> B+532, 0xa00; Frame `0x6039156c` (h+0x37dc)+8 -> B+468 (input B).
+- So these effects need, per pass, a mask descriptor and the code. Our hook S (where Live View grain gives case 32)
+  can write both for a profile's Live View development if it has a mask. Core 0072 (debug) dumps the stock
+  descriptors and the blend image of those passes once each, to learn the mask format; then Studio's own masks
+  (vignette, pin hole, GND gradient) can be built in the arena.
+
 ## Proposal
 
 1. Prove the route first with one effect that is only a last pass: a debug card where a `[CADCOLOR]`/core INI key
