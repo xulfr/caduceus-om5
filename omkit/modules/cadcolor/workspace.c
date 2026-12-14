@@ -389,7 +389,8 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Highlights", CK_NUM, WP_HIGHLIGHTS, -1, 0);
         ws_def(&out[n++], "White point", CK_NUM, WP_WHITES, -1, 0);
         ws_def(&out[n++], "Contrast", CK_NUM, WP_CONTRAST, -1, 0);
-        ws_def(&out[n++], "Points", CK_POINTS, -1, -1, "Right: move the points over the camera's tone");
+        /* R5-39 (owner, 2026-12-14: "I couldn't understand what the 'points' were for"): no Points row - a film's own
+           curve stays under the sliders */
         break;
     case WT_MIX:
         for (int c = 0; c < 3; c++)

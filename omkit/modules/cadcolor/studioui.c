@@ -1002,27 +1002,126 @@ static void g_slider(struct display_list *d,int x,int y,int w,const char *name,c
 {
     g_slider_dial(d,x,y,w,name,value,cols,pos,sel,h,dim,-1);
 }
-/* round 4's pair: two thin bars under one name, a colour and its strength (hot: bit 0 the first, bit 1 the second) */
-static void g_pair(struct display_list *d,int y,const char *name,const char *value,const unsigned *c1,int p1,
-                   const unsigned *c2,int p2,int hot,int dim)
-{
-    int x=PANEL_X+16,w=PANEL_W-32;
-    unsigned tc=dim&1?T_DIM:hot?T_GOLD:T_CREAM;   /* dim 2: the second bar faded (its first is off: Grain) */
-    int vw=label_right(d,x+w,y,18,w/2,tc,value?value:"");
-    label(d,x,y,18,w-vw-10,tc,name);
-    for(int k=0;k<2;k++){
-        int by=y+12+k*28,on=hot>>k&1,p=k?p2:p1;
-        if(on)shelf_box(d,x-2,by-2,w+4,22,11,T_GOLD);else shelf_box(d,x-1,by-1,w+2,20,10,T_LINE);
-        st_band(d,x,by,w,18,k?c2:c1,0);
-        int tx=x+9+(w-18)*p/1000,r=on?11:9;
-        st_dot(d,tx,by+9,r+1,T_INK);st_dot(d,tx,by+9,r-1,T_CREAM);
-        if(k && dim&2)shelf_box_rgba(d,x-1,by-1,w+2,20,10,T_INK<<8|0xa0u,0);
-    }
-}
 /* a slider's touch area: the knob travels x+12 .. x+w-12 */
 static void hit_bar(int x,int y,int w,int h,int idx,int p,int sector,int travel_inset)
 {
     hit_add(x-4,y-20,w+8,h+34,HIT_BAR,idx,p,sector,x,w,travel_inset);
+}
+/* ---- R5-39 (owner, mock-ups 2026-12-14: "the actual controls are squashed"): the panel's header the tool and its
+ * views as icons (INFO the next), its footer what is highlighted and what the dials do, controls on one line each
+ * (owner: "inline labels for the sliders"), and the trash button's column down the left (Colour All and Wheel: H S L;
+ * Split tone: the bands, Highlights at the top) ---- */
+#define P_X0 (PANEL_X+16)
+#define P_W (PANEL_W-32)
+#define COL_W 34
+#define C_X0 (PANEL_X+52)                       /* the content beside the column */
+#define C_W (PANEL_W-66)
+#define ROW_LW 116                              /* a row's name */
+#define ROW_VW 74                               /* its value */
+static int g_part,g_half,g_band;                 /* R5-14: the part the D-pad is on (WS_PART_*), a pair's bar, the band */
+static const char *g_foot,*g_rear,*g_front;     /* the footer's words, set as the view is drawn */
+static char g_foot_buf[48];
+static int g_row_tx,g_row_tw;                  /* the last row's track, for its touch */
+static unsigned g_glass_from,g_glass_to;
+static void g_head(struct display_list *d,const char *tool,int faded)
+{
+    g_glass_from=d->used;
+    st_glass(d,PANEL_X,14,PANEL_W,456,ST_R,faded?0x40u:PANEL_GLASS,T_LINE,faded?3:6);
+    g_glass_to=d->used;g_bottom=62;g_panel_end=470;
+    label(d,PANEL_X+16,46,22,PANEL_W/2+24,faded?T_MUTED:T_CREAM,tool);
+    shelf_box(d,PANEL_X+12,60,PANEL_W-24,1,0,T_LINE);
+}
+static void g_view_icon(struct display_list *d,const char *name,int cx,int cy,unsigned c)
+{
+    switch(name[0]){
+    case 'O':shelf_box(d,cx-3,cy-9,6,18,2,c);break;                          /* One: a bar */
+    case 'A':for(int i=-1;i<=1;i++)shelf_box(d,cx+i*6-2,cy-9+(i+1)*2,4,18-(i+1)*2,1,c);break;   /* All: bars */
+    case 'W':st_circle(d,cx,cy,7,c<<8|255u,14);break;                       /* Wheel: a ring */
+    case 'G':for(int i=0;i<3;i++)for(int j=0;j<3;j++)shelf_box(d,cx-9+i*7,cy-9+j*7,5,5,0,c);break;   /* Grid */
+    case 'C':{int p[]={cx-9,cy+9,cx-3,cy+7,cx+3,cy-7,cx+9,cy-9};st_polyline(d,p,4,10,c);break;}   /* Curve */
+    default:for(int i=-1;i<=1;i++){                                         /* Sliders */
+        static const signed char k[3]={4,-3,6};
+        shelf_box(d,cx-9,cy+i*6-1,18,2,1,c);st_dot(d,cx+k[i+1],cy+i*6,3,c);}
+    }
+}
+/* the views as icons at the header's right, the one shown gold; INFO the next */
+static void g_views(struct display_list *d,int t,int at)
+{
+    int n=ws_views(t),x=PANEL_X+PANEL_W-12;
+    if(n<2)return;
+    for(int i=n-1;i>=0;i--){
+        x-=32;
+        if(i==at){shelf_box(d,x,22,28,28,6,T_RAISED);shelf_box_rgba(d,x,22,28,28,6,T_GOLD<<8|255u,6);}
+        g_view_icon(d,ws_view_names[t][i],x+14,36,i==at?T_GOLD:T_MUTED);
+        hit_add(x-2,16,32,40,HIT_VIEW,i,-1,-1,0,0,0);
+    }
+    x-=46;
+    shelf_box_rgba(d,x,27,40,18,9,T_MUTED<<8|255u,4);
+    display_type(d,x+20,40,10,38,1,rgba(T_MUTED),"INFO");
+}
+/* the footer under the content: what is highlighted, then the dials' signs and what each does there */
+static void g_footer(struct display_list *d)
+{
+    int y=g_bottom+10;
+    if(y<120)y=120;
+    if(y>432)return;                    /* no room (Base with the camera base): the title said it before */
+    shelf_box(d,PANEL_X+12,y,PANEL_W-24,1,0,T_LINE);
+    int r=PANEL_X+PANEL_W-14,base=y+27;
+    for(int k=0;k<2;k++){                       /* the front dial at the right, the rear before it */
+        const char *w=k?g_rear:g_front;
+        if(!w)continue;
+        unsigned c=k?T_MUTED:T_GOLD;
+        r-=label_right(d,r,base,13,96,c,w)+4;
+        g_dial_sign(d,r-DIAL_SIGN_W,base+4,!k,c);
+        r-=DIAL_SIGN_W+10;
+    }
+    if(g_foot&&*g_foot){int room=r-PANEL_X-20,cap=display_advance(18,g_foot)<=room?18:display_advance(16,g_foot)<=room?16:14;
+        label(d,PANEL_X+16,base,cap,room,T_CREAM,g_foot);}
+    G_EXTENT(PANEL_X+20,y+36);
+}
+/* One control on a line at centre cy: its name (sub: a pair's part, smaller, right against the track), a thin track
+   showing what moving it does, the knob, the value; the line lit when it is the one highlighted */
+static void g_row(struct display_list *d,int cy,int x,int w,int lw,const char *name,const char *value,
+                  const unsigned *cols,int pos,int sel,int dim,int sub,int centre)
+{
+    unsigned tc=dim?T_DIM:sel?T_GOLD:T_CREAM;
+    const int h=12;
+    int vw=value?display_advance(16,value)+12:0;
+    if(vw<ROW_VW)vw=ROW_VW;
+    if(vw>130)vw=130;
+    int tx=x+lw,tw=w-lw-vw,kx=tx+6+(tw-12)*pos/1000;
+    g_row_tx=tx;g_row_tw=tw;
+    if(sel)shelf_box(d,x-6,cy-17,w+12,34,ST_R,T_RAISED);
+    if(sub)label_right(d,tx-10,cy+5,14,lw-10,dim?T_DIM:sel?T_GOLD:T_MUTED,name);
+    else label(d,x,cy+6,16,lw-8,tc,name);
+    label_right(d,x+w,cy+6,16,vw-8,tc,value?value:"");
+    if(sel)shelf_box(d,tx-2,cy-h/2-2,tw+4,h+4,h/2+2,T_GOLD);
+    st_band(d,tx,cy-h/2,tw,h,cols,0);
+    if(dim)shelf_box_rgba(d,tx,cy-h/2,tw,h,h/2,T_INK<<8|0x99u,0);
+    if(centre)shelf_box_rgba(d,tx+tw/2-1,cy-h/2-3,2,h+6,0,T_CREAM<<8|0x80u,0);
+    int r=sel?10:8;
+    st_dot(d,kx,cy,r+1,T_INK);st_dot(d,kx,cy,r-1,dim?T_MUTED:T_CREAM);
+}
+/* a row's touch: the whole line, the value from where the track is */
+static void row_hit(int cy,int x,int w,int lw,int idx,int p,int sector)
+{
+    (void)lw;                           /* the track as g_row drew it */
+    hit_add(x-4,cy-17,w+8,34,HIT_BAR,idx,p,sector,g_row_tx,g_row_tw,6);
+}
+static void g_bin(struct display_list *d,int x,int y,unsigned colour);
+/* the trash button's column: its sign at the top, then three tags, the one chosen lit (gold edge: the D-pad on it) */
+static void g_column(struct display_list *d,int y0,int y1,const char *const *tags,const signed char *idx,int on)
+{
+    int x=PANEL_X+8,h=(y1-y0-40)/3,focus=g_part==WS_PART_ROW;
+    shelf_box_rgba(d,x,y0,COL_W,y1-y0,ST_R,T_INK<<8|0x66u,0);
+    shelf_box_rgba(d,x,y0,COL_W,y1-y0,ST_R,(focus?T_GOLD:T_LINE)<<8|255u,focus?8:4);
+    g_bin(d,x+10,y0+26,T_MUTED);
+    for(int i=0;i<3;i++){
+        int cy=y0+40+h*i+h/2,s=i==on;
+        if(s){shelf_box(d,x+4,cy-h/2+3,COL_W-8,h-6,6,T_RAISED);shelf_box_rgba(d,x+4,cy-h/2+3,COL_W-8,h-6,6,T_GOLD<<8|255u,5);}
+        display_type(d,x+COL_W/2,cy+8,20,COL_W,1,rgba(s?T_GOLD:T_MUTED),tags[i]);
+        hit_add(x,cy-h/2,COL_W,h,HIT_CTL,idx[i],-1,-1,0,0,0);
+    }
 }
 /* A tool's icon (r511_mockups.py S.icon), s px from its middle */
 static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsigned colour)
@@ -1093,7 +1192,6 @@ static void st_rail_of(struct display_list *d,int n,const char *const *names,con
 }
 static void st_rail(struct display_list *d,int t,int on){st_rail_of(d,WT_COUNT,ws_tool_names,0,t,on);}
 /* round 4's title_panel: the panel from the top, the tool's icon and name, the control in use and its value in gold */
-static unsigned g_glass_from,g_glass_to;
 static void g_title(struct display_list *d,int icon,const char *tool,const char *ctl,const char *alt,int faded)
 {
     /* R5-15 (owner 2026-12-11: "much more transparent ... see the live view through them"): the panel's glass about
@@ -1150,21 +1248,6 @@ static void g_note(struct display_list *d,const char *w)
     label(d,RAIL_RIGHT+14,456,15,ww,T_MUTED,w);
 }
 /* R5-14: the part of the panel the D-pad is on (WS_PART_*) and, on a pair, its bar; set by draw_see_through */
-static int g_part,g_half,g_band;
-/* round 4's switch: one segment per view, the one shown filled gold (a gold ring: the D-pad on it, R5-14) */
-static void g_switch(struct display_list *d,int t,int at)
-{
-    /* R5-15 (owner: the tabs too heavy, like buttons): the views as words, the one shown gold and underlined; INFO
-       goes to the next */
-    int n=ws_views(t),x=PANEL_X+12,w=PANEL_W-24,y=80,hw=w/n;
-    for(int i=0;i<n;i++){
-        const char *l=ws_view_names[t][i];
-        int sz=display_advance(18,l)<=hw-8?18:15,lw=display_advance(sz,l),on=i==at;
-        display_type(d,x+i*hw+hw/2,y+22,sz,hw-6,1,rgba(on?T_GOLD:T_MUTED),l);
-        if(on)shelf_box(d,x+i*hw+hw/2-lw/2,y+29,lw,3,1,T_GOLD);
-        hit_add(x+i*hw,y-4,hw,44,HIT_VIEW,i,-1,-1,0,0,0);
-    }
-}
 /* A control's value as Studio writes it (a pair: "a / b"; a tint: its colour and strength, or Off) */
 static const char *g_value(const struct recipe *v,const struct ws_ctl *c,char *out,int cap)
 {
@@ -1201,8 +1284,10 @@ static void g_ctl(struct display_list *d,int y,const struct ws_ctl *c,int idx,co
     else if(p==WP_BALANCE){int sh=sector_hue[v->v[EV_TINTS]%12],hh=sector_hue[v->v[EV_TINTS+4]%12];
         ramp2(cols,v->v[EV_TINTS+1]?hsl(sh,60,45):hsl(185,60,45),v->v[EV_TINTS+5]?hsl(hh,80,55):hsl(35,80,55));}
     else ramp_grey(cols);
-    g_slider(d,x,y,w,c->label,g_value(v,c,val,24),cols,g_pos(ws_get(v,p),ws_lo(p),ws_hi(p)),sel,h,!ws_ctl_on(c,v));
-    hit_bar(x,y,w,h,idx,p,-1,12);
+    (void)h;                            /* R5-39: one line, y its middle */
+    int centre=ws_lo(p)<0&&ws_hi(p)>0,lw=display_advance(16,c->label)>ROW_LW-8?ROW_LW+30:ROW_LW;
+    g_row(d,y,x,w,lw,c->label,g_value(v,c,val,24),cols,g_pos(ws_get(v,p),ws_lo(p),ws_hi(p)),sel,!ws_ctl_on(c,v),0,centre);
+    row_hit(y,x,w,lw,idx,p,-1);
 }
 /* A pair control as round 4's pair: a tint (a colour round the wheel, its strength) or a channel (hue, strength) */
 static void g_ctl_pair(struct display_list *d,int y,const struct ws_ctl *c,int idx,const struct recipe *v,int sel)
@@ -1223,10 +1308,21 @@ static void g_ctl_pair(struct display_list *d,int y,const struct ws_ctl *c,int i
         ramp_grey(c1);ramp_grey(c2);
         p1=g_pos(ws_get(v,f),ws_lo(f),ws_hi(f));p2=g_pos(ws_get(v,r),ws_lo(r),ws_hi(r));
     }
-    g_pair(d,y,c->label,g_value(v,c,val,24),c1,p1,c2,p2,sel?1<<g_half:0,
-           (!ws_ctl_on(c,v))|(f==WP_GRAIN&&!ws_get(v,WP_GRAIN))<<1);
-    hit_add(x-4,y-20,w+8,46,HIT_BAR,idx,f,-1,x,w,9);
-    hit_add(x-4,y+26,w+8,34,HIT_BAR,idx,r,-1,x,w,9);
+    /* R5-39: the pair's name, then each part on its own line, named (owner: a second bar with no name) */
+    const char *a="amount",*b="shape";
+    if(f>=WP_MIX&&f<WP_TINT){a="hue";b="strength";}
+    else if(f>=WP_TINT&&f<WP_BALANCE){a="colour";b="strength";}
+    else if(f==WP_GRAIN){a="strength";b="type";}
+    else if(f==WP_GND){a="stops";b="line";}
+    else if(f==WP_GND_EDGE){a="edge";b="tilt";}
+    int off=!ws_ctl_on(c,v),dim2=f==WP_GRAIN&&!ws_get(v,WP_GRAIN);
+    static char u1[16],u2[16];
+    label(d,x,y,15,w,off?T_DIM:sel?T_GOLD:T_MUTED,c->label);
+    (void)val;
+    g_row(d,y+28,x,w,ROW_LW,a,off?"Off":ws_text(v,f,u1),c1,p1,sel&&!g_half,off,1,ws_lo(f)<0);
+    row_hit(y+28,x,w,ROW_LW,idx,f,-1);
+    g_row(d,y+64,x,w,ROW_LW,b,off?"":ws_text(v,r,u2),c2,p2,sel&&g_half,off||dim2,1,ws_lo(r)<0);
+    row_hit(y+64,x,w,ROW_LW,idx,r,-1);
 }
 /* ---- the screens ---- */
 /* A: Base (round 30, owner: "match the strip") - Start from and Blend with as two short filmstrips: the choice in
@@ -1294,17 +1390,19 @@ static void v_base(struct display_list *d,const struct studio_style *s,int sel,c
     static char pa[12],cap[48];
     const struct ws_draft *w=s->ws;
     int bl=w->blend!=WS_OFF,q=0,X=PANEL_X,W=PANEL_W;
-    base_strip(d,s,0,86,sel==0);
-    base_strip(d,s,1,190,sel==1);
+    base_strip(d,s,0,96,sel==0);
+    base_strip(d,s,1,204,sel==1);
     unsigned cols[GRAD_SEGS];
     ramp2(cols,hsl(30,55,55),hsl(5,80,50));
     pa[0]=0;
     if(!bl)ln_put(pa,12,&q,"Off");else if(w->share>=100)ln_put(pa,12,&q,"100 %");
     else{ln_num(pa,12,&q,w->share,0);ln_put(pa,12,&q," %");}
-    g_slider(d,X+16,298,W-32,"Amount",pa,cols,bl?w->share*10:0,sel==2,24,!bl);
-    hit_bar(X+16,298,W-32,24,2,-1,-1,12);
+    g_row(d,318,P_X0,P_W,ROW_LW,"Amount",pa,cols,bl?w->share*10:0,sel==2,!bl,0,0);   /* R5-39: one line */
+    row_hit(318,P_X0,P_W,ROW_LW,2,-1,-1);
+    if(!bl&&!ws_base_on)label(d,P_X0,348,12,P_W,T_MUTED,"Choose a recipe to blend with first");
+    g_rear="move";g_front="choose";
     if(!ws_base_on){                         /* round 29: the camera base is hidden by default */
-        if(s->ws_on)label(d,X+16,368,15,W-32,T_MUTED,s->ws_on);   /* the profile under the recipe */
+        if(s->ws_on)label(d,X+16,bl?352:370,15,W-32,T_MUTED,s->ws_on);   /* the profile under the recipe */
         (void)cap;(void)v;return;
     }
     /* R5-25 (owner round 22): the camera base - its four modes, the recipe's filled - and a second mixed in */
@@ -1332,138 +1430,129 @@ static void v_base(struct display_list *d,const struct studio_style *s,int sel,c
         hit_bar(x,y+12,w,16,4,WP_BASE_MIX,-1,12);
     }
 }
-/* B: Colour, one colour - the swatches (before over after), that colour's H, S, L */
+/* B: Colour, one colour (R5-39, owner: "make the swatches the primary visual") - the twelve the width of the panel,
+   before over after, a dot on each the recipe changes; that colour's H, S, L a line each under them */
+static const char *const sector_tags[12]={"Yel","Ora","R-O","Red","Mag","Pur","Blu","B-C","Cyn","Teal","Grn","Y-G"};
 static void v_colour_one(struct display_list *d,const struct ws_ctl *c,int sel,int sector,const struct recipe *v)
 {
-    static char name[32],val[16];
-    int x=PANEL_X,w=PANEL_W,sw=(w-24-11*4)/12,x0=x+12+(w-24-(12*sw+44))/2;
+    static char val[16];
+    int x0=PANEL_X+12,w=PANEL_W-24,sw=w/12,top=74,hot=g_part==WS_PART_COLOUR;
     for(int k=0;k<12;k++){
-        int sx=x0+k*(sw+4);
-        shelf_box_rgba(d,sx,132,sw,10,3,hsl(sector_hue[k],72,50)<<8|0xbfu,0);
-        shelf_box(d,sx,144,sw,24,4,sector_rgb(v,k,0,0,0));
-        if(k==sector)shelf_box_rgba(d,sx-3,128,sw+6,44,6,(g_part==WS_PART_COLOUR?T_GOLD:T_CREAM)<<8|255u,g_part==WS_PART_COLOUR?10:5);
-        hit_add(sx-2,124,sw+4,52,HIT_SECTOR,k,-1,-1,0,0,0);
+        int sx=x0+k*sw+2,ww=sw-4;
+        shelf_box_rgba(d,sx,top,ww,34,4,hsl(sector_hue[k],72,50)<<8|0xccu,0);   /* before */
+        shelf_box(d,sx,top+36,ww,118,4,sector_rgb(v,k,0,0,0));                 /* after */
+        if(ws_get(v,WP_HUE+k)||ws_get(v,WP_SAT+k)||ws_get(v,WP_LIGHT+k))st_dot(d,sx+ww/2,top+142,3,T_CREAM);
+        if(k==sector)shelf_box_rgba(d,sx-3,top-3,ww+6,160,6,(hot?T_GOLD:T_CREAM)<<8|255u,hot?10:5);
+        display_type(d,sx+ww/2,top+174,11,sw,1,rgba(k==sector?(hot?T_GOLD:T_CREAM):T_MUTED),sector_tags[k]);
+        hit_add(sx-2,top-4,sw,184,HIT_SECTOR,k,-1,-1,0,0,0);
     }
-    if(g_part==WS_PART_COLOUR)shelf_box_rgba(d,x+8,120,w-16,58,12,T_GOLD<<8|255u,6);   /* R5-14: the D-pad on the row */
     int h=sector_hue[sector];
     for(int i=0;i<3;i++){
-        unsigned cols[GRAD_SEGS];int p=c[i].front,q=0;
+        unsigned cols[GRAD_SEGS];int p=c[i].front,cy=284+i*42;
         if(i==0)ramp3(cols,hsl(h-45,75,52),hsl(h,75,52),hsl(h+45,75,52),500);
         else if(i==1)ramp2(cols,hsl(h,0,50),hsl(h,95,50));
         else ramp3(cols,hsl(h,70,12),hsl(h,70,50),hsl(h,70,88),500);
-        name[0]=0;
-        if(i==0){ln_put(name,32,&q,ws_sectors[sector]);ln_put(name,32,&q," hue");}else ln_put(name,32,&q,c[i].label);
-        g_slider(d,x+16,220+i*82,w-32,name,ws_text(v,p,val),cols,g_pos(ws_get(v,p),ws_lo(p),ws_hi(p)),i==sel&&g_part==WS_PART_CTL,24,0);
-        hit_bar(x+16,220+i*82,w-32,24,i,p,-1,12);
+        g_row(d,cy,P_X0,P_W,ROW_LW,c[i].label,ws_text(v,p,val),cols,g_pos(ws_get(v,p),ws_lo(p),ws_hi(p)),
+              i==sel&&g_part==WS_PART_CTL,0,0,1);
+        row_hit(cy,P_X0,P_W,ROW_LW,i,p,-1);
     }
+    g_rear="colour";g_front="value";
 }
-/* C: Colour, all colours - H S L tabs, one upright slider per colour, before over after under each */
+static const char *const hsl_tags[3]={"H","S","L"};
+static const signed char hsl_idx[3]={0,1,2};
+/* C: Colour, all colours - the column H S L; one upright slider per colour */
 static void v_colour_all(struct display_list *d,int sel,int sector,const struct recipe *v)
 {
-    static const char *const tabs[3]={"Hue","Saturation","Lightness"};
     static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};
     static char val[16];
-    int x=PANEL_X,w=PANEL_W,tw=(w-24)/3,cw=(w-24)/12,top=212,bot=430,tab=sel<3?sel:0;
-    for(int i=0;i<3;i++){
-        int tx=x+12+i*tw,on=i==tab;
-        display_type(d,tx+tw/2,154,display_advance(18,tabs[i])<=tw-10?18:15,tw-4,1,rgba(on?T_GOLD:T_MUTED),tabs[i]);
-        if(on)shelf_box(d,tx+16,162,tw-32,3,1,T_GOLD);
-        hit_add(tx,128,tw,40,HIT_CTL,i,-1,-1,0,0,0);
-    }
-    g_bin(d,x+14,155,T_MUTED);              /* round 30: the trash button steps the tabs */
-    if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,128,w-16,42,ST_R,T_GOLD<<8|255u,8);
-    shelf_box(d,x+12,170,w-24,1,0,T_LINE);
+    int x=C_X0-4,w=C_W+8,cw=w/12,top=112,bot=392,tab=sel<3?sel:0,hot=g_part==WS_PART_COLOUR;
+    g_column(d,72,bot+16,hsl_tags,hsl_idx,tab);
     int p0=base[tab],lo=ws_lo(p0),hi=ws_hi(p0);
     for(int k=0;k<12;k++){
-        int cx=x+12+k*cw+cw/2,on=k==sector,val0=ws_get(v,p0+k),h=sector_hue[k];
+        int cx=x+k*cw+cw/2,on=k==sector,val0=ws_get(v,p0+k),h=sector_hue[k];
         unsigned cols[GRAD_SEGS];
-        if(on)shelf_box(d,cx-cw/2+1,178,cw-2,bot-178+16,ST_R,T_RAISED),shelf_box_rgba(d,cx-cw/2+1,178,cw-2,bot-178+16,ST_R,(g_part==WS_PART_COLOUR?T_GOLD:T_LINE)<<8|255u,g_part==WS_PART_COLOUR?8:4);
-        if(val0||on)display_type(d,cx,200,display_advance(16,ws_text(v,p0+k,val))<=cw-2?16:13,cw,1,rgba(on?T_GOLD:T_CREAM),ws_text(v,p0+k,val));
-        else st_dot(d,cx,195,2,T_DIM);
+        if(on){shelf_box(d,cx-cw/2+1,74,cw-2,bot-74+16,ST_R,T_RAISED);
+               shelf_box_rgba(d,cx-cw/2+1,74,cw-2,bot-74+16,ST_R,(hot?T_GOLD:T_LINE)<<8|255u,hot?8:4);}
+        if(val0||on)display_type(d,cx,98,display_advance(15,ws_text(v,p0+k,val))<=cw-2?15:12,cw,1,rgba(on?T_GOLD:T_CREAM),ws_text(v,p0+k,val));
+        else st_dot(d,cx,93,2,T_DIM);
         if(tab==0)ramp3(cols,hsl(h-45,75,52),hsl(h,75,52),hsl(h+45,75,52),500);
         else if(tab==1)ramp2(cols,hsl(h,0,50),hsl(h,95,50));
         else ramp3(cols,hsl(h,70,12),hsl(h,70,50),hsl(h,70,88),500);
-        st_band(d,cx-8,top,16,bot-top,cols,1);
-        shelf_box_rgba(d,cx-12,(top+bot)/2,24,2,0,T_CREAM<<8|0x80u,0);
+        st_band(d,cx-7,top,14,bot-top,cols,1);
+        shelf_box_rgba(d,cx-11,(top+bot)/2,22,2,0,T_CREAM<<8|0x80u,0);
         int ty=bot-10-(bot-top-20)*g_pos(val0,lo,hi)/1000,r=on?11:9;
         st_dot(d,cx,ty,r+1,T_INK);st_dot(d,cx,ty,r-1,T_CREAM);
-        hit_add(cx-cw/2,top-36,cw,bot-top+70,HIT_BAR,tab,p0+k,k,top,bot-top,-10);   /* r < 0: upright */
+        hit_add(cx-cw/2,top-36,cw,bot-top+56,HIT_BAR,tab,p0+k,k,top,bot-top,-10);   /* r < 0: upright */
     }
+    g_rear="colour";g_front="value";
 }
-/* D: Colour, wheel - before on the inner ring, after outside reaching out with saturation; the colour's H S L below */
+/* D: Colour, wheel - the column H S L; before on the inner ring, after outside reaching out with saturation; the
+   colour's H S L in the footer */
 static void v_colour_wheel(struct display_list *d,int sel,int sector,const struct recipe *v)
 {
-    static char t[16],u[16];
-    int cx=PANEL_X+PANEL_W/2,cy=272,r=118;
+    static char u[16];
+    int cx=C_X0+C_W/2,cy=236,r=134,q=0;
+    g_column(d,72,404,hsl_tags,hsl_idx,sel<3?sel:0);
     for(int k=0;k<12;k++){
-        int a=-90+(3-k)*30,a0=a-14,a1=a+14,reach=r*(860+28*v->look.sat[k])/1000;   /* the mock-up's 0.86 + 0.07 a step of +-2: Studio's +-5 */
+        int a=-90+(3-k)*30,a0=a-14,a1=a+14,reach=r*(860+28*v->look.sat[k])/1000;
         if(reach<r*62/100)reach=r*62/100;
         st_seg(d,cx,cy,r*42/100,r*56/100,a0,a1,hsl(sector_hue[k],72,50)<<8|0xccu);
         if(k==sector)st_seg(d,cx,cy,r*60/100-2,reach+2,a0-1,a1+1,rgba(g_part==WS_PART_COLOUR?T_GOLD:T_CREAM));
         st_seg(d,cx,cy,r*60/100,reach,a0,a1,rgba(sector_rgb(v,k,0,0,0)));
-        hit_add(cx+r*72/100*mcos(a)/1000-14,cy+r*72/100*isin(a)/1000-14,28,28,HIT_SECTOR,k,-1,-1,0,0,0);
+        hit_add(cx+r*72/100*mcos(a)/1000-16,cy+r*72/100*isin(a)/1000-16,32,32,HIT_SECTOR,k,-1,-1,0,0,0);
     }
-    for(int k=0;k<36;k++)st_dot(d,cx+r*86/100*mcos(k*10)/1000,cy+r*86/100*isin(k*10)/1000,1,T_CREAM);
-    /* R5-15: no BEFORE/inside, no box round the H S L line (the D-pad on it: a gold rule under it) */
-    if(g_part==WS_PART_ROW)shelf_box(d,PANEL_X+16,454,PANEL_W-32,3,1,T_GOLD);
-    shelf_box(d,PANEL_X+30,429,18,18,5,sector_rgb(v,sector,0,0,0));
-    label(d,PANEL_X+58,444,18,88,T_CREAM,ws_sectors[sector]);
-    g_bin(d,PANEL_X+150,445,T_MUTED);       /* round 30: the trash button steps H S L */
-    static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};static const char *const n[3]={"H ","S ","L "};
-    for(int j=0;j<3;j++){
-        int q=0;t[0]=0;ln_put(t,16,&q,n[j]);ln_put(t,16,&q,ws_text(v,base[j]+sector,u));
-        label(d,PANEL_X+170+j*64,444,18,62,j==sel?T_GOLD:T_CREAM,t);
-        hit_add(PANEL_X+166+j*64,416,64,44,HIT_CTL,j,-1,-1,0,0,0);
+    display_type(d,cx,cy+2,16,r*80/100,1,rgba(T_CREAM),ws_sectors[sector]);
+    {   static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};static const char *const n[3]={"H ","S ","L "};
+        g_foot_buf[0]=0;ln_put(g_foot_buf,48,&q,ws_sectors[sector]);
+        for(int j=0;j<3;j++){ln_put(g_foot_buf,48,&q,"  ");ln_put(g_foot_buf,48,&q,n[j]);ln_put(g_foot_buf,48,&q,ws_text(v,base[j]+sector,u));}
+        g_foot=g_foot_buf;
+        display_type(d,cx,cy+24,15,r*80/100,1,rgba(T_GOLD),ws_text(v,base[sel<3?sel:0]+sector,u));
     }
+    g_rear="colour";g_front="value";
 }
-/* E: Split tone, sliders - each band a colour and a strength, then the balance */
-/* R5-15 (owner: the rear dial between the bands, each with two notches, colour and strength, nothing showing which):
-   the band chosen on a row of its own, as Colour's H S L - Left/Right there, the rear dial anywhere; below it the
-   band's colour and its strength as two sliders, then the balance */
-static void g_bands(struct display_list *d,int y)
-{
-    static const char *const bands[3]={"Shadows","Midtones","Highlights"};
-    int x=PANEL_X,w=PANEL_W,bw=(w-44)/3;   /* round 30: room for the bin on the left */
-    for(int i=0;i<3;i++){
-        int bx=x+32+i*bw,on=i==g_band;
-        display_type(d,bx+bw/2,y+26,display_advance(18,bands[i])<=bw-10?18:15,bw-4,1,rgba(on?T_GOLD:T_MUTED),bands[i]);
-        if(on)shelf_box(d,bx+16,y+34,bw-32,3,1,T_GOLD);
-        hit_add(bx,y,bw,42,HIT_CTL,i,-1,-1,0,0,0);
-    }
-    g_bin(d,x+14,y+27,T_MUTED);             /* round 30: the trash button steps the bands */
-    if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,y,w-16,44,ST_R,T_GOLD<<8|255u,8);
-}
-static void g_band_sliders(struct display_list *d,int y,const struct ws_ctl *c,int sel,const struct recipe *v)
+/* E/F: Split tone - the column H M S (owner: Highlights at the top); the band's colour and strength, the balance */
+static const char *const band_tags[3]={"H","M","S"};
+static const signed char band_idx[3]={2,1,0};
+static const char *const band_names[3]={"Shadows","Midtones","Highlights"};
+static void g_band_rows(struct display_list *d,int y,const struct ws_ctl *c,int sel,const struct recipe *v)
 {
     static char val[16];
     unsigned cols[GRAD_SEGS];
     const struct ws_ctl *p=&c[g_band];
-    int x=PANEL_X+16,w=PANEL_W-32,col=ws_get(v,p->front)%12,st=ws_get(v,p->rear),h=sector_hue[col],dim=!st;
+    int col=ws_get(v,p->front)%12,st=ws_get(v,p->rear),h=sector_hue[col],on=sel==g_band&&g_part==WS_PART_CTL;
+    label(d,C_X0,y,15,C_W,T_MUTED,band_names[g_band]);   /* y+30, y+76: the two lines */
     for(int j=0;j<GRAD_SEGS;j++)cols[j]=hsl(sector_hue[j*12/GRAD_SEGS],80,52);
-    g_slider_dial(d,x,y,w,"Colour",ws_sectors[col],cols,col*1000/11,sel==g_band,24,0,0);   /* round 22: the rear dial */
-    hit_bar(x,y,w,24,g_band,p->front,-1,12);
+    g_row(d,y+30,C_X0,C_W,96,"Colour",ws_sectors[col],cols,col*1000/11,on,0,0,0);
+    row_hit(y+30,C_X0,C_W,96,g_band,p->front,-1);
     ramp2(cols,hsl(h,0,50),hsl(h,85,50));
-    g_slider_dial(d,x,y+70,w,"Strength",dim?"Off":ws_text(v,p->rear,val),cols,
-                  g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),sel==g_band,24,0,1);
-    hit_bar(x,y+70,w,24,g_band,p->rear,-1,12);
+    g_row(d,y+76,C_X0,C_W,96,"Strength",st?ws_text(v,p->rear,val):"Off",cols,g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),on,!st,0,0);
+    row_hit(y+76,C_X0,C_W,96,g_band,p->rear,-1);
 }
-/* E: Split tone, sliders - the band's colour and strength, then the balance */
+static void split_foot(const struct ws_ctl *c,const struct recipe *v)
+{
+    static char u[16];
+    const struct ws_ctl *p=&c[g_band];
+    int q=0,st=ws_get(v,p->rear);
+    g_foot_buf[0]=0;ln_put(g_foot_buf,48,&q,band_names[g_band]);ln_put(g_foot_buf,48,&q,"  ");
+    ln_put(g_foot_buf,48,&q,ws_sectors[ws_get(v,p->front)%12]);ln_put(g_foot_buf,48,&q," ");
+    ln_put(g_foot_buf,48,&q,st?ws_text(v,p->rear,u):"Off");
+    g_foot=g_foot_buf;g_rear="colour";g_front="strength";
+}
 static void v_split(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
     if(n<3)return;
-    g_bands(d,120);
-    g_band_sliders(d,200,c,sel,v);
-    if(n>3)g_ctl(d,350,&c[3],3,v,sel==3,24);
+    g_column(d,72,250,band_tags,band_idx,2-g_band);
+    g_band_rows(d,100,c,sel,v);
+    for(int x=P_X0;x<P_X0+P_W;x+=10)shelf_box(d,x,266,5,1,0,T_LINE);
+    if(n>3){g_ctl(d,298,&c[3],3,v,sel==3,0);label(d,P_X0,332,12,P_W,T_MUTED,"Shadows to highlights, all bands");}
+    if(sel!=3||g_part!=WS_PART_CTL)split_foot(c,v);
 }
-/* F: Split tone, wheel - the three bands on one wheel, colour round, strength out (the band chosen gold); its
-   colour and strength as numbers under the wheel, the balance below */
 static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
     static const char *const tag[3]={"S","M","H"};
-    static char t[32],u[16];
-    int cx=PANEL_X+PANEL_W/2,cy=260,r=86,q=0;
+    int cx=C_X0+C_W/2,cy=206,r=124;
     if(n<3)return;
-    g_bands(d,120);
+    g_column(d,72,340,band_tags,band_idx,2-g_band);
     for(int k=0;k<36;k++)st_seg(d,cx,cy,r*9/10,r,k*10-95,k*10-85,rgba(hsl(k*10,75,52)));
     st_circle(d,cx,cy,r*88/100,T_INK<<8|0x8cu,0);
     st_circle(d,cx,cy,r*88*3/1000,T_LINE<<8|255u,4);st_circle(d,cx,cy,r*88*6/1000,T_LINE<<8|255u,4);
@@ -1472,179 +1561,165 @@ static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,in
         int rr=r*88/100*st/10,px=cx+rr*mcos(h-90)/1000,py=cy+rr*isin(h-90)/1000;
         if(!pass){st_line(d,cx,cy,px,py,6,T_MUTED);continue;}
         st_dot(d,px,py,(on?15:13)+(on?2:1),on?T_GOLD:T_CREAM);
-        st_dot(d,px,py,(on?15:13)-(on?1:1),hsl(h,st?70:0,50));
+        st_dot(d,px,py,(on?15:13)-1,hsl(h,st?70:0,50));
         display_type(d,px,py+6,16,30,1,rgba(T_CREAM),tag[b]);
         hit_add(px-16,py-16,32,32,HIT_CTL,b,-1,-1,0,0,0);
     }
-    {   /* the band's colour (rear dial) and strength (front dial): one stop (round 22) */
-        const struct ws_ctl *p=&c[g_band];
-        int st=ws_get(v,p->rear);
-        t[0]=0;ln_put(t,32,&q,ws_sectors[ws_get(v,p->front)%12]);
-        unsigned tc=sel==g_band?T_GOLD:T_CREAM;
-        g_dial_sign(d,PANEL_X+16,380,0,tc);            /* the rear dial: the colour */
-        label(d,PANEL_X+16+DIAL_SIGN_W+6,376,17,150,tc,t);
-        q=0;t[0]=0;ln_put(t,32,&q,"Strength ");ln_put(t,32,&q,st?ws_text(v,p->rear,u):"Off");
-        int sw=label_right(d,PANEL_X+PANEL_W-16,376,17,150,tc,t);
-        g_dial_sign(d,PANEL_X+PANEL_W-16-sw-6-DIAL_SIGN_W,380,1,tc);   /* the front dial: the strength */
-    }
-    if(n>3)g_ctl(d,416,&c[3],3,v,sel==3,24);
+    if(n>3)g_ctl(d,372,&c[3],3,v,sel==3,0);
+    if(sel!=3||g_part!=WS_PART_CTL)split_foot(c,v);
 }
-/* The WB mode as one control: its name and the mode chosen, a track of six stops, the knob on the one chosen */
-static void g_mode(struct display_list *d,int y,int mode,int on)
+/* G: White balance, sliders - the mode as signs (owner: "we should have icons"), Kelvin, the fine tune */
+static void wb_sign(struct display_list *d,int m,int cx,int cy,unsigned c)
 {
-    /* R5-15 (owner: the six chips looked like the view tabs and were clunky to move round): the mode as one more
-       control - its name and the mode chosen above, below it a track of six stops, the knob on the one chosen. The
-       D-pad comes to it as to any control, the front dial steps it, a touch on a stop picks that one */
-    {
-        int X=PANEL_X,W=PANEL_W,x=X+16,w=W-32,by=y+14;
-        unsigned tc=on?T_GOLD:T_CREAM;
-        int vw=label_right(d,x+w,y,20,w/2,tc,rx_wb_names[mode>=0&&mode<RXW_COUNT?mode:0]);
-        label(d,x,y,18,w-vw-10,tc,"Mode");
-        if(on)shelf_box(d,x-2,by-2,w+4,28,14,T_GOLD);else shelf_box(d,x-1,by-1,w+2,26,13,T_LINE);
-        shelf_box(d,x,by,w,24,12,T_SURFACE);
-        shelf_box(d,x+w/12,by+11,w-w/6,2,1,T_DIM);
-        for(int i=0;i<RXW_COUNT;i++){
-            int cx=x+w*(2*i+1)/12;
-            if(i==mode){st_dot(d,cx,by+12,(on?14:12)+1,T_INK);st_dot(d,cx,by+12,on?13:11,T_CREAM);}
-            else st_dot(d,cx,by+12,4,T_MUTED);
-        }
-        hit_add(x,by-20,w,48,HIT_BAR,0,WP_WBMODE,-1,x,w,0);
+    switch(m){
+    case RXW_CAMERA:shelf_box_rgba(d,cx-11,cy-7,22,15,3,c<<8|255u,8);st_circle(d,cx,cy+1,4,c<<8|255u,8);break;
+    case RXW_AUTO:display_type(d,cx,cy+5,13,40,1,rgba(c),"AWB");break;
+    case RXW_DAYLIGHT:
+        st_dot(d,cx,cy,5,c);
+        for(int i=0;i<8;i++){int a=i*45;st_line(d,cx+8*mcos(a)/1000,cy+8*isin(a)/1000,cx+12*mcos(a)/1000,cy+12*isin(a)/1000,8,c);}
+        break;
+    case RXW_SHADE:{int p[]={cx-12,cy+3,cx,cy-9,cx+12,cy+3};sign(d,p,3,c);
+        for(int i=0;i<4;i++)shelf_box(d,cx-12+i*7,cy+8,4,2,0,c);
+        break;}
+    case RXW_CLOUDY:st_dot(d,cx-5,cy+2,6,c);st_dot(d,cx+3,cy-2,8,c);shelf_box(d,cx-11,cy+1,22,8,3,c);break;
+    default:display_type(d,cx,cy+6,17,30,1,rgba(c),"K");
     }
 }
-/* G: White balance, sliders - the mode, Kelvin, fine tune as two gradients */
-static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
+static void g_wb_modes(struct display_list *d,int y,int mode,int on)
+{
+    int cw=P_W/RXW_COUNT;
+    for(int m=0;m<RXW_COUNT;m++){
+        int x=P_X0+m*cw,s=m==mode;
+        shelf_box(d,x+2,y,cw-4,42,6,s?T_RAISED:T_SURFACE);
+        if(s)shelf_box_rgba(d,x+2,y,cw-4,42,6,(on?T_GOLD:T_CREAM)<<8|255u,on?8:5);
+        wb_sign(d,m,x+cw/2,y+21,s?(on?T_GOLD:T_CREAM):T_MUTED);
+    }
+    hit_add(P_X0,y-4,cw*RXW_COUNT,50,HIT_BAR,0,WP_WBMODE,-1,P_X0,cw*RXW_COUNT,0);
+    label(d,P_X0,y+66,16,P_W,on?T_GOLD:T_CREAM,rx_wb_names[mode>=0&&mode<RXW_COUNT?mode:0]);
+}
+static void wb_fine(struct display_list *d,int y,int k,int sel,const struct recipe *v)
 {
     static char val[16];
-    int X=PANEL_X,W=PANEL_W,mode=ws_get(v,WP_WBMODE);
-    g_mode(d,150,mode,sel==0);
-    for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,236,&c[i],i,v,sel==i,24);
-    {   /* the shift as two sliders, each its own cast: Studio's values (amber and green positive, as the camera's) */
-        int k=n-1,on=sel==k&&!g_half,on2=sel==k&&g_half;unsigned cols[GRAD_SEGS];
-        ramp3(cols,0x5a8cf0u,0xd8d8d8u,0xe8a040u,500);
-        g_slider(d,X+16,340,W-32,"Blue - Amber",ws_text(v,WP_AB,val),cols,g_pos(ws_get(v,WP_AB),ws_lo(WP_AB),ws_hi(WP_AB)),on,24,0);
-        hit_bar(X+16,340,W-32,24,k,WP_AB,-1,12);
-        ramp3(cols,0xd050c0u,0xd8d8d8u,0x4cc070u,500);
-        g_slider(d,X+16,410,W-32,"Magenta - Green",ws_text(v,WP_GM,val),cols,g_pos(ws_get(v,WP_GM),ws_lo(WP_GM),ws_hi(WP_GM)),on2,24,0);
-        hit_bar(X+16,410,W-32,24,k,WP_GM,-1,12);
-    }
+    unsigned cols[GRAD_SEGS];
+    int on=sel==k&&!g_half&&g_part==WS_PART_CTL,on2=sel==k&&g_half&&g_part==WS_PART_CTL;
+    label(d,P_X0,y,15,P_W,T_MUTED,"Fine tune");
+    ramp3(cols,0x5a8cf0u,0xd8d8d8u,0xe8a040u,500);
+    g_row(d,y+28,P_X0,P_W,150,"Blue-Amber",ws_text(v,WP_AB,val),cols,g_pos(ws_get(v,WP_AB),ws_lo(WP_AB),ws_hi(WP_AB)),on,0,0,1);
+    row_hit(y+28,P_X0,P_W,150,k,WP_AB,-1);
+    ramp3(cols,0xd050c0u,0xd8d8d8u,0x4cc070u,500);
+    g_row(d,y+68,P_X0,P_W,150,"Magenta-Green",ws_text(v,WP_GM,val),cols,g_pos(ws_get(v,WP_GM),ws_lo(WP_GM),ws_hi(WP_GM)),on2,0,0,1);
+    row_hit(y+68,P_X0,P_W,150,k,WP_GM,-1);
 }
-/* H: White balance, grid - Kelvin above, fine tune as one dot on the shift's grid */
+static void v_wb(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
+{
+    g_wb_modes(d,72,ws_get(v,WP_WBMODE),sel==0&&g_part==WS_PART_CTL);
+    for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,178,&c[i],i,v,sel==i,0);
+    wb_fine(d,226,n-1,sel,v);
+}
+/* H: White balance, grid - Kelvin above (Up to it), the fine tune as one dot: the front dial A-B, the rear G-M */
 static void v_wb_grid(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    static char t[16],u[16];
-    /* R5-15 (owner: Kelvin could not be set here without going back to the sliders for the mode): the mode here too */
-    int X=PANEL_X,W=PANEL_W,g=160,gx=X+W/2-80,gy=278,q;
-    g_mode(d,150,ws_get(v,WP_WBMODE),sel==0);
-    for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,216,&c[i],i,v,sel==i,24);
+    static char u[16];
+    int g=248,gx=PANEL_X+PANEL_W/2-g/2,gy=126,q=0;
+    for(int i=0;i<n;i++)if(c[i].front==WP_KELVIN)g_ctl(d,88,&c[i],i,v,sel==i,0);
     for(int j=0;j<8;j++)for(int i=0;i<8;i++){   /* blue to amber across, magenta (foot) to green (top) over it */
         unsigned row=i<4?mixc(0x5a8cf0u,0xcfcfcfu,i*1000/4+125):mixc(0xcfcfcfu,0xe8a040u,(i-4)*1000/4+125);
         int t2=j*1000/7;unsigned tint=t2<500?0x3cc070u:0xd050c0u;int amt=(t2<500?500-t2:t2-500)*55/50;
-        shelf_box(d,gx+g*i/8,gy+g*j/8,g*(i+1)/8-g*i/8,g*(j+1)/8-g*j/8,0,mixc(row,tint,amt*1000/1000>550?550:amt));
+        shelf_box(d,gx+g*i/8,gy+g*j/8,g*(i+1)/8-g*i/8,g*(j+1)/8-g*j/8,0,mixc(row,tint,amt>550?550:amt));
     }
     for(int k=1;k<8;k++){shelf_box_rgba(d,gx+g*k/8,gy,1,g,0,T_INK<<8|0x40u,0);shelf_box_rgba(d,gx,gy+g*k/8,g,1,0,T_INK<<8|0x40u,0);}
+    if(sel==n-1&&g_part==WS_PART_CTL)shelf_box_rgba(d,gx-3,gy-3,g+6,g+6,4,T_GOLD<<8|255u,8);
     int ab=ws_get(v,WP_AB),gm=ws_get(v,WP_GM),px=gx+g/2+ab*g/16,py=gy+g/2-gm*g/16;
     st_dot(d,px,py,14,T_GOLD);st_dot(d,px,py,11,T_CREAM);
-    hit_add(gx,gy,g,g,HIT_GRID,n-1,WP_AB,-1,gx,g,0);  /* R5-15: a touch sets the shift (owner: it did nothing) */
+    hit_add(gx,gy,g,g,HIT_GRID,n-1,WP_AB,-1,gx,g,0);  /* R5-15: a touch sets the shift */
     if(st_nhits)st_hits[st_nhits-1].a.y=gy;
-    display_type(d,gx+g/2,gy-6,17,20,1,rgba(T_CREAM),"G");display_type(d,gx+g/2,gy+g+20,17,20,1,rgba(T_CREAM),"M");
-    display_type(d,gx-16,gy+g/2+6,17,20,1,rgba(T_CREAM),"B");display_type(d,gx+g+16,gy+g/2+6,17,20,1,rgba(T_CREAM),"A");
-    {   /* owner, 2026-12-14: on the grid the front dial is A-B, the rear G-M - each with its dial sign */
-        unsigned on=sel==n-1?T_GOLD:T_MUTED;
-        q=0;t[0]=0;ln_put(t,16,&q,"A-B ");ln_put(t,16,&q,ws_text(v,WP_AB,u));
-        g_dial_sign(d,X+16,466,1,on);
-        label(d,X+16+DIAL_SIGN_W+6,462,15,110,on,t);
-        q=0;t[0]=0;ln_put(t,16,&q,"G-M ");ln_put(t,16,&q,ws_text(v,WP_GM,u));
-        int w2=label_right(d,X+W-16,462,15,110,on,t);
-        g_dial_sign(d,X+W-16-w2-6-DIAL_SIGN_W,466,0,on);
+    display_type(d,gx+g/2,gy-6,16,20,1,rgba(T_CREAM),"G");display_type(d,gx+g/2,gy+g+20,16,20,1,rgba(T_CREAM),"M");G_EXTENT(gx+g,gy+g+24);
+    display_type(d,gx-16,gy+g/2+6,16,20,1,rgba(T_CREAM),"B");display_type(d,gx+g+16,gy+g/2+6,16,20,1,rgba(T_CREAM),"A");
+    if(sel==n-1){
+        g_foot_buf[0]=0;ln_put(g_foot_buf,48,&q,"A-B ");ln_put(g_foot_buf,48,&q,ws_text(v,WP_AB,u));
+        ln_put(g_foot_buf,48,&q,"  G-M ");ln_put(g_foot_buf,48,&q,ws_text(v,WP_GM,u));g_foot=g_foot_buf;
+        g_front="A-B";g_rear="G-M";
     }
 }
-/* The Points row (round 4): its name, None or Edited, and a chevron */
-static void g_points(struct display_list *d,int y,int idx,int on,int own)
-{
-    label(d,PANEL_X+16,y,17,200,on?T_GOLD:T_CREAM,"Points");
-    label_right(d,PANEL_X+PANEL_W-16,y,17,160,on?T_GOLD:T_MUTED,own?"Edited >":"None >");
-    hit_add(PANEL_X+12,y-22,PANEL_W-24,30,HIT_CTL,idx,-1,-1,0,0,0);
-}
-/* I: Tone curve, curve - every value on the curve as a label on its point; Contrast and Points below */
+/* I: Tone curve, curve - every point named on the curve with its value, the one chosen gold (the rear dial picks it,
+   owner R5-39); Contrast below */
 static void v_tone(struct display_list *d,const struct studio_style *s,const struct ws_ctl *c,int n,int sel,
                    const struct recipe *v)
 {
     static const signed char tp[5]={WP_BLACKS,WP_SHADOWS,WP_MIDTONES,WP_HIGHLIGHTS,WP_WHITES};
-    static const signed char anc[5]={0,0,0,1,1},dx[5]={10,14,14,-14,-14},dy[5]={20,26,26,-14,6};
+    static const char *const tn[5]={"Black ","Shadows ","Mid ","High ","White "};
+    static const signed char anc[5]={0,0,0,1,1},dx[5]={10,14,14,-14,-14},dy[5]={-8,26,26,-14,30};
     static char t[32],val[16];
     static int pill[5][3];
     static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
     int tv[6]={v->v[EV_BLACKS],v->look.shadows,v->look.midtones,v->look.highlights,v->v[EV_WHITES],v->look.contrast};
-    int ix=PANEL_X+14,iy=136,iw=PANEL_W-28,ih=218,H=(int)d->height,f=sel>=0?c[sel].front:-1;
-    for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;   /* the straight line, dashed (R5-15: no grid) */
+    int ix=PANEL_X+20,iy=80,iw=PANEL_W-40,ih=250,H=(int)d->height,f=sel>=0?c[sel].front:-1;
+    shelf_box_rgba(d,ix-6,iy-6,iw+12,ih+12,6,T_INK<<8|0x55u,0);
+    for(int k=1;k<4;k++){shelf_box_rgba(d,ix+iw*k/4,iy,1,ih,0,T_LINE<<8|0xa0u,0);shelf_box_rgba(d,ix,iy+ih*k/4,iw,1,0,T_LINE<<8|0xa0u,0);}
+    for(int k=0;k<16;k++){int a=k*1000/16,b=a+1000/32;
         st_line(d,ix+iw*a/1000,iy+ih-ih*a/1000,ix+iw*b/1000,iy+ih-ih*b/1000,4,T_DIM);}
     for(int i=0;i<=ST_CURVE_N;i++){
         ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
         xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);
     }
     display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(f==WP_CONTRAST?T_GOLD:T_CREAM),12);
-    if(s->ws_point>=0){                 /* Points mode over Live View too (round 13) */
+    if(s->ws_point>=0){
         static struct rx_curve pc;ws_points(s->ws,&pc);
         points_box(d,ix-6,iy-6,iw+12,ih+12,&pc,s->ws_point);
     }else for(int k=0;k<5;k++){
         int px=ix+iw*k/4,py=iy+ih-ih*curve_at(tv,250*k)/1000,on=f==tp[k],q=0;
         int idx=-1;for(int i=0;i<n;i++)if(c[i].front==tp[k])idx=i;
         st_dot(d,px,py,(on?7:4)+1,T_INK);st_dot(d,px,py,on?7:4,on?T_GOLD:T_CREAM);
-        t[0]=0;ln_put(t,32,&q,ws_text(v,tp[k],val));   /* R5-15 (owner): the value only - the title names the point */
-        int w=display_advance(15,t)+22,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-21;
-        if(bx<PANEL_X+8)bx=PANEL_X+8;
-        if(bx+w>PANEL_X+PANEL_W-8)bx=PANEL_X+PANEL_W-8-w;
-        for(int tries=0;tries<2;tries++){   /* clear of the labels before it, of the switch and of Contrast below */
-            int hit=by<120||by+28>376;
-            for(int j=0;j<k;j++)hit|=bx<pill[j][0]+pill[j][2]&&pill[j][0]<bx+w&&by<pill[j][1]+30&&pill[j][1]<by+30;
+        t[0]=0;ln_put(t,32,&q,tn[k]);ln_put(t,32,&q,ws_text(v,tp[k],val));
+        int w=display_advance(13,t)+16,bx=anc[k]?px+dx[k]-w:px+dx[k],by=py+dy[k]-21;
+        if(bx<ix)bx=ix;
+        if(bx+w>ix+iw)bx=ix+iw-w;
+        for(int tries=0;tries<2;tries++){   /* clear of the labels before it and inside the box */
+            int hit=by<iy||by+24>iy+ih;
+            for(int j=0;j<k;j++)hit|=bx<pill[j][0]+pill[j][2]&&pill[j][0]<bx+w&&by<pill[j][1]+26&&pill[j][1]<by+26;
             if(!hit)break;
-            by=tries?py-14:py+(dy[k]>0?-dy[k]-7:16);
+            by=tries?py-12:py+(dy[k]>0?-dy[k]-5:14);
         }
-        if(by<120)by=120;
-        if(by+28>376)by=348;
+        if(by<iy)by=iy;
+        if(by+24>iy+ih)by=iy+ih-24;
         pill[k][0]=bx;pill[k][1]=by;pill[k][2]=w;
-        shelf_box_rgba(d,bx,by,w,28,14,T_INK<<8|0xccu,0);
-        shelf_box_rgba(d,bx,by,w,28,14,(on?T_GOLD:T_LINE)<<8|255u,on?8:4);
-        display_type(d,bx+w/2,by+19,15,w,1,rgba(on?T_GOLD:T_CREAM),t);
-        if(idx>=0)hit_add(bx,by,w,28,HIT_CTL,idx,-1,-1,0,0,0);
+        shelf_box_rgba(d,bx,by,w,24,12,T_INK<<8|0xccu,0);
+        if(on)shelf_box_rgba(d,bx,by,w,24,12,T_GOLD<<8|255u,6);
+        display_type(d,bx+w/2,by+17,13,w,1,rgba(on?T_GOLD:T_MUTED),t);
+        if(idx>=0)hit_add(bx,by,w,24,HIT_CTL,idx,-1,-1,0,0,0);
     }
-    for(int i=0;i<n;i++){
-        if(c[i].front==WP_CONTRAST)g_ctl(d,396,&c[i],i,v,sel==i,24);
-        if(c[i].kind==CK_POINTS)g_points(d,462,i,sel==i,s->ws->curve_own);
-    }
+    for(int i=0;i<n;i++)if(c[i].front==WP_CONTRAST)g_ctl(d,iy+ih+36,&c[i],i,v,sel==i,0);
+    g_rear="point";g_front="value";
 }
-/* J: Tone curve, sliders - each band's own range of grey */
+/* J: Tone curve, sliders - each band's own range of grey, a line each */
 static void v_tone_sliders(struct display_list *d,const struct studio_style *s,const struct ws_ctl *c,int n,int sel,
                            const struct recipe *v)
 {
-    int row=0;
-    for(int i=0;i<n;i++){
-        if(c[i].kind==CK_POINTS){g_points(d,464,i,sel==i,s->ws->curve_own);continue;}
-        g_ctl(d,146+row*53,&c[i],i,v,sel==i,16);row++;
-    }
+    (void)s;
+    for(int i=0;i<n;i++)g_ctl(d,96+i*46,&c[i],i,v,sel==i,0);
 }
-/* K: Channel mix - red, green, blue, each a hue and a strength */
+/* K: Channel mix - red, green, blue, each its hue and strength named */
 static void v_mix(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    for(int i=0;i<n&&i<3;i++)g_ctl_pair(d,100+i*96,&c[i],i,v,i==sel);   /* R5-15: no heading */
+    for(int i=0;i<n&&i<3;i++)g_ctl_pair(d,92+i*108,&c[i],i,v,i==sel);
 }
-/* L: Detail - each effect a slider (the 1:1 crop is not possible over Live View), a window about the one adjusted */
+/* L: Detail - a line each, a pair its name and its two parts; a window about the one adjusted */
 static void v_detail(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-#define DH(i) (ws_ctl_hidden(c,i,v)?0:c[i].rear>=0?84:58)
-    int room=470-100,first=sel,last=sel,used=DH(sel);
+#define DH(i) (ws_ctl_hidden(c,i,v)?0:c[i].rear>=0?104:46)
+    int room=430-72,first=sel,last=sel,used=DH(sel);
     if(sel>0&&used+DH(sel-1)<=room){first=sel-1;used+=DH(first);}
     while(last<n-1&&used+DH(last+1)<=room){last++;used+=DH(last);}
     while(first>0&&used+DH(first-1)<=room){first--;used+=DH(first);}
-    int y=100;
+    int y=72;
     for(int i=first;i<=last;i++){
         if(!DH(i))continue;
-        if(c[i].rear>=0)g_ctl_pair(d,y,&c[i],i,v,i==sel);else g_ctl(d,y,&c[i],i,v,i==sel,24);
+        if(c[i].rear>=0)g_ctl_pair(d,y+22,&c[i],i,v,i==sel);else g_ctl(d,y+24,&c[i],i,v,i==sel,0);
         y+=DH(i);
     }
 #undef DH
-    if(first>0)st_tri(d,PANEL_X+PANEL_W-10,78,5,0,T_MUTED);
-    if(last<n-1)st_tri(d,PANEL_X+PANEL_W-10,462,5,2,T_MUTED);
+    if(first>0)st_tri(d,PANEL_X+PANEL_W-10,70,5,0,T_MUTED);
+    if(last<n-1)st_tri(d,PANEL_X+PANEL_W-10,y+4,5,2,T_MUTED);
 }
 /* See-through (owner, 2026-12-07, after the OM-3's Color Creator): while a tool is adjusted the picture is the camera's
  * own. R5-13 (idea 11, owner 2026-12-11): the rail of tools down the left, one panel on the right titled with the tool
@@ -1920,12 +1995,14 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
             ln_put(title,48,&q," ");ln_put(title,48,&q,g_value(&v,&c[sel],a,16));
         }
         (void)b;
-        g_title(d,t,ws_tool_names[t],title,c[sel].kind==CK_POINTS?0:g_value(&v,&c[sel],a,16),s->ws_rail);
+        /* R5-39: the header the tool and its views; what is highlighted goes to the footer */
+        g_head(d,ws_tool_names[t],s->ws_rail);
+        g_foot=title;g_rear="move";g_front="value";
     }
     /* Round 20 (owner): on the rail the tool's panel as it stands, nothing in it highlighted - flicking down the tools
        shows each one's settings; the gold edge is on the rail, not the panel */
     if(s->ws_rail)g_part=-1;
-    if(ws_views(t)>1)g_switch(d,t,view);
+    g_views(d,t,view);
     {   /* the control highlighted: none while the D-pad is on the switch (Colour: its views say, by g_part) */
         int csel=t!=WT_COLOUR&&g_part!=WS_PART_CTL?-1:sel;
     switch(t){
@@ -1948,6 +2025,8 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
         const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f==WP_GRAIN?"Live View: approx.":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
+        if(s->ws_rail)g_rear=g_front=0;     /* on the rail: the dials are the tools' */
+        g_footer(d);
         if(!s->ws_rail)g_note(d,w);
     }
     panel_fit(d);

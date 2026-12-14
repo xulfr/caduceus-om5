@@ -87,6 +87,16 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## V. The tool panels redesigned (CADCOLOR 0.44, R5-39)
+The panels as the mock-ups: header with view icons, footer with what the dials do, one-line controls.
+1. Every tool: readable? Anything cut off or overlapping? The panel's glass still lets Live View through?
+2. Colour One: the swatches (before over after, a dot on changed colours); D-pad and rear dial as before.
+3. Colour All / Wheel and Split tone: Left onto the column, Up/Down along it, Right back; trash steps it downwards
+   (Split: H, M, S). One colour: trash does nothing.
+4. Tone curve: rear dial picks the point, front changes it, Down to Contrast, Up back. No Points row.
+5. WB: mode signs; grid view Up to Kelvin, front A-B, rear G-M.
+6. Touch: the view icons in the header, the column, rows and the grid.
+
 ## U. Trash, WB grid dials, power-off (CADCOLOR 0.43, core 0068-0069, R5-38)
 The trash button never reached Studio (the firmware's Delete action skipped the key hook); core 0069 routes it during a
 visit. Every press is a step (its release never comes, so the held "Live View only" is gone).

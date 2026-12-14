@@ -1,19 +1,19 @@
-# Test plan (round 35 card, CADCOLOR 0.43)
+# Test plan (round 36 card, CADCOLOR 0.44)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections U and T.
+Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections V and U.
 
-## 1. Trash (core 0069)
-- Colour tool, One view: trash steps H → S → L. All / Wheel: trash steps the H S L tab. Split tone: the band.
-- Camera's own playback: trash still deletes as normal?
+New: the tool panels as the mock-ups.
 
-## 2. WB grid
-- Front dial A-B, rear dial G-M; F / R signs by the axis labels?
+## 1. Panels
+- Each tool, each view (INFO): readable, nothing overlapping, Live View through the glass?
+- Colour One: swatches, dots on changed colours.
 
-## 3. Power-off
-- Power off with Studio open, and inside a tool: screen goes off properly?
+## 2. Keys
+- Colour All/Wheel, Split tone: Left onto the column, Up/Down, Right back. Trash steps down it (Split H M S).
+- Tone curve: rear dial the point, Down to Contrast. WB grid: Up to Kelvin, front A-B, rear G-M.
 
-## 4. Early use (from round 34, if not done)
-- Power on, open Studio from the control panel at once; edit, back, OK for a minute. Restart or freeze?
+## 3. From round 35 (if not done)
+- Trash in Studio; power off with Studio open (screen goes off?).
 
 Report: number + OK / not OK + one line.

@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 36: the tool panels redesigned, owner).** Four rounds of mock-ups (`tools/design`-style HTML in the
+scratchpad; final sheet `trial/panel-mockups-final.png`, not committed). CADCOLOR 0.44 (R5-39): studioui.c `g_head`
+(views as icons, `g_views`), `g_footer` (context + dial legend), `g_row`/`row_hit` one-line controls, `g_column` (the
+trash column: Colour All/Wheel H S L, Split H M S); keys in cadcolor.c `ws_has_column` (Left onto it, Up/Down, Right
+back), `ws_stops` for Tone curve (curve + Contrast, `tone_pt`) and the WB grid (Kelvin + grid); Points row removed
+(workspace.c). Mono's editor still the old style. Checklist V.
+
 **2026-12-14 (round 34 read; round 35 cards).** Trash never reached Studio: in the picture mode screen's action table
 the Delete word (0x61234464 = 0x60ed6476) calls past core's key hook. Core 0069 points it at the hook during a visit
 (`drv_pm_trash_route`, back at end/revoke). CADCOLOR 0.43: every trash press a step (no release comes; held Live View
@@ -54,12 +61,6 @@ back to the firmware group read of 111 (`drv_setting_get`, CPU 0), ~0u not known
 (run DC0A58E6) is open: R5-35, checklist R. CADCOLOR 0.40 (33b): `cp_lend` lends from any mode found
 (`cp_lent_from`: Natural, stock, CC), `cp_give_back` selects it again; before, over i-Enhance nothing was lent. 0.41 (33c): also from a profile of the
 other kind (Hard Mono over Portra 400). Freeze F1504CCD: app 5101 stuck 30 s after a half-press (checklist R 6).
-
-**2026-12-14 (round 32: stock modes edited, owner).** Statically mapped each stock mode's own settings (builder jump
-table 0x60499718, wrapper 0x602e082f, descriptors 0x6050dad4; OMKit picture-modes.md 4.5). Core 0065 (API 49): those
-cells in `pmk_stock`, `prof_write` then `drv_pm_rebuild` (the 111 callback via recalc). CADCOLOR 0.38: `stockedit.c`
-(per-mode controls, steps, names), `se_*` in cadcolor.c (Down on a Stock frame; prof_read on open, written per change,
-MENU back, INFO defaults, OK keeps, half-press keeps via `se_left`), `draw_stock_ed`. Checklist Q, ROADMAP R5-34.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

@@ -2602,26 +2602,41 @@ static void ws_dial(const struct ws_ctl *c,int half,int steps)
 /* R5-14 (owner round 15: "the rear dial should be reserved for changing the control screens", and the D-pad could not
    reach some parts): a tool's panel as a list of stops, top to bottom, where Up/Down go */
 struct ws_stop{signed char part,ctl,half;};
+static int tone_pt=2;                   /* R5-39: the Tone curve's point (0 black .. 4 white) while on Contrast */
+/* R5-39: the tools with a column down the left (Colour All and Wheel: H S L; Split tone: the bands) */
+static int ws_has_column(int t,int view,int n){return (t==WT_COLOUR&&view%3!=0)||(t==WT_SPLIT&&n>=3);}
 static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *out)
 {
     int k=0;
     (void)ws_views;                         /* R5-15: no stop for the views' switch - INFO cycles them */
+    /* R5-39 (owner, mock-ups 2026-12-14): Colour's H S L (All, Wheel) and Split tone's bands are a column down the
+       panel's left, not a stop: Left onto it, Up/Down along it (ws_column_key) */
     if(t==WT_COLOUR){
-        static const signed char order[3][2]={{WS_PART_COLOUR,WS_PART_CTL},{WS_PART_ROW,WS_PART_COLOUR},
-                                              {WS_PART_COLOUR,WS_PART_ROW}};
-        for(int j=0;j<2;j++){
-            int part=order[view%3][j];
-            if(part==WS_PART_CTL){for(int i=0;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}}
-            else{out[k].part=(signed char)part;out[k].ctl=0;out[k++].half=0;}
-        }
+        out[k].part=WS_PART_COLOUR;out[k].ctl=0;out[k++].half=0;
+        if(view%3==0)for(int i=0;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
         return k;
     }
-    if(t==WT_SPLIT && n>=3){                /* the band's row, the band (one stop: owner round 22, the rear dial turns
-                                               its colour round the wheel, the front dial its strength), the balance */
+    if(t==WT_SPLIT && n>=3){                /* the band (one stop: owner round 22, the rear dial turns its colour round
+                                               the wheel, the front dial its strength), the balance */
         int b=style.ws_band%3;
-        out[k].part=WS_PART_ROW;out[k].ctl=0;out[k++].half=0;
         out[k].part=WS_PART_CTL;out[k].ctl=(signed char)b;out[k++].half=0;
         for(int i=3;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
+        return k;
+    }
+    if(t==WT_TONE && view==0 && n>=6){      /* R5-39 (owner: "the dpad move down from the curve to the contrast"): the
+                                               curve one stop, its point the rear dial's; then Contrast */
+        int s=style.ws_ctl[WT_TONE];
+        if(s>=0&&s<5)tone_pt=s;
+        out[k].part=WS_PART_CTL;out[k].ctl=(signed char)tone_pt;out[k++].half=0;
+        for(int i=5;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
+        return k;
+    }
+    if(t==WT_WB && view==1){                /* R5-39: the grid's Kelvin above it, then the grid (both dials its two
+                                               axes); the mode is on the sliders */
+        for(int i=0;i<n;i++){
+            if(c[i].kind!=CK_KELVIN && c[i].kind!=CK_PAIR)continue;
+            out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;
+        }
         return k;
     }
     struct recipe v;
@@ -2657,6 +2672,7 @@ static void ws_stop_fix(void)
     int t=style.ws_tool,n=ws_controls(t,style.ws_sector,c),k,*sel=&style.ws_ctl[t];
     if(*sel<0||*sel>=n)*sel=0;
     k=ws_stops(t,style.ws_view[t]%ws_views(t),c,n,st);
+    if(style.ws_part==WS_PART_ROW && ws_has_column(t,style.ws_view[t]%ws_views(t),n))return;   /* on the column */
     {   /* the ctl of a ROW stop is the ws_ctl kept (H, S or L) */
         int i=ws_stop_at(st,k,*sel),keep=*sel;
         ws_stop_go(&st[i]);
@@ -3496,13 +3512,10 @@ static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const s
     int *sel=&style.ws_ctl[t];
     style.ws_peek=0;trash_down=trash_held=0;
     if(key!=OMK_KEY_DELETE)return;
-    if(t==WT_COLOUR && view==0 && n>=3){
-        int h=style.ws_part==WS_PART_CTL && *sel>=0 && *sel<3?(*sel+1)%3:0;
-        *sel=h;style.ws_part=WS_PART_CTL;style.ws_half=0;
-    }
-    else if(t==WT_COLOUR && view!=0)*sel=(*sel+1)%(n<3?(n>0?n:1):3);   /* the H S L tabs; the D-pad stays */
+    /* R5-39 (owner: "do we need the H S L side trash thing" on one colour): nothing there - the D-pad has the rows */
+    if(t==WT_COLOUR && view!=0)*sel=(*sel+1)%(n<3?(n>0?n:1):3);   /* the H S L tabs; the D-pad stays */
     else if(t==WT_SPLIT && n>=3){
-        int b=(style.ws_band%3+1)%3;
+        int b=(style.ws_band%3+2)%3;    /* R5-39: down the column - Highlights, Midtones, Shadows */
         style.ws_band=b;*sel=b;
     }
     (void)st;(void)k;(void)at;(void)c;(void)trash_was;
@@ -3621,6 +3634,21 @@ static int workspace_key(omk_ev_pm_key *d)
         else if((key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR) && t==WT_WB && view==1 && c[*sel].kind==CK_PAIR)
             ws_dial(&c[*sel],key==OMK_KEY_DIAL_REAR,d->steps);   /* owner, 2026-12-14: on the grid the front dial is
                                                                    A-B, the rear G-M - not the stops */
+        else if(style.ws_part==WS_PART_ROW && ws_has_column(t,view,n) && key!=OMK_KEY_DIAL_REAR && key!=OMK_KEY_DIAL_FRONT){
+            /* R5-39: on the column (H S L; Split tone's bands, Highlights at the top): Up/Down along it, Right back
+               to the panel, Left to the rail */
+            if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
+                int dn=key==OMK_KEY_DOWN;
+                if(t==WT_COLOUR){int s2=*sel+(dn?1:-1);if(s2>=0&&s2<3)*sel=s2;}
+                else{int b=style.ws_band%3+(dn?-1:1);if(b>=0&&b<3){style.ws_band=b;*sel=b;}}
+            }
+            else if(key==OMK_KEY_LEFT)style.ws_focus=0;
+            else if(key==OMK_KEY_RIGHT && k){int keep=*sel;ws_stop_go(&st[0]);if(st[0].part!=WS_PART_CTL)*sel=keep;}
+        }
+        else if(key==OMK_KEY_DIAL_REAR && t==WT_TONE && view==0 && *sel<5){   /* R5-39: the curve's points */
+            int p=*sel+d->steps;
+            *sel=tone_pt=p<0?0:p>4?4:p;
+        }
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)  /* round the wheel */
             style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
         else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT && n>=3 && (part==WS_PART_ROW || *sel<3))
@@ -3635,14 +3663,15 @@ static int workspace_key(omk_ev_pm_key *d)
             if(part==WS_PART_COLOUR){
                 int s2=style.ws_sector%12+dir;
                 if(s2<0)rail=1;else if(s2<12)style.ws_sector=s2;
-            }else if(t==WT_SPLIT && (part==WS_PART_ROW || *sel<3)){   /* along the bands, on the row or the band */
-                int s2=style.ws_band%3+dir;
-                if(s2<0)rail=1;else if(s2<3){style.ws_band=s2;*sel=s2;}
             }else if(part==WS_PART_ROW){
                 int s2=*sel+dir;
                 if(s2<0)rail=1;else if(s2<n)*sel=s2;
             }else rail=dir<0;               /* the WB modes too: a value, the front dial's (R5-15) */
-            if(rail)style.ws_focus=0;       /* R5-13: onto the rail (round 20: the rail is out of the tool) */
+            if(rail && ws_has_column(t,view,n)){   /* R5-39: onto the column first */
+                style.ws_part=WS_PART_ROW;style.ws_half=0;
+                if(t==WT_SPLIT)*sel=style.ws_band%3;else if(*sel<0||*sel>2)*sel=0;
+            }
+            else if(rail)style.ws_focus=0;  /* R5-13: onto the rail (round 20: the rail is out of the tool) */
         }
         else if(key==OMK_KEY_DIAL_FRONT){
             if(part==WS_PART_COLOUR && view==0){}           /* one colour: the colour is the D-pad's and the rear's */
