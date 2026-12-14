@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 32 read; round 33 cards).** Log: on a fresh store `pm_stock_now` did not know the stock mode
+until the camera's own screen drew it (Studio stands in for the panel's drawing), so `sp_follow` returned (from ~0u):
+Stock scrolled without showing modes and a half-press kept nothing; Vivid (UI 0) was never known; Color Creator in
+force (`OMK_PROF_CC`) gave no `stock_item_now`, so Studio landed on the first look. Core 0066: `drv_pm_ui_mode` falls
+back to the firmware group read of 111 (`drv_setting_get`, CPU 0), ~0u not known. CADCOLOR 0.39: `STOCK_CC` in
+`stock_item_now`/`sp_follow`; stock list traced in one line. Core 0067: 60 lines of a restarted run. The restart
+(run DC0A58E6) is open: R5-35, checklist R.
+
 **2026-12-14 (round 32: stock modes edited, owner).** Statically mapped each stock mode's own settings (builder jump
 table 0x60499718, wrapper 0x602e082f, descriptors 0x6050dad4; OMKit picture-modes.md 4.5). Core 0065 (API 49): those
 cells in `pmk_stock`, `prof_write` then `drv_pm_rebuild` (the 111 callback via recalc). CADCOLOR 0.38: `stockedit.c`
@@ -51,12 +59,6 @@ shot: core 0062 `kt_core_calm` needs app 0x5100, `!drv_card_busy()`, `!drv_prof_
 live (`sp_follow` in `library_focus`, `sp_back` via `cp_give_back`/`mono_end`, kept in `shelf_over`, `last_stock` store
 key 10, `land_item` from `stock_item_now`); INFO on Stock nothing; mono `mp_preview`/`mp_adopt`/`mp_applied` share the
 cp table (`cp_mono`); `ws_base_on`/`ws_effects_on` (cfg camera_base/effects, off); camera.ini CADND off, optics off.
-
-**2026-12-12 (round 27 read; round 28 cards).** Fresh-card issues gone (owner). A half-press over a highlighted look
-shot it (the preview's cells) while Studio kept the old one. CADCOLOR 0.32: `cp_adopt` in `shelf_over` for
-OMK_VISIT_END_LEAVE: if `cp_item` (the strip look `cp_preview` wrote whole) is shown, it becomes applied as
-`shelf_apply` without the write (stepped, `studio_apply_job`, wb_sent, lent -> chosen, home). `half_press_keeps`.
-Run 3 of the log ended at ~10 s without a power-off record and no RAM log (likely a battery pull). Checklist M, R5-29.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

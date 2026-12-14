@@ -1,0 +1,74 @@
+From bd6d10fda85206ea3c26eb06813a83821202ae26 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 13:54:34 +0000
+Subject: [PATCH 67/67] feat(debug): A restarted run's last 60 lines, not 20
+
+A restart's 20 lines held little more than a module's own list of
+asks; 60 show the seconds before it.
+---
+ src/core/debug.c        |  5 +++--
+ tests/host/test_debug.c | 14 +++++++-------
+ 2 files changed, 10 insertions(+), 9 deletions(-)
+
+diff --git a/src/core/debug.c b/src/core/debug.c
+index 90768d4..cde0e76 100644
+--- a/src/core/debug.c
++++ b/src/core/debug.c
+@@ -1180,7 +1180,8 @@ void dbg_setup(const char *run)
+ }
+ 
+ /* The run before, from its bank: counts and the last line of its log */
+-#define PREV_LINES 20                       /* a run that did not end with a power-off: its last lines, to the card log */
++#define PREV_LINES 60                       /* a run that did not end with a power-off: its last lines, to the card
++                                               log (round 33: 20 held little more than a module's list) */
+ typedef struct {
+     u32 records, lines, snaps, last_ms, gaps, skipped;
+     char last[100];
+@@ -1209,7 +1210,7 @@ static void walk_fn(u32 type, u32 seq, u32 ms, const u8 *data, u32 len, void *ct
+ static void report_prev(void)
+ {
+     dring_bank *b = &ring.bank[ring.prev];
+-    static walk_t w;                        /* static: 2 KB of lines, the core task's stack is not the place */
++    static walk_t w;                        /* static: 6 KB of lines, the core task's stack is not the place */
+     char run[9];
+     u32 i;
+ 
+diff --git a/tests/host/test_debug.c b/tests/host/test_debug.c
+index 8353892..e2c70c0 100644
+--- a/tests/host/test_debug.c
++++ b/tests/host/test_debug.c
+@@ -550,7 +550,7 @@ static char *card_log(void)
+     return t;
+ }
+ 
+-/* A run that restarted (no power-off): the next start puts its last 20 lines in the card log, oldest first; a run that
++/* A run that restarted (no power-off): the next start puts its last 60 lines in the card log, oldest first; a run that
+  * ended with a power-off gives its last line only */
+ static void test_prev(void)
+ {
+@@ -560,16 +560,16 @@ static void test_prev(void)
+ 
+     memset(host_keep, 0, sizeof(host_keep));
+     start(ini);
+-    for (i = 0; i < 30; i++)
++    for (i = 0; i < 90; i++)
+         log_printf(OMK_LOG_INFO, "before the restart %02u", i);
+     start(ini);                             /* power-on 2, no dbg_ended: a restart */
+     t = card_log();
+-    CHECK(t && strstr(t, "did NOT end with a power-off") && strstr(t, "debug: the last 20 lines of the run before"));
++    CHECK(t && strstr(t, "did NOT end with a power-off") && strstr(t, "debug: the last 60 lines of the run before"));
+     a = t ? strstr(t, "debug: < ") : 0;
+-    CHECK(a && strstr(a, "before the restart 10") && strstr(a, "before the restart 29") &&
+-          !strstr(a, "before the restart 09"));
+-    b = a ? strstr(a, "before the restart 10") : 0;
+-    CHECK(b && strstr(b, "before the restart 29"));             /* oldest first */
++    CHECK(a && strstr(a, "before the restart 30") && strstr(a, "before the restart 89") &&
++          !strstr(a, "before the restart 29"));
++    b = a ? strstr(a, "before the restart 30") : 0;
++    CHECK(b && strstr(b, "before the restart 89"));             /* oldest first */
+     free(t);
+     log_printf(OMK_LOG_INFO, "the last line of run 2");
+     dbg_ended();
+-- 
+2.43.0
+

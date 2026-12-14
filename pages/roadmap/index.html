@@ -568,6 +568,11 @@ decisions unless marked host work. Proposals in the <a href="https://github.com/
 <td>camera check Q</td>
 </tr>
 <tr>
+<td>R5-35</td>
+<td><strong>Round 32 read</strong> (owner, 2026-12-14: a half-press over a stock mode once not kept; Studio once opened on Portra 400 after a stock mode; one restart; Live View laggy on an ART effect, maybe Soft Focus). Log: on a fresh store the stock mode in force was not known until the camera's own screen drew it (core API 48 read the UI's last read), so Stock scrolled without showing the mode and a half-press kept nothing; Vivid (UI 0) was never known; Color Creator chosen in Stock counted as no stock mode, so Studio landed on the first look. The restart (run <code>DC0A58E6</code>) came 20 ms into opening Studio from the control panel, the first control panel after CREATPRF had set its 40 pictures (82 s late, 218 waits under screens), the core task in a snapshot; cf. R4-12 and R5-2 (both Studio reopened from the panel or early after power-on), and core 0060 (pictures set under a screen restarted). Lag: Studio's Live View override was off on the ART modes, so the camera's own rate</td>
+<td><strong>Built, host only (CADCOLOR 0.39, core 0066-0067):</strong> <code>pm_stock_now</code> falls back to the firmware's group read of 111 on CPU 0 and reports Vivid; Color Creator in force lands on its Stock frame and is the mode found for MENU; the restart's log keeps 60 lines, and CADCOLOR's stock list traces one line. Restart cause open (checklist R)</td>
+</tr>
+<tr>
 <td>R5-29</td>
 <td><strong>A half-press keeps the highlighted look</strong> (owner, round 27: Gold highlighted, a half-press shot Gold, Studio still said Kodachrome; owner's proposal: treat a half-press like OK). <strong>Built, host only (CADCOLOR 0.32):</strong> the screen left by a half-press or its timeout over a look the strip shows whole makes it the profile's look (the cells are already written; names, own settings and tables on the core task as after OK). <code>[CADCOLOR] half_press_keeps</code></td>
 <td>camera check M</td>

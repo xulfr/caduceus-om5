@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 32, written 2026-12-14)
+# Next camera day: what to check (round 33, written 2026-12-14)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -12,6 +12,7 @@ Round 29 (CADCOLOR 0.33, core 0062): **N** first.
 Round 30 (CADCOLOR 0.35, core 0062): **O** first, then N where round 29 did not reach.
 Round 31 (CADCOLOR 0.37, core 0064): **P** first, then O.
 Round 32 (CADCOLOR 0.38, core 0065): **Q** first, then P.
+Round 33 (CADCOLOR 0.39, core 0067): **R** first, then Q.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -85,6 +86,18 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## R. Round 32 read: the stock mode in force, a restart (CADCOLOR 0.39, core 0066-0067, R5-35)
+Round 32's log (owner: a half-press over a stock mode once not kept; once Studio opened on Portra 400 after a stock
+mode; one restart). Host read: on a fresh store, until the camera's own screen had drawn the mode, Studio did not know
+the stock mode in force, so scrolling Stock showed nothing and a half-press had nothing to keep (visits 1-3); Vivid was
+never known. And Color Creator chosen in Stock counted as no stock mode, so Studio opened on the first look. Core 0066:
+the firmware's own read of the mode answers. CADCOLOR 0.39: Color Creator in force lands on its Stock frame.
+1. Fresh power-on, camera on i-Enhance or Vivid (set on the camera's own screen). Open Studio from the control panel at
+   once: on Stock, on that mode? Scroll: Live View follows? Half-press: the mode kept?
+2. Choose Color Creator in Stock, OK. Open Studio again: on Color Creator in Stock?
+3. The restart (run DC0A58E6): 20 ms into opening Studio from the control panel, 2.6 s after CREATPRF had at last set
+   its 40 pictures (held back 82 s by screens). If it happens again: the log now keeps the last 60 lines.
 
 ## Q. Stock modes edited (CADCOLOR 0.38, core 0065, R5-34)
 Owner: each stock mode has options of its own - edit them in Studio, saved straight to the camera. Stock tab, a frame,

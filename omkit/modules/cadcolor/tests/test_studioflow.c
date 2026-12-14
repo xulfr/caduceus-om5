@@ -1460,6 +1460,16 @@ static void entry_flow(void){
         CHECK(entry() && visit && lib.tab==LT_STOCK && style.lib_item==LR_MODE(3));press(OMK_KEY_OK_UP,0);
         CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);
         ui_stock=0;
+        {   /* round 33 (owner: "it dropped me onto Portra 400 when I'd last been on one of the Stock profiles"):
+               Color Creator chosen in Stock - Studio lands on it there, not on a look */
+            int cs=cc_stored,ch=cc_home;
+            cc_stored=1;cc_home=0;
+            CHECK(entry() && visit && lib.tab==LT_STOCK && style.lib_item==LR_MODE(9) && fake_stock[9]==21);
+            press(OMK_KEY_OK_UP,0);
+            int s1=selects;press_raw(OMK_KEY_RIGHT,0);CHECK(sp_active && sp_from==OMK_PROF_CC && selects==s1+1);
+            CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && selected==OMK_PROF_CC);press(OMK_KEY_MENU_UP,0);
+            cc_stored=cs;cc_home=ch;
+        }
         stock_live_on=0;last_stock=0;current_profile=OMK_PROF_COLOR(2);selects=s0;writes=w0;
     }
     {   /* Round 28 (owner, round 27: Gold highlighted, a half-press shot Gold but Studio still said Kodachrome): the

@@ -964,8 +964,9 @@ static void stock_scan(void)
     int n=0,rc;
     if(stock_seen)return;
     stock_seen=1;
+    /* round 33: one line before, not one a mode - 42 of them filled the 20 lines a restart kept of the run before */
+    if(key_trace)api->log(self,OMK_LOG_WARN,"trace: stock modes asked");
     while(n<LIB_STOCK_MAX){
-        if(key_trace)api->log(self,OMK_LOG_WARN,"trace: stock %d asked",n);
         if((rc=api->pm_stock((u32)n,&p))<0)break;
         stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;n++;
     }
@@ -1659,6 +1660,7 @@ static int mono_visit_open(u32 k,int nodest)
  * a stock mode lands on it (Natural is known for sure from pm_natural) */
 /* The mode in force as pm_select takes it, ~0u not known (round 31: core API 48 knows the stock mode whoever chose it;
  * last_stock is the fallback when the camera's UI has not read it yet) */
+#define STOCK_CC 21u                        /* Color Creator's number in the stock list (pm_select's OMK_PROF_CC) */
 static u32 lent_get(void);
 static u32 mode_in_force(void)
 {
@@ -1677,6 +1679,8 @@ static int stock_item_now(void)
 {
     u32 p=mode_in_force(),m;
     if(p==OMK_PROF_NONE)m=1;                /* Natural */
+    else if(p==OMK_PROF_CC)m=STOCK_CC;      /* round 33 (owner: "it dropped me onto Portra 400 when I'd last been on one
+                                               of the Stock profiles" - Color Creator, chosen in Stock) */
     else if(p!=~0u && OMK_PROF_IS_STOCK(p))m=OMK_PROF_STOCK_MODE(p);
     else return 0;
     stock_scan();
@@ -1704,7 +1708,8 @@ static void sp_follow(int item)
     if(sp_active && sp_mode==stock_mode[k])return;
     from=sp_active?sp_from:mode_in_force();
     if(from==~0u)return;                    /* the mode found is not known: nothing to go back to - OK only */
-    if(!sp_active && from==OMK_PROF_STOCK(stock_mode[k]))return;   /* the mode in force */
+    if(!sp_active && (from==OMK_PROF_STOCK(stock_mode[k]) || (from==OMK_PROF_CC && stock_mode[k]==STOCK_CC)))
+        return;                             /* the mode in force */
     if(!sp_active && from==OMK_PROF_NONE && stock_mode[k]==1)return;
     if(cp_k>=0)cp_preview(0,-1,-1,0);       /* a look's cells back first */
     if(cp_lent>=0 && cp_k<0){cp_lent=-1;}   /* Natural is from (lent_get): it goes back with MENU */

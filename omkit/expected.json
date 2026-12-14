@@ -65,21 +65,23 @@
     "0062-fix-ui-The-kind-tables-back-from-the-core-task-only-.patch",
     "0063-feat-prof-The-stock-picture-mode-in-force-as-the-UI-.patch",
     "0064-feat-debug-The-live-view-jobs-kind-logged-when-it-ch.patch",
-    "0065-feat-prof-The-stock-picture-modes-own-settings-throu.patch"
+    "0065-feat-prof-The-stock-picture-modes-own-settings-throu.patch",
+    "0066-fix-prof-pm_stock_now-knows-the-stock-mode-before-th.patch",
+    "0067-feat-debug-A-restarted-run-s-last-60-lines-not-20.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "03da69f10d6f650b4b369bf110d0e3465e75f048508e3fca151096e4dc47e7ea",
+      "sha256": "2b1db8498bbbb0ab06a1ac2930002109b28a4ec49e7e219055a6db29a0088eb9",
       "size": 157824
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "07ec9ae124ecb8ff88e987215375ef8728213eac6d8b03243d6ce0989eb0826d",
-      "size": 237056
+      "sha256": "a5779e985d1909acef468b9c8eae00427644f60cb270e602703cc234b19a89ff",
+      "size": 237120
     },
     "CADCOLOR.OMM": {
-      "sha256": "77c81c587903dab7c85123b36d0ae14d9eee4d9e105fdb4fbc5f399d48045809",
-      "size": 161108
+      "sha256": "d2e6485254a7f18fddeff9752d88e1295619e14a8fced1fd92288a5fb1c04a44",
+      "size": 161120
     },
     "CADDRAWT.OMM": {
       "sha256": "9aeaf7d22b7d1572760736b290d472cd696134329aefa100f510070691184654",
