@@ -18,4 +18,9 @@ New: Colour grade (was Split tone), as RapidRaw's. RGB curves (round 41) and rou
 ## 3. Round 40
 - Contrast: points stay at their values. Stock: MENU Back everywhere. OK flash shorter? SCP at power-on.
 
+## 4. ART effects census (for an Effects tool, R5-42)
+- Camera's own ART modes, ~5 s Live View each, no shots needed: Diorama I, then Pop Art I with Art Effect
+  Pin Hole, Frame, Star Light, White Edge, Soft Focus (Stock tab or the camera menu). Then a Colour Profile ~5 s.
+- The log lists each mode's Live View passes: which to give a profile.
+
 Report: number + OK / not OK + one line.
