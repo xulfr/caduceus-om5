@@ -53,10 +53,11 @@ static int reached[WP_COUNT];
 static void tools(void)
 {
     struct ws_ctl c[WS_CTLS];
-    for (int ch = 0; ch < WS_CHANNELS; ch++)   /* the Tone curve's channels: R G B their own points */
+    for (int ch = 0; ch < WS_CHANNELS; ch++)   /* the Tone curve's channels: R G B their own points; the grade's zones */
     for (int t = 0; t < WT_COUNT; t++)
         for (int s = 0; s < 12; s++) {
             ws_channel = ch;
+            ws_zone = ch;
             int n = ws_controls(t, s, c);
             CHECK(n > 0 && n <= WS_CTLS);
             for (int i = 0; i < n; i++) {
@@ -75,11 +76,40 @@ static void tools(void)
             }
         }
     for (int p = 0; p < WP_COUNT; p++)
-        CHECK(reached[p] || p == WP_GRAIN_COLOUR);   /* every setting a recipe holds has a control, but the grain's
+        CHECK(reached[p] || p == WP_GRAIN_COLOUR || (p >= WP_GFINE && p < WP_GFINE + 3));   /* a zone's fine hue:
+                                                        its Hue's steps (ws_step) */   /* every setting a recipe holds has a control, but the grain's
                                                         colour (round 22: film grain only; kept in the format) */
     ws_channel = 2;
     CHECK(ws_controls(WT_TONE, 0, c) == 5 && c[0].front == WP_RGB + 5 && c[4].front == WP_RGB + 9);   /* G: no Contrast */
     ws_channel = 0;
+    ws_zone = 3;
+    CHECK(ws_controls(WT_SPLIT, 0, c) == 3 && c[0].front == WP_GHUE);   /* global: no Blending or Balance */
+    ws_zone = 1;
+    CHECK(ws_controls(WT_SPLIT, 0, c) == 5 && c[0].front == WP_TINT + 2 && c[2].front == WP_GLUM + 1);
+    {   /* a zone's hue in 10 degree steps: its colour and between; reset both */
+        struct ws_draft d;
+        struct recipe v;
+        memset(&d, 0, sizeof(d));
+        d.blend = WS_OFF;
+        d.base.v[EV_TINTS + 2] = 3;         /* midtones Red, position 9 */
+        ws_value(&d, &v);
+        CHECK(ws_grade_pos(&v, 1) == 9 && ws_grade_deg(9) == 330 && ws_grade_deg(6) == 0);   /* the tints' Red 330, Red-orange 0 */
+        ws_step(&d, WP_TINT + 2, -1);       /* back 10 degrees: on in the tints' order */
+        ws_value(&d, &v);
+        CHECK(v.v[EV_TINTS + 2] == 3 && v.x[RX_GR_FINE + 1] == 1 && ws_grade_pos(&v, 1) == 10 && ws_grade_deg(10) == 320);
+        ws_step(&d, WP_TINT + 2, -1);
+        ws_value(&d, &v);
+        CHECK(v.v[EV_TINTS + 2] == 4 && v.x[RX_GR_FINE + 1] == -1 && ws_grade_pos(&v, 1) == 11);
+        ws_step(&d, WP_TINT + 2, 12);
+        ws_value(&d, &v);
+        CHECK(ws_grade_pos(&v, 1) == 35 && v.v[EV_TINTS + 2] == 0 && v.x[RX_GR_FINE + 1] == -1);   /* round */
+        ws_reset(&d, WP_TINT + 2);
+        ws_value(&d, &v);
+        CHECK(v.v[EV_TINTS + 2] == 3 && !v.x[RX_GR_FINE + 1]);
+        ws_step(&d, WP_GHUE, 1);            /* 10 degrees more: position back one */
+        ws_value(&d, &v);
+        CHECK(v.x[RX_GR_HUE] == 35);
+    }
     CHECK(ws_controls(WT_TONE, 0, c) == 6 && c[5].front == WP_CONTRAST);
     CHECK(ws_controls(WT_COLOUR, 13, c) == 3 && c[0].front == WP_HUE + 1);   /* the sector wraps */
 }
@@ -120,23 +150,33 @@ static void values(void)
                 open_on(&d, &base);
                 ws_set(&d, p, x);
                 ws_value(&d, &v);
-                int want = is_colour(p) ? (x % 12 + 12) % 12 : x < lo ? lo : x > hi ? hi : x;
+                int want = is_colour(p) ? (x % 12 + 12) % 12 : p == WP_GHUE ? (x % 36 + 36) % 36 : x < lo ? lo : x > hi ? hi : x;
                 CHECK(ws_get(&v, p) == want && d.dirty && !recipe_check(&v));
                 for (int q = 0; q < WP_COUNT; q++)
                     if (q != p)
                         CHECK(ws_get(&v, q) == ws_get(&base, q) || (p == WP_SHARP && q == WP_SHARP));
                 if (is_colour(p))
-                    CHECK(d.adj[p] >= -5 && d.adj[p] <= 6);   /* the shorter way round */
+                    CHECK(d.adj[p] >= -5 && d.adj[p] <= 6);
+                if (p == WP_GHUE)
+                    CHECK(d.adj[p] >= -17 && d.adj[p] <= 18);   /* the shorter way round */
             }
             /* a dial's steps from either end stop there (a colour wraps) */
             open_on(&d, &base);
             ws_step(&d, p, 100);
             ws_value(&d, &v);
-            CHECK(ws_get(&v, p) == (is_colour(p) ? (ws_get(&base, p) + 24) % 12 : hi));
+            if (is_colour(p)) {             /* a zone's hue: 24 steps of 10 degrees */
+                struct recipe b0;
+                open_on(&d, &base);
+                ws_value(&d, &b0);
+                ws_step(&d, p, 100);
+                ws_value(&d, &v);
+                CHECK(ws_grade_pos(&v, (p - WP_TINT) / 2) == (ws_grade_pos(&b0, (p - WP_TINT) / 2) + 36 - 24) % 36);
+            } else
+                CHECK(ws_get(&v, p) == (p == WP_GHUE ? (ws_get(&base, p) + 36 - 24) % 36 : hi));
             for (int k = 0; k < 3; k++)     /* a dial turn moves at most 24 steps: Kelvin has 55 */
                 ws_step(&d, p, -100);
             ws_value(&d, &v);
-            CHECK(is_colour(p) || ws_get(&v, p) == lo);
+            CHECK(is_colour(p) || p == WP_GHUE || ws_get(&v, p) == lo);
         }
         /* the look mirrors the values */
         open_on(&d, &base);
@@ -241,7 +281,7 @@ static void texts(void)
     CHECK(!strcmp(ws_text(&r, WP_TINT, b), "Yellow-green") && !strcmp(ws_text(&r, WP_TINT + 1, b), "10"));
     r.look.sat[2] = -5;
     CHECK(!strcmp(ws_text(&r, WP_SAT + 2, b), "-5") && !strcmp(ws_text(&r, WP_SAT, b), "0"));
-    CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "1 hue") && !strcmp(ws_summary(WT_SPLIT, &r, b), "1 band"));
+    CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "1 hue") && !strcmp(ws_summary(WT_SPLIT, &r, b), "1 zone"));
     CHECK(!strcmp(ws_summary(WT_TONE, &r, b), "Straight") && !strcmp(ws_summary(WT_DETAIL, &r, b), "Standard"));
     r.look.contrast = 1;
     r.v[EV_SHARP] = -5;

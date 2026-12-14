@@ -124,6 +124,13 @@ int rx_check(const signed char x[RX_COUNT])
             return 1 + e;
     if (x[RX_BASE_MIX] < 0 || x[RX_BASE_MIX] > RX_BASE_MIX_MAX)
         return 1 + RX_BASE_MIX;
+    for (int e = 0; e < 3; e++)
+        if (x[RX_GR_FINE + e] < -1 || x[RX_GR_FINE + e] > 1 || x[RX_GR_LUM + e] < -RX_GR_LUM_MAX ||
+            x[RX_GR_LUM + e] > RX_GR_LUM_MAX)
+            return 1 + RX_GR_FINE + e;
+    if (x[RX_GR_BLEND] < -RX_GR_BLEND_MAX || x[RX_GR_BLEND] > RX_GR_BLEND_MAX || x[RX_GR_HUE] < 0 || x[RX_GR_HUE] > 35 ||
+        x[RX_GR_SAT] < 0 || x[RX_GR_SAT] > 10 || x[RX_GR_GLUM] < -RX_GR_LUM_MAX || x[RX_GR_GLUM] > RX_GR_LUM_MAX)
+        return 1 + RX_GR_BLEND;
     for (int e = RX_RGB; e < RX_RGB + RX_RGB_N; e++)
         if (x[e] < -RX_RGB_MAX || x[e] > RX_RGB_MAX)
             return 1 + e;
@@ -282,6 +289,22 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     mix_base(a->x, b->x, w, r.x);
     for (i = RX_RGB; i < RX_RGB + RX_RGB_N; i++)     /* the R G B curves' points by share */
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, -RX_RGB_MAX, RX_RGB_MAX);
+    /* the grade: each zone's fine hue and luminance and the overlap by share (the zones' colours as the tints, above);
+       the global zone's hue the shorter way round, as a tint's (one without strength takes the other's) */
+    for (i = 0; i < 3; i++) {
+        r.x[RX_GR_FINE + i] = (signed char)mix_value(a->x[RX_GR_FINE + i], b->x[RX_GR_FINE + i], w, -1, 1);
+        r.x[RX_GR_LUM + i] = (signed char)mix_value(a->x[RX_GR_LUM + i], b->x[RX_GR_LUM + i], w, -RX_GR_LUM_MAX,
+                                                    RX_GR_LUM_MAX);
+    }
+    r.x[RX_GR_BLEND] = (signed char)mix_value(a->x[RX_GR_BLEND], b->x[RX_GR_BLEND], w, -RX_GR_BLEND_MAX, RX_GR_BLEND_MAX);
+    {
+        int ha = a->x[RX_GR_HUE], hb = b->x[RX_GR_HUE], sa = a->x[RX_GR_SAT], sb = b->x[RX_GR_SAT];
+        int turn = ((hb - ha) % 36 + 36) % 36;
+        turn = turn > 18 ? turn - 36 : turn;
+        r.x[RX_GR_HUE] = (signed char)(sa && sb ? ((ha + mix_value(0, turn, w, -18, 18)) % 36 + 36) % 36 : sb ? hb : ha);
+        r.x[RX_GR_SAT] = (signed char)mix_value(sa, sb, w, 0, 10);
+    }
+    r.x[RX_GR_GLUM] = (signed char)mix_value(a->x[RX_GR_GLUM], b->x[RX_GR_GLUM], w, -RX_GR_LUM_MAX, RX_GR_LUM_MAX);
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;

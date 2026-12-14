@@ -26,7 +26,10 @@ enum ws_param {
     WP_BASE, WP_BASE2,                                  /* R5-25: the camera base and a second one (enum rx_base), chosen */
     WP_BASE_MIX,                                        /* the second's share 0..RX_BASE_MIX_MAX (x 10 %) */
     WP_RGB,                                             /* R G B curves: RX_RGB's 15 points, 5 a channel */
-    WP_COUNT = WP_RGB + RX_RGB_N
+    WP_GRADE = WP_RGB + RX_RGB_N,                       /* the colour grade, RX_GRADE's fields in order: */
+    WP_GFINE = WP_GRADE, WP_GLUM = WP_GRADE + 3,        /*   each zone's fine hue, luminance */
+    WP_GBLEND = WP_GRADE + 6, WP_GHUE, WP_GSAT, WP_GGLUM,   /*   the overlap; the global zone's hue, strength, luminance */
+    WP_COUNT = WP_GRADE + RX_GRADE_N
 };
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
 /* The WB mode is a choice, not an amount: its adjustment is the mode chosen + 1 (0: the base's mode), so a change of
@@ -93,6 +96,14 @@ extern int ws_base_on, ws_effects_on;
    five points (WP_RGB) */
 extern int ws_channel;
 #define WS_CHANNELS 4
+/* The Colour grade's zone (owner 2026-12-14, RapidRaw's three wheels and its global one): 0 shadows, 1 midtones,
+   2 highlights - Hue, Saturation, Luminance, then Blending and Balance; 3 global - its Hue, Saturation, Luminance */
+extern int ws_zone;
+#define WS_ZONES 4
+/* A zone's hue (0..35, 10 degrees a step in the tints' order: 0 Yellow, 3 Orange ...), and its hue in degrees as a
+   colour wheel's (0 red, 60 yellow, 120 green) */
+int ws_grade_pos(const struct recipe *v, int zone);
+int ws_grade_deg(int pos);
 /* A short text of the tool's state for the tool list, from the value (Base: the caller's) */
 const char *ws_summary(int t, const struct recipe *v, char buf[16]);
 /* The text of a value: "+2", "0", "Orange", "Off" */

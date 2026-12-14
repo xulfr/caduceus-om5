@@ -51,8 +51,48 @@ static void rgb_deltas(void)
             CHECK(16 + d[c][i] - d[c][i - 1] > 0);
 }
 
+/* The grade over the tints: a zone's luminance the same on R, G and B, most in its zone; the global zone's tint
+   everywhere and its luminance none at black and white; fine hue between two colours; blending widens the ends */
+static void grade_deltas(void)
+{
+    static s16 d[3][256], e[3][256];
+    signed char t[COL_TINTS] = {0}, g[10] = {0};
+    CHECK(col_tone_deltas(t, g, 0, 0, 0, d) == 0);
+    g[3] = 10;                              /* shadows +10 */
+    CHECK(col_tone_deltas(t, g, 0, 0, 0, d) == 1);
+    CHECK(d[0][0] == 10 * COL_GRADE_LUM && d[1][0] == d[0][0] && d[2][0] == d[0][0] && d[0][128] == 0 && d[0][255] == 0);
+    g[3] = 0;
+    g[9] = -10;                             /* global luminance -10 */
+    col_tone_deltas(t, g, 0, 0, 0, d);
+    CHECK(d[0][0] == 0 && d[0][255] == 0 && d[0][128] < -9 * COL_GRADE_LUM && d[0][128] == d[2][128]);
+    g[9] = 0;
+    g[7] = 18;                              /* global hue position 18 (60 - 180 = 240 degrees, blue), strength 10 */
+    g[8] = 10;
+    col_tone_deltas(t, g, 0, 0, 0, d);
+    CHECK(d[2][0] == 320 && d[2][255] == 320 && d[0][128] == -160 && d[1][128] == -160);
+    g[7] = g[8] = 0;
+    t[2] = 0;                               /* midtones Yellow, strength 10, then 10 degrees on (fine +1) */
+    t[3] = 10;
+    col_tone_deltas(t, g, 0, 0, 0, d);
+    g[1] = 1;
+    col_tone_deltas(t, g, 0, 0, 0, e);
+    CHECK(d[0][128] == d[1][128] && e[0][128] > e[1][128]);   /* yellow: R = G; 50 degrees: R over G */
+    g[1] = 0;
+    t[3] = 0;
+    t[0] = 6;                               /* shadows Blue, strength 10: blending + reaches further up */
+    t[1] = 10;
+    col_tone_deltas(t, g, 0, 0, 0, d);
+    g[6] = 5;
+    col_tone_deltas(t, g, 0, 0, 0, e);
+    CHECK(e[2][96] > d[2][96] && e[2][0] == d[2][0]);
+    g[6] = -5;
+    col_tone_deltas(t, g, 0, 0, 0, e);
+    CHECK(e[2][96] < d[2][96] && e[2][0] == d[2][0]);
+}
+
 int main(void)
 {
+    grade_deltas();
     rgb_deltas();
     static u8 b[OMK_ISPB_SIZE];
     signed char h[COL_COLOURS], l[COL_COLOURS], z[COL_COLOURS] = {0};
@@ -152,7 +192,7 @@ int main(void)
         s32 sum;
 
         for (t = 0; t < sizeof(ref) / sizeof(ref[0]); t++) {
-            CHECK(col_tone_deltas(ref[t].tints, ref[t].blacks, ref[t].whites, ref[t].balance, d) == 1);
+            CHECK(col_tone_deltas(ref[t].tints, 0, ref[t].blacks, ref[t].whites, ref[t].balance, d) == 1);
             for (c = 0; c < 3; c++) {
                 for (sum = 0, n = 0; n < 256; n++)
                     sum += d[c][n];
@@ -161,9 +201,9 @@ int main(void)
                     CHECK(d[c][node[n]] == ref[t].at[5 * c + n]);
             }
         }
-        CHECK(col_tone_deltas(none, 0, 0, -3, d) == 0);
+        CHECK(col_tone_deltas(none, 0, 0, 0, -3, d) == 0);
         /* the gamma part: c' = clamp(c + d[c >> 4]); a ramp camera gamma and the first reference */
-        col_tone_deltas(ref[0].tints, ref[0].blacks, ref[0].whites, 0, d);
+        col_tone_deltas(ref[0].tints, 0, ref[0].blacks, ref[0].whites, 0, d);
         for (c = 0; c < 3; c++)
             for (n = 0; n < 256; n++)
                 cam[256 * c + n] = (u16)(n * 4095 / 255);

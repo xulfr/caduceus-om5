@@ -542,7 +542,7 @@ static void g_dial_sign(struct display_list *d,int x,int y,int front,unsigned co
 /* ---- R5-39 (owner, mock-ups 2026-12-14: "the actual controls are squashed"): the panel's header the tool and its
  * views as icons (INFO the next), its footer what is highlighted and what the dials do, controls on one line each
  * (owner: "inline labels for the sliders"), and the trash button's column down the left (Colour All and Wheel: H S L;
- * Split tone: the bands, Highlights at the top) ---- */
+ * Colour grade: its zones, Highlights at the top) ---- */
 #define P_X0 (PANEL_X+16)
 #define P_W (PANEL_W-32)
 #define COL_W 34
@@ -763,7 +763,7 @@ static void panel_fit(struct display_list *d)
 /* R5-15: what the picture shows when it is not the change (owner: not a pill over Live View) - a small line at the
    panel's foot (a full panel: small at the picture's foot) */
 /* Round 30 (owner): the trash button's sign - a small bin - beside the subheadings its press steps round (ws_trash):
-   Colour's H S L (All, Wheel), Split tone's bands */
+   Colour's H S L (All, Wheel), Colour grade's zones */
 static void g_bin(struct display_list *d,int x,int y,unsigned colour)
 {
     shelf_box(d,x+4,y-15,6,2,1,colour);             /* the handle */
@@ -1048,70 +1048,90 @@ static void v_colour_wheel(struct display_list *d,int sel,int sector,const struc
     }
     g_rear="colour";g_front="value";
 }
-/* E/F: Split tone - the column H M S (owner: Highlights at the top); the band's colour and strength, the balance */
-static const char *const band_tags[3]={"H","M","S"};
-static const signed char band_idx[3]={2,1,0};
-static const char *const band_names[3]={"Shadows","Midtones","Highlights"};
-static void g_band_rows(struct display_list *d,int y,const struct ws_ctl *c,int sel,const struct recipe *v)
+/* E/F: Colour grade (owner 2026-12-14, RapidRaw's): the column H M S All (Highlights at the top; All the global zone);
+   the zone's Hue (10 degree steps), Saturation and Luminance, then Blending and Balance; the wheel its three dots */
+static const char *const zone_tags[WS_ZONES]={"H","M","S","All"};
+static const signed char zone_idx[WS_ZONES]={112,111,110,113};   /* touch: 110 + the zone */
+static const char *const zone_names[WS_ZONES]={"Shadows","Midtones","Highlights","Global"};
+static int zone_hue(const struct recipe *v,int z){return ws_grade_deg(ws_grade_pos(v,z));}
+static int zone_sat(const struct recipe *v,int z){return z>=3?v->x[RX_GR_SAT]:v->v[EV_TINTS+2*z+1];}
+static int zone_rowat(int z){return z>=3?3:2-z;}
+/* one grade row: its track, text and touch */
+static void grade_row(struct display_list *d,int y,const struct ws_ctl *c,int i,const struct recipe *v,int sel)
 {
     static char val[16];
     unsigned cols[GRAD_SEGS];
-    const struct ws_ctl *p=&c[g_band];
-    int col=ws_get(v,p->front)%12,st=ws_get(v,p->rear),h=sector_hue[col],on=sel==g_band&&g_part==WS_PART_CTL;
-    /* owner 2026-12-14: the Colour track changed length with its colour's name (Magenta, Pink) and was small - the
-       name on the band's line, a chip of the colour in the value's place, both lines' values one width */
-    label(d,C_X0,y,FS_HEAD,C_W/2,T_MUTED,band_names[g_band]);   /* y+30, y+76: the two lines */
-    label_right(d,C_X0+C_W,y,FS_HEAD,C_W/2,st?T_CREAM:T_MUTED,ws_sectors[col]);
-    for(int j=0;j<GRAD_SEGS;j++)cols[j]=hsl(sector_hue[j*12/GRAD_SEGS],80,52);
-    g_vw=48;
-    g_row(d,y+30,C_X0,C_W,104,"Colour","",cols,col*1000/11,on,0,0,0);
-    st_dot(d,C_X0+C_W-12,y+30,10,on?T_GOLD:T_LINE);st_dot(d,C_X0+C_W-12,y+30,8,hsl(h,st?70:25,52));
-    row_hit(y+30,C_X0,C_W,104,g_band,p->front,-1);
-    ramp2(cols,hsl(h,0,50),hsl(h,85,50));
-    g_row(d,y+76,C_X0,C_W,104,"Strength",st?ws_text(v,p->rear,val):"Off",cols,g_pos(st,ws_lo(p->rear),ws_hi(p->rear)),on,!st,0,0);
-    row_hit(y+76,C_X0,C_W,104,g_band,p->rear,-1);
-    g_vw=0;
+    int p=c[i].front,z=g_band,h=zone_hue(v,z),st=zone_sat(v,z),x=ws_get(v,p),pos=0,centre=0,q=0;
+    const char *text=val;
+    val[0]=0;
+    if(i==0){                           /* Hue: round the wheel in the tints' order, the value in degrees */
+        for(int j=0;j<GRAD_SEGS;j++)cols[j]=hsl(j*360/GRAD_SEGS,80,52);   /* 0..359 as RapidRaw's */
+        pos=h*1000/350;ln_num(val,16,&q,h,0);
+    }else if(i==1){                     /* Saturation: grey to the hue */
+        ramp2(cols,hsl(h,0,50),hsl(h,85,50));pos=g_pos(x,ws_lo(p),ws_hi(p));
+        if(st)ln_num(val,16,&q,x*10,0);else text="Off";
+    }else if(p==WP_GBLEND){             /* Blending 0..100 as RapidRaw's, 50 the middle */
+        ramp_grey(cols);pos=g_pos(x,ws_lo(p),ws_hi(p));centre=1;ln_num(val,16,&q,50+10*x,0);
+    }else{                              /* Luminance (or Balance) */
+        if(p==WP_BALANCE){int sh=zone_hue(v,0),hh=zone_hue(v,2);
+            ramp2(cols,v->v[EV_TINTS+1]?hsl(sh,60,45):hsl(185,60,45),v->v[EV_TINTS+5]?hsl(hh,80,55):hsl(35,80,55));}
+        else ramp2(cols,0x1a1a1au,0xf0f0f0u);
+        pos=g_pos(x,ws_lo(p),ws_hi(p));centre=1;text=ws_text(v,p,val);
+    }
+    g_row(d,y,C_X0,C_W,g_lw,c[i].label,text,cols,pos,sel==i&&g_part==WS_PART_CTL,i==1&&!st,0,centre);
+    if(i)row_hit(y,C_X0,C_W,g_lw,i,p,-1);
+    else hit_add(C_X0-4,y-17,C_W+8,34,HIT_CTL,i,-1,-1,0,0,0);   /* Hue: a touch the row, the dials the value */
 }
-static void split_foot(const struct ws_ctl *c,const struct recipe *v)
+static void grade_foot(const struct recipe *v)
 {
-    static char u[16];
-    const struct ws_ctl *p=&c[g_band];
-    int q=0,st=ws_get(v,p->rear);
-    g_foot_buf[0]=0;ln_put(g_foot_buf,48,&q,band_names[g_band]);ln_put(g_foot_buf,48,&q,": ");
-    if(st){ln_put(g_foot_buf,48,&q,ws_sectors[ws_get(v,p->front)%12]);ln_put(g_foot_buf,48,&q," ");
-        ln_put(g_foot_buf,48,&q,ws_text(v,p->rear,u));}
+    int q=0,z=g_band,st=zone_sat(v,z);
+    g_foot_buf[0]=0;ln_put(g_foot_buf,48,&q,zone_names[z]);ln_put(g_foot_buf,48,&q,": ");
+    if(st){ln_put(g_foot_buf,48,&q,"hue ");ln_num(g_foot_buf,48,&q,zone_hue(v,z),0);
+        ln_put(g_foot_buf,48,&q,", sat ");ln_num(g_foot_buf,48,&q,st*10,0);}
     else ln_put(g_foot_buf,48,&q,"off");
-    g_foot=g_foot_buf;g_rear="colour";g_front="strength";
+    g_foot=g_foot_buf;g_rear="hue";g_front="sat";
 }
 static void v_split(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    if(n<3)return;
-    g_column(d,72,250,band_tags,band_idx,2-g_band,3);
-    g_band_rows(d,100,c,sel,v);
-    for(int x=P_X0;x<P_X0+P_W;x+=10)shelf_box(d,x,266,5,1,0,T_LINE);
-    if(n>3)g_ctl(d,298,&c[3],3,v,sel==3,0);
-    if(sel!=3||g_part!=WS_PART_CTL)split_foot(c,v);
+    int y=100;
+    g_lw=ROW_LW-12;for(int i=0;i<n;i++)g_lw=lw_fit(c[i].label,g_lw);
+    label(d,C_X0,y,FS_HEAD,C_W,T_MUTED,zone_names[g_band]);
+    for(int i=0;i<n&&i<3;i++)grade_row(d,y+30+46*i,c,i,v,sel);
+    int bot=y+30+46*2+24;
+    if(n>3){
+        for(int x=C_X0;x<C_X0+C_W;x+=10)shelf_box(d,x,bot+8,5,1,0,T_LINE);
+        for(int i=3;i<n;i++)grade_row(d,bot+40+46*(i-3),c,i,v,sel);
+        bot+=40+46*(n-3)-22;
+    }
+    g_column(d,72,bot<330?330:bot,zone_tags,zone_idx,zone_rowat(g_band),WS_ZONES);
+    g_lw=0;
+    if(g_part==WS_PART_ROW||(sel>=0&&sel<2))grade_foot(v);
+    else {g_rear=sel<3?"hue":"move";g_front="value";}
 }
 static void v_split_wheel(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    static const char *const tag[3]={"S","M","H"};
-    int cx=C_X0+C_W/2,cy=206,r=124;
+    static const char *const tag[WS_ZONES]={"S","M","H","G"};
+    int cx=C_X0+C_W/2,cy=196,r=118;
     if(n<3)return;
-    g_column(d,72,340,band_tags,band_idx,2-g_band,3);
+    g_column(d,72,330,zone_tags,zone_idx,zone_rowat(g_band),WS_ZONES);
+    /* the ring in the tints' order, as the Hue track: position p at the angle of its hue */
     for(int k=0;k<36;k++)st_seg(d,cx,cy,r*9/10,r,k*10-95,k*10-85,rgba(hsl(k*10,75,52)));
     st_circle(d,cx,cy,r*88/100,T_INK<<8|0x8cu,0);
     st_circle(d,cx,cy,r*88*3/1000,T_LINE<<8|255u,4);st_circle(d,cx,cy,r*88*6/1000,T_LINE<<8|255u,4);
-    for(int pass=0;pass<2;pass++)for(int o=0;o<3;o++){
-        int b=(g_band+1+o)%3,col=v->v[EV_TINTS+2*b]%12,st=v->v[EV_TINTS+2*b+1],h=sector_hue[col],on=b==g_band;
+    int show=g_band>=3?1:3;             /* the three zones' dots, or the global one alone */
+    for(int pass=0;pass<2;pass++)for(int o=0;o<show;o++){
+        int b=g_band>=3?3:(g_band+1+o)%3,h=zone_hue(v,b),st=zone_sat(v,b),on=b==g_band;
         int rr=r*88/100*st/10,px=cx+rr*mcos(h-90)/1000,py=cy+rr*isin(h-90)/1000;
         if(!pass){st_line(d,cx,cy,px,py,6,T_MUTED);continue;}
-        st_dot(d,px,py,(on?15:13)+(on?2:1),on?T_GOLD:T_CREAM);
+        st_dot(d,px,py,(on?15:13)+(on?2:1),on?(sel==0&&g_part==WS_PART_CTL?T_GOLD:T_CREAM):T_LINE);
         st_dot(d,px,py,(on?15:13)-1,hsl(h,st?70:0,50));
         display_type(d,px,py+6,16,30,1,rgba(T_CREAM),tag[b]);
-        hit_add(px-16,py-16,32,32,HIT_CTL,b,-1,-1,0,0,0);
+        hit_add(px-16,py-16,32,32,HIT_CTL,110+b,-1,1,0,0,0);   /* sector 1: onto the dot */
     }
-    if(n>3)g_ctl(d,372,&c[3],3,v,sel==3,0);
-    if(sel!=3||g_part!=WS_PART_CTL)split_foot(c,v);
+    g_lw=ROW_LW-12;
+    grade_row(d,362,c,2,v,sel);
+    g_lw=0;
+    if(sel!=2||g_part!=WS_PART_CTL)grade_foot(v);
 }
 /* G: White balance, sliders - the mode as signs (owner: "we should have icons"), Kelvin, the fine tune */
 static void wb_sign(struct display_list *d,int m,int cx,int cy,unsigned c)
@@ -1453,9 +1473,10 @@ static void lib_card(struct display_list *d,const struct studio_style *s,int it)
         int hues=0,bands=0;
         swatches(d,X+16,Y+72,W-32,28,&r,0);lib_tone(&r,t);
         for(int i=0;i<12;i++)hues+=r.v[EV_HUE+i]||r.look.sat[i]||r.v[EV_LIGHT+i];
-        for(int b=0;b<3;b++)bands+=r.v[EV_TINTS+2*b+1]!=0;
+        for(int b=0;b<3;b++)bands+=r.v[EV_TINTS+2*b+1]!=0||r.x[RX_GR_LUM+b]!=0;
+        bands+=r.x[RX_GR_SAT]!=0||r.x[RX_GR_GLUM]!=0;
         if(hues){n=0;ln_num(line[nl],32,&n,hues,0);ln_put(line[nl],32,&n,hues>1?" colours changed":" colour changed");nl++;}
-        if(bands){n=0;ln_put(line[nl],32,&n,"Split tone, ");ln_num(line[nl],32,&n,bands,0);ln_put(line[nl],32,&n,bands>1?" bands":" band");nl++;}
+        if(bands){n=0;ln_put(line[nl],32,&n,"Colour grade, ");ln_num(line[nl],32,&n,bands,0);ln_put(line[nl],32,&n,bands>1?" zones":" zone");nl++;}
         if(r.look.wb_on&&(r.look.wb_ab||r.look.wb_gm)){n=0;ln_put(line[nl],32,&n,"WB A");ln_num(line[nl],32,&n,r.look.wb_ab,1);
             ln_put(line[nl],32,&n," G");ln_num(line[nl],32,&n,r.look.wb_gm,1);nl++;}
         if(r.x[RX_HALATION]&&nl<3){n=0;ln_put(line[nl],32,&n,"Halation ");ln_num(line[nl],32,&n,r.x[RX_HALATION],0);nl++;}
@@ -1598,7 +1619,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     if(sel<0||sel>=n)sel=0;
     ws_value(s->ws,&v);
     int f=c[sel].front,sector=s->ws_sector%12,view=s->ws_view[t]%ws_views(t);
-    g_part=s->ws_part;g_half=s->ws_half&&c[sel].kind==CK_PAIR;g_band=s->ws_band%3;
+    g_part=s->ws_part;g_half=s->ws_half&&c[sel].kind==CK_PAIR;g_band=ws_zone>=0&&ws_zone<WS_ZONES?ws_zone:0;
     st_rail(d,t,s->ws_rail);
     {   /* the title: the control in use and its value (Colour: "Red saturation +2") */
         int q=0;title[0]=0;

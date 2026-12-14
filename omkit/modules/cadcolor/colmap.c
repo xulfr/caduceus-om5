@@ -245,36 +245,56 @@ int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, 
     return 1;
 }
 
-/* R, G, B of each wheel colour, 64 cos(h - 120 c), h = 60 - 30 k degrees (legacy hsl.s tint_rgb) */
-static const signed char tint_rgb[12][3] = {{32, 32, -64}, {55, 0, -55}, {64, -32, -32}, {55, -55, 0},
-                                           {32, -64, 32}, {0, -55, 55}, {-32, -32, 64}, {-55, 0, 55},
-                                           {-64, 32, 32}, {-55, 55, 0}, {-32, 64, -32}, {0, 55, -55}};
+/* 64 cos(10 k degrees): a tint's R, G, B at hue position p (0..35, 10 degrees a step, 0 Yellow) is
+ * 64 cos(60 - 10 p - 120 c); every third the legacy hsl.s tint_rgb */
+static const signed char cos64[36] = {64, 63, 60, 55, 49, 41, 32, 22, 11, 0, -11, -22, -32, -41, -49, -55, -60, -63,
+                                      -64, -63, -60, -55, -49, -41, -32, -22, -11, 0, 11, 22, 32, 41, 49, 55, 60, 63};
+static int tint_at(int pos, int c)
+{
+    return cos64[((6 - pos - 12 * c) % 36 + 36) % 36];
+}
 
 static s32 asr(s32 x, u32 n)                /* x >> n rounding down, as the CPU's asr and JavaScript's >> */
 {
     return x >= 0 ? x >> n : -((-x + (1 << n) - 1) >> n);
 }
 
-int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256])
+int col_tone_deltas(const signed char tints[COL_TINTS], const signed char *grade, int blacks, int whites, int balance,
+                    s16 d[3][256])
 {
-    s32 t[3][3], u, v, w, cc, bb = 20 * blacks, ww = -20 * whites, x, any = 0;
+    static const signed char none[10];
+    s32 t[3][3], tg[3], lum[3], glum, u, v, w, x2, x4, cc, bb = 20 * blacks, ww = -20 * whites, x, any = 0, blend;
     u32 z, c, i;
     int k, s;
 
+    if (!grade)
+        grade = none;
     for (z = 0; z < 3; z++) {
         k = tints[2 * z];
         s = tints[2 * z + 1];
         for (c = 0; c < 3; c++)
-            t[z][c] = k >= 0 && k < 12 && s > 0 && s <= 10 ? asr(s * tint_rgb[k][c], 1) : 0;
+            t[z][c] = k >= 0 && k < 12 && s > 0 && s <= 10 ? asr(s * tint_at(3 * k + grade[z], (int)c), 1) : 0;
+        lum[z] = grade[3 + z] * COL_GRADE_LUM;
     }
+    s = grade[8];
+    for (c = 0; c < 3; c++)
+        tg[c] = s > 0 && s <= 10 ? asr(s * tint_at(grade[7], (int)c), 1) : 0;
+    glum = grade[9] * COL_GRADE_LUM;
+    blend = grade[6] < -5 ? -5 : grade[6] > 5 ? 5 : grade[6];
     balance = balance < -5 ? -5 : balance > 5 ? 5 : balance;
     cc = 128 - 16 * balance;
     for (i = 0; i < 256; i++) {
         u = (s32)i - 128;
         v = !balance ? u : (s32)i < cc ? ((s32)i - cc) * 128 / cc : ((s32)i - cc) * 128 / (256 - cc);
-        w = v * v;
+        x2 = v * v;                         /* the shadows' or highlights' share, Q14 */
+        x4 = x2 * x2 >> 14;
+        /* Blending: + the end zones reach further into the mids (towards |v|), - less far (towards v^4) */
+        w = blend >= 0 ? x2 + ((v < 0 ? -v : v) * 128 - x2) * blend / 5 : x2 + (x4 - x2) * -blend / 5;
+        /* the global zone: its tint everywhere, its luminance most in the mids (none at black and white) */
+        s32 gw = (s32)i * (s32)(255 - (s32)i) * 1008 / 1000, gl = asr(gw * glum, 14);
         for (c = 0; c < 3; c++) {
-            x = asr(w * t[v < 0 ? 0 : 2][c] + (16384 - w) * t[1][c], 14) - asr((u < 0 ? bb : ww) * u, 5);
+            x = asr(w * (t[v < 0 ? 0 : 2][c] + lum[v < 0 ? 0 : 2]) + (16384 - w) * (t[1][c] + lum[1]), 14) + tg[c] + gl -
+                asr((u < 0 ? bb : ww) * u, 5);
             d[c][i] = (s16)x;
             any |= x != 0;
         }

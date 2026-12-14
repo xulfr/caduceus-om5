@@ -39,8 +39,9 @@ struct cm_state {
     struct rx_curve curve;
     struct cm_mono mono;                    /* file version 2; 0 in a version 1 record */
     signed char x_more[RX_COUNT - CM_X];    /* the fields from CM_X on: file version 3 RX_GRAIN_TYPE, version 4 also
-                                               RX_BASE..RX_BASE_MIX, version 5 RX_RGB's; 0 before */
+                                               RX_BASE..RX_BASE_MIX, version 5 RX_RGB's, version 6 RX_GRADE's; 0 before */
 };
+#define CM_STATE_V5 (sizeof(struct cm_state) - (RX_COUNT - RX_GRADE))       /* a version 5 record's length */
 #define CM_STATE_V4 (sizeof(struct cm_state) - (RX_COUNT - RX_RGB))         /* a version 4 record's length */
 #define CM_STATE_V3 (sizeof(struct cm_state) - (RX_COUNT - RX_BASE))        /* a version 3 record's length */
 #define CM_STATE_V2 (sizeof(struct cm_state) - (RX_COUNT - CM_X))           /* a version 2 record's length */

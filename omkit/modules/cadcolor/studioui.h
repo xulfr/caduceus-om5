@@ -93,7 +93,6 @@ struct studio_style {
     int ws_part;            /* R5-14: the part of a tool's panel the D-pad is on (WS_PART_*) */
     int ws_half;            /* R5-14: on a pair, 0 its first bar, 1 its second */
     int ws_peek;            /* R5-15: the trash button held - Live View only, no panels */
-    int ws_band;            /* R5-15: Split tone's band shown (0 shadows, 1 midtones, 2 highlights) */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */    /* R5-16: the library as a filmstrip over Live View */
     int lib_card;           /* INFO: the highlighted look's recipe card, until INFO again */

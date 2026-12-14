@@ -96,6 +96,10 @@ The panels as the mock-ups: header with view icons, footer with what the dials d
 4. Tone curve: rear dial picks the point, front changes it, Down to Contrast, Up back. No Points row.
 5. WB: mode signs; grid view Up to Kelvin, front A-B, rear G-M.
 6. Touch: the view icons in the header, the column, rows and the grid.
+12. (0.50) Colour grade (was Split tone): column H M S All; per zone Hue (10 degree steps), Saturation, Luminance;
+   Blending, Balance. Highlights warm, Shadows cool, then Blending 0 and 100 - the handover crisper / softer in Live
+   View? Luminance on a zone: brighter/darker there only? All: a cast everywhere; its Luminance the mids only. Wheel
+   view: the dots, rear dial round. An older recipe with split tone looks the same as before?
 11. (0.49) Tone curve's column RGB R G B: Left onto it, Up/Down, trash round it, tap a tag. R: raise its midtones -
    Live View redder in the mids (within about a second)? Its black point: red shadows? Sliders view the same values?
    Save, reopen: kept? A shot: the same as Live View?

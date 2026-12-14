@@ -45,7 +45,10 @@ int col_put_mono(u8 *block, int filter, int level);
  * col_tone_deltas: 0 - every delta 0 (nothing to do), 1 - some */
 #define COL_TINTS 6                         /* colour, strength of shadows, midtones, highlights */
 int col_parse_range(const char *text, signed char *out, u32 n, int min, int max);
-int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256]);
+/* grade: recipemix.h RX_GRADE's fields (each zone's fine hue and luminance, the overlap, the global zone), 0 none */
+#define COL_GRADE_LUM 20                    /* a luminance step at its zone's middle, of 4095 */
+int col_tone_deltas(const signed char tints[COL_TINTS], const signed char *grade, int blacks, int whites, int balance,
+                    s16 d[3][256]);
 /* R G B curves (owner 2026-12-14): each channel's five points (black, shadows, midtones, highlights, white; -10..10,
    COL_RGB_STEP a step at the point) added to d by output level, smooth between the points 64 levels apart. 1 when any
    is set */

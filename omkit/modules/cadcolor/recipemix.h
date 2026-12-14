@@ -58,7 +58,17 @@
                                                highlights, white -RX_RGB_MAX..RX_RGB_MAX, at RX_RGB + 5 * channel + point */
 #define RX_RGB_N 15
 #define RX_RGB_MAX 10
-#define RX_COUNT 35
+#define RX_GRADE 35                         /* the colour grade (owner 2026-12-14, as RapidRaw's) over the tints (EV_TINTS): */
+#define RX_GR_FINE 35                       /*   each zone's hue between its colour's: -1..1 x 10 degrees (shadows, mids, highs) */
+#define RX_GR_LUM 38                        /*   each zone's luminance -10..10 */
+#define RX_GR_BLEND 41                      /*   the zones' overlap -5..5 (0: as before; RapidRaw's 50) */
+#define RX_GR_HUE 42                        /*   the global zone: hue 0..35 (x 10 degrees, as the tints' order), */
+#define RX_GR_SAT 43                        /*   its strength 0..10, */
+#define RX_GR_GLUM 44                       /*   its luminance -10..10 */
+#define RX_GRADE_N 10
+#define RX_GR_LUM_MAX 10
+#define RX_GR_BLEND_MAX 5
+#define RX_COUNT 45
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3

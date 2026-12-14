@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 42: Colour grade, owner).** CADCOLOR 0.50 (R5-41): Split tone is Colour grade (RapidRaw's).
+recipemix.h `RX_GRADE` (10, RX_COUNT 45), workspace.h `WP_GRADE`.. (`STUDIO_ADJ` 103), `ws_zone` (0..2 zones, 3
+global) picks WT_SPLIT's controls (Hue, Saturation, Luminance; Blending, Balance); a zone's Hue steps 10 degrees
+through its tint colour and `RX_GR_FINE` (`ws_step`, `ws_grade_pos`/`ws_grade_deg`); custom.c version 6; colmap.c
+`col_tone_deltas(tints, grade, ...)` (`cos64`, blending, global zone). studioui.c `grade_row`, `v_split`,
+`v_split_wheel` (touch idx 110+zone); cadcolor.c `grade_zone`/`zone_row`, `style.ws_band` gone. Checklist V12.
+
 **2026-12-14 (round 41: R G B curves, owner).** CADCOLOR 0.49 (R5-40): recipemix.h `RX_RGB` (15 fields, RX_COUNT 35),
 workspace.h `WP_RGB` (adjustments 93, `STUDIO_ADJ`), `ws_channel` (0 RGB, 1..3 R G B) picks Tone's controls; custom.c
 version 5 (`CM_STATE_V4`); colmap.c `col_rgb_deltas` on the gamma part's deltas (cadcolor.c `tone_set`, `base_from`
@@ -62,13 +69,6 @@ core 0068 makes 0x200c/0x2001/0x2002 transient UI states. Cause not proven. Chec
 again, froze on the control panel): Studio's full screen starting from the control panel 1.2 s after CREATPRF set its
 40 pictures, late (52 s, 156 waits under Studio's screens). Same as DC0A58E6, R5-28, R5-2. Camera card now
 `[CREATPRF] pictures = boot` (R5-37, checklist T). CADCOLOR unchanged (0.42). Mechanism unknown.
-
-**2026-12-14 (round 33d: switching reviewed as a whole, owner).** Owner, after 33-33c each fixed one case: "can we
-not review the code". `switch_matrix` (test_studioflow.c, R5-36): 9 modes x 39 strip paths x 6 ways out x 1-2 entries,
-3042 cases, one set of rules. CADCOLOR 0.42 fixes what it found: `found_mode` (a lend left by sleep/power-off is the
-mode lent from, given back as the next visit opens), `library_focus` gives the lend back on the found kind, sleep and
-power-off adopt as a half-press (`shelf_over`), `mono_apply` to shooting when the mode changed, INFO on the strip
-takes a stale lend's profile. Checklist S; TEST-PLAN round 33d.
 
 ## Camera baseline
 

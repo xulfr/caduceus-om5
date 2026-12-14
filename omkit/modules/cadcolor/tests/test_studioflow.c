@@ -242,6 +242,13 @@ static int row_to(int k,int n){              /* along a row (no wrap) to control
 /* R5-14 (round 15): the D-pad's stops in a tool's panel; to stop (part, control k, half) by Up/Down */
 /* R5-39: onto the column down the panel's left (Colour All / Wheel: H S L; Split tone: the bands) - Left from the panel;
    the colour highlighted as it was (Left along the colours on the way) */
+/* Where a hit of kind and idx is on the screen (the last frame's): 1 found */
+static int hit_find(int kind,int idx,int *x,int *y){
+    struct st_hit h;
+    for(int yy=0;yy<486;yy+=3)for(int xx=0;xx<726;xx+=3)
+        if(studio_hit(xx,yy,&h)==kind && h.idx==idx){*x=xx+3;*y=yy+3;return 1;}
+    return 0;
+}
 static int to_column(void){
     int s=style.ws_sector,r=1;
     for(int i=0;i<16 && style.ws_focus && style.ws_part!=WS_PART_ROW;i++)r=press_raw(OMK_KEY_LEFT,0);
@@ -250,14 +257,6 @@ static int to_column(void){
 }
 static int ws_stop_to(int part,int k,int half){
     int r=1;
-    if(style.ws_tool==WT_SPLIT && part==WS_PART_CTL && k<3){   /* the band first, on the column (round 22: one stop) */
-        half=0;
-        if(style.ws_band!=k){
-            to_column();                /* Highlights at the top: Up a band higher */
-            for(int i=0;i<3 && style.ws_band!=k;i++)press_raw(style.ws_band<k?OMK_KEY_UP:OMK_KEY_DOWN,0);
-            press_raw(OMK_KEY_RIGHT,0);
-        }
-    }
     if(style.ws_tool==WT_TONE && !(style.ws_view[WT_TONE]%2) && part==WS_PART_CTL && k<5){   /* R5-39: the curve's
                                            point is the rear dial's */
         for(int i=0;i<8 && style.ws_ctl[WT_TONE]>=5;i++)r=press_raw(OMK_KEY_UP,0);
@@ -904,8 +903,8 @@ static void actions_flow(void){
             style.ws_ctl[WT_COLOUR]=0;
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
             /* Split tone: the bands */
-            ws_to(WT_SPLIT,0);int b0=style.ws_band%3;
-            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_band%3==(b0+2)%3);   /* down: H M S */
+            ws_to(WT_SPLIT,0);int b0=zone_row(ws_zone);
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(zone_row(ws_zone)==(b0+1)%WS_ZONES);   /* down: H M S All */
             snapshot("st-split-trash");
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
@@ -2180,28 +2179,37 @@ static void r515_flow(void){
     CHECK(press_raw(OMK_KEY_INFO,0) && visit && !mono_visit);
     browse(imported);press_raw(OMK_KEY_DOWN,0);CHECK(style.page==ST_WORKSPACE && !style.ws_focus);   /* R5-16: Down edits */
     for(int i=0;i<WT_COUNT && style.ws_tool!=WT_SPLIT;i++)press_raw(OMK_KEY_DOWN,0);
-    style.ws_view[WT_SPLIT]=0;style.ws_band=0;
+    style.ws_view[WT_SPLIT]=0;ws_zone=0;
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_tool==WT_SPLIT);
-    /* R5-39: the bands a column down the left, Highlights at the top - Left onto it, Up/Down along it */
-    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW && style.ws_band==0 && style.ws_focus);
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_band==0);                                   /* Shadows: the foot */
-    press_raw(OMK_KEY_UP,0);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==1);
-    press_raw(OMK_KEY_UP,0);press_raw(OMK_KEY_UP,0);CHECK(style.ws_band==2 && !style.ws_rail);  /* stops at the top */
-    /* round 22 (owner): the rear dial turns the band's colour round the wheel, the front dial its strength - on the
-       band's row and on the band, one stop */
+    /* owner 2026-12-14 (RapidRaw's grade): the zones a column down the left - Highlights, Midtones, Shadows, All -
+       Left onto it, Up/Down along it */
+    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW && ws_zone==0 && style.ws_focus);
+    press_raw(OMK_KEY_DOWN,0);CHECK(ws_zone==3);                                          /* All: the foot */
+    press_raw(OMK_KEY_DOWN,0);CHECK(ws_zone==3);
+    {struct ws_ctl c[WS_CTLS];int n2=ws_controls(WT_SPLIT,0,c);CHECK(n2==3 && c[0].front==WP_GHUE);}               /* no Blending, Balance */
+    snapshot("st-grade-global");
+    press_raw(OMK_KEY_UP,0);CHECK(ws_zone==0);
+    press_raw(OMK_KEY_UP,0);press_raw(OMK_KEY_UP,0);press_raw(OMK_KEY_UP,0);CHECK(ws_zone==2 && !style.ws_rail);   /* the top */
+    /* round 22 (owner): the rear dial turns the zone's hue round the wheel - 10 degrees a step now - the front dial
+       its saturation, on the column */
+    ws_value(&wsd,&v);int p0=ws_grade_pos(&v,2),s0=ws_get(&v,WP_TINT+5);
     press_raw(OMK_KEY_DIAL_REAR,1);ws_value(&wsd,&v);
-    CHECK(wsd.dirty && ws_get(&v,WP_TINT+4)==1 && ws_get(&v,WP_TINT+5)==0);              /* the colour; its strength kept (owner) */
-    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==2 && !style.ws_half);
-    press_raw(OMK_KEY_DIAL_FRONT,4);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+5)==4);    /* the strength */
-    press_raw(OMK_KEY_DIAL_REAR,2);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+4)==3 && ws_get(&v,WP_TINT+5)==4);
-    press_raw(OMK_KEY_DIAL_REAR,-2);
-    press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW && style.ws_band==2 && !style.ws_rail);   /* the column */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_band==1 && style.ws_ctl[WT_SPLIT]==1);
-    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==1);
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_SPLIT]==3);                           /* the balance */
-    press_raw(OMK_KEY_UP,0);CHECK(style.ws_ctl[WT_SPLIT]==1 && style.ws_band==1);
-    snapshot("st-split-band");
-    CHECK(studio_touch(ST_TAP,355,227) && style.ws_band==0 && style.ws_ctl[WT_SPLIT]==0);   /* R5-39: S on the column */
+    CHECK(wsd.dirty && ws_grade_pos(&v,2)==(p0+35)%36 && ws_get(&v,WP_TINT+5)==s0);   /* clockwise: +10 degrees */     /* the hue; saturation kept */
+    press_raw(OMK_KEY_DIAL_FRONT,4);ws_value(&wsd,&v);CHECK(ws_get(&v,WP_TINT+5)==(s0+4>10?10:s0+4));
+    /* the rows: Hue, Saturation, Luminance, Blending, Balance - each a stop */
+    press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_part==WS_PART_CTL && style.ws_ctl[WT_SPLIT]==0);
+    press_raw(OMK_KEY_DIAL_FRONT,2);ws_value(&wsd,&v);CHECK(ws_grade_pos(&v,2)==(p0+33)%36);   /* Hue */
+    press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_SPLIT]==2);
+    press_raw(OMK_KEY_DIAL_FRONT,3);ws_value(&wsd,&v);CHECK(v.x[RX_GR_LUM+2]==3);          /* Luminance */
+    press_raw(OMK_KEY_DIAL_REAR,-3);ws_value(&wsd,&v);CHECK(ws_grade_pos(&v,2)==p0);       /* the rear: hue */
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_SPLIT]==3);
+    press_raw(OMK_KEY_DIAL_FRONT,-2);ws_value(&wsd,&v);CHECK(v.x[RX_GR_BLEND]==-2);         /* Blending */
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_SPLIT]==4);                           /* Balance */
+    snapshot("st-grade");
+    press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_SPLIT]==1);snapshot("st-grade-wheel");
+    press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_SPLIT]==0);
+    {int x,y;CHECK(hit_find(HIT_CTL,110,&x,&y) && studio_touch(ST_TAP,x,y) && ws_zone==0 && style.ws_part==WS_PART_ROW);}   /* S on the column */
+    press_raw(OMK_KEY_RIGHT,0);
     /* White balance: the dial on Kelvin makes it the mode */
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW && !style.ws_rail);         /* R5-39: the column, */
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_rail);                                         /* then the rail */

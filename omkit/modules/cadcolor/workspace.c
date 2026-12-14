@@ -55,6 +55,18 @@ static int is_tint_colour(int p)
     return p >= WP_TINT && p < WP_BALANCE && !((p - WP_TINT) & 1);
 }
 
+int ws_grade_pos(const struct recipe *v, int zone)
+{
+    if (zone >= 3)
+        return v->x[RX_GR_HUE] % 36;
+    return ((3 * (v->v[EV_TINTS + 2 * zone] % 12) + v->x[RX_GR_FINE + zone]) % 36 + 36) % 36;
+}
+
+int ws_grade_deg(int pos)
+{
+    return ((60 - 10 * pos) % 360 + 360) % 360;
+}
+
 /* An effect's strength (0..5) */
 static int is_strength(int p)
 {
@@ -69,6 +81,8 @@ static int is_choice(int p)
 
 int ws_lo(int p)
 {
+    if (p >= WP_GRADE)
+        return p < WP_GLUM ? -1 : p == WP_GBLEND ? -RX_GR_BLEND_MAX : p == WP_GHUE || p == WP_GSAT ? 0 : -RX_GR_LUM_MAX;
     if (p >= WP_RGB)
         return -RX_RGB_MAX;
     if (p == WP_GRAIN_TYPE || p >= WP_BASE)
@@ -90,6 +104,8 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p >= WP_GRADE)
+        return p < WP_GLUM ? 1 : p == WP_GBLEND ? RX_GR_BLEND_MAX : p == WP_GHUE ? 35 : p == WP_GSAT ? 10 : RX_GR_LUM_MAX;
     if (p >= WP_RGB)
         return RX_RGB_MAX;
     if (p == WP_GRAIN_TYPE)
@@ -126,6 +142,8 @@ static int ws_held(int p, int v)
 {
     if (is_tint_colour(p))
         return (v % 12 + 12) % 12;
+    if (p == WP_GHUE)
+        return (v % 36 + 36) % 36;
     return v < ws_lo(p) ? ws_lo(p) : v > ws_hi(p) ? ws_hi(p) : v;
 }
 
@@ -171,6 +189,8 @@ void ws_set(struct ws_draft *d, int p, int v)
     a = is_choice(p) ? v + 1 : v - ws_get(&s, p);
     if (is_tint_colour(p))                  /* the shorter way round */
         a = ((a % 12) + 12) % 12 > 6 ? ((a % 12) + 12) % 12 - 12 : ((a % 12) + 12) % 12;
+    if (p == WP_GHUE)
+        a = ((a % 36) + 36) % 36 > 18 ? ((a % 36) + 36) % 36 - 36 : ((a % 36) + 36) % 36;
     d->adj[p] = (signed char)a;
     d->dirty = 1;
 }
@@ -186,12 +206,23 @@ void ws_step(struct ws_draft *d, int p, int steps)
     if (steps < -24)
         steps = -24;
     ws_value(d, &v);
-    ws_set(d, p, ws_get(&v, p) + steps);
+    if (is_tint_colour(p)) {                /* the grade: a zone's hue in 10 degree steps - its colour and between */
+        /* a step on: 10 degrees more, round the wheel clockwise (the tints' order runs the other way) */
+        int z = (p - WP_TINT) / 2, pos = ((ws_grade_pos(&v, z) - steps) % 36 + 36) % 36, col = (pos + 1) / 3;
+        ws_set(d, p, col % 12);
+        ws_set(d, WP_GFINE + z, pos - 3 * col);
+        return;
+    }
+    ws_set(d, p, ws_get(&v, p) + (p == WP_GHUE ? -steps : steps));   /* the global hue: as a zone's */
 }
 
 void ws_reset(struct ws_draft *d, int p)
 {
-    if (p < 0 || p >= WP_COUNT || !d->adj[p])
+    if (p < 0 || p >= WP_COUNT)
+        return;
+    if (is_tint_colour(p))                  /* a zone's hue: between its colour's too */
+        ws_reset(d, WP_GFINE + (p - WP_TINT) / 2);
+    if (!d->adj[p])
         return;
     d->adj[p] = 0;
     d->dirty = 1;
@@ -209,8 +240,8 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
-        {WP_BASE, WP_BASE_MIX, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, 0, -1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_COUNT - 1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
+        {WP_BASE, WP_BASE_MIX, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, WP_GRADE, WP_COUNT - 1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
+        {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
     struct recipe now;
     int n = 0;
 
@@ -232,7 +263,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     return n;
 }
 
-const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Split tone", "White balance", "Tone curve",
+const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Colour grade", "White balance", "Tone curve",
                                              "Channel mix", "Detail"};
 /* R5-13 (idea 11, owner 2026-12-11): each tool's views, INFO the next; the first is the tool's sliders (Tone: its
  * curve). Channel mix has one view (the mock-up's); Detail's 1:1 crop is not possible over Live View (the picture is the
@@ -259,7 +290,7 @@ static void ws_def(struct ws_ctl *c, const char *label, int kind, int front, int
 }
 
 int ws_base_on, ws_effects_on;
-int ws_channel;
+int ws_channel, ws_zone;
 
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
 {
@@ -285,8 +316,22 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Lightness", CK_NUM, WP_LIGHT + sector, -1, 0);
         break;
     case WT_SPLIT:
-        for (int b = 0; b < 3; b++)
-            ws_def(&out[n++], bands[b], CK_PAIR, WP_TINT + 2 * b, WP_TINT + 2 * b + 1, 0);
+        /* the Colour grade (owner 2026-12-14, RapidRaw's): the zone's Hue, Saturation, Luminance; the three zones
+           then Blending and Balance */
+        (void)bands;
+        if (ws_zone >= 3) {
+            ws_def(&out[n++], "Hue", CK_NUM, WP_GHUE, -1, 0);
+            ws_def(&out[n++], "Saturation", CK_NUM, WP_GSAT, -1, 0);
+            ws_def(&out[n++], "Luminance", CK_NUM, WP_GGLUM, -1, 0);
+            break;
+        }
+        {
+            int z = ws_zone < 0 ? 0 : ws_zone;
+            ws_def(&out[n++], "Hue", CK_NUM, WP_TINT + 2 * z, -1, 0);
+            ws_def(&out[n++], "Saturation", CK_NUM, WP_TINT + 2 * z + 1, -1, 0);
+            ws_def(&out[n++], "Luminance", CK_NUM, WP_GLUM + z, -1, 0);
+        }
+        ws_def(&out[n++], "Blending", CK_NUM, WP_GBLEND, -1, 0);
         ws_def(&out[n++], "Balance", CK_NUM, WP_BALANCE, -1, 0);
         break;
     case WT_WB:                             /* the mode, Kelvin's temperature, then the shift as fine tune */
@@ -468,11 +513,12 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
         return buf;
     case WT_SPLIT:
         for (int b = 0; b < 3; b++)
-            k += v->v[EV_TINTS + 2 * b + 1] != 0;
+            k += v->v[EV_TINTS + 2 * b + 1] != 0 || v->x[RX_GR_LUM + b] != 0;
+        k += v->x[RX_GR_SAT] != 0 || v->x[RX_GR_GLUM] != 0;
         if (!k)
             return "Off";
         ws_cat(buf, &n, ws_num(k, t2) + 1);
-        ws_cat(buf, &n, k > 1 ? " bands" : " band");
+        ws_cat(buf, &n, k > 1 ? " zones" : " zone");
         return buf;
     case WT_WB:
         if (v->x[RX_WB] == RXW_KELVIN)

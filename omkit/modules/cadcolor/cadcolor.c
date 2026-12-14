@@ -69,6 +69,7 @@ typedef struct {
     signed char mono_on, mono_filter, mono_level;   /* R4-9 experiment: a mono draft's filter as the matrix */
     signed char base[3];                    /* R5-25: the camera base (recipemix.h RX_BASE, RX_BASE2, RX_BASE_MIX) */
     signed char rgb[RX_RGB_N];              /* the R G B curves (recipemix.h RX_RGB) */
+    signed char grade[RX_GRADE_N];          /* the colour grade over the tints (recipemix.h RX_GRADE) */
 } prof_t;
 
 static const omk_api *api;
@@ -232,6 +233,8 @@ static void base_from(prof_t *p, const signed char *x)
         p->base[i] = x ? x[RX_BASE + i] : 0;
     for (u32 i = 0; i < RX_RGB_N; i++)      /* the R G B curves too: the recipe's fields the tables use */
         p->rgb[i] = x ? x[RX_RGB + i] : 0;
+    for (u32 i = 0; i < RX_GRADE_N; i++)
+        p->grade[i] = x ? x[RX_GRADE + i] : 0;
 }
 
 /* Whether the base is not the Colour Profile's own (Natural) */
@@ -250,7 +253,7 @@ static int base_on(const prof_t *p)
 
 static int tone_set(const prof_t *p)
 {
-    int any = col_tone_deltas(p->tints, p->blacks, p->whites, p->balance, deltas);
+    int any = col_tone_deltas(p->tints, p->grade, p->blacks, p->whites, p->balance, deltas);
     return col_rgb_deltas(p->rgb, deltas) | any;   /* the R G B curves on the same gamma part */
 }
 
@@ -2470,7 +2473,7 @@ static void ws_open(int src,int base_src,const struct recipe *base)
     ws_commit_due=0;                        /* a save waiting was the draft before this one */
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
-    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;
+    style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;ws_zone=2;
     for(int t=0;t<WT_COUNT;t++)style.ws_ctl[t]=0;
 }
 static void open_new(void){struct recipe r;neutral(&r);ws_open(-1,WS_NEUTRAL,&r);}
@@ -2596,30 +2599,37 @@ static void ws_dial(const struct ws_ctl *c,int half,int steps)
    reach some parts): a tool's panel as a list of stops, top to bottom, where Up/Down go */
 struct ws_stop{signed char part,ctl,half;};
 static int tone_pt=2;                   /* R5-39: the Tone curve's point (0 black .. 4 white) while on Contrast */
-/* R5-39: the tools with a column down the left (Colour All and Wheel: H S L; Split tone: the bands) */
+/* R5-39: the tools with a column down the left (Colour All and Wheel: H S L; Colour grade: the zones) */
 /* The Tone curve's channel steps (RGB, R, G, B round): the D-pad's point kept, Contrast's place the midtones */
 static void tone_channel(int steps)
 {
     ws_channel=((ws_channel+steps)%WS_CHANNELS+WS_CHANNELS)%WS_CHANNELS;
     if(style.ws_ctl[WT_TONE]>4)style.ws_ctl[WT_TONE]=ws_channel?tone_pt:style.ws_ctl[WT_TONE];
 }
-static int ws_has_column(int t,int view,int n){return (t==WT_COLOUR&&view%3!=0)||(t==WT_SPLIT&&n>=3)||t==WT_TONE;}   /* Tone: RGB R G B */
+/* The grade's zones down its column: Highlights, Midtones, Shadows, All (owner: Highlights at the top) */
+static const signed char zone_order[WS_ZONES]={2,1,0,3};
+static int zone_row(int z){for(int i=0;i<WS_ZONES;i++)if(zone_order[i]==z)return i;return 0;}
+static void grade_zone(int steps)
+{
+    ws_zone=zone_order[((zone_row(ws_zone)+steps)%WS_ZONES+WS_ZONES)%WS_ZONES];
+    if(style.ws_ctl[WT_SPLIT]>2 && ws_zone==3)style.ws_ctl[WT_SPLIT]=0;   /* All: no Blending or Balance */
+}
+static int ws_has_column(int t,int view,int n){(void)n;return (t==WT_COLOUR&&view%3!=0)||t==WT_SPLIT||t==WT_TONE;}   /* Tone: RGB R G B; grade: H M S All */
 static int ws_stops(int t,int view,const struct ws_ctl *c,int n,struct ws_stop *out)
 {
     int k=0;
     (void)ws_views;                         /* R5-15: no stop for the views' switch - INFO cycles them */
-    /* R5-39 (owner, mock-ups 2026-12-14): Colour's H S L (All, Wheel) and Split tone's bands are a column down the
+    /* R5-39 (owner, mock-ups 2026-12-14): Colour's H S L (All, Wheel) and Colour grade's zones are a column down the
        panel's left, not a stop: Left onto it, Up/Down along it (ws_column_key) */
     if(t==WT_COLOUR){
         out[k].part=WS_PART_COLOUR;out[k].ctl=0;out[k++].half=0;
         if(view%3==0)for(int i=0;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
         return k;
     }
-    if(t==WT_SPLIT && n>=3){                /* the band (one stop: owner round 22, the rear dial turns its colour round
-                                               the wheel, the front dial its strength), the balance */
-        int b=style.ws_band%3;
-        out[k].part=WS_PART_CTL;out[k].ctl=(signed char)b;out[k++].half=0;
-        for(int i=3;i<n;i++){out[k].part=WS_PART_CTL;out[k].ctl=(signed char)i;out[k++].half=0;}
+    if(t==WT_SPLIT && view==1 && n>=3){     /* the grade's wheel: the zone's dot one stop (the rear dial its hue round
+                                               the wheel, the front its saturation, owner round 22), its Luminance */
+        out[k].part=WS_PART_CTL;out[k].ctl=0;out[k++].half=0;
+        out[k].part=WS_PART_CTL;out[k].ctl=2;out[k++].half=0;
         return k;
     }
     if(t==WT_TONE && view==0 && n>=5){   /* R G B: five points, no Contrast */      /* R5-39 (owner: "the dpad move down from the curve to the contrast"): the
@@ -2696,13 +2706,15 @@ static void ws_reset_ctl(const struct ws_ctl *c)
 static void ws_reset_tool(int t)
 {
     struct ws_ctl c[WS_CTLS];
-    int keep=ws_channel;
-    for(int k=0;k<(t==WT_COLOUR?12:t==WT_TONE?WS_CHANNELS:1);k++){   /* Tone: RGB and each channel */
+    int keep=ws_channel,keepz=ws_zone;
+    for(int k=0;k<(t==WT_COLOUR?12:t==WT_TONE?WS_CHANNELS:t==WT_SPLIT?WS_ZONES:1);k++){   /* Tone: RGB and each channel;
+                                                                                          the grade: each zone */
         if(t==WT_TONE)ws_channel=k;
+        if(t==WT_SPLIT)ws_zone=k;
         int n=ws_controls(t,k,c);
         for(int i=0;i<n;i++)ws_reset_ctl(&c[i]);
     }
-    ws_channel=keep;
+    ws_channel=keep;ws_zone=keepz;
 }
 static void default_name(const char *prefix);
 static int copy_room(void);
@@ -3501,7 +3513,7 @@ static int ok_wait;                     /* an OK inside a tool, its release or h
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
 /* Round 30 (owner: "use the trash button to cycle Hue / Saturation / Lightness", then: "on ... where you have H S L as
  * subheadings, not for cycling down the sliders"): a press of the trash button is the next subheading tab, going round -
- * Colour's All and Wheel views their H, S, L; Split tone its bands. Elsewhere (sliders only) a press does nothing. Held
+ * Colour's All and Wheel views their H, S, L; Colour grade its zones. Elsewhere (sliders only) a press does nothing. Held
  * (the camera repeats a held key) it is R5-15's Live View only, as before: the press's step undone, the panels hidden
  * until it is let go */
 static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const struct ws_stop *st,int k,int at)
@@ -3509,16 +3521,13 @@ static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const s
     /* Round 33d (owner: "trash button does nothing on the colour settings, should scroll through H S L - both for the
        sliders and the wheel"): the key never reached Studio until core 0069, and its release still does not come, so
        a hold cannot be told from presses - every press is a step (R5-15's held Live View is gone with it). Colour: One
-       view the highlight down H, S, L (on the sliders); All and Wheel their H S L tabs; Split tone its bands */
+       view the highlight down H, S, L (on the sliders); All and Wheel their H S L tabs; Colour grade its zones */
     int *sel=&style.ws_ctl[t];
     style.ws_peek=0;trash_down=trash_held=0;
     if(key!=OMK_KEY_DELETE)return;
     /* R5-39 (owner: "do we need the H S L side trash thing" on one colour): nothing there - the D-pad has the rows */
     if(t==WT_COLOUR && view!=0)*sel=(*sel+1)%(n<3?(n>0?n:1):3);   /* the H S L tabs; the D-pad stays */
-    else if(t==WT_SPLIT && n>=3){
-        int b=(style.ws_band%3+2)%3;    /* R5-39: down the column - Highlights, Midtones, Shadows */
-        style.ws_band=b;*sel=b;
-    }
+    else if(t==WT_SPLIT)grade_zone(1);   /* down the column - Highlights, Midtones, Shadows, All, round */
     else if(t==WT_TONE)tone_channel(1);   /* owner 2026-12-14: RGB, R, G, B, round */
     (void)st;(void)k;(void)at;(void)c;(void)trash_was;
 }
@@ -3574,7 +3583,7 @@ static int workspace_key(omk_ev_pm_key *d)
                       pair's each bar on its own; stopping at the ends. Left/Right along a row (the colours, H S L);
                       Left where there is no row, or at its start: onto the rail of tools (there Up/Down the tool,
                       Right, OK or the front dial back)
-           rear dial  moves quickly: Colour - the colour, round the wheel; Split tone - the band's colour, round the
+           rear dial  moves quickly: Colour - the colour, round the wheel; Colour grade - the zone's hue, round the
                       wheel (owner round 22; the D-pad picks the band); Points mode - the point; on the rail - the
                       tool; else the parts of the panel, as Up/Down
            front dial the only one that changes a value: the one highlighted (a pair: its bar highlighted; all
@@ -3620,13 +3629,13 @@ static int workspace_key(omk_ev_pm_key *d)
             ws_dial(&c[*sel],key==OMK_KEY_DIAL_REAR,d->steps);   /* owner, 2026-12-14: on the grid the front dial is
                                                                    A-B, the rear G-M - not the stops */
         else if(style.ws_part==WS_PART_ROW && ws_has_column(t,view,n) && key!=OMK_KEY_DIAL_REAR && key!=OMK_KEY_DIAL_FRONT){
-            /* R5-39: on the column (H S L; Split tone's bands, Highlights at the top): Up/Down along it, Right back
+            /* R5-39: on the column (H S L; Colour grade's zones, Highlights at the top): Up/Down along it, Right back
                to the panel, Left to the rail */
             if(key==OMK_KEY_UP || key==OMK_KEY_DOWN){
                 int dn=key==OMK_KEY_DOWN;
                 if(t==WT_COLOUR){int s2=*sel+(dn?1:-1);if(s2>=0&&s2<3)*sel=s2;}
                 else if(t==WT_TONE){if(ws_channel+(dn?1:-1)>=0&&ws_channel+(dn?1:-1)<WS_CHANNELS)tone_channel(dn?1:-1);}
-                else{int b=style.ws_band%3+(dn?-1:1);if(b>=0&&b<3){style.ws_band=b;*sel=b;}}
+                else if(t==WT_SPLIT){int at2=zone_row(ws_zone)+(dn?1:-1);if(at2>=0&&at2<WS_ZONES)grade_zone(dn?1:-1);}
             }
             else if(key==OMK_KEY_LEFT)style.ws_focus=0;
             else if(key==OMK_KEY_RIGHT && k){int keep=*sel;ws_stop_go(&st[0]);if(st[0].part!=WS_PART_CTL)*sel=keep;}
@@ -3637,8 +3646,8 @@ static int workspace_key(omk_ev_pm_key *d)
         }
         else if(key==OMK_KEY_DIAL_REAR && t==WT_COLOUR)  /* round the wheel */
             style.ws_sector=((style.ws_sector+d->steps)%12+12)%12;
-        else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT && n>=3 && (part==WS_PART_ROW || *sel<3))
-            ws_dial(&c[style.ws_band%3],0,d->steps);   /* owner round 22: round the wheel - the band's colour */
+        else if(key==OMK_KEY_DIAL_REAR && t==WT_SPLIT && (style.ws_part==WS_PART_ROW || *sel<3))
+            ws_dial(&c[0],0,d->steps);  /* owner round 22: round the wheel - the zone's hue */
         else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR){
             int to=at+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps);
             to=to<0?0:to>=k?k-1:to;
@@ -3655,14 +3664,14 @@ static int workspace_key(omk_ev_pm_key *d)
             }else rail=dir<0;               /* the WB modes too: a value, the front dial's (R5-15) */
             if(rail && ws_has_column(t,view,n)){   /* R5-39: onto the column first */
                 style.ws_part=WS_PART_ROW;style.ws_half=0;
-                if(t==WT_SPLIT)*sel=style.ws_band%3;else if(t==WT_COLOUR&&(*sel<0||*sel>2))*sel=0;
+                if(t==WT_COLOUR&&(*sel<0||*sel>2))*sel=0;
             }
             else if(rail)style.ws_focus=0;  /* R5-13: onto the rail (round 20: the rail is out of the tool) */
         }
         else if(key==OMK_KEY_DIAL_FRONT){
             if(part==WS_PART_COLOUR && view==0){}           /* one colour: the colour is the D-pad's and the rear's */
-            else if(t==WT_SPLIT && (part==WS_PART_ROW || *sel<3))
-                ws_dial(&c[style.ws_band%3],1,d->steps);   /* round 22: the band's strength, the rear its colour */
+            else if(t==WT_SPLIT && (style.ws_part==WS_PART_ROW || (view==1 && *sel==0)))
+                ws_dial(&c[1],0,d->steps);  /* round 22: the zone's saturation, the rear its hue */
             else ws_dial(&c[*sel],part==WS_PART_CTL?half:0,d->steps);
         }
         ws_stop_fix();
@@ -3698,8 +3707,9 @@ int studio_touch(int kind,int x,int y)
         case HIT_CTL:   /* R5-14: the D-pad then on what was touched */
             if(t==WT_TONE && h.idx>=100){   /* the column: that channel */
                 tone_channel(h.idx-100-ws_channel);style.ws_focus=1;style.ws_part=WS_PART_ROW;style.ws_half=0;goto done;}
-            if(t==WT_SPLIT && h.idx<3){style.ws_band=h.idx;style.ws_ctl[t]=h.idx;style.ws_focus=1;
-                style.ws_part=WS_PART_CTL;style.ws_half=0;goto done;}
+            if(t==WT_SPLIT && h.idx>=110){  /* the column, or a zone's dot on the wheel: that zone */
+                grade_zone(zone_row(h.idx-110)-zone_row(ws_zone));style.ws_focus=1;style.ws_half=0;
+                style.ws_part=h.sector==1?WS_PART_CTL:WS_PART_ROW;if(h.sector==1)style.ws_ctl[t]=0;goto done;}
             style.ws_ctl[t]=h.idx;style.ws_focus=1;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
             if(t==WT_BASE && h.idx<2 && (h.sector==99 || h.sector==101) && kind==ST_TAP)
                 ws_cycle(h.idx,h.sector-100);   /* round 31: Base's strips - the frame tapped */
@@ -3714,7 +3724,6 @@ int studio_touch(int kind,int x,int y)
             break;
         case HIT_BAR:
             style.ws_focus=1;style.ws_ctl[t]=h.idx;
-            if(t==WT_SPLIT && h.idx<3)style.ws_band=h.idx;
             if(h.sector>=0)style.ws_sector=h.sector;
             {
                 int n=ws_controls(t,style.ws_sector,c);
