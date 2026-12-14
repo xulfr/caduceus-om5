@@ -1,9 +1,12 @@
-# Test plan (round 43 debug card, CADCOLOR 0.50; core 0071)
+# Test plan (round 44 debug card, CADCOLOR 0.51; core 0071)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 Detail: `docs/CAMERA-DAY-CHECKLIST.md` section V (items 10-12).
 
 New: Colour grade (was Split tone), as RapidRaw's. RGB curves (round 41) and round 40's points if not done.
+
+## 0. Rail (new)
+- Order: Base, White balance, Tone curve, HSL, Channel mix, Colour grade, Detail. "Colour" now "HSL"; grade icon = 3 wheels.
 
 ## 1. Colour grade
 - Column H M S All: Up/Down, trash round it, tap a tag.

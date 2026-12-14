@@ -684,11 +684,14 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
             for(int k=0;k<4;k++){int a=a0+(a1-a0)*k/3;p[n++]=cx+s*mcos(a)/1000;p[n++]=cy+s*isin(a)/1000;}
             sign(d,p,5,mock_hues[i*2]);}
         break;
-    case WT_SPLIT:                      /* cool and warm halves */
-        for(int h=0;h<2;h++){int p[20],n=0;
-            for(int k=0;k<=8;k++){int a=h?-90+k*180/8:90+k*180/8;p[n++]=cx+s*mcos(a)/1000;p[n++]=cy+s*isin(a)/1000;}
-            sign(d,p,9,h?0xe0a050u:0x4f7fd8u);}
-        break;
+    case WT_SPLIT:{                     /* three colour wheels (RapidRaw's grade): highlights above, shadows and mids
+                                           below, each ring with its tint's dot off the middle */
+        static const int wx[3]={0,-55,55},wy[3]={-45,42,42},dx[3]={18,-18,0},dy[3]={-14,10,-20};
+        static const unsigned tint[3]={0xe0a050u,0x4f7fd8u,0x8fc070u};
+        for(int i=0;i<3;i++){int x=cx+s*wx[i]/100,y=cy+s*wy[i]/100,r=s*45/100;
+            st_circle(d,x,y,r,colour<<8|INK(255u),6);
+            st_dot(d,x+r*dx[i]/50,y+r*dy[i]/50,s/6>2?s/6:2,tint[i]);}
+        break;}
     case WT_WB:                         /* a sun */
         st_circle(d,cx,cy,s*45/100,colour<<8|INK(255u),10);
         for(int i=0;i<8;i++){int a=i*45;

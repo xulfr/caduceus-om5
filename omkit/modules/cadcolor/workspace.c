@@ -240,8 +240,10 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 {
     /* each tool's settings: one or two runs of parameters */
     static const signed char span[WT_COUNT][4] = {
-        {WP_BASE, WP_BASE_MIX, 0, -1}, {WP_SAT, WP_LIGHT + 11, 0, -1}, {WP_TINT, WP_BALANCE, WP_GRADE, WP_COUNT - 1}, {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
-        {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1}, {WP_MIX, WP_MIX + 5, 0, -1}, {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
+        [WT_BASE] = {WP_BASE, WP_BASE_MIX, 0, -1}, [WT_COLOUR] = {WP_SAT, WP_LIGHT + 11, 0, -1},
+        [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_COUNT - 1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN},
+        [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1},
+        [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_GRAIN_TYPE}};
     struct recipe now;
     int n = 0;
 
@@ -263,13 +265,15 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
     return n;
 }
 
-const char *const ws_tool_names[WT_COUNT] = {"Base", "Colour", "Colour grade", "White balance", "Tone curve",
-                                             "Channel mix", "Detail"};
+const char *const ws_tool_names[WT_COUNT] = {[WT_BASE] = "Base", [WT_WB] = "White balance", [WT_TONE] = "Tone curve",
+                                             [WT_COLOUR] = "HSL", [WT_MIX] = "Channel mix", [WT_SPLIT] = "Colour grade",
+                                             [WT_DETAIL] = "Detail"};
 /* R5-13 (idea 11, owner 2026-12-11): each tool's views, INFO the next; the first is the tool's sliders (Tone: its
  * curve). Channel mix has one view (the mock-up's); Detail's 1:1 crop is not possible over Live View (the picture is the
  * camera's, not ours to scale) */
-const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {{"", "", ""}, {"One", "All", "Wheel"},
-    {"Sliders", "Wheel", ""}, {"Sliders", "Grid", ""}, {"Curve", "Sliders", ""}, {"", "", ""}, {"", "", ""}};
+const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {[WT_BASE] = {"", "", ""}, [WT_COLOUR] = {"One", "All", "Wheel"},
+    [WT_SPLIT] = {"Sliders", "Wheel", ""}, [WT_WB] = {"Sliders", "Grid", ""}, [WT_TONE] = {"Curve", "Sliders", ""},
+    [WT_MIX] = {"", "", ""}, [WT_DETAIL] = {"", "", ""}};
 int ws_views(int t)
 {
     int n = 0;

@@ -356,6 +356,8 @@ static void to_panel(void){                 /* Live View to the full panel, wher
     if(mono_visit && mono.live){mono.live=0;mono_draw();}
 }
 /* Round 13: inside a tool MENU goes back (Left adjusts); elsewhere Left as before */
+/* On the rail (focus off): Down to the tool t, whatever the rail's order */
+static void rail_to(int t){for(int i=0;i<WT_COUNT && style.ws_tool!=t;i++)press(OMK_KEY_DOWN,0);}
 static void go_left(void){                /* round 20: MENU leaves the rail too (Left there does nothing) */
     if((style.page==ST_WORKSPACE && !mono_visit && !style.sheet) ||
        (mono_visit && mono.page==MP_EDITOR && mono.focus && !style.sheet)){press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);}
@@ -1982,7 +1984,7 @@ static void autosave_flow(void){
     step(NULL);CHECK(!live_due && own[k].on && own[k].v[EV_HUE]==was+dir);            /* in force, no Save */
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
     CHECK(!style.ws_focus && style.page==ST_WORKSPACE && queued && ws_autosave);       /* MENU: back, and saved */
-    press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_SPLIT);press(OMK_KEY_UP,0);           /* keys go on while it saves */
+    press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_COLOUR+1);press(OMK_KEY_UP,0);         /* keys go on while it saves */
     step(NULL);flush_job();press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);
     CHECK(!wsd.dirty && style.page==ST_WORKSPACE && !archive_job && !ws_autosave);
     CHECK(library.copies[target-imported].values[EV_HUE]==was+dir && held[k].index==target+1);
@@ -2045,7 +2047,7 @@ static void keys_flow(void){
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW);press_raw(OMK_KEY_LEFT,0);
     CHECK(!style.ws_focus && style.ws_rail && style.see_through && style.ws_tool==WT_TONE);
     press_raw(OMK_KEY_LEFT,0);CHECK(!style.ws_focus && style.ws_rail && style.page==ST_WORKSPACE);   /* never leaves */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_rail && style.ws_tool==WT_MIX && !wsd.dirty);
+    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_rail && style.ws_tool==WT_TONE+1 && !wsd.dirty);
     snapshot("st-rail");
     press_raw(OMK_KEY_UP,0);CHECK(style.ws_rail && style.ws_tool==WT_TONE);
     snapshot("st-rail-tone");
@@ -2077,7 +2079,7 @@ static void keys_flow(void){
     press_raw(OMK_KEY_DIAL_FRONT,1);CHECK(wsd.dirty);                                         /* the dial changes */
     press_raw(OMK_KEY_MENU,0);CHECK(!style.ws_focus && style.ws_tool==WT_TONE);press_raw(OMK_KEY_MENU_UP,0);
     /* a pair (Mix): each bar its own stop, the front dial on the one highlighted */
-    press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_MIX);
+    for(int i=0;i<WT_COUNT && style.ws_tool!=WT_MIX;i++){press_raw(OMK_KEY_DOWN,0);}CHECK(style.ws_tool==WT_MIX);
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_ctl[WT_MIX]==0 && !style.ws_half);
     {
         struct recipe v0,v1;ws_value(&wsd,&v0);
@@ -2089,7 +2091,7 @@ static void keys_flow(void){
     }
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
     /* the tools list: the rear dial is the tool there too */
-    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_tool==WT_DETAIL && !style.ws_focus);
+    press_raw(OMK_KEY_DIAL_REAR,WT_DETAIL-WT_MIX);CHECK(style.ws_tool==WT_DETAIL && !style.ws_focus);
     /* a column (Detail): Up/Down the control, Right nothing */
     press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.ws_ctl[WT_DETAIL]==0);
     press_raw(OMK_KEY_DOWN,0);CHECK(style.ws_ctl[WT_DETAIL]==1);
@@ -2132,7 +2134,7 @@ static void keys_flow(void){
     {   /* R5-13 phase 4: touch, by the areas the last frame drew (the rail at x 8-60, the panel from x 330) */
         struct recipe v;struct st_hit h;
         CHECK(style.ws_view[WT_COLOUR]==0 && style.ws_tool==WT_COLOUR && style.see_through);
-        CHECK(studio_hit(34,148,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
+        CHECK(studio_hit(34,90+58*WT_COLOUR,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
         CHECK(studio_touch(ST_TAP,40,62) && style.ws_tool==WT_BASE && style.ws_focus);          /* an icon: that tool */
         {   /* round 31: Base's strips - a tap on the frame after or before chooses it */
             int b0=wsd.blend,s0=wsd.share;struct recipe keep=wsd.b;
@@ -2142,7 +2144,7 @@ static void keys_flow(void){
             CHECK(studio_touch(ST_TAP,517,215) && wsd.blend==WS_OFF);                          /* its own: nothing */
             wsd.b=keep;wsd.share=s0;
         }
-        CHECK(studio_touch(ST_TAP,34,148) && style.ws_tool==WT_COLOUR);
+        CHECK(studio_touch(ST_TAP,34,90+58*WT_COLOUR) && style.ws_tool==WT_COLOUR);
         CHECK(studio_touch(ST_TAP,444,130) && style.ws_sector==3);                             /* a swatch: that colour */
         CHECK(studio_touch(ST_PRESS,680,326) && style.ws_ctl[WT_COLOUR]==1);                   /* Saturation's line */
         ws_value(&wsd,&v);CHECK(v.look.sat[3]==5);
@@ -2153,16 +2155,16 @@ static void keys_flow(void){
         CHECK(studio_touch(ST_TAP,200,240) && style.ui_hidden);                                /* the picture: off */
         CHECK(studio_touch(ST_TAP,500,300) && !style.ui_hidden && style.ws_view[WT_COLOUR]==2); /* any touch: on */
         CHECK(studio_touch(ST_EDGE_SWIPE,2,200) && style.ws_rail);                             /* the rail's names */
-        CHECK(studio_touch(ST_TAP,34,148) && !style.ws_rail);
+        CHECK(studio_touch(ST_TAP,34,90+58*WT_COLOUR) && !style.ws_rail);
         CHECK(studio_touch(ST_TAP,674,36) && style.ws_view[WT_COLOUR]==2);
         CHECK(studio_touch(ST_TAP,610,36) && style.ws_view[WT_COLOUR]==0);
         CHECK(studio_touch(ST_DRAG,600,300));ws_value(&wsd,&v);CHECK(v.look.sat[3]==-5);       /* no finger held */
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(style.ws_rail);          /* round 20: the rail */
-        CHECK(studio_touch(ST_TAP,34,148) && style.ws_focus && style.ws_tool==WT_COLOUR);      /* touch works there too */
+        CHECK(studio_touch(ST_TAP,34,90+58*WT_COLOUR) && style.ws_focus && style.ws_tool==WT_COLOUR);      /* touch works there too */
     }
     /* Reset: INFO's sheet from the tools, its first row */
     press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);press_raw(OMK_KEY_INFO,0);
-    CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.reset_label,"Reset Colour"));
+    CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && !strcmp(style.reset_label,"Reset HSL"));
     press_raw(OMK_KEY_OK,0);press_raw(OMK_KEY_OK_UP,0);CHECK(!style.sheet && !strcmp(style.message,"Reset"));
     for(int p=WP_HUE;p<WP_HUE+12;p++)CHECK(!wsd.adj[p]);
     /* MENU on its press from the tools: the library (the change saved as it leaves) */
@@ -2213,7 +2215,7 @@ static void r515_flow(void){
     /* White balance: the dial on Kelvin makes it the mode */
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_part==WS_PART_ROW && !style.ws_rail);         /* R5-39: the column, */
     press_raw(OMK_KEY_LEFT,0);CHECK(style.ws_rail);                                         /* then the rail */
-    press_raw(OMK_KEY_DOWN,0);press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_tool==WT_WB && style.ws_focus && !style.ws_rail);
+    for(int i=0;i<WT_COUNT && style.ws_tool!=WT_WB;i++){press_raw(OMK_KEY_DOWN,0);}press_raw(OMK_KEY_RIGHT,0);CHECK(style.ws_tool==WT_WB && style.ws_focus && !style.ws_rail);
     style.ws_view[WT_WB]=0;
     ws_value(&wsd,&v);CHECK(ws_get(&v,WP_WBMODE)!=RXW_KELVIN);
     for(int i=0;i<8 && style.ws_ctl[WT_WB]!=1;i++)press_raw(OMK_KEY_DOWN,0);
@@ -2397,11 +2399,12 @@ int main(void){
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);
     /* The workspace on a built-in look: every tool opens and returns; nothing reaches the profile */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
-    static const char *const shots[WT_COUNT]={"ws-base","ws-colour","ws-split","ws-wb","ws-tone","ws-mix","ws-detail"};
+    static const char *const shots[WT_COUNT]={[WT_BASE]="ws-base",[WT_COLOUR]="ws-colour",[WT_SPLIT]="ws-split",[WT_WB]="ws-wb",[WT_TONE]="ws-tone",[WT_MIX]="ws-mix",[WT_DETAIL]="ws-detail"};
     for(int t=0;t<WT_COUNT;t++){
         CHECK(style.ws_tool==t && !style.ws_focus);snapshot(shots[t]);
-        static const char *const adjust[WT_COUNT]={"ws-base-adjust","ws-colour-adjust","ws-split-adjust","ws-wb-adjust",
-                                                   "ws-tone-adjust","ws-mix-adjust","ws-detail-adjust"};
+        static const char *const adjust[WT_COUNT]={[WT_BASE]="ws-base-adjust",[WT_COLOUR]="ws-colour-adjust",
+            [WT_SPLIT]="ws-split-adjust",[WT_WB]="ws-wb-adjust",[WT_TONE]="ws-tone-adjust",[WT_MIX]="ws-mix-adjust",
+            [WT_DETAIL]="ws-detail-adjust"};
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);snapshot(adjust[t]);
         struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
         if(t==WT_COLOUR){                   /* rows are colours, the rear dial picks the tab */
@@ -2418,7 +2421,7 @@ int main(void){
     }
     CHECK(style.ws_tool==WT_BASE && !wsd.dirty && !writes && !queued);
     /* The dial shortcut: Down to Colour, a dial enters it on its first control (the colour) */
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.see_through && style.ws_sector==0 && !wsd.dirty);to_panel();
+    rail_to(WT_COLOUR);press(OMK_KEY_DIAL_FRONT,1);CHECK(style.ws_focus && style.see_through && style.ws_sector==0 && !wsd.dirty);to_panel();
     press(OMK_KEY_DOWN,0);CHECK(style.ws_sector==1);press(OMK_KEY_UP,0);CHECK(style.ws_sector==0);
     press(OMK_KEY_DIAL_REAR,1);CHECK(style.ws_ctl[WT_COLOUR]==1);   /* Saturation */
     press(OMK_KEY_DIAL_REAR,-2);CHECK(style.ws_ctl[WT_COLOUR]==2);press(OMK_KEY_DIAL_REAR,2);CHECK(style.ws_ctl[WT_COLOUR]==1);
@@ -2427,23 +2430,23 @@ int main(void){
     CHECK(expected==(looks[0].sat[0]-3<-5?-5:looks[0].sat[0]-3) && wsd.dirty);
     snapshot("ws-colour-edit");
     /* Frames of split tone and tone moved from where they started (the dim markers), then everything put back */
-    go_left();press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_SPLIT);press(OMK_KEY_RIGHT,0);to_panel();
+    go_left();rail_to(WT_SPLIT);CHECK(style.ws_tool==WT_SPLIT);press(OMK_KEY_RIGHT,0);to_panel();
     press(OMK_KEY_DIAL_FRONT,7);press(OMK_KEY_DIAL_REAR,3);snapshot("ws-split-graded");
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,1);snapshot("ws-split-graded-hi");
     go_left();snapshot("ws-split-graded-nav");
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);to_panel();
+    rail_to(WT_TONE);CHECK(style.ws_tool==WT_TONE);press(OMK_KEY_RIGHT,0);to_panel();
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,2);snapshot("ws-tone-moved");
     go_left();snapshot("ws-tone-moved-nav");press(OMK_KEY_RIGHT,0);to_panel();hold_ok();
     /* R5-39: no Points row (owner: not understood) - the freeform curve is not edited in Studio */
-    go_left();press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
+    go_left();rail_to(WT_SPLIT);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_SPLIT && style.ws_ctl[WT_SPLIT]==2);hold_ok();
     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);hold_ok();
     for(int p=WP_TINT;p<WP_COUNT;p++)CHECK(!wsd.adj[p]);
-    go_left();press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
+    go_left();rail_to(WT_COLOUR);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     /* White balance: Mode, Kelvin (only in Kelvin mode), Fine tune: there the front dial is amber - blue, the rear green -
        magenta, INFO resets both */
-    go_left();press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);to_panel();
+    go_left();rail_to(WT_WB);CHECK(style.ws_tool==WT_WB);press(OMK_KEY_RIGHT,0);to_panel();
     {struct recipe w0,w1;ws_value(&wsd,&w0);
      CHECK(w0.x[RX_WB]==RXW_DAYLIGHT && style.ws_ctl[WT_WB]==0);   /* a look: Daylight (owner, round 12) */
      press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);CHECK(!wsd.adj[WP_KELVIN]);  /* Kelvin: not in Kelvin mode */
@@ -2463,13 +2466,13 @@ int main(void){
      CHECK(style.ws_ctl[WT_WB]==1);press(OMK_KEY_INFO,0);snapshot("see-through-wb");press(OMK_KEY_INFO,0);
      hold_ok();press(OMK_KEY_UP,0);hold_ok();
      CHECK(!wsd.adj[WP_WBMODE] && !wsd.adj[WP_KELVIN]);}
-    go_left();press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);press(OMK_KEY_RIGHT,0);to_panel();
+    go_left();rail_to(WT_COLOUR);press(OMK_KEY_RIGHT,0);to_panel();
     CHECK(style.ws_tool==WT_COLOUR && style.ws_focus && style.ws_ctl[WT_COLOUR]==1);
     CHECK(!writes && !queued);
     /* Reset (INFO's sheet from the tools, round 14): this tool, every change; INFO closes it, nothing changed */
     go_left();reset_sheet();
     CHECK(style.sheet==SH_WSMORE && style.sheet_rows[0]==SR_RESET_TOOL && style.sheet_rows[2]==SR_DISCARD);
-    CHECK(!strcmp(style.reset_label,"Reset Colour"));snapshot("sheet-reset");
+    CHECK(!strcmp(style.reset_label,"Reset HSL"));snapshot("sheet-reset");
     press(OMK_KEY_INFO,0);CHECK(style.sheet==SH_NONE && style.page==ST_WORKSPACE && wsd.dirty && !writes && !queued);
     {   /* Reset Colour: every colour back, the other tools kept */
         struct recipe before,after;ws_value(&wsd,&before);struct ws_draft keep=wsd;
@@ -2484,7 +2487,7 @@ int main(void){
     /* More in the workspace: Save as new names it from the base; MENU on the name returns to the draft */
     press(OMK_KEY_INFO,0);
     CHECK(style.sheet==SH_WSMORE && style.sheet_n==4 && style.sheet_rows[1]==SR_SAVEAS && style.sheet_rows[2]==SR_DISCARD);
-    CHECK(style.sheet_rows[3]==SR_PASTE && !strcmp(style.paste_label,"Paste Colour from"));
+    CHECK(style.sheet_rows[3]==SR_PASTE && !strcmp(style.paste_label,"Paste HSL from"));
     snapshot("sheet-wsmore");
     sheet_to(SR_SAVEAS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.page==ST_NAME && !style.renaming && !strncmp(draft_name,"Portra 01   ",LOOK_NAME));snapshot("name");

@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (rounds 43-44: ART census, HSL, rail order, owner).** Core 0071 (debug): the Live View census 64 kinds
+a CPU, full logged (graindrv.c `PC_MAX`), for the ART effects' Live View passes (R5-42, test plan 4; note
+research/ART-EFFECTS-ON-PROFILES-2026-12-14.md: the planner selector 0x6038a4f0 sends key 11 to the plain planner).
+CADCOLOR 0.51: the tool "Colour" is "HSL"; Colour grade's icon three wheels; the rail Base, White balance, Tone curve,
+HSL, Channel mix, Colour grade, Detail (enum `ws_tool` reordered, its tables by designator; tests `rail_to`).
+
 **2026-12-14 (round 42: Colour grade, owner).** CADCOLOR 0.50 (R5-41): Split tone is Colour grade (RapidRaw's).
 recipemix.h `RX_GRADE` (10, RX_COUNT 45), workspace.h `WP_GRADE`.. (`STUDIO_ADJ` 103), `ws_zone` (0..2 zones, 3
 global) picks WT_SPLIT's controls (Hue, Saturation, Luminance; Blending, Balance); a zone's Hue steps 10 degrees
@@ -64,11 +70,6 @@ the Delete word (0x61234464 = 0x60ed6476) calls past core's key hook. Core 0069 
 gone) - Colour One view H/S/L highlight, All/Wheel tabs, Split bands; WB grid front A-B, rear G-M, F/R dial signs;
 `step()` holds apply/commit jobs while `card_busy`. Stuck power-off (run 6D719B4C): a recipe saved during app 0x200c;
 core 0068 makes 0x200c/0x2001/0x2002 transient UI states. Cause not proven. Checklist U, ROADMAP R5-38.
-
-**2026-12-14 (round 33d read; round 34 card).** Freeze then reboot (run FD5EAC05, owner: Kodachrome edited, back, OK
-again, froze on the control panel): Studio's full screen starting from the control panel 1.2 s after CREATPRF set its
-40 pictures, late (52 s, 156 waits under Studio's screens). Same as DC0A58E6, R5-28, R5-2. Camera card now
-`[CREATPRF] pictures = boot` (R5-37, checklist T). CADCOLOR unchanged (0.42). Mechanism unknown.
 
 ## Camera baseline
 
