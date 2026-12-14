@@ -44,6 +44,23 @@ run on a camera.
   Star Light, ...; `stockedit.c`), and the Diorama I/II filters are on the Stock tab. Those are the camera's own and
   show in Live View.
 
+## Live View (owner: "it works on those profiles", so it should be possible)
+
+- FILMLOOK does not help: its Bloom, Halation and grain are stills only too (its docs: "live view: never").
+- The planner selector `0x6038a4f0` picks the list by the job's kind (h+12): kind 1 (the ART filters) always the
+  effect planner `0x6038d263`; kind 0 or 2 the effect planner only for key 12, else the plain planner `0x6039ef2d`.
+  A colour profile's Live View job (key 11) therefore gets the plain list, with no flag read. The ART filters' Live
+  View effects come from the same effect planner with the flags of their job.
+- Our hook W sits in that selector (`0x6038a531`), so Live View jobs do pass it, but it takes only the stills' job type
+  on CPU 0 (`tex_job`: TC_TYPE, TC_CPU). Swapping key 12 in and setting a flag for a Live View job on CPU 2 is the
+  same move as for stills; what is missing is the Live View buffers the effect passes need (the ART filter sets up a
+  pool of its own; R5-19's glow stopped there).
+- Per-mode setup `0x60417ab4` (picture mode at `+0x703f`, Art Effect at `+0x7321`) writes an effect list at
+  `+0x1618` per ART mode: Art Effect 1 → code `0x8040`, 2 `0x8020`, 3 `0x8030`, 4 `0x8050`, 5 `0x8010`,
+  6/7 `0x8080`/`0x8081`, 8 `0x80a1`, 9 `0x80a0`, each with stage `0x1100`; who reads it is not found yet.
+- Core 0071 (debug) widens the Live View census so one session over the ART modes lists their passes (type, stage,
+  kind, key, effect code, blend case). That list says which passes and buffers a profile's Live View job would need.
+
 ## Proposal
 
 1. Prove the route first with one effect that is only a last pass: a debug card where a `[CADCOLOR]`/core INI key
