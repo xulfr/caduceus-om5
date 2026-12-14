@@ -1285,6 +1285,8 @@ static void base_strip(struct display_list *d,const struct studio_style *s,int b
         display_type(d,x+BF_W/2,y+BF_H+18,14,BF_W,1,rgba(!k?(hot?T_GOLD:T_CREAM):T_MUTED),base_name(s,blend,at));
     }
     hit_add(X+8,y-24,PANEL_W-16,BF_H+50,HIT_CTL,blend,-1,-1,0,0,0);
+    for(int k=-1;k<=1;k+=2)                 /* round 31: a tap on the one before or after chooses it (sector 100 + step) */
+        hit_add(X+PANEL_W/2-BF_W/2+k*(BF_W+12),y,BF_W,BF_H+24,HIT_CTL,blend,-1,100+k,0,0,0);
 }
 static void v_base(struct display_list *d,const struct studio_style *s,int sel,const struct recipe *v)
 {
@@ -1689,6 +1691,13 @@ static const char *lib_name(const struct studio_style *s,int it)
     if(it>=0)return it<s->colour_count?s->colour_names[it]:s->mono_names[it-s->colour_count];
     return it==LR_NEW||it==LR_NEW_MONO?"New look":it==LR_SETTINGS?"Settings":"";
 }
+/* Round 31 (R4-9 parity): a mono look's colour filter as a small dot of its colour (none: nothing) */
+static void filter_dot(struct display_list *d,int x,int y,int f,int r)
+{
+    static const unsigned rgb[9]={0,0xf2d23cu,0xf29a2eu,0xe0432eu,0x3fae4cu,0x9ccf3au,0xd84fb0u,0x3f6fe0u,0x2fbfd0u};
+    if(f<=0||f>8)return;
+    st_dot(d,x,y,r+1,T_INK);st_dot(d,x,y,r,rgb[f]);
+}
 static void lib_frame(struct display_list *d,const struct studio_style *s,int it,int x,int y,int on)
 {
     st_glass(d,x,y,LIB_FW,LIB_FH,ST_R,0xc0u,on?T_GOLD:T_LINE,on?10:3);
@@ -1707,6 +1716,7 @@ static void lib_frame(struct display_list *d,const struct studio_style *s,int it
         const struct mono_look *m=s->lib_mono?s->lib_mono(it-s->colour_count):0;
         if(!m)return;
         mono_ramp(d,x+8,y+8,LIB_FW-16,22,m);mono_tone(m,t);
+        filter_dot(d,x+LIB_FW/2+4,y+LIB_FH-16,m->v[MC_FILTER],5);   /* round 31: its filter */
     }else{
         static struct recipe r;
         if(!s->lib_recipe || s->lib_recipe(it,&r))return;
@@ -1951,6 +1961,32 @@ static void g_chips(struct display_list *d,int y,const char *const *names,int n,
         display_type(d,x+54,yy+24,display_advance(17,names[i])<=100?17:14,104,1,rgba(on?T_INK:T_CREAM),names[i]);
     }
 }
+/* Round 31 (R4-9 parity): mono's Start from and Mix with as colour's Base strips - the looks in the library's order
+ * (Mix with: None first), the front dial along them */
+static void mono_strip(struct display_list *d,const struct studio_style *s,int mix,int y,int hot)
+{
+    const struct mono_ui *ui=s->mono_ui;
+    int count=ui->count,first=mix?-1:0,span=count-first,cur=mix?ui->mixb:ui->base,X=PANEL_X,t[6];
+    label(d,X+16,y-8,14,160,hot?T_GOLD:T_MUTED,mix?"Mix with":"Start from");
+    for(int k=-1;k<=1;k++){
+        if(span<=0)break;
+        int at=((cur-first+k)%span+span)%span+first;
+        if(k && at==cur)continue;
+        int x=X+PANEL_W/2-BF_W/2+k*(BF_W+12),on=!k;
+        unsigned ink=on?T_CREAM:T_MUTED;
+        st_glass(d,x,y,BF_W,BF_H,ST_R,0xc0u,on&&hot?T_GOLD:on?T_CREAM:T_LINE,on&&hot?10:on?5:3);
+        const struct mono_look *m=at>=0&&s->lib_mono?s->lib_mono(at):0;
+        if(at<0)shelf_box(d,x+BF_W/2-14,y+BF_H/2-1,28,3,1,ink);
+        else if(m){
+            mono_ramp(d,x+6,y+6,BF_W-12,14,m);mono_tone(m,t);
+            mini_curve(d,x+8,y+24,40,22,t,ink);
+            filter_dot(d,x+BF_W-16,y+BF_H-12,m->v[MC_FILTER],4);
+        }
+        const char *name=at<0?"None":s->mono_names?s->mono_names[at]:"";
+        display_type(d,x+BF_W/2,y+BF_H+18,14,BF_W,1,rgba(on?(hot?T_GOLD:T_CREAM):T_MUTED),name);
+    }
+    hit_add(X+8,y-24,PANEL_W-16,BF_H+50,HIT_CTL,mix,-1,-1,0,0,0);
+}
 /* A mono tool over Live View (R4-9; R5-13: as colour's, the rail of mono tools and one titled panel). A Monochrome
  * Profile's settings are the camera's own, written on Save: the picture shows the recipe in use until then, and a
  * small note says so */
@@ -1975,17 +2011,13 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     unsigned cols[GRAD_SEGS];
     if(tool==MT_BASE){
         int bl=ui->mixb>=0,q=0;
-        for(int i=0;i<2;i++){
-            const char *cn,*cv;int y=50+i*88,on=sel==i;   /* R5-15: no headings, as colour's */
-            mono_row_text(s,ui,i?MC_MIXB:MC_BASE,&cn,&cv,number);
-            st_glass(d,X+16,y+32,W-32,66,ST_R,CARD_GLASS,on?T_GOLD:T_LINE,on?10:6);
-            label(d,X+32,y+73,21,W-90,i&&!bl?T_DIM:T_CREAM,cv?cv:"");
-            label_right(d,X+W-30,y+74,22,20,T_MUTED,">");
-        }
+        mono_strip(d,s,0,86,sel==0);       /* round 31 (R4-9 parity): as colour's Base, two short strips */
+        mono_strip(d,s,1,190,sel==1);
         pa[0]=0;if(!bl)ln_put(pa,12,&q,"Off");else if(ui->share>=100)ln_put(pa,12,&q,"100 %");
         else{ln_num(pa,12,&q,ui->share,0);ln_put(pa,12,&q," %");}
         ramp2(cols,0x5a5f6au,0xe8ebf0u);
-        g_slider(d,X+16,280,W-32,"Its share",pa,cols,bl?ui->share*10:0,sel==2,24,!bl);
+        g_slider(d,X+16,298,W-32,"Its share",pa,cols,bl?ui->share*10:0,sel==2,24,!bl);
+        hit_bar(X+16,298,W-32,24,2,-1,-1,12);
     }else if(tool==MT_FILTER||tool==MT_TONING){
         int c=tool==MT_FILTER?MC_FILTER:MC_TONING,k=c==MC_FILTER?9:5,v=ui->draft.v[c];
         static const signed char order[9]={0,1,2,3,6,7,8,4,5};

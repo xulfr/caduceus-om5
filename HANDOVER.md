@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 31: owner's roadmap picks 1, 2, 3, 6, 8).** Core 0063 (API 48 `pm_stock_now`): `drv_ui_read_fix`
+records the UI's read of setting 111 with the raw value, so Stock lands on a mode picked on the camera's own screen
+(`mode_in_force`). CADCOLOR 0.36: `cp_lend(mono)` lends a Monochrome Profile over plain Natural for the mono strip
+(`cp_lent_mono`, `lent_prof()`); mono Base as `mono_strip` (filter dots, `filter_dot`); Base neighbour frames tappable
+(HIT_CTL sector 99/101 -> `ws_cycle`). Core 0064 (debug): Live View job kind logged on change (R5-24). Checklist P.
+
 **2026-12-14 (round 29 asks; round 30 cards).** CADCOLOR 0.35 (R5-33): Stock a strip (`lib_stock`/`stock_frame`,
 the `LT_STOCK` key branches and `lib_stock_move` gone: Left/Right and the front dial via `lib_move`); Base two strips
 (`base_strip`/`base_frame` with ws_cycle's order; `ws_texts` sets `lib_recipe`/`colour_names`); trash press
@@ -53,12 +59,6 @@ Core 0059 (API 47): `drv_pm_select` also in any key of a visit (`pmk_active && u
 the visit no_dest); `cp_give_back` on MENU / Stock modes; `home_apply` keeps it. The SCP restart 4.6 s after boot came
 while CREATPRF set pictures: core 0060 `prof_picture` -4 under app 0x5704/0x5911/transition or a visit; CREATPRF redoes
 the step. RAM log of that run not recovered. Checklist L, ROADMAP R5-28.
-
-**2026-12-12 (round 25 read; round 26 cards).** No restart, but each OK took ~1.5 s to leave (core flip waited for the
-screen to close, the screen's timeout waited for the flip; only KT_KEYS_HELD_MS ended it), and once a half-press then
-left app 0x5704 with no key or lever answering (battery pull). Core 0058: `kt_settle(2)` from `drv_edp_settle_key` at
-the screen's own PMK_TIMEOUT in the pm key hook. From Natural the strip cannot write CP1's cells (not the mode in use):
-the owner's "only after selecting". Checklist K.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

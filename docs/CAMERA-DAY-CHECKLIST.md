@@ -1,4 +1,4 @@
-# Next camera day: what to check (round 30, written 2026-12-14)
+# Next camera day: what to check (round 31, written 2026-12-14)
 
 Round 21 (CADCOLOR 0.24): start with **D** (round 20's fixes), then **C** where round 20 did not reach, then round 19's open items.
 From CADCOLOR 0.25 (a later card): **E** (grain types) too. Round 22 (CADCOLOR 0.26): **F** (grain in Live View), then E, D.
@@ -10,6 +10,7 @@ Round 27 (CADCOLOR 0.31, core 0060): **L** (a fresh card's first minutes) first,
 Round 28 (CADCOLOR 0.32, core 0061): **M** (a half-press keeps the highlighted look) first, then L.
 Round 29 (CADCOLOR 0.33, core 0062): **N** first.
 Round 30 (CADCOLOR 0.35, core 0062): **O** first, then N where round 29 did not reach.
+Round 31 (CADCOLOR 0.36, core 0064): **P** first, then O.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -83,6 +84,21 @@ screen shows; that run's log is in CORE.LOG.
    crash?), and is it right after the next restart. USB: was OMKit running when the cable went in, and which USB mode
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
+
+## P. Round 31: Stock for any mode, mono over Natural, focus peaking log, mono Base, taps (CADCOLOR 0.36, core 0064)
+- **Stock landing**: Studio opened over a mode picked on the camera's own Picture Mode screen (Vivid, Muted, ...) lands on
+  that mode in Stock (core 0063, API 48: the UI's own read of the setting), not only modes picked in Studio.
+- **Mono over plain Natural**: highlighting a mono look while on Natural shows it in Live View over a Monochrome Profile
+  lent for the visit (log: "Natural lent to Monochrome Profile N"). MENU gives Natural back; half-press or OK keeps it.
+- **Focus peaking (R5-24)**: core 0064 (debug) logs "isp: live view jobs now type ... code ... log/hlg ...; overridden N of M"
+  each time the Live View jobs change kind.
+- **Mono Base** is two strips like colour (Start from / Mix with), "Its share" under; mono frames carry a filter dot.
+- **Taps**: a Stock frame tapped is highlighted (as the keys); on Base, a frame beside the middle one steps that way.
+1. Stock: pick Vivid (or any) on the camera's screen, open Studio - lands on Stock › Vivid?
+2. On Natural: Mono tab, scroll - Live View mono per look? MENU - Natural back? Half-press - kept?
+3. Look on, focus peaking on ~10 s, off ~10 s; send `CORE.LOG`. Peaking drops the look again?
+4. Mono Base (edit a mono look › Base): two strips, filter dots; front dial steps?
+5. Tap a Stock frame; tap a Base frame left / right of the middle. Any freeze?
 
 ## O. Round 29's asks: screens like the strip, the trash button (CADCOLOR 0.35)
 Owner (round 28 results): the Base page and Stock felt different from the strip; H S L needed Up/Down each time;

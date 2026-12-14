@@ -1,0 +1,71 @@
+From 578fc3f10ffa632ab6ad0f9be5fd3a9f362627f8 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:59:00 +0000
+Subject: [PATCH] feat(debug): The live view jobs' kind logged when it changes
+ (R5-24)
+
+Debug only: every live view development job, any pipe, keeps the last one's
+type, code and log/HLG bytes and how many were overridden; a change of kind
+is logged with the override's share, so that focus peaking (Live View
+without the profile, owner round 22) shows what the camera runs then.
+---
+ src/platform/om5m2/fw1100/ispdrv.c | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index ecc9b41..8de9e29 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -148,6 +148,9 @@ typedef struct {
+     /* Caduceus, debug only: the pipe B (live view) jobs the override skips while it is on - their count and the last
+      * one's type, code and log/HLG bytes (owner round 22: Live View lost the profile while focus peaking showed) */
+     u32 skip_n, skip_type, skip_code, skip_lh;
++    /* R5-24 (round 31): every live view development job, any pipe: the last one's type, code, log/HLG bytes, and how
++     * many were overridden - a change of kind (focus peaking, magnify, a picture mode) is logged */
++    u32 lv_n, lv_over, lv_type, lv_code, lv_lh;
+ #endif
+     u32 camg[2][3];                         /* API 23: the camera's own gamma R, G, B of the last development job, before
+                                                ours: [0] live view, [1] stills (drv_isp_camera_gamma) */
+@@ -407,6 +410,14 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     gen = s->gen;
+     sgen = s->sgen;
+ #ifdef OMK_DEBUG
++    if (B && (type >> 16 & 0xff) == B_KIND_LIVE) {
++        s->lv_type = type;
++        s->lv_code = code;
++        s->lv_lh = (u32)B[B_LOG] | (u32)B[B_HLG] << 8;
++        s->lv_n++;
++        if (gen && eligible(s, B, type, code))
++            s->lv_over++;
++    }
+     if (gen && s->active && B && B[B_PIPE] == 2 && !eligible(s, B, type, code)) {
+         s->skip_type = type;
+         s->skip_code = code;
+@@ -922,6 +933,7 @@ void drv_isp_service(u32 now)
+     volatile isp_t *s = isp();
+     u32 cpu, i, n, told = 0;
+     static u32 skip_seen, skip_type_seen = 0xffffffffu, skip_code_seen = 0xffffffffu;
++    static u32 lv_seen, lv_over_seen, lv_type_seen = 0xffffffffu, lv_code_seen = 0xffffffffu, lv_lh_seen;
+ #else
+     (void)now;
+ #endif
+@@ -946,6 +958,16 @@ void drv_isp_service(u32 now)
+         skip_code_seen = s->skip_code;
+     }
+     skip_seen = s->skip_n;
++    if (s->lv_n != lv_seen && (s->lv_type != lv_type_seen || s->lv_code != lv_code_seen || s->lv_lh != lv_lh_seen)) {
++        log_printf(OMK_LOG_DEBUG, "isp: live view jobs now type %08x code %08x log/hlg %04x; overridden %u of %u (override %s)",
++                   s->lv_type, s->lv_code, s->lv_lh, s->lv_over - lv_over_seen, s->lv_n - lv_seen,
++                   s->active ? "on" : "off");
++        lv_type_seen = s->lv_type;
++        lv_code_seen = s->lv_code;
++        lv_lh_seen = s->lv_lh;
++    }
++    lv_seen = s->lv_n;
++    lv_over_seen = s->lv_over;
+     for (cpu = 0; cpu < CPUS; cpu++) {
+         n = s->mat_n[cpu] - seen_mat[cpu];
+         seen_mat[cpu] = s->mat_n[cpu];
+-- 
+2.43.0
+

@@ -1209,14 +1209,19 @@ static int cp_mono;                       /* round 28: the table holds a Monochr
 static int mp_item=-1;                    /* the mono strip's look the preview wrote whole, -1 none */
 static void mp_adopt(void);
 static void mp_applied(u32 k);
-static int cp_lent=-1;
-static int adopt_on=1;
-static int stock_live_on=1;               /* [CADCOLOR] stock_live (round 28), default on */                    /* [CADCOLOR] half_press_keeps (round 28), default on */                    /* round 27: plain Natural lent to Colour Profile cp_lent for a preview, -1 not */
+static int cp_lent=-1;                      /* round 27: plain Natural lent to profile cp_lent for a preview, -1 not */
+static int cp_lent_mono;                    /* round 31: to Monochrome Profile cp_lent (the mono strip), else Colour */
+static int adopt_on=1;                      /* [CADCOLOR] half_press_keeps (round 28), default on */
+static int stock_live_on=1;                 /* [CADCOLOR] stock_live (round 28), default on */
+static u32 lent_prof(void)
+{
+    return cp_lent_mono?OMK_PROF_MONO((u32)cp_lent+1):OMK_PROF_COLOR((u32)cp_lent+1);
+}
 /* The active profile as the user chose it: Natural while it is lent to a preview */
 static u32 lent_get(void)
 {
     u32 p=api->prof_get();
-    return cp_lent>=0 && p==OMK_PROF_COLOR((u32)cp_lent+1)?OMK_PROF_NONE:p;
+    return cp_lent>=0 && p==lent_prof()?OMK_PROF_NONE:p;
 }
 static void cp_applied(u32 k,const u16 *cells,u32 n);
 static int cp_own_of(u16 cell,s16 *v);
@@ -1497,6 +1502,7 @@ static int mono_draw(void)
     if(mono.page==MP_EDITOR){
         ms.ws_base=mono_names[mono.base];
         ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
+        ms.mono_names=mono_names;ms.lib_mono=lib_mono_cb;   /* round 31: Base's strips */
     }
     ms.message = mono.message;
     ms.draft_name = mono.name;
@@ -1646,7 +1652,8 @@ static int mono_visit_open(u32 k,int nodest)
  * pm_select in any key of the visit), as the camera's own strip does; MENU puts back the mode the visit found, OK and a
  * half-press keep it. last_stock (stored, key STOCK_KEY) is the stock mode last chosen through Studio: a visit opened over
  * a stock mode lands on it (Natural is known for sure from pm_natural) */
-/* The mode in force as pm_select takes it, ~0u not known (a stock mode Studio did not choose) */
+/* The mode in force as pm_select takes it, ~0u not known (round 31: core API 48 knows the stock mode whoever chose it;
+ * last_stock is the fallback when the camera's UI has not read it yet) */
 static u32 lent_get(void);
 static u32 mode_in_force(void)
 {
@@ -1654,6 +1661,10 @@ static u32 mode_in_force(void)
     if(p!=OMK_PROF_NONE)return p;
     if(api->pm_mode()==OMK_PROF_CC)return OMK_PROF_CC;
     if(cp_lent>=0 || (api->pm_natural && api->pm_natural()))return OMK_PROF_NONE;
+    if(api->pm_stock_now){                  /* round 31 (core API 48): whoever chose it - the camera's strip, its panel */
+        u32 s=api->pm_stock_now();
+        if(s)return OMK_PROF_STOCK_MODE(s)==1u?OMK_PROF_NONE:s;
+    }
     return last_stock && last_stock-1u!=1u?OMK_PROF_STOCK((u32)last_stock-1u):~0u;
 }
 /* The stock mode in force, as a Stock frame (LR_MODE(k)); 0 none known */
@@ -1807,6 +1818,10 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
             return 0;
         }
         settle();
+        if(cp_lent>=0){                     /* round 31: chosen - Natural is not given back */
+            api->log(self,OMK_LOG_INFO,"studio: Monochrome Profile %u chosen over Natural",k+1);
+            cp_lent=-1;
+        }
         mono.slot=(int)k;style.home[1]=(int)k;no_dest=0;
     }
     int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
@@ -3145,6 +3160,10 @@ static void mp_adopt(void)
        api->prof_get()!=OMK_PROF_MONO((u32)k+1))
         return;
     cp_k=-1;cp_n=0;cp_mono=0;
+    if(cp_lent>=0){                         /* round 31: lent from Natural - chosen now, home */
+        api->log(self,OMK_LOG_INFO,"studio: Monochrome Profile %d chosen over Natural (half-press)",cp_lent+1);
+        cp_lent=-1;style.home[1]=k;no_dest=0;
+    }
     if(mono_applied[k]==(u8)(i+1))return;
     mono_applied[k]=(u8)(i+1);mono_own[k]=0;mono_gone[k][0]=0;
     mono.slot=k;
@@ -3165,23 +3184,30 @@ static int cp_own_of(u16 cell,s16 *v)
  * modes (MENU): the profile's own settings back, then Natural, in that key. A visit ended outside Studio's keys (a
  * half-press) cannot choose: the camera stays on the lent profile, the next visit opens as over Natural (lent_get) and
  * goes on with it. 1 - lent: preview_k is that profile */
-static int cp_lend(void)
+static int cp_lend(int mono)
 {
-    int k=style.home[0]>=0 && style.home[0]<PROFILES?style.home[0]:HOME_DEFAULT,rc;
+    int k,rc;
+    const char *kind=mono?"Monochrome":"Colour";
     if(cp_lent>=0){
-        if(api->prof_get()==OMK_PROF_COLOR((u32)cp_lent+1)){preview_k=cp_lent;return 1;}
-        cp_lent=-1;                          /* the mode changed some other way: nothing to give back */
+        if(api->prof_get()!=lent_prof())cp_lent=-1;   /* the mode changed some other way: nothing to give back */
+        else if(cp_lent_mono==mono){preview_k=cp_lent;return 1;}
     }
-    if(!no_dest||cc_home||mono_visit||!visit||!lib_cells_on||!api->pm_natural||!api->pm_natural())return 0;
-    rc=api->pm_select(self,OMK_PROF_COLOR((u32)k+1));
+    /* round 31 (owner: the mono strip showed nothing over plain Natural until OK): the mono strip's preview borrows
+       the home Monochrome Profile the same way; from one kind to the other, the shown settings back first */
+    if(!no_dest||cc_home||mono_visit!=mono||!visit||!lib_cells_on||!api->pm_natural)return 0;
+    if(cp_lent<0 && !api->pm_natural())return 0;
+    if(cp_lent>=0 && cp_k>=0){cp_preview(0,-1,-1,0);if(cp_k>=0)return 0;}
+    k=mono?style.home[1]:style.home[0];
+    if(k<0 || k>=PROFILES)k=HOME_DEFAULT;
+    rc=api->pm_select(self,mono?OMK_PROF_MONO((u32)k+1):OMK_PROF_COLOR((u32)k+1));
     if(rc){
         static int told;
-        if(!told++)api->log(self,OMK_LOG_WARN,"studio: Natural not lent to Colour Profile %d for the preview (%d)",k+1,rc);
+        if(!told++)api->log(self,OMK_LOG_WARN,"studio: Natural not lent to %s Profile %d for the preview (%d)",kind,k+1,rc);
         return 0;
     }
     settle();
-    cp_lent=k;preview_k=k;
-    api->log(self,OMK_LOG_INFO,"studio: Natural lent to Colour Profile %d for the preview",k+1);
+    cp_lent=k;cp_lent_mono=mono;preview_k=k;
+    api->log(self,OMK_LOG_INFO,"studio: Natural lent to %s Profile %d for the preview",kind,k+1);
     return 1;
 }
 /* Leaving the visit without an apply, in its key and before visit_end: the lent profile's own settings back, then
@@ -3193,7 +3219,7 @@ static void cp_give_back(void)
     if(cp_lent<0 || !visit)return;
     if(cp_k>=0)cp_preview(0,-1,-1,0);
     if(cp_k>=0)return;                      /* not back: the profile is kept until the next visit's key */
-    if(api->prof_get()!=OMK_PROF_COLOR((u32)cp_lent+1)){cp_lent=-1;return;}
+    if(api->prof_get()!=lent_prof()){cp_lent=-1;return;}
     rc=api->pm_select(self,OMK_PROF_NONE);
     if(rc){
         static int told;
@@ -3201,7 +3227,8 @@ static void cp_give_back(void)
         return;
     }
     settle();
-    api->log(self,OMK_LOG_INFO,"studio: Natural back (Colour Profile %d was lent for the preview)",cp_lent+1);
+    api->log(self,OMK_LOG_INFO,"studio: Natural back (%s Profile %d was lent for the preview)",
+             cp_lent_mono?"Monochrome":"Colour",cp_lent+1);
     cp_lent=-1;
 }
 /* The shown recipe's camera settings (l, 0 none) in the profile preview_k is, its WB with them; where the camera's WB
@@ -3240,7 +3267,7 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
-         preview_cells(no_dest && !cp_lend()?0:&l,&r);}
+         preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}
         cp_item=-1;                         /* a draft: only Save and apply makes it the profile's */
         dirty=1;
     }else if(lib_preview_on && studio_on && visit && !mono_visit && style.page==ST_LIBRARY && !style.sheet &&
@@ -3255,7 +3282,7 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
-         preview_cells(no_dest && !cp_lend()?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
+         preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
         cp_item=cp_whole && cp_k==preview_k?style.lib_item:-1;
         style.lib_preview=1;style.see_through=0;
         dirty=1;
@@ -3276,7 +3303,7 @@ static void preview_follow(void)
         style.mono_preview=1;
         if(mono_cc)cp_preview(0,-1,-1,0);
         else{   /* round 28: its cells in the Monochrome Profile in use */
-            int k=no_dest?-1:mono.slot,whole=mp_preview(ml,k);
+            int k=no_dest?(cp_lend(1)?cp_lent:-1):mono.slot,whole=mp_preview(ml,k);
             mp_item=whole && mono.page==MP_LIBRARY?mono_item:-1;
         }
         if(mono_cc){look_t l;mono_look_of(ml,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
@@ -3503,6 +3530,8 @@ int studio_touch(int kind,int x,int y)
             if(t==WT_SPLIT && h.idx<3){style.ws_band=h.idx;style.ws_ctl[t]=h.idx;style.ws_focus=1;
                 style.ws_part=WS_PART_CTL;style.ws_half=0;goto done;}
             style.ws_ctl[t]=h.idx;style.ws_focus=1;style.ws_part=t==WT_COLOUR?WS_PART_ROW:WS_PART_CTL;style.ws_half=0;
+            if(t==WT_BASE && h.idx<2 && (h.sector==99 || h.sector==101) && kind==ST_TAP)
+                ws_cycle(h.idx,h.sector-100);   /* round 31: Base's strips - the frame tapped */
             goto done;
         case HIT_GRID:  /* R5-15: the WB shift where the finger is, and as it moves */
             style.ws_focus=1;style.ws_ctl[t]=h.idx;style.ws_part=WS_PART_CTL;style.ws_half=0;

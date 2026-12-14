@@ -114,6 +114,8 @@ static u32 profile(void){return current_profile;}
 static int cc_stored;                       /* the stored picture mode is the stock Color Creator (no profile active) */
 static int natural_on;                      /* round 27: core API 47's pm_natural (0: as a core before it) */
 static int natural_fake(void){return natural_on && current_profile==OMK_PROF_NONE && !cc_stored;}
+static u32 ui_stock;                        /* round 31: core API 48's pm_stock_now (0: not known) */
+static u32 stock_now_fake(void){return current_profile==OMK_PROF_NONE?ui_stock:0;}
 static u32 picture_mode(void){return current_profile!=OMK_PROF_NONE?current_profile:cc_stored?OMK_PROF_CC:OMK_PROF_NONE;}
 static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
     (void)m;(void)end;(void)ctx;CHECK(screen==OMK_UI_PICTMODE);return ++generation;
@@ -1398,6 +1400,11 @@ static void entry_flow(void){
         CHECK(entry() && visit && style.lib_item==LR_MODE(1));press(OMK_KEY_OK_UP,0);   /* lands on Vivid */
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && !sp_active && selects==s0+3);
         CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);
+        /* round 31 (core API 48): a mode chosen on the camera's own strip or panel - Studio lands on it too */
+        ui_stock=OMK_PROF_STOCK(fake_stock[3]);
+        CHECK(entry() && visit && lib.tab==LT_STOCK && style.lib_item==LR_MODE(3));press(OMK_KEY_OK_UP,0);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);
+        ui_stock=0;
         stock_live_on=0;last_stock=0;current_profile=OMK_PROF_COLOR(2);selects=s0;writes=w0;
     }
     {   /* Round 28 (owner, round 27: Gold highlighted, a half-press shot Gold but Studio still said Kodachrome): the
@@ -1447,6 +1454,30 @@ static void entry_flow(void){
         mono_cells(&mono_presets[0],0,c,v);
         for(int j=0;j<MONO_CELLS;j++)cell_store[c[j]]=own[j];
         mono_applied[0]=ap;current_profile=was;step(NULL);mono_preview_on=mpo;
+    }
+    {   /* Round 31 (owner: the mono strip previewed nothing over plain Natural): Natural lent to the home Monochrome
+           Profile for the preview, given back on MENU; a half-press keeps the look, the profile chosen */
+        u32 was=current_profile;int s0=selects,mpo=mono_preview_on,h1=style.home[1];
+        u8 ap[PROFILES];for(int j=0;j<PROFILES;j++)ap[j]=mono_applied[j];
+        mono_preview_on=1;natural_on=1;current_profile=OMK_PROF_NONE;step(NULL);
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+        press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_MONO && mono_visit);
+        if(mono_item<0)press_raw(OMK_KEY_RIGHT,0);
+        int k=cp_lent;
+        CHECK(k>=0 && k<PROFILES && cp_lent_mono && selected==OMK_PROF_MONO((u32)k+1) && cp_mono && cp_k==k);
+        {u16 c[MONO_CELLS];s16 v[MONO_CELLS];mono_cells(mono_at(&mono_lib,mono_item),(u32)k,c,v);
+         for(int j=0;j<MONO_CELLS;j++)CHECK(cell_store[c[j]]==v[j]);}     /* the look shown over Natural */
+        CHECK(lent_get()==OMK_PROF_NONE);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && cp_lent<0 && cp_k<0 && selected==OMK_PROF_NONE);   /* given back */
+        press(OMK_KEY_MENU_UP,0);
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+        press_raw(OMK_KEY_DIAL_REAR,1);if(mono_item<0)press_raw(OMK_KEY_RIGHT,0);
+        int i=mono_item;
+        CHECK(cp_lent==k && cp_lent_mono && mp_item==i);
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+        CHECK(!visit && cp_lent<0 && mono_applied[k]==i+1 && style.home[1]==k && current_profile==OMK_PROF_MONO((u32)k+1));
+        for(int j=0;j<PROFILES;j++)mono_applied[j]=ap[j];
+        style.home[1]=h1;natural_on=0;mono_preview_on=mpo;current_profile=was;step(NULL);selects=s0;
     }
     step(NULL);current_profile=OMK_PROF_NONE;
     /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied
@@ -1944,6 +1975,14 @@ static void keys_flow(void){
         CHECK(style.ws_view[WT_COLOUR]==0 && style.ws_tool==WT_COLOUR && style.see_through);
         CHECK(studio_hit(34,148,&h)==HIT_RAIL && h.idx==WT_COLOUR && studio_hit(200,240,&h)==HIT_PICTURE);
         CHECK(studio_touch(ST_TAP,40,62) && style.ws_tool==WT_BASE && style.ws_focus);          /* an icon: that tool */
+        {   /* round 31: Base's strips - a tap on the frame after or before chooses it */
+            int b0=wsd.blend,s0=wsd.share;struct recipe keep=wsd.b;
+            CHECK(b0==WS_OFF);
+            CHECK(studio_touch(ST_TAP,620,215) && wsd.blend==0 && style.ws_ctl[WT_BASE]==1);   /* Blend with: the first */
+            CHECK(studio_touch(ST_TAP,380,215) && wsd.blend==WS_OFF);                          /* None again */
+            CHECK(studio_touch(ST_TAP,517,215) && wsd.blend==WS_OFF);                          /* its own: nothing */
+            wsd.b=keep;wsd.share=s0;
+        }
         CHECK(studio_touch(ST_TAP,34,148) && style.ws_tool==WT_COLOUR);
         CHECK(studio_touch(ST_TAP,444,130) && style.ws_sector==3);                             /* a swatch: that colour */
         CHECK(studio_touch(ST_PRESS,677,297) && style.ws_ctl[WT_COLOUR]==1);                   /* Saturation's bar */
@@ -2029,7 +2068,7 @@ int main(void){
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.visit_begin=begin,.visit_now=now,.visit_end=end_visit,
         .isp_override=override,.prof_sharp=sharp,.ui_draw=draw,.defer=defer_job,.prof_read=read_cells,.prof_write=write_cells,.next=next_call,
-        .pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.prof_effects=effects_fake,.cfg_str=config_text,
+        .pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,.pm_stock_now=stock_now_fake,.isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.prof_effects=effects_fake,.cfg_str=config_text,
         .pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.cc_values=cc_fake,.ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     api=&fake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
