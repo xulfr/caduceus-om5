@@ -1572,6 +1572,29 @@ static void entry_flow(void){
         ui_stock=0;stock_live_on=sl;
         style.home[1]=h1;mono_preview_on=mpo;current_profile=was;step(NULL);selects=s0;
     }
+    {   /* Round 33c (owner: on Portra 400 in Colour Profile 1, Hard Mono in the mono strip, a half-press went back to
+           Portra 400): the mono strip borrows the home Monochrome Profile over a Colour Profile too */
+        u32 was=current_profile;int s0=selects,mpo=mono_preview_on,h1=style.home[1];
+        u8 ap[PROFILES];for(int j=0;j<PROFILES;j++)ap[j]=mono_applied[j];
+        mono_preview_on=1;natural_on=0;current_profile=OMK_PROF_COLOR(1);step(NULL);
+        CHECK(entry() && visit && !no_dest && !mono_visit);press(OMK_KEY_OK_UP,0);
+        for(int n=0;n<4 && lib.tab!=LT_MONO;n++)press_raw(OMK_KEY_DIAL_REAR,1);
+        CHECK(lib.tab==LT_MONO && mono_visit && no_dest);
+        if(mono_item<0)press_raw(OMK_KEY_RIGHT,0);
+        int k=cp_lent;
+        CHECK(k>=0 && cp_lent_mono && cp_lent_from==OMK_PROF_COLOR(1) && selected==OMK_PROF_MONO((u32)k+1) && cp_k==k);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && cp_lent<0 && selected==OMK_PROF_COLOR(1));   /* Portra back */
+        press(OMK_KEY_MENU_UP,0);
+        CHECK(entry() && visit);press(OMK_KEY_OK_UP,0);
+        for(int n=0;n<4 && lib.tab!=LT_MONO;n++)press_raw(OMK_KEY_DIAL_REAR,1);
+        if(mono_item<0)press_raw(OMK_KEY_RIGHT,0);
+        int i=mono_item;
+        CHECK(cp_lent==k && mp_item==i);
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+        CHECK(!visit && cp_lent<0 && mono_applied[k]==i+1 && current_profile==OMK_PROF_MONO((u32)k+1));   /* kept */
+        for(int j=0;j<PROFILES;j++)mono_applied[j]=ap[j];
+        style.home[1]=h1;mono_preview_on=mpo;current_profile=was;step(NULL);selects=s0;
+    }
     step(NULL);current_profile=OMK_PROF_NONE;
     /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied
      * to it and saved as new, in one OK */

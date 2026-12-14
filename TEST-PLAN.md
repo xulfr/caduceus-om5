@@ -1,9 +1,14 @@
-# Test plan (round 33b card, CADCOLOR 0.40)
+# Test plan (round 33c card, CADCOLOR 0.41)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 Detail: `CAMERA-TRIAL.md` section R (then Q).
 
-## 1. Strip preview over a stock mode (fixed in 0.40)
+## 0. Mono look over a Colour Profile (fixed in 0.41)
+- On Portra 400: Mono tab → Hard Mono → Live View follows? Half-press → Hard Mono kept?
+- MENU instead → Portra 400 back? And a colour look over a mono profile.
+- If it freezes in the half-press again: note the steps, send the log.
+
+## 1. Strip preview over a stock mode (0.40)
 - On i-Enhance: Mono tab → scroll to Sepia → Live View sepia?
 - MENU → back to i-Enhance? Again, half-press on Sepia → Sepia kept?
 - Same on the Colour tab with a look, and over an ART filter.

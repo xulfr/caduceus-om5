@@ -33,7 +33,8 @@ force (`OMK_PROF_CC`) gave no `stock_item_now`, so Studio landed on the first lo
 back to the firmware group read of 111 (`drv_setting_get`, CPU 0), ~0u not known. CADCOLOR 0.39: `STOCK_CC` in
 `stock_item_now`/`sp_follow`; stock list traced in one line. Core 0067: 60 lines of a restarted run. The restart
 (run DC0A58E6) is open: R5-35, checklist R. CADCOLOR 0.40 (33b): `cp_lend` lends from any mode found
-(`cp_lent_from`: Natural, stock, CC), `cp_give_back` selects it again; before, over i-Enhance nothing was lent.
+(`cp_lent_from`: Natural, stock, CC), `cp_give_back` selects it again; before, over i-Enhance nothing was lent. 0.41 (33c): also from a profile of the
+other kind (Hard Mono over Portra 400). Freeze F1504CCD: app 5101 stuck 30 s after a half-press (checklist R 6).
 
 **2026-12-14 (round 32: stock modes edited, owner).** Statically mapped each stock mode's own settings (builder jump
 table 0x60499718, wrapper 0x602e082f, descriptors 0x6050dad4; OMKit picture-modes.md 4.5). Core 0065 (API 49): those

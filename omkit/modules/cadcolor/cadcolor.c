@@ -1407,7 +1407,7 @@ static void cp_adopt(void)
         return;
     cp_k=-1;cp_n=0;                         /* the shown settings are the profile's own now */
     if(cp_lent>=0){
-        api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d chosen over Natural (half-press)",cp_lent+1);
+        api->log(self,OMK_LOG_INFO,"studio: Colour Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;
     }
     if(!no_dest && view.slot==k && view.applied==i)return;   /* the look it held: nothing changes */
@@ -3286,7 +3286,7 @@ static void mp_adopt(void)
         return;
     cp_k=-1;cp_n=0;cp_mono=0;
     if(cp_lent>=0){                         /* round 31: lent from Natural - chosen now, home */
-        api->log(self,OMK_LOG_INFO,"studio: Monochrome Profile %d chosen over Natural (half-press)",cp_lent+1);
+        api->log(self,OMK_LOG_INFO,"studio: Monochrome Profile %d chosen over mode %x (half-press)",cp_lent+1,cp_lent_from);
         cp_lent=-1;style.home[1]=k;no_dest=0;
     }
     if(mono_applied[k]==(u8)(i+1))return;
@@ -3325,7 +3325,12 @@ static int cp_lend(int mono)
            to i-Enhance): lent from any mode the visit can give back - Natural, a stock mode, Color Creator - not
            only plain Natural. A stock mode shown from Stock: the mode found is the one to give back */
         u32 from=sp_active?sp_from:mode_in_force();
-        if(from!=OMK_PROF_NONE && from!=OMK_PROF_CC && (from==~0u || !OMK_PROF_IS_STOCK(from)))return 0;
+        /* round 33c (owner: on Portra 400 in Colour Profile 1, Hard Mono highlighted in the mono strip, a half-press
+           went back to Portra 400): from a profile of the other kind too - the mono strip over a Colour Profile, the
+           colour strip over a Monochrome Profile */
+        int other=from<0x20u && OMK_PROF_NUM(from)>=1 && OMK_PROF_NUM(from)<=PROFILES &&
+                  !!OMK_PROF_IS_MONO(from)!=!!mono;
+        if(!other && from!=OMK_PROF_NONE && from!=OMK_PROF_CC && (from==~0u || !OMK_PROF_IS_STOCK(from)))return 0;
         cp_lent_from=from;
     }
     if(cp_lent>=0 && cp_k>=0){cp_preview(0,-1,-1,0);if(cp_k>=0)return 0;}
