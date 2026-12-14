@@ -1212,6 +1212,7 @@ static int mp_item=-1;                    /* the mono strip's look the preview w
 static void mp_adopt(void);
 static void mp_applied(u32 k);
 static int cp_lent=-1;                      /* round 27: plain Natural lent to profile cp_lent for a preview, -1 not */
+static u32 cp_lent_from=OMK_PROF_NONE;      /* round 33: the mode lent from (Natural, a stock mode, Color Creator) */
 static int cp_lent_mono;                    /* round 31: to Monochrome Profile cp_lent (the mono strip), else Colour */
 static int adopt_on=1;                      /* [CADCOLOR] half_press_keeps (round 28), default on */
 static int stock_live_on=1;                 /* [CADCOLOR] stock_live (round 28), default on */
@@ -1667,7 +1668,8 @@ static u32 mode_in_force(void)
     u32 p=lent_get();
     if(p!=OMK_PROF_NONE)return p;
     if(api->pm_mode()==OMK_PROF_CC)return OMK_PROF_CC;
-    if(cp_lent>=0 || (api->pm_natural && api->pm_natural()))return OMK_PROF_NONE;
+    if(cp_lent>=0)return cp_lent_from;      /* round 33: lent from it for a preview */
+    if(api->pm_natural && api->pm_natural())return OMK_PROF_NONE;
     if(api->pm_stock_now){                  /* round 31 (core API 48): whoever chose it - the camera's strip, its panel */
         u32 s=api->pm_stock_now();
         if(s)return OMK_PROF_STOCK_MODE(s)==1u?OMK_PROF_NONE:s;
@@ -3318,7 +3320,14 @@ static int cp_lend(int mono)
     /* round 31 (owner: the mono strip showed nothing over plain Natural until OK): the mono strip's preview borrows
        the home Monochrome Profile the same way; from one kind to the other, the shown settings back first */
     if(!no_dest||cc_home||mono_visit!=mono||!visit||!lib_cells_on||!api->pm_natural)return 0;
-    if(cp_lent<0 && !api->pm_natural())return 0;
+    if(cp_lent<0){
+        /* round 33 (owner: on i-Enhance, the mono strip's Sepia did not show in Live View and a half-press went back
+           to i-Enhance): lent from any mode the visit can give back - Natural, a stock mode, Color Creator - not
+           only plain Natural. A stock mode shown from Stock: the mode found is the one to give back */
+        u32 from=sp_active?sp_from:mode_in_force();
+        if(from!=OMK_PROF_NONE && from!=OMK_PROF_CC && (from==~0u || !OMK_PROF_IS_STOCK(from)))return 0;
+        cp_lent_from=from;
+    }
     if(cp_lent>=0 && cp_k>=0){cp_preview(0,-1,-1,0);if(cp_k>=0)return 0;}
     k=mono?style.home[1]:style.home[0];
     if(k<0 || k>=PROFILES)k=HOME_DEFAULT;
@@ -3329,8 +3338,9 @@ static int cp_lend(int mono)
         return 0;
     }
     settle();
+    sp_active=0;                            /* a stock mode shown: cp_lent_from has the mode found */
     cp_lent=k;cp_lent_mono=mono;preview_k=k;
-    api->log(self,OMK_LOG_INFO,"studio: Natural lent to %s Profile %d for the preview",kind,k+1);
+    api->log(self,OMK_LOG_INFO,"studio: mode %x lent to %s Profile %d for the preview",cp_lent_from,kind,k+1);
     return 1;
 }
 /* Leaving the visit without an apply, in its key and before visit_end: the lent profile's own settings back, then
@@ -3343,14 +3353,14 @@ static void cp_give_back(void)
     if(cp_k>=0)cp_preview(0,-1,-1,0);
     if(cp_k>=0)return;                      /* not back: the profile is kept until the next visit's key */
     if(api->prof_get()!=lent_prof()){cp_lent=-1;return;}
-    rc=api->pm_select(self,OMK_PROF_NONE);
+    rc=api->pm_select(self,cp_lent_from);   /* round 33: the mode it was lent from */
     if(rc){
         static int told;
         if(!told++)api->log(self,OMK_LOG_WARN,"studio: Natural not back yet (%d): at the next key",rc);
         return;
     }
     settle();
-    api->log(self,OMK_LOG_INFO,"studio: Natural back (%s Profile %d was lent for the preview)",
+    api->log(self,OMK_LOG_INFO,"studio: mode %x back (%s Profile %d was lent for the preview)",cp_lent_from,
              cp_lent_mono?"Monochrome":"Colour",cp_lent+1);
     cp_lent=-1;
 }

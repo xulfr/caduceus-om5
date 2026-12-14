@@ -32,7 +32,8 @@ Stock scrolled without showing modes and a half-press kept nothing; Vivid (UI 0)
 force (`OMK_PROF_CC`) gave no `stock_item_now`, so Studio landed on the first look. Core 0066: `drv_pm_ui_mode` falls
 back to the firmware group read of 111 (`drv_setting_get`, CPU 0), ~0u not known. CADCOLOR 0.39: `STOCK_CC` in
 `stock_item_now`/`sp_follow`; stock list traced in one line. Core 0067: 60 lines of a restarted run. The restart
-(run DC0A58E6) is open: R5-35, checklist R.
+(run DC0A58E6) is open: R5-35, checklist R. CADCOLOR 0.40 (33b): `cp_lend` lends from any mode found
+(`cp_lent_from`: Natural, stock, CC), `cp_give_back` selects it again; before, over i-Enhance nothing was lent.
 
 **2026-12-14 (round 32: stock modes edited, owner).** Statically mapped each stock mode's own settings (builder jump
 table 0x60499718, wrapper 0x602e082f, descriptors 0x6050dad4; OMKit picture-modes.md 4.5). Core 0065 (API 49): those

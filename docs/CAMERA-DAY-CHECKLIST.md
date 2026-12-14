@@ -12,7 +12,7 @@ Round 29 (CADCOLOR 0.33, core 0062): **N** first.
 Round 30 (CADCOLOR 0.35, core 0062): **O** first, then N where round 29 did not reach.
 Round 31 (CADCOLOR 0.37, core 0064): **P** first, then O.
 Round 32 (CADCOLOR 0.38, core 0065): **Q** first, then P.
-Round 33 (CADCOLOR 0.39, core 0067): **R** first, then Q.
+Round 33 (CADCOLOR 0.39, core 0067; 0.40 round 33b): **R** first, then Q.
 
 Everything below is host-built only. None of it has been on a camera. The owner flashes nothing: these are card files
 (the `OMKIT` folder) on top of the loader already on the camera. Use the **debug** card throughout: the answers are in
@@ -96,6 +96,9 @@ the firmware's own read of the mode answers. CADCOLOR 0.39: Color Creator in for
 1. Fresh power-on, camera on i-Enhance or Vivid (set on the camera's own screen). Open Studio from the control panel at
    once: on Stock, on that mode? Scroll: Live View follows? Half-press: the mode kept?
 2. Choose Color Creator in Stock, OK. Open Studio again: on Color Creator in Stock?
+4. (0.40, owner: on i-Enhance the mono strip's Sepia did not show and a half-press went back to i-Enhance) On
+   i-Enhance (or any stock mode, an ART filter): Mono tab, scroll to Sepia - Live View sepia? MENU - i-Enhance back?
+   Again, half-press on Sepia - Sepia kept (Monochrome Profile)? Same on the Colour tab with a look.
 3. The restart (run DC0A58E6): 20 ms into opening Studio from the control panel, 2.6 s after CREATPRF had at last set
    its 40 pictures (held back 82 s by screens). If it happens again: the log now keeps the last 60 lines.
 

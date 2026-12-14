@@ -1343,7 +1343,7 @@ static void camera_flow(void){
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!se.open && visit && mono_visit && cell_store[120]==0);
     }
     CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && !visit && !mono_visit && selected==OMK_PROF_STOCK(1));
-    CHECK(writes==w && mono_writes==m && selects==s0+2);
+    CHECK(writes==w && mono_writes==m && selects>=s0+2);   /* round 33: and the previews lent over Pop Art, given back */
     press(OMK_KEY_OK_UP,0);
     current_profile=was;
 }
@@ -1453,8 +1453,10 @@ static void entry_flow(void){
         CHECK(!se.open && !style.stock_ed && cell_store[117]==1);cell_store[117]=0;
         natural_on=0;
         CHECK(entry() && visit && style.lib_item==LR_MODE(1));press(OMK_KEY_OK_UP,0);   /* lands on Vivid */
-        press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && !sp_active && selects==s0+3);
-        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);
+        /* round 33: the colour strip's look shown over Vivid in a lent Colour Profile; MENU gives Vivid back */
+        press_raw(OMK_KEY_DIAL_REAR,1);CHECK(lib.tab==LT_COLOUR && !sp_active && cp_lent>=0 && selects==s0+4);
+        CHECK(cp_lent_from==OMK_PROF_STOCK(0));
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && cp_lent<0 && selected==OMK_PROF_STOCK(0));press(OMK_KEY_MENU_UP,0);
         /* round 31 (core API 48): a mode chosen on the camera's own strip or panel - Studio lands on it too */
         ui_stock=OMK_PROF_STOCK(fake_stock[3]);
         CHECK(entry() && visit && lib.tab==LT_STOCK && style.lib_item==LR_MODE(3));press(OMK_KEY_OK_UP,0);
@@ -1543,6 +1545,32 @@ static void entry_flow(void){
         CHECK(!visit && cp_lent<0 && mono_applied[k]==i+1 && style.home[1]==k && current_profile==OMK_PROF_MONO((u32)k+1));
         for(int j=0;j<PROFILES;j++)mono_applied[j]=ap[j];
         style.home[1]=h1;natural_on=0;mono_preview_on=mpo;current_profile=was;step(NULL);selects=s0;
+    }
+    {   /* Round 33 (owner: on i-Enhance, scrolled the mono strip to Sepia - Live View did not follow; a half-press went
+           back to i-Enhance): lent from the stock mode found, i-Enhance back on MENU; a half-press keeps the look */
+        u32 was=current_profile;int s0=selects,mpo=mono_preview_on,h1=style.home[1],sl=stock_live_on;
+        u8 ap[PROFILES];for(int j=0;j<PROFILES;j++)ap[j]=mono_applied[j];
+        mono_preview_on=1;stock_live_on=1;natural_on=0;current_profile=OMK_PROF_NONE;ui_stock=OMK_PROF_STOCK(7);
+        step(NULL);
+        CHECK(entry() && visit && no_dest && lib.tab==LT_STOCK && style.lib_item==LR_MODE(0));press(OMK_KEY_OK_UP,0);
+        for(int n=0;n<4 && lib.tab!=LT_MONO;n++)press_raw(OMK_KEY_DIAL_REAR,1);
+        CHECK(lib.tab==LT_MONO && mono_visit);
+        if(mono_item<0)press_raw(OMK_KEY_RIGHT,0);
+        int k=cp_lent;
+        CHECK(k>=0 && cp_lent_mono && cp_lent_from==OMK_PROF_STOCK(7) && selected==OMK_PROF_MONO((u32)k+1) && cp_k==k);
+        CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && cp_lent<0 && selected==OMK_PROF_STOCK(7));   /* i-Enhance back */
+        press(OMK_KEY_MENU_UP,0);
+        current_profile=OMK_PROF_NONE;     /* (the fake keeps no stock mode: i-Enhance as the camera stores it) */
+        CHECK(entry() && visit && no_dest);press(OMK_KEY_OK_UP,0);
+        for(int n=0;n<4 && lib.tab!=LT_MONO;n++)press_raw(OMK_KEY_DIAL_REAR,1);
+        if(mono_item<0)press_raw(OMK_KEY_RIGHT,0);
+        int i=mono_item;
+        CHECK(cp_lent==k && cp_lent_mono && mp_item==i);
+        shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+        CHECK(!visit && cp_lent<0 && mono_applied[k]==i+1 && current_profile==OMK_PROF_MONO((u32)k+1));   /* kept */
+        for(int j=0;j<PROFILES;j++)mono_applied[j]=ap[j];
+        ui_stock=0;stock_live_on=sl;
+        style.home[1]=h1;mono_preview_on=mpo;current_profile=was;step(NULL);selects=s0;
     }
     step(NULL);current_profile=OMK_PROF_NONE;
     /* A changed draft from Natural, Colour Profile 3 the working profile (chosen under Profile slots): the draft applied
