@@ -26,6 +26,11 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 33d read; round 34 card).** Freeze then reboot (run FD5EAC05, owner: Kodachrome edited, back, OK
+again, froze on the control panel): Studio's full screen starting from the control panel 1.2 s after CREATPRF set its
+40 pictures, late (52 s, 156 waits under Studio's screens). Same as DC0A58E6, R5-28, R5-2. Camera card now
+`[CREATPRF] pictures = boot` (R5-37, checklist T). CADCOLOR unchanged (0.42). Mechanism unknown.
+
 **2026-12-14 (round 33d: switching reviewed as a whole, owner).** Owner, after 33-33c each fixed one case: "can we
 not review the code". `switch_matrix` (test_studioflow.c, R5-36): 9 modes x 39 strip paths x 6 ways out x 1-2 entries,
 3042 cases, one set of rules. CADCOLOR 0.42 fixes what it found: `found_mode` (a lend left by sleep/power-off is the
@@ -54,13 +59,6 @@ records the UI's read of setting 111 with the raw value, so Stock lands on a mod
 (`mode_in_force`). CADCOLOR 0.36: `cp_lend(mono)` lends a Monochrome Profile over plain Natural for the mono strip
 (`cp_lent_mono`, `lent_prof()`); mono Base as `mono_strip` (filter dots, `filter_dot`); Base neighbour frames tappable
 (HIT_CTL sector 99/101 -> `ws_cycle`; mono in `touch_key` as a front-dial step, 0.37). Core 0064 (debug): Live View job kind logged on change (R5-24). Checklist P.
-
-**2026-12-14 (round 29 asks; round 30 cards).** CADCOLOR 0.35 (R5-33): Stock a strip (`lib_stock`/`stock_frame`,
-the `LT_STOCK` key branches and `lib_stock_move` gone: Left/Right and the front dial via `lib_move`); Base two strips
-(`base_strip`/`base_frame` with ws_cycle's order; `ws_texts` sets `lib_recipe`/`colour_names`); trash press
-`ws_trash` only on subheading tabs (owner: not down the sliders): Colour All/Wheel H/S/L, Split bands; a repeat = held:
-undone + `ws_peek`; mono and other screens a press nothing; `g_bin` beside those tabs; Grain one CK_PAIR (WP_GRAIN, WP_GRAIN_TYPE), the type bar faded at Off
-(`g_pair` dim 2). Checklist O.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

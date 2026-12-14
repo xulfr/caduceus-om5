@@ -1,24 +1,20 @@
-# Test plan (round 33d card, CADCOLOR 0.42)
+# Test plan (round 34 card, CADCOLOR 0.42)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `docs/CAMERA-DAY-CHECKLIST.md` section S (then R).
+Detail: `docs/CAMERA-DAY-CHECKLIST.md` sections T and S.
 
-Switching reviewed as a whole (3042 host cases). One rule: what's highlighted shows in Live View;
-MENU puts back what you started on; OK / half-press / sleep / power-off keep the last highlighted.
+New: profile pictures set at start-up (your freeze came 1 s after they were set late).
 
-## 1. Any start, any tabs
-- Start on: Natural, Vivid, an ART filter, Color Creator, Colour Profile 1, Mono Profile 1.
-- Open Studio, cross 2-3 tabs, stop on something each time → Live View follows?
+## 1. Early use (the freeze)
+- Power on, open Studio from the control panel at once. Edit a look, back, OK. Repeat for a minute.
+- Restart or freeze? Icons in strip / panel right away?
 
-## 2. Ways out
-- MENU → back on the start mode? Reopen → Studio on it?
-- Half-press → last highlighted kept? Reopen → on it?
-- Sleep (or power off) instead → kept, same as half-press?
+## 2. USB
+- Plug in straight after power-on: card readable at once?
 
-## 3. From the camera's strip
-- INFO on Colour Profile 1 → Mono tab → mono look → OK → shooting, on the Mono Profile?
-
-## 4. Restart / freeze watch
-- If it restarts or freezes: note the steps, send the log.
+## 3. Switching (from 33d, if not done)
+- Start on Natural / Vivid / ART / Color Creator / Colour 1 / Mono 1; cross 2-3 tabs → Live View follows?
+- MENU → start mode back? Half-press / sleep → last highlighted kept?
+- INFO on Colour 1 → Mono tab → mono look → OK → shooting on the Mono Profile?
 
 Report: number + OK / not OK + one line.

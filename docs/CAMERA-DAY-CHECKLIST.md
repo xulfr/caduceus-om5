@@ -87,6 +87,15 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## T. Profile pictures at boot (camera card, R5-37)
+Round 33d's freeze (run FD5EAC05) came 1.2 s after CREATPRF set its 40 pictures late (held back by Studio's screens for
+50 s), as Studio's full screen started from the control panel - the same pattern as DC0A58E6, R5-28 and R5-2. The card
+now sets them during start-up (`[CREATPRF] pictures = boot`).
+1. Power on and open Studio from the control panel at once, repeatedly, and use it for a minute: any restart or freeze?
+   The log's boot line should show CREATPRF's time larger and no "40 pictures set" line after ready.
+2. Icons in the camera's strip and control panel right from the first screen?
+3. USB: plug in straight after power-on - is the card readable at once?
+
 ## S. Switching between every kind of mode (CADCOLOR 0.42, R5-36)
 Owner: rounds 33-33c each fixed one more case. Reviewed as a whole on the host: every mode x every path through the
 strips x every way out (3042 cases, `switch_matrix`). One rule now: whatever is highlighted shows in Live View; MENU (or
