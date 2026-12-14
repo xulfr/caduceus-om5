@@ -114,9 +114,16 @@ static void logger(omk_mod *m,int level,const char *fmt,...){
 static u32 profile(void){return current_profile;}
 static int cc_stored;                       /* the stored picture mode is the stock Color Creator (no profile active) */
 static int natural_on;                      /* round 27: core API 47's pm_natural (0: as a core before it) */
-static int natural_fake(void){return natural_on && current_profile==OMK_PROF_NONE && !cc_stored;}
+static int track_stock;                     /* switch_matrix: the fake keeps the stored stock mode as the camera does */
+static u8 fake_stock_mode=1;                /* (the UI's number; a profile chosen stores Natural, Color Creator 21) */
+static int natural_fake(void){
+    return natural_on && current_profile==OMK_PROF_NONE && !cc_stored && (!track_stock || fake_stock_mode==1);
+}
 static u32 ui_stock;                        /* round 31: core API 48's pm_stock_now (0: not known) */
-static u32 stock_now_fake(void){return current_profile==OMK_PROF_NONE?ui_stock:0;}
+static u32 stock_now_fake(void){
+    if(track_stock)return current_profile==OMK_PROF_NONE?OMK_PROF_STOCK(fake_stock_mode):0;
+    return current_profile==OMK_PROF_NONE?ui_stock:0;
+}
 static u32 picture_mode(void){return current_profile!=OMK_PROF_NONE?current_profile:cc_stored?OMK_PROF_CC:OMK_PROF_NONE;}
 static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
     (void)m;(void)end;(void)ctx;CHECK(screen==OMK_UI_PICTMODE);return ++generation;
@@ -203,6 +210,7 @@ static int select_mode(omk_mod *m,u32 p){
     if(select_rc)return select_rc;
     selected=p;selects++;writes_at_select=writes;
     cc_stored=p==OMK_PROF_CC || p==OMK_PROF_STOCK(21u);                         /* Color Creator: stored, no profile */
+    fake_stock_mode=(u8)(cc_stored?21u:OMK_PROF_IS_STOCK(p)?OMK_PROF_STOCK_MODE(p):1u);   /* a profile stores Natural */
     current_profile=cc_stored||OMK_PROF_IS_STOCK(p)?OMK_PROF_NONE:p;return 0;    /* a stock mode: no profile either */
 }
 /* Core API 36: the camera's own modes as OM-5 Mark II 1.1 lists them; stock_refused is one its rules refuse now */
@@ -1475,13 +1483,14 @@ static void entry_flow(void){
         stock_live_on=0;last_stock=0;current_profile=OMK_PROF_COLOR(2);selects=s0;writes=w0;
     }
     {   /* Round 28 (owner, round 27: Gold highlighted, a half-press shot Gold but Studio still said Kodachrome): the
-           screen left over a look the strip shows whole keeps it, as OK; sleep does not */
+           screen left over a look the strip shows whole keeps it, as OK; Studio's own end does not */
         int w0=writes,s0=selects,i;
         u8 st=stepped[1];held_t hl=held[1];
         CHECK(entry() && visit && !no_dest && view.slot==1);press(OMK_KEY_OK_UP,0);
         press_raw(OMK_KEY_RIGHT,0);i=style.lib_item;
         CHECK(cp_k==1 && cp_item==i && i!=view.applied);
-        shelf_over(visit,OMK_VISIT_END_SLEEP,0);CHECK(!visit && cp_k==1 && stepped[1]==st);   /* sleep: not kept */
+        shelf_over(visit,0,0);CHECK(!visit && cp_k==1 && stepped[1]==st);   /* Studio's own end: not kept (round 33d:
+                                                                               sleep and power-off keep it, as a half-press) */
         CHECK(entry() && visit);press(OMK_KEY_OK_UP,0);
         while(style.lib_item!=i)press_raw(OMK_KEY_RIGHT,0);
         CHECK(cp_k==1 && cp_item==i);
@@ -2179,6 +2188,144 @@ static void r515_flow(void){
     if(visit){press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);}
     CHECK(!visit);
 }
+
+/* The owner (2026-12-14, after rounds 33-33c each fixed one more case): "can we not review the code to make sure
+ * switching between all types is going to work". Every mode the camera can be on x every path through Studio's strips x
+ * every way out, with the same rules each time:
+ *   MENU: the camera on the mode it was on, every profile's settings as they were, nothing lent or shown;
+ *   OK, a half-press, sleep and power-off: the camera on what was highlighted last (a look in a profile of its kind,
+ *     applied there; a stock mode), nothing lent or shown;
+ *   every step along the way: Live View (the camera's mode and its settings) shows what is highlighted;
+ *   the next visit: on what the camera is on (a profile's library, or Stock on the mode), and MENU there changes nothing */
+static u32 cam_mode(void){
+    return current_profile!=OMK_PROF_NONE?current_profile:cc_stored?OMK_PROF_CC:OMK_PROF_STOCK(fake_stock_mode);
+}
+static void set_cam(u32 m){
+    current_profile=OMK_PROF_NONE;cc_stored=0;
+    if(m==OMK_PROF_CC){cc_stored=1;fake_stock_mode=21;}
+    else if(OMK_PROF_IS_STOCK(m))fake_stock_mode=(u8)OMK_PROF_STOCK_MODE(m);
+    else{current_profile=m;fake_stock_mode=1;}
+}
+static int stock_index(u32 m){for(int i=0;i<FAKE_STOCKS;i++)if(fake_stock[i]==m)return i;return -1;}
+enum{MX_COLOUR,MX_MONO,MX_STOCK};
+enum{MX_MENU,MX_OK,MX_HALF,MX_SLEEP,MX_OFF,MX_LIST};   /* MX_LIST: OK on Stock modes */
+static int mx_fail;
+#define MX(c) do{if(!(c)){if(mx_fail++<100000)printf("  matrix: start %x path %s exit %d: %s (line %d) cam %x lent %d/%x k %d sp %d\n",start,path,exit_,#c,__LINE__,cam_mode(),cp_lent,cp_lent_from,cp_k,sp_active);}}while(0)
+/* The item a path step highlights: a look not the one the profile in force holds, another stock mode */
+static int mx_item(int kind){              /* a row on kind's tab, not what the camera already holds */
+    u32 m=cam_mode();
+    to_tab(kind==MX_COLOUR?LT_COLOUR:kind==MX_MONO?LT_MONO:LT_STOCK);
+    if(kind==MX_COLOUR || kind==MX_MONO){
+        int mono=kind==MX_MONO,k=m<0x20u && m && !!OMK_PROF_IS_MONO(m)==mono?(int)OMK_PROF_NUM(m)-1:-1,first=-1;
+        for(int r=0;r<lib.n;r++){
+            int it=lib.row[r];
+            if(it<0 || (mono?it<nlooks || it>=nlooks+MONO_PRESETS:it>=nlooks))continue;   /* looks and presets only */
+            if(first<0)first=it;
+            if(k<0 || (mono?mono_applied[k]!=it-nlooks+1:stepped[k]!=it+1))return it;
+        }
+        return first;
+    }
+    return LR_MODE(stock_index(OMK_PROF_IS_STOCK(m) && OMK_PROF_STOCK_MODE(m)==2?5:2));   /* Muted, or Portrait */
+}
+static void mx_landing(u32 start,const char *path,int exit_){
+    u32 m=cam_mode();
+    if(visit)shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+    MX(entry() && visit);
+    press(OMK_KEY_OK_UP,0);
+    if(m<0x20u && m){
+        int k=(int)OMK_PROF_NUM(m)-1;
+        if(OMK_PROF_IS_MONO(m))MX(mono_visit && !no_dest && mono.slot==k);
+        else MX(!mono_visit && !no_dest && view.slot==k);
+    }else{
+        u32 sm=m==OMK_PROF_CC?21u:OMK_PROF_STOCK_MODE(m);
+        MX(lib.tab==LT_STOCK && no_dest && lib_item_now()==LR_MODE(stock_index(sm)));
+    }
+    MX(cp_lent<0);MX(!sp_active);                     /* landed: nothing borrowed, no other mode shown */
+    MX(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);
+    if(visit)shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+    MX(cam_mode()==m);MX(cp_lent<0);MX(cp_k<0);MX(!sp_active);
+    cp_lent=-1;cp_k=-1;sp_active=0;cp_n=0;cp_due=0;     /* (a failure above does not run on into the next case) */
+}
+static void switch_matrix(void){
+    static const u32 starts[]={OMK_PROF_STOCK(1),OMK_PROF_STOCK(0),OMK_PROF_STOCK(7),OMK_PROF_STOCK(29),OMK_PROF_CC,
+                               OMK_PROF_COLOR(1),OMK_PROF_COLOR(2),OMK_PROF_MONO(1),OMK_PROF_MONO(2)};
+    static const char *const names="CMS";
+    int keep[8]={stock_live_on,mono_preview_on,natural_on,cc_home,lib_cells_on,adopt_on,lib_preview_on,stock_refused};
+    stock_live_on=1;mono_preview_on=1;natural_on=1;cc_home=0;lib_cells_on=1;adopt_on=1;lib_preview_on=1;
+    stock_refused=0xff;track_stock=1;last_stock=0;
+    s16 cells[sizeof(cell_store)/sizeof(cell_store[0])];
+    int cases=0;
+    for(u32 si=0;si<sizeof(starts)/sizeof(starts[0]);si++)
+    for(int len=1;len<=3;len++)
+    for(int a=0;a<3;a++)for(int b=0;b<(len>=2?3:1);b++)for(int c=0;c<(len==3?3:1);c++)
+    for(int exit_=MX_MENU;exit_<=MX_LIST;exit_++)
+    for(int via=0;via<(starts[si]<0x20u?2:1);via++){   /* a profile's library: the control panel, or INFO on its strip */
+        u32 start=starts[si];
+        int steps[3]={a,b,c},last=steps[len-1],item=-1;
+        char path[6]={via?'i':names[a],via?names[a]:len>=2?names[b]:0,via&&len>=2?names[b]:len==3?names[c]:0,
+                      via&&len==3?names[c]:0,0,0};
+        CHECK(!visit);
+        ws_keep=0;mono_keep=0;style.home[0]=0;style.home[1]=0;style.page=ST_LIBRARY;style.sheet=SH_NONE;
+        set_cam(start);step(NULL);if(queued)flush_job();
+        memcpy(cells,cell_store,sizeof(cells));
+        u8 st[PROFILES],ma[PROFILES],st0[PROFILES],ma0[PROFILES];
+        for(int j=0;j<PROFILES;j++){st0[j]=stepped[j];ma0[j]=mono_applied[j];}
+        if(via)MX(leave_of(OMK_KEY_INFO)==0 && visit);
+        else{MX(entry() && visit);press(OMK_KEY_OK_UP,0);}
+        /* (after entry: a Monochrome Profile's visit matches its cells to a look - mono_match - so the record is the
+           profile's from here) */
+        for(int j=0;j<PROFILES;j++){st[j]=stepped[j];ma[j]=mono_applied[j];}
+        for(int i=0;i<len;i++){
+            item=mx_item(steps[i]);to_item(item);
+            u32 m=cam_mode();               /* shown: Live View is what is highlighted, the camera's settings too */
+            if(steps[i]==MX_COLOUR){
+                MX(m<0x20u && m && !OMK_PROF_IS_MONO(m) && cp_k==(int)OMK_PROF_NUM(m)-1 && !cp_mono && cp_item==item);
+            }else if(steps[i]==MX_MONO){
+                MX(m<0x20u && OMK_PROF_IS_MONO(m) && cp_k==(int)OMK_PROF_NUM(m)-1 && cp_mono && mp_item==item-nlooks);
+            }else MX(m==OMK_PROF_STOCK(fake_stock[LR_MODE_INDEX(item)]) && cp_k<0);
+        }
+        cases++;
+        if(exit_==MX_MENU || exit_==MX_LIST){
+            if(exit_==MX_LIST){to_item(LR_STOCK);MX(leave_of(OMK_KEY_OK)==0 && !visit);press(OMK_KEY_OK_UP,0);}
+            else{MX(leave_of(OMK_KEY_MENU)==0 && !visit);press(OMK_KEY_MENU_UP,0);}
+            MX(cam_mode()==start);
+            MX(!memcmp(cells,cell_store,sizeof(cells)));
+            {int same=1;for(int j=0;j<PROFILES;j++)same&=st[j]==stepped[j] && ma[j]==mono_applied[j];MX(same);
+             if(!same)printf("    stepped %d %d %d->%d %d %d mono %d %d %d->%d %d %d\n",st[0],st[1],st[2],stepped[0],stepped[1],stepped[2],ma[0],ma[1],ma[2],mono_applied[0],mono_applied[1],mono_applied[2]);}
+        }else{
+            if(exit_==MX_OK){
+                u32 l=leave_of(OMK_KEY_OK);
+                /* from the control panel, back to shooting; from INFO on the camera's strip, back to the strip - unless
+                   the mode changed, when the strip's own highlight is stale: to shooting */
+                MX(!visit && l==(via && cam_mode()==start?0u:OMK_PM_LEAVE_SHOOTING));
+                if(visit && mx_fail<3)printf("    OK left the visit open: page %d sheet %d message %s mono %d no_dest %d\n",
+                                             style.page,style.sheet,style.message?style.message:mono.message?mono.message:"-",mono_visit,no_dest);
+                press(OMK_KEY_OK_UP,0);
+                if(visit){shelf_over(visit,OMK_VISIT_END_LEAVE,0);}
+            }
+            else{shelf_over(visit,exit_==MX_SLEEP?OMK_VISIT_END_SLEEP:exit_==MX_OFF?OMK_VISIT_END_OFF:OMK_VISIT_END_LEAVE,0);
+                 MX(!visit);}               /* round 33d: sleep and power-off keep it, as a half-press */
+            step(NULL);if(queued)flush_job();step(NULL);
+            u32 m=cam_mode();
+            if(last==MX_COLOUR){
+                MX(m<0x20u && m && !OMK_PROF_IS_MONO(m));
+                if(m<0x20u && m && !OMK_PROF_IS_MONO(m))MX(stepped[OMK_PROF_NUM(m)-1]==item+1);
+            }else if(last==MX_MONO){
+                MX(m<0x20u && OMK_PROF_IS_MONO(m));
+                if(m<0x20u && OMK_PROF_IS_MONO(m))MX(mono_applied[OMK_PROF_NUM(m)-1]==item-nlooks+1);
+            }else MX(m==OMK_PROF_STOCK(fake_stock[LR_MODE_INDEX(item)]));
+        }
+        MX(cp_lent<0);MX(cp_k<0);MX(!sp_active);
+        mx_landing(start,path,exit_);
+        for(int j=0;j<PROFILES;j++){stepped[j]=st0[j];mono_applied[j]=ma0[j];}
+    }
+    if(mx_fail || cases!=3042)printf("  switch matrix: %d cases, %d failures\n",cases,mx_fail);
+    CHECK(cases==3042);                      /* 9 modes x 39 paths x 6 ways out, + INFO's for the 4 profiles */
+    CHECK(!mx_fail);
+    track_stock=0;set_cam(OMK_PROF_NONE);fake_stock_mode=1;
+    stock_live_on=keep[0];mono_preview_on=keep[1];natural_on=keep[2];cc_home=keep[3];lib_cells_on=keep[4];
+    adopt_on=keep[5];lib_preview_on=keep[6];stock_refused=(u32)keep[7];
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -2368,6 +2515,7 @@ int main(void){
     autosave_flow();
     keys_flow();
     r515_flow();
+    switch_matrix();
     {   /* R5-9 experiment: [CADCOLOR] cc_mono = red renders Color Creator as monochrome (the matrix's grey rows) */
         cc_mono=3;use_look(CC_SLOT);
         CHECK(cc_home && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].mono_level==2);

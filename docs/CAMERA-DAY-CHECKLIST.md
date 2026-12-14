@@ -87,6 +87,18 @@ screen shows; that run's log is in CORE.LOG.
    (Storage / MTP / Webcam)? Keep the debug card's `CORE.LOG` from that first boot. Core 0051: with the cable in, the log
    says `the card is not mounted (USB), saved later` instead of `cannot open`; after unplugging, the save lands.
 
+## S. Switching between every kind of mode (CADCOLOR 0.42, R5-36)
+Owner: rounds 33-33c each fixed one more case. Reviewed as a whole on the host: every mode x every path through the
+strips x every way out (3042 cases, `switch_matrix`). One rule now: whatever is highlighted shows in Live View; MENU (or
+Stock modes) puts everything back as found; every other way out (OK, half-press, sleep, power-off) keeps it.
+1. Start on each of: Natural, Vivid, an ART filter, Color Creator, Colour Profile 1, Monochrome Profile 1. Open Studio,
+   go across two or three tabs (Colour, Mono, Stock), stopping on something each time - Live View follows each?
+2. MENU: the camera back on the mode you started on, its settings unchanged? Reopen: Studio on that mode?
+3. Same paths, then a half-press: the last thing highlighted kept? Reopen: Studio on it?
+4. Same, then let the camera sleep (or switch off) instead: the last thing kept, as a half-press?
+5. INFO on a Colour Profile in the camera's own strip, Mono tab, a mono look, OK: to shooting on the Monochrome Profile
+   (not back to the camera's strip)?
+
 ## R. Round 32 read: the stock mode in force, a restart (CADCOLOR 0.39, core 0066-0067, R5-35)
 Round 32's log (owner: a half-press over a stock mode once not kept; once Studio opened on Portra 400 after a stock
 mode; one restart). Host read: on a fresh store, until the camera's own screen had drawn the mode, Studio did not know

@@ -1,24 +1,24 @@
-# Test plan (round 33c card, CADCOLOR 0.41)
+# Test plan (round 33d card, CADCOLOR 0.42)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
-Detail: `CAMERA-TRIAL.md` section R (then Q).
+Detail: `docs/CAMERA-DAY-CHECKLIST.md` section S (then R).
 
-## 0. Mono look over a Colour Profile (fixed in 0.41)
-- On Portra 400: Mono tab → Hard Mono → Live View follows? Half-press → Hard Mono kept?
-- MENU instead → Portra 400 back? And a colour look over a mono profile.
-- If it freezes in the half-press again: note the steps, send the log.
+Switching reviewed as a whole (3042 host cases). One rule: what's highlighted shows in Live View;
+MENU puts back what you started on; OK / half-press / sleep / power-off keep the last highlighted.
 
-## 1. Strip preview over a stock mode (0.40)
-- On i-Enhance: Mono tab → scroll to Sepia → Live View sepia?
-- MENU → back to i-Enhance? Again, half-press on Sepia → Sepia kept?
-- Same on the Colour tab with a look, and over an ART filter.
+## 1. Any start, any tabs
+- Start on: Natural, Vivid, an ART filter, Color Creator, Colour Profile 1, Mono Profile 1.
+- Open Studio, cross 2-3 tabs, stop on something each time → Live View follows?
 
-## 2. Stock mode in force (0.39)
-- Power on, camera on i-Enhance or Vivid. Open Studio from control panel straight away → lands on that mode in Stock?
-- Scroll Stock → Live View follows? Half-press → mode kept?
-- Choose Color Creator in Stock, OK. Reopen → on Color Creator (not Portra)?
+## 2. Ways out
+- MENU → back on the start mode? Reopen → Studio on it?
+- Half-press → last highlighted kept? Reopen → on it?
+- Sleep (or power off) instead → kept, same as half-press?
 
-## 3. Restart watch
-- Open Studio from the control panel a lot, soon after power-on. If it restarts: send the log.
+## 3. From the camera's strip
+- INFO on Colour Profile 1 → Mono tab → mono look → OK → shooting, on the Mono Profile?
+
+## 4. Restart / freeze watch
+- If it restarts or freezes: note the steps, send the log.
 
 Report: number + OK / not OK + one line.

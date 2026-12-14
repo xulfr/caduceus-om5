@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-14 (round 33d: switching reviewed as a whole, owner).** Owner, after 33-33c each fixed one case: "can we
+not review the code". `switch_matrix` (test_studioflow.c, R5-36): 9 modes x 39 strip paths x 6 ways out x 1-2 entries,
+3042 cases, one set of rules. CADCOLOR 0.42 fixes what it found: `found_mode` (a lend left by sleep/power-off is the
+mode lent from, given back as the next visit opens), `library_focus` gives the lend back on the found kind, sleep and
+power-off adopt as a half-press (`shelf_over`), `mono_apply` to shooting when the mode changed, INFO on the strip
+takes a stale lend's profile. Checklist S; TEST-PLAN round 33d.
+
 **2026-12-14 (round 32 read; round 33 cards).** Log: on a fresh store `pm_stock_now` did not know the stock mode
 until the camera's own screen drew it (Studio stands in for the panel's drawing), so `sp_follow` returned (from ~0u):
 Stock scrolled without showing modes and a half-press kept nothing; Vivid (UI 0) was never known; Color Creator in
@@ -54,13 +61,6 @@ the `LT_STOCK` key branches and `lib_stock_move` gone: Left/Right and the front 
 `ws_trash` only on subheading tabs (owner: not down the sliders): Colour All/Wheel H/S/L, Split bands; a repeat = held:
 undone + `ws_peek`; mono and other screens a press nothing; `g_bin` beside those tabs; Grain one CK_PAIR (WP_GRAIN, WP_GRAIN_TYPE), the type bar faded at Off
 (`g_pair` dim 2). Checklist O.
-
-**2026-12-14 (round 28 read; round 29 cards).** Owner's test plan results in ROADMAP R5-30..33. Crash run 053FEFAE:
-RAM log last line the core task's `kind tables back` 3 s after a half-press left the screen and 0.3 s after a RAW+JPEG
-shot: core 0062 `kt_core_calm` needs app 0x5100, `!drv_card_busy()`, `!drv_prof_take_recent()`. CADCOLOR 0.33: Stock
-live (`sp_follow` in `library_focus`, `sp_back` via `cp_give_back`/`mono_end`, kept in `shelf_over`, `last_stock` store
-key 10, `land_item` from `stock_item_now`); INFO on Stock nothing; mono `mp_preview`/`mp_adopt`/`mp_applied` share the
-cp table (`cp_mono`); `ws_base_on`/`ws_effects_on` (cfg camera_base/effects, off); camera.ini CADND off, optics off.
 
 Earlier: 2026-12-08, the 12-10 boot work and 12-11 up to round 15 are in
 [docs/archive/HANDOVER-2026-12-10.md](docs/archive/HANDOVER-2026-12-10.md); 2026-12-06 and 12-07 (Color Creator home, recipe format v2, effects, C1-C4 recall, Studio redesign

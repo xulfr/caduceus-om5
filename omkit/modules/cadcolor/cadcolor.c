@@ -1226,6 +1226,20 @@ static u32 lent_get(void)
     u32 p=api->prof_get();
     return cp_lent>=0 && p==lent_prof()?OMK_PROF_NONE:p;
 }
+/* Round 33d (owner, after rounds 33-33c each fixed one more case: "can we not review the code to make sure switching
+ * between all types is going to work"): the mode the user is on - while a profile is lent for a preview, the mode it was
+ * lent from (Natural, a stock mode, Color Creator or a profile of the other kind), else the profile in force. A lend
+ * the camera no longer holds is dropped */
+static int lend_held(void)
+{
+    if(cp_lent<0)return 0;
+    if(api->prof_get()!=lent_prof()){cp_lent=-1;return 0;}
+    return 1;
+}
+static u32 found_mode(void)
+{
+    return lend_held()?cp_lent_from:api->prof_get();
+}
 static void cp_applied(u32 k,const u16 *cells,u32 n);
 static int cp_own_of(u16 cell,s16 *v);
 static int write_look(u32 k, const look_t *l, int wb, int kelvin)
@@ -1394,7 +1408,7 @@ static void homes_persist(void)
 /* Round 28 (owner, round 27: scrolling to Gold and half-pressing shot Gold, but Studio still said Kodachrome): the
  * screen left by a half-press (or its timeout) over a look the strip shows whole keeps that look, as OK would - its
  * camera settings are in the profile already (the preview wrote them); the rest (the look's name and own settings, its
- * tables) on the core task as after OK. Sleep and power-off do not: the profile's own come back at the next key */
+ * tables) on the core task as after OK. Round 33d: sleep and power-off too (one rule for every way out but MENU) */
 static void cp_adopt(void)
 {
     int i=cp_item,k=cp_k;
@@ -1431,7 +1445,10 @@ static void se_left(void);
 static void shelf_over(u32 gen, u32 reason, void *ctx)
 {
     (void)ctx;
-    if (gen == visit && reason == OMK_VISIT_END_LEAVE && adopt_on)
+    /* round 33d (the switch review): one rule for every way out but MENU - a half-press, OK's timeout, sleep and
+       power-off all keep what is highlighted, as a stock mode shown stays (below); power-off loses Studio's memory, so a
+       lend left there could never be given back, and the profile would keep the preview's settings unrecorded */
+    if (gen == visit && reason >= OMK_VISIT_END_LEAVE && reason <= OMK_VISIT_END_OFF && adopt_on)
         cp_mono ? mp_adopt() : cp_adopt();
     if (gen == visit)
         se_left();                          /* a stock mode's settings: written as they changed - they stay */
@@ -1647,6 +1664,8 @@ static int mono_visit_open(u32 k,int nodest)
     if (!visit)
         return 0;
     mono_visit = 1;
+    if (lend_held() && (!nodest || !cp_lent_mono))
+        cp_give_back();                     /* round 33d: as library_open */
     if (mono_draw()) {                      /* not shown: the camera's screen stays usable */
         mono_end();
         return 0;
@@ -1723,12 +1742,13 @@ static void sp_follow(int item)
 /* Moving between kinds changes only the editor context. Camera selection waits for OK. */
 static void library_focus(int item)
 {
-    u32 p=lent_get(), n=OMK_PROF_NUM(p);
-    int valid=p!=OMK_PROF_NONE && n>=1 && n<=PROFILES;
+    u32 p=found_mode(), n=OMK_PROF_NUM(p);
+    int valid=p<0x20u && n>=1 && n<=PROFILES;
     int kind=item>=0?item>=nlooks:item==LR_NEW_MONO?1:item==LR_NEW?0:item==LR_SETTINGS?mono_visit:valid && OMK_PROF_IS_MONO(p);
     if(kind!=mono_visit){
         mono_visit=kind;
         no_dest=!valid || !!OMK_PROF_IS_MONO(p)!=mono_visit;
+        if(!no_dest && cp_lent>=0)cp_give_back();   /* round 33d: back on the found profile's kind - it, not a lend */
         int slot=no_dest?0:(int)n-1;
         if(cc_home && !mono_visit){no_dest=mode_now()!=OMK_PROF_CC;slot=CC_SLOT;}   /* colour: always Color Creator */
         if(mono_visit){
@@ -1807,8 +1827,10 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
 {
     u16 cells[MONO_CELLS];
     s16 values[MONO_CELLS];
+    int chosen=0;                           /* the camera's mode changed in this press */
     if(mono_cc){
         int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
+        chosen=mode_now()!=OMK_PROF_CC;
         const struct mono_look *look=draft?&mono.draft:mono_at(&mono_lib,mono.cursor);
         if(mono_to_cc(look,draft?look->name:mono_names[mono.cursor])){mono_draw();return 0;}
         no_dest=0;
@@ -1819,7 +1841,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
         }
         api->log(self,OMK_LOG_INFO,"color creator: monochrome %s",save?"draft":mono_names[mono.cursor]);
         mono_end();
-        d->leave=from_scp?OMK_PM_LEAVE_SHOOTING:0;
+        d->leave=from_scp || chosen?OMK_PM_LEAVE_SHOOTING:0;   /* round 33d: as below */
         return 1;
     }
     if(no_dest){
@@ -1835,6 +1857,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
             cp_lent=-1;
         }
         mono.slot=(int)k;style.home[1]=(int)k;no_dest=0;
+        chosen=1;
     }
     int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
     const struct mono_look *look=draft?&mono.draft:mono_at(&mono_lib,mono.cursor);
@@ -1855,7 +1878,9 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
     }
     mono_gone[k][0] = 0;
     api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, save?"draft":mono_names[mono.cursor]);
-    if (from_scp) {                     /* opened from the control panel: back to shooting, as the camera's OK */
+    if (from_scp || chosen) {           /* opened from the control panel: back to shooting, as the camera's OK; round
+                                           33d: from INFO on the camera's strip with the mode changed too - the strip's
+                                           own highlight is the old mode's, and its OK would put that back */
         mono_end();
         d->leave = OMK_PM_LEAVE_SHOOTING;
         return 1;
@@ -3307,8 +3332,8 @@ static int cp_own_of(u16 cell,s16 *v)
  * key of the visit. The first preview over plain Natural chooses the home Colour Profile (Colour Profile 1 until one is
  * chosen) for it; the visit still has no profile to apply to (OK goes home or asks, as before). Left for the stock
  * modes (MENU): the profile's own settings back, then Natural, in that key. A visit ended outside Studio's keys (a
- * half-press) cannot choose: the camera stays on the lent profile, the next visit opens as over Natural (lent_get) and
- * goes on with it. 1 - lent: preview_k is that profile */
+ * half-press) cannot choose: cp_adopt keeps the look there; a lend left behind (a write refused) is the mode lent from
+ * at the next visit (found_mode, round 33d), given back as it opens unless the strip lends it again. 1 - lent */
 static int cp_lend(int mono)
 {
     int k,rc;
@@ -4008,6 +4033,9 @@ static int library_open(u32 k, int nodest)
         return 0;
     }
     no_dest = nodest;
+    if (lend_held() && (!nodest || cp_lent_mono || LR_IS_MODE(style.lib_item)))
+        cp_give_back();                     /* round 33d: a lend the last visit left (power-off, a refused write) - the
+                                               mode found back, unless the colour strip lends it again at once */
     if (shelf_draw()) {                     /* not shown: the camera's screen stays usable */
         api->visit_end(self, visit);
         shelf_over(visit, 0, 0);
@@ -4015,8 +4043,6 @@ static int library_open(u32 k, int nodest)
     }
     if (studio_on)
         preview_follow();                   /* R5-16: the highlighted look over Live View from the first frame */
-    if (cp_lent >= 0 && LR_IS_MODE(style.lib_item))
-        cp_give_back();                     /* round 28: landed on Natural in Stock - Natural again, not a lent profile */
     return 1;
 }
 
@@ -4082,6 +4108,10 @@ static int shelf_keys_in(omk_ev_pm_key *d)
     }
     if (!visit) {
         p = api->prof_get();
+        if (d->key == OMK_KEY_INFO && d->item == OMK_PM_ITEM_STRIP && lend_held()) {
+            api->log(self, OMK_LOG_INFO, "studio: mode %x not back - INFO on the camera's strip keeps %x", cp_lent_from, p);
+            cp_lent = -1;                   /* round 33d: chosen on the camera's own strip */
+        }
         if (studio_on && d->key == OMK_KEY_INFO && d->item == OMK_PM_ITEM_STRIP && p != OMK_PROF_NONE &&
             OMK_PROF_IS_MONO(p) && OMK_PROF_NUM(p) >= 1 && OMK_PROF_NUM(p) <= PROFILES)
             return mono_keys(d);
@@ -4210,7 +4240,7 @@ static void on_key(omk_ev *ev, void *data, void *ctx)
 static void on_entry(omk_ev *ev, void *data, void *ctx)
 {
     omk_ev_pm_entry *d = data;
-    u32 p = lent_get(), n = OMK_PROF_NUM(p);
+    u32 p = found_mode(), n = OMK_PROF_NUM(p);   /* round 33d: a lend left by sleep or power-off: the mode lent from */
     int ok;
 
     (void)ctx;
@@ -4219,7 +4249,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
         return;
     }
     mono_collect();
-    int valid=p!=OMK_PROF_NONE && n>=1 && n<=PROFILES;
+    int valid=p<0x20u && n>=1 && n<=PROFILES;
     if(mono_keep && !mono_job){
         int same=valid && OMK_PROF_IS_MONO(p);
         ok=mono_visit_open(same?n-1:0,!same);
