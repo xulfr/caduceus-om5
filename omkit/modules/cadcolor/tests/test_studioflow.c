@@ -570,13 +570,11 @@ static void mono_flow(void){
         CHECK(mono.row[MT_FILTER]==count-1);                                               /* and the foot */
         press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(mono.tool==MT_FILTER && mono.focus && mono.row[MT_FILTER]==count-2);
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_FILTER && mono.row[MT_FILTER]==count-1);   /* rear: rows */
-        if(count>1){                        /* round 30: the trash button - a press the next row, round; held Live View */
-            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==0 && !style.ws_peek);snapshot("mono-trash");
-            press_raw(OMK_KEY_DELETE_UP,0);
-            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==1);
-            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==0 && style.ws_peek);
-            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && mono.row[MT_FILTER]==0);
-            mono.row[MT_FILTER]=count-1;
+        {                                   /* round 30: the trash button - no subheadings: a press nothing; held Live View */
+            int r0=mono.row[MT_FILTER];
+            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==r0 && !style.ws_peek);
+            press_raw(OMK_KEY_DELETE,0);CHECK(mono.row[MT_FILTER]==r0 && style.ws_peek);
+            press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && mono.row[MT_FILTER]==r0);
         }
         press_raw(OMK_KEY_MENU,0);press_raw(OMK_KEY_MENU_UP,0);CHECK(!mono.focus);
         press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.tool==MT_TONING && !mono.focus);
@@ -847,12 +845,16 @@ static void actions_flow(void){
             wsd.adj[WP_GRAIN_TYPE]=0;wsd.adj[WP_GRAIN]=0;
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
-        {   /* Round 30: the trash button - a press the next of the panel's group (Colour: H, S, L, round), held
-               (the camera repeats it) Live View only with the press undone, its release the panels again */
+        {   /* Round 30 (owner): the trash button - a press the next subheading tab (Colour All / Wheel: H, S, L,
+               round); on sliders only (One) nothing. Held (the camera repeats it) Live View only with the press
+               undone, its release the panels again */
             ws_to(WT_COLOUR,0);
-            int v0=style.ws_view[WT_COLOUR];
-            CHECK(style.ws_ctl[WT_COLOUR]==0);
-            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==1 && !style.ws_peek && style.ws_part==WS_PART_CTL);
+            int v0=style.ws_view[WT_COLOUR],part0;
+            CHECK(v0==0 && style.ws_ctl[WT_COLOUR]==0);
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);   /* One: the sliders - nothing */
+            CHECK(style.ws_ctl[WT_COLOUR]==0 && !style.ws_peek);
+            press_raw(OMK_KEY_INFO,0);CHECK(style.ws_view[WT_COLOUR]==1);part0=style.ws_part;
+            press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==1 && !style.ws_peek && style.ws_part==part0);
             snapshot("st-colour-trash");
             press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek);
             press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DELETE_UP,0);CHECK(style.ws_ctl[WT_COLOUR]==2);
@@ -861,10 +863,11 @@ static void actions_flow(void){
             press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_peek && style.ws_ctl[WT_COLOUR]==0);   /* held: undone, peek */
             press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_peek && style.ws_ctl[WT_COLOUR]==0);
             press_raw(OMK_KEY_DELETE_UP,0);CHECK(!style.ws_peek && style.ws_ctl[WT_COLOUR]==0);
-            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_RIGHT,0);   /* its release lost: the next key, fresh */
+            press_raw(OMK_KEY_DELETE,0);press_raw(OMK_KEY_DIAL_REAR,1);press_raw(OMK_KEY_DIAL_REAR,-1);   /* its release lost: the next key, fresh */
             CHECK(!style.ws_peek && style.ws_ctl[WT_COLOUR]==1);
             press_raw(OMK_KEY_DELETE,0);CHECK(style.ws_ctl[WT_COLOUR]==2 && !style.ws_peek);press_raw(OMK_KEY_DELETE_UP,0);
-            CHECK(style.ws_view[WT_COLOUR]==v0);
+            while(style.ws_view[WT_COLOUR]!=v0)press_raw(OMK_KEY_INFO,0);
+            style.ws_ctl[WT_COLOUR]=0;
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
             /* Split tone: the bands */
             ws_to(WT_SPLIT,0);int b0=style.ws_band%3;

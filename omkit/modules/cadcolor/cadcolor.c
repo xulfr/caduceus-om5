@@ -1968,20 +1968,12 @@ static int mono_keys(omk_ev_pm_key *d)
     }
     if (mono.page == MP_EDITOR && mono.focus && mono.live) {   /* R5-15: the trash button held - Live View only */
         if (d->key == OMK_KEY_DELETE || d->key == OMK_KEY_DELETE_UP) {
-            int *row = &mono.row[mono.tool], count = mono_rows(mono.tool);
-            if (d->key == OMK_KEY_DELETE_UP)    /* round 30, as colour's ws_trash: a press the next row, held Live View */
+            if (d->key == OMK_KEY_DELETE_UP)    /* round 30, as colour's ws_trash */
                 trash_down = trash_held = style.ws_peek = 0;
-            else if (!trash_down) {
+            else if (!trash_down)               /* round 30: a press nothing (no subheadings); held Live View */
                 trash_down = 1;
-                trash_held = 0;
-                trash_was.ctl = (signed char)*row;
-                if (count > 0)
-                    *row = (*row + 1) % count;
-            } else {
-                if (!trash_held)
-                    *row = trash_was.ctl;
-                trash_held = style.ws_peek = 1;
-            }
+            else
+                style.ws_peek = 1;
             mono_draw();
             d->leave = 0;
             return 1;
@@ -3304,10 +3296,11 @@ static void preview_follow(void)
 }
 static int ok_wait;                     /* an OK inside a tool, its release or hold to come */
 /* The workspace's keys (spec 3.1): the gold bar is where the D-pad acts */
-/* Round 30 (owner: "use the trash button to cycle Hue / Saturation / Lightness ... and the same pattern on other
- * screens"): a press of the trash button is the next of the panel's group, going round - Colour its H, S, L; Split tone
- * its bands; Points mode the point; elsewhere the next control - the front dial then on it. Held (the camera repeats a
- * held key) it is R5-15's Live View only, as before: the press's step undone, the panels hidden until it is let go */
+/* Round 30 (owner: "use the trash button to cycle Hue / Saturation / Lightness", then: "on ... where you have H S L as
+ * subheadings, not for cycling down the sliders"): a press of the trash button is the next subheading tab, going round -
+ * Colour's All and Wheel views their H, S, L; Split tone its bands. Elsewhere (sliders only) a press does nothing. Held
+ * (the camera repeats a held key) it is R5-15's Live View only, as before: the press's step undone, the panels hidden
+ * until it is let go */
 static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const struct ws_stop *st,int k,int at)
 {
     int *sel=&style.ws_ctl[t];
@@ -3324,18 +3317,12 @@ static void ws_trash(int key,int t,int view,const struct ws_ctl *c,int n,const s
     trash_down=1;trash_held=0;style.ws_peek=0;
     trash_was.part=(signed char)style.ws_part;trash_was.half=(signed char)style.ws_half;trash_was.ctl=(signed char)*sel;
     trash_was.band=(signed char)style.ws_band;trash_was.point=(signed char)style.ws_point;
-    if(style.ws_point>=0){                  /* Points mode: the next point */
-        struct rx_curve pc;
-        ws_points(&wsd,&pc);
-        if(pc.n>0)style.ws_point=(style.ws_point+1)%pc.n;
-    }else if(t==WT_COLOUR){
-        *sel=(*sel+1)%(n<3?(n>0?n:1):3);
-        if(view==0)style.ws_part=WS_PART_CTL;   /* one colour: onto its slider, the front dial's */
-        style.ws_half=0;
-    }else if(t==WT_SPLIT && n>=3){
+    if(t==WT_COLOUR && view!=0)*sel=(*sel+1)%(n<3?(n>0?n:1):3);   /* the H S L tabs; the D-pad stays where it is */
+    else if(t==WT_SPLIT && n>=3){
         int b=(style.ws_band%3+1)%3;
-        style.ws_band=b;*sel=b;style.ws_part=WS_PART_CTL;style.ws_half=0;
-    }else if(k>0)ws_stop_go(&st[(at+1)%k]);
+        style.ws_band=b;*sel=b;
+    }
+    (void)st;(void)k;(void)at;
     (void)c;
 }
 static int workspace_key(omk_ev_pm_key *d)

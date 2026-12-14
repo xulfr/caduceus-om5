@@ -1131,8 +1131,8 @@ static void panel_fit(struct display_list *d)
 }
 /* R5-15: what the picture shows when it is not the change (owner: not a pill over Live View) - a small line at the
    panel's foot (a full panel: small at the picture's foot) */
-/* Round 30: the trash button's sign - a small bin - and what its press goes to next (ws_trash), on the note's line at
-   the panel's foot, right; a full panel: a small pill at the picture's foot, beside the note's */
+/* Round 30 (owner): the trash button's sign - a small bin - beside the subheadings its press steps round (ws_trash):
+   Colour's H S L (All, Wheel), Split tone's bands */
 static void g_bin(struct display_list *d,int x,int y,unsigned colour)
 {
     shelf_box(d,x+4,y-15,6,2,1,colour);             /* the handle */
@@ -1140,28 +1140,13 @@ static void g_bin(struct display_list *d,int x,int y,unsigned colour)
     shelf_box(d,x+2,y-10,10,11,2,colour);           /* the bin */
     shelf_box(d,x+5,y-8,1,7,0,T_INK);shelf_box(d,x+8,y-8,1,7,0,T_INK);
 }
-static void g_note2(struct display_list *d,const char *w,const char *bin)
+static void g_note(struct display_list *d,const char *w)
 {
-    int at=RAIL_RIGHT+2;
-    if(!w&&!bin)return;
-    if(g_bottom+22<=462){
-        int y=g_bottom+22,bw=0;
-        if(bin){bw=label_right(d,PANEL_X+PANEL_W-16,y,15,150,T_MUTED,bin);g_bin(d,PANEL_X+PANEL_W-16-bw-20,y,T_MUTED);bw+=28;}
-        if(w)label(d,PANEL_X+16,y,15,PANEL_W-32-bw,T_MUTED,w);
-        return;
-    }
-    if(w){                              /* a full panel: small at the picture's foot, as before */
-        int ww=display_advance(15,w);
-        st_glass(d,at,436,ww+24,30,ST_R,0xb0u,T_LINE,3);
-        label(d,at+12,456,15,ww,T_MUTED,w);
-        at+=ww+32;
-    }
-    if(bin && at<PANEL_X-60){
-        int ww=display_advance(15,bin);
-        if(at+ww+44>PANEL_X-4)ww=PANEL_X-4-at-44;
-        st_glass(d,at,436,ww+44,30,ST_R,0xb0u,T_LINE,3);
-        g_bin(d,at+10,457,T_MUTED);label(d,at+32,456,15,ww,T_MUTED,bin);
-    }
+    if(!w)return;
+    if(g_bottom+22<=462){label(d,PANEL_X+16,g_bottom+22,15,PANEL_W-32,T_MUTED,w);return;}
+    int ww=display_advance(15,w);       /* a full panel: small at the picture's foot, as before */
+    st_glass(d,RAIL_RIGHT+2,436,ww+24,30,ST_R,0xb0u,T_LINE,3);
+    label(d,RAIL_RIGHT+14,456,15,ww,T_MUTED,w);
 }
 /* R5-14: the part of the panel the D-pad is on (WS_PART_*) and, on a pair, its bar; set by draw_see_through */
 static int g_part,g_half,g_band;
@@ -1382,6 +1367,7 @@ static void v_colour_all(struct display_list *d,int sel,int sector,const struct 
         if(on)shelf_box(d,tx+16,162,tw-32,3,1,T_GOLD);
         hit_add(tx,128,tw,40,HIT_CTL,i,-1,-1,0,0,0);
     }
+    g_bin(d,x+14,155,T_MUTED);              /* round 30: the trash button steps the tabs */
     if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,128,w-16,42,ST_R,T_GOLD<<8|255u,8);
     shelf_box(d,x+12,170,w-24,1,0,T_LINE);
     int p0=base[tab],lo=ws_lo(p0),hi=ws_hi(p0);
@@ -1418,7 +1404,8 @@ static void v_colour_wheel(struct display_list *d,int sel,int sector,const struc
     /* R5-15: no BEFORE/inside, no box round the H S L line (the D-pad on it: a gold rule under it) */
     if(g_part==WS_PART_ROW)shelf_box(d,PANEL_X+16,454,PANEL_W-32,3,1,T_GOLD);
     shelf_box(d,PANEL_X+30,429,18,18,5,sector_rgb(v,sector,0,0,0));
-    label(d,PANEL_X+58,444,18,110,T_CREAM,ws_sectors[sector]);
+    label(d,PANEL_X+58,444,18,88,T_CREAM,ws_sectors[sector]);
+    g_bin(d,PANEL_X+150,445,T_MUTED);       /* round 30: the trash button steps H S L */
     static const signed char base[3]={WP_HUE,WP_SAT,WP_LIGHT};static const char *const n[3]={"H ","S ","L "};
     for(int j=0;j<3;j++){
         int q=0;t[0]=0;ln_put(t,16,&q,n[j]);ln_put(t,16,&q,ws_text(v,base[j]+sector,u));
@@ -1433,13 +1420,14 @@ static void v_colour_wheel(struct display_list *d,int sel,int sector,const struc
 static void g_bands(struct display_list *d,int y)
 {
     static const char *const bands[3]={"Shadows","Midtones","Highlights"};
-    int x=PANEL_X,w=PANEL_W,bw=(w-24)/3;
+    int x=PANEL_X,w=PANEL_W,bw=(w-44)/3;   /* round 30: room for the bin on the left */
     for(int i=0;i<3;i++){
-        int bx=x+12+i*bw,on=i==g_band;
+        int bx=x+32+i*bw,on=i==g_band;
         display_type(d,bx+bw/2,y+26,display_advance(18,bands[i])<=bw-10?18:15,bw-4,1,rgba(on?T_GOLD:T_MUTED),bands[i]);
         if(on)shelf_box(d,bx+16,y+34,bw-32,3,1,T_GOLD);
         hit_add(bx,y,bw,42,HIT_CTL,i,-1,-1,0,0,0);
     }
+    g_bin(d,x+14,y+27,T_MUTED);             /* round 30: the trash button steps the bands */
     if(g_part==WS_PART_ROW)shelf_box_rgba(d,x+8,y,w-16,44,ST_R,T_GOLD<<8|255u,8);
 }
 static void g_band_sliders(struct display_list *d,int y,const struct ws_ctl *c,int sel,const struct recipe *v)
@@ -1938,11 +1926,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
         int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
         const char *w=f<0||live||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f==WP_GRAIN?"Live View: approx.":f>=WP_HALATION?"Stills only":
                       cam?"On the camera's mode":"Set on Done";
-        /* round 30: the trash button's next - Colour its H, S or L; Split tone its band; elsewhere the next */
-        static const char *const hsl_names[3]={"Hue","Saturation","Lightness"};
-        const char *bin=s->ws_point>=0?"Next point":t==WT_COLOUR?hsl_names[(sel+1)%3]:
-                        t==WT_SPLIT&&n>=3?c[(g_band+1)%3].label:"Next";
-        if(!s->ws_rail)g_note2(d,w,bin);
+        if(!s->ws_rail)g_note(d,w);
     }
     panel_fit(d);
 }
@@ -2058,9 +2042,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     }
     {
         int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING||(tool==MT_TONE&&s->cc_live));   /* R5-9: tone on CC */
-        const char *bn=0,*bv;
-        if(n>1){mono_row_text(s,ui,mono_control_at(tool,(ui->row[tool]+1)%n),&bn,&bv,number);}   /* round 30 */
-        if(!ui->rail)g_note2(d,live?0:"Shows after Save",bn);
+        if(!ui->rail)g_note(d,live?0:"Shows after Save");
     }
     panel_fit(d);
 }

@@ -1,4 +1,4 @@
-# Test plan (round 30 card, CADCOLOR 0.34)
+# Test plan (round 30 card, CADCOLOR 0.35)
 
 Debug card. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 Detail: `CAMERA-TRIAL.md` section O (then N).
@@ -11,9 +11,9 @@ Detail: `CAMERA-TRIAL.md` section O (then N).
 - Start from / Blend with: front dial steps, neighbours shown. Clearer?
 
 ## 3. Trash button (new)
-- Colour One: tap = H → S → L → H; front dial then changes that one?
-- Hold = picture only; let go = panels back, same slider as before?
-- Split / Tone / WB / Mono: tap = next (bin icon at panel foot says which)?
+- Colour All / Wheel: tap = H → S → L tab, round (bin icon by the tabs)?
+- Split tone: tap = next band (Shadows → Midtones → Highlights)?
+- Hold = picture only; let go = panels back. Other screens: tap does nothing?
 
 ## 4. Grain (new)
 - Detail = Sharpness + Grain (2 bars: amount, type). Type faded when Off, still settable?
