@@ -1442,7 +1442,7 @@ static void v_effects(struct display_list *d,const struct ws_ctl *c,int n,int se
     label(d,P_X0,92,FS_HEAD,P_W,on?T_GOLD:T_MUTED,c[0].label);
     for(int k=-1;k<=1;k++){
         int t=e+k,x=P_X0+(k+1)*(tw+12);
-        if(t<0||t>=WE_COUNT)continue;   /* held at either end */
+        if(t<0||t>=ws_effect_count())continue;   /* held at either end (round 49: the ART effects with art_effects) */
         effect_swatch(d,x,y,tw,th,t,!k,on);
         if(k)shelf_box_rgba(d,x,y,tw,th,6,T_INK<<8|0x70u,0);   /* beside: faded */
         display_type(d,x+tw/2,y+th+20,FS_HEAD,tw,1,rgba(!k?(on?T_GOLD:T_CREAM):T_MUTED),cap[t]);

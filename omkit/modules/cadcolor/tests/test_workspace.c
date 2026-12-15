@@ -386,6 +386,15 @@ static void format_v2(void)
         ws_value(&dr, &r);
         CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 4 && !r.x[RX_ART]);
         CHECK(!strcmp(ws_effect_note(WE_NONE), "One effect at a time") && ws_effect_note(WE_ART + 2)[0]);
+        /* round 49: without [CADCOLOR] art_effects the ART effects are not offered, and a recipe's is not shown */
+        ws_art_on = 0;
+        ws_set(&dr, WP_EFFECT, WE_ART + 1);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_WEDGE && !r.x[RX_ART] && ws_hi(WP_EFFECT) == WE_WEDGE);
+        r.x[RX_ART] = 2;
+        r.x[RX_WHITE_EDGE] = 0;
+        CHECK(ws_effect(&r) == WE_NONE);
+        ws_art_on = 1;
     }
     /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
     memset(&v, 0, sizeof(v));
@@ -428,6 +437,7 @@ static void format_v2(void)
 int main(void)
 {
     ws_base_on = ws_effects_on = 1;         /* every row; round 28's defaults checked below */
+    ws_art_on = 1;                          /* round 49: the ART effects offered (art_effects = on) */
     {
         struct ws_ctl c[WS_CTLS];
         ws_base_on = ws_effects_on = 0;

@@ -26,6 +26,16 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 49 read; round 50 cards).** Log (runs CECC185E, 8CDDC1AD, 44AAADB9; two battery pulls). Core 0076's
+Live View mask works: Vignette, Pin Hole, White Edge seen in Live View ("live view mask for job key 11, code a00 case 30").
+Run 1: opened from a stock mode (Studio lends Colour Profile 1), the Effects page did nothing - `ws_live` needs a slot
+(no_dest), so the draft's effects never went out; then a crash right after "kind tables back" at the half-press (open,
+no NMI record). CADCOLOR 0.56: `fx_send` (effects without own_x); `preview_follow` hands the draft's x to the lent
+profile (`lend_x/lend_k/lend_due`), the core task sends it and gives the profile's own back when the lend, the workspace
+or the visit ends. Run 2: a Star Light still hung the card write ("one moment", menu dead, battery pull; the log stops
+before it). CADCOLOR 0.56: the ART effects only with `[CADCOLOR] art_effects = on` (`ws_art_on`, `ws_effect_count`);
+a recipe's RX_ART is neither shown nor sent without it.
+
 **2026-12-15 (round 48 read; round 49 cards).** Log 4B1064CB: no effect showed. (1) Vignette, Pin Hole, White Edge:
 "live view mask not taken (-3)" each time - the arena hands out the uncached alias (0xa...), `drv_grain_live_mask` took
 only 0x6... and leaked each buffer; core 0076 takes either (and frees on refusal). The Live View mask has never run on
@@ -57,19 +67,6 @@ its aspect. Core 0073 (R5-42): `drv_grain_live_mask` - our 160x120 gain mask (gn
 graduated ND, host test `test_gndmask`) on the profile's photo Live View pass as effect 0xa00 / case 30 (the band
 shading's), descriptor to B+532 in the S hook, in place of LV grain on those passes; `[grain] live_mask = 0` off.
 CADCOLOR 0.52: an eighth tool Effects (`WT_FX`: Vignette, Graduated ND, ND edge) live, out of Detail; rail step 52.
-
-**2026-12-14 (rounds 43-44: ART census, HSL, rail order, owner).** Core 0071 (debug): the Live View census 64 kinds
-a CPU, full logged (graindrv.c `PC_MAX`), for the ART effects' Live View passes (R5-42, test plan 4; note
-research/ART-EFFECTS-ON-PROFILES-2026-12-14.md: the planner selector 0x6038a4f0 sends key 11 to the plain planner).
-CADCOLOR 0.51: the tool "Colour" is "HSL"; Colour grade's icon three wheels; the rail Base, White balance, Tone curve,
-HSL, Channel mix, Colour grade, Detail (enum `ws_tool` reordered, its tables by designator; tests `rail_to`).
-
-**2026-12-14 (round 42: Colour grade, owner).** CADCOLOR 0.50 (R5-41): Split tone is Colour grade (RapidRaw's).
-recipemix.h `RX_GRADE` (10, RX_COUNT 45), workspace.h `WP_GRADE`.. (`STUDIO_ADJ` 103), `ws_zone` (0..2 zones, 3
-global) picks WT_SPLIT's controls (Hue, Saturation, Luminance; Blending, Balance); a zone's Hue steps 10 degrees
-through its tint colour and `RX_GR_FINE` (`ws_step`, `ws_grade_pos`/`ws_grade_deg`); custom.c version 6; colmap.c
-`col_tone_deltas(tints, grade, ...)` (`cos64`, blending, global zone). studioui.c `grade_row`, `v_split`,
-`v_split_wheel` (touch idx 110+zone); cadcolor.c `grade_zone`/`zone_row`, `style.ws_band` gone. Checklist V12.
 
 ## Camera baseline
 

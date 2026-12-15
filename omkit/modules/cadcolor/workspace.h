@@ -106,6 +106,8 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS]);
 /* Round 28 (owner): the Base page's camera base and Mix in, and the stills-only effects (halation, glow, clarity,
  * vignette, the graduated ND) left out of Studio until they are rethought; [CADCOLOR] camera_base, effects = on */
 extern int ws_base_on, ws_effects_on;
+extern int ws_art_on;                       /* [CADCOLOR] art_effects (round 49, default off): the ART effects offered */
+int ws_effect_count(void);
 /* The Tone curve's channel (owner 2026-12-14): 0 RGB - the tone's points and Contrast; 1..3 R, G, B - that channel's
    five points (WP_RGB) */
 extern int ws_channel;

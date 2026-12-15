@@ -166,3 +166,10 @@ Owner: "full effect feature parity, all in live view", one effect at a time.
   run F1504CCD (round 33, no effects); it stays open (checklist R 6).
 - **Open:** a Live View route for the ART effects, either per frame on the passes (as the mask on case 30) or through
   the Live View job's own re-planning.
+
+## Round 49 on the camera
+
+- The Live View mask (core 0076) works: Vignette, Pin Hole and White Edge show in Live View.
+- A Star Light still never finished: "one moment", the card write never ended, keys dead, battery pull. The log stops
+  before the shot (card writes wait while the camera writes), so the stills route is unproven and unsafe. CADCOLOR 0.56
+  offers the ART effects only with `[CADCOLOR] art_effects = on`.

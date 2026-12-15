@@ -2408,6 +2408,7 @@ int main(void){
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */
     stock_live_on=0;                        /* the older flows: a stock mode chosen with OK only (round 28's own below) */
     ws_base_on=ws_effects_on=mono_effects_on=1;   /* the older flows: every row (round 28 leaves them out by default) */
+    ws_art_on=1;                            /* round 49: the ART effects offered */
     CHECK(press(OMK_KEY_INFO,0));snapshot("library");
     star(0);CHECK(stars_of(&library)==1);
     /* More on a card look (R5-16): Edit, Duplicate, favourite - nothing to rename or delete; MENU closes it */

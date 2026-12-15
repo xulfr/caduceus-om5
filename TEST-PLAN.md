@@ -1,21 +1,19 @@
-# Test plan (round 49, CADCOLOR 0.55; core 0076)
+# Test plan (round 50, CADCOLOR 0.56; core 0076)
 
 Debug card preferred. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 
-Round 48 read: Vignette/Pin Hole/White Edge never reached Live View (a buffer check refused the core's memory; fixed).
-The ART effects (Soft Focus .. Frame) are now **stills only**: in Live View they reached almost no frames, and Star
-Light made it jump. The half-press freeze looks like round 33's (no effect involved).
+Round 49 read: the Live View mask works. The ART effects (Soft Focus .. Frame) are off: a Star Light still hung the
+card. They only come back with `[CADCOLOR] art_effects = on` in OMKIT.INI - don't, for now.
 
-## 1. Live View (a Colour Profile)
-- Vignette -3, Pin Hole 3, White Edge 3: each shows in Live View? Colours right? Back to None: plain?
-- Soft Focus .. Frame: Live View stays plain and steady (no jumping) - expected.
+## 1. Effects from a stock mode
+- Camera on Natural (or Vivid). Open Studio, pick a look, Effects: Vignette, Pin Hole, White Edge show in Live View?
+- MENU back out: Natural plain again (no effect left)?
+- Half-press out of Studio instead: crash again? (round 49's first crash came here) Note the steps.
 
-## 2. Stills
-- One shot each: Soft Focus, Star Light, Blur T+B, Shade T+B, Frame. Effect in the picture? (No grain on these.)
-- Vignette -3, Pin Hole 3, White Edge 3 (grain Medium): in the picture?
-- Any shot black, stuck "busy", or a restart: say which.
+## 2. Stills on a Colour Profile
+- Vignette -3, Pin Hole 3, White Edge 3: one shot each. Effect in the picture? Play works, the card write ends?
 
-## 3. Half-press freeze
-- If the half-press freezes again: note the effect, the steps, send the log.
+## 3. Effects page
+- Only None, Vignette, Pin Hole, White Edge offered?
 
 Report: number + OK / not OK + one line.

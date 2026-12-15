@@ -550,7 +550,17 @@ static const char *dest_word(void)
 /* Halation, glow and grain of the recipe slot k holds (x: its format v2 fields, 0 none), on that picture mode's stills
  * (core API 38): Color Creator's under home = cc, else Colour Profile k + 1's. Radius and threshold as steps over
  * OMKIT.INI's [optics]; grain with its colour noise on the first tile */
+static void fx_send(u32 k, const signed char *x);
 static void effects_of(u32 k, const signed char *x)
+{
+    if (k < PROFILES)
+        for (u32 i = 0; i < RX_COUNT; i++)
+            own_x[k][i] = x ? x[i] : 0;
+    fx_send(k, x);
+}
+
+/* Round 49: the effects of x on slot k's picture mode, own_x not changed (a preview's, effects_of's) */
+static void fx_send(u32 k, const signed char *x)
 {
     omk_prof_fx fx;
     int rc;
@@ -558,9 +568,6 @@ static void effects_of(u32 k, const signed char *x)
     for (u32 i = 0; i < sizeof(fx); i++)
         ((u8 *)&fx)[i] = 0;
     fx.tile = -1;
-    if (k < PROFILES)
-        for (u32 i = 0; i < RX_COUNT; i++)
-            own_x[k][i] = x ? x[i] : 0;
     if (x && ws_effects_on) {               /* round 28: the stills-only effects off unless [CADCOLOR] effects = on */
         fx.optics[OMK_OPTICS_HALATION] = (u8)(x[RX_HALATION] < 0 ? 0 : x[RX_HALATION] > 5 ? 5 : x[RX_HALATION]);
         fx.optics[OMK_OPTICS_BLOOM] = (u8)(x[RX_GLOW] < 0 ? 0 : x[RX_GLOW] > 5 ? 5 : x[RX_GLOW]);
@@ -584,7 +591,8 @@ static void effects_of(u32 k, const signed char *x)
         /* core API 50 (0074): the ART filters' Pin Hole and White Edge */
         fx.pinhole = (u8)(x[RX_PINHOLE] < 0 ? 0 : x[RX_PINHOLE] > RX_ART_MAX ? RX_ART_MAX : x[RX_PINHOLE]);
         fx.white_edge = (u8)(x[RX_WHITE_EDGE] < 0 ? 0 : x[RX_WHITE_EDGE] > RX_ART_MAX ? RX_ART_MAX : x[RX_WHITE_EDGE]);
-        fx.art = (u8)(x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS ? 0 : x[RX_ART]);   /* core API 51 */
+        fx.art = (u8)(!ws_art_on || x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS ? 0 : x[RX_ART]);   /* core API 51; round 49:
+                                                                                             art_effects only */
     }
     if (x) {
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a
@@ -1225,6 +1233,11 @@ static int mp_item=-1;                    /* the mono strip's look the preview w
 static void mp_adopt(void);
 static void mp_applied(u32 k);
 static int cp_lent=-1;                      /* round 27: plain Natural lent to profile cp_lent for a preview, -1 not */
+/* Round 49 (owner: opened from a stock mode, the Effects page showed nothing; from the profile it did): the draft's
+ * effects on the lent profile while the workspace shows over it (lend_on), its own back after. lend_x/lend_k/lend_due
+ * from the UI task (preview_follow), lend_on the core task's */
+static signed char lend_x[RX_COUNT];
+static int lend_k=-1,lend_due,lend_on=-1;
 static u32 cp_lent_from=OMK_PROF_NONE;      /* round 33: the mode lent from (Natural, a stock mode, Color Creator) */
 static int cp_lent_mono;                    /* round 31: to Monochrome Profile cp_lent (the mono strip), else Colour */
 static int adopt_on=1;                      /* [CADCOLOR] half_press_keeps (round 28), default on */
@@ -3462,6 +3475,11 @@ static void preview_follow(void)
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}
+        if(no_dest && !cc_home && cp_lent>=0 && !cp_lent_mono && cp_lent==preview_k && preview_k<PROFILES){   /* round 49 */
+            int same=lend_k==preview_k;
+            for(int j=0;j<RX_COUNT && same;j++)same=lend_x[j]==r.x[j];
+            if(!same){for(int j=0;j<RX_COUNT;j++)lend_x[j]=r.x[j];lend_k=preview_k;lend_due=1;}
+        }
         cp_item=-1;                         /* a draft: only Save and apply makes it the profile's */
         dirty=1;
     }else if(lib_preview_on && studio_on && visit && !mono_visit && style.page==ST_LIBRARY && !style.sheet &&
@@ -4414,6 +4432,7 @@ static void load_looks(void)
     stock_live_on = api->cfg_bool(self, "stock_live", 1);
     ws_base_on = api->cfg_bool(self, "camera_base", 0);
     ws_effects_on = api->cfg_bool(self, "effects", 0);
+    ws_art_on = api->cfg_bool(self, "art_effects", 0);   /* round 49: a Star Light still hung the card write */
     mono_effects_on = ws_effects_on;
     {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
         static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
@@ -4513,6 +4532,14 @@ static void step(void *ctx)
     if(live_due){                           /* auto-apply: the draft's values in force */
         live_now=live_values;live_due=0;
         live_done(live_k,&live_now);
+    }
+    if(lend_due){                           /* round 49: the draft's effects on the lent profile */
+        lend_due=0;
+        if(lend_k>=0 && lend_k<PROFILES){fx_send((u32)lend_k,lend_x);lend_on=lend_k;}
+    }else if(lend_on>=0 && (!visit || mono_visit || !no_dest || cp_lent!=lend_on || style.page!=ST_WORKSPACE)){
+        u32 k=(u32)lend_on;                 /* the lend or the workspace over: the profile's own effects back */
+        lend_on=-1;lend_k=-1;
+        fx_send(k,own[k].on?own_x[k]:0);
     }
     if(!visit && ws_commit_due && !archive_job)ws_commit(1);   /* the visit ended with changes unsaved: saved now */
     if(!visit && preview_k>=0){preview_k=-1;dirty=1;}   /* see-through's preview ends with the visit */

@@ -86,7 +86,7 @@ const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "
 
 int ws_effect(const struct recipe *v)
 {
-    if (v->x[RX_ART] > 0 && v->x[RX_ART] <= RX_ART_EFFECTS)
+    if (ws_art_on && v->x[RX_ART] > 0 && v->x[RX_ART] <= RX_ART_EFFECTS)
         return WE_ART + v->x[RX_ART] - 1;
     return v->x[RX_WHITE_EDGE] > 0 ? WE_WEDGE : v->x[RX_PINHOLE] > 0 ? WE_PINHOLE : v->x[RX_SHADING] ? WE_VIGNETTE :
            WE_NONE;
@@ -135,7 +135,7 @@ int ws_hi(int p)
     if (p == WP_ART)
         return RX_ART_EFFECTS;
     if (p == WP_EFFECT)
-        return WE_COUNT - 1;
+        return ws_effect_count() - 1;
     if (p >= WP_GRADE)
         return p < WP_GLUM ? 1 : p == WP_GBLEND ? RX_GR_BLEND_MAX : p == WP_GHUE ? 35 : p == WP_GSAT ? 10 : RX_GR_LUM_MAX;
     if (p >= WP_RGB)
@@ -216,7 +216,7 @@ static void ws_effect_set(struct ws_draft *d, int e)
 {
     struct recipe v;
 
-    e = e < 0 ? 0 : e >= WE_COUNT ? WE_COUNT - 1 : e;
+    e = e < 0 ? 0 : e >= ws_effect_count() ? ws_effect_count() - 1 : e;
     ws_value(d, &v);
     ws_set(d, WP_SHADING, e != WE_VIGNETTE ? 0 : v.x[RX_SHADING] ? v.x[RX_SHADING] : -2);
     ws_set(d, WP_PINHOLE, e != WE_PINHOLE ? 0 : v.x[RX_PINHOLE] > 0 ? v.x[RX_PINHOLE] : 3);
@@ -358,6 +358,14 @@ static void ws_def(struct ws_ctl *c, const char *label, int kind, int front, int
 }
 
 int ws_base_on, ws_effects_on;
+/* Round 49 (owner: a Star Light still never finished writing, battery pull): the ART effects (Soft Focus .. Frame) only
+ * with [CADCOLOR] art_effects = on */
+int ws_art_on;
+
+int ws_effect_count(void)
+{
+    return ws_art_on ? WE_COUNT : WE_ART;
+}
 int ws_channel, ws_zone;
 
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
