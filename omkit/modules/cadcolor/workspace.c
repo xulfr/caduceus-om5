@@ -99,8 +99,8 @@ const char *ws_effect_note(int e)
     if (e < WE_ART)
         return "Live View and stills, with grain";
     if (e == WE_ART + 2 || e == WE_ART + 3)
-        return "Diorama's band; stills: no grain";
-    return "The camera's own; stills: no grain";
+        return "Diorama's band; stills only, no grain";
+    return "The camera's own; stills only, no grain";
 }
 
 int ws_lo(int p)

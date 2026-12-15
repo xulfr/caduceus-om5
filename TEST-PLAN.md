@@ -1,22 +1,21 @@
-# Test plan (round 48, CADCOLOR 0.54; core 0075)
+# Test plan (round 49, CADCOLOR 0.55; core 0076)
 
 Debug card preferred. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 
-New: Effects is one choice - None, Vignette, Pin Hole, White Edge, Soft Focus, Star Light, Blur T+B, Blur L+R,
-Shade T+B, Shade L+R, Frame (front dial along the tiles; Strength for the first three). One at a time.
-If Live View freezes with an effect: power off, set `[grain] live_art = 0` in OMKIT.INI, carry on, tell me which.
+Round 48 read: Vignette/Pin Hole/White Edge never reached Live View (a buffer check refused the core's memory; fixed).
+The ART effects (Soft Focus .. Frame) are now **stills only**: in Live View they reached almost no frames, and Star
+Light made it jump. The half-press freeze looks like round 33's (no effect involved).
 
-## 1. Live View (a Colour Profile), each effect for a few seconds
-- Does it show? Like the ART filter's own (Blur: the band where Diorama has it)?
-- Colours of the profile still right with it on? Stutter, freeze, black?
-- Back to None: plain again?
+## 1. Live View (a Colour Profile)
+- Vignette -3, Pin Hole 3, White Edge 3: each shows in Live View? Colours right? Back to None: plain?
+- Soft Focus .. Frame: Live View stays plain and steady (no jumping) - expected.
 
 ## 2. Stills
-- One shot each of Soft Focus, Star Light, Blur T+B, Shade T+B, Frame: matches Live View? (No grain on these.)
-- Pin Hole 3, White Edge 3, Vignette -3 (with grain Medium): as round 47.
+- One shot each: Soft Focus, Star Light, Blur T+B, Shade T+B, Frame. Effect in the picture? (No grain on these.)
+- Vignette -3, Pin Hole 3, White Edge 3 (grain Medium): in the picture?
 - Any shot black, stuck "busy", or a restart: say which.
 
-## 3. Older items
-- Round 47's if not done.
+## 3. Half-press freeze
+- If the half-press freezes again: note the effect, the steps, send the log.
 
-Report: number + OK / not OK + one line. CORE.LOG lines "ART effect" show what ran.
+Report: number + OK / not OK + one line.

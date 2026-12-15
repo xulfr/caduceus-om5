@@ -152,3 +152,17 @@ Owner: "full effect feature parity, all in live view", one effect at a time.
   grain (the grain needs the monochrome list).
 - **Untested**: whether the generic development 0x6038cbc4 gives a key-11 job its profile's colours, and the Live View
   cost per frame. CORE.LOG's "ART effect's list" lines give the planned steps.
+
+## Round 48 on the camera (log 4B1064CB) and core 0076
+
+- **Live View mask never ran.** `drv_grain_live_mask` returned -3 for every Vignette, Pin Hole and White Edge setting. The
+  core's arena hands out the uncached alias (0xa...; `drv_mem_region`) and the check accepted only the cached window
+  (0x6...), and it did not free the refused buffer. Core 0076 takes either alias and frees a refused buffer.
+- **ART flags reach almost no Live View frames.** In about 25 s only 4 Live View jobs were marked. The photo Live View
+  job is long-lived: it is made again at a half-press or a mode change, not per frame (the "45 a second" above is
+  wrong for the jobs; it holds for the passes). Star Light on such a job made Live View jump up and down. Soft Focus
+  and Blur showed nothing. Core 0076: `[grain] live_art` is 0 off, 1 stills only (the default), 2 stills and Live View.
+- **The half-press freeze** (app 5101, FCS tasks waiting) came after None, with every marked job ended. It matches
+  run F1504CCD (round 33, no effects); it stays open (checklist R 6).
+- **Open:** a Live View route for the ART effects, either per frame on the passes (as the mask on case 30) or through
+  the Live View job's own re-planning.

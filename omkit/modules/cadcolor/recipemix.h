@@ -71,7 +71,7 @@
 #define RX_ART_MAX 5
 #define RX_ART 47                           /* core API 51: one of the ART filters' effects, 0 none, 1..RX_ART_EFFECTS as
                                                OMK_ART_* (Soft Focus, Star Light, Blur top/bottom, left/right, Shade
-                                               top/bottom, left/right, Frame) - Live View and stills */
+                                               top/bottom, left/right, Frame) - stills (core 0076) */
 #define RX_ART_EFFECTS 7
 #define RX_GR_LUM_MAX 10
 #define RX_GR_BLEND_MAX 5

@@ -75,21 +75,22 @@
     "0072-graindrv-the-mask-effects-Live-View-passes-dumped-de.patch",
     "0073-R5-42-the-colour-profile-s-vignette-and-graduated-ND.patch",
     "0074-R5-42-Pin-Hole-and-White-Edge-on-the-colour-profile-.patch",
-    "0075-R5-42-the-ART-filters-effects-on-the-colour-profile-.patch"
+    "0075-R5-42-the-ART-filters-effects-on-the-colour-profile-.patch",
+    "0076-R5-42-Live-View-mask-buffer-from-the-arena-s-uncache.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "c5779355fe305c4f32dfe6d2ada83b430171e1ee6f2d16916220e20b97f45e14",
-      "size": 162496
+      "sha256": "2f91fb1ba63a4e43a64b866b1c79dafd9d8ceabeaa9985aa3308710d41cd42cc",
+      "size": 162624
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "297bb662a8c5ada25d548d299febe67627203a2bb3c93dffe5d95b770d734d99",
-      "size": 243776
+      "sha256": "50d4ebe03527a719111869ca100d0c415fb3f8c56f91f0dc6102f15ca4fbbb81",
+      "size": 243904
     },
     "CADCOLOR.OMM": {
-      "sha256": "970965f63f5b90dc4c69263c86ae99f98f42443ce59cb4f11d44cabcae0eee59",
-      "size": 160208
+      "sha256": "87f4006c334f926cc67167748654598c3c3ffae92313f7068a363aee28a54e22",
+      "size": 160220
     },
     "CADDRAWT.OMM": {
       "sha256": "567a6d12cea610cd6753e5fe27572c3de45dbf9b0667f087d30352755ac30e76",

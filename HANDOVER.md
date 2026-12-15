@@ -26,6 +26,15 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 48 read; round 49 cards).** Log 4B1064CB: no effect showed. (1) Vignette, Pin Hole, White Edge:
+"live view mask not taken (-3)" each time - the arena hands out the uncached alias (0xa...), `drv_grain_live_mask` took
+only 0x6... and leaked each buffer; core 0076 takes either (and frees on refusal). The Live View mask has never run on
+camera before. (2) ART effects: only 4 Live View jobs marked in 25 s - the Live View job is long-lived (made again at a
+half-press), so most frames never see the flag; Star Light on that job made Live View jump ("yo-yo"). Core 0076:
+`[grain] live_art` 0 off, 1 stills only (default), 2 stills and Live View (the round 48 route). CADCOLOR 0.55: the ART
+notes say "stills only". (3) The freeze (app 5101 after a half-press with no effect, all marked jobs ended) matches
+F1504CCD (round 33, no effects): open, checklist R 6. Live View ART effects need another route (open).
+
 **2026-12-15 (round 48: all the ART effects, one at a time, owner).** Core 0075 (API 51, `omk_prof_fx.art`
 OMK_ART_*): W marks the profile's photo Live View jobs (type 0x30, CPU 2) and stills (no grain on them) with the effect's
 job flag (0x80 Soft Focus, 0x40 Star Light, 0x100/0x200 Blur, 0x800/0x1000 Shade, 0x8000 Frame), keeps key 11 and
@@ -61,13 +70,6 @@ global) picks WT_SPLIT's controls (Hue, Saturation, Luminance; Blending, Balance
 through its tint colour and `RX_GR_FINE` (`ws_step`, `ws_grade_pos`/`ws_grade_deg`); custom.c version 6; colmap.c
 `col_tone_deltas(tints, grade, ...)` (`cos64`, blending, global zone). studioui.c `grade_row`, `v_split`,
 `v_split_wheel` (touch idx 110+zone); cadcolor.c `grade_zone`/`zone_row`, `style.ws_band` gone. Checklist V12.
-
-**2026-12-14 (round 41: R G B curves, owner).** CADCOLOR 0.49 (R5-40): recipemix.h `RX_RGB` (15 fields, RX_COUNT 35),
-workspace.h `WP_RGB` (adjustments 93, `STUDIO_ADJ`), `ws_channel` (0 RGB, 1..3 R G B) picks Tone's controls; custom.c
-version 5 (`CM_STATE_V4`); colmap.c `col_rgb_deltas` on the gamma part's deltas (cadcolor.c `tone_set`, `base_from`
-copies the fields to `prof_t.rgb`); studioui.c `g_column(...,cnt)`, `v_tone`/`v_tone_sliders` with the column
-(`chan_tags`, touch idx 100+, `rgb_off`), `g_cx` row indent; keys `tone_channel` (column, trash), `ws_reset_tool` all
-channels. R5-41: colour grade / channel mix proposal for the owner. Checklist V11.
 
 ## Camera baseline
 
