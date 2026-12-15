@@ -833,18 +833,31 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,0,"st-effects"},{WT_FX,1,"st-effects-pinhole"},{WT_FX,2,"st-effects-edge"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,1,"st-effects"},{WT_FX,2,"st-effects-pinhole"},{WT_FX,3,"st-effects-edge"},{WT_FX,5,"st-effects-star"},{WT_FX,6,"st-effects-blur"},{WT_FX,10,"st-effects-frame"},{WT_BASE,1,"st-base"}};
         t_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
             int gnd=0,vig=bars[i].tool==WT_FX,vctl=bars[i].ctl;
-            ws_to(bars[i].tool,bars[i].ctl);
+            ws_to(bars[i].tool,vig?0:bars[i].ctl);   /* Effects: the effect, vctl steps along */
             if(gnd){                        /* 2 stops over the top, the line 10 % higher; then back as it was */
                 struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
                 CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
             }
-            if(vig){                        /* R5-42: corners 2 darker / Pin Hole 3 / White Edge 3, live (no note); then back */
-                static const int px[3]={RX_SHADING,RX_PINHOLE,RX_WHITE_EDGE},by[3]={-2,3,3};
-                struct recipe r;press(OMK_KEY_DIAL_FRONT,by[vctl]);ws_value(&wsd,&r);CHECK(r.x[px[vctl]]==by[vctl]);
+            if(vig){                        /* R5-42 (owner 2026-12-14: one at a time): the front dial vctl effects along -
+                                               Vignette -2, Pin Hole 3, White Edge 3 (each alone), the ART effects; live */
+                struct recipe r;press(OMK_KEY_DIAL_FRONT,vctl);ws_value(&wsd,&r);CHECK(ws_effect(&r)==vctl);
+                if(vctl==WE_VIGNETTE)CHECK(r.x[RX_SHADING]==-2 && !r.x[RX_ART]);
+                if(vctl==WE_PINHOLE)CHECK(r.x[RX_PINHOLE]==3 && !r.x[RX_SHADING]);
+                if(vctl==WE_WEDGE)CHECK(r.x[RX_WHITE_EDGE]==3 && !r.x[RX_PINHOLE] && !r.x[RX_SHADING]);
+                if(vctl>=WE_ART)CHECK(r.x[RX_ART]==vctl-WE_ART+1 && !r.x[RX_SHADING] && !r.x[RX_PINHOLE] && !r.x[RX_WHITE_EDGE]);
+                {   /* the strength row of the vignette, Pin Hole, White Edge; none for the ART effects */
+                    struct ws_ctl c[WS_CTLS];int n=ws_controls(WT_FX,0,c),shown=0;
+                    for(int k=1;k<n;k++)shown+=!ws_ctl_hidden(c,k,&r);
+                    CHECK(shown==(vctl<WE_ART));
+                }
+                if(vctl==WE_ART+1){         /* the tiles: the one beside tapped, one step; back */
+                    CHECK(studio_touch(ST_TAP,635,150));ws_value(&wsd,&r);CHECK(ws_effect(&r)==vctl+1);
+                    CHECK(studio_touch(ST_TAP,400,150));ws_value(&wsd,&r);CHECK(ws_effect(&r)==vctl);
+                }
             }
             CHECK(style.see_through);snapshot(bars[i].name);
             if(bars[i].tool==WT_BASE){ws_base_on=0;draw_visit();snapshot("st-base-default");ws_base_on=1;draw_visit();}
@@ -870,7 +883,7 @@ static void actions_flow(void){
                 press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==0);
             }
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
-            if(vig){static const int by[3]={-2,3,3};press(OMK_KEY_DIAL_FRONT,-by[vctl]);}
+            if(vig){struct recipe r;press(OMK_KEY_DIAL_FRONT,-vctl);ws_value(&wsd,&r);CHECK(ws_effect(&r)==WE_NONE);}
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         {   /* Round 21: Grain type, the front dial through the tiles by name; round 30: one control, its second

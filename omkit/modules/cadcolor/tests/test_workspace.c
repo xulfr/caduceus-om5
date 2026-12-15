@@ -63,8 +63,8 @@ static void tools(void)
             for (int i = 0; i < n; i++) {
                 CHECK(c[i].label && c[i].label[0]);
                 if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR || c[i].kind == CK_KELVIN) {
-                    CHECK(c[i].front >= 0 && c[i].front < WP_COUNT);
-                    reached[c[i].front] = 1;
+                    CHECK(c[i].front >= 0 && (c[i].front < WP_COUNT || c[i].front == WP_EFFECT));
+                    reached[c[i].front == WP_EFFECT ? WP_ART : c[i].front] = 1;   /* the effect: the ART effect's */
                 }
                 if (c[i].kind == CK_PAIR) {
                     CHECK(c[i].rear == c[i].front + 1 || (c[i].front == WP_GRAIN && c[i].rear == WP_GRAIN_TYPE));
@@ -266,7 +266,7 @@ static void resets(void)
     ws_reset(&d, WP_TINT + 1);              /* nothing to reset: not dirty */
     CHECK(!d.dirty);
     ws_reset(&d, -1);
-    ws_reset(&d, WP_COUNT);
+    ws_reset(&d, WP_COUNT + 1);         /* WP_COUNT is the Effects choice (WP_EFFECT) */
     CHECK(!d.dirty);
 }
 
@@ -333,24 +333,60 @@ static void format_v2(void)
     /* round 30: Grain one pair - its strength, then its tile */
     CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].front == WP_GRAIN &&
           c[5].rear == WP_GRAIN_TYPE && c[6].front == WP_CLARITY);
-    /* R5-42: Effects - the Vignette, Pin Hole, White Edge (no graduated ND: owner 2026-12-14) */
+    /* R5-42 (owner 2026-12-14: one effect at a time): Effects - the effect, then the strength of the vignette, Pin Hole
+     * or White Edge, only the one in force shown */
     struct ws_ctl e[WS_CTLS];
-    CHECK(ws_controls(WT_FX, 0, e) == 3 && e[0].front == WP_SHADING && e[0].kind == CK_NUM && e[0].note);
-    CHECK(e[1].front == WP_PINHOLE && e[1].kind == CK_NUM && e[2].front == WP_WEDGE && e[2].kind == CK_NUM && e[2].note);
+    CHECK(ws_controls(WT_FX, 0, e) == 4 && e[0].front == WP_EFFECT && e[0].kind == CK_NUM);
+    CHECK(e[1].front == WP_SHADING && e[2].front == WP_PINHOLE && e[3].front == WP_WEDGE && e[3].note);
     memset(&v, 0, sizeof(v));
-    CHECK(!ws_ctl_hidden(e, 2, &v) && !strcmp(ws_summary(WT_FX, &v, t), "None"));
+    CHECK(ws_effect(&v) == WE_NONE && ws_ctl_hidden(e, 1, &v) && ws_ctl_hidden(e, 2, &v) && ws_ctl_hidden(e, 3, &v));
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "None") && !strcmp(ws_text(&v, WP_EFFECT, t), "None"));
+    CHECK(ws_lo(WP_EFFECT) == 0 && ws_hi(WP_EFFECT) == WE_COUNT - 1 && ws_hi(WP_ART) == RX_ART_EFFECTS);
     CHECK(!strcmp(ws_text(&v, WP_PINHOLE, t), "Off") && ws_lo(WP_WEDGE) == 0 && ws_hi(WP_PINHOLE) == RX_ART_MAX);
     v.x[RX_SHADING] = -2;
     CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Vignette") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Standard"));
-    v.x[RX_PINHOLE] = 3;
-    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Several") && !strcmp(ws_text(&v, WP_PINHOLE, t), "3") && !rx_check(v.x));
-    v.x[RX_SHADING] = 0;
-    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Pin Hole"));
-    v.x[RX_PINHOLE] = 0;
+    CHECK(!ws_ctl_hidden(e, 1, &v) && ws_ctl_hidden(e, 2, &v));
+    v.x[RX_PINHOLE] = 3;                    /* an older recipe with two: the core's order */
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Pin Hole") && !strcmp(ws_text(&v, WP_PINHOLE, t), "3") && !rx_check(v.x));
+    CHECK(ws_ctl_hidden(e, 1, &v) && !ws_ctl_hidden(e, 2, &v));
     v.x[RX_WHITE_EDGE] = 2;
-    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "White Edge"));
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "White Edge") && !ws_ctl_hidden(e, 3, &v));
+    v.x[RX_ART] = 3;
+    CHECK(ws_effect(&v) == WE_ART + 2 && !strcmp(ws_summary(WT_FX, &v, t), "Blur top/bottom") &&
+          ws_ctl_hidden(e, 3, &v) && !strcmp(ws_text(&v, WP_ART, t), "Blur top/bottom") && !rx_check(v.x));
+    v.x[RX_ART] = RX_ART_EFFECTS + 1;
+    CHECK(rx_check(v.x) == 1 + RX_ART);
+    v.x[RX_ART] = 0;
     v.x[RX_WHITE_EDGE] = RX_ART_MAX + 1;
     CHECK(rx_check(v.x) == 1 + RX_WHITE_EDGE);
+    {   /* choosing: one effect - the others 0, its strength kept or a middle one; the dial along, held at the ends */
+        struct ws_draft dr;
+        struct recipe r;
+        memset(&dr, 0, sizeof(dr));
+        dr.blend = WS_OFF;
+        dr.base.x[RX_PINHOLE] = 4;          /* the base has Pin Hole 4 */
+        ws_value(&dr, &r);
+        CHECK(ws_get(&r, WP_EFFECT) == WE_PINHOLE);
+        ws_set(&dr, WP_EFFECT, WE_ART);     /* Soft Focus */
+        ws_value(&dr, &r);
+        CHECK(r.x[RX_ART] == 1 && !r.x[RX_PINHOLE] && !r.x[RX_SHADING] && !r.x[RX_WHITE_EDGE] && dr.dirty);
+        ws_step(&dr, WP_EFFECT, -2);        /* back to Pin Hole, its strength 3 (a middle one: the base's was cleared) */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 3 && !r.x[RX_ART]);
+        ws_step(&dr, WP_EFFECT, -1);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_VIGNETTE && r.x[RX_SHADING] == -2 && !r.x[RX_PINHOLE]);
+        ws_step(&dr, WP_EFFECT, -5);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_NONE);
+        ws_step(&dr, WP_EFFECT, 40);        /* 24 at most a turn; held at the last */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_COUNT - 1 && r.x[RX_ART] == RX_ART_EFFECTS);
+        ws_reset(&dr, WP_EFFECT);           /* the base's again */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 4 && !r.x[RX_ART]);
+        CHECK(!strcmp(ws_effect_note(WE_NONE), "One effect at a time") && ws_effect_note(WE_ART + 2)[0]);
+    }
     /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Classic 400") && !ws_ctl_hidden(c, 5, &v));

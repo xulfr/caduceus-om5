@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 48: all the ART effects, one at a time, owner).** Core 0075 (API 51, `omk_prof_fx.art`
+OMK_ART_*): W marks the profile's photo Live View jobs (type 0x30, CPU 2) and stills (no grain on them) with the effect's
+job flag (0x80 Soft Focus, 0x40 Star Light, 0x100/0x200 Blur, 0x800/0x1000 Shade, 0x8000 Frame), keeps key 11 and
+returns 1: the ART planner's flag list (development 0x6038cbc4 + the effect's passes); G and H3 return 12 for them
+(ART setup and cleanup). `lx_h` per-CPU table; full table: stock planner; stall (marked, none ended): route stopped;
+`[grain] live_art = 0` off. CADCOLOR 0.54: RX_ART (RX_COUNT 48, CUSTOM.DAT v8, STUDIO_ADJ 106); Effects = one "Effect"
+(WP_EFFECT, virtual: tiles) + Strength for Vignette/Pin Hole/White Edge. Blur's band: the camera's Diorama position.
+
 **2026-12-14 (round 47: Pin Hole, White Edge, owner).** Owner: not after the ND; the ART effects instead. Core 0074 (API
 50, `omk_prof_fx.pinhole/.white_edge`, read from API 50 modules only - `omk_mod.api`): Pin Hole multiplies into the Live
 View gain mask (case 30, gndmask.h `pin_gain`); White Edge is a weight mask on case 13 (code 0x500; the blend's colour
@@ -60,14 +68,6 @@ version 5 (`CM_STATE_V4`); colmap.c `col_rgb_deltas` on the gamma part's deltas 
 copies the fields to `prof_t.rgb`); studioui.c `g_column(...,cnt)`, `v_tone`/`v_tone_sliders` with the column
 (`chan_tags`, touch idx 100+, `rgb_off`), `g_cx` row indent; keys `tone_channel` (column, trash), `ws_reset_tool` all
 channels. R5-41: colour grade / channel mix proposal for the owner. Checklist V11.
-
-**2026-12-14 (round 40: owner's six points).** CADCOLOR 0.48: `v_tone` and mono tone draw the points only (`tv[5]=0`,
-Contrast not in the curve; no pills); stock library hints MENU Back for an editable mode. Dead code: `draw_workspace`
-and its helpers (studioui.c; the see-through panel is the only workspace), the Points mode (`ws_points`, `CK_POINTS`,
-`ws_point`, `ws_axis`, `points_box`, `ws_reset_points`), `jacket.c`, `shelf_fade`/`shelf_type`, editui's old enums and
-`struct edit` down to its values: CADCOLOR.OMM 166276 → 151496. Host profile: frame building is cheap (the time is the
-renderer); nothing else to cut. Core 0070: `drv_pm_entry_early` (the SCP entry hooked at core start), an entry before
-`ev_is_active()` leaves to shooting; `PM_LEAVE_MS` 100. Checklist V10, TEST-PLAN round 40.
 
 ## Camera baseline
 

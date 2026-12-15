@@ -46,6 +46,7 @@ static short ws_at(int p)
     case WP_BASE: return R_X(RX_BASE);
     case WP_BASE2: return R_X(RX_BASE2);
     case WP_BASE_MIX: return R_X(RX_BASE_MIX);
+    case WP_ART: return R_X(RX_ART);
     default: return R_X(RX_HALATION + p - WP_HALATION);  /* halation, glow */
     }
 }
@@ -76,12 +77,35 @@ static int is_strength(int p)
 /* A choice, not an amount: its adjustment is the one chosen + 1 (0: the base's), so a change of base keeps it */
 static int is_choice(int p)
 {
-    return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2;
+    return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2 || p == WP_ART;
+}
+
+const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "White Edge", "Soft Focus", "Star Light",
+                                               "Blur top/bottom", "Blur left/right", "Shade top/bottom",
+                                               "Shade left/right", "Frame"};
+
+int ws_effect(const struct recipe *v)
+{
+    if (v->x[RX_ART] > 0 && v->x[RX_ART] <= RX_ART_EFFECTS)
+        return WE_ART + v->x[RX_ART] - 1;
+    return v->x[RX_WHITE_EDGE] > 0 ? WE_WEDGE : v->x[RX_PINHOLE] > 0 ? WE_PINHOLE : v->x[RX_SHADING] ? WE_VIGNETTE :
+           WE_NONE;
+}
+
+const char *ws_effect_note(int e)
+{
+    if (e <= WE_NONE || e >= WE_COUNT)
+        return "One effect at a time";
+    if (e < WE_ART)
+        return "Live View and stills, with grain";
+    if (e == WE_ART + 2 || e == WE_ART + 3)
+        return "Diorama's band; stills: no grain";
+    return "The camera's own; stills: no grain";
 }
 
 int ws_lo(int p)
 {
-    if (p == WP_PINHOLE || p == WP_WEDGE)
+    if (p == WP_PINHOLE || p == WP_WEDGE || p == WP_ART || p == WP_EFFECT)
         return 0;
     if (p >= WP_GRADE)
         return p < WP_GLUM ? -1 : p == WP_GBLEND ? -RX_GR_BLEND_MAX : p == WP_GHUE || p == WP_GSAT ? 0 : -RX_GR_LUM_MAX;
@@ -108,6 +132,10 @@ int ws_hi(int p)
 {
     if (p == WP_PINHOLE || p == WP_WEDGE)
         return RX_ART_MAX;
+    if (p == WP_ART)
+        return RX_ART_EFFECTS;
+    if (p == WP_EFFECT)
+        return WE_COUNT - 1;
     if (p >= WP_GRADE)
         return p < WP_GLUM ? 1 : p == WP_GBLEND ? RX_GR_BLEND_MAX : p == WP_GHUE ? 35 : p == WP_GSAT ? 10 : RX_GR_LUM_MAX;
     if (p >= WP_RGB)
@@ -134,6 +162,8 @@ int ws_hi(int p)
 
 int ws_get(const struct recipe *r, int p)
 {
+    if (p == WP_EFFECT)
+        return ws_effect(r);
     return ((const signed char *)r)[ws_at(p)];
 }
 
@@ -181,11 +211,28 @@ void ws_value(const struct ws_draft *d, struct recipe *out)
         out->look.wb_on = 1;
 }
 
+/* The Effects page's choice e: the others' values 0, its own kept when it has one (else a middle strength) */
+static void ws_effect_set(struct ws_draft *d, int e)
+{
+    struct recipe v;
+
+    e = e < 0 ? 0 : e >= WE_COUNT ? WE_COUNT - 1 : e;
+    ws_value(d, &v);
+    ws_set(d, WP_SHADING, e != WE_VIGNETTE ? 0 : v.x[RX_SHADING] ? v.x[RX_SHADING] : -2);
+    ws_set(d, WP_PINHOLE, e != WE_PINHOLE ? 0 : v.x[RX_PINHOLE] > 0 ? v.x[RX_PINHOLE] : 3);
+    ws_set(d, WP_WEDGE, e != WE_WEDGE ? 0 : v.x[RX_WHITE_EDGE] > 0 ? v.x[RX_WHITE_EDGE] : 3);
+    ws_set(d, WP_ART, e >= WE_ART ? e - WE_ART + 1 : 0);
+}
+
 void ws_set(struct ws_draft *d, int p, int v)
 {
     struct recipe s;
     int a;
 
+    if (p == WP_EFFECT) {
+        ws_effect_set(d, v);
+        return;
+    }
     if (p < 0 || p >= WP_COUNT)
         return;
     ws_start(d, &s);
@@ -203,6 +250,11 @@ void ws_step(struct ws_draft *d, int p, int steps)
 {
     struct recipe v;
 
+    if (p == WP_EFFECT && steps) {          /* along the effects, held at either end */
+        ws_value(d, &v);
+        ws_effect_set(d, ws_effect(&v) + steps);
+        return;
+    }
     if (p < 0 || p >= WP_COUNT || !steps)
         return;
     if (steps > 24)
@@ -222,6 +274,13 @@ void ws_step(struct ws_draft *d, int p, int steps)
 
 void ws_reset(struct ws_draft *d, int p)
 {
+    if (p == WP_EFFECT) {                   /* the effect the recipe opened with */
+        ws_reset(d, WP_SHADING);
+        ws_reset(d, WP_PINHOLE);
+        ws_reset(d, WP_WEDGE);
+        ws_reset(d, WP_ART);
+        return;
+    }
     if (p < 0 || p >= WP_COUNT)
         return;
     if (is_tint_colour(p))                  /* a zone's hue: between its colour's too */
@@ -248,7 +307,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
         [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_GRADE + RX_GRADE_N - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
         [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1, 0, -1},
         [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
-        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_WEDGE, 0, -1}};
+        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_ART, 0, -1}};
     struct recipe now;
     int n = 0;
 
@@ -389,12 +448,14 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
             ws_def(&out[n++],shape[i],CK_PAIR,p+1,p+2,"Front: radius, rear: threshold, steps over OMKIT.INI's");
         }
         break;
-    case WT_FX:                         /* R5-42: the effects Live View shows (core 0073/0074: our masks). The graduated
-                                           ND not here (owner 2026-12-14: not wanted); a recipe's is kept and applied */
-        for (int i = FX_VIGNETTE; i < FX_COUNT; i++)
-            if (i != FX_GND)
-                ws_def(&out[n++], studio_effects[i].name, CK_NUM, studio_effects[i].colour_param, -1,
-                       studio_effects[i].colour_note);
+    case WT_FX:                         /* R5-42 (owner 2026-12-14: one effect at a time, all the ART filters' in Live
+                                           View): the effect, then its strength (the vignette, Pin Hole and White Edge
+                                           only; ws_ctl_hidden). The graduated ND not here (not wanted); a recipe's is
+                                           kept and applied */
+        ws_def(&out[n++], "Effect", CK_NUM, WP_EFFECT, -1, 0);
+        ws_def(&out[n++], "Strength", CK_NUM, WP_SHADING, -1, studio_effects[FX_VIGNETTE].colour_note);
+        ws_def(&out[n++], "Strength", CK_NUM, WP_PINHOLE, -1, studio_effects[FX_PINHOLE].colour_note);
+        ws_def(&out[n++], "Strength", CK_NUM, WP_WEDGE, -1, studio_effects[FX_WEDGE].colour_note);
         break;
     }
     return n;
@@ -414,6 +475,11 @@ static const char *ws_num(int v, char buf[16])
 
 int ws_ctl_hidden(const struct ws_ctl *c, int i, const struct recipe *v)
 {
+    if (i >= 1 && c[0].front == WP_EFFECT) {    /* Effects: the strength of the effect in force only */
+        int e = ws_effect(v);
+        return !((c[i].front == WP_SHADING && e == WE_VIGNETTE) || (c[i].front == WP_PINHOLE && e == WE_PINHOLE) ||
+                 (c[i].front == WP_WEDGE && e == WE_WEDGE));
+    }
     if (i < 1 || c[i].kind != CK_PAIR || c[i - 1].front < 0)
         return 0;
     if (!((c[i - 1].front == WP_HALATION || c[i - 1].front == WP_GLOW) && c[i].front == c[i - 1].front + 1) &&
@@ -447,6 +513,10 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
     }
     if (p == WP_GRAIN_TYPE)
         return rx_grain_names[x >= 0 && x < RX_GRAIN_TYPES ? x : 0];
+    if (p == WP_EFFECT)
+        return ws_effect_names[x >= 0 && x < WE_COUNT ? x : 0];
+    if (p == WP_ART)
+        return x > 0 && x <= RX_ART_EFFECTS ? ws_effect_names[WE_ART + x - 1] : "None";
     if (p == WP_BASE || p == WP_BASE2)
         return rx_base_names[x >= 0 && x < RXB_COUNT ? x : 0];
     if (p == WP_BASE_MIX) {                 /* "40 %", Off */
@@ -574,10 +644,8 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
         if (k)
             ws_cat(buf, &n, " +fx");
         return buf;
-    case WT_FX:
-        k = (v->x[RX_SHADING] != 0) + (v->x[RX_PINHOLE] != 0) + (v->x[RX_WHITE_EDGE] != 0);
-        return k >= 2 ? "Several" : v->x[RX_SHADING] ? "Vignette" : v->x[RX_PINHOLE] ? "Pin Hole" : k ? "White Edge" :
-               "None";
+    case WT_FX:                             /* the effect in force (the core's when a recipe has several) */
+        return ws_effect_names[ws_effect(v)];
     }
     return buf;
 }

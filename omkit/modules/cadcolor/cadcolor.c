@@ -584,6 +584,7 @@ static void effects_of(u32 k, const signed char *x)
         /* core API 50 (0074): the ART filters' Pin Hole and White Edge */
         fx.pinhole = (u8)(x[RX_PINHOLE] < 0 ? 0 : x[RX_PINHOLE] > RX_ART_MAX ? RX_ART_MAX : x[RX_PINHOLE]);
         fx.white_edge = (u8)(x[RX_WHITE_EDGE] < 0 ? 0 : x[RX_WHITE_EDGE] > RX_ART_MAX ? RX_ART_MAX : x[RX_WHITE_EDGE]);
+        fx.art = (u8)(x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS ? 0 : x[RX_ART]);   /* core API 51 */
     }
     if (x) {
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a
@@ -594,7 +595,7 @@ static void effects_of(u32 k, const signed char *x)
         }
     }
     rc = api->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
-    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge))
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge || fx.art))
         api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
 }
 
@@ -3722,6 +3723,8 @@ int studio_touch(int kind,int x,int y)
                 style.ws_half=1;
                 if(kind==ST_TAP && h.sector!=100)ws_step(&wsd,WP_GRAIN_TYPE,h.sector-100);
             }
+            if(t==WT_FX && h.p==WP_EFFECT && kind==ST_TAP && h.sector!=100)
+                ws_step(&wsd,WP_EFFECT,h.sector-100);   /* the effects' tiles: one beside, one step */
             goto done;
         case HIT_GRID:  /* R5-15: the WB shift where the finger is, and as it moves */
             style.ws_focus=1;style.ws_ctl[t]=h.idx;style.ws_part=WS_PART_CTL;style.ws_half=0;

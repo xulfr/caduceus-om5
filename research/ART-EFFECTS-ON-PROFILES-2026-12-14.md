@@ -127,3 +127,28 @@ run on a camera.
 2. If it renders: an Effects tool (stills only, marked so) with one choice: Off, Pin Hole, Frame, White Edge, and the
    vignette and GND back on the same route.
 3. Diorama (tilt-shift) and Star Light after that, as their own work: passes, buffers and the band's position.
+
+## All the effects through the firmware's planner (core 0075, 2026-12-15)
+
+Owner: "full effect feature parity, all in live view", one effect at a time.
+
+- **The planner's generic list.** `e148_effect_worklist` (0x6038d263) gives a job of key 11 or below the
+  flag-driven list: step 0x6038d248, the development 0x6038cbc4, then each flag's passes (table above). The fast
+  path (`FUN_6038c955` and `FUN_6038c8cb` both 1) needs a job type with 0x100 or 0x40 in it: Live View (0x30) and the
+  profile's stills (0x1000) never take it. A callback-only effect (Frame, Shade, Pin Hole, White Edge) right after
+  the development rides on it as the development's callback (the planner's bVar17).
+- **The ART filters do the same.** Diorama's own handler (0x6038d863, key 0x101006a via 0x60564fa0) only picks its
+  development (0x6038ee8e) and jumps into this flag code (0x6038dd27): the blur is the flags' 0x300 passes. Live View
+  Diorama has no entry of its own in 0x605650a0, so it is the same list.
+- **The setup** (0x6038e4d9) builds Frame's (0x603a40a5), the Shade mask (0x603a4344, orientation = flags >> 11 & 3),
+  Blur's record (0x603a419f: job type, and 0x80 for 0x200 alone - left/right); Soft Focus and Star Light need none.
+  Blur's band position is read by its passes from the job's settings copy (h+0x24+0x1894, the camera's Diorama
+  setting), so the profile's Blur sits where the camera's Diorama has it.
+- **Soft Focus's steps**: variants 0..3 0x603932cb, 0x603934ba (0x6039333d before another effect); 4..8 0x603936a6
+  (0x6039352b).
+- **Core 0075**: W (any CPU) sets the flag on the profile's Live View jobs and stills, keeps the key, returns 1; G and
+  H3 return 12 for those jobs (found by handle, a per-CPU table) so the ART setup and cleanup run. A full table leaves
+  jobs to the stock planner; jobs marked and none ended stops the route (logged). Stills with an effect have no film
+  grain (the grain needs the monochrome list).
+- **Untested**: whether the generic development 0x6038cbc4 gives a key-11 job its profile's colours, and the Live View
+  cost per frame. CORE.LOG's "ART effect's list" lines give the planned steps.

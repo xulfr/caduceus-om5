@@ -30,8 +30,20 @@ enum ws_param {
     WP_GFINE = WP_GRADE, WP_GLUM = WP_GRADE + 3,        /*   each zone's fine hue, luminance */
     WP_GBLEND = WP_GRADE + 6, WP_GHUE, WP_GSAT, WP_GGLUM,   /*   the overlap; the global zone's hue, strength, luminance */
     WP_PINHOLE = WP_GRADE + RX_GRADE_N, WP_WEDGE,      /* R5-42: Pin Hole, White Edge (RX_PINHOLE, RX_WHITE_EDGE) */
+    WP_ART,                                             /* the ART filters' effect (RX_ART): chosen, as the WB mode */
     WP_COUNT
 };
+/* The Effects page's one choice (owner 2026-12-14: one effect at a time): not an adjustment of its own - it reads the
+ * effect in force from the vignette, Pin Hole, White Edge and the ART effect, and choosing one sets those (ws_set,
+ * ws_step, ws_reset take it; ws_get reads it) */
+#define WP_EFFECT WP_COUNT
+enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_ART, WE_COUNT = WE_ART + RX_ART_EFFECTS };
+extern const char *const ws_effect_names[WE_COUNT];
+/* The effect in force (enum ws_fx): the ART effect, else White Edge, else Pin Hole, else the vignette - the core's
+   order when a recipe has several */
+int ws_effect(const struct recipe *v);
+/* Where it works and what it costs, a line */
+const char *ws_effect_note(int e);
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
 /* The WB mode is a choice, not an amount: its adjustment is the mode chosen + 1 (0: the base's mode), so a change of
  * base or blend keeps the mode chosen */

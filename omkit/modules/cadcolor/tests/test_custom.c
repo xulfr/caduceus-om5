@@ -75,7 +75,7 @@ static void mono_file(void)
     a[2].mono.level = 3;
     a[2].mono.toning = 1;
     n = cm_pack_n(a, 3, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 7);
+    CHECK(n == sizeof(buf) && buf[4] == 8);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].mono.on && b[2].mono.filter == 3 &&
           b[2].mono.level == 3 && b[2].mono.toning == 1 && !b[1].mono.on);
     buf[8 + 2 * sizeof(struct cm_state) + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
@@ -113,7 +113,7 @@ static void grain_type_file(void)
         cm_x_set(&a[i], x);
     }
     n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 7);
+    CHECK(n == sizeof(buf) && buf[4] == 8);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 7 && b[1].mono.filter == 2);
@@ -151,7 +151,7 @@ static void base_file(void)
         cm_x_set(&a[i], x);
     }
     n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 7 && CM_STATE_V3 + 3 + RX_RGB_N + RX_GRADE_N + 2 == sizeof(struct cm_state) && CM_STATE_V5 + RX_GRADE_N + 2 == sizeof(struct cm_state) && CM_STATE_V6 + 2 == sizeof(struct cm_state));
+    CHECK(n == sizeof(buf) && buf[4] == 8 && CM_STATE_V3 + 3 + RX_RGB_N + RX_GRADE_N + 3 == sizeof(struct cm_state) && CM_STATE_V5 + RX_GRADE_N + 3 == sizeof(struct cm_state) && CM_STATE_V6 + 3 == sizeof(struct cm_state) && CM_STATE_V7 + 1 == sizeof(struct cm_state));
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_BASE] == RXB_MUTED && x[RX_BASE2] == RXB_VIVID && x[RX_BASE_MIX] == 3 && x[RX_GRAIN_TYPE] == 5);
@@ -225,6 +225,29 @@ static void base_file(void)
         CHECK(cm_parse_n(v6, sizeof(v6), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
         cm_x_get(&b[1], x);
         CHECK(!x[RX_PINHOLE] && !x[RX_WHITE_EDGE] && x[RX_GRAIN_TYPE] == 5);
+    }
+    /* version 8: the ART effect kept, out of range none; a version 7 record reads with none */
+    cm_x_get(&a[1], x);
+    x[RX_ART] = RX_ART_EFFECTS;
+    cm_x_set(&a[1], x);
+    n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_ART] == RX_ART_EFFECTS && x[RX_WHITE_EDGE] == 5);
+    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_ART - CM_X] = RX_ART_EFFECTS + 1;
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+    cm_x_get(&b[1], x);
+    CHECK(!x[RX_ART] && x[RX_WHITE_EDGE] == 5);
+    {
+        static u8 v7[8 + 2 * CM_STATE_V7];
+        memcpy(v7, buf, 8);
+        v7[4] = 7;
+        for (i = 0; i < 2; i++)
+            for (j = 0; j < CM_STATE_V7; j++)
+                v7[8 + i * CM_STATE_V7 + j] = ((u8 *)&a[i])[j];
+        CHECK(cm_parse_n(v7, sizeof(v7), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+        cm_x_get(&b[1], x);
+        CHECK(!x[RX_ART] && x[RX_WHITE_EDGE] == 5);
     }
 }
 

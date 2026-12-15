@@ -1371,6 +1371,94 @@ static void v_detail(struct display_list *d,const struct ws_ctl *c,int n,int sel
     if(first>0)st_tri(d,PANEL_X+PANEL_W-10,70,5,0,T_MUTED);
     if(last<n-1)st_tri(d,PANEL_X+PANEL_W-10,y+4,5,2,T_MUTED);
 }
+/* N: Effects (owner 2026-12-14: one effect at a time, the ART filters' in Live View) - the effect before, the one in
+ * force and the one after as tiles (as Detail's grain types: the front dial steps along), each a sketch of what it does
+ * to a small scene (not the camera's picture); its line, then its strength (the vignette, Pin Hole, White Edge) */
+static void effect_swatch(struct display_list *d,int x,int y,int w,int h,int e,int on,int hot)
+{
+    int cx=x+w/2,cy=y+h/2,night=e==WE_ART+1;
+    shelf_box(d,x,y,w,h,6,night?0x141c2cu:0x7d9cbcu);                       /* sky */
+    shelf_box(d,x,y+h*6/10,w,h*4/10,6,night?0x20261au:0x5b7044u);           /* ground */
+    if(!night)st_dot(d,x+w*7/10,y+h*3/10,h/9,0xfff2c8u);                     /* the sun */
+    shelf_box(d,x+w*3/10,y+h*4/10,w/8,h*4/10,2,night?0x3a3f4au:0x403a34u);   /* a figure */
+    switch(e){
+    case WE_VIGNETTE:                   /* darker to the edges, darkest in the corners (strips: inside the tile) */
+        for(int k=1;k<=2;k++){unsigned a=0x000000u<<8|INK(0x48u);int sw=w*k/9,sh=h*k/7;
+            shelf_box_rgba(d,x,y,w,sh,6,a,0);shelf_box_rgba(d,x,y+h-sh,w,sh,6,a,0);
+            shelf_box_rgba(d,x,y,sw,h,6,a,0);shelf_box_rgba(d,x+w-sw,y,sw,h,6,a,0);}
+        break;
+    case WE_PINHOLE:                    /* a round opening in the dark */
+        shelf_box(d,x,y,w,h,6,0x0c0c0cu);
+        st_circle(d,cx,cy,h*42/100,0x7d9cbcu<<8|INK(0xffu),0);
+        st_circle(d,cx,cy,h*30/100,0x9ab4ccu<<8|INK(0xffu),0);
+        shelf_box(d,cx-w/16,cy-h/12,w/8,h/3,2,0x403a34u);
+        break;
+    case WE_WEDGE:
+        shelf_box_rgba(d,x,y,w,h/6,4,0xffffffu<<8|INK(0xe0u),0);shelf_box_rgba(d,x,y+h-h/6,w,h/6,4,0xffffffu<<8|INK(0xe0u),0);
+        shelf_box_rgba(d,x,y,w/7,h,4,0xffffffu<<8|INK(0xe0u),0);shelf_box_rgba(d,x+w-w/7,y,w/7,h,4,0xffffffu<<8|INK(0xe0u),0);
+        break;
+    case WE_ART:                        /* Soft Focus: a haze, the sun's glow */
+        st_circle(d,x+w*7/10,y+h*3/10,h/4,0xfff6e0u<<8|INK(0x70u),0);
+        shelf_box_rgba(d,x,y,w,h,6,0xffffffu<<8|INK(0x40u),0);
+        break;
+    case WE_ART+1:                      /* Star Light: lights with rays */
+        for(int i=0;i<3;i++){int px=x+w*(2+3*i)/10,py=y+h*(i==1?3:4)/10,r=h/5;
+            st_line(d,px-r,py,px+r,py,3,0xfff2c8u);st_line(d,px,py-r,px,py+r,3,0xfff2c8u);
+            st_line(d,px-r*6/10,py-r*6/10,px+r*6/10,py+r*6/10,2,0xfff2c8u);st_line(d,px-r*6/10,py+r*6/10,px+r*6/10,py-r*6/10,2,0xfff2c8u);
+            st_dot(d,px,py,2,0xffffffu);}
+        break;
+    case WE_ART+2: case WE_ART+3:{      /* Blur: two bands soft, the middle sharp */
+        int tb=e==WE_ART+2;
+        for(int k=0;k<2;k++){
+            if(tb)shelf_box_rgba(d,x,k?y+h*7/10:y,w,h*3/10,k?6:6,0xc8d2dcu<<8|INK(0x90u),0);
+            else shelf_box_rgba(d,k?x+w*7/10:x,y,w*3/10,h,6,0xc8d2dcu<<8|INK(0x90u),0);
+        }
+        break;}
+    case WE_ART+4: case WE_ART+5:{      /* Shade: two bands dark */
+        int tb=e==WE_ART+4;
+        for(int k=0;k<2;k++){
+            if(tb){shelf_box_rgba(d,x,k?y+h*7/10:y,w,h*3/10,6,0x000000u<<8|INK(0x80u),0);
+                   shelf_box_rgba(d,x,k?y+h*85/100:y,w,h*15/100,6,0x000000u<<8|INK(0xa0u),0);}
+            else{shelf_box_rgba(d,k?x+w*7/10:x,y,w*3/10,h,6,0x000000u<<8|INK(0x80u),0);
+                 shelf_box_rgba(d,k?x+w*85/100:x,y,w*15/100,h,6,0x000000u<<8|INK(0xa0u),0);}
+        }
+        break;}
+    case WE_ART+6:                      /* Frame: a rough black edge */
+        shelf_box(d,x,y,w,h/9,3,0x0a0a0au);shelf_box(d,x,y+h-h/9,w,h/9,3,0x0a0a0au);
+        shelf_box(d,x,y,w/11,h,3,0x0a0a0au);shelf_box(d,x+w-w/11,y,w/11,h,3,0x0a0a0au);
+        for(int i=0;i<4;i++)st_dot(d,i&1?x+w-w/11:x+w/11,i&2?y+h-h/9:y+h/9,3,0x0a0a0au);
+        break;
+    }
+    (void)cx;(void)cy;
+    shelf_box_rgba(d,x,y,w,h,6,(on&&hot?T_GOLD:on?T_CREAM:T_LINE)<<8|255u,on&&hot?10:on?5:3);
+}
+static void v_effects(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
+{
+    static const char *const cap[WE_COUNT]={"None","Vignette","Pin Hole","White Edge","Soft Focus","Star Light",
+                                            "Blur T+B","Blur L+R","Shade T+B","Shade L+R","Frame"};
+    static char u1[16],f[40];
+    int e=ws_effect(v),on=sel==0&&g_part==WS_PART_CTL,tw=(P_W-24)/3,th=78,y=104,q=0;
+    if(e<0||e>=WE_COUNT)e=0;
+    label(d,P_X0,92,FS_HEAD,P_W,on?T_GOLD:T_MUTED,c[0].label);
+    for(int k=-1;k<=1;k++){
+        int t=e+k,x=P_X0+(k+1)*(tw+12);
+        if(t<0||t>=WE_COUNT)continue;   /* held at either end */
+        effect_swatch(d,x,y,tw,th,t,!k,on);
+        if(k)shelf_box_rgba(d,x,y,tw,th,6,T_INK<<8|0x70u,0);   /* beside: faded */
+        display_type(d,x+tw/2,y+th+20,FS_HEAD,tw,1,rgba(!k?(on?T_GOLD:T_CREAM):T_MUTED),cap[t]);
+        hit_add(x,y,tw,th+26,HIT_CTL,0,WP_EFFECT,100+k,0,0,0);
+    }
+    label(d,P_X0,y+th+48,FS_NOTE,P_W,T_MUTED,ws_effect_note(e));
+    y+=th+92;
+    g_lw=ROW_LW;
+    for(int i=1;i<n;i++)if(!ws_ctl_hidden(c,i,v)){g_ctl(d,y,&c[i],i,v,sel==i,0);y+=46;}
+    G_EXTENT(PANEL_X+20,y-20);
+    g_rear="move";g_front=on?"choose":"value";
+    f[0]=0;
+    if(sel>0&&sel<n&&!ws_ctl_hidden(c,sel,v)){ln_put(f,40,&q,ws_effect_names[e]);ln_put(f,40,&q," ");ln_put(f,40,&q,ws_text(v,c[sel].front,u1));}
+    else ln_put(f,40,&q,ws_effect_names[e]);
+    g_foot=f;
+}
 /* See-through (owner, 2026-12-07, after the OM-3's Color Creator): while a tool is adjusted the picture is the camera's
  * own. R5-13 (idea 11, owner 2026-12-11): the rail of tools down the left, one panel on the right titled with the tool
  * and the control in use; INFO cycles the tool's views (the switch under the title). The drawing's surface starts
@@ -1676,7 +1764,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     case WT_WB:if(view==0)v_wb(d,c,n,csel,&v);else v_wb_grid(d,c,n,csel,&v);break;
     case WT_TONE:if(view==0)v_tone(d,c,n,csel,&v);else v_tone_sliders(d,s,c,n,csel,&v);break;
     case WT_MIX:v_mix(d,c,n,csel,&v);break;
-    case WT_FX:v_detail(d,c,n,sel,&v);break;
+    case WT_FX:v_effects(d,c,n,sel,&v);break;
     default:if(ws_effects_on)v_detail(d,c,n,sel,&v);else v_detail_grain(d,c,n,sel,&v);
     }
     }

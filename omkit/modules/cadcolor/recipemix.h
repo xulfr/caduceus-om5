@@ -69,9 +69,13 @@
 #define RX_PINHOLE 45                       /* R5-42 (core API 50): the ART filters' Pin Hole 0..RX_ART_MAX (0 none), */
 #define RX_WHITE_EDGE 46                    /*   White Edge the same - Live View and stills */
 #define RX_ART_MAX 5
+#define RX_ART 47                           /* core API 51: one of the ART filters' effects, 0 none, 1..RX_ART_EFFECTS as
+                                               OMK_ART_* (Soft Focus, Star Light, Blur top/bottom, left/right, Shade
+                                               top/bottom, left/right, Frame) - Live View and stills */
+#define RX_ART_EFFECTS 7
 #define RX_GR_LUM_MAX 10
 #define RX_GR_BLEND_MAX 5
-#define RX_COUNT 47
+#define RX_COUNT 48
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3

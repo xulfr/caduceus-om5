@@ -24,7 +24,7 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[5] = {'C', 'D', 'C', 'M', 7};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 8};
 
 void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT])
 {
@@ -71,8 +71,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
     for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[4] == 7)
+    if (buf[4] == 8)
         size = sizeof(*s);
+    else if (buf[4] == 7)                   /* before the ART effect */
+        size = CM_STATE_V7;
     else if (buf[4] == 6)                   /* before Pin Hole and White Edge */
         size = CM_STATE_V6;
     else if (buf[4] == 5)                   /* before the colour grade */
@@ -116,6 +118,8 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
         for (j = RX_PINHOLE; j <= RX_WHITE_EDGE; j++)  /* Pin Hole, White Edge: out of range, none */
             if (s[i].x_more[j - CM_X] < 0 || s[i].x_more[j - CM_X] > RX_ART_MAX)
                 s[i].x_more[j - CM_X] = 0;
+        if (s[i].x_more[RX_ART - CM_X] < 0 || s[i].x_more[RX_ART - CM_X] > RX_ART_EFFECTS)
+            s[i].x_more[RX_ART - CM_X] = 0;     /* the ART effect: out of range, none */
         for (j = RX_RGB; j < RX_RGB + RX_RGB_N; j++)     /* the R G B curves: out of range, straight */
             if (s[i].x_more[j - CM_X] < -RX_RGB_MAX || s[i].x_more[j - CM_X] > RX_RGB_MAX)
                 s[i].x_more[j - CM_X] = 0;

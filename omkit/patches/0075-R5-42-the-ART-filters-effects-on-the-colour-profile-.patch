@@ -1,0 +1,458 @@
+From fb140d7a8e658645fb8ecfef880f9d64c3483ae3 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 23:45:57 +0000
+Subject: [PATCH] R5-42: the ART filters' effects on the colour profile, Live
+ View and stills (API 51)
+
+omk_prof_fx.art (API 51): Soft Focus, Star Light, Blur top/bottom and
+left/right, Shade top/bottom and left/right, Frame. W sets the effect's
+job flag on the profile's photo Live View jobs (any CPU) and stills,
+keeps the key and lets the firmware's effect planner plan them; G and
+H3 pass them as key 12 so the ART setup builds and the cleanup releases
+the effect's resources. Jobs are found by handle (per-CPU table); a
+full table leaves jobs to the stock planner, and the route stops when
+jobs are given it and none ends. [grain] live_art = 0 turns it off.
+One effect: the Live View mask is not given with it; its stills have
+no film grain.
+---
+ src/core/grain.c                     |  36 +++++-
+ src/core/include/omk_drv.h           |   4 +
+ src/core/prof.c                      |  16 ++-
+ src/platform/om5m2/fw1100/graindrv.c | 159 ++++++++++++++++++++++++++-
+ src/sdk/include/omk_api.h            |  14 ++-
+ tests/host/test_mod.c                |  16 ++-
+ 6 files changed, 233 insertions(+), 12 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 3cd9fbb..0ef8c32 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -150,7 +150,10 @@ static struct {
+     u32 lm_on, lm_sent, lm_key, lm_gnd, lm_pin, lm_edge;
+     s32 lm_shade;
+     u32 pin, edge;                          /* API 50: the profile's Pin Hole and White Edge 0..5 */
+-} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
++    /* Core 0075: the profile's ART effect (OMK_ART_*, 0 none); [grain] live_art (1 on); the key and flag given to the
++     * driver (lx_sent: given once) */
++    u32 art, lx_on, lx_sent, lx_key, lx_flag;
++} gl = {.want = -1, .loaded = -1, .failed = -1, .lwant = -1};
+ 
+ static u32 rd16(const u8 *p)
+ {
+@@ -387,8 +390,35 @@ static void gl_publish(void)
+                 log_printf(OMK_LOG_INFO, "grain: no grain in live view");
+         }
+     }
++    {   /* Core 0075: the profile's ART effect - its Live View jobs and stills get the effect's flag and the firmware's
++           effect planner (one effect: the mask below then not given) */
++        static const u32 art_flag[OMK_ART_MAX + 1] = {0, 0x80, 0x40, 0x100, 0x200, 0x800, 0x1000, 0x8000};
++        static const char *const art_name[OMK_ART_MAX + 1] = {"none", "Soft Focus", "Star Light", "Blur top and bottom",
++                                                             "Blur left and right", "Shade top and bottom",
++                                                             "Shade left and right", "Frame"};
++        u32 ak = gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX ? gl.prof : 0, af = ak ? art_flag[gl.art] : 0;
++
++        if (!af)
++            ak = 0;
++        if (!gl.lx_sent || ak != gl.lx_key || af != gl.lx_flag) {
++            int rc = drv_grain_live_art(ak, af);
++
++            if (rc != -2) {
++                gl.lx_sent = 1;
++                gl.lx_key = ak;
++                gl.lx_flag = af;
++                if (rc)
++                    log_printf(OMK_LOG_ERROR, "grain: the ART effect not taken (%d)", rc);
++                else if (ak)
++                    log_printf(OMK_LOG_INFO, "grain: live view and stills of job key %u: the ART effect %s (flag %x; "
++                               "no grain on the stills)", ak, art_name[gl.art], af);
++                else
++                    log_printf(OMK_LOG_INFO, "grain: no ART effect");
++            }
++        }
++    }
+     {   /* R5-42: the profile's shading and ND in its live view, our gain mask on the photo live view development */
+-        u32 mk = gl.lm_on && gl.prof ? gl.prof : 0, mg = mk ? gl.gnd : 0, mp = mk ? gl.pin : 0, me = mk ? gl.edge : 0;
++        u32 mk = gl.lm_on && gl.prof && !gl.lx_flag ? gl.prof : 0, mg = mk ? gl.gnd : 0, mp = mk ? gl.pin : 0, me = mk ? gl.edge : 0;
+         s32 ms = mk ? gl.shade : 0;
+ 
+         if (!ms && !(mg & 3) && !mp && !me)
+@@ -483,6 +513,7 @@ static void gl_choose(void)
+     gl.gnd = prof && (f.gnd & 3) ? f.gnd | (u32)f.gnd_line << 8 | (u32)f.gnd_shape << 16 : 0;
+     gl.pin = prof ? f.pinhole : 0;
+     gl.edge = prof ? f.white_edge : 0;
++    gl.art = prof ? f.art : 0;
+     if (tile != gl.want) {
+         gl.want = tile;
+         gl.changed_ms = omk_ms();
+@@ -832,6 +863,7 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+         mk_config();
+         gl.lv_pct = cfg_range("live", 100, 0, 400);
+         gl.lm_on = cfg_range("live_mask", 1, 0, 1);
++        gl.lx_on = cfg_range("live_art", 1, 0, 1);
+ #ifdef OMK_DEBUG
+         bis_start((u32)cfg_int("grain", "mask_run", 1));   /* on the card before the hooks can use a level */
+ #endif
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 69b0eb5..a63f8d8 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -312,6 +312,10 @@ void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen);
+  * values; -2 no driver; -3 no memory. drv_grain_live_mask_stats: passes given it, and those whose zoom was 0 (set 1x) */
+ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge);
+ void drv_grain_live_mask_stats(u32 *gave, u32 *zoom, u32 *stills);
++/* Core 0075: the profile's ART effect - its photo Live View jobs and stills (job key `key`) get the effect's flag (0x40
++ * Star Light, 0x80 Soft Focus, 0x100 / 0x200 Blur, 0x800 / 0x1000 Shade, 0x8000 Frame) and the firmware's effect
++ * planner, setup and cleanup, as an ART filter's do; flag 0 - none. 0; -1 bad values; -2 no driver */
++int drv_grain_live_art(u32 key, u32 flag);
+ /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
+  * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
+  * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 3cc0416..f5f66bc 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -322,14 +322,14 @@ static int fx_any_base(const omk_prof_fx *f)    /* the fields before API 50 (all
+ 
+ static int fx_any(const omk_prof_fx *f)
+ {
+-    return fx_any_base(f) || f->pinhole || f->white_edge;
++    return fx_any_base(f) || f->pinhole || f->white_edge || f->art;
+ }
+ 
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+ {
+     omk_prof_fx *d;
+     int k = fx_slot(prof), was;
+-    u32 pin = 0, edge = 0;
++    u32 pin = 0, edge = 0, art = 0;
+ 
+     if (!m || k < 0 || (m->state != MOD_LOADING && m->state != MOD_RUNNING) || (fx_owner && fx_owner != m))
+         return -1;
+@@ -348,9 +348,15 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+         if (pin > 5 || edge > 5)
+             return -1;
+     }
++    if (f && m->api >= 51) {                /* API 51: the ART effect */
++        art = f->art;
++        if (art > OMK_ART_MAX)
++            return -1;
++    }
+     d = &fx[k];
+     was = fx_any(d);
+-    if (f && (fx_any_base(f) || pin || edge)) {
++    if (f && (fx_any_base(f) || pin || edge || art)) {
++        d->art = (u8)art;
+         d->pinhole = (u8)pin;
+         d->white_edge = (u8)edge;
+         d->tile = f->tile;
+@@ -373,10 +379,10 @@ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *f)
+     }
+     if (was != fx_any(d) || fx_any(d))
+         log_printf(OMK_LOG_DEBUG, "profiles: effects of %s %u: glow %u, halation %u, grain %u tile %d chroma %u, clarity %d, shading %d, "
+-                   "gnd %x line %u shape %x, pin hole %u, white edge %u",
++                   "gnd %x line %u shape %x, pin hole %u, white edge %u, ART effect %u",
+                    k ? "colour profile" : "Color Creator", (u32)k, d->optics[OMK_OPTICS_BLOOM],
+                    d->optics[OMK_OPTICS_HALATION], d->grain, (int)d->tile, d->chroma, (int)d->clarity,
+-                   (int)d->shading, d->gnd, d->gnd_line, d->gnd_shape, d->pinhole, d->white_edge);
++                   (int)d->shading, d->gnd, d->gnd_line, d->gnd_shape, d->pinhole, d->white_edge, d->art);
+     return grain_on() ? 0 : -2;            /* the route's hooks are in; grain itself needs a tile too */
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 5045686..2ba4466 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -207,6 +207,11 @@
+                                                rest the blend's colour (0x8080ff, white, for a key not 0x101006c) */
+ #define CASE_EDGE 13
+ #define OUT_STAGE 0xF005                    /* a still's pass to the outputs (STEP_OUT, STEP_M_OUT, STEP_B_OUT) */
++#define LX_N 8                              /* core 0075: the ART effect's jobs in flight remembered, per CPU */
++#define LX_AGE_US 2000000u                  /* an entry older than this belongs to a job that never reached H3 */
++#define LX_STEPS 12                         /* the steps of the last list kept for the log */
++#define LX_FLAGS 0x0000b3c0u                /* the effects' flags it may set: Star Light 0x40, Soft Focus 0x80, Blur
++                                               0x100 / 0x200, Shade 0x800 / 0x1000, Frame 0x8000 */
+ #define MD_MAX 8                            /* debug: mask effect passes dumped (R5-42) */
+ #define PC_MAX 64                           /* debug: Live View pass kinds counted per CPU (R5-42: the ART modes' too) */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
+@@ -333,6 +338,15 @@ typedef struct {
+     u32 lm_sgave[CPUS];                     /* stills' passes to the outputs given it */
+     u32 lm_desc[16];
+     u32 lm_gave[CPUS], lm_zoom[CPUS];
++    /* Core 0075: one of the ART filters' effects on the profile (lx), by the firmware's own effect planner: the job key
++     * whose photo Live View jobs and stills take it (0 none) and its flag (the core task writes them, the flag last); 1
++     * when the route was stopped (its jobs did not end). The jobs W gave it, per CPU: W of that CPU writes a free entry
++     * (h, then 0 at H3, any CPU); counts per CPU; the last list the planner made for a Live View job and a still (for
++     * the log, written at wl_after with no lock: a torn copy only misreads a log line) */
++    u32 lx_key, lx_flag, lx_dead;
++    u32 lx_h[CPUS][LX_N], lx_t0[CPUS][LX_N];
++    u32 lx_marked[CPUS], lx_set[CPUS], lx_freed[CPUS], lx_full[CPUS];
++    struct { u32 n, flags, step[LX_STEPS]; } lx_list[2];
+ #ifdef OMK_DEBUG
+     /* Caduceus, debug only: the census of the Live View passes (job type below 0x1000) S sees - each new (type, stage,
+      * kind, key, effect, stock case) once per CPU, counted; the core task logs the new ones (R5-19: which passes the
+@@ -947,14 +961,83 @@ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+     return type;
+ }
+ 
++/* Core 0075: the ART filters' effects on a colour profile, Live View and stills. The firmware makes them in the effect
++ * planner 0x6038d263 from the job's flags at h+16 (the converter 0x6042394c sets them for an ART filter's Art Effect):
++ * Star Light 0x40 (four passes), Soft Focus 0x80 (two), Blur 0x100 / 0x200 (four or five), Shade 0x800 / 0x1000 and
++ * Frame 0x8000 (a callback on the development or on the pass to the outputs, e148_effect_output_select). A job of key
++ * 11 or below with no table entry gets the planner's flag-driven list: the development 0x6038cbc4 and the effects' passes
++ * after it - as an ART filter without a list of its own gets them. The selector gives that planner to kind 1 and key 12
++ * only; W (any CPU: the photo Live View jobs are made on CPU 2, about 45 a second) sets the profile's flag on its jobs,
++ * keeps the key and returns 1, so the planner plans them. G passes them as key 12, so the setup 0x6038e4d9 builds the
++ * effects' resources (Frame's 0x603a40a5, the Shade mask 0x603a4344, Blur's 0x603a419f); H3 as key 12, so the cleanup
++ * releases them. The jobs are found again by their handle (lx_h): a job W did not mark is the stock's whatever its
++ * flags. A full table (jobs that never ended) leaves the next ones to the stock planner; the core task stops the route
++ * when jobs are marked and none ends (tex_service) */
++static int lx_find(volatile tex_t *t, u32 h, u32 *c_out, u32 *k_out)
++{
++    u32 c, k;
++
++    for (c = 0; c < CPUS; c++)
++        for (k = 0; k < LX_N; k++)
++            if (t->lx_h[c][k] == h) {
++                *c_out = c;
++                *k_out = k;
++                return 1;
++            }
++    return 0;
++}
++
++static int lx_take(volatile tex_t *t, u8 *h)
++{
++    u32 flag = t->lx_flag, key = *(const u32 *)(h + H_KEY), type = *(const u16 *)(h + H_TYPE), c, k, o;
++
++    if (!flag || t->lx_dead || key != t->lx_key || (type != LIVE_TYPE && type != t->type))
++        return 0;
++    if ((u32)h + H_SIZE > GUARD_LO && (u32)h < GUARD_HI)
++        return 0;
++    if ((h[H_P8] != 0 && h[H_P8] != 2) || h[H_P22] || drv_look_active())
++        return 0;                           /* as tex_check: kinds 0 and 2, no multi-frame job; not the look's */
++    c = cpu_now();
++    for (k = 0; k < LX_N; k++) {
++        o = t->lx_h[c][k];
++        if (!o || o == (u32)h || drv_ticks_since(t->lx_t0[c][k]) > LX_AGE_US)
++            break;                          /* free; the handle again (its old job never reached H3); or too old */
++    }
++    if (k == LX_N) {
++        t->lx_full[c]++;
++        return 0;
++    }
++    t->lx_t0[c][k] = drv_ticks();
++    t->lx_h[c][k] = (u32)h;
++    *(u32 *)(h + H_FLAGS) |= flag;
++    t->lx_marked[c]++;
++    return 1;
++}
++
++/* W after the planner, for an lx job: its list kept for the log (the key was not changed) */
++static void lx_planned(volatile tex_t *t, const u8 *h)
++{
++    u32 n = *(const u16 *)(h + H_NSTEPS), k, w = *(const u16 *)(h + H_TYPE) == LIVE_TYPE ? 0 : 1;
++
++    t->lx_list[w].flags = *(const u32 *)(h + H_FLAGS);
++    for (k = 0; k < LX_STEPS; k++)
++        t->lx_list[w].step[k] = k < n && k < STEPS ? *(const u32 *)(h + H_STEPS + 12 * k) : 0;
++    t->lx_list[w].n = n;
++}
++
+ /* W (thunks.s), the job creator's task, before the planner: 1 - a still of the look with its texture at h+14224, the
+- * grain film's key at h+11308 until drv_grain_wl_after; 0 - the stock planner */
++ * grain film's key at h+11308 until drv_grain_wl_after; or (core 0075) a job of the profile's ART effect, its flag set,
++ * the key kept; 0 - the stock planner */
+ u32 drv_grain_wl(u8 *h)
+ {
+     volatile tex_t *t = tex();
+     u32 type, cpu, slot, seq, rec;
+ 
+-    if (!t || !h || !(type = tex_job(t, h, &cpu)))
++    if (!t || !h)
++        return 0;
++    if (lx_take(t, h))
++        return 1;
++    if (!(type = tex_job(t, h, &cpu)))
+         return 0;
+     rec = tex_take(t, h, type, &slot, &seq);
+     if (!rec)
+@@ -1002,6 +1085,10 @@ void drv_grain_wl_after(u8 *h)
+ 
+     if (!t || !h)
+         return;
++    if (lx_find(t, (u32)h, &i, &k)) {
++        lx_planned(t, h);
++        return;
++    }
+     for (i = 0; i < TEX_LIVE && t->live[i].h != (u32)h; i++)
+         ;
+     if (i == TEX_LIVE)
+@@ -1085,10 +1172,14 @@ void drv_grain_wl_after(u8 *h)
+ u32 drv_grain_setup(u8 *h)
+ {
+     volatile tex_t *t = tex();
+-    u32 i, key = *(const u32 *)(h + H_KEY);
++    u32 i, k, key = *(const u32 *)(h + H_KEY);
+ 
+     if (!t || !h || key >= 12)
+         return key;
++    if (lx_find(t, (u32)h, &i, &k)) {       /* core 0075: the ART setup builds the effect's resources */
++        t->lx_set[cpu_now()]++;
++        return 12;
++    }
+     for (i = 0; i < TEX_LIVE && t->live[i].h != (u32)h; i++)
+         ;
+     if (i == TEX_LIVE || (!t->live[i].shade && !t->live[i].gnd))
+@@ -1263,6 +1354,11 @@ u32 drv_grain_tex_clean(u8 *h)
+ 
+     if (!t || !h)
+         return key;
++    if (key < 12 && lx_find(t, (u32)h, &cpu, &i)) {
++        t->lx_h[cpu][i] = 0;                /* core 0075: the stock cleanup releases the effect's resources */
++        t->lx_freed[cpu_now()]++;
++        return 12;
++    }
+     for (i = 0; i < TEX_LIVE && t->live[i].h != (u32)h; i++)
+         ;
+     if (i == TEX_LIVE)
+@@ -1518,6 +1614,41 @@ static void tex_service(volatile tex_t *t)
+             lm_still_said = sg;
+         }
+     }
++    {   /* Core 0075: the ART effect's jobs; the route stopped when jobs were marked and none ended since the last
++           service (a list the firmware cannot run would stop Live View) */
++        static u32 lx_flag_said, lx_m_seen, lx_f_seen, lx_full_seen, lx_n_said[2], lx_s0_said[2];
++        u32 m = 0, sset = 0, f = 0, full = 0, w;
++
++        for (i = 0; i < CPUS; i++) {
++            m += t->lx_marked[i];
++            sset += t->lx_set[i];
++            f += t->lx_freed[i];
++            full += t->lx_full[i];
++        }
++        if (!t->lx_dead && f == lx_f_seen && m - f >= LX_N && (full != lx_full_seen || m - lx_m_seen >= LX_N)) {
++            t->lx_dead = 1;
++            log_printf(OMK_LOG_ERROR, "grain: ART effect %x stopped: %u jobs given it, %u ended, %u refused (table "
++                       "full)", t->lx_flag, m, f, full);
++        }
++        if (t->lx_flag != lx_flag_said || (m && !lx_m_seen)) {
++            log_diag("grain: ART effect %x on job key %u: jobs %u, set up %u, ended %u, refused %u%s", t->lx_flag,
++                     t->lx_key, m, sset, f, full, t->lx_dead ? " (stopped)" : "");
++            lx_flag_said = t->lx_flag;
++        }
++        lx_m_seen = m;
++        lx_f_seen = f;
++        lx_full_seen = full;
++        for (w = 0; w < 2; w++)
++            if (t->lx_list[w].n != lx_n_said[w] || t->lx_list[w].step[1] != lx_s0_said[w]) {
++                volatile u32 *st = t->lx_list[w].step;
++
++                lx_n_said[w] = t->lx_list[w].n;
++                lx_s0_said[w] = st[1];
++                log_diag("grain: ART effect's list (%s, flags %x): %u steps %x %x %x %x %x %x %x %x",
++                         w ? "still" : "live view", t->lx_list[w].flags, t->lx_list[w].n, st[0], st[1], st[2], st[3],
++                         st[4], st[5], st[6], st[7]);
++            }
++    }
+     k = drv_alloc_mode();
+     if (k != mode_seen) {
+         log_diag("grain: allocator mode %u", k);
+@@ -1755,6 +1886,28 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     return 0;
+ }
+ 
++/* Core 0075: the profile's ART effect (core task): its job key, the flag (one of LX_FLAGS' effects; 0 none). 0; -1 bad
++ * values; -2 no driver */
++int drv_grain_live_art(u32 key, u32 flag)
++{
++    volatile tex_t *t = tex();
++
++    if (!t)
++        return -2;
++    if (key >= 12 || (flag && (flag & ~LX_FLAGS)) || (flag & (flag - 1) && flag != 0x300 && flag != 0x1800))
++        return -1;
++    if (!key || !flag) {
++        t->lx_flag = 0;
++        return 0;
++    }
++    if (flag != t->lx_flag)
++        t->lx_dead = 0;                     /* another effect: tried again */
++    t->lx_flag = 0;
++    t->lx_key = key;
++    t->lx_flag = flag;                      /* last: W reads it first */
++    return 0;
++}
++
+ void drv_grain_live_mask_stats(u32 *gave, u32 *zoom, u32 *stills)
+ {
+     volatile tex_t *t = tex();
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index f74d419..83285e8 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 50
++#define OMK_API_VERSION 51
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -103,7 +103,19 @@ typedef struct omk_prof_fx {
+     u8 pinhole;                             /* 0 none, 1..5: a round dark fall-off, stronger and closer in */
+     u8 white_edge;                          /* 0 none, 1..5: the frame's edges to white (in place of the gains above in
+                                                Live View) */
++    /* API 51: one of the ART filters' own effects (OMK_ART_*), made by the firmware's effect passes in Live View and on
++     * the stills; 0 none. With one, the stills have no film grain, and the shading, ND, Pin Hole and White Edge above
++     * are not used. Read from modules built for API 51 or later only */
++    u8 art;
+ } omk_prof_fx;
++#define OMK_ART_SOFT 1                      /* Soft Focus */
++#define OMK_ART_STAR 2                      /* Star Light */
++#define OMK_ART_BLUR_TB 3                   /* Blur Effect, top and bottom (Diorama's tilt-shift band) */
++#define OMK_ART_BLUR_LR 4                   /* Blur Effect, left and right */
++#define OMK_ART_SHADE_TB 5                  /* Shade Effect, top and bottom */
++#define OMK_ART_SHADE_LR 6                  /* Shade Effect, left and right */
++#define OMK_ART_FRAME 7                     /* Frame */
++#define OMK_ART_MAX 7
+ /* The user picked a profile, or left it for a stock mode (OMK_PROF_NONE); runs in the core task */
+ typedef void (*omk_prof_fn)(u32 prof, void *ctx);
+ 
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 1e351a3..80aea26 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -394,7 +394,7 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     {   /* API 38: effects of colour profiles and Color Creator - ranges, the owner, the picture mode in force */
+         extern int host_look_active, host_pm_cc;
+         extern u32 host_grain_tiles;
+-        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, 0, 0, 0, 0, 0}, now;
++        omk_prof_fx fx = {{0, 3}, 0, 0, -1, 0, {0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, 0}, now;
+         omk_mod other;
+ 
+         CHECK(api->version >= 38 && api->prof_effects != 0);
+@@ -466,6 +466,20 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+             m->api = api_was;
+             memset(&fx, 0, sizeof(fx));
+         }
++        {   /* API 51: the ART effect - 0..OMK_ART_MAX, read from a module built for 51 or later only */
++            u32 api_was = m->api;
++
++            m->api = 51;
++            fx.art = OMK_ART_MAX + 1;
++            CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == -1);
++            fx.art = OMK_ART_BLUR_TB;
++            CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0);
++            CHECK(prof_fx_now(&now) == 1 && now.art == OMK_ART_BLUR_TB);
++            m->api = 50;                    /* an older module: the field is not its */
++            CHECK(api->prof_effects(m, OMK_PROF_COLOR(2), &fx) == 0 && !prof_fx_now(&now) && !now.art);
++            m->api = api_was;
++            memset(&fx, 0, sizeof(fx));
++        }
+         host_prof = OMK_PROF_MONO(2);
+         host_grain_tiles = 0;
+     }
+-- 
+2.43.0
+

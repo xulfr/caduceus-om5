@@ -137,6 +137,8 @@ int rx_check(const signed char x[RX_COUNT])
     for (int e = RX_PINHOLE; e <= RX_WHITE_EDGE; e++)
         if (x[e] < 0 || x[e] > RX_ART_MAX)
             return 1 + e;
+    if (x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS)
+        return 1 + RX_ART;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -310,6 +312,8 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     r.x[RX_GR_GLUM] = (signed char)mix_value(a->x[RX_GR_GLUM], b->x[RX_GR_GLUM], w, -RX_GR_LUM_MAX, RX_GR_LUM_MAX);
     for (i = RX_PINHOLE; i <= RX_WHITE_EDGE; i++)  /* R5-42: by share */
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_ART_MAX);
+    /* the ART effect: a choice - the one with the larger share, or the other's when one has none */
+    r.x[RX_ART] = !b->x[RX_ART] ? a->x[RX_ART] : !a->x[RX_ART] ? b->x[RX_ART] : w > 50 ? b->x[RX_ART] : a->x[RX_ART];
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;
