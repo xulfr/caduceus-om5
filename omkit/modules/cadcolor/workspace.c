@@ -81,8 +81,8 @@ static int is_choice(int p)
 }
 
 const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "White Edge", "Shade top/bottom",
-                                               "Shade left/right", "Frame", "Soft Focus", "Star Light",
-                                               "Blur top/bottom", "Blur left/right"};
+                                               "Shade left/right", "Frame", "Soft Focus", "Blur top/bottom",
+                                               "Blur left/right", "Star Light"};
 
 /* RX_ART's values (OMK_ART_*: Soft Focus, Star Light, Blur top/bottom, left/right, Shade top/bottom, left/right, Frame) */
 static const signed char art_we[RX_ART_EFFECTS + 1] = {WE_NONE, WE_SOFT, WE_STAR, WE_BLUR_TB, WE_BLUR_LR, WE_SHADE_TB,
@@ -105,7 +105,7 @@ int ws_effect(const struct recipe *v)
 {
     int e = ws_art_we(v->x[RX_ART]);
 
-    if (e != WE_NONE && (ws_art_on || e < WE_PLANNER))     /* round 53: Shade and Frame without art_effects */
+    if (e != WE_NONE && (ws_art_on || e < WE_GATED))       /* round 53/54: all but Star Light without art_effects */
         return e;
     return v->x[RX_WHITE_EDGE] > 0 ? WE_WEDGE : v->x[RX_PINHOLE] > 0 ? WE_PINHOLE : v->x[RX_SHADING] ? WE_VIGNETTE :
            WE_NONE;
@@ -118,7 +118,9 @@ const char *ws_effect_note(int e)
     if (e < WE_PLANNER)
         return "Live View and stills, with grain";
     if (e == WE_BLUR_TB || e == WE_BLUR_LR)
-        return "Diorama's band; stills only, no grain";
+        return "Diorama's band; stills: no grain";
+    if (e == WE_SOFT)
+        return "Stills: the camera's own, no grain";
     return "The camera's own; stills only, no grain";
 }
 
@@ -397,7 +399,7 @@ int ws_art_on;
 
 int ws_effect_count(void)
 {
-    return ws_art_on ? WE_COUNT : WE_PLANNER;
+    return ws_art_on ? WE_COUNT : WE_GATED;
 }
 int ws_channel, ws_zone;
 

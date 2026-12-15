@@ -40,10 +40,13 @@ enum ws_param {
 /* Round 53: Shade and Frame are the core's own masks (core 0080: Live View and stills), so they come before the ART
    effects made by the firmware's planner (stills only, [CADCOLOR] art_effects). RX_ART keeps its values (OMK_ART_*):
    ws_art_we / ws_we_art map between them */
-enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_SHADE_TB, WE_SHADE_LR, WE_FRAME, WE_SOFT, WE_STAR, WE_BLUR_TB,
-             WE_BLUR_LR, WE_COUNT };
+/* Round 54: Soft Focus and Blur in Live View too (core 0081: a blurred copy; their stills the planner's), so only Star
+   Light (a still of it hung the card write, round 49) stays behind art_effects */
+enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_SHADE_TB, WE_SHADE_LR, WE_FRAME, WE_SOFT, WE_BLUR_TB,
+             WE_BLUR_LR, WE_STAR, WE_COUNT };
 #define WE_ART WE_SHADE_TB                  /* the first from RX_ART */
-#define WE_PLANNER WE_SOFT                  /* the first of the planner's (art_effects) */
+#define WE_PLANNER WE_SOFT                  /* the first whose stills are the firmware planner's */
+#define WE_GATED WE_STAR                    /* the first offered only with art_effects */
 typedef char ws_fx_count_ok[WE_COUNT == WE_ART + RX_ART_EFFECTS ? 1 : -1];
 int ws_art_we(int rx);                      /* RX_ART 1..RX_ART_EFFECTS -> its WE_*; else WE_NONE */
 int ws_we_art(int e);                       /* WE_ART.. -> RX_ART; else 0 */

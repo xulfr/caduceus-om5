@@ -209,3 +209,26 @@ What is left needs more than a mask:
   given as input C would come out as a blurred copy. Open questions: case 10's weights (a band mask for the tilt-shift,
   a constant for Soft Focus), where a recent Live View frame can be read, and the plane format (B+532's `02800304`).
 - **Star Light** adds passes of its own (stages 0x501-0x504) and needs the planner.
+
+## Round 55: Soft Focus and Blur in Live View (core 0081)
+
+- **The cases.** The selector's table for key 11 (0x605769a8, entries code - 0x103 and a handler that returns the case)
+  gives: 0x106 -> 0x88 (case 8), 0x200 -> 9, 0x300 -> 10, 0x402 -> 11, 0x403 -> 12, 0x500 -> 13, 0x600 -> 14, 0x701 -> 3,
+  0x702 -> 2, 0x800 -> 15, 0x801 -> 16, 0x803 -> 17, 0x900 -> 0x9c, 0x901 -> 29, 0xa00 -> 30, 0xc00 -> 33. Our hook S
+  returns the case itself, so the code only matters to the blend setup.
+- **Case 11** (the camera's Soft Focus, `blend_image_build` 0x603d80e8): mode 0x200001 (input B from memory), input A
+  times 600 plus input B times 424 (of 1024). **Case 10**: mode 0x100003 (inputs B and C, weights by C) - as case 13
+  (White Edge, where C is the picture's weight and the rest a colour), the rest here is input B. Round 44's Pop Art dump:
+  input B a 640 x 480 YUV 4:2:2 plane (`02800302`: format 2, class 3, row 640), input C a 1-byte plane (`02800304`).
+- **Scaling** (0x60372fdb): input C is scaled to the output whenever their sizes differ; input B only for the codes 0xfe00
+  and 0x106 (or the job codes 0xb02/0xb03), else taken 1:1 about its middle (+0x18).
+- **The blurred copy.** Live View frames are at bus addresses (0xdb...), which the CPU reaches only through a window
+  register (a write through a guessed alias reset the camera at core 1.07), so the core cannot shrink a frame itself.
+  But the Live View chain makes small pictures of its own. Core 0081 notes the small format-2 outputs S sees (CPU 2,
+  64x48 to 480x360, each type/stage/kind/size once, its last descriptor) and gives the smallest one seen 8 times as
+  input B, with the code 0x106 so the blend scales it up to the frame: an enlarged small picture is a blurred one.
+  Soft Focus: case 11. Blur: case 10 with our band weights on input C (gndmask.h `band_weight`: sharp over the middle
+  24 % of the half-height, all blurred from 64 %). The log lists the small outputs found and the one used.
+- **Not known until the camera:** whether a small output of the right picture exists (it may be the previous frame, or
+  a crop), whether the descriptor's middle and size fields are right for it, and case 10's weight format (ours u16,
+  1024 the picture, as White Edge's). **Star Light** stays stills-only: its streaks need the highlights picked out.

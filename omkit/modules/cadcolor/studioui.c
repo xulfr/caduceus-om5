@@ -1435,7 +1435,7 @@ static void effect_swatch(struct display_list *d,int x,int y,int w,int h,int e,i
 static void v_effects(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
     static const char *const cap[WE_COUNT]={"None","Vignette","Pin Hole","White Edge","Shade T+B","Shade L+R","Frame",
-                                            "Soft Focus","Star Light","Blur T+B","Blur L+R"};
+                                            "Soft Focus","Blur T+B","Blur L+R","Star Light"};
     static char u1[16],f[40];
     int e=ws_effect(v),on=sel==0&&g_part==WS_PART_CTL,tw=(P_W-24)/3,th=78,y=104,q=0;
     if(e<0||e>=WE_COUNT)e=0;

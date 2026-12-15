@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 55: Soft Focus and Blur in Live View, owner).** The CPU cannot read Live View frames (bus addresses
+0xd..., behind a window register), so the blurred copy is made by the blend: core 0081 notes the small format-2 outputs
+(64x48..480x360) of the Live View passes on CPU 2 (`lb_watch`), and gives the smallest seen 8 times as input B (B+468,
+its size and middle set) with code 0x106 (0x60372fdb scales input B up only for 0x106/0xfe00) - Soft Focus case 11 (A 600,
+B 424, the camera's own weights), Blur case 10 (inputs B and C, the picture's weight from C: our band, gndmask.h
+`band_weight`). Their stills stay the planner's. Log: "live view blur (form n)" and the table of small outputs.
+CADCOLOR 0.60: only Star Light behind art_effects (it needs highlight streaks; not possible with the blend).
+
 **2026-12-15 (round 53b: ART effects in Live View, owner).** Shade top/bottom, Shade left/right and Frame are now
 our own masks (core 0080, gndmask.h `form_gain`: Shade 2.5 stops at the ends over a clear middle; Frame a black border,
 rounded corners, an uneven inner edge) on the proven mask route - Live View and stills, multiplied with the vignette and
@@ -56,16 +64,6 @@ the stage 0xF005 is written only by the shading callback 0x60391d48, so S never 
 callback that writes the stage 0xF005; wl_after puts it for a still with smask. CADCOLOR 0.57: a strength never reaches 0
 (`ws_step`: the vignette steps over it, Pin Hole/White Edge hold at 1 - owner: -2 to 0 gave None); the lend's own
 effects wait while the draft is being saved (owner: Pin Hole flashed on White Edge after a half-press out of Studio).
-
-**2026-12-15 (round 49 read; round 50 cards).** Log (runs CECC185E, 8CDDC1AD, 44AAADB9; two battery pulls). Core 0076's
-Live View mask works: Vignette, Pin Hole, White Edge seen in Live View ("live view mask for job key 11, code a00 case 30").
-Run 1: opened from a stock mode (Studio lends Colour Profile 1), the Effects page did nothing - `ws_live` needs a slot
-(no_dest), so the draft's effects never went out; then a crash right after "kind tables back" at the half-press (open,
-no NMI record). CADCOLOR 0.56: `fx_send` (effects without own_x); `preview_follow` hands the draft's x to the lent
-profile (`lend_x/lend_k/lend_due`), the core task sends it and gives the profile's own back when the lend, the workspace
-or the visit ends. Run 2: a Star Light still hung the card write ("one moment", menu dead, battery pull; the log stops
-before it). CADCOLOR 0.56: the ART effects only with `[CADCOLOR] art_effects = on` (`ws_art_on`, `ws_effect_count`);
-a recipe's RX_ART is neither shown nor sent without it.
 
 ## Camera baseline
 
