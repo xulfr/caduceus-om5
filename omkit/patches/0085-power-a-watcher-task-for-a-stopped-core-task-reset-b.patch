@@ -1,0 +1,370 @@
+From 35c092971ffecd6a07dce02109451b6b6f9d7923 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 16:47:21 +0000
+Subject: [PATCH] power: a watcher task for a stopped core task - reset by the
+ watchdog and the running tasks in the RAM log
+
+Round 57's half-press freeze stopped the core task itself (its last place the wait of its loop), so the rescue, which
+runs in that task, never came. The watcher (debug builds, OMK_WTCH, CPU 0, priority 20) looks at the core task's
+heartbeat every 0.5 s: stopped 20 s with the lever off, or 90 s, it logs a line, asks for the watchdog reset (cause
+OMKW, about 1 s later; the RAM log survives it) and logs the tasks that run or are ready, the core's own and the
+mutexes held.
+---
+ src/core/include/omk_drv.h         |  4 ++
+ src/core/include/omk_power.h       |  8 +++
+ src/core/include/omk_taskdump.h    |  2 +
+ src/core/main.c                    |  2 +
+ src/core/power.c                   | 86 ++++++++++++++++++++++++++++++
+ src/core/taskdump.c                | 22 ++++++++
+ src/platform/om5m2/fw1100/drv.c    | 30 +++++++++++
+ src/platform/om5m2/fw1100/thunks.s |  8 +++
+ tests/host/host_drv.c              | 20 +++++++
+ tests/host/test_core.c             | 26 ++++++++-
+ 10 files changed, 207 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 0050687..b557bb2 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -626,6 +626,10 @@ int drv_restart_request(void);
+  * soon); -1 not on this platform; -3 no memory */
+ int drv_restart_hfw(void);
+ void drv_reset(u32 cause);                  /* the last resort: a reset by the watchdog, nothing saved; does not return */
++void drv_reset_begin(u32 cause);            /* core 0085: the same reset asked for, returns; the reset about 1 s later */
++/* Core 0085: one task of the core's own on CPU 0 (name, fn - never returns, priority, stack size, stack: the cached
++ * address). The task id, or -1 (also when the firmware's name table is full: the task made all the same) */
++int drv_task_make(const char *name, void (*fn)(void), u32 pri, u32 stksz, void *stk);
+ 
+ /* The USB hold (core/handsfree.c): a hook on the firmware's use of its USB choice turns every choice into the mode held -
+  * charge only (the camera shoots, no data link) or MTP; the firmware does the rest. The choice's values are the
+diff --git a/src/core/include/omk_power.h b/src/core/include/omk_power.h
+index 4f4cf03..1dcf35b 100644
+--- a/src/core/include/omk_power.h
++++ b/src/core/include/omk_power.h
+@@ -36,6 +36,14 @@ int power_ui_held(void);                    /* power_ui_hold's answer of the cor
+ int power_writes_wait(u32 now);             /* core task loop, once a pass: 1 - core's card writes wait (a picture being
+                                                written or just made, power_ui_hold - asked at every pass, the lever) */
+ #ifdef OMK_DEBUG
++void power_beat(u32 now);                   /* core 0085: core task, every loop - the watcher's heartbeat */
++void power_watch_start(void);               /* core task, before its loop: the watcher task (a debug build) */
++int power_watch_check(u32 t, u32 beat, int lever);   /* the watcher's decision (tests): 0, 1 lever off, 2 any */
++#else
++#define power_beat(now) ((void)0)
++#define power_watch_start() ((void)0)
++#endif
++#ifdef OMK_DEBUG
+ u32 power_cancels(void);                    /* how many power-offs and sleeps did not happen (core task) */
+ u32 power_hook_count(u32 kind);             /* how many times that hook (POWER_HOOK_*) ran since the start */
+ #endif
+diff --git a/src/core/include/omk_taskdump.h b/src/core/include/omk_taskdump.h
+index d506966..7c06ae3 100644
+--- a/src/core/include/omk_taskdump.h
++++ b/src/core/include/omk_taskdump.h
+@@ -12,6 +12,8 @@ void taskdump_setup(u32 now);               /* after the config and the log, bef
+ void taskdump_service(u32 now);             /* core loop, every tick while the camera runs */
+ /* The application stuck: the time (omk_ms) its dump was asked for, while it stays in that state; 0 - not stuck */
+ u32 taskdump_stuck_since(void);
++void taskdump_watch(void);                  /* core 0085, the watcher task: the tasks that run or are ready, the core's own,
++                                               the mutexes held - into the log at once */
+ #endif
+ 
+ #endif
+diff --git a/src/core/main.c b/src/core/main.c
+index 18540af..96ae1a2 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -445,12 +445,14 @@ void core_main(void)
+     log_checkpoint("boot: entering the service loop");
+     if (power_running())
+         log_flush();
++    power_watch_start();                    /* core 0085: the watcher of this task (a debug build) */
+     for (tick = SERVICE_MS;;) {
+         u32 now;
+ 
+         dbg_where(DBG_W_WAIT);
+         drv_wait(tick);                     /* the power hooks cut it short */
+         now = omk_ms();
++        power_beat(now);
+         tick = SERVICE_MS;
+         if (drv_wait_state() < 0 && !wait_told) {
+             wait_told = 1;
+diff --git a/src/core/power.c b/src/core/power.c
+index 684b2da..75ec089 100644
+--- a/src/core/power.c
++++ b/src/core/power.c
+@@ -25,6 +25,8 @@
+ #include "omk_ui.h"
+ #include "omk_power.h"
+ #include "omk_store.h"
++#include "omk_mem.h"
++#include "omk_taskdump.h"
+ 
+ #define TIMED_OUT 0xffffffffu                /* reason of POWER_RUN set by power_service, not by a hook */
+ #define REASON_AT_START 0x100               /* power-off reasons found by core itself, not by the firmware hook */
+@@ -530,3 +532,87 @@ int power_card_ok(void)
+ #endif
+     return power_running() && !lever_hold;
+ }
++
++#ifdef OMK_DEBUG
++/* Core 0085: the watcher. The rescue above runs in the core task; in round 57's half-press freeze that task itself stopped
++ * (its last place the wait of its loop, run F5E9D185), so no rescue came and the power switch could not end it. The
++ * watcher is a task of its own on CPU 0 at a priority above the camera's (WATCH_PRI): every WATCH_NAP_MS it looks at
++ * the core task's heartbeat (power_beat, every loop). Stopped WATCH_LEVER_MS with the lever off, or WATCH_ANY_MS
++ * whatever the lever: a line to the log, the reset asked for (the watchdog, about 1 s later; the RAM log survives it),
++ * then the tasks that run or are ready (taskdump_watch: what keeps the core task from running). A nap much longer than
++ * asked (the camera slept) starts the count again */
++#define WATCH_PRI 20
++#define WATCH_STACK 4096
++#define WATCH_NAP_MS 500
++#define WATCH_LEVER_MS 20000
++#define WATCH_ANY_MS 90000
++#define WATCH_GAP_MS 5000
++#define WATCH_CAUSE 0x4f4d4b57              /* "OMKW": the restart word at the next start */
++
++static volatile u32 watch_beat;             /* written by the core task only */
++static u32 watch_seen, watch_t, watch_last;
++static int watch_started;
++
++void power_beat(u32 now)
++{
++    watch_beat = now | 1;
++}
++
++/* The watcher's decision (its own task; the host's tests): t now, ms. 0 go on; 1 the core task stopped, the lever off;
++ * 2 stopped whatever the lever */
++int power_watch_check(u32 t, u32 beat, int lever)
++{
++    u32 stale;
++
++    if (!watch_t || t - watch_last > WATCH_NAP_MS + WATCH_GAP_MS || beat != watch_seen) {
++        watch_seen = beat;
++        watch_t = t;
++    }
++    watch_last = t;
++    stale = t - watch_t;
++    return stale >= WATCH_ANY_MS ? 2 : lever && stale >= WATCH_LEVER_MS ? 1 : 0;
++}
++
++static void watch_main(void)
++{
++    for (;;) {
++        u32 t;
++        int lever, r;
++
++        drv_sleep(WATCH_NAP_MS);
++        if (!rescue_on)
++            continue;
++        t = omk_ms();
++        lever = drv_power_pending();
++        r = power_watch_check(t, watch_beat, lever);
++        if (!r)
++            continue;
++        log_printf(OMK_LOG_ERROR, "power: watch: the core task has not run for %u ms (lever %s): reset by the watchdog "
++                   "(cause %08x)", t - watch_t, lever ? "off" : "on", WATCH_CAUSE);
++        drv_reset_begin(WATCH_CAUSE);
++        taskdump_watch();
++        for (;;)
++            drv_sleep(1000);
++    }
++}
++
++/* Core task, before its loop: the watcher made (once) */
++void power_watch_start(void)
++{
++    void *stk;
++    int id;
++
++    if (watch_started || !rescue_on)
++        return;
++    watch_started = 1;
++    power_beat(omk_ms());
++    stk = mem_alloc_for(MEM_OWNER_CORE, WATCH_STACK, MEM_LINES);
++    if (!stk) {
++        log_printf(OMK_LOG_WARN, "power: watch: no memory for its stack, no watcher");
++        return;
++    }
++    id = drv_task_make("OMK_WTCH", watch_main, WATCH_PRI, WATCH_STACK, (u8 *)stk - DRV_UNCACHED);
++    log_printf(OMK_LOG_INFO, "power: watch: the watcher task made (%d, priority %u): the core task stopped %u s with the "
++               "lever off, or %u s, is a reset", id, WATCH_PRI, WATCH_LEVER_MS / 1000, WATCH_ANY_MS / 1000);
++}
++#endif
+diff --git a/src/core/taskdump.c b/src/core/taskdump.c
+index 77843f7..0ee857f 100644
+--- a/src/core/taskdump.c
++++ b/src/core/taskdump.c
+@@ -409,6 +409,28 @@ void taskdump_setup(u32 now)
+                base_ms / 1000, stuck_ms / 1000, TD_TASKS * (u32)sizeof(drv_task));
+ }
+ 
++/* Core 0085, from the watcher task (the core task has stopped, so nothing else uses the buffer): the snapshot, then
++ * only the lines that say what runs - tasks running or ready, the core's own tasks (OMK_), the mutexes held */
++void taskdump_watch(void)
++{
++    u32 i;
++
++    if (!enabled || !tasks)
++        return;
++    reason = WHY_STUCK;
++    dumps++;
++    snapshot();
++    header();
++    for (i = 0; i < n_tasks; i++)
++        if (tasks[i].state & (DRV_TS_RUN | DRV_TS_RDY) || (tasks[i].name[0] == 'O' && tasks[i].name[1] == 'M' &&
++                                                           tasks[i].name[2] == 'K'))
++            task_line(&tasks[i]);
++    for (i = 0; i < n_objs; i++)
++        if (objs[i].kind == DRV_TW_MTX && objs[i].owner)
++            obj_line(&objs[i]);
++    log_printf(OMK_LOG_INFO, "taskdump %u end", dumps);
++}
++
+ u32 taskdump_stuck_since(void)
+ {
+     return enabled && ui_seen && ui_fired ? ui_fired_ms : 0;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 1efde41..e166190 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -1197,6 +1197,31 @@ void drv_reset(u32 cause)
+         drv_sleep(1000);
+ }
+ 
++/* Core 0085: the reset asked for, and back at once - the watchdog resets the camera about 1 s later */
++void drv_reset_begin(u32 cause)
++{
++    drv_fw_reset(cause);
++}
++
++/* Core 0085: a task of the core's own on CPU 0 (acre_Task, as the optics worker): fn runs in it and must not return */
++void drv_tramp_watch(void);
++int drv_fw_acre_task(const char *name, void *entry, u32 pri, u32 stksz, void *stk);   /* thunks.s */
++static void (*watch_fn)(void);
++
++void drv_watch_main(void)
++{
++    if (watch_fn)
++        watch_fn();
++}
++
++int drv_task_make(const char *name, void (*fn)(void), u32 pri, u32 stksz, void *stk)
++{
++    if (watch_fn || !fn)
++        return -1;
++    watch_fn = fn;
++    return drv_fw_acre_task(name, (void *)drv_tramp_watch, pri, stksz, stk);
++}
++
+ /* ------------------------------------------------------------------------------------------------------------------
+  * The USB hold (core/handsfree.c). The application (its task, CPU 0) applies the USB choice in checkPcMode 0x60d1552f:
+  * the getter 0x60d079e2 reads (0x621bcb1c), the value picks the PC sub-application's next event (table 0x60f7ad80):
+@@ -1294,6 +1319,11 @@ int drv_shutter(u32 key, int down, u32 path)
+     return drv_key_api(0x2000100 + key, down ? 0 : 1) & 0xffff;
+ }
+ 
++#endif
++#ifndef OMK_DEBUG
++void drv_watch_main(void)                   /* core 0085: thunks.s's watcher entry; a release build makes no watcher */
++{
++}
+ #endif
+ 
+ /* Media busy flags: the camera's power code waits while (0x61e418f0) = 1 or (0x61e418f4) != 0
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 662ad6b..5da2aa5 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -1714,6 +1714,14 @@ _drv_tramp_optics_worker:
+ 	add	12,sp
+ 	call	fw_ext_tsk,[a2],8
+ 
++# Core 0085: the watcher task (core/power.c) - entered as the optics worker is; drv_watch_main does not return
++	.global	_drv_tramp_watch
++_drv_tramp_watch:
++	add	-12,sp
++	call	_drv_watch_main,[],0
++	add	12,sp
++	call	fw_ext_tsk,[a2],8
++
+ # acre_Task 0x60051d5c as the loader calls it: d0 the start (2 - now), d1 exinf, a0 name, a1 entry, (4,sp) priority,
+ # (8,sp) stack size, (12,sp) the stack's base (0 - the kernel's pool; acre_tsk 0x60030b02 keeps a given one) -> d0 the
+ # task id, -1 none (also when the name table is full - the task made all the same). C: d0 name, d1 entry, (12,sp)
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 6b28263..89d812d 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1336,6 +1336,26 @@ void drv_reset(u32 cause)
+     host_reset_cause = cause;
+ }
+ 
++void drv_reset_begin(u32 cause)
++{
++    host_resets++;
++    host_reset_cause = cause;
++}
++
++int host_tasks_made;
++
++#ifdef OMK_DEBUG
++void taskdump_watch(void)                   /* core/taskdump.c is not in the host's tests */
++{
++}
++#endif
++
++int drv_task_make(const char *name, void (*fn)(void), u32 pri, u32 stksz, void *stk)
++{
++    (void)name, (void)fn, (void)pri, (void)stksz, (void)stk;
++    return ++host_tasks_made;
++}
++
+ /* API 25: Color Profile values; host_pm_ok_press stands for an OK press on the picture mode screen */
+ int host_pm_ok_press;
+ u32 host_prof_writes;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 5085c04..1d2b4b7 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -747,6 +747,26 @@ void modules_power(u32 event)
+ }
+ 
+ /* Power states (core/power.c): the hooks run "in a firmware task" (here: the same thread), the core task is power_service */
++#ifdef OMK_DEBUG
++/* Core 0085: the watcher's decision - the heartbeat stale with the lever off, or long; a long nap (sleep) starts again */
++static void test_watch(void)
++{
++    u32 t = 1000, beat = 1;
++
++    CHECK(power_watch_check(t, beat, 0) == 0);
++    for (t += 500; t < 1000 + 20000; t += 500)              /* the core task stopped: up to 19.5 s, the lever off */
++        CHECK(power_watch_check(t, beat, 1) == 0);
++    CHECK(power_watch_check(t, beat, 1) == 1);              /* 20 s */
++    CHECK(power_watch_check(t += 500, beat += 2, 1) == 0);  /* a beat: again from here */
++    CHECK(power_watch_check(t += 60000, beat, 0) == 0);     /* a nap of 60 s: the camera slept - again from here */
++    for (; t < 200000; t += 500)
++        if (power_watch_check(t, beat, 0))
++            break;
++    CHECK(t == 21000 + 500 + 60000 + 90000);                /* 90 s after the nap, the lever on: 2 */
++    CHECK(power_watch_check(t, beat, 0) == 2);
++}
++#endif
++
+ static void test_power(void)
+ {
+     u32 now, t0;
+@@ -2183,8 +2203,12 @@ int main(int argc, char **argv)
+         test_cfg_parse();
+     else if (argc > 2 && !strcmp(argv[2], "mem"))
+         test_mem();
+-    else if (argc > 2 && !strcmp(argv[2], "power"))
++    else if (argc > 2 && !strcmp(argv[2], "power")) {
+         test_power();
++#ifdef OMK_DEBUG
++        test_watch();
++#endif
++    }
+     else if (argc > 3 && !strcmp(argv[2], "optics"))
+         test_optics(atoi(argv[3]));
+     else if (argc > 3 && !strcmp(argv[2], "bisect"))
+-- 
+2.43.0
+

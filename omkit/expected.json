@@ -84,17 +84,18 @@
     "0081-R5-42-Soft-Focus-and-Blur-in-Live-View-a-small-Live-.patch",
     "0082-R5-42-the-Live-View-blur-s-table-lists-every-output-.patch",
     "0083-R5-42-Soft-Focus-and-Blur-in-Live-View-from-a-copy-t.patch",
-    "0084-R5-42-Soft-Focus-Blur-and-Star-Light-off-no-blurred-.patch"
+    "0084-R5-42-Soft-Focus-Blur-and-Star-Light-off-no-blurred-.patch",
+    "0085-power-a-watcher-task-for-a-stopped-core-task-reset-b.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "2f2341822502f1627a057424bba181d42468faca936717444a1e7dff64146576",
+      "sha256": "89c06b9ddcf6a9b406ce2873c66ac407801794cc09906210d5cb2a9dc46896bd",
       "size": 164992
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "0ca81869c908d60fef379fc401102d6c77caf6741731e37053f188584ad63435",
-      "size": 247488
+      "sha256": "c2252fa35656cb019cdec370947f42d10469215c30150cff06f845ee5556b8e8",
+      "size": 248448
     },
     "CADCOLOR.OMM": {
       "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",

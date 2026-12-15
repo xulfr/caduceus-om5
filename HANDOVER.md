@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 59: the watcher, owner).** Core 0085 (debug builds): a task of its own, OMK_WTCH (CPU 0,
+priority 20, above the camera's 54-56), checks the core task's heartbeat (`power_beat`, every loop) every 0.5 s.
+Stopped 20 s with the lever off, or 90 s whatever the lever: "power: watch: ..." to the log, the watchdog reset asked
+for (cause "OMKW" 0x4f4d4b57; the RAM log survives it) and `taskdump_watch` - the tasks running or ready, OMK_*, the
+mutexes held: what starves the core task. A nap >5 s longer than asked (sleep) starts the count again. Test:
+`test_core power` (test_watch). Next: the half-press freeze from that dump; then the ART planner's stills hang.
+
 **2026-12-15 (round 57 read; round 58, owner).** Logs 3f4a9198/0456b223 and a photo: Soft Focus's Live View all
 magenta - format 1 is no picture the CPU can read (the "plane after it" all 0xff, the Y samples a packed pattern), and
 each copy took 10 ms of CPU 2 a frame. A Star Light photo hung (planner); its power-off cleared the RAM log. The
@@ -55,14 +62,6 @@ B 424, the camera's own weights), Blur case 10 (inputs B and C, the picture's we
 `band_weight`). Their stills stay the planner's. Log: "live view blur (form n)" and the table of small outputs.
 CADCOLOR 0.60: only Star Light behind art_effects. Stock shows it in Live View through its own passes (stages 0x501-0x504,
 then cases 11, 9, 4); the blend alone cannot make its streaks, and the profile's Live View job lacks those passes (next).
-
-**2026-12-15 (round 53b: ART effects in Live View, owner).** Shade top/bottom, Shade left/right and Frame are now
-our own masks (core 0080, gndmask.h `form_gain`: Shade 2.5 stops at the ends over a clear middle; Frame a black border,
-rounded corners, an uneven inner edge) on the proven mask route - Live View and stills, multiplied with the vignette and
-Pin Hole; grain.c `art_form` sends them as `form` to `drv_grain_live_mask` instead of the planner's flag. CADCOLOR 0.59:
-Effects order None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame (always), then Soft Focus, Star Light,
-Blur T+B/L+R (art_effects; RX_ART keeps OMK_ART_* values, `ws_art_we`/`ws_we_art`). Soft Focus/Blur need a blurred copy
-Live View lacks (research note: a small plane on case 10's input C, upscaled by the blend); Star Light its own passes.
 
 ## Camera baseline
 
