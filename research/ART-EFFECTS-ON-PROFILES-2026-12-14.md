@@ -248,3 +248,21 @@ What is left needs more than a mask:
   pass writes to memory the CPU reads (0x6... / 0xa...), the next source is a copy the core shrinks from the last
   frame (about 160 x 120, every 4th pixel, a frame late) as input B, scaled up as in core 0081. If it writes to a bus
   address (0xd...), the blur needs a pass of its own.
+
+## Round 56 on the camera (log 11f9da18) and core 0083
+
+- The profile's Live View pass (type 0x30, stage 0, kind 0) writes `ab96cb40 0 05b00101 044005aa 043805a0 0 022002d5`:
+  1450 x 1088, format 1 class 1, row 1456 bytes (one byte a pixel), scaled size 1440 x 1080, middle 725, 544; the
+  buffers rotate (0xab96cb40, 0xabe52f40: 0x4e6400 apart, room for a Y plane and a same-size Cb/Cr plane). The uncached
+  DRAM alias: the CPU can read it.
+- 0x60372fdb's input B: `+8` low byte the format - 2 (row x 2 bytes), 5 (x 4), 4 (x 1), 7 (Y row x 1, a second plane
+  at +4, else address + row x height; +0x2a a flag, 0x50000); any other format sets the error 0x9e4c. The output's class
+  (byte 1 of its `+8`) picks input B's descriptor: class 1 B+468, class 3/4 B+84. Under 0x106 / 0xfe00 input B steps
+  (its size - 1) x 4096 / (the output's - 1) a pixel, from its middle.
+- **Core 0083**: S on CPU 2, once a frame, shrinks the frame before (the source table's descriptor, not the one being
+  written) to 120 x 90 - Y the mean of two neighbours, one Cb/Cr byte a pixel from the plane after Y (format 1 taken
+  as format 7's layout) - through the uncached alias, and gives it as input B, format 7, code 0x106. Soft Focus: case
+  11; Blur: case 10 with our band weights. The log: copies, microseconds each, and the source's middle row of both
+  planes (Y should vary, Cb/Cr sit near 0x80).
+- The stills of Soft Focus and Blur no longer go to the planner (it hung both rounds): plain for now. A stills route:
+  the same copy (the last Live View frame) as input B on the still's pass to the outputs, as the masks do.

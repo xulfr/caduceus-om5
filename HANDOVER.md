@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 56 read; round 57, owner).** Log 11f9da18: the profile's Live View pass writes 1450x1088, format 1
+(row 1456, `0101`), at 0xab9.../0xabe... (uncached DRAM: the CPU reads it). A Soft Focus photo hung again (planner).
+Core 0083: S on CPU 2 shrinks the frame before to 120x90 once a frame (Y the mean of two, then Cb/Cr pairs, taken as
+format 7: Y plane, pairs plane after it) and gives it as input B (code 0x106, cases 11/10); the log has the time per
+copy and the source's middle row (to check the layout). Soft Focus and Blur photos: plain (no planner). CADCOLOR 0.62:
+still behind art_effects ("Live View only for now"); the card's OMKIT.INI now has `[CADCOLOR] art_effects = off`.
+
 **2026-12-15 (round 55 read; round 56, owner).** Log fced5f3d: Frame and both Shades work (Live View and photos). Soft
 Focus and Blur: nothing in Live View - the profile's Live View job has one pass a frame (type 0x30, stage 0, kind 0), so
 no small output to borrow (the table stayed empty); and their photos hung the card write (the planner's stills route, as
@@ -56,14 +63,6 @@ freeze without a battery pull. The debug core's rescue (power.c: lever off, then
 the watchdog last; the RAM log survives and the next start writes its last 60 lines) only took a half-press/transition
 state. Core 0079: also any state after 20 s with no power-off begun, and a stuck picture write after 45 s (the watchdog
 alone, no card writes of ours). Owner's procedure: on a freeze, power lever off and wait about 30 s, then on.
-
-**2026-12-15 (round 51 read; round 52 cards).** Log (runs 3C0DE480 - round 50 code still running after the card swap,
-crashed at a half-press; C85CA446 - CADCOLOR 0.57): 0077 works ("stills' passes to the outputs" 2/4/6) but Pin Hole/White
-Edge came out far too strong. The still's request is kind 3 (B[0x10]): its mask is at B+148, code B+656, zoom B+680 (the
-stock kind 3 path 0x603914ec), not kind 0's B+532/1838/1842. Core 0078: S writes the kind's own fields and logs the kinds;
-`drv_cb_out_stage` also calls 0x603914ec; the vignette's stills by our mask (smask), stronger (gndmask.h VIG_DARK 38: -5
-about 3 stops; VIG_LIGHT 12). CADCOLOR 0.58 (owner): Effects - rear dial the effect, front its strength; the vignette's
-sign on the panel + darker (`ws_get`/`ws_put` negate WP_SHADING; RX_SHADING keeps - darker). Round 52: all three right (owner).
 
 ## Camera baseline
 

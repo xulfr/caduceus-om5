@@ -118,9 +118,9 @@ const char *ws_effect_note(int e)
     if (e < WE_PLANNER)
         return "Live View and stills, with grain";
     if (e == WE_BLUR_TB || e == WE_BLUR_LR)
-        return "Diorama's band; stills: no grain";
+        return "Live View only for now (test)";
     if (e == WE_SOFT)
-        return "Stills: the camera's own, no grain";
+        return "Live View only for now (test)";
     return "The camera's own; stills only, no grain";
 }
 
