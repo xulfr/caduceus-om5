@@ -32,7 +32,7 @@ Edge came out far too strong. The still's request is kind 3 (B[0x10]): its mask 
 stock kind 3 path 0x603914ec), not kind 0's B+532/1838/1842. Core 0078: S writes the kind's own fields and logs the kinds;
 `drv_cb_out_stage` also calls 0x603914ec; the vignette's stills by our mask (smask), stronger (gndmask.h VIG_DARK 38: -5
 about 3 stops; VIG_LIGHT 12). CADCOLOR 0.58 (owner): Effects - rear dial the effect, front its strength; the vignette's
-sign on the panel + darker (`ws_get`/`ws_put` negate WP_SHADING; RX_SHADING keeps - darker). A card swap needs power off.
+sign on the panel + darker (`ws_get`/`ws_put` negate WP_SHADING; RX_SHADING keeps - darker). Round 52: all three right (owner).
 
 **2026-12-15 (round 50 read; round 51 cards).** Log FDD0D163: the three effects show in Live View, none in the JPEG -
 "stills' passes to the outputs 0". The plain pass to the outputs 0x60391b23 has the callback 0x60391516 (does nothing):
