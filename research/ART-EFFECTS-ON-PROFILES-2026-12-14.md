@@ -231,4 +231,6 @@ What is left needs more than a mask:
   24 % of the half-height, all blurred from 64 %). The log lists the small outputs found and the one used.
 - **Not known until the camera:** whether a small output of the right picture exists (it may be the previous frame, or
   a crop), whether the descriptor's middle and size fields are right for it, and case 10's weight format (ours u16,
-  1024 the picture, as White Edge's). **Star Light** stays stills-only: its streaks need the highlights picked out.
+  1024 the picture, as White Edge's). **Star Light**: stock shows it in Live View, through its
+  own passes (stages 0x501-0x504, then cases 11, 9, 4); the blend alone cannot pick out highlights, so it needs those
+  passes on the profile's Live View job (open; round 48's flag route made Live View jump).

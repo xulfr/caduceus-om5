@@ -32,7 +32,8 @@ needs the owner's camera.
 its size and middle set) with code 0x106 (0x60372fdb scales input B up only for 0x106/0xfe00) - Soft Focus case 11 (A 600,
 B 424, the camera's own weights), Blur case 10 (inputs B and C, the picture's weight from C: our band, gndmask.h
 `band_weight`). Their stills stay the planner's. Log: "live view blur (form n)" and the table of small outputs.
-CADCOLOR 0.60: only Star Light behind art_effects (it needs highlight streaks; not possible with the blend).
+CADCOLOR 0.60: only Star Light behind art_effects. Stock shows it in Live View through its own passes (stages 0x501-0x504,
+then cases 11, 9, 4); the blend alone cannot make its streaks, and the profile's Live View job lacks those passes (next).
 
 **2026-12-15 (round 53b: ART effects in Live View, owner).** Shade top/bottom, Shade left/right and Frame are now
 our own masks (core 0080, gndmask.h `form_gain`: Shade 2.5 stops at the ends over a clear middle; Frame a black border,
