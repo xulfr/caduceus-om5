@@ -80,14 +80,33 @@ static int is_choice(int p)
     return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2 || p == WP_ART;
 }
 
-const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "White Edge", "Soft Focus", "Star Light",
-                                               "Blur top/bottom", "Blur left/right", "Shade top/bottom",
-                                               "Shade left/right", "Frame"};
+const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "White Edge", "Shade top/bottom",
+                                               "Shade left/right", "Frame", "Soft Focus", "Star Light",
+                                               "Blur top/bottom", "Blur left/right"};
+
+/* RX_ART's values (OMK_ART_*: Soft Focus, Star Light, Blur top/bottom, left/right, Shade top/bottom, left/right, Frame) */
+static const signed char art_we[RX_ART_EFFECTS + 1] = {WE_NONE, WE_SOFT, WE_STAR, WE_BLUR_TB, WE_BLUR_LR, WE_SHADE_TB,
+                                                       WE_SHADE_LR, WE_FRAME};
+
+int ws_art_we(int rx)
+{
+    return rx > 0 && rx <= RX_ART_EFFECTS ? art_we[rx] : WE_NONE;
+}
+
+int ws_we_art(int e)
+{
+    for (int i = 1; i <= RX_ART_EFFECTS; i++)
+        if (art_we[i] == e)
+            return i;
+    return 0;
+}
 
 int ws_effect(const struct recipe *v)
 {
-    if (ws_art_on && v->x[RX_ART] > 0 && v->x[RX_ART] <= RX_ART_EFFECTS)
-        return WE_ART + v->x[RX_ART] - 1;
+    int e = ws_art_we(v->x[RX_ART]);
+
+    if (e != WE_NONE && (ws_art_on || e < WE_PLANNER))     /* round 53: Shade and Frame without art_effects */
+        return e;
     return v->x[RX_WHITE_EDGE] > 0 ? WE_WEDGE : v->x[RX_PINHOLE] > 0 ? WE_PINHOLE : v->x[RX_SHADING] ? WE_VIGNETTE :
            WE_NONE;
 }
@@ -96,9 +115,9 @@ const char *ws_effect_note(int e)
 {
     if (e <= WE_NONE || e >= WE_COUNT)
         return "One effect at a time";
-    if (e < WE_ART)
+    if (e < WE_PLANNER)
         return "Live View and stills, with grain";
-    if (e == WE_ART + 2 || e == WE_ART + 3)
+    if (e == WE_BLUR_TB || e == WE_BLUR_LR)
         return "Diorama's band; stills only, no grain";
     return "The camera's own; stills only, no grain";
 }
@@ -223,7 +242,7 @@ static void ws_effect_set(struct ws_draft *d, int e)
     ws_set(d, WP_SHADING, e != WE_VIGNETTE ? 0 : v.x[RX_SHADING] ? ws_get(&v, WP_SHADING) : 2);
     ws_set(d, WP_PINHOLE, e != WE_PINHOLE ? 0 : v.x[RX_PINHOLE] > 0 ? v.x[RX_PINHOLE] : 3);
     ws_set(d, WP_WEDGE, e != WE_WEDGE ? 0 : v.x[RX_WHITE_EDGE] > 0 ? v.x[RX_WHITE_EDGE] : 3);
-    ws_set(d, WP_ART, e >= WE_ART ? e - WE_ART + 1 : 0);
+    ws_set(d, WP_ART, ws_we_art(e));
 }
 
 void ws_set(struct ws_draft *d, int p, int v)
@@ -372,13 +391,13 @@ static void ws_def(struct ws_ctl *c, const char *label, int kind, int front, int
 }
 
 int ws_base_on, ws_effects_on;
-/* Round 49 (owner: a Star Light still never finished writing, battery pull): the ART effects (Soft Focus .. Frame) only
- * with [CADCOLOR] art_effects = on */
+/* Round 49 (owner: a Star Light still never finished writing, battery pull): the planner's ART effects (Soft Focus,
+ * Star Light, Blur) only with [CADCOLOR] art_effects = on; round 53: Shade and Frame (the core's masks) always */
 int ws_art_on;
 
 int ws_effect_count(void)
 {
-    return ws_art_on ? WE_COUNT : WE_ART;
+    return ws_art_on ? WE_COUNT : WE_PLANNER;
 }
 int ws_channel, ws_zone;
 
@@ -538,7 +557,7 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
     if (p == WP_EFFECT)
         return ws_effect_names[x >= 0 && x < WE_COUNT ? x : 0];
     if (p == WP_ART)
-        return x > 0 && x <= RX_ART_EFFECTS ? ws_effect_names[WE_ART + x - 1] : "None";
+        return ws_effect_names[ws_art_we(x)];
     if (p == WP_BASE || p == WP_BASE2)
         return rx_base_names[x >= 0 && x < RXB_COUNT ? x : 0];
     if (p == WP_BASE_MIX) {                 /* "40 %", Off */

@@ -191,3 +191,21 @@ B+1842), so the blend took a stale descriptor and code. The stock kind 3 path al
 for small-sensor modes. Core 0078 picks the fields by kind, calls 0x603914ec from our callback, and logs the kinds seen.
 The vignette's stills now take our mask too, made stronger at the owner's request: -5 is about 3 stops at the corner,
 +5 about a stop lighter. Live View uses the same mask.
+
+## Round 53: Shade and Frame in Live View (core 0080)
+
+Shade and Frame are only a mask over the picture, so they now use our own masks on the route that already works for the
+vignette, Pin Hole and White Edge (case 30 in Live View; the still's pass to the outputs). gndmask.h `form_gain`:
+- Shade top/bottom or left/right: clear over the middle 30 % of the half-height (or half-width), then a smoothstep to
+  2.5 stops at the edge.
+- Frame: a black border about 4 % of the height, rounded corners, its inner edge uneven by up to a sample (a fixed
+  hash), soft over a sample.
+They multiply with the vignette and Pin Hole. The planner's flags are no longer used for them.
+
+What is left needs more than a mask:
+- **Soft Focus and Blur (tilt-shift)** need a blurred copy of the frame. The blend's case 10 mixes two YUV planes (input
+  B at B+468, input C at B+532), and 0x60372fdb scales input C to the output by its own size, the same scaling that
+  upsizes our 160 x 120 masks. A small YUV plane (say 80 x 60, a downscale of a recent frame made by the core task)
+  given as input C would come out as a blurred copy. Open questions: case 10's weights (a band mask for the tilt-shift,
+  a constant for Soft Focus), where a recent Live View frame can be read, and the plane format (B+532's `02800304`).
+- **Star Light** adds passes of its own (stages 0x501-0x504) and needs the planner.

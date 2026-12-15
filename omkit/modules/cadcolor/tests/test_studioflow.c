@@ -833,7 +833,7 @@ static void actions_flow(void){
     CHECK(!style.ws_focus && style.see_through && style.ws_rail && preview_k>=0 && style.page==ST_WORKSPACE);
     {   /* the see-through bar of each tool (the frames for review; no values change) */
         static const struct{int tool,ctl;const char *name;}bars[]={{WT_SPLIT,0,"st-split"},{WT_WB,2,"st-wb"},
-            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,1,"st-effects"},{WT_FX,2,"st-effects-pinhole"},{WT_FX,3,"st-effects-edge"},{WT_FX,5,"st-effects-star"},{WT_FX,6,"st-effects-blur"},{WT_FX,10,"st-effects-frame"},{WT_BASE,1,"st-base"}};
+            {WT_TONE,2,"st-tone"},{WT_TONE,5,"st-tone-2"},{WT_MIX,1,"st-mix"},{WT_DETAIL,3,"st-detail"},{WT_FX,1,"st-effects"},{WT_FX,2,"st-effects-pinhole"},{WT_FX,3,"st-effects-edge"},{WT_FX,WE_SHADE_TB,"st-effects-shade"},{WT_FX,WE_FRAME,"st-effects-frame"},{WT_FX,WE_STAR,"st-effects-star"},{WT_FX,WE_BLUR_TB,"st-effects-blur"},{WT_BASE,1,"st-base"}};
         t_live=1;
         for(unsigned i=0;i<sizeof bars/sizeof bars[0];i++){
             int gnd=0,vig=bars[i].tool==WT_FX,vctl=bars[i].ctl;
@@ -852,7 +852,7 @@ static void actions_flow(void){
                 }
                 if(vctl==WE_PINHOLE)CHECK(r.x[RX_PINHOLE]==3 && !r.x[RX_SHADING]);
                 if(vctl==WE_WEDGE)CHECK(r.x[RX_WHITE_EDGE]==3 && !r.x[RX_PINHOLE] && !r.x[RX_SHADING]);
-                if(vctl>=WE_ART)CHECK(r.x[RX_ART]==vctl-WE_ART+1 && !r.x[RX_SHADING] && !r.x[RX_PINHOLE] && !r.x[RX_WHITE_EDGE]);
+                if(vctl>=WE_ART)CHECK(r.x[RX_ART]==ws_we_art(vctl) && !r.x[RX_SHADING] && !r.x[RX_PINHOLE] && !r.x[RX_WHITE_EDGE]);
                 {   /* the strength row of the vignette, Pin Hole, White Edge; none for the ART effects */
                     struct ws_ctl c[WS_CTLS];int n=ws_controls(WT_FX,0,c),shown=0;
                     for(int k=1;k<n;k++)shown+=!ws_ctl_hidden(c,k,&r);

@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 53b: ART effects in Live View, owner).** Shade top/bottom, Shade left/right and Frame are now
+our own masks (core 0080, gndmask.h `form_gain`: Shade 2.5 stops at the ends over a clear middle; Frame a black border,
+rounded corners, an uneven inner edge) on the proven mask route - Live View and stills, multiplied with the vignette and
+Pin Hole; grain.c `art_form` sends them as `form` to `drv_grain_live_mask` instead of the planner's flag. CADCOLOR 0.59:
+Effects order None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame (always), then Soft Focus, Star Light,
+Blur T+B/L+R (art_effects; RX_ART keeps OMK_ART_* values, `ws_art_we`/`ws_we_art`). Soft Focus/Blur need a blurred copy
+Live View lacks (research note: a small plane on case 10's input C, upscaled by the blend); Star Light its own passes.
+
 **2026-12-15 (round 52 read; round 53 cards).** Owner: all three mask effects right; one freeze after a vignette shot and a
 half-press out of Studio (battery pull, so no RAM log; the card log stops 13 s after the visit). Owner asked how to log a
 freeze without a battery pull. The debug core's rescue (power.c: lever off, then the firmware's power-off with a restart,
@@ -58,15 +66,6 @@ profile (`lend_x/lend_k/lend_due`), the core task sends it and gives the profile
 or the visit ends. Run 2: a Star Light still hung the card write ("one moment", menu dead, battery pull; the log stops
 before it). CADCOLOR 0.56: the ART effects only with `[CADCOLOR] art_effects = on` (`ws_art_on`, `ws_effect_count`);
 a recipe's RX_ART is neither shown nor sent without it.
-
-**2026-12-15 (round 48 read; round 49 cards).** Log 4B1064CB: no effect showed. (1) Vignette, Pin Hole, White Edge:
-"live view mask not taken (-3)" each time - the arena hands out the uncached alias (0xa...), `drv_grain_live_mask` took
-only 0x6... and leaked each buffer; core 0076 takes either (and frees on refusal). The Live View mask has never run on
-camera before. (2) ART effects: only 4 Live View jobs marked in 25 s - the Live View job is long-lived (made again at a
-half-press), so most frames never see the flag; Star Light on that job made Live View jump ("yo-yo"). Core 0076:
-`[grain] live_art` 0 off, 1 stills only (default), 2 stills and Live View (the round 48 route). CADCOLOR 0.55: the ART
-notes say "stills only". (3) The freeze (app 5101 after a half-press with no effect, all marked jobs ended) matches
-F1504CCD (round 33, no effects): open, checklist R 6. Live View ART effects need another route (open).
 
 ## Camera baseline
 

@@ -591,8 +591,9 @@ static void fx_send(u32 k, const signed char *x)
         /* core API 50 (0074): the ART filters' Pin Hole and White Edge */
         fx.pinhole = (u8)(x[RX_PINHOLE] < 0 ? 0 : x[RX_PINHOLE] > RX_ART_MAX ? RX_ART_MAX : x[RX_PINHOLE]);
         fx.white_edge = (u8)(x[RX_WHITE_EDGE] < 0 ? 0 : x[RX_WHITE_EDGE] > RX_ART_MAX ? RX_ART_MAX : x[RX_WHITE_EDGE]);
-        fx.art = (u8)(!ws_art_on || x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS ? 0 : x[RX_ART]);   /* core API 51; round 49:
-                                                                                             art_effects only */
+        /* core API 51; round 49: art_effects only; round 53: Shade and Frame (the core's masks, core 0080) always */
+        fx.art = (u8)(x[RX_ART] <= 0 || x[RX_ART] > RX_ART_EFFECTS || (!ws_art_on && ws_art_we(x[RX_ART]) >= WE_PLANNER) ? 0 :
+                      x[RX_ART]);
     }
     if (x) {
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a

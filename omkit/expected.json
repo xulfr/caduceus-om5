@@ -79,21 +79,22 @@
     "0076-R5-42-Live-View-mask-buffer-from-the-arena-s-uncache.patch",
     "0077-R5-42-a-still-s-plain-pass-to-the-outputs-marked-sta.patch",
     "0078-R5-42-the-still-s-mask-in-a-kind-3-request-s-own-fie.patch",
-    "0079-power-the-rescue-for-any-frozen-state-the-lever-off-.patch"
+    "0079-power-the-rescue-for-any-frozen-state-the-lever-off-.patch",
+    "0080-R5-42-Shade-and-Frame-by-our-own-masks-in-Live-View-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "957f3e340e85f8e28ee65e3325943c809be66dd0a68d9d6957f5c0572733abba",
-      "size": 162752
+      "sha256": "99eca5281b09c784f02e2e1bf85b8f2b8c53041052271052ef80dc736ad43807",
+      "size": 163200
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "1c609b2b0de659a863e9a2b2538ce793e61111971ddd45caa5e4d75dc26a893c",
-      "size": 244480
+      "sha256": "5015f3b319c7676f33adaedff254701d887041a45d8176d41357c28a88bd8631",
+      "size": 244928
     },
     "CADCOLOR.OMM": {
-      "sha256": "d5632da004e5002d68955601e0e1e496e1fa44c0b137448a33242a8d6d0a1cca",
-      "size": 161160
+      "sha256": "3c763a468d38abfb6b44b4012dd7e4ed4f07e7dfd8bc0f1931fd91f1aaf60904",
+      "size": 161244
     },
     "CADDRAWT.OMM": {
       "sha256": "567a6d12cea610cd6753e5fe27572c3de45dbf9b0667f087d30352755ac30e76",

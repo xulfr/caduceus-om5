@@ -37,7 +37,16 @@ enum ws_param {
  * effect in force from the vignette, Pin Hole, White Edge and the ART effect, and choosing one sets those (ws_set,
  * ws_step, ws_reset take it; ws_get reads it) */
 #define WP_EFFECT WP_COUNT
-enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_ART, WE_COUNT = WE_ART + RX_ART_EFFECTS };
+/* Round 53: Shade and Frame are the core's own masks (core 0080: Live View and stills), so they come before the ART
+   effects made by the firmware's planner (stills only, [CADCOLOR] art_effects). RX_ART keeps its values (OMK_ART_*):
+   ws_art_we / ws_we_art map between them */
+enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_SHADE_TB, WE_SHADE_LR, WE_FRAME, WE_SOFT, WE_STAR, WE_BLUR_TB,
+             WE_BLUR_LR, WE_COUNT };
+#define WE_ART WE_SHADE_TB                  /* the first from RX_ART */
+#define WE_PLANNER WE_SOFT                  /* the first of the planner's (art_effects) */
+typedef char ws_fx_count_ok[WE_COUNT == WE_ART + RX_ART_EFFECTS ? 1 : -1];
+int ws_art_we(int rx);                      /* RX_ART 1..RX_ART_EFFECTS -> its WE_*; else WE_NONE */
+int ws_we_art(int e);                       /* WE_ART.. -> RX_ART; else 0 */
 extern const char *const ws_effect_names[WE_COUNT];
 /* The effect in force (enum ws_fx): the ART effect, else White Edge, else Pin Hole, else the vignette - the core's
    order when a recipe has several */

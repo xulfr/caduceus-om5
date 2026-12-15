@@ -1376,7 +1376,7 @@ static void v_detail(struct display_list *d,const struct ws_ctl *c,int n,int sel
  * to a small scene (not the camera's picture); its line, then its strength (the vignette, Pin Hole, White Edge) */
 static void effect_swatch(struct display_list *d,int x,int y,int w,int h,int e,int on,int hot)
 {
-    int cx=x+w/2,cy=y+h/2,night=e==WE_ART+1;
+    int cx=x+w/2,cy=y+h/2,night=e==WE_STAR;
     shelf_box(d,x,y,w,h,6,night?0x141c2cu:0x7d9cbcu);                       /* sky */
     shelf_box(d,x,y+h*6/10,w,h*4/10,6,night?0x20261au:0x5b7044u);           /* ground */
     if(!night)st_dot(d,x+w*7/10,y+h*3/10,h/9,0xfff2c8u);                     /* the sun */
@@ -1397,25 +1397,25 @@ static void effect_swatch(struct display_list *d,int x,int y,int w,int h,int e,i
         shelf_box_rgba(d,x,y,w,h/6,4,0xffffffu<<8|INK(0xe0u),0);shelf_box_rgba(d,x,y+h-h/6,w,h/6,4,0xffffffu<<8|INK(0xe0u),0);
         shelf_box_rgba(d,x,y,w/7,h,4,0xffffffu<<8|INK(0xe0u),0);shelf_box_rgba(d,x+w-w/7,y,w/7,h,4,0xffffffu<<8|INK(0xe0u),0);
         break;
-    case WE_ART:                        /* Soft Focus: a haze, the sun's glow */
+    case WE_SOFT:                       /* Soft Focus: a haze, the sun's glow */
         st_circle(d,x+w*7/10,y+h*3/10,h/4,0xfff6e0u<<8|INK(0x70u),0);
         shelf_box_rgba(d,x,y,w,h,6,0xffffffu<<8|INK(0x40u),0);
         break;
-    case WE_ART+1:                      /* Star Light: lights with rays */
+    case WE_STAR:                       /* Star Light: lights with rays */
         for(int i=0;i<3;i++){int px=x+w*(2+3*i)/10,py=y+h*(i==1?3:4)/10,r=h/5;
             st_line(d,px-r,py,px+r,py,3,0xfff2c8u);st_line(d,px,py-r,px,py+r,3,0xfff2c8u);
             st_line(d,px-r*6/10,py-r*6/10,px+r*6/10,py+r*6/10,2,0xfff2c8u);st_line(d,px-r*6/10,py+r*6/10,px+r*6/10,py-r*6/10,2,0xfff2c8u);
             st_dot(d,px,py,2,0xffffffu);}
         break;
-    case WE_ART+2: case WE_ART+3:{      /* Blur: two bands soft, the middle sharp */
-        int tb=e==WE_ART+2;
+    case WE_BLUR_TB: case WE_BLUR_LR:{  /* Blur: two bands soft, the middle sharp */
+        int tb=e==WE_BLUR_TB;
         for(int k=0;k<2;k++){
             if(tb)shelf_box_rgba(d,x,k?y+h*7/10:y,w,h*3/10,k?6:6,0xc8d2dcu<<8|INK(0x90u),0);
             else shelf_box_rgba(d,k?x+w*7/10:x,y,w*3/10,h,6,0xc8d2dcu<<8|INK(0x90u),0);
         }
         break;}
-    case WE_ART+4: case WE_ART+5:{      /* Shade: two bands dark */
-        int tb=e==WE_ART+4;
+    case WE_SHADE_TB: case WE_SHADE_LR:{   /* Shade: two bands dark */
+        int tb=e==WE_SHADE_TB;
         for(int k=0;k<2;k++){
             if(tb){shelf_box_rgba(d,x,k?y+h*7/10:y,w,h*3/10,6,0x000000u<<8|INK(0x80u),0);
                    shelf_box_rgba(d,x,k?y+h*85/100:y,w,h*15/100,6,0x000000u<<8|INK(0xa0u),0);}
@@ -1423,7 +1423,7 @@ static void effect_swatch(struct display_list *d,int x,int y,int w,int h,int e,i
                  shelf_box_rgba(d,k?x+w*85/100:x,y,w*15/100,h,6,0x000000u<<8|INK(0xa0u),0);}
         }
         break;}
-    case WE_ART+6:                      /* Frame: a rough black edge */
+    case WE_FRAME:                      /* Frame: a rough black edge */
         shelf_box(d,x,y,w,h/9,3,0x0a0a0au);shelf_box(d,x,y+h-h/9,w,h/9,3,0x0a0a0au);
         shelf_box(d,x,y,w/11,h,3,0x0a0a0au);shelf_box(d,x+w-w/11,y,w/11,h,3,0x0a0a0au);
         for(int i=0;i<4;i++)st_dot(d,i&1?x+w-w/11:x+w/11,i&2?y+h-h/9:y+h/9,3,0x0a0a0au);
@@ -1434,8 +1434,8 @@ static void effect_swatch(struct display_list *d,int x,int y,int w,int h,int e,i
 }
 static void v_effects(struct display_list *d,const struct ws_ctl *c,int n,int sel,const struct recipe *v)
 {
-    static const char *const cap[WE_COUNT]={"None","Vignette","Pin Hole","White Edge","Soft Focus","Star Light",
-                                            "Blur T+B","Blur L+R","Shade T+B","Shade L+R","Frame"};
+    static const char *const cap[WE_COUNT]={"None","Vignette","Pin Hole","White Edge","Shade T+B","Shade L+R","Frame",
+                                            "Soft Focus","Star Light","Blur T+B","Blur L+R"};
     static char u1[16],f[40];
     int e=ws_effect(v),on=sel==0&&g_part==WS_PART_CTL,tw=(P_W-24)/3,th=78,y=104,q=0;
     if(e<0||e>=WE_COUNT)e=0;

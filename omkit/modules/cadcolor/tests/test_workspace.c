@@ -352,7 +352,7 @@ static void format_v2(void)
     v.x[RX_WHITE_EDGE] = 2;
     CHECK(!strcmp(ws_summary(WT_FX, &v, t), "White Edge") && !ws_ctl_hidden(e, 3, &v));
     v.x[RX_ART] = 3;
-    CHECK(ws_effect(&v) == WE_ART + 2 && !strcmp(ws_summary(WT_FX, &v, t), "Blur top/bottom") &&
+    CHECK(ws_effect(&v) == WE_BLUR_TB && !strcmp(ws_summary(WT_FX, &v, t), "Blur top/bottom") &&
           ws_ctl_hidden(e, 3, &v) && !strcmp(ws_text(&v, WP_ART, t), "Blur top/bottom") && !rx_check(v.x));
     v.x[RX_ART] = RX_ART_EFFECTS + 1;
     CHECK(rx_check(v.x) == 1 + RX_ART);
@@ -367,10 +367,10 @@ static void format_v2(void)
         dr.base.x[RX_PINHOLE] = 4;          /* the base has Pin Hole 4 */
         ws_value(&dr, &r);
         CHECK(ws_get(&r, WP_EFFECT) == WE_PINHOLE);
-        ws_set(&dr, WP_EFFECT, WE_ART);     /* Soft Focus */
+        ws_set(&dr, WP_EFFECT, WE_SOFT);    /* Soft Focus */
         ws_value(&dr, &r);
         CHECK(r.x[RX_ART] == 1 && !r.x[RX_PINHOLE] && !r.x[RX_SHADING] && !r.x[RX_WHITE_EDGE] && dr.dirty);
-        ws_step(&dr, WP_EFFECT, -2);        /* back to Pin Hole, its strength 3 (a middle one: the base's was cleared) */
+        ws_step(&dr, WP_EFFECT, -5);        /* back to Pin Hole (over Frame, Shade, White Edge), its strength 3 (a middle one: the base's was cleared) */
         ws_value(&dr, &r);
         CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 3 && !r.x[RX_ART]);
         ws_step(&dr, WP_EFFECT, -1);
@@ -381,11 +381,11 @@ static void format_v2(void)
         CHECK(ws_effect(&r) == WE_NONE);
         ws_step(&dr, WP_EFFECT, 40);        /* 24 at most a turn; held at the last */
         ws_value(&dr, &r);
-        CHECK(ws_effect(&r) == WE_COUNT - 1 && r.x[RX_ART] == RX_ART_EFFECTS);
+        CHECK(ws_effect(&r) == WE_COUNT - 1 && r.x[RX_ART] == 4 && ws_we_art(WE_COUNT - 1) == 4);   /* Blur left/right */
         ws_reset(&dr, WP_EFFECT);           /* the base's again */
         ws_value(&dr, &r);
         CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 4 && !r.x[RX_ART]);
-        CHECK(!strcmp(ws_effect_note(WE_NONE), "One effect at a time") && ws_effect_note(WE_ART + 2)[0]);
+        CHECK(!strcmp(ws_effect_note(WE_NONE), "One effect at a time") && ws_effect_note(WE_BLUR_TB)[0] && !strcmp(ws_effect_note(WE_FRAME), "Live View and stills, with grain"));
         /* round 50: a strength steps over 0 (the vignette) or holds at 1 - the effect stays */
         ws_set(&dr, WP_EFFECT, WE_VIGNETTE);
         ws_set(&dr, WP_SHADING, -2);
@@ -411,12 +411,13 @@ static void format_v2(void)
         CHECK(ws_effect(&r) == WE_WEDGE && r.x[RX_WHITE_EDGE] == 1);
         /* round 49: without [CADCOLOR] art_effects the ART effects are not offered, and a recipe's is not shown */
         ws_art_on = 0;
-        ws_set(&dr, WP_EFFECT, WE_ART + 1);
+        ws_set(&dr, WP_EFFECT, WE_STAR);    /* round 53: held at Frame, the last without it (Shade and Frame always) */
         ws_value(&dr, &r);
-        CHECK(ws_effect(&r) == WE_WEDGE && !r.x[RX_ART] && ws_hi(WP_EFFECT) == WE_WEDGE);
+        CHECK(ws_effect(&r) == WE_FRAME && r.x[RX_ART] == 7 && ws_hi(WP_EFFECT) == WE_FRAME && !r.x[RX_WHITE_EDGE]);
         r.x[RX_ART] = 2;
-        r.x[RX_WHITE_EDGE] = 0;
         CHECK(ws_effect(&r) == WE_NONE);
+        r.x[RX_ART] = 5;
+        CHECK(ws_effect(&r) == WE_SHADE_TB && !strcmp(ws_text(&r, WP_EFFECT, t), "Shade top/bottom"));
         ws_art_on = 1;
     }
     /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
