@@ -26,6 +26,15 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 63 read; round 64, owner).** Log 8d492abf. (1) Reset (owner: rear dial on the control panel's
+Picture Mode, then OK): Studio's drawing from the control panel 88 ms after the drawing before it ended - the kind
+tables back and swapped again at once (rounds 25/28). (2) Freeze at a half-press in Studio 2.2 s after a Partial Color
+II preview went back to Colour Profile 1: "C3D id 0 while published", no leave line, GUI_TASK on flag 013f; the lever-off
+rescue restarted it at 110 s. Core 0091: an entry waits until the tables have been back 0.5 s; a half-press within 2.5 s
+of a mode change in a visit is held (logged). Shutter hold research: key_up (0x60130fb8) is not the shooting path (S1/S2
+read once, a status packet 0x6143ffca); the S1 API 0x60323a64 has 26 callers in shooting states. Next: trace a shutter
+press from UI_IN to the shooting app in OM-Emu for one dispatch point.
+
 **2026-12-15 (round 62 read; round 63, owner).** Log 40e98e22, 8 power-ons. (1) Early Picture Mode: "waiting" logged,
 then the camera's carousel and back to shooting - the pm_key hook went in only at activation, so the wait's timer
 reached the camera's action. Core 0090 hooks the screen's keys from core's start. (2) Two resets, not hangs (core task at
@@ -51,13 +60,6 @@ already had core 0085 (the watcher); how the card is written is asked.
 every start (task 168), no false reset. Owner: after each picture the effect leaves Live View for about a second - the
 colour profile's Live View runs as type 0x0130 (key 11) then, which the gates refused. Core 0086: `gate_live` and
 `gate_mask` take 0x0130 too (the key and the output's class still gate).
-
-**2026-12-15 (round 59: the watcher, owner).** Core 0085 (debug builds): a task of its own, OMK_WTCH (CPU 0,
-priority 20, above the camera's 54-56), checks the core task's heartbeat (`power_beat`, every loop) every 0.5 s.
-Stopped 20 s with the lever off, or 90 s whatever the lever: "power: watch: ..." to the log, the watchdog reset asked
-for (cause "OMKW" 0x4f4d4b57; the RAM log survives it) and `taskdump_watch` - the tasks running or ready, OMK_*, the
-mutexes held: what starves the core task. A nap >5 s longer than asked (sleep) starts the count again. Test:
-`test_core power` (test_watch). Next: the half-press freeze from that dump; then the ART planner's stills hang.
 
 ## Camera baseline
 

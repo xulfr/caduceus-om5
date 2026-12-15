@@ -90,17 +90,18 @@
     "0087-pm-a-control-panel-entry-before-the-modules-are-read.patch",
     "0088-grain-the-headers-index-one-file-read-at-start-inste.patch",
     "0089-creatprf-the-profile-in-force-before-the-pictures.patch",
-    "0090-pm-the-screen-s-keys-hooked-from-core-s-start-so-an-.patch"
+    "0090-pm-the-screen-s-keys-hooked-from-core-s-start-so-an-.patch",
+    "0091-pm-an-entry-waits-until-a-full-drawing-has-been-down.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "c9c9f143e16148bee9cc6daec2dee87a5116114b673871f0b6ab51549b1f4002",
-      "size": 166784
+      "sha256": "378403530c5649f5edad0529624a49ccc14edcf857d8eeb6543fe10b58ef8eb2",
+      "size": 167040
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "8d22ed69e54aad6072acabba5472d079493d29f245d4257bc535af120790c6e7",
-      "size": 250240
+      "sha256": "ede438600c9169b0fcd1050a32d822621c1008d8f5ded6046892a50fd7e9611a",
+      "size": 250560
     },
     "CADCOLOR.OMM": {
       "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",

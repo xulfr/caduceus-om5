@@ -1,0 +1,145 @@
+From 4de6ce03ed2a9de00058f15b950c1bbe518a739a Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 18:55:00 +0000
+Subject: [PATCH] pm: an entry waits until a full drawing has been down 0.5 s;
+ a half-press soon after a mode change in a visit is held
+
+Owner, round 63 (log 8d492abf): a restart 4 ms into Studio's drawing from the
+control panel, 88 ms after the drawing before it had ended (the kind tables
+back and swapped again at once); a freeze at the half-press 2.2 s after Studio
+went from Partial Color II's preview back to Colour Profile 1.
+---
+ src/platform/om5m2/fw1100/drv.c    | 39 +++++++++++++++++++++++++-----
+ src/platform/om5m2/fw1100/editor.c |  8 ++++++
+ 2 files changed, 41 insertions(+), 6 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 6bd13ff..8f203bd 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -456,6 +456,13 @@ int drv_ui_offered(u32 mode, int ask);
+ 
+ /* API 34: during the user's OK press on the picture mode screen (not INFO, not a profile change); API 47: also during any
+  * key of a module's visit */
++/* Core 0091 (owner, round 63: a freeze at the half-press 2.2 s after Studio went from a stock ART mode's preview,
++ * Partial Color II, back to Colour Profile 1 - the camera rebuilds its live view for each): a half-press within
++ * HALF_HOLD_MS of a picture mode chosen in a visit is held - the screen stays and the next one leaves */
++#define HALF_HOLD_MS 2500
++#define PMK_HALF 0x9000                     /* the shutter's half-press on the picture mode screen (rounds 61-63 logs) */
++static u32 pm_select_ms;
++
+ int drv_pm_select(u32 prof)
+ {
+     u32 mode;
+@@ -474,7 +481,10 @@ int drv_pm_select(u32 prof)
+             return rc ? rc : -5;
+     } else
+         mode = (OMK_PROF_IS_MONO(prof) ? 56 : 53) + OMK_PROF_NUM(prof);
+-    return drv_ui_select(mode);
++    rc = drv_ui_select(mode);
++    if (!rc)
++        pm_select_ms = omk_ms() | 1;        /* core 0091: a half-press soon after is held (drv_hook_pmkey) */
++    return rc;
+ }
+ 
+ /* API 36: entry i of the stock list; the firmware's own check only during a picture mode screen key (GUI task) */
+@@ -708,6 +718,16 @@ void drv_pm_entry_early(void)
+ #define ENTRY_WAIT_MS 6000
+ static volatile u32 entry_wait;             /* omk_ms of the early entry | 1; 0 none */
+ static void entry_give(u32 late);
++u32 drv_edp_back_age(void);                 /* editor.c */
++
++/* Core 0091 (owner, round 63: a restart 4 ms into Studio's drawing from the control panel, 88 ms after the full drawing
++ * before it had ended - the kind tables back and swapped again at once, rounds 25 and 28's crash): an entry waits until
++ * the tables have been back ENTRY_SETTLE_MS */
++#define ENTRY_SETTLE_MS 500
++static int entry_ready(void)
++{
++    return ev_is_active() && drv_edp_back_age() >= ENTRY_SETTLE_MS && !drv_edp_full_ending();
++}
+ 
+ /* _drv_tramp_pm_built: the constructor has built, stored and shown the screen */
+ void drv_pm_built(void)
+@@ -726,10 +746,11 @@ void drv_pm_built(void)
+         log_printf(OMK_LOG_INFO, "pm: control panel entry dropped (%u ms, origin %u / %u)", late, origin, entry_origin);
+         return;
+     }
+-    if (!ev_is_active()) {                 /* the modules not ready: the screen waits for them (core 0087) */
++    if (!entry_ready()) {                  /* the modules not ready (core 0087), or a full drawing just ended (0091) */
+         if (pm_timer_set(ENTRY_POLL_MS)) {
+             entry_wait = omk_ms() | 1;
+-            log_printf(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms): waiting for them", late);
++            log_printf(OMK_LOG_INFO, "pm: control panel entry %s (%u ms): waiting", ev_is_active() ? "right after a full "
++                       "drawing ended" : "before the modules are ready", late);
+         } else
+             log_printf(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms); no timer: the "
+                        "camera's screen stays", late);
+@@ -889,9 +910,9 @@ void drv_hook_pmkey(hook_regs *r)
+             entry_wait = 0;
+             log_printf(OMK_LOG_INFO, "pm: the wait for the modules ended by a key (%x) after %u ms: the camera's screen",
+                        d.code, waited);
+-        } else if (ev_is_active()) {
++        } else if (entry_ready()) {
+             entry_wait = 0;
+-            log_printf(OMK_LOG_INFO, "pm: the modules ready after %u ms on the screen: the entry given", waited);
++            log_printf(OMK_LOG_INFO, "pm: ready after %u ms on the screen: the entry given", waited);
+             entry_give(waited);
+             r->result = 0;
+             return;
+@@ -900,13 +921,19 @@ void drv_hook_pmkey(hook_regs *r)
+             return;
+         } else {
+             entry_wait = 0;
+-            log_printf(OMK_LOG_INFO, "pm: the modules not ready after %u ms: back to shooting", waited);
++            log_printf(OMK_LOG_INFO, "pm: not ready after %u ms: back to shooting", waited);
+             if (pm_timer_set(PM_LEAVE_MS)) {
+                 r->result = 0;
+                 return;
+             }
+         }
+     }
++    if (d.code == PMK_HALF && pm_select_ms && ui_visit_any() && omk_ms() - pm_select_ms < HALF_HOLD_MS) {
++        log_printf(OMK_LOG_INFO, "pm: half-press held, the picture mode chosen %u ms ago: the screen stays",
++                   omk_ms() - pm_select_ms);
++        r->result = 0;
++        return;
++    }
+     if (d.code == PMK_TIMEOUT && drv_edp_full_ending())
+         drv_edp_settle_key();               /* the tables back at the screen's own key, then its timeout closes it */
+     if (drv_edp_full_ending()) {            /* a full drawing is coming down: no key reaches the screen or a module */
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 76a714d..c198a51 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -632,6 +632,7 @@ static void kt_full(int on)
+  * state) for KT_CALM_MS; the GUI task at the strip's handler, between drawings, as before but not while leaving */
+ #define KT_CALM_MS 300
+ #define APP_PICTMODE 0x5704                 /* the application state of the picture mode screen (camera logs) */
++static u32 kt_back_ms;                      /* core 0091: when the kind tables last went back (0: never) */
+ static u32 kt_calm_ms;                      /* since when the camera is calm for the core task's flip (0: not) */
+ int drv_pm_leaving(void);                   /* drv.c: on the way to shooting after a full drawing */
+ 
+@@ -706,6 +707,7 @@ static void kt_settle(int gui)
+     if (!kt_write(0))
+         return;
+     kt_calm_ms = 0;
++    kt_back_ms = omk_ms() | 1;
+     log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames, %u restarts, %u panel "
+                "updates without controls, %u ms after the end; %s)", id, e[EDP_FULLN], kt_restarts, osd_blanked,
+                omk_ms() - kt_off_ms, gui == 2 ? "GUI, the screen's timeout" : gui ? "GUI" : "core");
+@@ -728,6 +730,12 @@ int drv_edp_full_ending(void)
+     return kt_on && kt_off_ms && omk_ms() - kt_off_ms < KT_KEYS_HELD_MS;
+ }
+ 
++/* Core 0091: ms since the kind tables last went back after a full drawing; ~0u never */
++u32 drv_edp_back_age(void)
++{
++    return kt_back_ms ? omk_ms() - kt_back_ms : ~0u;
++}
++
+ /* 1 - a module's full-screen drawing is up (the kind tables swapped for it, not coming down) */
+ int drv_edp_full_up(void)
+ {
+-- 
+2.43.0
+
