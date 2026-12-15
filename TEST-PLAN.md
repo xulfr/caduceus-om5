@@ -1,15 +1,14 @@
-# Test plan (round 52, CADCOLOR 0.58; core 0078)
+# Test plan (round 53, CADCOLOR 0.58; core 0079)
 
-Debug card preferred. **Power the camera off and on after swapping cards** (the core loads at power-on). Send
-`OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
+Debug card. Power the camera off and on after swapping cards. Send `OMKIT/LOG/CORE.LOG` after.
 
-Fixed: Pin Hole / White Edge far too strong in the JPEG; vignette subtle. New: on Effects the rear dial is the effect,
-the front dial the strength; vignette + is darker, - lighter.
+**If the camera freezes: don't pull the battery.** Turn the power switch off and wait about 30 s (up to a minute if it
+was saving a picture). The camera restarts itself and goes off. Then switch it on: the log keeps what led to the freeze.
 
-## 1. Stills (on a Colour Profile)
-- One shot each: Pin Hole 3, White Edge 3, Vignette +5, Vignette -5. JPEG like Live View? Card write ends?
+## 1. Repeat the freeze
+- Vignette on, take a picture from Studio, half-press back to shooting. A few times. Note any freeze and what you did.
 
-## 2. Dials
-- Effects page: rear dial changes the effect, front the strength? Vignette + darker corners?
+## 2. Anything else
+- Use it normally; on any freeze, the switch-off procedure above.
 
 Report: number + OK / not OK + one line.

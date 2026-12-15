@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 52 read; round 53 cards).** Owner: all three mask effects right; one freeze after a vignette shot and a
+half-press out of Studio (battery pull, so no RAM log; the card log stops 13 s after the visit). Owner asked how to log a
+freeze without a battery pull. The debug core's rescue (power.c: lever off, then the firmware's power-off with a restart,
+the watchdog last; the RAM log survives and the next start writes its last 60 lines) only took a half-press/transition
+state. Core 0079: also any state after 20 s with no power-off begun, and a stuck picture write after 45 s (the watchdog
+alone, no card writes of ours). Owner's procedure: on a freeze, power lever off and wait about 30 s, then on.
+
 **2026-12-15 (round 51 read; round 52 cards).** Log (runs 3C0DE480 - round 50 code still running after the card swap,
 crashed at a half-press; C85CA446 - CADCOLOR 0.57): 0077 works ("stills' passes to the outputs" 2/4/6) but Pin Hole/White
 Edge came out far too strong. The still's request is kind 3 (B[0x10]): its mask is at B+148, code B+656, zoom B+680 (the
@@ -60,14 +67,6 @@ half-press), so most frames never see the flag; Star Light on that job made Live
 `[grain] live_art` 0 off, 1 stills only (default), 2 stills and Live View (the round 48 route). CADCOLOR 0.55: the ART
 notes say "stills only". (3) The freeze (app 5101 after a half-press with no effect, all marked jobs ended) matches
 F1504CCD (round 33, no effects): open, checklist R 6. Live View ART effects need another route (open).
-
-**2026-12-15 (round 48: all the ART effects, one at a time, owner).** Core 0075 (API 51, `omk_prof_fx.art`
-OMK_ART_*): W marks the profile's photo Live View jobs (type 0x30, CPU 2) and stills (no grain on them) with the effect's
-job flag (0x80 Soft Focus, 0x40 Star Light, 0x100/0x200 Blur, 0x800/0x1000 Shade, 0x8000 Frame), keeps key 11 and
-returns 1: the ART planner's flag list (development 0x6038cbc4 + the effect's passes); G and H3 return 12 for them
-(ART setup and cleanup). `lx_h` per-CPU table; full table: stock planner; stall (marked, none ended): route stopped;
-`[grain] live_art = 0` off. CADCOLOR 0.54: RX_ART (RX_COUNT 48, CUSTOM.DAT v8, STUDIO_ADJ 106); Effects = one "Effect"
-(WP_EFFECT, virtual: tiles) + Strength for Vignette/Pin Hole/White Edge. Blur's band: the camera's Diorama position.
 
 ## Camera baseline
 
