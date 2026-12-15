@@ -86,17 +86,18 @@
     "0083-R5-42-Soft-Focus-and-Blur-in-Live-View-from-a-copy-t.patch",
     "0084-R5-42-Soft-Focus-Blur-and-Star-Light-off-no-blurred-.patch",
     "0085-power-a-watcher-task-for-a-stopped-core-task-reset-b.patch",
-    "0086-R5-42-the-Live-View-mask-and-grain-also-on-the-0x013.patch"
+    "0086-R5-42-the-Live-View-mask-and-grain-also-on-the-0x013.patch",
+    "0087-pm-a-control-panel-entry-before-the-modules-are-read.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "edd2378b61995fdef6f9a245629605d51ad0aaed793c4a5acb16e6dc536ee5db",
-      "size": 164992
+      "sha256": "ab09e879f747806e3da73f0293e75ed76a85a1bb18801b9a6ffb9f8646382fd9",
+      "size": 165504
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "cccbaa4eb8679aff08978a75d3ad2f7cd953c045d3324874e23533996faada63",
-      "size": 248448
+      "sha256": "e2908083fdad7efc8ea8d4f38cc22fc8e559203e3171db4f13ba75d8a05904af",
+      "size": 248960
     },
     "CADCOLOR.OMM": {
       "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",

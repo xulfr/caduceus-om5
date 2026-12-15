@@ -26,6 +26,12 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 61, owner).** Owner: Picture Mode from the control panel before the modules were ready went
+back to shooting (by design since 2026-12-14) and took a few tries until Studio stuck. Core 0087: the early entry
+waits on the camera's screen (its timer every 100 ms) and is given as soon as the modules are ready; a key ends the
+wait; 6 s back to shooting. Owner: a new card's code not running at the first power-on - log a166b7b1's first start
+already had core 0085 (the watcher); how the card is written is asked.
+
 **2026-12-15 (round 59 read; round 60, owner).** Log a166b7b1: no freeze (could not make one), the watcher made at
 every start (task 168), no false reset. Owner: after each picture the effect leaves Live View for about a second - the
 colour profile's Live View runs as type 0x0130 (key 11) then, which the gates refused. Core 0086: `gate_live` and
@@ -51,13 +57,6 @@ Core 0083: S on CPU 2 shrinks the frame before to 120x90 once a frame (Y the mea
 format 7: Y plane, pairs plane after it) and gives it as input B (code 0x106, cases 11/10); the log has the time per
 copy and the source's middle row (to check the layout). Soft Focus and Blur photos: plain (no planner). CADCOLOR 0.62:
 still behind art_effects ("Live View only for now"); the card's OMKIT.INI now has `[CADCOLOR] art_effects = off`.
-
-**2026-12-15 (round 55 read; round 56, owner).** Log fced5f3d: Frame and both Shades work (Live View and photos). Soft
-Focus and Blur: nothing in Live View - the profile's Live View job has one pass a frame (type 0x30, stage 0, kind 0), so
-no small output to borrow (the table stayed empty); and their photos hung the card write (the planner's stills route, as
-Star Light's in round 49; battery pulled, so no RAM log). CADCOLOR 0.61: Soft Focus, Blur, Star Light back behind
-art_effects. Core 0082 (debug): the table lists every output S sees on CPU 2 - the Live View pass's output address,
-format and size decide the next source (a copy the core shrinks from the last frame, if the CPU can read it).
 
 ## Camera baseline
 
