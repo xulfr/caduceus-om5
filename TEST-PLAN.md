@@ -1,15 +1,15 @@
-# Test plan (round 59, CADCOLOR 0.63; core 0085)
+# Test plan (round 60, CADCOLOR 0.63; core 0086)
 
 Debug card. Power the camera off and on after swapping cards. Send `OMKIT/LOG/CORE.LOG` after.
 
-New: a watcher that restarts a frozen camera by itself and keeps the log of the freeze.
+New: the effect should stay in Live View right after a photo (it vanished for about a second).
 
-## 1. Normal use
-- Studio, effects, photos, sleep and wake (leave it until the screen goes off), power off and on: anything odd?
+## 1. After a photo
+- Vignette, Pin Hole, White Edge, Shade, Frame (and grain if you use it): take a photo; does the effect stay in Live
+  View through the moment after the shot? Anything odd in that second (wrong colours, flicker)?
+- One Monochrome profile photo too: Live View normal after it?
 
-## 2. A freeze (the half-press after Studio, or any)
-- Switch the power off and **wait**: the camera should restart by itself within about 20 s (screen blinks or the
-  start-up shows), then switch off again on its own. If nothing after 2 minutes, take the battery out.
-- Switch on, send the log (it then has the freeze's task list).
+## 2. A freeze (if one comes)
+- Power switch off and wait: the camera should restart itself within about 20 s. Then send the log.
 
 Report: number + OK / not OK + one line.

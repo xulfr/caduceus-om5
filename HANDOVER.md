@@ -26,6 +26,11 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 59 read; round 60, owner).** Log a166b7b1: no freeze (could not make one), the watcher made at
+every start (task 168), no false reset. Owner: after each picture the effect leaves Live View for about a second - the
+colour profile's Live View runs as type 0x0130 (key 11) then, which the gates refused. Core 0086: `gate_live` and
+`gate_mask` take 0x0130 too (the key and the output's class still gate).
+
 **2026-12-15 (round 59: the watcher, owner).** Core 0085 (debug builds): a task of its own, OMK_WTCH (CPU 0,
 priority 20, above the camera's 54-56), checks the core task's heartbeat (`power_beat`, every loop) every 0.5 s.
 Stopped 20 s with the lever off, or 90 s whatever the lever: "power: watch: ..." to the log, the watchdog reset asked
@@ -53,15 +58,6 @@ no small output to borrow (the table stayed empty); and their photos hung the ca
 Star Light's in round 49; battery pulled, so no RAM log). CADCOLOR 0.61: Soft Focus, Blur, Star Light back behind
 art_effects. Core 0082 (debug): the table lists every output S sees on CPU 2 - the Live View pass's output address,
 format and size decide the next source (a copy the core shrinks from the last frame, if the CPU can read it).
-
-**2026-12-15 (round 55: Soft Focus and Blur in Live View, owner).** The CPU cannot read Live View frames (bus addresses
-0xd..., behind a window register), so the blurred copy is made by the blend: core 0081 notes the small format-2 outputs
-(64x48..480x360) of the Live View passes on CPU 2 (`lb_watch`), and gives the smallest seen 8 times as input B (B+468,
-its size and middle set) with code 0x106 (0x60372fdb scales input B up only for 0x106/0xfe00) - Soft Focus case 11 (A 600,
-B 424, the camera's own weights), Blur case 10 (inputs B and C, the picture's weight from C: our band, gndmask.h
-`band_weight`). Their stills stay the planner's. Log: "live view blur (form n)" and the table of small outputs.
-CADCOLOR 0.60: only Star Light behind art_effects. Stock shows it in Live View through its own passes (stages 0x501-0x504,
-then cases 11, 9, 4); the blend alone cannot make its streaks, and the profile's Live View job lacks those passes (next).
 
 ## Camera baseline
 
