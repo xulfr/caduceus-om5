@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 55 read; round 56, owner).** Log fced5f3d: Frame and both Shades work (Live View and photos). Soft
+Focus and Blur: nothing in Live View - the profile's Live View job has one pass a frame (type 0x30, stage 0, kind 0), so
+no small output to borrow (the table stayed empty); and their photos hung the card write (the planner's stills route, as
+Star Light's in round 49; battery pulled, so no RAM log). CADCOLOR 0.61: Soft Focus, Blur, Star Light back behind
+art_effects. Core 0082 (debug): the table lists every output S sees on CPU 2 - the Live View pass's output address,
+format and size decide the next source (a copy the core shrinks from the last frame, if the CPU can read it).
+
 **2026-12-15 (round 55: Soft Focus and Blur in Live View, owner).** The CPU cannot read Live View frames (bus addresses
 0xd..., behind a window register), so the blurred copy is made by the blend: core 0081 notes the small format-2 outputs
 (64x48..480x360) of the Live View passes on CPU 2 (`lb_watch`), and gives the smallest seen 8 times as input B (B+468,
@@ -57,14 +64,6 @@ stock kind 3 path 0x603914ec), not kind 0's B+532/1838/1842. Core 0078: S writes
 `drv_cb_out_stage` also calls 0x603914ec; the vignette's stills by our mask (smask), stronger (gndmask.h VIG_DARK 38: -5
 about 3 stops; VIG_LIGHT 12). CADCOLOR 0.58 (owner): Effects - rear dial the effect, front its strength; the vignette's
 sign on the panel + darker (`ws_get`/`ws_put` negate WP_SHADING; RX_SHADING keeps - darker). Round 52: all three right (owner).
-
-**2026-12-15 (round 50 read; round 51 cards).** Log FDD0D163: the three effects show in Live View, none in the JPEG -
-"stills' passes to the outputs 0". The plain pass to the outputs 0x60391b23 has the callback 0x60391516 (does nothing):
-the stage 0xF005 is written only by the shading callback 0x60391d48, so S never knew the still's pass. Core 0077
-(thunks.s `drv_tramp_mask_out`, `drv_cb_out_stage`; fw.ld `fw_pass_out` 0x60391f1f): our step, the stock one's code with a
-callback that writes the stage 0xF005; wl_after puts it for a still with smask. CADCOLOR 0.57: a strength never reaches 0
-(`ws_step`: the vignette steps over it, Pin Hole/White Edge hold at 1 - owner: -2 to 0 gave None); the lend's own
-effects wait while the draft is being saved (owner: Pin Hole flashed on White Edge after a half-press out of Studio).
 
 ## Camera baseline
 

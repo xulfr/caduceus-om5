@@ -234,3 +234,17 @@ What is left needs more than a mask:
   1024 the picture, as White Edge's). **Star Light**: stock shows it in Live View, through its
   own passes (stages 0x501-0x504, then cases 11, 9, 4); the blend alone cannot pick out highlights, so it needs those
   passes on the profile's Live View job (open; round 48's flag route made Live View jump).
+
+## Round 55 on the camera (log fced5f3d) and core 0082
+
+- Shade top/bottom, Shade left/right and Frame show in Live View and on the photos.
+- **No small picture to borrow.** The profile's Live View job runs one blend pass a frame on CPU 2 (type 0x30, stage 0,
+  kind 0, key 11); the passes with small outputs belong to the ART filters' own jobs (round 44's census). The table
+  stayed empty, so Soft Focus and Blur gave the stock case (nothing shown).
+- **Their photos hung the card write**, every time, as Star Light's in round 49: the ART planner's stills route
+  (flags 0x80, 0x100, 0x200 on key 11) is not safe. The battery was pulled, so the RAM log is gone; the rescue
+  (lever off, 45 s for a stuck card write) would keep it. CADCOLOR 0.61 offers the three only with art_effects.
+- **Core 0082** lists every output S sees on CPU 2 (its descriptor, "fit" if it could be a source). If the Live View
+  pass writes to memory the CPU reads (0x6... / 0xa...), the next source is a copy the core shrinks from the last
+  frame (about 160 x 120, every 4th pixel, a frame late) as input B, scaled up as in core 0081. If it writes to a bus
+  address (0xd...), the blur needs a pass of its own.

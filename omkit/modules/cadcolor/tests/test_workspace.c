@@ -411,11 +411,11 @@ static void format_v2(void)
         CHECK(ws_effect(&r) == WE_WEDGE && r.x[RX_WHITE_EDGE] == 1);
         /* round 49: without [CADCOLOR] art_effects the ART effects are not offered, and a recipe's is not shown */
         ws_art_on = 0;
-        ws_set(&dr, WP_EFFECT, WE_STAR);    /* round 54: held at Blur left/right, the last without it (all but Star Light) */
+        ws_set(&dr, WP_EFFECT, WE_STAR);    /* round 55: held at Frame, the last without it (Soft Focus, Blur, Star Light) */
         ws_value(&dr, &r);
-        CHECK(ws_effect(&r) == WE_BLUR_LR && r.x[RX_ART] == 4 && ws_hi(WP_EFFECT) == WE_BLUR_LR && !r.x[RX_WHITE_EDGE]);
+        CHECK(ws_effect(&r) == WE_FRAME && r.x[RX_ART] == 7 && ws_hi(WP_EFFECT) == WE_FRAME && !r.x[RX_WHITE_EDGE]);
         r.x[RX_ART] = 1;
-        CHECK(ws_effect(&r) == WE_SOFT && !strcmp(ws_text(&r, WP_EFFECT, t), "Soft Focus"));
+        CHECK(ws_effect(&r) == WE_NONE);
         r.x[RX_ART] = 2;
         CHECK(ws_effect(&r) == WE_NONE);
         r.x[RX_ART] = 5;

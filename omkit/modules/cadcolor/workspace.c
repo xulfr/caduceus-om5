@@ -105,7 +105,7 @@ int ws_effect(const struct recipe *v)
 {
     int e = ws_art_we(v->x[RX_ART]);
 
-    if (e != WE_NONE && (ws_art_on || e < WE_GATED))       /* round 53/54: all but Star Light without art_effects */
+    if (e != WE_NONE && (ws_art_on || e < WE_GATED))       /* round 55: Soft Focus, Blur, Star Light only with art_effects */
         return e;
     return v->x[RX_WHITE_EDGE] > 0 ? WE_WEDGE : v->x[RX_PINHOLE] > 0 ? WE_PINHOLE : v->x[RX_SHADING] ? WE_VIGNETTE :
            WE_NONE;

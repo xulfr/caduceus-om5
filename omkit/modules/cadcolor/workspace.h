@@ -46,7 +46,7 @@ enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_SHADE_TB, WE_SHADE_L
              WE_BLUR_LR, WE_STAR, WE_COUNT };
 #define WE_ART WE_SHADE_TB                  /* the first from RX_ART */
 #define WE_PLANNER WE_SOFT                  /* the first whose stills are the firmware planner's */
-#define WE_GATED WE_STAR                    /* the first offered only with art_effects */
+#define WE_GATED WE_SOFT                    /* the first offered only with art_effects (round 55: their stills hung) */
 typedef char ws_fx_count_ok[WE_COUNT == WE_ART + RX_ART_EFFECTS ? 1 : -1];
 int ws_art_we(int rx);                      /* RX_ART 1..RX_ART_EFFECTS -> its WE_*; else WE_NONE */
 int ws_we_art(int e);                       /* WE_ART.. -> RX_ART; else 0 */
