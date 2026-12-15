@@ -87,17 +87,19 @@
     "0084-R5-42-Soft-Focus-Blur-and-Star-Light-off-no-blurred-.patch",
     "0085-power-a-watcher-task-for-a-stopped-core-task-reset-b.patch",
     "0086-R5-42-the-Live-View-mask-and-grain-also-on-the-0x013.patch",
-    "0087-pm-a-control-panel-entry-before-the-modules-are-read.patch"
+    "0087-pm-a-control-panel-entry-before-the-modules-are-read.patch",
+    "0088-grain-the-headers-index-one-file-read-at-start-inste.patch",
+    "0089-creatprf-the-profile-in-force-before-the-pictures.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "ab09e879f747806e3da73f0293e75ed76a85a1bb18801b9a6ffb9f8646382fd9",
-      "size": 165504
+      "sha256": "59c50a0f1651a29a9356894a2dbf72592924e8305197a98482ca9d885dd6eba8",
+      "size": 166592
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "e2908083fdad7efc8ea8d4f38cc22fc8e559203e3171db4f13ba75d8a05904af",
-      "size": 248960
+      "sha256": "93cb7ddd4dd5575e8597b8e79ac5b35f1a3394c88d4eca8689dcad8e89ea5335",
+      "size": 250048
     },
     "CADCOLOR.OMM": {
       "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",
@@ -124,7 +126,7 @@
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "e0fd05a71feaca17f11347502e801bb2ee2831f4b83895e32a56bc81d9c2cebe",
+      "sha256": "921d2e88b02509a0c579a77ec00377116332a1bea9afc6cc5f48215c545cdbfb",
       "size": 27868
     }
   }

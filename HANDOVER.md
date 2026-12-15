@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 62, owner).** Owner: priority is that a picture taken with a profile or an effect has it, then
+Studio. Log a166b7b1: a still at 2.26 s, 2.4 s before ready (4.66 s); CREATPRF was setting its 40 menu pictures (256-710
+ms), the profile restored only after them (2.79 s), CADCOLOR's hooks at 4.1 s. Now: CREATPRF 1.9 (core 0089) restores
+the profile and the mono filters before the pictures; the card loads CREATPRF, CADCOLOR, CADWB, then CADPMTO (screen
+timeout only); core 0088 keeps the grain headers in STORE\GRAIN.IDX (one read instead of 11 opens, 160-450 ms). Not
+covered: a still in the first ~2 s still misses the look - holding the shutter until the hooks are in is research.
+
 **2026-12-15 (round 61, owner).** Owner: Picture Mode from the control panel before the modules were ready went
 back to shooting (by design since 2026-12-14) and took a few tries until Studio stuck. Core 0087: the early entry
 waits on the camera's screen (its timer every 100 ms) and is given as soon as the modules are ready; a key ends the
@@ -50,13 +57,6 @@ each copy took 10 ms of CPU 2 a frame. A Star Light photo hung (planner); its po
 crash (run F5E9D185) was the half-press after Studio: the core task stopped waiting (place 1) after "kind tables
 back" - the rescue runs in that task, so it never fired (open: a rescue outside the core task). Core 0084: no
 planner, no Live View copy; CADCOLOR 0.63: Soft Focus, Blur, Star Light not offered (art_effects ignored).
-
-**2026-12-15 (round 56 read; round 57, owner).** Log 11f9da18: the profile's Live View pass writes 1450x1088, format 1
-(row 1456, `0101`), at 0xab9.../0xabe... (uncached DRAM: the CPU reads it). A Soft Focus photo hung again (planner).
-Core 0083: S on CPU 2 shrinks the frame before to 120x90 once a frame (Y the mean of two, then Cb/Cr pairs, taken as
-format 7: Y plane, pairs plane after it) and gives it as input B (code 0x106, cases 11/10); the log has the time per
-copy and the source's middle row (to check the layout). Soft Focus and Blur photos: plain (no planner). CADCOLOR 0.62:
-still behind art_effects ("Live View only for now"); the card's OMKIT.INI now has `[CADCOLOR] art_effects = off`.
 
 ## Camera baseline
 

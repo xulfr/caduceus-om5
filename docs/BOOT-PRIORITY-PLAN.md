@@ -21,6 +21,8 @@ fine. Started 2026-12-10 (below); nothing here is camera-tested.
 | CREATPRF's file size | **built**, patch 0040 (CREATPRF 1.8): its pictures packed (PackBits) by the build and unpacked when set: CREATPRF.OMM 71716 → 27544 bytes, about 44 KB less for the loader to read and CRC at boot (round 10: 87–124 ms for CREATPRF's load, by size) |
 | Optics layer off the boot | **built**, core 0037: `[optics] start = later` (default) sets the layer up once 8 s after start from the core loop (card not in use, no recent still), not at boot: about 45 ms and 826 KB off the boot. Nothing lost: its worker task already waits until 10 s (0032). Core 0038: at its **first use** - after 8 s, only once a still would take it (glow, halation or clarity in the picture mode's effects, or the look's Bloom / Halation). Without effects: never set up, no worker task. `start = boot` restores the old way |
 
+| Round 62 (2026-12-15) | **built**: a still at 2.26 s came 2.4 s before ready (log a166b7b1). CREATPRF 1.9 (core 0089): the profile restored before its pictures; the card's order CREATPRF, CADCOLOR, CADWB, CADPMTO; core 0088: the grain headers' index (`STORE\GRAIN.IDX`, 160-450 ms). Open: a shutter hold until the still's hooks are in |
+
 Read from the 2026-12-06 debug log (run `4FDD45D5`, `research/camera-logs/OMKIT-STUDIO-3-DEBUG-CORE.LOG`):
 `FastEndCb` at 1678 ms but the core's first line at 2259 ms (580 ms: the loader reading `CORE.BIN`, 150 KB, plus
 the core's config, folders and log; the new line splits it); module loads 87 / 13 / 127 / 49 / 20 ms for CREATPRF,
