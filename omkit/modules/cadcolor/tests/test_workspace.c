@@ -177,7 +177,7 @@ static void values(void)
             for (int k = 0; k < 3; k++)     /* a dial turn moves at most 24 steps: Kelvin has 55 */
                 ws_step(&d, p, -100);
             ws_value(&d, &v);
-            CHECK(is_colour(p) || p == WP_GHUE || ws_get(&v, p) == lo);
+            CHECK(is_colour(p) || p == WP_GHUE || ws_get(&v, p) == (p == WP_PINHOLE || p == WP_WEDGE ? 1 : lo));   /* round 50: a strength holds at 1 */
         }
         /* the look mirrors the values */
         open_on(&d, &base);
@@ -386,6 +386,27 @@ static void format_v2(void)
         ws_value(&dr, &r);
         CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 4 && !r.x[RX_ART]);
         CHECK(!strcmp(ws_effect_note(WE_NONE), "One effect at a time") && ws_effect_note(WE_ART + 2)[0]);
+        /* round 50: a strength steps over 0 (the vignette) or holds at 1 - the effect stays */
+        ws_set(&dr, WP_EFFECT, WE_VIGNETTE);
+        ws_set(&dr, WP_SHADING, -2);
+        ws_step(&dr, WP_SHADING, 1);
+        ws_step(&dr, WP_SHADING, 1);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_VIGNETTE && r.x[RX_SHADING] == 1);
+        ws_step(&dr, WP_SHADING, -1);
+        ws_value(&dr, &r);
+        CHECK(r.x[RX_SHADING] == -1);
+        ws_step(&dr, WP_SHADING, 3);
+        ws_value(&dr, &r);
+        CHECK(r.x[RX_SHADING] == 3);
+        ws_set(&dr, WP_EFFECT, WE_PINHOLE);
+        ws_step(&dr, WP_PINHOLE, -9);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 1);
+        ws_set(&dr, WP_EFFECT, WE_WEDGE);
+        ws_step(&dr, WP_WEDGE, -9);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_WEDGE && r.x[RX_WHITE_EDGE] == 1);
         /* round 49: without [CADCOLOR] art_effects the ART effects are not offered, and a recipe's is not shown */
         ws_art_on = 0;
         ws_set(&dr, WP_EFFECT, WE_ART + 1);

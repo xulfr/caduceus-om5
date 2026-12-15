@@ -269,6 +269,18 @@ void ws_step(struct ws_draft *d, int p, int steps)
         ws_set(d, WP_GFINE + z, pos - 3 * col);
         return;
     }
+    if ((p == WP_SHADING || p == WP_PINHOLE || p == WP_WEDGE) && ws_get(&v, p)) {
+        /* round 50 (owner: the vignette's strength from -2 to 0 turned the effect to None): a strength never reaches 0
+           - the vignette steps over it to the other side, Pin Hole and White Edge hold at 1 (None is the Effect row's) */
+        int was = ws_get(&v, p), a = was + steps;
+
+        if (p == WP_SHADING && (a == 0 || (a > 0) != (was > 0)))
+            a = a == 0 ? (steps > 0 ? 1 : -1) : a + (steps > 0 ? 1 : -1);
+        if (p != WP_SHADING && a < 1)
+            a = 1;
+        ws_set(d, p, a);
+        return;
+    }
     ws_set(d, p, ws_get(&v, p) + (p == WP_GHUE ? -steps : steps));   /* the global hue: as a zone's */
 }
 

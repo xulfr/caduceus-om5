@@ -1,19 +1,18 @@
-# Test plan (round 50, CADCOLOR 0.56; core 0076)
+# Test plan (round 51, CADCOLOR 0.57; core 0077)
 
 Debug card preferred. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 
-Round 49 read: the Live View mask works. The ART effects (Soft Focus .. Frame) are off: a Star Light still hung the
-card. They only come back with `[CADCOLOR] art_effects = on` in OMKIT.INI - don't, for now.
+Fixed: Pin Hole / White Edge never reached the JPEG; the vignette's strength going to None at 0; Pin Hole flashing
+after leaving Studio on White Edge.
 
-## 1. Effects from a stock mode
-- Camera on Natural (or Vivid). Open Studio, pick a look, Effects: Vignette, Pin Hole, White Edge show in Live View?
-- MENU back out: Natural plain again (no effect left)?
-- Half-press out of Studio instead: crash again? (round 49's first crash came here) Note the steps.
+## 1. Stills (on a Colour Profile)
+- One shot each: Pin Hole 3, White Edge 3, Vignette -3. Effect in the JPEG, like Live View? Play OK, card write ends?
+- RAW+JPEG once (Pin Hole): JPEG has it?
 
-## 2. Stills on a Colour Profile
-- Vignette -3, Pin Hole 3, White Edge 3: one shot each. Effect in the picture? Play works, the card write ends?
+## 2. Strength
+- Vignette: step -2 up past 0 - goes to +1 and stays Vignette? Pin Hole / White Edge: hold at 1?
 
-## 3. Effects page
-- Only None, Vignette, Pin Hole, White Edge offered?
+## 3. Leaving Studio
+- On White Edge, half-press out: any flash of another effect?
 
 Report: number + OK / not OK + one line.

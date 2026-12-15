@@ -4536,7 +4536,8 @@ static void step(void *ctx)
     if(lend_due){                           /* round 49: the draft's effects on the lent profile */
         lend_due=0;
         if(lend_k>=0 && lend_k<PROFILES){fx_send((u32)lend_k,lend_x);lend_on=lend_k;}
-    }else if(lend_on>=0 && (!visit || mono_visit || !no_dest || cp_lent!=lend_on || style.page!=ST_WORKSPACE)){
+    }else if(lend_on>=0 && !studio_apply_job && !ws_commit_due &&   /* round 50: a draft being saved: its effects stay */
+             (!visit || mono_visit || !no_dest || cp_lent!=lend_on || style.page!=ST_WORKSPACE)){
         u32 k=(u32)lend_on;                 /* the lend or the workspace over: the profile's own effects back */
         lend_on=-1;lend_k=-1;
         fx_send(k,own[k].on?own_x[k]:0);

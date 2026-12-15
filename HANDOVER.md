@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 50 read; round 51 cards).** Log FDD0D163: the three effects show in Live View, none in the JPEG -
+"stills' passes to the outputs 0". The plain pass to the outputs 0x60391b23 has the callback 0x60391516 (does nothing):
+the stage 0xF005 is written only by the shading callback 0x60391d48, so S never knew the still's pass. Core 0077
+(thunks.s `drv_tramp_mask_out`, `drv_cb_out_stage`; fw.ld `fw_pass_out` 0x60391f1f): our step, the stock one's code with a
+callback that writes the stage 0xF005; wl_after puts it for a still with smask. CADCOLOR 0.57: a strength never reaches 0
+(`ws_step`: the vignette steps over it, Pin Hole/White Edge hold at 1 - owner: -2 to 0 gave None); the lend's own
+effects wait while the draft is being saved (owner: Pin Hole flashed on White Edge after a half-press out of Studio).
+
 **2026-12-15 (round 49 read; round 50 cards).** Log (runs CECC185E, 8CDDC1AD, 44AAADB9; two battery pulls). Core 0076's
 Live View mask works: Vignette, Pin Hole, White Edge seen in Live View ("live view mask for job key 11, code a00 case 30").
 Run 1: opened from a stock mode (Studio lends Colour Profile 1), the Effects page did nothing - `ws_live` needs a slot
@@ -60,13 +68,6 @@ View gain mask (case 30, gndmask.h `pin_gain`); White Edge is a weight mask on c
 plain pass to the outputs (stage 0xF005, `tex_live_t.smask`; stock shading/band passes not used). CADCOLOR 0.53: RX_PINHOLE,
 RX_WHITE_EDGE (RX_COUNT 47, CUSTOM.DAT v7, STUDIO_ADJ 105); Effects = Vignette, Pin Hole, White Edge; ND off the page.
 Fixed: Colour grade's paste span and g_ctl's RGB branch ran past WP_GRADE.
-
-**2026-12-14 (rounds 45-46: Live View mask, Effects tool, owner).** Round 45's dump (core 0072): Pin Hole's
-mask 128x96 and White Edge's 128x128, u16 format 0x080c, address uncached; 0x60372fdb scales it to the output keeping
-its aspect. Core 0073 (R5-42): `drv_grain_live_mask` - our 160x120 gain mask (gndmask.h `lv_mask_fill`: vignette x
-graduated ND, host test `test_gndmask`) on the profile's photo Live View pass as effect 0xa00 / case 30 (the band
-shading's), descriptor to B+532 in the S hook, in place of LV grain on those passes; `[grain] live_mask = 0` off.
-CADCOLOR 0.52: an eighth tool Effects (`WT_FX`: Vignette, Graduated ND, ND edge) live, out of Detail; rail step 52.
 
 ## Camera baseline
 

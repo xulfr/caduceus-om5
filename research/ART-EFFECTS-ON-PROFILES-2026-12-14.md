@@ -173,3 +173,11 @@ Owner: "full effect feature parity, all in live view", one effect at a time.
 - A Star Light still never finished: "one moment", the card write never ended, keys dead, battery pull. The log stops
   before the shot (card writes wait while the camera writes), so the stills route is unproven and unsafe. CADCOLOR 0.56
   offers the ART effects only with `[CADCOLOR] art_effects = on`.
+
+## Round 50: the mask not in the JPEG (core 0077)
+
+The three mask effects showed in Live View but not in the JPEG; the log's "stills' passes to the outputs 0" said S never
+found the still's pass. The plain pass to the outputs 0x60391b23 calls 0x60391f1f with the callback 0x60391516, which
+does nothing. Only the shading callback 0x60391d48 writes the request's stage 0xF005 (then its map, 0x60391649), and S
+looked for that stage. Core 0077 lists our own step for such a still: the stock step's instructions with a callback that
+writes the stage 0xF005 and nothing else, so S gives our mask there.
