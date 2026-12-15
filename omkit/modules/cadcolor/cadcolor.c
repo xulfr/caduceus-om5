@@ -3664,6 +3664,16 @@ static int workspace_key(omk_ev_pm_key *d)
             else if(key==OMK_KEY_LEFT)style.ws_focus=0;
             else if(key==OMK_KEY_RIGHT && k){int keep=*sel;ws_stop_go(&st[0]);if(st[0].part!=WS_PART_CTL)*sel=keep;}
         }
+        else if((key==OMK_KEY_DIAL_REAR || key==OMK_KEY_DIAL_FRONT) && t==WT_FX){
+            /* round 51 (owner): on Effects the rear dial changes the effect, the front its strength (where it has one) */
+            struct recipe v;
+            int i=1;
+            if(key==OMK_KEY_DIAL_REAR)ws_step(&wsd,WP_EFFECT,d->steps);
+            ws_value(&wsd,&v);
+            while(i<n && ws_ctl_hidden(c,i,&v))i++;
+            if(key==OMK_KEY_DIAL_FRONT){if(i<n)ws_dial(&c[i],0,d->steps);}
+            else if(*sel>0)*sel=i<n?i:0;    /* on a strength: the new effect's (none: the effect row) */
+        }
         else if(key==OMK_KEY_DIAL_REAR && t==WT_TONE && view==0 && *sel<5){   /* R5-39: the curve's points */
             int p=*sel+d->steps;
             *sel=tone_pt=p<0?0:p>4?4:p;

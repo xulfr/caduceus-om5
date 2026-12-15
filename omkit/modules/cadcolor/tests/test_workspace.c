@@ -392,13 +392,15 @@ static void format_v2(void)
         ws_step(&dr, WP_SHADING, 1);
         ws_step(&dr, WP_SHADING, 1);
         ws_value(&dr, &r);
-        CHECK(ws_effect(&r) == WE_VIGNETTE && r.x[RX_SHADING] == 1);
+        /* round 51: + darker on the panel, the data's sign the other way */
+        CHECK(ws_effect(&r) == WE_VIGNETTE && ws_get(&r, WP_SHADING) == 1 && r.x[RX_SHADING] == -1);
+        CHECK(!strcmp(ws_text(&r, WP_SHADING, t), "+1") || !strcmp(ws_text(&r, WP_SHADING, t), "1"));
         ws_step(&dr, WP_SHADING, -1);
         ws_value(&dr, &r);
-        CHECK(r.x[RX_SHADING] == -1);
+        CHECK(r.x[RX_SHADING] == 1);
         ws_step(&dr, WP_SHADING, 3);
         ws_value(&dr, &r);
-        CHECK(r.x[RX_SHADING] == 3);
+        CHECK(r.x[RX_SHADING] == -3 && ws_get(&r, WP_SHADING) == 3);
         ws_set(&dr, WP_EFFECT, WE_PINHOLE);
         ws_step(&dr, WP_PINHOLE, -9);
         ws_value(&dr, &r);

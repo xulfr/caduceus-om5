@@ -1,0 +1,223 @@
+From 7183fd2ea4f730fbdc7f1346892f3f42ee5c9aaa Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 11:19:56 +0000
+Subject: [PATCH] R5-42: the still's mask in a kind 3 request's own fields; the
+ vignette's stills by our mask, stronger
+
+---
+ src/core/grain.c                     |  2 +-
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/gndmask.h  | 11 +++++-----
+ src/platform/om5m2/fw1100/graindrv.c | 32 ++++++++++++++++++----------
+ src/platform/om5m2/fw1100/thunks.s   |  9 ++++++--
+ tests/host/test_gndmask.c            | 11 ++++++----
+ 6 files changed, 43 insertions(+), 23 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 68869ef..c9d1219 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -454,7 +454,7 @@ static void gl_publish(void)
+     if (gl.shade != gl.pshade) {
+         gl.pshade = gl.shade;
+         drv_grain_prof_shading(gl.shade);
+-        log_printf(OMK_LOG_INFO, "grain: the colour profile's shading %d (the firmware's shading pass on its stills)",
++        log_printf(OMK_LOG_INFO, "grain: the colour profile's shading %d (its stills: our mask with the Live View one, else the firmware's shading pass)",
+                    (int)gl.shade);
+     }
+     if (gl.gnd + 1 != gl.pgnd) {
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index c74c0fa..b43b68d 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -142,6 +142,7 @@ fw_job_cancel = 0x6038a8a5;             /* the job's cancel check: a0 P, a1 &u16
+ /* the optics layer (Bloom and Halation), opticsdrv.c */
+ fw_sf_down = 0x603937f8;                /* the reduction 0x400 into 0x1060: a0 h -> d0 slot (u16); [d2,d3,a2,a3],24 */
+ fw_pass_out = 0x60391f1f;               /* core 0077: a pass to the outputs from 0x1000: a0 h, a1 the callback -> d0; [d2,d3,a2,a3],0x18 (0x60391b23) */
++fw_mask_kind3 = 0x603914ec;             /* core 0078: a kind 3 request's type 4 for a mask pass (a0 h, a1 B; retf) */
+ fw_xfer = 0x6038c50f;                   /* the pass to the outputs: a0 h, d0 slot, d1 callback, a1 &dep -> d0; [d2,a2],12 */
+ optics_size_back = 0x6039387f;          /* the reduction past mov 773,d0; movhu d0,(8,a2) at 0x60393879 */
+ /* The look's optics rows (pictprof.c, thunks.s) */
+diff --git a/src/platform/om5m2/fw1100/gndmask.h b/src/platform/om5m2/fw1100/gndmask.h
+index 88b41f7..e0d93a9 100644
+--- a/src/platform/om5m2/fw1100/gndmask.h
++++ b/src/platform/om5m2/fw1100/gndmask.h
+@@ -77,11 +77,12 @@ static inline void gnd_mask_fill(volatile u32 *dst, u32 gnd, u32 line, u32 shape
+             *dst++ = gnd_gain(x, y, gnd, line, shape) | gnd_gain(x + 1, y, gnd, line, shape) << 16;
+ }
+ 
+-/* Caduceus (R5-42): the profile's Live View mask - the vignette (omk_prof_fx's shading -5..5: corners to -1.5 stops
+- * dark, or +0.5 stop light) times the graduated ND. Radius from the middle in widths (a circle on the 4:3 mask), the
++/* Caduceus (R5-42): the profile's Live View mask - the vignette (omk_prof_fx's shading -5..5: corners to 3 stops
++ * dark, or 1 stop light; core 0078) times the graduated ND. Radius from the middle in widths (a circle on the 4:3 mask), the
+  * fall-off (r^2 + r^4) / 2 of the corner's, gains in 1/64 stop. 0 - every sample GND_FULL */
+-#define VIG_DARK 19                         /* 1/64 stops at the corner a level dark (-5: 95, about 1.5 stops) */
+-#define VIG_LIGHT 6                         /* a level light (+5: 30, about half a stop) */
++#define VIG_DARK 38                         /* 1/64 stops at the corner a level dark (-5: 190, about 3 stops; core 0078,
++                                               owner: -5 was subtle) */
++#define VIG_LIGHT 12                        /* a level light (+5: 60, about a stop - the most the formula below gives) */
+ 
+ static inline u32 vig_gain(u32 x, u32 y, s32 shade)
+ {
+@@ -102,7 +103,7 @@ static inline u32 vig_gain(u32 x, u32 y, s32 shade)
+         idx = (u32)e;
+         return ((GND_FULL * (u32)pow2[idx & 63] + 16384) >> 15) >> (idx >> 6);
+     }
+-    e = shade * VIG_LIGHT * g / 1024;       /* up to 30/64: 2^(e/64) = 2 x 2^-((64 - e)/64) */
++    e = shade * VIG_LIGHT * g / 1024;       /* up to 60/64: 2^(e/64) = 2 x 2^-((64 - e)/64) */
+     if (e <= 0)
+         return GND_FULL;
+     return (2 * GND_FULL * (u32)pow2[(64 - e) & 63] + 16384) >> 15;
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 9ad7257..8eb3cb5 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -199,6 +199,9 @@
+ #define CASE_MASK 30
+ #define EFFECT_MASK 0xa00
+ #define B_MASK 532                          /* input C's descriptor (16 words) */
++#define B_MASK3 148                         /* core 0078: input C's descriptor for a request of kind 3 (class 3, 4) */
++#define B_EFFECT3 656                       /* its effect code */
++#define B_ZOOM3 680                         /* its zoom */
+ #define B_ZOOM 1842                         /* u16, 0x400 1x: the mask's scale divides by it (0x60372fdb) */
+ #define LM_FORMAT 0x00a0080cu               /* +8 format 0x80c (u16 gains), +10 the row 160 samples */
+ #define LM_SIZE 0x007800a0u                 /* +12/+16 160 x 120 */
+@@ -336,6 +339,7 @@ typedef struct {
+                                                weights (the rest white) */
+     u32 smask;                              /* core 0074: the profile's stills take the mask too (Pin Hole, White Edge) */
+     u32 lm_sgave[CPUS];                     /* stills' passes to the outputs given it */
++    u32 lm_skind[CPUS];                     /* core 0078: their request kinds (bits) */
+     u32 lm_desc[16];
+     u32 lm_gave[CPUS], lm_zoom[CPUS];
+     /* Core 0075: one of the ART filters' effects on the profile (lx), by the firmware's own effect planner: the job key
+@@ -597,21 +601,25 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+         t->lm_gave[cpu]++;
+         return t->lm_case;                  /* the mask in place of the grain: one case a pass */
+     }
+-    if (t->lm_key && *(const u16 *)(B + B_STAGE) == OUT_STAGE &&
+-        (!*(const u16 *)(B + B_EFFECT) || *(const u16 *)(B + B_EFFECT) == t->lm_code)) {
++    if (t->lm_key && *(const u16 *)(B + B_STAGE) == OUT_STAGE) {
+         /* core 0074: a still of ours whose pass to the outputs is the plain one (wl_after with smask): the mask there,
+            as the stock shading's callback gives its map (STEP_M_OUT: the code, then the case from it) */
+-        u32 h = (u32)B - H_B, i, j, *d = (u32 *)(B + B_MASK);
++        /* core 0078 (round 51: the JPEG's mask in the wrong place - Pin Hole black but the middle, White Edge all
++           white): a request of kind 3 keeps input C, its code and its zoom at B+148, +656, +680 (the stock callbacks
++           0x6039151a, 0x60391649 write those for kind 3; 0x60372fdb reads them for an output of class 3 or 4) */
++        u32 h = (u32)B - H_B, i, j, k3 = B[B_KIND] == 3, *d = (u32 *)(B + (k3 ? B_MASK3 : B_MASK));
++        u32 eo = k3 ? B_EFFECT3 : B_EFFECT, zo = k3 ? B_ZOOM3 : B_ZOOM;
+ 
+         for (i = 0; i < TEX_LIVE && !(t->live[i].h == h && t->live[i].smask); i++)
+             ;
+-        if (i < TEX_LIVE) {
++        if (i < TEX_LIVE && (!*(const u16 *)(B + eo) || *(const u16 *)(B + eo) == t->lm_code)) {
+             for (j = 0; j < 16; j++)
+                 d[j] = t->lm_desc[j];
+-            *(u16 *)(B + B_EFFECT) = (u16)t->lm_code;
+-            if (!*(const u16 *)(B + B_ZOOM))
+-                *(u16 *)(B + B_ZOOM) = 0x400;
++            *(u16 *)(B + eo) = (u16)t->lm_code;
++            if (!*(const u16 *)(B + zo))
++                *(u16 *)(B + zo) = 0x400;
+             t->lm_sgave[cpu]++;
++            t->lm_skind[cpu] |= 1u << (B[B_KIND] & 7);
+             return t->lm_case;
+         }
+     }
+@@ -1604,17 +1612,18 @@ static void tex_service(volatile tex_t *t)
+     }
+     {   /* R5-42: the live view mask, its first passes after each change of key */
+         static u32 lm_said, lm_key_said, lm_code_said, lm_still_said;
+-        u32 g = 0, z = 0, sg = 0;
++        u32 g = 0, z = 0, sg = 0, sk = 0;
+ 
+         for (i = 0; i < CPUS; i++) {
+             g += t->lm_gave[i];
+             z += t->lm_zoom[i];
+             sg += t->lm_sgave[i];
++            sk |= t->lm_skind[i];
+         }
+         if (t->lm_key != lm_key_said || t->lm_code != lm_code_said || (g && !lm_said) || sg != lm_still_said) {
+             log_diag("grain: live view mask for job key %u, code %x case %u (buffer %u at %08x); given %u passes, %u had "
+-                     "zoom 0; stills' passes to the outputs %u", t->lm_key, t->lm_code, t->lm_case, t->lm_cur,
+-                     t->lm_desc[0], g, z, sg);
++                     "zoom 0; stills' passes to the outputs %u (kinds %x)", t->lm_key, t->lm_code, t->lm_case, t->lm_cur,
++                     t->lm_desc[0], g, z, sg, sk);
+             lm_key_said = t->lm_key;
+             lm_code_said = t->lm_code;
+             lm_said = g;
+@@ -1894,7 +1903,8 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     t->lm_code = edge ? EFFECT_EDGE : EFFECT_MASK;
+     t->lm_case = edge ? CASE_EDGE : CASE_MASK;
+     t->lm_key = key;
+-    t->smask = pin || edge;
++    t->smask = pin || edge || shade || (gnd & 3);   /* core 0078: the vignette's stills by our mask too, as its Live View
++                                                       (the firmware's shading pass gave a much weaker one) */
+     drv_unlock(st);
+     return 0;
+ }
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index c49083e..662ad6b 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -2126,7 +2126,9 @@ _drv_tramp_hint:
+ # Core 0077 (round 50: Pin Hole and White Edge in Live View, not in the JPEG): a still's plain pass to the outputs, the
+ # step 0x60391b23, but with a callback that writes the request's stage 0xF005 as the shading callback 0x60391d48 does
+ # (0x60391516, the stock one, writes nothing: S never knew the pass for the mask). The step as the stock steps are
+-# (called by the executor with calls (a1), a0 = h); the callback as 0x60391516 (a1 = request B; d0 0)
++# (called by the executor with calls (a1), a0 = h); the callback as 0x60391516 (a1 = request B; d0 0). Core 0078: the
++# callback as the mask callbacks 0x6039151a: their frame, and 0x603914ec for a request of kind 3 (its type 4 when the job
++# asks for it), before the mask goes in (S)
+ 	.global	_drv_tramp_mask_out, _drv_cb_out_stage
+ _drv_tramp_mask_out:
+ 	add	-4,sp
+@@ -2136,7 +2138,10 @@ _drv_tramp_mask_out:
+ 	ret	[],4
+ 
+ _drv_cb_out_stage:
++	movm	[a2,a3],(sp)
++	add	-4,sp
+ 	mov	0xf005,d0
+ 	movhu	d0,(12,a1)
++	call	fw_mask_kind3,[],0
+ 	clr	d0
+-	retf	[],0
++	ret	[a2,a3],12
+diff --git a/tests/host/test_gndmask.c b/tests/host/test_gndmask.c
+index 9c05be6..9af6909 100644
+--- a/tests/host/test_gndmask.c
++++ b/tests/host/test_gndmask.c
+@@ -94,7 +94,7 @@ int main(void)
+         !gnd_check(1, 50, shape_of(0, -19)) || !gnd_check(0x100, 50, 0))
+         FAIL("gnd_check takes invalid values");
+     {   /* the Live View mask (R5-42): no vignette and no ND - all full; dark corners below the middle, falling
+-           outwards along the diagonal, about 1.5 stops at -5; light corners above it, at most about half a stop; the
++           outwards along the diagonal, about 3 stops at -5 (core 0078); light corners above it, at most a stop; the
+            ND multiplied in */
+         s32 sh;
+         u32 c, mid;
+@@ -112,7 +112,7 @@ int main(void)
+             c = at(0, 0);
+             if (sh < 0 && !(c < mid && mid >= GND_FULL - 2))
+                 FAIL("lv mask %d: corner %u middle %u", (int)sh, c, mid);
+-            if (sh > 0 && !(c > mid && c <= GND_FULL * 3 / 2 && mid <= GND_FULL + 2))
++            if (sh > 0 && !(c > mid && c <= GND_FULL * 2 + 2 && mid <= GND_FULL + 2))
+                 FAIL("lv mask %d: corner %u middle %u", (int)sh, c, mid);
+             for (x = 1; x < GND_W / 2; x++) {   /* along the diagonal towards the corner */
+                 u32 a = at(GND_W / 2 - x, GND_H / 2 - x * GND_H / GND_W), b0 = at(GND_W / 2 - x + 1,
+@@ -124,8 +124,11 @@ int main(void)
+                 FAIL("lv mask %d: corners differ", (int)sh);
+         }
+         lv_mask_fill(m, -5, 0, 50, 0, 0);
+-        if (at(0, 0) > GND_FULL / 2 || at(0, 0) < GND_FULL / 4)
+-            FAIL("lv mask -5: corner %u not about 1.5 stops", at(0, 0));
++        if (at(0, 0) > GND_FULL / 6 || at(0, 0) < GND_FULL / 12)
++            FAIL("lv mask -5: corner %u not about 3 stops", at(0, 0));
++        lv_mask_fill(m, 5, 0, 50, 0, 0);
++        if (at(0, 0) < GND_FULL * 3 / 2)
++            FAIL("lv mask 5: corner %u not about a stop", at(0, 0));
+         lv_mask_fill(m, 0, 2, 50, shape_of(2, 0), 0);
+         if (at(0, 0) != GND_FULL >> 2 || at(0, GND_H - 1) != GND_FULL)
+             FAIL("lv mask: the ND alone %u %u", at(0, 0), at(0, GND_H - 1));
+-- 
+2.43.0
+

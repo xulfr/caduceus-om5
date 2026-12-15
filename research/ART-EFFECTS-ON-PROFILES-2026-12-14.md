@@ -181,3 +181,13 @@ found the still's pass. The plain pass to the outputs 0x60391b23 calls 0x60391f1
 does nothing. Only the shading callback 0x60391d48 writes the request's stage 0xF005 (then its map, 0x60391649), and S
 looked for that stage. Core 0077 lists our own step for such a still: the stock step's instructions with a callback that
 writes the stage 0xF005 and nothing else, so S gives our mask there.
+
+## Round 51: too strong in the JPEG (core 0078)
+
+The mask reached the JPEG, but White Edge blew the whole photo out and Pin Hole left only the middle. The still's
+request is kind 3 (`B[0x10]`), and the blend setup 0x60372fdb reads a kind 3 request's mask from its own block: the
+descriptor at B+148, the effect code at B+656, the zoom at B+680. Core 0077 had written kind 0's fields (B+532, B+1838,
+B+1842), so the blend took a stale descriptor and code. The stock kind 3 path also calls 0x603914ec, which sets B+0xe
+for small-sensor modes. Core 0078 picks the fields by kind, calls 0x603914ec from our callback, and logs the kinds seen.
+The vignette's stills now take our mask too, made stronger at the owner's request: -5 is about 3 stops at the corner,
++5 about a stop lighter. Live View uses the same mask.

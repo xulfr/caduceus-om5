@@ -1453,7 +1453,7 @@ static void v_effects(struct display_list *d,const struct ws_ctl *c,int n,int se
     g_lw=ROW_LW;
     for(int i=1;i<n;i++)if(!ws_ctl_hidden(c,i,v)){g_ctl(d,y,&c[i],i,v,sel==i,0);y+=46;}
     G_EXTENT(PANEL_X+20,y-20);
-    g_rear="move";g_front=on?"choose":"value";
+    g_rear="effect";g_front="strength";     /* round 51 (owner): the rear dial the effect, the front its strength */
     f[0]=0;
     if(sel>0&&sel<n&&!ws_ctl_hidden(c,sel,v)){ln_put(f,40,&q,ws_effect_names[e]);ln_put(f,40,&q," ");ln_put(f,40,&q,ws_text(v,c[sel].front,u1));}
     else ln_put(f,40,&q,ws_effect_names[e]);

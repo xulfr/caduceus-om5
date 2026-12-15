@@ -1,18 +1,15 @@
-# Test plan (round 51, CADCOLOR 0.57; core 0077)
+# Test plan (round 52, CADCOLOR 0.58; core 0078)
 
-Debug card preferred. Send `OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
+Debug card preferred. **Power the camera off and on after swapping cards** (the core loads at power-on). Send
+`OMKIT/LOG/CORE.LOG` after. Restart/freeze: note what you did, carry on.
 
-Fixed: Pin Hole / White Edge never reached the JPEG; the vignette's strength going to None at 0; Pin Hole flashing
-after leaving Studio on White Edge.
+Fixed: Pin Hole / White Edge far too strong in the JPEG; vignette subtle. New: on Effects the rear dial is the effect,
+the front dial the strength; vignette + is darker, - lighter.
 
 ## 1. Stills (on a Colour Profile)
-- One shot each: Pin Hole 3, White Edge 3, Vignette -3. Effect in the JPEG, like Live View? Play OK, card write ends?
-- RAW+JPEG once (Pin Hole): JPEG has it?
+- One shot each: Pin Hole 3, White Edge 3, Vignette +5, Vignette -5. JPEG like Live View? Card write ends?
 
-## 2. Strength
-- Vignette: step -2 up past 0 - goes to +1 and stays Vignette? Pin Hole / White Edge: hold at 1?
-
-## 3. Leaving Studio
-- On White Edge, half-press out: any flash of another effect?
+## 2. Dials
+- Effects page: rear dial changes the effect, front the strength? Vignette + darker corners?
 
 Report: number + OK / not OK + one line.

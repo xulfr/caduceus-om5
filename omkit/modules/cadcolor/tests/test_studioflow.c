@@ -842,10 +842,14 @@ static void actions_flow(void){
                 struct recipe r;press(OMK_KEY_DIAL_FRONT,2);press(OMK_KEY_DIAL_REAR,-2);ws_value(&wsd,&r);
                 CHECK(r.x[RX_GND]==2 && r.x[RX_GND_LINE]==-2);
             }
-            if(vig){                        /* R5-42 (owner 2026-12-14: one at a time): the front dial vctl effects along -
+            if(vig){                        /* R5-42 (owner 2026-12-14: one at a time): the rear dial vctl effects along (round 51) -
                                                Vignette -2, Pin Hole 3, White Edge 3 (each alone), the ART effects; live */
-                struct recipe r;press(OMK_KEY_DIAL_FRONT,vctl);ws_value(&wsd,&r);CHECK(ws_effect(&r)==vctl);
+                struct recipe r;press_raw(OMK_KEY_DIAL_REAR,vctl);ws_value(&wsd,&r);CHECK(ws_effect(&r)==vctl);
                 if(vctl==WE_VIGNETTE)CHECK(r.x[RX_SHADING]==-2 && !r.x[RX_ART]);
+                if(vctl==WE_VIGNETTE){      /* round 51: the front dial its strength (+ darker), the rear's effect kept */
+                    press_raw(OMK_KEY_DIAL_FRONT,1);ws_value(&wsd,&r);CHECK(r.x[RX_SHADING]==-3 && ws_effect(&r)==WE_VIGNETTE);
+                    press_raw(OMK_KEY_DIAL_FRONT,-1);ws_value(&wsd,&r);CHECK(r.x[RX_SHADING]==-2);
+                }
                 if(vctl==WE_PINHOLE)CHECK(r.x[RX_PINHOLE]==3 && !r.x[RX_SHADING]);
                 if(vctl==WE_WEDGE)CHECK(r.x[RX_WHITE_EDGE]==3 && !r.x[RX_PINHOLE] && !r.x[RX_SHADING]);
                 if(vctl>=WE_ART)CHECK(r.x[RX_ART]==vctl-WE_ART+1 && !r.x[RX_SHADING] && !r.x[RX_PINHOLE] && !r.x[RX_WHITE_EDGE]);
@@ -883,7 +887,7 @@ static void actions_flow(void){
                 press(OMK_KEY_INFO,0);CHECK(style.ws_view[bars[i].tool]==0);
             }
             if(gnd){press(OMK_KEY_DIAL_FRONT,-2);press(OMK_KEY_DIAL_REAR,2);}
-            if(vig){struct recipe r;press(OMK_KEY_DIAL_FRONT,-vctl);ws_value(&wsd,&r);CHECK(ws_effect(&r)==WE_NONE);}
+            if(vig){struct recipe r;press_raw(OMK_KEY_DIAL_REAR,-vctl);ws_value(&wsd,&r);CHECK(ws_effect(&r)==WE_NONE);}
             press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!style.ws_focus);
         }
         {   /* Round 21: Grain type, the front dial through the tiles by name; round 30: one control, its second

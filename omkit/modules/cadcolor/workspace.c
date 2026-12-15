@@ -164,12 +164,14 @@ int ws_get(const struct recipe *r, int p)
 {
     if (p == WP_EFFECT)
         return ws_effect(r);
+    if (p == WP_SHADING)                    /* round 51 (owner): + darker corners on the panel; the data keeps - darker */
+        return -((const signed char *)r)[ws_at(p)];
     return ((const signed char *)r)[ws_at(p)];
 }
 
 static void ws_put(struct recipe *r, int p, int v)
 {
-    ((signed char *)r)[ws_at(p)] = (signed char)v;
+    ((signed char *)r)[ws_at(p)] = (signed char)(p == WP_SHADING ? -v : v);
 }
 
 static int ws_held(int p, int v)
@@ -218,7 +220,7 @@ static void ws_effect_set(struct ws_draft *d, int e)
 
     e = e < 0 ? 0 : e >= ws_effect_count() ? ws_effect_count() - 1 : e;
     ws_value(d, &v);
-    ws_set(d, WP_SHADING, e != WE_VIGNETTE ? 0 : v.x[RX_SHADING] ? v.x[RX_SHADING] : -2);
+    ws_set(d, WP_SHADING, e != WE_VIGNETTE ? 0 : v.x[RX_SHADING] ? ws_get(&v, WP_SHADING) : 2);
     ws_set(d, WP_PINHOLE, e != WE_PINHOLE ? 0 : v.x[RX_PINHOLE] > 0 ? v.x[RX_PINHOLE] : 3);
     ws_set(d, WP_WEDGE, e != WE_WEDGE ? 0 : v.x[RX_WHITE_EDGE] > 0 ? v.x[RX_WHITE_EDGE] : 3);
     ws_set(d, WP_ART, e >= WE_ART ? e - WE_ART + 1 : 0);

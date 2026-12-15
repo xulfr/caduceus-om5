@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 51 read; round 52 cards).** Log (runs 3C0DE480 - round 50 code still running after the card swap,
+crashed at a half-press; C85CA446 - CADCOLOR 0.57): 0077 works ("stills' passes to the outputs" 2/4/6) but Pin Hole/White
+Edge came out far too strong. The still's request is kind 3 (B[0x10]): its mask is at B+148, code B+656, zoom B+680 (the
+stock kind 3 path 0x603914ec), not kind 0's B+532/1838/1842. Core 0078: S writes the kind's own fields and logs the kinds;
+`drv_cb_out_stage` also calls 0x603914ec; the vignette's stills by our mask (smask), stronger (gndmask.h VIG_DARK 38: -5
+about 3 stops; VIG_LIGHT 12). CADCOLOR 0.58 (owner): Effects - rear dial the effect, front its strength; the vignette's
+sign on the panel + darker (`ws_get`/`ws_put` negate WP_SHADING; RX_SHADING keeps - darker). A card swap needs power off.
+
 **2026-12-15 (round 50 read; round 51 cards).** Log FDD0D163: the three effects show in Live View, none in the JPEG -
 "stills' passes to the outputs 0". The plain pass to the outputs 0x60391b23 has the callback 0x60391516 (does nothing):
 the stage 0xF005 is written only by the shading callback 0x60391d48, so S never knew the still's pass. Core 0077
@@ -60,14 +68,6 @@ returns 1: the ART planner's flag list (development 0x6038cbc4 + the effect's pa
 (ART setup and cleanup). `lx_h` per-CPU table; full table: stock planner; stall (marked, none ended): route stopped;
 `[grain] live_art = 0` off. CADCOLOR 0.54: RX_ART (RX_COUNT 48, CUSTOM.DAT v8, STUDIO_ADJ 106); Effects = one "Effect"
 (WP_EFFECT, virtual: tiles) + Strength for Vignette/Pin Hole/White Edge. Blur's band: the camera's Diorama position.
-
-**2026-12-14 (round 47: Pin Hole, White Edge, owner).** Owner: not after the ND; the ART effects instead. Core 0074 (API
-50, `omk_prof_fx.pinhole/.white_edge`, read from API 50 modules only - `omk_mod.api`): Pin Hole multiplies into the Live
-View gain mask (case 30, gndmask.h `pin_gain`); White Edge is a weight mask on case 13 (code 0x500; the blend's colour
-0x8080ff, white; firmware's own: radial curves 0x6036eee7). With either, the profile's stills take the mask in S on the
-plain pass to the outputs (stage 0xF005, `tex_live_t.smask`; stock shading/band passes not used). CADCOLOR 0.53: RX_PINHOLE,
-RX_WHITE_EDGE (RX_COUNT 47, CUSTOM.DAT v7, STUDIO_ADJ 105); Effects = Vignette, Pin Hole, White Edge; ND off the page.
-Fixed: Colour grade's paste span and g_ctl's RGB branch ran past WP_GRADE.
 
 ## Camera baseline
 
