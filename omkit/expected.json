@@ -89,17 +89,18 @@
     "0086-R5-42-the-Live-View-mask-and-grain-also-on-the-0x013.patch",
     "0087-pm-a-control-panel-entry-before-the-modules-are-read.patch",
     "0088-grain-the-headers-index-one-file-read-at-start-inste.patch",
-    "0089-creatprf-the-profile-in-force-before-the-pictures.patch"
+    "0089-creatprf-the-profile-in-force-before-the-pictures.patch",
+    "0090-pm-the-screen-s-keys-hooked-from-core-s-start-so-an-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "59c50a0f1651a29a9356894a2dbf72592924e8305197a98482ca9d885dd6eba8",
-      "size": 166592
+      "sha256": "c9c9f143e16148bee9cc6daec2dee87a5116114b673871f0b6ab51549b1f4002",
+      "size": 166784
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "93cb7ddd4dd5575e8597b8e79ac5b35f1a3394c88d4eca8689dcad8e89ea5335",
-      "size": 250048
+      "sha256": "8d22ed69e54aad6072acabba5472d079493d29f245d4257bc535af120790c6e7",
+      "size": 250240
     },
     "CADCOLOR.OMM": {
       "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",

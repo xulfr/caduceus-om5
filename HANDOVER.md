@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 62 read; round 63, owner).** Log 40e98e22, 8 power-ons. (1) Early Picture Mode: "waiting" logged,
+then the camera's carousel and back to shooting - the pm_key hook went in only at activation, so the wait's timer
+reached the camera's action. Core 0090 hooks the screen's keys from core's start. (2) Two resets, not hangs (core task at
+place 1, idle; the watcher cannot see these): D15A63C1 about 1.9 s after Studio gave back the camera's tables (7.95 s);
+9D5D9E9A 0.1 s after a mono-to-colour switch in Studio ("mode 11 lent", colour tables on, grain mask rebuilt, 6.7 s).
+Both 3-6 s after ready, so not load order. Cause unknown: the NMI record is all ones. (3) Grain index: 521 -> 74 ms.
+Owner prefers a longer start over shooting or Studio before ready: research a shutter/input hold (no loader changes).
+
 **2026-12-15 (round 62, owner).** Owner: priority is that a picture taken with a profile or an effect has it, then
 Studio. Log a166b7b1: a still at 2.26 s, 2.4 s before ready (4.66 s); CREATPRF was setting its 40 menu pictures (256-710
 ms), the profile restored only after them (2.79 s), CADCOLOR's hooks at 4.1 s. Now: CREATPRF 1.9 (core 0089) restores
@@ -50,13 +58,6 @@ Stopped 20 s with the lever off, or 90 s whatever the lever: "power: watch: ..."
 for (cause "OMKW" 0x4f4d4b57; the RAM log survives it) and `taskdump_watch` - the tasks running or ready, OMK_*, the
 mutexes held: what starves the core task. A nap >5 s longer than asked (sleep) starts the count again. Test:
 `test_core power` (test_watch). Next: the half-press freeze from that dump; then the ART planner's stills hang.
-
-**2026-12-15 (round 57 read; round 58, owner).** Logs 3f4a9198/0456b223 and a photo: Soft Focus's Live View all
-magenta - format 1 is no picture the CPU can read (the "plane after it" all 0xff, the Y samples a packed pattern), and
-each copy took 10 ms of CPU 2 a frame. A Star Light photo hung (planner); its power-off cleared the RAM log. The
-crash (run F5E9D185) was the half-press after Studio: the core task stopped waiting (place 1) after "kind tables
-back" - the rescue runs in that task, so it never fired (open: a rescue outside the core task). Core 0084: no
-planner, no Live View copy; CADCOLOR 0.63: Soft Focus, Blur, Star Light not offered (art_effects ignored).
 
 ## Camera baseline
 

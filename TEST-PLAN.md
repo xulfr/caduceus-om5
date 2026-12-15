@@ -1,4 +1,4 @@
-# Test plan (round 62, CADCOLOR 0.63; core 0089)
+# Test plan (round 63, CADCOLOR 0.63; core 0090)
 
 Debug card. Power the camera off and on after swapping cards. Send `OMKIT/LOG/CORE.LOG` after.
 
@@ -10,8 +10,8 @@ New: the effect should stay in Live View right after a photo (it vanished for ab
 - One Monochrome profile photo too: Live View normal after it?
 
 ## 2. Studio straight after power-on
-- Switch on and open Picture Mode from the control panel at once: the camera's own screen for a moment, then Studio
-  by itself (no backing out)?
+- Switch on and open Picture Mode from the control panel at once, then touch nothing: the camera's carousel for a
+  moment, then Studio by itself (no kick back to shooting)? 3 times, a power-off between.
 
 ## 3. A photo straight after power-on
 - With a colour profile and an effect on: switch on and shoot as soon as the camera lets you (2-3 times, a power-off
