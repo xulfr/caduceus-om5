@@ -26,6 +26,13 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-15 (round 57 read; round 58, owner).** Logs 3f4a9198/0456b223 and a photo: Soft Focus's Live View all
+magenta - format 1 is no picture the CPU can read (the "plane after it" all 0xff, the Y samples a packed pattern), and
+each copy took 10 ms of CPU 2 a frame. A Star Light photo hung (planner); its power-off cleared the RAM log. The
+crash (run F5E9D185) was the half-press after Studio: the core task stopped waiting (place 1) after "kind tables
+back" - the rescue runs in that task, so it never fired (open: a rescue outside the core task). Core 0084: no
+planner, no Live View copy; CADCOLOR 0.63: Soft Focus, Blur, Star Light not offered (art_effects ignored).
+
 **2026-12-15 (round 56 read; round 57, owner).** Log 11f9da18: the profile's Live View pass writes 1450x1088, format 1
 (row 1456, `0101`), at 0xab9.../0xabe... (uncached DRAM: the CPU reads it). A Soft Focus photo hung again (planner).
 Core 0083: S on CPU 2 shrinks the frame before to 120x90 once a frame (Y the mean of two, then Cb/Cr pairs, taken as
@@ -56,13 +63,6 @@ Pin Hole; grain.c `art_form` sends them as `form` to `drv_grain_live_mask` inste
 Effects order None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame (always), then Soft Focus, Star Light,
 Blur T+B/L+R (art_effects; RX_ART keeps OMK_ART_* values, `ws_art_we`/`ws_we_art`). Soft Focus/Blur need a blurred copy
 Live View lacks (research note: a small plane on case 10's input C, upscaled by the blend); Star Light its own passes.
-
-**2026-12-15 (round 52 read; round 53 cards).** Owner: all three mask effects right; one freeze after a vignette shot and a
-half-press out of Studio (battery pull, so no RAM log; the card log stops 13 s after the visit). Owner asked how to log a
-freeze without a battery pull. The debug core's rescue (power.c: lever off, then the firmware's power-off with a restart,
-the watchdog last; the RAM log survives and the next start writes its last 60 lines) only took a half-press/transition
-state. Core 0079: also any state after 20 s with no power-off begun, and a stuck picture write after 45 s (the watchdog
-alone, no card writes of ours). Owner's procedure: on a freeze, power lever off and wait about 30 s, then on.
 
 ## Camera baseline
 

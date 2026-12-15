@@ -266,3 +266,15 @@ What is left needs more than a mask:
   planes (Y should vary, Cb/Cr sit near 0x80).
 - The stills of Soft Focus and Blur no longer go to the planner (it hung both rounds): plain for now. A stills route:
   the same copy (the last Live View frame) as input B on the still's pass to the outputs, as the masks do.
+
+## Round 57 on the camera (logs 3f4a9198, 0456b223) and core 0084
+
+- Soft Focus in Live View came out mostly magenta (owner's photo). The source's middle row read
+  `16460581 60625919 06259181 89606259` (a repeating packed pattern, not 8-bit Y) and the plane after it all `ffffffff`:
+  format 1 is a packed or compressed form, not Y then Cb/Cr. A second output, 1033 x 776 format 1, appeared after a
+  mode change. Each copy took about 9.95 ms of CPU 2 per frame - too much in any case.
+- Core 0084: Soft Focus and Blur get no Live View route and the planner is never asked (Star Light's photo hung again);
+  CADCOLOR 0.63 offers none of the three. Left: the masks (Vignette, Pin Hole, White Edge, Shade, Frame).
+- What would work: the ART filters' own passes (Soft Focus's two, Blur's four or five, Star Light's 0x501-0x504) on
+  the profile's Live View job per frame and on its stills without the hang - the planner route, debugged with a log
+  of the hang (the power-off clears the RAM log: the hang needs the rescue's reset, not the power switch).

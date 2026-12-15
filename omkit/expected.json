@@ -83,21 +83,22 @@
     "0080-R5-42-Shade-and-Frame-by-our-own-masks-in-Live-View-.patch",
     "0081-R5-42-Soft-Focus-and-Blur-in-Live-View-a-small-Live-.patch",
     "0082-R5-42-the-Live-View-blur-s-table-lists-every-output-.patch",
-    "0083-R5-42-Soft-Focus-and-Blur-in-Live-View-from-a-copy-t.patch"
+    "0083-R5-42-Soft-Focus-and-Blur-in-Live-View-from-a-copy-t.patch",
+    "0084-R5-42-Soft-Focus-Blur-and-Star-Light-off-no-blurred-.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "822c45cecfcd5620e9f883df27357a8917ea89e973354c97d3f2b756b9c1d10d",
-      "size": 165440
+      "sha256": "2f2341822502f1627a057424bba181d42468faca936717444a1e7dff64146576",
+      "size": 164992
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "1c48680974f8ea0f10bc6cca588f133d23e835e0b57bfd59252eaac1501fa683",
-      "size": 247872
+      "sha256": "0ca81869c908d60fef379fc401102d6c77caf6741731e37053f188584ad63435",
+      "size": 247488
     },
     "CADCOLOR.OMM": {
-      "sha256": "65d9f2cc5316b4ce8c9b47a874320f590d14be3cb4a97b4fef8c3cc49246fe68",
-      "size": 161236
+      "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",
+      "size": 161184
     },
     "CADDRAWT.OMM": {
       "sha256": "567a6d12cea610cd6753e5fe27572c3de45dbf9b0667f087d30352755ac30e76",

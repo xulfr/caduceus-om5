@@ -72,10 +72,7 @@ ini = ini.rstrip("\n") + (
     "\n\n[CADCOLOR]\n"
     "; on: Studio, full screen (core API 30, patch 0013). off leaves Studio out: no key or entry handler, no\n"
     "; drawing buffer, no library read; the recipes last applied keep applying from CURRENT.DAT\n"
-    f"studio = {args.studio}\n"
-    "; on: Soft Focus, Blur and Star Light offered in the Studio's Effects (tests: Soft Focus and Blur in Live View\n"
-    "; only; a Star Light photo can hang the card write)\n"
-    "art_effects = off\n")
+    f"studio = {args.studio}\n")
 if args.debug_core:
     # round 19's crash (a tool page, an OK or INFO press, the screen down 10 ms later): each Studio key and where it was
     ini += ("; debug card: each Studio key, its page and control, to the log (WARN lines \"trace:\")\n"

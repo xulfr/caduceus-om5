@@ -1,16 +1,14 @@
-# Test plan (round 57, CADCOLOR 0.62; core 0083)
+# Test plan (round 58, CADCOLOR 0.63; core 0084)
 
-Debug card. The card's `OMKIT/OMKIT.INI` now ends with `[CADCOLOR]` / `art_effects = off`: change `off` to `on`.
-Power the camera off and on after swapping cards. Send `OMKIT/LOG/CORE.LOG` after.
-**On a freeze or a stuck card write: power switch off, wait about 60 s, then on** (no battery pull).
+Debug card. Power the camera off and on after swapping cards. Send `OMKIT/LOG/CORE.LOG` after.
 
-New: Soft Focus and Blur in Live View from a small copy of the last frame; their photos plain (no effect, no hang).
+New: Soft Focus, Blur and Star Light taken out (no working route yet). Effects: None, Vignette, Pin Hole, White Edge,
+Shade T+B, Shade L+R, Frame.
 
-## 1. Live View (Colour Profile 1)
-- Soft Focus: a glow? Colours right (not green/purple)? Smooth when panning?
-- Blur T+B, Blur L+R: sharp band in the middle, blurred edges?
+## 1. Effects
+- Each in Live View and one photo each: right, and the photo saves?
 
-## 2. Photo
-- One photo with Soft Focus: saves normally (expected: no effect on it)?
+## 2. The half-press freeze
+- If it freezes after leaving Studio: note what you did just before (effect, keys) and send the log.
 
 Report: number + OK / not OK + one line.
