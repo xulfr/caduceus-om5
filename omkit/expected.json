@@ -91,17 +91,19 @@
     "0088-grain-the-headers-index-one-file-read-at-start-inste.patch",
     "0089-creatprf-the-profile-in-force-before-the-pictures.patch",
     "0090-pm-the-screen-s-keys-hooked-from-core-s-start-so-an-.patch",
-    "0091-pm-an-entry-waits-until-a-full-drawing-has-been-down.patch"
+    "0091-pm-an-entry-waits-until-a-full-drawing-has-been-down.patch",
+    "0092-Revert-core-0091-the-entry-s-settle-wait-and-the-hal.patch",
+    "0093-Root-causes-the-kernel-trace-in-task-dumps-a-key-rel.patch"
   ],
   "build_id": "caduceus",
   "files": {
     "CORE.BIN": {
-      "sha256": "378403530c5649f5edad0529624a49ccc14edcf857d8eeb6543fe10b58ef8eb2",
-      "size": 167040
+      "sha256": "5258c0b830fbecef1d4091faf776f7deac6369701c0cb592ebb2f15a47bc2d94",
+      "size": 166784
     },
     "CORE-DEBUG.BIN": {
-      "sha256": "ede438600c9169b0fcd1050a32d822621c1008d8f5ded6046892a50fd7e9611a",
-      "size": 250560
+      "sha256": "66b8770a53caeefdc48c38845058a394f022a0d3e9b7e55b38b7016459909cb4",
+      "size": 251008
     },
     "CADCOLOR.OMM": {
       "sha256": "285d612a3072d4898e04b9ec362181b70498082e5d98428e2d0d679d00c1586f",

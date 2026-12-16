@@ -26,6 +26,14 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-16 (round 64 read; round 65, owner: "guards are not fixes - find root causes").** Log 7b2b641a. Carousel
+after a profile change: our 0091 settle wait, ended by the OK's release (900d). Core 0092 reverts 0091; 0093: releases no
+longer end the 0087 wait. Round 63 freeze re-read: not a lock - GUI_TASK idle at its event wait (0x60d56699, flag
+*0x61e4b694), CAM_APP idle at its mailbox (0x60d4103e), the app in 5101 while keys went up and down: a message never
+came. Core 0093 logs the firmware's kernel trace (ctx 0x6218c198, 1023 x 20-byte records at 0x621871ac) in each debug
+task dump, and at start whether it is live. "First start after copying": no run of it in the logs (run 1 made a fresh
+core store; app ffffffff in each log's last run is the USB copy start) - it stops before the core's store at ~1.9 s.
+
 **2026-12-15 (round 63 read; round 64, owner).** Log 8d492abf. (1) Reset (owner: rear dial on the control panel's
 Picture Mode, then OK): Studio's drawing from the control panel 88 ms after the drawing before it ended - the kind
 tables back and swapped again at once (rounds 25/28). (2) Freeze at a half-press in Studio 2.2 s after a Partial Color
@@ -55,11 +63,6 @@ back to shooting (by design since 2026-12-14) and took a few tries until Studio 
 waits on the camera's screen (its timer every 100 ms) and is given as soon as the modules are ready; a key ends the
 wait; 6 s back to shooting. Owner: a new card's code not running at the first power-on - log a166b7b1's first start
 already had core 0085 (the watcher); how the card is written is asked.
-
-**2026-12-15 (round 59 read; round 60, owner).** Log a166b7b1: no freeze (could not make one), the watcher made at
-every start (task 168), no false reset. Owner: after each picture the effect leaves Live View for about a second - the
-colour profile's Live View runs as type 0x0130 (key 11) then, which the gates refused. Core 0086: `gate_live` and
-`gate_mask` take 0x0130 too (the key and the output's class still gate).
 
 ## Camera baseline
 
