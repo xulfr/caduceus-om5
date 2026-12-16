@@ -26,6 +26,18 @@ asks; run only the quick flow test plus renders. Report tests, hashes and what
 needs the owner's camera.
 ```
 
+**2026-12-16 (round 65 read, log c4ad3027; host only).** (1) First start after copying ran the old core: 7CAAC425
+(0091's line) was "power-on 1" and left no CORE.STA, so it started before the copy; the loader (stub.s) reads CORE.BIN
+fresh each power-on. Owner: unplugged, powered down, waited a few seconds, powered on - so which run ran when is still
+open. Core 0094: build stamp `caduceus-<patch>-<hash>` (omkit/build.py) and a "core image" line - the loader's header
+(length, sum) at start, and against the card's CORE.BIN when running again or at a wake. A reboot on mismatch (0095)
+waits for that line. (2) CADCOLOR 0.64: a half-press leave commits held[] and the control panel name at once
+(held_commit); tables, stores and files still wait for the card (round 33d). The tables waited too: shot 12 at 67.99 s,
+"colour tables on" at 71.06 s - open. (3) Trace gate 0x61e44134 = setOsWrapLogLevel (0x608a285f), set only by the
+console (`sdk dbgsys`, 0x6089c15a); records at 0 only, which also prints per call unless *(*0x61e4182c+0x18) > 3.
+omkit/expected.json: patch list and build id updated; **hashes stale** (no MN10300 toolchain here, ftp.gnu.org blocked):
+run `omkit/build.py OUT --test --write-expected` before packing a card.
+
 **2026-12-16 (round 64 read; round 65, owner: "guards are not fixes - find root causes").** Log 7b2b641a. Carousel
 after a profile change: our 0091 settle wait, ended by the OK's release (900d). Core 0092 reverts 0091; 0093: releases no
 longer end the 0087 wait. Round 63 freeze re-read: not a lock - GUI_TASK idle at its event wait (0x60d56699, flag
@@ -57,12 +69,6 @@ ms), the profile restored only after them (2.79 s), CADCOLOR's hooks at 4.1 s. N
 the profile and the mono filters before the pictures; the card loads CREATPRF, CADCOLOR, CADWB, then CADPMTO (screen
 timeout only); core 0088 keeps the grain headers in STORE\GRAIN.IDX (one read instead of 11 opens, 160-450 ms). Not
 covered: a still in the first ~2 s still misses the look - holding the shutter until the hooks are in is research.
-
-**2026-12-15 (round 61, owner).** Owner: Picture Mode from the control panel before the modules were ready went
-back to shooting (by design since 2026-12-14) and took a few tries until Studio stuck. Core 0087: the early entry
-waits on the camera's screen (its timer every 100 ms) and is given as soon as the modules are ready; a key ends the
-wait; 6 s back to shooting. Owner: a new card's code not running at the first power-on - log a166b7b1's first start
-already had core 0085 (the watcher); how the card is written is asked.
 
 ## Camera baseline
 

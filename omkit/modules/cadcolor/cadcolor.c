@@ -4520,6 +4520,26 @@ static void late_take(void)
     late_state = 2;
 }
 
+/* Round 65 (owner: a half-press leave from Studio renamed the profile in the control panel 3-7 s later - 67.4 s -> 71.0 s
+ * in log c4ad3027 - while OK inside Studio was instant): the apply job below waits for the card, and that wait held the
+ * slot and its name too. The slot (held[]) and the camera's name for it are this module's memory and the firmware's name
+ * table, no card: they follow the visit's end at once. The tables, the stores and the files still wait for the card */
+static unsigned held_job;                   /* the apply job whose slot is already committed (0 none) */
+static void held_commit(unsigned job)
+{
+    u32 k=(job>>8)&255;
+    int index=(int)(job&255)-1;
+    const char *name=job&APPLY_VALUES?applied_name:index>=0 && index<nlooks?looks[index].name:0;
+
+    if(job==held_job || k>=PROFILES || !name)return;
+    held_job=job;
+    held[k].index=(u8)(index+1);
+    char z[LOOK_NAME+1];
+    for(int i=0;i<LOOK_NAME;i++)z[i]=held[k].name[i]=name[i];
+    z[LOOK_NAME]=0;
+    api->log(self,OMK_LOG_INFO,"%s %u: holds %s now; its tables and files once the card is free",dest_word(),k+1,z);
+}
+
 static void step(void *ctx)
 {
     (void)ctx;
@@ -4527,8 +4547,13 @@ static void step(void *ctx)
     /* round 33d (owner: a power-off hung with the screen on; run 6D719B4C): a recipe saved and applied here while the
        camera was going down (0x200c), and it slept and woke instead of going off. The jobs that write - an apply's
        tables and store, the draft's save - wait while the camera is busy or going down (core 0068: card_busy), as
-       core's own writes do; power-off drops them */
-    if((studio_apply_job || (!visit && ws_commit_due)) && api->card_busy())return;
+       core's own writes do; power-off drops them. Round 65: the slot and its name do not wait (held_commit) */
+    if((studio_apply_job || (!visit && ws_commit_due)) && api->card_busy()){
+        if(studio_apply_job)held_commit(studio_apply_job);
+        if(names_on)names_poll();
+        return;
+    }
+    held_job=0;
     unsigned job=studio_apply_job;
     if(job&APPLY_VALUES){
         values_done((job>>8)&255,(int)(job&255)-1);

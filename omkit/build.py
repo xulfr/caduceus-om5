@@ -27,7 +27,6 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 UPSTREAM = 'https://github.com/necrostaz/omkit'
-BUILD_ID = 'caduceus'
 GIT_ID = ['-c', 'user.name=caduceus-omkit', '-c', 'user.email=caduceus-omkit@localhost']
 
 
@@ -47,6 +46,17 @@ def sha256(path):
 
 def patches():
     return sorted((HERE / 'patches').glob('[0-9][0-9][0-9][0-9]-*.patch'))
+
+
+def build_id(pin):
+    """The core's build name, in its log's first line: caduceus-<last patch number>-<8 hex digits of SHA-256 over the pin and
+    every patch>. Round 65 (owner): rounds 64 and 65 both printed "core 1.46 (caduceus)", so a log could not tell which core
+    ran. Made from the inputs only - the same queue gives the same name and the same bytes (omkit/expected.json)"""
+    h = hashlib.sha256(pin.encode())
+    for patch in patches():
+        h.update(patch.read_bytes())
+    last = patches()[-1].name[:4] if patches() else '0000'
+    return f'caduceus-{last}-{h.hexdigest()[:8]}'
 
 
 def modules():
@@ -140,8 +150,8 @@ def modules_on(ini):
     return on
 
 
-def build(repo, out, tc):
-    run(['make', '-s', 'BUILD=release', f'BUILD_ID={BUILD_ID}', f'TC={tc}'], cwd=repo)
+def build(repo, out, tc, bid):
+    run(['make', '-s', 'BUILD=release', f'BUILD_ID={bid}', f'TC={tc}'], cwd=repo)
     built = {}
     for mod in modules():
         version = (mod / 'VERSION').read_text().strip() if (mod / 'VERSION').exists() else '0.1'
@@ -155,7 +165,7 @@ def build(repo, out, tc):
     core = repo / 'build' / 'CORE.BIN'
     # The debug core for debug cards (tools/profile-studio/pack-card.py --debug-core): the same sources with OMK_DEBUG,
     # in the manifest as CORE-DEBUG.BIN; never in a card folder here
-    run(['make', '-s', 'BUILD=debug', f'BUILD_ID={BUILD_ID}', f'TC={tc}'], cwd=repo)
+    run(['make', '-s', 'BUILD=debug', f'BUILD_ID={bid}', f'TC={tc}'], cwd=repo)
     for ini in sorted((HERE / 'cards').glob('*.ini')):
         card = out / f'card-{ini.stem}' / 'OMKIT'
         if card.parent.exists():
@@ -199,12 +209,12 @@ def main():
     repo = checkout(out, a.src, pin)
     if a.test:
         host_tests(repo, out, a.tc)
-    core, built = build(repo, out, a.tc)
+    core, built = build(repo, out, a.tc, build_id(pin))
     debug_core = repo / 'build' / 'debug' / 'CORE.BIN'
     manifest = {
         'omkit_pin': pin,
         'patches': [p.name for p in patches()],
-        'build_id': BUILD_ID,
+        'build_id': build_id(pin),
         'files': {'CORE.BIN': {'sha256': sha256(core), 'size': core.stat().st_size},
                   'CORE-DEBUG.BIN': {'sha256': sha256(debug_core), 'size': debug_core.stat().st_size},
                   **{p.name: {'sha256': sha256(p), 'size': p.stat().st_size} for p in built.values()}},

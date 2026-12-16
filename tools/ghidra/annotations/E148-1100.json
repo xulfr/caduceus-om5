@@ -255,6 +255,20 @@
    "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
   },
   {
+   "address": "0x6089c15a",
+   "kind": "function",
+   "name": "sdk_dbgsys_cmd",
+   "added": "2026-12-16",
+   "note": "console 'sdk dbgsys N': sets setOsWrapLogLevel and two other levels"
+  },
+  {
+   "address": "0x608a285f",
+   "kind": "function",
+   "name": "setOsWrapLogLevel",
+   "added": "2026-12-16",
+   "note": "only writer of the OS-wrapper trace gate 0x61e44134 (records only at 0); strings at 0x60bb29bd"
+  },
+  {
    "address": "0x608a4066",
    "kind": "function",
    "name": "cbc_touch_event_log",
@@ -400,6 +414,13 @@
    "text": "Picture Mode item redraw table: 32 x {u32 item - 6, u32 branch}; branch words 5374 at 0x611b7a6c, 5029 at 0x611b7aa4",
    "added": "2026-11-29",
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
+  },
+  {
+   "address": "0x61e44134",
+   "kind": "label",
+   "name": "os_wrap_log_level",
+   "added": "2026-12-16",
+   "note": "kernel trace gate; 63 on the camera (round 65 log)"
   },
   {
    "address": "0x620c894c",

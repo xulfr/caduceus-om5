@@ -1,0 +1,263 @@
+From 207770ffb5c26f2020700b04660b0f81bd5140aa Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Wed, 16 Dec 2026 22:20:57 +0000
+Subject: [PATCH] Which core runs: the loader's header logged at the start, and
+ checked against the card's CORE.BIN when running again
+
+Owner, round 65 (log c4ad3027): the first start after a new card ran the old core - run 7CAAC425 logged a line that only
+core 0091 had - and its card writes did not reach the new tree (the next start found no CORE.STA). Rounds 64 and 65 both
+print "core 1.46", so the log could not tell which core ran. The loader's header ({magic, body length, sum of body words,
+ABI}) stays in memory right before the body (core.ld: ___core_header); drv_core_header reads it. core_image_check logs
+the running image's length and sum and whether the card's CORE.BIN (its first 16 bytes) is the same file: at the start,
+and when core runs again after a power-off that did not happen or a wake. A mismatch then means the card was written
+while this core ran (an MTP copy with the camera on: the cable out is a power-off the lever cancels), and the old core
+goes on until the next start. Read only; no action is taken. Host test: test_image.
+---
+ src/core/core.ld                |  4 ++++
+ src/core/include/omk_core.h     |  4 ++++
+ src/core/include/omk_drv.h      |  3 +++
+ src/core/main.c                 |  1 +
+ src/core/power.c                |  2 ++
+ src/core/util.c                 | 36 ++++++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c | 13 ++++++++++++
+ tests/host/host_drv.c           | 11 ++++++++++
+ tests/host/host_drv.h           |  2 ++
+ tests/host/test_core.c          | 37 +++++++++++++++++++++++++++++++++
+ 10 files changed, 113 insertions(+)
+
+diff --git a/src/core/core.ld b/src/core/core.ld
+index 06cee52..7f49f82 100644
+--- a/src/core/core.ld
++++ b/src/core/core.ld
+@@ -15,6 +15,10 @@ MEMORY
+     ram (rwx) : ORIGIN = 0x6345a010, LENGTH = 0x634b0000 - 0x6345a010
+ }
+ 
++/* Core 0094: the loader's header of CORE.BIN ({magic, body length, sum of body words, ABI}) stays in memory right before
++ * the body, where the loader read the file (drv_core_header) */
++___core_header = ORIGIN(ram) - 16;
++
+ SECTIONS
+ {
+     .text : { *(.text.start) *(.text .text.*) } > ram
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 73f5b83..7601043 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -49,6 +49,10 @@ int omk_name83(char *out, const char *in, int ext);           /* 8.3 name in upp
+ int omk_name_ext(char *out, const char *base, const char *ext);   /* base.ext into out[13]; -1 - not a valid 8.3 name */
+ int omk_name_long(char *out, const char *in);   /* a long card name as is into out[OMK_NAME_MAX]; -1 - invalid */
+ u32 crc32_update(u32 crc, const void *data, u32 n);           /* start with 0 */
++/* Core 0094: the running image (its loader header) against the card's CORE.BIN now, logged. when names the moment.
++ * 1 the same; 0 the card's file is another core (a copy after this core was loaded: it runs from the next start); -1 not
++ * known (no header, no file, too short) */
++int core_image_check(const char *when);
+ 
+ 
+ int core_in_task(void);                     /* main.c: 1 - the caller is the core task (by its stack) */
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index f1bdbb9..cb77684 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -21,6 +21,9 @@ const char *drv_name(void);
+ const char *drv_root(void);                /* OMKit folder on the card, with a trailing separator */
+ char drv_sep(void);                        /* directory separator */
+ int drv_check(void);                    /* 0: the firmware is the one the driver was built for */
++/* Core 0094: the running image as the loader checked it - its header's body length and sum of body words (the header stays
++ * in memory before the body). 0; -1 not known (no loader header there) */
++int drv_core_header(u32 *len, u32 *sum);
+ 
+ #define DRV_UNCACHED 0x40000000u           /* cached address + this = the same memory, past the data cache */
+ #define DRV_TICKS_MASK 0x3fffffffu          /* drv_ticks: microseconds, 30 bits, wraps every ~1073 s */
+diff --git a/src/core/main.c b/src/core/main.c
+index 96ae1a2..9a34d38 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -386,6 +386,7 @@ void core_main(void)
+     dbg_setup(run_id);                      /* before the log's first line: its RAM ring gets the start too */
+     dirs_ok = !core_card_ok() || (!omk_dir(LOG_DIR) & !omk_dir(STORE_DIR));   /* before the first log write and store */
+     setup_log(cfg_state);
++    (void)core_image_check("start");        /* core 0094: which core the loader read, by its header */
+     bt_log = omk_ms();
+     boot_poll();
+     if (!dirs_ok)
+diff --git a/src/core/power.c b/src/core/power.c
+index 75ec089..e12c7e7 100644
+--- a/src/core/power.c
++++ b/src/core/power.c
+@@ -273,6 +273,8 @@ static void handle(u32 s, u32 r, u32 now)
+             cancels++;
+ #endif
+         }
++        (void)core_image_check(handled == POWER_SLEEP ? "wake" : "running again");   /* core 0094: a copy to the
++                                               card while this core ran (MTP, the cable out cancels the power-off) */
+         log_retry_now();                    /* running again: the card may be back, writes that failed are tried at
+                                                once rather than after their pause (log.c, store.c) */
+         store_retry_now();
+diff --git a/src/core/util.c b/src/core/util.c
+index fa48755..32b548e 100644
+--- a/src/core/util.c
++++ b/src/core/util.c
+@@ -1,5 +1,7 @@
+ /* Common core helpers: card paths, file names, CRC32, strings */
+ #include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_log.h"
+ 
+ /* Path from the OMKit root on the card: the driver knows the root and the separator. dir may be 0. -1 - does not fit */
+ int omk_path(char *out, const char *dir, const char *name)
+@@ -173,3 +175,37 @@ u32 str_len(const char *s)
+         n++;
+     return n;
+ }
++
++/* Core 0094 (owner, round 65: the first start after a new card ran the old core - its run logged a line only the core
++ * before had): which core runs, by the loader's header of it, and whether the card's CORE.BIN is still that file. At the
++ * start the two are the file the loader has just read; later (core running again after a power-off that did not happen,
++ * a wake) a mismatch means the card was written while this core ran - an MTP copy with the camera on - and the old core
++ * goes on until the next start. Read only: 16 bytes of the file */
++int core_image_check(const char *when)
++{
++    char path[OMK_PATH_MAX];
++    u32 len, sum, h[4], n = 0;
++    void *fp;
++
++    if (drv_core_header(&len, &sum)) {
++        log_printf(OMK_LOG_WARN, "core image (%s): no loader header before the body, not checked", when);
++        return -1;
++    }
++    fp = omk_path(path, 0, "CORE.BIN") ? 0 : drv_fopen(path, "r");
++    if (fp) {
++        n = drv_fread(h, 1, sizeof(h), fp);
++        drv_fclose(fp);
++    }
++    if (n != sizeof(h)) {
++        log_printf(OMK_LOG_WARN, "core image (%s): %u bytes, sum %08x; the card's CORE.BIN not readable now", when, len,
++                   sum);
++        return -1;
++    }
++    if (h[1] == len && h[2] == sum) {
++        log_printf(OMK_LOG_INFO, "core image (%s): %u bytes, sum %08x, the card's CORE.BIN", when, len, sum);
++        return 1;
++    }
++    log_printf(OMK_LOG_WARN, "core image (%s): %u bytes, sum %08x, but the card's CORE.BIN is %u bytes, sum %08x: another "
++               "core, written while this one ran; it runs from the next start", when, len, sum, h[1], h[2]);
++    return 0;
++}
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 81373e8..5ddcf1b 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -1266,6 +1266,19 @@ void drv_reset(u32 cause)
+         drv_sleep(1000);
+ }
+ 
++/* Core 0094: the loader's header before the body (core.ld, ___core_header), read past the data cache as the loader wrote it */
++extern const u32 __core_header[];
++int drv_core_header(u32 *len, u32 *sum)
++{
++    const volatile u32 *h = (const volatile u32 *)((u32)(uptr)__core_header + UNCACHED);
++
++    if (h[0] != 0x434B4D4Fu)                /* 'OMKC' */
++        return -1;
++    *len = h[1];
++    *sum = h[2];
++    return 0;
++}
++
+ /* Core 0085: the reset asked for, and back at once - the watchdog resets the camera about 1 s later */
+ /* Core 0093: the firmware's kernel trace (its wait-flag wrapper 0x608a22e7 and the others write a record through
+  * 0x6085a0ab when the gate word 0x61e44134 is 0): the context 0x6218c198 (FUN_60859d97) - +0 the next index, +8 the
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index cefb0f6..f0073b5 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -343,6 +343,17 @@ void drv_code_sync(void *exec, u32 size)
+     (void)size;
+ }
+ 
++int host_core_ok = 1;
++u32 host_core_len = 0x1000, host_core_sum = 0x12345678;
++int drv_core_header(u32 *len, u32 *sum)
++{
++    if (!host_core_ok)
++        return -1;
++    *len = host_core_len;
++    *sum = host_core_sum;
++    return 0;
++}
++
+ int drv_check(void)
+ {
+     return 0;
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 87a0967..5a90aa2 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -32,6 +32,8 @@ extern u32 host_isp_camt;                /* drv_isp_camera_tone: the id; 0 - no
+ extern u32 host_isp_modeb;               /* drv_isp_mode_base: the last job's own mode; 0 - none yet; 99 - none of the modes */
+ extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ 
++extern int host_core_ok;                 /* drv_core_header: 1 - a loader header (host_core_len, host_core_sum) */
++extern u32 host_core_len, host_core_sum;
+ extern int host_prev_ended;              /* what core_prev_ended returns */
+ extern u32 host_opt_level, host_opt_arms;    /* drv_optics_install's level; drv_optics_arm calls */
+ extern drv_optics_info host_opt;         /* what drv_optics_service gives (armed: set by drv_optics_arm) */
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 1d2b4b7..34d2804 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -583,6 +583,42 @@ static char *log_text(void)
+     return read_file("LOG/CORE.LOG", &n);
+ }
+ 
++/* Core 0094 (owner, round 65: the first start after a new card ran the old core): the running image by its loader header
++ * against the card's CORE.BIN, logged */
++static void put_core(u32 len, u32 sum, u32 bytes)
++{
++    char p[512];
++    u32 h[4] = {0x434B4D4F, len, sum, 1};
++    FILE *f;
++
++    snprintf(p, sizeof(p), "%s/CORE.BIN", host_dir);
++    f = fopen(p, "wb");
++    fwrite(h, 1, bytes, f);
++    fclose(f);
++}
++
++static void test_image(void)
++{
++    char *t;
++
++    put_core(host_core_len, host_core_sum, 16);
++    CHECK(core_image_check("start") == 1);
++    put_core(0x2000, 0xcafef00d, 16);       /* a copy to the card while this core ran */
++    CHECK(core_image_check("running again") == 0);
++    put_core(0x2000, 0xcafef00d, 8);        /* too short */
++    CHECK(core_image_check("wake") == -1);
++    host_core_ok = 0;
++    CHECK(core_image_check("start") == -1);
++    host_core_ok = 1;
++    t = log_text();
++    CHECK(t && strstr(t, "core image (start): 4096 bytes, sum 12345678, the card's CORE.BIN"));
++    CHECK(t && strstr(t, "core image (running again): 4096 bytes, sum 12345678, but the card's CORE.BIN is 8192 bytes, "
++                         "sum cafef00d: another core"));
++    CHECK(t && strstr(t, "core image (wake): 4096 bytes, sum 12345678; the card's CORE.BIN not readable now"));
++    CHECK(t && strstr(t, "core image (start): no loader header"));
++    free(t);
++}
++
+ /* Memory manager: 64 KB arena, firmware heap classes 8 x 128, 4 x 2048, 4 x 16384 from host_drv.c */
+ static void test_mem(void)
+ {
+@@ -2236,6 +2272,7 @@ int main(int argc, char **argv)
+     else {
+         test_cfg_template();
+         test_log();
++        test_image();
+         test_clock();
+         test_store();
+         test_backoff();
+-- 
+2.43.0
+

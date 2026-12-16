@@ -93,9 +93,10 @@
     "0090-pm-the-screen-s-keys-hooked-from-core-s-start-so-an-.patch",
     "0091-pm-an-entry-waits-until-a-full-drawing-has-been-down.patch",
     "0092-Revert-core-0091-the-entry-s-settle-wait-and-the-hal.patch",
-    "0093-Root-causes-the-kernel-trace-in-task-dumps-a-key-rel.patch"
+    "0093-Root-causes-the-kernel-trace-in-task-dumps-a-key-rel.patch",
+    "0094-Which-core-runs-the-loader-s-header-logged-at-the-st.patch"
   ],
-  "build_id": "caduceus",
+  "build_id": "caduceus-0094-327dc372",
   "files": {
     "CORE.BIN": {
       "sha256": "5258c0b830fbecef1d4091faf776f7deac6369701c0cb592ebb2f15a47bc2d94",

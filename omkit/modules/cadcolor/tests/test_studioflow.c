@@ -1529,9 +1529,16 @@ static void entry_flow(void){
         shelf_over(visit,OMK_VISIT_END_LEAVE,0);
         CHECK(!visit && cp_k<0 && stepped[1]==i+1 && studio_apply_job==(1u<<8|(u32)(i+1)) && writes==w0);
         /* round 33d: not while the camera is busy or going down (card_busy, core 0068) - at the next free pass */
-        busy=1;step(NULL);CHECK(studio_apply_job && held[1].index!=i+1);
-        busy=-1;step(NULL);CHECK(studio_apply_job);busy=0;
-        step(NULL);CHECK(!studio_apply_job && held[1].index==i+1);
+        /* round 65 (owner: the control panel's name 3-7 s after a half-press leave): the slot and the camera's name for
+           it at once; the tables and the files still wait */
+        {
+            int o0=opens,p0=publications;
+            busy=1;step(NULL);CHECK(studio_apply_job && held[1].index==i+1 && same_name(held[1].name,looks[i].name));
+            CHECK(!strncmp(mode_name[OMK_PROF_COLOR(2)],looks[i].name,LOOK_NAME));   /* the control panel's name now */
+            CHECK(opens==o0 && publications==p0);   /* no file, no tables */
+            busy=-1;step(NULL);CHECK(studio_apply_job && held[1].index==i+1 && publications==p0);busy=0;
+            step(NULL);CHECK(!studio_apply_job && held[1].index==i+1);
+        }
         CHECK(entry() && visit && view.applied==i && style.lib_item==i);press(OMK_KEY_OK_UP,0);
         press_raw(OMK_KEY_RIGHT,0);press_raw(OMK_KEY_UP,0);CHECK(style.sheet && cp_k<0 && cp_item<0);   /* a sheet: none */
         shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(stepped[1]==i+1);
