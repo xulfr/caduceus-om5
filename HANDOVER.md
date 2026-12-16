@@ -35,8 +35,9 @@ waits for that line. (2) CADCOLOR 0.64: a half-press leave commits held[] and th
 (held_commit); tables, stores and files still wait for the card (round 33d). The tables waited too: shot 12 at 67.99 s,
 "colour tables on" at 71.06 s - open. (3) Trace gate 0x61e44134 = setOsWrapLogLevel (0x608a285f), set only by the
 console (`sdk dbgsys`, 0x6089c15a); records at 0 only, which also prints per call unless *(*0x61e4182c+0x18) > 3.
-omkit/expected.json: patch list and build id updated; **hashes stale** (no MN10300 toolchain here, ftp.gnu.org blocked):
-run `omkit/build.py OUT --test --write-expected` before packing a card.
+Core 0094 first built 2026-12-16 22:58: `drv_core_header` moved out of the debug-only block of drv.c (the release core
+did not link) and the core ceiling raised 4 KB to 0x634b1000 (the debug core was 336 bytes over). omkit/expected.json
+hashes written; host, module tests and `--check` pass. Not run on a camera.
 
 **2026-12-16 (round 64 read; round 65, owner: "guards are not fixes - find root causes").** Log 7b2b641a. Carousel
 after a profile change: our 0091 settle wait, ended by the OK's release (900d). Core 0092 reverts 0091; 0093: releases no

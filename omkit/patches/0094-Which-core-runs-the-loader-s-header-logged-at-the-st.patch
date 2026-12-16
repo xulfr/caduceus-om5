@@ -1,4 +1,4 @@
-From 207770ffb5c26f2020700b04660b0f81bd5140aa Mon Sep 17 00:00:00 2001
+From 22b31624bdd6f548b8778d63a5ad05095c509fd7 Mon Sep 17 00:00:00 2001
 From: Caduceus <noreply@anthropic.com>
 Date: Wed, 16 Dec 2026 22:20:57 +0000
 Subject: [PATCH] Which core runs: the loader's header logged at the start, and
@@ -13,24 +13,56 @@ and when core runs again after a power-off that did not happen or a wake. A mism
 while this core ran (an MTP copy with the camera on: the cable out is a power-off the lever cancels), and the old core
 goes on until the next start. Read only; no action is taken. Host test: test_image.
 ---
- src/core/core.ld                |  4 ++++
- src/core/include/omk_core.h     |  4 ++++
- src/core/include/omk_drv.h      |  3 +++
- src/core/main.c                 |  1 +
- src/core/power.c                |  2 ++
- src/core/util.c                 | 36 ++++++++++++++++++++++++++++++++
- src/platform/om5m2/fw1100/drv.c | 13 ++++++++++++
- tests/host/host_drv.c           | 11 ++++++++++
- tests/host/host_drv.h           |  2 ++
- tests/host/test_core.c          | 37 +++++++++++++++++++++++++++++++++
- 10 files changed, 113 insertions(+)
+ docs/platform/om5m2/fw1100/system.md |  2 +-
+ src/core/core.ld                     | 13 +++++++---
+ src/core/include/omk_core.h          |  4 +++
+ src/core/include/omk_drv.h           |  3 +++
+ src/core/main.c                      |  1 +
+ src/core/power.c                     |  2 ++
+ src/core/util.c                      | 36 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c      | 13 ++++++++++
+ tests/host/host_drv.c                | 11 +++++++++
+ tests/host/host_drv.h                |  2 ++
+ tests/host/test_core.c               | 37 ++++++++++++++++++++++++++++
+ 11 files changed, 119 insertions(+), 5 deletions(-)
 
+diff --git a/docs/platform/om5m2/fw1100/system.md b/docs/platform/om5m2/fw1100/system.md
+index 4e12c6f..cf768d3 100644
+--- a/docs/platform/om5m2/fw1100/system.md
++++ b/docs/platform/om5m2/fw1100/system.md
+@@ -65,7 +65,7 @@ execution addresses in the cached view unless they start with `0xa`/`0xb` (uncac
+ | Tested part | `0xa3470000..0xa3780000` | Pattern-tested word by word on the camera | camera |
+ | Loader buffer | `0xa345a000` | `CORE.BIN` is read here (at most 3 MiB) | `gen.py` |
+ | `core` entry | `0x6345a010` | Cached view of buffer + 16 | `gen.py`, `core.ld` |
+-| `core` ceiling | `0x634b0000` | Image with stack must end below it (linker assertion); a budget only, the arena starts at the image's real end | `core.ld` |
++| `core` ceiling | `0x634b1000` | Image with stack must end below it (linker assertion); a budget only, the arena starts at the image's real end | `core.ld` |
+ | Arena | from the end of the `core` image rounded up to 4 KiB (uncached, at least `0xa3470000`) to `0xa375ff00` | Modules and data | `drv.c` (`drv_mem_region`, `ARENA_TAIL`) |
+ | Debug service memory | `0xa375ff00..0xa377ff80` | Two banks of the RAM log that outlives a reset; cut from the arena even with the service off | `ptp.c` (`drv_keep_area`) |
+ | Reserved | `0xa377ff80..0xa3780000` | 128 bytes kept out of the arena for the optics layer's records | `drv.c` |
 diff --git a/src/core/core.ld b/src/core/core.ld
-index 06cee52..7f49f82 100644
+index 06cee52..4211fe0 100644
 --- a/src/core/core.ld
 +++ b/src/core/core.ld
-@@ -15,6 +15,10 @@ MEMORY
-     ram (rwx) : ORIGIN = 0x6345a010, LENGTH = 0x634b0000 - 0x6345a010
+@@ -1,10 +1,11 @@
+ /* core image: the loader header precedes the body in the file, so the body starts at 0x6345a010.
+  * The image together with the stack must not go past CORE_CEIL: the module arena starts above it (the driver puts its start
+  * right after the end of the image, rounded up to 4 KB). The core 0.53 stack ran into the arena and corrupted a module on the
+- * camera, causing a reboot loop. The linker refuses an image that does not fit. CORE_CEIL is 0x634b0000: the arena's region
++ * camera, causing a reboot loop. The linker refuses an image that does not fit. CORE_CEIL is 0x634b1000: the arena's region
+  * 0xa3470000..0xa3780000 was checked word by word on the camera, so the image may grow into its first 256 KB (the film look's
+  * editors, core 1.03: 32 KB; its grain item, core 1.15: 32 KB more; the debug service, the test scenario and the optics
+- * layer, core 1.42: 64 KB more; the optics layer's colours and the look's white left 1 KB of it, core 1.46: 64 KB more)
++ * layer, core 1.42: 64 KB more; the optics layer's colours and the look's white left 1 KB of it, core 1.46: 64 KB more;
++ * the debug build's kernel trace and loader header check, Caduceus core 0094: 4 KB more)
+  * and the arena starts after it. The ceiling is a budget, not a reservation: the arena starts
+  * at the image's real end, and it is 2.8 MB, of which the bundled modules use less than 1 MB */
+ OUTPUT_ARCH(mn10300)
+@@ -12,9 +13,13 @@ ENTRY(_start)
+ 
+ MEMORY
+ {
+-    ram (rwx) : ORIGIN = 0x6345a010, LENGTH = 0x634b0000 - 0x6345a010
++    ram (rwx) : ORIGIN = 0x6345a010, LENGTH = 0x634b1000 - 0x6345a010
  }
  
 +/* Core 0094: the loader's header of CORE.BIN ({magic, body length, sum of body words, ABI}) stays in memory right before
@@ -40,6 +72,12 @@ index 06cee52..7f49f82 100644
  SECTIONS
  {
      .text : { *(.text.start) *(.text .text.*) } > ram
+@@ -35,4 +40,4 @@ SECTIONS
+     } > ram
+     /DISCARD/ : { *(.comment) *(.note*) }
+ }
+-ASSERT(___image_end <= 0x634b0000, "core: image with stack does not fit below the module arena")
++ASSERT(___image_end <= 0x634b1000, "core: image with stack does not fit below the module arena")
 diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
 index 73f5b83..7601043 100644
 --- a/src/core/include/omk_core.h
@@ -145,11 +183,11 @@ index fa48755..32b548e 100644
 +    return 0;
 +}
 diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
-index 81373e8..5ddcf1b 100644
+index 81373e8..4eb6146 100644
 --- a/src/platform/om5m2/fw1100/drv.c
 +++ b/src/platform/om5m2/fw1100/drv.c
-@@ -1266,6 +1266,19 @@ void drv_reset(u32 cause)
-         drv_sleep(1000);
+@@ -1162,6 +1162,19 @@ int drv_ui_state(u32 *app, u32 *keys)
+            a == APP_TRANSITION || a == APP_DOWN || a == APP_OFF || a == APP_SLEEP ? DRV_UI_TRANSIENT : 0;
  }
  
 +/* Core 0094: the loader's header before the body (core.ld, ___core_header), read past the data cache as the loader wrote it */
@@ -165,9 +203,9 @@ index 81373e8..5ddcf1b 100644
 +    return 0;
 +}
 +
- /* Core 0085: the reset asked for, and back at once - the watchdog resets the camera about 1 s later */
- /* Core 0093: the firmware's kernel trace (its wait-flag wrapper 0x608a22e7 and the others write a record through
-  * 0x6085a0ab when the gate word 0x61e44134 is 0): the context 0x6218c198 (FUN_60859d97) - +0 the next index, +8 the
+ /* From here to the media busy flags: a debug build's - the probe words of the log and of the dumps, the keys and events of
+  * the test scenario, the restarts and the reset of the rescue and of the scenario without hands, the USB hold. A release
+  * build reads the lever's flag above, the passing state (drv_ui_state) and nothing more of the camera's state */
 diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
 index cefb0f6..f0073b5 100644
 --- a/tests/host/host_drv.c
