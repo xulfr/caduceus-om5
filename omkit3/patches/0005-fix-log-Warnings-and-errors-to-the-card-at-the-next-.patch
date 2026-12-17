@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Thu, 17 Dec 2026 00:20:03 +0000
-Subject: [PATCH 05/14] fix(log): Warnings and errors to the card at the next
+Subject: [PATCH 05/16] fix(log): Warnings and errors to the card at the next
  service
 
 A reset that a fault causes lost the lines just before it: they waited

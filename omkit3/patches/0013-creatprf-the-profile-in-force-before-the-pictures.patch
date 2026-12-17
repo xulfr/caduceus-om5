@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Thu, 17 Dec 2026 00:20:04 +0000
-Subject: [PATCH 13/14] creatprf: the profile in force before the pictures
+Subject: [PATCH 13/16] creatprf: the profile in force before the pictures
 
 Owner, round 61: a picture taken with a profile must have it. Round 59's log:
 a still at 2.26 s while the 40 menu pictures were set (256-710 ms); the

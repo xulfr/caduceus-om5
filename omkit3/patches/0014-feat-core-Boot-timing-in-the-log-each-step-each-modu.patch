@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Thu, 17 Dec 2026 00:20:04 +0000
-Subject: [PATCH 14/14] feat(core): Boot timing in the log: each step, each
+Subject: [PATCH 14/16] feat(core): Boot timing in the log: each step, each
  module, the first half-press and still
 
 One line at ready, in both builds: the time ready was reached, the camera's own

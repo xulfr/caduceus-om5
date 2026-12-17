@@ -1,0 +1,6 @@
+# Caduceus modules for the 0.3.0 line, built from omkit/modules/<name> with omkit3/shim (one source for both lines)
+cadcolor
+cadwb
+cadpmto
+cadkeyt
+caddrawt

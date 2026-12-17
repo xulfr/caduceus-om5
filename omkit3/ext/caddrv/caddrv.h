@@ -1,0 +1,136 @@
+/* CADDRV: Caduceus's platform extension for OMKit 0.3.0 on OM-5 Mark II 1.1 (OMKIT\EXT\CADDRV.OMX). The public side
+ * for modules: the service "caddrv.ui" (svc_find) and the named events "caddrv.pm_key", "caddrv.pm_entry" and
+ * "caddrv.prof_change" (on_named).
+ *
+ * Everything here is what the Caduceus queue on OMKit 0.2.0 added to core as API 21..51 (omkit/patches 0001..0094 on the
+ * claude/gracious-hawking-m2yccw line), moved out of core into a card file: the same functions, the same arguments,
+ * codes and rules (omkit3/sdk020/omk_api.h keeps the full text of each). Where a rule says "core" it is CADDRV now.
+ * Version 1 of the table; a function this firmware cannot serve answers -3. */
+#ifndef CADDRV_H
+#define CADDRV_H
+
+#include "omk_api.h"
+
+#define CADDRV_SVC "caddrv.ui"
+#define CADDRV_SVC_VERSION 1
+#define CADDRV_EV_PM_KEY "caddrv.pm_key"
+#define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
+#define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
+
+#ifndef OMK_PROF_CC
+#define OMK_PROF_CC 0x20                    /* the stock Color Creator (pm_select, pm_mode, pm_name) */
+#define OMK_PROF_STOCK(m) (0x100u | ((m) & 0xffu))
+#define OMK_PROF_IS_STOCK(p) (((p) & ~0xffu) == 0x100u)
+#define OMK_PROF_STOCK_MODE(p) ((p) & 0xffu)
+#define OMK_VISIT_END_LEAVE 1               /* the screen closed: MENU, the firmware's OK, a half-press, its timeout */
+#define OMK_VISIT_END_SLEEP 2               /* the camera goes to sleep */
+#define OMK_VISIT_END_OFF 3                 /* power-off */
+typedef void (*omk_visit_fn)(u32 gen, u32 reason, void *ctx);
+#define OMK_SHARP_MIN -5
+#define OMK_DRAW_RECORDS 512
+#define OMK_DRAW_BYTES 98304
+#define OMK_UI_PICTMODE 1                   /* the picture mode screen: its strip, column and editors (stock 8 s) */
+#define OMK_UI_SCREENS 2                    /* ids 1..OMK_UI_SCREENS-1 */
+#endif
+
+#ifndef OMK_KEY_OK
+/* A key or dial on the picture mode screen (the direct selection screen of the picture mode, OM-5 Mark II 1.1: its
+ * state's action), in the GUI task. NOTIFY_BEFORE sees every one; a REPLACE handler that does not call next takes the
+ * key: the firmware never sees it, and `leave` is what the screen does (0 - it stays). NOTIFY_AFTER sees the outcome:
+ * `leave` not 0 - the screen is closing (to another screen, back, or its timeout).
+ * `key` is one of OMK_KEY_*, `code` the firmware's own event number (for logs). Phases: NOTIFY_BEFORE, REPLACE,
+ * NOTIFY_AFTER. Event "caddrv.pm_key" */
+#define OMK_KEY_OTHER 0                     /* anything else: timers, the shutter, keys of no meaning here */
+#define OMK_KEY_OK 1
+#define OMK_KEY_OK_UP 2
+#define OMK_KEY_OK_HOLD 3
+#define OMK_KEY_MENU 4
+#define OMK_KEY_MENU_UP 5
+#define OMK_KEY_INFO 6
+#define OMK_KEY_LEFT 7
+#define OMK_KEY_RIGHT 8
+#define OMK_KEY_UP 9
+#define OMK_KEY_DOWN 10
+#define OMK_KEY_DIAL_FRONT 11               /* `steps`: + one way, - the other, as the firmware counts them */
+#define OMK_KEY_DIAL_REAR 12
+/* API 44 */
+#define OMK_KEY_DELETE 13                   /* the trash (delete) button's press; a hold repeats it */
+#define OMK_KEY_DELETE_UP 14                /* its release */
+/* API 44: a touch over a module's whole-screen visit (only then: elsewhere every touch is the camera's). The camera never
+ * sees it ([core] touch = hold). It comes in the GUI task like a key, at most TOUCH_POLL_MS (40 ms) after the gesture:
+ * `steps` the gesture (OMK_TOUCH_*), `x`, `y` the point on the 720 x 480 screen (the vari-angle screen's turns already
+ * undone). A REPLACE handler takes it; nobody's, it is dropped (the firmware never sees it). `leave` is not read */
+#define OMK_KEY_TOUCH 15
+#define OMK_TOUCH_LIFT 0x1                  /* the finger up after a slide */
+#define OMK_TOUCH_PRESS 0x10                /* the finger down */
+#define OMK_TOUCH_TAP 0x20                  /* up again where it went down */
+#define OMK_TOUCH_DOUBLE 0x40               /* a second tap */
+#define OMK_TOUCH_SLIDE 0x100               /* moved: its point now, about every 16 ms (some may be merged) */
+typedef struct {
+    u32 key;                                /* OMK_KEY_* */
+    u32 code;                               /* the firmware's event number */
+    s32 steps;                              /* dials only, else 0 */
+    u32 leave;                              /* outcome: 0 - the screen stays; else it closes */
+    u32 item;                               /* the item under the cursor as the firmware records it: OMK_PM_ITEM_STRIP - the
+                                               picture mode strip; else the column's row (a firmware item number) */
+    u32 x, y;                               /* API 44: OMK_KEY_TOUCH only, else 0 */
+} omk_ev_pm_key;
+#define OMK_PM_ITEM_STRIP 111
+/* API 33: a `leave` a REPLACE handler may give besides 0: the screen closes back to shooting, as the camera's own OK on
+ * the strip does. The screen stays for that key (a full drawing goes down, the screen draws itself again) and its own
+ * timeout then closes it about 0.3 s later, the camera's way to shooting; the visit ends at once */
+#define OMK_PM_LEAVE_SHOOTING 0x80000001u
+
+/* The picture profile changed by a write of the picture mode (the picture mode screen's strip, the super control panel,
+ * the menu), in the GUI task on CPU 0, after the firmware's own setter returned and the picture mode was rebuilt. `from`
+ * and `to` are OMK_PROF_* (OMK_PROF_NONE: a stock picture mode or the film look). A change the driver finds only on a
+ * read (a reset, a custom mode recalled) is not an event. Nothing to replace: NOTIFY_BEFORE and NOTIFY_AFTER come in turn;
+ * during both, prof_read and prof_write (white balance included) may be called. Event "caddrv.prof_change" */
+typedef struct {
+    u32 from;                               /* the profile before the write */
+    u32 to;                                 /* the profile now */
+} omk_ev_prof_change;
+
+/* Event "caddrv.pm_entry". The picture mode screen was opened from the super control panel's Picture Mode cell (OM-5 Mark II 1.1: the
+ * panel's item 111, with OK or a touch), in the GUI task once the screen is built and drawn, before its first key.
+ * A REPLACE handler that does not call next takes the screen: during that call it may begin a visit (visit_begin) and
+ * draw (ui_draw); the screen is drawn again after the handlers. No profile write (prof_write) during it. The OK that
+ * opened the screen still has its release (and perhaps its hold) to come: OMK_KEY_OK_UP / OMK_KEY_OK_HOLD. Every
+ * other way into the screen (the menu, a custom mode, the screen's own return) is no event. `taken`: outcome, 1 - a
+ * REPLACE handler took it (NOTIFY_AFTER). Phases: NOTIFY_BEFORE, REPLACE, NOTIFY_AFTER */
+#define OMK_PM_FROM_SCP 1
+typedef struct {
+    u32 from;                               /* OMK_PM_FROM_SCP */
+    u32 item;                               /* the item under the cursor as the screen opened (as omk_ev_pm_key) */
+    u32 taken;                              /* outcome */
+} omk_ev_pm_entry;
+
+#endif
+
+typedef struct caddrv_ui {
+    u32 version, size;
+    /* 0.2.0 API 21: how long the picture mode screen stays open after its last input (ms 1000..32767, 0 the camera's) */
+    int (*ui_timeout)(omk_mod *m, u32 screen, u32 ms);
+    /* API 25/26/32/46/49: Color Profile, Monochrome Profile, white balance and stock mode settings, in a key's window */
+    int (*prof_write)(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
+    int (*prof_read)(omk_mod *m, const u16 *cells, s16 *values, u32 n);
+    /* API 27: visits over the picture mode screen */
+    u32 (*visit_begin)(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
+    int (*visit_end)(omk_mod *m, u32 gen);
+    u32 (*visit_now)(omk_mod *m);
+    /* API 28/30: a visit's drawing on the strip (256 x 256) or the whole screen (720 x 480) */
+    int (*ui_draw)(omk_mod *m, u32 gen, const void *cani, u32 size);
+    /* API 29: a colour profile's stills sharpness below -2 */
+    int (*prof_sharp)(omk_mod *m, u32 prof, s32 value);
+    /* API 34/35/36/39/40/47/48: the picture mode chosen from a visit, the mode in force, the stock list, the custom
+     * mode, the mode names */
+    int (*pm_select)(omk_mod *m, u32 prof);
+    u32 (*pm_mode)(void);
+    int (*pm_stock)(u32 i, u32 *prof);
+    u32 (*pm_custom)(void);
+    int (*pm_name)(omk_mod *m, u32 prof, const char *text);
+    int (*pm_natural)(void);
+    u32 (*pm_stock_now)(void);
+} caddrv_ui;
+
+#endif

@@ -1,0 +1,189 @@
+/* CADDRV: visits (a module's modal view over the picture mode screen) and the screen's timeout - core/ui.c of the
+ * Caduceus 0.2.0 queue, here. The timeout's immediates are claimed through core's broker */
+#include "cad.h"
+#include "uitime.h"
+
+#define UI_MS_MIN 1000
+#define UI_MS_MAX 32767                     /* the firmware arms the timer with a signed 16-bit immediate */
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * The screen's timeout (0.2.0 API 21): one owner per screen; the nine immediates of the screen's timer as one claim */
+static omk_mod *ut_owner;
+static int ut_claim = -1;
+static s32 ut_ms = UT_STOCK_MS;             /* the time the sites arm now */
+
+static void put_byte(u32 *w, u32 at, u8 v)
+{
+    *w = (*w & ~(0xffu << (8 * at))) | (u32)v << (8 * at);   /* little-endian */
+}
+
+static int ut_set(u32 ms)
+{
+    u32 i, k, a, stock, value;
+    int c, rc;
+
+    if (ut_claim >= 0) {
+        if (x->hook_release(ut_claim))
+            return -2;
+        ut_claim = -1;
+        ut_ms = UT_STOCK_MS;
+    }
+    if (ms == UT_STOCK_MS)
+        return 0;
+    c = x->hook_begin(self);
+    if (c < 0)
+        return -2;
+    for (i = 0; i < UT_PM_SITES; i++)
+        for (k = 1; k <= 2; k++) {          /* the immediate's two bytes, each in its own aligned word */
+            a = (ut_pm_sites[i] + k) & ~3u;
+            if (k == 2 && a == ((ut_pm_sites[i] + 1) & ~3u))
+                continue;                   /* both bytes in one word: done at k = 1 */
+            if (x->code_read(a, (u8 *)&stock, 4))
+                return -2;
+            value = stock;
+            if (a == ((ut_pm_sites[i] + 1) & ~3u))
+                put_byte(&value, (ut_pm_sites[i] + 1) & 3, ms & 0xff);
+            if (a == ((ut_pm_sites[i] + 2) & ~3u))
+                put_byte(&value, (ut_pm_sites[i] + 2) & 3, (ms >> 8) & 0xff);
+            if (x->hook_word(c, a, stock, value))
+                return -2;
+        }
+    rc = x->hook_commit(c);
+    if (rc) {
+        x->hook_release(c);
+        return -2;
+    }
+    ut_claim = c;
+    ut_ms = (s32)ms;
+    return 0;
+}
+
+int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms)
+{
+    int rc;
+
+    if (!m || screen != OMK_UI_PICTMODE || (ms && (ms < UI_MS_MIN || ms > UI_MS_MAX)))
+        return -1;
+    if (ut_owner && ut_owner != m) {
+        LOG(OMK_LOG_WARN, "ui: screen %u belongs to another module", screen);
+        return -1;
+    }
+    if (ut_check(UNCACHED, ut_pm_sites, UT_PM_SITES, ut_ms))
+        rc = -2;                            /* another firmware, or someone else's patch: nothing written */
+    else
+        rc = ut_set(ms ? ms : UT_STOCK_MS);
+    if (rc) {
+        LOG(OMK_LOG_WARN, "ui: screen %u timeout not set, code %d", screen, rc);
+        return rc;
+    }
+    ut_owner = ms ? m : 0;
+    if (ms)
+        LOG(OMK_LOG_INFO, "ui: screen %u stays open %u ms after its last input", screen, ms);
+    else
+        LOG(OMK_LOG_INFO, "ui: screen %u back to the camera's own time", screen);
+    return 0;
+}
+
+u32 cad_pm_timeout_ms(void)
+{
+    return (u32)ut_ms;
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Visits (0.2.0 API 27): one module's modal view over a screen at a time. Begun in the module's picture mode key
+ * handler (GUI task, CPU 0); ended by the module, or by CADDRV from the key hook (the screen closed), a half-press,
+ * sleep and power-off. The state is taken and changed under the lock; the end callback runs after it, once */
+static omk_mod *v_owner;
+static u32 v_gen, v_last;
+static omk_visit_fn v_end;
+static void *v_ctx;
+
+void cad_draw_off(void);                    /* draw.c */
+
+u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)
+{
+    u32 st, gen = 0;
+
+    if (!m || screen != OMK_UI_PICTMODE || !end || x->cpu() || !cad_pm_key_active())
+        return 0;
+    st = x->lock();
+    if (!v_owner) {
+        if (!++v_last)
+            v_last = 1;
+        gen = v_gen = v_last;
+        v_owner = m;
+        v_end = end;
+        v_ctx = ctx;
+    }
+    x->unlock(st);
+    if (!gen)
+        LOG(OMK_LOG_WARN, "ui: a visit is already open");
+    else
+        cad_pm_trash_route(1);              /* the trash button reaches the module's keys */
+    return gen;
+}
+
+static int take(omk_mod *m, u32 gen)
+{
+    u32 st = x->lock();
+    int ok = v_owner && (!m || v_owner == m) && (!gen || v_gen == gen);
+
+    if (ok) {
+        v_owner = 0;
+        v_gen = 0;
+    }
+    x->unlock(st);
+    if (ok) {
+        cad_pm_trash_route(0);
+        cad_draw_off();                     /* the strip shows its own again (at the screen's next redraw) */
+    }
+    return ok;
+}
+
+int cad_visit_end(omk_mod *m, u32 gen)
+{
+    return m && gen && take(m, gen) ? 0 : -1;
+}
+
+u32 cad_visit_now(omk_mod *m)
+{
+    u32 st = x->lock(), gen = m && v_owner == m ? v_gen : 0;
+
+    x->unlock(st);
+    return gen;
+}
+
+int cad_visit_any(void)
+{
+    return v_owner != 0;
+}
+
+int cad_visit_valid(omk_mod *m, u32 gen)
+{
+    return gen && cad_visit_now(m) == gen;
+}
+
+void cad_visit_revoke(u32 reason)
+{
+    u32 st, gen;
+    omk_visit_fn end;
+    void *ctx;
+
+    st = x->lock();
+    gen = v_gen;
+    end = v_end;
+    ctx = v_ctx;
+    if (v_owner) {
+        v_owner = 0;
+        v_gen = 0;
+    } else {
+        gen = 0;
+    }
+    x->unlock(st);
+    if (gen) {
+        cad_pm_trash_route(0);
+        cad_draw_off();
+    }
+    if (gen && end)
+        end(gen, reason, ctx);
+}

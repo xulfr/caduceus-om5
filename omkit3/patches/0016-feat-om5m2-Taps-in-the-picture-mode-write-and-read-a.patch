@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 00:27:51 +0000
+Subject: [PATCH 16/16] feat(om5m2): Taps in the picture mode write and read
+ and in a profile's still parameters
+
+Four named points inside core's own hooks that one platform extension may join (docs/platform/om5m2/taps.md):
+ui.write (a write of 111 with the profile before and after), ui.after_write (after the rebuild), ui.read (the UI's
+own value of 111) and take (a profile's still, after core's fields). Nothing changes without an extension.
+---
+ docs/platform/om5m2/taps.md          | 14 ++++++++++
+ src/core/include/omk_drv.h           | 11 ++++++++
+ src/platform/om5m2/fw1100/drv.c      |  8 +++++-
+ src/platform/om5m2/fw1100/pictprof.c | 40 ++++++++++++++++++++++++++++
+ 4 files changed, 72 insertions(+), 1 deletion(-)
+ create mode 100644 docs/platform/om5m2/taps.md
+
+diff --git a/docs/platform/om5m2/taps.md b/docs/platform/om5m2/taps.md
+new file mode 100644
+index 0000000..83ad7fc
+--- /dev/null
++++ b/docs/platform/om5m2/taps.md
+@@ -0,0 +1,14 @@
++# OM-5 Mark II 1.1: taps
++
++Taps are points inside `core`'s own hooks that one platform extension may join (docs/architecture.md, section 6;
++`omk_ext.h`: `tap_set`, `tap_name`). The function is called in the hook's context with the data below; it keeps to the
++hook rules (no card, no sleep, memory past the cache where the hook may run on CPU 1 or 2). Types in `omk_drv.h`.
++
++| # | Name | Where | Data | Task, CPU |
++|---|---|---|---|---|
++| 0 | `ui.write` | the UI settings object's write of 111 (picture mode), after `core`'s fix of the value | `drv_tap_ui_write`: setting, value asked, value stored, the profile in force before and after (`OMK_PROF_*`, 0 none) | the writer's (GUI task, CPU 0 as a rule) |
++| 1 | `ui.after_write` | after any write through the UI settings object, once the picture mode is rebuilt | none (0) | as above |
++| 2 | `ui.read` | the UI settings object's read of 111, before `core`'s fix | `u32[2]`: setting 111, the value the firmware gave | the reader's (GUI task, CPU 0 as a rule) |
++| 3 | `take` | the shooting parameters of a still that a profile is applied to, after `core`'s fields | `drv_tap_take`: the parameters, the profile | the shooting parameter reader (any CPU) |
++
++The return value of a tap's function is not read.
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index af9bab6..70390f4 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -157,6 +157,17 @@ int drv_code_read(u32 addr, u8 *out, u32 len);
+ const char *drv_tap_name(u32 tap);
+ void drv_tap_put(u32 tap, int (*fn)(u32 tap, void *data));
+ int (*drv_tap(u32 tap))(u32 tap, void *data);
++/* om5m2 fw1100's taps (docs/platform/om5m2/taps.md) */
++enum { DRV_TAP_UI_WRITE = 0, DRV_TAP_UI_AFTER_WRITE = 1, DRV_TAP_UI_READ = 2, DRV_TAP_TAKE = 3 };
++typedef struct {
++    u32 id, value;                          /* the UI's write: setting and value as asked */
++    u32 stored;                             /* the value stored after core's fix */
++    u32 from, to;                           /* the profile in force before and after (OMK_PROF_*, 0 none) */
++} drv_tap_ui_write;
++typedef struct {
++    u8 *s;                                  /* the still's shooting parameters as the reader builds them */
++    u32 prof;                               /* the profile core applied to them */
++} drv_tap_take;
+ 
+ /* Power hooks (core/power.c): install hook i, its name in *name; the result as drv_code_jump,
+  * -1 - no more hooks. The hooks call power_hook (omk_power.h) from firmware tasks.
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index c608a56..887471e 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -316,7 +316,13 @@ int drv_code_word(u32 addr, u32 stock, u32 value)
+  * 1 or 2 sees what the core task put. Initialised: .data, never cleared through the cache as .bss is */
+ static u32 tap_slot[HOOK_TAPS] __attribute__((aligned(64), section(".data.cpu_shared"))) = {0};
+ 
+-static const char *const tap_names[HOOK_TAPS] = {0};
++/* The platform's taps (docs/platform/om5m2/taps.md): index = DRV_TAP_*, the name an extension looks for */
++static const char *const tap_names[HOOK_TAPS] = {
++    [DRV_TAP_UI_WRITE] = "ui.write",
++    [DRV_TAP_UI_AFTER_WRITE] = "ui.after_write",
++    [DRV_TAP_UI_READ] = "ui.read",
++    [DRV_TAP_TAKE] = "take",
++};
+ 
+ const char *drv_tap_name(u32 tap)
+ {
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 8f1673a..b6102a6 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -466,9 +466,12 @@ static void recalc_if_needed(volatile shared_t *sh)
+ void drv_ui_after_write(void)
+ {
+     volatile shared_t *sh = shared();
++    int (*tap)(u32, void *) = drv_tap(DRV_TAP_UI_AFTER_WRITE);
+ 
+     if (sh)
+         recalc_if_needed(sh);
++    if (tap)                                /* the tap "ui.after_write": after the rebuild, no data */
++        tap(DRV_TAP_UI_AFTER_WRITE, 0);
+ }
+ 
+ static void look_ed_read(volatile shared_t *sh, u32 id, u32 ret, u32 *where);
+@@ -507,6 +510,13 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+         *where = drv_nd_ui_read(id, *where);
+         return;
+     }
++    if (id == ID_COLORTONE) {               /* the tap "ui.read": the UI's own value of 111, before any fix below */
++        int (*tap)(u32, void *) = drv_tap(DRV_TAP_UI_READ);
++        u32 d[2] = {id, *where};
++
++        if (tap)
++            tap(DRV_TAP_UI_READ, d);
++    }
+     if (!sh)
+         return;
+     if ((r = row_of_id(sh, id)) != 0) {     /* an optics row's virtual setting, or its item on the screen (read as 111 by
+@@ -566,9 +576,29 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+ 
+ /* Before the UI write methods: the value to store. 111 = 54..59 - the profile, Natural stored; other 111 - profile off;
+  * 2149 never gets a profile mode */
++static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value);
++
++/* The tap "ui.write" (DRV_TAP_UI_WRITE): after the fix, with drv_tap_ui_write's data - a write of 111 and the profile in
++ * force before and after it */
+ u32 drv_ui_write_fix(u32 id, u32 value)
+ {
+     volatile shared_t *sh = shared();
++    int (*tap)(u32, void *) = drv_tap(DRV_TAP_UI_WRITE);
++    drv_tap_ui_write d;
++
++    if (!tap || !sh || id != ID_COLORTONE)
++        return ui_write_fix(sh, id, value);
++    d.id = id;
++    d.value = value;
++    d.from = sh->prof;
++    d.stored = ui_write_fix(sh, id, value);
++    d.to = sh->prof;
++    tap(DRV_TAP_UI_WRITE, &d);
++    return d.stored;
++}
++
++static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value)
++{
+     u32 p = prof_of_mode(value);
+ 
+     if (id == DRV_ND_ID_NUMBER || id == DRV_ND_ID_CP)       /* Live ND32 and ND64 (nddrv.c): theirs alone */
+@@ -766,6 +796,16 @@ void drv_take_filter(u8 *s)
+     s[S_GRAIN] = b.grain;
+     s[S_SHADING] = b.shading;
+     sh->applied++;
++    {                                       /* the tap "take": a profile's still, after core's fields (any CPU) */
++        int (*tap)(u32, void *) = drv_tap(DRV_TAP_TAKE);
++        drv_tap_take d;
++
++        if (tap) {
++            d.s = s;
++            d.prof = p;
++            tap(DRV_TAP_TAKE, &d);
++        }
++    }
+ }
+ 
+ /* The raw 111 the allocator setup has just read (GUI task): the profile's type while a profile is active */

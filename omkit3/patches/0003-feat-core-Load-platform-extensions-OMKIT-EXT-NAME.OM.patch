@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Thu, 17 Dec 2026 00:14:20 +0000
-Subject: [PATCH 03/14] feat(core): Load platform extensions
+Subject: [PATCH 03/16] feat(core): Load platform extensions
  (OMKIT\EXT\NAME.OMX) before the modules.
 
 An extension is firmware work as a card file: built for one platform and firmware (a
