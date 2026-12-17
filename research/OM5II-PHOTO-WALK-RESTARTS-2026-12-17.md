@@ -13,11 +13,11 @@ confirm or rule it out.
 
 | Run | Power-on | What was done | Last records (RAM log) | Core task |
 |---|---|---|---|---|
-| `D63EAAFA` | 1 | Studio from the control panel (trash), OK on Portra 400 over Kodachrome64 | 12756 `full screen over: kind tables back (…; core)`, 12757 `look 1, Portra 400` | place 13 (modules) at 12756 |
-| `FC7F463C` | 1 | control panel, trash button to Studio | 26430 `strip's C3D drawing starts as kind 7`, 26435 `controls left out` | place 1 (idle) at 26345 |
+| `D63EAAFA` | 1 | Studio from the control panel, OK on Portra 400 over Kodachrome64 | 12756 `full screen over: kind tables back (…; core)`, 12757 `look 1, Portra 400` | place 13 (modules) at 12756 |
+| `FC7F463C` | 1 | control panel Picture Mode cell (item 111) to Studio | 26430 `strip's C3D drawing starts as kind 7`, 26435 `controls left out` | place 1 (idle) at 26345 |
 | `1A2B6879` | 2 | the same again, 2.5 s after ready | 6126 `starts as kind 7`, 6130 `controls left out` | place 1 (idle) at 6029 |
 
-- `FC7F463C` and `1A2B6879` are one signature: Studio opened from the control panel, the camera gone within about
+- `FC7F463C` and `1A2B6879` are one signature: Studio opened from the control panel's Picture Mode cell (item 111; the log's "trash button to the module's visit" only notes that the visit took over the trash key, not a press), the camera gone within about
   10-15 ms of the kind-7 swap (the core task's power probe, 10-50 ms after an entry in every good entry, never came).
   The same frame (25,748 bytes, 200 records) and panel addresses opened fine in five other runs.
 - `D63EAAFA` is the leave: the core task put the kind tables back (12756) and the camera was gone before the next
