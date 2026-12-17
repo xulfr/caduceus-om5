@@ -8,3 +8,6 @@ generated/
 !releases/*/diag*/OM5MOD/CADUCEUS.BIN
 !releases/*/probe-*/OM5MOD/CADUCEUS.BIN
 node_modules/
+
+# Camera trial card ZIPs (omkit3/pack-card.py): local only, never committed
+trial/
