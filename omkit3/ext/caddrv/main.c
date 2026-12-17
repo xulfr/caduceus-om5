@@ -6,6 +6,7 @@
  * events. Without the card file the camera runs as stock OMKit.
  * Settings ([CADDRV] in OMKIT.INI): touch = hold | pass, touch_log = on (draw.c). */
 #include "cad.h"
+#include "omk_om5m2.h"
 
 const omk_api *api;
 omk_mod *self;
@@ -88,8 +89,11 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     api = a;
     self = m;
     x = t;
-    if (api->version < 25 || api->size < sizeof(*api) || x->version < 4 || x->size < sizeof(*x))
-        return 1;                           /* OMKit without the registry, named events, declared claims */
+    if (api->version < 25 || api->size < sizeof(*api) || x->version < OM5M2_EXT_LEVEL || x->size < sizeof(*x))
+        return 1;                           /* OMKit without the registry, named events, declared claims, the platform's
+                                               level 1 (om5m2.settings) */
+    if (cad_prof_settings_find())
+        return 7;                           /* core's settings service: the profile writes go through it */
     cad_claim = x->hook_begin(self);
     if (cad_claim < 0)
         return 6;

@@ -2,7 +2,7 @@
 # Calls and jumps to firmware addresses are 32-bit PC-relative fields: the extension's second relocation list
 # (tools/mkmod.py --ext), corrected by the loader.
 	.text
-	.global	_cad_setting_read, _cad_setting_write, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_selectable
+	.global	_cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
 
 # d0 id -> d0 value (the firmware's raw settings read)
@@ -12,15 +12,7 @@ _cad_setting_read:
 	add	4,sp
 	rets
 
-# d0 id, d1 value: the firmware's setter, as the camera's own editors call it
-_cad_setting_write:
-	mov	1,a0
-	add	-4,sp
-	call	cad_f_setter,[d2,d3,a2,a3],20
-	add	4,sp
-	rets
-
-# d0 id -> d0 value: the firmware's getter 0x602d000d (reads the WB shifts too)
+# d0 id -> d0 value: the firmware's getter 0x602d000d (prof.c's picture mode read of 111 on CPU 0)
 _cad_setting_get:
 	add	-4,sp
 	call	f_setting_get,[],4

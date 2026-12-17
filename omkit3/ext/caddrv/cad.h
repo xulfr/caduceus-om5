@@ -25,7 +25,6 @@ typedef struct {
 
 /* thunks.s */
 u32 cad_setting_read(u32 id);
-void cad_setting_write(u32 id, s32 value);
 u32 cad_setting_get(u32 id);
 u32 cad_ui_call_write(u32 id, u32 value);
 u32 cad_ui_call_selectable(u32 id, u32 value);
@@ -96,6 +95,7 @@ const omk_prof_fx *cad_fx_of(u32 prof);
 /* prof.c */
 int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
 int cad_prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);
+int cad_prof_settings_find(void);          /* core's om5m2.settings, from ext_init: 0 found */
 int cad_prof_sharp(omk_mod *m, u32 prof, s32 value);
 int cad_pm_select(omk_mod *m, u32 prof);
 u32 cad_pm_mode(void);

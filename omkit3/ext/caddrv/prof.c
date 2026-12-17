@@ -28,10 +28,23 @@ void cad_fw_mode_changed(void);             /* thunks.s */
 
 /* ------------------------------------------------------------------------------------------------------------------
  * Writes and reads */
+/* Core's settings service (om5m2.settings, OMKit patch 0025): the camera's own editors' setter is core's to call, not an
+ * extension's (Necro's review, Discussion 5). Found in ext_init (cad_prof_settings_find) */
+static const om5m2_settings *settings;
+
+int cad_prof_settings_find(void)
+{
+    const void *t;
+    u32 size;
+
+    if (api->svc_find(self, OM5M2_SETTINGS_SVC, OM5M2_SETTINGS_VERSION, &t, &size) || size < sizeof(om5m2_settings))
+        return -1;
+    settings = t;
+    return 0;
+}
+
 int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)
 {
-    u32 i;
-
     if (!m || !cells || !values || !n || n > PMK_WRITE_MAX)
         return -1;
     if (!cad_prof_window()) {
@@ -43,8 +56,10 @@ int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)
         LOG(OMK_LOG_WARN, "profiles: values refused (a setting or value outside the list)");
         return -1;
     }
-    for (i = 0; i < n; i++)
-        cad_setting_write(cells[i], values[i]);
+    if (!settings || settings->write(self, cells, values, n)) {
+        LOG(OMK_LOG_WARN, "profiles: values not written (core's om5m2.settings refused them)");
+        return -1;
+    }
     if (pmk_cells_stock(cells, n))
         cad_fw_mode_changed();              /* a stock mode's own setting: the firmware rebuilds the mode (it does so
                                                itself only on a write of 111) */
@@ -54,18 +69,11 @@ int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)
 
 int cad_prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n)
 {
-    u32 i;
-
     if (!m || !cells || !values || !n || n > PMK_WRITE_MAX)
         return -1;
     if (!cad_prof_window())
         return -2;
-    for (i = 0; i < n; i++)
-        if (!pmk_cell_known(cells[i]))
-            return -1;
-    for (i = 0; i < n; i++)
-        values[i] = (s16)cad_setting_get(cells[i]);
-    return 0;
+    return settings && !settings->read(cells, values, n) ? 0 : -1;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
