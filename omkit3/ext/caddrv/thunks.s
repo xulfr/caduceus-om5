@@ -16,7 +16,7 @@ _cad_setting_read:
 _cad_setting_write:
 	mov	1,a0
 	add	-4,sp
-	call	f_setting_write,[d2,d3,a2,a3],20
+	call	cad_f_setter,[d2,d3,a2,a3],20
 	add	4,sp
 	rets
 
