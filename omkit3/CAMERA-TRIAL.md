@@ -12,7 +12,8 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   are drawn by core's renderer (the service `core.draw`); a touch over Studio's whole screen goes to Studio, not to the
   camera's screen under it (`[CADDRV] touch = pass` gives every touch back to the camera).
 - **Safe mode.** If the camera stops while CADDRV starts, the next start skips it once by itself (`OMKIT/EXT/CADDRV.TRY`,
-  logged). Holding the shutter half-pressed while the camera starts loads no extension at all.
+  logged). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
+  taken at once after power-on held it, and that start ran without Studio, D53).
 
 ## What to try, in order
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
@@ -23,6 +24,9 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
    not stock and not a mix? The log says `boot: first still at ... ms`, `stills ready: CADCOLOR ready, N ms` and
    `CADDRV ready, N ms`, and `stills ready: a still of key 11 waited N ms` if it had to wait. Then the same on a plain
    profile and on Natural: no wait line. A `released by the ceiling` warning means a hold never cleared: send the log.
+   From the second power-on with this card, core holds those stills from its own start (`stills ready: the stills of
+   keys ... held from the start for CADDRV`, D54), so even a shot in the first two seconds should come out right; the
+   very first power-on after copying the card cannot know its holders yet.
 3. **Picture Mode screen**. Open it from the control panel (OK on Picture Mode). Step through the profiles, OK on one,
    leave. Does the profile stick, with the right name in the control panel? Does the screen stay 30 s (CADPMTO)?
 4. **White balance per profile** (CADWB): change WB on one profile, change profile and back.

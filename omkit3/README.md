@@ -15,7 +15,8 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   0020 `core.stills_fx`, the look's grain, Bloom and Halation on another kind of still (D43); 0021 its version 2, the
   masks (vignette, Pin Hole, White Edge, Shade, Frame) and the Monochrome Profiles (D46, D47); 0022 `core.stills_ready`,
   a still's development waits for its holders' settings (D49-D51); 0023 the full-screen drawing without the firmware's
-  range cache routine (D52, the photo walk restarts).
+  range cache routine (D52, the photo walk restarts); 0024 INFO as om5m2's safe key instead of the half-press (D53) and
+  the last run's stills holders held from core's start (D54).
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,

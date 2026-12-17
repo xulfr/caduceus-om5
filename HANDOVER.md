@@ -28,10 +28,11 @@ needs the owner's camera.
 
 **2026-12-17 (OMKit 0.3.0 line, branch `claude/project-thread-c31l1v`; host and OM-Emu only).** Owner asked for the
 0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D52 for
-every choice, CAMERA-TRIAL.md for the first camera test). 23 anonymous core patches on OMKit cb0eab7 (0018 nsud-dev's
+every choice, CAMERA-TRIAL.md for the first camera test). 24 anonymous core patches on OMKit cb0eab7 (0018 nsud-dev's
 review; 0019 hookcheck; 0020/0021 `core.stills_fx`: grain, glow, halation, masks on profiles incl. mono; 0022
 `core.stills_ready`: the first JPEG waits per profile for what it uses, D49-D51; 0023 no firmware range cache call in
-Studio's drawing, the photo walk restarts' suspect, D52), CADDRV extension, native 0.3.0 modules. Card-only.
+Studio's drawing, the photo walk restarts' suspect, D52; 0024 safe key INFO, not the half-press, and stills held from
+core's start for the last run's holders, D53-D54, after Tom's 17:30 log), CADDRV extension, native 0.3.0 modules. Card-only.
 Glow/halation only on the -debug-effects card. `omkit/` unchanged but its OM-Emu runners read the line's renderer mode.
 
 **2026-12-16 (round 65 read, log c4ad3027; host only).** (1) First start after copying ran the old core: 7CAAC425
