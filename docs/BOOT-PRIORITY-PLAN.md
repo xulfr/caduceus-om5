@@ -5,7 +5,29 @@ Owner, 2026-12-07: "I just want people to be able to 1) take a picture quickly
 not cause issues. If everything else follows in time it's fine."
 
 Constraints: card-only, no loader changes. Core patches and module changes are
-fine. Not started; nothing here is camera-tested.
+fine. Started 2026-12-10 (below); nothing here is camera-tested.
+
+## Progress (2026-12-10, host only)
+
+| Step | State |
+|---|---|
+| Step 0: timing log | **built**, core patch 0035, both builds: `boot: ready at N ms; the camera's own start ended at F ms; core from C: log, store, hooks, modules ms [CREATPRF load+init, ...]`, then `boot: first half-press seen at ...` and `boot: first still at ...` against ready |
+| CREATPRF's 190 ms gap | **built**, patch 0036 (CREATPRF 1.7): its ~35 icons set after ready, one profile a pass; `[CREATPRF] pictures = boot` restores the old way |
+| CREATPRF's "firmware-table search" | **not a search.** `stock_ok` is ten word reads; the 2026-12-06 log has CREATPRF's hooks installed in about 70 ms (2503 → 2574), each `drv_code_jump` a few ms. Nothing to cache |
+| Module file loads | **found:** a module's whole file is read and CRC-checked at load (CREATPRF's 72 KB of icons: 87 ms; CADCOLOR 127 ms). Only a smaller file or a later load saves this. Done for CREATPRF (0040) and CADCOLOR (0.8) |
+| `CORE.STB` on every boot | **kept:** it is the "did the last run end?" marker written before the modules (crash detection) |
+| CADCOLOR's size and boot work | **built**, CADCOLOR 0.8 (owner chose one module, not a split: "moves away from OM Kit"). The unused compact shelf, its editor, `fullscreen.c` and INFO look-stepping removed: CADCOLOR.OMM 127640 → 116272 bytes (about 9 % less to read and CRC at boot). The monochrome library and palette are read after ready from the core loop; a Studio visit before that shows the mono presets alone and says "Library read only" on a mono save. `[CADCOLOR] studio = off` leaves Studio out entirely |
+| CADCOLOR's boot file opens | **built**, CADCOLOR 0.11: the recipe archive's newer slot was opened and read twice (once to compare, once to decode); now each slot once. The module folder is listed once at init (`file_list`) and a file not there (CUSTOM.DAT, CURRENT.DAT before a first apply, a slot not yet written) is not opened: a missing-file open cost about 5 ms in round 10's log. Typical saving one to three opens, 5–15 ms; camera to confirm |
+| CREATPRF's file size | **built**, patch 0040 (CREATPRF 1.8): its pictures packed (PackBits) by the build and unpacked when set: CREATPRF.OMM 71716 → 27544 bytes, about 44 KB less for the loader to read and CRC at boot (round 10: 87–124 ms for CREATPRF's load, by size) |
+| Optics layer off the boot | **built**, core 0037: `[optics] start = later` (default) sets the layer up once 8 s after start from the core loop (card not in use, no recent still), not at boot: about 45 ms and 826 KB off the boot. Nothing lost: its worker task already waits until 10 s (0032). Core 0038: at its **first use** - after 8 s, only once a still would take it (glow, halation or clarity in the picture mode's effects, or the look's Bloom / Halation). Without effects: never set up, no worker task. `start = boot` restores the old way |
+
+| Round 62 (2026-12-15) | **built**: a still at 2.26 s came 2.4 s before ready (log a166b7b1). CREATPRF 1.9 (core 0089): the profile restored before its pictures; the card's order CREATPRF, CADCOLOR, CADWB, CADPMTO; core 0088: the grain headers' index (`STORE\GRAIN.IDX`, 160-450 ms). Open: a shutter hold until the still's hooks are in |
+
+Read from the 2026-12-06 debug log (run `4FDD45D5`, `research/camera-logs/OMKIT-STUDIO-3-DEBUG-CORE.LOG`):
+`FastEndCb` at 1678 ms but the core's first line at 2259 ms (580 ms: the loader reading `CORE.BIN`, 150 KB, plus
+the core's config, folders and log; the new line splits it); module loads 87 / 13 / 127 / 49 / 20 ms for CREATPRF,
+CADPMTO, CADCOLOR, CADWB, CADND, by file size more than by work. So a smaller `CORE.BIN` and a smaller boot-time
+CADCOLOR do matter, against this plan's earlier "code size matters little".
 
 ## Where the time goes now
 
@@ -20,7 +42,7 @@ writes every line to the card, so a release boot is somewhat faster.
 | 1807–1850 | Power hooks; optics layer set up (825 KB worker buffer) | 43 |
 | 1850–1974 | Loading CREATPRF (a 2.5 KB image) | 124 |
 | 1974–2352 | CREATPRF `module_init` | 371 |
-| | of which the dial hint hook (2048→2124) | 76 |
+| | of which the dial hint hook (2048→2124): its own work is a few byte checks and one 5-byte write; the rest is `log_checkpoint` flushing the log to the card, which a debug build does at each checkpoint and a release build does not | 76 |
 | | of which the time after "3 colour and 3 monochrome" (2174→2352), not logged | 178 |
 | 2376–2537 | Loading CADCOLOR (115 KB image, 174 KB bss) | 161 |
 | 2537–2627 | CADCOLOR `module_init`: 6 missing-file opens of about 5 ms each, LOOKS.BIN, the ISP and grain hooks | 85 |

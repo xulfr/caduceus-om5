@@ -29,6 +29,11 @@ function nameProblem(name) {
   return null;
 }
 
+const WB_MODES = ['camera', 'auto', 'daylight', 'shade', 'cloudy', 'kelvin'];   // card/mklooks.py, recipemix.h
+const KELVINS = [2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900,
+  3000, 3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
+  6000, 6200, 6400, 6600, 6800, 7000, 7400, 7800, 8200, 8600, 9000, 9400, 9800, 10000, 11000, 12000, 13000, 14000];
+
 function looksBin(films) {
   if (films.length < 1 || films.length > MAX_FILMS) throw new Error(`1 to ${MAX_FILMS} films`);
   const out = new Uint8Array(32 + 80 * films.length), dv = new DataView(out.buffer);
@@ -42,6 +47,11 @@ function looksBin(films) {
     const o = 32 + 80 * k, put = (at, v, n) => { if (!Number.isInteger(v) || Math.abs(v) > n) throw new Error(`${f.name}: a value is out of range`); dv.setInt8(o + at, v); };
     for (let i = 0; i < 12; i++) { put(i, f.hue[i], RANGE.hue); put(12 + i, f.light[i], RANGE.light); put(24 + i, f.sat[i], RANGE.sat); }
     if (f.wb) { dv.setInt8(o + 36, 1); put(37, f.wb[0], RANGE.wb); put(38, f.wb[1], RANGE.wb); }
+    if (f.wb_mode != null) {                                  // R5-3: Studio's WB mode for the look (bytes 39, 40)
+      const m = WB_MODES.indexOf(f.wb_mode); if (m < 0) throw new Error(`${f.name}: unknown WB mode`);
+      dv.setInt8(o + 39, m + 1);
+      if (f.wb_mode === 'kelvin') { const k = KELVINS.indexOf(f.kelvin); if (k < 0) throw new Error(`${f.name}: not a camera Kelvin step`); dv.setInt8(o + 40, k - 35); }
+    } else if (f.kelvin != null) throw new Error(`${f.name}: Kelvin needs the Kelvin WB mode`);
     put(41, f.contrast, RANGE.contrast); put(42, f.sharpness, RANGE.sharpness); put(43, f.shading, RANGE.shading);
     put(44, f.shadows, RANGE.tone); put(45, f.midtones, RANGE.tone); put(46, f.highlights, RANGE.tone);
     for (let i = 0; i < f.name.length; i++) out[o + 64 + i] = f.name.charCodeAt(i);
@@ -68,6 +78,10 @@ function readLooks(buf) {
     let name = ''; for (let i = 0; i < NAME_MAX && b[o + 64 + i]; i++) name += String.fromCharCode(b[o + 64 + i]);
     films.push({ name, hue: arr(0), light: arr(12), sat: arr(24), wb: g(36) ? [g(37), g(38)] : null, contrast: g(41), sharpness: g(42), shading: g(43),
       shadows: g(44), midtones: g(45), highlights: g(46) });
+    const m = g(39) - 1, ks = KELVINS[g(40) + 35];             // R5-3: kept when valid, else left out (Daylight)
+    if (m >= 0 && m < WB_MODES.length && (WB_MODES[m] !== 'kelvin' || ks)) {
+      films[k].wb_mode = WB_MODES[m]; if (WB_MODES[m] === 'kelvin') films[k].kelvin = ks;
+    }
   }
   looksBin(films); // Validate every imported value before it enters the editor.
   return films;
@@ -124,6 +138,21 @@ function drawEditor() {
   const on = el('input', { type: 'checkbox', id: 'wbon', onchange: () => { f.wb = on.checked ? [0, 0] : null; changed(); drawEditor(); } }); on.checked = !!f.wb;
   ed.append(el('h3', {}, 'White balance shift'), el('label', { class: 'check', for: 'wbon' }, on, ' This look sets the A/B and G/M shift (otherwise the camera sets both to 0)'));
   if (f.wb) ed.append(el('div', { class: 'grid' }, slider('A/B (amber +)', () => f.wb[0], (v) => { f.wb[0] = v; }, RANGE.wb), slider('G/M (green +)', () => f.wb[1], (v) => { f.wb[1] = v; }, RANGE.wb)));
+  {   // R5-3: the WB mode Studio applies with this look (OMKit's Studio only; the camera's own list ignores it)
+    const names = { '': 'Daylight (default)', camera: "Camera's", auto: 'Auto', daylight: 'Daylight', shade: 'Shade', cloudy: 'Cloudy', kelvin: 'Kelvin' };
+    const mode = el('select', { id: 'wbmode', onchange: () => {
+      if (mode.value) f.wb_mode = mode.value; else delete f.wb_mode;
+      if (f.wb_mode === 'kelvin') f.kelvin = f.kelvin || 3200; else delete f.kelvin;
+      changed(); drawEditor(); } });
+    for (const [v, t] of Object.entries(names)) { const o = el('option', { value: v }, t); if ((f.wb_mode || '') === v) o.selected = true; mode.append(o); }
+    const row = el('label', { for: 'wbmode' }, 'Studio WB mode ', mode);
+    if (f.wb_mode === 'kelvin') {
+      const k = el('select', { id: 'wbkelvin', onchange: () => { f.kelvin = Number(k.value); changed(); } });
+      for (const v of KELVINS) { const o = el('option', { value: v }, `${v} K`); if (v === f.kelvin) o.selected = true; k.append(o); }
+      row.append(' ', k);
+    }
+    ed.append(row);
+  }
   ed.append(el('p', { class: 'hint' }, 'Sharpness is not shown in the preview. The shift is applied to whatever white balance mode the camera is on.'));
 }
 
@@ -155,7 +184,7 @@ function fillLibrary() {
   const groups = { neg: 'Colour negative', slide: 'Slide film', fuji: 'Fujifilm simulations', instant: 'Instant film', print: 'Cinema print' };
   for (const [g, label] of Object.entries(groups)) { const og = el('optgroup', { label }); library.filter((f) => f.group === g).forEach((f) => og.append(el('option', { value: f.name, title: f.desc }, f.name))); if (og.children.length) s.append(og); }
 }
-const fromLib = (f) => ({ name: f.name, hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights });
+const fromLib = (f) => ({ name: f.name, hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights, ...(f.wb_mode ? { wb_mode: f.wb_mode } : {}), ...(f.kelvin ? { kelvin: f.kelvin } : {}) });
 
 async function start() {
   try { library = (await (await fetch('films.json')).json()).films; } catch (e) { library = []; }

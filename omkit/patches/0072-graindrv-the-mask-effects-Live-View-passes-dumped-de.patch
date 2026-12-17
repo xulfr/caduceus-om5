@@ -1,0 +1,146 @@
+From 315d14b179ca1df40cef0ceea8236c7b414cf760 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 22:33:13 +0000
+Subject: [PATCH] graindrv: the mask effects' Live View passes dumped (debug,
+ R5-42)
+
+---
+ src/platform/om5m2/fw1100/graindrv.c | 87 ++++++++++++++++++++++++++++
+ 1 file changed, 87 insertions(+)
+
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 185d52c..4489648 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -194,6 +194,7 @@
+  * memory input, colour kept (+92/+96 0x04000400). Its handler 0x603d85ef reads nothing of the job but the request's
+  * monochrome grain level (B+0x724, its gain from 0x60531392); A writes our gains over it */
+ #define CASE_LIVE 32
++#define MD_MAX 8                            /* debug: mask effect passes dumped (R5-42) */
+ #define PC_MAX 64                           /* debug: Live View pass kinds counted per CPU (R5-42: the ART modes' too) */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
+ #define LIVE_CLASS 1                        /* the live view output's format class (0x0101) */
+@@ -313,6 +314,9 @@ typedef struct {
+      * camera's ART filters add in Live View, for the glow and the vignette) */
+     struct { u16 type, stage; u8 kind, kase, logged, on; u32 key, effect, n; } pc[CPUS][PC_MAX];
+     u32 pc_full[CPUS];
++    /* R5-42, debug only: the ART effects' Live View passes - for each blend case 6, 9, 10, 13 or effect code of a mask
++     * effect, once: request B's input B and C descriptors (S) and the blend block's image (A), the core task logs them */
++    struct { u32 on, logged, img_on, kase, effect, key, type, stage, kind, b[16], c[16], img[48]; } md[MD_MAX];
+ #endif
+ } tex_t;
+ 
+@@ -449,6 +453,62 @@ static void pass_census(volatile tex_t *t, u32 cpu, const u8 *B, u32 key, u32 st
+     t->pc[cpu][i].n = 1;
+     t->pc[cpu][i].on = 1;
+ }
++
++/* Debug (R5-42): a pass of a mask effect - stock case 6, 9, 10 or 13, or an effect code 0x200, 0x300, 0x500, 0xa00,
++ * 0xc00 - its row (one per case and effect), or -1 */
++static int md_row(volatile tex_t *t, u32 kase, u32 effect, int make)
++{
++    int i;
++
++    kase &= 0xff;
++    if (kase != 6 && kase != 9 && kase != 10 && kase != 13 && effect != 0x200 && effect != 0x300 && effect != 0x500 &&
++        effect != 0xa00 && effect != 0xc00)
++        return -1;
++    for (i = 0; i < MD_MAX && t->md[i].on; i++)
++        if (t->md[i].kase == kase && t->md[i].effect == effect)
++            return i;
++    return make && i < MD_MAX ? i : -1;
++}
++
++/* S, CPU 2 only (one writer): B's descriptors of input B (+468) and input C (+532) */
++static void md_take(volatile tex_t *t, u32 cpu, const u8 *B, u32 key, u32 stock)
++{
++    u32 effect = *(const u16 *)(B + B_EFFECT), k;
++    int i;
++
++    if (cpu != 2 || *(const u16 *)(B + B_TYPE) >= 0x1000 || (i = md_row(t, stock, effect, 1)) < 0 || t->md[i].on)
++        return;
++    for (k = 0; k < 16; k++) {
++        t->md[i].b[k] = *(const u32 *)(B + B_TEXTURE + 4 * k);
++        t->md[i].c[k] = *(const u32 *)(B + B_TEXTURE + 64 + 4 * k);
++    }
++    t->md[i].kase = stock & 0xff;
++    t->md[i].effect = effect;
++    t->md[i].key = key;
++    t->md[i].type = *(const u16 *)(B + B_TYPE);
++    t->md[i].stage = *(const u16 *)(B + B_STAGE);
++    t->md[i].kind = B[B_KIND];
++    t->md[i].on = 1;
++}
++
++/* A, CPU 2 only: the blend block's image the case built (its first 48 words) */
++static void md_image(volatile tex_t *t, u8 *ctx, u32 kase)
++{
++    const u8 *B, *img;
++    u32 k;
++    int i;
++
++    if (!t || !ctx || cpu_now() != 2 || !(B = *(const u8 **)(ctx + CTX_B)) || !(img = *(const u8 **)(ctx + CTX_IMAGE)))
++        return;
++    img += IMG_BLEND;
++    if ((u32)img >= GUARD_LO && (u32)img < GUARD_HI)
++        return;
++    if ((i = md_row(t, kase, *(const u16 *)(B + B_EFFECT), 0)) < 0 || !t->md[i].on || t->md[i].img_on)
++        return;
++    for (k = 0; k < 48; k++)
++        t->md[i].img[k] = *(const u32 *)(img + 4 * k);
++    t->md[i].img_on = 1;
++}
+ #endif
+ 
+ /* S (thunks.s): the stock case of this call -> the case to return. Case 1 only where the stock gives none */
+@@ -467,6 +527,7 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+     cpu = cpu_now();
+ #ifdef OMK_DEBUG
+     pass_census(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
++    md_take(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
+ #endif
+     if ((stock & 0xff) != 0)
+         return stock;
+@@ -494,6 +555,9 @@ void drv_grain_set(u8 *ctx, u32 kase)
+     u32 cpu, e, gn, row = 0, i, sel, ch, *dst;
+     int k;
+ 
++#ifdef OMK_DEBUG
++    md_image(t, ctx, kase);
++#endif
+     if ((kase & 0xff) == CASE_LIVE) {       /* ours on a live view development (S); the monochrome profile's own: as is */
+         if (t && ctx && (B = *(u8 **)(ctx + CTX_B)) != 0 && (img = *(u8 **)(ctx + CTX_IMAGE)) != 0 &&
+             gate_live(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
+@@ -1318,6 +1382,29 @@ static void tex_service(volatile tex_t *t)
+                 log_diag("grain: live view census of CPU %u full (%u kinds): later kinds not listed", cpu, PC_MAX);
+             }
+     }
++    for (i = 0; i < MD_MAX; i++)            /* R5-42: the mask effects' passes, once each with their image */
++        if (t->md[i].on && t->md[i].img_on && !t->md[i].logged) {
++            volatile u32 *w;
++
++            t->md[i].logged = 1;
++            log_diag("grain: mask effect pass: case %u effect 0x%x key 0x%x type 0x%04x stage 0x%x kind %u",
++                     t->md[i].kase, t->md[i].effect, t->md[i].key, t->md[i].type, t->md[i].stage, t->md[i].kind);
++            for (k = 0; k < 16; k += 8) {
++                w = t->md[i].b + k;
++                log_diag("grain:  B+%u: %08x %08x %08x %08x %08x %08x %08x %08x", 468 + 4 * k, w[0], w[1], w[2],
++                         w[3], w[4], w[5], w[6], w[7]);
++            }
++            for (k = 0; k < 16; k += 8) {
++                w = t->md[i].c + k;
++                log_diag("grain:  B+%u: %08x %08x %08x %08x %08x %08x %08x %08x", 532 + 4 * k, w[0], w[1], w[2],
++                         w[3], w[4], w[5], w[6], w[7]);
++            }
++            for (k = 0; k < 48; k += 8) {
++                w = t->md[i].img + k;
++                log_diag("grain:  image+%u: %08x %08x %08x %08x %08x %08x %08x %08x", 4 * k, w[0], w[1], w[2], w[3],
++                         w[4], w[5], w[6], w[7]);
++            }
++        }
+ #endif
+     {   /* Caduceus: live view grain, when it changes */
+         static u32 lv_gave_seen, lv_key_seen;
+-- 
+2.43.0
+

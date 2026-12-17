@@ -6,12 +6,9 @@
 #include <string.h>
 #include <stdarg.h>
 #include "../shelf_state.c"
-#include "../shelf_panel.c"
 #include "../shelf_list.c"
 #include "../shelfui.c"
-#include "../shelf_editor.c"
 #include "../editui.c"
-#include "../fullscreen.c"
 #define le32 read_little32
 #include "../looks.c"
 #include "../recipemix.c"
@@ -186,11 +183,14 @@ static void format_v2(const omk_api *api,u32 bank)
     struct studio_blend *b=&lib.blends[1];
     b->on=1;b->share=60;b->base=copy_named("A",3);b->b=copy_named("B",4);
     b->b.x[RX_GLOW]=4;b->adj[WP_WBMODE]=RXW_DAYLIGHT+1;b->adj[WP_HALATION+2]=-2;b->adj[3]=1;
+    b->b.x[RX_GRAIN]=1;b->b.x[RX_GRAIN_TYPE]=9;b->adj[WP_GRAIN_TYPE]=5+1;   /* round 21: the tile, kept */
+    lib.copies[0].x[RX_RGB+4]=-7;b->b.x[RX_RGB+13]=5;b->adj[WP_RGB+1]=2;   /* the R G B curves, kept */
     CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==3);
     u32 plain=REC_HEAD+REC_ENTRY+COPY_BYTES+4+2+RX_COUNT;
     CHECK(files[F_V2A].len==plain+REC_ENTRY+COPY_BYTES+4+BLEND_BYTES+4+2+4*RX_COUNT+4);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
     CHECK(!memcmp(back.copies,lib.copies,2*sizeof(lib.copies[0])) && !memcmp(&back.blends[1],b,sizeof(*b)));
+    CHECK(back.copies[0].x[RX_RGB+4]==-7 && back.blends[1].b.x[RX_RGB+13]==5 && back.blends[1].adj[WP_RGB+1]==2);
     /* a later format: two fields a part more than this reader knows, skipped */
     struct rec_head h={9,bank,1,0,0,-1,REC_COLOUR,REC_VERSION};
     u8 *f=files[F_V2B].data,rec[COPY_BYTES+4+2+RX_COUNT+2];u32 at=rec_open(f,&h),crc;
@@ -201,6 +201,17 @@ static void format_v2(const omk_api *api,u32 bank)
     CHECK(rec_put(f,sizeof(files[0].data),&at,rec,sizeof(rec),0,REC_COLOUR));
     files[F_V2B].len=rec_close(f,at,&crc);
     CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==9 && !memcmp(back.copies[0].x,x,RX_COUNT));
+    {   /* round 21: a record from before the grain type (16 fields) reads, its type 0 */
+        u8 old[COPY_BYTES+4+2+RX_COUNT-1];u32 at2;   /* B holds the odd generations */
+        struct rec_head h2={11,bank,1,0,0,-1,REC_COLOUR,REC_VERSION};at2=rec_open(f,&h2);
+        memcpy(old,&c,COPY_BYTES);memcpy(old+COPY_BYTES,"\x02\x00\x00\x00\x03\x00",6);
+        old[COPY_BYTES+2]=(u8)(2+RX_COUNT-1);old[COPY_BYTES+5]=(u8)(RX_COUNT-1);
+        memcpy(old+COPY_BYTES+6,x,RX_COUNT-1);old[COPY_BYTES+6+RX_GRAIN]=2;
+        CHECK(rec_put(f,sizeof(files[0].data),&at2,old,sizeof(old),0,REC_COLOUR));
+        files[F_V2B].len=rec_close(f,at2,&crc);
+        CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==11 && back.copies[0].x[RX_GRAIN]==2 &&
+              back.copies[0].x[RX_GRAIN_TYPE]==0);
+    }
     /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 5 file: generation 2 (A) is read */
     struct omk_file good=files[F_V2B];
     const u32 r0=REC_HEAD+REC_ENTRY,off[]={r0+COPY_BYTES+6,r0+COPY_BYTES+5,r0+COPY_BYTES+4,4};
@@ -282,6 +293,20 @@ static void mono_mixing(void)
     }
 }
 
+/* R5-16: a copy standing in for a card look keeps that look's index and name; a copy of its own has none */
+static void origins(const omk_api *api,u32 bank)
+{
+    files[F_V2A].len=files[F_V2B].len=0;short_write=0;busy=0;
+    CHECK(studio_read(api,NULL,bank,&lib)==1);
+    memset(lib.blends,0,sizeof(lib.blends));
+    lib.count=2;lib.copies[0]=copy_named("Portra 400",2);lib.copies[1]=copy_named("Own",3);
+    lib.copies[0].origin=4;snprintf(lib.copies[0].origin_name,sizeof(lib.copies[0].origin_name),"Portra 400");
+    CHECK(studio_write(api,NULL,&lib));
+    CHECK(studio_read(api,NULL,bank,&back)==1 && back.count==2);
+    CHECK(back.copies[0].origin==4 && !strcmp(back.copies[0].origin_name,"Portra 400"));
+    CHECK(back.copies[1].origin==0 && !back.copies[1].origin_name[0]);
+    CHECK(!memcmp(&back.copies[0],&lib.copies[0],sizeof(lib.copies[0])));
+}
 int main(void)
 {
     mono_mixing();
@@ -296,6 +321,7 @@ int main(void)
     format_v2(&fake,bank);
     curves(&fake,bank);
     ceiling(&fake,bank);
+    origins(&fake,bank);
     if(failed)return 1;
     puts("ok");
     return 0;

@@ -58,6 +58,50 @@ int recipe_check(const struct recipe *r)
 }
 
 const char *const rx_wb_names[RXW_COUNT] = {"Camera's", "Auto", "Daylight", "Shade", "Cloudy", "Kelvin"};
+const char *const rx_base_names[RXB_COUNT] = {"Natural", "Vivid", "Muted", "Portrait"};
+
+int rx_base_share(const signed char x[RX_COUNT], int m)
+{
+    int mix = x[RX_BASE_MIX];
+
+    return (x[RX_BASE] == m ? RX_BASE_MIX_MAX - mix : 0) + (x[RX_BASE2] == m ? mix : 0);
+}
+
+/* The modes of A and B by share w: the two largest shares (a tie: the lower mode), the second's share of the two in
+ * tens; w 0 and 100 A's and B's as they are */
+static void mix_base(const signed char *a, const signed char *b, int w, signed char *r)
+{
+    int s[RXB_COUNT], first = 0, second = -1, m;
+
+    if (w <= 0 || w >= 100) {
+        for (m = RX_BASE; m <= RX_BASE_MIX; m++)
+            r[m] = w <= 0 ? a[m] : b[m];
+        return;
+    }
+    for (m = 0; m < RXB_COUNT; m++)
+        s[m] = (100 - w) * rx_base_share(a, m) + w * rx_base_share(b, m);
+    for (m = 1; m < RXB_COUNT; m++)
+        if (s[m] > s[first])
+            first = m;
+    for (m = 0; m < RXB_COUNT; m++)
+        if (m != first && s[m] && (second < 0 || s[m] > s[second]))
+            second = m;
+    r[RX_BASE] = (signed char)first;
+    r[RX_BASE2] = 0;
+    r[RX_BASE_MIX] = 0;
+    if (second >= 0) {
+        m = (RX_BASE_MIX_MAX * s[second] * 2 + (s[first] + s[second])) / (2 * (s[first] + s[second]));
+        if (m) {
+            r[RX_BASE2] = (signed char)second;
+            r[RX_BASE_MIX] = (signed char)m;
+        }
+    }
+}
+/* Classic first (the default), then the others from the finest to the coarsest (OMKit's filmlook/grain.md) */
+const char *const rx_grain_files[RX_GRAIN_TYPES] = {"CLASS400.GRN", "TAB400.GRN", "CINE250.GRN", "FINE100.GRN",
+    "COLOR400.GRN", "DYE160.GRN", "LAB400.GRN", "PUSH1600.GRN", "HALF400.GRN", "CLOUD200.GRN", "CINE500.GRN"};
+const char *const rx_grain_names[RX_GRAIN_TYPES] = {"Classic 400", "Tabular 400", "Cine 250D", "Fine 100",
+    "Color 400", "Dye 160", "Lab scan 400", "Push 1600", "Half frame", "Cloud 200", "Cine 500T"};
 /* The camera's Kelvin steps (setting 1632, its 56 values: OMKit's pmkey.h pmk_kelvin, CADWB's wbrec.c) */
 static const unsigned short rx_kelvins[RX_KELVIN_HI - RX_KELVIN_LO + 1] = {
     2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900, 3000,
@@ -73,6 +117,28 @@ int rx_check(const signed char x[RX_COUNT])
     for (int e = RX_GRAIN; e <= RX_GRAIN_COLOUR; e++)
         if (x[e] < 0 || x[e] > RX_GRAIN_MAX)
             return 1 + e;
+    if (x[RX_GRAIN_TYPE] < 0 || x[RX_GRAIN_TYPE] >= RX_GRAIN_TYPES)
+        return 1 + RX_GRAIN_TYPE;
+    for (int e = RX_BASE; e <= RX_BASE2; e++)
+        if (x[e] < 0 || x[e] >= RXB_COUNT)
+            return 1 + e;
+    if (x[RX_BASE_MIX] < 0 || x[RX_BASE_MIX] > RX_BASE_MIX_MAX)
+        return 1 + RX_BASE_MIX;
+    for (int e = 0; e < 3; e++)
+        if (x[RX_GR_FINE + e] < -1 || x[RX_GR_FINE + e] > 1 || x[RX_GR_LUM + e] < -RX_GR_LUM_MAX ||
+            x[RX_GR_LUM + e] > RX_GR_LUM_MAX)
+            return 1 + RX_GR_FINE + e;
+    if (x[RX_GR_BLEND] < -RX_GR_BLEND_MAX || x[RX_GR_BLEND] > RX_GR_BLEND_MAX || x[RX_GR_HUE] < 0 || x[RX_GR_HUE] > 35 ||
+        x[RX_GR_SAT] < 0 || x[RX_GR_SAT] > 10 || x[RX_GR_GLUM] < -RX_GR_LUM_MAX || x[RX_GR_GLUM] > RX_GR_LUM_MAX)
+        return 1 + RX_GR_BLEND;
+    for (int e = RX_RGB; e < RX_RGB + RX_RGB_N; e++)
+        if (x[e] < -RX_RGB_MAX || x[e] > RX_RGB_MAX)
+            return 1 + e;
+    for (int e = RX_PINHOLE; e <= RX_WHITE_EDGE; e++)
+        if (x[e] < 0 || x[e] > RX_ART_MAX)
+            return 1 + e;
+    if (x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS)
+        return 1 + RX_ART;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -207,6 +273,9 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
         mix_effect(a->x + i, b->x + i, w, r.x + i);
     for (i = RX_GRAIN; i <= RX_GRAIN_COLOUR; i++)    /* by share, as the browser's generic controls */
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_GRAIN_MAX);
+    /* the tile: a choice - the one of the recipe with grain, both with: the larger share (a tie: A) */
+    r.x[RX_GRAIN_TYPE] = !b->x[RX_GRAIN] ? a->x[RX_GRAIN_TYPE] : !a->x[RX_GRAIN] ? b->x[RX_GRAIN_TYPE] :
+                         w > 50 ? b->x[RX_GRAIN_TYPE] : a->x[RX_GRAIN_TYPE];
     r.x[RX_CLARITY] = (signed char)mix_value(a->x[RX_CLARITY], b->x[RX_CLARITY], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
     r.x[RX_SHADING] = (signed char)mix_value(a->x[RX_SHADING], b->x[RX_SHADING], w, -RX_CLARITY_MAX, RX_CLARITY_MAX);
     /* the graduated ND: its stops by share; where it falls, from the recipe that has one (both: by share) */
@@ -222,6 +291,29 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
     mix_wb(a->x[RX_WB], a->x[RX_KELVIN], b->x[RX_WB], b->x[RX_KELVIN], w, &c, &s);
     r.x[RX_WB] = (signed char)c;
     r.x[RX_KELVIN] = (signed char)s;
+    mix_base(a->x, b->x, w, r.x);
+    for (i = RX_RGB; i < RX_RGB + RX_RGB_N; i++)     /* the R G B curves' points by share */
+        r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, -RX_RGB_MAX, RX_RGB_MAX);
+    /* the grade: each zone's fine hue and luminance and the overlap by share (the zones' colours as the tints, above);
+       the global zone's hue the shorter way round, as a tint's (one without strength takes the other's) */
+    for (i = 0; i < 3; i++) {
+        r.x[RX_GR_FINE + i] = (signed char)mix_value(a->x[RX_GR_FINE + i], b->x[RX_GR_FINE + i], w, -1, 1);
+        r.x[RX_GR_LUM + i] = (signed char)mix_value(a->x[RX_GR_LUM + i], b->x[RX_GR_LUM + i], w, -RX_GR_LUM_MAX,
+                                                    RX_GR_LUM_MAX);
+    }
+    r.x[RX_GR_BLEND] = (signed char)mix_value(a->x[RX_GR_BLEND], b->x[RX_GR_BLEND], w, -RX_GR_BLEND_MAX, RX_GR_BLEND_MAX);
+    {
+        int ha = a->x[RX_GR_HUE], hb = b->x[RX_GR_HUE], sa = a->x[RX_GR_SAT], sb = b->x[RX_GR_SAT];
+        int turn = ((hb - ha) % 36 + 36) % 36;
+        turn = turn > 18 ? turn - 36 : turn;
+        r.x[RX_GR_HUE] = (signed char)(sa && sb ? ((ha + mix_value(0, turn, w, -18, 18)) % 36 + 36) % 36 : sb ? hb : ha);
+        r.x[RX_GR_SAT] = (signed char)mix_value(sa, sb, w, 0, 10);
+    }
+    r.x[RX_GR_GLUM] = (signed char)mix_value(a->x[RX_GR_GLUM], b->x[RX_GR_GLUM], w, -RX_GR_LUM_MAX, RX_GR_LUM_MAX);
+    for (i = RX_PINHOLE; i <= RX_WHITE_EDGE; i++)  /* R5-42: by share */
+        r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_ART_MAX);
+    /* the ART effect: a choice - the one with the larger share, or the other's when one has none */
+    r.x[RX_ART] = !b->x[RX_ART] ? a->x[RX_ART] : !a->x[RX_ART] ? b->x[RX_ART] : w > 50 ? b->x[RX_ART] : a->x[RX_ART];
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;

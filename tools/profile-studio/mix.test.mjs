@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mixValue,mixTint,mixEffect,mixWb,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin,mixMono} from './mix.mjs';
+import {mixValue,mixTint,mixEffect,mixWb,mixBase,mixAdjustments,mixRecipes,rcEval,rcMix,rcCheck,rcLin,mixMono} from './mix.mjs';
 import {defaults,natural,monochrome,kelvin,kelvinStep} from './model.mjs';
 // The camera's vectors (C, recipemix.c), parsed from the shared header
 const header=readFileSync(new URL('../../omkit/modules/cadcolor/tests/mix_vectors.h',import.meta.url),'utf8');
@@ -18,6 +18,14 @@ test('the camera vectors',()=>{
     const [mode,step]=mixWb(ma,kelvinStep(ka),mb,kelvinStep(kb),w);
     assert.deepEqual([mode,kelvin(step)],[m,k],`${ma} ${mb} ${w}`);
   }
+});
+test('the camera base: the camera vectors (R5-25)',()=>{
+  const v=rows('mix_base_vectors');
+  assert.ok(v.length>=8);
+  for(const r of v)assert.deepEqual(mixBase(r.slice(0,3),r.slice(3,6),r[6]),r.slice(7),r.join(' '));
+  const A={...defaults(natural),base:1},B={...defaults(natural)};
+  const m=mixAdjustments(A,B,30);
+  assert.deepEqual([m.base,m.base2,m.baseMix],[1,0,3]);
 });
 test('monochrome recipes: the camera vectors, and two mono recipes mixed',()=>{
   const m=rows('mix_mono_vectors');
@@ -96,4 +104,12 @@ test('the freeform tone curve: the camera vectors, its mix in a recipe, the chec
   const r=mixRecipes(recipe('a',A),recipe('b',B),30,{id:'recipe/m',name:'m'});
   assert.equal(r.adjustments.curve.length,6);
   assert.throws(()=>mixRecipes(recipe('a',{...A,curve:[5,0,5,9]}),recipe('b',B),30,{id:'recipe/m',name:'m'}));
+});
+
+test('grain type: a choice, as CADCOLOR mixes it',()=>{
+  const A={...defaults(natural),grain:2,grainType:3},B={...defaults(natural),grain:1,grainType:9},N=defaults(natural);
+  assert.equal(mixAdjustments(A,B,50).grainType,3);       // a tie: A
+  assert.equal(mixAdjustments(A,B,51).grainType,9);
+  assert.equal(mixAdjustments(A,{...B,grain:0},80).grainType,3);   // only A has grain
+  assert.equal(mixAdjustments(N,B,20).grainType,9);
 });

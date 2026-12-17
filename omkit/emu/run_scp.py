@@ -110,7 +110,7 @@ CASES = {
 }
 # Cells at the end. studio-scp-cp1: home = cc (the default) applies the look to Color Creator, so Colour Profile 1 keeps
 # the camera's own cells (as studio-scp-natural, where nothing is applied). With home = cp it held the look applied
-# (films-test look 2, Velvia 50: 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4', as omkit-cadcolor-shelf)
+# (films-test look 2, Velvia 50: 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4')
 CELLS_AT_END = {'studio-scp-mono-home': 'CELLS 1008=3 1013=2 995=1',
                 'studio-scp-cp1': 'CELLS 928=0 940=1 952=4 908=0 909=0 910=0 976=0 979=3 982=4'}
 NO_LOG = {'studio-scp-off': ('control panel entry: colour',)}

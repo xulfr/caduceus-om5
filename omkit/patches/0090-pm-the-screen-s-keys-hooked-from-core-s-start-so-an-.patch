@@ -1,0 +1,56 @@
+From 0648fe7a77b110f3541c85d14c66e83ce56ff7c9 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 18:45:12 +0000
+Subject: [PATCH] pm: the screen's keys hooked from core's start, so an early
+ entry's wait gets its timer
+
+Owner, round 62: Picture Mode from the control panel before ready still showed
+the camera's carousel, then went back to shooting. The wait (0087) polls with
+the screen's timer, but the key hook went in only with the modules' handlers:
+the timeout reached the camera's own action. ev_dispatch before activation
+gives every key to the camera as before.
+---
+ src/platform/om5m2/fw1100/drv.c | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 6491977..6bd13ff 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -329,8 +329,15 @@ int drv_ev_install(u32 event)
+ {
+     u32 i;
+ 
++    static int pmkey_rc = -1;               /* core 0090: the picture mode screen's keys hooked once, from core's start */
++
+     if (event == OMK_EV_PM_ENTRY)
+         return drv_pm_entry_install();
++    if (event == OMK_EV_PM_KEY && pmkey_rc >= 0)
++        return pmkey_rc;
++    for (i = 0; i < NHOOKS; i++)
++        if (hooks[i].event == event && event == OMK_EV_PM_KEY)
++            return pmkey_rc = drv_code_jump(hooks[i].site, hooks[i].before, (void *)hooks[i].tramp);
+     for (i = 0; i < NHOOKS; i++)
+         if (hooks[i].event == event)
+             return hooks[i].site ? drv_code_jump(hooks[i].site, hooks[i].before, (void *)hooks[i].tramp) : 0;
+@@ -680,7 +687,17 @@ static void entry_orig(void *data, void *ctx)
+    registration; an entry before the modules' handlers are called goes back to shooting (drv_pm_built) */
+ void drv_pm_entry_early(void)
+ {
++    int rc;
++
+     (void)drv_pm_entry_install();
++    /* core 0090 (owner, round 62: an early entry still showed the camera's screen, then went back to shooting): the
++     * screen's keys from the start too - the wait (core 0087) polls with the screen's timer, whose timeout came to the
++     * camera's own action (back to shooting) while this hook went in only with the modules' handlers. Before the
++     * handlers are active ev_dispatch gives every key to the camera's action as before */
++    rc = drv_ev_install(OMK_EV_PM_KEY);
++    if (rc)
++        log_printf(OMK_LOG_WARN, "pm: the screen's keys not hooked at the start, code %d: an early entry goes back to "
++                   "shooting", rc);
+ }
+ 
+ /* Core 0087 (owner, round 60: the control panel's Picture Mode before the modules were ready went back to shooting,
+-- 
+2.43.0
+

@@ -8,7 +8,8 @@ install; the cards are for OM-Emu.
 OUT/OMKit        the OMKit checkout: the pin, then omkit/patches/*.patch applied with git am (reset on every run)
 OUT/modules      NAME.OMM for each module, and for OMKit's own modules named in omkit/UPSTREAM_MODULES
 OUT/card-<name>  OMKIT/CORE.BIN, OMKIT/MODULES/*.OMM, OMKIT/OMKIT.INI from omkit/cards/<name>.ini
-OUT/manifest.json  pin, patches, SHA-256 and size of CORE.BIN and every module
+OUT/OMKit/build/debug/CORE.BIN  the debug core (OMK_DEBUG), for debug cards only (pack-card.py --debug-core)
+OUT/manifest.json  pin, patches, SHA-256 and size of CORE.BIN, CORE-DEBUG.BIN and every module
 
 --test   runs OMKit's host tests (make test-host) for the release and the debug kind, then each module's
          tests/test_*.c on the host, first; any failure stops the build
@@ -26,7 +27,6 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 UPSTREAM = 'https://github.com/necrostaz/omkit'
-BUILD_ID = 'caduceus'
 GIT_ID = ['-c', 'user.name=caduceus-omkit', '-c', 'user.email=caduceus-omkit@localhost']
 
 
@@ -48,12 +48,23 @@ def patches():
     return sorted((HERE / 'patches').glob('[0-9][0-9][0-9][0-9]-*.patch'))
 
 
+def build_id(pin):
+    """The core's build name, in its log's first line: caduceus-<last patch number>-<8 hex digits of SHA-256 over the pin and
+    every patch>. Round 65 (owner): rounds 64 and 65 both printed "core 1.46 (caduceus)", so a log could not tell which core
+    ran. Made from the inputs only - the same queue gives the same name and the same bytes (omkit/expected.json)"""
+    h = hashlib.sha256(pin.encode())
+    for patch in patches():
+        h.update(patch.read_bytes())
+    last = patches()[-1].name[:4] if patches() else '0000'
+    return f'caduceus-{last}-{h.hexdigest()[:8]}'
+
+
 def modules():
     return sorted(p for p in (HERE / 'modules').iterdir() if p.is_dir() and any(p.glob('*.c')))
 
 
 def upstream_modules():
-    """omkit/UPSTREAM_MODULES: OMKit's own modules built from the pinned tree, unchanged: [(name, version)]"""
+    """omkit/UPSTREAM_MODULES: OMKit's own modules built from the pinned tree with the queue: [(name, version)]"""
     lines = (HERE / 'UPSTREAM_MODULES').read_text().splitlines()
     return [tuple(line.split()[:2]) for line in lines if line.strip() and not line.startswith('#')]
 
@@ -110,9 +121,7 @@ def module_tests(repo, out):
 
 # Files a card folder gets besides core, the modules and its INI: OMKIT-relative path -> the films JSON mklooks.py reads
 # ('starter': the legacy release's set, card/starter.json's films from looklab/films.json, as tools/mkrelease.py makes it)
-CARD_FILES = {'looks': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'},
-              'shelf': {'CADCOLOR/LOOKS.BIN': 'tools/dev/films-test.json'},
-              'studio': {'CADCOLOR/STUDIO.BIN': 'tools/dev/films-test.json'},
+CARD_FILES = {'studio': {'CADCOLOR/STUDIO.BIN': 'tools/dev/films-test.json'},
               'studio-off': {'CADCOLOR/STUDIO.BIN': 'tools/dev/films-test.json'},
               'studio-pmto': {'CADCOLOR/STUDIO.BIN': 'tools/dev/films-test.json'},
               'camera': {'CADCOLOR/LOOKS.BIN': 'starter'}}
@@ -141,8 +150,8 @@ def modules_on(ini):
     return on
 
 
-def build(repo, out, tc):
-    run(['make', '-s', 'BUILD=release', f'BUILD_ID={BUILD_ID}', f'TC={tc}'], cwd=repo)
+def build(repo, out, tc, bid):
+    run(['make', '-s', 'BUILD=release', f'BUILD_ID={bid}', f'TC={tc}'], cwd=repo)
     built = {}
     for mod in modules():
         version = (mod / 'VERSION').read_text().strip() if (mod / 'VERSION').exists() else '0.1'
@@ -154,6 +163,9 @@ def build(repo, out, tc):
              f'OUT={out / "modules"}', f'TC={tc}'], cwd=repo)
         built[name.upper()] = out / 'modules' / f'{name.upper()}.OMM'
     core = repo / 'build' / 'CORE.BIN'
+    # The debug core for debug cards (tools/profile-studio/pack-card.py --debug-core): the same sources with OMK_DEBUG,
+    # in the manifest as CORE-DEBUG.BIN; never in a card folder here
+    run(['make', '-s', 'BUILD=debug', f'BUILD_ID={bid}', f'TC={tc}'], cwd=repo)
     for ini in sorted((HERE / 'cards').glob('*.ini')):
         card = out / f'card-{ini.stem}' / 'OMKIT'
         if card.parent.exists():
@@ -170,6 +182,13 @@ def build(repo, out, tc):
             dest.parent.mkdir(parents=True, exist_ok=True)
             src = films_json(json_src, out / f'films-{ini.stem}.json')
             run([sys.executable, ROOT / 'card/mklooks.py', src, dest], quiet=True)
+        if ini.stem in CAMERA_CARDS and 'CADCOLOR' in wanted:
+            # Round 21: OMKit's grain tiles (CC BY 4.0) for Studio's grain types; grainset checks them as core does
+            run([sys.executable, repo / 'tools/grainset.py', 'copy', card / 'GRAIN'], quiet=True)
+            (card / 'GRAIN' / 'README.TXT').write_text(
+                'Film grain tiles from OMKit (github.com/necrostaz/omkit, resources/modules/filmlook/grain),\r\n'
+                'licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Unchanged. Studio uses them as\r\n'
+                "its grain types; OMKit core reads every .GRN here at power-on.\r\n", newline='')
     return core, built
 
 
@@ -190,12 +209,14 @@ def main():
     repo = checkout(out, a.src, pin)
     if a.test:
         host_tests(repo, out, a.tc)
-    core, built = build(repo, out, a.tc)
+    core, built = build(repo, out, a.tc, build_id(pin))
+    debug_core = repo / 'build' / 'debug' / 'CORE.BIN'
     manifest = {
         'omkit_pin': pin,
         'patches': [p.name for p in patches()],
-        'build_id': BUILD_ID,
+        'build_id': build_id(pin),
         'files': {'CORE.BIN': {'sha256': sha256(core), 'size': core.stat().st_size},
+                  'CORE-DEBUG.BIN': {'sha256': sha256(debug_core), 'size': debug_core.stat().st_size},
                   **{p.name: {'sha256': sha256(p), 'size': p.stat().st_size} for p in built.values()}},
     }
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')

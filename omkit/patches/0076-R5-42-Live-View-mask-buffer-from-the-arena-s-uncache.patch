@@ -1,0 +1,147 @@
+From 32c67bdf8b3d9410713c56c0f2839a5d609c81ba Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 10:41:22 +0000
+Subject: [PATCH] R5-42: Live View mask buffer from the arena's uncached alias;
+ ART effects on stills only by default
+
+---
+ src/core/grain.c                     | 20 ++++++++++++--------
+ src/core/include/omk_drv.h           |  2 +-
+ src/platform/om5m2/fw1100/graindrv.c | 22 ++++++++++++++++------
+ 3 files changed, 29 insertions(+), 15 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 0ef8c32..68869ef 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -150,9 +150,10 @@ static struct {
+     u32 lm_on, lm_sent, lm_key, lm_gnd, lm_pin, lm_edge;
+     s32 lm_shade;
+     u32 pin, edge;                          /* API 50: the profile's Pin Hole and White Edge 0..5 */
+-    /* Core 0075: the profile's ART effect (OMK_ART_*, 0 none); [grain] live_art (1 on); the key and flag given to the
+-     * driver (lx_sent: given once) */
+-    u32 art, lx_on, lx_sent, lx_key, lx_flag;
++    /* Core 0075: the profile's ART effect (OMK_ART_*, 0 none); [grain] live_art (0 off, 1 stills - core 0076's default,
++     * 2 stills and Live View - the round 48 trial: no effect seen, Star Light made Live View jump); the key, flag and
++     * Live View given to the driver (lx_sent: given once) */
++    u32 art, lx_on, lx_sent, lx_key, lx_flag, lx_live;
+ } gl = {.want = -1, .loaded = -1, .failed = -1, .lwant = -1};
+ 
+ static u32 rd16(const u8 *p)
+@@ -400,18 +401,21 @@ static void gl_publish(void)
+ 
+         if (!af)
+             ak = 0;
+-        if (!gl.lx_sent || ak != gl.lx_key || af != gl.lx_flag) {
+-            int rc = drv_grain_live_art(ak, af);
++        u32 al = ak && gl.lx_on == 2;
++
++        if (!gl.lx_sent || ak != gl.lx_key || af != gl.lx_flag || al != gl.lx_live) {
++            int rc = drv_grain_live_art(ak, af, (int)al);
+ 
+             if (rc != -2) {
+                 gl.lx_sent = 1;
+                 gl.lx_key = ak;
+                 gl.lx_flag = af;
++                gl.lx_live = al;
+                 if (rc)
+                     log_printf(OMK_LOG_ERROR, "grain: the ART effect not taken (%d)", rc);
+                 else if (ak)
+-                    log_printf(OMK_LOG_INFO, "grain: live view and stills of job key %u: the ART effect %s (flag %x; "
+-                               "no grain on the stills)", ak, art_name[gl.art], af);
++                    log_printf(OMK_LOG_INFO, "grain: %s of job key %u: the ART effect %s (flag %x; no grain on the "
++                               "stills)", al ? "live view and stills" : "stills", ak, art_name[gl.art], af);
+                 else
+                     log_printf(OMK_LOG_INFO, "grain: no ART effect");
+             }
+@@ -863,7 +867,7 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+         mk_config();
+         gl.lv_pct = cfg_range("live", 100, 0, 400);
+         gl.lm_on = cfg_range("live_mask", 1, 0, 1);
+-        gl.lx_on = cfg_range("live_art", 1, 0, 1);
++        gl.lx_on = cfg_range("live_art", 1, 0, 2);
+ #ifdef OMK_DEBUG
+         bis_start((u32)cfg_int("grain", "mask_run", 1));   /* on the card before the hooks can use a level */
+ #endif
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index a63f8d8..72c93e9 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -315,7 +315,7 @@ void drv_grain_live_mask_stats(u32 *gave, u32 *zoom, u32 *stills);
+ /* Core 0075: the profile's ART effect - its photo Live View jobs and stills (job key `key`) get the effect's flag (0x40
+  * Star Light, 0x80 Soft Focus, 0x100 / 0x200 Blur, 0x800 / 0x1000 Shade, 0x8000 Frame) and the firmware's effect
+  * planner, setup and cleanup, as an ART filter's do; flag 0 - none. 0; -1 bad values; -2 no driver */
+-int drv_grain_live_art(u32 key, u32 flag);
++int drv_grain_live_art(u32 key, u32 flag, int live);
+ /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
+  * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
+  * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 2ba4466..08a2375 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -343,7 +343,7 @@ typedef struct {
+      * when the route was stopped (its jobs did not end). The jobs W gave it, per CPU: W of that CPU writes a free entry
+      * (h, then 0 at H3, any CPU); counts per CPU; the last list the planner made for a Live View job and a still (for
+      * the log, written at wl_after with no lock: a torn copy only misreads a log line) */
+-    u32 lx_key, lx_flag, lx_dead;
++    u32 lx_key, lx_flag, lx_dead, lx_live;
+     u32 lx_h[CPUS][LX_N], lx_t0[CPUS][LX_N];
+     u32 lx_marked[CPUS], lx_set[CPUS], lx_freed[CPUS], lx_full[CPUS];
+     struct { u32 n, flags, step[LX_STEPS]; } lx_list[2];
+@@ -993,6 +993,9 @@ static int lx_take(volatile tex_t *t, u8 *h)
+ 
+     if (!flag || t->lx_dead || key != t->lx_key || (type != LIVE_TYPE && type != t->type))
+         return 0;
++    if (type == LIVE_TYPE && !t->lx_live)
++        return 0;                           /* core 0076: the Live View job is long-lived (made again at a half-press,
++                                               not per frame) and Star Light on it made Live View jump: stills only */
+     if ((u32)h + H_SIZE > GUARD_LO && (u32)h < GUARD_HI)
+         return 0;
+     if ((h[H_P8] != 0 && h[H_P8] != 2) || h[H_P22] || drv_look_active())
+@@ -1852,13 +1855,19 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     }
+     for (k = 0; k < 2; k++)
+         if (!t->lm_buf[k]) {
+-            u32 a = (u32)mem_alloc(GND_BYTES + 64);
++            void *p = mem_alloc(GND_BYTES + 64);
++            u32 a = (u32)p;
+ 
+             if (!a)
+                 return -3;
++            if (a >= DIRECT_LO + DRV_UNCACHED && a < DIRECT_HI + DRV_UNCACHED)
++                a -= DRV_UNCACHED;          /* core 0076: the arena hands out the uncached alias (0xa...): round 48 refused
++                                               every buffer here (-3) and kept it, so no mask ever reached Live View */
+             a = (a + 63) & ~63u;
+-            if (a < DIRECT_LO || a + GND_BYTES > DIRECT_HI || (a < GUARD_HI && a + GND_BYTES > GUARD_LO))
++            if (a < DIRECT_LO || a + GND_BYTES > DIRECT_HI || (a < GUARD_HI && a + GND_BYTES > GUARD_LO)) {
++                mem_free(p);
+                 return -3;
++            }
+             t->lm_buf[k] = a;
+         }
+     next = t->lm_key ? t->lm_cur ^ 1 : t->lm_cur;  /* the one no pass reads now */
+@@ -1886,9 +1895,9 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     return 0;
+ }
+ 
+-/* Core 0075: the profile's ART effect (core task): its job key, the flag (one of LX_FLAGS' effects; 0 none). 0; -1 bad
+- * values; -2 no driver */
+-int drv_grain_live_art(u32 key, u32 flag)
++/* Core 0075: the profile's ART effect (core task): its job key, the flag (one of LX_FLAGS' effects; 0 none); core 0076:
++ * live - its Live View jobs too (else stills only). 0; -1 bad values; -2 no driver */
++int drv_grain_live_art(u32 key, u32 flag, int live)
+ {
+     volatile tex_t *t = tex();
+ 
+@@ -1904,6 +1913,7 @@ int drv_grain_live_art(u32 key, u32 flag)
+         t->lx_dead = 0;                     /* another effect: tried again */
+     t->lx_flag = 0;
+     t->lx_key = key;
++    t->lx_live = live ? 1 : 0;
+     t->lx_flag = flag;                      /* last: W reads it first */
+     return 0;
+ }
+-- 
+2.43.0
+

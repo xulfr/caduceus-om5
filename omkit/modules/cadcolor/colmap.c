@@ -142,19 +142,98 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX])
         put16(block + OMK_ISPB_MATRIX + 2 * i, f[i]);
 }
 
+/* R4-8: a black body's linear sRGB, R / G and B / G in Q10, by mired 70..500 in steps of 10 (14286 K .. 2000 K): Planck's
+ * law over Wyman, Sloan and Shirley's fit of the CIE 1931 observer, XYZ to linear sRGB (6504 K comes out within 6 % of
+ * neutral). The camera's WB is its own, so this is an approximation to judge on the camera */
+static const u16 bb_rgb[44][2] = {
+    {821, 1730}, {845, 1642}, {871, 1556}, {899, 1473}, {929, 1392}, {961, 1314}, {995, 1240}, {1031, 1169},
+    {1069, 1101}, {1109, 1037}, {1151, 976}, {1194, 918}, {1240, 863}, {1287, 811}, {1337, 761}, {1388, 715},
+    {1441, 670}, {1497, 628}, {1554, 589}, {1613, 551}, {1675, 515}, {1738, 481}, {1804, 449}, {1872, 418},
+    {1942, 389}, {2015, 362}, {2090, 335}, {2168, 310}, {2248, 286}, {2331, 264}, {2417, 242}, {2506, 221},
+    {2597, 201}, {2692, 182}, {2791, 164}, {2892, 147}, {2997, 130}, {3106, 114}, {3218, 99}, {3335, 84},
+    {3456, 70}, {3581, 56}, {3710, 42}, {3845, 30}};
+
+static void bb_at(int kelvin, u32 *r, u32 *b)
+{
+    u32 m = (u32)(1000000 / kelvin), i, f;
+
+    m = m < 70 ? 70 : m > 500 ? 500 : m;
+    i = (m - 70) / 10;
+    f = (m - 70) % 10;
+    if (i >= 43) {
+        *r = bb_rgb[43][0];
+        *b = bb_rgb[43][1];
+        return;
+    }
+    *r = (bb_rgb[i][0] * (10 - f) + bb_rgb[i + 1][0] * f + 5) / 10;
+    *b = (bb_rgb[i][1] * (10 - f) + bb_rgb[i + 1][1] * f + 5) / 10;
+}
+
+int col_wb_kelvin_gains(int from, int to, int *kr, int *kb)
+{
+    u32 r0, b0, r1, b1, g;
+
+    if (from < 1000 || to < 1000 || from > 20000 || to > 20000)
+        return -1;
+    bb_at(from, &r0, &b0);
+    bb_at(to, &r1, &b1);
+    /* white balanced for `to` instead of `from`: each channel divided by the light `to` assumes, times the one `from` did */
+    g = (r0 * 128 + r1 / 2) / r1;
+    *kr = (int)(g < 64 ? 64 : g > 256 ? 256 : g);
+    g = (b0 * 128 + b1 / 2) / b1;
+    *kb = (int)(g < 64 ? 64 : g > 256 ? 256 : g);
+    return 0;
+}
+
+/* R4-9 (experiment): a colour filter's share of R, G, B in Q7 over the luma's, by the filter's value (mono.c's list:
+ * None, Yellow, Orange, Red, Green, Yellow-Green, Magenta, Blue, Cyan) - a black and white film's filters, roughly */
+static const u8 mono_tx[9][3] = {{128, 128, 128}, {128, 128, 38}, {128, 77, 19}, {128, 32, 6}, {51, 128, 51},
+                                {90, 128, 38}, {128, 38, 128}, {38, 64, 128}, {38, 128, 128}};
+
+int col_put_mono(u8 *block, int filter, int level)
+{
+    static const u8 luma[3] = {38, 76, 14};  /* Rec. 601 in Q7 */
+    s32 w[3], sum = 0;
+    u32 i, c;
+
+    if (filter < 0 || filter > 8)
+        filter = 0;
+    level = level < 0 ? 0 : level > 3 ? 3 : level;
+    for (c = 0; c < 3; c++) {               /* the filter's transmission, level 0 none .. 3 full (2 the camera's own) */
+        s32 t = 128 + (((s32)mono_tx[filter][c] - 128) * level + 1) / 3;
+        w[c] = luma[c] * t;
+        sum += w[c];
+    }
+    add_part(block, OMK_ISPB_P_MATRIX);
+    for (c = 0; c < 3; c++)
+        w[c] = (w[c] * 128 + sum / 2) / sum;
+    w[1] = 128 - w[0] - w[2];               /* every row sums to 128: grey stays grey */
+    for (i = 0; i < 3; i++)
+        for (c = 0; c < 3; c++)
+            put16(block + OMK_ISPB_MATRIX + 2 * (3 * i + c), (s16)w[c]);
+    return 1;
+}
+
 int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm)
+{
+    return col_put_mix_wb_k(block, mix, ab, gm, 128, 128);
+}
+
+int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, int kr, int kb)
 {
     s16 f[9];
     s32 g[3], v;
     u32 i, c;
 
-    if (!ab && !gm)
+    if (!ab && !gm && kr == 128 && kb == 128)
         return col_any(mix, COL_MIX) ? (col_put_mix(block, mix), 1) : 0;
     ab = ab < -14 ? -14 : ab > 14 ? 14 : ab;
     gm = gm < -14 ? -14 : gm > 14 ? 14 : gm;
-    g[0] = 128 + 3 * ab;                    /* A: warmer, red up and blue down; B the other way */
+    kr = kr < 64 ? 64 : kr > 256 ? 256 : kr;
+    kb = kb < 64 ? 64 : kb > 256 ? 256 : kb;
+    g[0] = ((128 + 3 * ab) * kr + 64) >> 7; /* A: warmer, red up and blue down; B the other way; then the Kelvin's gains */
     g[1] = 128 + 3 * gm;                    /* G: greener; M: green down */
-    g[2] = 128 - 3 * ab;
+    g[2] = ((128 - 3 * ab) * kb + 64) >> 7;
     col_mix_matrix(mix, f);
     add_part(block, OMK_ISPB_P_MATRIX);
     for (i = 0; i < 3; i++)
@@ -166,36 +245,56 @@ int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm)
     return 1;
 }
 
-/* R, G, B of each wheel colour, 64 cos(h - 120 c), h = 60 - 30 k degrees (legacy hsl.s tint_rgb) */
-static const signed char tint_rgb[12][3] = {{32, 32, -64}, {55, 0, -55}, {64, -32, -32}, {55, -55, 0},
-                                           {32, -64, 32}, {0, -55, 55}, {-32, -32, 64}, {-55, 0, 55},
-                                           {-64, 32, 32}, {-55, 55, 0}, {-32, 64, -32}, {0, 55, -55}};
+/* 64 cos(10 k degrees): a tint's R, G, B at hue position p (0..35, 10 degrees a step, 0 Yellow) is
+ * 64 cos(60 - 10 p - 120 c); every third the legacy hsl.s tint_rgb */
+static const signed char cos64[36] = {64, 63, 60, 55, 49, 41, 32, 22, 11, 0, -11, -22, -32, -41, -49, -55, -60, -63,
+                                      -64, -63, -60, -55, -49, -41, -32, -22, -11, 0, 11, 22, 32, 41, 49, 55, 60, 63};
+static int tint_at(int pos, int c)
+{
+    return cos64[((6 - pos - 12 * c) % 36 + 36) % 36];
+}
 
 static s32 asr(s32 x, u32 n)                /* x >> n rounding down, as the CPU's asr and JavaScript's >> */
 {
     return x >= 0 ? x >> n : -((-x + (1 << n) - 1) >> n);
 }
 
-int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256])
+int col_tone_deltas(const signed char tints[COL_TINTS], const signed char *grade, int blacks, int whites, int balance,
+                    s16 d[3][256])
 {
-    s32 t[3][3], u, v, w, cc, bb = 20 * blacks, ww = -20 * whites, x, any = 0;
+    static const signed char none[10];
+    s32 t[3][3], tg[3], lum[3], glum, u, v, w, x2, x4, cc, bb = 20 * blacks, ww = -20 * whites, x, any = 0, blend;
     u32 z, c, i;
     int k, s;
 
+    if (!grade)
+        grade = none;
     for (z = 0; z < 3; z++) {
         k = tints[2 * z];
         s = tints[2 * z + 1];
         for (c = 0; c < 3; c++)
-            t[z][c] = k >= 0 && k < 12 && s > 0 && s <= 10 ? asr(s * tint_rgb[k][c], 1) : 0;
+            t[z][c] = k >= 0 && k < 12 && s > 0 && s <= 10 ? asr(s * tint_at(3 * k + grade[z], (int)c), 1) : 0;
+        lum[z] = grade[3 + z] * COL_GRADE_LUM;
     }
+    s = grade[8];
+    for (c = 0; c < 3; c++)
+        tg[c] = s > 0 && s <= 10 ? asr(s * tint_at(grade[7], (int)c), 1) : 0;
+    glum = grade[9] * COL_GRADE_LUM;
+    blend = grade[6] < -5 ? -5 : grade[6] > 5 ? 5 : grade[6];
     balance = balance < -5 ? -5 : balance > 5 ? 5 : balance;
     cc = 128 - 16 * balance;
     for (i = 0; i < 256; i++) {
         u = (s32)i - 128;
         v = !balance ? u : (s32)i < cc ? ((s32)i - cc) * 128 / cc : ((s32)i - cc) * 128 / (256 - cc);
-        w = v * v;
+        x2 = v * v;                         /* the shadows' or highlights' share, Q14 */
+        x4 = x2 * x2 >> 14;
+        /* Blending: + the end zones reach further into the mids (towards |v|), - less far (towards v^4) */
+        w = blend >= 0 ? x2 + ((v < 0 ? -v : v) * 128 - x2) * blend / 5 : x2 + (x4 - x2) * -blend / 5;
+        /* the global zone: its tint everywhere, its luminance most in the mids (none at black and white) */
+        s32 gw = (s32)i * (s32)(255 - (s32)i) * 1008 / 1000, gl = asr(gw * glum, 14);
         for (c = 0; c < 3; c++) {
-            x = asr(w * t[v < 0 ? 0 : 2][c] + (16384 - w) * t[1][c], 14) - asr((u < 0 ? bb : ww) * u, 5);
+            x = asr(w * (t[v < 0 ? 0 : 2][c] + lum[v < 0 ? 0 : 2]) + (16384 - w) * (t[1][c] + lum[1]), 14) + tg[c] + gl -
+                asr((u < 0 ? bb : ww) * u, 5);
             d[c][i] = (s16)x;
             any |= x != 0;
         }
@@ -203,11 +302,39 @@ int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, 
     return any != 0;
 }
 
+int col_rgb_deltas(const signed char pts[15], s16 d[3][256])
+{
+    int any = 0;
+
+    for (u32 c = 0; c < 3; c++) {
+        const signed char *o = pts + 5 * c;
+        if (!(o[0] | o[1] | o[2] | o[3] | o[4]))
+            continue;
+        any = 1;
+        for (u32 i = 0; i < 256; i++) {
+            u32 k = i >> 6, a = k * 64, len = k < 3 ? 64 : 63;
+            s32 t = k < 4 ? (s32)((i - a) * 4096 / len) : 0;             /* Q12 along the segment */
+            s32 s = (t * t >> 12) * (3 * 4096 - 2 * t) >> 12;            /* smoothstep, Q12 */
+            s32 v = k < 4 ? o[k] * (4096 - s) + o[k + 1] * s : o[4] * 4096;
+            s32 x = d[c][i] + (v * COL_RGB_STEP >> 12);
+            d[c][i] = (s16)x;
+        }
+    }
+    return any;
+}
+
 void col_put_tone(u8 *block, const u16 tone[256])
 {
     add_part(block, OMK_ISPB_P_TONE);
     for (u32 i = 0; i < 256; i++)
         put16(block + OMK_ISPB_TONE + 2 * i, (s16)(tone[i] > 1023 ? 1023 : tone[i]));
+}
+
+void col_put_gains(u8 *block, u16 cb, u16 cr)
+{
+    add_part(block, OMK_ISPB_P_GAINS);
+    put16(block + OMK_ISPB_CB, (s16)cb);
+    put16(block + OMK_ISPB_CR, (s16)cr);
 }
 
 void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256])

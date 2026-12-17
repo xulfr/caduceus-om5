@@ -1,0 +1,363 @@
+From dd45b9624ed98c3711b1ab19ae30d3467cdbc580 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 22:43:02 +0000
+Subject: [PATCH] R5-42: the colour profile's vignette and graduated ND in Live
+ View
+
+Our own gain mask (160 x 120, u16) on the photo live view development of
+the profile's job key, through the band shading's case 30 (effect code
+0xa00, input C at B+532). The core task fills one of two buffers and
+points the descriptor at it; the selector hook copies it into the pass.
+[grain] live_mask = 0 turns it off. Takes the place of the live view
+grain on those passes.
+---
+ src/core/grain.c                     |  30 +++++++
+ src/core/include/omk_drv.h           |   6 ++
+ src/platform/om5m2/fw1100/gndmask.h  |  44 ++++++++++
+ src/platform/om5m2/fw1100/graindrv.c | 116 +++++++++++++++++++++++++++
+ tests/host/test_gndmask.c            |  42 ++++++++++
+ 5 files changed, 238 insertions(+)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index e942e51..eb7c2c5 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -145,6 +145,10 @@ static struct {
+     /* Caduceus: live view grain - [grain] live (percent of the monochrome profile's live view gains, 0 off), and the
+      * key, Y and chroma gains given to the driver */
+     u32 lv_pct, lv_key, lv_y, lv_c;
++    /* R5-42: the profile's vignette and ND in its live view (the driver's mask on case 30) - [grain] live_mask (1 on), and
++     * the key, shading and ND given (lm_sent: given once) */
++    u32 lm_on, lm_sent, lm_key, lm_gnd;
++    s32 lm_shade;
+ } gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+ 
+ static u32 rd16(const u8 *p)
+@@ -382,6 +386,31 @@ static void gl_publish(void)
+                 log_printf(OMK_LOG_INFO, "grain: no grain in live view");
+         }
+     }
++    {   /* R5-42: the profile's shading and ND in its live view, our gain mask on the photo live view development */
++        u32 mk = gl.lm_on && gl.prof ? gl.prof : 0, mg = mk ? gl.gnd : 0;
++        s32 ms = mk ? gl.shade : 0;
++
++        if (!ms && !(mg & 3))
++            mk = mg = 0, ms = 0;
++        if (!gl.lm_sent || mk != gl.lm_key || ms != gl.lm_shade || mg != gl.lm_gnd) {
++            int rc = drv_grain_live_mask(mk, ms, mg & 0xff, mg >> 8 & 0xff, mg >> 16 & 0xff);
++
++            if (rc != -2) {                 /* no driver yet: again at the next publish */
++                gl.lm_sent = 1;
++                gl.lm_key = mk;
++                gl.lm_shade = ms;
++                gl.lm_gnd = mg;
++                if (rc)
++                    log_printf(OMK_LOG_ERROR, "grain: the live view mask not taken (%d)", rc);
++                else if (mk)
++                    log_printf(OMK_LOG_INFO, "grain: live view of job key %u: our mask, shading %d, ND %u stops %s %u %% "
++                               "shape %x (case 30)", mk, (int)ms, mg & 3, mg & 0x80 ? "below" : "above", mg >> 8 & 0xff,
++                               mg >> 16 & 0xff);
++                else
++                    log_printf(OMK_LOG_INFO, "grain: no mask in live view");
++            }
++        }
++    }
+     if (gl.shade != gl.pshade) {
+         gl.pshade = gl.shade;
+         drv_grain_prof_shading(gl.shade);
+@@ -794,6 +823,7 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+         }
+         mk_config();
+         gl.lv_pct = cfg_range("live", 100, 0, 400);
++        gl.lm_on = cfg_range("live_mask", 1, 0, 1);
+ #ifdef OMK_DEBUG
+         bis_start((u32)cfg_int("grain", "mask_run", 1));   /* on the card before the hooks can use a level */
+ #endif
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 2be4a20..7d0bbd6 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -303,6 +303,12 @@ int drv_grain_prof(u32 key, u32 on);
+  * view development seen */
+ void drv_grain_live(u32 key, u32 y, u32 c);
+ void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen);
++/* R5-42: the profile's live view mask. The photo live view developments of job key `key` take a gain mask (160 x 120, u16,
++ * 1027 full) on the band shading's case 30: the vignette of `shade` (-5..5) times the graduated ND (gnd, line, shape as
++ * drv_grain_prof_gnd). Key 0, or shade 0 and no ND - none. In place of the live view grain on those passes. 0; -1 bad
++ * values; -2 no driver; -3 no memory. drv_grain_live_mask_stats: passes given it, and those whose zoom was 0 (set 1x) */
++int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape);
++void drv_grain_live_mask_stats(u32 *gave, u32 *zoom);
+ /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
+  * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
+  * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
+diff --git a/src/platform/om5m2/fw1100/gndmask.h b/src/platform/om5m2/fw1100/gndmask.h
+index 6023a37..502cc2a 100644
+--- a/src/platform/om5m2/fw1100/gndmask.h
++++ b/src/platform/om5m2/fw1100/gndmask.h
+@@ -77,4 +77,48 @@ static inline void gnd_mask_fill(volatile u32 *dst, u32 gnd, u32 line, u32 shape
+             *dst++ = gnd_gain(x, y, gnd, line, shape) | gnd_gain(x + 1, y, gnd, line, shape) << 16;
+ }
+ 
++/* Caduceus (R5-42): the profile's Live View mask - the vignette (omk_prof_fx's shading -5..5: corners to -1.5 stops
++ * dark, or +0.5 stop light) times the graduated ND. Radius from the middle in widths (a circle on the 4:3 mask), the
++ * fall-off (r^2 + r^4) / 2 of the corner's, gains in 1/64 stop. 0 - every sample GND_FULL */
++#define VIG_DARK 19                         /* 1/64 stops at the corner a level dark (-5: 95, about 1.5 stops) */
++#define VIG_LIGHT 6                         /* a level light (+5: 30, about half a stop) */
++
++static inline u32 vig_gain(u32 x, u32 y, s32 shade)
++{
++    static const u16 pow2[64] = {
++        32768, 32415, 32066, 31720, 31379, 31041, 30706, 30376, 30048, 29725, 29405, 29088, 28774, 28464, 28158, 27855,
++        27554, 27258, 26964, 26674, 26386, 26102, 25821, 25543, 25268, 24995, 24726, 24460, 24196, 23936, 23678, 23423,
++        23170, 22921, 22674, 22430, 22188, 21949, 21713, 21479, 21247, 21019, 20792, 20568, 20347, 20127, 19911, 19696,
++        19484, 19274, 19066, 18861, 18658, 18457, 18258, 18061, 17867, 17674, 17484, 17296, 17109, 16925, 16743, 16562};
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1) - GND_H, f, g, e;
++    u32 idx;
++
++    if (!shade)
++        return GND_FULL;
++    f = (X * X + Y * Y) * 1024 / (GND_W * GND_W + GND_H * GND_H);  /* r^2, the corner 1024 */
++    g = (f + f * f / 1024) / 2;
++    if (shade < 0) {
++        e = -shade * VIG_DARK * g / 1024;   /* stops dark, 1/64 */
++        idx = (u32)e;
++        return ((GND_FULL * (u32)pow2[idx & 63] + 16384) >> 15) >> (idx >> 6);
++    }
++    e = shade * VIG_LIGHT * g / 1024;       /* up to 30/64: 2^(e/64) = 2 x 2^-((64 - e)/64) */
++    if (e <= 0)
++        return GND_FULL;
++    return (2 * GND_FULL * (u32)pow2[(64 - e) & 63] + 16384) >> 15;
++}
++
++/* The whole Live View mask into dst (as gnd_mask_fill): the vignette times the ND, 1027 the full gain */
++static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 gnd, u32 line, u32 shape)
++{
++    u32 x, y, a, b;
++
++    for (y = 0; y < GND_H; y++)
++        for (x = 0; x < GND_W; x += 2) {
++            a = vig_gain(x, y, shade) * gnd_gain(x, y, gnd, line, shape) / GND_FULL;
++            b = vig_gain(x + 1, y, shade) * gnd_gain(x + 1, y, gnd, line, shape) / GND_FULL;
++            *dst++ = a | b << 16;
++        }
++}
++
+ #endif
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 4489648..9fcedc5 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -194,6 +194,15 @@
+  * memory input, colour kept (+92/+96 0x04000400). Its handler 0x603d85ef reads nothing of the job but the request's
+  * monochrome grain level (B+0x724, its gain from 0x60531392); A writes our gains over it */
+ #define CASE_LIVE 32
++/* R5-42: the band shading's Live View case (the ART Shade effect): effect code 0xa00 -> case 30 (0x603ecfe4), mode
++ * 0x1002 - input C a mask of u16 gains (1027 full) the hardware scales to the output, keeping its aspect (0x60372fdb) */
++#define CASE_MASK 30
++#define EFFECT_MASK 0xa00
++#define B_MASK 532                          /* input C's descriptor (16 words) */
++#define B_ZOOM 1842                         /* u16, 0x400 1x: the mask's scale divides by it (0x60372fdb) */
++#define LM_FORMAT 0x00a0080cu               /* +8 format 0x80c (u16 gains), +10 the row 160 samples */
++#define LM_SIZE 0x007800a0u                 /* +12/+16 160 x 120 */
++#define LM_MIDDLE 0x003c0050u               /* +24 the middle 80, 60 (the stock Pin Hole mask's: 64, 48 of 128 x 96) */
+ #define MD_MAX 8                            /* debug: mask effect passes dumped (R5-42) */
+ #define PC_MAX 64                           /* debug: Live View pass kinds counted per CPU (R5-42: the ART modes' too) */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
+@@ -308,6 +317,12 @@ typedef struct {
+      * the key of the last live view development S saw (for the log) */
+     u32 lv_key, lv_y, lv_c;
+     u32 lv_gave[CPUS], lv_wrote[CPUS], lv_seen;
++    /* R5-42: the profile's Live View mask (the vignette and the ND, gndmask.h lv_mask_fill) - the job key whose photo
++     * Live View developments take it (0 none), its descriptor for input C (B+532), two buffers (the core task fills the
++     * one not shown, then points the descriptor at it); S counts the passes given it */
++    u32 lm_key, lm_cur, lm_buf[2];
++    u32 lm_desc[16];
++    u32 lm_gave[CPUS], lm_zoom[CPUS];
+ #ifdef OMK_DEBUG
+     /* Caduceus, debug only: the census of the Live View passes (job type below 0x1000) S sees - each new (type, stage,
+      * kind, key, effect, stock case) once per CPU, counted; the core task logs the new ones (R5-19: which passes the
+@@ -425,6 +440,20 @@ static int gate_live(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
+     return *(const u32 *)(ctx + CTX_OUT) == (u32)(B + B_OUT);
+ }
+ 
++/* R5-42: a photo Live View development of the key the mask is for: as gate_live, the effect code none or ours */
++static int gate_mask(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
++{
++    u32 e;
++
++    if (!t->lm_key || key != t->lm_key || *(const u16 *)(B + B_STAGE) != 0 || B[B_KIND] != 0 ||
++        *(const u16 *)(B + B_TYPE) != LIVE_TYPE || *(const u16 *)(B + B_FORMAT) >> 8 != LIVE_CLASS)
++        return 0;
++    e = *(const u16 *)(B + B_EFFECT);
++    if (e != 0 && e != EFFECT_MASK)
++        return 0;
++    return *(const u32 *)(ctx + CTX_OUT) == (u32)(B + B_OUT);
++}
++
+ #ifdef OMK_DEBUG
+ /* Debug: one Live View pass counted (S, any CPU; each CPU writes its own table only, valid last) */
+ static void pass_census(volatile tex_t *t, u32 cpu, const u8 *B, u32 key, u32 stock)
+@@ -529,6 +558,19 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+     pass_census(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
+     md_take(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
+ #endif
++    if (((stock & 0xff) == 0 || (stock & 0xff) == CASE_MASK) && gate_mask(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
++        u32 j, *d = (u32 *)(B + B_MASK);    /* the descriptor and the code each call (the selector runs twice a pass) */
++
++        for (j = 0; j < 16; j++)
++            d[j] = t->lm_desc[j];
++        *(u16 *)(B + B_EFFECT) = EFFECT_MASK;
++        if (!*(const u16 *)(B + B_ZOOM)) {
++            *(u16 *)(B + B_ZOOM) = 0x400;
++            t->lm_zoom[cpu]++;
++        }
++        t->lm_gave[cpu]++;
++        return CASE_MASK;                   /* the mask in place of the grain: one case a pass */
++    }
+     if ((stock & 0xff) != 0)
+         return stock;
+     if (gate_live(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
+@@ -1421,6 +1463,21 @@ static void tex_service(volatile tex_t *t)
+             lv_gave_seen = g;
+         }
+     }
++    {   /* R5-42: the live view mask, its first passes after each change of key */
++        static u32 lm_said, lm_key_said;
++        u32 g = 0, z = 0;
++
++        for (i = 0; i < CPUS; i++) {
++            g += t->lm_gave[i];
++            z += t->lm_zoom[i];
++        }
++        if (t->lm_key != lm_key_said || (g && !lm_said)) {
++            log_diag("grain: live view mask for job key %u (buffer %u at %08x); given %u passes, %u had zoom 0",
++                     t->lm_key, t->lm_cur, t->lm_desc[0], g, z);
++            lm_key_said = t->lm_key;
++            lm_said = g;
++        }
++    }
+     k = drv_alloc_mode();
+     if (k != mode_seen) {
+         log_diag("grain: allocator mode %u", k);
+@@ -1606,6 +1663,65 @@ void drv_grain_live(u32 key, u32 y, u32 c)
+     drv_unlock(st);
+ }
+ 
++/* R5-42: the profile's Live View mask (core task): key 0, or no vignette and no ND - none. 0, -1 values refused, -2 no
++ * driver, -3 no memory (or not in the direct window) */
++int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape)
++{
++    volatile tex_t *t = tex();
++    u32 st, k, next, u;
++
++    if (!t)
++        return -2;
++    if (shade < -5 || shade > 5 || gnd_check(gnd, line, shape) || key >= 12)
++        return -1;
++    if (!key || (!shade && !(gnd & 3))) {
++        t->lm_key = 0;
++        return 0;
++    }
++    for (k = 0; k < 2; k++)
++        if (!t->lm_buf[k]) {
++            u32 a = (u32)mem_alloc(GND_BYTES + 64);
++
++            if (!a)
++                return -3;
++            a = (a + 63) & ~63u;
++            if (a < DIRECT_LO || a + GND_BYTES > DIRECT_HI || (a < GUARD_HI && a + GND_BYTES > GUARD_LO))
++                return -3;
++            t->lm_buf[k] = a;
++        }
++    next = t->lm_key ? t->lm_cur ^ 1 : t->lm_cur;  /* the one no pass reads now */
++    u = t->lm_buf[next] + DRV_UNCACHED;
++    lv_mask_fill((volatile u32 *)u, shade, gnd, line, shape);
++    st = drv_lock();
++    t->lm_desc[1] = 0;
++    t->lm_desc[2] = LM_FORMAT;
++    t->lm_desc[3] = LM_SIZE;
++    t->lm_desc[4] = LM_SIZE;
++    t->lm_desc[5] = 0;
++    t->lm_desc[6] = LM_MIDDLE;
++    for (k = 7; k < 16; k++)
++        t->lm_desc[k] = 0;
++    t->lm_desc[0] = u;                      /* the uncached alias, as the stock descriptors hold */
++    t->lm_cur = next;
++    t->lm_key = key;
++    drv_unlock(st);
++    return 0;
++}
++
++void drv_grain_live_mask_stats(u32 *gave, u32 *zoom)
++{
++    volatile tex_t *t = tex();
++    u32 i;
++
++    *gave = *zoom = 0;
++    if (!t)
++        return;
++    for (i = 0; i < CPUS; i++) {
++        *gave += t->lm_gave[i];
++        *zoom += t->lm_zoom[i];
++    }
++}
++
+ void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen)
+ {
+     volatile tex_t *t = tex();
+diff --git a/tests/host/test_gndmask.c b/tests/host/test_gndmask.c
+index 733aedc..b87c065 100644
+--- a/tests/host/test_gndmask.c
++++ b/tests/host/test_gndmask.c
+@@ -93,6 +93,48 @@ int main(void)
+     if (!gnd_check(4, 50, 0) || !gnd_check(1, 101, 0) || !gnd_check(1, 50, 3) || !gnd_check(1, 50, shape_of(0, 19)) ||
+         !gnd_check(1, 50, shape_of(0, -19)) || !gnd_check(0x100, 50, 0))
+         FAIL("gnd_check takes invalid values");
++    {   /* the Live View mask (R5-42): no vignette and no ND - all full; dark corners below the middle, falling
++           outwards along the diagonal, about 1.5 stops at -5; light corners above it, at most about half a stop; the
++           ND multiplied in */
++        s32 sh;
++        u32 c, mid;
++
++        lv_mask_fill(m, 0, 0, 50, 0);
++        for (y = 0; y < GND_H; y++)
++            for (x = 0; x < GND_W; x++)
++                if (at(x, y) != GND_FULL)
++                    FAIL("lv mask: plain not full at %u,%u: %u", x, y, at(x, y));
++        for (sh = -5; sh <= 5; sh++) {
++            if (!sh)
++                continue;
++            lv_mask_fill(m, sh, 0, 50, 0);
++            mid = at(GND_W / 2, GND_H / 2);
++            c = at(0, 0);
++            if (sh < 0 && !(c < mid && mid >= GND_FULL - 2))
++                FAIL("lv mask %d: corner %u middle %u", (int)sh, c, mid);
++            if (sh > 0 && !(c > mid && c <= GND_FULL * 3 / 2 && mid <= GND_FULL + 2))
++                FAIL("lv mask %d: corner %u middle %u", (int)sh, c, mid);
++            for (x = 1; x < GND_W / 2; x++) {   /* along the diagonal towards the corner */
++                u32 a = at(GND_W / 2 - x, GND_H / 2 - x * GND_H / GND_W), b0 = at(GND_W / 2 - x + 1,
++                                                                                 GND_H / 2 - (x - 1) * GND_H / GND_W);
++                if ((sh < 0 && a > b0) || (sh > 0 && a < b0))
++                    FAIL("lv mask %d: not monotonic at %u (%u, %u)", (int)sh, x, a, b0);
++            }
++            if (at(GND_W - 1, GND_H - 1) != c || at(GND_W - 1, 0) != c || at(0, GND_H - 1) != c)
++                FAIL("lv mask %d: corners differ", (int)sh);
++        }
++        lv_mask_fill(m, -5, 0, 50, 0);
++        if (at(0, 0) > GND_FULL / 2 || at(0, 0) < GND_FULL / 4)
++            FAIL("lv mask -5: corner %u not about 1.5 stops", at(0, 0));
++        lv_mask_fill(m, 0, 2, 50, shape_of(2, 0));
++        if (at(0, 0) != GND_FULL >> 2 || at(0, GND_H - 1) != GND_FULL)
++            FAIL("lv mask: the ND alone %u %u", at(0, 0), at(0, GND_H - 1));
++        lv_mask_fill(m, -5, 2, 50, shape_of(2, 0));
++        g = at(0, 0);
++        lv_mask_fill(m, -5, 0, 50, 0);
++        if (g >= at(0, 0) || g > GND_FULL / 4)
++            FAIL("lv mask: the ND not multiplied in (%u, vignette %u)", g, at(0, 0));
++    }
+     if (!bad)
+         puts("ok");
+     return bad;
+-- 
+2.43.0
+

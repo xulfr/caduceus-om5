@@ -18,6 +18,14 @@
 #define CM_CURRENT "CURRENT.DAT"            /* Studio: each profile's state as applied (kind 1), back after a power-off */
 #define CM_KIND_LINKS 0
 #define CM_KIND_CURRENT 1
+#define CM_X 16                             /* the format v2 fields in a version 1 or 2 record */
+
+/* R5-9: a Monochrome recipe held by Color Creator - its filter as the colour tables' grey rows and its toning as their
+ * tints (the rest of it is the recipe's look and effects). on 0: colour */
+struct cm_mono {
+    u8 on;
+    signed char filter, level, toning;      /* mono.h: MC_FILTER 0..8, MC_LEVEL 0..3, MC_TONING 0..4 */
+};
 
 /* One profile's CADCOLOR state: what values_done gives it */
 struct cm_state {
@@ -27,9 +35,23 @@ struct cm_state {
     u8 index;                               /* held_t.index: look + 1, 0 none */
     char name[LOOK_NAME];                   /* held_t.name (not ended when it fills them) */
     signed char v[EV_COUNT];
-    signed char x[RX_COUNT];
+    signed char x[CM_X];                    /* the format v2 fields a version 1 or 2 record has (RX_* below CM_X) */
     struct rx_curve curve;
+    struct cm_mono mono;                    /* file version 2; 0 in a version 1 record */
+    signed char x_more[RX_COUNT - CM_X];    /* the fields from CM_X on: file version 3 RX_GRAIN_TYPE, version 4 also
+                                               RX_BASE..RX_BASE_MIX, version 5 RX_RGB's, version 6 RX_GRADE's,
+                                               version 7 RX_PINHOLE, RX_WHITE_EDGE, version 8 RX_ART; 0 before */
 };
+#define CM_STATE_V7 (sizeof(struct cm_state) - (RX_COUNT - RX_ART))         /* a version 7 record's length */
+#define CM_STATE_V6 (sizeof(struct cm_state) - (RX_COUNT - RX_PINHOLE))     /* a version 6 record's length */
+#define CM_STATE_V5 (sizeof(struct cm_state) - (RX_COUNT - RX_GRADE))       /* a version 5 record's length */
+#define CM_STATE_V4 (sizeof(struct cm_state) - (RX_COUNT - RX_RGB))         /* a version 4 record's length */
+#define CM_STATE_V3 (sizeof(struct cm_state) - (RX_COUNT - RX_BASE))        /* a version 3 record's length */
+#define CM_STATE_V2 (sizeof(struct cm_state) - (RX_COUNT - CM_X))           /* a version 2 record's length */
+#define CM_STATE_V1 (CM_STATE_V2 - sizeof(struct cm_mono))                  /* a version 1 record's length */
+/* A record's format v2 fields as one array, and back */
+void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT]);
+void cm_x_set(struct cm_state *s, const signed char x[RX_COUNT]);
 
 /* The dial's custom mode as seen at each poll */
 struct cm_track {
@@ -44,7 +66,7 @@ struct cm_track {
 /* What to do on seeing custom mode now (0..4; above 4 counts as 0); linked: now has a link. 0 - nothing (no change) */
 unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 
-/* The file: "CDCM", version 1, 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
+/* The file: "CDCM", version 4 (3, 2 and 1 read too: 3 without the camera base, 2 also without the grain type, 1 also without the mono), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
  * else -1; a record out of range (k >= max_k, a curve over RC_POINTS) is dropped (used 0) */
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);

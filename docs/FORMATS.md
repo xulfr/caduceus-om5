@@ -27,9 +27,13 @@ Record (signed bytes; the offsets are those of the OM-3 project's `LOOKS.BIN` re
 | 42 | Sharpness | −2..2 |
 | 43 | Shading | −5..5 |
 | 44, 45, 46 | Shadows, Midtones, Highlights | −7..7 |
+| 39 | Studio's WB mode for the look (R5-3): 0 not set (Daylight), else the mode + 1: Camera's, Auto, Daylight, Shade, Cloudy, Kelvin | 0..6 |
+| 40 | with Kelvin: the camera's step from 5400 K (`rx_kelvin`, 2000..14000 K) | −35..20 |
 
 Colours run clockwise from Yellow, as on the camera's wheel: Yellow, Orange, Orange-red, Red, Magenta, Violet,
-Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green. Bytes 39, 40 and 47..63 are not read (write zero).
+Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green. Bytes 47..63 are not read (write zero). Bytes 39 and 40 are
+not read by the camera's own check (the legacy firmware's `fl_lo` marks them unused) nor range-checked by CADCOLOR: Studio
+uses them when valid and otherwise falls back to Daylight. JSON: `"wb_mode": "kelvin", "kelvin": 3200` (`card/mklooks.py`, LookLab).
 Name: 1–12 printable ASCII characters, zero-padded. `@` is not allowed: the camera treats it as a display
 command. The camera checks the first 12 name bytes and rejects an empty name, `@`, control characters and
 non-ASCII bytes. Older saved names containing these bytes display `?` in their place; stored settings are

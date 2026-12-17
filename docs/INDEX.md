@@ -30,6 +30,7 @@
 ## Release preparation
 
 - [Install Caduceus on OMKit: OMKit's loader once, then the card (for the first OMKit-based alpha)](INSTALL-OMKIT.md)
+- [Next camera day: what to check, how to pack the release and debug cards](CAMERA-DAY-CHECKLIST.md)
 - [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)
 - [Release notes draft for the first OMKit-based alpha (not published)](RELEASE-NOTES-DRAFT.md)
 - [Retired tooling of the card-only loader line](../tools/archive/card-only-loader/README.md)

@@ -1,0 +1,362 @@
+From fe39e8de579f985a2d095973c8e847880f190091 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:30:02 +0000
+Subject: [PATCH] R5-42: Shade and Frame by our own masks, in Live View and on
+ the stills (not the ART planner)
+
+---
+ src/core/grain.c                     | 30 +++++++++----
+ src/core/include/omk_drv.h           |  3 +-
+ src/platform/om5m2/fw1100/gndmask.h  | 66 ++++++++++++++++++++++++++--
+ src/platform/om5m2/fw1100/graindrv.c | 10 ++---
+ src/sdk/include/omk_api.h            |  3 +-
+ tests/host/test_gndmask.c            | 49 ++++++++++++++++-----
+ 6 files changed, 131 insertions(+), 30 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index c9d1219..7bc6a59 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -147,7 +147,7 @@ static struct {
+     u32 lv_pct, lv_key, lv_y, lv_c;
+     /* R5-42: the profile's vignette and ND in its live view (the driver's mask on case 30) - [grain] live_mask (1 on), and
+      * the key, shading and ND given (lm_sent: given once) */
+-    u32 lm_on, lm_sent, lm_key, lm_gnd, lm_pin, lm_edge;
++    u32 lm_on, lm_sent, lm_key, lm_gnd, lm_pin, lm_edge, lm_form;
+     s32 lm_shade;
+     u32 pin, edge;                          /* API 50: the profile's Pin Hole and White Edge 0..5 */
+     /* Core 0075: the profile's ART effect (OMK_ART_*, 0 none); [grain] live_art (0 off, 1 stills - core 0076's default,
+@@ -341,6 +341,13 @@ static int grn_load(u32 k, u32 *ms)
+     return 0;
+ }
+ 
++/* Core 0080: the ART effect done by our mask instead of the planner - Shade top and bottom (OMK_ART 5) 1, left and right
++ * (6) 2, Frame (7) 3 (gndmask.h LV_FORM_*); 0 the others */
++static u32 art_form(u32 art)
++{
++    return art == OMK_ART_SHADE_TB ? 1 : art == OMK_ART_SHADE_LR ? 2 : art == OMK_ART_FRAME ? 3 : 0;
++}
++
+ /* The gain the look's stills (or, API 38, a colour profile's) get now, and the allocator's layout: to the driver when
+  * they change */
+ static void gl_publish(void)
+@@ -349,7 +356,8 @@ static void gl_publish(void)
+     /* the optics layer on a still without grain: the mask route's list without the blend (its step is in that list) -
+      * a tile is still needed (the list's texture is built, not blended) */
+     /* the list alone (no grain blended) needs no tile since API 38: the driver builds no texture for it */
+-    u32 opt = !gain && (optics_route() || (gl.prof && (gl.shade || gl.gnd || (gl.lm_on && (gl.pin || gl.edge)))));
++    u32 opt = !gain && (optics_route() || (gl.prof && (gl.shade || gl.gnd || (gl.lm_on && (gl.pin || gl.edge ||
++                                                                                           art_form(gl.art))))));
+     /* a profile's stills only on the mask route (the driver refuses the others): the large layout only then */
+     u32 pok = gl.prof && mk.given && mk.route != DRV_GRAIN_GF, large = (gl.look || pok) && (gain || opt);
+ 
+@@ -397,7 +405,9 @@ static void gl_publish(void)
+         static const char *const art_name[OMK_ART_MAX + 1] = {"none", "Soft Focus", "Star Light", "Blur top and bottom",
+                                                              "Blur left and right", "Shade top and bottom",
+                                                              "Shade left and right", "Frame"};
+-        u32 ak = gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX ? gl.prof : 0, af = ak ? art_flag[gl.art] : 0;
++        /* core 0080: Shade and Frame by our mask (Live View and stills), not the planner */
++        u32 ak = gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX && !(gl.lm_on && art_form(gl.art)) ? gl.prof : 0,
++            af = ak ? art_flag[gl.art] : 0;
+ 
+         if (!af)
+             ak = 0;
+@@ -423,13 +433,14 @@ static void gl_publish(void)
+     }
+     {   /* R5-42: the profile's shading and ND in its live view, our gain mask on the photo live view development */
+         u32 mk = gl.lm_on && gl.prof && !gl.lx_flag ? gl.prof : 0, mg = mk ? gl.gnd : 0, mp = mk ? gl.pin : 0, me = mk ? gl.edge : 0;
++        u32 mf = mk ? art_form(gl.art) : 0;
+         s32 ms = mk ? gl.shade : 0;
+ 
+-        if (!ms && !(mg & 3) && !mp && !me)
++        if (!ms && !(mg & 3) && !mp && !me && !mf)
+             mk = mg = 0, ms = 0;
+         if (!gl.lm_sent || mk != gl.lm_key || ms != gl.lm_shade || mg != gl.lm_gnd || mp != gl.lm_pin ||
+-            me != gl.lm_edge) {
+-            int rc = drv_grain_live_mask(mk, ms, mg & 0xff, mg >> 8 & 0xff, mg >> 16 & 0xff, mp, me);
++            me != gl.lm_edge || mf != gl.lm_form) {
++            int rc = drv_grain_live_mask(mk, ms, mg & 0xff, mg >> 8 & 0xff, mg >> 16 & 0xff, mp, me, mf);
+ 
+             if (rc != -2) {                 /* no driver yet: again at the next publish */
+                 gl.lm_sent = 1;
+@@ -438,14 +449,17 @@ static void gl_publish(void)
+                 gl.lm_gnd = mg;
+                 gl.lm_pin = mp;
+                 gl.lm_edge = me;
++                gl.lm_form = mf;
+                 if (rc)
+                     log_printf(OMK_LOG_ERROR, "grain: the live view mask not taken (%d)", rc);
+                 else if (mk && me)
+                     log_printf(OMK_LOG_INFO, "grain: live view and stills of job key %u: White Edge %u (case 13)", mk, me);
+                 else if (mk)
+                     log_printf(OMK_LOG_INFO, "grain: live view of job key %u: our mask, shading %d, ND %u stops %s %u %% "
+-                               "shape %x, Pin Hole %u (case 30%s)", mk, (int)ms, mg & 3, mg & 0x80 ? "below" : "above",
+-                               mg >> 8 & 0xff, mg >> 16 & 0xff, mp, mp ? "; the stills too" : "");
++                               "shape %x, Pin Hole %u, %s (case 30; the stills too)", mk, (int)ms, mg & 3,
++                               mg & 0x80 ? "below" : "above", mg >> 8 & 0xff, mg >> 16 & 0xff, mp,
++                               mf == 1 ? "Shade top and bottom" : mf == 2 ? "Shade left and right" : mf == 3 ? "Frame" :
++                               "no Shade or Frame");
+                 else
+                     log_printf(OMK_LOG_INFO, "grain: no mask in live view");
+             }
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 72c93e9..0050687 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -310,7 +310,8 @@ void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen);
+  * White Edge the profile's stills take the mask too, on their pass to the outputs (core 0074; not with Bloom or
+  * Halation, whose chain has its own). 0; -1 bad
+  * values; -2 no driver; -3 no memory. drv_grain_live_mask_stats: passes given it, and those whose zoom was 0 (set 1x) */
+-int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge);
++int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge, u32 form);   /* core 0080: form
++                                               1 Shade top and bottom, 2 left and right, 3 Frame (our masks) */
+ void drv_grain_live_mask_stats(u32 *gave, u32 *zoom, u32 *stills);
+ /* Core 0075: the profile's ART effect - its photo Live View jobs and stills (job key `key`) get the effect's flag (0x40
+  * Star Light, 0x80 Soft Focus, 0x100 / 0x200 Blur, 0x800 / 0x1000 Shade, 0x8000 Frame) and the firmware's effect
+diff --git a/src/platform/om5m2/fw1100/gndmask.h b/src/platform/om5m2/fw1100/gndmask.h
+index e0d93a9..94a02af 100644
+--- a/src/platform/om5m2/fw1100/gndmask.h
++++ b/src/platform/om5m2/fw1100/gndmask.h
+@@ -174,16 +174,74 @@ static inline u32 edge_weight(u32 x, u32 y, u32 edge)
+     return lv_fall(r, r0, r0 + 256 + 31 * edge);
+ }
+ 
+-/* The whole Live View mask into dst (as gnd_mask_fill): the vignette times the ND times Pin Hole, 1027 the full gain */
+-static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin)
++/* Caduceus (R5-42, core 0080): the ART filters' Shade and Frame as masks of ours, so they show in Live View too (the
++ * firmware's own need the ART planner, which a profile's Live View job never runs). LV_FORM_SHADE_TB / _LR: the ends
++ * darkened, clear over the middle 30 % (of the half-height or half-width), a smoothstep to LV_SHADE_STOPS at the edge.
++ * LV_FORM_FRAME: a black border with rounded corners, its inner edge a little uneven (a fixed hash along it), soft
++ * over a sample. Gains 0..1024 */
++#define LV_FORM_SHADE_TB 1
++#define LV_FORM_SHADE_LR 2
++#define LV_FORM_FRAME 3
++#define LV_FORM_MAX 3
++#define LV_SHADE_STOPS 160                  /* 1/64 stops at the edge: 2.5 */
++#define LV_FRAME_IN 5                       /* the border, in samples (1/120 of the height): about 4 % */
++
++static inline u32 lv_stops(u32 idx)         /* 1024 x 2^-(idx / 64) */
++{
++    static const u16 pow2[64] = {
++        32768, 32415, 32066, 31720, 31379, 31041, 30706, 30376, 30048, 29725, 29405, 29088, 28774, 28464, 28158, 27855,
++        27554, 27258, 26964, 26674, 26386, 26102, 25821, 25543, 25268, 24995, 24726, 24460, 24196, 23936, 23678, 23423,
++        23170, 22921, 22674, 22430, 22188, 21949, 21713, 21479, 21247, 21019, 20792, 20568, 20347, 20127, 19911, 19696,
++        19484, 19274, 19066, 18861, 18658, 18457, 18258, 18061, 17867, 17674, 17484, 17296, 17109, 16925, 16743, 16562};
++
++    if (idx >= 64 * 10)
++        return 0;
++    return ((1024u * pow2[idx & 63] + 16384) >> 15) >> (idx >> 6);
++}
++
++static inline u32 form_gain(u32 x, u32 y, u32 form)
++{
++    if (form == LV_FORM_SHADE_TB || form == LV_FORM_SHADE_LR) {
++        s32 v = form == LV_FORM_SHADE_TB ? (s32)(2 * y + 1) - GND_H : (s32)(2 * x + 1) - GND_W;
++        u32 n = form == LV_FORM_SHADE_TB ? GND_H : GND_W, d = (u32)(v < 0 ? -v : v) * 1024 / n;
++
++        return lv_stops((1024 - lv_fall(d, 307, 1024)) * LV_SHADE_STOPS / 1024);
++    }
++    if (form == LV_FORM_FRAME) {
++        /* the distance inside the border's inner edge, in 1/16 samples: the nearest side, the corners round (radius 6) */
++        s32 dx = (s32)(x < GND_W / 2 ? x : GND_W - 1 - x), dy = (s32)(y < GND_H / 2 ? y : GND_H - 1 - y), r = 6, d, t;
++        u32 h = (x < GND_W / 2 ? x : GND_W - 1 - x) * 7 + (y < GND_H / 2 ? y : GND_H - 1 - y) * 13, wob;
++
++        dx = (dx - LV_FRAME_IN) * 16;
++        dy = (dy - LV_FRAME_IN) * 16;
++        if (dx < r * 16 && dy < r * 16) {   /* a corner: from the corner circle's centre */
++            s32 cx = r * 16 - dx, cy = r * 16 - dy;
++
++            d = r * 16 - (s32)lv_isqrt((u32)(cx * cx + cy * cy));
++        } else {
++            d = dx < dy ? dx : dy;
++        }
++        h = (h * 2654435761u) >> 28;        /* 0..15: the edge's unevenness, up to a sample */
++        wob = h;
++        d -= (s32)wob;
++        t = d + 8;                          /* soft over a sample */
++        return t <= 0 ? 0 : t >= 16 ? 1024 : (u32)t * 64;
++    }
++    return 1024;
++}
++
++/* The whole Live View mask into dst (as gnd_mask_fill): the vignette times the ND times Pin Hole times Shade or Frame,
++ * 1027 the full gain */
++static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 form)
+ {
+     u32 x, y, a, b;
+ 
+     for (y = 0; y < GND_H; y++)
+         for (x = 0; x < GND_W; x += 2) {
+-            a = vig_gain(x, y, shade) * gnd_gain(x, y, gnd, line, shape) / GND_FULL * pin_gain(x, y, pin) / 1024;
++            a = vig_gain(x, y, shade) * gnd_gain(x, y, gnd, line, shape) / GND_FULL * pin_gain(x, y, pin) / 1024 *
++                form_gain(x, y, form) / 1024;
+             b = vig_gain(x + 1, y, shade) * gnd_gain(x + 1, y, gnd, line, shape) / GND_FULL * pin_gain(x + 1, y, pin) /
+-                1024;
++                1024 * form_gain(x + 1, y, form) / 1024;
+             *dst++ = a | b << 16;
+         }
+ }
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 8eb3cb5..6520545 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -1852,16 +1852,16 @@ void drv_grain_live(u32 key, u32 y, u32 c)
+ 
+ /* R5-42: the profile's Live View mask (core task): key 0, or no vignette and no ND - none. 0, -1 values refused, -2 no
+  * driver, -3 no memory (or not in the direct window) */
+-int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge)
++int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pin, u32 edge, u32 form)
+ {
+     volatile tex_t *t = tex();
+     u32 st, k, next, u;
+ 
+     if (!t)
+         return -2;
+-    if (shade < -5 || shade > 5 || gnd_check(gnd, line, shape) || key >= 12 || pin > 5 || edge > 5)
++    if (shade < -5 || shade > 5 || gnd_check(gnd, line, shape) || key >= 12 || pin > 5 || edge > 5 || form > LV_FORM_MAX)
+         return -1;
+-    if (!key || (!shade && !(gnd & 3) && !pin && !edge)) {
++    if (!key || (!shade && !(gnd & 3) && !pin && !edge && !form)) {
+         t->lm_key = 0;
+         t->smask = 0;
+         return 0;
+@@ -1888,7 +1888,7 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     if (edge)                               /* White Edge: its weights (one case a pass - the gains not with it) */
+         lv_edge_fill((volatile u32 *)u, edge);
+     else
+-        lv_mask_fill((volatile u32 *)u, shade, gnd, line, shape, pin);
++        lv_mask_fill((volatile u32 *)u, shade, gnd, line, shape, pin, form);
+     st = drv_lock();
+     t->lm_desc[1] = 0;
+     t->lm_desc[2] = LM_FORMAT;
+@@ -1903,7 +1903,7 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     t->lm_code = edge ? EFFECT_EDGE : EFFECT_MASK;
+     t->lm_case = edge ? CASE_EDGE : CASE_MASK;
+     t->lm_key = key;
+-    t->smask = pin || edge || shade || (gnd & 3);   /* core 0078: the vignette's stills by our mask too, as its Live View
++    t->smask = pin || edge || shade || (gnd & 3) || form;   /* core 0078: the vignette's stills by our mask too, as its Live View
+                                                        (the firmware's shading pass gave a much weaker one) */
+     drv_unlock(st);
+     return 0;
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 83285e8..e1d93e0 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -105,7 +105,8 @@ typedef struct omk_prof_fx {
+                                                Live View) */
+     /* API 51: one of the ART filters' own effects (OMK_ART_*), made by the firmware's effect passes in Live View and on
+      * the stills; 0 none. With one, the stills have no film grain, and the shading, ND, Pin Hole and White Edge above
+-     * are not used. Read from modules built for API 51 or later only */
++     * are not used. Read from modules built for API 51 or later only. Core 0080: Shade and Frame are masks of the core's
++     * own instead (gndmask.h), in Live View and on the stills, multiplied with the vignette and Pin Hole */
+     u8 art;
+ } omk_prof_fx;
+ #define OMK_ART_SOFT 1                      /* Soft Focus */
+diff --git a/tests/host/test_gndmask.c b/tests/host/test_gndmask.c
+index 9af6909..9254a1c 100644
+--- a/tests/host/test_gndmask.c
++++ b/tests/host/test_gndmask.c
+@@ -99,7 +99,7 @@ int main(void)
+         s32 sh;
+         u32 c, mid;
+ 
+-        lv_mask_fill(m, 0, 0, 50, 0, 0);
++        lv_mask_fill(m, 0, 0, 50, 0, 0, 0);
+         for (y = 0; y < GND_H; y++)
+             for (x = 0; x < GND_W; x++)
+                 if (at(x, y) != GND_FULL)
+@@ -107,7 +107,7 @@ int main(void)
+         for (sh = -5; sh <= 5; sh++) {
+             if (!sh)
+                 continue;
+-            lv_mask_fill(m, sh, 0, 50, 0, 0);
++            lv_mask_fill(m, sh, 0, 50, 0, 0, 0);
+             mid = at(GND_W / 2, GND_H / 2);
+             c = at(0, 0);
+             if (sh < 0 && !(c < mid && mid >= GND_FULL - 2))
+@@ -123,18 +123,18 @@ int main(void)
+             if (at(GND_W - 1, GND_H - 1) != c || at(GND_W - 1, 0) != c || at(0, GND_H - 1) != c)
+                 FAIL("lv mask %d: corners differ", (int)sh);
+         }
+-        lv_mask_fill(m, -5, 0, 50, 0, 0);
++        lv_mask_fill(m, -5, 0, 50, 0, 0, 0);
+         if (at(0, 0) > GND_FULL / 6 || at(0, 0) < GND_FULL / 12)
+             FAIL("lv mask -5: corner %u not about 3 stops", at(0, 0));
+-        lv_mask_fill(m, 5, 0, 50, 0, 0);
++        lv_mask_fill(m, 5, 0, 50, 0, 0, 0);
+         if (at(0, 0) < GND_FULL * 3 / 2)
+             FAIL("lv mask 5: corner %u not about a stop", at(0, 0));
+-        lv_mask_fill(m, 0, 2, 50, shape_of(2, 0), 0);
++        lv_mask_fill(m, 0, 2, 50, shape_of(2, 0), 0, 0);
+         if (at(0, 0) != GND_FULL >> 2 || at(0, GND_H - 1) != GND_FULL)
+             FAIL("lv mask: the ND alone %u %u", at(0, 0), at(0, GND_H - 1));
+-        lv_mask_fill(m, -5, 2, 50, shape_of(2, 0), 0);
++        lv_mask_fill(m, -5, 2, 50, shape_of(2, 0), 0, 0);
+         g = at(0, 0);
+-        lv_mask_fill(m, -5, 0, 50, 0, 0);
++        lv_mask_fill(m, -5, 0, 50, 0, 0, 0);
+         if (g >= at(0, 0) || g > GND_FULL / 4)
+             FAIL("lv mask: the ND not multiplied in (%u, vignette %u)", g, at(0, 0));
+     }
+@@ -144,7 +144,7 @@ int main(void)
+         u32 lv, prev = GND_FULL + 1, e0;
+ 
+         for (lv = 1; lv <= 5; lv++) {
+-            lv_mask_fill(m, 0, 0, 50, 0, lv);
++            lv_mask_fill(m, 0, 0, 50, 0, lv, 0);
+             if (at(GND_W / 2, GND_H / 2) < GND_FULL - 4 || at(30, 22) >= prev || at(0, 0) > GND_FULL / 2)
+                 FAIL("pin hole %u: middle %u corner %u, inside %u (before %u)", lv, at(GND_W / 2, GND_H / 2), at(0, 0),
+                      at(30, 22), prev);
+@@ -152,12 +152,12 @@ int main(void)
+                 FAIL("pin hole %u: not round (%u, %u)", lv, at(GND_W / 2 - 50, GND_H / 2), at(GND_W / 2, GND_H / 2 - 50));
+             prev = at(30, 22);
+         }
+-        lv_mask_fill(m, 0, 0, 50, 0, 5);
++        lv_mask_fill(m, 0, 0, 50, 0, 5, 0);
+         if (at(0, 0) != 0)
+             FAIL("pin hole 5: corner %u not black", at(0, 0));
+-        lv_mask_fill(m, -3, 0, 50, 0, 2);
++        lv_mask_fill(m, -3, 0, 50, 0, 2, 0);
+         g = at(10, 10);
+-        lv_mask_fill(m, 0, 0, 50, 0, 2);
++        lv_mask_fill(m, 0, 0, 50, 0, 2, 0);
+         if (g >= at(10, 10))
+             FAIL("pin hole with vignette not darker (%u, %u)", g, at(10, 10));
+         prev = 1025;
+@@ -177,6 +177,33 @@ int main(void)
+         if (at(0, 0) != 1024)
+             FAIL("white edge 0 not plain");
+     }
++    {   /* core 0080: Shade top/bottom and left/right - clear in the middle, about 2.5 stops at the ends, falling outwards;
++           Frame - a black border about 4 % wide, the inside full */
++        u32 f, mid, end;
++
++        for (f = LV_FORM_SHADE_TB; f <= LV_FORM_SHADE_LR; f++) {
++            lv_mask_fill(m, 0, 0, 50, 0, 0, f);
++            mid = at(GND_W / 2, GND_H / 2);
++            end = f == LV_FORM_SHADE_TB ? at(GND_W / 2, 0) : at(0, GND_H / 2);
++            if (mid < GND_FULL - 2 || end > GND_FULL / 4 || end < GND_FULL / 8)
++                FAIL("shade %u: middle %u end %u", f, mid, end);
++            if (f == LV_FORM_SHADE_TB ? at(0, GND_H / 2) < GND_FULL - 2 : at(GND_W / 2, 0) < GND_FULL - 2)
++                FAIL("shade %u: the other way not clear", f);
++            for (y = 1; y < GND_H / 2; y++)
++                if (f == LV_FORM_SHADE_TB && at(GND_W / 2, y - 1) > at(GND_W / 2, y))
++                    FAIL("shade %u: not monotonic at %u", f, y);
++        }
++        lv_mask_fill(m, 0, 0, 50, 0, 0, LV_FORM_FRAME);
++        if (at(0, 0) || at(0, GND_H / 2) || at(GND_W / 2, 0) || at(GND_W - 1, GND_H - 1) || at(2, GND_H / 2))
++            FAIL("frame: border not black (%u %u %u)", at(0, 0), at(0, GND_H / 2), at(2, GND_H / 2));
++        if (at(GND_W / 2, GND_H / 2) < GND_FULL - 2 || at(12, GND_H / 2) < GND_FULL - 2 || at(GND_W / 2, 12) < GND_FULL - 2)
++            FAIL("frame: inside not full (%u %u)", at(12, GND_H / 2), at(GND_W / 2, 12));
++        if (at(LV_FRAME_IN + 1, LV_FRAME_IN + 1))
++            FAIL("frame: corner not rounded (%u)", at(LV_FRAME_IN + 1, LV_FRAME_IN + 1));
++        lv_mask_fill(m, -5, 0, 50, 0, 0, LV_FORM_FRAME);
++        if (at(GND_W / 2, GND_H / 2) < GND_FULL - 2 || at(0, 0))
++            FAIL("frame with the vignette");
++    }
+     if (!bad)
+         puts("ok");
+     return bad;
+-- 
+2.43.0
+

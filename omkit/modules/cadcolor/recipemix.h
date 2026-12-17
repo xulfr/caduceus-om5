@@ -23,6 +23,9 @@
  *  - the WB mode: the larger share's, except that two modes with a colour temperature (Daylight, Shade, Cloudy, Kelvin)
  *    that differ give Kelvin, their temperatures blended (in K, by the share) and held to the camera's nearest step.
  *    The Kelvin of a recipe not in Kelvin mode is the larger share's. The A-B / G-M shift blends as above on top.
+ *  - the camera base (R5-25): each recipe gives each picture mode a share (RX_BASE's 10 - mix, RX_BASE2's mix, in tens);
+ *    the blend's shares are A's x (100 - w) + B's x w, and it keeps the two largest (a tie: the lower mode first), the
+ *    second's share of those two rounded to tens (0: none);
  * Monochrome recipes are not mixed (their filter and toning are discrete). */
 #ifndef RECIPEMIX_H
 #define RECIPEMIX_H
@@ -45,7 +48,36 @@
 #define RX_GND_LINE 13                      /* the line -10..10 x 5 % of the height from the middle, + lower */
 #define RX_GND_EDGE 14                      /* its transition 0..2: soft (20 % of the height), medium, hard (5 %) */
 #define RX_GND_TILT 15                      /* its tilt -9..9 x 10 degrees, + clockwise */
-#define RX_COUNT 16
+#define RX_GRAIN_TYPE 16                    /* the grain's tile, 0..RX_GRAIN_TYPES-1 in rx_grain_files' order (0: Classic 400,
+                                               also a recipe saved before it); chosen, not mixed: from the larger share */
+#define RX_BASE 17                          /* R5-25: the camera's picture mode the recipe sits on, enum rx_base (0: Natural,
+                                               the Colour Profile's own; also a recipe saved before it) */
+#define RX_BASE2 18                         /* a second picture mode mixed in, enum rx_base ... */
+#define RX_BASE_MIX 19                      /* ... its share 0..RX_BASE_MIX_MAX x 10 % (0: none; then RX_BASE2 is 0) */
+#define RX_RGB 20                           /* R G B curves (owner 2026-12-14): per channel black, shadows, midtones,
+                                               highlights, white -RX_RGB_MAX..RX_RGB_MAX, at RX_RGB + 5 * channel + point */
+#define RX_RGB_N 15
+#define RX_RGB_MAX 10
+#define RX_GRADE 35                         /* the colour grade (owner 2026-12-14, as RapidRaw's) over the tints (EV_TINTS): */
+#define RX_GR_FINE 35                       /*   each zone's hue between its colour's: -1..1 x 10 degrees (shadows, mids, highs) */
+#define RX_GR_LUM 38                        /*   each zone's luminance -10..10 */
+#define RX_GR_BLEND 41                      /*   the zones' overlap -5..5 (0: as before; RapidRaw's 50) */
+#define RX_GR_HUE 42                        /*   the global zone: hue 0..35 (x 10 degrees, as the tints' order), */
+#define RX_GR_SAT 43                        /*   its strength 0..10, */
+#define RX_GR_GLUM 44                       /*   its luminance -10..10 */
+#define RX_GRADE_N 10
+#define RX_PINHOLE 45                       /* R5-42 (core API 50): the ART filters' Pin Hole 0..RX_ART_MAX (0 none), */
+#define RX_WHITE_EDGE 46                    /*   White Edge the same - Live View and stills */
+#define RX_ART_MAX 5
+#define RX_ART 47                           /* core API 51: one of the ART filters' effects, 0 none, 1..RX_ART_EFFECTS as
+                                               OMK_ART_* (Soft Focus, Star Light, Blur top/bottom, left/right, Shade
+                                               top/bottom, left/right, Frame) - stills (core 0076) */
+#define RX_ART_EFFECTS 7
+#define RX_GR_LUM_MAX 10
+#define RX_GR_BLEND_MAX 5
+#define RX_COUNT 48
+#define RX_GRAIN_TYPES 11
+#define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3
 #define RX_GND_LINE_MAX 10
 #define RX_GND_EDGE_MAX 2
@@ -59,6 +91,16 @@
 /* RXW_CAMERA: not set, the recipe leaves the camera's WB as it is. The others are the camera's WB modes of those names */
 enum rx_wb { RXW_CAMERA, RXW_AUTO, RXW_DAYLIGHT, RXW_SHADE, RXW_CLOUDY, RXW_KELVIN, RXW_COUNT };
 extern const char *const rx_wb_names[RXW_COUNT];
+/* R5-25: the camera's picture modes a Colour Profile's recipe may sit on: their tone and saturation (core API 45) under
+ * the recipe's own. A blend of two recipes blends their modes: each recipe is a share of up to two modes, the blend
+ * keeps the two with the largest shares (recipe_mix) */
+enum rx_base { RXB_NATURAL, RXB_VIVID, RXB_MUTED, RXB_PORTRAIT, RXB_COUNT };
+extern const char *const rx_base_names[RXB_COUNT];
+/* The share (0..RX_BASE_MIX_MAX) of mode m in the recipe's fields x */
+int rx_base_share(const signed char x[RX_COUNT], int m);
+/* OMKit's bundled grain tiles (OMKIT/GRAIN, CC BY 4.0): their 8.3 file names and the names Studio shows */
+extern const char *const rx_grain_files[RX_GRAIN_TYPES];
+extern const char *const rx_grain_names[RX_GRAIN_TYPES];
 
 /* A freeform tone curve (ROADMAP section 4): n points (in, out) on Y, 0..255 each, in strictly increasing; n 0 - none
  * (the camera's tone as it is), else 2..RC_POINTS. Read as a monotone cubic through the points (Fritsch-Carlson tangents

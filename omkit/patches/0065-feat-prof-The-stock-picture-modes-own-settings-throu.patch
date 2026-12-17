@@ -1,0 +1,332 @@
+From e05465ef1c3b519edac4b08e4095fcd376f0a8f3 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 13:27:39 +0000
+Subject: [PATCH] feat(prof): The stock picture modes' own settings through
+ prof_write (API 49)
+
+Contrast, sharpness, saturation, gradation, the i-Enhance effect, Monotone's and
+the monochrome ART filters' filter and toning, and each ART filter's effect, with
+their stock descriptors' values; the picture mode rebuilt after such a write so
+the mode in force takes them at once.
+---
+ docs/platform/om5m2/picture-modes.md | 31 ++++++++++++++
+ docs/sdk.md                          |  2 +-
+ src/platform/om5m2/fw1100/drv.c      |  5 +++
+ src/platform/om5m2/fw1100/pictprof.c | 12 ++++++
+ src/platform/om5m2/fw1100/pmkey.h    | 62 +++++++++++++++++++++++++++-
+ src/sdk/include/omk_api.h            | 12 +++++-
+ tests/host/host_drv.c                | 15 ++++---
+ tests/host/test_core.c               |  8 ++++
+ tests/host/test_pmkey.c              | 13 ++++++
+ 9 files changed, 151 insertions(+), 9 deletions(-)
+
+diff --git a/docs/platform/om5m2/picture-modes.md b/docs/platform/om5m2/picture-modes.md
+index 959b5e9..f820f0b 100644
+--- a/docs/platform/om5m2/picture-modes.md
++++ b/docs/platform/om5m2/picture-modes.md
+@@ -198,6 +198,37 @@ live view: image module context <-- stored settings by kind (raw 111, 903/989, e
+ 
+ General Highlight & Shadow is 383 / 691 / 382 (high, middle, low). (static analysis)
+ 
++### 4.5. The stock picture modes' own settings
++
++Each stock mode's handler in the builder (dispatcher jump table `0x60499718`, by mode number) reads the mode's own
++settings; the wrapper writes them to the effective settings (8 contrast, 7 sharpness, 59 saturation, 105 gradation and
++1806 its Auto flag, 306 the i-Enhance effect, 130 / 131 filter / toning, 867 the ART effect). (static analysis)
++
++| Mode | Contrast / Sharpness / Saturation | Gradation (+ Auto flag) | Other |
++|---|---|---|---|
++| i-Enhance | 295 / 296 / 297 | 310 (1848) | effect 298: -1 Low, 0 Standard, 1 High |
++| Vivid | 117 / 118 / 119 | 311 (1849) | |
++| Natural | 120 / 121 / 122 | 312 (1850) | |
++| Muted | 123 / 124 / 125 | 313 (1851) | |
++| Portrait | 181 / 182 / 183 | 314 (1852) | |
++| Monotone | 126 / 127 / - | 315 (1853) | filter 128, toning 129 (0..4) |
++| Custom | 205 / 206 / 207 | 208 (1808) | filter 209, toning 210, effect 308 |
++
++- Contrast, sharpness and saturation are -2..2. Gradation is a group of the level and the Auto flag; its mode numbers
++  are 0 Low Key (-1, 0), 1 Normal (0, 0), 2 High Key (1, 0), 3 Auto (0, 1); the camera lists them 3, 1, 2, 0.
++  Filter 0..4 None, Yellow, Orange, Red, Green; toning 0..4 None, Sepia, Blue, Purple, Green. Defaults 0 (Gradation
++  Normal). (static analysis)
++- ART filters: mode 29 + k for each variant; the handler sets the variant and reads one effect setting (the ART effect,
++  code 1 Soft Focus, 2 Pin Hole, 3 Frame, 4 White Edge, 5 Star Light, 6 / 7 Blur, 8 / 9 Shade, from the job flag
++  converter `0x6042394c`), each with its own allowed codes: Pop Art I / II 369 / 868 (0..7); Soft Focus 373 (0, 4, 5);
++  Pale & Light Color 374 / 869 (0..4, 6, 7); Light Tone 377 (0, 3, 6, 7); Grainy Film 370 / 870 (0, 2, 3, 4) with filter /
++  toning 460 / 462, 882 / 884; Pin Hole 371 / 871 / 872 (0, 3); Diorama 378 / 873 (0, 3); Cross Process 375 / 874 (0, 2,
++  3, 4, 6, 7); Gentle Sepia 376 (0..4, 6, 7); Dramatic Tone 372 / 875 (0, 2..7) with filter / toning 461 / 463, 883 /
++  885; Key Line 379 / 876 (0..5); Watercolor 466 / 877 (0..4); Vintage 659 / 878 / 879 (0..9); Partial Color 661 / 880 /
++  881 (0..7); Bleach Bypass 1461 / 1462 and Instant Film 1475 (0..9). (static analysis)
++- A write of these settings does not rebuild the picture mode (only a write of 111 does): OMKit's `prof_write` (API 49)
++  calls the 111 callback after it. (static analysis; OMKit code)
++
+ ## 5. Profiles: colour, monochrome, Color Creator, filters
+ 
+ ### 5.1. Colour and monochrome profiles
+diff --git a/docs/sdk.md b/docs/sdk.md
+index f65807a..5f14508 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -214,7 +214,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)` | 8 | owner only: sets a picture (copied; `pixels` may be freed after the call). A mode icon must have the full width, a label may be narrower. 0; -1 - not the owner, bad id or size; -2 - no memory; -3 - the firmware's table is not as expected; -4 (API 47) - not now: a screen of the camera is over shooting (the control panel, the picture mode screen, a menu) or a visit is open, try again later |
+ | `int prof_mono_matrix(omk_mod *m, u32 filter, u32 level, const s16 *matrix)` | 10 | owner only: the 3x3 colour filter matrix (nine `s16` in the camera's fixed point) of a monochrome filter 1..8 at level 1..3; `matrix` 0 - back to the camera's own. 0; -1 - not the owner, bad arguments or no room; -3 - the firmware's table is not as expected |
+ | `int prof_mono_matrix_get(u32 filter, u32 level, s16 *matrix)` | 18 | any module: the camera's own matrix, also while it is replaced. 0; -1 - bad arguments; -3 - the table is not as expected |
+-| `int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)` | 25 | any module, only from its REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, in that call: writes up to 32 Color Profile settings through the firmware's setter, as the camera's own editor does (OM-5 Mark II 1.1: Sharpness 904..906, Contrast 908..910 -2..2; saturations 928..963 -5..5; Highlights / Midtones / Shadows 976..984 -7..7). All checked before any is written. Ordinary stock values: they persist and the camera without OMKit shows them. Since API 46 also from a handler of `OMK_EV_PM_KEY` for any key while a module's visit is up (a visit's preview while the user moves through its list; the module restores the profile's values itself if the user leaves without choosing). Since API 26 also from a handler of `OMK_EV_PROF_CHANGE`, and white balance too: the WB mode 1578 (0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9), the custom WB's Kelvin 1632 (the camera's 56 steps, 2000..14000), the A-B and G-M shifts 1580 + k and 1593 + k -7..7, k the mode's place in 0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9. 0; -1 - bad arguments or a pair outside the list; -2 - not during such a call; -3 - not on this firmware |
++| `int prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n)` | 25 | any module, only from its REPLACE handler of `OMK_EV_PM_KEY` for OK, OK held or INFO, in that call: writes up to 32 Color Profile settings through the firmware's setter, as the camera's own editor does (OM-5 Mark II 1.1: Sharpness 904..906, Contrast 908..910 -2..2; saturations 928..963 -5..5; Highlights / Midtones / Shadows 976..984 -7..7). All checked before any is written. Ordinary stock values: they persist and the camera without OMKit shows them. Since API 46 also from a handler of `OMK_EV_PM_KEY` for any key while a module's visit is up (a visit's preview while the user moves through its list; the module restores the profile's values itself if the user leaves without choosing). Since API 26 also from a handler of `OMK_EV_PROF_CHANGE`, and white balance too: the WB mode 1578 (0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9), the custom WB's Kelvin 1632 (the camera's 56 steps, 2000..14000), the A-B and G-M shifts 1580 + k and 1593 + k -7..7, k the mode's place in 0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9. Since API 49 also the stock picture modes' own settings (Contrast / Sharpness / Saturation, Gradation, the i-Enhance effect, Monotone's and the monochrome ART filters' filter and toning, each ART filter's effect; the ids and values in `omk_api.h` and [picture-modes.md](platform/om5m2/picture-modes.md) 4.5); the camera then rebuilds the picture mode, so the mode in force takes them at once. 0; -1 - bad arguments or a pair outside the list; -2 - not during such a call; -3 - not on this firmware |
+ | `int prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n)` | 26 | any module, in the same calls as `prof_write`: up to 32 of the settings `prof_write` knows, read through the firmware's getter as the camera's own screens read them. 0; -1 - bad arguments or a setting outside the list; -2 - not in such a call; -3 - not on this firmware |
+ | `u32 visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)` | 27 | a running module, only from its handler of `OMK_EV_PM_KEY` (CPU 0), `screen` `OMK_UI_PICTMODE`: opens a visit, the module's time on the screen with keys taken, one at a time camera-wide. Returns its generation (never 0); 0 - bad arguments, not in a key handler, or another visit open. Core ends it when the screen closes (MENU, the firmware's own OK, a half-press, the screen timeout: a key the module leaves to the firmware), when the camera sleeps and at power-off, and calls `end(gen, reason, ctx)` once, outside core's lock, in the task that saw it: `OMK_VISIT_END_LEAVE` 1, `_SLEEP` 2, `_OFF` 3. The services that need a visit refuse a stale generation, so a late callback or frame of an ended visit is dropped |
+ | `int visit_end(omk_mod *m, u32 gen)` | 27 | the module ends its own visit: no `end` call. 0; -1 - not its open visit |
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 96152bf..e03ea71 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -425,6 +425,8 @@ static int prof_window(void)
+     return drv_cpu() == 0 && (pmk_ok_press || pc_busy || (pmk_active && ui_visit_any()));
+ }
+ 
++void drv_pm_rebuild(void);                 /* pictprof.c */
++
+ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+ {
+     u32 i;
+@@ -435,6 +437,9 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+         return -1;
+     for (i = 0; i < n; i++)
+         drv_setting_write(cells[i], values[i]);
++    if (pmk_cells_stock(cells, n))
++        drv_pm_rebuild();                   /* API 49: the effective settings from the mode's own (the firmware rebuilds
++                                               only on a write of 111) */
+     return 0;
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index b6cd070..2432a76 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -501,6 +501,18 @@ static void recalc_if_needed(volatile shared_t *sh)
+                                                250 ms wait */
+ }
+ 
++/* API 49: a stock picture mode's own setting written (drv_prof_write, GUI task): the firmware's rebuild of the picture
++ * mode, as after a write of 111, so the effective settings the shot and live view read follow it */
++void drv_pm_rebuild(void)
++{
++    volatile shared_t *sh = shared();
++
++    if (!sh || drv_cpu())
++        return;
++    sh->recalc = 1;
++    recalc_if_needed(sh);
++}
++
+ /* After the UI write method returned (thunks.s) */
+ void drv_ui_after_write(void)
+ {
+diff --git a/src/platform/om5m2/fw1100/pmkey.h b/src/platform/om5m2/fw1100/pmkey.h
+index afbdfb5..d53fef3 100644
+--- a/src/platform/om5m2/fw1100/pmkey.h
++++ b/src/platform/om5m2/fw1100/pmkey.h
+@@ -97,12 +97,59 @@ static int pmk_in(const u16 *list, u32 n, s32 v)
+     return 0;
+ }
+ 
++/* API 49: the stock picture modes' own settings (E148 1.1). The picture mode builder's handler of each mode reads them
++ * (dispatcher 0x602e010d, jump table 0x60499718; static) and the wrapper 0x602e082f writes what it read into the
++ * effective settings the shot and live view use (8 contrast, 7 sharpness, 59 saturation, 105 gradation, 306 the
++ * i-Enhance effect, 130 / 131 filter and toning, 867 the ART effect). Values from their stock descriptors (table
++ * 0x6050dad4): Contrast / Sharpness / Saturation -2..2 - i-Enhance 295..297, Vivid 117..119, Natural 120..122, Muted
++ * 123..125, Portrait 181..183, Monotone 126 / 127 (contrast, sharpness); Gradation 310..315 (i-Enhance, Vivid, Natural,
++ * Muted, Portrait, Monotone), a group of the level and its Auto flag read and written as 0 Low Key, 1 Normal, 2 High Key,
++ * 3 Auto; the i-Enhance effect 298 -1..1 (Low, Standard, High); Monotone's filter 128 and toning 129 0..4, and those
++ * of Grainy Film I / II (460 / 462, 882 / 884) and Dramatic Tone I / II (461 / 463, 883 / 885). The ART effect of each
++ * ART filter and variant, as a set of the converter's codes (0x6042394c: 1 Soft Focus, 2 Pin Hole, 3 Frame, 4 White Edge,
++ * 5 Star Light, 6 / 7 Blur, 8 / 9 Shade) */
++static const struct { u16 first, last; s16 lo, hi; u16 set; } pmk_stock[] = {
++    {117, 125, -2, 2, 0}, {126, 127, -2, 2, 0}, {181, 183, -2, 2, 0}, {295, 297, -2, 2, 0},
++    {310, 315, 0, 3, 0}, {298, 298, -1, 1, 0}, {128, 129, 0, 4, 0}, {460, 463, 0, 4, 0}, {882, 885, 0, 4, 0},
++    {369, 369, 0, 9, 0xff}, {868, 868, 0, 9, 0xff},             /* Pop Art I, II */
++    {373, 373, 0, 9, 0x31},                                       /* Soft Focus */
++    {374, 374, 0, 9, 0xdf}, {869, 869, 0, 9, 0xdf},             /* Pale & Light Color I, II */
++    {377, 377, 0, 9, 0xc9},                                       /* Light Tone */
++    {370, 370, 0, 9, 0x1d}, {870, 870, 0, 9, 0x1d},             /* Grainy Film I, II */
++    {371, 371, 0, 9, 0x09}, {871, 872, 0, 9, 0x09},             /* Pin Hole I, II, III */
++    {378, 378, 0, 9, 0x09}, {873, 873, 0, 9, 0x09},             /* Diorama I, II */
++    {375, 375, 0, 9, 0xdd}, {874, 874, 0, 9, 0xdd},             /* Cross Process I, II */
++    {376, 376, 0, 9, 0xdf},                                       /* Gentle Sepia */
++    {372, 372, 0, 9, 0xfd}, {875, 875, 0, 9, 0xfd},             /* Dramatic Tone I, II */
++    {379, 379, 0, 9, 0x3f}, {876, 876, 0, 9, 0x3f},             /* Key Line I, II */
++    {466, 466, 0, 9, 0x1f}, {877, 877, 0, 9, 0x1f},             /* Watercolor I, II */
++    {659, 659, 0, 9, 0x3ff}, {878, 879, 0, 9, 0x3ff},           /* Vintage I, II, III */
++    {661, 661, 0, 9, 0xff}, {880, 881, 0, 9, 0xff},             /* Partial Color I, II, III */
++    {1461, 1462, 0, 9, 0x3ff}, {1475, 1475, 0, 9, 0x3ff},       /* Bleach Bypass I, II; Instant Film */
++};
++
++/* 1 - `cell` is a stock mode's own setting (API 49); with v, also 1 only if v is one of its values */
++static int pmk_stock_cell(u32 cell, const s32 *v)
++{
++    u32 i;
++
++    for (i = 0; i < sizeof(pmk_stock) / sizeof(pmk_stock[0]); i++)
++        if (cell >= pmk_stock[i].first && cell <= pmk_stock[i].last) {
++            if (!v)
++                return 1;
++            if (*v < pmk_stock[i].lo || *v > pmk_stock[i].hi)
++                return 0;
++            return !pmk_stock[i].set || (pmk_stock[i].set >> *v & 1);
++        }
++    return 0;
++}
++
+ /* 1 - the cell is one prof_read / prof_write know (any value) */
+ static int pmk_cell_known(u32 cell)
+ {
+     s32 lo, hi;
+ 
+-    return pmk_mono_range(cell, &lo, &hi) || (cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910) || (cell >= 928 && cell <= 963) ||
++    return pmk_stock_cell(cell, 0) || pmk_mono_range(cell, &lo, &hi) || (cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910) || (cell >= 928 && cell <= 963) ||
+            (cell >= 976 && cell <= 984) || cell == PMK_WB_MODE || cell == PMK_WB_KELVIN ||
+            (cell >= PMK_WB_AB && cell <= PMK_WB_GM + 12);
+ }
+@@ -117,6 +164,8 @@ static int pmk_cell_ok(u32 cell, s32 v)
+         return pmk_in(pmk_kelvin, sizeof(pmk_kelvin) / sizeof(pmk_kelvin[0]), v);
+     if (pmk_mono_range(cell, &lo, &lim))
+         return v >= lo && v <= lim;
++    if (pmk_stock_cell(cell, 0))
++        return pmk_stock_cell(cell, &v);
+     if ((cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910))
+         lim = 2;
+     else if (cell >= 928 && cell <= 963)
+@@ -141,4 +190,15 @@ static int pmk_cells_ok(const u16 *cells, const s16 *values, u32 n)
+     return 0;
+ }
+ 
++/* 1 - one of the pairs is a stock mode's own setting: the picture mode is rebuilt after the write (API 49) */
++static int pmk_cells_stock(const u16 *cells, u32 n)
++{
++    u32 i;
++
++    for (i = 0; i < n; i++)
++        if (pmk_stock_cell(cells[i], 0))
++            return 1;
++    return 0;
++}
++
+ #endif
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index e0518e5..359be4c 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 48
++#define OMK_API_VERSION 49
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -404,7 +404,15 @@ typedef struct {
+      * API 46: also from a handler of OMK_EV_PM_KEY for any key while a module's visit is up (ui_visit_begin), in that
+      * call: a visit may preview a profile's settings as the user moves through its own list. The values stay as written
+      * whatever the visit does next: a module puts the profile's own values back itself when the user leaves without
+-     * choosing (prof_read, prof_write, the same window). */
++     * choosing (prof_read, prof_write, the same window).
++     * API 49: also the stock picture modes' own settings, the camera's own values for each mode (OM-5 Mark II 1.1:
++     * Contrast / Sharpness / Saturation -2..2 of i-Enhance 295..297, Vivid 117..119, Natural 120..122, Muted 123..125,
++     * Portrait 181..183, Monotone 126..127; Gradation 310..315 in that order 0 Low Key, 1 Normal, 2 High Key, 3 Auto;
++     * i-Enhance's effect 298 -1..1; filter / toning 0..4 of Monotone 128 / 129, Grainy Film I / II 460 / 462, 882 / 884,
++     * Dramatic Tone I / II 461 / 463, 883 / 885; each ART filter's effect, one of the codes its own list allows: 1 Soft
++     * Focus, 2 Pin Hole, 3 Frame, 4 White Edge, 5 Star Light, 6 / 7 Blur, 8 / 9 Shade - docs/platform/om5m2/
++     * picture-modes.md). After such a write the camera rebuilds the picture mode, so the mode in force shoots and shows
++     * them at once. They are the stock settings the camera's own editors change and stay as written. */
+     int (*prof_write)(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
+ 
+     /* API 26. During OMK_EV_PROF_CHANGE (both phases, in that call) prof_write also may be called, and then also takes the
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 88276ce..1a1633d 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1329,6 +1329,7 @@ void drv_reset(u32 cause)
+ /* API 25: Color Profile values; host_pm_ok_press stands for an OK press on the picture mode screen */
+ int host_pm_ok_press;
+ u32 host_prof_writes;
++u32 host_pm_rebuilds;                       /* API 49: a stock mode's own setting written */
+ s16 host_cells[2048];
+ 
+ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+@@ -1338,10 +1339,14 @@ int drv_prof_write(const u16 *cells, const s16 *values, u32 n)
+     if (!host_pm_ok_press)
+         return -2;
+     for (i = 0; i < n; i++)
+-        if (cells[i] < 904 || cells[i] > 1029 || values[i] < -7 || values[i] > 8)   /* API 32: mono to 1029, filter 8 */
+-            return -1;
+-    for (i = 0; i < n; i++)
++        if (cells[i] < 117 || cells[i] > 1475 || (cells[i] > 1029 && cells[i] < 1461) || values[i] < -7 ||
++            values[i] > (cells[i] >= 904 && cells[i] <= 1029 ? 8 : 9))
++            return -1;                      /* API 32: mono to 1029, filter 8; API 49: the stock modes' own, 117..1475 */
++    for (i = 0; i < n; i++) {
+         host_cells[cells[i]] = values[i];
++        if (cells[i] < 904 || cells[i] > 1029)
++            host_pm_rebuilds++;
++    }
+     host_prof_writes += n;
+     return 0;
+ }
+@@ -1443,10 +1448,10 @@ int drv_prof_read(const u16 *cells, s16 *values, u32 n)
+     if (!host_pm_ok_press)
+         return -2;
+     for (i = 0; i < n; i++)
+-        if (cells[i] < 904 || cells[i] > 1632)
++        if (cells[i] < 117 || cells[i] > 1632)
+             return -1;
+     for (i = 0; i < n; i++)
+-        values[i] = cells[i] < 1024 ? host_cells[cells[i]] : 0;
++        values[i] = cells[i] < 1024 || (cells[i] >= 1461 && cells[i] <= 1475) ? host_cells[cells[i]] : 0;
+     return 0;
+ }
+ 
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index ddb9702..f4c476b 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1383,6 +1383,14 @@ static void test_layer_rows(void)
+             CHECK(prof_nd(&mono_mod, 4) == -1 && prof_nd(&mono_mod, 7) == -1 && prof_nd(0, 6) == -1 && host_nd == 0);
+         }
+         CHECK(host_cells[928] == 3 && host_cells[908] == -1 && host_cells[976] == 7);
++        {   /* API 49: a stock mode's own settings (Natural's contrast, Vivid's gradation): the picture mode rebuilt */
++            extern u32 host_pm_rebuilds;
++            static const u16 sc[2] = {120, 311};
++            static const s16 sv[2] = {-2, 3};
++            s16 back[2];
++            CHECK(prof_write(&mono_mod, sc, sv, 2) == 0 && host_pm_rebuilds == 2);
++            CHECK(prof_read(&mono_mod, sc, back, 2) == 0 && back[0] == -2 && back[1] == 3);
++        }
+         {   /* API 32: Monochrome Profile settings through the same call */
+             static const u16 mono[4] = {1007, 1012, 999, 1021};
+             static const s16 mv[4] = {3, 2, 1, -4};
+diff --git a/tests/host/test_pmkey.c b/tests/host/test_pmkey.c
+index ef26455..a45c3fc 100644
+--- a/tests/host/test_pmkey.c
++++ b/tests/host/test_pmkey.c
+@@ -47,6 +47,19 @@ int main(void)
+         CHECK(pmk_cell_ok(1017, -5) && pmk_cell_ok(1019, 5) && !pmk_cell_ok(1017, 6) && !pmk_cell_ok(1016, 0));
+         CHECK(pmk_cell_ok(1021, 7) && pmk_cell_ok(1029, -7) && !pmk_cell_ok(1029, 8) && !pmk_cell_ok(1030, 0));
+         CHECK(!pmk_cell_ok(1020, 0) && pmk_cell_known(1007) && pmk_cell_known(1029) && !pmk_cell_known(1030));
++        /* API 49: the stock modes' own settings */
++        CHECK(pmk_cell_ok(120, -2) && pmk_cell_ok(122, 2) && !pmk_cell_ok(121, 3) && pmk_cell_ok(183, 2));
++        CHECK(pmk_cell_ok(295, 0) && pmk_cell_ok(298, -1) && pmk_cell_ok(298, 1) && !pmk_cell_ok(298, 2));
++        CHECK(pmk_cell_ok(312, 3) && pmk_cell_ok(315, 0) && !pmk_cell_ok(312, 4) && !pmk_cell_ok(312, -1));
++        CHECK(pmk_cell_ok(128, 4) && !pmk_cell_ok(128, 5) && pmk_cell_ok(885, 4) && !pmk_cell_ok(886, 0));
++        CHECK(pmk_cell_ok(369, 7) && !pmk_cell_ok(369, 8) && pmk_cell_ok(373, 4) && !pmk_cell_ok(373, 1));
++        CHECK(pmk_cell_ok(371, 3) && !pmk_cell_ok(871, 2) && pmk_cell_ok(879, 9) && pmk_cell_ok(1475, 9));
++        CHECK(!pmk_cell_ok(116, 0) && !pmk_cell_ok(184, 0) && !pmk_cell_ok(299, 0) && !pmk_cell_ok(7, 0));
++        CHECK(pmk_cell_known(312) && pmk_cell_known(1462) && !pmk_cell_known(1463) && !pmk_cell_known(105));
++        {
++            const u16 sc[2] = {904, 121};
++            CHECK(!pmk_cells_stock(sc, 1) && pmk_cells_stock(sc, 2));
++        }
+         /* API 26: white balance, the stock descriptors' values */
+         CHECK(pmk_cell_ok(1578, 0) && pmk_cell_ok(1578, 9) && pmk_cell_ok(1578, 18) && !pmk_cell_ok(1578, 2));
+         CHECK(!pmk_cell_ok(1578, 10) && !pmk_cell_ok(1578, -1) && !pmk_cell_ok(1578, 19));
+-- 
+2.43.0
+

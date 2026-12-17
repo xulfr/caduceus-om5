@@ -203,7 +203,11 @@ python tools/ghidra/query.py callees malloc
 python tools/ghidra/query.py func_at 0x604239db
 python tools/ghidra/query.py find_imm 600 --near 0x60400000
 python tools/ghidra/query.py decomp malloc --max-lines 32
+python tools/ghidra/query.py find_str touch 20
 ```
+
+`find_str TEXT [LIMIT]` finds ASCII text in initialised memory (the text as given, lower, upper and capitalised), each
+hit's string start, its text and up to eight references to it.
 
 These open the saved project with `-readOnly -noanalysis`, print compact JSON
 (normally one physical line), and save Ghidra noise under

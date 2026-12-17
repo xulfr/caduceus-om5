@@ -1,0 +1,121 @@
+From 4e836e1a6d4d07b6a94ec5e5cb182979365f0f94 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 20:11:08 +0000
+Subject: [PATCH] feat(debug): A census of the Live View passes in the debug
+ log
+
+Debug build only. S counts every pass of a job type below 0x1000 by (type, stage, kind, job key,
+effect, stock blend case), per CPU, and the core task logs each new one once: "grain: live view
+pass on CPU c: type ... stage ... kind ... key ... effect ..., stock case ...". A session with the
+camera's Soft Focus, Pin Hole and a Colour Profile in Live View then shows which passes and blend
+cases the ART filters add there: the next step for glow and vignette in Live View. The release
+build is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMss6eRbRyhr9CLLjGF
+---
+ src/platform/om5m2/fw1100/graindrv.c | 55 +++++++++++++++++++++++++++-
+ 1 file changed, 54 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index eb5c116..33fd52e 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -194,6 +194,7 @@
+  * memory input, colour kept (+92/+96 0x04000400). Its handler 0x603d85ef reads nothing of the job but the request's
+  * monochrome grain level (B+0x724, its gain from 0x60531392); A writes our gains over it */
+ #define CASE_LIVE 32
++#define PC_MAX 24                           /* debug: Live View pass kinds counted per CPU */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
+ #define LIVE_CLASS 1                        /* the live view output's format class (0x0101) */
+ #define SELECT_LIVE_CHROMA 0x24             /* select byte 0: Cb and Cr from the generator, as case 36 */
+@@ -306,6 +307,13 @@ typedef struct {
+      * the key of the last live view development S saw (for the log) */
+     u32 lv_key, lv_y, lv_c;
+     u32 lv_gave[CPUS], lv_wrote[CPUS], lv_seen;
++#ifdef OMK_DEBUG
++    /* Caduceus, debug only: the census of the Live View passes (job type below 0x1000) S sees - each new (type, stage,
++     * kind, key, effect, stock case) once per CPU, counted; the core task logs the new ones (R5-19: which passes the
++     * camera's ART filters add in Live View, for the glow and the vignette) */
++    struct { u16 type, stage; u8 kind, kase, logged, on; u32 key, effect, n; } pc[CPUS][PC_MAX];
++    u32 pc_full[CPUS];
++#endif
+ } tex_t;
+ 
+ /* A profile subject's job key: either of the two given (drv_grain_prof) */
+@@ -413,6 +421,36 @@ static int gate_live(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
+     return *(const u32 *)(ctx + CTX_OUT) == (u32)(B + B_OUT);
+ }
+ 
++#ifdef OMK_DEBUG
++/* Debug: one Live View pass counted (S, any CPU; each CPU writes its own table only, valid last) */
++static void pass_census(volatile tex_t *t, u32 cpu, const u8 *B, u32 key, u32 stock)
++{
++    u32 type = *(const u16 *)(B + B_TYPE), stage = *(const u16 *)(B + B_STAGE), kind = B[B_KIND];
++    u32 effect = *(const u16 *)(B + B_EFFECT), i;
++
++    if (cpu >= CPUS || type >= 0x1000)
++        return;
++    for (i = 0; i < PC_MAX && t->pc[cpu][i].on; i++)
++        if (t->pc[cpu][i].type == type && t->pc[cpu][i].stage == stage && t->pc[cpu][i].kind == kind &&
++            t->pc[cpu][i].key == key && t->pc[cpu][i].effect == effect && t->pc[cpu][i].kase == (stock & 0xff)) {
++            t->pc[cpu][i].n++;
++            return;
++        }
++    if (i == PC_MAX) {
++        t->pc_full[cpu]++;
++        return;
++    }
++    t->pc[cpu][i].type = (u16)type;
++    t->pc[cpu][i].stage = (u16)stage;
++    t->pc[cpu][i].kind = (u8)kind;
++    t->pc[cpu][i].kase = (u8)stock;
++    t->pc[cpu][i].key = key;
++    t->pc[cpu][i].effect = effect;
++    t->pc[cpu][i].n = 1;
++    t->pc[cpu][i].on = 1;
++}
++#endif
++
+ /* S (thunks.s): the stock case of this call -> the case to return. Case 1 only where the stock gives none */
+ u32 drv_grain_sel(u8 *ctx, u32 stock)
+ {
+@@ -421,12 +459,17 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+     u32 cpu, row;
+     int k;
+ 
+-    if (!t || !ctx || (stock & 0xff) != 0)
++    if (!t || !ctx)
+         return stock;
+     B = *(const u8 **)(ctx + CTX_B);
+     if (!B)
+         return stock;
+     cpu = cpu_now();
++#ifdef OMK_DEBUG
++    pass_census(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
++#endif
++    if ((stock & 0xff) != 0)
++        return stock;
+     if (gate_live(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
+         t->lv_gave[cpu]++;
+         return CASE_LIVE;
+@@ -1257,6 +1300,16 @@ static void tex_service(volatile tex_t *t)
+     volatile tex_shot_t *r;
+     u32 n, cpu, i, k, sum;
+ 
++#ifdef OMK_DEBUG
++    for (cpu = 0; cpu < CPUS; cpu++)        /* Caduceus: the Live View passes' census, each new kind once */
++        for (i = 0; i < PC_MAX && t->pc[cpu][i].on; i++)
++            if (!t->pc[cpu][i].logged) {
++                t->pc[cpu][i].logged = 1;
++                log_diag("grain: live view pass on CPU %u: type 0x%04x stage 0x%x kind %u key %u effect %u, stock case %u",
++                         cpu, t->pc[cpu][i].type, t->pc[cpu][i].stage, t->pc[cpu][i].kind, t->pc[cpu][i].key,
++                         t->pc[cpu][i].effect, t->pc[cpu][i].kase);
++            }
++#endif
+     {   /* Caduceus: live view grain, when it changes */
+         static u32 lv_gave_seen, lv_key_seen;
+         u32 g = 0, w = 0;
+-- 
+2.43.0
+

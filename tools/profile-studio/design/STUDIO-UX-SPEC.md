@@ -245,7 +245,7 @@ Colour recipes have seven tools, which group the camera's settings:
 
 | Tool | Picture | Controls (front dial; rear dial for pairs) | Summary |
 |---|---|---|---|
-| Base | A, RESULT and B swatch strips | Start from: Neutral, *Colour n now*, or any recipe. Blend with: Off or a recipe. Amount: 0–100 % (the rear dial steps by 10). | `Study 04`, or `Blend 30%` |
+| Base | A, RESULT and B swatch strips | Start from: Neutral, *Colour n now*, or any recipe. Blend with: Off or a recipe. Amount: 0–100 % (the rear dial steps by 10). Camera base (R5-25): Natural, Vivid, Muted or Portrait, four chips; the camera's own tone and saturation of that mode under the recipe. Mix in: a second camera base and its share in tens (choosing a mode gives 30 %). A blend of two recipes blends their camera bases. | `Study 04`, or `Blend 30%` |
 | Colour | A 12-sector wheel, with the selected sector outlined in gold; camera and recipe swatches | Colour (one of 12); Hue −7..7; Saturation −5..5; Lightness −7..7 | `5 hues` / `Off` |
 | Split tone | The grey ramp, tinted by the three bands | Shadows, Midtones, Highlights: colour (front) and strength 0–10 (rear). Balance −5..5. | `2 bands` / `Off` |
 | White balance | The A–B / G–M grid, with the point | Amber–blue −7..7; Green–magenta −7..7 | `A+2 G-1` / `Off` |
@@ -415,6 +415,18 @@ What they said is now carried by:
 - the muted header line (what saving does);
 - the tool list (where you are);
 - the gold bar (what has focus).
+
+### 8.5 The dial sign
+
+Added in round 22: the owner asked for a picture instead of "front dial" and "rear dial" in words. They chose style A
+from four mock-ups (`research/dial-sign-options.png`).
+- It marks a value that one of the camera's two dials sets: a small knurled dial, in the label's colour (gold when the
+  control has focus), with **F** for the front dial or **R** for the rear.
+- It is 22 x 22 px and sits after a control's name, or before a value at the right.
+- `g_dial_sign` in `studioui.c` draws it; `g_slider_dial` draws a slider with it.
+- First use: Split tone, where the band's colour has R and its strength F.
+- Use the sign wherever the two dials do different things on one control. Don't use it where only the front dial changes
+  values, which is the default rule.
 
 ## 9. Where this design departs from the owner's suggestions
 

@@ -1,0 +1,33 @@
+From 9c03c19c8976019e87a5427b91482d7e36728585 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 11:20:31 +0000
+Subject: [PATCH] fix(ui): The kind tables back from the core task only in
+ shooting, no picture being made
+
+Round 28: a restart as the core task put the drawing-kind tables back 0.3 s
+after a shot made in the half-press that had left the picture mode screen,
+the picture still being saved. The core path now waits for the shooting
+state itself (0x5100) with no picture being made or written.
+---
+ src/platform/om5m2/fw1100/editor.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 106516b..76a714d 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -644,7 +644,10 @@ static int kt_core_calm(void)
+         kt_calm_ms = 0;
+         return 1;
+     }
+-    if (rc || app == APP_PICTMODE || drv_pm_leaving()) {
++    /* round 28: once only in shooting itself, no picture being made or written (a restart came as the tables went back
++     * 0.3 s after a shot made in the half-press that left the screen, the picture still being saved) */
++    if (rc || app == APP_PICTMODE || app != DRV_APP_SHOOTING || drv_pm_leaving() || drv_card_busy() ||
++        drv_prof_take_recent()) {
+         kt_calm_ms = 0;
+         return 0;
+     }
+-- 
+2.43.0
+

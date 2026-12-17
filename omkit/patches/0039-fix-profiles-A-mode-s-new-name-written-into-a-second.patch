@@ -1,0 +1,78 @@
+From ed969a9869a9e36c1c87df834958babedad43a6d Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 14:22:15 +0000
+Subject: [PATCH] fix(profiles): A mode's new name written into a second
+ buffer, then swapped in
+
+drv_pm_name (API 40) put the camera's own string back, rewrote the one
+buffer in place and pointed the table at it again: a GUI task drawing the
+name at that moment could read it half rewritten, past its old end. Each
+mode now has two buffers: the new name goes into the one the table does not
+point to, then the table's word is swapped in one write. No API change.
+---
+ src/platform/om5m2/fw1100/pictprof.c | 34 +++++++++++++++++++---------
+ 1 file changed, 23 insertions(+), 11 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 3903f71..bd8a583 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -2496,7 +2496,10 @@ int drv_look_name(const char *t)
+ static const struct {
+     u16 mode, text;
+ } pm_names[4] = {{MODE_CC, 1270}, {54, 2749}, {55, 2750}, {56, 2751}};
+-static u16 *pm_text[4];
++static u16 *pm_text[4];                     /* the buffer in force (or last in force) of each mode */
++static u16 *pm_buf[4][2];                   /* two a mode: a new name is written into the one the table does not point to,
++                                               then the table's word is swapped (one word) - the GUI task never reads a
++                                               name half rewritten */
+ static u32 pm_orig[4];
+ static u8 pm_on[4], pm_list_ok;
+ 
+@@ -2535,6 +2538,10 @@ static int pm_name_put(u32 k)
+     }
+     if (*e == (u32)pm_text[k])
+         return 0;
++    if (*e == (u32)pm_buf[k][0] || *e == (u32)pm_buf[k][1]) {
++        *e = (u32)pm_text[k];               /* our other buffer: the camera's own stays in pm_orig */
++        return 1;
++    }
+     if (*e < STR_RECORD || *e >= STR_RECORD + STR_SPAN)
+         return -1;
+     pm_orig[k] = *e;
+@@ -2554,17 +2561,22 @@ int drv_pm_name(u32 k, const char *t)
+         pm_on[k] = 0;
+         return pm_name_put(k) < 0 ? -3 : 0;
+     }
+-    if (!pm_text[k]) {
+-        pm_text[k] = mem_alloc(2 * LOOK_TEXT);
+-        if (!pm_text[k])
+-            return -2;
++    {
++        u32 b = pm_text[k] == pm_buf[k][0] ? 1 : 0;   /* the buffer not in force */
++        u16 *w;
++
++        if (!pm_buf[k][b]) {
++            pm_buf[k][b] = mem_alloc(2 * LOOK_TEXT);
++            if (!pm_buf[k][b])
++                return -2;
++        }
++        w = pm_buf[k][b];
++        for (n = 0; t[n] && n < LOOK_TEXT - 1; n++)
++            w[n] = t[n] >= 32 && t[n] < 127 && t[n] != '@' ? (u8)t[n] : '?';
++        w[n] = 0;
++        pm_text[k] = w;
+     }
+-    pm_on[k] = 0;                           /* the old one back first: the buffer is rewritten below */
+-    if (pm_name_put(k) < 0)
+-        return -3;
+-    for (n = 0; t[n] && n < LOOK_TEXT - 1; n++)
+-        pm_text[k][n] = t[n] >= 32 && t[n] < 127 && t[n] != '@' ? (u8)t[n] : '?';
+-    pm_text[k][n] = 0;
++    __asm__ volatile("" ::: "memory");    /* the name written before the table's word points to it */
+     pm_on[k] = 1;
+     return pm_name_put(k) < 0 ? -3 : 0;
+ }
+-- 
+2.43.0
+

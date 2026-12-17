@@ -1,0 +1,90 @@
+From 5e721e3772fb787690e0d0450243efceae982e4f Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 12:03:31 +0000
+Subject: [PATCH] fix(ui): The kind tables back at the screen's own timeout key
+ while it closes
+
+Round 25 on the camera: after OK on a Studio look the screen took 1.5 s to close
+(the keys held), and once a half-press in that time left the camera on the picture
+mode screen's state with no key or the power lever answering. Core 0057 had the core
+task wait for the screen to close before putting the tables back, while the screen's
+timeout waited for the tables. Now the GUI task puts them back at the screen's own
+timeout key (a key's start: no drawing half done), and that timeout closes it.
+---
+ src/platform/om5m2/fw1100/drv.c    |  3 +++
+ src/platform/om5m2/fw1100/editor.c | 18 ++++++++++++++----
+ 2 files changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index da4b787..523ba05 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -406,6 +406,7 @@ u32 drv_setting_get(u32 id);                /* thunks.s: the firmware's getter 0
+ static volatile u32 pmk_ok_press;
+ static u32 pmk_dropped;                     /* keys dropped while a full drawing came down (drv_edp_full_ending) */
+ int drv_edp_full_ending(void);              /* editor.c */
++void drv_edp_settle_key(void);              /* editor.c */
+ int drv_edp_full_up(void);                  /* editor.c */
+ int drv_touch_debug(void);                  /* pictprof.c: [debug] touch on */
+ static u32 pmk_kept;                        /* the screen's timeouts kept off a full drawing (logged once a visit) */
+@@ -792,6 +793,8 @@ void drv_hook_pmkey(hook_regs *r)
+     }
+     entry_armed = 0;                        /* API 33: the screen is past its entry */
+     d.code = r->d0 & 0xffff;
++    if (d.code == PMK_TIMEOUT && drv_edp_full_ending())
++        drv_edp_settle_key();               /* the tables back at the screen's own key, then its timeout closes it */
+     if (drv_edp_full_ending()) {            /* a full drawing is coming down: no key reaches the screen or a module */
+         if (d.code == PMK_TIMEOUT && !pm_timer_set(PM_LEAVE_MS)) {
+             r->result = drv_orig_pmkey(r);  /* no timer of this firmware's: the timeout as the camera has it */
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 3fcddfd..106516b 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -653,8 +653,11 @@ static int kt_core_calm(void)
+     return omk_ms() - kt_calm_ms >= KT_CALM_MS;
+ }
+ 
+-/* Core task every loop (gui 0) and GUI task at the strip's handler (gui 1): the substituted start's log line, and the
+- * entries back once our kind-7 drawing has ended (or never started) after the full drawing went down */
++/* Core task every loop (gui 0), GUI task at the strip's handler (gui 1) and at the screen's own timeout key (gui 2, a
++ * key's start: no drawing of the GUI half done; round 25: with only 0 and 1, a screen closing after OK waited for the
++ * core task, which waited for the screen to close - each OK took 1.5 s to leave, the keys held, and once a half-press
++ * in that time left the camera on the screen's state with no key answering): the substituted start's log line, and
++ * the entries back once our kind-7 drawing has ended (or never started) after the full drawing went down */
+ static void kt_settle(int gui)
+ {
+     volatile u32 *e = edp();
+@@ -692,7 +695,7 @@ static void kt_settle(int gui)
+         return;                             /* ended only a moment ago: a new start may be on its way */
+     if (kt_started && !kt_seen && omk_ms() - kt_off_ms < KT_SETTLE_MS)
+         return;                             /* a start may still be on its way to the bridge */
+-    if (gui ? drv_pm_leaving() : !kt_core_calm())
++    if (gui == 1 ? drv_pm_leaving() : !gui ? !kt_core_calm() : 0)
+         return;                             /* round 24: not while the screen is on its way out */
+     if (kt_started && !kt_logged)
+         log_printf(OMK_LOG_WARN, "ui: full screen: no kind-7 frame of ours was drawn (C3D id seen %u, kind-7 calls %u)",
+@@ -702,13 +705,20 @@ static void kt_settle(int gui)
+     kt_calm_ms = 0;
+     log_printf(OMK_LOG_INFO, "ui: full screen over: kind tables back (C3D id %u, %u frames, %u restarts, %u panel "
+                "updates without controls, %u ms after the end; %s)", id, e[EDP_FULLN], kt_restarts, osd_blanked,
+-               omk_ms() - kt_off_ms, gui ? "GUI" : "core");
++               omk_ms() - kt_off_ms, gui == 2 ? "GUI, the screen's timeout" : gui ? "GUI" : "core");
+     kt_off_ms = 0;
+     e[EDP_FULLN] = 0;
+ }
+ /* drv.c, the picture mode screen's key hook: 1 - a full drawing went down and the five tables are not back yet. The
+  * screen's strip still starts its C3D drawing as kind 7 meanwhile; a key that moves the strip to another mode then (camera:
+  * Color Profile 2 -> 1 about 0.3 s after MENU, the camera restarted) would have it drawn as kind 7 with nothing of ours */
++/* drv.c, the picture mode screen's key hook (GUI task), at the screen's timeout while a full drawing comes down */
++void drv_edp_settle_key(void)
++{
++    if (drv_cpu() == 0)
++        kt_settle(2);
++}
++
+ #define KT_KEYS_HELD_MS 1500                /* at most this long after the end: a drawing that never ends holds no keys */
+ int drv_edp_full_ending(void)
+ {
+-- 
+2.43.0
+

@@ -1,0 +1,48 @@
+From 10314b2e9985f4ef74a21a9c2efe58879036b354 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 16:58:29 +0000
+Subject: [PATCH] R5-42: the Live View mask and grain also on the 0x0130 Live
+ View passes after a shot
+
+Round 59 (owner): after each picture the effect left Live View for about a second. The log: the colour profile's
+Live View runs as job type 0x0130 then (key 11), which the gates refused; the job key and the output's class still
+gate.
+---
+ src/platform/om5m2/fw1100/graindrv.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 23b8783..2df14dd 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -230,6 +230,8 @@
+ #define MD_MAX 8                            /* debug: mask effect passes dumped (R5-42) */
+ #define PC_MAX 64                           /* debug: Live View pass kinds counted per CPU (R5-42: the ART modes' too) */
+ #define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
++#define LIVE_TYPE_AFTER 0x0130              /* core 0086: also a colour profile's Live View for about 1 s after a shot
++                                               (round 59: the mask gone that long); the job key and class still gate */
+ #define LIVE_CLASS 1                        /* the live view output's format class (0x0101) */
+ #define SELECT_LIVE_CHROMA 0x24             /* select byte 0: Cb and Cr from the generator, as case 36 */
+ #define F_REC 44                            /* H2: the record, at the node builder's sp */
+@@ -482,7 +484,7 @@ static int gate_live(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
+     if (*(const u16 *)(B + B_STAGE) != 0 || B[B_KIND] != 0)
+         return 0;
+     v = *(const u16 *)(B + B_TYPE);
+-    if (v != LIVE_TYPE)
++    if (v != LIVE_TYPE && v != LIVE_TYPE_AFTER)
+         return 0;
+     t->lv_seen = key;
+     if (!t->lv_key || key != t->lv_key || !t->lv_y)
+@@ -498,7 +500,8 @@ static int gate_mask(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
+     u32 e;
+ 
+     if (!t->lm_key || key != t->lm_key || *(const u16 *)(B + B_STAGE) != 0 || B[B_KIND] != 0 ||
+-        *(const u16 *)(B + B_TYPE) != LIVE_TYPE || *(const u16 *)(B + B_FORMAT) >> 8 != LIVE_CLASS)
++        (*(const u16 *)(B + B_TYPE) != LIVE_TYPE && *(const u16 *)(B + B_TYPE) != LIVE_TYPE_AFTER) ||
++        *(const u16 *)(B + B_FORMAT) >> 8 != LIVE_CLASS)
+         return 0;
+     e = *(const u16 *)(B + B_EFFECT);
+     if (e != 0 && e != t->lm_code)
+-- 
+2.43.0
+

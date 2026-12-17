@@ -28,6 +28,15 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
  * taken as about 2.3 % (3 / 128) of the channel's gain: an approximation of the camera's own shift, a camera check.
  * 0 - nothing to put (no mix, no shift) */
 int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm);
+/* R4-8: as col_put_mix_wb, with the gains of R and B (128 = 1, 64..256) of a WB temperature change over the shift */
+int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, int kr, int kb);
+/* R4-8: the gains of R and B (128 = 1, 64..256) that turn a picture white balanced for `from` K into one balanced for
+ * `to` K (a black body's light). 0, or -1 a temperature out of 1000..20000 */
+int col_wb_kelvin_gains(int from, int to, int *kr, int *kb);
+/* R4-9 (experiment): the matrix part as a black and white picture through a colour filter: every output row the same
+ * weights of R, G, B (the luma's times the filter's transmission at level 0..3, summing to 128). filter as mono.c's
+ * MC_FILTER value. 1 */
+int col_put_mono(u8 *block, int filter, int level);
 
 /* Tone over the camera's gamma (legacy hsl.s tint_refresh / tn_tables and wb.s st_tint; tests/st_assert.mjs is the
  * reference): per channel a delta by output level, c' = clamp(c + d[c >> 4], 0, 4095).
@@ -36,10 +45,20 @@ int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm);
  * col_tone_deltas: 0 - every delta 0 (nothing to do), 1 - some */
 #define COL_TINTS 6                         /* colour, strength of shadows, midtones, highlights */
 int col_parse_range(const char *text, signed char *out, u32 n, int min, int max);
-int col_tone_deltas(const signed char tints[COL_TINTS], int blacks, int whites, int balance, s16 d[3][256]);
+/* grade: recipemix.h RX_GRADE's fields (each zone's fine hue and luminance, the overlap, the global zone), 0 none */
+#define COL_GRADE_LUM 20                    /* a luminance step at its zone's middle, of 4095 */
+int col_tone_deltas(const signed char tints[COL_TINTS], const signed char *grade, int blacks, int whites, int balance,
+                    s16 d[3][256]);
+/* R G B curves (owner 2026-12-14): each channel's five points (black, shadows, midtones, highlights, white; -10..10,
+   COL_RGB_STEP a step at the point) added to d by output level, smooth between the points 64 levels apart. 1 when any
+   is set */
+#define COL_RGB_STEP 24
+int col_rgb_deltas(const signed char pts[15], s16 d[3][256]);
 void col_put_gamma(u8 *block, const u16 *camera, const s16 d[3][256]);
 /* the tone part (OMK_ISPB_P_TONE): 256 nodes on Y, 0..1023; it replaces the camera's tone */
 void col_put_tone(u8 *block, const u16 tone[256]);     /* camera: 3 x 256, R, G, B */
+/* R5-25: the Cb/Cr gains part (Q8, 256 1x), the camera base's saturation */
+void col_put_gains(u8 *block, u16 cb, u16 cr);
 
 /* The field values themselves, for the log and the tests */
 s16 col_hue_field(int step);
