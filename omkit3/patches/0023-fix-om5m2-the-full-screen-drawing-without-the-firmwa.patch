@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 14:54:46 +0000
+Subject: [PATCH] fix(om5m2): the full-screen drawing without the firmware's
+ range cache routine
+
+The kind tables' switch (kt_write) dropped this CPU's lines of the tables
+with the firmware's range routine 0x608442e6, at an address that is not
+128-byte aligned (the firmware's own checked path aligns it); its L2 step
+acts on the whole cache for normal addresses, and it discards the CPU's
+bus buffer with writes still on their way. The renderer's hook
+(drv_edp_draw) called it on CPU 1 at every frame, where drv.c already
+records that it reset the camera. Three restarts on a photo walk came
+within milliseconds of the full-screen drawing being switched on or off.
+
+kt_write now pushes CPU 0's stale lines out by reading (drv_dcache_evict,
+as pictprof and nddrv do), after the lock. drv_edp_draw makes no cache
+call: nothing on CPU 1 reads the tables. No wait or guard added.
+---
+ src/platform/om5m2/fw1100/editor.c | 14 +++++++++-----
+ 1 file changed, 9 insertions(+), 5 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 813315a..3b63a71 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -575,9 +575,8 @@ static u8 *mbuf[2];
+  * renderer's kind-7 entry has our second hook (_drv_tramp_c3d7, drv_edp_draw_full). The entries go back only once no
+  * kind-7 drawing of ours runs (the end request carries the kind it was built with: going back earlier would end a
+  * kind-7 drawing as kind 1, which the bridge ignores, leaving C3D busy). The tables lie in the protected range: written
+- * through the uncached alias only, this CPU's lines then dropped (never dirty), CPU 1's at every frame of ours */
++ * through the uncached alias only, this CPU's lines then pushed out by reading (never dirty) */
+ #define KT_TABLES 5
+-#define KT_SPAN 0xdcu                       /* 0x6051cccc .. 0x6051cda8: the five tables, for the cache */
+ #define C3D_ID 0xa26439e8u                  /* the bridge's running C3D id (uncached): 8 - a kind-7 drawing, 0 - none */
+ #define C3D_SIZE 0xa26439e0u                /* the bridge's last start: u16 width, u16 height */
+ #define C3D_ROW 0x621b9aacu                 /* the last geometry row read (0x60cd07a5): u16 w, h, stride, 0, out w, out h, x, y */
+@@ -593,7 +592,6 @@ static const struct {
+     {0x6051cd50, 0x6030f5b2, 0x6030f627, {0x80, 0x01}, {0x80, 0x07}},   /* frame data (mov N,d0) */
+     {0x6051cd7c, 0x6030f7f3, 0x6030f80d, {0x8f, 0x01}, {0x8f, 0x07}},   /* end request (mov N,d3) */
+ };
+-int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s: this CPU's lines of a range dropped (L1, L2) */
+ static u8 kt_ok;                            /* the tables and the kind-7 hook are as on this firmware (drv_edp_full_ok) */
+ u8 kt_on;                                   /* entries swapped (thunks.s _drv_tramp_hint reads it too) */
+ static u8 kt_started, kt_seen;              /* a start went out swapped; our kind-7 drawing seen running */
+@@ -638,10 +636,15 @@ static int kt_write(int full)              /* 1 - changed; under the lock: the c
+     }
+     for (i = 0; i < KT_TABLES; i++)
+         *(volatile u32 *)(kt[i].table + UNCACHED) = full ? kt[i].full : kt[i].cc;
+-    drv_dcache_inv_fw(kt[0].table, KT_SPAN);
+     edp()[EDP_FULL] = (u32)full;
+     kt_on = (u8)full;
+     drv_unlock(st);
++    /* This CPU's stale lines of the tables (never dirty: the protected range) pushed out by reading, as pictprof and
++     * nddrv do. Not the firmware's range routine 0x608442e6: from here its address is not 128-byte aligned (the
++     * firmware's own checked path aligns it), its L2 step acts on the whole cache for normal addresses and it discards
++     * this CPU's bus buffer with writes still on their way (drv.c); three restarts on a camera's photo walk (the 0.2.0 line)
++     * came within milliseconds of this write (DECISIONS.md D52) */
++    drv_dcache_evict();
+     return 1;
+ }
+ 
+@@ -1986,7 +1989,8 @@ int drv_edp_draw(void)
+     u8 sat[HUES], ang[HUES];
+     pen p;
+ 
+-    drv_dcache_inv_fw(kt[0].table, KT_SPAN);   /* the kind tables (never dirty): CPU 1 reads them afresh, if it does */
++    /* No cache call here (D52): this runs on CPU 1 at every frame, and nothing on CPU 1 reads the kind tables; the
++     * firmware's range routine discarded CPU 1's bus buffer (drv.c: on CPU 1 it reset the camera) */
+     mode = e[EDP_MODE];
+     if (mode < EDP_LEVEL || mode > EDP_LAST)  /* not ours: the native ring */
+         return 0;

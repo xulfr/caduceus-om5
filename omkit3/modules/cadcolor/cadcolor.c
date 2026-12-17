@@ -45,6 +45,7 @@
  * home = cp: the earlier behaviour, the recipe on the home Colour Profile with its camera cells. */
 #include "caddrv.h"
 #include "omk_ispb.h"
+#include "omk_stillready.h"
 #include "colmap.h"
 #include "looks.h"
 #include "shelfui.h"
@@ -88,6 +89,15 @@ static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma pa
 static u32 shown_tone = NO_GAMMA;           /* and the camera tone its tone part was laid over */
 static u16 *tone;                           /* the camera's tone on Y (256), then the curve over it */
 static int dirty;                           /* the tables of a profile changed: publish again */
+static int shown_partial;                   /* shown's tables wait for the camera's gamma, tone or mode (from a live view
+                                               development): a part is still to come */
+/* core.stills_ready (DECISIONS.md D49-D51): Color Creator's and the Colour Profiles' stills wait while the tables of the
+ * mode in force are not in force yet, in full; a mode without tables of ours (a profile with nothing set, a stock mode,
+ * Natural, a Monochrome Profile) never waits for CADCOLOR */
+#define KEY_CC 9                            /* the stills' job keys: om5m2's OM5M2_KEY_COLOR_CREATOR, _COLOR_PROFILE */
+#define KEY_CP 11
+static const omk_stillready *sready;
+static u32 sready_keys = ~0u;
 static int key_trace;                      /* [CADCOLOR] trace = on: each library key and the camera's answers as WARN
                                                lines, which reach the card at once (R4-12: a restart left no line) */
 static u32 settle_ms, settle_until;         /* [CADCOLOR] settle_ms: no tables for this long after Studio changed the
@@ -380,8 +390,30 @@ static u32 camera_gamma(const prof_t *p)
     return id == NO_GAMMA ? 0 : id;
 }
 
-/* Publish for `wanted` unless it is in force; a refusal as too soon (-2) is tried again at the next step */
+/* The stills of `wanted` wait while its tables are not in force in full (core.stills_ready); 0 - none wait */
+static void ready_hold(u32 wanted)
+{
+    u32 keys = 0;
+
+    if (!sready)
+        return;
+    if (wanted != OMK_PROF_NONE && (wanted != shown || dirty || shown_partial))
+        keys = OMK_STILLREADY_KEY(wanted == OMK_PROF_CC ? KEY_CC : KEY_CP);
+    if (keys != sready_keys && !sready->hold(self, keys))
+        sready_keys = keys;
+}
+
+static void publish_tables(u32 wanted);
+
+/* Publish for `wanted` unless it is in force; a refusal as too soon (-2) is tried again at the next step. Then the
+ * stills' hold follows */
 static void publish(u32 wanted)
+{
+    publish_tables(wanted);
+    ready_hold(wanted);
+}
+
+static void publish_tables(u32 wanted)
 {
     const prof_t *p = 0;
     u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, based = NO_GAMMA, i;
@@ -441,6 +473,8 @@ static void publish(u32 wanted)
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
     shown_gamma = gamma;
     shown_tone = tone_id;
+    shown_partial = !rc && p && ((gamma == NO_GAMMA && tone_set(p)) || (tone_id == NO_GAMMA && p->curve.n) ||
+                                 (based == NO_GAMMA && base_on(p)));
 }
 
 /* A profile's settings as the editor's draft, and back */
@@ -4781,6 +4815,20 @@ int module_init(const omk_api *a, omk_mod *m)
         api->log(self, OMK_LOG_ERROR, "the ISP colour service is not available, code %d", rc);
         boot_list_done();
         return 4;
+    }
+    if ((isp_scope & OMK_ISP_STILLS) && api->cfg_bool(self, "stills_ready", 1)) {
+        const void *t = 0;
+        u32 size = 0;
+        u32 keys = OMK_STILLREADY_KEY(KEY_CC) | OMK_STILLREADY_KEY(KEY_CP);
+
+        if (api->svc_find(self, OMK_STILLREADY_SVC, OMK_STILLREADY_VERSION, &t, &size) || size < sizeof(omk_stillready) ||
+            ((const omk_stillready *)t)->join(self, keys))
+            api->log(self, OMK_LOG_WARN, "no stills ready service: a still right after power-on may lack the colour "
+                     "tables");
+        else {
+            sready = t;
+            sready_keys = keys;             /* until the first step says what the mode in force needs */
+        }
     }
     /* The picture mode's effects (prof_effects, API 38) run on the grain service's route: its hooks go in when a module
      * asks for the grain containers from module_init. CADCOLOR asks (FILMLOOK may have already); without containers in

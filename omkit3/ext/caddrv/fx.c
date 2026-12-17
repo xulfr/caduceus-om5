@@ -11,6 +11,7 @@
  * driver, not a picture. shading -5..5 as 0..10 (5 none) */
 #include "cad.h"
 #include "omk_stillfx.h"
+#include "omk_stillready.h"
 #include "omk_om5m2.h"
 
 #define FX_PROFILES 0x21                    /* OMK_PROF_COLOR(n), OMK_PROF_MONO(n): the profile numbers below 0x21 */
@@ -20,6 +21,12 @@ static const omk_stillfx *sfx;              /* core.stills_fx, taken in ext_init
 static omk_stillfx_subject given;           /* the subject last given */
 static int given_rc = 1;                    /* its answer; 1 - none given yet */
 static omk_stillfx_subject test;            /* [CADDRV] fx_test; key 0 - none */
+static const omk_stillready *sr;            /* core.stills_ready, joined in ext_init; 0 - none (or [CADDRV] stills_ready
+                                               = off) */
+static u32 sr_keys = ~0u;                   /* the keys held, as core took them */
+static void fx_ready_install(void);
+#define SR_ALL (OMK_STILLREADY_KEY(OM5M2_KEY_COLOR_CREATOR) | OMK_STILLREADY_KEY(OM5M2_KEY_COLOR_PROFILE) | \
+                OMK_STILLREADY_KEY(OM5M2_KEY_MONO_PROFILE))
 
 /* "key,grain,tile,bloom,halation[,shading,pinhole,white_edge,form]" (decimal; tile from 1, 0 the first; shading 0..10
  * for -5..5) into test; 0, or -1 not that */
@@ -133,6 +140,7 @@ int cad_fx_install(void)
         return -1;
     }
     sfx = t;
+    fx_ready_install();
     {
         const char *k = api->cfg_str(self, "fx_test", "");
 
@@ -144,37 +152,43 @@ int cad_fx_install(void)
     return 0;
 }
 
+/* The subject for the mode in force into s (key 0 - none): the profile's grain, glow, halation and masks, the test
+ * key's whatever the mode */
+static void fx_want(omk_stillfx_subject *s)
+{
+    const omk_prof_fx *f;
+    u32 prof = cad_pm_mode(), key = fx_key(prof);
+
+    f = key ? cad_fx_of(prof) : 0;
+    s->key = 0;
+    s->tile = -1;
+    s->grain = s->bloom = s->halation = s->reserved = 0;
+    s->chroma = 0;
+    s->shading = 0;
+    s->pinhole = s->white_edge = s->form = 0;
+    if (test.key)
+        *s = test;
+    else if (f && !fx_subject(key, prof, f, s)) {
+        s->key = 0;
+        s->tile = -1;
+        s->grain = s->bloom = s->halation = 0;
+        s->chroma = 0;
+        s->shading = 0;
+        s->pinhole = s->white_edge = s->form = 0;
+    }
+}
+
 /* Core task (the tick, every 500 ms: a profile's new effects or a change of the profile in force reach the stills from
  * the next tick on): the profile in force with its grain, glow, halation and masks as core's subject; none on another
  * mode */
 void cad_fx_service(void)
 {
     omk_stillfx_subject s;
-    const omk_prof_fx *f;
-    u32 prof, key;
     int rc;
 
     if (!sfx)
         return;
-    prof = cad_pm_mode();
-    key = fx_key(prof);
-    f = key ? cad_fx_of(prof) : 0;
-    s.key = 0;
-    s.tile = -1;
-    s.grain = s.bloom = s.halation = s.reserved = 0;
-    s.chroma = 0;
-    s.shading = 0;
-    s.pinhole = s.white_edge = s.form = 0;
-    if (test.key)
-        s = test;
-    else if (f && !fx_subject(key, prof, f, &s)) {
-        s.key = 0;
-        s.tile = -1;
-        s.grain = s.bloom = s.halation = 0;
-        s.chroma = 0;
-        s.shading = 0;
-        s.pinhole = s.white_edge = s.form = 0;
-    }
+    fx_want(&s);
     if (given_rc != 1 && same_subject(&s, &given))
         return;
     rc = sfx->subject(self, s.key ? &s : 0);
@@ -182,6 +196,65 @@ void cad_fx_service(void)
         LOG(OMK_LOG_WARN, "fx: core's still effects refused the profile's (%d): not made", rc);
     given = s;
     given_rc = rc;
+}
+
+/* core.stills_ready (D49-D51): the stills of the profile in force wait while what its effects need is still on its
+ * way - the subject not given yet for it, or core's still effects say PENDING (the route, the grain's tile from the
+ * card). Only that profile's key, only for what it uses: a profile with no effects, a stock mode and Natural never
+ * wait for CADDRV. The tables are CADCOLOR's own hold. ext_init: joined holding every profile key (nothing known yet);
+ * then the core loop every 50 ms */
+static int fx_pending(u32 *key)
+{
+    omk_stillfx_subject s;
+    u32 prof = cad_pm_mode();
+
+    *key = fx_key(prof);
+    if (!*key || !sfx)
+        return 0;
+    fx_want(&s);
+    if (!s.key)
+        return 0;                           /* nothing of ours on its stills */
+    *key = s.key;
+    if (given_rc == 1 || !same_subject(&s, &given))
+        return 1;                           /* not given yet: the next tick */
+    if (given_rc)
+        return 0;                           /* refused: nothing comes */
+    return (sfx->state() & OMK_STILLFX_PENDING) != 0;
+}
+
+void cad_fx_ready_service(void)
+{
+    u32 key, keys;
+
+    if (!sr)
+        return;
+    if (fx_pending(&key))
+        cad_fx_service();                   /* given at once, not at the next tick */
+    keys = fx_pending(&key) ? OMK_STILLREADY_KEY(key) : 0;
+    if (keys != sr_keys && !sr->hold(self, keys))
+        sr_keys = keys;
+}
+
+static void fx_ready_install(void)
+{
+    const void *t = 0;
+    u32 size = 0;
+
+    if (!api->cfg_bool(self, "stills_ready", 1)) {
+        LOG(OMK_LOG_INFO, "fx: stills ready off ([CADDRV] stills_ready): a still right after power-on may lack the "
+            "profile's effects");
+        return;
+    }
+    if (api->svc_find(self, OMK_STILLREADY_SVC, OMK_STILLREADY_VERSION, &t, &size) || size < sizeof(omk_stillready)) {
+        LOG(OMK_LOG_WARN, "fx: core has no stills ready service: a still right after power-on may lack the effects");
+        return;
+    }
+    if (((const omk_stillready *)t)->join(self, SR_ALL)) {
+        LOG(OMK_LOG_WARN, "fx: core's stills ready refused CADDRV: not held");
+        return;
+    }
+    sr = t;
+    sr_keys = SR_ALL;
 }
 
 int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)

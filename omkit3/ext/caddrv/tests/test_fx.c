@@ -53,21 +53,62 @@ static int s_subject(omk_mod *m, const omk_stillfx_subject *s)
     return set_rc;
 }
 
+static u32 st_flags;
+
 static u32 s_state(void)
 {
-    return 0;
+    return st_flags;
 }
 
 static const omk_stillfx svc = {OMK_STILLFX_VERSION, sizeof(omk_stillfx), s_take, s_subject, s_state};
 
+/* the stand-in core.stills_ready */
+static u32 r_keys = ~0u, r_joins, r_holds;
+static int r_off;                           /* [CADDRV] stills_ready = off */
+
+static int r_join(omk_mod *m, u32 keys)
+{
+    CHECK(m == &me);
+    r_joins++;
+    r_keys = keys;
+    return 0;
+}
+
+static int r_hold(omk_mod *m, u32 keys)
+{
+    CHECK(m == &me);
+    r_holds++;
+    r_keys = keys;
+    return 0;
+}
+
+static u32 r_state(omk_stillready_state *s)
+{
+    (void)s;
+    return r_keys;
+}
+
+static const omk_stillready rsvc = {OMK_STILLREADY_VERSION, sizeof(omk_stillready), r_join, r_hold, r_state};
+
 static int f_svc_find(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size)
 {
     (void)m;
+    if (!strcmp(name, OMK_STILLREADY_SVC) && min_version <= OMK_STILLREADY_VERSION) {
+        *table = &rsvc;
+        *size = sizeof(rsvc);
+        return 0;
+    }
     if (strcmp(name, OMK_STILLFX_SVC) || min_version > OMK_STILLFX_VERSION)
         return -2;
     *table = &svc;
     *size = sizeof(svc);
     return 0;
+}
+
+static int f_cfg_bool(omk_mod *m, const char *key, int def)
+{
+    (void)m;
+    return strcmp(key, "stills_ready") ? def : !r_off;
 }
 
 static const char *f_cfg_str(omk_mod *m, const char *key, const char *def)
@@ -85,14 +126,29 @@ int main(void)
 {
     static omk_api a;
     omk_prof_fx f;
+    int i;
 
     a.svc_find = f_svc_find;
     a.log = f_log;
     a.cfg_str = f_cfg_str;
+    a.cfg_bool = f_cfg_bool;
     api = &a;
     cad_fx_service();
     CHECK(calls == 0);                      /* not taken: nothing */
+    cad_fx_ready_service();
+    CHECK(r_joins == 0 && r_holds == 0);    /* not taken: nothing held */
     CHECK(cad_fx_install() == 0 && takes == 1 && taker == &me);
+    /* core.stills_ready: joined holding every profile key; then only what the profile in force waits for */
+    CHECK(r_joins == 1 && r_keys == (1u << 9 | 1u << 11 | 1u << 12));
+    mode_now = OMK_PROF_STOCK(3);           /* a stock mode: nothing */
+    cad_fx_ready_service();
+    CHECK(r_keys == 0 && calls == 0);       /* nothing to wait for: the subject (none) at the tick */
+    mode_now = OMK_PROF_COLOR(1);           /* a profile without effects: nothing */
+    cad_fx_ready_service();
+    CHECK(r_keys == 0);
+    mode_now = 0;
+    calls = 0;
+    given_rc = 1;
     memset(&f, 0, sizeof(f));
     f.tile = 1;
     f.grain = 2;
@@ -106,6 +162,26 @@ int main(void)
           last.bloom == 3 && last.halation == 1 && last.chroma == 0);
     cad_fx_service();
     CHECK(calls == 1);                      /* unchanged: not given again */
+    /* its grain's tile on its way (core's PENDING): key 11 held; loaded: released */
+    st_flags = OMK_STILLFX_IN_FORCE | OMK_STILLFX_PENDING;
+    cad_fx_ready_service();
+    CHECK(r_keys == 1u << 11);
+    st_flags = OMK_STILLFX_IN_FORCE | OMK_STILLFX_GRAIN;
+    cad_fx_ready_service();
+    CHECK(r_keys == 0);
+    i = (int)r_holds;
+    cad_fx_ready_service();
+    CHECK((int)r_holds == i);               /* unchanged: not said again */
+    st_flags = 0;
+    /* a profile's new effects: given at once by the ready service, not held after that */
+    f.grain = 1;
+    CHECK(cad_prof_effects(&me, OMK_PROF_COLOR(2), &f) == 0);
+    cad_fx_ready_service();
+    CHECK(calls == 2 && last.grain == 1 && r_keys == 0);
+    f.grain = 2;
+    CHECK(cad_prof_effects(&me, OMK_PROF_COLOR(2), &f) == 0);
+    cad_fx_service();
+    calls = 1;
     mode_now = OMK_PROF_COLOR(1);           /* a profile without effects: none */
     cad_fx_service();
     CHECK(calls == 2 && !have);
@@ -178,6 +254,26 @@ int main(void)
     CHECK(calls == 10 && have && last.key == 11 && last.tile == 2 && last.grain == 2 && last.bloom == 1);
     CHECK(test_parse("12,0,1,0,0,2,4,0,3") == 0 && test.key == 12 && test.shading == -3 && test.pinhole == 4 &&
           test.form == 3);
+    /* refused by core: nothing comes, nothing held */
+    test.key = 0;
+    mode_now = OMK_PROF_CC;
+    f.grain = 0;
+    f.tile = -1;
+    f.optics[OMK_OPTICS_BLOOM] = 2;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    set_rc = -1;
+    st_flags = OMK_STILLFX_PENDING;
+    cad_fx_ready_service();
+    CHECK(given_rc == -1 && r_keys == 0);
+    set_rc = 0;
+    cad_fx_ready_service();                 /* the same subject: not given again, PENDING ignored after a refusal */
+    CHECK(r_keys == 0);
+    given_rc = 1;
+    cad_fx_ready_service();                 /* given again (0): held while PENDING */
+    CHECK(given_rc == 0 && r_keys == 1u << 9);
+    st_flags = 0;
+    cad_fx_ready_service();
+    CHECK(r_keys == 0);
     if (!failed)
         puts("ok");
     return failed != 0;

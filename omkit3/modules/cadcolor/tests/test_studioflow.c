@@ -2404,6 +2404,25 @@ static void switch_matrix(void){
     stock_live_on=keep[0];mono_preview_on=keep[1];natural_on=keep[2];cc_home=keep[3];lib_cells_on=keep[4];
     adopt_on=keep[5];lib_preview_on=keep[6];stock_refused=(u32)keep[7];
 }
+/* core.stills_ready (D49-D51): the stills of the mode in force wait while its tables are not in force in full; a mode
+ * without tables of ours never waits; said to core only when it changes */
+static u32 sr_k=~0u,sr_n;
+static int sr_hold_fake(omk_mod *m,u32 k){(void)m;sr_k=k;sr_n++;return 0;}
+static void stills_ready_flow(void){
+    static const omk_stillready fake_sr={OMK_STILLREADY_VERSION,sizeof(omk_stillready),0,sr_hold_fake,0};
+    u32 keep_shown=shown;int keep_dirty=dirty,keep_partial=shown_partial;
+    sready=&fake_sr;sready_keys=~0u;
+    ready_hold(OMK_PROF_NONE);CHECK(sr_k==0);                /* the camera's own: nothing waits */
+    shown=OMK_PROF_COLOR(2);dirty=0;shown_partial=0;
+    ready_hold(OMK_PROF_COLOR(1));CHECK(sr_k==1u<<KEY_CP);    /* another profile's tables in force: its stills wait */
+    ready_hold(OMK_PROF_COLOR(2));CHECK(sr_k==0);             /* in force in full */
+    u32 n=sr_n;ready_hold(OMK_PROF_COLOR(2));CHECK(sr_n==n);  /* unchanged: not said again */
+    shown_partial=1;ready_hold(OMK_PROF_COLOR(2));CHECK(sr_k==1u<<KEY_CP);   /* the tone still to come */
+    shown_partial=0;dirty=1;ready_hold(OMK_PROF_COLOR(2));CHECK(sr_k==1u<<KEY_CP);   /* changed, not published yet */
+    dirty=0;ready_hold(OMK_PROF_CC);CHECK(sr_k==1u<<KEY_CC);  /* Color Creator's: key 9 */
+    shown=OMK_PROF_CC;ready_hold(OMK_PROF_CC);CHECK(sr_k==0);
+    sready=0;sready_keys=~0u;shown=keep_shown;dirty=keep_dirty;shown_partial=keep_partial;
+}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -2649,6 +2668,7 @@ int main(void){
         look_wb[1][0]=keep[0];look_wb[1][1]=keep[1];
     }
     studio_off_flow();
+    stills_ready_flow();
     /* Optional reverse interoperability check. Read a browser-authored seed
        beside its base bank, using the production camera archive reader. */
     const char *seed_dir=getenv("STUDIO_SEED_TEST_DIR");

@@ -58,17 +58,27 @@ static void on_power(u32 event, void *ctx)
         cad_visit_revoke(OMK_VISIT_END_SLEEP);
 }
 
-/* The core loop: the first call says the modules are loaded (their handlers are in); then the mode names' upkeep */
+/* The core loop: the first call says the modules are loaded (their handlers are in); then the mode names' upkeep
+ * every TICK_MS, and core.stills_ready's word at every call (every core pass from 50 ms: a still that waits is released
+ * as soon as the effects are ready - core's loop takes a quicker pace then) */
+#define TICK_MS 500
 static void tick(void *ctx)
 {
+    static u32 last;
+    u32 now = api->ms();
+
     (void)ctx;
-    if (!cad_ready) {
-        cad_ready = 1;
-        LOG(OMK_LOG_INFO, "the modules are ready");
+    if (!cad_ready || now - last >= TICK_MS) {
+        last = now;
+        if (!cad_ready) {
+            cad_ready = 1;
+            LOG(OMK_LOG_INFO, "the modules are ready");
+        }
+        cad_prof_service();
+        cad_touch_service();
+        cad_fx_service();
     }
-    cad_prof_service();
-    cad_touch_service();
-    cad_fx_service();
+    cad_fx_ready_service();
 }
 
 int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
@@ -110,7 +120,7 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     if (api->on(self, OMK_EV_S1_API, OMK_PH_NOTIFY_BEFORE, 0, on_s1, 0))
         LOG(OMK_LOG_WARN, "no half-press event: a visit ends with the screen only");
     api->on_power(self, on_power, 0);
-    if (api->every(self, 500, tick, 0))
+    if (api->every(self, 50, tick, 0))
         return 4;
     if (api->svc_offer(self, CADDRV_SVC, CADDRV_SVC_VERSION, &table, sizeof(table)))
         return 5;

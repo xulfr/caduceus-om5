@@ -18,8 +18,11 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
    `CADDRV: the modules are ready`, and the line `boot: ready at ... ms` (each module's load and init times beside it).
    Compare with a 0.2.0 log: is ready the same or earlier?
-2. **Quick picture** (priority 2). Power on and shoot at once. Does the first still have the Caduceus look (the
-   profile's recipe), not stock? The log says `boot: first still at ... ms, ... ms before/after ready`.
+2. **Quick picture** (priority 2, stills ready: D49-D51). On a Colour Profile with a recipe and grain, power on and
+   shoot at once. The first JPEG may take a moment longer; does it have everything (colours, tone, grain, effects),
+   not stock and not a mix? The log says `boot: first still at ... ms`, `stills ready: CADCOLOR ready, N ms` and
+   `CADDRV ready, N ms`, and `stills ready: a still of key 11 waited N ms` if it had to wait. Then the same on a plain
+   profile and on Natural: no wait line. A `released by the ceiling` warning means a hold never cleared: send the log.
 3. **Picture Mode screen**. Open it from the control panel (OK on Picture Mode). Step through the profiles, OK on one,
    leave. Does the profile stick, with the right name in the control panel? Does the screen stay 30 s (CADPMTO)?
 4. **White balance per profile** (CADWB): change WB on one profile, change profile and back.
@@ -29,6 +32,8 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 8. **Studio from the control panel** (priority 3). OK on the Picture Mode cell: does Studio open straight away, with no
    stock screen first? Step through the library, OK on a look, MENU back; INFO on the strip. Leave with a half-press.
    In the log: `ui: full screen started: kind 7` and `ui: full screen over: kind tables back` each time.
+   **Photo walk restarts (D52)**: open and close Studio this way ten times or more, from Live View and from the
+   viewfinder. The cache call suspected of the three restarts is gone; does the camera ever restart now?
 9. **Touch over Studio**: tap and slide on Studio's screen. Does the screen under it stay put? The log says
    `CADDRV: touch: held back from the camera over a whole-screen drawing` at start and `touch: N held back` after.
 10. **The broker** (in the log at start): `hooks: CADDRV: 19 sites in`, no `held by` or `differs` lines. Set a Picture
@@ -43,8 +48,12 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
    `[CADCOLOR] effects = on`, OMKit's programs in `OMKIT/DSP`). A recipe with glow and halation on a profile: are they
    on the JPEG? The log: `stills fx: owned by CADDRV (effects in RAW on)`, `fx: effects in RAW: Bloom, Halation`, and a
    phase line per still. Boot time with the effects card next to the debug card's (the engine's programs load at start).
+13. **Masks and the ART effects on a profile** (D46): a recipe with vignette, then Pin Hole, White Edge, Shade and
+   Frame. In Live View and on the JPEG? The log: `stills fx: masks in Live View and on the stills`.
+14. **Monochrome Profiles' effects** (D47): Studio's Detail tool on a mono look has Pin Hole and White Edge (and Halation
+   and Glow with effects on). Apply to a Monochrome Profile, shoot: on the JPEG? The log: `subject key 12`.
 
 ## What is not on this card (see omkit3/DECISIONS.md)
-- Clarity, vignette, the graduated ND, Pin Hole, White Edge, the ART effects and the glow/halation shape steps on
-  profiles (kept, not made: D9, D43); Monochrome Profiles' grain and glow (D43); Color Creator as home (D8).
+- Clarity, the graduated ND, Soft Focus, Blur, Star Light and the glow/halation shape steps on profiles (kept, not
+  made: D48); Color Creator as home (D8). Profile Studio on the desktop does not carry mono effects (D47).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

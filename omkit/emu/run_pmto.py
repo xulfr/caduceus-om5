@@ -79,7 +79,10 @@ STILLSFX_LOG = ('stills fx: owned by CADDRV', 'fx: fx_test = 11,2,1,0,0,2,3,0,3:
                 "stills fx: the subject's stills (key 11) take the effects",
                 "large layout (mode 1): the stills subject's stills have grain",
                 "grain: the stills subject's stills: route mask", 'grain: mask table given for the stills of job key 11',
-                "grain: tile CINE250.GRN 'CINE 250D' loaded")
+                "grain: tile CINE250.GRN 'CINE 250D' loaded",
+                # core.stills_ready (patch 0022): both holders join, the hook comes with the grain service, both release
+                'stills ready: CADDRV holds the stills of keys 1a00', 'stills ready: CADCOLOR holds the stills of keys a00',
+                "stills ready: the platform's hook is in", 'stills ready: CADDRV ready, ', 'stills ready: CADCOLOR ready, ')
 # Color Profile 1's Yellow saturation, Contrast, Highlights at the end: CADKEYT writes 3, -1, 2 during its OK (patch 0005)
 CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2',
                 'stock-wb': 'CELLS 1578=0 1632=5400 1592=0 1605=0 1580=0 1593=0',

@@ -12,7 +12,10 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   (extension API 4: declared claims in the extension's header, one owner per raw site, no release after a commit,
   `word_set` with the cache rule, section ready bits, other loaders' claims, safe mode and the try file, a RAM region
   registry; events `om5m2.ui_*` from core's driver, services `core.draw` and `om5m2.still`); 0019 `tools/hookcheck.py`;
-  0020 `core.stills_fx`, the look's grain, Bloom and Halation on another kind of still (D43).
+  0020 `core.stills_fx`, the look's grain, Bloom and Halation on another kind of still (D43); 0021 its version 2, the
+  masks (vignette, Pin Hole, White Edge, Shade, Frame) and the Monochrome Profiles (D46, D47); 0022 `core.stills_ready`,
+  a still's development waits for its holders' settings (D49-D51); 0023 the full-screen drawing without the firmware's
+  range cache routine (D52, the photo walk restarts).
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
@@ -26,11 +29,12 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
 
 ## Status (2026-12-17)
 
-- Host: OMKit's host tests (64 release, 89 debug), `test_mkmod`, the modules' own tests, CADDRV's `test_claims` and
+- Host: OMKit's host tests (66 release, 91 debug), `test_mkmod`, the modules' own tests, CADDRV's `test_claims` and
   `test_fx` - pass (`build.py --test`).
 - OM-Emu `omkit/emu/run_pmto.py`: all 11 cases pass (stock, module-off, cadpmto, cadpmto-tampered, stock-keys,
   cadkeyt-keys, camera-card, camera-stillsfx, stock-wb, cadwb-wb, caddrawt-draw); "hooks: CADDRV: 19 sites in".
-  camera-stillsfx: the profiles' subject reaches core's grain driver (D45; OM-Emu takes no still).
+  camera-stillsfx: the profiles' subject and masks reach core's grain driver, and both stills-ready holders join and
+  release (D45, D49; OM-Emu takes no still).
 - `ext/caddrv/tests/test_claims.c`: `res/claims.txt` matches the code; OMKit `tools/hookcheck.py` on an OM-Emu dump of
   stock E148: the 3 jumps clean among 847,630 branches.
 - OM-Emu `omkit/emu/run_scp.py` (Studio from the control panel, whole-screen drawing): 9 of 11 pass. studio-scp-mono-home
@@ -38,6 +42,7 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   library); on cp1 the 0.3.0 line follows the case's steps (OK applies the look and goes to shooting), only the cells
   expected are home = cc's.
 - Touch over Studio is in (D38, D42). Grain, glow and halation on Colour Profiles and Color Creator through
-  `core.stills_fx` (D43); glow and halation only on the `-debug-effects` card (D44). Kept, not made: clarity, vignette,
-  GND, Pin Hole, White Edge, ART, Monochrome Profiles' grain and glow.
+  `core.stills_fx` (D43); glow and halation only on the `-debug-effects` card (D44); masks and the ART effects Shade and
+  Frame, and effects on Monochrome Profiles (D46, D47); stills ready per profile (D49-D51). Kept, not made: clarity,
+  GND, Soft Focus, Blur, Star Light (D48).
 - First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).
