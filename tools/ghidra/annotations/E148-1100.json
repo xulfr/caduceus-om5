@@ -31,6 +31,13 @@
    "note": "research/OM5II-LOADER-LOCK-DIAGNOSIS-2026-12-03.md (disassembly, 2026-12-04)"
   },
   {
+   "address": "0x60069fbf",
+   "kind": "function",
+   "name": "dcache_flush_all",
+   "added": "2026-12-17",
+   "note": "research/OM5II-PHOTO-WALK-RESTARTS-2026-12-17.md (disassembly, 2026-12-17)"
+  },
+  {
    "address": "0x6006e645",
    "kind": "function",
    "name": "f_lock",
@@ -218,6 +225,34 @@
    "text": "S -> D processing parameters: raw mode 11 copies 12 saturations S+0x7044.. -> D+0x15a2..; raw mode 12 copies level/grain/shading S+0x705e..0x7060 -> D+0x15ae..0x15b0. Colour profile shading dropped here.",
    "added": "2026-12-07",
    "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x60844160",
+   "kind": "function",
+   "name": "l2_cpu_op",
+   "added": "2026-12-17",
+   "note": "research/OM5II-PHOTO-WALK-RESTARTS-2026-12-17.md (disassembly, 2026-12-17)"
+  },
+  {
+   "address": "0x608442e6",
+   "kind": "function",
+   "name": "dcache_inv_range_body",
+   "added": "2026-12-17",
+   "note": "research/OM5II-PHOTO-WALK-RESTARTS-2026-12-17.md (disassembly, 2026-12-17)"
+  },
+  {
+   "address": "0x60844392",
+   "kind": "function",
+   "name": "svc_dcache_inv_aligned128",
+   "added": "2026-12-17",
+   "note": "research/OM5II-PHOTO-WALK-RESTARTS-2026-12-17.md (disassembly, 2026-12-17)"
+  },
+  {
+   "address": "0x60844584",
+   "kind": "function",
+   "name": "svc_cache_dispatch",
+   "added": "2026-12-17",
+   "note": "research/OM5II-PHOTO-WALK-RESTARTS-2026-12-17.md (disassembly, 2026-12-17)"
   },
   {
    "address": "0x60ccd4b4",
