@@ -1,7 +1,8 @@
-/* CADDRV host test: fx.c against a stand-in of core.stills_fx. The profile in force with its grain, glow and halation is
- * the service's subject (key 11 for a Colour Profile, 9 for Color Creator), none on a Monochrome Profile or another mode;
- * the subject is given again only when it changes; prof_effects answers -3 for what the service cannot make. Run by
- * omkit3/build.py --test. Prints "ok" */
+/* CADDRV host test: fx.c against a stand-in of core.stills_fx (version 2). The profile in force with its grain, glow,
+ * halation and masks is the service's subject (key 11 for a Colour Profile, 9 for Color Creator, 12 for a Monochrome
+ * Profile), none on another mode; the subject is given again only when it changes; the ART effects Shade and Frame as
+ * the masks' form, a Monochrome Profile's shading only with another mask; prof_effects answers -3 for what the service
+ * cannot make. Run by omkit3/build.py --test. Prints "ok" */
 #include <stdio.h>
 #include <string.h>
 #include "../fx.c"
@@ -123,22 +124,60 @@ int main(void)
     f.clarity = 0;
     f.shape[0] = 1;
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == -3);
-    CHECK(cad_prof_effects(&me, OMK_PROF_MONO(1), &f) == -3);   /* a Monochrome Profile: kept only */
+    f.shape[0] = 0;
+    f.art = OMK_ART_STAR;                   /* Star Light: not made */
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == -3);
+    /* the masks: shading, Pin Hole, White Edge, Shade and Frame as the form - made */
+    f.art = OMK_ART_SHADE_LR;
+    f.shading = -7;                         /* held to -5 */
+    f.pinhole = 2;
+    f.white_edge = 1;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 4 && have && last.key == OM5M2_KEY_COLOR_CREATOR && last.shading == -5 && last.pinhole == 2 &&
+          last.white_edge == 1 && last.form == OMK_STILLFX_FORM_SHADE_LR && last.bloom == 3);
+    f.art = OMK_ART_FRAME;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 5 && last.form == OMK_STILLFX_FORM_FRAME);
+    /* the masks alone */
+    memset(&f, 0, sizeof(f));
+    f.tile = -1;
+    f.shading = 3;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 6 && have && last.shading == 3 && !last.grain && !last.bloom && !last.halation);
+    /* a Monochrome Profile: key 12; its shading alone is the camera's own (none of ours), with Pin Hole ours */
+    f.optics[OMK_OPTICS_HALATION] = 2;
+    CHECK(cad_prof_effects(&me, OMK_PROF_MONO(1), &f) == 0);
     mode_now = OMK_PROF_MONO(1);
     cad_fx_service();
-    CHECK(calls == 4 && !have);
+    CHECK(calls == 7 && have && last.key == OM5M2_KEY_MONO_PROFILE && last.halation == 2 && last.shading == 0);
+    f.pinhole = 1;
+    CHECK(cad_prof_effects(&me, OMK_PROF_MONO(1), &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 8 && last.shading == 3 && last.pinhole == 1);
+    f.optics[OMK_OPTICS_HALATION] = 0;
+    f.pinhole = 0;
+    CHECK(cad_prof_effects(&me, OMK_PROF_MONO(1), &f) == 0);   /* its shading alone: no subject */
+    cad_fx_service();
+    CHECK(calls == 9 && !have);
     mode_now = OMK_PROF_STOCK(3);           /* a stock mode: none, already given */
     cad_fx_service();
-    CHECK(calls == 4);
+    CHECK(calls == 9);
     memset(&f, 0, sizeof(f));
     f.tile = -1;
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);         /* all 0: none */
     CHECK(cad_prof_effects(&me, 0, &f) == -1 && cad_prof_effects(&me, 0x21, &f) == -1);
     /* [CADDRV] fx_test: that subject whatever the mode */
-    CHECK(test_parse("11,2,3") == -1 && test_parse("11,2,3,0,0x") == -1 && test.key == 0);
-    CHECK(test_parse("11,2,3,1,0") == 0 && test.key == 11 && test.grain == 2 && test.tile == 2 && test.bloom == 1);
+    CHECK(test_parse("11,2,3") == -1 && test_parse("11,2,3,0,0x") == -1 && test_parse("11,2,3,0,0,5,1") == -1 &&
+          test_parse("11,2,3,0,0,11,0,0,0") == -1 && test.key == 0);
+    CHECK(test_parse("11,2,3,1,0") == 0 && test.key == 11 && test.grain == 2 && test.tile == 2 && test.bloom == 1 &&
+          test.shading == 0 && !test.pinhole);
     cad_fx_service();
-    CHECK(calls == 5 && have && last.key == 11 && last.tile == 2 && last.grain == 2 && last.bloom == 1);
+    CHECK(calls == 10 && have && last.key == 11 && last.tile == 2 && last.grain == 2 && last.bloom == 1);
+    CHECK(test_parse("12,0,1,0,0,2,4,0,3") == 0 && test.key == 12 && test.shading == -3 && test.pinhole == 4 &&
+          test.form == 3);
     if (!failed)
         puts("ok");
     return failed != 0;

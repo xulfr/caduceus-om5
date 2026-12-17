@@ -660,9 +660,13 @@ static void mono_flow(void){
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
     struct mono_look detail=mono.draft;
+    /* D47: Pin Hole and White Edge after the vignette, then halation and glow - each its own value */
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);
     press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,-1);
+    CHECK(mono.draft.v[MC_PINHOLE]==3 && mono.draft.v[MC_WEDGE]==0);
+    detail.v[MC_PINHOLE]=3;
     CHECK(!memcmp(&detail,&mono.draft,sizeof(detail)));
+    mono.draft.v[MC_PINHOLE]=0;
     for(int i=0;i<3;i++)press(OMK_KEY_UP,0);
     snapshot("mono-editor");
     {int k=mono_effects_on;mono_effects_on=0;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);snapshot("mono-detail-default");
@@ -690,7 +694,7 @@ static void mono_flow(void){
     CHECK(lib.tab==LT_MONO && lib.row[0]==LR_NEW_MONO && lib_find(&lib,nlooks+MONO_PRESETS)>0);   /* your mono recipes */
     CHECK(lib_find(&lib,nlooks)>0 && lib_tab_of(nlooks,nlooks)==LT_MONO);   /* R5-16: presets are mono looks */
     snapshot("mono-favourite");
-    CHECK(files[3].len==REC_SIZE(1,sizeof(struct mono_look)) && files[4].len);
+    CHECK(files[3].len==REC_SIZE(1,MONO_PAYLOAD_V2) && files[4].len);
     capture("MONO2A.DAT",files[3].data,files[3].len);
     capture("MONO2B.DAT",files[4].data,files[4].len);
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(mono_applied[1]==MONO_PRESETS+1);

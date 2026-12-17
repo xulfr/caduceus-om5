@@ -13,9 +13,12 @@
 #define MONO_MAX (MONO_PRESETS + MONO_COPIES)
 #define MONO_CELLS 10
 
-/* The editor's rows, also the order of a recipe's values */
+/* The editor's rows, also the order of a recipe's values: the ten stock settings (MONO_CELLS, the profile's cells),
+ * then the effects of ours (DECISIONS.md D47: made by CADDRV through core's still effects, not cells) - halation and
+ * glow 0..5 (stills only, with [CADCOLOR] effects = on), Pin Hole and White Edge 0..5 */
 enum mono_control { MC_FILTER, MC_LEVEL, MC_TONING, MC_GRAIN, MC_CONTRAST, MC_SHARP, MC_SHADING, MC_HIGH, MC_MID,
-                    MC_SHADOW, MC_COUNT };
+                    MC_SHADOW, MC_HALATION, MC_GLOW, MC_PINHOLE, MC_WEDGE, MC_COUNT };
+#define MONO_PAYLOAD_V2 (LOOK_NAME + 1 + MONO_CELLS)   /* a record without the effects (23 bytes): they read as 0 */
 
 struct mono_look {
     char name[LOOK_NAME + 1];
@@ -34,11 +37,13 @@ struct mono_archive {
 extern const struct mono_look mono_presets[MONO_PRESETS];
 
 int mono_valid(const struct mono_look *l);
+/* 1 - l has an effect of ours (the archive is then written as version 3, recfile.h) */
+int mono_has_fx(const struct mono_look *l);
 /* A and B mixed, B's share w of MIX_MAX (recipemix.h): the filter with its level and the toning are discrete, taken
  * whole from the larger share (B's when w > 50, a tie A's); grain, Contrast, Sharpness, Shading and the tone points
  * blend by share (mix_value). The name is A's */
 void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struct mono_look *out);
-/* Look l as Monochrome Profile p's (0..2) ten stock settings */
+/* Look l as Monochrome Profile p's (0..2) ten stock settings (the effects are not cells) */
 extern int mono_effects_on;     /* round 28: [CADCOLOR] effects - halation and glow rows on Detail */
 void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS]);
 const char *mono_label(int control);

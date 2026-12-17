@@ -14,8 +14,8 @@ struct effect_capability {
 };
 #define FX_FILM_NOTE "On Color Creator's stills (core 0023): strength, radius and threshold"
 static const struct effect_capability studio_effects[FX_COUNT]={
-    {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,-1},
-    {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,-1},
+    {"Halation","Stills only",FX_FILM_NOTE,WP_HALATION,MC_HALATION},
+    {"Glow","Stills only",FX_FILM_NOTE,WP_GLOW,MC_GLOW},
     {"Grain","Mono only","Film grain on the Colour Profile's stills (core 0023), finer in Live View (core 0052)",WP_GRAIN,
      MC_GRAIN},
     {"Clarity","Not available",
@@ -28,9 +28,9 @@ static const struct effect_capability studio_effects[FX_COUNT]={
      "stills in place of it (core 0034)",WP_GND,-1},
     {"Pin Hole","Not available",
      "The ART filter's: a round dark fall-off, in Live View and on the stills (core 0074); with the vignette",
-     WP_PINHOLE,-1},
+     WP_PINHOLE,MC_PINHOLE},
     {"White Edge","Not available",
      "The ART filter's: the edges to white, in Live View and on the stills (core 0074); in place of the vignette and "
-     "Pin Hole",WP_WEDGE,-1}
+     "Pin Hole",WP_WEDGE,MC_WEDGE}
 };
 #endif

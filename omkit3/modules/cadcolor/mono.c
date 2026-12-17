@@ -4,10 +4,11 @@
 #include "recipemix.h"
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
-static const u16 mono_base[MC_COUNT] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
-static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7};
-static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7};
-static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s: 1011 = 2) */
+static const u16 mono_base[MONO_CELLS] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
+static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0};
+static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5};
+static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
+                                                                                                    1011 = 2) */
 /* The filter values in the order the camera's own mono_dial steps them (its descriptor list from None: research/
  * OM5II-MONO-FILTER-CP-2026-11-17.md) */
 static const signed char mono_filter_order[9] = {0, 1, 2, 3, 6, 7, 8, 4, 5};
@@ -17,7 +18,8 @@ static const char *const mono_filters[9] = {"None", "Yellow", "Orange", "Red", "
 static const char *const mono_tonings[5] = {"None", "Sepia", "Blue", "Purple", "Green"};
 static const char *const mono_grains[4] = {"Off", "Low", "Standard", "High"};
 static const char *const mono_labels[MC_COUNT] = {"Colour filter", "Filter level", "Toning", "Film grain", "Contrast",
-                                             "Sharpness", "Shading", "Highlights", "Midtones", "Shadows"};
+                                             "Sharpness", "Shading", "Highlights", "Midtones", "Shadows", "Halation",
+                                             "Glow", "Pin Hole", "White Edge"};
 
 const struct mono_look mono_presets[MONO_PRESETS] = {
     {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -41,9 +43,17 @@ int mono_valid(const struct mono_look *l)
     return 1;
 }
 
+int mono_has_fx(const struct mono_look *l)
+{
+    for (int i = MONO_CELLS; i < MC_COUNT; i++)
+        if (l->v[i])
+            return 1;
+    return 0;
+}
+
 void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS])
 {
-    for (int i = 0; i < MC_COUNT; i++) {
+    for (int i = 0; i < MONO_CELLS; i++) {
         cells[i] = (u16)(mono_base[i] + (i >= MC_HIGH ? 3 * p : p));
         values[i] = l->v[i];
     }
@@ -123,7 +133,8 @@ static int mono_slot(const omk_api *api, omk_mod *m, int slot, struct mono_archi
 
     if (n <= 0)
         return n;
-    if (!rec_head_read(rec_buf, (u32)n, slot, &h) || h.kind != REC_MONO || h.version != REC_VERSION_MIN ||
+    if (!rec_head_read(rec_buf, (u32)n, slot, &h) || h.kind != REC_MONO ||
+        (h.version != REC_VERSION_MIN && h.version != REC_VERSION_FX) ||
         h.count > MONO_COPIES || h.bank ||
         (h.builtin_favs >> MONO_PRESETS))
         return -1;
@@ -136,10 +147,10 @@ static int mono_slot(const omk_api *api, omk_mod *m, int slot, struct mono_archi
             out->fav[i] = (u8)((h.builtin_favs >> i) & 1);
     }
     for (u32 i = 0; i < h.count; i++) {
-        if (!rec_next(rec_buf, &h, &at, &p, &length, &flags) || length < sizeof(l) || (flags & ~REC_FAV))
+        if (!rec_next(rec_buf, &h, &at, &p, &length, &flags) || length < MONO_PAYLOAD_V2 || (flags & ~REC_FAV))
             return -1;
-        for (u32 j = 0; j < sizeof(l); j++)
-            ((u8 *)&l)[j] = p[j];
+        for (u32 j = 0; j < sizeof(l); j++)  /* a record from before the effects: they are 0 */
+            ((u8 *)&l)[j] = j < length ? p[j] : 0;
         if (!mono_valid(&l))
             return -1;
         if (out) {
@@ -203,12 +214,18 @@ int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next)
         gen = crc = 0;
     if (gen != next->generation || crc != next->crc)
         return 0;                           /* the card is not the one this library was read from */
-    struct rec_head h = {next->generation + 1, 0, next->count, 0, 0, next->home, REC_MONO, REC_VERSION_MIN};
+    /* the effects (D47): a library with any is version 3, so an older module reads it and leaves it alone rather than
+       drop them at its next save; one without keeps version 2 and the 23-byte records */
+    u32 fx = 0;
+    for (u32 i = 0; i < next->count; i++)
+        fx |= (u32)mono_has_fx(&next->copies[i]);
+    struct rec_head h = {next->generation + 1, 0, next->count, 0, 0, next->home, REC_MONO,
+                         fx ? REC_VERSION_FX : REC_VERSION_MIN};
     for (u32 i = 0; i < MONO_PRESETS; i++)
         h.builtin_favs |= (u32)(next->fav[i] & 1) << i;
     u32 end = rec_open(rec_buf, &h);
     for (u32 i = 0; i < next->count; i++)
-        if (!rec_put(rec_buf, REC_BUF, &end, &next->copies[i], sizeof(next->copies[i]),
+        if (!rec_put(rec_buf, REC_BUF, &end, &next->copies[i], fx ? sizeof(next->copies[i]) : MONO_PAYLOAD_V2,
                      next->fav[MONO_PRESETS + i] ? REC_FAV : 0, REC_MONO))
             return 0;
     u32 size = rec_close(rec_buf, end, &crc);
@@ -265,13 +282,13 @@ static const int controls[MT_COUNT][5]={
 int mono_effects_on;
 int mono_rows(int tool)
 {
-    static const int count[MT_COUNT]={3,2,1,4,5};
-    return tool==MT_DETAIL && !mono_effects_on?3:count[tool];   /* round 28: halation and glow left out */
+    static const int count[MT_COUNT]={3,2,1,4,7};
+    return tool==MT_DETAIL && !mono_effects_on?5:count[tool];   /* round 28: halation and glow left out */
 }
 int mono_control_at(int tool,int row)
 {
-    if(tool==MT_DETAIL && row>0){
-        static const int order[]={FX_GRAIN,FX_VIGNETTE,FX_HALATION,FX_GLOW};
+    if(tool==MT_DETAIL && row>0){       /* D47: Pin Hole and White Edge, then the stills-only halation and glow */
+        static const int order[]={FX_GRAIN,FX_VIGNETTE,FX_PINHOLE,FX_WEDGE,FX_HALATION,FX_GLOW};
         int effect=order[row-1], param=studio_effects[effect].mono_control;
         return param>=0?param:MC_EFFECT_OFF+effect;
     }

@@ -903,6 +903,123 @@ static void applied_done(u32 k)
     }
 }
 
+/* D47: the effects of ours each Monochrome Profile holds - its look's halation, glow, Pin Hole and White Edge (mono.h,
+ * not cells), and its shading for the masks - given to CADDRV (prof_effects: core's still effects, key 12) and kept
+ * over a power-off in MONOFX.DAT ("MFX1", then a row of MFX_N bytes a profile). Not linked to C1..C4 */
+#define MFX_FILE "MONOFX.DAT"
+enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_N };
+static signed char mono_fx[PROFILES][MFX_N];
+static volatile int mfx_job;
+
+static void mono_fx_send(u32 k)
+{
+    omk_prof_fx fx;
+    const signed char *m = mono_fx[k];
+    int rc;
+
+    for (u32 i = 0; i < sizeof(fx); i++)
+        ((u8 *)&fx)[i] = 0;
+    fx.tile = -1;
+    if (mono_effects_on) {                  /* round 28: the stills-only effects with [CADCOLOR] effects = on */
+        fx.optics[OMK_OPTICS_HALATION] = (u8)m[MFX_HALATION];
+        fx.optics[OMK_OPTICS_BLOOM] = (u8)m[MFX_GLOW];
+    }
+    fx.pinhole = (u8)m[MFX_PINHOLE];
+    fx.white_edge = (u8)m[MFX_WEDGE];
+    fx.shading = m[MFX_SHADING];            /* CADDRV gives it only with a mask: alone it is the camera's own */
+    rc = cad->prof_effects ? cad->prof_effects(self, OMK_PROF_MONO(k + 1), &fx) : -2;
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.pinhole || fx.white_edge))
+        api->log(self, OMK_LOG_WARN, "monochrome profile %u: effects kept, not rendered (%d)", k + 1, rc);
+}
+
+static void mono_fx_write(void *arg)
+{
+    u8 b[4 + PROFILES * MFX_N] = {'M', 'F', 'X', '1'};
+    omk_file *f;
+    u32 w = 0;
+
+    (void)arg;
+    mfx_job = 0;
+    for (u32 k = 0; k < PROFILES; k++)
+        for (u32 i = 0; i < MFX_N; i++)
+            b[4 + k * MFX_N + i] = (u8)mono_fx[k][i];
+    f = api->file_open(self, MFX_FILE, "w");
+    if (f) {
+        w = api->file_write(f, b, sizeof(b));
+        api->file_close(f);
+    }
+    if (w != sizeof(b))
+        api->log(self, OMK_LOG_WARN, "studio: %s not written", MFX_FILE);
+}
+
+/* After an apply of look l to Monochrome Profile k: its effects, given and kept when they change */
+static void mono_fx_set(u32 k, const struct mono_look *l)
+{
+    signed char v[MFX_N];
+    int same = 1;
+
+    if (k >= PROFILES || !l)
+        return;
+    v[MFX_HALATION] = l->v[MC_HALATION];
+    v[MFX_GLOW] = l->v[MC_GLOW];
+    v[MFX_PINHOLE] = l->v[MC_PINHOLE];
+    v[MFX_WEDGE] = l->v[MC_WEDGE];
+    v[MFX_SHADING] = l->v[MC_SHADING];
+    for (u32 i = 0; i < MFX_N; i++) {
+        same &= mono_fx[k][i] == v[i];
+        mono_fx[k][i] = v[i];
+    }
+    if (same)
+        return;
+    mono_fx_send(k);
+    if (!mfx_job) {
+        mfx_job = 1;
+        if (api->defer(self, mono_fx_write, 0)) {
+            mfx_job = 0;
+            api->log(self, OMK_LOG_WARN, "studio: %s not queued", MFX_FILE);
+        }
+    }
+}
+
+static int boot_there(const char *path);
+
+/* Boot: the Monochrome Profiles' effects as last applied */
+static void mono_fx_read(void)
+{
+    u8 b[4 + PROFILES * MFX_N];
+    omk_file *f = boot_there(MFX_FILE) ? api->file_open(self, MFX_FILE, "r") : 0;
+    u32 n = 0, k, i, got = 0;
+
+    if (!f)
+        return;
+    n = api->file_read(f, b, sizeof(b));
+    api->file_close(f);
+    if (n != sizeof(b) || b[0] != 'M' || b[1] != 'F' || b[2] != 'X' || b[3] != '1') {
+        api->log(self, OMK_LOG_WARN, "studio: %s not read (%u bytes)", MFX_FILE, n);
+        return;
+    }
+    for (k = 0; k < PROFILES; k++) {
+        const signed char *v = (const signed char *)b + 4 + k * MFX_N;
+        int ok = 1, any = 0;
+
+        for (i = 0; i < MFX_SHADING; i++) {
+            ok &= v[i] >= 0 && v[i] <= 5;
+            any |= v[i] != 0;
+        }
+        ok &= v[MFX_SHADING] >= -5 && v[MFX_SHADING] <= 5;
+        if (!ok)
+            continue;
+        for (i = 0; i < MFX_N; i++)
+            mono_fx[k][i] = v[i];
+        if (any) {
+            mono_fx_send(k);
+            got++;
+        }
+    }
+    if (got)
+        api->log(self, OMK_LOG_INFO, "studio: %u monochrome profiles' effects as last applied", got);
+}
+
 /* Core task, after the INFO press: profile k now holds look index (0-based), already in its cells */
 static void look_done(void *arg)
 {
@@ -1822,6 +1939,10 @@ static int mono_to_cc(const struct mono_look *l,const char *name)
     r.v[EV_SHARP]=l->v[MC_SHARP];
     r.x[RX_GRAIN]=l->v[MC_GRAIN];
     r.x[RX_SHADING]=l->v[MC_SHADING];
+    r.x[RX_HALATION]=l->v[MC_HALATION];   /* D47: its effects of ours, as a colour recipe's */
+    r.x[RX_GLOW]=l->v[MC_GLOW];
+    r.x[RX_PINHOLE]=l->v[MC_PINHOLE];
+    r.x[RX_WHITE_EDGE]=l->v[MC_WEDGE];
     if(mode_now()!=OMK_PROF_CC){             /* FW-4: in this OK press */
         rc=cad->pm_select(self,OMK_PROF_CC);
         if(rc){mono.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return rc;}
@@ -1882,6 +2003,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
         return 0;
     }
     mp_applied(k);
+    mono_fx_set(k, look);                   /* D47: its effects of ours */
     mono_applied[k] = save?0:(u8)(mono.cursor+1);
     mono_own[k] = save;
     if(save){
@@ -3349,6 +3471,7 @@ static void mp_adopt(void)
     }
     if(mono_applied[k]==(u8)(i+1))return;
     mono_applied[k]=(u8)(i+1);mono_own[k]=0;mono_gone[k][0]=0;
+    mono_fx_set((u32)k,mono_at(&mono_lib,i));   /* D47 */
     mono.slot=k;
     api->log(self,OMK_LOG_INFO,"studio: the screen left over mono look %d: Monochrome Profile %d keeps it, as OK",i+1,k+1);
 }
@@ -4640,6 +4763,7 @@ int module_init(const omk_api *a, omk_mod *m)
     }
     if (studio_on && !store)
         current_read();                     /* after the copies' curves and effects above: the state as applied wins */
+    mono_fx_read();                         /* D47: the Monochrome Profiles' effects */
     cc_give_held();                         /* home = cc: Color Creator's camera settings (core API 41) */
     if (shelf_on && api->on_named(self, CADDRV_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: Studio opens from the control panel only");

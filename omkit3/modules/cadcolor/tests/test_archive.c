@@ -222,11 +222,24 @@ static void format_v2(const omk_api *api,u32 bank)
         CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==2);
     }
     files[F_V2B]=good;
-    /* a mono archive stays version 2 and refuses 3 */
+    /* a mono archive without our effects stays version 2 with 23-byte records; D47: with them version 3 and the longer
+       records, read back; version 4 refused (the generation before is read) */
     memset(&mlib,0,sizeof(mlib));mlib.home=-1;snprintf(mlib.copies[0].name,sizeof(mlib.copies[0].name),"M");mlib.count=1;
-    CHECK(mono_write(api,NULL,&mlib) && files[F_M2B].data[4]==2);
-    files[F_M2B].data[4]=3;rf_put32(files[F_M2B].data+files[F_M2B].len-4,looks_crc32(files[F_M2B].data,files[F_M2B].len-4));
-    warnings=0;CHECK(mono_read(api,NULL,&mback)==0);
+    {
+        struct omk_file *m;
+        CHECK(mono_write(api,NULL,&mlib));
+        m=&files[F_M2A+(mlib.generation&1)];
+        CHECK(m->data[4]==2 && rf_get16(m->data+REC_HEAD)==MONO_PAYLOAD_V2);
+        CHECK(mono_read(api,NULL,&mback)==1 && mback.count==1 && !mono_has_fx(&mback.copies[0]));
+        mlib=mback;mlib.copies[0].v[MC_PINHOLE]=3;mlib.copies[0].v[MC_GLOW]=2;
+        CHECK(mono_write(api,NULL,&mlib));
+        m=&files[F_M2A+(mlib.generation&1)];
+        CHECK(m->data[4]==3 && rf_get16(m->data+REC_HEAD)==sizeof(struct mono_look));
+        CHECK(mono_read(api,NULL,&mback)==1 && mback.copies[0].v[MC_PINHOLE]==3 && mback.copies[0].v[MC_GLOW]==2);
+        m->data[4]=4;rf_put32(m->data+m->len-4,looks_crc32(m->data,m->len-4));
+        warnings=0;
+        CHECK(mono_read(api,NULL,&mback)==1 && mback.generation==mlib.generation-1 && !mono_has_fx(&mback.copies[0]));
+    }
 }
 
 /* The freeform tone curve (tag 3): a plain recipe's and a blend's three parts with the edited flag round-trip, the file
@@ -286,9 +299,11 @@ static void mono_mixing(void)
     for(u32 i=0;i<sizeof(mix_mono_vectors)/sizeof(mix_mono_vectors[0]);i++){
         const int *v=mix_mono_vectors[i];
         struct mono_look a={"A",{0}},b={"B",{0}},r;
-        for(int c=0;c<MC_COUNT;c++){a.v[c]=(signed char)v[c];b.v[c]=(signed char)v[10+c];}
+        for(int c=0;c<MONO_CELLS;c++){a.v[c]=(signed char)v[c];b.v[c]=(signed char)v[10+c];}   /* the shared vectors:
+                                                                                                 the ten stock values */
         mono_mix(&a,&b,v[20],&r);
-        for(int c=0;c<MC_COUNT;c++)CHECK(r.v[c]==v[21+c]);
+        for(int c=0;c<MONO_CELLS;c++)CHECK(r.v[c]==v[21+c]);
+        for(int c=MONO_CELLS;c<MC_COUNT;c++)CHECK(r.v[c]==0);
         CHECK(!strcmp(r.name,"A") && mono_valid(&r));
     }
 }

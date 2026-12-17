@@ -73,8 +73,9 @@ CASES = {
     'omkit-caddrawt-draw': ('omkit_0100.bin', 'card-draw', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, OPEN, OPEN,
                             OPEN),
 }
-STILLSFX_LOG = ('stills fx: owned by CADDRV', 'fx: fx_test = 11,2,1,0,0: that subject',
-                'stills fx: subject key 11: grain 2 (tile 1), chroma 0, bloom 0, halation 0',
+STILLSFX_LOG = ('stills fx: owned by CADDRV', 'fx: fx_test = 11,2,1,0,0,2,3,0,3: that subject',
+                'stills fx: subject key 11: grain 2 (tile 1), chroma 0, bloom 0, halation 0; shading -3, pin hole 3, '
+                'white edge 0, form 3', 'stills fx: masks in Live View and on the stills',
                 "stills fx: the subject's stills (key 11) take the effects",
                 "large layout (mode 1): the stills subject's stills have grain",
                 "grain: the stills subject's stills: route mask", 'grain: mask table given for the stills of job key 11',
