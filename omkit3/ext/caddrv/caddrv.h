@@ -4,7 +4,7 @@
  *
  * Everything here is what the Caduceus queue on OMKit 0.2.0 added to core as API 21..51 (omkit/patches 0001..0094 on the
  * claude/gracious-hawking-m2yccw line), moved out of core into a card file: the same functions, the same arguments,
- * codes and rules (omkit3/sdk020/omk_api.h keeps the full text of each). Where a rule says "core" it is CADDRV now.
+ * codes and rules (the 0.2.0 line's omk_api.h keeps the full text of each). Where a rule says "core" it is CADDRV now.
  * Version 1 of the table; a function this firmware cannot serve answers -3. */
 #ifndef CADDRV_H
 #define CADDRV_H
@@ -12,7 +12,7 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 1
+#define CADDRV_SVC_VERSION 2                /* 2: prof_effects */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -107,6 +107,58 @@ typedef struct {
 
 #endif
 
+#ifndef OMK_ART_MAX
+/* Effects on a profile's pictures (0.2.0 API 38, 42, 50, 51), CADDRV's prof_effects. */
+#define OMK_GRAIN_CHROMA_MAX 1024
+typedef struct omk_prof_fx {
+    u8 optics[2];                           /* by row, OMK_OPTICS_BLOOM (glow), OMK_OPTICS_HALATION: 0 (off)..5, as the
+                                               look's rows (their radius and threshold: OMKIT.INI [optics]'s, moved by
+                                               shape below) */
+    u8 grain;                               /* the grain's strength 0..3: Off, Low, Med, High (the tile's gains) */
+    signed char clarity;                    /* -5..5: local contrast against the layer's blur (the ISP's reduction of the
+                                               picture, about sigma 70 px on a 5184 still): + crisper, - softer; on a job
+                                               without glow and halation only, and only on the PAIR route */
+    s16 tile;                               /* the grain tile, its number in grain_list; -1 (or a tile gone) - the
+                                               first (glow or halation without grain: it carries the route, not
+                                               blended) */
+    u16 chroma;                             /* colour noise in the grain, 0..OMK_GRAIN_CHROMA_MAX (0 - luma grain only;
+                                               about 100: 4 levels of chroma deviation, OMKit's camera measure) */
+    signed char shape[4];                   /* -2..2 steps over OMKIT.INI [optics]: Bloom's radius, its threshold,
+                                               Halation's radius, its threshold (a radius step scales the sigmas by a
+                                               quarter, a threshold step moves it 16 codes of Y); 0 - [optics]'s */
+    signed char shading;                    /* -5..5: the firmware's own shading (the monochrome profile's), dark corners
+                                               - to light +; a still whose list ends in the plain pass (Bloom or Halation
+                                               on it: the layer's own pass) keeps none */
+    /* API 42: a graduated ND on the stills (the firmware's band shading with a mask of our own); 0 - none, and the
+     * value older modules give. It takes the place of the shading above when both are set */
+    u8 gnd;                                 /* bits 0-1 the strength: 0 none, 1..3 stops; bit 7 darkens below the line
+                                               (else above it); other bits 0 */
+    u8 gnd_line;                            /* 0..100: the line's place, % of the height from the top (in the middle of
+                                               the width; landscape: the sensor's frame) */
+    u8 gnd_shape;                           /* bits 0-1 the transition: 0 soft (20 % of the height), 1 medium (10 %), 2
+                                               hard (5 %); bits 2-7 the tilt, signed, -18..18 x 5 degrees, + clockwise */
+    /* API 50: the ART filters' Pin Hole and White Edge, in Live View and on the stills (masks of the core's own on the
+     * Live View development and on the still's pass to the outputs, not with Bloom or Halation); read from modules
+     * built for API 50 or later only */
+    u8 pinhole;                             /* 0 none, 1..5: a round dark fall-off, stronger and closer in */
+    u8 white_edge;                          /* 0 none, 1..5: the frame's edges to white (in place of the gains above in
+                                               Live View) */
+    /* API 51: one of the ART filters' own effects (OMK_ART_*), made by the firmware's effect passes in Live View and on
+     * the stills; 0 none. With one, the stills have no film grain, and the shading, ND, Pin Hole and White Edge above
+     * are not used. Read from modules built for API 51 or later only. Core 0080: Shade and Frame are masks of the core's
+     * own instead (gndmask.h), in Live View and on the stills, multiplied with the vignette and Pin Hole */
+    u8 art;
+} omk_prof_fx;
+#define OMK_ART_SOFT 1                      /* Soft Focus */
+#define OMK_ART_STAR 2                      /* Star Light */
+#define OMK_ART_BLUR_TB 3                   /* Blur Effect, top and bottom (Diorama's tilt-shift band) */
+#define OMK_ART_BLUR_LR 4                   /* Blur Effect, left and right */
+#define OMK_ART_SHADE_TB 5                  /* Shade Effect, top and bottom */
+#define OMK_ART_SHADE_LR 6                  /* Shade Effect, left and right */
+#define OMK_ART_FRAME 7                     /* Frame */
+#define OMK_ART_MAX 7
+#endif
+
 typedef struct caddrv_ui {
     u32 version, size;
     /* 0.2.0 API 21: how long the picture mode screen stays open after its last input (ms 1000..32767, 0 the camera's) */
@@ -131,6 +183,22 @@ typedef struct caddrv_ui {
     int (*pm_name)(omk_mod *m, u32 prof, const char *text);
     int (*pm_natural)(void);
     u32 (*pm_stock_now)(void);
+    /* Version 2 (0.2.0 API 38/42/50/51): the effects of a Colour or Monochrome Profile's pictures (fx copied; all 0 and
+     * tile -1 - none). 0; -1 bad; -3 an effect this line cannot make yet (the rest are kept) */
+    int (*prof_effects)(omk_mod *m, u32 prof, const omk_prof_fx *fx);
 } caddrv_ui;
+
+/* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an
+ * OMKit without the service registry and named events (API 24) */
+static inline const caddrv_ui *caddrv_find(const omk_api *api, omk_mod *self)
+{
+    const void *t = 0;
+    u32 size = 0;
+
+    if (api->version < 24 || api->size < __builtin_offsetof(omk_api, on_named) + sizeof(api->on_named) ||
+        api->svc_find(self, CADDRV_SVC, CADDRV_SVC_VERSION, &t, &size) || size < sizeof(caddrv_ui))
+        return 0;
+    return (const caddrv_ui *)t;
+}
 
 #endif

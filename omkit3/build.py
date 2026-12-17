@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Caduceus on OMKit 0.3.0 (omkit3/README.md): OMKit at the pinned commit with omkit3/patches, its core (release
-and debug), the CADDRV platform extension (omkit3/ext/caddrv), the Caduceus modules of omkit/modules named in
-omkit3/MODULES built with the 0.2.0-API shim (omkit3/shim), OMKit's own modules in omkit3/UPSTREAM_MODULES, and one card
+and debug), the CADDRV platform extension (omkit3/ext/caddrv), the Caduceus modules of omkit3/modules named in
+omkit3/MODULES (native 0.3.0 modules on CADDRV's service), OMKit's own modules in omkit3/UPSTREAM_MODULES, and one card
 folder per omkit3/cards/*.ini (a release card and a debug card for the camera card). Nothing here is camera-tested.
 
     python3 omkit3/build.py OUT [--src URL_OR_DIR] [--tc PREFIX] [--test]
@@ -12,7 +12,7 @@ OUT/card-<name>        OMKIT/CORE.BIN, OMKIT/EXT/CADDRV.OMX, OMKIT/MODULES/*.OMM
 OUT/card-camera-debug  the camera card with the debug core, CADDRV and modules (OMK_DEBUG)
 OUT/manifest.json      pin, patches, SHA-256 and size of every file built
 
---test   OMKit's host tests (release and debug) and each module's tests/test_*.c (against omkit3/sdk020) first
+--test   OMKit's host tests (release and debug) and each module's tests/test_*.c (against OMKit's SDK and caddrv.h) first
 """
 import argparse
 import hashlib
@@ -51,7 +51,7 @@ def build_id(pin):
     h = hashlib.sha256(pin.encode())
     for patch in patches():
         h.update(patch.read_bytes())
-    for f in sorted((HERE / 'ext').rglob('*')) + sorted((HERE / 'shim').rglob('*')):
+    for f in sorted((HERE / 'ext').rglob('*')) + sorted((HERE / 'modules').rglob('*')):
         if f.is_file():
             h.update(f.read_bytes())
     return f'caduceus3-{patches()[-1].name[:4]}-{h.hexdigest()[:8]}'
@@ -73,15 +73,6 @@ def checkout(out, src, pin):
     return repo
 
 
-def module_cflags(mod, gen, kind):
-    flags = ['-Os', '-ffreestanding', '-fno-builtin', '-fno-tree-loop-distribute-patterns', '-fno-strict-aliasing',
-             '-nostdlib', '-nostartfiles', '-Wall', '-Wextra', '-Werror', f'-I{HERE / "sdk020"}',
-             f'-I{HERE / "ext/caddrv"}', f'-I{gen}', '-Dmodule_init=cad_module_init']
-    if kind == 'debug':
-        flags.append('-DOMK_DEBUG')
-    return ' '.join(flags)
-
-
 def host_tests(repo, out, tc):
     failed = []
     for kind in ('release', 'debug'):
@@ -91,11 +82,12 @@ def host_tests(repo, out, tc):
         print(f'host tests ({kind}): {oks} ok, {len(fails)} failed')
         failed += [f'{kind}: {f}' for f in fails] + ([] if oks else [f'{kind}: no test ran'])
     for (name,) in listed('MODULES'):
-        for test in sorted((ROOT / 'omkit/modules' / name / 'tests').glob('test_*.c')):
+        for test in sorted((HERE / 'modules' / name / 'tests').glob('test_*.c')):
             exe = out / 'module-tests' / f'{name}-{test.stem}'
             exe.parent.mkdir(parents=True, exist_ok=True)
             run([os.environ.get('HOST_CC', 'gcc'), '-std=c99', '-O1', '-Wall', '-Wextra', '-Werror',
-                 '-I', HERE / 'sdk020', '-I', HERE / 'ext/caddrv', '-I', test.parent.parent, test, '-o', exe], quiet=True)
+                 '-I', repo / 'src/sdk/include', '-I', HERE / 'ext/caddrv', '-I', test.parent.parent, test, '-o', exe],
+                quiet=True)
             r = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             if r.returncode or r.stdout.strip() != 'ok':
                 failed.append(f'module {name}: {test.stem}: ' + r.stdout.strip().replace('\n', '; '))
@@ -116,11 +108,10 @@ def build_kind(repo, out, tc, bid, kind):
         cwd=repo)
     built['CADDRV.OMX'] = dest / 'CADDRV.OMX'
     for (name,) in listed('MODULES'):
-        mod = ROOT / 'omkit/modules' / name
-        srcs = ' '.join(str(p) for p in sorted(mod.glob('*.c'))) + f' {HERE / "shim/shim030.c"} ../sdk/lib/omk_libc.c'
+        mod = HERE / 'modules' / name      # native 0.3.0 modules: OMKit's own module rules, CADDRV's public header
         run(['make', '-s', '-C', 'src/modules', f'MOD={name}', f'MODDIR={mod}', f'BUILD={kind}',
              f'VERSION={(mod / "VERSION").read_text().strip()}', f'OUT={dest}', f'TC={tc}',
-             f'CFLAGS={module_cflags(name, dest / (name + ".gen"), kind)}', f'SRCS={srcs}'], cwd=repo)
+             f'EXTRA=-I{HERE / "ext/caddrv"}'], cwd=repo)
         built[f'{name.upper()}.OMM'] = dest / f'{name.upper()}.OMM'
     for name, version in listed('UPSTREAM_MODULES'):
         run(['make', '-s', '-C', 'src/modules', f'MOD={name}', f'VERSION={version}', f'BUILD={kind}', 'RES_OVER=',

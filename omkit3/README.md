@@ -13,8 +13,9 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
   `caddrv.prof_change`).
-- `shim/shim030.c`, `sdk020/` - CADCOLOR, CADWB, CADPMTO (and the test modules) from `omkit/modules`, unchanged,
-  built against the 0.2.0 queue's API and handed a table of that layout at run time.
+- `modules/` - CADCOLOR, CADWB, CADPMTO and the test modules CADKEYT, CADDRAWT as native 0.3.0 modules: OMKit's API,
+  CADDRV's service `caddrv.ui` (`caddrv_find`) and its named events. Forked from `omkit/modules` (the 0.2.0 line) on
+  2026-12-17; changes there are ported by hand (DECISIONS.md D27).
 - `cards/` - the OM-Emu and camera cards, `[extensions] CADDRV = on`, LIVEND in place of CADND.
 - `build.py OUT --test` - checkout, host and module tests, core, CADDRV, modules, card folders, manifest.
 - `pack-card.py OUT card.zip [--debug]` - a camera trial ZIP (card folder, trial INI with Studio off, `CAMERA-TRIAL.md`, SHA256SUMS.txt) into `trial/` (not committed).

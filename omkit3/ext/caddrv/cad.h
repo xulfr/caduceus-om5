@@ -89,6 +89,10 @@ void cad_pm_trash_route(int on);
 void cad_prof_change_run(void);
 void cad_prof_changed(u32 from, u32 to);
 
+/* fx.c */
+int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);
+const omk_prof_fx *cad_fx_of(u32 prof);
+
 /* prof.c */
 int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
 int cad_prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);

@@ -19,6 +19,7 @@ static const caddrv_ui table = {
     cad_ui_draw,
     cad_prof_sharp,
     cad_pm_select, cad_pm_mode, cad_pm_stock, cad_pm_custom, cad_pm_name, cad_pm_natural, cad_pm_stock_now,
+    cad_prof_effects,
 };
 
 int cad_jump(u32 site, const u8 *stock, void (*target)(void))
