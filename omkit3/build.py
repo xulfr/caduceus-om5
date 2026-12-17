@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -98,7 +99,7 @@ def host_tests(repo, out, tc):
         exe = out / 'module-tests' / f'caddrv-{test.stem}'
         exe.parent.mkdir(parents=True, exist_ok=True)
         run([os.environ.get('HOST_CC', 'gcc'), '-std=c99', '-O1', '-Wall', '-Wextra', '-Werror',
-             '-I', repo / 'src/sdk/include', '-I', ext, f'-DCLAIMS="{ext / "res/claims.txt"}"', test, '-o', exe],
+             '-I', repo / 'src/sdk/include', '-I', repo / 'src/ext/include', '-I', ext, f'-DCLAIMS="{ext / "res/claims.txt"}"', test, '-o', exe],
             quiet=True)
         r = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if r.returncode or r.stdout.strip() != 'ok':
@@ -132,6 +133,9 @@ def build_kind(repo, out, tc, bid, kind):
     return built
 
 
+AS_CAMERA = {'stillsfx': 'camera'}           # cards made as the camera card, their INI after camera.ini's
+
+
 def card(out, repo, ini, name, files):
     folder = out / f'card-{name}' / 'OMKIT'
     if folder.parent.exists():
@@ -140,17 +144,24 @@ def card(out, repo, ini, name, files):
     (folder / 'EXT').mkdir()
     (folder / 'CORE.BIN').write_bytes(files['CORE.BIN'].read_bytes())
     (folder / 'EXT' / 'CADDRV.OMX').write_bytes(files['CADDRV.OMX'].read_bytes())
-    camera = ini.stem in build020.CAMERA_CARDS
+    base = AS_CAMERA.get(ini.stem, ini.stem)
+    camera = base in build020.CAMERA_CARDS
+    text = ini.read_bytes()
+    if base != ini.stem:
+        ini = ini.with_name(base + '.ini')
+        text = ini.read_bytes() + b'\n' + text
     wanted = build020.modules_on(ini) if camera else None
     for fname, path in files.items():
         if fname.endswith('.OMM') and (wanted is None or fname[:-4] in wanted):
             (folder / 'MODULES' / fname).write_bytes(path.read_bytes())
-    (folder / 'OMKIT.INI').write_bytes(ini.read_bytes())
+    (folder / 'OMKIT.INI').write_bytes(text)
     for rel, json_src in build020.CARD_FILES.get(ini.stem, {}).items():    # generated, never committed
         dest = folder / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         src = build020.films_json(json_src, out / f'films-{ini.stem}.json')
         run([sys.executable, ROOT / 'card/mklooks.py', src, dest], quiet=True)
+    if re.search(rb'^\[optics\][^\[]*^effects\s*=\s*on', text, re.M | re.S):   # the phase `raw`: its programs
+        run([sys.executable, repo / 'tools/dspset.py', 'copy', 'dsp', folder / 'DSP'], quiet=True)
     if camera and wanted and 'CADCOLOR' in wanted:
         run([sys.executable, repo / 'tools/grainset.py', 'copy', folder / 'GRAIN'], quiet=True)
         (folder / 'GRAIN' / 'README.TXT').write_text(

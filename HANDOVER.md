@@ -27,11 +27,12 @@ needs the owner's camera.
 ```
 
 **2026-12-17 (OMKit 0.3.0 line, branch `claude/project-thread-c31l1v`; host and OM-Emu only).** Owner asked for the
-0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D42 for
-every choice, CAMERA-TRIAL.md for the first camera test). 19 anonymous core patches on OMKit cb0eab7 (0018 = nsud-dev's
-review: declared claims, no release after commit, events from core's driver, `core.draw`, safe mode; 0019 hookcheck),
-CADDRV extension (broker-only writes, touch), native 0.3.0 modules. Card-only (same loader stub). Not built: grain,
-glow, halation on profiles (D41). `omkit/` unchanged but its OM-Emu runners read the line's renderer mode.
+0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D45 for
+every choice, CAMERA-TRIAL.md for the first camera test). 20 anonymous core patches on OMKit cb0eab7 (0018 = nsud-dev's
+review: declared claims, no release after commit, events from core's driver, `core.draw`, safe mode; 0019 hookcheck;
+0020 `core.stills_fx`: grain, glow, halation on profiles, D43-D45), CADDRV extension (broker-only writes, touch, the
+profiles' still effects), native 0.3.0 modules. Card-only (same loader stub). Glow/halation only on the -debug-effects
+card. `omkit/` unchanged but its OM-Emu runners read the line's renderer mode.
 
 **2026-12-16 (round 65 read, log c4ad3027; host only).** (1) First start after copying ran the old core: 7CAAC425
 (0091's line) was "power-on 1" and left no CORE.STA, so it started before the copy; the loader (stub.s) reads CORE.BIN

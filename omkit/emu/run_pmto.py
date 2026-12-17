@@ -64,11 +64,21 @@ CASES = {
     # and CADPMTO holds the screen open, as on card-on. The entry (S1, OK, OK) opens Studio over it (studio on, the
     # default), and a whole-screen visit holds the screen's timeout: still open at the end (0.2.0 and 0.3.0 lines alike)
     'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1', 'OMK_TOUCH_MS': '40'}, 30000, OURS9, OPEN, OPEN, OPEN),
+    # the 0.3.0 line's stills effects card (omkit3/cards/stillsfx.ini: the camera card with CADDRV's fx_test): the same
+    # run, and core.stills_fx's subject given to the driver (STILLSFX_LOG; OM-Emu takes no still: the way, not a picture)
+    'omkit-camera-stillsfx': ('omkit_0100.bin', 'card-stillsfx', {'OMK_START': '1', 'OMK_TOUCH_MS': '40'}, 30000, OURS9,
+                              OPEN, OPEN, OPEN),
     'stock-wb': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-caddrawt-draw': ('omkit_0100.bin', 'card-draw', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, OPEN, OPEN,
                             OPEN),
 }
+STILLSFX_LOG = ('stills fx: owned by CADDRV', 'fx: fx_test = 11,2,1,0,0: that subject',
+                'stills fx: subject key 11: grain 2 (tile 1), chroma 0, bloom 0, halation 0',
+                "stills fx: the subject's stills (key 11) take the effects",
+                "large layout (mode 1): the stills subject's stills have grain",
+                "grain: the stills subject's stills: route mask", 'grain: mask table given for the stills of job key 11',
+                "grain: tile CINE250.GRN 'CINE 250D' loaded")
 # Color Profile 1's Yellow saturation, Contrast, Highlights at the end: CADKEYT writes 3, -1, 2 during its OK (patch 0005)
 CELLS_AT_END = {'stock-keys': 'CELLS 928=0 908=0 976=0', 'omkit-cadkeyt-keys': 'CELLS 928=3 908=-1 976=2',
                 'stock-wb': 'CELLS 1578=0 1632=5400 1592=0 1605=0 1580=0 1593=0',
@@ -131,7 +141,7 @@ def main():
                str((a.img / 'stock_0101.bin').resolve()), str(out),
                KEYS_DRAW if name.endswith('-draw') else KEYS_WB if name.endswith('-wb') else
                KEYS_PM if name.endswith('-keys') else KEYS, '--ready']
-        if name == 'omkit-camera-card':     # CADCOLOR's Studio opens from the screen (studio on, the default): as run_scp.py,
+        if name.startswith('omkit-camera-'):     # CADCOLOR's Studio opens from the screen (studio on, the default): as run_scp.py,
             cmd[6] = cmd[6].replace('wait:4000 ', 'wait:4000 poke:608442e6=dff01c ', 1)   # the cache drop a bare return
         labels = (LABELS_DRAW if name.endswith('-draw') else LABELS_WB if name.endswith('-wb') else
                   LABELS_PM if name.endswith('-keys') else LABELS)
@@ -152,6 +162,10 @@ def main():
         cells = next((line for line in log.splitlines() if line.startswith('CELLS ')), None)
         ok = cells == CELLS_AT_END.get(name, cells)
         ok = ok and run.returncode == 0 and 'ASSERTIONS passed' in log and len(got) == len(states) and all(w is None or g == w for g, w in zip(got, states)) and placed == sites
+        if name.endswith('-stillsfx'):      # the log must reach the card here: the check is in it
+            missing = [t for t in STILLSFX_LOG if t not in log]
+            ok = ok and 'CORE.LOG ' in log and not missing
+            print(f'  {name}: ' + ('log: ' + ', '.join(missing) if missing else 'the subject in the log'), flush=True)
         if name.endswith('-draw'):
             dok, seen = draw_ok(log, labels, edp_module(a.build))
             ok = ok and dok

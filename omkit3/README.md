@@ -11,7 +11,8 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   (superseded in 0018: taps became named events, pm_draw the general `core.draw` service); 0018 nsud-dev's review
   (extension API 4: declared claims in the extension's header, one owner per raw site, no release after a commit,
   `word_set` with the cache rule, section ready bits, other loaders' claims, safe mode and the try file, a RAM region
-  registry; events `om5m2.ui_*` from core's driver, services `core.draw` and `om5m2.still`); 0019 `tools/hookcheck.py`.
+  registry; events `om5m2.ui_*` from core's driver, services `core.draw` and `om5m2.still`); 0019 `tools/hookcheck.py`;
+  0020 `core.stills_fx`, the look's grain, Bloom and Halation on another kind of still (D43).
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
@@ -21,18 +22,22 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   2026-12-17; changes there are ported by hand (DECISIONS.md D27).
 - `cards/` - the OM-Emu and camera cards, `[extensions] CADDRV = on`, LIVEND in place of CADND.
 - `build.py OUT --test` - checkout, host and module tests, core, CADDRV, modules, card folders, manifest.
-- `pack-card.py OUT card.zip [--debug]` - a camera trial ZIP (card folder, trial INI with Studio off, `CAMERA-TRIAL.md`, SHA256SUMS.txt) into `trial/` (not committed).
+- `pack-card.py OUT card.zip [--debug] [--effects on]` - a camera trial ZIP (card folder, trial INI with Studio off, `CAMERA-TRIAL.md`, SHA256SUMS.txt) into `trial/` (not committed).
 
 ## Status (2026-12-17)
 
-- Host: OMKit's host tests (63 release, 88 debug), `test_mkmod`, the modules' own tests - pass (`build.py --test`).
-- OM-Emu `omkit/emu/run_pmto.py`: all 10 cases pass (stock, module-off, cadpmto, cadpmto-tampered, stock-keys,
-  cadkeyt-keys, camera-card, stock-wb, cadwb-wb, caddrawt-draw); "hooks: CADDRV: 19 sites in".
+- Host: OMKit's host tests (64 release, 89 debug), `test_mkmod`, the modules' own tests, CADDRV's `test_claims` and
+  `test_fx` - pass (`build.py --test`).
+- OM-Emu `omkit/emu/run_pmto.py`: all 11 cases pass (stock, module-off, cadpmto, cadpmto-tampered, stock-keys,
+  cadkeyt-keys, camera-card, camera-stillsfx, stock-wb, cadwb-wb, caddrawt-draw); "hooks: CADDRV: 19 sites in".
+  camera-stillsfx: the profiles' subject reaches core's grain driver (D45; OM-Emu takes no still).
 - `ext/caddrv/tests/test_claims.c`: `res/claims.txt` matches the code; OMKit `tools/hookcheck.py` on an OM-Emu dump of
   stock E148: the 3 jumps clean among 847,630 branches.
 - OM-Emu `omkit/emu/run_scp.py` (Studio from the control panel, whole-screen drawing): 9 of 11 pass. studio-scp-mono-home
   and studio-scp-cp1 fail on the 0.2.0 line's build as well (their expectations predate home = cp and the current
   library); on cp1 the 0.3.0 line follows the case's steps (OK applies the look and goes to shooting), only the cells
   expected are home = cc's.
-- Touch over Studio is in (D38, D42). Not done: grain, glow and halation on profiles (D41).
+- Touch over Studio is in (D38, D42). Grain, glow and halation on Colour Profiles and Color Creator through
+  `core.stills_fx` (D43); glow and halation only on the `-debug-effects` card (D44). Kept, not made: clarity, vignette,
+  GND, Pin Hole, White Edge, ART, Monochrome Profiles' grain and glow.
 - First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).

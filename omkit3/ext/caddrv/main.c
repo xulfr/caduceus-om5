@@ -68,6 +68,7 @@ static void tick(void *ctx)
     }
     cad_prof_service();
     cad_touch_service();
+    cad_fx_service();
 }
 
 int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
@@ -97,6 +98,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     if (cad_events_install())               /* the profile change, the UI's mode, stills sharpness */
         LOG(OMK_LOG_WARN, "core has no om5m2 events or still service: no profile change event, no stills sharpness "
             "below -2");
+    if (cad_fx_install())                   /* grain, glow and halation on the profiles' stills (core.stills_fx) */
+        LOG(OMK_LOG_WARN, "core has no still effects service (core.stills_fx): profiles' effects kept, not made");
     if (cad_draw_install())                 /* the visits' drawing (Studio's screens) */
         LOG(OMK_LOG_WARN, "core has no drawing service (core.draw): visits open, nothing of theirs is drawn");
     if (cad_ut_reserve() || cad_trash_reserve() || cad_names_reserve() || cad_touch_reserve())

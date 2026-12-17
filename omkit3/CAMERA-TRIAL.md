@@ -34,7 +34,17 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 10. **The broker** (in the log at start): `hooks: CADDRV: 19 sites in`, no `held by` or `differs` lines. Set a Picture
    Mode timeout in CADPMTO and check the screen keeps it (the timer's words now switch through the broker, with the
    cache written back and dropped - the first time this runs on CPU 0).
+11. **Grain on a profile** (D43). Apply a recipe with grain (Studio's grain types) to a Colour Profile or to Color
+   Creator, shoot JPEG and RAW+JPEG. Does the JPEG have the grain, the RAW none? The log says `stills fx: subject key 11`
+   (9 for Color Creator), `the subject's stills (key 11) take the effects`, a `grain: shot N ... route mask ... built`
+   line per still in the debug log, and no `no grain` line. Then a profile without grain and a stock mode: no grain.
+   The first stills with the new route on this line: if one stops the camera, send the log.
+12. **Glow and halation** - only on the effects card (`caduceus3-...-debug-effects.zip`: `[optics] effects = on`,
+   `[CADCOLOR] effects = on`, OMKit's programs in `OMKIT/DSP`). A recipe with glow and halation on a profile: are they
+   on the JPEG? The log: `stills fx: owned by CADDRV (effects in RAW on)`, `fx: effects in RAW: Bloom, Halation`, and a
+   phase line per still. Boot time with the effects card next to the debug card's (the engine's programs load at start).
 
 ## What is not on this card (see omkit3/DECISIONS.md)
-- Grain, glow, halation and clarity on profiles (D9, D41); Color Creator as home (D8).
+- Clarity, vignette, the graduated ND, Pin Hole, White Edge, the ART effects and the glow/halation shape steps on
+  profiles (kept, not made: D9, D43); Monochrome Profiles' grain and glow (D43); Color Creator as home (D8).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

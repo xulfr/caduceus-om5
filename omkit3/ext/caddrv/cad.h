@@ -87,6 +87,8 @@ void cad_prof_changed(u32 from, u32 to);
 
 /* fx.c */
 int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);
+int cad_fx_install(void);                   /* fx.c: core.stills_fx taken (ext_init) */
+void cad_fx_service(void);                  /* fx.c: the profile in force as its subject (core task) */
 const omk_prof_fx *cad_fx_of(u32 prof);
 
 /* prof.c */
