@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Thu, 17 Dec 2026 00:20:03 +0000
-Subject: [PATCH 07/16] fix(power): The camera going down (0x200c, 0x2001,
+Subject: [PATCH 07/17] fix(power): The camera going down (0x200c, 0x2001,
  0x2002) is a passing state
 
 Core's card writes and the modules' card_busy wait there, as in a

@@ -59,6 +59,23 @@ u32 cad_visit_now(omk_mod *m);
 int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms);
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);
 
+/* draw.c: core's drawing on the picture mode screen (OMKit patch 0017, drv_table "pm_draw" version 1; omk_drv.h
+ * drv_pm_draw, docs/platform/om5m2/taps.md) */
+typedef struct {
+    u32 version, size;
+    int (*begin)(void (*repaint)(void), int (*leaving)(void));
+    int (*draw)(const void *cani, u32 size);
+    void (*off)(void);
+    int (*full_up)(void);
+    int (*full_ending)(void);
+    void (*settle_key)(void);
+} cad_pm_draw;
+int cad_draw_install(void);
+void cad_draw_off(void);
+int cad_full_up(void);
+int cad_full_ending(void);
+void cad_settle_key(void);
+
 /* pmkey.c */
 int cad_pmkey_install(void);
 int cad_entry_install(void);
@@ -67,6 +84,7 @@ int cad_prof_window(void);
 int cad_select_window(void);
 int cad_pc_busy(void);
 void cad_pm_repaint_want(void);
+int cad_pm_leaving(void);
 void cad_pm_trash_route(int on);
 void cad_prof_change_run(void);
 void cad_prof_changed(u32 from, u32 to);

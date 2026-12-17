@@ -41,7 +41,7 @@ CELLS_WB = 'g1578,g1632,g1592,g1605,g1580,g1593'
 # strip opens CADDRAWT's visit and its drawing, two steps right move its marker (taken: the strip stays where it was),
 # MENU ends the visit (taken), and a last step right moves along the strip as stock. The renderer's block
 # (drv_edp_shared, from the core's map) is read after every step: the strip's handler calls, the mode (9 - the module's
-# drawing), the published buffer
+# drawing; 10 on the 0.3.0 line), the published buffer
 KEYS_DRAW = ('wait:4000 s1 ok ok wait:1000 info wait:601 right wait:602 right wait:603 menu wait:604 right wait:605')
 LABELS_DRAW = ('wait:601:', 'wait:602:', 'wait:603:', 'wait:604:', 'wait:605:')
 DRAW_LOG = ('visit 1 open, frame 0', 'visit 1: marker 1, frame 0', 'visit 1: marker 2, frame 0',
@@ -83,7 +83,7 @@ def edp_words(line):
     return [int.from_bytes(b[i:i + 4], 'little') for i in range(0, len(b), 4)]
 
 
-def draw_ok(log, labels):
+def draw_ok(log, labels, module=9):
     """The drawing case: the block - the module's mode with a buffer while the visit is open (after INFO and both steps,
     the two buffers in turn), no buffer and the mode ended after MENU, the strip's handler run again at every step (the
     redraw after the key handler); and the module's log lines when the core log reached the card. OM-Emu does not run
@@ -94,10 +94,17 @@ def draw_ok(log, labels):
     if any(x is None or len(x) < 26 for x in w):
         return False, 'no peek'
     seen = ' '.join(f'mode {x[4]} list {x[23]:#x} strip {x[25]} renders {x[1]} drawn {x[6]}' for x in w)
-    ok = (all(x[4] == 9 and x[23] for x in w[:3]) and w[0][23] != w[1][23] and w[1][23] != w[2][23] and
+    ok = (all(x[4] == module and x[23] for x in w[:3]) and w[0][23] != w[1][23] and w[1][23] != w[2][23] and
           w[0][23] == w[2][23] and w[0][25] < w[1][25] < w[2][25] < w[3][25] < w[4][25] and
-          not w[3][23] and w[3][4] != 9 and w[4][4] != 9)   # two buffers in turn, the strip drawn again at every step
+          not w[3][23] and w[3][4] != module and w[4][4] != module)   # two buffers in turn, the strip drawn again at every step
     return ok, seen
+
+
+def edp_module(build):
+    """The renderer's mode of a module's drawing: 9 on the 0.2.0 line; 10 on the 0.3.0 line (omkit3/build.py, its
+    manifest names the pin), where 9 is OMKit's lens item"""
+    man = build / 'manifest.json'
+    return 10 if man.exists() and 'omkit_pin' in man.read_text() else 9
 
 
 def edp_addr(build):
@@ -143,7 +150,7 @@ def main():
         ok = cells == CELLS_AT_END.get(name, cells)
         ok = ok and run.returncode == 0 and 'ASSERTIONS passed' in log and len(got) == len(states) and all(w is None or g == w for g, w in zip(got, states)) and placed == sites
         if name.endswith('-draw'):
-            dok, seen = draw_ok(log, labels)
+            dok, seen = draw_ok(log, labels, edp_module(a.build))
             ok = ok and dok
             print(f'  {name}: {seen}', flush=True)
         failed += not ok

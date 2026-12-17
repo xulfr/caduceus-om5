@@ -78,7 +78,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     api = a;
     self = m;
     x = t;
-    if (api->version < 25 || api->size < sizeof(*api) || x->version < 2 || x->size < sizeof(*x))
+    if (api->version < 25 || api->size < sizeof(*api) || x->version < 2 ||
+        x->size < __builtin_offsetof(omk_ext_api, drv_table))
         return 1;                           /* OMKit without the registry, named events or the ISP extras */
     if (x->ev_declare(self, CADDRV_EV_PM_KEY, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER,
                       sizeof(omk_ev_pm_key), install_none, &ev_pm_key) ||
@@ -94,6 +95,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     }
     if (cad_taps_install())                 /* the profile change, the UI's mode, stills sharpness */
         LOG(OMK_LOG_WARN, "core has no om5m2 taps: no profile change event, no stills sharpness below -2");
+    if (cad_draw_install())                 /* the visits' drawing (Studio's screens) */
+        LOG(OMK_LOG_WARN, "core has no picture mode drawing (pm_draw): visits open, nothing of theirs is drawn");
     rc = cad_entry_install();               /* optional: without it Studio opens from the screen's own keys only */
     if (rc)
         LOG(OMK_LOG_WARN, "no entry from the control panel (%d)", rc);
