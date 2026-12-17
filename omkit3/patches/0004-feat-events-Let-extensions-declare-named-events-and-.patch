@@ -1,0 +1,508 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 00:16:00 +0000
+Subject: [PATCH 04/14] feat(events): Let extensions declare named events and
+ modules take them by name (on_named, API 24).
+
+An extension declares an event of its own at its init: a name of its own
+("<extension>.<event>"), the phases handlers may take, the size of its data and,
+optionally, an install function called once after the modules if any handler exists.
+It raises the event from its hook with ev_raise; core dispatches it through the same
+handler chains as the platform's events (priorities, REPLACE, FILTER, notifications on a
+copy, [NAME] event_<name>). Modules register with on_named. A new event then needs no
+new core code and no event number. Extension API 2: ev_declare, ev_raise.
+
+Host tests: declare, refusals, on_named, the phases, install, raise, replace.
+---
+ CHANGELOG.md              |   2 +
+ docs/extensions.md        |  18 +++++++
+ docs/sdk.md               |   5 ++
+ src/core/api.c            |  12 +++++
+ src/core/event.c          | 111 +++++++++++++++++++++++++++++++-------
+ src/core/ext.c            |   2 +
+ src/core/include/omk_ev.h |   6 +++
+ src/ext/include/omk_ext.h |  13 ++++-
+ src/sdk/include/omk_api.h |   8 ++-
+ tests/host/test_mod.c     |  63 +++++++++++++++++++++-
+ 10 files changed, 218 insertions(+), 22 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8f1adc6..e2b5dd6 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -20,6 +20,8 @@ and OMKit uses [semantic versioning](https://semver.org/spec/v2.0.0.html).
+   plus a driver table (`omk_ext.h`: the broker, taps, the platform's primitives) and changes firmware only through the
+   broker; its calls to the firmware are relocated by the loader. A failing extension leaves the camera as without it.
+   `tools/mkmod.py --ext`, `src/ext/Makefile`, the sample HELLOX ([docs/extensions.md](docs/extensions.md)).
++- **Named events** (API 24, extension API 2): an extension declares an event by name (`ev_declare`) and raises it from
++  its hook (`ev_raise`); modules register with `on_named`. A new event needs no new `core` code and no number.
+ 
+ ## [0.3.0] - 2026-12-10
+ 
+diff --git a/docs/extensions.md b/docs/extensions.md
+index 3c45432..68ef263 100644
+--- a/docs/extensions.md
++++ b/docs/extensions.md
+@@ -44,6 +44,7 @@ int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x);
+ | `lock`, `unlock`, `cpu`, `ticks`, `task_current` | the platform's primitives |
+ | `code_read`, `dcache_evict` | firmware memory past the cache; this CPU's data cache pushed out |
+ | `ui_state`, `ui_held` | the application's state; whether `core` holds card writes (a half-press, a passing state) |
++| `ev_declare`, `ev_raise` | version 2: named events (below) |
+ 
+ Rules - the driver's own:
+ 
+@@ -56,6 +57,23 @@ Rules - the driver's own:
+ If `ext_init` returns other than 0, `core` releases the extension's claims (the stock bytes back) and taps, withdraws
+ its services and drops its handlers: the camera runs as if it were not on the card.
+ 
++### Named events
++
++An extension can declare an event of its own, so a new event needs no new `core` code and no event number:
++
++```c
++u32 id;
++x->ev_declare(self, "hellox.tick", OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, sizeof(my_data),
++              install_my_hook /* or 0 */, &id);
++...
++x->ev_raise(self, id, &data, call_the_firmware, regs);   /* from its trampoline, CPU 0 */
++```
++
++Modules take it by name (`api->on_named`, API 24) with the same phases, priorities, `next()` and the
++`[NAME] event_<name>` overrides as the platform's events; `core` keeps dispatching (one invocation at a time, the
++notifications on a copy). `install`, when given, is called once after the modules have loaded if any handler exists, as
++`core` installs the driver's event hooks; an extension that failed declares nothing modules can register for.
++
+ ## 3. Calling the firmware
+ 
+ An extension links against its platform's firmware symbols (`src/platform/<platform>/fw.ld`) and calls them as the
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 63773a6..8ac4c00 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -171,6 +171,11 @@ Types 1..`OMK_RES_USER_MAX` (0x7fff) are the module's; the rest are reserved by
+ `= <number>` sets their priority. Hooks are installed once all modules are loaded; handlers registered for an event whose
+ hook fails to install are never called (logged).
+ 
++Named events (API 24): `int on_named(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx)`
++registers a handler for an event a platform extension declared (`"<extension>.<event>"`; the extension's header gives
++its data and phases), as `on` does for the platform's events: only from `module_init`; -1 - no such event or its
++extension is not running; -2 - the phase is not allowed; -3, -4 as `on`.
++
+ ### 4.9. Periodic call
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/api.c b/src/core/api.c
+index 90e6a20..90e0f99 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -337,6 +337,17 @@ static int api_card_busy(void)
+     return drv_card_busy() || drv_prof_take_recent() || power_ui_held() ? 1 : 0;
+ }
+ 
++static int api_on_named(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx)
++{
++    u32 e = ev_find(name);
++
++    if (!e) {
++        log_printf(OMK_LOG_WARN, "%s: no event %s", m->name, name ? name : "?");
++        return -1;
++    }
++    return ev_register(m, e, phase, priority, fn, ctx);
++}
++
+ static const omk_api api = {
+     OMK_API_VERSION, sizeof(omk_api),
+     api_log,
+@@ -371,6 +382,7 @@ static const omk_api api = {
+     look_lens,
+     nd_steps,
+     svc_offer, svc_find,
++    api_on_named,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/event.c b/src/core/event.c
+index 4c4f593..11bd319 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -10,6 +10,7 @@
+ #define PHASES 5
+ #define DATA_MAX 64                         /* copy of the data for notifications */
+ #define STATS_MS 10000
++#define EV_ALL (OMK_EV_COUNT + EV_NAMED_MAX)   /* the platform's events, then the named ones (API 24) */
+ 
+ typedef struct {
+     omk_mod *mod;
+@@ -27,29 +28,34 @@ struct omk_ev {
+     void *ctx;
+ };
+ 
+-static const struct {
++static struct {
+     const char *name;
+     u32 size;
+-} defs[OMK_EV_COUNT] = {
+-    {"", 0},
+-    {"pictmode_check", sizeof(omk_ev_pictmode_check)},
+-    {"s1_api", 0},
++    /* named events (ev_declare): the phases the declarer allows, its install (0 - its hook is always in), the owner */
++    u32 phases;
++    int (*install)(u32 id);
++    omk_mod *owner;
++} defs[EV_ALL] = {
++    {"", 0, 0, 0, 0},
++    {"pictmode_check", sizeof(omk_ev_pictmode_check), 0, 0, 0},
++    {"s1_api", 0, 0, 0, 0},
+ };
++static u32 nnamed;
+ 
+ static handler_t handlers[HANDLERS_MAX];
+ static u32 nhandlers;
+ /* after ev_activate: event handlers by phase, in call order */
+-static handler_t *lists[OMK_EV_COUNT][PHASES][HANDLERS_MAX / 4];
+-static u32 counts[OMK_EV_COUNT][PHASES];
+-static int active, installed[OMK_EV_COUNT];
+-static volatile u32 busy[OMK_EV_COUNT], fires[OMK_EV_COUNT], nested[OMK_EV_COUNT];   /* CPU 0 only */
++static handler_t *lists[EV_ALL][PHASES][HANDLERS_MAX / 4];
++static u32 counts[EV_ALL][PHASES];
++static int active, installed[EV_ALL];
++static volatile u32 busy[EV_ALL], fires[EV_ALL], nested[EV_ALL];   /* CPU 0 only */
+ /* busy[e] is taken and given back under drv_lock, with the task that took it: owner[e] is the id of the task whose
+  * handlers run (-1 - the driver could not tell). contended[e]: calls from another task meanwhile (see ev_dispatch) */
+-static volatile int owner[OMK_EV_COUNT];
+-static volatile u32 contended[OMK_EV_COUNT];
+-static u32 logged_contended[OMK_EV_COUNT], next_stats;
++static volatile int owner[EV_ALL];
++static volatile u32 contended[EV_ALL];
++static u32 logged_contended[EV_ALL], next_stats;
+ #ifdef OMK_DEBUG
+-static u32 logged_fires[OMK_EV_COUNT], logged_skips[OMK_EV_COUNT];
++static u32 logged_fires[EV_ALL], logged_skips[EV_ALL];
+ #endif
+ 
+ static struct {
+@@ -63,7 +69,7 @@ static const char *const phase_names[PHASES] = {"notify_before", "filter_before"
+ 
+ const char *ev_name(u32 event)
+ {
+-    return event && event < OMK_EV_COUNT ? defs[event].name : "?";
++    return event && event < OMK_EV_COUNT + nnamed ? defs[event].name : "?";
+ }
+ 
+ static int phase_index(u32 phase)
+@@ -85,10 +91,18 @@ int ev_register(omk_mod *m, u32 event, u32 phase, int priority, omk_handler fn,
+         log_printf(OMK_LOG_ERROR, "%s: event %u: register only from module_init", m ? m->name : "?", event);
+         return -3;
+     }
+-    if (!event || event >= OMK_EV_COUNT || !drv_ev_supported(event, &allowed)) {
++    if (event >= OMK_EV_COUNT && event < OMK_EV_COUNT + nnamed)
++        allowed = defs[event].owner->state == MOD_RUNNING ? defs[event].phases : 0;   /* a named event: its declarer's
++                                                                                          phases, none once it failed */
++    if (!event || event >= OMK_EV_COUNT + nnamed || (event < OMK_EV_COUNT && !drv_ev_supported(event, &allowed))) {
+         log_printf(OMK_LOG_WARN, "%s: event %u (%s) is not supported by %s", m->name, event, ev_name(event), drv_name());
+         return -1;
+     }
++    if (event >= OMK_EV_COUNT && !allowed) {
++        log_printf(OMK_LOG_WARN, "%s: event %s: its extension %s is not running", m->name, ev_name(event),
++                   defs[event].owner->name);
++        return -1;
++    }
+     if (phase_index(phase) < 0 || !(allowed & phase) || !fn) {
+         log_printf(OMK_LOG_WARN, "%s: event %s: phase %x not allowed (allowed %x)", m->name, ev_name(event), phase, allowed);
+         return -2;
+@@ -108,6 +122,61 @@ int ev_register(omk_mod *m, u32 event, u32 phase, int priority, omk_handler fn,
+     return 0;
+ }
+ 
++/* API 24: named events. An extension declares an event of its own at its init: its name ("<extension>.<event>", as a
++ * service's), the phases handlers may take, the size of its data (at most DATA_MAX: the notifications get a copy) and,
++ * optionally, a function that puts its hook in once handlers exist (called by ev_activate, as the driver's events are);
++ * without one its hook is the extension's own business. The event's id is then what the extension passes to
++ * ev_dispatch from its trampoline (ev_raise), on CPU 0 as every event. 0; -1 bad; -2 the name exists; -3 not from an
++ * extension's init; -4 no room */
++int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id)
++{
++    u32 i, n, e;
++
++    if (!x || !x->ext || x->state != MOD_LOADING || active)
++        return -3;
++    n = str_len(x->name);
++    if (!name || !id || !phases || (phases & ~0x1fu) || data_size > DATA_MAX || str_len(name) <= n + 1 ||
++        str_len(name) > 31 || name[n] != '.')
++        return -1;
++    for (i = 0; i < n; i++)
++        if (name[i] != (x->name[i] >= 'A' && x->name[i] <= 'Z' ? x->name[i] - 'A' + 'a' : x->name[i]))
++            return -1;
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++)
++        if (str_ieq(defs[e].name, name))
++            return -2;
++    if (nnamed == EV_NAMED_MAX)
++        return -4;
++    e = OMK_EV_COUNT + nnamed++;
++    defs[e].name = name;
++    defs[e].size = data_size;
++    defs[e].phases = phases;
++    defs[e].install = install;
++    defs[e].owner = x;
++    *id = e;
++    return 0;
++}
++
++/* The id of a named event, 0 none */
++u32 ev_find(const char *name)
++{
++    u32 e;
++
++    for (e = OMK_EV_COUNT; name && e < OMK_EV_COUNT + nnamed; e++)
++        if (str_ieq(defs[e].name, name))
++            return e;
++    return 0;
++}
++
++/* From the declarer's hook: as ev_dispatch, for its own event only */
++int ev_raise(omk_mod *x, u32 id, void *data, ev_orig_fn orig, void *ctx)
++{
++    if (id < OMK_EV_COUNT || id >= OMK_EV_COUNT + nnamed || defs[id].owner != x) {
++        orig(data, ctx);
++        return 1;
++    }
++    return ev_dispatch(id, data, orig, ctx);
++}
++
+ void ev_drop_module(omk_mod *m)
+ {
+     u32 i, k = 0;
+@@ -155,7 +224,7 @@ void ev_activate(void)
+ 
+     for (i = 0; i < nhandlers; i++)
+         apply_config(&handlers[i]);
+-    for (e = 1; e < OMK_EV_COUNT; e++) {
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++) {
+         n = 0;
+         for (p = 0; p < PHASES; p++) {
+             counts[e][p] = 0;
+@@ -184,7 +253,11 @@ void ev_activate(void)
+                 log_printf(OMK_LOG_INFO, "event %s: %s handler off in OMKIT.INI", defs[e].name, handlers[i].mod->name);
+         if (!n)
+             continue;
+-        rc = drv_ev_install(e);
++        if (e < OMK_EV_COUNT)
++            rc = drv_ev_install(e);
++        else                                /* a named event: its declarer puts its hook in, if it waits for handlers */
++            rc = defs[e].install && defs[e].owner->state == MOD_RUNNING ? defs[e].install(e) :
++                 defs[e].owner->state == MOD_RUNNING ? 0 : 4;
+         installed[e] = !rc;
+         if (rc)
+             log_printf(OMK_LOG_ERROR, "event %s: hook not installed, code %d; handlers will not be called", defs[e].name, rc);
+@@ -242,7 +315,7 @@ int ev_dispatch(u32 event, void *data, ev_orig_fn orig, void *ctx)
+     u32 st;
+     int me, taken;
+ 
+-    if (!active || event >= OMK_EV_COUNT) {
++    if (!active || event >= OMK_EV_COUNT + nnamed) {
+         orig(data, ctx);
+         return 1;
+     }
+@@ -334,7 +407,7 @@ void ev_service(u32 now)
+     if ((int)(now - next_stats) < 0)
+         return;
+     next_stats = now + STATS_MS;
+-    for (e = 1; e < OMK_EV_COUNT; e++) {
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++) {
+ #ifdef OMK_DEBUG
+         u32 other = drv_ev_other_cpu(e);
+ 
+diff --git a/src/core/ext.c b/src/core/ext.c
+index ebf5ee9..ecc242b 100644
+--- a/src/core/ext.c
++++ b/src/core/ext.c
+@@ -6,6 +6,7 @@
+ #include "omk_mod.h"
+ #include "omk_power.h"
+ #include "omk_ext.h"
++#include "omk_ev.h"
+ 
+ static int x_hook_begin(omk_mod *x)
+ {
+@@ -23,6 +24,7 @@ static const omk_ext_api ext_api = {
+     x_tap_set, drv_tap_name,
+     drv_lock, drv_unlock, drv_cpu, drv_ticks, drv_task_current,
+     drv_code_read, drv_dcache_evict, drv_ui_state, power_ui_held,
++    ev_declare, ev_raise,
+ };
+ 
+ const void *omk_ext_get(void)
+diff --git a/src/core/include/omk_ev.h b/src/core/include/omk_ev.h
+index d285a89..2082cb1 100644
+--- a/src/core/include/omk_ev.h
++++ b/src/core/include/omk_ev.h
+@@ -18,4 +18,10 @@ int ev_defer(omk_mod *m, void (*fn)(void *arg), void *arg);
+ void ev_service(u32 now);                   /* service loop: deferred calls, counters to the log */
+ const char *ev_name(u32 event);
+ 
++/* API 24: named events (event.c) */
++#define EV_NAMED_MAX 16
++int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id);
++u32 ev_find(const char *name);
++int ev_raise(omk_mod *x, u32 id, void *data, ev_orig_fn orig, void *ctx);
++
+ #endif
+diff --git a/src/ext/include/omk_ext.h b/src/ext/include/omk_ext.h
+index 3078100..320a275 100644
+--- a/src/ext/include/omk_ext.h
++++ b/src/ext/include/omk_ext.h
+@@ -14,9 +14,10 @@
+ 
+ #include "omk_api.h"
+ 
+-#define OMK_EXT_VERSION 1
++#define OMK_EXT_VERSION 2
+ 
+ typedef int (*omk_tap_fn)(u32 tap, void *data);
++typedef void (*omk_ev_orig)(void *data, void *ctx);  /* the firmware's own function, called with the event's data */
+ 
+ typedef struct omk_ext_api {
+     u32 version, size;
+@@ -48,6 +49,16 @@ typedef struct omk_ext_api {
+     void (*dcache_evict)(void);             /* this CPU's data cache pushed out (after a write past the cache) */
+     int (*ui_state)(u32 *app, u32 *keys);   /* the application's state (the driver's drv_ui_state) */
+     int (*ui_held)(void);                   /* 1 - a half-press, a passing state or just after: core holds card writes */
++
++    /* Version 2. Named events: ev_declare, only from ext_init - name "<extension>.<event>" (lower case; at most 31
++     * characters; the string must stay), the phases handlers may take (OMK_PH_*), the size of the data (at most 64:
++     * the notifications get a copy) and optionally install(id), called once after the modules loaded if any handler
++     * exists (put the hook in there; 0 - in): without it the hook is the extension's own business. *id: what ev_raise
++     * takes. ev_raise, from the extension's hook on CPU 0: the handlers in their phases around orig(data, ctx), the
++     * firmware's own function (the REPLACE chain may skip it); 1 - orig was called. Modules register with on_named.
++     * ev_declare: 0; -1 bad; -2 the name exists; -3 not from ext_init; -4 no room (16) */
++    int (*ev_declare)(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id);
++    int (*ev_raise)(omk_mod *x, u32 id, void *data, omk_ev_orig orig, void *ctx);
+ } omk_ext_api;
+ 
+ /* Extension entry */
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 8e27b4f..c61466e 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 23
++#define OMK_API_VERSION 24
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -371,6 +371,12 @@ typedef struct {
+      * module_init fails withdraws its offers; core's log lists every service and its provider after the modules load */
+     int (*svc_offer)(omk_mod *m, const char *name, u32 version, const void *table, u32 size);
+     int (*svc_find)(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size);
++
++    /* API 24. A handler for a named event: one a platform extension declared ("<extension>.<event>", its header gives
++     * the data and the phases), as `on` is for the platform's numbered events - only from module_init, the same phases,
++     * priorities, next() and [NAME] event_<name> overrides. 0; -1 no such event (or its extension failed); -2 the phase
++     * is not allowed; -3 not from module_init; -4 no handler slots */
++    int (*on_named)(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx);
+ } omk_api;
+ 
+ #define OMK_ND_STOCK 4                      /* API 22: ND16, the camera's own highest step */
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index c60d0e1..b9e33ec 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -39,12 +39,43 @@ static int failed;
+ #endif
+ 
+ static const u32 svc_tab[3] = {1, 2, 3};
++static const omk_api *the_api;
+ static int ext_mode;                        /* test_ext: HELLO finds the extension's service in its init */
++static u32 named_id, named_installs, named_orig, named_seen;
++static omk_mod *named_ext;
++
++static int named_install(u32 id)
++{
++    named_installs++;
++    return id == named_id ? 0 : 9;
++}
++
++static void named_orig_fn(void *data, void *ctx)
++{
++    (void)ctx;
++    named_orig++;
++    ((u32 *)data)[1] = 77;
++}
++
++static void h_named_before(omk_ev *ev, void *data, void *ctx)
++{
++    (void)ev;
++    (void)ctx;
++    named_seen += ((u32 *)data)[0];
++    ((u32 *)data)[0] = 0;                   /* a copy */
++}
++
++static void h_named_replace(omk_ev *ev, void *data, void *ctx)
++{
++    (void)ctx;
++    if (((u32 *)data)[0] == 5)             /* taken: the firmware's function is not called */
++        return;
++    the_api->next(ev);
++}
+ static u32 ext_inits, ext_seen_mod;
+ 
+ static char trace[64];
+ static u32 ntrace, orig_calls, deferred, after_allowed;
+-static const omk_api *the_api;
+ 
+ static void orig_pm(void *data, void *ctx);
+ 
+@@ -322,6 +353,12 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         if (ext_mode) {                     /* the extension loaded first: its service is there for the module */
+             CHECK(api->svc_find(m, "hellox.greet", 1, &t, &sz) == (ext_mode == 1 ? 0 : -1));
+             ext_seen_mod = ext_inits;
++            the_api = api;
++            /* named events (API 24): the extension's, by name, in the phases it allows */
++            CHECK(api->on_named(m, "hellox.tick", OMK_PH_NOTIFY_BEFORE, 0, h_named_before, 0) == (ext_mode == 1 ? 0 : -1));
++            CHECK(api->on_named(m, "hellox.tick", OMK_PH_REPLACE, 0, h_named_replace, 0) == (ext_mode == 1 ? 0 : -1));
++            CHECK(api->on_named(m, "hellox.tick", OMK_PH_FILTER_AFTER, 0, h_named_replace, 0) == (ext_mode == 1 ? -2 : -1));
++            CHECK(api->on_named(m, "hellox.none", OMK_PH_REPLACE, 0, h_named_replace, 0) == -1);
+         }
+     }
+     api->log(m, OMK_LOG_INFO, "fake init, greeting %s", api->cfg_str(m, "greeting", "?"));
+@@ -766,6 +803,16 @@ static int fake_ext_init(void *entry, const omk_api *api, omk_mod *m, const void
+     CHECK(x->hook_begin(module_at(0) == m ? 0 : module_at(0)) == -3 || module_at(0) == m);
+     CHECK(x->tap_set(m, 3, 0) == -1);       /* the host's driver names no tap 3 */
+     CHECK(api->svc_offer(m, "hellox.greet", 1, tab, sizeof(tab)) == 0);
++    named_ext = m;
++    CHECK(x->ev_declare(m, "hellox.tick", OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, 8, named_install,
++                        &named_id) == 0 && named_id >= OMK_EV_COUNT);
++    {
++        u32 id;
++
++        CHECK(x->ev_declare(m, "hellox.tick", OMK_PH_REPLACE, 8, 0, &id) == -2);
++        CHECK(x->ev_declare(m, "other.tick", OMK_PH_REPLACE, 8, 0, &id) == -1);
++        CHECK(x->ev_declare(m, "hellox.big", OMK_PH_REPLACE, 65, 0, &id) == -1);
++    }
+     return ext_fail;
+ }
+ 
+@@ -818,6 +865,20 @@ static void test_ext(const char *path)
+         CHECK(t && strstr(t, "modules: 1 running, 0 failed"));
+         CHECK(t && strstr(t, "services: hellox.greet 1 (HELLOX, 4 bytes)"));
+         CHECK(host_fw[0x40] == 0x34);
++        CHECK(named_installs == 1);
++        {
++            u32 d[2] = {3, 0};
++            omk_ev_pictmode_check pm = {1, 1};
++
++            CHECK(ev_raise(named_ext, named_id, d, named_orig_fn, 0) == 1 && named_orig == 1 && d[1] == 77);
++            CHECK(named_seen == 3 && d[0] == 3);      /* the notification got a copy */
++            d[0] = 5;
++            d[1] = 0;
++            CHECK(ev_raise(named_ext, named_id, d, named_orig_fn, 0) == 0 && named_orig == 1 && d[1] == 0);
++            CHECK(ev_raise(module_at(1), named_id, d, named_orig_fn, 0) == 1 && named_orig == 2);   /* not its own */
++            (void)pm;
++        }
++        CHECK(t && strstr(t, "event hellox.tick: hook installed, 2 handlers"));
+     } else {                                /* failed: its claim back to stock, its service gone before the module */
+         CHECK(module_at(0)->state == MOD_FAILED);
+         CHECK(t && strstr(t, "extension HELLOX: ext_init returned 7, unloaded"));
