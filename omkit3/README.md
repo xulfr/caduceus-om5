@@ -18,7 +18,8 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   range cache routine (D52, the photo walk restarts); 0024 INFO as om5m2's safe key instead of the half-press (D53) and
   the last run's stills holders held from core's start (D54); 0025 Necro's review part 1 (extension API level per
   platform, third-party flag, the start record, `om5m2.settings`, saved cells refused; D56-D58) and the last profile in
-  force from core's start (D55).
+  force from core's start (D55); 0026 the profile's picture mode rebuilt at the GUI's first read (D59) and Necro's
+  review part 2 (names, copied service tables with refusals, guard marks; D60).
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,

@@ -1,0 +1,672 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 19:16:39 +0000
+Subject: [PATCH] fix(om5m2): a profile's picture mode rebuilt at the GUI's
+ first read; core: names, withdrawn tables, guard marks
+
+A profile set at core's start was rebuilt (the allocator's layout with it) only at the GUI's first read of 111,
+about 2.5-3 s after power-on on the camera: a monochrome shot before it was skipped by the take filter
+("allocator") and made in Natural. The rebuild now runs at the GUI's first read of any setting while a rebuild
+is pending; the log says when (boot: first picture mode rebuild for a profile).
+
+Following the maintainer's review of the extension proposal:
+- core's own services and the driver's events must be named "core.*" or "<platform>.*" (svc_core_name_ok);
+  no module or extension may take the platform's name.
+- A provider's service table is copied into core's memory when offered; finders get the copy. When the provider
+  fails, the copy's words pointing into its image become a function returning -3: a finder that kept the table
+  gets a refusal, never a call into a failed extension.
+- General memory regions the driver marks DRV_MEM_GUARD carry marks at both ends, checked with the spare
+  regions; a broken mark is logged once with the region and address. om5m2's arena is marked.
+
+Host tests: test_core guard; test_mod names, the copied table, the refusal after a failure.
+---
+ src/core/event.c                     | 11 ++--
+ src/core/include/omk_drv.h           |  4 ++
+ src/core/include/omk_svc.h           |  1 +
+ src/core/main.c                      | 13 +++--
+ src/core/mem.c                       | 46 ++++++++++++----
+ src/core/module.c                    |  5 +-
+ src/core/svc.c                       | 80 ++++++++++++++++++++++++++--
+ src/platform/om5m2/fw1100/drv.c      |  2 +-
+ src/platform/om5m2/fw1100/pictprof.c | 13 +++++
+ tests/host/host_drv.c                |  4 +-
+ tests/host/host_drv.h                |  3 +-
+ tests/host/run.sh                    |  2 +-
+ tests/host/test_core.c               | 28 ++++++++++
+ tests/host/test_mod.c                | 37 +++++++++++--
+ 14 files changed, 215 insertions(+), 34 deletions(-)
+
+diff --git a/src/core/event.c b/src/core/event.c
+index e825573..dd58cfb 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -1,9 +1,11 @@
+ /* Event manager: module handlers by phase and priority, invoked from driver hooks, deferred calls. */
+ #include "omk_core.h"
++#include "omk_svc.h"
+ #include "omk_ev.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "omk_mod.h"
++#include "omk_drv.h"
+ 
+ #define HANDLERS_MAX 64
+ #define DEFER_MAX 32
+@@ -161,16 +163,17 @@ int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*in
+  * "<platform>.<event>". 0; -1 bad; -2 the name exists; -3 too late; -4 no room */
+ int ev_declare_drv(const char *name, u32 phases, u32 data_size, u32 *id)
+ {
+-    u32 e, i;
++    u32 e;
+ 
+     if (active)
+         return -3;
+     if (!name || !id || !phases || (phases & ~0x1fu) || data_size > DATA_MAX || str_len(name) > 31)
+         return -1;
+-    for (i = 0; name[i] && name[i] != '.'; i++)
+-        ;
+-    if (!i || name[i] != '.' || !name[i + 1])
++    if (!svc_core_name_ok(name)) {           /* the driver's own: "core." or the platform's name (Necro's review) */
++        log_printf(OMK_LOG_ERROR, "events: the driver's %s refused: the name must be \"core.<name>\" or \"%s.<name>\"",
++                   name, drv_platform());
+         return -1;
++    }
+     for (e = 1; e < OMK_EV_COUNT + nnamed; e++)
+         if (str_ieq(defs[e].name, name))
+             return -2;
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index ae77172..dd623c2 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -102,6 +102,8 @@ void drv_unlock(u32 state);
+ #define DRV_MEM_ANY 1
+ #define DRV_MEM_ENGINE 2
+ #define DRV_MEM_SPARE 4
++#define DRV_MEM_GUARD 8                     /* a general region core marks at both ends and watches (mem.c): RAM the
++                                               firmware's code does not name, reserved for core - its use shows in the log */
+ typedef struct {
+     void *base;
+     u32 size, attr;                         /* attr: DRV_MEM_* */
+@@ -195,6 +197,8 @@ typedef struct {
+     u32 ed_items, ed_renders, ed_cpu;       /* graphic editors: their item handler calls, renderer calls, its CPU */
+     u32 ed_drawn, ed_failed;                /* frames drawn by core, left to the native code for a fault */
+     u32 first_take;                         /* drv_ticks of the first still's parameter build since power-on, | 1; 0 none */
++    u32 first_recalc;                       /* drv_ticks of our first picture mode rebuild since power-on, | 1; 0 none */
++    u32 first_alloc_mode;                   /* the allocator's mode right after it */
+ } drv_prof_info;
+ int drv_prof_count(u32 *colors, u32 *monos);
+ int drv_prof_install(int cache_inv);        /* cache_inv: drv_dcache_inv instead of the read eviction */
+diff --git a/src/core/include/omk_svc.h b/src/core/include/omk_svc.h
+index 07c84d7..40988a5 100644
+--- a/src/core/include/omk_svc.h
++++ b/src/core/include/omk_svc.h
+@@ -9,6 +9,7 @@
+ 
+ #define SVC_MAX 32
+ #define SVC_NAME 24                         /* with the terminating zero */
++int svc_core_name_ok(const char *name);     /* "core.x" or "<platform>.x" (syntax only, no length): core's own offers and the driver's events */
+ 
+ int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32 size);
+ int svc_offer_core(const char *name, u32 version, const void *table, u32 size);   /* core's own, at its start */
+diff --git a/src/core/main.c b/src/core/main.c
+index 115c567..af13a5e 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -348,7 +348,7 @@ void core_mark_ended(void)
+ #define BOOT_WATCH_MS 600000
+ static u32 bt_entry, bt_log, bt_store, bt_mods, bt_ready;
+ static u32 bt_half;                         /* the first half-press seen, ms; 0 - none yet */
+-static int bt_half_told, bt_still_told;
++static int bt_half_told, bt_still_told, bt_rebuild_told;
+ 
+ void boot_poll(void)
+ {
+@@ -387,7 +387,7 @@ static void boot_watch(u32 now)
+ {
+     drv_prof_info s;
+ 
+-    if ((bt_half_told && bt_still_told) || now - bt_ready > BOOT_WATCH_MS)
++    if ((bt_half_told && bt_still_told && bt_rebuild_told) || now - bt_ready > BOOT_WATCH_MS)
+         return;
+     boot_poll();
+     if (bt_half && !bt_half_told) {
+@@ -395,8 +395,15 @@ static void boot_watch(u32 now)
+         log_printf(OMK_LOG_INFO, "boot: first half-press seen at %u ms, %u ms %s ready", bt_half, apart(bt_half),
+                    before_after(bt_half));
+     }
++    drv_prof_stats(&s);
++    if (!bt_rebuild_told && s.first_recalc) {   /* a profile's picture mode (the allocator's layout) in force from here */
++        u32 t = s.first_recalc / 1000;
++
++        bt_rebuild_told = 1;
++        log_printf(OMK_LOG_INFO, "boot: first picture mode rebuild for a profile at %u ms, %u ms %s ready (allocator "
++                   "mode %u)", t, apart(t), before_after(t), s.first_alloc_mode);
++    }
+     if (!bt_still_told) {
+-        drv_prof_stats(&s);
+         if (s.first_take) {
+             u32 t = s.first_take / 1000;
+ 
+diff --git a/src/core/mem.c b/src/core/mem.c
+index 308c871..4c765f7 100644
+--- a/src/core/mem.c
++++ b/src/core/mem.c
+@@ -11,7 +11,10 @@
+  * header in it, checked every SPARE_CHECK_MS. A mark or a header not as written gives the region up for the rest of the
+  * run: nothing more is made there, the driver is told (drv_mem_use: the DSP setter stops taking blocks there), and the
+  * owners see mem_spare_block() < 0 and stop using what they keep there (their blocks stay: whoever else writes the
+- * region may still be there) */
++ * region may still be there).
++ * The general regions the driver marks DRV_MEM_GUARD carry the same marks at both ends (Necro's review: a reserved region is guarded, so the firmware's
++ * use of it shows in the log): checked with the spare ones; a broken one is logged once - the arena cannot be given up,
++ * but the log names the region and the address */
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+@@ -67,7 +70,10 @@ static struct {
+     u8 *lo, *hi;                            /* a spare region: the whole window, marks included */
+     u32 total, used;                        /* a spare region's bytes */
+     int state;                              /* a spare region: MEM_SPARE_ON, MEM_SPARE_LOST */
++    int mark_told;                          /* a general region: its broken mark logged */
+ } regions[REGIONS];
++static void marks_put(u8 *lo, u8 *hi);
++static int marks_ok(u8 *lo, u8 *hi, u32 *at, u32 *got);
+ static u32 nregions, arena_total, arena_used, warned_pct, next_tick, next_summary, spare_next_check;
+ static u32 keep_out[KEEP_OUT][2], nkeep;
+ static owner_t owners[MEM_OWNERS];
+@@ -134,9 +140,16 @@ void mem_init(void)
+         u8 *lo = (u8 *)(((uptr)a.base + ALIGN - 1) & ~(uptr)(ALIGN - 1));
+         u8 *hi = (u8 *)(((uptr)a.base + a.size) & ~(uptr)(ALIGN - 1));
+ 
+-        if (!(a.attr & DRV_MEM_ANY) || (a.attr & DRV_MEM_SPARE) || hi - lo < 4 * HEAD)
++        if (!(a.attr & DRV_MEM_ANY) || (a.attr & DRV_MEM_SPARE) || hi - lo < 2 * MARK + 4 * HEAD)
+             continue;                       /* spare memory: mem_spare_add */
+-        arena_total += region_add(lo, hi, &a, i);
++        if (a.attr & DRV_MEM_GUARD) {
++            marks_put(lo, hi);
++            arena_total += region_add(lo + MARK, hi - MARK, &a, i);
++            regions[nregions - 1].lo = lo;
++            regions[nregions - 1].hi = hi;
++        } else {
++            arena_total += region_add(lo, hi, &a, i);
++        }
+         drv_mem_use(i, 1);
+     }
+     for (nclasses = 0; nclasses < FW_CLASSES &&
+@@ -497,6 +510,17 @@ static u32 mark_word(const volatile u32 *p)
+     return MARK_SEED ^ (u32)(uptr)p;
+ }
+ 
++static void marks_put(u8 *lo, u8 *hi)
++{
++    volatile u32 *p[2] = {(volatile u32 *)lo, (volatile u32 *)(hi - MARK)};
++    u32 k;
++
++    for (k = 0; k < MARK / 4; k++) {
++        p[0][k] = mark_word(&p[0][k]);
++        p[1][k] = mark_word(&p[1][k]);
++    }
++}
++
+ /* Both marks of the window [lo, hi) as written: 1. *at, *got - the first word that is not */
+ static int marks_ok(u8 *lo, u8 *hi, u32 *at, u32 *got)
+ {
+@@ -541,7 +565,6 @@ int mem_spare_add(void)
+ {
+     drv_mem_area a;
+     u32 i, k, at, got, kept, n = 0;
+-    volatile u32 *p[2];
+     const char *why;
+     u8 *lo, *hi;
+ 
+@@ -561,12 +584,7 @@ int mem_spare_add(void)
+             continue;
+         }
+         kept = marks_ok(lo, hi, &at, &got);     /* the run before's (the memory outlives a restart, not a power-off) */
+-        p[0] = (volatile u32 *)lo;
+-        p[1] = (volatile u32 *)(hi - MARK);
+-        for (k = 0; k < MARK / 4; k++) {
+-            p[0][k] = mark_word(&p[0][k]);
+-            p[1][k] = mark_word(&p[1][k]);
+-        }
++        marks_put(lo, hi);
+         k = nregions;
+         regions[k].total = region_add(lo + MARK, hi - MARK, &a, i);
+         regions[k].lo = lo;
+@@ -649,8 +667,14 @@ int mem_spare_check(void)
+     int rc = 0;
+ 
+     for (r = 0; r < nregions; r++) {
+-        if (!is_spare(r))
++        if (!is_spare(r)) {                 /* a general region: its marks, said once */
++            if (regions[r].lo && !regions[r].mark_told && !marks_ok(regions[r].lo, regions[r].hi, &at, &got)) {
++                regions[r].mark_told = 1;
++                log_printf(OMK_LOG_ERROR, "memory: %s: its guard mark at %x is %08x, not %08x: something else writes "
++                           "core's memory there", regions[r].name, at, got, MARK_SEED ^ at);
++            }
+             continue;
++        }
+         if (regions[r].state != MEM_SPARE_ON) {
+             rc = -1;
+             continue;
+diff --git a/src/core/module.c b/src/core/module.c
+index 6c5492c..1a08cd1 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -44,7 +44,7 @@ static int core_name(const char *name)
+     for (i = 0; i < sizeof(core_names) / sizeof(core_names[0]); i++)
+         if (str_ieq(name, core_names[i]))
+             return 1;
+-    return 0;
++    return str_ieq(name, drv_platform());   /* "om5m2.*" events and services are the driver's */
+ }
+ 
+ static int call_entry(void *entry, const omk_api *api, omk_mod *m)
+@@ -573,7 +573,8 @@ static void load_one(const char *key, int ext)
+         return;
+     }
+     if (core_name(name)) {                  /* before its file is read: nothing of it runs */
+-        log_printf(OMK_LOG_WARN, "%s %s: the name is core's (its folder, INI section or store), not loaded", kind, name);
++        log_printf(OMK_LOG_WARN, "%s %s: the name is core's (its folder, INI section or store) or its platform driver's, "
++                   "not loaded", kind, name);
+         return;
+     }
+     for (i = 0; i < nmods; i++)
+diff --git a/src/core/svc.c b/src/core/svc.c
+index b5932b6..933e618 100644
+--- a/src/core/svc.c
++++ b/src/core/svc.c
+@@ -1,16 +1,27 @@
+ /* Service registry (omk_svc.h): what a module or an extension offers to the others, by name. Offers are made from the
+- * provider's init only, so the table is complete before anything runs after ready and is read without a lock. */
++ * provider's init only, so the table is complete before anything runs after ready and is read without a lock.
++ *
++ * Names: a module's or an extension's start with its own name ("cadcolor.x"); core's own offers with "core." or the
++ * platform driver's name ("om5m2.x" - om5m2 is the driver's, no module or extension takes that name, module.c).
++ * Withdrawn tables (Necro's review): a finder keeps the table it was given, so a provider's table is copied into core's
++ * memory when it is offered and finders get the copy. When the provider fails, every word of the copy that points into
++ * its image (its functions) becomes svc_refused, which returns -3: a finder that kept the table calls a refusal, not a
++ * provider whose init failed or whose image is gone. Tables hold functions and values, never pointers into the
++ * provider's data (docs/extensions.md). Core's own offers are not copied: they are never withdrawn. */
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "omk_mod.h"
+ #include "omk_svc.h"
++#include "omk_drv.h"
++
++#define TABLE_MAX 256                       /* bytes of a provider's table core keeps a copy of */
+ 
+ typedef struct {
+     omk_mod *owner;
+     char name[SVC_NAME];
+     u32 version, size;
+-    const void *table;
++    const void *table;                      /* a provider's: core's copy */
+ } svc_t;
+ 
+ static svc_t svcs[SVC_MAX];
+@@ -56,6 +67,7 @@ int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32
+ {
+     u32 i;
+     svc_t *s;
++    void *copy;
+ 
+     if (!m || m->state != MOD_LOADING) {
+         log_printf(OMK_LOG_ERROR, "%s: services are offered from its init only", m ? m->name : "?");
+@@ -75,15 +87,49 @@ int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32
+         log_printf(OMK_LOG_ERROR, "%s: service %s: the registry is full (%u)", m->name, name, SVC_MAX);
+         return -4;
+     }
++    if (size > TABLE_MAX || !(copy = mem_alloc(size))) {
++        log_printf(OMK_LOG_WARN, "%s: service %s refused: a table of %u bytes (%u at most, in core's memory)", m->name,
++                   name, size, TABLE_MAX);
++        return -1;
++    }
++    mem_copy(copy, table, size);
+     s = &svcs[nsvcs++];
+     s->owner = m;
+     mem_copy(s->name, name, str_len(name) + 1);
+     s->version = version;
+-    s->table = table;
++    s->table = copy;
+     s->size = size;
+     return 0;
+ }
+ 
++/* "core.<rest>" or "<platform>.<rest>", rest 1.. of a-z 0-9 _ . (svc_offer_core, event.c's ev_declare_drv) */
++int svc_core_name_ok(const char *name)
++{
++    const char *p = drv_platform(), *q = name;
++    u32 i;
++    char c;
++
++    if (!name)
++        return 0;
++    if (name[0] == 'c' && name[1] == 'o' && name[2] == 'r' && name[3] == 'e' && name[4] == '.')
++        q = name + 5;
++    else {
++        for (i = 0; p && p[i] && name[i] == p[i]; i++)
++            ;
++        if (!p || p[i] || name[i] != '.')
++            return 0;
++        q = name + i + 1;
++    }
++    if (!*q)
++        return 0;
++    for (; *q; q++) {
++        c = *q;
++        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.'))
++            return 0;
++    }
++    return 1;
++}
++
+ /* Core's own offers (its driver's services for the platform, docs/platform/<platform>/), at core's start before any
+  * extension loads: owner none, always running. The name is "core.<service>" or the platform's "<platform>.<service>".
+  * 0; -1 bad; -2 offered already; -4 full */
+@@ -92,8 +138,11 @@ int svc_offer_core(const char *name, u32 version, const void *table, u32 size)
+     u32 i;
+     svc_t *s;
+ 
+-    if (!name || !table || size < 4 || str_len(name) >= SVC_NAME)
++    if (!table || size < 4 || !svc_core_name_ok(name) || str_len(name) >= SVC_NAME) {
++        log_printf(OMK_LOG_ERROR, "services: core's %s refused: the name must be \"core.<name>\" or \"%s.<name>\"",
++                   name ? name : "?", drv_platform());
+         return -1;
++    }
+     for (i = 0; i < nsvcs; i++)
+         if (same(svcs[i].name, name))
+             return -2;
+@@ -140,6 +189,26 @@ int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table,
+     return -1;
+ }
+ 
++/* A withdrawn table's functions: whatever the call, a refusal */
++static int svc_refused(void)
++{
++    return -3;
++}
++
++/* The provider's functions in core's copy become svc_refused (the copy stays: finders may hold it) */
++static u32 refuse_table(svc_t *s, const omk_mod *m)
++{
++    uptr *w = (uptr *)(uptr)s->table, lo = (uptr)m->exec, hi = lo + m->image_size + m->bss;
++    u32 i, n = 0;
++
++    for (i = 0; i < s->size / sizeof(uptr); i++)
++        if (w[i] >= lo && w[i] < hi) {
++            w[i] = (uptr)svc_refused;
++            n++;
++        }
++    return n;
++}
++
+ void svc_drop_module(omk_mod *m)
+ {
+     u32 i, k = 0;
+@@ -148,7 +217,8 @@ void svc_drop_module(omk_mod *m)
+         if (svcs[i].owner != m)
+             mem_copy(&svcs[k++], &svcs[i], sizeof(svcs[0]));
+         else
+-            log_printf(OMK_LOG_INFO, "services: %s withdrawn (%s)", svcs[i].name, m->name);
++            log_printf(OMK_LOG_INFO, "services: %s withdrawn (%s): %u functions refuse from now on", svcs[i].name,
++                       m->name, refuse_table(&svcs[i], m));
+     nsvcs = k;
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index bee3878..13fa827 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -183,7 +183,7 @@ int drv_mem_region(u32 i, drv_mem_area *a)
+             lo = ARENA_LO;
+         a->base = (void *)lo;
+         a->size = ARENA_HI - ARENA_TAIL - lo;
+-        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE;
++        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE | DRV_MEM_GUARD;   /* not named by the firmware: guarded (mem.c) */
+         a->name = "arena";
+         return 1;
+     }
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 08cad64..6e6b1d7 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -263,6 +263,7 @@ typedef struct {
+     u32 recalc, in_recalc, recalcs;         /* the picture mode must be rebuilt for a profile change (GUI task) */
+     u32 last_take;                          /* drv_ticks of the last shooting parameter build */
+     u32 first_take;                         /* drv_ticks of the first one since power-on, | 1 (0 - none yet): boot timing */
++    u32 first_recalc, first_alloc;          /* our first rebuild: drv_ticks | 1, the allocator's mode after it */
+     u32 alloc_sub, skip_alloc, skip_block;
+     u32 alloc_large, alloc_large_n;         /* the grain texture: keep the large layout (mode 1); substitutions made */
+     /* The profile values, prepared by the core task; the shooting hook only copies them. blk_seq is odd while the block is
+@@ -467,6 +468,10 @@ static void recalc_if_needed(volatile shared_t *sh)
+     drv_unlock(st);
+     drv_fw_mode_changed();
+     sh->recalcs++;
++    if (!sh->first_recalc) {
++        sh->first_alloc = *(volatile u16 *)ALLOC_MODE;
++        sh->first_recalc = drv_ticks() | 1;
++    }
+     sh->in_recalc = 0;
+     drv_wake();                             /* the core task publishes the new live view block now, after the rebuild (the
+                                                allocator's layout of a monochrome profile is set by it), not at the end of its
+@@ -544,6 +549,12 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+     }
+     if (drv_cpu())
+         sh->other_cpu++;
++    else if (sh->recalc && sh->prof && !sh->look && id != ID_COLORTONE)
++        recalc_if_needed(sh);               /* a profile set before the GUI's first read of 111 (core's start, about
++                                               1.9 s): rebuilt at the GUI's first read of any setting, not at its first
++                                               read of 111 (about 2.5-3 s on the camera) - until then the allocator kept
++                                               Natural's layout and a monochrome shot was made in Natural (a camera log,
++                                               2026-12-17 18:23) */
+     if (sh->look) {                         /* the film look: the slot's mode and the virtual dial cells */
+         if (id == ID_ITEM_NOW) {
+             /* the row memory: the strip stored in place of an optics row's item (drv_ui_write_fix), the row given back
+@@ -1352,6 +1363,8 @@ void drv_prof_stats(drv_prof_info *st)
+     st->writes = sh->writes;
+     st->takes = sh->takes;
+     st->first_take = sh->first_take;
++    st->first_recalc = sh->first_recalc;
++    st->first_alloc_mode = sh->first_alloc;
+     st->applied = sh->applied;
+     st->skip_mode = sh->skip_mode;
+     st->skip_cam = sh->skip_cam;
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index e061b0a..b1df028 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -234,12 +234,14 @@ int host_mem_use[4] = {-1, -1, -1, -1};
+ 
+ /* Region 0: the arena (anything, the engine); region 1: the stand-in of the spare region (spare, the engine), while
+  * host_w1_size is not 0 */
++int host_mem_guard;                         /* the arena DRV_MEM_GUARD (test_core's group guard) */
++
+ int drv_mem_region(u32 i, drv_mem_area *a)
+ {
+     if (i == 0) {
+         a->base = host_heap + 8;                 /* unaligned start: core aligns it itself */
+         a->size = host_region_size - 8;
+-        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE;
++        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE | (host_mem_guard ? DRV_MEM_GUARD : 0);
+         a->name = "arena";
+         return 1;
+     }
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 18c62e3..fb0f07d 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -36,7 +36,8 @@ extern u32 host_isp_modeb;               /* drv_isp_mode_base: the last job's ow
+ extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
+ 
+-extern int host_prev_ended;              /* what core_prev_ended returns */
++extern int host_prev_ended;
++extern int host_mem_guard;               /* drv_mem_region: the arena guarded */              /* what core_prev_ended returns */
+ extern int host_card_busy;               /* what drv_card_busy answers (1 - the camera writes a picture) */
+ extern int host_ui_state;                /* what drv_ui_probe answers (0 - a lasting state) */
+ /* The debug service */
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 631e907..0eb4554 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -26,7 +26,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
+ 
+ # core parts (tests/host/test_core.c): the default group, then cfg, mem, power, the lever off without a power-off, the
+ # hold of card writes in a half-press and the build's kind, each on its own empty "card"
+-for group in all cfg mem spare power lever uihold ispx kind; do
++for group in all cfg mem spare guard power lever uihold ispx kind; do
+     mkdir "$tmp/$group"
+     arg=$group
+     [ "$group" = all ] && arg=
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 8416d2b..a2678d1 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1590,6 +1590,32 @@ static void test_isp_extras(void)
+     host_ui_state = 0;
+ }
+ 
++/* A guarded general region (DRV_MEM_GUARD, mem.c): 64 bytes of marks at both ends, the blocks between; a write over a
++ * mark is logged once by the watch, naming the region and the address */
++static void test_guard(void)
++{
++    u32 total, used, largest, *w;
++    char *t;
++
++    host_region_size = 64 * 1024;
++    host_mem_guard = 1;
++    mem_init();
++    log_setup(1, OMK_LOG_DEBUG);
++    mem_arena(&total, &used, &largest);
++    CHECK(total == 65504 - 128 && used == 0);   /* the plain arena's bytes less the two marks */
++    CHECK(mem_spare_check() == 0);
++    w = (u32 *)(host_heap + 16);             /* the first mark's first word (the region starts 16-aligned at +16) */
++    *w ^= 1;
++    CHECK(mem_spare_check() == 0);           /* the arena is not given up ... */
++    CHECK(mem_spare_check() == 0);
++    t = log_text();
++    CHECK(t && strstr(t, "E memory: arena: its guard mark at"));   /* ... but said, once */
++    CHECK(t && strstr(t, "something else writes core's memory there"));
++    CHECK(t && strstr(strstr(t, "guard mark") + 1, "guard mark") == 0);
++    free(t);
++    host_mem_guard = 0;
++}
++
+ int main(int argc, char **argv)
+ {
+     host_dir = argc > 1 ? argv[1] : ".";
+@@ -1600,6 +1626,8 @@ int main(int argc, char **argv)
+         test_cfg_parse();
+     else if (argc > 2 && !strcmp(argv[2], "mem"))
+         test_mem();
++    else if (argc > 2 && !strcmp(argv[2], "guard"))
++        test_guard();
+     else if (argc > 2 && !strcmp(argv[2], "spare"))
+         test_spare();
+     else if (argc > 2 && !strcmp(argv[2], "power"))
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 98c6006..89ed740 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -201,6 +201,7 @@ static void orig_pm(void *data, void *ctx)
+ 
+ static unsigned char *orig;
+ static long orig_len;
++#define SVC_COPY ((sizeof(svc_tab) + 15) / 16 * 16 + 16)   /* core's copy of hello.greet's table: a block of the arena */
+ static int calls, fail_rc;
+ static int off_in_init;                 /* fake_init: a power-off begins while the module starts */
+ static u32 power_seen[8], power_ctx_ok;
+@@ -366,7 +367,8 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(api->svc_offer(m, "helloX.greet", 1, svc_tab, sizeof(svc_tab)) == -1);
+         CHECK(api->svc_offer(m, "hello.a_very_long_name_x", 1, svc_tab, sizeof(svc_tab)) == -1);
+         CHECK(api->svc_offer(m, "hello.none", 1, 0, 4) == -1);
+-        CHECK(api->svc_find(m, "hello.greet", 2, &t, &sz) == 0 && t == svc_tab && sz == sizeof(svc_tab));
++        CHECK(api->svc_find(m, "hello.greet", 2, &t, &sz) == 0 && t != svc_tab && !memcmp(t, svc_tab, sizeof(svc_tab)) &&
++              sz == sizeof(svc_tab));               /* core's copy of the table */
+         CHECK(api->svc_find(m, "hello.greet", 3, &t, &sz) == -1 && !t && !sz);
+         CHECK(api->svc_find(m, "creatprf.none", 0, &t, 0) == -1);
+         CHECK(api->svc_find(m, 0, 0, &t, 0) == -3);
+@@ -651,7 +653,7 @@ static void test_load(void)
+         /* after the modules: a running provider is found by anyone, an offer is refused */
+         const void *t = 0;
+ 
+-        CHECK(svc_count() == 2 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && t == svc_tab);
++        CHECK(svc_count() == 2 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
+         CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
+         log_flush();
+         t = read_text("LOG/CORE.LOG");
+@@ -710,7 +712,7 @@ static void test_load(void)
+     /* rejected modules have their memory freed: only HELLO is left in the arena */
+     mem_arena(&total, &used, &largest);
+     mem_info(module_at(0)->owner, &mi);
+-    CHECK(mi.used && used == mi.used);
++    CHECK(mi.used && used == mi.used + SVC_COPY);   /* + core's copy of its service table */
+     {
+         /* after module_init the copy of the on-demand data is gone (the arena check above): the same bytes come from
+          * the module file, opened for the read */
+@@ -790,7 +792,7 @@ static void test_fail(void)
+     free(t);
+     image = (get32(orig + 20) + get32(orig + 24) + 63) / 64 * 64 + 16;    /* whole 64-byte lines and the block header */
+     mem_arena(&total, &used, &largest);
+-    CHECK(used == image);
++    CHECK(used == image + SVC_COPY);        /* core's copy of the withdrawn table stays: a finder may hold it */
+ }
+ 
+ /* Platform extensions (omk_ext.h): EXT\HELLOX.OMX, built for "om5m2 fw1100", retagged for the host's driver ("host").
+@@ -835,6 +837,7 @@ static void ext_variant(const char *name, const char *tag, u32 ext_api)
+ }
+ 
+ static int ext_fail;
++static const void *fn_held;                 /* core's copy of hellox.fn, as a finder keeps it */
+ 
+ static int fake_ext_init(void *entry, const omk_api *api, omk_mod *m, const void *xp)
+ {
+@@ -884,6 +887,26 @@ static int fake_ext_init(void *entry, const omk_api *api, omk_mod *m, const void
+     }
+     CHECK(x->hook_begin(module_at(0) == m ? 0 : module_at(0)) == -3 || module_at(0) == m);
+     CHECK(api->svc_offer(m, "hellox.greet", 1, tab, sizeof(tab)) == 0);
++    {                                       /* a table with a function of its image: finders get core's copy */
++        static uptr fn_tab[3];
++        const void *held;
++
++        fn_tab[0] = 1;
++        fn_tab[1] = sizeof(fn_tab);
++        fn_tab[2] = (uptr)(m->exec + 4);
++        CHECK(api->svc_offer(m, "hellox.fn", 1, fn_tab, sizeof(fn_tab)) == 0);
++        CHECK(api->svc_find(m, "hellox.fn", 1, &held, 0) == 0 && held != fn_tab && ((const uptr *)held)[2] == fn_tab[2]);
++        fn_held = held;
++    }
++    /* core's own names: "core." or the platform's ("host"), nothing else */
++    CHECK(svc_offer_core("other.x", 1, tab, sizeof(tab)) == -1);
++    CHECK(svc_offer_core("core.Bad", 1, tab, sizeof(tab)) == -1);
++    {
++        u32 id;
++
++        CHECK(ev_declare_drv("other.ev", OMK_PH_NOTIFY_AFTER, 0, &id) == -1);
++        CHECK(ev_declare_drv("hostx.ev", OMK_PH_NOTIFY_AFTER, 0, &id) == -1);
++    }
+     named_ext = m;
+     CHECK(x->ev_declare(m, "hellox.tick", OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, 8, named_install,
+                         &named_id) == 0 && named_id >= OMK_EV_COUNT);
+@@ -975,6 +998,10 @@ static void test_ext(const char *path)
+             const void *tb;
+ 
+             CHECK(host_fw[0x40] == 0x34 && svc_find(module_at(1), "hellox.greet", 0, &tb, 0) == -1);
++            /* the kept copy: its function refuses, version and size stay */
++            CHECK(fn_held && ((const uptr *)fn_held)[0] == 1 && ((const uptr *)fn_held)[2] != (uptr)(module_at(0)->exec + 4));
++            CHECK(fn_held && ((int (*)(void))((const uptr *)fn_held)[2])() == -3);
++            CHECK(t && strstr(t, "services: hellox.fn withdrawn (HELLOX): 1 functions refuse from now on"));
+         }
+     }
+     free(t);
+@@ -1132,7 +1159,7 @@ static void test_names(void)
+     CHECK(calls == 1 && modules_count() == 1 && module_at(0)->state == MOD_RUNNING);
+     log_flush();
+     t = read_text("LOG/CORE.LOG");
+-    CHECK(t && strstr(t, "module GRAIN: the name is core's (its folder, INI section or store), not loaded"));
++    CHECK(t && strstr(t, "module GRAIN: the name is core's (its folder, INI section or store) or its platform driver's, not loaded"));
+     CHECK(t && strstr(t, "module DSP: the name is core's"));
+     CHECK(t && strstr(t, "module LOG: the name is core's"));
+     CHECK(t && strstr(t, "module CORE: the name is core's"));
