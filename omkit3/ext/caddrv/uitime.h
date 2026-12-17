@@ -52,17 +52,19 @@ static inline int ut_check(uptr delta, const u32 *sites, u32 n, s32 cur)
     return 0;
 }
 
-/* The immediates only; the opcode bytes stay. Called under the firmware lock after ut_check */
-static inline void ut_write(uptr delta, const u32 *sites, u32 n, u32 ms)
+/* The aligned word at addr as it is with every site's immediate set to ms: its stock with the immediate's bytes that
+ * fall in it replaced (visit.c: what the broker's word_set writes; the opcode bytes stay) */
+static inline u32 ut_word(u32 addr, u32 stock, const u32 *sites, u32 n, u32 ms)
 {
-    volatile u8 *p;
-    u32 i;
+    u32 i, k, at, v = stock;
 
-    for (i = 0; i < n; i++) {
-        p = (volatile u8 *)((uptr)sites[i] + delta);
-        p[1] = ms & 0xff;
-        p[2] = (ms >> 8) & 0xff;
-    }
+    for (i = 0; i < n; i++)
+        for (k = 1; k <= 2; k++)
+            if (((sites[i] + k) & ~3u) == addr) {
+                at = (sites[i] + k) & 3;
+                v = (v & ~(0xffu << (8 * at))) | (((k == 1 ? ms : ms >> 8) & 0xffu) << (8 * at));   /* little-endian */
+            }
+    return v;
 }
 
 #endif

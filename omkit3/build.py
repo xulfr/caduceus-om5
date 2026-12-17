@@ -93,6 +93,18 @@ def host_tests(repo, out, tc):
                 failed.append(f'module {name}: {test.stem}: ' + r.stdout.strip().replace('\n', '; '))
             else:
                 print(f'module test {name}: {test.stem[5:]}: ok')
+    ext = HERE / 'ext/caddrv'
+    for test in sorted((ext / 'tests').glob('test_*.c')):  # CADDRV's own: its claims against its code
+        exe = out / 'module-tests' / f'caddrv-{test.stem}'
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        run([os.environ.get('HOST_CC', 'gcc'), '-std=c99', '-O1', '-Wall', '-Wextra', '-Werror',
+             '-I', repo / 'src/sdk/include', '-I', ext, f'-DCLAIMS="{ext / "res/claims.txt"}"', test, '-o', exe],
+            quiet=True)
+        r = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if r.returncode or r.stdout.strip() != 'ok':
+            failed.append(f'extension CADDRV: {test.stem}: ' + r.stdout.strip().replace('\n', '; '))
+        else:
+            print(f'extension test CADDRV: {test.stem[5:]}: ok')
     if failed:
         sys.exit('tests failed:\n  ' + '\n  '.join(failed))
 

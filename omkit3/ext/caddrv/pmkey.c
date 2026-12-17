@@ -55,7 +55,7 @@ void cad_pm_repaint_want(void)
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
- * The profile change: the tap "ui.write" notes it (the first of a write), "ui.after_write" dispatches it once the
+ * The profile change: "om5m2.ui_write" notes it (the first of a write), "om5m2.ui_after_write" dispatches it once the
  * firmware's setter returned and the picture mode was rebuilt; the modules' writes go through the setter, whose own UI
  * writes come back and are not dispatched again (pc_busy) */
 void cad_prof_changed(u32 from, u32 to)
@@ -136,6 +136,7 @@ static void pm_next_clear(void)
  * The screen's timer restarted with `ms` on its container (*SCR_OBJ), when the container's +92 is 1, as the container
  * does itself after a consumed command; the timer's code checked once (its first bytes). 1 done */
 static const u8 ut_timer_head[8] = {0x87, 0x82, 0xdd, 0xef, 0x8a, 0xe6, 0xff, 0x00};
+static int poll_armed;                      /* 1 - the timer last armed is the touch's turn (TOUCH_POLL_MS) */
 
 static int pm_timer_set(u32 ms)
 {
@@ -154,6 +155,7 @@ static int pm_timer_set(u32 ms)
     if (!ram_ptr(c) || *(volatile u32 *)(c + 92) != 1)
         return 0;
     cad_ui_timer(ms, c);
+    poll_armed = ms == TOUCH_POLL_MS;
     return 1;
 }
 
@@ -171,24 +173,27 @@ static void pm_activity(void)
  * The trash button during a visit (0.2.0 core 0069): state 0x418's action table gives Delete its own action
  * 0x60ed6476 (word 0x61234464), which calls the action's body past its entry - never the entry, where the key hook is.
  * During a module's visit the word points at the entry instead, so the press comes as 0x9016; the firmware's own word
- * again when the visit ends. A RAM word of the state table, switched in the GUI task: not a broker claim (installed
- * once, the broker's claims are made in the core task) */
+ * again when the visit ends. A RAM word of the state table (section 7 data: a sleep's unpacking puts the stock word
+ * back), reserved in CADDRV's claim at its stock value and switched in the GUI task through the broker */
 #define PM_DELETE_WORD 0x61234464
 #define PM_DELETE_STOCK 0x60ed6476
 
+int cad_trash_reserve(void)
+{
+    return x->hook_word(cad_claim, PM_DELETE_WORD, PM_DELETE_STOCK, PM_DELETE_STOCK);
+}
+
 void cad_pm_trash_route(int on)
 {
-    volatile u32 *w = (volatile u32 *)PM_DELETE_WORD;
     static int told;
 
     if (x->cpu() != 0)
         return;
-    if (on && *w == PM_DELETE_STOCK) {
-        *w = PMK_ACTION;
-        if (!told++)
+    if (on) {
+        if (!x->word_set(cad_claim, PM_DELETE_WORD, PM_DELETE_STOCK, PMK_ACTION) && !told++)
             LOG(OMK_LOG_INFO, "pm: the trash button to the module's visit");
-    } else if (!on && *w == PMK_ACTION)
-        *w = PM_DELETE_STOCK;
+    } else
+        x->word_set(cad_claim, PM_DELETE_WORD, PMK_ACTION, PM_DELETE_STOCK);
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -240,7 +245,7 @@ int cad_entry_install(void)
     static const u8 built[5] = {0xdd, 0x2d, 0xac, 0xa1, 0xff};  /* call 0x608f0a26 */
     u8 b[13];
     u32 i, k;
-    int c, rc;
+    int rc;
 
     for (i = 0; i < sizeof(entry_ctx) / sizeof(entry_ctx[0]); i++) {
         if (x->code_read(entry_ctx[i].addr, b, entry_ctx[i].n))
@@ -252,16 +257,9 @@ int cad_entry_install(void)
                 return 4;
             }
     }
-    c = x->hook_begin(self);                /* both sites as one claim */
-    if (c < 0)
-        return 9;
-    rc = x->hook_jump(c, PM_BUILT_SITE, built, 5, (void *)cad_tramp_pm_built);
+    rc = cad_jump(PM_BUILT_SITE, built, cad_tramp_pm_built);    /* both into CADDRV's claim */
     if (!rc)
-        rc = x->hook_jump(c, SCP_PM_SITE, scp, 5, (void *)cad_tramp_scp_pm);
-    if (!rc)
-        rc = x->hook_commit(c);
-    if (rc)
-        x->hook_release(c);
+        rc = cad_jump(SCP_PM_SITE, scp, cad_tramp_scp_pm);
     return rc;
 }
 
@@ -434,6 +432,16 @@ void cad_hook_pmkey(cad_regs *r)
     }
     if (d.code == PMK_TIMEOUT && cad_full_ending())
         cad_settle_key();                   /* the tables back at the screen's own key, then its timeout closes it */
+    if (d.code == PMK_TIMEOUT && poll_armed && !(cad_visit_any() && cad_full_up())) {
+        /* The touch's turn, armed while a full-screen visit was up, comes due after the visit ended with the screen
+           staying (MENU to the camera's own screen, a module's own end): it is no timeout of the screen's. The screen
+           gets its own time again, as after a consumed command */
+        poll_armed = 0;
+        if (pm_timer_set(cad_pm_timeout_ms())) {
+            r->result = 0;
+            return;
+        }
+    }
     if (cad_full_ending()) {                /* a full drawing is coming down: no key reaches the screen or a module */
         if (d.code == PMK_TIMEOUT && !pm_timer_set(PM_LEAVE_MS)) {
             r->result = cad_orig_pmkey(r);  /* no timer of this firmware's: the timeout as the camera has it */

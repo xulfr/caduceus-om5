@@ -1,9 +1,10 @@
 /* CADDRV: profile writes and reads in a key's window, the picture mode chosen from a visit, the mode in force, the
  * stock list, the custom mode, the mode names, stills sharpness below -2. core/prof.c and the driver's parts of the
  * Caduceus 0.2.0 queue (API 25, 26, 29, 32, 34..36, 39, 40, 47..49), here; the profile change and the sharpness through
- * core's taps ("ui.write", "ui.after_write", "ui.read", "take") */
+ * core's platform events ("om5m2.ui_write", "om5m2.ui_after_write", "om5m2.ui_read") and service ("om5m2.still") */
 #include "cad.h"
 #include "pmkey.h"
+#include "omk_om5m2.h"
 
 void cad_fw_mode_changed(void);             /* thunks.s */
 
@@ -210,7 +211,7 @@ u32 cad_pm_custom(void)
     return c <= 4 ? c : 0;                  /* 1..4 the dial's C1..C4; anything else: none */
 }
 
-/* The stored picture mode as the UI numbers it: its last read of 111 (the tap "ui.read") while the raw value is the
+/* The stored picture mode as the UI numbers it: its last read of 111 ("om5m2.ui_read") while the raw value is the
  * one stored then; else, on CPU 0, the firmware's group read of 111; ~0u not known */
 static volatile u32 ui_mode_seen, ui_raw_seen;
 
@@ -240,13 +241,11 @@ u32 cad_pm_stock_now(void)
 
 /* ------------------------------------------------------------------------------------------------------------------
  * Stills sharpness below -2 (0.2.0 API 29): while colour profile n's stored Sharpness is -2, its stills take the
- * module's value. The core task keeps the table (setting reads are CPU 0's); the tap "take" (any CPU) reads it past
- * the cache */
-#define S_MODE 28735                        /* the shooting parameters as core's take filter writes them (pictprof.c): u8,
-                                               11 a colour profile */
-#define S_SHARP 28694                       /* u16, little-endian */
+ * module's value. The core task keeps the values in core's service "om5m2.still" (setting reads are CPU 0's); core's
+ * take filter (any CPU) puts them in - none of CADDRV's code runs there */
 static s16 sharp_want[4];                   /* by profile 1..3: the module's value, 0 none */
-static s32 sharp_now[16] __attribute__((aligned(64)));   /* the line the tap reads: [n] the value for stills, 0 none */
+static s32 sharp_now[4];                    /* what the service holds */
+static const om5m2_still *still;
 
 int cad_prof_sharp(omk_mod *m, u32 prof, s32 value)
 {
@@ -293,6 +292,18 @@ static int pm_names_ok(void)
     return pm_list_ok;
 }
 
+/* The loaded language's string records (STR_RECORD, uncached alias): a region of CADDRV's claim, its words switched
+ * through the broker (cached address = the alias less UNCACHED) */
+int cad_names_reserve(void)
+{
+    return x->hook_region(cad_claim, STR_RECORD - UNCACHED, STR_SPAN);
+}
+
+static int name_word(volatile u32 *e, u32 expect, u32 value)
+{
+    return x->word_set(cad_claim, (u32)e - UNCACHED, expect, value) ? -1 : 1;
+}
+
 /* 1 put, 0 in place (or nothing to put), -1 the table is not the one we know or the word is someone else's */
 static int pm_name_put(u32 k)
 {
@@ -303,23 +314,18 @@ static int pm_name_put(u32 k)
         return -1;
     e = (volatile u32 *)(list + 4 * pm_names[k].text);
     if (!pm_on[k]) {
-        if (pm_text[k] && *e == (u32)pm_text[k] && pm_orig[k] >= STR_RECORD && pm_orig[k] < STR_RECORD + STR_SPAN) {
-            *e = pm_orig[k];
-            return 1;
-        }
+        if (pm_text[k] && *e == (u32)pm_text[k] && pm_orig[k] >= STR_RECORD && pm_orig[k] < STR_RECORD + STR_SPAN)
+            return name_word(e, (u32)pm_text[k], pm_orig[k]);
         return 0;
     }
     if (*e == (u32)pm_text[k])
         return 0;
-    if (*e == (u32)pm_buf[k][0] || *e == (u32)pm_buf[k][1]) {
-        *e = (u32)pm_text[k];
-        return 1;
-    }
+    if (*e == (u32)pm_buf[k][0] || *e == (u32)pm_buf[k][1])
+        return name_word(e, *e, (u32)pm_text[k]);
     if (*e < STR_RECORD || *e >= STR_RECORD + STR_SPAN)
         return -1;
     pm_orig[k] = *e;
-    *e = (u32)pm_text[k];
-    return 1;
+    return name_word(e, pm_orig[k], (u32)pm_text[k]);
 }
 
 int cad_pm_name(omk_mod *m, u32 prof, const char *t)
@@ -354,83 +360,52 @@ int cad_pm_name(omk_mod *m, u32 prof, const char *t)
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
- * The taps and the core task's upkeep */
-static int tap_ui_write(u32 tap, void *data)
+ * Core's platform events (omk_om5m2.h; handlers in the GUI task on CPU 0) and the core task's upkeep */
+static void on_ui_write(omk_ev *ev, void *data, void *ctx)
 {
-    const u32 *d = data;                    /* drv_tap_ui_write: id, value, stored, from, to */
+    const om5m2_ui_write *d = data;
 
-    (void)tap;
-    if (d[3] != d[4])
-        cad_prof_changed(d[3], d[4]);
-    return 0;
+    (void)ev;
+    (void)ctx;
+    if (d->from != d->to)
+        cad_prof_changed(d->from, d->to);
 }
 
-static int tap_after_write(u32 tap, void *data)
+static void on_after_write(omk_ev *ev, void *data, void *ctx)
 {
-    (void)tap;
+    (void)ev;
     (void)data;
+    (void)ctx;
     cad_prof_change_run();
-    return 0;
 }
 
-static int tap_ui_read(u32 tap, void *data)
+static void on_ui_read(omk_ev *ev, void *data, void *ctx)
 {
-    const u32 *d = data;                    /* id, the UI's value */
+    const om5m2_ui_read *d = data;
 
-    (void)tap;
-    if (x->cpu() == 0 && d[1]) {
-        ui_mode_seen = d[1];
+    (void)ev;
+    (void)ctx;
+    if (d->value) {
+        ui_mode_seen = d->value;
         ui_raw_seen = cad_setting_read(ID_COLORTONE) + 1;
     }
-    return 0;
 }
 
-static int tap_take(u32 tap, void *data)
+/* ext_init: 0; 1 - this core has neither the events nor the service; 2 - some refused */
+int cad_events_install(void)
 {
-    u8 *s = *(u8 **)data;                   /* drv_tap_take: the parameters, the profile */
-    u32 p = ((u32 *)data)[1];
-    s32 v;
+    const void *t;
+    u32 size;
+    int rc;
 
-    (void)tap;
-    if (OMK_PROF_IS_MONO(p) || OMK_PROF_NUM(p) > 3 || s[S_MODE] != 11)
-        return 0;
-    v = *(volatile s32 *)((u32)&sharp_now[OMK_PROF_NUM(p)] + UNCACHED);
-    if (v) {
-        s[S_SHARP] = (u8)(v & 0xff);
-        s[S_SHARP + 1] = (u8)((v >> 8) & 0xff);
-    }
-    return 0;
-}
-
-static int find_tap(const char *name)
-{
-    u32 i, k;
-    const char *t;
-
-    for (i = 0; i < 16; i++) {
-        t = x->tap_name(i);
-        if (!t)
-            continue;
-        for (k = 0; t[k] && t[k] == name[k]; k++)
-            ;
-        if (!t[k] && !name[k])
-            return (int)i;
-    }
-    return -1;
-}
-
-int cad_taps_install(void)
-{
-    static int rc = -1;
-    int a = find_tap("ui.write"), b = find_tap("ui.after_write"), c = find_tap("ui.read"), d = find_tap("take");
-
-    if (rc >= 0)
-        return rc;
-    if (a < 0 || b < 0 || c < 0 || d < 0)
-        return rc = 1;                      /* core without the om5m2 taps */
-    rc = x->tap_set(self, (u32)a, tap_ui_write) || x->tap_set(self, (u32)b, tap_after_write) ||
-         x->tap_set(self, (u32)c, tap_ui_read) || x->tap_set(self, (u32)d, tap_take) ? 2 : 0;
-    return rc;
+    if (!api->svc_find(self, OM5M2_STILL_SVC, OM5M2_STILL_VERSION, &t, &size) && size >= sizeof(om5m2_still))
+        still = t;
+    rc = api->on_named(self, OM5M2_EV_UI_WRITE, OMK_PH_NOTIFY_AFTER, 0, on_ui_write, 0);
+    if (rc == -1 && !still)
+        return 1;
+    rc = rc || api->on_named(self, OM5M2_EV_UI_AFTER_WRITE, OMK_PH_NOTIFY_AFTER, 0, on_after_write, 0) ||
+         api->on_named(self, OM5M2_EV_UI_READ, OMK_PH_NOTIFY_AFTER, 0, on_ui_read, 0);
+    return rc || !still ? 2 : 0;
 }
 
 void cad_prof_service(void)
@@ -439,9 +414,10 @@ void cad_prof_service(void)
     u32 n;
     s32 v;
 
-    for (n = 1; n <= 3; n++) {
+    for (n = 1; n <= 3 && still; n++) {
         v = sharp_want[n] && (s16)cad_setting_read(cells[n]) == -2 ? sharp_want[n] : 0;
-        *(volatile s32 *)((u32)&sharp_now[n] + UNCACHED) = v;
+        if (v != sharp_now[n] && !still->set(self, OMK_PROF_COLOR(n), OM5M2_STILL_SHARP, v))
+            sharp_now[n] = v;
     }
     for (n = 0; n < 4; n++)
         if (pm_on[n] && pm_name_put(n) > 0)

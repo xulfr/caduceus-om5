@@ -144,3 +144,34 @@ _cad_fw_mode_changed:
 	calls	(a0)
 	add	4,sp
 	rets
+
+# Touch (0.2.0 core 0046-0048, draw.c): the gesture engine's callback word 0x620c8984 (0x601ac7b2: a0 the record, calls
+# (a1); tp_gesture_post 0x601accb3 the same), switched to this through the broker (CADDRV's region). cad_touch_seen(record)
+# copies it (uncached ring), then the callback kept in cad_touch_orig (read through the uncached alias) with d0, d1, a0
+# as they came; its d0 back. Not called when cad_touch_seen answers 1 (held back over a whole-screen drawing): d0 0
+	.global	_cad_tramp_touch, _cad_touch_orig
+_cad_tramp_touch:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-12,sp
+	mov	d0,d2
+	mov	d1,d3
+	mov	a0,a2
+	mov	a0,d0
+	add	-32,sp
+	call	_cad_touch_seen,[],0
+	add	32,sp
+	cmp	0,d0
+	bne	1f
+	mov	d2,d0
+	mov	d3,d1
+	mov	a2,a0
+	mov	(_cad_touch_orig+0x40000000),a3
+	calls	(a3)
+	ret	[d2,d3,a2,a3],28
+1:	clr	d0
+	ret	[d2,d3,a2,a3],28
+
+	.data
+	.balign	4
+_cad_touch_orig:
+	.long	0

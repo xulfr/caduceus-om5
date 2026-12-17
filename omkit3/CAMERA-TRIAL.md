@@ -9,7 +9,10 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 - Use the debug card (`caduceus3-...-debug.zip`): log level debug and the RAM log that outlives a restart.
   The answers are in `OMKIT/LOG/CORE.LOG`. Going back is copying the old `OMKIT` folder back.
 - Studio is on (`[CADCOLOR] studio = on`; the debug card also logs each Studio key as `trace:` lines). Its screens
-  are drawn by core's renderer again (core 0017); touch over Studio is not routed yet: every touch is the camera's.
+  are drawn by core's renderer (the service `core.draw`); a touch over Studio's whole screen goes to Studio, not to the
+  camera's screen under it (`[CADDRV] touch = pass` gives every touch back to the camera).
+- **Safe mode.** If the camera stops while CADDRV starts, the next start skips it once by itself (`OMKIT/EXT/CADDRV.TRY`,
+  logged). Holding the shutter half-pressed while the camera starts loads no extension at all.
 
 ## What to try, in order
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
@@ -26,7 +29,12 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 8. **Studio from the control panel** (priority 3). OK on the Picture Mode cell: does Studio open straight away, with no
    stock screen first? Step through the library, OK on a look, MENU back; INFO on the strip. Leave with a half-press.
    In the log: `ui: full screen started: kind 7` and `ui: full screen over: kind tables back` each time.
+9. **Touch over Studio**: tap and slide on Studio's screen. Does the screen under it stay put? The log says
+   `CADDRV: touch: held back from the camera over a whole-screen drawing` at start and `touch: N held back` after.
+10. **The broker** (in the log at start): `hooks: CADDRV: 19 sites in`, no `held by` or `differs` lines. Set a Picture
+   Mode timeout in CADPMTO and check the screen keeps it (the timer's words now switch through the broker, with the
+   cache written back and dropped - the first time this runs on CPU 0).
 
 ## What is not on this card (see omkit3/DECISIONS.md)
-- Touch over Studio (D24); Color Creator as home (D8); glow, halation and clarity (D9).
+- Grain, glow, halation and clarity on profiles (D9, D41); Color Creator as home (D8).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

@@ -7,8 +7,11 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
 - `patches/` - the core queue, anonymous (author `caduceus-omkit`), each an upstream PR candidate:
   0001-0004 the proposal (service registry API 23, hook broker and taps, platform extensions, named events API 24);
   0005-0014 general fixes (log flush, USB storage, power states, frozen-state rescue, grain index, CREATPRF boot,
-  boot timing); 0015 the ISP owner's extras (API 25); 0016 the om5m2 taps CADDRV uses; 0017 the picture mode
-  screen's drawing for the extension (extension API 3, `drv_table("pm_draw")`).
+  boot timing); 0015 the ISP owner's extras (API 25); 0016-0017 the om5m2 picture mode write/read and drawing
+  (superseded in 0018: taps became named events, pm_draw the general `core.draw` service); 0018 nsud-dev's review
+  (extension API 4: declared claims in the extension's header, one owner per raw site, no release after a commit,
+  `word_set` with the cache rule, section ready bits, other loaders' claims, safe mode and the try file, a RAM region
+  registry; events `om5m2.ui_*` from core's driver, services `core.draw` and `om5m2.still`); 0019 `tools/hookcheck.py`.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
@@ -23,11 +26,13 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
 ## Status (2026-12-17)
 
 - Host: OMKit's host tests (63 release, 88 debug), `test_mkmod`, the modules' own tests - pass (`build.py --test`).
-- OM-Emu `omkit/emu/run_pmto.py`: all 7 cases pass (module-off, cadpmto, cadpmto-tampered, cadkeyt-keys, camera-card,
-  cadwb-wb, caddrawt-draw).
+- OM-Emu `omkit/emu/run_pmto.py`: all 10 cases pass (stock, module-off, cadpmto, cadpmto-tampered, stock-keys,
+  cadkeyt-keys, camera-card, stock-wb, cadwb-wb, caddrawt-draw); "hooks: CADDRV: 19 sites in".
+- `ext/caddrv/tests/test_claims.c`: `res/claims.txt` matches the code; OMKit `tools/hookcheck.py` on an OM-Emu dump of
+  stock E148: the 3 jumps clean among 847,630 branches.
 - OM-Emu `omkit/emu/run_scp.py` (Studio from the control panel, whole-screen drawing): 9 of 11 pass. studio-scp-mono-home
   and studio-scp-cp1 fail on the 0.2.0 line's build as well (their expectations predate home = cp and the current
   library); on cp1 the 0.3.0 line follows the case's steps (OK applies the look and goes to shooting), only the cells
   expected are home = cc's.
-- Not done: touch over Studio (D24).
+- Touch over Studio is in (D38, D42). Not done: grain, glow and halation on profiles (D41).
 - First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).

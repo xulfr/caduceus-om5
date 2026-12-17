@@ -1,8 +1,10 @@
 /* CADDRV: Caduceus's platform extension (caddrv.h). The Caduceus-only firmware work that the 0.2.0 queue kept in core -
  * the picture mode screen's keys and entry, visits, profile writes and picks, the mode names, the screen timeout -
- * as a card file on OMKit 0.3.0: every firmware change through core's hook broker (claims and taps), the modules'
- * side as the service "caddrv.ui" and three named events. Without the card file the camera runs as stock OMKit.
- * Settings ([CADDRV] in OMKIT.INI): none yet. */
+ * as a card file on OMKit 0.3.0: every firmware change through core's hook broker - one claim of the sites its file
+ * declares (res/claims.txt), committed as ext_init's last step - and core's own platform events and services
+ * (omk_om5m2.h, omk_draw.h) where core holds the site; the modules' side as the service "caddrv.ui" and three named
+ * events. Without the card file the camera runs as stock OMKit.
+ * Settings ([CADDRV] in OMKIT.INI): touch = hold | pass, touch_log = on (draw.c). */
 #include "cad.h"
 
 const omk_api *api;
@@ -22,16 +24,11 @@ static const caddrv_ui table = {
     cad_prof_effects,
 };
 
+int cad_claim = -1;
+
 int cad_jump(u32 site, const u8 *stock, void (*target)(void))
 {
-    int c = x->hook_begin(self), rc;
-
-    if (c < 0)
-        return 9;
-    rc = x->hook_jump(c, site, stock, 5, (void *)target);
-    if (!rc)
-        rc = x->hook_commit(c);
-    return rc;
+    return x->hook_jump(cad_claim, site, stock, 5, (void *)target) ? 9 : 0;
 }
 
 /* The hooks are in from the start (core 0087, 0090 on 0.2.0): an entry or a key before the modules' handlers runs as
@@ -70,18 +67,21 @@ static void tick(void *ctx)
         LOG(OMK_LOG_INFO, "the modules are ready");
     }
     cad_prof_service();
+    cad_touch_service();
 }
 
 int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
 {
-    int rc;
+    int rc, entry;
 
     api = a;
     self = m;
     x = t;
-    if (api->version < 25 || api->size < sizeof(*api) || x->version < 2 ||
-        x->size < __builtin_offsetof(omk_ext_api, drv_table))
-        return 1;                           /* OMKit without the registry, named events or the ISP extras */
+    if (api->version < 25 || api->size < sizeof(*api) || x->version < 4 || x->size < sizeof(*x))
+        return 1;                           /* OMKit without the registry, named events, declared claims */
+    cad_claim = x->hook_begin(self);
+    if (cad_claim < 0)
+        return 6;
     if (x->ev_declare(self, CADDRV_EV_PM_KEY, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER,
                       sizeof(omk_ev_pm_key), install_none, &ev_pm_key) ||
         x->ev_declare(self, CADDRV_EV_PM_ENTRY, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER,
@@ -94,13 +94,16 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         LOG(OMK_LOG_ERROR, "the picture mode screen's keys not hooked (%d): nothing to offer", rc);
         return 3;
     }
-    if (cad_taps_install())                 /* the profile change, the UI's mode, stills sharpness */
-        LOG(OMK_LOG_WARN, "core has no om5m2 taps: no profile change event, no stills sharpness below -2");
+    if (cad_events_install())               /* the profile change, the UI's mode, stills sharpness */
+        LOG(OMK_LOG_WARN, "core has no om5m2 events or still service: no profile change event, no stills sharpness "
+            "below -2");
     if (cad_draw_install())                 /* the visits' drawing (Studio's screens) */
-        LOG(OMK_LOG_WARN, "core has no picture mode drawing (pm_draw): visits open, nothing of theirs is drawn");
-    rc = cad_entry_install();               /* optional: without it Studio opens from the screen's own keys only */
-    if (rc)
-        LOG(OMK_LOG_WARN, "no entry from the control panel (%d)", rc);
+        LOG(OMK_LOG_WARN, "core has no drawing service (core.draw): visits open, nothing of theirs is drawn");
+    if (cad_ut_reserve() || cad_trash_reserve() || cad_names_reserve() || cad_touch_reserve())
+        return 3;                           /* words switched later: the timeout, the trash button, the mode names, touch */
+    entry = cad_entry_install();            /* optional: without it Studio opens from the screen's own keys only */
+    if (entry)
+        LOG(OMK_LOG_WARN, "no entry from the control panel (%d)", entry);
     if (api->on(self, OMK_EV_S1_API, OMK_PH_NOTIFY_BEFORE, 0, on_s1, 0))
         LOG(OMK_LOG_WARN, "no half-press event: a visit ends with the screen only");
     api->on_power(self, on_power, 0);
@@ -108,6 +111,11 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         return 4;
     if (api->svc_offer(self, CADDRV_SVC, CADDRV_SVC_VERSION, &table, sizeof(table)))
         return 5;
-    LOG(OMK_LOG_INFO, "picture mode keys, visits, profile writes and picks%s", rc ? "" : ", control panel entry");
+    rc = x->hook_commit(cad_claim);         /* the last step: nothing fails after it (docs/extensions.md) */
+    if (rc) {
+        LOG(OMK_LOG_ERROR, "the claim not committed (%d): nothing of CADDRV's is in", rc);
+        return 7;
+    }
+    LOG(OMK_LOG_INFO, "picture mode keys, visits, profile writes and picks%s", entry ? "" : ", control panel entry");
     return 0;
 }

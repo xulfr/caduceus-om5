@@ -7,53 +7,49 @@
 #define UI_MS_MAX 32767                     /* the firmware arms the timer with a signed 16-bit immediate */
 
 /* ------------------------------------------------------------------------------------------------------------------
- * The screen's timeout (0.2.0 API 21): one owner per screen; the nine immediates of the screen's timer as one claim */
+ * The screen's timeout (0.2.0 API 21): one owner per screen; the aligned words holding the nine immediates of the
+ * screen's timer, reserved in CADDRV's claim at their stock values (cad_ut_reserve, ext_init) and switched through the
+ * broker (word_set: past the cache, the line written back and dropped) */
+#define UT_WORDS 18
 static omk_mod *ut_owner;
-static int ut_claim = -1;
 static s32 ut_ms = UT_STOCK_MS;             /* the time the sites arm now */
+static u32 ut_addr[UT_WORDS], ut_stock[UT_WORDS], ut_now[UT_WORDS], ut_n;
 
-static void put_byte(u32 *w, u32 at, u8 v)
+int cad_ut_reserve(void)
 {
-    *w = (*w & ~(0xffu << (8 * at))) | (u32)v << (8 * at);   /* little-endian */
-}
+    u32 i, k, a, j;
 
-static int ut_set(u32 ms)
-{
-    u32 i, k, a, stock, value;
-    int c, rc;
-
-    if (ut_claim >= 0) {
-        if (x->hook_release(ut_claim))
-            return -2;
-        ut_claim = -1;
-        ut_ms = UT_STOCK_MS;
-    }
-    if (ms == UT_STOCK_MS)
-        return 0;
-    c = x->hook_begin(self);
-    if (c < 0)
-        return -2;
     for (i = 0; i < UT_PM_SITES; i++)
         for (k = 1; k <= 2; k++) {          /* the immediate's two bytes, each in its own aligned word */
             a = (ut_pm_sites[i] + k) & ~3u;
-            if (k == 2 && a == ((ut_pm_sites[i] + 1) & ~3u))
-                continue;                   /* both bytes in one word: done at k = 1 */
-            if (x->code_read(a, (u8 *)&stock, 4))
+            for (j = 0; j < ut_n && ut_addr[j] != a; j++)
+                ;
+            if (j < ut_n)
+                continue;
+            if (ut_n == UT_WORDS || x->code_read(a, (u8 *)&ut_stock[ut_n], 4) ||
+                x->hook_word(cad_claim, a, ut_stock[ut_n], ut_stock[ut_n]))
                 return -2;
-            value = stock;
-            if (a == ((ut_pm_sites[i] + 1) & ~3u))
-                put_byte(&value, (ut_pm_sites[i] + 1) & 3, ms & 0xff);
-            if (a == ((ut_pm_sites[i] + 2) & ~3u))
-                put_byte(&value, (ut_pm_sites[i] + 2) & 3, (ms >> 8) & 0xff);
-            if (x->hook_word(c, a, stock, value))
-                return -2;
+            ut_addr[ut_n] = a;
+            ut_now[ut_n] = ut_stock[ut_n];
+            ut_n++;
         }
-    rc = x->hook_commit(c);
-    if (rc) {
-        x->hook_release(c);
-        return -2;
+    return 0;
+}
+
+/* Every word from its stock with the time's two bytes; the words already written stay if one is refused (-2: the
+ * caller's check said every site holds the stock time or the last one, so that is another owner's write meanwhile) */
+static int ut_set(u32 ms)
+{
+    u32 j, v;
+
+    for (j = 0; j < ut_n; j++) {
+        v = ut_word(ut_addr[j], ut_stock[j], ut_pm_sites, UT_PM_SITES, ms);
+        if (v == ut_now[j])
+            continue;
+        if (x->word_set(cad_claim, ut_addr[j], ut_now[j], v))
+            return -2;
+        ut_now[j] = v;
     }
-    ut_claim = c;
     ut_ms = (s32)ms;
     return 0;
 }

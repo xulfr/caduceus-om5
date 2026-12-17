@@ -63,7 +63,7 @@ CASES = {
     # the camera card itself (cards/camera.ini: CREATPRF, CADPMTO, CADCOLOR with the starter looks, CADWB): it starts
     # and CADPMTO holds the screen open, as on card-on. The entry (S1, OK, OK) opens Studio over it (studio on, the
     # default), and a whole-screen visit holds the screen's timeout: still open at the end (0.2.0 and 0.3.0 lines alike)
-    'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, OPEN),
+    'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1', 'OMK_TOUCH_MS': '40'}, 30000, OURS9, OPEN, OPEN, OPEN),
     'stock-wb': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-caddrawt-draw': ('omkit_0100.bin', 'card-draw', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, OPEN, OPEN,

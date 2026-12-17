@@ -46,7 +46,9 @@ static inline int ram_ptr(u32 p)
     return p >= 0x60000000u && p < 0x64000000u && !(p & 3);
 }
 
-/* a claim of firmware sites through the broker, all or nothing: one jump. 0 in; else the broker's code */
+/* CADDRV's one claim (main.c): every site and word it changes, declared in res/claims.txt, made in ext_init and
+ * committed as its last step; words switch later with x->word_set(cad_claim, ...). cad_jump: a jump into it, 0 or 9 */
+extern int cad_claim;
 int cad_jump(u32 site, const u8 *stock, void (*target)(void));
 
 /* visit.c */
@@ -57,20 +59,13 @@ u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
 int cad_visit_end(omk_mod *m, u32 gen);
 u32 cad_visit_now(omk_mod *m);
 int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms);
+int cad_ut_reserve(void);
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);
 
-/* draw.c: core's drawing on the picture mode screen (OMKit patch 0017, drv_table "pm_draw" version 1; omk_drv.h
- * drv_pm_draw, docs/platform/om5m2/taps.md) */
-typedef struct {
-    u32 version, size;
-    int (*begin)(void (*repaint)(void), int (*leaving)(void));
-    int (*draw)(const void *cani, u32 size);
-    void (*off)(void);
-    int (*full_up)(void);
-    int (*full_ending)(void);
-    void (*settle_key)(void);
-} cad_pm_draw;
+/* draw.c: core's drawing service on the picture mode screen ("core.draw", omk_draw.h) */
 int cad_draw_install(void);
+int cad_touch_reserve(void);
+void cad_touch_service(void);
 void cad_draw_off(void);
 int cad_full_up(void);
 int cad_full_ending(void);
@@ -86,6 +81,7 @@ int cad_pc_busy(void);
 void cad_pm_repaint_want(void);
 int cad_pm_leaving(void);
 void cad_pm_trash_route(int on);
+int cad_trash_reserve(void);
 void cad_prof_change_run(void);
 void cad_prof_changed(u32 from, u32 to);
 
@@ -104,7 +100,8 @@ u32 cad_pm_custom(void);
 int cad_pm_name(omk_mod *m, u32 prof, const char *text);
 int cad_pm_natural(void);
 u32 cad_pm_stock_now(void);
-int cad_taps_install(void);
+int cad_events_install(void);
+int cad_names_reserve(void);
 void cad_prof_service(void);
 
 #endif
