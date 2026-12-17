@@ -28,9 +28,9 @@ needs the owner's camera.
 
 **2026-12-17 (OMKit 0.3.0 line, branch `claude/project-thread-c31l1v`; host and OM-Emu only).** Owner asked for the
 0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D22 for
-every choice, CAMERA-TRIAL.md for the first camera test). 16 anonymous core patches on OMKit cb0eab7, CADDRV
-extension, modules unchanged via a 0.2.0-API shim. Card-only (same loader stub). Open: CADDRV drawing (Studio off on
-the trial cards). `omkit/` (0.2.0 line) unchanged.
+every choice, CAMERA-TRIAL.md for the first camera test). 17 anonymous core patches on OMKit cb0eab7, CADDRV
+extension, modules unchanged via a 0.2.0-API shim; core 0017 draws Studio again (Studio on). Card-only (same loader
+stub). Open: touch over Studio. `omkit/` unchanged but its OM-Emu runners read the line's renderer mode.
 
 **2026-12-16 (round 65 read, log c4ad3027; host only).** (1) First start after copying ran the old core: 7CAAC425
 (0091's line) was "power-on 1" and left no CORE.STA, so it started before the copy; the loader (stub.s) reads CORE.BIN

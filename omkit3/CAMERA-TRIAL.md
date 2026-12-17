@@ -8,7 +8,8 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   and `STYLE.DAT` from its `OMKIT/CADCOLOR` into this card's `OMKIT/CADCOLOR`.
 - Use the debug card (`caduceus3-...-debug.zip`): log level debug and the RAM log that outlives a restart.
   The answers are in `OMKIT/LOG/CORE.LOG`. Going back is copying the old `OMKIT` folder back.
-- Studio is off on this card (`[CADCOLOR] studio = off`): its screens are not drawn on this line yet.
+- Studio is on (`[CADCOLOR] studio = on`; the debug card also logs each Studio key as `trace:` lines). Its screens
+  are drawn by core's renderer again (core 0017); touch over Studio is not routed yet: every touch is the camera's.
 
 ## What to try, in order
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
@@ -22,7 +23,10 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 5. **Live ND32/64** comes from OMKit's own LIVEND module now, not CADND: check it still works as before.
 6. **Sharpness below -2** on a profile (stills).
 7. A half-press while the Picture Mode screen is open, and power off with it open: no hang, no restart.
+8. **Studio from the control panel** (priority 3). OK on the Picture Mode cell: does Studio open straight away, with no
+   stock screen first? Step through the library, OK on a look, MENU back; INFO on the strip. Leave with a half-press.
+   In the log: `ui: full screen started: kind 7` and `ui: full screen over: kind tables back` each time.
 
 ## What is not on this card (see omkit3/DECISIONS.md)
-- Studio's screens and the strip's drawing (D16, D21); Color Creator as home (D8); glow, halation and clarity (D9).
+- Touch over Studio (D24); Color Creator as home (D8); glow, halation and clarity (D9).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

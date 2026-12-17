@@ -61,8 +61,9 @@ CASES = {
     'omkit-cadkeyt-keys': ('omkit_0100.bin', 'card-keys', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS}, 8000, STOCK9,
                            OPEN, OPEN, None),
     # the camera card itself (cards/camera.ini: CREATPRF, CADPMTO, CADCOLOR with the starter looks, CADWB): it starts
-    # and CADPMTO holds the screen open, as on card-on
-    'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, CLOSED),
+    # and CADPMTO holds the screen open, as on card-on. The entry (S1, OK, OK) opens Studio over it (studio on, the
+    # default), and a whole-screen visit holds the screen's timeout: still open at the end (0.2.0 and 0.3.0 lines alike)
+    'omkit-camera-card': ('omkit_0100.bin', 'card-camera', {'OMK_START': '1'}, 30000, OURS9, OPEN, OPEN, OPEN),
     'stock-wb': ('stock_0100.bin', None, {'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-cadwb-wb': ('omkit_0100.bin', 'card-wb', {'OMK_START': '1', 'OMK_READ_CELLS': CELLS_WB}, 8000, STOCK9, OPEN),
     'omkit-caddrawt-draw': ('omkit_0100.bin', 'card-draw', {'OMK_START': '1'}, 8000, STOCK9, OPEN, OPEN, OPEN, OPEN,
@@ -130,6 +131,8 @@ def main():
                str((a.img / 'stock_0101.bin').resolve()), str(out),
                KEYS_DRAW if name.endswith('-draw') else KEYS_WB if name.endswith('-wb') else
                KEYS_PM if name.endswith('-keys') else KEYS, '--ready']
+        if name == 'omkit-camera-card':     # CADCOLOR's Studio opens from the screen (studio on, the default): as run_scp.py,
+            cmd[6] = cmd[6].replace('wait:4000 ', 'wait:4000 poke:608442e6=dff01c ', 1)   # the cache drop a bare return
         labels = (LABELS_DRAW if name.endswith('-draw') else LABELS_WB if name.endswith('-wb') else
                   LABELS_PM if name.endswith('-keys') else LABELS)
         if card:

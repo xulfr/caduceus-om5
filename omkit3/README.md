@@ -7,7 +7,8 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
 - `patches/` - the core queue, anonymous (author `caduceus-omkit`), each an upstream PR candidate:
   0001-0004 the proposal (service registry API 23, hook broker and taps, platform extensions, named events API 24);
   0005-0014 general fixes (log flush, USB storage, power states, frozen-state rescue, grain index, CREATPRF boot,
-  boot timing); 0015 the ISP owner's extras (API 25); 0016 the om5m2 taps CADDRV uses.
+  boot timing); 0015 the ISP owner's extras (API 25); 0016 the om5m2 taps CADDRV uses; 0017 the picture mode
+  screen's drawing for the extension (extension API 3, `drv_table("pm_draw")`).
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
@@ -20,7 +21,12 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
 
 ## Status (2026-12-17)
 
-- Host: OMKit's host tests (release and debug, with the new groups for services, the broker, extensions, named events and the ISP extras), `test_mkmod`, the modules' own tests - pass (`build.py --test`).
-- OM-Emu (`omkit/emu/run_pmto.py`): module-off, cadpmto, cadpmto-tampered, cadkeyt-keys, camera-card, cadwb-wb pass; caddrawt-draw fails as expected (no drawing yet, D16).
-- Not done: CADDRV's drawing (Studio's screens, the strip, touch), so the trial cards have Studio off (D21).
-- First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys and names).
+- Host: OMKit's host tests (63 release, 88 debug), `test_mkmod`, the modules' own tests - pass (`build.py --test`).
+- OM-Emu `omkit/emu/run_pmto.py`: all 7 cases pass (module-off, cadpmto, cadpmto-tampered, cadkeyt-keys, camera-card,
+  cadwb-wb, caddrawt-draw).
+- OM-Emu `omkit/emu/run_scp.py` (Studio from the control panel, whole-screen drawing): 9 of 11 pass. studio-scp-mono-home
+  and studio-scp-cp1 fail on the 0.2.0 line's build as well (their expectations predate home = cp and the current
+  library); on cp1 the 0.3.0 line follows the case's steps (OK applies the look and goes to shooting), only the cells
+  expected are home = cc's.
+- Not done: touch over Studio (D24).
+- First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).

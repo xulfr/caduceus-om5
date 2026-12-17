@@ -5,10 +5,9 @@ flashed loader stays as it is.
 
     python3 omkit3/pack-card.py OUT card.zip [--debug] [--studio on|off]
 
-OUT is an omkit3/build.py output. --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
+OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy release's starter set (as on the 0.2.0 line). --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
 [core] log_level = debug and [debug] enabled = on; otherwise OUT/card-camera. Every built file must match OUT/manifest.json.
---studio (default off, DECISIONS.md D21): CADDRV does not draw a visit yet (D16), so Studio would open with nothing
-on the screen."""
+--studio (default on; off leaves Studio's screens out, DECISIONS.md D21, D25)."""
 import argparse
 from hashlib import sha256
 import json
@@ -21,7 +20,7 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('out', type=Path)
 ap.add_argument('output', type=Path)
 ap.add_argument('--debug', action='store_true')
-ap.add_argument('--studio', choices=('on', 'off'), default='off')
+ap.add_argument('--studio', choices=('on', 'off'), default='on')
 args = ap.parse_args()
 
 manifest = json.loads((args.out / 'manifest.json').read_text())
@@ -51,10 +50,16 @@ if '[CADCOLOR]' in ini:
     ap.error('OMKIT.INI already has a [CADCOLOR] section')
 ini = ini.rstrip('\n') + (
     '\n\n[CADCOLOR]\n'
-    '; off (omkit3/DECISIONS.md D21): CADDRV draws no visit yet, so Studio is left out; the recipes last applied\n'
-    '; keep applying from CURRENT.DAT and the looks from LOOKS.BIN\n'
+    '; on: Studio over the picture mode screen (core 0017 draws it, CADDRV keeps the visits). off leaves Studio out:\n'
+    '; the recipes last applied keep applying from CURRENT.DAT\n'
     f'studio = {args.studio}\n')
+if args.debug and args.studio == 'on':
+    ini += ('; debug card: each Studio key, its page and control, to the log (WARN lines "trace:")\n'
+            'trace = on\n')
 files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
+if args.studio == 'on':
+    # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)
+    files['OMKIT/CADCOLOR/STUDIO.BIN'] = (HERE.parent / 'releases/v0.4.0-dev3/LOOKS.BIN').read_bytes()
 files['CAMERA-TRIAL.md'] = (HERE / 'CAMERA-TRIAL.md').read_bytes()
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(d).hexdigest()}  {n}\n' for n, d in sorted(files.items())).encode()
 
