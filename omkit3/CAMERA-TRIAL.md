@@ -51,7 +51,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
    line per still in the debug log, and no `no grain` line. Then a profile without grain and a stock mode: no grain.
    The first stills with the new route on this line: if one stops the camera, send the log.
 12. **Glow and halation** - only on the effects card (`caduceus3-...-debug-effects.zip`: `[optics] effects = on`,
-   `[CADCOLOR] effects = on`, OMKit's programs in `OMKIT/DSP`). A recipe with glow and halation on a profile: are they
+   `[CADCOLOR] effects = on`, OMKit's programs in `OMKIT/DSP` and lens tables in `OMKIT/LENS`). A recipe with glow and halation on a profile: are they
    on the JPEG? The log: `stills fx: owned by CADDRV (effects in RAW on)`, `fx: effects in RAW: Bloom, Halation`, and a
    phase line per still. Boot time with the effects card next to the debug card's (the engine's programs load at start).
 13. **Masks and the ART effects on a profile** (D46): a recipe with vignette, then Pin Hole, White Edge, Shade and
@@ -59,7 +59,24 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 14. **Monochrome Profiles' effects** (D47): Studio's Detail tool on a mono look has Pin Hole and White Edge (and Halation
    and Glow with effects on). Apply to a Monochrome Profile, shoot: on the JPEG? The log: `subject key 12`.
 
+15. **The new effects on a profile** (effects card only; D61-D66). These run on the image engine with programs that
+   have only run on the film look's stills so far, so try them one at a time and send the log after each:
+   - **Glow and halation shape**: Studio's Glow shape and Halation shape (radius, threshold) at -2 and +2: the halo
+     wider or tighter, starting from brighter or dimmer light. Log: `fx: still: Star Light 0, clarity 0, shape ...`.
+   - **Clarity** +5 then -5 on a recipe without glow: + crisper mid-size detail (edges of buildings, faces), - softer;
+     no halo or dark ring around bright edges, no colour shift, nothing at the frame's edges.
+   - **Soft Focus**: the whole picture soft and glowing (OMKit's soft lens, f/4.3). Log: `fx: lens soft f/4.3 on the
+     stills`.
+   - **Blur top/bottom** and **left/right**: a sharp band across the middle (or down the middle), blurred towards the
+     edges. Left/right's band is narrower near the top and bottom by design (D64); tell me if it looks wrong. Log: `fx:
+     lens blur top and bottom on the stills` (or `left and right`).
+   - **Star Light**: night lights or sun glints get 8-point stars (rays about 190 px, diagonals longer). It is the
+     riskiest one (its program runs on a grid it has not run on before): check the right edge of the frame for odd
+     streaks, and whether the still finishes writing. If it hangs, pull the battery, send `CORE.LOG`, and set the
+     recipe's effect back to none (nothing turns it off by itself). A refused still says `(Star Light refused)`.
+   Each still's log has `fx: still: Bloom ..., lens ...; N ms` - send that time too (these add engine time per still).
+
 ## What is not on this card (see omkit3/DECISIONS.md)
-- Clarity, the graduated ND, Soft Focus, Blur, Star Light and the glow/halation shape steps on profiles (kept, not
-  made: D48); Color Creator as home (D8). Profile Studio on the desktop does not carry mono effects (D47).
+- The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
+  does not carry mono effects (D47). Soft Focus, Blur and Star Light are stills only (no Live View preview).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

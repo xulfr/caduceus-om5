@@ -8,8 +8,9 @@ flashed loader stays as it is.
 OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy release's starter set (as on the 0.2.0 line). --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
 [core] log_level = debug and [debug] enabled = on; otherwise OUT/card-camera. Every built file must match OUT/manifest.json.
 --studio (default on; off leaves Studio's screens out, DECISIONS.md D21, D25).
---effects (default off, the owner's round 28 on the 0.2.0 line): on - Studio's glow and halation on the profiles' stills
-([CADCOLOR] effects = on, [optics] effects = on and OMKit's image engine programs in OMKIT\DSP, checked by OMKit's
+--effects (default off, the owner's round 28 on the 0.2.0 line): on - Studio's glow, halation, clarity, Star Light, Soft
+Focus and Blur on the profiles' stills ([CADCOLOR] effects = on, [optics] effects = on, OMKit's image engine programs in
+OMKIT\DSP and its lens tables in OMKIT\LENS, checked by OMKit's
 tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neither."""
 import argparse
 from hashlib import sha256
@@ -60,6 +61,11 @@ if args.effects == 'on':
                        stdout=subprocess.DEVNULL)
         for path in sorted(Path(d).glob('*.DSP')):
             files['OMKIT/DSP/' + path.name] = path.read_bytes()
+    with tempfile.TemporaryDirectory() as d:  # the lens tables: Soft Focus (soft), Blur (blur), and FXO for Star Light
+        subprocess.run([sys.executable, str(args.out / 'OMKit/tools/dspset.py'), 'copy', 'lens', d], check=True,
+                       stdout=subprocess.DEVNULL)
+        for path in sorted(Path(d).glob('*.LNS')):
+            files['OMKIT/LENS/' + path.name] = path.read_bytes()
 if '[CADCOLOR]' in ini:
     ap.error('OMKIT.INI already has a [CADCOLOR] section')
 ini = ini.rstrip('\n') + (
@@ -68,7 +74,8 @@ ini = ini.rstrip('\n') + (
     '; the recipes last applied keep applying from CURRENT.DAT\n'
     f'studio = {args.studio}\n')
 if args.effects == 'on':                    # without the key: grain alone (an explicit off would leave out the grain too)
-    ini += ('; on: glow and halation of a recipe on the profiles\' stills too (core.stills_fx, [optics] effects)\n'
+    ini += ('; on: glow, halation, clarity, Star Light, Soft Focus and Blur of a recipe on the profiles\' stills too\n'
+            '; (core.stills_fx, [optics] effects)\n'
             'effects = on\n')
 if args.debug and args.studio == 'on':
     ini += ('; debug card: each Studio key, its page and control, to the log (WARN lines "trace:")\n'

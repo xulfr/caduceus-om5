@@ -117,11 +117,8 @@ const char *ws_effect_note(int e)
         return "One effect at a time";
     if (e < WE_PLANNER)
         return "Live View and stills, with grain";
-    if (e == WE_BLUR_TB || e == WE_BLUR_LR)
-        return "Live View only for now (test)";
-    if (e == WE_SOFT)
-        return "Live View only for now (test)";
-    return "The camera's own; stills only, no grain";
+    return "Stills only, with grain (made from the RAW)";   /* 0.3.0 (omkit3 D65): Soft Focus, Blur, Star Light in the
+                                                               phase `raw` */
 }
 
 int ws_lo(int p)

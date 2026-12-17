@@ -19,7 +19,9 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   the last run's stills holders held from core's start (D54); 0025 Necro's review part 1 (extension API level per
   platform, third-party flag, the start record, `om5m2.settings`, saved cells refused; D56-D58) and the last profile in
   force from core's start (D55); 0026 the profile's picture mode rebuilt at the GUI's first read (D59) and Necro's
-  review part 2 (names, copied service tables with refusals, guard marks; D60).
+  review part 2 (names, copied service tables with refusals, guard marks; D60); 0027 `core.stills_fx` version 3:
+  clarity, the effects' shape steps, Star Light, Soft Focus and Blur (top/bottom, left/right) from the RAW (D61-D66).
+- `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
@@ -33,7 +35,7 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
 
 ## Status (2026-12-17)
 
-- Host: OMKit's host tests (66 release, 91 debug), `test_mkmod`, the modules' own tests, CADDRV's `test_claims` and
+- Host: OMKit's host tests (79 release, 104 debug), `test_mkmod`, the modules' own tests, CADDRV's `test_claims` and
   `test_fx` - pass (`build.py --test`).
 - OM-Emu `omkit/emu/run_pmto.py`: all 11 cases pass (stock, module-off, cadpmto, cadpmto-tampered, stock-keys,
   cadkeyt-keys, camera-card, camera-stillsfx, stock-wb, cadwb-wb, caddrawt-draw); "hooks: CADDRV: 19 sites in".
@@ -47,6 +49,7 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   expected are home = cc's.
 - Touch over Studio is in (D38, D42). Grain, glow and halation on Colour Profiles and Color Creator through
   `core.stills_fx` (D43); glow and halation only on the `-debug-effects` card (D44); masks and the ART effects Shade and
-  Frame, and effects on Monochrome Profiles (D46, D47); stills ready per profile (D49-D51). Kept, not made: clarity,
-  GND, Soft Focus, Blur, Star Light (D48).
+  Frame, and effects on Monochrome Profiles (D46, D47); stills ready per profile (D49-D51). Clarity, shape, Soft Focus,
+  Blur and Star Light from the RAW (D61-D66; Star Light's FXO on the reduced grid has never run on a camera). Not made:
+  GND only.
 - First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).

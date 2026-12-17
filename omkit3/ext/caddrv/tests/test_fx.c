@@ -1,8 +1,8 @@
-/* CADDRV host test: fx.c against a stand-in of core.stills_fx (version 2). The profile in force with its grain, glow,
+/* CADDRV host test: fx.c against a stand-in of core.stills_fx (version 3). The profile in force with its grain, glow,
  * halation and masks is the service's subject (key 11 for a Colour Profile, 9 for Color Creator, 12 for a Monochrome
  * Profile), none on another mode; the subject is given again only when it changes; the ART effects Shade and Frame as
- * the masks' form, a Monochrome Profile's shading only with another mask; prof_effects answers -3 for what the service
- * cannot make. Run by omkit3/build.py --test. Prints "ok" */
+ * the masks' form, a Monochrome Profile's shading only with another mask; version 3's clarity, shape steps, Soft Focus,
+ * Star Light and Blur; prof_effects answers -3 for the graduated ND alone. Run by omkit3/build.py --test. Prints "ok" */
 #include <stdio.h>
 #include <string.h>
 #include "../fx.c"
@@ -193,16 +193,43 @@ int main(void)
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
     cad_fx_service();
     CHECK(calls == 3 && have && last.key == OM5M2_KEY_COLOR_CREATOR && last.grain == 0 && last.bloom == 3);
-    f.clarity = 2;                          /* not made by the service: -3, the rest still made */
+    CHECK(last.ext == OMK_STILLFX_EXT3 && last.clarity == 0 && last.art == 0);
+    f.gnd = 2;                              /* the graduated ND: not made (left out), -3; the rest still made */
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == -3);
     cad_fx_service();
     CHECK(calls == 3);
-    f.clarity = 0;
+    f.gnd = 0;
+    /* version 3: clarity, the shape steps, Soft Focus, Star Light and Blur - made, with the grain */
+    f.clarity = 7;                          /* held to 5 */
     f.shape[0] = 1;
-    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == -3);
-    f.shape[0] = 0;
-    f.art = OMK_ART_STAR;                   /* Star Light: not made */
-    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == -3);
+    f.shape[3] = -3;                        /* held to -2 */
+    f.grain = 1;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 4 && last.clarity == 5 && last.shape[0] == 1 && last.shape[3] == -2 && last.grain == 1 &&
+          last.ext == OMK_STILLFX_EXT3);
+    f.art = OMK_ART_STAR;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 5 && last.art == OMK_STILLFX_ART_STAR && last.form == 0 && last.grain == 1);
+    f.art = OMK_ART_BLUR_LR;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 6 && last.art == OMK_STILLFX_ART_BLUR_LR);
+    f.art = OMK_ART_SOFT;
+    f.clarity = 0;
+    f.shape[0] = f.shape[3] = 0;
+    f.grain = 0;
+    f.optics[OMK_OPTICS_BLOOM] = f.optics[OMK_OPTICS_HALATION] = 0;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);     /* Soft Focus alone: a subject */
+    cad_fx_service();
+    CHECK(calls == 7 && have && last.art == OMK_STILLFX_ART_SOFT && last.key == OM5M2_KEY_COLOR_CREATOR);
+    f.art = 0;
+    f.optics[OMK_OPTICS_BLOOM] = 3;
+    f.optics[OMK_OPTICS_HALATION] = 1;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    calls = 3;
     /* the masks: shading, Pin Hole, White Edge, Shade and Frame as the form - made */
     f.art = OMK_ART_SHADE_LR;
     f.shading = -7;                         /* held to -5 */
@@ -253,7 +280,10 @@ int main(void)
     cad_fx_service();
     CHECK(calls == 10 && have && last.key == 11 && last.tile == 2 && last.grain == 2 && last.bloom == 1);
     CHECK(test_parse("12,0,1,0,0,2,4,0,3") == 0 && test.key == 12 && test.shading == -3 && test.pinhole == 4 &&
-          test.form == 3);
+          test.form == 3 && test.clarity == 0 && test.art == 0);
+    CHECK(test_parse("12,0,1,0,0,5,0,0,0,8,2") == 0 && test.clarity == 3 && test.art == 2 &&
+          test.ext == OMK_STILLFX_EXT3);
+    CHECK(test_parse("12,0,1,0,0,5,0,0,0,11,2") == -1 && test_parse("12,0,1,0,0,5,0,0,0,8") == -1);
     /* refused by core: nothing comes, nothing held */
     test.key = 0;
     mode_now = OMK_PROF_CC;

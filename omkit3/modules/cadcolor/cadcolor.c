@@ -4590,8 +4590,10 @@ static void load_looks(void)
     stock_live_on = api->cfg_bool(self, "stock_live", 1);
     ws_base_on = api->cfg_bool(self, "camera_base", 0);
     ws_effects_on = api->cfg_bool(self, "effects", 0);
-    ws_art_on = 0;                          /* round 57 (core 0084): Soft Focus, Blur, Star Light off whatever art_effects says -
-                                               no Live View route, and the planner's stills hang */
+    ws_art_on = ws_effects_on;              /* round 57 (core 0084) kept Soft Focus, Blur and Star Light off: the planner's
+                                               stills hung. 0.3.0 (omkit3 D65): core makes them in the phase `raw`
+                                               (core.stills_fx version 3), not the planner - stills only, with the other
+                                               stills-only effects ([CADCOLOR] effects = on) */
     mono_effects_on = ws_effects_on;
     {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
         static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
