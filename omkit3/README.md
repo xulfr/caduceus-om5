@@ -16,3 +16,11 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   built against the 0.2.0 queue's API and handed a table of that layout at run time.
 - `cards/` - the OM-Emu and camera cards, `[extensions] CADDRV = on`, LIVEND in place of CADND.
 - `build.py OUT --test` - checkout, host and module tests, core, CADDRV, modules, card folders, manifest.
+- `pack-card.py OUT card.zip [--debug]` - a camera trial ZIP (card folder, trial INI with Studio off, `CAMERA-TRIAL.md`, SHA256SUMS.txt) into `trial/` (not committed).
+
+## Status (2026-12-17)
+
+- Host: OMKit's host tests (release and debug, with the new groups for services, the broker, extensions, named events and the ISP extras), `test_mkmod`, the modules' own tests - pass (`build.py --test`).
+- OM-Emu (`omkit/emu/run_pmto.py`): module-off, cadpmto, cadpmto-tampered, cadkeyt-keys, camera-card, cadwb-wb pass; caddrawt-draw fails as expected (no drawing yet, D16).
+- Not done: CADDRV's drawing (Studio's screens, the strip, touch), so the trial cards have Studio off (D21).
+- First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys and names).
