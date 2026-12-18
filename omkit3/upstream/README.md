@@ -21,6 +21,11 @@ ccd6cc7, folded into our queue as 0031); 05 = #8 (log-warn-flush), 06 = #9 (usb-
 08 = #11 (frozen-rescue), 09 = #12 (grain-header-index; the fork's old `grain-index` branch is unused, the session could not
 delete it). PR text in the project folder omkit-proposal/prs/.
 
+Combined 2026-12-18 20:55 at Tom's request: 05-09 are one PR, necrostaz/omkit#13 "General fixes" (fork branch
+general-fixes, one commit per fix, unchanged; text prs/05-fixes.md); #8-#12 closed pointing to it. Named PRs from now on:
+Registry (#7), Fixes (#13), Hook broker, Extensions and events, then Boot (10+11), Drawing (12+13),
+Settings and profile (14+15+16).
+
 Cut 2026-12-18 evening, stacked on PR 1 (branches on the fork; raise each once the one below merges, so its diff is
 its own): `02-broker.patch` (fork branch hook-broker, on svc-registry) and `03-extensions-events.patch` (extensions-events,
 on hook-broker). PR 3 joins Necro's parts 3 and 4: the extension table carries ev_declare/ev_raise, and without events an
