@@ -1,0 +1,786 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 00:06:03 +0000
+Subject: [PATCH 1/2] feat(modules): Let modules offer and find services by
+ name (svc_offer, svc_find, API 23).
+
+A module offers a table of functions under a name of its own, "<module>.<service>", with
+a version and a size; another module finds it by name and the lowest version it needs.
+Names replace numbers, so independent work never collides and a new service needs no
+new API level. Offers are made from module_init only; a provider whose init fails
+withdraws them. The log lists every service and its provider after the modules load.
+
+Core keeps a copy of each offered table in its own memory and finders get the copy. When
+a provider fails, every word of the copy that points into its image becomes a function
+returning -3, so a finder that kept the table gets a refusal instead of a call into a
+failed module. "core.*" and "<platform>.*" (drv_platform, "om5m2") are core's and its
+driver's own names; no module may take the platform's name.
+
+Host tests: offers, refusals (another's name, bad names, twice, after init), find by
+version, core's copy of a table, the withdrawal of a failed provider and the refusal
+of its kept functions, core's own names, a module named as the platform refused.
+---
+ Makefile                        |   6 +-
+ docs/sdk.md                     |  22 +++
+ src/core/api.c                  |   2 +
+ src/core/include/omk_drv.h      |   1 +
+ src/core/include/omk_svc.h      |  21 +++
+ src/core/module.c               |   9 +-
+ src/core/svc.c                  | 238 ++++++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/drv.c |   5 +
+ src/sdk/include/omk_api.h       |  16 ++-
+ tests/host/host_drv.c           |   5 +
+ tests/host/test_mod.c           |  76 +++++++++-
+ 11 files changed, 391 insertions(+), 10 deletions(-)
+ create mode 100644 src/core/include/omk_svc.h
+ create mode 100644 src/core/svc.c
+
+diff --git a/Makefile b/Makefile
+index ee440bc..87eef81 100644
+--- a/Makefile
++++ b/Makefile
+@@ -37,7 +37,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ # report are its debug parts)
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -201,10 +201,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+ 
+-$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
++$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
+ 		$(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+-	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c \
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c \
+ 		tests/host/host_drv.c tests/host/test_mod.c -o $@
+ 
+ $(TEST)/test_ispb: src/modules/filmlook/edits.c src/modules/filmlook/*.h tests/host/test_ispb.c src/sdk/include/*.h
+diff --git a/docs/sdk.md b/docs/sdk.md
+index fd5f79b..001d199 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -343,6 +343,28 @@ ND16 and works as it always did ([modules/livend/README.md](modules/livend/READM
+ - Rates: a change of the gamma or the sector weight tables (another preset) at most once a second; a change of only the
+   matrix, the Cb/Cr gains, the sector records or the tone (an edit) every 40 ms, applied at once in live view.
+ 
++### 4.14a. Services between modules
++
++A module can offer a table of functions to the other modules under a name, and find the tables the others offer
++(`core/svc.c`).
++
++| Function | L | Meaning |
++|---|---|---|
++| `int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32 size)` | 23 | **init only**. `name`: `"<module>.<service>"`, the module's own name in lower case, a dot, then a-z 0-9 `_` `.`, at most 23 characters. `version`: the table's, chosen by the provider (a newer table keeps every older entry in place). The table must stay valid while the module runs. 0; -1 - bad, or not the module's own name; -2 - offered already; -3 - not from `module_init`; -4 - the registry is full (32) |
++| `int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size)` | 23 | the table of a running provider: from `module_init` a provider loaded before the caller (`[modules]` order), afterwards any. `*size` - the provider's size, to check before using an entry added after `min_version`. 0; -1 - none (no such name, its provider failed or is off, or older than `min_version`); -3 - bad |
++
++- Calls through a table are plain calls in the caller's task, under the rules of section 2; a service says in its own
++  header which tasks may call each entry.
++- Names, not numbers: independent modules never collide, and a new service needs no new API level.
++- Core keeps a copy of each table (at most 256 bytes, in core's memory) and finders get the copy. A table holds functions
++  and values, never pointers into the provider's data.
++- A provider whose `module_init` fails withdraws its offers (`services: NAME withdrawn` in the log). A finder that kept
++  the table keeps working memory: every function of the failed provider in the copy now returns -3, so nothing calls
++  into an image that is gone. After the modules load, `CORE.LOG` lists every service with its version, provider and
++  size (`services: hello.greet 2 (HELLO, 12 bytes)`).
++- `core.*` and `<platform>.*` (for example `om5m2.*`) are core's and its platform driver's own names: no module may
++  take the platform's name, and core's own tables are offered at its start, before any module.
++
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/api.c b/src/core/api.c
+index 04637b2..90e6a20 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -12,6 +12,7 @@
+ #include "omk_mod.h"
+ #include "omk_nd.h"
+ #include "omk_store.h"
++#include "omk_svc.h"
+ 
+ static void api_log(omk_mod *m, int level, const char *fmt, ...)
+ {
+@@ -369,6 +370,7 @@ static const omk_api api = {
+     lens_list,
+     look_lens,
+     nd_steps,
++    svc_offer, svc_find,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 62f8550..8e02198 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -20,6 +20,7 @@ typedef struct {
+ } omk_crash;
+ 
+ const char *drv_name(void);
++const char *drv_platform(void);             /* the owner name of its own services ("om5m2"): "<platform>.*" */
+ const char *drv_root(void);                /* OMKit folder on the card, with a trailing separator */
+ char drv_sep(void);                        /* directory separator */
+ int drv_check(void);                    /* 0: the firmware is the one the driver was built for */
+diff --git a/src/core/include/omk_svc.h b/src/core/include/omk_svc.h
+new file mode 100644
+index 0000000..7846fb3
+--- /dev/null
++++ b/src/core/include/omk_svc.h
+@@ -0,0 +1,21 @@
++/* Service registry (API 23): modules offer versioned function tables by name, others find them.
++ * Names are the provider's own: "<provider>.<service>", the provider's name in lower case (for example "hello.greet"), so
++ * independent work never collides and nobody hands out numbers. A table only grows: the provider's version and size tell
++ * a finder what it has. Calls through a table are plain calls in the caller's task (sdk.md section 2's rules). */
++#ifndef OMK_SVC_H
++#define OMK_SVC_H
++
++#include "omk_api.h"
++
++#define SVC_MAX 32
++#define SVC_NAME 24                         /* with the terminating zero */
++int svc_core_name_ok(const char *name);     /* "core.x" or "<platform>.x" (syntax only, no length): core's own offers */
++
++int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32 size);
++int svc_offer_core(const char *name, u32 version, const void *table, u32 size);   /* core's own, at its start */
++int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size);
++void svc_drop_module(omk_mod *m);           /* the provider failed its init or was turned off: its offers go */
++void svc_log(void);                         /* the "services:" lines of the log, after the modules are loaded */
++u32 svc_count(void);
++
++#endif
+diff --git a/src/core/module.c b/src/core/module.c
+index 520593c..786e149 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -10,6 +10,8 @@
+ #include "omk_prof.h"
+ #include "omk_look.h"
+ #include "omk_isp.h"
++#include "omk_svc.h"
++#include "omk_drv.h"
+ 
+ #define MOD_DIR "MODULES"
+ #define MAX_IMAGE (2u << 20)
+@@ -41,7 +43,7 @@ static int core_name(const char *name)
+     for (i = 0; i < sizeof(core_names) / sizeof(core_names[0]); i++)
+         if (str_ieq(name, core_names[i]))
+             return 1;
+-    return 0;
++    return str_ieq(name, drv_platform());   /* "om5m2.*" services are the driver's */
+ }
+ 
+ static int call_entry(void *entry, const omk_api *api, omk_mod *m)
+@@ -231,7 +233,8 @@ static void load_one(const char *key)
+         return;
+     }
+     if (core_name(name)) {                  /* before its file is read: nothing of it runs */
+-        log_printf(OMK_LOG_WARN, "module %s: the name is core's (its folder, INI section or store), not loaded", name);
++        log_printf(OMK_LOG_WARN, "module %s: the name is core's (its folder, INI section or store) or its platform driver's, "
++                   "not loaded", name);
+         return;
+     }
+     for (i = 0; i < nmods; i++)
+@@ -289,6 +292,7 @@ static void load_one(const char *key)
+         m->state = MOD_FAILED;
+         log_printf(OMK_LOG_ERROR, "module %s: module_init returned %d, unloaded", name, rc);
+         ev_drop_module(m);
++        svc_drop_module(m);
+         m->power_fn = 0;
+         m->tick_fn = 0;
+         prof_drop_module(m);
+@@ -398,6 +402,7 @@ int modules_load(void)
+     }
+     log_printf(OMK_LOG_INFO, "modules: %u running, %u failed", loaded, failed);
+     log_versions();
++    svc_log();
+     log_checkpoint("modules: activating event hooks");
+     ev_activate();
+     log_checkpoint("modules: event hooks active");
+diff --git a/src/core/svc.c b/src/core/svc.c
+new file mode 100644
+index 0000000..45e582c
+--- /dev/null
++++ b/src/core/svc.c
+@@ -0,0 +1,238 @@
++/* Service registry (omk_svc.h): what a module offers to the others, by name. Offers are made from the
++ * provider's init only, so the table is complete before anything runs after ready and is read without a lock.
++ *
++ * Names: a module's start with its own name ("hello.greet"); core's own offers with "core." or the
++ * platform driver's name ("om5m2.x" - om5m2 is the driver's, no module takes that name, module.c).
++ * Withdrawn tables: a finder keeps the table it was given, so a provider's table is copied into core's
++ * memory when it is offered and finders get the copy. When the provider fails, every word of the copy that points into
++ * its image (its functions) becomes svc_refused, which returns -3: a finder that kept the table calls a refusal, not a
++ * provider whose init failed or whose image is gone. Tables hold functions and values, never pointers into the
++ * provider's data (docs/sdk.md 4.14a). Core's own offers are not copied: they are never withdrawn. */
++#include "omk_core.h"
++#include "omk_log.h"
++#include "omk_mem.h"
++#include "omk_mod.h"
++#include "omk_svc.h"
++#include "omk_drv.h"
++
++#define TABLE_MAX 256                       /* bytes of a provider's table core keeps a copy of */
++
++typedef struct {
++    omk_mod *owner;
++    char name[SVC_NAME];
++    u32 version, size;
++    const void *table;                      /* a provider's: core's copy */
++} svc_t;
++
++static svc_t svcs[SVC_MAX];
++static u32 nsvcs;
++
++/* "<owner>.<rest>": the owner's name in lower case, a dot, then 1.. of a-z 0-9 _ . ; the whole under SVC_NAME */
++static int name_ok(const omk_mod *m, const char *name)
++{
++    u32 i, n = str_len(m->name);
++    char c;
++
++    if (!name)
++        return 0;
++    for (i = 0; i < n; i++) {
++        c = m->name[i];
++        if (c >= 'A' && c <= 'Z')
++            c = c - 'A' + 'a';
++        if (name[i] != c)
++            return 0;
++    }
++    if (name[n] != '.' || !name[n + 1])
++        return 0;
++    for (i = n + 1; name[i]; i++) {
++        c = name[i];
++        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.') || i >= SVC_NAME - 1)
++            return 0;
++    }
++    return 1;
++}
++
++static int same(const char *a, const char *b)
++{
++    while (*a && *a == *b) {
++        a++;
++        b++;
++    }
++    return *a == *b;
++}
++
++/* 0; -1 bad arguments or a name not the provider's own; -2 the name is offered already; -3 not from the provider's init;
++ * -4 the registry is full */
++int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32 size)
++{
++    u32 i;
++    svc_t *s;
++    void *copy;
++
++    if (!m || m->state != MOD_LOADING) {
++        log_printf(OMK_LOG_ERROR, "%s: services are offered from its init only", m ? m->name : "?");
++        return -3;
++    }
++    if (!table || size < 4 || !name_ok(m, name)) {
++        log_printf(OMK_LOG_WARN, "%s: service %s refused: the name must be \"%s.<name>\" (a-z 0-9 _ .), a table given",
++                   m->name, name ? name : "?", m->name);
++        return -1;
++    }
++    for (i = 0; i < nsvcs; i++)
++        if (same(svcs[i].name, name)) {
++            log_printf(OMK_LOG_WARN, "%s: service %s is offered already", m->name, name);
++            return -2;
++        }
++    if (nsvcs == SVC_MAX) {
++        log_printf(OMK_LOG_ERROR, "%s: service %s: the registry is full (%u)", m->name, name, SVC_MAX);
++        return -4;
++    }
++    if (size > TABLE_MAX || !(copy = mem_alloc(size))) {
++        log_printf(OMK_LOG_WARN, "%s: service %s refused: a table of %u bytes (%u at most, in core's memory)", m->name,
++                   name, size, TABLE_MAX);
++        return -1;
++    }
++    mem_copy(copy, table, size);
++    s = &svcs[nsvcs++];
++    s->owner = m;
++    mem_copy(s->name, name, str_len(name) + 1);
++    s->version = version;
++    s->table = copy;
++    s->size = size;
++    return 0;
++}
++
++/* "core.<rest>" or "<platform>.<rest>", rest 1.. of a-z 0-9 _ . (svc_offer_core) */
++int svc_core_name_ok(const char *name)
++{
++    const char *p = drv_platform(), *q = name;
++    u32 i;
++    char c;
++
++    if (!name)
++        return 0;
++    if (name[0] == 'c' && name[1] == 'o' && name[2] == 'r' && name[3] == 'e' && name[4] == '.')
++        q = name + 5;
++    else {
++        for (i = 0; p && p[i] && name[i] == p[i]; i++)
++            ;
++        if (!p || p[i] || name[i] != '.')
++            return 0;
++        q = name + i + 1;
++    }
++    if (!*q)
++        return 0;
++    for (; *q; q++) {
++        c = *q;
++        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.'))
++            return 0;
++    }
++    return 1;
++}
++
++/* Core's own offers (its driver's services for the platform, docs/platform/<platform>/), at core's start before any
++ * module loads: owner none, always running. The name is "core.<service>" or the platform's "<platform>.<service>".
++ * 0; -1 bad; -2 offered already; -4 full */
++int svc_offer_core(const char *name, u32 version, const void *table, u32 size)
++{
++    u32 i;
++    svc_t *s;
++
++    if (!table || size < 4 || !svc_core_name_ok(name) || str_len(name) >= SVC_NAME) {
++        log_printf(OMK_LOG_ERROR, "services: core's %s refused: the name must be \"core.<name>\" or \"%s.<name>\"",
++                   name ? name : "?", drv_platform());
++        return -1;
++    }
++    for (i = 0; i < nsvcs; i++)
++        if (same(svcs[i].name, name))
++            return -2;
++    if (nsvcs == SVC_MAX)
++        return -4;
++    s = &svcs[nsvcs++];
++    s->owner = 0;
++    mem_copy(s->name, name, str_len(name) + 1);
++    s->version = version;
++    s->table = table;
++    s->size = size;
++    return 0;
++}
++
++/* The provider's table, from the finder's init (when the provider loaded earlier) or any time after. 0; -1 none of
++ * that name, the provider not running, or older than min_version; -3 bad arguments */
++int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size)
++{
++    u32 i;
++    svc_t *s;
++
++    if (!m || !name || !table)
++        return -3;
++    *table = 0;
++    if (size)
++        *size = 0;
++    for (i = 0; i < nsvcs; i++) {
++        s = &svcs[i];
++        if (!same(s->name, name))
++            continue;
++        /* running, or still in its init (a provider finds its own; a finder of a provider whose init failed never gets
++           here: its offers are gone) */
++        if (s->owner && s->owner->state != MOD_RUNNING && !(s->owner == m && m->state == MOD_LOADING))
++            return -1;
++        if (s->version < min_version) {
++            log_printf(OMK_LOG_WARN, "%s: service %s is version %u, %u wanted", m->name, name, s->version, min_version);
++            return -1;
++        }
++        *table = s->table;
++        if (size)
++            *size = s->size;
++        return 0;
++    }
++    return -1;
++}
++
++/* A withdrawn table's functions: whatever the call, a refusal */
++static int svc_refused(void)
++{
++    return -3;
++}
++
++/* The provider's functions in core's copy become svc_refused (the copy stays: finders may hold it) */
++static u32 refuse_table(svc_t *s, const omk_mod *m)
++{
++    uptr *w = (uptr *)(uptr)s->table, lo = (uptr)m->exec, hi = lo + m->image_size + m->bss;
++    u32 i, n = 0;
++
++    for (i = 0; i < s->size / sizeof(uptr); i++)
++        if (w[i] >= lo && w[i] < hi) {
++            w[i] = (uptr)svc_refused;
++            n++;
++        }
++    return n;
++}
++
++void svc_drop_module(omk_mod *m)
++{
++    u32 i, k = 0;
++
++    for (i = 0; i < nsvcs; i++)
++        if (svcs[i].owner != m)
++            mem_copy(&svcs[k++], &svcs[i], sizeof(svcs[0]));
++        else
++            log_printf(OMK_LOG_INFO, "services: %s withdrawn (%s): %u functions refuse from now on", svcs[i].name,
++                       m->name, refuse_table(&svcs[i], m));
++    nsvcs = k;
++}
++
++u32 svc_count(void)
++{
++    return nsvcs;
++}
++
++void svc_log(void)
++{
++    u32 i;
++
++    for (i = 0; i < nsvcs; i++)
++        log_printf(OMK_LOG_INFO, "services: %s %u (%s, %u bytes)", svcs[i].name, svcs[i].version,
++                   svcs[i].owner ? svcs[i].owner->name : "core",
++                   svcs[i].size);
++}
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index f28129d..ec5b91d 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -70,6 +70,11 @@ static const struct {
+ #endif
+ };
+ 
++const char *drv_platform(void)
++{
++    return "om5m2";
++}
++
+ const char *drv_name(void)
+ {
+     return "om5m2 fw1100";
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 922736e..8e27b4f 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 22
++#define OMK_API_VERSION 23
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -357,6 +357,20 @@ typedef struct {
+      * module's store (key 0x4e44; opened here when the module has not opened it), so without the module the camera is at
+      * ND16 and works as it always did */
+     int (*nd_steps)(omk_mod *m, u32 max);
++
++    /* API 23. Services between modules: a module offers a table of functions under a name, another one finds it.
++     * svc_offer, only from module_init: name "<module>.<service>" (the module's own name in lower case, a dot, then a-z
++     * 0-9 _ .; at most 23 characters), the provider's version of the table (it only grows: a newer version keeps every
++     * entry of the older ones in place) and its size in bytes. The table must stay valid while the module runs. 0; -1 bad
++     * arguments or not the module's own name; -2 the name is offered already; -3 not from module_init; -4 no room.
++     * svc_find: the table of a provider loaded before the caller (from module_init) or of any running provider (after
++     * module_init); *size what the provider has (check it before using an entry added after min_version). 0; -1 none
++     * (no such service, its provider failed or is off, or older than min_version); -3 bad arguments.
++     * Calls through the table are plain calls in the caller's task, under the same rules as the functions of this table
++     * (sdk.md section 2): a service says in its own header which tasks may call each entry. A provider whose
++     * module_init fails withdraws its offers; core's log lists every service and its provider after the modules load */
++    int (*svc_offer)(omk_mod *m, const char *name, u32 version, const void *table, u32 size);
++    int (*svc_find)(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size);
+ } omk_api;
+ 
+ #define OMK_ND_STOCK 4                      /* API 22: ND16, the camera's own highest step */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 63329d8..badf5d8 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -308,6 +308,11 @@ void drv_fwheap_free(void *p)
+     free(b);
+ }
+ 
++const char *drv_platform(void)
++{
++    return "host";
++}
++
+ const char *drv_name(void)
+ {
+     return "host";
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 043fd11..ebaa2ee 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -15,6 +15,7 @@
+ #include "omk_ev.h"
+ #include "omk_isp.h"
+ #include "omk_nd.h"
++#include "omk_svc.h"
+ #include "host_drv.h"
+ 
+ static int failed;
+@@ -35,6 +36,8 @@ static int failed;
+ #define CHECK_DEBUG(x) ((void)0)
+ #endif
+ 
++static const u32 svc_tab[3] = {1, 2, 3};
++
+ static char trace[64];
+ static u32 ntrace, orig_calls, deferred, after_allowed;
+ static const omk_api *the_api;
+@@ -143,7 +146,9 @@ static void orig_pm(void *data, void *ctx)
+ 
+ static unsigned char *orig;
+ static long orig_len;
++#define SVC_COPY(n) (((n) + 15) / 16 * 16 + 16) /* core's copy of an offered table: a block of the arena */
+ static int calls, fail_rc;
++static const uptr *kept_fn;             /* a finder's kept copy of hello.fn (test_fail) */
+ static int off_in_init;                 /* fake_init: a power-off begins while the module starts */
+ static u32 power_seen[8], power_ctx_ok;
+ static u32 prof_seen, prof_calls;
+@@ -295,6 +300,34 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     CHECK(api->nd_steps(m, 9) == 6 && host_nd_installs == 1 && host_nd_max == 6);
+     CHECK(host_nd_merge == 1);              /* the merge of every frame, by default, no log */
+     CHECK(api->nd_steps(m, 5) == 6 && host_nd_installs == 1);
++    {
++        /* services (API 23): the module's own names only, once each; found by version; a table and a size */
++        const void *t = 0;
++        u32 sz = 0;
++
++        CHECK(api->svc_offer(m, "hello.greet", 2, svc_tab, sizeof(svc_tab)) == 0);
++        CHECK(api->svc_offer(m, "hello.greet", 3, svc_tab, sizeof(svc_tab)) == -2);
++        CHECK(api->svc_offer(m, "other.greet", 1, svc_tab, sizeof(svc_tab)) == -1);
++        CHECK(api->svc_offer(m, "hello.", 1, svc_tab, sizeof(svc_tab)) == -1);
++        CHECK(api->svc_offer(m, "hello.Greet", 1, svc_tab, sizeof(svc_tab)) == -1);
++        CHECK(api->svc_offer(m, "helloX.greet", 1, svc_tab, sizeof(svc_tab)) == -1);
++        CHECK(api->svc_offer(m, "hello.a_very_long_name_x", 1, svc_tab, sizeof(svc_tab)) == -1);
++        CHECK(api->svc_offer(m, "hello.none", 1, 0, 4) == -1);
++        CHECK(api->svc_find(m, "hello.greet", 2, &t, &sz) == 0 && t != svc_tab && !memcmp(t, svc_tab, sizeof(svc_tab)) &&
++              sz == sizeof(svc_tab));               /* core's copy of the table */
++        CHECK(api->svc_find(m, "hello.greet", 3, &t, &sz) == -1 && !t && !sz);
++        CHECK(api->svc_find(m, "creatprf.none", 0, &t, 0) == -1);
++        CHECK(api->svc_find(m, 0, 0, &t, 0) == -3);
++        if (fail_rc) {
++            /* a table with a function in the module's image: a finder keeps core's copy (test_fail) */
++            uptr fn[1];
++
++            fn[0] = (uptr)m->exec + 16;
++            CHECK(api->svc_offer(m, "hello.fn", 1, fn, sizeof(fn)) == 0);
++            CHECK(api->svc_find(m, "hello.fn", 1, &t, 0) == 0 && ((const uptr *)t)[0] == fn[0]);
++            kept_fn = t;
++        }
++    }
+     api->log(m, OMK_LOG_INFO, "fake init, greeting %s", api->cfg_str(m, "greeting", "?"));
+     CHECK(api->cfg_int(m, "number", 0) == 42);
+     st = api->store_open(m, 64);
+@@ -535,6 +568,17 @@ static void test_load(void)
+     CHECK(calls == 1);
+     CHECK(modules_count() == 1 && module_at(0)->state == MOD_RUNNING);
+     CHECK(!strcmp(nd_owner(), "HELLO"));
++    {
++        /* after the modules: a running provider is found by anyone, an offer is refused */
++        const void *t = 0;
++
++        CHECK(svc_count() == 1 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
++        CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
++        log_flush();
++        t = read_text("LOG/CORE.LOG");
++        CHECK(t && strstr(t, "services: hello.greet 2 (HELLO, 12 bytes)"));
++        free((void *)t);
++    }
+     host_nd_unpacked = 1;                   /* the firmware unpacked its GUI data again: put back by the core loop, once */
+     nd_service(5000);
+     nd_service(5100);
+@@ -587,7 +631,7 @@ static void test_load(void)
+     /* rejected modules have their memory freed: only HELLO is left in the arena */
+     mem_arena(&total, &used, &largest);
+     mem_info(module_at(0)->owner, &mi);
+-    CHECK(mi.used && used == mi.used);
++    CHECK(mi.used && used == mi.used + SVC_COPY(sizeof(svc_tab)));   /* + core's copy of its service table */
+     {
+         /* after module_init the copy of the on-demand data is gone (the arena check above): the same bytes come from
+          * the module file, opened for the read */
+@@ -660,13 +704,17 @@ static void test_fail(void)
+     CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
+     CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
+     CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && !svc_count());   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.fn withdrawn (HELLO): 1 functions refuse from now on"));
++    /* the kept copy: the function in the failed module's image now refuses */
++    CHECK(kept_fn && ((int (*)(void))kept_fn[0])() == -3);
+     free(t);
+     t = read_text("STORE/HELLO.STA");
+     CHECK(!t);
+     free(t);
+     image = (get32(orig + 20) + get32(orig + 24) + 63) / 64 * 64 + 16;    /* whole 64-byte lines and the block header */
+     mem_arena(&total, &used, &largest);
+-    CHECK(used == image);
++    CHECK(used == image + SVC_COPY(sizeof(svc_tab)) + SVC_COPY(sizeof(uptr)));   /* the withdrawn copies stay */
+ }
+ 
+ /* The names core keeps for itself (module.c core_names): refused before the file is read, the others load */
+@@ -675,19 +723,39 @@ static void test_names(void)
+     char *t;
+ 
+     write_bin("MODULES/GRAIN.OMM", orig, orig_len);         /* on the card: the name alone refuses it */
+-    write_ini("[modules]\nGRAIN = on\nHELLO = on\nDsp = on\nLOG = on\nCORE = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
++    write_bin("MODULES/HOST.OMM", orig, orig_len);          /* the platform driver's name ("host"): refused too */
++    write_ini("[modules]\nGRAIN = on\nHELLO = on\nDsp = on\nLOG = on\nCORE = on\nHost = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
+     CHECK(cfg_load() == 1);
+     CHECK(modules_load() == 1);
+     CHECK(calls == 1 && modules_count() == 1 && module_at(0)->state == MOD_RUNNING);
+     log_flush();
+     t = read_text("LOG/CORE.LOG");
+-    CHECK(t && strstr(t, "module GRAIN: the name is core's (its folder, INI section or store), not loaded"));
++    CHECK(t && strstr(t, "module GRAIN: the name is core's (its folder, INI section or store) or its platform driver's, "
++                      "not loaded"));
++    CHECK(t && strstr(t, "module HOST: the name is core's"));
+     CHECK(t && strstr(t, "module DSP: the name is core's"));
+     CHECK(t && strstr(t, "module LOG: the name is core's"));
+     CHECK(t && strstr(t, "module CORE: the name is core's"));
+     CHECK(t && !strstr(t, "module GRAIN 1.0") && !strstr(t, "MODULES\\GRAIN.OMM"));
+     CHECK(t && strstr(t, "modules: 1 running, 0 failed"));
+     free(t);
++    /* core's own services: "core." or the platform's ("host"), nothing else */
++    {
++        static const u32 tab[2] = {1, 2};
++
++        CHECK(svc_core_name_ok("core.draw") && svc_core_name_ok("host.ui_write"));
++        CHECK(!svc_core_name_ok("core.") && !svc_core_name_ok("om5m2.x") && !svc_core_name_ok("hello.x") &&
++              !svc_core_name_ok("core.Bad") && !svc_core_name_ok(0));
++        CHECK(svc_offer_core("other.x", 1, tab, sizeof(tab)) == -1);
++        CHECK(svc_offer_core("core.draw", 1, tab, sizeof(tab)) == 0);
++        CHECK(svc_offer_core("core.draw", 2, tab, sizeof(tab)) == -2);
++        CHECK(svc_offer_core("host.x", 1, tab, sizeof(tab)) == 0);
++        {
++            const void *f = 0;
++
++            CHECK(svc_find(module_at(0), "core.draw", 1, &f, 0) == 0 && f == tab);   /* core's own: not copied */
++        }
++    }
+ }
+ 
+ /* A power-off begins while the first module starts: the rest is not read until the camera runs again */
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 19:45:27 +0000
+Subject: [PATCH 2/2] fix(modules): Review of the service registry: the
+ platform's name in mkmod, the calling contexts, limits, int returns.
+
+- tools/mkmod.py refuses a platform's name (OM5M2) as core does; CONTRIBUTING 5.1 says so.
+- docs/sdk.md section 2: svc_offer init only; svc_find init, core task and handler.
+- docs/sdk.md section 8: 32 services, a table of at most 256 bytes.
+- docs/sdk.md 4.14a: a table's functions return int, negative for a refusal; a pointer
+  goes through an argument, since a withdrawn provider's functions return -3.
+- svc_offer_core: a comment that it is the ground for the driver's services and the
+  platform extensions, which follow in their own changes.
+
+Host tests: test_mkmod refuses OM5M2.
+---
+ CONTRIBUTING.md     | 2 ++
+ docs/sdk.md         | 7 ++++++-
+ src/core/svc.c      | 3 ++-
+ tests/test_mkmod.py | 3 +++
+ tools/mkmod.py      | 4 ++++
+ 5 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index d685a33..a505ab7 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -134,6 +134,8 @@ The module's name gives it its `[NAME]` section in `OMKIT.INI`, its store `STORE
+   `CREATPRF`, `HELLO`). The names `core` keeps for its own
+   folders, stores and sections are refused by `core` and `tools/mkmod.py`: `CORE`, `MODULES`, `LOG`, `STORE`, `GRAIN`,
+   `LENS`, `DSP`, `FX`, `OPTICS`, `DEBUG`, `SHOOT`, `OMKIT`.
++- A platform's name (`OM5M2`) is refused the same way, by `core` and `tools/mkmod.py`: `om5m2.*` services are its
++  driver's own ([sdk.md, section 4.14a](docs/sdk.md#414a-services-between-modules)).
+ - A module stays inside its space: it does not read or write other modules' sections, stores or folders, and writes no
+   files outside `OMKIT\NAME\`. Its settings go in `[NAME]`, never in `[core]` or another module's section.
+ 
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 001d199..7d12690 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -50,7 +50,8 @@ keep working data that only the module touches in static variables).
+ | `defer` | yes (runs after loading) | yes | yes |
+ | `next` | - | - | REPLACE phase only |
+ | `file_*`, `file_list*`, `res_read`, `sleep` | yes | yes | **no** (the card is slow; `sleep` would block a firmware task) |
+-| `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list` | **only here** | no | no |
++| `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list`, `svc_offer` | **only here** | no | no |
++| `svc_find` | yes | yes | yes |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
+ 
+ `store_*` calls are short but wait 1 ms at a time if another task is using the same store at that moment.
+@@ -358,6 +359,9 @@ A module can offer a table of functions to the other modules under a name, and f
+ - Names, not numbers: independent modules never collide, and a new service needs no new API level.
+ - Core keeps a copy of each table (at most 256 bytes, in core's memory) and finders get the copy. A table holds functions
+   and values, never pointers into the provider's data.
++- **A table's functions return `int`, negative for a refusal.** A result that is a pointer or a larger value goes
++  through an argument (`int get(..., const void **out)`), never as the return value: a withdrawn provider's functions
++  return -3, which as a pointer would be a bad address.
+ - A provider whose `module_init` fails withdraws its offers (`services: NAME withdrawn` in the log). A finder that kept
+   the table keeps working memory: every function of the failed provider in the copy now returns -3, so nothing calls
+   into an image that is gone. After the modules load, `CORE.LOG` lists every service with its version, provider and
+@@ -437,6 +441,7 @@ not build (**inferred from the build flags**; the modules in this tree use integ
+ | Log line / log ring | 192 bytes / 32 KB |
+ | Path on the card | 63 characters (`OMKIT\NAME\file`) |
+ | Look entries / grain tiles | 64 / 32 |
++| Services (API 23) | 32 in all, core's included; a table of at most 256 bytes |
+ 
+ ## 9. Build tools
+ 
+diff --git a/src/core/svc.c b/src/core/svc.c
+index 45e582c..b2724b2 100644
+--- a/src/core/svc.c
++++ b/src/core/svc.c
+@@ -132,7 +132,8 @@ int svc_core_name_ok(const char *name)
+ 
+ /* Core's own offers (its driver's services for the platform, docs/platform/<platform>/), at core's start before any
+  * module loads: owner none, always running. The name is "core.<service>" or the platform's "<platform>.<service>".
+- * 0; -1 bad; -2 offered already; -4 full */
++ * Nothing calls it yet: it is the ground for the platform driver's services and the platform extensions, which follow
++ * in their own changes. 0; -1 bad; -2 offered already; -4 full */
+ int svc_offer_core(const char *name, u32 version, const void *table, u32 size)
+ {
+     u32 i;
+diff --git a/tests/test_mkmod.py b/tests/test_mkmod.py
+index 5a4bc3d..b4b5da9 100644
+--- a/tests/test_mkmod.py
++++ b/tests/test_mkmod.py
+@@ -72,6 +72,9 @@ class NameTest(unittest.TestCase):
+             mkmod.build(b"", "LENS", (1, 0), None, 21)
+         self.assertIn("core's", str(e.exception))
+         self.assertEqual(len(mkmod.CORE_NAMES), 12)
++        with self.assertRaises(mkmod.ModError) as e:     # the platform's name: its driver's services (API 23)
++            mkmod.build(b"", "OM5M2", (1, 0), None, 21)
++        self.assertIn("platform driver's", str(e.exception))
+ 
+ 
+ class StringsTest(unittest.TestCase):
+diff --git a/tools/mkmod.py b/tools/mkmod.py
+index 0748a69..9860151 100644
+--- a/tools/mkmod.py
++++ b/tools/mkmod.py
+@@ -30,6 +30,8 @@ FORMAT = 1
+ HEAD = 64
+ # Names core keeps for itself (core/module.c core_names): its card folders, OMKIT.INI sections, store, the card's folder
+ CORE_NAMES = ("CORE", "MODULES", "LOG", "STORE", "GRAIN", "LENS", "DSP", "FX", "OPTICS", "DEBUG", "SHOOT", "OMKIT")
++# The platforms' names: "<platform>.*" services are the platform driver's own (core/svc.c), so no module takes one
++PLATFORM_NAMES = ("OM5M2",)
+ EM_MN10300 = 89
+ SHT_SYMTAB, SHT_RELA, SHT_NOBITS = 2, 4, 8
+ SHF_ALLOC = 2
+@@ -130,6 +132,8 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+         raise ModError("name: 1-8 characters A-Z 0-9 _")
+     if name in CORE_NAMES:
+         raise ModError(f"name: {name} is core's (its folder, INI section or store): " + ", ".join(CORE_NAMES))
++    if name in PLATFORM_NAMES:
++        raise ModError(f"name: {name} is a platform driver's (its services): " + ", ".join(PLATFORM_NAMES))
+     elf = Elf(elf_bytes)
+     alloc = [s for s in elf.sections if s["flags"] & SHF_ALLOC and s["size"]]
+     loaded = [s for s in alloc if s["type"] != SHT_NOBITS]

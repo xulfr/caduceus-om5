@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 19:45:27 +0000
+Subject: [PATCH] fix(modules): Review of the service registry: the platform's
+ name in mkmod, the calling contexts, limits, int returns.
+
+- tools/mkmod.py refuses a platform's name (OM5M2) as core does; CONTRIBUTING 5.1 says so.
+- docs/sdk.md section 2: svc_offer init only; svc_find init, core task and handler.
+- docs/sdk.md section 8: 32 services, a table of at most 256 bytes.
+- docs/sdk.md 4.14a: a table's functions return int, negative for a refusal; a pointer
+  goes through an argument, since a withdrawn provider's functions return -3.
+- svc_offer_core: a comment that it is the ground for the driver's services and the
+  platform extensions, which follow in their own changes.
+
+Host tests: test_mkmod refuses OM5M2.
+---
+ CONTRIBUTING.md     |  2 ++
+ docs/sdk.md         | 17 ++++++++++++++---
+ tests/test_mkmod.py |  3 +++
+ tools/mkmod.py      |  4 ++++
+ 4 files changed, 23 insertions(+), 3 deletions(-)
+
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index d685a33..a505ab7 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -134,6 +134,8 @@ The module's name gives it its `[NAME]` section in `OMKIT.INI`, its store `STORE
+   `CREATPRF`, `HELLO`). The names `core` keeps for its own
+   folders, stores and sections are refused by `core` and `tools/mkmod.py`: `CORE`, `MODULES`, `LOG`, `STORE`, `GRAIN`,
+   `LENS`, `DSP`, `FX`, `OPTICS`, `DEBUG`, `SHOOT`, `OMKIT`.
++- A platform's name (`OM5M2`) is refused the same way, by `core` and `tools/mkmod.py`: `om5m2.*` services are its
++  driver's own ([sdk.md, section 4.14a](docs/sdk.md#414a-services-between-modules)).
+ - A module stays inside its space: it does not read or write other modules' sections, stores or folders, and writes no
+   files outside `OMKIT\NAME\`. Its settings go in `[NAME]`, never in `[core]` or another module's section.
+ 
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 17a5ef4..3925e50 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -50,7 +50,8 @@ keep working data that only the module touches in static variables).
+ | `defer` | yes (runs after loading) | yes | yes |
+ | `next` | - | - | REPLACE phase only |
+ | `file_*`, `file_list*`, `res_read`, `sleep` | yes | yes | **no** (the card is slow; `sleep` would block a firmware task) |
+-| `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list` | **only here** | no | no |
++| `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list`, `svc_offer` | **only here** | no | no |
++| `svc_find` | yes | yes | yes |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
+ 
+ `store_*` calls are short but wait 1 ms at a time if another task is using the same store at that moment.
+@@ -369,8 +370,17 @@ A module can offer a table of functions to the other modules under a name, and f
+ - Calls through a table are plain calls in the caller's task, under the rules of section 2; a service says in its own
+   header which tasks may call each entry.
+ - Names, not numbers: independent modules never collide, and a new service needs no new API level.
+-- A provider whose `module_init` fails withdraws its offers (`services: NAME withdrawn` in the log); after the modules
+-  load, `CORE.LOG` lists every service with its version, provider and size (`services: hello.greet 2 (HELLO, 12 bytes)`).
++- Core keeps a copy of each table (at most 256 bytes, in core's memory) and finders get the copy. A table holds functions
++  and values, never pointers into the provider's data.
++- **A table's functions return `int`, negative for a refusal.** A result that is a pointer or a larger value goes
++  through an argument (`int get(..., const void **out)`), never as the return value: a withdrawn provider's functions
++  return -3, which as a pointer would be a bad address.
++- A provider whose `module_init` fails withdraws its offers (`services: NAME withdrawn` in the log). A finder that kept
++  the table keeps working memory: every function of the failed provider in the copy now returns -3, so nothing calls
++  into an image that is gone. After the modules load, `CORE.LOG` lists every service with its version, provider and
++  size (`services: hello.greet 2 (HELLO, 12 bytes)`).
++- `core.*` and `<platform>.*` (for example `om5m2.*`) are core's and its platform driver's own names: no module may
++  take the platform's name, and core's own tables are offered at its start, before any module.
+ 
+ ### 4.15. Other
+ 
+@@ -444,6 +454,7 @@ not build (**inferred from the build flags**; the modules in this tree use integ
+ | Log line / log ring | 192 bytes / 32 KB |
+ | Path on the card | 63 characters (`OMKIT\NAME\file`) |
+ | Look entries / grain tiles | 64 / 32 |
++| Services (API 23) | 32 in all, core's included; a table of at most 256 bytes |
+ 
+ ## 9. Build tools
+ 
+diff --git a/tests/test_mkmod.py b/tests/test_mkmod.py
+index 6877210..da38975 100644
+--- a/tests/test_mkmod.py
++++ b/tests/test_mkmod.py
+@@ -108,6 +108,9 @@ class NameTest(unittest.TestCase):
+             mkmod.build(b"", "LENS", (1, 0), None, 21)
+         self.assertIn("core's", str(e.exception))
+         self.assertEqual(len(mkmod.CORE_NAMES), 12)
++        with self.assertRaises(mkmod.ModError) as e:     # the platform's name: its driver's services (API 23)
++            mkmod.build(b"", "OM5M2", (1, 0), None, 21)
++        self.assertIn("platform driver's", str(e.exception))
+ 
+ 
+ class StringsTest(unittest.TestCase):
+diff --git a/tools/mkmod.py b/tools/mkmod.py
+index 0d10ed8..d28dafc 100644
+--- a/tools/mkmod.py
++++ b/tools/mkmod.py
+@@ -50,6 +50,8 @@ RES_CLAIMS = 0x8001                     # an extension's claims (omk_mod.h OMK_R
+ EXT_TAG = 16                            # the platform tag after an extension's header
+ # Names core keeps for itself (core/module.c core_names): its card folders, OMKIT.INI sections, store, the card's folder
+ CORE_NAMES = ("CORE", "MODULES", "LOG", "STORE", "GRAIN", "LENS", "DSP", "FX", "OPTICS", "DEBUG", "SHOOT", "OMKIT")
++# The platforms' names: "<platform>.*" services are the platform driver's own (core/svc.c), so no module takes one
++PLATFORM_NAMES = ("OM5M2",)
+ EM_MN10300 = 89
+ SHT_SYMTAB, SHT_RELA, SHT_NOBITS = 2, 4, 8
+ SHF_ALLOC = 2
+@@ -207,6 +209,8 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+         raise ModError("name: 1-8 characters A-Z 0-9 _")
+     if name in CORE_NAMES:
+         raise ModError(f"name: {name} is core's (its folder, INI section or store): " + ", ".join(CORE_NAMES))
++    if name in PLATFORM_NAMES:
++        raise ModError(f"name: {name} is a platform driver's (its services): " + ", ".join(PLATFORM_NAMES))
+     elf = Elf(elf_bytes)
+     alloc = [s for s in elf.sections if s["flags"] & SHF_ALLOC and s["size"]]
+     loaded = [s for s in alloc if s["type"] != SHT_NOBITS]
