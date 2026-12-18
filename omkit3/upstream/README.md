@@ -9,7 +9,7 @@ To open one: `git checkout -b <name> origin/main && git am omkit3/upstream/<file
 
 | File | PR (UPSTREAM-ORDER.md) | Notes |
 |---|---|---|
-| `01-registry.patch` | 1, service registry (API 23) | Necro asked for this first. Final state from 0001, 0018, 0026: names, table copies, refusals (-3) after a failed provider, `core.*` / `<platform>.*` names, `drv_platform()`. Modules only; extensions come with PR 3. |
+| `01-registry.patch` | 1, service registry (API 23) | Necro asked for this first. No CHANGELOG change (CONTRIBUTING 2: the maintainers write it). Final state from 0001, 0018, 0026: names, table copies, refusals (-3) after a failed provider, `core.*` / `<platform>.*` names, `drv_platform()`. Modules only; extensions come with PR 3. |
 | `05-log-to-card.patch` | 5 | 0005 as is. |
 | `06-usb-card.patch` | 6 | 0006 as is. |
 | `07-power-down-states.patch` | 7 | 0007, comment made neutral (no module names). |

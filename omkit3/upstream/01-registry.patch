@@ -20,7 +20,6 @@ Host tests: offers, refusals (another's name, bad names, twice, after init), fin
 version, core's copy of a table, the withdrawal of a failed provider and the refusal
 of its kept functions, core's own names, a module named as the platform refused.
 ---
- CHANGELOG.md                    |   8 ++
  Makefile                        |   6 +-
  docs/sdk.md                     |  22 +++
  src/core/api.c                  |   2 +
@@ -32,29 +31,10 @@ of its kept functions, core's own names, a module named as the platform refused.
  src/sdk/include/omk_api.h       |  16 ++-
  tests/host/host_drv.c           |   5 +
  tests/host/test_mod.c           |  76 +++++++++-
- 12 files changed, 399 insertions(+), 10 deletions(-)
+ 11 files changed, 391 insertions(+), 10 deletions(-)
  create mode 100644 src/core/include/omk_svc.h
  create mode 100644 src/core/svc.c
 
-diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 7e01013..b9294be 100644
---- a/CHANGELOG.md
-+++ b/CHANGELOG.md
-@@ -6,6 +6,14 @@ and OMKit uses [semantic versioning](https://semver.org/spec/v2.0.0.html).
- 
- ## [Unreleased]
- 
-+### Added
-+
-+- **Services between modules** (API 23): `svc_offer` and `svc_find` let a module offer a table of functions under a
-+  name of its own (`"<module>.<service>"`, versioned) and other modules find it, so modules can call modules without a
-+  new API level for each service. Core keeps a copy of each table, and a failed provider's functions in it return -3,
-+  so a finder that kept the table never calls into a failed module. `core.*` and `<platform>.*` names are core's own. The
-+  log lists every service and its provider ([docs/sdk.md](docs/sdk.md), 4.14a).
-+
- ## [0.3.0] - 2026-12-10
- 
- ### Added
 diff --git a/Makefile b/Makefile
 index ee440bc..87eef81 100644
 --- a/Makefile
