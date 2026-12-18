@@ -215,6 +215,32 @@ void cad_pm_trash_route(int on)
 static volatile u32 entry_armed, entry_origin, entry_ms, entry_count;
 static volatile u32 pm_leave_ms;            /* OMK_PM_LEAVE_SHOOTING from a full drawing: when (| 1), 0 none */
 static volatile u32 entry_wait;             /* ms of an early entry | 1; 0 none (0.2.0 core 0087) */
+#define PM_ORIGIN_SCP 1                     /* PM_ORIGIN after the control panel's Picture Mode cell (OM-Emu, stock 1.1) */
+static volatile u32 built_seen, late_done;  /* a screen built since the hooks are in; the late screen's check done */
+
+/* 2026-12-18 (a camera log, runs EE897905 and D9F9C964): the control panel's Picture Mode opened before CADDRV's
+ * hooks were in - the screen built, its entry never seen - stays the camera's screen, Studio never opens. In the GUI
+ * task (CPU 0), at the first event CADDRV sees there (the screen's key or timer, a UI read while it draws): a screen
+ * up that came from the control panel and was not built since the hooks are in is such an entry, late - it waits for
+ * the modules as an early entry does (entry_wait), then the modules have it. Once a run. 1 - it is one */
+static int late_entry(void)
+{
+    if (late_done || built_seen || entry_wait || x->cpu() != 0 || !ram_ptr(*(volatile u32 *)SCR_OBJ))
+        return 0;
+    late_done = 1;
+    if (*(volatile u16 *)PM_ORIGIN != PM_ORIGIN_SCP || cad_visit_any())
+        return 0;
+    entry_wait = cad_ms() | 1;
+    LOG(OMK_LOG_INFO, "pm: the screen opened from the control panel before CADDRV's hooks were in: its entry, late");
+    return 1;
+}
+
+/* prof.c's UI read handler (GUI task): a late entry starts its wait on the screen's timer */
+void cad_pm_late(void)
+{
+    if (late_entry() && !pm_timer_set(ENTRY_POLL_MS))
+        entry_wait = 0;                     /* no timer of this firmware's: the screen's next key or timeout has it */
+}
 
 /* draw.c: 1 - the screen is on its way to shooting after a module's full drawing went down (its own controls stay out
  * of its panel updates meanwhile) */
@@ -314,6 +340,7 @@ void cad_pm_built(void)
 
     if (x->cpu() != 0)
         return;
+    built_seen = 1;                         /* screens from now on: their entry is seen here (late_entry: none before) */
     entry_wait = 0;                         /* a screen built anew: no older wait goes on */
     if (!entry_armed)
         return;
@@ -401,6 +428,9 @@ void cad_hook_pmkey(cad_regs *r)
     }
     entry_armed = 0;                        /* the screen is past its entry */
     d.code = r->d0 & 0xffff;
+    if (late_entry() && d.code != PMK_TIMEOUT && (d.code & 1) && !pm_timer_set(ENTRY_POLL_MS))
+        entry_wait = 0;                     /* a late entry (a timeout: below at once; a release: on the timer; a press:
+                                               the user's choice, as for an early entry) */
     if (entry_wait && cad_ms() - entry_wait > ENTRY_WAIT_MS + 1000)
         entry_wait = 0;                     /* stale (the screen went another way): forgotten */
     if (entry_wait) {                       /* an early entry waits for the modules */

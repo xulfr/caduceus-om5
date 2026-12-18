@@ -86,6 +86,13 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
      Clarity. Apply, shoot: the log has `stills fx: subject key 12`.
    - **Soft Focus, Blur, Star Light, Clarity** now appear (they were missing because 0027's module was stale).
 
+17. **Card 0029** (D73, D74):
+   - **Fast first shot**: on a Monochrome Profile, power on and shoot as fast as you can. The log's `profiles: shooting
+     hook at` and `in force from the start` lines should now come sooner after `core from` (the `boot: ready` line)
+     than the 0.2-0.6 s on card 0028. A shot before core starts (in the first 1-2 s) is still the camera's own: say if you can still get one.
+   - **Carousel early**: open the control panel and Picture Mode as soon as you can. Studio should open by itself once
+     the modules are ready; the log says `its entry, late` and then `the entry given`.
+
 ## What is not on this card (see omkit3/DECISIONS.md)
 - The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
   does not carry mono effects (D47). Soft Focus, Blur and Star Light are stills only (no Live View preview).

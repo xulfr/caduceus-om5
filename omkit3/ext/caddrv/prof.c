@@ -393,6 +393,7 @@ static void on_ui_read(omk_ev *ev, void *data, void *ctx)
 
     (void)ev;
     (void)ctx;
+    cad_pm_late();                          /* a screen opened before the hooks: its entry, late (pmkey.c) */
     if (d->value) {
         ui_mode_seen = d->value;
         ui_raw_seen = cad_setting_read(ID_COLORTONE) + 1;

@@ -78,6 +78,7 @@ int cad_prof_window(void);
 int cad_select_window(void);
 int cad_pc_busy(void);
 void cad_pm_repaint_want(void);
+void cad_pm_late(void);                    /* GUI task: a screen opened before the hooks gets its entry */
 int cad_pm_leaving(void);
 void cad_pm_trash_route(int on);
 int cad_trash_reserve(void);
