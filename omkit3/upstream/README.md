@@ -18,3 +18,17 @@ To open one: `git checkout -b <name> origin/main && git am omkit3/upstream/<file
 
 Not cut yet, on purpose: PRs 2-4 (broker, extensions, events) build on the registry's final shape, so they are cut
 after Necro reviews PR 1. PRs 10-16 touch the files that 2-4 change (module.c, drv.c, main.c) and follow them.
+
+## Discussion 5, read again 2026-12-18 ~17:00 UK
+
+Two posts since Necro's 17 Dec answer. nsud-dev: finding RAM across cameras is the hard part (about 55 KB free on the
+E-M5 III); subject detection wants two 11 MiB contiguous buffers the image engine can reach, given back after use; offers
+an E-M5 III port; will PR a hook checker; will bring the Mods menu once the extension loader exists. Necro (18 Dec): the
+base for a RAM service is core's image work heap lease (`fxlease.c`, `fxphase.c`: contiguous, engine-visible, never the
+camera's reserve, skipped with a warning when there is no room, one still long today; live view needs longer leases).
+E-M5 III port welcome as a maintained PR; hook checker and menu welcome.
+
+Effect here: PR 1 unchanged (the menu would be a registry user; `<platform>.*` names suit a second platform). Our
+`tools/hookcheck.py` (0019) is not offered: nsud-dev's checker goes in, we compare notes on its PR. PR 2's "RAM region
+registry" is kept to core's own arena and guard marks; longer leases on the work heap are a separate RAM service, to be
+designed with Necro and nsud-dev rather than offered by us.
