@@ -526,6 +526,19 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             ui->live=1;
             return MA_DRAW;
         }
+        if(ui->focus && tool==MT_TONE && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR)){
+            /* D76 (owner 2026-12-18: "the d pad up and down ... should be reserved for moving to the contrast section
+               below - check the colour profile buttons"): as colour's Tone curve (R5-39) - the curve one stop, its point
+               the rear dial's; Up/Down between the curve and Contrast */
+            int pt=ui->tone_pt<0||ui->tone_pt>2?0:ui->tone_pt;
+            if(*row<3)pt=*row;
+            if(key==OMK_KEY_DIAL_REAR && *row<3){int p=*row+(int)steps;*row=p<0?0:p>2?2:p;}
+            else if(key==OMK_KEY_DOWN || (key==OMK_KEY_DIAL_REAR && steps>0))*row=3;
+            else *row=pt;
+            if(*row<3)pt=*row;
+            ui->tone_pt=pt;
+            return MA_DRAW;
+        }
         if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR)){
             int to=*row+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:(int)steps);
             *row=to<0?0:to>=count?count-1:to;

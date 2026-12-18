@@ -1238,6 +1238,22 @@ static int rgb_any(const struct recipe *v,int ch)
 /* I: Tone curve, curve - the column RGB R G B; the curve's five points, the one chosen gold (the rear dial picks it,
    owner R5-39); RGB: Contrast below, and a channel's own curve faint where one is set; R G B: that channel's curve
    over the tone's, dim */
+/* D76 (owner 2026-12-18: "the contrast slider ... the curve didn't update"): the tone with Contrast, over the curve of the
+ * points alone (the points stay on theirs, owner 2026-12-14) - a gold line, only while Contrast is not 0 */
+static void contrast_curve(struct display_list *d,int ix,int iy,int iw,int ih,const int tv[6],int contrast)
+{
+    static unsigned char ops[ST_CURVE_N+1];static short xy[2*(ST_CURVE_N+1)];
+    int t[6],H=(int)d->height;
+    if(!contrast)return;
+    for(int i=0;i<5;i++)t[i]=tv[i];
+    t[5]=contrast;
+    for(int i=0;i<=ST_CURVE_N;i++){
+        int y=curve_at(t,i*1000/ST_CURVE_N);
+        y=y<0?0:y>1000?1000:y;
+        ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*y/1000);
+    }
+    display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,T_GOLD<<8|0xe0u,8);
+}
 static void v_tone(struct display_list *d,const struct ws_ctl *c,int n,int sel,
                    const struct recipe *v)
 {
@@ -1263,6 +1279,7 @@ static void v_tone(struct display_list *d,const struct ws_ctl *c,int n,int sel,
         }
         display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,last?rgba(chan_rgb(k2)):chan_rgb(k2)<<8|(k2?0x90u:0x60u),last?12:6);
     }
+    if(!ch)contrast_curve(d,ix,iy,iw,ih,tv,v->look.contrast);   /* D76 */
     for(int k=0;k<5;k++){
         int pf=ch?WP_RGB+5*(ch-1)+k:tp[k],y=curve_at(tv,250*k)+(ch?rgb_off(v,ch,250*k):0);
         y=y<0?0:y>1000?1000:y;
@@ -1905,6 +1922,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         for(int i=0;i<=ST_CURVE_N;i++){ops[i]=i?4:2;xy[2*i]=(short)(4*ix+4*iw*i/ST_CURVE_N);
             xy[2*i+1]=(short)(4*(H-iy-ih)+4*ih*curve_at(tv,i*1000/ST_CURVE_N)/1000);}
         display_path(d,ops,xy,ST_CURVE_N+1,ST_CURVE_N+1,rgba(T_CREAM),12);
+        contrast_curve(d,ix,iy,iw,ih,tv,ui->draft.v[MC_CONTRAST]);   /* D76 */
         for(int k=0;k<3;k++){
             int px=ix+iw*(k+1)/4,py=iy+ih-ih*curve_at(tv,250*(k+1))/1000,on=csel==mc[k];
             if(on)st_circle(d,px,py,14,T_GOLD<<8|0x50u,0);

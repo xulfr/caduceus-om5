@@ -26,6 +26,7 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   pack-card's stale-build check (D67, D70, D71).
   0029: the profile and the stills hold first at core's start, no log card writes before them (D73); CADDRV's claim
   before the effects' setup and a control panel carousel opened early taken as a late entry (D74).
+  0030: profile gradation 0 (Normal) again, so Contrast acts on shots; the Tone curve draws Contrast; mono Tone keys as colour (D75, D76).
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.

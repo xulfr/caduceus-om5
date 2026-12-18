@@ -653,7 +653,15 @@ static void mono_flow(void){
     }
     mono_preview_on=0;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);step(NULL);
     CHECK(!style.mono_preview && preview_k<0);
-    press(OMK_KEY_DOWN,0);CHECK(mono.row[MT_TONE]==1);snapshot("mono-live-tone");   /* round 13: Up/Down the row */
+    /* D76: as colour's Tone curve - the rear dial the curve's point, Down to Contrast, Up back to that point */
+    press_raw(OMK_KEY_UP,0);CHECK(mono.row[MT_TONE]==0);   /* the preview's Down/Up left it on Contrast */
+    press_raw(OMK_KEY_DIAL_REAR,1);CHECK(mono.row[MT_TONE]==1);
+    press_raw(OMK_KEY_DIAL_REAR,5);CHECK(mono.row[MT_TONE]==2);
+    press_raw(OMK_KEY_DOWN,0);CHECK(mono.row[MT_TONE]==3);
+    press_raw(OMK_KEY_DOWN,0);CHECK(mono.row[MT_TONE]==3);
+    press_raw(OMK_KEY_UP,0);CHECK(mono.row[MT_TONE]==2);
+    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(mono.row[MT_TONE]==1);
+    snapshot("mono-live-tone");
     go_left();CHECK(!mono.focus && mono.tool==MT_TONE);                                 /* MENU: the tools */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(mono.focus);snapshot("mono-tone-adjust");   /* the list folds, the curve comes in */
     go_left();CHECK(!mono.focus && mono.tool==MT_TONE);

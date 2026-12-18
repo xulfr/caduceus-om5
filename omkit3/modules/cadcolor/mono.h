@@ -90,6 +90,7 @@ struct mono_ui {
     int mixb, share;                        /* Mix with: a list index, -1 none; B's share 0..100 in tens */
     int op, op_index;                       /* MA_SAVE: what and on which list index */
     int origin;                             /* R5-16: the preset + 1 the draft's new copy stands in for, 0 none */
+    int tone_pt;                            /* D76: Tone curve's point (0 shadows .. 2 highlights) while on Contrast */
     struct mono_look draft;
     char name[LOOK_NAME + 1];
     const char *message;

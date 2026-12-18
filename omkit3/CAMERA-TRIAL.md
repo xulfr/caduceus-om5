@@ -93,6 +93,12 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
    - **Carousel early**: open the control panel and Picture Mode as soon as you can. Studio should open by itself once
      the modules are ready; the log says `its entry, late` and then `the entry given`.
 
+18. **Card 0030** (D75, D76):
+   - **Contrast**: on a colour and a mono profile's Tone curve, move Contrast: a gold line over the curve now shows the
+     tone with Contrast (steeper for +, flatter for -) as you move it. Save and shoot at Contrast +2 and -2: the photos
+     should differ clearly in shadows and highlights (they did not on cards 0028-0029).
+   - **Mono Tone curve keys**: the rear dial picks the point, Down goes to Contrast, Up back to the point, as colour.
+
 ## What is not on this card (see omkit3/DECISIONS.md)
 - The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
   does not carry mono effects (D47). Soft Focus, Blur and Star Light are stills only (no Live View preview).
