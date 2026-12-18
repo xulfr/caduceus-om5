@@ -1786,6 +1786,12 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
 static void mono_row_text(const struct studio_style *s,const struct mono_ui *ui,int c,const char **name,const char **value,
                           char number[8])
 {
+    if(c==MC_FX_PICK||c==MC_FX_STRENGTH){   /* D70: the effect, its strength */
+        int e=mono_effect(&ui->draft),k=mono_strength_control(&ui->draft);
+        *name=c==MC_FX_PICK?"Effect":"Strength";
+        *value=c==MC_FX_PICK?ws_effect_names[e]:k<0?"None":mono_text(k,ui->draft.v[k],number);
+        return;
+    }
     *name=c==MC_BASE?"Start from":c==MC_MIXB?"Mix with":c==MC_SHARE?"Its share":
           c>=MC_EFFECT_OFF?studio_effects[c-MC_EFFECT_OFF].name:c==MC_SHADING?"Vignette":mono_label(c);
     if(c==MC_SHARE){int n=0;number[0]=0;ln_num(number,8,&n,ui->share,0);ln_put(number,8,&n," %");}
@@ -1836,7 +1842,7 @@ static void mono_strip(struct display_list *d,const struct studio_style *s,int m
  * small note says so */
 static void draw_mono_live(struct display_list *d,const struct studio_style *s)
 {
-    static const signed char icons[MT_COUNT]={WT_BASE,WT_COUNT,WT_SPLIT,WT_TONE,WT_DETAIL};
+    static const signed char icons[MT_COUNT]={WT_BASE,WT_COUNT,WT_SPLIT,WT_TONE,WT_DETAIL,WT_FX};
     static char title[48],number[8],pa[12];
     static const char *chip[9];
     const struct mono_ui *ui=s->mono_ui;
@@ -1908,7 +1914,16 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         g_row(d,iy+ih+36,P_X0,P_W,ROW_LW,"Contrast",mono_text(MC_CONTRAST,ui->draft.v[MC_CONTRAST],number),cols,
               g_pos(ui->draft.v[MC_CONTRAST],lo,hi),csel==MC_CONTRAST,0,0,lo<0&&0<hi);
         G_EXTENT(X+20,iy+ih+54);
-    }else{                              /* Detail: Sharpness, then the effects (not on Monochrome) */
+    }else if(tool==MT_FX){              /* D70: the Effects tab as a Colour Profile's - one effect at a time */
+        struct recipe r;struct ws_ctl c[WS_CTLS];
+        for(unsigned i=0;i<sizeof(r);i++)((unsigned char *)&r)[i]=0;
+        r.x[RX_SHADING]=ui->draft.v[MC_SHADING];r.x[RX_PINHOLE]=ui->draft.v[MC_PINHOLE];
+        r.x[RX_WHITE_EDGE]=ui->draft.v[MC_WEDGE];r.x[RX_ART]=ui->draft.v[MC_ART];
+        int nc=ws_controls(WT_FX,0,c),vs=sel;
+        if(sel>=1){vs=0;for(int i=1;i<nc;i++)if(!ws_ctl_hidden(c,i,&r)){vs=i;break;}}
+        if(sel<0)vs=-1;
+        {int was=g_part;g_part=WS_PART_CTL;v_effects(d,c,nc,vs,&r);g_part=was;}
+    }else{                              /* Detail: Sharpness, Grain, then the stills-only effects */
         int lw=ROW_LW;
         for(int i=0;i<n;i++){const char *cn,*cv;mono_row_text(s,ui,mono_control_at(tool,i),&cn,&cv,number);lw=lw_fit(cn,lw);}
         for(int i=0;i<n;i++){

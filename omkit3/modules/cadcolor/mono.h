@@ -16,8 +16,10 @@
 /* The editor's rows, also the order of a recipe's values: the ten stock settings (MONO_CELLS, the profile's cells),
  * then the effects of ours (DECISIONS.md D47: made by CADDRV through core's still effects, not cells) - halation and
  * glow 0..5 (stills only, with [CADCOLOR] effects = on), Pin Hole and White Edge 0..5 */
+/* D70: then Clarity (-5..5, stills only) and the Effects tab's ART effect (RX_ART's values, 0 none: Soft Focus, Star
+ * Light, Blur, Shade, Frame), one effect at a time as a Colour Profile's (mono_effect_set) */
 enum mono_control { MC_FILTER, MC_LEVEL, MC_TONING, MC_GRAIN, MC_CONTRAST, MC_SHARP, MC_SHADING, MC_HIGH, MC_MID,
-                    MC_SHADOW, MC_HALATION, MC_GLOW, MC_PINHOLE, MC_WEDGE, MC_COUNT };
+                    MC_SHADOW, MC_HALATION, MC_GLOW, MC_PINHOLE, MC_WEDGE, MC_CLARITY, MC_ART, MC_COUNT };
 #define MONO_PAYLOAD_V2 (LOOK_NAME + 1 + MONO_CELLS)   /* a record without the effects (23 bytes): they read as 0 */
 
 struct mono_look {
@@ -67,8 +69,14 @@ enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_L
 /* The Manage rows (More on a library entry, R5-16 as colour's): Edit, Duplicate, a saved copy's Rename, the favourite,
  * then a saved copy's Delete - or Restore built-in version for one standing in for a preset */
 enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_EDIT, MM_RESTORE, MM_COUNT };
-enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_COUNT };
-enum { MC_BASE=MC_COUNT, MC_MIXB, MC_SHARE, MC_EFFECT_OFF };   /* Base's rows: Start from, Mix with, B's share */
+enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_FX, MT_COUNT };
+enum { MC_BASE=MC_COUNT, MC_MIXB, MC_SHARE, MC_FX_PICK, MC_FX_STRENGTH, MC_EFFECT_OFF };   /* Base's rows: Start from,
+                                    Mix with, B's share; Effects' rows: the effect (WE_*), its strength */
+/* D70: the Effects tab as a Colour Profile's - the effect in force (WE_*, workspace.h), and the choice e: the others' values
+ * 0, its own kept (else a middle strength); the strength's control (MC_SHADING, MC_PINHOLE, MC_WEDGE) or -1 none */
+int mono_effect(const struct mono_look *l);
+void mono_effect_set(struct mono_look *l, int e);
+int mono_strength_control(const struct mono_look *l);
 extern const char *const mono_tools[MT_COUNT];
 int mono_rows(int tool);
 int mono_control_at(int tool, int row);

@@ -660,14 +660,26 @@ static void mono_flow(void){
     press(OMK_KEY_DOWN,0);press(OMK_KEY_RIGHT,0);to_panel();press(OMK_KEY_DOWN,0);
     press(OMK_KEY_DIAL_FRONT,9);CHECK(mono.draft.v[MC_GRAIN]==3);
     struct mono_look detail=mono.draft;
-    /* D47: Pin Hole and White Edge after the vignette, then halation and glow - each its own value */
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_FRONT,3);
-    press(OMK_KEY_DOWN,0);press(OMK_KEY_DIAL_REAR,-1);
-    CHECK(mono.draft.v[MC_PINHOLE]==3 && mono.draft.v[MC_WEDGE]==0);
-    detail.v[MC_PINHOLE]=3;
+    /* D70: Detail as a Colour Profile's - Sharpness, Grain, Halation, Glow, Clarity */
+    CHECK(mono_rows(MT_DETAIL)==(mono_effects_on?5:2) && mono_control_at(MT_DETAIL,1)==MC_GRAIN);
+    if(mono_effects_on)CHECK(mono_control_at(MT_DETAIL,4)==MC_CLARITY);
+    /* D70: the Effects tab as colour's - the rear dial the effect, one at a time; the front its strength (press_raw: the
+       helper's press turns a mono rear dial into the front, round 13) */
+    go_left();press(OMK_KEY_DOWN,0);CHECK(mono.tool==MT_FX);press(OMK_KEY_RIGHT,0);CHECK(mono.focus);
+    press_raw(OMK_KEY_DIAL_REAR,2);CHECK(mono_effect(&mono.draft)==WE_PINHOLE && mono.draft.v[MC_PINHOLE]==3);
+    press(OMK_KEY_DIAL_FRONT,-1);CHECK(mono.draft.v[MC_PINHOLE]==2);
+    press(OMK_KEY_DIAL_FRONT,-5);CHECK(mono.draft.v[MC_PINHOLE]==1);   /* stays chosen: None is the rear dial's */
+    press_raw(OMK_KEY_DIAL_REAR,1);
+    CHECK(mono_effect(&mono.draft)==WE_WEDGE && mono.draft.v[MC_PINHOLE]==0 && mono.draft.v[MC_WEDGE]==3 &&
+          !mono.draft.v[MC_SHADING] && !mono.draft.v[MC_ART]);
+    snapshot("mono-effects");
+    press_raw(OMK_KEY_DIAL_REAR,-1);press_raw(OMK_KEY_DIAL_REAR,-1);
+    CHECK(mono_effect(&mono.draft)==WE_VIGNETTE && mono.draft.v[MC_SHADING] && !mono.draft.v[MC_PINHOLE] &&
+          !mono.draft.v[MC_WEDGE]);
+    press_raw(OMK_KEY_DIAL_REAR,-1);CHECK(mono_effect(&mono.draft)==WE_NONE && mono.row[MT_FX]==0);
     CHECK(!memcmp(&detail,&mono.draft,sizeof(detail)));
-    mono.draft.v[MC_PINHOLE]=0;
-    for(int i=0;i<3;i++)press(OMK_KEY_UP,0);
+    go_left();press(OMK_KEY_UP,0);CHECK(mono.tool==MT_DETAIL);press(OMK_KEY_RIGHT,0);
+    mono.row[MT_DETAIL]=1;
     snapshot("mono-editor");
     {int k=mono_effects_on;mono_effects_on=0;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);snapshot("mono-detail-default");
      mono_effects_on=k;press(OMK_KEY_DOWN,0);press(OMK_KEY_UP,0);}   /* the card's rows */

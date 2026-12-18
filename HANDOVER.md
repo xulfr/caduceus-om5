@@ -27,14 +27,15 @@ needs the owner's camera.
 ```
 
 **2026-12-17 (OMKit 0.3.0 line, branch `claude/project-thread-c31l1v`; host and OM-Emu only).** Owner asked for the
-0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D66 for
-every choice, UPSTREAM-ORDER.md for the PRs, CAMERA-TRIAL.md for the first camera test). 27 anonymous core patches on OMKit cb0eab7 (0018 nsud-dev's
+0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D72 for
+every choice, UPSTREAM-ORDER.md for the PRs, CAMERA-TRIAL.md for the first camera test). 28 anonymous core patches on OMKit cb0eab7 (0018 nsud-dev's
 review; 0019 hookcheck; 0020/0021 `core.stills_fx`: grain, glow, halation, masks on profiles incl. mono; 0022
 `core.stills_ready`: the first JPEG waits per profile for what it uses, D49-D51; 0023 no firmware range cache call in
 Studio's drawing, the photo walk restarts' suspect, D52; 0024 safe key INFO, not the half-press, and stills held from
 core's start for the last run's holders, D53-D54, after Tom's 17:30 log; 0025 Necro's review part 1 and the last profile
 from core's start, D55-D58; 0026 mono first shot's rebuild, Necro part 2, D59-D60; 0027 clarity, shape, Soft Focus,
-Blur, Star Light, D61-D66; GND not made), CADDRV extension, native 0.3.0 modules. Card-only.
+Blur, Star Light, D61-D66; 0028 fixes from Tom's 0027 log: gradation back to 1, Live View at the rebuild,
+first pictures under a screen, D67-D72, plus mono Effects tab and a held lend chosen at visit end; GND not made), CADDRV extension, native 0.3.0 modules. Card-only.
 Glow/halation only on the -debug-effects card. `omkit/` unchanged but its OM-Emu runners read the line's renderer mode.
 
 **2026-12-16 (round 65 read, log c4ad3027; host only).** (1) First start after copying ran the old core: 7CAAC425
@@ -106,7 +107,7 @@ Portable shelf C (Codex): `firmware/om5ii/cardblock/c/shelf/`, preview in `tools
 - **Camera (OMKit), owner 2026-12-05:** [test 1](research/OM5II-OMKIT-CAMERA-1-2026-12-05.md): card `cards/camera.ini`
   (69b1d81) works: CREATPRF, CADPMTO, looks, WB per profile. Open: legacy resource component still flashed (reflash
   official 1.1, then OMKit's file).
-- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0027) and module with its evidence; designs
+- **Built:** [omkit/](omkit/README.md) lists every patch (0001-0028) and module with its evidence; designs
   [G1](research/OM5II-OMKIT-PROFILE-WRITE-2026-12-05.md), [phase 6](research/OM5II-OMKIT-PHASE6-DESIGN-2026-12-05.md),
   [phase 8](research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md); the full-screen history in
   [the diagnosis](research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md). Card ZIP: `pack-card.py`.

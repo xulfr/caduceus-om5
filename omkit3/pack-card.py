@@ -29,6 +29,15 @@ ap.add_argument('--effects', choices=('on', 'off'), default='off')
 args = ap.parse_args()
 
 manifest = json.loads((args.out / 'manifest.json').read_text())
+# D67 (2026-12-18: the 0027 cards carried a CADCOLOR built before its last edits): a build older than the sources
+# (patches, ext, modules) is refused - its build id is theirs, worked out again here
+import importlib.util
+_spec = importlib.util.spec_from_file_location('omkit3_build', HERE / 'build.py')
+_build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_build)
+_now = _build.build_id((HERE / 'OMKIT_PIN').read_text().strip())
+if manifest.get('build_id') != _now:
+    ap.error(f'{args.out} is build {manifest.get("build_id")}, the sources are {_now}: build again first')
 want = manifest['files']
 card = args.out / ('card-camera-debug' if args.debug else 'card-camera')
 files = {}

@@ -939,9 +939,10 @@ static void applied_done(u32 k)
 
 /* D47: the effects of ours each Monochrome Profile holds - its look's halation, glow, Pin Hole and White Edge (mono.h,
  * not cells), and its shading for the masks - given to CADDRV (prof_effects: core's still effects, key 12) and kept
- * over a power-off in MONOFX.DAT ("MFX1", then a row of MFX_N bytes a profile). Not linked to C1..C4 */
+ * over a power-off in MONOFX.DAT ("MFX1", then a row of MFX_N bytes a profile). Not linked to C1..C4. D70: "MFX2"
+ * adds Clarity and the Effects tab's ART effect (an "MFX1" file still read: those two 0) */
 #define MFX_FILE "MONOFX.DAT"
-enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_N };
+enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_V1, MFX_CLARITY = MFX_V1, MFX_ART, MFX_N };
 static signed char mono_fx[PROFILES][MFX_N];
 static volatile int mfx_job;
 
@@ -957,18 +958,22 @@ static void mono_fx_send(u32 k)
     if (mono_effects_on) {                  /* round 28: the stills-only effects with [CADCOLOR] effects = on */
         fx.optics[OMK_OPTICS_HALATION] = (u8)m[MFX_HALATION];
         fx.optics[OMK_OPTICS_BLOOM] = (u8)m[MFX_GLOW];
+        fx.clarity = m[MFX_CLARITY];        /* D70 */
     }
+    /* D70: the ART effect as a Colour Profile's (Soft Focus, Blur, Star Light only with art_effects) */
+    fx.art = (u8)(m[MFX_ART] <= 0 || m[MFX_ART] > RX_ART_EFFECTS || (!ws_art_on && ws_art_we(m[MFX_ART]) >= WE_GATED) ? 0 :
+                  m[MFX_ART]);
     fx.pinhole = (u8)m[MFX_PINHOLE];
     fx.white_edge = (u8)m[MFX_WEDGE];
     fx.shading = m[MFX_SHADING];            /* CADDRV gives it only with a mask: alone it is the camera's own */
     rc = cad->prof_effects ? cad->prof_effects(self, OMK_PROF_MONO(k + 1), &fx) : -2;
-    if (rc && (fx.optics[0] || fx.optics[1] || fx.pinhole || fx.white_edge))
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.clarity || fx.pinhole || fx.white_edge || fx.art))
         api->log(self, OMK_LOG_WARN, "monochrome profile %u: effects kept, not rendered (%d)", k + 1, rc);
 }
 
 static void mono_fx_write(void *arg)
 {
-    u8 b[4 + PROFILES * MFX_N] = {'M', 'F', 'X', '1'};
+    u8 b[4 + PROFILES * MFX_N] = {'M', 'F', 'X', '2'};
     omk_file *f;
     u32 w = 0;
 
@@ -999,6 +1004,8 @@ static void mono_fx_set(u32 k, const struct mono_look *l)
     v[MFX_PINHOLE] = l->v[MC_PINHOLE];
     v[MFX_WEDGE] = l->v[MC_WEDGE];
     v[MFX_SHADING] = l->v[MC_SHADING];
+    v[MFX_CLARITY] = l->v[MC_CLARITY];
+    v[MFX_ART] = l->v[MC_ART];
     for (u32 i = 0; i < MFX_N; i++) {
         same &= mono_fx[k][i] == v[i];
         mono_fx[k][i] = v[i];
@@ -1022,25 +1029,30 @@ static void mono_fx_read(void)
 {
     u8 b[4 + PROFILES * MFX_N];
     omk_file *f = boot_there(MFX_FILE) ? api->file_open(self, MFX_FILE, "r") : 0;
-    u32 n = 0, k, i, got = 0;
+    u32 n = 0, k, i, got = 0, row;
 
     if (!f)
         return;
     n = api->file_read(f, b, sizeof(b));
     api->file_close(f);
-    if (n != sizeof(b) || b[0] != 'M' || b[1] != 'F' || b[2] != 'X' || b[3] != '1') {
+    row = n == 4 + PROFILES * MFX_N && b[3] == '2' ? MFX_N : n == 4 + PROFILES * MFX_V1 && b[3] == '1' ? MFX_V1 : 0;
+    if (!row || b[0] != 'M' || b[1] != 'F' || b[2] != 'X') {
         api->log(self, OMK_LOG_WARN, "studio: %s not read (%u bytes)", MFX_FILE, n);
         return;
     }
     for (k = 0; k < PROFILES; k++) {
-        const signed char *v = (const signed char *)b + 4 + k * MFX_N;
+        signed char v[MFX_N];
         int ok = 1, any = 0;
 
-        for (i = 0; i < MFX_SHADING; i++) {
+        for (i = 0; i < MFX_N; i++)
+            v[i] = i < row ? ((const signed char *)b)[4 + k * row + i] : 0;
+        for (i = 0; i < MFX_SHADING; i++)
             ok &= v[i] >= 0 && v[i] <= 5;
-            any |= v[i] != 0;
-        }
         ok &= v[MFX_SHADING] >= -5 && v[MFX_SHADING] <= 5;
+        ok &= v[MFX_CLARITY] >= -5 && v[MFX_CLARITY] <= 5;
+        ok &= v[MFX_ART] >= 0 && v[MFX_ART] <= RX_ART_EFFECTS;
+        for (i = 0; i < MFX_N; i++)
+            any |= i != MFX_SHADING && v[i] != 0;
         if (!ok)
             continue;
         for (i = 0; i < MFX_N; i++)
@@ -1614,8 +1626,26 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
     /* round 33d (the switch review): one rule for every way out but MENU - a half-press, OK's timeout, sleep and
        power-off all keep what is highlighted, as a stock mode shown stays (below); power-off loses Studio's memory, so a
        lend left there could never be given back, and the profile would keep the preview's settings unrecorded */
-    if (gen == visit && reason >= OMK_VISIT_END_LEAVE && reason <= OMK_VISIT_END_OFF && adopt_on)
+    if (gen == visit && reason >= OMK_VISIT_END_LEAVE && reason <= OMK_VISIT_END_OFF && adopt_on) {
+        int k = cp_k, item = cp_mono ? mp_item : cp_item, due = cp_due;
         cp_mono ? mp_adopt() : cp_adopt();
+        /* D71 (2026-12-18 log, run CAB66961): a lend the adopt did not take (no look shown whole, a preview still
+           being written) was left held - the camera on the lent profile, Studio's destination Natural - so every
+           later visit opened with "no profile to apply to" and nothing applied, its effects (glow, halation) never
+           given. One rule for every way out but MENU: the profile the camera is on is chosen */
+        if (lend_held()) {
+            api->log(self, OMK_LOG_INFO, "studio: the visit ended with %s Profile %d lent from mode %x (preview %d item %d "
+                     "due %d): it stays chosen", cp_lent_mono ? "Monochrome" : "Colour", cp_lent + 1, cp_lent_from, k,
+                     item, due);
+            style.home[cp_lent_mono ? 1 : 0] = cp_lent;
+            if (cp_lent_mono) {
+                mono.slot = cp_lent;
+                mono_fx_send((u32)cp_lent);
+            }
+            cp_lent = -1;
+            no_dest = 0;
+        }
+    }
     if (gen == visit)
         se_left();                          /* a stock mode's settings: written as they changed - they stay */
     if (gen == visit && sp_active) {        /* round 28: the screen left over a stock mode shown - it stays */
@@ -1977,6 +2007,8 @@ static int mono_to_cc(const struct mono_look *l,const char *name)
     r.x[RX_GLOW]=l->v[MC_GLOW];
     r.x[RX_PINHOLE]=l->v[MC_PINHOLE];
     r.x[RX_WHITE_EDGE]=l->v[MC_WEDGE];
+    r.x[RX_CLARITY]=l->v[MC_CLARITY];      /* D70 */
+    r.x[RX_ART]=l->v[MC_ART];
     if(mode_now()!=OMK_PROF_CC){             /* FW-4: in this OK press */
         rc=cad->pm_select(self,OMK_PROF_CC);
         if(rc){mono.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return rc;}
@@ -3992,6 +4024,18 @@ static int touch_key(omk_ev_pm_key *d)
             omk_ev_pm_key k=*d;
             mono.focus=1;mono.live=1;mono.rail=0;mono.row[MT_BASE]=h.idx;
             k.key=OMK_KEY_DIAL_FRONT;k.steps=h.sector-100;
+            mono_keys(&k);
+        }
+        return 1;
+    }
+    if(studio_on && visit && mono_visit && !style.sheet && mono.page==MP_EDITOR && mono.tool==MT_FX &&
+       ((u32)d->steps==OMK_TOUCH_TAP || (u32)d->steps==OMK_TOUCH_DOUBLE)){
+        struct st_hit h;            /* D70: the Effects tiles beside the middle, one step (as colour's) */
+        studio_hit(x,y,&h);
+        if(h.kind==HIT_CTL && (h.sector==99 || h.sector==101)){
+            omk_ev_pm_key k=*d;
+            mono.focus=1;mono.live=1;mono.rail=0;mono.row[MT_FX]=0;
+            k.key=OMK_KEY_DIAL_REAR;k.steps=h.sector-100;
             mono_keys(&k);
         }
         return 1;

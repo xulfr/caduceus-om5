@@ -56,8 +56,8 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
    phase line per still. Boot time with the effects card next to the debug card's (the engine's programs load at start).
 13. **Masks and the ART effects on a profile** (D46): a recipe with vignette, then Pin Hole, White Edge, Shade and
    Frame. In Live View and on the JPEG? The log: `stills fx: masks in Live View and on the stills`.
-14. **Monochrome Profiles' effects** (D47): Studio's Detail tool on a mono look has Pin Hole and White Edge (and Halation
-   and Glow with effects on). Apply to a Monochrome Profile, shoot: on the JPEG? The log: `subject key 12`.
+14. **Monochrome Profiles' effects** (D47, D70): a mono look's Effects tab (one effect at a time) and Detail's Halation,
+   Glow and Clarity (with effects on). Apply to a Monochrome Profile, shoot: on the JPEG? The log: `subject key 12`.
 
 15. **The new effects on a profile** (effects card only; D61-D66). These run on the image engine with programs that
    have only run on the film look's stills so far, so try them one at a time and send the log after each:
@@ -75,6 +75,16 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
      streaks, and whether the still finishes writing. If it hangs, pull the battery, send `CORE.LOG`, and set the
      recipe's effect back to none (nothing turns it off by itself). A refused still says `(Star Light refused)`.
    Each still's log has `fx: still: Bloom ..., lens ...; N ms` - send that time too (these add engine time per still).
+
+16. **Card 0028's fixes** (Tom's 0027 log, D67-D72):
+   - **Contrast**: Tone curve's Contrast at -2 and +2, colour and mono: visible in Live View and on the JPEG? To
+     compare, set `[core] profile_gradation = 0` in `OMKIT.INI` (debug card) and try again.
+   - **Fast mono shot**: Monochrome Profile in force, power off, on, shoot at once. Live View mono from the start, and
+     the JPEG mono (with its filter)?
+   - **Control panel at power-on**: open it straight away. Is C1's picture there, and Studio ready, sooner?
+   - **Mono Effects tab**: a mono look's Effects tab as colour's, one effect at a time; Detail has Halation, Glow and
+     Clarity. Apply, shoot: the log has `stills fx: subject key 12`.
+   - **Soft Focus, Blur, Star Light, Clarity** now appear (they were missing because 0027's module was stale).
 
 ## What is not on this card (see omkit3/DECISIONS.md)
 - The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop

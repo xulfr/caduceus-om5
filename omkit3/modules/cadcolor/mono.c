@@ -5,9 +5,9 @@
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
 static const u16 mono_base[MONO_CELLS] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
-static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0};
-static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5};
-static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
+static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0, -5, 0};
+static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5, 5, RX_ART_EFFECTS};
+static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
                                                                                                     1011 = 2) */
 /* The filter values in the order the camera's own mono_dial steps them (its descriptor list from None: research/
  * OM5II-MONO-FILTER-CP-2026-11-17.md) */
@@ -19,7 +19,7 @@ static const char *const mono_tonings[5] = {"None", "Sepia", "Blue", "Purple", "
 static const char *const mono_grains[4] = {"Off", "Low", "Standard", "High"};
 static const char *const mono_labels[MC_COUNT] = {"Colour filter", "Filter level", "Toning", "Film grain", "Contrast",
                                              "Sharpness", "Shading", "Highlights", "Midtones", "Shadows", "Halation",
-                                             "Glow", "Pin Hole", "White Edge"};
+                                             "Glow", "Pin Hole", "White Edge", "Clarity", "Effect"};
 
 const struct mono_look mono_presets[MONO_PRESETS] = {
     {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -269,33 +269,51 @@ void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struc
     struct mono_look r = *a;
 
     for (int c = 0; c < MC_COUNT; c++)
-        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING ? larger->v[c] :
+        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING || c == MC_ART ? larger->v[c] :
                  (signed char)mix_value(a->v[c], b->v[c], w, mono_lo[c], mono_hi[c]);
     *out = r;
 }
 
-const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail"};
+/* D70 (owner 2026-12-18: "the effects tab UI is different between mono and colour"): Detail as a Colour Profile's -
+ * Sharpness, Grain, then the stills-only Halation, Glow and Clarity - and an Effects tab as its: one effect at a time */
+const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail","Effects"};
 static const int controls[MT_COUNT][5]={
     {MC_BASE,MC_MIXB,MC_SHARE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
-    {MC_SHARP}
+    {MC_SHARP,MC_GRAIN,MC_HALATION,MC_GLOW,MC_CLARITY}, {MC_FX_PICK,MC_FX_STRENGTH}
 };
 int mono_effects_on;
 int mono_rows(int tool)
 {
-    static const int count[MT_COUNT]={3,2,1,4,7};
-    return tool==MT_DETAIL && !mono_effects_on?5:count[tool];   /* round 28: halation and glow left out */
+    static const int count[MT_COUNT]={3,2,1,4,5,2};
+    return tool==MT_DETAIL && !mono_effects_on?2:count[tool];   /* round 28: halation, glow and clarity left out */
 }
 int mono_control_at(int tool,int row)
 {
-    if(tool==MT_DETAIL && row>0){       /* D47: Pin Hole and White Edge, then the stills-only halation and glow */
-        static const int order[]={FX_GRAIN,FX_VIGNETTE,FX_PINHOLE,FX_WEDGE,FX_HALATION,FX_GLOW};
-        int effect=order[row-1], param=studio_effects[effect].mono_control;
-        return param>=0?param:MC_EFFECT_OFF+effect;
-    }
+    if(tool<0||tool>=MT_COUNT||row<0||row>=mono_rows(tool))return controls[tool<0||tool>=MT_COUNT?0:tool][0];
     return controls[tool][row];
+}
+int mono_effect(const struct mono_look *l)
+{
+    int e=ws_art_we(l->v[MC_ART]);
+    if(e!=WE_NONE && e<ws_effect_count())return e;
+    return l->v[MC_WEDGE]>0?WE_WEDGE:l->v[MC_PINHOLE]>0?WE_PINHOLE:l->v[MC_SHADING]?WE_VIGNETTE:WE_NONE;
+}
+void mono_effect_set(struct mono_look *l,int e)
+{
+    e=e<0?0:e>=ws_effect_count()?ws_effect_count()-1:e;
+    l->v[MC_SHADING]=(signed char)(e!=WE_VIGNETTE?0:l->v[MC_SHADING]?l->v[MC_SHADING]:-2);
+    l->v[MC_PINHOLE]=(signed char)(e!=WE_PINHOLE?0:l->v[MC_PINHOLE]>0?l->v[MC_PINHOLE]:3);
+    l->v[MC_WEDGE]=(signed char)(e!=WE_WEDGE?0:l->v[MC_WEDGE]>0?l->v[MC_WEDGE]:3);
+    l->v[MC_ART]=(signed char)ws_we_art(e);
+}
+int mono_strength_control(const struct mono_look *l)
+{
+    int e=mono_effect(l);
+    return e==WE_VIGNETTE?MC_SHADING:e==WE_PINHOLE?MC_PINHOLE:e==WE_WEDGE?MC_WEDGE:-1;
 }
 int mono_enabled(const struct mono_look *look,int control)
 {
+    if(control==MC_FX_STRENGTH)return mono_strength_control(look)>=0;
     return control<MC_EFFECT_OFF && (control!=MC_LEVEL || look->v[MC_FILTER]);
 }
 /* The draft from Base's rows: Start from, mixed with B at its share when one is chosen */
@@ -399,6 +417,12 @@ int mono_manage_rows(const struct mono_ui *ui, const struct mono_archive *a, int
 
 void mono_reset_tool(struct mono_ui *ui)
 {
+    if (ui->tool == MT_FX) {                /* D70: the effect back to None */
+        if (mono_effect(&ui->draft) != WE_NONE)
+            ui->dirty = 1;
+        mono_effect_set(&ui->draft, WE_NONE);
+        return;
+    }
     for (int r = 0; r < mono_rows(ui->tool); r++) {
         int c = mono_control_at(ui->tool, r);
         if (c < MC_COUNT && mono_enabled(&ui->draft, c) && ui->draft.v[c] != mono_neutral[c]) {
@@ -433,7 +457,10 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
         ok_tap = key == OMK_KEY_OK && ui->page == MP_EDITOR && ui->focus;
     if (key == OMK_KEY_OK_HOLD && ui->page == MP_EDITOR && ui->focus) {    /* hold OK on a control: reset */
         int control = mono_control_at(ui->tool, ui->row[ui->tool]);
-        if (control < MC_COUNT && mono_enabled(&ui->draft, control)) {
+        if (control == MC_FX_PICK || control == MC_FX_STRENGTH) {   /* D70: the effect back to None */
+            if (mono_effect(&ui->draft) != WE_NONE) ui->dirty = 1;
+            mono_effect_set(&ui->draft, WE_NONE);
+        } else if (control < MC_COUNT && mono_enabled(&ui->draft, control)) {
             if (ui->draft.v[control] != mono_neutral[control]) ui->dirty = 1;
             ui->draft.v[control] = mono_neutral[control];
         }
@@ -482,6 +509,23 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
             if(key!=OMK_KEY_DIAL_FRONT)return MA_DRAW;
             ui->rail=0;
         }
+        if(tool==MT_FX && mono_strength_control(&ui->draft)<0)count=1;   /* D70: no strength - the effect row alone */
+        if(ui->focus && tool==MT_FX && (key==OMK_KEY_DIAL_REAR || key==OMK_KEY_DIAL_FRONT) && steps){
+            /* D70 (as colour's round 51): on Effects the rear dial the effect, the front its strength where it has one */
+            struct mono_look was=ui->draft;
+            if(key==OMK_KEY_DIAL_REAR || mono_strength_control(&ui->draft)<0)
+                mono_effect_set(&ui->draft,mono_effect(&ui->draft)+(int)steps);
+            else{
+                int c=mono_strength_control(&ui->draft),next=mono_step(c,ui->draft.v[c],steps);
+                if(c!=MC_SHADING && next<1)next=1;
+                if(c==MC_SHADING && !next)next=steps>0?1:-1;
+                ui->draft.v[c]=(signed char)next;
+            }
+            for(int c=0;c<MC_COUNT;c++)if(was.v[c]!=ui->draft.v[c])ui->dirty=1;
+            if(mono_strength_control(&ui->draft)<0)*row=0;
+            ui->live=1;
+            return MA_DRAW;
+        }
         if(ui->focus && (key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_REAR)){
             int to=*row+(key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:(int)steps);
             *row=to<0?0:to>=count?count-1:to;
@@ -516,6 +560,20 @@ enum mono_action mono_key(struct mono_ui *ui, const struct mono_archive *a, int 
                 int s=ui->share+10*steps;
                 ui->share=s<0?0:s>MIX_MAX?MIX_MAX:s;
                 if(ui->mixb>=0)mono_base_draft(ui,a);
+            }else if(control==MC_FX_PICK){      /* D70: the effect, one at a time, held at either end */
+                int e=mono_effect(&ui->draft);
+                struct mono_look was=ui->draft;
+                mono_effect_set(&ui->draft,e+(int)steps);
+                for(int c=0;c<MC_COUNT;c++)if(was.v[c]!=ui->draft.v[c])ui->dirty=1;
+            }else if(control==MC_FX_STRENGTH){
+                int c=mono_strength_control(&ui->draft);
+                if(c>=0){
+                    int next=mono_step(c,ui->draft.v[c],steps);
+                    if(c!=MC_SHADING && next<1)next=1;   /* the effect stays chosen: None is chosen above */
+                    if(c==MC_SHADING && !next)next=steps>0?1:-1;
+                    if(next!=ui->draft.v[c])ui->dirty=1;
+                    ui->draft.v[c]=(signed char)next;
+                }
             }else if(mono_enabled(&ui->draft,control)){
                 int next=mono_step(control,ui->draft.v[control],steps);
                 if(next!=ui->draft.v[control])ui->dirty=1;

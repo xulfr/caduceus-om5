@@ -14,6 +14,10 @@
 #include "../recipemix.c"
 #include "../recfile.c"
 #include "../studioarchive.c"
+/* mono.c's Effects tab (D70) steps workspace.c's effect list: its three lookups here */
+int ws_art_we(int rx) { return rx; }
+int ws_we_art(int e) { return e; }
+int ws_effect_count(void) { return WE_COUNT; }
 #include "../mono.c"
 #include "mix_vectors.h"
 

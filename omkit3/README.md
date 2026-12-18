@@ -21,6 +21,9 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   force from core's start (D55); 0026 the profile's picture mode rebuilt at the GUI's first read (D59) and Necro's
   review part 2 (names, copied service tables with refusals, guard marks; D60); 0027 `core.stills_fx` version 3:
   clarity, the effects' shape steps, Star Light, Soft Focus and Blur (top/bottom, left/right) from the RAW (D61-D66).
+  0028 from Tom's 0027 log: profile gradation back to 1 (contrast), Live View published at the rebuild (fast mono
+  shot), first profile pictures under a screen (D68, D69, D72); CADCOLOR's mono Effects tab, the held lend chosen and
+  pack-card's stale-build check (D67, D70, D71).
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
