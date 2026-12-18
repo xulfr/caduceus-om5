@@ -1,0 +1,1139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 20:00:06 +0000
+Subject: [PATCH] feat(core): Add a hook broker: claims of firmware sites
+ written all or nothing, one owner per byte.
+
+The second part of Discussion #5. A claim is one owner's set of sites - jumps at code
+sites and words of firmware tables - changed together or not at all. hook_commit checks
+every site first (its stock bytes, the driver's rules, that no other owner holds any of
+its bytes) and only then writes them the driver's way. core's own hooks are noted as the
+owner "core" when drv_code_jump puts them in, so no claim can patch bytes core changed.
+
+As agreed in the discussion: a second owner of a site is refused, never chained; a
+committed claim is never released, an uncommitted one is dropped; an owner that declared
+its sites may claim only those; words of the settings the camera saves to flash itself
+(drv_saved_cells) are refused; another loader's claims can be noted by name
+(hook_foreign) and are refused like core's. Refusals name both owners; hook_census logs
+one line per owner.
+
+Nothing outside core claims yet: the platform extensions that use it follow.
+
+Driver: drv_hook_jump (drv_code_jump without the note), drv_code_unjump, drv_code_word,
+drv_code_read, drv_code_ready, drv_saved_cells. Host test test_hook.
+---
+ Makefile                        |  10 +-
+ docs/architecture.md            |  17 ++
+ src/core/hook.c                 | 478 ++++++++++++++++++++++++++++++++
+ src/core/include/omk_drv.h      |  19 +-
+ src/core/include/omk_hook.h     |  43 +++
+ src/platform/om5m2/fw1100/drv.c | 109 +++++++-
+ tests/host/host_drv.c           |  69 +++++
+ tests/host/host_drv.h           |   8 +
+ tests/host/run.sh               |   5 +
+ tests/host/test_hook.c          | 196 +++++++++++++
+ 10 files changed, 949 insertions(+), 5 deletions(-)
+ create mode 100644 src/core/hook.c
+ create mode 100644 src/core/include/omk_hook.h
+ create mode 100644 tests/host/test_hook.c
+
+diff --git a/Makefile b/Makefile
+index 87eef81..3275377 100644
+--- a/Makefile
++++ b/Makefile
+@@ -37,7 +37,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ # report are its debug parts)
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -187,7 +187,7 @@ HOST_CC ?= gcc
+ TEST := $(OUT)/test
+ HOST_CFLAGS := -std=gnu99 -Wall -Wextra -Werror $(KIND_CFLAGS)
+ HOST_INC := -Isrc/core/include -Isrc/sdk/include -Itests/host
+-HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c dsp.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c memprobe.c))
++HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c dsp.c hook.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c memprobe.c))
+ HOST_DEPS := src/core/include/*.h src/sdk/include/*.h tests/host/host_drv.h tests/host/host_drv.c
+ HAVE_TC = $(shell command -v $(TC)gcc 2>/dev/null)
+ HAVE_NUMPY = $(shell $(PYTHON) -c "import numpy" 2>/dev/null && echo yes)
+@@ -197,6 +197,10 @@ $(TEST)/test_core: $(HOST_CORE) src/core/lens.c src/core/fxphase.c tests/host/te
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/lens.c src/core/fxphase.c tests/host/host_drv.c 		tests/host/test_core.c -o $@
+ 
++$(TEST)/test_hook: $(HOST_CORE) tests/host/test_hook.c $(HOST_DEPS)
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_hook.c -o $@
++
+ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+@@ -303,7 +307,7 @@ $(TEST)/test_dial2: src/platform/$(PLATFORM)/dial2.h tests/host/test_dial2.c src
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+-HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
++HOST_TESTS := $(TEST)/test_core $(TEST)/test_hook $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens \
+               $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 55b1d29..012651a 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -204,6 +204,23 @@ Who installs hooks:
+ - the services, when a module takes them in `module_init` (profiles, film look, ISP colour tables, grain);
+ - the event manager, after all modules are loaded, for events that have handlers.
+ 
++**The broker** (`core/hook.c`, `omk_hook.h`) is the one door for changes made by anything but `core`'s own services: a
++*claim* is one owner's set of sites - jumps at code sites and words of firmware tables - changed together or not at all.
++`hook_commit` checks every site first (its stock bytes, the driver's rules, that no other owner holds any of its bytes)
++and only then writes them the driver's way. A committed claim stays in until power-off; its words switch through
++`hook_word_set`. `core`'s own hooks are noted as the owner `core` when they go in (`drv_code_jump`), so no claim can
++patch bytes `core` changed. The rules:
++
++- one owner per byte: a site another owner holds is refused, never chained;
++- a committed claim is never released (a task of another CPU may be inside a displaced instruction or the owner's
++  code); an uncommitted one is dropped;
++- an owner that declared its sites (`hook_declare`) may claim only those;
++- words of the settings the camera saves to flash itself (`drv_saved_cells`) are refused, so nothing of ours can
++  outlive OMKit in flash (section 4.1 of CONTRIBUTING);
++- refusals name both owners in the log, and `hook_census` logs one line per owner.
++
++Nothing outside `core` makes claims yet: the platform extensions that use the broker follow in their own change.
++
+ Modules never install hooks. A module that needs to react to a firmware function uses an **event** (section 7.1); a
+ module that needs to change what the camera does uses a **service** of `core`. A new need means a new event or service in
+ `core` and the driver.
+diff --git a/src/core/hook.c b/src/core/hook.c
+new file mode 100644
+index 0000000..7875f75
+--- /dev/null
++++ b/src/core/hook.c
+@@ -0,0 +1,478 @@
++/* The hook broker (omk_hook.h). Claims are made in the core task: at core's start, and by the extensions it loads,
++ * from their ext_init only; words of committed claims are switched by their owner on CPU 0 (hook_word_set) */
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_hook.h"
++#include "omk_log.h"
++#include "omk_mem.h"
++
++enum { K_JUMP = 1, K_WORD, K_REGION };
++
++typedef struct {
++    u8 claim, kind, len, in;
++    u32 site;
++    u32 value;                              /* the jump's target, the word's value now; a region: its length */
++    u8 stock[HOOK_STOCK_MAX];
++} site_t;
++
++typedef struct {
++    const char *owner;
++    u8 used, committed;
++} claim_t;
++
++typedef struct {
++    const char *owner;
++    u32 site, len;
++    u8 foreign;                             /* another loader's claim (hook_foreign), not core's own site */
++} note_t;
++
++typedef struct {
++    const char *owner;
++    u8 kind, len;
++    u32 addr;
++    u8 stock[HOOK_STOCK_MAX];
++} decl_t;
++
++static claim_t claims[HOOK_CLAIMS];
++static site_t sites[HOOK_SITES];
++static u32 nsites;
++static note_t notes[HOOK_NOTES];
++static u32 nnotes, notes_lost;
++static decl_t decls[HOOK_DECLS];
++static u32 ndecls;
++static const char *declared[HOOK_CLAIMS];   /* owners that declared their sites (hook_declare): held to them */
++
++static int claim_ok(int c)
++{
++    return c >= 0 && c < HOOK_CLAIMS && claims[c].used;
++}
++
++static u32 site_len(const site_t *s)
++{
++    return s->kind == K_JUMP ? DRV_JUMP_LEN : s->kind == K_WORD ? 4 : s->value;
++}
++
++static int overlap(u32 a, u32 alen, u32 b, u32 blen)
++{
++    return a < b + blen && b < a + alen;
++}
++
++static int is_declarer(const char *owner)
++{
++    u32 i;
++
++    for (i = 0; i < HOOK_CLAIMS; i++)
++        if (declared[i] == owner)
++            return 1;
++    return 0;
++}
++
++/* An owner that declared its sites may claim only what it declared: the same kind, inside a declared range */
++static int in_decls(const char *owner, u32 kind, u32 addr, u32 len)
++{
++    u32 i;
++
++    if (!is_declarer(owner))
++        return 1;
++    for (i = 0; i < ndecls; i++)
++        if (decls[i].owner == owner && decls[i].kind == kind && addr >= decls[i].addr &&
++            addr + len <= decls[i].addr + (kind == K_REGION ? *(const u32 *)decls[i].stock : decls[i].len))
++            return 1;
++    return 0;
++}
++
++int hook_begin(const char *owner)
++{
++    int c;
++
++    if (!owner || !*owner)
++        return -3;
++    for (c = 0; c < HOOK_CLAIMS; c++)
++        if (!claims[c].used) {
++            claims[c].owner = owner;
++            claims[c].used = 1;
++            claims[c].committed = 0;
++            return c;
++        }
++    log_printf(OMK_LOG_ERROR, "hooks: %s: no claim free (%u)", owner, HOOK_CLAIMS);
++    return -1;
++}
++
++static int add(int c, u32 kind, u32 site, const u8 *stock, u32 len, u32 value)
++{
++    site_t *s;
++    u32 i;
++
++    if (!claim_ok(c) || claims[c].committed || (kind != K_REGION && (!stock || !len || len > HOOK_STOCK_MAX)))
++        return -1;
++    if (!in_decls(claims[c].owner, kind, site, kind == K_REGION ? value : len)) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: %x is not among its declared sites", claims[c].owner, site);
++        return -1;
++    }
++    if (nsites == HOOK_SITES) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: no site free (%u)", claims[c].owner, HOOK_SITES);
++        return -1;
++    }
++    s = &sites[nsites++];
++    s->claim = (u8)c;
++    s->kind = (u8)kind;
++    s->len = (u8)(kind == K_REGION ? 0 : len);
++    s->in = 0;
++    s->site = site;
++    s->value = value;
++    for (i = 0; kind != K_REGION && i < len; i++)
++        s->stock[i] = stock[i];
++    return 0;
++}
++
++/* A jump at site to target: stock - the bytes there now (at least the jump's own length, drv_code_jump's 5 on this
++ * platform; more are checked as context: the instructions the jump displaces), len their number */
++int hook_jump(int claim, u32 site, const u8 *stock, u32 len, void *target)
++{
++    if (!target || len < DRV_JUMP_LEN)
++        return -1;
++    return add(claim, K_JUMP, site, stock, len, (u32)(uptr)target);
++}
++
++static void word_bytes(u8 *b, u32 w)
++{
++    b[0] = (u8)w;
++    b[1] = (u8)(w >> 8);
++    b[2] = (u8)(w >> 16);
++    b[3] = (u8)(w >> 24);
++}
++
++static u32 bytes_word(const u8 *b)
++{
++    return (u32)b[0] | (u32)b[1] << 8 | (u32)b[2] << 16 | (u32)b[3] << 24;
++}
++
++/* A data word (firmware code's immediates, a table's entry): value may be its stock, the word then only reserved for
++ * hook_word_set */
++int hook_word(int claim, u32 addr, u32 stock, u32 value)
++{
++    u8 b[4];
++
++    if (addr & 3)
++        return -1;
++    word_bytes(b, stock);
++    return add(claim, K_WORD, addr, b, 4, value);
++}
++
++/* A range of firmware RAM the owner writes later, word by word (hook_word_set): nothing written at the commit */
++int hook_region(int claim, u32 addr, u32 len)
++{
++    if ((addr & 3) || !len || addr + len < addr)
++        return -1;
++    return add(claim, K_REGION, addr, 0, 0, len);
++}
++
++/* The owner of a byte range other than claim c (committed claims, core's notes, other loaders' claims), or 0 */
++static const char *held(int c, u32 site, u32 len)
++{
++    u32 i;
++
++    for (i = 0; i < nsites; i++)
++        if (sites[i].claim != c && claims[sites[i].claim].committed &&
++            claims[sites[i].claim].owner != (c >= 0 ? claims[c].owner : 0) &&
++            overlap(site, len, sites[i].site, site_len(&sites[i])))
++            return claims[sites[i].claim].owner;
++    for (i = 0; i < nnotes; i++)
++        if (overlap(site, len, notes[i].site, notes[i].len))
++            return notes[i].owner;
++    return 0;
++}
++
++static void undo(int c)
++{
++    u32 k, i;
++
++    for (k = nsites; k; k--) {
++        site_t *s = &sites[k - 1];
++
++        if (s->claim != c || !s->in || s->kind == K_REGION)
++            continue;
++        i = s->kind == K_JUMP ? drv_code_unjump(s->site, s->stock) : drv_code_word(s->site, s->value, bytes_word(s->stock));
++        if (i)
++            log_printf(OMK_LOG_ERROR, "hooks: %s: %x not put back (code %u)", claims[c].owner, s->site, i);
++        else
++            s->in = 0;
++    }
++}
++
++/* Every check of a site but the stock bytes: held by another owner, a section not loaded yet, outside the driver's
++ * memory. 0, or the hook_commit code */
++static int site_check(int c, const site_t *s)
++{
++    const char *other = held(c, s->site, site_len(s));
++
++    if (other) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: %x is held by %s, nothing written", claims[c].owner, s->site, other);
++        return -3;
++    }
++    if (!drv_code_ready(s->site, s->kind == K_REGION ? s->value : s->len)) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: %x is in a section not loaded yet (or never), nothing written",
++                   claims[c].owner, s->site);
++        return -4;
++    }
++    return 0;
++}
++
++int hook_commit(int c)
++{
++    u32 i, k, n = 0;
++    u8 now[HOOK_STOCK_MAX];
++    int rc;
++
++    if (!claim_ok(c) || claims[c].committed)
++        return -1;
++    for (i = 0; i < nsites; i++) {          /* every site checked before any is written */
++        site_t *s = &sites[i];
++
++        if (s->claim != c)
++            continue;
++        n++;
++        rc = site_check(c, s);
++        if (rc)
++            return rc;
++        if (s->kind == K_REGION)
++            continue;
++        if (drv_code_read(s->site, now, s->len)) {
++            log_printf(OMK_LOG_ERROR, "hooks: %s: %x cannot be read, nothing written", claims[c].owner, s->site);
++            return -4;
++        }
++        for (k = 0; k < s->len; k++)
++            if (now[k] != s->stock[k]) {
++                log_printf(OMK_LOG_ERROR, "hooks: %s: %x differs from its stock bytes at +%u (%02x, %02x expected), "
++                           "nothing written", claims[c].owner, s->site, k, now[k], s->stock[k]);
++                return -2;
++            }
++    }
++    if (!n)
++        return -1;
++    for (i = 0; i < nsites; i++) {
++        site_t *s = &sites[i];
++
++        if (s->claim != c || s->kind == K_REGION)
++            continue;
++        if (s->kind == K_WORD && s->value == bytes_word(s->stock)) {
++            s->in = 1;                      /* reserved at its stock value: nothing to write */
++            continue;
++        }
++        rc = s->kind == K_JUMP ? drv_hook_jump(s->site, s->stock, (void *)(uptr)s->value) :
++             drv_code_word(s->site, bytes_word(s->stock), s->value);
++        if (rc) {
++            log_printf(OMK_LOG_ERROR, "hooks: %s: the driver refused %x (code %d), the claim taken out", claims[c].owner,
++                       s->site, rc);
++            undo(c);
++            return -4;
++        }
++        s->in = 1;
++    }
++    claims[c].committed = 1;
++    log_printf(OMK_LOG_INFO, "hooks: %s: %u site%s in", claims[c].owner, n, n == 1 ? "" : "s");
++    return 0;
++}
++
++/* A word of a committed claim (a K_WORD site, or inside a region) from expect to value, the driver's way (omk_drv.h
++ * drv_code_word: past the cache, then the line written back and dropped). CPU 0, any task. 0; -1 not the owner's or bad;
++ * -2 the word is not expect (nothing written) */
++int hook_word_set(int c, u32 addr, u32 expect, u32 value)
++{
++    u32 i;
++    int rc;
++
++    if (!claim_ok(c) || !claims[c].committed || (addr & 3) || drv_cpu() != 0)
++        return -1;
++    for (i = 0; i < nsites; i++) {
++        site_t *s = &sites[i];
++
++        if (s->claim != c || !(s->kind == K_WORD ? s->site == addr : s->kind == K_REGION &&
++                                                    addr >= s->site && addr + 4 <= s->site + s->value))
++            continue;
++        rc = drv_code_word(addr, expect, value);
++        if (rc == 1)
++            return -2;
++        if (rc)
++            return -1;
++        if (s->kind == K_WORD)
++            s->value = value;
++        return 0;
++    }
++    return -1;
++}
++
++/* A claim's sites back to their stock bytes - only one that never went in whole: a failed commit (its sites are already
++ * back), or one never committed. A committed claim stays until power-off: a task of another CPU may be inside a
++ * displaced instruction or the owner's code at any time, and nothing tells when none is (its words go back with
++ * hook_word_set). 0; -1 bad claim; -3 committed */
++int hook_release(int c)
++{
++    u32 i, k = 0;
++
++    if (!claim_ok(c))
++        return -1;
++    if (claims[c].committed) {
++        log_printf(OMK_LOG_WARN, "hooks: %s: a committed claim stays in until power-off", claims[c].owner);
++        return -3;
++    }
++    undo(c);
++    for (i = 0; i < nsites; i++)
++        if (sites[i].claim != c)
++            mem_copy(&sites[k++], &sites[i], sizeof(sites[0]));
++    nsites = k;
++    claims[c].used = 0;
++    return 0;
++}
++
++/* The owner's init is over (it returned, whatever its result): claims it did not commit are dropped; committed ones
++ * stay (hook_release). The number of committed claims kept */
++u32 hook_init_done(const char *owner)
++{
++    int c;
++    u32 kept = 0;
++
++    for (c = 0; c < HOOK_CLAIMS; c++) {
++        if (!claims[c].used || claims[c].owner != owner)
++            continue;
++        if (claims[c].committed)
++            kept++;
++        else
++            hook_release(c);
++    }
++    return kept;
++}
++
++/* The owner's declarations (the .OMX's claims resource, before its ext_init): every jump and word must be its stock and
++ * free now, every region free, or nothing of the owner runs. 0; -2 a site is not its stock; -3 held by another owner;
++ * -4 not readable, a section not loaded, or no room; -5 a word or region on settings the camera saves to flash itself
++ * (drv_saved_cells) */
++int hook_declare(const char *owner, u32 kind, u32 addr, u32 len, const u8 *stock)
++{
++    decl_t *d;
++    u8 now[HOOK_STOCK_MAX];
++    const char *other;
++    u32 i, k = kind == HOOK_DECL_JUMP ? K_JUMP : kind == HOOK_DECL_WORD ? K_WORD : K_REGION;
++
++    if (!owner || !len || (k != K_REGION && (len > HOOK_STOCK_MAX || !stock)) || (k == K_JUMP && len < DRV_JUMP_LEN) ||
++        (k == K_WORD && (len != 4 || (addr & 3))))
++        return -1;
++    if (ndecls == HOOK_DECLS)
++        return -4;
++    other = held(-1, addr, k == K_JUMP ? DRV_JUMP_LEN : len);
++    if (other) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x is held by %s", owner, addr, other);
++        return -3;
++    }
++    for (i = 0; i < ndecls; i++)            /* two declarers on one byte: the second is refused, as at a commit */
++        if (decls[i].owner != owner && overlap(addr, len, decls[i].addr, decls[i].kind == K_REGION ?
++                                               *(const u32 *)decls[i].stock : decls[i].len)) {
++            log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x is declared by %s", owner, addr, decls[i].owner);
++            return -3;
++        }
++    if (k != K_JUMP && drv_saved_cells(addr, len)) {   /* OM Kit rule 4.1: never cells the camera saves to flash */
++        log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x holds settings the camera saves to flash itself", owner, addr);
++        return -5;
++    }
++    if (!drv_code_ready(addr, len))
++        return -4;
++    if (k != K_REGION) {
++        if (drv_code_read(addr, now, len))
++            return -4;
++        for (i = 0; i < len; i++)
++            if (now[i] != stock[i]) {
++                log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x differs from its stock bytes at +%u", owner, addr, i);
++                return -2;
++            }
++    }
++    for (i = 0; i < HOOK_CLAIMS && declared[i] != owner; i++)
++        ;
++    if (i == HOOK_CLAIMS) {
++        for (i = 0; i < HOOK_CLAIMS && declared[i]; i++)
++            ;
++        if (i == HOOK_CLAIMS)
++            return -4;
++        declared[i] = owner;
++    }
++    d = &decls[ndecls++];
++    d->owner = owner;
++    d->kind = (u8)k;
++    d->len = (u8)(k == K_REGION ? 0 : len);
++    d->addr = addr;
++    if (k == K_REGION)
++        mem_copy(d->stock, &len, 4);
++    else
++        mem_copy(d->stock, stock, len);
++    return 0;
++}
++
++/* The owner failed before running: its declarations go, so another may declare the bytes */
++void hook_undeclare(const char *owner)
++{
++    u32 i, k = 0;
++
++    for (i = 0; i < ndecls; i++)
++        if (decls[i].owner != owner)
++            mem_copy(&decls[k++], &decls[i], sizeof(decls[0]));
++    ndecls = k;
++    for (i = 0; i < HOOK_CLAIMS; i++)
++        if (declared[i] == owner)
++            declared[i] = 0;
++}
++
++static void note_add(const char *owner, u32 site, u32 len, u8 foreign)
++{
++    u32 i;
++
++    for (i = 0; i < nnotes; i++)
++        if (notes[i].site == site && notes[i].owner == owner)
++            return;
++    if (nnotes == HOOK_NOTES) {
++        notes_lost++;
++        return;
++    }
++    notes[nnotes].owner = owner;
++    notes[nnotes].site = site;
++    notes[nnotes].len = len;
++    notes[nnotes].foreign = foreign;
++    nnotes++;
++}
++
++void hook_note(const char *owner, u32 site, u32 len)
++{
++    note_add(owner, site, len, 0);
++}
++
++/* Another loader's claim (OMKIT\CLAIMS.TXT, module.c): a clash with it is refused and logged by its name. The owner's
++ * string must stay */
++void hook_foreign(const char *owner, u32 site, u32 len)
++{
++    if (owner && len)
++        note_add(owner, site, len, 1);
++}
++
++int hook_census(void)
++{
++    u32 i, n, f = 0;
++    int owners = 0, c;
++
++    for (i = 0; i < nnotes; i++)
++        f += notes[i].foreign;
++    if (nnotes - f) {
++        log_printf(OMK_LOG_INFO, "hooks: core: %u sites%s", nnotes - f, notes_lost ? " (more not listed)" : "");
++        owners++;
++    }
++    for (i = 0; i < nnotes; i++)
++        if (notes[i].foreign)
++            log_printf(OMK_LOG_INFO, "hooks: %s (another loader): %x, %u bytes", notes[i].owner, notes[i].site,
++                       notes[i].len);
++    for (c = 0; c < HOOK_CLAIMS; c++) {
++        if (!claims[c].used || !claims[c].committed)
++            continue;
++        for (i = n = 0; i < nsites; i++)
++            n += sites[i].claim == c;
++        log_printf(OMK_LOG_INFO, "hooks: %s: %u sites", claims[c].owner, n);
++        owners++;
++    }
++    return owners;
++}
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 8e02198..56ede4e 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -21,6 +21,7 @@ typedef struct {
+ 
+ const char *drv_name(void);
+ const char *drv_platform(void);             /* the owner name of its own services ("om5m2"): "<platform>.*" */
++int drv_saved_cells(u32 addr, u32 len);     /* 1 - the range holds settings the camera saves to flash itself */
+ const char *drv_root(void);                /* OMKit folder on the card, with a trailing separator */
+ char drv_sep(void);                        /* directory separator */
+ int drv_check(void);                    /* 0: the firmware is the one the driver was built for */
+@@ -137,9 +138,25 @@ void drv_code_sync(void *exec, u32 size);
+ int drv_ev_supported(u32 event, u32 *phases);
+ int drv_ev_install(u32 event);
+ 
+-/* jmp in firmware code to target. 0 - installed; 1 - unexpected bytes in place; 2 - crosses a cache line */
++/* jmp in firmware code to target. 0 - installed; 1 - unexpected bytes in place; 2 - crosses a cache line. Core's own
++ * hooks: the site is noted with the broker as core's (omk_hook.h) */
+ int drv_code_jump(u32 site, const u8 *before, void *target);
+ 
++/* The broker's primitives (core/hook.c): DRV_JUMP_LEN bytes of a jump; drv_hook_jump - drv_code_jump without the note
++ * (the broker keeps the claim); drv_code_unjump - the stock bytes back where our jump is (0; 1 not our jump there; 2 a
++ * line); drv_code_word - a firmware data word from stock to value, the driver's way (past the cache, under the lock;
++ * the writing CPU's line written back and dropped, never a bare invalidate: memory.md section 6), read back: 0; 1 not
++ * stock; 2 not a firmware word; drv_code_read - len bytes as they are in memory, past the cache: 0, -1 not firmware
++ * memory. Core task, or a CPU 0 task (hook_word_set) */
++#define DRV_JUMP_LEN 5
++int drv_hook_jump(u32 site, const u8 *before, void *target);
++int drv_code_unjump(u32 site, const u8 *before);
++int drv_code_word(u32 addr, u32 stock, u32 value);
++int drv_code_read(u32 addr, u8 *out, u32 len);
++
++/* drv_code_ready: 1 - the range is firmware memory in place now (no section of it still to load), 0 not */
++int drv_code_ready(u32 addr, u32 len);
++
+ /* Power hooks (core/power.c): install hook i, its name in *name; the result as drv_code_jump,
+  * -1 - no more hooks. The hooks call power_hook (omk_power.h) from firmware tasks.
+  * drv_power_reason: name of a firmware power-off reason or 0 */
+diff --git a/src/core/include/omk_hook.h b/src/core/include/omk_hook.h
+new file mode 100644
+index 0000000..73d6465
+--- /dev/null
++++ b/src/core/include/omk_hook.h
+@@ -0,0 +1,43 @@
++/* The hook broker: the one door through which firmware is changed, by core and by the platform's extensions.
++ *
++ * A claim is one owner's set of sites, changed together or not at all: a jump at a code site (the driver's jump, as
++ * drv_code_jump writes it) or a data word (a firmware table's entry). hook_commit checks every site of the claim first -
++ * its stock bytes, the driver's own rules (an instruction cache line, the protected range) and that no other owner holds
++ * any of its bytes - and only then writes them all, the driver's way (uncached, under the lock). hook_release puts the
++ * stock bytes back. Core's own hooks are noted as the owner "core" when they go in (drv_code_jump), so an extension can
++ * never patch bytes core changed. Refusals name both owners in the log; core logs one line per claim committed.
++ *
++ * Rules (docs/extensions.md, section "The broker's rules"): one owner per byte - a site another owner holds is refused,
++ * never chained (sharing goes through named events); an extension claims in its ext_init only and commits as the last
++ * step of it; a committed claim stays in until power-off (hook_release refuses it: a task of another CPU may be inside
++ * a displaced instruction or the owner's code); its words switch with hook_word_set. An extension declares every site
++ * and RAM region in its file (hook_declare, before its ext_init) and may claim only those. Other loaders' claims
++ * (hook_foreign) and sections loaded after boot (drv_code_ready) are refused by name. */
++#ifndef OMK_HOOK_H
++#define OMK_HOOK_H
++
++#include "omk_types.h"
++
++#define HOOK_CLAIMS 16
++#define HOOK_SITES 96
++#define HOOK_NOTES 96                       /* core's own sites, for the census and the overlap check */
++#define HOOK_STOCK_MAX 8                    /* bytes of a jump site's stock instruction(s) checked */
++#define HOOK_DECLS 64
++enum { HOOK_DECL_JUMP = 1, HOOK_DECL_WORD = 2, HOOK_DECL_REGION = 3 };  /* the claims resource's kinds (omk_mod.h) */
++
++int hook_begin(const char *owner);          /* a new claim: its number (>= 0); -1 no room, -3 bad */
++int hook_jump(int claim, u32 site, const u8 *stock, u32 len, void *target);
++int hook_word(int claim, u32 addr, u32 stock, u32 value);   /* value == stock: reserved for hook_word_set */
++int hook_region(int claim, u32 addr, u32 len);  /* firmware RAM the owner writes with hook_word_set: nothing written */
++int hook_commit(int claim);                 /* 0 all in; -1 bad claim; -2 a site differs from its stock (the log names it);
++                                               -3 another owner holds it; -4 the driver refused it (a line, a range) */
++int hook_release(int claim);                /* an uncommitted claim dropped: 0; -1 bad claim; -3 committed (stays) */
++int hook_word_set(int claim, u32 addr, u32 expect, u32 value);  /* CPU 0: 0; -1 not the claim's; -2 not expect */
++u32 hook_init_done(const char *owner);      /* after its init: uncommitted claims dropped; the committed ones counted */
++int hook_declare(const char *owner, u32 kind, u32 addr, u32 len, const u8 *stock);  /* before its init: 0, -2, -3, -4 */
++void hook_undeclare(const char *owner);
++void hook_foreign(const char *owner, u32 site, u32 len);   /* another loader's claim, by its name */
++void hook_note(const char *owner, u32 site, u32 len);   /* a site another path changed (core's drv_code_jump) */
++int hook_census(void);                      /* core's log: one line per owner with its sites; the number of owners */
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index ec5b91d..e137a4a 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -1,6 +1,7 @@
+ /* OM-5 Mark II driver, firmware 1.1. Firmware addresses live only here, in thunks.s and in fw.ld. */
+ #include "omk_drv.h"
+ #include "omk_ev.h"
++#include "omk_hook.h"
+ #include "omk_power.h"
+ #include "regions.h"
+ 
+@@ -80,6 +81,25 @@ const char *drv_name(void)
+     return "om5m2 fw1100";
+ }
+ 
++/* The camera's settings as it saves them to flash itself (storage.md section 5): the settings store M's RAM image, every
++ * layer (the working values at 0x62455de4, s32 per setting id, and the user layer, Myset and slots around it), and the
++ * byte copies of the settings at 0x6346b22a..0x6347e97c. Found in an emulator on stock 1.1 by the WB shifts 1592
++ * and 1605 written through the editors' setter; either alias. The broker refuses words and
++ * regions there (OM Kit rule 4.1): a value put there could outlive OMKit in flash */
++static const struct {
++    u32 lo, hi;
++} saved[] = {{0x62420000u, 0x62460000u}, {0x63460000u, 0x63480000u}};
++
++int drv_saved_cells(u32 addr, u32 len)
++{
++    u32 i, a = addr & ~DRV_UNCACHED;
++
++    for (i = 0; i < sizeof(saved) / sizeof(saved[0]); i++)
++        if (a < saved[i].hi && a + len > saved[i].lo)
++            return 1;
++    return 0;
++}
++
+ const char *drv_root(void)
+ {
+     return "C:\\OMKIT\\";
+@@ -228,7 +248,7 @@ u32 drv_restart_cause(void)
+ /* Under the firmware lock: no task of CPU 0 can run the site while bytes 1..4 are new and byte 0 is still the old opcode.
+  * Byte 0 goes last, so until then the old instruction's first byte stays. CPUs 1 and 2 are not stopped: sites they run
+  * (live view) are a known residual risk of the order */
+-int drv_code_jump(u32 site, const u8 *before, void *target)
++int drv_hook_jump(u32 site, const u8 *before, void *target)
+ {
+     volatile u8 *p = (volatile u8 *)(site + UNCACHED);
+     u32 rel = (u32)target - site, st;
+@@ -249,6 +269,93 @@ int drv_code_jump(u32 site, const u8 *before, void *target)
+     return 0;
+ }
+ 
++int drv_code_jump(u32 site, const u8 *before, void *target)
++{
++    int rc = drv_hook_jump(site, before, target);
++
++    if (!rc)
++        hook_note("core", site, JMP_LEN);
++    return rc;
++}
++
++/* Our jump at site back to the stock bytes: the opcode first, so the old bytes after it never run as a jump's */
++int drv_code_unjump(u32 site, const u8 *before)
++{
++    volatile u8 *p = (volatile u8 *)(site + UNCACHED);
++    u32 st;
++    int k;
++
++    if (site / ICACHE_LINE != (site + JMP_LEN - 1) / ICACHE_LINE)
++        return 2;
++    st = drv_lock();
++    if (p[0] != JMP_D32) {
++        drv_unlock(st);
++        return 1;
++    }
++    p[0] = before[0];
++    for (k = 1; k < JMP_LEN; k++)
++        p[k] = before[k];
++    drv_unlock(st);
++    return 0;
++}
++
++/* Firmware memory the broker may read and write: the main program's code and data, and the RAM above it up to the end of
++ * the loaded language's string tables (their records at 0x6407f540, 512 KB: the highest RAM the firmware is known to
++ * use for anything a claim may name) */
++#define FW_LO 0x60000200u
++#define FW_HI 0x64100000u
++
++int drv_code_read(u32 addr, u8 *out, u32 len)
++{
++    u32 k;
++
++    if (addr < FW_LO || addr + len > FW_HI || addr + len < addr)
++        return -1;
++    for (k = 0; k < len; k++)
++        out[k] = *(const volatile u8 *)(addr + k + UNCACHED);
++    return 0;
++}
++
++int drv_dcache_wbinv_fw(u32 addr, u32 len);  /* thunks.s */
++
++/* A firmware data word (the broker's words: immediates in code, a table's entry, RAM): written only past the cache, under
++ * the lock, if it is stock. Outside the protected range this CPU's line is written back and dropped before (so no dirty
++ * copy of it lands on the new word later) and after (so the next cached read fetches it) with 0x60844232 - never the bare
++ * invalidate (memory.md, section 6, rule 3). In the protected range the line is never dirty: pushed out by reading.
++ * No instruction-cache drop is known on this firmware: a word of code is one aligned word, so a CPU runs either the old
++ * or the new one. 0; 1 not stock (or not read back); 2 not firmware memory */
++int drv_code_word(u32 addr, u32 stock, u32 value)
++{
++    volatile u32 *u = (volatile u32 *)(addr + UNCACHED);
++    int prot = addr >= GUARD_LO && addr < GUARD_HI;
++    u32 st;
++
++    if ((addr & 3) || addr < FW_LO || addr + 4 > FW_HI)
++        return 2;
++    if (!prot)
++        drv_dcache_wbinv_fw(addr & ~15u, 16);
++    st = drv_lock();
++    if (*u != stock) {
++        drv_unlock(st);
++        return 1;
++    }
++    *u = value;
++    drv_unlock(st);
++    if (prot)
++        drv_dcache_evict();
++    else
++        drv_dcache_wbinv_fw(addr & ~15u, 16);
++    return *u == value ? 0 : 1;
++}
++
++/* Every section is in place when core starts (the loader waits for the ten bits, 0x3ff; firmware.md, section 2); the
++ * firmware unpacks sections 6/7 again at a sleep or a language change, which only puts their stock bytes back (a claim's
++ * words then read as stock: hook_word_set says -2). 1 - the range may be claimed */
++int drv_code_ready(u32 addr, u32 len)
++{
++    return addr >= FW_LO && addr + len <= FW_HI && addr + len >= addr;
++}
++
+ int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s */
+ 
+ /* Debug build's [core] fw_cache_inv only: not the way to drop a line after a write past the cache. The range check
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index badf5d8..328fbee 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -308,6 +308,75 @@ void drv_fwheap_free(void *p)
+     free(b);
+ }
+ 
++unsigned char host_fw[HOST_FW_SIZE];
++int host_hook_refuse;
++
++static unsigned char *host_fw_at(u32 addr, u32 len)
++{
++    if (addr < HOST_FW_BASE || addr + len > HOST_FW_BASE + HOST_FW_SIZE)
++        return 0;
++    return host_fw + (addr - HOST_FW_BASE);
++}
++
++int drv_code_read(u32 addr, u8 *out, u32 len)
++{
++    unsigned char *p = host_fw_at(addr, len);
++
++    if (!p)
++        return -1;
++    memcpy(out, p, len);
++    return 0;
++}
++
++int drv_hook_jump(u32 site, const u8 *before, void *target)
++{
++    unsigned char *p = host_fw_at(site, 5);
++    u32 rel = (u32)(uptr)target - site;
++
++    if (host_hook_refuse)
++        return host_hook_refuse;
++    if (!p || memcmp(p, before, 5))
++        return 1;
++    p[0] = 0xdc;
++    memcpy(p + 1, &rel, 4);
++    return 0;
++}
++
++int drv_code_unjump(u32 site, const u8 *before)
++{
++    unsigned char *p = host_fw_at(site, 5);
++
++    if (!p || p[0] != 0xdc)
++        return 1;
++    memcpy(p, before, 5);
++    return 0;
++}
++
++int drv_code_word(u32 addr, u32 stock, u32 value)
++{
++    unsigned char *p = host_fw_at(addr, 4);
++    u32 now;
++
++    if (!p || (addr & 3))
++        return 2;
++    memcpy(&now, p, 4);
++    if (now != stock)
++        return 1;
++    memcpy(p, &value, 4);
++    return 0;
++}
++
++int drv_code_ready(u32 addr, u32 len)
++{
++    return host_fw_at(addr, len) != 0;
++}
++
++/* The host's "settings the camera saves": HOST_SAVED_LO..+HOST_SAVED_LEN of the broker's firmware */
++int drv_saved_cells(u32 addr, u32 len)
++{
++    return addr < HOST_SAVED_LO + HOST_SAVED_LEN && addr + len > HOST_SAVED_LO;
++}
++
+ const char *drv_platform(void)
+ {
+     return "host";
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index ba68c5d..5a450ca 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -57,6 +57,14 @@ extern u32 host_keys;
+ extern int host_in_task;
+ extern int host_find;                   /* 1 - drv_findfirst lists the host folder */
+ extern int host_restarts;               /* drv_restart_request calls */
++/* The broker's firmware (core/hook.c): HOST_FW_SIZE bytes standing for firmware at HOST_FW_BASE; the jump the driver
++ * writes is 0xdc and the target's offset from the site; host_hook_refuse - drv_hook_jump answers this (0 - writes) */
++#define HOST_FW_BASE 0x60100000u
++#define HOST_FW_SIZE 4096
++#define HOST_SAVED_LO (HOST_FW_BASE + 0xc00)   /* drv_saved_cells: settings "the camera saves" */
++#define HOST_SAVED_LEN 0x100
++extern unsigned char host_fw[HOST_FW_SIZE];
++extern int host_hook_refuse;
+ extern u32 host_fopen_us;               /* each drv_fopen moves the clock on by this (0: no time passes) */
+ 
+ /* The test scenario without hands */
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 470632d..e8c0e32 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -35,6 +35,11 @@ for group in all cfg mem spare power lever uihold kind; do
+     if [ "$out" = ok ]; then pass "core: $group"; else fail "core: $group"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# The hook broker (tests/host/test_hook.c): claims all or nothing, sites held by core or another owner, release, declared sites, saved cells
++mkdir "$tmp/hook"
++out=$("$BIN/test_hook" "$tmp/hook" 2>&1)
++if [ "$out" = ok ]; then pass "core: hook broker"; else fail "core: hook broker"; echo "$out" | sed 's/^/        /'; fi
++
+ # The effects in RAW as a user sets them (core/fxphase.c), both build kinds: no [optics] section and no programs (a
+ # release build: one warning, no phase), effects = off, the old keys of the optics layer (one warning), the programs
+ # with lens = off and lens = on without a lens table, the DSP service not started
+diff --git a/tests/host/test_hook.c b/tests/host/test_hook.c
+new file mode 100644
+index 0000000..357e458
+--- /dev/null
++++ b/tests/host/test_hook.c
+@@ -0,0 +1,196 @@
++/* The hook broker (core/hook.c) against the stub driver's firmware (tests/host/host_drv.c, host_fw): claims of jumps and
++ * words, all or nothing, a site held by core or another owner, no release after a commit, words switched, regions,
++ * declared sites, other loaders' claims, the census.
++ * Run: test_hook <empty directory>; tests/host/run.sh runs it */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_hook.h"
++#include "omk_log.h"
++#include "omk_mem.h"
++#include "host_drv.h"
++
++static int failed;
++
++void modules_power(u32 event)
++{
++    (void)event;
++}
++
++#define CHECK(c)                                                                \
++    do {                                                                        \
++        if (!(c)) {                                                             \
++            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);             \
++            failed++;                                                           \
++        }                                                                       \
++    } while (0)
++
++static char *read_log(void)
++{
++    char p[512];
++    FILE *f;
++    long n;
++    char *t;
++
++    log_flush();
++    snprintf(p, sizeof(p), "%s/LOG/CORE.LOG", host_dir);
++    f = fopen(p, "rb");
++    if (!f)
++        return 0;
++    fseek(f, 0, SEEK_END);
++    n = ftell(f);
++    fseek(f, 0, SEEK_SET);
++    t = calloc(1, n + 1);
++    if (fread(t, 1, n, f) != (size_t)n)
++        n = 0;
++    fclose(f);
++    return t;
++}
++
++#define AT(off) (HOST_FW_BASE + (off))
++
++static u32 word_at(u32 off)
++{
++    u32 w;
++
++    memcpy(&w, host_fw + off, 4);
++    return w;
++}
++
++int main(int argc, char **argv)
++{
++    static const u8 code1[6] = {0xcf, 0xf0, 0xf8, 0xfe, 0xc8, 0x11};
++    static const u8 code2[5] = {0xfc, 0xcc, 0x01, 0x00, 0x08};
++    u8 saved[HOST_FW_SIZE];
++    int a, b, c;
++    char *t;
++
++    if (argc < 2)
++        return 2;
++    host_dir = argv[1];
++    mem_init();
++    log_setup(1, OMK_LOG_DEBUG);
++    memcpy(host_fw + 0x100, code1, 6);
++    memcpy(host_fw + 0x200, code2, 5);
++    memcpy(host_fw + 0x300, code2, 5);
++    host_fw[0x400] = 0x10;                  /* a word 0x10 */
++    memcpy(saved, host_fw, sizeof(saved));
++
++    /* one claim, a jump with context and a word: checked, then all written; the word's cache evicted once */
++    a = hook_begin("EXTA");
++    CHECK(a >= 0);
++    CHECK(hook_jump(a, AT(0x100), code1, 6, (void *)(uptr)AT(0x800)) == 0);
++    CHECK(hook_word(a, AT(0x400), 0x10, 0x60100900) == 0);
++    CHECK(hook_word(a, AT(0x402), 0, 1) == -1);              /* unaligned */
++    CHECK(hook_jump(a, AT(0x100), code1, 4, (void *)(uptr)AT(0x800)) == -1);   /* shorter than a jump */
++    CHECK(hook_commit(a) == 0);
++    CHECK(host_fw[0x100] == 0xdc && host_fw[0x105] == 0x11 && word_at(0x400) == 0x60100900);
++    CHECK(hook_commit(a) == -1);                             /* once */
++    CHECK(hook_jump(a, AT(0x300), code2, 5, (void *)1) == -1);   /* a committed claim takes no more sites */
++
++    /* another owner on any byte of a held jump: refused, nothing of its claim written */
++    b = hook_begin("EXTB");
++    CHECK(b >= 0 && b != a);
++    CHECK(hook_jump(b, AT(0x300), code2, 5, (void *)(uptr)AT(0x900)) == 0);
++    CHECK(hook_jump(b, AT(0x103), host_fw + 0x103, 5, (void *)(uptr)AT(0x900)) == 0);
++    CHECK(hook_commit(b) == -3);
++    CHECK(!memcmp(host_fw + 0x300, code2, 5));
++    CHECK(hook_release(b) == 0);
++
++    /* core's own site (noted by drv_code_jump): nobody else may claim it */
++    hook_note("core", AT(0x200), 5);
++    hook_note("core", AT(0x200), 5);                         /* noted once */
++    b = hook_begin("EXTB");
++    CHECK(hook_jump(b, AT(0x200), code2, 5, (void *)(uptr)AT(0x900)) == 0);
++    CHECK(hook_commit(b) == -3 && !memcmp(host_fw + 0x200, code2, 5));
++    CHECK(hook_release(b) == 0);
++
++    /* stock bytes differ: refused before anything is written; the driver refusing a write: the claim taken out */
++    b = hook_begin("EXTB");
++    CHECK(hook_jump(b, AT(0x300), code2, 5, (void *)(uptr)AT(0x900)) == 0);
++    CHECK(hook_word(b, AT(0x500), 0x1234, 7) == 0);
++    CHECK(hook_commit(b) == -2 && !memcmp(host_fw + 0x300, code2, 5) && word_at(0x500) == 0);
++    CHECK(hook_release(b) == 0);
++    b = hook_begin("EXTB");
++    CHECK(hook_word(b, AT(0x500), 0, 7) == 0);
++    CHECK(hook_jump(b, AT(0x300), code2, 5, (void *)(uptr)AT(0x900)) == 0);
++    host_hook_refuse = 2;
++    CHECK(hook_commit(b) == -4 && word_at(0x500) == 0 && !memcmp(host_fw + 0x300, code2, 5));
++    host_hook_refuse = 0;
++    CHECK(hook_release(b) == 0);
++    CHECK(hook_commit(b) == -1);                             /* released: no such claim */
++
++    /* outside the firmware the driver knows: refused at the check */
++    c = hook_begin("EXTC");
++    CHECK(hook_word(c, 0x10, 0, 1) == 0 && hook_commit(c) == -4);
++    CHECK(hook_release(c) == 0);
++
++    /* the census: core and EXTA. A committed claim stays in: no release (a CPU may be inside it) */
++    CHECK(hook_census() == 2);
++    CHECK(hook_release(a) == -3 && word_at(0x400) == 0x60100900 && host_fw[0x100] == 0xdc);
++    CHECK(hook_init_done("EXTA") == 1);
++
++    /* words switched by their owner after the commit: a reserved word (value = stock) and a region */
++    b = hook_begin("EXTB");
++    CHECK(hook_word(b, AT(0x600), 0, 0) == 0 && hook_region(b, AT(0x700), 16) == 0);
++    CHECK(hook_region(b, AT(0x702), 4) == -1);                /* unaligned */
++    CHECK(hook_word_set(b, AT(0x600), 0, 9) == -1);           /* not committed yet */
++    CHECK(hook_commit(b) == 0 && word_at(0x600) == 0);        /* reserved: nothing written */
++    CHECK(hook_word_set(b, AT(0x600), 0, 9) == 0 && word_at(0x600) == 9);
++    CHECK(hook_word_set(b, AT(0x600), 0, 8) == -2 && word_at(0x600) == 9);
++    CHECK(hook_word_set(b, AT(0x70c), 0, 3) == 0 && word_at(0x70c) == 3);
++    CHECK(hook_word_set(b, AT(0x710), 0, 3) == -1);           /* past the region */
++    CHECK(hook_word_set(a, AT(0x70c), 3, 4) == -1);           /* another owner's */
++    c = hook_begin("EXTC");                                    /* nobody else on a region's byte */
++    CHECK(hook_word(c, AT(0x704), 0, 1) == 0 && hook_commit(c) == -3 && word_at(0x704) == 0);
++    CHECK(hook_release(c) == 0);
++
++    /* declared sites: checked at once, and the owner may claim only them */
++    CHECK(hook_declare("EXTD", HOOK_DECL_JUMP, AT(0x300), 5, code2) == 0);
++    CHECK(hook_declare("EXTD", HOOK_DECL_WORD, AT(0x800), 4, (const u8 *)"\0\0\0\0") == 0);
++    CHECK(hook_declare("EXTD", HOOK_DECL_REGION, AT(0x900), 32, 0) == 0);
++    CHECK(hook_declare("EXTD", HOOK_DECL_JUMP, AT(0x100), 6, code1) == -3);   /* EXTA holds it */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, AT(0x904), 4, (const u8 *)"\0\0\0\0") == -3);   /* EXTD declared it */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, AT(0xa00), 4, (const u8 *)"\1\0\0\0") == -2);   /* not its stock */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, 0x10, 4, (const u8 *)"\0\0\0\0") == -4);         /* not firmware */
++    /* OM Kit rule 4.1: never cells the camera saves to flash itself, a word or a region over them */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, HOST_SAVED_LO + 8, 4, (const u8 *)"\0\0\0\0") == -5);
++    CHECK(hook_declare("EXTE", HOOK_DECL_REGION, HOST_SAVED_LO - 16, 32, 0) == -5);
++    CHECK(hook_declare("EXTE", HOOK_DECL_REGION, HOST_SAVED_LO + HOST_SAVED_LEN, 16, 0) == 0);   /* just past them */
++    c = hook_begin("EXTD");
++    CHECK(hook_word(c, AT(0x804), 0, 1) == -1);               /* not declared */
++    CHECK(hook_region(c, AT(0x900), 64) == -1);               /* larger than declared */
++    CHECK(hook_jump(c, AT(0x300), code2, 5, (void *)(uptr)AT(0x900)) == 0 && hook_word(c, AT(0x800), 0, 2) == 0 &&
++          hook_region(c, AT(0x910), 16) == 0 && hook_commit(c) == 0);
++    hook_undeclare("EXTE");
++
++    /* another loader's claim: refused by its name */
++    hook_foreign("otherldr", AT(0xb00), 8);
++    c = hook_begin("EXTF");
++    CHECK(hook_word(c, AT(0xb04), 0, 1) == 0 && hook_commit(c) == -3 && word_at(0xb04) == 0);
++    CHECK(hook_init_done("EXTF") == 0 && hook_word_set(c, AT(0xb04), 0, 1) == -1);   /* dropped: no such claim */
++    CHECK(hook_declare("EXTF", HOOK_DECL_WORD, AT(0xb00), 4, (const u8 *)"\0\0\0\0") == -3);
++
++    t = read_log();
++    CHECK(t && strstr(t, "hooks: EXTA: 2 sites in"));
++    CHECK(t && strstr(t, "hooks: EXTB: 60100103 is held by EXTA, nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTB: 60100200 is held by core, nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTB: 60100500 differs from its stock bytes at +0 (00, 34 expected), nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTB: the driver refused 60100300 (code 2), the claim taken out"));
++    CHECK(t && strstr(t, "hooks: core: 1 sites") && strstr(t, "hooks: EXTA: 2 sites\r\n"));
++    CHECK(t && strstr(t, "hooks: EXTA: a committed claim stays in until power-off"));
++    CHECK(t && strstr(t, "hooks: EXTC: 60100704 is held by EXTB, nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTD: declared 60100100 is held by EXTA"));
++    CHECK(t && strstr(t, "hooks: EXTE: declared 60100904 is declared by EXTD"));
++    CHECK(t && strstr(t, "hooks: EXTD: 60100804 is not among its declared sites"));
++    CHECK(t && strstr(t, "hooks: EXTF: 60100b04 is held by otherldr, nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTF: declared 60100b00 is held by otherldr"));
++    free(t);
++    if (failed)
++        fprintf(stderr, "%d checks failed\n", failed);
++    else
++        printf("ok\n");
++    return failed != 0;
++}

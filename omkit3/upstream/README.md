@@ -21,7 +21,14 @@ ccd6cc7, folded into our queue as 0031); 05 = #8 (log-warn-flush), 06 = #9 (usb-
 08 = #11 (frozen-rescue), 09 = #12 (grain-header-index; the fork's old `grain-index` branch is unused, the session could not
 delete it). PR text in the project folder omkit-proposal/prs/.
 
-Not cut yet, on purpose: PRs 2-4 (broker, extensions, events) build on the registry's final shape, so they are cut
+Cut 2026-12-18 evening, stacked on PR 1 (branches on the fork; raise each once the one below merges, so its diff is
+its own): `02-broker.patch` (fork branch hook-broker, on svc-registry) and `03-extensions-events.patch` (extensions-events,
+on hook-broker). PR 3 joins Necro's parts 3 and 4: the extension table carries ev_declare/ev_raise, and without events an
+extension could only share a site as a second owner. Left out of them for later PRs: the driver's om5m2.ui_* events,
+om5m2.settings / om5m2.still / core.draw (PR 13/14/16), the stills services, boot timing (PR 11), the guard marks.
+make test passes on each (both kinds), CORE.BIN builds.
+
+Earlier note (before the cut): PRs 2-4 (broker, extensions, events) build on the registry's final shape, so they are cut
 after Necro reviews PR 1. PRs 10-16 touch the files that 2-4 change (module.c, drv.c, main.c) and follow them.
 
 ## Discussion 5, read again 2026-12-18 ~17:00 UK
