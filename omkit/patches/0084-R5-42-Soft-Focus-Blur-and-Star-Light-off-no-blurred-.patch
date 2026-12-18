@@ -1,0 +1,40 @@
+From 935ff27b6ce9007bdfc7fbdb712387a8b833abf0 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 16:37:28 +0000
+Subject: [PATCH] R5-42: Soft Focus, Blur and Star Light off - no blurred copy
+ in Live View, and the planner's stills hang
+
+Round 57: the profile's Live View frame (format 1) is not a picture the core can read (magenta), and the copy cost
+10 ms a frame on CPU 2. A Star Light photo hung again (the planner's stills route).
+---
+ src/core/grain.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index eea3fbb..cc0efaf 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -353,8 +353,8 @@ static u32 art_form(u32 art)
+  * up); core 0083: the driver shrinks the last frame itself; their stills plain (the planner's hung). 0 none (Star Light) */
+ static u32 art_live_form(u32 art)
+ {
+-    return art_form(art) ? art_form(art) : art == OMK_ART_SOFT ? 4 : art == OMK_ART_BLUR_TB ? 5 :
+-           art == OMK_ART_BLUR_LR ? 6 : 0;
++    return art_form(art);                   /* core 0084: Soft Focus and Blur off - the format 1 frame is no picture the
++                                               core can read (round 57: magenta, 10 ms a frame on CPU 2) */
+ }
+ 
+ /* The gain the look's stills (or, API 38, a colour profile's) get now, and the allocator's layout: to the driver when
+@@ -416,7 +416,8 @@ static void gl_publish(void)
+                                                              "Shade left and right", "Frame"};
+         /* core 0080: Shade and Frame by our mask (Live View and stills), not the planner; core 0083: Soft Focus and Blur
+            neither (Live View ours, the stills plain: the planner's stills hung the card write, rounds 55, 56) */
+-        u32 ak = gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX && !(gl.lm_on && art_live_form(gl.art)) ? gl.prof : 0,
++        u32 ak = 0 && gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX ? gl.prof : 0,   /* core 0084: never the
++                                               planner - its stills hung (Star Light, Soft Focus, Blur: rounds 49, 55-57) */
+             af = ak ? art_flag[gl.art] : 0;
+ 
+         if (!af)
+-- 
+2.43.0
+

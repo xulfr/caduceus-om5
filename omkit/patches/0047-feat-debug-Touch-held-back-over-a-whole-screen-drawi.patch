@@ -1,0 +1,169 @@
+From 6008028abb289f9b802fe5aeb0f27feda18d9984 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 08:50:07 +0000
+Subject: [PATCH] feat(debug): Touch held back over a whole-screen drawing
+ ([debug] touch = take)
+
+On the camera (round 15) a tap over a module's whole-screen drawing
+reached the picture mode screen under it, which closed. With [debug]
+touch = take the trampoline holds a touch back, from its press to the
+next press, while such a drawing is up: the callback is not called.
+A touch pressed before the drawing came up is the camera's to its end.
+The log marks the gestures held back, and the picture mode screen's
+other keys during a visit are logged (the first 64), to find what of a
+touch reaches it. [debug] touch is a known key of the debug build.
+---
+ src/core/debug.c                     |  2 +-
+ src/platform/om5m2/fw1100/drv.c      |  7 ++++++
+ src/platform/om5m2/fw1100/pictprof.c | 33 ++++++++++++++++++++++------
+ src/platform/om5m2/fw1100/thunks.s   |  7 +++++-
+ 4 files changed, 40 insertions(+), 9 deletions(-)
+
+diff --git a/src/core/debug.c b/src/core/debug.c
+index a84f65e..90768d4 100644
+--- a/src/core/debug.c
++++ b/src/core/debug.c
+@@ -1251,7 +1251,7 @@ static u8 *alloc_aligned(u32 size)
+ void dbg_start(void)
+ {
+     static const char *const keys[] = {"enabled", "write", "card_writes", "ring_level", "tasks", "window_ms",
+-                                       "window_every", "stuck_ms", "stuck_mem", "emu_restart"};
++                                       "window_every", "stuck_ms", "stuck_mem", "emu_restart", "touch"};
+     const char *sec, *key, *val;
+     u32 i, k, n;
+     int rc = -1;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index bd6a7b4..5c3b093 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -401,6 +401,7 @@ static volatile u32 pmk_ok_press;
+ static u32 pmk_dropped;                     /* keys dropped while a full drawing came down (drv_edp_full_ending) */
+ int drv_edp_full_ending(void);              /* editor.c */
+ int drv_edp_full_up(void);                  /* editor.c */
++int drv_touch_debug(void);                  /* pictprof.c: [debug] touch on */
+ static u32 pmk_kept;                        /* the screen's timeouts kept off a full drawing (logged once a visit) */
+ static volatile u32 pmk_key_now;              /* the key of the press in progress (API 34) */
+ /* 1 while any picture mode screen key is in the modules' handlers (API 27: a visit may begin) */
+@@ -767,6 +768,12 @@ void drv_hook_pmkey(hook_regs *r)
+         }
+     }
+     d.key = pmk_key(d.code);
++    if (d.key == OMK_KEY_OTHER && ui_visit_any() && drv_touch_debug()) {
++        /* [debug] touch: what else reaches the screen during a visit (round 15: a touch closed it), the first 64 */
++        static u32 other_logged;
++        if (other_logged++ < 64)
++            log_printf(OMK_LOG_INFO, "pm: other key %x (d1 %x, a0 %x, a1 %x) in a visit", d.code, r->d1, r->a0, r->a1);
++    }
+     d.steps = d.key == OMK_KEY_DIAL_FRONT || d.key == OMK_KEY_DIAL_REAR ? (s32)r->a1 : 0;
+     d.leave = 0;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 05c9dbc..c0fe23d 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1009,20 +1009,35 @@ void drv_tramp_touch(void);                 /* thunks.s */
+ u32 drv_touch_orig;                         /* thunks.s reads it (uncached) */
+ static u32 touch_ring[TOUCH_RING][5];       /* gesture, x | y << 16, extra, extra, the CPU */
+ static u32 touch_seq;                       /* written by the touch task only */
+-static int touch_on = -1;
++static int touch_on = -1;                   /* 0 off, 1 log, 2 take (the core task sets it, before the swap) */
++static u32 touch_own;                       /* 1 - the touch under way (from its press) is held back: a module's */
++int drv_edp_full_up(void);                  /* editor.c */
+ 
+-void drv_touch_seen(const u32 *rec)
++/* [debug] touch = take (round 15 on the camera: a tap over Studio's whole-screen drawing reached the picture mode screen
++ * under it, which closed): while a module's whole-screen drawing is up, a touch is held back from its press (0x10) to
++ * the next press - every gesture of it, its lift-off too, so the camera never sees half of one. A touch pressed before
++ * the drawing came up is the camera's to its end. The touch task (CPU 0): 1 - not passed on */
++u32 drv_touch_seen(const u32 *rec)
+ {
+     volatile u32 *seq = (volatile u32 *)((u32)&touch_seq + UNCACHED), n = *seq;
+     volatile u32 *r = (volatile u32 *)((u32)touch_ring[n % TOUCH_RING] + UNCACHED);
++    volatile u32 *own = (volatile u32 *)((u32)&touch_own + UNCACHED);
+     const u16 *xy = (const u16 *)rec[1];
+ 
++    if (rec[0] == 0x10)
++        *own = *(volatile int *)((u32)&touch_on + UNCACHED) == 2 && drv_edp_full_up();
+     r[0] = rec[0];
+     r[1] = xy ? (u32)xy[0] | (u32)xy[1] << 16 : 0xffffffffu;
+     r[2] = rec[2];
+     r[3] = rec[3];
+-    r[4] = drv_cpu();
++    r[4] = drv_cpu() | *own << 8;
+     *seq = n + 1;
++    return *own;
++}
++
++int drv_touch_debug(void)                   /* drv.c: the picture mode screen's other keys logged in a visit */
++{
++    return touch_on > 0;
+ }
+ 
+ static void touch_service(void)
+@@ -1033,7 +1048,10 @@ static void touch_service(void)
+ 
+     if (touch_on < 0) {
+         const char *t = cfg_str("debug", "touch", "off");
+-        touch_on = t[0] == 'l' && t[1] == 'o' && t[2] == 'g' && !t[3];
++        int on = t[0] == 'l' && t[1] == 'o' && t[2] == 'g' && !t[3] ? 1 :
++                 t[0] == 't' && t[1] == 'a' && t[2] == 'k' && t[3] == 'e' && !t[4] ? 2 : 0;
++        *(volatile int *)((u32)&touch_on + UNCACHED) = on;
++        touch_on = on;
+     }
+     if (!touch_on)
+         return;
+@@ -1041,7 +1059,8 @@ static void touch_service(void)
+     if (((const volatile u8 *)(TP_ON + UNCACHED))[0] == 1 && now && now != (u32)drv_tramp_touch) {
+         *orig = now;                        /* before the swap: a gesture in between still finds its callback */
+         *cb = (u32)drv_tramp_touch;
+-        log_printf(OMK_LOG_INFO, "touch: gestures logged ([debug] touch = log; the callback %x kept)", now);
++        log_printf(OMK_LOG_INFO, "touch: gestures logged ([debug] touch = %s; the callback %x kept)",
++                   touch_on == 2 ? "take: held back over a whole-screen drawing" : "log", now);
+     }
+     n = *(volatile u32 *)((u32)&touch_seq + UNCACHED);
+     if (n - seen > TOUCH_RING) {
+@@ -1050,8 +1069,8 @@ static void touch_service(void)
+     }
+     for (; seen != n; seen++) {
+         volatile u32 *r = (volatile u32 *)((u32)touch_ring[seen % TOUCH_RING] + UNCACHED);
+-        log_printf(OMK_LOG_INFO, "touch: gesture %x at %u, %u (extra %x %x) on cpu %u", r[0], r[1] & 0xffff, r[1] >> 16,
+-                   r[2], r[3], r[4]);
++        log_printf(OMK_LOG_INFO, "touch: gesture %x at %u, %u (extra %x %x) on cpu %u%s", r[0], r[1] & 0xffff, r[1] >> 16,
++                   r[2], r[3], r[4] & 0xff, r[4] >> 8 ? ", held back" : "");
+     }
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 222c7c6..8a6c775 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -2013,7 +2013,8 @@ _drv_prop_tramp:
+ 
+ # R5-7 ([debug] touch = log, pictprof.c touch_service): the gesture engine's callback word 0x620c8984 (0x601ac7b2: a0 the
+ # record, calls (a1); tp_gesture_post 0x601accb3 the same). drv_touch_seen(record) copies it (uncached ring), then the
+-# callback kept in drv_touch_orig (read through the uncached alias) with d0, d1, a0 as they came; its d0 back
++# callback kept in drv_touch_orig (read through the uncached alias) with d0, d1, a0 as they came; its d0 back. Not
++# called when drv_touch_seen answers 1 ([debug] touch = take, a module's whole-screen drawing up): d0 0
+ _drv_tramp_touch:
+ 	movm	[d2,d3,a2,a3],(sp)
+ 	add	-12,sp
+@@ -2024,12 +2025,16 @@ _drv_tramp_touch:
+ 	add	-32,sp
+ 	call	_drv_touch_seen,[],0
+ 	add	32,sp
++	cmp	0,d0
++	bne	1f
+ 	mov	d2,d0
+ 	mov	d3,d1
+ 	mov	a2,a0
+ 	mov	(_drv_touch_orig+0x40000000),a3
+ 	calls	(a3)
+ 	ret	[d2,d3,a2,a3],28
++1:	clr	d0				# held back ([debug] touch = take): the callback not called
++	ret	[d2,d3,a2,a3],28
+ 
+ # The Live ND step selector 0x6023c850 (a jmp there): d0 the step, d2 the EV unit (1..3); d2 = step x unit for steps
+ # 1..6 (stock: 1..4), back to its store 0x6023c875; other steps to its error path 0x6023c87b. d0, d1 scratch, as stock
+-- 
+2.43.0
+

@@ -67,6 +67,14 @@ static int record(const u8 *r, look_t *l)
     return 0;
 }
 
+void looks_wb(const u8 *buf, int n, signed char wb[][2])
+{
+    for (int i = 0; i < n; i++) {
+        wb[i][0] = (signed char)buf[32 + 80 * i + 39];
+        wb[i][1] = (signed char)buf[32 + 80 * i + 40];
+    }
+}
+
 int looks_parse(const u8 *buf, u32 len, look_t *out)
 {
     u32 n, i;

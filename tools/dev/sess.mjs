@@ -5,6 +5,7 @@
 // keys: ok menu up down left right info delete s1 s2 play ... (OM-Emu key ids); quick:KEY presses one and reads 60 ms after
 // its release (not 1.2 s); main+N / sub-N turn a dial; wait:MS idles;
 // hold:KEY:MS holds a key down for MS ms (default 1500) and releases it (a long press, e.g. hold:ok for Reset);
+// down:KEY / up:KEY press or release a key alone (300 ms idle after; a --peek between them reads it held);
 // tap:X,Y touches the TFT panel at (X, Y) (down, 100 ms, up); eye:1 / eye:0 the eye sensor (EVF / TFT, OM-Emu's live switch);
 // poke:ADDR=HEX writes guest memory between keys (no step line; e.g. a firmware routine OM-Emu cannot run, stubbed once
 // OMKit's core has checked its bytes at its start);
@@ -160,6 +161,7 @@ try {
     if (tok === 'T+' || tok === 'T-') { (globalThis.__trace ??= {}).on = tok === 'T+'; console.log('TRACE ' + tok); continue; }
     if (tok.startsWith('wait:')) { s.idle_slice(lab.lab_time() + Number(tok.slice(5)) * 1e6); }
     else if (tok.startsWith('hold:')) { const [, k, ms] = tok.split(':'); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + Number(ms ?? 1500) * 1e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
+    else if (/^(down|up):/.test(tok)) { const [d, k] = tok.split(':'); s.key(k, d); s.camapp.pump(); s.idle_slice(lab.lab_time() + 300e6); }
     else if (tok.startsWith('tap:')) { const [x, y] = tok.slice(4).split(',').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 100e6); s.touch('up', x, y); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('poke:')) { const [a, hx] = tok.slice(5).split('='); M.dbgWrite(parseInt(a, 16), Uint8Array.from(Buffer.from(hx, 'hex'))); console.log(`${tok}: written`); continue; }
     else if (tok.startsWith('quick:')) { const k = tok.slice(6); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 60e6); }

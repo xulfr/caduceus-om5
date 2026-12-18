@@ -127,10 +127,22 @@
 <td>Shadows, Midtones, Highlights</td>
 <td>−7..7</td>
 </tr>
+<tr>
+<td>39</td>
+<td>Studio's WB mode for the look (R5-3): 0 not set (Daylight), else the mode + 1: Camera's, Auto, Daylight, Shade, Cloudy, Kelvin</td>
+<td>0..6</td>
+</tr>
+<tr>
+<td>40</td>
+<td>with Kelvin: the camera's step from 5400 K (<code>rx_kelvin</code>, 2000..14000 K)</td>
+<td>−35..20</td>
+</tr>
 </tbody>
 </table></div>
 <p>Colours run clockwise from Yellow, as on the camera's wheel: Yellow, Orange, Orange-red, Red, Magenta, Violet,
-Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green. Bytes 39, 40 and 47..63 are not read (write zero).
+Blue, Blue-cyan, Cyan, Green-cyan, Green, Yellow-green. Bytes 47..63 are not read (write zero). Bytes 39 and 40 are
+not read by the camera's own check (the legacy firmware's <code>fl_lo</code> marks them unused) nor range-checked by CADCOLOR: Studio
+uses them when valid and otherwise falls back to Daylight. JSON: <code>"wb_mode": "kelvin", "kelvin": 3200</code> (<code>card/mklooks.py</code>, LookLab).
 Name: 1–12 printable ASCII characters, zero-padded. <code>@</code> is not allowed: the camera treats it as a display
 command. The camera checks the first 12 name bytes and rejects an empty name, <code>@</code>, control characters and
 non-ASCII bytes. Older saved names containing these bytes display <code>?</code> in their place; stored settings are

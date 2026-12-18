@@ -34,41 +34,105 @@
     "0031-feat-profiles-The-stock-Color-Creator-s-camera-setti.patch",
     "0032-fix-optics-The-worker-task-is-made-10-s-after-start-.patch",
     "0033-fix-log-The-effects-in-force-at-each-still-for-the-d.patch",
-    "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch"
+    "0034-feat-profiles-A-graduated-ND-on-colour-profile-and-C.patch",
+    "0035-feat-core-Boot-timing-in-the-log-each-step-each-modu.patch",
+    "0036-feat-creatprf-The-profiles-pictures-set-after-ready-.patch",
+    "0037-feat-optics-The-layer-set-up-8-s-after-start-not-at-.patch",
+    "0038-feat-optics-The-layer-set-up-at-its-first-use-not-8-.patch",
+    "0039-fix-profiles-A-mode-s-new-name-written-into-a-second.patch",
+    "0040-feat-creatprf-Packed-pictures-a-third-of-the-bytes-t.patch",
+    "0041-feat-debug-A-restarted-run-s-last-20-lines-in-the-ca.patch",
+    "0042-fix-profiles-The-stock-Color-Creator-is-raw-9-not-11.patch",
+    "0043-feat-modules-Submodules-loaded-by-their-parent-when-.patch",
+    "0044-fix-grain-Color-Creator-s-stills-are-job-key-9.patch",
+    "0045-fix-isp-The-camera-s-gamma-is-never-one-of-ours.patch",
+    "0046-feat-debug-Touch-gestures-logged-debug-touch-log.patch",
+    "0047-feat-debug-Touch-held-back-over-a-whole-screen-drawi.patch",
+    "0048-feat-ui-Touch-held-back-over-a-whole-screen-drawing-.patch",
+    "0049-fix-isp-No-new-colour-tables-during-a-half-press-or-.patch",
+    "0050-feat-ui-Touch-to-a-module-s-whole-screen-visit-the-t.patch",
+    "0051-fix-store-No-card-file-opened-while-USB-Storage-owns.patch",
+    "0052-feat-grain-The-picture-mode-s-grain-in-its-Live-View.patch",
+    "0053-feat-debug-A-census-of-the-Live-View-passes-in-the-d.patch",
+    "0054-feat-debug-The-Live-View-jobs-the-colour-override-sk.patch",
+    "0055-feat-isp-A-camera-picture-mode-as-a-base-its-tone-an.patch",
+    "0056-feat-prof-prof_write-during-any-key-of-a-module-s-vi.patch",
+    "0057-fix-ui-The-kind-tables-back-only-out-of-the-picture-.patch",
+    "0058-fix-ui-The-kind-tables-back-at-the-screen-s-own-time.patch",
+    "0059-feat-prof-pm_select-during-any-key-of-a-module-s-vis.patch",
+    "0060-fix-creatprf-No-profile-picture-set-under-a-screen-o.patch",
+    "0061-docs-sdk-API-47-pm_natural-pm_select-in-any-visit-ke.patch",
+    "0062-fix-ui-The-kind-tables-back-from-the-core-task-only-.patch",
+    "0063-feat-prof-The-stock-picture-mode-in-force-as-the-UI-.patch",
+    "0064-feat-debug-The-live-view-jobs-kind-logged-when-it-ch.patch",
+    "0065-feat-prof-The-stock-picture-modes-own-settings-throu.patch",
+    "0066-fix-prof-pm_stock_now-knows-the-stock-mode-before-th.patch",
+    "0067-feat-debug-A-restarted-run-s-last-60-lines-not-20.patch",
+    "0068-fix-power-The-camera-going-down-0x200c-0x2001-0x2002.patch",
+    "0069-fix-pm-The-trash-button-reaches-a-module-s-visit.patch",
+    "0070-fix-pm-The-control-panel-s-Picture-Mode-entry-from-c.patch",
+    "0071-graindrv-Live-View-census-64-kinds-a-CPU-full-logged.patch",
+    "0072-graindrv-the-mask-effects-Live-View-passes-dumped-de.patch",
+    "0073-R5-42-the-colour-profile-s-vignette-and-graduated-ND.patch",
+    "0074-R5-42-Pin-Hole-and-White-Edge-on-the-colour-profile-.patch",
+    "0075-R5-42-the-ART-filters-effects-on-the-colour-profile-.patch",
+    "0076-R5-42-Live-View-mask-buffer-from-the-arena-s-uncache.patch",
+    "0077-R5-42-a-still-s-plain-pass-to-the-outputs-marked-sta.patch",
+    "0078-R5-42-the-still-s-mask-in-a-kind-3-request-s-own-fie.patch",
+    "0079-power-the-rescue-for-any-frozen-state-the-lever-off-.patch",
+    "0080-R5-42-Shade-and-Frame-by-our-own-masks-in-Live-View-.patch",
+    "0081-R5-42-Soft-Focus-and-Blur-in-Live-View-a-small-Live-.patch",
+    "0082-R5-42-the-Live-View-blur-s-table-lists-every-output-.patch",
+    "0083-R5-42-Soft-Focus-and-Blur-in-Live-View-from-a-copy-t.patch",
+    "0084-R5-42-Soft-Focus-Blur-and-Star-Light-off-no-blurred-.patch",
+    "0085-power-a-watcher-task-for-a-stopped-core-task-reset-b.patch",
+    "0086-R5-42-the-Live-View-mask-and-grain-also-on-the-0x013.patch",
+    "0087-pm-a-control-panel-entry-before-the-modules-are-read.patch",
+    "0088-grain-the-headers-index-one-file-read-at-start-inste.patch",
+    "0089-creatprf-the-profile-in-force-before-the-pictures.patch",
+    "0090-pm-the-screen-s-keys-hooked-from-core-s-start-so-an-.patch",
+    "0091-pm-an-entry-waits-until-a-full-drawing-has-been-down.patch",
+    "0092-Revert-core-0091-the-entry-s-settle-wait-and-the-hal.patch",
+    "0093-Root-causes-the-kernel-trace-in-task-dumps-a-key-rel.patch",
+    "0094-Which-core-runs-the-loader-s-header-logged-at-the-st.patch"
   ],
-  "build_id": "caduceus",
+  "build_id": "caduceus-0094-2a85c61f",
   "files": {
     "CORE.BIN": {
-      "sha256": "796355e794587fc4a0d666c1218a6b1266d881c915fc20329d5d4f5ff74143ca",
-      "size": 149504
+      "sha256": "273e4ab07f9bb51a88be18aafacb9d8ad1cc490c231307e6ee8c60d897f262eb",
+      "size": 167424
+    },
+    "CORE-DEBUG.BIN": {
+      "sha256": "c6520cbc392105daaa7677db598e665f82ac5579f7330089e6173386fc0379bd",
+      "size": 251712
     },
     "CADCOLOR.OMM": {
-      "sha256": "77190f1330ae8a4c81d2a0087eb9e039760d7500d54e2bd1d2b0feaac24de64c",
-      "size": 127640
+      "sha256": "2cda30f9361d25025c0123194c34e5037aa0e6e87bdbac2f582d2716de4b8c1b",
+      "size": 161556
     },
     "CADDRAWT.OMM": {
-      "sha256": "6abaca7d25d365bc227226efeaf4b3ac9d69988ab12568ce89ae74f837776fee",
+      "sha256": "567a6d12cea610cd6753e5fe27572c3de45dbf9b0667f087d30352755ac30e76",
       "size": 1916
     },
     "CADKEYT.OMM": {
-      "sha256": "21b623286ca6cfb6e84ad5f1ebf79afe1f927211f76e9d730be03f07c74d8e6d",
+      "sha256": "3af76ecdef96fe5bb28ac1701f56efd4f19512db7da956efd568a54cc84cb381",
       "size": 1224
     },
     "CADND.OMM": {
-      "sha256": "7bf625343472c079879d4e32d3121d9b2fb1984914e84f34b7dc1b6ed4d62215",
+      "sha256": "a850689dadc180c7bc402e99bcf15ec5a019f2aed45de3118d288de9ada728ef",
       "size": 880
     },
     "CADPMTO.OMM": {
-      "sha256": "cb297114193ebfd7821264867364f9139f61c8adff826cdace5aa85bb2a259c7",
+      "sha256": "73b20159bca17b60121d915b5678db9f09c85a83ce2063a1ecad157846f299d0",
       "size": 940
     },
     "CADWB.OMM": {
-      "sha256": "1e772a55ae2834ce594b0510be0c9b05e8c8d42d836b622e868c916e712af474",
+      "sha256": "9d3b8ee83f7cf6d24b2db34e0c7e870b8e08ef82ed73b19a76eadb0dbacf8984",
       "size": 2632
     },
     "CREATPRF.OMM": {
-      "sha256": "edf258efb4e663e84e3600ca6f9928b5486663efd2b98ead1beeb8b7768e28dc",
-      "size": 71004
+      "sha256": "921d2e88b02509a0c579a77ec00377116332a1bea9afc6cc5f48215c545cdbfb",
+      "size": 27868
     }
   }
 }

@@ -1,0 +1,121 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+body{margin:0;background:#0b0e14;color:#cfd3da;font:15px "DejaVu Sans",sans-serif}
+h2{font-weight:600;font-size:22px;margin:22px 12px 6px;color:#f3c48c}
+p.n{margin:0 12px 10px;max-width:2200px;color:#9aa1ad;font-size:15px;line-height:1.45}
+.row{display:grid;grid-template-columns:repeat(3,720px);gap:10px;padding:0 12px}
+.t{font-size:13px;color:#7d8592;margin:3px 0 0}
+canvas{display:block;border-radius:6px}
+</style></head><body>
+<div id=root></div>
+<script>
+// ---------- palette and helpers (the tool pages' language: SURFACE glass, gold, cream, radius 10) ----------
+const C={bg:'#121826',surface:'18,24,38',ink:'#0c1018',line:'#3a4252',cream:'#f1ede4',muted:'#9aa1ad',dim:'#5c6473',
+ gold:'#f3b77a',raised:'#25304a'};
+const R=10,FONT='"DejaVu Sans",sans-serif';
+const hue=[52,38,22,4,315,280,235,205,185,160,125,80];   // Yellow clockwise, as the wheel
+const hsl=(h,s,l,a=1)=>`hsla(${h},${s}%,${l}%,${a})`;
+function rr(x,c,X,Y,W,H,r=R){x.beginPath();x.roundRect(X,Y,W,H,r);x.fillStyle=c;x.fill();}
+function rs(x,c,X,Y,W,H,r=R,w=1.5){x.beginPath();x.roundRect(X,Y,W,H,r);x.strokeStyle=c;x.lineWidth=w;x.stroke();}
+function glass(x,X,Y,W,H,a=.5,edge=C.line){rr(x,`rgba(${C.surface},${a})`,X,Y,W,H);rs(x,edge,X,Y,W,H);}
+function tx(x,s,X,Y,size,col,align='left',w=600){x.font=`${w} ${size}px ${FONT}`;x.fillStyle=col;x.textAlign=align;x.fillText(s,X,Y);}
+function tw(x,s,size,w=600){x.font=`${w} ${size}px ${FONT}`;return x.measureText(s).width;}
+function dot(x,X,Y,r,c){x.beginPath();x.arc(X,Y,r,0,7);x.fillStyle=c;x.fill();}
+function line(x,pts,c,w=2){x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.strokeStyle=c;x.lineWidth=w;x.lineJoin='round';x.stroke();}
+function photo(x,img,tint){x.drawImage(img,0,0,720,480);if(tint){x.fillStyle=tint;x.fillRect(0,0,720,480);}}
+// ---------- the recipes (made-up looks for the mock-ups) ----------
+const recipes=[
+ {n:'Portra 400',fav:1,own:0,from:'Portra 400',sat:[1,2,3,1,0,-1,-1,0,1,0,1,2],hues:12,curve:[0,3,-1,-3,0],con:-1,wb:'Daylight',ab:3,gm:-1,split:[[30,3],null,[205,2]],mix:0,detail:['Sharp +1','Grain 1'],tint:'hsla(30,60%,50%,.10)'},
+ {n:'Velvia 50',fav:1,sat:[3,2,3,4,3,2,4,4,3,3,4,3],hues:12,curve:[-1,-2,0,2,1],con:2,wb:'Daylight',ab:0,gm:1,split:null,mix:0,detail:['Sharp +2'],tint:'hsla(200,80%,40%,.10)'},
+ {n:'CineStill 8T',sat:[0,1,2,1,0,0,1,2,2,1,0,0],hues:9,curve:[1,2,0,-2,-1],con:0,wb:'Kelvin 3200 K',ab:-2,gm:0,split:[[190,4],null,[25,3]],mix:1,detail:['Halation 3','Grain 2'],tint:'hsla(190,70%,40%,.14)'},
+ {n:'Gold 200',sat:[3,3,2,1,0,-1,-2,-2,-1,0,1,2],hues:10,curve:[0,2,1,-1,0],con:1,wb:'Cloudy',ab:4,gm:-1,split:[[40,3],null,null],mix:0,detail:['Grain 1'],tint:'hsla(40,90%,50%,.12)'},
+ {n:'Portra 03',own:1,sat:[1,1,2,1,0,0,-1,0,0,0,1,1],hues:7,curve:[0,1,0,-1,0],con:0,wb:"Camera's",ab:1,gm:0,split:null,mix:0,detail:[],tint:'hsla(25,50%,50%,.08)'}];
+
+const ingredients={Looks:['Portra 400','Velvia 50','CineStill 8T','Gold 200'],Mono:['Neutral','Red Filter','Yellow Sky','Sepia Print'],
+ Camera:['i-Enhance','Vivid','Natural','Muted','Portrait'],Art:['Pop Art','Soft Focus','Grainy Film','Pin Hole']};
+// ---------- the recipe's read-only marks ----------
+function hueStrip(x,X,Y,W,H,r,before=1){const cw=W/12;for(let k=0;k<12;k++){
+  if(before)rr(x,hsl(hue[k],60,50),X+k*cw+1,Y,cw-2,H*.35,3);
+  rr(x,hsl(hue[k]+4*(r.sat[k]%3),62+8*r.sat[k],50+2*r.sat[k]),X+k*cw+1,Y+(before?H*.42:0),cw-2,before?H*.58:H,3);}}
+function curveAt(c,con,u){const p=[0,.25+c[1]*.02,.5+c[2]*.02,.75+c[3]*.02,1+c[4]*.01];p[0]+=c[0]*.01;
+  const s=Math.min(3,Math.floor(u*4)),f=u*4-s;let v=p[s]+(p[s+1]-p[s])*(f*f*(3-2*f));return v+con*.03*Math.sin((u-.5)*Math.PI*2)*-.5;}
+function miniCurve(x,X,Y,W,H,r,col=C.cream){line(x,[[X,Y+H],[X+W,Y]],C.dim,1);
+  const pts=[];for(let i=0;i<=24;i++){const u=i/24;pts.push([X+W*u,Y+H-H*Math.max(0,Math.min(1,curveAt(r.curve,r.con,u)))]);}line(x,pts,col,2.5);}
+function wbMark(x,X,Y,S,r){ // the shift on a small grid, as the WB grid view
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){const a=i/3,g=j/3;rr(x,`rgb(${120+80*a-30*g},${130+40*g},${190-120*a})`,X+i*S/4,Y+j*S/4,S/4-1,S/4-1,2);}
+  dot(x,X+S/2+r.ab*S/14,Y+S/2-r.gm*S/14,5,C.ink);dot(x,X+S/2+r.ab*S/14,Y+S/2-r.gm*S/14,3.5,C.cream);}
+function splitMark(x,X,Y,rad,r){x.beginPath();x.arc(X,Y,rad,0,7);x.strokeStyle=C.line;x.lineWidth=1.5;x.stroke();
+  (r.split||[]).forEach((b,i)=>{if(!b)return;const a=(b[0]-90)*Math.PI/180,d=rad*b[1]/5;dot(x,X+Math.cos(a)*d,Y+Math.sin(a)*d,5,hsl(b[0],70,55));});
+  if(!r.split)dot(x,X,Y,3,C.dim);}
+function toolIcon(x,t,cx,cy,s,col){x.strokeStyle=col;x.fillStyle=col;x.lineWidth=2;
+  if(t==0){rs(x,col,cx-s*.8,cy-s*.4,s*1.1,s*1.1,3,2);rr(x,col+'80',cx-s*.3,cy-s*.8,s*1.1,s*1.1,3);}
+  else if(t==1){for(let k=0;k<12;k++){x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,s,k*Math.PI/6,(k+1)*Math.PI/6);x.fillStyle=hsl(hue[k],70,55);x.fill();}}
+  else if(t==2){x.beginPath();x.arc(cx,cy,s,Math.PI/2,Math.PI*1.5);x.fillStyle='#4f7fd8';x.fill();x.beginPath();x.arc(cx,cy,s,-Math.PI/2,Math.PI/2);x.fillStyle='#e0a050';x.fill();}
+  else if(t==3){dot(x,cx,cy,s*.45,col);for(let i=0;i<8;i++){const a=i*Math.PI/4;line(x,[[cx+Math.cos(a)*s*.7,cy+Math.sin(a)*s*.7],[cx+Math.cos(a)*s,cy+Math.sin(a)*s]],col,2);}}
+  else if(t==4){rs(x,col,cx-s,cy-s,2*s,2*s,3,1.5);line(x,[[cx-s,cy+s],[cx-s*.3,cy+s*.2],[cx+s*.3,cy-s*.2],[cx+s,cy-s]],col,2);}
+  else if(t==5){[['#e0504a',-90],['#4ac060',30],['#4a7ae0',150]].forEach(([c,a])=>dot(x,cx+Math.cos(a*Math.PI/180)*s*.42,cy+Math.sin(a*Math.PI/180)*s*.42,s*.55,c+'c0'));}
+  else{for(let i=0;i<3;i++)for(let j=0;j<3;j++)dot(x,cx-s*.7+i*s*.7,cy-s*.7+j*s*.7,(i+j)%2?2.5:1.8,col);}}
+const TOOLS=['Base','Colour','Split tone','White balance','Tone curve','Channel mix','Detail'];
+function toolValue(r,t){return[r.own?'From '+r.from:'Film look',r.hues+' hues',r.split?'On':'Off',r.wb,r.con?('Contrast '+(r.con>0?'+':'')+r.con):'Curve',r.mix?'On':'Off',r.detail.join(', ')||'None'][t];}
+function keys(x,list,Y=458,X=24){list.forEach(([k,l,g])=>{const w=tw(x,k,12,700)+12;rr(x,'rgba(241,237,228,.14)',X,Y-15,w,20,5);
+  tx(x,k,X+6,Y,12,C.cream,'left',700);X+=w+7;tx(x,l,X,Y,16,g?C.gold:C.cream);X+=tw(x,l,16)+20;});}
+function tabs(x,names,at,X,Y,size=18,gap=22){names.forEach((n,i)=>{tx(x,n,X,Y,size,i==at?C.gold:C.muted);
+  if(i==at)rr(x,C.gold,X,Y+7,tw(x,n,size),3,1.5);X+=tw(x,n,size)+gap;});return X;}
+function canister(x,X,Y,s,c='#d9c9a8'){rr(x,c,X,Y,s*.7,s,2);rr(x,'#9b7a4c',X-1,Y+s*.12,s*.7+2,s*.12,1);rr(x,'#9b7a4c',X-1,Y+s*.76,s*.7+2,s*.12,1);}
+// ---------- round 2: the filmstrip, looks as one kind ----------
+recipes[0].src='card';recipes[0].edited=1;recipes[1].src='card';recipes[2].src='card';recipes[3].src='card';recipes[3].edited=1;recipes[4].src='cam';
+const monos=[{n:'Neutral B&W',mono:1,src:'card',g:[0,0]},{n:'Red Filter',mono:1,src:'card',g:[-4,6]},{n:'Mono 01',mono:1,src:'cam',g:[2,-2]}];
+const all=recipes.concat(monos),SEL=2;
+// provenance: a card for loaded, a camera for made here; a gold dot once edited in camera
+function srcMark(x,r,X,Y,col=C.cream){x.globalAlpha=.85;
+ if(r.src=='card'){x.beginPath();x.moveTo(X,Y);x.lineTo(X+8,Y);x.lineTo(X+12,Y+4);x.lineTo(X+12,Y+15);x.lineTo(X,Y+15);x.closePath();x.strokeStyle=col;x.lineWidth=1.6;x.stroke();}
+ else{rs(x,col,X-1,Y+3,15,11,2,1.6);dot(x,X+6.5,Y+8.5,2.6,col);rr(x,col,X+3,Y+1,5,3,1);}
+ x.globalAlpha=1;if(r.edited)dot(x,X+16,Y+3,3.4,C.gold);}
+function srcWords(r){return r.src=='cam'?'Made in camera':r.edited?'From card · edited':'From card';}
+function monoBar(x,X,Y,W,H,g){const n=8;for(let k=0;k<n;k++)rr(x,`hsl(0,0%,${8+k*12+(k<4?g[0]:g[1])}%)`,X+k*W/n,Y,W/n-2,H,3);}
+function frame(x,r,X,Y,W,H,on,big){glass(x,X,Y,W,H,.8);
+ if(r.add){tx(x,'+',X+W/2,Y+H/2+14,40,C.muted,'center',300);if(on)rs(x,C.gold,X-2,Y-2,W+4,H+4,R,3);return;}
+ if(r.mono)monoBar(x,X+8,Y+8,W-16,big?28:22,r.g);else hueStrip(x,X+8,Y+8,W-16,big?28:22,r,0);
+ if(!r.mono){miniCurve(x,X+8,Y+(big?44:38),big?60:48,big?40:32,r);if(r.split)splitMark(x,X+(big?96:76),Y+H-22,big?11:9,r);}
+ else tx(x,'Mono',X+8,Y+H-14,12,C.muted);
+ srcMark(x,r,X+W-24,Y+H-26,C.cream);if(on)rs(x,C.gold,X-2,Y-2,W+4,H+4,R,3);}
+function strip(x,list,sel,opt={}){const W=opt.big?150:120,H=opt.big?100:80,G=W+12,Y=opt.big?330:346;
+ rr(x,'rgba(8,10,16,.55)',0,Y-16,720,480-Y+16,0);
+ list.forEach((r,i)=>{const X=360-W/2+(i-sel)*G;if(X<-W||X>720)return;frame(x,r,X,Y,W,H,i==sel,opt.big);
+  if(!opt.big||i!=sel)tx(x,r.add?'New look':r.n,X+W/2,Y+H+20,14,i==sel?C.gold:C.muted,'center');});}
+function info(x,r,X=420,Y=16,W=284){const h=r.mono?150:218;glass(x,X,Y,W,h,.6);tx(x,r.n,X+16,Y+32,21,C.cream);srcMark(x,r,X+W-34,Y+16);
+ tx(x,srcWords(r),X+16,Y+56,14,r.edited?C.gold:C.muted);
+ if(r.mono){monoBar(x,X+16,Y+72,W-32,26,r.g);tx(x,'Red filter · Grain 1',X+16,Y+128,15,C.cream);return;}
+ hueStrip(x,X+16,Y+70,W-32,24,r,0);miniCurve(x,X+16,Y+108,56,42,r);wbMark(x,X+86,Y+110,38,r);if(r.split)splitMark(x,X+168,Y+128,18,r);
+ tx(x,r.wb+(r.ab?'  A'+(r.ab>0?'+':'')+r.ab:''),X+16,Y+176,14,C.muted);tx(x,r.detail.join(' · ')||'No detail',X+16,Y+198,14,C.muted);}
+function topbar(x,names,at,right){glass(x,14,14,tw(x,names.join('   '),17)+44+18*(names.length-1)*0,40,.55);tabs(x,names,at,30,40,17,18);if(right)tx(x,right,704,40,14,C.cream,'right');}
+const designs=[];
+const modes=['i-Enhance','Vivid','Natural','Muted','Portrait','Monotone'];
+const arts=[['Pop Art',2],['Soft Focus',1],['Pale & Light Colour',2],['Light Tone',1],['Grainy Film',2],['Pin Hole',3],['Diorama',2],['Cross Process',2],['Gentle Sepia',1],['Dramatic Tone',2],['Key Line',2],['Watercolour',2],['Vintage',3],['Partial Colour',3],['Bleach Bypass',2],['Instant Film',1]];
+function stockList(x,sel,fold){topbar(x,['Colour','Mono','Stock'],2);
+ glass(x,14,64,330,402,.62);
+ tx(x,'PICTURE MODES',30,92,12,C.muted);
+ modes.forEach((m,i)=>{const X=30+(i%3)*104,Y=104+Math.floor(i/3)*40,on=sel==i;rr(x,on?C.raised:'rgba(241,237,228,.08)',X,Y,96,32,R);if(on)rs(x,C.gold,X,Y,96,32,R,2);
+  tx(x,m,X+48,Y+21,13,on?C.gold:C.cream,'center');});
+ tx(x,'ART FILTERS',30,210,12,C.muted);tx(x,arts.length+' · rear dial',328,210,12,C.dim,'right');
+ const vis=fold?arts.slice(0,6):arts.slice(0,6);
+ vis.forEach(([n,v],i)=>{const y=242+i*34,on=sel==10+i;if(on){rr(x,C.raised,22,y-23,314,32);rr(x,C.gold,20,y-17,4,20,2);}
+  tx(x,n,34,y,16,on?C.gold:C.cream);
+  for(let k=0;k<v;k++){const X=330-(v-k)*26;tx(x,['I','II','III'][k],X+11,y,13,on&&k==0?C.gold:C.muted,'center');if(on&&k==0)rs(x,C.gold,X,y-16,22,21,5,1.5);}});
+ tx(x,'▾ 10 more',34,450,13,C.dim);}
+designs.push({name:'Stock — the camera\'s own modes, compact, shoot only',
+ note:'Stock is a list, not a strip: the six picture modes as chips, the ART filters one row each with their variants (I II III) on the row, so 16 filters take 16 rows, not 34 frames. Live View cannot preview these inside Studio (the camera\'s own processing, not tables Studio sends), so the right side stays clear and OK puts the camera in that mode. ▶ does nothing here: a stock mode cannot be a recipe\'s base (see the notes).',
+ screens:[
+ (x,img)=>{photo(x,img);stockList(x,1);tx(x,'Vivid',704,300,22,C.cream,'right');tx(x,'The camera\'s own mode, as it is',704,324,14,C.muted,'right');keys(x,[['OK','Shoot',1],['INFO','Hide unused']],472,360);},
+ (x,img)=>{photo(x,img);stockList(x,15);tx(x,'Pin Hole I',704,300,22,C.cream,'right');tx(x,'Front dial: II, III',704,324,14,C.muted,'right');keys(x,[['OK','Shoot',1],['INFO','Hide unused']],472,360);}],
+ labels:['Stock: picture modes as chips','An ART filter row, its variants on the row']});
+// ---------- draw ----------
+const img=new Image();img.src='meadow.jpg';
+img.onload=()=>{const root=document.getElementById('root');
+ const n=document.createElement('p');n.className='n';n.innerHTML='Provenance marks on every frame: <b>card outline</b> = loaded from the card, <b>camera</b> = made in camera, <b>gold dot</b> = changed in camera since. Frames are drawn marks, not thumbnails (the camera draws shapes and text only).';root.append(n);
+ designs.forEach(d=>{const h=document.createElement('h2');h.textContent=d.name;root.append(h);const p=document.createElement('p');p.className='n';p.textContent=d.note;root.append(p);
+  const row=document.createElement('div');row.className='row';root.append(row);
+  d.screens.forEach((f,i)=>{const w=document.createElement('div');const c=document.createElement('canvas');c.width=720;c.height=480;w.append(c);
+   const t=document.createElement('div');t.className='t';t.textContent=d.labels[i];w.append(t);row.append(w);const x=c.getContext('2d');f(x,img);});});
+ document.title='done';};
+</script></body></html>

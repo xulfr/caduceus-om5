@@ -1,0 +1,189 @@
+From 14098984ae3d871cb5329f54fb937181c54c46d9 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Wed, 16 Dec 2026 21:19:44 +0000
+Subject: [PATCH] Root causes: the kernel trace in task dumps; a key release no
+ longer ends an early entry's wait
+
+Owner, round 64: find the causes instead of guarding. The freeze of round 63:
+GUI_TASK idle at its event wait (0x60d56699, flag *0x61e4b694), CAM_APP idle at
+its mailbox (0x60d4103e), the application in half-press (5101) while the keys
+went up and down - a message that never came. The firmware keeps a kernel
+trace (context 0x6218c198, 1023 records of 5 words at 0x621871ac); a debug
+task dump now logs its newest 256 records, and the start says whether it is
+live. The early entry's wait (0087) ended on the OK's release (900d): the
+camera's carousel; releases no longer end it.
+---
+ src/core/include/omk_drv.h      |  1 +
+ src/core/taskdump.c             | 41 ++++++++++++++++++++++++++++++++-
+ src/platform/om5m2/fw1100/drv.c | 35 +++++++++++++++++++++++++++-
+ 3 files changed, 75 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index b557bb2..f1bdbb9 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -626,6 +626,7 @@ int drv_restart_request(void);
+  * soon); -1 not on this platform; -3 no memory */
+ int drv_restart_hfw(void);
+ void drv_reset(u32 cause);                  /* the last resort: a reset by the watchdog, nothing saved; does not return */
++u32 drv_ktrace_copy(u32 *dst, u32 n, u32 *index, u32 *on, u32 *gate);   /* core 0093, debug: the kernel trace's newest n */
+ void drv_reset_begin(u32 cause);            /* core 0085: the same reset asked for, returns; the reset about 1 s later */
+ /* Core 0085: one task of the core's own on CPU 0 (name, fn - never returns, priority, stack size, stack: the cached
+  * address). The task id, or -1 (also when the firmware's name table is full: the task made all the same) */
+diff --git a/src/core/taskdump.c b/src/core/taskdump.c
+index 0ee857f..a6d2bef 100644
+--- a/src/core/taskdump.c
++++ b/src/core/taskdump.c
+@@ -20,7 +20,8 @@
+ #define TD_LINES_PER_TICK 12
+ #define TD_ROOM 8192                        /* write only while the 32 KB log ring has this much free; a line is < 192 bytes */
+ #define TD_STUCK_SLOW 4                     /* half-press with no key change: fire only after 4 x taskdump_stuck */
+-#define TD_LINE 176                         /* the log adds 11 characters and cuts at 189 */
++#define TD_LINE 176
++#define TD_KT 256                           /* core 0093: the kernel trace's newest records in a dump */                         /* the log adds 11 characters and cuts at 189 */
+ 
+ enum { WHY_NONE, WHY_POWER, WHY_STUCK, WHY_EVERY, WHY_BASE };
+ static const char *const why_names[] = {"", "power-off or sleep did not happen", "application stuck", "periodic", "baseline"};
+@@ -32,6 +33,8 @@ static int cpu_run[OMK_CPUS];
+ static u32 dumps, pending, reason, emitting, pos, last_auto, last_auto_ms, cancels_seen;
+ static u32 every_ms, base_ms, stuck_ms, next_every;
+ static int enabled, base_done;
++static u32 *kt, kt_n, kt_index, kt_on, kt_gate;    /* core 0093: the kernel trace taken with the snapshot */
++static void kt_line(u32 i);
+ static u32 ui_app, ui_keys, ui_since, ui_changes, ui_fired, ui_seen, ui_fired_ms;
+ 
+ /* ---- a line built piece by piece: log_printf has no field widths for strings ---- */
+@@ -301,6 +304,11 @@ static void emit(void)
+             task_line(&tasks[pos - 1]);
+         else if (pos <= n_tasks + n_objs)
+             obj_line(&objs[pos - 1 - n_tasks]);
++        else if (pos == n_tasks + n_objs + 1)
++            log_printf(OMK_LOG_INFO, "taskdump %u: kernel trace index %u, on %x, gate %x, %u records (oldest first)", dumps,
++                       kt_index, kt_on, kt_gate, kt_n);
++        else if (pos <= n_tasks + n_objs + 1 + kt_n)
++            kt_line(pos - 2 - n_tasks - n_objs);
+         else {
+             log_printf(OMK_LOG_INFO, "taskdump %u end", dumps);
+             emitting = 0;
+@@ -308,6 +316,20 @@ static void emit(void)
+     }
+ }
+ 
++/* Core 0093: the kernel trace at the moment of the snapshot - the firmware's own record of the last waits, sets and
++ * messages (which task waited for what, who should have answered) */
++static void kt_take(void)
++{
++    kt_n = kt ? drv_ktrace_copy(kt, TD_KT, &kt_index, &kt_on, &kt_gate) : 0;
++}
++
++static void kt_line(u32 i)
++{
++    const u32 *r = kt + i * 5;
++
++    log_printf(OMK_LOG_INFO, "kt %u/%u: %08x %08x %08x %08x %08x", i + 1, kt_n, r[0], r[1], r[2], r[3], r[4]);
++}
++
+ /* ---- triggers ---- */
+ static void start(u32 now)
+ {
+@@ -333,6 +355,7 @@ static void start(u32 now)
+     dumps++;
+     reason = why;
+     snapshot();
++    kt_take();
+     pos = 0;
+     emitting = 1;
+ }
+@@ -405,6 +428,17 @@ void taskdump_setup(u32 now)
+     }
+     next_every = now + every_ms;
+     cancels_seen = power_cancels();
++    kt = mem_alloc(TD_KT * 5 * sizeof(u32));
++    if (kt) {                               /* core 0093: is the firmware's kernel trace live (the index moves)? */
++        u32 a, b, on, gate, i;
++
++        drv_ktrace_copy(kt, 0, &a, &on, &gate);
++        for (i = 0; i < 200000; i++)
++            __asm__ volatile("");
++        drv_ktrace_copy(kt, 0, &b, &on, &gate);
++        log_printf(OMK_LOG_INFO, "taskdump: kernel trace index %u then %u, on %x, gate %x%s", a, b, on, gate,
++                   b != a ? " (live)" : "");
++    }
+     log_printf(OMK_LOG_DEBUG, "taskdump: on, every %u s, baseline at %u s, stuck after %u s, buffer %u bytes", every_ms / 1000,
+                base_ms / 1000, stuck_ms / 1000, TD_TASKS * (u32)sizeof(drv_task));
+ }
+@@ -420,6 +454,7 @@ void taskdump_watch(void)
+     reason = WHY_STUCK;
+     dumps++;
+     snapshot();
++    kt_take();
+     header();
+     for (i = 0; i < n_tasks; i++)
+         if (tasks[i].state & (DRV_TS_RUN | DRV_TS_RDY) || (tasks[i].name[0] == 'O' && tasks[i].name[1] == 'M' &&
+@@ -428,6 +463,10 @@ void taskdump_watch(void)
+     for (i = 0; i < n_objs; i++)
+         if (objs[i].kind == DRV_TW_MTX && objs[i].owner)
+             obj_line(&objs[i]);
++    log_printf(OMK_LOG_INFO, "taskdump %u: kernel trace index %u, on %x, gate %x, %u records (oldest first)", dumps, kt_index,
++               kt_on, kt_gate, kt_n);
++    for (i = 0; i < kt_n; i++)
++        kt_line(i);
+     log_printf(OMK_LOG_INFO, "taskdump %u end", dumps);
+ }
+ 
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 6bd13ff..81373e8 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -885,7 +885,10 @@ void drv_hook_pmkey(hook_regs *r)
+     if (entry_wait) {                       /* core 0087: an early entry waits for the modules */
+         u32 waited = omk_ms() - entry_wait;
+ 
+-        if (d.code != PMK_TIMEOUT) {
++        if (d.code != PMK_TIMEOUT && (d.code & 1)) {
++            /* core 0093 (owner, round 64: the camera's carousel after the control panel): a release - the OK that
++               opened the screen lets go on it - is no choice of the user's: the wait goes on */
++        } else if (d.code != PMK_TIMEOUT) {
+             entry_wait = 0;
+             log_printf(OMK_LOG_INFO, "pm: the wait for the modules ended by a key (%x) after %u ms: the camera's screen",
+                        d.code, waited);
+@@ -1264,6 +1267,36 @@ void drv_reset(u32 cause)
+ }
+ 
+ /* Core 0085: the reset asked for, and back at once - the watchdog resets the camera about 1 s later */
++/* Core 0093: the firmware's kernel trace (its wait-flag wrapper 0x608a22e7 and the others write a record through
++ * 0x6085a0ab when the gate word 0x61e44134 is 0): the context 0x6218c198 (FUN_60859d97) - +0 the next index, +8 the
++ * record's words (5), +0xc the ring's length (0x3ff), +0x14 the ring (0x621871ac, filled with 0xdeadbeef at start), +0x20
++ * on. A record: code | 0xe2000000, four u16 arguments, a timestamp, the task. Read only: n records up to the newest into
++ * dst (5 words each), oldest first. 0 - none (not this layout); *state: the index, the on word and the gate */
++#define KT_CTX 0x6218c198
++#define KT_GATE 0x61e44134
++u32 drv_ktrace_copy(u32 *dst, u32 n, u32 *index, u32 *on, u32 *gate)
++{
++    const volatile u32 *c = (const volatile u32 *)KT_CTX;
++    u32 idx = c[0], words = c[2], len = c[3], k, w, slot;
++    const volatile u32 *ring = (const volatile u32 *)c[5];
++
++    *index = idx;
++    *on = c[8];
++    *gate = *(const volatile u32 *)KT_GATE;
++    if (words != 5 || len != 0x3ff || (u32)ring != 0x621871ac)
++        return 0;
++    if (n > len)
++        n = len;
++    if (n > idx)
++        n = idx;
++    for (k = 0; k < n; k++) {
++        slot = (idx - n + k) % len;
++        for (w = 0; w < 5; w++)
++            dst[k * 5 + w] = ring[slot * 5 + w];
++    }
++    return n;
++}
++
+ void drv_reset_begin(u32 cause)
+ {
+     drv_fw_reset(cause);
+-- 
+2.43.0
+

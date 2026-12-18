@@ -1,0 +1,239 @@
+From 39ab59d12f6d4a560ac8ce4806b007dbf470b805 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 20:07:37 +0000
+Subject: [PATCH] feat(grain): The picture mode's grain in its Live View (the
+ generator)
+
+A Colour Profile's or Color Creator's grain is shown in Live View too: S gives the photo Live View
+development (type 0x0030, stage 0) of the mode's job key the Monochrome Profile's Live View blend
+case 32, the noise generator on input B. A writes the gains: 50, 75 or 100 in Y for Low, Medium or
+High, scaled by OMKIT.INI [grain] live (percent, 100 by default, 0 off), and the grain's colour in Cb
+and Cr (select 0x24). Per pixel, without the tile's size or type: the stills keep the tile.
+
+The debug log names the job key of the Live View developments seen and the passes given the case.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMss6eRbRyhr9CLLjGF
+---
+ src/core/grain.c                     | 23 ++++++-
+ src/core/include/omk_drv.h           |  6 ++
+ src/platform/om5m2/fw1100/graindrv.c | 96 ++++++++++++++++++++++++++++
+ 3 files changed, 124 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 5fb0998..e942e51 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -142,7 +142,10 @@ static struct {
+     s32 shade, pshade;                      /* the profile's shading -5..5 (0 none), and as given to the driver */
+     u32 gnd, pgnd;                          /* API 42: the profile's graduated ND (gnd | line << 8 | shape << 16, 0
+                                                none), and as given to the driver (+ 1: given) */
+-} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
++    /* Caduceus: live view grain - [grain] live (percent of the monochrome profile's live view gains, 0 off), and the
++     * key, Y and chroma gains given to the driver */
++    u32 lv_pct, lv_key, lv_y, lv_c;
++} gl = {0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+ 
+ static u32 rd16(const u8 *p)
+ {
+@@ -362,6 +365,23 @@ static void gl_publish(void)
+         gl.gain = gain;
+         drv_grain_look_gain(gain);
+     }
++    {   /* Caduceus: the picture mode's grain in its live view - the generator at the monochrome profile's live view
++           gains for Low, Medium, High (50, 75, 100: per pixel, no grain size), its chroma in proportion */
++        static const u16 live_y[4] = {0, 50, 75, 100};
++        u32 ly = gl.prof && gl.level < 4 ? live_y[gl.level] * gl.lv_pct / 100 : 0;
++        u32 lc = ly * gl.pchroma / DRV_GRAIN_CHROMA_MAX, lk = ly ? gl.prof : 0;
++
++        if (lk != gl.lv_key || ly != gl.lv_y || lc != gl.lv_c) {
++            gl.lv_key = lk;
++            gl.lv_y = ly;
++            gl.lv_c = lc;
++            drv_grain_live(lk, ly, lc);
++            if (lk)
++                log_printf(OMK_LOG_INFO, "grain: live view of job key %u: the generator, gain %u, chroma %u", lk, ly, lc);
++            else
++                log_printf(OMK_LOG_INFO, "grain: no grain in live view");
++        }
++    }
+     if (gl.shade != gl.pshade) {
+         gl.pshade = gl.shade;
+         drv_grain_prof_shading(gl.shade);
+@@ -773,6 +793,7 @@ u32 grain_list(omk_mod *m, char (*files)[13], u32 max)
+             return 0;
+         }
+         mk_config();
++        gl.lv_pct = cfg_range("live", 100, 0, 400);
+ #ifdef OMK_DEBUG
+         bis_start((u32)cfg_int("grain", "mask_run", 1));   /* on the card before the hooks can use a level */
+ #endif
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 516dc50..623ef51 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -290,6 +290,12 @@ int drv_grain_band_stats(u32 *fills, u32 *errs, u32 *last);
+  * is not active then), on the mask route only (DRV_GRAIN_MASK, DRV_GRAIN_LIST: never the grain film's list). 0; -1 bad
+  * key; -2 not installed */
+ int drv_grain_prof(u32 key, u32 on);
++/* Caduceus: live view grain. The photo live view developments (type 0x0030, stage 0) of job key `key` take the blend's
++ * noise generator (the monochrome profile's live view case 32) with gain y in Y and c in Cb and Cr (0 - luma only);
++ * key 0 or y 0 - none. drv_grain_live_stats: passes given the case and written (all CPUs), the key of the last live
++ * view development seen */
++void drv_grain_live(u32 key, u32 y, u32 c);
++void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen);
+ /* The route of the next stills (core 1.21): DRV_GRAIN_GF - the grain film's work list (texture blend on the development,
+  * stage 0x100); DRV_GRAIN_LIST - the monochrome profile's list (key 12: mask development 0x900, development 0x901) with the
+  * texture built but no blend; DRV_GRAIN_MASK - that list, the texture blended on 0x901 with the mask as its weight. chroma:
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index e574bfc..eb5c116 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -190,6 +190,13 @@
+ #define TEX_MARK 0x80                       /* byte +4 of the parameters: 0x6038c0c1 gives 1 or 3, and the sizes do not
+                                                read it (0x603a5167): ours is 0x80 + the generation */
+ #define CASE_TEX 1
++/* Live view grain (Caduceus): the monochrome profile's live view case - the blend's noise generator on input B, no
++ * memory input, colour kept (+92/+96 0x04000400). Its handler 0x603d85ef reads nothing of the job but the request's
++ * monochrome grain level (B+0x724, its gain from 0x60531392); A writes our gains over it */
++#define CASE_LIVE 32
++#define LIVE_TYPE 0x0030                    /* photo live view (0x0130: the monochrome profile's own) */
++#define LIVE_CLASS 1                        /* the live view output's format class (0x0101) */
++#define SELECT_LIVE_CHROMA 0x24             /* select byte 0: Cb and Cr from the generator, as case 36 */
+ #define F_REC 44                            /* H2: the record, at the node builder's sp */
+ #define F_OUT 8                             /* H2: the texture's descriptor pointer (record + 8), its +0 the buffer */
+ #define F_DESC 72                           /* the tile descriptor: +0 the data, +8 the format, +10..+14 the sizes,
+@@ -294,6 +301,11 @@ typedef struct {
+     u32 gnd, band_hook;
+     struct { u32 h, gnd, key, t0; } band[CPUS];
+     u32 band_fills, band_errs, band_last;   /* the loader hook: masks filled, refused (band_last: why, BE_*) */
++    /* Live view grain (Caduceus): the job key whose photo live view passes take the generator (0 - none), the Y gain and
++     * the chroma gain (the core task writes the three under drv_lock, key last); S and A count what they do, any CPU;
++     * the key of the last live view development S saw (for the log) */
++    u32 lv_key, lv_y, lv_c;
++    u32 lv_gave[CPUS], lv_wrote[CPUS], lv_seen;
+ } tex_t;
+ 
+ /* A profile subject's job key: either of the two given (drv_grain_prof) */
+@@ -383,6 +395,24 @@ static int gate_tex(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key, u32
+     return TG_OK;
+ }
+ 
++/* A photo live view development of the key live grain is for: 1 (the gates of gate_tex that apply, plus the stage 0) */
++static int gate_live(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
++{
++    u32 v;
++
++    if (*(const u16 *)(B + B_STAGE) != 0 || B[B_KIND] != 0)
++        return 0;
++    v = *(const u16 *)(B + B_TYPE);
++    if (v != LIVE_TYPE)
++        return 0;
++    t->lv_seen = key;
++    if (!t->lv_key || key != t->lv_key || !t->lv_y)
++        return 0;
++    if (*(const u16 *)(B + B_EFFECT) >= EFFECT_CASES || *(const u16 *)(B + B_FORMAT) >> 8 != LIVE_CLASS)
++        return 0;
++    return *(const u32 *)(ctx + CTX_OUT) == (u32)(B + B_OUT);
++}
++
+ /* S (thunks.s): the stock case of this call -> the case to return. Case 1 only where the stock gives none */
+ u32 drv_grain_sel(u8 *ctx, u32 stock)
+ {
+@@ -397,6 +427,10 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+     if (!B)
+         return stock;
+     cpu = cpu_now();
++    if (gate_live(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
++        t->lv_gave[cpu]++;
++        return CASE_LIVE;
++    }
+     k = gate_tex(t, ctx, B, *(const u32 *)(ctx + CTX_KEY), &row);
+     if (k == TG_OK) {
+         t->cnt[cpu][TC_GAVE]++;
+@@ -417,6 +451,22 @@ void drv_grain_set(u8 *ctx, u32 kase)
+     u32 cpu, e, gn, row = 0, i, sel, ch, *dst;
+     int k;
+ 
++    if ((kase & 0xff) == CASE_LIVE) {       /* ours on a live view development (S); the monochrome profile's own: as is */
++        if (t && ctx && (B = *(u8 **)(ctx + CTX_B)) != 0 && (img = *(u8 **)(ctx + CTX_IMAGE)) != 0 &&
++            gate_live(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
++            img += IMG_BLEND;
++            if ((u32)img >= GUARD_LO && (u32)img < GUARD_HI)
++                return;
++            gn = t->lv_y;
++            ch = t->lv_c;
++            *(u32 *)(img + BL_GAIN_B) = gn | ch << 16;
++            *(u32 *)(img + BL_GAIN_B2) = ch;
++            if (ch)                         /* offsets -128 in Y, Cb (+124) and Cr (+128) as the case left them */
++                *(u32 *)(img + BL_SELECT_B) = (*(const u32 *)(img + BL_SELECT_B) & ~0xffu) | SELECT_LIVE_CHROMA;
++            t->lv_wrote[cpu_now()]++;
++        }
++        return;
++    }
+     if ((kase & 0xff) != CASE_TEX) {        /* the setup tests the low byte (0x6036fc65) */
+         drv_optics_blend(ctx, kase);        /* the optics layer's blend (Soft Focus' cases 11 and 12) */
+         return;
+@@ -1207,6 +1257,21 @@ static void tex_service(volatile tex_t *t)
+     volatile tex_shot_t *r;
+     u32 n, cpu, i, k, sum;
+ 
++    {   /* Caduceus: live view grain, when it changes */
++        static u32 lv_gave_seen, lv_key_seen;
++        u32 g = 0, w = 0;
++
++        for (i = 0; i < CPUS; i++) {
++            g += t->lv_gave[i];
++            w += t->lv_wrote[i];
++        }
++        if (t->lv_seen != lv_key_seen || (g != lv_gave_seen && !lv_gave_seen)) {
++            log_diag("grain: live view developments of job key %u; the generator given %u, written %u (key %u)",
++                     t->lv_seen, g, w, t->lv_key);
++            lv_key_seen = t->lv_seen;
++            lv_gave_seen = g;
++        }
++    }
+     k = drv_alloc_mode();
+     if (k != mode_seen) {
+         log_diag("grain: allocator mode %u", k);
+@@ -1376,6 +1441,37 @@ int drv_grain_prof(u32 key, u32 on)
+     return 0;
+ }
+ 
++/* Caduceus: live view grain (core task) */
++void drv_grain_live(u32 key, u32 y, u32 c)
++{
++    volatile tex_t *t = tex();
++    u32 st;
++
++    if (!t)
++        return;
++    st = drv_lock();
++    t->lv_key = 0;
++    t->lv_y = y <= DRV_GRAIN_GAIN_MAX ? y : DRV_GRAIN_GAIN_MAX;
++    t->lv_c = c <= DRV_GRAIN_GAIN_MAX ? c : DRV_GRAIN_GAIN_MAX;
++    t->lv_key = key < 12 && t->lv_y ? key : 0;
++    drv_unlock(st);
++}
++
++void drv_grain_live_stats(u32 *gave, u32 *wrote, u32 *seen)
++{
++    volatile tex_t *t = tex();
++    u32 i;
++
++    *gave = *wrote = *seen = 0;
++    if (!t)
++        return;
++    for (i = 0; i < CPUS; i++) {
++        *gave += t->lv_gave[i];
++        *wrote += t->lv_wrote[i];
++    }
++    *seen = t->lv_seen;
++}
++
+ void drv_grain_prof_shading(s32 level)
+ {
+     volatile tex_t *t = tex();
+-- 
+2.43.0
+

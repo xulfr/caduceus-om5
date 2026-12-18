@@ -26,6 +26,8 @@ Based on:
   such in each file: firmware/om5ii/cardblock/c/gpu_wheel.c and its compiled firmware/om5ii/cardblock/gpu_wheel.s
   (from src/platform/om5m2/fw1100/editor.c and edtrig.h), and the OpenVG thunks and entry fingerprints in
   firmware/om5ii/cardblock/gpu.s (from thunks.s and editor.c), at necrostaz/omkit cc55893.
+  The camera package's OMKIT/GRAIN/*.GRN are OMKit's film grain tiles (resources/modules/filmlook/grain, CC BY 4.0,
+  Copyright 2026 The OMKit Authors), copied unchanged at build time (omkit/build.py), with a README.TXT saying so.
 - olympus-firmware-notes (nsud-dev/olympus-firmware-notes, tools/ under the MIT License, Copyright (c) 2026 the
   contributors): tests/gpu_vg_standin.mjs is adapted from its tools/om-emu-c3d/c3d/c3dvg.mjs; the MIT notice is in
   that file.

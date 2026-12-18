@@ -22,8 +22,40 @@ enum ws_param {
     WP_GRAIN, WP_GRAIN_COLOUR,                          /* 0..RX_GRAIN_MAX each */
     WP_CLARITY, WP_SHADING,                             /* -RX_CLARITY_MAX..RX_CLARITY_MAX each */
     WP_GND, WP_GND_LINE, WP_GND_EDGE, WP_GND_TILT,      /* the graduated ND (recipemix.h RX_GND..RX_GND_TILT) */
+    WP_GRAIN_TYPE,                                      /* the grain's tile (RX_GRAIN_TYPE): chosen, as the WB mode */
+    WP_BASE, WP_BASE2,                                  /* R5-25: the camera base and a second one (enum rx_base), chosen */
+    WP_BASE_MIX,                                        /* the second's share 0..RX_BASE_MIX_MAX (x 10 %) */
+    WP_RGB,                                             /* R G B curves: RX_RGB's 15 points, 5 a channel */
+    WP_GRADE = WP_RGB + RX_RGB_N,                       /* the colour grade, RX_GRADE's fields in order: */
+    WP_GFINE = WP_GRADE, WP_GLUM = WP_GRADE + 3,        /*   each zone's fine hue, luminance */
+    WP_GBLEND = WP_GRADE + 6, WP_GHUE, WP_GSAT, WP_GGLUM,   /*   the overlap; the global zone's hue, strength, luminance */
+    WP_PINHOLE = WP_GRADE + RX_GRADE_N, WP_WEDGE,      /* R5-42: Pin Hole, White Edge (RX_PINHOLE, RX_WHITE_EDGE) */
+    WP_ART,                                             /* the ART filters' effect (RX_ART): chosen, as the WB mode */
     WP_COUNT
 };
+/* The Effects page's one choice (owner 2026-12-14: one effect at a time): not an adjustment of its own - it reads the
+ * effect in force from the vignette, Pin Hole, White Edge and the ART effect, and choosing one sets those (ws_set,
+ * ws_step, ws_reset take it; ws_get reads it) */
+#define WP_EFFECT WP_COUNT
+/* Round 53: Shade and Frame are the core's own masks (core 0080: Live View and stills), so they come before the ART
+   effects made by the firmware's planner (stills only, [CADCOLOR] art_effects). RX_ART keeps its values (OMK_ART_*):
+   ws_art_we / ws_we_art map between them */
+/* Round 54: Soft Focus and Blur in Live View too (core 0081: a blurred copy; their stills the planner's), so only Star
+   Light (a still of it hung the card write, round 49) stays behind art_effects */
+enum ws_fx { WE_NONE, WE_VIGNETTE, WE_PINHOLE, WE_WEDGE, WE_SHADE_TB, WE_SHADE_LR, WE_FRAME, WE_SOFT, WE_BLUR_TB,
+             WE_BLUR_LR, WE_STAR, WE_COUNT };
+#define WE_ART WE_SHADE_TB                  /* the first from RX_ART */
+#define WE_PLANNER WE_SOFT                  /* the first whose stills are the firmware planner's */
+#define WE_GATED WE_SOFT                    /* the first offered only with art_effects (round 55: their stills hung) */
+typedef char ws_fx_count_ok[WE_COUNT == WE_ART + RX_ART_EFFECTS ? 1 : -1];
+int ws_art_we(int rx);                      /* RX_ART 1..RX_ART_EFFECTS -> its WE_*; else WE_NONE */
+int ws_we_art(int e);                       /* WE_ART.. -> RX_ART; else 0 */
+extern const char *const ws_effect_names[WE_COUNT];
+/* The effect in force (enum ws_fx): the ART effect, else White Edge, else Pin Hole, else the vignette - the core's
+   order when a recipe has several */
+int ws_effect(const struct recipe *v);
+/* Where it works and what it costs, a line */
+const char *ws_effect_note(int e);
 #define WP_V1_COUNT WP_HALATION             /* the adjustments before format v2 (a saved blend's first section) */
 /* The WB mode is a choice, not an amount: its adjustment is the mode chosen + 1 (0: the base's mode), so a change of
  * base or blend keeps the mode chosen */
@@ -56,27 +88,50 @@ void ws_step(struct ws_draft *d, int p, int steps);
 void ws_reset(struct ws_draft *d, int p);
 
 /* Tools and their controls */
-enum ws_tool { WT_BASE, WT_COLOUR, WT_SPLIT, WT_WB, WT_TONE, WT_MIX, WT_DETAIL, WT_COUNT };
+enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_FX, WT_COUNT };   /* the rail's order (owner
+                                                                  2026-12-14: light, then colour, then detail) */
 enum ws_kind {
     CK_NUM,                                 /* one value, either dial */
     CK_PAIR,                                /* front and rear values (a tint: colour and strength) */
     CK_START, CK_BLEND, CK_AMOUNT,          /* the Base tool's rows (the caller resolves recipes) */
     CK_OFF,                                 /* shown but not available: `note` says why */
     CK_KELVIN,                              /* one value, either dial, only while the WB mode is Kelvin (else `note`) */
-    CK_POINTS                               /* the freeform curve's points: Right edits them (Points mode) */
 };
 struct ws_ctl {
     const char *label, *note;               /* note: of a CK_OFF or CK_KELVIN row; of a CK_NUM row, shown under it */
     signed char kind, front, rear;          /* params (enum ws_param), -1 none */
 };
-#define WS_CTLS 11
+#define WS_CTLS 12
 /* Whether control c acts on the recipe v: 0 - it is shown dimmed and its note says why */
 int ws_ctl_on(const struct ws_ctl *c, const struct recipe *v);
+/* R5-15: Detail's shape controls (an effect's radius and threshold, the ND's edge) while their effect is off: not
+   shown and not a stop. c: the tool's controls as ws_controls gave them, i: the one asked about */
+int ws_ctl_hidden(const struct ws_ctl *c, int i, const struct recipe *v);
 extern const char *const ws_tool_names[WT_COUNT];
+#define WS_VIEWS 3
+extern const char *const ws_view_names[WT_COUNT][WS_VIEWS];
+int ws_views(int t);                                    /* a tool's views (INFO cycles them), at least 1 */
 extern const char *const ws_sectors[12];
 /* Tool t's controls: their number. The Colour tool's are its tabs, Hue, Saturation and Lightness, acting on sector
  * (Up and Down choose the sector there, the rear dial the tab) */
 int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS]);
+/* Round 28 (owner): the Base page's camera base and Mix in, and the stills-only effects (halation, glow, clarity,
+ * vignette, the graduated ND) left out of Studio until they are rethought; [CADCOLOR] camera_base, effects = on */
+extern int ws_base_on, ws_effects_on;
+extern int ws_art_on;                       /* [CADCOLOR] art_effects (round 49, default off): the ART effects offered */
+int ws_effect_count(void);
+/* The Tone curve's channel (owner 2026-12-14): 0 RGB - the tone's points and Contrast; 1..3 R, G, B - that channel's
+   five points (WP_RGB) */
+extern int ws_channel;
+#define WS_CHANNELS 4
+/* The Colour grade's zone (owner 2026-12-14, RapidRaw's three wheels and its global one): 0 shadows, 1 midtones,
+   2 highlights - Hue, Saturation, Luminance, then Blending and Balance; 3 global - its Hue, Saturation, Luminance */
+extern int ws_zone;
+#define WS_ZONES 4
+/* A zone's hue (0..35, 10 degrees a step in the tints' order: 0 Yellow, 3 Orange ...), and its hue in degrees as a
+   colour wheel's (0 red, 60 yellow, 120 green) */
+int ws_grade_pos(const struct recipe *v, int zone);
+int ws_grade_deg(int pos);
 /* A short text of the tool's state for the tool list, from the value (Base: the caller's) */
 const char *ws_summary(int t, const struct recipe *v, char buf[16]);
 /* The text of a value: "+2", "0", "Orange", "Off" */
@@ -85,19 +140,5 @@ const char *ws_text(const struct recipe *v, int p, char buf[16]);
  * The number of settings that changed; 0 for Base (no settings of its own) */
 int ws_paste(struct ws_draft *d, int t, const struct recipe *src);
 
-/* The Tone curve tool's Points mode (ROADMAP section 4): the freeform curve over the camera's tone, its points chosen
- * with Up and Down, moved with the dials, added and removed with INFO. ws_points: the curve to edit (the draft's value;
- * none: the straight line through 0 and 255, two points). The edits make the draft's curve its own (curve_own); a curve
- * left straight is none in the value. ws_reset_points: back to the base's (and blend's) curve */
-#define WS_POINT_STEP 4                     /* a dial step moves a point by 4 of 255 */
-void ws_points(const struct ws_draft *d, struct rx_curve *out);
-/* Point i moved by din (its input, between its neighbours) and dout (its output, 0..255). An inner point pushed onto a
- * neighbour's input is removed. The point selected after it */
-int ws_point_move(struct ws_draft *d, int i, int din, int dout);
-/* INFO on point i: a point added after it, half way to the next (on the last point: before it), at the curve's height
- * there, while there are fewer than RC_POINTS and room; with RC_POINTS points, inner point i removed. The point selected
- * after it */
-int ws_point_info(struct ws_draft *d, int i);
-void ws_reset_points(struct ws_draft *d);
 
 #endif

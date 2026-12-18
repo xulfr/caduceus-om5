@@ -77,6 +77,17 @@ int main(void)
         mix_effect(ea, eb, v[6], eo);
         CHECK(eo[0] == v[7] && eo[1] == v[8] && eo[2] == v[9]);
     }
+    for (int i = 0; i < N(mix_base_vectors); i++) {   /* R5-25: the camera base */
+        const int *v = mix_base_vectors[i];
+        signed char xa[RX_COUNT] = {0}, xb[RX_COUNT] = {0}, xo[RX_COUNT] = {0};
+        for (int k = 0; k < 3; k++) {
+            xa[RX_BASE + k] = (signed char)v[k];
+            xb[RX_BASE + k] = (signed char)v[3 + k];
+        }
+        mix_base(xa, xb, v[6], xo);
+        CHECK(xo[RX_BASE] == v[7] && xo[RX_BASE2] == v[8] && xo[RX_BASE_MIX] == v[9]);
+        CHECK(!rx_check(xo));
+    }
     for (int i = 0; i < N(mix_wb_vectors); i++) {
         const int *v = mix_wb_vectors[i];
         mix_wb(v[0], rx_kelvin_step(v[1]), v[2], rx_kelvin_step(v[3]), v[4], &c, &s);
@@ -129,6 +140,19 @@ int main(void)
     fill(&b, 3, "B");
     CHECK(!a.look.wb_on && b.look.wb_on && b.look.wb_ab == -4);
     CHECK(!recipe_mix(&a, &b, 50, &m) && m.look.wb_on == 1 && m.look.wb_ab == -2);
+    /* round 21: the grain type is chosen - the recipe with grain, both: the larger share (a tie: A) */
+    fill(&a, 2, "A");
+    fill(&b, 3, "B");
+    a.x[RX_GRAIN] = 2; a.x[RX_GRAIN_TYPE] = 3;
+    b.x[RX_GRAIN] = 1; b.x[RX_GRAIN_TYPE] = 9;
+    CHECK(!recipe_mix(&a, &b, 50, &m) && m.x[RX_GRAIN_TYPE] == 3);
+    CHECK(!recipe_mix(&a, &b, 51, &m) && m.x[RX_GRAIN_TYPE] == 9);
+    b.x[RX_GRAIN] = 0;
+    CHECK(!recipe_mix(&a, &b, 80, &m) && m.x[RX_GRAIN_TYPE] == 3);
+    a.x[RX_GRAIN] = 0; b.x[RX_GRAIN] = 1;
+    CHECK(!recipe_mix(&a, &b, 20, &m) && m.x[RX_GRAIN_TYPE] == 9);
+    fill(&a, 2, "A");
+    fill(&b, 3, "B");
     /* the stills Sharpness blends on its own, the cell stays -2..2 */
     a.v[EV_SHARP] = -5; a.look.sharpness = -2;
     b.v[EV_SHARP] = 1; b.look.sharpness = 1;

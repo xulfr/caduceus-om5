@@ -7,7 +7,7 @@ published buffer and the swapped kind tables; the composite PNGs show the OSD pl
 
 IMG_DIR and BUILD as for run_pmto.py (BUILD has card-studio/ and card-studio-off/). Every case opens the control panel
 with OK and its Picture Mode cell with OK (S1, OK, OK as run_pmto.py), and reads after each labelled step: the state, the
-renderer block (drv_edp_shared: mode 9 = the module's drawing, its buffer, EDP_FULL = the kind tables swapped) and mode
+renderer block (drv_edp_shared: mode 9 = the module's drawing, 10 on the 0.3.0 line, its buffer, EDP_FULL = the kind tables swapped) and mode
 1's word of the five kind tables (the Color Creator's own targets, or kind 7's while a full drawing is up).
 """
 import argparse
@@ -110,7 +110,7 @@ CASES = {
 }
 # Cells at the end. studio-scp-cp1: home = cc (the default) applies the look to Color Creator, so Colour Profile 1 keeps
 # the camera's own cells (as studio-scp-natural, where nothing is applied). With home = cp it held the look applied
-# (films-test look 2, Velvia 50: 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4', as omkit-cadcolor-shelf)
+# (films-test look 2, Velvia 50: 'CELLS 928=3 940=1 952=4 908=2 909=0 910=0 976=2 979=3 982=4')
 CELLS_AT_END = {'studio-scp-mono-home': 'CELLS 1008=3 1013=2 995=1',
                 'studio-scp-cp1': 'CELLS 928=0 940=1 952=4 908=0 909=0 910=0 976=0 979=3 982=4'}
 NO_LOG = {'studio-scp-off': ('control panel entry: colour',)}
@@ -148,6 +148,8 @@ def main():
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
     edp = edp_addr(a.build)
+    man = a.build / 'manifest.json'
+    module = 10 if man.exists() and 'omkit_pin' in man.read_text() else 9   # 10 on the 0.3.0 line (omkit3)
     failed = 0
     for name, (card, keys, want, logs) in CASES.items():
         if a.case and name not in a.case:
@@ -177,7 +179,7 @@ def main():
                         if e_ else f'{st} no peek')
             pb = panel_block(line)
             seen[-1] += f' panel {pb}'
-            ok = ok and (st == state if state else st not in (OPEN, SHOOT)) and (mode == 9 and mlist != 0) == bool(drawn)
+            ok = ok and (st == state if state else st not in (OPEN, SHOOT)) and (mode == module and mlist != 0) == bool(drawn)
             ok = ok and (st != OPEN or pb == (panel[0] if panel else 'blank' if drawn else 'native'))
             ok = ok and (full is None or (is_full == full and efull == full))
         if 'CORE.LOG ' in log:              # the core log reaches the emulated card only in some runs

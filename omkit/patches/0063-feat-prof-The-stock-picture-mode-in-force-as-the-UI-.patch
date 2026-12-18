@@ -1,0 +1,212 @@
+From e56076324f47662d3b7fae4b4b3256064d192683 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:55:31 +0000
+Subject: [PATCH] feat(prof): The stock picture mode in force as the UI numbers
+ it (API 48)
+
+pm_stock_now: OMK_PROF_STOCK(m) for the stored mode, whoever chose it: the
+UI's own last read of 111 (before any profile fix) is kept with the raw
+value stored then, and holds while that raw value is the same. 0 while a
+profile is active, a profile's number, or not known.
+---
+ docs/sdk.md                          |  1 +
+ src/core/api.c                       |  1 +
+ src/core/include/omk_drv.h           |  1 +
+ src/core/include/omk_prof.h          |  1 +
+ src/core/prof.c                      | 13 +++++++++++++
+ src/platform/om5m2/fw1100/pictprof.c | 18 ++++++++++++++++++
+ src/sdk/include/omk_api.h            |  7 ++++++-
+ tests/host/host_drv.c                |  6 ++++++
+ tests/host/test_core.c               | 19 +++++++++++++++++++
+ 9 files changed, 66 insertions(+), 1 deletion(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 8b5eb64..f65807a 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -228,6 +228,7 @@ applies them to shooting from memory. A profile id: `OMK_PROF_COLOR(n)` or `OMK_
+ | `u32 pm_custom(void)` | 39 | the custom mode in force: 1..4 while the mode dial's C1..C4 recall is (OM-5 Mark II 1.1: setting 41, written by the dial's recall), 0 none. The menu's recall puts the old value back and is not seen. No event: poll it. Any task |
+ | `int pm_name(omk_mod *m, u32 prof, const char *text)` | 40 | the name the camera's UI gives Color Creator (`OMK_PROF_CC`) or Colour Profile 1..3: the mode's own string (the super control panel's Picture Mode cell, the caption over the strip, every other use), in every language; up to 23 printable ASCII characters, 0 or "" the camera's own again. The first module that names one owns them. 0; -1 bad or not the owner; -2 no memory; -3 the string table or the mode list not as expected. Any task on CPU 0 |
+ | `int pm_natural(void)` | 47 | 1 while the camera is on plain Natural (the stored picture mode is Natural and no profile is active), which `pm_select(OMK_PROF_NONE)` gives back. Any task. Also from API 47, `pm_select` may be called from a handler of `OMK_EV_PM_KEY` for any key while the module's visit is up (not only OK): a visit may show a profile while the user moves through its list and choose the mode it found back if the user leaves without choosing |
++| `u32 pm_stock_now(void)` | 48 | the camera's stock picture mode in force as `OMK_PROF_STOCK(m)` (m its number in the UI's stock list, as `pm_stock` gives them; 1 Natural), whoever chose it. 0 while a profile is active, or when not known: the camera's UI has not read the mode since it was stored (it reads it whenever the picture mode screen, the control panel or the shooting screen draws it). Any task |
+ | `int cc_values(omk_mod *m, const s16 *v)` | 41 | the stock Color Creator's camera settings as a colour profile's cells: `v[OMK_CC_VALUES]` = 12 saturations, Contrast, Sharpness (down to `OMK_SHARP_MIN` for stills), Highlights, Midtones, Shadows. Color Creator (stored raw 9) takes them in live view and stills while it is the stored mode and no profile is active; its hue and vividness stay its own. 0: the camera's own. Not kept over a power-off. One owner. 0; -1 bad or not the owner; -3 no profile service |
+ | `int sub_load(omk_mod *m, const char *name, const void *mine, const void **theirs)` | 43 | a submodule: `MODULES\<this module>\<name>.OMM`, loaded for this module only, when it asks (module_init, after ready, first use). Its entry, `module_init` with two more arguments `(api, self, mine, theirs)`, gets the parent's table and gives its own in `*theirs` (layout agreed by the two, a version word first). It registers no events and opens no store, power handler or module_init-only service: its parent does. `[<this module>] <name> = off` leaves it out; `<name>_memory =` limits its own memory. It stops if the parent's init fails. Asked again: the first answer. Core task. 0; -1 off; -2 no file or damaged; -3 no slot; -4 its init failed (not retried); -5 not a name, or called by a submodule |
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index bcaa5dd..347f467 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -390,6 +390,7 @@ static const omk_api api = {
+     module_sub_load,
+     isp_mode_base,
+     prof_pm_natural,
++    prof_pm_stock_now,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index f917c91..e229f79 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -177,6 +177,7 @@ int drv_ui_draw(const void *cani, u32 size);
+ void drv_ui_draw_off(void);
+ int drv_prof_base(void);
+ u32 drv_prof_stored_mode(void);            /* the stored picture mode as the driver reads it (for the log) */
++u32 drv_pm_ui_mode(void);                  /* API 48: the stored mode as the UI numbers it, 0 not known */
+ void drv_prof_stats(drv_prof_info *st);
+ int drv_prof_service(void);
+ /* The film look (core/look.c, platform pictprof.c): a stock picture mode of the strip (the slot,
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index a86c73c..d104936 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -15,6 +15,7 @@ int prof_pm_select(omk_mod *m, u32 prof);                                  /* AP
+ int prof_pm_stock(u32 i, u32 *prof);                                       /* API 36 */
+ u32 prof_pm_mode(void);                                                    /* API 35 */
+ int prof_pm_natural(void);                                                 /* API 47 */
++u32 prof_pm_stock_now(void);                                               /* API 48 */
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);             /* API 38 */
+ u32 prof_pm_custom(void);                                                  /* API 39 */
+ int prof_pm_name(omk_mod *m, u32 prof, const char *text);                 /* API 40 */
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 49b4885..d194f68 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -229,6 +229,19 @@ int prof_pm_natural(void)
+     return drv_prof_get() == OMK_PROF_NONE && drv_prof_base();
+ }
+ 
++/* API 48 */
++u32 prof_pm_stock_now(void)
++{
++    u32 m;
++
++    if (drv_prof_get() != OMK_PROF_NONE)
++        return 0;
++    m = drv_pm_ui_mode();
++    if (!m || m > 0xff || (m >= 54 && m <= 59))
++        return 0;                           /* not known, or a profile's number (54..59) */
++    return OMK_PROF_STOCK(m);
++}
++
+ u32 prof_pm_mode(void)
+ {
+     u32 p = drv_prof_get();
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index f11d753..b6cd070 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -309,6 +309,9 @@ typedef struct {
+     s16 cc_v[OMK_CC_VALUES];
+     u32 cc_applied;                         /* stills of the stock Color Creator that took them */
+     u32 shot_mode;                          /* the last still's S mode as the firmware built it, + 1; 0 none */
++    /* API 48: the UI's last read of 111 (its own number: 1 Natural, 7 i-Enhance, 29.. the ART filters) and the raw 111
++     * stored then, + 1 (0 none): the number holds while the raw value is the same */
++    u32 ui_mode_seen, ui_raw_seen;
+ } shared_t;
+ 
+ #define UNCACHED DRV_UNCACHED
+@@ -547,6 +550,10 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+     }
+     if (drv_cpu())
+         sh->other_cpu++;
++    if (id == ID_COLORTONE && *where) {     /* API 48: the UI's own number of the stored mode, before any fix below */
++        sh->ui_mode_seen = *where;
++        sh->ui_raw_seen = drv_setting_read(ID_COLORTONE) + 1;
++    }
+     if (sh->look) {                         /* the film look: the slot's mode and the virtual dial cells */
+         if (id == ID_ITEM_NOW) {
+             /* the row memory: the strip stored in place of an optics row's item (drv_ui_write_fix), the row given back
+@@ -1627,6 +1634,17 @@ u32 drv_prof_stored_mode(void)
+     return drv_setting_read(ID_COLORTONE);
+ }
+ 
++/* API 48: the stored picture mode as the UI numbers it (its last read of 111, while the raw value is the one stored
++ * then); 0 not known (the UI has not read it since it changed) */
++u32 drv_pm_ui_mode(void)
++{
++    volatile shared_t *sh = shared();
++
++    if (!sh || !sh->ui_raw_seen || sh->ui_raw_seen - 1 != drv_setting_read(ID_COLORTONE))
++        return 0;
++    return sh->ui_mode_seen;
++}
++
+ void drv_prof_stats(drv_prof_info *st)
+ {
+ 
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index ba3ee03..e0518e5 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 47
++#define OMK_API_VERSION 48
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -541,6 +541,11 @@ typedef struct {
+      * a profile as the user moves through its list (Caduceus: a look over Natural shown on its Colour Profile) and choose
+      * the mode it found back when the user leaves without choosing */
+     int (*pm_natural)(void);
++    /* API 48. pm_stock_now: the camera's stock picture mode in force as OMK_PROF_STOCK(m), m its number in the UI's
++     * stock list (as pm_stock gives them; 1 Natural) - whoever chose it, the strip, the control panel or a module. 0: a
++     * profile is active, or not known (the camera's UI has not read the mode since it was stored: it reads it whenever
++     * the picture mode screen, the control panel or the shooting screen's caption is drawn). Any task */
++    u32 (*pm_stock_now)(void);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 58b6043..88276ce 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -444,6 +444,12 @@ int drv_prof_base(void)
+     return host_prof_base;
+ }
+ 
++u32 host_ui_mode;
++u32 drv_pm_ui_mode(void)
++{
++    return host_ui_mode;
++}
++
+ u32 drv_prof_stored_mode(void)
+ {
+     return host_prof_base ? 1 : 5;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 4a43ceb..ddb9702 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1906,6 +1906,25 @@ static void test_visit(void)
+         host_pm_cc = 0;
+         CHECK(prof_pm_mode() == prof_get());
+     }
++    {   /* API 48: pm_stock_now - the UI's number of the stored mode while no profile is active; not a profile's */
++        extern u32 host_ui_mode;
++        u32 keep = host_prof;
++
++        host_prof = OMK_PROF_NONE;
++        host_ui_mode = 0;
++        CHECK(prof_pm_stock_now() == 0);
++        host_ui_mode = 30;
++        CHECK(prof_pm_stock_now() == OMK_PROF_STOCK(30));
++        host_ui_mode = 1;
++        CHECK(prof_pm_stock_now() == OMK_PROF_STOCK(1));
++        host_ui_mode = 55;
++        CHECK(prof_pm_stock_now() == 0);
++        host_ui_mode = 7;
++        host_prof = OMK_PROF_COLOR(1);
++        CHECK(prof_pm_stock_now() == 0);
++        host_prof = keep;
++        host_ui_mode = 0;
++    }
+     {   /* API 39: pm_custom - setting 41's C1..C4, anything else none */
+         extern u32 host_pm_custom;
+ 
+-- 
+2.43.0
+

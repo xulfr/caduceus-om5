@@ -1,0 +1,2381 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 10:44:46 +0000
+Subject: [PATCH 18/19] feat(core): Extensions declare their claims; the broker
+ keeps committed claims, switches words, refuses other loaders' bytes; the
+ platform's events and core's services replace taps and tables
+
+The extension API is version 4 (older extensions are refused):
+- res/claims.txt (mkmod.py, resource 0x8001): every jump, word and RAM region an
+  extension will claim, with its stock bytes, and its memory; core checks them all
+  before ext_init and the broker refuses any claim outside them.
+- Claims are made in ext_init only and committed as its last step; a committed
+  claim stays in until power-off (hook_release refuses it); after a failed init
+  its claims, image and memory stay. hook_word with the stock value reserves a
+  word, hook_region reserves RAM; word_set switches them on CPU 0.
+- drv_code_word writes past the cache with the writing CPU's line written back
+  and dropped before and after (0x60844232), never the bare invalidate.
+- OMKIT\CLAIMS.TXT: other loaders' claims, refused by name.
+- A try file per extension (skipped once after a start that did not reach a
+  running camera) and a safe key (om5m2: the half-press held at core's start).
+- The driver declares its own named events (ev_declare_drv) and core offers its
+  services (svc_offer_core) before any extension: om5m2.ui_write,
+  om5m2.ui_after_write, om5m2.ui_read (CPU 0, NOTIFY_AFTER), om5m2.still (the
+  take's overrides, core's code on any CPU) and core.draw (omk_draw.h, the
+  picture mode screen). Taps and drv_table are gone.
+---
+ docs/architecture.md                          |  13 +-
+ docs/extensions.md                            |  75 +++-
+ docs/platform/om5m2/events.md                 |  32 ++
+ docs/platform/om5m2/taps.md                   |  31 --
+ src/core/event.c                              |  35 +-
+ src/core/ext.c                                |  11 +-
+ src/core/hook.c                               | 349 +++++++++++++-----
+ src/core/include/omk_drv.h                    |  53 +--
+ src/core/include/omk_ev.h                     |   1 +
+ src/core/include/omk_hook.h                   |  29 +-
+ src/core/include/omk_mod.h                    |  10 +
+ src/core/include/omk_svc.h                    |   1 +
+ src/core/module.c                             | 199 +++++++++-
+ src/core/svc.c                                |  29 +-
+ src/ext/include/omk_ext.h                     |  58 +--
+ src/ext/include/omk_om5m2.h                   |  39 ++
+ src/platform/om5m2/fw1100/drv.c               | 129 ++++---
+ .../om5m2/fw1100/ext/hellox/res/claims.txt    |   3 +
+ src/platform/om5m2/fw1100/pictprof.c          |  86 +++--
+ src/sdk/include/omk_draw.h                    |  34 ++
+ tests/host/host_drv.c                         |  24 +-
+ tests/host/host_drv.h                         |   1 -
+ tests/host/test_hook.c                        |  81 ++--
+ tests/host/test_mod.c                         |  80 +++-
+ tools/mkmod.py                                |  55 +++
+ 25 files changed, 1094 insertions(+), 364 deletions(-)
+ create mode 100644 docs/platform/om5m2/events.md
+ delete mode 100644 docs/platform/om5m2/taps.md
+ create mode 100644 src/ext/include/omk_om5m2.h
+ create mode 100644 src/platform/om5m2/fw1100/ext/hellox/res/claims.txt
+ create mode 100644 src/sdk/include/omk_draw.h
+
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 1e96dc2..5eea7ad 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -207,15 +207,18 @@ Who installs hooks:
+ **The broker** (`core/hook.c`, `omk_hook.h`) is the one door for changes made by anything but `core`'s own services: a
+ *claim* is one owner's set of sites - jumps at code sites and words of firmware tables - changed together or not at all.
+ `hook_commit` checks every site first (its stock bytes, the driver's rules, that no other owner holds any of its bytes)
+-and only then writes them the driver's way; `hook_release` puts the stock bytes back. `core`'s own hooks are noted as
+-the owner `core` when they go in (`drv_code_jump`), so no claim can ever patch bytes `core` changed. A refusal names both
+-owners in the log; `core` logs one line per claim and a census of owners.
++and only then writes them the driver's way. A committed claim stays in until power-off; its words switch through
++`hook_word_set`. `core`'s own hooks are noted as the owner `core` when they go in (`drv_code_jump`), and other loaders'
++claims are read from `OMKIT\CLAIMS.TXT`, so no claim can ever patch bytes someone else changed. A refusal names both
++owners in the log; `core` logs one line per claim and a census of owners. The rules: [extensions.md](extensions.md),
++section 2.2.
+ 
+ **Platform extensions** ([extensions.md](extensions.md)) are the broker's users: card files of the platform layer,
+ loaded after `core`'s own hooks and before the modules.
+ 
+-**Taps** are the explicit way to share a site `core` holds: a point inside one of `core`'s hook handlers, named by the
+-driver (`drv_tap_name`), that one owner may join with a function called with the handler's data, in the hook's context.
++**Sharing a site `core` holds** goes through events, never a second owner: the driver declares named events of its
++own inside `core`'s hook handlers (`drv_offers`, `ev_declare_drv`: `docs/platform/<platform>/events.md`), and work that
++must run on any CPU is a service `core` offers (`svc_offer_core`), so no extension code runs in `core`'s hooks.
+ 
+ Modules never install hooks. A module that needs to react to a firmware function uses an **event** (section 7.1); a
+ module that needs to change what the camera does uses a **service** of `core`. A new need means a new event or service in
+diff --git a/docs/extensions.md b/docs/extensions.md
+index 4ecd72b..f807a62 100644
+--- a/docs/extensions.md
++++ b/docs/extensions.md
+@@ -20,11 +20,23 @@ HELLOX = on          ; OMKIT\EXT\HELLOX.OMX
+   extension's services and events exist before the modules look for them, and a feature on the still's path can be
+   ready before any module.
+ - The file is checked as a module's is (header, sizes, CRC) and, first, its **platform tag** - the driver's name, for
+-  example `om5m2 fw1100` - and the extension API level it needs. Any refusal leaves it out with a log line.
++  example `om5m2 fw1100` - and the extension API level it needs (4 at least: the first with declared claims). Then
++  its **declared claims** (section 2.1) are checked against the camera before any of its code runs. Any refusal leaves
++  it out with a log line.
++- **Safe mode.** `core` writes `OMKIT\EXT\NAME.TRY` before an extension's `ext_init` and removes it once the camera
++  runs with it (the modules loaded, the event hooks in). Found at the next start, the extension is skipped that once
++  (the file removed, so the start after tries it again): a camera that stopped during an extension's start does not
++  stop again. Holding the platform's safe key while `core` starts loads no extension at all (om5m2: the half-press -
++  the INFO button would be better, but its bit in the input byte is not known yet).
++- **Other loaders.** `OMKIT\CLAIMS.TXT` lists firmware ranges another loader on the same camera patches, a line
++  `OWNER ADDRESS LENGTH` each (hex address, `#` comments). The broker refuses any claim or declaration over them and
++  names the owner in the log.
+ - An extension shares the modules' name space: its name gives it a config section `[NAME]`, a store, a folder
+   `OMKIT\NAME`, a memory owner (`[NAME] memory`), like a module's. A module of the same name is refused.
++- Before the first extension the platform's driver declares its **own named events** and `core` offers its
++  **services for the platform** (`docs/platform/<platform>/events.md`); extensions and modules find them by name.
+ - The log: `extension NAME 1.0: image ...`, then `extensions: N running, M failed` and the broker's census (one line
+-  per owner of hook sites, one per tap).
++  per owner of hook sites, one per other loader's claim).
+ 
+ ## 2. Entry and tables
+ 
+@@ -39,13 +51,52 @@ int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x);
+ 
+ | Entry | What |
+ |---|---|
+-| `hook_begin`, `hook_jump`, `hook_word`, `hook_commit`, `hook_release` | the broker (architecture.md, section 6): a claim is the extension's set of sites, checked as a whole and written all or nothing; a site `core` or another owner holds is refused |
+-| `tap_set`, `tap_name` | taps: the driver's named points inside `core`'s own hooks; one owner each |
++| `hook_begin`, `hook_jump`, `hook_word`, `hook_region`, `hook_commit`, `hook_release`, `word_set` | the broker (architecture.md, section 6, and section 2.2 below) |
+ | `lock`, `unlock`, `cpu`, `ticks`, `task_current` | the platform's primitives |
+ | `code_read`, `dcache_evict` | firmware memory past the cache; this CPU's data cache pushed out |
+ | `ui_state`, `ui_held` | the application's state; whether `core` holds card writes (a half-press, a passing state) |
+-| `ev_declare`, `ev_raise` | version 2: named events (below) |
+-| `drv_table` | version 3: the platform's named tables (its docs give each one's layout), 0 - none of that name; om5m2: `pm_draw` (docs/platform/om5m2/taps.md) |
++| `ev_declare`, `ev_raise` | named events (below) |
++
++Version 4 replaced the taps and the platform's tables of versions 2 and 3: what `core` shares of a site it holds is a
++named event the driver declares (`omk_om5m2.h` on om5m2), and what it does for an extension on any CPU is a service
++`core` offers (`om5m2.still`; `core.draw`, `omk_draw.h`, open to modules too). No extension code runs in `core`'s hooks.
++
++### 2.1. Declared claims
++
++Every site an extension will claim and every firmware RAM region it will write is declared in its file, with the
++memory it needs: `res/claims.txt`, compiled by `tools/mkmod.py` into the resource `0x8001` (`omk_mod.h`, `omx_claim`):
++
++```
++jump   0x60ed5c18  cf f0 f8 fe c8      # the stock bytes the jump displaces (5..8)
++word   0x61234464  0x60ed6476          # an aligned word and its stock value
++region 0x6407f540  0x80000             # RAM the extension writes word by word
++memory 65536                           # the most arena memory it takes, its image included
++```
++
++Before `ext_init` `core` checks each one: the stock bytes are the camera's, no other owner (`core`, another extension,
++another loader's `CLAIMS.TXT`) holds or declared any of its bytes, the memory is free. A failure leaves the extension out
++without running any of its code. Afterwards the broker refuses any claim outside the declarations. The same file lets
++other tools see what the extension touches: `tools/hookcheck.py` checks it on the host against a dump of the firmware's
++memory - no branch anywhere lands inside a patched range, no branch, call, return or loop among the displaced bytes
++(a warning when the trampoline re-issues it at its own address), every stock value the image's.
++
++### 2.2. The broker's rules
++
++- **One owner per byte.** A site another owner holds is refused, never chained: to join what `core` or another
++  extension does at a site, use its events.
++- **Claims are made in `ext_init` only, and committed as its last step.** Claims left uncommitted when `ext_init`
++  returns are dropped; `hook_begin` refuses after it.
++- **A committed claim stays in until power-off.** `hook_release` refuses it (-3): a task of another CPU may be inside a
++  displaced instruction or the extension's code at any time, and nothing tells when none is. If `ext_init` fails after
++  a commit, its claims stay in with the extension's image and memory (its hooks may still run); its services, events
++  and handlers are withdrawn, and the log says so.
++- **Words switch through the broker.** `hook_word` with the stock value reserves a word; `hook_region` reserves RAM;
++  `word_set(claim, addr, expect, value)` changes one of them later, on CPU 0, only if it holds `expect`. The driver
++  writes past the cache under the lock, with the writing CPU's line written back and dropped before and after - never
++  a bare invalidate (`docs/platform/om5m2/memory.md`, section 6). A section the firmware unpacks again (om5m2: 6 and 7,
++  at a sleep or a language change) puts its stock bytes back: `word_set` then answers -2.
++- **No site in a section that is not in place** (`drv_code_ready`): on om5m2 the loader waits for all ten sections, so
++  every declared address is in place when the extensions load.
+ 
+ Rules - the driver's own:
+ 
+@@ -55,8 +106,8 @@ Rules - the driver's own:
+   cache (`api->alloc` gives arena memory, which is past the cache on the camera);
+ - card and module work in the core task (`ext_init`, `every`, `defer`, power handlers).
+ 
+-If `ext_init` returns other than 0, `core` releases the extension's claims (the stock bytes back) and taps, withdraws
+-its services and drops its handlers: the camera runs as if it were not on the card.
++If `ext_init` returns other than 0, `core` withdraws its services and events and drops its handlers; its uncommitted
++claims are dropped, committed ones stay (section 2.2). Committing last keeps that case to a bug.
+ 
+ ### Named events
+ 
+@@ -91,11 +142,13 @@ make -C OMKit/src/ext EXT=mine EXTDIR=/path/to/mine OUT=/path/to/out
+ ```
+ 
+ The sources are the folder's `*.c` and `*.s`; `EXTDIR` defaults to `src/platform/<platform>/ext/<name>`. `BUILD=debug`
+-compiles `OMK_DEBUG` in, as for modules. The file format: `omk_mod.h` (magic `OMKX`, the platform tag after the header,
+-`reserved[0]` the firmware-call relocations, `reserved[1]` the extension API level).
++compiles `OMK_DEBUG` in, as for modules. `res/claims.txt` is required (section 2.1). The file format: `omk_mod.h` (magic
++`OMKX`, the platform tag after the header, `reserved[0]` the firmware-call relocations, `reserved[1]` the extension API
++level).
+ 
+ ## 5. The sample
+ 
+ `src/platform/om5m2/fw1100/ext/hellox/` (HELLOX) offers a service `hellox.greet` to the modules and, with
+-`[HELLOX] nap = 1..100`, calls the firmware's sleep at start to show a firmware call; it changes nothing in the camera.
++`[HELLOX] nap = 1..100`, calls the firmware's sleep at start to show a firmware call; it changes nothing in the camera,
++so its `res/claims.txt` declares only its memory.
+ The host tests load it (`tests/host/test_mod.c`, `ext`).
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+new file mode 100644
+index 0000000..f7346f1
+--- /dev/null
++++ b/docs/platform/om5m2/events.md
+@@ -0,0 +1,32 @@
++# OM-5 Mark II 1.1: the platform's events and services
++
++What `core` shares of the sites it holds on this firmware (docs/architecture.md, section 6; docs/extensions.md). The
++driver declares the events and `core` offers the services before any extension loads (`drv_offers`, drv.c);
++extensions and modules find them by name. Types: `src/ext/include/omk_om5m2.h` and `src/sdk/include/omk_draw.h`.
++
++## Events
++
++Raised in `core`'s own hooks of the UI settings object's methods, on CPU 0 only (the GUI task), NOTIFY_AFTER only: the
++firmware's work is done when they come, there is nothing to replace. Register with `on_named`.
++
++| Name | Where | Data |
++|---|---|---|
++| `om5m2.ui_write` | the write of 111 (picture mode), after `core`'s fix of the value | `om5m2_ui_write`: setting, value asked, value stored, the profile in force before and after (`OMK_PROF_*`, 0 none) |
++| `om5m2.ui_after_write` | after any write through the UI settings object, once the picture mode is rebuilt; a write made by its handler (through the setter) does not raise it again | none |
++| `om5m2.ui_read` | the read of 111, before `core`'s fix | `om5m2_ui_read`: setting 111, the value the firmware gave |
++
++## Services
++
++`om5m2.still` (version 1, `om5m2_still`): values `core`'s take filter puts into a profile's still parameters after its
++own fields, on whatever CPU reads them - `core`'s code, never the owner's. `set(m, prof, param, value)` from CPU 0
++(value 0: none; one owner per parameter, free again once all its values are 0); `get(prof, param)`. Parameters:
++`OM5M2_STILL_SHARP` (the sharpness, s16). The table is one cache line read and written past the cache.
++
++`core.draw` (version 1, `omk_draw.h`): a CANI drawing on a screen, drawn by `core`'s Color Creator renderer (editor.c,
++CPU 1). On this platform one screen, `OMK_SCREEN_PICTMODE`: the strip (256 x 256, the screen's item 111 given the Color
++Creator background) or the whole screen (720 x 480: the camera's C3D kind 7, its five kind tables swapped while it is
++up, the screen's own controls and dial hints left out). One owner, which gives `begin` its `repaint` (draw the panel
++again after the key handlers, GUI task) and `leaving` (1 - the screen is on its way to shooting after a whole-screen
++drawing). A drawing is checked whole (at most 512 records, 98304 bytes). `state` gives `OMK_DRAW_FULL_UP` and
++`OMK_DRAW_FULL_ENDING` (one went down and the tables are not back yet: no key should reach the screen); `settle`, at the
++screen's own timeout key while one comes down, puts the tables back at once.
+diff --git a/docs/platform/om5m2/taps.md b/docs/platform/om5m2/taps.md
+deleted file mode 100644
+index a0be37c..0000000
+--- a/docs/platform/om5m2/taps.md
++++ /dev/null
+@@ -1,31 +0,0 @@
+-# OM-5 Mark II 1.1: taps
+-
+-Taps are points inside `core`'s own hooks that one platform extension may join (docs/architecture.md, section 6;
+-`omk_ext.h`: `tap_set`, `tap_name`). The function is called in the hook's context with the data below; it keeps to the
+-hook rules (no card, no sleep, memory past the cache where the hook may run on CPU 1 or 2). Types in `omk_drv.h`.
+-
+-| # | Name | Where | Data | Task, CPU |
+-|---|---|---|---|---|
+-| 0 | `ui.write` | the UI settings object's write of 111 (picture mode), after `core`'s fix of the value | `drv_tap_ui_write`: setting, value asked, value stored, the profile in force before and after (`OMK_PROF_*`, 0 none) | the writer's (GUI task, CPU 0 as a rule) |
+-| 1 | `ui.after_write` | after any write through the UI settings object, once the picture mode is rebuilt | none (0) | as above |
+-| 2 | `ui.read` | the UI settings object's read of 111, before `core`'s fix | `u32[2]`: setting 111, the value the firmware gave | the reader's (GUI task, CPU 0 as a rule) |
+-| 3 | `take` | the shooting parameters of a still that a profile is applied to, after `core`'s fields | `drv_tap_take`: the parameters, the profile | the shooting parameter reader (any CPU) |
+-
+-The return value of a tap's function is not read.
+-
+-## Tables (`drv_table`, extension API version 3)
+-
+-`pm_draw` (`drv_pm_draw` in `omk_drv.h`, version 1): a CANI drawing on the picture mode screen, drawn by `core`'s
+-Color Creator renderer (editor.c, CPU 1) - on the strip (256 x 256, the screen's item 111 given the Color Creator
+-background) or over the whole screen (720 x 480: the camera's C3D kind 7, its five kind tables swapped while it is up,
+-the screen's own controls and dial hints left out). The extension owns the screen's keys (its own claim) and gives
+-`begin` its `repaint` (draw the panel again after the key handlers, GUI task) and `leaving` (1 - the screen is on its
+-way to shooting after a whole-screen drawing). The strip's item handler is `core`'s only after `begin`.
+-
+-| Entry | What |
+-|---|---|
+-| `begin(repaint, leaving)` | core task, once; 0 |
+-| `draw(cani, size)` | CPU 0; checked whole (at most 512 records, 98304 bytes): 0; -1 refused or the other size while one is up; -3 the renderer still reads the other buffer; -4 not on this firmware or no memory |
+-| `off()` | no drawing: the strip its own at the next redraw |
+-| `full_up()`, `full_ending()` | 1 - a whole-screen drawing is up; 1 - one went down and the tables are not back yet (no key should reach the screen) |
+-| `settle_key()` | at the screen's own timeout key while one comes down (GUI task): the tables back now |
+diff --git a/src/core/event.c b/src/core/event.c
+index 11bd319..e825573 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -92,7 +92,7 @@ int ev_register(omk_mod *m, u32 event, u32 phase, int priority, omk_handler fn,
+         return -3;
+     }
+     if (event >= OMK_EV_COUNT && event < OMK_EV_COUNT + nnamed)
+-        allowed = defs[event].owner->state == MOD_RUNNING ? defs[event].phases : 0;   /* a named event: its declarer's
++        allowed = !defs[event].owner || defs[event].owner->state == MOD_RUNNING ? defs[event].phases : 0;   /* a named event: its declarer's
+                                                                                           phases, none once it failed */
+     if (!event || event >= OMK_EV_COUNT + nnamed || (event < OMK_EV_COUNT && !drv_ev_supported(event, &allowed))) {
+         log_printf(OMK_LOG_WARN, "%s: event %u (%s) is not supported by %s", m->name, event, ev_name(event), drv_name());
+@@ -156,6 +156,36 @@ int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*in
+     return 0;
+ }
+ 
++/* The platform's driver declares named events of its own the same way, before any extension loads: owner none (core),
++ * its hook always in (inside one of core's own hooks), raised with ev_dispatch on CPU 0. The name is the platform's:
++ * "<platform>.<event>". 0; -1 bad; -2 the name exists; -3 too late; -4 no room */
++int ev_declare_drv(const char *name, u32 phases, u32 data_size, u32 *id)
++{
++    u32 e, i;
++
++    if (active)
++        return -3;
++    if (!name || !id || !phases || (phases & ~0x1fu) || data_size > DATA_MAX || str_len(name) > 31)
++        return -1;
++    for (i = 0; name[i] && name[i] != '.'; i++)
++        ;
++    if (!i || name[i] != '.' || !name[i + 1])
++        return -1;
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++)
++        if (str_ieq(defs[e].name, name))
++            return -2;
++    if (nnamed == EV_NAMED_MAX)
++        return -4;
++    e = OMK_EV_COUNT + nnamed++;
++    defs[e].name = name;
++    defs[e].size = data_size;
++    defs[e].phases = phases;
++    defs[e].install = 0;
++    defs[e].owner = 0;
++    *id = e;
++    return 0;
++}
++
+ /* The id of a named event, 0 none */
+ u32 ev_find(const char *name)
+ {
+@@ -256,7 +286,8 @@ void ev_activate(void)
+         if (e < OMK_EV_COUNT)
+             rc = drv_ev_install(e);
+         else                                /* a named event: its declarer puts its hook in, if it waits for handlers */
+-            rc = defs[e].install && defs[e].owner->state == MOD_RUNNING ? defs[e].install(e) :
++            rc = !defs[e].owner ? 0 :      /* the driver's own: raised inside core's hooks, always in */
++                 defs[e].install && defs[e].owner->state == MOD_RUNNING ? defs[e].install(e) :
+                  defs[e].owner->state == MOD_RUNNING ? 0 : 4;
+         installed[e] = !rc;
+         if (rc)
+diff --git a/src/core/ext.c b/src/core/ext.c
+index f2ef237..a2364d9 100644
+--- a/src/core/ext.c
++++ b/src/core/ext.c
+@@ -10,22 +10,15 @@
+ 
+ static int x_hook_begin(omk_mod *x)
+ {
+-    return x && x->ext ? hook_begin(x->name) : -3;
+-}
+-
+-static int x_tap_set(omk_mod *x, u32 tap, omk_tap_fn fn)
+-{
+-    return x && x->ext ? hook_tap_set(x->name, tap, fn) : -1;
++    return x && x->ext && x->state == MOD_LOADING ? hook_begin(x->name) : -3;   /* from its ext_init only */
+ }
+ 
+ static const omk_ext_api ext_api = {
+     OMK_EXT_VERSION, sizeof(omk_ext_api),
+-    x_hook_begin, hook_jump, hook_word, hook_commit, hook_release,
+-    x_tap_set, drv_tap_name,
++    x_hook_begin, hook_jump, hook_word, hook_region, hook_commit, hook_release, hook_word_set,
+     drv_lock, drv_unlock, drv_cpu, drv_ticks, drv_task_current,
+     drv_code_read, drv_dcache_evict, drv_ui_state, power_ui_held,
+     ev_declare, ev_raise,
+-    drv_ext_table,
+ };
+ 
+ const void *omk_ext_get(void)
+diff --git a/src/core/hook.c b/src/core/hook.c
+index 73cbefe..70d7b9a 100644
+--- a/src/core/hook.c
++++ b/src/core/hook.c
+@@ -1,16 +1,17 @@
+-/* The hook broker (omk_hook.h). Claims are made in the core task: at core's start, and by the extensions it loads */
++/* The hook broker (omk_hook.h). Claims are made in the core task: at core's start, and by the extensions it loads,
++ * from their ext_init only; words of committed claims are switched by their owner on CPU 0 (hook_word_set) */
+ #include "omk_core.h"
+ #include "omk_drv.h"
+ #include "omk_hook.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ 
+-enum { K_JUMP = 1, K_WORD };
++enum { K_JUMP = 1, K_WORD, K_REGION };
+ 
+ typedef struct {
+     u8 claim, kind, len, in;
+     u32 site;
+-    u32 value;                              /* the jump's target, the word's value */
++    u32 value;                              /* the jump's target, the word's value now; a region: its length */
+     u8 stock[HOOK_STOCK_MAX];
+ } site_t;
+ 
+@@ -22,20 +23,64 @@ typedef struct {
+ typedef struct {
+     const char *owner;
+     u32 site, len;
++    u8 foreign;                             /* another loader's claim (hook_foreign), not core's own site */
+ } note_t;
+ 
++typedef struct {
++    const char *owner;
++    u8 kind, len;
++    u32 addr;
++    u8 stock[HOOK_STOCK_MAX];
++} decl_t;
++
+ static claim_t claims[HOOK_CLAIMS];
+ static site_t sites[HOOK_SITES];
+ static u32 nsites;
+ static note_t notes[HOOK_NOTES];
+ static u32 nnotes, notes_lost;
+-static const char *tap_owner[HOOK_TAPS];
++static decl_t decls[HOOK_DECLS];
++static u32 ndecls;
++static const char *declared[HOOK_CLAIMS];   /* owners that declared their sites (hook_declare): held to them */
+ 
+ static int claim_ok(int c)
+ {
+     return c >= 0 && c < HOOK_CLAIMS && claims[c].used;
+ }
+ 
++static u32 site_len(const site_t *s)
++{
++    return s->kind == K_JUMP ? DRV_JUMP_LEN : s->kind == K_WORD ? 4 : s->value;
++}
++
++static int overlap(u32 a, u32 alen, u32 b, u32 blen)
++{
++    return a < b + blen && b < a + alen;
++}
++
++static int is_declarer(const char *owner)
++{
++    u32 i;
++
++    for (i = 0; i < HOOK_CLAIMS; i++)
++        if (declared[i] == owner)
++            return 1;
++    return 0;
++}
++
++/* An owner that declared its sites may claim only what it declared: the same kind, inside a declared range */
++static int in_decls(const char *owner, u32 kind, u32 addr, u32 len)
++{
++    u32 i;
++
++    if (!is_declarer(owner))
++        return 1;
++    for (i = 0; i < ndecls; i++)
++        if (decls[i].owner == owner && decls[i].kind == kind && addr >= decls[i].addr &&
++            addr + len <= decls[i].addr + (kind == K_REGION ? *(const u32 *)decls[i].stock : decls[i].len))
++            return 1;
++    return 0;
++}
++
+ int hook_begin(const char *owner)
+ {
+     int c;
+@@ -58,8 +103,12 @@ static int add(int c, u32 kind, u32 site, const u8 *stock, u32 len, u32 value)
+     site_t *s;
+     u32 i;
+ 
+-    if (!claim_ok(c) || claims[c].committed || !stock || !len || len > HOOK_STOCK_MAX)
++    if (!claim_ok(c) || claims[c].committed || (kind != K_REGION && (!stock || !len || len > HOOK_STOCK_MAX)))
+         return -1;
++    if (!in_decls(claims[c].owner, kind, site, kind == K_REGION ? value : len)) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: %x is not among its declared sites", claims[c].owner, site);
++        return -1;
++    }
+     if (nsites == HOOK_SITES) {
+         log_printf(OMK_LOG_ERROR, "hooks: %s: no site free (%u)", claims[c].owner, HOOK_SITES);
+         return -1;
+@@ -67,17 +116,17 @@ static int add(int c, u32 kind, u32 site, const u8 *stock, u32 len, u32 value)
+     s = &sites[nsites++];
+     s->claim = (u8)c;
+     s->kind = (u8)kind;
+-    s->len = (u8)len;
++    s->len = (u8)(kind == K_REGION ? 0 : len);
+     s->in = 0;
+     s->site = site;
+     s->value = value;
+-    for (i = 0; i < len; i++)
++    for (i = 0; kind != K_REGION && i < len; i++)
+         s->stock[i] = stock[i];
+     return 0;
+ }
+ 
+ /* A jump at site to target: stock - the bytes there now (at least the jump's own length, drv_code_jump's 5 on this
+- * platform; more are checked as context), len their number */
++ * platform; more are checked as context: the instructions the jump displaces), len their number */
+ int hook_jump(int claim, u32 site, const u8 *stock, u32 len, void *target)
+ {
+     if (!target || len < DRV_JUMP_LEN)
+@@ -85,32 +134,48 @@ int hook_jump(int claim, u32 site, const u8 *stock, u32 len, void *target)
+     return add(claim, K_JUMP, site, stock, len, (u32)(uptr)target);
+ }
+ 
++static void word_bytes(u8 *b, u32 w)
++{
++    b[0] = (u8)w;
++    b[1] = (u8)(w >> 8);
++    b[2] = (u8)(w >> 16);
++    b[3] = (u8)(w >> 24);
++}
++
++static u32 bytes_word(const u8 *b)
++{
++    return (u32)b[0] | (u32)b[1] << 8 | (u32)b[2] << 16 | (u32)b[3] << 24;
++}
++
++/* A data word (firmware code's immediates, a table's entry): value may be its stock, the word then only reserved for
++ * hook_word_set */
+ int hook_word(int claim, u32 addr, u32 stock, u32 value)
+ {
+     u8 b[4];
+ 
+     if (addr & 3)
+         return -1;
+-    b[0] = (u8)stock;
+-    b[1] = (u8)(stock >> 8);
+-    b[2] = (u8)(stock >> 16);
+-    b[3] = (u8)(stock >> 24);
++    word_bytes(b, stock);
+     return add(claim, K_WORD, addr, b, 4, value);
+ }
+ 
+-static int overlap(u32 a, u32 alen, u32 b, u32 blen)
++/* A range of firmware RAM the owner writes later, word by word (hook_word_set): nothing written at the commit */
++int hook_region(int claim, u32 addr, u32 len)
+ {
+-    return a < b + blen && b < a + alen;
++    if ((addr & 3) || !len || addr + len < addr)
++        return -1;
++    return add(claim, K_REGION, addr, 0, 0, len);
+ }
+ 
+-/* The owner of a byte range other than claim c (committed claims and core's notes), or 0 */
++/* The owner of a byte range other than claim c (committed claims, core's notes, other loaders' claims), or 0 */
+ static const char *held(int c, u32 site, u32 len)
+ {
+     u32 i;
+ 
+     for (i = 0; i < nsites; i++)
+         if (sites[i].claim != c && claims[sites[i].claim].committed &&
+-            overlap(site, len, sites[i].site, sites[i].kind == K_JUMP ? DRV_JUMP_LEN : 4))
++            claims[sites[i].claim].owner != (c >= 0 ? claims[c].owner : 0) &&
++            overlap(site, len, sites[i].site, site_len(&sites[i])))
+             return claims[sites[i].claim].owner;
+     for (i = 0; i < nnotes; i++)
+         if (overlap(site, len, notes[i].site, notes[i].len))
+@@ -125,11 +190,9 @@ static void undo(int c)
+     for (k = nsites; k; k--) {
+         site_t *s = &sites[k - 1];
+ 
+-        if (s->claim != c || !s->in)
++        if (s->claim != c || !s->in || s->kind == K_REGION)
+             continue;
+-        i = s->kind == K_JUMP ? drv_code_unjump(s->site, s->stock) :
+-            drv_code_word(s->site, s->value, (u32)s->stock[0] | (u32)s->stock[1] << 8 | (u32)s->stock[2] << 16 |
+-                          (u32)s->stock[3] << 24);
++        i = s->kind == K_JUMP ? drv_code_unjump(s->site, s->stock) : drv_code_word(s->site, s->value, bytes_word(s->stock));
+         if (i)
+             log_printf(OMK_LOG_ERROR, "hooks: %s: %x not put back (code %u)", claims[c].owner, s->site, i);
+         else
+@@ -137,11 +200,28 @@ static void undo(int c)
+     }
+ }
+ 
++/* Every check of a site but the stock bytes: held by another owner, a section not loaded yet, outside the driver's
++ * memory. 0, or the hook_commit code */
++static int site_check(int c, const site_t *s)
++{
++    const char *other = held(c, s->site, site_len(s));
++
++    if (other) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: %x is held by %s, nothing written", claims[c].owner, s->site, other);
++        return -3;
++    }
++    if (!drv_code_ready(s->site, s->kind == K_REGION ? s->value : s->len)) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: %x is in a section not loaded yet (or never), nothing written",
++                   claims[c].owner, s->site);
++        return -4;
++    }
++    return 0;
++}
++
+ int hook_commit(int c)
+ {
+     u32 i, k, n = 0;
+     u8 now[HOOK_STOCK_MAX];
+-    const char *other;
+     int rc;
+ 
+     if (!claim_ok(c) || claims[c].committed)
+@@ -152,11 +232,11 @@ int hook_commit(int c)
+         if (s->claim != c)
+             continue;
+         n++;
+-        other = held(c, s->site, s->kind == K_JUMP ? DRV_JUMP_LEN : 4);
+-        if (other) {
+-            log_printf(OMK_LOG_ERROR, "hooks: %s: %x is held by %s, nothing written", claims[c].owner, s->site, other);
+-            return -3;
+-        }
++        rc = site_check(c, s);
++        if (rc)
++            return rc;
++        if (s->kind == K_REGION)
++            continue;
+         if (drv_code_read(s->site, now, s->len)) {
+             log_printf(OMK_LOG_ERROR, "hooks: %s: %x cannot be read, nothing written", claims[c].owner, s->site);
+             return -4;
+@@ -173,11 +253,14 @@ int hook_commit(int c)
+     for (i = 0; i < nsites; i++) {
+         site_t *s = &sites[i];
+ 
+-        if (s->claim != c)
++        if (s->claim != c || s->kind == K_REGION)
++            continue;
++        if (s->kind == K_WORD && s->value == bytes_word(s->stock)) {
++            s->in = 1;                      /* reserved at its stock value: nothing to write */
+             continue;
++        }
+         rc = s->kind == K_JUMP ? drv_hook_jump(s->site, s->stock, (void *)(uptr)s->value) :
+-             drv_code_word(s->site, (u32)s->stock[0] | (u32)s->stock[1] << 8 | (u32)s->stock[2] << 16 |
+-                           (u32)s->stock[3] << 24, s->value);
++             drv_code_word(s->site, bytes_word(s->stock), s->value);
+         if (rc) {
+             log_printf(OMK_LOG_ERROR, "hooks: %s: the driver refused %x (code %d), the claim taken out", claims[c].owner,
+                        s->site, rc);
+@@ -186,63 +269,158 @@ int hook_commit(int c)
+         }
+         s->in = 1;
+     }
+-    for (i = 0; i < nsites; i++)
+-        if (sites[i].claim == c && sites[i].kind == K_WORD) {
+-            drv_dcache_evict();             /* this CPU's cached copies of the words out, once for the claim */
+-            break;
+-        }
+     claims[c].committed = 1;
+     log_printf(OMK_LOG_INFO, "hooks: %s: %u site%s in", claims[c].owner, n, n == 1 ? "" : "s");
+     return 0;
+ }
+ 
++/* A word of a committed claim (a K_WORD site, or inside a region) from expect to value, the driver's way (omk_drv.h
++ * drv_code_word: past the cache, then the line written back and dropped). CPU 0, any task. 0; -1 not the owner's or bad;
++ * -2 the word is not expect (nothing written) */
++int hook_word_set(int c, u32 addr, u32 expect, u32 value)
++{
++    u32 i;
++    int rc;
++
++    if (!claim_ok(c) || !claims[c].committed || (addr & 3) || drv_cpu() != 0)
++        return -1;
++    for (i = 0; i < nsites; i++) {
++        site_t *s = &sites[i];
++
++        if (s->claim != c || !(s->kind == K_WORD ? s->site == addr : s->kind == K_REGION &&
++                                                    addr >= s->site && addr + 4 <= s->site + s->value))
++            continue;
++        rc = drv_code_word(addr, expect, value);
++        if (rc == 1)
++            return -2;
++        if (rc)
++            return -1;
++        if (s->kind == K_WORD)
++            s->value = value;
++        return 0;
++    }
++    return -1;
++}
++
++/* A claim's sites back to their stock bytes - only one that never went in whole: a failed commit (its sites are already
++ * back), or one never committed. A committed claim stays until power-off: a task of another CPU may be inside a
++ * displaced instruction or the owner's code at any time, and nothing tells when none is (its words go back with
++ * hook_word_set). 0; -1 bad claim; -3 committed */
+ int hook_release(int c)
+ {
+-    u32 i, k = 0, left = 0;
++    u32 i, k = 0;
+ 
+     if (!claim_ok(c))
+         return -1;
++    if (claims[c].committed) {
++        log_printf(OMK_LOG_WARN, "hooks: %s: a committed claim stays in until power-off", claims[c].owner);
++        return -3;
++    }
+     undo(c);
+-    for (i = 0; i < nsites; i++) {
+-        if (sites[i].claim == c && sites[i].in) {
+-            left++;
+-            continue;
+-        }
++    for (i = 0; i < nsites; i++)
+         if (sites[i].claim != c)
+             mem_copy(&sites[k++], &sites[i], sizeof(sites[0]));
+-    }
+-    if (left) {                             /* the sites still in stay listed: they are still the owner's */
+-        k = 0;
+-        for (i = 0; i < nsites; i++)
+-            if (sites[i].claim != c || sites[i].in)
+-                mem_copy(&sites[k++], &sites[i], sizeof(sites[0]));
+-        nsites = k;
+-        return -2;
+-    }
+     nsites = k;
+-    if (claims[c].committed)
+-        log_printf(OMK_LOG_INFO, "hooks: %s: released", claims[c].owner);
+     claims[c].used = 0;
+-    claims[c].committed = 0;
+     return 0;
+ }
+ 
+-void hook_drop_owner(const char *owner)
++/* The owner's init is over (it returned, whatever its result): claims it did not commit are dropped; committed ones
++ * stay (hook_release). The number of committed claims kept */
++u32 hook_init_done(const char *owner)
+ {
+     int c;
++    u32 kept = 0;
+ 
+-    for (c = 0; c < HOOK_CLAIMS; c++)
+-        if (claims[c].used && claims[c].owner == owner)
++    for (c = 0; c < HOOK_CLAIMS; c++) {
++        if (!claims[c].used || claims[c].owner != owner)
++            continue;
++        if (claims[c].committed)
++            kept++;
++        else
+             hook_release(c);
+-    hook_tap_drop(owner);
++    }
++    return kept;
+ }
+ 
+-void hook_note(const char *owner, u32 site, u32 len)
++/* The owner's declarations (the .OMX's claims resource, before its ext_init): every jump and word must be its stock and
++ * free now, every region free, or nothing of the owner runs. 0; -2 a site is not its stock; -3 held by another owner;
++ * -4 not readable, a section not loaded, or no room */
++int hook_declare(const char *owner, u32 kind, u32 addr, u32 len, const u8 *stock)
++{
++    decl_t *d;
++    u8 now[HOOK_STOCK_MAX];
++    const char *other;
++    u32 i, k = kind == HOOK_DECL_JUMP ? K_JUMP : kind == HOOK_DECL_WORD ? K_WORD : K_REGION;
++
++    if (!owner || !len || (k != K_REGION && (len > HOOK_STOCK_MAX || !stock)) || (k == K_JUMP && len < DRV_JUMP_LEN) ||
++        (k == K_WORD && (len != 4 || (addr & 3))))
++        return -1;
++    if (ndecls == HOOK_DECLS)
++        return -4;
++    other = held(-1, addr, k == K_JUMP ? DRV_JUMP_LEN : len);
++    if (other) {
++        log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x is held by %s", owner, addr, other);
++        return -3;
++    }
++    for (i = 0; i < ndecls; i++)            /* two declarers on one byte: the second is refused, as at a commit */
++        if (decls[i].owner != owner && overlap(addr, len, decls[i].addr, decls[i].kind == K_REGION ?
++                                               *(const u32 *)decls[i].stock : decls[i].len)) {
++            log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x is declared by %s", owner, addr, decls[i].owner);
++            return -3;
++        }
++    if (!drv_code_ready(addr, len))
++        return -4;
++    if (k != K_REGION) {
++        if (drv_code_read(addr, now, len))
++            return -4;
++        for (i = 0; i < len; i++)
++            if (now[i] != stock[i]) {
++                log_printf(OMK_LOG_ERROR, "hooks: %s: declared %x differs from its stock bytes at +%u", owner, addr, i);
++                return -2;
++            }
++    }
++    for (i = 0; i < HOOK_CLAIMS && declared[i] != owner; i++)
++        ;
++    if (i == HOOK_CLAIMS) {
++        for (i = 0; i < HOOK_CLAIMS && declared[i]; i++)
++            ;
++        if (i == HOOK_CLAIMS)
++            return -4;
++        declared[i] = owner;
++    }
++    d = &decls[ndecls++];
++    d->owner = owner;
++    d->kind = (u8)k;
++    d->len = (u8)(k == K_REGION ? 0 : len);
++    d->addr = addr;
++    if (k == K_REGION)
++        mem_copy(d->stock, &len, 4);
++    else
++        mem_copy(d->stock, stock, len);
++    return 0;
++}
++
++/* The owner failed before running: its declarations go, so another may declare the bytes */
++void hook_undeclare(const char *owner)
++{
++    u32 i, k = 0;
++
++    for (i = 0; i < ndecls; i++)
++        if (decls[i].owner != owner)
++            mem_copy(&decls[k++], &decls[i], sizeof(decls[0]));
++    ndecls = k;
++    for (i = 0; i < HOOK_CLAIMS; i++)
++        if (declared[i] == owner)
++            declared[i] = 0;
++}
++
++static void note_add(const char *owner, u32 site, u32 len, u8 foreign)
+ {
+     u32 i;
+ 
+     for (i = 0; i < nnotes; i++)
+-        if (notes[i].site == site)
++        if (notes[i].site == site && notes[i].owner == owner)
+             return;
+     if (nnotes == HOOK_NOTES) {
+         notes_lost++;
+@@ -251,18 +429,38 @@ void hook_note(const char *owner, u32 site, u32 len)
+     notes[nnotes].owner = owner;
+     notes[nnotes].site = site;
+     notes[nnotes].len = len;
++    notes[nnotes].foreign = foreign;
+     nnotes++;
+ }
+ 
++void hook_note(const char *owner, u32 site, u32 len)
++{
++    note_add(owner, site, len, 0);
++}
++
++/* Another loader's claim (OMKIT\CLAIMS.TXT, module.c): a clash with it is refused and logged by its name. The owner's
++ * string must stay */
++void hook_foreign(const char *owner, u32 site, u32 len)
++{
++    if (owner && len)
++        note_add(owner, site, len, 1);
++}
++
+ int hook_census(void)
+ {
+-    u32 i, n;
++    u32 i, n, f = 0;
+     int owners = 0, c;
+ 
+-    if (nnotes) {
+-        log_printf(OMK_LOG_INFO, "hooks: core: %u sites%s", nnotes, notes_lost ? " (more not listed)" : "");
++    for (i = 0; i < nnotes; i++)
++        f += notes[i].foreign;
++    if (nnotes - f) {
++        log_printf(OMK_LOG_INFO, "hooks: core: %u sites%s", nnotes - f, notes_lost ? " (more not listed)" : "");
+         owners++;
+     }
++    for (i = 0; i < nnotes; i++)
++        if (notes[i].foreign)
++            log_printf(OMK_LOG_INFO, "hooks: %s (another loader): %x, %u bytes", notes[i].owner, notes[i].site,
++                       notes[i].len);
+     for (c = 0; c < HOOK_CLAIMS; c++) {
+         if (!claims[c].used || !claims[c].committed)
+             continue;
+@@ -271,34 +469,5 @@ int hook_census(void)
+         log_printf(OMK_LOG_INFO, "hooks: %s: %u sites", claims[c].owner, n);
+         owners++;
+     }
+-    for (i = 0; i < HOOK_TAPS; i++)
+-        if (tap_owner[i])
+-            log_printf(OMK_LOG_INFO, "hooks: tap %s: %s", drv_tap_name(i), tap_owner[i]);
+     return owners;
+ }
+-
+-int hook_tap_set(const char *owner, u32 tap, hook_tap_fn fn)
+-{
+-    if (!owner || tap >= HOOK_TAPS || !drv_tap_name(tap)) {
+-        log_printf(OMK_LOG_WARN, "hooks: %s: no tap %u on %s", owner ? owner : "?", tap, drv_name());
+-        return -1;
+-    }
+-    if (tap_owner[tap] && tap_owner[tap] != owner) {
+-        log_printf(OMK_LOG_ERROR, "hooks: %s: tap %s is held by %s", owner, drv_tap_name(tap), tap_owner[tap]);
+-        return -3;
+-    }
+-    tap_owner[tap] = fn ? owner : 0;
+-    drv_tap_put(tap, fn);
+-    return 0;
+-}
+-
+-void hook_tap_drop(const char *owner)
+-{
+-    u32 i;
+-
+-    for (i = 0; i < HOOK_TAPS; i++)
+-        if (tap_owner[i] == owner) {
+-            drv_tap_put(i, 0);
+-            tap_owner[i] = 0;
+-        }
+-}
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 9316915..7b3a099 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -142,55 +142,31 @@ int drv_code_jump(u32 site, const u8 *before, void *target);
+ 
+ /* The broker's primitives (core/hook.c): DRV_JUMP_LEN bytes of a jump; drv_hook_jump - drv_code_jump without the note
+  * (the broker keeps the claim); drv_code_unjump - the stock bytes back where our jump is (0; 1 not our jump there; 2 a
+- * line); drv_code_word - a firmware data word from stock to value, the driver's way (uncached in the protected range,
+- * read back): 0; 1 not stock; 2 not a firmware word; drv_code_read - len bytes as they are in memory, past the cache: 0,
+- * -1 not firmware memory. Core task, or the CPU 0 task that installs */
++ * line); drv_code_word - a firmware data word from stock to value, the driver's way (past the cache, under the lock;
++ * the writing CPU's line written back and dropped, never a bare invalidate: memory.md section 6), read back: 0; 1 not
++ * stock; 2 not a firmware word; drv_code_read - len bytes as they are in memory, past the cache: 0, -1 not firmware
++ * memory. Core task, or a CPU 0 task (hook_word_set) */
+ #define DRV_JUMP_LEN 5
+ int drv_hook_jump(u32 site, const u8 *before, void *target);
+ int drv_code_unjump(u32 site, const u8 *before);
+ int drv_code_word(u32 addr, u32 stock, u32 value);
+ int drv_code_read(u32 addr, u8 *out, u32 len);
+ 
+-/* Taps (omk_hook.h): the driver's points inside core's hooks that an extension may join. drv_tap_name: its name, 0 - no
+- * such tap on this platform. drv_tap_put: the function, 0 none - kept where every CPU's hook reads it past the cache.
+- * drv_tap: the function now, from a hook (any CPU) */
+-const char *drv_tap_name(u32 tap);
+-void drv_tap_put(u32 tap, int (*fn)(u32 tap, void *data));
+-int (*drv_tap(u32 tap))(u32 tap, void *data);
+-/* om5m2 fw1100's taps (docs/platform/om5m2/taps.md) */
+-enum { DRV_TAP_UI_WRITE = 0, DRV_TAP_UI_AFTER_WRITE = 1, DRV_TAP_UI_READ = 2, DRV_TAP_TAKE = 3 };
+-typedef struct {
+-    u32 id, value;                          /* the UI's write: setting and value as asked */
+-    u32 stored;                             /* the value stored after core's fix */
+-    u32 from, to;                           /* the profile in force before and after (OMK_PROF_*, 0 none) */
+-} drv_tap_ui_write;
+-typedef struct {
+-    u8 *s;                                  /* the still's shooting parameters as the reader builds them */
+-    u32 prof;                               /* the profile core applied to them */
+-} drv_tap_take;
++/* drv_code_ready: 1 - the range is firmware memory in place now (no section of it still to load), 0 not */
++int drv_code_ready(u32 addr, u32 len);
+ 
+-/* The platform's named tables for its extension (omk_ext.h drv_table): 0 - none of that name here */
+-const void *drv_ext_table(const char *name);
+-/* om5m2 fw1100's "pm_draw" (docs/platform/om5m2/taps.md): a CANI drawing on the picture mode screen. begin (core task,
+- * once): the extension's repaint (the panel drawn again after the key handlers, GUI task) and leaving (1 - on the way to
+- * shooting after a whole-screen drawing); 0. draw (CPU 0): checked whole, then published to the renderer - 0; -1 refused
+- * (or the other size while one is up); -3 the renderer still reads the other buffer; -4 not on this firmware or no
+- * memory. off: no drawing, the strip its own again. full_up: 1 - a whole-screen drawing is up. full_ending: 1 - one went
+- * down and the camera's tables are not back yet (no key should reach the screen). settle_key: at the screen's own
+- * timeout key while one comes down (GUI task) */
++/* The platform's offers (core start, before any extension loads: module.c extensions_load): its named events
++ * (ev_declare_drv, "<platform>.<event>") and core's services for it (svc_offer_core); the platform's docs list them */
++void drv_offers(void);
++extern u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;   /* om5m2's events: 0 - not declared */
++/* Drawing on a screen (the service "core.draw", omk_draw.h): the picture mode screen's strip (256 x 256) or the whole
++ * screen (720 x 480, the camera's C3D kind 7), in core's Color Creator renderer on CPU 1 (editor.c). drv_ui_draw: checked
++ * whole, then published to the renderer - 0; -1 refused (or the other size while one is up); -3 the renderer still reads
++ * the other buffer; -4 not on this firmware or no memory. drv_ui_draw_off: no drawing, the strip its own again */
+ #define DRV_DRAW_RECORDS 512
+ #define DRV_DRAW_BYTES 98304
+ int drv_ui_draw(const void *cani, u32 size);
+ void drv_ui_draw_off(void);
+-typedef struct {
+-    u32 version, size;
+-    int (*begin)(void (*repaint)(void), int (*leaving)(void));
+-    int (*draw)(const void *cani, u32 size);
+-    void (*off)(void);
+-    int (*full_up)(void);
+-    int (*full_ending)(void);
+-    void (*settle_key)(void);
+-} drv_pm_draw;
+ 
+ /* Power hooks (core/power.c): install hook i, its name in *name; the result as drv_code_jump,
+  * -1 - no more hooks. The hooks call power_hook (omk_power.h) from firmware tasks.
+@@ -536,6 +512,7 @@ int drv_ui_probe(u32 *app, u32 *keys);
+  * the raw input byte) - no register: core's card writes wait in a passing state (power.c's power_ui_hold).
+  * drv_ui_probe is the debug build's name of it */
+ int drv_ui_state(u32 *app, u32 *keys);
++int drv_safe_held(void);                    /* 1 - the platform's safe key is held at core's start: no extension loads */
+ 
+ /* The debug service (core/debug.c, core 1.40).
+  * drv_keep_area: memory that outlives a reset of the camera (not a power-off or the battery taken out), outside the
+diff --git a/src/core/include/omk_ev.h b/src/core/include/omk_ev.h
+index 2082cb1..23e2a7f 100644
+--- a/src/core/include/omk_ev.h
++++ b/src/core/include/omk_ev.h
+@@ -21,6 +21,7 @@ const char *ev_name(u32 event);
+ /* API 24: named events (event.c) */
+ #define EV_NAMED_MAX 16
+ int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id);
++int ev_declare_drv(const char *name, u32 phases, u32 data_size, u32 *id);   /* the driver's own, before extensions */
+ u32 ev_find(const char *name);
+ int ev_raise(omk_mod *x, u32 id, void *data, ev_orig_fn orig, void *ctx);
+ 
+diff --git a/src/core/include/omk_hook.h b/src/core/include/omk_hook.h
+index 1fb1ccc..73d6465 100644
+--- a/src/core/include/omk_hook.h
++++ b/src/core/include/omk_hook.h
+@@ -7,10 +7,12 @@
+  * stock bytes back. Core's own hooks are noted as the owner "core" when they go in (drv_code_jump), so an extension can
+  * never patch bytes core changed. Refusals name both owners in the log; core logs one line per claim committed.
+  *
+- * Taps: points inside core's own hook handlers that one extension may join (the platform's driver says which exist and
+- * where: drv_tap_name). A tap is the explicit way to share a site core holds: core's handler calls the tap's function
+- * with the handler's data at a fixed point, in the hook's context (any CPU the hook runs on: the function keeps to the
+- * hook rules - no card, no sleep, no lock held long, memory past the cache). One owner per tap. */
++ * Rules (docs/extensions.md, section "The broker's rules"): one owner per byte - a site another owner holds is refused,
++ * never chained (sharing goes through named events); an extension claims in its ext_init only and commits as the last
++ * step of it; a committed claim stays in until power-off (hook_release refuses it: a task of another CPU may be inside
++ * a displaced instruction or the owner's code); its words switch with hook_word_set. An extension declares every site
++ * and RAM region in its file (hook_declare, before its ext_init) and may claim only those. Other loaders' claims
++ * (hook_foreign) and sections loaded after boot (drv_code_ready) are refused by name. */
+ #ifndef OMK_HOOK_H
+ #define OMK_HOOK_H
+ 
+@@ -20,21 +22,22 @@
+ #define HOOK_SITES 96
+ #define HOOK_NOTES 96                       /* core's own sites, for the census and the overlap check */
+ #define HOOK_STOCK_MAX 8                    /* bytes of a jump site's stock instruction(s) checked */
+-#define HOOK_TAPS 16
+-
+-typedef int (*hook_tap_fn)(u32 tap, void *data);
++#define HOOK_DECLS 64
++enum { HOOK_DECL_JUMP = 1, HOOK_DECL_WORD = 2, HOOK_DECL_REGION = 3 };  /* the claims resource's kinds (omk_mod.h) */
+ 
+ int hook_begin(const char *owner);          /* a new claim: its number (>= 0); -1 no room, -3 bad */
+ int hook_jump(int claim, u32 site, const u8 *stock, u32 len, void *target);
+-int hook_word(int claim, u32 addr, u32 stock, u32 value);
++int hook_word(int claim, u32 addr, u32 stock, u32 value);   /* value == stock: reserved for hook_word_set */
++int hook_region(int claim, u32 addr, u32 len);  /* firmware RAM the owner writes with hook_word_set: nothing written */
+ int hook_commit(int claim);                 /* 0 all in; -1 bad claim; -2 a site differs from its stock (the log names it);
+                                                -3 another owner holds it; -4 the driver refused it (a line, a range) */
+-int hook_release(int claim);                /* the stock bytes back, in reverse order: 0; -1 bad claim; -2 not all back */
+-void hook_drop_owner(const char *owner);    /* every claim and tap of the owner released (an extension that failed) */
++int hook_release(int claim);                /* an uncommitted claim dropped: 0; -1 bad claim; -3 committed (stays) */
++int hook_word_set(int claim, u32 addr, u32 expect, u32 value);  /* CPU 0: 0; -1 not the claim's; -2 not expect */
++u32 hook_init_done(const char *owner);      /* after its init: uncommitted claims dropped; the committed ones counted */
++int hook_declare(const char *owner, u32 kind, u32 addr, u32 len, const u8 *stock);  /* before its init: 0, -2, -3, -4 */
++void hook_undeclare(const char *owner);
++void hook_foreign(const char *owner, u32 site, u32 len);   /* another loader's claim, by its name */
+ void hook_note(const char *owner, u32 site, u32 len);   /* a site another path changed (core's drv_code_jump) */
+ int hook_census(void);                      /* core's log: one line per owner with its sites; the number of owners */
+ 
+-int hook_tap_set(const char *owner, u32 tap, hook_tap_fn fn);   /* 0; -1 no such tap; -3 another owner has it */
+-void hook_tap_drop(const char *owner);      /* every tap of the owner, released */
+-
+ #endif
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index ede441d..84bb215 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -19,6 +19,16 @@
+ #define OMX_TAG 16
+ #define EXT_DIR "EXT"
+ #define EXT_MAX 4
++/* An extension's claims resource (mkmod.py from res/claims.txt): every site and RAM region it may claim, and the memory
++ * it needs, checked by core before its ext_init (module.c ext_declare). {u32 count, omx_claim[count]} */
++#define OMK_RES_CLAIMS 0x8001
++#define OMX_CLAIM_MEMORY 4                  /* kind: addr = the bytes of arena memory it allocates at most (its image too) */
++typedef struct {
++    u8 kind, len;                           /* HOOK_DECL_JUMP / WORD / REGION (omk_hook.h), OMX_CLAIM_MEMORY; stock bytes */
++    u16 reserved;
++    u32 addr;                               /* the site; a region's start */
++    u8 stock[8];                            /* a jump's or word's stock bytes; a region: its length (u32) */
++} omx_claim;
+ #define OMM_FORMAT 1
+ #define OMM_HEAD 64
+ #define OMM_NAME 8
+diff --git a/src/core/include/omk_svc.h b/src/core/include/omk_svc.h
+index c2935eb..07c84d7 100644
+--- a/src/core/include/omk_svc.h
++++ b/src/core/include/omk_svc.h
+@@ -11,6 +11,7 @@
+ #define SVC_NAME 24                         /* with the terminating zero */
+ 
+ int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32 size);
++int svc_offer_core(const char *name, u32 version, const void *table, u32 size);   /* core's own, at its start */
+ int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size);
+ void svc_drop_module(omk_mod *m);           /* the provider failed its init or was turned off: its offers go */
+ void svc_log(void);                         /* the "services:" lines of the log, after the modules are loaded */
+diff --git a/src/core/module.c b/src/core/module.c
+index b865a5d..a8b233a 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -134,6 +134,166 @@ static int check_strings(omk_mod *m, const u8 *t, u32 size)
+  * large, no room) res_read reads the file as it does after module_init */
+ static u8 crc_chunk[4096];
+ 
++/* An extension's claims resource (omk_mod.h OMK_RES_CLAIMS), while its file is in memory: every declared site is its stock
++ * and nobody else's now, the memory it needs is there. 0 or the reason */
++static const char *ext_declare(omk_mod *m)
++{
++    const omx_claim *c;
++    u32 i, n = 0, total, used, largest, len;
++    const u8 *at = 0;
++    int rc;
++
++    for (i = 0; i < m->res_count; i++)
++        if (m->dir[i].type == OMK_RES_CLAIMS && m->dir[i].id == 0 && !(m->dir[i].flags & OMM_RES_ONDEMAND)) {
++            at = m->res + m->dir[i].offset;
++            if (m->dir[i].size < 4)
++                return "its claims resource is damaged";
++            mem_copy(&n, at, 4);
++            if (m->dir[i].size != 4 + n * sizeof(omx_claim))
++                return "its claims resource is damaged";
++            break;
++        }
++    if (!at)
++        return "its file declares no claims (res/claims.txt)";
++    c = (const omx_claim *)(at + 4);
++    for (i = 0; i < n; i++, c++) {
++        if (c->kind == OMX_CLAIM_MEMORY) {
++            mem_arena(&total, &used, &largest);
++            if (c->addr > largest)
++                return "the memory it declares is not free in the arena";
++            continue;
++        }
++        mem_copy(&len, c->stock, 4);
++        rc = hook_declare(m->name, c->kind, c->addr, c->kind == HOOK_DECL_REGION ? len : c->len, c->stock);
++        if (rc == -2)
++            return "a declared site is not its stock (another firmware, or patched by something else)";
++        if (rc == -3)
++            return "a declared site is held by another owner (the log names it)";
++        if (rc)
++            return "a declared site is not firmware memory, or not loaded, or no room";
++    }
++    return 0;
++}
++
++/* The try file OMKIT\EXT\NAME.TRY: written before an extension's ext_init, removed once the camera ran with it (the
++ * modules loaded and the event hooks in: ext_tries_done). Found at the next start, the extension is skipped once (and
++ * the file removed, so the start after tries it again): a camera that stopped in between does not stop again */
++static void try_path(char *path, const char *name)
++{
++    char file[16];
++
++    omk_name_ext(file, name, "TRY");
++    omk_path(path, EXT_DIR, file);
++}
++
++static void ext_try_put(const char *name, int on)
++{
++    char path[OMK_PATH_MAX];
++    void *fp;
++
++    try_path(path, name);
++    if (!on) {
++        drv_remove(path);
++        return;
++    }
++    fp = drv_fopen(path, "w");
++    if (fp) {
++        drv_fwrite("1", 1, 1, fp);
++        drv_fclose(fp);
++    }
++}
++
++static int ext_tried(const char *name)
++{
++    char path[OMK_PATH_MAX];
++
++    try_path(path, name);
++    return drv_exists(path);
++}
++
++static void ext_tries_done(void)
++{
++    u32 i;
++
++    for (i = 0; i < nmods; i++)
++        if (mods[i].ext)
++            ext_try_put(mods[i].name, 0);
++}
++
++/* OMKIT\CLAIMS.TXT: other loaders' claims, "OWNER ADDRESS LENGTH" a line (hex address, decimal length; # comments), so a
++ * clash with one is refused and named. Read once, before the extensions */
++#define CLAIMS_TEXT 2048
++static char claims_text[CLAIMS_TEXT];
++
++static u32 hex_or_dec(const char **p)
++{
++    const char *s = *p;
++    u32 v = 0, base = 10;
++
++    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
++        base = 16;
++        s += 2;
++    }
++    for (;; s++) {
++        u32 d = *s >= '0' && *s <= '9' ? (u32)(*s - '0') : base == 16 && (*s | 0x20) >= 'a' && (*s | 0x20) <= 'f' ?
++                (u32)((*s | 0x20) - 'a' + 10) : 99;
++
++        if (d >= base)
++            break;
++        v = v * base + d;
++    }
++    *p = s;
++    return v;
++}
++
++static void foreign_claims(void)
++{
++    char path[OMK_PATH_MAX];
++    char *s, *owner;
++    const char *q;
++    void *fp;
++    u32 n, site, len, count = 0;
++
++    omk_path(path, 0, "CLAIMS.TXT");
++    fp = drv_fopen(path, "r");
++    if (!fp)
++        return;
++    n = drv_fread(claims_text, 1, CLAIMS_TEXT - 1, fp);
++    drv_fclose(fp);
++    claims_text[n] = 0;
++    for (s = claims_text; *s;) {
++        while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')
++            s++;
++        if (!*s)
++            break;
++        if (*s == '#') {
++            while (*s && *s != '\n')
++                s++;
++            continue;
++        }
++        owner = s;
++        while (*s && *s != ' ' && *s != '\t' && *s != '\n')
++            s++;
++        if (*s)
++            *s++ = 0;                       /* the owner's name stays in claims_text */
++        while (*s == ' ' || *s == '\t')
++            s++;
++        q = s;
++        site = hex_or_dec(&q);
++        while (*q == ' ' || *q == '\t')
++            q++;
++        len = hex_or_dec(&q);
++        s = (char *)q;
++        while (*s && *s != '\n')
++            s++;
++        if (site && len) {
++            hook_foreign(owner, site, len);
++            count++;
++        }
++    }
++    log_printf(OMK_LOG_INFO, "hooks: %u claims of other loaders (CLAIMS.TXT)", count);
++}
++
+ /* Reads and checks the file, loads the image and resources. 0 or the reason text; the caller frees the owner's memory */
+ static const char *load_file(omk_mod *m, void *fp)
+ {
+@@ -157,6 +317,8 @@ static const char *load_file(omk_mod *m, void *fp)
+                 return "built for another platform or firmware";
+         if (h.reserved[1] > OMK_EXT_VERSION)
+             return "needs a newer extension API";
++        if (h.reserved[1] < OMK_EXT_MIN)
++            return "built for an older extension API (before declared claims)";
+         pcrels = h.reserved[0];
+     } else if (h.reserved[0] || h.reserved[1])
+         return "sizes in the header are out of range";
+@@ -272,7 +434,7 @@ static void load_one(const char *key, int ext)
+     void *fp;
+     u32 limit = 0, i;
+     int rc;
+-    u32 t0, tl = omk_ms();
++    u32 t0, tl = omk_ms(), kept;
+ 
+     if (omk_name83(name, key, 0)) {
+         log_printf(OMK_LOG_WARN, "%s %s: name must be 1-8 of A-Z 0-9 _", kind, key);
+@@ -326,6 +488,16 @@ static void load_one(const char *key, int ext)
+         mem_free_owner(m->owner, 0);           /* the image never ran: the cache has not seen it */
+         return;
+     }
++    if (ext && (why = ext_declare(m)) != 0) {  /* its declared sites, before any of its code runs */
++        log_printf(OMK_LOG_ERROR, "%s %s: %s, not loaded", kind, name, why);
++        hook_undeclare(m->name);
++        mem_free(m->disk);
++        m->disk = 0;
++        mem_free_owner(m->owner, 0);
++        return;
++    }
++    if (ext)
++        ext_try_put(m->name, 1);
+     nmods++;
+     nexts += ext ? 1 : 0;
+     m->state = MOD_LOADING;
+@@ -343,11 +515,16 @@ static void load_one(const char *key, int ext)
+     m->disk = 0;
+     log_checkpoint("%s %s: %s returned %d in %u ms", kind, name, ext ? "ext_init" : "module_init", rc, omk_ms() - t0);
+     (void)t0;                               /* a release build has no checkpoints */
++    kept = ext ? hook_init_done(m->name) : 0;  /* claims it left uncommitted dropped; committed ones stay */
+     if (rc) {
+         m->state = MOD_FAILED;
+         log_printf(OMK_LOG_ERROR, "%s %s: %s returned %d, unloaded", kind, name, ext ? "ext_init" : "module_init", rc);
+-        if (ext)
+-            hook_drop_owner(m->name);      /* its claims back to the stock bytes, its taps left, before anything else */
++        if (kept)                           /* a CPU may be inside them at any time: in until power-off, with the image and
++                                               the memory their code uses (docs/extensions.md, the broker's rules) */
++            log_printf(OMK_LOG_ERROR, "extension %s: %u committed claim%s stay in until power-off, with its memory; it "
++                       "must commit as the last step of ext_init", name, kept, kept == 1 ? "" : "s");
++        else if (ext)
++            hook_undeclare(m->name);
+         ev_drop_module(m);
+         svc_drop_module(m);
+         m->power_fn = 0;
+@@ -359,6 +536,8 @@ static void load_one(const char *key, int ext)
+         if (m->store)
+             store_close(m->store);
+         m->store = 0;
++        if (kept)
++            return;                         /* nothing freed: its hooks run its code on its memory */
+         mem_free_owner(m->owner, m->image);    /* the image stays allocated: the cache may hold its lines */
+         m->image = m->exec = 0;
+         m->dir = 0;
+@@ -429,6 +608,12 @@ static void extensions_load(void)
+     if (done)
+         return;
+     done = 1;
++    drv_offers();                           /* the platform's events and core's services for it, before anyone looks */
++    foreign_claims();
++    if (drv_safe_held()) {
++        log_printf(OMK_LOG_WARN, "extensions: safe mode (the platform's safe key held at start): none loaded");
++        return;
++    }
+     for (i = 0; i < cfg_count(); i++) {
+         cfg_entry(i, &sec, &key, &val);
+         if (!str_ieq(sec, "extensions"))
+@@ -439,6 +624,12 @@ static void extensions_load(void)
+                 log_printf(OMK_LOG_WARN, "config: [extensions] %s = %s, expected on or off", key, val);
+             continue;
+         }
++        if (on && ext_tried(key)) {
++            log_printf(OMK_LOG_ERROR, "extension %s: the last start with it did not reach a running camera (%s\\%s.TRY): "
++                       "skipped this once", key, EXT_DIR, key);
++            ext_try_put(key, 0);
++            continue;
++        }
+         if (on) {
+             load_one(key, 1);
+             boot_poll();
+@@ -470,6 +661,7 @@ int modules_load(void)
+     if (!cfg_bool("modules", "enabled", 1)) {
+         log_printf(OMK_LOG_INFO, "modules: disabled in OMKIT.INI");
+         ev_activate();
++        ext_tries_done();
+         return 1;
+     }
+     for (i = next; i < cfg_count(); i++) {
+@@ -506,6 +698,7 @@ int modules_load(void)
+     log_checkpoint("modules: activating event hooks");
+     ev_activate();
+     log_checkpoint("modules: event hooks active");
++    ext_tries_done();                       /* the camera runs with its extensions */
+     return 1;
+ }
+ 
+diff --git a/src/core/svc.c b/src/core/svc.c
+index ee41808..b5932b6 100644
+--- a/src/core/svc.c
++++ b/src/core/svc.c
+@@ -84,6 +84,30 @@ int svc_offer(omk_mod *m, const char *name, u32 version, const void *table, u32
+     return 0;
+ }
+ 
++/* Core's own offers (its driver's services for the platform, docs/platform/<platform>/), at core's start before any
++ * extension loads: owner none, always running. The name is "core.<service>" or the platform's "<platform>.<service>".
++ * 0; -1 bad; -2 offered already; -4 full */
++int svc_offer_core(const char *name, u32 version, const void *table, u32 size)
++{
++    u32 i;
++    svc_t *s;
++
++    if (!name || !table || size < 4 || str_len(name) >= SVC_NAME)
++        return -1;
++    for (i = 0; i < nsvcs; i++)
++        if (same(svcs[i].name, name))
++            return -2;
++    if (nsvcs == SVC_MAX)
++        return -4;
++    s = &svcs[nsvcs++];
++    s->owner = 0;
++    mem_copy(s->name, name, str_len(name) + 1);
++    s->version = version;
++    s->table = table;
++    s->size = size;
++    return 0;
++}
++
+ /* The provider's table, from the finder's init (when the provider loaded earlier) or any time after. 0; -1 none of
+  * that name, the provider not running, or older than min_version; -3 bad arguments */
+ int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size)
+@@ -102,7 +126,7 @@ int svc_find(omk_mod *m, const char *name, u32 min_version, const void **table,
+             continue;
+         /* running, or still in its init (a provider finds its own; a finder of a provider whose init failed never gets
+            here: its offers are gone) */
+-        if (s->owner->state != MOD_RUNNING && !(s->owner == m && m->state == MOD_LOADING))
++        if (s->owner && s->owner->state != MOD_RUNNING && !(s->owner == m && m->state == MOD_LOADING))
+             return -1;
+         if (s->version < min_version) {
+             log_printf(OMK_LOG_WARN, "%s: service %s is version %u, %u wanted", m->name, name, s->version, min_version);
+@@ -138,6 +162,7 @@ void svc_log(void)
+     u32 i;
+ 
+     for (i = 0; i < nsvcs; i++)
+-        log_printf(OMK_LOG_INFO, "services: %s %u (%s, %u bytes)", svcs[i].name, svcs[i].version, svcs[i].owner->name,
++        log_printf(OMK_LOG_INFO, "services: %s %u (%s, %u bytes)", svcs[i].name, svcs[i].version,
++                   svcs[i].owner ? svcs[i].owner->name : "core",
+                    svcs[i].size);
+ }
+diff --git a/src/ext/include/omk_ext.h b/src/ext/include/omk_ext.h
+index d38e79c..a324c15 100644
+--- a/src/ext/include/omk_ext.h
++++ b/src/ext/include/omk_ext.h
+@@ -4,41 +4,47 @@
+  * example "om5m2 fw1100"), loaded by core after its own hooks and before any module, in the order OMKIT.INI's
+  * [extensions] names them. It is a module in every other way - its name, config section, store, folder, memory, the
+  * whole module API - and it may know firmware addresses: it is part of the platform layer. It changes firmware only
+- * through the broker below (claims of sites, written all or nothing; taps into core's own hooks), so core keeps every
+- * rule of architecture.md section 6 in one place. Taking the card out gives the stock camera: nothing is flashed.
++ * through the broker below, so core keeps every rule of architecture.md section 6 in one place. Taking the card out
++ * gives the stock camera: nothing is flashed.
+  *
+- * Entry: int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x) - 0 runs; otherwise core releases its
+- * claims and taps, withdraws its services and events, and the camera runs as without it. */
++ * Its file declares every site it will claim and every RAM region it will write (the claims resource, mkmod.py from
++ * res/claims.txt; docs/extensions.md): core checks them all - stock bytes, no other owner, no other loader's claim
++ * (OMKIT\CLAIMS.TXT) - before ext_init runs, and refuses any claim outside them. Joining what core or another owner holds
++ * goes through events (core's driver declares its own, docs/platform/<platform>/events.md), never a shared site.
++ *
++ * Entry: int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x). Claims are made there only, and
++ * committed as its last step. 0 runs; otherwise core withdraws its services and events and drops the claims it did not
++ * commit - committed ones stay in until power-off (with the extension's memory: its hooks may still run), and the log
++ * says so. */
+ #ifndef OMK_EXT_H
+ #define OMK_EXT_H
+ 
+ #include "omk_api.h"
+ 
+-#define OMK_EXT_VERSION 3
++#define OMK_EXT_VERSION 4
++#define OMK_EXT_MIN 4                       /* the first layout below: older extensions are refused */
+ 
+-typedef int (*omk_tap_fn)(u32 tap, void *data);
+ typedef void (*omk_ev_orig)(void *data, void *ctx);  /* the firmware's own function, called with the event's data */
+ 
+ typedef struct omk_ext_api {
+     u32 version, size;
+ 
+     /* The broker (core/hook.c, omk_hook.h in core): a claim is the extension's set of sites, checked as a whole and
+-     * written all or nothing. hook_begin: a claim's number (>= 0), -1 none free. hook_jump: a jump at site to target;
+-     * stock - the bytes there now, len >= the platform's jump (5 on om5m2), the rest checked as context. hook_word: a
+-     * firmware data word from stock to value. hook_commit: 0 all in; -2 a site is not its stock; -3 another owner (core
+-     * too) holds one of its bytes; -4 the driver refused (a cache line, the protected range...): nothing written in each
+-     * case. hook_release: the stock bytes back. Core task (ext_init, the core loop, deferred calls) */
++     * written all or nothing, each inside what its file declared. hook_begin: a claim's number (>= 0), -1 none free, -3
++     * not from ext_init. hook_jump: a jump at site to target; stock - the bytes there now, len >= the platform's jump (5
++     * on om5m2), the rest checked as context (the instructions it displaces). hook_word: a firmware word from stock to
++     * value (value == stock: kept for word_set). hook_region: firmware RAM the extension writes later with word_set.
++     * hook_commit: 0 all in; -2 a site is not its stock; -3 another owner (core, another loader) holds one of its bytes;
++     * -4 the driver refused (a cache line, a section, the range...): nothing written in each case. hook_release: a claim
++     * not committed dropped; -3 committed (it stays until power-off). word_set: a word of a committed claim (a word, or
++     * inside a region) from expect to value, past the cache - 0; -1 not the claim's; -2 not expect. CPU 0 */
+     int (*hook_begin)(omk_mod *x);
+     int (*hook_jump)(int claim, u32 site, const u8 *stock, u32 len, void *target);
+     int (*hook_word)(int claim, u32 addr, u32 stock, u32 value);
++    int (*hook_region)(int claim, u32 addr, u32 len);
+     int (*hook_commit)(int claim);
+     int (*hook_release)(int claim);
+-    /* Taps: the driver's named points inside core's own hooks (tap_name, 0 - no such tap here). One owner per tap; the
+-     * function runs in that hook's context (any CPU: no card, no sleep, memory past the cache), with the data the
+-     * platform's docs give for the tap. 0; -1 no such tap; -3 another owner has it. fn 0 leaves it */
+-    int (*tap_set)(omk_mod *x, u32 tap, omk_tap_fn fn);
+-    const char *(*tap_name)(u32 tap);
+-
++    int (*word_set)(int claim, u32 addr, u32 expect, u32 value);
+     /* The platform's primitives, as the driver uses them */
+     u32 (*lock)(void);                      /* the firmware lock: no task switch on this CPU; keep it short */
+     void (*unlock)(u32 state);
+@@ -49,20 +55,16 @@ typedef struct omk_ext_api {
+     void (*dcache_evict)(void);             /* this CPU's data cache pushed out (after a write past the cache) */
+     int (*ui_state)(u32 *app, u32 *keys);   /* the application's state (the driver's drv_ui_state) */
+     int (*ui_held)(void);                   /* 1 - a half-press, a passing state or just after: core holds card writes */
+-
+-    /* Version 2. Named events: ev_declare, only from ext_init - name "<extension>.<event>" (lower case; at most 31
+-     * characters; the string must stay), the phases handlers may take (OMK_PH_*), the size of the data (at most 64:
+-     * the notifications get a copy) and optionally install(id), called once after the modules loaded if any handler
+-     * exists (put the hook in there; 0 - in): without it the hook is the extension's own business. *id: what ev_raise
+-     * takes. ev_raise, from the extension's hook on CPU 0: the handlers in their phases around orig(data, ctx), the
+-     * firmware's own function (the REPLACE chain may skip it); 1 - orig was called. Modules register with on_named.
++    /* Named events: ev_declare, only from ext_init - name "<extension>.<event>" (lower case; at most 31 characters; the
++     * string must stay), the phases handlers may take (OMK_PH_*), the size of the data (at most 64: the notifications
++     * get a copy) and optionally install(id), called once after the modules loaded if any handler exists (put the hook
++     * in there; 0 - in): without it the hook is the extension's own business. *id: what ev_raise takes. ev_raise, from
++     * the extension's hook on CPU 0: the handlers in their phases around orig(data, ctx), the firmware's own function
++     * (the REPLACE chain may skip it); 1 - orig was called. Modules (and extensions) register with on_named; the
++     * platform's own events and core's services for it (omk_om5m2.h, omk_draw.h) are found the same way.
+      * ev_declare: 0; -1 bad; -2 the name exists; -3 not from ext_init; -4 no room (16) */
+     int (*ev_declare)(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id);
+     int (*ev_raise)(omk_mod *x, u32 id, void *data, omk_ev_orig orig, void *ctx);
+-
+-    /* Version 3. The platform's named tables (its docs give each one's layout and version): 0 - none of that name on
+-     * this platform. Any task */
+-    const void *(*drv_table)(const char *name);
+ } omk_ext_api;
+ 
+ /* Extension entry */
+diff --git a/src/ext/include/omk_om5m2.h b/src/ext/include/omk_om5m2.h
+new file mode 100644
+index 0000000..2e24378
+--- /dev/null
++++ b/src/ext/include/omk_om5m2.h
+@@ -0,0 +1,39 @@
++/* om5m2 fw1100's offers to its extensions and modules (docs/platform/om5m2/events.md): the driver's named events, declared
++ * by core before any extension loads, and the platform's services that core offers. Handlers register with on_named
++ * (omk_api.h); services are found with svc_find */
++#ifndef OMK_OM5M2_H
++#define OMK_OM5M2_H
++#include "omk_types.h"
++
++/* Events, raised on CPU 0 only (in the GUI task, inside core's own hooks of the UI's setting methods); NOTIFY_AFTER
++ * only: nothing to replace, the firmware's work is done when they come.
++ * "om5m2.ui_write": the UI wrote the picture mode (111), after core's fix - om5m2_ui_write.
++ * "om5m2.ui_after_write": the UI's write method returned and the picture mode was rebuilt; no data. A write made by a
++ *   handler of this event (through the setter) does not raise it again.
++ * "om5m2.ui_read": the UI read the picture mode, its own value before core's fix - om5m2_ui_read */
++#define OM5M2_EV_UI_WRITE "om5m2.ui_write"
++#define OM5M2_EV_UI_AFTER_WRITE "om5m2.ui_after_write"
++#define OM5M2_EV_UI_READ "om5m2.ui_read"
++typedef struct {
++    u32 id, value;                          /* the UI's write: setting and value as asked */
++    u32 stored;                             /* the value stored after core's fix */
++    u32 from, to;                           /* the profile in force before and after (OMK_PROF_*, 0 none) */
++} om5m2_ui_write;
++typedef struct {
++    u32 id, value;                          /* the UI's own value of the setting, before core's fix */
++} om5m2_ui_read;
++
++/* The service "om5m2.still" (core, version 1): values core puts into a profile's still parameters at the take, after its
++ * own fields - core's code on any CPU, the owner's never. param: OM5M2_STILL_*; prof: a colour or monochrome profile
++ * (OMK_PROF_*); value 0 - none (the profile's own). One owner per parameter (the first to set one; free again once all
++ * its values are 0). From CPU 0. 0; -1 bad; -3 another owner */
++#define OM5M2_STILL_SVC "om5m2.still"
++#define OM5M2_STILL_VERSION 1
++enum { OM5M2_STILL_SHARP = 0, OM5M2_STILL_PARAMS };
++typedef struct {
++    u32 version, size;
++    int (*set)(struct omk_mod *m, u32 prof, u32 param, s32 value);
++    s32 (*get)(u32 prof, u32 param);
++} om5m2_still;
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 13f471b..1058f3c 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -7,6 +7,9 @@
+ #include "omk_look.h"
+ #include "omk_core.h"
+ #include "omk_log.h"
++#include "omk_svc.h"
++#include "omk_draw.h"
++#include "omk_om5m2.h"
+ 
+ #define CRASH_BASE 0x62ad5580
+ #define CRASH_STEP 0x40
+@@ -278,9 +281,11 @@ int drv_code_unjump(u32 site, const u8 *before)
+     return 0;
+ }
+ 
+-/* Firmware memory the broker may read and write: the main program's code and data, and the RAM above it */
++/* Firmware memory the broker may read and write: the main program's code and data, and the RAM above it up to the end of
++ * the loaded language's string tables (their records at 0x6407f540, 512 KB: the highest RAM the firmware is known to
++ * use for anything a claim may name) */
+ #define FW_LO 0x60000200u
+-#define FW_HI 0x64000000u
++#define FW_HI 0x64100000u
+ 
+ int drv_code_read(u32 addr, u8 *out, u32 len)
+ {
+@@ -293,54 +298,44 @@ int drv_code_read(u32 addr, u8 *out, u32 len)
+     return 0;
+ }
+ 
+-/* A firmware data word, as the profiles' tables are written (pictprof.c put_word): in the protected range through the
+- * uncached alias and read back, elsewhere through the cache (CPU 0's tasks read it there) and then past it */
++int drv_dcache_wbinv_fw(u32 addr, u32 len);  /* thunks.s */
++
++/* A firmware data word (the broker's words: immediates in code, a table's entry, RAM): written only past the cache, under
++ * the lock, if it is stock. Outside the protected range this CPU's line is written back and dropped before (so no dirty
++ * copy of it lands on the new word later) and after (so the next cached read fetches it) with 0x60844232 - never the bare
++ * invalidate (memory.md, section 6, rule 3). In the protected range the line is never dirty: pushed out by reading.
++ * No instruction-cache drop is known on this firmware: a word of code is one aligned word, so a CPU runs either the old
++ * or the new one. 0; 1 not stock (or not read back); 2 not firmware memory */
+ int drv_code_word(u32 addr, u32 stock, u32 value)
+ {
+     volatile u32 *u = (volatile u32 *)(addr + UNCACHED);
++    int prot = addr >= GUARD_LO && addr < GUARD_HI;
+     u32 st;
+ 
+     if ((addr & 3) || addr < FW_LO || addr + 4 > FW_HI)
+         return 2;
++    if (!prot)
++        drv_dcache_wbinv_fw(addr & ~15u, 16);
+     st = drv_lock();
+     if (*u != stock) {
+         drv_unlock(st);
+         return 1;
+     }
+-    if (addr >= GUARD_LO && addr < GUARD_HI)
+-        *u = value;
+-    else
+-        *(volatile u32 *)addr = value;
++    *u = value;
+     drv_unlock(st);
+-    return *u == value ? 0 : 1;             /* this CPU's cached copy: the broker evicts once per claim */
+-}
+-
+-/* Taps: one cache line of its own, read and written only past the cache (as pictprof.c's shared slot), so a hook on CPU
+- * 1 or 2 sees what the core task put. Initialised: .data, never cleared through the cache as .bss is */
+-static u32 tap_slot[HOOK_TAPS] __attribute__((aligned(64), section(".data.cpu_shared"))) = {0};
+-
+-/* The platform's taps (docs/platform/om5m2/taps.md): index = DRV_TAP_*, the name an extension looks for */
+-static const char *const tap_names[HOOK_TAPS] = {
+-    [DRV_TAP_UI_WRITE] = "ui.write",
+-    [DRV_TAP_UI_AFTER_WRITE] = "ui.after_write",
+-    [DRV_TAP_UI_READ] = "ui.read",
+-    [DRV_TAP_TAKE] = "take",
+-};
+-
+-const char *drv_tap_name(u32 tap)
+-{
+-    return tap < HOOK_TAPS ? tap_names[tap] : 0;
+-}
+-
+-void drv_tap_put(u32 tap, int (*fn)(u32 tap, void *data))
+-{
+-    if (tap < HOOK_TAPS)
+-        *(volatile u32 *)((u32)tap_slot + 4 * tap + UNCACHED) = (u32)fn;
++    if (prot)
++        drv_dcache_evict();
++    else
++        drv_dcache_wbinv_fw(addr & ~15u, 16);
++    return *u == value ? 0 : 1;
+ }
+ 
+-int (*drv_tap(u32 tap))(u32 tap, void *data)
++/* Every section is in place when core starts (the loader waits for the ten bits, 0x3ff; firmware.md, section 2); the
++ * firmware unpacks sections 6/7 again at a sleep or a language change, which only puts their stock bytes back (a claim's
++ * words then read as stock: hook_word_set says -2). 1 - the range may be claimed */
++int drv_code_ready(u32 addr, u32 len)
+ {
+-    return tap < HOOK_TAPS ? (int (*)(u32, void *))*(volatile u32 *)((u32)tap_slot + 4 * tap + UNCACHED) : 0;
++    return addr >= FW_LO && addr + len <= FW_HI && addr + len >= addr;
+ }
+ 
+ int drv_dcache_inv_fw(u32 addr, u32 len);    /* thunks.s */
+@@ -646,6 +641,15 @@ int drv_ui_state(u32 *app, u32 *keys)
+            a == APP_TRANSITION || a == APP_DOWN || a == APP_OFF || a == APP_SLEEP ? DRV_UI_TRANSIENT : 0;
+ }
+ 
++/* Safe mode (module.c): 1 - the half-press is held while core starts, the camera runs without its extensions. The INFO
++ * button would be the better key (nothing else uses it at power-on) but its bit in the raw input byte is not known yet */
++int drv_safe_held(void)
++{
++    u32 app, keys;
++
++    return drv_ui_state(&app, &keys) >= 0 && !(keys & DRV_KEYS_S1_UP);
++}
++
+ /* From here to the media busy flags: a debug build's - the probe words of the log and of the dumps, the keys and events of
+  * the test scenario, the restarts and the reset of the rescue and of the scenario without hands, the USB hold. A release
+  * build reads the lever's flag above, the passing state (drv_ui_state) and nothing more of the camera's state */
+@@ -983,14 +987,13 @@ int drv_rtc(u32 *sec, u32 *frac1024)
+ }
+ #endif
+ 
+-/* The platform's tables for its extension (omk_ext.h drv_table; docs/platform/om5m2/taps.md). "pm_draw": a drawing on
+- * the picture mode screen's strip (256 x 256) or over the whole screen (720 x 480, the camera's C3D kind 7), in core's
+- * Color Creator renderer on CPU 1 (editor.c); the extension owns the screen's keys and says when to draw again
+- * (repaint) and when the screen is on its way to shooting after a whole-screen drawing (leaving) */
++/* The service "core.draw" (omk_draw.h) on this platform: the picture mode screen only - its strip (256 x 256) or the whole
++ * screen (720 x 480, the camera's C3D kind 7), in core's Color Creator renderer on CPU 1 (editor.c) */
+ int drv_edp_strip_want(void);               /* pictprof.c */
+ int drv_edp_full_up(void);                  /* editor.c */
+ int drv_edp_full_ending(void);
+ void drv_edp_settle_key(void);
++static omk_mod *draw_owner;
+ static void (*pm_repaint_fn)(void);
+ static int (*pm_leaving_fn)(void);
+ 
+@@ -1005,19 +1008,24 @@ int drv_pm_leaving(void)                    /* editor.c: 1 - on the way to shoot
+     return pm_leaving_fn ? pm_leaving_fn() : 0;
+ }
+ 
+-static int pd_begin(void (*repaint)(void), int (*leaving)(void))
++static int dr_begin(omk_mod *m, u32 screen, void (*repaint)(void), int (*leaving)(void))
+ {
++    if (!m || screen != OMK_SCREEN_PICTMODE)
++        return -1;
++    if (draw_owner && draw_owner != m)
++        return -3;
++    draw_owner = m;
+     pm_repaint_fn = repaint;
+     pm_leaving_fn = leaving;
+     drv_edp_strip_want();
+     return 0;
+ }
+ 
+-static int pd_draw(const void *cani, u32 size)
++static int dr_draw(omk_mod *m, u32 screen, const void *cani, u32 size)
+ {
+     const char *why;
+ 
+-    if (!cani)
++    if (!cani || screen != OMK_SCREEN_PICTMODE || !m || m != draw_owner || drv_cpu() != 0)
+         return -1;
+     why = cani_check_lim(cani, size, DRV_DRAW_RECORDS, DRV_DRAW_BYTES, 1);
+     if (why) {
+@@ -1027,12 +1035,41 @@ static int pd_draw(const void *cani, u32 size)
+     return drv_ui_draw(cani, size);
+ }
+ 
+-static const drv_pm_draw pm_draw = {
+-    1, sizeof(drv_pm_draw), pd_begin, pd_draw, drv_ui_draw_off, drv_edp_full_up, drv_edp_full_ending,
+-    drv_edp_settle_key,
++static void dr_off(omk_mod *m, u32 screen)
++{
++    if (m && m == draw_owner && screen == OMK_SCREEN_PICTMODE)
++        drv_ui_draw_off();
++}
++
++static u32 dr_state(u32 screen)
++{
++    if (screen != OMK_SCREEN_PICTMODE)
++        return 0;
++    return (drv_edp_full_up() ? OMK_DRAW_FULL_UP : 0) | (drv_edp_full_ending() ? OMK_DRAW_FULL_ENDING : 0);
++}
++
++static void dr_settle(omk_mod *m, u32 screen)
++{
++    if (m && m == draw_owner && screen == OMK_SCREEN_PICTMODE)
++        drv_edp_settle_key();
++}
++
++static const omk_draw draw_svc = {
++    OMK_DRAW_VERSION, sizeof(omk_draw), DRV_DRAW_RECORDS, DRV_DRAW_BYTES, dr_begin, dr_draw, dr_off, dr_state, dr_settle,
+ };
+ 
+-const void *drv_ext_table(const char *name)
++/* The platform's offers (omk_drv.h; docs/platform/om5m2/events.md): the UI's picture mode events, the still overrides
++ * and the drawing service. Each that fails is logged and left out: the rest stand */
++u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;
++const om5m2_still *drv_still_svc(void);     /* pictprof.c */
++
++void drv_offers(void)
+ {
+-    return name && str_ieq(name, "pm_draw") ? &pm_draw : 0;
++    if (ev_declare_drv(OM5M2_EV_UI_WRITE, OMK_PH_NOTIFY_AFTER, sizeof(om5m2_ui_write), &drv_ev_ui_write_id) ||
++        ev_declare_drv(OM5M2_EV_UI_AFTER_WRITE, OMK_PH_NOTIFY_AFTER, 0, &drv_ev_ui_after_write_id) ||
++        ev_declare_drv(OM5M2_EV_UI_READ, OMK_PH_NOTIFY_AFTER, sizeof(om5m2_ui_read), &drv_ev_ui_read_id))
++        log_printf(OMK_LOG_ERROR, "events: the platform's events not declared");
++    if (svc_offer_core(OM5M2_STILL_SVC, OM5M2_STILL_VERSION, drv_still_svc(), sizeof(om5m2_still)) ||
++        svc_offer_core(OMK_DRAW_SVC, OMK_DRAW_VERSION, &draw_svc, sizeof(draw_svc)))
++        log_printf(OMK_LOG_ERROR, "services: the platform's services not offered");
+ }
+diff --git a/src/platform/om5m2/fw1100/ext/hellox/res/claims.txt b/src/platform/om5m2/fw1100/ext/hellox/res/claims.txt
+new file mode 100644
+index 0000000..45bd553
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/hellox/res/claims.txt
+@@ -0,0 +1,3 @@
++# HELLOX's claims (tools/mkmod.py, docs/extensions.md): it changes nothing in the camera, so it declares no site - only
++# the memory it takes (its image and the module API's allocations)
++memory 16384
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 043e4ac..08cad64 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -31,6 +31,8 @@
+ #include "omk_drv.h"
+ #include "omk_core.h"
+ #include "omk_log.h"
++#include "omk_ev.h"
++#include "omk_om5m2.h"
+ #include "rowsw.h"
+ #include "dial2.h"
+ 
+@@ -471,16 +473,22 @@ static void recalc_if_needed(volatile shared_t *sh)
+                                                250 ms wait */
+ }
+ 
++/* The platform's events (omk_om5m2.h) are notifications: nothing of the firmware's to call in between */
++static void ev_none(void *data, void *ctx)
++{
++    (void)data;
++    (void)ctx;
++}
++
+ /* After the UI write method returned (thunks.s) */
+ void drv_ui_after_write(void)
+ {
+     volatile shared_t *sh = shared();
+-    int (*tap)(u32, void *) = drv_tap(DRV_TAP_UI_AFTER_WRITE);
+ 
+     if (sh)
+         recalc_if_needed(sh);
+-    if (tap)                                /* the tap "ui.after_write": after the rebuild, no data */
+-        tap(DRV_TAP_UI_AFTER_WRITE, 0);
++    if (drv_ev_ui_after_write_id && !drv_cpu())     /* "om5m2.ui_after_write": after the rebuild, no data */
++        ev_dispatch(drv_ev_ui_after_write_id, 0, ev_none, 0);
+ }
+ 
+ static void look_ed_read(volatile shared_t *sh, u32 id, u32 ret, u32 *where);
+@@ -519,12 +527,10 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+         *where = drv_nd_ui_read(id, *where);
+         return;
+     }
+-    if (id == ID_COLORTONE) {               /* the tap "ui.read": the UI's own value of 111, before any fix below */
+-        int (*tap)(u32, void *) = drv_tap(DRV_TAP_UI_READ);
+-        u32 d[2] = {id, *where};
++    if (id == ID_COLORTONE && drv_ev_ui_read_id && !drv_cpu()) {  /* "om5m2.ui_read": the UI's own value of 111 */
++        om5m2_ui_read d = {id, *where};
+ 
+-        if (tap)
+-            tap(DRV_TAP_UI_READ, d);
++        ev_dispatch(drv_ev_ui_read_id, &d, ev_none, 0);
+     }
+     if (!sh)
+         return;
+@@ -587,22 +593,20 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+  * 2149 never gets a profile mode */
+ static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value);
+ 
+-/* The tap "ui.write" (DRV_TAP_UI_WRITE): after the fix, with drv_tap_ui_write's data - a write of 111 and the profile in
+- * force before and after it */
++/* "om5m2.ui_write" (CPU 0): after the fix, a write of 111 and the profile in force before and after it */
+ u32 drv_ui_write_fix(u32 id, u32 value)
+ {
+     volatile shared_t *sh = shared();
+-    int (*tap)(u32, void *) = drv_tap(DRV_TAP_UI_WRITE);
+-    drv_tap_ui_write d;
++    om5m2_ui_write d;
+ 
+-    if (!tap || !sh || id != ID_COLORTONE)
++    if (!drv_ev_ui_write_id || !sh || id != ID_COLORTONE || drv_cpu())
+         return ui_write_fix(sh, id, value);
+     d.id = id;
+     d.value = value;
+     d.from = sh->prof;
+     d.stored = ui_write_fix(sh, id, value);
+     d.to = sh->prof;
+-    tap(DRV_TAP_UI_WRITE, &d);
++    ev_dispatch(drv_ev_ui_write_id, &d, ev_none, 0);
+     return d.stored;
+ }
+ 
+@@ -741,6 +745,46 @@ u32 drv_exif_count(void)
+ }
+ #endif
+ 
++/* The service "om5m2.still" (omk_om5m2.h): values put into a profile's still parameters at the take. The table is read
++ * on any CPU, so it lives in a line of its own and is read and written only past the cache (as shared_slot) */
++static s32 still_val[OM5M2_STILL_PARAMS][32] __attribute__((aligned(64), section(".data.cpu_shared"))) = {{0}};
++static omk_mod *still_owner[OM5M2_STILL_PARAMS];
++
++static s32 still_read(u32 prof, u32 param)
++{
++    if (param >= OM5M2_STILL_PARAMS || prof >= 32)
++        return 0;
++    return *(volatile s32 *)((u32)&still_val[param][prof] + UNCACHED);
++}
++
++static int still_set(omk_mod *m, u32 prof, u32 param, s32 value)
++{
++    u32 i, any = 0;
++
++    if (!m || param >= OM5M2_STILL_PARAMS || prof == OMK_PROF_NONE || prof >= 32 || drv_cpu() ||
++        !OMK_PROF_NUM(prof) || value < -32768 || value > 32767)
++        return -1;
++    if (still_owner[param] && still_owner[param] != m)
++        return -3;
++    *(volatile s32 *)((u32)&still_val[param][prof] + UNCACHED) = value;
++    for (i = 0; i < 32; i++)
++        any |= still_read(i, param) != 0;
++    still_owner[param] = any ? m : 0;
++    return 0;
++}
++
++static s32 still_get(u32 prof, u32 param)
++{
++    return still_read(prof, param);
++}
++
++static const om5m2_still still_svc = {OM5M2_STILL_VERSION, sizeof(om5m2_still), still_set, still_get};
++
++const om5m2_still *drv_still_svc(void)
++{
++    return &still_svc;
++}
++
+ /* Shooting parameter reader, before its last two fields (any task, maybe another CPU) */
+ void drv_take_filter(u8 *s)
+ {
+@@ -805,15 +849,11 @@ void drv_take_filter(u8 *s)
+     s[S_GRAIN] = b.grain;
+     s[S_SHADING] = b.shading;
+     sh->applied++;
+-    {                                       /* the tap "take": a profile's still, after core's fields (any CPU) */
+-        int (*tap)(u32, void *) = drv_tap(DRV_TAP_TAKE);
+-        drv_tap_take d;
+-
+-        if (tap) {
+-            d.s = s;
+-            d.prof = p;
+-            tap(DRV_TAP_TAKE, &d);
+-        }
++    {                                       /* "om5m2.still": the owner's values, after core's fields (any CPU) */
++        s32 v = still_read(p, OM5M2_STILL_SHARP);
++
++        if (v)
++            put16(s, S_SHARP, (u16)v);
+     }
+ }
+ 
+diff --git a/src/sdk/include/omk_draw.h b/src/sdk/include/omk_draw.h
+new file mode 100644
+index 0000000..189e770
+--- /dev/null
++++ b/src/sdk/include/omk_draw.h
+@@ -0,0 +1,34 @@
++/* The service "core.draw" (core, omk_draw.h): a module's or an extension's drawing on a screen of the camera, in core's
++ * renderer, as a CANI (docs/cani.md) checked whole before the renderer sees it. One owner per screen. Found with
++ * svc_find(self, OMK_DRAW_SVC, OMK_DRAW_VERSION, ...); platforms that cannot draw do not offer it.
++ *
++ * begin(m, screen, repaint, leaving): m becomes the screen's owner (from its init or the core task; once). repaint - the
++ *   screen is drawn again after the key handlers (the owner asks for it again; GUI task); leaving - 1 while the screen is
++ *   on its way to shooting after a whole-screen drawing (its own controls stay out meanwhile). Either may be 0.
++ *   0; -1 bad or no such screen; -3 another owner.
++ * draw(m, screen, cani, size): CPU 0. 0 shown; -1 refused (the log says why; or the other size while one is up); -3 the
++ *   renderer still reads the other buffer (try again at the next repaint); -4 no memory.
++ * off(m, screen): no drawing; the screen's own picture again.
++ * state(screen): OMK_DRAW_* flags now.
++ * settle(m, screen): at the screen's own timeout key while a whole-screen drawing comes down (GUI task) */
++#ifndef OMK_DRAW_H
++#define OMK_DRAW_H
++#include "omk_types.h"
++
++#define OMK_DRAW_SVC "core.draw"
++#define OMK_DRAW_VERSION 1
++#define OMK_SCREEN_PICTMODE 1               /* the picture mode screen: its strip (256 x 256) or the whole screen (720 x 480) */
++#define OMK_DRAW_FULL_UP 0x01               /* a whole-screen drawing is up */
++#define OMK_DRAW_FULL_ENDING 0x02           /* one went down and the camera's own picture is not back yet: no key should
++                                               reach the screen */
++typedef struct {
++    u32 version, size;
++    u32 max_records, max_bytes;             /* a drawing's limits */
++    int (*begin)(struct omk_mod *m, u32 screen, void (*repaint)(void), int (*leaving)(void));
++    int (*draw)(struct omk_mod *m, u32 screen, const void *cani, u32 size);
++    void (*off)(struct omk_mod *m, u32 screen);
++    u32 (*state)(u32 screen);
++    void (*settle)(struct omk_mod *m, u32 screen);
++} omk_draw;
++
++#endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 7e72b34..3a852eb 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -316,8 +316,6 @@ const char *drv_name(void)
+ unsigned char host_fw[HOST_FW_SIZE];
+ int host_hook_refuse;
+ u32 host_evicts;
+-const char *host_tap_names[16];
+-static int (*host_taps[16])(u32, void *);
+ 
+ static unsigned char *host_fw_at(u32 addr, u32 len)
+ {
+@@ -379,20 +377,9 @@ void drv_dcache_evict(void)
+     host_evicts++;
+ }
+ 
+-const char *drv_tap_name(u32 tap)
++int drv_code_ready(u32 addr, u32 len)
+ {
+-    return tap < 16 ? host_tap_names[tap] : 0;
+-}
+-
+-void drv_tap_put(u32 tap, int (*fn)(u32 tap, void *data))
+-{
+-    if (tap < 16)
+-        host_taps[tap] = fn;
+-}
+-
+-int (*drv_tap(u32 tap))(u32 tap, void *data)
+-{
+-    return tap < 16 ? host_taps[tap] : 0;
++    return host_fw_at(addr, len) != 0;
+ }
+ 
+ const char *drv_root(void)
+@@ -1483,10 +1470,3 @@ void boot_poll(void)
+ {
+ }
+ 
+-/* The platform's tables for its extension: one stand-in of each name the om5m2 driver has */
+-static const u32 host_pm_draw[2] = {1, 8};
+-
+-const void *drv_ext_table(const char *name)
+-{
+-    return name && str_ieq(name, "pm_draw") ? host_pm_draw : 0;
+-}
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index ce24c70..ad2a3a3 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -67,7 +67,6 @@ extern int host_restarts;               /* drv_restart_request calls */
+ extern unsigned char host_fw[HOST_FW_SIZE];
+ extern int host_hook_refuse;
+ extern u32 host_evicts;                 /* drv_dcache_evict calls */
+-extern const char *host_tap_names[16];  /* drv_tap_name */
+ extern u32 host_fopen_us;               /* each drv_fopen moves the clock on by this (0: no time passes) */
+ 
+ /* The test scenario without hands */
+diff --git a/tests/host/test_hook.c b/tests/host/test_hook.c
+index 7699ba8..25fa378 100644
+--- a/tests/host/test_hook.c
++++ b/tests/host/test_hook.c
+@@ -1,5 +1,6 @@
+ /* The hook broker (core/hook.c) against the stub driver's firmware (tests/host/host_drv.c, host_fw): claims of jumps and
+- * words, all or nothing, a site held by core or another owner, release, the census, taps.
++ * words, all or nothing, a site held by core or another owner, no release after a commit, words switched, regions,
++ * declared sites, other loaders' claims, the census.
+  * Run: test_hook <empty directory>; tests/host/run.sh runs it */
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -58,14 +59,6 @@ static u32 word_at(u32 off)
+     return w;
+ }
+ 
+-static int tap_calls;
+-
+-static int tap_fn(u32 tap, void *data)
+-{
+-    tap_calls++;
+-    return (int)tap + *(int *)data;
+-}
+-
+ int main(int argc, char **argv)
+ {
+     static const u8 code1[6] = {0xcf, 0xf0, 0xf8, 0xfe, 0xc8, 0x11};
+@@ -92,7 +85,7 @@ int main(int argc, char **argv)
+     CHECK(hook_word(a, AT(0x400), 0x10, 0x60100900) == 0);
+     CHECK(hook_word(a, AT(0x402), 0, 1) == -1);              /* unaligned */
+     CHECK(hook_jump(a, AT(0x100), code1, 4, (void *)(uptr)AT(0x800)) == -1);   /* shorter than a jump */
+-    CHECK(hook_commit(a) == 0 && host_evicts == 1);
++    CHECK(hook_commit(a) == 0);
+     CHECK(host_fw[0x100] == 0xdc && host_fw[0x105] == 0x11 && word_at(0x400) == 0x60100900);
+     CHECK(hook_commit(a) == -1);                             /* once */
+     CHECK(hook_jump(a, AT(0x300), code2, 5, (void *)1) == -1);   /* a committed claim takes no more sites */
+@@ -134,26 +127,47 @@ int main(int argc, char **argv)
+     CHECK(hook_word(c, 0x10, 0, 1) == 0 && hook_commit(c) == -4);
+     CHECK(hook_release(c) == 0);
+ 
+-    /* the census: core and EXTA; release puts EXTA's bytes back */
++    /* the census: core and EXTA. A committed claim stays in: no release (a CPU may be inside it) */
+     CHECK(hook_census() == 2);
+-    CHECK(hook_release(a) == 0);
+-    CHECK(!memcmp(host_fw, saved, sizeof(saved)));
+-    CHECK(hook_census() == 1);
+-
+-    /* taps: only those the driver names, one owner each, dropped with the owner */
+-    {
+-        int d = 5;
+-
+-        host_tap_names[2] = "ui_write";
+-        CHECK(hook_tap_set("EXTA", 1, tap_fn) == -1);
+-        CHECK(hook_tap_set("EXTA", 20, tap_fn) == -1);
+-        CHECK(hook_tap_set("EXTA", 2, tap_fn) == 0);
+-        CHECK(hook_tap_set("EXTB", 2, tap_fn) == -3);
+-        CHECK(drv_tap(2) == tap_fn && drv_tap(2)(2, &d) == 7 && tap_calls == 1);
+-        hook_tap_drop("EXTA");
+-        CHECK(!drv_tap(2));
+-        CHECK(hook_tap_set("EXTB", 2, tap_fn) == 0 && hook_tap_set("EXTB", 2, 0) == 0 && !drv_tap(2));
+-    }
++    CHECK(hook_release(a) == -3 && word_at(0x400) == 0x60100900 && host_fw[0x100] == 0xdc);
++    CHECK(hook_init_done("EXTA") == 1);
++
++    /* words switched by their owner after the commit: a reserved word (value = stock) and a region */
++    b = hook_begin("EXTB");
++    CHECK(hook_word(b, AT(0x600), 0, 0) == 0 && hook_region(b, AT(0x700), 16) == 0);
++    CHECK(hook_region(b, AT(0x702), 4) == -1);                /* unaligned */
++    CHECK(hook_word_set(b, AT(0x600), 0, 9) == -1);           /* not committed yet */
++    CHECK(hook_commit(b) == 0 && word_at(0x600) == 0);        /* reserved: nothing written */
++    CHECK(hook_word_set(b, AT(0x600), 0, 9) == 0 && word_at(0x600) == 9);
++    CHECK(hook_word_set(b, AT(0x600), 0, 8) == -2 && word_at(0x600) == 9);
++    CHECK(hook_word_set(b, AT(0x70c), 0, 3) == 0 && word_at(0x70c) == 3);
++    CHECK(hook_word_set(b, AT(0x710), 0, 3) == -1);           /* past the region */
++    CHECK(hook_word_set(a, AT(0x70c), 3, 4) == -1);           /* another owner's */
++    c = hook_begin("EXTC");                                    /* nobody else on a region's byte */
++    CHECK(hook_word(c, AT(0x704), 0, 1) == 0 && hook_commit(c) == -3 && word_at(0x704) == 0);
++    CHECK(hook_release(c) == 0);
++
++    /* declared sites: checked at once, and the owner may claim only them */
++    CHECK(hook_declare("EXTD", HOOK_DECL_JUMP, AT(0x300), 5, code2) == 0);
++    CHECK(hook_declare("EXTD", HOOK_DECL_WORD, AT(0x800), 4, (const u8 *)"\0\0\0\0") == 0);
++    CHECK(hook_declare("EXTD", HOOK_DECL_REGION, AT(0x900), 32, 0) == 0);
++    CHECK(hook_declare("EXTD", HOOK_DECL_JUMP, AT(0x100), 6, code1) == -3);   /* EXTA holds it */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, AT(0x904), 4, (const u8 *)"\0\0\0\0") == -3);   /* EXTD declared it */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, AT(0xa00), 4, (const u8 *)"\1\0\0\0") == -2);   /* not its stock */
++    CHECK(hook_declare("EXTE", HOOK_DECL_WORD, 0x10, 4, (const u8 *)"\0\0\0\0") == -4);         /* not firmware */
++    c = hook_begin("EXTD");
++    CHECK(hook_word(c, AT(0x804), 0, 1) == -1);               /* not declared */
++    CHECK(hook_region(c, AT(0x900), 64) == -1);               /* larger than declared */
++    CHECK(hook_jump(c, AT(0x300), code2, 5, (void *)(uptr)AT(0x900)) == 0 && hook_word(c, AT(0x800), 0, 2) == 0 &&
++          hook_region(c, AT(0x910), 16) == 0 && hook_commit(c) == 0);
++    hook_undeclare("EXTE");
++
++    /* another loader's claim: refused by its name */
++    hook_foreign("nsudldr", AT(0xb00), 8);
++    c = hook_begin("EXTF");
++    CHECK(hook_word(c, AT(0xb04), 0, 1) == 0 && hook_commit(c) == -3 && word_at(0xb04) == 0);
++    CHECK(hook_init_done("EXTF") == 0 && hook_word_set(c, AT(0xb04), 0, 1) == -1);   /* dropped: no such claim */
++    CHECK(hook_declare("EXTF", HOOK_DECL_WORD, AT(0xb00), 4, (const u8 *)"\0\0\0\0") == -3);
+ 
+     t = read_log();
+     CHECK(t && strstr(t, "hooks: EXTA: 2 sites in"));
+@@ -162,8 +176,13 @@ int main(int argc, char **argv)
+     CHECK(t && strstr(t, "hooks: EXTB: 60100500 differs from its stock bytes at +0 (00, 34 expected), nothing written"));
+     CHECK(t && strstr(t, "hooks: EXTB: the driver refused 60100300 (code 2), the claim taken out"));
+     CHECK(t && strstr(t, "hooks: core: 1 sites") && strstr(t, "hooks: EXTA: 2 sites\r\n"));
+-    CHECK(t && strstr(t, "hooks: EXTA: released"));
+-    CHECK(t && strstr(t, "hooks: EXTB: tap ui_write is held by EXTA"));
++    CHECK(t && strstr(t, "hooks: EXTA: a committed claim stays in until power-off"));
++    CHECK(t && strstr(t, "hooks: EXTC: 60100704 is held by EXTB, nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTD: declared 60100100 is held by EXTA"));
++    CHECK(t && strstr(t, "hooks: EXTE: declared 60100904 is declared by EXTD"));
++    CHECK(t && strstr(t, "hooks: EXTD: 60100804 is not among its declared sites"));
++    CHECK(t && strstr(t, "hooks: EXTF: 60100b04 is held by nsudldr, nothing written"));
++    CHECK(t && strstr(t, "hooks: EXTF: declared 60100b00 is held by nsudldr"));
+     free(t);
+     if (failed)
+         fprintf(stderr, "%d checks failed\n", failed);
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 89c001c..af481dd 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -39,6 +39,26 @@ static int failed;
+ #endif
+ 
+ static const u32 svc_tab[3] = {1, 2, 3};
++
++/* The platform's offers (module.c calls drv_offers before the extensions): the host declares one event and offers one
++ * service, as om5m2's driver does; its safe key */
++static const u32 host_svc[2] = {1, 8};
++static u32 host_offers, host_ev_id;
++static int host_safe;
++
++void drv_offers(void)
++{
++    host_offers++;
++    CHECK(ev_declare_drv("host.ui_write", OMK_PH_NOTIFY_AFTER, 8, &host_ev_id) == 0);
++    CHECK(ev_declare_drv("host.ui_write", OMK_PH_NOTIFY_AFTER, 8, &host_ev_id) == -2);
++    CHECK(ev_declare_drv("noplatform", OMK_PH_NOTIFY_AFTER, 8, &host_ev_id) == -1);
++    CHECK(svc_offer_core("core.draw", 1, host_svc, sizeof(host_svc)) == 0);
++}
++
++int drv_safe_held(void)
++{
++    return host_safe;
++}
+ static const omk_api *the_api;
+ static int ext_mode;                        /* test_ext: HELLO finds the extension's service in its init */
+ static u32 named_id, named_installs, named_orig, named_seen;
+@@ -631,7 +651,7 @@ static void test_load(void)
+         /* after the modules: a running provider is found by anyone, an offer is refused */
+         const void *t = 0;
+ 
+-        CHECK(svc_count() == 1 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && t == svc_tab);
++        CHECK(svc_count() == 2 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && t == svc_tab);
+         CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
+         log_flush();
+         t = read_text("LOG/CORE.LOG");
+@@ -763,7 +783,7 @@ static void test_fail(void)
+     CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
+     CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
+     CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
+-    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && !svc_count());   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 1);   /* API 23 */
+     free(t);
+     t = read_text("STORE/HELLO.STA");
+     CHECK(!t);
+@@ -790,6 +810,22 @@ static void ext_variant(const char *name, const char *tag, u32 ext_api)
+     memset(b + 64, 0, 16);
+     memcpy(b + 64, tag, strlen(tag));
+     memcpy(b + 60, &ext_api, 4);
++    {                                       /* HELLOX declares only memory (om5m2's sites are not the host's): its claims
++                                               resource gets the host word fake_ext_init claims, the same size */
++        u32 image = get32(b + 20), relocs = get32(b + 32), pcrels = get32(b + 56), nres = get32(b + 36), i;
++        unsigned char *dir = b + 64 + 16 + image + 4 * (relocs + pcrels), *data = dir + 16 * nres;
++
++        for (i = 0; i < nres; i++)
++            if ((get32(dir + 16 * i) & 0xffff) == OMK_RES_CLAIMS && get32(dir + 16 * i + 12) == 4 + sizeof(omx_claim)) {
++                omx_claim c;
++
++                memset(&c, 0, sizeof(c));
++                c.kind = HOOK_DECL_WORD;
++                c.len = 4;
++                c.addr = HOST_FW_BASE + 0x40;
++                memcpy(data + get32(dir + 16 * i + 8) + 4, &c, sizeof(c));
++            }
++    }
+     memset(b + 48, 0, 4);
+     crc = crc32_update(0, b, ext_len);
+     memcpy(b + 48, &crc, 4);
+@@ -813,7 +849,13 @@ static int fake_ext_init(void *entry, const omk_api *api, omk_mod *m, const void
+     CHECK(m->ext && m->state == MOD_LOADING && !strcmp(m->name, "HELLOX"));
+     CHECK((u8 *)entry == m->exec + get32(ext_orig + 28));
+     CHECK(x->version == OMK_EXT_VERSION && x->size == sizeof(omk_ext_api));
+-    CHECK(x->drv_table("pm_draw") && !x->drv_table("none") && !x->drv_table(0));   /* version 3 */
++    {                                       /* the platform's own offers, there before any extension */
++        const void *tb;
++
++        CHECK(host_offers == 1 && svc_find(m, "core.draw", 1, &tb, 0) == 0 && tb == host_svc);
++        CHECK(api->on_named(m, "host.ui_write", OMK_PH_NOTIFY_AFTER, 0, h_named_before, 0) == 0);
++        CHECK(api->on_named(m, "host.ui_write", OMK_PH_REPLACE, 0, h_named_replace, 0) == -2);
++    }
+     CHECK(relocs > 5 && pcrels == 1);
+     for (i = 0; i < relocs; i++) {          /* data and code addresses: + the execution address */
+         off = get32(body + image + 4 * i);
+@@ -825,10 +867,22 @@ static int fake_ext_init(void *entry, const omk_api *api, omk_mod *m, const void
+     }
+     /* the broker through the table: a claim in its own name, released with the extension when it fails */
+     c = x->hook_begin(m);
+-    CHECK(c >= 0 && x->hook_word(c, HOST_FW_BASE + 0x40, 0, 0x1234) == 0 && x->hook_commit(c) == 0);
++    CHECK(c >= 0 && x->hook_word(c, HOST_FW_BASE + 0x80, 0, 0x1234) == -1);   /* not declared */
++    CHECK(x->hook_region(c, HOST_FW_BASE + 0x60, 8) == -1);                  /* not declared */
++    CHECK(x->hook_word(c, HOST_FW_BASE + 0x40, 0, 0x1234) == 0);
++    CHECK(x->hook_commit(c) == 0);
+     CHECK(host_fw[0x40] == 0x34);
++    CHECK(x->hook_release(c) == -3);        /* committed: in until power-off */
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x40, 0, 6) == -2 && host_fw[0x40] == 0x34);   /* not what it expects */
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x44, 0, 6) == -1);                           /* not the claim's */
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x40, 0x1234, 0x1235) == 0 && host_fw[0x40] == 0x35);
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x40, 0x1235, 0x1234) == 0);
++    {
++        int d = x->hook_begin(m);           /* a claim left uncommitted: dropped when ext_init returns */
++
++        CHECK(d >= 0 && x->hook_word(d, HOST_FW_BASE + 0x40, 0x1234, 0x1234) == 0);
++    }
+     CHECK(x->hook_begin(module_at(0) == m ? 0 : module_at(0)) == -3 || module_at(0) == m);
+-    CHECK(x->tap_set(m, 3, 0) == -1);       /* the host's driver names no tap 3 */
+     CHECK(api->svc_offer(m, "hellox.greet", 1, tab, sizeof(tab)) == 0);
+     named_ext = m;
+     CHECK(x->ev_declare(m, "hellox.tick", OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, 8, named_install,
+@@ -868,12 +922,14 @@ static void test_ext(const char *path)
+     ext_variant("OTHERP", "om5m2 fw1100", OMK_EXT_VERSION);    /* the camera's tag: not this platform */
+     ext_variant("NEWX", "host", OMK_EXT_VERSION + 1);
+     write_bin("EXT/HELLO.OMX", orig, orig_len);                 /* a module's file as an extension */
++    ext_variant("OLDX", "host", OMK_EXT_MIN - 1);
++    write_bin("EXT/TRIEDX.TRY", "1", 1);                       /* the last start with it did not reach a running camera */
+     ext_call = fake_ext_init;
+     ext_mode = 1;
+     ext_fail = getenv("EXT_FAIL") && *getenv("EXT_FAIL") ? 7 : 0;
+     if (ext_fail)
+         ext_mode = 2;
+-    write_ini("[extensions]\nOTHERP = on\nNEWX = on\nHELLOX = on\nHELLO = on\nOFFX = off\n"
++    write_ini("[extensions]\nOTHERP = on\nNEWX = on\nOLDX = on\nTRIEDX = on\nHELLOX = on\nHELLO = on\nOFFX = off\n"
+               "[modules]\nHELLO = on\nHELLOX = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
+     CHECK(cfg_load() == 1);
+     CHECK(modules_load() == 1);
+@@ -883,6 +939,10 @@ static void test_ext(const char *path)
+     t = read_text("LOG/CORE.LOG");
+     CHECK(t && strstr(t, "extension OTHERP: built for another platform or firmware, not loaded"));
+     CHECK(t && strstr(t, "extension NEWX: needs a newer extension API, not loaded"));
++    CHECK(t && strstr(t, "extension OLDX: built for an older extension API (before declared claims), not loaded"));
++    CHECK(t && strstr(t, "extension TRIEDX: the last start with it did not reach a running camera"));
++    CHECK(!read_text("EXT/TRIEDX.TRY") && !read_text("EXT/HELLOX.TRY"));   /* skipped once; HELLOX ran */
++    CHECK(t && strstr(t, "services: core.draw 1 (core, 8 bytes)"));
+     CHECK(t && strstr(t, "extension HELLO: not an OMKit extension or unknown format, not loaded"));
+     CHECK(t && strstr(t, "module HELLOX: the name is an extension's already, not loaded"));
+     CHECK(t && !strstr(t, "OFFX"));
+@@ -906,15 +966,17 @@ static void test_ext(const char *path)
+             (void)pm;
+         }
+         CHECK(t && strstr(t, "event hellox.tick: hook installed, 2 handlers"));
+-    } else {                                /* failed: its claim back to stock, its service gone before the module */
++    } else {                                /* failed after its commit: the claim stays in (a CPU may be inside it), with its
++                                               memory; its service is gone before the module */
+         CHECK(module_at(0)->state == MOD_FAILED);
+         CHECK(t && strstr(t, "extension HELLOX: ext_init returned 7, unloaded"));
+-        CHECK(t && strstr(t, "extensions: 0 running, 1 failed") && strstr(t, "hooks: HELLOX: released"));
++        CHECK(t && strstr(t, "extension HELLOX: 1 committed claim stay in until power-off, with its memory"));
++        CHECK(t && strstr(t, "extensions: 0 running, 1 failed") && strstr(t, "hooks: HELLOX: 1 sites"));
+         CHECK(t && strstr(t, "services: hellox.greet withdrawn (HELLOX)"));
+         {
+             const void *tb;
+ 
+-            CHECK(host_fw[0x40] == 0 && svc_find(module_at(1), "hellox.greet", 0, &tb, 0) == -1);
++            CHECK(host_fw[0x40] == 0x34 && svc_find(module_at(1), "hellox.greet", 0, &tb, 0) == -1);
+         }
+     }
+     free(t);
+diff --git a/tools/mkmod.py b/tools/mkmod.py
+index 434c397..8e715bc 100644
+--- a/tools/mkmod.py
++++ b/tools/mkmod.py
+@@ -23,6 +23,15 @@ OMKit/resources/modules/<mod>/icons); a type and id defined twice is an error.
+ type and id: for private builds with data that is not part of OMKit; the output lists what it adds or replaces.
+ Type 1..32767, id 0..65535, decimal. Strings: res/strings.txt with "NAME = text", English only, printable ASCII
+ (0x20-0x7E), comments # and ;. Ids follow line order, identical texts are stored once. The table is resource 0x8000/0.
++
++An extension declares in res/claims.txt every site it will claim and every RAM region it will write, and the memory it
++needs (resource 0x8001/0, omk_mod.h omx_claim; core checks them before ext_init; docs/extensions.md). A line each:
++    jump   ADDRESS  BYTES...     the stock bytes at the site, 5..8 (the jump's own and the context it displaces)
++    word   ADDRESS  STOCK        an aligned firmware word and its stock value
++    region ADDRESS  LENGTH       firmware RAM the extension writes word by word
++    memory BYTES                 the most arena memory it takes, its image included
++Numbers are 0x hex or decimal, bytes two hex digits each; # comments. tools/hookcheck.py checks the same file against a
++firmware image on the host (branches into a patched range, control flow in displaced bytes).
+ """
+ from __future__ import annotations
+ 
+@@ -37,6 +46,7 @@ MAGIC = 0x4D4B4D4F                      # 'OMKM'
+ EXT_MAGIC = 0x584B4D4F                  # 'OMKX': a platform extension
+ FORMAT = 1
+ HEAD = 64
++RES_CLAIMS = 0x8001                     # an extension's claims (omk_mod.h OMK_RES_CLAIMS)
+ EXT_TAG = 16                            # the platform tag after an extension's header
+ # Names core keeps for itself (core/module.c core_names): its card folders, OMKIT.INI sections, store, the card's folder
+ CORE_NAMES = ("CORE", "MODULES", "LOG", "STORE", "GRAIN", "LENS", "DSP", "FX", "OPTICS", "DEBUG", "SHOOT", "OMKIT")
+@@ -99,6 +109,46 @@ def api_version() -> int:
+     return int(re.search(r"#define OMK_API_VERSION (\d+)", text).group(1))
+ 
+ 
++CLAIM_KINDS = {"jump": 1, "word": 2, "region": 3, "memory": 4}
++
++
++def parse_claims(text: str, source: str = "claims.txt") -> list[tuple[str, int, bytes | int]]:
++    """res/claims.txt as (kind, address, stock bytes | length | bytes of memory)"""
++    out = []
++    for no, raw in enumerate(text.splitlines(), 1):
++        line = raw.split("#", 1)[0].split()
++        if not line:
++            continue
++        kind = line[0].lower()
++        try:
++            if kind == "jump" and 7 <= len(line) <= 10:
++                stock = bytes(int(b, 16) for b in line[2:])
++                out.append((kind, int(line[1], 0), stock))
++            elif kind == "word" and len(line) == 3 and int(line[1], 0) % 4 == 0:
++                out.append((kind, int(line[1], 0), struct.pack("<I", int(line[2], 0))))
++            elif kind == "region" and len(line) == 3 and int(line[1], 0) % 4 == 0 and int(line[2], 0) > 0:
++                out.append((kind, int(line[1], 0), int(line[2], 0)))
++            elif kind == "memory" and len(line) == 2:
++                out.append((kind, 0, int(line[1], 0)))
++            else:
++                raise ValueError
++        except ValueError:
++            raise ModError(f"{source}:{no}: expected jump ADDR 5-8 BYTES | word ADDR STOCK | region ADDR LEN | memory N")
++    return out
++
++
++def compile_claims(text: str, source: str = "claims.txt") -> bytes:
++    rows = []
++    for kind, addr, val in parse_claims(text, source):
++        if kind in ("jump", "word"):
++            rows.append(struct.pack("<BBHI8s", CLAIM_KINDS[kind], len(val), 0, addr, val.ljust(8, b"\0")))
++        elif kind == "region":
++            rows.append(struct.pack("<BBHI8s", 3, 0, 0, addr, struct.pack("<I", val).ljust(8, b"\0")))
++        else:
++            rows.append(struct.pack("<BBHI8s", 4, 0, 0, val, bytes(8)))
++    return struct.pack("<I", len(rows)) + b"".join(rows)
++
++
+ def compile_strings(text: str, source: str = "strings.txt") -> tuple[bytes, list[str]]:
+     """String table {u16 count, u16 0, u16 offsets[count]} and zero-terminated strings; names in order"""
+     names, texts = [], []
+@@ -241,6 +291,11 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+                 found[(typ, rid)] = (f.read_bytes(), ondemand)
+     for (typ, rid), (data, ondemand) in sorted(found.items()):
+         add(typ, rid, data, ondemand)
++    claims = res_dir / "claims.txt" if res_dir else None
++    if ext is not None:
++        if not claims or not claims.is_file():
++            raise ModError("an extension declares its sites in res/claims.txt (see mkmod.py's help)")
++        add(RES_CLAIMS, 0, compile_claims(claims.read_text(encoding="ascii"), str(claims)), False)
+     strings = res_dir / "strings.txt" if res_dir else None
+     if strings and strings.is_file():
+         add(RES_STRINGS, 0, compile_strings(strings.read_text(encoding="ascii", errors="replace"), str(strings))[0], False)

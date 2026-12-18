@@ -1,0 +1,407 @@
+From 3fe781fbe4a51063eadfd5584101579509a0e08d Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 10:55:02 +0000
+Subject: [PATCH] feat(isp): A camera picture mode as a base: its tone and
+ Cb/Cr gains (API 45)
+
+isp_mode_base asks the firmware's own choice of the tone (0x603e7f72) and of the
+Cb/Cr gains (0x603e6f79) for the last live view or still development job's block
+with another picture mode's code (Vivid, Natural, Muted, Portrait...): that job's
+contrast, gradation and saturation stay. Both functions only read the block and
+ROM tables. The writer keeps the block's mode fields and the camera's own Cb/Cr
+of each development job (not those equal to ours). Caduceus R5-25: a Colour
+Profile on another mode's base.
+---
+ docs/platform/om5m2/color-pipeline.md |  1 +
+ docs/platform/om5m2/fw1100/system.md  |  2 +
+ src/core/api.c                        |  1 +
+ src/core/include/omk_drv.h            |  2 +
+ src/core/include/omk_isp.h            |  1 +
+ src/core/isp.c                        | 12 ++++
+ src/platform/om5m2/fw1100/fw.ld       |  2 +
+ src/platform/om5m2/fw1100/ispdrv.c    | 82 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s    | 24 ++++++++
+ src/sdk/include/omk_api.h             | 23 +++++++-
+ tests/host/host_drv.c                 | 21 +++++++
+ tests/host/host_drv.h                 |  1 +
+ tests/host/test_core.c                | 18 ++++++
+ 13 files changed, 189 insertions(+), 1 deletion(-)
+
+diff --git a/docs/platform/om5m2/color-pipeline.md b/docs/platform/om5m2/color-pipeline.md
+index f1c938c..d0965e4 100644
+--- a/docs/platform/om5m2/color-pipeline.md
++++ b/docs/platform/om5m2/color-pipeline.md
+@@ -326,6 +326,7 @@ The ISP service is API 13 of the SDK (`omk_api.h`; the module side is described
+ | `isp_census(m, on)` | log every colour job (CPU, pipe, type and subtype, code, ext, change mask) at debug level |
+ | `isp_camera_gamma(m, kind, gamma, id)` (API 23) | copy the camera's own gamma R, G, B of the last live view or still development job, as the builder made it before any override, and an id that changes when the camera uses other tables: the base for a module's own curves over the camera's |
+ | `isp_camera_tone(m, kind, tone, id)` (API 37) | copy the camera's own tone on Y (256 values 0..1023, the tone part's form) of the last live view or still development job, as the builder made it before any override (the linear tone when the job's tone is off), and an id: the base for a module's tone curve laid over the camera's |
++| `isp_mode_base(m, kind, mode, tone, gains, code)` (API 45) | the tone (256 values, before the highlights and shadows) and the Cb/Cr gains that the camera's own choice gives picture mode `mode` (`OMK_BASE_VIVID`, `_NATURAL`, `_MUTED`, `_PORTRAIT`...) for the last live view or still development job's block with its mode code replaced (its contrast, gradation and saturation stay), and the camera's own Cb/Cr of that job before any override: a module lays the differences between two modes over the camera's own. The firmware's functions are called (they only read the block and ROM tables); the sector tables are not given |
+ 
+ Results: 0; -1 a bad block; -2 too soon (the class's minimum interval - the module retries later); -3 no service
+ (other firmware, hooks not installed); -4 the first call was not from `module_init`; -5 another module owns the
+diff --git a/docs/platform/om5m2/fw1100/system.md b/docs/platform/om5m2/fw1100/system.md
+index 6803e23..b53af43 100644
+--- a/docs/platform/om5m2/fw1100/system.md
++++ b/docs/platform/om5m2/fw1100/system.md
+@@ -208,6 +208,8 @@ All in the application task on CPU 0; each replaces 5 bytes after checking them
+ | Picture mode screen action (state 0x418; pointer at `0x61234410`) | `0x60ed5c18` | Module event `OMK_EV_PM_KEY`; displaced `movm [d2,d3,a2,a3],(sp); add -56,sp`, back `0x60ed5c1d` | code, emulator | `drv.c`, `pmkey.h` |
+ | Setting setter (API 25, `prof_write`) | `0x60855cdc` | called, not hooked: d0 setting, d1 signed value, a0 1, `call ...,[d2,d3,a2,a3],20`, in the GUI task during an OK or INFO press on the picture mode screen or a profile change event (API 26); the cells and ranges of `pmkey.h` (stock descriptors, table `0x6050dad4`) | static; the Caduceus line's look writer (owner camera report) | `drv.c`, `thunks.s`, `pmkey.h` |
+ | Setting getter (API 26, `prof_read`) | `0x602d000d` | called, not hooked: d0 setting -> d0 value, `call ...,[],4`; the WB shifts 1580..1605 read 0 through the raw reader `0x602f4c5b`, the getter gives what the WB screens show. Profile change event `OMK_EV_PROF_CHANGE`: no site, dispatched from the UI write wrapper after the picture mode write (`pictprof.c`), WB settings and values from the stock descriptors | static; the Caduceus line's `wb.s` (emulator) | `drv.c`, `thunks.s`, `pmkey.h`, `pictprof.c` |
++| Picture mode tone choice (API 45, `isp_mode_base`) | `0x603e7f72` | called, not hooked: `a0` job block, `a1` flag byte out -> `a0` tone table (256 u16) or 0, `call ...,[d2,d3,a2,a3],24` (as `e148` at `0x603e85e4`). Reads the block's mode code (+8..+11), stage (+12), +16, +28, +48, contrast (+1796), gradation (+1797), log/HLG (+1808, +1809), +1838; per mode the jump table `0x605761c8` (art filters `0x60576248`). Natural/Vivid/Muted (contrast + an offset per mode, Muted -1) share one family; Portrait and e-Portrait their own; Underwater one table | static (Ghidra) | `ispdrv.c`, `thunks.s` |
++| Picture mode Cb/Cr gain choice (API 45) | `0x603e6f79` | called, not hooked: `a0` job block, `a1` Cb out, `d0` Cr out (u16, 256 1x), `call ...,[d2,d3,a2,a3],24`, `retf` (as at `0x603e73d3`). Saturation (+1798) + an offset per mode class (`0x605527aa`: Vivid +1, Underwater +2, the others 0) + 5, 0..10, into the ladder `0x605748d0` (Cb = Cr) | static (Ghidra) | `ispdrv.c`, `thunks.s` |
+ | Video compositor plane 2 scale | `0x9c000178` | Not 0 in the viewfinder; for the log | camera | `drv_power_probe` |
+ 
+ ## 8. Loader patch symbols
+diff --git a/src/core/api.c b/src/core/api.c
+index ad2856d..3e77c97 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -388,6 +388,7 @@ static const omk_api api = {
+     prof_pm_name,
+     prof_cc_values,
+     module_sub_load,
++    isp_mode_base,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 623ef51..4d6f69d 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -249,6 +249,8 @@ void drv_isp_scope(u32 scope);             /* OMK_ISP_LIVE | OMK_ISP_STILLS */
+ void drv_isp_service(u32 now);
+ int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id);   /* API 23: the camera's own gamma, 0, -1 none yet, -3 */
+ int drv_isp_camera_tone(u32 still, u16 *out, u32 *id);    /* API 37: the camera's own tone, 0, -1 none yet, -3 */
++/* API 45: a picture mode's tone and Cb/Cr gains on the last job's block, the camera's own gains; 0, -1 none yet, -3, -4 */
++int drv_isp_mode_base(u32 still, u32 mode, u16 *tone, u16 *gains, u32 *code);
+ /* The grain mask (core 1.21): the weight table of the mask pass (stage 0x900) of jobs with key `key`, built from w - the
+  * weight 0..1023 by the picture's 8-bit Y after the look's tone (256 entries) - through the published tone (no tone: the
+  * identity); 0 - off. 0, -2 too soon (40 ms between tables; again later), -3 no service. drv_isp_tone_seq changes when the
+diff --git a/src/core/include/omk_isp.h b/src/core/include/omk_isp.h
+index 4492ebf..1f1d127 100644
+--- a/src/core/include/omk_isp.h
++++ b/src/core/include/omk_isp.h
+@@ -9,6 +9,7 @@ int isp_census(omk_mod *m, int on);
+ int isp_scope(omk_mod *m, u32 scope);
+ int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
+ int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id);
++int isp_mode_base(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code);
+ void isp_service(u32 now);                  /* core loop while running: counters and the census to the log */
+ void isp_drop_module(omk_mod *m);           /* the owner failed module_init: stock tables, the service is free */
+ int isp_mono(void);                         /* 1 - the block in force is black and white (the look's grain: no colour) */
+diff --git a/src/core/isp.c b/src/core/isp.c
+index e457c85..f43f26b 100644
+--- a/src/core/isp.c
++++ b/src/core/isp.c
+@@ -124,6 +124,18 @@ int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id)
+     return drv_isp_camera_tone(kind == OMK_ISP_STILLS, tone, id) ? -2 : 0;
+ }
+ 
++int isp_mode_base(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code)
++{
++    int rc = take(m);
++
++    if (rc)
++        return rc;
++    if (!tone || !gains || !OMK_BASE_OK(mode) || (kind != OMK_ISP_LIVE && kind != OMK_ISP_STILLS))
++        return -1;
++    rc = drv_isp_mode_base(kind == OMK_ISP_STILLS, mode, tone, gains, code);
++    return rc == -1 ? -2 : rc == -4 ? -6 : rc;
++}
++
+ int isp_mono(void)
+ {
+     return mono;
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 98f548b..27ea0ae 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -5,6 +5,8 @@ f_fopen = 0x606aa3bd;
+  * widens the bytes to UTF-16 (up to 260) and opens through 0x606bd524 -> 0x606bd2f9, the walk findfirst uses for its mask */
+ f_fopen_flags = 0x606ab771;
+ f_fread = 0x606aa54e;
++fw_mode_tone = 0x603e7f72;                  /* API 45: the tone choice of a job block */
++fw_mode_k = 0x603e6f79;                     /* API 45: its Cb/Cr gain choice */
+ f_fwrite = 0x606aa444;
+ f_fclose = 0x606aa3c6;
+ f_findfirst = 0x606ab917;                 /* a0 mask "X:\DIR\*.EXT", a1 entry (280 bytes) -> d0 handle, -1 none */
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 286285b..ecc9b41 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -78,6 +78,12 @@
+ #define B_KIND_LIVE 0x01                    /* the low byte of B+28 in live view (0x07 in a still, T0 census) */
+ #define SCOPE_LIVE 1
+ #define SCOPE_STILLS 2
++#define B_MODE 8                            /* the picture mode's code: u8 +8 << 24 | u8 +9 << 16 | u16 +10 (1 Vivid, 2 Natural,
++                                               3 Muted, 4 Portrait, 5 Monotone, 8 e-Portrait, 10 Underwater...) */
++#define B_TAIL 1792                         /* +1796 contrast, +1797 gradation, +1798 saturation (s8), +1808, +1809 below */
++#define CAMB_HEAD 52                        /* API 45: what the firmware's tone and gain choice reads of the job block */
++#define CAMB_TAIL 48
++#define CAMB (CAMB_HEAD + CAMB_TAIL)
+ #define B_LOG 1808                          /* u8: not 0 - a log gamma */
+ #define B_HLG 1809                          /* u8: not 0 - HLG */
+ 
+@@ -147,6 +153,9 @@ typedef struct {
+                                                ours: [0] live view, [1] stills (drv_isp_camera_gamma) */
+     u32 camt[2];                            /* API 37: the camera's own tone (S+2608) of the last development job, before
+                                                ours: [0] live view, [1] stills; 1 - the tone off (linear); 0 - none yet */
++    u32 camb_n[2];                          /* API 45: development jobs whose block went into camb; 0 - none yet */
++    u8 camb[2][CAMB];                       /* API 45: their job block's mode fields, B+0..51 and B+1792..1839 */
++    u32 camk[2];                            /* API 45: the camera's own Cb | Cr << 16 (S+124, S+126) of those jobs */
+ } isp_t;
+ 
+ /* Only through slot(): the uncached alias; word 1 - the arena block (isp_t), word 2 - the tables (tables_t[2]), word 3 -
+@@ -382,6 +391,18 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+             s->camt[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1] = 1;
+         else if (cur && !is_mask(cur) && !is_ring(cur))
+             s->camt[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1] = cur;
++        /* The job block's mode fields and the camera's own Cb/Cr gains (drv_isp_mode_base). An S the builder did not
++         * rebuild may still hold the gains we gave it: those equal to the ones published are not taken */
++        n = (type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1;
++        for (i = 0; i < CAMB_HEAD; i++)
++            s->camb[n][i] = B[i];
++        for (i = 0; i < CAMB_TAIL; i++)
++            s->camb[n][CAMB_HEAD + i] = B[B_TAIL + i];
++        s->camb_n[n]++;
++        d = &s->desc[s->seq & 1];
++        want = (u32)*(u16 *)(S + S_CB) | (u32)*(u16 *)(S + S_CR) << 16;
++        if (!s->gen || !(d->present & P_SAT) || want != ((u32)d->cb | (u32)d->cr << 16))
++            s->camk[n] = want;
+     }
+     gen = s->gen;
+     sgen = s->sgen;
+@@ -832,6 +853,67 @@ int drv_isp_camera_tone(u32 still, u16 *out, u32 *id)
+     return 0;
+ }
+ 
++u32 drv_fw_mode_tone(u8 *B, u8 *flag);     /* thunks.s: the firmware's tone choice (0x603e7f72): the table, 0 none */
++void drv_fw_mode_k(u8 *B, u16 *cb, u16 *cr); /* thunks.s: the firmware's Cb/Cr gain choice (0x603e6f79), 256 1x */
++
++/* Core task: the tone (256 u16, as drv_isp_camera_tone) and the Cb/Cr gains that the camera's own choice (the tone of
++ * e148, 0x603e85e4; the gains, 0x603e73d3) gives picture mode `mode` for the last live view (still 0) or still (1)
++ * development job's block as it was, its mode code replaced: that job's contrast, gradation and saturation stay. The
++ * block's stage and its +1838 are cleared (the passes that take no tone). gains[2], gains[3]: the camera's own Cb and Cr
++ * of that job; *code: its own mode. Both choices only read the block and ROM tables (fw 1.1). 0; -1 no job yet (or a
++ * table outside RAM); -3 no service; -4 the job's mode is no picture mode or Colour Profile */
++int drv_isp_mode_base(u32 still, u32 mode, u16 *tone, u16 *gains, u32 *code)
++{
++    static u8 fb[B_TAIL + CAMB_TAIL + 16] __attribute__((aligned(4)));   /* static: the core task's stack */
++    volatile isp_t *s = isp();
++    u32 w = still ? 1 : 0, i, n, seen, own, p, at, k;
++    u8 flag = 0;
++    u16 cb = 256, cr = 256;
++
++    if (!installed || !s)
++        return -3;
++    for (n = 0; n < 3; n++) {               /* a job may write it meanwhile: the copy again until it stays */
++        seen = s->camb_n[w];
++        if (!seen)
++            return -1;
++        for (i = 0; i < sizeof(fb); i++)
++            fb[i] = 0;
++        for (i = 0; i < CAMB_HEAD; i++)
++            fb[i] = s->camb[w][i];
++        for (i = 0; i < CAMB_TAIL; i++)
++            fb[B_TAIL + i] = s->camb[w][CAMB_HEAD + i];
++        k = s->camk[w];
++        if (s->camb_n[w] == seen)
++            break;
++    }
++    own = (u32)fb[B_MODE] << 24 | (u32)fb[B_MODE + 1] << 16 | *(u16 *)(fb + B_MODE + 2);
++    if (code)
++        *code = own;
++    if (!(own >= 1 && own <= 11) && !(own >= 2000 && own <= 2003))
++        return -4;
++    *(u16 *)(fb + B_STAGE) = 0;
++    *(u16 *)(fb + 1838) = 0;
++    fb[B_MODE] = 0;
++    fb[B_MODE + 1] = 0;
++    *(u16 *)(fb + B_MODE + 2) = (u16)mode;
++    p = drv_fw_mode_tone(fb, &flag);
++    if (!p) {
++        for (i = 0; i < 256; i++)
++            tone[i] = (u16)((i * 1023 + 127) / 255);
++    } else {
++        if (mem_read_ok(p, 512, &at))
++            return -1;
++        for (i = 0; i < 256; i++)
++            tone[i] = ((const volatile u16 *)at)[i];
++    }
++    drv_fw_mode_k(fb, &cb, &cr);
++    gains[0] = cb;
++    gains[1] = cr;
++    gains[2] = k ? (u16)k : 256;
++    gains[3] = k ? (u16)(k >> 16) : 256;
++    return 0;
++}
++
+ void drv_isp_service(u32 now)
+ {
+ #ifdef OMK_DEBUG
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index ad312b1..d924fb2 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -11,6 +11,7 @@
+ 	.global	_drv_scheap_alloc, _drv_camera_common, _drv_hfw_job_off, _drv_hfw_executor, _drv_hfw_post, _drv_fw_reset
+ 	.global	_drv_tramp_usb
+ 	.global	_drv_date
++	.global	_drv_fw_mode_tone, _drv_fw_mode_k
+ 	.global	_drv_mkdir, _drv_exists, _drv_dcache_inv_fw, _drv_fflush, _drv_remove, _drv_fseek, _drv_ftell, _drv_cpu, _drv_lock, _drv_unlock, _drv_fwheap_alloc, _drv_fwheap_free
+ 	.global	_drv_tramp_pm, _drv_orig_pm, _drv_tramp_s1, _drv_tramp_pmkey, _drv_orig_pmkey
+ 	.global	_drv_tramp_off, _drv_tramp_card, _drv_tramp_sleep, _drv_tramp_gate, _drv_tramp_wake
+@@ -69,6 +70,29 @@ _drv_fread:
+ 	add	4,sp
+ 	rets
+ 
++# The firmware's tone choice for a job block (0x603e7f72, as e148 at 0x603e85e4): d0 the block, d1 a flag byte out.
++# Returns the tone table (256 u16) or 0. It only reads the block and ROM tables
++_drv_fw_mode_tone:
++	mov	d0,a0
++	mov	d1,a1
++	mov	d1,d0
++	add	-4,sp
++	call	fw_mode_tone,[d2,d3,a2,a3],24
++	add	4,sp
++	mov	a0,d0
++	rets
++
++# The firmware's Cb/Cr gain choice for a job block (0x603e6f79, as at 0x603e73d3): d0 the block, d1 Cb out (u16),
++# (12,sp) Cr out (u16). It only reads the block and ROM tables
++_drv_fw_mode_k:
++	mov	d0,a0
++	mov	d1,a1
++	mov	(12,sp),d0
++	add	-4,sp
++	call	fw_mode_k,[d2,d3,a2,a3],24
++	add	4,sp
++	rets
++
+ _drv_fwrite:
+ 	mov	d0,a0
+ 	mov	d1,d0
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 0faef33..cd1c183 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 44
++#define OMK_API_VERSION 45
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -58,6 +58,16 @@ typedef void (*omk_power_fn)(u32 event, void *ctx);
+ #define OMK_PROF_STOCK(m) (0x100u | ((m) & 0xffu))
+ #define OMK_PROF_IS_STOCK(p) (((p) & ~0xffu) == 0x100u)
+ #define OMK_PROF_STOCK_MODE(p) ((p) & 0xffu)
++/* API 45. The camera's picture modes as a base (isp_mode_base): the firmware's own mode codes */
++#define OMK_BASE_VIVID 1
++#define OMK_BASE_NATURAL 2
++#define OMK_BASE_MUTED 3
++#define OMK_BASE_PORTRAIT 4
++#define OMK_BASE_MONOTONE 5
++#define OMK_BASE_EPORTRAIT 8
++#define OMK_BASE_UNDERWATER 10
++#define OMK_BASE_OK(m) ((m) >= 1 && (m) <= 10 && (m) != 6 && (m) != 7 && (m) != 9)
++
+ /* API 38. Halation, glow and grain on the stills of a Color Profile or of Color Creator (prof_effects) */
+ #define OMK_GRAIN_CHROMA_MAX 1024
+ typedef struct omk_prof_fx {
+@@ -508,6 +518,17 @@ typedef struct {
+      * -3 no module or memory slot; -4 its init failed (it is not loaded again); -5 not a name, or the caller is a
+      * submodule */
+     int (*sub_load)(omk_mod *m, const char *name, const void *mine, const void **theirs);
++    /* API 45. A picture mode of the camera's as a base for a module's look (Caduceus R5-25: a Colour Profile on Vivid's,
++     * Muted's or Portrait's tone and saturation). The camera's own choice of the tone and of the Cb/Cr gains (OM-5
++     * Mark II 1.1: 0x603e7f72, 0x603e6f79) for the last live view (OMK_ISP_LIVE) or still (OMK_ISP_STILLS) development
++     * job's block as it was, with picture mode `mode` (OMK_BASE_*) in place of its own: that job's contrast, gradation
++     * and saturation stay. tone: 256 u16, the ISPB tone part's form, the mode's curve before the camera's highlights and
++     * shadows; gains[0], [1]: the mode's Cb, Cr gains (256 - 1x); gains[2], [3]: the camera's own Cb, Cr of that job
++     * before any override (S+124, S+126); *code (may be 0): that job's own mode (2000..2003 the Colour Profiles' and
++     * Color Creator's). The differences between two modes are what a look lays over the camera's own: the sector tables
++     * (Muted's own hues) are not given. Only the ISP service's owner (as isp_override). 0; -1 bad arguments; -2 no such
++     * job seen yet (the emulator never has one); -3, -4, -5 as isp_override; -6 that job's mode is no picture mode */
++    int (*isp_mode_base)(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index c1788b8..58b6043 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -655,6 +655,27 @@ int drv_isp_camera_tone(u32 still, u16 *out, u32 *id)
+     return 0;
+ }
+ 
++u32 host_isp_modeb = 0;                 /* drv_isp_mode_base: the last job's own mode; 0 - no job seen yet */
++
++int drv_isp_mode_base(u32 still, u32 mode, u16 *tone, u16 *gains, u32 *code)
++{
++    u32 k;
++
++    if (!host_isp_ok)
++        return -3;
++    if (!host_isp_modeb)
++        return -1;
++    if (code)
++        *code = host_isp_modeb;
++    if (host_isp_modeb == 99)
++        return -4;
++    for (k = 0; k < 256; k++)
++        tone[k] = (u16)(k * 4 + mode + still);
++    gains[0] = gains[1] = mode == 1 ? 282 : 253;
++    gains[2] = gains[3] = 300;
++    return 0;
++}
++
+ u32 host_isp_camg = 0;                  /* the camera gamma's id; 0 - no job seen yet */
+ 
+ int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 4826ea2..87a0967 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -29,6 +29,7 @@ extern int host_wakes;                   /* drv_wake calls */
+ extern int host_isp_ok, host_isp_busy;   /* drv_isp_install works; drv_isp_set answers -2 this many times */
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
+ extern u32 host_isp_camt;                /* drv_isp_camera_tone: the id; 0 - no job seen yet */
++extern u32 host_isp_modeb;               /* drv_isp_mode_base: the last job's own mode; 0 - none yet; 99 - none of the modes */
+ extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ 
+ extern int host_prev_ended;              /* what core_prev_ended returns */
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index bd1933e..4a43ceb 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1334,6 +1334,24 @@ static void test_layer_rows(void)
+         CHECK(isp_camera_tone(&mono_mod, OMK_ISP_LIVE, camg, &camg_id) == 0 && camg[7] == 28);
+         CHECK(isp_camera_tone(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
+         host_isp_camt = 0;
++        {   /* API 45: a picture mode as a base, the same rules; -6 the job's mode is none of them */
++            u16 gains[4];
++            u32 code = 0;
++
++            host_isp_modeb = 0;
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_STILLS, OMK_BASE_VIVID, camg, gains, &code) == -2);
++            CHECK(isp_mode_base(&mono_mod, 3, OMK_BASE_VIVID, camg, gains, &code) == -1);
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, 6, camg, gains, &code) == -1);
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, OMK_BASE_VIVID, camg, 0, &code) == -1);
++            host_isp_modeb = 2001;
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_STILLS, OMK_BASE_VIVID, camg, gains, &code) == 0 && code == 2001);
++            CHECK(camg[0] == 2 && camg[255] == 255 * 4 + 2 && gains[0] == 282 && gains[3] == 300);
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, OMK_BASE_PORTRAIT, camg, gains, 0) == 0 && gains[1] == 253);
++            host_isp_modeb = 99;
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, OMK_BASE_MUTED, camg, gains, &code) == -6 && code == 99);
++            CHECK(isp_mode_base(&other_mod, OMK_ISP_LIVE, OMK_BASE_MUTED, camg, gains, &code) == -5);
++            host_isp_modeb = 0;
++        }
+     }
+     {   /* API 25: Color Profile values only during an OK press on the picture mode screen, through the driver's list */
+         extern int host_pm_ok_press;
+-- 
+2.43.0
+

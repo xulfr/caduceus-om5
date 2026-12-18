@@ -1,5 +1,5 @@
 /* The host tests' check of a frame: core/cani.c's checks with ui_draw's limits (API 30: 512 records, 96 KiB; 256 x 256 or 720 x 480), and
- * CHECK. Included by test_shelfui.c and test_editui.c after <stdio.h> and omk_types.h */
+ * CHECK. Included by the module's host tests after <stdio.h> and omk_types.h */
 static int failed;
 static u32 max_records, max_bytes;
 

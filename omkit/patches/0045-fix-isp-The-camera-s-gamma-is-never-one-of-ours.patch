@@ -1,0 +1,52 @@
+From 5e2aa016ca42585a27dab863cc8d8a8b1a9841b0 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 18:00:25 +0000
+Subject: [PATCH] fix(isp): The camera's gamma is never one of ours
+
+An S the builder did not rebuild still points at the gamma tables we
+published; taking those as the camera's own made a module lay its curve
+over its own again at each publish (Blacks crept down a step a second and
+went on after the module's screen closed). The last camera gamma seen
+stays instead.
+---
+ src/platform/om5m2/fw1100/ispdrv.c | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 3f954f5..0600d40 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -259,6 +259,14 @@ static int is_ring(u32 p)
+     return ring && p >= ring && p < ring + TONE_RING * 512;
+ }
+ 
++/* Is this gamma pointer one of ours (a published table set): an S the builder did not rebuild still holds it */
++static int is_ours_gamma(u32 p)
++{
++    u32 tab = slot()[2];
++
++    return tab && p >= tab && p < tab + 2 * sizeof(tables_t);
++}
++
+ /* The grain mask at the writer's entry (after the look's tables): the mask pass of the grain's jobs gets our table as its
+  * tone, the S's own tone kept; on another pass of an S that still holds our table, that tone goes back (the firmware's
+  * builder rebuilds S+2608 only when its change mask says so) */
+@@ -355,8 +363,13 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     if (B && ((type & 0xff) == 0 || (type & 0xff) == 16) && code < 100 && !B[B_LOG] && !B[B_HLG]) {
+         volatile u32 *g = s->camg[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1];
+ 
+-        for (i = 0; i < 3; i++)
+-            g[i] = ((u32 *)(S + S_GAMMA))[i];
++        /* not ours: an S the builder did not rebuild still points at the gamma we gave it, and taking that as the
++           camera's made a module lay its curve over its own again at each publish (round 14: Blacks crept down a step
++           a second, on after Studio closed). The last camera gamma seen then stays */
++        if (!is_ours_gamma(((u32 *)(S + S_GAMMA))[0]) && !is_ours_gamma(((u32 *)(S + S_GAMMA))[1]) &&
++            !is_ours_gamma(((u32 *)(S + S_GAMMA))[2]))
++            for (i = 0; i < 3; i++)
++                g[i] = ((u32 *)(S + S_GAMMA))[i];
+         /* The tone too (drv_isp_camera_tone): not one of ours - an S the builder did not rebuild still holds the tone
+          * we gave it (the ring) or the grain's mask, and then the last one seen stays */
+         cur = *(u32 *)(S + S_TONE);
+-- 
+2.43.0
+

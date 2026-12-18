@@ -1,0 +1,282 @@
+From 8c42e4861ceddece010b383cfaa4da2d4cf1c823 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 13:31:46 +0000
+Subject: [PATCH] feat(optics): The layer set up 8 s after start, not at boot
+ ([optics] start)
+
+[optics] start = later (the default): the optics layer's set-up - its step,
+the worker's buffer of about 826 KB, the kernels' check against plain C and
+the size hook - runs once from the core loop 8 s after start, when the card
+is not in use and no still is recent. start = boot sets it up at boot as
+before. A still before it has no Bloom and Halation, as one before the
+worker task (10 s, patch 0032) already had none. The look's optics rows are
+asked for at boot either way. Debug builds defer only the layer alone (no
+probe, bisection or schedule). Host tests: the deferred set-up, not while
+the card is busy; the older cases take start = boot.
+---
+ src/core/optics.c      | 124 ++++++++++++++++++++++++++++++++++++-----
+ tests/host/test_core.c |  23 ++++++--
+ 2 files changed, 127 insertions(+), 20 deletions(-)
+
+diff --git a/src/core/optics.c b/src/core/optics.c
+index d79f607..0c948aa 100644
+--- a/src/core/optics.c
++++ b/src/core/optics.c
+@@ -830,7 +830,81 @@ static void layer_sets(const drv_optics_layer_cfg *base)
+ }
+ #endif
+ 
++/* [optics] start (2026-12-10, Caduceus docs/BOOT-PRIORITY-PLAN.md): later (the default) - the layer's set-up (its step, the
++ * work buffer of about 826 KB from the arena, the kernels' check against plain C, the size hook) runs from the core loop
++ * OPT_LAYER_AFTER_MS after start, when the card is not in use and no still is recent, not at boot; boot - at boot, as
++ * before. A still before it has no Bloom and Halation, as a still before the worker task (OPT_WORKER_AFTER_MS) already
++ * had none. The look's optics rows are asked for at boot either way (a look module installs its rows at its start) */
++#define OPT_LAYER_AFTER_MS 8000
++static drv_optics_layer_cfg op_later_cfg;
++static int op_later;                        /* 1 - the layer is set up from the core loop, not yet */
++
++static int opt_start_later(void)
++{
++    const char *v = cfg_str("optics", "start", "later");
++
++    if (str_ieq(v, "boot"))
++        return 0;
++    if (!str_ieq(v, "later"))
++        log_printf(OMK_LOG_WARN, "config: [optics] start '%s' unknown (later, boot): later", v);
++    return 1;
++}
++
++static void opt_defer(const drv_optics_layer_cfg *c)
++{
++    mem_copy(&op_later_cfg, c, sizeof(*c));
++    op_later = 1;
++    drv_look_rows(1);
++    log_printf(OMK_LOG_INFO, "optics: Bloom and Halation set up %u s after start, not at boot ([optics] start = later)",
++               OPT_LAYER_AFTER_MS / 1000);
++}
++
++static int opt_layer_now(const drv_optics_layer_cfg *c);
++
++/* The core loop: the deferred set-up once its time has come and nothing else is under way */
++static void opt_later(u32 now)
++{
++    u32 t;
++
++    if (now < OPT_LAYER_AFTER_MS || drv_card_busy() || drv_prof_take_recent())
++        return;
++    op_later = 0;
++    t = omk_ms();
++    if (!opt_layer_now(&op_later_cfg))
++        log_printf(OMK_LOG_INFO, "optics: the layer set up at %u ms, in %u ms", now, omk_ms() - t);
++}
++
+ #ifdef OMK_DEBUG
++/* The layer alone (no probe, no bisection, no schedule), at boot or deferred: as optics_setup below does it then. 0, or
++ * the failing code */
++static int opt_layer_now(const drv_optics_layer_cfg *c)
++{
++    u32 ws, wb;
++    int rc;
++
++    crumbs();
++    rc = drv_optics_install(0);
++    if (rc) {
++        log_printf(OMK_LOG_ERROR, "optics: the probe's step not installed, code %d", rc);
++        return rc;
++    }
++    rc = drv_optics_layer(c);
++    if (rc) {
++        log_printf(OMK_LOG_ERROR, "optics: the layer not set up, code %d%s: no Bloom and Halation", rc, rc >= 30 &&
++                   rc < 30 + 512 ? " (a CPU kernel of the layer does not give what plain C gives)" : "");
++        return rc;
++    }
++    layer_sets(c);
++    op.layer = 1;
++    drv_look_rows(1);
++    drv_optics_layer_floor(5184, &ws, &wb);
++    drv_optics_sub(DRV_OPTICS_L4);
++    op.on = 1;
++    log_printf(OMK_LOG_INFO, "optics: layer set up: the size hook in, the worker's buffer %u bytes at %08x; the stills get %s",
++               ws, wb, drv_optics_sub_name(DRV_OPTICS_L4));
++    return 0;
++}
++
+ /* Boot, after the store and before the modules: the level, the bisection and the store of level 2, the driver's step */
+ void optics_setup(void)
+ {
+@@ -849,6 +923,10 @@ void optics_setup(void)
+         sub = DRV_OPTICS_L4;
+     op.level = (u32)lv;
+     op.worker_test = (u32)cfg_int("optics", "worker_test", 0);
++    if (!lv && !run && !cfg_str("optics", "schedule", "")[0] && opt_start_later()) {
++        opt_defer(&lc);                     /* the layer alone: as a release build, from the core loop */
++        return;
++    }
+     crumbs();
+     if (run || lv == 2) {
+         op.s = store_open(OPT_STORE, OPT_STORE_SIZE);
+@@ -911,7 +989,7 @@ static void opt_keys(void)
+         "halation_mix", "bloom_gain", "halation_gain", "halation_cb", "halation_cr", "halation_dark", "emission",
+         "bloom_emission", "halation_emission", "bloom_dark", "halation_first", "bloom_tail", "bloom_tail_sigma",
+         "bloom_haze", "bloom_toe", "bloom_max", "halation_toe", "halation_max", "white", "halation_edge_cb",
+-        "halation_edge_cr", "halation_edge_code", "halation_core", "bloom_colour", "jobs",
++        "halation_edge_cr", "halation_edge_code", "halation_core", "bloom_colour", "jobs", "start",
+     };
+     const char *sec, *key, *val, *first = "";
+     u32 i, k, n = 0;
+@@ -930,29 +1008,23 @@ static void opt_keys(void)
+                    first);
+ }
+ 
+-/* Boot, after the store and before the modules: the layer's settings to the driver, its step and the look's optics
+- * rows. A release build: the layer alone - no probe, no store, no crumbs; the stills get L4 */
+-void optics_setup(void)
++/* The layer's settings to the driver, its step and the look's optics rows, at boot or deferred (opt_later). 0, or the
++ * failing code */
++static int opt_layer_now(const drv_optics_layer_cfg *c)
+ {
+-    drv_optics_layer_cfg lc;
+     u32 ws, wb;
+     int rc;
+ 
+-    opt_keys();
+-    if (!layer_cfg(&lc, "")) {
+-        log_printf(OMK_LOG_INFO, "optics: Bloom and Halation off ([optics] layer = off)");
+-        return;
+-    }
+     rc = drv_optics_install(0);
+     if (rc) {
+         log_printf(OMK_LOG_ERROR, "optics: the step not installed, code %d: no Bloom and Halation", rc);
+-        return;
++        return rc;
+     }
+-    rc = drv_optics_layer(&lc);
++    rc = drv_optics_layer(c);
+     if (rc) {                               /* 30 + the kernel check's bits (1..256): codes 31..541 */
+         log_printf(OMK_LOG_ERROR, "optics: the layer not set up, code %d%s: no Bloom and Halation", rc, rc >= 30 &&
+                    rc < 30 + 512 ? " (a CPU kernel of the layer does not give what plain C gives)" : "");
+-        return;
++        return rc;
+     }
+     op.layer = 1;
+     drv_look_rows(1);                       /* the look's optics rows: only with the layer */
+@@ -961,9 +1033,27 @@ void optics_setup(void)
+     op.on = 1;
+     (void)wb;
+     log_printf(OMK_LOG_INFO, "optics: Bloom and Halation on: the strengths by the look's rows; Bloom threshold %u, sigma %u, "
+-               "gain %u; Halation threshold %u, sigma %u, gain %u", lc.tb, lc.sb & 0xffff, (lc.gb * 100 + 128) / 256, lc.th,
+-               lc.sh & 0xffff, (lc.gh * 100 + 128) / 256);
++               "gain %u; Halation threshold %u, sigma %u, gain %u", c->tb, c->sb & 0xffff, (c->gb * 100 + 128) / 256, c->th,
++               c->sh & 0xffff, (c->gh * 100 + 128) / 256);
+     log_printf(OMK_LOG_INFO, "optics: the worker's buffer %u bytes", ws);
++    return 0;
++}
++
++/* Boot, after the store and before the modules. A release build: the layer alone - no probe, no store, no crumbs; the
++ * stills get L4. Set up now with [optics] start = boot, else from the core loop (opt_later) */
++void optics_setup(void)
++{
++    drv_optics_layer_cfg lc;
++
++    opt_keys();
++    if (!layer_cfg(&lc, "")) {
++        log_printf(OMK_LOG_INFO, "optics: Bloom and Halation off ([optics] layer = off)");
++        return;
++    }
++    if (opt_start_later())
++        opt_defer(&lc);
++    else
++        opt_layer_now(&lc);
+ }
+ #endif
+ 
+@@ -1243,6 +1333,8 @@ void optics_service(u32 now)
+ {
+     drv_optics_info st;
+ 
++    if (op_later)
++        opt_later(now);
+     if (!op.on)
+         return;
+     opt_strength();
+@@ -1257,6 +1349,8 @@ void optics_service(u32 now)
+     u32 ended, k;
+     int busy;
+ 
++    if (op_later)
++        opt_later(now);
+     if (!op.on)
+         return;
+     if (op.layer)
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index a8c9fed..d4ebd5b 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1142,7 +1142,7 @@ static void test_layer(int phase)
+     char *t;
+ 
+     omk_dir(LOG_DIR);
+-    write_file("OMKIT.INI", phase == 1 ? "[optics]\nbloom = 5\nhalation = 2\nbloom_sigma = 80\nbloom_sigma2 = 200\n"
++    write_file("OMKIT.INI", phase == 1 ? "[optics]\nstart = boot\nbloom = 5\nhalation = 2\nbloom_sigma = 80\nbloom_sigma2 = 200\n"
+                                          "bloom_mix = 25\nhalation_cb = -50\n" :
+                                          "[optics]\nroute = 403\nlayer_bytes = 120\nlayer_width = 648\n"
+                                          "halation = 1\nhalation_sigma = 10\nlayer_cached = 1\n"
+@@ -1225,7 +1225,7 @@ static void test_layer_rows(void)
+     u32 i;
+ 
+     omk_dir(LOG_DIR);
+-    write_file("OMKIT.INI", "[optics]\nlayer = on\nbloom_steps = 10, 20, 30, 40, 250\nhalation_steps = 1, 2\n"
++    write_file("OMKIT.INI", "[optics]\nlayer = on\nstart = boot\nbloom_steps = 10, 20, 30, 40, 250\nhalation_steps = 1, 2\n"
+                             "day_mean = 60, 120\nday_share = 9, 3\nday_halation = 35\nbench = 1\nbloom_tail = 95\n"
+                             "bloom_haze = 30\nbloom_emission = 4\n");
+     CHECK(cfg_load() == 1);
+@@ -1428,6 +1428,16 @@ static void test_layer_default(int phase)
+         CHECK(host_opt_installs == 0 && host_probes == 0);
+         return;
+     }
++    /* [optics] start = later (the default): nothing installed at boot but the look's rows; the layer from the core loop
++     * once 8 s have passed, the card not in use */
++    CHECK(host_opt_installs == 0 && host_opt_sub == 99 && host_look_rows == 1 && !optics_route());
++    optics_service(1000);                                   /* not while the camera is still starting */
++    CHECK(host_opt_installs == 0);
++    host_card_busy = 1;
++    optics_service(8000);                                   /* nor while it writes a picture */
++    CHECK(host_opt_installs == 0);
++    host_card_busy = 0;
++    optics_service(8250);
+     CHECK(host_opt_installs == 1 && host_opt_level == 0 && host_opt_sub == DRV_OPTICS_L4 && host_look_rows == 1);
+     CHECK(host_opt_layer.sbv == DRV_OPTICS_ROWS && host_opt_layer.shv == DRV_OPTICS_ROWS && host_opt_layer.bench == 0);
+     /* the transport's switches: the field's */
+@@ -1453,8 +1463,8 @@ static void test_layer_default(int phase)
+     CHECK(host_opt_layer.day[0] == 95 && host_opt_layer.day[1] == 125 && host_opt_layer.day[2] == 60 &&
+           host_opt_layer.day[3] == 140 && host_opt_layer.day[4] == 100 && host_opt_layer.day[5] == 100);
+     CHECK(host_opt_layer.white == DRV_OPTICS_WHITE_AUTO && host_opt_layer.jobs == DRV_OPTICS_JOBS_FIRST);
+-    optics_service(1000);                                   /* not while the camera is still starting */
+-    CHECK(host_opt_workers == 0);
++    optics_service(9000);                                   /* the worker not before 10 s */
++    CHECK(host_opt_workers == 0 && host_opt_installs == 1);
+     optics_service(10000);                                  /* the worker task made: the card is not in use */
+     CHECK(host_opt_workers == 1);
+     optics_service(10250);
+@@ -1463,7 +1473,8 @@ static void test_layer_default(int phase)
+     t = read_file("LOG/CORE.LOG", &n);
+ #ifdef OMK_DEBUG
+     CHECK(t && strstr(t, "optics: layer: Bloom by the look's rows (threshold 180, sigma 90 + 0 at 0%, gain 110% at 5"));
+-    CHECK(t && strstr(t, "optics: probe level 0: a step in the look's stills on the mask route; the stills get L4"));
++    CHECK(t && strstr(t, "optics: layer set up: the size hook in, the worker's buffer "));
++    CHECK(t && strstr(t, "the stills get L4"));
+ #else
+     CHECK(t && strstr(t, phase == 3 ?
+                       "optics: Bloom and Halation on: the strengths by the look's rows; Bloom threshold 180, sigma 90, "
+@@ -1472,6 +1483,8 @@ static void test_layer_default(int phase)
+                       "gain 110; Halation threshold 240, sigma 45, gain 220\r\n"));
+     CHECK(t && !strstr(t, "optics: layer: ") && !strstr(t, "optics: probe") && !strstr(t, "optics: schedule") &&
+           !strstr(t, "optics: bisect"));
++    CHECK(t && strstr(t, "optics: Bloom and Halation set up 8 s after start, not at boot ([optics] start = later)"));
++    CHECK(t && strstr(t, "optics: the layer set up at 8250 ms, in "));
+     CHECK(host_probes == 0);                                /* no word of the camera's state read */
+     if (phase == 3)
+         CHECK(t && strstr(t, " W config: [optics]: 14 keys are not a release build's and are not read (the first: probe)"));
+-- 
+2.43.0
+

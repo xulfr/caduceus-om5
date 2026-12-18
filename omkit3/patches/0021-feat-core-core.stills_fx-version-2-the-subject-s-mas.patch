@@ -1,0 +1,1329 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 14:12:31 +0000
+Subject: [PATCH] feat(core): core.stills_fx version 2 - the subject's masks
+ (vignette, Pin Hole, White Edge, Shade, Frame) and the Monochrome Profiles
+
+The subject gets shading, pinhole, white_edge and form. The om5m2 driver makes them as one 160 x 120 mask of its own
+(stillmask.h, with a host test): on the subject's photo Live View developments through the band shading's case 30
+(White Edge: case 13), and on its stills through a plain pass to the outputs whose callback writes the stage 0xF005,
+where the selector gives the mask as the stock shading callback gives its map. A still with masks and no grain takes
+the mask route's list alone, without a texture. OM5M2_KEY_MONO_PROFILE (12) can be the subject: its own list keeps its
+key, and its last pass comes off the end for the phase's step F or for the masks' pass, and goes back otherwise.
+---
+ Makefile                              |  10 +-
+ docs/platform/om5m2/events.md         |  26 ++-
+ src/core/grain.c                      |  53 ++++-
+ src/core/include/omk_drv.h            |   9 +-
+ src/ext/include/omk_om5m2.h           |   6 +-
+ src/platform/om5m2/fw1100/fw.ld       |   2 +
+ src/platform/om5m2/fw1100/graindrv.c  | 302 ++++++++++++++++++++++++--
+ src/platform/om5m2/fw1100/stillmask.h | 197 +++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s    |  23 ++
+ src/sdk/include/omk_stillfx.h         |  18 +-
+ tests/host/run.sh                     |   4 +-
+ tests/host/test_grain.c               |  64 +++++-
+ tests/host/test_stillmask.c           | 124 +++++++++++
+ 13 files changed, 786 insertions(+), 52 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/stillmask.h
+ create mode 100644 tests/host/test_stillmask.c
+
+diff --git a/Makefile b/Makefile
+index 155ae3f..1003e6c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -88,7 +88,7 @@ $(OUT)/pictprof.o: src/platform/$(PLATFORM)/pictprof.c src/platform/$(PLATFORM)/
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+-# edtrig.h, texfill.h: plain C parts of the driver that the host tests run as they are (tests/host)
++# edtrig.h, texfill.h, stillmask.h: plain C parts of the driver that the host tests run as they are (tests/host)
+ $(OUT)/editor.o: src/platform/$(PLATFORM)/editor.c src/platform/$(PLATFORM)/edtrig.h src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+@@ -114,7 +114,7 @@ $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/in
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+-$(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/core/include/*.h src/sdk/include/*.h
++$(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/platform/$(PLATFORM)/stillmask.h src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+@@ -299,6 +299,10 @@ $(TEST)/test_rowsw: src/platform/$(PLATFORM)/rowsw.h tests/host/test_rowsw.c src
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_rowsw.c -o $@
+ 
++$(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h tests/host/test_stillmask.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_stillmask.c -o $@
++
+ $(TEST)/test_ndvirt: src/platform/$(PLATFORM)/ndvirt.h tests/host/test_ndvirt.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_ndvirt.c -o $@
+@@ -319,7 +323,7 @@ test-hello:
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens \
+-              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(TEST)/test_ispshift $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(TEST)/test_ispshift $(TEST)/test_stillmask $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+ test-host: $(HOST_TESTS) test-hello
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+index 4efb3bd..1840c88 100644
+--- a/docs/platform/om5m2/events.md
++++ b/docs/platform/om5m2/events.md
+@@ -31,13 +31,19 @@ drawing). A drawing is checked whole (at most 512 records, 98304 bytes). `state`
+ `OMK_DRAW_FULL_ENDING` (one went down and the tables are not back yet: no key should reach the screen); `settle`, at the
+ screen's own timeout key while one comes down, puts the tables back at once.
+ 
+-`core.stills_fx` (version 1, `omk_stillfx.h`, open to modules too): the film look's still effects - the grain of a tile
+-(grain.c, graindrv.c) and Bloom and Halation of the phase `raw` (fxphase.c, fxraw.c) - on another kind of still, named
+-by its job key. On this platform `OM5M2_KEY_COLOR_PROFILE` (11, the Colour Profiles) and `OM5M2_KEY_COLOR_CREATOR` (9);
+-the Monochrome Profiles' stills (12) take their own list and are not a subject, the look's are Natural's (2). The
+-subject's stills take the look's route while it is set and the look is not active: the monochrome profile's list with
+-the mask development and the texture blended on it (W writes key 12 for the planner, as for the look's), or with no
+-grain the plain route with the phase. The ISP's mask table is given for the subject's key then. The owner takes the
+-service from its init (`take`: spare memory and the phase come with it, as with the look's owner) and sets the subject
+-from the core task. Not run on the camera on the 0.3.0 line; the route for keys 9 and 11 ran on the 0.2.0 line (Caduceus
+-core 0023/0044, camera round 13).
++`core.stills_fx` (version 2, `omk_stillfx.h`, open to modules too): the film look's still effects - the grain of a tile
++(grain.c, graindrv.c) and Bloom and Halation of the phase `raw` (fxphase.c, fxraw.c) - and, since version 2, masks of
++the driver's own (stillmask.h: the vignette, Pin Hole, White Edge, Shade and Frame) on another kind of still, named by
++its job key. On this platform `OM5M2_KEY_COLOR_PROFILE` (11, the Colour Profiles), `OM5M2_KEY_COLOR_CREATOR` (9) and,
++since version 2, `OM5M2_KEY_MONO_PROFILE` (12, the Monochrome Profiles); the look's are Natural's (2). The subject's
++stills take the look's route while it is set and the look is not active: the monochrome profile's list with the mask
++development and the texture blended on it (W writes key 12 for the planner, as for the look's), or with no grain and
++no masks the plain route with the phase. The ISP's mask table is given for the subject's key then. A Monochrome
++Profile's still keeps its own list: its last pass (its own shading) comes off the end for the phase's step F, or for
++our masks' pass in its place, and goes back otherwise. The masks: on the subject's photo Live View developments the
++band shading's case 30 (or White Edge's case 13) with the mask at B+532; on its stills our plain pass to the outputs
++(the stage 0xF005 written by our callback) with the mask, as the stock shading gives its map; a still with masks and no
++grain takes the list alone, with no texture. The owner takes the service from its init (`take`: spare memory and the
++phase come with it, as with the look's owner) and sets the subject from the core task. Not run on the camera on the
++0.3.0 line; the route for keys 9 and 11 ran on the 0.2.0 line (Caduceus core 0023/0044, camera round 13), and so did
++the masks (its cores 0073-0080, rounds 48-54). The Monochrome Profiles' own list as described is not seen on a camera.
+diff --git a/src/core/grain.c b/src/core/grain.c
+index b7b38fb..6dde4e7 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -153,7 +153,15 @@ static struct {
+     omk_mod *owner;
+     omk_stillfx_subject s;
+     u32 set, now, key;                      /* key: the one given to the driver with now */
+-} sub;
++    u32 mk_key, mk_vals;                    /* the masks given to the driver: their key (0 none), values (masks_word) */
++    int mk_rc;                              /* ... and its answer; 1 - none given yet */
++} sub = {.mk_rc = 1};
++
++/* The subject's masks as one word (0 - none): shading, pinhole, white_edge, form a byte each */
++static u32 masks_word(const omk_stillfx_subject *s)
++{
++    return (u32)(u8)s->shading | (u32)s->pinhole << 8 | (u32)s->white_edge << 16 | (u32)s->form << 24;
++}
+ 
+ static u32 rd16(const u8 *p)
+ {
+@@ -492,7 +500,8 @@ static void gl_publish(void)
+     /* the phase `raw`: the stills of the look with no grain take the plain route with it - its lease is from the heap
+      * of the large layout */
+     u32 large = (gl.look && (gain || fxphase_plain())) ||
+-                (sub.now && (gain || (fxphase_plain() && (sub.s.bloom || sub.s.halation))));
++                (sub.now && (gain || (fxphase_plain() && (sub.s.bloom || sub.s.halation)) ||
++                             (masks_word(&sub.s) && mk.given && mk.route != DRV_GRAIN_GF)));
+ 
+     if (gain != gl.gain) {
+         gl.gain = gain;
+@@ -506,7 +515,7 @@ static void gl_publish(void)
+             log_printf(OMK_LOG_INFO, "grain: allocator %s (picture mode rebuilt at the next UI read)",
+                        !large ? "back to its own choice" : gain ? (sub.now ? "large layout (mode 1): the stills subject's "
+                        "stills have grain" : "large layout (mode 1): the look's stills have grain") : sub.now ?
+-                       "large layout (mode 1): the stills subject's stills have the effects in RAW" :
++                       "large layout (mode 1): the stills subject's stills have the effects in RAW or masks" :
+                        "large layout (mode 1): the look's stills have the effects in RAW");
+     }
+ }
+@@ -1025,6 +1034,26 @@ static void sub_publish(void)
+     sub.key = key;
+ }
+ 
++/* The masks in force to the driver when they change (Live View too, so only while the subject is in force). Core task */
++static void sub_masks(void)
++{
++    u32 v = sub.now ? masks_word(&sub.s) : 0, k = v ? sub.s.key : 0;
++    int rc;
++
++    if (sub.mk_rc != 1 && k == sub.mk_key && v == sub.mk_vals)
++        return;
++    rc = drv_grain_masks(k, sub.s.shading, sub.s.pinhole, sub.s.white_edge, sub.s.form);
++    if (rc && rc != sub.mk_rc)
++        log_printf(OMK_LOG_ERROR, "stills fx: the masks not given to the driver (%d): none", rc);
++    else if (!rc && (k != sub.mk_key || v != sub.mk_vals))
++        log_printf(OMK_LOG_INFO, "stills fx: masks %s", k ? "in Live View and on the stills" : "none");
++    if (rc)
++        drv_grain_masks(0, 0, 0, 0, 0);
++    sub.mk_key = rc ? 0 : k;
++    sub.mk_vals = rc ? 0 : v;
++    sub.mk_rc = rc;
++}
++
+ static int sfx_take(omk_mod *m)
+ {
+     if (!m || m->state != MOD_LOADING)
+@@ -1054,18 +1083,21 @@ static int sfx_subject(omk_mod *m, const omk_stillfx_subject *in)
+     if (in)
+         mem_copy(&s, in, sizeof(s));
+     if (s.grain >= OMK_GRAIN_LEVELS || s.bloom > OMK_OPTICS_MAX || s.halation > OMK_OPTICS_MAX ||
+-        s.chroma > DRV_GRAIN_CHROMA_MAX || s.reserved || s.tile < -1)
++        s.chroma > DRV_GRAIN_CHROMA_MAX || s.reserved || s.tile < -1 || s.shading < -5 || s.shading > 5 ||
++        s.pinhole > 5 || s.white_edge > 5 || s.form > OMK_STILLFX_FORM_MAX)
+         return -1;
+-    set = s.grain || s.bloom || s.halation;
++    set = s.grain || s.bloom || s.halation || masks_word(&s);
+     if (!set)
+         s.key = 0;
+     else if (s.key != sub.key && drv_grain_subject(s.key, 0))
+         return -1;                          /* a key the platform does not take */
+     if (set != sub.set || s.key != sub.s.key || s.tile != sub.s.tile || s.grain != sub.s.grain ||
+-        s.bloom != sub.s.bloom || s.halation != sub.s.halation || s.chroma != sub.s.chroma) {
++        s.bloom != sub.s.bloom || s.halation != sub.s.halation || s.chroma != sub.s.chroma ||
++        masks_word(&s) != masks_word(&sub.s)) {
+         if (set)
+-            log_printf(OMK_LOG_INFO, "stills fx: subject key %u: grain %u (tile %d), chroma %u, bloom %u, halation %u",
+-                       s.key, s.grain, s.tile + 1, s.chroma, s.bloom, s.halation);
++            log_printf(OMK_LOG_INFO, "stills fx: subject key %u: grain %u (tile %d), chroma %u, bloom %u, halation %u; "
++                       "shading %d, pin hole %u, white edge %u, form %u", s.key, s.grain, s.tile + 1, s.chroma, s.bloom,
++                       s.halation, s.shading, s.pinhole, s.white_edge, s.form);
+         else if (sub.set)
+             log_printf(OMK_LOG_INFO, "stills fx: no subject");
+     }
+@@ -1074,6 +1106,7 @@ static int sfx_subject(omk_mod *m, const omk_stillfx_subject *in)
+     if (s.key != sub.key)
+         sub.key = ~0u;                      /* given again with its in-force flag */
+     sub_publish();
++    sub_masks();
+     gl_choose();
+     gl_publish();
+     fxphase_look();                         /* the phase `raw`'s strengths now */
+@@ -1092,6 +1125,8 @@ static u32 sfx_state(void)
+         f |= OMK_STILLFX_GRAIN;
+     if (fxphase_on())
+         f |= OMK_STILLFX_RAW;
++    if (sub.now && sub.mk_key && !sub.mk_rc)
++        f |= OMK_STILLFX_MASKS;
+     return f;
+ }
+ 
+@@ -1123,6 +1158,7 @@ static void sub_drop(omk_mod *m)
+     sub.set = 0;
+     sub.s.key = 0;
+     sub_publish();
++    sub_masks();
+     log_printf(OMK_LOG_WARN, "stills fx: %s gone, no subject", m->name);
+ }
+ 
+@@ -1138,6 +1174,7 @@ static void gl_service(u32 now)
+         slot_from_spare();
+     gl.look = drv_look_active() != 0;
+     sub_publish();
++    sub_masks();
+     gl_choose();
+     gl_publish();                           /* the allocator's layout: also for the effects alone (the plain route) */
+     if (!gl.on)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 024a640..a367b48 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -348,8 +348,15 @@ void drv_grain_look_gain(u32 gain);
+ void drv_grain_route(u32 route, u32 chroma, u32 tag);
+ /* The stills subject of core.stills_fx (grain.c): the job key of another kind of still that takes the look's route while
+  * on (the look not active; core sets the gain, route and chroma of new jobs from the subject then). Core task.
+- * 0; -1 a key the platform does not take (om5m2: 9 Color Creator, 11 the Colour Profiles) */
++ * 0; -1 a key the platform does not take (om5m2: 9 Color Creator, 11 the Colour Profiles, 12 the Monochrome Profiles) */
+ int drv_grain_subject(u32 key, u32 on);
++/* The subject's masks (core.stills_fx version 2): the vignette (shade -5..5), Pin Hole (0..5), White Edge (0..5: in place
++ * of the others) and a form (OMK_STILLFX_FORM_*) on the photo Live View and the stills of job key `key` - 0, or every
++ * effect 0: none. Core task. 0; -1 bad values; -2 no driver (or no grain hooks); -3 no memory for the mask */
++int drv_grain_masks(u32 key, s32 shade, u32 pin, u32 edge, u32 form);
++/* Passes given the masks since install: Live View developments, of them with the zoom set, stills' passes to the outputs
++ * (counted in a debug build only: 0 in a release build) */
++void drv_grain_masks_stats(u32 *live, u32 *zoom, u32 *stills);
+ int drv_grain_route_state(u32 *freed, u32 *live);
+ /* The lens's sets (core/lens.c: type x variant, 1..DRV_LENS_SETS; 0 - none; DRV_LENS_ABSENT - a lens asked for whose
+  * table is not on the card: refused at the stills) */
+diff --git a/src/ext/include/omk_om5m2.h b/src/ext/include/omk_om5m2.h
+index cbaded8..f54a15e 100644
+--- a/src/ext/include/omk_om5m2.h
++++ b/src/ext/include/omk_om5m2.h
+@@ -36,9 +36,11 @@ typedef struct {
+     s32 (*get)(u32 prof, u32 param);
+ } om5m2_still;
+ 
+-/* The job keys of the stills (core.stills_fx's subject, omk_stillfx.h): Color Creator's and the Colour Profiles'. The
+- * film look's are Natural's (2); the Monochrome Profiles' (12) take their own list and are not a subject */
++/* The job keys of the stills (core.stills_fx's subject, omk_stillfx.h): Color Creator's, the Colour Profiles' and
++ * (version 2) the Monochrome Profiles'. The film look's are Natural's (2). The Monochrome Profiles' stills keep their
++ * own list, whose last pass has their own shading: the masks take its place (give the profile's shading in them) */
+ #define OM5M2_KEY_COLOR_CREATOR 9
+ #define OM5M2_KEY_COLOR_PROFILE 11
++#define OM5M2_KEY_MONO_PROFILE 12
+ 
+ #endif
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index e168e12..9932b78 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -147,6 +147,8 @@ fw_art_plan = 0x6038c072;               /* the ART planner (-> 0x6038d263), call
+ fw_plain_plan = 0x6039ef2d;             /* the stock planner of a still not of key 12 (-> 0x603a1708), called as 0x6038a542 does */
+ fw_tex_build = 0x603a3bdb;              /* texture builder: a0 P, a1 parameters -> a0 record; [d2,d3,a2,a3],28 */
+ fw_tex_release = 0x603a452a;            /* texture release: a0 P, a1 record; [a2,a3],12 */
++fw_pass_out = 0x60391f1f;               /* a pass to the outputs from 0x1000: a0 h, a1 the callback -> d0; [d2,d3,a2,a3],0x18 (0x60391b23) */
++fw_mask_kind3 = 0x603914ec;             /* a kind 3 request's type 4 for a mask pass (a0 h, a1 B; retf) */
+ /* the image work heap of the allocator's mode (the lease, fxlease.c) and our steps' calls of the firmware (fxraw.c) */
+ fw_iw_alloc = 0x604132e0;               /* d0 length, d1 flags (bit 0 the free run's top end, bit 1 no wait), a0 the owner's
+                                            name (15 bytes copied, never 0), a1 the owner's tag -> d0 bus address, 0 none;
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 0b0781a..37024f8 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -38,7 +38,21 @@
+  * the texture (W writes key 12 for the planner, as for the look's), or with no grain the plain route of the phase `raw`;
+  * never the grain film's list. The gates find their passes by that key as the look's by its own. The ISP's mask table is
+  * given for the subject's key while it is in force (core grain.c). (0.2.0 line: Caduceus core 0023/0044, the camera's
+- * round 13 for keys 9 and 11 on that route.)
++ * round 13 for keys 9 and 11 on that route.) The Monochrome Profiles' own stills (key 12, version 2) keep their own list:
++ * W writes no key for them, and wl_after takes their pass to the outputs off the end of the list to put the phase's
++ * step F before it, or our masks' pass in its place.
++ *
++ * The subject's masks (core.stills_fx version 2, stillmask.h; drv_grain_masks): the vignette, Pin Hole, White Edge,
++ * Shade and Frame as a 160 x 120 mask of ours, in Live View and on the stills. Live View: S gives the subject's photo Live
++ * View developments (stage 0, kind 0, the types 0x0030 and 0x0130, an output of class 1, no effect code or ours) the
++ * band shading's case 30 (effect code 0xa00: input C, u16 gains, scaled by the hardware to the output) or, for White
++ * Edge, case 13 (0x500: the picture's weight on input C, the rest white), with our mask's descriptor at B+532. The
++ * stills: wl_after ends the list with our plain pass to the outputs (drv_tramp_mask_out: the stock step 0x60391b23 with a
++ * callback that writes the stage 0xF005), and S gives that pass the mask as the stock shading callback gives its map
++ * (kind 3 requests at B+148, +656, +680). A still with masks and no grain takes the list alone, without a texture (the
++ * row's record 0: the texture gates leave it alone, H3 releases nothing). Two buffers: the core task fills the one no
++ * pass reads, then points the descriptor at it. (0.2.0 line: Caduceus cores 0073, 0074, 0076-0078, 0080, camera rounds
++ * 48-54.)
+  *
+  * Every hook runs on any CPU in the firmware's job tasks: it touches only the arena block below (through its uncached
+  * address), the job's own handle, ctx, request B and register image (cached, on the job's CPU, as the firmware does) and
+@@ -79,6 +93,7 @@
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "texfill.h"
++#include "stillmask.h"
+ #include "omk_om5m2.h"
+ 
+ #define SEL_SITE 0x603ecda1
+@@ -174,6 +189,25 @@
+ #define TEX_MARK 0x80                       /* byte +4 of the parameters: 0x6038c0c1 gives 1 or 3, and the sizes do not
+                                                read it (0x603a5167): ours is 0x80 + the generation */
+ #define CASE_TEX 1
++/* The subject's masks (above) */
++#define LIVE_TYPE 0x0030                    /* photo Live View */
++#define LIVE_TYPE_AFTER 0x0130              /* the monochrome profile's own, and a colour profile's for about 1 s after a
++                                               shot (0.2.0 line's camera, its core 0086) */
++#define LIVE_CLASS 1                        /* the Live View output's format class (0x0101) */
++#define CASE_MASK 30                        /* the band shading's case (effect code 0xa00 -> 0x603ecfe4), mode 0x1002 */
++#define EFFECT_MASK 0xa00
++#define EFFECT_EDGE 0x500                   /* White Edge's code, case 13: the picture's weight on input C, the rest the
++                                               blend's colour (0x8080ff, white, for a key not 0x101006c) */
++#define CASE_EDGE 13
++#define B_MASK 532                          /* input C's descriptor (16 words) */
++#define B_MASK3 148                         /* ... for a request of kind 3 (class 3, 4) */
++#define B_EFFECT3 656                       /* its effect code */
++#define B_ZOOM3 680                         /* its zoom */
++#define B_ZOOM 1842                         /* u16, 0x400 1x: the mask's scale divides by it (0x60372fdb) */
++#define LM_FORMAT 0x00a0080cu               /* +8 format 0x80c (u16 gains), +10 the row 160 samples */
++#define LM_SIZE 0x007800a0u                 /* +12/+16 160 x 120 */
++#define LM_MIDDLE 0x003c0050u               /* +24 the middle 80, 60 */
++#define OUT_STAGE 0xF005                    /* a still's pass to the outputs (STEP_OUT with our callback, STEP_M_OUT) */
+ #define F_REC 44                            /* H2: the record, at the node builder's sp */
+ #define F_OUT 8                             /* H2: the texture's descriptor pointer (record + 8), its +0 the buffer */
+ #define F_DESC 72                           /* the tile descriptor: +0 the data, +8 the format, +10..+14 the sizes,
+@@ -194,7 +228,9 @@
+ 
+ /* What became of a shot (ring), per-CPU counters, the gates of S and A, H2 errors */
+ enum { T_BUILT = 1, T_SHARED, T_P8, T_P22, T_BUSY, T_GUARD, T_ALLOC, T_FULL, T_BUILDER, T_FILL, T_NOFILL, T_P21,
+-       T_NOTREADY, T_SUBJECT };
++       T_NOTREADY, T_SUBJECT, T_BARE };
++#define TEX_BARE 1u                         /* tex_take: taken without a texture (the masks' list alone, no grain); never a
++                                               record's address */
+ enum { TC_JOBS, TC_TYPE, TC_CPU, TC_BUILT, TC_SHARED, TC_FAILED, TC_SKIPPED, TC_FILLS, TC_FILLERR, TC_FREED, TC_GAVE,
+        TC_WROTE, TC_DETAIL, TCN };
+ enum { TG_KIND, TG_TYPE, TG_EFFECT, TG_CLASS, TG_DESC, TG_LIVE, TG_GUARD, TG_ROUTE, TG_OK };
+@@ -205,8 +241,10 @@ enum { FE_DESC = 1, FE_ALIGN, FE_BOUNDS, FE_RANGE, FE_NOSRC };
+  * writes nor reads them - the functional words (the shot number, the seed, the rows of live jobs) are not counters */
+ #ifdef OMK_DEBUG
+ #define TEX_COUNT(x) ((x)++)
++#define TEX_COUNT_OR(x, b) ((x) |= (b))
+ #else
+ #define TEX_COUNT(x) ((void)sizeof(x))       /* (not evaluated: no access) */
++#define TEX_COUNT_OR(x, b) ((void)sizeof(x))
+ #endif
+ 
+ /* A fill of a generation's texture (H2) for W, by the firmware's record it filled. One generation can have several
+@@ -232,6 +270,8 @@ typedef struct {
+     u32 key, ring;                          /* the job's own key; its shot number (the ring entry W completes) */
+     u32 route, chroma, tag;                 /* DRV_GRAIN_*, the chroma gain and the tag the job was created with */
+     u32 t0;                                 /* drv_ticks at W: the job's time to H3 */
++    u32 smask;                              /* the subject's masks on its pass to the outputs (W; wl_after clears it when
++                                               it puts no pass of ours) */
+ } tex_live_t;
+ 
+ typedef struct {
+@@ -270,6 +310,12 @@ typedef struct {
+     u32 same_h, aged;                       /* W: rows of jobs that never reached H3 taken back, by the handle and by age */
+     u32 key2, prof;                         /* the stills subject's job key (0 - none) and whether it is in force; the
+                                                core task writes, W reads */
++    /* The subject's masks: the job key whose stills and photo Live View passes take them (0 - none), the buffer the
++     * descriptor points at and the two buffers (direct window addresses), the effect code and the case, smask - its
++     * stills take them too; the descriptor for input C. The core task writes under drv_lock, key last; S counts */
++    u32 lm_key, lm_cur, lm_buf[2], lm_code, lm_case, smask;
++    u32 lm_desc[16];
++    u32 lm_gave[CPUS], lm_zoom[CPUS], lm_sgave[CPUS], lm_skind[CPUS];
+ } tex_t;
+ 
+ /* Only through slot(): the uncached alias; word 1 - the arena block */
+@@ -300,6 +346,7 @@ void drv_tramp_grain_h2(void);
+ void drv_tramp_grain_h3(void);
+ void drv_tramp_grain_wl(void);
+ void drv_tramp_grain_det(void);
++void drv_tramp_mask_out(void);              /* thunks.s: the plain pass to the outputs, its stage 0xF005 written */
+ #ifdef OMK_DEBUG
+ u32 drv_fx_w(u8 *h, u32 n);                 /* fxprobe.c: the list's record; 1 - the probe's step at entry 1 */
+ void drv_tramp_fx_step(void);               /* thunks.s: the probe's step */
+@@ -356,20 +403,82 @@ static int gate_tex(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key, u32
+     return TG_OK;
+ }
+ 
+-/* S (thunks.s): the stock case of this call -> the case to return. Case 1 only where the stock gives none */
++/* A photo Live View development of the key the masks are for: no effect code, or ours */
++static int gate_mask(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 key)
++{
++    u32 e, v;
++
++    if (!t->lm_key || key != t->lm_key || *(const u16 *)(B + B_STAGE) != 0 || B[B_KIND] != 0)
++        return 0;
++    v = *(const u16 *)(B + B_TYPE);
++    if ((v != LIVE_TYPE && v != LIVE_TYPE_AFTER) || *(const u16 *)(B + B_FORMAT) >> 8 != LIVE_CLASS)
++        return 0;
++    e = *(const u16 *)(B + B_EFFECT);
++    if (e != 0 && e != t->lm_code)
++        return 0;
++    return *(const u32 *)(ctx + CTX_OUT) == (u32)(B + B_OUT);
++}
++
++/* The subject's masks (S): its Live View developments and its stills' pass to the outputs (ours: the stage 0xF005
++ * on a row with smask) take the mask, in place of the stock case 0 (or our own case again: the selector runs twice a
++ * pass). The case, or 0 - not ours */
++static u32 sel_mask(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 stock, u32 cpu)
++{
++    u32 j, *d;
++
++    if (((stock & 0xff) == 0 || (stock & 0xff) == t->lm_case) && gate_mask(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
++        d = (u32 *)(B + B_MASK);
++        for (j = 0; j < 16; j++)
++            d[j] = t->lm_desc[j];
++        *(u16 *)(B + B_EFFECT) = (u16)t->lm_code;
++        if (!*(const u16 *)(B + B_ZOOM)) {
++            *(u16 *)(B + B_ZOOM) = 0x400;
++            TEX_COUNT(t->lm_zoom[cpu]);
++        }
++        TEX_COUNT(t->lm_gave[cpu]);
++        return t->lm_case;
++    }
++    if (t->lm_key && *(const u16 *)(B + B_STAGE) == OUT_STAGE) {
++        /* a request of kind 3 keeps input C, its code and its zoom at B+148, +656, +680 (the stock callbacks 0x6039151a,
++           0x60391649 write those for kind 3; 0x60372fdb reads them for an output of class 3 or 4) */
++        u32 h = (u32)B - H_B, i, k3 = B[B_KIND] == 3, eo = k3 ? B_EFFECT3 : B_EFFECT, zo = k3 ? B_ZOOM3 : B_ZOOM;
++
++        for (i = 0; i < TEX_LIVE && !(t->live[i].h == h && t->live[i].smask); i++)
++            ;
++        if (i < TEX_LIVE && (!*(const u16 *)(B + eo) || *(const u16 *)(B + eo) == t->lm_code)) {
++            d = (u32 *)(B + (k3 ? B_MASK3 : B_MASK));
++            for (j = 0; j < 16; j++)
++                d[j] = t->lm_desc[j];
++            *(u16 *)(B + eo) = (u16)t->lm_code;
++            if (!*(const u16 *)(B + zo))
++                *(u16 *)(B + zo) = 0x400;
++            TEX_COUNT(t->lm_sgave[cpu]);
++            TEX_COUNT_OR(t->lm_skind[cpu], 1u << (B[B_KIND] & 7));
++            return t->lm_case;
++        }
++    }
++    return 0;
++}
++
++/* S (thunks.s): the stock case of this call -> the case to return. Case 1 only where the stock gives none; the masks'
++ * cases (sel_mask) */
+ u32 drv_grain_sel(u8 *ctx, u32 stock)
+ {
+     volatile tex_t *t = tex();
+     const u8 *B;
+-    u32 cpu, row;
++    u32 cpu, row, m;
+     int k;
+ 
+-    if (!t || !ctx || (stock & 0xff) != 0)
++    if (!t || !ctx)
+         return stock;
+     B = *(const u8 **)(ctx + CTX_B);
+     if (!B)
+         return stock;
+     cpu = cpu_now();
++    if (t->lm_key && (m = sel_mask(t, ctx, B, stock, cpu)) != 0)
++        return m;
++    if ((stock & 0xff) != 0)
++        return stock;
+     k = gate_tex(t, ctx, B, *(const u32 *)(ctx + CTX_KEY), &row);
+     if (k == TG_OK) {
+         TEX_COUNT(t->cnt[cpu][TC_GAVE]);
+@@ -495,7 +604,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+     volatile tex_entry_t *en;
+     volatile tex_fill_t *f = 0;
+     u32 slot, e = 0, seq, st, what, rec, t0, builds, i, mode, gain = 0, fill = 0, route = 0, chroma = 0, tag = 0;
+-    u32 stale = 0, age, oldest;
++    u32 stale = 0, age, oldest, smask = 0, bare = 0;
+     u16 par[3];
+ 
+     what = tex_check(h);
+@@ -545,8 +654,14 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         route = t->route;
+         chroma = t->chroma;
+         tag = t->tag;
++        if (*(const u32 *)(h + H_KEY) != t->key && t->lm_key == *(const u32 *)(h + H_KEY))
++            smask = t->smask;               /* the subject's masks on its pass to the outputs */
++        if (smask && !gain && route != DRV_GRAIN_GF)
++            route = DRV_GRAIN_LIST;         /* the masks alone: the list, no texture */
+         if (*(const u32 *)(h + H_KEY) != t->key && (!t->prof || route == DRV_GRAIN_GF))
+             what = T_SUBJECT;               /* changed since tex_job; the subject never on the grain film's list */
++        else if (smask && !gain)
++            bare = 1;                       /* no texture, so no tile needed */
+         else if (!t->ready || e >= DRV_GRAIN_GENS || (!gain && route != DRV_GRAIN_LIST))
+             what = T_NOTREADY;
+         else
+@@ -560,6 +675,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         t->live[slot].route = route;
+         t->live[slot].chroma = chroma;
+         t->live[slot].tag = tag;
++        t->live[slot].smask = smask;
+         t->live[slot].t0 = drv_ticks();
+         t->live[slot].h = (u32)h;
+     }
+@@ -586,6 +702,15 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         r->seq = seq + 1;
+         return 0;
+     }
++    if (bare) {                             /* the row without a record: the gates leave its passes alone (no case), H3
++                                               releases nothing; wl_after completes the ring entry */
++        t->live[slot].ring = seq;
++        TEX_COUNT(t->cnt[0][TC_BUILT]);
++        r->what = T_BARE;
++        *slot_out = slot;
++        *seq_out = seq;
++        return TEX_BARE;
++    }
+     en = &t->e[e];
+     par[0] = type;                          /* the stock parameters (0x6038e67c..0x6038e6a6), our marker at +4 */
+     par[1] = h[H_P21] | h[H_P20] << 8;
+@@ -645,9 +770,10 @@ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+     if (key == t->key) {
+         if (!t->gain || !drv_look_active())
+             return 0;                       /* not the look's still, or its strength is Off */
+-    } else if (!t->key2 || key != t->key2 || !t->prof || !t->gain || t->route == DRV_GRAIN_GF || drv_look_active()) {
+-        return 0;                           /* the subject's still only while it is in force with grain, on the mask route
+-                                               (its list never ran on the grain film's) */
++    } else if (!t->key2 || key != t->key2 || !t->prof || (!t->gain && !(t->smask && t->lm_key == key)) ||
++               t->route == DRV_GRAIN_GF || drv_look_active()) {
++        return 0;                           /* the subject's still only while it is in force with grain or masks, on the
++                                               mask route (its list never ran on the grain film's) */
+     }
+     *cpu = cpu_now();
+     type = *(const u16 *)(h + H_TYPE);
+@@ -664,14 +790,16 @@ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+ }
+ 
+ /* A still that takes no texture but the plain route of the phase `raw`: the look's with its strength Off, or the
+- * subject's in force with no grain (or not on the mask route) */
++ * subject's in force with no grain (or not on the mask route) and no masks - not a Monochrome Profile's, whose own list
++ * is not the plain one */
+ static int plain_job(volatile tex_t *t, const u8 *h)
+ {
+     u32 key = *(const u32 *)(h + H_KEY);
+ 
+     if (key == t->key)
+         return !t->gain && drv_look_active();
+-    return t->key2 && key == t->key2 && t->prof && (!t->gain || t->route == DRV_GRAIN_GF) && !drv_look_active();
++    return t->key2 && key == t->key2 && t->prof && (!t->gain || t->route == DRV_GRAIN_GF) && !drv_look_active() &&
++           key != MASK_KEY && !(t->smask && t->lm_key == key && t->route != DRV_GRAIN_GF);
+ }
+ 
+ /* W (thunks.s), the job creator's task, before the planner: 1 - a still of the look with its texture at h+14224, the
+@@ -698,7 +826,8 @@ u32 drv_grain_wl(u8 *h)
+         *(u32 *)(h + H_TEX) = rec;          /* what the grain film's setup 0x6038e6b1 does; the seed step clears h+14216 */
+         *(u32 *)(h + H_KEY) = GF_KEY;       /* the ART planner picks the grain film's list by it */
+     } else {
+-        *(u32 *)(h + H_KEY) = MASK_KEY;     /* the monochrome profile's list; its steps read neither h+14224 nor the key */
++        *(u32 *)(h + H_KEY) = MASK_KEY;     /* the monochrome profile's list; its steps read neither h+14224 nor the key
++                                               (a Monochrome Profile's still: its own key already) */
+     }
+     return 1;
+ }
+@@ -718,6 +847,8 @@ void drv_grain_wl_after(u8 *h)
+     volatile tex_shot_t *r;
+     u32 i, n, k, list = 0;
+     u32 fxr = 0;                            /* the phase `raw` took the job (fxraw.c) */
++    u32 out[3] = {STEP_OUT, 0, 0};          /* the pass to the outputs to put: its three words */
++    u32 own = 0;                            /* a Monochrome Profile's own pass taken off the end of its list */
+ 
+     if (!t || !h)
+         return;
+@@ -736,9 +867,22 @@ void drv_grain_wl_after(u8 *h)
+             list |= LIST_MASK;
+         if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_M901)
+             list |= LIST_901;
+-        if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_OUT || *(const u32 *)(h + H_STEPS + 12 * k) == STEP_M_OUT)
++        if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_OUT || *(const u32 *)(h + H_STEPS + 12 * k) == STEP_M_OUT ||
++            *(const u32 *)(h + H_STEPS + 12 * k) == (u32)drv_tramp_mask_out)
+             list |= LIST_OUT;
+     }
++    /* A Monochrome Profile's own still (key 12, core.stills_fx version 2): its list as the look's (0x6038d248, the mask
++     * development, 0x901) and then its own pass to the outputs, with its shading (STEP_M_OUT). That pass comes off the end
++     * here, its words kept: the phase's step F goes in before it, or our masks' pass in its place; put back as it was
++     * otherwise */
++    if (t->live[i].key == MASK_KEY && t->live[i].route != DRV_GRAIN_GF && n == 4 &&
++        *(const u32 *)(h + H_STEPS + 12 * 3) == STEP_M_OUT && *(const u32 *)(h + H_STEPS + 12 * 2) == STEP_M901) {
++        for (k = 0; k < 3; k++)
++            out[k] = *(const u32 *)(h + H_STEPS + 12 * 3 + 4 * k);
++        *(u16 *)(h + H_NSTEPS) = n = 3;
++        list &= ~LIST_OUT;
++        own = 1;
++    }
+     /* The phase `raw` (fxraw.c): its step R at entry 1 (it puts it), its step F right after the development 0x901
+      * (below) */
+     if (t->live[i].route != DRV_GRAIN_GF && drv_fxr_w(h, n)) {
+@@ -769,12 +913,25 @@ void drv_grain_wl_after(u8 *h)
+     if (t->live[i].route != DRV_GRAIN_GF && n && n + 2 <= STEPS && !(list & LIST_OUT) &&
+         *(const u32 *)(h + H_STEPS + 12 * (n - 1)) == STEP_M901) {
+         /* The phase `raw`'s step F goes in first, right after the development 0x901: it waits for that pass, the pass
+-         * to the outputs after it finds it ended */
++         * to the outputs after it finds it ended. The subject's masks: our pass to the outputs, which S gives the mask */
+         if (fxr)
+             put_step(h, n++, drv_fxr_frame_fn());
+-        put_step(h, n++, STEP_OUT);
++        if (t->live[i].smask) {
++            put_step(h, n++, (u32)drv_tramp_mask_out);
++        } else {
++            for (k = 0; k < 3; k++)
++                *(u32 *)(h + H_STEPS + 12 * n + 4 * k) = out[k];
++            n++;
++        }
+         *(u16 *)(h + H_NSTEPS) = n;
+         list |= LIST_OUT;
++    } else {
++        t->live[i].smask = 0;               /* no pass of ours to the outputs */
++        if (own) {                          /* never: the list was the one above */
++            for (k = 0; k < 3; k++)
++                *(u32 *)(h + H_STEPS + 12 * n + 4 * k) = out[k];
++            *(u16 *)(h + H_NSTEPS) = ++n;
++        }
+     }
+     r = &t->ring[t->live[i].ring & (TEX_RING - 1)];
+     r->detail = list | n << 8;
+@@ -995,7 +1152,7 @@ static const char *tex_what(u32 w)
+     static const char *const name[] = {"?", "built", "shared", "P+8 not 0 or 2", "P+22 set", "texture already there",
+                                        "handle in the guarded range", "allocator mode", "4 textures alive",
+                                        "builder failed", "fill error", "no fill", "P+21 is 2", "tile not ready (loading)",
+-                                       "the stills subject changed"};
++                                       "the stills subject changed", "the masks' list alone"};
+ 
+     return w < sizeof(name) / sizeof(name[0]) ? name[w] : "?";
+ }
+@@ -1041,7 +1198,11 @@ static void tex_service(volatile tex_t *t)
+         if (r->seq != seen + 1)
+             break;                          /* still being written: the next report */
+         k = r->entry < DRV_GRAIN_GENS ? r->entry : 0;
+-        if (r->what == T_BUILT || r->what == T_SHARED)
++        if (r->what == T_BARE)
++            log_diag("grain: shot %u type %04x: the stills subject's masks, no grain: %s, list %s (%u steps)", seen + 1,
++                     r->type, tex_what(r->what), (r->detail & (LIST_MASK | LIST_901 | LIST_OUT)) ==
++                     (LIST_MASK | LIST_901 | LIST_OUT) ? "MONO" : "other", r->detail >> 8);
++        else if (r->what == T_BUILT || r->what == T_SHARED)
+             log_diag("grain: shot %u type %04x: mode %04x rawjpeg %u filetype %u, P+18/19/21 %u/%u/%u, "
+                        "slot %u (%s, gain %u, chroma %u), route %s, level %u, %s, list %s (%u steps), shift %u,%u, "
+                        "builder %u us, fill %u us, texture %08x, out %08x", seen + 1, r->type, r->mode & 0xffff,
+@@ -1064,6 +1225,25 @@ static void tex_service(volatile tex_t *t)
+                        tex_what(r->what), r->detail);
+     }
+ #ifdef OMK_DEBUG
++    {   /* the subject's masks: the key, Live View's first passes, the stills' passes, when they change */
++        static u32 m_seen, m_key_seen, ms_seen;
++        u32 g = 0, z = 0, sg = 0, sk = 0;
++
++        for (cpu = 0; cpu < CPUS; cpu++) {
++            g += t->lm_gave[cpu];
++            z += t->lm_zoom[cpu];
++            sg += t->lm_sgave[cpu];
++            sk |= t->lm_skind[cpu];
++        }
++        if (t->lm_key != m_key_seen || (g && !m_seen) || sg != ms_seen) {   /* Live View: its first passes only */
++            log_diag("grain: masks: key %u, code %x, case %u, buffer %u (%08x); Live View passes %u (zoom set %u), stills' "
++                     "passes to the outputs %u (kinds %x)", t->lm_key, t->lm_code, t->lm_case, t->lm_cur, t->lm_desc[0],
++                     g, z, sg, sk);
++            m_key_seen = t->lm_key;
++            m_seen = g;
++            ms_seen = sg;
++        }
++    }
+     for (cpu = 0; cpu < CPUS; cpu++) {
+         static u32 done_seen[CPUS];
+         volatile u32 *d;
+@@ -1161,9 +1341,9 @@ int drv_grain_subject(u32 key, u32 on)
+     volatile tex_t *t = tex();
+     u32 st;
+ 
+-    if (key && key != OM5M2_KEY_COLOR_CREATOR && key != OM5M2_KEY_COLOR_PROFILE)
+-        return -1;                          /* Color Creator's and the Colour Profiles' stills only (key 12 is the list
+-                                               itself, 2 the look's) */
++    if (key && key != OM5M2_KEY_COLOR_CREATOR && key != OM5M2_KEY_COLOR_PROFILE && key != OM5M2_KEY_MONO_PROFILE)
++        return -1;                          /* Color Creator's, the Colour Profiles' and the Monochrome Profiles' stills
++                                               only (2 is the look's) */
+     if (!t)
+         return 0;
+     st = drv_lock();
+@@ -1173,6 +1353,88 @@ int drv_grain_subject(u32 key, u32 on)
+     return 0;
+ }
+ 
++/* A buffer for a mask from the arena, in the direct window and out of the guarded range: its cached address, 0 - none.
++ * The arena hands out the uncached alias (0xa...): taken back to the cached one (the 0.2.0 line refused every buffer
++ * until it did, its camera round 48) */
++static u32 mask_buf(void)
++{
++    void *p = mem_alloc(GND_BYTES + 64);
++    u32 a = (u32)p;
++
++    if (!a)
++        return 0;
++    if (a >= DIRECT_LO + DRV_UNCACHED && a < DIRECT_HI + DRV_UNCACHED)
++        a -= DRV_UNCACHED;
++    a = (a + 63) & ~63u;
++    if (a < DIRECT_LO || a + GND_BYTES > DIRECT_HI || (a < GUARD_HI && a + GND_BYTES > GUARD_LO)) {
++        mem_free(p);
++        return 0;
++    }
++    return a;
++}
++
++/* Core task: see omk_drv.h */
++int drv_grain_masks(u32 key, s32 shade, u32 pin, u32 edge, u32 form)
++{
++    volatile tex_t *t = tex();
++    u32 st, k, next, u;
++
++    if (!t || install_rc)
++        return -2;
++    if (shade < -5 || shade > 5 || pin > 5 || edge > 5 || form > LV_FORM_MAX ||
++        (key && key != OM5M2_KEY_COLOR_CREATOR && key != OM5M2_KEY_COLOR_PROFILE && key != OM5M2_KEY_MONO_PROFILE))
++        return -1;
++    if (!key || (!shade && !pin && !edge && !form)) {
++        st = drv_lock();
++        t->lm_key = 0;
++        t->smask = 0;
++        drv_unlock(st);
++        return 0;
++    }
++    for (k = 0; k < 2; k++)
++        if (!t->lm_buf[k] && !(t->lm_buf[k] = mask_buf()))
++            return -3;
++    next = t->lm_key ? t->lm_cur ^ 1 : t->lm_cur;   /* the one no pass reads now */
++    u = t->lm_buf[next] + DRV_UNCACHED;
++    if (edge)                               /* White Edge: its weights (one case a pass: the gains not with it) */
++        lv_edge_fill((volatile u32 *)u, edge);
++    else
++        lv_mask_fill((volatile u32 *)u, shade, pin, form);
++    st = drv_lock();
++    t->lm_key = 0;                          /* S reads the key first */
++    t->lm_desc[1] = 0;
++    t->lm_desc[2] = LM_FORMAT;
++    t->lm_desc[3] = LM_SIZE;
++    t->lm_desc[4] = LM_SIZE;
++    t->lm_desc[5] = 0;
++    t->lm_desc[6] = LM_MIDDLE;
++    for (k = 7; k < 16; k++)
++        t->lm_desc[k] = 0;
++    t->lm_desc[0] = u;                      /* the uncached alias, as the stock descriptors hold */
++    t->lm_cur = next;
++    t->lm_code = edge ? EFFECT_EDGE : EFFECT_MASK;
++    t->lm_case = edge ? CASE_EDGE : CASE_MASK;
++    t->smask = 1;
++    t->lm_key = key;                        /* last */
++    drv_unlock(st);
++    return 0;
++}
++
++void drv_grain_masks_stats(u32 *live, u32 *zoom, u32 *stills)
++{
++    volatile tex_t *t = tex();
++    u32 i;
++
++    *live = *zoom = *stills = 0;
++    if (!t)
++        return;
++    for (i = 0; i < CPUS; i++) {
++        *live += t->lm_gave[i];
++        *zoom += t->lm_zoom[i];
++        *stills += t->lm_sgave[i];
++    }
++}
++
+ void drv_grain_look_gain(u32 gain)
+ {
+     volatile tex_t *t = tex();
+diff --git a/src/platform/om5m2/fw1100/stillmask.h b/src/platform/om5m2/fw1100/stillmask.h
+new file mode 100644
+index 0000000..1e45d50
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/stillmask.h
+@@ -0,0 +1,197 @@
++/* The masks of a still's effects (core.stills_fx version 2): the vignette, the ART filters' Pin Hole and White Edge, and
++ * their Shade and Frame - plain C, run as it is by the driver (graindrv.c: Live View and the still's pass to the outputs)
++ * and by the host test (tests/host/test_stillmask.c).
++ *
++ * The firmware's band shading (the ART Shade Effect) multiplies a picture by a 160 x 120 mask of u16 gains, 1027 the
++ * full picture and 0 black; the blend scales the mask to its output, keeping its aspect. Rows top first, 160 samples a
++ * row. Ported from masks made for 0.2.0 and tried on the camera there; the graduated ND and the blurs left out.
++ * Everything is integer. */
++#ifndef STILLMASK_H
++#define STILLMASK_H
++
++#include "omk_types.h"
++
++#define GND_W 160
++#define GND_H 120
++#define GND_SAMPLES (GND_W * GND_H)
++#define GND_BYTES (GND_SAMPLES * 2)
++#define GND_FULL 1027u                      /* the stock masks' full gain */
++
++/* The vignette (shading -5..5: corners to 3 stops dark, or 1 stop light). Radius from the middle in widths (a circle
++ * on the 4:3 mask), the fall-off (r^2 + r^4) / 2 of the corner's, gains in 1/64 stop. 0 - every sample GND_FULL */
++#define VIG_DARK 38                         /* 1/64 stops at the corner a level dark (-5: 190, about 3 stops: 2 were
++                                               too subtle on the camera) */
++#define VIG_LIGHT 12                        /* a level light (+5: 60, about a stop - the most the formula below gives) */
++
++static inline u32 vig_gain(u32 x, u32 y, s32 shade)
++{
++    static const u16 pow2[64] = {
++        32768, 32415, 32066, 31720, 31379, 31041, 30706, 30376, 30048, 29725, 29405, 29088, 28774, 28464, 28158, 27855,
++        27554, 27258, 26964, 26674, 26386, 26102, 25821, 25543, 25268, 24995, 24726, 24460, 24196, 23936, 23678, 23423,
++        23170, 22921, 22674, 22430, 22188, 21949, 21713, 21479, 21247, 21019, 20792, 20568, 20347, 20127, 19911, 19696,
++        19484, 19274, 19066, 18861, 18658, 18457, 18258, 18061, 17867, 17674, 17484, 17296, 17109, 16925, 16743, 16562};
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1) - GND_H, f, g, e;
++    u32 idx;
++
++    if (!shade)
++        return GND_FULL;
++    f = (X * X + Y * Y) * 1024 / (GND_W * GND_W + GND_H * GND_H);  /* r^2, the corner 1024 */
++    g = (f + f * f / 1024) / 2;
++    if (shade < 0) {
++        e = -shade * VIG_DARK * g / 1024;   /* stops dark, 1/64 */
++        idx = (u32)e;
++        return ((GND_FULL * (u32)pow2[idx & 63] + 16384) >> 15) >> (idx >> 6);
++    }
++    e = shade * VIG_LIGHT * g / 1024;       /* up to 60/64: 2^(e/64) = 2 x 2^-((64 - e)/64) */
++    if (e <= 0)
++        return GND_FULL;
++    return (2 * GND_FULL * (u32)pow2[(64 - e) & 63] + 16384) >> 15;
++}
++
++/* The ART filters' Pin Hole and White Edge as masks of ours. The firmware builds both as
++ * a radial curve over r^2 (0x6036eee7: 1024 in the middle down to 0, for Pin Hole a gain on case 9, for White Edge the
++ * picture's weight on case 13 - the rest the blend's colour, white); ours are a smoothstep between two radii.
++ * Pin Hole is round (the radius in half-heights: the corner 1.667), White Edge follows the frame (the radius over the
++ * half-width and half-height: the side's middle 1, the corner 1.414). Levels 1..5, 0 - none (every sample full) */
++#define LV_SQRT_ONE 1024                    /* radii in Q10 */
++
++static inline u32 lv_isqrt(u32 v)
++{
++    u32 r = 0, b = 1u << 30;
++
++    while (b > v)
++        b >>= 2;
++    while (b) {
++        if (v >= r + b) {
++            v -= r + b;
++            r = (r >> 1) + b;
++        } else {
++            r >>= 1;
++        }
++        b >>= 2;
++    }
++    return r;
++}
++
++/* 1024 at or inside r0, 0 at or past r1, smoothstep between (Q10 radii) */
++static inline u32 lv_fall(u32 r, u32 r0, u32 r1)
++{
++    s32 t;
++
++    if (r <= r0)
++        return 1024;
++    if (r >= r1)
++        return 0;
++    t = (s32)((r - r0) * 1024 / (r1 - r0));
++    return (u32)(1024 - (t * t / 1024) * (3072 - 2 * t) / 1024);
++}
++
++/* Pin Hole's gain 0..1024: the outer radius 1.88 (level 1, the corners just dark) to 1.40 (level 5), the inner 45 % of it */
++static inline u32 pin_gain(u32 x, u32 y, u32 pin)
++{
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1) - GND_H;
++    u32 r, r1;
++
++    if (!pin)
++        return 1024;
++    r = lv_isqrt((u32)(X * X + Y * Y) * (1024u * 1024u / (GND_H * GND_H)));
++    r1 = 2048 - 123 * pin;                  /* 2.0 - 0.12 level, Q10 */
++    return lv_fall(r, r1 * 45 / 100, r1);
++}
++
++/* White Edge's weight of the picture 0..1024 (the rest white): the inner radius 1.25 (level 1: the corners) to 0.85
++ * (level 5: into the sides), the band 0.28 to 0.40 wide */
++static inline u32 edge_weight(u32 x, u32 y, u32 edge)
++{
++    s32 X = (s32)(2 * x + 1) - GND_W, Y = (s32)(2 * y + 1) - GND_H;
++    u32 r, r0;
++
++    if (!edge)
++        return 1024;
++    r = lv_isqrt((u32)(X * X) * (1024u * 1024u / (GND_W * GND_W)) + (u32)(Y * Y) * (1024u * 1024u / (GND_H * GND_H)));
++    r0 = 1382 - 102 * edge;                 /* 1.35 - 0.10 level */
++    return lv_fall(r, r0, r0 + 256 + 31 * edge);
++}
++
++/* The ART filters' Shade and Frame as masks of ours, so they show in Live View too (the
++ * firmware's own need the ART planner, which a profile's Live View job never runs). LV_FORM_SHADE_TB / _LR: the ends
++ * darkened, clear over the middle 30 % (of the half-height or half-width), a smoothstep to LV_SHADE_STOPS at the edge.
++ * LV_FORM_FRAME: a black border with rounded corners, its inner edge a little uneven (a fixed hash along it), soft
++ * over a sample. Gains 0..1024 */
++#define LV_FORM_SHADE_TB 1
++#define LV_FORM_SHADE_LR 2
++#define LV_FORM_FRAME 3
++#define LV_FORM_MAX 3
++#define LV_SHADE_STOPS 160                  /* 1/64 stops at the edge: 2.5 */
++#define LV_FRAME_IN 5                       /* the border, in samples (1/120 of the height): about 4 % */
++
++static inline u32 lv_stops(u32 idx)         /* 1024 x 2^-(idx / 64) */
++{
++    static const u16 pow2[64] = {
++        32768, 32415, 32066, 31720, 31379, 31041, 30706, 30376, 30048, 29725, 29405, 29088, 28774, 28464, 28158, 27855,
++        27554, 27258, 26964, 26674, 26386, 26102, 25821, 25543, 25268, 24995, 24726, 24460, 24196, 23936, 23678, 23423,
++        23170, 22921, 22674, 22430, 22188, 21949, 21713, 21479, 21247, 21019, 20792, 20568, 20347, 20127, 19911, 19696,
++        19484, 19274, 19066, 18861, 18658, 18457, 18258, 18061, 17867, 17674, 17484, 17296, 17109, 16925, 16743, 16562};
++
++    if (idx >= 64 * 10)
++        return 0;
++    return ((1024u * pow2[idx & 63] + 16384) >> 15) >> (idx >> 6);
++}
++
++static inline u32 form_gain(u32 x, u32 y, u32 form)
++{
++    if (form == LV_FORM_SHADE_TB || form == LV_FORM_SHADE_LR) {
++        s32 v = form == LV_FORM_SHADE_TB ? (s32)(2 * y + 1) - GND_H : (s32)(2 * x + 1) - GND_W;
++        u32 n = form == LV_FORM_SHADE_TB ? GND_H : GND_W, d = (u32)(v < 0 ? -v : v) * 1024 / n;
++
++        return lv_stops((1024 - lv_fall(d, 307, 1024)) * LV_SHADE_STOPS / 1024);
++    }
++    if (form == LV_FORM_FRAME) {
++        /* the distance inside the border's inner edge, in 1/16 samples: the nearest side, the corners round (radius 6) */
++        s32 dx = (s32)(x < GND_W / 2 ? x : GND_W - 1 - x), dy = (s32)(y < GND_H / 2 ? y : GND_H - 1 - y), r = 6, d, t;
++        u32 h = (x < GND_W / 2 ? x : GND_W - 1 - x) * 7 + (y < GND_H / 2 ? y : GND_H - 1 - y) * 13, wob;
++
++        dx = (dx - LV_FRAME_IN) * 16;
++        dy = (dy - LV_FRAME_IN) * 16;
++        if (dx < r * 16 && dy < r * 16) {   /* a corner: from the corner circle's centre */
++            s32 cx = r * 16 - dx, cy = r * 16 - dy;
++
++            d = r * 16 - (s32)lv_isqrt((u32)(cx * cx + cy * cy));
++        } else {
++            d = dx < dy ? dx : dy;
++        }
++        h = (h * 2654435761u) >> 28;        /* 0..15: the edge's unevenness, up to a sample */
++        wob = h;
++        d -= (s32)wob;
++        t = d + 8;                          /* soft over a sample */
++        return t <= 0 ? 0 : t >= 16 ? 1024 : (u32)t * 64;
++    }
++    return 1024;
++}
++
++/* The whole mask into dst (GND_SAMPLES u16, written as words: two samples a word, the first in the low half): the
++ * vignette times Pin Hole times Shade or Frame, 1027 the full gain */
++static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 pin, u32 form)
++{
++    u32 x, y, a, b;
++
++    for (y = 0; y < GND_H; y++)
++        for (x = 0; x < GND_W; x += 2) {
++            a = vig_gain(x, y, shade) * pin_gain(x, y, pin) / 1024 * form_gain(x, y, form) / 1024;
++            b = vig_gain(x + 1, y, shade) * pin_gain(x + 1, y, pin) / 1024 * form_gain(x + 1, y, form) / 1024;
++            *dst++ = a | b << 16;
++        }
++}
++
++/* White Edge's mask into dst: the weights, 1024 the picture alone */
++static inline void lv_edge_fill(volatile u32 *dst, u32 edge)
++{
++    u32 x, y;
++
++    for (y = 0; y < GND_H; y++)
++        for (x = 0; x < GND_W; x += 2)
++            *dst++ = edge_weight(x, y, edge) | edge_weight(x + 1, y, edge) << 16;
++}
++
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index b9224bd..442e599 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -1346,6 +1346,29 @@ _drv_tramp_grain_set:
+ 	mov	(24,a0),a0
+ 	jmp	grain_set_back
+ 
++# The masks of the stills subject (graindrv.c, core.stills_fx version 2): a still's plain pass to the outputs, the
++# step 0x60391b23, with a callback that writes the request's stage 0xF005 as the shading callback 0x60391d48 does
++# (0x60391516, the stock one, writes none: S would never know the pass for the mask). The step as the stock steps are
++# (called by the executor with calls (a1), a0 = h); the callback as the mask callbacks 0x6039151a are (a1 = request B;
++# d0 0), with 0x603914ec for a request of kind 3 (its type 4 when the job asks for it) before S puts the mask in.
++# Tried on the 0.2.0 line's camera builds (its cores 0077, 0078)
++	.global	_drv_tramp_mask_out, _drv_cb_out_stage
++_drv_tramp_mask_out:
++	add	-4,sp
++	mov	_drv_cb_out_stage,a1
++	call	fw_pass_out,[d2,d3,a2,a3],0x18
++	exthu	d0
++	ret	[],4
++
++_drv_cb_out_stage:
++	movm	[a2,a3],(sp)
++	add	-4,sp
++	mov	0xf005,d0
++	movhu	d0,(12,a1)
++	call	fw_mask_kind3,[],0
++	clr	d0
++	ret	[a2,a3],12
++
+ # The look's grain (graindrv.c), its texture. W and H3 run in the firmware's job creator and deleter tasks, H2 in the
+ # creator task inside the texture builder; the C code keeps to the arena blocks, the job and the stack, and calls the firmware only through
+ # the thunks below (the calls the stock makes at the same places). Every register is kept: movm with other is 48
+diff --git a/src/sdk/include/omk_stillfx.h b/src/sdk/include/omk_stillfx.h
+index b6a6fdc..ce94654 100644
+--- a/src/sdk/include/omk_stillfx.h
++++ b/src/sdk/include/omk_stillfx.h
+@@ -13,19 +13,28 @@
+  *   another route the subject's stills keep Bloom and Halation and get no grain. tile: its number in grain_list; -1 or
+  *   a tile not there - the first. chroma 0..1024 (0 on black-and-white tables). Bloom and Halation
+  *   0..OMK_OPTICS_MAX, as the look's optics rows; they need the phase `raw` ([optics] effects = on, its programs on the
+- *   card). 0; -1 bad (a value out of range, a key the platform does not take); -2 no still hooks (no grain service and
+- *   no phase `raw`): kept, nothing made; -3 not the owner.
++ *   card). Version 2, the masks (the platform's, in Live View and on the stills; om5m2: a 160 x 120 mask of the
++ *   driver's on the photo Live View development and on the still's pass to the outputs): shading -5..5 (the corners
++ *   darker -, lighter +), pinhole 0..5, form OMK_STILLFX_FORM_*, multiplied together; white_edge 0..5 in place of
++ *   them all. They need the grain service's hooks and the mask route as the grain does (a still with masks and no
++ *   grain takes the mask route's list alone). 0; -1 bad (a value out of range, a key the platform does not take); -2
++ *   no still hooks (no grain service and no phase `raw`): kept, nothing made; -3 not the owner.
+  * state(): OMK_STILLFX_* flags now */
+ #ifndef OMK_STILLFX_H
+ #define OMK_STILLFX_H
+ #include "omk_types.h"
+ 
+ #define OMK_STILLFX_SVC "core.stills_fx"
+-#define OMK_STILLFX_VERSION 1
++#define OMK_STILLFX_VERSION 2                /* 2: the masks (shading, pinhole, white_edge, form) */
+ #define OMK_STILLFX_SET 0x01                /* a subject is set */
+ #define OMK_STILLFX_IN_FORCE 0x02           /* ... and its stills take the effects now (the look not active) */
+ #define OMK_STILLFX_GRAIN 0x04              /* ... with the grain (its tile loaded, the mask route) */
+ #define OMK_STILLFX_RAW 0x08                /* the phase `raw` is set up: Bloom and Halation can run */
++#define OMK_STILLFX_MASKS 0x10              /* the subject's masks in force (the driver has them) */
++#define OMK_STILLFX_FORM_SHADE_TB 1         /* the ART filters' Shade, top and bottom darkened */
++#define OMK_STILLFX_FORM_SHADE_LR 2         /* ... left and right */
++#define OMK_STILLFX_FORM_FRAME 3            /* a black frame */
++#define OMK_STILLFX_FORM_MAX 3
+ 
+ typedef struct omk_stillfx_subject {
+     u32 key;                                /* the platform's job key of the subject's stills */
+@@ -34,6 +43,9 @@ typedef struct omk_stillfx_subject {
+     u8 bloom, halation;                     /* 0..5 */
+     u8 reserved;                            /* 0 */
+     u16 chroma;
++    signed char shading;                    /* version 2: -5..5 */
++    u8 pinhole, white_edge;                 /* 0..5 */
++    u8 form;                                /* OMK_STILLFX_FORM_*, 0 none */
+ } omk_stillfx_subject;
+ 
+ typedef struct {
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index aa4f2a8..bf0129f 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -171,8 +171,8 @@ if [ "$out" = ok ]; then pass "filmlook edits: the blocks and the pace"; else fa
+ # sum and stripes; the DSP service's request (post, wait, answer, given up, one caller at a time) and the setter's check
+ # of the record; the read-only probe's walk of a heap's list; the phase `raw`'s descriptor, requests, mark, guards and
+ # dump header; the column's switches; the two-dial items' steps (the grain item, the lens item); Live ND32's and ND64's
+-# virtual values
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_ndvirt test_ispshift; do
++# virtual values; the masks of a still's effects (the vignette, Pin Hole, White Edge, Shade, Frame)
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_ndvirt test_ispshift test_stillmask; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+diff --git a/tests/host/test_grain.c b/tests/host/test_grain.c
+index 1307697..c81ccd0 100644
+--- a/tests/host/test_grain.c
++++ b/tests/host/test_grain.c
+@@ -7,7 +7,9 @@
+  *
+  * subject: core.stills_fx - an extension takes it, sets Colour Profiles' stills (key 11) a tile, a strength, Bloom and
+  * Halation; the driver gets the key in force while the look is not active, the gain and the mask table follow it, the
+- * phase `raw` gets its strengths, the look's choice comes back with the look.
++ * phase `raw` gets its strengths, the look's choice comes back with the look. Version 2: the masks' values checked,
++ * given to the driver while the subject is in force (once), with the large layout; a Monochrome Profile's key; the
++ * driver's refusal logged.
+  */
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -78,7 +80,7 @@ void drv_grain_look_gain(u32 gain)
+ 
+ int drv_grain_subject(u32 key, u32 on)
+ {
+-    if (key && key != 9 && key != 11)
++    if (key && key != 9 && key != 11 && key != 12)
+         return -1;
+     sub_key = key;
+     sub_on = on;
+@@ -86,6 +88,22 @@ int drv_grain_subject(u32 key, u32 on)
+     return 0;
+ }
+ 
++static u32 masks_key = ~0u, masks_calls, masks_pin;
++static s32 masks_shade;
++static int masks_rc;
++
++int drv_grain_masks(u32 key, s32 shade, u32 pin, u32 edge, u32 form)
++{
++    (void)edge, (void)form;
++    masks_calls++;
++    if (masks_rc && key)
++        return masks_rc;
++    masks_key = key;
++    masks_shade = shade;
++    masks_pin = pin;
++    return 0;
++}
++
+ void core_spare(void)                       /* main.c's */
+ {
+     spares++;
+@@ -334,6 +352,7 @@ static void subject_case(void)
+     static omk_mod x, y;
+     omk_stillfx_subject s;
+     u8 v[2];
++    u32 n;
+ 
+     card_grain(1, 1);
+     CHECK(owner_grain() == 1 && installs == 1);             /* a module took the grain (CADCOLOR's grain_list) */
+@@ -359,12 +378,20 @@ static void subject_case(void)
+     s.grain = 4;
+     CHECK(sfx->subject(&x, &s) == -1);                      /* out of range */
+     s.grain = 2;
+-    s.key = 12;
++    s.key = 5;
+     CHECK(sfx->subject(&x, &s) == -1);                      /* a key the platform does not take */
+     s.key = 11;
++    s.shading = -6;
++    CHECK(sfx->subject(&x, &s) == -1);                      /* version 2: the masks' values checked */
++    s.shading = 0;
++    s.form = OMK_STILLFX_FORM_MAX + 1;
++    CHECK(sfx->subject(&x, &s) == -1);
++    s.form = 0;
++    s.key = 11;
+     host_look_active = 0;
+     CHECK(sfx->subject(&x, &s) == 0);
+     CHECK(sub_key == 11 && sub_on == 1);
++    CHECK(masks_key == 0 && !(sfx->state() & OMK_STILLFX_MASKS));   /* no masks: none given */
+     CHECK(grain_subject_optics(v) == 1 && v[OMK_OPTICS_BLOOM] == 3 && v[OMK_OPTICS_HALATION] == 1);
+     CHECK(sfx->state() & OMK_STILLFX_IN_FORCE);
+     CHECK(gain_last == 512 * 55 / 100 || gain_last == (512 * 55 + 50) / 100);   /* Med of the tile's gain 512 */
+@@ -390,6 +417,37 @@ static void subject_case(void)
+     CHECK(sfx->subject(&x, &s) == 0);
+     grain_service(5000);
+     CHECK(gain_last == 0 && sub_on == 1 && large_last == 1);
++    /* version 2, the masks alone: given to the driver while in force, with the large layout (the mask route's list) */
++    s.bloom = 0;
++    s.shading = -3;
++    s.pinhole = 2;
++    CHECK(sfx->subject(&x, &s) == 0);
++    CHECK(masks_key == 11 && masks_shade == -3 && masks_pin == 2 && (sfx->state() & OMK_STILLFX_MASKS));
++    CHECK(strstr(logtext(), "stills fx: masks in Live View and on the stills") != 0);
++    grain_service(5100);
++    CHECK(large_last == 1 && gain_last == 0);
++    n = masks_calls;
++    grain_service(5200);
++    CHECK(masks_calls == n);                                /* given once */
++    host_look_active = 1;                                   /* the look active: the masks off too */
++    grain_service(5300);
++    CHECK(masks_key == 0 && !(sfx->state() & OMK_STILLFX_MASKS));
++    host_look_active = 0;
++    grain_service(5400);
++    CHECK(masks_key == 11);
++    /* a Monochrome Profile (key 12) */
++    s.key = 12;
++    CHECK(sfx->subject(&x, &s) == 0 && sub_key == 12 && masks_key == 12);
++    /* refused by the driver: logged, none */
++    masks_rc = -3;
++    s.pinhole = 3;
++    CHECK(sfx->subject(&x, &s) == 0 && masks_key == 0 && !(sfx->state() & OMK_STILLFX_MASKS));
++    CHECK(strstr(logtext(), "stills fx: the masks not given to the driver (-3)") != 0);
++    masks_rc = 0;
++    s.key = 11;
++    s.bloom = 3;
++    s.shading = s.pinhole = 0;
++    CHECK(sfx->subject(&x, &s) == 0 && masks_key == 0);
+     /* none: the driver told, the layout back */
+     CHECK(sfx->subject(&x, 0) == 0);
+     grain_service(6000);
+diff --git a/tests/host/test_stillmask.c b/tests/host/test_stillmask.c
+new file mode 100644
+index 0000000..a1f8616
+--- /dev/null
++++ b/tests/host/test_stillmask.c
+@@ -0,0 +1,124 @@
++/* Host test of the masks of a still's effects (src/platform/om5m2/fw1100/stillmask.h, the code the driver runs): no
++ * effect - every sample full; the vignette dark or light in the corners, falling outwards along the diagonal, about 3
++ * stops at -5 and at most a stop at +5; Pin Hole full in the middle, darker outwards and with the level, round; White
++ * Edge the picture alone in the middle, less of it at the edges, reaching further in with the level; Shade clear in the
++ * middle and about 2.5 stops at its ends; Frame a black border with the inside full; the effects multiplied together.
++ * Prints "ok", or what failed. */
++#include <stdio.h>
++#include "omk_types.h"
++#include "stillmask.h"
++
++static u32 m[GND_SAMPLES / 2];
++static int bad;
++
++#define FAIL(...) do { fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); bad = 1; } while (0)
++
++static u32 at(u32 x, u32 y)
++{
++    return (m[(y * GND_W + x) / 2] >> ((x & 1) * 16)) & 0xffff;
++}
++
++int main(void)
++{
++    u32 x, y, g;
++    s32 sh;
++    u32 c, mid;
++
++    lv_mask_fill(m, 0, 0, 0);
++    for (y = 0; y < GND_H; y++)
++        for (x = 0; x < GND_W; x++)
++            if (at(x, y) != GND_FULL)
++                FAIL("plain not full at %u,%u: %u", x, y, at(x, y));
++    for (sh = -5; sh <= 5; sh++) {
++        if (!sh)
++            continue;
++        lv_mask_fill(m, sh, 0, 0);
++        mid = at(GND_W / 2, GND_H / 2);
++        c = at(0, 0);
++        if (sh < 0 && !(c < mid && mid >= GND_FULL - 2))
++            FAIL("vignette %d: corner %u middle %u", (int)sh, c, mid);
++        if (sh > 0 && !(c > mid && c <= GND_FULL * 2 + 2 && mid <= GND_FULL + 2))
++            FAIL("vignette %d: corner %u middle %u", (int)sh, c, mid);
++        for (x = 1; x < GND_W / 2; x++) {   /* along the diagonal towards the corner */
++            u32 a = at(GND_W / 2 - x, GND_H / 2 - x * GND_H / GND_W),
++                b0 = at(GND_W / 2 - x + 1, GND_H / 2 - (x - 1) * GND_H / GND_W);
++
++            if ((sh < 0 && a > b0) || (sh > 0 && a < b0))
++                FAIL("vignette %d: not monotonic at %u (%u, %u)", (int)sh, x, a, b0);
++        }
++        if (at(GND_W - 1, GND_H - 1) != c || at(GND_W - 1, 0) != c || at(0, GND_H - 1) != c)
++            FAIL("vignette %d: corners differ", (int)sh);
++    }
++    lv_mask_fill(m, -5, 0, 0);
++    if (at(0, 0) > GND_FULL / 6 || at(0, 0) < GND_FULL / 12)
++        FAIL("vignette -5: corner %u not about 3 stops", at(0, 0));
++    lv_mask_fill(m, 5, 0, 0);
++    if (at(0, 0) < GND_FULL * 3 / 2)
++        FAIL("vignette 5: corner %u not about a stop", at(0, 0));
++    {   /* Pin Hole and White Edge */
++        u32 lv, prev = GND_FULL + 1, e0;
++
++        for (lv = 1; lv <= 5; lv++) {
++            lv_mask_fill(m, 0, lv, 0);
++            if (at(GND_W / 2, GND_H / 2) < GND_FULL - 4 || at(30, 22) >= prev || at(0, 0) > GND_FULL / 2)
++                FAIL("pin hole %u: middle %u corner %u, inside %u (before %u)", lv, at(GND_W / 2, GND_H / 2), at(0, 0),
++                     at(30, 22), prev);
++            if (at(GND_W / 2 - 50, GND_H / 2) != at(GND_W / 2, GND_H / 2 - 50))
++                FAIL("pin hole %u: not round (%u, %u)", lv, at(GND_W / 2 - 50, GND_H / 2), at(GND_W / 2, GND_H / 2 - 50));
++            prev = at(30, 22);
++        }
++        lv_mask_fill(m, 0, 5, 0);
++        if (at(0, 0) != 0)
++            FAIL("pin hole 5: corner %u not black", at(0, 0));
++        lv_mask_fill(m, -3, 2, 0);
++        g = at(10, 10);
++        lv_mask_fill(m, 0, 2, 0);
++        if (g >= at(10, 10))
++            FAIL("pin hole with the vignette not darker (%u, %u)", g, at(10, 10));
++        prev = 1025;
++        for (lv = 1; lv <= 5; lv++) {
++            lv_edge_fill(m, lv);
++            if (at(GND_W / 2, GND_H / 2) != 1024 || at(0, 0) > 600)
++                FAIL("white edge %u: middle %u corner %u", lv, at(GND_W / 2, GND_H / 2), at(0, 0));
++            e0 = at(0, 0);
++            if (lv > 1 && e0 >= prev && e0)
++                FAIL("white edge %u: corner %u not whiter than %u", lv, e0, prev);
++            prev = e0;
++        }
++        lv_edge_fill(m, 5);
++        if (at(0, GND_H / 2) > 900 || at(GND_W / 2, 0) > 900 || at(GND_W / 2, GND_H / 4) < 1000)
++            FAIL("white edge 5: sides %u %u, inside %u", at(0, GND_H / 2), at(GND_W / 2, 0), at(GND_W / 2, GND_H / 4));
++        lv_edge_fill(m, 0);
++        if (at(0, 0) != 1024)
++            FAIL("white edge 0 not plain");
++    }
++    {   /* Shade top/bottom and left/right; Frame */
++        u32 f, end;
++
++        for (f = LV_FORM_SHADE_TB; f <= LV_FORM_SHADE_LR; f++) {
++            lv_mask_fill(m, 0, 0, f);
++            mid = at(GND_W / 2, GND_H / 2);
++            end = f == LV_FORM_SHADE_TB ? at(GND_W / 2, 0) : at(0, GND_H / 2);
++            if (mid < GND_FULL - 2 || end > GND_FULL / 4 || end < GND_FULL / 8)
++                FAIL("shade %u: middle %u end %u", f, mid, end);
++            if (f == LV_FORM_SHADE_TB ? at(0, GND_H / 2) < GND_FULL - 2 : at(GND_W / 2, 0) < GND_FULL - 2)
++                FAIL("shade %u: the other way not clear", f);
++            for (y = 1; y < GND_H / 2; y++)
++                if (f == LV_FORM_SHADE_TB && at(GND_W / 2, y - 1) > at(GND_W / 2, y))
++                    FAIL("shade %u: not monotonic at %u", f, y);
++        }
++        lv_mask_fill(m, 0, 0, LV_FORM_FRAME);
++        if (at(0, 0) || at(0, GND_H / 2) || at(GND_W / 2, 0) || at(GND_W - 1, GND_H - 1) || at(2, GND_H / 2))
++            FAIL("frame: border not black (%u %u %u)", at(0, 0), at(0, GND_H / 2), at(2, GND_H / 2));
++        if (at(GND_W / 2, GND_H / 2) < GND_FULL - 2 || at(12, GND_H / 2) < GND_FULL - 2 || at(GND_W / 2, 12) < GND_FULL - 2)
++            FAIL("frame: inside not full (%u %u)", at(12, GND_H / 2), at(GND_W / 2, 12));
++        if (at(LV_FRAME_IN + 1, LV_FRAME_IN + 1))
++            FAIL("frame: corner not rounded (%u)", at(LV_FRAME_IN + 1, LV_FRAME_IN + 1));
++        lv_mask_fill(m, -5, 0, LV_FORM_FRAME);
++        if (at(GND_W / 2, GND_H / 2) < GND_FULL - 2 || at(0, 0))
++            FAIL("frame with the vignette");
++    }
++    if (!bad)
++        puts("ok");
++    return bad;
++}

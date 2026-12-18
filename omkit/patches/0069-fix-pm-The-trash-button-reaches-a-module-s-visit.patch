@@ -1,0 +1,167 @@
+From cc7f308c019762398a1c17f05c1aa885517df327 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 17:15:46 +0000
+Subject: [PATCH] fix(pm): The trash button reaches a module's visit
+
+State 0x418 gives Delete its own action (0x60ed6476, word 0x61234464),
+which calls the action's body past its entry with 0x900e, so the key never
+reached drv_hook_pmkey: OMK_KEY_DELETE (API 44) never came (owner: the
+trash button does nothing in Studio; a log of 402 keys had none). During a
+module's visit the word points at the hooked entry, so the press comes as
+0x9016; the firmware's own word again when the visit ends. The release has
+no action of its own: OMK_KEY_DELETE_UP does not come this way.
+---
+ src/core/include/omk_drv.h      |  3 +++
+ src/core/ui.c                   | 10 ++++++++--
+ src/platform/om5m2/fw1100/drv.c | 25 +++++++++++++++++++++++++
+ tests/host/host_drv.c           |  6 ++++++
+ tests/host/test_core.c          | 15 ++++++++++++++-
+ 5 files changed, 56 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 1c2c9a3..40dd904 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -175,6 +175,9 @@ int drv_pm_key_active(void);
+  * the strip its own at the next redraw (any task, CPU 0) */
+ int drv_ui_draw(const void *cani, u32 size);
+ void drv_ui_draw_off(void);
++/* The trash button to a module's visit: on - the picture mode screen's Delete action word points at the hooked action,
++ * so the press reaches OMK_EV_PM_KEY as OMK_KEY_DELETE; off - the firmware's own again */
++void drv_pm_trash_route(int on);
+ int drv_prof_base(void);
+ u32 drv_prof_stored_mode(void);            /* the stored picture mode as the driver reads it (for the log) */
+ u32 drv_pm_ui_mode(void);                  /* API 48: the stored mode as the UI numbers it (0 Vivid), ~0u not known */
+diff --git a/src/core/ui.c b/src/core/ui.c
+index f810f7e..a5da1b4 100644
+--- a/src/core/ui.c
++++ b/src/core/ui.c
+@@ -83,6 +83,8 @@ u32 ui_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx)
+     drv_unlock(st);
+     if (!gen)
+         log_printf(OMK_LOG_WARN, "ui: %s: a visit is already open (%s)", m->name, v_owner ? v_owner->name : "?");
++    else
++        drv_pm_trash_route(1);              /* the trash button reaches the module's keys */
+     return gen;
+ }
+ 
+@@ -96,8 +98,10 @@ static int take(omk_mod *m, u32 gen)
+         v_gen = 0;
+     }
+     drv_unlock(st);
+-    if (ok)
++    if (ok) {
++        drv_pm_trash_route(0);
+         drv_ui_draw_off();                  /* the strip shows its own again (at the screen's next redraw) */
++    }
+     return ok;
+ }
+ 
+@@ -141,8 +145,10 @@ void ui_visit_revoke(u32 reason)
+         gen = 0;
+     }
+     drv_unlock(st);
+-    if (gen)
++    if (gen) {
++        drv_pm_trash_route(0);
+         drv_ui_draw_off();
++    }
+     if (gen && end)
+         end(gen, reason, ctx);
+ }
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 1d0eb1d..bb8bd2e 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -787,6 +787,31 @@ static void touch_deliver(void)
+     pmk_repaint = 0;
+ }
+ 
++/* The trash button (owner, 2026-12-14: "trash button does nothing" in Studio's tools; the log: no key 13 in 402). State
++ * 0x418's action table gives Delete its own action, 0x60ed6476 (word 0x61234464, research OM5II-BRICK-RISK.md): it reads
++ * setting 0x873 and, when 1, calls the action's body past its entry (0x60ed5c1d) with 0x900e - never the entry, where
++ * drv_hook_pmkey is. During a module's visit the word points at the entry instead (the old firmware line forwarded 0x9016
++ * there the same way), so the press comes as 0x9016; the firmware's own word again when the visit ends. The word is
++ * outside the watched range (pictprof.c) and visits begin and end on CPU 0: written through the cache. The release has no
++ * action of its own: OMK_KEY_DELETE_UP does not come this way */
++#define PM_DELETE_WORD 0x61234464
++#define PM_DELETE_STOCK 0x60ed6476
++
++void drv_pm_trash_route(int on)
++{
++    volatile u32 *w = (volatile u32 *)PM_DELETE_WORD;
++    static int told;
++
++    if (drv_cpu() != 0)
++        return;
++    if (on && *w == PM_DELETE_STOCK) {
++        *w = PMK_ACTION;
++        if (!told++)
++            log_printf(OMK_LOG_INFO, "pm: the trash button to the module's visit");
++    } else if (!on && *w == PMK_ACTION)
++        *w = PM_DELETE_STOCK;
++}
++
+ void drv_hook_pmkey(hook_regs *r)
+ {
+     omk_ev_pm_key d;
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 96d1b17..c055c01 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -249,6 +249,12 @@ int drv_ui_draw(const void *cani, u32 size)
+     return 0;
+ }
+ 
++int host_trash_route;
++void drv_pm_trash_route(int on)
++{
++    host_trash_route = on;
++}
++
+ void drv_ui_draw_off(void)
+ {
+     host_draw_off++;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index b5f7bc9..965242d 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1873,6 +1873,10 @@ static void test_visit(void)
+     g = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
+     CHECK(g != 0);
+     CHECK(ui_visit_now(&a) == g && ui_visit_now(&b) == 0 && ui_visit_any());
++    {   /* the trash button to the visit while it is open */
++        extern int host_trash_route;
++        CHECK(host_trash_route == 1);
++    }
+     CHECK(ui_visit_valid(&a, g) && !ui_visit_valid(&b, g) && !ui_visit_valid(&a, g + 1));
+     CHECK(ui_visit_begin(&b, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
+     CHECK(ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls) == 0);
+@@ -1983,6 +1987,10 @@ static void test_visit(void)
+     /* the module ends it: no callback; the generation is stale afterwards */
+     CHECK(ui_visit_end(&a, g) == 0);
+     CHECK(v_calls == 0 && ui_visit_now(&a) == 0 && !ui_visit_valid(&a, g) && !ui_visit_any());
++    {
++        extern int host_trash_route;
++        CHECK(host_trash_route == 0);       /* the firmware's own trash again */
++    }
+     CHECK(ui_visit_end(&a, g) == -1);
+     ui_visit_revoke(OMK_VISIT_END_LEAVE);                 /* nothing open: nothing called */
+     CHECK(v_calls == 0);
+@@ -1990,7 +1998,12 @@ static void test_visit(void)
+     /* core ends it: the callback once, with the generation and the reason */
+     g2 = ui_visit_begin(&a, OMK_UI_PICTMODE, visit_ended, &v_calls);
+     CHECK(g2 != 0 && g2 != g);
+-    ui_visit_revoke(OMK_VISIT_END_LEAVE);
++    {
++        extern int host_trash_route;
++        CHECK(host_trash_route == 1);
++        ui_visit_revoke(OMK_VISIT_END_LEAVE);
++        CHECK(host_trash_route == 0);
++    }
+     CHECK(v_calls == 1 && v_gen_seen == g2 && v_reason_seen == OMK_VISIT_END_LEAVE);
+     ui_visit_revoke(OMK_VISIT_END_LEAVE);
+     CHECK(v_calls == 1 && ui_visit_end(&a, g2) == -1);
+-- 
+2.43.0
+

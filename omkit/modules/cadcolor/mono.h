@@ -39,8 +39,11 @@ int mono_valid(const struct mono_look *l);
  * blend by share (mix_value). The name is A's */
 void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struct mono_look *out);
 /* Look l as Monochrome Profile p's (0..2) ten stock settings */
+extern int mono_effects_on;     /* round 28: [CADCOLOR] effects - halation and glow rows on Detail */
 void mono_cells(const struct mono_look *l, u32 p, u16 cells[MONO_CELLS], s16 values[MONO_CELLS]);
 const char *mono_label(int control);
+void mono_range(int control, int *lo, int *hi);   /* a value's limits (MC_FILTER: a value, not its place in the order) */
+int mono_filter_place(int value);                  /* the filter's place in the camera's order, 0..8 */
 /* The value as the camera names it ("Red", "Sepia", "+2"); buf of 8 for numbers */
 const char *mono_text(int control, int value, char buf[8]);
 /* One step of the dial on a row: the camera's own order for the filter */
@@ -56,8 +59,9 @@ int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next);
 enum mono_page { MP_LIBRARY, MP_EDITOR, MP_NAME, MP_MANAGE, MP_CONFIRM };
 enum mono_op { MO_STAR, MO_COPY, MO_RENAME, MO_DELETE, MO_REPLACE, MO_HOME };
 enum mono_action { MA_PASS, MA_DRAW, MA_APPLY, MA_SAVE, MA_COMMIT, MA_MORE, MA_LEAVE_DRAFT, MA_SLOTS, MA_LEAVE };
-/* The Manage rows (INFO on a library entry): favourite and edit as new copy; a saved copy also rename and delete */
-enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_COUNT };
+/* The Manage rows (More on a library entry, R5-16 as colour's): Edit, Duplicate, a saved copy's Rename, the favourite,
+ * then a saved copy's Delete - or Restore built-in version for one standing in for a preset */
+enum mono_manage { MM_STAR, MM_COPY, MM_RENAME, MM_DELETE, MM_SLOTS, MM_EDIT, MM_RESTORE, MM_COUNT };
 enum mono_tool { MT_BASE, MT_FILTER, MT_TONING, MT_TONE, MT_DETAIL, MT_COUNT };
 enum { MC_BASE=MC_COUNT, MC_MIXB, MC_SHARE, MC_EFFECT_OFF };   /* Base's rows: Start from, Mix with, B's share */
 extern const char *const mono_tools[MT_COUNT];
@@ -69,8 +73,10 @@ struct mono_ui {
     int page, cursor, count, choice, letter, renaming, slot;
     int tool, focus, row[MT_COUNT], base, editing, source, dirty;
     int live;                               /* adjusting over Live View (R4-9, as colour's R4-7): chips, Left / Right the control */
+    int rail;                               /* R5-13: on the rail of tools (Left from the first control): Up / Down the tool */
     int mixb, share;                        /* Mix with: a list index, -1 none; B's share 0..100 in tens */
     int op, op_index;                       /* MA_SAVE: what and on which list index */
+    int origin;                             /* R5-16: the preset + 1 the draft's new copy stands in for, 0 none */
     struct mono_look draft;
     char name[LOOK_NAME + 1];
     const char *message;
@@ -78,7 +84,12 @@ struct mono_ui {
 /* List index i (presets, then the archive's copies) */
 const struct mono_look *mono_at(const struct mono_archive *a, int i);
 void mono_open(struct mono_ui *ui, const struct mono_archive *a, int slot, int applied);
-int mono_manage_rows(const struct mono_ui *ui, int rows[MM_COUNT]);
+int mono_manage_rows(const struct mono_ui *ui, const struct mono_archive *a, int rows[MM_COUNT]);
+/* R5-16: a saved copy named as a preset stands in for it (an edit of the preset, saved under its name): list index i's
+ * preset + 1 (0 none); the copy standing in for preset p, -1 none */
+int mono_origin(const struct mono_archive *a, int i);
+void mono_new_name(struct mono_ui *ui, const struct mono_archive *a);   /* "Mono NN", standing in for none */
+int mono_stand_in(const struct mono_archive *a, int p);
 /* The editor on list index i (-1: neutral settings) for a new copy: 0 - refused (ui->message says why) */
 void mono_edit_from(struct mono_ui *ui, const struct mono_archive *a, int i);
 int mono_edit(struct mono_ui *ui, const struct mono_archive *a, int writable, int i);

@@ -71,6 +71,7 @@ Caduceus is built and tested against OMKit release 0.2.0's loader (`omkit/OMKIT_
 | `OMKIT/CADCOLOR/STUDIO.BIN` | Studio's built-in looks. The package's |
 | `OMKIT/CADCOLOR/LOOKS.BIN` | the looks of the shelf without Studio. Keep yours if you made your own |
 | `OMKIT/CADCOLOR/STUDY2A.DAT`, `STUDY2B.DAT`, `MONO2A.DAT`, `MONO2B.DAT` | your saved recipes, written by the camera. **Keep yours**; never mix one pair's A file with another's B file |
+| `OMKIT/GRAIN/*.GRN` | OMKit's 11 film grain tiles (CC BY 4.0, `README.TXT` there): Studio's grain types. The package's |
 | `OMKIT/STORE/` | what each module remembers (the look on each profile, WB records). **Keep yours** |
 | `OMKIT/LOG/CORE.LOG` | the log. Delete it when it gets long |
 
@@ -104,10 +105,18 @@ adds:
 | Section | Setting | |
 |---|---|---|
 | `[CADCOLOR]` | `scp = off` | the control panel's Picture Mode cell opens the camera's own screen, not Studio |
-| | `home = cc` / `cp` | colour recipes go to Color Creator (default) or to Colour Profiles 1–3 |
-| | `shelf = off` | no Studio and no shelf: INFO on a Colour Profile steps through the looks |
-| | `fullscreen = off` | without `STUDIO.BIN` only: the small shelf over the strip |
-| | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN`; glow, halation and clarity need `[optics] layer = on` |
+| | `home = cc` / `cp` | colour recipes go to Color Creator or to Colour Profiles 1–3 (`cp`, the default since 2026-12-12) |
+| | `studio = off` | no Studio: no key or entry handler, no drawing buffer, no library read. The recipes last applied keep applying (`CURRENT.DAT`); the camera's own screens stay. (`shelf` and `fullscreen` went with the old shelf on 2026-12-10) |
+| | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN` (in the package from CADCOLOR 0.25); glow, halation and clarity need `[optics] layer = on` |
+| | `mono_preview = off` | a mono tool's filter and toning previewed in Live View before Save (R4-9; on by default since CADCOLOR 0.13) |
+| | `lib_preview = off` | the strip's highlighted look not shown over Live View (R5-16; on by default since CADCOLOR 0.23) |
+| | `lib_cells = off` | on a Colour Profile home, the strip's highlighted look (and a draft) shown with its tables only: its saturations, Contrast, Sharpness and Highlights / Midtones / Shadows not written into the profile while shown (round 24, CADCOLOR 0.29, on by default; the profile's own come back when the preview ends without OK) |
+| | `half_press_keeps = off` | a half-press (or the screen's timeout) over a look highlighted on the strip does not keep it: the profile's own settings come back at the next key, as before CADCOLOR 0.32 (on by default: the highlighted look becomes the profile's, as OK; round 27) |
+| | `stock_live = off` | Stock as before CADCOLOR 0.33: a camera mode changes only with OK, and Studio opened over a camera mode lands on a look (on by default: a highlighted stock mode is the camera's at once, MENU puts back the one found, a half-press keeps it; Studio lands on the mode in force) |
+| | `camera_base = on` | the Base page's Camera base and Mix in rows, and the camera base a recipe holds (off by default since 0.33: Natural) |
+| | `effects = on` | the stills-only effects on Detail (halation, glow, clarity, vignette, the graduated ND) and their rendering; also set `[optics] layer = on` (off by default since 0.33: grain only) |
+| | `cc_mono = red` | experiment (R5-9): Color Creator rendered as monochrome through Studio's tables, the filter named (none, yellow, orange, red, green, yellow-green, magenta, blue, cyan); off by default |
+| | `mono_home = cc` | R5-9 (0.17, home = cc only): OK on a Monochrome recipe applies it to Color Creator - no switch to Monochrome n. Off (`mono`) by default until the camera shows clean grey stills |
 | | `palette = navy` | Studio's colours: `navy` (navy and peach, the default), `slate` (slate and teal), `graphite` (graphite and blue) or `warm` (the first brown and gold) |
 | | (no setting) | Studio colours chosen in the camera (library → INFO → More → Studio colours; OK steps through Navy, Warm, Slate, Graphite) are kept in `STYLE.DAT` beside `CURRENT.DAT` and win over `palette`. Delete `STYLE.DAT` to go back to the setting |
 | | `names = off` | the camera's own mode names: without it, the control panel and the picture mode caption show the recipe a mode holds |
@@ -118,7 +127,9 @@ adds:
 | `[CADPMTO]` | `timeout = 0..32` | seconds the Picture Mode screen stays open after the last input (30) |
 | `[CADND]` | `nd16 = 16`, `32`, `64` | what Live ND16 shoots as (the camera's menus still say ND16) |
 | `[CADWB]` | `mono = off` | Monochrome Profiles share one white balance |
+| `[optics]` | `start = boot` | the glow and halation layer set up at boot (before 0037), not at its first use (a recipe or look with glow, halation or clarity, 8 s after start at the earliest) |
 | `[optics]`, `[grain]` | OMKit's | glow, halation and grain settings ([OMKit's config](https://github.com/necrostaz/omkit/blob/main/docs/config.md)) |
+| `[grain] live` | ours (core 0052) | a colour mode's grain in Live View, percent of the Monochrome Profile's Live View strength: 100 by default, 0 off, up to 400 |
 
 ## Updating
 

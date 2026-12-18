@@ -16,9 +16,22 @@ enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET, SH_SETTINGS };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
-                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL };
+                 SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL,
+                 SR_EDIT, SR_RESTORE };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
 #define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
+/* The stock editor as the panel shows it (cadcolor.c fills it from stockedit.c) */
+#define SE_ROWS 6
+struct se_view {
+    int n, sel;
+    const char *title;                      /* the mode's name */
+    const char *name[SE_ROWS], *value[SE_ROWS];
+    int pos[SE_ROWS];                       /* the knob 0..1000 */
+    unsigned char sat[SE_ROWS];             /* 1 - a saturation: its bar in the mode's colour */
+    unsigned char steps[SE_ROWS], at[SE_ROWS];   /* a choice (Gradation, an effect, ...): its places and the one set; 0 a bar */
+    unsigned rgb;                           /* the mode's colour (lib_mode_rgb) */
+    const char *message;                    /* a note: not written, ... */
+};
 struct studio_style {
     enum studio_page page;
     int starred, letter;
@@ -49,6 +62,8 @@ struct studio_style {
     int held_item;          /* home = cc, another mode up: the recipe Color Creator holds (a muted dot), -1 none */
     int stock_n;            /* the Camera tab: the camera's own modes (UI numbers) and whether each is offered now */
     const u8 *stock_mode, *stock_on;
+    /* A stock mode's own settings being edited (owner, 2026-12-14; core API 49), over Live View: 0 - not */
+    const struct se_view *stock_ed;
     struct recipe sel;      /* colour: the selected recipe's values, for its summary */
     const struct mono_look *mono_sel;  /* mono: the selected recipe */
     /* The workspace (ST_WORKSPACE) */
@@ -60,17 +75,39 @@ struct studio_style {
     const char *ws_ok;      /* OK's hint on the tool list */
     const char *ws_base, *ws_blend;    /* the names of Start from and Blend with */
     /* A sheet over the page */
-    int sheet, sheet_row, sheet_n, sheet_rows[6];
+    int sheet, sheet_row, sheet_n, sheet_rows[7];
     const char *sheet_title, *sheet_body;
     int name_back;          /* ST_NAME: the page MENU returns to */
     int home_draft;         /* SH_HOME: OK saves and applies the workspace's recipe (not the library's) */
-    const char *paste_label, *paste_from;  /* paste_label: also Reset <tool> (one sheet at a time) */
-    int ws_point;           /* the Tone curve tool's Points mode: the point chosen, -1 not in it */
-    int wb_live;            /* R4-8: the WB shift shows in Live View (the draft keeps the camera's WB mode) */
-    int ws_bars;            /* R4-11: Colour over Live View shows its bars by H, S, L (INFO), not the wheel */
+    const char *paste_label, *paste_from;  /* the Paste row's label and source */
+    const char *reset_label;               /* round 14: the Reset <tool> row (INFO's sheet, SH_RESET) */
+    int restore_builtin;    /* R5-16: Restore names the built-in version (a mono preset), not the card's */
+    int lib_preview;        /* R5-16: the strip's highlighted look is over Live View */
+    int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
+    int wb_pending;         /* round 13: the draft's WB goes to the camera in the next OK press */
+    int cc_live;            /* round 12: the draft's saturations, Contrast, Sharpness and tone show on Color Creator */
+    int wb_live;            /* R4-8: the draft's WB shows in Live View (its shift; a mode or Kelvin change as gains where
+                               both temperatures are known) */
+    int ws_rail;            /* R5-13: on the rail (Left from a tool's first control): Up / Down the tool */
+    int ws_view[8];         /* R5-13: each tool's view over Live View (ws_views, INFO the next; Colour 1: the bars) */
+    int ws_part;            /* R5-14: the part of a tool's panel the D-pad is on (WS_PART_*) */
+    int ws_half;            /* R5-14: on a pair, 0 its first bar, 1 its second */
+    int ws_peek;            /* R5-15: the trash button held - Live View only, no panels */
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
-    int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */
+    int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */    /* R5-16: the library as a filmstrip over Live View */
+    int lib_card;           /* INFO: the highlighted look's recipe card, until INFO again */
+    int (*lib_src)(int item);              /* where an item came from: LS_* bits */
+    int (*lib_recipe)(int item,struct recipe *out);     /* a colour item's values: 0 given */
+    const struct mono_look *(*lib_mono)(int local);     /* a mono item's (local index) */
+    const char *lib_dest;   /* where OK puts the look ("Colour Profile 2") */
 };
+/* R5-16: an item's provenance - loaded (from the card, or a preset that came with Studio), made in camera, changed in
+   camera since it was loaded */
+enum { LS_CARD = 1, LS_CAMERA = 2, LS_EDITED = 4, LS_BUILTIN = 8 };   /* LS_BUILTIN: Studio's own (the mono presets) */
+/* R5-14 (owner round 15): the parts of a tool's panel, top to bottom; the D-pad moves between them, the front dial
+   changes the one highlighted, the rear dial is the tool. SWITCH: the views; COLOUR: the colour (Colour); ROW: H, S, L
+   as one row (Colour, all colours and wheel); CTL: a control (a pair's each bar its own, ws_half) */
+enum { WS_PART_CTL, WS_PART_SWITCH, WS_PART_COLOUR, WS_PART_ROW };
 /* The palette by name (OMKIT.INI [CADCOLOR] palette): navy, slate, graphite, warm; its index, -1 unknown (the default) */
 #define STUDIO_PALETTES 4
 #define STUDIO_PALETTE_DEFAULT 3
@@ -78,6 +115,23 @@ int studio_palette(const char *name);
 int studio_palette_set(int k);           /* by index: k, or -1 (nothing changed) */
 int studio_palette_now(void);
 const char *studio_palette_label(int k);
+/* R5-13 phase 4 (touch, R5-12): the last Live View frame's touch areas, as it drew them. studio_hit: what is at x, y
+ * (HIT_PICTURE: none of them - the picture itself, or anything while the panels are hidden) */
+enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR, HIT_GRID };
+struct st_hit {
+    int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
+    int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */
+    int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1);
+                               r < 0: upright, y from x+w+r (lo) up to x-r (hi) */
+    int choice;
+    int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side) */
+};
+int studio_hit(int x,int y,struct st_hit *out);
+int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */
+/* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press
+ * (a finger down: a slider under it is held) then drags to x, y; a swipe in from the left edge. 1: taken */
+enum st_touch { ST_TAP, ST_PRESS, ST_DRAG, ST_EDGE_SWIPE };
+int studio_touch(int kind,int x,int y);
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *view,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *style,const struct edit *edit);
 #endif

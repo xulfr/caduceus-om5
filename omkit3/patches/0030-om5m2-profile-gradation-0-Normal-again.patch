@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 14:45:30 +0000
+Subject: [PATCH] om5m2: profile gradation 0 (Normal) again
+
+Stock Natural's live view context has gradation 0, and the firmware's
+tone choice gives the contrast curve to Normal only; 1 is High Key, which
+ignores the contrast. The report that led to 1 was about the editor's
+drawn curve, not the picture.
+---
+ src/core/prof.c                      |  8 ++++----
+ src/platform/om5m2/fw1100/pictprof.c | 15 +++++++--------
+ 2 files changed, 11 insertions(+), 12 deletions(-)
+
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 799c0ff..90c9c2c 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -27,12 +27,12 @@ static u32 kept = OMK_PROF_NONE;            /* the profile in the store */
+ #define FW_CACHE_INV 0
+ #endif
+ 
+-/* [core] profile_gradation (debug builds): the gradation given with a profile, 1 (default, the camera's working
+- * Contrast) or 0 (OMKit 0.3.0's) - pictprof.c GRADATION_PROFILE */
++/* [core] profile_gradation (debug builds): the gradation given with a profile, 0 (default, Normal: the contrast acts)
++ * or 1 (High Key) for a comparison - pictprof.c GRADATION_PROFILE */
+ #ifdef OMK_DEBUG
+-#define PROF_GRAD (cfg_int("core", "profile_gradation", 1) ? 1u : 0u)
++#define PROF_GRAD (cfg_int("core", "profile_gradation", 0) ? 1u : 0u)
+ #else
+-#define PROF_GRAD 1u
++#define PROF_GRAD 0u
+ #endif
+ 
+ #define UPKEEP_MS 1000
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 87ef4b3..9d77d7f 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -143,14 +143,13 @@
+ #define S_SHARP 28694                       /* u16 */
+ #define S_CONTRAST 28700                    /* u16 */
+ #define S_GRADATION 28702                   /* u16: setting 105 as it is, S -> D+5524 -> B+1797 */
+-/* The gradation a profile's shot and live view are given. Firmware code: the tone choice 0x603e7f72 gives B+1797 = 1
+- * (High Key, 0x60541d42), -1 (Low Key) and 2 (Auto) a curve of their own before it looks at the contrast, and OMKit
+- * 0.3.0 (PR 4, not tried on a camera) gives 0 for that reason. The camera says otherwise: with 1 (OMKit 0.2.0) the
+- * profiles' Contrast acted, with 0 (card 0027, 2026-12-18 run CAB66961: Contrast +1, +2 reached live view's context,
+- * A+756 = 1, 2) it did nothing, in live view and on the shots, colour and monochrome. So the value written here is not
+- * B+1797 as it is (the field's way from S and A to B is not read). 1 by default; a debug build's [core]
+- * profile_gradation = 0 gives OMKit 0.3.0's value back for a comparison (drv_prof_grad) */
+-#define GRADATION_PROFILE 1
++/* The gradation a profile's shot and live view are given: 0, Normal. Firmware code: the tone choice 0x603e7f72 gives
++ * B+1797 = 1 (High Key, 0x60541d42), -1 (Low Key) and 2 (Auto) a curve of their own before it looks at the contrast;
++ * only Normal takes the contrast curve (OMKit 0.3.0, PR 4). The camera agrees: stock Natural's live view context has
++ * A+754 = 0 (2026-12-18 log, run 2E1EA84F). The 2026-12-18 report that Contrast did nothing was Studio's drawn curve,
++ * which left Contrast out (no shot was compared); 1 for a while (patch 0028) gave High Key, which ignores the contrast.
++ * A debug build's [core] profile_gradation sets another value for a comparison (drv_prof_grad) */
++#define GRADATION_PROFILE 0
+ static u32 grad_now = GRADATION_PROFILE;
+ #define S_EFFECT 28705                      /* u8 */
+ #define S_SATURATION 28732                  /* u16 */

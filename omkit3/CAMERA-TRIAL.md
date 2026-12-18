@@ -1,0 +1,105 @@
+# OMKit 0.3.0 line: first camera trial (written 2026-12-17)
+
+Host-built and OM-Emu only. Nothing here has run on a camera. Card files only: OMKit 0.3.0's loader stub is
+byte-identical to the 0.2.0 queue's, so the loader already on the camera stays as it is. Nothing to flash.
+
+## Before you start
+- Keep your old card's `OMKIT` folder (copy it off). Copy `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT`
+  and `STYLE.DAT` from its `OMKIT/CADCOLOR` into this card's `OMKIT/CADCOLOR`.
+- Use the debug card (`caduceus3-...-debug.zip`): log level debug and the RAM log that outlives a restart.
+  The answers are in `OMKIT/LOG/CORE.LOG`. Going back is copying the old `OMKIT` folder back.
+- Studio is on (`[CADCOLOR] studio = on`; the debug card also logs each Studio key as `trace:` lines). Its screens
+  are drawn by core's renderer (the service `core.draw`); a touch over Studio's whole screen goes to Studio, not to the
+  camera's screen under it (`[CADDRV] touch = pass` gives every touch back to the camera).
+- **Safe mode.** `OMKIT/START.REC` records each start. If the camera stops twice in a row while the same extension or
+  module starts, it is turned off and the log says so at every start (delete `OMKIT/START.REC` to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
+  taken at once after power-on held it, and that start ran without Studio, D53).
+
+## What to try, in order
+1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
+   `CADDRV: the modules are ready`, and the line `boot: ready at ... ms` (each module's load and init times beside it).
+   Compare with a 0.2.0 log: is ready the same or earlier?
+2. **Quick picture** (priority 2, stills ready: D49-D51). On a Colour Profile with a recipe and grain, power on and
+   shoot at once. The first JPEG may take a moment longer; does it have everything (colours, tone, grain, effects),
+   not stock and not a mix? The log says `boot: first still at ... ms`, `stills ready: CADCOLOR ready, N ms` and
+   `CADDRV ready, N ms`, and `stills ready: a still of key 11 waited N ms` if it had to wait. Then the same on a plain
+   profile and on Natural: no wait line. A `released by the ceiling` warning means a hold never cleared: send the log.
+   From the second power-on with this card, core holds those stills from its own start (`stills ready: the stills of
+   keys ... held from the start for CADDRV`, D54), so even a shot in the first two seconds should come out right; the
+   very first power-on after copying the card cannot know its holders yet. The same goes for the profile itself: from
+   the second power-on, core puts the last Colour or Monochrome Profile back at about 1.8 s (`profiles: the last run's
+   ... profile N in force from the start`), so a fast first shot on a Monochrome Profile should be mono (D55).
+3. **Picture Mode screen**. Open it from the control panel (OK on Picture Mode). Step through the profiles, OK on one,
+   leave. Does the profile stick, with the right name in the control panel? Does the screen stay 30 s (CADPMTO)?
+4. **White balance per profile** (CADWB): change WB on one profile, change profile and back.
+5. **Live ND32/64** comes from OMKit's own LIVEND module now, not CADND: check it still works as before.
+6. **Sharpness below -2** on a profile (stills).
+7. A half-press while the Picture Mode screen is open, and power off with it open: no hang, no restart.
+8. **Studio from the control panel** (priority 3). OK on the Picture Mode cell: does Studio open straight away, with no
+   stock screen first? Step through the library, OK on a look, MENU back; INFO on the strip. Leave with a half-press.
+   In the log: `ui: full screen started: kind 7` and `ui: full screen over: kind tables back` each time.
+   **Photo walk restarts (D52)**: open and close Studio this way ten times or more, from Live View and from the
+   viewfinder. The cache call suspected of the three restarts is gone; does the camera ever restart now?
+9. **Touch over Studio**: tap and slide on Studio's screen. Does the screen under it stay put? The log says
+   `CADDRV: touch: held back from the camera over a whole-screen drawing` at start and `touch: N held back` after.
+10. **The broker** (in the log at start): `hooks: CADDRV: 19 sites in`, no `held by` or `differs` lines. Set a Picture
+   Mode timeout in CADPMTO and check the screen keeps it (the timer's words now switch through the broker, with the
+   cache written back and dropped - the first time this runs on CPU 0).
+11. **Grain on a profile** (D43). Apply a recipe with grain (Studio's grain types) to a Colour Profile or to Color
+   Creator, shoot JPEG and RAW+JPEG. Does the JPEG have the grain, the RAW none? The log says `stills fx: subject key 11`
+   (9 for Color Creator), `the subject's stills (key 11) take the effects`, a `grain: shot N ... route mask ... built`
+   line per still in the debug log, and no `no grain` line. Then a profile without grain and a stock mode: no grain.
+   The first stills with the new route on this line: if one stops the camera, send the log.
+12. **Glow and halation** - only on the effects card (`caduceus3-...-debug-effects.zip`: `[optics] effects = on`,
+   `[CADCOLOR] effects = on`, OMKit's programs in `OMKIT/DSP` and lens tables in `OMKIT/LENS`). A recipe with glow and halation on a profile: are they
+   on the JPEG? The log: `stills fx: owned by CADDRV (effects in RAW on)`, `fx: effects in RAW: Bloom, Halation`, and a
+   phase line per still. Boot time with the effects card next to the debug card's (the engine's programs load at start).
+13. **Masks and the ART effects on a profile** (D46): a recipe with vignette, then Pin Hole, White Edge, Shade and
+   Frame. In Live View and on the JPEG? The log: `stills fx: masks in Live View and on the stills`.
+14. **Monochrome Profiles' effects** (D47, D70): a mono look's Effects tab (one effect at a time) and Detail's Halation,
+   Glow and Clarity (with effects on). Apply to a Monochrome Profile, shoot: on the JPEG? The log: `subject key 12`.
+
+15. **The new effects on a profile** (effects card only; D61-D66). These run on the image engine with programs that
+   have only run on the film look's stills so far, so try them one at a time and send the log after each:
+   - **Glow and halation shape**: Studio's Glow shape and Halation shape (radius, threshold) at -2 and +2: the halo
+     wider or tighter, starting from brighter or dimmer light. Log: `fx: still: Star Light 0, clarity 0, shape ...`.
+   - **Clarity** +5 then -5 on a recipe without glow: + crisper mid-size detail (edges of buildings, faces), - softer;
+     no halo or dark ring around bright edges, no colour shift, nothing at the frame's edges.
+   - **Soft Focus**: the whole picture soft and glowing (OMKit's soft lens, f/4.3). Log: `fx: lens soft f/4.3 on the
+     stills`.
+   - **Blur top/bottom** and **left/right**: a sharp band across the middle (or down the middle), blurred towards the
+     edges. Left/right's band is narrower near the top and bottom by design (D64); tell me if it looks wrong. Log: `fx:
+     lens blur top and bottom on the stills` (or `left and right`).
+   - **Star Light**: night lights or sun glints get 8-point stars (rays about 190 px, diagonals longer). It is the
+     riskiest one (its program runs on a grid it has not run on before): check the right edge of the frame for odd
+     streaks, and whether the still finishes writing. If it hangs, pull the battery, send `CORE.LOG`, and set the
+     recipe's effect back to none (nothing turns it off by itself). A refused still says `(Star Light refused)`.
+   Each still's log has `fx: still: Bloom ..., lens ...; N ms` - send that time too (these add engine time per still).
+
+16. **Card 0028's fixes** (Tom's 0027 log, D67-D72):
+   - **Contrast**: Tone curve's Contrast at -2 and +2, colour and mono: visible in Live View and on the JPEG? To
+     compare, set `[core] profile_gradation = 0` in `OMKIT.INI` (debug card) and try again.
+   - **Fast mono shot**: Monochrome Profile in force, power off, on, shoot at once. Live View mono from the start, and
+     the JPEG mono (with its filter)?
+   - **Control panel at power-on**: open it straight away. Is C1's picture there, and Studio ready, sooner?
+   - **Mono Effects tab**: a mono look's Effects tab as colour's, one effect at a time; Detail has Halation, Glow and
+     Clarity. Apply, shoot: the log has `stills fx: subject key 12`.
+   - **Soft Focus, Blur, Star Light, Clarity** now appear (they were missing because 0027's module was stale).
+
+17. **Card 0029** (D73, D74):
+   - **Fast first shot**: on a Monochrome Profile, power on and shoot as fast as you can. The log's `profiles: shooting
+     hook at` and `in force from the start` lines should now come sooner after `core from` (the `boot: ready` line)
+     than the 0.2-0.6 s on card 0028. A shot before core starts (in the first 1-2 s) is still the camera's own: say if you can still get one.
+   - **Carousel early**: open the control panel and Picture Mode as soon as you can. Studio should open by itself once
+     the modules are ready; the log says `its entry, late` and then `the entry given`.
+
+18. **Card 0030** (D75, D76):
+   - **Contrast**: on a colour and a mono profile's Tone curve, move Contrast: a gold line over the curve now shows the
+     tone with Contrast (steeper for +, flatter for -) as you move it. Save and shoot at Contrast +2 and -2: the photos
+     should differ clearly in shadows and highlights (they did not on cards 0028-0029).
+   - **Mono Tone curve keys**: the rear dial picks the point, Down goes to Contrast, Up back to the point, as colour.
+
+## What is not on this card (see omkit3/DECISIONS.md)
+- The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
+  does not carry mono effects (D47). Soft Focus, Blur and Star Light are stills only (no Live View preview).
+- If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

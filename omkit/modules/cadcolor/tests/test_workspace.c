@@ -53,18 +53,21 @@ static int reached[WP_COUNT];
 static void tools(void)
 {
     struct ws_ctl c[WS_CTLS];
+    for (int ch = 0; ch < WS_CHANNELS; ch++)   /* the Tone curve's channels: R G B their own points; the grade's zones */
     for (int t = 0; t < WT_COUNT; t++)
         for (int s = 0; s < 12; s++) {
+            ws_channel = ch;
+            ws_zone = ch;
             int n = ws_controls(t, s, c);
             CHECK(n > 0 && n <= WS_CTLS);
             for (int i = 0; i < n; i++) {
                 CHECK(c[i].label && c[i].label[0]);
                 if (c[i].kind == CK_NUM || c[i].kind == CK_PAIR || c[i].kind == CK_KELVIN) {
-                    CHECK(c[i].front >= 0 && c[i].front < WP_COUNT);
-                    reached[c[i].front] = 1;
+                    CHECK(c[i].front >= 0 && (c[i].front < WP_COUNT || c[i].front == WP_EFFECT));
+                    reached[c[i].front == WP_EFFECT ? WP_ART : c[i].front] = 1;   /* the effect: the ART effect's */
                 }
                 if (c[i].kind == CK_PAIR) {
-                    CHECK(c[i].rear == c[i].front + 1);
+                    CHECK(c[i].rear == c[i].front + 1 || (c[i].front == WP_GRAIN && c[i].rear == WP_GRAIN_TYPE));
                     reached[c[i].rear] = 1;
                 } else
                     CHECK(c[i].rear == -1);
@@ -73,7 +76,42 @@ static void tools(void)
             }
         }
     for (int p = 0; p < WP_COUNT; p++)
-        CHECK(reached[p]);                  /* every setting a recipe holds has a control */
+        CHECK(reached[p] || p == WP_GRAIN_COLOUR || (p >= WP_GFINE && p < WP_GFINE + 3) ||
+              (p >= WP_GND && p <= WP_GND_TILT));   /* a zone's fine hue:
+                                                        its Hue's steps (ws_step) */   /* every setting a recipe holds has a control, but the grain's
+                                                        colour (round 22: film grain only; kept in the format) */
+    ws_channel = 2;
+    CHECK(ws_controls(WT_TONE, 0, c) == 5 && c[0].front == WP_RGB + 5 && c[4].front == WP_RGB + 9);   /* G: no Contrast */
+    ws_channel = 0;
+    ws_zone = 3;
+    CHECK(ws_controls(WT_SPLIT, 0, c) == 3 && c[0].front == WP_GHUE);   /* global: no Blending or Balance */
+    ws_zone = 1;
+    CHECK(ws_controls(WT_SPLIT, 0, c) == 5 && c[0].front == WP_TINT + 2 && c[2].front == WP_GLUM + 1);
+    {   /* a zone's hue in 10 degree steps: its colour and between; reset both */
+        struct ws_draft d;
+        struct recipe v;
+        memset(&d, 0, sizeof(d));
+        d.blend = WS_OFF;
+        d.base.v[EV_TINTS + 2] = 3;         /* midtones Red, position 9 */
+        ws_value(&d, &v);
+        CHECK(ws_grade_pos(&v, 1) == 9 && ws_grade_deg(9) == 330 && ws_grade_deg(6) == 0);   /* the tints' Red 330, Red-orange 0 */
+        ws_step(&d, WP_TINT + 2, -1);       /* back 10 degrees: on in the tints' order */
+        ws_value(&d, &v);
+        CHECK(v.v[EV_TINTS + 2] == 3 && v.x[RX_GR_FINE + 1] == 1 && ws_grade_pos(&v, 1) == 10 && ws_grade_deg(10) == 320);
+        ws_step(&d, WP_TINT + 2, -1);
+        ws_value(&d, &v);
+        CHECK(v.v[EV_TINTS + 2] == 4 && v.x[RX_GR_FINE + 1] == -1 && ws_grade_pos(&v, 1) == 11);
+        ws_step(&d, WP_TINT + 2, 12);
+        ws_value(&d, &v);
+        CHECK(ws_grade_pos(&v, 1) == 35 && v.v[EV_TINTS + 2] == 0 && v.x[RX_GR_FINE + 1] == -1);   /* round */
+        ws_reset(&d, WP_TINT + 2);
+        ws_value(&d, &v);
+        CHECK(v.v[EV_TINTS + 2] == 3 && !v.x[RX_GR_FINE + 1]);
+        ws_step(&d, WP_GHUE, 1);            /* 10 degrees more: position back one */
+        ws_value(&d, &v);
+        CHECK(v.x[RX_GR_HUE] == 35);
+    }
+    CHECK(ws_controls(WT_TONE, 0, c) == 6 && c[5].front == WP_CONTRAST);
     CHECK(ws_controls(WT_COLOUR, 13, c) == 3 && c[0].front == WP_HUE + 1);   /* the sector wraps */
 }
 
@@ -113,23 +151,33 @@ static void values(void)
                 open_on(&d, &base);
                 ws_set(&d, p, x);
                 ws_value(&d, &v);
-                int want = is_colour(p) ? (x % 12 + 12) % 12 : x < lo ? lo : x > hi ? hi : x;
+                int want = is_colour(p) ? (x % 12 + 12) % 12 : p == WP_GHUE ? (x % 36 + 36) % 36 : x < lo ? lo : x > hi ? hi : x;
                 CHECK(ws_get(&v, p) == want && d.dirty && !recipe_check(&v));
                 for (int q = 0; q < WP_COUNT; q++)
                     if (q != p)
                         CHECK(ws_get(&v, q) == ws_get(&base, q) || (p == WP_SHARP && q == WP_SHARP));
                 if (is_colour(p))
-                    CHECK(d.adj[p] >= -5 && d.adj[p] <= 6);   /* the shorter way round */
+                    CHECK(d.adj[p] >= -5 && d.adj[p] <= 6);
+                if (p == WP_GHUE)
+                    CHECK(d.adj[p] >= -17 && d.adj[p] <= 18);   /* the shorter way round */
             }
             /* a dial's steps from either end stop there (a colour wraps) */
             open_on(&d, &base);
             ws_step(&d, p, 100);
             ws_value(&d, &v);
-            CHECK(ws_get(&v, p) == (is_colour(p) ? (ws_get(&base, p) + 24) % 12 : hi));
+            if (is_colour(p)) {             /* a zone's hue: 24 steps of 10 degrees */
+                struct recipe b0;
+                open_on(&d, &base);
+                ws_value(&d, &b0);
+                ws_step(&d, p, 100);
+                ws_value(&d, &v);
+                CHECK(ws_grade_pos(&v, (p - WP_TINT) / 2) == (ws_grade_pos(&b0, (p - WP_TINT) / 2) + 36 - 24) % 36);
+            } else
+                CHECK(ws_get(&v, p) == (p == WP_GHUE ? (ws_get(&base, p) + 36 - 24) % 36 : hi));
             for (int k = 0; k < 3; k++)     /* a dial turn moves at most 24 steps: Kelvin has 55 */
                 ws_step(&d, p, -100);
             ws_value(&d, &v);
-            CHECK(is_colour(p) || ws_get(&v, p) == lo);
+            CHECK(is_colour(p) || p == WP_GHUE || ws_get(&v, p) == (p == WP_PINHOLE || p == WP_WEDGE ? 1 : lo));   /* round 50: a strength holds at 1 */
         }
         /* the look mirrors the values */
         open_on(&d, &base);
@@ -218,7 +266,7 @@ static void resets(void)
     ws_reset(&d, WP_TINT + 1);              /* nothing to reset: not dirty */
     CHECK(!d.dirty);
     ws_reset(&d, -1);
-    ws_reset(&d, WP_COUNT);
+    ws_reset(&d, WP_COUNT + 1);         /* WP_COUNT is the Effects choice (WP_EFFECT) */
     CHECK(!d.dirty);
 }
 
@@ -234,7 +282,7 @@ static void texts(void)
     CHECK(!strcmp(ws_text(&r, WP_TINT, b), "Yellow-green") && !strcmp(ws_text(&r, WP_TINT + 1, b), "10"));
     r.look.sat[2] = -5;
     CHECK(!strcmp(ws_text(&r, WP_SAT + 2, b), "-5") && !strcmp(ws_text(&r, WP_SAT, b), "0"));
-    CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "1 hue") && !strcmp(ws_summary(WT_SPLIT, &r, b), "1 band"));
+    CHECK(!strcmp(ws_summary(WT_COLOUR, &r, b), "1 hue") && !strcmp(ws_summary(WT_SPLIT, &r, b), "1 zone"));
     CHECK(!strcmp(ws_summary(WT_TONE, &r, b), "Straight") && !strcmp(ws_summary(WT_DETAIL, &r, b), "Standard"));
     r.look.contrast = 1;
     r.v[EV_SHARP] = -5;
@@ -278,22 +326,118 @@ static void format_v2(void)
     v.x[RX_KELVIN] = RX_KELVIN_HI;
     CHECK(!strcmp(ws_text(&v, WP_KELVIN, t), "14000 K"));
     /* Detail: Sharpness, Halation and its shape (radius front, threshold rear), Glow and its shape, Grain (grain, its
-     * colour), Clarity, Vignette - each with a note */
+     * colour), Clarity - each with a note */
     int n = ws_controls(WT_DETAIL, 0, c);
-    CHECK(n == 10 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
+    CHECK(n == 7 && c[1].front == WP_HALATION && c[2].kind == CK_PAIR && c[2].front == WP_HALATION + 1 &&
           c[2].rear == WP_HALATION + 2 && c[3].front == WP_GLOW && c[4].rear == WP_GLOW + 2);
-    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].rear == WP_GRAIN_COLOUR &&
-          c[6].front == WP_CLARITY && c[7].front == WP_SHADING && c[7].kind == CK_NUM);
-    /* the graduated ND (core API 42): stops and line, then edge and tilt */
-    CHECK(c[8].kind == CK_PAIR && c[8].front == WP_GND && c[8].rear == WP_GND_LINE && c[9].front == WP_GND_EDGE &&
-          c[9].rear == WP_GND_TILT);
+    /* round 30: Grain one pair - its strength, then its tile */
+    CHECK(c[1].kind == CK_NUM && c[1].note && c[5].kind == CK_PAIR && c[5].front == WP_GRAIN &&
+          c[5].rear == WP_GRAIN_TYPE && c[6].front == WP_CLARITY);
+    /* R5-42 (owner 2026-12-14: one effect at a time): Effects - the effect, then the strength of the vignette, Pin Hole
+     * or White Edge, only the one in force shown */
+    struct ws_ctl e[WS_CTLS];
+    CHECK(ws_controls(WT_FX, 0, e) == 4 && e[0].front == WP_EFFECT && e[0].kind == CK_NUM);
+    CHECK(e[1].front == WP_SHADING && e[2].front == WP_PINHOLE && e[3].front == WP_WEDGE && e[3].note);
+    memset(&v, 0, sizeof(v));
+    CHECK(ws_effect(&v) == WE_NONE && ws_ctl_hidden(e, 1, &v) && ws_ctl_hidden(e, 2, &v) && ws_ctl_hidden(e, 3, &v));
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "None") && !strcmp(ws_text(&v, WP_EFFECT, t), "None"));
+    CHECK(ws_lo(WP_EFFECT) == 0 && ws_hi(WP_EFFECT) == WE_COUNT - 1 && ws_hi(WP_ART) == RX_ART_EFFECTS);
+    CHECK(!strcmp(ws_text(&v, WP_PINHOLE, t), "Off") && ws_lo(WP_WEDGE) == 0 && ws_hi(WP_PINHOLE) == RX_ART_MAX);
+    v.x[RX_SHADING] = -2;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Vignette") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Standard"));
+    CHECK(!ws_ctl_hidden(e, 1, &v) && ws_ctl_hidden(e, 2, &v));
+    v.x[RX_PINHOLE] = 3;                    /* an older recipe with two: the core's order */
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "Pin Hole") && !strcmp(ws_text(&v, WP_PINHOLE, t), "3") && !rx_check(v.x));
+    CHECK(ws_ctl_hidden(e, 1, &v) && !ws_ctl_hidden(e, 2, &v));
+    v.x[RX_WHITE_EDGE] = 2;
+    CHECK(!strcmp(ws_summary(WT_FX, &v, t), "White Edge") && !ws_ctl_hidden(e, 3, &v));
+    v.x[RX_ART] = 3;
+    CHECK(ws_effect(&v) == WE_BLUR_TB && !strcmp(ws_summary(WT_FX, &v, t), "Blur top/bottom") &&
+          ws_ctl_hidden(e, 3, &v) && !strcmp(ws_text(&v, WP_ART, t), "Blur top/bottom") && !rx_check(v.x));
+    v.x[RX_ART] = RX_ART_EFFECTS + 1;
+    CHECK(rx_check(v.x) == 1 + RX_ART);
+    v.x[RX_ART] = 0;
+    v.x[RX_WHITE_EDGE] = RX_ART_MAX + 1;
+    CHECK(rx_check(v.x) == 1 + RX_WHITE_EDGE);
+    {   /* choosing: one effect - the others 0, its strength kept or a middle one; the dial along, held at the ends */
+        struct ws_draft dr;
+        struct recipe r;
+        memset(&dr, 0, sizeof(dr));
+        dr.blend = WS_OFF;
+        dr.base.x[RX_PINHOLE] = 4;          /* the base has Pin Hole 4 */
+        ws_value(&dr, &r);
+        CHECK(ws_get(&r, WP_EFFECT) == WE_PINHOLE);
+        ws_set(&dr, WP_EFFECT, WE_SOFT);    /* Soft Focus */
+        ws_value(&dr, &r);
+        CHECK(r.x[RX_ART] == 1 && !r.x[RX_PINHOLE] && !r.x[RX_SHADING] && !r.x[RX_WHITE_EDGE] && dr.dirty);
+        ws_step(&dr, WP_EFFECT, -5);        /* back to Pin Hole (over Frame, Shade, White Edge), its strength 3 (a middle one: the base's was cleared) */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 3 && !r.x[RX_ART]);
+        ws_step(&dr, WP_EFFECT, -1);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_VIGNETTE && r.x[RX_SHADING] == -2 && !r.x[RX_PINHOLE]);
+        ws_step(&dr, WP_EFFECT, -5);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_NONE);
+        ws_step(&dr, WP_EFFECT, 40);        /* 24 at most a turn; held at the last */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_COUNT - 1 && r.x[RX_ART] == 2 && ws_we_art(WE_COUNT - 1) == 2);   /* Star Light */
+        ws_reset(&dr, WP_EFFECT);           /* the base's again */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 4 && !r.x[RX_ART]);
+        CHECK(!strcmp(ws_effect_note(WE_NONE), "One effect at a time") && ws_effect_note(WE_BLUR_TB)[0] && !strcmp(ws_effect_note(WE_FRAME), "Live View and stills, with grain"));
+        /* round 50: a strength steps over 0 (the vignette) or holds at 1 - the effect stays */
+        ws_set(&dr, WP_EFFECT, WE_VIGNETTE);
+        ws_set(&dr, WP_SHADING, -2);
+        ws_step(&dr, WP_SHADING, 1);
+        ws_step(&dr, WP_SHADING, 1);
+        ws_value(&dr, &r);
+        /* round 51: + darker on the panel, the data's sign the other way */
+        CHECK(ws_effect(&r) == WE_VIGNETTE && ws_get(&r, WP_SHADING) == 1 && r.x[RX_SHADING] == -1);
+        CHECK(!strcmp(ws_text(&r, WP_SHADING, t), "+1") || !strcmp(ws_text(&r, WP_SHADING, t), "1"));
+        ws_step(&dr, WP_SHADING, -1);
+        ws_value(&dr, &r);
+        CHECK(r.x[RX_SHADING] == 1);
+        ws_step(&dr, WP_SHADING, 3);
+        ws_value(&dr, &r);
+        CHECK(r.x[RX_SHADING] == -3 && ws_get(&r, WP_SHADING) == 3);
+        ws_set(&dr, WP_EFFECT, WE_PINHOLE);
+        ws_step(&dr, WP_PINHOLE, -9);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_PINHOLE && r.x[RX_PINHOLE] == 1);
+        ws_set(&dr, WP_EFFECT, WE_WEDGE);
+        ws_step(&dr, WP_WEDGE, -9);
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_WEDGE && r.x[RX_WHITE_EDGE] == 1);
+        /* round 49: without [CADCOLOR] art_effects the ART effects are not offered, and a recipe's is not shown */
+        ws_art_on = 0;
+        ws_set(&dr, WP_EFFECT, WE_STAR);    /* round 55: held at Frame, the last without it (Soft Focus, Blur, Star Light) */
+        ws_value(&dr, &r);
+        CHECK(ws_effect(&r) == WE_FRAME && r.x[RX_ART] == 7 && ws_hi(WP_EFFECT) == WE_FRAME && !r.x[RX_WHITE_EDGE]);
+        r.x[RX_ART] = 1;
+        CHECK(ws_effect(&r) == WE_NONE);
+        r.x[RX_ART] = 2;
+        CHECK(ws_effect(&r) == WE_NONE);
+        r.x[RX_ART] = 5;
+        CHECK(ws_effect(&r) == WE_SHADE_TB && !strcmp(ws_text(&r, WP_EFFECT, t), "Shade top/bottom"));
+        ws_art_on = 1;
+    }
+    /* round 21: the grain type - its name; round 30: never hidden (faded while the grain is off) */
+    memset(&v, 0, sizeof(v));
+    CHECK(!strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Classic 400") && !ws_ctl_hidden(c, 5, &v));
+    v.x[RX_GRAIN] = 1;
+    v.x[RX_GRAIN_TYPE] = RX_GRAIN_TYPES - 1;
+    CHECK(!ws_ctl_hidden(c, 5, &v) && !strcmp(ws_text(&v, WP_GRAIN_TYPE, t), "Cine 500T") && !rx_check(v.x));
+    CHECK(ws_lo(WP_GRAIN_TYPE) == 0 && ws_hi(WP_GRAIN_TYPE) == RX_GRAIN_TYPES - 1);
+    v.x[RX_GRAIN_TYPE] = RX_GRAIN_TYPES;
+    CHECK(rx_check(v.x) == 1 + RX_GRAIN_TYPE);
     memset(&v, 0, sizeof(v));
     CHECK(!strcmp(ws_text(&v, WP_GND, t), "Off") && !strcmp(ws_text(&v, WP_GND_EDGE, t), "Soft"));
     v.x[RX_GND] = -2;
     v.x[RX_GND_LINE] = 3;
     v.x[RX_GND_TILT] = -1;
     CHECK(!strcmp(ws_text(&v, WP_GND, t), "Bottom 2") && !strcmp(ws_text(&v, WP_GND_LINE, t), "+15 %") &&
-          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_DETAIL, &v, t), "Grad ND"));
+          !strcmp(ws_text(&v, WP_GND_TILT, t), "-10 deg") && !strcmp(ws_summary(WT_FX, &v, t), "None"));
     v.x[RX_GND] = 4;
     CHECK(rx_check(v.x) == 1 + RX_GND);
     memset(&v, 0, sizeof(v));
@@ -318,6 +462,15 @@ static void format_v2(void)
 
 int main(void)
 {
+    ws_base_on = ws_effects_on = 1;         /* every row; round 28's defaults checked below */
+    ws_art_on = 1;                          /* round 49: the ART effects offered (art_effects = on) */
+    {
+        struct ws_ctl c[WS_CTLS];
+        ws_base_on = ws_effects_on = 0;
+        CHECK(ws_controls(WT_BASE, 0, c) == 3);                          /* Start from, Blend with, Amount */
+        CHECK(ws_controls(WT_DETAIL, 0, c) == 2 && c[1].front == WP_GRAIN && c[1].rear == WP_GRAIN_TYPE);   /* round 30 */
+        ws_base_on = ws_effects_on = 1;
+    }
     format_v2();
     tools();
     ranges();

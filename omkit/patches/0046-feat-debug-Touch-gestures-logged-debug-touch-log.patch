@@ -1,0 +1,133 @@
+From 71e27d7652f36ac46ba5455e044d2b7230148348 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 18:27:26 +0000
+Subject: [PATCH] feat(debug): Touch gestures logged ([debug] touch = log)
+
+The gesture engine's callback word is given a trampoline that copies
+each gesture (code, x, y, extras, CPU) into an uncached ring and then
+calls the kept callback unchanged. The core task logs the ring. Off by
+default; nothing is changed or held back.
+---
+ src/platform/om5m2/fw1100/pictprof.c | 60 ++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s   | 22 +++++++++-
+ 2 files changed, 81 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 5ee2d76..05c9dbc 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -996,11 +996,71 @@ int drv_nd_ext(u32 step)
+ 
+ static void nd_mark(void);
+ 
++/* Touch gestures (R5-7, research/OM5II-TOUCH-EVENTS-2026-12-10.md in Caduceus), [debug] touch = log only for now: the
++ * gesture engine 0x601ac742 calls one registered callback, the word TP_CB (calls (a1), a0 = the record: +0 the gesture,
++ * +4 a pointer to u16 x, y on the 720 x 480 screen, +8 / +12 a slide's or flick's extra). The word is given
++ * drv_tramp_touch (thunks.s): drv_touch_seen copies the gesture into touch_ring, then the callback kept in touch_orig
++ * runs as before - nothing is changed or held back. Any task, any CPU: the ring and touch_orig through the uncached
++ * alias only. The core task (touch_service) swaps the word in, again if the firmware registers anew, and logs */
++#define TP_ON 0x620c894cu                   /* u8, 1 - the engine registered (tp_gesture_register 0x601ac566) */
++#define TP_CB 0x620c8984u
++#define TOUCH_RING 8
++void drv_tramp_touch(void);                 /* thunks.s */
++u32 drv_touch_orig;                         /* thunks.s reads it (uncached) */
++static u32 touch_ring[TOUCH_RING][5];       /* gesture, x | y << 16, extra, extra, the CPU */
++static u32 touch_seq;                       /* written by the touch task only */
++static int touch_on = -1;
++
++void drv_touch_seen(const u32 *rec)
++{
++    volatile u32 *seq = (volatile u32 *)((u32)&touch_seq + UNCACHED), n = *seq;
++    volatile u32 *r = (volatile u32 *)((u32)touch_ring[n % TOUCH_RING] + UNCACHED);
++    const u16 *xy = (const u16 *)rec[1];
++
++    r[0] = rec[0];
++    r[1] = xy ? (u32)xy[0] | (u32)xy[1] << 16 : 0xffffffffu;
++    r[2] = rec[2];
++    r[3] = rec[3];
++    r[4] = drv_cpu();
++    *seq = n + 1;
++}
++
++static void touch_service(void)
++{
++    static u32 seen;
++    volatile u32 *cb = mem_word(TP_CB), *orig = mem_word((u32)&drv_touch_orig);
++    u32 n, now;
++
++    if (touch_on < 0) {
++        const char *t = cfg_str("debug", "touch", "off");
++        touch_on = t[0] == 'l' && t[1] == 'o' && t[2] == 'g' && !t[3];
++    }
++    if (!touch_on)
++        return;
++    now = *cb;
++    if (((const volatile u8 *)(TP_ON + UNCACHED))[0] == 1 && now && now != (u32)drv_tramp_touch) {
++        *orig = now;                        /* before the swap: a gesture in between still finds its callback */
++        *cb = (u32)drv_tramp_touch;
++        log_printf(OMK_LOG_INFO, "touch: gestures logged ([debug] touch = log; the callback %x kept)", now);
++    }
++    n = *(volatile u32 *)((u32)&touch_seq + UNCACHED);
++    if (n - seen > TOUCH_RING) {
++        log_printf(OMK_LOG_INFO, "touch: %u gestures not logged", n - seen - TOUCH_RING);
++        seen = n - TOUCH_RING;
++    }
++    for (; seen != n; seen++) {
++        volatile u32 *r = (volatile u32 *)((u32)touch_ring[seen % TOUCH_RING] + UNCACHED);
++        log_printf(OMK_LOG_INFO, "touch: gesture %x at %u, %u (extra %x %x) on cpu %u", r[0], r[1] & 0xffff, r[1] >> 16,
++                   r[2], r[3], r[4]);
++    }
++}
++
+ /* Core task, every loop, with or without a profiles owner: the property reader's word and the ND mark */
+ void drv_nd_service(void)
+ {
+     nd_service();
+     nd_mark();
++    touch_service();
+ }
+ 
+ void drv_prof_prepare(void)
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 78f9ca7..222c7c6 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -17,7 +17,7 @@
+ 	.global	_drv_tramp_take, _drv_ui_read, _drv_ui_write, _drv_ui_write4, _drv_ui_avail
+ 	.global	_drv_tramp_alloc, _drv_tramp_lvr, _drv_tramp_lva, _drv_fw_mode_changed
+ 	.global	_drv_item_level, _drv_item_vivid, _drv_item_curve, _drv_item_cc, _drv_tramp_c3d, _drv_c3d_swap, _drv_tramp_c3d7, _drv_tramp_hint
+-	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_ui_call_write, _drv_ui_call_selectable, _drv_prop_tramp, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
++	.global	_drv_item_strip, _drv_call_a0, _drv_ui_timer, _drv_ui_call_write, _drv_ui_call_selectable, _drv_prop_tramp, _drv_tramp_touch, _drv_tramp_scp_pm, _drv_tramp_pm_built, _drv_nd_sel
+ 	.global	_drv_vg_create_path, _drv_vg_clear_path, _drv_vg_append, _drv_vg_draw_path, _drv_vg_destroy_path, _drv_vg_create_paint
+ 	.global	_drv_vg_set_color, _drv_vg_set_paint, _drv_vg_destroy_paint, _drv_vg_seti, _drv_vg_setfv, _drv_vg_setf, _drv_vg_load_identity, _drv_vg_clear
+ 	.global	_drv_column_color, _drv_column_look, _drv_mf0, _drv_mf1, _drv_mf2, _drv_mf3, _drv_mf4, _drv_mf5, _drv_mf6, _drv_mf7
+@@ -2011,6 +2011,26 @@ _drv_prop_tramp:
+ 	mov	d3,d0
+ 	ret	[d2,d3,a2,a3],28
+ 
++# R5-7 ([debug] touch = log, pictprof.c touch_service): the gesture engine's callback word 0x620c8984 (0x601ac7b2: a0 the
++# record, calls (a1); tp_gesture_post 0x601accb3 the same). drv_touch_seen(record) copies it (uncached ring), then the
++# callback kept in drv_touch_orig (read through the uncached alias) with d0, d1, a0 as they came; its d0 back
++_drv_tramp_touch:
++	movm	[d2,d3,a2,a3],(sp)
++	add	-12,sp
++	mov	d0,d2
++	mov	d1,d3
++	mov	a0,a2
++	mov	a0,d0
++	add	-32,sp
++	call	_drv_touch_seen,[],0
++	add	32,sp
++	mov	d2,d0
++	mov	d3,d1
++	mov	a2,a0
++	mov	(_drv_touch_orig+0x40000000),a3
++	calls	(a3)
++	ret	[d2,d3,a2,a3],28
++
+ # The Live ND step selector 0x6023c850 (a jmp there): d0 the step, d2 the EV unit (1..3); d2 = step x unit for steps
+ # 1..6 (stock: 1..4), back to its store 0x6023c875; other steps to its error path 0x6023c87b. d0, d1 scratch, as stock
+ _drv_nd_sel:
+-- 
+2.43.0
+

@@ -1,0 +1,135 @@
+From 46d097a4f14cef617e679abda64d68350b62dda8 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 18:46:08 +0000
+Subject: [PATCH] fix(pm): The control panel's Picture Mode entry from core's
+ start; the leave to shooting 100 ms
+
+The two entry sites are installed at core's start, not at the first module's
+registration: an entry before the modules' handlers are called (the second or so
+while they load) goes back to shooting instead of leaving the camera's own screen
+open. OMK_PM_LEAVE_SHOOTING's screen timeout is 100 ms (was 300): the camera's own
+strip showed for that moment after OK.
+---
+ src/core/event.c                |  5 +++++
+ src/core/include/omk_drv.h      |  1 +
+ src/core/include/omk_ev.h       |  1 +
+ src/core/main.c                 |  2 ++
+ src/platform/om5m2/fw1100/drv.c | 19 ++++++++++++++++++-
+ tests/host/host_drv.c           |  4 ++++
+ 6 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/event.c b/src/core/event.c
+index f665e3d..81bab86 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -239,6 +239,11 @@ void ev_next(omk_ev *ev)
+  *    call is counted apart (contended, a warning in the log): the handlers did not see it.
+  * The check and the claim are one step under drv_lock: without it a task switch between them let two tasks run the
+  * handlers together, and the first to finish cleared the flag under the other */
++int ev_is_active(void)
++{
++    return active;
++}
++
+ int ev_dispatch(u32 event, void *data, ev_orig_fn orig, void *ctx)
+ {
+     omk_ev ev;
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 40dd904..2be4a20 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -53,6 +53,7 @@ void drv_sleep(u32 ms);
+ /* Core task wait that hooks can cut short: drv_wait_init(1) makes the RTOS event flag (core task, once); drv_wait(ms) -
+  * 1 if woken; drv_wake() - from a task on CPU 0, not under drv_lock. Without the flag drv_wait is drv_sleep */
+ int drv_wait_init(int on);
++void drv_pm_entry_early(void);              /* the control panel's Picture Mode entry hooked from core's start */
+ int drv_wait(u32 ms);
+ void drv_wake(void);
+ int drv_wait_state(void);                   /* > 0 the flag, 0 not made, < 0 given up */
+diff --git a/src/core/include/omk_ev.h b/src/core/include/omk_ev.h
+index d285a89..bd429fa 100644
+--- a/src/core/include/omk_ev.h
++++ b/src/core/include/omk_ev.h
+@@ -13,6 +13,7 @@ int ev_dispatch(u32 event, void *data, ev_orig_fn orig, void *ctx);
+ int ev_register(omk_mod *m, u32 event, u32 phase, int priority, omk_handler fn, void *ctx);
+ void ev_drop_module(omk_mod *m);            /* the module failed module_init: its handlers are removed */
+ void ev_activate(void);                     /* after all modules are loaded */
++int ev_is_active(void);                     /* 1 once ev_activate ran: the modules' handlers are called */
+ void ev_next(omk_ev *ev);
+ int ev_defer(omk_mod *m, void (*fn)(void *arg), void *arg);
+ void ev_service(u32 now);                   /* service loop: deferred calls, counters to the log */
+diff --git a/src/core/main.c b/src/core/main.c
+index 4072fa0..18540af 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -410,6 +410,8 @@ void core_main(void)
+         log_printf(OMK_LOG_WARN, "boot: no event flag for the core task, plain sleep");
+     log_checkpoint("boot: installing power hooks");
+     power_install();
++    drv_pm_entry_early();                   /* the control panel's Picture Mode from now: not the camera's own screen
++                                               while the modules load */
+     taskdump_setup(omk_ms());               /* before the modules: its buffer is taken from the arena first */
+     optics_setup();                         /* [optics] probe: the step's block from the arena, before the modules too */
+     dbg_start();                            /* its buffers too; the run before; the USB operations */
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index bb8bd2e..1efde41 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -599,7 +599,9 @@ static void pm_next_clear(void)
+         for (i = 0; i < PM_NEXT_ARGS_N; i++)
+             ((volatile u16 *)PM_NEXT_ARGS)[i] = 0;
+ }
+-#define PM_LEAVE_MS 300                     /* OMK_PM_LEAVE_SHOOTING: the screen's timeout, after its repaint */
++#define PM_LEAVE_MS 100                     /* OMK_PM_LEAVE_SHOOTING: the screen's timeout, after its repaint (owner
++                                               2026-12-14: 300 ms showed the camera's own strip after OK; a half-press
++                                               shows none) */
+ #define PM_STATE_SHOOTING 0x108             /* the state the screen's own OK on the strip goes to (OM-Emu, stock) */
+ void drv_tramp_scp_pm(void);                /* thunks.s */
+ void drv_tramp_pm_built(void);
+@@ -673,6 +675,14 @@ static void entry_orig(void *data, void *ctx)
+     ((omk_ev_pm_entry *)data)->taken = 0;   /* nobody took it: the screen as the camera has it */
+ }
+ 
++/* Core's start (owner 2026-12-14: the control panel's Picture Mode opened the camera's own screen for the second or so
++   before the modules were ready, and stayed there): the two sites from the start, not from the first module's
++   registration; an entry before the modules' handlers are called goes back to shooting (drv_pm_built) */
++void drv_pm_entry_early(void)
++{
++    (void)drv_pm_entry_install();
++}
++
+ /* _drv_tramp_pm_built: the constructor has built, stored and shown the screen */
+ void drv_pm_built(void)
+ {
+@@ -688,6 +698,13 @@ void drv_pm_built(void)
+         log_printf(OMK_LOG_INFO, "pm: control panel entry dropped (%u ms, origin %u / %u)", late, origin, entry_origin);
+         return;
+     }
++    if (!ev_is_active()) {                 /* the modules not ready: back to shooting as OK leaves, not the camera's
++                                               screen to stay in - the next press opens the modules' */
++        log_printf(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms): back to shooting", late);
++        if (!pm_timer_set(PM_LEAVE_MS))
++            log_printf(OMK_LOG_INFO, "pm: no timer: the camera's screen stays");
++        return;
++    }
+     d.from = OMK_PM_FROM_SCP;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+     d.taken = 1;
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index c055c01..6b28263 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -538,6 +538,10 @@ u32 drv_ev_other_cpu(u32 event)
+ int host_wakes, host_rtc_ok = 1;
+ u32 host_rtc_sec, host_rtc_frac;
+ 
++void drv_pm_entry_early(void)
++{
++}
++
+ int drv_wait_init(int on)
+ {
+     return on ? 1 : 0;
+-- 
+2.43.0
+

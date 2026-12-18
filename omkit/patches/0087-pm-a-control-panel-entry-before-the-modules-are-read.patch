@@ -1,0 +1,112 @@
+From 261062bde9eab4615fdbfcc4ec0c1c7d0df96f03 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 17:05:08 +0000
+Subject: [PATCH] pm: a control panel entry before the modules are ready waits
+ for them on the camera's screen
+
+Owner, round 60: Picture Mode from the control panel before the modules were ready went back to shooting, and it took
+a few tries until Studio stuck. The screen now stays, its timer every 100 ms, and the entry is given to the modules as
+soon as they are ready; a key ends the wait (the camera's screen); after 6 s back to shooting as before.
+---
+ src/platform/om5m2/fw1100/drv.c | 65 +++++++++++++++++++++++++++++----
+ 1 file changed, 57 insertions(+), 8 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index e166190..6491977 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -683,13 +683,24 @@ void drv_pm_entry_early(void)
+     (void)drv_pm_entry_install();
+ }
+ 
++/* Core 0087 (owner, round 60: the control panel's Picture Mode before the modules were ready went back to shooting,
++ * and it took a few tries until Studio stuck): an entry before the modules are ready waits on the camera's screen - its
++ * timer every ENTRY_POLL_MS - and is given to the modules as soon as they are; a key meanwhile ends the wait (the
++ * camera's screen as it is); after ENTRY_WAIT_MS back to shooting as before */
++#define ENTRY_POLL_MS 100
++#define ENTRY_WAIT_MS 6000
++static volatile u32 entry_wait;             /* omk_ms of the early entry | 1; 0 none */
++static void entry_give(u32 late);
++
+ /* _drv_tramp_pm_built: the constructor has built, stored and shown the screen */
+ void drv_pm_built(void)
+ {
+-    omk_ev_pm_entry d;
+-    u32 late, origin, taken;
++    u32 late, origin;
+ 
+-    if (drv_cpu() != 0 || !entry_armed)
++    if (drv_cpu() != 0)
++        return;
++    entry_wait = 0;                         /* a screen built anew: no older wait goes on */
++    if (!entry_armed)
+         return;
+     entry_armed = 0;
+     late = omk_ms() - entry_ms;
+@@ -698,13 +709,24 @@ void drv_pm_built(void)
+         log_printf(OMK_LOG_INFO, "pm: control panel entry dropped (%u ms, origin %u / %u)", late, origin, entry_origin);
+         return;
+     }
+-    if (!ev_is_active()) {                 /* the modules not ready: back to shooting as OK leaves, not the camera's
+-                                               screen to stay in - the next press opens the modules' */
+-        log_printf(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms): back to shooting", late);
+-        if (!pm_timer_set(PM_LEAVE_MS))
+-            log_printf(OMK_LOG_INFO, "pm: no timer: the camera's screen stays");
++    if (!ev_is_active()) {                 /* the modules not ready: the screen waits for them (core 0087) */
++        if (pm_timer_set(ENTRY_POLL_MS)) {
++            entry_wait = omk_ms() | 1;
++            log_printf(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms): waiting for them", late);
++        } else
++            log_printf(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms); no timer: the "
++                       "camera's screen stays", late);
+         return;
+     }
++    entry_give(late);
++}
++
++/* GUI task: the control panel's entry to the modules */
++static void entry_give(u32 late)
++{
++    omk_ev_pm_entry d;
++    u32 taken;
++
+     d.from = OMK_PM_FROM_SCP;
+     d.item = drv_setting_read(PMK_ITEM_NOW) & 0xffff;
+     d.taken = 1;
+@@ -841,6 +863,33 @@ void drv_hook_pmkey(hook_regs *r)
+     }
+     entry_armed = 0;                        /* API 33: the screen is past its entry */
+     d.code = r->d0 & 0xffff;
++    if (entry_wait && omk_ms() - entry_wait > ENTRY_WAIT_MS + 1000)
++        entry_wait = 0;                     /* stale (the screen went another way): forgotten */
++    if (entry_wait) {                       /* core 0087: an early entry waits for the modules */
++        u32 waited = omk_ms() - entry_wait;
++
++        if (d.code != PMK_TIMEOUT) {
++            entry_wait = 0;
++            log_printf(OMK_LOG_INFO, "pm: the wait for the modules ended by a key (%x) after %u ms: the camera's screen",
++                       d.code, waited);
++        } else if (ev_is_active()) {
++            entry_wait = 0;
++            log_printf(OMK_LOG_INFO, "pm: the modules ready after %u ms on the screen: the entry given", waited);
++            entry_give(waited);
++            r->result = 0;
++            return;
++        } else if (waited < ENTRY_WAIT_MS && pm_timer_set(ENTRY_POLL_MS)) {
++            r->result = 0;
++            return;
++        } else {
++            entry_wait = 0;
++            log_printf(OMK_LOG_INFO, "pm: the modules not ready after %u ms: back to shooting", waited);
++            if (pm_timer_set(PM_LEAVE_MS)) {
++                r->result = 0;
++                return;
++            }
++        }
++    }
+     if (d.code == PMK_TIMEOUT && drv_edp_full_ending())
+         drv_edp_settle_key();               /* the tables back at the screen's own key, then its timeout closes it */
+     if (drv_edp_full_ending()) {            /* a full drawing is coming down: no key reaches the screen or a module */
+-- 
+2.43.0
+

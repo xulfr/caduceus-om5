@@ -27,6 +27,14 @@ export default async function (g) {
         console.log('CORE.LOG ' + n + ' bytes:\n' + Buffer.from(M.dbgRead(buf, n)).toString('latin1').replace(/\r/g, '').replace(/^/gm, '| '));
       } else console.log('CORE.LOG: none');
     } catch (e) { console.log('CORE.LOG: not read (' + e.message + ')'); }
+    if (process.env.OMK_DUMP) {   // ADDR:LEN:FILE - guest memory to a host file (for OMKit's tools/hookcheck.py; local only,
+      const [a, n, f] = process.env.OMK_DUMP.split(':');   // never committed: it is firmware)
+      const fs = await import('node:fs');
+      const len = Number(n), out = Buffer.alloc(len);
+      for (let o = 0; o < len; o += 0x10000) Buffer.from(M.dbgRead(Number(a) + o, Math.min(0x10000, len - o))).copy(out, o);
+      fs.writeFileSync(f, out);
+      console.log(`DUMP ${a} ${len} bytes -> ${f}`);
+    }
     if (process.env.OMK_READ_CELLS) {   // settings read back through the firmware's raw reader (OMKit's drv_setting_read)
       // an id written gNNN is read through the firmware's getter 0x602d000d instead (OMKit's drv_setting_get, prof_read):
       // the WB shifts 1580..1605 read 0 through the raw reader
@@ -38,13 +46,20 @@ export default async function (g) {
     const want = process.env.OMK_EXPECT_MS === undefined ? null : Number(process.env.OMK_EXPECT_MS);
     if (want !== null) {
       if (!arms.length) throw new Error('the picture mode timer was never armed');
-      if (ms.length !== 1 || ms[0] !== want) throw new Error(`timer armed with ${JSON.stringify(ms)} ms, expected ${want}`);
+      // OMK_TOUCH_MS: the screen's timer during a whole-screen visit also arms the touch poll (CADDRV, 40 ms)
+      const also = process.env.OMK_TOUCH_MS ? Number(process.env.OMK_TOUCH_MS) : null;
+      const other = ms.filter((v) => v !== want && v !== also);
+      if (!ms.includes(want) || other.length) throw new Error(`timer armed with ${JSON.stringify(ms)} ms, expected ${want}`);
     }
     console.log('ASSERTIONS passed');
     return;
   }
   g.__pmTimer = true;
   M.dbgWrite(0x61e43b88, new Uint8Array([0, 0xf0, 0, 0]));
+  // The data cache routines' drain of the CPU's bus buffer (0x6084417a: read, set and wait on 0x98100000 + 0x400 * CPU,
+  // a register OM-Emu does not model) skipped to its end with a bra: the write-back-and-drop 0x60844232 that the
+  // broker's word_set calls (core's drv_code_word) then returns as it does on the camera. Outside core's fingerprint
+  M.dbgWrite(0x6084417a, new Uint8Array([0xca, 0x77]));
   if (process.env.OMK_TAMPER) {
     const a = parseInt(process.env.OMK_TAMPER, 16);
     M.dbgWrite(a + 1, new Uint8Array([12345 & 0xff, 12345 >> 8]));

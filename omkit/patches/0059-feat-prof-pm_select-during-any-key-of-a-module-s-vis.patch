@@ -1,0 +1,119 @@
+From bb0af7cf030cc63045ff9ce26bfcc92536cf2f0c Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 12:14:49 +0000
+Subject: [PATCH] feat(prof): pm_select during any key of a module's visit;
+ pm_natural (API 47)
+
+A visit over plain Natural (a fresh card has no saved profile) had no Colour
+Profile to show a look's camera settings in until the first OK. pm_select now
+works in any key of the module's own visit (still not during a profile change),
+so a module can lend Natural to a profile for a preview and give it back.
+pm_natural says the camera is on plain Natural.
+---
+ src/core/api.c                  |  1 +
+ src/core/include/omk_prof.h     |  1 +
+ src/core/prof.c                 |  5 +++++
+ src/platform/om5m2/fw1100/drv.c |  5 +++--
+ src/sdk/include/omk_api.h       | 11 +++++++++--
+ 5 files changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/src/core/api.c b/src/core/api.c
+index 3e77c97..bcaa5dd 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -389,6 +389,7 @@ static const omk_api api = {
+     prof_cc_values,
+     module_sub_load,
+     isp_mode_base,
++    prof_pm_natural,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 1656895..a86c73c 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -14,6 +14,7 @@ int prof_nd(omk_mod *m, u32 step);                                         /* AP
+ int prof_pm_select(omk_mod *m, u32 prof);                                  /* API 34, 35, 36 */
+ int prof_pm_stock(u32 i, u32 *prof);                                       /* API 36 */
+ u32 prof_pm_mode(void);                                                    /* API 35 */
++int prof_pm_natural(void);                                                 /* API 47 */
+ int prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);             /* API 38 */
+ u32 prof_pm_custom(void);                                                  /* API 39 */
+ int prof_pm_name(omk_mod *m, u32 prof, const char *text);                 /* API 40 */
+diff --git a/src/core/prof.c b/src/core/prof.c
+index e94d26a..9740c74 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -224,6 +224,11 @@ int prof_pm_select(omk_mod *m, u32 prof)
+     return rc;
+ }
+ 
++int prof_pm_natural(void)
++{
++    return drv_prof_get() == OMK_PROF_NONE && drv_prof_base();
++}
++
+ u32 prof_pm_mode(void)
+ {
+     u32 p = drv_prof_get();
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 523ba05..96152bf 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -442,13 +442,14 @@ int drv_ui_select(u32 mode);                /* pictprof.c */
+ int drv_ui_stock(u32 i, u32 *mode);
+ int drv_ui_offered(u32 mode, int ask);
+ 
+-/* API 34: during the user's OK press on the picture mode screen only (not INFO, not a profile change) */
++/* API 34: during the user's OK press on the picture mode screen (not INFO, not a profile change); API 47: also during any
++ * key of a module's visit */
+ int drv_pm_select(u32 prof)
+ {
+     u32 mode;
+     int rc;
+ 
+-    if (drv_cpu() != 0 || !pmk_ok_press || pmk_key_now != OMK_KEY_OK || pc_busy)
++    if (drv_cpu() != 0 || pc_busy || !((pmk_ok_press && pmk_key_now == OMK_KEY_OK) || (pmk_active && ui_visit_any())))
+         return -2;
+     if (prof == OMK_PROF_NONE)
+         mode = 1;                           /* Natural, as the UI numbers it */
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 02eb59a..72bfc9f 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 46
++#define OMK_API_VERSION 47
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -456,7 +456,8 @@ typedef struct {
+      * object's checked write of the picture mode (and of the control panel's recent mode), so the profile service, its
+      * profile change event (OMK_EV_PROF_CHANGE, in this call) and the firmware's own rebuild run as for the strip. prof:
+      * OMK_PROF_COLOR(n), OMK_PROF_MONO(n), or OMK_PROF_NONE for Natural. Only the module whose visit is open, from its
+-     * REPLACE handler of OMK_EV_PM_KEY for OMK_KEY_OK, in that call (prof_write may follow in the same call); not while
++     * REPLACE handler of OMK_EV_PM_KEY for OMK_KEY_OK (API 47: for any key while its visit is up), in that call
++     * (prof_write may follow in the same call); not while a profile change is being made (-2), nor while
+      * the camera's mode keeps its own picture mode (movie variants, scene modes). 0; -1 bad arguments or no visit of the
+      * module's; -2 not in such a call; -3 not on this firmware (or the profile service is not in place) */
+     int (*pm_select)(omk_mod *m, u32 prof);
+@@ -533,6 +534,12 @@ typedef struct {
+      * (Muted's own hues) are not given. Only the ISP service's owner (as isp_override). 0; -1 bad arguments; -2 no such
+      * job seen yet (the emulator never has one); -3, -4, -5 as isp_override; -6 that job's mode is no picture mode */
+     int (*isp_mode_base)(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code);
++    /* API 47. pm_natural: 1 - the stored picture mode is Natural and no profile is active (prof_get OMK_PROF_NONE): plain
++     * Natural, which pm_select(OMK_PROF_NONE) gives back. Any task. Also from API 47: pm_select may be called from a
++     * handler of OMK_EV_PM_KEY for any key while the module's visit is up, in that call (not only OK): a visit may show
++     * a profile as the user moves through its list (Caduceus: a look over Natural shown on its Colour Profile) and choose
++     * the mode it found back when the user leaves without choosing */
++    int (*pm_natural)(void);
+ } omk_api;
+ 
+ #define OMK_SHARP_MIN -5
+-- 
+2.43.0
+

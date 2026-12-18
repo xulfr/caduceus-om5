@@ -6,7 +6,7 @@ name, version and package hashes are left for that step.
 
 Evidence labels: **camera** (owner's report on an OM-5 Mark II, E148 firmware 1.1), **emu** (OM-Emu), **host** (host
 tests), **static** (firmware analysis). An emulator result is never a camera result. State as of ROADMAP.md,
-2026-12-07.
+2026-12-10.
 
 ## What it is
 
@@ -23,7 +23,7 @@ alphas, v0.3.0-devN) and the never-released card-only loader (v0.4.0-devN).
 
 | Feature | Module / patch | State |
 |---|---|---|
-| Colour Profile 1–3, Monochrome Profile 1–3 | CREATPRF (OMKit, unchanged) | camera, 2026-12-05 |
+| Colour Profile 1–3, Monochrome Profile 1–3 | CREATPRF (OMKit; Caduceus 1.7–1.8: pictures after ready, packed) | camera, 2026-12-05 |
 | Picture Mode screen open 30 s | CADPMTO, patch 0001 | camera, 2026-12-05 |
 | White balance per profile | CADWB, patch 0006 | camera, 2026-12-05 |
 | Studio, full screen from SCP → Picture Mode | CADCOLOR, patches 0010–0018, 0024 | camera (opens, keys, MENU back); redesign steps 6–8 camera; no crashes on the round-2 card (2026-12-07) |
@@ -38,6 +38,11 @@ alphas, v0.3.0-devN) and the never-released card-only loader (v0.4.0-devN).
 | Glow, halation, clarity on stills (`[optics] layer = on`) | patches 0023, 0025 | host; camera pending |
 | Sharpness −5..+2 (below −2 stills only) | patch 0009 | built; camera pending |
 | Live ND16 shoots as ND32 / ND64, with its mark on the shooting screen | CADND, patches 0011, 0021 | built; camera pending |
+| Graduated ND on Colour Profile and Color Creator stills (Detail) | patch 0034 | host; camera pending |
+| Faster start: boot timing in the log; CREATPRF's profile pictures set after ready; CADCOLOR 0.8 without the old compact shelf (about 11 KB less to load) and Studio's mono library read after ready; the glow and halation layer set up only when first needed; CREATPRF's pictures packed (module file 72 → 27 KB); CADCOLOR opens fewer files at start. `[CADCOLOR] studio = off` leaves Studio out | patches 0035-0040; CREATPRF 1.8; CADCOLOR 0.8, 0.11 | host; camera pending |
+| WB mode and Kelvin changes previewed in Live View before Save; mono filter and toning preview (on by default since 0.13) | CADCOLOR 0.9, 0.10, 0.13 | host; camera pending |
+| Effects, colour tables and settings reach Color Creator (it is raw 9, not 11) | core 0042 | host; camera pending |
+| Library: rear dial Recipes / Ingredients, front dial pages, no banner; even colour wheel; looks on Daylight; Color Creator settings live before Save | CADCOLOR 0.13 | host; camera pending |
 
 ## Known problems (must be closed or accepted before an alpha)
 
@@ -49,8 +54,10 @@ alphas, v0.3.0-devN) and the never-released card-only loader (v0.4.0-devN).
   renderer takes the 12 saturations (patch 0031) is for the camera.
 - `[CADCOLOR] settle_ms = 1500` is still on the trial cards: a bug-hunt hold, to be removed or kept once the photo
   restarts are closed.
-- Start-up: card code starts after `FastEndCb` (about 1.2 s); start-up time to a JPEG with the recipe applied has not
-  been measured.
+- Start-up: card code starts after `FastEndCb` (about 1.2 s); OMKit was ready about 1.55 s later in round 10. Patch
+  0035 logs ready and the first half-press and still against it: the next camera day measures it.
+- Effects (glow, halation, clarity, grain) reached no still on the round-6 card (R4-1): the per-still log line is in,
+  the cause is not known yet.
 
 ## Coming from a legacy build
 

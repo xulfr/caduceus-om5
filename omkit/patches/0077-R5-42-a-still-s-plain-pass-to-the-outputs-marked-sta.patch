@@ -1,0 +1,84 @@
+From 4de3d9127b46f5112f3d80baee7bac941ff8a0af Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 11:03:04 +0000
+Subject: [PATCH] R5-42: a still's plain pass to the outputs marked stage
+ 0xF005, so the mask reaches the JPEG
+
+---
+ src/platform/om5m2/fw1100/fw.ld      |  1 +
+ src/platform/om5m2/fw1100/graindrv.c |  6 +++++-
+ src/platform/om5m2/fw1100/thunks.s   | 18 ++++++++++++++++++
+ 3 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 27ea0ae..c74c0fa 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -141,6 +141,7 @@ fw_ext_tsk = 0x6003167e;                /* ext_tsk, as the loader's task ends: [
+ fw_job_cancel = 0x6038a8a5;             /* the job's cancel check: a0 P, a1 &u16 -> d0 u8; [a2],8 */
+ /* the optics layer (Bloom and Halation), opticsdrv.c */
+ fw_sf_down = 0x603937f8;                /* the reduction 0x400 into 0x1060: a0 h -> d0 slot (u16); [d2,d3,a2,a3],24 */
++fw_pass_out = 0x60391f1f;               /* core 0077: a pass to the outputs from 0x1000: a0 h, a1 the callback -> d0; [d2,d3,a2,a3],0x18 (0x60391b23) */
+ fw_xfer = 0x6038c50f;                   /* the pass to the outputs: a0 h, d0 slot, d1 callback, a1 &dep -> d0; [d2,a2],12 */
+ optics_size_back = 0x6039387f;          /* the reduction past mov 773,d0; movhu d0,(8,a2) at 0x60393879 */
+ /* The look's optics rows (pictprof.c, thunks.s) */
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 08a2375..9ad7257 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -395,6 +395,8 @@ void drv_tramp_grain_wl(void);
+ void drv_tramp_grain_det(void);
+ void drv_tramp_grain_setup(void);
+ void drv_tramp_grain_band(void);
++void drv_tramp_mask_out(void);              /* thunks.s (core 0077): the plain pass to the outputs, its stage 0xF005 written
++                                               (the stock callback writes none: S never found the still's pass) */
+ u32 drv_optics_list(u8 *h, u32 room, u32 *out);    /* opticsdrv.c: the optics layer's steps for a list (at most 3) */
+ void drv_optics_blend(u8 *ctx, u32 kase);   /* opticsdrv.c: the layer's blend made additive (cases 11, 12) */
+ void drv_optics_ended(u8 *h);               /* opticsdrv.c: our job ended (its substage counted) */
+@@ -1108,6 +1110,7 @@ void drv_grain_wl_after(u8 *h)
+         if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_M901)
+             list |= LIST_901;
+         if (*(const u32 *)(h + H_STEPS + 12 * k) == STEP_OUT || *(const u32 *)(h + H_STEPS + 12 * k) == STEP_M_OUT ||
++            *(const u32 *)(h + H_STEPS + 12 * k) == (u32)drv_tramp_mask_out ||
+             *(const u32 *)(h + H_STEPS + 12 * k) == STEP_B_OUT ||
+             *(const u32 *)(h + H_STEPS + 12 * k) == STEP_SF_OUT)
+             list |= LIST_OUT;
+@@ -1144,7 +1147,8 @@ void drv_grain_wl_after(u8 *h)
+             t->live[i].gnd = 0;             /* no stock mask to load for this picture's variant: the setup would fail */
+         if (m < 2)                          /* the probe's step alone (or none): the plain pass to the outputs, or the
+                                                band pass (API 42) or the shading pass (G gives the job its mask or map) */
+-            put_step(h, n++, t->live[i].gnd ? STEP_B_OUT : t->live[i].shade ? STEP_M_OUT : STEP_OUT);
++            put_step(h, n++, t->live[i].gnd ? STEP_B_OUT : t->live[i].shade ? STEP_M_OUT :
++                             t->live[i].smask ? (u32)drv_tramp_mask_out : STEP_OUT);
+         *(u16 *)(h + H_NSTEPS) = n;
+         list |= LIST_OUT;
+     } else {
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index d924fb2..c49083e 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -2122,3 +2122,21 @@ _drv_tramp_hint:
+ 2:	mov	1,d0
+ 	cmp	0,d0
+ 1:	jmp	hint_back
++
++# Core 0077 (round 50: Pin Hole and White Edge in Live View, not in the JPEG): a still's plain pass to the outputs, the
++# step 0x60391b23, but with a callback that writes the request's stage 0xF005 as the shading callback 0x60391d48 does
++# (0x60391516, the stock one, writes nothing: S never knew the pass for the mask). The step as the stock steps are
++# (called by the executor with calls (a1), a0 = h); the callback as 0x60391516 (a1 = request B; d0 0)
++	.global	_drv_tramp_mask_out, _drv_cb_out_stage
++_drv_tramp_mask_out:
++	add	-4,sp
++	mov	_drv_cb_out_stage,a1
++	call	fw_pass_out,[d2,d3,a2,a3],0x18
++	exthu	d0
++	ret	[],4
++
++_drv_cb_out_stage:
++	mov	0xf005,d0
++	movhu	d0,(12,a1)
++	clr	d0
++	retf	[],0
+-- 
+2.43.0
+

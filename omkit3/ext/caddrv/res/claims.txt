@@ -1,0 +1,24 @@
+# CADDRV's claims (tools/mkmod.py in OMKit, docs/extensions.md): every site and RAM region it changes, with its stock bytes
+# on E148 1.100, checked by core before ext_init. Read from the stock firmware in OM-Emu (no image bytes beyond these).
+# tools/hookcheck.py (OMKit) checks the jumps against a firmware image on the host.
+
+jump   0x60ed5c18  cf f0 f8 fe c8          # the picture mode screen's key action: movm [d2,d3,a2,a3],(sp); add -56,sp
+jump   0x60ed5df9  dd 2d ac a1 ff 00 04    # the screen built: call 0x608f0a26,[],4
+jump   0x60ecf516  dd d8 5a 04 00 00 00    # the control panel's Picture Mode cell: call 0x60f14fee,[],0
+word   0x61234464  0x60ed6476                # state 0x418's Delete action (section 7 data)
+word   0x60e3c4f8  0xdd1f402d                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c568  0x68dd1f40                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c5e8  0x402d01f4                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c5ec  0x49e5dd1f                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c6e0  0xf0dd1f40                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c7dc  0xf4dd1f40                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c8dc  0x402d01f4                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c8e0  0x46f1dd1f                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c9d4  0x402d01f4                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3c9d8  0x45f9dd1f                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3ca98  0xdd1f402d                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3dac8  0x402d01f4                # the picture mode screen's timer: mov ms,d1 immediates
+word   0x60e3dacc  0x3505dd1f                # the picture mode screen's timer: mov ms,d1 immediates
+region 0x620c8984  4                         # the gesture engine's callback word (touch over Studio)
+region 0x6407f540  0x80000                   # the loaded language's string records: the mode names' pointers
+memory 65536                                 # image, bss, the names' buffers, the module API's allocations

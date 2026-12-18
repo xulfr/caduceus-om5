@@ -1,0 +1,384 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 00:20:03 +0000
+Subject: [PATCH 09/17] feat(grain): Read the grain headers from one index file
+ at start instead of every container's.
+
+core read the 64-byte header of each .GRN at every power-on to list the tiles: a seek
+and a read per container. It now keeps an index, STORE\GRAIN.IDX, of every container's
+name, size and header; a container whose size changed is read again, a removed one is
+dropped, a damaged index is read past, and the index is written again only when it
+changed. One file read at start instead of one per container.
+
+Host tests (debug build): five power-ons in one folder.
+---
+ docs/formats/grn.md     |   9 +++
+ src/core/grain.c        | 157 ++++++++++++++++++++++++++++++++++++++--
+ tests/host/run.sh       |   9 +++
+ tests/host/test_grain.c |  87 ++++++++++++++++++++++
+ 4 files changed, 256 insertions(+), 6 deletions(-)
+
+diff --git a/docs/formats/grn.md b/docs/formats/grn.md
+index 62084f4..08ee54d 100644
+--- a/docs/formats/grn.md
++++ b/docs/formats/grn.md
+@@ -85,3 +85,12 @@ gain at 46 stays at most 1024); only `CINE500`, the coarsest film, stops at High
+ the manifest does not list is an error). `tools/grainset.py copy DEST` checks, then copies the set to `DEST` and removes
+ any other `.GRN` there; `make -C OMKit card` does this for the card bundle's `OMKIT/GRAIN/`. To use other tiles, put
+ them in `OMKIT\GRAIN\` on the card next to or instead of these.
++
++## The headers' index (core 0088)
++
++Core keeps the headers it took at power-on in `OMKIT\STORE\GRAIN.IDX`, so a start reads one file instead of every
++container's header (15-40 ms each on the card): u32 `OMGI`, u32 the count, then per container char[16] its file name
++(zero padded), u32 its size and its 64-byte header. A container whose name and size match a record takes the header
++from it (checked as if read from the file); any other is read from its file and the index is written again. A tile's
++load reads its header again and compares it, so a container changed in the same size is refused there and the index
++removed: the next start reads every header from its file. Deleting the index is always safe.
+diff --git a/src/core/grain.c b/src/core/grain.c
+index a2e1951..7ef0a7a 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -208,15 +208,115 @@ static int grn_cmp(const char *a, const char *b)
+     return (u8)*a - (u8)*b;
+ }
+ 
++/* The headers' index STORE\GRAIN.IDX (core 0088, owner: Studio 4.4 s after power-on, 11 header reads of 15-40 ms each
++ * on the card): u32 'OMGI', u32 count, then per container char[16] its name, u32 its size, its 64-byte header. A
++ * container listed with the same name and size takes the header from the index (checked as from the file); the others
++ * are read from their files and the index is written again. A tile's load reads its header again and compares it
++ * (grn_load: "changed since power-on"): a file changed in the same size is caught there, and the index removed */
++#define IDX_FILE "GRAIN.IDX"
++#define IDX_MAGIC 0x49474d4fu               /* 'OMGI' */
++#define IDX_NAME 16
++#define IDX_REC (IDX_NAME + 4 + GRN_HEAD)
++
++#define IDX_BYTES (8 + OMK_GRAIN_TILES * IDX_REC)
++static u8 *idx;                             /* the scan's: the index, then the headers kept (arena, freed after it) */
++#define HEADS ((u8(*)[GRN_HEAD])(idx + IDX_BYTES))
++static u32 idx_n;                           /* records read from the index */
++static u32 grn_size[OMK_GRAIN_TILES];       /* each container's size from the folder listing */
++#ifdef OMK_DEBUG
++u32 grain_heads_read, grain_idx_written;    /* host tests: header reads from the containers, index writes */
++#endif
++
++static void idx_read(void)
++{
++    char path[OMK_PATH_MAX];
++    void *fp;
++    u32 got;
++
++    idx_n = 0;
++    if (omk_path(path, STORE_DIR, IDX_FILE) || !(fp = drv_fopen(path, "r")))
++        return;
++    got = drv_fread(idx, 1, IDX_BYTES, fp);
++    drv_fclose(fp);
++    if (got >= 8 && rd32(idx) == IDX_MAGIC && rd32(idx + 4) <= OMK_GRAIN_TILES && got == 8 + rd32(idx + 4) * IDX_REC)
++        idx_n = rd32(idx + 4);
++}
++
++/* The header of a container named file of size bytes from the index, or 0 */
++static const u8 *idx_find(const char *file, u32 size)
++{
++    u32 k;
++    const u8 *r;
++
++    for (k = 0; k < idx_n; k++) {
++        r = idx + 8 + k * IDX_REC;
++        if (!grn_cmp((const char *)r, file) && rd32(r + IDX_NAME) == size)
++            return r + IDX_NAME + 4;
++    }
++    return 0;
++}
++
++static void wr32(u8 *p, u32 v)
++{
++    p[0] = (u8)v;
++    p[1] = (u8)(v >> 8);
++    p[2] = (u8)(v >> 16);
++    p[3] = (u8)(v >> 24);
++}
++
++static void idx_remove(void)
++{
++    char path[OMK_PATH_MAX];
++
++    if (!omk_path(path, STORE_DIR, IDX_FILE))
++        drv_remove(path);
++}
++
++/* heads[k]: the header of the k-th container kept (ngrn of them) */
++static void idx_write(u8 (*heads)[GRN_HEAD])
++{
++    char path[OMK_PATH_MAX];
++    u32 k, n = 8 + ngrn * IDX_REC;
++    u8 *r;
++    void *fp;
++
++    wr32(idx, IDX_MAGIC);
++    wr32(idx + 4, ngrn);
++    for (k = 0; k < ngrn; k++) {
++        r = idx + 8 + k * IDX_REC;
++        mem_set(r, 0, IDX_NAME);
++        mem_copy(r, grn[k].file, NAME);
++        wr32(r + IDX_NAME, grn_size[k]);
++        mem_copy(r + IDX_NAME + 4, heads[k], GRN_HEAD);
++    }
++    idx_remove();                           /* "wb" does not truncate here */
++    omk_dir(STORE_DIR);
++    if (omk_path(path, STORE_DIR, IDX_FILE) || !(fp = drv_fopen(path, "wb"))) {
++        log_printf(OMK_LOG_WARN, "grain: cannot write the headers' index");
++        return;
++    }
++    k = drv_fwrite(idx, 1, n, fp);
++    drv_fclose(fp);
++    if (k != n) {
++        idx_remove();
++        log_printf(OMK_LOG_WARN, "grain: the headers' index short (%u of %u bytes): removed", k, n);
++        return;
++    }
++#ifdef OMK_DEBUG
++    grain_idx_written++;
++#endif
++}
++
+ /* The containers' headers, in the order of their file names (upper case 8.3) */
+ static void grn_scan(void)
+ {
+     static u8 entry[DRV_FIND_ENTRY];
+     char path[OMK_PATH_MAX], n[NAME], file[NAME];
+-    u8 head[GRN_HEAD];
++    u8 *head;
++    const u8 *cached;
+     grn_t t;
+     const char *why;
+-    u32 k, j, seen = 0;
++    u32 k, j, size, seen = 0, read = 0, from_idx = 0, t0 = omk_ms();
+     void *fp;
+     int h, rc;
+ 
+@@ -236,6 +336,7 @@ static void grn_scan(void)
+                 log_printf(OMK_LOG_WARN, "grain: more than %u containers, %s left out", OMK_GRAIN_TILES, n);
+             } else {
+                 mem_copy(grn[ngrn].file, n, NAME);
++                grn_size[ngrn] = rd32(entry + 16);
+                 ngrn++;
+             }
+         }
+@@ -248,13 +349,37 @@ static void grn_scan(void)
+             mem_copy(&t, &grn[j], sizeof(t));
+             mem_copy(&grn[j], &grn[j - 1], sizeof(t));
+             mem_copy(&grn[j - 1], &t, sizeof(t));
++            size = grn_size[j];
++            grn_size[j] = grn_size[j - 1];
++            grn_size[j - 1] = size;
+         }
++    idx = ngrn ? mem_alloc(IDX_BYTES + OMK_GRAIN_TILES * GRN_HEAD) : 0;
++    if (!idx) {
++        ngrn = 0;
++        return;
++    }
++    idx_read();
+     for (k = 0, j = 0; k < ngrn; k++) {     /* the headers: a bad one is left out */
+         mem_copy(file, grn[k].file, NAME);
+-        why = "cannot open";
+-        if (!omk_path(path, TILE_DIR, file) && (fp = drv_fopen(path, "r")) != 0) {
+-            why = drv_fread(head, 1, GRN_HEAD, fp) == GRN_HEAD ? grn_header(head, &t) : "shorter than its header";
+-            drv_fclose(fp);
++        size = grn_size[k];
++        head = HEADS[j];
++        cached = idx_find(file, size);
++        why = "not in the index";
++        if (cached) {                       /* a damaged record: from the file as if not there */
++            mem_copy(head, cached, GRN_HEAD);
++            why = grn_header(head, &t);
++            from_idx += !why;
++        }
++        if (why) {
++            why = "cannot open";
++            read++;
++#ifdef OMK_DEBUG
++            grain_heads_read++;
++#endif
++            if (!omk_path(path, TILE_DIR, file) && (fp = drv_fopen(path, "r")) != 0) {
++                why = drv_fread(head, 1, GRN_HEAD, fp) == GRN_HEAD ? grn_header(head, &t) : "shorter than its header";
++                drv_fclose(fp);
++            }
+         }
+         if (why) {
+             log_printf(OMK_LOG_WARN, "grain: %s: %s, left out", file, why);
+@@ -262,6 +387,7 @@ static void grn_scan(void)
+         }
+         mem_copy(&grn[j], &t, sizeof(t));
+         mem_copy(grn[j].file, file, NAME);
++        grn_size[j] = size;
+         grn_names[j] = grn[j].name;
+         if (grn[j].side * grn[j].side > gl.cap)
+             gl.cap = grn[j].side * grn[j].side;
+@@ -270,8 +396,26 @@ static void grn_scan(void)
+         j++;
+     }
+     ngrn = j;
++    if (read || from_idx != idx_n)          /* a container new, changed, gone or bad: the index again */
++        idx_write(HEADS);
++    mem_free(idx);
++    idx = 0;
++    log_printf(OMK_LOG_INFO, "grain: %u headers in %u ms (%u from the index, %u from their files)", ngrn, omk_ms() - t0,
++               from_idx, read);
+ }
+ 
++#ifdef OMK_DEBUG
++/* Host tests: the scan of a power-on again (the containers and the index as the card has them now) - the tiles kept */
++u32 grain_scan_test(void)
++{
++    ngrn = 0;
++    gl.cap = 0;
++    grain_heads_read = grain_idx_written = 0;
++    grn_scan();
++    return ngrn;
++}
++#endif
++
+ /* Tile k into the slot, checked (the header again, the pixels' CRC, nothing after them). 0, or -1 with the reason logged;
+  * 1 - a power-off or a sleep began between two pieces (a tile is up to 576 KB, 4 KB a read - hundreds of milliseconds,
+  * and the card-off gate waits for the core task one second at most): given up, to be loaded again later */
+@@ -315,6 +459,7 @@ static int grn_load(u32 k, u32 *ms)
+     *ms = omk_ms() - t0;
+     if (why) {
+         log_printf(OMK_LOG_ERROR, "grain: %s: %s, no grain with it", grn[k].file, why);
++        idx_remove();                       /* the next power-on reads every header from its file */
+         return -1;
+     }
+     return 0;
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index bf89a1d..9beb20d 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -212,6 +212,15 @@ for c in none empty bad tile fail off; do
+     if [ "$out" = ok ]; then pass "core: job hooks, $c"; else fail "core: job hooks, $c"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# The grain headers' index (tests/host/test_grain.c index<n>, a debug build's test hook): five power-ons in one folder
++if [ "$KIND" = debug ]; then
++mkdir "$tmp/grainidx"
++for phase in 1 2 3 4 5; do
++    out=$("$BIN/test_grain" "$tmp/grainidx" index$phase 2>&1)
++    if [ "$out" = ok ]; then pass "core: grain headers' index, power-on $phase"; else fail "core: grain headers' index, power-on $phase"; echo "$out" | sed 's/^/        /'; fi
++done
++fi
++
+ if [ -z "$MODS" ] || [ -z "$TC" ]; then
+     echo "  skip  module loader and firmware symbol checks: no MN10300 toolchain (docs/build.md)"
+     exit $failed
+diff --git a/tests/host/test_grain.c b/tests/host/test_grain.c
+index 57c6a5d..be34038 100644
+--- a/tests/host/test_grain.c
++++ b/tests/host/test_grain.c
+@@ -6,6 +6,7 @@
+  *   test_grain <dir> off | none | empty | bad | tile | fail
+  */
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include <sys/stat.h>
+ #include "omk_core.h"
+@@ -215,6 +216,82 @@ static u32 owner_grain(void)
+     return grain_list(&m, files, OMK_GRAIN_TILES);
+ }
+ 
++#ifdef OMK_DEBUG
++/* The grain headers' index (core 0088), as power-ons in one folder: written at the first, used at the next, a changed
++ * container read again, a removed one dropped, a damaged index read past */
++extern u32 grain_heads_read, grain_idx_written;
++u32 grain_scan_test(void);
++
++static void grn_make(const char *file, u32 side, const char *name)
++{
++    char path[OMK_PATH_MAX];
++    static u8 px[192 * 192];
++    u8 h[64];
++    u32 crc, k, n = side * side;
++    void *fp;
++
++    memset(h, 0, sizeof(h));
++    memset(px, 7, n);
++#define W16(o, v) (h[o] = (u8)(v), h[(o) + 1] = (u8)((v) >> 8))
++#define W32(o, v) (W16(o, (v) & 0xffff), W16((o) + 2, (u32)(v) >> 16))
++    W32(0, 0x52474d4fu);
++    W16(4, 2);
++    W16(6, 64);
++    W32(8, 64 + n);
++    for (k = 0; name[k]; k++)
++        h[16 + k] = (u8)name[k];
++    W16(40, side);
++    W16(42, 7 * 256);
++    h[44] = 7;
++    W16(46, 100);
++    W32(56, crc32_update(0, px, n));
++    crc = crc32_update(0, h, 12);
++    crc = crc32_update(crc, "\0\0\0\0", 4);
++    crc = crc32_update(crc, h + 16, 48);
++    W32(12, crc);
++    omk_dir("GRAIN");
++    omk_path(path, "GRAIN", file);
++    drv_remove(path);
++    fp = drv_fopen(path, "wb");
++    drv_fwrite(h, 1, 64, fp);
++    drv_fwrite(px, 1, n, fp);
++    drv_fclose(fp);
++}
++
++static void index_phase(int phase)
++{
++    char path[OMK_PATH_MAX];
++    void *fp;
++
++    omk_dir(STORE_DIR);
++    if (phase == 1) {                       /* no index: every header from its file, the index written */
++        grn_make("A.GRN", 128, "ALPHA");
++        grn_make("B.GRN", 128, "BETA");
++        grn_make("C.GRN", 128, "GAMMA");
++        CHECK(grain_scan_test() == 3 && grain_heads_read == 3 && grain_idx_written == 1);
++    } else if (phase == 2) {                /* the index: no header read, nothing written */
++        CHECK(grain_scan_test() == 3 && grain_heads_read == 0 && grain_idx_written == 0);
++    } else if (phase == 3) {                /* B of another size: B alone from its file */
++        grn_make("B.GRN", 192, "BETA 2");
++        CHECK(grain_scan_test() == 3 && grain_heads_read == 1 && grain_idx_written == 1);
++        CHECK(grain_scan_test() == 3 && grain_heads_read == 0 && grain_idx_written == 0);
++    } else if (phase == 4) {                /* C gone: the index again without it */
++        omk_path(path, "GRAIN", "C.GRN");
++        drv_remove(path);
++        CHECK(grain_scan_test() == 2 && grain_heads_read == 0 && grain_idx_written == 1);
++    } else {                                /* a damaged index: every header from its file */
++        omk_path(path, STORE_DIR, "GRAIN.IDX");
++        drv_remove(path);
++        fp = drv_fopen(path, "wb");
++        drv_fwrite("OMGI", 1, 4, fp);
++        drv_fclose(fp);
++        CHECK(grain_scan_test() == 2 && grain_heads_read == 2 && grain_idx_written == 1);
++        CHECK(grain_scan_test() == 2 && grain_heads_read == 0 && grain_idx_written == 0);
++    }
++}
++
++#endif
++
+ int main(int argc, char **argv)
+ {
+     const char *c = argc > 2 ? argv[2] : "";
+@@ -227,6 +304,16 @@ int main(int argc, char **argv)
+     log_setup(1, OMK_LOG_DEBUG);
+     host_look_active = 1;
+     host_find = 1;                          /* the folder listed (the containers) */
++    if (!strncmp(c, "index", 5)) {
++#ifdef OMK_DEBUG
++        index_phase(atoi(c + 5));
++#endif
++        if (failed)
++            fprintf(stderr, "%d checks failed\n", failed);
++        else
++            printf("ok\n");
++        return failed != 0;
++    }
+     fx_on = strcmp(c, "off") != 0;
+     install_rc = strcmp(c, "fail") ? 0 : 70 + 2;
+     if (!strcmp(c, "off") || !strcmp(c, "none") || !strcmp(c, "fail")) {

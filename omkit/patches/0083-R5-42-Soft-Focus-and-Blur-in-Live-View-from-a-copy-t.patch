@@ -1,0 +1,268 @@
+From c9ca62d000648a9d2d547aa4a4c6e3f6fd029eed Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 16:25:37 +0000
+Subject: [PATCH] R5-42: Soft Focus and Blur in Live View from a copy the core
+ shrinks from the last frame; their stills plain
+
+Round 56: the profile's Live View pass writes 1450x1088 format 1 (row 1456) to memory the CPU reads. S on CPU 2 shrinks
+the frame before to 120x90 (Y, then Cb/Cr pairs as format 7) once per frame and gives it as input B under code 0x106.
+Soft Focus and Blur no longer use the firmware planner on the stills (it hung the card write, rounds 55 and 56).
+---
+ src/core/grain.c                     |  13 +--
+ src/platform/om5m2/fw1100/graindrv.c | 119 +++++++++++++++++++++++----
+ 2 files changed, 110 insertions(+), 22 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index dea071e..eea3fbb 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -350,7 +350,7 @@ static u32 art_form(u32 art)
+ 
+ /* Core 0081: the ART effect's Live View form - the masks above, or Soft Focus (4), Blur top and bottom (5), left and
+  * right (6): the picture and a blurred copy (the driver finds a small Live View picture and has the blend scale it
+- * up); their stills stay the firmware planner's. 0 none (Star Light) */
++ * up); core 0083: the driver shrinks the last frame itself; their stills plain (the planner's hung). 0 none (Star Light) */
+ static u32 art_live_form(u32 art)
+ {
+     return art_form(art) ? art_form(art) : art == OMK_ART_SOFT ? 4 : art == OMK_ART_BLUR_TB ? 5 :
+@@ -414,8 +414,9 @@ static void gl_publish(void)
+         static const char *const art_name[OMK_ART_MAX + 1] = {"none", "Soft Focus", "Star Light", "Blur top and bottom",
+                                                              "Blur left and right", "Shade top and bottom",
+                                                              "Shade left and right", "Frame"};
+-        /* core 0080: Shade and Frame by our mask (Live View and stills), not the planner */
+-        u32 ak = gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX && !(gl.lm_on && art_form(gl.art)) ? gl.prof : 0,
++        /* core 0080: Shade and Frame by our mask (Live View and stills), not the planner; core 0083: Soft Focus and Blur
++           neither (Live View ours, the stills plain: the planner's stills hung the card write, rounds 55, 56) */
++        u32 ak = gl.lx_on && gl.prof && gl.art && gl.art <= OMK_ART_MAX && !(gl.lm_on && art_live_form(gl.art)) ? gl.prof : 0,
+             af = ak ? art_flag[gl.art] : 0;
+ 
+         if (!af)
+@@ -468,9 +469,9 @@ static void gl_publish(void)
+                                "shape %x, Pin Hole %u, %s (case 30; the stills too)", mk, (int)ms, mg & 3,
+                                mg & 0x80 ? "below" : "above", mg >> 8 & 0xff, mg >> 16 & 0xff, mp,
+                                mf == 1 ? "Shade top and bottom" : mf == 2 ? "Shade left and right" : mf == 3 ? "Frame" :
+-                               mf == 4 ? "Soft Focus (a blurred copy; stills by the planner)" :
+-                               mf == 5 ? "Blur top and bottom (a blurred copy; stills by the planner)" :
+-                               mf == 6 ? "Blur left and right (a blurred copy; stills by the planner)" :
++                               mf == 4 ? "Soft Focus (a blurred copy; stills without it)" :
++                               mf == 5 ? "Blur top and bottom (a blurred copy; stills without it)" :
++                               mf == 6 ? "Blur left and right (a blurred copy; stills without it)" :
+                                "no Shade, Frame or blur");
+                 else
+                     log_printf(OMK_LOG_INFO, "grain: no mask in live view");
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 7924776..23b8783 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -212,6 +212,13 @@
+ #define OUT_STAGE 0xF005                    /* a still's pass to the outputs (STEP_OUT, STEP_M_OUT, STEP_B_OUT) */
+ #define LB_N 8                              /* core 0081: small Live View outputs remembered (the blurred copy's source) */
+ #define LB_MIN_N 8                          /* seen this often before it is used (a pass of every frame) */
++#define LB_W 120                            /* core 0083: the copy the core shrinks from the last frame (4:3), Y plane then */
++#define LB_H 90                             /* the Cb/Cr pairs plane (format 7: 4:2:2 semi-planar, rows of LB_PITCH bytes) */
++#define LB_PITCH 128
++#define LB_BYTES (2 * LB_PITCH * LB_H)
++#define LB_SRC_FORMAT 1                     /* round 56: the profile's Live View pass writes 1450x1088 of format 1 (one byte
++                                               a pixel, row 1456; taken as Y then Cb/Cr pairs, as format 7) */
++#define LB_FORMAT 7
+ #define EFFECT_LB 0x106                     /* core 0081: the code under which 0x60372fdb scales input B to the output */
+ #define CASE_SOFT 11                        /* the camera's Soft Focus: input A 600, input B 424 (of 1024) */
+ #define CASE_BAND 10                        /* inputs B and C, the picture's weight from C (Diorama's band blend) */
+@@ -353,6 +360,8 @@ typedef struct {
+      * blurred one. lb_mode: 0 off, else the form (LV_FORM_SOFT ..). Only CPU 2 writes the table */
+     u32 lb_mode;
+     struct { u16 type, stage, w, h; u8 kind, on, fit, pad; u32 n, d[16]; } lb[LB_N];
++    u32 lb_buf, lb_done, lb_made, lb_us, lb_us_max, lb_probe[16], lb_sx_w; u16 lb_sx[LB_W];   /* core 0083: our copy (cached address), the
++                                               frame last shrunk, copies made, time (us), samples of the source (log) */
+     u32 lb_full, lb_gave[CPUS], lb_none[CPUS];
+     int lb_used;                            /* the entry last given (the log) */
+     /* Core 0075: one of the ART filters' effects on the profile (lx), by the firmware's own effect planner: the job key
+@@ -623,12 +632,13 @@ static void lb_watch(volatile tex_t *t, const u8 *ctx, const u8 *B)
+         t->lb[i].d[k] = *(const u32 *)(out + 4 * k);
+     a = t->lb[i].d[0];                      /* core 0082: every output listed (the log); a source only if it fits */
+     t->lb[i].fit = (u8)(((a >= DIRECT_LO && a < DIRECT_HI) || (a >= DIRECT_LO + DRV_UNCACHED && a < DIRECT_HI + DRV_UNCACHED)) &&
+-                        ty < 0x1000 && (t->lb[i].d[2] & 0xff) == 2 && w >= 64 && w <= 480 && h >= 48 && h <= 360);
++                        ty < 0x1000 && (t->lb[i].d[2] & 0xff) == LB_SRC_FORMAT && w >= 4 * LB_W && w <= 4096 &&
++                        h >= 4 * LB_H && h <= 4096);
+     t->lb[i].n++;
+     t->lb[i].on = 1;
+ }
+ 
+-/* The source to use: the smallest entry seen LB_MIN_N times; -1 none */
++/* The source to use: the smallest fit entry seen LB_MIN_N times; -1 none */
+ static int lb_pick(volatile tex_t *t)
+ {
+     int i, best = -1;
+@@ -640,6 +650,50 @@ static int lb_pick(volatile tex_t *t)
+     return best;
+ }
+ 
++/* Core 0083, S on CPU 2: the frame the source's last pass wrote (its descriptor d), shrunk to LB_W x LB_H into our copy:
++ * Y the mean of two neighbours, Cb/Cr one pair (the source taken as Y rows, then Cb/Cr rows of the same pitch). Reads
++ * through the uncached alias; the copy written through it too, for the blend */
++static void lb_shrink(volatile tex_t *t, const volatile u32 *d)
++{
++    u32 a = d[0], pitch = d[2] >> 16, w = d[3] & 0xffff, h = d[3] >> 16, c = d[1], x, y, t0 = drv_ticks(), us;
++    volatile u8 *dst = (volatile u8 *)(t->lb_buf + DRV_UNCACHED), *dc = dst + LB_PITCH * LB_H;
++
++    if (a >= DIRECT_LO && a < DIRECT_HI)
++        a += DRV_UNCACHED;
++    if (!c)
++        c = a + pitch * h;
++    else if (c >= DIRECT_LO && c < DIRECT_HI)
++        c += DRV_UNCACHED;
++    if (a < DIRECT_LO + DRV_UNCACHED || c + pitch * h > DIRECT_HI + DRV_UNCACHED || pitch < w)
++        return;
++    if (t->lb_sx_w != w) {                  /* the columns, once a source width */
++        for (x = 0; x < LB_W; x++)
++            t->lb_sx[x] = (u16)(((2 * x + 1) * w / (2 * LB_W)) & ~1u);
++        t->lb_sx_w = w;
++    }
++    for (y = 0; y < LB_H; y++) {
++        u32 sy = (2 * y + 1) * h / (2 * LB_H);
++        const volatile u8 *r = (const volatile u8 *)(a + sy * pitch), *rc = (const volatile u8 *)(c + sy * pitch);
++
++        for (x = 0; x < LB_W; x++) {
++            u32 sx = t->lb_sx[x];
++
++            dst[y * LB_PITCH + x] = (u8)((r[sx] + r[sx + 1] + 1) >> 1);
++            dc[y * LB_PITCH + x] = rc[sx + (x & 1)];
++        }
++    }
++    if (!t->lb_made)                        /* the log: the source's middle row, Y then Cb/Cr, to check the layout */
++        for (x = 0; x < 8; x++) {
++            t->lb_probe[x] = *(const volatile u32 *)(a + (h / 2) * pitch + (w / 2 & ~3u) + 4 * x);
++            t->lb_probe[8 + x] = *(const volatile u32 *)(c + (h / 2) * pitch + (w / 2 & ~3u) + 4 * x);
++        }
++    us = drv_ticks_since(t0);
++    t->lb_us += us;
++    if (us > t->lb_us_max)
++        t->lb_us_max = us;
++    t->lb_made++;
++}
++
+ /* S (thunks.s): the stock case of this call -> the case to return. Case 1 only where the stock gives none */
+ u32 drv_grain_sel(u8 *ctx, u32 stock)
+ {
+@@ -658,32 +712,41 @@ u32 drv_grain_sel(u8 *ctx, u32 stock)
+     pass_census(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
+     md_take(t, cpu, B, *(const u32 *)(ctx + CTX_KEY), stock);
+ #endif
+-    if (t->lb_mode && cpu == 2)
++    if (t->lb_mode && cpu == 2 && t->lb_buf) {
++        int p = lb_pick(t);                 /* core 0083: the frame before this one shrunk once, before this pass */
++        const u8 *o = *(const u8 * const *)(ctx + CTX_OUT);
++
++        if (p >= 0 && o && t->lb[p].d[0] != t->lb_done && t->lb[p].d[0] != *(const u32 *)o) {
++            lb_shrink(t, t->lb[p].d);
++            t->lb_done = t->lb[p].d[0];
++        }
+         lb_watch(t, ctx, B);
++    }
+     if (t->lb_mode && ((stock & 0xff) == 0 || (stock & 0xff) == t->lm_case) &&
+         gate_mask(t, ctx, B, *(const u32 *)(ctx + CTX_KEY))) {
+         /* core 0081: Soft Focus or Blur - input B the small picture (its size as its scaled size, its middle), the
+            code under which the blend scales it up; Blur's band weights on input C */
+-        int p = lb_pick(t);
+-        u32 j, *b = (u32 *)(B + B_TEXTURE), *d = (u32 *)(B + B_MASK), w, h;
++        u32 j, *b = (u32 *)(B + B_TEXTURE), *d = (u32 *)(B + B_MASK);
+ 
+-        if (p < 0) {
++        if (!t->lb_made) {
+             t->lb_none[cpu]++;
+             return stock;
+         }
+-        for (j = 0; j < 16; j++)
+-            b[j] = t->lb[p].d[j];
+-        w = t->lb[p].w;
+-        h = t->lb[p].h;
+-        b[4] = w | h << 16;
+-        b[6] = (w / 2) | (h / 2) << 16;
++        for (j = 0; j < 16; j++)            /* core 0083: our copy, format 7 (Y, then the Cb/Cr pairs at +4) */
++            b[j] = 0;
++        b[0] = t->lb_buf + DRV_UNCACHED;
++        b[1] = t->lb_buf + DRV_UNCACHED + LB_PITCH * LB_H;
++        b[2] = (u32)LB_PITCH << 16 | 0x300 | LB_FORMAT;
++        b[3] = LB_W | LB_H << 16;
++        b[4] = LB_W | LB_H << 16;
++        b[6] = (LB_W / 2) | (LB_H / 2) << 16;
+         if (t->lm_case == CASE_BAND)
+             for (j = 0; j < 16; j++)
+                 d[j] = t->lm_desc[j];
+         *(u16 *)(B + B_EFFECT) = (u16)EFFECT_LB;
+         if (!*(const u16 *)(B + B_ZOOM))
+             *(u16 *)(B + B_ZOOM) = 0x400;
+-        t->lb_used = p;
++        t->lb_used = 0;
+         t->lb_gave[cpu]++;
+         return t->lm_case;
+     }
+@@ -1731,7 +1794,7 @@ static void tex_service(volatile tex_t *t)
+         }
+     }
+     {   /* Core 0081: the Live View blur's source and passes */
+-        static u32 lb_gave_said, lb_none_said, lb_mode_said, lb_on_said;
++        static u32 lb_gave_said, lb_none_said, lb_mode_said, lb_on_said, lb_made_said;
+         static int lb_used_said = -2;
+         u32 g = 0, z = 0, k, on = 0;
+ 
+@@ -1742,8 +1805,9 @@ static void tex_service(volatile tex_t *t)
+         for (k = 0; k < LB_N; k++)
+             on += t->lb[k].on;
+         if (t->lb_mode != lb_mode_said || t->lb_used != lb_used_said || (g && !lb_gave_said) ||
+-            (z && !lb_none_said) || on != lb_on_said) {
++            (z && !lb_none_said) || on != lb_on_said || (t->lb_made && !lb_made_said)) {
+             lb_on_said = on;
++            lb_made_said = t->lb_made;
+             log_diag("grain: live view blur (form %u): given %u passes, %u with no source yet; source entry %d of the "
+                      "outputs seen on CPU 2 (fit: a source):", t->lb_mode, g, z, t->lb_used);
+             for (k = 0; k < LB_N; k++)
+@@ -1754,6 +1818,12 @@ static void tex_service(volatile tex_t *t)
+                              t->lb[k].d[6]);
+             if (t->lb_full)
+                 log_diag("grain:  (table full: %u outputs not listed)", t->lb_full);
++            if (t->lb_made) {
++                log_diag("grain:  copies %u, %u us each, at most %u us; the source's middle row: Y %08x %08x %08x %08x, "
++                         "the plane after it %08x %08x %08x %08x", t->lb_made, t->lb_us / t->lb_made, t->lb_us_max,
++                         t->lb_probe[0], t->lb_probe[1], t->lb_probe[2], t->lb_probe[3], t->lb_probe[8], t->lb_probe[9],
++                         t->lb_probe[10], t->lb_probe[11]);
++            }
+             lb_mode_said = t->lb_mode;
+             lb_used_said = t->lb_used;
+             lb_gave_said = g;
+@@ -2014,6 +2084,23 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+             }
+             t->lm_buf[k] = a;
+         }
++    if (form > LV_FORM_MAX && !t->lb_buf) {   /* core 0083: the shrunk copy */
++        void *p = mem_alloc(LB_BYTES + 64);
++        u32 a = (u32)p;
++
++        if (!a)
++            return -3;
++        if (a >= DIRECT_LO + DRV_UNCACHED && a < DIRECT_HI + DRV_UNCACHED)
++            a -= DRV_UNCACHED;
++        a = (a + 63) & ~63u;
++        if (a < DIRECT_LO || a + LB_BYTES > DIRECT_HI || (a < GUARD_HI && a + LB_BYTES > GUARD_LO)) {
++            mem_free(p);
++            return -3;
++        }
++        for (k = 0; k < LB_BYTES; k += 4)   /* grey until the first copy */
++            *(volatile u32 *)(a + DRV_UNCACHED + k) = k < LB_PITCH * LB_H ? 0 : 0x80808080u;
++        t->lb_buf = a;
++    }
+     next = t->lm_key ? t->lm_cur ^ 1 : t->lm_cur;  /* the one no pass reads now */
+     u = t->lm_buf[next] + DRV_UNCACHED;
+     if (edge)                               /* White Edge: its weights (one case a pass - the gains not with it) */
+@@ -2041,7 +2128,7 @@ int drv_grain_live_mask(u32 key, s32 shade, u32 gnd, u32 line, u32 shape, u32 pi
+     t->lm_code = t->lb_mode ? EFFECT_LB : edge ? EFFECT_EDGE : EFFECT_MASK;
+     t->lm_case = form == LV_FORM_SOFT ? CASE_SOFT : t->lb_mode ? CASE_BAND : edge ? CASE_EDGE : CASE_MASK;
+     t->lm_key = key;
+-    /* the stills: our mask for the masks; Soft Focus and Blur by the firmware's planner (no small copy there) */
++    /* the stills: our mask for the masks; Soft Focus and Blur none yet (core 0083: the planner's stills hung) */
+     t->smask = !t->lb_mode && (pin || edge || shade || (gnd & 3) || form);   /* core 0078: the vignette's stills by our mask too, as its Live View
+                                                        (the firmware's shading pass gave a much weaker one) */
+     drv_unlock(st);
+-- 
+2.43.0
+

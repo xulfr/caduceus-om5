@@ -1,0 +1,108 @@
+From a8ce352a30858fea37ed1ec33b8123635bf16972 Mon Sep 17 00:00:00 2001
+From: Caduceus <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 16:07:53 +0000
+Subject: [PATCH] R5-42: the Live View blur's table lists every output S sees
+ on CPU 2 (the log); a source only one that fits
+
+Round 55: the profile's Live View job has one pass (type 0x30, stage 0, kind 0) and the table stayed empty; the log
+now shows that pass's output (address, format, size) to decide the next source.
+---
+ src/platform/om5m2/fw1100/graindrv.c | 35 ++++++++++++++--------------
+ 1 file changed, 18 insertions(+), 17 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index 2d8d64a..7924776 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -352,7 +352,7 @@ typedef struct {
+      * the smallest seen LB_MIN_N times is input B, scaled up by the blend (EFFECT_LB): an enlarged small picture is a
+      * blurred one. lb_mode: 0 off, else the form (LV_FORM_SOFT ..). Only CPU 2 writes the table */
+     u32 lb_mode;
+-    struct { u16 type, stage, w, h; u8 kind, on; u32 n, d[16]; } lb[LB_N];
++    struct { u16 type, stage, w, h; u8 kind, on, fit, pad; u32 n, d[16]; } lb[LB_N];
+     u32 lb_full, lb_gave[CPUS], lb_none[CPUS];
+     int lb_used;                            /* the entry last given (the log) */
+     /* Core 0075: one of the ART filters' effects on the profile (lx), by the firmware's own effect planner: the job key
+@@ -583,24 +583,19 @@ static void md_image(volatile tex_t *t, u8 *ctx, u32 kase)
+ }
+ #endif
+ 
+-/* Core 0081, S on CPU 2: a Live View pass's output, if small and of format 2, into the table */
++/* Core 0081, S on CPU 2: a pass's output into the table (core 0082: every output, for the log; a source only a Live View
++ * one, small, of format 2, the CPU can address - "fit") */
+ static void lb_watch(volatile tex_t *t, const u8 *ctx, const u8 *B)
+ {
+     const u8 *out = *(const u8 * const *)(ctx + CTX_OUT);
+-    u32 a = (u32)out, w, h, k;
++    u32 a, w, h, k;
+     u16 ty = *(const u16 *)(B + B_TYPE), st = *(const u16 *)(B + B_STAGE);
+     int i, free = -1;
+ 
+-    if (ty >= 0x1000 || !out)
+-        return;
+-    if (!((a >= DIRECT_LO && a < DIRECT_HI) || (a >= DIRECT_LO + DRV_UNCACHED && a < DIRECT_HI + DRV_UNCACHED)))
+-        return;
+-    if ((*(const u16 *)(out + 8) & 0xff) != 2)
++    if (!out)
+         return;
+     w = *(const u16 *)(out + 12);
+     h = *(const u16 *)(out + 14);
+-    if (w < 64 || w > 480 || h < 48 || h > 360 || !*(const u32 *)out)
+-        return;
+     for (i = 0; i < LB_N; i++) {
+         if (!t->lb[i].on) {
+             if (free < 0)
+@@ -626,6 +621,9 @@ static void lb_watch(volatile tex_t *t, const u8 *ctx, const u8 *B)
+     }
+     for (k = 0; k < 16; k++)
+         t->lb[i].d[k] = *(const u32 *)(out + 4 * k);
++    a = t->lb[i].d[0];                      /* core 0082: every output listed (the log); a source only if it fits */
++    t->lb[i].fit = (u8)(((a >= DIRECT_LO && a < DIRECT_HI) || (a >= DIRECT_LO + DRV_UNCACHED && a < DIRECT_HI + DRV_UNCACHED)) &&
++                        ty < 0x1000 && (t->lb[i].d[2] & 0xff) == 2 && w >= 64 && w <= 480 && h >= 48 && h <= 360);
+     t->lb[i].n++;
+     t->lb[i].on = 1;
+ }
+@@ -636,7 +634,7 @@ static int lb_pick(volatile tex_t *t)
+     int i, best = -1;
+ 
+     for (i = 0; i < LB_N; i++)
+-        if (t->lb[i].on && t->lb[i].n >= LB_MIN_N &&
++        if (t->lb[i].on && t->lb[i].fit && t->lb[i].n >= LB_MIN_N &&
+             (best < 0 || (u32)t->lb[i].w * t->lb[i].h < (u32)t->lb[best].w * t->lb[best].h))
+             best = i;
+     return best;
+@@ -1733,22 +1731,25 @@ static void tex_service(volatile tex_t *t)
+         }
+     }
+     {   /* Core 0081: the Live View blur's source and passes */
+-        static u32 lb_gave_said, lb_none_said, lb_mode_said;
++        static u32 lb_gave_said, lb_none_said, lb_mode_said, lb_on_said;
+         static int lb_used_said = -2;
+-        u32 g = 0, z = 0, k;
++        u32 g = 0, z = 0, k, on = 0;
+ 
+         for (i = 0; i < CPUS; i++) {
+             g += t->lb_gave[i];
+             z += t->lb_none[i];
+         }
++        for (k = 0; k < LB_N; k++)
++            on += t->lb[k].on;
+         if (t->lb_mode != lb_mode_said || t->lb_used != lb_used_said || (g && !lb_gave_said) ||
+-            (z && !lb_none_said)) {
++            (z && !lb_none_said) || on != lb_on_said) {
++            lb_on_said = on;
+             log_diag("grain: live view blur (form %u): given %u passes, %u with no source yet; source entry %d of the "
+-                     "small outputs:", t->lb_mode, g, z, t->lb_used);
++                     "outputs seen on CPU 2 (fit: a source):", t->lb_mode, g, z, t->lb_used);
+             for (k = 0; k < LB_N; k++)
+                 if (t->lb[k].on)
+-                    log_diag("grain:  %u: type 0x%04x stage 0x%x kind %u, %ux%u, seen %u: %08x %08x %08x %08x %08x %08x "
+-                             "%08x", k, t->lb[k].type, t->lb[k].stage, t->lb[k].kind, t->lb[k].w, t->lb[k].h, t->lb[k].n,
++                    log_diag("grain:  %u: type 0x%04x stage 0x%x kind %u, %ux%u, fit %u, seen %u: %08x %08x %08x %08x %08x %08x "
++                             "%08x", k, t->lb[k].type, t->lb[k].stage, t->lb[k].kind, t->lb[k].w, t->lb[k].h, t->lb[k].fit, t->lb[k].n,
+                              t->lb[k].d[0], t->lb[k].d[1], t->lb[k].d[2], t->lb[k].d[3], t->lb[k].d[4], t->lb[k].d[5],
+                              t->lb[k].d[6]);
+             if (t->lb_full)
+-- 
+2.43.0
+
