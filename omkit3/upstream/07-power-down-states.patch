@@ -5,9 +5,9 @@ Subject: [PATCH] fix(power): The camera going down (0x200c, 0x2001, 0x2002) is
  a passing state
 
 Core's card writes and the modules' card_busy wait there, as in a
-transition. Round 33d's log: a module saved and applied a recipe in 0x200c
-(card_busy 0) and the camera slept and woke at once instead of going off;
-a power-off then hung with the screen on.
+transition. On a camera log a module saved and applied its settings in
+0x200c (card_busy 0), and the camera slept and woke at once instead of
+going off; a power-off then hung with the screen on.
 ---
  src/platform/om5m2/fw1100/drv.c | 10 +++++++++-
  1 file changed, 9 insertions(+), 1 deletion(-)

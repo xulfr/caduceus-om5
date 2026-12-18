@@ -19,7 +19,7 @@ Host tests (debug build): five power-ons in one folder.
  4 files changed, 256 insertions(+), 6 deletions(-)
 
 diff --git a/docs/formats/grn.md b/docs/formats/grn.md
-index 62084f4..08ee54d 100644
+index 62084f4..9e66af0 100644
 --- a/docs/formats/grn.md
 +++ b/docs/formats/grn.md
 @@ -85,3 +85,12 @@ gain at 46 stays at most 1024); only `CINE500`, the coarsest film, stops at High
@@ -27,7 +27,7 @@ index 62084f4..08ee54d 100644
  any other `.GRN` there; `make -C OMKit card` does this for the card bundle's `OMKIT/GRAIN/`. To use other tiles, put
  them in `OMKIT\GRAIN\` on the card next to or instead of these.
 +
-+## The headers' index (core 0088)
++## The headers' index
 +
 +Core keeps the headers it took at power-on in `OMKIT\STORE\GRAIN.IDX`, so a start reads one file instead of every
 +container's header (15-40 ms each on the card): u32 `OMGI`, u32 the count, then per container char[16] its file name
@@ -271,7 +271,7 @@ index 470632d..ebcfe4b 100644
      echo "  skip  module loader and firmware symbol checks: no MN10300 toolchain (docs/build.md)"
      exit $failed
 diff --git a/tests/host/test_grain.c b/tests/host/test_grain.c
-index 57c6a5d..be34038 100644
+index 57c6a5d..aeb73e6 100644
 --- a/tests/host/test_grain.c
 +++ b/tests/host/test_grain.c
 @@ -6,6 +6,7 @@
@@ -287,7 +287,7 @@ index 57c6a5d..be34038 100644
  }
  
 +#ifdef OMK_DEBUG
-+/* The grain headers' index (core 0088), as power-ons in one folder: written at the first, used at the next, a changed
++/* The grain headers' index, as power-ons in one folder: written at the first, used at the next, a changed
 + * container read again, a removed one dropped, a damaged index read past */
 +extern u32 grain_heads_read, grain_idx_written;
 +u32 grain_scan_test(void);

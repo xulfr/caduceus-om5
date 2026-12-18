@@ -16,6 +16,11 @@ To open one: `git checkout -b <name> origin/main && git am omkit3/upstream/<file
 | `08-frozen-rescue.patch` | 8 | 0008, comments made neutral. |
 | `09-grain-index.patch` | 9 | 0009, comment made neutral. |
 
+Opened 2026-12-18 from the fork xulfr/omkit: PR 1 = necrostaz/omkit#7 (branch svc-registry; Necro's review done in
+ccd6cc7, folded into our queue as 0031); 05 = #8 (log-warn-flush), 06 = #9 (usb-card), 07 = #10 (power-down-states),
+08 = #11 (frozen-rescue), 09 = #12 (grain-header-index; the fork's old `grain-index` branch is unused, the session could not
+delete it). PR text in the project folder omkit-proposal/prs/.
+
 Not cut yet, on purpose: PRs 2-4 (broker, extensions, events) build on the registry's final shape, so they are cut
 after Necro reviews PR 1. PRs 10-16 touch the files that 2-4 change (module.c, drv.c, main.c) and follow them.
 

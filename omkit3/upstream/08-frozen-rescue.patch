@@ -1,9 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Thu, 17 Dec 2026 00:20:03 +0000
-Subject: [PATCH] power: the rescue for any frozen state - the lever off 20 s
- and no power-off begun; a stuck picture write after 45 s, the watchdog alone
+Subject: [PATCH] fix(power): The rescue for any frozen state, not only a
+ passing one
 
+The debug build's rescue acted only when the camera sat in one passing
+state (half-press or transition) with the lever off. A camera frozen in
+another state (the shooting screen stuck) was left on until the battery
+came out. Now, with the lever off 20 s and no power-off begun, the rescue
+runs whatever the state: the firmware's power-off with a restart. With a
+picture being written all that time it waits 45 s and then leaves it to
+the watchdog alone, with no card writes of ours (the card's task may be
+the one stuck). A half-press still held is left alone.
+
+Host tests: test_core, a frozen state and a stuck write.
 ---
  src/core/power.c       | 58 +++++++++++++++++++++++++++++-------------
  tests/host/test_core.c | 39 ++++++++++++++++++++++++++++
