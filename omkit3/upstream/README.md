@@ -49,3 +49,14 @@ Effect here: PR 1 unchanged (the menu would be a registry user; `<platform>.*` n
 `tools/hookcheck.py` (0019) is not offered: nsud-dev's checker goes in, we compare notes on its PR. PR 2's "RAM region
 registry" is kept to core's own arena and guard marks; longer leases on the work heap are a separate RAM service, to be
 designed with Necro and nsud-dev rather than offered by us.
+
+Cut 2026-12-18 late evening (Tom: queue them all, open Boot now, the stacked ones as drafts once Registry merges):
+- `10-boot.patch` = necrostaz/omkit#16 "Faster start" (fork branch boot-start, on main; CREATPRF pictures after ready
+  and packed, no picture under a screen (a first one allowed), the profile before the pictures, boot timing). Opened.
+- `12-drawing.patch` (fork branch draw-service, on extensions-events): core.draw, the strip and the whole screen; the
+  range-cache fix folded in (the code was never upstream). Not raised.
+- `14-settings.patch` (fork branch settings-profile, on extensions-events): ISP extras (API 25), om5m2 UI events,
+  om5m2.still, om5m2.settings, the profile from core's start (store CORE key 7, log_hold). Not raised; touches
+  drv_offers like drawing (one-line rebase for whichever merges second).
+- `03b-extensions-comment.patch`: a comment fix pushed to extensions-events (#15).
+Not cut: the stills services (only if Necro asks), guard marks / name checks / withdrawn-table refusal (Necro part 2).
