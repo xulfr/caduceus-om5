@@ -15,6 +15,20 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   module starts, it is turned off and the log says so at every start (delete `OMKIT/START.REC` to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Card 0032 (2026-12-21): the OM Kit reviews folded back
+
+Card `caduceus3-0032-dc99ecc5-debug-effects.zip`. Nothing should look different from card 0030; the changes are inside
+core (D78). Please check:
+- **The usual round** (items below): boot, the quick picture, Studio, the effects. Anything that worked on 0030 and
+  does not now is a regression of this card.
+- **Safe mode, INFO.** Hold INFO from before the lever until Live View. The log says `safe mode (the platform's safe key
+  held at start): no extension or module loads`, and the camera runs stock. Power off and on without INFO: everything
+  is back. Tell me whether INFO was seen every time (the OM Kit maintainer asked whether it is reliable at a cold
+  start). `OMKIT\START.REC` from older cards is no longer used: it can be deleted.
+- **The log at start**: `hooks: core: N sites` is larger now (core's whole list), `CADDRV: ... sites in` as before, and
+  no `is held by core` or `in its region is core's` line. Each module's load and init times are on their own line,
+  `boot: modules (load+init ms): ...`.
+
 ## What to try, in order
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
    `CADDRV: the modules are ready`, and the line `boot: ready at ... ms` (each module's load and init times beside it).

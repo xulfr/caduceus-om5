@@ -60,3 +60,21 @@ Cut 2026-12-18 late evening (Tom: queue them all, open Boot now, the stacked one
   drv_offers like drawing (one-line rebase for whichever merges second).
 - `03b-extensions-comment.patch`: a comment fix pushed to extensions-events (#15).
 Not cut: the stills services (only if Necro asks), guard marks / name checks / withdrawn-table refusal (Necro part 2).
+
+## The maintainer's reviews, addressed 2026-12-21
+
+Registry (#7) merged upstream as e50e014. The fork branches are now the source of each PR; the patch files in this
+folder are the first cut and are not updated any more.
+
+| PR | Fork branch | State |
+|---|---|---|
+| General fixes (#13) | `general-fixes` | review done in new commits (rescue reverted, to come back as its own PR) |
+| Boot (#16) | `boot` (new, clean history from main) | replaces `boot-start`/#16, which needs closing with a link; three commits, core's own first |
+| Hook broker (#14) | `hook-broker` | review done (aae6adc) after a merge of main |
+| Extensions and events (#15) | `extensions-events` | review done (5c33080, 48f8f9c); core's whole site list; safe mode moved out |
+| Safe mode (new) | `safe-mode` (on extensions-events) | rebuilt in core's store; to open as a draft after #15 |
+| Drawing | `draw-service` (on extensions-events) | moved onto the review; core.draw's sites listed |
+| Settings and profile | `settings-profile` (on extensions-events) | moved onto the review |
+
+Replies and the two new PR texts: project folder `omkit-proposal/reviews/2026-12-21-replies.md`. Our own queue took
+the same changes as patch 0032 (DECISIONS.md D78).
