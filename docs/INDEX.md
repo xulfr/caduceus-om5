@@ -46,6 +46,7 @@
 - [Preserved original handover](archive/HANDOVER.md)
 - [Branch handover with WIP UI candidates 2 and 3 (16 November 2026)](archive/HANDOVER-ui-candidates-2026-11-16.md)
 - [Handover before the card-only loader (dev14 and earlier, 3 December 2026)](archive/HANDOVER-2026-12-03.md)
+- [Handover for rounds 62-65 and the base build (21 December 2026)](archive/HANDOVER-2026-12-21.md)
 - [Preserved Claude instructions](archive/CLAUDE.md)
 - [OM-5 II alpha8 camera report](../research/OM5II-ALPHA8-CAMERA-2026-11-15.md)
 - [OM-5 II alpha9 camera report](../research/OM5II-ALPHA9-CAMERA-2026-11-16.md)

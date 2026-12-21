@@ -178,7 +178,7 @@ def main():
     ap.add_argument('--test', action='store_true')
     a = ap.parse_args()
     if not Path(a.tc + 'gcc').exists():
-        sys.exit(f'no MN10300 compiler {a.tc}gcc: build it with OMKit toolchain/build-toolchain.sh or pass --tc')
+        sys.exit(f'no MN10300 compiler {a.tc}gcc: run python3 tools/dev/mn10300.py ensure, or pass --tc')
     out = a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     pin = (HERE / 'OMKIT_PIN').read_text().strip()
