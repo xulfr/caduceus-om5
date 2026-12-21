@@ -1,0 +1,828 @@
+From 7b00c9279e7c773bb867959787e87b29a0678617 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 21 Dec 2026 22:12:02 +0000
+Subject: [PATCH] fix(core, om5m2): The Drawing emulator round folded back:
+ core.draw without the profiles, waits that hold, DRAWX
+
+- core.draw drew only on a card where CREATPRF or FILMLOOK had installed the renderer's hook and the items: begin now
+  puts them in itself, and core's loop does their upkeep when neither has an owner.
+- The strip's item word changed after the profiles' install was not pushed out of CPU 0's cache.
+- The whole-screen drawing's stamps (`omk_ms() | 1`) were a millisecond in the future half of the time: a wait checked
+  in the same millisecond was over at once, so the kind tables could go back without their 0.4 s, 2 s or 0.3 s.
+- DRAWX, a small in-tree extension that uses core.draw; an extension's own *.ld is linked.
+- Emulator cases: ext, drawstrip, drawfull, drawbusy, drawfocus, drawhalf, drawprof.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EwXTMsnYo5NqCh5S7p5M2y
+---
+ Makefile                                      |   1 +
+ docs/emulator.md                              |   9 +-
+ docs/extensions.md                            |  12 +-
+ docs/sdk.md                                   |   6 +-
+ src/core/include/omk_drv.h                    |   2 +
+ src/core/main.c                               |   2 +
+ src/ext/Makefile                              |   7 +-
+ src/platform/om5m2/fw1100/editor.c            |  16 +-
+ src/platform/om5m2/fw1100/ext/drawx/drawx.c   | 215 ++++++++++++++++++
+ src/platform/om5m2/fw1100/ext/drawx/drawx.ld  |   2 +
+ src/platform/om5m2/fw1100/ext/drawx/drawx.s   |  43 ++++
+ .../om5m2/fw1100/ext/drawx/res/claims.txt     |   3 +
+ src/platform/om5m2/fw1100/pictprof.c          |  48 +++-
+ tests/emu/cases.py                            | 123 ++++++++++
+ tests/emu/emu.py                              |   6 +-
+ tests/host/host_drv.c                         |   5 +
+ 16 files changed, 483 insertions(+), 17 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/ext/drawx/drawx.c
+ create mode 100644 src/platform/om5m2/fw1100/ext/drawx/drawx.ld
+ create mode 100644 src/platform/om5m2/fw1100/ext/drawx/drawx.s
+ create mode 100644 src/platform/om5m2/fw1100/ext/drawx/res/claims.txt
+
+diff --git a/Makefile b/Makefile
+index d185615..03b0f46 100644
+--- a/Makefile
++++ b/Makefile
+@@ -333,6 +333,7 @@ $(TEST)/test_ispshift: src/platform/$(PLATFORM)/ispshift.h tests/host/test_ispsh
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/ext EXT=hellox BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
++	$(if $(HAVE_TC),@$(MAKE) -s -C src/ext EXT=drawx BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+diff --git a/docs/emulator.md b/docs/emulator.md
+index 82097d0..3219d4b 100644
+--- a/docs/emulator.md
++++ b/docs/emulator.md
+@@ -95,7 +95,7 @@ make test-emu CASES="good mod film"                              # these cases a
+ | Step | Command | What it does |
+ |---|---|---|
+ | setup | `python3 tests/emu/emu.py setup [--firmware FILE \| --download]` | clones om-emu into `build/emu/om-emu` at the commit in `tests/emu/patches/UPSTREAM` and applies our patches (`git am`); does nothing when the folder already is that commit with those patches, and makes it again when it is not. Checks the firmware file, copies it into om-emu's `fw/` and has om-emu unpack it (`emu/bin/fetch-fw.mjs`). Makes the firmware for the emulator (`build/emu/loader/E1489999.BIN`: the official file with the loader for the emulator, `tests/emu/loader_emu.json`) and takes the image engine's safe program out of the firmware file (`build/emu/safe.bin`, section 5). Has the firmware format a blank card once (`build/emu/blank.omsd`, om-emu's `bin/card.mjs new`) |
+-| build | `python3 tests/emu/emu.py build` | builds `core` of both kinds for the emulator (`build/emu/debug`, `build/emu/release`) and the modules `HELLO`, `CREATPRF` and `FILMLOOK` of each kind; gathers the card's data as a release ships it (`build/emu/bundle`: presets, grain tiles, the image engine's programs, the lens tables, `OMKIT.INI`) with the tree's own tools |
++| build | `python3 tests/emu/emu.py build` | builds `core` of both kinds for the emulator (`build/emu/debug`, `build/emu/release`) and the modules `HELLO`, `CREATPRF` and `FILMLOOK` and the extensions `HELLOX` and `DRAWX` of each kind; gathers the card's data as a release ships it (`build/emu/bundle`: presets, grain tiles, the image engine's programs, the lens tables, `OMKIT.INI`) with the tree's own tools |
+ | run | `python3 tests/emu/emu.py run [CASE ...]` | every case of each kind (or the ones named), one emulator session each, one after another; a line per case; the exit code is 1 when one failed |
+ 
+ The same steps by hand take `--kind debug` or `--kind release` (both by default); `python3 tests/emu/emu.py list`
+@@ -111,7 +111,7 @@ the log names a release build and has no line of the debug level and none of the
+ the case's debug run first wrote at the debug level (`D`), or that `cases.debug_line()` names, is not expected of the
+ release run.
+ 
+-A case takes 15 to 40 seconds; `make test-emu` with both kinds (136 runs of 84 cases) takes about 45 minutes,
++A case takes 15 to 40 seconds; `make test-emu` with both kinds (151 runs of 92 cases) takes about 45 minutes,
+ the builds included.
+ 
+ ## 5. Results and failures
+@@ -147,6 +147,8 @@ an earlier case left, as a second power-on of the camera):
+ | the loader | `good`, `nofile`, `magic`, `sum`, `abi`, `short`, `unaligned`, `empty`, `header`, `long`, `okheld`, `nosections`, `latebits`, `latefile`, `exhaust` | `core` starts from a good `CORE.BIN`; the loader refuses a missing or damaged one (no log then) and a start with OK held, waits for the firmware's sections and for a late card |
+ | settings and the store | `again`, `ini`, `relkeys` (release) | the second power-on, `OMKIT.INI` with bad and unknown lines, the debug build's settings in a release build |
+ | modules | `mod`, `modev`, `modev2`, `modev3`, `modagain`, `modfail`, `modcrc`, `modoff` | `HELLO` loads, gets its settings, resources and events; a failing, damaged or disabled module is refused alone |
++| extensions | `ext` | `HELLOX` loads before the modules, its call into the firmware |
++| drawing on a screen (`core.draw`) | `drawstrip`, `drawfull`, `drawbusy`, `drawfocus`, `drawhalf`, `drawprof` | `DRAWX`: the strip drawing on and off; the whole-screen one on and off with the display tables back, refused while another drawing runs, taken down when the strip loses the cursor, at the screen's timeout and at a half-press; with the profiles. The side of CPU 0 alone: the renderer runs on CPU 1, which the emulator does not have, so no drawing is seen, and the case itself writes the word that says what CPU 1 runs |
+ | power | `pending`, `leverhold` (debug) | the power lever already off when `core` starts: the modules and the card writes wait until it is on again |
+ | the debug service | `debugon`, `debugnocard` (debug) | the debug build's RAM log and USB operations, its start without a card |
+ | profiles | `prof`, `profedit`, `profmono`, `profalt`, `profaltcase`, `profaltbad`, `profagain` | `CREATPRF`'s colour and monochrome profiles in the picture mode menu, their editors and alternative sets, kept across a power-on |
+@@ -178,12 +180,13 @@ session and what to expect. A case for your module, for example:
+ | `log` | whether `core` must write its log (`False` for the loader's refusals) |
+ | `ini` | `OMKIT.INI` (the `ini()` helper writes lines with CR LF); none: `core` writes its sample |
+ | `modules` | modules to put into `OMKIT\MODULES`: name and `good` (or `crc`, a damaged copy); a module of `MODULES` in `emu.py` is built by `build`, another one is taken from `build/emu/<kind>/modules/` - build yours there, or give its file with `card_files` |
++| `extensions` | extensions to put into `OMKIT\EXT`, from `build/emu/<kind>/ext/` (`EXTENSIONS` in `emu.py` are built by `build`) |
+ | `dirs`, `card_files`, `card_bytes` | folders to make; files from the tree (`card_files`: card path to a path in the tree, `bundle:` for the bundle's files); bytes (`card_bytes`) |
+ | `expect`, `absent`, `sequence`, `counts` | log lines (bytes) that must be there, must not be there, must come in this order, must come this many times |
+ | `reuse` | start with the card another case left (a second power-on) |
+ | `safe` | put the image engine's safe program into memory for a debug run too (the effects in RAW need the engine) |
+ | `debug`, `release` | what the case expects of that kind instead (a dictionary of the keys above); `kinds` limits a case to some kinds |
+-| the session | `prof`, `film`, `screen` and the other keys of `scenario()` drive the camera's menus; `steps` adds steps of your own (see `drive.mjs`: keys, dials, memory reads and writes, screenshots) |
++| the session | `prof`, `film`, `screen`, `draw` and the other keys of `scenario()` drive the camera's menus; `steps` adds steps of your own (see `drive.mjs`: keys, dials, memory reads and writes, screenshots) |
+ 
+ Lines of the debug level are not expected of a release build: the release run leaves out the expected lines that the
+ case's debug run first wrote at the debug level, and those `cases.debug_line()` names (lines a release build does not
+diff --git a/docs/extensions.md b/docs/extensions.md
+index 37ff01b..6cc6a42 100644
+--- a/docs/extensions.md
++++ b/docs/extensions.md
+@@ -173,12 +173,14 @@ make -C OMKit/src/ext EXT=hellox                                   # -> OMKit/bu
+ make -C OMKit/src/ext EXT=mine EXTDIR=/path/to/mine OUT=/path/to/out
+ ```
+ 
+-The sources are the folder's `*.c` and `*.s`; `EXTDIR` defaults to `src/platform/<platform>/ext/<name>`. `BUILD=debug`
++The sources are the folder's `*.c` and `*.s`, linked with its `*.ld` when it has one: firmware addresses that `fw.ld` does
++not name belong there. An address set in a `.s` file (`.set`) is taken for a place in the extension, and a jump to it goes
++astray. `EXTDIR` defaults to `src/platform/<platform>/ext/<name>`. `BUILD=debug`
+ compiles `OMK_DEBUG` in, as for modules. `res/claims.txt` is required (section 2.1). The file format: `omk_mod.h` (magic
+ `OMKX`, the platform tag after the header, `reserved[0]` the firmware-call relocations, `reserved[1]` the extension API
+ level).
+ 
+-## 5. The sample
++## 5. The samples
+ 
+ `src/platform/om5m2/fw1100/ext/hellox/` (HELLOX) offers a service `hellox.greet` to the modules and, with
+ `[HELLOX] nap = 1..100`, calls the firmware's sleep at start to show a firmware call; it changes nothing in the camera,
+@@ -186,6 +188,11 @@ so its `res/claims.txt` declares only its memory. Its `ext_init` checks the tabl
+ keeps them, as every extension should.
+ The host tests load it (`tests/host/test_mod.c`, `ext`).
+ 
++`src/platform/om5m2/fw1100/ext/drawx/` (DRAWX) is the sample user of `core.draw` ([sdk.md](sdk.md) 4.14c): INFO on the
++picture mode strip puts a drawing on the strip, or with `[DRAWX] screen = full` on the whole screen, and takes it off
++again. It holds the one hook such an owner needs, the screen's keys, keeps the strip's keys while a whole-screen drawing is
++up and lets a half-press through. The emulator's `draw...` cases run it ([emulator.md](emulator.md)).
++
+ ## 6. Safe mode: the start record
+ 
+ `core` keeps one start record for the extensions and the modules, in its own store (`OMKIT\STORE\CORE.STA` and
+@@ -220,4 +227,3 @@ What it does not tell apart, or does not catch:
+   the same file with no completed start in between turn it off, and a start with the safe key held brings it back.
+ - A power-off with the lever during the start is not a stop, also when a long `module_init` does not return
+   before the camera's power goes: `core` marks the end of the run in its power-off hook.
+-
+diff --git a/docs/sdk.md b/docs/sdk.md
+index d816b79..186ce42 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -419,7 +419,11 @@ Keys: `core` has no key hook on this screen, the owner has. While a whole-screen
+ keeps the keys that move the strip or change the item away from the screen. If one gets through nothing breaks: `core`
+ takes the drawing down when the strip is no longer the current item (`state` then says so, and the owner draws again when
+ the strip is back), and until the camera's display is back that item's drawing (a Color Creator ring, an editor) is
+-blank. So a module without a key hook, which only an extension can have, should draw on the strip alone.
++blank. So a module without a key hook, which only an extension can have, should draw on the strip alone. The half-press is
++never one of the kept keys while the drawing is up: it leaves the screen, and `core` takes the drawing down.
++
++The service needs no other module: without `CREATPRF` and `FILMLOOK` `core` puts in the renderer's hook and the two items of
++the screen it needs at the first `begin`. A sample owner: `src/platform/om5m2/fw1100/ext/drawx/`.
+ 
+ ### 4.15. Other
+ 
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index fb78455..cfaf1e1 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -193,6 +193,8 @@ extern u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;   /*
+ #define DRV_DRAW_BYTES 98304
+ int drv_ui_draw(const void *cani, u32 size);
+ void drv_ui_draw_off(void);
++void drv_draw_service(u32 now);             /* the core loop, while neither the profiles nor the look have an owner (their
++                                               services do it otherwise): the drawing's upkeep */
+ 
+ /* Power hooks (core/power.c): install hook i, its name in *name; the result as drv_code_jump,
+  * -1 - no more hooks. The hooks call power_hook (omk_power.h) from firmware tasks.
+diff --git a/src/core/main.c b/src/core/main.c
+index c9fabb8..aa0dea9 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -592,6 +592,8 @@ void core_main(void)
+         ev_service(now);
+         dbg_where(DBG_W_LOOK);
+         look_service(now);
++        if (!prof_owned() && !look_owner())
++            drv_draw_service(now);          /* core.draw without them: its drawing's upkeep is theirs otherwise */
+         dbg_where(DBG_W_ISP);
+         isp_service(now);
+         dbg_where(DBG_W_GRAIN);
+diff --git a/src/ext/Makefile b/src/ext/Makefile
+index 679c2fe..d32d15d 100644
+--- a/src/ext/Makefile
++++ b/src/ext/Makefile
+@@ -3,7 +3,7 @@
+ # EXT: the extension's name; EXTDIR: its source folder (default ../platform/$(PLATFORM)/ext/$(EXT)), for one kept outside
+ # this tree: make -C OMKit/src/ext EXT=mine EXTDIR=/path/to/mine OUT=/path/to/out
+ # An extension sees the module API (src/sdk/include), the extension API (src/ext/include) and its platform's firmware
+-# symbols (src/platform/<platform>/fw.ld); its *.c and *.s are linked. The platform tag in the file is the driver's name:
++# symbols (src/platform/<platform>/fw.ld); its *.c, *.s and *.ld (firmware addresses fw.ld does not have) are linked. The platform tag in the file is the driver's name:
+ # the platform's folder with a space for the slash ("om5m2 fw1100"). BUILD=release or debug as for modules; VERSION.
+ EXT ?= hellox
+ PLATFORM ?= om5m2/fw1100
+@@ -35,15 +35,16 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+           -Wall -Wextra -Werror -I../sdk/include -Iinclude -I$(EXTDIR) $(KIND_CFLAGS) $(EXTRA)
+ SRCS := $(wildcard $(EXTDIR)/*.c) $(wildcard $(EXTDIR)/*.s) ../sdk/lib/omk_libc.c
+ HDRS := $(wildcard $(EXTDIR)/*.h)
++LDS := $(wildcard $(EXTDIR)/*.ld)
+ 
+ all: $(OUT)/$(UNAME).OMX
+ 
+ KIND_STAMP := $(OUT)/$(EXT).kind
+ $(shell mkdir -p $(OUT) && (echo '$(BUILD)' | cmp -s - $(KIND_STAMP) || echo '$(BUILD)' > $(KIND_STAMP)))
+ 
+-$(OUT)/$(EXT).elf: $(SRCS) $(HDRS) ext.ld $(FWLD) ../sdk/include/*.h include/*.h $(KIND_STAMP) | toolchain-check
++$(OUT)/$(EXT).elf: $(SRCS) $(HDRS) $(LDS) ext.ld $(FWLD) ../sdk/include/*.h include/*.h $(KIND_STAMP) | toolchain-check
+ 	@mkdir -p $(OUT)
+-	$(TC)gcc $(CFLAGS) $(KIND_ASFLAGS) $(SRCS) $(FWLD) -Wl,-q -Wl,-T,ext.ld -Wl,-Map,$(OUT)/$(EXT).map -o $@
++	$(TC)gcc $(CFLAGS) $(KIND_ASFLAGS) $(SRCS) $(FWLD) $(LDS) -Wl,-q -Wl,-T,ext.ld -Wl,-Map,$(OUT)/$(EXT).map -o $@
+ 
+ $(OUT)/$(UNAME).OMX: $(OUT)/$(EXT).elf $(TOOLS)/mkmod.py
+ 	$(PYTHON) $(TOOLS)/mkmod.py build $(OUT)/$(EXT).elf $@ --name $(UNAME) --version $(VERSION) --ext "$(TAG)" $(INTREE) \
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index 7c55372..4463044 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -613,6 +613,16 @@ static u8 kt_ok;                            /* the tables and the kind-7 hook ar
+ static u8 kt_on;                            /* entries swapped (the word EDP_FULL for CPU 1 and thunks.s _drv_tramp_hint) */
+ static u8 kt_started, kt_seen;              /* a start went out swapped; our kind-7 drawing seen running */
+ static u8 kt_logged;
++
++/* Now, for the stamps below, where 0 means none. Never later than now, as "| 1" is in every other millisecond: a wait
++ * checked in the millisecond that began it would look 49 days old, and over */
++static u32 kt_stamp(void)
++{
++    u32 t = omk_ms();
++
++    return t ? t : 0xffffffffu;
++}
++
+ static u32 kt_off_ms;                       /* when the full drawing was taken down (0: still up) */
+ /* API 33: the entries go back only after the bridge has shown no kind-7 drawing for KT_QUIET_MS on end (a change of output,
+  * LCD <-> EVF, ends the drawing and starts it again: between the two the running id is 0 for a moment, and the new start
+@@ -692,7 +702,7 @@ static void kt_down(void)
+ {
+     kt_want = 0;
+     if (kt_on && !kt_off_ms)
+-        kt_off_ms = omk_ms() | 1;
++        kt_off_ms = kt_stamp();
+ }
+ 
+ /* The published drawing off, whatever its size. A whole-screen one is up no more */
+@@ -751,7 +761,7 @@ static int kt_core_calm(void)
+         return 0;
+     }
+     if (!kt_calm_ms)
+-        kt_calm_ms = omk_ms() | 1;
++        kt_calm_ms = kt_stamp();
+     return omk_ms() - kt_calm_ms >= KT_CALM_MS;
+ }
+ 
+@@ -773,7 +783,7 @@ static void kt_settle(int gui)
+     if (id == C3D_ID_FULL)
+         kt_quiet_ms = 0;
+     else if (!kt_quiet_ms)
+-        kt_quiet_ms = omk_ms() | 1;
++        kt_quiet_ms = kt_stamp();
+     if (kt_logged && !kt_off_ms && id != kt_last_id) {   /* the drawing ended and started again (the output changed) */
+         if (id == C3D_ID_FULL) {
+             kt_restarts++;
+diff --git a/src/platform/om5m2/fw1100/ext/drawx/drawx.c b/src/platform/om5m2/fw1100/ext/drawx/drawx.c
+new file mode 100644
+index 0000000..6ef29f2
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/drawx/drawx.c
+@@ -0,0 +1,215 @@
++/* DRAWX: OMKit's sample user of core.draw (omk_draw.h, docs/sdk.md 4.14c), as HELLOX is of an extension's entry. INFO on
++ * the strip of the picture mode screen puts a drawing there - a panel and a bar - and INFO again takes it off.
++ * It shows what an owner needs: the screen's keys (one hook, declared in res/claims.txt), the panel drawn again after its
++ * own key, the drawing taken down when the screen is left, and the keys and the screen's timeout held while a whole-screen
++ * drawing is up or comes down.
++ * Settings: [DRAWX] screen = strip (default) | full - the strip's 256 x 256 or the whole 720 x 480; keys = off - a
++ * whole-screen drawing keeps no key from the screen (to see core take the drawing down when the strip loses the cursor) */
++#include "omk_ext.h"
++#include "omk_draw.h"
++
++#define PM_ACTION 0x60ed5c18                /* the picture mode screen's action (GUI task): d0 the event */
++#define PM_SCREEN 0x61e588f4                /* the screen's object, +4 its panel; the panel's method 0 draws it again */
++#define PM_ITEM_NOW 2148                    /* setting: the item under the cursor */
++#define PM_ITEM_STRIP 111
++#define PM_APP 0x5704                       /* the application's state while the screen is open */
++#define KEY_INFO 0x9014                     /* the events: a press is even, its release the next odd number */
++#define KEY_TIMEOUT 0x972b                  /* 8 s without a key: the screen closes itself */
++#define RAM_LO 0x61000000
++#define RAM_HI 0x64000000
++#define CODE_LO 0x60000000
++#define CODE_HI 0x61600000
++#define WATCH_MS 100
++
++static const omk_api *api;
++static omk_mod *self;
++static const omk_ext_api *x;
++static const omk_draw *draw;
++static int full, keep;                      /* the settings */
++static volatile u8 up, repaint;
++static u32 kept;                            /* key events kept since the drawing went up */
++
++#define REC 36                              /* a filled rectangle: 16 bytes, 4 segments, 4 points */
++static u8 cani[64 + 2 * REC];
++
++void drawx_tramp(void);                     /* drawx.s */
++u32 drawx_setting(u32 id);
++void drawx_method(u32 fn, u32 obj);
++
++static void put16(u8 *p, u32 v)
++{
++    p[0] = (u8)v;
++    p[1] = (u8)(v >> 8);
++}
++
++static void put32(u8 *p, u32 v)
++{
++    put16(p, v & 0xffff);
++    put16(p + 2, v >> 16);
++}
++
++/* A rectangle of the drawing, y up, in pixels (the points are quarters of one): docs/formats/isp.md, 5a */
++static void rect(u8 *r, u32 x0, u32 y0, u32 x1, u32 y1, u32 rgba)
++{
++    u32 k;
++
++    r[0] = 1;                               /* a fill */
++    put32(r + 4, rgba);
++    put16(r + 12, 4);                       /* segments */
++    put16(r + 14, 4);                       /* points */
++    for (k = 0; k < 4; k++) {
++        r[16 + k] = k ? 4 : 2;              /* LINE_TO : MOVE_TO */
++        put16(r + 20 + 4 * k, 4 * (k == 1 || k == 2 ? x1 : x0));
++        put16(r + 22 + 4 * k, 4 * (k >= 2 ? y1 : y0));
++    }
++}
++
++static void picture(void)
++{
++    u32 w = full ? 720 : 256, h = full ? 480 : 256;
++
++    put16(cani, 1);                         /* version, frames */
++    put16(cani + 2, 1);
++    put16(cani + 4, w);
++    put16(cani + 6, h);
++    put16(cani + 8, 2);                     /* records, their bytes */
++    put32(cani + 12, 2 * REC);
++    rect(cani + 64, full ? 0 : 8, full ? 0 : 96, full ? w : w - 8, full ? h : 176, 0x202020ffu);
++    rect(cani + 64 + REC, w / 4, h / 2 - 8, w - w / 4, h / 2 + 8, 0xe0a030ffu);
++}
++
++/* core's: the drawing changed, in the task of our own draw or off. Only a note: the key hook draws the panel again */
++static void want_repaint(void)
++{
++    repaint = 1;
++}
++
++static int ram(u32 p)
++{
++    return p >= RAM_LO && p < RAM_HI && !(p & 3);
++}
++
++/* The screen's panel drawn again, as the screen does after a key that changed something (GUI task) */
++static void panel_draw(void)
++{
++    u32 screen = *(volatile u32 *)PM_SCREEN, panel, methods, fn;
++
++    if (!ram(screen) || !ram(panel = *(volatile u32 *)(screen + 4)) || !ram(methods = *(volatile u32 *)panel))
++        return;
++    fn = *(volatile u32 *)methods;
++    if (fn >= CODE_LO && fn < CODE_HI)
++        drawx_method(fn, panel);
++}
++
++static void toggle(void)
++{
++    int rc;
++
++    repaint = 0;
++    if (up) {
++        up = 0;
++        draw->off(self, OMK_SCREEN_PICTMODE);
++        api->log(self, OMK_LOG_INFO, "drawing off, %u key events kept", kept);
++    } else {
++        rc = draw->draw(self, OMK_SCREEN_PICTMODE, cani, sizeof(cani));
++        up = !rc;
++        kept = 0;
++        api->log(self, rc ? OMK_LOG_WARN : OMK_LOG_INFO, "%s drawing: %d", full ? "whole-screen" : "strip", rc);
++    }
++    if (repaint)
++        panel_draw();
++}
++
++/* The keys a whole-screen drawing keeps from the screen: the ones that move the strip, change the item, choose or open
++ * something. Never the others - a half-press must always reach the camera */
++static int screen_key(u32 event)
++{
++    static const u16 keys[] = {0x9004, 0x9006, 0x9008, 0x900a, 0x900c, 0x900e, 0x9016};     /* arrows, OK, MENU, trash */
++    u32 k;
++
++    if (event == 0x9031 || event == 0x9032 || event == 0xf802)      /* the dials, OK held */
++        return 1;
++    for (k = 0; k < sizeof(keys) / sizeof(keys[0]); k++)
++        if (keys[k] == (event & ~1u))
++            return 1;
++    return 0;
++}
++
++/* From drawx.s, before the screen's action (GUI task, CPU 0): 1 - the key is ours, the screen never sees it */
++int drawx_key(u32 event)
++{
++    u32 st;
++
++    if (x->cpu() != 0)
++        return 0;
++    event &= 0xffff;
++    st = draw->state(OMK_SCREEN_PICTMODE);
++    if (st & OMK_DRAW_FULL_ENDING) {        /* the camera's own display is not back yet: nothing reaches the screen but */
++        if (event != KEY_TIMEOUT)           /* its timeout, and that is where the display can be put back */
++            return 1;
++        draw->settle(self, OMK_SCREEN_PICTMODE);
++        return 0;
++    }
++    if (up && full && !(st & OMK_DRAW_FULL_UP))
++        up = 0;                             /* core took it down: the strip lost the cursor */
++    if (event == KEY_INFO && (up || (drawx_setting(PM_ITEM_NOW) & 0xffff) == PM_ITEM_STRIP)) {
++        toggle();
++        return 1;
++    }
++    if (event == KEY_INFO + 1)
++        return 1;
++    if (event == KEY_TIMEOUT && up) {       /* the screen closes: the drawing goes first */
++        toggle();
++        return 0;
++    }
++    if (up && full && keep && screen_key(event)) {
++        kept++;
++        return 1;
++    }
++    return 0;
++}
++
++/* Core task: the screen left another way (a half-press, sleep) with the drawing still up */
++static void watch(void *ctx)
++{
++    u32 app, keys;
++
++    (void)ctx;
++    if (up && (x->ui_state(&app, &keys) || app != PM_APP)) {
++        up = 0;
++        draw->off(self, OMK_SCREEN_PICTMODE);
++        api->log(self, OMK_LOG_INFO, "the screen was left: drawing off");
++    }
++}
++
++int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
++{
++    static const u8 stock[5] = {0xcf, 0xf0, 0xf8, 0xfe, 0xc8};
++    const void *table;
++    u32 size;
++    int claim;
++
++    if (!a || !t || a->version < OMK_API_VERSION || a->size < sizeof(*a) || t->version < 1 || t->size < sizeof(*t))
++        return -1;
++    api = a;
++    self = m;
++    x = t;
++    OMK_MODULE_KIND(api, self);
++    if (api->svc_find(self, OMK_DRAW_SVC, OMK_DRAW_VERSION, &table, &size) || size < sizeof(*draw)) {
++        api->log(self, OMK_LOG_ERROR, "no " OMK_DRAW_SVC " here");
++        return -2;
++    }
++    draw = table;
++    full = api->cfg_str(self, "screen", "strip")[0] == 'f';
++    keep = api->cfg_bool(self, "keys", 1);
++    picture();
++    if (draw->begin(self, OMK_SCREEN_PICTMODE, want_repaint, 0))
++        return -3;                          /* another owner */
++    if (api->every(self, WATCH_MS, watch, 0))
++        return -4;
++    claim = x->hook_begin(self);
++    if (claim < 0 || x->hook_jump(claim, PM_ACTION, stock, sizeof(stock), drawx_tramp) || x->hook_commit(claim))
++        return -5;
++    api->log(self, OMK_LOG_INFO, "INFO on the picture mode strip: a %s drawing", full ? "whole-screen" : "strip");
++    return 0;
++}
+diff --git a/src/platform/om5m2/fw1100/ext/drawx/drawx.ld b/src/platform/om5m2/fw1100/ext/drawx/drawx.ld
+new file mode 100644
+index 0000000..11d8907
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/drawx/drawx.ld
+@@ -0,0 +1,2 @@
++/* DRAWX's firmware address that the platform's fw.ld does not have (E148 1.100), linked with it (src/ext/Makefile) */
++pm_action_on = 0x60ed5c1d;              /* the picture mode screen's action past the displaced instructions */
+diff --git a/src/platform/om5m2/fw1100/ext/drawx/drawx.s b/src/platform/om5m2/fw1100/ext/drawx/drawx.s
+new file mode 100644
+index 0000000..a5a0e13
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/drawx/drawx.s
+@@ -0,0 +1,43 @@
++# DRAWX: the jump's target and two calls into the firmware
++	.text
++	.global	_drawx_tramp, _drawx_setting, _drawx_method
++
++# In place of the first two instructions of the screen's action: drawx_key decides, then they run here and the action goes
++# on with its registers as they came - or it returns 0, "nothing to do", for a key of ours
++_drawx_tramp:
++	add	-32,sp
++	mov	d0,(12,sp)
++	mov	d1,(16,sp)
++	mov	a0,(20,sp)
++	mov	a1,(24,sp)
++	call	_drawx_key,[],0
++	cmp	0,d0
++	bne	1f
++	mov	(12,sp),d0
++	mov	(16,sp),d1
++	mov	(20,sp),a0
++	mov	(24,sp),a1
++	add	32,sp
++	.byte	0xcf,0xf0,0xf8,0xfe,0xc8	# displaced: movm [d2,d3,a2,a3],(sp); add -56,sp
++	jmp	pm_action_on
++1:	clr	d0
++	add	32,sp
++	rets
++
++# d0 id -> d0: the firmware's raw settings read
++_drawx_setting:
++	add	-4,sp
++	call	f_setting_read,[],4
++	add	4,sp
++	rets
++
++# d0 a method, d1 its object
++_drawx_method:
++	movm	[d2,d3,a2,a3],(sp)
++	mov	d0,a1
++	mov	d1,a0
++	add	-8,sp
++	calls	(a1)
++	add	8,sp
++	movm	(sp),[d2,d3,a2,a3]
++	rets
+diff --git a/src/platform/om5m2/fw1100/ext/drawx/res/claims.txt b/src/platform/om5m2/fw1100/ext/drawx/res/claims.txt
+new file mode 100644
+index 0000000..5965cb7
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/drawx/res/claims.txt
+@@ -0,0 +1,3 @@
++# DRAWX's claims (tools/mkmod.py, docs/extensions.md)
++jump   0x60ed5c18  cf f0 f8 fe c8          # the picture mode screen's key action: movm [d2,d3,a2,a3],(sp); add -56,sp
++memory 16384
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index a6a2771..ae3b270 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1879,20 +1879,62 @@ static int editor_put(void)
+  * only once an extension asked for it. Core task. 1 - the editor items and the strip are ours */
+ int drv_edp_items_on(void);
+ 
++/* The items core.draw needs: the strip's, and the Color Creator's before it (our drawing must be off for its ring). With
++ * the profiles or the look the editors' too, as put_pointers put them. 0, 1 (put), -1 */
++static int strip_put(void)
++{
++    int a, s;
++
++    if (editor_set)
++        return editor_put();
++    a = item_put(ITEM_CC_KEY, 5029, ITEM_CC_STUB, drv_item_cc);
++    if (a < 0)
++        return -1;
++    s = item_put(ITEM_STRIP_KEY, 111, ITEM_STRIP_STUB, drv_item_strip);
++    return s < 0 ? -1 : a | s;
++}
++
+ int drv_edp_strip_want(void)
+ {
++    int rc;
++
+     if (!strip_wanted) {
+         strip_wanted = 1;
++        rc = install_shared();              /* no profiles and no film look yet, or on this card at all: the renderer's */
++        if (rc) {                           /* hook and its memory are not theirs alone */
++            log_printf(OMK_LOG_WARN, "ui: no drawing on the strip: %d", rc);
++            return 0;
++        }
++        install_editor();
+         install_full();
+-        if (editor_set && editor_put() < 0)
+-            log_printf(OMK_LOG_WARN, "profiles: editor item table not as expected, no drawing on the strip");
++        rc = editor_ok ? strip_put() : 0;
++        if (rc < 0)
++            log_printf(OMK_LOG_WARN, "ui: item table not as expected, no drawing on the strip");
++        else if (rc)
++            drv_dcache_evict();             /* the GUI reads the table through this CPU's cache */
+     }
+     return drv_edp_items_on();
+ }
+ 
+ int drv_edp_items_on(void)
+ {
+-    return editor_set && strip_wanted && *word(ITEM_STRIP_KEY + 4) == (u32)drv_item_strip;
++    return editor_ok && strip_wanted && *word(ITEM_STRIP_KEY + 4) == (u32)drv_item_strip;
++}
++
++/* Core task: core.draw's upkeep on a card where neither the profiles nor the film look have an owner (theirs does it
++ * otherwise): a drawing off outside its item, the kind tables back, the items' words after the firmware unpacked them */
++void drv_draw_service(u32 now)
++{
++    static u32 at;
++
++    if (!strip_wanted || !editor_ok)
++        return;
++    drv_edp_service();
++    if (now - at < 1000)
++        return;
++    at = now;
++    if (strip_put() > 0)
++        drv_dcache_evict();
+ }
+ 
+ /* ------------------------------------------------------------------------------------------------------------------
+diff --git a/tests/emu/cases.py b/tests/emu/cases.py
+index a86b565..ac54683 100644
+--- a/tests/emu/cases.py
++++ b/tests/emu/cases.py
+@@ -101,6 +101,8 @@ def fill_card(ctx, case: dict, card: Card) -> None:
+     for where, data in case.get("card_bytes", {}).items():
+         folder, _, fname = where.rpartition("/")
+         card.put(folder, fname, data)
++    for ext_name in case.get("extensions", []):     # the build's (build/emu/<kind>/ext)
++        card.put("OMKIT/EXT", ext_name + ".OMX", (ctx.out / "ext" / f"{ext_name}.OMX").read_bytes())
+     for mod_name, what in case.get("modules", {}).items():
+         card.put("OMKIT/MODULES", mod_name + ".OMM", module("HELLO" if mod_name == "BAD" else mod_name, what))
+     if case["file"] is not None:
+@@ -127,6 +129,18 @@ SECTIONS = 0xA26E2698
+ FX_PROGRAMS = {f"OMKIT/DSP/{n}.DSP": f"bundle:DSP/{n}.DSP"
+                for n in ("FXA", "FXB", "FXC", "FXD", "FXG", "FXGM", "FXH", "FXK", "FXL", "FXM", "FXO", "FXP", "FXU", "FXW")}
+ 
++# core.draw's cases: what a snapshot of the picture mode screen must show (draw_check). kind: every one of the five display
++# tables on this C3D kind for the strip; list: a drawing published; mode: the renderer's (EDP_MODE: 10 core.draw's); item:
++# the item under the cursor (-111: not the strip); state: the GUI's
++STOCK_STRIP = {"kind": 1, "list": 0, "mode": 0, "full": 0, "item": 111, "state": 0x418}
++OURS_STRIP = {"kind": 1, "list": 1, "mode": 10, "full": 0, "item": 111, "state": 0x418}
++OURS_FULL = {"kind": 7, "list": 1, "mode": 10, "full": 1, "item": 111, "state": 0x418}
++LEFT = {"kind": 1, "list": 0, "full": 0, "state": 0x108}
++
++
++def draw_ini(screen: str, *more: str) -> bytes:
++    return ini("[core]", "log_level = debug", "[extensions]", "DRAWX = on", "[DRAWX]", f"screen = {screen}", *more)
++
+ 
+ CASES = {
+     "good": {"file": "good", "log": True},
+@@ -276,6 +290,63 @@ CASES = {
+                            b"config: [core] taskdump unknown", b"config: [core] power_rescue unknown", b"module HELLO 1.0:",
+                            b"modules: 1 running, 0 failed"],
+                 "files_absent": [("OMKIT", "SHOOT.END")]},
++    # An extension (HELLOX): loaded before the modules, its firmware call, its memory
++    "ext": {"file": "good", "log": True, "extensions": ["HELLOX"],
++            "ini": ini("[extensions]", "HELLOX = on", "[HELLOX]", "nap = 20"),
++            "expect": [b"extension HELLOX 1.0:", b"the firmware slept ", b"hello from a platform extension on CPU 0",
++                       b"extensions: 1 running, 0 failed"]},
++    # core.draw (DRAWX on the picture mode screen). The emulator has no CPU 1, so no C3D drawing runs: its running id
++    # (C3D_ID) stays as the case writes it, and what is checked is the side of CPU 0 - the drawing published and taken
++    # down, the renderer's mode, the five kind tables. tests/emu "draw": draw_steps(), draw_check()
++    "drawstrip": {"file": "good", "log": True, "extensions": ["DRAWX"], "ini": draw_ini("strip"),
++                  "draw": [("open",), ("snap", "before", STOCK_STRIP), ("key", "info", 800), ("snap", "on", OURS_STRIP),
++                           ("key", "right", 800), ("snap", "moved", OURS_STRIP), ("key", "info", 800),
++                           ("snap", "off", STOCK_STRIP), ("key", "info", 800), ("key", "down", 1200),
++                           ("snap", "away", {"mode": 0, "kind": 1, "item": -111}), ("key", "up", 1200),
++                           ("snap", "back", OURS_STRIP), ("key", "ok", 2500), ("snap", "left", LEFT)],
++                  "expect": [b"DRAWX: strip drawing: 0", b"DRAWX: drawing off, 0 key events kept", b"DRAWX: the screen was left"],
++                  "absent": [b"ui: full screen"]},
++    "drawfull": {"file": "good", "log": True, "extensions": ["DRAWX"], "ini": draw_ini("full"),
++                 "draw": [("open",), ("snap", "before", STOCK_STRIP), ("key", "info", 300), ("c3d", 8), ("wait", 500),
++                          ("snap", "on", OURS_FULL), ("key", "right", 500), ("key", "down", 500),
++                          ("snap", "kept", OURS_FULL), ("key", "info", 300),
++                          ("snap", "ending", {"list": 0, "kind": 7, "item": 111}),       # its kind-7 drawing still runs
++                          ("c3d", 0), ("wait", 2000), ("key", "right", 800), ("snap", "off", STOCK_STRIP),
++                          ("key", "info", 800), ("snap", "again", OURS_FULL), ("key", "info", 2500),
++                          ("key", "ok", 3000), ("snap", "left", LEFT)],
++                 "sequence": [b"DRAWX: whole-screen drawing: 0", b"DRAWX: drawing off, 4 key events kept",
++                              b"ui: full screen over: kind tables back", b"DRAWX: whole-screen drawing: 0",
++                              b"ui: full screen over: kind tables back"],
++                 "absent": [b"taken down"]},
++    # The same with the profiles on the card: their hooks go in after core.draw's (an extension starts first)
++    "drawprof": {"file": "good", "log": True, "extensions": ["DRAWX"], "modules": {"CREATPRF": "good"},
++                 "ini": draw_ini("full", "[modules]", "CREATPRF = on"),
++                 "draw": [("open",), ("snap", "before", STOCK_STRIP), ("key", "info", 300), ("c3d", 8), ("wait", 500),
++                          ("snap", "on", OURS_FULL), ("key", "info", 300), ("c3d", 0), ("wait", 2000), ("key", "right", 800),
++                          ("snap", "off", STOCK_STRIP), ("key", "ok", 2500), ("snap", "left", LEFT)],
++                 "expect": [b"module CREATPRF ", b"DRAWX: whole-screen drawing: 0", b"modules: 1 running, 0 failed"],
++                 "absent": [b"no graphic editors", b"not as expected", b"no drawing on the strip"]},
++    # Another C3D drawing runs: the whole-screen one is refused (-3) and the tables stay; later, up,
++    # it goes down at the screen's own timeout
++    "drawbusy": {"file": "good", "log": True, "extensions": ["DRAWX"], "ini": draw_ini("full"),
++                 "draw": [("open",), ("c3d", 2), ("key", "info", 800), ("snap", "refused", STOCK_STRIP), ("c3d", 0),
++                          ("key", "info", 800), ("snap", "on", OURS_FULL), ("wait", 11500), ("snap", "left", LEFT)],
++                 "sequence": [b"DRAWX: whole-screen drawing: -3", b"DRAWX: whole-screen drawing: 0",
++                              b"DRAWX: drawing off, 0 key events kept", b"ui: full screen over: kind tables back"]},
++    # The cursor leaves the strip under a whole-screen drawing (an owner that lets the keys through): core takes it down
++    "drawfocus": {"file": "good", "log": True, "extensions": ["DRAWX"], "ini": draw_ini("full", "keys = off"),
++                  "draw": [("open",), ("key", "info", 300), ("c3d", 8), ("wait", 500), ("snap", "on", OURS_FULL),
++                           ("key", "down", 1000), ("snap", "away", {"list": 0, "kind": 7, "item": -111}), ("c3d", 0),
++                           ("wait", 2000), ("key", "up", 1000), ("snap", "back", STOCK_STRIP), ("key", "info", 800),
++                           ("snap", "again", OURS_FULL), ("key", "info", 2500), ("key", "ok", 3000), ("snap", "left", LEFT)],
++                  "sequence": [b"ui: full screen: taken down, the strip is not the current item any more",
++                               b"ui: full screen over: kind tables back"]},
++    # A half-press leaves the screen under a whole-screen drawing: the tables go back in shooting (the core task)
++    "drawhalf": {"file": "good", "log": True, "extensions": ["DRAWX"], "ini": draw_ini("full"),
++                 "draw": [("open",), ("key", "info", 300), ("c3d", 8), ("wait", 500), ("snap", "on", OURS_FULL),
++                          ("hold", "s1", 1200, 200), ("c3d", 0), ("wait", 4000), ("snap", "left", LEFT), ("open",),
++                          ("snap", "reopened", STOCK_STRIP)],
++                 "sequence": [b"DRAWX: the screen was left: drawing off", b"ui: full screen over: kind tables back"]},
+     # the film look (API 14, FILMLOOK): the slot i-Enhance shows the look, its column is the Color Creator's [111, 5029], the
+     # dials on the item step the presets (615/616 swallowed, the stored mode stays Natural)
+     "film": {"file": "good", "log": True, "modules": {"FILMLOOK": "good"}, "dirs": ["OMKIT/FILMLOOK"], "film": True,
+@@ -1953,6 +2024,53 @@ def path_addr() -> int:
+     return _ctx.loader_addr(b"C:\\OMKIT")
+ 
+ 
++C3D_ID = 0xA26439E8                         # the running C3D drawing's id (CPU 1's bridge): 0 none, 8 a kind-7 one
++# The strip's word of the five display tables (editor.c kt): its address, its target as kind 1 and as kind 7
++KIND_TABLES = [(0x6051CCCC, 0x6030ED92, 0x6030EDAC), (0x6051CCF8, 0x6030F19C, 0x6030F1B7), (0x6051CD24, 0x6030F3D1, 0x6030F439),
++               (0x6051CD50, 0x6030F5B2, 0x6030F627), (0x6051CD7C, 0x6030F7F3, 0x6030F80D)]
++
++
++def draw_steps(todo: list[tuple]) -> list[dict]:
++    """open: the picture mode screen; key: a press and a wait (ms); hold: a key held, then a wait; c3d: what CPU 1 would
++    say runs; snap: the words draw_check() looks at"""
++    steps = []
++    for what, *a in todo:
++        if what == "open":
++            steps += press("ok", 1500) + press("ok", 1500)
++        elif what == "key":
++            steps += press(*a)
++        elif what == "hold":
++            steps += hold(*a)
++        elif what == "wait":
++            steps += [{"token": f"WAIT:{a[0]}"}]
++        elif what == "c3d":
++            steps += [{"debug": {"id": "c3d", "op": "write", "addr": hex(C3D_ID), "hex": struct.pack("<I", a[0]).hex()}, "max": 80}]
++        else:
++            steps += [read(f"{a[0]}_edp", core_symbol("drv_edp_shared") + 0x40000000, 128), read(f"{a[0]}_state", GUI_STATE, 4)]
++            steps += [read(f"{a[0]}_kt{k}", t[0] + 0x40000000, 4) for k, t in enumerate(KIND_TABLES)]
++            steps += [{"token": "GET:2148", "max": 400}, {"frame": f"draw_{a[0]}.png"}]
++    return steps
++
++
++def draw_check(todo: list[tuple], reads: dict, log: str) -> dict:
++    """Every snapshot of draw_steps against what it must show: {snapshot: {word: (seen, wanted)}} of what differs"""
++    items = [int(m.group(1)) for m in re.finditer(r'"get":\{"id":2148,"value":(-?\d+)\}', log)]
++    wrong = {}
++    for k, (_, tag, want) in enumerate(t for t in todo if t[0] == "snap"):
++        words = struct.unpack("<32I", bytes.fromhex(reads.get(f"{tag}_edp") or "ff" * 128))
++        at = [int.from_bytes(bytes.fromhex(reads.get(f"{tag}_kt{i}") or "00" * 4), "little") for i in range(len(KIND_TABLES))]
++        state = bytes.fromhex(reads.get(f"{tag}_state") or "00" * 4)
++        item = items[k] if k < len(items) else None
++        seen = {"kind": 1 if at == [t[1] for t in KIND_TABLES] else 7 if at == [t[2] for t in KIND_TABLES] else at,
++                "list": int(words[23] != 0), "mode": words[4], "full": words[26], "state": state[0] << 8 | state[1], "item": item}
++        if want.get("item", 0) < 0:
++            seen["item"] = item if item is None or item == -want["item"] else want["item"]
++        bad = {w: (seen[w], v) for w, v in want.items() if seen[w] != v}
++        if bad:
++            wrong[tag] = bad
++    return wrong
++
++
+ def scenario(ctx, case: dict) -> dict:
+     global _ctx
+     _ctx = ctx
+@@ -2034,6 +2152,8 @@ def scenario(ctx, case: dict) -> dict:
+                   read("comma", 0x610C1808, 4), read("frame", 0x610C1830, 4)]
+         steps += press("ok", 2000) + [{"frame": "film_closed.png"}, {"token": "GET:111", "max": 2000}, {"token": "WAIT:1500"},
+                                       read("comma_end", 0x610C1808, 4), read("frame_end", 0x610C1830, 4)]
++    if case.get("draw"):
++        steps += draw_steps(case["draw"])
+     if case.get("filmcurve"):
+         steps += film_curve(case["_dir"])
+     if case.get("filmgrain"):
+@@ -2073,6 +2193,9 @@ def check(ctx, case: dict, res: dict, reads: dict, log: str, card: Card, d: Path
+         last = {int(m.group(1)): int(m.group(2)) for m in re.finditer(r'"get":\{"id":(\d+),"value":(-?\d+)\}', log)}
+         res["cells_wrong"] = {i: last.get(i) for i, v in case["cells_expect"].items() if last.get(i) != v % (1 << 32)}
+         res["ok"] = res["ok"] and not res["cells_wrong"]
++    if case.get("draw"):
++        res["snapshots"] = draw_check(case["draw"], reads, log)
++        res["ok"] = res["ok"] and not res["snapshots"]
+     if "jpegs" in case:                     # the pictures the camera wrote; None - listed only
+         try:
+             files = [e for e in card.ls("DCIM/100OMSYS") if str(e[0]).rstrip().upper().endswith("JPG")]
+diff --git a/tests/emu/emu.py b/tests/emu/emu.py
+index cb9067b..b59e3eb 100644
+--- a/tests/emu/emu.py
++++ b/tests/emu/emu.py
+@@ -46,6 +46,7 @@ FIRMWARE = WORK / "firmware" / FW_NAME                 # setup's copy of the off
+ SAFE = WORK / "safe.bin"                                # the image engine's safe program, from the firmware file
+ BUNDLE = WORK / "bundle" / "OMKIT"                      # the card's data as a release ships it (the tree's tools)
+ MODULES = ("hello", "creatprf", "filmlook")
++EXTENSIONS = ("hellox", "drawx")
+ STRICT = os.environ.get("OMK_STRICT", "1") not in ("0", "off", "")
+ 
+ # The image engine's safe program: 0x600 bytes of the firmware's data block (component 0x0106) at flash 0x44464400
+@@ -240,8 +241,11 @@ def build(kind: str) -> None:
+         emu_flash_read(out)
+     for m in MODULES:
+         sh(["make", "-s", "-C", "src/modules", f"MOD={m}", f"BUILD={kind}", f"OUT={out / 'modules'}"] + make_args(), quiet=True)
++    for e in EXTENSIONS:
++        sh(["make", "-s", "-C", "src/ext", f"EXT={e}", f"BUILD={kind}", f"OUT={out / 'ext'}"] + make_args(), quiet=True)
+     (out / "tasks.txt").write_text(",".join(hex(e) for e in task_entries(out)), encoding="ascii")
+-    say(f"build {kind}: core {(out / 'CORE.BIN').stat().st_size} bytes, modules {', '.join(m.upper() for m in MODULES)}")
++    say(f"build {kind}: core {(out / 'CORE.BIN').stat().st_size} bytes, modules {', '.join(m.upper() for m in MODULES)}, "
++        f"extensions {', '.join(e.upper() for e in EXTENSIONS)}")
+ 
+ 
+ def bundle() -> None:
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 9b77ead..9736877 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1049,6 +1049,11 @@ int look_lens(omk_mod *m, u32 entry, u32 type, u32 variant)
+ 
+ omk_mod *host_draw_dropped;                 /* drv_draw_drop's last */
+ 
++void drv_draw_service(u32 now)
++{
++    (void)now;
++}
++
+ void drv_draw_drop(omk_mod *m)
+ {
+     host_draw_dropped = m;
+-- 
+2.43.0
+

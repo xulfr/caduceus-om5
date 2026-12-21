@@ -16,6 +16,16 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Card 0034 (2026-12-21): Drawing run in the emulator
+
+Card `caduceus3-0034-a67691cb-debug-effects.zip`. **Use this one instead of card 0033**: the same, with one fault fixed that
+the emulator showed (D80). After Studio closes, core waits a moment before it puts the camera's own display back; every
+other time that wait was skipped. It is in cards 0032 and 0033, and older ones, too. The list under card 0033 is the
+list for this card. Also look at:
+- **Closing Studio, several times in a row.** Each close may take up to about half a second before the camera's own screen
+  answers keys, every time alike. Longer than that, or a freeze or a restart, is worth telling, with the log.
+- `ui: full screen over` in the log ends in `N ms after the end`. N is never a number in the billions any more.
+
 ## Card 0033 (2026-12-21): the second OM Kit review round
 
 Card `caduceus3-0033-2f54eeb8-debug-effects.zip`. Host tests only; nothing should look different from card 0030 (D79). Everything under card 0032 still

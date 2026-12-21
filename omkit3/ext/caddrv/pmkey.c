@@ -213,8 +213,8 @@ void cad_pm_trash_route(int on)
 #define ENTRY_WAIT_MS 6000
 
 static volatile u32 entry_armed, entry_origin, entry_ms, entry_count;
-static volatile u32 pm_leave_ms;            /* OMK_PM_LEAVE_SHOOTING from a full drawing: when (| 1), 0 none */
-static volatile u32 entry_wait;             /* ms of an early entry | 1; 0 none (0.2.0 core 0087) */
+static volatile u32 pm_leave_ms;            /* OMK_PM_LEAVE_SHOOTING from a full drawing: when (cad_stamp), 0 none */
+static volatile u32 entry_wait;             /* cad_stamp of an early entry; 0 none (0.2.0 core 0087) */
 #define PM_ORIGIN_SCP 1                     /* PM_ORIGIN after the control panel's Picture Mode cell (OM-Emu, stock 1.1) */
 static volatile u32 built_seen, late_done;  /* a screen built since the hooks are in; the late screen's check done */
 
@@ -230,7 +230,7 @@ static int late_entry(void)
     late_done = 1;
     if (*(volatile u16 *)PM_ORIGIN != PM_ORIGIN_SCP || cad_visit_any())
         return 0;
-    entry_wait = cad_ms() | 1;
+    entry_wait = cad_stamp();
     LOG(OMK_LOG_INFO, "pm: the screen opened from the control panel before CADDRV's hooks were in: its entry, late");
     return 1;
 }
@@ -353,7 +353,7 @@ void cad_pm_built(void)
     }
     if (!cad_ready) {                       /* the modules not ready: the screen waits for them (0.2.0 core 0087) */
         if (pm_timer_set(ENTRY_POLL_MS)) {
-            entry_wait = cad_ms() | 1;
+            entry_wait = cad_stamp();
             LOG(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms): waiting for them", late);
         } else
             LOG(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms); no timer: the camera's "
@@ -528,7 +528,7 @@ void cad_hook_pmkey(cad_regs *r)
     if (soon) {                             /* the screen stays for this key: a full drawing goes down and the screen
                                                draws itself again; then its own timeout, due in PM_LEAVE_MS, takes it
                                                to shooting as the camera does */
-        pm_leave_ms = cad_full_up() || cad_full_ending() ? cad_ms() | 1 : 0;
+        pm_leave_ms = cad_full_up() || cad_full_ending() ? cad_stamp() : 0;
         if (cad_visit_any())
             cad_visit_revoke(OMK_VISIT_END_LEAVE);
         cad_pm_repaint();

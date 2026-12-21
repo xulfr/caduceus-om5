@@ -28,7 +28,7 @@ needs the owner's camera.
 
 **2026-12-17 (OMKit 0.3.0 line, branch `claude/project-thread-c31l1v`; host and OM-Emu only).** Owner asked for the
 0.3.0 migration built ahead of Necro's review: `omkit3/` (README for layout and status, DECISIONS.md D1-D77 for
-every choice, UPSTREAM-ORDER.md for the PRs, CAMERA-TRIAL.md for the first camera test). 33 anonymous core patches on OMKit cb0eab7 (0018 nsud-dev's
+every choice, UPSTREAM-ORDER.md for the PRs, CAMERA-TRIAL.md for the first camera test). 34 anonymous core patches on OMKit cb0eab7 (0018 nsud-dev's
 review; 0019 hookcheck; 0020/0021 `core.stills_fx`: grain, glow, halation, masks on profiles incl. mono; 0022
 `core.stills_ready`: the first JPEG waits per profile for what it uses, D49-D51; 0023 no firmware range cache call in
 Studio's drawing, the photo walk restarts' suspect, D52; 0024 safe key INFO, not the half-press, and stills held from
