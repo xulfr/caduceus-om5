@@ -78,3 +78,7 @@ folder are the first cut and are not updated any more.
 
 Replies and the two new PR texts: project folder `omkit-proposal/reviews/2026-12-21-replies.md`. Our own queue took
 the same changes as patch 0032 (DECISIONS.md D78).
+
+2026-12-21, second round: the four open PRs (Extensions and events, Safe mode, Drawing, Settings and profile) were
+answered on the fork's branches and folded back as patch 0033 (DECISIONS.md D79). The fork is the source from here on;
+the patch files above are as first cut.

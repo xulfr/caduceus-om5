@@ -11,9 +11,24 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 - Studio is on (`[CADCOLOR] studio = on`; the debug card also logs each Studio key as `trace:` lines). Its screens
   are drawn by core's renderer (the service `core.draw`); a touch over Studio's whole screen goes to Studio, not to the
   camera's screen under it (`[CADDRV] touch = pass` gives every touch back to the camera).
-- **Safe mode.** `OMKIT/START.REC` records each start. If the camera stops twice in a row while the same extension or
-  module starts, it is turned off and the log says so at every start (delete `OMKIT/START.REC` to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
+- **Safe mode.** Core records each start in its store. If the camera stops twice while the same extension or module
+  starts, with no completed start in between, it is turned off and the log says so at every start (copy a new version of
+  the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
+
+## Card 0033 (2026-12-21): the second OM Kit review round
+
+Card `caduceus3-0033-2f54eeb8-debug-effects.zip`. Host tests only; nothing should look different from card 0030 (D79). Everything under card 0032 still
+applies. Please look at these first:
+- **Studio opening and closing.** Open it, close it with MENU, apply a look with OK, leave with a half-press, a few times
+  each. The log has `ui: full screen: the strip's C3D drawing starts as kind 7` at each opening and `ui: full screen over`
+  after each close, with `0 blank frames`. A black screen for a moment on closing, or a number above 0, is worth telling.
+- **Moving away under Studio.** If any key or dial moves the picture mode screen while Studio is up, the log says
+  `ui: full screen: taken down, the strip is not the current item any more`. That should not happen: send the log.
+- **The first shot.** The very first power-on with this card does not set the last profile at once. From the second
+  power-on it does, as before: `profiles: the last run's ... in force from the start, until its owner CREATPRF takes the
+  service`.
+- **A half-press at power-on.** With the shutter half-pressed while the camera starts, the look or profile is there.
 
 ## Card 0032 (2026-12-21): the OM Kit reviews folded back
 
