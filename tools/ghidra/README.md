@@ -355,3 +355,6 @@ analysis-only task. `python scripts/check.py fast` completed 49 tests with two
 existing skips: E144 built-output checks and E148 release reproduction need
 external input/build settings. The other 47 passed. Linux installation was not
 executed. Query coverage and research limits are recorded in the dated findings.
+
+The same private repository holds a prebuilt MN10300 compiler on `toolchains/...` branches, handled by
+`tools/dev/mn10300.py` (`ensure`, `save`). To replace it, `save` under a new branch number and pin the new SHA-256.

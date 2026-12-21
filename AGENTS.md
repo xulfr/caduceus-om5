@@ -108,7 +108,8 @@ Run:
 
     python scripts/check.py fast
 
-for ordinary changes.
+for ordinary changes (once per machine first:
+`python3 -m pip install -q -r requirements-dev.txt`).
 
 Run:
 
@@ -180,7 +181,8 @@ It should contain:
 - Immediate next actions.
 - Links to detailed evidence.
 
-Keep it approximately 150 lines or fewer.
+Keep it under 100 lines: replace what changed, and move dated
+evidence to an archive page or a topic document.
 
 Do not append chronological session transcripts.
 
@@ -196,10 +198,19 @@ change in project state.
 
 ## Context and output efficiency
 
-- Prefer focused searches to reading entire large files.
+- Everything read stays in the conversation and is paid for again on
+  every later step. Read the part you need, about 200 lines at a time.
+- Prefer focused searches to reading entire large files. `cadcolor.c`,
+  `test_studioflow.c`, `studioui.c`, ROADMAP.md and DECISIONS.md are
+  45-240 KB: find the function or heading, then read that range.
+- Search with `rg`, not `grep -r`. `.ignore` keeps rg out of old copies
+  (releases, archives, patch queues, `omkit/modules`). To search those
+  too, name the folder or add `--no-ignore-dot`.
+- Send build, test and emulator output to a file and print its summary.
 - Read test summaries before raw logs.
 - Avoid redundant summaries and speculative investigations.
-- Do not rebuild unchanged toolchains unnecessarily.
+- Do not build the MN10300 compiler by hand: `python3 tools/dev/mn10300.py
+  ensure` restores a prebuilt copy, and builds only when it cannot.
 - Avoid lengthy progress narration.
 - Report only material changes and blockers.
 

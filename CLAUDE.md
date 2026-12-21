@@ -7,8 +7,8 @@ relevant technical references.
 
 Do not duplicate the shared rules here.
 
-Ghidra (Claude Code specific): a SessionStart hook restores the
-analysed project from the private cache in cloud sessions. If
-`python3 tools/ghidra/cache.py status` shows `snapshots_error`,
-attach `xulfr/caduceus-ghidra-cache` with push access (add_repo),
-then run `cache.py ensure`. The workflow is in AGENTS.md.
+Private cache (Claude Code specific): the Ghidra project and the
+MN10300 compiler come from `xulfr/caduceus-ghidra-cache`. If a restore
+cannot reach it, attach it with push access (add_repo) and retry.
+Project threads do not run the SessionStart hook that restores Ghidra,
+so run `python3 tools/ghidra/cache.py ensure` when a task needs it.
