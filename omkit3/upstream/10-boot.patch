@@ -1,0 +1,1252 @@
+From d61a90d90c13927df4b06ee7f52f1448309691bb Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:12:50 +0000
+Subject: [PATCH 1/6] feat(creatprf): The profiles' pictures set after ready,
+ one profile a pass (1.7)
+
+module_init set some 35 icons and labels; a debug log has about 190 ms
+between the profiles service and module_init's return, with nothing else
+there. [CREATPRF] pictures = later (the default) sets them from the core
+loop, one profile a 250 ms pass, not while the camera writes a picture or is
+in a half-press: done about 2 s after ready; a picture mode screen opened
+sooner shows those icons blank. pictures = boot sets them in module_init as
+before. One line logs the count, the work's time and the span.
+---
+ Makefile                        |   2 +-
+ src/modules/creatprf/creatprf.c | 112 +++++++++++++++++++++++---------
+ 2 files changed, 81 insertions(+), 33 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index ee440bc..4f0bda5 100644
+--- a/Makefile
++++ b/Makefile
+@@ -159,7 +159,7 @@ $(OUT)/CORE.BIN: $(OUT)/core.body
+ # checked the same way by tools/dspset.py), and OMKIT.INI: core's own sample (src/core/cfg.c) with the bundled modules on, made by
+ # tools/cardini.py, so that the modules run from the first start (core writes its sample, which loads no module,
+ # only when the card has no OMKIT.INI). RELEASE_MODULES: name:version, in load order
+-RELEASE_MODULES := creatprf:1.6 filmlook:1.14 livend:1.0
++RELEASE_MODULES := creatprf:1.7 filmlook:1.14 livend:1.0
+ CARD := $(OUT)/card/OMKIT
+ 
+ card: $(OUT)/CORE.BIN
+diff --git a/src/modules/creatprf/creatprf.c b/src/modules/creatprf/creatprf.c
+index 2f88b59..8680040 100644
+--- a/src/modules/creatprf/creatprf.c
++++ b/src/modules/creatprf/creatprf.c
+@@ -10,6 +10,8 @@
+  *   [CREATPRF]
+  *   mono_filters = original     ; or alternative: the softer RED, MAGENTA, BLUE, CYAN at levels 2 and 3 (any case;
+  *                               ; another value - a warning and original)
++ *   pictures = later            ; or boot: the profiles' icons and labels set during module_init (as before) or from
++ *                               ; the core loop after ready, one profile a pass (any other value - a warning and later)
+  *
+  * The alternative matrices are computed from the camera's own ones (filters.c, read through core: API 18).
+  */
+@@ -73,42 +75,12 @@ static int load_picture(u32 pic)
+     return rc ? -1 : 1;
+ }
+ 
+-/* Icons and labels of every profile: what the module file has */
+-static void load_pictures(u32 colors, u32 monos)
+-{
+-    u32 n, v, prof, set = 0, missing = 0, failed = 0;
+-    int r;
+-
+-    for (n = 0; n < colors + monos; n++) {
+-        prof = n < colors ? OMK_PROF_COLOR(n + 1) : OMK_PROF_MONO(n - colors + 1);
+-        /* the plain pictures only: an "edited" variant not set shows the plain one (core); the camera has no "*" */
+-        for (v = 0; v < 2 + PAIRS; v++) {
+-            r = load_picture(v < 2 ? OMK_PIC_MODE(prof, v) : v == 2 ? OMK_PIC_LABEL(prof, 0) : v == 3 ? OMK_PIC_PANEL(prof, 0) :
+-                             OMK_PIC_SHOOT(prof, 0));
+-            set += r > 0;
+-            missing += r == 0;
+-            failed += r < 0;
+-        }
+-    }
+-    for (v = 0; v < OMK_EDITOR_PICTURES; v++) {    /* the editor's own pictures (the camera has the rest) */
+-        r = load_picture(OMK_PIC_EDITOR(v));
+-        set += r > 0;
+-        missing += r == 0;
+-        failed += r < 0;
+-    }
+-    if (failed)
+-        api->log(self, OMK_LOG_WARN, "%u pictures set, %u not in the module file, %u failed", set, missing, failed);
+-    else
+-        OMK_LOG_D(api, self, "%u pictures set, %u not in the module file, %u failed", set, missing, failed);
+-}
+ 
+ /* A debug build's line: a matrix given to the camera */
+ #define log_matrix(filter, level, m) \
+     OMK_LOG_D(api, self, "monochrome filter %u level %u: %d %d %d / %d %d %d / %d %d %d", (u32)(filter), (u32)(level), \
+               (m)[0], (m)[1], (m)[2], (m)[3], (m)[4], (m)[5], (m)[6], (m)[7], (m)[8])
+ 
+-/* mono_filters = alternative: levels 2 and 3 of RED, MAGENTA, BLUE, CYAN replaced by softer ones computed from the camera's
+- * own levels 1 and 2 (filters.c). A filter whose matrices cannot be read keeps the camera's own */
+ /* a and b the same word, without case */
+ static int same_word(const char *a, const char *b)
+ {
+@@ -118,6 +90,76 @@ static int same_word(const char *a, const char *b)
+     return !*a && !*b;
+ }
+ 
++/* Icons and labels of every profile: what the module file has. Step n < colors + monos: profile n's pictures; step
++ * colors + monos: the editor's own; then the count is logged. During module_init the on-demand data is in memory (core);
++ * from the core loop (pictures = later) each read opens the module file, so one step a pass keeps the loop's passes short */
++static u32 pic_colors, pic_monos, pic_step, pic_set, pic_missing, pic_failed, pic_t0, pic_ms;
++
++static void count(int r)
++{
++    pic_set += r > 0;
++    pic_missing += r == 0;
++    pic_failed += r < 0;
++}
++
++/* 1 - more steps to come */
++static int pictures_step(void)
++{
++    u32 v, prof, n = pic_step, t0 = api->ms();
++
++    if (n < pic_colors + pic_monos) {
++        prof = n < pic_colors ? OMK_PROF_COLOR(n + 1) : OMK_PROF_MONO(n - pic_colors + 1);
++        /* the plain pictures only: an "edited" variant not set shows the plain one (core); the camera has no "*" */
++        for (v = 0; v < 2 + PAIRS; v++)
++            count(load_picture(v < 2 ? OMK_PIC_MODE(prof, v) : v == 2 ? OMK_PIC_LABEL(prof, 0) : v == 3 ?
++                               OMK_PIC_PANEL(prof, 0) : OMK_PIC_SHOOT(prof, 0)));
++    } else {
++        for (v = 0; v < OMK_EDITOR_PICTURES; v++)  /* the editor's own pictures (the camera has the rest) */
++            count(load_picture(OMK_PIC_EDITOR(v)));
++    }
++    pic_ms += api->ms() - t0;
++    pic_step++;
++    if (pic_step <= pic_colors + pic_monos)
++        return 1;
++    if (pic_failed)
++        api->log(self, OMK_LOG_WARN, "%u pictures set, %u not in the module file, %u failed", pic_set, pic_missing, pic_failed);
++    api->log(self, OMK_LOG_INFO, "%u pictures set in %u ms of work, %u ms after the first", pic_set, pic_ms,
++             api->ms() - pic_t0);
++    return 0;
++}
++
++static void pictures_start(u32 colors, u32 monos)
++{
++    pic_colors = colors;
++    pic_monos = monos;
++    pic_step = pic_set = pic_missing = pic_failed = pic_ms = 0;
++    pic_t0 = api->ms();
++}
++
++/* The core loop (pictures = later): one step a pass, not while the camera writes a picture or is in a half-press */
++static void pictures_tick(void *ctx)
++{
++    (void)ctx;
++    if (api->card_busy())
++        return;
++    if (!pictures_step())
++        api->every(self, 0, 0, 0);
++}
++
++/* pictures = later unless the INI says boot */
++static int pictures_later(void)
++{
++    const char *opt = api->cfg_str(self, "pictures", "later");
++
++    if (same_word(opt, "boot"))
++        return 0;
++    if (!same_word(opt, "later"))
++        api->log(self, OMK_LOG_WARN, "pictures = %s: not later or boot - later", opt);
++    return 1;
++}
++
++/* mono_filters = alternative: levels 2 and 3 of RED, MAGENTA, BLUE, CYAN replaced by softer ones computed from the camera's
++ * own levels 1 and 2 (filters.c). A filter whose matrices cannot be read keeps the camera's own */
+ static void mono_filters(void)
+ {
+     static const u8 filters[4] = {3, 6, 7, 8};   /* RED, MAGENTA, BLUE, CYAN */
+@@ -179,8 +221,14 @@ int module_init(const omk_api *a, omk_mod *m)
+         api->log(self, OMK_LOG_ERROR, "picture profiles not available, code %d", rc);
+         return 3;
+     }
+-    OMK_LOG_D(api, self, "profiles service enabled, setting the pictures");
+-    load_pictures(colors, monos);
++    pictures_start(colors, monos);
++    if (pictures_later() && !api->every(self, 250, pictures_tick, 0)) {
++        OMK_LOG_D(api, self, "profiles service enabled, the pictures from the core loop after ready");
++    } else {
++        OMK_LOG_D(api, self, "profiles service enabled, setting the pictures");
++        while (pictures_step())
++            ;
++    }
+     mono_filters();
+     if (active != OMK_PROF_NONE) {
+         rc = api->prof_set(self, active);
+-- 
+2.43.0
+
+
+From 864139dd572ffffd5c92e8d47d0d74ed0d19f644 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:12:50 +0000
+Subject: [PATCH 2/6] feat(creatprf): Packed pictures, a third of the bytes to
+ read at start
+
+Core reads and checks every byte of a module's on-demand data when it loads
+the module: CREATPRF's 40 pictures, 67 KB, cost about 90 ms of the boot (87 ms
+for CREATPRF's load on a debug log). The build now packs them in PackBits runs
+(tools/packpics.py, src/modules/Makefile PACKED_PICTURES), bit 15 of a packed
+file's width set: 67408 -> 22837 bytes. load_picture unpacks them
+(packbits.h) and still takes plain files. CREATPRF 1.8. Host test
+test_packbits: round trip, runs that give more or fewer bytes, cut runs.
+---
+ Makefile                        |  8 ++-
+ src/modules/Makefile            | 16 +++++-
+ src/modules/creatprf/creatprf.c | 17 +++++-
+ src/modules/creatprf/packbits.h | 36 ++++++++++++
+ tests/host/run.sh               |  3 +
+ tests/host/test_packbits.c      | 62 +++++++++++++++++++++
+ tools/packpics.py               | 97 +++++++++++++++++++++++++++++++++
+ 7 files changed, 233 insertions(+), 6 deletions(-)
+ create mode 100644 src/modules/creatprf/packbits.h
+ create mode 100644 tests/host/test_packbits.c
+ create mode 100644 tools/packpics.py
+
+diff --git a/Makefile b/Makefile
+index 4f0bda5..af3d6fd 100644
+--- a/Makefile
++++ b/Makefile
+@@ -159,7 +159,7 @@ $(OUT)/CORE.BIN: $(OUT)/core.body
+ # checked the same way by tools/dspset.py), and OMKIT.INI: core's own sample (src/core/cfg.c) with the bundled modules on, made by
+ # tools/cardini.py, so that the modules run from the first start (core writes its sample, which loads no module,
+ # only when the card has no OMKIT.INI). RELEASE_MODULES: name:version, in load order
+-RELEASE_MODULES := creatprf:1.7 filmlook:1.14 livend:1.0
++RELEASE_MODULES := creatprf:1.8 filmlook:1.14 livend:1.0
+ CARD := $(OUT)/card/OMKIT
+ 
+ card: $(OUT)/CORE.BIN
+@@ -197,6 +197,10 @@ $(TEST)/test_core: $(HOST_CORE) src/core/lens.c src/core/fxphase.c tests/host/te
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/lens.c src/core/fxphase.c tests/host/host_drv.c 		tests/host/test_core.c -o $@
+ 
++$(TEST)/test_packbits: src/modules/creatprf/packbits.h tests/host/test_packbits.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include tests/host/test_packbits.c -o $@
++
+ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+@@ -303,7 +307,7 @@ $(TEST)/test_dial2: src/platform/$(PLATFORM)/dial2.h tests/host/test_dial2.c src
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+-HOST_TESTS := $(TEST)/test_core $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
++HOST_TESTS := $(TEST)/test_core $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens \
+               $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+diff --git a/src/modules/Makefile b/src/modules/Makefile
+index 85e835f..38c2a05 100644
+--- a/src/modules/Makefile
++++ b/src/modules/Makefile
+@@ -53,6 +53,18 @@ $(OUT)/$(MOD).elf: $(SRCS) $(HDRS) module.ld ../sdk/include/*.h $(GEN)/res_strin
+ # and made by hand with tools/mkicons_film.py (FILMLOOK) and tools/mkicons_creatprf.py (CREATPRF), e.g.
+ #   python3 OMKit/tools/mkicons_creatprf.py OMKit/resources/modules/creatprf/icons
+ RES_DISK := $(wildcard $(RESOURCES)/$(MOD)/icons)
++# Modules that unpack their pictures (CREATPRF, packbits.h): the build packs them into OUT (tools/packpics.py), about a
++# third of the bytes for core to read and check at start
++PACKED_PICTURES := creatprf
++PICS_STAMP :=
++ifneq ($(and $(RES_DISK),$(filter $(MOD),$(PACKED_PICTURES))),)
++RES_DISK_SRC := $(RES_DISK)
++RES_DISK := $(OUT)/$(MOD).pics
++PICS_STAMP := $(OUT)/$(MOD).pics.stamp
++$(PICS_STAMP): $(wildcard $(RES_DISK_SRC)/*) $(TOOLS)/packpics.py
++	$(PYTHON) $(TOOLS)/packpics.py $(RES_DISK_SRC) $(RES_DISK)
++	@touch $@
++endif
+ 
+ # RES_OVER: a folder of resources (laid out as res/: <type>_<id>.* in memory, disk/ on demand) that replace the module's
+ # own ones of the same type and id - for private experiments only (e.g. trying other pictures without changing the tree);
+@@ -65,7 +77,7 @@ RES_ARGS := --res $(MODDIR)/res $(if $(RES_DISK),--res-disk $(RES_DISK)) $(if $(
+ RES_STAMP := $(OUT)/$(MOD).resargs
+ $(shell mkdir -p $(OUT) && (echo '$(VERSION) $(RES_ARGS)' | cmp -s - $(RES_STAMP) || echo '$(VERSION) $(RES_ARGS)' > $(RES_STAMP)))
+ 
+-$(OUT)/$(UNAME).OMM: $(OUT)/$(MOD).elf $(TOOLS)/mkmod.py $(RES_STAMP) $(wildcard $(MODDIR)/res/* $(MODDIR)/res/disk/*) $(if $(RES_DISK),$(wildcard $(RES_DISK)/*)) $(if $(RES_OVER),$(wildcard $(RES_OVER)/* $(RES_OVER)/disk/*))
++$(OUT)/$(UNAME).OMM: $(OUT)/$(MOD).elf $(TOOLS)/mkmod.py $(RES_STAMP) $(PICS_STAMP) $(wildcard $(MODDIR)/res/* $(MODDIR)/res/disk/*) $(if $(RES_DISK),$(wildcard $(RES_DISK)/*)) $(if $(RES_OVER),$(wildcard $(RES_OVER)/* $(RES_OVER)/disk/*))
+ 	$(PYTHON) $(TOOLS)/mkmod.py build $(OUT)/$(MOD).elf $@ --name $(UNAME) --version $(VERSION) $(RES_ARGS)
+ 
+ # The MN10300 toolchain (toolchain/build-toolchain.sh; another prefix: TC=<prefix>/bin/mn10300-elf-)
+@@ -73,6 +85,6 @@ toolchain-check:
+ 	@command -v $(TC)gcc >/dev/null 2>&1 || { echo "OMKit: no MN10300 compiler $(TC)gcc: build it with toolchain/build-toolchain.sh, or pass TC=<prefix>/bin/mn10300-elf- (docs/build.md)" >&2; exit 1; }
+ 
+ clean:
+-	rm -rf $(OUT)/$(MOD).elf $(OUT)/$(MOD).map $(OUT)/$(UNAME).OMM $(RES_STAMP) $(KIND_STAMP) $(GEN)
++	rm -rf $(OUT)/$(MOD).elf $(OUT)/$(MOD).map $(OUT)/$(UNAME).OMM $(RES_STAMP) $(KIND_STAMP) $(GEN) $(OUT)/$(MOD).pics $(OUT)/$(MOD).pics.stamp
+ 
+ .PHONY: all clean toolchain-check
+diff --git a/src/modules/creatprf/creatprf.c b/src/modules/creatprf/creatprf.c
+index 8680040..106b01d 100644
+--- a/src/modules/creatprf/creatprf.c
++++ b/src/modules/creatprf/creatprf.c
+@@ -17,13 +17,15 @@
+  */
+ #include "omk_api.h"
+ #include "filters.h"
++#include "packbits.h"
+ 
+ #define KEY_ACTIVE 1                        /* the active profile, OMK_PROF_* */
+ #define RES_PICTURE 1                       /* id = OMK_PIC_*: u16 w, u16 h, 4-bit meaning values */
+ #define ICON_MAX (4 + 64 * 60)              /* the largest picture: 80 x 60 icons, up to 128 x 39 labels */
+ #define PAIRS 3                             /* kinds with a plain and an edited variant: menu label, panel, shooting screen */
+ 
+-static u8 icon[ICON_MAX];
++static u8 icon[ICON_MAX];                   /* a picture as read */
++static u8 pixels[ICON_MAX];                 /* a packed one's pixels (packbits.h) */
+ 
+ static const omk_api *api;
+ static omk_mod *self;
+@@ -53,6 +55,7 @@ static void on_choice(u32 prof, void *ctx)
+ /* One picture from the module file on the card to core. 1 set, 0 no resource for it, -1 refused */
+ static int load_picture(u32 pic)
+ {
++    const u8 *px;
+     u32 w, h, size, rw, rh;
+     int rc;
+ 
+@@ -65,11 +68,21 @@ static int load_picture(u32 pic)
+         return -1;
+     rw = icon[0] | icon[1] << 8;
+     rh = icon[2] | icon[3] << 8;
++    px = icon + 4;
++    if (rw & PB_PACKED) {                   /* tools/packpics.py: the runs give the pixel bytes */
++        rw &= ~PB_PACKED;
++        if (rw > w || rh != h || (rw + 1) / 2 * rh > ICON_MAX || pb_unpack(icon + 4, size - 4, pixels, (rw + 1) / 2 * rh)) {
++            api->log(self, OMK_LOG_WARN, "picture %x: packed data damaged", pic);
++            return -1;
++        }
++        size = 4 + (rw + 1) / 2 * rh;
++        px = pixels;
++    }
+     if (size != 4 + (rw + 1) / 2 * rh || rh != h || rw > w) {
+         api->log(self, OMK_LOG_WARN, "picture %x: %u x %u in the file, the camera takes %u x %u", pic, rw, rh, w, h);
+         return -1;
+     }
+-    rc = api->prof_picture(self, pic, rw, rh, icon + 4);
++    rc = api->prof_picture(self, pic, rw, rh, px);
+     if (rc)
+         api->log(self, OMK_LOG_WARN, "picture %x refused, code %d", pic, rc);
+     return rc ? -1 : 1;
+diff --git a/src/modules/creatprf/packbits.h b/src/modules/creatprf/packbits.h
+new file mode 100644
+index 0000000..bee3a39
+--- /dev/null
++++ b/src/modules/creatprf/packbits.h
+@@ -0,0 +1,36 @@
++/* Packed pictures (tools/packpics.py): a picture file's pixel bytes in PackBits runs, about a third of the size. A file
++ * is packed when bit 15 of its width is set: u16 width | 0x8000, u16 height, then the runs. A control byte c below 128 is
++ * followed by c + 1 bytes as they are; 128 or more by one byte repeated c - 125 times (3..130).
++ * Smaller module files are read faster at start: core reads and checks every byte of the on-demand data then */
++#ifndef CREATPRF_PACKBITS_H
++#define CREATPRF_PACKBITS_H
++
++#include "omk_types.h"
++
++#define PB_PACKED 0x8000u
++
++/* in, n: the runs; out: exactly want bytes. 0, or -1 when the runs do not make exactly want bytes */
++static inline int pb_unpack(const u8 *in, u32 n, u8 *out, u32 want)
++{
++    u32 i = 0, o = 0;
++
++    while (i < n) {
++        u32 c = in[i++], k;
++
++        if (c < 128) {
++            if (c + 1 > n - i || c + 1 > want - o)
++                return -1;
++            for (k = 0; k <= c; k++)
++                out[o++] = in[i++];
++        } else {
++            if (i >= n || c - 125 > want - o)
++                return -1;
++            for (k = 0; k < c - 125; k++)
++                out[o++] = in[i];
++            i++;
++        }
++    }
++    return o == want ? 0 : -1;
++}
++
++#endif
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 470632d..e7abdb3 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -207,6 +207,9 @@ for c in none empty bad tile fail off; do
+     if [ "$out" = ok ]; then pass "core: job hooks, $c"; else fail "core: job hooks, $c"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# CREATPRF's packed pictures (packbits.h): the runs give the bytes back, damaged runs refused
++if out=$("$BIN/test_packbits" 2>&1) && [ "$out" = ok ]; then pass "creatprf: packed pictures"; else fail "creatprf: packed pictures"; echo "$out" | sed 's/^/        /'; fi
++
+ if [ -z "$MODS" ] || [ -z "$TC" ]; then
+     echo "  skip  module loader and firmware symbol checks: no MN10300 toolchain (docs/build.md)"
+     exit $failed
+diff --git a/tests/host/test_packbits.c b/tests/host/test_packbits.c
+new file mode 100644
+index 0000000..6281992
+--- /dev/null
++++ b/tests/host/test_packbits.c
+@@ -0,0 +1,62 @@
++/* Host test of CREATPRF's packed pictures (src/modules/creatprf/packbits.h, tools/packpics.py): runs of every length
++ * and literal stretches give the bytes back; damaged runs (short, long, cut) are refused, never written past */
++#include <stdio.h>
++#include <string.h>
++#include "../../src/modules/creatprf/packbits.h"
++
++static int failed;
++#define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); failed = 1; } } while (0)
++
++/* As tools/packpics.py packs */
++static u32 pack(const u8 *d, u32 n, u8 *out)
++{
++    u32 i = 0, o = 0;
++    while (i < n) {
++        u32 j = i;
++        while (j < n && j - i < 130 && d[j] == d[i])
++            j++;
++        if (j - i >= 3) {
++            out[o++] = (u8)(j - i + 125);
++            out[o++] = d[i];
++            i = j;
++            continue;
++        }
++        u32 at = o++, len = 0;
++        while (i < n && len < 128 && !(i + 2 < n && d[i] == d[i + 1] && d[i] == d[i + 2]))
++            out[o++] = d[i++], len++;
++        out[at] = (u8)(len - 1);
++    }
++    return o;
++}
++
++int main(void)
++{
++    static u8 pic[4096], runs[8192], back[4096 + 16];
++    u32 seed = 1, n = sizeof(pic), r;
++
++    for (u32 i = 0; i < n;) {               /* runs of 1..300 of a value 0..6 twice a byte, as the pictures are */
++        seed = seed * 1103515245u + 12345u;
++        u32 len = 1 + (seed >> 16) % 300, v = (seed >> 8) % 7;
++        for (u32 k = 0; k < len && i < n; k++, i++)
++            pic[i] = (u8)(v << 4 | (len & 1 ? v : (v + k) % 7));
++    }
++    r = pack(pic, n, runs);
++    CHECK(r < n);
++    memset(back, 0xEE, sizeof(back));
++    CHECK(pb_unpack(runs, r, back, n) == 0 && !memcmp(back, pic, n));
++    CHECK(back[n] == 0xEE);                 /* nothing past what was asked */
++    CHECK(pb_unpack(runs, r, back, n - 1) == -1 && back[n] == 0xEE);   /* the runs give more than asked */
++    CHECK(pb_unpack(runs, r, back, n + 1) == -1);                       /* or fewer */
++    CHECK(pb_unpack(runs, r - 1, back, n) == -1);                       /* cut */
++    {   static const u8 lone[] = {130};     /* a run with no byte to repeat */
++        static const u8 lit[] = {5, 1, 2};  /* six bytes said, two there */
++        CHECK(pb_unpack(lone, 1, back, 5) == -1 && pb_unpack(lit, 3, back, 6) == -1);
++    }
++    {   static const u8 one[] = {0, 9}, two[] = {255, 3};
++        CHECK(pb_unpack(one, 2, back, 1) == 0 && back[0] == 9);
++        CHECK(pb_unpack(two, 2, back, 130) == 0 && back[0] == 3 && back[129] == 3);
++    }
++    if (!failed)
++        puts("ok");
++    return failed;
++}
+diff --git a/tools/packpics.py b/tools/packpics.py
+new file mode 100644
+index 0000000..0ef0e20
+--- /dev/null
++++ b/tools/packpics.py
+@@ -0,0 +1,97 @@
++"""Packed pictures: a module's on-demand pictures in PackBits runs (src/modules/creatprf/packbits.h), for a smaller
++module file. Core reads and checks every byte of a module's on-demand data at start, so CREATPRF's 41 pictures (67 KB,
++mostly runs of one value) cost about 90 ms of the boot as they were; packed they are about a third.
++
++    python3 OMKit/tools/packpics.py SRC DST        # SRC/1_<id>.bin -> DST/1_<id>.bin, packed where it is smaller
++
++A picture file: u16 width, u16 height (little endian), then its pixel bytes. Packed: u16 width | 0x8000, u16 height,
++then the runs: a control byte c < 128 and c + 1 bytes as they are, or c >= 128 and one byte repeated c - 125 times.
++A file that would not be smaller, and any file that is not a picture (type 1), is copied as it is. Each packed file
++is unpacked again here and compared before it is written. The build runs this (src/modules/Makefile, PACKED_PICTURES)
++"""
++import shutil
++import struct
++import sys
++from pathlib import Path
++
++PACKED = 0x8000
++
++
++def pack(data: bytes) -> bytes:
++    out = bytearray()
++    i, n = 0, len(data)
++    while i < n:
++        j = i
++        while j < n and j - i < 130 and data[j] == data[i]:
++            j += 1
++        if j - i >= 3:
++            out += bytes([j - i + 125, data[i]])
++            i = j
++            continue
++        k, lit = i, bytearray()
++        while k < n and len(lit) < 128 and not (k + 2 < n and data[k] == data[k + 1] == data[k + 2]):
++            lit.append(data[k])
++            k += 1
++        out += bytes([len(lit) - 1]) + lit
++        i = k
++    return bytes(out)
++
++
++def unpack(runs: bytes, want: int) -> bytes:
++    out, i = bytearray(), 0
++    while i < len(runs):
++        c = runs[i]
++        i += 1
++        if c < 128:
++            out += runs[i:i + c + 1]
++            i += c + 1
++        else:
++            out += bytes([runs[i]]) * (c - 125)
++            i += 1
++    if len(out) != want:
++        raise ValueError("runs give %d bytes, not %d" % (len(out), want))
++    return bytes(out)
++
++
++def pack_file(data: bytes) -> bytes:
++    if len(data) < 4:
++        return data
++    w, h = struct.unpack_from("<HH", data)
++    body = data[4:]
++    if w & PACKED or len(body) != (w + 1) // 2 * h:
++        raise ValueError("not a picture: %u x %u and %u bytes" % (w, h, len(body)))
++    runs = pack(body)
++    if 4 + len(runs) >= len(data):
++        return data
++    if unpack(runs, len(body)) != body:
++        raise ValueError("the runs do not give the picture back")
++    return struct.pack("<HH", w | PACKED, h) + runs
++
++
++def main(argv: list[str]) -> int:
++    if len(argv) != 3:
++        print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
++        return 2
++    src, dst = Path(argv[1]), Path(argv[2])
++    dst.mkdir(parents=True, exist_ok=True)
++    for old in dst.iterdir():
++        if old.is_file():
++            old.unlink()
++    before = after = 0
++    for f in sorted(src.iterdir()):
++        if not f.is_file():
++            continue
++        data = f.read_bytes()
++        out = pack_file(data) if f.name.startswith("1_") else data
++        if out is data:
++            shutil.copyfile(f, dst / f.name)
++        else:
++            (dst / f.name).write_bytes(out)
++        before += len(data)
++        after += len(out)
++    print("  pack  %s: %u -> %u bytes" % (dst.name, before, after))
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv))
+-- 
+2.43.0
+
+
+From 53a2432ea306ed7f16041449c6813b7e0e6dbb46 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:12:50 +0000
+Subject: [PATCH 3/6] fix(creatprf): No profile picture set under a screen of
+ the camera
+
+A fresh card restarted as the control panel opened 4.5 s after power-on,
+while CREATPRF was setting the 40 profiles' pictures from the core loop - the
+screens list those pictures. prof_picture now answers -4 (not now) while the
+control panel, the picture mode screen, a menu or a passing state is
+up; CREATPRF does that step again once the screen is down.
+---
+ src/core/include/omk_drv.h      |  2 ++
+ src/core/prof.c                 | 15 +++++++++++++
+ src/modules/creatprf/creatprf.c | 37 ++++++++++++++++++++++++---------
+ src/sdk/include/omk_api.h       |  3 ++-
+ tests/host/test_mod.c           |  8 +++++++
+ 5 files changed, 54 insertions(+), 11 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 62f8550..2cc0e52 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -469,6 +469,8 @@ int drv_obj_read(u32 kind, u32 id, drv_obj *o);
+ int drv_mutex_read(u32 cpu, u32 i, drv_obj *o);
+ enum { DRV_UI_HALF = 1, DRV_UI_TRANSIENT = 2 };
+ #define DRV_APP_SHOOTING 0x5100
++#define DRV_APP_PICTMODE 0x5704             /* the picture mode screen */
++#define DRV_APP_PANEL 0x5911                /* the control panel, the menus */
+ #define DRV_KEYS_S1_UP 0x02                 /* drv_ui_probe's keys: bit 1 set while the shutter is not half-pressed (camera
+                                                logs: 0x14 with the half-press state 0x5101, 0x16 after it) */
+ int drv_ui_probe(u32 *app, u32 *keys);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 69218c0..f69cd46 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -183,6 +183,19 @@ int prof_picture_size(u32 pic, u32 *w, u32 *h)
+     return drv_prof_picture_size(pic, w, h);
+ }
+ 
++/* A screen of the camera over shooting (the control panel, the picture mode screen, a menu, a passing state): the
++ * pictures it lists are not changed under it (on a camera, a fresh card restarted as the control panel opened 4.5 s
++ * after power-on, while the 40 profiles' pictures were being set) */
++static int screen_up(void)
++{
++    u32 app, keys;
++    int rc = drv_ui_state(&app, &keys);
++
++    if (rc < 0)                             /* not readable: as before */
++        return 0;
++    return rc == DRV_UI_TRANSIENT || app == DRV_APP_PICTMODE || app == DRV_APP_PANEL;
++}
++
+ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+ {
+     u32 ww, hh;
+@@ -190,6 +203,8 @@ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+ 
+     if (!m || m != owner || !pixels || prof_picture_size(pic, &ww, &hh) || !w || w > ww || h != hh)
+         return -1;
++    if (screen_up())
++        return -4;
+     rc = drv_prof_picture(pic, w, h, pixels);
+     if (rc)
+         log_printf(OMK_LOG_WARN, "profiles: picture %x not set, code %d", pic, rc);
+diff --git a/src/modules/creatprf/creatprf.c b/src/modules/creatprf/creatprf.c
+index 106b01d..2259808 100644
+--- a/src/modules/creatprf/creatprf.c
++++ b/src/modules/creatprf/creatprf.c
+@@ -53,6 +53,9 @@ static void on_choice(u32 prof, void *ctx)
+ }
+ 
+ /* One picture from the module file on the card to core. 1 set, 0 no resource for it, -1 refused */
++#define LATER (-9)                          /* load_picture: a screen of the camera is up - the step again later */
++static u32 pic_waits;
++
+ static int load_picture(u32 pic)
+ {
+     const u8 *px;
+@@ -83,6 +86,8 @@ static int load_picture(u32 pic)
+         return -1;
+     }
+     rc = api->prof_picture(self, pic, rw, rh, px);
++    if (rc == -4)
++        return LATER;
+     if (rc)
+         api->log(self, OMK_LOG_WARN, "picture %x refused, code %d", pic, rc);
+     return rc ? -1 : 1;
+@@ -118,26 +123,35 @@ static void count(int r)
+ /* 1 - more steps to come */
+ static int pictures_step(void)
+ {
+-    u32 v, prof, n = pic_step, t0 = api->ms();
++    u32 v, prof, n = pic_step, t0 = api->ms(), set = pic_set, missing = pic_missing, failed = pic_failed;
++    int r = 0;
+ 
+     if (n < pic_colors + pic_monos) {
+         prof = n < pic_colors ? OMK_PROF_COLOR(n + 1) : OMK_PROF_MONO(n - pic_colors + 1);
+         /* the plain pictures only: an "edited" variant not set shows the plain one (core); the camera has no "*" */
+-        for (v = 0; v < 2 + PAIRS; v++)
+-            count(load_picture(v < 2 ? OMK_PIC_MODE(prof, v) : v == 2 ? OMK_PIC_LABEL(prof, 0) : v == 3 ?
+-                               OMK_PIC_PANEL(prof, 0) : OMK_PIC_SHOOT(prof, 0)));
++        for (v = 0; v < 2 + PAIRS && r != LATER; v++)
++            count(r = load_picture(v < 2 ? OMK_PIC_MODE(prof, v) : v == 2 ? OMK_PIC_LABEL(prof, 0) : v == 3 ?
++                                   OMK_PIC_PANEL(prof, 0) : OMK_PIC_SHOOT(prof, 0)));
+     } else {
+-        for (v = 0; v < OMK_EDITOR_PICTURES; v++)  /* the editor's own pictures (the camera has the rest) */
+-            count(load_picture(OMK_PIC_EDITOR(v)));
++        for (v = 0; v < OMK_EDITOR_PICTURES && r != LATER; v++)  /* the editor's own pictures (the camera has the rest) */
++            count(r = load_picture(OMK_PIC_EDITOR(v)));
+     }
+     pic_ms += api->ms() - t0;
++    if (r == LATER) {                       /* the whole step again once the screen is down */
++        pic_set = set;
++        pic_missing = missing;
++        pic_failed = failed;
++        if (!pic_waits++)
++            api->log(self, OMK_LOG_INFO, "pictures wait while a screen of the camera is up (profile step %u)", n);
++        return 1;
++    }
+     pic_step++;
+     if (pic_step <= pic_colors + pic_monos)
+         return 1;
+     if (pic_failed)
+         api->log(self, OMK_LOG_WARN, "%u pictures set, %u not in the module file, %u failed", pic_set, pic_missing, pic_failed);
+-    api->log(self, OMK_LOG_INFO, "%u pictures set in %u ms of work, %u ms after the first", pic_set, pic_ms,
+-             api->ms() - pic_t0);
++    api->log(self, OMK_LOG_INFO, "%u pictures set in %u ms of work, %u ms after the first (%u waits)", pic_set, pic_ms,
++             api->ms() - pic_t0, pic_waits);
+     return 0;
+ }
+ 
+@@ -145,7 +159,7 @@ static void pictures_start(u32 colors, u32 monos)
+ {
+     pic_colors = colors;
+     pic_monos = monos;
+-    pic_step = pic_set = pic_missing = pic_failed = pic_ms = 0;
++    pic_step = pic_set = pic_missing = pic_failed = pic_ms = pic_waits = 0;
+     pic_t0 = api->ms();
+ }
+ 
+@@ -240,7 +254,10 @@ int module_init(const omk_api *a, omk_mod *m)
+     } else {
+         OMK_LOG_D(api, self, "profiles service enabled, setting the pictures");
+         while (pictures_step())
+-            ;
++            if (pic_waits) {                /* a screen is up: the rest from the core loop */
++                api->every(self, 250, pictures_tick, 0);
++                break;
++            }
+     }
+     mono_filters();
+     if (active != OMK_PROF_NONE) {
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 922736e..022e8d4 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -225,7 +225,8 @@ typedef struct {
+      * wide, a label may be narrower. 0; -1 no such picture here.
+      * prof_picture: only from the owner; the pixels may be freed after the call. An edited variant that is not set shows the
+      * plain one (the large mode icon, the not-edited label, panel and shooting sign). 0; -1 not the owner, bad id or size;
+-     * -2 no memory; -3 the firmware's table is not as expected */
++     * -2 no memory; -3 the firmware's table is not as expected; -4 not now: a screen of the camera is over shooting
++     * (the control panel, the picture mode screen, a menu) - try again later */
+     int (*prof_picture_size)(u32 pic, u32 *w, u32 *h);
+     int (*prof_picture)(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels);
+ 
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 043fd11..89d3a35 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -386,6 +386,14 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(api->prof_picture(m, OMK_PIC_LABEL(OMK_PROF_COLOR(1), 0), 125, 39, px) == -1);     /* too wide */
+         CHECK(api->prof_picture(m, OMK_PIC_LABEL(OMK_PROF_COLOR(1), 0), 107, 40, px) == -1);     /* wrong height */
+         CHECK(api->prof_picture(m, 0x777, 66, 50, px) == -1);
++        {   /* not under a screen of the camera */
++            u32 was = host_app;
++            host_app = 0x5911;
++            CHECK(api->prof_picture(m, OMK_PIC_MODE(OMK_PROF_MONO(1), OMK_PROF_ICON_LARGE), 80, 60, px) == -4);
++            host_app = 0x5704;
++            CHECK(api->prof_picture(m, OMK_PIC_MODE(OMK_PROF_MONO(1), OMK_PROF_ICON_LARGE), 80, 60, px) == -4);
++            host_app = was;
++        }
+         CHECK(api->prof_picture(module_at(1), OMK_PIC_MODE(OMK_PROF_COLOR(1), 0), 66, 50, px) == -1 || module_at(1) == m);
+         CHECK(host_icons == before + 2);
+     }
+-- 
+2.43.0
+
+
+From edbce0e1ffe727ec26590bb648382fd69c34f385 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:12:50 +0000
+Subject: [PATCH 4/6] fix(creatprf): The profile in force before the pictures
+
+A picture taken with a profile must have it. On a camera log, a still came at
+2.26 s while the 40 menu pictures were being set (256-710 ms), and the
+profile was restored only after them, at 2.79 s. The monochrome filters and
+the profile now come first; the pictures stay in module_init.
+---
+ src/modules/creatprf/creatprf.c | 23 +++++++++++++----------
+ 1 file changed, 13 insertions(+), 10 deletions(-)
+
+diff --git a/src/modules/creatprf/creatprf.c b/src/modules/creatprf/creatprf.c
+index 2259808..4ab7f79 100644
+--- a/src/modules/creatprf/creatprf.c
++++ b/src/modules/creatprf/creatprf.c
+@@ -248,6 +248,19 @@ int module_init(const omk_api *a, omk_mod *m)
+         api->log(self, OMK_LOG_ERROR, "picture profiles not available, code %d", rc);
+         return 3;
+     }
++    /* A picture taken with a profile must have it: what a still needs first - the monochrome filters and the profile
++     * in force - then the pictures, which are the menus' alone (256-710 ms on a camera log, where a still at 2.26 s
++     * came while they were set and the profile was restored only at 2.79 s) */
++    mono_filters();
++    if (active != OMK_PROF_NONE) {
++        rc = api->prof_set(self, active);
++        if (rc) {                           /* the picture mode was changed without OMKit: the profile is off */
++            api->log(self, OMK_LOG_INFO, "%s %u not restored, code %d", kind(active), OMK_PROF_NUM(active), rc);
++            remember(OMK_PROF_NONE);
++        } else {
++            api->log(self, OMK_LOG_INFO, "%s %u restored", kind(active), OMK_PROF_NUM(active));
++        }
++    }
+     pictures_start(colors, monos);
+     if (pictures_later() && !api->every(self, 250, pictures_tick, 0)) {
+         OMK_LOG_D(api, self, "profiles service enabled, the pictures from the core loop after ready");
+@@ -259,15 +272,5 @@ int module_init(const omk_api *a, omk_mod *m)
+                 break;
+             }
+     }
+-    mono_filters();
+-    if (active != OMK_PROF_NONE) {
+-        rc = api->prof_set(self, active);
+-        if (rc) {                           /* the picture mode was changed without OMKit: the profile is off */
+-            api->log(self, OMK_LOG_INFO, "%s %u not restored, code %d", kind(active), OMK_PROF_NUM(active), rc);
+-            remember(OMK_PROF_NONE);
+-        } else {
+-            api->log(self, OMK_LOG_INFO, "%s %u restored", kind(active), OMK_PROF_NUM(active));
+-        }
+-    }
+     return 0;
+ }
+-- 
+2.43.0
+
+
+From a5232ffb758a281e71acee302d2b67f5e6860988 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:12:50 +0000
+Subject: [PATCH 5/6] feat(core): Boot timing in the log: each step, each
+ module, the first half-press and still
+
+One line at ready, in both builds: the time ready was reached, the camera's own
+start (FastEndCb), the core's entry and how long the log, the store, the hooks
+and the modules took, with each module's load (file, check) and module_init.
+Then once each: the first half-press (looked for between the boot's steps and
+at each pass after) and the first still (stamped by the profiles' shooting
+hook), against ready. It answers whether the camera shoots before OMKit is
+ready and where the start's time goes.
+---
+ src/core/include/omk_core.h          |  4 ++
+ src/core/include/omk_drv.h           |  1 +
+ src/core/include/omk_mod.h           |  3 ++
+ src/core/main.c                      | 78 +++++++++++++++++++++++++++-
+ src/core/module.c                    | 47 ++++++++++++++++-
+ src/platform/om5m2/fw1100/pictprof.c |  4 ++
+ tests/host/host_drv.c                |  5 ++
+ tests/host/test_mod.c                | 12 +++++
+ 8 files changed, 151 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index c3f505f..5d301a7 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -106,4 +106,8 @@ int fxphase_on(void);                       /* 1: the phase set up (its steps ne
+ int fxphase_plain(void);
+ void fxphase_look(void);
+ 
++/* main.c: boot timing (both builds). boot_poll: the camera's half-press looked for now, between the steps of the boot
++ * (module.c after each module); the service loop looks for it and for the first still after ready */
++void boot_poll(void);
++
+ #endif
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 2cc0e52..9388a32 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -162,6 +162,7 @@ typedef struct {
+     u32 lv_mode, lv_reads, lv_applied;      /* live view: mode given to it, substitutions of the raw 111, copies */
+     u32 ed_items, ed_renders, ed_cpu;       /* graphic editors: their item handler calls, renderer calls, its CPU */
+     u32 ed_drawn, ed_failed;                /* frames drawn by core, left to the native code for a fault */
++    u32 first_take;                         /* drv_ticks of the first still's parameter build since power-on, | 1; 0 none */
+ } drv_prof_info;
+ int drv_prof_count(u32 *colors, u32 *monos);
+ int drv_prof_install(int cache_inv);        /* cache_inv: drv_dcache_inv instead of the read eviction */
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index d8c6a01..c805434 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -57,11 +57,14 @@ struct omk_mod {
+     void *tick_ctx;
+     u32 tick_ms, tick_at;
+     int dir_made;                           /* its folder OMKIT/NAME is there (api.c, the first file call) */
++    u32 load_ms, init_ms;                   /* boot timing: open, read and check of the file; module_init */
+ };
+ 
+ int modules_load(void);                     /* from [modules] in OMKIT.INI, in the core task; 0 - stopped by a power-off or
+                                                a sleep: call again when the camera runs */
+ u32 modules_count(void);
++/* Boot timing for the log: "NAME load+init, ..." of every module loaded, in load order, into buf (cut to cap - 1) */
++void modules_boot_times(char *buf, u32 cap);
+ omk_mod *module_at(u32 i);
+ 
+ /* Calls module_init; host tests replace it, module code cannot run there */
+diff --git a/src/core/main.c b/src/core/main.c
+index a283ba8..39b405f 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -339,6 +339,73 @@ void core_mark_ended(void)
+     dbg_ended();
+ }
+ 
++/* Boot timing, both builds: how soon the camera can take a picture after power-on. ms since power-on, as omk_ms: the
++ * core's entry, the log open, the store, the power hooks and arena blocks, the modules; at ready one line with each
++ * step and each module's load + init. Then, once each: the first half-press (looked for between the boot's steps and
++ * at every pass after) and the first still (the profiles' shooting hook stamps it: a
++ * still before CREATPRF's hooks are in is not seen), against ready - can the camera shoot before OMKit is ready, and
++ * how soon does the user try. Watched BOOT_WATCH_MS after ready at most (the tick counter wraps at 1073 s) */
++#define BOOT_WATCH_MS 600000
++static u32 bt_entry, bt_log, bt_store, bt_mods, bt_ready;
++static u32 bt_half;                         /* the first half-press seen, ms; 0 - none yet */
++static int bt_half_told, bt_still_told;
++
++void boot_poll(void)
++{
++    u32 app, keys;
++
++    if (!bt_half && drv_ui_state(&app, &keys) == DRV_UI_HALF)
++        bt_half = omk_ms() | 1;
++}
++
++static const char *before_after(u32 t)
++{
++    return (s32)(t - bt_ready) < 0 ? "before" : "after";
++}
++
++static u32 apart(u32 t)
++{
++    return (s32)(t - bt_ready) < 0 ? bt_ready - t : t - bt_ready;
++}
++
++static void boot_report(void)
++{
++    char mods[200], name[21];
++    u32 i, t, fast = 0;
++
++    for (i = 0; drv_boot_event(i, name, &t); i++)
++        if (str_ieq(name, "FastEndCb"))
++            fast = t / 1000;
++    modules_boot_times(mods, sizeof(mods));
++    log_printf(OMK_LOG_INFO, "boot: ready at %u ms; the camera's own start ended at %u ms; core from %u: log %u, store %u, "
++               "hooks %u, modules %u ms [%s]", bt_ready, fast, bt_entry, bt_log - bt_entry, bt_store - bt_log,
++               bt_mods - bt_store, bt_ready - bt_mods, mods);
++}
++
++/* The service loop, after ready: the first half-press and the first still, each logged once */
++static void boot_watch(u32 now)
++{
++    drv_prof_info s;
++
++    if ((bt_half_told && bt_still_told) || now - bt_ready > BOOT_WATCH_MS)
++        return;
++    boot_poll();
++    if (bt_half && !bt_half_told) {
++        bt_half_told = 1;
++        log_printf(OMK_LOG_INFO, "boot: first half-press seen at %u ms, %u ms %s ready", bt_half, apart(bt_half),
++                   before_after(bt_half));
++    }
++    if (!bt_still_told) {
++        drv_prof_stats(&s);
++        if (s.first_take) {
++            u32 t = s.first_take / 1000;
++
++            bt_still_told = 1;
++            log_printf(OMK_LOG_INFO, "boot: first still at %u ms, %u ms %s ready", t, apart(t), before_after(t));
++        }
++    }
++}
++
+ /* Entry from the loader, in the OMK_LOAD task. Does not return: continues as the low-priority service loop */
+ void core_main(void)
+ {
+@@ -355,13 +422,15 @@ void core_main(void)
+ #ifdef OMK_DEBUG
+     restart_cause = drv_restart_cause();    /* before core does anything else */
+ #endif
+-    omk_ms();
++    bt_entry = omk_ms();
+     mem_init();
+     make_run_id();
+     cfg_state = cfg_load();
+     dbg_setup(run_id);                      /* before the log's first line: its RAM ring gets the start too */
+     dirs_ok = !core_card_ok() || (!omk_dir(LOG_DIR) & !omk_dir(STORE_DIR));   /* before the first log write and store */
+     setup_log(cfg_state);
++    bt_log = omk_ms();
++    boot_poll();
+     if (!dirs_ok)
+         log_printf(OMK_LOG_WARN, "cannot make the folders %s and %s", LOG_DIR, STORE_DIR);
+     setup_memory();
+@@ -369,6 +438,8 @@ void core_main(void)
+     log_diagnostics();
+ #endif
+     count_boot(store_open("CORE", CORE_STORE_SIZE));
++    bt_store = omk_ms();
++    boot_poll();
+     log_checkpoint("boot: config, log and store ready");
+     /* SHOOT.RUN now, not after the modules: a scenario without hands must hold USB before the firmware applies its USB
+      * choice - in the start with the cable in that is the card's mount, about when core starts (handsfree.c) */
+@@ -407,11 +478,15 @@ void core_main(void)
+         log_printf(OMK_LOG_INFO, "emu: firmware heap %u: block %x, free %u -> %u -> %u", block, (u32)(uptr)p, before, after, back);
+     }
+ #endif
++    bt_mods = omk_ms();
++    boot_poll();
+     if (power_running())
+         loaded = modules_load();            /* 0 - a power-off began meanwhile: the rest as below */
+     else
+         loaded = 0;                         /* power-off already under way: load only if it does not happen */
+     log_printf(OMK_LOG_INFO, "ready, api %u", omk_api_get()->version);
++    bt_ready = omk_ms();
++    boot_report();
+     if (loaded) {
+         grain_fx();                         /* the effects' hooks when the modules took no grain */
+         fxphase_modules();
+@@ -447,6 +522,7 @@ void core_main(void)
+                 shoot_setup(now);
+             }
+         }
++        boot_watch(now);
+         dbg_where(DBG_W_PROF);
+         prof_service(now);                  /* first: a new profile's live view block is published right after a wake-up by
+                                                the profile change, before the store's writes */
+diff --git a/src/core/module.c b/src/core/module.c
+index 520593c..28c0bf3 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -224,7 +224,7 @@ static void load_one(const char *key)
+     void *fp;
+     u32 limit = 0, i;
+     int rc;
+-    u32 t0;
++    u32 t0, tl = omk_ms();
+ 
+     if (omk_name83(name, key, 0)) {
+         log_printf(OMK_LOG_WARN, "module %s: name must be 1-8 of A-Z 0-9 _", key);
+@@ -274,6 +274,7 @@ static void load_one(const char *key)
+     }
+     nmods++;
+     m->state = MOD_LOADING;
++    m->load_ms = omk_ms() - tl;
+     log_printf(OMK_LOG_INFO, "module %s %u.%u: image %u, bss %u, resources %u, at %x", name, m->version >> 16,
+                m->version & 0xffff, m->image_size, m->bss, m->res_count, (u32)(uptr)m->exec);
+     log_checkpoint("module %s: calling module_init", name);
+@@ -281,6 +282,7 @@ static void load_one(const char *key)
+     api_res_batch(1);
+     rc = module_call(m->exec + m->entry, omk_api_get(), m);
+     api_res_batch(0);
++    m->init_ms = omk_ms() - t0;
+     mem_free(m->disk);                      /* from now on res_read reads the module file */
+     m->disk = 0;
+     log_checkpoint("module %s: module_init returned %d in %u ms", name, rc, omk_ms() - t0);
+@@ -387,8 +389,10 @@ int modules_load(void)
+                 log_printf(OMK_LOG_WARN, "config: [modules] %s = %s, expected on or off", key, val);
+             continue;
+         }
+-        if (on)
++        if (on) {
+             load_one(key);
++            boot_poll();
++        }
+     }
+     for (i = 0; i < nmods; i++) {
+         if (mods[i].state == MOD_RUNNING)
+@@ -404,6 +408,45 @@ int modules_load(void)
+     return 1;
+ }
+ 
++static u32 put_text(char *buf, u32 at, u32 cap, const char *s)
++{
++    while (*s && at + 1 < cap)
++        buf[at++] = *s++;
++    return at;
++}
++
++static u32 put_dec(char *buf, u32 at, u32 cap, u32 v)
++{
++    char tmp[11];
++    u32 n = 0;
++
++    do {
++        tmp[n++] = '0' + v % 10;
++        v /= 10;
++    } while (v);
++    while (n && at + 1 < cap)
++        buf[at++] = tmp[--n];
++    return at;
++}
++
++void modules_boot_times(char *buf, u32 cap)
++{
++    u32 i, at = 0;
++
++    if (!cap)
++        return;
++    for (i = 0; i < nmods; i++) {
++        if (i)
++            at = put_text(buf, at, cap, ", ");
++        at = put_text(buf, at, cap, mods[i].name);
++        at = put_text(buf, at, cap, " ");
++        at = put_dec(buf, at, cap, mods[i].load_ms);
++        at = put_text(buf, at, cap, "+");
++        at = put_dec(buf, at, cap, mods[i].init_ms);
++    }
++    buf[at] = 0;
++}
++
+ int module_every(omk_mod *m, u32 ms, void (*fn)(void *ctx), void *ctx)
+ {
+     if (!m || (ms && !fn))
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 038b40b..8f1673a 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -256,6 +256,7 @@ typedef struct {
+     u32 other_cpu;                          /* hook calls on CPUs 1 and 2 */
+     u32 recalc, in_recalc, recalcs;         /* the picture mode must be rebuilt for a profile change (GUI task) */
+     u32 last_take;                          /* drv_ticks of the last shooting parameter build */
++    u32 first_take;                         /* drv_ticks of the first one since power-on, | 1 (0 - none yet): boot timing */
+     u32 alloc_sub, skip_alloc, skip_block;
+     u32 alloc_large, alloc_large_n;         /* the grain texture: keep the large layout (mode 1); substitutions made */
+     /* The profile values, prepared by the core task; the shooting hook only copies them. blk_seq is odd while the block is
+@@ -714,6 +715,8 @@ void drv_take_filter(u8 *s)
+         sh->other_cpu++;
+     sh->takes++;
+     sh->last_take = drv_ticks();
++    if (!sh->first_take)
++        sh->first_take = sh->last_take | 1;
+     exif_put(sh, s);
+     p = sh->prof;
+     if (!p)
+@@ -1221,6 +1224,7 @@ void drv_prof_stats(drv_prof_info *st)
+     st->reads = sh->reads;
+     st->writes = sh->writes;
+     st->takes = sh->takes;
++    st->first_take = sh->first_take;
+     st->applied = sh->applied;
+     st->skip_mode = sh->skip_mode;
+     st->skip_cam = sh->skip_cam;
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 63329d8..17754ed 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1342,3 +1342,8 @@ void drv_nd_state(u32 *max, u32 *number, u32 *put)
+     *number = 6;
+     *put = host_nd_puts;
+ }
++
++/* main.c's boot timing: main.c is not in the host tests */
++void boot_poll(void)
++{
++}
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 89d3a35..632bf7c 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -542,6 +542,18 @@ static void test_load(void)
+     CHECK(modules_load() == 1);
+     CHECK(calls == 1);
+     CHECK(modules_count() == 1 && module_at(0)->state == MOD_RUNNING);
++    {
++        /* boot timing: "NAME load+init" of each module, cut to the buffer */
++        char t[40], small[8];
++        omk_mod *m = module_at(0);
++
++        m->load_ms = 87;
++        m->init_ms = 283;
++        modules_boot_times(t, sizeof(t));
++        CHECK(!strcmp(t, "HELLO 87+283"));
++        modules_boot_times(small, sizeof(small));
++        CHECK(!strcmp(small, "HELLO 8"));
++    }
+     CHECK(!strcmp(nd_owner(), "HELLO"));
+     host_nd_unpacked = 1;                   /* the firmware unpacked its GUI data again: put back by the core loop, once */
+     nd_service(5000);
+-- 
+2.43.0
+
+
+From 9adccac29d233838797971540ed12064c9fe1bd0 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:41:32 +0000
+Subject: [PATCH 6/6] fix(creatprf): A first picture is set under a camera
+ screen; only one set again waits
+
+prof_picture's -4 under a screen held every picture back, the first ones too:
+on a camera, the control panel opened at power-on held all 40 back for 25 s,
+once for a whole run (no C1 icon on the panel). Only a picture set again
+rewrites its object in place under the screen; a first one has no object
+yet (drv_prof_picture_fresh) and is set at once.
+---
+ src/core/include/omk_drv.h           |  1 +
+ src/core/prof.c                      |  4 +++-
+ src/platform/om5m2/fw1100/pictprof.c | 10 ++++++++++
+ tests/host/host_drv.c                |  6 ++++++
+ 4 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 9388a32..414af4f 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -408,6 +408,7 @@ int drv_prof_lv_read(drv_lv_view *v);       /* 0, or -1: no valid active slot */
+  * not as expected. Mode icons must have the full width */
+ int drv_prof_picture_size(u32 pic, u32 *w, u32 *h);
+ int drv_prof_picture(u32 pic, u32 w, u32 h, const u8 *pixels);
++int drv_prof_picture_fresh(u32 pic);        /* 1 - no picture of ours there yet (a first set, safe under a screen) */
+ int drv_prof_picture_set(u32 pic);          /* 1 - the module's picture is in place */
+ /* Monochrome profile filter matrix for filter 1..8, level 1..3 (9 x s16; 0 - the camera's own): 0, -1 no room, -3 table */
+ int drv_prof_mono_matrix(u32 filter, u32 level, const s16 *matrix);
+diff --git a/src/core/prof.c b/src/core/prof.c
+index f69cd46..572d1ec 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -203,7 +203,9 @@ int prof_picture(omk_mod *m, u32 pic, u32 w, u32 h, const u8 *pixels)
+ 
+     if (!m || m != owner || !pixels || prof_picture_size(pic, &ww, &hh) || !w || w > ww || h != hh)
+         return -1;
+-    if (screen_up())
++    /* Only a picture set again waits: its object is rewritten in place. A first one does not (on a camera, the control
++     * panel opened at power-on held all 40 back for 25 s, once a whole run - no C1 icon on the panel) */
++    if (screen_up() && !drv_prof_picture_fresh(pic))
+         return -4;
+     rc = drv_prof_picture(pic, w, h, pixels);
+     if (rc)
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 8f1673a..e074134 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1553,6 +1553,16 @@ static void edited_follows(u32 pic, u32 i)
+ 
+ static int build_object(u32 *objp, u32 *cap, const u8 *pal, u32 w, u32 h, const u8 *pixels);
+ 
++int drv_prof_picture_fresh(u32 pic)
++{
++    u32 i, number, ww, hh;
++    const u8 *pal;
++
++    if (pic_slot(pic, &i, &number, &ww, &hh, &pal))
++        return 0;
++    return !icon_obj[i];
++}
++
+ int drv_prof_picture(u32 pic, u32 w, u32 h, const u8 *pixels)
+ {
+     u32 i, number, ww, hh;
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 17754ed..bd19f93 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -590,6 +590,12 @@ int drv_prof_picture_size(u32 pic, u32 *w, u32 *h)
+     return -1;
+ }
+ 
++int drv_prof_picture_fresh(u32 pic)
++{
++    (void)pic;
++    return 0;
++}
++
+ int drv_prof_picture(u32 pic, u32 w, u32 h, const u8 *pixels)
+ {
+     (void)pic;
+-- 
+2.43.0
+

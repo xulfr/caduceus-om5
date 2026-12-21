@@ -1,0 +1,30 @@
+From cd5df996b1be3887e6eef521b7c9e2a4a4de32f9 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:16:49 +0000
+Subject: [PATCH] docs(core): drv_safe_held's comment beside it, not
+ drv_offers'
+
+---
+ src/core/include/omk_drv.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index dc4bcbc..0116a9d 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -495,10 +495,10 @@ int drv_ui_probe(u32 *app, u32 *keys);
+  * the raw input byte) - no register: core's card writes wait in a passing state (power.c's power_ui_hold).
+  * drv_ui_probe is the debug build's name of it */
+ int drv_ui_state(u32 *app, u32 *keys);
+-int drv_safe_held(void);
++int drv_safe_held(void);                    /* 1 - the platform's safe key is held at core's start: no extension loads */
+ /* The platform's named events (ev_declare_drv) and core's services for it (svc_offer_core), declared before any extension
+  * loads (module.c) */
+-void drv_offers(void);                    /* 1 - the platform's safe key is held at core's start: no extension loads */
++void drv_offers(void);
+ 
+ /* The debug service (core/debug.c, core 1.40).
+  * drv_keep_area: memory that outlives a reset of the camera (not a power-off or the battery taken out), outside the
+-- 
+2.43.0
+
