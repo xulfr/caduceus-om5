@@ -8,7 +8,8 @@ import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
-    'docs/INSTALL.md': 'install', 'docs/USING.md': 'using', 'docs/FAQ.md': 'faq',
+    'docs/INSTALL-OMKIT.md': 'install', 'docs/USING-OMKIT.md': 'using', 'docs/FAQ.md': 'faq',
+    'docs/INSTALL.md': 'install-legacy', 'docs/USING.md': 'using-legacy',
     'docs/SAFETY.md': 'safety', 'docs/FIRST_FLASH.md': 'first-flash',
     'docs/FORMATS.md': 'formats', 'docs/WHITE_BALANCE.md': 'white-balance', 'docs/OM5_PREALPHA.md': 'om5-prealpha',
     'ROADMAP.md': 'roadmap', 'CHANGELOG.md': 'changelog',

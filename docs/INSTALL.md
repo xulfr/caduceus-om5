@@ -1,7 +1,8 @@
-# Install
+# Install, old builds
 
-> **This is the legacy v0.2.0-alpha1 installer.** For the current release see the guide linked below. The OMKit line (Studio, looks and recipes on the card, OMKit's
-> loader) installs differently: [Install Caduceus on OMKit](INSTALL-OMKIT.md).
+> [!WARNING]
+> **These are the old flashed builds (v0.2.0-alpha1). Do not follow this page for the current release:**
+> [Install v0.3.0-alpha1](INSTALL-OMKIT.md).
 
 > **Experimental firmware.** Read [Safety](SAFETY.md) before you start, and keep the restore file the installer makes.
 
@@ -51,7 +52,7 @@ The camera's firmware version still reads 1.1.
 ## 4. First use
 
 Half-press the shutter button once after switching on. Then **OK › Picture Mode**: after Color Creator you find
-Color Profile 1–3 and Monochrome Profile 1–3. [Using it](USING.md).
+Color Profile 1–3 and Monochrome Profile 1–3. [Using it, old builds](USING.md).
 
 ## Going back to OM's firmware
 

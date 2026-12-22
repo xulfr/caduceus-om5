@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://xulfr.github.io/caduceus-om5/"><b>Website</b></a> &nbsp;·&nbsp;
-  <a href="docs/INSTALL.md"><b>Install</b></a> &nbsp;·&nbsp;
-  <a href="docs/USING.md"><b>Using it</b></a> &nbsp;·&nbsp;
+  <a href="docs/INSTALL-OMKIT.md"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="docs/USING-OMKIT.md"><b>Using it</b></a> &nbsp;·&nbsp;
   <a href="https://xulfr.github.io/caduceus-om5/looklab/"><b>LookLab</b></a> &nbsp;·&nbsp;
   <a href="docs/FAQ.md"><b>FAQ</b></a> &nbsp;·&nbsp;
   <a href="docs/SAFETY.md"><b>Safety</b></a> &nbsp;·&nbsp;
