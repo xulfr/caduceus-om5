@@ -98,6 +98,8 @@ the current state of the repository.
 - [Existing test documentation](../tests/README.md)
 - [Tiered test commands](TESTING.md)
 
+- [OMKit files over Wi-Fi: how the camera's web server works, reading a log on stock, what writing needs (2026-12-22, static)](../research/OM5II-WIFI-FILE-ACCESS-2026-12-22.md)
+
 ## Firmware research
 
 See research/ for reverse-engineering notes, physical-camera
