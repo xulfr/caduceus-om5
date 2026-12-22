@@ -10,6 +10,8 @@
 // tap:X,Y touches the TFT panel at (X, Y) (down, 100 ms, up); drag:X0,Y0,X1,Y1 slides a finger from one to the other in 0.5 s; eye:1 / eye:0 the eye sensor (EVF / TFT, OM-Emu's live switch);
 // poke:ADDR=HEX writes guest memory between keys (no step line; e.g. a firmware routine OM-Emu cannot run, stubbed once
 // OMKit's core has checked its bytes at its start);
+// call:ADDR,MASK,SIZE calls a firmware function without arguments (hex ADDR; MASK and SIZE of its ret, hex and decimal), then
+// idles 1.2 s as a key does;
 // T+ / T- switch a PRE module's tracing (tools/dev/calls.mjs, trace.mjs) on and off between keys.
 // --ready     publish all ten section-completion bits (0xa26e2694) after the start; OM-Emu does not run E148's loader
 // --watch     log every store into the loaded main image (both aliases) and every access to the state handle word
@@ -209,6 +211,7 @@ try {
     else if (tok.startsWith('drag:')) { const [x0, y0, x1, y1] = tok.slice(5).split(',').map(Number); s.touch('down', x0, y0); s.idle_slice(lab.lab_time() + 100e6);
       for (let k = 1; k <= 8; k++) { s.touch('move', Math.round(x0 + (x1 - x0) * k / 8), Math.round(y0 + (y1 - y0) * k / 8)); s.idle_slice(lab.lab_time() + 60e6); }
       s.touch('up', x1, y1); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
+    else if (tok.startsWith('call:')) { const [a, m, z] = tok.slice(5).split(','); globalThis.__call(parseInt(a, 16), {}, [parseInt(m ?? '0', 16), Number(z ?? 4)]); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('poke:')) { const [a, hx] = tok.slice(5).split('='); M.dbgWrite(parseInt(a, 16), Uint8Array.from(Buffer.from(hx, 'hex'))); console.log(`${tok}: written`); continue; }
     else if (tok.startsWith('quick:')) { const k = tok.slice(6); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 60e6); }
     else if (/^eye:[01]$/.test(tok)) { s.display_input('eye', Number(tok.slice(4))); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }

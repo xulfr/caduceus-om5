@@ -1,0 +1,349 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Tue, 22 Dec 2026 17:33:21 +0000
+Subject: [PATCH] fix(core): A first still with effects in RAW no longer waits
+ for files that wait for it
+
+On a camera (2026-12-22, a Colour Profile with a glow and a lens, the shutter pressed while the camera started) the first
+still waited 8 s, core.stills_ready's ceiling, and was made without its effects. Two causes, both of the start:
+
+- Since the effects' files are read after the modules, the core loop reads them only while the camera does not use the
+  card. A still that waits for them keeps the camera "busy": each waited for the other. The core loop now reads them, and a
+  grain tile, while a still waits (stillready_card_wait).
+- The effects take their memory from the image allocator's large layout, which the camera sets only at a picture mode
+  rebuild. It was asked for with the subject, 3 s after power-on; the first still came before it. The need is now kept in
+  the store CORE (key 8) and asked for with the last run's profile, so one rebuild brings both.
+
+Host tests; not camera-tested.
+---
+ src/core/grain.c             | 42 ++++++++++++++++++++++++++-
+ src/core/include/omk_core.h  |  4 +++
+ src/core/main.c              |  8 ++++--
+ src/core/prof.c              |  1 +
+ src/core/stillready.c        |  9 ++++++
+ tests/host/host_drv.c        | 10 +++++++
+ tests/host/run.sh            |  6 ++++
+ tests/host/test_grain.c      | 56 +++++++++++++++++++++++++++++++++++-
+ tests/host/test_stillready.c |  6 ++++
+ 9 files changed, 138 insertions(+), 4 deletions(-)
+
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 2013cef..1c59798 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -131,6 +131,9 @@ typedef struct {
+ 
+ static grn_t *grn;
+ static u32 ngrn;
++#define LARGE_KEY 8                         /* store CORE: 1 - the subject's stills had the allocator's large layout (prof.c 7) */
++static omk_store *lg_store;
++static u32 lg_kept, lg_early;               /* the store's word; the layout asked for at the start, its subject not here yet */
+ static omk_mod *gl_owner;                   /* the module that took the service in its module_init (grain_drop_module) */
+ static const char *grn_names[OMK_GRAIN_TILES];
+ static struct {
+@@ -587,6 +590,13 @@ static void gl_publish(void)
+         gl.gain = gain;
+         drv_grain_look_gain(gain);
+     }
++    if (lg_early && !large)
++        return;                             /* asked for at the start (grain_boot_large): kept until its subject is due */
++    if (lg_store && sub.owner && !lg_early && lg_kept != (large && sub.now)) {   /* for the next start */
++        lg_kept = large && sub.now;
++        if (store_set(lg_store, LARGE_KEY, &lg_kept, sizeof(lg_kept), OMK_STORE_PERSIST))
++            log_printf(OMK_LOG_WARN, "grain: the allocator's layout not remembered (store CORE full)");
++    }
+     if (large != gl.large) {
+         gl.large = large;
+         if (drv_alloc_large((int)large))
+@@ -600,6 +610,36 @@ static void gl_publish(void)
+     }
+ }
+ 
++/* The large layout from core's start. The effects in RAW take their memory from its heap, and the camera sets the layout
++ * only at a picture mode rebuild: the one that brings the last run's profile in, before a fast first shot. Asked for when
++ * the profile's effects are given (3 s after power-on), it came after that shot: the still had waited for its effects and
++ * could not be given them. So the last run's need is kept in the store, as its profile is (prof.c), and asked for with it.
++ * grain_boot: main.c, the store open; grain_boot_large: prof_boot, before it sets the profile; grain_loaded: main.c, the
++ * modules' first periodic calls done (the subject given, if there is one), or safe mode: from here the need of now */
++void grain_boot(omk_store *s)
++{
++    lg_store = s;
++    if (!s || store_get(s, LARGE_KEY, &lg_kept, sizeof(lg_kept)) != (int)sizeof(lg_kept) || lg_kept > 1)
++        lg_kept = 0;
++}
++
++void grain_boot_large(void)
++{
++    if (!lg_kept || drv_alloc_large(1))
++        return;
++    gl.large = lg_early = 1;
++    log_printf(OMK_LOG_INFO, "grain: allocator large layout from the start: the last run's stills had effects in RAW, grain or "
++               "masks");
++}
++
++void grain_loaded(void)
++{
++    if (!lg_early)
++        return;
++    lg_early = 0;
++    gl_publish();
++}
++
+ /* ---- The tone mask: the level, its route and curve, the bisection over power-ons ---- */
+ 
+ static int lv_parse(const char *s, u32 n, u32 *lv)
+@@ -1335,7 +1375,7 @@ static void gl_service(u32 now)
+     if (!gl.slot || k < 0 || k == gl.loaded || k == gl.failed || now - gl.changed_ms < LOAD_DELAY_MS ||
+         (gl.retry_ms && now - gl.retry_ms < LOAD_RETRY_MS))
+         return;
+-    if (drv_card_busy()) {                  /* a picture is being written: the card after it */
++    if (stillready_card_wait()) {           /* a picture is being written: the card after it */
+         gl.retry_ms = now | 1;
+         return;
+     }
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 20e045c..1bdd13d 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -95,9 +95,13 @@ void stillready_release(void);              /* power.c's hook: power-off or slee
+ void stillready_service(u32 now);           /* core task: the holders' keys to the platform, a line a still that waited */
+ int stillready_waiting(void);               /* main.c: a still waits now (the loop's quicker pace) */
+ struct omk_store;
++int stillready_card_wait(void);             /* the core loop, a file the stills need: 1 - not now, the camera writes a picture */
+ void stillready_boot(struct omk_store *s);  /* main.c, before the loading: the last run's holders' keys held from now */
+ void stillready_loaded(void);               /* module.c, every module loaded: holders not joined released, this run's kept */
+ void stillready_unboot(void);               /* module.c, safe mode seen late: released, the last run's holders still kept */
++void grain_boot(struct omk_store *s);       /* main.c, the store open: the last run's need of the allocator's large layout read */
++void grain_boot_large(void);                /* prof.c, prof_boot: that layout asked for with the last run's profile */
++void grain_loaded(void);                    /* main.c, after the loading: the layout by what is there now */
+ int grain_hold_hooks(void);                 /* grain.c: the look's job hooks for core.stills_ready; 0 in */
+ void grain_offer(void);                     /* core.stills_fx offered (module.c, before the extensions) */
+ int grain_subject_optics(u8 *v);            /* fxphase.c: the stills subject's Bloom and Halation; 0 - not in force */
+diff --git a/src/core/main.c b/src/core/main.c
+index 01852a6..9570813 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -233,10 +233,11 @@ static void started(void)
+     mod_start_done();
+ }
+ 
+-/* The core loop: the effects' next file, not while the camera writes a picture. 1 - more to come: the next pass soon */
++/* The core loop: the effects' next file, not while the camera writes a picture (but for a still that waits,
++ * stillready_card_wait). 1 - more to come: the next pass soon */
+ static int fx_load(void)
+ {
+-    if (!fxphase_loading() || drv_card_busy())
++    if (!fxphase_loading() || stillready_card_wait())
+         return 0;
+     if (fxphase_load())
+         return 1;
+@@ -537,6 +538,7 @@ void core_main(void)
+     log_diagnostics();
+ #endif
+     count_boot(store_open("CORE", CORE_STORE_SIZE));
++    grain_boot(core_store);
+     if (mod_start_safe()) {                   /* before the last run's profile and its hooks: safe mode has none of them */
+         log_printf(OMK_LOG_WARN, "safe mode: the last run's profile and stills hold not set at the start (kept for the next)");
+     } else {
+@@ -606,6 +608,7 @@ void core_main(void)
+     boot_report();
+     if (loaded) {
+         started();                          /* past "ready": the start record's last write delays nothing */
++        grain_loaded();
+         grain_fx();                         /* the effects' hooks when the modules took no grain */
+         fxphase_modules();
+         log_scopes();
+@@ -635,6 +638,7 @@ void core_main(void)
+             loaded = modules_load();
+             if (loaded) {
+                 started();
++                grain_loaded();
+                 grain_fx();
+                 fxphase_modules();
+                 log_scopes();
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 12d527d..27d7bc3 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -342,6 +342,7 @@ void prof_boot(omk_store *s)
+     }
+     hooks_in = early = hidden = 1;
+     drv_prof_ui_hide(1);
++    grain_boot_large();                     /* before the profile: one rebuild brings both */
+     drv_prof_set(prof);
+     drv_prof_prepare();
+     log_printf(OMK_LOG_INFO, "profiles: the last run's %s profile %u in force from the start, until its owner %s takes "
+diff --git a/src/core/stillready.c b/src/core/stillready.c
+index 8d92f96..0b17888 100644
+--- a/src/core/stillready.c
++++ b/src/core/stillready.c
+@@ -277,6 +277,15 @@ int stillready_waiting(void)
+     return d.waiting != 0;
+ }
+ 
++/* The core loop, before it reads a file that the stills' settings need (the effects' programs, a grain tile): 1 - the
++ * camera writes a picture, the card after it. Not while a still waits here: the camera is busy with that still until it is
++ * made, and it may be waiting for this very file. On a camera (2026-12-22) such a still had its effects' programs wait for
++ * it, and went without them at the ceiling, 8 s. The modules are read in the same shot, busy or not */
++int stillready_card_wait(void)
++{
++    return drv_card_busy() && !stillready_waiting();
++}
++
+ /* Core task, every pass while the camera runs: the keys given (a hook that came in late, a wake-up), a line for each
+  * still that waited */
+ void stillready_service(u32 now)
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 96be0b5..56e58b0 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1147,6 +1147,16 @@ __attribute__((weak)) void stillready_boot(struct omk_store *s)
+     (void)s;
+ }
+ 
++__attribute__((weak)) int stillready_card_wait(void)
++{
++    return host_card_busy;
++}
++
++/* grain.c's (test_grain has the real ones) */
++__attribute__((weak)) void grain_boot_large(void)
++{
++}
++
+ /* grain.c's (test_stillready has its own) */
+ __attribute__((weak)) int grain_hold_hooks(void)
+ {
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 10d62b1..1eeeca9 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -216,6 +216,12 @@ for c in none empty bad tile fail off subject; do
+     if [ "$out" = ok ]; then pass "core: job hooks, $c"; else fail "core: job hooks, $c"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++mkdir "$tmp/grain_large"                    # the large layout remembered for the next start: power-ons in one folder
++for n in 1 2 3 4 4; do
++    out=$("$BIN/test_grain" "$tmp/grain_large" large$n 2>&1)
++    if [ "$out" = ok ]; then pass "core: large layout from the start, large$n"; else fail "core: large layout from the start, large$n"; echo "$out" | sed 's/^/        /'; fi
++done
++
+ # core.stills_ready (tests/host/test_stillready.c): holders, the platform's word, the power hooks, a failed holder
+ mkdir "$tmp/stillready"
+ out=$("$BIN/test_stillready" "$tmp/stillready" 2>&1)
+diff --git a/tests/host/test_grain.c b/tests/host/test_grain.c
+index 8002076..dd148b0 100644
+--- a/tests/host/test_grain.c
++++ b/tests/host/test_grain.c
+@@ -17,6 +17,7 @@
+ #include <utime.h>
+ #include <sys/stat.h>
+ #include "omk_core.h"
++#include "omk_store.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "omk_mod.h"
+@@ -424,11 +425,14 @@ static void subject_case(void)
+     CHECK(sfx->state() & OMK_STILLFX_IN_FORCE);
+     CHECK(gain_last == 512 * 55 / 100 || gain_last == (512 * 55 + 50) / 100);   /* Med of the tile's gain 512 */
+     CHECK(sfx->state() & OMK_STILLFX_PENDING);              /* its tile not read yet: a still would have no grain */
++    host_card_busy = 1;                                     /* a picture being written: the tile after it */
+     grain_service(1000);
+     CHECK(large_last == 1);
+     CHECK(strstr(logtext(), "the stills subject's stills have grain") != 0);
++    CHECK((sfx->state() & OMK_STILLFX_PENDING) && !strstr(logtext(), "tile TEST.GRN 'Test' loaded"));
++    host_card_busy = 0;
+     CHECK(mask_key == 11);                                  /* the mask table for the profiles' stills */
+-    grain_service(2000);                                    /* the tile loaded after its delay */
++    grain_service(9000);                                    /* the tile loaded after its delay */
+     CHECK(strstr(logtext(), "tile TEST.GRN 'Test' loaded") != 0);
+     CHECK((sfx->state() & (OMK_STILLFX_GRAIN | OMK_STILLFX_IN_FORCE)) == (OMK_STILLFX_GRAIN | OMK_STILLFX_IN_FORCE));
+     CHECK(!(sfx->state() & OMK_STILLFX_PENDING));           /* nothing on its way now */
+@@ -540,6 +544,49 @@ static void subject_case(void)
+     CHECK(sub_on == 0 && sfx->subject(&x, &s) == -3);
+ }
+ 
++/* The large layout from core's start, power-ons in one folder: large1 - no record; the subject has Bloom: remembered;
++ * large2 - asked for at the start, kept until the subject is there, one ask in all; the subject none now: forgotten;
++ * large3 - nothing asked; Bloom again; large4 - asked for, but no subject comes: back after the loading, the record kept */
++static void large_case(int n)
++{
++    static omk_mod x;
++    omk_stillfx_subject s;
++    omk_store *st;
++
++    omk_dir(STORE_DIR);
++    st = store_open("CORE", 256);
++    CHECK(st != 0);
++    host_look_active = 0;
++    grain_boot(st);
++    grain_boot_large();
++    CHECK(large_on == (n == 2 || n == 4) && !large_off);
++    grain_offer();
++    if (!sfx)
++        return;
++    strcpy(x.name, "CADDRV");
++    x.state = MOD_LOADING;
++    if (n != 4)
++        CHECK(sfx->take(&x) == 0);
++    grain_fx();                                             /* the hooks in: the service runs */
++    grain_service(1000);
++    CHECK(large_on == (n == 2 || n == 4) && !large_off);    /* no subject yet: as asked for */
++    memset(&s, 0, sizeof(s));
++    s.key = 11;
++    s.bloom = 3;
++    x.state = MOD_RUNNING;
++    if (n != 4)
++        CHECK(sfx->subject(&x, &s) == 0);
++    grain_loaded();
++    grain_service(2000);
++    CHECK(n == 4 ? large_on == 1 && large_off == 1 : large_on == 1 && !large_off);
++    if (n == 2) {
++        CHECK(sfx->subject(&x, 0) == 0);
++        grain_service(3000);
++        CHECK(large_off == 1);
++    }
++    store_save_now(st);
++}
++
+ int main(int argc, char **argv)
+ {
+     const char *c = argc > 2 ? argv[2] : "";
+@@ -562,6 +609,13 @@ int main(int argc, char **argv)
+             printf("ok\n");
+         return failed != 0;
+     }
++    if (!strncmp(c, "large", 5)) {
++        fx_on = 1;
++        large_case(atoi(c + 5));
++        if (!failed)
++            puts("ok");
++        return failed != 0;
++    }
+     fx_on = strcmp(c, "off") != 0;
+     install_rc = strcmp(c, "fail") ? 0 : 70 + 2;
+     if (!strcmp(c, "off") || !strcmp(c, "none") || !strcmp(c, "fail")) {
+diff --git a/tests/host/test_stillready.c b/tests/host/test_stillready.c
+index de80d41..3b3aefb 100644
+--- a/tests/host/test_stillready.c
++++ b/tests/host/test_stillready.c
+@@ -251,10 +251,16 @@ int main(int argc, char **argv)
+     st.last_key = 11;
+     st.last_us = 412000;
+     st.longest_us = 412000;
++    CHECK(stillready_card_wait() == 0);
++    host_card_busy = 1;
++    CHECK(stillready_card_wait() == 1);     /* a picture being written, no still waits: the files after it */
+     st.waiting = 1;
++    CHECK(stillready_card_wait() == 0);     /* the camera busy with a still that waits here: its files now */
+     stillready_service(0);
+     CHECK(!log_host_has("waited 412 ms"));  /* still waiting */
+     st.waiting = 0;
++    CHECK(stillready_card_wait() == 1);
++    host_card_busy = 0;
+     stillready_service(0);
+     CHECK(log_host_has("stills ready: a still of key 11 waited 412 ms (1 so far, 0 released by the ceiling"));
+     CHECK(sr->state(&s) == k11 && s.waits == 1 && s.last_ms == 412 && s.given == k11 && !s.cut);
+-- 
+2.43.0
+

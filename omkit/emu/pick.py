@@ -63,7 +63,7 @@ FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/fx\.c', ('gen-fx-colour', 'omkit-camera-stillsfx', '')),
     (r'omkit3/ext/caddrv/prof\.c', ('apply gen-apply-mono', 'omkit-camera-card', 'studio-scp-dest')),
     (r'omkit3/ext/caddrv/draw\.c', ('peek-leave', 'omkit-caddrawt-draw', '')),
-    (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('peek-leave menu-peek gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
+    (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('s1-call peek-leave menu-peek gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
                                                      'studio-scp-natural studio-scp-timeout')),
     (r'omkit3/modules/cadwb/', ('', 'omkit-cadwb-wb', '')),
     (r'omkit3/modules/cadpmto/', ('', 'omkit-cadpmto', 'studio-scp-timeout')),
@@ -84,6 +84,8 @@ OMKIT = [(re.compile(f), cases) for f, cases in (
     (r'editor\.c|/drawx/', 'drawstrip drawfull drawendhalf'),
     (r'src/core/(grain|lens|fx\w*|isp|still\w*)\.c', 'filmprof fx filmoptics'),
 )]
+# OM Kit's cases that exist for the release build only (its cases.py, "kinds"): in the debug build they fail
+RELEASE = {'fx'}
 NOT_RUN = re.compile(r'/tests/|\.md$|^omkit3/(upstream/|pack-card\.py)|/VERSION$')
 BUILT = re.compile(r'^omkit3/|^omkit/emu/|^tools/dev/sess\.mjs$')
 
@@ -196,7 +198,9 @@ def main():
             print(f'python3 omkit/emu/run_{n}.py --emu EMU --img IMG --build BUILD --out OUT/{n}'
                   + ''.join(f' --case {c}' for c in sorted(to)))
     if omkit:
-        print('In BUILD/OMKit, OM Kit\'s own: python3 tests/emu/emu.py run --kind debug ' + ' '.join(sorted(omkit)))
+        for kind, cases in (('debug', omkit - RELEASE), ('release', omkit & RELEASE)):
+            if cases:
+                print(f'In BUILD/OMKit, OM Kit\'s own: python3 tests/emu/emu.py run --kind {kind} ' + ' '.join(sorted(cases)))
 
 
 if __name__ == '__main__':

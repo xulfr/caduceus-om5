@@ -25,6 +25,17 @@ static const struct {
     {0x9016, OMK_KEY_DELETE}, {0x9017, OMK_KEY_DELETE_UP},   /* API 44; research OM5II-PICTURE-MODE-SCREEN.md */
 };
 
+/* "s1_api" (the firmware's 0x60323a64) comes with a half-press, but not only then: 26 callers, most of them the shooting
+ * states' own preparations (static), and on a camera it came with the shutter not touched (log of 2026-12-22). Does it end
+ * a visit? Yes when the picture mode screen is gone, or the shutter is held (keys: x->ui_state's, bit 1 set while it is
+ * not; rc < 0 - not readable: taken as held). Else no: 0 */
+#define PMK_KEYS_S1_UP 0x02
+
+static inline int pmk_s1_leaves(int screen_up, int rc, u32 keys)
+{
+    return !screen_up || rc < 0 || !(keys & PMK_KEYS_S1_UP);
+}
+
 static inline u32 pmk_key(u32 code)
 {
     u32 i;
