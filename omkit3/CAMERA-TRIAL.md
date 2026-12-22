@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 
-Card `caduceus3-0041-a923c978-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67` and `8b484e62`** (the same but for steps 6 to 9 and 16 to 19). Host tests only when it was handed over: not camera-tested.
+Card `caduceus3-0041-dd836365-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67`, `8b484e62` and `a923c978`** (the same but for steps 6 to 9 and 16 to 19). Host tests only when it was handed over: not camera-tested.
 Copy your recipes over as described above. Do the steps in order. Stop at a restart that the steps do not ask for, a freeze, a
 blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
 
@@ -65,14 +65,14 @@ blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with t
 
 **Detail**
 
-16. In a colour recipe open Detail: five tiles. What is off says Off and is dimmed. The **rear dial** picks a tile, the **front dial**
-    changes its strength. On Grain, press **Down** and turn the front dial: the type. On Halation and Glow, **Down** goes to radius
-    and threshold.
+16. In a colour recipe open Detail: five tiles. **Left / Right** pick a tile, the **front dial** is always its strength. The **rear
+    dial** is grain's type, or the radius of Halation and Glow; on Sharpness and Clarity it does nothing. On Halation and Glow **Down**
+    puts the front dial on the threshold, **Up** back on the strength.
 17. With a finger: tap a tile, drag the slider under it, tap the arrows beside the grain type.
 18. Set Halation or Glow high, press OK, photograph a bright light: the photo shows it (the screen does not).
-19. A mono recipe's Detail: the same five tiles, one number each.
+19. A mono recipe's Detail: the same five tiles, one number each; there the rear dial picks the tile too.
 
-If an earlier 0041 (`cf16fc67`, `8b484e62`) is in the camera, copying this one over it is step 13. Steps done on those need no repeat, but for 6 to 9.
+If an earlier 0041 (`cf16fc67`, `8b484e62`, `a923c978`) is in the camera, copying this one over it is step 13. Steps done on those need no repeat, but for 6 to 9.
 
 Please also say: do the wheels follow your finger well, and is the text on the Colour grade screen large enough?
 

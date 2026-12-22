@@ -245,13 +245,15 @@ static void colour_flow(void){
     K(OMK_KEY_INFO);CHECK(sk_view()==1);row_top();CHECK(sk_param()==WP_GBLEND);front(1);CHECK(val(WP_GBLEND)==1);snapshot("grade_blend");
     down(1);CHECK(sk_param()==WP_BALANCE);front(2);CHECK(val(WP_BALANCE)==2);snapshot("grade_bal");K(OMK_KEY_INFO);CHECK(!sk_view());
     tool(WT_DETAIL);rear(-9);K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
-    down(1);CHECK(SK.rail);up(1);            /* D103: a tile each; Down its rows, then the rail */
-    rear(1);CHECK(sk_param()==WP_GRAIN);front(2);down(1);CHECK(sk_param()==WP_GRAIN_TYPE);front(2);CHECK(val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain_type");
-    up(1);snapshot("grain");down(1);
-    rear(1);CHECK(sk_param()==WP_HALATION && !sk_row());front(3);down(1);CHECK(sk_param()==WP_HALATION+1);front(1);down(1);front(-1);
-    CHECK(val(WP_HALATION)==3 && val(WP_HALATION+1)==1 && val(WP_HALATION+2)==-1 && val(WP_GRAIN_TYPE)==2);snapshot("halation");
-    rear(1);CHECK(sk_param()==WP_GLOW);front(2);CHECK(val(WP_GLOW)==2);snapshot("glow");
-    rear(2);CHECK(sk_param()==WP_CLARITY);front(2);CHECK(val(WP_CLARITY)==2);snapshot("clarity");
+    down(1);CHECK(SK.rail);up(1);            /* D105: Left and Right the tile, the front dial its strength, the rear dial its type or radius */
+    a=val(WP_SHARP);rear(3);CHECK(!sk_at() && val(WP_SHARP)==a);     /* sharpness has no second number: not a tile further by mistake */
+    side(1);CHECK(sk_param()==WP_GRAIN);front(2);rear(2);CHECK(sk_at()==1 && val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain");
+    down(1);CHECK(SK.rail);up(1);
+    side(1);CHECK(sk_param()==WP_HALATION && !sk_row());front(3);rear(1);CHECK(sk_at()==2);snapshot("halation");down(1);CHECK(sk_param()==WP_HALATION+2);front(-1);
+    CHECK(val(WP_HALATION)==3 && val(WP_HALATION+1)==1 && val(WP_HALATION+2)==-1 && val(WP_GRAIN_TYPE)==2);snapshot("halation_t");
+    side(1);CHECK(sk_param()==WP_GLOW && !sk_row());front(2);rear(-1);CHECK(val(WP_GLOW)==2 && val(WP_GLOW+1)==-1);snapshot("glow");
+    K(OMK_KEY_DELETE);CHECK(!val(WP_GLOW) && !val(WP_GLOW+1));front(2);
+    side(2);CHECK(sk_param()==WP_CLARITY);front(2);CHECK(val(WP_CLARITY)==2);snapshot("clarity");
     K(OMK_KEY_INFO);CHECK(!sk_view());down(1);CHECK(SK.rail);snapshot("rail_detail");up(1);CHECK(sk_at()==4);
     ws_effects_on=0;tool(WT_DETAIL);CHECK(strip_picks(0,WT_DETAIL,0,0)==2 && sk_at()==1);snapshot("detail_off");ws_effects_on=1;
     tool(WT_FX);rear(1);CHECK(val(WP_EFFECT)==1);front(-2);snapshot("fx");
@@ -488,6 +490,10 @@ static void touch_strip_flow(void){
     tap(HIT_RAIL,1+WT_WB,-1);tap(HIT_ITEM,RXW_COUNT-1,0);CHECK(val(WP_WBMODE)==RXW_COUNT-1);
     tap(HIT_VIEW,1,-1);tap(HIT_GRID,0,-1);CHECK(val(WP_AB)>=-1 && val(WP_AB)<=1 && val(WP_GM)>=-1 && val(WP_GM)<=1);
     tap(HIT_VIEW,0,-1);
+    tap(HIT_RAIL,1+WT_DETAIL,-1);tap(HIT_SECTOR,1,-1);{int ty=val(WP_GRAIN_TYPE);tap(HIT_ITEM,ty+1,-1);CHECK(val(WP_GRAIN_TYPE)==ty+1 && sk_at()==1);tap(HIT_ITEM,ty,-1);CHECK(val(WP_GRAIN_TYPE)==ty);}
+    tap(HIT_SECTOR,2,-1);{int own=val(WP_HALATION);                         /* the radius' slider: its number, not the strength */
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.p==WP_HALATION+1){int x=st_hits[k].a.x+st_hits[k].a.w,y=st_hits[k].y+14;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
+        CHECK(val(WP_HALATION+1)==ws_hi(WP_HALATION+1) && val(WP_HALATION)==own && !sk_row());}
     tap(HIT_RAIL,1+WT_BASE,-1);tap(HIT_ITEM,8,1);CHECK(wsd.blend==0);tap(HIT_ITEM,7,1);CHECK(wsd.blend==WS_OFF);
     tap(HIT_RAIL,1+WT_FX,-1);tap(HIT_ITEM,2,-1);CHECK(val(WP_EFFECT)==2);
     tap(HIT_RAIL,1+WT_COUNT,-1);CHECK(SK.more && !SK.rail);

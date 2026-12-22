@@ -344,7 +344,7 @@ static void sk_pick(int steps)              /* along the line */
     default:return;
     }
 }
-/* What the rear dial changes here: on the wheels and the WB grid (D104); -1: it picks, as everywhere else */
+/* What the rear dial changes here: on the wheels, the WB grid (D104) and Detail (D105); -1: it picks, as everywhere else */
 static int sk_rear_param(void)
 {
     if(style.sheet||SK.rail||SK.sub||sk_more()||!sk_place()||mono_visit||sk_kind()==SK_STOCK||sk_lib())return -1;
@@ -353,7 +353,7 @@ static int sk_rear_param(void)
 static void sk_rear(int steps)
 {
     int p=sk_rear_param();
-    if(p<0)sk_pick(steps);else if(steps)ws_step(&wsd,p,steps);
+    if(p==-1)sk_pick(steps);else if(p>=0&&steps)ws_step(&wsd,p,steps);
 }
 static void sk_side(int dir)                /* Left, Right: the item; round HSL's wheel as they point; across the grid, which has none */
 {
@@ -498,10 +498,9 @@ static void sk_trash(void)
         else ws_reset(&wsd,WP_BASE);
         break;
     case WT_WB:if(sk_view()&&!row){ws_reset(&wsd,WP_AB);ws_reset(&wsd,WP_GM);}else if(row&&!sk_view())ws_reset(&wsd,p);else{ws_reset(&wsd,WP_WBMODE);ws_reset(&wsd,WP_KELVIN);}break;
-    case WT_DETAIL:if(p>=0)ws_reset(&wsd,p);if(p==WP_GRAIN)ws_reset(&wsd,WP_GRAIN_TYPE);break;
     case WT_FX:ws_reset(&wsd,WP_EFFECT);break;
     default:if(p>=0)ws_reset(&wsd,p);
-        if(!row&&sk_rear_param()>=0)ws_reset(&wsd,sk_rear_param());     /* a wheel's point: both ways */
+        if(!row&&sk_rear_param()>=0)ws_reset(&wsd,sk_rear_param());     /* both dials' */
     }
 }
 static void sk_info(void)
@@ -843,7 +842,7 @@ static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the 
     }
     if(h->kind==HIT_WHEEL){sk_wheel(h,x,y);return;}
     if(h->sector>=0)SK.pick[mono_visit][t]=h->sector;
-    int p=sk_param();
+    int p=h->p>=0&&!mono_visit?h->p:sk_param();
     if(p<0||p==SP_SHARE)return;
     v=studio_hit_value(h,x,y);
     if(mono_visit)sk_mono_set(p,v);
@@ -932,7 +931,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
                 se.sel=h.sector;
             }else if(SK.sub==SB_NONE&&!sk_lib())SK.row[mono_visit][t]=h.sector;
         }
-        if(!SK.sub&&!mono_visit&&sk_place()&&sk_kind()!=SK_STOCK&&t==WT_DETAIL)sk_turn(h.idx-sk_now());     /* grain's type is a row's number there */
+        if(!SK.sub&&!mono_visit&&sk_place()&&sk_kind()!=SK_STOCK&&t==WT_DETAIL)ws_step(&wsd,WP_GRAIN_TYPE,h.idx-sk_now());     /* the arrows beside grain's type */
         else sk_pick(h.idx-sk_now());
         return;
     default:return;

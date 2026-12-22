@@ -120,12 +120,12 @@ The tables above are for the tools. In a list the keys are these:
 | Place | Tool | Views | Rows | Along the line |
 |---|---|---|---|---|
 | 1 | Base | 1 | Start from; Blend with | looks (`now` = look + 8, None 7); front dial on Blend with: share by 5, only when one is chosen (`param` 1000) |
-| 2 | White balance | Sliders, Grid | Mode; Tint | six modes, Kelvin has a number (65); Tint: amber, green. Grid by touch: corners give the limits of both |
+| 2 | White balance | Sliders, Grid | Mode; Tint. The grid: grid, Mode (D104) | six modes, Kelvin has a number (65); Tint: amber, green. Grid by touch: corners give the limits of both |
 | 3 | Tone curve | Curve, Sliders | RGB, Red, Green, Blue | RGB six picks (contrast last), a channel five |
-| 4 | HSL | One, All, Wheel | Hue, Saturation, Lightness | twelve colours, round; the same colour and row in all three views |
+| 4 | HSL | One, All, Wheel | Hue, Saturation, Lightness. The wheel: wheel, Lightness (D104) | twelve colours, round; the same colour and row in all three views |
 | 5 | Channel mix | 1 | Hue, Strength | red, green, blue |
-| 6 | Colour grade | Wheels, Blend | Hue, Saturation, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to saturation) |
-| 7 | Detail | 1 | the picked tile's: Strength; for grain also Type; for Halation and Glow Radius, Threshold (D103) | the tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity |
+| 6 | Colour grade | Wheels, Blend | the wheel, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to the wheel). Rear dial hue, front dial saturation (D104) |
+| 7 | Detail | 1 | the tile; for Halation and Glow Threshold under it. Front dial strength, rear dial grain's type (`now`) or the radius (D103, D105) | the tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity |
 | 8 | Effects | 1 | 1 | None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame; a number on the first three effects only |
 | 9 | More | | | see below |
 

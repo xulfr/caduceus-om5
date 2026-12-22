@@ -50,18 +50,7 @@ def limits(c, lo, hi, back=None):
     c('delete', **(back or {'value': '$' + own}))
 
 
-def wheel(c):
-    """A grade's hue: round the wheel, no limits (36 steps of 10 degrees)"""
-    own = c.keep()
-    c('main+3', value='^' + own, dirty=1)
-    c('main-3', value='$' + own)
-    c('main+18', value='^' + own)
-    c('main+18', value='$' + own)
-    c('main+5', value='^' + own)
-    c('delete', value='$' + own)
-
-
-def frame(c, place, rows, views):
+def frame(c, place, rows, views, back=0):
     """The rules of a tool: rows, the fold, the views, the rail's keys, MENU. The tool is open on its first row"""
     for r in range(1, rows):
         c('down', row=r, rail=0, fold=0)
@@ -88,7 +77,9 @@ def frame(c, place, rows, views):
     c('right', rail=1, place=place)
     c('sub-1', rail=1, place=place + 1)
     c('sub+1', rail=1, place=place)
-    c('up', rail=0, place=place, row=0)
+    c('up', rail=0, place=place, row=back)               # back: from the wheel or the grid, the row that shows its number
+    if back:
+        c('up', row=0)
 
 
 def leave(c, place):
@@ -404,7 +395,7 @@ def colour_tools():
     yield c
 
     c = colour('wb', 'White balance: six modes, Kelvin, amber and green, the grid\'s corners, the trash', 2)
-    frame(c, 2, 2, 2)
+    frame(c, 2, 2, 2, 1)
     c('wait:100', now=2, param=-1)
     c('main+2', param=-1, dirty=0)
     c('sub+12', now=0)
@@ -430,21 +421,40 @@ def colour_tools():
     c('delete', value='$' + own_g)
     c('left', pick=0)
     c('delete', value='$' + own_a)
-    c('info', view=1)
-    c('drag:363,351,719,100', value=7)
-    c('right', pick=1, value=7)
-    c('drag:363,351,0,479', value=-7)
-    c('left', pick=0, value=-7)
+    c('info', view=1, row=0, param=56)                  # the grid (D104): the rear dial across, the front one up and down
+    c('sub-14', param=56, value='=')
+    c('main+15', value=7)
+    c('info', view=0, row=1, pick=0, param=55, value=7)
+    c('on:view,1', view=1, row=0, value=7)
+    c('sub+15')
+    c('right')                                          # nothing to pick: Left and Right go across too
+    c('main-15', value=-7)
+    c('on:view,0', view=0, row=1, pick=0, value=-6)
+    c('on:view,1', view=1, row=0)
+    c('delete', value='$' + own_g)                      # the trash: both ways
+    c('on:view,0', view=0, row=1, value='$' + own_a)
+    c('on:view,1', view=1, row=0)
+    c('drag:363,300,719,100', value=7)
+    c('drag:363,300,0,479', value=-7)
     c('on:view,0', view=0, value=-7)
     c('drag:60,200,600,200', value=-7)
-    c('on:view,1', view=1)
+    c('on:view,1', view=1, row=0)
+    c('down', row=1, now=2, param=-1)
+    for i in (3, 4, 5):
+        c('sub-1', now=i, row=1)
+    c('main+2', param=65)
+    c('slide:1,-1,100', value=20, param=65)
+    c('delete', now=2)
+    c('down', rail=1)
+    c('up', rail=0, row=1)
+    c('up', row=0)
     c('menu', rail=1)
     c('delete', message='Reset')
     c('up', rail=0)
-    c('info', view=0)
-    c('on:ctl,0', row=0, now=2)
-    c('on:item,0,0', now=0)
-    c('on:item,4,0', now=4)
+    c('on:ctl,1', row=1, now=2)
+    c('on:item,0,1', now=0)
+    c('on:item,4,1', now=4)
+    c('info', view=0, row=0)
     c('on:ctl,1', row=1, value='$' + own_a)
     leave(c, 2)
     yield c
@@ -496,7 +506,7 @@ def colour_tools():
     for row, (part, base, lim) in enumerate((('hsl-hue', 12, 7), ('hsl-sat', 0, 5), ('hsl-light', 24, 7))):
         c = colour(part, f'HSL, row {row}: the twelve colours to their limits and back, the three views, touch', 4)
         if row == 0:
-            frame(c, 4, 3, 3)
+            frame(c, 4, 3, 3, 1)
         for r in range(row):
             c('down', row=r + 1)
         c('sub+12', row=row, pick=0, param=base)
@@ -508,7 +518,7 @@ def colour_tools():
         c('sub+1', pick=11, param=base + 11)
         c('right', pick=0)
         c('left', pick=11)
-        for view in (1, 2, 0):
+        for view in (1, 0):
             c(f'on:view,{view}', view=view, row=row)
             for k in (0, 5, 11):
                 c(f'on:sector,{k}', pick=k, param=base + k, row=row, view=view)
@@ -531,6 +541,41 @@ def colour_tools():
         c('up', rail=0, value='$' + own)
         leave(c, 4)
         yield c
+
+    c = colour('hsl-wheel', 'HSL, the wheel (D104): the rear dial the hue, the front dial the saturation, Down the lightness, touch', 4)
+    c('info', view=1)
+    c('info', view=2, row=0, pick=0, param=0)
+    for k in range(12):                                 # Right goes clockwise, against the list's order
+        c('wait:100', pick=k, param=k)
+        c('sub-15', pick=k)
+        limits(c, -5, 5)
+        c('left', pick=(k + 1) % 12)
+    c('right', pick=11)
+    c('left', pick=0)
+    c('main+2', dirty=1)
+    c('sub-15')
+    c('on:view,0', view=0, row=1, pick=0, param=0)
+    c('up', row=0, param=12, value=7)                   # the hue the rear dial set
+    c('on:view,2', view=2, row=0)
+    c('sub+15')
+    c('down', row=1, param=24)
+    limits(c, -7, 7)
+    slides(c, 1, -1, -7, 7)
+    c('on:view,0', view=0, row=2, param=24)
+    c('up', row=1)
+    c('up', row=0, param=12, value=-7)
+    c('on:view,2', view=2, row=0)
+    c('delete')
+    c('on:sector,6', pick=6, param=6)
+    c('on:sector,3', pick=3, param=3)
+    c('drag:300,240,360,380', pick=3, row=0, dirty=1)
+    c('down', row=1)
+    c('down', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0)
+    c('on:view,0', view=0)
+    leave(c, 4)
+    yield c
 
     c = colour('mix', 'Channel mix: red, green and blue, hue and strength, to their limits and back, touch', 5)
     frame(c, 5, 2, 1)
@@ -556,39 +601,36 @@ def colour_tools():
     leave(c, 5)
     yield c
 
-    for row, part in enumerate(('grade-hue', 'grade-sat', 'grade-lum')):
-        c = colour(part, f'Colour grade, row {row}: the four wheels to their limits, touch; blending and balance (D101)', 6)
+    for row, part in enumerate(('grade-sat', 'grade-lum')):
+        c = colour(part, f'Colour grade, row {row}: the four wheels, both dials (D104), touch; blending and balance', 6)
         if row == 0:
-            frame(c, 6, 3, 2)
+            frame(c, 6, 2, 2)
         for r in range(row):
             c('down', row=r + 1)
-        c('sub+12', pick=0, row=row)
+        c('wait:100', pick=0, row=row)
         for k in range(4):
-            p = [42 + 2 * k, 43 + 2 * k, 96 + k][row] if k < 3 else 100 + row
-            c('sub-1' if k else 'wait:100', pick=k, param=p)
-            if row == 0:
-                wheel(c)
-            else:
-                limits(c, *((0, 10) if row == 1 else (-10, 10)))
-        c('sub-3', pick=3)
+            p = [43 + 2 * k, 96 + k][row] if k < 3 else 100 + row + 1
+            c('right' if k else 'wait:100', pick=k, param=p)
+            c('sub-5', pick=k, dirty=1)                 # the hue, on either row
+            limits(c, *((0, 10) if row == 0 else (-10, 10)))
+        c('right', pick=3)
         for k in range(4):
-            c(f'on:wheel,{k}', pick=k, row=row, view=0, value='=' if k == 3 else 0)     # another wheel: only picked
-        for r in range(3):
-            c(f'on:ctl,{r}', row=r)
-        slides(c, 2, -1, -10, 10)
+            c(f'on:wheel,{k}', pick=k, row=row, view=0)     # another wheel: only picked
+        for r in (1, 0):
+            c('on:ctl,1' if r else 'up', row=r)
+        slides(c, 1, -1, -10, 10)
         c('delete', value=0)
-        c('drag:111,290,111,236', row=1, pick=0, param=43, value='>7', dirty=1)       # up from the middle: red, strong
-        c('up', row=0, value=2)                                      # the engine counts from yellow, backwards: red 2, 90 degrees 11
-        c('drag:443,290,501,290', row=0, pick=2, param=46, value=11)                # right: 90 degrees
-        c('down', row=1, param=47, value=10)
-        c('drag:443,290,443,290', pick=2)
-        c('on:view,1', view=1, row=1, param=48)
-        limits(c, -5, 5)
-        slides(c, 1, -1, -5, 5)
-        c('delete', value=0)
-        c('up', row=0, param=99)
+        c('on:wheel,0', pick=0, row=1)
+        c('drag:111,290,111,236', row=0, pick=0, param=43, value='>7', dirty=1)       # up from the middle: red, strong
+        c('on:wheel,2', pick=2)
+        c('drag:443,290,501,290', row=0, pick=2, param=47, value=10)
+        c('drag:443,290,443,290', pick=2, value=0)
+        c('info', view=1, row=0, param=99)
         limits(c, -5, 5)
         slides(c, 0, -1, -5, 5)
+        c('down', row=1, param=48)
+        limits(c, -5, 5)
+        slides(c, 1, -1, -5, 5)
         c('menu', rail=1)
         c('delete', message='Reset')
         c('up', rail=0, value=0)
