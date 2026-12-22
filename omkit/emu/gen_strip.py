@@ -93,7 +93,8 @@ def leave(c, place):
     c(f'on:rail,{place}', place=place, rail=0)
     c('menu', rail=1, place=place)
     c('menu', place=0, rail=0, visit=1)
-    c('menu', visit=0, state='0x418')
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
 
 
 def colour(name, about, place, **extra):
@@ -175,7 +176,8 @@ def looks():
     c('on:view,2', kind=2)
     c('on:view,2', kind=2)
     c('on:view,0', kind=0)
-    c('menu', visit=0, state='0x418')
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
     yield c
 
     c = Case('gen-looks-mono', 'Looks, Mono: every look to both ends, the trash on the camera\'s own, New look')
@@ -206,7 +208,8 @@ def looks():
     c('ok', place=1, rail=0, tool=0, visit=1)
     c('menu', rail=1, place=1)
     c('menu', place=0, copies=0)
-    c('menu', visit=0, state='0x418')
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
     yield c
 
     c = Case('gen-looks-stock', 'Looks, Stock: two rows, each to both ends, the ART variants, OK chooses and closes')
@@ -816,7 +819,8 @@ def stock_settings():
         c('delete', value='$' + own)
         c('left', place=0)
         c('up', rail=0, kind=2, item=item)
-        c('menu', visit=0, state='0x418')
+        c('menu', visit=0)
+        c('wait:2000', visit=0, state='0x108')
         yield c
 
     c = Case('gen-stock-none', 'Stock modes with no settings of their own: Custom, Color Creator')
@@ -829,7 +833,8 @@ def stock_settings():
         c('sub-1', place=1)
         c('menu', rail=1, place=1)
         c('menu', place=0, rail=0, item=item)
-    c('menu', visit=0, state='0x418')
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
     yield c
 
 
@@ -978,7 +983,8 @@ def more():
     c('on:rail,4', place=4, value='$' + own)
     c('menu', rail=1)
     c('menu', place=0)
-    c('menu', visit=0, state='0x418')
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
     yield c
 
     c = colour('more-copy', 'Copy from: the setting and the look, both rows, only that setting changes', 9)
@@ -1202,7 +1208,8 @@ def longer():
     c('menu', rail=1)
     c('menu', place=0)
     c('sub-1', item=1)
-    c('menu', visit=0, state='0x418')
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
     yield c
 
     c = Case('gen-classic', '[CADCOLOR] ui = classic: the record stays as it was at the opening (no strip), no stop',

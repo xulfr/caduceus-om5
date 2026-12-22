@@ -2444,6 +2444,8 @@ static void stills_ready_flow(void){
     shown=OMK_PROF_CC;ready_hold(OMK_PROF_CC);CHECK(sr_k==0);
     sready=0;sready_keys=~0u;shown=keep_shown;dirty=keep_dirty;shown_partial=keep_partial;
 }
+static u32 wake_at;                       /* visit_wake: the ms asked for, 0 none */
+static int wake_fake(omk_mod *m,u32 gen,u32 ms){(void)m;CHECK(gen && gen==visit);wake_at=ms;return 0;}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -2455,7 +2457,7 @@ int main(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake};
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */

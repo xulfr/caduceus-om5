@@ -1200,13 +1200,13 @@ static int su_top(const struct studio_style *s)
     if(k==SK_MONO)return t==MT_TONE?(su.view?262:234):t==MT_DETAIL&&su.view?258:276;
     return t==WT_COLOUR&&su.view==2?194:t==WT_TONE||(t==WT_WB&&su.view)?234:t==WT_SPLIT&&!su.view?236:t==WT_DETAIL&&su.view?258:276;
 }
-/* The tool in one line, the picture clear above it */
-static void su_folded(struct display_list *d,const struct studio_style *s,const struct recipe *v)
+/* Where the strip is, in words: the tool, what is picked and its row, the number. 1 - nothing to pick there */
+struct su_words { const char *tool, *pick, *row, *val; };
+static int su_say(const struct studio_style *s,const struct recipe *v,struct su_words *o)
 {
-    static char b[16],t2[32];
-    int k=s->strip.kind,t=k==SK_MONO?s->mono_ui->tool:s->ws_tool,n=0,solo=0;
+    static char b[16];
+    int k=s->strip.kind,t=k==SK_MONO?s->mono_ui->tool:s->ws_tool,solo=0;
     const char *tool,*pick=0,*val=0,*row=0;
-    su_scrim_fold(d);
     if(k==SK_MONO){
         static const char *const tone[4]={"Shadows","Midtones","Highlights","Contrast"},*const glow[3]={"Halation","Glow","Clarity"};
         const struct mono_look *l=&s->mono_ui->draft;
@@ -1235,8 +1235,65 @@ static void su_folded(struct display_list *d,const struct studio_style *s,const 
         default:pick=ws_effect_names[ws_effect(v)];
         }
     }
-    t2[0]=0;ln_put(t2,32,&n,tool);if(row){ln_put(t2,32,&n,"  ");ln_put(t2,32,&n,row);}
-    su_head(d,s,464,t2,pick,solo,val);
+    o->tool=tool;o->pick=pick;o->row=row;o->val=val;
+    return solo;
+}
+/* The tool in one line, the picture clear above it */
+static void su_folded(struct display_list *d,const struct studio_style *s,const struct recipe *v)
+{
+    static char t2[32];
+    struct su_words w;
+    int n=0,solo=su_say(s,v,&w);
+    su_scrim_fold(d);
+    t2[0]=0;ln_put(t2,32,&n,w.tool);if(w.row){ln_put(t2,32,&n,"  ");ln_put(t2,32,&n,w.row);}
+    su_head(d,s,464,t2,w.pick,solo,w.val);
+}
+/* A number's slider: its colours, n of them, and where it stands (0..1000) */
+static int su_slider(const struct studio_style *s,const struct recipe *v,int p,unsigned *a,int n,int *centre)
+{
+    *centre=0;su_grey(a,n);
+    if(p==SP_SHARE)return (s->strip.kind==SK_MONO?s->mono_ui->share:s->ws->share)*1000/MIX_MAX;
+    if(s->strip.kind==SK_MONO){int lo,hi;mono_range(p,&lo,&hi);*centre=lo<0&&hi>0;return su_mono_pos(&s->mono_ui->draft,p);}
+    if(p==WP_GHUE||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1))){
+        for(int i=0;i<n;i++)a[i]=hsl(i*360/n,70,52);
+        return zone_hue(v,p==WP_GHUE?3:(p-WP_TINT)/2)*1000/360;
+    }
+    *centre=su_centre(p);
+    if(p>=WP_HUE&&p<WP_HUE+12)su_sweep(a,n,sector_hue[p-WP_HUE]);
+    else if(p>=WP_SAT&&p<WP_SAT+12){int h=sector_hue[p-WP_SAT];su_ramp(a,n,hsl(h,0,50),hsl(h,50,50),hsl(h,95,50));}
+    else if(p>=WP_LIGHT&&p<WP_LIGHT+12){int h=sector_hue[p-WP_LIGHT];su_ramp(a,n,hsl(h,60,22),hsl(h,62,52),hsl(h,62,80));}
+    else if(p==WP_KELVIN)su_ramp(a,n,0x5f8ff5u,0xf3efe8u,0xffa040u);
+    else if(p==WP_AB)su_ramp(a,n,0x5a8cf0u,0xb9bec9u,0xe8a040u);
+    else if(p==WP_GM)su_ramp(a,n,0xd050c0u,0xb9bec9u,0x4cc070u);
+    else if(p>=WP_MIX&&p<WP_MIX+6){static const short hu[3]={0,120,225};int h=hu[(p-WP_MIX)/2];
+        if((p-WP_MIX)&1)su_ramp(a,n,hsl(h,0,50),hsl(h,45,50),hsl(h,90,52));else su_sweep(a,n,h);}
+    else if(p>=WP_RGB&&p<WP_RGB+15){unsigned c=chan_rgb_[1+(p-WP_RGB)/5];su_ramp(a,n,mixc(T_BG,c,300),mixc(T_BG,c,650),c);}
+    return su_ppos(v,p);
+}
+/* A number being changed (D93): its slider and nothing else, the picture clear above it. 0 - no number here */
+static int su_peek(struct display_list *d,const struct studio_style *s,const struct recipe *v)
+{
+    unsigned a[24];
+    struct su_words w={0,0,0,0};
+    int pos,centre=0,x=28,p,mono=s->strip.kind==SK_MONO;
+    if(s->strip.kind==SK_STOCK){
+        const struct se_view *e=s->stock_ed;
+        if(!e||e->steps[e->sel])return 0;
+        su_grey(a,24);pos=e->pos[e->sel];w.pick=e->name[e->sel];w.val=e->value[e->sel];
+    }else{
+        p=mono?strip_mono_param(s->mono_ui->tool,su.view,su.row,su.pick,&s->mono_ui->draft):strip_colour_param(s->ws_tool,su.view,su.row,su.pick,v);
+        if(p<0)return 0;
+        su_say(s,v,&w);pos=su_slider(s,v,p,a,24,&centre);
+    }
+    for(int i=0;i<9;i++)su_box(d,0,410+i*4,SU_W,4,0,T_BG,(unsigned)(0x90*(i+1)*(i+1)/100));
+    su_box(d,0,446,SU_W,34,0,T_BG,0x90);
+    hit_add(0,0,SU_W,480,HIT_PICTURE,0,-1,-1,0,0,0);
+    if(w.pick){su_txt(d,x,462,18,220,T_CREAM,w.pick);x+=su_adv(18,w.pick,220)+10;}
+    if(w.row){su_txt(d,x,462,14,100,T_CREAM,w.row);x+=su_adv(14,w.row,100);}
+    x+=24;
+    su_track(d,x,456,596-x,a,24,10,pos,centre,1);
+    if(w.val)su_rgt(d,692,464,26,T_GOLD,w.val);
+    return 1;
 }
 
 static void strip_frame(struct display_list *d,const struct studio_style *s)
@@ -1268,6 +1325,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
         if(!u->fold)su_rail(d,s,0);
         return;
     }
+    if(u->peek&&!u->rail&&!u->more&&!s->message&&su_peek(d,s,&v))return;
     unsigned used=su_used(s,&v);
     int fold=u->fold&&!u->rail&&!u->more&&!(u->kind==SK_STOCK&&u->stk==2);
     if(u->more||(u->kind==SK_STOCK&&u->stk==2)){

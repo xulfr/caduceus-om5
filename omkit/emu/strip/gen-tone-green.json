@@ -71,5 +71,6 @@
   ["on:rail,3", {"place": 3, "rail": 0}],
   ["menu", {"rail": 1, "place": 3}],
   ["menu", {"place": 0, "rail": 0, "visit": 1}],
-  ["menu", {"visit": 0, "state": "0x418"}]
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

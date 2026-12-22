@@ -46,6 +46,7 @@ struct strip_ui {
     int kind;                               /* enum strip_kind: the looks' tab, or what is being edited */
     int rail;                               /* 1 - the keys are on the rail, not in what it shows */
     int fold;                               /* 1 - one line, the picture clear above it */
+    int peek;                               /* 1 - a number is being changed: only its slider is drawn (D93) */
     int more, sub;                          /* on More; what it opened */
     int stk;                                /* Stock: 0 the modes, 1 the mode's own settings, 2 More */
     int stk_at[2];                          /* where each of Stock's rows was left */

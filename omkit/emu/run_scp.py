@@ -14,6 +14,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -157,9 +158,15 @@ def main():
         if a.case and name not in a.case:
             continue
         out = a.out / name
+        # The cases go on from the camera's own strip after MENU, which only the old panels still leave there (D93; the
+        # new strip goes to shooting: run_strip.py's menu-peek)
+        own = (a.out / 'cards' / name).resolve()
+        shutil.copytree(a.build / card, own)
+        with (own / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
+            ini.write('\n[CADCOLOR]\nui = classic\n')
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
                str((a.img / 'stock_0101.bin').resolve()), str(out), keys, '--ready',
-               '--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0',
+               '--card=' + str(own), f'--loader={OMK_HOOK},0,0',
                f'--peek=0x{edp:x}:120', f'--peek=0x{KT:x}:180', '--peek=' + PANEL + ':252']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
                  OMK_START='1', OMK_READ_CELLS='1008,1013,995' if name == 'studio-scp-mono-home' else CELLS)

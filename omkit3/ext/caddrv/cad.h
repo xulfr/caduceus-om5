@@ -66,6 +66,7 @@ void cad_visit_revoke(u32 reason);
 u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
 int cad_visit_end(omk_mod *m, u32 gen);
 u32 cad_visit_now(omk_mod *m);
+int cad_visit_wake(omk_mod *m, u32 gen, u32 ms);
 int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms);
 int cad_ut_reserve(void);
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);

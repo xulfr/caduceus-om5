@@ -31,6 +31,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
    0036. `ui = classic` goes once it is signed off.
 3. Branch `claude/project-thread-l4t1xk` holds patches 0032-0036 and the new Studio (it continues `0067n2`, `egvqa4` and
    `6w48dv`). Not on `main` yet: merge once the camera test passes.
+   Branch `claude/project-thread-qrkgxt` continues it: MENU to shooting and the hidden strip while a number changes (D93),
+   from the owner's test of the strip card. In OM-Emu only; no card built yet. Recipe screens redrawn, waiting for the owner.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
    mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
    our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).

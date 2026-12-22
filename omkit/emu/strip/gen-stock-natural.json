@@ -64,5 +64,6 @@
   ["delete", {"value": "$m13"}],
   ["left", {"place": 0}],
   ["up", {"rail": 0, "kind": 2, "item": -18}],
-  ["menu", {"visit": 0, "state": "0x418"}]
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

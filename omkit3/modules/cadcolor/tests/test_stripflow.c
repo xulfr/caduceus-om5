@@ -29,7 +29,9 @@ static void row_top(void){for(int i=0;i<6 && sk_row()>0;i++)K(OMK_KEY_UP);}
 static void row_at(int r){row_top();down(r);CHECK(sk_row()==r && !SK.rail);}
 static void more_at(int i){place(sk_places()-1);K(OMK_KEY_UP);up(1);rear(-8);rear(i);CHECK(sk_more() && !SK.rail && SK.grid==i);}
 static int touch(int x,int y,int what){omk_ev_pm_key d={0};d.key=OMK_KEY_TOUCH;d.steps=what;d.x=(u16)x;d.y=(u16)y;return shelf_keys(&d);}
+static void still(void){if(SK.peek)press_raw(OMK_KEY_WAKE,0);CHECK(!SK.peek);}      /* the dial left alone: the strip back */
 static int tap(int kind,int idx,int sector){    /* the middle of what a finger can reach of it */
+    still();
     struct st_hit h;int n=0,sx=0,sy=0;
     for(int y=0;y<480;y+=4)for(int x=0;x<720;x+=4)
         if(studio_hit(x,y,&h)==kind && h.idx==idx && (sector<0||h.sector==sector)){sx+=x;sy+=y;n++;}
@@ -354,6 +356,7 @@ static void touch_strip_flow(void){
     for(int z=0;z<4;z++){                   /* a grade's hue under the finger, zones and All: every 10 degrees, as the dial counts them */
         tap(HIT_SECTOR,z,-1);CHECK(sk_view()==1 && sk_at()==z);
         for(int g=0;g<36;g+=5){
+            still();
             for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==0){int x=st_hits[k].a.x+st_hits[k].a.w*g/36+1,y=st_hits[k].y+14;
                 touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
             struct recipe r;ws_value(&wsd,&r);EQ(ws_grade_deg(ws_grade_pos(&r,z)),g*10);
@@ -371,10 +374,54 @@ static void touch_strip_flow(void){
     tap(HIT_ITEM,2,0);CHECK(style.home[0]==2);tap(HIT_ITEM,0,0);CHECK(style.home[0]==0);
     rest();tap(HIT_RAIL,0,-1);CHECK(sk_lib());rest();
 }
+/* D93: a number being changed leaves only its slider, until it has been still; MENU in Looks goes to shooting */
+static int bars(void){int n=0;for(int k=0;k<st_nhits;k++)n+=st_hits[k].a.kind==HIT_BAR;return n;}
+static void peek_flow(void){
+    open_visit();look(0);
+    front(1);CHECK(!SK.peek);                /* no number here */
+    tool(WT_COLOUR);while(sk_row()!=1)K(OMK_KEY_DOWN);
+    CHECK(!SK.peek && bars()==3);
+    front(1);CHECK(SK.peek && wake_at==PEEK_MS && !bars());snapshot("peek_hsl");
+    int a=val(WP_SAT+sk_at());
+    front(-1);CHECK(SK.peek && val(WP_SAT+sk_at())==a-1);
+    press_raw(OMK_KEY_WAKE,0);CHECK(!SK.peek && bars()==3 && sk_row()==1 && visit);
+    press_raw(OMK_KEY_WAKE,0);CHECK(!SK.peek && visit);     /* one too many: nothing */
+    front(1);rear(1);CHECK(!SK.peek && !wake_at && bars()==3);   /* any other key: the strip back, and its own work done */
+    front(1);K(OMK_KEY_MENU);CHECK(!SK.peek && SK.rail);
+    front(1);CHECK(!SK.peek);                /* on the rail the front dial has no number */
+    for(int t=0;t<WT_COUNT;t++)for(int v=0;v<strip_views(0,t);v++){      /* every number there is */
+        tool(t);view_to(v);
+        for(int r=0;r<strip_rows(0,t,v);r++){
+            row_at(r);
+            int n=strip_picks(0,t,v,r);
+            for(int k=0;k<(n?n:1);k++){
+                static char nm[40];
+                if(n)while(sk_at()!=k)rear(sk_at()<k?1:-1);
+                front(1);
+                if(sk_param()>=0 && sk_param()!=SP_SHARE && sk_param()!=WP_BASE_MIX)CHECK(SK.peek);
+                if(sk_param()<0)CHECK(!SK.peek);
+                CHECK(!frames_lost);
+                if(SK.peek && (!k||n<7)){snprintf(nm,sizeof(nm),"peek_%d_%d_%d_%d",t,v,r,k);snapshot(nm);}
+                still();
+            }
+        }
+    }
+    tool(WT_COLOUR);view_to(0);
+    {   int x=0,y=0,w=0;                    /* a finger: held, lifted; a press while the picture is clear finds the strip again */
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==1){x=st_hits[k].a.x;y=st_hits[k].y+14;w=st_hits[k].a.w;}
+        CHECK(x);
+        touch(x+w/2,y,OMK_TOUCH_PRESS);touch(x+w,y,OMK_TOUCH_SLIDE);CHECK(SK.peek && wake_at==PEEK_HELD_MS && !bars());
+        touch(x+w,y,OMK_TOUCH_LIFT);CHECK(SK.peek && wake_at==PEEK_MS);
+        touch(x+w,y,OMK_TOUCH_PRESS);CHECK(!SK.peek && bars()==3);
+        touch(x,y,OMK_TOUCH_SLIDE);CHECK(SK.peek && val(WP_SAT+sk_at())==ws_lo(WP_SAT));still();
+    }
+    more_at(SI_UNDO);K(OMK_KEY_OK);rest();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();CHECK(sk_lib());wipe();look(0);
+    CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING && !visit);K(OMK_KEY_MENU_UP);
+}
 /* Keys at random: every frame drawn, every number in its range, the visit always left by MENU */
 static void random_flow(void){
     static const u32 keys[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_RIGHT,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,
-                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_TOUCH,OMK_KEY_TOUCH};
+                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_TOUCH,OMK_KEY_TOUCH,OMK_KEY_WAKE};
     unsigned q=12345;
     int refused=0;
     unsigned long seed=getenv("STRIP_SEED")?strtoul(getenv("STRIP_SEED"),0,0):0;
@@ -388,7 +435,7 @@ static void random_flow(void){
         }
         busy=(q>>17)%23==0;                 /* the card taken away for a moment */
         if(!visit && !(((q>>10)&8)||current_profile==OMK_PROF_NONE?entry():press_raw(OMK_KEY_INFO,0))){refused++;continue;}
-        unsigned r=q>>8;u32 key=keys[r%16];int n=(int)(r>>4)%7-3;
+        unsigned r=q>>8;u32 key=keys[r%17];int n=(int)(r>>4)%7-3;
         if(key==OMK_KEY_TOUCH){int x=(int)(r>>4)%720,y=(int)(r>>8)%480;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,(r&64)?OMK_TOUCH_SLIDE:OMK_TOUCH_TAP);}
         else if(key==OMK_KEY_DIAL_FRONT||key==OMK_KEY_DIAL_REAR)press_raw(key,n?n:1);
         else K(key);
@@ -436,7 +483,7 @@ int main(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     (void)studio_main;
     ui_ini="strip";
@@ -445,7 +492,7 @@ int main(void){
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     looks_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();
-    touch_strip_flow();ack_flow();home_flow();random_flow();
+    touch_strip_flow();peek_flow();ack_flow();home_flow();random_flow();
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

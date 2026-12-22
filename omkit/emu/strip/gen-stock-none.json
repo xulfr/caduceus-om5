@@ -15,5 +15,6 @@
   ["sub-1", {"place": 1}],
   ["menu", {"rail": 1, "place": 1}],
   ["menu", {"place": 0, "rail": 0, "item": -25}],
-  ["menu", {"visit": 0, "state": "0x418"}]
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

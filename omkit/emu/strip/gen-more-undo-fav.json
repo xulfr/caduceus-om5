@@ -27,5 +27,6 @@
   ["on:rail,4", {"place": 4, "value": "$m1"}],
   ["menu", {"rail": 1}],
   ["menu", {"place": 0}],
-  ["menu", {"visit": 0, "state": "0x418"}]
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

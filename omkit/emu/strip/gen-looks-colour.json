@@ -69,5 +69,6 @@
   ["on:view,2", {"kind": 2}],
   ["on:view,2", {"kind": 2}],
   ["on:view,0", {"kind": 0}],
-  ["menu", {"visit": 0, "state": "0x418"}]
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
  ]}

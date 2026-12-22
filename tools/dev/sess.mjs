@@ -4,7 +4,7 @@
 //   OM_EMU_MODEL=E148 node tools/om5ii_ui_session.mjs OM_EMU_DIR MAIN.bin RES.bin OUT_DIR 'key key ...' [options]
 // keys: ok menu up down left right info delete s1 s2 play ... (OM-Emu key ids); quick:KEY presses one and reads 60 ms after
 // turn:main+N turns a dial N detents one by one (main+N gives them all at once, and OM-Emu then loses some);
-// its release (not 1.2 s); main+N / sub-N turn a dial; wait:MS idles;
+// its release (not 1.2 s); main+N / sub-N turn a dial (soon:main+N is read 0.3 s after it); wait:MS idles;
 // hold:KEY:MS holds a key down for MS ms (default 1500) and releases it (a long press, e.g. hold:ok for Reset);
 // down:KEY / up:KEY press or release a key alone (300 ms idle after; a --peek between them reads it held);
 // tap:X,Y touches the TFT panel at (X, Y) (down, 100 ms, up); drag:X0,Y0,X1,Y1 slides a finger from one to the other in 0.5 s; eye:1 / eye:0 the eye sensor (EVF / TFT, OM-Emu's live switch);
@@ -69,7 +69,7 @@ function png(w, h, rgba, file) {
 }
 let n = 0; const log = [];
 const STRIP = ['magic', 'magic2', 'seq', 'visit', 'kind', 'place', 'rail', 'fold', 'sub', 'tool', 'view', 'row', 'pick', 'param', 'value', 'item', 'grid', 'choice',
-  'dirty', 'sheet', 'letter', 'can', 'now', 'copies', 'message', 'frame', 'bytes', 'home', 'homeMono', 'palette', 'job', 'hits', 'nhits'];
+  'dirty', 'sheet', 'letter', 'can', 'now', 'copies', 'message', 'frame', 'bytes', 'home', 'homeMono', 'palette', 'job', 'hits', 'nhits', 'peek'];
 let stripAt = 0;
 const HITS = ['none', 'picture', 'rail', 'view', 'sector', 'ctl', 'bar', 'grid', 'item'];
 // on:KIND,IDX[,SECTOR] (rail,3 - item,2,1 - picture,0) taps the middle of an area the strip drew; slide:ROW,PICK,PERCENT drags that slider there (PICK -1: the row has one). The area by name, so
@@ -205,6 +205,7 @@ try {
     else if (tok.startsWith('hold:')) { const [, k, ms] = tok.split(':'); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + Number(ms ?? 1500) * 1e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (/^(down|up):/.test(tok)) { const [d, k] = tok.split(':'); s.key(k, d); s.camapp.pump(); s.idle_slice(lab.lab_time() + 300e6); }
     else if (tok.startsWith('tap:')) { const [x, y] = tok.slice(4).split(',').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 100e6); s.touch('up', x, y); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
+    else if (/^soon:(main|sub)[+-]\d+$/.test(tok)) { const m = tok.match(/(main|sub)([+-]\d+)$/); s.dial_input(m[1], Number(m[2])); s.camapp.pump(); s.idle_slice(lab.lab_time() + 300e6); }   // read 0.3 s after the detent
     else if (tok.startsWith('drag:')) { const [x0, y0, x1, y1] = tok.slice(5).split(',').map(Number); s.touch('down', x0, y0); s.idle_slice(lab.lab_time() + 100e6);
       for (let k = 1; k <= 8; k++) { s.touch('move', Math.round(x0 + (x1 - x0) * k / 8), Math.round(y0 + (y1 - y0) * k / 8)); s.idle_slice(lab.lab_time() + 60e6); }
       s.touch('up', x1, y1); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
