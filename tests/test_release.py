@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,7 +87,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(any(start < address + size and end > address for address, size in restored), edit)
 
     def test_newest_release_and_alpha12_baseline(self):
-        self.assertEqual(patch.newest(), 'v0.2.0-alpha1')
+        self.assertEqual(patch.newest(), 'v0.3.0-alpha1')
         releases = ROOT / 'releases'
         alpha11 = releases / 'v0.1.0-alpha11'
         alpha12 = releases / 'v0.1.0-alpha12'
@@ -101,13 +102,29 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(any(start < address + width and start + size > address
                                  for start, size in edits.items()))
 
+    def test_omkit_release_card_only(self):
+        folder = ROOT / 'releases/v0.3.0-alpha1'
+        rel = json.loads((folder / 'patch.json').read_text())
+        self.assertEqual(patch.sha256((folder / 'card.zip').read_bytes()), rel['card']['sha256'])
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            looks = out / 'OMKIT/CADCOLOR/LOOKS.BIN'
+            looks.parent.mkdir(parents=True)
+            looks.write_bytes(b'mine')
+            patch.make_omkit(folder, rel, None, out, True)
+            self.assertEqual(looks.read_bytes(), b'mine')
+            self.assertFalse((out / 'DCOLYMP').exists())
+            ini = (out / 'OMKIT/OMKIT.INI').read_text()
+            self.assertIn('power_rescue = off', ini)
+            self.assertNotIn('trace', ini)
+
     @unittest.skipUnless(os.environ.get('OM5_STOCK'), 'set OM5_STOCK for full firmware reproduction')
     def test_release_reproduction(self):
         stock = Path(os.environ['OM5_STOCK']).read_bytes()
         for source in sorted((ROOT / 'releases').glob('*/patch.json')):
             rel = json.loads(source.read_text())
             self.assertFalse(rel['camera_tested'])
-            if rel.get('card_only'):
+            if rel.get('card_only') or rel.get('kind') == 'omkit':
                 continue                  # no update file (its base's release is reproduced on its own)
             image = patch.build(rel, stock)
             self.assertEqual(len(image), rel['package']['bytes'])

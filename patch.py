@@ -11,11 +11,15 @@ Writes  DIR/DCOLYMP/E1489999.BIN       the patched update (copy the DCOLYMP fold
         DIR/OM5MOD/LOOKS.BIN            the starter films, when the release has them
         DIR/OM5MOD/CADUCEUS.BIN         the card file (Caduceus's code and hooks), when the release has one
         DIR/OM5MOD/GPU.TXT              the GPU drawings' switch, when the release sets it
+A release on OMKit (v0.3.0 on) writes DIR/OMKIT (the card folder) and, for the loader, DIR/DCOLYMP/E1489999.BIN
+(OMKit's loader patch on OM's firmware, made by OMKit's firmware tool) and DIR/restore; --card-only writes no
+firmware file, for a camera that already has the loader.
+
 A card-only release (a new card file for a base already released) writes only OM5MOD: the camera keeps the base it
 has. The card file is checked on its own: its SHA-256, format, CRC-32, base id, body bounds, and the bytes every
 table entry expects against the base made from your stock file.
 
-Needs only Python 3.8+. It never talks to a camera. It contains no OM firmware: it works on the official file,
+Needs only Python 3.8+ (3.9+ for a release on OMKit). It never talks to a camera. It contains no OM firmware: it works on the official file,
 checks that file's SHA-256, applies this project's changes and checks the result against the release's SHA-256.
 """
 import argparse, json, os, sys, tempfile, time
@@ -193,6 +197,53 @@ def build(rel, stock):
     return image
 
 
+def make_omkit(folder, rel, stock_path, out, card_only):
+    """A release on OMKit: the card (card.zip) and, unless card_only, OMKit's loader update made from OM's official
+    firmware by OMKit's own firmware tool (loader/). Everything is made and checked before anything is written."""
+    import importlib.util, zipfile
+    data = (folder / 'card.zip').read_bytes()
+    if sha256(data) != rel['card']['sha256']:
+        raise Refuse('the release\'s card.zip differs from its patch.json; nothing was written')
+    import io
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    stock = image = None
+    if not card_only:
+        spec = importlib.util.spec_from_file_location('omkit_firmware', folder / 'loader/omkit_firmware.py')
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        path = stock_path or find_stock(rel['stock']['file'])
+        stock = path.read_bytes() if path else fetch_stock(rel)
+        if sha256(stock) != rel['stock']['sha256']:
+            raise Refuse(f'this is not {rel["stock"]["file"]} as OM publishes it (SHA-256 differs); nothing was written')
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / rel['stock']['file']
+            source.write_bytes(stock)
+            try:
+                tool.run(folder / 'loader', Path(d) / 'output', str(source))
+            except Exception as e:
+                raise Refuse(f'OMKit\'s firmware tool stopped: {e}; nothing was written')
+            image = (Path(d) / 'output/patched/DCOLYMP/E1489999.BIN').read_bytes()
+        if sha256(image) != rel['loader']['patched_sha256']:
+            raise Refuse('the update file differs from the release; nothing was written')
+    # Recovery first, the update file last. A looks file already there is the user's: kept.
+    if image:
+        atomic_write(out / 'restore/DCOLYMP/E1489999.BIN', stock)
+    for name, content in sorted(files.items()):
+        if name == 'OMKIT/CADCOLOR/LOOKS.BIN' and (out / name).exists():
+            continue
+        atomic_write(out / name, content)
+    if image:
+        atomic_write(out / 'DCOLYMP/E1489999.BIN', image)
+    print(f'\nDone. In {out}:')
+    print('  OMKIT/                        the card folder: copy it to the top of the SD card')
+    if image:
+        print('  DCOLYMP/E1489999.BIN          OMKit\'s loader update, flashed once, SHA-256 ' + sha256(image))
+        print('  restore/DCOLYMP/E1489999.BIN  OM\'s firmware 1.1, to go back')
+        print('Already running OMKit (and no OM firmware installed since)? Copy only OMKIT: the loader stays.')
+    print('Next: docs/INSTALL-OMKIT.md')
+
+
 def atomic_write(path, data):
     """Publish a complete file; a failed write must not truncate an existing update."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,6 +266,8 @@ def main():
     ap.add_argument('--stock', type=Path)
     ap.add_argument('--release')
     ap.add_argument('--out', type=Path, default=Path.cwd() / 'card')
+    ap.add_argument('--card-only', action='store_true',
+                    help='OMKit releases: only the card folder, for a camera that already has OMKit\'s loader')
     ap.add_argument('--i-accept-untested', action='store_true', help=argparse.SUPPRESS)
     a = ap.parse_args()
     try:
@@ -239,6 +292,11 @@ def main():
             print(UNTESTED)
             if input('> ').strip() != 'UNTESTED':
                 raise Refuse('stopped; nothing was written')
+        if rel.get('kind') == 'omkit':
+            make_omkit(folder, rel, a.stock, a.out, a.card_only)
+            return
+        if a.card_only:
+            raise Refuse(f'--card-only is for OMKit releases, not {name}')
         path = a.stock or find_stock(base['stock']['file'])
         stock = path.read_bytes() if path else fetch_stock(base)
         image = None if rel.get('card_only') else build(rel, stock)
