@@ -62,10 +62,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: this file's commit, on card 0041 (`dd836365`, then the HSL tap fix, `4d98e270`): 25 strip cases that D102 to D105 touch,
-  not the whole set. 23 pass on `dd836365`; `gen-hsl-wheel` found the tap fault and `gen-fx-colour` a fault of the test tool. After the
-  fixes both pass on `4d98e270`, and `grade-hue-touch` and `touch-more` again. `run_pmto`, `run_scp` and OM Kit's own ran on the first 0041 (`cf16fc67`) only.
-  Replace it with each tested card's commit.
+- Emulator-tested to: `cb92787` (release v0.3.0-alpha1, 2026-12-22: the whole strip set 68/68, one case's stale step
+  corrected; `run_pmto` 11/11; `run_scp` 9/11. OM Kit's own cases not rerun). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
