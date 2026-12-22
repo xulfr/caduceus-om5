@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 
-Card `caduceus3-0041-b2f7843d-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67` and `8b484e62`** (the same but for steps 16 to 19). Host tests only when it was handed over: not camera-tested.
+Card `caduceus3-0041-a923c978-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67` and `8b484e62`** (the same but for steps 6 to 9 and 16 to 19). Host tests only when it was handed over: not camera-tested.
 Copy your recipes over as described above. Do the steps in order. Stop at a restart that the steps do not ask for, a freeze, a
 blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
 
@@ -39,12 +39,15 @@ blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with t
 
 **Colour grade**
 
-6. Open Studio, choose a recipe, press **Down**, then **MENU** for the rail, turn to Colour grade, press **Up**. Turn the **rear dial**:
-   Shadows, Midtones, Highlights, All.
-7. Press **Down** to Saturation and turn the **front dial**: the point moves out from the middle and the colour gets stronger. Press **Up**
-   to Hue and turn it: the point goes round. Press **Down** twice to Luminance: the slider at the bottom moves.
+6. Open Studio, choose a recipe, press **Down**, then **MENU** for the rail, turn to Colour grade, press **Up**. **Left / Right** pick a
+   wheel. The **rear dial** moves the point round (hue), the **front dial** out from the middle (saturation).
+7. Press **Down**: the front dial now changes luminance, the slider below. Trash on a wheel puts its hue and saturation back.
 8. With a finger: tap another wheel to pick it, then drag on it. Drag the luminance slider.
 9. Press **INFO**: Blending and Balance. Press INFO again: the wheels.
+   - **HSL**: press **INFO** until Wheel is underlined. Left / Right pick a colour, the dials move its point, Down is lightness. Drag the
+     point with a finger.
+   - **White balance**: press **INFO** for the grid. The rear dial (and Left / Right) goes between blue and amber, the front dial between
+     magenta and green. Down is the mode: the rear dial picks it, the front dial sets the Kelvin.
 
 **The other changes in Studio**
 
@@ -69,7 +72,7 @@ blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with t
 18. Set Halation or Glow high, press OK, photograph a bright light: the photo shows it (the screen does not).
 19. A mono recipe's Detail: the same five tiles, one number each.
 
-If an earlier 0041 (`cf16fc67`, `8b484e62`) is in the camera, copying this one over it is step 13. Steps done on those need no repeat.
+If an earlier 0041 (`cf16fc67`, `8b484e62`) is in the camera, copying this one over it is step 13. Steps done on those need no repeat, but for 6 to 9.
 
 Please also say: do the wheels follow your finger well, and is the text on the Colour grade screen large enough?
 

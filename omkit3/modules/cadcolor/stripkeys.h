@@ -344,6 +344,32 @@ static void sk_pick(int steps)              /* along the line */
     default:return;
     }
 }
+/* What the rear dial changes here: on the wheels and the WB grid (D104); -1: it picks, as everywhere else */
+static int sk_rear_param(void)
+{
+    if(style.sheet||SK.rail||SK.sub||sk_more()||!sk_place()||mono_visit||sk_kind()==SK_STOCK||sk_lib())return -1;
+    return strip_rear_param(sk_tool(),sk_view(),sk_row(),sk_at());
+}
+static void sk_rear(int steps)
+{
+    int p=sk_rear_param();
+    if(p<0)sk_pick(steps);else if(steps)ws_step(&wsd,p,steps);
+}
+static void sk_side(int dir)                /* Left, Right: the item; round HSL's wheel as they point; across the grid, which has none */
+{
+    int p=sk_rear_param();
+    if(p==WP_AB)ws_step(&wsd,p,dir);
+    else sk_pick(p>=0&&sk_tool()==WT_COLOUR?-dir:dir);
+}
+/* Another view. The wheel and the grid have rows of their own: the place that means the same */
+static void sk_see(int to)
+{
+    int t=sk_tool(),was=sk_view(),row=sk_row();
+    SK.view[mono_visit][t]=to;
+    if(mono_visit||to==was)return;
+    if(t==WT_COLOUR){if(to==2)SK.row[0][t]=row==2;else if(was==2)SK.row[0][t]=row?2:1;}
+    if(t==WT_WB)SK.row[0][t]=!to&&!row;       /* the grid opens on the grid */
+}
 static void sk_turn(int steps)              /* the number */
 {
     if(!steps)return;
@@ -471,10 +497,11 @@ static void sk_trash(void)
         else if(row){ws_reset(&wsd,WP_BASE2);ws_reset(&wsd,WP_BASE_MIX);}
         else ws_reset(&wsd,WP_BASE);
         break;
-    case WT_WB:if(row)ws_reset(&wsd,p);else{ws_reset(&wsd,WP_WBMODE);ws_reset(&wsd,WP_KELVIN);}break;
+    case WT_WB:if(sk_view()&&!row){ws_reset(&wsd,WP_AB);ws_reset(&wsd,WP_GM);}else if(row&&!sk_view())ws_reset(&wsd,p);else{ws_reset(&wsd,WP_WBMODE);ws_reset(&wsd,WP_KELVIN);}break;
     case WT_DETAIL:if(p>=0)ws_reset(&wsd,p);if(p==WP_GRAIN)ws_reset(&wsd,WP_GRAIN_TYPE);break;
     case WT_FX:ws_reset(&wsd,WP_EFFECT);break;
     default:if(p>=0)ws_reset(&wsd,p);
+        if(!row&&sk_rear_param()>=0)ws_reset(&wsd,sk_rear_param());     /* a wheel's point: both ways */
     }
 }
 static void sk_info(void)
@@ -489,7 +516,7 @@ static void sk_info(void)
     }
     if(sk_kind()==SK_STOCK)return;
     t=sk_tool();
-    SK.view[mono_visit][t]=(sk_view()+1)%strip_views(mono_visit,t);
+    sk_see((sk_view()+1)%strip_views(mono_visit,t));
 }
 
 /* ---- More ---- */
@@ -734,9 +761,9 @@ static int strip_keys_in(omk_ev_pm_key *d)
     style.message=0;mono.message=0;se.message=0;view.apply_failed=0;
     strip_prepare();                        /* More's items as they are now */
     switch(key){
-    case OMK_KEY_LEFT:sk_pick(-1);break;
-    case OMK_KEY_RIGHT:sk_pick(1);break;
-    case OMK_KEY_DIAL_REAR:if(sk_listing())sk_tab((int)d->steps);else sk_pick((int)d->steps);break;
+    case OMK_KEY_LEFT:sk_side(-1);break;
+    case OMK_KEY_RIGHT:sk_side(1);break;
+    case OMK_KEY_DIAL_REAR:if(sk_listing())sk_tab((int)d->steps);else sk_rear((int)d->steps);break;
     case OMK_KEY_DIAL_FRONT:if(sk_listing())sk_pick((int)d->steps);else sk_turn((int)d->steps);break;
     case OMK_KEY_UP:sk_updown(-1);break;
     case OMK_KEY_DOWN:sk_updown(1);break;
@@ -785,9 +812,15 @@ static int sk_holding,sk_x0,sk_y0;
 static void sk_wheel(const struct st_hit *h,int x,int y)
 {
     struct recipe r;
-    int z=h->idx,at=0,sat=strip_wheel_at(h,x,y,&at),by;
-    SK.pick[0][WT_SPLIT]=z;
-    if(SK.row[0][WT_SPLIT]>1)SK.row[0][WT_SPLIT]=1;
+    int z=h->idx,at=0,sat,by;
+    if(sk_tool()==WT_COLOUR){
+        sat=strip_hsl_at(h,x,y,z,&at);SK.row[0][WT_COLOUR]=0;
+        if(sk_colour_get(WP_SAT+z)!=sat)ws_set(&wsd,WP_SAT+z,sat);
+        if(sk_colour_get(WP_HUE+z)!=at)ws_set(&wsd,WP_HUE+z,at);
+        return;
+    }
+    sat=strip_wheel_at(h,x,y,&at);
+    SK.pick[0][WT_SPLIT]=z;SK.row[0][WT_SPLIT]=0;
     if(sk_colour_get(z>2?WP_GSAT:WP_TINT+2*z+1)!=sat)ws_set(&wsd,z>2?WP_GSAT:WP_TINT+2*z+1,sat);
     if(!sat)return;                         /* the middle has no direction: the hue stays */
     ws_value(&wsd,&r);
@@ -833,7 +866,7 @@ static int sk_now(void)
     switch(t){
     case WT_BASE:if(sk_view())return row?(sk_colour_get(WP_BASE_MIX)?1+sk_colour_get(WP_BASE2):0):sk_colour_get(WP_BASE);
         {int at=row?wsd.blend:wsd.base_src;if(at==WS_KEPT)at=row?-1:no_dest?-1:-2;return at+8;}
-    case WT_WB:return row?sk_at():sk_colour_get(WP_WBMODE);
+    case WT_WB:return row&&!sk_view()?sk_at():sk_colour_get(WP_WBMODE);
     case WT_DETAIL:return sk_colour_get(WP_GRAIN_TYPE);
     default:return sk_colour_get(WP_EFFECT);
     }
@@ -854,7 +887,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
     case HIT_RAIL:if(sk_go(h.idx))sk_enter();return;
     case HIT_VIEW:
         if(!sk_place()){SK.rail=0;SK.sub=SB_NONE;sk_tab(h.idx-lib.tab);return;}
-        if(!sk_lib()&&!SK.more)SK.view[mono_visit][sk_tool()]=h.idx;
+        if(!sk_lib()&&!SK.more)sk_see(h.idx);
         return;
     case HIT_SECTOR:
         SK.rail=0;
@@ -871,7 +904,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         }else if(!sk_lib()&&!SK.more)SK.row[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_WHEEL:                         /* another zone's: only picked; the one picked: the colour there */
-        if(!SK.rail&&sk_at()==h.idx)sk_value(&h,x,y);else{SK.rail=0;SK.pick[0][WT_SPLIT]=h.idx;}
+        if(!SK.rail&&sk_at()==h.idx)sk_value(&h,x,y);else{SK.rail=0;SK.pick[0][sk_tool()]=h.idx;}
         return;
     case HIT_BAR:case HIT_GRID:sk_value(&h,x,y);return;
     case HIT_KEY:                           /* a key's sign at the foot: that key */

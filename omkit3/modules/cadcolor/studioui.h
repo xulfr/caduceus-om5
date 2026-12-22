@@ -171,6 +171,8 @@ struct st_hit {
 };
 int studio_hit(int x,int y,struct st_hit *out);
 const void *studio_hits(int *n);        /* the areas of the last frame drawn (short x, y, w, h, then a st_hit), for the emulator's runner */
+int strip_rear_param(int tool, int view, int row, int pick);     /* the wheels and the WB grid: what the rear dial changes; -1: it picks */
+int strip_hsl_at(const struct st_hit *h, int x, int y, int k, int *hue);     /* HSL's wheel: the saturation and hue of colour k at x, y */
 int strip_wheel_at(const struct st_hit *h,int x,int y,int *hue);  /* HIT_WHEEL: the saturation at x, y, and the hue in tens of degrees */
 int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */
 /* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press

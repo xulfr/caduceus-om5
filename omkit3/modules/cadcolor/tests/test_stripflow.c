@@ -24,6 +24,7 @@ static void place(int p){                   /* along the rail to place p, from a
     CHECK(sk_place()==p && SK.rail);
 }
 static void tool(int t){place(1+t);K(OMK_KEY_UP);CHECK(!SK.rail && sk_tool()==t);}
+static void side(int n){for(;n;n+=n<0?1:-1)K(n<0?OMK_KEY_LEFT:OMK_KEY_RIGHT);}
 static void view_to(int v){for(int i=0;i<3 && sk_view()!=v;i++)K(OMK_KEY_INFO);CHECK(sk_view()==v);}
 static void row_top(void){for(int i=0;i<6 && sk_row()>0;i++)K(OMK_KEY_UP);}
 static void row_at(int r){row_top();down(r);CHECK(sk_row()==r && !SK.rail);}
@@ -208,9 +209,11 @@ static void colour_flow(void){
     K(OMK_KEY_INFO);CHECK(sk_view()==1 && sk_at()==6 && sk_row()==1);snapshot("hsl_all_s");
     up(1);CHECK(sk_row()==0);front(-4);snapshot("hsl_all_h");CHECK(val(WP_SAT+6)==sat6);
     down(2);front(2);snapshot("hsl_all_l");
-    K(OMK_KEY_INFO);CHECK(sk_view()==2);front(1);snapshot("hsl_wheel");
-    K(OMK_KEY_INFO);CHECK(sk_view()==0);
-    K(OMK_KEY_DOWN);CHECK(SK.rail);snapshot("rail_hsl");
+    K(OMK_KEY_INFO);CHECK(sk_view()==2 && sk_row()==1 && sk_param()==WP_LIGHT+6);front(1);snapshot("hsl_wheel_l");
+    up(1);{int h6=val(WP_HUE+6),s6=val(WP_SAT+6);rear(3);front(1);CHECK(val(WP_HUE+6)==h6+3 && val(WP_SAT+6)==s6+1 && sk_at()==6);snapshot("hsl_wheel");     /* D104: both dials */
+        side(1);CHECK(sk_at()==5);side(-1);CHECK(sk_at()==6);K(OMK_KEY_DELETE);struct recipe own;resolve(0,&own);CHECK(val(WP_HUE+6)==ws_get(&own,WP_HUE+6) && val(WP_SAT+6)==ws_get(&own,WP_SAT+6));}
+    K(OMK_KEY_INFO);CHECK(sk_view()==0 && sk_row()==1);
+    down(2);CHECK(SK.rail);snapshot("rail_hsl");
     rest();CHECK(visit && !wsd.dirty && library.count==1);   /* the tool left: saved, the edit standing in */
     tool(WT_BASE);snapshot("base");
     rear(-20);CHECK(wsd.base_src<0);rear(1);
@@ -227,15 +230,18 @@ static void colour_flow(void){
     row_at(1);rear(-3);front(2);rear(1);front(-3);CHECK(sk_at()==1);snapshot("wb");
     K(OMK_KEY_INFO);snapshot("wb_grid");
     int ab=val(WP_AB);
-    rear(-1);front(-1);CHECK(val(WP_AB)==ab-1);K(OMK_KEY_INFO);
+    {int gm=val(WP_GM);CHECK(sk_view()==1 && !sk_row());rear(-1);CHECK(val(WP_AB)==ab-1);side(-1);CHECK(val(WP_AB)==ab-2 && val(WP_GM)==gm);front(1);CHECK(val(WP_GM)==gm+1 && val(WP_AB)==ab-2);}
+    down(1);rear(-20);CHECK(val(WP_WBMODE)==0);rear(20);front(1);snapshot("wb_mode");down(1);CHECK(SK.rail);up(1);K(OMK_KEY_INFO);CHECK(!sk_view() && !sk_row());
     tool(WT_TONE);rear(-9);rear(1);front(-2);rear(3);front(2);CHECK(sk_at()==4);snapshot("tone");
     rear(5);CHECK(sk_at()==5);front(1);CHECK(val(WP_CONTRAST)!=0||1);snapshot("tone_contrast");
     down(1);CHECK(sk_row()==1);CHECK(sk_at()==4);rear(-3);front(4);rear(2);front(-2);snapshot("tone_r");
     CHECK(val(WP_RGB+1)!=0 && val(WP_RGB+3)!=0);
     K(OMK_KEY_INFO);snapshot("tone_sr");up(1);snapshot("tone_s");K(OMK_KEY_INFO);
     tool(WT_MIX);rear(-9);rear(2);front(3);down(1);front(-2);CHECK(val(WP_MIX+4)==3 && val(WP_MIX+5)==-2);snapshot("mix");
-    tool(WT_SPLIT);rear(-9);snapshot("grade_none");row_at(1);front(4);row_top();front(5);snapshot("grade_hue");down(1);snapshot("grade");
-    rear(2);front(9);row_top();front(3);down(2);front(3);snapshot("grade_lum");rear(9);CHECK(sk_at()==3);front(2);snapshot("grade_all");
+    tool(WT_SPLIT);side(-9);snapshot("grade_none");front(4);CHECK(sk_param()==WP_TINT+1 && val(WP_TINT+1)==4);
+    {struct recipe g;ws_value(&wsd,&g);int h=zone_hue(&g,0);rear(5);ws_value(&wsd,&g);CHECK(zone_hue(&g,0)==(h+50)%360 && !sk_at() && val(WP_TINT+1)==4);}snapshot("grade");     /* D104: the rear dial the hue */
+    side(2);CHECK(sk_at()==2 && !sk_row());front(9);rear(3);down(1);CHECK(sk_param()==WP_GLUM+2);front(3);CHECK(val(WP_GLUM+2)==3);snapshot("grade_lum");side(9);CHECK(sk_at()==3 && sk_row()==1);front(2);snapshot("grade_all");
+    down(1);CHECK(SK.rail);up(1);
     K(OMK_KEY_INFO);CHECK(sk_view()==1);row_top();CHECK(sk_param()==WP_GBLEND);front(1);CHECK(val(WP_GBLEND)==1);snapshot("grade_blend");
     down(1);CHECK(sk_param()==WP_BALANCE);front(2);CHECK(val(WP_BALANCE)==2);snapshot("grade_bal");K(OMK_KEY_INFO);CHECK(!sk_view());
     tool(WT_DETAIL);rear(-9);K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
@@ -472,11 +478,15 @@ static void touch_strip_flow(void){
         touch(h.x,h.y,OMK_TOUCH_PRESS);touch(h.x,h.y,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);CHECK(!zone_sat(&r,z) && zone_hue(&r,z)==350);   /* the middle: grey, the hue kept */
         touch(h.x,h.y+900,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);EQ(zone_sat(&r,z),10);     /* a finger past the edge */
     }
-    tap(HIT_BAR,2,-1);CHECK(sk_row()==2);tap(HIT_CTL,0,-1);CHECK(!sk_row());
+    tap(HIT_BAR,1,-1);CHECK(sk_row()==1);tap(HIT_WHEEL,2,-1);CHECK(sk_at()==2);
     K(OMK_KEY_MENU);K(OMK_KEY_DELETE);tap(HIT_RAIL,1+WT_COLOUR,-1);
-    tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);tap(HIT_VIEW,0,-1);
+    tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);
+    {   struct st_hit h={0};int px=0,py=0;for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_WHEEL){h=st_hits[k].a;px=st_hits[k].x+16;py=st_hits[k].y+16;}
+        int m=sector_hue[3]+4*5-90,rr=(h.w-STRIP_WHEEL_IN)*15/17;CHECK(h.w);        /* a finger on HSL's wheel: hue +5, saturation +5, as near as it is drawn */
+        touch(px,py,OMK_TOUCH_PRESS);touch(h.x+rr*mcos(m)/1000,h.y+rr*isin(m)/1000,OMK_TOUCH_SLIDE);
+        CHECK(sk_at()==3 && val(WP_HUE+3)>=4 && val(WP_HUE+3)<=6 && val(WP_SAT+3)>=4 && val(WP_SAT+3)<=6);}tap(HIT_VIEW,0,-1);
     tap(HIT_RAIL,1+WT_WB,-1);tap(HIT_ITEM,RXW_COUNT-1,0);CHECK(val(WP_WBMODE)==RXW_COUNT-1);
-    tap(HIT_VIEW,1,-1);tap(HIT_GRID,1,-1);CHECK(val(WP_AB)>=-1 && val(WP_AB)<=1 && val(WP_GM)>=-1 && val(WP_GM)<=1);
+    tap(HIT_VIEW,1,-1);tap(HIT_GRID,0,-1);CHECK(val(WP_AB)>=-1 && val(WP_AB)<=1 && val(WP_GM)>=-1 && val(WP_GM)<=1);
     tap(HIT_VIEW,0,-1);
     tap(HIT_RAIL,1+WT_BASE,-1);tap(HIT_ITEM,8,1);CHECK(wsd.blend==0);tap(HIT_ITEM,7,1);CHECK(wsd.blend==WS_OFF);
     tap(HIT_RAIL,1+WT_FX,-1);tap(HIT_ITEM,2,-1);CHECK(val(WP_EFFECT)==2);
@@ -495,7 +505,7 @@ static void number_flow(void){
             row_at(r);
             int n=strip_picks(0,t,v,r);
             for(int k=0;k<(n?n:1);k++){
-                if(n)while(sk_at()!=k)rear(sk_at()<k?1:-1);
+                if(n)while(sk_at()!=k)side((sk_at()<k)==!(t==WT_COLOUR&&v==2)?1:-1);
                 int hits=st_nhits,b=bars();
                 front(1);CHECK(st_nhits==hits && bars()==b && !frames_lost);
             }
