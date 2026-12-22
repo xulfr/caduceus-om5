@@ -35,7 +35,7 @@ static int sk_mono_same(const struct mono_look *a,const struct mono_look *b)
 }
 static int sk_changed(void)                 /* since the look, or the mode's settings, were opened */
 {
-    struct recipe a,b;
+    static struct recipe a,b;               /* static: the UI task's stack is small */
     if(sk_kind()==SK_STOCK){for(int i=0;se.open&&i<se.n;i++)if(se.now[i]!=se.own[i])return 1;return 0;}
     if(sk_lib())return 0;
     if(mono_visit)return !sk_mono_same(&mono.draft,&sk_mfirst.draft);
