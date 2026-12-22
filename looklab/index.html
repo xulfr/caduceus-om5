@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LookLab · Caduceus for OM-5</title>
-<meta name="description" content="Make looks for the OM-5 Mark II with Caduceus for OM-5 and save them as LOOKS.BIN.">
+<meta name="description" content="Make looks for the OM-5 Mark II with Caduceus for OM-5 and save them as STUDIO.BIN.">
 <link rel="stylesheet" href="../pages/site/site.css">
 <style>
   .lab { display: grid; grid-template-columns: 17rem minmax(0, 1fr) 24rem; gap: 1rem; padding: 1rem clamp(.6rem, 2vw, 1.5rem) 3rem; align-items: start; }
@@ -50,7 +50,7 @@
   <a class="brand" href="../">Caduceus for OM-5 <small>LookLab</small></a>
   <nav><a href="../">Home</a><a href="../pages/install/">Install</a><a href="../pages/using/">Using it</a><a href="./" aria-current="page">LookLab</a><a href="../pages/faq/">FAQ</a><a href="../pages/safety/">Safety</a><a href="https://github.com/xulfr/caduceus-om5">GitHub</a></nav>
 </header>
-<div class="banner"><strong>Make looks for Caduceus on the OM-5 Mark II.</strong> Pick from 67 film-inspired looks or build your own, then save up to ten as <code>LOOKS.BIN</code> for your SD card. The preview is based on colour measured on the OM-3, so treat it as a guide to the look rather than an exact match. New to Caduceus? <a href="../#install">Install it first</a> and read the <a href="../pages/safety/">safety notes</a>.</div>
+<div class="banner"><strong>Make looks for Caduceus on the OM-5 Mark II.</strong> Pick from 67 film-inspired looks or build your own, then save up to ten as <code>STUDIO.BIN</code> for your SD card. The preview is based on colour measured on the OM-3, so treat it as a guide to the look rather than an exact match. New to Caduceus? <a href="../#install">Install it first</a> and read the <a href="../pages/safety/">safety notes</a>.</div>
 <div class="lab">
   <section class="card" aria-label="Your looks">
     <h2>Your looks <span class="hint" id="count"></span></h2>
@@ -60,10 +60,11 @@
       <button id="add" type="button">New</button><button id="dup" type="button">Duplicate</button><button id="del" type="button">Remove</button>
       <button id="up" type="button" aria-label="Move up">↑</button><button id="down" type="button" aria-label="Move down">↓</button>
     </div>
-    <p class="hint">Up to ten looks. On the camera, the trash button steps a Color Profile slot through them in this order. Save the file into a folder <code>OM5MOD</code> at the top of the SD card.</p>
+    <p class="hint">Up to ten looks. Studio lists them as colour recipes. Save the file, then on the SD card replace <code>STUDIO.BIN</code> in the folder <code>OMKIT/CADCOLOR</code>. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.</p>
+    <p class="hint">Old flashed builds (up to v0.2.0): rename the file <code>LOOKS.BIN</code> and put it in a folder <code>OM5MOD</code> at the top of the card.</p>
     <div class="save">
-      <button class="btn" id="savebin" type="button">Save LOOKS.BIN</button>
-      <label class="file">Open LOOKS.BIN<input id="openbin" type="file" accept=".bin,.BIN"></label>
+      <button class="btn" id="savebin" type="button">Save STUDIO.BIN</button>
+      <label class="file">Open a saved file<input id="openbin" type="file" accept=".bin,.BIN"></label>
       <button class="file" id="starter" type="button">Starter looks</button>
     </div>
     <p class="msg" id="msg" role="status"></p>

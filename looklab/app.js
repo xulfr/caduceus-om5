@@ -12,7 +12,7 @@ const RANGE = { hue: 7, light: 7, sat: 5, wb: 7, contrast: 2, sharpness: 2, shad
 const SAMPLES = [['frames', 'Picture frames'], ['portrait', 'Portrait'], ['taxi', 'Yellow taxi'], ['meadow', 'Mountain meadow'], ['ocean', 'Harbour']];
 const STORE = 'caduceus-om5-looklab/1';
 
-// ---------------------------------------------------------------- films and the LOOKS.BIN file (docs/FORMATS.md)
+// ---------------------------------------------------------------- films and the STUDIO.BIN file (the same format as LOOKS.BIN) (docs/FORMATS.md)
 const blank = (name = 'New film') => ({ name, hue: Array(12).fill(0), light: Array(12).fill(0), sat: Array(12).fill(0), wb: null,
   contrast: 0, sharpness: 0, shading: 0, shadows: 0, midtones: 0, highlights: 0 });
 const clone = (f) => JSON.parse(JSON.stringify(f));
@@ -62,7 +62,7 @@ function looksBin(films) {
 
 function readLooks(buf) {
   const b = new Uint8Array(buf), dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length < 112 || String.fromCharCode(...b.subarray(0, 4)) !== 'OM5F') throw new Error('This is not a LOOKS.BIN for the OM-5 (an OM-3 file is a different format).');
+  if (b.length < 112 || String.fromCharCode(...b.subarray(0, 4)) !== 'OM5F') throw new Error('This is not a STUDIO.BIN or LOOKS.BIN for the OM-5 (an OM-3 file is a different format).');
   const n = dv.getUint16(14, true);
   if (dv.getUint32(4, true) !== b.length || dv.getUint16(12, true) !== 1 || n < 1 || n > MAX_FILMS || b.length !== 32 + 80 * n) throw new Error('The file is damaged (length).');
   if (dv.getUint32(8, true) !== crc32(b.subarray(12))) throw new Error('The file is damaged (checksum).');
@@ -102,9 +102,8 @@ function say(text, bad) { const m = $('msg'); m.textContent = text; m.className 
 function drawList() {
   const ul = $('films'); ul.replaceChildren();
   films.forEach((f, k) => {
-    const slot = k < 3 ? `first press on Color Profile ${k + 1}` : '';
     ul.append(el('li', { class: k === sel ? 'on' : '', onclick: () => { sel = k; drawAll(); } },
-      el('span', { class: 'num' }, String(k + 1)), el('span', { class: 'nm' }, f.name || '(no name)'), el('span', { class: 'hint' }, slot)));
+      el('span', { class: 'num' }, String(k + 1)), el('span', { class: 'nm' }, f.name || '(no name)')));
   });
   $('count').textContent = `${films.length} of ${MAX_FILMS}`;
   $('add').disabled = $('dup').disabled = films.length >= MAX_FILMS;
@@ -201,7 +200,7 @@ async function start() {
   $('up').onclick = () => { [films[sel - 1], films[sel]] = [films[sel], films[sel - 1]]; sel--; drawAll(); };
   $('down').onclick = () => { [films[sel + 1], films[sel]] = [films[sel], films[sel + 1]]; sel++; drawAll(); };
   $('reset').onclick = () => { const n = cur().name; const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
-  $('savebin').onclick = () => { try { const b = looksBin(films); download(b, 'LOOKS.BIN'); say(`LOOKS.BIN saved (${films.length} looks, ${b.length} bytes). Put it in a folder OM5MOD at the top of the SD card.`); } catch (e) { say(e.message, true); } };
+  $('savebin').onclick = () => { try { const b = looksBin(films); download(b, 'STUDIO.BIN'); say(`STUDIO.BIN saved (${films.length} looks, ${b.length} bytes). On the SD card, replace the one in OMKIT/CADCOLOR. If your browser added a number to the name, rename it to STUDIO.BIN.`); } catch (e) { say(e.message, true); } };
   $('openbin').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try { films = readLooks(await file.arrayBuffer()); sel = 0; drawAll(); say(`${file.name}: ${films.length} looks opened.`); } catch (err) { say(err.message, true); } };
   $('starter').onclick = () => { films = starter.map((n) => library.find((f) => f.name === n)).filter(Boolean).map(fromLib); sel = 0; drawAll(); say('The ten starter looks.'); };
   const v = $('view'), hold = (on) => () => { showOriginal = on; drawPreview(); };
