@@ -18,6 +18,18 @@ attributes and sends the file. It does not check for `DCIM`. So `http://192.168.
 firmware. Not read: whether the main CPU's side of the file service adds a check of its own. A browser request settles it.
 Other OMKit types (`.BIN`, `.DSP`, `.ISP`, `.GRN`) are not mapped, so they are not served.
 
+### First try, 2026-12-22: the owner's browser timed out
+
+Cause not known yet. What the firmware says:
+
+- The smartphone hotspot's address is a constant, 192.168.0.10 (`0x61534b80`), clients from .3 (`0x61534c74`). In the other mode, where
+  the camera joins a router, the address comes from DHCP.
+- `/etc/init.d/wifi` starts `lighttpd` with the Wi-Fi itself; no step by OM's app, and no header check found in the server or its two helpers.
+- `isc_file` waits for the main CPU without a time limit (`0x86dc`: -1). So a file request the main CPU does not answer looks like
+  a browser timeout, not an error page.
+- Possible, not in the firmware: a phone sending the request over mobile data because the hotspot has no internet.
+- To separate them: `get_caminfo.cgi` answers = the network is right and the file request hangs; then try `switch_cammode.cgi?mode=play` first.
+
 ## Listing, deleting, writing: not for OMKit files in stock
 
 - `get_imglist.cgi` (`0x61412aa3`, path check `0x614160d2`) answers only for `/`, `/DCIM` and a folder directly in it.
