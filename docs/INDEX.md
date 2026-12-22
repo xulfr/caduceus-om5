@@ -26,6 +26,7 @@
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [ND32 / ND64 marks on the shooting screen: how the Live ND mark is drawn, core patch 0021 (2026-12-06; emulator only)](../research/OM5II-ND-MARKS-2026-12-06.md)
 - [Old OMKit files after a USB Storage copy: log evidence, the power-off path, how Storage takes the card, the fix (2026-12-22; not camera-tested)](../research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)
+- [Two runs cut short in USB Storage: a freeze and the watchdog fit one, the other open; what to record next (2026-12-22; inference)](../research/OM5II-USB-CUTS-2026-12-22.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
 ## Release preparation

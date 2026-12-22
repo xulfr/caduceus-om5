@@ -63,6 +63,7 @@ start, so reading a stale card is unlikely. Why the lever-off does not end it is
 - 64190A28: cable in at the start, last heartbeat 24.4 s, in Storage. Core's task idle, not in a card call; no lever, power-off,
   rescue or crash record. Its RAM log came back damaged in 24 places, as after an ordinary power-off, so power was lost: not
   core's rescue, not the watchdog as far as the records tell. Battery or camera cannot be told apart.
+  **Corrected:** a freeze ended by the watchdog fits better, see [the two cuts](OM5II-USB-CUTS-2026-12-22.md).
 - 3A73972A (the red icon flashing long after plugging in): core's file reading ended at 3.8 s, then two small log writes (5.1 and
   10.2 s), Storage at 14.3 s. No continuous use by OMKit; the open log file as the reason for the wait is not shown.
 
