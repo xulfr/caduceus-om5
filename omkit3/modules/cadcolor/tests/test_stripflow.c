@@ -126,7 +126,7 @@ static void options_flow(void){
     CHECK(visit);K(OMK_KEY_UP);K(OMK_KEY_DOWN);K(OMK_KEY_OK);K(OMK_KEY_DELETE);front(1);rear(1);front(2);K(OMK_KEY_OK);rest();
     CHECK(sk_lib() && !SK.sub && named(own+1,"AB") && style.lib_item==own+1);
     /* Delete: Keep it is back at the options */
-    K(OMK_KEY_UP);front(3);K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);snapshot("options_delete");K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS && library.count==2);
+    K(OMK_KEY_UP);front(3);K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);snapshot("options_delete");front(1);CHECK(SK.choice==1);front(-1);CHECK(!SK.choice);K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS && library.count==2);
     K(OMK_KEY_OK);K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS);
     K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();CHECK(library.count==1 && sk_lib() && !SK.sub);
     /* the library full: said, and nothing opened */
@@ -290,7 +290,7 @@ static void more_flow(void){
     look(0);CHECK(visit);
     /* Which Colour Profile? - asked when none is known: the answers along the line, MENU back */
     sheet_open(SH_HOME);style.home_draft=0;rear(-5);CHECK(style.sheet==SH_HOME && style.sheet_row==0);rear(1);CHECK(style.sheet_row==1);snapshot("which");
-    K(OMK_KEY_DOWN);front(1);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);CHECK(style.sheet==SH_HOME && style.sheet_row==1);
+    front(1);CHECK(style.sheet_row==2);front(-1);K(OMK_KEY_DOWN);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);CHECK(style.sheet==SH_HOME && style.sheet_row==1);
     K(OMK_KEY_MENU);CHECK(style.sheet==SH_NONE && visit);
 }
 static void wipe(void){                     /* the library as the card's */

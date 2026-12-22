@@ -18,7 +18,7 @@
   ["up", {"sub": 6}],
   ["turn:main+3", {"grid": 3}],
   ["ok", {"sub": 5}],
-  ["sub-1", {"choice": 1}],
+  ["main+1", {"choice": 1}],
   ["ok", {"sub": 0}],
   ["wait:3000", {"job": 0, "message": "Deleted", "place": 0, "kind": 1}],
   ["menu", {"visit": 0}]

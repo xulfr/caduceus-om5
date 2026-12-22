@@ -290,7 +290,7 @@ def looks():
     c('up', sub=6)
     c('main+3', grid=3)
     c('ok', sub=5)
-    c('sub-1', choice=1)
+    c('main+1', choice=1)
     c('ok', sub=0)
     c('wait:3000', job=0, message='Deleted', place=0, kind=1)
     c('menu', visit=0)

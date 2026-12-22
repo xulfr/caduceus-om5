@@ -347,7 +347,9 @@ static void sk_pick(int steps)              /* along the line */
 }
 static void sk_turn(int steps)              /* the number */
 {
-    if(!steps||style.sheet||SK.rail)return;
+    if(!steps)return;
+    if(style.sheet==SH_HOME||(SK.sub==SB_DELETE&&!SK.rail)){sk_pick(steps);return;}     /* a question: both dials go along its answers */
+    if(style.sheet||SK.rail)return;
     if(SK.sub==SB_NAME){
         char *c=mono_visit?&mono.name[mono.letter]:&draft_name[style.letter];
         int n=sizeof(sk_letters)-1,j=0;

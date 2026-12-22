@@ -16,6 +16,58 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## One card (2026-12-22, evening): the new recipe screens, opening sooner, the fast first shot
+
+Card `caduceus3-0039-e9e70cf5-debug-effects-strip.zip`. **It replaces card 0036.** Host tests and OM-Emu only: not camera-tested.
+Copy your recipes over as described above. Do the steps in order. Stop at a restart, a freeze, a blank screen that stays or
+foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
+
+"Open Studio" means: from shooting, press OK for the control panel, move to Picture Mode, press OK.
+
+**Copying the card**
+
+1. After the USB copy: unplug, lever off, battery out for 10 seconds, battery in, lever on, open Studio. The foot of the
+   list should show signs for the keys, MENU to OK. If it is the old Studio, say so, and switch off and on once more.
+
+**The recipe lists**
+
+2. Turn the **rear dial** left until it stops, then right until it stops. You pass Colour, Mono, Camera and Art.
+3. In Colour, turn the **front dial** both ways (Left and Right do the same). The chosen recipe changes and Live View follows it.
+4. Press **INFO**: the recipe's card. Turn the front dial: the next recipe's card. Press INFO: back to the list.
+5. Choose any recipe and press **Up**, then **OK**. You are in the tools, with a message that says your copy's name, for example
+   "Your copy: Portra 400 2".
+6. Press **MENU** until you are back in the list. Your copy is the chosen one, and the recipe it came from is still there.
+7. With your copy chosen, press **Up**, turn the front dial to **Delete**, press **OK**, turn the front dial to Delete again, press **OK**.
+   The copy is gone.
+8. Turn the rear dial right to Art, choose any filter with the front dial, press **OK**. You are in shooting with that filter.
+9. Open Studio, choose any recipe, press **MENU**. You are in **shooting**, not in the camera's Picture Mode carousel.
+
+**A slider on its own**
+
+10. Open Studio, choose a recipe, press **Down** for its tools. Turn the **front dial**: only that slider stays on the picture. Stop
+    turning: the rest is back after about a second.
+11. The same with a finger: drag a slider, hold still, lift.
+
+**Switching on**
+
+12. Lever off, wait 10 seconds, lever on, and open Studio as soon as you can. Three times. Say how long it feels.
+13. Open Studio, turn the rear dial to **Colour**, choose a recipe with glow or halation, press **OK**. Lever off, wait 10 seconds, lever on, shoot at once. The photo has
+    the glow or halation.
+14. Open Studio, turn the rear dial to **Mono**, choose a recipe, press **OK**. Lever
+    off, wait 10 seconds, lever on, and press the shutter fully as fast as you can. Is the photo
+    monochrome?
+15. The same again, but hold the shutter half-pressed while you move the lever to on, then press it fully.
+
+**In everyday use**
+
+16. Take a few photos with your own recipes, open and close Studio in between, and let the camera go to sleep and wake once.
+
+Please also say: do both dials turn the right way, and can you read the small signs at the foot in daylight?
+
+What we read in the log: 12 `boot: ready at`, `CADDRV: the modules are ready`, `pm: entry`; 13 `fx: set up`; 14 and 15 `boot: at core's start app`,
+`keys` (whether the shutter was down before core ran) and `boot: first still at`. Step 1 in the log of the *next* USB copy: a run that
+outlived its folder now writes there (D97).
+
 ## Two cards (2026-12-22): the list for the maintainer's Drawing and Settings and profile
 
 Host and OM-Emu only so far. Go through the list in order; each check is there once. Stop and send `OMKIT/LOG/CORE.LOG`
@@ -24,6 +76,7 @@ card once, at its end.
 
 **Card A**, `caduceus3-0036-bf3d82e3-debug-effects-strip.zip`: Caduceus with the new Studio. **It replaces card 0035**, and with
 it the strip card and card 0034 (D92). Copy your looks over as described above.
+Done: **the one card above replaces it.**
 
 1. Choose a Monochrome Profile. Off, then on, and touch nothing: the profile's sign is on the screen, not a blank.
 2. Off, then on and shoot as fast as you can: the photo is monochrome. Once more with the shutter half-pressed while you
