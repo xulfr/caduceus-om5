@@ -22,16 +22,54 @@
 <main class="wrap" id="content">
 <div class="lead">
 <h1 id="safety">Safety</h1>
-<blockquote>
-<p><strong>For v0.3.0-alpha1 (OMKit line):</strong> the only firmware change is OMKit's loader, flashed once; the rest runs from the SD
-card, and without the card (or with <strong>OK held</strong> at switch-on) the camera is stock. The warnings below still apply.
-The history below is about the earlier flashed builds.</p>
-</blockquote>
-<p><strong>Caduceus is experimental firmware.</strong> The current release runs on the developer’s own OM-5 Mark II. This page records everything known so far, including the early development builds that failed, so you can decide for yourself. The installer asks you to acknowledge the risk before it makes any files.</p>
+<p><strong>Caduceus is experimental, unofficial firmware.</strong> v0.3.0-alpha1 is an alpha that has run on one camera. Read this page before you install.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#what-is-known">What is known</a><a href="#what-can-go-wrong">What can go wrong</a><a href="#before-you-flash">Before you flash</a><a href="#going-back-to-oms-firmware">Going back to OM's firmware</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#the-current-release">The current release</a><a href="#what-can-go-wrong">What can go wrong</a><a href="#before-you-flash">Before you flash</a><a href="#going-back-to-oms-firmware">Going back to OM's firmware</a><a href="#history-of-the-old-flashed-builds">History of the old flashed builds</a></nav>
 <section class="card">
-<h2 id="what-is-known">What is known</h2>
+<h2 id="the-current-release">The current release</h2>
+<ul>
+<li>The only firmware change is OMKit's loader, flashed once. Everything else runs from the SD card.</li>
+<li>Without the card, or with <strong>OK held</strong> at switch-on, the camera is stock. Holding <strong>INFO</strong> instead starts OMKit without extensions (safe mode).</li>
+<li>Flash only an <strong>OM-5 Mark II</strong> on firmware <strong>1.1</strong>. Flashing over another version can brick the camera.</li>
+<li><strong>A frozen camera does not restart itself:</strong> take the battery out.</li>
+<li>Colour accuracy of the adjustments has not been measured. Shoot RAW + JPEG for anything that matters.</li>
+</ul>
+</section>
+<section class="card">
+<h2 id="what-can-go-wrong">What can go wrong</h2>
+<ul>
+<li><strong>The camera does not start, or starts and then freezes.</strong> Try without the card. If that does not help, put OM's firmware back (below). That has worked every time so far, on one camera. Nothing proves it always will.</li>
+<li><strong>The camera cannot be recovered from the card.</strong> Then it needs OM service, and they may charge, or decline.</li>
+<li><strong>Warranty.</strong> Unofficial firmware may affect it.</li>
+</ul>
+<p>No responsibility is accepted for any damage or loss.</p>
+</section>
+<section class="card">
+<h2 id="before-you-flash">Before you flash</h2>
+<ol>
+<li>Fully charged battery. Do not interrupt the update.</li>
+<li>Keep <code>card/restore/DCOLYMP/E1489999.BIN</code>, and a second SD card with that <code>DCOLYMP</code> folder already on it.</li>
+<li>Note your camera's settings (or save them with OM Workspace): a full reset may be part of recovery.</li>
+</ol>
+</section>
+<section class="card">
+<h2 id="going-back-to-oms-firmware">Going back to OM's firmware</h2>
+<p>To stop using Caduceus for a while, take the card out or hold <strong>OK</strong> while switching on: the camera starts as stock.
+To remove it for good, delete <code>OMKIT</code> from the card, then flash OM's own firmware:</p>
+<ol>
+<li>Copy the <code>DCOLYMP</code> folder from <code>card/restore</code> to the top of an SD card (so the card has <code>DCOLYMP/E1489999.BIN</code>).</li>
+<li>Camera off. Card in <strong>slot 1</strong>. Hold <strong>OK</strong> and switch on. Let go when the orange light is steady.</li>
+<li>Steady light = writing (about two minutes; touch nothing). Blinking = done. Switch off, then on.</li>
+<li>If the light blinks fast straight away, the file was refused: check the file and its place on the card. If the
+   camera just starts normally, OK was not held early enough: try again.</li>
+<li>A steady <strong>red</strong> light, or nothing: switch off, take the battery out for a minute, try again, and again with the
+   second card. That is what recovered the first failure.</li>
+</ol>
+</section>
+<section class="card">
+<h2 id="history-of-the-old-flashed-builds">History of the old flashed builds</h2>
+<p>Everything below is about the earlier builds (v0.1 and v0.2), which changed much more of the firmware. It is not about the current release. Before going back from one of them, set a normal picture mode (Natural) in every custom mode C1–C4, so no saved mode points at a Color Profile that OM's firmware hides. Their test plan is the <a href="../first-flash/">first-flash checklist</a>.</p>
+<h3 id="what-was-known">What was known</h3>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -46,7 +84,7 @@ The history below is about the earlier flashed builds.</p>
 </tr>
 <tr>
 <td>Real OM-5 Mark II</td>
-<td><strong>Alpha12, the current release, runs on the owner’s camera.</strong> The owner reports that all known defects are fixed. No step-by-step record was given (<a href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.1.0-alpha12/README.md">alpha12 findings</a>). Alpha8 and alpha9 booted, and Color Profiles, SD-card looks and Live ND32/64 were exercised (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA8-CAMERA-2026-11-15.md">alpha8</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA9-CAMERA-2026-11-16.md">alpha9</a>). Alpha10 booted but restarted on the Monochrome Color Filter page (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA10-CAMERA-2026-11-17.md">report</a>). Alpha11 fixed that (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA11-CAMERA-2026-11-16.md">report</a>). <strong>Alpha5 and alpha6 boot-looped</strong> on 15 November 2026, and the owner restored OM's 1.1 from the card. The installer refuses alpha1–alpha7.</td>
+<td><strong>Alpha12, the last of the v0.1 builds, ran on the owner’s camera.</strong> The owner reports that all known defects are fixed. No step-by-step record was given (<a href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.1.0-alpha12/README.md">alpha12 findings</a>). Alpha8 and alpha9 booted, and Color Profiles, SD-card looks and Live ND32/64 were exercised (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA8-CAMERA-2026-11-15.md">alpha8</a>, <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA9-CAMERA-2026-11-16.md">alpha9</a>). Alpha10 booted but restarted on the Monochrome Color Filter page (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA10-CAMERA-2026-11-17.md">report</a>). Alpha11 fixed that (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-ALPHA11-CAMERA-2026-11-16.md">report</a>). <strong>Alpha5 and alpha6 boot-looped</strong> on 15 November 2026, and the owner restored OM's 1.1 from the card. The installer refuses alpha1–alpha7.</td>
 </tr>
 <tr>
 <td>Earlier builds on a real OM-5 Mark II</td>
@@ -59,48 +97,11 @@ The history below is about the earlier flashed builds.</p>
 </tbody>
 </table></div>
 <p>The third failure was traced to the patch storing its working values inside the firmware's own memory, which OM's
-program never does (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-IMAGE-STORE-FAULT-2026-11-11.md">the analysis</a>). This build keeps them in a
-block of ordinary memory instead and touches nothing until the first half-press of the shutter button. The first
+program never does (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-IMAGE-STORE-FAULT-2026-11-11.md">the analysis</a>). Later flashed builds kept them in a
+block of ordinary memory instead and touched nothing until the first half-press of the shutter button. The first
 two failures were builds with a different loading scheme that is no longer used; their exact cause was never found.</p>
 <p>The emulator did not predict the earlier failures. It has no real loader, no second processor, no image
 processor. Passing it means "no fault that the emulator can show".</p>
-</section>
-<section class="card">
-<h2 id="what-can-go-wrong">What can go wrong</h2>
-<ul>
-<li><strong>The camera does not start, or starts and then freezes.</strong> Then put OM's firmware back (below). So far that has
-  worked every time, on one camera. Nothing proves it always will: the part of the firmware that reads the card
-  update lives in the same program this project changes.</li>
-<li><strong>The camera cannot be recovered from the card.</strong> Then it needs OM service, and they may charge, or decline.</li>
-<li><strong>Warranty.</strong> Unofficial firmware may affect it.</li>
-<li><strong>Photos.</strong> Whether Hue, Lightness and the looks reach the JPEG exactly as intended has never been checked on a
-  camera. Shoot RAW + JPEG for anything that matters.</li>
-</ul>
-<p>No responsibility is accepted for any damage or loss.</p>
-</section>
-<section class="card">
-<h2 id="before-you-flash">Before you flash</h2>
-<ol>
-<li>Fully charged battery. Do not interrupt the update.</li>
-<li>Keep <code>card/restore/DCOLYMP/E1489999.BIN</code>, and a second SD card with that <code>DCOLYMP</code> folder already on it.</li>
-<li>Read <a href="../first-flash/">the first-flash plan</a>: it goes in steps, the first of which changes nothing.</li>
-<li>Note your camera's settings (or save them with OM Workspace): going back resets nothing, but a full reset may be
-   part of recovery.</li>
-</ol>
-</section>
-<section class="card">
-<h2 id="going-back-to-oms-firmware">Going back to OM's firmware</h2>
-<ol>
-<li>Copy the <code>DCOLYMP</code> folder from <code>card/restore</code> to the top of an SD card (so the card has <code>DCOLYMP/E1489999.BIN</code>).</li>
-<li>Camera off. Card in <strong>slot 1</strong>. Hold <strong>OK</strong> and switch on. Let go when the orange light is steady.</li>
-<li>Steady light = writing (about two minutes; touch nothing). Blinking = done. Switch off, then on.</li>
-<li>If the light blinks fast straight away, the file was refused: check the file and its place on the card. If the
-   camera just starts normally, OK was not held early enough: try again.</li>
-<li>A steady <strong>red</strong> light, or nothing: switch off, take the battery out for a minute, try again, and again with the
-   second card. That is what recovered the first failure.</li>
-</ol>
-<p>Before going back from a working install, set a normal picture mode (Natural) in every custom mode C1–C4, so no
-saved mode points at a Color Profile that OM's firmware hides.</p>
 </section>
 <footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/SAFETY.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
 </main>

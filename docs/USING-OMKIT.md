@@ -1,0 +1,43 @@
+# Using it
+
+> For **v0.3.0-alpha1**. [Install](INSTALL-OMKIT.md) it first. On a flashed v0.1 or v0.2 build, read
+> [Using it, old builds](USING.md) instead.
+
+## Studio
+
+Open it: **OK** (control panel), **Picture Mode**, **OK**.
+
+| In the recipe list | |
+|---|---|
+| Front dial, Left / Right | choose a recipe |
+| Rear dial | Colour, Mono, Camera, Art |
+| Up | options |
+| Down | edit |
+| INFO | recipe card |
+| OK | use it and shoot |
+| MENU, half-press | back to shooting |
+
+In the tools: **MENU** goes a step back and to the tool rail, **INFO** changes the view, trash resets. Where a screen has
+two numbers for one item, each dial has one. Everything also works by touch.
+
+## Your own recipes
+
+Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN**, and
+replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card with it. They take the place of the built-in colour recipes. Recipes
+you saved on the camera stay; favourite marks on built-in ones are cleared.
+
+## Known issues
+
+- **A frozen camera does not restart itself:** take the battery out. Send the log afterwards.
+- A shot taken in the first 1 to 2 seconds after switching on has the camera's own look.
+- Halation, glow and clarity show only in the photo, not on the screen, and the photo takes longer to save.
+- "Saving to card" can stay on the screen until the next key.
+- After copying a newer card over USB, if the old one still shows, switch off, wait 10 seconds and switch on.
+- The graduated ND effect is not built.
+- Colour accuracy of the adjustments has not been measured. Shoot RAW + JPEG for anything that matters.
+
+## Report a problem
+
+[Open an issue](https://github.com/xulfr/caduceus-om5/issues/new) with what you did, what you saw, and the file
+`OMKIT/LOG/CORE.LOG` from the card. Copy the log off before you delete or replace the folder. Feedback on how Studio
+feels to use is just as welcome.

@@ -22,163 +22,80 @@
 <main class="wrap" id="content">
 <div class="lead">
 <h1 id="using-it">Using it</h1>
-<p><strong>After switching on, Caduceus wakes up by itself</strong> (v0.2.0-dev, not yet checked on a camera). About a second
-after the live view appears, the Color Profiles' extra controls, the looks and the page graphics are ready; there is
-no need to half-press first. Start-up itself is OM's, unchanged. The profile's one-time catch-up still runs at the
-first half-press, so it is in place before the first photo.</p>
-<ul>
-<li><strong>Hold OK while switching on</strong> to skip this: Caduceus then wakes at the first half-press, as in earlier versions.</li>
-<li><strong>The card:</strong> the looks (<code>OM5MOD/LOOKS.BIN</code>) and the Picture Mode graphics (<code>OM5MOD/CADUCEUS.BIN</code>) are read from it
-  once per switch-on. Without <code>CADUCEUS.BIN</code> everything works, but the colour wheel, tone curve and filter pages show
-  no graphic. <code>CADUCEUS.BIN</code> is made for one update: use the one that came with your <code>E1489999.BIN</code>.</li>
-</ul>
+<blockquote>
+<p>For <strong>v0.3.0-alpha1</strong>. <a href="../install/">Install</a> it first. On a flashed v0.1 or v0.2 build, read
+<a href="../using-legacy/">Using it, old builds</a> instead.</p>
+</blockquote>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#the-slots">The slots</a><a href="#looks">Looks</a><a href="#live-nd">Live ND</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#studio">Studio</a><a href="#your-own-recipes">Your own recipes</a><a href="#known-issues">Known issues</a><a href="#report-a-problem">Report a problem</a></nav>
 <section class="card">
-<h2 id="the-slots">The slots</h2>
+<h2 id="studio">Studio</h2>
+<p>Open it: <strong>OK</strong> (control panel), <strong>Picture Mode</strong>, <strong>OK</strong>.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
+<th>In the recipe list</th>
 <th></th>
-<th>Color Profile 1–3</th>
-<th>Monochrome Profile 1–3</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Looks from <code>LOOKS.BIN</code> (<strong>INFO</strong> steps through them)</td>
-<td>Yes</td>
-<td>No</td>
+<td>Front dial, Left / Right</td>
+<td>choose a recipe</td>
 </tr>
 <tr>
-<td>Hue, Saturation, Lightness for 12 colours</td>
-<td>Yes</td>
-<td>No</td>
+<td>Rear dial</td>
+<td>Colour, Mono, Camera, Art</td>
 </tr>
 <tr>
-<td>Tone curve (Shadows, Midtones, Highlights)</td>
-<td>Yes</td>
-<td>Yes</td>
+<td>Up</td>
+<td>options</td>
 </tr>
 <tr>
-<td>Sharpness, Contrast, Shading</td>
-<td>Yes</td>
-<td>Yes</td>
+<td>Down</td>
+<td>edit</td>
 </tr>
 <tr>
-<td>Own white balance, remembered per profile</td>
-<td>Yes</td>
-<td>No</td>
+<td>INFO</td>
+<td>recipe card</td>
 </tr>
 <tr>
-<td>Colour filter, toning, grain</td>
-<td>No</td>
-<td>Yes</td>
+<td>OK</td>
+<td>use it and shoot</td>
 </tr>
 <tr>
-<td>Name shown on the Picture Mode screen and super control panel</td>
-<td>The look's name</td>
-<td>OM's name</td>
+<td>MENU, half-press</td>
+<td>back to shooting</td>
 </tr>
 </tbody>
 </table></div>
-<p><strong>OK › Picture Mode.</strong> After Color Creator:</p>
-<ul>
-<li><strong>Color Profile 1, 2, 3</strong>: your three look slots.</li>
-<li><strong>Monochrome Profile 1, 2, 3</strong>: OM's monochrome profiles (filter, toning, grain, tone), as on the OM-3 and PEN-F.
-  On the Color Filter page, one dial picks the filter from a ring of eight colour swatches and the other sets its level.</li>
-</ul>
-<p>Each Color Profile has its own rows (press down from the list):</p>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>Row</th>
-<th>What</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Colour wheel</td>
-<td>12 colours. <strong>INFO</strong>: one colour / all. <strong>Trash button: Saturation → Hue → Lightness → Shadow Tint → Midtone Tint → Highlight Tint.</strong> Saturation −5..+5, Hue and Lightness −5..+5 on the camera (looks can hold −7..+7). Tints: see below.</td>
-</tr>
-<tr>
-<td>Tone curve</td>
-<td><strong>INFO: Hi/Sh → Black/White → Mid.</strong> Shadows and Highlights (Hi/Sh), Black and White, Midtones, each −7..+7.</td>
-</tr>
-<tr>
-<td>Shading</td>
-<td>−5..+5</td>
-</tr>
-<tr>
-<td>Sharpness, Contrast</td>
-<td>−2..+2</td>
-</tr>
-</tbody>
-</table></div>
-<p><strong>Black and White</strong> (v0.2.0-dev, not yet checked on a camera) bend the two ends of the tone curve: +Black lifts the
-blacks (no pure black), −Black crushes them; +White brightens the whites (they clip sooner), −White dims them.
-On the tone curve page press INFO until the labels read Black and White; the two dials then set them, as they set
-Shadows and Highlights in Hi/Sh. The curve graphic shows all five. Hold OK resets the state you are in.</p>
-<p><strong>Split toning</strong> (v0.2.0-dev, not yet checked on a camera): on the colour wheel, press the trash button until the
-title reads Shadow Tint, Midtone Tint or Highlight Tint. Each tint is one of the twelve colours with a strength 1..5:
-turn the value up on the colour you want (the other colours then read 0); turning it back to 0 removes the tint. The
-three tints blend smoothly: Shadow Tint is strongest in the blacks, Midtone Tint in the middle greys, Highlight Tint
-in the whites. With INFO on "all" the dial sets the last colour only, so use the one-colour mode.</p>
-<p>Each Color Profile also remembers its own <strong>white balance</strong>: the mode, the Kelvin value and the A/B, G/M shift you
-set while it is selected come back when you select it again. All other picture modes share one white balance. This
-is not a row in the Picture Mode screen: set white balance as usual (WB button or super control panel). Not yet
-checked on a camera.</p>
-<p><strong>Hold OK</strong> on a row resets it, as on OM's own picture modes. On a slot holding a look (v0.2.0-dev, emulator
-only) the colour wheel and tone curve go back to <strong>the look's values</strong>. OM's <strong>Reset OK Hold</strong> hint is shown only
-while a value differs from the look. This needs the look file read at this switch-on (the card with the same
-<code>LOOKS.BIN</code>); without it the reset gives 0 as before. Black and White are not part of a look and reset to 0.
-Since v0.3.0-dev14 (emulator only) the same holds for the <strong>WB shift</strong> (Hold OK in OM's WB grid goes back to the
-look's A-B / G-M) and <strong>Shading, Sharpness and Contrast</strong> (OM has no reset on these sliders; Caduceus adds Hold OK,
-to the look's value or 0). Hold OK on the Picture Mode carousel resets the whole profile to its look.</p>
+<p>In the tools: <strong>MENU</strong> goes a step back and to the tool rail, <strong>INFO</strong> changes the view, trash resets. Where a screen has
+two numbers for one item, each dial has one. Everything also works by touch.</p>
 </section>
 <section class="card">
-<h2 id="looks">Looks</h2>
-<ol>
-<li>Make <code>LOOKS.BIN</code> in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a> (or use the starter file) and put
-   it in a folder <code>OM5MOD</code> at the top of the card.</li>
-<li>Switch on. The camera reads the file about a second after the live view appears (up to ten looks). On
-   v0.2.0-alpha1 and earlier, or with OK held at switch-on, it reads it at the first half-press instead.</li>
-<li><strong>Picture Mode › Color Profile 1</strong> (or 2, 3). Press <strong>INFO</strong>: the slot takes a look. Press again: the next
-   look. After the last look it starts again at the first. (Up to v0.3.0-dev12 this was the trash button.)</li>
-<li>The title changes to the look's name at once and the rows show its values.</li>
-<li>With <code>CADUCEUS.BIN</code> on the card (the graphics engine is on by default since v0.3.0-dev14; a file
-   <code>OM5MOD/GPU.TXT</code> holding <code>0</code> turns it off, <code>1</code> is a diagnostic mode), the Picture Mode row also shows the
-   look as a film roll: a cassette in the look's colour with its number ("3 of 10"), the film pulled out with the
-   look's name on it, and <strong>[INFO] Next look</strong> under it. A slot with no look yet shows a grey cassette, "No look"
-   and <strong>[INFO] Load look</strong>.</li>
-</ol>
-<p>The first press on an empty slot gives look 1 on Color Profile 1, look 2 on Color Profile 2, look 3 on Color
-Profile 3.</p>
-<p>What a look sets: the 12 colours' Saturation, Hue and Lightness, the tone curve, Contrast, Sharpness, Shading and
-the white-balance shift (A/B, G/M, on the white-balance mode you are using). A look made without a shift sets the
-shift to 0, so it never keeps the shift of the look before it.</p>
-<p><strong>The look is now the slot's own settings.</strong> It is saved with the camera's settings, it is there after switching
-off, with another card or with no card, and it goes with a custom mode (C1–C4) you save. You can change any of its
-values on the camera. The looks themselves are read into the camera's memory at switch-on, so the card has to be
-in at switch-on to choose another look; after that INFO works without it until you switch off.</p>
-<p>Things to know:</p>
+<h2 id="your-own-recipes">Your own recipes</h2>
+<p>Pick or build up to ten in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, press <strong>Save STUDIO.BIN</strong>, and
+replace <code>OMKIT/CADCOLOR/STUDIO.BIN</code> on the card with it. They take the place of the built-in colour recipes. Recipes
+you saved on the camera stay; favourite marks on built-in ones are cleared.</p>
+</section>
+<section class="card">
+<h2 id="known-issues">Known issues</h2>
 <ul>
-<li><strong>INFO steps the look only on the Picture Mode row</strong> (the strip of picture modes). A step <strong>overwrites the
-  slot's values</strong>, including changes you made. On the other rows INFO keeps its own job (the colour wheel's
-  Hue / Saturation / Lightness, the tone page's groups, and so on). The trash button does nothing on this screen.</li>
-<li>If you go down to the other rows and come back up, a slot holding a look keeps the look's name as the title. An
-  empty Color Profile slot reads "Picture Mode" instead of its own name until you move along the strip.</li>
-<li>On the super control panel the look's name is the top line while the Picture Mode cell is highlighted.</li>
-<li>A <code>LOOKS.BIN</code> that is damaged, or has a value out of range, is ignored as a whole.</li>
-<li>The look file is read once per switch-on. After changing the file, switch off and on.</li>
-<li>A full reset, or resetting the custom mode, clears the slots and the names.</li>
+<li><strong>A frozen camera does not restart itself:</strong> take the battery out. Send the log afterwards.</li>
+<li>A shot taken in the first 1 to 2 seconds after switching on has the camera's own look.</li>
+<li>Halation, glow and clarity show only in the photo, not on the screen, and the photo takes longer to save.</li>
+<li>"Saving to card" can stay on the screen until the next key.</li>
+<li>After copying a newer card over USB, if the old one still shows, switch off, wait 10 seconds and switch on.</li>
+<li>The graduated ND effect is not built.</li>
+<li>Colour accuracy of the adjustments has not been measured. Shoot RAW + JPEG for anything that matters.</li>
 </ul>
 </section>
 <section class="card">
-<h2 id="live-nd">Live ND</h2>
-<p>In the camera's Live ND setting, ND32 and ND64 are added after ND16. Whether the camera completes 32- and
-64-frame exposures has not been seen on a camera.</p>
+<h2 id="report-a-problem">Report a problem</h2>
+<p><a href="https://github.com/xulfr/caduceus-om5/issues/new">Open an issue</a> with what you did, what you saw, and the file
+<code>OMKIT/LOG/CORE.LOG</code> from the card. Copy the log off before you delete or replace the folder. Feedback on how Studio
+feels to use is just as welcome.</p>
 </section>
-<footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/USING.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
+<footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/USING-OMKIT.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
 </main>
 </body></html>

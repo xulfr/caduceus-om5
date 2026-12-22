@@ -1,4 +1,8 @@
-# Using it
+# Using it, old builds
+
+> [!WARNING]
+> **This describes the old flashed builds (v0.1 and v0.2).** For the current release see
+> [Using it](USING-OMKIT.md).
 
 **After switching on, Caduceus wakes up by itself** (v0.2.0-dev, not yet checked on a camera). About a second
 after the live view appears, the Color Profiles' extra controls, the looks and the page graphics are ready; there is

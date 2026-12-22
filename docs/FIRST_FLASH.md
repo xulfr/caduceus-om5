@@ -1,5 +1,9 @@
 # Camera test checklist
 
+> [!WARNING]
+> **For the old flashed builds only.** The current release installs differently:
+> [Install v0.3.0-alpha1](INSTALL-OMKIT.md).
+
 ## Alpha12 camera checks
 
 The [alpha10 camera report](../research/OM5II-ALPHA10-CAMERA-2026-11-17.md) records a restart on the Color Filter page.

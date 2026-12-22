@@ -3,6 +3,8 @@
 > **Experimental alpha.** It has run on one camera. Read [Safety](SAFETY.md) first, and the
 > [release notes](../releases/v0.3.0-alpha1/README.md) for known issues.
 
+> Looking for the old flashed v0.1 or v0.2 builds? [Install, old builds](INSTALL.md).
+
 Caduceus on OMKit has two parts:
 
 - **OMKit's loader**, a small patch to the camera's firmware. You flash it **once**.
@@ -80,7 +82,7 @@ python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD
 
 1. Switch on. The card's code starts about 1 to 2 seconds after power-on.
 2. Press **OK** for the control panel, move to **Picture Mode**, press **OK**: Studio opens.
-   [How to use it](../releases/v0.3.0-alpha1/README.md#using-studio).
+   [How to use it](USING-OMKIT.md).
 
 If the camera misbehaves, switch off and take the battery out. Then start with **OK held** (stock), with **INFO held**
 (no extensions) or without the card, and report it with `OMKIT/LOG/CORE.LOG`.

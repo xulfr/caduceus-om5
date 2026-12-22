@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Install · Caduceus for OM-5</title>
+<title>Install Caduceus on OMKit · Caduceus for OM-5</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../site/doc.css"></head><body>
@@ -21,33 +21,52 @@
 <div class="banner"><strong>Experimental firmware.</strong> Caduceus is an early, unofficial release for the OM-5 Mark II on firmware 1.1. Installing any modified firmware carries a risk to your camera. <a href="../safety/">Read the safety notes.</a></div>
 <main class="wrap" id="content">
 <div class="lead">
-<h1 id="install">Install</h1>
+<h1 id="install-caduceus-on-omkit">Install Caduceus on OMKit</h1>
 <blockquote>
-<p><strong>This is the legacy v0.2.0-alpha1 installer.</strong> For the current release see the guide linked below. The OMKit line (Studio, looks and recipes on the card, OMKit's
-loader) installs differently: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INSTALL-OMKIT.md">Install Caduceus on OMKit</a>.</p>
-<p><strong>Experimental firmware.</strong> Read <a href="../safety/">Safety</a> before you start, and keep the restore file the installer makes.</p>
+<p><strong>Experimental alpha.</strong> It has run on one camera. Read <a href="../safety/">Safety</a> first, and the
+<a href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.3.0-alpha1/README.md">release notes</a> for known issues.</p>
+<p>Looking for the old flashed v0.1 or v0.2 builds? <a href="../install-legacy/">Install, old builds</a>.</p>
 </blockquote>
-<p>About 15 minutes.</p>
+<p>Caduceus on OMKit has two parts:</p>
+<ul>
+<li><strong>OMKit's loader</strong>, a small patch to the camera's firmware. You flash it <strong>once</strong>.</li>
+<li><strong>The card</strong>: the folder <code>OMKIT</code> with OMKit's core (with Caduceus's patches), the modules and their settings.
+  Everything else is installed, updated and removed by copying files.</li>
+</ul>
+<p>About 20 minutes the first time, a minute for an update.</p>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#you-need">You need</a><a href="#1-make-the-card-files">1. Make the card files</a><a href="#2-copy-to-the-sd-card">2. Copy to the SD card</a><a href="#3-update-the-camera">3. Update the camera</a><a href="#4-first-use">4. First use</a><a href="#going-back-to-oms-firmware">Going back to OM's firmware</a><a href="#if-something-goes-wrong">If something goes wrong</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#you-need">You need</a><a href="#1-coming-from-a-legacy-caduceus-build">1. Coming from a legacy Caduceus build</a><a href="#2-make-the-card-files">2. Make the card files</a><a href="#3-flash-the-loader-once">3. Flash the loader (once)</a><a href="#4-copy-the-card-folder">4. Copy the card folder</a><a href="#5-first-start">5. First start</a><a href="#settings">Settings</a><a href="#your-own-recipes">Your own recipes</a><a href="#updating">Updating</a><a href="#going-back">Going back</a><a href="#for-developers-a-card-from-source">For developers: a card from source</a></nav>
 <section class="card">
 <h2 id="you-need">You need</h2>
 <ul>
-<li>An <strong>OM-5 Mark II</strong> on firmware <strong>1.1</strong> (Menu › Setup › Firmware). Not the OM-5, not another version.</li>
-<li>A fully charged battery, an SD card, a card reader, a computer with <a href="https://www.python.org/downloads/">Python 3</a>.</li>
+<li>An <strong>OM-5 Mark II</strong> on firmware <strong>1.1</strong> (Menu › Setup › Firmware). Not the original OM-5, not another version:
+  flashing over another version can brick the camera.</li>
+<li>A fully charged battery, an SD card, a card reader, a computer with <a href="https://www.python.org/downloads/">Python 3.9</a>
+  or newer.</li>
+<li>The source code of the <a href="https://github.com/xulfr/caduceus-om5/releases/tag/v0.3.0-alpha1">v0.3.0-alpha1 release</a>.</li>
 </ul>
 </section>
 <section class="card">
-<h2 id="1-make-the-card-files">1. Make the card files</h2>
+<h2 id="1-coming-from-a-legacy-caduceus-build">1. Coming from a legacy Caduceus build</h2>
+<p>Skip this if the camera has never had Caduceus, or already runs OMKit.</p>
+<p>Legacy builds (v0.1, v0.2 alphas, v0.3.0-devN, the v0.4.0-devN card-only loader) are <strong>flashed</strong> into the camera, and
+they replace more than OMKit's update does: OMKit's file is the main code only, so the legacy resource part would stay
+and OMKit's icons are then refused (first OMKit camera test, 2026-12-05). So:</p>
 <ol>
-<li>Download and unzip the <strong>Source code (zip)</strong> from the <a href="https://github.com/xulfr/caduceus-om5/releases/tag/v0.2.0-alpha1">v0.2.0-alpha1 release</a>.</li>
-<li>Open a terminal in the unzipped folder and run <code>python3 patch.py</code>.</li>
-<li>It displays an experimental firmware warning and asks you to type <code>UNTESTED</code>. Then it downloads OM's official firmware 1.1
-   from OM's server (90 MB), checks it, adds Caduceus and checks the result against this release's checksum.
-   If OM's server has moved on to a newer firmware, get <code>OLY_E_148_1100_0000_0000.BIN</code> another way, put it next to
-   <code>patch.py</code> and run again.</li>
+<li>Copy your legacy card to the computer (keep <code>OM5MOD/LOOKS.BIN</code>).</li>
+<li>Set <strong>Natural</strong> in the current mode and in <strong>C1–C4</strong>.</li>
+<li>Flash <strong>OM's own firmware 1.1</strong> (<a href="../safety/#going-back-to-oms-firmware">Safety › Going back</a>), then delete
+   <code>DCOLYMP</code> from the card.</li>
+<li>Note the values the legacy build kept in the camera (the look each profile held, Hue / Lightness, WB per profile,
+   tints, curves, ND choice): they cannot be read from the card (<a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RETURN-TO-STOCK.md">Return to stock</a>).</li>
 </ol>
-<p>You get a folder <code>card</code>:</p>
+<p>Your looks move over in step 3 below.</p>
+</section>
+<section class="card">
+<h2 id="2-make-the-card-files">2. Make the card files</h2>
+<p>In the unzipped source folder run <code>python3 patch.py</code> (or double-click <strong>Make SD card files</strong>) and type <code>UNTESTED</code> when
+asked. It downloads OM's official firmware 1.1 from OM's server, checks it, applies OMKit's loader patch with OMKit's
+own firmware tool and writes:</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -57,58 +76,228 @@ loader) installs differently: <a href="https://github.com/xulfr/caduceus-om5/blo
 </thead>
 <tbody>
 <tr>
-<td><code>card/DCOLYMP/E1489999.BIN</code></td>
-<td>the update with Caduceus</td>
+<td><code>card/OMKIT/</code></td>
+<td>the card folder</td>
 </tr>
 <tr>
-<td><code>card/OM5MOD/LOOKS.BIN</code></td>
-<td>the ten starter looks</td>
+<td><code>card/DCOLYMP/E1489999.BIN</code></td>
+<td>the loader update, flashed once</td>
 </tr>
 <tr>
 <td><code>card/restore/DCOLYMP/E1489999.BIN</code></td>
-<td>OM's own firmware, to go back. <strong>Keep it.</strong></td>
+<td>OM's own firmware 1.1, to go back. <strong>Keep it</strong></td>
 </tr>
 </tbody>
 </table></div>
-<p>Running the installer again keeps any existing <code>card/OM5MOD/LOOKS.BIN</code>, so your custom looks are not replaced.
-It prepares the restore file before publishing the update file. If file preparation fails, fix the reported
-problem and run it again before copying anything to the card.</p>
+<p>If OM's server no longer serves 1.1, put <code>OLY_E_148_1100_0000_0000.BIN</code> next to <code>patch.py</code> and run again.</p>
 </section>
 <section class="card">
-<h2 id="2-copy-to-the-sd-card">2. Copy to the SD card</h2>
-<p>Copy the folders <code>DCOLYMP</code> and <code>OM5MOD</code> from <code>card</code> to the top of the SD card (not inside <code>DCIM</code>).
-Use the card in <strong>slot 1</strong>.</p>
-</section>
-<section class="card">
-<h2 id="3-update-the-camera">3. Update the camera</h2>
+<h2 id="3-flash-the-loader-once">3. Flash the loader (once)</h2>
+<p>Skip this if the camera already runs OMKit and no OM firmware was installed since (<code>python3 patch.py --card-only</code>
+then makes just the card folder, or download the release's card ZIP).</p>
 <ol>
-<li>Camera <strong>off</strong>.</li>
-<li>Hold <strong>OK</strong> and switch the camera <strong>on</strong>. Let go of OK when the orange light is steady. The screen stays dark.</li>
-<li>Steady light: writing, about two minutes. <strong>Do not touch anything.</strong></li>
-<li>Blinking light: done. Switch off, then on.</li>
-<li>Delete the <code>DCOLYMP</code> folder from the card afterwards (so it cannot be flashed again by accident). Keep <code>OM5MOD</code>.</li>
+<li>Copy <code>card/DCOLYMP</code> to the top of the SD card.</li>
+<li>Camera off, <strong>hold OK</strong>, switch on, and follow the camera's update. Do not switch off while it runs.</li>
+<li>Check that the camera starts normally, then <strong>delete <code>DCOLYMP</code></strong> from the card: with an update file there, the
+   loader does nothing.</li>
 </ol>
-<p>The camera's firmware version still reads 1.1.</p>
+<p>OMKit's <a href="https://github.com/necrostaz/omkit/blob/main/docs/platform/om5m2/fw1100/install.md">guide for this camera</a>
+describes the loader in full.</p>
 </section>
 <section class="card">
-<h2 id="4-first-use">4. First use</h2>
-<p>Half-press the shutter button once after switching on. Then <strong>OK › Picture Mode</strong>: after Color Creator you find
-Color Profile 1–3 and Monochrome Profile 1–3. <a href="../using/">Using it</a>.</p>
+<h2 id="4-copy-the-card-folder">4. Copy the card folder</h2>
+<ol>
+<li>If the card already has an <code>OMKIT</code> folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.</li>
+<li>Copy <code>card/OMKIT</code> to the top of the SD card. Keep what is yours when updating: the recipe files
+   (<code>OMKIT/CADCOLOR/*.DAT</code>), <code>OMKIT/STORE/</code> and your own <code>STUDIO.BIN</code> from LookLab.</li>
+</ol>
+<p>Coming from a legacy Caduceus build, your looks move over with:</p>
+<pre><code class="language-sh">python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD --dry-run    # see what it would do
+python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD
+</code></pre>
 </section>
 <section class="card">
-<h2 id="going-back-to-oms-firmware">Going back to OM's firmware</h2>
-<p>To check a card and carry your looks over to Caduceus on OMKit: <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/RETURN-TO-STOCK.md">Return to stock</a>.</p>
-<p><a href="../safety/#going-back-to-oms-firmware">Safety › Going back</a>.</p>
+<h2 id="5-first-start">5. First start</h2>
+<ol>
+<li>Switch on. The card's code starts about 1 to 2 seconds after power-on.</li>
+<li>Press <strong>OK</strong> for the control panel, move to <strong>Picture Mode</strong>, press <strong>OK</strong>: Studio opens.
+   <a href="../using/">How to use it</a>.</li>
+</ol>
+<p>If the camera misbehaves, switch off and take the battery out. Then start with <strong>OK held</strong> (stock), with <strong>INFO held</strong>
+(no extensions) or without the card, and report it with <code>OMKIT/LOG/CORE.LOG</code>.</p>
 </section>
 <section class="card">
-<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<h2 id="settings">Settings</h2>
+<p><code>OMKIT/OMKIT.INI</code>, a plain text file. Turn a module off with <code>NAME = off</code> under <code>[modules]</code>. The settings Caduceus
+adds:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Setting</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[CADCOLOR]</code></td>
+<td><code>scp = off</code></td>
+<td>the control panel's Picture Mode cell opens the camera's own screen, not Studio</td>
+</tr>
+<tr>
+<td></td>
+<td><code>home = cc</code> / <code>cp</code></td>
+<td>colour recipes go to Color Creator or to Colour Profiles 1–3 (<code>cp</code>, the default since 2026-12-12)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>studio = off</code></td>
+<td>no Studio: no key or entry handler, no drawing buffer, no library read. The recipes last applied keep applying (<code>CURRENT.DAT</code>); the camera's own screens stay. (<code>shelf</code> and <code>fullscreen</code> went with the old shelf on 2026-12-10)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>effects = off</code></td>
+<td>no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in <code>OMKIT/GRAIN</code> (in the package from CADCOLOR 0.25); glow, halation and clarity need <code>[optics] layer = on</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>mono_preview = off</code></td>
+<td>a mono tool's filter and toning previewed in Live View before Save (R4-9; on by default since CADCOLOR 0.13)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>lib_preview = off</code></td>
+<td>the strip's highlighted look not shown over Live View (R5-16; on by default since CADCOLOR 0.23)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>lib_cells = off</code></td>
+<td>on a Colour Profile home, the strip's highlighted look (and a draft) shown with its tables only: its saturations, Contrast, Sharpness and Highlights / Midtones / Shadows not written into the profile while shown (round 24, CADCOLOR 0.29, on by default; the profile's own come back when the preview ends without OK)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>half_press_keeps = off</code></td>
+<td>a half-press (or the screen's timeout) over a look highlighted on the strip does not keep it: the profile's own settings come back at the next key, as before CADCOLOR 0.32 (on by default: the highlighted look becomes the profile's, as OK; round 27)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>stock_live = off</code></td>
+<td>Stock as before CADCOLOR 0.33: a camera mode changes only with OK, and Studio opened over a camera mode lands on a look (on by default: a highlighted stock mode is the camera's at once, MENU puts back the one found, a half-press keeps it; Studio lands on the mode in force)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>camera_base = on</code></td>
+<td>the Base page's Camera base and Mix in rows, and the camera base a recipe holds (off by default since 0.33: Natural)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>effects = on</code></td>
+<td>the stills-only effects on Detail (halation, glow, clarity, vignette, the graduated ND) and their rendering; also set <code>[optics] layer = on</code> (off by default since 0.33: grain only)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>cc_mono = red</code></td>
+<td>experiment (R5-9): Color Creator rendered as monochrome through Studio's tables, the filter named (none, yellow, orange, red, green, yellow-green, magenta, blue, cyan); off by default</td>
+</tr>
+<tr>
+<td></td>
+<td><code>mono_home = cc</code></td>
+<td>R5-9 (0.17, home = cc only): OK on a Monochrome recipe applies it to Color Creator - no switch to Monochrome n. Off (<code>mono</code>) by default until the camera shows clean grey stills</td>
+</tr>
+<tr>
+<td></td>
+<td><code>palette = navy</code></td>
+<td>Studio's colours: <code>navy</code> (navy and peach, the default), <code>slate</code> (slate and teal), <code>graphite</code> (graphite and blue) or <code>warm</code> (the first brown and gold)</td>
+</tr>
+<tr>
+<td></td>
+<td>(no setting)</td>
+<td>Studio colours chosen in the camera (library → INFO → More → Studio colours; OK steps through Navy, Warm, Slate, Graphite) are kept in <code>STYLE.DAT</code> beside <code>CURRENT.DAT</code> and win over <code>palette</code>. Delete <code>STYLE.DAT</code> to go back to the setting</td>
+</tr>
+<tr>
+<td></td>
+<td><code>names = off</code></td>
+<td>the camera's own mode names: without it, the control panel and the picture mode caption show the recipe a mode holds</td>
+</tr>
+<tr>
+<td></td>
+<td><code>custom = off</code></td>
+<td>no C1–C4 recall: a recipe applied while the dial is on C1–C4 is not kept for that mode (<code>CUSTOM.DAT</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td>(no setting)</td>
+<td>Studio keeps the recipe applied to each colour profile in <code>CURRENT.DAT</code>, beside <code>CUSTOM.DAT</code>, so it is still in use, and marked in Studio, after power-off</td>
+</tr>
+<tr>
+<td></td>
+<td><code>settle_ms = 0..5000</code></td>
+<td>bug-hunt test: hold the colour tables back this long after Studio changes the picture mode (0, off)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>trace = on</code></td>
+<td>bug hunt (R4-12): each library key and the camera's answers about its picture modes logged as warnings, which reach the card at once; off by default</td>
+</tr>
+<tr>
+<td><code>[CADPMTO]</code></td>
+<td><code>timeout = 0..32</code></td>
+<td>seconds the Picture Mode screen stays open after the last input (30)</td>
+</tr>
+<tr>
+<td><code>[CADND]</code></td>
+<td><code>nd16 = 16</code>, <code>32</code>, <code>64</code></td>
+<td>what Live ND16 shoots as (the camera's menus still say ND16)</td>
+</tr>
+<tr>
+<td><code>[CADWB]</code></td>
+<td><code>mono = off</code></td>
+<td>Monochrome Profiles share one white balance</td>
+</tr>
+<tr>
+<td><code>[optics]</code></td>
+<td><code>start = boot</code></td>
+<td>the glow and halation layer set up at boot (before 0037), not at its first use (a recipe or look with glow, halation or clarity, 8 s after start at the earliest)</td>
+</tr>
+<tr>
+<td><code>[optics]</code>, <code>[grain]</code></td>
+<td>OMKit's</td>
+<td>glow, halation and grain settings (<a href="https://github.com/necrostaz/omkit/blob/main/docs/config.md">OMKit's config</a>)</td>
+</tr>
+<tr>
+<td><code>[grain] live</code></td>
+<td>ours (core 0052)</td>
+<td>a colour mode's grain in Live View, percent of the Monochrome Profile's Live View strength: 100 by default, 0 off, up to 400</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section class="card">
+<h2 id="your-own-recipes">Your own recipes</h2>
+<p>Pick or build up to ten in <a href="https://xulfr.github.io/caduceus-om5/looklab/">LookLab</a>, press <strong>Save STUDIO.BIN</strong>, and
+replace <code>OMKIT/CADCOLOR/STUDIO.BIN</code> on the card with it. They take the place of the built-in colour recipes. Recipes
+you saved on the camera stay; favourite marks on built-in ones are cleared.</p>
+</section>
+<section class="card">
+<h2 id="updating">Updating</h2>
+<p>Copy the new release's <code>OMKIT</code> folder over the old one, keeping the files listed above, then switch off for 10 seconds.
+The loader is not flashed again unless the release notes say so.</p>
+</section>
+<section class="card">
+<h2 id="going-back">Going back</h2>
 <ul>
-<li><strong>Fast blinking at once, no steady light:</strong> the file was refused. It must be <code>DCOLYMP/E1489999.BIN</code> at the top of
-  the card, made by the launcher (it checks its own result).</li>
-<li><strong>The camera starts normally and nothing changed:</strong> OK was not held from before switching on.</li>
-<li><strong>It does not start, or freezes:</strong> go back to OM's firmware, then please <a href="https://github.com/xulfr/caduceus-om5/issues">report it</a>.</li>
+<li><strong>For a while:</strong> take the card out, or start with <strong>OK held</strong>. The camera behaves as stock.</li>
+<li><strong>For good:</strong> delete <code>OMKIT</code> from the card, then flash OM's own firmware 1.1 (<code>card/restore</code>) to remove the loader
+  (<a href="../safety/#going-back-to-oms-firmware">Safety</a>).</li>
 </ul>
 </section>
-<footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INSTALL.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
+<section class="card">
+<h2 id="for-developers-a-card-from-source">For developers: a card from source</h2>
+<pre><code class="language-sh">python3 omkit3/build.py OUT --test                                   # OMKit's MN10300 toolchain
+python3 omkit3/pack-card.py OUT card.zip --debug --effects on        # a trial card
+python3 omkit3/pack-release.py card.zip releases/NAME/card.zip --omkit OUT/OMKit
+</code></pre>
+</section>
+<footer>By xulfr and the Caduceus contributors · Apache-2.0 · <a href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INSTALL-OMKIT.md">Page source</a> · Built on <a href="https://github.com/fishcu/oly_fw_analysis">fishcu’s firmware research</a>, <a href="https://github.com/cakelesscoder/caduceus-ep7">Caduceus for E-P7</a> by cakelesscoder and <a href="https://github.com/androidfanman/caduceus-om3">Caduceus for OM-3</a> by androidfanman · <a href="../../#credits">Credits</a></footer>
 </main>
 </body></html>
