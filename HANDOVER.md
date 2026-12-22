@@ -13,12 +13,12 @@ on every step. Dated evidence goes to an archive page or a topic document.
   [archived handover](docs/archive/HANDOVER-2026-12-21.md).
 - Card files only. No loader change and no flash.
 
-## Release v0.3.0-alpha1 (being prepared, 2026-12-22)
+## Release v0.3.0-alpha1 (2026-12-22)
 
-- Branch `claude/project-thread-by5158`: `releases/v0.3.0-alpha1/` (made by `omkit3/pack-release.py` from card
-  `4d98e270`: same program files, `trace` off, `power_rescue = off`), `patch.py`, docs and site. **Not published, not
-  merged, not camera-tested**: the owner tests the card ZIP first and gives the go-ahead.
-- To publish: merge the PR, tag `v0.3.0-alpha1` on main as a pre-release, attach the card ZIP the owner tested.
+- `releases/v0.3.0-alpha1/`, made by `omkit3/pack-release.py` from card `4d98e270`: same program files, `trace` off,
+  `power_rescue = off`. Merged on the owner's go-ahead; tag `v0.3.0-alpha1`, GitHub pre-release with the card ZIP.
+- The owner tried the release card ("it looked good to me"): no step-by-step result or log, so **not recorded as
+  camera-tested**.
 
 ## Camera baseline
 
@@ -44,7 +44,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
    Settings and profile.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. Branch `claude/project-thread-mnb854` holds patches 0032-0041 and the new Studio (it continues `qrkgxt`, `6z22f0`, `xponuh` and
-   `i7uf63`). Not on `main` yet: merge once the camera test passes.
+   `i7uf63`). Merged to `main` for the alpha.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
    mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
    our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
@@ -55,7 +55,6 @@ on every step. Dated evidence goes to an archive page or a topic document.
   puts 0041 on still needs one more switch-off ([research](research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)).
 - A shot before the core loads (about the first 1-2 s) keeps the camera's own look. Only a loader change could fix it,
   and none is planned.
-- The alpha release waits for the owner's go (above).
 - Not built: the GND effect.
 
 ## Validation needed before a card goes to the owner
