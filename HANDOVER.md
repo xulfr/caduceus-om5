@@ -29,6 +29,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 1. Owner's camera test of the two cards above.
 2. New Studio (the strip, D81-D90): built; the emulator run (`omkit3/STRIP-TEST-PLAN.md`, 62 cases) passes, 12 of them rerun on
    0036. `ui = classic` goes once it is signed off.
+   Opening it sooner after power-on: patch 0037 (D94), branch `claude/project-thread-6kpmhg`, for the next combined card. To read in
+   its log: `boot: ready`, `the modules are ready`, `fx: set up ... after it was asked for`.
 3. Branch `claude/project-thread-l4t1xk` holds patches 0032-0036 and the new Studio (it continues `0067n2`, `egvqa4` and
    `6w48dv`). Not on `main` yet: merge once the camera test passes.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe

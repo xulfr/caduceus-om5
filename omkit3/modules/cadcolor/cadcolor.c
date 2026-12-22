@@ -4719,8 +4719,8 @@ static void load_looks(void)
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
 
-/* Studio's monochrome library and palette, off the boot path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
- * core task after ready into late_mono / late_pal, taken by the GUI task when a visit opens (the library and the style
+/* Studio's monochrome library and palette, off the photo path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
+ * core task at the end of module_init (or after ready, when the camera uses the card then) into late_mono / late_pal, taken by the GUI task when a visit opens (the library and the style
  * are the GUI's while a visit is open, so the core task never writes them). Until then a mono visit has the presets and
  * cannot save (mono_writable 0), and Studio draws in the INI's palette */
 static struct mono_archive *late_mono;
@@ -4750,7 +4750,7 @@ static void late_read(void)
     late_pal = palette_file();
     __asm__ volatile("" ::: "memory");      /* all of it before the flag the GUI task reads */
     late_state = 1;
-    OMK_LOG_D(api, self, "studio: mono library (%u recipes) and palette read after ready", late_mono->count);
+    OMK_LOG_D(api, self, "studio: mono library (%u recipes) and palette read", late_mono->count);
 }
 
 /* GUI task, at the start of a visit */
@@ -4975,7 +4975,9 @@ int module_init(const omk_api *a, omk_mod *m)
         if (any_set(&prof[p]))
             api->log(self, OMK_LOG_INFO, "color profile %u:%s%s%s", p + 1, hsl_set(&prof[p]) ? " hue / lightness" : "",
                      col_any(prof[p].mix, COL_MIX) ? " colour mix" : "", tone_set(&prof[p]) ? " tone" : "");
-    step(0);
+    step(0);                                /* the photo path is complete: the tables given, its stills released */
     late_go = 1;
+    late_read();                            /* 0037: three small files, before Studio can open - a visit takes them at its
+                                               start alone, so one opened first had no Monochrome recipes until the next */
     return 0;
 }
