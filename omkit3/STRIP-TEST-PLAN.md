@@ -125,7 +125,7 @@ The tables above are for the tools. In a list the keys are these:
 | 4 | HSL | One, All, Wheel | Hue, Saturation, Lightness | twelve colours, round; the same colour and row in all three views |
 | 5 | Channel mix | 1 | Hue, Strength | red, green, blue |
 | 6 | Colour grade | Wheels, Blend | Hue, Saturation, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to saturation) |
-| 7 | Detail | 1 (2 with effects on) | Sharpness; Grain | grain: five types, front dial its strength. Second view: halation, glow, clarity |
+| 7 | Detail | 1 | Sharpness; Grain; with effects on also Halation; Glow; Clarity (D102) | grain: five types, front dial its strength. Halation and Glow: strength, radius, threshold |
 | 8 | Effects | 1 | 1 | None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame; a number on the first three effects only |
 | 9 | More | | | see below |
 
@@ -134,7 +134,7 @@ Tone 21, grade 14, mix 6.
 
 ### Mono tools
 Base (1, `now` = look + 8), Filter (2, None and eight filters, strength only with a filter), Toning (3, five, no number), Tone curve (4,
-two views: shadows, midtones, highlights, contrast), Detail (5, Sharpness; Grain; a second view with effects on), Effects (6, as colour), More (7).
+two views: shadows, midtones, highlights, contrast), Detail (5, Sharpness; Grain; with effects on also Halation; Glow; Clarity), Effects (6, as colour), More (7).
 
 ### A camera mode or ART filter
 Its settings (1, reached with Down): each row or slider of the mode shown; the front dial changes it when the mode has sliders, the rear dial
@@ -168,7 +168,7 @@ Down by four). OK or a second tap does the item. One whose `can` bit is 0 does n
 - **EVF.** `eye:1` with Studio up: the strip stays and answers keys. One switch a case; the emulator stops at a second.
 - **Classic.** A copy of card-studio with `[CADCOLOR] ui = classic`: `STRIP` is null or unchanged, the old panels answer.
 - **Effects on**, as on the owner's card. A copy of card-studio with `[CADCOLOR] effects = on` (leave `[optics]` off: the emulator
-  stops at boot with it): Detail's second view in Colour and Mono, every number of it, by keys and touch.
+  stops at boot with it): Detail's Halation, Glow and Clarity in Colour and Mono, every number, by keys and touch.
 - **Fast input.** `sub-9`, `main+9` and `quick:KEY` in bursts: the last state is the sum, no stop.
 - **Frames.** Run each screen once with `--frames`, draw them, and compare with the ten slides of
   the design (`studio-redesign/round2` in the project files): nothing cut off, no text over text, the white pick and the

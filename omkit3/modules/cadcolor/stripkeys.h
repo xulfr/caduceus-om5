@@ -339,7 +339,7 @@ static void sk_pick(int steps)              /* along the line */
         }
         return;
     case WT_WB:ws_step(&wsd,WP_WBMODE,steps);return;
-    case WT_DETAIL:if(row)ws_step(&wsd,WP_GRAIN_TYPE,steps);return;
+    case WT_DETAIL:if(row==1)ws_step(&wsd,WP_GRAIN_TYPE,steps);return;
     case WT_FX:ws_step(&wsd,WP_EFFECT,steps);return;
     default:return;
     }
@@ -860,7 +860,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         SK.rail=0;
         if(sk_kind()==SK_STOCK&&SK.stk){if(se.open&&h.idx<se.n)se.sel=h.idx;}
         else if(sk_lib()){if(h.idx<lib.n){if(lib.row[h.idx]!=sk_item())library_focus(lib.row[h.idx]);else sk_info();}}   /* the one shown: its card */
-        else SK.pick[mono_visit][sk_tool()]=h.idx;
+        else{SK.pick[mono_visit][sk_tool()]=h.idx;if(h.sector>=0)SK.row[mono_visit][sk_tool()]=h.sector;}   /* Detail's: a row's part */
         return;
     case HIT_CTL:
         SK.rail=0;

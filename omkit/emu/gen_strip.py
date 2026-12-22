@@ -791,62 +791,46 @@ def mono_tools():
 
 def effects_on():
     fx = {'cadcolor': {'effects': 'on'}}
-    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: halation, glow and clarity, every number', 7, **fx)
-    c('info', view=1)
-    c('sub+6', pick=0, row=0, param=58)
-    for row in range(3):
-        if row:
-            c('down', row=row)
-        c('sub+6', pick=0, param=58 + row)
+    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: halation, glow and clarity under grain, every number', 7, **fx)
+    frame(c, 7, 5, 1)
+    c('info', view=0, row=0)                            # nothing behind INFO (D102)
+    for _ in range(2):
+        c('down')
+    for row, first in ((2, 58), (3, 61)):
+        c('sub+3', row=row, pick=0, param=first)
         for k in range(3):
-            p = [58 + row, 61 + row, 68 if not row else -1][k]
             if k:
-                c('sub-1', pick=k, param=p)
-            if p < 0:
-                c('main+1', value=0)
-                continue
-            lo, hi = (-5, 5) if p == 68 else (0, 5) if not row else (-2, 2)
-            limits(c, lo, hi)
-    c('down', rail=1)
-    c('up', rail=0, row=2)
-    c('up', row=1)
-    c('up', row=0)
-    for k in range(3):
-        c(f'tap:{239 + 182 * k},315', pick=k, view=1)
-    for row in range(3):
+                c('sub-1', pick=k, param=first + k)
+            limits(c, *((-2, 2) if k else (0, 5)))
+        c('sub-1', pick=2)
+        c('down', row=row + 1)
+    c('wait:100', row=4, param=68)
+    limits(c, -5, 5)
+    for row in (2, 3):
         for k in range(3):
-            if k == 2 and row:
-                continue
-            lo, hi = (-5, 5) if k == 2 else (0, 5) if not row else (-2, 2)
-            slides(c, row, k, lo, hi)
-    c('tap:239,315', pick=0)
+            slides(c, row, k, *((-2, 2) if k else (0, 5)))
+            c('delete')
+        c(f'on:sector,0,{row}', row=row, pick=0)
+    slides(c, 4, -1, -5, 5)
     c('delete')
-    c('on:ctl,0', row=0)
-    c('on:view,0', view=0, param=57)
-    c('on:view,1', view=1)
-    c('info', view=0)
-    c('info', view=1)
+    for row, p in ((0, 57), (1, 66), (2, 58), (3, 61), (4, 68)):
+        c(f'on:ctl,{row}', row=row, param=p)
     c('menu', rail=1)
     c('delete', message='Reset')
     leave(c, 7)
     yield c
 
-    c = mono('fx-mono', 'Mono Detail with effects on: halation, glow, clarity', 5, **fx)
-    c('info', view=1)
-    for k, (p, lo, hi) in enumerate(((10, 0, 5), (11, 0, 5), (14, -5, 5))):
-        if k:
-            c('sub-1', pick=k, param=p)
-        else:
-            c('sub+6', pick=0, param=p)
+    c = mono('fx-mono', 'Mono Detail with effects on: halation, glow, clarity under grain', 5, **fx)
+    frame(c, 5, 5, 1)
+    for row, (p, lo, hi) in enumerate(((5, -2, 2), (3, 0, 3), (10, 0, 5), (11, 0, 5), (14, -5, 5))):
+        if row:
+            c('down', row=row)
+        c('wait:100', param=p)
         limits(c, lo, hi)
-    c('sub-3', pick=2)
-    for k in range(3):
-        c(f'tap:{239 + 182 * k},315', pick=k, view=1)
-    for k, (lo, hi) in enumerate(((0, 5), (0, 5), (-5, 5))):
-        slides(c, 0, k, lo, hi)
-    c('on:view,0', view=0, param=5)
-    c('info', view=1)
-    c('on:view,1', view=1)
+        slides(c, row, -1, lo, hi)
+        c('delete')
+    for row in range(5):
+        c(f'on:ctl,{row}', row=row)
     c('menu', rail=1)
     c('delete', message='Reset')
     leave(c, 5)

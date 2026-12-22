@@ -240,8 +240,13 @@ static void colour_flow(void){
     down(1);CHECK(sk_param()==WP_BALANCE);front(2);CHECK(val(WP_BALANCE)==2);snapshot("grade_bal");K(OMK_KEY_INFO);CHECK(!sk_view());
     tool(WT_DETAIL);row_top();K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);rear(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
     down(1);rear(2);front(2);CHECK(val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain");
-    K(OMK_KEY_INFO);row_top();rear(-5);front(3);down(1);front(1);snapshot("glow");
-    rear(1);row_top();front(2);rear(1);front(2);CHECK(val(WP_CLARITY)==2);down(1);front(1);CHECK(val(WP_CLARITY)==2);K(OMK_KEY_INFO);
+    K(OMK_KEY_INFO);CHECK(!sk_view());      /* D102: everything on one screen, a row each */
+    down(1);rear(-5);CHECK(sk_param()==WP_HALATION);front(3);rear(1);CHECK(sk_param()==WP_HALATION+1);front(1);rear(1);front(-1);
+    CHECK(val(WP_HALATION)==3 && val(WP_HALATION+1)==1 && val(WP_HALATION+2)==-1 && val(WP_GRAIN_TYPE)==2);snapshot("halation");
+    down(1);rear(-5);CHECK(sk_param()==WP_GLOW);front(2);CHECK(val(WP_GLOW)==2);snapshot("glow");
+    down(1);rear(2);CHECK(sk_param()==WP_CLARITY);front(2);CHECK(val(WP_CLARITY)==2);snapshot("clarity");
+    down(1);CHECK(SK.rail);up(1);CHECK(sk_row()==4);
+    ws_effects_on=0;tool(WT_DETAIL);CHECK(strip_rows(0,WT_DETAIL,0)==2 && sk_row()==1);snapshot("detail_off");ws_effects_on=1;
     tool(WT_FX);rear(1);CHECK(val(WP_EFFECT)==1);front(-2);snapshot("fx");
     rear(20);CHECK(val(WP_EFFECT)==ws_effect_count()-1);front(1);snapshot("fx_last");
     rear(-6);K(OMK_KEY_DELETE);
@@ -378,7 +383,9 @@ static void mono_strip_flow(void){
     tool(MT_TONE);rear(-9);front(-3);rear(2);front(3);CHECK(mono.draft.v[MC_HIGH]>0);snapshot("m_tone");
     rear(1);CHECK(sk_at()==3);front(1);snapshot("m_tone_c");K(OMK_KEY_INFO);snapshot("m_tone_s");K(OMK_KEY_INFO);
     tool(MT_DETAIL);row_top();front(2);down(1);front(2);CHECK(mono.draft.v[MC_SHARP]==2 && mono.draft.v[MC_GRAIN]==2);snapshot("m_detail");
-    K(OMK_KEY_INFO);rear(-3);front(2);CHECK(mono.draft.v[MC_HALATION]==2);snapshot("m_glow");K(OMK_KEY_INFO);
+    down(1);front(2);down(1);front(1);down(1);front(-2);
+    CHECK(mono.draft.v[MC_HALATION]==2 && mono.draft.v[MC_GLOW]==1 && mono.draft.v[MC_CLARITY]==-2);snapshot("m_glow");
+    mono_effects_on=0;row_top();down(1);snapshot("m_detail_off");down(1);CHECK(SK.rail);mono_effects_on=1;
     tool(MT_FX);rear(1);front(-2);CHECK(mono.draft.v[MC_SHADING]!=0);snapshot("m_fx");
     for(int t=0;t<MT_COUNT;t++){static char n[32];tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"m_fold_%d",t);snapshot(n);K(OMK_KEY_DOWN);}
     more_at(SI_RECIPE);snapshot("m_more");K(OMK_KEY_OK);snapshot("m_recipe");K(OMK_KEY_MENU);
