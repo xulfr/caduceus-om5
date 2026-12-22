@@ -30,9 +30,25 @@ start, so reading a stale card is unlikely. Why the lever-off does not end it is
 - `shutDown`'s work part `0x608977d6` can wait up to 10 s for an answer (`0x60899187(10000)`). A slow power-off after Storage,
   cancelled by the lever coming back on, would fit. Hypothesis only, not measured.
 
+## Two USB sessions seen to the end (log of the OM Kit card, step 15; the folder was not replaced)
+
+| Run | `shutDown` with the lever still on (cable out) | Lever flag seen | State `0x200c` | Card off | Next power-on |
+|---|---|---|---|---|---|
+| 7BDF7479 | 59.49 s | 60.16 s | 61.24-64.02 s | 64.65 s | about 1 s later |
+| DC3AD849 | 98.00 s | 99.72 s | 99.97-102.51 s | 103.13 s | about 4 s later |
+
+- Taking the cable out starts a power-off, which the lever, still on, cancels (application back in `0x5100`). The lever then starts a
+  second one. The card goes off about 5.1 s after the cable is out and 3.4-4.5 s after the lever, against 0.9-1.5 s in ordinary
+  power-offs of the same log. The extra time is in `0x200c` (2.5-2.8 s against about 0.3 s). What it waits for is not known.
+- Both runs did end, and the next start was a full one. So a cancelled power-off after a copy has **not been seen** yet.
+- 0646B88A has the same slow end (4.15 s from its last heartbeat). It was the USB session itself, and it did end there: that copy
+  shows the run outliving the folder, not the lever failing to end it.
+- Leading hypothesis: the lever back on inside those 3.4-4.5 s cancels the power-off and the old run goes on. In 7BDF7479 the margin was
+  about 1 s. Check: wait 10 s after the lever.
+
 ## Next
 
-1. Owner's check: battery out for 10 s after the copy. New files at once = the old run stayed in memory.
+1. Owner's check: 10 s between lever off and on after a copy (or the battery out). New files at once = the old run stayed in memory.
 2. Patch 0039 (D97): such a run now writes its log to the new folder, with the card's hand-over to the computer and back, so the log
    has the lever, power-off and cancel times. LOG was made once per run only, and card ZIPs come without it.
 3. Then the fix. A restart when the files loaded are no longer the card's stays a fallback.
