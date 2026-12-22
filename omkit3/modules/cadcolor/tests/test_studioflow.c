@@ -101,8 +101,9 @@ static void release(omk_mod *m,void *p){(void)m;free(p);}
 static int studio_ini=1;                   /* [CADCOLOR] studio */
 static int config(omk_mod *m,const char *key,int def){(void)m;return !strcmp(key,"studio")?studio_ini:def;}
 static const char *home_ini="cp";          /* [CADCOLOR] home: the flows up to entry_flow are the Colour Profile home's */
+static const char *ui_ini="classic";        /* [CADCOLOR] ui: these flows are the panels'; the strip's are test_stripflow.c */
 static const char *config_text(omk_mod *m,const char *key,const char *def){
-    (void)m;return !strcmp(key,"home")?home_ini:def;
+    (void)m;return !strcmp(key,"home")?home_ini:!strcmp(key,"ui")?ui_ini:def;
 }
 static int draw_fail;
 static int frames_lost;                     /* frames Studio built and could not draw (a refused display list) */
