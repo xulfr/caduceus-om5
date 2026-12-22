@@ -26,8 +26,8 @@ foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise
 
 **Copying the card**
 
-1. After the USB copy: unplug, lever off, battery out for 10 seconds, battery in, lever on, open Studio. The foot of the
-   list should show signs for the keys, MENU to OK. If it is the old Studio, say so, and switch off and on once more.
+1. After the USB copy: unplug, lever off, battery out for 10 seconds, battery in, lever on, open Studio. The top line
+   should read Colour, Mono, Camera, Art. If it is the old Studio, say so, and switch off and on once more.
 
 **The recipe lists**
 
@@ -36,7 +36,7 @@ foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise
 4. Press **INFO**: the recipe's card. Turn the front dial: the next recipe's card. Press INFO: back to the list.
 5. Choose any recipe and press **Up**, then **OK**. You are in the tools, with a message that says your copy's name, for example
    "Your copy: Portra 400 2".
-6. Press **MENU** until you are back in the list. Your copy is the chosen one, and the recipe it came from is still there.
+6. Press **MENU** twice: you are back in the list. Your copy is the chosen one, and the recipe it came from is still there.
 7. With your copy chosen, press **Up**, turn the front dial to **Delete**, press **OK**, turn the front dial to Delete again, press **OK**.
    The copy is gone.
 8. Turn the rear dial right to Art, choose any filter with the front dial, press **OK**. You are in shooting with that filter.

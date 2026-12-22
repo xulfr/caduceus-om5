@@ -19,7 +19,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
   2026-12-18 on the OM-5 Mark II (E148 1.1): no crashes, everything working. Merged to `main` (PR 30).
 - **Card 0036** (`caduceus3-0036-bf3d82e3-debug-effects-strip.zip`, SHA-256 `25817f6c…f120`): the new Studio, safe mode, the fourth
   OM Kit review round (D92). Camera-tested by the owner 2026-12-22: one fault, the fast first shot (D95).
-- **Card 0039** (`caduceus3-0039-e9e70cf5-debug-effects-strip.zip`, SHA-256 `2afcedde…18e3`, branch
+- **Card 0039** (`caduceus3-0039-e9e70cf5-debug-effects-strip.zip`, SHA-256 `0a430e65…6541`, branch
   `claude/project-thread-qrkgxt`): 0036 and D93 to D97: the recipe screens redrawn, MENU to shooting, one slider on the picture,
   Studio sooner after power-on, the fast first shot, a log from a run that outlives its folder. **Not camera-tested.** It replaces 0036.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
