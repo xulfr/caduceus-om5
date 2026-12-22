@@ -26,7 +26,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 ## Active work
 
 0. New Studio (the strip, D81-D90) on `claude/project-thread-egvqa4`, which is based on the 0034 branch. Built; the exhaustive
-   emulator run (`omkit3/STRIP-TEST-PLAN.md`) is in and its faults fixed (D90). Next: a full rerun, then the owner's camera test. `ui = classic` goes once it is signed off.
+   emulator run (`omkit3/STRIP-TEST-PLAN.md`) is in and its faults fixed (D90). The full rerun passes (62 cases). Next: the owner's camera test. `ui = classic` goes once it is signed off.
 1. Owner tests card 0034 (planned 22 December). The list is in `omkit3/CAMERA-TRIAL.md` on branch
    `claude/project-thread-6w48dv`.
 2. That branch holds patches 0032-0034 (D78-D80, the OM Kit reviews folded back). It is not on `main` yet: merge it
