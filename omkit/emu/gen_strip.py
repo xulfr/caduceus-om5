@@ -280,8 +280,8 @@ def looks():
     c('main+1', dirty=1)
     c('menu', rail=1)
     c('menu', place=0)
-    c('wait:3000', job=0, item=10)
-    c('up', sub=6, can=249)
+    c('wait:3000', item=10)                 # the record is written at a key: the next one shows the save is over
+    c('up', sub=6, can=249, job=0)
     c('main+2', grid=2)
     c('ok', sub=4)
     c('main+1', sub=4)
