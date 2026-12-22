@@ -25,7 +25,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0041** (`caduceus3-0041-dd836365-debug-effects-strip.zip`, SHA-256 `7341c7d4…f7b9`, branch `claude/project-thread-mnb854`): 0039 and
   D98 to D105: Colour grade as four large wheels, recipes open on HSL, Recipes on the rail, the start-up faults, the restart after a USB
   copy. **Not camera-tested.** It replaces 0039, and the earlier 0041s (`cf16fc67`, `8b484e62`, `a923c978`),
-  which have the earlier Detail and one-dial wheels. Given to the owner before its emulator cases ran, at their request.
+  which have the earlier Detail and one-dial wheels. Given to the owner before its emulator cases ran, at their request. `caduceus3-0041-4d98e270-debug-effects-strip.zip`
+  (SHA-256 `313fb1b7…4152`) is the same with the HSL tap fix: the base of the alpha release, not given to the owner as a card of its own.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
 - The list for card 0041 is the first section of `omkit3/CAMERA-TRIAL.md`; the OM Kit card's steps 8 to 15 are the next one.
@@ -54,8 +55,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `948cfbc` (card 0041: 23 strip cases on this build, 22 on the first 0041, not the whole set; on the first 0041
-  only: 3 `run_pmto`, 2 `run_scp`, 7 of OM Kit's own). Replace it with each tested card's commit.
+- Emulator-tested to: this file's commit, on card 0041 (`dd836365`, then the HSL tap fix, `4d98e270`): 25 strip cases that D102 to D105 touch,
+  not the whole set. 23 pass on `dd836365`; `gen-hsl-wheel` found the tap fault and `gen-fx-colour` a fault of the test tool. After the
+  fixes both pass on `4d98e270`, and `grade-hue-touch` and `touch-more` again. `run_pmto`, `run_scp` and OM Kit's own ran on the first 0041 (`cf16fc67`) only.
+  Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools

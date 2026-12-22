@@ -718,6 +718,16 @@ static void su_hsl_point(const struct recipe *v,int k,int r,int moved,int *x,int
     int m=sector_hue[k]+(moved?4*ws_get(v,WP_HUE+k):0)-90,q=(r-STRIP_WHEEL_IN)*((moved?ws_get(v,WP_SAT+k):0)+10)/17;
     *x+=q*mcos(m)/1000;*y+=q*isin(m)/1000;
 }
+int strip_hsl_near(const struct st_hit *h,const struct recipe *v,int x,int y)
+{
+    int best=h->idx,far=19*19;
+    for(int i=0;i<12;i++){
+        int px=h->x,py=h->y,q;
+        su_hsl_point(v,i,h->w,1,&px,&py);q=(px-x)*(px-x)+(py-y)*(py-y);
+        if(q<far){far=q;best=i;}
+    }
+    return best;
+}
 int strip_hsl_at(const struct st_hit *h,int x,int y,int k,int *hue)
 {
     int g=sector_hue[k]/10,far=strip_wheel_at(h,x,y,&g),by=g*10-sector_hue[k];
@@ -743,8 +753,10 @@ static void su_hsl_wheel(struct display_list *d,const struct studio_style *s,con
         su_hsl_point(v,i,r,1,&x,&y);
         if(on){su_hsl_point(v,i,r,0,&x0,&y0);if(x!=x0||y!=y0)st_line(d,x0,y0,x,y,8,T_CREAM);}
         st_dot(d,x,y,on?14:8,T_BG);st_dot(d,x,y,on?12:6,on&&su.hot?T_GOLD:T_CREAM);st_dot(d,x,y,on?8:4,sector_rgb(v,i,0,0,0));
-        if(!on)hit_add(x-13,y-13,26,26,HIT_SECTOR,i,-1,-1,0,0,0);
-        else{n=st_nhits;hit_add(x-16,y-16,32,32,HIT_WHEEL,k,-1,k,cx,r,0);if(st_nhits>n)st_hits[n].a.y=cy;}     /* over its neighbours: a finger takes it along */
+        n=st_nhits;
+        if(!on)hit_add(x-13,y-13,26,26,HIT_SECTOR,i,-1,-1,cx,r,0);
+        else hit_add(x-16,y-16,32,32,HIT_WHEEL,k,-1,k,cx,r,0);     /* over its neighbours: a finger takes it along */
+        if(st_nhits>n)st_hits[n].a.y=cy;
     }
     su_mid(d,140,250,14,180,T_MUTED,"Before");su_box(d,60,262,160,80,10,sector_before(k),255);
     su_mid(d,580,250,14,180,T_MUTED,"After");su_box(d,500,262,160,80,10,sector_rgb(v,k,0,0,0),255);

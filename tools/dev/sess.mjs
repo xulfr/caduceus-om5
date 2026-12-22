@@ -74,18 +74,18 @@ const STRIP = ['magic', 'magic2', 'seq', 'visit', 'kind', 'place', 'rail', 'fold
   'dirty', 'sheet', 'letter', 'can', 'now', 'copies', 'message', 'frame', 'bytes', 'home', 'homeMono', 'palette', 'job', 'hits', 'nhits'];
 let stripAt = 0;
 const HITS = ['none', 'picture', 'rail', 'view', 'sector', 'ctl', 'bar', 'grid', 'item', 'key', 'wheel'];
-// on:KIND,IDX[,SECTOR] (rail,3 - item,2,1 - picture,0) taps the middle of an area the strip drew; slide:ROW,PICK,PERCENT drags that slider there (PICK -1: the row has one). The area by name, so
+// on:KIND,IDX[,SECTOR] (rail,3 - item,2,1 - picture,0) taps the middle of an area the strip drew; slide:ROW,PICK,PERCENT drags that slider there (PICK -1: the row has one; the rear dial's own sliders, on Detail, are not found). The area by name, so
 // that a test does not depend on where a control is drawn
 const stripAreas = () => {
   if (!stripAt) throw new Error('on:/slide: need --strip and an open Studio');
   const w = Buffer.from(M.dbgRead(stripAt + 4 * STRIP.indexOf('hits'), 8)), h = Buffer.from(M.dbgRead(w.readUInt32LE(0), 52 * w.readUInt32LE(4))), all = [];
-  for (let o = 0; o < h.length; o += 52) all.push({ kind: HITS[h.readInt32LE(o + 8)], idx: h.readInt32LE(o + 12), sector: h.readInt32LE(o + 20), x: h.readInt16LE(o), y: h.readInt16LE(o + 2),
+  for (let o = 0; o < h.length; o += 52) all.push({ kind: HITS[h.readInt32LE(o + 8)], idx: h.readInt32LE(o + 12), p: h.readInt32LE(o + 16), sector: h.readInt32LE(o + 20), x: h.readInt16LE(o), y: h.readInt16LE(o + 2),
     w: h.readInt16LE(o + 4), h: h.readInt16LE(o + 6), bx: h.readInt32LE(o + 24), bw: h.readInt32LE(o + 28), r: h.readInt32LE(o + 32) });
   return all;
 };
 const areaText = () => stripAreas().map((a) => `${a.kind},${a.idx}${a.sector < 0 ? '' : ',' + a.sector}`).join(' ');
 const stripArea = (kind, idx, sector) => {                   // the topmost, as the module looks (studio_hit)
-  const a = stripAreas().reverse().find((h) => h.kind === kind && h.idx === idx && (!(sector >= 0) || h.sector === sector));
+  const a = stripAreas().reverse().find((h) => h.kind === kind && h.idx === idx && (kind !== 'bar' || h.p < 0) && (!(sector >= 0) || h.sector === sector));
   if (!a) throw new Error(`the strip shows no ${kind},${idx}${sector >= 0 ? ',' + sector : ''}; it shows: ${areaText()}`);
   return a;
 };

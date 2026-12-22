@@ -638,26 +638,27 @@ def colour_tools():
         leave(c, 6)
         yield c
 
-    c = colour('detail', 'Detail, effects off: two tiles, sharpness and grain; the eleven grain types, touch', 7)
+    c = colour('detail', 'Detail, effects off: two tiles, sharpness and grain; the eleven grain types on the rear dial (D105), touch', 7)
     frame(c, 7, 1, 1)
     c('wait:100', param=57, pick=0)
     limits(c, -5, 2)
     slides(c, 0, 0, -5, 2)
     c('delete')
-    c('sub-1', pick=1, row=0, param=66)
-    c('sub-1', pick=1)
+    c('sub-2', pick=0, param=57)                        # sharpness has nothing for the rear dial
+    c('right', pick=1, row=0, param=66)
+    c('right', pick=1)
     limits(c, 0, 3)
-    c('down', row=1, param=74)
-    c('main-12', value=0, now=0)
+    c('sub+12', pick=1, now=0)
     for i in range(1, 11):
-        c('main+1', value=i, now=i)
-    c('main+1', value=10)
+        c('sub-1', pick=1, now=i, value=0)
+    c('sub-1', now=10)
     for i in range(9, -1, -1):                          # the arrows beside the name
-        c(f'on:item,{i},1', value=i, row=1, pick=1)
-    c('on:item,1,1', value=1)
-    c('delete')
+        c(f'on:item,{i}', now=i, row=0, pick=1)
+    c('on:item,1', now=1)
+    c('main+1', value=1, now=1)
+    c('delete', value=0, now=0)
     c('down', rail=1)
-    c('up', rail=0, row=1, pick=1)
+    c('up', rail=0, row=0, pick=1)
     c('on:sector,0,0', pick=0, row=0, param=57)
     c('on:sector,1,0', pick=1, row=0, param=66)
     slides(c, 0, 1, 0, 3)
@@ -834,28 +835,30 @@ def mono_tools():
 
 def effects_on():
     fx = {'cadcolor': {'effects': 'on'}}
-    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: five tiles, every number of halation, glow and clarity', 7, **fx)
+    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: five tiles, halation, glow and clarity on both dials (D105)', 7, **fx)
     frame(c, 7, 1, 1)
     c('info', view=0, row=0)                            # nothing behind INFO (D102)
-    c('sub-1', pick=1, param=66)
+    c('right', pick=1, param=66)
     for pick, first in ((2, 58), (3, 61)):
-        c('sub-1', pick=pick, row=0, param=first)
-        for k in range(3):
-            if k:
-                c('down', row=k, param=first + k)
-            limits(c, *((-2, 2) if k else (0, 5)))
+        c('right', pick=pick, row=0, param=first)
+        limits(c, 0, 5)
+        c('sub-6', pick=pick, param=first, value='=', dirty=1)      # the radius: the strength and the tile stay
+        c('down', row=1, param=first + 2)
+        limits(c, -2, 2)
     c('down', rail=1)
-    c('up', rail=0, pick=3, row=2)
-    c('sub-1', pick=4, row=0, param=68)                 # another tile: from its strength
-    c('sub-1', pick=4)
+    c('up', rail=0, pick=3, row=1)
+    c('up', row=0, param=61)
+    c('right', pick=4, row=0, param=68)
+    c('right', pick=4)
     limits(c, -5, 5)
     slides(c, 0, 4, -5, 5)
     c('delete')
     for pick in (2, 3):
         c(f'on:sector,{pick},0', pick=pick, row=0)
-        for k in range(3):
-            slides(c, k, pick, *((-2, 2) if k else (0, 5)))
-            c('delete')
+        slides(c, 0, pick, 0, 5)
+        c('delete')
+        slides(c, 1, pick, -2, 2)
+        c('delete')
     for pick, p in ((0, 57), (1, 66), (2, 58), (3, 61), (4, 68)):
         c(f'on:sector,{pick},0', pick=pick, row=0, param=p)
     c('menu', rail=1)

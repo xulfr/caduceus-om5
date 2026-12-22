@@ -482,7 +482,8 @@ static void touch_strip_flow(void){
     }
     tap(HIT_BAR,1,-1);CHECK(sk_row()==1);tap(HIT_WHEEL,2,-1);CHECK(sk_at()==2);
     K(OMK_KEY_MENU);K(OMK_KEY_DELETE);tap(HIT_RAIL,1+WT_COLOUR,-1);
-    tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);
+    tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);if(sk_at())tap(HIT_SECTOR,0,-1);for(int k=1;k<12;k++){tap(HIT_SECTOR,k,-1);EQ(sk_at(),k);}     /* also where two points lie close */
+    tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);
     {   struct st_hit h={0};int px=0,py=0;for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_WHEEL){h=st_hits[k].a;px=st_hits[k].x+16;py=st_hits[k].y+16;}
         int m=sector_hue[3]+4*5-90,rr=(h.w-STRIP_WHEEL_IN)*15/17;CHECK(h.w);        /* a finger on HSL's wheel: hue +5, saturation +5, as near as it is drawn */
         touch(px,py,OMK_TOUCH_PRESS);touch(h.x+rr*mcos(m)/1000,h.y+rr*isin(m)/1000,OMK_TOUCH_SLIDE);

@@ -172,6 +172,7 @@ struct st_hit {
 int studio_hit(int x,int y,struct st_hit *out);
 const void *studio_hits(int *n);        /* the areas of the last frame drawn (short x, y, w, h, then a st_hit), for the emulator's runner */
 int strip_rear_param(int tool, int view, int row, int pick);     /* what the rear dial changes; -1: it picks; -2: nothing */
+int strip_hsl_near(const struct st_hit *h, const struct recipe *v, int x, int y);     /* HSL's wheel: the colour whose point is nearest, as neighbours' areas overlap; h's own if none is near */
 int strip_hsl_at(const struct st_hit *h, int x, int y, int k, int *hue);     /* HSL's wheel: the saturation and hue of colour k at x, y */
 int strip_wheel_at(const struct st_hit *h,int x,int y,int *hue);  /* HIT_WHEEL: the saturation at x, y, and the hue in tens of degrees */
 int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */

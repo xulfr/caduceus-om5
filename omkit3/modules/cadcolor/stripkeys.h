@@ -870,6 +870,7 @@ static int sk_now(void)
     default:return sk_colour_get(WP_EFFECT);
     }
 }
+static int sk_near(const struct st_hit *h,int x,int y){struct recipe r;ws_value(&wsd,&r);return strip_hsl_near(h,&r,x,y);}
 static void sk_tap(omk_ev_pm_key *d,int x,int y)
 {
     struct st_hit h;
@@ -892,7 +893,9 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         SK.rail=0;
         if(sk_kind()==SK_STOCK&&SK.stk){if(se.open&&h.idx<se.n)se.sel=h.idx;}
         else if(sk_lib()){if(h.idx<lib.n){if(lib.row[h.idx]!=sk_item())library_focus(lib.row[h.idx]);else sk_info();}}   /* the one shown: its card */
-        else{SK.pick[mono_visit][sk_tool()]=h.idx;if(h.sector>=0)SK.row[mono_visit][sk_tool()]=h.sector;}   /* a tile or a part of it, on Detail */
+        else{
+            if(h.w>0&&!mono_visit&&sk_tool()==WT_COLOUR)h.idx=sk_near(&h,x,y);
+            SK.pick[mono_visit][sk_tool()]=h.idx;if(h.sector>=0)SK.row[mono_visit][sk_tool()]=h.sector;}   /* a tile or a part of it, on Detail */
         return;
     case HIT_CTL:
         SK.rail=0;
@@ -903,6 +906,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         }else if(!sk_lib()&&!SK.more)SK.row[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_WHEEL:                         /* another zone's: only picked; the one picked: the colour there */
+        if(sk_tool()==WT_COLOUR)h.idx=sk_near(&h,x,y);
         if(!SK.rail&&sk_at()==h.idx)sk_value(&h,x,y);else{SK.rail=0;SK.pick[0][sk_tool()]=h.idx;}
         return;
     case HIT_BAR:case HIT_GRID:sk_value(&h,x,y);return;
