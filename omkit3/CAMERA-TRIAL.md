@@ -16,6 +16,18 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Card 0035 (2026-12-22): safe mode, with the new Studio
+
+Card `caduceus3-0035-b12e9dcb-debug-effects-strip.zip`. **It replaces both the strip card and card 0034**: the same new
+Studio, with safe mode corrected (D91). Host and OM-Emu only. The lists below still apply. Please check:
+- **INFO held** from before the lever until Live View, three times, with a Colour or Monochrome Profile chosen before. No
+  colour shift after about 2 seconds, no profiles in the stock carousel, no Studio. The log says `safe mode: the last
+  run's profile and stills hold not set at the start`. If it says `taken back` instead, INFO was seen a moment later: the
+  picture is the camera's own then too, but the profiles stay in the carousel for that run.
+- **Off, and on without INFO.** The profile you had is back at once, and Studio too.
+- **Closing Studio** five times with MENU and five times with OK. A close by the shutter takes longer in the log (until
+  the shot is written, or Studio is opened again); that is as intended.
+
 ## Strip card (2026-12-22): the new Studio
 
 Card `caduceus3-0034-c4c2ba64-debug-effects-strip.zip`. It holds everything of card 0034 and the new Studio screens (D81-D89).

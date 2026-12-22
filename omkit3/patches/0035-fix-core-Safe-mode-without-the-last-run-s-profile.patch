@@ -1,0 +1,382 @@
+From d25cd4f09fce1e1225119443afe3d159d69b2d9e Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Tue, 22 Dec 2026 11:45:00 +0000
+Subject: [PATCH] fix(core): Safe mode without the last run's profile
+
+A camera log (2026-12-22, INFO held at two starts): no extension or module loaded, but the last run's Colour Profile
+was in force from the start and stayed, its places in the picture mode list without icons. Two causes:
+- core set the profile, its hooks and the last holders' stills hold before it asked for the safe key;
+- since the reviews were folded back (0032) the safe start no longer ended either of them, so the profile stayed in
+  force and a still of its key would have waited for the hold's ceiling.
+Core now asks for the key before the profile and sets none of it with the key held. It asks again before the first file,
+as the key's first report may come between the two: then the profile and the hold are taken back. Both stay in the store
+for the next start without the key.
+---
+ docs/extensions.md            |  6 +++--
+ docs/platform/om5m2/events.md |  2 +-
+ src/core/include/omk_core.h   |  1 +
+ src/core/include/omk_mod.h    |  1 +
+ src/core/include/omk_prof.h   |  1 +
+ src/core/main.c               |  8 ++++--
+ src/core/module.c             | 14 +++++++++--
+ src/core/prof.c               | 13 ++++++++++
+ src/core/stillready.c         | 15 ++++++++++++
+ tests/emu/cases.py            | 23 +++++++++++++++---
+ tests/host/host_drv.c         |  4 +++
+ tests/host/run.sh             | 13 ++++++++++
+ tests/host/test_mod.c         | 46 +++++++++++++++++++++++++++++++++++
+ tests/host/test_stillready.c  |  5 ++++
+ 14 files changed, 141 insertions(+), 11 deletions(-)
+
+diff --git a/docs/extensions.md b/docs/extensions.md
+index 6cc6a42..520fdc6 100644
+--- a/docs/extensions.md
++++ b/docs/extensions.md
+@@ -215,8 +215,10 @@ Found unfinished at the next start, after a run that did not end with a power-of
+ A file is on again when a new version of it is copied (another CRC), when another `core` is copied (its version, its
+ kind and its build are in the record; a record another `core` wrote starts again), or after one start with the
+ platform's **safe key** held (om5m2: INFO, `drv_safe_held`). Hold it from switching on until the normal screen is there:
+-`core` asks once, when it is about to load the first file. That start loads no extension or module and forgets
+-every "off". With `[debug] card_writes = off` the record is neither read nor kept.
++`core` asks before it sets the last run's profile, and once more when it is about to load the first file. That start sets
++no profile, loads no extension or module and forgets every "off". A key seen only the second time has the profile taken
++back; the Colour and Monochrome Profiles' places in the picture mode list then stay for that run, without an owner. The
++profile stays in the store for the next start. With `[debug] card_writes = off` the record is neither read nor kept.
+ 
+ What it does not tell apart, or does not catch:
+ 
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+index 832ef0b..d2c1320 100644
+--- a/docs/platform/om5m2/events.md
++++ b/docs/platform/om5m2/events.md
+@@ -81,7 +81,7 @@ pass. Not run on a camera.
+ The profiles are the driver's, in memory only: the camera itself keeps Natural. `core` keeps the profile in force in
+ its store (`CORE`, key 7) with its owner's name and sets it at its start, before any extension or module loads, so a shot
+ taken as soon as the camera is on has it. Not when the owner is off in `OMKIT.INI` (or `[modules] enabled = off`), nor
+-when a power-off is already under way. The owner takes over when it enables the service. With no owner by the end of the
++when a power-off is already under way, nor in safe mode (extensions.md, section 6). The owner takes over when it enables the service. With no owner by the end of the
+ loading, the camera's own picture mode comes back and the profile is forgotten (logged); the hooks stay in and `core`
+ keeps them. A profile set before the GUI's first read of 111 is rebuilt at the
+ GUI's first read of any setting, and the live view block is published right after the rebuild.
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 1c3e389..82534e5 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -90,6 +90,7 @@ int stillready_waiting(void);               /* main.c: a still waits now (the lo
+ struct omk_store;
+ void stillready_boot(struct omk_store *s);  /* main.c, before the loading: the last run's holders' keys held from now */
+ void stillready_loaded(void);               /* module.c, every module loaded: holders not joined released, this run's kept */
++void stillready_unboot(void);               /* module.c, safe mode seen late: released, the last run's holders still kept */
+ int grain_hold_hooks(void);                 /* grain.c: the look's job hooks for core.stills_ready; 0 in */
+ void grain_offer(void);                     /* core.stills_fx offered (module.c, before the extensions) */
+ int grain_subject_optics(u8 *v);            /* fxphase.c: the stills subject's Bloom and Halation; 0 - not in force */
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index 2698e60..b817c5c 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -85,6 +85,7 @@ struct omk_mod {
+     u32 crc;                                /* its file's CRC (the header's): the start record keeps a file off by it */
+ };
+ 
++int modules_safe(void);                     /* 1 - the safe key: a start without the last run's profile, extensions, modules */
+ int modules_load(void);                     /* from [modules] in OMKIT.INI, in the core task; 0 - stopped by a power-off or
+                                                a sleep: call again when the camera runs */
+ u32 modules_count(void);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 770e8df..e5e2978 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -20,5 +20,6 @@ void prof_service(u32 now);                 /* core loop while running: the user
+ struct omk_store;
+ void prof_boot(struct omk_store *s);         /* main.c, before the loading: the last run's profile in force from now */
+ void prof_loaded(void);                     /* module.c, every module loaded: without an owner, back to the camera's own */                 /* core loop while running: the user's choices to the owner, upkeep */
++void prof_unboot(void);                     /* module.c, safe mode seen late: the profile taken back, kept in the store */
+ 
+ #endif
+diff --git a/src/core/main.c b/src/core/main.c
+index aa0dea9..b5e35da 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -464,9 +464,13 @@ void core_main(void)
+     log_diagnostics();
+ #endif
+     count_boot(store_open("CORE", CORE_STORE_SIZE));
+-    prof_boot(core_store);                  /* the last run's profile in force at once: the first shot has it */
+-    stillready_boot(core_store);            /* the last run's holders' stills held from here, until they join (right after
++    if (modules_safe()) {                   /* before the last run's profile and its hooks: safe mode has none of them */
++        log_printf(OMK_LOG_WARN, "safe mode: the last run's profile and stills hold not set at the start (kept for the next)");
++    } else {
++        prof_boot(core_store);              /* the last run's profile in force at once: the first shot has it */
++        stillready_boot(core_store);        /* the last run's holders' stills held from here, until they join (right after
+                                                the profile: a fast first shot waits for them, 2026-12-18) */
++    }
+ #ifdef OMK_DEBUG
+     bt_store = omk_ms();
+ #endif
+diff --git a/src/core/module.c b/src/core/module.c
+index d2abc49..00b04e2 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -790,6 +790,15 @@ static int ext_stopped(void)
+     return 0;
+ }
+ 
++/* 1 - safe mode this start. main.c asks first, before the last run's profile goes in, extensions_load once more: the
++ * key's first report may come between the two. Once seen it stays */
++int modules_safe(void)
++{
++    if (!rec_safe && drv_safe_held())
++        rec_safe = 1;
++    return rec_safe;
++}
++
+ /* [extensions]: NAME = on | off, line order is load order, OMKIT\EXT\NAME.OMX each (omk_ext.h). Once, from the first
+  * modules_load, before any module. Core's whole site list is noted first (hook_core_sites: the sites of the services
+  * whose hooks go in later, at their owners' module_init, too), so an extension's claims see every site core holds or
+@@ -810,9 +819,10 @@ static int extensions_load(void)
+         if (!power_running())
+             return ext_stopped();
+         begun = 1;
+-        if (drv_safe_held()) {              /* before anything else: whatever stops the start, this key gets past it */
++        if (modules_safe()) {               /* before anything else: whatever stops the start, this key gets past it */
+             log_printf(OMK_LOG_WARN, "safe mode (the platform's safe key held at start): no extension or module loads");
+-            rec_safe = 1;
++            prof_unboot();                  /* the key reported only after main.c asked: what went in then goes back */
++            stillready_unboot();
+         }
+         rec_start();                        /* once a start, as the key: a load that goes on later does not come here */
+         if (rec_safe) {
+diff --git a/src/core/prof.c b/src/core/prof.c
+index d499be7..3348f4f 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -343,6 +343,19 @@ void prof_loaded(void)
+     forget();
+ }
+ 
++/* module.c, safe mode seen only after prof_boot: back to the camera's own picture mode. Unlike prof_loaded the profile
++ * stays in the store: the next start without the safe key has it again */
++void prof_unboot(void)
++{
++    if (!early)
++        return;
++    early = 0;
++    drv_prof_set(OMK_PROF_NONE);
++    drv_prof_prepare();
++    log_printf(OMK_LOG_WARN, "profiles: safe mode: the last run's %s profile %u taken back, kept for the next start",
++               kind(kept.prof), OMK_PROF_NUM(kept.prof));
++}
++
+ static int same_kept(const kept_t *a, const kept_t *b)
+ {
+     u32 i;
+diff --git a/src/core/stillready.c b/src/core/stillready.c
+index 891ab6d..8d92f96 100644
+--- a/src/core/stillready.c
++++ b/src/core/stillready.c
+@@ -198,6 +198,21 @@ void stillready_boot(omk_store *s)
+     give();
+ }
+ 
++/* module.c, safe mode seen only after stillready_boot: nobody will join. Unlike stillready_loaded the record stays as it
++ * is: the next start without the safe key holds for them again */
++void stillready_unboot(void)
++{
++    u32 i, k = 0;
++
++    for (i = 0; i < OMK_STILLREADY_HOLDERS; i++)
++        k |= pre[i].keys;
++    mem_set(pre, 0, sizeof(pre));
++    if (!k)
++        return;
++    log_printf(OMK_LOG_WARN, "stills ready: safe mode: the stills of keys %x released", k);
++    give();
++}
++
+ /* module.c, once every extension and module is loaded (the event hooks next): a holder of the last run that has not
+  * joined holds nothing (not on the card, off, failed, safe mode); this run's holders are remembered for the next start */
+ void stillready_loaded(void)
+diff --git a/tests/emu/cases.py b/tests/emu/cases.py
+index ac54683..79aed0a 100644
+--- a/tests/emu/cases.py
++++ b/tests/emu/cases.py
+@@ -203,6 +203,16 @@ CASES = {
+              "ini": ini("[core]", "log_level = debug", "[modules]", "CREATPRF = on"),
+              "expect": [b"profiles: 3 colour and 3 monochrome, owned by CREATPRF; stored picture mode", b"profiles: the user chose colour 1",
+                         b"CREATPRF: colour profile 1 chosen", b"CREATPRF: 40 pictures set, 1 not in the module file, 0 failed"]},
++    # two more power-ons of prof's card (run prof first): INFO held - safe mode, the last run's profile not set, no hook of
++    # its own, nothing loaded; then without INFO - the profile in force from the start again, taken over by CREATPRF
++    "profsafe": {"file": "good", "log": True, "reuse": "prof", "hold": "info",
++                 "ini": ini("[core]", "log_level = debug", "[modules]", "CREATPRF = on"),
++                 "expect": [b"safe mode: the last run's profile and stills hold not set at the start (kept for the next)",
++                            b"modules: none loaded this start (safe mode)"],
++                 "absent_run": [b"in force from the start", b"profiles: installing hooks", b"first picture mode rebuild for a profile"]},
++    "profback": {"file": "good", "log": True, "reuse": "profsafe",
++                 "ini": ini("[core]", "log_level = debug", "[modules]", "CREATPRF = on"),
++                 "expect": [b"profiles: the last run's colour profile 1 in force from the start, until its owner CREATPRF takes"]},
+     # [CREATPRF] pictures = later: no profile active at start, so every picture from the core loop after ready, from the
+     # copy in memory (no read of the module file then); the picture mode screen opened right after loading sees the first
+     # sets go through (a first set never waits), and the count line comes once all are set
+@@ -2091,8 +2101,9 @@ def scenario(ctx, case: dict) -> dict:
+         data = ctx.blob(blob)
+         steps.append({"debug": {"id": "pb", "op": "write", "addr": hex(addr), "hex": data.hex()}, "max": 80})
+     steps.append({"debug": {"id": "r", "op": "resume"}, "max": 60})
+-    if case.get("hold_ok"):
+-        steps += [{"input": {"type": "key", "id": "ok", "action": "down"}}, {"token": "WAIT:300"}]
++    held = "ok" if case.get("hold_ok") else case.get("hold")   # a key down from before the start
++    if held:
++        steps += [{"input": {"type": "key", "id": held, "action": "down"}}, {"token": "WAIT:300"}]
+     steps += press("s1", 1500)                                  # in the emulator build the hook is on S1
+     for delay, addr, value in case.get("post_write", []):      # words changed later, the firmware halted meanwhile
+         steps += [{"token": f"WAIT:{delay}"}, {"debug": {"id": "h", "op": "halt"}, "max": 80},
+@@ -2169,8 +2180,8 @@ def scenario(ctx, case: dict) -> dict:
+     steps += [read(n, a, size) for n, a, size in case.get("reads", [])]
+     if case.get("screen"):
+         steps += press("ok", 1200) + press("ok", 2500) + [{"frame": "screen.png"}] + press("menu", 1500) + press("menu", 1500) + [{"token": "WAIT:4000"}]
+-    if case.get("hold_ok"):
+-        steps += [{"input": {"type": "key", "id": "ok", "action": "up"}}]
++    if held:
++        steps += [{"input": {"type": "key", "id": held, "action": "up"}}]
+     steps += press("menu", 1500) + [{"frame": "end.png"}, read("done3", LOADER_DONE, 4)]
+     # main: the .BIN itself, for the emulator's --main; patch: its manifest, for the old copy (drive.mjs takes the one
+     # the emulator in use understands)
+@@ -2193,6 +2204,10 @@ def check(ctx, case: dict, res: dict, reads: dict, log: str, card: Card, d: Path
+         last = {int(m.group(1)): int(m.group(2)) for m in re.finditer(r'"get":\{"id":(\d+),"value":(-?\d+)\}', log)}
+         res["cells_wrong"] = {i: last.get(i) for i, v in case["cells_expect"].items() if last.get(i) != v % (1 << 32)}
+         res["ok"] = res["ok"] and not res["cells_wrong"]
++    if case.get("absent_run"):              # lines the last power-on on this card must not have (a card used again)
++        run = (card.get("OMKIT/LOG", "CORE.LOG") or b"").rpartition(b"======== OMKit core ")[2]
++        res["present"] += [e.decode() for e in case["absent_run"] if e in run]
++        res["ok"] = res["ok"] and bool(run) and not res["present"]
+     if case.get("draw"):
+         res["snapshots"] = draw_check(case["draw"], reads, log)
+         res["ok"] = res["ok"] and not res["snapshots"]
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 9736877..7e57bc8 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1115,6 +1115,10 @@ __attribute__((weak)) void stillready_loaded(void)
+ {
+ }
+ 
++__attribute__((weak)) void stillready_unboot(void)
++{
++}
++
+ __attribute__((weak)) void stillready_boot(struct omk_store *s)
+ {
+     (void)s;
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index b7c15cf..c4f177a 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -226,6 +226,12 @@ for m in boot1 boot2 boot3; do
+     if [ "$out" = ok ]; then pass "core: stills ready from the start, $m"; else fail "core: stills ready from the start, $m"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++mkdir "$tmp/stillready_safe"                # the safe key seen late, between two starts: released, the holders kept
++for m in boot1 safe boot2; do
++    out=$("$BIN/test_stillready" "$tmp/stillready_safe" $m 2>&1)
++    if [ "$out" = ok ]; then pass "core: stills ready, the safe key, $m"; else fail "core: stills ready, the safe key, $m"; echo "$out" | sed 's/^/        /'; fi
++done
++
+ # CREATPRF's packed pictures (packbits.h): the runs give the bytes back, damaged runs refused; and the module's own
+ # pictures packed by tools/packpics.py, as the build does, unpacked by the C as CREATPRF does
+ pics=resources/modules/creatprf/icons
+@@ -264,6 +270,13 @@ for what in prof1 prof2 prof3 prof4 prof5; do
+     if [ "$out" = ok ]; then pass "loader: profile from the start, $what"; else fail "loader: profile from the start, $what"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# The safe key and the last run's profile (tests/host/test_mod.c psafe1..psafe4): four power-ons, one folder
++mkdir "$tmp/mod_psafe"
++for what in psafe1 psafe2 psafe3 psafe4; do
++    out=$("$BIN/test_mod" "$tmp/mod_psafe" "$MODS/HELLO.OMM" "$what" 2>&1)
++    if [ "$out" = ok ]; then pass "loader: safe key and the profile, $what"; else fail "loader: safe key and the profile, $what"; echo "$out" | sed 's/^/        /'; fi
++done
++
+ # The start record, safe mode (tests/host/test_mod.c rec1..rec9): nine power-ons, one folder; an extension's, each its own
+ mkdir "$tmp/mod_rec"
+ for what in rec1 rec2 rec3 rec4 rec5 rec6 rec7 rec8 rec9; do
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index cdcd1fe..e9f6e88 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -1468,6 +1468,50 @@ static void test_prof(const char *mode)
+     store_save_now(st);
+ }
+ 
++/* The safe key and the last run's profile, one power-on each: psafe1 - the owner's profile remembered; psafe2 - the key
++ * reported only after prof_boot: the profile taken back before anything loads, still in the store; psafe3 - the key there
++ * when main.c asks: no hook, no profile; psafe4 - without the key: in force from the start again */
++static void test_prof_safe(const char *mode)
++{
++    omk_store *st;
++    char *t;
++
++    omk_dir(STORE_DIR);
++    st = store_open("CORE", 256);
++    CHECK(st != 0);
++    host_prof_base = 1;
++    write_ini("[modules]\nHELLO = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
++    CHECK(cfg_load() == 1);
++    host_safe = !strcmp(mode, "psafe3");
++    if (!modules_safe())                    /* as main.c */
++        prof_boot(st);
++    if (!strcmp(mode, "psafe1")) {
++        CHECK(modules_load() == 1 && calls == 1 && prof_get() == OMK_PROF_MONO(2));
++        prof_service(5000);
++    } else if (!strcmp(mode, "psafe2")) {
++        CHECK(host_prof_installs == 1 && prof_get() == OMK_PROF_MONO(2));
++        host_safe = 1;
++        CHECK(modules_load() == 1 && calls == 0);
++        CHECK(prof_get() == OMK_PROF_NONE && !prof_owned());
++        prof_service(5000);
++        CHECK(prof_get() == OMK_PROF_NONE);
++        log_flush();
++        t = read_text("LOG/CORE.LOG");
++        CHECK(t && strstr(t, "profiles: safe mode: the last run's monochrome profile 2 taken back, kept for the next start"));
++        CHECK(t && !strstr(t, "forgotten"));
++        free(t);
++    } else if (!strcmp(mode, "psafe3")) {
++        CHECK(modules_load() == 1 && calls == 0 && host_safe_asked == 1);
++        CHECK(host_prof_installs == 0 && prof_get() == OMK_PROF_NONE && !prof_keeps());
++        prof_service(5000);
++        CHECK(host_prof_services == 0);
++    } else {
++        CHECK(host_prof_installs == 1 && prof_get() == OMK_PROF_MONO(2));
++    }
++    log_flush();
++    store_save_now(st);
++}
++
+ int main(int argc, char **argv)
+ {
+     FILE *f;
+@@ -1492,6 +1536,8 @@ int main(int argc, char **argv)
+         test_load();
+     else if (!strcmp(argv[3], "power"))
+         test_power();
++    else if (!strncmp(argv[3], "psafe", 5))
++        test_prof_safe(argv[3]);
+     else if (!strncmp(argv[3], "recx", 4) && argc > 4)
+         test_rec_ext(argv[3], argv[4]);
+     else if (!strncmp(argv[3], "rec", 3))
+diff --git a/tests/host/test_stillready.c b/tests/host/test_stillready.c
+index 0c15008..de80d41 100644
+--- a/tests/host/test_stillready.c
++++ b/tests/host/test_stillready.c
+@@ -142,6 +142,11 @@ static int boot(const char *mode)
+         CHECK(log_host_has("stills ready: CADDRV held the stills of keys 1a00 in the last run but has not joined: released"));
+         stillready_loaded();                /* twice: nothing more */
+         CHECK(word == 0);
++    } else if (!strcmp(mode, "safe")) {     /* between boot1 and boot2: nobody joins, boot2 holds for both all the same */
++        CHECK(word == (k9 | k11 | k12));
++        stillready_unboot();
++        CHECK(word == 0 && sr->state(0) == 0 && !would_wait(11));
++        CHECK(log_host_has("stills ready: safe mode: the stills of keys 1a00 released"));
+     } else if (!strcmp(mode, "boot3")) {
+         CHECK(sr->state(0) == (k9 | k11) && word == (k9 | k11));
+         {
+-- 
+2.43.0
+

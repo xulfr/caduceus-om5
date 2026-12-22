@@ -23,6 +23,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **New Studio card** (`caduceus3-0034-c4c2ba64-debug-effects-strip.zip`, patches as 0034 plus the strip): **not camera-tested**, to be
   tried after 0034. The first section of `omkit3/CAMERA-TRIAL.md` on branch `claude/project-thread-egvqa4` is its list.
 
+- **Card 0035** (`caduceus3-0035-b12e9dcb-debug-effects-strip.zip`, branch `claude/project-thread-0067n2`, on top of the strip
+  branch): safe mode corrected (D91), SHA-256 `d3ad34a6…91ef`, after the owner's 0034 log. It replaces both cards above. **Not camera-tested.**
+
 ## Active work
 
 0. New Studio (the strip, D81-D90) on `claude/project-thread-egvqa4`, which is based on the 0034 branch. Built; the exhaustive
