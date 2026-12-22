@@ -176,7 +176,7 @@ static void rail_flow(void){
         K(OMK_KEY_UP);CHECK(!SK.rail && style.ws_tool==t);row_top();
         for(int v=0;v<strip_views(0,t);v++){
             CHECK(sk_view()==v);
-            int r=strip_rows(0,t,v);
+            int r=strip_rows(0,t,v,0);
             for(int i=0;i<r;i++){CHECK(sk_row()==i && !SK.rail);K(OMK_KEY_DOWN);}
             CHECK(SK.rail);K(OMK_KEY_UP);CHECK(!SK.rail && sk_row()==r-1);
             for(int i=r-1;i>0;i--)K(OMK_KEY_UP);
@@ -238,15 +238,16 @@ static void colour_flow(void){
     rear(2);front(9);row_top();front(3);down(2);front(3);snapshot("grade_lum");rear(9);CHECK(sk_at()==3);front(2);snapshot("grade_all");
     K(OMK_KEY_INFO);CHECK(sk_view()==1);row_top();CHECK(sk_param()==WP_GBLEND);front(1);CHECK(val(WP_GBLEND)==1);snapshot("grade_blend");
     down(1);CHECK(sk_param()==WP_BALANCE);front(2);CHECK(val(WP_BALANCE)==2);snapshot("grade_bal");K(OMK_KEY_INFO);CHECK(!sk_view());
-    tool(WT_DETAIL);row_top();K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);rear(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
-    down(1);rear(2);front(2);CHECK(val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain");
-    K(OMK_KEY_INFO);CHECK(!sk_view());      /* D102: everything on one screen, a row each */
-    down(1);rear(-5);CHECK(sk_param()==WP_HALATION);front(3);rear(1);CHECK(sk_param()==WP_HALATION+1);front(1);rear(1);front(-1);
+    tool(WT_DETAIL);rear(-9);K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
+    down(1);CHECK(SK.rail);up(1);            /* D103: a tile each; Down its rows, then the rail */
+    rear(1);CHECK(sk_param()==WP_GRAIN);front(2);down(1);CHECK(sk_param()==WP_GRAIN_TYPE);front(2);CHECK(val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain_type");
+    up(1);snapshot("grain");down(1);
+    rear(1);CHECK(sk_param()==WP_HALATION && !sk_row());front(3);down(1);CHECK(sk_param()==WP_HALATION+1);front(1);down(1);front(-1);
     CHECK(val(WP_HALATION)==3 && val(WP_HALATION+1)==1 && val(WP_HALATION+2)==-1 && val(WP_GRAIN_TYPE)==2);snapshot("halation");
-    down(1);rear(-5);CHECK(sk_param()==WP_GLOW);front(2);CHECK(val(WP_GLOW)==2);snapshot("glow");
-    down(1);rear(2);CHECK(sk_param()==WP_CLARITY);front(2);CHECK(val(WP_CLARITY)==2);snapshot("clarity");
-    down(1);CHECK(SK.rail);up(1);CHECK(sk_row()==4);
-    ws_effects_on=0;tool(WT_DETAIL);CHECK(strip_rows(0,WT_DETAIL,0)==2 && sk_row()==1);snapshot("detail_off");ws_effects_on=1;
+    rear(1);CHECK(sk_param()==WP_GLOW);front(2);CHECK(val(WP_GLOW)==2);snapshot("glow");
+    rear(2);CHECK(sk_param()==WP_CLARITY);front(2);CHECK(val(WP_CLARITY)==2);snapshot("clarity");
+    K(OMK_KEY_INFO);CHECK(!sk_view());down(1);CHECK(SK.rail);snapshot("rail_detail");up(1);CHECK(sk_at()==4);
+    ws_effects_on=0;tool(WT_DETAIL);CHECK(strip_picks(0,WT_DETAIL,0,0)==2 && sk_at()==1);snapshot("detail_off");ws_effects_on=1;
     tool(WT_FX);rear(1);CHECK(val(WP_EFFECT)==1);front(-2);snapshot("fx");
     rear(20);CHECK(val(WP_EFFECT)==ws_effect_count()-1);front(1);snapshot("fx_last");
     rear(-6);K(OMK_KEY_DELETE);
@@ -366,7 +367,7 @@ static void mono_strip_flow(void){
         CHECK(SK.rail && sk_place()==t+1 && mono.tool==t && !mono.dirty);snprintf(n,sizeof(n),"m_rail_%d",t);snapshot(n);
         K(OMK_KEY_UP);
         for(int v=0;v<strip_views(1,t);v++){
-            int r=strip_rows(1,t,v);
+            int r=strip_rows(1,t,v,0);
             for(int i=0;i<r;i++){CHECK(sk_row()==i && !SK.rail);K(OMK_KEY_DOWN);}
             CHECK(SK.rail);K(OMK_KEY_UP);row_top();K(OMK_KEY_INFO);
         }
@@ -382,10 +383,10 @@ static void mono_strip_flow(void){
     tool(MT_TONING);rear(-9);rear(1);CHECK(mono.draft.v[MC_TONING]==1);snapshot("m_toning");
     tool(MT_TONE);rear(-9);front(-3);rear(2);front(3);CHECK(mono.draft.v[MC_HIGH]>0);snapshot("m_tone");
     rear(1);CHECK(sk_at()==3);front(1);snapshot("m_tone_c");K(OMK_KEY_INFO);snapshot("m_tone_s");K(OMK_KEY_INFO);
-    tool(MT_DETAIL);row_top();front(2);down(1);front(2);CHECK(mono.draft.v[MC_SHARP]==2 && mono.draft.v[MC_GRAIN]==2);snapshot("m_detail");
-    down(1);front(2);down(1);front(1);down(1);front(-2);
+    tool(MT_DETAIL);rear(-9);front(2);rear(1);front(2);CHECK(mono.draft.v[MC_SHARP]==2 && mono.draft.v[MC_GRAIN]==2);snapshot("m_detail");
+    rear(1);front(2);rear(1);front(1);rear(1);front(-2);
     CHECK(mono.draft.v[MC_HALATION]==2 && mono.draft.v[MC_GLOW]==1 && mono.draft.v[MC_CLARITY]==-2);snapshot("m_glow");
-    mono_effects_on=0;row_top();down(1);snapshot("m_detail_off");down(1);CHECK(SK.rail);mono_effects_on=1;
+    mono_effects_on=0;CHECK(sk_at()==1);snapshot("m_detail_off");down(1);CHECK(SK.rail);mono_effects_on=1;
     tool(MT_FX);rear(1);front(-2);CHECK(mono.draft.v[MC_SHADING]!=0);snapshot("m_fx");
     for(int t=0;t<MT_COUNT;t++){static char n[32];tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"m_fold_%d",t);snapshot(n);K(OMK_KEY_DOWN);}
     more_at(SI_RECIPE);snapshot("m_more");K(OMK_KEY_OK);snapshot("m_recipe");K(OMK_KEY_MENU);
@@ -490,7 +491,7 @@ static void number_flow(void){
     open_visit();look(0);
     for(int t=0;t<WT_COUNT;t++)for(int v=0;v<strip_views(0,t);v++){      /* every number there is */
         tool(t);view_to(v);
-        for(int r=0;r<strip_rows(0,t,v);r++){
+        for(int r=0;r<strip_rows(0,t,v,0);r++){
             row_at(r);
             int n=strip_picks(0,t,v,r);
             for(int k=0;k<(n?n:1);k++){

@@ -226,7 +226,7 @@ static void sk_recipes(int steps)           /* along the list, stopping at its e
 /* ---- where in a tool ---- */
 static int sk_tool(void){return mono_visit?mono.tool:style.ws_tool;}
 static int sk_view(void){int t=sk_tool();return SK.view[mono_visit][t]%strip_views(mono_visit,t);}
-static int sk_row(void){int t=sk_tool();return strip_at(SK.row[mono_visit][t],strip_rows(mono_visit,t,sk_view()));}
+static int sk_row(void){int t=sk_tool();return strip_at(SK.row[mono_visit][t],strip_rows(mono_visit,t,sk_view(),strip_at(SK.pick[mono_visit][t],strip_picks(mono_visit,t,sk_view(),0))));}
 static int sk_at(void){int t=sk_tool();return strip_at(SK.pick[mono_visit][t],strip_picks(mono_visit,t,sk_view(),sk_row()));}
 static int sk_param(void)
 {
@@ -310,6 +310,7 @@ static void sk_pick(int steps)              /* along the line */
     if(p){                                  /* the twelve colours are a wheel; every other line stops at its ends */
         int to=sk_at()+steps;
         SK.pick[mono_visit][t]=!mono_visit&&t==WT_COLOUR?(to%12+12)%12:sk_clamp(to,0,p-1);
+        if(!mono_visit&&t==WT_DETAIL)SK.row[0][t]=0;     /* another tile: from its strength */
         return;
     }
     if(mono_visit)switch(t){
@@ -339,7 +340,6 @@ static void sk_pick(int steps)              /* along the line */
         }
         return;
     case WT_WB:ws_step(&wsd,WP_WBMODE,steps);return;
-    case WT_DETAIL:if(row==1)ws_step(&wsd,WP_GRAIN_TYPE,steps);return;
     case WT_FX:ws_step(&wsd,WP_EFFECT,steps);return;
     default:return;
     }
@@ -412,7 +412,7 @@ static void sk_updown(int dir)
         if(at>=n)sk_to_rail();else if(at<0)SK.fold=se.open;else se.sel=at;
         return;
     }
-    at=sk_row()+dir;n=strip_rows(mono_visit,sk_tool(),sk_view());
+    at=sk_row()+dir;n=strip_rows(mono_visit,sk_tool(),sk_view(),sk_at());
     if(at>=n)sk_to_rail();else if(at<0)SK.fold=1;else SK.row[mono_visit][sk_tool()]=at;
 }
 static void sk_mono_reset(int c){sk_mono_set(c,mono_at(&mono_lib,mono.base)->v[c]);}   /* as the look has it */
@@ -860,7 +860,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
         SK.rail=0;
         if(sk_kind()==SK_STOCK&&SK.stk){if(se.open&&h.idx<se.n)se.sel=h.idx;}
         else if(sk_lib()){if(h.idx<lib.n){if(lib.row[h.idx]!=sk_item())library_focus(lib.row[h.idx]);else sk_info();}}   /* the one shown: its card */
-        else{SK.pick[mono_visit][sk_tool()]=h.idx;if(h.sector>=0)SK.row[mono_visit][sk_tool()]=h.sector;}   /* Detail's: a row's part */
+        else{SK.pick[mono_visit][sk_tool()]=h.idx;if(h.sector>=0)SK.row[mono_visit][sk_tool()]=h.sector;}   /* a tile or a part of it, on Detail */
         return;
     case HIT_CTL:
         SK.rail=0;
@@ -899,7 +899,8 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
                 se.sel=h.sector;
             }else if(SK.sub==SB_NONE&&!sk_lib())SK.row[mono_visit][t]=h.sector;
         }
-        sk_pick(h.idx-sk_now());
+        if(!SK.sub&&!mono_visit&&sk_place()&&sk_kind()!=SK_STOCK&&t==WT_DETAIL)sk_turn(h.idx-sk_now());     /* grain's type is a row's number there */
+        else sk_pick(h.idx-sk_now());
         return;
     default:return;
     }

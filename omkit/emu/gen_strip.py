@@ -596,32 +596,32 @@ def colour_tools():
         leave(c, 6)
         yield c
 
-    c = colour('detail', 'Detail, effects off: sharpness, the five grain types and their strength, touch', 7)
-    frame(c, 7, 2, 1)
-    c('wait:100', param=57)
+    c = colour('detail', 'Detail, effects off: two tiles, sharpness and grain; the eleven grain types, touch', 7)
+    frame(c, 7, 1, 1)
+    c('wait:100', param=57, pick=0)
     limits(c, -5, 2)
-    slides(c, 0, -1, -5, 2)
+    slides(c, 0, 0, -5, 2)
     c('delete')
-    c('down', row=1, param=66)
-    c('sub+12', now=0)
+    c('sub-1', pick=1, row=0, param=66)
+    c('sub-1', pick=1)
+    limits(c, 0, 3)
+    c('down', row=1, param=74)
+    c('main-12', value=0, now=0)
     for i in range(1, 11):
-        c('sub-1', now=i)
-    c('sub-1', now=10)
-    c('sub+12', now=0)
-    c('main-24', value=0)
-    c('main-1', value=0)
-    c('main+1', value=1, dirty=1)
-    c('main+24', value=3)
-    c('main+1', value=3)
-    c('delete', value=0, now=0)
-    for i in (2, 4, 6, 8, 10, 8, 6, 4, 2, 1, 0):         # the five on screen follow the one chosen
-        c(f'on:item,{i},1', now=i, row=1)
-    c('on:ctl,0', row=0, param=57)
-    c('on:ctl,1', row=1, param=66)
-    c('main+2', value=2)
+        c('main+1', value=i, now=i)
+    c('main+1', value=10)
+    for i in range(9, -1, -1):                          # the arrows beside the name
+        c(f'on:item,{i},1', value=i, row=1, pick=1)
+    c('on:item,1,1', value=1)
+    c('delete')
+    c('down', rail=1)
+    c('up', rail=0, row=1, pick=1)
+    c('on:sector,0,0', pick=0, row=0, param=57)
+    c('on:sector,1,0', pick=1, row=0, param=66)
+    slides(c, 0, 1, 0, 3)
     c('menu', rail=1)
     c('delete', message='Reset')
-    c('up', rail=0, value=0, now=0)
+    c('up', rail=0, value=0)
     leave(c, 7)
     yield c
 
@@ -747,18 +747,19 @@ def mono_tools():
     leave(c, 4)
     yield c
 
-    c = mono('mono-detail', 'Mono Detail, effects off: sharpness and grain, touch', 5)
-    frame(c, 5, 2, 1)
-    c('wait:100', param=5)
+    c = mono('mono-detail', 'Mono Detail, effects off: two tiles, sharpness and grain, touch', 5)
+    frame(c, 5, 1, 1)
+    c('wait:100', param=5, pick=0)
     limits(c, -2, 2)
-    slides(c, 0, -1, -2, 2)
+    slides(c, 0, 0, -2, 2)
     c('delete', value=0)
-    c('down', row=1, param=3)
+    c('sub-1', pick=1, param=3)
+    c('sub-1', pick=1)
     limits(c, 0, 3)
-    slides(c, 1, -1, 0, 3)
-    c('on:ctl,0', row=0, param=5)
-    c('on:ctl,1', row=1, param=3, value=0)
-    c('main+2', value=2)
+    slides(c, 0, 1, 0, 3)
+    c('on:sector,0,0', pick=0, param=5)
+    c('delete', value=0)
+    c('on:sector,1,0', pick=1, param=3)
     c('menu', rail=1)
     c('delete', message='Reset')
     c('up', rail=0, value=0)
@@ -791,46 +792,46 @@ def mono_tools():
 
 def effects_on():
     fx = {'cadcolor': {'effects': 'on'}}
-    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: halation, glow and clarity under grain, every number', 7, **fx)
-    frame(c, 7, 5, 1)
+    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: five tiles, every number of halation, glow and clarity', 7, **fx)
+    frame(c, 7, 1, 1)
     c('info', view=0, row=0)                            # nothing behind INFO (D102)
-    for _ in range(2):
-        c('down')
-    for row, first in ((2, 58), (3, 61)):
-        c('sub+3', row=row, pick=0, param=first)
+    c('sub-1', pick=1, param=66)
+    for pick, first in ((2, 58), (3, 61)):
+        c('sub-1', pick=pick, row=0, param=first)
         for k in range(3):
             if k:
-                c('sub-1', pick=k, param=first + k)
+                c('down', row=k, param=first + k)
             limits(c, *((-2, 2) if k else (0, 5)))
-        c('sub-1', pick=2)
-        c('down', row=row + 1)
-    c('wait:100', row=4, param=68)
+    c('down', rail=1)
+    c('up', rail=0, pick=3, row=2)
+    c('sub-1', pick=4, row=0, param=68)                 # another tile: from its strength
+    c('sub-1', pick=4)
     limits(c, -5, 5)
-    for row in (2, 3):
-        for k in range(3):
-            slides(c, row, k, *((-2, 2) if k else (0, 5)))
-            c('delete')
-        c(f'on:sector,0,{row}', row=row, pick=0)
-    slides(c, 4, -1, -5, 5)
+    slides(c, 0, 4, -5, 5)
     c('delete')
-    for row, p in ((0, 57), (1, 66), (2, 58), (3, 61), (4, 68)):
-        c(f'on:ctl,{row}', row=row, param=p)
+    for pick in (2, 3):
+        c(f'on:sector,{pick},0', pick=pick, row=0)
+        for k in range(3):
+            slides(c, k, pick, *((-2, 2) if k else (0, 5)))
+            c('delete')
+    for pick, p in ((0, 57), (1, 66), (2, 58), (3, 61), (4, 68)):
+        c(f'on:sector,{pick},0', pick=pick, row=0, param=p)
     c('menu', rail=1)
     c('delete', message='Reset')
     leave(c, 7)
     yield c
 
-    c = mono('fx-mono', 'Mono Detail with effects on: halation, glow, clarity under grain', 5, **fx)
-    frame(c, 5, 5, 1)
-    for row, (p, lo, hi) in enumerate(((5, -2, 2), (3, 0, 3), (10, 0, 5), (11, 0, 5), (14, -5, 5))):
-        if row:
-            c('down', row=row)
+    c = mono('fx-mono', 'Mono Detail with effects on: five tiles', 5, **fx)
+    frame(c, 5, 1, 1)
+    for pick, (p, lo, hi) in enumerate(((5, -2, 2), (3, 0, 3), (10, 0, 5), (11, 0, 5), (14, -5, 5))):
+        if pick:
+            c('sub-1', pick=pick, row=0)
         c('wait:100', param=p)
         limits(c, lo, hi)
-        slides(c, row, -1, lo, hi)
+        slides(c, 0, pick, lo, hi)
         c('delete')
-    for row in range(5):
-        c(f'on:ctl,{row}', row=row)
+    for pick in range(5):
+        c(f'on:sector,{pick},0', pick=pick, row=0)
     c('menu', rail=1)
     c('delete', message='Reset')
     leave(c, 5)

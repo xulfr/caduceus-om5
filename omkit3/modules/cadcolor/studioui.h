@@ -68,7 +68,7 @@ struct strip_ui {
 int strip_colour_param(int tool, int view, int row, int pick, const struct recipe *v);
 int strip_mono_param(int tool, int view, int row, int pick, const struct mono_look *l);
 int strip_views(int mono, int tool);        /* the tool's views, at least 1 */
-int strip_rows(int mono, int tool, int view);
+int strip_rows(int mono, int tool, int view, int pick);
 int strip_picks(int mono, int tool, int view, int row);     /* the places along the line the strip keeps itself; 0: the
                                                                recipe's own choice (a look, a mode, an effect), or none */
 int strip_at(int v, int n);                 /* v held in 0..n-1 */

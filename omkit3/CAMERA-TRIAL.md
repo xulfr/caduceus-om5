@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 
-Card `caduceus3-0041-8b484e62-debug-effects-strip.zip`. **It replaces cards 0039 and 0041-cf16fc67** (the same but for step 16). Host tests and OM-Emu only: not camera-tested.
+Card `caduceus3-0041-b2f7843d-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67` and `8b484e62`** (the same but for steps 16 to 19). Host tests only when it was handed over: not camera-tested.
 Copy your recipes over as described above. Do the steps in order. Stop at a restart that the steps do not ask for, a freeze, a
 blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
 
@@ -62,17 +62,20 @@ blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with t
 
 **Detail**
 
-16. In a colour recipe open Detail. Press **Down** past Grain: Halation, Glow, Clarity. On Halation and Glow the rear dial picks strength,
-    radius or threshold, the front dial changes it. Set Halation or Glow high, press OK, photograph a bright light: the photo shows it
-    (the screen does not). A mono recipe's Detail has the same five rows.
+16. In a colour recipe open Detail: five tiles. What is off says Off and is dimmed. The **rear dial** picks a tile, the **front dial**
+    changes its strength. On Grain, press **Down** and turn the front dial: the type. On Halation and Glow, **Down** goes to radius
+    and threshold.
+17. With a finger: tap a tile, drag the slider under it, tap the arrows beside the grain type.
+18. Set Halation or Glow high, press OK, photograph a bright light: the photo shows it (the screen does not).
+19. A mono recipe's Detail: the same five tiles, one number each.
 
-If card 0041-cf16fc67 is already in the camera, copying this one over it is step 13. Steps done on that card need no repeat.
+If an earlier 0041 (`cf16fc67`, `8b484e62`) is in the camera, copying this one over it is step 13. Steps done on those need no repeat.
 
 Please also say: do the wheels follow your finger well, and is the text on the Colour grade screen large enough?
 
 What we read in the log: 2 and 3 `the camera's half-press call with the shutter not pressed`, `pm: entry`; 4 and 5 `fx: set up`, `grain:
 allocator large layout from the start`, `stills ready: a still of key .. waited`; 13 `the OMKit files were replaced while this run went on`;
-14 `card: back after`; 15 the photo after it in the log; 16 the effects on that still.
+14 `card: back after`; 15 the photo after it in the log; 18 the effects on that still.
 
 ## Two cards (2026-12-22): the list for the maintainer's Drawing and Settings and profile
 

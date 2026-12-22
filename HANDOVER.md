@@ -22,10 +22,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0039** (`caduceus3-0039-e9e70cf5-debug-effects-strip.zip`, SHA-256 `0a430e65…6541`): camera-tested by the owner 2026-12-22
   17:23: most of it works, no restarts reported; faults: Studio closed once after power-on, the first photo without glow (D100), Colour
   grade unclear (D101). The lone slider was dropped (D98).
-- **Card 0041** (`caduceus3-0041-8b484e62-debug-effects-strip.zip`, SHA-256 `3ebf3d06…01ce`, branch `claude/project-thread-mnb854`): 0039 and
-  D98 to D102: Colour grade as four large wheels, recipes open on HSL, Recipes on the rail, the start-up faults, the restart after a USB
-  copy. **Not camera-tested.** It replaces 0039, and the first 0041 (`cf16fc67`), which has
-  Halation, Glow and Clarity still behind INFO.
+- **Card 0041** (`caduceus3-0041-b2f7843d-debug-effects-strip.zip`, SHA-256 `f93c8e80…dd41`, branch `claude/project-thread-mnb854`): 0039 and
+  D98 to D103: Colour grade as four large wheels, recipes open on HSL, Recipes on the rail, the start-up faults, the restart after a USB
+  copy. **Not camera-tested.** It replaces 0039, and the earlier 0041s (`cf16fc67`, `8b484e62`),
+  which differ in Detail only. Given to the owner before its emulator cases ran, at their request.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
 - The list for card 0041 is the first section of `omkit3/CAMERA-TRIAL.md`; the OM Kit card's steps 8 to 15 are the next one.
@@ -34,7 +34,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 1. Card 0041 waits for the owner's test. Then one answer on each pull request with the results of both cards, with e445675 pushed to
    Settings and profile.
-2. New Studio (the strip, D81-D102): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
+2. New Studio (the strip, D81-D103): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. Branch `claude/project-thread-mnb854` holds patches 0032-0041 and the new Studio (it continues `qrkgxt`, `6z22f0`, `xponuh` and
    `i7uf63`). Not on `main` yet: merge once the camera test passes.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
