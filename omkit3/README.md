@@ -70,4 +70,6 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   `modules/cadcolor/stripui.h`, keys and touch in `stripkeys.h`; `[CADCOLOR] ui = classic` brings the old panels back.
   Host: all module, extension and core tests pass, `test_stripflow` with 20,000 random keys. OM-Emu: `run_strip.py` (62 cases; the faults it found are fixed, D90)
   passes; `run_scp.py` and `run_pmto.py` as before, `studio-scp-mono-home` and `studio-scp-cp1` still failing.
+  Card 0039 (D93-D97, branch `claude/project-thread-qrkgxt`): host tests, the 65 strip cases, `run_pmto.py` and eight of OM Kit's own
+  start, profile and drawing cases pass; `run_scp.py` as before. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

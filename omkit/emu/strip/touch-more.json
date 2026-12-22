@@ -11,5 +11,6 @@
   ["menu", {"sub": 0}],
   ["on:item,0", {"grid": 0, "sub": 0}],
   ["on:item,0", {"sub": 0, "place": 4, "rail": 0}],
-  ["wait:3000", {"copies": 1, "job": 0, "dirty": 0}]
+  ["wait:3000"],
+  ["on:rail,9", {"place": 9, "copies": 1, "job": 0, "dirty": 0}]
  ]}

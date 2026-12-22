@@ -232,16 +232,16 @@ def looks():
     c('menu', sub=0, visit=1, item=1)
     c('up', grid=0, sub=6)
     c('on:item,1', grid=1, sub=6)
-    c('on:item,1', sub=6)
-    c('wait:3000', job=0, message='Favourite updated', item=1, sub=6)
+    c('on:item,1', sub=6, item=1)           # done by touch: no key's release follows, so the record says it at the next key
+    c('wait:3000')
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
     c('menu', sub=0)
     c('up', sub=6, grid=0)
     c('ok', sub=0, place=4, rail=0, message='Your copy: Velvia 50 2')
-    c('wait:3000', copies=1, item=4, job=0, dirty=0)
+    c('wait:3000')                          # open at once, saved behind it: said at the next key
     own = c.keep()
-    c('main+1', value='^' + own, dirty=1)
+    c('main+1', value='^' + own, dirty=1, copies=1, item=4, job=0)
     c('menu', rail=1)
     c('menu', place=0, item=4)
     c('wait:3000', copies=1)
@@ -977,10 +977,9 @@ def more():
     yield c
 
     c = colour('more-name', 'New from this and Rename: the letters, both dials, the trash, empty and used names', 9)
-    c('on:item,0', grid=0)
-    c('ok', sub=0, place=4, rail=0, message='Your copy: Portra 400 2')
-    c('wait:3000', copies=1, job=0, item=4, dirty=0)
-    c('on:rail,9', place=9)
+    c('on:item,0', sub=0, place=4, rail=0, message='Your copy: Portra 400 2')      # the first item is picked already
+    c('wait:3000')
+    c('on:rail,9', place=9, copies=1, job=0, item=4, dirty=0)
     c('on:item,5', grid=5)
     c('ok', sub=4, letter=0)
     c('sub+5', letter=0)
@@ -1029,10 +1028,9 @@ def more():
     yield c
 
     c = colour('more-name-touch', 'The name screen and Delete? by touch', 9)
-    c('on:item,0', grid=0)
     c('on:item,0', sub=0, place=4)
-    c('wait:3000', copies=1, item=4)
-    c('on:rail,9', place=9)
+    c('wait:3000')
+    c('on:rail,9', place=9, copies=1, item=4)
     c('on:item,5', grid=5)
     c('on:item,5', sub=4, letter=0)
     for i in (1, 3, 0):
@@ -1197,7 +1195,7 @@ def longer():
     c('ok', state='0x403')
     c('ok', state='0x418', visit=3)
     c('wait:900', copies=1)
-    c('tool:4', value=6, copies=1, dirty=0)
+    c('on:rail,4', value=6, copies=1, dirty=0)
     c('menu', rail=1)
     c('menu', place=0, copies=1)
     c('tool:3', place=3)                           # seen, not changed
@@ -1222,8 +1220,8 @@ def longer():
     c('sub+2', kind=0)
     c('up', sub=6)
     c('ok', sub=0, place=4)
-    c('wait:3000', copies=1, message='Your copy: Portra 400 2')
-    c('ok', visit=0)
+    c('wait:3000', message='Your copy: Portra 400 2')
+    c('ok', visit=0, copies=1)
     c('wait:3000', state='0x108')
     yield c
 
@@ -1231,8 +1229,8 @@ def longer():
     c('sub+2', kind=0)
     c('up', sub=6)
     c('ok', sub=0, place=4)
-    c('wait:3000', copies=1)
-    c('menu', rail=1)
+    c('wait:3000')
+    c('menu', rail=1, copies=1)
     c('menu', place=0)
     c('delete', sub=5)
     c('sub-1', choice=1)

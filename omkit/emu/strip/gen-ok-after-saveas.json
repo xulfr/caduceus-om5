@@ -3,7 +3,7 @@
   ["turn:sub+2", {"kind": 0}],
   ["up", {"sub": 6}],
   ["ok", {"sub": 0, "place": 4}],
-  ["wait:3000", {"copies": 1, "message": "Your copy: Portra 400 2"}],
-  ["ok", {"visit": 0}],
+  ["wait:3000", {"message": "Your copy: Portra 400 2"}],
+  ["ok", {"visit": 0, "copies": 1}],
   ["wait:3000", {"state": "0x108"}]
  ]}
