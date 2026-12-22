@@ -11,9 +11,48 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 - Studio is on (`[CADCOLOR] studio = on`; the debug card also logs each Studio key as `trace:` lines). Its screens
   are drawn by core's renderer (the service `core.draw`); a touch over Studio's whole screen goes to Studio, not to the
   camera's screen under it (`[CADDRV] touch = pass` gives every touch back to the camera).
-- **Safe mode.** `OMKIT/START.REC` records each start. If the camera stops twice in a row while the same extension or
-  module starts, it is turned off and the log says so at every start (delete `OMKIT/START.REC` to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
+- **Safe mode.** Core records each start in its store. If the camera stops twice while the same extension or module
+  starts, with no completed start in between, it is turned off and the log says so at every start (copy a new version of
+  the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
+
+## Card 0034 (2026-12-21): Drawing run in the emulator
+
+Card `caduceus3-0034-a67691cb-debug-effects.zip`. **Use this one instead of card 0033**: the same, with one fault fixed that
+the emulator showed (D80). After Studio closes, core waits a moment before it puts the camera's own display back; every
+other time that wait was skipped. It is in cards 0032 and 0033, and older ones, too. The list under card 0033 is the
+list for this card. Also look at:
+- **Closing Studio, several times in a row.** Each close may take up to about half a second before the camera's own screen
+  answers keys, every time alike. Longer than that, or a freeze or a restart, is worth telling, with the log.
+- `ui: full screen over` in the log ends in `N ms after the end`. N is never a number in the billions any more.
+
+## Card 0033 (2026-12-21): the second OM Kit review round
+
+Card `caduceus3-0033-2f54eeb8-debug-effects.zip`. Host tests only; nothing should look different from card 0030 (D79). Everything under card 0032 still
+applies. Please look at these first:
+- **Studio opening and closing.** Open it, close it with MENU, apply a look with OK, leave with a half-press, a few times
+  each. The log has `ui: full screen: the strip's C3D drawing starts as kind 7` at each opening and `ui: full screen over`
+  after each close, with `0 blank frames`. A black screen for a moment on closing, or a number above 0, is worth telling.
+- **Moving away under Studio.** If any key or dial moves the picture mode screen while Studio is up, the log says
+  `ui: full screen: taken down, the strip is not the current item any more`. That should not happen: send the log.
+- **The first shot.** The very first power-on with this card does not set the last profile at once. From the second
+  power-on it does, as before: `profiles: the last run's ... in force from the start, until its owner CREATPRF takes the
+  service`.
+- **A half-press at power-on.** With the shutter half-pressed while the camera starts, the look or profile is there.
+
+## Card 0032 (2026-12-21): the OM Kit reviews folded back
+
+Card `caduceus3-0032-dc99ecc5-debug-effects.zip`. Nothing should look different from card 0030; the changes are inside
+core (D78). Please check:
+- **The usual round** (items below): boot, the quick picture, Studio, the effects. Anything that worked on 0030 and
+  does not now is a regression of this card.
+- **Safe mode, INFO.** Hold INFO from before the lever until Live View. The log says `safe mode (the platform's safe key
+  held at start): no extension or module loads`, and the camera runs stock. Power off and on without INFO: everything
+  is back. Tell me whether INFO was seen every time (the OM Kit maintainer asked whether it is reliable at a cold
+  start). `OMKIT\START.REC` from older cards is no longer used: it can be deleted.
+- **The log at start**: `hooks: core: N sites` is larger now (core's whole list), `CADDRV: ... sites in` as before, and
+  no `is held by core` or `in its region is core's` line. Each module's load and init times are on their own line,
+  `boot: modules (load+init ms): ...`.
 
 ## What to try, in order
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,

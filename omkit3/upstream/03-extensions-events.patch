@@ -1,0 +1,2631 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 20:05:09 +0000
+Subject: [PATCH] feat(core): Platform extensions (OMKIT\EXT\NAME.OMX) and
+ named events (on_named, API 24).
+
+Parts three and four of Discussion #5, in one change because the extension's table
+carries its events: without them an extension has no way to share a site but a second
+owner, which the broker refuses.
+
+Extensions. A card file built for one platform and firmware, loaded after core's own
+hooks and before any module, in [extensions] order (at most 4). It is a module in every
+other way (name, config section, store, folder, memory, the module API) and changes
+firmware only through the broker: its file declares every site, word and RAM region it
+will claim and the memory it takes (res/claims.txt, mkmod.py --ext), checked before any
+of its code runs; claims are made in ext_init and committed last; committed ones stay.
+- The header carries the platform's extension API level (om5m2: 1, OM5M2_EXT_LEVEL); a
+  newer one is refused. One built outside OMKit's tree is logged as third-party.
+- Safe mode: one start record, OMKIT\START.REC, for extensions and modules. Two
+  unfinished starts in a row in the same init turn it off until a new file (CRC) or the
+  record is deleted; a power-off is not a stop; the platform's safe key (om5m2: INFO)
+  held at start loads nothing.
+- Other loaders' claims from OMKIT\CLAIMS.TXT are refused by name; the broker's census
+  is logged after the extensions.
+- HELLOX, the sample: offers a service and calls the firmware's sleep; changes nothing.
+
+Named events. An extension declares "<extension>.<event>" (ev_declare) and raises it
+from its own hook (ev_raise); the platform's driver can declare its own before any
+extension (drv_offers, ev_declare_drv; om5m2 declares none yet). Modules take them with
+on_named, with the phases, priorities, next() and overrides of on().
+
+Host tests: test_mod ext, extfail, rec1..rec6; test_mkmod (--ext, levels).
+---
+ Makefile                                      |  11 +-
+ docs/architecture.md                          |   9 +-
+ docs/extensions.md                            | 163 ++++++
+ docs/sdk.md                                   |  11 +-
+ src/core/api.c                                |  12 +
+ src/core/event.c                              | 145 +++++-
+ src/core/ext.c                                |  28 +
+ src/core/include/omk_drv.h                    |   5 +
+ src/core/include/omk_ev.h                     |   7 +
+ src/core/include/omk_mod.h                    |  33 +-
+ src/core/main.c                               |   2 -
+ src/core/module.c                             | 490 +++++++++++++++++-
+ src/ext/Makefile                              |  58 +++
+ src/ext/ext.ld                                |  14 +
+ src/ext/include/omk_ext.h                     |  76 +++
+ src/ext/include/omk_om5m2.h                   |  10 +
+ src/platform/om5m2/fw1100/drv.c               |  23 +
+ src/platform/om5m2/fw1100/ext/hellox/hellox.c |  47 ++
+ src/platform/om5m2/fw1100/ext/hellox/hellox.s |   9 +
+ .../om5m2/fw1100/ext/hellox/res/claims.txt    |   3 +
+ src/sdk/include/omk_api.h                     |   8 +-
+ tests/host/host_drv.c                         |  11 +
+ tests/host/host_drv.h                         |   1 +
+ tests/host/run.sh                             |  16 +
+ tests/host/test_mod.c                         | 428 ++++++++++++++-
+ tests/test_mkmod.py                           |  36 ++
+ tools/mkmod.py                                | 128 ++++-
+ 27 files changed, 1688 insertions(+), 96 deletions(-)
+ create mode 100644 docs/extensions.md
+ create mode 100644 src/core/ext.c
+ create mode 100644 src/ext/Makefile
+ create mode 100644 src/ext/ext.ld
+ create mode 100644 src/ext/include/omk_ext.h
+ create mode 100644 src/ext/include/omk_om5m2.h
+ create mode 100644 src/platform/om5m2/fw1100/ext/hellox/hellox.c
+ create mode 100644 src/platform/om5m2/fw1100/ext/hellox/hellox.s
+ create mode 100644 src/platform/om5m2/fw1100/ext/hellox/res/claims.txt
+
+diff --git a/Makefile b/Makefile
+index 3275377..67dca74 100644
+--- a/Makefile
++++ b/Makefile
+@@ -30,14 +30,14 @@ PYTHON ?= python3
+ # -fno-strict-aliasing: the code reads records, headers and firmware memory through pointers of other types (u8 buffers
+ # as u16/u32 words, structures over arena blocks), as embedded code usually does; the type-based alias rule must not
+ # let the optimizer reorder such reads and writes
+-CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-strict-aliasing -nostdlib -Wall -Wextra -Isrc/core/include -Isrc/sdk/include $(KIND_CFLAGS) $(EXTRA)
++CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-strict-aliasing -nostdlib -Wall -Wextra -Isrc/core/include -Isrc/sdk/include -Isrc/ext/include $(KIND_CFLAGS) $(EXTRA)
+ # The parts of a debug build alone: the task dump, the debug service with its RAM ring, the test scenario and its run
+ # without hands, the memory probe; the driver's read-only probes of the effects' pipeline. The other files keep their
+ # debug parts under #ifdef OMK_DEBUG (the phase `raw`, fxphase.o and fxraw.o, is in both kinds: its trace, dump and full
+ # report are its debug parts)
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -186,7 +186,7 @@ card: $(OUT)/CORE.BIN
+ HOST_CC ?= gcc
+ TEST := $(OUT)/test
+ HOST_CFLAGS := -std=gnu99 -Wall -Wextra -Werror $(KIND_CFLAGS)
+-HOST_INC := -Isrc/core/include -Isrc/sdk/include -Itests/host
++HOST_INC := -Isrc/core/include -Isrc/sdk/include -Isrc/ext/include -Itests/host
+ HOST_CORE := $(addprefix src/core/,clock.c mem.c cfg.c log.c store.c util.c power.c prof.c isp.c dsp.c hook.c $(if $(filter debug,$(BUILD)),dring.c debug.c shoot.c handsfree.c memprobe.c))
+ HOST_DEPS := src/core/include/*.h src/sdk/include/*.h tests/host/host_drv.h tests/host/host_drv.c
+ HAVE_TC = $(shell command -v $(TC)gcc 2>/dev/null)
+@@ -205,10 +205,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+ 
+-$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
++$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/ext.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
+ 		$(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+-	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c \
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/ext.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c \
+ 		tests/host/host_drv.c tests/host/test_mod.c -o $@
+ 
+ $(TEST)/test_ispb: src/modules/filmlook/edits.c src/modules/filmlook/*.h tests/host/test_ispb.c src/sdk/include/*.h
+@@ -306,6 +306,7 @@ $(TEST)/test_dial2: src/platform/$(PLATFORM)/dial2.h tests/host/test_dial2.c src
+ # HELLO.OMM and hello.elf for the loader and mkmod tests, when the MN10300 toolchain is there
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
++	$(if $(HAVE_TC),@$(MAKE) -s -C src/ext EXT=hellox BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null 2>&1)
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_hook $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 012651a..ae53c90 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -219,7 +219,14 @@ patch bytes `core` changed. The rules:
+   outlive OMKit in flash (section 4.1 of CONTRIBUTING);
+ - refusals name both owners in the log, and `hook_census` logs one line per owner.
+ 
+-Nothing outside `core` makes claims yet: the platform extensions that use the broker follow in their own change.
++**Platform extensions** ([extensions.md](extensions.md)) are the broker's users: card files of the platform layer,
++loaded after `core`'s own hooks and before the modules. Other loaders' claims are read from `OMKIT\CLAIMS.TXT`, so no
++claim patches bytes another loader changed either.
++
++**Sharing a site `core` holds** goes through events, never a second owner: the driver declares named events of its own
++inside `core`'s hook handlers (`drv_offers`, `ev_declare_drv`), an extension declares its own (`ev_declare`), and
++modules take them by name (`on_named`). Work that must run on any CPU is a service `core` offers (`svc_offer_core`), so
++no extension code runs in `core`'s hooks.
+ 
+ Modules never install hooks. A module that needs to react to a firmware function uses an **event** (section 7.1); a
+ module that needs to change what the camera does uses a **service** of `core`. A new need means a new event or service in
+diff --git a/docs/extensions.md b/docs/extensions.md
+new file mode 100644
+index 0000000..73430af
+--- /dev/null
++++ b/docs/extensions.md
+@@ -0,0 +1,163 @@
++# Platform extensions
++
++A platform extension is a card file, `OMKIT\EXT\NAME.OMX`, that adds firmware work to `core` without changing `core`:
++new hook sites, firmware tables, events and services. It is built for one platform and firmware, and it is part of the
++platform layer: unlike a module it may know firmware addresses. Unlike the driver it is optional: a card loads only the
++extensions its `OMKIT.INI` names, so a feature only some cards want costs the others nothing at boot.
++
++Nothing is flashed. `core` loads an extension into RAM at every start, as it loads modules; its hooks exist in memory
++only. Taking the card out, or turning the extension off, gives the camera without it.
++
++## 1. Loading
++
++```ini
++[extensions]
++HELLOX = on          ; OMKIT\EXT\HELLOX.OMX
++```
++
++- Line order is load order. `NAME = off` leaves one out. At most 4.
++- `core` loads the extensions once, after its own hooks and before any module (the first pass of `[modules]`), so an
++  extension's services and events exist before the modules look for them, and a feature on the still's path can be
++  ready before any module.
++- The file is checked as a module's is (header, sizes, CRC) and, first, its **platform tag** - the driver's name, for
++  example `om5m2 fw1100` - and the **extension API level** it was built for: the platform's own number
++  (`<PLATFORM>_EXT_LEVEL` in `src/ext/include/omk_<platform>.h`, om5m2: 1), not newer than the driver's. The log says
++  whether it is OMKit's own (built in this tree, `src/platform/<platform>/ext/`) or **third-party** (built outside it:
++  `tools/mkmod.py --ext` sets the header's flag unless `--in-tree`), with its level. Then
++  its **declared claims** (section 2.1) are checked against the camera before any of its code runs. Any refusal leaves
++  it out with a log line.
++- **Safe mode: the start record.** `core` keeps one record, `OMKIT\START.REC`, for the extensions and the modules:
++  before each `ext_init` or `module_init` it writes whose init runs (`*` while the event hooks go in), and `running`
++  once the camera runs with them all. Found unfinished at the next start, after a run that did not end with a
++  power-off: the first time, the one named is tried again (logged); a second start in a row that stops in the same one
++  turns it **off for good** - logged at every start with the reason, until a new version of its file (another CRC) is
++  copied or the record deleted. A stop while the event hooks went in names no culprit: nothing loads that start only.
++  A power-off during the loading is not a stop. Holding the platform's **safe key** while `core` starts loads no
++  extension and no module and leaves the record alone (om5m2: INFO - not the half-press, which a shot taken at once
++  after power-on holds).
++- **Other loaders.** `OMKIT\CLAIMS.TXT` lists firmware ranges another loader on the same camera patches, a line
++  `OWNER ADDRESS LENGTH` each (hex address, `#` comments). The broker refuses any claim or declaration over them and
++  names the owner in the log.
++- An extension shares the modules' name space: its name gives it a config section `[NAME]`, a store, a folder
++  `OMKIT\NAME`, a memory owner (`[NAME] memory`), like a module's. A module of the same name is refused.
++- Before the first extension the platform's driver may declare **named events of its own** (`ev_declare_drv`, names
++  `<platform>.<event>`) and `core` may offer **services for the platform** (`svc_offer_core`, `core.*` or
++  `<platform>.*`); extensions and modules find them by name. om5m2 declares none yet (`omk_om5m2.h`).
++- The log: `extension NAME 1.0: image ...`, then `extensions: N running, M failed` and the broker's census (one line
++  per owner of hook sites, one per other loader's claim).
++
++## 2. Entry and tables
++
++```c
++#include "omk_ext.h"             /* src/ext/include: the module API plus the extension's driver table */
++
++int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x);
++```
++
++`api` is the whole module API: log, config, memory, store, files, events (`on`), deferred and periodic calls,
++`on_power`, services (`svc_offer`, `svc_find`). `x` (`omk_ext_api`, grows only; `x->version` is the platform's extension API level) adds:
++
++| Entry | What |
++|---|---|
++| `hook_begin`, `hook_jump`, `hook_word`, `hook_region`, `hook_commit`, `hook_release`, `word_set` | the broker (architecture.md, section 6, and section 2.2 below) |
++| `lock`, `unlock`, `cpu`, `ticks`, `task_current` | the platform's primitives |
++| `code_read` | firmware memory past the cache (no cache primitive: cache rules are the broker's and the driver's) |
++| `ui_state`, `ui_held` | the application's state; whether `core` holds card writes (a half-press, a passing state) |
++| `ev_declare`, `ev_raise` | named events (below) |
++
++What `core` shares of a site it holds is a named event the driver declares, and what it does for an extension on any
++CPU is a service `core` offers. No extension code runs in `core`'s hooks.
++
++### 2.1. Declared claims
++
++Every site an extension will claim and every firmware RAM region it will write is declared in its file, with the
++memory it needs: `res/claims.txt`, compiled by `tools/mkmod.py` into the resource `0x8001` (`omk_mod.h`, `omx_claim`):
++
++```
++jump   0x60ed5c18  cf f0 f8 fe c8      # the stock bytes the jump displaces (5..8)
++word   0x61234464  0x60ed6476          # an aligned word and its stock value
++region 0x6407f540  0x80000             # RAM the extension writes word by word
++memory 65536                           # the most arena memory it takes, its image included
++```
++
++Before `ext_init` `core` checks each one: the stock bytes are the camera's, no other owner (`core`, another extension,
++another loader's `CLAIMS.TXT`) holds or declared any of its bytes, the memory is free. A failure leaves the extension out
++without running any of its code. Afterwards the broker refuses any claim outside the declarations. The same file lets
++other tools see what the extension touches, for example a checker of the declared sites against a dump of the
++firmware's memory.
++
++### 2.2. The broker's rules
++
++- **One owner per byte.** A site another owner holds is refused, never chained: to join what `core` or another
++  extension does at a site, use its events.
++- **Claims are made in `ext_init` only, and committed as its last step.** Claims left uncommitted when `ext_init`
++  returns are dropped; `hook_begin` refuses after it.
++- **A committed claim stays in until power-off.** `hook_release` refuses it (-3): a task of another CPU may be inside a
++  displaced instruction or the extension's code at any time, and nothing tells when none is. If `ext_init` fails after
++  a commit, its claims stay in with the extension's image and memory (its hooks may still run); its services, events
++  and handlers are withdrawn, and the log says so.
++- **Never a cell the camera saves itself.** A word or region declared over the settings the camera saves to flash
++  (om5m2: the settings store and its byte copies, `drv_saved_cells`) is refused at load (-5, logged): a change there
++  would reach the camera's flash at its next save. Settings go through a service of the platform's, never a claim.
++- **Words switch through the broker.** `hook_word` with the stock value reserves a word; `hook_region` reserves RAM;
++  `word_set(claim, addr, expect, value)` changes one of them later, on CPU 0, only if it holds `expect`. The driver
++  writes past the cache under the lock, with the writing CPU's line written back and dropped before and after - never
++  a bare invalidate (`docs/platform/om5m2/memory.md`, section 6). A section the firmware unpacks again (om5m2: 6 and 7,
++  at a sleep or a language change) puts its stock bytes back: `word_set` then answers -2.
++- **No site in a section that is not in place** (`drv_code_ready`): on om5m2 the loader waits for all ten sections, so
++  every declared address is in place when the extensions load.
++
++Rules - the driver's own:
++
++- firmware is changed only through the broker; a jump site is the platform's jump (`DRV_JUMP_LEN`), on one
++  instruction cache line, displacing only instructions without relative addresses (architecture.md, section 6);
++- hook code runs in the firmware's task, on the CPU that runs the site: short, no card, no sleep, shared state past the
++  cache (`api->alloc` gives arena memory, which is past the cache on the camera);
++- card and module work in the core task (`ext_init`, `every`, `defer`, power handlers).
++
++If `ext_init` returns other than 0, `core` withdraws its services and events and drops its handlers; its uncommitted
++claims are dropped, committed ones stay (section 2.2). Committing last keeps that case to a bug.
++
++### Named events
++
++An extension can declare an event of its own, so a new event needs no new `core` code and no event number:
++
++```c
++u32 id;
++x->ev_declare(self, "hellox.tick", OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, sizeof(my_data),
++              install_my_hook /* or 0 */, &id);
++...
++x->ev_raise(self, id, &data, call_the_firmware, regs);   /* from its trampoline, CPU 0 */
++```
++
++Modules take it by name (`api->on_named`, API 24) with the same phases, priorities, `next()` and the
++`[NAME] event_<name>` overrides as the platform's events; `core` keeps dispatching (one invocation at a time, the
++notifications on a copy). `install`, when given, is called once after the modules have loaded if any handler exists, as
++`core` installs the driver's event hooks; an extension that failed declares nothing modules can register for.
++
++## 3. Calling the firmware
++
++An extension links against its platform's firmware symbols (`src/platform/<platform>/fw.ld`) and calls them as the
++driver's thunks do (`call f_sleep,[d2],8`). Its image is linked at 0 and relocated at load: `tools/mkmod.py --ext`
++lists the 32-bit fields of PC-relative jumps and calls to absolute symbols in a second relocation list, and the loader
++takes the image's address from each, so the call reaches the firmware wherever the image lies. An 8- or 16-bit
++PC-relative reference to the firmware is refused at build time.
++
++## 4. Building
++
++```sh
++make -C OMKit/src/ext EXT=hellox                                   # -> OMKit/build/ext/HELLOX.OMX
++make -C OMKit/src/ext EXT=mine EXTDIR=/path/to/mine OUT=/path/to/out
++```
++
++The sources are the folder's `*.c` and `*.s`; `EXTDIR` defaults to `src/platform/<platform>/ext/<name>`. `BUILD=debug`
++compiles `OMK_DEBUG` in, as for modules. `res/claims.txt` is required (section 2.1). The file format: `omk_mod.h` (magic
++`OMKX`, the platform tag after the header, `reserved[0]` the firmware-call relocations, `reserved[1]` the extension API
++level).
++
++## 5. The sample
++
++`src/platform/om5m2/fw1100/ext/hellox/` (HELLOX) offers a service `hellox.greet` to the modules and, with
++`[HELLOX] nap = 1..100`, calls the firmware's sleep at start to show a firmware call; it changes nothing in the camera,
++so its `res/claims.txt` declares only its memory.
++The host tests load it (`tests/host/test_mod.c`, `ext`).
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 7d12690..d525010 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -50,7 +50,7 @@ keep working data that only the module touches in static variables).
+ | `defer` | yes (runs after loading) | yes | yes |
+ | `next` | - | - | REPLACE phase only |
+ | `file_*`, `file_list*`, `res_read`, `sleep` | yes | yes | **no** (the card is slow; `sleep` would block a firmware task) |
+-| `on`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list`, `svc_offer` | **only here** | no | no |
++| `on`, `on_named`, `on_power`, `store_open`, `prof_enable`, `look_enable`, first `isp_*`, first `grain_list`, `svc_offer` | **only here** | no | no |
+ | `svc_find` | yes | yes | yes |
+ | `every`, `prof_set`, `prof_picture`, `prof_mono_matrix`, `isp_*` (owner), `look_*` (owner), `exif_comment` | yes | yes | not intended |
+ 
+@@ -369,6 +369,14 @@ A module can offer a table of functions to the other modules under a name, and f
+ - `core.*` and `<platform>.*` (for example `om5m2.*`) are core's and its platform driver's own names: no module may
+   take the platform's name, and core's own tables are offered at its start, before any module.
+ 
++### 4.14b. Named events
++
++| Function | L | Meaning |
++|---|---|---|
++| `int on_named(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx)` | 24 | **init only**. A handler for an event declared by name: a platform extension's (`"<extension>.<event>"`, its header gives the data and the phases) or the platform driver's (`"<platform>.<event>"`). The same phases, priorities, `next()` and `[NAME] event_<name>` overrides as `on`. 0; -1 - no such event (or its extension failed); -2 - the phase is not allowed; -3 - not from `module_init`; -4 - no handler slots |
++
++Names, not numbers: a new event needs no new `core` code and no event id ([extensions.md](extensions.md), named events).
++
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+@@ -442,6 +450,7 @@ not build (**inferred from the build flags**; the modules in this tree use integ
+ | Path on the card | 63 characters (`OMKIT\NAME\file`) |
+ | Look entries / grain tiles | 64 / 32 |
+ | Services (API 23) | 32 in all, core's included; a table of at most 256 bytes |
++| Platform extensions / named events | 4 / 16 |
+ 
+ ## 9. Build tools
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 90e6a20..90e0f99 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -337,6 +337,17 @@ static int api_card_busy(void)
+     return drv_card_busy() || drv_prof_take_recent() || power_ui_held() ? 1 : 0;
+ }
+ 
++static int api_on_named(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx)
++{
++    u32 e = ev_find(name);
++
++    if (!e) {
++        log_printf(OMK_LOG_WARN, "%s: no event %s", m->name, name ? name : "?");
++        return -1;
++    }
++    return ev_register(m, e, phase, priority, fn, ctx);
++}
++
+ static const omk_api api = {
+     OMK_API_VERSION, sizeof(omk_api),
+     api_log,
+@@ -371,6 +382,7 @@ static const omk_api api = {
+     look_lens,
+     nd_steps,
+     svc_offer, svc_find,
++    api_on_named,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/event.c b/src/core/event.c
+index 4c4f593..ce805ce 100644
+--- a/src/core/event.c
++++ b/src/core/event.c
+@@ -1,15 +1,18 @@
+ /* Event manager: module handlers by phase and priority, invoked from driver hooks, deferred calls. */
+ #include "omk_core.h"
++#include "omk_svc.h"
+ #include "omk_ev.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+ #include "omk_mod.h"
++#include "omk_drv.h"
+ 
+ #define HANDLERS_MAX 64
+ #define DEFER_MAX 32
+ #define PHASES 5
+ #define DATA_MAX 64                         /* copy of the data for notifications */
+ #define STATS_MS 10000
++#define EV_ALL (OMK_EV_COUNT + EV_NAMED_MAX)   /* the platform's events, then the named ones (API 24) */
+ 
+ typedef struct {
+     omk_mod *mod;
+@@ -27,29 +30,34 @@ struct omk_ev {
+     void *ctx;
+ };
+ 
+-static const struct {
++static struct {
+     const char *name;
+     u32 size;
+-} defs[OMK_EV_COUNT] = {
+-    {"", 0},
+-    {"pictmode_check", sizeof(omk_ev_pictmode_check)},
+-    {"s1_api", 0},
++    /* named events (ev_declare): the phases the declarer allows, its install (0 - its hook is always in), the owner */
++    u32 phases;
++    int (*install)(u32 id);
++    omk_mod *owner;
++} defs[EV_ALL] = {
++    {"", 0, 0, 0, 0},
++    {"pictmode_check", sizeof(omk_ev_pictmode_check), 0, 0, 0},
++    {"s1_api", 0, 0, 0, 0},
+ };
++static u32 nnamed;
+ 
+ static handler_t handlers[HANDLERS_MAX];
+ static u32 nhandlers;
+ /* after ev_activate: event handlers by phase, in call order */
+-static handler_t *lists[OMK_EV_COUNT][PHASES][HANDLERS_MAX / 4];
+-static u32 counts[OMK_EV_COUNT][PHASES];
+-static int active, installed[OMK_EV_COUNT];
+-static volatile u32 busy[OMK_EV_COUNT], fires[OMK_EV_COUNT], nested[OMK_EV_COUNT];   /* CPU 0 only */
++static handler_t *lists[EV_ALL][PHASES][HANDLERS_MAX / 4];
++static u32 counts[EV_ALL][PHASES];
++static int active, installed[EV_ALL];
++static volatile u32 busy[EV_ALL], fires[EV_ALL], nested[EV_ALL];   /* CPU 0 only */
+ /* busy[e] is taken and given back under drv_lock, with the task that took it: owner[e] is the id of the task whose
+  * handlers run (-1 - the driver could not tell). contended[e]: calls from another task meanwhile (see ev_dispatch) */
+-static volatile int owner[OMK_EV_COUNT];
+-static volatile u32 contended[OMK_EV_COUNT];
+-static u32 logged_contended[OMK_EV_COUNT], next_stats;
++static volatile int owner[EV_ALL];
++static volatile u32 contended[EV_ALL];
++static u32 logged_contended[EV_ALL], next_stats;
+ #ifdef OMK_DEBUG
+-static u32 logged_fires[OMK_EV_COUNT], logged_skips[OMK_EV_COUNT];
++static u32 logged_fires[EV_ALL], logged_skips[EV_ALL];
+ #endif
+ 
+ static struct {
+@@ -63,7 +71,7 @@ static const char *const phase_names[PHASES] = {"notify_before", "filter_before"
+ 
+ const char *ev_name(u32 event)
+ {
+-    return event && event < OMK_EV_COUNT ? defs[event].name : "?";
++    return event && event < OMK_EV_COUNT + nnamed ? defs[event].name : "?";
+ }
+ 
+ static int phase_index(u32 phase)
+@@ -85,10 +93,18 @@ int ev_register(omk_mod *m, u32 event, u32 phase, int priority, omk_handler fn,
+         log_printf(OMK_LOG_ERROR, "%s: event %u: register only from module_init", m ? m->name : "?", event);
+         return -3;
+     }
+-    if (!event || event >= OMK_EV_COUNT || !drv_ev_supported(event, &allowed)) {
++    if (event >= OMK_EV_COUNT && event < OMK_EV_COUNT + nnamed)
++        allowed = !defs[event].owner || defs[event].owner->state == MOD_RUNNING ? defs[event].phases : 0;   /* a named event: its declarer's
++                                                                                          phases, none once it failed */
++    if (!event || event >= OMK_EV_COUNT + nnamed || (event < OMK_EV_COUNT && !drv_ev_supported(event, &allowed))) {
+         log_printf(OMK_LOG_WARN, "%s: event %u (%s) is not supported by %s", m->name, event, ev_name(event), drv_name());
+         return -1;
+     }
++    if (event >= OMK_EV_COUNT && !allowed) {
++        log_printf(OMK_LOG_WARN, "%s: event %s: its extension %s is not running", m->name, ev_name(event),
++                   defs[event].owner->name);
++        return -1;
++    }
+     if (phase_index(phase) < 0 || !(allowed & phase) || !fn) {
+         log_printf(OMK_LOG_WARN, "%s: event %s: phase %x not allowed (allowed %x)", m->name, ev_name(event), phase, allowed);
+         return -2;
+@@ -108,6 +124,92 @@ int ev_register(omk_mod *m, u32 event, u32 phase, int priority, omk_handler fn,
+     return 0;
+ }
+ 
++/* API 24: named events. An extension declares an event of its own at its init: its name ("<extension>.<event>", as a
++ * service's), the phases handlers may take, the size of its data (at most DATA_MAX: the notifications get a copy) and,
++ * optionally, a function that puts its hook in once handlers exist (called by ev_activate, as the driver's events are);
++ * without one its hook is the extension's own business. The event's id is then what the extension passes to
++ * ev_dispatch from its trampoline (ev_raise), on CPU 0 as every event. 0; -1 bad; -2 the name exists; -3 not from an
++ * extension's init; -4 no room */
++int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id)
++{
++    u32 i, n, e;
++
++    if (!x || !x->ext || x->state != MOD_LOADING || active)
++        return -3;
++    n = str_len(x->name);
++    if (!name || !id || !phases || (phases & ~0x1fu) || data_size > DATA_MAX || str_len(name) <= n + 1 ||
++        str_len(name) > 31 || name[n] != '.')
++        return -1;
++    for (i = 0; i < n; i++)
++        if (name[i] != (x->name[i] >= 'A' && x->name[i] <= 'Z' ? x->name[i] - 'A' + 'a' : x->name[i]))
++            return -1;
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++)
++        if (str_ieq(defs[e].name, name))
++            return -2;
++    if (nnamed == EV_NAMED_MAX)
++        return -4;
++    e = OMK_EV_COUNT + nnamed++;
++    defs[e].name = name;
++    defs[e].size = data_size;
++    defs[e].phases = phases;
++    defs[e].install = install;
++    defs[e].owner = x;
++    *id = e;
++    return 0;
++}
++
++/* The platform's driver declares named events of its own the same way, before any extension loads: owner none (core),
++ * its hook always in (inside one of core's own hooks), raised with ev_dispatch on CPU 0. The name is the platform's:
++ * "<platform>.<event>". 0; -1 bad; -2 the name exists; -3 too late; -4 no room */
++int ev_declare_drv(const char *name, u32 phases, u32 data_size, u32 *id)
++{
++    u32 e;
++
++    if (active)
++        return -3;
++    if (!name || !id || !phases || (phases & ~0x1fu) || data_size > DATA_MAX || str_len(name) > 31)
++        return -1;
++    if (!svc_core_name_ok(name)) {           /* the driver's own: "core." or the platform's name */
++        log_printf(OMK_LOG_ERROR, "events: the driver's %s refused: the name must be \"core.<name>\" or \"%s.<name>\"",
++                   name, drv_platform());
++        return -1;
++    }
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++)
++        if (str_ieq(defs[e].name, name))
++            return -2;
++    if (nnamed == EV_NAMED_MAX)
++        return -4;
++    e = OMK_EV_COUNT + nnamed++;
++    defs[e].name = name;
++    defs[e].size = data_size;
++    defs[e].phases = phases;
++    defs[e].install = 0;
++    defs[e].owner = 0;
++    *id = e;
++    return 0;
++}
++
++/* The id of a named event, 0 none */
++u32 ev_find(const char *name)
++{
++    u32 e;
++
++    for (e = OMK_EV_COUNT; name && e < OMK_EV_COUNT + nnamed; e++)
++        if (str_ieq(defs[e].name, name))
++            return e;
++    return 0;
++}
++
++/* From the declarer's hook: as ev_dispatch, for its own event only */
++int ev_raise(omk_mod *x, u32 id, void *data, ev_orig_fn orig, void *ctx)
++{
++    if (id < OMK_EV_COUNT || id >= OMK_EV_COUNT + nnamed || defs[id].owner != x) {
++        orig(data, ctx);
++        return 1;
++    }
++    return ev_dispatch(id, data, orig, ctx);
++}
++
+ void ev_drop_module(omk_mod *m)
+ {
+     u32 i, k = 0;
+@@ -155,7 +257,7 @@ void ev_activate(void)
+ 
+     for (i = 0; i < nhandlers; i++)
+         apply_config(&handlers[i]);
+-    for (e = 1; e < OMK_EV_COUNT; e++) {
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++) {
+         n = 0;
+         for (p = 0; p < PHASES; p++) {
+             counts[e][p] = 0;
+@@ -184,7 +286,12 @@ void ev_activate(void)
+                 log_printf(OMK_LOG_INFO, "event %s: %s handler off in OMKIT.INI", defs[e].name, handlers[i].mod->name);
+         if (!n)
+             continue;
+-        rc = drv_ev_install(e);
++        if (e < OMK_EV_COUNT)
++            rc = drv_ev_install(e);
++        else                                /* a named event: its declarer puts its hook in, if it waits for handlers */
++            rc = !defs[e].owner ? 0 :      /* the driver's own: raised inside core's hooks, always in */
++                 defs[e].install && defs[e].owner->state == MOD_RUNNING ? defs[e].install(e) :
++                 defs[e].owner->state == MOD_RUNNING ? 0 : 4;
+         installed[e] = !rc;
+         if (rc)
+             log_printf(OMK_LOG_ERROR, "event %s: hook not installed, code %d; handlers will not be called", defs[e].name, rc);
+@@ -242,7 +349,7 @@ int ev_dispatch(u32 event, void *data, ev_orig_fn orig, void *ctx)
+     u32 st;
+     int me, taken;
+ 
+-    if (!active || event >= OMK_EV_COUNT) {
++    if (!active || event >= OMK_EV_COUNT + nnamed) {
+         orig(data, ctx);
+         return 1;
+     }
+@@ -334,7 +441,7 @@ void ev_service(u32 now)
+     if ((int)(now - next_stats) < 0)
+         return;
+     next_stats = now + STATS_MS;
+-    for (e = 1; e < OMK_EV_COUNT; e++) {
++    for (e = 1; e < OMK_EV_COUNT + nnamed; e++) {
+ #ifdef OMK_DEBUG
+         u32 other = drv_ev_other_cpu(e);
+ 
+diff --git a/src/core/ext.c b/src/core/ext.c
+new file mode 100644
+index 0000000..53bf84b
+--- /dev/null
++++ b/src/core/ext.c
+@@ -0,0 +1,28 @@
++/* The driver table of platform extensions (omk_ext.h). The extension itself is loaded by module.c (load_one), as a
++ * module with its own file kind; this is what it gets besides the module API */
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_hook.h"
++#include "omk_mod.h"
++#include "omk_power.h"
++#include "omk_ext.h"
++#include "omk_ev.h"
++
++static int x_hook_begin(omk_mod *x)
++{
++    return x && x->ext && x->state == MOD_LOADING ? hook_begin(x->name) : -3;   /* from its ext_init only */
++}
++
++static omk_ext_api ext_api = {
++    0, sizeof(omk_ext_api),                 /* version: the platform's level (drv_ext_level), set at the first get */
++    x_hook_begin, hook_jump, hook_word, hook_region, hook_commit, hook_release, hook_word_set,
++    drv_lock, drv_unlock, drv_cpu, drv_ticks, drv_task_current,
++    drv_code_read, drv_ui_state, power_ui_held,
++    ev_declare, ev_raise,
++};
++
++const void *omk_ext_get(void)
++{
++    ext_api.version = drv_ext_level();
++    return &ext_api;
++}
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 56ede4e..dc4bcbc 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -20,6 +20,7 @@ typedef struct {
+ } omk_crash;
+ 
+ const char *drv_name(void);
++u32 drv_ext_level(void);                    /* its driver table's level for extensions (omk_ext.h) */
+ const char *drv_platform(void);             /* the owner name of its own services ("om5m2"): "<platform>.*" */
+ int drv_saved_cells(u32 addr, u32 len);     /* 1 - the range holds settings the camera saves to flash itself */
+ const char *drv_root(void);                /* OMKit folder on the card, with a trailing separator */
+@@ -494,6 +495,10 @@ int drv_ui_probe(u32 *app, u32 *keys);
+  * the raw input byte) - no register: core's card writes wait in a passing state (power.c's power_ui_hold).
+  * drv_ui_probe is the debug build's name of it */
+ int drv_ui_state(u32 *app, u32 *keys);
++int drv_safe_held(void);
++/* The platform's named events (ev_declare_drv) and core's services for it (svc_offer_core), declared before any extension
++ * loads (module.c) */
++void drv_offers(void);                    /* 1 - the platform's safe key is held at core's start: no extension loads */
+ 
+ /* The debug service (core/debug.c, core 1.40).
+  * drv_keep_area: memory that outlives a reset of the camera (not a power-off or the battery taken out), outside the
+diff --git a/src/core/include/omk_ev.h b/src/core/include/omk_ev.h
+index d285a89..23e2a7f 100644
+--- a/src/core/include/omk_ev.h
++++ b/src/core/include/omk_ev.h
+@@ -18,4 +18,11 @@ int ev_defer(omk_mod *m, void (*fn)(void *arg), void *arg);
+ void ev_service(u32 now);                   /* service loop: deferred calls, counters to the log */
+ const char *ev_name(u32 event);
+ 
++/* API 24: named events (event.c) */
++#define EV_NAMED_MAX 16
++int ev_declare(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id);
++int ev_declare_drv(const char *name, u32 phases, u32 data_size, u32 *id);   /* the driver's own, before extensions */
++u32 ev_find(const char *name);
++int ev_raise(omk_mod *x, u32 id, void *data, ev_orig_fn orig, void *ctx);
++
+ #endif
+diff --git a/src/core/include/omk_mod.h b/src/core/include/omk_mod.h
+index d8c6a01..2c3b4d7 100644
+--- a/src/core/include/omk_mod.h
++++ b/src/core/include/omk_mod.h
+@@ -2,7 +2,13 @@
+  * File: 64-byte header | image (code, constants, data; linked at address 0) | relocations u32[relocs] |
+  * resource directory omm_res[res_count] | in-memory resource data res_bytes | on-demand data res_disk.
+  * CRC32 of the whole file with zero in place of the crc field.
+- * Relocation: add the image execution address to the word at the offset (may be unaligned: an immediate in an instruction). */
++ * Relocation: add the image execution address to the word at the offset (may be unaligned: an immediate in an instruction).
++ *
++ * A platform extension, OMKIT\EXT\NAME.OMX (omk_ext.h, tools/mkmod.py --ext): magic OMX_MAGIC, the platform tag (OMX_TAG
++ * bytes, zero-padded: the driver's drv_name()) right after the header, then as above, with a second relocation list
++ * u32[pcrels] after the first: 32-bit fields of PC-relative jumps and calls to the firmware, from which the loader takes
++ * the image's execution address. reserved[0] - pcrels, reserved[1] - the platform's extension API level it was built
++ * for (OMX_LEVEL_MASK) and OMX_THIRD_PARTY for one built outside OMKit's tree. */
+ #ifndef OMK_MOD_H
+ #define OMK_MOD_H
+ 
+@@ -10,6 +16,22 @@
+ #include "omk_core.h"
+ 
+ #define OMM_MAGIC 0x4d4b4d4f                /* 'OMKM' */
++#define OMX_MAGIC 0x584b4d4f                /* 'OMKX': a platform extension */
++#define OMX_TAG 16
++#define OMX_LEVEL_MASK 0xffffu              /* reserved[1]: the platform's extension API level it was built for ... */
++#define OMX_THIRD_PARTY 0x80000000u         /* ... and this bit: built outside OMKit's tree (mkmod.py without --in-tree) */
++#define EXT_DIR "EXT"
++#define EXT_MAX 4
++/* An extension's claims resource (mkmod.py from res/claims.txt): every site and RAM region it may claim, and the memory
++ * it needs, checked by core before its ext_init (module.c ext_declare). {u32 count, omx_claim[count]} */
++#define OMK_RES_CLAIMS 0x8001
++#define OMX_CLAIM_MEMORY 4                  /* kind: addr = the bytes of arena memory it allocates at most (its image too) */
++typedef struct {
++    u8 kind, len;                           /* HOOK_DECL_JUMP / WORD / REGION (omk_hook.h), OMX_CLAIM_MEMORY; stock bytes */
++    u16 reserved;
++    u32 addr;                               /* the site; a region's start */
++    u8 stock[8];                            /* a jump's or word's stock bytes; a region: its length (u32) */
++} omx_claim;
+ #define OMM_FORMAT 1
+ #define OMM_HEAD 64
+ #define OMM_NAME 8
+@@ -25,7 +47,7 @@ typedef struct {
+     u32 relocs, res_count, res_bytes;
+     u32 flags, crc;
+     u32 res_disk;                           /* bytes of on-demand data at the end of the file */
+-    u32 reserved[2];
++    u32 reserved[2];                        /* an extension: pcrels, the extension API level; a module: 0 */
+ } omm_head;
+ 
+ typedef struct {
+@@ -57,6 +79,9 @@ struct omk_mod {
+     void *tick_ctx;
+     u32 tick_ms, tick_at;
+     int dir_made;                           /* its folder OMKIT/NAME is there (api.c, the first file call) */
++    int ext;                                /* a platform extension (omk_ext.h), loaded before the modules */
++    u32 ext_level;                          /* its header's level word (OMX_LEVEL_MASK, OMX_THIRD_PARTY) */
++    u32 crc;                                /* its file's CRC (the header's): the start record keeps a file off by it */
+ };
+ 
+ int modules_load(void);                     /* from [modules] in OMKIT.INI, in the core task; 0 - stopped by a power-off or
+@@ -66,6 +91,10 @@ omk_mod *module_at(u32 i);
+ 
+ /* Calls module_init; host tests replace it, module code cannot run there */
+ extern int (*module_call)(void *entry, const omk_api *api, omk_mod *m);
++/* Calls an extension's ext_init (the table is an omk_ext_api); host tests replace it */
++extern int (*ext_call)(void *entry, const omk_api *api, omk_mod *m, const void *x);
++const void *omk_ext_get(void);              /* ext.c: the driver table for extensions */
++u32 extensions_count(void);
+ 
+ const omk_api *omk_api_get(void);
+ 
+diff --git a/src/core/main.c b/src/core/main.c
+index a283ba8..ab519dc 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -315,12 +315,10 @@ static void count_boot(omk_store *s)
+                    last[0] ? last : "?");
+ }
+ 
+-#ifdef OMK_DEBUG
+ int core_prev_ended(void)
+ {
+     return prev_ended;
+ }
+-#endif
+ 
+ #ifdef OMK_DEBUG
+ const char *core_run(void)
+diff --git a/src/core/module.c b/src/core/module.c
+index 786e149..27b2145 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -10,8 +10,9 @@
+ #include "omk_prof.h"
+ #include "omk_look.h"
+ #include "omk_isp.h"
++#include "omk_ext.h"
+ #include "omk_svc.h"
+-#include "omk_drv.h"
++#include "omk_hook.h"
+ 
+ #define MOD_DIR "MODULES"
+ #define MAX_IMAGE (2u << 20)
+@@ -43,7 +44,7 @@ static int core_name(const char *name)
+     for (i = 0; i < sizeof(core_names) / sizeof(core_names[0]); i++)
+         if (str_ieq(name, core_names[i]))
+             return 1;
+-    return str_ieq(name, drv_platform());   /* "om5m2.*" services are the driver's */
++    return str_ieq(name, drv_platform());   /* "om5m2.*" events and services are the driver's */
+ }
+ 
+ static int call_entry(void *entry, const omk_api *api, omk_mod *m)
+@@ -53,6 +54,19 @@ static int call_entry(void *entry, const omk_api *api, omk_mod *m)
+ 
+ int (*module_call)(void *entry, const omk_api *api, omk_mod *m) = call_entry;
+ 
++static int call_ext(void *entry, const omk_api *api, omk_mod *m, const void *x)
++{
++    return ((int (*)(const omk_api *, omk_mod *, const void *))entry)(api, m, x);
++}
++
++int (*ext_call)(void *entry, const omk_api *api, omk_mod *m, const void *x) = call_ext;
++static u32 nexts;
++
++u32 extensions_count(void)
++{
++    return nexts;
++}
++
+ u32 modules_count(void)
+ {
+     return nmods;
+@@ -120,16 +134,325 @@ static int check_strings(omk_mod *m, const u8 *t, u32 size)
+  * large, no room) res_read reads the file as it does after module_init */
+ static u8 crc_chunk[4096];
+ 
++/* An extension's claims resource (omk_mod.h OMK_RES_CLAIMS), while its file is in memory: every declared site is its stock
++ * and nobody else's now, the memory it needs is there. 0 or the reason */
++static const char *ext_declare(omk_mod *m)
++{
++    const omx_claim *c;
++    u32 i, n = 0, total, used, largest, len;
++    const u8 *at = 0;
++    int rc;
++
++    for (i = 0; i < m->res_count; i++)
++        if (m->dir[i].type == OMK_RES_CLAIMS && m->dir[i].id == 0 && !(m->dir[i].flags & OMM_RES_ONDEMAND)) {
++            at = m->res + m->dir[i].offset;
++            if (m->dir[i].size < 4)
++                return "its claims resource is damaged";
++            mem_copy(&n, at, 4);
++            if (m->dir[i].size != 4 + n * sizeof(omx_claim))
++                return "its claims resource is damaged";
++            break;
++        }
++    if (!at)
++        return "its file declares no claims (res/claims.txt)";
++    c = (const omx_claim *)(at + 4);
++    for (i = 0; i < n; i++, c++) {
++        if (c->kind == OMX_CLAIM_MEMORY) {
++            mem_arena(&total, &used, &largest);
++            if (c->addr > largest)
++                return "the memory it declares is not free in the arena";
++            continue;
++        }
++        mem_copy(&len, c->stock, 4);
++        rc = hook_declare(m->name, c->kind, c->addr, c->kind == HOOK_DECL_REGION ? len : c->len, c->stock);
++        if (rc == -2)
++            return "a declared site is not its stock (another firmware, or patched by something else)";
++        if (rc == -3)
++            return "a declared site is held by another owner (the log names it)";
++        if (rc == -5)
++            return "a declared word or region holds settings the camera saves to flash itself";
++        if (rc)
++            return "a declared site is not firmware memory, or not loaded, or no room";
++    }
++    return 0;
++}
++
++/* The start record OMKIT\START.REC (safe mode; docs/extensions.md): one record for the extensions and the modules. Core
++ * writes the name of the one whose init runs before calling it ("*" while the event hooks go in) and "running" once the
++ * camera runs with them all. Found unfinished at the next start, after a run that did not end with a power-off:
++ *  - a name: its first strike, tried again (said); the second start in a row that stops in it turns it off for good -
++ *    the record keeps it off, by its file's CRC, until a new version of the file is copied or the record is deleted
++ *    (said at every start, with the reason);
++ *  - "*" (the event hooks, after every init): the culprit is not known - nothing loads, that start only.
++ *  A stop between two inits is put on the one begun last (one card write an init, none between).
++ * A run that ended with a power-off during the loading is not a stop. The safe key (drv_safe_held: om5m2's INFO) skips
++ * every extension and module for that start and leaves the record as it is */
++#define REC_MAGIC 0x31435253                /* "SRC1" */
++#define REC_OFF_MAX 8
++enum { REC_IDLE = 0, REC_STARTING = 1, REC_RUNNING = 2 };
++typedef struct {
++    u32 magic, state;
++    char now[OMM_NAME];                     /* whose init runs; "*" the event hooks; zero - between two */
++    u32 now_crc;
++    char strike[OMM_NAME];                  /* one unfinished start in it so far */
++    u32 strike_crc;
++    struct {
++        char name[OMM_NAME];
++        u32 crc;
++    } off[REC_OFF_MAX];                     /* off for good, by the file's CRC */
++} start_rec;
++static start_rec rec;
++static int rec_skip_all;                    /* the culprit not known, or the safe key: nothing loads this start */
++static int rec_quiet;                       /* the safe key: the record not written */
++
++static void rec_path(char *path)
++{
++    omk_path(path, 0, "START.REC");
++}
++
++static void rec_write(void)
++{
++    char path[OMK_PATH_MAX];
++    void *fp;
++
++    if (rec_quiet)
++        return;
++    rec_path(path);
++    fp = drv_fopen(path, "w");
++    if (!fp) {
++        log_printf(OMK_LOG_WARN, "start record: cannot write OMKIT\\START.REC");
++        return;
++    }
++    if (drv_fwrite(&rec, 1, sizeof(rec), fp) != sizeof(rec))
++        log_printf(OMK_LOG_WARN, "start record: OMKIT\\START.REC not written whole");
++    drv_fclose(fp);
++}
++
++static void rec_name(char *dst, const char *name)
++{
++    u32 i;
++
++    for (i = 0; i < OMM_NAME; i++)
++        dst[i] = name && *name ? *name++ : 0;
++}
++
++static int rec_is(const char *field, const char *name)
++{
++    u32 i;
++
++    for (i = 0; i < OMM_NAME; i++) {
++        if (field[i] != (name ? *name : 0))
++            return 0;
++        if (name && *name)
++            name++;
++    }
++    return !name || !*name;
++}
++
++static const char *rec_str(const char *field, char *buf)
++{
++    mem_copy(buf, field, OMM_NAME);
++    buf[OMM_NAME] = 0;
++    return buf;
++}
++
++/* At the start, before anything loads: the record read and judged */
++static void rec_start(void)
++{
++    char path[OMK_PATH_MAX], n[OMM_NAME + 1];
++    void *fp;
++    u32 i, got = 0;
++
++    rec_path(path);
++    fp = drv_fopen(path, "r");
++    if (fp) {
++        got = drv_fread(&rec, 1, sizeof(rec), fp);
++        drv_fclose(fp);
++    }
++    if (got != sizeof(rec) || rec.magic != REC_MAGIC) {
++        if (fp)
++            log_printf(OMK_LOG_WARN, "start record: OMKIT\\START.REC is not one of this core's, started again");
++        mem_set(&rec, 0, sizeof(rec));
++        rec.magic = REC_MAGIC;
++        return;
++    }
++    for (i = 0; i < REC_OFF_MAX; i++)
++        if (rec.off[i].name[0])
++            log_printf(OMK_LOG_ERROR, "start record: %s is off: two starts in a row stopped in its init (copy a new "
++                       "version of it, or delete OMKIT\\START.REC, to try it again)", rec_str(rec.off[i].name, n));
++    if (rec.state != REC_STARTING)
++        return;
++    if (core_prev_ended()) {                /* a power-off while loading: not a stop */
++        log_printf(OMK_LOG_INFO, "start record: the last start was cut short by a power-off, not a stop");
++        return;
++    }
++    if (!rec.now[0] || rec.now[0] == '*') {
++        rec_skip_all = 1;
++        log_printf(OMK_LOG_ERROR, "start record: the last start stopped while the event hooks went in, the culprit "
++                   "not known: no extension or module loads this start");
++        rec.state = REC_IDLE;               /* the start after this one loads them again */
++        rec_name(rec.now, 0);
++        rec_write();
++        return;
++    }
++    rec_str(rec.now, n);
++    if (rec.strike[0] && rec_is(rec.strike, n) && rec.strike_crc == rec.now_crc) {
++        for (i = 0; i < REC_OFF_MAX && rec.off[i].name[0] && !rec_is(rec.off[i].name, n); i++)
++            ;
++        if (i == REC_OFF_MAX)
++            i = REC_OFF_MAX - 1;            /* full: the last entry gives way */
++        mem_copy(rec.off[i].name, rec.now, OMM_NAME);
++        rec.off[i].crc = rec.now_crc;
++        rec_name(rec.strike, 0);
++        rec.strike_crc = 0;
++        log_printf(OMK_LOG_ERROR, "start record: the second start in a row stopped in %s's init: %s is off from now on "
++                   "(copy a new version of it, or delete OMKIT\\START.REC, to try it again)", n, n);
++    } else {
++        mem_copy(rec.strike, rec.now, OMM_NAME);
++        rec.strike_crc = rec.now_crc;
++        log_printf(OMK_LOG_WARN, "start record: the last start stopped in %s's init: tried again (a second time turns "
++                   "it off)", n);
++    }
++    rec_name(rec.now, 0);
++    rec.now_crc = 0;
++    rec.state = REC_IDLE;
++    rec_write();
++}
++
++/* 1 - name (its file's CRC) is off for good */
++static int rec_off(const char *name, u32 crc)
++{
++    u32 i;
++
++    for (i = 0; i < REC_OFF_MAX; i++)
++        if (rec.off[i].name[0] && rec_is(rec.off[i].name, name) && rec.off[i].crc == crc)
++            return 1;
++    return 0;
++}
++
++/* Before an init (name, its CRC), before the event hooks ("*") */
++static void rec_begin(const char *name, u32 crc)
++{
++    rec.state = REC_STARTING;
++    rec_name(rec.now, name);
++    rec.now_crc = crc;
++    rec_write();
++}
++
++/* The camera runs with them all: the strike of a start that went through is forgotten */
++static void rec_running(void)
++{
++    rec.state = REC_RUNNING;
++    rec_name(rec.now, 0);
++    rec.now_crc = 0;
++    rec_name(rec.strike, 0);
++    rec.strike_crc = 0;
++    rec_write();
++}
++
++/* OMKIT\CLAIMS.TXT: other loaders' claims, "OWNER ADDRESS LENGTH" a line (hex address, decimal length; # comments), so a
++ * clash with one is refused and named. Read once, before the extensions */
++#define CLAIMS_TEXT 2048
++static char claims_text[CLAIMS_TEXT];
++
++static u32 hex_or_dec(const char **p)
++{
++    const char *s = *p;
++    u32 v = 0, base = 10;
++
++    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
++        base = 16;
++        s += 2;
++    }
++    for (;; s++) {
++        u32 d = *s >= '0' && *s <= '9' ? (u32)(*s - '0') : base == 16 && (*s | 0x20) >= 'a' && (*s | 0x20) <= 'f' ?
++                (u32)((*s | 0x20) - 'a' + 10) : 99;
++
++        if (d >= base)
++            break;
++        v = v * base + d;
++    }
++    *p = s;
++    return v;
++}
++
++static void foreign_claims(void)
++{
++    char path[OMK_PATH_MAX];
++    char *s, *owner;
++    const char *q;
++    void *fp;
++    u32 n, site, len, count = 0;
++
++    omk_path(path, 0, "CLAIMS.TXT");
++    fp = drv_fopen(path, "r");
++    if (!fp)
++        return;
++    n = drv_fread(claims_text, 1, CLAIMS_TEXT - 1, fp);
++    drv_fclose(fp);
++    claims_text[n] = 0;
++    for (s = claims_text; *s;) {
++        while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')
++            s++;
++        if (!*s)
++            break;
++        if (*s == '#') {
++            while (*s && *s != '\n')
++                s++;
++            continue;
++        }
++        owner = s;
++        while (*s && *s != ' ' && *s != '\t' && *s != '\n')
++            s++;
++        if (*s)
++            *s++ = 0;                       /* the owner's name stays in claims_text */
++        while (*s == ' ' || *s == '\t')
++            s++;
++        q = s;
++        site = hex_or_dec(&q);
++        while (*q == ' ' || *q == '\t')
++            q++;
++        len = hex_or_dec(&q);
++        s = (char *)q;
++        while (*s && *s != '\n')
++            s++;
++        if (site && len) {
++            hook_foreign(owner, site, len);
++            count++;
++        }
++    }
++    log_printf(OMK_LOG_INFO, "hooks: %u claims of other loaders (CLAIMS.TXT)", count);
++}
++
+ /* Reads and checks the file, loads the image and resources. 0 or the reason text; the caller frees the owner's memory */
+ static const char *load_file(omk_mod *m, void *fp)
+ {
+     omm_head h;
+     u32 crc, i, k, n, off[RELOC_CHUNK], base, extra, total, used, largest;
+ 
++    char tag[OMX_TAG];
++    u32 pcrels = 0;
++    const char *plat;
++
+     if (read_exact(fp, &h, sizeof(h)))
+         return "file shorter than header";
+-    if (h.magic != OMM_MAGIC || h.format != OMM_FORMAT)
+-        return "not an OMKit module or unknown format";
++    if (h.magic != (m->ext ? OMX_MAGIC : OMM_MAGIC) || h.format != OMM_FORMAT)
++        return m->ext ? "not an OMKit extension or unknown format" : "not an OMKit module or unknown format";
++    if (m->ext) {                           /* the platform tag: the driver's name, exactly */
++        if (read_exact(fp, tag, sizeof(tag)))
++            return "file shorter than header";
++        plat = drv_name();
++        for (i = 0; i < OMX_TAG; i++)
++            if (tag[i] != (i < str_len(plat) ? plat[i] : 0))
++                return "built for another platform or firmware";
++        if ((h.reserved[1] & OMX_LEVEL_MASK) > drv_ext_level())
++            return "needs a newer extension API level of this platform";
++        if ((h.reserved[1] & OMX_LEVEL_MASK) < OMK_EXT_MIN)
++            return "has no extension API level";
++        m->ext_level = h.reserved[1];
++        pcrels = h.reserved[0];
++    } else if (h.reserved[0] || h.reserved[1])
++        return "sizes in the header are out of range";
+     for (i = 0; i < OMM_NAME; i++)
+         if (h.name[i] != (i < str_len(m->name) ? m->name[i] : 0))
+             return "name in the file differs from the file name";
+@@ -137,11 +460,12 @@ static const char *load_file(omk_mod *m, void *fp)
+         return "needs a newer core API";
+     /* h.image >= 4: the relocation bound below is h.image - 4 (an image of 1..3 bytes would make it wrap) */
+     if (h.image < 4 || h.image > MAX_IMAGE || h.bss > MAX_IMAGE || h.entry >= h.image || h.relocs > h.image / 4 + 1 ||
+-        h.res_count > MAX_RES_COUNT || h.res_bytes > MAX_RES || h.res_disk > MAX_DISK)
++        h.res_count > MAX_RES_COUNT || h.res_bytes > MAX_RES || h.res_disk > MAX_DISK || pcrels > h.image / 4 + 1)
+         return "sizes in the header are out of range";
+     m->res_bytes = h.res_bytes;
+     m->res_disk = h.res_disk;
+-    m->disk_at = OMM_HEAD + h.image + h.relocs * 4 + h.res_count * sizeof(omm_res) + h.res_bytes;
++    m->disk_at = OMM_HEAD + (m->ext ? OMX_TAG : 0) + h.image + (h.relocs + pcrels) * 4 + h.res_count * sizeof(omm_res) +
++                 h.res_bytes;
+     m->version = h.version;
+     m->image_size = h.image;
+     m->bss = h.bss;
+@@ -149,6 +473,8 @@ static const char *load_file(omk_mod *m, void *fp)
+     crc = h.crc;
+     h.crc = 0;
+     h.crc = crc32_update(0, &h, sizeof(h));
++    if (m->ext)
++        h.crc = crc32_update(h.crc, tag, sizeof(tag));
+     /* Whole cache lines (MEM_LINES): the image is written here through the arena's uncached address, but the module
+      * runs at the cached alias (m->exec), and the relocations below point its own variables there too - its data and
+      * bss go through the data cache of CPU 0, the only CPU module code runs on. Every other block of the arena is
+@@ -173,6 +499,19 @@ static const char *load_file(omk_mod *m, void *fp)
+             put32(m->image + off[k], get32(m->image + off[k]) + base);
+         }
+     }
++    /* an extension's calls and jumps to the firmware: linked at 0, the field is the target less its offset; at base it
++     * must be the target less (base + offset) */
++    for (i = 0; i < pcrels; i += n) {
++        n = pcrels - i < RELOC_CHUNK ? pcrels - i : RELOC_CHUNK;
++        if (read_exact(fp, off, n * 4))
++            return "file ends inside relocations";
++        h.crc = crc32_update(h.crc, off, n * 4);
++        for (k = 0; k < n; k++) {
++            if (off[k] > h.image - 4)
++                return "relocation outside the image";
++            put32(m->image + off[k], get32(m->image + off[k]) - base);
++        }
++    }
+     if (h.res_count) {
+         m->dir = mem_alloc_for(m->owner, h.res_count * sizeof(omm_res) + h.res_bytes, MEM_IMAGE);
+         if (!m->dir)
+@@ -213,84 +552,121 @@ static const char *load_file(omk_mod *m, void *fp)
+         return "file longer than the header says";
+     if (h.crc != crc)
+         return "checksum mismatch";
++    m->crc = crc;
+     mem_set(m->image + h.image, 0, h.bss);
+     drv_code_sync(m->exec, h.image + h.bss);
+     return 0;
+ }
+ 
+-static void load_one(const char *key)
++static void load_one(const char *key, int ext)
+ {
+     char name[OMM_NAME + 1], file[OMM_NAME + 5], path[OMK_PATH_MAX];
+     omk_mod *m;
+-    const char *why;
++    const char *why, *kind = ext ? "extension" : "module";
+     void *fp;
+     u32 limit = 0, i;
+     int rc;
+-    u32 t0;
++    u32 t0, kept;
+ 
+     if (omk_name83(name, key, 0)) {
+-        log_printf(OMK_LOG_WARN, "module %s: name must be 1-8 of A-Z 0-9 _", key);
++        log_printf(OMK_LOG_WARN, "%s %s: name must be 1-8 of A-Z 0-9 _", kind, key);
+         return;
+     }
+     if (core_name(name)) {                  /* before its file is read: nothing of it runs */
+-        log_printf(OMK_LOG_WARN, "module %s: the name is core's (its folder, INI section or store) or its platform driver's, "
+-                   "not loaded", name);
++        log_printf(OMK_LOG_WARN, "%s %s: the name is core's (its folder, INI section or store) or its platform driver's, "
++                   "not loaded", kind, name);
+         return;
+     }
+     for (i = 0; i < nmods; i++)
+-        if (str_ieq(mods[i].name, name))
++        if (str_ieq(mods[i].name, name)) {
++            if (mods[i].ext != ext)         /* one name space: an extension and a module of one name would share a
++                                               section, a store and a folder */
++                log_printf(OMK_LOG_WARN, "%s %s: the name is an %s's already, not loaded", kind, name,
++                           ext ? "module" : "extension");
+             return;
+-    if (nmods == MOD_MAX) {
+-        log_printf(OMK_LOG_WARN, "module %s: more than %u modules", name, MOD_MAX);
++        }
++    if (nmods == MOD_MAX || (ext && nexts == EXT_MAX)) {
++        log_printf(OMK_LOG_WARN, "%s %s: more than %u %ss", kind, name, ext ? EXT_MAX : MOD_MAX, kind);
+         return;
+     }
+-    if (omk_name_ext(file, name, "OMM")) {
+-        log_printf(OMK_LOG_WARN, "module %s: not an 8.3 name", name);
++    if (omk_name_ext(file, name, ext ? "OMX" : "OMM")) {
++        log_printf(OMK_LOG_WARN, "%s %s: not an 8.3 name", kind, name);
+         return;
+     }
+-    omk_path(path, MOD_DIR, file);
++    omk_path(path, ext ? EXT_DIR : MOD_DIR, file);
+     fp = drv_fopen(path, "r");
+     if (!fp) {
+-        log_printf(OMK_LOG_WARN, "module %s: no file %s\\%s", name, MOD_DIR, file);
++        log_printf(OMK_LOG_WARN, "%s %s: no file %s\\%s", kind, name, ext ? EXT_DIR : MOD_DIR, file);
+         return;
+     }
+     m = &mods[nmods];
+     mem_set(m, 0, sizeof(*m));
+     mem_copy(m->name, name, str_len(name) + 1);
+     mem_copy(m->path, path, str_len(path) + 1);
++    m->ext = ext;
+     if (cfg_size(name, "memory", &limit) < 0)
+         log_printf(OMK_LOG_WARN, "config: [%s] memory is not a size, no limit", name);
+     m->owner = mem_owner(name, limit);
+     if (m->owner < 0) {
+         drv_fclose(fp);
+-        log_printf(OMK_LOG_ERROR, "module %s: no memory owner slot", name);
++        log_printf(OMK_LOG_ERROR, "%s %s: no memory owner slot", kind, name);
+         return;
+     }
+     why = load_file(m, fp);
+     drv_fclose(fp);
+     if (why) {
+-        log_printf(OMK_LOG_ERROR, "module %s: %s, not loaded", name, why);
++        log_printf(OMK_LOG_ERROR, "%s %s: %s, not loaded", kind, name, why);
+         mem_free(m->disk);
+         m->disk = 0;
+         mem_free_owner(m->owner, 0);           /* the image never ran: the cache has not seen it */
+         return;
+     }
++    if (ext && (why = ext_declare(m)) != 0) {  /* its declared sites, before any of its code runs */
++        log_printf(OMK_LOG_ERROR, "%s %s: %s, not loaded", kind, name, why);
++        hook_undeclare(m->name);
++        mem_free(m->disk);
++        m->disk = 0;
++        mem_free_owner(m->owner, 0);
++        return;
++    }
++    if (rec_off(m->name, m->crc)) {        /* the start record turned it off: none of its code runs */
++        log_printf(OMK_LOG_ERROR, "%s %s: off (the start record), not loaded", kind, name);
++        if (ext)
++            hook_undeclare(m->name);
++        mem_free(m->disk);
++        m->disk = 0;
++        mem_free_owner(m->owner, 0);
++        return;
++    }
++    rec_begin(m->name, m->crc);
+     nmods++;
++    nexts += ext ? 1 : 0;
+     m->state = MOD_LOADING;
+-    log_printf(OMK_LOG_INFO, "module %s %u.%u: image %u, bss %u, resources %u, at %x", name, m->version >> 16,
++    log_printf(OMK_LOG_INFO, "%s %s %u.%u: image %u, bss %u, resources %u, at %x", kind, name, m->version >> 16,
+                m->version & 0xffff, m->image_size, m->bss, m->res_count, (u32)(uptr)m->exec);
+-    log_checkpoint("module %s: calling module_init", name);
++    if (ext)                                /* out of OMKit's tree: third-party, with the level it was built for */
++        log_printf(OMK_LOG_INFO, "extension %s: %s, extension API level %u of %s", name, m->ext_level & OMX_THIRD_PARTY ?
++                   "third-party (built outside OMKit)" : "OMKit's own", m->ext_level & OMX_LEVEL_MASK, drv_name());
++    log_checkpoint("%s %s: calling %s", kind, name, ext ? "ext_init" : "module_init");
+     t0 = omk_ms();
+     api_res_batch(1);
+-    rc = module_call(m->exec + m->entry, omk_api_get(), m);
++    rc = ext ? ext_call(m->exec + m->entry, omk_api_get(), m, omk_ext_get()) :
++         module_call(m->exec + m->entry, omk_api_get(), m);
+     api_res_batch(0);
+     mem_free(m->disk);                      /* from now on res_read reads the module file */
+     m->disk = 0;
+-    log_checkpoint("module %s: module_init returned %d in %u ms", name, rc, omk_ms() - t0);
++    log_checkpoint("%s %s: %s returned %d in %u ms", kind, name, ext ? "ext_init" : "module_init", rc, omk_ms() - t0);
+     (void)t0;                               /* a release build has no checkpoints */
++    kept = ext ? hook_init_done(m->name) : 0;  /* claims it left uncommitted dropped; committed ones stay */
+     if (rc) {
+         m->state = MOD_FAILED;
+-        log_printf(OMK_LOG_ERROR, "module %s: module_init returned %d, unloaded", name, rc);
++        log_printf(OMK_LOG_ERROR, "%s %s: %s returned %d, unloaded", kind, name, ext ? "ext_init" : "module_init", rc);
++        if (kept)                           /* a CPU may be inside them at any time: in until power-off, with the image and
++                                               the memory their code uses (docs/extensions.md, the broker's rules) */
++            log_printf(OMK_LOG_ERROR, "extension %s: %u committed claim%s stay in until power-off, with its memory; it "
++                       "must commit as the last step of ext_init", name, kept, kept == 1 ? "" : "s");
++        else if (ext)
++            hook_undeclare(m->name);
+         ev_drop_module(m);
+         svc_drop_module(m);
+         m->power_fn = 0;
+@@ -302,6 +678,8 @@ static void load_one(const char *key)
+         if (m->store)
+             store_close(m->store);
+         m->store = 0;
++        if (kept)
++            return;                         /* nothing freed: its hooks run its code on its memory */
+         mem_free_owner(m->owner, m->image);    /* the image stays allocated: the cache may hold its lines */
+         m->image = m->exec = 0;
+         m->dir = 0;
+@@ -358,6 +736,51 @@ static void log_versions(void)
+     }
+ }
+ 
++/* [extensions]: NAME = on | off, line order is load order, OMKIT\EXT\NAME.OMX each (omk_ext.h). Once, from the first
++ * modules_load, before any module: after core's own hooks (power, the services' at their owners' start come later), so
++ * an extension's claims can see every site core holds at start, and its services and events exist before the modules
++ * look for them */
++static void extensions_load(void)
++{
++    static int done;
++    const char *sec, *key, *val;
++    u32 i, running = 0;
++    int on;
++
++    if (done)
++        return;
++    done = 1;
++    drv_offers();                           /* the platform's events and core's services for it, before anyone looks */
++    foreign_claims();
++    if (drv_safe_held()) {                  /* the record left as it is */
++        log_printf(OMK_LOG_WARN, "safe mode (the platform's safe key held at start): no extension or module loads");
++        rec_skip_all = rec_quiet = 1;
++        return;
++    }
++    rec_start();
++    if (rec_skip_all)
++        return;
++    for (i = 0; i < cfg_count(); i++) {
++        cfg_entry(i, &sec, &key, &val);
++        if (!str_ieq(sec, "extensions"))
++            continue;
++        on = cfg_bool("extensions", key, -1);
++        if (on < 0) {
++            if (cfg_str("extensions", key, 0) == val)
++                log_printf(OMK_LOG_WARN, "config: [extensions] %s = %s, expected on or off", key, val);
++            continue;
++        }
++        if (on)
++            load_one(key, 1);
++    }
++    if (!nexts)
++        return;
++    for (i = 0; i < nmods; i++)
++        running += mods[i].ext && mods[i].state == MOD_RUNNING;
++    log_printf(OMK_LOG_INFO, "extensions: %u running, %u failed", running, nexts - running);
++    hook_census();
++}
++
+ /* [modules]: enabled = off disables everything; NAME = on | off, line order is load order, on a repeat the last value wins.
+  * 1 - done. 0 - a power-off or a sleep began between two modules: the rest is not read (a module takes up to seconds of
+  * card reads and of its module_init, and the card-off gate waits for the core task one second at most); the caller
+@@ -370,9 +793,18 @@ int modules_load(void)
+     u32 i, loaded = 0, failed = 0;
+     int on;
+ 
++    if (!next)
++        extensions_load();
+     log_checkpoint(next ? "modules: loading the rest" : "modules: loading");
+     if (!cfg_bool("modules", "enabled", 1)) {
+         log_printf(OMK_LOG_INFO, "modules: disabled in OMKIT.INI");
++        rec_begin("*", 0);
++        ev_activate();
++        rec_running();
++        return 1;
++    }
++    if (rec_skip_all) {
++        log_printf(OMK_LOG_WARN, "modules: none loaded this start (%s)", rec_quiet ? "safe mode" : "the start record");
+         ev_activate();
+         return 1;
+     }
+@@ -392,9 +824,11 @@ int modules_load(void)
+             continue;
+         }
+         if (on)
+-            load_one(key);
++            load_one(key, 0);
+     }
+     for (i = 0; i < nmods; i++) {
++        if (mods[i].ext)
++            continue;
+         if (mods[i].state == MOD_RUNNING)
+             loaded++;
+         else
+@@ -404,8 +838,10 @@ int modules_load(void)
+     log_versions();
+     svc_log();
+     log_checkpoint("modules: activating event hooks");
++    rec_begin("*", 0);                      /* a stop from here on: the culprit is not known */
+     ev_activate();
+     log_checkpoint("modules: event hooks active");
++    rec_running();                          /* the camera runs with them all */
+     return 1;
+ }
+ 
+diff --git a/src/ext/Makefile b/src/ext/Makefile
+new file mode 100644
+index 0000000..679c2fe
+--- /dev/null
++++ b/src/ext/Makefile
+@@ -0,0 +1,58 @@
++# Build a platform extension (Linux or WSL; docs/extensions.md):
++#   make -C OMKit/src/ext EXT=hellox            -> OMKit/build/ext/HELLOX.OMX
++# EXT: the extension's name; EXTDIR: its source folder (default ../platform/$(PLATFORM)/ext/$(EXT)), for one kept outside
++# this tree: make -C OMKit/src/ext EXT=mine EXTDIR=/path/to/mine OUT=/path/to/out
++# An extension sees the module API (src/sdk/include), the extension API (src/ext/include) and its platform's firmware
++# symbols (src/platform/<platform>/fw.ld); its *.c and *.s are linked. The platform tag in the file is the driver's name:
++# the platform's folder with a space for the slash ("om5m2 fw1100"). BUILD=release or debug as for modules; VERSION.
++EXT ?= hellox
++PLATFORM ?= om5m2/fw1100
++EXTDIR ?= ../platform/$(PLATFORM)/ext/$(EXT)
++VERSION ?= 1.0
++BUILD ?= release
++ifeq ($(filter release debug,$(BUILD)),)
++$(error BUILD=$(BUILD): release or debug)
++endif
++ifeq ($(BUILD),debug)
++OUT ?= ../../build/debug/ext
++KIND_CFLAGS := -DOMK_DEBUG
++KIND_ASFLAGS := -Wa,--defsym,OMK_DEBUG=1
++else
++OUT ?= ../../build/ext
++KIND_CFLAGS :=
++KIND_ASFLAGS :=
++endif
++TC := $(HOME)/opt/mn10300/bin/mn10300-elf-
++PYTHON ?= python3
++TOOLS := ../../tools
++UNAME := $(shell echo $(EXT) | tr a-z A-Z)
++TAG := $(subst /, ,$(PLATFORM))
++FWLD := ../platform/$(PLATFORM)/fw.ld
++# an extension of this tree (the default EXTDIR) is OMKit's own; one kept elsewhere is logged as third-party
++INTREE := $(if $(filter ../platform/$(PLATFORM)/ext/%,$(EXTDIR)),--in-tree,)
++
++CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-strict-aliasing -nostdlib -nostartfiles \
++          -Wall -Wextra -Werror -I../sdk/include -Iinclude -I$(EXTDIR) $(KIND_CFLAGS) $(EXTRA)
++SRCS := $(wildcard $(EXTDIR)/*.c) $(wildcard $(EXTDIR)/*.s) ../sdk/lib/omk_libc.c
++HDRS := $(wildcard $(EXTDIR)/*.h)
++
++all: $(OUT)/$(UNAME).OMX
++
++KIND_STAMP := $(OUT)/$(EXT).kind
++$(shell mkdir -p $(OUT) && (echo '$(BUILD)' | cmp -s - $(KIND_STAMP) || echo '$(BUILD)' > $(KIND_STAMP)))
++
++$(OUT)/$(EXT).elf: $(SRCS) $(HDRS) ext.ld $(FWLD) ../sdk/include/*.h include/*.h $(KIND_STAMP) | toolchain-check
++	@mkdir -p $(OUT)
++	$(TC)gcc $(CFLAGS) $(KIND_ASFLAGS) $(SRCS) $(FWLD) -Wl,-q -Wl,-T,ext.ld -Wl,-Map,$(OUT)/$(EXT).map -o $@
++
++$(OUT)/$(UNAME).OMX: $(OUT)/$(EXT).elf $(TOOLS)/mkmod.py
++	$(PYTHON) $(TOOLS)/mkmod.py build $(OUT)/$(EXT).elf $@ --name $(UNAME) --version $(VERSION) --ext "$(TAG)" $(INTREE) \
++		$(if $(wildcard $(EXTDIR)/res),--res $(EXTDIR)/res)
++
++toolchain-check:
++	@command -v $(TC)gcc >/dev/null 2>&1 || { echo "OMKit: no MN10300 compiler $(TC)gcc: build it with toolchain/build-toolchain.sh, or pass TC=<prefix>/bin/mn10300-elf- (docs/build.md)" >&2; exit 1; }
++
++clean:
++	rm -rf $(OUT)/$(EXT).elf $(OUT)/$(EXT).map $(OUT)/$(UNAME).OMX $(KIND_STAMP)
++
++.PHONY: all clean toolchain-check
+diff --git a/src/ext/ext.ld b/src/ext/ext.ld
+new file mode 100644
+index 0000000..8561e39
+--- /dev/null
++++ b/src/ext/ext.ld
+@@ -0,0 +1,14 @@
++/* OMKit platform extension: image at address 0, relocations kept (-q), core relocates the image at load (tools/mkmod.py
++ * --ext). The platform's firmware symbols come from its fw.ld, given to the link as an input script */
++OUTPUT_ARCH(mn10300)
++ENTRY(_ext_init)
++
++SECTIONS
++{
++    . = 0;
++    .text : { *(.text .text.*) }
++    .rodata : { *(.rodata .rodata.*) }
++    .data : { *(.data .data.*) . = ALIGN(4); }
++    .bss (NOLOAD) : { *(.bss .bss.* COMMON) . = ALIGN(4); }
++    /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
++}
+diff --git a/src/ext/include/omk_ext.h b/src/ext/include/omk_ext.h
+new file mode 100644
+index 0000000..c703b5f
+--- /dev/null
++++ b/src/ext/include/omk_ext.h
+@@ -0,0 +1,76 @@
++/* OMKit platform extensions: the driver table an extension gets besides the module API (docs/extensions.md).
++ *
++ * An extension is a card file OMKIT\EXT\NAME.OMX, built for one platform and firmware (its tag: the driver's name, for
++ * example "om5m2 fw1100"), loaded by core after its own hooks and before any module, in the order OMKIT.INI's
++ * [extensions] names them. It is a module in every other way - its name, config section, store, folder, memory, the
++ * whole module API - and it may know firmware addresses: it is part of the platform layer. It changes firmware only
++ * through the broker below, so core keeps every rule of architecture.md section 6 in one place. Taking the card out
++ * gives the stock camera: nothing is flashed.
++ *
++ * Its file declares every site it will claim and every RAM region it will write (the claims resource, mkmod.py from
++ * res/claims.txt; docs/extensions.md): core checks them all - stock bytes, no other owner, no other loader's claim
++ * (OMKIT\CLAIMS.TXT) - before ext_init runs, and refuses any claim outside them. Joining what core or another owner holds
++ * goes through events (core's driver declares its own, docs/platform/<platform>/events.md), never a shared site.
++ *
++ * Entry: int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x). Claims are made there only, and
++ * committed as its last step. 0 runs; otherwise core withdraws its services and events and drops the claims it did not
++ * commit - committed ones stay in until power-off (with the extension's memory: its hooks may still run), and the log
++ * says so. */
++#ifndef OMK_EXT_H
++#define OMK_EXT_H
++
++#include "omk_api.h"
++
++/* The table's level is the platform's own (its driver table only grows, as the module API: om5m2 fw1100's is
++ * OM5M2_EXT_LEVEL in omk_om5m2.h), written into the extension's header by its build (mkmod.py --ext-level) and given as
++ * x->version. Core refuses an extension built for a level above its platform's; every level from OMK_EXT_MIN is served.
++ * An extension built outside OMKit's tree is logged as third-party, with its level (OMX_THIRD_PARTY in the header) */
++#define OMK_EXT_MIN 1
++
++typedef void (*omk_ev_orig)(void *data, void *ctx);  /* the firmware's own function, called with the event's data */
++
++typedef struct omk_ext_api {
++    u32 version, size;
++
++    /* The broker (core/hook.c, omk_hook.h in core): a claim is the extension's set of sites, checked as a whole and
++     * written all or nothing, each inside what its file declared. hook_begin: a claim's number (>= 0), -1 none free, -3
++     * not from ext_init. hook_jump: a jump at site to target; stock - the bytes there now, len >= the platform's jump (5
++     * on om5m2), the rest checked as context (the instructions it displaces). hook_word: a firmware word from stock to
++     * value (value == stock: kept for word_set). hook_region: firmware RAM the extension writes later with word_set.
++     * hook_commit: 0 all in; -2 a site is not its stock; -3 another owner (core, another loader) holds one of its bytes;
++     * -4 the driver refused (a cache line, a section, the range...): nothing written in each case. hook_release: a claim
++     * not committed dropped; -3 committed (it stays until power-off). word_set: a word of a committed claim (a word, or
++     * inside a region) from expect to value, past the cache - 0; -1 not the claim's; -2 not expect. CPU 0 */
++    int (*hook_begin)(omk_mod *x);
++    int (*hook_jump)(int claim, u32 site, const u8 *stock, u32 len, void *target);
++    int (*hook_word)(int claim, u32 addr, u32 stock, u32 value);
++    int (*hook_region)(int claim, u32 addr, u32 len);
++    int (*hook_commit)(int claim);
++    int (*hook_release)(int claim);
++    int (*word_set)(int claim, u32 addr, u32 expect, u32 value);
++    /* The platform's primitives, as the driver uses them */
++    u32 (*lock)(void);                      /* the firmware lock: no task switch on this CPU; keep it short */
++    void (*unlock)(u32 state);
++    u32 (*cpu)(void);                       /* the CPU the caller runs on (0 - the UI's, core's and the modules') */
++    u32 (*ticks)(void);                     /* microseconds, 30 bits (wraps every ~1073 s) */
++    int (*task_current)(u32 cpu);           /* the firmware task running on cpu (0 only), -1 unknown */
++    int (*code_read)(u32 addr, u8 *out, u32 len);   /* firmware memory as it is, past the cache: 0, -1 not firmware */
++    int (*ui_state)(u32 *app, u32 *keys);   /* the application's state (the driver's drv_ui_state) */
++    int (*ui_held)(void);                   /* 1 - a half-press, a passing state or just after: core holds card writes */
++    /* Named events: ev_declare, only from ext_init - name "<extension>.<event>" (lower case; at most 31 characters; the
++     * string must stay), the phases handlers may take (OMK_PH_*), the size of the data (at most 64: the notifications
++     * get a copy) and optionally install(id), called once after the modules loaded if any handler exists (put the hook
++     * in there; 0 - in): without it the hook is the extension's own business. *id: what ev_raise takes. ev_raise, from
++     * the extension's hook on CPU 0: the handlers in their phases around orig(data, ctx), the firmware's own function
++     * (the REPLACE chain may skip it); 1 - orig was called. Modules (and extensions) register with on_named; the
++     * platform's own events and core's services for it (omk_om5m2.h, omk_draw.h) are found the same way.
++     * ev_declare: 0; -1 bad; -2 the name exists; -3 not from ext_init; -4 no room (16).
++ * No cache primitive: the broker alone writes past the cache and handles the lines (word_set) */
++    int (*ev_declare)(omk_mod *x, const char *name, u32 phases, u32 data_size, int (*install)(u32 id), u32 *id);
++    int (*ev_raise)(omk_mod *x, u32 id, void *data, omk_ev_orig orig, void *ctx);
++} omk_ext_api;
++
++/* Extension entry */
++int ext_init(const omk_api *api, omk_mod *self, const omk_ext_api *x);
++
++#endif
+diff --git a/src/ext/include/omk_om5m2.h b/src/ext/include/omk_om5m2.h
+new file mode 100644
+index 0000000..24f8f47
+--- /dev/null
++++ b/src/ext/include/omk_om5m2.h
+@@ -0,0 +1,10 @@
++/* om5m2 fw1100's offers to its extensions and modules (docs/extensions.md). The driver declares no named event of its own
++ * yet (drv_offers); its events and services will be listed here */
++#ifndef OMK_OM5M2_H
++#define OMK_OM5M2_H
++#include "omk_types.h"
++
++/* The driver table's level of om5m2 fw1100 (omk_ext.h): 1 - the broker, the primitives, named events. Only grows */
++#define OM5M2_EXT_LEVEL 1
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index e137a4a..947ba08 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -2,6 +2,7 @@
+ #include "omk_drv.h"
+ #include "omk_ev.h"
+ #include "omk_hook.h"
++#include "omk_om5m2.h"
+ #include "omk_power.h"
+ #include "regions.h"
+ 
+@@ -76,6 +77,16 @@ const char *drv_platform(void)
+     return "om5m2";
+ }
+ 
++u32 drv_ext_level(void)
++{
++    return OM5M2_EXT_LEVEL;
++}
++
++/* om5m2 fw1100 declares no named event of its own and offers no service yet (omk_om5m2.h) */
++void drv_offers(void)
++{
++}
++
+ const char *drv_name(void)
+ {
+     return "om5m2 fw1100";
+@@ -651,6 +662,18 @@ int drv_ui_state(u32 *app, u32 *keys)
+     return a == APP_HALF_PRESS ? DRV_UI_HALF : a == APP_TRANSITION ? DRV_UI_TRANSIENT : 0;
+ }
+ 
++/* Safe mode (module.c): 1 - INFO is held while core starts, the camera runs without its extensions and modules. Not the
++ * half-press: a shot taken as soon as the camera is on holds it at core's start. INFO: bit 6 of UI_IN's state byte of
++ * key group 2 (0xa26dea70, uncached: the address in the group's record of UI_IN's key matrix; 1 while pressed; MENU is
++ * bit 0, PLAY bit 5, Delete bit 7). Nothing at power-on reads INFO, and before UI_IN's first push of the group the
++ * byte is 0: no safe mode */
++#define INFO_KEYS 0xa26dea70
++#define INFO_HELD 0x40
++int drv_safe_held(void)
++{
++    return (*(const volatile u8 *)INFO_KEYS & INFO_HELD) != 0;
++}
++
+ /* From here to the media busy flags: a debug build's - the probe words of the log and of the dumps, the keys and events of
+  * the test scenario, the restarts and the reset of the rescue and of the scenario without hands, the USB hold. A release
+  * build reads the lever's flag above, the passing state (drv_ui_state) and nothing more of the camera's state */
+diff --git a/src/platform/om5m2/fw1100/ext/hellox/hellox.c b/src/platform/om5m2/fw1100/ext/hellox/hellox.c
+new file mode 100644
+index 0000000..e5095d4
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/hellox/hellox.c
+@@ -0,0 +1,47 @@
++/* HELLOX: OMKit's sample platform extension (docs/extensions.md), as HELLO is for modules. It offers a service to the
++ * modules (hellox.greet), calls a firmware function the way a driver does (hellox.s: the firmware's sleep, linked from
++ * the platform's fw.ld, relocated by the loader), and changes nothing in the camera.
++ * Settings: [HELLOX] nap = 1..100 - sleep that many ms through the firmware at start; fail = on - ext_init fails */
++#include "omk_ext.h"
++
++static const omk_api *api;
++static omk_mod *self;
++static const omk_ext_api *x;
++static u32 greets;
++
++void hellox_nap(u32 ms);                    /* hellox.s */
++
++static u32 greet(void)
++{
++    return ++greets;
++}
++
++/* The service's table: version 1 */
++typedef struct {
++    u32 (*greet)(void);
++} hellox_greet;
++
++static const hellox_greet table = {greet};
++
++int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
++{
++    int nap;
++    u32 t0;
++
++    api = a;
++    self = m;
++    x = t;
++    if (api->version < 23 || x->version < 1)
++        return -1;
++    OMK_MODULE_KIND(api, self);
++    nap = api->cfg_int(self, "nap", 0);
++    if (nap > 0 && nap <= 100) {
++        t0 = x->ticks();
++        hellox_nap((u32)nap);
++        api->log(self, OMK_LOG_INFO, "the firmware slept %u us for %d ms", (x->ticks() - t0) & 0x3fffffffu, nap);
++    }
++    if (api->svc_offer(self, "hellox.greet", 1, &table, sizeof(table)))
++        return -2;
++    api->log(self, OMK_LOG_INFO, "hello from a platform extension on CPU %u", x->cpu());
++    return api->cfg_bool(self, "fail", 0) ? 7 : 0;
++}
+diff --git a/src/platform/om5m2/fw1100/ext/hellox/hellox.s b/src/platform/om5m2/fw1100/ext/hellox/hellox.s
+new file mode 100644
+index 0000000..9cf60a2
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/hellox/hellox.s
+@@ -0,0 +1,9 @@
++# HELLOX: a firmware call as the driver's thunks make it (thunks.s _drv_sleep). The call's 32-bit PC-relative field is
++# in the extension's second relocation list (tools/mkmod.py --ext): the loader corrects it by the image's address
++	.text
++	.global	_hellox_nap
++_hellox_nap:
++	add	-4,sp
++	call	f_sleep,[d2],8
++	add	4,sp
++	rets
+diff --git a/src/platform/om5m2/fw1100/ext/hellox/res/claims.txt b/src/platform/om5m2/fw1100/ext/hellox/res/claims.txt
+new file mode 100644
+index 0000000..45bd553
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ext/hellox/res/claims.txt
+@@ -0,0 +1,3 @@
++# HELLOX's claims (tools/mkmod.py, docs/extensions.md): it changes nothing in the camera, so it declares no site - only
++# the memory it takes (its image and the module API's allocations)
++memory 16384
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index 8e27b4f..ef75c22 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 23
++#define OMK_API_VERSION 24
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -371,6 +371,12 @@ typedef struct {
+      * module_init fails withdraws its offers; core's log lists every service and its provider after the modules load */
+     int (*svc_offer)(omk_mod *m, const char *name, u32 version, const void *table, u32 size);
+     int (*svc_find)(omk_mod *m, const char *name, u32 min_version, const void **table, u32 *size);
++
++    /* API 24. A handler for a named event: one a platform extension declared ("<extension>.<event>", its header gives
++     * the data and the phases) or the platform's own ("<platform>.<event>"), as `on` is for the platform's numbered
++     * events - only from module_init, the same phases, priorities, next() and [NAME] event_<name> overrides. 0; -1 no
++     * such event (or its extension failed); -2 the phase is not allowed; -3 not from module_init; -4 no handler slots */
++    int (*on_named)(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx);
+ } omk_api;
+ 
+ #define OMK_ND_STOCK 4                      /* API 22: ND16, the camera's own highest step */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 328fbee..88db7fc 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -377,6 +377,11 @@ int drv_saved_cells(u32 addr, u32 len)
+     return addr < HOST_SAVED_LO + HOST_SAVED_LEN && addr + len > HOST_SAVED_LO;
+ }
+ 
++u32 drv_ext_level(void)
++{
++    return HOST_EXT_LEVEL;
++}
++
+ const char *drv_platform(void)
+ {
+     return "host";
+@@ -1416,3 +1421,9 @@ void drv_nd_state(u32 *max, u32 *number, u32 *put)
+     *number = 6;
+     *put = host_nd_puts;
+ }
++
++/* main.c's (not in the host build; test_grain has its own) */
++__attribute__((weak)) int core_prev_ended(void)
++{
++    return host_prev_ended;
++}
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 5a450ca..c4baa2a 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -63,6 +63,7 @@ extern int host_restarts;               /* drv_restart_request calls */
+ #define HOST_FW_SIZE 4096
+ #define HOST_SAVED_LO (HOST_FW_BASE + 0xc00)   /* drv_saved_cells: settings "the camera saves" */
+ #define HOST_SAVED_LEN 0x100
++#define HOST_EXT_LEVEL 2                        /* drv_ext_level: the host platform's driver table level */
+ extern unsigned char host_fw[HOST_FW_SIZE];
+ extern int host_hook_refuse;
+ extern u32 host_fopen_us;               /* each drv_fopen moves the clock on by this (0: no time passes) */
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index e8c0e32..02c9ee0 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -224,6 +224,22 @@ for what in load fail power names; do
+     if [ "$out" = ok ]; then pass "loader: $what"; else fail "loader: $what"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# The start record OMKIT\START.REC (tests/host/test_mod.c rec1..rec6): six power-ons, one folder
++mkdir "$tmp/mod_rec"
++for what in rec1 rec2 rec3 rec4 rec5 rec6; do
++    out=$("$BIN/test_mod" "$tmp/mod_rec" "$MODS/HELLO.OMM" "$what" 2>&1)
++    if [ "$out" = ok ]; then pass "loader: start record, $what"; else fail "loader: start record, $what"; echo "$out" | sed 's/^/        /'; fi
++done
++
++# Platform extensions (tests/host/test_mod.c ext): HELLOX.OMX loaded before the modules, its firmware calls relocated,
++# claims and services, refusals; then the same with ext_init failing
++for what in ext extfail; do
++    mkdir "$tmp/mod_$what"
++    if [ "$what" = extfail ]; then f=1; name="loader: extension failing"; else f=; name="loader: extension"; fi
++    out=$(EXT_FAIL=$f "$BIN/test_mod" "$tmp/mod_$what" "$MODS/HELLO.OMM" ext "$MODS/HELLOX.OMX" 2>&1)
++    if [ "$out" = ok ]; then pass "$name"; else fail "$name"; echo "$out" | sed 's/^/        /'; fi
++done
++
+ # A module cannot refer to the firmware: the link fails, and when forced, mkmod refuses the undefined symbol
+ echo 'void fw(void); int module_init(void) { fw(); return 0; }' > "$tmp/bad.c"
+ flags="-Os -ffreestanding -nostdlib -nostartfiles -Isrc/sdk/include -Wl,-q -Wl,-T,src/modules/module.ld"
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index ebaa2ee..88b0f74 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -16,6 +16,8 @@
+ #include "omk_isp.h"
+ #include "omk_nd.h"
+ #include "omk_svc.h"
++#include "omk_hook.h"
++#include "omk_ext.h"
+ #include "host_drv.h"
+ 
+ static int failed;
+@@ -38,9 +40,62 @@ static int failed;
+ 
+ static const u32 svc_tab[3] = {1, 2, 3};
+ 
++/* The platform's offers (module.c calls drv_offers before the extensions): the host declares one event and offers one
++ * service, as om5m2's driver does; its safe key */
++static const u32 host_svc[2] = {1, 8};
++static u32 host_offers, host_ev_id;
++static int host_safe;
++
++void drv_offers(void)
++{
++    host_offers++;
++    CHECK(ev_declare_drv("host.ui_write", OMK_PH_NOTIFY_AFTER, 8, &host_ev_id) == 0);
++    CHECK(ev_declare_drv("host.ui_write", OMK_PH_NOTIFY_AFTER, 8, &host_ev_id) == -2);
++    CHECK(ev_declare_drv("noplatform", OMK_PH_NOTIFY_AFTER, 8, &host_ev_id) == -1);
++    CHECK(svc_offer_core("core.draw", 1, host_svc, sizeof(host_svc)) == 0);
++}
++
++int drv_safe_held(void)
++{
++    return host_safe;
++}
++static const omk_api *the_api;
++static int ext_mode;                        /* test_ext: HELLO finds the extension's service in its init */
++static u32 named_id, named_installs, named_orig, named_seen;
++static omk_mod *named_ext;
++
++static int named_install(u32 id)
++{
++    named_installs++;
++    return id == named_id ? 0 : 9;
++}
++
++static void named_orig_fn(void *data, void *ctx)
++{
++    (void)ctx;
++    named_orig++;
++    ((u32 *)data)[1] = 77;
++}
++
++static void h_named_before(omk_ev *ev, void *data, void *ctx)
++{
++    (void)ev;
++    (void)ctx;
++    named_seen += ((u32 *)data)[0];
++    ((u32 *)data)[0] = 0;                   /* a copy */
++}
++
++static void h_named_replace(omk_ev *ev, void *data, void *ctx)
++{
++    (void)ctx;
++    if (((u32 *)data)[0] == 5)             /* taken: the firmware's function is not called */
++        return;
++    the_api->next(ev);
++}
++static u32 ext_inits, ext_seen_mod;
++
+ static char trace[64];
+ static u32 ntrace, orig_calls, deferred, after_allowed;
+-static const omk_api *the_api;
+ 
+ static void orig_pm(void *data, void *ctx);
+ 
+@@ -146,7 +201,7 @@ static void orig_pm(void *data, void *ctx)
+ 
+ static unsigned char *orig;
+ static long orig_len;
+-#define SVC_COPY(n) (((n) + 15) / 16 * 16 + 16) /* core's copy of an offered table: a block of the arena */
++#define SVC_COPY ((sizeof(svc_tab) + 15) / 16 * 16 + 16)   /* core's copy of hello.greet's table: a block of the arena */
+ static int calls, fail_rc;
+ static const uptr *kept_fn;             /* a finder's kept copy of hello.fn (test_fail) */
+ static int off_in_init;                 /* fake_init: a power-off begins while the module starts */
+@@ -327,6 +382,16 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+             CHECK(api->svc_find(m, "hello.fn", 1, &t, 0) == 0 && ((const uptr *)t)[0] == fn[0]);
+             kept_fn = t;
+         }
++        if (ext_mode) {                     /* the extension loaded first: its service is there for the module */
++            CHECK(api->svc_find(m, "hellox.greet", 1, &t, &sz) == (ext_mode == 1 ? 0 : -1));
++            ext_seen_mod = ext_inits;
++            the_api = api;
++            /* named events (API 24): the extension's, by name, in the phases it allows */
++            CHECK(api->on_named(m, "hellox.tick", OMK_PH_NOTIFY_BEFORE, 0, h_named_before, 0) == (ext_mode == 1 ? 0 : -1));
++            CHECK(api->on_named(m, "hellox.tick", OMK_PH_REPLACE, 0, h_named_replace, 0) == (ext_mode == 1 ? 0 : -1));
++            CHECK(api->on_named(m, "hellox.tick", OMK_PH_FILTER_AFTER, 0, h_named_replace, 0) == (ext_mode == 1 ? -2 : -1));
++            CHECK(api->on_named(m, "hellox.none", OMK_PH_REPLACE, 0, h_named_replace, 0) == -1);
++        }
+     }
+     api->log(m, OMK_LOG_INFO, "fake init, greeting %s", api->cfg_str(m, "greeting", "?"));
+     CHECK(api->cfg_int(m, "number", 0) == 42);
+@@ -420,7 +485,7 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(api->prof_picture(m, OMK_PIC_LABEL(OMK_PROF_COLOR(1), 0), 107, 40, px) == -1);     /* wrong height */
+         CHECK(api->prof_picture(m, 0x777, 66, 50, px) == -1);
+         CHECK(api->prof_picture(module_at(1), OMK_PIC_MODE(OMK_PROF_COLOR(1), 0), 66, 50, px) == -1 || module_at(1) == m);
+-        CHECK(host_icons == before + 2);
++        CHECK(host_icons == before + 2 + (module_at(1) == m));   /* after an extension, HELLO is the second */
+     }
+     /* the ISP service: not available on the host unless the test says so (test_fail: taken, then released) */
+     CHECK(api->isp_scope(m, OMK_ISP_STILLS) == (host_isp_ok ? 0 : -3));
+@@ -572,7 +637,7 @@ static void test_load(void)
+         /* after the modules: a running provider is found by anyone, an offer is refused */
+         const void *t = 0;
+ 
+-        CHECK(svc_count() == 1 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
++        CHECK(svc_count() == 2 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
+         CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
+         log_flush();
+         t = read_text("LOG/CORE.LOG");
+@@ -631,7 +696,7 @@ static void test_load(void)
+     /* rejected modules have their memory freed: only HELLO is left in the arena */
+     mem_arena(&total, &used, &largest);
+     mem_info(module_at(0)->owner, &mi);
+-    CHECK(mi.used && used == mi.used + SVC_COPY(sizeof(svc_tab)));   /* + core's copy of its service table */
++    CHECK(mi.used && used == mi.used + SVC_COPY);   /* + core's copy of its service table */
+     {
+         /* after module_init the copy of the on-demand data is gone (the arena check above): the same bytes come from
+          * the module file, opened for the read */
+@@ -704,7 +769,7 @@ static void test_fail(void)
+     CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
+     CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
+     CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
+-    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && !svc_count());   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 1);   /* API 23 */
+     CHECK(t && strstr(t, "services: hello.fn withdrawn (HELLO): 1 functions refuse from now on"));
+     /* the kept copy: the function in the failed module's image now refuses */
+     CHECK(kept_fn && ((int (*)(void))kept_fn[0])() == -3);
+@@ -714,7 +779,326 @@ static void test_fail(void)
+     free(t);
+     image = (get32(orig + 20) + get32(orig + 24) + 63) / 64 * 64 + 16;    /* whole 64-byte lines and the block header */
+     mem_arena(&total, &used, &largest);
+-    CHECK(used == image + SVC_COPY(sizeof(svc_tab)) + SVC_COPY(sizeof(uptr)));   /* the withdrawn copies stay */
++    CHECK(used == image + 2 * SVC_COPY);    /* core's copies of the withdrawn tables stay: a finder may hold them (hello.fn's
++                                               one word takes a block of the same size) */
++}
++
++/* Platform extensions (omk_ext.h): EXT\HELLOX.OMX, built for "om5m2 fw1100", retagged for the host's driver ("host").
++ * Loaded before the modules, its firmware calls relocated, its claims and services, refusals, failure */
++static unsigned char *ext_orig;
++static long ext_len;
++
++static void ext_variant(const char *name, const char *tag, u32 ext_api)
++{
++    unsigned char *b = malloc(ext_len);
++    u32 crc;
++    char rel[64];
++
++    memcpy(b, ext_orig, ext_len);
++    memset(b + 8, 0, 8);
++    memcpy(b + 8, name, strlen(name));
++    memset(b + 64, 0, 16);
++    memcpy(b + 64, tag, strlen(tag));
++    memcpy(b + 60, &ext_api, 4);
++    {                                       /* HELLOX declares only memory (om5m2's sites are not the host's): its claims
++                                               resource gets the host word fake_ext_init claims, the same size */
++        u32 image = get32(b + 20), relocs = get32(b + 32), pcrels = get32(b + 56), nres = get32(b + 36), i;
++        unsigned char *dir = b + 64 + 16 + image + 4 * (relocs + pcrels), *data = dir + 16 * nres;
++
++        for (i = 0; i < nres; i++)
++            if ((get32(dir + 16 * i) & 0xffff) == OMK_RES_CLAIMS && get32(dir + 16 * i + 12) == 4 + sizeof(omx_claim)) {
++                omx_claim c;
++
++                memset(&c, 0, sizeof(c));
++                c.kind = HOOK_DECL_WORD;
++                c.len = 4;
++                c.addr = HOST_FW_BASE + 0x40;
++                memcpy(data + get32(dir + 16 * i + 8) + 4, &c, sizeof(c));
++            }
++    }
++    memset(b + 48, 0, 4);
++    crc = crc32_update(0, b, ext_len);
++    memcpy(b + 48, &crc, 4);
++    snprintf(rel, sizeof(rel), "EXT/%s.OMX", name);
++    write_bin(rel, b, ext_len);
++    free(b);
++}
++
++static int ext_fail;
++static const void *fn_held;                 /* core's copy of hellox.fn, as a finder keeps it */
++
++static int fake_ext_init(void *entry, const omk_api *api, omk_mod *m, const void *xp)
++{
++    const omk_ext_api *x = xp;
++    u32 image = get32(ext_orig + 20), relocs = get32(ext_orig + 32), pcrels = get32(ext_orig + 56), i, off, exec;
++    const unsigned char *body = ext_orig + 64 + 16;
++    static const u32 tab[1] = {9};
++    int c;
++
++    ext_inits++;
++    exec = (u32)(uptr)m->exec;
++    CHECK(m->ext && m->state == MOD_LOADING && !strcmp(m->name, "HELLOX"));
++    CHECK((u8 *)entry == m->exec + get32(ext_orig + 28));
++    CHECK(x->version == HOST_EXT_LEVEL && x->size == sizeof(omk_ext_api));   /* the platform's level */
++    {                                       /* the platform's own offers, there before any extension */
++        const void *tb;
++
++        CHECK(host_offers == 1 && svc_find(m, "core.draw", 1, &tb, 0) == 0 && tb == host_svc);
++        CHECK(api->on_named(m, "host.ui_write", OMK_PH_NOTIFY_AFTER, 0, h_named_before, 0) == 0);
++        CHECK(api->on_named(m, "host.ui_write", OMK_PH_REPLACE, 0, h_named_replace, 0) == -2);
++    }
++    CHECK(relocs > 5 && pcrels == 1);
++    for (i = 0; i < relocs; i++) {          /* data and code addresses: + the execution address */
++        off = get32(body + image + 4 * i);
++        CHECK(get32(m->image + off) == get32(body + off) + exec);
++    }
++    for (i = 0; i < pcrels; i++) {          /* calls to the firmware: - the execution address */
++        off = get32(body + image + 4 * (relocs + i));
++        CHECK(off + 4 <= image && get32(m->image + off) == get32(body + off) - exec);
++    }
++    /* the broker through the table: a claim in its own name, released with the extension when it fails */
++    c = x->hook_begin(m);
++    CHECK(c >= 0 && x->hook_word(c, HOST_FW_BASE + 0x80, 0, 0x1234) == -1);   /* not declared */
++    CHECK(x->hook_region(c, HOST_FW_BASE + 0x60, 8) == -1);                  /* not declared */
++    CHECK(x->hook_word(c, HOST_FW_BASE + 0x40, 0, 0x1234) == 0);
++    CHECK(x->hook_commit(c) == 0);
++    CHECK(host_fw[0x40] == 0x34);
++    CHECK(x->hook_release(c) == -3);        /* committed: in until power-off */
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x40, 0, 6) == -2 && host_fw[0x40] == 0x34);   /* not what it expects */
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x44, 0, 6) == -1);                           /* not the claim's */
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x40, 0x1234, 0x1235) == 0 && host_fw[0x40] == 0x35);
++    CHECK(x->word_set(c, HOST_FW_BASE + 0x40, 0x1235, 0x1234) == 0);
++    {
++        int d = x->hook_begin(m);           /* a claim left uncommitted: dropped when ext_init returns */
++
++        CHECK(d >= 0 && x->hook_word(d, HOST_FW_BASE + 0x40, 0x1234, 0x1234) == 0);
++    }
++    CHECK(x->hook_begin(module_at(0) == m ? 0 : module_at(0)) == -3 || module_at(0) == m);
++    CHECK(api->svc_offer(m, "hellox.greet", 1, tab, sizeof(tab)) == 0);
++    {                                       /* a table with a function of its image: finders get core's copy */
++        static uptr fn_tab[3];
++        const void *held;
++
++        fn_tab[0] = 1;
++        fn_tab[1] = sizeof(fn_tab);
++        fn_tab[2] = (uptr)(m->exec + 4);
++        CHECK(api->svc_offer(m, "hellox.fn", 1, fn_tab, sizeof(fn_tab)) == 0);
++        CHECK(api->svc_find(m, "hellox.fn", 1, &held, 0) == 0 && held != fn_tab && ((const uptr *)held)[2] == fn_tab[2]);
++        fn_held = held;
++    }
++    /* core's own names: "core." or the platform's ("host"), nothing else */
++    CHECK(svc_offer_core("other.x", 1, tab, sizeof(tab)) == -1);
++    CHECK(svc_offer_core("core.Bad", 1, tab, sizeof(tab)) == -1);
++    {
++        u32 id;
++
++        CHECK(ev_declare_drv("other.ev", OMK_PH_NOTIFY_AFTER, 0, &id) == -1);
++        CHECK(ev_declare_drv("hostx.ev", OMK_PH_NOTIFY_AFTER, 0, &id) == -1);
++    }
++    named_ext = m;
++    CHECK(x->ev_declare(m, "hellox.tick", OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER, 8, named_install,
++                        &named_id) == 0 && named_id >= OMK_EV_COUNT);
++    {
++        u32 id;
++
++        CHECK(x->ev_declare(m, "hellox.tick", OMK_PH_REPLACE, 8, 0, &id) == -2);
++        CHECK(x->ev_declare(m, "other.tick", OMK_PH_REPLACE, 8, 0, &id) == -1);
++        CHECK(x->ev_declare(m, "hellox.big", OMK_PH_REPLACE, 65, 0, &id) == -1);
++    }
++    return ext_fail;
++}
++
++static void test_ext(const char *path)
++{
++    FILE *f = fopen(path, "rb");
++    char *t;
++
++    CHECK(f != 0);
++    if (!f)
++        return;
++    fseek(f, 0, SEEK_END);
++    ext_len = ftell(f);
++    fseek(f, 0, SEEK_SET);
++    ext_orig = malloc(ext_len);
++    CHECK(fread(ext_orig, 1, ext_len, f) == (size_t)ext_len);
++    fclose(f);
++    CHECK(get32(ext_orig) == OMX_MAGIC && !memcmp(ext_orig + 64, "om5m2 fw1100", 13));
++    {
++        char p[512];
++
++        snprintf(p, sizeof(p), "%s/EXT", host_dir);
++        mkdir(p, 0777);
++    }
++    ext_variant("HELLOX", "host", HOST_EXT_LEVEL | OMX_THIRD_PARTY);   /* built outside OMKit for this level */
++    ext_variant("OTHERP", "om5m2 fw1100", 1);                  /* the camera's tag: not this platform */
++    ext_variant("NEWX", "host", HOST_EXT_LEVEL + 1);
++    write_bin("EXT/HELLO.OMX", orig, orig_len);                 /* a module's file as an extension */
++    ext_variant("OLDX", "host", OMK_EXT_MIN - 1);
++    ext_call = fake_ext_init;
++    ext_mode = 1;
++    ext_fail = getenv("EXT_FAIL") && *getenv("EXT_FAIL") ? 7 : 0;
++    if (ext_fail)
++        ext_mode = 2;
++    write_ini("[extensions]\nOTHERP = on\nNEWX = on\nOLDX = on\nHELLOX = on\nHELLO = on\nOFFX = off\n"
++              "[modules]\nHELLO = on\nHELLOX = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
++    CHECK(cfg_load() == 1);
++    CHECK(modules_load() == 1);
++    CHECK(ext_inits == 1 && ext_seen_mod == 1 && calls == 1);   /* the extension's init before the module's */
++    CHECK(extensions_count() == 1);
++    log_flush();
++    t = read_text("LOG/CORE.LOG");
++    CHECK(t && strstr(t, "extension OTHERP: built for another platform or firmware, not loaded"));
++    CHECK(t && strstr(t, "extension NEWX: needs a newer extension API level of this platform, not loaded"));
++    CHECK(t && strstr(t, "extension OLDX: has no extension API level, not loaded"));
++    CHECK(t && strstr(t, "extension HELLOX: third-party (built outside OMKit), extension API level 2 of host"));
++    CHECK(t && strstr(t, "services: core.draw 1 (core, 8 bytes)"));
++    CHECK(t && strstr(t, "extension HELLO: not an OMKit extension or unknown format, not loaded"));
++    CHECK(t && strstr(t, "module HELLOX: the name is an extension's already, not loaded"));
++    CHECK(t && !strstr(t, "OFFX"));
++    if (!ext_fail) {
++        CHECK(module_at(0)->ext && module_at(0)->state == MOD_RUNNING);
++        CHECK(t && strstr(t, "extensions: 1 running, 0 failed") && strstr(t, "hooks: HELLOX: 1 sites"));
++        CHECK(t && strstr(t, "modules: 1 running, 0 failed"));
++        CHECK(t && strstr(t, "services: hellox.greet 1 (HELLOX, 4 bytes)"));
++        CHECK(host_fw[0x40] == 0x34);
++        CHECK(named_installs == 1);
++        {
++            u32 d[2] = {3, 0};
++            omk_ev_pictmode_check pm = {1, 1};
++
++            CHECK(ev_raise(named_ext, named_id, d, named_orig_fn, 0) == 1 && named_orig == 1 && d[1] == 77);
++            CHECK(named_seen == 3 && d[0] == 3);      /* the notification got a copy */
++            d[0] = 5;
++            d[1] = 0;
++            CHECK(ev_raise(named_ext, named_id, d, named_orig_fn, 0) == 0 && named_orig == 1 && d[1] == 0);
++            CHECK(ev_raise(module_at(1), named_id, d, named_orig_fn, 0) == 1 && named_orig == 2);   /* not its own */
++            (void)pm;
++        }
++        CHECK(t && strstr(t, "event hellox.tick: hook installed, 2 handlers"));
++    } else {                                /* failed after its commit: the claim stays in (a CPU may be inside it), with its
++                                               memory; its service is gone before the module */
++        CHECK(module_at(0)->state == MOD_FAILED);
++        CHECK(t && strstr(t, "extension HELLOX: ext_init returned 7, unloaded"));
++        CHECK(t && strstr(t, "extension HELLOX: 1 committed claim stay in until power-off, with its memory"));
++        CHECK(t && strstr(t, "extensions: 0 running, 1 failed") && strstr(t, "hooks: HELLOX: 1 sites"));
++        CHECK(t && strstr(t, "services: hellox.greet withdrawn (HELLOX)"));
++        {
++            const void *tb;
++
++            CHECK(host_fw[0x40] == 0x34 && svc_find(module_at(1), "hellox.greet", 0, &tb, 0) == -1);
++            /* the kept copy: its function refuses, version and size stay */
++            CHECK(fn_held && ((const uptr *)fn_held)[0] == 1 && ((const uptr *)fn_held)[2] != (uptr)(module_at(0)->exec + 4));
++            CHECK(fn_held && ((int (*)(void))((const uptr *)fn_held)[2])() == -3);
++            CHECK(t && strstr(t, "services: hellox.fn withdrawn (HELLOX): 1 functions refuse from now on"));
++        }
++    }
++    free(t);
++}
++
++/* The start record OMKIT\START.REC (module.c): one power-on a mode, in one folder. rec1 - the last start stopped in
++ * HELLO's init: tried again, the strike forgotten once the camera runs; rec2 - the second in a row: HELLO off, not loaded;
++ * rec3 - off at every start, said; rec4 - a new HELLO (another CRC): loaded again; rec5 - stopped while the event hooks
++ * went in: nothing loads, that start only; rec6 - a power-off cut the start short: not a stop */
++typedef struct {
++    u32 magic, state;
++    char now[8];
++    u32 now_crc;
++    char strike[8];
++    u32 strike_crc;
++    struct {
++        char name[8];
++        u32 crc;
++    } off[8];
++} rec_t;
++
++static void rec_put(const char *now, const char *strike, u32 crc)
++{
++    rec_t r;
++
++    memset(&r, 0, sizeof(r));
++    r.magic = 0x31435253;
++    r.state = 1;                            /* starting */
++    strncpy(r.now, now, 8);
++    r.now_crc = *now == '*' ? 0 : crc;
++    if (strike) {
++        strncpy(r.strike, strike, 8);
++        r.strike_crc = crc;
++    }
++    write_bin("START.REC", &r, sizeof(r));
++}
++
++static int rec_get(rec_t *r)
++{
++    char p[512];
++    FILE *f;
++    int n;
++
++    snprintf(p, sizeof(p), "%s/START.REC", host_dir);
++    f = fopen(p, "rb");
++    if (!f)
++        return 0;
++    n = (int)fread(r, 1, sizeof(*r), f);
++    fclose(f);
++    return n == (int)sizeof(*r);
++}
++
++static void test_rec(const char *mode)
++{
++    u32 crc = get32(orig + 48);
++    rec_t r;
++    char *t;
++
++    host_prev_ended = 0;                    /* the last run did not end with a power-off */
++    write_ini("[modules]\nHELLO = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
++    CHECK(cfg_load() == 1);
++    if (!strcmp(mode, "rec1"))
++        rec_put("HELLO", 0, crc);
++    else if (!strcmp(mode, "rec2"))
++        rec_put("HELLO", "HELLO", crc);
++    else if (!strcmp(mode, "rec4")) {
++        unsigned char *b = malloc(orig_len);  /* the same module, one byte of its image changed: a new version */
++
++        memcpy(b, orig, orig_len);
++        b[16] ^= 1;                         /* its minor version */
++        memset(b + 48, 0, 4);
++        crc = crc32_update(0, b, orig_len);
++        memcpy(b + 48, &crc, 4);
++        write_bin("MODULES/HELLO.OMM", b, orig_len);
++        free(b);
++    } else if (!strcmp(mode, "rec5"))
++        rec_put("*", 0, 0);
++    else if (!strcmp(mode, "rec6")) {
++        rec_put("HELLO", "HELLO", crc);
++        host_prev_ended = 1;
++    }
++    CHECK(modules_load() == 1);
++    log_flush();
++    t = read_text("LOG/CORE.LOG");
++    CHECK(rec_get(&r));
++    if (!strcmp(mode, "rec1")) {
++        CHECK(t && strstr(t, "start record: the last start stopped in HELLO's init: tried again"));
++        CHECK(calls == 1 && module_at(0)->state == MOD_RUNNING);
++        CHECK(r.state == 2 && !r.strike[0] && !r.now[0] && !r.off[0].name[0]);   /* ran: the strike forgotten */
++    } else if (!strcmp(mode, "rec2")) {
++        CHECK(t && strstr(t, "the second start in a row stopped in HELLO's init: HELLO is off from now on"));
++        CHECK(t && strstr(t, "module HELLO: off (the start record), not loaded"));
++        CHECK(calls == 0 && modules_count() == 0);
++        CHECK(r.state == 2 && !memcmp(r.off[0].name, "HELLO", 6) && r.off[0].crc == crc);
++    } else if (!strcmp(mode, "rec3")) {
++        CHECK(t && strstr(t, "start record: HELLO is off: two starts in a row stopped in its init"));
++        CHECK(calls == 0 && !memcmp(r.off[0].name, "HELLO", 6));
++    } else if (!strcmp(mode, "rec4")) {
++        CHECK(calls == 1 && module_at(0)->state == MOD_RUNNING);   /* a new file: tried again */
++        CHECK(r.state == 2);
++    } else if (!strcmp(mode, "rec5")) {
++        CHECK(t && strstr(t, "the culprit not known: no extension or module loads this start"));
++        CHECK(t && strstr(t, "modules: none loaded this start (the start record)"));
++        CHECK(calls == 0 && r.state == 0 && !r.now[0]);   /* the start after loads them again */
++    } else if (!strcmp(mode, "rec6")) {
++        CHECK(t && strstr(t, "the last start was cut short by a power-off, not a stop"));
++        CHECK(calls == 1 && r.state == 2 && !r.strike[0] && !r.off[0].name[0]);
++    }
++    free(t);
+ }
+ 
+ /* The names core keeps for itself (module.c core_names): refused before the file is read, the others load */
+@@ -730,32 +1114,18 @@ static void test_names(void)
+     CHECK(calls == 1 && modules_count() == 1 && module_at(0)->state == MOD_RUNNING);
+     log_flush();
+     t = read_text("LOG/CORE.LOG");
+-    CHECK(t && strstr(t, "module GRAIN: the name is core's (its folder, INI section or store) or its platform driver's, "
+-                      "not loaded"));
+-    CHECK(t && strstr(t, "module HOST: the name is core's"));
++    CHECK(t && strstr(t, "module GRAIN: the name is core's (its folder, INI section or store) or its platform driver's, not loaded"));
+     CHECK(t && strstr(t, "module DSP: the name is core's"));
++    CHECK(t && strstr(t, "module HOST: the name is core's"));
+     CHECK(t && strstr(t, "module LOG: the name is core's"));
+     CHECK(t && strstr(t, "module CORE: the name is core's"));
+     CHECK(t && !strstr(t, "module GRAIN 1.0") && !strstr(t, "MODULES\\GRAIN.OMM"));
+     CHECK(t && strstr(t, "modules: 1 running, 0 failed"));
+     free(t);
+-    /* core's own services: "core." or the platform's ("host"), nothing else */
+-    {
+-        static const u32 tab[2] = {1, 2};
+-
+-        CHECK(svc_core_name_ok("core.draw") && svc_core_name_ok("host.ui_write"));
+-        CHECK(!svc_core_name_ok("core.") && !svc_core_name_ok("om5m2.x") && !svc_core_name_ok("hello.x") &&
+-              !svc_core_name_ok("core.Bad") && !svc_core_name_ok(0));
+-        CHECK(svc_offer_core("other.x", 1, tab, sizeof(tab)) == -1);
+-        CHECK(svc_offer_core("core.draw", 1, tab, sizeof(tab)) == 0);
+-        CHECK(svc_offer_core("core.draw", 2, tab, sizeof(tab)) == -2);
+-        CHECK(svc_offer_core("host.x", 1, tab, sizeof(tab)) == 0);
+-        {
+-            const void *f = 0;
+-
+-            CHECK(svc_find(module_at(0), "core.draw", 1, &f, 0) == 0 && f == tab);   /* core's own: not copied */
+-        }
+-    }
++    /* core's own names: "core." or the platform's ("host"), nothing else */
++    CHECK(svc_core_name_ok("core.draw") && svc_core_name_ok("host.ui_write"));
++    CHECK(!svc_core_name_ok("core.") && !svc_core_name_ok("om5m2.x") && !svc_core_name_ok("hello.x") &&
++          !svc_core_name_ok("core.Bad") && !svc_core_name_ok(0));
+ }
+ 
+ /* A power-off begins while the first module starts: the rest is not read until the camera runs again */
+@@ -828,6 +1198,10 @@ int main(int argc, char **argv)
+         test_power();
+     else if (!strcmp(argv[3], "names"))
+         test_names();
++    else if (!strncmp(argv[3], "rec", 3))
++        test_rec(argv[3]);
++    else if (!strcmp(argv[3], "ext") && argc > 4)
++        test_ext(argv[4]);
+     else
+         test_fail();
+     if (failed)
+diff --git a/tests/test_mkmod.py b/tests/test_mkmod.py
+index b4b5da9..da38975 100644
+--- a/tests/test_mkmod.py
++++ b/tests/test_mkmod.py
+@@ -24,6 +24,42 @@ def built(name: str) -> Path:
+     return MODULES / name if MODULES else Path("/nonexistent") / name
+ 
+ 
++class HelloExtensionTest(unittest.TestCase):
++    def setUp(self):
++        if not built("hellox.elf").is_file():
++            self.skipTest("no hellox.elf (OMKIT_TEST_MODULES; needs the MN10300 toolchain)")
++
++    def test_output(self):
++        """HELLOX.OMX: magic, platform tag, the platform's extension API level (omk_om5m2.h), the firmware call in the
++        second list, the CRC over the tag."""
++        elf = built("hellox.elf").read_bytes()
++        self.assertEqual(mkmod.ext_level("om5m2 fw1100"), 1)
++        with self.assertRaises(mkmod.ModError):
++            mkmod.ext_level("nosuch fw1")
++        res = Path(__file__).resolve().parents[1] / "src/platform/om5m2/fw1100/ext/hellox/res"   # its claims
++        data = mkmod.build(elf, "HELLOX", (1, 0), res, mkmod.api_version(), ext="om5m2 fw1100",
++                           ext_api=mkmod.ext_level("om5m2 fw1100") | mkmod.EXT_THIRD_PARTY)
++        h = mkmod.parse(data)
++        self.assertEqual((h["magic"], h["ext"], h["platform"], h["name"]), (mkmod.EXT_MAGIC, True, "om5m2 fw1100", "HELLOX"))
++        self.assertTrue(h["crc_ok"])
++        self.assertEqual((h["pcrels"], h["ext_api"]), (1, 1 | mkmod.EXT_THIRD_PARTY))
++        body = 64 + mkmod.EXT_TAG
++        (field,) = struct.unpack_from("<I", data, body + h["image"] + 4 * h["relocs"])
++        # the call's field, linked at 0: the firmware's sleep (fw.ld f_sleep, + 1 for the opcode) less its offset
++        (value,) = struct.unpack_from("<I", data, body + field)
++        self.assertEqual((value + field) & 0xFFFFFFFF, 0x60051A2B + 1)
++        self.assertGreater(len(data), body + h["image"] + 4 * (h["relocs"] + h["pcrels"]))   # + its claims resource
++
++    def test_refusals(self):
++        """No ext_init in a module's ELF; a platform tag too long."""
++        if not built("hello.elf").is_file():
++            self.skipTest("no hello.elf")
++        with self.assertRaisesRegex(mkmod.ModError, "no ext_init"):
++            mkmod.build(built("hello.elf").read_bytes(), "HELLO", (1, 0), None, 23, ext="om5m2 fw1100")
++        with self.assertRaisesRegex(mkmod.ModError, "platform tag"):
++            mkmod.build(built("hellox.elf").read_bytes(), "HELLOX", (1, 0), None, 23, ext="x" * 16)
++
++
+ class HelloModuleTest(unittest.TestCase):
+     def setUp(self):
+         if not built("HELLO.OMM").is_file() or not built("hello.elf").is_file():
+diff --git a/tools/mkmod.py b/tools/mkmod.py
+index 9860151..d28dafc 100644
+--- a/tools/mkmod.py
++++ b/tools/mkmod.py
+@@ -3,6 +3,14 @@
+     python3 mkmod.py build hello.elf HELLO.OMM --name HELLO --version 1.0 [--res hello/res] [--res-disk DIR] [--api 3]
+                      [--res-over DIR]
+     python3 mkmod.py header hello/res/strings.txt res_strings.h      # STR_NAME string ids for the module; empty without a file
++    python3 mkmod.py build hellox.elf HELLOX.OMX --name HELLOX --ext "om5m2 fw1100"   # a platform extension (.OMX)
++
++A platform extension (--ext PLATFORM, src/ext/Makefile) is built the same way, with these differences: magic 'OMKX', a
++16-byte platform tag after the header (the driver's drv_name(): core loads it only there), the entry ext_init, the
++extension API level in the header's reserved[1], and a second relocation list (its count in reserved[0]) after the
++first: the 32-bit fields of PC-relative jumps and calls to absolute symbols (the firmware's addresses, fw.ld), which the
++loader corrects by the image's execution address (the field less the address). An extension may refer to the firmware;
++a 16- or 8-bit PC-relative reference to it is an error (out of range once relocated).
+ 
+ Format: OMKit/src/core/include/omk_mod.h. Relocations: R_MN10300_32 words in loadable sections, except pairs with
+ R_MN10300_SYM_DIFF (address difference) and references to absolute symbols. Relative jumps and calls are left alone.
+@@ -15,6 +23,15 @@ OMKit/resources/modules/<mod>/icons); a type and id defined twice is an error.
+ type and id: for private builds with data that is not part of OMKit; the output lists what it adds or replaces.
+ Type 1..32767, id 0..65535, decimal. Strings: res/strings.txt with "NAME = text", English only, printable ASCII
+ (0x20-0x7E), comments # and ;. Ids follow line order, identical texts are stored once. The table is resource 0x8000/0.
++
++An extension declares in res/claims.txt every site it will claim and every RAM region it will write, and the memory it
++needs (resource 0x8001/0, omk_mod.h omx_claim; core checks them before ext_init; docs/extensions.md). A line each:
++    jump   ADDRESS  BYTES...     the stock bytes at the site, 5..8 (the jump's own and the context it displaces)
++    word   ADDRESS  STOCK        an aligned firmware word and its stock value
++    region ADDRESS  LENGTH       firmware RAM the extension writes word by word
++    memory BYTES                 the most arena memory it takes, its image included
++Numbers are 0x hex or decimal, bytes two hex digits each; # comments. tools/hookcheck.py checks the same file against a
++firmware image on the host (branches into a patched range, control flow in displaced bytes).
+ """
+ from __future__ import annotations
+ 
+@@ -26,8 +43,11 @@ import zlib
+ from pathlib import Path
+ 
+ MAGIC = 0x4D4B4D4F                      # 'OMKM'
++EXT_MAGIC = 0x584B4D4F                  # 'OMKX': a platform extension
+ FORMAT = 1
+ HEAD = 64
++RES_CLAIMS = 0x8001                     # an extension's claims (omk_mod.h OMK_RES_CLAIMS)
++EXT_TAG = 16                            # the platform tag after an extension's header
+ # Names core keeps for itself (core/module.c core_names): its card folders, OMKIT.INI sections, store, the card's folder
+ CORE_NAMES = ("CORE", "MODULES", "LOG", "STORE", "GRAIN", "LENS", "DSP", "FX", "OPTICS", "DEBUG", "SHOOT", "OMKIT")
+ # The platforms' names: "<platform>.*" services are the platform driver's own (core/svc.c), so no module takes one
+@@ -80,11 +100,67 @@ class Elf:
+         return out
+ 
+ 
++EXT_THIRD_PARTY = 0x80000000
++
++
++def ext_level(platform: str) -> int:
++    """The platform's extension API level: <PLATFORM>_EXT_LEVEL in src/ext/include/omk_<platform>.h ("om5m2 fw1100" ->
++    OM5M2_EXT_LEVEL in omk_om5m2.h)"""
++    first = platform.split()[0] if platform.split() else ""
++    path = Path(__file__).resolve().parents[1] / "src/ext/include" / f"omk_{first}.h"
++    if not re.fullmatch(r"[a-z0-9_]+", first) or not path.is_file():
++        raise ModError(f"--ext: no extension API level for platform {platform!r} ({path.name})")
++    m = re.search(rf"#define {first.upper()}_EXT_LEVEL (\d+)", path.read_text(encoding="utf-8"))
++    if not m:
++        raise ModError(f"--ext: {path.name} has no {first.upper()}_EXT_LEVEL")
++    return int(m.group(1))
++
++
+ def api_version() -> int:
+     text = (Path(__file__).resolve().parents[1] / "src" / "sdk" / "include" / "omk_api.h").read_text(encoding="utf-8")
+     return int(re.search(r"#define OMK_API_VERSION (\d+)", text).group(1))
+ 
+ 
++CLAIM_KINDS = {"jump": 1, "word": 2, "region": 3, "memory": 4}
++
++
++def parse_claims(text: str, source: str = "claims.txt") -> list[tuple[str, int, bytes | int]]:
++    """res/claims.txt as (kind, address, stock bytes | length | bytes of memory)"""
++    out = []
++    for no, raw in enumerate(text.splitlines(), 1):
++        line = raw.split("#", 1)[0].split()
++        if not line:
++            continue
++        kind = line[0].lower()
++        try:
++            if kind == "jump" and 7 <= len(line) <= 10:
++                stock = bytes(int(b, 16) for b in line[2:])
++                out.append((kind, int(line[1], 0), stock))
++            elif kind == "word" and len(line) == 3 and int(line[1], 0) % 4 == 0:
++                out.append((kind, int(line[1], 0), struct.pack("<I", int(line[2], 0))))
++            elif kind == "region" and len(line) == 3 and int(line[1], 0) % 4 == 0 and int(line[2], 0) > 0:
++                out.append((kind, int(line[1], 0), int(line[2], 0)))
++            elif kind == "memory" and len(line) == 2:
++                out.append((kind, 0, int(line[1], 0)))
++            else:
++                raise ValueError
++        except ValueError:
++            raise ModError(f"{source}:{no}: expected jump ADDR 5-8 BYTES | word ADDR STOCK | region ADDR LEN | memory N")
++    return out
++
++
++def compile_claims(text: str, source: str = "claims.txt") -> bytes:
++    rows = []
++    for kind, addr, val in parse_claims(text, source):
++        if kind in ("jump", "word"):
++            rows.append(struct.pack("<BBHI8s", CLAIM_KINDS[kind], len(val), 0, addr, val.ljust(8, b"\0")))
++        elif kind == "region":
++            rows.append(struct.pack("<BBHI8s", 3, 0, 0, addr, struct.pack("<I", val).ljust(8, b"\0")))
++        else:
++            rows.append(struct.pack("<BBHI8s", 4, 0, 0, val, bytes(8)))
++    return struct.pack("<I", len(rows)) + b"".join(rows)
++
++
+ def compile_strings(text: str, source: str = "strings.txt") -> tuple[bytes, list[str]]:
+     """String table {u16 count, u16 0, u16 offsets[count]} and zero-terminated strings; names in order"""
+     names, texts = [], []
+@@ -127,7 +203,8 @@ def strings_header(names: list[str]) -> str:
+ 
+ 
+ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path | None, api: int,
+-          res_over: Path | None = None, res_disk: Path | None = None, notes: list[str] | None = None) -> bytes:
++          res_over: Path | None = None, res_disk: Path | None = None, notes: list[str] | None = None,
++          ext: str | None = None, ext_api: int = 0) -> bytes:
+     if not re.fullmatch(r"[A-Z0-9_]{1,8}", name):
+         raise ModError("name: 1-8 characters A-Z 0-9 _")
+     if name in CORE_NAMES:
+@@ -155,11 +232,15 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+     undefined = sorted({s["name"] for s in syms if s["shndx"] == SHN_UNDEF and s["name"]})
+     if undefined:
+         raise ModError("undefined symbols: " + ", ".join(undefined))
+-    entry = [s for s in syms if s["name"] == "_module_init" and s["shndx"] not in (SHN_UNDEF, SHN_ABS)]
++    entry_sym = "_ext_init" if ext is not None else "_module_init"
++    entry = [s for s in syms if s["name"] == entry_sym and s["shndx"] not in (SHN_UNDEF, SHN_ABS)]
+     if not entry:
+-        raise ModError("no module_init (symbol _module_init)")
++        raise ModError(f"no {entry_sym[1:]} (symbol {entry_sym})")
++    if ext is not None and not (1 <= len(ext.encode("ascii")) < EXT_TAG):
++        raise ModError(f"--ext: the platform tag is 1..{EXT_TAG - 1} ASCII characters")
+ 
+     relocs = set()
++    pcrels = set()
+     for rs in elf.sections:
+         if rs["type"] != SHT_RELA:
+             continue
+@@ -173,6 +254,14 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+             typ, symi = info & 0xFF, info >> 8
+             sym = struct.unpack_from("<IIIBBH", elf.data, symtab["off"] + 16 * symi)
+             absolute = sym[5] == SHN_ABS
++            if ext is not None and absolute and typ in (R_PCREL16, R_PCREL8):
++                raise ModError(f"a {16 if typ == R_PCREL16 else 8}-bit PC-relative reference to an absolute symbol at "
++                               f"{off:#x} ({target['name']}): out of range once relocated")
++            if ext is not None and absolute and typ == R_PCREL32:
++                if target["type"] == SHT_NOBITS or off + 4 > image_end:
++                    raise ModError(f"relocation outside the image: {off:#x}")
++                pcrels.add(off)
++                continue
+             if typ in RELATIVE or typ == R_SYM_DIFF:
+                 continue
+             if typ == R_32:
+@@ -216,15 +305,23 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+                 found[(typ, rid)] = (f.read_bytes(), ondemand)
+     for (typ, rid), (data, ondemand) in sorted(found.items()):
+         add(typ, rid, data, ondemand)
++    claims = res_dir / "claims.txt" if res_dir else None
++    if ext is not None:
++        if not claims or not claims.is_file():
++            raise ModError("an extension declares its sites in res/claims.txt (see mkmod.py's help)")
++        add(RES_CLAIMS, 0, compile_claims(claims.read_text(encoding="ascii"), str(claims)), False)
+     strings = res_dir / "strings.txt" if res_dir else None
+     if strings and strings.is_file():
+         add(RES_STRINGS, 0, compile_strings(strings.read_text(encoding="ascii", errors="replace"), str(strings))[0], False)
+ 
+     rel = b"".join(struct.pack("<I", o) for o in sorted(relocs))
+-    body = bytes(image) + rel + b"".join(dir_rows) + bytes(blob) + bytes(disk)
++    pcrel = b"".join(struct.pack("<I", o) for o in sorted(pcrels))
++    tag = ext.encode("ascii").ljust(EXT_TAG, b"\0") if ext is not None else b""
++    body = tag + bytes(image) + rel + pcrel + b"".join(dir_rows) + bytes(blob) + bytes(disk)
+     ver = version[0] << 16 | version[1]
+-    head = struct.pack("<IHH8s10I8x", MAGIC, FORMAT, api, name.encode("ascii"), ver, len(image), bss_size,
+-                       entry[0]["value"], len(relocs), len(dir_rows), len(blob), 0, 0, len(disk))
++    head = struct.pack("<IHH8s10I2I", EXT_MAGIC if ext is not None else MAGIC, FORMAT, api, name.encode("ascii"), ver,
++                       len(image), bss_size, entry[0]["value"], len(relocs), len(dir_rows), len(blob), 0, 0, len(disk),
++                       len(pcrels) if ext is not None else 0, ext_api if ext is not None else 0)
+     assert len(head) == HEAD
+     crc = zlib.crc32(head + body) & 0xFFFFFFFF
+     head = head[:48] + struct.pack("<I", crc) + head[52:]
+@@ -232,12 +329,15 @@ def build(elf_bytes: bytes, name: str, version: tuple[int, int], res_dir: Path |
+ 
+ 
+ def parse(data: bytes) -> dict:
+-    """Parse an .OMM header: for tests and inspection"""
+-    (magic, fmt, api, name, ver, image, bss, entry, relocs, res_count, res_bytes, flags, crc, res_disk) = struct.unpack_from(
+-        "<IHH8s10I", data)
++    """Parse an .OMM or .OMX header: for tests and inspection"""
++    (magic, fmt, api, name, ver, image, bss, entry, relocs, res_count, res_bytes, flags, crc, res_disk, pcrels,
++     ext_api) = struct.unpack_from("<IHH8s10I2I", data)
++    ext = magic == EXT_MAGIC
+     return dict(magic=magic, format=fmt, api=api, name=name.rstrip(b"\0").decode(), version=ver, image=image, bss=bss,
+                 entry=entry, relocs=relocs, res_count=res_count, res_bytes=res_bytes, res_disk=res_disk, flags=flags, crc=crc,
+-                crc_ok=zlib.crc32(data[:48] + b"\0\0\0\0" + data[52:]) & 0xFFFFFFFF == crc)
++                crc_ok=zlib.crc32(data[:48] + b"\0\0\0\0" + data[52:]) & 0xFFFFFFFF == crc, ext=ext,
++                pcrels=pcrels if ext else 0, ext_api=ext_api if ext else 0,
++                platform=data[HEAD:HEAD + EXT_TAG].rstrip(b"\0").decode("ascii", "replace") if ext else "")
+ 
+ 
+ def main() -> int:
+@@ -252,6 +352,9 @@ def main() -> int:
+     b.add_argument("--res-disk", help="a folder of on-demand resources added to the module's own (as res/disk)")
+     b.add_argument("--res-over", help="resources that replace the module's own ones of the same type and id")
+     b.add_argument("--api", type=int)
++    b.add_argument("--ext", metavar="PLATFORM", help="build a platform extension (.OMX) for this platform tag")
++    b.add_argument("--ext-level", type=int, help="the platform's extension API level (default: its header's)")
++    b.add_argument("--in-tree", action="store_true", help="an extension of OMKit's own tree (else logged third-party)")
+     h = sub.add_parser("header")
+     h.add_argument("strings", help="res/strings.txt; an empty string means no file")
+     h.add_argument("out")
+@@ -267,7 +370,9 @@ def main() -> int:
+         major, minor = (int(x) for x in a.version.split("."))
+         notes: list[str] = []
+         data = build(Path(a.elf).read_bytes(), a.name, (major, minor), Path(a.res) if a.res else None, a.api or api_version(),
+-                     Path(a.res_over) if a.res_over else None, Path(a.res_disk) if a.res_disk else None, notes)
++                     Path(a.res_over) if a.res_over else None, Path(a.res_disk) if a.res_disk else None, notes,
++                     a.ext, ((a.ext_level or ext_level(a.ext)) | (0 if a.in_tree else EXT_THIRD_PARTY))
++                     if a.ext is not None else 0)
+     except ModError as e:
+         print(f"mkmod: {e}", file=sys.stderr)
+         return 1
+@@ -277,6 +382,7 @@ def main() -> int:
+         print(f"{a.out}: res-over: {n}")
+     hd = parse(data)
+     print(f"{a.out}: {len(data)} bytes, image {hd['image']}, bss {hd['bss']}, relocs {hd['relocs']}, "
++          + (f"firmware calls {hd['pcrels']} ({hd['platform']}), " if hd["ext"] else "") +
+           f"resources {hd['res_count']}: in memory {hd['res_bytes']} bytes, on demand {hd['res_disk']}")
+     return 0
+ 
