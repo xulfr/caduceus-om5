@@ -27,15 +27,14 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Active work
 
-1. Card A (0036) tested 2026-12-22: all well but the fast shot after switch-on, still in colour. Patch 0038 (D95) takes our card
-   writes out of its way; to be repeated on the combined card, and its result posted on Settings and profile. Card B is tested.
+1. The fast shot after switch-on: fixed by patch 0038 (D95), camera-tested on card 0039 (2026-12-22). A shot from before core
+   runs (about 1.5 s) can still be in colour. Cards A and B are tested.
 2. New Studio (the strip, D81-D90): built; the emulator run (`omkit3/STRIP-TEST-PLAN.md`, 62 cases) passes, 12 of them rerun on
    0036. `ui = classic` goes once it is signed off.
 3. Branch `claude/project-thread-l4t1xk` holds patches 0032-0036 and the new Studio (it continues `0067n2`, `egvqa4` and
    `6w48dv`). Not on `main` yet: merge once the camera test passes.
-4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
-   mode. Open drafts: Drawing (#20, c8338a6) and Settings and profile (#21, e445675), reviews answered and camera results posted
-   22 December. Both wait for the maintainer. The second to merge needs `main` merged in again (`drv_offers`).
+4. OM Kit upstream PRs, from the fork `xulfr/omkit`. All merged but Settings and profile (#21, 79120c2, `main` merged in):
+   reviewed with no code requests left, the fast shot posted 22 December; it waits for the maintainer's merge.
 
 ## Open
 

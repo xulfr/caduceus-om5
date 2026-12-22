@@ -38,7 +38,8 @@ it the strip card and card 0034 (D92). Copy your looks over as described above.
 
 Results of card A, 2026-12-22 (owner, with the log): 1, 3, 4, 6 and 7 pass; 15 drawings taken down, none with a blank frame
 or a restart; INFO seen at the first question in all three safe starts. 2 fails: both fast shots in colour (D95, patch 0038;
-to be repeated on the next card). 5 as asked is not possible: a half-press leaves Studio, on purpose; the shot after it worked.
+repeated on card 0039, 2026-12-22: the one shot taken after core's hooks were in, 1.8 s after switch-on, is monochrome; one
+from before core runs can still be in colour). 5 as asked is not possible: a half-press leaves Studio, on purpose; the shot after it worked.
 
 **Card B**, `omkit-both-prs-e4f33a4-debug.zip`: OM Kit alone with both pull requests, for what Studio does not have. Put your card A `OMKIT`
 folder aside first; the two must not be mixed. No Studio on this one. INFO on the Picture Mode strip puts a test drawing on
