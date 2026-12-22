@@ -85,6 +85,17 @@ static int su_rgt(struct display_list *d,int x,int y,int cap,unsigned c,const ch
     display_type(d,x-w,y,cap,700,0,rgba(c),s);
     return w;
 }
+/* A message's colour: the accent of warnings for one the person must act on, plain for work done */
+static unsigned su_said(const char *m)
+{
+    static const char *const good[]={"Copy ","Copied","Favourite","Changes saved","Card version","Built-in","As it was","Reset","Saving","Home saved"};
+    for(u32 i=0;i<sizeof(good)/sizeof(good[0]);i++){
+        int j=0;
+        while(good[i][j]&&good[i][j]==m[j])j++;
+        if(!good[i][j])return T_CREAM;
+    }
+    return T_ALERT;
+}
 /* Width of s at cap, at most max (display_type squeezes the rest in) */
 static int su_adv(int cap,const char *s,int max){int w=display_advance(cap,s);return w>max?max:w;}
 static const char *su_num(int v)            /* one of eight, so a line can hold several */
@@ -245,7 +256,7 @@ static void su_head(struct display_list *d,const struct studio_style *s,int y,co
         su_txt(d,x,y,20,right-x-6,T_CREAM,pick);x+=su_adv(20,pick,right-x-6)+18;
     }
     const char *m=s->message?s->message:su.note;
-    if(m&&right-x>60)su_txt(d,x,y,14,right-x-8,s->message?T_ALERT:T_MUTED,m);
+    if(m&&right-x>60)su_txt(d,x,y,14,right-x-8,s->message?su_said(s->message):T_MUTED,m);
 }
 /* A tool's rows down its left side: Up and Down */
 static void su_rows(struct display_list *d,const char *const *n,int k,int y0,int dy)
@@ -405,7 +416,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
     right=su_ok(d,fold?464:300,new?"Start":"Shoot");
     su_txt(d,x,y,fold?20:24,300,T_CREAM,lib_name(s,it));x+=su_adv(fold?20:24,lib_name(s,it),300)+16;
     const char *w=s->message?s->message:new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):su_item_words(s,it);
-    if(w[0]&&right-x>50)su_txt(d,x,fold?464:300,14,right-x-8,s->message?T_ALERT:T_MUTED,w);
+    if(w[0]&&right-x>50)su_txt(d,x,fold?464:300,14,right-x-8,s->message?su_said(s->message):T_MUTED,w);
     if(fold)return;
     for(int i=-2;i<=2;i++){
         static const short px[5]={0,90,262,470,642},pw[5]={78,160,196,160,78};
@@ -453,7 +464,7 @@ static void su_stock(struct display_list *d,const struct studio_style *s)
     else right=su_ok(d,y-1,"Shoot");
     su_txt(d,x,y,fold?20:24,300,offered?T_CREAM:T_DIM,here);x+=su_adv(fold?20:24,here,300)+16;
     const char *w=s->message?s->message:offered?0:"Not in this shooting mode";
-    if(w)su_txt(d,x,y-1,15,right-x-8,T_ALERT,w);
+    if(w)su_txt(d,x,y-1,15,right-x-8,s->message?su_said(w):T_ALERT,w);
     if(fold)return;
     su.row=s->strip.stk_row;
     su_rows(d,rn,2,348,48);
@@ -957,9 +968,9 @@ static void su_mono(struct display_list *d,const struct studio_style *s)
         for(int i=0;i<2;i++){
             unsigned c[20];int k=i?MC_GRAIN:MC_SHARP,on=su.hot&&su.row==i,lo,hi;char b[8];
             mono_range(k,&lo,&hi);
-            su_grey(c,20);su_track(d,166,345+i*46,430,c,20,10,su_mono_pos(l,k),!i,on);
+            su_grey(c,20);su_track(d,166,345+i*46,410,c,20,10,su_mono_pos(l,k),!i,on);
             su_rgt(d,692,350+i*46,15,on?T_GOLD:T_CREAM,mono_text(k,l->v[k],b));
-            su_bar_hit(166,345+i*46,430,i,-1,lo,hi);
+            su_bar_hit(166,345+i*46,410,i,-1,lo,hi);
         }
         break;
     default:su_effects(d,s,mono_effect(l),val);
@@ -981,7 +992,7 @@ static void su_more(struct display_list *d,const struct studio_style *s)
         if(can)right=su_ok(d,303,g==SI_RECIPE||g==SI_COPY||g==SI_SETTINGS||g==SI_RENAME||g==SI_SAVEAS?"Open":g==SI_DELETE?"Choose":"Do it");
         const char *w=s->message?s->message:can?0:u->kind==SK_STOCK?"Not for the camera's own modes":
             g==SI_UNDO?"Nothing changed since you opened it":g==SI_RENAME||g==SI_DELETE?"Only a look of your own":"Not for a new look";
-        if(w)su_txt(d,x,303,14,right-x-8,s->message?T_ALERT:T_MUTED,w);
+        if(w)su_txt(d,x,303,14,right-x-8,s->message?su_said(s->message):T_MUTED,w);
     }
     for(int i=0;i<SI_COUNT;i++){
         int x=28+i%4*168,y=320+i/4*52;
@@ -992,7 +1003,7 @@ static void su_more(struct display_list *d,const struct studio_style *s)
 /* What the recipe is, on one screen: its colours, its curve and a line for each other tool */
 static void su_recipe(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
-    static const char *const cl[6]={"White balance","Colour grade","Grain","Sharpness","Effect","Base"},
+    static const char *const cl[6]={"WB","Colour grade","Grain","Sharpness","Effect","Base"},
                       *const ml[6]={"Filter","Toning","Grain","Sharpness","Effect","Base"};
     static char val[6][40],b[16];
     const char *name=s->strip.kind==SK_MONO?(s->mono_ui->source>=0&&s->mono_names?s->mono_names[s->mono_ui->source]:"New look"):s->ws_title;
@@ -1066,7 +1077,7 @@ static void su_copy(struct display_list *d,const struct studio_style *s)
     }
     su.row--;su_rows(d,rn+1,1,385,60);su.row++;
     if(st_nhits)st_hits[st_nhits-1].a.idx=1;     /* the second name is row 1 */
-    if(s->message&&su.hot)su_rgt(d,692,325,14,T_ALERT,s->message);
+    if(s->message&&su.hot)su_rgt(d,692,325,14,su_said(s->message),s->message);
     if(a+3>=count)a=count-4;
     if(a<0)a=0;
     for(int i=0;i<4&&a+i<count;i++){
@@ -1089,7 +1100,7 @@ static void su_settings(struct display_list *d,const struct studio_style *s)
         su_txt(d,28,288,15,100,T_MUTED,"Settings");g_dial_sign(d,x,289,0,T_CREAM);su_txt(d,x+30,288,20,240,T_CREAM,now);x+=48+su_adv(20,now,240);
         int right=su_ok(d,287,"Done");
         const char *m=s->message?s->message:row<2?"where OK puts a look":0;
-        if(m)su_txt(d,x,287,14,right-x-8,s->message?T_ALERT:T_MUTED,m);
+        if(m)su_txt(d,x,287,14,right-x-8,s->message?su_said(s->message):T_MUTED,m);
     }
     su.row=row;
     su_rows(d,rn,3,330,40);
@@ -1115,7 +1126,7 @@ static void su_name(struct display_list *d,const struct studio_style *s)
     g_dial_sign(d,x,305,0,T_CREAM);x+=30;su_txt(d,x,304,20,120,T_CREAM,"Letter");x+=display_advance(20,"Letter")+18;
     g_dial_sign(d,x,305,1,T_GOLD);x+=36;
     int right=su_ok(d,303,"Save");
-    if(s->message)su_txt(d,x,303,14,right-x-8,T_ALERT,s->message);
+    if(s->message)su_txt(d,x,303,14,right-x-8,su_said(s->message),s->message);
     for(int i=0;i<LOOK_NAME;i++){
         int bx=28+i*56,on=i==at,j=0;
         q[0]=nm[i];
@@ -1137,7 +1148,7 @@ static void su_ask(struct display_list *d,const struct studio_style *s,const cha
     su_scrim(d,278);
     int right=su_ok(d,303,act);
     su_txt(d,28,304,20,right-36,T_CREAM,q);
-    if(body||s->message)su_txt(d,28,330,14,660,s->message?T_ALERT:T_MUTED,s->message?s->message:body);
+    if(body||s->message)su_txt(d,28,330,14,660,s->message?su_said(s->message):T_MUTED,s->message?s->message:body);
     for(int i=0;i<n;i++){
         su_chip(d,28+i*(w+8),352,w,56,c[i],i==sel,1,0,0);
         hit_add(24+i*(w+8),350,w+8,60,HIT_ITEM,i,-1,0,0,0,0);
@@ -1177,7 +1188,7 @@ static void su_railed(struct display_list *d,const struct studio_style *s,const 
     /* from the strip's top down to the rail */
     su_box(d,0,top,SU_W,435-top,0,T_BG,0xa0);
     su_txt(d,28,top+28,24,340,T_CREAM,name);k=28+su_adv(24,name,340)+16;
-    su_txt(d,k,top+27,15,692-k,s->message?T_ALERT:T_MUTED,s->message?s->message:w);
+    su_txt(d,k,top+27,15,692-k,s->message?su_said(s->message):T_MUTED,s->message?s->message:w);
 }
 /* How far up each tool's strip reaches, for the fade above */
 static int su_top(const struct studio_style *s)
@@ -1205,7 +1216,7 @@ static void su_folded(struct display_list *d,const struct studio_style *s,const 
              t==MT_TONE?tone[su.pick]:t==MT_FX?ws_effect_names[mono_effect(l)]:su.view?glow[su.pick]:su.row?"Grain":"Sharpness";
         solo=t==MT_DETAIL&&!su.view;
     }else{
-        static const char *const mix[3]={"Red","Green","Blue"},*const mr[2]={"hue","strength"},*const gr[3]={"hue","saturation","luminance"},
+        static const char *const mix[3]={"Red","Green","Blue"},*const mr[2]={"hue","strength"},*const gr[3]={"hue","saturation","luminance"},*const hr[3]={"hue","saturation","lightness"},
                           *const ch[4]={0,"red","green","blue"},*const glow[3]={"Halation","Glow","Clarity"},*const gl[3]={0,"radius","threshold"};
         int p=strip_colour_param(t,su.view,su.row,su.pick,v);
         tool=ws_tool_names[strip_at(t,WT_COUNT)];
@@ -1215,7 +1226,7 @@ static void su_folded(struct display_list *d,const struct studio_style *s,const 
                      su.row?s->ws_blend:s->ws_base;break;
         case WT_WB:pick=su.row?(su.pick?"Green - Magenta":"Amber - Blue"):rx_wb_names[strip_at(v->x[RX_WB],RXW_COUNT)];break;
         case WT_TONE:pick=su_points[su.pick];row=ch[su.row];break;
-        case WT_COLOUR:pick=ws_sectors[su.pick];row=su_hsl_rows[su.row];break;
+        case WT_COLOUR:pick=ws_sectors[su.pick];row=hr[su.row];break;
         case WT_MIX:pick=mix[su.pick];row=mr[su.row];break;
         case WT_SPLIT:pick=su_zones[su.pick];row=su.pick<4?gr[su.row]:0;break;
         case WT_DETAIL:pick=su.view?glow[su.pick]:su.row?rx_grain_names[strip_at(ws_get(v,WP_GRAIN_TYPE),RX_GRAIN_TYPES)]:"Sharpness";

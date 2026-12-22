@@ -13,6 +13,8 @@ static struct ws_draft sk_first;            /* the look as it was opened: Undo c
 static struct mono_ui sk_mfirst;
 static s16 sk_own[SE_MAX];                  /* the same for a stock mode's settings, kept while its strip is up */
 static u32 sk_own_mode=~0u,sk_own_visit;
+static int sk_ack;                          /* a save was asked for by its own screen (a name, Delete): the OK after it only
+                                               acknowledges it. Left with MENU or the rail, the next OK shoots (D81) */
 static int sk_clamp(int v,int lo,int hi){return v<lo?lo:v>hi?hi:v;}
 static int sk_lib(void){return mono_visit?mono.page!=MP_EDITOR:style.page!=ST_WORKSPACE;}
 static int sk_item(void){return mono_visit?(mono_item>=0?nlooks+mono_item:mono_item):style.lib_item;}
@@ -100,6 +102,7 @@ static void sk_mono_open(int i)             /* the mono editor on list index i, 
     if(i<0)mono.dirty=0;                    /* looked at, not made: only a change (or OK) makes it a look */
     mono.message=mono_writable?0:"Library read only";
     mono_item=mono.cursor;
+    if(i<0)SK.row[1][MT_BASE]=0;
     sk_mfirst=mono;
 }
 static void sk_new(void)                    /* a new look from what is seen: the profile's settings, else neutral */
@@ -107,6 +110,7 @@ static void sk_new(void)                    /* a new look from what is seen: the
     static struct recipe r;
     if(!no_dest&&!capture_recipe(&r))ws_open(-1,WS_CAPTURE,&r);
     else open_new();
+    SK.row[0][WT_BASE]=SK.view[0][WT_BASE]=0;
     style.message=0;
     style.lib_item=view.cursor;
 }
@@ -444,7 +448,7 @@ static void sk_trash(void)
     }
     if(sk_lib()){
         if(sk_item()<0||SK.rail)return;
-        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say("Only a look of your own");
+        if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say("Only your own can be deleted");
         else if(!(mono_visit?mono_writable:archive_writable))sk_say("Library read only");
         else{SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
         return;
@@ -559,6 +563,7 @@ static void sk_do(void)                     /* More's item */
 }
 static void sk_save_name(void)
 {
+    sk_ack=1;
     if(mono_visit){
         int renaming=mono.renaming;
         mono.op=renaming?MO_RENAME:MO_COPY;mono.op_index=mono.cursor;
@@ -573,6 +578,7 @@ static void sk_save_name(void)
 }
 static void sk_delete(void)
 {
+    sk_ack=1;
     SK.sub=SB_NONE;SK.more=0;SK.rail=0;
     if(mono_visit){
         mono.page=MP_LIBRARY;mono_item=mono.cursor;mono.dirty=0;
@@ -615,8 +621,12 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
     tail=OMK_KEY_OK;
     if(style.sheet==SH_HOME)return sheet_key(d)&&!visit;
     if(!SK.rail){
-        if(SK.sub==SB_NAME){sk_save_name();return 0;}
-        if(SK.sub==SB_DELETE){if(SK.choice)sk_delete();else SK.sub=SB_NONE;return 0;}
+        if(SK.sub==SB_NAME||(SK.sub==SB_DELETE&&SK.choice)){
+            if(SK.sub==SB_NAME)sk_save_name();else sk_delete();
+            if(archive_job!=1&&mono_job!=1)sk_ack=0;
+            return 0;
+        }
+        if(SK.sub==SB_DELETE){SK.sub=SB_NONE;return 0;}
         if(SK.sub==SB_COPY){sk_copy();return 0;}
         if(SK.sub==SB_SETTINGS){SK.sub=SB_NONE;return 0;}
         if(!SK.sub&&sk_more()){sk_do();return 0;}

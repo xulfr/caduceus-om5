@@ -4378,6 +4378,8 @@ static int shelf_keys_in(omk_ev_pm_key *d)
 
     int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit && !ws_autosave;
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
+    int ack=!style.strip.on || sk_ack;      /* the strip: only what a screen of it saved is acknowledged (D81) */
+    if(completed || mono_done)sk_ack=0;
     if(studio_on){collect_job();mono_collect();}
     if(key_trace && d->key!=OMK_KEY_OTHER)          /* round 19's crash: which key, where */
         api->log(self,OMK_LOG_WARN,"trace: key %x steps %d: page %d tool %d focus %d view %d part %d ctl %d rail %d "
@@ -4389,12 +4391,12 @@ static int shelf_keys_in(omk_ev_pm_key *d)
         wb_snapshot();                      /* the camera's WB, readable in this press only (FW-4) */
     if(mono_done && mono_visit && cad->visit_now(self)==visit){
         mono_draw();
-        if(d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}   /* acknowledging Save never applies */
+        if(ack && d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}   /* acknowledging Save never applies */
     }
     if(completed && cad->visit_now(self)==visit){
         shelf_draw();
         /* A second OK intended to acknowledge Save must never apply the copy. */
-        if(d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}
+        if(ack && d->key==OMK_KEY_OK){tail=OMK_KEY_OK;d->leave=0;return 1;}
     }
     if (tail) {                             /* the release and the hold after a taken OK or MENU */
         if ((tail == OMK_KEY_OK && (d->key == OMK_KEY_OK_UP || d->key == OMK_KEY_OK_HOLD)) ||

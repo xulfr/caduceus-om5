@@ -197,6 +197,10 @@ static void more_flow(void){
     K(OMK_KEY_MENU);CHECK(!SK.sub && SK.more);
     K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();CHECK(!library.count && sk_lib() && !SK.rail);
     look(0);CHECK(visit);
+    /* Which Colour Profile? - asked when none is known: the answers along the line, MENU back */
+    sheet_open(SH_HOME);style.home_draft=0;rear(-5);CHECK(style.sheet==SH_HOME && style.sheet_row==0);rear(1);CHECK(style.sheet_row==1);snapshot("which");
+    K(OMK_KEY_DOWN);front(1);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);CHECK(style.sheet==SH_HOME && style.sheet_row==1);
+    K(OMK_KEY_MENU);CHECK(style.sheet==SH_NONE && visit);
 }
 static void wipe(void){                     /* the library as the card's */
     while(library.count){int n=(int)library.count;look(imported+n-1);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,n-1);if((int)library.count!=n-1)break;}
@@ -348,9 +352,18 @@ static void random_flow(void){
     static const u32 keys[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_RIGHT,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,
                              OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_TOUCH,OMK_KEY_TOUCH};
     unsigned q=12345;
+    int refused=0;
+    unsigned long seed=getenv("STRIP_SEED")?strtoul(getenv("STRIP_SEED"),0,0):0;
+    q+=(unsigned)seed;
     for(int i=0;i<20000 && !failed;i++){
         q=q*1103515245u+12345u;
-        open_visit();
+        if(!visit){                         /* opened on a Colour Profile, a Monochrome Profile, or over Natural */
+            unsigned o=(q>>9)%4;
+            cc_stored=0;natural_on=o==3;fake_stock_mode=1;
+            current_profile=o==3?OMK_PROF_NONE:o==2?OMK_PROF_MONO(1+(q>>12)%3):OMK_PROF_COLOR(1+(q>>12)%3);
+        }
+        busy=(q>>17)%23==0;                 /* the card taken away for a moment */
+        if(!visit && !(((q>>10)&8)||current_profile==OMK_PROF_NONE?entry():press_raw(OMK_KEY_INFO,0))){refused++;continue;}
         unsigned r=q>>8;u32 key=keys[r%16];int n=(int)(r>>4)%7-3;
         if(key==OMK_KEY_TOUCH){int x=(int)(r>>4)%720,y=(int)(r>>8)%480;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,(r&64)?OMK_TOUCH_SLIDE:OMK_TOUCH_TAP);}
         else if(key==OMK_KEY_DIAL_FRONT||key==OMK_KEY_DIAL_REAR)press_raw(key,n?n:1);
@@ -364,12 +377,26 @@ static void random_flow(void){
         }
         CHECK(library.count<=STUDIO_COPIES && mono_lib.count<=MONO_COPIES);
     }
+    if(refused>=200)fprintf(stderr,"refused %d\n",refused);
+    CHECK(refused<200);busy=0;natural_on=0;
     open_visit();rest();
     for(int i=0;i<10 && visit;i++){K(OMK_KEY_MENU);rest();}
     if(visit)fprintf(stderr,"still open: kind %d place %d rail %d sub %d sheet %d job %d %d said %s\n",sk_kind(),sk_place(),SK.rail,SK.sub,style.sheet,archive_job,mono_job,style.message?style.message:"");
     CHECK(!visit);
     CHECK(max_records<=STUDIO_REC_BUDGET && max_bytes<=STUDIO_BYTE_BUDGET);
     if(getenv("STUDIO_FRAME_DIR"))fprintf(stderr,"heaviest frame: %u records, %u bytes\n",(unsigned)max_records,(unsigned)max_bytes);
+}
+/* The OK after a look was left with MENU shoots; the one after a name was saved only acknowledges it */
+static void ack_flow(void){
+    open_visit();if(!sk_lib()){if(!SK.rail)K(OMK_KEY_MENU);K(OMK_KEY_MENU);}
+    CHECK(sk_lib());wipe();look(1);tool(WT_COLOUR);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(sk_lib());
+    int w0=writes;K(OMK_KEY_OK);CHECK(visit && writes==w0 && style.message);   /* the card still writing: said */
+    rest();CHECK(library.count==1 && visit);K(OMK_KEY_OK);CHECK(!visit && writes==w0+1);rest();
+    open_visit();look(0);more_at(SI_SAVEAS);K(OMK_KEY_OK);w0=writes;K(OMK_KEY_OK);
+    for(int i=0;i<4;i++)step(NULL);
+    if(queued)flush_job();
+    K(OMK_KEY_OK);CHECK(visit && writes==w0 && sk_lib() && library.count==2);
+    K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
 }
 static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
 int main(void){
@@ -391,7 +418,7 @@ int main(void){
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     looks_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();
-    touch_strip_flow();random_flow();
+    touch_strip_flow();ack_flow();random_flow();
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;
