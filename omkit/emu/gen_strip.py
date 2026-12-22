@@ -1,0 +1,1247 @@
+#!/usr/bin/env python3
+"""The exhaustive cases of omkit3/STRIP-TEST-PLAN.md, written as omkit/emu/strip/gen-*.json for run_strip.py. Every
+number, row, view, pick and touch area of the strip is walked from tables of what the plan says; run after a change here:
+
+    python3 omkit/emu/gen_strip.py
+
+Limits the plan does not give (or gives differently) are workspace.c's ws_lo / ws_hi and mono.c's mono_lo / mono_hi."""
+import json
+import re
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parent / 'strip'
+PICTURE = 'tap:360,120'                 # above the strip: folds in a tool, nothing on the rail, in More or on a question
+
+
+class Case:
+    def __init__(self, name, about, **extra):
+        self.name, self.about, self.extra, self.steps, self.marks = name, about, extra, [], 0
+
+    def __call__(self, token, **want):
+        m = re.fullmatch(r'(main|sub)[+-](\d+)', token)
+        if m and int(m.group(2)) > 1:       # one detent at a time: OM-Emu loses detents of a larger turn
+            token = 'turn:' + token
+        self.steps.append([token, want] if want else [token, {}])
+
+    def keep(self):
+        """Keep the record of the step just added; the name is used as $name / ^name"""
+        self.marks += 1
+        self.steps[-1][1]['keep'] = f'm{self.marks}'
+        return f'm{self.marks}'
+
+    def write(self):
+        head = json.dumps({'name': self.name, 'about': self.about, **self.extra})[:-1]
+        body = ',\n'.join('  ' + json.dumps(s) for s in self.steps)
+        (OUT / f'{self.name}.json').write_text(f'{head},\n "steps": [\n{body}\n ]}}\n', encoding='utf-8')
+
+
+def limits(c, lo, hi, back=None):
+    """The front dial on the number just selected: to both limits, holding there, a step between, then the trash"""
+    own = c.keep()
+    span = hi - lo + 1
+    c(f'main-{span}', value=lo)
+    c('main-1', value=lo)
+    c('main+1', value=lo + 1, dirty=1)
+    c(f'main+{span}', value=hi)
+    c('main+1', value=hi)
+    c('delete', **(back or {'value': '$' + own}))
+
+
+def wheel(c):
+    """A grade's hue: round the wheel, no limits (36 steps of 10 degrees)"""
+    own = c.keep()
+    c('main+3', value='^' + own, dirty=1)
+    c('main-3', value='$' + own)
+    c('main+18', value='^' + own)
+    c('main+18', value='$' + own)
+    c('main+5', value='^' + own)
+    c('delete', value='$' + own)
+
+
+def frame(c, place, rows, views):
+    """The rules of a tool: rows, the fold, the views, the rail's keys, MENU. The tool is open on its first row"""
+    for r in range(1, rows):
+        c('down', row=r, rail=0, fold=0)
+    c('down', rail=1, place=place)
+    c('down', rail=1, place=place)
+    c('up', rail=0, row=rows - 1)
+    for r in range(rows - 2, -1, -1):
+        c('up', row=r, rail=0, fold=0)
+    c('up', fold=1)
+    c('up', fold=1, row=0, rail=0)
+    c('down', fold=0, row=0, rail=0)
+    c('up', fold=1)
+    c('menu', fold=0, place=place, rail=0, row=0)
+    for v in range(1, views):
+        c('info', view=v, place=place, dirty=0)
+    c('info', view=0, place=place)
+    c(PICTURE, fold=1, rail=0)
+    c(PICTURE, fold=0, rail=0)
+    c('menu', rail=1, place=place)
+    c('main+1', rail=1, place=place, dirty=0)
+    c('info', rail=1, view=0, place=place)
+    c(PICTURE, rail=1, fold=0)
+    c('left', rail=1, place=place - 1)
+    c('right', rail=1, place=place)
+    c('sub-1', rail=1, place=place + 1)
+    c('sub+1', rail=1, place=place)
+    c('up', rail=0, place=place, row=0)
+
+
+def leave(c, place):
+    """MENU all the way out"""
+    c(f'on:rail,{place}', place=place, rail=0)
+    c('menu', rail=1, place=place)
+    c('menu', place=0, rail=0, visit=1)
+    c('menu', visit=0, state='0x418')
+
+
+def colour(name, about, place, **extra):
+    c = Case(f'gen-{name}', about, **extra)
+    c('info', kind=0, place=0, item=0)
+    want = {'place': place, 'rail': 0, 'view': 0, 'row': 0, 'dirty': 0}
+    if place < 9:
+        want['tool'] = place - 1
+    c(f'on:rail,{place}', **want)
+    return c
+
+
+def mono(name, about, place, **extra):
+    c = Case(f'gen-{name}', about, **extra)
+    c('info', kind=0)
+    c('info', kind=1, item=4)
+    c(f'on:rail,{place}', place=place, tool=place - 1, rail=0, view=0, row=0, dirty=0)
+    return c
+
+
+def slides(c, row, pick, lo, hi):
+    want = {'row': row} if pick < 0 else {'row': row, 'pick': pick}
+    c(f'slide:{row},{pick},100', value=hi, **want)
+    c(f'slide:{row},{pick},0', value=lo, **want)
+
+
+def looks():
+    c = Case('gen-looks-colour', 'Looks, Colour: every look to both ends, the fold, the rail, touch, the trash, New look')
+    c('info', kind=0, place=0, rail=0, item=0)
+    c('sub+1', item=-5)
+    c('sub+1', item=-5)
+    c('left', item=-5)
+    c('delete', item=-5, sub=0)
+    for i in range(4):
+        c('sub-1', item=i, dirty=0)
+    c('sub-1', item=3)
+    c('right', item=3)
+    c('sub+9', item=-5)
+    c('sub-9', item=3)
+    c('left', item=2)
+    c('right', item=3)
+    c('main+3', item=3, dirty=0)
+    c('delete', item=3, sub=0, message='Only your own can be deleted')
+    c('sub+9', item=-5)
+    c('sub-1', item=0)
+    c('on:sector,2', item=1, rail=0)
+    c('on:sector,1', item=0)
+    c('up', fold=1)
+    c('up', fold=1)
+    c('main+1', fold=1, item=0)
+    c('down', fold=0, item=0, rail=0)
+    c('up', fold=1)
+    c('menu', fold=0, visit=1, place=0)
+    c(PICTURE, fold=1)
+    c(PICTURE, fold=0)
+    c('down', rail=1)
+    c('down', rail=1, place=0)
+    c('info', rail=1, kind=0, place=0)
+    c('main+1', rail=1, item=0)
+    c('left', place=0, rail=1)
+    c(PICTURE, rail=1, fold=0)
+    for p in range(1, 10):
+        c('right', place=p, rail=1, dirty=0)
+    c('right', place=9)
+    c('sub+12', place=0, rail=1)
+    c('sub-12', place=9, rail=1)
+    for p in range(8, -1, -1):
+        c('left', place=p, rail=1)
+    c('up', rail=0, place=0, copies=0)
+    c('sub+9', item=-5)
+    c('ok', place=1, rail=0, tool=0, visit=1)
+    c('menu', rail=1, place=1)
+    c('menu', place=0, rail=0, copies=0)
+    c('wait:3000', copies=0)
+    c('info', kind=1)
+    c('info', kind=2)
+    c('info', kind=0)
+    c('on:view,1', kind=1, item=4)
+    c('on:view,2', kind=2)
+    c('on:view,2', kind=2)
+    c('on:view,0', kind=0)
+    c('menu', visit=0, state='0x418')
+    yield c
+
+    c = Case('gen-looks-mono', 'Looks, Mono: every look to both ends, the trash on the camera\'s own, New look')
+    c('info', kind=0)
+    c('info', kind=1, item=4, place=0)
+    c('sub+1', item=-8)
+    c('sub+1', item=-8)
+    c('delete', item=-8, sub=0)
+    for i in range(4, 10):
+        c('sub-1', item=i, dirty=0)
+    c('sub-1', item=9)
+    c('sub+12', item=-8)
+    c('sub-12', item=9)
+    c('left', item=8)
+    c('right', item=9)
+    c('main+2', item=9, dirty=0)
+    c('delete', item=9, sub=0, message='Only your own can be deleted')
+    c('on:sector,5', item=8)
+    c('up', fold=1)
+    c('down', fold=0)
+    c('down', rail=1)
+    for p in range(1, 8):
+        c('right', place=p, rail=1, dirty=0)
+    c('right', place=7)
+    c('sub+12', place=0, rail=1)
+    c('up', rail=0)
+    c('sub+12', item=-8)
+    c('ok', place=1, rail=0, tool=0, visit=1)
+    c('menu', rail=1, place=1)
+    c('menu', place=0, copies=0)
+    c('menu', visit=0, state='0x418')
+    yield c
+
+    c = Case('gen-looks-stock', 'Looks, Stock: two rows, each to both ends, the ART variants, OK chooses and closes')
+    c('wait:100', kind=2, item=-18)
+    c('sub+20', item=-16, row=0)
+    c('left', item=-16)
+    for i in range(17, 26):
+        c('sub-1', item=-i)
+    c('sub-1', item=-25)
+    c('sub+20', item=-16)
+    c('sub-2', item=-18)
+    c('main+1', item=-18)
+    c('delete', item=-18, sub=0)
+    c('down', row=1, item=-18, rail=0)
+    c('sub+20', item=-26)
+    c('main+1', item=-27)
+    c('main+1', item=-27)
+    c('main-1', item=-26)
+    c('main-1', item=-26)
+    for i in (28, 29, 31, 32, 34, 37, 39, 41, 42, 44, 46, 48, 51, 54, 56):
+        c('sub-1', item=-i)
+    c('sub-1', item=-56)
+    c('sub+20', item=-26)
+    c('sub-4', item=-32)
+    c('sub-1', item=-34)
+    c('main+5', item=-36)
+    c('main-5', item=-34)
+    c('up', row=0, item=-34)
+    c('sub-1', row=0)
+    keep = c.keep()
+    c('down', row=1, item='$' + keep)
+    c('down', rail=1)
+    c('up', rail=0)
+    c('up', row=0)
+    c('up', fold=1)
+    c('down', fold=0)
+    c('sub+20', item=-16)
+    c('sub-3', item=-19)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=2)
+    c('wait:900', kind=2, item=-19, place=0)
+    c('down', row=1)
+    c('sub+20', item=-26)
+    c('sub-1', item=-28)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=3)
+    c('wait:900', kind=2, item=-28)
+    c('s1', visit=0, state='0x108')
+    yield c
+
+
+def colour_tools():
+    c = colour('base', 'Base: both rows along their lines, the blend\'s share, the trash, touch', 1)
+    frame(c, 1, 2, 1)
+    c('main+1', param=-1, dirty=0)
+    c('sub+12', now='<8')
+    c('sub-12', now=11)
+    c('right', now=11)
+    c('left', now=10)
+    c('delete', now=8)
+    c('sub-1', now=9, dirty=1)
+    c('delete', now=8)
+    c('down', row=1, param=1000, now=7)
+    c('main+1', now=7, param=1000)
+    c('sub+3', now=7)
+    c('sub-2', now=9, param=1000)
+    start = c.keep()
+    c('main-24', value=0)
+    c('main-1', value=0)
+    c('main+1', value=5)
+    c('main+1', value=10)
+    c('main+24', value=100)
+    c('main+1', value=100)
+    c('delete', now=7)
+    c('sub-12', now=11)
+    c('sub+12', now=7)
+    c('on:item,9,0', row=0, now=9)
+    c('on:item,9,1', row=1, now=9)
+    c('on:ctl,0', row=0)
+    c('on:ctl,1', row=1)
+    c('delete', now=7)
+    c('on:ctl,0', row=0)
+    c('delete', now=8)
+    c('menu', rail=1)
+    c('delete', message='Reset')          # by now the look is a saved copy, started from itself
+    leave(c, 1)
+    yield c
+
+    c = colour('wb', 'White balance: six modes, Kelvin, amber and green, the grid\'s corners, the trash', 2)
+    frame(c, 2, 2, 2)
+    c('wait:100', now=2, param=-1)
+    c('main+2', param=-1, dirty=0)
+    c('sub+12', now=0)
+    for i in range(1, 6):
+        c('sub-1', now=i)
+    c('sub-1', now=5, param=65)
+    limits(c, -35, 20, back={'now': 2, 'param': -1})
+    c('sub-12', now=5)
+    c('slide:0,-1,100', value=20, param=65)
+    c('slide:0,-1,0', value=-35)
+    c('delete', now=2)
+    c('down', row=1, pick=0, param=55)
+    limits(c, -7, 7)
+    c('sub-1', pick=1, param=56)
+    limits(c, -7, 7)
+    c('sub-3', pick=1)
+    c('left', pick=0, param=55)
+    own_a = c.keep()
+    c('right', pick=1, param=56)
+    own_g = c.keep()
+    slides(c, 1, 0, -7, 7)
+    slides(c, 1, 1, -7, 7)
+    c('delete', value='$' + own_g)
+    c('left', pick=0)
+    c('delete', value='$' + own_a)
+    c('info', view=1)
+    c('drag:363,351,719,100', value=7)
+    c('right', pick=1, value=7)
+    c('drag:363,351,0,479', value=-7)
+    c('left', pick=0, value=-7)
+    c('on:view,0', view=0, value=-7)
+    c('drag:60,200,600,200', value=-7)
+    c('on:view,1', view=1)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0)
+    c('info', view=0)
+    c('on:ctl,0', row=0, now=2)
+    c('on:item,0,0', now=0)
+    c('on:item,4,0', now=4)
+    c('on:ctl,1', row=1, value='$' + own_a)
+    leave(c, 2)
+    yield c
+
+    picks = [(49, 7), (51, 7), (52, 7), (53, 7), (50, 7), (54, 2)]
+    for part, rows in (('tone-rgb', (0,)), ('tone-red', (1,)), ('tone-green', (2,)), ('tone-blue', (3,))):
+        row = rows[0]
+        c = colour(part, f'Tone curve, row {row}: every number to its limits and back, both views, touch', 3)
+        if row == 0:
+            frame(c, 3, 4, 2)
+        for _ in range(row):
+            c('down', row=_ + 1)
+        line = picks if not row else [(78 + 5 * (row - 1) + k, 10) for k in range(5)]
+        c('sub+12', pick=0, row=row)
+        for k, (p, lim) in enumerate(line):
+            if k:
+                c('sub-1', pick=k, param=p)
+            else:
+                c('wait:100', pick=0, param=p)
+            limits(c, -lim, lim)
+        c('sub-3', pick=len(line) - 1)
+        c('right', pick=len(line) - 1)
+        c('on:view,1', view=1, row=row)
+        for k, (p, lim) in enumerate(line):
+            c(f'on:sector,{k}', pick=k, param=p, row=row)
+        c('on:view,0', view=0, row=row)
+        for k in range(5):
+            c(f'on:sector,{k}', pick=k, param=line[k][0])
+        if not row:
+            slides(c, 0, 5, -2, 2)
+            c('on:sector,0', pick=0)
+        for r in range(4):
+            c(f'on:ctl,{r}', row=r)
+        c(f'on:ctl,{row}', row=row)
+        c('sub+12', pick=0)
+        c('main+2', dirty=1)
+        first = c.keep()
+        c('sub-1', pick=1)
+        own = c.keep()
+        c('main-1', value='^' + own)
+        c('delete', value='$' + own)
+        c('left', pick=0, value='$' + first)
+        c('menu', rail=1)
+        c('delete', message='Reset')
+        c('up', rail=0, value=0 if not row else 0)
+        leave(c, 3)
+        yield c
+
+    for row, (part, base, lim) in enumerate((('hsl-hue', 12, 7), ('hsl-sat', 0, 5), ('hsl-light', 24, 7))):
+        c = colour(part, f'HSL, row {row}: the twelve colours to their limits and back, the three views, touch', 4)
+        if row == 0:
+            frame(c, 4, 3, 3)
+        for r in range(row):
+            c('down', row=r + 1)
+        c('sub+12', row=row, pick=0, param=base)
+        for k in range(12):
+            if k:
+                c('sub-1', pick=k, param=base + k)
+            limits(c, -lim, lim)
+        c('sub-1', pick=0, param=base)
+        c('sub+1', pick=11, param=base + 11)
+        c('right', pick=0)
+        c('left', pick=11)
+        for view in (1, 2, 0):
+            c(f'on:view,{view}', view=view, row=row)
+            for k in (0, 5, 11):
+                c(f'on:sector,{k}', pick=k, param=base + k, row=row, view=view)
+        slides(c, row, -1, -lim, lim)
+        c('delete')
+        own = c.keep()
+        c('drag:60,200,600,200', value='$' + own, pick=11)
+        for r in range(3):
+            c(f'on:ctl,{r}', row=r, pick=11)
+        c(f'on:ctl,{row}', row=row)
+        c('main+2', dirty=1)
+        changed = c.keep()
+        c('sub+1', pick=10)
+        other = c.keep()
+        c('main-1', value='^' + other)
+        c('delete', value='$' + other)
+        c('sub-1', pick=11, value='$' + changed)
+        c('menu', rail=1)
+        c('delete', message='Reset')
+        c('up', rail=0, value='$' + own)
+        leave(c, 4)
+        yield c
+
+    c = colour('mix', 'Channel mix: red, green and blue, hue and strength, to their limits and back, touch', 5)
+    frame(c, 5, 2, 1)
+    for row in range(2):
+        if row:
+            c('down', row=1)
+        c('sub+6', pick=0, param=36 + row)
+        for k in range(3):
+            if k:
+                c('sub-1', pick=k, param=36 + 2 * k + row)
+            limits(c, -7, 7)
+        c('sub-3', pick=2)
+    for row in range(2):
+        for k in range(3):
+            slides(c, row, k, -7, 7)
+    c('tap:240,330', pick=0, value=-7)
+    c('on:ctl,0', row=0, pick=0, value=-7)
+    c('delete', value=0)
+    c('right', pick=1, value=-7)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0, value=0)
+    leave(c, 5)
+    yield c
+
+    for row, part in enumerate(('grade-hue', 'grade-sat', 'grade-lum')):
+        c = colour(part, f'Colour grade, row {row}: four zones, blending and balance, to their limits, touch', 6)
+        if row == 0:
+            frame(c, 6, 3, 2)
+        for r in range(row):
+            c('down', row=r + 1)
+        c('sub+12', pick=0, row=row)
+        for k in range(6):
+            p = [42 + 2 * k, 43 + 2 * k, 96 + k][row] if k < 3 else 100 + row if k == 3 else 99 if k == 4 else 48
+            if k:
+                c('sub-1', pick=k, param=p)
+            else:
+                c('wait:100', pick=0, param=p)
+            if k < 4 and row == 0:
+                wheel(c)
+            elif not (row and k >= 4):
+                lo, hi = (-5, 5) if k >= 4 else (0, 10) if row == 1 else (-10, 10)
+                limits(c, lo, hi)
+        c('sub-3', pick=5)
+        c('on:view,0', view=0)
+        for k in range(6):
+            c(f'on:sector,{k}', pick=k, view=0)
+        c('on:view,1', view=1)
+        for k in range(6):
+            c(f'on:sector,{k}', pick=k, view=1)
+        if not row:
+            for k, q in ((4, 99), (5, 48)):
+                c(f'on:sector,{k}', pick=k, param=q)
+                slides(c, 0, -1, -5, 5)
+                c('delete')
+        else:
+            for k in (0, 3):
+                c(f'on:sector,{k}', pick=k)
+                slides(c, row, -1, *((0, 10) if row == 1 else (-10, 10)))
+        c('on:sector,0', pick=0)
+        for r in range(3):
+            c(f'on:ctl,{r}', row=r)
+        c('menu', rail=1)
+        c('delete', message='Reset')
+        c('up', rail=0)
+        c('on:view,0', view=0)
+        leave(c, 6)
+        yield c
+
+    c = colour('detail', 'Detail, effects off: sharpness, the five grain types and their strength, touch', 7)
+    frame(c, 7, 2, 1)
+    c('wait:100', param=57)
+    limits(c, -5, 2)
+    slides(c, 0, -1, -5, 2)
+    c('delete')
+    c('down', row=1, param=66)
+    c('sub+12', now=0)
+    for i in range(1, 11):
+        c('sub-1', now=i)
+    c('sub-1', now=10)
+    c('sub+12', now=0)
+    c('main-24', value=0)
+    c('main-1', value=0)
+    c('main+1', value=1, dirty=1)
+    c('main+24', value=3)
+    c('main+1', value=3)
+    c('delete', value=0, now=0)
+    for i in (2, 4, 6, 8, 10, 8, 6, 4, 2, 1, 0):         # the five on screen follow the one chosen
+        c(f'on:item,{i},1', now=i, row=1)
+    c('on:ctl,0', row=0, param=57)
+    c('on:ctl,1', row=1, param=66)
+    c('main+2', value=2)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0, value=0, now=0)
+    leave(c, 7)
+    yield c
+
+    c = colour('effects', 'Effects: every choice, the number of the first three, the trash, touch', 8)
+    frame(c, 8, 1, 1)
+    c('wait:100', now=0, param=-1)
+    c('main+1', now=0, value=0, dirty=0)
+    for i in range(1, 7):
+        c('sub-1', now=i)
+    c('sub-1', now=6, param=-1)
+    c('sub+12', now=0)
+    c('sub-1', now=1, param=69, value=2, dirty=1)
+    limits(c, -5, 5, back={'now': 0, 'param': -1})
+    c('sub-1', now=1, value=2)
+    c('main-1', value=1)
+    c('main-1', value=-1)                             # a strength never reaches 0 (round 50)
+    c('main+1', value=1)
+    for i, p in ((2, 103), (3, 104)):
+        c('sub+12', now=0)
+        c(f'sub-{i}', now=i, param=p, value=3)
+        c('main-5', value=1)
+        c('main-1', value=1)
+        c('main+5', value=5)
+        c('main+1', value=5)
+        c('delete', now=0, param=-1)
+    for i in range(6, -1, -1):
+        c(f'on:item,{i},0', now=i)
+    c('on:item,3,0', now=3)
+    c('delete', now=0, param=-1)
+    c('on:item,1,0', now=1, value=2)
+    c('menu', rail=1)
+    c('delete', message='Reset', now=0)
+    c('up', rail=0, now=0, param=-1)
+    leave(c, 8)
+    yield c
+
+
+def mono_tools():
+    c = mono('mono-base', 'Mono Base: the look to start from, the one mixed in and its share, the trash, touch', 1)
+    frame(c, 1, 2, 1)
+    c('main+1', param=-1, dirty=0)
+    c('wait:100', now=8)
+    c('sub+12', now=8)
+    for i in range(9, 14):
+        c('sub-1', now=i)
+    c('sub-1', now=13)
+    c('delete', now=8)
+    c('down', row=1, now=7, param=1000)
+    c('main+1', now=7, param=1000)
+    c('sub-2', now=9)
+    c('main-24', value=0)
+    c('main-1', value=0)
+    c('main+1', value='>0')
+    c('main+24', value=100)
+    c('main+1', value=100)
+    c('delete', now=7)
+    c('sub-12', now=13)
+    c('sub+12', now=7)
+    c('on:item,10,0', row=0, now=10)
+    c('on:item,9,1', row=1, now=9)
+    c('on:ctl,0', row=0)
+    c('delete', now=8)
+    c('on:ctl,1', row=1)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0, now=7)
+    leave(c, 1)
+    yield c
+
+    c = mono('mono-filter', 'Mono Filter: none and eight filters, the strength, the trash, touch', 2)
+    frame(c, 2, 1, 1)
+    c('main+1', param=-1, now=0, dirty=0)
+    for i in range(1, 9):
+        c('sub-1', now=i, param=1, value=2)
+    c('sub-1', now=8)
+    limits_from = [('main-24', 0), ('main-1', 0), ('main+1', 1), ('main+24', 3), ('main+1', 3)]
+    for t, v in limits_from:
+        c(t, value=v)
+    c('delete', now=0, param=-1)
+    for i in range(8, -1, -1):
+        c(f'on:item,{i},0', now=i)
+    c('on:item,3,0', now=3)
+    c('menu', rail=1)
+    c('delete', message='Reset', now=0)
+    leave(c, 2)
+    yield c
+
+    c = mono('mono-toning', 'Mono Toning: five tones, no number, the trash, touch', 3)
+    frame(c, 3, 1, 1)
+    c('wait:100', now=0, param=-1)
+    for i in range(1, 5):
+        c('sub-1', now=i, param=-1, dirty=1)
+    c('sub-1', now=4)
+    c('main+1', now=4, value=0)
+    c('delete', now=0)
+    for i in range(4, -1, -1):
+        c(f'on:item,{i},0', now=i)
+    c('on:item,2,0', now=2)
+    c('menu', rail=1)
+    c('delete', message='Reset', now=0)
+    leave(c, 3)
+    yield c
+
+    c = mono('mono-tone', 'Mono Tone curve: shadows, midtones, highlights and contrast in both views, touch', 4)
+    frame(c, 4, 1, 2)
+    nums = [(9, 7), (8, 7), (7, 7), (4, 2)]
+    c('sub+6', pick=0)
+    for k, (p, lim) in enumerate(nums):
+        if k:
+            c('sub-1', pick=k, param=p)
+        else:
+            c('wait:100', pick=0, param=p)
+        limits(c, -lim, lim)
+    c('sub-3', pick=3)
+    for view in (1, 0):
+        c(f'on:view,{view}', view=view)
+        for k in range(4 if view else 3):
+            c(f'on:sector,{k}', pick=k, param=nums[k][0])
+    slides(c, 0, 3, -2, 2)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0, value=0)
+    leave(c, 4)
+    yield c
+
+    c = mono('mono-detail', 'Mono Detail, effects off: sharpness and grain, touch', 5)
+    frame(c, 5, 2, 1)
+    c('wait:100', param=5)
+    limits(c, -2, 2)
+    slides(c, 0, -1, -2, 2)
+    c('delete', value=0)
+    c('down', row=1, param=3)
+    limits(c, 0, 3)
+    slides(c, 1, -1, 0, 3)
+    c('on:ctl,0', row=0, param=5)
+    c('on:ctl,1', row=1, param=3, value=0)
+    c('main+2', value=2)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    c('up', rail=0, value=0)
+    leave(c, 5)
+    yield c
+
+    c = mono('mono-effects', 'Mono Effects: every choice, the number of the first three, the trash, touch', 6)
+    frame(c, 6, 1, 1)
+    c('wait:100', now=0, param=-1)
+    for i, p, lo, hi in ((1, 6, -5, 5), (2, 12, 1, 5), (3, 13, 1, 5)):
+        c('sub+12', now=0)
+        c(f'sub-{i}', now=i, param=p, value='!0')
+        c('main-24', value=lo)
+        c('main-1', value=lo)
+        c('main+24', value=hi)
+        c('main+1', value=hi)
+        c('delete', now=0, param=-1)
+    c('sub+12', now=0)
+    for i in range(1, 7):
+        c('sub-1', now=i)
+    c('sub-1', now=6, param=-1)
+    for i in range(6, -1, -1):
+        c(f'on:item,{i},0', now=i)
+    c('on:item,1,0', now=1)
+    c('menu', rail=1)
+    c('delete', message='Reset', now=0)
+    leave(c, 6)
+    yield c
+
+
+def effects_on():
+    fx = {'cadcolor': {'effects': 'on'}}
+    c = colour('fx-colour', 'Detail with [CADCOLOR] effects = on: halation, glow and clarity, every number', 7, **fx)
+    c('info', view=1)
+    c('sub+6', pick=0, row=0, param=58)
+    for row in range(3):
+        if row:
+            c('down', row=row)
+        c('sub+6', pick=0, param=58 + row)
+        for k in range(3):
+            p = [58 + row, 61 + row, 68 if not row else -1][k]
+            if k:
+                c('sub-1', pick=k, param=p)
+            if p < 0:
+                c('main+1', value=0)
+                continue
+            lo, hi = (-5, 5) if p == 68 else (0, 5) if not row else (-2, 2)
+            limits(c, lo, hi)
+    c('down', rail=1)
+    c('up', rail=0, row=2)
+    c('up', row=1)
+    c('up', row=0)
+    for k in range(3):
+        c(f'tap:{239 + 182 * k},315', pick=k, view=1)
+    for row in range(3):
+        for k in range(3):
+            if k == 2 and row:
+                continue
+            lo, hi = (-5, 5) if k == 2 else (0, 5) if not row else (-2, 2)
+            slides(c, row, k, lo, hi)
+    c('tap:239,315', pick=0)
+    c('delete')
+    c('on:ctl,0', row=0)
+    c('on:view,0', view=0, param=57)
+    c('on:view,1', view=1)
+    c('info', view=0)
+    c('info', view=1)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    leave(c, 7)
+    yield c
+
+    c = mono('fx-mono', 'Mono Detail with effects on: halation, glow, clarity', 5, **fx)
+    c('info', view=1)
+    for k, (p, lo, hi) in enumerate(((10, 0, 5), (11, 0, 5), (14, -5, 5))):
+        if k:
+            c('sub-1', pick=k, param=p)
+        else:
+            c('sub+6', pick=0, param=p)
+        limits(c, lo, hi)
+    c('sub-3', pick=2)
+    for k in range(3):
+        c(f'tap:{239 + 182 * k},315', pick=k, view=1)
+    for k, (lo, hi) in enumerate(((0, 5), (0, 5), (-5, 5))):
+        slides(c, 0, k, lo, hi)
+    c('on:view,0', view=0, param=5)
+    c('info', view=1)
+    c('on:view,1', view=1)
+    c('menu', rail=1)
+    c('delete', message='Reset')
+    leave(c, 5)
+    yield c
+
+
+def stock_settings():
+    # name, rear-dial steps from Natural along the camera row (None: the ART row, steps along it), settings, sliders
+    camera = [('i-enhance', 'sub+2', -16, 5, True), ('vivid', 'sub+1', -17, 4, True), ('natural', None, -18, 4, True),
+              ('muted', 'sub-1', -19, 4, True), ('portrait', 'sub-2', -20, 4, True), ('monotone', 'sub-3', -21, 5, True)]
+    art = [('popart', None, -26, 1, False), ('grainyfilm', 'sub-4', -32, 3, False), ('dramatic2', 'sub-9', -43, 0, False)]
+    for name, go, item, n, slider in camera + art[:2]:
+        c = Case(f'gen-stock-{name}', f'Stock, {name}: its own settings, each changed to both ends and put back')
+        c('wait:100', kind=2, item=-18)
+        if item <= -26:
+            c('down', row=1)
+            c('sub+20', item=-26)
+        if go:
+            c(go, item=item)
+        c('on:rail,1', place=1, rail=0, row=0)
+        for i in range(n):
+            if i:
+                c('sub-1' if slider else 'down', row=i)
+            else:
+                c('wait:100', row=0)
+            own = c.keep()
+            front = 'main' if slider else 'sub'        # choices only: the rear dial chooses
+            back = '-' if slider else '+'
+            fwd = '+' if slider else '-'
+            c(f'{front}{fwd}1', value='^' + own)
+            c('delete', value='$' + own)
+            c(f'{front}{back}24', row=i)
+            low = c.keep()
+            c(f'{front}{back}1', value='$' + low)
+            c(f'{front}{fwd}1', value='^' + low)
+            c(f'{front}{fwd}24', value='^' + low)
+            high = c.keep()
+            c(f'{front}{fwd}1', value='$' + high)
+            c('delete', value='$' + own)
+        if slider:
+            c('sub+9', row=0)
+            for i in range(n):
+                c(f'on:sector,{i}', row=i)
+            c('main+1', row=n - 1)
+            c('sub+9', row=0)
+        else:
+            for i in range(n - 2, -1, -1):
+                c('up', row=i)
+        own = c.keep()
+        c(('main+1' if slider else 'sub-1'), value='^' + own)
+        changed = c.keep()
+        c('menu', rail=1, place=1)
+        c('right', place=2, rail=1)
+        c('right', place=2)
+        c('up', rail=0, can=144)                     # Undo and Settings
+        c('on:item,0', grid=0, sub=0)
+        c('on:item,0', sub=0)
+        c('ok', sub=0)
+        c('on:item,4', grid=4)
+        c('ok', message='As it was opened')
+        c('wait:900', can=128)
+        c('menu', rail=1, place=2)
+        c('left', place=1)
+        c('up', rail=0, value='$' + own)
+        c(('main+1' if slider else 'sub-1'), value='$' + changed)
+        c('menu', rail=1)
+        c('delete', value='$' + own)
+        c('left', place=0)
+        c('up', rail=0, kind=2, item=item)
+        c('menu', visit=0, state='0x418')
+        yield c
+
+    c = Case('gen-stock-none', 'Stock modes with no settings of their own: Custom, Color Creator')
+    c('wait:100', kind=2, item=-18)
+    for go, item in (('sub-4', -22), ('sub-3', -25)):
+        c(go, item=item)
+        c('on:rail,1', place=1, message='No settings of its own')
+        c('main+1', value=0)
+        c('delete', value=0)
+        c('sub-1', place=1)
+        c('menu', rail=1, place=1)
+        c('menu', place=0, rail=0, item=item)
+    c('menu', visit=0, state='0x418')
+    yield c
+
+
+def more():
+    c = colour('more-grid', 'More: the eight items by every key, what cannot be done, Recipe, MENU', 9)
+    c('wait:100', grid=0, can=143)
+    for i in range(1, 8):
+        c('sub-1', grid=i)
+    c('sub-1', grid=7)
+    c('right', grid=7)
+    c('sub+12', grid=0)
+    c('left', grid=0)
+    c('right', grid=1)
+    c('left', grid=0)
+    c('down', grid=4, rail=0)
+    c('up', grid=0, rail=0)
+    c('up', grid=0, rail=0, fold=0)
+    c('main+1', grid=0, dirty=0)
+    c('info', grid=0, place=9, view=0)
+    c('delete', grid=0, sub=0)
+    c(PICTURE, grid=0, fold=0, sub=0)
+    c('down', grid=4)
+    c('ok', sub=0)                                   # Undo: nothing changed
+    c('sub-1', grid=5)
+    c('ok', sub=0)                                   # Rename: not a copy of one's own
+    c('sub-1', grid=6)
+    c('ok', sub=0)
+    c('on:item,4', grid=4)
+    c('on:item,4', sub=0)
+    c('down', rail=1, place=9)
+    c('up', rail=0, grid=4)
+    c('up', grid=0)
+    c('ok', sub=1)
+    for t in ('sub-1', 'sub+1', 'main+1', 'left', 'right', 'up', 'info', 'delete', PICTURE):
+        c(t, sub=1, place=9, dirty=0, rail=0)
+    c('menu', sub=0, place=9, rail=0)
+    c('on:item,0', sub=1)
+    c('down', rail=1, sub=0)
+    c('up', rail=0, sub=0)
+    c('ok', sub=1)
+    c('s1', visit=0, state='0x108')
+    yield c
+
+    c = colour('more-name', 'Save as new and Rename: the letters, both dials, the trash, empty and used names', 9)
+    c('on:item,2', grid=2)
+    c('ok', sub=4, letter=0)
+    c('sub+5', letter=0)
+    c('left', letter=0)
+    c('right', letter=1)
+    c('sub-60', sub=4)
+    end = c.keep()
+    c('sub-1', letter='$' + end)
+    c('up', sub=4)
+    c('info', sub=4)
+    c('down', sub=4)
+    c('delete', sub=4, letter=0)
+    c('ok', sub=4, message='Choose a name')
+    for k, n in enumerate((7, 41, 38, 30, 0, 55, 53, 53)):      # "Gold 200": a look of the card
+        if k:
+            c('sub-1', letter=k)
+        if n:
+            c(f'main+{n}', sub=4)
+    c('ok', sub=4, message='Name already in use', copies=0)
+    c('main+1', sub=4)
+    c('ok', sub=0)
+    c('wait:3000', copies=1, job=0, place=0, item=4, message='Copy saved')
+    c('on:rail,9', place=9)
+    c('on:item,5', grid=5)
+    c('wait:100', can='>0')
+    c('ok', sub=4, letter=0)
+    c('menu', sub=0, place=9)
+    c('ok', sub=4)
+    c('ok', sub=0, message='Name unchanged')
+    c('wait:3000', copies=1)
+    c('ok', sub=4)
+    c('main+1', sub=4)
+    c('ok', sub=0, place=9)
+    c('wait:3000', copies=1, job=0, message='Copy renamed')
+    c('on:item,6', grid=6)
+    c('ok', sub=5, choice=0)
+    c('ok', sub=0, copies=1)
+    c('ok', sub=5, choice=0)
+    c('menu', sub=0)
+    c('ok', sub=5)
+    c('sub-1', choice=1)
+    c('sub-1', choice=1)
+    c('sub+1', choice=0)
+    c('right', choice=1)
+    c('ok', sub=0)
+    c('wait:3000', copies=0, job=0, message='Copy deleted', place=0)
+    c('menu', visit=0)
+    yield c
+
+    c = colour('more-name-touch', 'The name screen and Delete? by touch', 9)
+    c('on:item,2', grid=2)
+    c('on:item,2', sub=4, letter=0)
+    for i in (1, 3, 0):
+        c(f'on:item,{i}', sub=4, letter=i)
+    c('on:rail,0', sub=4, place=9)                    # a name half written: OK or MENU
+    c(PICTURE, sub=4, fold=0)
+    c('menu', sub=0, place=9, copies=0)
+    c('ok', sub=4)
+    c('ok', sub=0)
+    c('wait:3000', copies=1, place=0, item=4)
+    c('delete', sub=5, choice=0)
+    c('on:item,1', sub=5, choice=1)
+    c('on:item,0', sub=5, choice=0)
+    c('ok', sub=0, copies=1)
+    c('delete', sub=5)
+    c('down', rail=1, sub=0)
+    c('up', rail=0)
+    c('delete', sub=5)
+    c('right', choice=1)
+    c('ok', sub=0)
+    c('wait:3000', copies=0, job=0, message='Copy deleted')
+    c('ok')
+    c('ok', visit=0)
+    yield c
+
+    c = Case('gen-more-undo-fav', 'Undo changes, Favourite on and off, the favourite first in Looks')
+    c('info', kind=0, item=0)
+    c('sub-2', item=2)
+    c('on:rail,9', place=9, can=143)
+    c('on:item,1', grid=1)
+    c('ok')
+    c('wait:3000', job=0, message='Favourite updated')
+    c('on:rail,0', place=0, item=2)
+    c('sub+1', item=-5)
+    c('sub+1', item=-5)
+    c('sub-1', item=2)                                # favourites first, after New look
+    c('on:rail,9', place=9)
+    c('wait:100', grid=1)
+    c('ok')
+    c('wait:3000', job=0, message='Favourite updated')
+    c('on:rail,0', place=0, item=2)
+    c('sub+9', item=-5)
+    c('sub-1', item=0)
+    c('on:rail,4', place=4, param=12, dirty=0)
+    own = c.keep()
+    c('main+2', value='^' + own, dirty=1)
+    c('on:rail,9', place=9)
+    c('wait:3000')
+    c('on:item,4', grid=4, copies=1)
+    c('ok', message='As it was opened')
+    c('wait:3000')
+    c('on:rail,4', place=4, value='$' + own)
+    c('menu', rail=1)
+    c('menu', place=0)
+    c('menu', visit=0, state='0x418')
+    yield c
+
+    c = colour('more-copy', 'Copy from: the setting and the look, both rows, only that setting changes', 9)
+    c('on:rail,4', place=4, tool=3, value=1)
+    c('down', row=1, param=0)
+    before = c.keep()
+    c('on:rail,9', place=9)
+    c('on:item,3', grid=3)
+    c('ok', sub=2, row=0)
+    c('sub+12', now=1)                                # Base is not offered
+    c('sub-12', now=7)
+    c('sub+12', now=1)
+    c('sub-2', now=3)                                 # HSL
+    c('down', row=1, rail=0)
+    c('sub+12', now=0)
+    c('sub-12', now=3)
+    c('sub+12', now=0)
+    c('ok', sub=2, message='Already the same', dirty=0)
+    c('sub-1', now=1)                                 # Velvia 50
+    c('up', row=0)
+    c('ok', sub=0, message='Copied')
+    c('wait:6000')
+    c('on:rail,4', place=4)
+    c('wait:100', row=1, param=0, value=3)
+    c('down', row=2, param=24, value=0)               # Velvia has no lightness; Portra's Yellow is +1
+    c('on:rail,9', place=9)
+    c('on:item,3', grid=3)
+    c('on:item,3', sub=2)
+    c('menu', sub=0, place=9)
+    c('ok', sub=2)
+    c('down', row=1)
+    c('down', rail=1, sub=0)
+    c('menu', place=0)
+    c('menu', visit=0)
+    yield c
+
+    c = colour('more-settings', 'Settings: the home profiles and the palette, by dial and touch, kept after closing', 9)
+    c('on:item,7', grid=7)
+    c('ok', sub=3, row=0)
+    c('sub+5', home=0)
+    c('sub-1', home=1)
+    c('sub-9', home=2)
+    c('main+1', home=2)
+    c('delete', home=2)
+    c('down', row=1)
+    c('sub+5', homeMono=0)
+    c('sub-9', homeMono=2)
+    c('sub+1', homeMono=1)
+    c('down', row=2)
+    c('sub+9', palette=0)
+    c('sub-1', palette=1)
+    c('sub-9', sub=3)
+    last = c.keep()
+    c('sub-1', palette='$' + last)
+    c('sub+9', palette=0)
+    c('sub-1', palette=1)
+    c('up', row=1)
+    c('up', row=0)
+    c('up', row=0, sub=3)
+    for i in (0, 1, 2):
+        c(f'on:item,{i},0', home=i, row=0)
+    c('on:item,0,1', homeMono=0, row=1)
+    c('on:item,2,1', homeMono=2, row=1)
+    c('on:ctl,0', row=0)
+    c('on:ctl,2', row=2)
+    c('on:item,0,2', palette=0)
+    c('on:item,1,2', palette=1)
+    c('ok', sub=0, place=9)
+    c('s1', visit=0, state='0x108')
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=2)
+    c('wait:900', home=2, homeMono=2, palette=1)
+    c('s1', visit=0)
+    yield c
+
+
+def longer():
+    c = Case('gen-saves-each-way', 'An edit saved however the look is left: MENU, the rail, INFO, OK, half-press')
+    c('info', kind=0, item=0)
+    c('on:rail,4', place=4, param=12, value=1)
+    c('main+1', value=2, dirty=1)
+    c('menu', rail=1)                                 # MENU
+    c('menu', place=0)
+    c('wait:3000', copies=1)
+    c('on:rail,4', place=4, value=2, item=4)
+    c('wait:100', copies=1, dirty=0)
+    c('main+1', value=3)                              # along the rail
+    c('on:rail,0', place=0)
+    c('wait:3000', copies=1)
+    c('on:rail,4', value=3, dirty=0)
+    c('main+1', value=4)                              # INFO, then MENU
+    c('info', view=1, value=4)
+    c('info', view=2)
+    c('info', view=0)
+    c('menu', rail=1)
+    c('wait:3000', copies=1)
+    c('on:rail,4', value=4, dirty=0, copies=1)
+    c('main+1', value=5)                              # OK
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=2)
+    c('wait:900', copies=1, item=4)
+    c('on:rail,4', value=5, copies=1, dirty=0)
+    c('main+1', value=6)                              # half-press
+    c('s1', visit=0, state='0x108')
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=3)
+    c('wait:900', copies=1)
+    c('on:rail,4', value=6, copies=1, dirty=0)
+    c('menu', rail=1)
+    c('menu', place=0, copies=1)
+    c('on:rail,3', place=3)                           # seen, not changed
+    c('info', view=1)
+    c('on:rail,0', place=0, copies=1, dirty=0)
+    c('wait:3000', copies=1)
+    c('menu', visit=0)
+    yield c
+
+    c = Case('gen-ok-after-edit', 'One OK shoots after an edit left with MENU is saved')
+    c('info', kind=0)
+    c('on:rail,4', place=4)
+    c('main+1', dirty=1)
+    c('menu', rail=1)
+    c('menu', place=0)
+    c('wait:3000', copies=1)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    yield c
+
+    c = Case('gen-ok-after-saveas', 'After Save as new the first OK only clears the message, the second shoots (D86)')
+    c('info', kind=0)
+    c('on:rail,9', place=9)
+    c('on:item,2', grid=2)
+    c('ok', sub=4)
+    c('ok', sub=0)
+    c('wait:3000', copies=1, message='Copy saved')
+    c('ok', visit=1, message='')
+    c('ok', visit=0)
+    yield c
+
+    c = Case('gen-ok-after-delete', 'After Delete the first OK only clears the message, the second shoots (D86)')
+    c('info', kind=0)
+    c('on:rail,9', place=9)
+    c('on:item,2', grid=2)
+    c('ok', sub=4)
+    c('ok', sub=0)
+    c('wait:3000', copies=1)
+    c('delete', sub=5)
+    c('sub-1', choice=1)
+    c('ok', sub=0)
+    c('wait:3000', copies=0, message='Copy deleted')
+    c('ok', visit=1, message='')
+    c('ok', visit=0)
+    yield c
+
+    c = Case('gen-recipe-ok', 'On the Recipe screen OK does nothing (the plan)')
+    c('info', kind=0)
+    c('on:rail,9', place=9)
+    c('ok', sub=1)
+    c('ok', sub=1, visit=1)
+    yield c
+
+    for place in (1, 4, 7):                           # OK from three tools; every tool's own case walks its keys
+        c = Case(f'gen-ok-from-{place}', 'OK and half-press shoot from a tool')
+        c('info', kind=0)
+        c(f'on:rail,{place}', place=place)
+        c('ok', visit=0)
+        c('wait:3000', state='0x108')
+        c('ok', state='0x403')
+        c('ok', state='0x418', visit=2)
+        c('wait:900', kind=0, place=0)
+        c(f'on:rail,{place}', place=place)
+        c('s1', visit=0, state='0x108')
+        yield c
+
+    c = Case('gen-ok-rail', 'OK shoots from the rail, and from the rail at More')
+    c('info', kind=0)
+    c('down', rail=1)
+    c('right', place=1, rail=1)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=2)
+    c('wait:900', kind=0)
+    c('on:rail,9', place=9)
+    c('down', grid=4)
+    c('down', rail=1)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    yield c
+
+    # cadcolor.c (the home profiles, owner 2026-12-12): Profile 1 of each kind unless More > Settings says, never asked
+    c = Case('gen-apply-mono', 'Mono from Natural: OK goes to the home Monochrome Profile unasked; Studio opens on Mono')
+    c('info', kind=0)
+    c('info', kind=1, item=4)
+    c('sub-2', item=6)
+    c('ok', sheet=0, visit=0)
+    c('wait:3000', state='0x108')
+    c('ok', state='0x403')
+    c('ok', state='0x418', visit=2)
+    c('wait:900', kind=1, item=6, place=0)
+    c('on:rail,2', place=2)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
+    yield c
+
+    c = Case('gen-evf', 'The EVF with Studio up: the strip stays and answers keys')
+    c('info', kind=0)
+    c('on:rail,4', place=4, value=1)
+    c('eye:1', visit=1, place=4)
+    c('main+1', value=2)
+    c('down', row=1)
+    c('sub-1', pick=1)
+    c('info', view=1)
+    c('menu', rail=1)
+    c('menu', place=0)
+    c('sub-1', item=1)
+    c('menu', visit=0, state='0x418')
+    yield c
+
+    c = Case('gen-classic', '[CADCOLOR] ui = classic: the record stays as it was at the opening (no strip), no stop',
+             cadcolor={'ui': 'classic'})
+    for t in ('info', 'down', 'menu', 'menu', 's1'):
+        c(t, seq=1)
+    yield c
+
+    c = Case('gen-fast', 'Fast input: bursts of both dials and quick keys end at their sum')
+    c('info', kind=0, item=0)
+    c('sub-9', item=3)
+    c('sub+9', item=-5)
+    c('sub-2', item=1)
+    for _ in range(5):
+        c('quick:down')
+    c.steps[-1][1]['rail'] = 1
+    for _ in range(4):
+        c('quick:right')
+    c('wait:1500', place=4, rail=1)
+    c('up', rail=0, param=12, value=0)
+    c('main+9', value=7)
+    c('main-9', value=-2)
+    for t in ('quick:right', 'quick:right', 'quick:right', 'quick:left'):
+        c(t)
+    c('wait:1500', pick=2, param=14)
+    for _ in range(6):
+        c('quick:info')
+    c('wait:1500', view=0, pick=2)
+    c('s1', visit=0, state='0x108')
+    yield c
+
+
+def main():
+    for p in OUT.glob('gen-*.json'):
+        p.unlink()
+    n = 0
+    for part in (looks, colour_tools, mono_tools, effects_on, stock_settings, more, longer):
+        for c in part():
+            c.write()
+            n += 1
+    print(f'{n} cases')
+
+
+if __name__ == '__main__':
+    main()

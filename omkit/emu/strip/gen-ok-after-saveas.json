@@ -1,0 +1,11 @@
+{"name": "gen-ok-after-saveas", "about": "After Save as new the first OK only clears the message, the second shoots (D86)",
+ "steps": [
+  ["info", {"kind": 0}],
+  ["on:rail,9", {"place": 9}],
+  ["on:item,2", {"grid": 2}],
+  ["ok", {"sub": 4}],
+  ["ok", {"sub": 0}],
+  ["wait:3000", {"copies": 1, "message": "Copy saved"}],
+  ["ok", {"visit": 1, "message": ""}],
+  ["ok", {"visit": 0}]
+ ]}

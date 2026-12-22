@@ -3,6 +3,7 @@
 // the firmware's own GUI, key by key, with optional watchpoints over the loaded image.
 //   OM_EMU_MODEL=E148 node tools/om5ii_ui_session.mjs OM_EMU_DIR MAIN.bin RES.bin OUT_DIR 'key key ...' [options]
 // keys: ok menu up down left right info delete s1 s2 play ... (OM-Emu key ids); quick:KEY presses one and reads 60 ms after
+// turn:main+N turns a dial N detents one by one (main+N gives them all at once, and OM-Emu then loses some);
 // its release (not 1.2 s); main+N / sub-N turn a dial; wait:MS idles;
 // hold:KEY:MS holds a key down for MS ms (default 1500) and releases it (a long press, e.g. hold:ok for Reset);
 // down:KEY / up:KEY press or release a key alone (300 ms idle after; a --peek between them reads it held);
@@ -210,6 +211,9 @@ try {
     else if (tok.startsWith('poke:')) { const [a, hx] = tok.slice(5).split('='); M.dbgWrite(parseInt(a, 16), Uint8Array.from(Buffer.from(hx, 'hex'))); console.log(`${tok}: written`); continue; }
     else if (tok.startsWith('quick:')) { const k = tok.slice(6); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 60e6); }
     else if (/^eye:[01]$/.test(tok)) { s.display_input('eye', Number(tok.slice(4))); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
+    else if (/^turn:(main|sub)[+-]\d+$/.test(tok)) { const m = tok.match(/(main|sub)([+-])(\d+)$/);   // one detent at a time: OM-Emu loses detents of a larger turn
+      for (let k = 0; k < Number(m[3]); k++) { s.dial_input(m[1], m[2] === '+' ? 1 : -1); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); }
+      s.idle_slice(lab.lab_time() + 1100e6); }
     else if (/^(main|sub)[+-]\d+$/.test(tok)) { const m = tok.match(/^(main|sub)([+-]\d+)$/); s.dial_input(m[1], Number(m[2])); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else press(tok);
     { const line = `${tok}: ${st()} ${shot(tok.replace(':', '_'))}${peek()}${peekP()}`; log.push(line); console.log(line); } strip(tok.replaceAll(':', '_')); n++; report(tok);

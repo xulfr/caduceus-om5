@@ -1,0 +1,7 @@
+{"name": "gen-recipe-ok", "about": "On the Recipe screen OK does nothing (the plan)",
+ "steps": [
+  ["info", {"kind": 0}],
+  ["on:rail,9", {"place": 9}],
+  ["ok", {"sub": 1}],
+  ["ok", {"sub": 1, "visit": 1}]
+ ]}

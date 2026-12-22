@@ -4,10 +4,11 @@ the module's own record of the strip (stripkeys.h, sk_probe) must hold after it.
 
   {"name": "looks-tabs", "steps": [["info", {"kind": 0}], ["down", {"rail": 1}]]}
 
-A value is a number, a text, or: "!3" not 3; ">0", "<5"; "=" as after the step before; "+2" / "-1" changed by that;
+A value is a number, a text, or: "$name" / "^name" as / not as at the step that said {"keep": "name"}; "!3" not 3; ">0", "<5"; "=" as after the step before; "+2" / "-1" changed by that;
 "~text" a text that contains it. `state` is the camera's state (0x418 the picture mode screen, 0x108 shooting, 0xb02 the
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
-A case may give "card" (default card-studio) and "open": false to write its own way in.
+A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
+write its own way in.
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT [--case NAME ...] [--jobs 3] [--frames]
 
@@ -17,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,7 +29,9 @@ OMK_HOOK = '0x605af510'
 OPEN = 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:900'
 
 
-def match(want, got, before):
+def match(want, got, before, kept=None):
+    if isinstance(want, str) and want[:1] in ('$', '^'):     # $name: as kept at an earlier step; ^name: not that
+        return kept is not None and (got == kept) == (want[0] == '$')
     if isinstance(want, str) and want and want != '=':
         if want[0] == '!':
             return str(got) != want[1:]
@@ -64,11 +68,17 @@ def one(a, case):
     out = a.out / name
     first = OPEN.split() if case.get('open', True) else []
     keys = first + [s[0] for s in steps]
+    card = (a.build / case.get('card', 'card-studio')).resolve()
+    if case.get('cadcolor'):                                 # the card with its own [CADCOLOR] settings
+        card = (a.out / 'cards' / name).resolve()
+        shutil.copytree(a.build / case.get('card', 'card-studio'), card)
+        with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
+            ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
            str((a.img / 'stock_0101.bin').resolve()), str(out), ' '.join(keys), '--ready', '--strip',
-           '--card=' + str((a.build / case.get('card', 'card-studio')).resolve()), f'--loader={OMK_HOOK},0,0']
+           '--card=' + str(card), f'--loader={OMK_HOOK},0,0']
     env = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'), OMK_START='1')
-    run = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1200)
+    run = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3600)
     log = run.stdout.decode('utf-8', errors='replace')
     out.mkdir(parents=True, exist_ok=True)
     (out / 'session.log').write_text(log, encoding='utf-8')
@@ -77,11 +87,18 @@ def one(a, case):
     got = read(log)                                          # the start itself has no record
     got = got[len([t for t in first if not t.startswith('poke:')]) - 1:]    # from the opening
     before = got[0] if got else {}
+    marks = {}
     asked = [s for s in steps if not s[0].startswith('poke:')]
     for i, ((tok, *want), r) in enumerate(zip(asked, got[1:])):
-        for k, w in (want[0] if want else {}).items():
-            if not match(w, r.get(k), before.get(k)):
-                bad.append(f'step {i + 1} {tok}: {k} is {r.get(k)!r}, not {w!r}')
+        want = dict(want[0]) if want else {}
+        keep = want.pop('keep', None)
+        for k, w in want.items():
+            mark = marks.get(w[1:], {}) if isinstance(w, str) and w[:1] in ('$', '^') else {}
+            if not match(w, r.get(k), before.get(k), mark.get(k)):
+                was = f' ({mark.get(k)!r})' if mark else ''
+                bad.append(f'step {i + 1} {tok}: {k} is {r.get(k)!r}, not {w!r}{was}')
+        if keep:
+            marks[keep] = r
         if r.get('bytes', 0) >= 65536 + 64:
             bad.append(f'step {i + 1} {tok}: the frame is over its buffer')
         before = r
