@@ -48,7 +48,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Validation needed before a card goes to the owner
 
-- `python3 omkit3/build.py OUT --test` for release and debug, then the OM-Emu runs in [omkit3/README.md](omkit3/README.md).
+- `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
+  ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
+- Emulator-tested to: `3ddc8f7` (card 0039, every case). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools

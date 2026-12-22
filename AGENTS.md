@@ -121,17 +121,27 @@ the required external tools and firmware are available.
 
 Run:
 
-    python scripts/check.py full
+    python3 omkit/emu/pick.py
 
-before proposing a release candidate or physical-camera
-test package, where the environment supports it.
+before a trial card for the owner (`omkit3/`). It prints the
+emulator cases for what changed since the last tested commit.
+Run those, not the whole set: minutes, not an hour.
+Details: docs/TESTING.md, "A trial card".
+
+Run every emulator case (`run_strip.py --all`,
+`check.py full`) only:
+- for a release candidate,
+- when most of Studio's screens are rebuilt,
+- when the owner asks for it.
+Otherwise a new card is not a reason, and neither is a
+merge. If you think a full run is needed, say why and
+ask first.
 
 The test runner must never imply success for checks that
 were skipped or could not be executed.
 
-A targeted test is acceptable during development.
-Before integrating a firmware change, consider whether
-the affected subsystem needs broader regression testing.
+A failing case is fixed and run again alone; the cases
+that passed are not repeated unless the fix touches them.
 
 Never use cached results when relevant inputs have changed.
 

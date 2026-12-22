@@ -13,8 +13,9 @@ not change the module in the test thread; report faults with the case, the step 
 2. Images: `python3 tools/fetch_stock.py E148`, then `omkit/apply_loader.py` writes `omkit_0100.bin` and `stock_0101.bin`
    (`-h` for its arguments). Keep them outside the repository.
 3. Build: `python3 omkit3/build.py BUILD --src OMKIT` (about 40 s; `--src` is an OMKit checkout).
-4. Run: `python3 omkit/emu/run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT --jobs 3 [--case NAME] [--frames]`.
-   OUT must not exist. A case costs about 35 s to start and 1 s a step. Three at a time is right for 4 cores: about 8
+4. Run: `python3 omkit/emu/run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT --jobs 3 (--case NAME ... | --all) [--frames]`.
+   `python3 omkit/emu/pick.py` prints the cases that a change needs; `--all` is for a rebuilt Studio or when the owner asks.
+   OUT must not exist. A case costs about 45 s to start and 1.3 s a step. Three at a time is right for 4 cores: about 8
    cases of 20 to 30 steps in 3 minutes. Group steps into cases by tool, not one case a key.
 5. Pictures: `node tools/dev/strip-frames.cjs OUT/CASE PICTURES` draws each frame of a `--frames` run.
 
@@ -172,7 +173,7 @@ Down by four). OK or a second tap does the item. One whose `can` bit is 0 does n
 - **Frames.** Run each screen once with `--frames`, draw them, and compare with the ten slides of
   the design (`studio-redesign/round2` in the project files): nothing cut off, no text over text, the white pick and the
   peach number where the record says.
-- After all: `run_scp.py` and `run_pmto.py`. Known failures there, older than the strip: `studio-scp-mono-home`, `studio-scp-cp1`.
+- After a full run: `run_scp.py` and `run_pmto.py`. Known failures there, older than the strip: `studio-scp-mono-home`, `studio-scp-cp1`.
 
 ## What the emulator cannot show
 It has no second CPU and no picture engine. These stay on the owner's list in `CAMERA-TRIAL.md`:
