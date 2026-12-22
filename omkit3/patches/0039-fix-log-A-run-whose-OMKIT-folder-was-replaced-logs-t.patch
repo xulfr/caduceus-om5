@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Tue, 22 Dec 2026 15:34:25 +0000
+Subject: [PATCH] fix(log): A run whose OMKIT folder was replaced logs to the
+ new one
+
+A copy of a new OMKIT folder over USB Storage can leave the run loaded from the
+old one going. The new folder comes without LOG, the log made that folder only
+once in a run, so every open failed and such a run left nothing on the card.
+LOG is made anew when it is gone, and the first line there names the run that
+goes on. The card given to the computer and back is logged too, in both kinds
+of build. No change to when the camera starts or stops.
+---
+ src/core/log.c         | 25 +++++++++++++++++++++++++
+ src/core/main.c        | 18 ++++++++++++++++++
+ tests/host/test_core.c | 18 ++++++++++++++++++
+ 3 files changed, 61 insertions(+)
+
+diff --git a/src/core/log.c b/src/core/log.c
+index 423365d..557baad 100644
+--- a/src/core/log.c
++++ b/src/core/log.c
+@@ -38,6 +38,7 @@
+ #define LOG_RETRY_MIN_MS 1000               /* the pause after the first append that did not reach the card ... */
+ #define LOG_RETRY_MAX_MS 60000              /* ... and the longest one: a card put back is noticed within a minute */
+ #define LOG_HOLD_MS 30000                   /* the open file is closed after this long without a portion to write */
++#define BANNER_AT 11                        /* "    1949 I " before a line's text */
+ #define LOG_FAILS_MAX 8                     /* portions a file opened anew does not take, in a row, before it is given up */
+ 
+ typedef struct {
+@@ -74,6 +75,7 @@ static u32 log_fid;                         /* its identity at the open (drv_fil
+ static void check_open(const char *path);
+ static u32 fails;                           /* portions a file opened anew did not take, in a row */
+ static u32 last_write;                      /* when the last portion was written to it */
++static char banner[144];                    /* the run's header line: said again in a log begun anew under this run */
+ 
+ /* On a camera, a debug build's checkpoints wrote the log to the card one by one while the profile's hooks went in at
+  * core's start - each an append to a long CORE.LOG, waiting on the camera's own use of the card - and the shooting hook
+@@ -289,9 +291,23 @@ void log_banner(const char *fmt, ...)
+         }
+         drv_unlock(st);
+     }
++    i = head + BANNER_AT;                   /* the text of the line after its time and level */
+     va_start(ap, fmt);
+     log_vprintf(OMK_LOG_INFO, fmt, ap);
+     va_end(ap);
++    for (st = 0; st < sizeof(banner) - 1 && i != head && ring[i & RING_MASK] != '\r'; st++, i++)
++        banner[st] = ring[i & RING_MASK];
++    banner[st] = 0;
++}
++
++/* LOG made anew because it is gone: 0 - made. -1 - it is there (the open failed for another reason) or cannot be made */
++static int log_folder(void)
++{
++    char dir[OMK_PATH_MAX];
++
++    if (omk_path(dir, 0, LOG_DIR) || drv_exists(dir))
++        return -1;
++    return omk_dir(LOG_DIR);
+ }
+ 
+ /* Appends ring[f->done, h) to the file. 0 - the card does not take it now: try again later (log_flush's pause).
+@@ -321,6 +337,15 @@ static int append(log_file *f, u32 h)
+             if (f->state == FILE_NEW)
+                 omk_dir(LOG_DIR);           /* the card may have been formatted since boot */
+             log_fp = drv_fopen(f->path, "ab");  /* opens or creates, at the end */
++            if (!log_fp && f->state == FILE_OPEN && !log_folder()) {
++                /* The file was there earlier in this run and now its folder is not: the OMKIT folder was replaced by a
++                 * computer (USB Storage) and this run, loaded from the old one, goes on. The new folder comes without
++                 * LOG, and without it such a run left no trace on the card */
++                log_fp = drv_fopen(f->path, "ab");
++                if (log_fp)
++                    log_printf(OMK_LOG_WARN, "log: the OMKIT folder was replaced while this run goes on: the run loaded "
++                               "before it is %s", banner);
++            }
+             if (!log_fp) {
+                 core_card_write(0, f->path);
+                 if (!retries)               /* the first of a row of failures: the reason for the debug service's RAM
+diff --git a/src/core/main.c b/src/core/main.c
+index 15638a9..b70e268 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -426,6 +426,23 @@ static void boot_watch(u32 now)
+ #define boot_watch(now) ((void)(now))
+ #endif
+ 
++/* The card handed to a computer (USB Storage) and back, in the running state: what was loaded from it may be replaced */
++static void card_watch(u32 now)
++{
++    static u32 away_ms;
++    static int away;
++
++    if (away == !drv_card_mounted())
++        return;
++    away = !away;
++    if (away) {
++        away_ms = now;
++        log_printf(OMK_LOG_INFO, "card: not mounted now (USB Storage has it, or it is out)");
++    } else {
++        log_printf(OMK_LOG_INFO, "card: mounted again after %u ms, this run goes on", now - away_ms);
++    }
++}
++
+ /* Entry from the loader, in the OMK_LOAD task. Does not return: continues as the low-priority service loop */
+ void core_main(void)
+ {
+@@ -580,6 +597,7 @@ void core_main(void)
+                        "lever was off", now - deferred_ms, deferred);
+             deferred = 0;
+         }
++        card_watch(now);
+         dbg_where(DBG_W_STORE);
+         if (!busy)
+             store_service(now);
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 4b1c32b..ffe60c9 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -250,6 +250,24 @@ static void test_log(void)
+     t = read_file("LOG/CORE.LOG", &n);      /* the length the later checks count from */
+     CHECK(t && strstr(t, "while unmounted"));
+     free(t);
++    /* the OMKIT folder replaced by a computer under a run that goes on: LOG is made anew, and says whose lines these are */
++    {
++        char dir[600], old[600];
++
++        snprintf(dir, sizeof(dir), "%s/LOG", host_dir);
++        snprintf(old, sizeof(old), "%s/LOGOLD", host_dir);
++        log_close();
++        CHECK(rename(dir, old) == 0);
++        log_printf(OMK_LOG_INFO, "after the swap");
++        CHECK(log_flush() == 1);
++        log_flush();
++        t = read_file("LOG/CORE.LOG", &m);
++        CHECK(t && strstr(t, " I after the swap\r\n") && strstr(t, "folder was replaced while this run goes on") &&
++              strstr(t, "before it is ======== OMKit core 1.0, run 12345678 ========\r\n"));
++        free(t);
++        log_close();
++        CHECK(!drv_remove("C:\\OMKIT\\LOG\\CORE.LOG") && remove(dir) == 0 && rename(old, dir) == 0);
++    }
+     /* a long line is cut, '~' at the end */
+     {
+         char longs[400];
+-- 
+2.43.0
+

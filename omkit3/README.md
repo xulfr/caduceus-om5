@@ -30,6 +30,7 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   0031: Necro's review of the registry PR (OM Kit #7): mkmod refuses the platform's name, service docs and the int rule (D77).
   0035: safe mode without the last run's profile and stills hold (D91).
   0036: the fourth OM Kit review round (Drawing, Settings and profile) and safe mode as it goes upstream (D92).
+  0039: a run whose OMKIT folder was replaced over USB logs to the new one (D97).
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
