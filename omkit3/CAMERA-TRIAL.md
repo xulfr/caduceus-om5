@@ -16,22 +16,47 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
-## Card 0035 (2026-12-22): safe mode, with the new Studio
+## Two cards (2026-12-22): the list for the maintainer's Drawing and Settings and profile
 
-Card `caduceus3-0035-b12e9dcb-debug-effects-strip.zip`. **It replaces both the strip card and card 0034**: the same new
-Studio, with safe mode corrected (D91). Host and OM-Emu only. The lists below still apply. Please check:
-- **INFO held** from before the lever until Live View, three times, with a Colour or Monochrome Profile chosen before. No
-  colour shift after about 2 seconds, no profiles in the stock carousel, no Studio. The log says `safe mode: the last
-  run's profile and stills hold not set at the start`. If it says `taken back` instead, INFO was seen a moment later: the
-  picture is the camera's own then too, but the profiles stay in the carousel for that run.
-- **Off, and on without INFO.** The profile you had is back at once, and Studio too.
-- **Closing Studio** five times with MENU and five times with OK. A close by the shutter takes longer in the log (until
-  the shot is written, or Studio is opened again); that is as intended.
+Host and OM-Emu only so far. Go through the list in order; each check is there once. Stop and send `OMKIT/LOG/CORE.LOG`
+at any restart, freeze, blank screen that stays, or foreign colours, with the step's number. Otherwise send the log of each
+card once, at its end.
+
+**Card A**, `caduceus3-0036-bf3d82e3-debug-effects-strip.zip`: Caduceus with the new Studio. **It replaces card 0035**, and with
+it the strip card and card 0034 (D92). Copy your looks over as described above.
+
+1. Choose a Monochrome Profile. Off, then on, and touch nothing: the profile's sign is on the screen, not a blank.
+2. Off, then on and shoot as fast as you can: the photo is monochrome. Once more with the shutter half-pressed while you
+   switch on.
+3. Hold **INFO** from before the lever until Live View, three times: no profiles in the stock carousel, no Studio, no colour
+   shift after about 2 seconds. Then off, and on without INFO: the profile and Studio are back.
+4. Open and close Studio ten times: five with MENU, five with OK. Twice, open it again as fast as you can after closing.
+5. With Studio open: half-press and shoot. Then close it with MENU and shoot at once.
+6. With Studio open, one after another: MENU to the stock menus after closing, playback, let the screen time out (30 s), let
+   the camera go to sleep and wake it, switch off with the lever.
+7. With Studio open, put your eye to the viewfinder and take it away again, three times.
+
+**Card B**, `omkit-both-prs-e4f33a4-debug.zip`: OM Kit alone with both pull requests, for what Studio does not have. Put your card A `OMKIT`
+folder aside first; the two must not be mixed. No Studio on this one. INFO on the Picture Mode strip puts a test drawing on
+the whole screen (a panel and a bar), INFO again takes it off.
+
+8. Open Picture Mode, INFO on and off ten times.
+9. Drawing on, then leave it with the cursor: once with Color Creator chosen in the strip, once with a Color Profile (its
+   editors). The row you land on may be blank for a moment, or until you move again.
+10. Drawing on: half-press and shoot. Then drawing off and shoot at once.
+11. Drawing on, one after another: MENU, playback, wait 8 seconds for the timeout, sleep and wake, viewfinder and back,
+    switch off with the lever.
+12. Choose a Color Profile. Off, then on, and touch nothing: its sign appears (Natural's may show for a moment first).
+13. Choose a film look with grain. Off, then switch on half-pressed and shoot: the photo has the look and its grain.
+14. Change the film look twice quickly and shoot at once. The photo should have the last look; if it has the one before, say so. Then
+    turn the look off and shoot at once: stock colours. **Keep these JPEGs**: the look's name is written inside them.
+15. Rename `OMKIT/OMKIT.INI` to `ALL.INI` and `OMKIT/LIVEND.INI` to `OMKIT.INI`: Live ND alone. Choose Live ND32 or ND64 from the
+    camera's settings and check it works. Again after sleep, and again after changing the camera's language and back.
 
 ## Strip card (2026-12-22): the new Studio
 
 Card `caduceus3-0034-c4c2ba64-debug-effects-strip.zip`. It holds everything of card 0034 and the new Studio screens (D81-D89).
-Host and OM-Emu only. **Test card 0034 first**; its list is below and still applies. To see the old Studio on this card,
+Host and OM-Emu only. Its Studio is on card A above; this list still applies there. To see the old Studio on this card,
 write `ui = classic` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`; your looks are the same files either way.
 
 The keys, on every screen: rear dial or Left/Right picks (white), front dial changes the number (peach), Up/Down rows,

@@ -17,26 +17,23 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - **Card 0030** (`caduceus3-0030-a01dabf2-debug-effects.zip`, SHA-256 `008ceb64…5c8d`): signed off by the owner on
   2026-12-18 on the OM-5 Mark II (E148 1.1): no crashes, everything working. Merged to `main` (PR 30).
-- **Card 0034** (`caduceus3-0034-a67691cb-debug-effects.zip`, SHA-256 `69b1051d…172e`): **not camera-tested**. Host and
-  OM-Emu only. It replaces cards 0032 and 0033.
-
-- **New Studio card** (`caduceus3-0034-c4c2ba64-debug-effects-strip.zip`, patches as 0034 plus the strip): **not camera-tested**, to be
-  tried after 0034. The first section of `omkit3/CAMERA-TRIAL.md` on branch `claude/project-thread-egvqa4` is its list.
-
-- **Card 0035** (`caduceus3-0035-b12e9dcb-debug-effects-strip.zip`, branch `claude/project-thread-0067n2`, on top of the strip
-  branch): safe mode corrected (D91), SHA-256 `d3ad34a6…91ef`, after the owner's 0034 log. It replaces both cards above. **Not camera-tested.**
+- **Card 0036** (`caduceus3-0036-bf3d82e3-debug-effects-strip.zip`, SHA-256 `25817f6c…f120`, branch
+  `claude/project-thread-l4t1xk`): the new Studio, safe mode, and the fourth OM Kit review round (D92). It replaces cards 0032 to
+  0035 and the strip card. **Not camera-tested.** Host and OM-Emu only.
+- **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
+  Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
+- One ordered list for both cards: the first section of `omkit3/CAMERA-TRIAL.md`.
 
 ## Active work
 
-0. New Studio (the strip, D81-D90) on `claude/project-thread-egvqa4`, which is based on the 0034 branch. Built; the exhaustive
-   emulator run (`omkit3/STRIP-TEST-PLAN.md`) is in and its faults fixed (D90). The full rerun passes (62 cases). Next: the owner's camera test. `ui = classic` goes once it is signed off.
-1. Owner tests card 0034 (planned 22 December). The list is in `omkit3/CAMERA-TRIAL.md` on branch
-   `claude/project-thread-6w48dv`.
-2. That branch holds patches 0032-0034 (D78-D80, the OM Kit reviews folded back). It is not on `main` yet: merge it
-   once card 0034 passes.
-3. OM Kit upstream PRs, from the fork `xulfr/omkit`. Registry, Fixes, Hook broker and Boot are merged. Open: Extensions
-   and events (ready for review), then Safe mode, Drawing, and Settings and profile (drafts that need it). Drawing also
-   waits for the result of card 0034.
+1. Owner's camera test of the two cards above.
+2. New Studio (the strip, D81-D90): built; the emulator run (`omkit3/STRIP-TEST-PLAN.md`, 62 cases) passes, 12 of them rerun on
+   0036. `ui = classic` goes once it is signed off.
+3. Branch `claude/project-thread-l4t1xk` holds patches 0032-0036 and the new Studio (it continues `0067n2`, `egvqa4` and
+   `6w48dv`). Not on `main` yet: merge once the camera test passes.
+4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
+   mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
+   our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
 
 ## Open
 
