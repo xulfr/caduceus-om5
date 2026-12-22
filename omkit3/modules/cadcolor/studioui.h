@@ -49,6 +49,7 @@ struct strip_ui {
     int more, sub;                          /* on More; what it opened */
     int stk;                                /* Stock: 0 the modes, 1 the mode's own settings, 2 More */
     int stk_at[2];                          /* where each of Stock's rows was left */
+    int stk_row;                            /* Stock's row the keys are on; the mode shown changes only as one is picked */
     int grid, choice;                       /* More's item; Delete's answer (0 keep) */
     int restore;                            /* Delete is Restore: the copy stands in for a card look or a preset */
     unsigned can;                           /* More's items that can be done now, a bit each (enum strip_item) */

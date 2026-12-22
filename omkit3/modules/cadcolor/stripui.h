@@ -337,7 +337,7 @@ static void su_chip_row(struct display_list *d,int row,int y,int h,const char *c
         for(int i=first-1;i<=sel+1&&i<k;i++)t+=display_advance(14,n[i])+(c?50:36);
         if(t>530)break;
     }
-    if(first<0)first=0;
+    if(first<0||sel<0)first=0;
     if(first>0)st_tri(d,144,y+h/2,5,3,T_MUTED);
     for(int i=first;i<k;i++){
         int cw=display_advance(14,n[i])+(c?42:28);
@@ -455,9 +455,9 @@ static void su_stock(struct display_list *d,const struct studio_style *s)
     const char *w=s->message?s->message:offered?0:"Not in this shooting mode";
     if(w)su_txt(d,x,y-1,15,right-x-8,T_ALERT,w);
     if(fold)return;
-    su.row=art;
+    su.row=s->strip.stk_row;
     su_rows(d,rn,2,348,48);
-    for(int a=0;a<2;a++)if(k[a])su_chip_row(d,a,a?374:326,34,n[a],c[a],k[a],a==art?sel[a]:strip_at(s->strip.stk_at[a],k[a]),a==art&&su.hot);
+    for(int a=0;a<2;a++)if(k[a])su_chip_row(d,a,a?374:326,34,n[a],c[a],k[a],a==art?sel[a]:-1,a==art&&a==su.row&&su.hot);
 }
 /* A stock mode's own settings: cards when it has sliders, else a row of choices each */
 static void su_stock_ed(struct display_list *d,const struct studio_style *s)
@@ -1240,7 +1240,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     su.view=u->view[mono][t]%strip_views(mono,t);
     su.row=strip_at(u->row[mono][t],strip_rows(mono,t,su.view));
     su.pick=strip_at(u->pick[mono][t],strip_picks(mono,t,su.view,su.row));
-    if(s->wb_pending&&!mono&&t==WT_WB)su.note="INFO or OK sets it";
+    if(s->wb_pending&&s->ws&&s->ws->dirty&&!mono&&t==WT_WB)su.note="INFO or OK sets it";
     if(!lib&&!mono&&s->ws)ws_value(s->ws,&v);
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_rail(d,s,0);return;}
     if(u->sub==SB_DELETE){

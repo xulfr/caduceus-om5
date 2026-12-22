@@ -75,11 +75,12 @@ static void strip_prepare(void)
     se_fill();
 }
 /* A visit opens: on what it opened on (the looks, or the look left half done), not on a screen of More */
+static void sk_stock_row(void);
 static void strip_open(void)
 {
     SK.sub=SB_NONE;SK.fold=0;SK.stk=0;SK.choice=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
-    for(int a=0;a<2;a++)SK.stk_at[a]=0;
+    SK.stk_at[0]=SK.stk_at[1]=0;sk_stock_row();
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
     if(!sk_lib()&&mono_visit&&mono.source!=sk_mfirst.source)sk_mfirst=mono;
 }
@@ -109,6 +110,8 @@ static void sk_new(void)                    /* a new look from what is seen: the
     style.message=0;
     style.lib_item=view.cursor;
 }
+static int sk_drop;                         /* MENU was refused - the changes cannot be saved (the library is full): again drops them */
+static void ws_discard(void);
 /* From the look being edited back to Looks, saved as it is left: 0 - not yet (a message says why) */
 static int sk_to_looks(void)
 {
@@ -120,7 +123,7 @@ static int sk_to_looks(void)
             else{
                 mono.page=MP_LIBRARY;
                 if(mono_queue_save())mono_left=1;
-                else{mono.page=MP_EDITOR;return 0;}
+                else{mono.page=MP_EDITOR;if(!mono_job)sk_drop=2;return 0;}
             }
         }else{
             mono.page=MP_LIBRARY;
@@ -131,7 +134,7 @@ static int sk_to_looks(void)
         if(saving)ws_autosave=0;            /* that save holds every change: it ends in Looks */
         else if(wsd.dirty&&(archive_job||studio_apply_job)){style.message="Saving to card";return 0;}
         rc=saving?1:ws_commit(0);
-        if(rc<0&&archive_writable&&style.message)return 0;
+        if(rc<0&&archive_writable&&style.message){sk_drop=2;return 0;}
         ws_keep=0;
         style.page=ST_LIBRARY;style.editing=-1;
         if(wsd.src>=0)view.cursor=style.lib_item=wsd.src;
@@ -156,6 +159,7 @@ static int sk_go(int to)                    /* to a place on the rail: 0 - refus
             }else if(m&&to==1)sk_say(m);
         }
         SK.stk=to;
+        if(!to)sk_stock_row();
         return 1;
     }
     if(!to)return sk_to_looks();
@@ -258,7 +262,15 @@ static void sk_stock_go(int art,int at,int var)
     at=sk_clamp(at,0,n-1);
     it=sk_stock_at(art,at,var,0);
     SK.stk_at[art]=at;
+    SK.stk_row=art;
     if(it&&it!=sk_item())library_focus(it);
+}
+static void sk_stock_row(void)              /* the keys on the row of the mode shown */
+{
+    int a,v;
+    if(sk_kind()!=SK_STOCK)return;
+    v=sk_stock_place(sk_item(),&a,&v);
+    SK.stk_row=a;SK.stk_at[a]=v;
 }
 static int sk_se_slider(void){for(int i=0;i<se.n;i++)if(se.c[i].kind==SE_SLIDER)return 1;return 0;}
 static void sk_se_step(int i,int steps)
@@ -294,7 +306,10 @@ static void sk_pick(int steps)              /* along the line */
     if(SK.sub==SB_RECIPE)return;
     if(sk_more()){SK.grid=sk_clamp(SK.grid+steps,0,SI_COUNT-1);return;}
     if(sk_kind()==SK_STOCK){
-        if(!SK.stk){int a,v,at=sk_stock_place(sk_item(),&a,&v);sk_stock_go(a,at+steps,v?1:0);}
+        if(!SK.stk){                        /* onto the other row: where it was left, then along it */
+            int a,v,at=sk_stock_place(sk_item(),&a,&v);
+            if(a==SK.stk_row)sk_stock_go(a,at+steps,v?1:0);else sk_stock_go(SK.stk_row,SK.stk_at[SK.stk_row&1],1);
+        }
         else if(se.open){if(sk_se_slider())se.sel=sk_clamp(se.sel+steps,0,se.n-1);else sk_se_step(se.sel,steps);}
         return;
     }
@@ -393,11 +408,10 @@ static void sk_updown(int dir)
     }
     if(sk_kind()==SK_STOCK){
         if(!SK.stk){
-            int a,v,here=sk_stock_place(sk_item(),&a,&v);
-            SK.stk_at[a]=here;
-            if(!a&&dir>0){sk_stock_at(1,0,0,&n);if(n)sk_stock_go(1,SK.stk_at[1],1);else sk_to_rail();}
-            else if(a&&dir<0){sk_stock_at(0,0,0,&n);if(n)sk_stock_go(0,SK.stk_at[0],0);else SK.fold=1;}
-            else if(dir>0)sk_to_rail();else SK.fold=1;
+            sk_stock_at(SK.stk_row+dir>0,0,0,&n);
+            if(SK.stk_row+dir>1||(dir>0&&!n))sk_to_rail();
+            else if(SK.stk_row+dir<0||!n)SK.fold=1;
+            else SK.stk_row+=dir;
             return;
         }
         n=se.open&&!sk_se_slider()?se.n:1;at=n>1?se.sel+dir:dir;
@@ -474,9 +488,9 @@ static void sk_info(void)
 {
     int t;
     if(style.sheet||SK.sub)return;
-    if(!sk_lib()&&!mono_visit)ws_wb_flush();   /* FW-4: the camera takes its WB in this press */
+    if(!sk_lib()&&!mono_visit&&wsd.dirty)ws_wb_flush();   /* FW-4: the camera takes a changed WB in this press */
     if(SK.rail||sk_more())return;
-    if(sk_place()==0){library_focus(lib_tab_turn(sk_item(),1,0));SK.stk=0;return;}
+    if(sk_place()==0){library_focus(lib_tab_turn(sk_item(),1,0));SK.stk=0;sk_stock_row();return;}
     if(sk_kind()==SK_STOCK)return;
     t=sk_tool();
     SK.view[mono_visit][t]=(sk_view()+1)%strip_views(mono_visit,t);
@@ -643,7 +657,14 @@ static int sk_menu(void)                    /* one step back: 1 - the visit is o
     if(SK.sub){SK.sub=SB_NONE;style.renaming=0;mono.renaming=0;return 0;}
     if(!sk_place()){sk_leave();return 1;}
     if(!SK.rail)sk_to_rail();
-    else if(sk_go(0))SK.rail=0;
+    else{
+        if(sk_drop){                        /* said already: Looks, without them */
+            if(mono_visit)mono.dirty=0;
+            else{ws_discard();preview_follow();}
+        }
+        if(sk_go(0))SK.rail=0;
+        else if(sk_drop==2)sk_say("Library full: MENU again drops the changes");
+    }
     return 0;
 }
 /* The keys that wait for the card: 1 - this one does (or left) */
@@ -673,6 +694,7 @@ static int strip_keys(omk_ev_pm_key *d)
         api->log(self,OMK_LOG_WARN,"trace: strip key %x steps %d: kind %d place %d rail %d sub %d fold %d",(u32)key,(int)d->steps,
                  sk_kind(),sk_place(),SK.rail,SK.sub,SK.fold);
     if(sk_busy(d)){sk_over();return 1;}
+    if(sk_drop)sk_drop=key==OMK_KEY_MENU&&sk_drop==2;     /* only the very next key */
     style.message=0;mono.message=0;se.message=0;view.apply_failed=0;
     strip_prepare();                        /* More's items as they are now */
     switch(key){
@@ -753,7 +775,7 @@ static void sk_tap(int x,int y)
     case HIT_RAIL:if(sk_go(h.idx))sk_enter();return;
     case HIT_VIEW:
         if(!sk_place()){for(int i=0;i<LIB_TABS&&lib.tab!=h.idx;i++){int was=lib.tab;library_focus(lib_tab_turn(sk_item(),1,0));if(lib.tab==was)break;}
-            SK.rail=0;SK.sub=SB_NONE;return;}
+            SK.rail=0;SK.sub=SB_NONE;sk_stock_row();return;}
         if(!sk_lib()&&!SK.more)SK.view[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_SECTOR:
@@ -768,7 +790,7 @@ static void sk_tap(int x,int y)
         else if(SK.sub==SB_SETTINGS)SK.set_row=h.idx;
         else if(sk_kind()==SK_STOCK){
             if(SK.stk){if(se.open&&h.idx<se.n)se.sel=h.idx;}
-            else sk_stock_go(h.idx,SK.stk_at[h.idx&1],h.idx);
+            else SK.stk_row=h.idx&1;
         }else if(!sk_lib()&&!SK.more)SK.row[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_BAR:case HIT_GRID:sk_value(&h,x,y);return;
