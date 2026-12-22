@@ -26,6 +26,10 @@ Based on:
   such in each file: firmware/om5ii/cardblock/c/gpu_wheel.c and its compiled firmware/om5ii/cardblock/gpu_wheel.s
   (from src/platform/om5m2/fw1100/editor.c and edtrig.h), and the OpenVG thunks and entry fingerprints in
   firmware/om5ii/cardblock/gpu.s (from thunks.s and editor.c), at necrostaz/omkit cc55893.
+  Since v0.3.0 the release is built on OMKit: releases/*/card.zip holds OMKit's core (Apache-2.0) with this project's
+  patches (omkit3/patches), OMKit's modules and image engine programs, and its lens tables and film grain tiles
+  (CC BY 4.0, Copyright 2026 The OMKit Authors); releases/*/loader/ is OMKit's firmware tool and loader patch
+  (necrostaz/omkit v0.3.0, Apache-2.0), unchanged. OMKit's own notice goes into the card ZIP.
   The camera package's OMKIT/GRAIN/*.GRN are OMKit's film grain tiles (resources/modules/filmlook/grain, CC BY 4.0,
   Copyright 2026 The OMKit Authors), copied unchanged at build time (omkit/build.py), with a README.TXT saying so.
 - olympus-firmware-notes (nsud-dev/olympus-firmware-notes, tools/ under the MIT License, Copyright (c) 2026 the

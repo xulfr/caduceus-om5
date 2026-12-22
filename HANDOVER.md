@@ -13,6 +13,13 @@ on every step. Dated evidence goes to an archive page or a topic document.
   [archived handover](docs/archive/HANDOVER-2026-12-21.md).
 - Card files only. No loader change and no flash.
 
+## Release v0.3.0-alpha1 (being prepared, 2026-12-22)
+
+- Branch `claude/project-thread-by5158`: `releases/v0.3.0-alpha1/` (made by `omkit3/pack-release.py` from card
+  `4d98e270`: same program files, `trace` off, `power_rescue = off`), `patch.py`, docs and site. **Not published, not
+  merged, not camera-tested**: the owner tests the card ZIP first and gives the go-ahead.
+- To publish: merge the PR, tag `v0.3.0-alpha1` on main as a pre-release, attach the card ZIP the owner tested.
+
 ## Camera baseline
 
 - **Card 0030** (`caduceus3-0030-a01dabf2-debug-effects.zip`, SHA-256 `008ceb64…5c8d`): signed off by the owner on
@@ -48,7 +55,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
   puts 0041 on still needs one more switch-off ([research](research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)).
 - A shot before the core loads (about the first 1-2 s) keeps the camera's own look. Only a loader change could fix it,
   and none is planned.
-- An alpha release from this repository waits for the owner's go.
+- The alpha release waits for the owner's go (above).
 - Not built: the GND effect.
 
 ## Validation needed before a card goes to the owner

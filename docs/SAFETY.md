@@ -1,5 +1,9 @@
 # Safety
 
+> **For v0.3.0-alpha1 (OMKit line):** the only firmware change is OMKit's loader, flashed once; the rest runs from the SD
+> card, and without the card (or with **OK held** at switch-on) the camera is stock. The warnings below still apply.
+> The history below is about the earlier flashed builds.
+
 **Caduceus is experimental firmware.** The current release runs on the developer’s own OM-5 Mark II. This page records everything known so far, including the early development builds that failed, so you can decide for yourself. The installer asks you to acknowledge the risk before it makes any files.
 
 ## What is known

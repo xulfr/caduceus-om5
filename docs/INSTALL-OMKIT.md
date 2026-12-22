@@ -1,16 +1,13 @@
 # Install Caduceus on OMKit
 
-> **Experimental, not released.** No Caduceus package for OMKit has been published yet: the first alpha waits for the
-> owner's approval and a camera report ([release notes draft](RELEASE-NOTES-DRAFT.md)). This guide describes how the
-> OMKit line is installed so that it is ready for that release. Read [Safety](SAFETY.md) first.
+> **Experimental alpha.** It has run on one camera. Read [Safety](SAFETY.md) first, and the
+> [release notes](../releases/v0.3.0-alpha1/README.md) for known issues.
 
 Caduceus on OMKit has two parts:
 
-- **OMKit's loader**, a small patch to the camera's firmware. You flash it **once**, with OMKit's own firmware tool.
-  Caduceus does not change the loader.
-- **The card**: the folder `OMKIT` with OMKit's core (`CORE.BIN`, with Caduceus's patch queue), the modules
-  (`MODULES/*.OMM`), their settings (`OMKIT.INI`) and Caduceus's files. Everything else is installed, updated and
-  removed by copying files.
+- **OMKit's loader**, a small patch to the camera's firmware. You flash it **once**.
+- **The card**: the folder `OMKIT` with OMKit's core (with Caduceus's patches), the modules and their settings.
+  Everything else is installed, updated and removed by copying files.
 
 About 20 minutes the first time, a minute for an update.
 
@@ -18,8 +15,9 @@ About 20 minutes the first time, a minute for an update.
 
 - An **OM-5 Mark II** on firmware **1.1** (Menu › Setup › Firmware). Not the original OM-5, not another version:
   flashing over another version can brick the camera.
-- A fully charged battery, an SD card, a card reader, a computer with [Python 3](https://www.python.org/downloads/).
-- The Caduceus card package for OMKit (a ZIP with an `OMKIT` folder and `SHA256SUMS.txt`), once released.
+- A fully charged battery, an SD card, a card reader, a computer with [Python 3.9](https://www.python.org/downloads/)
+  or newer.
+- The source code of the [v0.3.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.3.0-alpha1).
 
 ## 1. Coming from a legacy Caduceus build
 
@@ -38,64 +36,54 @@ and OMKit's icons are then refused (first OMKit camera test, 2026-12-05). So:
 
 Your looks move over in step 3 below.
 
-## 2. Flash OMKit's loader (once)
+## 2. Make the card files
 
-Follow OMKit's own guide for this camera: [install.md for the OM-5 Mark II, firmware
-1.1](https://github.com/necrostaz/omkit/blob/main/docs/platform/om5m2/fw1100/install.md). In short:
+In the unzipped source folder run `python3 patch.py` (or double-click **Make SD card files**) and type `UNTESTED` when
+asked. It downloads OM's official firmware 1.1 from OM's server, checks it, applies OMKit's loader patch with OMKit's
+own firmware tool and writes:
 
-1. Download the OMKit release ZIP for the OM-5 Mark II, firmware 1.1 ([releases](https://github.com/necrostaz/omkit/releases))
-   and extract it.
-2. Run its firmware tool (double-click launcher on Windows and macOS, a shell script on Linux). It downloads OM's
-   official firmware, checks it, applies OMKit's loader patch on your computer and checks the result. Keep the copy of
-   the official firmware it leaves: it is your way back.
-3. Update the camera from the card with the patched file (the camera's own card update: **OK held** at power-on).
-   Switch on again and check that it starts normally, then **delete `DCOLYMP`** from the card.
-
-Already flashed OMKit before (and no official firmware since)? The loader stays in the camera: skip this step.
-
-Caduceus is built and tested against OMKit release 0.2.0's loader (`omkit/OMKIT_PIN`).
-
-## 3. Put the Caduceus card on the SD card
-
-1. Check the package: every line of `SHA256SUMS.txt` must match (`shasum -a 256 -c SHA256SUMS.txt` on macOS and
-   Linux, `Get-FileHash` on Windows).
-2. If the card already has an `OMKIT` folder (OMKit's own modules, or an earlier Caduceus card), copy it to the
-   computer first.
-3. Copy the package's `OMKIT` folder to the top of the card. Keep your own files when one is there already:
-
-| File | What |
+| | |
 |---|---|
-| `OMKIT/CORE.BIN` | OMKit's core with Caduceus's patches. **Always the package's.** |
-| `OMKIT/MODULES/*.OMM` | the modules: CREATPRF (OMKit's profiles), CADCOLOR (looks, Studio), CADWB (WB per profile), CADPMTO (Picture Mode open 30 s), CADND (Live ND16 as ND32 / 64). **Always the package's.** |
-| `OMKIT/OMKIT.INI` | the settings. The package's; if you changed yours, make the changes again in the new one (settings come and go) |
-| `OMKIT/CADCOLOR/STUDIO.BIN` | Studio's built-in looks. The package's |
-| `OMKIT/CADCOLOR/LOOKS.BIN` | the looks of the shelf without Studio. Keep yours if you made your own |
-| `OMKIT/CADCOLOR/STUDY2A.DAT`, `STUDY2B.DAT`, `MONO2A.DAT`, `MONO2B.DAT` | your saved recipes, written by the camera. **Keep yours**; never mix one pair's A file with another's B file |
-| `OMKIT/GRAIN/*.GRN` | OMKit's 11 film grain tiles (CC BY 4.0, `README.TXT` there): Studio's grain types. The package's |
-| `OMKIT/STORE/` | what each module remembers (the look on each profile, WB records). **Keep yours** |
-| `OMKIT/LOG/CORE.LOG` | the log. Delete it when it gets long |
+| `card/OMKIT/` | the card folder |
+| `card/DCOLYMP/E1489999.BIN` | the loader update, flashed once |
+| `card/restore/DCOLYMP/E1489999.BIN` | OM's own firmware 1.1, to go back. **Keep it** |
 
-4. Coming from a legacy build: move your looks with
+If OM's server no longer serves 1.1, put `OLY_E_148_1100_0000_0000.BIN` next to `patch.py` and run again.
 
-   ```sh
-   python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD --dry-run    # see what it would do
-   python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD
-   ```
+## 3. Flash the loader (once)
 
-   It copies `LOOKS.BIN` and adds your own looks to Studio as saved recipes ([details](RETURN-TO-STOCK.md#moving-from-a-legacy-build-toolsmigrate_legacy_cardpy)).
-   Delete `OM5MOD/` afterwards: OMKit does not read it.
-5. No `DCOLYMP` folder on the card: with an update file there, the loader does nothing.
+Skip this if the camera already runs OMKit and no OM firmware was installed since (`python3 patch.py --card-only`
+then makes just the card folder, or download the release's card ZIP).
 
-## 4. First start
+1. Copy `card/DCOLYMP` to the top of the SD card.
+2. Camera off, **hold OK**, switch on, and follow the camera's update. Do not switch off while it runs.
+3. Check that the camera starts normally, then **delete `DCOLYMP`** from the card: with an update file there, the
+   loader does nothing.
 
-1. Switch on. The shooting screen comes up as usual; the card's code starts about 1–2 s after power-on.
-2. Open the super control panel and choose **Picture Mode**: Studio opens full screen with its library. **MENU** there
-   is *Stock modes*: the camera's own Picture Mode screen.
-3. Switch off, take the card to the computer and read `OMKIT/LOG/CORE.LOG`. Its first start should show
-   `modules: 5 running, 0 failed` and `ready, api …`; no line with `failed` or `refused`.
+OMKit's [guide for this camera](https://github.com/necrostaz/omkit/blob/main/docs/platform/om5m2/fw1100/install.md)
+describes the loader in full.
 
-If the camera misbehaves: switch off, take the battery out, and start with **OK held** or without the card. The camera
-then starts as stock, and you can send `CORE.LOG` with a description.
+## 4. Copy the card folder
+
+1. If the card already has an `OMKIT` folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.
+2. Copy `card/OMKIT` to the top of the SD card. Keep what is yours when updating: the recipe files
+   (`OMKIT/CADCOLOR/*.DAT`), `OMKIT/STORE/` and your own `LOOKS.BIN`.
+
+Coming from a legacy Caduceus build, your looks move over with:
+
+```sh
+python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD --dry-run    # see what it would do
+python3 tools/migrate_legacy_card.py LEGACY_CARD NEW_CARD
+```
+
+## 5. First start
+
+1. Switch on. The card's code starts about 1 to 2 seconds after power-on.
+2. Press **OK** for the control panel, move to **Picture Mode**, press **OK**: Studio opens.
+   [How to use it](../releases/v0.3.0-alpha1/README.md#using-studio).
+
+If the camera misbehaves, switch off and take the battery out. Then start with **OK held** (stock), with **INFO held**
+(no extensions) or without the card, and report it with `OMKIT/LOG/CORE.LOG`.
 
 ## Settings
 
@@ -133,27 +121,19 @@ adds:
 
 ## Updating
 
-Copy the new package's `CORE.BIN`, `MODULES/` and `STUDIO.BIN` over the old ones and take its `OMKIT.INI` (your
-changes made again). Keep `STORE/`, the recipe files and your `LOOKS.BIN`. The loader is not flashed again, unless
-the new release's notes say so.
+Copy the new release's `OMKIT` folder over the old one, keeping the files listed above, then switch off for 10 seconds.
+The loader is not flashed again unless the release notes say so.
 
 ## Going back
 
-- **For a while:** start with **OK held**, or take the card out. The camera behaves as stock; the stored picture mode
-  is always a stock one (a Caduceus profile shows as Natural without the card).
-- **For good:** `python3 tools/return_to_stock.py CARD` lists what to delete and what to copy off first, then flash
-  OM's own firmware 1.1 to remove OMKit's loader ([Return to stock](RETURN-TO-STOCK.md),
-  [Safety](SAFETY.md#going-back-to-oms-firmware)).
+- **For a while:** take the card out, or start with **OK held**. The camera behaves as stock.
+- **For good:** delete `OMKIT` from the card, then flash OM's own firmware 1.1 (`card/restore`) to remove the loader
+  ([Safety](SAFETY.md#going-back-to-oms-firmware)).
 
 ## For developers: a card from source
 
-Until a package is released, a card is built from this repository (OMKit's MN10300 toolchain, see
-[omkit/README.md](../omkit/README.md)):
-
 ```sh
-python3 omkit/build.py OUT --check                                     # core + modules, hashes as expected.json
-python3 tools/profile-studio/pack-card.py OUT/card-camera card.zip      # the OMKIT folder, Studio, SHA256SUMS.txt
+python3 omkit3/build.py OUT --test                                   # OMKit's MN10300 toolchain
+python3 omkit3/pack-card.py OUT card.zip --debug --effects on        # a trial card
+python3 omkit3/pack-release.py card.zip releases/NAME/card.zip --omkit OUT/OMKit
 ```
-
-`OUT/card-camera/OMKIT` is the camera card; the other `card-*` folders are OM-Emu test cards, never for a camera
-(`CADKEYT` and `CADDRAWT` are test modules). Nothing here is flashed and nothing contains firmware.

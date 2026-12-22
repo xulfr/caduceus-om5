@@ -243,7 +243,7 @@ core (D78). Please check:
      recipe's effect back to none (nothing turns it off by itself). A refused still says `(Star Light refused)`.
    Each still's log has `fx: still: Bloom ..., lens ...; N ms` - send that time too (these add engine time per still).
 
-16. **Card 0028's fixes** (Tom's 0027 log, D67-D72):
+16. **Card 0028's fixes** (the owner's 0027 log, D67-D72):
    - **Contrast**: Tone curve's Contrast at -2 and +2, colour and mono: visible in Live View and on the JPEG? To
      compare, set `[core] profile_gradation = 0` in `OMKIT.INI` (debug card) and try again.
    - **Fast mono shot**: Monochrome Profile in force, power off, on, shoot at once. Live View mono from the start, and
@@ -267,6 +267,6 @@ core (D78). Please check:
    - **Mono Tone curve keys**: the rear dial picks the point, Down goes to Contrast, Up back to the point, as colour.
 
 ## What is not on this card (see omkit3/DECISIONS.md)
-- The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
+- The graduated ND on profiles (left out, the owner 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
   does not carry mono effects (D47). Soft Focus, Blur and Star Light are stills only (no Live View preview).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

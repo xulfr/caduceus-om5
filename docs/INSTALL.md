@@ -1,6 +1,6 @@
 # Install
 
-> **This is the legacy v0.2.0-alpha1 installer.** The OMKit line (Studio, looks and recipes on the card, OMKit's
+> **This is the legacy v0.2.0-alpha1 installer.** For the current release see the guide linked below. The OMKit line (Studio, looks and recipes on the card, OMKit's
 > loader) installs differently: [Install Caduceus on OMKit](INSTALL-OMKIT.md).
 
 > **Experimental firmware.** Read [Safety](SAFETY.md) before you start, and keep the restore file the installer makes.
@@ -16,7 +16,6 @@ About 15 minutes.
 
 1. Download and unzip the **Source code (zip)** from the [v0.2.0-alpha1 release](https://github.com/xulfr/caduceus-om5/releases/tag/v0.2.0-alpha1).
 2. Open a terminal in the unzipped folder and run `python3 patch.py`.
-   The double-click scripts use the newest release.
 3. It displays an experimental firmware warning and asks you to type `UNTESTED`. Then it downloads OM's official firmware 1.1
    from OM's server (90 MB), checks it, adds Caduceus and checks the result against this release's checksum.
    If OM's server has moved on to a newer firmware, get `OLY_E_148_1100_0000_0000.BIN` another way, put it next to

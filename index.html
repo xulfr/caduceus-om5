@@ -126,8 +126,7 @@ footer a { color: var(--muted); }
   <a class="brand" href="./">Caduceus for OM-5</a>
   <a class="tab" href="#features">Features</a>
   <a class="tab" href="#install">Install</a>
-  <a class="tab" href="pages/using/">Using it</a>
-  <a class="tab" href="looklab/">LookLab</a>
+  <a class="tab" href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.3.0-alpha1/README.md#using-studio">Using it</a>
   <a class="tab" href="pages/faq/">FAQ</a>
   <a class="tab" href="pages/safety/">Safety</a>
   <a class="tab gh" href="https://github.com/xulfr/caduceus-om5">GitHub ↗</a>
@@ -135,107 +134,46 @@ footer a { color: var(--muted); }
 <div class="banner"><div class="in"><strong>Experimental firmware.</strong> Caduceus is an early, unofficial release for the OM-5 Mark II on firmware 1.1. Installing any modified firmware carries a risk to your camera. <a href="pages/safety/">Read the safety notes before you install.</a></div></div>
 <main id="content">
 
-<div class="hero"><div class="in">
+<div class="hero"><div class="in" style="grid-template-columns:1fr">
   <div>
-    <p class="eyebrow">For the OM-5 Mark II · First release</p>
-    <h1>Your colour.<br>Your looks.</h1>
-    <p class="sub">Three look slots. Twelve colours to shape. One file to carry your favourite looks. Caduceus restores the hidden Color Profiles and adds Hue, Lightness, tone controls and Live ND64.</p>
-    <div class="ctas"><a class="btn primary" href="#install">Get Caduceus</a><a class="btn" href="looklab/">Open LookLab</a><a class="btn" href="#features">See the features</a></div>
-    <div class="facts"><span><b>3</b> Color Profile slots</span><span><b>10</b> looks per card file</span><span><b>12</b> colours, Hue / Saturation / Lightness</span><span><b>Free</b> and open source</span></div>
+    <p class="eyebrow">For the OM-5 Mark II · v0.3.0-alpha1</p>
+    <h1>Your colour.<br>Your recipes.</h1>
+    <p class="sub">Studio, a full-screen recipe editor on the camera, with grain, halation, glow and clarity in the photo. It runs from the SD card on <a href="https://github.com/necrostaz/omkit">OMKit</a>.</p>
+    <div class="ctas"><a class="btn primary" href="#install">Get the alpha</a><a class="btn" href="#features">See what it does</a></div>
   </div>
-  <figure class="hero-visual">
-    <div class="lcd"><img src="pages/showcase/img/film-title.png" width="720" height="480" alt="Picture Mode screen: Color Profile 1 holding the look Portra 400, with its name as the title"></div>
-    <figcaption>Color Profile 1 holding the starter look <b>Portra 400</b>.</figcaption>
-  </figure>
 </div></div>
 
 <section id="features"><div class="in">
   <div class="head">
     <p class="eyebrow">Features</p>
-    <h2>Everything lives in Picture Mode.</h2>
-    <p>Caduceus adds six entries to the camera’s own Picture Mode screen, after Color Creator: three <strong>Color Profiles</strong> for your looks and three <strong>Monochrome Profiles</strong>. They look and work like OM’s own menus.</p>
+    <h2>A recipe editor, on the camera.</h2>
+    <p>Open Studio from the control panel’s Picture Mode cell. Recipes for colour and monochrome, the camera’s own modes and Art filters are in one place.</p>
   </div>
-
-  <div class="feature"><div><p class="k">01 / Looks from the card</p><h3>A small library. One file.</h3><p>Start from 67 film-inspired looks in LookLab, or make your own. Save up to ten in <code>LOOKS.BIN</code> and copy it to the SD card.</p><p>On the camera, select a Color Profile and press the <strong>trash button</strong> to step through your looks. The look’s name becomes the title, and each of the three slots keeps its own look.</p><p><a href="looklab/">Make a look in LookLab →</a></p></div>
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/film-slot2.png" width="720" height="480" alt="Picture Mode screen: Color Profile 2 holding the look Portra 160"></div><figcaption>Each slot is independent: here, Color Profile 2 holds <b>Portra 160</b>.</figcaption></figure></div>
-
-  <div class="feature"><div><p class="k">02 / Always know what you’re shooting</p><h3>The look’s name, where you need it.</h3><p>The super control panel shows the look’s name whenever the Picture Mode cell is highlighted, so you can check it at a glance without opening the menu.</p><p>Once chosen, a look is saved in the camera’s settings. It’s still there after you switch off, with any card or with no card at all, and it can go into custom modes C1–C4.</p></div>
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/scp-name.png" width="720" height="480" alt="Super control panel with Color Profile 1 highlighted and the look name Portra 400 on the top line"></div><figcaption>The super control panel with <b>Portra 400</b> selected.</figcaption></figure></div>
-
-  <div class="feature"><div><p class="k">03 / Fine-tune the colour</p><h3>Beyond saturation.</h3><p>The colour wheel controls twelve colours. In the wheel, the trash button switches between <strong>Saturation</strong>, <strong>Hue</strong> and <strong>Lightness</strong>. Adjust one colour, or press INFO to change all twelve at once.</p><p>Each Color Profile also remembers its own <strong>white balance</strong>. Set it as usual, and it comes back whenever you select that profile.</p></div>
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/wheel-hue.png" width="720" height="480" alt="Colour wheel in Hue mode with twelve coloured dots shifted by the look"></div><figcaption>The colour wheel in <b>Hue</b> mode.</figcaption></figure></div>
   <div class="grid3">
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/wheel-sat.png" width="720" height="480" alt="Colour wheel in Saturation mode"></div><figcaption><b>Saturation.</b> Each dot moves outwards as you add colour.</figcaption></figure>
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/wheel-light.png" width="720" height="480" alt="Colour wheel in Lightness mode"></div><figcaption><b>Lightness.</b> Brighten or deepen a single colour.</figcaption></figure>
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/tone.png" width="720" height="480" alt="Tone curve page with Shadows +2, Midtones +1 and Highlights 0"></div><figcaption><b>Tone curve.</b> Shadows, Midtones and Highlights, drawn as a curve.</figcaption></figure>
+    <div class="card"><h3>Colour</h3><p>HSL, a four-wheel colour grade, white balance, tone curve and channel mix, by dial or by touch.</p></div>
+    <div class="card"><h3>Effects in the photo</h3><p>Grain, halation, glow and clarity. They show in the saved JPEG, not on the live screen.</p></div>
+    <div class="card"><h3>Camera extras</h3><p>White balance per profile, Live ND32 and ND64, and a Picture Mode screen that stays open for 30 seconds.</p></div>
   </div>
-
-  <div class="feature"><div><p class="k">04 / Black and white</p><h3>Monochrome Profiles, with colour filters.</h3><p>OM’s Monochrome Profiles 1–3, as on the OM-3 and PEN-F, are back. Each has a colour filter, toning, film grain, a tone curve, sharpness, contrast and shading.</p><p>Turn a dial to pick the filter from a ring of eight colour swatches, and the other dial to set its strength.</p></div>
-    <figure><div class="lcd"><img loading="lazy" src="pages/showcase/img/filter.png" width="720" height="480" alt="Monochrome Profile 1 Color Filter page with eight colour swatches in a ring and Red selected"></div><figcaption>The Color Filter page with <b>Red</b> selected.</figcaption></figure></div>
-
-  <div class="cards">
-    <div class="card"><p class="eyebrow">05 / Shape the light</p><h3>Live ND up to ND64.</h3><p>The camera’s Live ND setting gains <strong>ND32</strong> and <strong>ND64</strong> after ND16, for slower shutter speeds in bright light without a screw-on filter. Both appear on the CP button’s carousel with their own icons.</p></div>
-    <div class="card"><p class="eyebrow">06 / Feels native</p><h3>Works the way the camera does.</h3><p>Every new screen uses the camera’s own menus, icons and controls. Hold <strong>OK</strong> to reset a setting, as you would on OM’s picture modes, and save any profile into custom modes C1–C4.</p><a class="more" href="pages/using/">All controls and what each does →</a></div>
-  </div>
-
-  <p class="shots">The screens on this page are captured from the Caduceus firmware running in the <a href="https://github.com/xulfr/om-emu">OM-Emu</a> emulator.</p>
-</div></section>
-
-<section id="at-a-glance"><div class="in">
-  <div class="head">
-    <p class="eyebrow">At a glance</p>
-    <h2>What each profile can do.</h2>
-  </div>
-  <div class="tablewrap"><table><thead><tr><th scope="col"></th><th scope="col">Color Profile 1–3</th><th scope="col">Monochrome Profile 1–3</th></tr></thead><tbody>
-    <tr><th scope="row">Looks from <code>LOOKS.BIN</code> (trash button steps through them)</th><td>Yes</td><td>—</td></tr>
-    <tr><th scope="row">Hue, Saturation, Lightness for 12 colours</th><td>Yes</td><td>—</td></tr>
-    <tr><th scope="row">Tone curve (Shadows, Midtones, Highlights)</th><td>Yes</td><td>Yes</td></tr>
-    <tr><th scope="row">Sharpness, Contrast, Shading</th><td>Yes</td><td>Yes</td></tr>
-    <tr><th scope="row">Own white balance, remembered per profile</th><td>Yes</td><td>—</td></tr>
-    <tr><th scope="row">Colour filter, toning, grain</th><td>—</td><td>Yes</td></tr>
-    <tr><th scope="row">Name on the Picture Mode screen and super control panel</th><td>The look’s name</td><td>OM’s name</td></tr>
-  </tbody></table></div>
-  <p class="after">Plus Live <strong>ND32 and ND64</strong> in the camera’s Live ND setting.</p>
 </div></section>
 
 <section id="install"><div class="in">
   <div class="head">
     <p class="eyebrow">Get started</p>
-    <h2>Install in about fifteen minutes.</h2>
-    <p>Caduceus contains no OM firmware. The installer downloads OM’s official firmware 1.1, adds Caduceus, checks the result, and also makes a restore file so you can go back.</p>
+    <h2>Install in about twenty minutes.</h2>
+    <p>Caduceus contains no OM firmware. The installer downloads OM’s official firmware 1.1, applies OMKit’s small loader patch, checks the result, and keeps OM’s own file so you can go back.</p>
   </div>
   <div class="cards">
     <div class="card"><h3>How to install</h3><ol>
-      <li>Check the camera is an <strong>OM-5 Mark II on firmware 1.1</strong> (Menu › Setup › Firmware), and read the <a href="pages/safety/">safety notes</a>.</li>
-      <li><a href="https://github.com/xulfr/caduceus-om5/archive/refs/tags/v0.2.0-alpha1.zip">Download v0.2.0-alpha1 (.zip)</a> and unzip it. Double-click <strong>Make SD card files</strong> (Mac or Windows), or run <code>python3 patch.py</code> in the folder. <a href="https://github.com/xulfr/caduceus-om5/releases/tag/v0.2.0-alpha1">Release notes and checksum</a>.</li>
-      <li>Copy the <code>DCOLYMP</code> and <code>OM5MOD</code> folders to the top of the SD card. Keep the <code>restore</code> folder: it is OM’s own firmware, to go back.</li>
-      <li>Camera off, card in slot 1. <strong>Hold OK</strong> and switch on. Wait until the light blinks, then switch off and on.</li>
-    </ol><a class="more" href="pages/install/">Full install guide →</a></div>
-    <div class="card"><h3>How to use looks</h3><ol>
-      <li>Make up to ten looks in <a href="looklab/">LookLab</a>, or use the ten starter looks, and put <code>LOOKS.BIN</code> in a folder <code>OM5MOD</code> on the card.</li>
-      <li>Switch on and <strong>half-press the shutter button once</strong>. The camera reads your looks.</li>
-      <li>Press <strong>OK</strong>, open <strong>Picture Mode</strong> and move to <strong>Color Profile 1</strong>, 2 or 3.</li>
-      <li>Press the <strong>trash button</strong> to load a look. Press again for the next one.</li>
-      <li>Press <strong>down</strong> to fine-tune the colour wheel, tone curve, shading, sharpness and contrast.</li>
-    </ol><a class="more" href="pages/using/">All controls →</a></div>
+      <li>Check the camera is an <strong>OM-5 Mark II on firmware 1.1</strong>, and read the <a href="pages/safety/">safety notes</a>.</li>
+      <li><a href="https://github.com/xulfr/caduceus-om5/archive/refs/tags/v0.3.0-alpha1.zip">Download v0.3.0-alpha1 (.zip)</a>, unzip it and run <code>python3 patch.py</code>.</li>
+      <li>Flash the loader once from <code>card/DCOLYMP</code> (hold <strong>OK</strong> while switching on), then delete that folder.</li>
+      <li>Copy <code>card/OMKIT</code> to the top of the SD card.</li>
+    </ol><a class="more" href="https://github.com/xulfr/caduceus-om5/blob/main/docs/INSTALL-OMKIT.md">Full install guide →</a></div>
+    <div class="card"><h3>Before you do</h3><p>This is an alpha that has run on one camera. A frozen camera does not restart itself: take the battery out.</p>
+    <a class="more" href="https://github.com/xulfr/caduceus-om5/blob/main/releases/v0.3.0-alpha1/README.md">Release notes, known issues and how to report →</a></div>
   </div>
-  <div class="note"><b>Good to know.</b> This is a first, experimental release, made by enthusiasts and not by OM Digital Solutions. Shoot RAW + JPEG for anything important, and keep the restore file. Some details, like how ND32 and ND64 expose and exactly how looks render in JPEGs, are still being checked. <a href="https://github.com/xulfr/caduceus-om5/issues">Tell us how it works for you.</a></div>
 </div></section>
 
-<section><div class="in">
-  <div class="head"><p class="eyebrow">Compared with the OM-3</p><h2>What fits in the OM-5 Mark II?</h2><p>The Mark II has much less free firmware space than the OM-3, so this port focuses on looks and colour controls.</p></div>
-  <div class="tablewrap"><table><caption>Caduceus comparison (OM-3 reference: v0.29.1)</caption><thead><tr><th scope="col">Feature</th><th scope="col">OM-3</th><th scope="col">OM-5 Mark II</th></tr></thead><tbody>
-    <tr><th scope="row">Look selection</th><td>20 dedicated FILM entries</td><td>3 Color Profile slots; up to 10 looks per file</td></tr>
-    <tr><th scope="row">Look names</th><td>Title, quick menu, shooting screen</td><td>Picture Mode title and super control panel, up to 12 characters</td></tr>
-    <tr><th scope="row">HSL, tone, WB shift</th><td>Yes</td><td>Yes</td></tr>
-    <tr><th scope="row">Monochrome Profiles with colour filter</th><td>Yes</td><td>Yes</td></tr>
-    <tr><th scope="row">Extra effects / recipe in EXIF</th><td>Yes</td><td>Not yet</td></tr>
-  </tbody></table></div>
-  <div class="cards">
-    <div class="card"><h3>What’s next</h3><p>Extra effects such as Glow and Halation, and more, are on the roadmap.</p><a class="more" href="pages/roadmap/">Roadmap →</a><a class="more" href="pages/changelog/">Changelog →</a></div>
-    <div class="card"><h3>Own an original OM-5?</h3><p>A separate <strong>pre-alpha for testers</strong> exists for the original OM-5 (2022, firmware 1.2). There is no working version yet: pre-alpha 1 failed to start on a tester’s camera, and OM’s firmware was restored from the card. If you’re comfortable with that risk and want to help, the tester page explains how.</p><a class="more" href="pages/om5-prealpha/">Original OM-5 pre-alpha →</a></div>
-  </div>
-</div></section>
 
 <section id="credits"><div class="in">
   <div class="head"><p class="eyebrow">Credits</p><h2>Built on the work of others.</h2><p>Thank you to the authors of the projects this one stands on:</p></div>

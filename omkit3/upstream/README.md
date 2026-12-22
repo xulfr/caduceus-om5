@@ -21,7 +21,7 @@ ccd6cc7, folded into our queue as 0031); 05 = #8 (log-warn-flush), 06 = #9 (usb-
 08 = #11 (frozen-rescue), 09 = #12 (grain-header-index; the fork's old `grain-index` branch is unused, the session could not
 delete it). PR text in the project folder omkit-proposal/prs/.
 
-Combined 2026-12-18 20:55 at Tom's request: 05-09 are one PR, necrostaz/omkit#13 "General fixes" (fork branch
+Combined 2026-12-18 20:55 at the owner's request: 05-09 are one PR, necrostaz/omkit#13 "General fixes" (fork branch
 general-fixes, one commit per fix, unchanged; text prs/05-fixes.md); #8-#12 closed pointing to it. Named PRs from now on:
 Registry (#7), Fixes (#13), Hook broker, Extensions and events, then Boot (10+11), Drawing (12+13),
 Settings and profile (14+15+16).
@@ -50,7 +50,7 @@ Effect here: PR 1 unchanged (the menu would be a registry user; `<platform>.*` n
 registry" is kept to core's own arena and guard marks; longer leases on the work heap are a separate RAM service, to be
 designed with Necro and nsud-dev rather than offered by us.
 
-Cut 2026-12-18 late evening (Tom: queue them all, open Boot now, the stacked ones as drafts once Registry merges):
+Cut 2026-12-18 late evening (the owner: queue them all, open Boot now, the stacked ones as drafts once Registry merges):
 - `10-boot.patch` = necrostaz/omkit#16 "Faster start" (fork branch boot-start, on main; CREATPRF pictures after ready
   and packed, no picture under a screen (a first one allowed), the profile before the pictures, boot timing). Opened.
 - `12-drawing.patch` (fork branch draw-service, on extensions-events): core.draw, the strip and the whole screen; the
