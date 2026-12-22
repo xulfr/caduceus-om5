@@ -164,6 +164,7 @@ struct st_hit {
     int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side) */
 };
 int studio_hit(int x,int y,struct st_hit *out);
+const void *studio_hits(int *n);        /* the areas of the last frame drawn (short x, y, w, h, then a st_hit), for the emulator's runner */
 int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */
 /* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press
  * (a finger down: a slider under it is held) then drags to x, y; a swipe in from the left edge. 1: taken */

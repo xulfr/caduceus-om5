@@ -1319,6 +1319,7 @@ static int frame_show(u32 n, u32 t0, const char *who)
 }
 static void strip_prepare(void);
 static void strip_open(void);
+static void sk_probe(void);
 static int shelf_draw(void)
 {
     strip_prepare();
@@ -1682,6 +1683,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
         if(pal_dirty && !api->defer(self,palette_write,0))pal_dirty=0;
         from_scp = 0;
         no_dest = 0;
+        if(style.strip.on)sk_probe();
     }
 }
 

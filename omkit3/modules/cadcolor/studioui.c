@@ -347,6 +347,7 @@ static void hit_add(int x,int y,int w,int h,int kind,int idx,int p,int sector,in
     o->choice=p==WP_WBMODE||p==WP_GRAIN_TYPE||p==WP_BASE||p==WP_BASE2||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
     st_nhits++;
 }
+const void *studio_hits(int *n){*n=st_nhits;return st_hits;}
 int studio_hit(int x,int y,struct st_hit *out)
 {
     for(int i=st_nhits-1;i>=0;i--)

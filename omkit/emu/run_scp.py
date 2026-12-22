@@ -71,9 +71,11 @@ CASES = {
     # The eye sensor while Studio is up (OM-Emu's live switch: no C3D, no plane): to the EVF with the drawing still up,
     # then MENU (Stock modes, its screen in the EVF) and MENU again (the camera's menu). Back to the monitor is not run: OM-Emu stops on a
     # second switch (a DISPLAY queue request it does not model), the stock screen and the card's scp = off alike
+    # In the menu the kind tables may still be ours: since patch 0034 the core task waits for shooting itself before it
+    # puts them back (D80), so they are checked there, after a half-press
     'studio-scp-evf': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:921 eye:1 wait:922 menu wait:923'
-                       ' menu wait:924',
-                       [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (MENU, 0, 0)],
+                       ' menu wait:924 s1 wait:925 wait:3000 wait:926',
+                       [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (MENU, 0, None), (SHOOT, 0, None), (SHOOT, 0, 0)],
                        ('pm: entry 1 from the control panel',)),
     # A negative control: another cell of the panel (the one to the right of Picture Mode) opens its own screen and no
     # Studio (the entry is armed by item 111 only); a half-press back; the panel remembers that cell, so left and OK

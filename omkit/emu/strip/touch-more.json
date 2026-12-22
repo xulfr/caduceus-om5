@@ -1,0 +1,14 @@
+{"name": "touch-more", "about": "More by touch: an item is picked by the first tap and done by the second; its screens and MENU back",
+ "steps": [
+  ["info", {"kind": 0}],
+  ["on:rail,9", {"place": 9, "rail": 0}],
+  ["on:item,3", {"grid": 3, "sub": 0}],
+  ["on:item,3", {"sub": 2}],
+  ["menu", {"sub": 0, "place": 9}],
+  ["on:item,7", {"grid": 7, "sub": 0}],
+  ["on:item,7", {"sub": 3}],
+  ["menu", {"sub": 0}],
+  ["on:item,2", {"grid": 2, "sub": 0}],
+  ["on:item,2", {"sub": 4, "letter": 0}],
+  ["menu", {"sub": 0, "copies": 0}]
+ ]}

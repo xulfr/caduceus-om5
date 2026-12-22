@@ -16,6 +16,28 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Strip card (2026-12-22): the new Studio
+
+Card `@CARD@`. It holds everything of card 0034 and the new Studio screens (D81-D89).
+Host and OM-Emu only. **Test card 0034 first**; its list is below and still applies. To see the old Studio on this card,
+write `ui = classic` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`; your looks are the same files either way.
+
+The keys, on every screen: rear dial or Left/Right picks (white), front dial changes the number (peach), Up/Down rows,
+Down past the last row is the tool rail, Up past the first row folds the strip, INFO the next view, OK shoots, MENU one
+step back, trash resets (in Looks, deletes).
+
+What only the camera can tell:
+- **The trash button.** In a tool it should put the picked setting back to the look's own; on the rail the whole tool. In
+  Looks it should ask before deleting. If a press does nothing, or acts twice, say which screen.
+- **OK from inside a tool.** It should take you to shooting with the look on, from any tool, the rail and Looks.
+- **Half-press while browsing.** The look on the screen should be the one in the next photo.
+- **Dial directions.** Right turns should move right and raise the number, on both dials.
+- **Reading it in daylight,** above all the muted grey labels and the thin grey rows on the rail.
+- **Speed.** Turn both dials quickly in HSL Wheel, Colour grade and Tone curve: does the picture and the strip keep up?
+- **Touch.** Tap a tool, a view, a colour; drag a slider and the white balance grid; tap the picture to fold.
+- **Stock.** Camera modes and ART filters shown live, then their own settings from the rail's second place.
+- **After an edit, MENU to Looks, then OK:** it should shoot at the first OK once the card has written.
+
 ## Card 0034 (2026-12-21): Drawing run in the emulator
 
 Card `caduceus3-0034-a67691cb-debug-effects.zip`. **Use this one instead of card 0033**: the same, with one fault fixed that

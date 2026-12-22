@@ -1,0 +1,16 @@
+{"name": "looks-tabs", "about": "the three tabs of Looks, by INFO; a look picked, the rail, back; the trash on a look of the card",
+ "steps": [
+  ["info", {"kind": 0, "place": 0, "rail": 0, "item": 0}],
+  ["info", {"kind": 1, "item": 4}],
+  ["info", {"kind": 2, "item": -18}],
+  ["info", {"kind": 0, "item": 0}],
+  ["sub-1", {"item": "+1", "dirty": 0}],
+  ["sub+1", {"item": 0}],
+  ["main+1", {"item": "=", "dirty": 0}],
+  ["delete", {"sub": 0, "message": "Only your own can be deleted"}],
+  ["down", {"rail": 1, "message": ""}],
+  ["up", {"rail": 0, "place": 0}],
+  ["up", {"fold": 1}],
+  ["down", {"fold": 0}],
+  ["menu", {"visit": 0, "state": "0x418"}]
+ ]}

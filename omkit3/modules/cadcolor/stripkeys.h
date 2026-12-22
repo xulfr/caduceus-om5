@@ -78,6 +78,7 @@ static void strip_prepare(void)
 }
 /* A visit opens: on what it opened on (the looks, or the look left half done), not on a screen of More */
 static void sk_stock_row(void);
+static void sk_probe(void);
 static void strip_open(void)
 {
     SK.sub=SB_NONE;SK.fold=0;SK.stk=0;SK.choice=0;
@@ -85,6 +86,7 @@ static void strip_open(void)
     SK.stk_at[0]=SK.stk_at[1]=0;sk_stock_row();
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
     if(!sk_lib()&&mono_visit&&mono.source!=sk_mfirst.source)sk_mfirst=mono;
+    sk_probe();
 }
 static void sk_draw(void)
 {
@@ -693,7 +695,7 @@ static void sk_over(void)                   /* the visit over by a key: what wai
     homes_persist();
     if(pal_dirty&&!api->defer(self,palette_write,0))pal_dirty=0;
 }
-static int strip_keys(omk_ev_pm_key *d)
+static int strip_keys_in(omk_ev_pm_key *d)
 {
     int key=d->key,over=0;
     d->leave=0;
@@ -723,6 +725,33 @@ static int strip_keys(omk_ev_pm_key *d)
     if(over||!visit){sk_over();return 1;}
     sk_draw();
     return 1;
+}
+
+/* ---- where the strip is, for the emulator's runs (omkit3/STRIP-TEST-PLAN.md): found in memory by its two magic words,
+ * written after every key, touch and opening. Nothing here is read back */
+enum { PB_MAGIC, PB_MAGIC2, PB_SEQ, PB_VISIT, PB_KIND, PB_PLACE, PB_RAIL, PB_FOLD, PB_SUB, PB_TOOL, PB_VIEW, PB_ROW, PB_PICK, PB_PARAM,
+       PB_VALUE, PB_ITEM, PB_GRID, PB_CHOICE, PB_DIRTY, PB_SHEET, PB_LETTER, PB_CAN, PB_NOW, PB_COPIES, PB_MESSAGE, PB_FRAME, PB_BYTES,
+       PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_COUNT };
+static volatile u32 strip_probe[PB_COUNT]={0x50525453u,0x31304955u};       /* "STRP" "UI01" */
+static int sk_now(void);
+static void sk_probe(void)
+{
+    volatile u32 *b=strip_probe;
+    int lib_=sk_lib(),in=visit && !lib_ && !sk_more(),p=in?sk_param():-1;
+    const char *m=mono_visit?mono.message:style.message;
+    int n;
+    b[PB_VISIT]=visit;b[PB_KIND]=(u32)sk_kind();b[PB_PLACE]=(u32)sk_place();b[PB_RAIL]=(u32)SK.rail;b[PB_FOLD]=(u32)SK.fold;b[PB_SUB]=(u32)SK.sub;
+    b[PB_TOOL]=(u32)sk_tool();b[PB_VIEW]=in?(u32)sk_view():0;b[PB_ROW]=in?(u32)sk_row():(u32)(sk_kind()==SK_STOCK?SK.stk?se.sel:SK.stk_row:SK.sub==SB_COPY?SK.copy_row:SK.set_row);
+    b[PB_PICK]=in?(u32)sk_at():0;b[PB_PARAM]=(u32)p;
+    b[PB_VALUE]=(u32)(sk_kind()==SK_STOCK?(SK.stk && se.open?se.now[se.sel]:0):p<0?0:p==SP_SHARE?(mono_visit?mono.share:wsd.share):mono_visit?mono.draft.v[p]:sk_colour_get(p));
+    b[PB_ITEM]=(u32)sk_item();b[PB_GRID]=(u32)SK.grid;b[PB_CHOICE]=(u32)SK.choice;b[PB_DIRTY]=(u32)(mono_visit?mono.dirty:wsd.dirty);
+    b[PB_SHEET]=(u32)style.sheet;b[PB_LETTER]=(u32)(mono_visit?mono.letter:style.letter);b[PB_CAN]=SK.can;b[PB_NOW]=visit && !(lib_ && sk_kind()!=SK_STOCK)?(u32)sk_now():0;
+    b[PB_COPIES]=library.count|(u32)mono_lib.count<<16;b[PB_MESSAGE]=(u32)(unsigned long)m;b[PB_FRAME]=(u32)(unsigned long)frame;
+    b[PB_BYTES]=frame?64+((u32)frame[12]|(u32)frame[13]<<8|(u32)frame[14]<<16|(u32)frame[15]<<24):0;
+    b[PB_HOME]=(u32)style.home[0];b[PB_HOME_MONO]=(u32)style.home[1];b[PB_PALETTE]=(u32)studio_palette_now();
+    b[PB_JOB]=(u32)(archive_job&0xff)|(u32)(mono_job&0xff)<<8;
+    b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;     /* the areas a touch can land on, 52 bytes each */
+    b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
 
 /* ---- touch: the same moves under a finger ---- */
@@ -826,7 +855,7 @@ static void sk_tap(int x,int y)
     default:return;
     }
 }
-static int strip_touch(omk_ev_pm_key *d)    /* always taken: a touch here is never the camera's */
+static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is never the camera's */
 {
     int x=(int)d->x,y=(int)d->y;
     d->leave=0;
@@ -850,3 +879,5 @@ static int strip_touch(omk_ev_pm_key *d)    /* always taken: a touch here is nev
     if(visit)sk_draw();
     return 1;
 }
+static int strip_keys(omk_ev_pm_key *d){int r=strip_keys_in(d);sk_probe();return r;}
+static int strip_touch(omk_ev_pm_key *d){int r=strip_touch_in(d);sk_probe();return r;}
