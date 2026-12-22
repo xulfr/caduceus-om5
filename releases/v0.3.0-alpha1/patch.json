@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "omkit",
+  "name": "v0.3.0-alpha1",
+  "model": "OM-5 Mark II",
+  "model_code": "E148",
+  "firmware": "1.1",
+  "camera_tested": false,
+  "stock": {
+    "file": "OLY_E_148_1100_0000_0000.BIN",
+    "bytes": 90832896,
+    "sha256": "9de5d77e1d290fa2ed4ebc7d75cee0ed490befbc89566722467d1d421d66d637"
+  },
+  "loader": {
+    "from": "necrostaz/omkit v0.3.0 (release/user, release/platforms/om5m2/fw1100), unchanged",
+    "patched_sha256": "548098cd3d62a534360bb9a5385e20e0c79f6d2f477f97ad20c92a3f5c8f990c"
+  },
+  "card": {
+    "file": "card.zip",
+    "sha256": "738d16a1362885e2d370b719682dd6237a907cbac39e614feae866be895d91a1"
+  }
+}

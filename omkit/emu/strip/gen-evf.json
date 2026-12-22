@@ -1,0 +1,16 @@
+{"name": "gen-evf", "about": "The EVF with Studio up: the strip stays and answers keys",
+ "steps": [
+  ["turn:sub+2", {"kind": 0}],
+  ["down", {}],
+  ["on:rail,4", {"place": 4, "value": 1}],
+  ["eye:1", {"visit": 1, "place": 4}],
+  ["main+1", {"value": 2}],
+  ["down", {"row": 1}],
+  ["sub-1", {"pick": 1}],
+  ["info", {"view": 1}],
+  ["menu", {"rail": 1}],
+  ["menu", {"place": 0}],
+  ["main+1", {"item": 1}],
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
+ ]}

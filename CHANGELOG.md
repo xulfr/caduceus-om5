@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.0-alpha1
+
+The first release on [OMKit](https://github.com/necrostaz/omkit): Studio, a recipe editor on the camera, run from the
+SD card; grain, halation, glow and clarity in the photo; white balance per profile; Live ND32 and ND64.
+[Release notes](releases/v0.3.0-alpha1/README.md).
+
 ## Unreleased — v0.2.0-dev (2026-11-19, emulator only)
 
 - **Black and White on the tone curve page** of Color Profile 1–3 (−7..+7, per profile, labelled Blk / Wht): INFO

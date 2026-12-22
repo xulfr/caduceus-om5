@@ -4,7 +4,7 @@ The queue in `patches/` is the order things were built, not the order to offer t
 ones (0018 reworks 0002-0004 and 0016-0017 after nsud-dev's review; 0025 and 0026 rework them again after Necro's).
 Each PR below is cut fresh from OM Kit's `main` as one topic, with the final state of its files from this queue, not
 replayed patch by patch. Every PR stays anonymous (author `caduceus-omkit`), carries its host tests, and builds on its
-own. Nothing goes up until Tom says so; the camera trial of the whole build comes first.
+own. Nothing goes up until the owner says so; the camera trial of the whole build comes first.
 
 Necro's reply (Discussion 5, 2026-12-17 16:25) asked to start with the registry. The four parts of the proposal go
 first, in this order, because each later one uses the one before:

@@ -159,9 +159,32 @@ static int pm_timer_set(u32 ms)
     return 1;
 }
 
+/* visit_wake: one key of the module's own, later. It rides on the screen's timer, which takes its short turns meanwhile
+ * as it does for the touch. A visit over or another one: its generation no longer holds, nothing comes */
+static omk_mod *wake_mod;
+static u32 wake_gen, wake_from, wake_ms;    /* wake_gen 0: none asked for */
+
+int cad_visit_wake(omk_mod *m, u32 gen, u32 ms)
+{
+    if (!cad_pm_key_active() || !cad_visit_valid(m, gen))
+        return -1;
+    wake_mod = m;
+    wake_from = cad_ms();
+    wake_ms = ms;
+    wake_gen = ms ? gen : 0;
+    return 0;
+}
+
+static int wake_waits(void)
+{
+    if (wake_gen && !cad_visit_valid(wake_mod, wake_gen))
+        wake_gen = 0;
+    return wake_gen != 0;
+}
+
 static u32 visit_timer_ms(void)
 {
-    return cad_full_up() && cad_visit_any() && cad_touch_route() ? TOUCH_POLL_MS : cad_pm_timeout_ms();
+    return cad_full_up() && cad_visit_any() && (cad_touch_route() || wake_waits()) ? TOUCH_POLL_MS : cad_pm_timeout_ms();
 }
 
 static void pm_activity(void)
@@ -213,8 +236,8 @@ void cad_pm_trash_route(int on)
 #define ENTRY_WAIT_MS 6000
 
 static volatile u32 entry_armed, entry_origin, entry_ms, entry_count;
-static volatile u32 pm_leave_ms;            /* OMK_PM_LEAVE_SHOOTING from a full drawing: when (| 1), 0 none */
-static volatile u32 entry_wait;             /* ms of an early entry | 1; 0 none (0.2.0 core 0087) */
+static volatile u32 pm_leave_ms;            /* OMK_PM_LEAVE_SHOOTING from a full drawing: when (cad_stamp), 0 none */
+static volatile u32 entry_wait;             /* cad_stamp of an early entry; 0 none (0.2.0 core 0087) */
 #define PM_ORIGIN_SCP 1                     /* PM_ORIGIN after the control panel's Picture Mode cell (OM-Emu, stock 1.1) */
 static volatile u32 built_seen, late_done;  /* a screen built since the hooks are in; the late screen's check done */
 
@@ -230,7 +253,7 @@ static int late_entry(void)
     late_done = 1;
     if (*(volatile u16 *)PM_ORIGIN != PM_ORIGIN_SCP || cad_visit_any())
         return 0;
-    entry_wait = cad_ms() | 1;
+    entry_wait = cad_stamp();
     LOG(OMK_LOG_INFO, "pm: the screen opened from the control panel before CADDRV's hooks were in: its entry, late");
     return 1;
 }
@@ -353,7 +376,7 @@ void cad_pm_built(void)
     }
     if (!cad_ready) {                       /* the modules not ready: the screen waits for them (0.2.0 core 0087) */
         if (pm_timer_set(ENTRY_POLL_MS)) {
-            entry_wait = cad_ms() | 1;
+            entry_wait = cad_stamp();
             LOG(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms): waiting for them", late);
         } else
             LOG(OMK_LOG_INFO, "pm: control panel entry before the modules are ready (%u ms); no timer: the camera's "
@@ -411,6 +434,30 @@ static void touch_deliver(void)
             break;
     }
     if (n && pmk_repaint && cad_visit_any())
+        cad_pm_repaint();
+    pmk_repaint = 0;
+}
+
+/* From the screen's timer too: the wake asked for, once its time is over */
+static void wake_deliver(void)
+{
+    omk_ev_pm_key d;
+
+    if (!wake_waits() || cad_ms() - wake_from < wake_ms)
+        return;
+    wake_gen = 0;
+    d.key = OMK_KEY_WAKE;
+    d.code = 0;
+    d.steps = 0;
+    d.leave = 0;
+    d.item = cad_setting_read(PMK_ITEM_NOW) & 0xffff;
+    d.x = d.y = 0;
+    pmk_key_now = OMK_KEY_WAKE;
+    pmk_active = 1;
+    x->ev_raise(self, ev_pm_key, &d, touch_orig, 0);
+    pmk_active = 0;
+    pmk_key_now = 0;
+    if (pmk_repaint && cad_visit_any())
         cad_pm_repaint();
     pmk_repaint = 0;
 }
@@ -490,6 +537,8 @@ void cad_hook_pmkey(cad_regs *r)
            ends it, a half-press or sleep. The timer is the touch's turn too (TOUCH_POLL_MS) */
         if (cad_touch_route())
             touch_deliver();
+        if (cad_visit_any() && cad_full_up())
+            wake_deliver();
         if (cad_visit_any() && cad_full_up() ? pm_timer_set(visit_timer_ms()) : 0) {
             if (!pmk_kept++)
                 LOG(OMK_LOG_INFO, "pm: timeout kept off a full-screen visit%s",
@@ -528,7 +577,7 @@ void cad_hook_pmkey(cad_regs *r)
     if (soon) {                             /* the screen stays for this key: a full drawing goes down and the screen
                                                draws itself again; then its own timeout, due in PM_LEAVE_MS, takes it
                                                to shooting as the camera does */
-        pm_leave_ms = cad_full_up() || cad_full_ending() ? cad_ms() | 1 : 0;
+        pm_leave_ms = cad_full_up() || cad_full_ending() ? cad_stamp() : 0;
         if (cad_visit_any())
             cad_visit_revoke(OMK_VISIT_END_LEAVE);
         cad_pm_repaint();

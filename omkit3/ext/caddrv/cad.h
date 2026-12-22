@@ -40,6 +40,15 @@ static inline u32 cad_ms(void)
     return api->ms();
 }
 
+/* Now, for a stamp where 0 means none. Never later than now, as "| 1" is in every other millisecond: checked in that
+ * same millisecond, such a stamp looks 49 days old */
+static inline u32 cad_stamp(void)
+{
+    u32 t = api->ms();
+
+    return t ? t : 0xffffffffu;
+}
+
 static inline int ram_ptr(u32 p)
 {
     return p >= 0x60000000u && p < 0x64000000u && !(p & 3);
@@ -57,6 +66,7 @@ void cad_visit_revoke(u32 reason);
 u32 cad_visit_begin(omk_mod *m, u32 screen, omk_visit_fn end, void *ctx);
 int cad_visit_end(omk_mod *m, u32 gen);
 u32 cad_visit_now(omk_mod *m);
+int cad_visit_wake(omk_mod *m, u32 gen, u32 ms);
 int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms);
 int cad_ut_reserve(void);
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);

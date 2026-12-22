@@ -53,7 +53,31 @@ Additional release-specific tests described in tests/README.md
 may still be required. This runner is an initial consolidation,
 not a claim of complete release validation.
 
+## A trial card (`omkit3/`)
+
+A new card gets the host tests and the emulator cases for what changed, not the whole set (owner, 2026-12-22):
+
+1. `python3 omkit3/build.py OUT --test`: every host test, a minute or two.
+2. `python3 omkit/emu/pick.py`: the cases for the changes since HANDOVER's "Emulator-tested to" commit, why each was picked,
+   and the commands. Add a case with `--case` if you know of a risk that it does not.
+3. Run those on the build that is packed. After a fix, run only the cases that failed and those `pick.py --since` gives for the fix.
+4. Put the tested commit in HANDOVER's "Emulator-tested to" line, so that the next card starts from there. Say in the reply to
+   the owner which cases ran, not that "all tests pass".
+
+| Change | What `pick.py` gives | Time |
+|---|---|---|
+| documentation, host tests | nothing | 0 |
+| a core patch | three smoke cases, the card's start, OM Kit's own cases for the files it touches | 5 to 10 min (estimate) |
+| one tool or key of Studio | smoke and the cases of that tool | 2 to 5 min |
+| code that every screen shares | a case or two a screen | about 7 min |
+| most screens rebuilt | about half; here `run_strip.py --all` is worth it | 17 min; all: 50 min |
+
+`run_strip.py` asks for `--case` or `--all`. The table from code to cases is in `pick.py` (`AREAS`, `FILES`, `OMKIT`): a new tool or
+case gets its line there. Code that no line covers gets a case or two a screen, never nothing.
+
 ## The dedicated emulator runners: when to run which
+
+These are the base build's (frozen). For a card, see above.
 
 The `tests/run_*.py` scripts each boot the strict build and its card file in OM-Emu, press keys and check
 screens, memory and settings for one feature. Each case boots the whole firmware, so the full set takes most of an

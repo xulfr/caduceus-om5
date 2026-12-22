@@ -1,0 +1,21 @@
+{"name": "menu-shooting", "about": "The strip stays while a number changes (D98); MENU from the lists goes to shooting (D93), and Studio opens again",
+ "steps": [
+  ["turn:sub+2", {"kind": 0}],
+  ["down", {"rail": 0, "place": 4, "tool": 3}],
+  ["down", {"row": 1, "nhits": ">0", "keep": "whole"}],
+  ["soon:main+1", {"value": "+1", "nhits": "$whole", "visit": 1}],
+  ["wait:1500", {"value": "=", "nhits": "$whole", "seq": "=", "row": 1}],
+  ["soon:main-1", {"value": "-1", "nhits": "$whole"}],
+  ["sub-1", {"pick": "+1"}],
+  ["slide:1,-1,90", {"visit": 1, "nhits": "$whole"}],
+  ["menu", {"rail": 1, "place": 4}],
+  ["menu", {"rail": 0, "place": 0, "visit": 1}],
+  ["wait:3000", {"visit": 1}],
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}],
+  ["s1"],
+  ["ok"],
+  ["ok", {"visit": 2, "state": "0x418"}],
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"state": "0x108"}]
+ ]}

@@ -14,6 +14,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,9 +72,11 @@ CASES = {
     # The eye sensor while Studio is up (OM-Emu's live switch: no C3D, no plane): to the EVF with the drawing still up,
     # then MENU (Stock modes, its screen in the EVF) and MENU again (the camera's menu). Back to the monitor is not run: OM-Emu stops on a
     # second switch (a DISPLAY queue request it does not model), the stock screen and the card's scp = off alike
+    # In the menu the kind tables may still be ours: since patch 0034 the core task waits for shooting itself before it
+    # puts them back (D80), so they are checked there, after a half-press
     'studio-scp-evf': ('card-studio', 'wait:4000 poke:608442e6=dff01c s1 ok ok wait:921 eye:1 wait:922 menu wait:923'
-                       ' menu wait:924',
-                       [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (MENU, 0, 0)],
+                       ' menu wait:924 s1 wait:925 wait:3000 wait:926',
+                       [(OPEN, 1, 1), (OPEN, 1, 1), (OPEN, 0, None), (MENU, 0, None), (SHOOT, 0, None), (SHOOT, 0, 0)],
                        ('pm: entry 1 from the control panel',)),
     # A negative control: another cell of the panel (the one to the right of Picture Mode) opens its own screen and no
     # Studio (the entry is armed by item 111 only); a half-press back; the panel remembers that cell, so left and OK
@@ -155,9 +158,15 @@ def main():
         if a.case and name not in a.case:
             continue
         out = a.out / name
+        # The cases go on from the camera's own strip after MENU, which only the old panels still leave there (D93; the
+        # new strip goes to shooting: run_strip.py's menu-shooting)
+        own = (a.out / 'cards' / name).resolve()
+        shutil.copytree(a.build / card, own)
+        with (own / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
+            ini.write('\n[CADCOLOR]\nui = classic\n')
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
                str((a.img / 'stock_0101.bin').resolve()), str(out), keys, '--ready',
-               '--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0',
+               '--card=' + str(own), f'--loader={OMK_HOOK},0,0',
                f'--peek=0x{edp:x}:120', f'--peek=0x{KT:x}:180', '--peek=' + PANEL + ':252']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
                  OMK_START='1', OMK_READ_CELLS='1008,1013,995' if name == 'studio-scp-mono-home' else CELLS)

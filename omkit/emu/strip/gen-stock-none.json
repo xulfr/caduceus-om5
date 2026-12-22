@@ -1,0 +1,20 @@
+{"name": "gen-stock-none", "about": "Stock modes with no settings of their own: Custom, Color Creator",
+ "steps": [
+  ["wait:100", {"kind": 2, "item": -18}],
+  ["turn:main+4", {"item": -22}],
+  ["down", {"place": 1, "message": "No settings of its own"}],
+  ["main+1", {"value": 0}],
+  ["delete", {"value": 0}],
+  ["sub-1", {"place": 1}],
+  ["menu", {"rail": 1, "place": 1}],
+  ["menu", {"place": 0, "rail": 0, "item": -22}],
+  ["turn:main+3", {"item": -25}],
+  ["down", {"place": 1, "message": "No settings of its own"}],
+  ["main+1", {"value": 0}],
+  ["delete", {"value": 0}],
+  ["sub-1", {"place": 1}],
+  ["menu", {"rail": 1, "place": 1}],
+  ["menu", {"place": 0, "rail": 0, "item": -25}],
+  ["menu", {"visit": 0}],
+  ["wait:2000", {"visit": 0, "state": "0x108"}]
+ ]}

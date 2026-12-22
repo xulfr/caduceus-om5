@@ -1,0 +1,18 @@
+{"name": "hsl-number", "about": "HSL: rows, the front dial, the rear dial over the colours, the trash, a slider by touch, a half-press",
+ "steps": [
+  ["turn:sub+2", {"kind": 0}],
+  ["down"],
+  ["on:rail,4", {"tool": 3, "view": 0, "row": 0, "param": 12, "value": 1}],
+  ["main+1", {"param": 12, "value": "+1", "dirty": 1}],
+  ["sub-1", {"pick": 1, "param": 13}],
+  ["turn:sub+2", {"pick": 11, "param": 23}],
+  ["sub-1", {"pick": 0, "param": 12, "value": 2}],
+  ["delete", {"value": 1}],
+  ["down", {"row": 1, "param": 0}],
+  ["slide:1,-1,100", {"row": 1, "param": 0, "value": 5}],
+  ["slide:1,-1,0", {"param": 0, "value": -5}],
+  ["info", {"view": 1, "param": 0}],
+  ["info", {"view": 2}],
+  ["info", {"view": 0}],
+  ["s1", {"visit": 0, "state": "0x108"}]
+ ]}

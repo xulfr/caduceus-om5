@@ -347,6 +347,7 @@ static void hit_add(int x,int y,int w,int h,int kind,int idx,int p,int sector,in
     o->choice=p==WP_WBMODE||p==WP_GRAIN_TYPE||p==WP_BASE||p==WP_BASE2||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1));
     st_nhits++;
 }
+const void *studio_hits(int *n){*n=st_nhits;return st_hits;}
 int studio_hit(int x,int y,struct st_hit *out)
 {
     for(int i=st_nhits-1;i>=0;i--)
@@ -2007,6 +2008,7 @@ static void draw_stock_ed(struct display_list *d,const struct studio_style *s)
     g_note(d,e->message);
     panel_fit(d);
 }
+#include "stripui.h"
 u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_NAME+1],
                  const char *applied,const struct studio_style *s,const struct edit *e)
 {
@@ -2015,6 +2017,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
     struct display_list d;
     display_begin_full(&d,buf,cap);
     st_nhits=0;                         /* touch areas: only what this frame draws over Live View */
+    if(s->strip.on){strip_frame(&d,s);return display_finish(&d);}
     if(s->stock_ed && !s->sheet){         /* a stock mode's own settings, over Live View */
         if(!s->ws_peek)draw_stock_ed(&d,s);
         else shelf_box_rgba(&d,0,0,1,1,0,0u,0);

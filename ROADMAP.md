@@ -228,7 +228,7 @@ The legacy build's features (v0.2 and v0.3 alphas), carried over as OMKit module
 | Migration of legacy cards: `tools/migrate_legacy_card.py` copies `OM5MOD/LOOKS.BIN` to CADCOLOR and adds your own looks to Studio's archive as recipes; what a legacy build kept in the camera cannot be read from the card ([note](docs/RETURN-TO-STOCK.md)) | host |
 | Return-to-stock check: `tools/return_to_stock.py` (files to delete, data to copy off, no firmware image, stock values in looks, recipes and CADWB records) | host; a camera return pending |
 | Card-only loader tooling archived (`tools/archive/card-only-loader/`); `loader.s`, card format 2 and the base-id tooling stay while `check.py integration`/`full` and `patch.py` use them | owner decision on the rest |
-| First OMKit-based alpha: [draft notes](docs/RELEASE-NOTES-DRAFT.md); needs the camera re-tests, the open crashes and the owner's approval. Install guide: [INSTALL-OMKIT.md](docs/INSTALL-OMKIT.md) | draft |
+| First OMKit-based alpha: [v0.3.0-alpha1](releases/v0.3.0-alpha1/README.md). Install guide: [INSTALL-OMKIT.md](docs/INSTALL-OMKIT.md) | draft |
 
 ## Later (owner, 2026-12-06)
 

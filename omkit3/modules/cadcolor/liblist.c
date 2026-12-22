@@ -2,10 +2,12 @@
 #include "liblist.h"
 
 const unsigned char *lib_stock_mode;
+int lib_split;
 
 int lib_tab_next(int t, int dir)
 {
-    return (t + (dir > 0 ? 1 : -1) + LIB_TABS) % LIB_TABS;
+    int n = lib_split ? LIB_TABS_ALL : LIB_TABS;
+    return (t + (dir > 0 ? 1 : -1) + n) % n;
 }
 
 static void lib_put(struct lib_list *l, int item)
@@ -21,6 +23,8 @@ static int lib_stock_art(int k)
 
 int lib_tab_of(int item, int colours)
 {
+    if (lib_split && LR_IS_MODE(item) && lib_stock_art(LR_MODE_INDEX(item)))
+        return LT_ART;
     if (item == LR_STOCK || LR_IS_MODE(item))
         return LT_STOCK;
     if (item == LR_NEW_MONO)
@@ -61,13 +65,14 @@ static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int firs
 void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const struct lib_kind *mono, int stocks)
 {
     l->n = 0;
-    l->tab = tab < 0 || tab >= LIB_TABS ? LT_COLOUR : tab;
-    if (l->tab == LT_STOCK) {
+    l->tab = tab < 0 || tab >= (lib_split ? LIB_TABS_ALL : LIB_TABS) ? LT_COLOUR : tab;
+    if (l->tab >= LT_STOCK) {
         for (int art = 0; art <= 1; art++)  /* the picture modes, then the ART filters */
             for (int k = 0; k < stocks && k < LIB_STOCK_MAX; k++)
-                if (lib_stock_art(k) == art && lib_stock_mode && lib_mode_named(lib_stock_mode[k]))
+                if (lib_stock_art(k) == art && !(lib_split && art != (l->tab == LT_ART)) && lib_stock_mode && lib_mode_named(lib_stock_mode[k]))
                     lib_put(l, LR_MODE(k));
-        lib_put(l, LR_STOCK);
+        if (!lib_split)
+            lib_put(l, LR_STOCK);
         return;
     }
     if (l->tab == LT_COLOUR) {
@@ -77,7 +82,8 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
         lib_put(l, LR_NEW_MONO);
         lib_kind_rows(l, mono, colour->n);
     }
-    lib_put(l, LR_SETTINGS);                /* Studio's own settings (R4-6): the last frame */
+    if (!lib_split)
+        lib_put(l, LR_SETTINGS);              /* Studio's own settings (R4-6): the last frame */
 }
 
 int lib_selectable(int item)

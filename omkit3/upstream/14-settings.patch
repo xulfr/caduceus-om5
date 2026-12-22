@@ -1,0 +1,2095 @@
+From f45339ebc0a7ac5d55a272a49dd93bc5f4777375 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 17 Dec 2026 00:24:23 +0000
+Subject: [PATCH 1/3] feat(isp): The ISP owner's view of the camera's own
+ gamma, tone and mode base (API 25)
+
+Three calls for the ISP service's owner (API 25): isp_camera_gamma and
+isp_camera_tone - the camera's own gamma and tone of the last live view or
+still job, before any override - and isp_mode_base, the tone and Cb/Cr gains
+the camera would choose for that job with another picture mode. A module can
+then lay its edit over the camera's own look instead of replacing it.
+
+Also for the ISP block:
+- A block may carry only the sector records' hue shifts and luma additions
+  (OMK_ISPB_P_SHIFTS) over the camera's own (ispshift.h).
+- A matrix row may sum to 32..512: its channel's gain (128 keeps white
+  white), so a white balance shift is allowed.
+- No new tables during a half-press or a transition of the camera, nor just
+  after (-2, the owner tries again): on a camera, tables put back 7 ms into a
+  half-press restarted it.
+
+Host tests: test_core (the camera's gamma, tone, mode base; shifts-only
+blocks; row gains; the half-press), test_ispshift.
+---
+ Makefile                              |   6 +-
+ docs/formats/isp.md                   |   2 +-
+ docs/platform/om5m2/color-pipeline.md |   4 +
+ docs/sdk.md                           |   8 ++
+ src/core/api.c                        |   1 +
+ src/core/include/omk_drv.h            |   4 +
+ src/core/include/omk_isp.h            |   3 +
+ src/core/isp.c                        |  51 +++++++
+ src/platform/om5m2/fw1100/fw.ld       |   2 +
+ src/platform/om5m2/fw1100/ispdrv.c    | 191 +++++++++++++++++++++++++-
+ src/platform/om5m2/fw1100/ispshift.h  |  24 ++++
+ src/platform/om5m2/fw1100/thunks.s    |  24 ++++
+ src/sdk/include/omk_api.h             |  31 ++++-
+ src/sdk/include/omk_ispb.h            |   6 +
+ tests/host/host_drv.c                 |  53 +++++++
+ tests/host/host_drv.h                 |   3 +
+ tests/host/run.sh                     |   4 +-
+ tests/host/test_core.c                |  70 ++++++++++
+ tests/host/test_ispshift.c            |  71 ++++++++++
+ 19 files changed, 546 insertions(+), 12 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/ispshift.h
+ create mode 100644 tests/host/test_ispshift.c
+
+diff --git a/Makefile b/Makefile
+index 67dca74..b806818 100644
+--- a/Makefile
++++ b/Makefile
+@@ -303,6 +303,10 @@ $(TEST)/test_dial2: src/platform/$(PLATFORM)/dial2.h tests/host/test_dial2.c src
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_dial2.c -o $@
+ 
++$(TEST)/test_ispshift: src/platform/$(PLATFORM)/ispshift.h tests/host/test_ispshift.c src/sdk/include/omk_ispb.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_ispshift.c -o $@
++
+ # HELLO.OMM and hello.elf for the loader and mkmod tests, when the MN10300 toolchain is there
+ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+@@ -311,7 +315,7 @@ test-hello:
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_hook $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens \
+-              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(TEST)/test_ispshift $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # One kind's host tests (BUILD)
+ test-host: $(HOST_TESTS) test-hello
+diff --git a/docs/formats/isp.md b/docs/formats/isp.md
+index 323e7ff..ed50462 100644
+--- a/docs/formats/isp.md
++++ b/docs/formats/isp.md
+@@ -87,7 +87,7 @@ camera RGB after white balance and the camera's matrix -> MATRIX -> GAMMA R/G/B
+ | Offset | Type | Field |
+ |---|---|---|
+ | 0 | u16 | layout, 1 |
+-| 2 | u16 | present parts: bit 0 matrix, 1 gamma, 2 tone, 3 Cb/Cr gains, 4 sectors. A part that is not present keeps the base mode's |
++| 2 | u16 | present parts: bit 0 matrix, 1 gamma, 2 tone, 3 Cb/Cr gains, 4 sectors, 5 (core API 25) sector shifts: only the hue shift and luma addition of each record, over the camera's own records (bit 4 wins). A part that is not present keeps the base mode's |
+ | 4 | u16 | base picture mode (`MODE_COLORTONE` value; 2 = Natural): its other settings (sharpness, noise filter and so on) stay |
+ | 6 | u16 | 0 |
+ | 8 | s16[9] | the look's matrix F, row-major, Q7 (128 = 1.0); every row sums to 128 (white stays white; a reader refuses another sum). Applied after the camera's white balance and its own colour matrix: OM5M2 core writes S+80 = F x (the camera's matrix of the frame), so the camera keeps its matrix for the light |
+diff --git a/docs/platform/om5m2/color-pipeline.md b/docs/platform/om5m2/color-pipeline.md
+index dcae844..0c7e1cb 100644
+--- a/docs/platform/om5m2/color-pipeline.md
++++ b/docs/platform/om5m2/color-pipeline.md
+@@ -276,6 +276,7 @@ hardware and owns the order (firmware code).
+ | sectors | the 12 records, the mask, the 10 weight pointers |
+ | gamma | the 3 gamma pointers |
+ | tone | the tone pointer, and clears bit 0x100 of S+4 |
++| sector shifts (API 25; not with sectors) | the hue shift (+18) and luma addition (+22) of each of the 12 records; the camera's windows, chroma additions, mask and weights stay |
+ 
+ **Eligible jobs:** development jobs (type 0 or 16) with a picture mode code below 100 (no ART, scene or special codes),
+ no log gamma and no HLG, and in the module's scope (live view by the subtype byte 0x01, stills otherwise). The service
+@@ -328,6 +329,9 @@ The ISP service is API 13 of the SDK (`omk_api.h`; the module side is described
+ | `isp_scope(m, scope)` | which jobs get the tables: `OMK_ISP_LIVE` and/or `OMK_ISP_STILLS`; default stills; call before `isp_override` |
+ | `isp_override(m, block, size)` | publish an `ISPB` block (copied; the caller may free it); `NULL` - back to the camera's own tables |
+ | `isp_census(m, on)` | log every colour job (CPU, pipe, type and subtype, code, ext, change mask) at debug level |
++| `isp_camera_gamma(m, kind, gamma, id)` (API 25) | copy the camera's own gamma R, G, B of the last live view or still development job, as the builder made it before any override, and an id that changes when the camera uses other tables: the base for a module's own curves over the camera's |
++| `isp_camera_tone(m, kind, tone, id)` (API 25) | copy the camera's own tone on Y (256 values 0..1023, the tone part's form) of the last live view or still development job, as the builder made it before any override (the linear tone when the job's tone is off), and an id: the base for a module's tone curve laid over the camera's |
++| `isp_mode_base(m, kind, mode, tone, gains, code)` (API 25) | the tone (256 values, before the highlights and shadows) and the Cb/Cr gains that the camera's own choice gives picture mode `mode` (`OMK_BASE_VIVID`, `_NATURAL`, `_MUTED`, `_PORTRAIT`...) for the last live view or still development job's block with its mode code replaced (its contrast, gradation and saturation stay), and the camera's own Cb/Cr of that job before any override: a module lays the differences between two modes over the camera's own. The firmware's functions are called (they only read the block and ROM tables); the sector tables are not given |
+ 
+ Results: 0; -1 a bad block; -2 too soon (the class's minimum interval - the module retries later); -3 no service
+ (other firmware, hooks not installed); -4 the first call was not from `module_init`; -5 another module owns the
+diff --git a/docs/sdk.md b/docs/sdk.md
+index d525010..1e88732 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -336,6 +336,9 @@ ND16 and works as it always did ([modules/livend/README.md](modules/livend/READM
+ | `int isp_scope(omk_mod *m, u32 scope)` | 13 | which jobs get the tables: `OMK_ISP_LIVE` (live view, also what the camera meters and focuses on) and/or `OMK_ISP_STILLS` (the default). Call before `isp_override` |
+ | `int isp_override(omk_mod *m, const void *block, u32 size)` | 13 | publishes the platform's ISP block (the `ISPB` section of an `.isp` file, [formats/isp.md](formats/isp.md), layout in `omk_ispb.h`); copied, may be freed after the call. `block` 0 - back to the camera's own tables |
+ | `int isp_census(omk_mod *m, int on)` | 13 | 1 - log the jobs of the colour path at debug level; 0 - stop. A debug build of `core` only: a release build returns -1 |
++| `int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id)` | 25 | the camera's own gamma R, G, B (3 x 256, 0..4095) of the last live view or still job, before any override; `*id` names the tables |
++| `int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id)` | 25 | the camera's own tone on Y (256, 0..1023, the ISPB tone form) of that job; the linear tone when its tone is off |
++| `int isp_mode_base(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code)` | 25 | the tone and Cb/Cr gains the camera would choose for that job with picture mode `mode` (`OMK_BASE_*`); `gains[2]`, `[3]` the job's own Cb, Cr; -6 the job's mode is no picture mode |
+ 
+ - The first module to call any of the three owns the service; that first call must come from `module_init` (the hooks
+   go in then).
+@@ -343,6 +346,11 @@ ND16 and works as it always did ([modules/livend/README.md](modules/livend/READM
+   call not from `module_init`; -5 - another module owns it.
+ - Rates: a change of the gamma or the sector weight tables (another preset) at most once a second; a change of only the
+   matrix, the Cb/Cr gains, the sector records or the tone (an edit) every 40 ms, applied at once in live view.
++- From API 25: a block may carry only the sector records' hue shifts and luma additions (`OMK_ISPB_P_SHIFTS`) over the
++  camera's own; a matrix row may sum to 32..512 (its channel's gain, 128 keeps white); no new tables during a half-press
++  or a transition of the camera (-2: the owner tries again) - a table change there restarted the camera.
++- The camera's own gamma, tone and mode base answer -2 until the camera has developed a picture or live view since
++  start (the emulator never has one).
+ 
+ ### 4.14a. Services between modules
+ 
+diff --git a/src/core/api.c b/src/core/api.c
+index 90e0f99..be87457 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -383,6 +383,7 @@ static const omk_api api = {
+     nd_steps,
+     svc_offer, svc_find,
+     api_on_named,
++    isp_camera_gamma, isp_camera_tone, isp_mode_base,
+ };
+ 
+ const omk_api *omk_api_get(void)
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 0116a9d..fc6a382 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -296,6 +296,10 @@ int drv_isp_set(const u8 *block, u32 size);
+ void drv_isp_census(int on);
+ void drv_isp_scope(u32 scope);             /* OMK_ISP_LIVE | OMK_ISP_STILLS */
+ void drv_isp_service(u32 now);
++int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id);   /* API 25: the camera's own gamma, 0, -1 none yet, -3 */
++int drv_isp_camera_tone(u32 still, u16 *out, u32 *id);    /* API 25: the camera's own tone, 0, -1 none yet, -3 */
++/* API 25: a picture mode's tone and Cb/Cr gains on the last job's block, the camera's own gains; 0, -1 none yet, -3, -4 */
++int drv_isp_mode_base(u32 still, u32 mode, u16 *tone, u16 *gains, u32 *code);
+ /* The grain mask (core 1.21): the weight table of the mask pass (stage 0x900) of jobs with key `key`, built from w - the
+  * weight 0..1023 by the picture's 8-bit Y after the look's tone (256 entries) - through the published tone (no tone: the
+  * identity); 0 - off. 0, -2 too soon (40 ms between tables; again later), -3 no service. drv_isp_tone_seq changes when the
+diff --git a/src/core/include/omk_isp.h b/src/core/include/omk_isp.h
+index bc8954b..6539931 100644
+--- a/src/core/include/omk_isp.h
++++ b/src/core/include/omk_isp.h
+@@ -7,6 +7,9 @@
+ int isp_override(omk_mod *m, const void *block, u32 size);
+ int isp_census(omk_mod *m, int on);
+ int isp_scope(omk_mod *m, u32 scope);
++int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
++int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id);
++int isp_mode_base(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code);
+ void isp_service(u32 now);                  /* core loop while running: counters and the census to the log */
+ void isp_drop_module(omk_mod *m);           /* the owner failed module_init: stock tables, the service is free */
+ const char *isp_owner(void);                /* the service's module, 0 - none (core's summary, main.c) */
+diff --git a/src/core/isp.c b/src/core/isp.c
+index 7fe9195..042276a 100644
+--- a/src/core/isp.c
++++ b/src/core/isp.c
+@@ -5,6 +5,8 @@
+ #include "omk_mod.h"
+ #include "omk_isp.h"
+ #include "omk_ispb.h"
++#include "omk_drv.h"
++#include "omk_power.h"
+ 
+ static omk_mod *owner;
+ static int failed;
+@@ -37,12 +39,27 @@ static int take(omk_mod *m)
+     return 0;
+ }
+ 
++/* On a camera: a half-press out of a module's tool page, its
++ * look's tables put back 7 ms into the half-press, then the camera restarted 100 ms later. No new tables while the
++ * camera is in a half-press or a transition, nor UI_SETTLE_MS after (power_ui_held, as core's card writes): -2, too
++ * soon - the owner tries again at its next step */
++static u32 held_back;
++
+ int isp_override(omk_mod *m, const void *block, u32 size)
+ {
+     int rc = take(m), k;
++    u32 app, keys;
++    int st;
+ 
+     if (rc)
+         return rc;
++    st = drv_ui_state(&app, &keys);
++    if (power_ui_held() || st == DRV_UI_HALF || st == DRV_UI_TRANSIENT) {
++        if (!held_back++)
++            log_printf(OMK_LOG_INFO, "isp: new tables wait for the half-press or transition to pass (first of them)");
++        return -2;
++    }
++    held_back = 0;
+     rc = drv_isp_set(block, size);
+     if (rc >= 0) {
+         k = mono;
+@@ -87,6 +104,40 @@ int isp_scope(omk_mod *m, u32 scope)
+     return 0;
+ }
+ 
++int isp_camera_gamma(omk_mod *m, u32 kind, u16 *gamma, u32 *id)
++{
++    int rc = take(m);
++
++    if (rc)
++        return rc;
++    if (!gamma || !id || (kind != OMK_ISP_LIVE && kind != OMK_ISP_STILLS))
++        return -1;
++    return drv_isp_camera_gamma(kind == OMK_ISP_STILLS, gamma, id) ? -2 : 0;
++}
++
++int isp_camera_tone(omk_mod *m, u32 kind, u16 *tone, u32 *id)
++{
++    int rc = take(m);
++
++    if (rc)
++        return rc;
++    if (!tone || !id || (kind != OMK_ISP_LIVE && kind != OMK_ISP_STILLS))
++        return -1;
++    return drv_isp_camera_tone(kind == OMK_ISP_STILLS, tone, id) ? -2 : 0;
++}
++
++int isp_mode_base(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code)
++{
++    int rc = take(m);
++
++    if (rc)
++        return rc;
++    if (!tone || !gains || !OMK_BASE_OK(mode) || (kind != OMK_ISP_LIVE && kind != OMK_ISP_STILLS))
++        return -1;
++    rc = drv_isp_mode_base(kind == OMK_ISP_STILLS, mode, tone, gains, code);
++    return rc == -1 ? -2 : rc == -4 ? -6 : rc;
++}
++
+ int isp_mono(void)
+ {
+     return mono;
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index aee393e..4210a5f 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -5,6 +5,8 @@ f_fopen = 0x606aa3bd;
+  * widens the bytes to UTF-16 (up to 260) and opens through 0x606bd524 -> 0x606bd2f9, the walk findfirst uses for its mask */
+ f_fopen_flags = 0x606ab771;
+ f_fread = 0x606aa54e;
++fw_mode_tone = 0x603e7f72;                  /* API 25: the tone choice of a job block */
++fw_mode_k = 0x603e6f79;                     /* API 25: its Cb/Cr gain choice */
+ f_fwrite = 0x606aa444;
+ f_fclose = 0x606aa3c6;
+ f_findfirst = 0x606ab917;                 /* a0 mask "X:\DIR\*.EXT", a1 entry (280 bytes) -> d0 handle, -1 none */
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index 2a03dd1..b343169 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -28,6 +28,8 @@
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
++#include "ispshift.h"
++#include "memread.h"
+ 
+ #define H2_SITE 0x6037c519
+ #define H1_SITE 0x603e8fba
+@@ -50,7 +52,8 @@
+ #define P_TONE 4
+ #define P_SECTORS 16
+ #define P_MATRIX 1
+-#define P_ALL (P_MATRIX | P_SAT | P_GAMMA | P_TONE | P_SECTORS)
++#define P_SHIFTS 32                         /* API 22: the records' hue shifts and luma additions only (ispshift.h) */
++#define P_ALL (P_MATRIX | P_SAT | P_GAMMA | P_TONE | P_SECTORS | P_SHIFTS)
+ #define FULL_TURN 32767                     /* the widest hue window: the whole circle (15-bit field) */
+ 
+ /* The colour structure S and the job */
+@@ -75,6 +78,12 @@
+ #define B_KIND_LIVE 0x01                    /* the low byte of B+28 in live view (0x07 in a still, T0 census) */
+ #define SCOPE_LIVE 1
+ #define SCOPE_STILLS 2
++#define B_MODE 8                            /* the picture mode's code: u8 +8 << 24 | u8 +9 << 16 | u16 +10 (1 Vivid, 2 Natural,
++                                               3 Muted, 4 Portrait, 5 Monotone, 8 e-Portrait, 10 Underwater...) */
++#define B_TAIL 1792                         /* +1796 contrast, +1797 gradation, +1798 saturation (s8), +1808, +1809 below */
++#define CAMB_HEAD 52                        /* API 25: what the firmware's tone and gain choice reads of the job block */
++#define CAMB_TAIL 48
++#define CAMB (CAMB_HEAD + CAMB_TAIL)
+ #define B_LOG 1808                          /* u8: not 0 - a log gamma */
+ #define B_HLG 1809                          /* u8: not 0 - HLG */
+ 
+@@ -135,6 +144,13 @@ typedef struct {
+     mkeep_t keep[CPUS][MASK_KEEP];
+     u32 keep_next[CPUS];
+     u32 evicted[CPUS];                      /* track(): a remembered S gave its place to a new one (all TRACK in use) */
++    u32 camg[2][3];                         /* API 25: the camera's own gamma R, G, B of the last development job, before
++                                               ours: [0] live view, [1] stills (drv_isp_camera_gamma) */
++    u32 camt[2];                            /* API 25: the camera's own tone (S+2608) of the last development job, before
++                                               ours: [0] live view, [1] stills; 1 - the tone off (linear); 0 - none yet */
++    u32 camb_n[2];                          /* API 25: development jobs whose block went into camb; 0 - none yet */
++    u8 camb[2][CAMB];                       /* API 25: their job block's mode fields, B+0..51 and B+1792..1839 */
++    u32 camk[2];                            /* API 25: the camera's own Cb | Cr << 16 (S+124, S+126) of those jobs */
+ } isp_t;
+ /* The hooks' counters for the log (drv_isp_service, a debug build's lines): a release build neither writes nor reads
+  * them - the latch's seq and the tracks are functional, not counters */
+@@ -251,6 +267,22 @@ static int is_mask(u32 p)
+     return ring && p >= ring && p < ring + MASK_RING * 512;
+ }
+ 
++/* Is this tone pointer one of the tone ring's (a published tone) */
++static int is_ring(u32 p)
++{
++    u32 ring = slot()[3];
++
++    return ring && p >= ring && p < ring + TONE_RING * 512;
++}
++
++/* Is this gamma pointer one of ours (a published table set): an S the builder did not rebuild still holds it */
++static int is_ours_gamma(u32 p)
++{
++    u32 tab = slot()[2];
++
++    return tab && p >= tab && p < tab + 2 * sizeof(tables_t);
++}
++
+ /* The grain mask at the writer's entry (after the look's tables): the mask pass of the grain's jobs gets our table as its
+  * tone, the S's own tone kept; on another pass of an S that still holds our table, that tone goes back (the firmware's
+  * builder rebuilds S+2608 only when its change mask says so) */
+@@ -297,7 +329,7 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     volatile track_t *e;
+     volatile desc_t *d;
+     u8 *B;
+-    u32 cpu, ext, gen, sgen, seq, type, code, i, n, want, did = 0;
++    u32 cpu, ext, gen, sgen, seq, type, code, i, n, want, cur, did = 0;
+     s16 mat0[9];
+ 
+     if (!s || !S || !ctx)
+@@ -342,6 +374,38 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+     (void)base;
+     (void)mask;
+ #endif
++    /* The camera's own gamma, as the builder made it for this job (it writes the pointers in every build), before ours:
++     * the base a module may need for curves of its own (drv_isp_camera_gamma). Every development job, any scope */
++    if (B && ((type & 0xff) == 0 || (type & 0xff) == 16) && code < 100 && !B[B_LOG] && !B[B_HLG]) {
++        volatile u32 *g = s->camg[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1];
++
++        /* not ours: an S the builder did not rebuild still points at the gamma we gave it, and taking that as the
++           camera's made a module lay its curve over its own again at each publish (on a camera, Blacks crept down a step
++           a second, on after the module's screen closed). The last camera gamma seen then stays */
++        if (!is_ours_gamma(((u32 *)(S + S_GAMMA))[0]) && !is_ours_gamma(((u32 *)(S + S_GAMMA))[1]) &&
++            !is_ours_gamma(((u32 *)(S + S_GAMMA))[2]))
++            for (i = 0; i < 3; i++)
++                g[i] = ((u32 *)(S + S_GAMMA))[i];
++        /* The tone too (drv_isp_camera_tone): not one of ours - an S the builder did not rebuild still holds the tone
++         * we gave it (the ring) or the grain's mask, and then the last one seen stays */
++        cur = *(u32 *)(S + S_TONE);
++        if (*(u32 *)(S + S_FLAGS) & 0x100)
++            s->camt[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1] = 1;
++        else if (cur && !is_mask(cur) && !is_ring(cur))
++            s->camt[(type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1] = cur;
++        /* The job block's mode fields and the camera's own Cb/Cr gains (drv_isp_mode_base). An S the builder did not
++         * rebuild may still hold the gains we gave it: those equal to the ones published are not taken */
++        n = (type >> 16 & 0xff) == B_KIND_LIVE ? 0 : 1;
++        for (i = 0; i < CAMB_HEAD; i++)
++            s->camb[n][i] = B[i];
++        for (i = 0; i < CAMB_TAIL; i++)
++            s->camb[n][CAMB_HEAD + i] = B[B_TAIL + i];
++        s->camb_n[n]++;
++        d = &s->desc[s->seq & 1];
++        want = (u32)*(u16 *)(S + S_CB) | (u32)*(u16 *)(S + S_CR) << 16;
++        if (!s->gen || !(d->present & P_SAT) || want != ((u32)d->cb | (u32)d->cr << 16))
++            s->camk[n] = want;
++    }
+     gen = s->gen;
+     sgen = s->sgen;
+     if (gen && eligible(s, B, type, code)) {
+@@ -369,7 +433,8 @@ void drv_isp_writer(u32 base, u8 *S, u8 *ctx, u32 mask)
+                 *(u32 *)(S + S_MASK) = d->mask;
+                 for (i = 0; i < 10; i++)
+                     ((u32 *)(S + S_LUT))[i] = d->lut[i];
+-            }
++            } else if (d->present & P_SHIFTS)
++                isp_shifts_put(S + S_RECORDS, d->rec);
+             if (d->present & P_GAMMA)
+                 for (i = 0; i < 3; i++)
+                     ((u32 *)(S + S_GAMMA))[i] = d->gamma[i];
+@@ -542,11 +607,15 @@ static int block_bad(const u8 *b, u32 present)
+                                            get16(r + 6) > 1023 || get16(r + 8) > 1023 || get16(r + 10) > 1023))
+             return -1;
+     }
+-    /* the look's matrix F: Q7, every row sums to 128 (white stays white) */
++    /* the look's matrix F: Q7. A row's sum is its channel's gain: 128 keeps white white; a white balance moves it
++     * (a module's white balance tool on the camera: every WB shift was refused while the sums had to be 128). Gains
++     * 0.25 .. 4 */
+     if (present & P_MATRIX)
+-        for (k = 0; k < 3; k++)
+-            if ((s16)get16(b + 8 + 6 * k) + (s16)get16(b + 10 + 6 * k) + (s16)get16(b + 12 + 6 * k) != 128)
++        for (k = 0; k < 3; k++) {
++            s32 sum = (s16)get16(b + 8 + 6 * k) + (s16)get16(b + 10 + 6 * k) + (s16)get16(b + 12 + 6 * k);
++            if (sum < 32 || sum > 512)
+                 return -1;
++        }
+     /* weight profiles: node values s16 Q14 within -1.0..16383/16384 (the hardware holds 1/64 steps up to 63/64) */
+     for (k = 0; k < 12 * 7 * 16; k++) {
+         n = get16(b + 2376 + 2 * k);
+@@ -729,6 +798,116 @@ int drv_isp_grain_mask(u32 key, const u16 *w)
+ }
+ 
+ /* Core task: the pacing stamps; in a debug build also the census and the counters to the log, every 5 s */
++/* Core task: the camera's own gamma R, G, B (3 x 256 u16, 0..4095) of the last live view (still 0) or still (1) development
++ * job, read past the cache; *id names the three tables (another id - other tables). 0; -1 no such job seen yet (or a table
++ * outside RAM); -3 no service */
++int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
++{
++    volatile isp_t *s = isp();
++    u32 p[3], at, c, k;
++
++    if (!installed || !s)
++        return -3;
++    for (c = 0; c < 3; c++)
++        p[c] = s->camg[still ? 1 : 0][c];
++    for (c = 0; c < 3; c++)
++        if (!p[c] || mem_read_ok(p[c], 512, &at))
++            return -1;
++    for (c = 0; c < 3; c++) {
++        mem_read_ok(p[c], 512, &at);
++        for (k = 0; k < 256; k++)
++            out[256 * c + k] = ((const volatile u16 *)at)[k];
++    }
++    *id = p[0] ^ (p[1] << 1 | p[1] >> 31) ^ (p[2] << 2 | p[2] >> 30);
++    return 0;
++}
++
++/* Core task: the camera's own tone (256 u16, 0..1023) of the last live view (still 0) or still (1) development job, read
++ * past the cache; the tone off - the linear one, round(i * 1023 / 255); *id names the table (another id - another table).
++ * 0; -1 no such job seen yet (or a table outside RAM); -3 no service */
++int drv_isp_camera_tone(u32 still, u16 *out, u32 *id)
++{
++    volatile isp_t *s = isp();
++    u32 p, at, k;
++
++    if (!installed || !s)
++        return -3;
++    p = s->camt[still ? 1 : 0];
++    if (p == 1) {
++        for (k = 0; k < 256; k++)
++            out[k] = (u16)((k * 1023 + 127) / 255);
++        *id = 1;
++        return 0;
++    }
++    if (!p || mem_read_ok(p, 512, &at))
++        return -1;
++    for (k = 0; k < 256; k++)
++        out[k] = ((const volatile u16 *)at)[k];
++    *id = p;
++    return 0;
++}
++
++u32 drv_fw_mode_tone(u8 *B, u8 *flag);     /* thunks.s: the firmware's tone choice (0x603e7f72): the table, 0 none */
++void drv_fw_mode_k(u8 *B, u16 *cb, u16 *cr); /* thunks.s: the firmware's Cb/Cr gain choice (0x603e6f79), 256 1x */
++
++/* Core task: the tone (256 u16, as drv_isp_camera_tone) and the Cb/Cr gains that the camera's own choice (the tone of
++ * e148, 0x603e85e4; the gains, 0x603e73d3) gives picture mode `mode` for the last live view (still 0) or still (1)
++ * development job's block as it was, its mode code replaced: that job's contrast, gradation and saturation stay. The
++ * block's stage and its +1838 are cleared (the passes that take no tone). gains[2], gains[3]: the camera's own Cb and Cr
++ * of that job; *code: its own mode. Both choices only read the block and ROM tables (fw 1.1). 0; -1 no job yet (or a
++ * table outside RAM); -3 no service; -4 the job's mode is no picture mode or Colour Profile */
++int drv_isp_mode_base(u32 still, u32 mode, u16 *tone, u16 *gains, u32 *code)
++{
++    static u8 fb[B_TAIL + CAMB_TAIL + 16] __attribute__((aligned(4)));   /* static: the core task's stack */
++    volatile isp_t *s = isp();
++    u32 w = still ? 1 : 0, i, n, seen, own, p, at, k;
++    u8 flag = 0;
++    u16 cb = 256, cr = 256;
++
++    if (!installed || !s)
++        return -3;
++    for (n = 0; n < 3; n++) {               /* a job may write it meanwhile: the copy again until it stays */
++        seen = s->camb_n[w];
++        if (!seen)
++            return -1;
++        for (i = 0; i < sizeof(fb); i++)
++            fb[i] = 0;
++        for (i = 0; i < CAMB_HEAD; i++)
++            fb[i] = s->camb[w][i];
++        for (i = 0; i < CAMB_TAIL; i++)
++            fb[B_TAIL + i] = s->camb[w][CAMB_HEAD + i];
++        k = s->camk[w];
++        if (s->camb_n[w] == seen)
++            break;
++    }
++    own = (u32)fb[B_MODE] << 24 | (u32)fb[B_MODE + 1] << 16 | *(u16 *)(fb + B_MODE + 2);
++    if (code)
++        *code = own;
++    if (!(own >= 1 && own <= 11) && !(own >= 2000 && own <= 2003))
++        return -4;
++    *(u16 *)(fb + B_STAGE) = 0;
++    *(u16 *)(fb + 1838) = 0;
++    fb[B_MODE] = 0;
++    fb[B_MODE + 1] = 0;
++    *(u16 *)(fb + B_MODE + 2) = (u16)mode;
++    p = drv_fw_mode_tone(fb, &flag);
++    if (!p) {
++        for (i = 0; i < 256; i++)
++            tone[i] = (u16)((i * 1023 + 127) / 255);
++    } else {
++        if (mem_read_ok(p, 512, &at))
++            return -1;
++        for (i = 0; i < 256; i++)
++            tone[i] = ((const volatile u16 *)at)[i];
++    }
++    drv_fw_mode_k(fb, &cb, &cr);
++    gains[0] = cb;
++    gains[1] = cr;
++    gains[2] = k ? (u16)k : 256;
++    gains[3] = k ? (u16)(k >> 16) : 256;
++    return 0;
++}
++
+ void drv_isp_service(u32 now)
+ {
+ #ifdef OMK_DEBUG
+diff --git a/src/platform/om5m2/fw1100/ispshift.h b/src/platform/om5m2/fw1100/ispshift.h
+new file mode 100644
+index 0000000..8544f96
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/ispshift.h
+@@ -0,0 +1,24 @@
++/* The sector shifts part of an ISP block (OMK_ISPB_P_SHIFTS, API 22): the hue shift and the luma addition of each of the 12
++ * sector records replace the camera's own in S; the windows, reciprocals, chroma additions, the enable mask and the weight
++ * tables stay what the camera's colour builder made. Shared by ispdrv.c (the writer hook) and the host test. The records
++ * are S+688.. on fw1100 (ispdrv.c S_RECORDS); src is the block's records as published (desc_t.rec). */
++#ifndef ISPSHIFT_H
++#define ISPSHIFT_H
++
++#include "omk_types.h"
++#include "omk_ispb.h"
++
++static inline void isp_shifts_put(u8 *recs, const volatile u8 *src)
++{
++    u32 k;
++
++    for (k = 0; k < 12; k++) {
++        u8 *r = recs + OMK_ISPB_REC_SIZE * k;
++        const volatile u8 *q = src + OMK_ISPB_REC_SIZE * k;
++
++        *(u16 *)(r + OMK_ISPB_REC_HUE) = *(const volatile u16 *)(q + OMK_ISPB_REC_HUE);
++        *(u16 *)(r + OMK_ISPB_REC_LUMA) = *(const volatile u16 *)(q + OMK_ISPB_REC_LUMA);
++    }
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index d859151..511243a 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -5,6 +5,7 @@
+ 	.text
+ 	.global	_drv_findfirst, _drv_findnext, _drv_findclose
+ 	.global	_drv_fopen_long
++	.global	_drv_fw_mode_tone, _drv_fw_mode_k
+ 	.global	_start, _drv_fopen, _drv_fread, _drv_fwrite, _drv_fclose, _drv_sleep, _drv_ticks, _drv_setting_read
+ 	.global	_drv_ev_create, _drv_ev_wait, _drv_ev_set, _drv_ev_clear
+ 	.global	_drv_key_api, _drv_app_event
+@@ -68,6 +69,29 @@ _drv_fread:
+ 	add	4,sp
+ 	rets
+ 
++# The firmware's tone choice for a job block (0x603e7f72, as e148 at 0x603e85e4): d0 the block, d1 a flag byte out.
++# Returns the tone table (256 u16) or 0. It only reads the block and ROM tables
++_drv_fw_mode_tone:
++	mov	d0,a0
++	mov	d1,a1
++	mov	d1,d0
++	add	-4,sp
++	call	fw_mode_tone,[d2,d3,a2,a3],24
++	add	4,sp
++	mov	a0,d0
++	rets
++
++# The firmware's Cb/Cr gain choice for a job block (0x603e6f79, as at 0x603e73d3): d0 the block, d1 Cb out (u16),
++# (12,sp) Cr out (u16). It only reads the block and ROM tables
++_drv_fw_mode_k:
++	mov	d0,a0
++	mov	d1,a1
++	mov	(12,sp),d0
++	add	-4,sp
++	call	fw_mode_k,[d2,d3,a2,a3],24
++	add	4,sp
++	rets
++
+ _drv_fwrite:
+ 	mov	d0,a0
+ 	mov	d1,d0
+diff --git a/src/sdk/include/omk_api.h b/src/sdk/include/omk_api.h
+index ef75c22..0bfe570 100644
+--- a/src/sdk/include/omk_api.h
++++ b/src/sdk/include/omk_api.h
+@@ -8,7 +8,7 @@
+ #include "omk_types.h"
+ #include "omk_events.h"
+ 
+-#define OMK_API_VERSION 24
++#define OMK_API_VERSION 25
+ 
+ #define OMK_LOG_OFF 0
+ #define OMK_LOG_ERROR 1
+@@ -238,7 +238,10 @@ typedef struct {
+      * module_init (the hooks go in then). isp_override: the platform's ISP block - for OM5M2 the ISPB section of an .isp
+      * file (OMKit/docs/formats/isp.md, section 5), copied, may be freed after the call; 0 - back to the camera's own tables.
+      * A change of the gamma or the sector weight tables (another preset) once a second at most; from core 1.02 a change
+-     * of only the matrix, Cb/Cr, the sector records or the tone (an edit) every 40 ms, at once in live view. isp_census: the jobs of the colour path to the log at debug level (1 on, 0 off).
++     * of only the matrix, Cb/Cr, the sector records or the tone (an edit) every 40 ms, at once in live view. From API 25 a
++     * block may carry only the sector records' hue shifts and luma additions (OMK_ISPB_P_SHIFTS) over the camera's own, and a
++     * matrix row may sum to 32..512 (its channel's gain). No new tables while the camera is in a half-press or a
++     * transition (-2, too soon: the owner tries again). isp_census: the jobs of the colour path to the log at debug level (1 on, 0 off).
+      * 0; -1 a bad block; -2 too soon; -3 no service (other firmware, hooks failed); -4 the first call not from module_init;
+      * -5 another module owns it */
+     int (*isp_override)(omk_mod *m, const void *block, u32 size);
+@@ -377,12 +380,36 @@ typedef struct {
+      * events - only from module_init, the same phases, priorities, next() and [NAME] event_<name> overrides. 0; -1 no
+      * such event (or its extension failed); -2 the phase is not allowed; -3 not from module_init; -4 no handler slots */
+     int (*on_named)(omk_mod *m, const char *name, u32 phase, int priority, omk_handler fn, void *ctx);
++
++    /* API 25. The ISP owner's view of what the camera itself builds, before any override - the base for a module's own
++     * curves over the camera's. Only the ISP service's owner (as isp_override); `kind` OMK_ISP_LIVE or OMK_ISP_STILLS: the
++     * last live view or still development job. *id names the tables: another id - the camera now uses other ones.
++     * isp_camera_gamma: its gamma R, G, B (3 x 256 u16, 0..4095, gamma[256 * channel + node]).
++     * isp_camera_tone: its tone on Y (256 u16, 0..1023, the ISPB tone part's form; the tone off - the linear tone).
++     * isp_mode_base: the camera's own choice of the tone and the Cb/Cr gains for that job's block with picture mode `mode`
++     * (OMK_BASE_*) in place of its own (its contrast, gradation and saturation stay): tone as above, the mode's curve
++     * before the camera's highlights and shadows; gains[0], [1] the mode's Cb, Cr (256 - 1x); gains[2], [3] the camera's
++     * own Cb, Cr of that job; *code (may be 0) that job's own mode. All: 0; -1 bad arguments; -2 no such job seen yet (no
++     * picture or live view since start; the emulator never has one); -3, -4, -5 as isp_override; isp_mode_base also -6:
++     * that job's mode is no picture mode */
++    int (*isp_camera_gamma)(omk_mod *m, u32 kind, u16 *gamma, u32 *id);
++    int (*isp_camera_tone)(omk_mod *m, u32 kind, u16 *tone, u32 *id);
++    int (*isp_mode_base)(omk_mod *m, u32 kind, u32 mode, u16 *tone, u16 *gains, u32 *code);
+ } omk_api;
+ 
+ #define OMK_ND_STOCK 4                      /* API 22: ND16, the camera's own highest step */
+ 
+ #define OMK_ISP_LIVE 1
+ #define OMK_ISP_STILLS 2
++/* API 25. The camera's picture modes as a base (isp_mode_base): the firmware's own mode codes */
++#define OMK_BASE_VIVID 1
++#define OMK_BASE_NATURAL 2
++#define OMK_BASE_MUTED 3
++#define OMK_BASE_PORTRAIT 4
++#define OMK_BASE_MONOTONE 5
++#define OMK_BASE_EPORTRAIT 8
++#define OMK_BASE_UNDERWATER 10
++#define OMK_BASE_OK(m) ((m) >= 1 && (m) <= 10 && (m) != 6 && (m) != 7 && (m) != 9)
+ 
+ /* Pictures of profiles (API 8). prof: OMK_PROF_COLOR(n) or OMK_PROF_MONO(n) */
+ #define OMK_PROF_ICON_NORMAL 0              /* mode icon: the picture mode strip */
+diff --git a/src/sdk/include/omk_ispb.h b/src/sdk/include/omk_ispb.h
+index 3e2c4c0..ef357e9 100644
+--- a/src/sdk/include/omk_ispb.h
++++ b/src/sdk/include/omk_ispb.h
+@@ -12,6 +12,8 @@
+ #define OMK_ISPB_P_TONE 4                   /* the tone on Y */
+ #define OMK_ISPB_P_GAINS 8                  /* the Cb/Cr gains */
+ #define OMK_ISPB_P_SECTORS 16               /* the sector records and profiles */
++#define OMK_ISPB_P_SHIFTS 32                /* API 22: only the hue shift and luma addition of each record, over the camera's
++                                               own records (windows, chroma additions, profiles, mask stay); P_SECTORS wins */
+ #define OMK_ISPB_MATRIX 8                   /* s16[9], Q7, rows sum to 128 */
+ #define OMK_ISPB_CB 28                      /* u16 k_Cb, Q8 */
+ #define OMK_ISPB_CR 30                      /* u16 k_Cr, Q8 */
+@@ -20,6 +22,10 @@
+ #define OMK_ISPB_SECTOR_MASK 2080           /* u16: the sectors enabled */
+ #define OMK_ISPB_SECTORS 2088               /* 12 records of 24 bytes */
+ #define OMK_ISPB_PROFILES 2376              /* s16[12][7][16] */
++#define OMK_ISPB_REC_SIZE 24                /* a sector record */
++#define OMK_ISPB_REC_HUE 18                 /* s16 in a record: the hue shift, 32768 = one turn */
++#define OMK_ISPB_REC_CHROMA 20              /* s16: the chroma addition */
++#define OMK_ISPB_REC_LUMA 22                /* s16: the luma addition */
+ #define OMK_ISPB_SIZE 5064
+ #define OMK_ISPB_MONO_ROWS 2                /* matrix rows this close (Q7 steps, every column) make a black-and-white block */
+ 
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 88db7fc..6137ef1 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -711,6 +711,59 @@ int drv_isp_install(void)
+     return host_isp_ok ? 0 : 1;
+ }
+ 
++u32 host_isp_camt = 0;                  /* the camera tone's id; 0 - no job seen yet */
++
++int drv_isp_camera_tone(u32 still, u16 *out, u32 *id)
++{
++    u32 k;
++
++    if (!host_isp_ok)
++        return -3;
++    if (!host_isp_camt)
++        return -1;
++    for (k = 0; k < 256; k++)
++        out[k] = (u16)(k * 4 + still);
++    *id = host_isp_camt;
++    return 0;
++}
++
++u32 host_isp_modeb = 0;                 /* drv_isp_mode_base: the last job's own mode; 0 - no job seen yet */
++
++int drv_isp_mode_base(u32 still, u32 mode, u16 *tone, u16 *gains, u32 *code)
++{
++    u32 k;
++
++    if (!host_isp_ok)
++        return -3;
++    if (!host_isp_modeb)
++        return -1;
++    if (code)
++        *code = host_isp_modeb;
++    if (host_isp_modeb == 99)
++        return -4;
++    for (k = 0; k < 256; k++)
++        tone[k] = (u16)(k * 4 + mode + still);
++    gains[0] = gains[1] = mode == 1 ? 282 : 253;
++    gains[2] = gains[3] = 300;
++    return 0;
++}
++
++u32 host_isp_camg = 0;                  /* the camera gamma's id; 0 - no job seen yet */
++
++int drv_isp_camera_gamma(u32 still, u16 *out, u32 *id)
++{
++    u32 k;
++
++    if (!host_isp_ok)
++        return -3;
++    if (!host_isp_camg)
++        return -1;
++    for (k = 0; k < 3 * 256; k++)
++        out[k] = (u16)(k % 256 * 16 + still);
++    *id = host_isp_camg;
++    return 0;
++}
++
+ int drv_isp_set(const u8 *block, u32 size)
+ {
+     (void)size;
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index c4baa2a..f20a06f 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -31,6 +31,9 @@ extern int host_fclose_rc;               /* drv_fclose's answer */
+ extern int host_no_card;                 /* 1 - drv_fopen fails, as without a card */
+ extern int host_wakes;                   /* drv_wake calls */
+ extern int host_isp_ok, host_isp_busy;   /* drv_isp_install works; drv_isp_set answers -2 this many times */
++extern u32 host_isp_camt;                /* drv_isp_camera_tone: the id; 0 - no job seen yet */
++extern u32 host_isp_modeb;               /* drv_isp_mode_base: the last job's own mode; 0 - none yet; 99 - none of the modes */
++extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
+ 
+ extern int host_prev_ended;              /* what core_prev_ended returns */
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 02c9ee0..99cfee0 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -26,7 +26,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
+ 
+ # core parts (tests/host/test_core.c): the default group, then cfg, mem, power, the lever off without a power-off, the
+ # hold of card writes in a half-press and the build's kind, each on its own empty "card"
+-for group in all cfg mem spare power lever uihold kind; do
++for group in all cfg mem spare power lever uihold ispx kind; do
+     mkdir "$tmp/$group"
+     arg=$group
+     [ "$group" = all ] && arg=
+@@ -172,7 +172,7 @@ if [ "$out" = ok ]; then pass "filmlook edits: the blocks and the pace"; else fa
+ # of the record; the read-only probe's walk of a heap's list; the phase `raw`'s descriptor, requests, mark, guards and
+ # dump header; the column's switches; the two-dial items' steps (the grain item, the lens item); Live ND32's and ND64's
+ # virtual values
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_ndvirt; do
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_ndvirt test_ispshift; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 568b8e8..b7fd130 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1452,6 +1452,74 @@ static void test_kind(void)
+     free(t);
+ }
+ 
++/* API 25: the ISP owner's view of the camera's own gamma, tone and picture mode base; no new tables in a half-press */
++static void test_isp_extras(void)
++{
++    static omk_mod mono_mod;
++    static u8 block[OMK_ISPB_SIZE];
++    int i;
++
++    host_isp_ok = 1;
++    mono_mod.state = MOD_LOADING;
++    CHECK(isp_scope(&mono_mod, OMK_ISP_LIVE | OMK_ISP_STILLS) == 0);
++    mono_mod.state = MOD_RUNNING;
++    /* API 25: the camera's own gamma, for the owner only; none seen yet - -2; then the tables and their id */
++    {
++        static u16 camg[3 * 256];
++        static omk_mod other_mod;
++        u32 camg_id = 0;
++
++        host_isp_camg = 0;
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == -2);
++        CHECK(isp_camera_gamma(&mono_mod, 7, camg, &camg_id) == -1);
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_LIVE, 0, &camg_id) == -1);
++        host_isp_camg = 0x1234;
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == 0 && camg_id == 0x1234);
++        CHECK(camg[0] == 1 && camg[255] == 255 * 16 + 1 && camg[256 + 2] == 2 * 16 + 1);
++        CHECK(isp_camera_gamma(&mono_mod, OMK_ISP_LIVE, camg, &camg_id) == 0 && camg[3] == 3 * 16);
++        other_mod.state = MOD_RUNNING;
++        CHECK(isp_camera_gamma(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
++        host_isp_camg = 0;
++        /* API 25: the camera's own tone, the same rules */
++        host_isp_camt = 0;
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == -2);
++        CHECK(isp_camera_tone(&mono_mod, 3, camg, &camg_id) == -1);
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_LIVE, camg, 0) == -1);
++        host_isp_camt = 0x5678;
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_STILLS, camg, &camg_id) == 0 && camg_id == 0x5678);
++        CHECK(camg[0] == 1 && camg[255] == 255 * 4 + 1);
++        CHECK(isp_camera_tone(&mono_mod, OMK_ISP_LIVE, camg, &camg_id) == 0 && camg[7] == 28);
++        CHECK(isp_camera_tone(&other_mod, OMK_ISP_LIVE, camg, &camg_id) == -5);
++        host_isp_camt = 0;
++        {   /* API 25: a picture mode as a base, the same rules; -6 the job's mode is none of them */
++            u16 gains[4];
++            u32 code = 0;
++
++            host_isp_modeb = 0;
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_STILLS, OMK_BASE_VIVID, camg, gains, &code) == -2);
++            CHECK(isp_mode_base(&mono_mod, 3, OMK_BASE_VIVID, camg, gains, &code) == -1);
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, 6, camg, gains, &code) == -1);
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, OMK_BASE_VIVID, camg, 0, &code) == -1);
++            host_isp_modeb = 2001;
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_STILLS, OMK_BASE_VIVID, camg, gains, &code) == 0 && code == 2001);
++            CHECK(camg[0] == 2 && camg[255] == 255 * 4 + 2 && gains[0] == 282 && gains[3] == 300);
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, OMK_BASE_PORTRAIT, camg, gains, 0) == 0 && gains[1] == 253);
++            host_isp_modeb = 99;
++            CHECK(isp_mode_base(&mono_mod, OMK_ISP_LIVE, OMK_BASE_MUTED, camg, gains, &code) == -6 && code == 99);
++            CHECK(isp_mode_base(&other_mod, OMK_ISP_LIVE, OMK_BASE_MUTED, camg, gains, &code) == -5);
++            host_isp_modeb = 0;
++        }
++    }
++    /* a half-press or a transition: the new tables wait (-2, the owner's retry), none written */
++    memset(block, 0, sizeof(block));
++    host_ui_state = DRV_UI_HALF;
++    for (i = 0; i < 3; i++)
++        CHECK(isp_override(&mono_mod, block, sizeof(block)) == -2);
++    host_ui_state = DRV_UI_TRANSIENT;
++    CHECK(isp_override(&mono_mod, block, sizeof(block)) == -2);
++    host_ui_state = 0;
++}
++
+ int main(int argc, char **argv)
+ {
+     host_dir = argc > 1 ? argv[1] : ".";
+@@ -1472,6 +1540,8 @@ int main(int argc, char **argv)
+         test_lever();
+     else if (argc > 2 && !strcmp(argv[2], "uihold"))
+         test_ui_hold();
++    else if (argc > 2 && !strcmp(argv[2], "ispx"))
++        test_isp_extras();
+ #ifdef OMK_DEBUG
+     else if (argc > 2 && !strcmp(argv[2], "memprobe"))
+         test_memprobe();
+diff --git a/tests/host/test_ispshift.c b/tests/host/test_ispshift.c
+new file mode 100644
+index 0000000..6d75a94
+--- /dev/null
++++ b/tests/host/test_ispshift.c
+@@ -0,0 +1,71 @@
++/* Host test of the sector shifts part (src/platform/om5m2/fw1100/ispshift.h, API 22): over 12 synthetic records of the
++ * camera's (every byte its own value), the block's hue shifts and luma additions replace the camera's, and nothing else of
++ * the records changes - windows, reciprocals and chroma additions stay the camera's. Also the offsets against the
++ * format (docs/formats/isp.md section 5: hue shift, chroma addition, luma addition are the record's last three s16).
++ * Prints "ok" or the failed checks */
++#include <stdio.h>
++#include <string.h>
++
++#include "ispshift.h"
++
++static int failed;
++
++#define CHECK(c)                                                                \
++    do {                                                                        \
++        if (!(c)) {                                                             \
++            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);             \
++            failed++;                                                           \
++        }                                                                       \
++    } while (0)
++
++static u16 get(const u8 *r, u32 off)
++{
++    u16 v;
++
++    memcpy(&v, r + off, 2);
++    return v;
++}
++
++int main(void)
++{
++    static u8 cam[12 * 24] __attribute__((aligned(4))), before[12 * 24], blk[12 * 24] __attribute__((aligned(4)));
++    u32 k, i;
++
++    CHECK(OMK_ISPB_REC_SIZE == 24);
++    CHECK(OMK_ISPB_REC_HUE == 18 && OMK_ISPB_REC_CHROMA == 20 && OMK_ISPB_REC_LUMA == 22);
++    CHECK(OMK_ISPB_SECTORS + 12 * OMK_ISPB_REC_SIZE == OMK_ISPB_PROFILES);
++    CHECK((OMK_ISPB_P_SHIFTS & (OMK_ISPB_P_MATRIX | OMK_ISPB_P_GAMMA | OMK_ISPB_P_TONE | OMK_ISPB_P_GAINS |
++                                OMK_ISPB_P_SECTORS)) == 0);
++
++    for (i = 0; i < sizeof(cam); i++)
++        cam[i] = (u8)(i * 7 + 3);
++    memcpy(before, cam, sizeof(cam));
++    memset(blk, 0xee, sizeof(blk));         /* the block's other fields must not leak in */
++    for (k = 0; k < 12; k++) {
++        s16 h = (s16)(1000 * (int)k - 7000), l = (s16)(25 * (int)k - 300);
++
++        memcpy(blk + 24 * k + OMK_ISPB_REC_HUE, &h, 2);
++        memcpy(blk + 24 * k + OMK_ISPB_REC_LUMA, &l, 2);
++    }
++    isp_shifts_put(cam, blk);
++    for (k = 0; k < 12; k++) {
++        const u8 *r = cam + 24 * k, *b = before + 24 * k;
++
++        CHECK((s16)get(r, OMK_ISPB_REC_HUE) == (s16)(1000 * (int)k - 7000));
++        CHECK((s16)get(r, OMK_ISPB_REC_LUMA) == (s16)(25 * (int)k - 300));
++        CHECK(get(r, OMK_ISPB_REC_CHROMA) == get(b, OMK_ISPB_REC_CHROMA));
++        CHECK(memcmp(r, b, OMK_ISPB_REC_HUE) == 0);     /* windows and reciprocals */
++    }
++    /* a second publication of zeros brings neutral shifts and still nothing else */
++    memset(blk, 0, sizeof(blk));
++    isp_shifts_put(cam, blk);
++    for (k = 0; k < 12; k++) {
++        CHECK(get(cam + 24 * k, OMK_ISPB_REC_HUE) == 0 && get(cam + 24 * k, OMK_ISPB_REC_LUMA) == 0);
++        CHECK(memcmp(cam + 24 * k, before + 24 * k, OMK_ISPB_REC_HUE) == 0);
++        CHECK(get(cam + 24 * k, OMK_ISPB_REC_CHROMA) == get(before + 24 * k, OMK_ISPB_REC_CHROMA));
++    }
++    if (failed)
++        return 1;
++    puts("ok");
++    return 0;
++}
+-- 
+2.43.0
+
+
+From 64be0c12f460b47515c62ca474d501f9468f095a Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:37:06 +0000
+Subject: [PATCH 2/3] feat(om5m2): The platform's UI events and the om5m2.still
+ and om5m2.settings services
+
+What core shares of the sites it holds on om5m2 fw1100, declared and offered
+before any extension loads (drv_offers; docs/platform/om5m2/events.md):
+
+- Events, raised in core's own hooks of the UI settings object on CPU 0,
+  NOTIFY_AFTER only: om5m2.ui_write (a write of 111 after core's fix, with
+  the profile before and after), om5m2.ui_after_write (the write returned and
+  the picture mode was rebuilt), om5m2.ui_read (a read of 111 before the
+  fix). Modules take them with on_named.
+- om5m2.still: values core's take filter puts into a profile's still
+  parameters after its own fields (the sharpness for now); core's code on
+  any CPU, one owner per parameter.
+- om5m2.settings: the camera's settings written as its own editors write
+  them, and read through its getter - only the settings in setlist.h (the
+  profiles' and stock modes' picture settings, white balance) with values
+  their stock descriptors allow, all checked before any is written. The
+  camera saves its settings to flash itself, so nothing else can reach it.
+
+Host test test_setlist.
+---
+ Makefile                             |   6 +-
+ docs/extensions.md                   |   3 +-
+ docs/platform/om5m2/events.md        |  31 +++++
+ src/core/include/omk_drv.h           |   1 +
+ src/ext/include/omk_om5m2.h          |  51 +++++++-
+ src/platform/om5m2/fw1100/drv.c      |  57 ++++++++-
+ src/platform/om5m2/fw1100/fw.ld      |   2 +
+ src/platform/om5m2/fw1100/pictprof.c |  80 ++++++++++++
+ src/platform/om5m2/fw1100/setlist.h  | 175 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s   |  16 +++
+ tests/host/run.sh                    |   3 +
+ tests/host/test_setlist.c            |  39 ++++++
+ 12 files changed, 455 insertions(+), 9 deletions(-)
+ create mode 100644 docs/platform/om5m2/events.md
+ create mode 100644 src/platform/om5m2/fw1100/setlist.h
+ create mode 100644 tests/host/test_setlist.c
+
+diff --git a/Makefile b/Makefile
+index b806818..44e87fb 100644
+--- a/Makefile
++++ b/Makefile
+@@ -201,6 +201,10 @@ $(TEST)/test_hook: $(HOST_CORE) tests/host/test_hook.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_hook.c -o $@
+ 
++$(TEST)/test_setlist: src/platform/$(PLATFORM)/setlist.h tests/host/test_setlist.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_setlist.c -o $@
++
+ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+@@ -312,7 +316,7 @@ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/modules MOD=hello BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/ext EXT=hellox BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null 2>&1)
+ 
+-HOST_TESTS := $(TEST)/test_core $(TEST)/test_hook $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
++HOST_TESTS := $(TEST)/test_core $(TEST)/test_setlist $(TEST)/test_hook $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens \
+               $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_ndvirt $(TEST)/test_ispshift $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+diff --git a/docs/extensions.md b/docs/extensions.md
+index 73430af..7fd8f53 100644
+--- a/docs/extensions.md
++++ b/docs/extensions.md
+@@ -42,7 +42,8 @@ HELLOX = on          ; OMKIT\EXT\HELLOX.OMX
+   `OMKIT\NAME`, a memory owner (`[NAME] memory`), like a module's. A module of the same name is refused.
+ - Before the first extension the platform's driver may declare **named events of its own** (`ev_declare_drv`, names
+   `<platform>.<event>`) and `core` may offer **services for the platform** (`svc_offer_core`, `core.*` or
+-  `<platform>.*`); extensions and modules find them by name. om5m2 declares none yet (`omk_om5m2.h`).
++  `<platform>.*`); extensions and modules find them by name. om5m2's are in
++  [platform/om5m2/events.md](platform/om5m2/events.md) (`omk_om5m2.h`).
+ - The log: `extension NAME 1.0: image ...`, then `extensions: N running, M failed` and the broker's census (one line
+   per owner of hook sites, one per other loader's claim).
+ 
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+new file mode 100644
+index 0000000..5e61b75
+--- /dev/null
++++ b/docs/platform/om5m2/events.md
+@@ -0,0 +1,31 @@
++# OM-5 Mark II 1.1: the platform's events and services
++
++What `core` shares of the sites it holds on this firmware ([extensions.md](../../extensions.md)). The driver declares
++the events and `core` offers the services before any extension loads (`drv_offers`, drv.c); extensions and modules
++find them by name. Types: `src/ext/include/omk_om5m2.h`.
++
++## Events
++
++Raised in `core`'s own hooks of the UI settings object's methods, on CPU 0 only (the GUI task), NOTIFY_AFTER only: the
++firmware's work is done when they come, there is nothing to replace. Register with `on_named`.
++
++| Name | Where | Data |
++|---|---|---|
++| `om5m2.ui_write` | the write of 111 (picture mode), after `core`'s fix of the value | `om5m2_ui_write`: setting, value asked, value stored, the profile in force before and after (`OMK_PROF_*`, 0 none) |
++| `om5m2.ui_after_write` | after any write through the UI settings object, once the picture mode is rebuilt; a write made by its handler (through the setter) does not raise it again | none |
++| `om5m2.ui_read` | the read of 111, before `core`'s fix | `om5m2_ui_read`: setting 111, the value the firmware gave |
++
++## Services
++
++`om5m2.still` (version 1, `om5m2_still`): values `core`'s take filter puts into a profile's still parameters after its
++own fields, on whatever CPU reads them - `core`'s code, never the owner's. `set(m, prof, param, value)` from CPU 0
++(value 0: none; one owner per parameter, free again once all its values are 0); `get(prof, param)`. Parameters:
++`OM5M2_STILL_SHARP` (the sharpness, s16). The table is one cache line read and written past the cache.
++
++`om5m2.settings` (version 1, `om5m2_settings`): the camera's settings written as its own editors write them (the
++setting's followers run, the picture mode is rebuilt as after a menu change) and read through its getter. Only the
++settings in `setlist.h` - the Colour and Monochrome Profiles' picture settings, the stock picture modes' own settings
++and white balance - with the values their stock descriptors allow, at most 32 in one call, checked all before any is
++written. The camera saves its settings to flash itself, so nothing outside the list can reach it. From CPU 0, in a
++task. `write`: 0; -1 an id or value outside the list (nothing written); -3 not CPU 0. `read`: 0; -1 an id outside the
++list.
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index fc6a382..d544e40 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -503,6 +503,7 @@ int drv_safe_held(void);                    /* 1 - the platform's safe key is he
+ /* The platform's named events (ev_declare_drv) and core's services for it (svc_offer_core), declared before any extension
+  * loads (module.c) */
+ void drv_offers(void);
++extern u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;   /* om5m2's events: 0 - not declared */
+ 
+ /* The debug service (core/debug.c, core 1.40).
+  * drv_keep_area: memory that outlives a reset of the camera (not a power-off or the battery taken out), outside the
+diff --git a/src/ext/include/omk_om5m2.h b/src/ext/include/omk_om5m2.h
+index 24f8f47..30f4f09 100644
+--- a/src/ext/include/omk_om5m2.h
++++ b/src/ext/include/omk_om5m2.h
+@@ -1,5 +1,6 @@
+-/* om5m2 fw1100's offers to its extensions and modules (docs/extensions.md). The driver declares no named event of its own
+- * yet (drv_offers); its events and services will be listed here */
++/* om5m2 fw1100's offers to its extensions and modules (docs/platform/om5m2/events.md): the driver's named events, declared
++ * by core before any extension loads, and the platform's services that core offers. Handlers register with on_named
++ * (omk_api.h); services are found with svc_find */
+ #ifndef OMK_OM5M2_H
+ #define OMK_OM5M2_H
+ #include "omk_types.h"
+@@ -7,4 +8,50 @@
+ /* The driver table's level of om5m2 fw1100 (omk_ext.h): 1 - the broker, the primitives, named events. Only grows */
+ #define OM5M2_EXT_LEVEL 1
+ 
++/* Events, raised on CPU 0 only (in the GUI task, inside core's own hooks of the UI's setting methods); NOTIFY_AFTER
++ * only: nothing to replace, the firmware's work is done when they come.
++ * "om5m2.ui_write": the UI wrote the picture mode (111), after core's fix - om5m2_ui_write.
++ * "om5m2.ui_after_write": the UI's write method returned and the picture mode was rebuilt; no data. A write made by a
++ *   handler of this event (through the setter) does not raise it again.
++ * "om5m2.ui_read": the UI read the picture mode, its own value before core's fix - om5m2_ui_read */
++#define OM5M2_EV_UI_WRITE "om5m2.ui_write"
++#define OM5M2_EV_UI_AFTER_WRITE "om5m2.ui_after_write"
++#define OM5M2_EV_UI_READ "om5m2.ui_read"
++typedef struct {
++    u32 id, value;                          /* the UI's write: setting and value as asked */
++    u32 stored;                             /* the value stored after core's fix */
++    u32 from, to;                           /* the profile in force before and after (OMK_PROF_*, 0 none) */
++} om5m2_ui_write;
++typedef struct {
++    u32 id, value;                          /* the UI's own value of the setting, before core's fix */
++} om5m2_ui_read;
++
++/* The service "om5m2.still" (core, version 1): values core puts into a profile's still parameters at the take, after its
++ * own fields - core's code on any CPU, the owner's never. param: OM5M2_STILL_*; prof: a colour or monochrome profile
++ * (OMK_PROF_*); value 0 - none (the profile's own). One owner per parameter (the first to set one; free again once all
++ * its values are 0). From CPU 0. 0; -1 bad; -3 another owner */
++#define OM5M2_STILL_SVC "om5m2.still"
++#define OM5M2_STILL_VERSION 1
++enum { OM5M2_STILL_SHARP = 0, OM5M2_STILL_PARAMS };
++typedef struct {
++    u32 version, size;
++    int (*set)(struct omk_mod *m, u32 prof, u32 param, s32 value);
++    s32 (*get)(u32 prof, u32 param);
++} om5m2_still;
++
++/* The service "om5m2.settings" (core's driver, version 1): the camera's settings written as its own editors write them
++ * (the editors' setter: the setting's followers run, the picture mode is rebuilt as after a menu change) and read
++ * through its getter (the WB shifts too). Only the settings the platform lists (setlist.h: the profiles' and stock
++ * modes' picture settings, white balance) with values their stock descriptors allow: the camera saves its settings to
++ * flash itself, so nothing else can reach them. CPU 0, a task (the core task, the GUI task). write: 0; -1 an id or a
++ * value outside the list (nothing written); -3 not CPU 0. read: 0; -1 an id outside the list */
++#define OM5M2_SETTINGS_SVC "om5m2.settings"
++#define OM5M2_SETTINGS_VERSION 1
++#define OM5M2_SETTINGS_MAX 32               /* ids in one call */
++typedef struct {
++    u32 version, size;
++    int (*write)(struct omk_mod *m, const u16 *ids, const s16 *values, u32 n);
++    int (*read)(const u16 *ids, s16 *values, u32 n);
++} om5m2_settings;
++
+ #endif
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 947ba08..6b01392 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -4,6 +4,9 @@
+ #include "omk_hook.h"
+ #include "omk_om5m2.h"
+ #include "omk_power.h"
++#include "omk_log.h"
++#include "omk_svc.h"
++#include "setlist.h"
+ #include "regions.h"
+ 
+ #define CRASH_BASE 0x62ad5580
+@@ -82,11 +85,6 @@ u32 drv_ext_level(void)
+     return OM5M2_EXT_LEVEL;
+ }
+ 
+-/* om5m2 fw1100 declares no named event of its own and offers no service yet (omk_om5m2.h) */
+-void drv_offers(void)
+-{
+-}
+-
+ const char *drv_name(void)
+ {
+     return "om5m2 fw1100";
+@@ -1010,3 +1008,52 @@ int drv_rtc(u32 *sec, u32 *frac1024)
+     return -1;
+ }
+ #endif
++
++/* om5m2.settings (omk_om5m2.h): the settings of setlist.h only, written through the editors' setter */
++void drv_setting_edit(u32 id, s32 value);   /* thunks.s */
++u32 drv_setting_get(u32 id);
++
++static int st_write(omk_mod *m, const u16 *ids, const s16 *values, u32 n)
++{
++    u32 i;
++
++    if (drv_cpu() != 0)
++        return -3;
++    if (!m || sl_cells_ok(ids, values, n))
++        return -1;
++    for (i = 0; i < n; i++)
++        drv_setting_edit(ids[i], values[i]);
++    return 0;
++}
++
++static int st_read(const u16 *ids, s16 *values, u32 n)
++{
++    u32 i;
++
++    if (!ids || !values || !n || n > SL_WRITE_MAX)
++        return -1;
++    for (i = 0; i < n; i++)
++        if (!sl_cell_known(ids[i]))
++            return -1;
++    for (i = 0; i < n; i++)
++        values[i] = (s16)drv_setting_get(ids[i]);
++    return 0;
++}
++
++static const om5m2_settings settings_svc = {OM5M2_SETTINGS_VERSION, sizeof(om5m2_settings), st_write, st_read};
++
++/* The platform's offers (omk_drv.h; docs/platform/om5m2/events.md): the UI's picture mode events and the still and
++ * settings services. Each that fails is logged and left out: the rest stand */
++u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;
++const om5m2_still *drv_still_svc(void);     /* pictprof.c */
++
++void drv_offers(void)
++{
++    if (ev_declare_drv(OM5M2_EV_UI_WRITE, OMK_PH_NOTIFY_AFTER, sizeof(om5m2_ui_write), &drv_ev_ui_write_id) ||
++        ev_declare_drv(OM5M2_EV_UI_AFTER_WRITE, OMK_PH_NOTIFY_AFTER, 0, &drv_ev_ui_after_write_id) ||
++        ev_declare_drv(OM5M2_EV_UI_READ, OMK_PH_NOTIFY_AFTER, sizeof(om5m2_ui_read), &drv_ev_ui_read_id))
++        log_printf(OMK_LOG_ERROR, "events: the platform's events not declared");
++    if (svc_offer_core(OM5M2_STILL_SVC, OM5M2_STILL_VERSION, drv_still_svc(), sizeof(om5m2_still)) ||
++        svc_offer_core(OM5M2_SETTINGS_SVC, OM5M2_SETTINGS_VERSION, &settings_svc, sizeof(settings_svc)))
++        log_printf(OMK_LOG_ERROR, "services: the platform's services not offered");
++}
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 4210a5f..b08b7c2 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -32,6 +32,8 @@ f_ftell = 0x606aa5dc;
+ f_sleep = 0x60051a2b;
+ f_setting_read = 0x602f4c5b;
+ f_setting_write = 0x602cfd76;             /* the settings server: d0 id, d1 value; stores and runs the setting's followers */
++f_setting_edit = 0x60855cdc;              /* the setter the camera's own editors call: d0 id, d1 value (signed), a0 1 (om5m2.settings) */
++f_setting_get = 0x602d000d;               /* the settings getter (the WB shifts too; om5m2.settings) */
+ /* the test scenario (drv.c drv_shutter): API 0xD0002, a key of the key task's image (d0 the key's event, d1 state 0 pressed,
+  * 1 released; the shell's "ui key skey" -> 0x601310b8); posting an event to the application's queue (d0 event, d1 0) */
+ f_key_api = 0x6032b57f;
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 038b40b..e586b6a 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -31,6 +31,8 @@
+ #include "omk_drv.h"
+ #include "omk_core.h"
+ #include "omk_log.h"
++#include "omk_ev.h"
++#include "omk_om5m2.h"
+ #include "rowsw.h"
+ #include "dial2.h"
+ 
+@@ -461,6 +463,13 @@ static void recalc_if_needed(volatile shared_t *sh)
+                                                250 ms wait */
+ }
+ 
++/* The platform's events (omk_om5m2.h) are notifications: nothing of the firmware's to call in between */
++static void ev_none(void *data, void *ctx)
++{
++    (void)data;
++    (void)ctx;
++}
++
+ /* After the UI write method returned (thunks.s) */
+ void drv_ui_after_write(void)
+ {
+@@ -468,6 +477,8 @@ void drv_ui_after_write(void)
+ 
+     if (sh)
+         recalc_if_needed(sh);
++    if (drv_ev_ui_after_write_id && !drv_cpu())     /* "om5m2.ui_after_write": after the rebuild, no data */
++        ev_dispatch(drv_ev_ui_after_write_id, 0, ev_none, 0);
+ }
+ 
+ static void look_ed_read(volatile shared_t *sh, u32 id, u32 ret, u32 *where);
+@@ -506,6 +517,11 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+         *where = drv_nd_ui_read(id, *where);
+         return;
+     }
++    if (id == ID_COLORTONE && drv_ev_ui_read_id && !drv_cpu()) {  /* "om5m2.ui_read": the UI's own value of 111 */
++        om5m2_ui_read d = {id, *where};
++
++        ev_dispatch(drv_ev_ui_read_id, &d, ev_none, 0);
++    }
+     if (!sh)
+         return;
+     if ((r = row_of_id(sh, id)) != 0) {     /* an optics row's virtual setting, or its item on the screen (read as 111 by
+@@ -565,9 +581,27 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+ 
+ /* Before the UI write methods: the value to store. 111 = 54..59 - the profile, Natural stored; other 111 - profile off;
+  * 2149 never gets a profile mode */
++static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value);
++
++/* "om5m2.ui_write" (CPU 0): after the fix, a write of 111 and the profile in force before and after it */
+ u32 drv_ui_write_fix(u32 id, u32 value)
+ {
+     volatile shared_t *sh = shared();
++    om5m2_ui_write d;
++
++    if (!drv_ev_ui_write_id || !sh || id != ID_COLORTONE || drv_cpu())
++        return ui_write_fix(sh, id, value);
++    d.id = id;
++    d.value = value;
++    d.from = sh->prof;
++    d.stored = ui_write_fix(sh, id, value);
++    d.to = sh->prof;
++    ev_dispatch(drv_ev_ui_write_id, &d, ev_none, 0);
++    return d.stored;
++}
++
++static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value)
++{
+     u32 p = prof_of_mode(value);
+ 
+     if (id == DRV_ND_ID_NUMBER || id == DRV_ND_ID_CP)       /* Live ND32 and ND64 (nddrv.c): theirs alone */
+@@ -701,6 +735,46 @@ u32 drv_exif_count(void)
+ }
+ #endif
+ 
++/* The service "om5m2.still" (omk_om5m2.h): values put into a profile's still parameters at the take. The table is read
++ * on any CPU, so it lives in a line of its own and is read and written only past the cache (as shared_slot) */
++static s32 still_val[OM5M2_STILL_PARAMS][32] __attribute__((aligned(64), section(".data.cpu_shared"))) = {{0}};
++static omk_mod *still_owner[OM5M2_STILL_PARAMS];
++
++static s32 still_read(u32 prof, u32 param)
++{
++    if (param >= OM5M2_STILL_PARAMS || prof >= 32)
++        return 0;
++    return *(volatile s32 *)((u32)&still_val[param][prof] + UNCACHED);
++}
++
++static int still_set(omk_mod *m, u32 prof, u32 param, s32 value)
++{
++    u32 i, any = 0;
++
++    if (!m || param >= OM5M2_STILL_PARAMS || prof == OMK_PROF_NONE || prof >= 32 || drv_cpu() ||
++        !OMK_PROF_NUM(prof) || value < -32768 || value > 32767)
++        return -1;
++    if (still_owner[param] && still_owner[param] != m)
++        return -3;
++    *(volatile s32 *)((u32)&still_val[param][prof] + UNCACHED) = value;
++    for (i = 0; i < 32; i++)
++        any |= still_read(i, param) != 0;
++    still_owner[param] = any ? m : 0;
++    return 0;
++}
++
++static s32 still_get(u32 prof, u32 param)
++{
++    return still_read(prof, param);
++}
++
++static const om5m2_still still_svc = {OM5M2_STILL_VERSION, sizeof(om5m2_still), still_set, still_get};
++
++const om5m2_still *drv_still_svc(void)
++{
++    return &still_svc;
++}
++
+ /* Shooting parameter reader, before its last two fields (any task, maybe another CPU) */
+ void drv_take_filter(u8 *s)
+ {
+@@ -763,6 +837,12 @@ void drv_take_filter(u8 *s)
+     s[S_GRAIN] = b.grain;
+     s[S_SHADING] = b.shading;
+     sh->applied++;
++    {                                       /* "om5m2.still": the owner's values, after core's fields (any CPU) */
++        s32 v = still_read(p, OM5M2_STILL_SHARP);
++
++        if (v)
++            put16(s, S_SHARP, (u16)v);
++    }
+ }
+ 
+ /* The raw 111 the allocator setup has just read (GUI task): the profile's type while a profile is active */
+diff --git a/src/platform/om5m2/fw1100/setlist.h b/src/platform/om5m2/fw1100/setlist.h
+new file mode 100644
+index 0000000..4a55e19
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/setlist.h
+@@ -0,0 +1,175 @@
++/* The settings om5m2.settings writes and reads (omk_om5m2.h; drv.c): the picture settings of the Colour and Monochrome
++ * Profiles and of the stock picture modes, and white balance, each with the values its stock descriptor allows (table
++ * 0x6050dad4, static; E148 1.1). The camera saves its settings to flash itself (storage.md section 5): only values the
++ * stock firmware can produce go in. Plain C, also run by the host tests */
++#ifndef SETLIST_H
++#define SETLIST_H
++
++#include "omk_types.h"
++
++/* Color Profiles 1..3: the stock settings the camera's own Color Profile editor writes, with the ranges of their stock
++ * descriptors (table 0x6050dad4, static): Sharpness 904..906 and Contrast 908..910 -2..2, the 12 saturations of profiles 1..3 928..963
++ * -5..5, Highlights / Midtones / Shadows 976..984 -7..7. Shading 912..914 has no stock descriptor: not writable. */
++#define SL_WRITE_MAX 32
++
++/* Monochrome Profiles 1..3: the stock settings the camera's own refresh copies into the shooting cells for
++ * picture mode 111 = 57 + p (E148 caller 0x602e082f; the sidebar's row resolver 0x60e3ccba and its tables at
++ * 0x6119ff50.. give the same ids), with their stock descriptors' values (table 0x6050dad4, static):
++ * Sharpness 990..992 and Contrast 994..996 -2..2, Film Grain 999..1001 0..3 (Off, Low, Standard, High), Toning
++ * 1003..1005 0..4, Color Filter 1007..1009 0..8 (the descriptor's list 5, 0, 1, 2, 3, 6, 7, 8, 4), its level
++ * 1012..1014 0..3, Shading 1017..1019 -5..5, Highlights / Midtones / Shadows 1021..1029 -7..7 (three per profile) */
++#define SL_MONO_SHARP 990
++#define SL_MONO_CONTRAST 994
++#define SL_MONO_GRAIN 999
++#define SL_MONO_TONING 1003
++#define SL_MONO_FILTER 1007
++#define SL_MONO_LEVEL 1012
++#define SL_MONO_SHADING 1017
++#define SL_MONO_TONE 1021
++
++/* lo..hi of the Monochrome Profile setting `cell`; 0 - not one */
++static inline int sl_mono_range(u32 cell, s32 *lo, s32 *hi)
++{
++    static const struct { u16 first, last; s16 lo, hi; } mono[] = {
++        {SL_MONO_SHARP, SL_MONO_SHARP + 2, -2, 2}, {SL_MONO_CONTRAST, SL_MONO_CONTRAST + 2, -2, 2},
++        {SL_MONO_GRAIN, SL_MONO_GRAIN + 2, 0, 3}, {SL_MONO_TONING, SL_MONO_TONING + 2, 0, 4},
++        {SL_MONO_FILTER, SL_MONO_FILTER + 2, 0, 8}, {SL_MONO_LEVEL, SL_MONO_LEVEL + 2, 0, 3},
++        {SL_MONO_SHADING, SL_MONO_SHADING + 2, -5, 5}, {SL_MONO_TONE, SL_MONO_TONE + 8, -7, 7}};
++    u32 i;
++
++    for (i = 0; i < sizeof(mono) / sizeof(mono[0]); i++)
++        if (cell >= mono[i].first && cell <= mono[i].last) {
++            *lo = mono[i].lo;
++            *hi = mono[i].hi;
++            return 1;
++        }
++    return 0;
++}
++
++/* White balance: the stock descriptors again: the WB mode 1578 (its 13 values), the Kelvin of the custom WB 1632
++ * (its 56 values), the A-B shift 1580..1592 and G-M shift 1593..1605 of each WB mode, -7..7 */
++static const u16 sl_wb_modes[] = {0, 6, 8, 7, 1, 3, 18, 17, 13, 14, 15, 16, 9};
++static const u16 sl_kelvin[] = {
++    2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900, 3000,
++    3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
++    6000, 6200, 6400, 6600, 6800, 7000, 7400, 7800, 8200, 8600, 9000, 9400, 9800, 10000, 11000, 12000, 13000, 14000};
++#define SL_WB_MODE 1578
++#define SL_WB_KELVIN 1632
++#define SL_WB_AB 1580                      /* + the mode's place in the shifts' order: the firmware's table 0x6123536c */
++#define SL_WB_GM 1593                      /* (Auto -> 1580, 18 -> 1581, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9 -> 1592) */
++
++static inline int sl_in(const u16 *list, u32 n, s32 v)
++{
++    u32 i;
++
++    for (i = 0; i < n; i++)
++        if ((s32)list[i] == v)
++            return 1;
++    return 0;
++}
++
++/* The stock picture modes' own settings (E148 1.1). The picture mode builder's handler of each mode reads them
++ * (dispatcher 0x602e010d, jump table 0x60499718; static) and the wrapper 0x602e082f writes what it read into the
++ * effective settings the shot and live view use (8 contrast, 7 sharpness, 59 saturation, 105 gradation, 306 the
++ * i-Enhance effect, 130 / 131 filter and toning, 867 the ART effect). Values from their stock descriptors (table
++ * 0x6050dad4): Contrast / Sharpness / Saturation -2..2 - i-Enhance 295..297, Vivid 117..119, Natural 120..122, Muted
++ * 123..125, Portrait 181..183, Monotone 126 / 127 (contrast, sharpness); Gradation 310..315 (i-Enhance, Vivid, Natural,
++ * Muted, Portrait, Monotone), a group of the level and its Auto flag read and written as 0 Low Key, 1 Normal, 2 High Key,
++ * 3 Auto; the i-Enhance effect 298 -1..1 (Low, Standard, High); Monotone's filter 128 and toning 129 0..4, and those
++ * of Grainy Film I / II (460 / 462, 882 / 884) and Dramatic Tone I / II (461 / 463, 883 / 885). The ART effect of each
++ * ART filter and variant, as a set of the converter's codes (0x6042394c: 1 Soft Focus, 2 Pin Hole, 3 Frame, 4 White Edge,
++ * 5 Star Light, 6 / 7 Blur, 8 / 9 Shade) */
++static const struct { u16 first, last; s16 lo, hi; u16 set; } sl_stock[] = {
++    {117, 125, -2, 2, 0}, {126, 127, -2, 2, 0}, {181, 183, -2, 2, 0}, {295, 297, -2, 2, 0},
++    {310, 315, 0, 3, 0}, {298, 298, -1, 1, 0}, {128, 129, 0, 4, 0}, {460, 463, 0, 4, 0}, {882, 885, 0, 4, 0},
++    {369, 369, 0, 9, 0xff}, {868, 868, 0, 9, 0xff},             /* Pop Art I, II */
++    {373, 373, 0, 9, 0x31},                                       /* Soft Focus */
++    {374, 374, 0, 9, 0xdf}, {869, 869, 0, 9, 0xdf},             /* Pale & Light Color I, II */
++    {377, 377, 0, 9, 0xc9},                                       /* Light Tone */
++    {370, 370, 0, 9, 0x1d}, {870, 870, 0, 9, 0x1d},             /* Grainy Film I, II */
++    {371, 371, 0, 9, 0x09}, {871, 872, 0, 9, 0x09},             /* Pin Hole I, II, III */
++    {378, 378, 0, 9, 0x09}, {873, 873, 0, 9, 0x09},             /* Diorama I, II */
++    {375, 375, 0, 9, 0xdd}, {874, 874, 0, 9, 0xdd},             /* Cross Process I, II */
++    {376, 376, 0, 9, 0xdf},                                       /* Gentle Sepia */
++    {372, 372, 0, 9, 0xfd}, {875, 875, 0, 9, 0xfd},             /* Dramatic Tone I, II */
++    {379, 379, 0, 9, 0x3f}, {876, 876, 0, 9, 0x3f},             /* Key Line I, II */
++    {466, 466, 0, 9, 0x1f}, {877, 877, 0, 9, 0x1f},             /* Watercolor I, II */
++    {659, 659, 0, 9, 0x3ff}, {878, 879, 0, 9, 0x3ff},           /* Vintage I, II, III */
++    {661, 661, 0, 9, 0xff}, {880, 881, 0, 9, 0xff},             /* Partial Color I, II, III */
++    {1461, 1462, 0, 9, 0x3ff}, {1475, 1475, 0, 9, 0x3ff},       /* Bleach Bypass I, II; Instant Film */
++};
++
++/* 1 - `cell` is a stock mode's own setting; with v, also 1 only if v is one of its values */
++static inline int sl_stock_cell(u32 cell, const s32 *v)
++{
++    u32 i;
++
++    for (i = 0; i < sizeof(sl_stock) / sizeof(sl_stock[0]); i++)
++        if (cell >= sl_stock[i].first && cell <= sl_stock[i].last) {
++            if (!v)
++                return 1;
++            if (*v < sl_stock[i].lo || *v > sl_stock[i].hi)
++                return 0;
++            return !sl_stock[i].set || (sl_stock[i].set >> *v & 1);
++        }
++    return 0;
++}
++
++/* 1 - the cell is one om5m2.settings knows (any value) */
++static inline int sl_cell_known(u32 cell)
++{
++    s32 lo, hi;
++
++    return sl_stock_cell(cell, 0) || sl_mono_range(cell, &lo, &hi) || (cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910) || (cell >= 928 && cell <= 963) ||
++           (cell >= 976 && cell <= 984) || cell == SL_WB_MODE || cell == SL_WB_KELVIN ||
++           (cell >= SL_WB_AB && cell <= SL_WB_GM + 12);
++}
++
++static inline int sl_cell_ok(u32 cell, s32 v)
++{
++    s32 lim, lo;
++
++    if (cell == SL_WB_MODE)
++        return sl_in(sl_wb_modes, sizeof(sl_wb_modes) / sizeof(sl_wb_modes[0]), v);
++    if (cell == SL_WB_KELVIN)
++        return sl_in(sl_kelvin, sizeof(sl_kelvin) / sizeof(sl_kelvin[0]), v);
++    if (sl_mono_range(cell, &lo, &lim))
++        return v >= lo && v <= lim;
++    if (sl_stock_cell(cell, 0))
++        return sl_stock_cell(cell, &v);
++    if ((cell >= 904 && cell <= 906) || (cell >= 908 && cell <= 910))
++        lim = 2;
++    else if (cell >= 928 && cell <= 963)
++        lim = 5;
++    else if ((cell >= 976 && cell <= 984) || (cell >= SL_WB_AB && cell <= SL_WB_GM + 12))
++        lim = 7;
++    else
++        return 0;
++    return v >= -lim && v <= lim;
++}
++
++/* 0 - every pair may be written; -1 - none may (no pairs, too many, or one cell or value outside the list) */
++static inline int sl_cells_ok(const u16 *cells, const s16 *values, u32 n)
++{
++    u32 i;
++
++    if (!cells || !values || !n || n > SL_WRITE_MAX)
++        return -1;
++    for (i = 0; i < n; i++)
++        if (!sl_cell_ok(cells[i], values[i]))
++            return -1;
++    return 0;
++}
++
++/* 1 - one of the pairs is a stock mode's own setting: the picture mode is rebuilt after the write */
++static inline int sl_cells_stock(const u16 *cells, u32 n)
++{
++    u32 i;
++
++    for (i = 0; i < n; i++)
++        if (sl_stock_cell(cells[i], 0))
++            return 1;
++    return 0;
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 511243a..f65146f 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -290,6 +290,22 @@ _drv_setting_write:
+ 	add	4,sp
+ 	rets
+ 
++# om5m2.settings (drv.c): d0 id, d1 value - the editors' setter, as the camera's own editors call it (a0 1)
++	.global	_drv_setting_edit, _drv_setting_get
++_drv_setting_edit:
++	mov	1,a0
++	add	-4,sp
++	call	f_setting_edit,[d2,d3,a2,a3],20
++	add	4,sp
++	rets
++
++# d0 id -> d0 value: the settings getter
++_drv_setting_get:
++	add	-4,sp
++	call	f_setting_get,[],4
++	add	4,sp
++	rets
++
+ 	.ifdef	OMK_DEBUG				# the test scenario's keys and events, the restart job, the reset, the USB hold
+ # API 0xD0002 (0x6032b57f): d0 the key's application event, d1 state (0 pressed, 1 released) -> d0 the API's answer (u16).
+ # Its callers use call ...,[d2,d3],16 (0x602f4b4a, 0x6085b565); it ends with ret [d2,d3],16
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 99cfee0..dbac5be 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -212,6 +212,9 @@ for c in none empty bad tile fail off; do
+     if [ "$out" = ok ]; then pass "core: job hooks, $c"; else fail "core: job hooks, $c"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# om5m2.settings' list (setlist.h): listed ids only, stock values only
++if out=$("$BIN/test_setlist" 2>&1) && [ "$out" = ok ]; then pass "om5m2: settings list"; else fail "om5m2: settings list"; echo "$out" | sed 's/^/        /'; fi
++
+ if [ -z "$MODS" ] || [ -z "$TC" ]; then
+     echo "  skip  module loader and firmware symbol checks: no MN10300 toolchain (docs/build.md)"
+     exit $failed
+diff --git a/tests/host/test_setlist.c b/tests/host/test_setlist.c
+new file mode 100644
+index 0000000..12faac4
+--- /dev/null
++++ b/tests/host/test_setlist.c
+@@ -0,0 +1,39 @@
++/* setlist.h: the settings om5m2.settings takes - only listed ids, only values their stock descriptors allow */
++#include <stdio.h>
++#include "omk_types.h"
++#include "setlist.h"
++
++static int failed;
++#define CHECK(c) do { if (!(c)) { failed++; fprintf(stderr, "line %d: %s\n", __LINE__, #c); } } while (0)
++
++int main(void)
++{
++    u16 ids[SL_WRITE_MAX + 1];
++    s16 vals[SL_WRITE_MAX + 1];
++    u32 i;
++
++    CHECK(sl_cell_ok(904, 2) && !sl_cell_ok(904, 3));          /* Color Profile 1's sharpness -2..2 */
++    CHECK(sl_cell_ok(963, -5) && !sl_cell_ok(963, -6));        /* the last saturation -5..5 */
++    CHECK(sl_cell_ok(976, 7) && !sl_cell_ok(984, 8));          /* highlights .. shadows -7..7 */
++    CHECK(!sl_cell_known(912) && !sl_cell_ok(912, 0));         /* shading of a Color Profile: no stock descriptor */
++    CHECK(sl_cell_ok(SL_MONO_FILTER, 8) && !sl_cell_ok(SL_MONO_FILTER, 9));
++    CHECK(sl_cell_ok(SL_MONO_SHADING + 2, -5) && !sl_cell_ok(SL_MONO_SHADING + 2, 6));
++    CHECK(!sl_cell_known(1) && !sl_cell_known(0xffff));
++    ids[0] = 904; vals[0] = 1;
++    ids[1] = 963; vals[1] = -5;
++    CHECK(sl_cells_ok(ids, vals, 2) == 0);
++    vals[1] = 6;                                                /* one bad value: nothing may be written */
++    CHECK(sl_cells_ok(ids, vals, 2) == -1);
++    CHECK(sl_cells_ok(ids, vals, 0) == -1);
++    for (i = 0; i <= SL_WRITE_MAX; i++) {
++        ids[i] = 904;
++        vals[i] = 0;
++    }
++    CHECK(sl_cells_ok(ids, vals, SL_WRITE_MAX) == 0);
++    CHECK(sl_cells_ok(ids, vals, SL_WRITE_MAX + 1) == -1);      /* too many in one call */
++    if (failed)
++        fprintf(stderr, "%d checks failed\n", failed);
++    else
++        printf("ok\n");
++    return failed != 0;
++}
+-- 
+2.43.0
+
+
+From e303dbf92a42637cd6f222b218abe2e2e65a4a5f Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Fri, 18 Dec 2026 21:37:06 +0000
+Subject: [PATCH 3/3] feat(core): The last run's profile in force from core's
+ start
+
+The profiles are the driver's, in memory only: the camera itself keeps
+Natural. So after power-on a shot used Natural's values until the profiles'
+owner loaded and set its profile again (on a camera: a monochrome profile, a
+shot right after power-on came out in colour).
+
+- Core keeps the profile in force in its store (CORE, key 7) and sets it at
+  its start, the hooks in, before any extension or module loads (prof_boot).
+  The owner takes over when it enables the service; with no owner by the end
+  of the loading, the camera's own picture mode comes back (prof_loaded,
+  logged).
+- prof_set prepares the block the shooting hook copies at once, not at the
+  core loop's next pass.
+- A profile set before the GUI's first read of 111 is rebuilt at the GUI's
+  first read of any setting, and the live view block is published right
+  after the rebuild (both writers under the lock).
+- log_hold: no log write to the card until the profile is in, so the log's
+  card appends don't delay the hooks at start.
+
+Host tests: test_mod prof1, prof2 (two power-ons in one folder).
+---
+ docs/platform/om5m2/events.md        |  8 +++
+ src/core/include/omk_log.h           |  2 +
+ src/core/include/omk_prof.h          |  3 +
+ src/core/log.c                       | 12 +++-
+ src/core/main.c                      |  3 +
+ src/core/module.c                    |  3 +
+ src/core/prof.c                      | 89 ++++++++++++++++++++++++++--
+ src/platform/om5m2/fw1100/pictprof.c | 32 ++++++++--
+ tests/host/run.sh                    |  7 +++
+ tests/host/test_mod.c                | 35 +++++++++++
+ 10 files changed, 182 insertions(+), 12 deletions(-)
+
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+index 5e61b75..1cd2522 100644
+--- a/docs/platform/om5m2/events.md
++++ b/docs/platform/om5m2/events.md
+@@ -29,3 +29,11 @@ and white balance - with the values their stock descriptors allow, at most 32 in
+ written. The camera saves its settings to flash itself, so nothing outside the list can reach it. From CPU 0, in a
+ task. `write`: 0; -1 an id or value outside the list (nothing written); -3 not CPU 0. `read`: 0; -1 an id outside the
+ list.
++
++## The profile in force from the start
++
++The profiles are the driver's, in memory only: the camera itself keeps Natural. `core` keeps the profile in force in
++its store (`CORE`, key 7) and sets it at its start, before any extension or module loads, so a shot taken as soon as
++the camera is on has it. The owner takes over when it enables the service. With no owner by the end of the loading,
++the camera's own picture mode comes back (logged). A profile set before the GUI's first read of 111 is rebuilt at the
++GUI's first read of any setting, and the live view block is published right after the rebuild.
+diff --git a/src/core/include/omk_log.h b/src/core/include/omk_log.h
+index a684b96..969c787 100644
+--- a/src/core/include/omk_log.h
++++ b/src/core/include/omk_log.h
+@@ -30,6 +30,8 @@ void log_vprintf(int level, const char *fmt, va_list ap);
+ void log_vprintf_from(int level, const char *who, const char *fmt, va_list ap);   /* line "who: text" */
+ 
+ int log_flush(void);                    /* service loop only: file calls. 1 - the log file has the text logged so far */
++void log_hold(int on);                  /* main.c at start: 1 - no card write from the log (log_flush, a checkpoint) until
++                                           0, so nothing of the log's waits on the card before the profile is in */
+ /* The log file is kept open between writes (log.c): closed by the core task when the camera leaves the running state,
+  * before a file job of the debug service, and by the card-off gate after its last flush */
+ void log_close(void);
+diff --git a/src/core/include/omk_prof.h b/src/core/include/omk_prof.h
+index 8184290..dfe446e 100644
+--- a/src/core/include/omk_prof.h
++++ b/src/core/include/omk_prof.h
+@@ -16,5 +16,8 @@ void prof_drop_module(omk_mod *m);          /* the owner failed module_init: rel
+ const char *prof_owner(void);               /* the service's module, 0 - none (core's summary, main.c) */
+ int prof_owned(void);                       /* 1 - a module owns the profiles (prof_service keeps the hooks) */
+ void prof_service(u32 now);                 /* core loop while running: the user's choices to the owner, upkeep */
++struct omk_store;
++void prof_boot(struct omk_store *s);        /* main.c, before the loading: the last run's profile in force from now */
++void prof_loaded(void);                     /* module.c, every module loaded: without an owner, back to the camera's own */
+ 
+ #endif
+diff --git a/src/core/log.c b/src/core/log.c
+index 65f993c..9896e42 100644
+--- a/src/core/log.c
++++ b/src/core/log.c
+@@ -52,7 +52,7 @@ static char ring[RING_SIZE];
+ static u32 head, tail, lost, lost_told, last_change, last_flush, dropped, dropped_told;
+ static u32 retry_ms, retries;               /* the pause before log_service tries again (0 - the last append was taken);
+                                                failed tries in a row */
+-static int dirty, enabled = 1, level = OMK_LOG_INFO;
++static int dirty, enabled = 1, level = OMK_LOG_INFO, held;
+ #ifdef OMK_DEBUG
+ static int card = 1;                        /* 0 - nothing goes to the card (log_card); the tee may still keep lines */
+ static log_tee_fn tee;                      /* the debug service's RAM ring: lines up to tee_level, under the lock */
+@@ -69,6 +69,14 @@ static void check_open(const char *path);
+ static u32 fails;                           /* portions a file opened anew did not take, in a row */
+ static u32 last_write;                      /* when the last portion was written to it */
+ 
++/* On a camera, a debug build's checkpoints wrote the log to the card one by one while the profile's hooks went in -
++ * each an append to a long CORE.LOG, waiting on the camera's own use of the card at start - and the shooting hook came
++ * 436 ms after core started, after a fast shot. Until main.c lets go the lines stay in the ring */
++void log_hold(int on)
++{
++    held = on;
++}
++
+ void log_setup(int on, int lvl)
+ {
+     enabled = on;
+@@ -346,7 +354,7 @@ int log_flush(void)
+     u32 st, h, free_to;
+     int ok;
+ 
+-    if (!enabled || !card)
++    if (!enabled || !card || held)
+         return 0;
+     st = drv_lock();
+     h = head;
+diff --git a/src/core/main.c b/src/core/main.c
+index ab519dc..4a07b8e 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -357,6 +357,7 @@ void core_main(void)
+     mem_init();
+     make_run_id();
+     cfg_state = cfg_load();
++    log_hold(1);                            /* the profile first: no log write to the card before it is in */
+     dbg_setup(run_id);                      /* before the log's first line: its RAM ring gets the start too */
+     dirs_ok = !core_card_ok() || (!omk_dir(LOG_DIR) & !omk_dir(STORE_DIR));   /* before the first log write and store */
+     setup_log(cfg_state);
+@@ -367,6 +368,8 @@ void core_main(void)
+     log_diagnostics();
+ #endif
+     count_boot(store_open("CORE", CORE_STORE_SIZE));
++    prof_boot(core_store);                  /* the last run's profile in force at once: the first shot has it */
++    log_hold(0);
+     log_checkpoint("boot: config, log and store ready");
+     /* SHOOT.RUN now, not after the modules: a scenario without hands must hold USB before the firmware applies its USB
+      * choice - in the start with the cable in that is the card's mount, about when core starts (handsfree.c) */
+diff --git a/src/core/module.c b/src/core/module.c
+index 27b2145..62f883f 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -798,6 +798,7 @@ int modules_load(void)
+     log_checkpoint(next ? "modules: loading the rest" : "modules: loading");
+     if (!cfg_bool("modules", "enabled", 1)) {
+         log_printf(OMK_LOG_INFO, "modules: disabled in OMKIT.INI");
++        prof_loaded();
+         rec_begin("*", 0);
+         ev_activate();
+         rec_running();
+@@ -805,6 +806,7 @@ int modules_load(void)
+     }
+     if (rec_skip_all) {
+         log_printf(OMK_LOG_WARN, "modules: none loaded this start (%s)", rec_quiet ? "safe mode" : "the start record");
++        prof_loaded();
+         ev_activate();
+         return 1;
+     }
+@@ -837,6 +839,7 @@ int modules_load(void)
+     log_printf(OMK_LOG_INFO, "modules: %u running, %u failed", loaded, failed);
+     log_versions();
+     svc_log();
++    prof_loaded();                          /* the last run's profile without an owner: the camera's own */
+     log_checkpoint("modules: activating event hooks");
+     rec_begin("*", 0);                      /* a stop from here on: the culprit is not known */
+     ev_activate();
+diff --git a/src/core/prof.c b/src/core/prof.c
+index 69218c0..10206f8 100644
+--- a/src/core/prof.c
++++ b/src/core/prof.c
+@@ -5,6 +5,19 @@
+ #include "omk_log.h"
+ #include "omk_mod.h"
+ #include "omk_prof.h"
++#include "omk_store.h"
++
++/* The profile in force from core's start (prof_boot): the profiles are the driver's, in memory only - the camera itself
++ * keeps Natural as its picture mode - so after power-on a shot used Natural's values until the owner (CREATPRF) loaded
++ * and set its profile again (on a camera: a monochrome profile, a shot right after power-on came out in colour, Live
++ * View turned mono 4.4 s after power-on). Core keeps the profile in force in its store (key KEY_PROF) and sets it at
++ * its start, the hooks in, before the extensions and modules load; the owner takes over when it enables the service;
++ * no owner by the end of the loading - back to Natural (said) */
++#define KEY_PROF 7                          /* store CORE; main.c 1, 4, 5 */
++static omk_store *pstore;
++static int early;                           /* the last run's profile set by core, no owner yet */
++static int hooks_in;
++static u32 kept = OMK_PROF_NONE;            /* the profile in the store */
+ 
+ /* [core] fw_cache_inv: the firmware's own cache invalidation in the hooks of the picture mode screen instead of the read
+  * eviction - not tried on the camera, a debug build's key; a release build always evicts by reading */
+@@ -110,13 +123,17 @@ int prof_enable(omk_mod *m, omk_prof_fn fn, void *ctx)
+         return -1;
+     /* On the card before and after: if the hooks take the camera down, the log shows how far it got (core 0.62 crashed
+      * here before anything reached the card) */
+-    log_printf(OMK_LOG_INFO, "profiles: installing hooks");
+-    log_flush();
+-    rc = drv_prof_install(FW_CACHE_INV);
+-    if (rc) {
+-        log_printf(OMK_LOG_ERROR, "profiles: hooks not installed, code %d", rc);
+-        return -1;
++    if (!hooks_in) {
++        log_printf(OMK_LOG_INFO, "profiles: installing hooks");
++        log_flush();
++        rc = drv_prof_install(FW_CACHE_INV);
++        if (rc) {
++            log_printf(OMK_LOG_ERROR, "profiles: hooks not installed, code %d", rc);
++            return -1;
++        }
++        hooks_in = 1;
+     }
++    early = 0;                              /* the owner's from now on (it sets its profile again in its init) */
+     owner = m;
+     owner_fn = fn;
+     owner_ctx = ctx;
+@@ -138,6 +155,9 @@ int prof_set(omk_mod *m, u32 prof)
+         return -4;
+     }
+     drv_prof_set(prof);
++    drv_prof_prepare();                     /* the block the shooting hook copies, now: a still taken before the core
++                                               loop's next pass (the first one after power-on, the owner restoring its
++                                               profile in module_init) has the profile, not Natural's values */
+     log_printf(OMK_LOG_INFO, "profiles: %s profile %u set by %s", kind(prof), OMK_PROF_NUM(prof), m->name);
+     return 0;
+ }
+@@ -211,14 +231,71 @@ void prof_drop_module(omk_mod *m)
+     log_printf(OMK_LOG_WARN, "profiles: %s failed to start, profiles stay in the list without an owner", m->name);
+ }
+ 
++/* main.c, before the extensions and modules load: the last run's profile in force from here (see KEY_PROF) */
++void prof_boot(omk_store *s)
++{
++    u32 prof = OMK_PROF_NONE;
++    int rc;
++
++    pstore = s;
++    if (!s || store_get(s, KEY_PROF, &prof, sizeof(prof)) != (int)sizeof(prof) || !valid(prof))
++        prof = OMK_PROF_NONE;
++    kept = prof;
++    if (prof == OMK_PROF_NONE)
++        return;
++    if (!drv_prof_base()) {                 /* the camera's own picture mode is another one: it shows that */
++        log_printf(OMK_LOG_INFO, "profiles: the stored picture mode (%u) is not the base one, the last run's %s profile %u "
++                   "not set at the start", drv_prof_stored_mode(), kind(prof), OMK_PROF_NUM(prof));
++        return;
++    }
++    log_printf(OMK_LOG_INFO, "profiles: installing hooks");   /* not written yet (main.c log_hold): the hooks first */
++    rc = drv_prof_install(FW_CACHE_INV);
++    if (rc) {
++        log_printf(OMK_LOG_ERROR, "profiles: hooks not installed, code %d", rc);
++        return;
++    }
++    hooks_in = early = 1;
++    drv_prof_set(prof);
++    drv_prof_prepare();
++    log_printf(OMK_LOG_INFO, "profiles: the last run's %s profile %u in force from the start, until its owner takes the "
++               "service", kind(prof), OMK_PROF_NUM(prof));
++}
++
++/* module.c, every extension and module loaded: the profile set at the start stays only with an owner */
++void prof_loaded(void)
++{
++    if (!early)
++        return;
++    early = 0;
++    drv_prof_set(OMK_PROF_NONE);
++    drv_prof_prepare();
++    log_printf(OMK_LOG_WARN, "profiles: no module took the profiles service: the last run's %s profile %u not kept, the "
++               "camera's own picture mode", kind(kept), OMK_PROF_NUM(kept));
++}
++
++/* The owner's profile in force, for the next start (store CORE): written when it changes */
++static void remember(void)
++{
++    u32 prof = drv_prof_get();
++
++    if (!pstore || prof == kept || !valid(prof))
++        return;
++    kept = prof;
++    if (store_set(pstore, KEY_PROF, &prof, sizeof(prof), OMK_STORE_PERSIST))
++        log_printf(OMK_LOG_WARN, "profiles: the profile in force not remembered (store CORE full)");
++}
++
+ void prof_service(u32 now)
+ {
+     drv_prof_info s;
+     int rc;
+ 
+     drv_prof_flush();                       /* filter matrices set since the last loop: one cache push for them all */
++    if (early)
++        drv_prof_prepare();                 /* the last run's profile, before its owner: the block kept fresh */
+     if (!owner)
+         return;
++    remember();
+     drv_prof_prepare();                     /* the block the shooting hook copies: here, in the core task */
+     drv_edp_service();                      /* the graphic editor's drawing off outside its item */
+     drv_prof_stats(&s);
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index e586b6a..407027b 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -441,6 +441,8 @@ static void ui_changed(volatile shared_t *sh, u32 prof)
+ /* The profile changed while 111 stays Natural, so the firmware does not rebuild the picture mode by itself: call its
+  * callback of 111, in the GUI task, where the firmware calls it after a real change. The allocator filter then sees the
+  * profile. Not nested: the rebuild reads settings and may come back through the UI hooks */
++static int still_variant_now(void);
++static void publish_lv(volatile shared_t *sh);
+ static void recalc_if_needed(volatile shared_t *sh)
+ {
+     u32 st;
+@@ -458,9 +460,16 @@ static void recalc_if_needed(volatile shared_t *sh)
+     drv_fw_mode_changed();
+     sh->recalcs++;
+     sh->in_recalc = 0;
+-    drv_wake();                             /* the core task publishes the new live view block now, after the rebuild (the
+-                                               allocator's layout of a monochrome profile is set by it), not at the end of its
+-                                               250 ms wait */
++    /* The live view block now, here: the allocator's layout of a monochrome profile is set by the rebuild, and until the
++     * block says the profile's mode, live view - and the stills' request, which follows the image module's read of 111
++     * (LVR) - stay Natural. The core task's loop does not run before core is ready (about 5 s): a profile restored at
++     * core's start was rebuilt at about 2.5 s but published only by the owner's prof_set (4.7 s), and live view turned
++     * monochrome at its next context fill, about 6 s; a shot then came out in colour (a camera log: the shot at 6.9 s
++     * after a half-press while live view was still Natural). The block was prepared at core's start (prof_boot) */
++    sh->still = still_variant_now();
++    if (sh->prof && sh->blk_prof == sh->prof)
++        publish_lv(sh);
++    drv_wake();                             /* and the core task publishes again at once if it runs */
+ }
+ 
+ /* The platform's events (omk_om5m2.h) are notifications: nothing of the firmware's to call in between */
+@@ -534,6 +543,11 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+     }
+     if (drv_cpu())
+         sh->other_cpu++;
++    else if (sh->recalc && sh->prof && !sh->look && id != ID_COLORTONE)
++        recalc_if_needed(sh);               /* a profile set before the GUI's first read of 111 (core's start, about
++                                               1.9 s): rebuilt at the GUI's first read of any setting, not at its first
++                                               read of 111 (about 2.5-3 s on the camera) - until then the allocator kept
++                                               Natural's layout and a monochrome shot was made in Natural (a camera log) */
+     if (sh->look) {                         /* the film look: the slot's mode and the virtual dial cells */
+         if (id == ID_ITEM_NOW) {
+             /* the row memory: the strip stored in place of an optics row's item (drv_ui_write_fix), the row given back
+@@ -876,7 +890,7 @@ u32 drv_alloc_mode(void)
+ 
+ /* The live view block from the published profile block: mode only for a still variant, monochrome only with the large
+  * memory layout (as for a shot). Written only when it changes, under its sequence counter */
+-static void publish_lv(volatile shared_t *sh)
++static void publish_lv_now(volatile shared_t *sh)
+ {
+     volatile u8 *l = lv();
+     u8 v[LV_SAT12 + 24];
+@@ -918,6 +932,16 @@ static void publish_lv(volatile shared_t *sh)
+     ((volatile u32 *)l)[LV_SEQ / 4]++;
+ }
+ 
++/* Two writers: the core task (drv_prof_prepare) and the GUI task right after a picture mode rebuild
++ * (recalc_if_needed): one at a time, the block's sequence counter is theirs together */
++static void publish_lv(volatile shared_t *sh)
++{
++    u32 st = drv_lock();
++
++    publish_lv_now(sh);
++    drv_unlock(st);
++}
++
+ /* Core task, every step of its loop: read the cells of the active profile; publish them to the hooks under the sequence
+  * lock when they differ from the block. The cells are read every time rather than on a "written" flag: they change by
+  * writes of every kind (a value, a dial step, a reset - the H&S screen, decision R7), by custom mode recall, by a full reset
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index dbac5be..19834be 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -234,6 +234,13 @@ for what in rec1 rec2 rec3 rec4 rec5 rec6; do
+     if [ "$out" = ok ]; then pass "loader: start record, $what"; else fail "loader: start record, $what"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# The last run's profile from core's start (tests/host/test_mod.c prof1, prof2): two power-ons, one folder
++mkdir "$tmp/mod_prof"
++for what in prof1 prof2; do
++    out=$("$BIN/test_mod" "$tmp/mod_prof" "$MODS/HELLO.OMM" "$what" 2>&1)
++    if [ "$out" = ok ]; then pass "loader: profile from the start, $what"; else fail "loader: profile from the start, $what"; echo "$out" | sed 's/^/        /'; fi
++done
++
+ # Platform extensions (tests/host/test_mod.c ext): HELLOX.OMX loaded before the modules, its firmware calls relocated,
+ # claims and services, refusals; then the same with ext_init failing
+ for what in ext extfail; do
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 88b0f74..5b9d09a 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -1172,6 +1172,39 @@ static void test_power(void)
+     CHECK(power_writes_wait(now += 600) == 0 && omk_api_get()->card_busy() == 0);
+ }
+ 
++/* The last run's profile from core's start (prof_boot, prof_loaded): prof1 - remembered from the owner's prof_set;
++ * prof2 - the next start sets it before any module, and with no owner by the end of the loading it is dropped */
++static void test_prof(const char *mode)
++{
++    omk_store *st;
++    char *t;
++
++    omk_dir(STORE_DIR);
++    st = store_open("CORE", 256);
++    CHECK(st != 0);
++    host_prof_base = 1;
++    prof_boot(st);
++    if (!strcmp(mode, "prof1")) {
++        CHECK(host_prof_installs == 0 && prof_get() == OMK_PROF_NONE);   /* nothing remembered yet */
++        write_ini("[modules]\nHELLO = on\n[HELLO]\nnumber = 42\nmemory = 64K\n");
++        CHECK(cfg_load() == 1);
++        CHECK(modules_load() == 1 && calls == 1 && prof_get() == OMK_PROF_MONO(2));
++        prof_service(5000);
++    } else {
++        CHECK(host_prof_installs == 1 && prof_get() == OMK_PROF_MONO(2));   /* before any module */
++        write_ini("[modules]\nHELLO = off\n");
++        CHECK(cfg_load() == 1);
++        CHECK(modules_load() == 1 && calls == 0);
++        CHECK(prof_get() == OMK_PROF_NONE);
++        log_flush();
++        t = read_text("LOG/CORE.LOG");
++        CHECK(t && strstr(t, "profiles: the last run's monochrome profile 2 in force from the start"));
++        CHECK(t && strstr(t, "profiles: no module took the profiles service: the last run's monochrome profile 2 not kept"));
++        free(t);
++    }
++    store_save_now(st);
++}
++
+ int main(int argc, char **argv)
+ {
+     FILE *f;
+@@ -1200,6 +1233,8 @@ int main(int argc, char **argv)
+         test_names();
+     else if (!strncmp(argv[3], "rec", 3))
+         test_rec(argv[3]);
++    else if (!strncmp(argv[3], "prof", 4))
++        test_prof(argv[3]);
+     else if (!strcmp(argv[3], "ext") && argc > 4)
+         test_ext(argv[4]);
+     else
+-- 
+2.43.0
+

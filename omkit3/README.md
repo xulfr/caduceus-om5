@@ -21,13 +21,22 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   force from core's start (D55); 0026 the profile's picture mode rebuilt at the GUI's first read (D59) and Necro's
   review part 2 (names, copied service tables with refusals, guard marks; D60); 0027 `core.stills_fx` version 3:
   clarity, the effects' shape steps, Star Light, Soft Focus and Blur (top/bottom, left/right) from the RAW (D61-D66).
-  0028 from Tom's 0027 log: profile gradation back to 1 (contrast), Live View published at the rebuild (fast mono
+  0028 from the owner's 0027 log: profile gradation back to 1 (contrast), Live View published at the rebuild (fast mono
   shot), first profile pictures under a screen (D68, D69, D72); CADCOLOR's mono Effects tab, the held lend chosen and
   pack-card's stale-build check (D67, D70, D71).
   0029: the profile and the stills hold first at core's start, no log card writes before them (D73); CADDRV's claim
   before the effects' setup and a control panel carousel opened early taken as a late entry (D74).
   0030: profile gradation 0 (Normal) again, so Contrast acts on shots; the Tone curve draws Contrast; mono Tone keys as colour (D75, D76).
   0031: Necro's review of the registry PR (OM Kit #7): mkmod refuses the platform's name, service docs and the int rule (D77).
+  0035: safe mode without the last run's profile and stills hold (D91).
+  0036: the fourth OM Kit review round (Drawing, Settings and profile) and safe mode as it goes upstream (D92).
+  0037: the stills effects' files read after the modules, one a pass of the core loop; the modules' first periodic calls at
+  once: Studio can open 1-2 s sooner after power-on (D94).
+  0038: one card write before the last run's profile is in, for a fast first shot (D95).
+  0039: a run whose OMKIT folder was replaced over USB logs to the new one (D97).
+  0040: nothing is written while a computer has the card, and the camera restarts when its OMKit files were replaced (D99).
+  0041: a first still that waits for its effects gets their files, and the effects' memory is asked for with the last run's
+  profile (D100).
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
@@ -60,3 +69,11 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   Blur and Star Light from the RAW (D61-D66; Star Light's FXO on the reduced grid has never run on a camera). Not made:
   GND only.
 - First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).
+- **The new Studio (the strip, D81-D89), 2026-12-22, branch `claude/project-thread-egvqa4`: not camera-tested.** Drawing in
+  `modules/cadcolor/stripui.h`, keys and touch in `stripkeys.h`; `[CADCOLOR] ui = classic` brings the old panels back.
+  Host: all module, extension and core tests pass, `test_stripflow` with 20,000 random keys. OM-Emu: `run_strip.py` (62 cases; the faults it found are fixed, D90)
+  passes; `run_scp.py` and `run_pmto.py` as before, `studio-scp-mono-home` and `studio-scp-cp1` still failing.
+  Card 0039 (D93-D97, branch `claude/project-thread-qrkgxt`): host tests, all strip cases, `run_pmto.py` and eight of OM Kit's own
+  start, profile and drawing cases pass; `run_scp.py` as before. Not camera-tested.
+  Card 0041 (D98-D105, branch `claude/project-thread-mnb854`): host tests and the emulator cases `pick.py` gives for its changes. Not camera-tested.
+  The plan behind the cases: `STRIP-TEST-PLAN.md`.

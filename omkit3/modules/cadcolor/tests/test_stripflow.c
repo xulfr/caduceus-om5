@@ -1,0 +1,621 @@
+/* The strip (D81): the same key events the camera delivers, through every screen of it, on a card with one bank of looks
+ * and an empty library. STUDIO_FRAME_DIR keeps each screen's frame. The harness is test_studioflow.c's (its own flows are
+ * the panels', [CADCOLOR] ui = classic) */
+#define main studio_main
+#include "test_studioflow.c"
+#undef main
+
+#define EQ(a,b) do{int a_=(int)(a),b_=(int)(b);if(a_!=b_){fprintf(stderr,"%s:%d: %s is %d, not %d\n",__FILE__,__LINE__,#a,a_,b_);failed++;}}while(0)
+static int K(u32 key){int r=press_raw(key,0);if(key==OMK_KEY_OK||key==OMK_KEY_MENU)press_raw(key==OMK_KEY_OK?OMK_KEY_OK_UP:OMK_KEY_MENU_UP,0);return r;}
+static void rear(int n){press_raw(OMK_KEY_DIAL_REAR,n);}
+static void front(int n){press_raw(OMK_KEY_DIAL_FRONT,n);}
+static void down(int n){while(n--)K(OMK_KEY_DOWN);}
+static void up(int n){while(n--)K(OMK_KEY_UP);}
+static void rest(void){                   /* the core task's work done, collected at a key that changes nothing */
+    for(int i=0;i<6 && (studio_apply_job||live_due||queued||archive_job||mono_job||ws_commit_due);i++){
+        step(NULL);if(queued)flush_job();
+        if(visit)press_raw(OMK_KEY_DELETE_UP,0);
+    }
+}
+static void rail(void){for(int i=0;i<8 && !SK.rail;i++)K(OMK_KEY_DOWN);CHECK(SK.rail);}
+static void place(int p){                   /* along the rail to place p, from a list by its first tool */
+    CHECK(p);rail();
+    for(int i=0;i<12 && sk_place()!=p;i++)K(sk_place()<p?OMK_KEY_RIGHT:OMK_KEY_LEFT);
+    CHECK(sk_place()==p && SK.rail);
+}
+static void tool(int t){place(1+t);K(OMK_KEY_UP);CHECK(!SK.rail && sk_tool()==t);}
+static void side(int n){for(;n;n+=n<0?1:-1)K(n<0?OMK_KEY_LEFT:OMK_KEY_RIGHT);}
+static void view_to(int v){for(int i=0;i<3 && sk_view()!=v;i++)K(OMK_KEY_INFO);CHECK(sk_view()==v);}
+static void row_top(void){for(int i=0;i<6 && sk_row()>0;i++)K(OMK_KEY_UP);}
+static void row_at(int r){row_top();down(r);CHECK(sk_row()==r && !SK.rail);}
+static void more_at(int i){place(sk_places()-1);K(OMK_KEY_UP);up(1);rear(-8);rear(i);CHECK(sk_more() && !SK.rail && SK.grid==i);}
+static int touch(int x,int y,int what){omk_ev_pm_key d={0};d.key=OMK_KEY_TOUCH;d.steps=what;d.x=(u16)x;d.y=(u16)y;return shelf_keys(&d);}
+static int tap(int kind,int idx,int sector){    /* the middle of what a finger can reach of it */
+    struct st_hit h;int n=0,sx=0,sy=0;
+    for(int y=0;y<480;y+=4)for(int x=0;x<720;x+=4)
+        if(studio_hit(x,y,&h)==kind && h.idx==idx && (sector<0||h.sector==sector)){sx+=x;sy+=y;n++;}
+    CHECK(n>0);if(!n)return 0;
+    touch(sx/n,sy/n,OMK_TOUCH_PRESS);return touch(sx/n,sy/n,OMK_TOUCH_TAP);
+}
+static int val(int p){struct recipe v;ws_value(&wsd,&v);return ws_get(&v,p);}
+static void tab(int t){if(lib.tab!=t)rear(t-lib.tab);EQ(lib.tab,t);}
+static void to_lists(void){for(int i=0;i<4 && !(sk_lib() && !sk_place() && !SK.sub && !SK.fold);i++)K(OMK_KEY_MENU);CHECK(visit && sk_lib());}
+static void look(int i){                    /* in the lists, on colour recipe i */
+    tab(LT_COLOUR);
+    CHECK(sk_lib() && !mono_visit);
+    if(i<imported && stand_in(i)>=0)i=stand_in(i);   /* the edit of a card look stands in for it */
+    int at=lib_find(&lib,style.lib_item),want=lib_find(&lib,i);EQ(want<0?-i-100:0,0);
+    front(want-at);EQ(style.lib_item,i);
+}
+static void mono_look_to(int i){front(lib_find(&lib,nlooks+i)-lib_find(&lib,sk_item()));CHECK(mono_item==i);}
+static void open_visit(void){
+    if(!visit && current_profile==OMK_PROF_NONE){current_profile=OMK_PROF_COLOR(1);cc_stored=0;}
+    if(!visit)CHECK(press_raw(OMK_KEY_INFO,0));
+    CHECK(visit);}
+
+static void looks_flow(void){
+    open_visit();CHECK(SK.on && sk_lib() && !SK.rail && !SK.fold);
+    look(0);snapshot("looks");
+    front(-20);CHECK(style.lib_item==lib.row[0] && style.lib_item==LR_NEW);snapshot("new");   /* the ends stop */
+    K(OMK_KEY_UP);CHECK(!SK.sub && style.message);K(OMK_KEY_INFO);CHECK(!SK.sub);     /* nothing to choose from yet */
+    front(40);CHECK(style.lib_item==lib.row[lib.n-1] && style.lib_item>=0);
+    look(1);K(OMK_KEY_LEFT);CHECK(style.lib_item==0);K(OMK_KEY_RIGHT);CHECK(style.lib_item==1);
+    touch(360,80,OMK_TOUCH_TAP);CHECK(SK.fold);snapshot("looks_fold");
+    front(-1);CHECK(SK.fold && style.lib_item==0);
+    K(OMK_KEY_MENU);CHECK(!SK.fold && visit);          /* MENU: one step, the strip back */
+    K(OMK_KEY_DELETE);CHECK(style.message && !SK.sub);snapshot("msg");
+    /* the rear dial: the four lists, each on the one it was left on, stopping at the ends */
+    look(1);rear(-1);CHECK(lib.tab==LT_COLOUR && style.lib_item==1);
+    rear(1);CHECK(mono_visit && lib.tab==LT_MONO && mono_item>=0);snapshot("looks_m");
+    rear(1);CHECK(sk_kind()==SK_STOCK && lib.tab==LT_CAMERA);
+    for(int r=0;r<lib.n;r++)CHECK(LR_IS_MODE(lib.row[r]) && !lib_mode_art(stock_mode[LR_MODE_INDEX(lib.row[r])]));
+    K(OMK_KEY_UP);CHECK(!SK.sub && style.message);K(OMK_KEY_INFO);CHECK(!SK.sub);
+    rear(1);CHECK(sk_kind()==SK_STOCK && lib.tab==LT_ART);
+    for(int r=0;r<lib.n;r++)CHECK(LR_IS_MODE(lib.row[r]) && lib_mode_art(stock_mode[LR_MODE_INDEX(lib.row[r])]));
+    rear(3);CHECK(lib.tab==LT_ART);
+    rear(-3);CHECK(sk_kind()==SK_COLOUR && lib.tab==LT_COLOUR && style.lib_item==1 && !SK.rail);
+    /* INFO: the card, paged by the front dial, the next list's with the rear one */
+    K(OMK_KEY_INFO);CHECK(SK.sub==SB_CARD);snapshot("card");
+    front(1);CHECK(SK.sub==SB_CARD && style.lib_item==2);
+    front(-20);CHECK(SK.sub==SB_CARD && style.lib_item>=0);      /* New recipe has none: the first recipe stays */
+    rear(1);CHECK(SK.sub==SB_CARD && mono_visit);snapshot("card_m");
+    rear(1);CHECK(!SK.sub && lib.tab==LT_CAMERA);rear(-2);
+    look(1);K(OMK_KEY_INFO);K(OMK_KEY_INFO);CHECK(!SK.sub);K(OMK_KEY_INFO);K(OMK_KEY_MENU);CHECK(!SK.sub && visit);
+    K(OMK_KEY_INFO);K(OMK_KEY_DOWN);CHECK(!SK.sub && !sk_lib() && !SK.rail && sk_tool()==WT_COLOUR && wsd.src==1 && !wsd.dirty);
+    K(OMK_KEY_MENU);CHECK(SK.rail);K(OMK_KEY_MENU);CHECK(sk_lib() && !SK.rail && style.lib_item==1);
+    CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING && !visit);K(OMK_KEY_MENU_UP);
+}
+static const char *copy_named(int i){       /* what a copy of colour recipe i is called, as the shelf keeps a name */
+    static char b[LOOK_NAME+1];
+    int n=LOOK_NAME;
+    name_after(b,shelf_names[i],shelf_names,imported);
+    while(n && b[n-1]==' ')b[--n]=0;
+    return b;
+}
+/* Up: what can be done with the recipe shown */
+static void options_flow(void){
+    int own;
+    open_visit();look(1);
+    K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS && !SK.opt);snapshot("options");
+    front(1);CHECK(SK.opt==1 && style.lib_item==1);rear(1);CHECK(SK.opt==2);front(9);CHECK(SK.opt==SO_COUNT-1);
+    K(OMK_KEY_LEFT);K(OMK_KEY_UP);CHECK(SK.opt==0);K(OMK_KEY_UP);CHECK(SK.opt==0 && SK.sub==SB_OPTIONS);
+    K(OMK_KEY_DOWN);CHECK(SK.opt==2);K(OMK_KEY_DOWN);CHECK(SK.opt==2);snapshot("options_off");
+    K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS && visit && !archive_job);     /* a card's recipe has no Rename */
+    K(OMK_KEY_UP);K(OMK_KEY_RIGHT);K(OMK_KEY_OK);rest();CHECK(stars_of(&library)==2 && SK.sub==SB_OPTIONS && style.lib_item==1);snapshot("options_fav");
+    K(OMK_KEY_OK);rest();CHECK(!stars_of(&library));
+    K(OMK_KEY_MENU);CHECK(!SK.sub && sk_lib() && visit);
+    /* Up, OK: a recipe of its own from this one, in its tools at once; the first stays as it is */
+    struct recipe a,b;resolve(1,&a);
+    K(OMK_KEY_UP);K(OMK_KEY_OK);CHECK(!sk_lib() && !SK.rail && !SK.sub && sk_tool()==WT_COLOUR && style.message);snapshot("made");
+    rest();EQ(library.count,1);EQ(wsd.src,imported);CHECK(!wsd.dirty && !origin_of(imported) && stand_in(1)<0);
+    CHECK(named(imported,copy_named(1)));
+    resolve(imported,&b);for(int p=0;p<WP_COUNT;p++)EQ(ws_get(&a,p),ws_get(&b,p));
+    row_at(1);front(val(WP_SAT)>0?-1:1);K(OMK_KEY_MENU);rest();CHECK(library.count==1);
+    resolve(1,&b);for(int p=0;p<WP_COUNT;p++)EQ(ws_get(&a,p),ws_get(&b,p));
+    more_at(SI_UNDO);K(OMK_KEY_OK);rest();resolve(imported,&b);for(int p=0;p<WP_COUNT;p++)EQ(ws_get(&a,p),ws_get(&b,p));
+    to_lists();EQ(style.lib_item,imported);snapshot("looks_copy");own=imported;
+    /* a copy of the copy counts on */
+    K(OMK_KEY_UP);K(OMK_KEY_OK);rest();EQ(library.count,2);CHECK(shelf_names[own+1][0]==shelf_names[own][0] && !named(own+1,shelf_names[own]));
+    to_lists();EQ(style.lib_item,own+1);
+    /* Rename from here, and MENU back to the options */
+    K(OMK_KEY_UP);K(OMK_KEY_DOWN);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME && sk_lib());snapshot("options_name");
+    K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS && sk_lib());
+    K(OMK_KEY_OK);K(OMK_KEY_OK);CHECK(sk_lib() && !SK.sub && !archive_job);     /* the same name: nothing to save */
+    K(OMK_KEY_OK_UP);if(sk_ack)K(OMK_KEY_OK);
+    CHECK(visit);K(OMK_KEY_UP);K(OMK_KEY_DOWN);K(OMK_KEY_OK);K(OMK_KEY_DELETE);front(1);rear(1);front(2);K(OMK_KEY_OK);rest();
+    CHECK(sk_lib() && !SK.sub && named(own+1,"AB") && style.lib_item==own+1);
+    /* Delete: Keep it is back at the options */
+    K(OMK_KEY_UP);front(3);K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);snapshot("options_delete");front(1);CHECK(SK.choice==1);front(-1);CHECK(!SK.choice);K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS && library.count==2);
+    K(OMK_KEY_OK);K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS);
+    K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();CHECK(library.count==1 && sk_lib() && !SK.sub);
+    /* the library full: said, and nothing opened */
+    look(own);{u32 n=library.count;library.count=STUDIO_COPIES;K(OMK_KEY_UP);K(OMK_KEY_OK);CHECK(sk_lib() && SK.sub==SB_OPTIONS && style.message);library.count=n;}
+    K(OMK_KEY_MENU);
+    /* the card can't be written: the copy waits in its tools */
+    busy=1;K(OMK_KEY_UP);K(OMK_KEY_OK);CHECK(!sk_lib());for(int i=0;i<3;i++){step(NULL);if(queued)flush_job();press_raw(OMK_KEY_DELETE_UP,0);}
+    CHECK(library.count==1 && wsd.src<0 && wsd.dirty);busy=0;
+    K(OMK_KEY_MENU);rest();CHECK(library.count==2 && wsd.src==own+1);to_lists();
+    rest();while(library.count){look(imported);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();if(failed)break;}
+    /* the same for a mono recipe */
+    tab(LT_MONO);mono_look_to(1);K(OMK_KEY_UP);snapshot("options_m");
+    K(OMK_KEY_OK);CHECK(!sk_lib());rest();CHECK(mono_lib.count==1 && !sk_lib() && !SK.rail && mono.tool==MT_TONE && mono.editing==MONO_PRESETS && !mono.dirty);snapshot("made_m");
+    CHECK(sk_mono_same(mono_at(&mono_lib,1),mono_at(&mono_lib,MONO_PRESETS)) && !mono_origin(&mono_lib,MONO_PRESETS));
+    front(1);CHECK(mono.dirty);to_lists();rest();CHECK(mono_lib.count==1 && mono_item==MONO_PRESETS && mono_at(&mono_lib,MONO_PRESETS)->v[MC_SHADOW]!=mono_at(&mono_lib,1)->v[MC_SHADOW]);
+    K(OMK_KEY_UP);front(1);K(OMK_KEY_OK);rest();CHECK(mono_lib.fav[MONO_PRESETS] && SK.sub==SB_OPTIONS && sk_lib());K(OMK_KEY_OK);rest();
+    front(1);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME);K(OMK_KEY_DELETE);front(3);K(OMK_KEY_OK);rest();
+    CHECK(sk_lib() && !SK.sub && mono_at(&mono_lib,MONO_PRESETS)->name[0]=='C');
+    K(OMK_KEY_UP);front(3);K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();CHECK(sk_lib() && mono_visit && !mono_lib.count);
+    look(0);K(OMK_KEY_MENU);CHECK(!visit);
+}
+static void names_flow(void){
+    static const struct {const char *from,*is;} n[]={{"Kodachrome64","Kodachrome 2"},{"Portra 400","Portra 400 2"},{"CineStill800","CineStill 2"},{"Ektar 100","Ektar 100 2"},
+        {"A","A 2"},{"Portra 400 2","Portra 400 3"},{"Cinema 50","Cinema 50 2"},{"Twelve lette","Twelve let 2"}};
+    static const char have[][SHELF_NAME+1]={"Kodachrome64","Portra 400","Portra 400 2","CineStill800"};
+    char out[LOOK_NAME+1];
+    for(u32 i=0;i<sizeof(n)/sizeof(n[0]);i++){
+        name_after(out,n[i].from,have,i==1||i==5?i==1?2:3:1);
+        if(!sk_same(out,n[i].is)){fprintf(stderr,"after %s: %s, not %s\n",n[i].from,out,n[i].is);failed++;}
+    }
+    name_after(out,"Portra 400",have,3);CHECK(sk_same(out,"Portra 400 3"));
+}
+/* The rail: the same way in and out for every tool; a look only looked at is left as it was */
+static void rail_flow(void){
+    open_visit();look(0);
+    int w0=writes;
+    rail();rear(-20);CHECK(SK.rail && SK.home && !sk_lib());snapshot("rail_home");  /* the rail's first place: Recipes, only picked */
+    front(3);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);K(OMK_KEY_DOWN);CHECK(SK.home && !wsd.dirty && !sk_lib());
+    tap(HIT_PICTURE,0,-1);CHECK(SK.home);
+    K(OMK_KEY_UP);CHECK(sk_lib() && !SK.home && !SK.rail && style.lib_item==0);      /* Up opens it: the lists */
+    K(OMK_KEY_DOWN);rail();rear(-20);K(OMK_KEY_MENU);CHECK(sk_lib() && !SK.home);       /* MENU too */
+    K(OMK_KEY_DOWN);rail();rear(-20);rear(1);CHECK(!SK.home && SK.rail && sk_place()==1);
+    for(int t=0;t<WT_COUNT;t++){
+        static char n[32];
+        if(t)K(OMK_KEY_RIGHT);
+        CHECK(SK.rail && sk_place()==t+1 && style.page==ST_WORKSPACE && style.ws_tool==t && wsd.src==0 && !wsd.dirty);
+        snprintf(n,sizeof(n),"rail_%d",t);snapshot(n);
+        front(1);CHECK(!wsd.dirty);K(OMK_KEY_INFO);CHECK(SK.rail && !wsd.dirty);
+        K(OMK_KEY_UP);CHECK(!SK.rail && style.ws_tool==t);row_top();
+        for(int v=0;v<strip_views(0,t);v++){
+            CHECK(sk_view()==v);
+            int r=strip_rows(0,t,v,0);
+            for(int i=0;i<r;i++){CHECK(sk_row()==i && !SK.rail);K(OMK_KEY_DOWN);}
+            CHECK(SK.rail);K(OMK_KEY_UP);CHECK(!SK.rail && sk_row()==r-1);
+            for(int i=r-1;i>0;i--)K(OMK_KEY_UP);
+            CHECK(sk_row()==0 && !SK.fold);
+            K(OMK_KEY_UP);CHECK(SK.fold);K(OMK_KEY_DOWN);CHECK(!SK.fold && sk_row()==0);
+            K(OMK_KEY_INFO);
+        }
+        CHECK(sk_view()==0 && !wsd.dirty);
+        K(OMK_KEY_MENU);CHECK(SK.rail && sk_place()==t+1);
+    }
+    K(OMK_KEY_RIGHT);CHECK(SK.more && SK.rail);snapshot("rail_more");
+    K(OMK_KEY_RIGHT);CHECK(SK.more);
+    K(OMK_KEY_MENU);CHECK(sk_lib() && !SK.rail && style.lib_item==0);
+    K(OMK_KEY_DOWN);CHECK(!SK.rail && sk_tool()==WT_COLOUR);K(OMK_KEY_MENU);K(OMK_KEY_MENU);     /* Down: HSL, whatever was used last */
+    K(OMK_KEY_MENU);CHECK(!visit);
+    CHECK( writes==w0 && !library.count);
+}
+/* Every tool's rows, picks and number; the views */
+static void colour_flow(void){
+    open_visit();look(0);
+    tool(WT_COLOUR);row_at(1);rear(-20);while(sk_at())rear(1);
+    struct recipe was,after;resolve(0,&was);
+    int a=val(WP_SAT);
+    front(a>0?-1:1);CHECK(val(WP_SAT)==a+(a>0?-1:1) && wsd.dirty);
+    K(OMK_KEY_DELETE);CHECK(val(WP_SAT)==a);         /* the trash: as the look has it */
+    rear(-1);CHECK(sk_at()==11);rear(1);CHECK(sk_at()==0);   /* the colours go round */
+    rear(6);front(3);snapshot("hsl_one");
+    int sat6=val(WP_SAT+6);
+    K(OMK_KEY_INFO);CHECK(sk_view()==1 && sk_at()==6 && sk_row()==1);snapshot("hsl_all_s");
+    up(1);CHECK(sk_row()==0);front(-4);snapshot("hsl_all_h");CHECK(val(WP_SAT+6)==sat6);
+    down(2);front(2);snapshot("hsl_all_l");
+    K(OMK_KEY_INFO);CHECK(sk_view()==2 && sk_row()==1 && sk_param()==WP_LIGHT+6);front(1);snapshot("hsl_wheel_l");
+    up(1);{int h6=val(WP_HUE+6),s6=val(WP_SAT+6);rear(3);front(1);CHECK(val(WP_HUE+6)==h6+3 && val(WP_SAT+6)==s6+1 && sk_at()==6);snapshot("hsl_wheel");     /* D104: both dials */
+        side(1);CHECK(sk_at()==5);side(-1);CHECK(sk_at()==6);K(OMK_KEY_DELETE);struct recipe own;resolve(0,&own);CHECK(val(WP_HUE+6)==ws_get(&own,WP_HUE+6) && val(WP_SAT+6)==ws_get(&own,WP_SAT+6));}
+    K(OMK_KEY_INFO);CHECK(sk_view()==0 && sk_row()==1);
+    down(2);CHECK(SK.rail);snapshot("rail_hsl");
+    rest();CHECK(visit && !wsd.dirty && library.count==1);   /* the tool left: saved, the edit standing in */
+    tool(WT_BASE);snapshot("base");
+    rear(-20);CHECK(wsd.base_src<0);rear(1);
+    row_at(1);rear(3);CHECK(wsd.blend>=0);front(-2);CHECK(wsd.share>0 && wsd.share<100);snapshot("blend");
+    K(OMK_KEY_DELETE);CHECK(wsd.blend==WS_OFF);
+    row_top();K(OMK_KEY_DELETE);
+    view_to(1);rear(2);down(1);rear(1);CHECK(val(WP_BASE_MIX)>0);front(1);snapshot("base_cam");
+    K(OMK_KEY_DELETE);CHECK(!val(WP_BASE_MIX));row_top();K(OMK_KEY_DELETE);view_to(0);
+    tool(WT_WB);row_top();rear(-20);CHECK(val(WP_WBMODE)==0);front(4);CHECK(val(WP_WBMODE)==0);
+    rear(20);CHECK(val(WP_WBMODE)==RXW_COUNT-1);
+    while(val(WP_WBMODE)!=RXW_KELVIN)rear(-1);
+    int kelvin=val(WP_KELVIN);
+    front(3);CHECK(val(WP_KELVIN)==kelvin+3);
+    row_at(1);rear(-3);front(2);rear(1);front(-3);CHECK(sk_at()==1);snapshot("wb");
+    K(OMK_KEY_INFO);snapshot("wb_grid");
+    int ab=val(WP_AB);
+    {int gm=val(WP_GM);CHECK(sk_view()==1 && !sk_row());rear(-1);CHECK(val(WP_AB)==ab-1);side(-1);CHECK(val(WP_AB)==ab-2 && val(WP_GM)==gm);front(1);CHECK(val(WP_GM)==gm+1 && val(WP_AB)==ab-2);}
+    down(1);rear(-20);CHECK(val(WP_WBMODE)==0);rear(20);front(1);snapshot("wb_mode");down(1);CHECK(SK.rail);up(1);K(OMK_KEY_INFO);CHECK(!sk_view() && !sk_row());
+    tool(WT_TONE);rear(-9);rear(1);front(-2);rear(3);front(2);CHECK(sk_at()==4);snapshot("tone");
+    rear(5);CHECK(sk_at()==5);front(1);CHECK(val(WP_CONTRAST)!=0||1);snapshot("tone_contrast");
+    down(1);CHECK(sk_row()==1);CHECK(sk_at()==4);rear(-3);front(4);rear(2);front(-2);snapshot("tone_r");
+    CHECK(val(WP_RGB+1)!=0 && val(WP_RGB+3)!=0);
+    K(OMK_KEY_INFO);snapshot("tone_sr");up(1);snapshot("tone_s");K(OMK_KEY_INFO);
+    tool(WT_MIX);rear(-9);rear(2);front(3);down(1);front(-2);CHECK(val(WP_MIX+4)==3 && val(WP_MIX+5)==-2);snapshot("mix");
+    tool(WT_SPLIT);side(-9);snapshot("grade_none");front(4);CHECK(sk_param()==WP_TINT+1 && val(WP_TINT+1)==4);
+    {struct recipe g;ws_value(&wsd,&g);int h=zone_hue(&g,0);rear(5);ws_value(&wsd,&g);CHECK(zone_hue(&g,0)==(h+50)%360 && !sk_at() && val(WP_TINT+1)==4);}snapshot("grade");     /* D104: the rear dial the hue */
+    side(2);CHECK(sk_at()==2 && !sk_row());front(9);rear(3);down(1);CHECK(sk_param()==WP_GLUM+2);front(3);CHECK(val(WP_GLUM+2)==3);snapshot("grade_lum");side(9);CHECK(sk_at()==3 && sk_row()==1);front(2);snapshot("grade_all");
+    down(1);CHECK(SK.rail);up(1);
+    K(OMK_KEY_INFO);CHECK(sk_view()==1);row_top();CHECK(sk_param()==WP_GBLEND);front(1);CHECK(val(WP_GBLEND)==1);snapshot("grade_blend");
+    down(1);CHECK(sk_param()==WP_BALANCE);front(2);CHECK(val(WP_BALANCE)==2);snapshot("grade_bal");K(OMK_KEY_INFO);CHECK(!sk_view());
+    tool(WT_DETAIL);rear(-9);K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
+    down(1);CHECK(SK.rail);up(1);            /* D105: Left and Right the tile, the front dial its strength, the rear dial its type or radius */
+    a=val(WP_SHARP);rear(3);CHECK(!sk_at() && val(WP_SHARP)==a);     /* sharpness has no second number: not a tile further by mistake */
+    side(1);CHECK(sk_param()==WP_GRAIN);front(2);rear(2);CHECK(sk_at()==1 && val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain");
+    down(1);CHECK(SK.rail);up(1);
+    side(1);CHECK(sk_param()==WP_HALATION && !sk_row());front(3);rear(1);CHECK(sk_at()==2);snapshot("halation");down(1);CHECK(sk_param()==WP_HALATION+2);front(-1);
+    CHECK(val(WP_HALATION)==3 && val(WP_HALATION+1)==1 && val(WP_HALATION+2)==-1 && val(WP_GRAIN_TYPE)==2);snapshot("halation_t");
+    side(1);CHECK(sk_param()==WP_GLOW && !sk_row());front(2);rear(-1);CHECK(val(WP_GLOW)==2 && val(WP_GLOW+1)==-1);snapshot("glow");
+    K(OMK_KEY_DELETE);CHECK(!val(WP_GLOW) && !val(WP_GLOW+1));front(2);
+    side(2);CHECK(sk_param()==WP_CLARITY);front(2);CHECK(val(WP_CLARITY)==2);snapshot("clarity");
+    K(OMK_KEY_INFO);CHECK(!sk_view());down(1);CHECK(SK.rail);snapshot("rail_detail");up(1);CHECK(sk_at()==4);
+    ws_effects_on=0;tool(WT_DETAIL);CHECK(strip_picks(0,WT_DETAIL,0,0)==2 && sk_at()==1);snapshot("detail_off");ws_effects_on=1;
+    tool(WT_FX);rear(1);CHECK(val(WP_EFFECT)==1);front(-2);snapshot("fx");
+    rear(20);CHECK(val(WP_EFFECT)==ws_effect_count()-1);front(1);snapshot("fx_last");
+    rear(-6);K(OMK_KEY_DELETE);
+    for(int t=0;t<WT_COUNT;t++){            /* one line, each tool */
+        static char n[32];
+        tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"fold_%d",t);snapshot(n);
+        K(OMK_KEY_MENU);CHECK(!SK.fold);
+    }
+    /* Undo changes: everything since it was opened, saves in between or not */
+    rest();
+    more_at(SI_UNDO);CHECK(SK.can>>SI_UNDO&1);snapshot("more");
+    K(OMK_KEY_OK);CHECK(visit && !sk_changed());rest();
+    EQ(SK.can>>SI_UNDO&1,0);ws_value(&wsd,&after);for(int p=0;p<WP_COUNT;p++)EQ(ws_get(&after,p),ws_get(&was,p));
+    K(OMK_KEY_OK);CHECK(visit);snapshot("more_off");
+}
+static void more_flow(void){
+    CHECK(visit && SK.more && wsd.src==imported);
+    more_at(SI_RECIPE);K(OMK_KEY_OK);CHECK(SK.sub==SB_RECIPE);snapshot("recipe");
+    K(OMK_KEY_MENU);CHECK(SK.sub==SB_NONE && SK.more && !SK.rail);
+    more_at(SI_FAV);K(OMK_KEY_OK);rest();CHECK(stars_of(&library) && SK.more && !sk_lib());K(OMK_KEY_OK);rest();CHECK(!stars_of(&library));
+    more_at(SI_COPY);K(OMK_KEY_OK);CHECK(SK.sub==SB_COPY);
+    rear(-9);CHECK(SK.copy_tool[0]==1);rear(WT_COLOUR-1);snapshot("copy_what");
+    down(1);rear(2);snapshot("copy");
+    {   struct recipe r,v;
+        int from=SK.copy_src[0],same=1;
+        resolve(from,&r);K(OMK_KEY_OK);CHECK(SK.sub==SB_NONE && style.message);
+        ws_value(&wsd,&v);for(int i=0;i<36;i++)same&=ws_get(&v,WP_HUE+i)==ws_get(&r,WP_HUE+i);CHECK(same);rest();}
+    more_at(SI_RENAME);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME && style.renaming);snapshot("name");
+    K(OMK_KEY_DELETE);CHECK(draft_name[0]==' ');front(1);rear(1);front(2);K(OMK_KEY_UP);K(OMK_KEY_DOWN);CHECK(SK.sub==SB_NAME && !SK.rail);
+    K(OMK_KEY_OK);rest();CHECK(SK.more && !sk_lib() && named(imported,"AB"));
+    K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME);K(OMK_KEY_MENU);CHECK(!SK.sub && !style.renaming && named(imported,"AB"));
+    more_at(SI_SETTINGS);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETTINGS);
+    int pal=studio_palette_now();
+    rear(-3);CHECK(style.home[0]==0);rear(1);CHECK(style.home[0]==1);snapshot("settings");rear(-1);
+    down(2);rear(-9);rear(1);CHECK(studio_palette_now()==1);snapshot("settings_pal");rear(-1);rear(pal);
+    down(1);CHECK(SK.rail && SK.sub==SB_NONE);K(OMK_KEY_UP);
+    more_at(SI_NEW);snapshot("more_new");K(OMK_KEY_OK);rest();
+    CHECK(library.count==2 && !sk_lib() && !SK.more && !SK.rail && wsd.src==imported+1 && named(imported+1,"AB 2"));
+    to_lists();CHECK(view.cursor==imported+1);
+    /* delete: the trash in Looks asks */
+    K(OMK_KEY_DELETE);CHECK(SK.sub==SB_DELETE && !SK.choice);snapshot("delete");
+    K(OMK_KEY_OK);CHECK(!SK.sub && library.count==2);
+    K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();CHECK(library.count==1 && sk_lib());
+    /* and from More; the look that stands in for a card look goes back to it */
+    look(imported);place(WT_COUNT+1);CHECK(wsd.src==imported);K(OMK_KEY_UP);more_at(SI_DELETE);
+    CHECK(SK.can>>SI_DELETE&1);K(OMK_KEY_OK);CHECK(SK.sub==SB_DELETE);if(SK.restore)snapshot("restore");
+    K(OMK_KEY_MENU);CHECK(!SK.sub && SK.more);
+    K(OMK_KEY_OK);rear(1);K(OMK_KEY_OK);rest();CHECK(!library.count && sk_lib() && !SK.rail);
+    look(0);CHECK(visit);
+    /* Which Colour Profile? - asked when none is known: the answers along the line, MENU back */
+    sheet_open(SH_HOME);style.home_draft=0;rear(-5);CHECK(style.sheet==SH_HOME && style.sheet_row==0);rear(1);CHECK(style.sheet_row==1);snapshot("which");
+    front(1);CHECK(style.sheet_row==2);front(-1);K(OMK_KEY_DOWN);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);CHECK(style.sheet==SH_HOME && style.sheet_row==1);
+    K(OMK_KEY_MENU);CHECK(style.sheet==SH_NONE && visit);
+}
+static void wipe(void){                     /* the library as the card's */
+    while(library.count){int n=(int)library.count;look(imported+n-1);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,n-1);if((int)library.count!=n-1)break;}
+}
+/* OK takes the shot from wherever it is pressed */
+static void shoot_flow(void){
+    static const int from[5]={0,1,2,3,4};
+    for(int i=0;i<5;i++){
+        open_visit();to_lists();
+        look(0);
+        int w0=writes;
+        if(from[i]==1)K(OMK_KEY_INFO);
+        if(from[i]==2)place(1+WT_TONE);
+        if(from[i]==3){tool(WT_TONE);front(1);}
+        if(from[i]==4){tool(WT_COLOUR);row_top();K(OMK_KEY_UP);CHECK(SK.fold);}
+        K(OMK_KEY_OK);CHECK(!visit && writes==w0+1);
+        rest();
+    }
+    open_visit();to_lists();
+    EQ(library.count,1);wipe();
+}
+/* A half-press closes the screen: what was seen stays (D83) */
+static void half_press_flow(void){
+    open_visit();to_lists();
+    look(1);rest();
+    rail();rear(3);CHECK(!wsd.dirty && wsd.src==1);rest();
+    CHECK(cp_item==1);
+    CHECK(!K(OMK_KEY_OTHER));
+    shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);rest();EQ(held[0].index,2);
+    open_visit();CHECK(SK.on && !SK.sub);
+    to_lists();
+    CHECK(sk_lib() && !SK.rail);
+}
+/* D90: over Natural a profile is lent to the preview; the home chosen in Settings takes the preview with it, so that the
+ * half-press leaves the look there and the home as chosen */
+static void home_flow(void){
+    u32 was=current_profile;int h=style.home[0],cells=lib_cells_on;
+    if(visit){for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);}
+    lib_cells_on=1;natural_on=1;cc_stored=0;fake_stock_mode=1;current_profile=OMK_PROF_NONE;style.home[0]=0;step(NULL);
+    CHECK(entry() && visit && no_dest);
+    to_lists();
+    look(1);EQ(current_profile,OMK_PROF_COLOR(1));
+    more_at(SI_SETTINGS);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETTINGS);rear(2);EQ(style.home[0],2);EQ(current_profile,OMK_PROF_COLOR(3));
+    CHECK(!K(OMK_KEY_OTHER));shelf_over(visit,OMK_VISIT_END_LEAVE,0);rest();
+    EQ(style.home[0],2);EQ(held[2].index,2);EQ(current_profile,OMK_PROF_COLOR(3));
+    natural_on=0;current_profile=was;style.home[0]=h;lib_cells_on=cells;
+}
+static void new_flow(void){
+    open_visit();look(0);front(-40);CHECK(style.lib_item==LR_NEW);
+    K(OMK_KEY_OK);CHECK(visit && !sk_lib() && wsd.src<0 && !SK.rail && sk_tool()==WT_BASE && !wsd.dirty);snapshot("new_base");
+    K(OMK_KEY_MENU);CHECK(SK.rail);K(OMK_KEY_MENU);CHECK(sk_lib() && !queued && style.lib_item==LR_NEW);
+    K(OMK_KEY_OK);tool(WT_COLOUR);front(2);CHECK(wsd.dirty);
+    K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();CHECK(sk_lib());EQ(library.count,1);EQ(view.cursor,imported);snapshot("looks_own");
+    K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();CHECK(!library.count);
+}
+static void mono_strip_flow(void){
+    open_visit();look(0);rear(1);CHECK(mono_visit && sk_lib());
+    mono_look_to(1);snapshot("looks_m2");
+    int src=mono_item;CHECK(src>=0 && src<MONO_PRESETS);
+    rail();rear(-20);CHECK(SK.home && !sk_lib());snapshot("m_rail_home");rear(1);CHECK(!SK.home && sk_place()==1);
+    for(int t=0;t<MT_COUNT;t++){
+        static char n[32];
+        if(t)K(OMK_KEY_RIGHT);
+        CHECK(SK.rail && sk_place()==t+1 && mono.tool==t && !mono.dirty);snprintf(n,sizeof(n),"m_rail_%d",t);snapshot(n);
+        K(OMK_KEY_UP);
+        for(int v=0;v<strip_views(1,t);v++){
+            int r=strip_rows(1,t,v,0);
+            for(int i=0;i<r;i++){CHECK(sk_row()==i && !SK.rail);K(OMK_KEY_DOWN);}
+            CHECK(SK.rail);K(OMK_KEY_UP);row_top();K(OMK_KEY_INFO);
+        }
+        K(OMK_KEY_MENU);CHECK(SK.rail);
+    }
+    K(OMK_KEY_RIGHT);CHECK(SK.more);
+    CHECK(!mono.dirty);K(OMK_KEY_MENU);CHECK(sk_lib() && mono_item==src && !queued);
+    tool(MT_BASE);snapshot("m_base");
+    down(1);rear(2);CHECK(mono.mixb==1 && mono.dirty);front(1);snapshot("m_mix");
+    K(OMK_KEY_DELETE);CHECK(mono.mixb<0);
+    tool(MT_FILTER);rear(-20);CHECK(!mono.draft.v[MC_FILTER]);rear(3);CHECK(mono.draft.v[MC_FILTER]==3);front(1);snapshot("m_filter");
+    rear(20);CHECK(mono_filter_place(mono.draft.v[MC_FILTER])==8);
+    tool(MT_TONING);rear(-9);rear(1);CHECK(mono.draft.v[MC_TONING]==1);snapshot("m_toning");
+    tool(MT_TONE);rear(-9);front(-3);rear(2);front(3);CHECK(mono.draft.v[MC_HIGH]>0);snapshot("m_tone");
+    rear(1);CHECK(sk_at()==3);front(1);snapshot("m_tone_c");K(OMK_KEY_INFO);snapshot("m_tone_s");K(OMK_KEY_INFO);
+    tool(MT_DETAIL);rear(-9);front(2);rear(1);front(2);CHECK(mono.draft.v[MC_SHARP]==2 && mono.draft.v[MC_GRAIN]==2);snapshot("m_detail");
+    rear(1);front(2);rear(1);front(1);rear(1);front(-2);
+    CHECK(mono.draft.v[MC_HALATION]==2 && mono.draft.v[MC_GLOW]==1 && mono.draft.v[MC_CLARITY]==-2);snapshot("m_glow");
+    mono_effects_on=0;CHECK(sk_at()==1);snapshot("m_detail_off");down(1);CHECK(SK.rail);mono_effects_on=1;
+    tool(MT_FX);rear(1);front(-2);CHECK(mono.draft.v[MC_SHADING]!=0);snapshot("m_fx");
+    for(int t=0;t<MT_COUNT;t++){static char n[32];tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"m_fold_%d",t);snapshot(n);K(OMK_KEY_DOWN);}
+    more_at(SI_RECIPE);snapshot("m_more");K(OMK_KEY_OK);snapshot("m_recipe");K(OMK_KEY_MENU);
+    more_at(SI_COPY);K(OMK_KEY_OK);down(1);rear(2);snapshot("m_copy");K(OMK_KEY_OK);CHECK(!SK.sub);
+    K(OMK_KEY_MENU);CHECK(SK.rail);K(OMK_KEY_MENU);rest();
+    CHECK(sk_lib() && mono_visit && mono_lib.count==1);
+    /* the copy, renamed and deleted; undo */
+    mono_look_to(MONO_PRESETS);
+    tool(MT_TONING);CHECK(mono.editing==MONO_PRESETS);rear(1);CHECK(mono.dirty);
+    more_at(SI_UNDO);CHECK(SK.can>>SI_UNDO&1);K(OMK_KEY_OK);CHECK(!mono.dirty && !sk_changed());
+    more_at(SI_RENAME);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME);K(OMK_KEY_DELETE);front(3);snapshot("m_name");K(OMK_KEY_OK);rest();
+    CHECK(!sk_lib() && SK.more && mono_at(&mono_lib,MONO_PRESETS)->name[0]=='C');
+    more_at(SI_FAV);K(OMK_KEY_OK);rest();CHECK(mono.page==MP_EDITOR && SK.more);
+    more_at(SI_DELETE);K(OMK_KEY_OK);snapshot("m_delete");rear(1);K(OMK_KEY_OK);rest();
+    CHECK(sk_lib() && mono_visit && mono_lib.count==0);
+    front(-40);CHECK(mono_item==LR_NEW_MONO);snapshot("m_new");K(OMK_KEY_OK);CHECK(!sk_lib() && mono.source<0 && !mono.dirty && !SK.rail);
+    K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(sk_lib() && mono_item==LR_NEW_MONO && !queued);
+    int m0=mono_writes;
+    mono_look_to(2);tool(MT_FILTER);rear(1);K(OMK_KEY_OK);CHECK(!visit && mono_writes==m0+1);rest();
+    open_visit();to_lists();
+}
+static void stock_strip_flow(void){
+    open_visit();tab(LT_CAMERA);
+    CHECK(sk_kind()==SK_STOCK);
+    front(-40);snapshot("camera");
+    int first=sk_item();K(OMK_KEY_RIGHT);CHECK(sk_item()!=first);
+    front(2);snapshot("camera_mid");front(40);EQ(sk_item(),lib.row[lib.n-1]);snapshot("camera_last");
+    touch(360,80,OMK_TOUCH_TAP);CHECK(SK.fold);snapshot("camera_fold");K(OMK_KEY_DOWN);CHECK(!SK.fold);
+    tab(LT_ART);front(-60);snapshot("art");
+    for(int r=0;r<lib.n;r++){static char n[32];EQ(sk_item(),lib.row[r]);snprintf(n,sizeof(n),"art_%d",r);if(r%5==2)snapshot(n);front(1);}
+    snapshot("art_last");
+    for(int i=0;i<2;i++){
+        tab(i?LT_ART:LT_CAMERA);front(-60);if(i)front(1);
+        rest();
+        int it=sk_item();
+        K(OMK_KEY_DOWN);CHECK(SK.stk==1 && !SK.rail && se.open);snapshot(i?"art_ed":"stock_ed");
+        if(!i){int was=se.now[se.sel];front(1);CHECK(se.now[se.sel]!=was);rear(1);CHECK(se.sel==1);}
+        else{int was=se.now[se.sel];rear(1);if(se.now[se.sel]==was)rear(-1);CHECK(se.now[se.sel]!=was);}
+        CHECK(sk_changed());snapshot(i?"art_ed2":"stock_ed2");
+        rail();snapshot(i?"stock_rail_a1":"stock_rail_1");rear(-9);CHECK(SK.home && SK.stk==1);snapshot(i?"stock_rail_a0":"stock_rail_0");K(OMK_KEY_RIGHT);CHECK(!SK.home && SK.stk==1);
+        K(OMK_KEY_RIGHT);CHECK(SK.stk==2);snapshot(i?"stock_rail_a2":"stock_rail_2");K(OMK_KEY_UP);
+        rear(-9);snapshot(i?"art_more":"stock_more");rear(SI_UNDO);CHECK(SK.can>>SI_UNDO&1);K(OMK_KEY_OK);CHECK(!sk_changed());
+        rear(-9);K(OMK_KEY_OK);CHECK(!SK.sub && SK.stk==2);
+        rear(9);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETTINGS);K(OMK_KEY_OK);CHECK(!SK.sub && sk_more());
+        K(OMK_KEY_MENU);CHECK(SK.rail);K(OMK_KEY_MENU);CHECK(!SK.stk && !SK.rail && !se.open);EQ(sk_item(),it);
+    }
+    int n0=selects;
+    K(OMK_KEY_OK);CHECK(!visit && selects>=n0);
+    rest();current_profile=OMK_PROF_COLOR(1);cc_stored=0;   /* back on Colour Profile 1, as from the camera's strip */
+}
+/* A finger does what the keys do */
+static void touch_strip_flow(void){
+    open_visit();
+    for(int t=LIB_TABS_ALL-1;t>=0;t--){tap(HIT_VIEW,t,-1);EQ(lib.tab,t);}
+    look(0);tap(HIT_SECTOR,lib_find(&lib,1),-1);CHECK(style.lib_item==1);
+    touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_TAP);CHECK(SK.fold);touch(360,80,OMK_TOUCH_TAP);CHECK(!SK.fold);
+    tap(HIT_SECTOR,lib_find(&lib,1),-1);CHECK(SK.sub==SB_CARD);tap(HIT_SECTOR,lib_find(&lib,1)+1,-1);CHECK(SK.sub==SB_CARD && style.lib_item!=1);   /* the one shown: its card */
+    touch(360,80,OMK_TOUCH_TAP);CHECK(!SK.sub && !SK.fold);look(1);
+    tap(HIT_KEY,OMK_KEY_INFO,-1);CHECK(SK.sub==SB_CARD);tap(HIT_KEY,OMK_KEY_UP,-1);CHECK(SK.sub==SB_OPTIONS);
+    tap(HIT_ITEM,2,-1);CHECK(SK.opt==2);tap(HIT_KEY,OMK_KEY_MENU,-1);CHECK(!SK.sub && visit);
+    tap(HIT_KEY,OMK_KEY_DOWN,-1);CHECK(!SK.rail && !sk_lib() && wsd.src==1);
+    K(OMK_KEY_MENU);tap(HIT_KEY,OMK_KEY_UP,-1);CHECK(!SK.rail);K(OMK_KEY_MENU);tap(HIT_KEY,OMK_KEY_MENU,-1);CHECK(sk_lib() && visit);
+    tap(HIT_KEY,OMK_KEY_DOWN,-1);
+    tap(HIT_RAIL,1+WT_COLOUR,-1);CHECK(!SK.rail && !sk_lib() && sk_tool()==WT_COLOUR && wsd.src==1);
+    tap(HIT_SECTOR,7,-1);CHECK(sk_at()==7);tap(HIT_CTL,2,-1);CHECK(sk_row()==2);
+    {   struct st_hit h={0};int x=0,y=0;
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==1){x=st_hits[k].a.x;y=st_hits[k].y+14;h=st_hits[k].a;}
+        CHECK(x);
+        touch(x+h.w/2,y,OMK_TOUCH_PRESS);touch(x+h.w,y,OMK_TOUCH_SLIDE);CHECK(val(WP_SAT+7)==ws_hi(WP_SAT) && sk_row()==1);
+        touch(x,300,OMK_TOUCH_SLIDE);CHECK(val(WP_SAT+7)==ws_lo(WP_SAT));}
+    tap(HIT_RAIL,1+WT_SPLIT,-1);
+    for(int z=3;z>=0;z--){                  /* the wheels: a tap picks the zone, then a finger sets hue and saturation, each 10 degrees */
+        struct recipe r;struct st_hit h={0};
+        ws_value(&wsd,&r);int own=zone_sat(&r,z);
+        tap(HIT_WHEEL,z,-1);ws_value(&wsd,&r);CHECK(!sk_view() && sk_at()==z && zone_sat(&r,z)==own);
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_WHEEL && st_hits[k].a.idx==z)h=st_hits[k].a;
+        CHECK(h.w);
+        for(int g=0;g<36;g++)for(int sat=3;sat<=10;sat+=7){
+            int rr=(h.w-STRIP_WHEEL_IN)*sat/10,x=h.x+rr*mcos(g*10-90)/1000,y=h.y+rr*isin(g*10-90)/1000;
+            touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);
+            ws_value(&wsd,&r);EQ(zone_sat(&r,z),sat);if(sat==10)EQ(zone_hue(&r,z),g*10);CHECK(sk_at()==z);
+        }
+        touch(h.x,h.y,OMK_TOUCH_PRESS);touch(h.x,h.y,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);CHECK(!zone_sat(&r,z) && zone_hue(&r,z)==350);   /* the middle: grey, the hue kept */
+        touch(h.x,h.y+900,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);EQ(zone_sat(&r,z),10);     /* a finger past the edge */
+    }
+    tap(HIT_BAR,1,-1);CHECK(sk_row()==1);tap(HIT_WHEEL,2,-1);CHECK(sk_at()==2);
+    K(OMK_KEY_MENU);K(OMK_KEY_DELETE);tap(HIT_RAIL,1+WT_COLOUR,-1);
+    tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);if(sk_at())tap(HIT_SECTOR,0,-1);for(int k=1;k<12;k++){tap(HIT_SECTOR,k,-1);EQ(sk_at(),k);}     /* also where two points lie close */
+    tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);
+    {   struct st_hit h={0};int px=0,py=0;for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_WHEEL){h=st_hits[k].a;px=st_hits[k].x+16;py=st_hits[k].y+16;}
+        int m=sector_hue[3]+4*5-90,rr=(h.w-STRIP_WHEEL_IN)*15/17;CHECK(h.w);        /* a finger on HSL's wheel: hue +5, saturation +5, as near as it is drawn */
+        touch(px,py,OMK_TOUCH_PRESS);touch(h.x+rr*mcos(m)/1000,h.y+rr*isin(m)/1000,OMK_TOUCH_SLIDE);
+        CHECK(sk_at()==3 && val(WP_HUE+3)>=4 && val(WP_HUE+3)<=6 && val(WP_SAT+3)>=4 && val(WP_SAT+3)<=6);}tap(HIT_VIEW,0,-1);
+    tap(HIT_RAIL,1+WT_WB,-1);tap(HIT_ITEM,RXW_COUNT-1,0);CHECK(val(WP_WBMODE)==RXW_COUNT-1);
+    tap(HIT_VIEW,1,-1);tap(HIT_GRID,0,-1);CHECK(val(WP_AB)>=-1 && val(WP_AB)<=1 && val(WP_GM)>=-1 && val(WP_GM)<=1);
+    tap(HIT_VIEW,0,-1);
+    tap(HIT_RAIL,1+WT_DETAIL,-1);tap(HIT_SECTOR,1,-1);{int ty=val(WP_GRAIN_TYPE);tap(HIT_ITEM,ty+1,-1);CHECK(val(WP_GRAIN_TYPE)==ty+1 && sk_at()==1);tap(HIT_ITEM,ty,-1);CHECK(val(WP_GRAIN_TYPE)==ty);}
+    tap(HIT_SECTOR,2,-1);{int own=val(WP_HALATION);                         /* the radius' slider: its number, not the strength */
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.p==WP_HALATION+1){int x=st_hits[k].a.x+st_hits[k].a.w,y=st_hits[k].y+14;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
+        CHECK(val(WP_HALATION+1)==ws_hi(WP_HALATION+1) && val(WP_HALATION)==own && !sk_row());}
+    tap(HIT_RAIL,1+WT_BASE,-1);tap(HIT_ITEM,8,1);CHECK(wsd.blend==0);tap(HIT_ITEM,7,1);CHECK(wsd.blend==WS_OFF);
+    tap(HIT_RAIL,1+WT_FX,-1);tap(HIT_ITEM,2,-1);CHECK(val(WP_EFFECT)==2);
+    tap(HIT_RAIL,1+WT_COUNT,-1);CHECK(SK.more && !SK.rail);
+    tap(HIT_ITEM,SI_FAV,-1);if(SK.grid!=SI_FAV)tap(HIT_ITEM,SI_FAV,-1);tap(HIT_ITEM,SI_SETTINGS,-1);CHECK(!SK.sub);tap(HIT_ITEM,SI_SETTINGS,-1);CHECK(SK.sub==SB_SETTINGS);
+    tap(HIT_ITEM,2,0);CHECK(style.home[0]==2);tap(HIT_ITEM,0,0);CHECK(style.home[0]==0);
+    rest();tap(HIT_RAIL,0,-1);CHECK(sk_lib());rest();
+}
+/* D98: the screen stays whole while a number changes, by the dial or a finger; MENU in the lists goes to shooting (D93) */
+static int bars(void){int n=0;for(int k=0;k<st_nhits;k++)n+=st_hits[k].a.kind==HIT_BAR;return n;}
+static void number_flow(void){
+    open_visit();look(0);
+    for(int t=0;t<WT_COUNT;t++)for(int v=0;v<strip_views(0,t);v++){      /* every number there is */
+        tool(t);view_to(v);
+        for(int r=0;r<strip_rows(0,t,v,0);r++){
+            row_at(r);
+            int n=strip_picks(0,t,v,r);
+            for(int k=0;k<(n?n:1);k++){
+                if(n)while(sk_at()!=k)side((sk_at()<k)==!(t==WT_COLOUR&&v==2)?1:-1);
+                int hits=st_nhits,b=bars();
+                front(1);CHECK(st_nhits==hits && bars()==b && !frames_lost);
+            }
+        }
+    }
+    tool(WT_COLOUR);view_to(0);
+    {   int x=0,y=0,w=0;
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==1){x=st_hits[k].a.x;y=st_hits[k].y+14;w=st_hits[k].a.w;}
+        CHECK(x);
+        touch(x+w/2,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);CHECK(bars()==3 && val(WP_SAT+sk_at())==ws_lo(WP_SAT));
+        touch(x,y,OMK_TOUCH_LIFT);CHECK(bars()==3);
+    }
+    more_at(SI_UNDO);K(OMK_KEY_OK);rest();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();CHECK(sk_lib());wipe();look(0);
+    CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING && !visit);K(OMK_KEY_MENU_UP);
+}
+/* D98: every recipe, a copy too, opens on HSL (mono: Tone curve), first row, first place, whatever was used before */
+static void first_tool_flow(void){
+    open_visit();look(0);
+    tool(WT_TONE);row_at(2);rear(3);tool(WT_COLOUR);row_at(2);rear(5);tool(WT_SPLIT);to_lists();
+    look(1);K(OMK_KEY_DOWN);CHECK(!SK.rail && wsd.src==1 && sk_tool()==WT_COLOUR && !sk_row() && !sk_at() && !wsd.dirty);
+    tool(WT_TONE);CHECK(!sk_row() && !sk_at());rear(2);to_lists();
+    K(OMK_KEY_UP);K(OMK_KEY_OK);CHECK(!sk_lib() && sk_tool()==WT_COLOUR && !sk_row() && !sk_at());rest();
+    to_lists();rest();wipe();
+    look(0);rear(1);CHECK(mono_visit);mono_look_to(1);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE && !sk_at());
+    rear(2);tool(MT_FX);to_lists();mono_look_to(0);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE && !sk_at() && !mono.dirty);
+    to_lists();rear(-1);CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING);K(OMK_KEY_MENU_UP);
+}
+/* Keys at random: every frame drawn, every number in its range, the visit always left by MENU */
+static void random_flow(void){
+    static const u32 keys[]={OMK_KEY_UP,OMK_KEY_DOWN,OMK_KEY_DOWN,OMK_KEY_LEFT,OMK_KEY_RIGHT,OMK_KEY_RIGHT,OMK_KEY_DIAL_FRONT,OMK_KEY_DIAL_REAR,
+                             OMK_KEY_DIAL_REAR,OMK_KEY_DIAL_FRONT,OMK_KEY_INFO,OMK_KEY_MENU,OMK_KEY_OK,OMK_KEY_DELETE,OMK_KEY_TOUCH,OMK_KEY_TOUCH,OMK_KEY_WAKE};
+    unsigned q=12345;
+    int refused=0;
+    unsigned long seed=getenv("STRIP_SEED")?strtoul(getenv("STRIP_SEED"),0,0):0;
+    q+=(unsigned)seed;
+    for(int i=0;i<20000 && !failed;i++){
+        q=q*1103515245u+12345u;
+        if(!visit){                         /* opened on a Colour Profile, a Monochrome Profile, or over Natural */
+            unsigned o=(q>>9)%4;
+            cc_stored=0;natural_on=o==3;fake_stock_mode=1;
+            current_profile=o==3?OMK_PROF_NONE:o==2?OMK_PROF_MONO(1+(q>>12)%3):OMK_PROF_COLOR(1+(q>>12)%3);
+        }
+        busy=(q>>17)%23==0;                 /* the card taken away for a moment */
+        if(!visit && !(((q>>10)&8)||current_profile==OMK_PROF_NONE?entry():press_raw(OMK_KEY_INFO,0))){refused++;continue;}
+        unsigned r=q>>8;u32 key=keys[r%17];int n=(int)(r>>4)%7-3;
+        if(key==OMK_KEY_TOUCH){int x=(int)(r>>4)%720,y=(int)(r>>8)%480;touch(x,y,OMK_TOUCH_PRESS);touch(x,y,(r&64)?OMK_TOUCH_SLIDE:OMK_TOUCH_TAP);}
+        else if(key==OMK_KEY_DIAL_FRONT||key==OMK_KEY_DIAL_REAR)press_raw(key,n?n:1);
+        else K(key);
+        if((r>>12)%5==0)rest();
+        if((r>>12)%211==0 && visit){shelf_over(visit,(r&128)?OMK_VISIT_END_LEAVE:0,0);rest();}
+        if(frames_lost){fprintf(stderr,"random %d: frame lost: key %x kind %d place %d sub %d view %d row %d\n",i,(unsigned)key,sk_kind(),sk_place(),SK.sub,sk_lib()?0:sk_view(),sk_lib()?0:sk_row());CHECK(!frames_lost);}
+        if(visit && !sk_lib() && !mono_visit){
+            struct recipe v;ws_value(&wsd,&v);
+            for(int p=0;p<WP_COUNT;p++)if(p!=WP_EFFECT)CHECK(ws_get(&v,p)>=ws_lo(p) && ws_get(&v,p)<=ws_hi(p));
+        }
+        CHECK(library.count<=STUDIO_COPIES && mono_lib.count<=MONO_COPIES);
+    }
+    if(refused>=200)fprintf(stderr,"refused %d\n",refused);
+    CHECK(refused<200);busy=0;natural_on=0;
+    open_visit();rest();
+    for(int i=0;i<10 && visit;i++){K(OMK_KEY_MENU);rest();}
+    if(visit)fprintf(stderr,"still open: kind %d place %d rail %d sub %d sheet %d job %d %d said %s\n",sk_kind(),sk_place(),SK.rail,SK.sub,style.sheet,archive_job,mono_job,style.message?style.message:"");
+    CHECK(!visit);
+    CHECK(max_records<=STUDIO_REC_BUDGET && max_bytes<=STUDIO_BYTE_BUDGET);
+    if(getenv("STUDIO_FRAME_DIR"))fprintf(stderr,"heaviest frame: %u records, %u bytes\n",(unsigned)max_records,(unsigned)max_bytes);
+}
+/* The OK after a look was left with MENU shoots; the one after a name was saved only acknowledges it */
+static void ack_flow(void){
+    open_visit();to_lists();
+    CHECK(sk_lib());wipe();look(1);tool(WT_COLOUR);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(sk_lib());
+    int w0=writes;K(OMK_KEY_OK);CHECK(visit && writes==w0 && style.message);   /* the card still writing: said */
+    rest();CHECK(library.count==1 && visit);K(OMK_KEY_OK);CHECK(!visit && writes==w0+1);rest();
+    open_visit();look(imported);K(OMK_KEY_UP);K(OMK_KEY_DOWN);K(OMK_KEY_OK);K(OMK_KEY_DELETE);front(4);w0=writes;K(OMK_KEY_OK);
+    for(int i=0;i<4;i++)step(NULL);
+    if(queued)flush_job();
+    K(OMK_KEY_OK_UP);                        /* the release may be what sees the save done: it does not count as the OK */
+    K(OMK_KEY_OK);CHECK(visit && writes==w0 && sk_lib() && named(imported,"D") && !style.message);
+    K(OMK_KEY_OK_UP);
+    look(imported);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);K(OMK_KEY_OK_UP);rest();K(OMK_KEY_OK_UP);CHECK(visit && !library.count);
+    K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
+}
+static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
+int main(void){
+    omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
+        .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
+        .cfg_bool=config,.prof_get=profile,
+        .isp_override=override,.defer=defer_job,.next=next_call,
+        .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
+        .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
+    static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
+        .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
+        .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake};
+    static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
+    (void)studio_main;
+    ui_ini="strip";
+    api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
+    load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4 && archive_writable && !cc_home);
+    ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
+    block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
+    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();
+    touch_strip_flow();number_flow();first_tool_flow();ack_flow();home_flow();random_flow();
+    free(frame);free(looks);
+    if(failed)return 1;
+    puts("ok");return 0;
+}

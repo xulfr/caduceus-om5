@@ -11,9 +11,176 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 - Studio is on (`[CADCOLOR] studio = on`; the debug card also logs each Studio key as `trace:` lines). Its screens
   are drawn by core's renderer (the service `core.draw`); a touch over Studio's whole screen goes to Studio, not to the
   camera's screen under it (`[CADDRV] touch = pass` gives every touch back to the camera).
-- **Safe mode.** `OMKIT/START.REC` records each start. If the camera stops twice in a row while the same extension or
-  module starts, it is turned off and the log says so at every start (delete `OMKIT/START.REC` to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
+- **Safe mode.** Core records each start in its store. If the camera stops twice while the same extension or module
+  starts, with no completed start in between, it is turned off and the log says so at every start (copy a new version of
+  the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
+
+## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
+
+Card `caduceus3-0041-dd836365-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67`, `8b484e62` and `a923c978`** (the same but for steps 6 to 9 and 16 to 19). Host tests only when it was handed over: not camera-tested.
+Copy your recipes over as described above. Do the steps in order. Stop at a restart that the steps do not ask for, a freeze, a
+blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
+
+"Open Studio" means: from shooting, press OK for the control panel, move to Picture Mode, press OK.
+
+**Copying the card**
+
+1. Copy the card over USB as usual and unplug. Card 0039 is still the one running, so once more: lever off, wait 10 seconds, lever
+   on. Open Studio, press **Down** in any recipe, and go along the rail to Colour grade: four large wheels. That is the new card.
+
+**Switching on**
+
+2. Lever off, wait 10 seconds, lever on, open Studio as soon as you can. Five times. It opens and stays open each time.
+3. In Studio, half-press the shutter: Studio closes.
+4. Choose a recipe with **glow**, press OK, take one photo. Lever off, wait 10 seconds, lever on, shoot at once. That first photo has
+   the glow, and saves without the long wait of last time.
+5. The same with a recipe with **grain**.
+
+**Colour grade**
+
+6. Open Studio, choose a recipe, press **Down**, then **MENU** for the rail, turn to Colour grade, press **Up**. **Left / Right** pick a
+   wheel. The **rear dial** moves the point round (hue), the **front dial** out from the middle (saturation).
+7. Press **Down**: the front dial now changes luminance, the slider below. Trash on a wheel puts its hue and saturation back.
+8. With a finger: tap another wheel to pick it, then drag on it. Drag the luminance slider.
+9. Press **INFO**: Blending and Balance. Press INFO again: the wheels.
+   - **HSL**: press **INFO** until Wheel is underlined. Left / Right pick a colour, the dials move its point, Down is lightness. Drag the
+     point with a finger.
+   - **White balance**: press **INFO** for the grid. The rear dial (and Left / Right) goes between blue and amber, the front dial between
+     magenta and green. Down is the mode: the rear dial picks it, the front dial sets the Kelvin.
+
+**The other changes in Studio**
+
+10. Turn a number in any tool, by dial and by finger: everything stays on the screen.
+11. Leave a recipe in the Tone curve, go back to the list, choose another one and press **Down**: it opens on HSL. A new copy too (Up, OK).
+    A mono recipe opens on Tone curve.
+12. In the tools press **MENU** for the rail and turn left to the end: the recipe sign is highlighted. Press **Up**: your recipes.
+
+**USB, with this card running**
+
+13. Connect in Storage mode, delete OMKIT, copy this same card again, eject, unplug, and leave the lever on. The camera restarts by itself
+    within about 10 seconds.
+14. Connect in Storage mode, change nothing (copy the log off if you like), eject, unplug. The camera does **not** restart.
+15. Then take a photo and switch off.
+
+**Detail**
+
+16. In a colour recipe open Detail: five tiles. **Left / Right** pick a tile, the **front dial** is always its strength. The **rear
+    dial** is grain's type, or the radius of Halation and Glow; on Sharpness and Clarity it does nothing. On Halation and Glow **Down**
+    puts the front dial on the threshold, **Up** back on the strength.
+17. With a finger: tap a tile, drag the slider under it, tap the arrows beside the grain type.
+18. Set Halation or Glow high, press OK, photograph a bright light: the photo shows it (the screen does not).
+19. A mono recipe's Detail: the same five tiles, one number each; there the rear dial picks the tile too.
+
+If an earlier 0041 (`cf16fc67`, `8b484e62`, `a923c978`) is in the camera, copying this one over it is step 13. Steps done on those need no repeat, but for 6 to 9.
+
+Please also say: do the wheels follow your finger well, and is the text on the Colour grade screen large enough?
+
+What we read in the log: 2 and 3 `the camera's half-press call with the shutter not pressed`, `pm: entry`; 4 and 5 `fx: set up`, `grain:
+allocator large layout from the start`, `stills ready: a still of key .. waited`; 13 `the OMKit files were replaced while this run went on`;
+14 `card: back after`; 15 the photo after it in the log; 18 the effects on that still.
+
+## Two cards (2026-12-22): the list for the maintainer's Drawing and Settings and profile
+
+Host and OM-Emu only so far. Go through the list in order; each check is there once. Stop and send `OMKIT/LOG/CORE.LOG`
+at any restart, freeze, blank screen that stays, or foreign colours, with the step's number. Otherwise send the log of each
+card once, at its end.
+
+**Card A**, `caduceus3-0036-bf3d82e3-debug-effects-strip.zip`: Caduceus with the new Studio. **It replaces card 0035**, and with
+it the strip card and card 0034 (D92). Copy your looks over as described above.
+Done: **the one card above replaces it.**
+
+1. Choose a Monochrome Profile. Off, then on, and touch nothing: the profile's sign is on the screen, not a blank.
+2. Off, then on and shoot as fast as you can: the photo is monochrome. Once more with the shutter half-pressed while you
+   switch on.
+3. Hold **INFO** from before the lever until Live View, three times: no profiles in the stock carousel, no Studio, no colour
+   shift after about 2 seconds. Then off, and on without INFO: the profile and Studio are back.
+4. Open and close Studio ten times: five with MENU, five with OK. Twice, open it again as fast as you can after closing.
+5. With Studio open: half-press and shoot. Then close it with MENU and shoot at once.
+6. With Studio open, one after another: MENU to the stock menus after closing, playback, let the screen time out (30 s), let
+   the camera go to sleep and wake it, switch off with the lever.
+7. With Studio open, put your eye to the viewfinder and take it away again, three times.
+
+Results of card A, 2026-12-22 (owner, with the log): 1, 3, 4, 6 and 7 pass; 15 drawings taken down, none with a blank frame
+or a restart; INFO seen at the first question in all three safe starts. 2 fails: both fast shots in colour (D95, patch 0038;
+to be repeated on the next card). 5 as asked is not possible: a half-press leaves Studio, on purpose; the shot after it worked.
+
+**Card B**, `omkit-both-prs-e4f33a4-debug.zip`: OM Kit alone with both pull requests, for what Studio does not have. Put your card A `OMKIT`
+folder aside first; the two must not be mixed. No Studio on this one. INFO on the Picture Mode strip puts a test drawing on
+the whole screen (a panel and a bar), INFO again takes it off.
+
+8. Open Picture Mode, INFO on and off ten times.
+9. Drawing on, then leave it with the cursor: once with Color Creator chosen in the strip, once with a Color Profile (its
+   editors). The row you land on may be blank for a moment, or until you move again.
+10. Drawing on: half-press and shoot. Then drawing off and shoot at once.
+11. Drawing on, one after another: MENU, playback, wait 8 seconds for the timeout, sleep and wake, viewfinder and back,
+    switch off with the lever.
+12. Choose a Color Profile. Off, then on, and touch nothing: its sign appears (Natural's may show for a moment first).
+13. Choose a film look with grain. Off, then switch on half-pressed and shoot: the photo has the look and its grain.
+14. Change the film look twice quickly and shoot at once. The photo should have the last look; if it has the one before, say so. Then
+    turn the look off and shoot at once: stock colours. **Keep these JPEGs**: the look's name is written inside them.
+15. Rename `OMKIT/OMKIT.INI` to `ALL.INI` and `OMKIT/LIVEND.INI` to `OMKIT.INI`: Live ND alone. Choose Live ND32 or ND64 from the
+    camera's settings and check it works. Again after sleep, and again after changing the camera's language and back.
+
+## Strip card (2026-12-22): the new Studio
+
+Card `caduceus3-0034-c4c2ba64-debug-effects-strip.zip`. It holds everything of card 0034 and the new Studio screens (D81-D89).
+Host and OM-Emu only. Its Studio is on card A above; this list still applies there. To see the old Studio on this card,
+write `ui = classic` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`; your looks are the same files either way.
+
+The keys, on every screen: rear dial or Left/Right picks (white), front dial changes the number (peach), Up/Down rows,
+Down past the last row is the tool rail, Up past the first row folds the strip, INFO the next view, OK shoots, MENU one
+step back, trash resets (in Looks, deletes).
+
+What only the camera can tell:
+- **The trash button.** In a tool it should put the picked setting back to the look's own; on the rail the whole tool. In
+  Looks it should ask before deleting. If a press does nothing, or acts twice, say which screen.
+- **OK from inside a tool.** It should take you to shooting with the look on, from any tool, the rail and Looks.
+- **Half-press while browsing.** The look on the screen should be the one in the next photo.
+- **Dial directions.** Right turns should move right and raise the number, on both dials.
+- **Reading it in daylight,** above all the muted grey labels and the thin grey rows on the rail.
+- **Speed.** Turn both dials quickly in HSL Wheel, Colour grade and Tone curve: does the picture and the strip keep up?
+- **Touch.** Tap a tool, a view, a colour; drag a slider and the white balance grid; tap the picture to fold.
+- **Stock.** Camera modes and ART filters shown live, then their own settings from the rail's second place.
+- **After an edit, MENU to Looks, then OK:** it should shoot at the first OK once the card has written.
+
+## Card 0034 (2026-12-21): Drawing run in the emulator
+
+Card `caduceus3-0034-a67691cb-debug-effects.zip`. **Use this one instead of card 0033**: the same, with one fault fixed that
+the emulator showed (D80). After Studio closes, core waits a moment before it puts the camera's own display back; every
+other time that wait was skipped. It is in cards 0032 and 0033, and older ones, too. The list under card 0033 is the
+list for this card. Also look at:
+- **Closing Studio, several times in a row.** Each close may take up to about half a second before the camera's own screen
+  answers keys, every time alike. Longer than that, or a freeze or a restart, is worth telling, with the log.
+- `ui: full screen over` in the log ends in `N ms after the end`. N is never a number in the billions any more.
+
+## Card 0033 (2026-12-21): the second OM Kit review round
+
+Card `caduceus3-0033-2f54eeb8-debug-effects.zip`. Host tests only; nothing should look different from card 0030 (D79). Everything under card 0032 still
+applies. Please look at these first:
+- **Studio opening and closing.** Open it, close it with MENU, apply a look with OK, leave with a half-press, a few times
+  each. The log has `ui: full screen: the strip's C3D drawing starts as kind 7` at each opening and `ui: full screen over`
+  after each close, with `0 blank frames`. A black screen for a moment on closing, or a number above 0, is worth telling.
+- **Moving away under Studio.** If any key or dial moves the picture mode screen while Studio is up, the log says
+  `ui: full screen: taken down, the strip is not the current item any more`. That should not happen: send the log.
+- **The first shot.** The very first power-on with this card does not set the last profile at once. From the second
+  power-on it does, as before: `profiles: the last run's ... in force from the start, until its owner CREATPRF takes the
+  service`.
+- **A half-press at power-on.** With the shutter half-pressed while the camera starts, the look or profile is there.
+
+## Card 0032 (2026-12-21): the OM Kit reviews folded back
+
+Card `caduceus3-0032-dc99ecc5-debug-effects.zip`. Nothing should look different from card 0030; the changes are inside
+core (D78). Please check:
+- **The usual round** (items below): boot, the quick picture, Studio, the effects. Anything that worked on 0030 and
+  does not now is a regression of this card.
+- **Safe mode, INFO.** Hold INFO from before the lever until Live View. The log says `safe mode (the platform's safe key
+  held at start): no extension or module loads`, and the camera runs stock. Power off and on without INFO: everything
+  is back. Tell me whether INFO was seen every time (the OM Kit maintainer asked whether it is reliable at a cold
+  start). `OMKIT\START.REC` from older cards is no longer used: it can be deleted.
+- **The log at start**: `hooks: core: N sites` is larger now (core's whole list), `CADDRV: ... sites in` as before, and
+  no `is held by core` or `in its region is core's` line. Each module's load and init times are on their own line,
+  `boot: modules (load+init ms): ...`.
 
 ## What to try, in order
 1. **Boot** (priority 1). Power on, wait for Live View, power off. In the log: CADDRV loaded from `OMKIT\EXT`,
@@ -76,7 +243,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
      recipe's effect back to none (nothing turns it off by itself). A refused still says `(Star Light refused)`.
    Each still's log has `fx: still: Bloom ..., lens ...; N ms` - send that time too (these add engine time per still).
 
-16. **Card 0028's fixes** (Tom's 0027 log, D67-D72):
+16. **Card 0028's fixes** (the owner's 0027 log, D67-D72):
    - **Contrast**: Tone curve's Contrast at -2 and +2, colour and mono: visible in Live View and on the JPEG? To
      compare, set `[core] profile_gradation = 0` in `OMKIT.INI` (debug card) and try again.
    - **Fast mono shot**: Monochrome Profile in force, power off, on, shoot at once. Live View mono from the start, and
@@ -100,6 +267,6 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
    - **Mono Tone curve keys**: the rear dial picks the point, Down goes to Contrast, Up back to the point, as colour.
 
 ## What is not on this card (see omkit3/DECISIONS.md)
-- The graduated ND on profiles (left out, Tom 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
+- The graduated ND on profiles (left out, the owner 2026-12-17); Color Creator as home (D8). Profile Studio on the desktop
   does not carry mono effects (D47). Soft Focus, Blur and Star Light are stills only (no Live View preview).
 - If anything restarts or hangs: send `OMKIT/LOG/CORE.LOG` (it holds the run before a restart).

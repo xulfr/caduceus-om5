@@ -7,6 +7,7 @@
  * Settings ([CADDRV] in OMKIT.INI): touch = hold | pass, touch_log = on (draw.c). */
 #include "cad.h"
 #include "omk_om5m2.h"
+#include "pmkey.h"
 
 const omk_api *api;
 omk_mod *self;
@@ -23,6 +24,7 @@ static const caddrv_ui table = {
     cad_prof_sharp,
     cad_pm_select, cad_pm_mode, cad_pm_stock, cad_pm_custom, cad_pm_name, cad_pm_natural, cad_pm_stock_now,
     cad_prof_effects,
+    cad_visit_wake,
 };
 
 int cad_claim = -1;
@@ -41,13 +43,49 @@ static int install_none(u32 id)
 }
 
 
-/* A half-press leaves any screen, whether the screen's key handler saw it or not (0.2.0 drv_hook_s1) */
+/* A half-press leaves any screen, whether the screen's key handler saw it or not (0.2.0 drv_hook_s1). The call alone does
+ * not say that it is one (pmk_s1_leaves): Studio, opened 3 s after power-on, was taken down 1.9 s later over a screen that
+ * stayed (camera, 2026-12-22, run D14FF071; D100). A press let go before the call comes, with the screen still closing, looks the
+ * same: s1_open, and the visit ends once the screen is gone (s1_service) */
+static volatile u32 s1_open;                /* such a call came during this visit */
+
+static int screen_up(void)
+{
+    return ram_ptr(*(volatile u32 *)SCR_OBJ);   /* the screen's constructor sets it, its destructor clears it */
+}
+
 static void on_s1(omk_ev *ev, void *data, void *ctx)
 {
+    u32 app = 0, keys = 0;
+    int rc;
+
     (void)ev;
     (void)data;
     (void)ctx;
-    cad_visit_revoke(OMK_VISIT_END_LEAVE);
+    if (!cad_visit_any())
+        return;
+    rc = x->ui_state(&app, &keys);
+    if (pmk_s1_leaves(screen_up(), rc, keys)) {
+        s1_open = 0;
+        cad_visit_revoke(OMK_VISIT_END_LEAVE);
+    } else if (!s1_open) {
+        s1_open = 1;
+        LOG(OMK_LOG_INFO, "the camera's half-press call with the shutter not pressed (keys %x, state %x): the visit stays",
+            keys, app);
+    }
+}
+
+/* Core task, every core pass from 50 ms */
+static void s1_service(void)
+{
+    if (!s1_open)
+        return;
+    if (!cad_visit_any()) {
+        s1_open = 0;
+    } else if (!screen_up()) {
+        s1_open = 0;
+        cad_visit_revoke(OMK_VISIT_END_LEAVE);
+    }
 }
 
 static void on_power(u32 event, void *ctx)
@@ -80,6 +118,7 @@ static void tick(void *ctx)
         cad_fx_service();
     }
     cad_fx_ready_service();
+    s1_service();
 }
 
 int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)

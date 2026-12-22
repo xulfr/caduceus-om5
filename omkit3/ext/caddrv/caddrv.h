@@ -12,7 +12,7 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 2                /* 2: prof_effects */
+#define CADDRV_SVC_VERSION 3                /* 2: prof_effects; 3: visit_wake */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -66,6 +66,9 @@ typedef void (*omk_visit_fn)(u32 gen, u32 reason, void *ctx);
 #define OMK_TOUCH_TAP 0x20                  /* up again where it went down */
 #define OMK_TOUCH_DOUBLE 0x40               /* a second tap */
 #define OMK_TOUCH_SLIDE 0x100               /* moved: its point now, about every 16 ms (some may be merged) */
+/* Service version 3: the time a module asked for with visit_wake is over. Comes in the GUI task like a key, to the visit
+ * that asked and to nobody else; the drawing may change in it. Nobody's, it is dropped. `leave` is not read */
+#define OMK_KEY_WAKE 16
 typedef struct {
     u32 key;                                /* OMK_KEY_* */
     u32 code;                               /* the firmware's event number */
@@ -186,6 +189,10 @@ typedef struct caddrv_ui {
     /* Version 2 (0.2.0 API 38/42/50/51): the effects of a Colour or Monochrome Profile's pictures (fx copied; all 0 and
      * tile -1 - none). 0; -1 bad; -3 an effect this line cannot make yet (the rest are kept) */
     int (*prof_effects)(omk_mod *m, u32 prof, const omk_prof_fx *fx);
+    /* Version 3: one OMK_KEY_WAKE to visit gen about ms after now (up to 40 ms late), in place of the one asked for
+     * before; ms 0: none. From the visit's keys, while its whole-screen drawing is up. 0; -1 not this visit's, or not
+     * from a key */
+    int (*visit_wake)(omk_mod *m, u32 gen, u32 ms);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an

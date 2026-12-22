@@ -4,7 +4,7 @@
  *            recipes made in camera, Settings last
  *   Mono     the same for monochrome: New, the presets (or their edited copies), your mono recipes, Settings
  *   Stock    the camera's own picture modes, then its ART filters (only the ones with a name), then its Picture Mode
- *            screen
+ *            screen. The strip (D96, lib_split) lists the two apart, Camera and Art, one line each
  * Favourites first on Colour and Mono. A row is an item: a recipe's list index (>= 0) or a marker. Shared by the drawing
  * (studioui.c) and the keys (cadcolor.c). Plain C, also built on the host */
 #ifndef LIBLIST_H
@@ -26,7 +26,10 @@ enum { LR_YOURS = -1, LR_LOOKS = -2, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6, LR
 #define LR_MODE(k) (LR_MODE_BASE - (k))
 #define LR_MODE_INDEX(it) (LR_MODE_BASE - (it))
 /* The tabs (R5-16) */
-enum { LT_COLOUR, LT_MONO, LT_STOCK, LIB_TABS };
+enum { LT_COLOUR, LT_MONO, LT_STOCK, LIB_TABS, LT_CAMERA = LT_STOCK, LT_ART, LIB_TABS_ALL };
+/* 1 - four tabs: Stock is Camera (the picture modes) and Art (the filters), and no list holds Settings or the camera's
+ * Picture Mode screen. Set by the caller before any of these */
+extern int lib_split;
 /* The camera's modes by index (core API 36's UI numbers), set by the caller before lib_build and lib_tab_of: which
  * are ART filters (the Art page) and which the Camera page. 0: none are */
 extern const unsigned char *lib_stock_mode;
@@ -54,7 +57,7 @@ unsigned lib_mode_rgb(unsigned m);
 /* The tab an item is on */
 int lib_tab_of(int item, int colours);
 int lib_selectable(int item);
-/* The tab after (dir > 0) or before t, round the three */
+/* The tab after (dir > 0) or before t, round them all */
 int lib_tab_next(int t, int dir);
 /* Stock (R5-16): the row a mode's item is drawn on - its ART filter's variants (I, II, III) share one; the picture
  * modes are chips, LIB_CHIPS a row. lib_family: the name without the variant ("Pin Hole"), into out (cap bytes); the

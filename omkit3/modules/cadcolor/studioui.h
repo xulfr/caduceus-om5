@@ -29,11 +29,52 @@ struct se_view {
     int pos[SE_ROWS];                       /* the knob 0..1000 */
     unsigned char sat[SE_ROWS];             /* 1 - a saturation: its bar in the mode's colour */
     unsigned char steps[SE_ROWS], at[SE_ROWS];   /* a choice (Gradation, an effect, ...): its places and the one set; 0 a bar */
+    const char *choice[SE_ROWS][10];        /* the strip: a choice's places by name, and their colours (0 none) */
+    const unsigned *dots[SE_ROWS];
     unsigned rgb;                           /* the mode's colour (lib_mode_rgb) */
     const char *message;                    /* a note: not written, ... */
 };
+/* The strip (D81, owner 2026-12-22: the redesign of studio-redesign/round2): the picture on top, one strip at the foot
+ * with the rail of tools under it, the same keys on every screen. [CADCOLOR] ui = classic keeps the panels before it.
+ * The recipe, the looks and the tool are the engine's (style, wsd, mono); this is where the strip is on them */
+#define STRIP_TOOLS 8
+#define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
+enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,      /* what More opened */
+                 SB_OPTIONS, SB_CARD };     /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
+enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_COUNT };
+enum { SO_COUNT = 4 };                      /* the options, by strip_item: so_item (stripui.h) */
+extern const signed char so_item[SO_COUNT];
+enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
+struct strip_ui {
+    int on;
+    int kind;                               /* enum strip_kind: the looks' tab, or what is being edited */
+    int rail;                               /* 1 - the keys are on the rail, not in what it shows */
+    int fold;                               /* 1 - one line, the picture clear above it */
+    int home;                               /* 1 - on the rail, its first place is picked: Recipes, the way back to the lists */
+    int more, sub;                          /* on More; what it opened */
+    int stk;                                /* Camera and Art: 0 the modes, 1 the mode's own settings, 2 More */
+    int opt, opts;                          /* the option picked; 1 - the screen up was opened from the options (MENU: back there) */
+    int grid, choice;                       /* More's item; Delete's answer (0 keep) */
+    int restore;                            /* Delete is Restore: the copy stands in for a card look or a preset */
+    unsigned can;                           /* More's items that can be done now, a bit each (enum strip_item) */
+    int row[2][STRIP_TOOLS], pick[2][STRIP_TOOLS], view[2][STRIP_TOOLS];    /* by colour or mono, and tool */
+    int last[2];                            /* the tool last entered: what Copy from offers first */
+    int copy_row, copy_tool[2], copy_src[2];
+    int set_row;
+};
+/* The number the front dial changes, from where the strip is: a WP_* (colour) or an MC_* (mono), SP_SHARE (Base's
+ * share), or -1 none here. v, l: the recipe as it is */
+#define SP_SHARE 1000
+int strip_colour_param(int tool, int view, int row, int pick, const struct recipe *v);
+int strip_mono_param(int tool, int view, int row, int pick, const struct mono_look *l);
+int strip_views(int mono, int tool);        /* the tool's views, at least 1 */
+int strip_rows(int mono, int tool, int view, int pick);
+int strip_picks(int mono, int tool, int view, int row);     /* the places along the line the strip keeps itself; 0: the
+                                                               recipe's own choice (a look, a mode, an effect), or none */
+int strip_at(int v, int n);                 /* v held in 0..n-1 */
 struct studio_style {
     enum studio_page page;
+    struct strip_ui strip;
     int starred, letter;
     int is_copy;       /* the highlighted look is a saved copy: INFO manages it */
     int editing;       /* the saved copy (0-based) the workspace's OK replaces; -1 a new copy (OK names it) */
@@ -117,16 +158,23 @@ int studio_palette_now(void);
 const char *studio_palette_label(int k);
 /* R5-13 phase 4 (touch, R5-12): the last Live View frame's touch areas, as it drew them. studio_hit: what is at x, y
  * (HIT_PICTURE: none of them - the picture itself, or anything while the panels are hidden) */
-enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR, HIT_GRID };
+enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR, HIT_GRID, HIT_ITEM,
+                  HIT_KEY,                  /* a key's sign at the foot of the strip's lists: idx the key (OMK_KEY_*) */
+                  HIT_WHEEL };              /* a grade's wheel: idx the zone; its middle x, y and its radius w */
 struct st_hit {
     int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
     int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */
     int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1);
                                r < 0: upright, y from x+w+r (lo) up to x-r (hi) */
     int choice;
-    int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side) */
+    int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side); HIT_WHEEL: see there */
 };
 int studio_hit(int x,int y,struct st_hit *out);
+const void *studio_hits(int *n);        /* the areas of the last frame drawn (short x, y, w, h, then a st_hit), for the emulator's runner */
+int strip_rear_param(int tool, int view, int row, int pick);     /* what the rear dial changes; -1: it picks; -2: nothing */
+int strip_hsl_near(const struct st_hit *h, const struct recipe *v, int x, int y);     /* HSL's wheel: the colour whose point is nearest, as neighbours' areas overlap; h's own if none is near */
+int strip_hsl_at(const struct st_hit *h, int x, int y, int k, int *hue);     /* HSL's wheel: the saturation and hue of colour k at x, y */
+int strip_wheel_at(const struct st_hit *h,int x,int y,int *hue);  /* HIT_WHEEL: the saturation at x, y, and the hue in tens of degrees */
 int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */
 /* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press
  * (a finger down: a slider under it is held) then drags to x, y; a swipe in from the left edge. 1: taken */

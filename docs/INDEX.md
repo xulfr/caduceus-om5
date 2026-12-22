@@ -25,6 +25,7 @@
 - [First OMKit camera test](../research/OM5II-OMKIT-CAMERA-1-2026-12-05.md)
 - [Phase 8: ND32 / 64 and Sharpness −5..+2 as virtual settings on OMKit (research, 2026-12-05)](../research/OM5II-OMKIT-VIRTUAL-SETTINGS-2026-12-05.md)
 - [ND32 / ND64 marks on the shooting screen: how the Live ND mark is drawn, core patch 0021 (2026-12-06; emulator only)](../research/OM5II-ND-MARKS-2026-12-06.md)
+- [Old OMKit files after a USB Storage copy: log evidence, the power-off path, how Storage takes the card, the fix (2026-12-22; not camera-tested)](../research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)
 - [Spike: Caduceus on OMKit — architecture comparison, migration matrix, Picture Mode 30 s as an OMKit module, recommendation (2026-12-05; OM-Emu and host tests only)](../research/OM5II-OMKIT-SPIKE-2026-12-05.md)
 
 ## Release preparation
@@ -32,7 +33,7 @@
 - [Install Caduceus on OMKit: OMKit's loader once, then the card (for the first OMKit-based alpha)](INSTALL-OMKIT.md)
 - [Next camera day: what to check, how to pack the release and debug cards](CAMERA-DAY-CHECKLIST.md)
 - [Return to stock, and moving a legacy card to OMKit: `tools/return_to_stock.py`, `tools/migrate_legacy_card.py`](RETURN-TO-STOCK.md)
-- [Release notes draft for the first OMKit-based alpha (not published)](RELEASE-NOTES-DRAFT.md)
+- [Release notes, v0.3.0-alpha1](../releases/v0.3.0-alpha1/README.md)
 - [Retired tooling of the card-only loader line](../tools/archive/card-only-loader/README.md)
 
 ## Cross-body research

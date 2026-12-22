@@ -1,0 +1,8 @@
+{"name": "gen-classic", "about": "[CADCOLOR] ui = classic: the record stays as it was at the opening (no strip), no stop", "cadcolor": {"ui": "classic"},
+ "steps": [
+  ["info", {"seq": 1}],
+  ["down", {"seq": 1}],
+  ["menu", {"seq": 1}],
+  ["menu", {"seq": 1}],
+  ["s1", {"seq": 1}]
+ ]}

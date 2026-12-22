@@ -101,8 +101,9 @@ static void release(omk_mod *m,void *p){(void)m;free(p);}
 static int studio_ini=1;                   /* [CADCOLOR] studio */
 static int config(omk_mod *m,const char *key,int def){(void)m;return !strcmp(key,"studio")?studio_ini:def;}
 static const char *home_ini="cp";          /* [CADCOLOR] home: the flows up to entry_flow are the Colour Profile home's */
+static const char *ui_ini="classic";        /* [CADCOLOR] ui: these flows are the panels'; the strip's are test_stripflow.c */
 static const char *config_text(omk_mod *m,const char *key,const char *def){
-    (void)m;return !strcmp(key,"home")?home_ini:def;
+    (void)m;return !strcmp(key,"home")?home_ini:!strcmp(key,"ui")?ui_ini:def;
 }
 static int draw_fail;
 static int frames_lost;                     /* frames Studio built and could not draw (a refused display list) */
@@ -494,7 +495,7 @@ static void card_management(void){
     CHECK(!strcmp(style.message,"Card write failed") && !memcmp(&library,&kept,sizeof(kept)));
     disk_matches();                         /* the torn slot is rejected; the previous generation remains */
     delete_at(5);finish_save();
-    CHECK(!strcmp(style.message,"Copy deleted") && style.page==ST_LIBRARY);
+    CHECK(!strcmp(style.message,"Deleted") && style.page==ST_LIBRARY);
     CHECK(library.count==7 && nlooks==11 && view.count==11 && view.cursor==5 && named(5,"Portra 03"));
     CHECK(stars_of(&library)==(1u|1u<<5|1u<<10));   /* favourites follow their copies */
     CHECK(stepped[0]==7 && held[0].index==7 && named(6,"Portra 04") && !gone_name[0][0]);
@@ -503,7 +504,7 @@ static void card_management(void){
     manage(6,SR_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.sheet_body && !strcmp(style.sheet_body,"Colour Profile 1 keeps its settings."));
     press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);finish_save();
-    CHECK(!strcmp(style.message,"Copy deleted") && library.count==6 && !stepped[0] && !held[0].index);
+    CHECK(!strcmp(style.message,"Deleted") && library.count==6 && !stepped[0] && !held[0].index);
     CHECK(!strcmp(gone_name[0],"Portra 04") && style.applied_gone && stars_of(&library)==(1u|1u<<5|1u<<9));
     CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
     step(NULL);CHECK(!memcmp(&prof[0],&rendered,sizeof(rendered)));
@@ -520,7 +521,7 @@ static void card_management(void){
     CHECK(!strcmp(style.message,"Name already in use") && !archive_job && style.page==ST_NAME);
     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);/* "Portra 04": free since its copy was deleted */
     press(OMK_KEY_OK,0);finish_save();
-    CHECK(!strcmp(style.message,"Copy renamed") && style.page==ST_LIBRARY && !style.renaming);
+    CHECK(!strcmp(style.message,"Renamed") && style.page==ST_LIBRARY && !style.renaming);
     CHECK(named(5,"Portra 04") && !strcmp(library.copies[1].look.name,"Portra 04") && view.cursor==5);
     CHECK(stars_of(&library)==(1u|1u<<5|1u<<9) && library.count==7);
     disk_matches();
@@ -534,7 +535,7 @@ static void card_management(void){
     press(OMK_KEY_INFO,0);delete_at(6);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(style.message,"Applying - try again") && !queued && library.count==7);
     step(NULL);CHECK(!studio_apply_job && held[0].index==7);
-    delete_at(6);finish_save();CHECK(!strcmp(style.message,"Copy deleted") && !stepped[0]);
+    delete_at(6);finish_save();CHECK(!strcmp(style.message,"Deleted") && !stepped[0]);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* After a restart the card holds exactly what the library showed */
     struct studio_archive restarted;
@@ -733,7 +734,7 @@ static void mono_flow(void){
     int before=mono_writes;
     CHECK(mono.choice==0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
-    CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_stars_of(&mono_lib) && !mono_applied[1]);
+    CHECK(!strcmp(mono.message,"Deleted") && !mono_lib.count && !mono_stars_of(&mono_lib) && !mono_applied[1]);
     CHECK(!strcmp(mono_gone[1],"Mono 01") && mono_writes==before && cell_store[1000]==3);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* Reopened: the cells match no recipe now */
@@ -1136,7 +1137,7 @@ static void actions_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Source deletion: the mix keeps its own values */
     delete_at(fresh);finish_save();
-    CHECK(!strcmp(style.message,"Copy deleted") && index_of("New 01")<0);
+    CHECK(!strcmp(style.message,"Deleted") && index_of("New 01")<0);
     mixed=index_of("Mix 01");CHECK(mixed>=imported && !memcmp(copy_values[mixed-imported],want.v,EV_COUNT));
     disk_matches();
     struct studio_archive restarted;       /* and after a restart */
@@ -2443,6 +2444,8 @@ static void stills_ready_flow(void){
     shown=OMK_PROF_CC;ready_hold(OMK_PROF_CC);CHECK(sr_k==0);
     sready=0;sready_keys=~0u;shown=keep_shown;dirty=keep_dirty;shown_partial=keep_partial;
 }
+static u32 wake_at;                       /* visit_wake: the ms asked for, 0 none */
+static int wake_fake(omk_mod *m,u32 gen,u32 ms){(void)m;CHECK(gen && gen==visit);wake_at=ms;return 0;}
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -2454,7 +2457,7 @@ int main(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake};
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */

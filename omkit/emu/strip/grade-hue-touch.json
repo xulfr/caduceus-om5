@@ -1,0 +1,14 @@
+{"name": "grade-hue-touch", "about": "Colour grade's wheels under a finger (D101, D104): a tap picks the zone, a drag sets hue and saturation, the trash puts both back",
+ "steps": [
+  ["turn:sub+2", {"kind": 0}],
+  ["down"],
+  ["on:rail,6", {"place": 6, "tool": 5, "param": 43, "row": 0, "dirty": 0}],
+  ["on:wheel,3", {"pick": 3, "param": 101, "dirty": 0}],
+  ["drag:609,290,667,290", {"pick": 3, "row": 0, "value": 10, "dirty": 1}],
+  ["sub-1", {"pick": 3, "value": 10}],
+  ["delete", {"value": 0}],
+  ["on:wheel,0", {"pick": 0, "row": 0, "value": 0}],
+  ["down", {"row": 1, "param": 96}],
+  ["slide:1,-1,100", {"value": 10}],
+  ["menu", {"rail": 1}]
+ ]}
