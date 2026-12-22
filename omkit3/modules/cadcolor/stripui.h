@@ -222,7 +222,7 @@ static void su_rail(struct display_list *d,const struct studio_style *s,unsigned
          [WT_SPLIT]={"Wheels","Sliders"},[WT_DETAIL]={"Film","Glow"}},
         {[MT_TONE]={"Curve","Sliders"},[MT_DETAIL]={"Film","Glow"}}};
     const signed char *set=su_places[s->strip.kind];
-    int at=su_place(s),focus=s->strip.rail;
+    int focus=s->strip.rail,at=focus&&s->strip.home?0:su_place(s);
     su_box(d,28,436,664,1,0,T_LINE,255);
     for(int i=0;i<10&&set[i]>=0;i++){
         int x=42+i*43,on=i==at;
@@ -481,8 +481,8 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
     if(at<0)return;
     if(s->strip.fold){su_list_fold(d,su_title(s,it),T_CREAM);return;}
     su_scrim(d,270);
-    su_tabs(d,s,293);
-    su_count(d,s,293,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
+    if(!s->strip.rail)su_tabs(d,s,293);
+    if(!s->strip.rail)su_count(d,s,293,new?(it==LR_NEW&&!s->no_dest?"Starts from what you see":"Starts neutral"):0,T_MUTED);
     for(int i=-2;i<=2;i++){
         int r=at+i,on=!i,bx=px[i+2],bw=pw[i+2],by=on?318:326,bh=on?80:64;
         if(r<0||r>=l->n)continue;
@@ -494,6 +494,7 @@ static void su_looks(struct display_list *d,const struct studio_style *s)
         else if(i==-1||i==1)su_mid(d,bx+80,420,14,170,T_MUTED,su_title(s,l->row[r]));
         hit_add(bx-4,by,bw+8,108,HIT_SECTOR,r,-1,-1,0,0,0);
     }
+    if(s->strip.rail)return;                /* behind the rail (su_home) */
     if(new)su_foot(d,su_start,1);else su_foot(d,su_list_keys,4);
 }
 /* What each thing that can be done with a recipe does, or why it cannot be done now */
@@ -614,8 +615,8 @@ static void su_modes(struct display_list *d,const struct studio_style *s)
     name=stock_at(s,LR_MODE_INDEX(s->lib_item),&mode,&offered);
     if(s->strip.fold){su_list_fold(d,name,offered?T_CREAM:T_DIM);return;}
     su_scrim(d,270);
-    su_tabs(d,s,293);
-    su_count(d,s,293,offered?0:"Not in this shooting mode",T_ALERT);
+    if(!s->strip.rail)su_tabs(d,s,293);
+    if(!s->strip.rail)su_count(d,s,293,offered?0:"Not in this shooting mode",T_ALERT);
     for(int i=-2;i<=2;i++){
         int r=at+i,on=!i,x=px[i+2],w=on?150:116,h=on?80:62,y=on?318:327,off;
         if(r<0||r>=l->n)continue;
@@ -628,7 +629,7 @@ static void su_modes(struct display_list *d,const struct studio_style *s)
     }
     if(at>2)st_tri(d,15,358,6,3,T_MUTED);
     if(at+3<l->n)st_tri(d,705,358,6,1,T_MUTED);
-    su_foot(d,su_mode_keys,2);
+    if(!s->strip.rail)su_foot(d,su_mode_keys,2);
 }
 /* A stock mode's own settings: cards when it has sliders, else a row of choices each */
 static void su_stock_ed(struct display_list *d,const struct studio_style *s)
@@ -1436,58 +1437,21 @@ static void su_folded(struct display_list *d,const struct studio_style *s,const 
     t2[0]=0;ln_put(t2,32,&n,w.tool);if(w.row){ln_put(t2,32,&n,"  ");ln_put(t2,32,&n,w.row);}
     su_head(d,s,464,t2,w.pick,solo,w.val);
 }
-/* A number's slider: its colours, n of them, and where it stands (0..1000) */
-static int su_slider(const struct studio_style *s,const struct recipe *v,int p,unsigned *a,int n,int *centre)
-{
-    *centre=0;su_grey(a,n);
-    if(p==SP_SHARE)return (s->strip.kind==SK_MONO?s->mono_ui->share:s->ws->share)*1000/MIX_MAX;
-    if(s->strip.kind==SK_MONO){int lo,hi;mono_range(p,&lo,&hi);*centre=lo<0&&hi>0;return su_mono_pos(&s->mono_ui->draft,p);}
-    if(p==WP_GHUE||(p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1))){
-        for(int i=0;i<n;i++)a[i]=hsl(i*360/n,70,52);
-        return zone_hue(v,p==WP_GHUE?3:(p-WP_TINT)/2)*1000/360;
-    }
-    *centre=su_centre(p);
-    if(p>=WP_HUE&&p<WP_HUE+12)su_sweep(a,n,sector_hue[p-WP_HUE]);
-    else if(p>=WP_SAT&&p<WP_SAT+12){int h=sector_hue[p-WP_SAT];su_ramp(a,n,hsl(h,0,50),hsl(h,50,50),hsl(h,95,50));}
-    else if(p>=WP_LIGHT&&p<WP_LIGHT+12){int h=sector_hue[p-WP_LIGHT];su_ramp(a,n,hsl(h,60,22),hsl(h,62,52),hsl(h,62,80));}
-    else if(p==WP_KELVIN)su_ramp(a,n,0x5f8ff5u,0xf3efe8u,0xffa040u);
-    else if(p==WP_AB)su_ramp(a,n,0x5a8cf0u,0xb9bec9u,0xe8a040u);
-    else if(p==WP_GM)su_ramp(a,n,0xd050c0u,0xb9bec9u,0x4cc070u);
-    else if(p>=WP_MIX&&p<WP_MIX+6){static const short hu[3]={0,120,225};int h=hu[(p-WP_MIX)/2];
-        if((p-WP_MIX)&1)su_ramp(a,n,hsl(h,0,50),hsl(h,45,50),hsl(h,90,52));else su_sweep(a,n,h);}
-    else if(p>=WP_RGB&&p<WP_RGB+15){unsigned c=chan_rgb_[1+(p-WP_RGB)/5];su_ramp(a,n,mixc(T_BG,c,300),mixc(T_BG,c,650),c);}
-    return su_ppos(v,p);
-}
-/* A number being changed (D93): its slider and nothing else, the picture clear above it. 0 - no number here */
-static int su_peek(struct display_list *d,const struct studio_style *s,const struct recipe *v)
-{
-    unsigned a[24];
-    struct su_words w={0,0,0,0};
-    int pos,centre=0,x=28,p,mono=s->strip.kind==SK_MONO;
-    if(s->strip.kind==SK_STOCK){
-        const struct se_view *e=s->stock_ed;
-        if(!e||e->steps[e->sel])return 0;
-        su_grey(a,24);pos=e->pos[e->sel];w.pick=e->name[e->sel];w.val=e->value[e->sel];
-    }else{
-        p=mono?strip_mono_param(s->mono_ui->tool,su.view,su.row,su.pick,&s->mono_ui->draft):strip_colour_param(s->ws_tool,su.view,su.row,su.pick,v);
-        if(p<0)return 0;
-        su_say(s,v,&w);pos=su_slider(s,v,p,a,24,&centre);
-    }
-    for(int i=0;i<9;i++)su_box(d,0,410+i*4,SU_W,4,0,T_BG,(unsigned)(0x90*(i+1)*(i+1)/100));
-    su_box(d,0,446,SU_W,34,0,T_BG,0x90);
-    hit_add(0,0,SU_W,480,HIT_PICTURE,0,-1,-1,0,0,0);
-    if(w.pick){su_txt(d,x,462,18,220,T_CREAM,w.pick);x+=su_adv(18,w.pick,220)+10;}
-    if(w.row){su_txt(d,x,462,14,100,T_CREAM,w.row);x+=su_adv(14,w.row,100);}
-    x+=24;
-    su_track(d,x,456,596-x,a,24,10,pos,centre,1);
-    if(w.val)su_rgt(d,692,464,26,T_GOLD,w.val);
-    return 1;
-}
-
 /* Under a question or a name: the rail, or MENU's way back to the list it was asked from */
 static void su_under(struct display_list *d,const struct studio_style *s,int lib)
 {
     if(lib)su_foot(d,&(struct su_key){OMK_KEY_MENU,"MENU","Back",-1},1);else su_rail(d,s,0);
+}
+/* The rail's first place: the list the recipe came from, faded as a tool is */
+static void su_home(struct display_list *d,const struct studio_style *s)
+{
+    if(!s->lib||lib_find(s->lib,s->lib_item)<0)su_scrim(d,270);     /* a new recipe, in no list yet */
+    else if(s->strip.kind==SK_STOCK)su_modes(d,s);else su_looks(d,s);
+    st_nhits=0;hit_add(0,0,SU_W,250,HIT_PICTURE,0,-1,-1,0,0,0);     /* a finger: the rail's places alone */
+    su_box(d,0,268,SU_W,435-268,0,T_BG,0xa0);
+    su_txt(d,28,298,24,340,T_CREAM,"Recipes");
+    su_txt(d,28+su_adv(24,"Recipes",340)+16,297,15,500,s->message?su_said(s->message):T_MUTED,s->message?s->message:"back to the lists");
+    su_rail(d,s,0);
 }
 static void strip_frame(struct display_list *d,const struct studio_style *s)
 {
@@ -1520,7 +1484,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
         else su_looks(d,s);
         return;
     }
-    if(u->peek&&!u->rail&&!u->more&&!s->message&&su_peek(d,s,&v))return;
+    if(u->rail&&u->home){su_home(d,s);return;}
     unsigned used=su_used(s,&v);
     int fold=u->fold&&!u->rail&&!u->more&&!(u->kind==SK_STOCK&&u->stk==2);
     if(u->more||(u->kind==SK_STOCK&&u->stk==2)){

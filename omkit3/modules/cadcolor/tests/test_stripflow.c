@@ -29,9 +29,7 @@ static void row_top(void){for(int i=0;i<6 && sk_row()>0;i++)K(OMK_KEY_UP);}
 static void row_at(int r){row_top();down(r);CHECK(sk_row()==r && !SK.rail);}
 static void more_at(int i){place(sk_places()-1);K(OMK_KEY_UP);up(1);rear(-8);rear(i);CHECK(sk_more() && !SK.rail && SK.grid==i);}
 static int touch(int x,int y,int what){omk_ev_pm_key d={0};d.key=OMK_KEY_TOUCH;d.steps=what;d.x=(u16)x;d.y=(u16)y;return shelf_keys(&d);}
-static void still(void){if(SK.peek)press_raw(OMK_KEY_WAKE,0);CHECK(!SK.peek);}      /* the dial left alone: the strip back */
 static int tap(int kind,int idx,int sector){    /* the middle of what a finger can reach of it */
-    still();
     struct st_hit h;int n=0,sx=0,sy=0;
     for(int y=0;y<480;y+=4)for(int x=0;x<720;x+=4)
         if(studio_hit(x,y,&h)==kind && h.idx==idx && (sector<0||h.sector==sector)){sx+=x;sy+=y;n++;}
@@ -163,7 +161,12 @@ static void names_flow(void){
 static void rail_flow(void){
     open_visit();look(0);
     int w0=writes;
-    rail();rear(-20);CHECK(SK.rail && sk_place()==1);      /* the rail ends at its first tool: the lists are MENU's */
+    rail();rear(-20);CHECK(SK.rail && SK.home && !sk_lib());snapshot("rail_home");  /* the rail's first place: Recipes, only picked */
+    front(3);K(OMK_KEY_INFO);K(OMK_KEY_DELETE);K(OMK_KEY_DOWN);CHECK(SK.home && !wsd.dirty && !sk_lib());
+    tap(HIT_PICTURE,0,-1);CHECK(SK.home);
+    K(OMK_KEY_UP);CHECK(sk_lib() && !SK.home && !SK.rail && style.lib_item==0);      /* Up opens it: the lists */
+    K(OMK_KEY_DOWN);rail();rear(-20);K(OMK_KEY_MENU);CHECK(sk_lib() && !SK.home);       /* MENU too */
+    K(OMK_KEY_DOWN);rail();rear(-20);rear(1);CHECK(!SK.home && SK.rail && sk_place()==1);
     for(int t=0;t<WT_COUNT;t++){
         static char n[32];
         if(t)K(OMK_KEY_RIGHT);
@@ -187,7 +190,7 @@ static void rail_flow(void){
     K(OMK_KEY_RIGHT);CHECK(SK.more && SK.rail);snapshot("rail_more");
     K(OMK_KEY_RIGHT);CHECK(SK.more);
     K(OMK_KEY_MENU);CHECK(sk_lib() && !SK.rail && style.lib_item==0);
-    K(OMK_KEY_DOWN);CHECK(!SK.rail && sk_tool()==WT_FX);K(OMK_KEY_MENU);K(OMK_KEY_MENU);     /* Down: the tool last used */
+    K(OMK_KEY_DOWN);CHECK(!SK.rail && sk_tool()==WT_COLOUR);K(OMK_KEY_MENU);K(OMK_KEY_MENU);     /* Down: HSL, whatever was used last */
     K(OMK_KEY_MENU);CHECK(!visit);
     CHECK( writes==w0 && !library.count);
 }
@@ -351,7 +354,7 @@ static void mono_strip_flow(void){
     open_visit();look(0);rear(1);CHECK(mono_visit && sk_lib());
     mono_look_to(1);snapshot("looks_m2");
     int src=mono_item;CHECK(src>=0 && src<MONO_PRESETS);
-    rail();rear(-20);CHECK(sk_place()==1);
+    rail();rear(-20);CHECK(SK.home && !sk_lib());snapshot("m_rail_home");rear(1);CHECK(!SK.home && sk_place()==1);
     for(int t=0;t<MT_COUNT;t++){
         static char n[32];
         if(t)K(OMK_KEY_RIGHT);
@@ -414,8 +417,8 @@ static void stock_strip_flow(void){
         K(OMK_KEY_DOWN);CHECK(SK.stk==1 && !SK.rail && se.open);snapshot(i?"art_ed":"stock_ed");
         if(!i){int was=se.now[se.sel];front(1);CHECK(se.now[se.sel]!=was);rear(1);CHECK(se.sel==1);}
         else{int was=se.now[se.sel];rear(1);if(se.now[se.sel]==was)rear(-1);CHECK(se.now[se.sel]!=was);}
-        still();CHECK(sk_changed());snapshot(i?"art_ed2":"stock_ed2");
-        rail();snapshot(i?"stock_rail_a1":"stock_rail_1");rear(-9);CHECK(SK.stk==1);
+        CHECK(sk_changed());snapshot(i?"art_ed2":"stock_ed2");
+        rail();snapshot(i?"stock_rail_a1":"stock_rail_1");rear(-9);CHECK(SK.home && SK.stk==1);snapshot(i?"stock_rail_a0":"stock_rail_0");K(OMK_KEY_RIGHT);CHECK(!SK.home && SK.stk==1);
         K(OMK_KEY_RIGHT);CHECK(SK.stk==2);snapshot(i?"stock_rail_a2":"stock_rail_2");K(OMK_KEY_UP);
         rear(-9);snapshot(i?"art_more":"stock_more");rear(SI_UNDO);CHECK(SK.can>>SI_UNDO&1);K(OMK_KEY_OK);CHECK(!sk_changed());
         rear(-9);K(OMK_KEY_OK);CHECK(!SK.sub && SK.stk==2);
@@ -450,7 +453,6 @@ static void touch_strip_flow(void){
     for(int z=0;z<4;z++){                   /* a grade's hue under the finger, zones and All: every 10 degrees, as the dial counts them */
         tap(HIT_SECTOR,z,-1);CHECK(sk_view()==1 && sk_at()==z);
         for(int g=0;g<36;g+=5){
-            still();
             for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==0){int x=st_hits[k].a.x+st_hits[k].a.w*g/36+1,y=st_hits[k].y+14;
                 touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
             struct recipe r;ws_value(&wsd,&r);EQ(ws_grade_deg(ws_grade_pos(&r,z)),g*10);
@@ -468,49 +470,43 @@ static void touch_strip_flow(void){
     tap(HIT_ITEM,2,0);CHECK(style.home[0]==2);tap(HIT_ITEM,0,0);CHECK(style.home[0]==0);
     rest();tap(HIT_RAIL,0,-1);CHECK(sk_lib());rest();
 }
-/* D93: a number being changed leaves only its slider, until it has been still; MENU in Looks goes to shooting */
+/* D98: the screen stays whole while a number changes, by the dial or a finger; MENU in the lists goes to shooting (D93) */
 static int bars(void){int n=0;for(int k=0;k<st_nhits;k++)n+=st_hits[k].a.kind==HIT_BAR;return n;}
-static void peek_flow(void){
+static void number_flow(void){
     open_visit();look(0);
-    front(1);CHECK(!SK.peek);front(-1);      /* no number here */
-    tool(WT_COLOUR);while(sk_row()!=1)K(OMK_KEY_DOWN);
-    CHECK(!SK.peek && bars()==3);
-    front(1);CHECK(SK.peek && wake_at==PEEK_MS && !bars());snapshot("peek_hsl");
-    int a=val(WP_SAT+sk_at());
-    front(-1);CHECK(SK.peek && val(WP_SAT+sk_at())==a-1);
-    press_raw(OMK_KEY_WAKE,0);CHECK(!SK.peek && bars()==3 && sk_row()==1 && visit);
-    press_raw(OMK_KEY_WAKE,0);CHECK(!SK.peek && visit);     /* one too many: nothing */
-    front(1);rear(1);CHECK(!SK.peek && !wake_at && bars()==3);   /* any other key: the strip back, and its own work done */
-    front(1);K(OMK_KEY_MENU);CHECK(!SK.peek && SK.rail);
-    front(1);CHECK(!SK.peek);                /* on the rail the front dial has no number */
     for(int t=0;t<WT_COUNT;t++)for(int v=0;v<strip_views(0,t);v++){      /* every number there is */
         tool(t);view_to(v);
         for(int r=0;r<strip_rows(0,t,v);r++){
             row_at(r);
             int n=strip_picks(0,t,v,r);
             for(int k=0;k<(n?n:1);k++){
-                static char nm[40];
                 if(n)while(sk_at()!=k)rear(sk_at()<k?1:-1);
-                front(1);
-                if(sk_param()>=0 && sk_param()!=SP_SHARE && sk_param()!=WP_BASE_MIX)CHECK(SK.peek);
-                if(sk_param()<0)CHECK(!SK.peek);
-                CHECK(!frames_lost);
-                if(SK.peek && (!k||n<7)){snprintf(nm,sizeof(nm),"peek_%d_%d_%d_%d",t,v,r,k);snapshot(nm);}
-                still();
+                int hits=st_nhits,b=bars();
+                front(1);CHECK(st_nhits==hits && bars()==b && !frames_lost);
             }
         }
     }
     tool(WT_COLOUR);view_to(0);
-    {   int x=0,y=0,w=0;                    /* a finger: held, lifted; a press while the picture is clear finds the strip again */
+    {   int x=0,y=0,w=0;
         for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==1){x=st_hits[k].a.x;y=st_hits[k].y+14;w=st_hits[k].a.w;}
         CHECK(x);
-        touch(x+w/2,y,OMK_TOUCH_PRESS);touch(x+w,y,OMK_TOUCH_SLIDE);CHECK(SK.peek && wake_at==PEEK_HELD_MS && !bars());
-        touch(x+w,y,OMK_TOUCH_LIFT);CHECK(SK.peek && wake_at==PEEK_MS);
-        touch(x+w,y,OMK_TOUCH_PRESS);CHECK(!SK.peek && bars()==3);
-        touch(x,y,OMK_TOUCH_SLIDE);CHECK(SK.peek && val(WP_SAT+sk_at())==ws_lo(WP_SAT));still();
+        touch(x+w/2,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);CHECK(bars()==3 && val(WP_SAT+sk_at())==ws_lo(WP_SAT));
+        touch(x,y,OMK_TOUCH_LIFT);CHECK(bars()==3);
     }
     more_at(SI_UNDO);K(OMK_KEY_OK);rest();K(OMK_KEY_MENU);K(OMK_KEY_MENU);rest();CHECK(sk_lib());wipe();look(0);
     CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING && !visit);K(OMK_KEY_MENU_UP);
+}
+/* D98: every recipe, a copy too, opens on HSL (mono: Tone curve), first row, first place, whatever was used before */
+static void first_tool_flow(void){
+    open_visit();look(0);
+    tool(WT_TONE);row_at(2);rear(3);tool(WT_COLOUR);row_at(2);rear(5);tool(WT_SPLIT);to_lists();
+    look(1);K(OMK_KEY_DOWN);CHECK(!SK.rail && wsd.src==1 && sk_tool()==WT_COLOUR && !sk_row() && !sk_at() && !wsd.dirty);
+    tool(WT_TONE);CHECK(!sk_row() && !sk_at());rear(2);to_lists();
+    K(OMK_KEY_UP);K(OMK_KEY_OK);CHECK(!sk_lib() && sk_tool()==WT_COLOUR && !sk_row() && !sk_at());rest();
+    to_lists();rest();wipe();
+    look(0);rear(1);CHECK(mono_visit);mono_look_to(1);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE && !sk_at());
+    rear(2);tool(MT_FX);to_lists();mono_look_to(0);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE && !sk_at() && !mono.dirty);
+    to_lists();rear(-1);CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING);K(OMK_KEY_MENU_UP);
 }
 /* Keys at random: every frame drawn, every number in its range, the visit always left by MENU */
 static void random_flow(void){
@@ -586,7 +582,7 @@ int main(void){
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();
-    touch_strip_flow();peek_flow();ack_flow();home_flow();random_flow();
+    touch_strip_flow();number_flow();first_tool_flow();ack_flow();home_flow();random_flow();
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

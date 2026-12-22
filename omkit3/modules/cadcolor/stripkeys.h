@@ -83,7 +83,7 @@ static void strip_prepare(void)
 static void sk_probe(void);
 static void strip_open(void)
 {
-    SK.sub=SB_NONE;SK.fold=0;SK.peek=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
+    SK.sub=SB_NONE;SK.fold=0;SK.home=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
     if(!sk_lib()&&mono_visit&&mono.source!=sk_mfirst.source)sk_mfirst=mono;
@@ -91,6 +91,7 @@ static void strip_open(void)
 }
 static void sk_draw(void)
 {
+    if(!SK.rail)SK.home=0;
     style.ws_focus=!sk_lib()&&!mono_visit&&!SK.rail;
     if(mono_visit&&!sk_lib()){mono.focus=!SK.rail;mono.live=1;mono.rail=SK.rail;}
     preview_follow();
@@ -153,6 +154,7 @@ static int sk_to_looks(void)
 static int sk_go(int to)                    /* to a place on the rail: 0 - refused */
 {
     int from=sk_place(),n=sk_places();
+    SK.home=0;
     to=sk_clamp(to,0,n-1);
     if(to==from)return 1;
     SK.sub=SB_NONE;
@@ -182,19 +184,24 @@ static int sk_go(int to)                    /* to a place on the rail: 0 - refus
 }
 static void sk_enter(void)                  /* off the rail, into what it shows */
 {
-    SK.rail=0;SK.fold=0;
+    SK.rail=SK.home=0;SK.fold=0;
     if(!sk_lib()&&!SK.more)SK.last[mono_visit]=mono_visit?mono.tool:style.ws_tool;
 }
 static void sk_to_rail(void)
 {
-    SK.rail=1;SK.fold=0;SK.sub=SB_NONE;
+    SK.rail=1;SK.fold=0;SK.home=0;SK.sub=SB_NONE;
     if(!sk_lib()&&!mono_visit)ws_commit(1); /* a tool left: saved as it is */
 }
 
-/* Into the recipe shown, at the tool last used (its colours, before any); a new one starts at Base; a mode, its settings */
+/* A recipe opens on one tool, whatever was used before it (D98): HSL, for mono the Tone curve - on both the rear dial only
+ * picks, so nothing changes by a turn too soon. Every tool on its first row and place; the views stay as INFO left them */
+#define SK_FIRST(m) ((m)?MT_TONE:WT_COLOUR)
+static void sk_fresh(void){for(int t=0;t<STRIP_TOOLS;t++)SK.row[mono_visit][t]=SK.pick[mono_visit][t]=0;}
+/* Into the recipe shown; a new one starts at Base; a mode, its settings */
 static void sk_edit(void)
 {
-    int m=mono_visit,to=sk_kind()==SK_STOCK||sk_item()<0?1:1+(SK.last[m]>0?SK.last[m]:m?MT_TONE:WT_COLOUR);
+    int m=mono_visit,mode=sk_kind()==SK_STOCK,to=mode||sk_item()<0?1:1+SK_FIRST(m);
+    if(!mode)sk_fresh();
     SK.sub=SB_NONE;
     if(sk_go(to))sk_enter();
 }
@@ -263,19 +270,6 @@ static void sk_se_step(int i,int steps)
     if(v[i]!=se.now[i])se_write(i,i+1,v);
 }
 
-/* ---- the picture while a number changes (D93) ----
- * The front dial, or a finger on a slider: only that slider stays, the rest comes back once it has been still for
- * PEEK_MS, or with any other key. The time is CADDRV's (visit_wake); without it the strip stays whole */
-#define PEEK_MS 1000
-#define PEEK_HELD_MS 4000                   /* a finger resting on the slider; its lift starts PEEK_MS */
-static void sk_peek(u32 ms){SK.peek=!cad->visit_wake(self,visit,ms);}
-static void sk_peek_over(void)
-{
-    if(!SK.peek)return;
-    SK.peek=0;
-    if(visit)cad->visit_wake(self,visit,0);
-}
-
 /* ---- the keys ---- */
 static const char sk_letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
 static void sk_pick(int steps)              /* along the line */
@@ -283,7 +277,12 @@ static void sk_pick(int steps)              /* along the line */
     int t,row,p;
     if(!steps)return;
     if(style.sheet==SH_HOME){style.sheet_row=sk_clamp(style.sheet_row+steps,0,style.sheet_n-1);return;}
-    if(SK.rail){sk_go(sk_clamp(sk_place()+steps,1,sk_places()-1));return;}      /* the lists are MENU's, not one detent too many */
+    if(SK.rail){                            /* Recipes, first on the rail, is picked like a tool and opened with Up (or MENU) */
+        int to=sk_clamp((SK.home?0:sk_place())+steps,0,sk_places()-1);
+        if(to)sk_go(to);
+        else{SK.home=1;if(mono_visit)mono_lib_sync();else lib_sync();}
+        return;
+    }
     if(SK.sub==SB_NAME){int *l=mono_visit?&mono.letter:&style.letter;*l=sk_clamp(*l+steps,0,LOOK_NAME-1);return;}
     if(SK.sub==SB_DELETE){SK.choice=sk_clamp(SK.choice+steps,0,1);return;}
     if(SK.sub==SB_OPTIONS){SK.opt=sk_clamp(SK.opt+steps,0,SO_COUNT-1);return;}
@@ -360,7 +359,7 @@ static void sk_turn(int steps)              /* the number */
     if(SK.sub==SB_OPTIONS){sk_pick(steps);return;}
     if(SK.sub||sk_more())return;
     if(sk_kind()==SK_STOCK){
-        if(se.open&&sk_se_slider()){sk_se_step(se.sel,steps);sk_peek(PEEK_MS);}
+        if(se.open&&sk_se_slider())sk_se_step(se.sel,steps);
         return;
     }
     if(sk_lib())return;
@@ -372,13 +371,21 @@ static void sk_turn(int steps)              /* the number */
     }else if(p==SP_SHARE){
         if(wsd.blend!=WS_OFF){int w=sk_clamp(wsd.share+5*steps,0,MIX_MAX);if(w!=wsd.share){wsd.share=w;wsd.dirty=1;}}
     }else if(p!=WP_BASE_MIX||sk_colour_get(WP_BASE_MIX))ws_step(&wsd,p,steps);
-    if(!(p==SP_SHARE?mono_visit?mono.mixb<0:wsd.blend==WS_OFF:!mono_visit&&p==WP_BASE_MIX&&!sk_colour_get(p)))sk_peek(PEEK_MS);
+}
+static void sk_back(void)                   /* from the rail to the lists */
+{
+    if(sk_drop){                            /* said already: Looks, without them */
+        if(mono_visit)mono.dirty=0;
+        else{ws_discard();preview_follow();}
+    }
+    if(sk_go(0))SK.rail=0;
+    else if(sk_drop==2)sk_say("Library full: MENU again drops the changes");
 }
 static void sk_updown(int dir)
 {
     int n,at;
     if(style.sheet)return;
-    if(SK.rail){if(dir<0)sk_enter();return;}
+    if(SK.rail){if(dir<0){if(SK.home)sk_back();else sk_enter();}return;}
     if(SK.fold){if(dir>0)SK.fold=0;return;}
     if(SK.sub==SB_NAME)return;
     if(SK.sub==SB_COPY||SK.sub==SB_SETTINGS){
@@ -420,7 +427,7 @@ static void sk_trash(void)
         if(mono_visit)mono.letter=0;else style.letter=0;
         return;
     }
-    if((SK.sub&&SK.sub!=SB_CARD&&SK.sub!=SB_OPTIONS)||sk_more())return;
+    if((SK.sub&&SK.sub!=SB_CARD&&SK.sub!=SB_OPTIONS)||sk_more()||SK.home)return;
     if(sk_kind()==SK_STOCK){
         if(!SK.stk||!se.open)return;
         s16 v[SE_MAX];
@@ -504,16 +511,17 @@ static int sk_same(const char *a,const char *b)     /* a, padded with spaces, is
 static void sk_new_from(void)
 {
     static char said[32];
-    int m=mono_visit,lib_=sk_lib(),at=m?mono.cursor:lib_?view.cursor:wsd.src,to=1+(SK.last[m]>0?SK.last[m]:m?MT_TONE:WT_COLOUR);
+    int m=mono_visit,lib_=sk_lib(),at=m?mono.cursor:lib_?view.cursor:wsd.src;
     char name[LOOK_NAME+1];
     u32 n=0;
     if(m?mono_job!=0:archive_job||studio_apply_job){sk_say("Saving to card - try again");return;}
+    sk_fresh();
     if(m){
         name_after(name,mono_names[at],(const char (*)[SHELF_NAME+1])mono_names,mono.count);
         if(lib_)mono_edit_from(&mono,&mono_lib,at);
         for(int j=0;j<=LOOK_NAME;j++)mono.name[j]=name[j];
         mono.origin=0;mono.editing=-1;mono.dirty=1;mono.op=MO_COPY;mono.op_index=at;mono.renaming=0;
-        mono.tool=to-1;
+        mono.tool=SK_FIRST(1);
         mono_stay=1;
         if(!mono_queue_save()){mono_stay=0;if(lib_)mono.page=MP_LIBRARY;return;}
         sk_mfirst=mono;
@@ -524,7 +532,7 @@ static void sk_new_from(void)
         for(int j=0;j<=LOOK_NAME;j++)ws_named[j]=name[j];
         wsd.src=-1;wsd.dirty=1;
         sk_first=wsd;
-        style.ws_tool=to-1;
+        style.ws_tool=SK_FIRST(0);
         preview_follow();
         if(ws_commit(1)<0)return;           /* the message says why; the copy is saved when the card takes it */
     }
@@ -544,7 +552,7 @@ static void sk_do(int g)                    /* More's item, or the options' */
     case SI_DELETE:SK.sub=SB_DELETE;SK.choice=0;break;
     case SI_COPY:
         SK.sub=SB_COPY;SK.copy_row=0;
-        SK.copy_tool[m]=SK.last[m]>0?SK.last[m]:m?MT_TONE:WT_COLOUR;
+        SK.copy_tool[m]=SK.last[m]>0?SK.last[m]:SK_FIRST(m);
         SK.copy_src[m]=sk_clamp(SK.copy_src[m],0,(m?mono.count:nlooks)-1);
         break;
     case SI_FAV:
@@ -688,14 +696,7 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
     }
     if(!sk_place()){sk_leave(d);return 1;}
     if(!SK.rail)sk_to_rail();
-    else{
-        if(sk_drop){                        /* said already: Looks, without them */
-            if(mono_visit)mono.dirty=0;
-            else{ws_discard();preview_follow();}
-        }
-        if(sk_go(0))SK.rail=0;
-        else if(sk_drop==2)sk_say("Library full: MENU again drops the changes");
-    }
+    else sk_back();
     return 0;
 }
 /* The keys that wait for the card: 1 - this one does (or left) */
@@ -719,13 +720,11 @@ static int strip_keys_in(omk_ev_pm_key *d)
     int key=d->key,over=0;
     d->leave=0;
     if(key==OMK_KEY_OTHER)return 0;         /* the camera's: a half-press closes the screen */
-    if(key==OMK_KEY_WAKE){if(SK.peek){SK.peek=0;sk_draw();}return 1;}
     if(!mono_visit&&ws_commit_due&&!archive_job&&!studio_apply_job&&style.page==ST_WORKSPACE)ws_commit(1);
     if(key==OMK_KEY_OK_UP||key==OMK_KEY_OK_HOLD||key==OMK_KEY_MENU_UP||key==OMK_KEY_DELETE_UP)return 1;
     if(key_trace)
         api->log(self,OMK_LOG_WARN,"trace: strip key %x steps %d: kind %d place %d rail %d sub %d fold %d",(u32)key,(int)d->steps,
                  sk_kind(),sk_place(),SK.rail,SK.sub,SK.fold);
-    if(key!=OMK_KEY_DIAL_FRONT)sk_peek_over();
     if(sk_busy(d)){sk_over();return 1;}
     if(sk_ack){                             /* what the screen saved is said: where OK would shoot it only clears that; any other key goes on */
         sk_ack=0;
@@ -756,7 +755,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
  * written after every key, touch and opening. Nothing here is read back */
 enum { PB_MAGIC, PB_MAGIC2, PB_SEQ, PB_VISIT, PB_KIND, PB_PLACE, PB_RAIL, PB_FOLD, PB_SUB, PB_TOOL, PB_VIEW, PB_ROW, PB_PICK, PB_PARAM,
        PB_VALUE, PB_ITEM, PB_GRID, PB_CHOICE, PB_DIRTY, PB_SHEET, PB_LETTER, PB_CAN, PB_NOW, PB_COPIES, PB_MESSAGE, PB_FRAME, PB_BYTES,
-       PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_PEEK, PB_COUNT };
+       PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_COUNT };
 static volatile u32 strip_probe[PB_COUNT]={0x50525453u,0x31304955u};       /* "STRP" "UI01" */
 static int sk_now(void);
 static void sk_probe(void)
@@ -765,7 +764,7 @@ static void sk_probe(void)
     int lib_=sk_lib(),in=visit && !lib_ && !sk_more(),p=in?sk_param():-1;
     const char *m=mono_visit?mono.message:style.message;
     int n;
-    b[PB_VISIT]=visit;b[PB_KIND]=(u32)sk_kind();b[PB_PLACE]=(u32)sk_place();b[PB_RAIL]=(u32)SK.rail;b[PB_FOLD]=(u32)SK.fold;b[PB_SUB]=(u32)SK.sub;
+    b[PB_VISIT]=visit;b[PB_KIND]=(u32)sk_kind();b[PB_PLACE]=(u32)(SK.home?0:sk_place());b[PB_RAIL]=(u32)SK.rail;b[PB_FOLD]=(u32)SK.fold;b[PB_SUB]=(u32)SK.sub;
     b[PB_TOOL]=(u32)sk_tool();b[PB_VIEW]=in?(u32)sk_view():0;b[PB_ROW]=in?(u32)sk_row():(u32)(sk_kind()==SK_STOCK?SK.stk?se.sel:0:SK.sub==SB_COPY?SK.copy_row:SK.set_row);
     b[PB_PICK]=in?(u32)sk_at():0;b[PB_PARAM]=(u32)p;
     b[PB_VALUE]=(u32)(sk_kind()==SK_STOCK?(SK.stk && se.open?se.now[se.sel]:0):p<0?0:p==SP_SHARE?(mono_visit?mono.share:wsd.share):mono_visit?mono.draft.v[p]:sk_colour_get(p));
@@ -775,7 +774,7 @@ static void sk_probe(void)
     b[PB_BYTES]=frame?64+((u32)frame[12]|(u32)frame[13]<<8|(u32)frame[14]<<16|(u32)frame[15]<<24):0;
     b[PB_HOME]=(u32)style.home[0];b[PB_HOME_MONO]=(u32)style.home[1];b[PB_PALETTE]=(u32)studio_palette_now();
     b[PB_JOB]=(u32)(archive_job&0xff)|(u32)(mono_job&0xff)<<8;
-    b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;b[PB_PEEK]=(u32)SK.peek;     /* the areas a touch can land on, 52 bytes each */
+    b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;     /* the areas a touch can land on, 52 bytes each */
     b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
 
@@ -903,10 +902,7 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     if(!visit||cad->visit_now(self)!=visit)return 1;
     switch((u32)d->steps){
     case OMK_TOUCH_PRESS:
-        sk_x0=x;sk_y0=y;sk_holding=0;
-        if(SK.peek){sk_peek_over();sk_draw();}      /* the strip back, for what is under the finger */
-        return 1;
-    case OMK_TOUCH_LIFT:if(SK.peek)sk_peek(PEEK_MS);return 1;
+        sk_x0=x;sk_y0=y;sk_holding=0;return 1;
     case OMK_TOUCH_TAP:case OMK_TOUCH_DOUBLE:case OMK_TOUCH_SLIDE:break;
     default:return 1;
     }
@@ -920,7 +916,6 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
         }
         if(sk_holding==2)return 1;
         sk_value(&sk_held,x,y);
-        if(sk_held.kind==HIT_BAR&&!sk_lib()&&!sk_more())sk_peek(PEEK_HELD_MS);
     }else sk_tap(d,x,y);
     if(visit)sk_draw();
     return 1;

@@ -49,7 +49,7 @@ struct strip_ui {
     int kind;                               /* enum strip_kind: the looks' tab, or what is being edited */
     int rail;                               /* 1 - the keys are on the rail, not in what it shows */
     int fold;                               /* 1 - one line, the picture clear above it */
-    int peek;                               /* 1 - a number is being changed: only its slider is drawn (D93) */
+    int home;                               /* 1 - on the rail, its first place is picked: Recipes, the way back to the lists */
     int more, sub;                          /* on More; what it opened */
     int stk;                                /* Camera and Art: 0 the modes, 1 the mode's own settings, 2 More */
     int opt, opts;                          /* the option picked; 1 - the screen up was opened from the options (MENU: back there) */
