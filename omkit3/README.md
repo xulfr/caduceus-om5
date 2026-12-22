@@ -34,6 +34,7 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   once: Studio can open 1-2 s sooner after power-on (D94).
   0038: one card write before the last run's profile is in, for a fast first shot (D95).
   0039: a run whose OMKIT folder was replaced over USB logs to the new one (D97).
+  0040: nothing is written while a computer has the card, and the camera restarts when its OMKit files were replaced (D99).
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
