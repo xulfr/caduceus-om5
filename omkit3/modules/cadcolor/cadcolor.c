@@ -173,6 +173,8 @@ static int mono_own[PROFILES];                 /* its cells were read and match 
 static char mono_gone[PROFILES][LOOK_NAME+1];
 static char mono_names[MONO_MAX][SHELF_NAME+1];
 static volatile int mono_job;                  /* as archive_job */
+static int mono_stay;                       /* the strip (D96): the save under way leaves its look in the tools */
+static const char *mono_said;               /* what is said when that was a copy */
 static u32 mono_job_visit;
 static struct mono_ui mono_job_ui,mono_resume;
 static int mono_saved_slot=-1,mono_keep; /* 1 interrupted, 2 applied without a verified save, 3 left unsaved */
@@ -1120,8 +1122,8 @@ static const u8 *colour_favs(void)
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS]={-100,-100,-100};   /* the frame each tab was left on (coming back to it);
-                                                   -100: its first look (R5-16: not New, the strip's first frame) */
+static int tab_item[LIB_TABS_ALL]={-100,-100,-100,-100};   /* the frame each tab was left on (coming back to
+                                                   it); -100: its first look (R5-16: not New, the strip's first frame) */
 /* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
  * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
  * drawings between keys */
@@ -1179,17 +1181,14 @@ static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
 static void lib_tab_put(int t)
 {
     struct lib_kind c,m;
-    if(t==LT_STOCK)stock_scan();            /* lazily: only Stock lists the camera's modes */
+    if(t>=LT_STOCK)stock_scan();            /* lazily: only Stock lists the camera's modes */
+    lib_split=style.strip.on;               /* the strip: Camera and Art apart (D96) */
     lib_kinds(&c,&m);
     lib_build(&lib,t,&c,&m,stocks);
-    if(style.strip.on){                     /* the strip: Settings is in More, the camera's screen is MENU's */
-        int n=0;
-        for(int r=0;r<lib.n;r++)if(lib.row[r]!=LR_SETTINGS && lib.row[r]!=LR_STOCK)lib.row[n++]=lib.row[r];
-        lib.n=n;
-    }
 }
 static void lib_tab_build(int item)
 {
+    lib_split=style.strip.on;
     int t=lib_tab_of(item,nlooks);
     if(item==LR_SETTINGS)t=lib.tab==LT_MONO?LT_MONO:LT_COLOUR;     /* the last frame of Colour and Mono */
     lib_tab_put(t);
@@ -1207,7 +1206,7 @@ static int lib_tab_turn(int item,int dir,int half)
     int t=lib.tab,want,from=lib.tab;
     (void)half;
     tab_item[lib.tab]=item;
-    for(int i=0;i<LIB_TABS;i++){            /* an empty tab is passed */
+    for(int i=0;i<LIB_TABS_ALL;i++){        /* an empty tab is passed */
         t=lib_tab_next(t,dir);
         if(t==from)break;
         lib_tab_put(t);
@@ -1825,7 +1824,15 @@ static void mono_collect(void)
         old = mono_lib;
         mono_lib = mono_pending;
         mono_commit(&mono_job_ui, &old, &mono_lib, mono_applied, mono_gone);
-        if(style.strip.on && mono_job_ui.op==MO_RENAME)mono_job_ui.page=MP_EDITOR;   /* renamed from the look's More */
+        if(mono_stay){                      /* the strip: still in its tools, renamed from More or a copy just made */
+            const char *said=mono_job_ui.op==MO_COPY?mono_said:0;
+            mono_job_ui.page=MP_EDITOR;
+            if(said){
+                mono_job_ui.editing=mono_job_ui.source=mono_job_ui.base=mono_job_ui.cursor;
+                mono_job_ui.dirty=0;mono_job_ui.message=said;
+                if(same_visit)mono_item=mono_job_ui.cursor;
+            }
+        }
         if(same_visit)mono=mono_job_ui;
         else mono.count=MONO_PRESETS+(int)mono_lib.count;
         if(mono_job_ui.op==MO_REPLACE){
@@ -1841,6 +1848,7 @@ static void mono_collect(void)
         }
         mono_sync();
     }
+    mono_stay=0;
     if(state==-1 && mono_saved_slot>=0){mono_resume=mono_job_ui;mono_keep=2;}
     if(state==-1 && mono_left){mono_resume=mono_job_ui;mono_resume.page=MP_EDITOR;mono_keep=3;}
     mono_left=0;
@@ -2481,7 +2489,7 @@ static void collect_job(void)
     copy_applied=-1;
     if(ws_autosave && visit && visit==job_visit){if(state!=2)style.message="Not saved: card write failed";}
     else if(visit && visit==job_visit){
-        static const char *const done[]={"Favourite updated","Copy saved","Copy renamed","Copy deleted","Copy updated","Home saved"};
+        static const char *const done[]={"Favourite updated","Copy saved","Renamed","Deleted","Copy updated","Home saved"};
         style.message=state==2?(archive_op==OP_DELETE && restore_to>=0?"Card version restored":done[archive_op]):"Card write failed";
     }
     restore_to=-1;
@@ -2598,9 +2606,45 @@ static void resolve(int i,struct recipe *r)
  * new copy, 0 a recipe of its own) */
 static void default_name(const char *prefix);
 static const char *ws_prefix(void);
+/* A name after another: "Portra 400 2", the next number free. A name that is a number of one still there counts on from it */
+static void name_after(char out[LOOK_NAME+1],const char *from,const char (*names)[SHELF_NAME+1],int count)
+{
+    int len=0,cut;
+    char base[LOOK_NAME+1];
+    while(len<LOOK_NAME && from[len])len++;
+    while(len && from[len-1]==' ')len--;
+    for(cut=len;cut>0 && len-cut<2 && from[cut-1]>='0' && from[cut-1]<='9';)cut--;
+    if(cut>1 && cut<len && from[cut-1]==' ')
+        for(int i=0;i<count;i++){
+            int j=0;
+            while(j<cut-1 && names[i][j]==from[j])j++;
+            if(j==cut-1 && !names[i][j]){len=cut-1;break;}
+        }
+    for(int j=0;j<=LOOK_NAME;j++)base[j]=j<len?from[j]:0;
+    for(int n=2;n<100;n++){
+        int digits=n<10?1:2,end=len,used=0;
+        if(end>LOOK_NAME-1-digits){         /* no room: shorter, and not in the middle of a number */
+            end=LOOK_NAME-1-digits;
+            if(base[end]>='0' && base[end]<='9')while(end>1 && base[end-1]>='0' && base[end-1]<='9')end--;
+        }
+        while(end>1 && base[end-1]==' ')end--;
+        for(int j=0;j<LOOK_NAME;j++)out[j]=j<end?base[j]:' ';
+        out[LOOK_NAME]=0;
+        if(n>9)out[end+1]=(char)('0'+n/10);
+        out[end+digits]=(char)('0'+n%10);
+        for(int i=0;i<count && !used;i++){
+            int j=0;
+            while(j<=end+digits && names[i][j]==out[j])j++;
+            used=j>end+digits && (j==LOOK_NAME || !names[i][j]);
+        }
+        if(!used)return;
+    }
+}
+static char ws_named[LOOK_NAME+1];          /* the name the draft not saved yet is to have (a copy: name_after), "" its own */
 static void new_name(void)
 {
     copy_origin=0;
+    if(wsd.src<0 && ws_named[0]){for(int j=0;j<=LOOK_NAME;j++)draft_name[j]=ws_named[j];return;}
     if(wsd.src>=0 && wsd.src<imported && stand_in(wsd.src)<0){
         int j=0;
         for(;j<LOOK_NAME && shelf_names[wsd.src][j];j++)draft_name[j]=shelf_names[wsd.src][j];
@@ -2701,7 +2745,7 @@ static void ws_blend_out(void)
 /* The workspace on a recipe: src the library index (-1 a new recipe), starting from base_src's values */
 static void ws_open(int src,int base_src,const struct recipe *base)
 {
-    ws_commit_due=0;                        /* a save waiting was the draft before this one */
+    ws_commit_due=0;ws_named[0]=0;          /* a save waiting was the draft before this one */
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
     style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;ws_zone=2;
@@ -4719,8 +4763,8 @@ static void load_looks(void)
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
 
-/* Studio's monochrome library and palette, off the boot path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
- * core task after ready into late_mono / late_pal, taken by the GUI task when a visit opens (the library and the style
+/* Studio's monochrome library and palette, off the photo path (2026-12-10, docs/BOOT-PRIORITY-PLAN.md): read by the
+ * core task at the end of module_init (or after ready, when the camera uses the card then) into late_mono / late_pal, taken by the GUI task when a visit opens (the library and the style
  * are the GUI's while a visit is open, so the core task never writes them). Until then a mono visit has the presets and
  * cannot save (mono_writable 0), and Studio draws in the INI's palette */
 static struct mono_archive *late_mono;
@@ -4750,7 +4794,7 @@ static void late_read(void)
     late_pal = palette_file();
     __asm__ volatile("" ::: "memory");      /* all of it before the flag the GUI task reads */
     late_state = 1;
-    OMK_LOG_D(api, self, "studio: mono library (%u recipes) and palette read after ready", late_mono->count);
+    OMK_LOG_D(api, self, "studio: mono library (%u recipes) and palette read", late_mono->count);
 }
 
 /* GUI task, at the start of a visit */
@@ -4975,7 +5019,9 @@ int module_init(const omk_api *a, omk_mod *m)
         if (any_set(&prof[p]))
             api->log(self, OMK_LOG_INFO, "color profile %u:%s%s%s", p + 1, hsl_set(&prof[p]) ? " hue / lightness" : "",
                      col_any(prof[p].mix, COL_MIX) ? " colour mix" : "", tone_set(&prof[p]) ? " tone" : "");
-    step(0);
+    step(0);                                /* the photo path is complete: the tables given, its stills released */
     late_go = 1;
+    late_read();                            /* 0037: three small files, before Studio can open - a visit takes them at its
+                                               start alone, so one opened first had no Monochrome recipes until the next */
     return 0;
 }

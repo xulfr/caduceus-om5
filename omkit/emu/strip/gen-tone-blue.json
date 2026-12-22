@@ -1,6 +1,7 @@
 {"name": "gen-tone-blue", "about": "Tone curve, row 3: every number to its limits and back, both views, touch",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,3", {"place": 3, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 2}],
   ["down", {"row": 1}],
   ["down", {"row": 2}],

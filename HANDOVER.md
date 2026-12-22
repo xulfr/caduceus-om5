@@ -17,22 +17,22 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - **Card 0030** (`caduceus3-0030-a01dabf2-debug-effects.zip`, SHA-256 `008ceb64…5c8d`): signed off by the owner on
   2026-12-18 on the OM-5 Mark II (E148 1.1): no crashes, everything working. Merged to `main` (PR 30).
-- **Card 0036** (`caduceus3-0036-bf3d82e3-debug-effects-strip.zip`, SHA-256 `25817f6c…f120`, branch
-  `claude/project-thread-l4t1xk`): the new Studio, safe mode, and the fourth OM Kit review round (D92). It replaces cards 0032 to
-  0035 and the strip card. **Not camera-tested.** Host and OM-Emu only.
+- **Card 0036** (`caduceus3-0036-bf3d82e3-debug-effects-strip.zip`, SHA-256 `25817f6c…f120`): the new Studio, safe mode, the fourth
+  OM Kit review round (D92). Camera-tested by the owner 2026-12-22: one fault, the fast first shot (D95).
+- **Card 0039** (`caduceus3-0039-e9e70cf5-debug-effects-strip.zip`, SHA-256 `0a430e65…6541`, branch
+  `claude/project-thread-qrkgxt`): 0036 and D93 to D97: the recipe screens redrawn, MENU to shooting, one slider on the picture,
+  Studio sooner after power-on, the fast first shot, a log from a run that outlives its folder. **Not camera-tested.** It replaces 0036.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
-- One ordered list for both cards: the first section of `omkit3/CAMERA-TRIAL.md`.
+- The list for card 0039 is the first section of `omkit3/CAMERA-TRIAL.md`; the OM Kit card's steps 8 to 15 are the next one.
 
 ## Active work
 
-1. Owner's camera test of the two cards above.
-2. New Studio (the strip, D81-D90): built; the emulator run (`omkit3/STRIP-TEST-PLAN.md`, 62 cases) passes, 12 of them rerun on
-   0036. `ui = classic` goes once it is signed off.
-3. Branch `claude/project-thread-l4t1xk` holds patches 0032-0036 and the new Studio (it continues `0067n2`, `egvqa4` and
-   `6w48dv`). Not on `main` yet: merge once the camera test passes.
-   Branch `claude/project-thread-qrkgxt` continues it: MENU to shooting and the hidden strip while a number changes (D93),
-   from the owner's test of the strip card. In OM-Emu only; no card built yet. Recipe screens redrawn, waiting for the owner.
+1. Card 0039 waits for the owner's test. Then one answer on each pull request with the results of both cards, with e445675 pushed to
+   Settings and profile.
+2. New Studio (the strip, D81-D96): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
+3. Branch `claude/project-thread-qrkgxt` holds patches 0032-0039 and the new Studio (it continues `l4t1xk`, `6kpmhg` and `xponuh`,
+   all merged into it). Not on `main` yet: merge once the camera test passes.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
    mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
    our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
@@ -48,7 +48,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Validation needed before a card goes to the owner
 
-- `python3 omkit3/build.py OUT --test` for release and debug, then the OM-Emu runs in [omkit3/README.md](omkit3/README.md).
+- `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
+  ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
+- Emulator-tested to: `3ddc8f7` (card 0039: every case, those the last two changes affect run again after them). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools

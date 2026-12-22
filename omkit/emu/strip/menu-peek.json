@@ -1,11 +1,6 @@
 {"name": "menu-peek", "steps": [
-  ["info", {"kind": 0}],
-  ["down", {"rail": 1}],
-  ["right"],
-  ["right"],
-  ["right"],
-  ["right", {"place": 4}],
-  ["up", {"rail": 0, "tool": 3, "peek": 0}],
+  ["turn:sub+2", {"kind": 0}],
+  ["down", {"rail": 0, "place": 4, "tool": 3, "peek": 0}],
   ["down", {"row": 1}],
   ["soon:main+1", {"value": "+1", "peek": 1, "visit": 1}],
   ["wait:1500", {"value": "=", "peek": 0, "row": 1, "visit": 1}],

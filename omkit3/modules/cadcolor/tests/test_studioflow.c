@@ -495,7 +495,7 @@ static void card_management(void){
     CHECK(!strcmp(style.message,"Card write failed") && !memcmp(&library,&kept,sizeof(kept)));
     disk_matches();                         /* the torn slot is rejected; the previous generation remains */
     delete_at(5);finish_save();
-    CHECK(!strcmp(style.message,"Copy deleted") && style.page==ST_LIBRARY);
+    CHECK(!strcmp(style.message,"Deleted") && style.page==ST_LIBRARY);
     CHECK(library.count==7 && nlooks==11 && view.count==11 && view.cursor==5 && named(5,"Portra 03"));
     CHECK(stars_of(&library)==(1u|1u<<5|1u<<10));   /* favourites follow their copies */
     CHECK(stepped[0]==7 && held[0].index==7 && named(6,"Portra 04") && !gone_name[0][0]);
@@ -504,7 +504,7 @@ static void card_management(void){
     manage(6,SR_DELETE);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
     CHECK(style.sheet_body && !strcmp(style.sheet_body,"Colour Profile 1 keeps its settings."));
     press(OMK_KEY_DOWN,0);press(OMK_KEY_OK,0);finish_save();
-    CHECK(!strcmp(style.message,"Copy deleted") && library.count==6 && !stepped[0] && !held[0].index);
+    CHECK(!strcmp(style.message,"Deleted") && library.count==6 && !stepped[0] && !held[0].index);
     CHECK(!strcmp(gone_name[0],"Portra 04") && style.applied_gone && stars_of(&library)==(1u|1u<<5|1u<<9));
     CHECK(!memcmp(&own[0],&applied,sizeof(applied)));
     step(NULL);CHECK(!memcmp(&prof[0],&rendered,sizeof(rendered)));
@@ -521,7 +521,7 @@ static void card_management(void){
     CHECK(!strcmp(style.message,"Name already in use") && !archive_job && style.page==ST_NAME);
     press(OMK_KEY_UP,0);press(OMK_KEY_UP,0);/* "Portra 04": free since its copy was deleted */
     press(OMK_KEY_OK,0);finish_save();
-    CHECK(!strcmp(style.message,"Copy renamed") && style.page==ST_LIBRARY && !style.renaming);
+    CHECK(!strcmp(style.message,"Renamed") && style.page==ST_LIBRARY && !style.renaming);
     CHECK(named(5,"Portra 04") && !strcmp(library.copies[1].look.name,"Portra 04") && view.cursor==5);
     CHECK(stars_of(&library)==(1u|1u<<5|1u<<9) && library.count==7);
     disk_matches();
@@ -535,7 +535,7 @@ static void card_management(void){
     press(OMK_KEY_INFO,0);delete_at(6);press(OMK_KEY_OK_UP,0);
     CHECK(!strcmp(style.message,"Applying - try again") && !queued && library.count==7);
     step(NULL);CHECK(!studio_apply_job && held[0].index==7);
-    delete_at(6);finish_save();CHECK(!strcmp(style.message,"Copy deleted") && !stepped[0]);
+    delete_at(6);finish_save();CHECK(!strcmp(style.message,"Deleted") && !stepped[0]);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* After a restart the card holds exactly what the library showed */
     struct studio_archive restarted;
@@ -734,7 +734,7 @@ static void mono_flow(void){
     int before=mono_writes;
     CHECK(mono.choice==0);press(OMK_KEY_DOWN,0);
     press(OMK_KEY_OK,0);flush_job();press(OMK_KEY_OK_UP,0);
-    CHECK(!strcmp(mono.message,"Copy deleted") && !mono_lib.count && !mono_stars_of(&mono_lib) && !mono_applied[1]);
+    CHECK(!strcmp(mono.message,"Deleted") && !mono_lib.count && !mono_stars_of(&mono_lib) && !mono_applied[1]);
     CHECK(!strcmp(mono_gone[1],"Mono 01") && mono_writes==before && cell_store[1000]==3);
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
     /* Reopened: the cells match no recipe now */
@@ -1137,7 +1137,7 @@ static void actions_flow(void){
     press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(style.page==ST_LIBRARY);
     /* Source deletion: the mix keeps its own values */
     delete_at(fresh);finish_save();
-    CHECK(!strcmp(style.message,"Copy deleted") && index_of("New 01")<0);
+    CHECK(!strcmp(style.message,"Deleted") && index_of("New 01")<0);
     mixed=index_of("Mix 01");CHECK(mixed>=imported && !memcmp(copy_values[mixed-imported],want.v,EV_COUNT));
     disk_matches();
     struct studio_archive restarted;       /* and after a restart */

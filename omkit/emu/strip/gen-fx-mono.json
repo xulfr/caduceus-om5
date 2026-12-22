@@ -1,7 +1,7 @@
 {"name": "gen-fx-mono", "about": "Mono Detail with effects on: halation, glow, clarity", "cadcolor": {"effects": "on"},
  "steps": [
-  ["info", {"kind": 0}],
-  ["info", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 4}],
+  ["down", {}],
   ["on:rail,5", {"place": 5, "tool": 4, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["info", {"view": 1}],
   ["turn:sub+6", {"pick": 0, "param": 10, "keep": "m1"}],

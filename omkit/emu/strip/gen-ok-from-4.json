@@ -1,12 +1,14 @@
 {"name": "gen-ok-from-4", "about": "OK and half-press shoot from a tool",
  "steps": [
-  ["info", {"kind": 0}],
+  ["turn:sub+2", {"kind": 0}],
+  ["down", {}],
   ["on:rail,4", {"place": 4}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}],
   ["ok", {"state": "0x403"}],
   ["ok", {"state": "0x418", "visit": 2}],
   ["wait:900", {"kind": 0, "place": 0}],
+  ["down", {}],
   ["on:rail,4", {"place": 4}],
   ["s1", {"visit": 0, "state": "0x108"}]
  ]}

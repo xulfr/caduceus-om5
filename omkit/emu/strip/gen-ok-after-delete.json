@@ -1,15 +1,15 @@
 {"name": "gen-ok-after-delete", "about": "After Delete the first OK only clears the message, the second shoots (D86)",
  "steps": [
-  ["info", {"kind": 0}],
-  ["on:rail,9", {"place": 9}],
-  ["on:item,2", {"grid": 2}],
-  ["ok", {"sub": 4}],
-  ["ok", {"sub": 0}],
-  ["wait:3000", {"copies": 1}],
+  ["turn:sub+2", {"kind": 0}],
+  ["up", {"sub": 6}],
+  ["ok", {"sub": 0, "place": 4}],
+  ["wait:3000", {}],
+  ["menu", {"rail": 1, "copies": 1}],
+  ["menu", {"place": 0}],
   ["delete", {"sub": 5}],
   ["sub-1", {"choice": 1}],
   ["ok", {"sub": 0}],
-  ["wait:3000", {"copies": 0, "message": "Copy deleted"}],
+  ["wait:3000", {"copies": 0, "message": "Deleted"}],
   ["ok", {"visit": 1, "message": ""}],
   ["ok", {"visit": 0}]
  ]}

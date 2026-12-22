@@ -10,7 +10,9 @@ menu). Every case starts with Studio open from the control panel in Natural: Sto
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in.
 
-  run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT [--case NAME ...] [--jobs 3] [--frames]
+  run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
+
+pick.py says which cases a change needs. --all is all of them, most of an hour: when most screens are rebuilt, or the owner asks.
 
 --frames keeps the frame drawn after each step as NN-token.bin; tools/dev/strip-frames.cjs makes pictures of them.
 No firmware bytes are read into the results. The emulator is not the camera."""
@@ -115,13 +117,17 @@ def main():
     for k in ('emu', 'img', 'build', 'out'):
         ap.add_argument('--' + k, type=Path, required=True)
     ap.add_argument('--case', action='append')
+    ap.add_argument('--all', action='store_true')
     ap.add_argument('--jobs', type=int, default=3)
     ap.add_argument('--frames', action='store_true')
     a = ap.parse_args()
+    if bool(a.case) == a.all:
+        ap.error('name the cases your change needs (omkit/emu/pick.py prints them), or --all for every one')
     cases = [json.loads(p.read_text()) for p in sorted((HERE / 'strip').glob('*.json'))]
-    cases = [c for c in cases if not a.case or c['name'] in a.case]
-    if not cases:
-        raise SystemExit('no such case')
+    unknown = set(a.case or []) - {c['name'] for c in cases}
+    if unknown:
+        raise SystemExit('no such case: ' + ' '.join(sorted(unknown)))
+    cases = [c for c in cases if a.all or c['name'] in a.case]
     a.out.mkdir(parents=True, exist_ok=False)
     failed = 0
     with ThreadPoolExecutor(a.jobs) as pool:

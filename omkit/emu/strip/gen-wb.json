@@ -1,6 +1,7 @@
 {"name": "gen-wb", "about": "White balance: six modes, Kelvin, amber and green, the grid's corners, the trash",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,2", {"place": 2, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 1}],
   ["down", {"row": 1, "rail": 0, "fold": 0}],
   ["down", {"rail": 1, "place": 2}],
