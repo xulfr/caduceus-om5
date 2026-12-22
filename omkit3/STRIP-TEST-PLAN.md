@@ -1,6 +1,6 @@
 # Test plan: the Studio strip in OM-Emu
 
-For the thread that writes and runs the tests. It covers every screen, key, dial and touch of the strip (D81 to D100)
+For the thread that writes and runs the tests. It covers every screen, key, dial and touch of the strip (D81 to D101)
 and needs no knowledge of the design's history. `omkit/emu/strip/` holds the first cases; add the rest beside them.
 
 Rules: the emulator is not the camera, so never write "camera-tested". A failing step is a finding, not a number to
@@ -124,7 +124,7 @@ The tables above are for the tools. In a list the keys are these:
 | 3 | Tone curve | Curve, Sliders | RGB, Red, Green, Blue | RGB six picks (contrast last), a channel five |
 | 4 | HSL | One, All, Wheel | Hue, Saturation, Lightness | twelve colours, round; the same colour and row in all three views |
 | 5 | Channel mix | 1 | Hue, Strength | red, green, blue |
-| 6 | Colour grade | Wheels, Blend | Hue, Saturation, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D100). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to saturation) |
+| 6 | Colour grade | Wheels, Blend | Hue, Saturation, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to saturation) |
 | 7 | Detail | 1 (2 with effects on) | Sharpness; Grain | grain: five types, front dial its strength. Second view: halation, glow, clarity |
 | 8 | Effects | 1 | 1 | None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame; a number on the first three effects only |
 | 9 | More | | | see below |

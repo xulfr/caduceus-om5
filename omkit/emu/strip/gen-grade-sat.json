@@ -1,4 +1,4 @@
-{"name": "gen-grade-sat", "about": "Colour grade, row 1: the four wheels to their limits, touch; blending and balance (D100)",
+{"name": "gen-grade-sat", "about": "Colour grade, row 1: the four wheels to their limits, touch; blending and balance (D101)",
  "steps": [
   ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
   ["down", {}],

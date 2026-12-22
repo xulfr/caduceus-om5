@@ -557,7 +557,7 @@ def colour_tools():
     yield c
 
     for row, part in enumerate(('grade-hue', 'grade-sat', 'grade-lum')):
-        c = colour(part, f'Colour grade, row {row}: the four wheels to their limits, touch; blending and balance (D100)', 6)
+        c = colour(part, f'Colour grade, row {row}: the four wheels to their limits, touch; blending and balance (D101)', 6)
         if row == 0:
             frame(c, 6, 3, 2)
         for r in range(row):

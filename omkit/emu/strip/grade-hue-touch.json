@@ -1,4 +1,4 @@
-{"name": "grade-hue-touch", "about": "Colour grade's wheels under a finger (D100): a tap picks the zone, a drag sets hue and saturation, the trash puts the picked number back",
+{"name": "grade-hue-touch", "about": "Colour grade's wheels under a finger (D101): a tap picks the zone, a drag sets hue and saturation, the trash puts the picked number back",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
   ["down"],

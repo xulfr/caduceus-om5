@@ -933,7 +933,7 @@ static void su_wheel(struct display_list *d,const struct recipe *v,int z,int cx,
     hit_add(cx-r-8,cy-r-4,2*r+16,2*r+32,HIT_WHEEL,z,-1,z,cx,r,0);
     if(st_nhits>k)st_hits[k].a.y=cy;
 }
-/* Colour grade as the owner asked for it (D100): four wheels for hue and saturation, under them the three numbers of the
+/* Colour grade as the owner asked for it (D101): four wheels for hue and saturation, under them the three numbers of the
  * zone picked, luminance with its slider. The front dial's is named with its value at the top. INFO: what holds for all zones */
 static void su_grade(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
@@ -971,8 +971,8 @@ static void su_grade(struct display_list *d,const struct studio_style *s,const s
         if(i<2)continue;
         int h=zone_hue(v,k),c=zone_sat(v,k)*5;
         su_ramp(a,16,hsl(h,c,16),hsl(h,c,48),hsl(h,c,84));
-        su_track(d,x+132,412,180,a,16,12,su_ppos(v,q),1,on);
-        su_bar_hit(x+132,412,180,2,-1,ws_lo(q),ws_hi(q));
+        su_track(d,x+140,412,160,a,16,12,su_ppos(v,q),1,on);
+        su_bar_hit(x+140,412,160,2,-1,ws_lo(q),ws_hi(q));
     }
 }
 /* Grain drawn as a type's character - fine or coarse, even or clumped - not the type's own tile */
