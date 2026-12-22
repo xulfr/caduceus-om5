@@ -781,12 +781,25 @@ static void sk_probe(void)
 /* ---- touch: the same moves under a finger ---- */
 static struct st_hit sk_held;
 static int sk_holding,sk_x0,sk_y0;
-static int sk_hue(int p){return p==WP_GHUE?3:p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1)?(p-WP_TINT)/2:-1;}   /* its zone */
+/* A grade's wheel under a finger: round its hue, by 10 degrees as the dial counts them, and out from the middle its saturation */
+static void sk_wheel(const struct st_hit *h,int x,int y)
+{
+    struct recipe r;
+    int z=h->idx,at=0,sat=strip_wheel_at(h,x,y,&at),by;
+    SK.pick[0][WT_SPLIT]=z;
+    if(SK.row[0][WT_SPLIT]>1)SK.row[0][WT_SPLIT]=1;
+    if(sk_colour_get(z>2?WP_GSAT:WP_TINT+2*z+1)!=sat)ws_set(&wsd,z>2?WP_GSAT:WP_TINT+2*z+1,sat);
+    if(!sat)return;                         /* the middle has no direction: the hue stays */
+    ws_value(&wsd,&r);
+    by=at-ws_grade_deg(ws_grade_pos(&r,z))/10;
+    if(by>18)by-=36;else if(by<-18)by+=36;
+    if(by)ws_step(&wsd,z>2?WP_GHUE:WP_TINT+2*z,by);
+}
 static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the WB grid at x, y */
 {
     int t=sk_tool(),v;
     if(sk_lib()||sk_more())return;
-    SK.rail=0;SK.row[mono_visit][t]=h->idx;
+    SK.rail=0;if(h->kind!=HIT_WHEEL)SK.row[mono_visit][t]=h->idx;
     if(h->kind==HIT_GRID){
         if(h->w<=0)return;
         int ab=(x-h->x)*(ws_hi(WP_AB)-ws_lo(WP_AB))/h->w+ws_lo(WP_AB),gm=(h->y+h->w*2/3-y)*(ws_hi(WP_GM)-ws_lo(WP_GM))/(h->w*2/3)+ws_lo(WP_GM);
@@ -795,18 +808,11 @@ static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the 
         if(sk_colour_get(WP_GM)!=gm)ws_set(&wsd,WP_GM,gm);
         return;
     }
+    if(h->kind==HIT_WHEEL){sk_wheel(h,x,y);return;}
     if(h->sector>=0)SK.pick[mono_visit][t]=h->sector;
     int p=sk_param();
     if(p<0||p==SP_SHARE)return;
     v=studio_hit_value(h,x,y);
-    if(!mono_visit&&sk_hue(p)>=0){          /* a grade's hue: the slider is the wheel laid out, 10 degrees a step */
-        struct recipe r;
-        ws_value(&wsd,&r);
-        int by=sk_clamp(v,0,35)-ws_grade_deg(ws_grade_pos(&r,sk_hue(p)))/10;
-        if(by>18)by-=36;else if(by<-18)by+=36;
-        ws_step(&wsd,p,by);
-        return;
-    }
     if(mono_visit)sk_mono_set(p,v);
     else if(sk_colour_get(p)!=v)ws_set(&wsd,p,v);
 }
@@ -864,6 +870,9 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
             if(se.open&&h.idx<se.n)se.sel=h.idx;
         }else if(!sk_lib()&&!SK.more)SK.row[mono_visit][sk_tool()]=h.idx;
         return;
+    case HIT_WHEEL:                         /* another zone's: only picked; the one picked: the colour there */
+        if(!SK.rail&&sk_at()==h.idx)sk_value(&h,x,y);else{SK.rail=0;SK.pick[0][WT_SPLIT]=h.idx;}
+        return;
     case HIT_BAR:case HIT_GRID:sk_value(&h,x,y);return;
     case HIT_KEY:                           /* a key's sign at the foot: that key */
         if(h.idx==OMK_KEY_UP||h.idx==OMK_KEY_DOWN)sk_updown(h.idx==OMK_KEY_UP?-1:1);
@@ -912,7 +921,7 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     if((u32)d->steps==OMK_TOUCH_SLIDE){
         if(!sk_holding){                    /* the slider under the press is held; from anywhere else a slide is nothing */
             int k=studio_hit(sk_x0,sk_y0,&sk_held);
-            sk_holding=(k==HIT_BAR||k==HIT_GRID)&&!style.sheet&&!SK.sub?1:2;
+            sk_holding=(k==HIT_BAR||k==HIT_GRID||k==HIT_WHEEL)&&!style.sheet&&!SK.sub?1:2;
         }
         if(sk_holding==2)return 1;
         sk_value(&sk_held,x,y);

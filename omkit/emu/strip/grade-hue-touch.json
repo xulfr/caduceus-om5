@@ -1,13 +1,14 @@
-{"name": "grade-hue-touch", "about": "Colour grade's hue sliders under a finger: the number moves, the zone stays, the trash puts it back",
+{"name": "grade-hue-touch", "about": "Colour grade's wheels under a finger (D100): a tap picks the zone, a drag sets hue and saturation, the trash puts the picked number back",
  "steps": [
   ["turn:sub+2", {"kind": 0}],
   ["down"],
-  ["on:rail,6", {"place": 6, "tool": 5, "param": 42, "dirty": 0}],
-  ["info", {"view": 1, "keep": "first"}],
-  ["slide:0,-1,50", {"param": 42, "value": "!0", "pick": 0, "dirty": 1}],
-  ["slide:0,-1,0", {"param": 42, "value": 2, "pick": 0}],
+  ["on:rail,6", {"place": 6, "tool": 5, "param": 42, "row": 0, "dirty": 0}],
+  ["on:wheel,3", {"pick": 3, "param": 100, "dirty": 0}],
+  ["drag:609,290,667,290", {"pick": 3, "row": 0, "value": 9, "dirty": 1}],
+  ["down", {"row": 1, "value": 10}],
   ["delete", {"value": 0}],
-  ["on:sector,3", {"pick": 3, "param": "!42"}],
-  ["slide:0,-1,50", {"pick": 3, "row": 0, "value": "!0"}],
+  ["on:wheel,0", {"pick": 0, "row": 1, "value": 0}],
+  ["down", {"row": 2, "param": 96}],
+  ["slide:2,-1,100", {"value": 10}],
   ["menu", {"rail": 1}]
  ]}

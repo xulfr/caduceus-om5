@@ -234,10 +234,10 @@ static void colour_flow(void){
     CHECK(val(WP_RGB+1)!=0 && val(WP_RGB+3)!=0);
     K(OMK_KEY_INFO);snapshot("tone_sr");up(1);snapshot("tone_s");K(OMK_KEY_INFO);
     tool(WT_MIX);rear(-9);rear(2);front(3);down(1);front(-2);CHECK(val(WP_MIX+4)==3 && val(WP_MIX+5)==-2);snapshot("mix");
-    tool(WT_SPLIT);rear(-9);row_at(1);front(4);row_top();front(5);snapshot("grade");
-    rear(2);front(9);down(1);front(3);rear(1);CHECK(sk_at()==3);front(2);snapshot("grade_all");
-    rear(2);CHECK(sk_at()==5);front(2);snapshot("grade_bal");CHECK(val(WP_BALANCE)==2);
-    K(OMK_KEY_INFO);snapshot("grade_sb");rear(-5);snapshot("grade_s");K(OMK_KEY_INFO);
+    tool(WT_SPLIT);rear(-9);snapshot("grade_none");row_at(1);front(4);row_top();front(5);snapshot("grade_hue");down(1);snapshot("grade");
+    rear(2);front(9);row_top();front(3);down(2);front(3);snapshot("grade_lum");rear(9);CHECK(sk_at()==3);front(2);snapshot("grade_all");
+    K(OMK_KEY_INFO);CHECK(sk_view()==1);row_top();CHECK(sk_param()==WP_GBLEND);front(1);CHECK(val(WP_GBLEND)==1);snapshot("grade_blend");
+    down(1);CHECK(sk_param()==WP_BALANCE);front(2);CHECK(val(WP_BALANCE)==2);snapshot("grade_bal");K(OMK_KEY_INFO);CHECK(!sk_view());
     tool(WT_DETAIL);row_top();K(OMK_KEY_DELETE);a=val(WP_SHARP);front(2);rear(2);snapshot("sharp");EQ(val(WP_SHARP),a+2>ws_hi(WP_SHARP)?ws_hi(WP_SHARP):a+2);
     down(1);rear(2);front(2);CHECK(val(WP_GRAIN)==2 && val(WP_GRAIN_TYPE)==2);snapshot("grain");
     K(OMK_KEY_INFO);row_top();rear(-5);front(3);down(1);front(1);snapshot("glow");
@@ -449,15 +449,22 @@ static void touch_strip_flow(void){
         CHECK(x);
         touch(x+h.w/2,y,OMK_TOUCH_PRESS);touch(x+h.w,y,OMK_TOUCH_SLIDE);CHECK(val(WP_SAT+7)==ws_hi(WP_SAT) && sk_row()==1);
         touch(x,300,OMK_TOUCH_SLIDE);CHECK(val(WP_SAT+7)==ws_lo(WP_SAT));}
-    tap(HIT_RAIL,1+WT_SPLIT,-1);tap(HIT_VIEW,1,-1);
-    for(int z=0;z<4;z++){                   /* a grade's hue under the finger, zones and All: every 10 degrees, as the dial counts them */
-        tap(HIT_SECTOR,z,-1);CHECK(sk_view()==1 && sk_at()==z);
-        for(int g=0;g<36;g+=5){
-            for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==0){int x=st_hits[k].a.x+st_hits[k].a.w*g/36+1,y=st_hits[k].y+14;
-                touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
-            struct recipe r;ws_value(&wsd,&r);EQ(ws_grade_deg(ws_grade_pos(&r,z)),g*10);
+    tap(HIT_RAIL,1+WT_SPLIT,-1);
+    for(int z=3;z>=0;z--){                  /* the wheels: a tap picks the zone, then a finger sets hue and saturation, each 10 degrees */
+        struct recipe r;struct st_hit h={0};
+        ws_value(&wsd,&r);int own=zone_sat(&r,z);
+        tap(HIT_WHEEL,z,-1);ws_value(&wsd,&r);CHECK(!sk_view() && sk_at()==z && zone_sat(&r,z)==own);
+        for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_WHEEL && st_hits[k].a.idx==z)h=st_hits[k].a;
+        CHECK(h.w);
+        for(int g=0;g<36;g++)for(int sat=3;sat<=10;sat+=7){
+            int rr=(h.w-STRIP_WHEEL_IN)*sat/10,x=h.x+rr*mcos(g*10-90)/1000,y=h.y+rr*isin(g*10-90)/1000;
+            touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);
+            ws_value(&wsd,&r);EQ(zone_sat(&r,z),sat);if(sat==10)EQ(zone_hue(&r,z),g*10);CHECK(sk_at()==z);
         }
+        touch(h.x,h.y,OMK_TOUCH_PRESS);touch(h.x,h.y,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);CHECK(!zone_sat(&r,z) && zone_hue(&r,z)==350);   /* the middle: grey, the hue kept */
+        touch(h.x,h.y+900,OMK_TOUCH_SLIDE);ws_value(&wsd,&r);EQ(zone_sat(&r,z),10);     /* a finger past the edge */
     }
+    tap(HIT_BAR,2,-1);CHECK(sk_row()==2);tap(HIT_CTL,0,-1);CHECK(!sk_row());
     K(OMK_KEY_MENU);K(OMK_KEY_DELETE);tap(HIT_RAIL,1+WT_COLOUR,-1);
     tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);tap(HIT_VIEW,0,-1);
     tap(HIT_RAIL,1+WT_WB,-1);tap(HIT_ITEM,RXW_COUNT-1,0);CHECK(val(WP_WBMODE)==RXW_COUNT-1);

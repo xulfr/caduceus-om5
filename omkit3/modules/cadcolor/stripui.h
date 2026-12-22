@@ -19,7 +19,8 @@ int strip_rows(int mono,int t,int view)
     switch(t){
     case WT_BASE:case WT_WB:case WT_MIX:return 2;
     case WT_TONE:return WS_CHANNELS;
-    case WT_COLOUR:case WT_SPLIT:return 3;
+    case WT_COLOUR:return 3;
+    case WT_SPLIT:return view?2:3;          /* Blending, Balance; a zone's Hue, Saturation, Luminance */
     case WT_DETAIL:return view?3:2;
     default:return 1;
     }
@@ -32,7 +33,7 @@ int strip_picks(int mono,int t,int view,int row)
     case WT_TONE:return row?5:6;            /* the channels have no Contrast */
     case WT_COLOUR:return 12;
     case WT_MIX:return 3;
-    case WT_SPLIT:return 6;
+    case WT_SPLIT:return view?0:4;
     case WT_DETAIL:return view?3:0;
     default:return 0;
     }
@@ -50,7 +51,7 @@ int strip_colour_param(int t,int view,int row,int pick,const struct recipe *v)
     case WT_COLOUR:return (row==0?WP_HUE:row==1?WP_SAT:WP_LIGHT)+pick;
     case WT_MIX:return WP_MIX+2*pick+row;
     case WT_SPLIT:
-        if(pick>3)return pick==4?WP_GBLEND:WP_BALANCE;
+        if(view)return row?WP_BALANCE:WP_GBLEND;
         if(pick==3)return row==0?WP_GHUE:row==1?WP_GSAT:WP_GGLUM;
         return row==2?WP_GLUM+pick:WP_TINT+2*pick+row;
     case WT_DETAIL:
@@ -219,7 +220,7 @@ static void su_rail(struct display_list *d,const struct studio_style *s,unsigned
 {
     static const char *const names[2][STRIP_TOOLS][3]={
         {[WT_BASE]={"Recipes","Camera"},[WT_WB]={"Sliders","Grid"},[WT_TONE]={"Curve","Sliders"},[WT_COLOUR]={"One","All","Wheel"},
-         [WT_SPLIT]={"Wheels","Sliders"},[WT_DETAIL]={"Film","Glow"}},
+         [WT_SPLIT]={"Wheels","Blend"},[WT_DETAIL]={"Film","Glow"}},
         {[MT_TONE]={"Curve","Sliders"},[MT_DETAIL]={"Film","Glow"}}};
     const signed char *set=su_places[s->strip.kind];
     int focus=s->strip.rail,at=focus&&s->strip.home?0:su_place(s);
@@ -904,51 +905,75 @@ static void su_mix(struct display_list *d,const struct studio_style *s,const str
     }
 }
 static const char *const su_zones[6]={"Shadows","Midtones","Highlights","All","Blending","Balance"};
+int strip_wheel_at(const struct st_hit *h,int x,int y,int *hue)
+{
+    int far=0,full=h->w-STRIP_WHEEL_IN;
+    if(full<=0)return 0;
+    for(int g=0;g<36;g++){                  /* the direction the point is furthest in; how far is the saturation */
+        int q=((x-h->x)*mcos(g*10-90)+(y-h->y)*isin(g*10-90));
+        if(q>far){far=q;*hue=g;}
+    }
+    far=(far/100+full/2)/full;
+    return far>10?10:far;
+}
+/* A zone's wheel: round is the hue, out from the grey middle the saturation. row: what the front dial changes - the ring the
+ * point goes round on, or the line it goes along; -1: not this wheel */
+static void su_wheel(struct display_list *d,const struct recipe *v,int z,int cx,int cy,int r,int on,int row)
+{
+    int h=zone_hue(v,z),sat=zone_sat(v,z),c=mcos(h-90),s=isin(h-90),rr=(r-STRIP_WHEEL_IN)*sat/10,px=cx+rr*c/1000,py=cy+rr*s/1000;
+    for(int q=0;q<18;q++)st_seg(d,cx,cy,0,r,q*20-100,q*20-79,rgba(hsl(q*20,84,50)));
+    for(int g=7;g>0;g--)st_circle(d,cx,cy,r*g/8,0x7c8088u<<8|0x48u,0);      /* fades to grey */
+    if(!on)st_circle(d,cx,cy,r+1,T_BG<<8|0x78u,0);
+    st_circle(d,cx,cy,r+1,(on?T_CREAM:T_LINE)<<8|255u,8);
+    if(row==0&&sat)st_circle(d,cx,cy,rr,T_CREAM<<8|255u,10);
+    if(row==1)st_line(d,cx,cy,cx+(r-2)*c/1000,cy+(r-2)*s/1000,10,T_CREAM);
+    st_dot(d,px,py,on?14:9,T_BG);st_dot(d,px,py,on?12:7,row>=0&&row<2?T_GOLD:T_CREAM);
+    st_dot(d,px,py,on?8:5,sat?hsl(h,30+6*sat,50):0x7c8088u);
+    int k=st_nhits;
+    hit_add(cx-r-8,cy-r-4,2*r+16,2*r+32,HIT_WHEEL,z,-1,z,cx,r,0);
+    if(st_nhits>k)st_hits[k].a.y=cy;
+}
+/* Colour grade as the owner asked for it (D100): four wheels for hue and saturation, under them the three numbers of the
+ * zone picked, luminance with its slider. The front dial's is named with its value at the top. INFO: what holds for all zones */
 static void su_grade(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
     static const char *const rn[3]={"Hue","Saturation","Luminance"};
-    static char b[16];
-    int k=su.pick,p=strip_colour_param(WT_SPLIT,su.view,su.row,k,v);
-    su_scrim(d,su.view?278:238);
-    su_head(d,s,su.view?304:264,"Colour grade",su_zones[k],0,su_text(v,p,b));
-    if(!su.view){
-        const int cy=332,r=44;
-        su_rows(d,rn,3,320,36);
-        for(int z=0;z<4;z++){
-            int cx=198+z*120,on=su.hot&&z==k,h=zone_hue(v,z),sat=zone_sat(v,z),rr=(r-14)*sat/10,px=cx+rr*mcos(h-90)/1000,py=cy+rr*isin(h-90)/1000,n=0;
-            char l[16];
-            if(on)su_box(d,cx-58,cy-r-8,116,2*r+58,10,T_RAISED,255);
-            for(int q=0;q<24;q++)st_seg(d,cx,cy,r-6,r,q*15-98,q*15-82,rgba(hsl(q*15,on?72:50,on?54:42)));
-            st_circle(d,cx,cy,r-8,T_BG<<8|255u,0);st_line(d,cx-5,cy,cx+5,cy,3,T_DIM);st_line(d,cx,cy-5,cx,cy+5,3,T_DIM);
-            if(sat)st_line(d,cx,cy,px,py,6,on?T_GOLD:T_MUTED);
-            st_dot(d,px,py,on?10:7,on?T_GOLD:T_CREAM);st_dot(d,px,py,on?7:5,sat?hsl(h,70,52):T_SURFACE);
-            su_mid(d,cx,cy+r+19,14,110,on?T_CREAM:T_MUTED,su_zones[z]);
-            l[0]=0;ln_put(l,16,&n,"Lum ");ln_num(l,16,&n,ws_get(v,z>2?WP_GGLUM:WP_GLUM+z),1);
-            su_mid(d,cx,cy+r+38,13,110,T_MUTED,l);
-            hit_add(cx-60,cy-r-10,120,2*r+62,HIT_SECTOR,z,-1,-1,0,0,0);
-        }
-        for(int i=0;i<2;i++){
-            int x=640+i*42,on=su.hot&&k==4+i,q=i?WP_BALANCE:WP_GBLEND,y=374-84*su_ppos(v,q)/1000;
-            if(on)su_box(d,x-20,280,40,140,8,T_RAISED,255);
-            su_box(d,x-1,290,3,84,0,T_LINE,255);st_dot(d,x,y,on?10:7,on?T_GOLD:T_CREAM);
-            su_mid(d,x,395,12,42,on?T_CREAM:T_MUTED,i?"Bal":"Blend");su_mid(d,x,414,13,40,on?T_GOLD:T_CREAM,su_num(ws_get(v,q)));
-            hit_add(x-21,280,42,140,HIT_SECTOR,4+i,-1,-1,0,0,0);
-        }
+    static const short x0[3]={28,158,324},w0[3]={126,162,368};
+    static char b[16],top[32];
+    int k=su.pick,p=strip_colour_param(WT_SPLIT,su.view,su.row,k,v),n=0;
+    unsigned a[24];
+    if(su.view){
+        su_scrim(d,278);
+        su_head(d,s,304,"Colour grade",su_zones[4+su.row],1,su_text(v,p,b));
+        su_grey(a,24);su_line(d,v,342,su_zones[4],0,a,24,WP_GBLEND,0);
+        su_txt(d,166,370,12,520,T_MUTED,"How softly the zones run into each other");
+        su_ramp(a,24,zone_sat(v,0)?hsl(zone_hue(v,0),60,45):0x5a6378u,0x8d97aau,zone_sat(v,2)?hsl(zone_hue(v,2),70,55):0xd8dee8u);
+        su_line(d,v,396,su_zones[5],1,a,24,WP_BALANCE,0);
+        su_txt(d,166,424,12,520,T_MUTED,"Left: more of the photo is shadows. Right: more is highlights");
         return;
     }
-    for(int i=0;i<6;i++){su_chip(d,28+i*111,314,106,28,su_zones[i],su.hot&&i==k,1,0,0);hit_add(25+i*111,308,111,36,HIT_SECTOR,i,-1,-1,0,0,0);}
-    unsigned a[36];
-    if(k>3){                                /* Blending, Balance: one number */
-        su_grey(a,24);
-        if(k==5)su_ramp(a,24,zone_sat(v,0)?hsl(zone_hue(v,0),60,45):0x5a6378u,0x8d97aau,zone_sat(v,2)?hsl(zone_hue(v,2),70,55):0xd8dee8u);
-        int was=su.row;su.row=0;su_line(d,v,382,su_zones[k],0,a,24,p,0);su.row=was;
-        return;
+    top[0]=0;ln_put(top,32,&n,rn[su.row]);ln_put(top,32,&n,"  ");ln_put(top,32,&n,su_text(v,p,b));
+    if(su.row==0&&!zone_sat(v,k))su.note="Grey: raise Saturation";
+    su_scrim(d,180);
+    su_head(d,s,206,"Colour grade",su_zones[k],0,top);
+    for(int z=0;z<4;z++){
+        int cx=111+z*166,on=su.hot&&z==k;
+        su_wheel(d,v,z,cx,290,70,on,on?su.row:-1);
+        su_mid(d,cx,382,15,150,on?T_CREAM:T_MUTED,su_zones[z]);
     }
-    int h=zone_hue(v,k),g=k>2;
-    for(int i=0;i<36;i++)a[i]=hsl(i*10,70,52);
-    su_line(d,v,362,rn[0],0,a,36,g?WP_GHUE:WP_TINT+2*k,ws_sectors[((ws_grade_pos(v,k)+1)/3)%12]);
-    su_ramp(a,24,hsl(h,0,50),hsl(h,45,50),hsl(h,90,50));su_line(d,v,390,rn[1],1,a,24,g?WP_GSAT:WP_TINT+2*k+1,0);
-    su_ramp(a,24,hsl(h,50,18),hsl(h,50,48),hsl(h,50,82));su_line(d,v,418,rn[2],2,a,24,g?WP_GGLUM:WP_GLUM+k,0);
+    for(int i=0;i<3;i++){
+        int on=su.hot&&i==su.row,x=x0[i],q=strip_colour_param(WT_SPLIT,0,i,k,v);
+        su_box(d,x,394,w0[i],36,8,on?T_RAISED:T_SURFACE,on?255:0xd0);
+        if(on){su_edge(d,x,394,w0[i],36,8,T_CREAM,8);st_tri(d,x+13,407,5,0,i?T_CREAM:T_DIM);st_tri(d,x+13,418,5,2,T_CREAM);}
+        su_txt(d,x+26,417,14,96,on?T_CREAM:T_MUTED,rn[i]);
+        su_rgt(d,x+w0[i]-12,418,17,on?T_GOLD:T_CREAM,su_text(v,q,b));
+        hit_add(x-3,392,i==2?118:w0[i]+6,42,HIT_CTL,i,-1,-1,0,0,0);
+        if(i<2)continue;
+        int h=zone_hue(v,k),c=zone_sat(v,k)*5;
+        su_ramp(a,16,hsl(h,c,16),hsl(h,c,48),hsl(h,c,84));
+        su_track(d,x+132,412,180,a,16,12,su_ppos(v,q),1,on);
+        su_bar_hit(x+132,412,180,2,-1,ws_lo(q),ws_hi(q));
+    }
 }
 /* Grain drawn as a type's character - fine or coarse, even or clumped - not the type's own tile */
 static void su_grain(struct display_list *d,int x,int y,int w,int h,int type,int on,int off)
@@ -1387,7 +1412,7 @@ static int su_top(const struct studio_style *s)
     if(k==SK_STOCK)return 276;
     t=k==SK_MONO?s->mono_ui->tool:s->ws_tool;
     if(k==SK_MONO)return t==MT_TONE?(su.view?262:234):t==MT_DETAIL&&su.view?258:276;
-    return t==WT_COLOUR&&su.view==2?194:t==WT_TONE||(t==WT_WB&&su.view)?234:t==WT_SPLIT&&!su.view?236:t==WT_DETAIL&&su.view?258:276;
+    return t==WT_COLOUR&&su.view==2?194:t==WT_TONE||(t==WT_WB&&su.view)?234:t==WT_SPLIT&&!su.view?178:t==WT_DETAIL&&su.view?258:276;
 }
 /* Where the strip is, in words: the tool, what is picked and its row, the number. 1 - nothing to pick there */
 struct su_words { const char *tool, *pick, *row, *val; };
@@ -1418,7 +1443,7 @@ static int su_say(const struct studio_style *s,const struct recipe *v,struct su_
         case WT_TONE:pick=su_points[su.pick];row=ch[su.row];break;
         case WT_COLOUR:pick=ws_sectors[su.pick];row=hr[su.row];break;
         case WT_MIX:pick=mix[su.pick];row=mr[su.row];break;
-        case WT_SPLIT:pick=su_zones[su.pick];row=su.pick<4?gr[su.row]:0;break;
+        case WT_SPLIT:pick=su_zones[su.view?4+su.row:su.pick];row=su.view?0:gr[su.row];solo=su.view;break;
         case WT_DETAIL:pick=su.view?glow[su.pick]:su.row?rx_grain_names[strip_at(ws_get(v,WP_GRAIN_TYPE),RX_GRAIN_TYPES)]:"Sharpness";
             row=su.view?gl[su.row]:0;solo=!su.view&&!su.row;break;
         default:pick=ws_effect_names[ws_effect(v)];

@@ -25,7 +25,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     # stripui.h, what is drawn; the classic panels
     (r'su_hsl|su_cols', 'hsl-number gen-hsl-sat'),
     (r'su_(curve\w*|contrast|tone)|tone_channel', 'gen-tone-rgb gen-tone-red'),
-    (r'su_grade|zone_row|grade_zone', 'grade-hue-touch gen-grade-lum'),
+    (r'su_(grade|wheel)|s\w+_wheel(_at)?|zone_row|grade_zone', 'grade-hue-touch gen-grade-hue gen-grade-lum'),
     (r'su_wb|ws_wb_\w+|wb_\w+|preview_wb', 'gen-wb'),
     (r'su_mix', 'gen-mix'),
     (r'su_(detail|grain|glow)|grain_types|sharp_of', 'gen-detail gen-fx-colour'),

@@ -315,7 +315,8 @@ def looks():
     c('info', sub=0)
     c('down', rail=0, place=4, dirty=0)
     c('menu', rail=1)
-    c('sub+12', place=1)
+    c('sub+12', place=0, rail=1)
+    c('right', place=1, rail=1)
     for p in range(2, 8):
         c('right', place=p, rail=1, dirty=0)
     c('right', place=7)
@@ -556,45 +557,41 @@ def colour_tools():
     yield c
 
     for row, part in enumerate(('grade-hue', 'grade-sat', 'grade-lum')):
-        c = colour(part, f'Colour grade, row {row}: four zones, blending and balance, to their limits, touch', 6)
+        c = colour(part, f'Colour grade, row {row}: the four wheels to their limits, touch; blending and balance (D100)', 6)
         if row == 0:
             frame(c, 6, 3, 2)
         for r in range(row):
             c('down', row=r + 1)
         c('sub+12', pick=0, row=row)
-        for k in range(6):
-            p = [42 + 2 * k, 43 + 2 * k, 96 + k][row] if k < 3 else 100 + row if k == 3 else 99 if k == 4 else 48
-            if k:
-                c('sub-1', pick=k, param=p)
-            else:
-                c('wait:100', pick=0, param=p)
-            if k < 4 and row == 0:
+        for k in range(4):
+            p = [42 + 2 * k, 43 + 2 * k, 96 + k][row] if k < 3 else 100 + row
+            c('sub-1' if k else 'wait:100', pick=k, param=p)
+            if row == 0:
                 wheel(c)
-            elif not (row and k >= 4):
-                lo, hi = (-5, 5) if k >= 4 else (0, 10) if row == 1 else (-10, 10)
-                limits(c, lo, hi)
-        c('sub-3', pick=5)
-        c('on:view,0', view=0)
-        for k in range(6):
-            c(f'on:sector,{k}', pick=k, view=0)
-        c('on:view,1', view=1)
-        for k in range(6):
-            c(f'on:sector,{k}', pick=k, view=1)
-        if not row:
-            for k, q in ((4, 99), (5, 48)):
-                c(f'on:sector,{k}', pick=k, param=q)
-                slides(c, 0, -1, -5, 5)
-                c('delete')
-        else:
-            for k in (0, 3):
-                c(f'on:sector,{k}', pick=k)
-                slides(c, row, -1, *((0, 10) if row == 1 else (-10, 10)))
-        c('on:sector,0', pick=0)
+            else:
+                limits(c, *((0, 10) if row == 1 else (-10, 10)))
+        c('sub-3', pick=3)
+        for k in range(4):
+            c(f'on:wheel,{k}', pick=k, row=row, view=0, value='=' if k == 3 else 0)     # another wheel: only picked
         for r in range(3):
             c(f'on:ctl,{r}', row=r)
+        slides(c, 2, -1, -10, 10)
+        c('delete', value=0)
+        c('drag:111,290,111,236', row=1, pick=0, param=43, value='>7', dirty=1)       # up from the middle: red, strong
+        c('up', row=0, value=[0, 0, 0][row])
+        c('drag:443,290,501,290', row=0, pick=2, param=46, value=3)                 # right: 90 degrees
+        c('down', row=1, param=47, value=10)
+        c('drag:443,290,443,290', pick=2)
+        c('on:view,1', view=1, row=1, param=48)
+        limits(c, -5, 5)
+        slides(c, 1, -1, -5, 5)
+        c('delete', value=0)
+        c('up', row=0, param=99)
+        limits(c, -5, 5)
+        slides(c, 0, -1, -5, 5)
         c('menu', rail=1)
         c('delete', message='Reset')
-        c('up', rail=0)
+        c('up', rail=0, value=0)
         c('on:view,0', view=0)
         leave(c, 6)
         yield c

@@ -38,6 +38,7 @@ struct se_view {
  * with the rail of tools under it, the same keys on every screen. [CADCOLOR] ui = classic keeps the panels before it.
  * The recipe, the looks and the tool are the engine's (style, wsd, mono); this is where the strip is on them */
 #define STRIP_TOOLS 8
+#define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
 enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,      /* what More opened */
                  SB_OPTIONS, SB_CARD };     /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
 enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_COUNT };
@@ -158,17 +159,19 @@ const char *studio_palette_label(int k);
 /* R5-13 phase 4 (touch, R5-12): the last Live View frame's touch areas, as it drew them. studio_hit: what is at x, y
  * (HIT_PICTURE: none of them - the picture itself, or anything while the panels are hidden) */
 enum st_hit_kind { HIT_NONE, HIT_PICTURE, HIT_RAIL, HIT_VIEW, HIT_SECTOR, HIT_CTL, HIT_BAR, HIT_GRID, HIT_ITEM,
-                  HIT_KEY };                /* a key's sign at the foot of the strip's lists: idx the key (OMK_KEY_*) */
+                  HIT_KEY,                  /* a key's sign at the foot of the strip's lists: idx the key (OMK_KEY_*) */
+                  HIT_WHEEL };              /* a grade's wheel: idx the zone; its middle x, y and its radius w */
 struct st_hit {
     int kind, idx;          /* idx: the tool (rail), the view, the colour, or the control */
     int p, sector;          /* HIT_BAR: the parameter (-1: Base's amount, 0..100), the colour it is (-1: as now) */
     int x, w, r, lo, hi;    /* HIT_BAR: the knob travels x+r .. x+w-r over lo..hi; choice: cells of w/(hi-lo+1);
                                r < 0: upright, y from x+w+r (lo) up to x-r (hi) */
     int choice;
-    int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side) */
+    int y;                  /* HIT_GRID: the WB grid's top (x its left, w its side); HIT_WHEEL: see there */
 };
 int studio_hit(int x,int y,struct st_hit *out);
 const void *studio_hits(int *n);        /* the areas of the last frame drawn (short x, y, w, h, then a st_hit), for the emulator's runner */
+int strip_wheel_at(const struct st_hit *h,int x,int y,int *hue);  /* HIT_WHEEL: the saturation at x, y, and the hue in tens of degrees */
 int studio_hit_value(const struct st_hit *h,int x,int y);   /* HIT_BAR: the value at x (upright: y) */
 /* A touch over Live View (cadcolor.c), for the core's OMK_EV_TOUCH once R5-7's log shows the gestures: a tap; a press
  * (a finger down: a slider under it is held) then drags to x, y; a swipe in from the left edge. 1: taken */
