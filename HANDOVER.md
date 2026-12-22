@@ -21,21 +21,21 @@ on every step. Dated evidence goes to an archive page or a topic document.
   `claude/project-thread-l4t1xk`): the new Studio, safe mode, and the fourth OM Kit review round (D92). It replaces cards 0032 to
   0035 and the strip card. Camera-tested by the owner 2026-12-22: one fault (active work, 1).
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
-  Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
+  Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). Camera-tested by the owner 2026-12-22, no fault of
+  the pull requests left open.
 - One ordered list for both cards: the first section of `omkit3/CAMERA-TRIAL.md`.
 
 ## Active work
 
 1. Card A (0036) tested 2026-12-22: all well but the fast shot after switch-on, still in colour. Patch 0038 (D95) takes our card
-   writes out of its way; to be repeated on the combined card. Card B's log is still to come; then one answer on each pull request,
-   with e445675 pushed to Settings and profile.
+   writes out of its way; to be repeated on the combined card, and its result posted on Settings and profile. Card B is tested.
 2. New Studio (the strip, D81-D90): built; the emulator run (`omkit3/STRIP-TEST-PLAN.md`, 62 cases) passes, 12 of them rerun on
    0036. `ui = classic` goes once it is signed off.
 3. Branch `claude/project-thread-l4t1xk` holds patches 0032-0036 and the new Studio (it continues `0067n2`, `egvqa4` and
    `6w48dv`). Not on `main` yet: merge once the camera test passes.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
-   mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
-   our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
+   mode. Open drafts: Drawing (#20, c8338a6) and Settings and profile (#21, e445675), reviews answered and camera results posted
+   22 December. Both wait for the maintainer. The second to merge needs `main` merged in again (`drv_offers`).
 
 ## Open
 

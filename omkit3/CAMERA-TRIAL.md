@@ -57,6 +57,13 @@ the whole screen (a panel and a bar), INFO again takes it off.
 15. Rename `OMKIT/OMKIT.INI` to `ALL.INI` and `OMKIT/LIVEND.INI` to `OMKIT.INI`: Live ND alone. Choose Live ND32 or ND64 from the
     camera's settings and check it works. Again after sleep, and again after changing the camera's language and back.
 
+Results of card B, 2026-12-22 (owner, with the logs): 8 to 12, 14 and 15 pass; 20 drawings taken down, 3 with one or two blank
+frames of ours, no restart. 8: keys dead about 2 s after INFO, from the test drawing (DRAWX) alone; changed since, not
+camera-tested. 11: the viewfinder closes the stock Picture Mode screen too. 13: the grain is ready only 5 to 7.3 s after
+switch-on; a shot before that has the look's colours without it (OM Kit's main does the same; our own cards make the photo
+wait, D49). 15: four ND64 shots, 64 of 64 frames each; the log has no line that shows the language change. "-LV" turning
+green is the camera's own LV Simulation sign.
+
 ## Strip card (2026-12-22): the new Studio
 
 Card `caduceus3-0034-c4c2ba64-debug-effects-strip.zip`. It holds everything of card 0034 and the new Studio screens (D81-D89).
