@@ -69,7 +69,7 @@ function png(w, h, rgba, file) {
 }
 let n = 0; const log = [];
 const STRIP = ['magic', 'magic2', 'seq', 'visit', 'kind', 'place', 'rail', 'fold', 'sub', 'tool', 'view', 'row', 'pick', 'param', 'value', 'item', 'grid', 'choice',
-  'dirty', 'sheet', 'letter', 'can', 'now', 'copies', 'message', 'frame', 'bytes', 'home', 'homeMono', 'palette', 'job', 'hits', 'nhits', 'peek'];
+  'dirty', 'sheet', 'letter', 'can', 'now', 'copies', 'message', 'frame', 'bytes', 'home', 'homeMono', 'palette', 'job', 'hits', 'nhits'];
 let stripAt = 0;
 const HITS = ['none', 'picture', 'rail', 'view', 'sector', 'ctl', 'bar', 'grid', 'item'];
 // on:KIND,IDX[,SECTOR] (rail,3 - item,2,1 - picture,0) taps the middle of an area the strip drew; slide:ROW,PICK,PERCENT drags that slider there (PICK -1: the row has one). The area by name, so

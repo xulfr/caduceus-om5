@@ -84,9 +84,8 @@ def frame(c, place, rows, views):
     c('main+1', rail=1, place=place, dirty=0)
     c('info', rail=1, view=0, place=place)
     c(PICTURE, rail=1, fold=0)
-    c('left', rail=1, place=max(1, place - 1))       # the rail ends at the first tool: the lists are MENU's (D96)
-    if place > 1:
-        c('right', rail=1, place=place)
+    c('left', rail=1, place=place - 1)               # 0: Recipes, picked but not open (D98)
+    c('right', rail=1, place=place)
     c('sub-1', rail=1, place=place + 1)
     c('sub+1', rail=1, place=place)
     c('up', rail=0, place=place, row=0)
@@ -169,12 +168,14 @@ def looks():
     for p in range(5, 10):
         c('right', place=p, rail=1, dirty=0)
     c('right', place=9)
-    c('sub+12', place=1, rail=1)
+    c('sub+12', place=0, rail=1)                      # Recipes, the rail's first: picked, not open (D98)
     c('sub-12', place=9, rail=1)
     for p in range(8, 0, -1):
         c('left', place=p, rail=1)
-    c('left', place=1, rail=1)
-    c('menu', rail=0, place=0, copies=0, visit=1)
+    c('left', place=0, rail=1)
+    c('left', place=0, rail=1)
+    c('main+1', place=0, rail=1, dirty=0)
+    c('up', rail=0, place=0, copies=0, visit=1, item=0)     # Up opens it: the lists
     c('main-9', item=-5)
     c('ok', place=1, rail=0, tool=0, visit=1)
     c('menu', rail=1, place=1)

@@ -1,6 +1,6 @@
 # Test plan: the Studio strip in OM-Emu
 
-For the thread that writes and runs the tests. It covers every screen, key, dial and touch of the strip (D81 to D96)
+For the thread that writes and runs the tests. It covers every screen, key, dial and touch of the strip (D81 to D98)
 and needs no knowledge of the design's history. `omkit/emu/strip/` holds the first cases; add the rest beside them.
 
 Rules: the emulator is not the camera, so never write "camera-tested". A failing step is a finding, not a number to
@@ -26,7 +26,7 @@ goes to Colour (the rear dial, two lists to the left). The card has four colour 
 
 `up down left right ok menu info delete s1` (s1: half-press), `main+N` the front dial, **`sub-N` the rear dial to the
 right, `sub+N` to the left** (the emulator counts that dial the other way round), `wait:MS`, `on:KIND,IDX[,SECTOR]` a tap on something the strip
-drew, `slide:ROW,PICK,PERCENT` a slider dragged there, `soon:main+N` a dial read after 0.3 s (while the strip is hidden, `peek` 1), `tap:X,Y`, `drag:X0,Y0,X1,Y1`, `eye:1` the EVF. The `AREAS` lines
+drew, `slide:ROW,PICK,PERCENT` a slider dragged there, `soon:main+N` a dial read after 0.3 s, `tap:X,Y`, `drag:X0,Y0,X1,Y1`, `eye:1` the EVF. The `AREAS` lines
 of a session.log list what can be touched on each screen.
 
 ### What each step can check
@@ -76,11 +76,11 @@ Test each rule on every screen where it applies, not on one example. `R` means t
 | folded: Down or MENU | `fold` 0, all else as before; Up nothing; the front dial still changes the number |
 | INFO on L | the next view, back to the first after the last; a tool with one view: nothing; the picked colour or zone stays |
 | INFO on R, in More and its screens | nothing |
-| Left, Right, rear dial on R | the next place, its tool shown behind, stopping at both ends: the first tool and More, never the lists; the keys stay on the rail |
+| Left, Right, rear dial on R | the next place, its tool shown behind, stopping at both ends: Recipes (`place` 0, `rail` 1, D98) and More; the keys stay on the rail. On Recipes, Up and MENU open the lists and every other key but OK does nothing |
 | MENU | fold, then the open screen of More, then the tool to R, then R to the lists, then the lists to shooting (`visit` 0, after `wait:2000` `state` 0x108, the mode found back; D93) |
 | OK in a list, a tool or R | shoots with that recipe: `visit` 0, after `wait:3000` `state` 0x108, a changed look saved |
 | half-press anywhere | `visit` 0, `state` 0x108 |
-| front dial on L, or a finger on a slider | only that slider stays on the picture (`peek` 1, read with `soon:`); all of it again after 1 s, or with any other key (D93) |
+| front dial on L, or a finger on a slider | the whole screen stays (`nhits` the same; D98) |
 | trash on L | the picked number or choice as the look has it; the others stay |
 | trash on R (a tool) | the whole tool as the look has it, "Reset" |
 | tap on the rail (`on:rail,N`) | that place, `rail` 0 |
@@ -100,7 +100,7 @@ The tables above are for the tools. In a list the keys are these:
 | front dial, Left, Right | the next recipe or mode (`item`), stopping at both ends |
 | rear dial | the next list: Colour, Mono, Camera, Art, stopping at both ends; each list is found where it was left |
 | Up | the options (`sub` 6); Up or MENU closes them |
-| Down | the tools (`rail` 0): the tool last used, HSL or the mono Tone curve the first time; New recipe in Base; a mode's own settings |
+| Down | the tools (`rail` 0): always HSL, or the mono Tone curve, on the first row and place (D98); New recipe in Base; a mode's own settings |
 | INFO | the recipe card (`sub` 7); there the front dial goes through the recipes, INFO, MENU and Down close it |
 | OK | shoots with it; New recipe opens in Base |
 | trash | the question Delete? on your own; on others "Only your own can be deleted" |

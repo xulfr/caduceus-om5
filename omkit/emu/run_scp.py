@@ -159,7 +159,7 @@ def main():
             continue
         out = a.out / name
         # The cases go on from the camera's own strip after MENU, which only the old panels still leave there (D93; the
-        # new strip goes to shooting: run_strip.py's menu-peek)
+        # new strip goes to shooting: run_strip.py's menu-shooting)
         own = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / card, own)
         with (own / 'OMKIT' / 'OMKIT.INI').open('a') as ini:

@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CAD = 'omkit3/modules/cadcolor/'
 SMOKE = 'looks-tabs apply saves'
-WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touch menu-peek gen-options gen-more-grid gen-wb'
+WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touch menu-shooting first-tool gen-options gen-more-grid gen-wb'
                 ' gen-detail gen-base gen-fast')
 # the name of what changed in cadcolor (the first that matches): its strip cases
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
@@ -45,10 +45,10 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_ask|sk_delete', 'gen-ok-after-delete gen-options'),
     (r'su_copy|sk_copy|ws_paste|paste_next', 'gen-more-copy'),
     (r'su_settings|home\w*|palette_\w+|studio_palette\w*', 'gen-more-settings'),
-    (r'su_(rail|railed|used|place)|sk_(go|to_rail|enter|places?)', 'gen-ok-rail mono-tools gen-more-grid'),
-    (r'su_(peek|slider)|sk_peek\w*', 'peek-leave menu-peek hsl-number'),
+    (r'su_(rail|railed|used|place|home)|sk_(go|to_rail|enter|back|places?)', 'gen-ok-rail mono-tools gen-more-grid'),
     # stripkeys.h, the keys; cadcolor.c, what they do
-    (r'sk_(menu|leave|over|to_looks)', 'menu-peek peek-leave gen-saves-each-way'),
+    (r'sk_(menu|leave|over|to_looks)', 'menu-shooting gen-saves-each-way'),
+    (r'sk_(edit|fresh)|SK_FIRST', 'first-tool gen-options gen-options-mono'),
     (r'sk_(ok|busy)|look_ok|applied_done|(shelf|home|mono)_apply|apply_recipe|cp_\w+|mp_\w+', 'apply gen-apply-mono gen-ok-after-edit gen-ok-after-saveas'),
     (r'sk_(trash|changed)|ws_(trash|reset\w*)', 'saves gen-more-undo-fav gen-hsl-sat'),
     (r'sk_(tap|value)|strip_touch\w*|su_bar_hit|studio_touch', 'touch-more grade-hue-touch gen-more-name-touch gen-wb'),
@@ -62,8 +62,8 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
 FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/fx\.c', ('gen-fx-colour', 'omkit-camera-stillsfx', '')),
     (r'omkit3/ext/caddrv/prof\.c', ('apply gen-apply-mono', 'omkit-camera-card', 'studio-scp-dest')),
-    (r'omkit3/ext/caddrv/draw\.c', ('peek-leave', 'omkit-caddrawt-draw', '')),
-    (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('peek-leave menu-peek gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
+    (r'omkit3/ext/caddrv/draw\.c', ('menu-shooting', 'omkit-caddrawt-draw', '')),
+    (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('menu-shooting gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
                                                      'studio-scp-natural studio-scp-timeout')),
     (r'omkit3/modules/cadwb/', ('', 'omkit-cadwb-wb', '')),
     (r'omkit3/modules/cadpmto/', ('', 'omkit-cadpmto', 'studio-scp-timeout')),
