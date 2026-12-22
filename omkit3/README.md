@@ -75,4 +75,5 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   passes; `run_scp.py` and `run_pmto.py` as before, `studio-scp-mono-home` and `studio-scp-cp1` still failing.
   Card 0039 (D93-D97, branch `claude/project-thread-qrkgxt`): host tests, all strip cases, `run_pmto.py` and eight of OM Kit's own
   start, profile and drawing cases pass; `run_scp.py` as before. Not camera-tested.
+  Card 0041 (D98-D101, branch `claude/project-thread-mnb854`): host tests and the emulator cases `pick.py` gives for its changes. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

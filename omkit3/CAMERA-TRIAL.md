@@ -16,57 +16,55 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
-## One card (2026-12-22, evening): the new recipe screens, opening sooner, the fast first shot
+## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 
-Card `caduceus3-0039-e9e70cf5-debug-effects-strip.zip`. **It replaces card 0036.** Host tests and OM-Emu only: not camera-tested.
-Copy your recipes over as described above. Do the steps in order. Stop at a restart, a freeze, a blank screen that stays or
-foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
+Card `caduceus3-0041-cf16fc67-debug-effects-strip.zip`. **It replaces card 0039.** Host tests and OM-Emu only: not camera-tested.
+Copy your recipes over as described above. Do the steps in order. Stop at a restart that the steps do not ask for, a freeze, a
+blank screen that stays or foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
 
 "Open Studio" means: from shooting, press OK for the control panel, move to Picture Mode, press OK.
 
 **Copying the card**
 
-1. After the USB copy: unplug, lever off, battery out for 10 seconds, battery in, lever on, open Studio. The top line
-   should read Colour, Mono, Camera, Art. If it is the old Studio, say so, and switch off and on once more.
-
-**The recipe lists**
-
-2. Turn the **rear dial** left until it stops, then right until it stops. You pass Colour, Mono, Camera and Art.
-3. In Colour, turn the **front dial** both ways (Left and Right do the same). The chosen recipe changes and Live View follows it.
-4. Press **INFO**: the recipe's card. Turn the front dial: the next recipe's card. Press INFO: back to the list.
-5. Choose any recipe and press **Up**, then **OK**. You are in the tools, with a message that says your copy's name, for example
-   "Your copy: Portra 400 2".
-6. Press **MENU** twice: you are back in the list. Your copy is the chosen one, and the recipe it came from is still there.
-7. With your copy chosen, press **Up**, turn the front dial to **Delete**, press **OK**, turn the front dial to Delete again, press **OK**.
-   The copy is gone.
-8. Turn the rear dial right to Art, choose any filter with the front dial, press **OK**. You are in shooting with that filter.
-9. Open Studio, choose any recipe, press **MENU**. You are in **shooting**, not in the camera's Picture Mode carousel.
-
-**A slider on its own**
-
-10. Open Studio, choose a recipe, press **Down** for its tools. Turn the **front dial**: only that slider stays on the picture. Stop
-    turning: the rest is back after about a second.
-11. The same with a finger: drag a slider, hold still, lift.
+1. Copy the card over USB as usual and unplug. Card 0039 is still the one running, so once more: lever off, wait 10 seconds, lever
+   on. Open Studio, press **Down** in any recipe, and go along the rail to Colour grade: four large wheels. That is the new card.
 
 **Switching on**
 
-12. Lever off, wait 10 seconds, lever on, and open Studio as soon as you can. Three times. Say how long it feels.
-13. Open Studio, turn the rear dial to **Colour**, choose a recipe with glow or halation, press **OK**. Lever off, wait 10 seconds, lever on, shoot at once. The photo has
-    the glow or halation.
-14. Open Studio, turn the rear dial to **Mono**, choose a recipe, press **OK**. Lever
-    off, wait 10 seconds, lever on, and press the shutter fully as fast as you can. Is the photo
-    monochrome?
-15. The same again, but hold the shutter half-pressed while you move the lever to on, then press it fully.
+2. Lever off, wait 10 seconds, lever on, open Studio as soon as you can. Five times. It opens and stays open each time.
+3. In Studio, half-press the shutter: Studio closes.
+4. Choose a recipe with **glow**, press OK, take one photo. Lever off, wait 10 seconds, lever on, shoot at once. That first photo has
+   the glow, and saves without the long wait of last time.
+5. The same with a recipe with **grain**.
 
-**In everyday use**
+**Colour grade**
 
-16. Take a few photos with your own recipes, open and close Studio in between, and let the camera go to sleep and wake once.
+6. Open Studio, choose a recipe, press **Down**, then **MENU** for the rail, turn to Colour grade, press **Up**. Turn the **rear dial**:
+   Shadows, Midtones, Highlights, All.
+7. Press **Down** to Saturation and turn the **front dial**: the point moves out from the middle and the colour gets stronger. Press **Up**
+   to Hue and turn it: the point goes round. Press **Down** twice to Luminance: the slider at the bottom moves.
+8. With a finger: tap another wheel to pick it, then drag on it. Drag the luminance slider.
+9. Press **INFO**: Blending and Balance. Press INFO again: the wheels.
 
-Please also say: do both dials turn the right way, and can you read the small signs at the foot in daylight?
+**The other changes in Studio**
 
-What we read in the log: 12 `boot: ready at`, `CADDRV: the modules are ready`, `pm: entry`; 13 `fx: set up`; 14 and 15 `boot: at core's start app`,
-`keys` (whether the shutter was down before core ran) and `boot: first still at`. Step 1 in the log of the *next* USB copy: a run that
-outlived its folder now writes there (D97).
+10. Turn a number in any tool, by dial and by finger: everything stays on the screen.
+11. Leave a recipe in the Tone curve, go back to the list, choose another one and press **Down**: it opens on HSL. A new copy too (Up, OK).
+    A mono recipe opens on Tone curve.
+12. In the tools press **MENU** for the rail and turn left to the end: the recipe sign is highlighted. Press **Up**: your recipes.
+
+**USB, with this card running**
+
+13. Connect in Storage mode, delete OMKIT, copy this same card again, eject, unplug, and leave the lever on. The camera restarts by itself
+    within about 10 seconds.
+14. Connect in Storage mode, change nothing (copy the log off if you like), eject, unplug. The camera does **not** restart.
+15. Then take a photo and switch off.
+
+Please also say: do the wheels follow your finger well, and is the text on the Colour grade screen large enough?
+
+What we read in the log: 2 and 3 `the camera's half-press call with the shutter not pressed`, `pm: entry`; 4 and 5 `fx: set up`, `grain:
+allocator large layout from the start`, `stills ready: a still of key .. waited`; 13 `the OMKit files were replaced while this run went on`;
+14 `card: back after`; 15 the photo after it in the log.
 
 ## Two cards (2026-12-22): the list for the maintainer's Drawing and Settings and profile
 
