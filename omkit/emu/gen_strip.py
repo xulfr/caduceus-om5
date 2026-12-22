@@ -1137,11 +1137,14 @@ def longer():
     c('ok', visit=0)
     yield c
 
-    c = Case('gen-recipe-ok', 'On the Recipe screen OK does nothing (the plan)')
+    c = Case('gen-recipe-ok', 'On the Recipe screen OK shoots, as from anywhere (D90); the front dial and the trash do nothing')
     c('info', kind=0)
     c('on:rail,9', place=9)
     c('ok', sub=1)
-    c('ok', sub=1, visit=1)
+    c('main+1', sub=1, dirty=0)
+    c('delete', sub=1, dirty=0)
+    c('ok', visit=0)
+    c('wait:3000', state='0x108')
     yield c
 
     for place in (1, 4, 7):                           # OK from three tools; every tool's own case walks its keys
