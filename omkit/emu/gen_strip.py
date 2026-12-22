@@ -578,8 +578,8 @@ def colour_tools():
         slides(c, 2, -1, -10, 10)
         c('delete', value=0)
         c('drag:111,290,111,236', row=1, pick=0, param=43, value='>7', dirty=1)       # up from the middle: red, strong
-        c('up', row=0, value=[0, 0, 0][row])
-        c('drag:443,290,501,290', row=0, pick=2, param=46, value=3)                 # right: 90 degrees
+        c('up', row=0, value=2)                                      # the engine counts from yellow, backwards: red 2, 90 degrees 11
+        c('drag:443,290,501,290', row=0, pick=2, param=46, value=11)                # right: 90 degrees
         c('down', row=1, param=47, value=10)
         c('drag:443,290,443,290', pick=2)
         c('on:view,1', view=1, row=1, param=48)

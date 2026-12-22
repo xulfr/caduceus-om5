@@ -97,7 +97,7 @@ const strip = (name) => {                                    // the record is fo
   const b = Buffer.from(M.dbgRead(stripAt, 4 * STRIP.length)), r = {};
   STRIP.forEach((k, i) => { if (i > 1) r[k] = b.readInt32LE(4 * i); });
   const m = r.message >>> 0, f = r.frame >>> 0; r.message = m ? Buffer.from(M.dbgRead(m, 64)).toString('latin1').split('\0')[0] : '';
-  delete r.frame; delete r.hits; delete r.nhits;
+  delete r.frame; delete r.hits;
   if (r.visit && f && r.bytes > 64 && r.bytes < 98304) fs.writeFileSync(path.join(outDir, `${String(n).padStart(2, '0')}-${name}.bin`), M.dbgRead(f, r.bytes));
   console.log('STRIP ' + JSON.stringify(r));
   if (r.visit && r.bytes > 64) console.log('AREAS ' + areaText());
