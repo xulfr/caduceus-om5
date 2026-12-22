@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## Strip card (2026-12-22): the new Studio
 
-Card `caduceus3-0034-b8aafe00-debug-effects-strip.zip`. It holds everything of card 0034 and the new Studio screens (D81-D89).
+Card `caduceus3-0034-c4c2ba64-debug-effects-strip.zip`. It holds everything of card 0034 and the new Studio screens (D81-D89).
 Host and OM-Emu only. **Test card 0034 first**; its list is below and still applies. To see the old Studio on this card,
 write `ui = classic` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`; your looks are the same files either way.
 

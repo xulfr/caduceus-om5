@@ -3596,9 +3596,13 @@ static int cp_lend(int mono)
 {
     int k,rc;
     const char *kind=mono?"Monochrome":"Colour";
+    k=mono?style.home[1]:style.home[0];
+    if(k<0 || k>=PROFILES)k=HOME_DEFAULT;
     if(cp_lent>=0){
         if(api->prof_get()!=lent_prof())cp_lent=-1;   /* the mode changed some other way: nothing to give back */
-        else if(cp_lent_mono==mono){preview_k=cp_lent;return 1;}
+        else if(cp_lent_mono==mono && cp_lent==k){preview_k=cp_lent;return 1;}
+        /* another home chosen since (Settings): the preview moves there, as from one kind to the other below. Left on the
+           first one, a half-press kept the look on it and made it the home again (D90) */
     }
     /* round 31 (owner: the mono strip showed nothing over plain Natural until OK): the mono strip's preview borrows
        the home Monochrome Profile the same way; from one kind to the other, the shown settings back first */
@@ -3617,8 +3621,6 @@ static int cp_lend(int mono)
         cp_lent_from=from;
     }
     if(cp_lent>=0 && cp_k>=0){cp_preview(0,-1,-1,0);if(cp_k>=0)return 0;}
-    k=mono?style.home[1]:style.home[0];
-    if(k<0 || k>=PROFILES)k=HOME_DEFAULT;
     rc=cad->pm_select(self,mono?OMK_PROF_MONO((u32)k+1):OMK_PROF_COLOR((u32)k+1));
     if(rc){
         static int told;
@@ -4382,8 +4384,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
 
     int completed=studio_on && (archive_job==2 || archive_job==-1) && visit && visit==job_visit && !ws_autosave;
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
-    int ack=!style.strip.on || sk_ack;      /* the strip: only what a screen of it saved is acknowledged (D81) */
-    if(completed || mono_done)sk_ack=0;
+    int ack=!style.strip.on;                /* the strip acknowledges in its own keys (sk_ack) */
     if(studio_on){collect_job();mono_collect();}
     if(key_trace && d->key!=OMK_KEY_OTHER)          /* round 19's crash: which key, where */
         api->log(self,OMK_LOG_WARN,"trace: key %x steps %d: page %d tool %d focus %d view %d part %d ctl %d rail %d "

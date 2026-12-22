@@ -130,7 +130,7 @@ Try Natural, Monotone, Color Creator, i-Enhance, Custom, a Colour Profile, a Mon
 Items by `grid`: 0 Recipe, 1 Favourite, 2 Save as new, 3 Copy from, 4 Undo changes, 5 Rename, 6 Delete, 7 Settings; four to a row (Up and
 Down by four). OK or a second tap does the item. One whose `can` bit is 0 does nothing.
 - `can`: Rename and Delete only for your own copies; Undo only after a change since the look was opened.
-- Recipe: shows every setting; every key but MENU, Down and a half-press does nothing.
+- Recipe: shows every setting. OK shoots, as anywhere (D90); MENU and Down leave it; every other key but a half-press does nothing.
 - Favourite: "Favourite updated"; the same again takes it off. In Looks favourites come first, New look stays first of all.
 - Save as new: Name. OK saves, ends in Looks on the copy, "Copy saved", `copies` + 1. MENU leaves without one.
 - Name: rear dial the letter (stops at both ends), front dial the character (goes round), trash clears it; an empty name "Choose a

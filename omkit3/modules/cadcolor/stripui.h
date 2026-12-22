@@ -312,7 +312,7 @@ static void su_line(struct display_list *d,const struct recipe *v,int y,const ch
     su_track(d,166,y,440,c,n,10,hue?zone_hue(v,p==WP_GHUE?3:(p-WP_TINT)/2)*1000/360:su_ppos(v,p),su_centre(p)&&!hue,on);
     su_rgt(d,688,y+5,15,on?T_GOLD:T_CREAM,val?val:su_text(v,p,b));
     hit_add(8,y-14,140,28,HIT_CTL,i,-1,-1,0,0,0);
-    if(!hue)su_bar_hit(166,y,440,i,-1,ws_lo(p),ws_hi(p));
+    su_bar_hit(166,y,440,i,-1,hue?0:ws_lo(p),hue?36:ws_hi(p));      /* a hue: 10 degrees a step (sk_value) */
 }
 /* Columns of values off a middle line, the one picked in the accent */
 static void su_cols(struct display_list *d,int x,int w,int n,const signed char *v,int lim,const unsigned *c,const char *const *nm,int y0,int half,int bw)
@@ -1046,8 +1046,9 @@ static void su_recipe(struct display_list *d,const struct studio_style *s,const 
     su_txt(d,28,368,13,200,T_MUTED,mono?"Tones":"Colours");
     su_box(d,316,250,120,98,6,T_SURFACE,0xd0);mini_curve(d,322,256,108,86,t,T_CREAM);su_txt(d,316,368,13,120,T_MUTED,"Tone curve");
     for(int i=0;i<6;i++){
-        int y=262+i*28,w=su_adv(14,val[i],130);
-        su_txt(d,460,y,14,100,T_MUTED,mono?ml[i]:cl[i]);su_txt(d,692-w,y,14,130,T_CREAM,val[i]);
+        const char *l=mono?ml[i]:cl[i];
+        int y=262+i*28,room=220-su_adv(14,l,100),w=su_adv(14,val[i],room);     /* all the line has: a blend is two names */
+        su_txt(d,460,y,14,100,T_MUTED,l);su_txt(d,692-w,y,14,room,T_CREAM,val[i]);
     }
 }
 static const char *const su_mono_tools[MT_COUNT]={"Base","Colour filter","Toning","Tone curve","Detail","Effects"};

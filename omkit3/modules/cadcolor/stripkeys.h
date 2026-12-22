@@ -81,7 +81,7 @@ static void sk_stock_row(void);
 static void sk_probe(void);
 static void strip_open(void)
 {
-    SK.sub=SB_NONE;SK.fold=0;SK.stk=0;SK.choice=0;
+    SK.sub=SB_NONE;SK.fold=0;SK.stk=0;SK.choice=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     SK.stk_at[0]=SK.stk_at[1]=0;sk_stock_row();
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
@@ -706,6 +706,10 @@ static int strip_keys_in(omk_ev_pm_key *d)
         api->log(self,OMK_LOG_WARN,"trace: strip key %x steps %d: kind %d place %d rail %d sub %d fold %d",(u32)key,(int)d->steps,
                  sk_kind(),sk_place(),SK.rail,SK.sub,SK.fold);
     if(sk_busy(d)){sk_over();return 1;}
+    if(sk_ack){                             /* what the screen saved is said: where OK would shoot it only clears that; any other key goes on */
+        sk_ack=0;
+        if(key==OMK_KEY_OK&&!sk_more()){tail=OMK_KEY_OK;style.message=0;mono.message=0;sk_draw();return 1;}
+    }
     if(sk_drop)sk_drop=key==OMK_KEY_MENU&&sk_drop==2;     /* only the very next key */
     style.message=0;mono.message=0;se.message=0;view.apply_failed=0;
     strip_prepare();                        /* More's items as they are now */
@@ -757,6 +761,7 @@ static void sk_probe(void)
 /* ---- touch: the same moves under a finger ---- */
 static struct st_hit sk_held;
 static int sk_holding,sk_x0,sk_y0;
+static int sk_hue(int p){return p==WP_GHUE?3:p>=WP_TINT&&p<WP_BALANCE&&!((p-WP_TINT)&1)?(p-WP_TINT)/2:-1;}   /* its zone */
 static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the WB grid at x, y */
 {
     int t=sk_tool(),v;
@@ -774,6 +779,14 @@ static void sk_value(const struct st_hit *h,int x,int y)     /* a slider or the 
     int p=sk_param();
     if(p<0||p==SP_SHARE)return;
     v=studio_hit_value(h,x,y);
+    if(!mono_visit&&sk_hue(p)>=0){          /* a grade's hue: the slider is the wheel laid out, 10 degrees a step */
+        struct recipe r;
+        ws_value(&wsd,&r);
+        int by=sk_clamp(v,0,35)-ws_grade_deg(ws_grade_pos(&r,sk_hue(p)))/10;
+        if(by>18)by-=36;else if(by<-18)by+=36;
+        ws_step(&wsd,p,by);
+        return;
+    }
     if(mono_visit)sk_mono_set(p,v);
     else if(sk_colour_get(p)!=v)ws_set(&wsd,p,v);
 }
@@ -866,7 +879,7 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     default:return 1;
     }
     if(mono_visit?mono_job==1:archive_job==1&&!(ws_autosave&&style.page==ST_WORKSPACE))return 1;
-    style.message=0;mono.message=0;
+    style.message=0;mono.message=0;sk_ack=0;
     strip_prepare();
     if((u32)d->steps==OMK_TOUCH_SLIDE){
         if(!sk_holding){                    /* the slider under the press is held; from anywhere else a slide is nothing */

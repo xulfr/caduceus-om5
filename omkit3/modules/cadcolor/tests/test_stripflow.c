@@ -234,6 +234,20 @@ static void half_press_flow(void){
     if(!sk_lib()){if(!SK.rail)K(OMK_KEY_MENU);K(OMK_KEY_MENU);}
     CHECK(sk_lib() && !SK.rail);
 }
+/* D90: over Natural a profile is lent to the preview; the home chosen in Settings takes the preview with it, so that the
+ * half-press leaves the look there and the home as chosen */
+static void home_flow(void){
+    u32 was=current_profile;int h=style.home[0],cells=lib_cells_on;
+    if(visit){for(int i=0;i<4 && visit;i++)K(OMK_KEY_MENU);}
+    lib_cells_on=1;natural_on=1;cc_stored=0;fake_stock_mode=1;current_profile=OMK_PROF_NONE;style.home[0]=0;step(NULL);
+    CHECK(entry() && visit && no_dest);
+    if(!sk_lib()){if(!SK.rail)K(OMK_KEY_MENU);K(OMK_KEY_MENU);}
+    look(1);EQ(current_profile,OMK_PROF_COLOR(1));
+    more_at(SI_SETTINGS);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETTINGS);rear(2);EQ(style.home[0],2);EQ(current_profile,OMK_PROF_COLOR(3));
+    CHECK(!K(OMK_KEY_OTHER));shelf_over(visit,OMK_VISIT_END_LEAVE,0);rest();
+    EQ(style.home[0],2);EQ(held[2].index,2);EQ(current_profile,OMK_PROF_COLOR(3));
+    natural_on=0;current_profile=was;style.home[0]=h;lib_cells_on=cells;
+}
 static void new_flow(void){
     open_visit();rear(-40);CHECK(style.lib_item==LR_NEW);
     K(OMK_KEY_OK);CHECK(visit && !sk_lib() && wsd.src<0 && !SK.rail && sk_tool()==WT_BASE && !wsd.dirty);snapshot("new_base");
@@ -336,6 +350,16 @@ static void touch_strip_flow(void){
         CHECK(x);
         touch(x+h.w/2,y,OMK_TOUCH_PRESS);touch(x+h.w,y,OMK_TOUCH_SLIDE);CHECK(val(WP_SAT+7)==ws_hi(WP_SAT) && sk_row()==1);
         touch(x,300,OMK_TOUCH_SLIDE);CHECK(val(WP_SAT+7)==ws_lo(WP_SAT));}
+    tap(HIT_RAIL,1+WT_SPLIT,-1);tap(HIT_VIEW,1,-1);
+    for(int z=0;z<4;z++){                   /* a grade's hue under the finger, zones and All: every 10 degrees, as the dial counts them */
+        tap(HIT_SECTOR,z,-1);CHECK(sk_view()==1 && sk_at()==z);
+        for(int g=0;g<36;g+=5){
+            for(int k=0;k<st_nhits;k++)if(st_hits[k].a.kind==HIT_BAR && st_hits[k].a.idx==0){int x=st_hits[k].a.x+st_hits[k].a.w*g/36+1,y=st_hits[k].y+14;
+                touch(x,y,OMK_TOUCH_PRESS);touch(x,y,OMK_TOUCH_SLIDE);break;}
+            struct recipe r;ws_value(&wsd,&r);EQ(ws_grade_deg(ws_grade_pos(&r,z)),g*10);
+        }
+    }
+    K(OMK_KEY_MENU);K(OMK_KEY_DELETE);tap(HIT_RAIL,1+WT_COLOUR,-1);
     tap(HIT_VIEW,2,-1);CHECK(sk_view()==2);tap(HIT_SECTOR,3,-1);CHECK(sk_at()==3);tap(HIT_VIEW,0,-1);
     tap(HIT_RAIL,1+WT_WB,-1);tap(HIT_ITEM,RXW_COUNT-1,0);CHECK(val(WP_WBMODE)==RXW_COUNT-1);
     tap(HIT_VIEW,1,-1);tap(HIT_GRID,1,-1);CHECK(val(WP_AB)>=-1 && val(WP_AB)<=1 && val(WP_GM)>=-1 && val(WP_GM)<=1);
@@ -395,8 +419,11 @@ static void ack_flow(void){
     open_visit();look(0);more_at(SI_SAVEAS);K(OMK_KEY_OK);w0=writes;K(OMK_KEY_OK);
     for(int i=0;i<4;i++)step(NULL);
     if(queued)flush_job();
-    K(OMK_KEY_OK);CHECK(visit && writes==w0 && sk_lib() && library.count==2);
-    K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
+    K(OMK_KEY_OK_UP);                        /* the release may be what sees the save done: it does not count as the OK */
+    K(OMK_KEY_OK);CHECK(visit && writes==w0 && sk_lib() && library.count==2 && !style.message);
+    K(OMK_KEY_OK_UP);
+    look(imported+(int)library.count-1);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);K(OMK_KEY_OK_UP);rest();K(OMK_KEY_OK_UP);CHECK(visit && library.count==1);
+    K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
 }
 static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
 int main(void){
@@ -418,7 +445,7 @@ int main(void){
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     looks_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();
-    touch_strip_flow();ack_flow();random_flow();
+    touch_strip_flow();ack_flow();home_flow();random_flow();
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;
