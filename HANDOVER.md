@@ -39,8 +39,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Open
 
-- First start after a USB Storage copy shows the old files. Likely the old run stays in memory; not confirmed. Patch 0039 makes that
-  run log to the new card ([research](research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)).
+- First start after a USB Storage copy shows the old files: fixed in patch 0040 (D99, branch `claude/project-thread-xponuh`), not on a
+  card yet; waits for the next combined card ([research](research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)).
 - A shot before the core loads (about the first 1-2 s) keeps the camera's own look. Only a loader change could fix it,
   and none is planned.
 - An alpha release from this repository waits for the owner's go.
