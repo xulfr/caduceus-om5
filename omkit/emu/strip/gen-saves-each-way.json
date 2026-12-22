@@ -19,6 +19,7 @@
   ["info", {"view": 1, "value": 4}],
   ["info", {"view": 2}],
   ["info", {"view": 0}],
+  ["up", {"param": 12, "value": 4}],
   ["menu", {"rail": 1}],
   ["wait:3000", {"copies": 1}],
   ["on:rail,4", {"value": 4, "dirty": 0, "copies": 1}],

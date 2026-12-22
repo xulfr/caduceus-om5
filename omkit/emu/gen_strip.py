@@ -1207,6 +1207,7 @@ def longer():
     c('info', view=1, value=4)
     c('info', view=2)
     c('info', view=0)
+    c('up', param=12, value=4)                        # back from the Wheel view the row is Hue (D104): Saturation kept
     c('menu', rail=1)
     c('wait:3000', copies=1)
     c('on:rail,4', value=4, dirty=0, copies=1)
