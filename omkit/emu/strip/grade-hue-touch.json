@@ -1,6 +1,6 @@
 {"name": "grade-hue-touch", "about": "Colour grade's hue sliders under a finger: the number moves, the zone stays, the trash puts it back",
  "steps": [
-  ["sub+2", {"kind": 0}],
+  ["turn:sub+2", {"kind": 0}],
   ["down"],
   ["on:rail,6", {"place": 6, "tool": 5, "param": 42, "dirty": 0}],
   ["info", {"view": 1, "keep": "first"}],

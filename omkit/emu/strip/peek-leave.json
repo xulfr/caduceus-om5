@@ -1,5 +1,5 @@
 {"name": "peek-leave", "steps": [
-  ["sub+2", {"kind": 0}],
+  ["turn:sub+2", {"kind": 0}],
   ["down", {"rail": 0, "place": 4, "tool": 3, "peek": 0}],
   ["soon:main+1", {"peek": 1}],
   ["s1", {"visit": 0, "peek": 1}],

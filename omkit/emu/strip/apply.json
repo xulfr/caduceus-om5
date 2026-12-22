@@ -1,6 +1,6 @@
 {"name": "apply", "about": "OK shoots from Looks: the look applied, the camera in shooting, Studio opens on it again",
  "steps": [
-  ["sub+2", {"kind": 0}],
+  ["turn:sub+2", {"kind": 0}],
   ["main+1", {"item": 1}],
   ["ok", {"visit": 0}],
   ["wait:3000", {"state": "0x108"}],
