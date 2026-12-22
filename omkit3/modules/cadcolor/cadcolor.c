@@ -1351,6 +1351,7 @@ static int shelf_draw(void)
         n=studio_frame(frame,SHELF_FRAME_MAX,&view,shelf_names,applied,&style,&ed);
     }
     rc = frame_show(n, t0, "shelf");
+    if(style.strip.on)sk_probe();
     return rc == -3 ? 0 : rc;
 }
 
@@ -1780,6 +1781,7 @@ static int mono_draw(void)
     if(style.page==ST_SLOTS)slots_fill();
     n = studio_frame(frame, SHELF_FRAME_MAX, &mv, (const char (*)[SHELF_NAME + 1])mono_names, applied, style.page==ST_SLOTS?&style:&ms, 0);
     int rc = frame_show(n, t0, "mono");
+    if(style.strip.on)sk_probe();
     return rc == -3 ? 0 : rc;
 }
 /* During the INFO or OK press: which recipe Monochrome Profile k now holds, from its own cells */

@@ -1,0 +1,11 @@
+{"name": "apply", "about": "OK shoots from Looks: the look applied, the camera in shooting, Studio opens on it again",
+ "steps": [
+  ["info", {"kind": 0}],
+  ["sub-1", {"item": 1}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108"}],
+  ["s1", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 2}],
+  ["wait:900", {"visit": 2}]
+ ]}

@@ -60,3 +60,8 @@ Nothing here has run on a camera. `omkit/` (the 0.2.0 line) is unchanged and sti
   Blur and Star Light from the RAW (D61-D66; Star Light's FXO on the reduced grid has never run on a camera). Not made:
   GND only.
 - First camera trial: `CAMERA-TRIAL.md` (boot time, quick picture's look, Picture Mode keys, Studio from the panel).
+- **The new Studio (the strip, D81-D89), 2026-12-22, branch `claude/project-thread-egvqa4`: not camera-tested.** Drawing in
+  `modules/cadcolor/stripui.h`, keys and touch in `stripkeys.h`; `[CADCOLOR] ui = classic` brings the old panels back.
+  Host: all module, extension and core tests pass, `test_stripflow` with 20,000 random keys. OM-Emu: `run_strip.py` (first cases)
+  passes; `run_scp.py` and `run_pmto.py` as before, `studio-scp-mono-home` and `studio-scp-cp1` still failing.
+  What is left to test in the emulator: `STRIP-TEST-PLAN.md`.

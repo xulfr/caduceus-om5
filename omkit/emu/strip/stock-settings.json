@@ -1,0 +1,15 @@
+{"name": "stock-settings", "about": "Stock: a mode by the rear dial, its own settings changed, reset, undone; More",
+ "steps": [
+  ["sub-1", {"kind": 2, "visit": 1, "item": -19}],
+  ["sub+1", {"item": -18}],
+  ["on:rail,1", {"place": 1}],
+  ["main+1", {"value": "+1"}],
+  ["sub-1", {"row": 1}],
+  ["main-1", {"value": "-1"}],
+  ["delete", {"row": 1, "value": 0}],
+  ["menu", {"rail": 1, "place": 1}],
+  ["delete", {"value": 0}],
+  ["right", {"place": 2}],
+  ["menu", {"rail": 0, "place": 0, "kind": 2}],
+  ["menu", {"visit": 0, "state": "0x418"}]
+ ]}

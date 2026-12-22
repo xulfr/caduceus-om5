@@ -1,6 +1,6 @@
 # OM-5 firmware development handover
 
-State at 2026-12-21. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
+State at 2026-12-22. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
 on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Where the work is
@@ -20,8 +20,13 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0034** (`caduceus3-0034-a67691cb-debug-effects.zip`, SHA-256 `69b1051d…172e`): **not camera-tested**. Host and
   OM-Emu only. It replaces cards 0032 and 0033.
 
+- **New Studio card** (`caduceus3-0034-b8aafe00-debug-effects-strip.zip`, patches as 0034 plus the strip): **not camera-tested**, to be
+  tried after 0034. The first section of `omkit3/CAMERA-TRIAL.md` on branch `claude/project-thread-egvqa4` is its list.
+
 ## Active work
 
+0. New Studio (the strip, D81-D89) on `claude/project-thread-egvqa4`, which is based on the 0034 branch. Built; next is the
+   exhaustive emulator run of `omkit3/STRIP-TEST-PLAN.md`, then the owner's camera test. `ui = classic` goes once it is signed off.
 1. Owner tests card 0034 (planned 22 December). The list is in `omkit3/CAMERA-TRIAL.md` on branch
    `claude/project-thread-6w48dv`.
 2. That branch holds patches 0032-0034 (D78-D80, the OM Kit reviews folded back). It is not on `main` yet: merge it
