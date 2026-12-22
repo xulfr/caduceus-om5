@@ -67,7 +67,7 @@ describes the loader in full.
 
 1. If the card already has an `OMKIT` folder (OMKit's own release, or an earlier Caduceus), copy it to the computer.
 2. Copy `card/OMKIT` to the top of the SD card. Keep what is yours when updating: the recipe files
-   (`OMKIT/CADCOLOR/*.DAT`), `OMKIT/STORE/` and your own `LOOKS.BIN`.
+   (`OMKIT/CADCOLOR/*.DAT`), `OMKIT/STORE/` and your own `STUDIO.BIN` from LookLab.
 
 Coming from a legacy Caduceus build, your looks move over with:
 
@@ -118,6 +118,12 @@ adds:
 | `[optics]` | `start = boot` | the glow and halation layer set up at boot (before 0037), not at its first use (a recipe or look with glow, halation or clarity, 8 s after start at the earliest) |
 | `[optics]`, `[grain]` | OMKit's | glow, halation and grain settings ([OMKit's config](https://github.com/necrostaz/omkit/blob/main/docs/config.md)) |
 | `[grain] live` | ours (core 0052) | a colour mode's grain in Live View, percent of the Monochrome Profile's Live View strength: 100 by default, 0 off, up to 400 |
+
+## Your own recipes
+
+Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN**, and
+replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card with it. They take the place of the built-in colour recipes. Recipes
+you saved on the camera stay; favourite marks on built-in ones are cleared.
 
 ## Updating
 

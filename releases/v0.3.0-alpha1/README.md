@@ -42,6 +42,12 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 In the tools: **MENU** goes a step back and to the tool rail, **INFO** changes the view, trash resets. Where a screen has
 two numbers for one item, each dial has one. Everything also works by touch.
 
+## Your own recipes
+
+Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN**, and
+replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card with it. They take the place of the built-in colour recipes. Recipes
+you saved on the camera stay; favourite marks on built-in ones are cleared.
+
 ## Known issues
 
 - **A frozen camera does not restart itself:** take the battery out. Send the log afterwards.
