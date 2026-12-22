@@ -1,6 +1,7 @@
 {"name": "gen-more-settings", "about": "Settings: the home profiles and the palette, by dial and touch, kept after closing",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,9", {"place": 9, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["on:item,7", {"grid": 7}],
   ["ok", {"sub": 3, "row": 0}],

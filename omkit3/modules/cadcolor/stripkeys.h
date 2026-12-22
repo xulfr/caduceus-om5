@@ -2,8 +2,10 @@
  *   rear dial, Left / Right   pick along the line (white)
  *   front dial                the number (the accent), and nothing else
  *   Up / Down                 the rows; Down below the last is the rail, Up above the first folds the strip to a line
- *   INFO                      the next view (in Looks: Colour, Mono, Stock); gives the camera the draft's WB (FW-4)
+ *   INFO                      the next view; gives the camera the draft's WB (FW-4)
  *   OK                        shoots, from anywhere; in More and its screens it does what it says
+ * The lists (Looks: Colour, Mono, Camera, Art) have keys of their own (D96, owner): the front dial and Left / Right go
+ * through the recipes, the rear dial changes the list, Up opens the options, Down edits, INFO is the recipe card
  *   MENU                      one step back: a screen of More, the tool, the rail, Looks, shooting (D93)
  *   trash                     the selection as the look has it; on the rail the tool; in Looks deletes
  * The engine is the one the panels use: wsd and ws_* for a colour look, mono and mono_key for a mono one, se for a stock
@@ -51,39 +53,38 @@ static void strip_prepare(void)
 {
     if(!SK.on)return;
     int kind=sk_kind(),lib=sk_lib();
-    if(lib&&kind!=SK_STOCK){SK.more=0;SK.stk=0;if(SK.sub!=SB_DELETE)SK.sub=SB_NONE;}
+    if(lib&&kind!=SK_STOCK){
+        SK.more=0;SK.stk=0;
+        if(sk_item()<0||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE))SK.sub=SB_NONE;
+    }else if(lib&&(SK.sub==SB_OPTIONS||SK.sub==SB_CARD))SK.sub=SB_NONE;
     if(!lib&&!mono_visit&&wsd.src>=0&&wsd.src<nlooks)view.cursor=style.lib_item=wsd.src;
     SK.kind=kind;
     unsigned can=1u<<SI_SETTINGS;
     SK.restore=0;
     if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO;
     else if(mono_visit){
-        int own=mono.cursor>=MONO_PRESETS&&(lib||mono.source>=0);
+        int own=mono.cursor>=MONO_PRESETS&&(lib||mono.source>=0),is=lib?mono_item>=0:mono.source>=0;
         SK.restore=own&&mono_origin(&mono_lib,mono.cursor);
-        if(!lib){
-            can|=1u<<SI_RECIPE|(unsigned)(mono_writable&&mono.source>=0)<<SI_FAV|(unsigned)mono_writable<<SI_SAVEAS|1u<<SI_COPY;
-            can|=(unsigned)sk_changed()<<SI_UNDO|(unsigned)(own&&mono_writable)<<SI_RENAME|(unsigned)(own&&mono_writable)<<SI_DELETE;
-        }
+        can|=1u<<SI_RECIPE|(unsigned)(mono_writable&&is)<<SI_FAV|(unsigned)(mono_writable&&is)<<SI_NEW;
+        can|=(unsigned)(own&&mono_writable)<<SI_RENAME|(unsigned)(own&&mono_writable)<<SI_DELETE;
+        if(!lib)can|=1u<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;
     }else{
-        int at=lib?view.cursor:wsd.src,own=at>=imported&&at<nlooks;
+        int at=lib?style.lib_item:wsd.src,own=at>=imported&&at<nlooks;
         SK.restore=own&&origin_of(at);
-        if(!lib){
-            can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&at>=0)<<SI_FAV|(unsigned)!!archive_writable<<SI_SAVEAS|(unsigned)(nlooks>0)<<SI_COPY;
-            can|=(unsigned)sk_changed()<<SI_UNDO|(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
-        }
+        can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&at>=0)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
+        can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
+        if(!lib)can|=(unsigned)(nlooks>0)<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;
     }
     SK.can=can;
     if(se.open&&se.message)sk_say(se.message);
     se_fill();
 }
 /* A visit opens: on what it opened on (the looks, or the look left half done), not on a screen of More */
-static void sk_stock_row(void);
 static void sk_probe(void);
 static void strip_open(void)
 {
-    SK.sub=SB_NONE;SK.fold=0;SK.peek=0;SK.stk=0;SK.choice=0;sk_ack=0;
+    SK.sub=SB_NONE;SK.fold=0;SK.peek=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
-    SK.stk_at[0]=SK.stk_at[1]=0;sk_stock_row();
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
     if(!sk_lib()&&mono_visit&&mono.source!=sk_mfirst.source)sk_mfirst=mono;
     sk_probe();
@@ -165,7 +166,6 @@ static int sk_go(int to)                    /* to a place on the rail: 0 - refus
             }else if(m&&to==1)sk_say(m);
         }
         SK.stk=to;
-        if(!to)sk_stock_row();
         return 1;
     }
     if(!to)return sk_to_looks();
@@ -189,6 +189,31 @@ static void sk_to_rail(void)
 {
     SK.rail=1;SK.fold=0;SK.sub=SB_NONE;
     if(!sk_lib()&&!mono_visit)ws_commit(1); /* a tool left: saved as it is */
+}
+
+/* Into the recipe shown, at the tool last used (its colours, before any); a new one starts at Base; a mode, its settings */
+static void sk_edit(void)
+{
+    int m=mono_visit,to=sk_kind()==SK_STOCK||sk_item()<0?1:1+(SK.last[m]>0?SK.last[m]:m?MT_TONE:WT_COLOUR);
+    SK.sub=SB_NONE;
+    if(sk_go(to))sk_enter();
+}
+/* The keys are the lists': the recipes under the front dial, the lists under the rear one */
+static int sk_listing(void){return !sk_place()&&!SK.rail&&!style.sheet&&(!SK.sub||SK.sub==SB_CARD);}
+static void sk_tab(int steps)               /* the next list, stopping at the ends */
+{
+    int dir=steps<0?-1:1,item=sk_item(),was=lib.tab;
+    for(;steps&&lib.tab+dir>=0&&lib.tab+dir<LIB_TABS_ALL;steps-=dir)item=lib_tab_turn(item,dir,0);
+    if(lib.tab!=was)library_focus(item);
+}
+static void sk_recipes(int steps)           /* along the list, stopping at its ends; the card passes over New recipe */
+{
+    int at,to;
+    if(mono_visit)mono_lib_sync();else lib_sync();
+    at=lib_find(&lib,sk_item());
+    if(at<0)at=lib_step(&lib,0,1);
+    to=lib.row[lib_move(at,steps)];
+    if(to!=sk_item()&&!(SK.sub==SB_CARD&&to<0))library_focus(to);
 }
 
 /* ---- where in a tool ---- */
@@ -228,56 +253,7 @@ static void sk_cycle(int blend,int steps)   /* Base's looks along their line, st
     if(to!=cur)ws_cycle(blend,to-cur);
 }
 
-/* ---- Stock ---- */
-/* The rows of the list with a mode of row `art`, one for each family; the item standing at place `at` of them (the variant
- * var of its family, or its nearest), *n the places */
-static int sk_stock_at(int art,int at,int var,int *n)
-{
-    char f[24],was[24];
-    int k=-1,item=0;
-    was[0]=0;
-    for(int r=0;r<lib.n;r++){
-        int it=lib.row[r],v,same=art&&k>=0;
-        if(!LR_IS_MODE(it))continue;
-        unsigned m=stock_mode[LR_MODE_INDEX(it)];
-        if(lib_mode_art(m)!=art)continue;
-        v=lib_family(m,f,24);
-        for(int i=0;same&&i<24;i++){if(f[i]!=was[i])same=0;if(!f[i])break;}
-        for(int i=0;i<24;i++)was[i]=f[i];
-        if(!same)k++;
-        if(k==at&&(!same||v<=var))item=it;
-    }
-    if(n)*n=k+1;
-    return item;
-}
-static int sk_stock_place(int item,int *art,int *var)
-{
-    char f[24];
-    unsigned m=stock_mode[LR_MODE_INDEX(item)];
-    int n,a=lib_mode_art(m),v=lib_family(m,f,24);
-    *art=a;*var=v;
-    sk_stock_at(a,0,0,&n);
-    for(int i=0;i<n;i++)if(sk_stock_at(a,i,v,0)==item)return i;
-    return 0;
-}
-static void sk_stock_go(int art,int at,int var)
-{
-    int n,it;
-    sk_stock_at(art,0,0,&n);
-    if(!n)return;
-    at=sk_clamp(at,0,n-1);
-    it=sk_stock_at(art,at,var,0);
-    SK.stk_at[art]=at;
-    SK.stk_row=art;
-    if(it&&it!=sk_item())library_focus(it);
-}
-static void sk_stock_row(void)              /* the keys on the row of the mode shown */
-{
-    int a,v;
-    if(sk_kind()!=SK_STOCK)return;
-    v=sk_stock_place(sk_item(),&a,&v);
-    SK.stk_row=a;SK.stk_at[a]=v;
-}
+/* ---- a mode's settings ---- */
 static int sk_se_slider(void){for(int i=0;i<se.n;i++)if(se.c[i].kind==SE_SLIDER)return 1;return 0;}
 static void sk_se_step(int i,int steps)
 {
@@ -307,9 +283,10 @@ static void sk_pick(int steps)              /* along the line */
     int t,row,p;
     if(!steps)return;
     if(style.sheet==SH_HOME){style.sheet_row=sk_clamp(style.sheet_row+steps,0,style.sheet_n-1);return;}
-    if(SK.rail){sk_go(sk_place()+steps);return;}
+    if(SK.rail){sk_go(sk_clamp(sk_place()+steps,1,sk_places()-1));return;}      /* the lists are MENU's, not one detent too many */
     if(SK.sub==SB_NAME){int *l=mono_visit?&mono.letter:&style.letter;*l=sk_clamp(*l+steps,0,LOOK_NAME-1);return;}
     if(SK.sub==SB_DELETE){SK.choice=sk_clamp(SK.choice+steps,0,1);return;}
+    if(SK.sub==SB_OPTIONS){SK.opt=sk_clamp(SK.opt+steps,0,SO_COUNT-1);return;}
     if(SK.sub==SB_COPY){
         int m=mono_visit,*w=SK.copy_row?&SK.copy_src[m]:&SK.copy_tool[m];
         *w=SK.copy_row?sk_clamp(*w+steps,0,(m?mono.count:nlooks)-1):sk_clamp(*w+steps,1,(m?MT_COUNT:WT_COUNT)-1);
@@ -324,19 +301,9 @@ static void sk_pick(int steps)              /* along the line */
     }
     if(SK.sub==SB_RECIPE)return;
     if(sk_more()){SK.grid=sk_clamp(SK.grid+steps,0,SI_COUNT-1);return;}
+    if(!sk_place()){sk_recipes(steps);return;}
     if(sk_kind()==SK_STOCK){
-        if(!SK.stk){                        /* onto the other row: where it was left, then along it */
-            int a,v,at=sk_stock_place(sk_item(),&a,&v);
-            if(a==SK.stk_row)sk_stock_go(a,at+steps,v?1:0);else sk_stock_go(SK.stk_row,SK.stk_at[SK.stk_row&1],1);
-        }
-        else if(se.open){if(sk_se_slider())se.sel=sk_clamp(se.sel+steps,0,se.n-1);else sk_se_step(se.sel,steps);}
-        return;
-    }
-    if(sk_lib()){
-        if(mono_visit)mono_lib_sync();else lib_sync();
-        int at=lib_find(&lib,sk_item());
-        if(at<0)at=lib_step(&lib,0,1);
-        library_focus(lib.row[lib_move(at,steps)]);
+        if(se.open){if(sk_se_slider())se.sel=sk_clamp(se.sel+steps,0,se.n-1);else sk_se_step(se.sel,steps);}
         return;
     }
     t=sk_tool();row=sk_row();
@@ -388,12 +355,10 @@ static void sk_turn(int steps)              /* the number */
         *c=sk_letters[((j+steps)%n+n)%n];
         return;
     }
+    if(SK.sub==SB_OPTIONS){sk_pick(steps);return;}
     if(SK.sub||sk_more())return;
     if(sk_kind()==SK_STOCK){
-        if(!SK.stk){                        /* an ART filter's variant, I to III */
-            int a,v,at=sk_stock_place(sk_item(),&a,&v);
-            if(v)sk_stock_go(a,at,sk_clamp(v+steps,1,3));
-        }else if(se.open&&sk_se_slider()){sk_se_step(se.sel,steps);sk_peek(PEEK_MS);}
+        if(se.open&&sk_se_slider()){sk_se_step(se.sel,steps);sk_peek(PEEK_MS);}
         return;
     }
     if(sk_lib())return;
@@ -420,25 +385,24 @@ static void sk_updown(int dir)
         if(*r+dir>=n)sk_to_rail();else if(*r+dir>=0)*r+=dir;
         return;
     }
-    if(SK.sub){if(dir>0)sk_to_rail();return;}
+    if(SK.sub==SB_OPTIONS){if(SK.opt+2*dir>=0&&SK.opt+2*dir<SO_COUNT)SK.opt+=2*dir;return;}
+    if(!sk_place()&&(!SK.sub||SK.sub==SB_CARD)){
+        if(dir>0)sk_edit();
+        else if(sk_item()>=0){SK.sub=SB_OPTIONS;SK.opt=0;}
+        else sk_say(sk_kind()==SK_STOCK?"No options for a camera mode":"OK starts a new recipe");
+        return;
+    }
+    if(SK.sub){if(dir>0&&!sk_lib())sk_to_rail();return;}
     if(sk_more()){
         at=SK.grid+4*dir;
         if(at>=SI_COUNT)sk_to_rail();else if(at>=0)SK.grid=at;
         return;
     }
     if(sk_kind()==SK_STOCK){
-        if(!SK.stk){
-            sk_stock_at(SK.stk_row+dir>0,0,0,&n);
-            if(SK.stk_row+dir>1||(dir>0&&!n))sk_to_rail();
-            else if(SK.stk_row+dir<0||!n)SK.fold=1;
-            else SK.stk_row+=dir;
-            return;
-        }
         n=se.open&&!sk_se_slider()?se.n:1;at=n>1?se.sel+dir:dir;
         if(at>=n)sk_to_rail();else if(at<0)SK.fold=se.open;else se.sel=at;
         return;
     }
-    if(sk_lib()){if(dir>0)sk_to_rail();else SK.fold=1;return;}
     at=sk_row()+dir;n=strip_rows(mono_visit,sk_tool(),sk_view());
     if(at>=n)sk_to_rail();else if(at<0)SK.fold=1;else SK.row[mono_visit][sk_tool()]=at;
 }
@@ -454,7 +418,7 @@ static void sk_trash(void)
         if(mono_visit)mono.letter=0;else style.letter=0;
         return;
     }
-    if(SK.sub||sk_more())return;
+    if((SK.sub&&SK.sub!=SB_CARD&&SK.sub!=SB_OPTIONS)||sk_more())return;
     if(sk_kind()==SK_STOCK){
         if(!SK.stk||!se.open)return;
         s16 v[SE_MAX];
@@ -466,7 +430,7 @@ static void sk_trash(void)
         if(sk_item()<0||SK.rail)return;
         if(mono_visit?mono.cursor<MONO_PRESETS:view.cursor<imported)sk_say("Only your own can be deleted");
         else if(!(mono_visit?mono_writable:archive_writable))sk_say("Library read only");
-        else{SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
+        else{SK.opts=SK.sub==SB_OPTIONS;SK.sub=SB_DELETE;SK.choice=0;SK.fold=0;}
         return;
     }
     t=sk_tool();row=sk_row();
@@ -507,10 +471,13 @@ static void sk_trash(void)
 static void sk_info(void)
 {
     int t;
-    if(style.sheet||SK.sub)return;
+    if(style.sheet||(SK.sub&&SK.sub!=SB_CARD))return;
     if(!sk_lib()&&!mono_visit&&wsd.dirty)ws_wb_flush();   /* FW-4: the camera takes a changed WB in this press */
     if(SK.rail||sk_more())return;
-    if(sk_place()==0){library_focus(lib_tab_turn(sk_item(),1,0));SK.stk=0;sk_stock_row();return;}
+    if(!sk_place()){                        /* the recipe card, and away again */
+        if(sk_item()>=0){SK.sub=SK.sub?SB_NONE:SB_CARD;SK.fold=0;}
+        return;
+    }
     if(sk_kind()==SK_STOCK)return;
     t=sk_tool();
     SK.view[mono_visit][t]=(sk_view()+1)%strip_views(mono_visit,t);
@@ -523,17 +490,51 @@ static void sk_name_from(char *to,const char *name)
     for(int j=0;j<LOOK_NAME;j++){if(!name[j])end=1;to[j]=end?' ':name[j];}
     to[LOOK_NAME]=0;
 }
-static void sk_draft_of(const struct recipe *r)     /* the recipe a library write takes */
+static int sk_same(const char *a,const char *b)     /* a, padded with spaces, is b */
 {
-    style.draft=r->look;
-    for(int j=0;j<EV_COUNT;j++)ed.v[j]=r->v[j];
-    for(int j=0;j<RX_COUNT;j++)draft_x[j]=r->x[j];
-    draft_curve=r->curve;
+    int j=0;
+    for(;j<LOOK_NAME&&b[j];j++)if(a[j]!=b[j])return 0;
+    for(;j<LOOK_NAME;j++)if(a[j]!=' ')return 0;
+    return 1;
 }
-static void sk_do(void)                     /* More's item */
+/* A recipe of its own from the one shown, which stays as it is: its tools at once, saved as it is made under a name after
+ * it (Rename changes that). From More the draft goes with it */
+static void sk_new_from(void)
 {
-    static struct recipe r;
-    int g=sk_clamp(SK.grid,0,SI_COUNT-1),m=mono_visit;
+    static char said[32];
+    int m=mono_visit,lib_=sk_lib(),at=m?mono.cursor:lib_?view.cursor:wsd.src,to=1+(SK.last[m]>0?SK.last[m]:m?MT_TONE:WT_COLOUR);
+    char name[LOOK_NAME+1];
+    u32 n=0;
+    if(m?mono_job!=0:archive_job||studio_apply_job){sk_say("Saving to card - try again");return;}
+    if(m){
+        name_after(name,mono_names[at],(const char (*)[SHELF_NAME+1])mono_names,mono.count);
+        if(lib_)mono_edit_from(&mono,&mono_lib,at);
+        for(int j=0;j<=LOOK_NAME;j++)mono.name[j]=name[j];
+        mono.origin=0;mono.editing=-1;mono.dirty=1;mono.op=MO_COPY;mono.op_index=at;mono.renaming=0;
+        mono.tool=to-1;
+        mono_stay=1;
+        if(!mono_queue_save()){mono_stay=0;if(lib_)mono.page=MP_LIBRARY;return;}
+        sk_mfirst=mono;
+    }else{
+        if(!copy_room())return;
+        name_after(name,shelf_names[at],shelf_names,nlooks);
+        if(lib_)ws_open_entry(at);
+        for(int j=0;j<=LOOK_NAME;j++)ws_named[j]=name[j];
+        wsd.src=-1;wsd.dirty=1;
+        sk_first=wsd;
+        style.ws_tool=to-1;
+        preview_follow();
+        if(ws_commit(1)<0)return;           /* the message says why; the copy is saved when the card takes it */
+    }
+    SK.more=0;SK.sub=SB_NONE;sk_enter();
+    said[0]=0;put_text(said,sizeof(said),&n,"Your copy: ");put_text(said,sizeof(said),&n,name);
+    while(n&&said[n-1]==' ')said[--n]=0;
+    sk_say(said);
+    mono_said=said;
+}
+static void sk_do(int g)                    /* More's item, or the options' */
+{
+    int m=mono_visit,at=sk_lib()?view.cursor:wsd.src;
     if(!(SK.can>>g&1))return;
     switch(g){
     case SI_RECIPE:SK.sub=SB_RECIPE;break;
@@ -546,21 +547,13 @@ static void sk_do(void)                     /* More's item */
         break;
     case SI_FAV:
         if(m){mono.op=MO_STAR;mono.op_index=mono.cursor;mono_queue_save();}
-        else{view.cursor=wsd.src;queue_library(OP_STAR);}
+        else{view.cursor=at;queue_library(OP_STAR);}
         break;
-    case SI_SAVEAS:
-        if(m){mono_new_name(&mono,&mono_lib);mono.renaming=0;mono.letter=0;}
-        else{
-            ws_value(&wsd,&r);
-            if(recipe_check(&r)){style.message="Settings out of range";break;}
-            if(!copy_room())break;
-            sk_draft_of(&r);default_name(ws_prefix());
-            style.renaming=0;style.letter=0;style.name_back=ST_WORKSPACE;
-        }
-        SK.sub=SB_NAME;break;
+    case SI_NEW:
+        sk_new_from();break;
     case SI_RENAME:
         if(m){sk_name_from(mono.name,mono_at(&mono_lib,mono.cursor)->name);mono.renaming=1;mono.letter=0;}
-        else{view.cursor=wsd.src;sk_name_from(draft_name,shelf_names[wsd.src]);style.renaming=1;style.letter=0;style.name_back=ST_WORKSPACE;}
+        else{view.cursor=at;sk_name_from(draft_name,shelf_names[at]);style.renaming=1;style.letter=0;style.name_back=style.page;}
         SK.sub=SB_NAME;break;
     case SI_UNDO:
         if(sk_kind()==SK_STOCK)se_write(0,se.n,se.own);
@@ -581,16 +574,18 @@ static void sk_save_name(void)
 {
     sk_ack=1;
     if(mono_visit){
-        int renaming=mono.renaming;
-        mono.op=renaming?MO_RENAME:MO_COPY;mono.op_index=mono.cursor;
+        int page=mono.page;
+        mono.op=MO_RENAME;mono.op_index=mono.cursor;
         mono.renaming=0;                    /* the save's copy of this state is what comes back */
-        if(mono_queue_save()||mono.page!=MP_EDITOR){mono.page=MP_EDITOR;SK.sub=SB_NONE;}
-        else mono.renaming=renaming;
+        mono_stay=page==MP_EDITOR;
+        if(mono_queue_save()||sk_same(mono.name,mono_names[mono.cursor])){mono.page=page;SK.sub=SB_NONE;}
+        else mono.renaming=1;
+        if(mono_job!=1)mono_stay=0;
         return;
     }
-    if(!style.renaming)ws_blend_out();
-    queue_library(style.renaming?OP_RENAME:OP_COPY);
-    if(archive_job==1||style.page!=ST_WORKSPACE){style.page=ST_WORKSPACE;SK.sub=SB_NONE;}   /* saving, or the name as it was */
+    int page=style.page;
+    queue_library(OP_RENAME);
+    if(archive_job==1||!style.renaming){style.page=page;SK.sub=SB_NONE;}    /* saving, or the name as it was */
 }
 static void sk_delete(void)
 {
@@ -642,10 +637,11 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
             if(archive_job!=1&&mono_job!=1)sk_ack=0;
             return 0;
         }
-        if(SK.sub==SB_DELETE){SK.sub=SB_NONE;return 0;}
+        if(SK.sub==SB_DELETE){SK.sub=SK.opts?SB_OPTIONS:SB_NONE;return 0;}
+        if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
         if(SK.sub==SB_COPY){sk_copy();return 0;}
         if(SK.sub==SB_SETTINGS){SK.sub=SB_NONE;return 0;}
-        if(!SK.sub&&sk_more()){sk_do();return 0;}
+        if(!SK.sub&&sk_more()){SK.opts=0;sk_do(sk_clamp(SK.grid,0,SI_COUNT-1));return 0;}
     }
     if(sk_kind()==SK_STOCK){
         const char *m=0;
@@ -655,13 +651,13 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
         return 0;
     }
     if(mono_visit){
-        if(sk_lib()&&mono_item<0){sk_go(1);sk_enter();return 0;}     /* New look: into it */
+        if(sk_lib()&&mono_item<0){sk_edit();return 0;}     /* New recipe: into it */
         if(!sk_lib()&&mono.source<0)mono.dirty=1;    /* a new look is made by choosing it */
         if(mono_target()<0){sheet_open(SH_HOME);return 0;}
         return mono_apply(d,(u32)mono_target());
     }
     if(sk_lib()){
-        if(style.lib_item==LR_NEW){sk_go(1);sk_enter();return 0;}
+        if(style.lib_item==LR_NEW){sk_edit();return 0;}
         return look_ok(d);
     }
     return ws_save_apply(d);
@@ -683,7 +679,11 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
     tail=OMK_KEY_MENU;
     if(style.sheet){style.sheet=SH_NONE;return 0;}
     if(SK.fold){SK.fold=0;return 0;}
-    if(SK.sub){SK.sub=SB_NONE;style.renaming=0;mono.renaming=0;return 0;}
+    if(SK.sub){
+        SK.sub=SK.opts&&(SK.sub==SB_NAME||SK.sub==SB_DELETE)?SB_OPTIONS:SB_NONE;
+        style.renaming=0;mono.renaming=0;
+        return 0;
+    }
     if(!sk_place()){sk_leave(d);return 1;}
     if(!SK.rail)sk_to_rail();
     else{
@@ -735,8 +735,8 @@ static int strip_keys_in(omk_ev_pm_key *d)
     switch(key){
     case OMK_KEY_LEFT:sk_pick(-1);break;
     case OMK_KEY_RIGHT:sk_pick(1);break;
-    case OMK_KEY_DIAL_REAR:sk_pick((int)d->steps);break;
-    case OMK_KEY_DIAL_FRONT:sk_turn((int)d->steps);break;
+    case OMK_KEY_DIAL_REAR:if(sk_listing())sk_tab((int)d->steps);else sk_pick((int)d->steps);break;
+    case OMK_KEY_DIAL_FRONT:if(sk_listing())sk_pick((int)d->steps);else sk_turn((int)d->steps);break;
     case OMK_KEY_UP:sk_updown(-1);break;
     case OMK_KEY_DOWN:sk_updown(1);break;
     case OMK_KEY_INFO:sk_info();break;
@@ -764,10 +764,10 @@ static void sk_probe(void)
     const char *m=mono_visit?mono.message:style.message;
     int n;
     b[PB_VISIT]=visit;b[PB_KIND]=(u32)sk_kind();b[PB_PLACE]=(u32)sk_place();b[PB_RAIL]=(u32)SK.rail;b[PB_FOLD]=(u32)SK.fold;b[PB_SUB]=(u32)SK.sub;
-    b[PB_TOOL]=(u32)sk_tool();b[PB_VIEW]=in?(u32)sk_view():0;b[PB_ROW]=in?(u32)sk_row():(u32)(sk_kind()==SK_STOCK?SK.stk?se.sel:SK.stk_row:SK.sub==SB_COPY?SK.copy_row:SK.set_row);
+    b[PB_TOOL]=(u32)sk_tool();b[PB_VIEW]=in?(u32)sk_view():0;b[PB_ROW]=in?(u32)sk_row():(u32)(sk_kind()==SK_STOCK?SK.stk?se.sel:0:SK.sub==SB_COPY?SK.copy_row:SK.set_row);
     b[PB_PICK]=in?(u32)sk_at():0;b[PB_PARAM]=(u32)p;
     b[PB_VALUE]=(u32)(sk_kind()==SK_STOCK?(SK.stk && se.open?se.now[se.sel]:0):p<0?0:p==SP_SHARE?(mono_visit?mono.share:wsd.share):mono_visit?mono.draft.v[p]:sk_colour_get(p));
-    b[PB_ITEM]=(u32)sk_item();b[PB_GRID]=(u32)SK.grid;b[PB_CHOICE]=(u32)SK.choice;b[PB_DIRTY]=(u32)(mono_visit?mono.dirty:wsd.dirty);
+    b[PB_ITEM]=(u32)sk_item();b[PB_GRID]=(u32)(SK.sub==SB_OPTIONS?SK.opt:SK.grid);b[PB_CHOICE]=(u32)SK.choice;b[PB_DIRTY]=(u32)(mono_visit?mono.dirty:wsd.dirty);
     b[PB_SHEET]=(u32)style.sheet;b[PB_LETTER]=(u32)(mono_visit?mono.letter:style.letter);b[PB_CAN]=SK.can;b[PB_NOW]=visit && !(lib_ && sk_kind()!=SK_STOCK)?(u32)sk_now():0;
     b[PB_COPIES]=library.count|(u32)mono_lib.count<<16;b[PB_MESSAGE]=(u32)(unsigned long)m;b[PB_FRAME]=(u32)(unsigned long)frame;
     b[PB_BYTES]=frame?64+((u32)frame[12]|(u32)frame[13]<<8|(u32)frame[14]<<16|(u32)frame[15]<<24):0;
@@ -819,7 +819,7 @@ static int sk_now(void)
     if(SK.sub==SB_COPY)return SK.copy_row?SK.copy_src[mono_visit]:SK.copy_tool[mono_visit];
     if(SK.sub==SB_SETTINGS)return SK.set_row==2?studio_palette_now():style.home[SK.set_row]<0?HOME_DEFAULT:style.home[SK.set_row];
     if(sk_more())return SK.grid;
-    if(sk_kind()==SK_STOCK){int a,v;return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):sk_stock_place(sk_item(),&a,&v);}
+    if(sk_kind()==SK_STOCK)return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):lib_find(&lib,sk_item());
     t=sk_tool();row=sk_row();
     if(mono_visit)return t==MT_BASE?(row?mono.mixb:mono.base)+8:t==MT_FILTER?mono_filter_place(mono.draft.v[MC_FILTER]):
                          t==MT_TONING?mono.draft.v[MC_TONING]:mono_effect(&mono.draft);
@@ -831,28 +831,28 @@ static int sk_now(void)
     default:return sk_colour_get(WP_EFFECT);
     }
 }
-static void sk_tap(int x,int y)
+static void sk_tap(omk_ev_pm_key *d,int x,int y)
 {
     struct st_hit h;
     int t;
     if(studio_hit(x,y,&h)==HIT_NONE)return;
-    if(h.kind==HIT_PICTURE){                /* the picture: the strip folded, or whole again */
+    if(h.kind==HIT_PICTURE){                /* the picture: the strip folded, or whole again; over a list's card or options, they go */
+        if(SK.sub==SB_CARD||SK.sub==SB_OPTIONS){SK.sub=SB_NONE;return;}
         if(!SK.rail&&!SK.sub&&!sk_more()&&!style.sheet)SK.fold=!SK.fold;
         return;
     }
-    if(style.sheet&&h.kind!=HIT_ITEM)return;
-    if(SK.sub==SB_NAME&&h.kind!=HIT_ITEM)return;    /* a name half written: OK or MENU */
+    if(style.sheet&&h.kind!=HIT_ITEM&&h.kind!=HIT_KEY)return;
+    if(SK.sub==SB_NAME&&h.kind!=HIT_ITEM&&h.kind!=HIT_KEY)return;    /* a name half written: OK or MENU */
     switch(h.kind){
     case HIT_RAIL:if(sk_go(h.idx))sk_enter();return;
     case HIT_VIEW:
-        if(!sk_place()){for(int i=0;i<LIB_TABS&&lib.tab!=h.idx;i++){int was=lib.tab;library_focus(lib_tab_turn(sk_item(),1,0));if(lib.tab==was)break;}
-            SK.rail=0;SK.sub=SB_NONE;sk_stock_row();return;}
+        if(!sk_place()){SK.rail=0;SK.sub=SB_NONE;sk_tab(h.idx-lib.tab);return;}
         if(!sk_lib()&&!SK.more)SK.view[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_SECTOR:
         SK.rail=0;
-        if(sk_kind()==SK_STOCK){if(se.open&&h.idx<se.n)se.sel=h.idx;}
-        else if(sk_lib()){if(h.idx<lib.n)library_focus(lib.row[h.idx]);}
+        if(sk_kind()==SK_STOCK&&SK.stk){if(se.open&&h.idx<se.n)se.sel=h.idx;}
+        else if(sk_lib()){if(h.idx<lib.n){if(lib.row[h.idx]!=sk_item())library_focus(lib.row[h.idx]);else sk_info();}}   /* the one shown: its card */
         else SK.pick[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_CTL:
@@ -860,24 +860,31 @@ static void sk_tap(int x,int y)
         if(SK.sub==SB_COPY)SK.copy_row=h.idx;
         else if(SK.sub==SB_SETTINGS)SK.set_row=h.idx;
         else if(sk_kind()==SK_STOCK){
-            if(SK.stk){if(se.open&&h.idx<se.n)se.sel=h.idx;}
-            else SK.stk_row=h.idx&1;
+            if(se.open&&h.idx<se.n)se.sel=h.idx;
         }else if(!sk_lib()&&!SK.more)SK.row[mono_visit][sk_tool()]=h.idx;
         return;
     case HIT_BAR:case HIT_GRID:sk_value(&h,x,y);return;
+    case HIT_KEY:                           /* a key's sign at the foot: that key */
+        if(h.idx==OMK_KEY_UP||h.idx==OMK_KEY_DOWN)sk_updown(h.idx==OMK_KEY_UP?-1:1);
+        else if(h.idx==OMK_KEY_INFO)sk_info();
+        else if(h.idx==OMK_KEY_MENU&&(SK.sub||style.sheet||sk_place())){u32 was=tail;sk_menu(d);tail=was;}     /* a step back, never out */
+        return;
     case HIT_ITEM:
         t=sk_tool();
         if(style.sheet){sk_pick(h.idx-sk_now());return;}
         SK.rail=0;
         if(!SK.sub&&sk_more()){             /* tapped once it is picked, again it is done */
-            if(SK.grid==h.idx)sk_do();else SK.grid=h.idx;
+            if(SK.grid==h.idx){SK.opts=0;sk_do(h.idx);}else SK.grid=h.idx;
+            return;
+        }
+        if(SK.sub==SB_OPTIONS){
+            if(SK.opt==h.idx){SK.opts=1;sk_do(so_item[h.idx]);}else SK.opt=h.idx;
             return;
         }
         if(h.sector>=0){
             if(SK.sub==SB_COPY)SK.copy_row=h.sector;
             else if(SK.sub==SB_SETTINGS)SK.set_row=h.sector;
             else if(SK.sub==SB_NONE&&sk_kind()==SK_STOCK){
-                if(!SK.stk){sk_stock_go(h.sector,h.idx,h.sector);return;}
                 if(!se.open||h.sector>=se.n)return;
                 se.sel=h.sector;
             }else if(SK.sub==SB_NONE&&!sk_lib())SK.row[mono_visit][t]=h.sector;
@@ -912,7 +919,7 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
         if(sk_holding==2)return 1;
         sk_value(&sk_held,x,y);
         if(sk_held.kind==HIT_BAR&&!sk_lib()&&!sk_more())sk_peek(PEEK_HELD_MS);
-    }else sk_tap(x,y);
+    }else sk_tap(d,x,y);
     if(visit)sk_draw();
     return 1;
 }

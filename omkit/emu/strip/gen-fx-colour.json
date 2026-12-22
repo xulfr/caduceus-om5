@@ -1,6 +1,7 @@
 {"name": "gen-fx-colour", "about": "Detail with [CADCOLOR] effects = on: halation, glow and clarity, every number", "cadcolor": {"effects": "on"},
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,7", {"place": 7, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 6}],
   ["info", {"view": 1}],
   ["turn:sub+6", {"pick": 0, "row": 0, "param": 58}],

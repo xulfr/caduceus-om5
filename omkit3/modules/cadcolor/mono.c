@@ -764,7 +764,7 @@ int mono_prepare(struct mono_ui *ui, const struct mono_archive *a, struct mono_a
 void mono_commit(struct mono_ui *ui, const struct mono_archive *old, const struct mono_archive *next, u8 applied[3],
                  char gone[3][LOOK_NAME + 1])
 {
-    static const char *const done[] = {"Favourite updated", "Copy saved", "Copy renamed", "Copy deleted", "Changes saved",
+    static const char *const done[] = {"Favourite updated", "Copy saved", "Renamed", "Deleted", "Changes saved",
                                         "Home saved"};
     int at = ui->op_index;
 

@@ -1,7 +1,9 @@
 {"name": "gen-recipe-ok", "about": "On the Recipe screen OK shoots, as from anywhere (D90); the front dial and the trash do nothing",
  "steps": [
-  ["info", {"kind": 0}],
+  ["turn:sub+2", {"kind": 0}],
+  ["down", {}],
   ["on:rail,9", {"place": 9}],
+  ["on:item,3", {"grid": 3}],
   ["ok", {"sub": 1}],
   ["main+1", {"sub": 1, "dirty": 0}],
   ["delete", {"sub": 1, "dirty": 0}],

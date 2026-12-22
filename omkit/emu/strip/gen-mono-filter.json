@@ -1,7 +1,7 @@
 {"name": "gen-mono-filter", "about": "Mono Filter: none and eight filters, the strength, the trash, touch",
  "steps": [
-  ["info", {"kind": 0}],
-  ["info", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 4}],
+  ["down", {}],
   ["on:rail,2", {"place": 2, "tool": 1, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["down", {"rail": 1, "place": 2}],
   ["down", {"rail": 1, "place": 2}],

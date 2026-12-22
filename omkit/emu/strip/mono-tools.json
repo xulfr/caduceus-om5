@@ -1,7 +1,7 @@
 {"name": "mono-tools", "about": "Mono: every tool on the rail, its number changed and put back with the trash",
  "steps": [
-  ["info", {"kind": 0}],
-  ["info", {"kind": 1, "item": 4}],
+  ["sub+1", {"kind": 1, "item": 4}],
+  ["down"],
   ["on:rail,2", {"tool": 1, "now": 0, "param": -1}],
   ["sub-3", {"now": 3, "param": 1, "value": ">0"}],
   ["main+1", {"param": 1, "value": "+1", "dirty": 1}],

@@ -1,6 +1,7 @@
 {"name": "gen-hsl-sat", "about": "HSL, row 1: the twelve colours to their limits and back, the three views, touch",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,4", {"place": 4, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 3}],
   ["down", {"row": 1}],
   ["turn:sub+12", {"row": 1, "pick": 0, "param": 0, "keep": "m1"}],

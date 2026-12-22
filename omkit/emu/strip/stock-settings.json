@@ -1,8 +1,8 @@
-{"name": "stock-settings", "about": "Stock: a mode by the rear dial, its own settings changed, reset, undone; More",
+{"name": "stock-settings", "about": "Stock: a mode by the front dial, its own settings changed, reset, undone; More",
  "steps": [
-  ["sub-1", {"kind": 2, "visit": 1, "item": -19}],
-  ["sub+1", {"item": -18}],
-  ["on:rail,1", {"place": 1}],
+  ["main+1", {"kind": 2, "visit": 1, "item": -19}],
+  ["main-1", {"item": -18}],
+  ["down", {"place": 1, "rail": 0}],
   ["main+1", {"value": "+1"}],
   ["sub-1", {"row": 1}],
   ["main-1", {"value": "-1"}],

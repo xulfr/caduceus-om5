@@ -1,6 +1,7 @@
 {"name": "hsl-number", "about": "HSL: rows, the front dial, the rear dial over the colours, the trash, a slider by touch, a half-press",
  "steps": [
-  ["info", {"kind": 0}],
+  ["sub+2", {"kind": 0}],
+  ["down"],
   ["on:rail,4", {"tool": 3, "view": 0, "row": 0, "param": 12, "value": 1}],
   ["main+1", {"param": 12, "value": "+1", "dirty": 1}],
   ["sub-1", {"pick": 1, "param": 13}],

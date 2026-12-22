@@ -1,6 +1,7 @@
 {"name": "gen-ok-after-edit", "about": "One OK shoots after an edit left with MENU is saved",
  "steps": [
-  ["info", {"kind": 0}],
+  ["turn:sub+2", {"kind": 0}],
+  ["down", {}],
   ["on:rail,4", {"place": 4}],
   ["main+1", {"dirty": 1}],
   ["menu", {"rail": 1}],

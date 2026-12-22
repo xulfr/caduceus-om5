@@ -1,6 +1,7 @@
 {"name": "gen-base", "about": "Base: both rows along their lines, the blend's share, the trash, touch",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,1", {"place": 1, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 0}],
   ["down", {"row": 1, "rail": 0, "fold": 0}],
   ["down", {"rail": 1, "place": 1}],
@@ -19,8 +20,7 @@
   ["main+1", {"rail": 1, "place": 1, "dirty": 0}],
   ["info", {"rail": 1, "view": 0, "place": 1}],
   ["tap:360,120", {"rail": 1, "fold": 0}],
-  ["left", {"rail": 1, "place": 0}],
-  ["right", {"rail": 1, "place": 1}],
+  ["left", {"rail": 1, "place": 1}],
   ["sub-1", {"rail": 1, "place": 2}],
   ["sub+1", {"rail": 1, "place": 1}],
   ["up", {"rail": 0, "place": 1, "row": 0}],

@@ -1,6 +1,7 @@
 {"name": "gen-detail", "about": "Detail, effects off: sharpness, the five grain types and their strength, touch",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,7", {"place": 7, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 6}],
   ["down", {"row": 1, "rail": 0, "fold": 0}],
   ["down", {"rail": 1, "place": 7}],

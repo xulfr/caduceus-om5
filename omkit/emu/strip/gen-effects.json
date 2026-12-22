@@ -1,6 +1,7 @@
 {"name": "gen-effects", "about": "Effects: every choice, the number of the first three, the trash, touch",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,8", {"place": 8, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 7}],
   ["down", {"rail": 1, "place": 8}],
   ["down", {"rail": 1, "place": 8}],

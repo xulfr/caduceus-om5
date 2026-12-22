@@ -1,6 +1,7 @@
 {"name": "gen-mix", "about": "Channel mix: red, green and blue, hue and strength, to their limits and back, touch",
  "steps": [
-  ["info", {"kind": 0, "place": 0, "item": 0}],
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
   ["on:rail,5", {"place": 5, "rail": 0, "view": 0, "row": 0, "dirty": 0, "tool": 4}],
   ["down", {"row": 1, "rail": 0, "fold": 0}],
   ["down", {"rail": 1, "place": 5}],
