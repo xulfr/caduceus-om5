@@ -4,6 +4,7 @@ r"""Pack an omkit3/build.py camera card as a trial ZIP: the card folder, an OMKI
 flashed loader stays as it is.
 
     python3 omkit3/pack-card.py OUT card.zip [--debug] [--studio on|off] [--effects on|off]
+                                 [--bird left|right|sweep]
 
 OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy release's starter set (as on the 0.2.0 line). --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
 [core] log_level = debug and [debug] enabled = on; otherwise OUT/card-camera. Every built file must match OUT/manifest.json.
@@ -11,7 +12,9 @@ OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy relea
 --effects (default off, the owner's round 28 on the 0.2.0 line): on - Studio's glow, halation, clarity, Star Light, Soft
 Focus and Blur on the profiles' stills ([CADCOLOR] effects = on, [optics] effects = on, OMKit's image engine programs in
 OMKIT\DSP and its lens tables in OMKIT\LENS, checked by OMKit's
-tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neither."""
+tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neither.
+--bird: a test card for subject autofocus (omkit3/ext/cadbird): CADBIRD on, with a stand-in box at that place instead of a
+detector. Studio stays as --studio says."""
 import argparse
 from hashlib import sha256
 import json
@@ -26,6 +29,7 @@ ap.add_argument('output', type=Path)
 ap.add_argument('--debug', action='store_true')
 ap.add_argument('--studio', choices=('on', 'off'), default='on')
 ap.add_argument('--effects', choices=('on', 'off'), default='off')
+ap.add_argument('--bird', choices=('left', 'right', 'sweep'))
 args = ap.parse_args()
 
 manifest = json.loads((args.out / 'manifest.json').read_text())
@@ -89,6 +93,17 @@ if args.effects == 'on':                    # without the key: grain alone (an e
 if args.debug and args.studio == 'on':
     ini += ('; debug card: each Studio key, its page and control, to the log (WARN lines "trace:")\n'
             'trace = on\n')
+if args.bird:
+    src = args.out / ('debug/modules' if args.debug else 'modules') / 'CADBIRD.OMX'
+    data, w = src.read_bytes(), want[('debug/' if args.debug else '') + 'CADBIRD.OMX']
+    if w['size'] != len(data) or w['sha256'] != sha256(data).hexdigest():
+        ap.error('CADBIRD.OMX does not match the manifest')
+    files['OMKIT/EXT/CADBIRD.OMX'] = data
+    ini, n = re.subn(r'(?m)^CADDRV = on$', 'CADDRV = on\nCADBIRD = on', ini)
+    if n != 1:
+        ap.error('OMKIT.INI has no [extensions] CADDRV = on')
+    ini += ('\n[CADBIRD]\n; subject autofocus test, C-AF only. There is no detector: the box is a stand-in\n'
+            f'follow = on\n; off, left, right or sweep\ntest_box = {args.bird}\n')
 files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
 if args.studio == 'on':
     # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)
