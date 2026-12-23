@@ -1,0 +1,254 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Wed, 23 Dec 2026 23:49:29 +0000
+Subject: [PATCH] feat(core): core.folder_read, another module's folder read
+ only
+
+A module's files are in its own folder. Two modules that share a format needed the same files on the card twice: the film
+presets (OMKIT\FILMLOOK\*.ISP) are FILMLOOK's, and another module that shows them could not open them. The service
+core.folder_read (omk_folder.h, version 1) lists and opens the files of a named folder of OMKIT\, for reading only: no
+path, the folder never made, and the card's rules of file_open (not while it is off, asleep or lent to a computer).
+
+Host tests; not camera-tested.
+---
+ docs/sdk.md                  | 11 +++++++++
+ src/core/api.c               | 45 +++++++++++++++++++++++++++++++-----
+ src/core/include/omk_core.h  |  1 +
+ src/core/module.c            |  1 +
+ src/sdk/include/omk_folder.h | 25 ++++++++++++++++++++
+ tests/host/test_mod.c        | 39 +++++++++++++++++++++++++++++--
+ 6 files changed, 114 insertions(+), 8 deletions(-)
+ create mode 100644 src/sdk/include/omk_folder.h
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 1575860..c3f0ab9 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -432,6 +432,17 @@ The service needs no other module: without `CREATPRF` and `FILMLOOK` `core` puts
+ the screen it needs at the first `begin`. `begin` answers 0 also when that did not work (the log says why); every `draw`
+ then answers -4. A sample owner: `src/platform/om5m2/fw1100/ext/drawx/`.
+ 
++### 4.14d. Another module's folder, read only (`core.folder_read`)
++
++A module's files are in its own folder ([4.5](#45-files-in-the-module-folder)). For a format two modules share, `core` offers the service
++`core.folder_read` (`omk_folder.h`, version 1): the files of a named folder of `OMKIT\`, for reading only, so the card
++holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was made for.
++
++| Function | Where | Meaning |
++|---|---|---|
++| `list(m, folder, pattern, names, max)` | init or core task | as `file_list_long`, of `folder` (an 8.3 name without extension); 0 when it is not there - it is never made |
++| `open(m, folder, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
++
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/api.c b/src/core/api.c
+index b314fa8..77541f6 100644
+--- a/src/core/api.c
++++ b/src/core/api.c
+@@ -13,6 +13,7 @@
+ #include "omk_nd.h"
+ #include "omk_store.h"
+ #include "omk_svc.h"
++#include "omk_folder.h"
+ 
+ static void api_log(omk_mod *m, int level, const char *fmt, ...)
+ {
+@@ -149,8 +150,8 @@ static u32 api_file_write(omk_file *f, const void *buf, u32 len)
+ /* Every findnext reads the folder from its start again (the firmware's walk): the count is capped */
+ #define LIST_SCAN_MAX 256
+ 
+-/* The files of the module folder: names of `stride` bytes (13 - 8.3 only; OMK_NAME_MAX - long names too) */
+-static u32 file_list(omk_mod *m, const char *pattern, char *names, u32 stride, u32 max)
++/* The files of dir (0: the module's own folder, made if missing): names of `stride` bytes (13 - 8.3 only; OMK_NAME_MAX - long names too) */
++static u32 file_list(omk_mod *m, const char *dir, const char *pattern, char *names, u32 stride, u32 max)
+ {
+     static u8 entry[DRV_FIND_ENTRY];        /* core task only */
+     char path[OMK_PATH_MAX], n[OMK_NAME_MAX];
+@@ -168,8 +169,9 @@ static u32 file_list(omk_mod *m, const char *pattern, char *names, u32 stride, u
+             return 0;
+         }
+     }
+-    mod_dir(m);
+-    if (omk_path(path, m->name, pattern))
++    if (!dir)
++        mod_dir(m);
++    if (omk_path(path, dir ? dir : m->name, pattern))
+         return 0;
+     mem_set(entry, 0, sizeof(entry));
+     h = drv_findfirst(path, entry);
+@@ -200,12 +202,43 @@ static u32 file_list(omk_mod *m, const char *pattern, char *names, u32 stride, u
+ 
+ static u32 api_file_list(omk_mod *m, const char *pattern, char (*names)[13], u32 max)
+ {
+-    return file_list(m, pattern, names ? names[0] : 0, 13, max);
++    return file_list(m, 0, pattern, names ? names[0] : 0, 13, max);
+ }
+ 
+ static u32 api_file_list_long(omk_mod *m, const char *pattern, char (*names)[OMK_NAME_MAX], u32 max)
+ {
+-    return file_list(m, pattern, names ? names[0] : 0, OMK_NAME_MAX, max);
++    return file_list(m, 0, pattern, names ? names[0] : 0, OMK_NAME_MAX, max);
++}
++
++/* core.folder_read (omk_folder.h): another module's folder, read only and never made */
++static u32 folder_list(omk_mod *m, const char *folder, const char *pattern, char (*names)[OMK_NAME_MAX], u32 max)
++{
++    char dir[13];
++
++    return !m || !folder || omk_name83(dir, folder, 0) ? 0 :
++           file_list(m, dir, pattern, names ? names[0] : 0, OMK_NAME_MAX, max);
++}
++
++static omk_file *folder_open(omk_mod *m, const char *folder, const char *name)
++{
++    char dir[13], n[OMK_NAME_MAX], path[OMK_PATH_MAX];
++    int lfn = 0;
++
++    if (!m || !folder || !name || omk_name83(dir, folder, 0) ||
++        (omk_name83(n, name, 1) && (omk_name_long(n, name) || !(lfn = 1))) || omk_path(path, dir, n))
++        return 0;
++    if (!power_running() || !drv_card_mounted())    /* power-off, sleep, or USB Storage owns the card */
++        return 0;
++    return lfn ? drv_fopen_long(path, "r") : drv_fopen(path, "r");
++}
++
++static const omk_folder folder_svc = {OMK_FOLDER_VERSION, sizeof(omk_folder), folder_list, folder_open};
++
++/* module.c, with the platform's offers: before any extension loads */
++void folder_offer(void)
++{
++    if (svc_offer_core(OMK_FOLDER_SVC, OMK_FOLDER_VERSION, &folder_svc, sizeof(folder_svc)))
++        log_printf(OMK_LOG_WARN, "folder read: the service not offered");
+ }
+ 
+ static void api_file_close(omk_file *f)
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 1bdd13d..58a1fa0 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -89,6 +89,7 @@ int grain_hooked(void);                     /* 1: the look's job hooks in (by th
+ const char *grain_owner(void);              /* the grain service's module, 0 - none (core's summary, main.c) */
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
++void folder_offer(void);                    /* core.folder_read offered (module.c), api.c */
+ void stillready_offer(void);                /* core.stills_ready offered (module.c, with core.stills_fx) */
+ void stillready_drop_module(struct omk_mod *m);   /* a holder failed: its keys go */
+ void stillready_release(void);              /* power.c's hook: power-off or sleep, nothing waits */
+diff --git a/src/core/module.c b/src/core/module.c
+index c6ac17a..c82d668 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -858,6 +858,7 @@ static int extensions_load(void)
+         drv_offers();                       /* the platform's events and core's services for it, before anyone looks */
+         grain_offer();                      /* core.stills_fx */
+         stillready_offer();                 /* core.stills_ready */
++        folder_offer();                     /* core.folder_read */
+         foreign_claims();
+     }
+     if (!cfg_bool("modules", "enabled", 1)) {  /* OMKit's own switch: no extension either */
+diff --git a/src/sdk/include/omk_folder.h b/src/sdk/include/omk_folder.h
+new file mode 100644
+index 0000000..7bd3efe
+--- /dev/null
++++ b/src/sdk/include/omk_folder.h
+@@ -0,0 +1,25 @@
++/* The service "core.folder_read" (core, api.c): files of another module's folder on the card, read only. A module's own
++ * files are its folder's (file_open, file_list); this is for a format two modules share, so its files are on the card
++ * once: the film presets (OMKIT\FILMLOOK\*.ISP) are FILMLOOK's, and any module that knows docs/formats/isp.md can show them.
++ * Found with svc_find(self, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, ...).
++ *
++ * folder: a folder of OMKIT\, 1..8 characters A-Z 0-9 _ (no path). It is never made: a folder that is not there has no
++ *   files. The same rules as file_open and file_list_long: from the module's init and the core task only, not while the
++ *   camera is off, asleep or gives the card to a computer.
++ * list(m, folder, pattern, names, max): as file_list_long - the number of names, in the folder's own order.
++ * open(m, folder, name): for reading, an 8.3 name or a long one as list gives it; 0 - not there. Read and closed with
++ *   file_read and file_close. */
++#ifndef OMK_FOLDER_H
++#define OMK_FOLDER_H
++#include "omk_api.h"
++
++#define OMK_FOLDER_SVC "core.folder_read"
++#define OMK_FOLDER_VERSION 1
++
++typedef struct {
++    u32 version, size;
++    u32 (*list)(omk_mod *m, const char *folder, const char *pattern, char (*names)[OMK_NAME_MAX], u32 max);
++    omk_file *(*open)(omk_mod *m, const char *folder, const char *name);
++} omk_folder;
++
++#endif
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 20fa895..4504767 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -17,6 +17,7 @@
+ #include "omk_isp.h"
+ #include "omk_nd.h"
+ #include "omk_svc.h"
++#include "omk_folder.h"
+ #include "omk_hook.h"
+ #include "omk_ext.h"
+ #include "host_drv.h"
+@@ -448,6 +449,40 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+     f = api->file_open(m, "out.txt", "r");
+     CHECK(f != 0);
+     api->file_close(f);
++    {   /* core.folder_read: another folder's files, read only; never made, no path, the card's rules */
++        const void *t = 0;
++        const omk_folder *fr;
++        char nl[4][OMK_NAME_MAX], p[256], text[8] = "";
++        FILE *h;
++
++        CHECK(api->svc_find(m, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, &t, 0) == 0 && t);
++        fr = t;
++        host_find = 1;
++        CHECK(fr && fr->list(m, "FILMLOOK", "*.ISP", nl, 4) == 0 && !fr->open(m, "FILMLOOK", "A.ISP"));
++        snprintf(p, sizeof(p), "%s/FILMLOOK", host_dir);
++        CHECK(access(p, F_OK) != 0);        /* asked for, not made */
++        CHECK(!mkdir(p, 0777));
++        snprintf(p, sizeof(p), "%s/FILMLOOK/My own film.ISP", host_dir);
++        h = fopen(p, "w");
++        CHECK(h != 0);
++        if (h) {
++            fputs("film", h);
++            fclose(h);
++        }
++        CHECK(fr->list(m, "filmlook", "*.ISP", nl, 4) == 1 && !strcmp(nl[0], "My own film.ISP"));
++        f = fr->open(m, "FILMLOOK", nl[0]);
++        CHECK(f && api->file_read(f, text, 7) == 4 && !strcmp(text, "film"));
++        api->file_close(f);
++        CHECK(!fr->open(m, "..", "A.ISP") && !fr->open(m, "A\\B", "A.ISP") && !fr->open(m, "FILMLOOK", "..\\OMKIT.INI") &&
++              !fr->list(m, "FILM.LK", "*.ISP", nl, 4) && !fr->list(m, 0, "*.ISP", nl, 4) && !fr->open(m, 0, "A.ISP"));
++        host_unmounted = 1;                 /* USB Storage */
++        CHECK(!fr->list(m, "FILMLOOK", "*.ISP", nl, 4) && !fr->open(m, "FILMLOOK", "My own film.ISP"));
++        host_unmounted = 0;
++        host_find = 0;
++        unlink(p);
++        snprintf(p, sizeof(p), "%s/FILMLOOK", host_dir);
++        rmdir(p);
++    }
+     the_api = api;
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == 0);
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_REPLACE, 1, h_replace_lo, 0) == 0);
+@@ -695,7 +730,7 @@ static void test_load(void)
+         /* after the modules: a running provider is found by anyone, an offer is refused */
+         const void *t = 0;
+ 
+-        CHECK(svc_count() == 2 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
++        CHECK(svc_count() == 3 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
+         CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
+         log_flush();
+         t = read_text("LOG/CORE.LOG");
+@@ -828,7 +863,7 @@ static void test_fail(void)
+     CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
+     CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
+     CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
+-    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 1);   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 2);   /* API 23 */
+     free(t);
+     t = read_text("STORE/HELLO.STA");
+     CHECK(!t);
+-- 
+2.43.0
+
