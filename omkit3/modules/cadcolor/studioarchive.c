@@ -1,12 +1,15 @@
 #include "studioarchive.h"
 #include "recfile.h"
+#include "lookbank.h"
 #include "workspace.h"
 
 typedef char studio_rgb_follows_base[WP_RGB==WP_BASE+RX_RGB-RX_BASE?1:-1];   /* field_adj */
 typedef char studio_adj_is_ws[STUDIO_ADJ==WP_COUNT && STUDIO_ADJ_V1==WP_V1_COUNT?1:-1];
 
 static const char *const paths[]={"STUDY2A.DAT","STUDY2B.DAT"};
-static u8 bank_buf[LOOK_FILE_MAX+1];
+typedef char studio_favs_fit[LOOK_MAX==32?1:-1];   /* rec_head.builtin_favs: a bit a look */
+static u8 bank_buf[BANK_FILE_MAX];
+const char *studio_bank="STUDIO.BIN";
 
 static int bounded(int value,int limit){return value>=-limit && value<=limit;}
 static int valid_copy(const struct studio_copy *c)
@@ -192,7 +195,7 @@ static int read_slot(const omk_api *api,omk_mod *m,int slot,struct studio_archiv
     int n=out && slot==loaded?loaded_n:rec_load(api,m,paths[slot],rec_buf,REC_BUF);
     loaded=n>0?slot:-1;loaded_n=n;
     if(n<=0)return n;
-    if(!rec_head_read(rec_buf,(u32)n,slot,&h) || h.kind!=REC_COLOUR || h.count>STUDIO_COPIES || (h.builtin_favs>>LOOK_MAX))
+    if(!rec_head_read(rec_buf,(u32)n,slot,&h) || h.kind!=REC_COLOUR || h.count>STUDIO_COPIES)
         return -1;
     if(out){clear(out);out->generation=h.generation;out->bank=h.bank;out->count=h.count;out->home=h.home;}
     u32 at=REC_HEAD,length,flags;
@@ -252,10 +255,8 @@ int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
     loaded=-1;
     if(api->card_busy()!=0 || next->generation==0xffffffffu)return 0;
     /* Read back the mounted bank and the card's newest generation before touching either slot */
-    omk_file *f=api->file_open(m,"STUDIO.BIN","r");
-    if(!f)return 0;
-    u32 n=api->file_read(f,bank_buf,sizeof(bank_buf));api->file_close(f);
-    if(looks_crc32(bank_buf,n)!=next->bank)return 0;
+    u32 n=bank_file(api,m,studio_bank,"LOOKS.BIN",bank_buf,sizeof(bank_buf));
+    if(!n || looks_crc32(bank_buf,n)!=next->bank)return 0;
     int at=newest(api,m,&gen,&crc);
     if(at<0)return 0;
     if(!at)gen=crc=0;

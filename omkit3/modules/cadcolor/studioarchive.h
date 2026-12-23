@@ -47,6 +47,8 @@ struct studio_archive {
 /* The newest verified generation for this bank. 1 - writable (also: nothing on the card yet); 0 - a pair that exists but
  * is unreadable, left as it is (read only) */
 int studio_read(const omk_api *,omk_mod *,u32 bank,struct studio_archive *);
+/* The card's look file the library was read beside (its CRC is `bank`): studio_write reads it back */
+extern const char *studio_bank;
 /* next carries the generation and CRC read from the card; writes generation + 1. 1 - written, verified */
 int studio_write(const omk_api *,omk_mod *,struct studio_archive *);
 #endif

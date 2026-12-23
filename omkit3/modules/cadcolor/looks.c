@@ -82,7 +82,7 @@ int looks_parse(const u8 *buf, u32 len, look_t *out)
     if (!buf || len < 32 + 80 || len > LOOK_FILE_MAX || buf[0] != 'O' || buf[1] != 'M' || buf[2] != '5' || buf[3] != 'F')
         return -1;
     n = buf[14] | (u32)buf[15] << 8;
-    if (le32(buf + 4) != len || (buf[12] | buf[13] << 8) != 1 || n < 1 || n > LOOK_MAX || len != 32 + 80 * n)
+    if (le32(buf + 4) != len || (buf[12] | buf[13] << 8) != 1 || n < 1 || n > LOOK_OM5_MAX || len != 32 + 80 * n)
         return -1;
     if (le32(buf + 8) != looks_crc32(buf + 12, len - 12))
         return -1;
