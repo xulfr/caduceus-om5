@@ -18,6 +18,15 @@ def js(**request):
     return json.loads(out.stdout)
 
 
+class OtherCamerasTests(unittest.TestCase):
+    """looklab/bank.js: the OM-3's and E-P7's files. The files the two projects released were read and written back byte for
+    byte when this was made (docs/FORMATS.md); they are not kept here"""
+
+    def test_bank(self):
+        out = subprocess.run(['node', str(ROOT / 'tests/bank_test.cjs')], text=True, capture_output=True)
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, 'ok'), out.stderr)
+
+
 class LooksTests(unittest.TestCase):
     def test_library_and_starter(self):
         library = json.loads((ROOT / 'looklab/films.json').read_text())['films']

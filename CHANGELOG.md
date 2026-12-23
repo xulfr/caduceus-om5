@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Studio reads the look files of Caduceus for OM-3 (`FILMS.BIN`, `LOOKS.BIN`) and for E-P7 (`LOOKS.BIN`) as they are, and
+  LookLab opens and saves them. `STUDIO.BIN` cards stay as they were. Not camera-tested.
+  [What carries over](docs/FORMATS.md#looks-from-other-cameras).
+- Recipes can be saved on a card that has only a `LOOKS.BIN`; before, every save there failed.
+
 ## v0.3.0-alpha1
 
 The first release on [OMKit](https://github.com/necrostaz/omkit): Studio, a recipe editor on the camera, run from the

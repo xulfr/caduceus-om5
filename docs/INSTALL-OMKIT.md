@@ -127,6 +127,10 @@ Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/lookla
 replace `OMKIT/CADCOLOR/STUDIO.BIN` on the card with it. They take the place of the built-in colour recipes. Recipes
 you saved on the camera stay; favourite marks on built-in ones are cleared.
 
+From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS.BIN`) or for E-P7 (`LOOKS.BIN`) works too:
+copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
+opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
+
 ## Updating
 
 Copy the new release's `OMKIT` folder over the old one, keeping the files listed above, then switch off for 10 seconds.

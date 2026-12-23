@@ -7,7 +7,17 @@
 
 const SECTORS = ['Yellow', 'Orange', 'Orange-red', 'Red', 'Magenta', 'Violet', 'Blue', 'Blue-cyan', 'Cyan', 'Green-cyan', 'Green', 'Yellow-green'];
 const SWATCH = ['#f2d600', '#f59a00', '#f05a00', '#e0102a', '#d4157a', '#7a33cc', '#2a4fd8', '#1f8fe0', '#12b8c8', '#10b87a', '#3aa935', '#a3c81e'];
+const BANK = typeof module !== 'undefined' ? require('./bank.js') : LookBank;   // the other two cameras' files
 const MAX_FILMS = 10, NAME_MAX = 12;
+// What a save makes: the file's name, how many looks it holds, where it goes
+const TARGETS = {
+  om5: { file: 'STUDIO.BIN', max: MAX_FILMS, make: (films) => looksBin(films.map(forStudioBin)), put: 'On the SD card, replace the one in OMKIT/CADCOLOR.',
+    hint: 'For the current release of Caduceus for OM-5. Put it in the folder OMKIT/CADCOLOR, over the one there. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
+  om3: { file: 'FILMS.BIN', max: 20, make: BANK.filmsBin, put: 'OM-3: OM3MOD. OM-5: OMKIT/CADCOLOR.',
+    hint: 'The same file for both cameras, with all the settings. OM-3: the folder OM3MOD (Caduceus for OM-3 v0.41 or later). OM-5: the folder OMKIT/CADCOLOR, beside STUDIO.BIN, which it goes before (needs a release after v0.3.0-alpha1).' },
+  ep7: { file: 'LOOKS.BIN', max: 32, make: BANK.ep7Bin, put: 'E-P7: EP7MOD. OM-5: OMKIT/CADCOLOR.',
+    hint: 'The same file for both cameras. E-P7: the folder EP7MOD. OM-5: the folder OMKIT/CADCOLOR, beside STUDIO.BIN, which it goes before (needs a release after v0.3.0-alpha1).' },
+};
 const RANGE = { hue: 7, light: 7, sat: 5, wb: 7, contrast: 2, sharpness: 2, shading: 5, tone: 7 };
 const SAMPLES = [['frames', 'Picture frames'], ['portrait', 'Portrait'], ['taxi', 'Yellow taxi'], ['meadow', 'Mountain meadow'], ['ocean', 'Harbour']];
 const STORE = 'caduceus-om5-looklab/1';
@@ -60,9 +70,12 @@ function looksBin(films) {
   return out;
 }
 
+// A look as STUDIO.BIN can hold it: its own settings, the rest left behind
+function forStudioBin(f) { return { ...fromLib(f), sharpness: Math.max(-RANGE.sharpness, f.sharpness) }; }
+
 function readLooks(buf) {
   const b = new Uint8Array(buf), dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length < 112 || String.fromCharCode(...b.subarray(0, 4)) !== 'OM5F') throw new Error('This is not a STUDIO.BIN or LOOKS.BIN for the OM-5 (an OM-3 file is a different format).');
+  if (b.length < 112 || String.fromCharCode(...b.subarray(0, 4)) !== 'OM5F') throw new Error('This is not a look file from Caduceus for OM-5, OM-3 or E-P7.');
   const n = dv.getUint16(14, true);
   if (dv.getUint32(4, true) !== b.length || dv.getUint16(12, true) !== 1 || n < 1 || n > MAX_FILMS || b.length !== 32 + 80 * n) throw new Error('The file is damaged (length).');
   if (dv.getUint32(8, true) !== crc32(b.subarray(12))) throw new Error('The file is damaged (checksum).');
@@ -90,10 +103,10 @@ function readLooks(buf) {
 // ---------------------------------------------------------------- state
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const c of kids) e.append(c); return e; };
-let library = [], films = [], sel = 0, tab = 'sat', srcData = null, showOriginal = false, sample = 'frames';
+let library = [], films = [], sel = 0, tab = 'sat', srcData = null, showOriginal = false, sample = 'frames', target = 'om5';
 
-function save() { try { localStorage.setItem(STORE, JSON.stringify({ films, sel, sample })); } catch (e) { /* private mode */ } }
-function load() { try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.films) && s.films.length) { films = s.films; sel = Math.min(s.sel | 0, films.length - 1); sample = s.sample || sample; return true; } } catch (e) { /* none */ } return false; }
+function save() { try { localStorage.setItem(STORE, JSON.stringify({ films, sel, sample, target })); } catch (e) { /* private mode */ } }
+function load() { try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.films) && s.films.length) { films = s.films; sel = Math.min(s.sel | 0, films.length - 1); sample = s.sample || sample; target = TARGETS[s.target] ? s.target : target; return true; } } catch (e) { /* none */ } return false; }
 const cur = () => films[sel];
 const sgn = (v) => (v > 0 ? '+' + v : v === 0 ? '±0' : String(v));
 function say(text, bad) { const m = $('msg'); m.textContent = text; m.className = bad ? 'msg bad' : 'msg'; }
@@ -105,15 +118,17 @@ function drawList() {
     ul.append(el('li', { class: k === sel ? 'on' : '', onclick: () => { sel = k; drawAll(); } },
       el('span', { class: 'num' }, String(k + 1)), el('span', { class: 'nm' }, f.name || '(no name)')));
   });
-  $('count').textContent = `${films.length} of ${MAX_FILMS}`;
-  $('add').disabled = $('dup').disabled = films.length >= MAX_FILMS;
+  const { max, file, hint } = TARGETS[target];
+  $('count').textContent = `${films.length} of ${max}`;
+  $('add').disabled = $('dup').disabled = films.length >= max;
+  $('target').value = target; $('savebin').textContent = `Save ${file}`; $('where').textContent = hint;
   $('del').disabled = films.length <= 1; $('up').disabled = sel === 0; $('down').disabled = sel >= films.length - 1;
 }
 
-function slider(label, get, set, n, colour) {
-  const val = el('output', {}, sgn(get()));
-  const inp = el('input', { type: 'range', min: -n, max: n, step: 1, value: get(), 'aria-label': label,
-    oninput: () => { set(Number(inp.value)); val.textContent = sgn(get()); changed(); }, ondblclick: () => { inp.value = 0; set(0); val.textContent = sgn(0); changed(); } });
+function slider(label, get, set, n, colour, lo = -n) {
+  const val = el('output', {}, lo < 0 ? sgn(get()) : String(get()));
+  const inp = el('input', { type: 'range', min: lo, max: n, step: 1, value: get(), 'aria-label': label,
+    oninput: () => { set(Number(inp.value)); val.textContent = lo < 0 ? sgn(get()) : String(get()); changed(); }, ondblclick: () => { inp.value = 0; set(0); val.textContent = lo < 0 ? sgn(0) : '0'; changed(); } });
   return el('label', { class: 'row' }, el('span', { class: 'lbl' }, colour ? el('i', { class: 'sw', style: `background:${colour}` }) : '', label), inp, val);
 }
 
@@ -122,6 +137,7 @@ function drawEditor() {
   const name = el('input', { type: 'text', value: f.name, maxlength: NAME_MAX, id: 'name', 'aria-label': 'Look name',
     oninput: () => { f.name = name.value; const p = nameProblem(f.name); say(p || '', !!p); drawList(); save(); } });
   ed.append(el('div', { class: 'namerow' }, el('label', { for: 'name' }, 'Name'), name, el('span', { class: 'hint' }, `${NAME_MAX} characters`)));
+  if (f.only) ed.append(el('p', { class: 'hint' }, f.only === 'ep7' ? 'A black and white look: only an E-P7 file can hold it, and the preview shows it in colour.' : 'A look with a Channel Swap: only an OM-3 file can hold it, and the preview does not show the swap.'));
   const tabs = el('div', { class: 'tabs', role: 'tablist' });
   for (const [id, label] of [['sat', 'Saturation'], ['hue', 'Hue'], ['light', 'Lightness']]) tabs.append(el('button', { class: tab === id ? 'on' : '', role: 'tab', 'aria-selected': tab === id, onclick: () => { tab = id; drawEditor(); } }, label));
   ed.append(el('h3', {}, 'Colour wheel'), tabs);
@@ -133,7 +149,7 @@ function drawEditor() {
   ed.append(el('h3', {}, 'Tone'), el('div', { class: 'grid' },
     slider('Shadows', () => f.shadows, (v) => { f.shadows = v; }, RANGE.tone), slider('Midtones', () => f.midtones, (v) => { f.midtones = v; }, RANGE.tone),
     slider('Highlights', () => f.highlights, (v) => { f.highlights = v; }, RANGE.tone), slider('Contrast', () => f.contrast, (v) => { f.contrast = v; }, RANGE.contrast),
-    slider('Sharpness', () => f.sharpness, (v) => { f.sharpness = v; }, RANGE.sharpness), slider('Shading', () => f.shading, (v) => { f.shading = v; }, RANGE.shading)));
+    slider('Sharpness', () => f.sharpness, (v) => { f.sharpness = v; }, RANGE.sharpness, '', target === 'om3' || f.sharpness < -2 ? -5 : -2), slider('Shading', () => f.shading, (v) => { f.shading = v; }, RANGE.shading)));
   const on = el('input', { type: 'checkbox', id: 'wbon', onchange: () => { f.wb = on.checked ? [0, 0] : null; changed(); drawEditor(); } }); on.checked = !!f.wb;
   ed.append(el('h3', {}, 'White balance shift'), el('label', { class: 'check', for: 'wbon' }, on, ' This look sets the A/B and G/M shift (otherwise the camera sets both to 0)'));
   if (f.wb) ed.append(el('div', { class: 'grid' }, slider('A/B (amber +)', () => f.wb[0], (v) => { f.wb[0] = v; }, RANGE.wb), slider('G/M (green +)', () => f.wb[1], (v) => { f.wb[1] = v; }, RANGE.wb)));
@@ -152,7 +168,49 @@ function drawEditor() {
     }
     ed.append(row);
   }
+  drawMore(f, ed);
   ed.append(el('p', { class: 'hint' }, 'Sharpness is not shown in the preview. The shift is applied to whatever white balance mode the camera is on.'));
+}
+
+// The settings the OM-3's and E-P7's files have and STUDIO.BIN has not
+function drawMore(f, ed) {
+  const more = Object.keys(BANK.MORE).some((k) => f[k] != null && JSON.stringify(f[k]) !== JSON.stringify(BANK.MORE[k]));
+  if (target === 'om5' && !more) return;
+  const row = (label, key, n, lo) => slider(label, () => f[key] || 0, (v) => { f[key] = v; }, n, '', lo);
+  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'In the files for the OM-3 and the E-P7, not in STUDIO.BIN. The preview does not show them.'));
+  const grid = el('div', { class: 'grid' }, row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, 0), row('Grain', 'grain', 3, 0));
+  ed.append(grid);
+  const split = (at) => (v) => { f.split = [...(f.split || BANK.MORE.split)]; f.split[at] = v; };
+  for (const [label, at] of [['Shadows', 0], ['Highlights', 2]]) {
+    const c = el('select', { 'aria-label': `${label} tint colour`, onchange: () => { split(at)(Number(c.value)); changed(); } });
+    SECTORS.forEach((s, i) => { const o = el('option', { value: i }, s); if ((f.split || BANK.MORE.split)[at] === i) o.selected = true; c.append(o); });
+    ed.append(el('label', { class: 'check' }, `${label} tint `, c), slider(`${label} tint`, () => (f.split || BANK.MORE.split)[at + 1], split(at + 1), 10, '', 0));
+  }
+  ed.append(row('Tint balance', 'balance', 5));
+  const kept = [(f.rgb || []).some(Boolean) && 'RGB curves', (f.mix || []).some(Boolean) && 'a colour mix'].filter(Boolean);
+  if (kept.length) ed.append(el('p', { class: 'hint' }, `This look also has ${kept.join(' and ')}. LookLab keeps them as they are.`));
+}
+
+// What the looks lose in the file being saved, for the message under the button
+function lostText() {
+  const all = {};
+  films.forEach((f) => (BANK.lost(f, target) || []).forEach((w) => { (all[w] = all[w] || []).push(f.name); }));
+  const parts = Object.entries(all).map(([what, names]) => `${what} (${names.length > 3 ? `${names.length} looks` : names.join(', ')})`);
+  return parts.length ? ` Not in this file: ${parts.join('; ')}.` : '';
+}
+function saveFile() {
+  const { file, max, make, put } = TARGETS[target], out = films.filter((f) => !BANK.lost(f, target)).map((f) => f.name);
+  if (out.length) throw new Error(`${out.join(', ')}: ${target === 'ep7' ? 'a Channel Swap look is for the OM-3 only' : target === 'om3' ? 'a black and white look is for the E-P7 only' : 'black and white and Channel Swap looks are for their own camera only'}. Remove ${out.length > 1 ? 'them' : 'it'} first.`);
+  if (films.length > max) throw new Error(`${file} holds ${max} looks: remove ${films.length - max} first.`);
+  for (const f of films) { const p = nameProblem(f.name); if (p) throw new Error(`${f.name || 'A look'}: ${p}`); }
+  const b = make(films); download(b, file);
+  say(`${file} saved (${films.length} looks, ${b.length} bytes). ${put} If your browser added a number to the name, rename it to ${file}.${lostText()}`);
+}
+function openFile(buf) {
+  const other = BANK.readBank(buf);
+  if (!other) return { films: readLooks(buf), camera: 'om5', dropped: false };
+  if (!other.films.length) throw new Error('There are no looks in this file.');
+  return other;
 }
 
 let pending = 0;
@@ -183,7 +241,7 @@ function fillLibrary() {
   const groups = { neg: 'Colour negative', slide: 'Slide film', fuji: 'Fujifilm simulations', instant: 'Instant film', print: 'Cinema print' };
   for (const [g, label] of Object.entries(groups)) { const og = el('optgroup', { label }); library.filter((f) => f.group === g).forEach((f) => og.append(el('option', { value: f.name, title: f.desc }, f.name))); if (og.children.length) s.append(og); }
 }
-const fromLib = (f) => ({ name: f.name, hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights, ...(f.wb_mode ? { wb_mode: f.wb_mode } : {}), ...(f.kelvin ? { kelvin: f.kelvin } : {}) });
+const fromLib = (f) => ({ name: f.name, hue: [...f.hue], light: [...f.light], sat: [...f.sat], wb: f.wb ? [...f.wb] : null, contrast: f.contrast, sharpness: f.sharpness, shading: f.shading, shadows: f.shadows, midtones: f.midtones, highlights: f.highlights, ...(f.wb_mode ? { wb_mode: f.wb_mode } : {}), ...(f.kelvin ? { kelvin: f.kelvin } : {}) });   // no more than STUDIO.BIN holds
 
 async function start() {
   try { library = (await (await fetch('films.json')).json()).films; } catch (e) { library = []; }
@@ -193,19 +251,22 @@ async function start() {
   const ss = $('sample'); SAMPLES.forEach(([id, label]) => ss.append(el('option', { value: id }, label))); ss.value = sample;
   ss.onchange = () => loadSample(ss.value);
   $('photo').onchange = (e) => { const file = e.target.files[0]; if (!file) return; const img = new Image(); img.onload = () => { setImage(img); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(file); };
-  $('lib').onchange = (e) => { const f = library.find((x) => x.name === e.target.value); e.target.value = ''; if (!f || films.length >= MAX_FILMS) return; films.push(fromLib(f)); sel = films.length - 1; drawAll(); say(f.desc); };
+  $('lib').onchange = (e) => { const f = library.find((x) => x.name === e.target.value); e.target.value = ''; if (!f || films.length >= TARGETS[target].max) return; films.push(fromLib(f)); sel = films.length - 1; drawAll(); say(f.desc); };
+  $('target').onchange = (e) => { target = e.target.value; drawAll(); say(lostText().trim()); };
   $('add').onclick = () => { films.push(blank()); sel = films.length - 1; drawAll(); };
   $('dup').onclick = () => { const c = clone(cur()); films.splice(sel + 1, 0, c); sel++; drawAll(); };
   $('del').onclick = () => { films.splice(sel, 1); sel = Math.min(sel, films.length - 1); drawAll(); };
   $('up').onclick = () => { [films[sel - 1], films[sel]] = [films[sel], films[sel - 1]]; sel--; drawAll(); };
   $('down').onclick = () => { [films[sel + 1], films[sel]] = [films[sel], films[sel + 1]]; sel++; drawAll(); };
   $('reset').onclick = () => { const n = cur().name; const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
-  $('savebin').onclick = () => { try { const b = looksBin(films); download(b, 'STUDIO.BIN'); say(`STUDIO.BIN saved (${films.length} looks, ${b.length} bytes). On the SD card, replace the one in OMKIT/CADCOLOR. If your browser added a number to the name, rename it to STUDIO.BIN.`); } catch (e) { say(e.message, true); } };
-  $('openbin').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try { films = readLooks(await file.arrayBuffer()); sel = 0; drawAll(); say(`${file.name}: ${films.length} looks opened.`); } catch (err) { say(err.message, true); } };
+  $('savebin').onclick = () => { try { saveFile(); } catch (e) { say(e.message, true); } };
+  $('openbin').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try {
+    const got = openFile(await file.arrayBuffer()); films = got.films; target = got.camera; sel = 0; drawAll();
+    say(`${file.name}: ${films.length} looks opened${{ om5: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[target]}.${got.dropped ? ' Its film ISO settings are not kept.' : ''}`); } catch (err) { say(err.message, true); } };
   $('starter').onclick = () => { films = starter.map((n) => library.find((f) => f.name === n)).filter(Boolean).map(fromLib); sel = 0; drawAll(); say('The ten starter looks.'); };
   const v = $('view'), hold = (on) => () => { showOriginal = on; drawPreview(); };
   v.addEventListener('pointerdown', hold(true)); v.addEventListener('pointerup', hold(false)); v.addEventListener('pointerleave', hold(false));
   drawList(); drawEditor(); loadSample(sample);
 }
 if (typeof document !== 'undefined') start();
-if (typeof module !== 'undefined') module.exports = { looksBin, readLooks, crc32, blank, nameProblem };
+if (typeof module !== 'undefined') module.exports = { looksBin, readLooks, forStudioBin, crc32, blank, nameProblem };

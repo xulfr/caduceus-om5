@@ -45,6 +45,44 @@ that fails is ignored as a whole. Writers: `card/mklooks.py`, LookLab (`looklab/
 On Caduceus for OMKit (the `omkit/` line, not released) the same file goes in `C:\OMKIT\CADCOLOR\LOOKS.BIN`:
 CADCOLOR reads it with the same checks ([omkit/README.md](../omkit/README.md)).
 
+## Looks from other cameras
+
+Since CADCOLOR 0.65 (after v0.3.0-alpha1; not camera-tested) Studio also reads the look files of the other two Caduceus
+projects, unchanged and under their own names, from `C:\OMKIT\CADCOLOR`:
+
+| File | Magic | From | Looks |
+|---|---|---|---|
+| `FILMS.BIN` | `OMFS` | OM-3 v0.41 and later; its parts `LOOKS.BIN` and `CURVES.BIN` are read, others skipped | up to 20 |
+| `LOOKS.BIN`, with `CURVES.BIN` beside it if there is one | `OM3P`, `OM3K` | OM-3 | up to 20 |
+| `LOOKS.BIN` | `EP7B`, version 3 or 4 | E-P7 | up to 32 |
+
+The first valid one is used, in the order `FILMS.BIN`, another camera's `LOOKS.BIN`, `STUDIO.BIN`, our own `LOOKS.BIN`. The
+formats are described by their projects: [OM-3](https://github.com/androidfanman/caduceus-om3/blob/main/docs/FORMATS.md),
+E-P7 (`tools/ep7_looks_bin.py` and `docs/LOOK_FORMAT_V4.md` in
+[caduceus-ep7](https://github.com/cakelesscoder/caduceus-ep7)). Reader: `omkit3/modules/cadcolor/lookbank.c`. LookLab reads
+and writes both (`looklab/bank.js`); every look file the two projects had released by 2026-12-23 came back byte for byte.
+
+How a value carries over, where it is not simply the same number:
+
+| Setting | OM-3 | E-P7 |
+|---|---|---|
+| Hue | the same | **the sign is turned round**: + goes the other way round the wheel there |
+| Sharpness | Sharp (+52), or the camera's own (+42) when it is 0 | none |
+| Split toning | half steps to strength 0..10 | whole steps × 2; a minus is the opposite colour |
+| RGB curves | × 2, held at ±10 (their step is twice ours) | none |
+| Colour mix | the same | from the version 4 matrix, to the nearest step |
+| Glow, halation, clarity | glow and clarity from one signed byte, halation its own | one effect a look; a red or amber glow is glow with halation |
+| White balance | its mode, Kelvin to the nearest camera step; none, Underwater and One-touch: Auto. Incandescent 3000 K, Fluorescent 4000 K, Flash 5500 K | none in the file: Daylight |
+| Names | up to 15 characters, shortened to 12 | the same |
+
+Not carried over: noise reduction, lens shading correction, border, grain size and film ISO (OM-3), the base curve and
+lens correction (E-P7). Left out whole, because they would be a different picture: monochrome looks (E-P7) and looks with
+a Channel Swap (OM-3); the log gives their number. The same numbers do not promise the same colours: each camera has its
+own colour engine, and nobody has compared photos.
+
+The other way round, the OM-3 and the E-P7 read only their own file. There is no single file all three take; `FILMS.BIN`
+is good for the OM-3 and the OM-5, the E-P7's `LOOKS.BIN` for the E-P7 and the OM-5, and LookLab turns one into the other.
+
 ## Where a look lives in the camera
 
 A look is written to the slot's own settings (profile p = 0..2): Saturation 928 + 12p + colour, Hue / Lightness in

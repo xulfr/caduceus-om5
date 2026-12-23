@@ -16,6 +16,21 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Look files from the OM-3 and the E-P7 (2026-12-23, D106)
+
+Host tests and OM-Emu only: not camera-tested. The card is 0041's release state with CADCOLOR 0.65; nothing to flash. The two
+test files are the other projects' own, unchanged: `FILMS.BIN` (OM-3 v0.42-beta) and `LOOKS.BIN` (E-P7 v0.37). Switch off
+and wait 10 seconds after each change to the card.
+
+1. The card as it is, with your recipes copied over: Studio lists the same looks as before, and your own recipes.
+2. Copy `FILMS.BIN` into `OMKIT/CADCOLOR`. Colour now lists 20 looks, from Portra 400 to Natura 1600. Your own recipes are still there.
+3. Use Velvia 50, take a photo, then Portra 400 and the same photo. Live View and the photo change, and the two agree.
+4. Edit one of them (Down, any slider), go back, switch off and on: the edit is still there, under the look's name.
+5. Swap `FILMS.BIN` for the E-P7's `LOOKS.BIN`: 29 looks. Use Classic Neg and CineStill50D (glow and halation, in the photo only).
+6. **Hue direction**, the one thing no test here can settle: with the E-P7 file and Classic Neg, a blue sky goes towards cyan and
+   green leaves go towards cyan too. If the sky goes violet and the leaves yellow, the direction is wrong: say so.
+7. Delete `LOOKS.BIN`: the looks of step 1 are back.
+
 ## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 
 Card `caduceus3-0041-dd836365-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67`, `8b484e62` and `a923c978`** (the same but for steps 6 to 9 and 16 to 19). Host tests only when it was handed over: not camera-tested.

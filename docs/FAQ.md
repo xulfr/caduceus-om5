@@ -34,7 +34,7 @@ camera's image processor. Looks made for the OM-3 that use them lose those parts
 
 **Do I need the card in the camera?** Only to choose a look. A chosen look is stored in the camera.
 
-**Can I use an OM-3 `LOOKS.BIN`?** No, the file is different (`OM5F`, see [formats](FORMATS.md)). LookLab's library
+**Can I use look files from the OM-3 or the E-P7?** From the release after v0.3.0-alpha1: put the OM-3's `FILMS.BIN` or `LOOKS.BIN`, or the E-P7's `LOOKS.BIN`, in `OMKIT/CADCOLOR` as it is. Today: open it in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) and save up to ten as `STUDIO.BIN`; the message under the button says what that file has no room for ([formats](FORMATS.md)). LookLab's library
 has the OM-3 project's looks, adapted.
 
 **The look's name did not appear.** The name is the title of the Picture Mode screen while the highlight is on the

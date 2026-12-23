@@ -36,7 +36,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
   (SHA-256 `313fb1b7…4152`) is the same with the HSL tap fix: the base of the alpha release, not given to the owner as a card of its own.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
-- The list for card 0041 is the first section of `omkit3/CAMERA-TRIAL.md`; the OM Kit card's steps 8 to 15 are the next one.
+- The list for card 0041 is the second section of `omkit3/CAMERA-TRIAL.md`; the OM Kit card's steps 8 to 15 are the next one.
 
 ## Active work
 
@@ -48,6 +48,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
    mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
    our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
+
+5. Branch `claude/project-thread-frdxye`: look files shared with the OM-3 and the E-P7 (D106, CADCOLOR 0.65, LookLab). Not merged, not
+   camera-tested; the steps are the first section of `omkit3/CAMERA-TRIAL.md`.
 
 ## Open
 
