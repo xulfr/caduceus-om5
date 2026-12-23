@@ -94,18 +94,18 @@ def host_tests(repo, out, tc):
                 failed.append(f'module {name}: {test.stem}: ' + r.stdout.strip().replace('\n', '; '))
             else:
                 print(f'module test {name}: {test.stem[5:]}: ok')
-    ext = HERE / 'ext/caddrv'
-    for test in sorted((ext / 'tests').glob('test_*.c')):  # CADDRV's own: its claims against its code
-        exe = out / 'module-tests' / f'caddrv-{test.stem}'
+    for test in sorted((HERE / 'ext').glob('*/tests/test_*.c')):  # the extensions' own: their claims against their code
+        ext, name = test.parent.parent, test.parent.parent.name.upper()
+        exe = out / 'module-tests' / f'{ext.name}-{test.stem}'
         exe.parent.mkdir(parents=True, exist_ok=True)
         run([os.environ.get('HOST_CC', 'gcc'), '-std=c99', '-O1', '-Wall', '-Wextra', '-Werror',
              '-I', repo / 'src/sdk/include', '-I', repo / 'src/ext/include', '-I', ext, f'-DCLAIMS="{ext / "res/claims.txt"}"', test, '-o', exe],
             quiet=True)
         r = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if r.returncode or r.stdout.strip() != 'ok':
-            failed.append(f'extension CADDRV: {test.stem}: ' + r.stdout.strip().replace('\n', '; '))
+            failed.append(f'extension {name}: {test.stem}: ' + r.stdout.strip().replace('\n', '; '))
         else:
-            print(f'extension test CADDRV: {test.stem[5:]}: ok')
+            print(f'extension test {name}: {test.stem[5:]}: ok')
     if failed:
         sys.exit('tests failed:\n  ' + '\n  '.join(failed))
 
@@ -115,11 +115,12 @@ def build_kind(repo, out, tc, bid, kind):
     dest = out / ('modules' if kind == 'release' else 'debug/modules')
     run(['make', '-s', f'BUILD={kind}', f'BUILD_ID={bid}', f'TC={tc}'], cwd=repo)
     built = {'CORE.BIN': repo / 'build' / ('' if kind == 'release' else 'debug') / 'CORE.BIN'}
-    ext = HERE / 'ext/caddrv'
-    run(['make', '-s', '-C', 'src/ext', 'EXT=caddrv', f'EXTDIR={ext}', f'BUILD={kind}',
-         f'VERSION={(ext / "VERSION").read_text().strip()}', f'OUT={dest}', f'TC={tc}', f'EXTRA={ext / "fwcad.ld"}'],
-        cwd=repo)
-    built['CADDRV.OMX'] = dest / 'CADDRV.OMX'
+    for name in ('caddrv', 'cadbird'):      # CADBIRD goes on no card by itself: pack-card.py --bird
+        ext = HERE / 'ext' / name
+        run(['make', '-s', '-C', 'src/ext', f'EXT={name}', f'EXTDIR={ext}', f'BUILD={kind}',
+             f'VERSION={(ext / "VERSION").read_text().strip()}', f'OUT={dest}', f'TC={tc}',
+             *([f'EXTRA={ext / "fwcad.ld"}'] if name == 'caddrv' else [])], cwd=repo)
+        built[f'{name.upper()}.OMX'] = dest / f'{name.upper()}.OMX'
     for (name,) in listed('MODULES'):
         mod = HERE / 'modules' / name      # native 0.3.0 modules: OMKit's own module rules, CADDRV's public header
         run(['make', '-s', '-C', 'src/modules', f'MOD={name}', f'MODDIR={mod}', f'BUILD={kind}',
