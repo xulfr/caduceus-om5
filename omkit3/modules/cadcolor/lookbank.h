@@ -1,0 +1,28 @@
+/* The look files of the other Caduceus cameras, as recipes (docs/FORMATS.md "Looks from other cameras"):
+ *   OM-3 (androidfanman/caduceus-om3): LOOKS.BIN "OM3P", with CURVES.BIN beside it, or both in one FILMS.BIN "OMFS"
+ *   E-P7 (cakelesscoder/caduceus-ep7): LOOKS.BIN "EP7B", versions 3 and 4
+ * The files go into OMKIT/CADCOLOR as they are. Each is checked as its own camera checks it: one that fails is left out
+ * whole. What Studio has no setting for is dropped; a look that would be a different picture without it (monochrome,
+ * Channel Swap) is left out and counted. Plain C, also built on the host (tests/test_lookbank.c) */
+#ifndef LOOKBANK_H
+#define LOOKBANK_H
+
+#include "caddrv.h"
+#include "looks.h"
+#include "recipemix.h"
+
+#define BANK_EP7_LOOKS 32
+#define BANK_FILE_MAX (64 + 80 * BANK_EP7_LOOKS)    /* 2624 bytes: the largest, an E-P7 version 4 file */
+#define BANK_CURVES 432                             /* CURVES.BIN */
+enum bank_kind { BANK_UNKNOWN, BANK_OM5, BANK_OM3, BANK_EP7 };
+
+/* Whose file it is, by its first bytes */
+int bank_kind(const u8 *buf, u32 len);
+/* Core API: the file `path`, or, when that is a FILMS.BIN, its part called `part`, into buf. Its length; 0 - none there,
+ * longer than cap or damaged */
+u32 bank_file(const omk_api *api, omk_mod *m, const char *path, const char *part, u8 *buf, u32 cap);
+/* The looks of an OM-3 or E-P7 file into out (LOOK_MAX of them), *skipped: the looks left out. curves: CURVES.BIN's bytes
+ * or 0 (an invalid one is ignored, as on the OM-3). Their number; -1 - not a file its own camera would take */
+int bank_parse(const u8 *buf, u32 len, const u8 *curves, u32 curves_len, struct recipe *out, int *skipped);
+
+#endif

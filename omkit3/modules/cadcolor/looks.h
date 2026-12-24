@@ -5,8 +5,9 @@
 
 #include "omk_types.h"
 
-#define LOOK_MAX 10
-#define LOOK_FILE_MAX (32 + 80 * LOOK_MAX)  /* 832 bytes */
+#define LOOK_MAX 32                         /* the card's looks at most: an E-P7 file's (lookbank.h) */
+#define LOOK_OM5_MAX 10                     /* an OM5F file's */
+#define LOOK_FILE_MAX (32 + 80 * LOOK_OM5_MAX)  /* 832 bytes */
 #define LOOK_NAME 12
 #define LOOK_CELLS 17                       /* 12 saturations, Contrast, Sharpness, Highlights, Midtones, Shadows */
 
@@ -19,7 +20,7 @@ typedef struct {
 
 u32 looks_crc32(const u8 *p, u32 n);        /* zlib's CRC-32 */
 
-/* The file's looks into out (LOOK_MAX of them): their number 1..10; -1 - the file is not a valid OM5F version 1 (length,
+/* The file's looks into out (LOOK_OM5_MAX of them): their number 1..10; -1 - the file is not a valid OM5F version 1 (length,
  * magic, version, count, CRC, any byte read out of its range, a bad name): then none, as the camera ignored such a file */
 int looks_parse(const u8 *buf, u32 len, look_t *out);
 /* R5-3: each look's WB mode and Kelvin step, record bytes 39 and 40 (not checked by the camera's reader: any value

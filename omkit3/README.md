@@ -57,4 +57,5 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   Card 0041 (D98-D105, branch `claude/project-thread-mnb854`): host tests and the emulator cases `pick.py` gives for its changes. Not camera-tested.
   Card 0054 (D106-D110, branch `claude/project-thread-m6rsse`): the same Studio on OMKit 0.4.0. Host tests and the emulator cases `pick.py` gives (17 strip cases, `omkit-camera-card`, `studio-scp-natural`), with `omkit-camera-stillsfx` and `omkit-caddrawt-draw`, pass; OMKit's own emulator cases were not run. Not camera-tested.
   Card 0055 (D111, D112, branch `claude/project-thread-a9suse`): 0054 with the film presets. Host tests, the 27 strip cases `pick.py` gives, `films`, `omkit-camera-card` and `studio-scp-natural`. Not camera-tested.
+  The combined card (D113, D114, branch `claude/project-thread-k2aaus`): 0055 with the look files of the OM-3 and the E-P7. Host tests and the emulator cases `pick.py` gives. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

@@ -6,7 +6,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 ## Where the work is
 
 - **Current line: `omkit3/`**, Caduceus on OMKit: core patches, the CADDRV extension and native modules. `main` (the alpha) is on
-  OMKit 0.3.0; branch `claude/project-thread-m6rsse` moves it to OM Kit `main` at `46af8e3` (0.4.0) with 5 patches in place of 41.
+  OMKit 0.3.0; branch `claude/project-thread-k2aaus` moves it to OM Kit `main` at `46af8e3` (0.4.0) with 5 patches in place of 41.
   [README](omkit3/README.md) for layout and status, [DECISIONS.md](omkit3/DECISIONS.md) for the reason behind a choice
   (search it for the D number, do not read it whole).
 - **`omkit/`** is the older 0.2.0 line, kept building. Its OM-Emu runners (`omkit/emu/`) still serve both lines.
@@ -37,19 +37,18 @@ on every step. Dated evidence goes to an archive page or a topic document.
   (SHA-256 `313fb1b7…4152`) is the same with the HSL tap fix: the base of the alpha release, not given to the owner as a card of its own.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
-- **Card 0054** (`caduceus3-0054-edc8a541-debug-effects-strip.zip`, SHA-256 `aa3341ee…7c44`): the alpha's Studio on OMKit 0.4.0
-  (D106-D110). **Not camera-tested.** Its list is the first section of `omkit3/CAMERA-TRIAL.md`; card 0041's is the next one.
-- **Card 0055** (`caduceus3-0055-d2baf0ac-debug-effects-strip.zip`, SHA-256 `60f85ca4…d928`, branch `claude/project-thread-a9suse`): card 0054
-  with OM Kit's film presets in Studio (D111, D112). **Not camera-tested.** Can be tested in place of 0054.
+- **The combined card** (`caduceus3-0055-12ebc33a-debug-effects-strip.zip`, SHA-256 `f927d0c3…1665`, branch `claude/project-thread-k2aaus`): the alpha's Studio on OMKit 0.4.0
+  (D106-D110), OM Kit's film presets (D111, D112), look files from the OM-3 and the E-P7 (D113, D114). **Not camera-tested.** Its list is the first section of
+  `omkit3/CAMERA-TRIAL.md`; card 0041's is the next one. It replaces cards 0054 (`edc8a541`), 0055 (`d2baf0ac`) and `0041-looks` (`407c6b40`), none of them camera-tested.
 
 ## Active work
 
-1. Card 0054 waits for the owner's test. The branch is merged to `main` only on the owner's go-ahead.
+1. The combined card waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
-4. Film looks (branch `claude/project-thread-a9suse`, on top of 0054) wait for the owner's test. Left: LookLab does not read a
-   library with a film in it yet (`tools/profile-studio/camera-copies.mjs`, format 5).
+4. A library with an edited film in it is format 5: only this card's CADCOLOR (0.66) and card 0055's read it. LookLab never opens the library, only look
+   files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
 
 ## Open
 
@@ -63,9 +62,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `6abc77d` (card 0055, 2026-12-24: the 27 strip cases `pick.py` gave, `films`, `omkit-camera-card`,
-  `studio-scp-natural`; OM Kit's own cases not run; presets with long file names cannot be put on the emulated card). The whole set last
-  ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
+- Emulator-tested to: `6abc77d` (card 0055, 2026-12-24). The combined card's cases are running.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools

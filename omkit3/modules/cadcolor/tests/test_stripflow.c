@@ -4,6 +4,9 @@
 #define main studio_main
 #include "test_studioflow.c"
 #undef main
+#ifndef STRIP_MAIN
+#define STRIP_MAIN main                     /* test_bankflow.c takes the harness and has its own */
+#endif
 
 #define EQ(a,b) do{int a_=(int)(a),b_=(int)(b);if(a_!=b_){fprintf(stderr,"%s:%d: %s is %d, not %d\n",__FILE__,__LINE__,#a,a_,b_);failed++;}}while(0)
 static int K(u32 key){int r=press_raw(key,0);if(key==OMK_KEY_OK||key==OMK_KEY_MENU)press_raw(key==OMK_KEY_OK?OMK_KEY_OK_UP:OMK_KEY_MENU_UP,0);return r;}
@@ -595,11 +598,7 @@ static void ack_flow(void){
     K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
 }
 static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
-#ifdef STRIP_MAIN                            /* test_filmflow.c takes the helpers above */
-static int STRIP_MAIN(void){
-#else
-int main(void){
-#endif
+int STRIP_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,

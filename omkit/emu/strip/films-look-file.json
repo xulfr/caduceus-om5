@@ -1,0 +1,20 @@
+{"name": "films-look-file", "about": "D114: an E-P7 LOOKS.BIN and OM Kit's film presets on one card: the last look, then a film, each used and found again", "looks": "ep7", "films": true,
+ "steps": [
+  ["turn:sub+1", {"kind": 1}],
+  ["sub+1", {"kind": 0, "item": 32}],
+  ["main+1", {"item": 33}],
+  ["sub+1", {"kind": 0, "item": 0}],
+  ["turn:main+31", {"item": 31}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108", "film": 0}],
+  ["s1", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 2, "kind": 0, "item": 31, "film": 0}],
+  ["sub-1", {"kind": 0, "item": 33}],
+  ["main+1", {"item": 34}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108", "film": "!0"}],
+  ["s1", {"state": "0x108"}],
+  ["ok", {"state": "0x403"}],
+  ["ok", {"state": "0x418", "visit": 3, "kind": 0, "item": 34, "film": "!0"}]
+ ]}

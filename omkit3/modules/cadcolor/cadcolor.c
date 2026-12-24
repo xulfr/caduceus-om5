@@ -24,7 +24,8 @@
  *   cpN_blacks, cpN_whites  -7..7 steps
  *   scope                both (default), live, stills
  *
- * Studio (STUDIO.BIN, or LOOKS.BIN when there is none: the same OM5F bank, docs/FORMATS.md) is the only interface: the
+ * Studio (STUDIO.BIN, or LOOKS.BIN when there is none: the same OM5F bank, docs/FORMATS.md; before both an OM-3's or
+ * E-P7's own file, lookbank.h) is the only interface: the
  * control panel's Picture Mode cell opens it full screen, and INFO on a Colour Profile or Color Creator on the strip too
  * (core API 27 visits, 28/30 drawing, 33 entry). Codex's first, compact shelf over the strip and its editor (shelf = on /
  * off, fullscreen, INFO stepping looks, the module store for the looks held) were removed on 2026-12-10 (owner: unused):
@@ -58,6 +59,7 @@
 #include "stockedit.h"
 #include "recfile.h"
 #include "film.h"
+#include "lookbank.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -169,6 +171,7 @@ static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static signed char copy_x[STUDIO_COPIES][RX_COUNT];    /* each copy's recipe format v2 fields (recipemix.h) */
 static struct rx_curve copy_curve[STUDIO_COPIES];  /* each copy's freeform tone curve, n 0 none */
+static struct recipe *bank_recipes;         /* the looks of an OM-3 or E-P7 file (lookbank.h), whole recipes; 0: ours */
 static struct rx_curve draft_curve;           /* the next queued copy's curve */
 static signed char draft_x[RX_COUNT];       /* the next queued copy's format v2 fields, as ed.v its settings */
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
@@ -836,6 +839,49 @@ static void cc_give_held(void)
         cc_give(&looks[i - 1]);
 }
 
+static int stand_in(int i);
+/* A film's name changes when a look of that name comes on the card ("Portra 400 2") or goes: the same but for the number */
+static int film_named(const char *a, const char *b)
+{
+    int n[2] = {0, 0};
+    const char *t[2] = {a, b};
+
+    for (int j = 0; j < 2; j++) {
+        while (n[j] < LOOK_NAME && t[j][n[j]])
+            n[j]++;
+        if (n[j] > 2 && t[j][n[j] - 2] == ' ' && t[j][n[j] - 1] >= '2' && t[j][n[j] - 1] <= '9')
+            n[j] -= 2;
+        if (n[j] > LOOK_NAME - 2)
+            n[j] = LOOK_NAME - 2;
+    }
+    for (int i = 0; i < n[0] || i < n[1]; i++)
+        if (i >= n[0] || i >= n[1] || a[i] != b[i])
+            return 0;
+    return 1;
+}
+/* D114: state s sits on a film, and by its name slot k found a look of the bank, or nothing: the film itself, or the
+ * recipe standing in for it */
+static void film_held(u32 k, const struct cm_state *s)
+{
+    signed char x[RX_COUNT];
+    u32 id;
+    int at;
+
+    cm_x_get(s, x);
+    id = film_id_get(x + RX_FILM);
+    if (!s->on || !s->index || !id || held[k].index > bank_n)
+        return;
+    at = film_find(films, film_looks, id);
+    if (at < 0 || !film_named(s->name, films[at].name))
+        return;
+    at += bank_n;
+    if (stand_in(at) >= 0)
+        at = stand_in(at);
+    held[k].index = (u8)(at + 1);
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        held[k].name[i] = looks[at].name[i];
+}
+
 static void state_put(const struct cm_state *s)
 {
     u32 k = s->k;
@@ -849,10 +895,11 @@ static void state_put(const struct cm_state *s)
         held[k].index = 0;                  /* the library changed since: found again by its name, else gone */
         for (int i = 0; i < nlooks && s->index; i++)
             if (same_name(held[k].name, looks[i].name)) {
-                held[k].index = (u8)(i + 1);
+                held[k].index = (u8)((stand_in(i) >= 0 ? stand_in(i) : i) + 1);     /* its edit has its name, and its place */
                 break;
             }
     }
+    film_held(k, s);
     stepped[k] = held[k].index;             /* Studio's "in use" follows it */
     own[k].on = s->on;
     for (u32 i = 0; i < EV_COUNT; i++)
@@ -1195,7 +1242,7 @@ static void look_done(void *arg)
         held[k].name[i] = looks[index].name[i];
     if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
-    if (studio_on && index >= (u32)bank_n) {        /* a copy, or a film: its own settings */
+    if (studio_on && (index >= (u32)bank_n || bank_recipes)) {   /* a copy, a film or another camera's look: its own settings */
         static struct recipe r;             /* static: the core task's stack */
         resolve((int)index,&r);
         for (i=0;i<EV_COUNT;i++) own[k].v[i]=r.v[i];
@@ -2729,6 +2776,7 @@ static void queue_library(int op)
  * the look's Hue, Lightness and Sharpness (what applying it gives the profile) */
 static void resolve(int i,struct recipe *r)
 {
+    if(bank_recipes && i<bank_n){*r=bank_recipes[i];return;}  /* another camera's look: all its values are its own */
     r->look=looks[i];
     for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: no effects */
     if(i<imported){                         /* owner, round 12: a look comes with its own WB, not the camera's: LOOKS.BIN's
@@ -4493,10 +4541,12 @@ static int library_open(u32 k, int nodest)
     late_take();
     view.open = 0;
     style.editing = -1;
-    if (!shelf_open(&view, (int)k, studio_on?bank_n:nlooks, !nodest && held[k].index ? held[k].index - 1 : -1))
+    int bank = studio_on ? bank_n : nlooks;
+
+    if (!shelf_open(&view, (int)k, bank > LOOK_OM5_MAX ? LOOK_OM5_MAX : bank, !nodest && held[k].index ? held[k].index - 1 : -1))
         return 0;
     if(studio_on){
-        view.count=nlooks;
+        view.count=nlooks;                  /* the shelf's own limit is an OM5F file's 10 */
         view.applied=(!nodest || cc_home) && stepped[k]?(int)stepped[k]-1:-1;   /* home = cc: Color Creator's, over any mode */
         view.cursor=view.applied>=0?view.applied:0;
         style.page=ST_LIBRARY;style.message=0;
@@ -4878,13 +4928,60 @@ static void load_films(void)
         api->log(self, OMK_LOG_INFO, "%d films in OMKIT\\%s", films_n, FILM_FOLDER);
 }
 
-/* LOOKS.BIN from the module folder, and the looks the profiles held */
+/* The looks of an OM-3 or E-P7 file (lookbank.h), put on the card as it is. It is there on purpose (no card of ours has
+ * one), so it goes before STUDIO.BIN. Its name when looks came from it, their number in nlooks and the file's CRC in
+ * *bank_id; 0 - none */
+static const char *foreign_looks(u32 *bank_id)
+{
+    static const char *const files[] = {"FILMS.BIN", "LOOKS.BIN"};
+    u8 *buf = api->alloc(self, BANK_FILE_MAX + BANK_CURVES);
+    const char *from = 0;
+
+    for (u32 i = 0; buf && !from && i < 2; i++) {
+        u32 len = boot_there(files[i]) ? bank_file(api, self, files[i], "LOOKS.BIN", buf, BANK_FILE_MAX) : 0, curves = 0;
+        int kind = bank_kind(buf, len), n, skipped;
+
+        if (kind != BANK_OM3 && kind != BANK_EP7) {
+            if (!i && rec_absent && boot_there(files[i]))
+                api->log(self, OMK_LOG_WARN, "%s: no looks read from it", files[i]);
+            continue;                       /* LOOKS.BIN may be ours: read after STUDIO.BIN, as ever */
+        }
+        if (kind == BANK_OM3 && (!i || boot_there("CURVES.BIN")))
+            curves = bank_file(api, self, i ? "CURVES.BIN" : files[i], "CURVES.BIN", buf + BANK_FILE_MAX, BANK_CURVES);
+        if (!bank_recipes)
+            bank_recipes = api->alloc(self, LOOK_MAX * sizeof(struct recipe));
+        if (!bank_recipes)
+            break;
+        n = bank_parse(buf, len, buf + BANK_FILE_MAX, curves, bank_recipes, &skipped);
+        if (n < 0)
+            api->log(self, OMK_LOG_WARN, "%s: invalid %s file (%u bytes)", files[i], kind == BANK_OM3 ? "OM-3" : "E-P7", len);
+        else
+            api->log(self, OMK_LOG_INFO, "%s: %d looks from the %s, %d left out (monochrome or Channel Swap)", files[i], n,
+                     kind == BANK_OM3 ? "OM-3" : "E-P7", skipped);
+        if (n > 0) {
+            from = files[i];
+            nlooks = n;
+            *bank_id = looks_crc32(buf, len);
+            for (int j = 0; j < n; j++)
+                looks[j] = bank_recipes[j].look;
+        }
+    }
+    if (buf)
+        api->free(self, buf);
+    if (!from && bank_recipes) {
+        api->free(self, bank_recipes);
+        bank_recipes = 0;
+    }
+    return from;
+}
+
+/* The card's looks from the module folder, and the looks the profiles held */
 static void load_looks(void)
 {
     style.home[0]=style.home[1]=-1;          /* asked once, the first time it is needed; then read from the archives */
     omk_file *f;
     u8 *buf;
-    u32 len, k, which = 0;
+    u32 len, k;
 
     buf = api->alloc(self, LOOK_FILE_MAX + 1);
     looks = api->alloc(self, (LOOK_MAX+FILM_MAX+STUDIO_COPIES) * sizeof(look_t));
@@ -4892,7 +4989,9 @@ static void load_looks(void)
         return;
     const char *const banks[] = {"STUDIO.BIN", "LOOKS.BIN"};
     u32 bank_id = 0;
-    for (unsigned candidate = 0; candidate < 2; candidate++) {
+    const char *from = foreign_looks(&bank_id);
+    studio_on = from != 0;
+    for (unsigned candidate = 0; candidate < 2 && !from; candidate++) {
         f = boot_there(banks[candidate]) ? api->file_open(self, banks[candidate], "r") : 0;
         if (!f)
             continue;
@@ -4902,7 +5001,7 @@ static void load_looks(void)
         if (nlooks > 0) {
             looks_wb(buf, nlooks, look_wb);
             studio_on = 1;                  /* LOOKS.BIN alone is the same bank (2026-12-10: no compact shelf any more) */
-            which = candidate;
+            from = banks[candidate];
             bank_id = looks_crc32(buf, len);
             break;
         }
@@ -4913,6 +5012,7 @@ static void load_looks(void)
     if (!nlooks)
         return;
     bank_n=imported=nlooks;
+    studio_bank=from;
     if(studio_on){
         archive_writable=studio_read(api,self,bank_id,&library);
         load_films();
@@ -4973,7 +5073,7 @@ static void load_looks(void)
         if (mono_cc)
             api->log(self, OMK_LOG_INFO, "studio: Monochrome recipes apply to Color Creator");
     }
-    api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], bank_n,
+    api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", from, bank_n,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
 

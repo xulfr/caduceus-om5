@@ -9,6 +9,7 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
+"looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN.
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
 
@@ -71,7 +72,7 @@ def one(a, case):
     first = OPEN.split() if case.get('open', True) else []
     keys = first + [s[0] for s in steps]
     card = (a.build / case.get('card', 'card-studio')).resolve()
-    if case.get('cadcolor') or case.get('films'):            # the card with its own [CADCOLOR] settings or the film presets
+    if case.get('cadcolor') or case.get('films') or case.get('looks'):   # the card with its own settings, film presets or look file
         card = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / case.get('card', 'card-studio'), card)
     if case.get('films'):
@@ -79,6 +80,8 @@ def one(a, case):
     if case.get('cadcolor'):
         with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
             ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
+    if case.get('looks'):
+        subprocess.run(['node', str(HERE / 'look_file.cjs'), case['looks'], str(card / 'OMKIT/CADCOLOR')], check=True)
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
            str((a.img / 'stock_0101.bin').resolve()), str(out), ' '.join(keys), '--ready', '--strip',
            '--card=' + str(card), f'--loader={OMK_HOOK},0,0']

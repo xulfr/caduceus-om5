@@ -7,6 +7,9 @@
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
 #include "film_fixture.h"
+#ifndef FILM_MAIN
+#define FILM_MAIN main                      /* test_bankfilm.c takes the harness and has its own */
+#endif
 
 #define FILMS 3
 static const char *const film_names[FILMS]={"PORTRA400.ISP","TRIX.ISP","MYSTOCK.ISP"};
@@ -153,7 +156,7 @@ static void absent_flow(void){              /* the folder without a file a recip
     K(OMK_KEY_MENU);rest();no_service=0;
     ui_ini="classic";reboot();CHECK(!film_looks && films_n==3 && imported==4);ui_ini="strip";
 }
-int main(void){
+int FILM_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.svc_find=find_fake,

@@ -36,6 +36,10 @@ Based on:
   contributors): tests/gpu_vg_standin.mjs is adapted from its tools/om-emu-c3d/c3d/c3dvg.mjs; the MIT notice is in
   that file.
 
+The OM-3 and E-P7 look files are read and written by this project's own code (omkit3/modules/cadcolor/lookbank.c,
+looklab/bank.js), made from the format notes and tools of androidfanman/caduceus-om3 and cakelesscoder/caduceus-ep7 (both
+Apache-2.0).
+
 Sample photos in looklab/samples are public domain (CC0 1.0); see looklab/samples/CREDITS.md.
 
 Developer tools in tools/dev drive OM-Emu (github.com/flatpanda/om-emu; the E148 work is in xulfr/om-emu), which is

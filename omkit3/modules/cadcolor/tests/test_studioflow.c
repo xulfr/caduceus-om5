@@ -20,6 +20,7 @@
 #include "../looks.c"
 #include "../colmap.c"
 #include "../recfile.c"
+#include "../lookbank.c"
 #include "../studioarchive.c"
 #include "../mono.c"
 #include "../recipemix.c"

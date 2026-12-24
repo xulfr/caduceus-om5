@@ -16,49 +16,48 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
-## Film looks in Studio (2026-12-24): the newest OM Kit with OM Kit's film presets
+## The combined card (2026-12-24): newest OM Kit, film presets, looks from the OM-3 and the E-P7
 
-Card `caduceus3-0055-d2baf0ac-debug-effects-strip.zip`. It is card 0054 with one addition, so it can be tested **in place of 0054**: do 0054's ten steps below, then these.
-Emulator and host tests only: **not camera-tested.** The colours themselves have only ever been seen on a real sensor with OM Kit's own
-FILMLOOK, never through Studio. Keep a copy of `STUDY2A/B.DAT` first: once a recipe made from a film is saved, an older card cannot read the
-library.
+Card `caduceus3-0055-12ebc33a-debug-effects-strip.zip`. **It replaces cards 0054, 0055 and `0041-looks`**, and every 0041 card. Nothing to flash. Emulator and host
+tests only: **not camera-tested.**
 
-1. Open Studio, turn the rear dial to **Film** (between Colour and Mono). 32 films, each with a cassette. Turn the front dial slowly: Live View
-   changes to each film within about a second.
-2. Choose Portra 400, OK, take a photo. The photo looks like Live View did, with no colour cast that Live View did not have.
-3. The same with Tri-X 400: the photo is black and white.
-4. Lever off, wait 10 seconds, lever on, shoot at once: still the film.
-5. Portra 400 again, Down, HSL: turn Red's saturation well up, then Blue's hue. Only those colours move, smoothly. Then the Tone curve, a
-   Colour grade and Grain: each shows in the photo.
-6. MENU back to the list: the edited film stays in its place with a dot. Trash, Restore: it is the plain film again.
-7. If you know the film from OM Kit's own FILMLOOK: the untouched film should look the same as there. Tell us if it does not.
-8. Turn quickly through all the films and back, then leave with MENU: nothing hangs and the camera's own colours are back in Natural.
+**First copy the whole `OMKIT/CADCOLOR` folder from your present card to your computer.** It holds your recipe library (`STUDY2A.DAT`,
+`STUDY2B.DAT`). Once you save an edited film, older cards cannot read that library. To go back to an older card, put the copy back.
 
-What we read in the log: `32 films in OMKIT\FILMLOOK`; `colour tables on, film ..`; no `colour tables refused`.
+Copy your recipes over as described above. Stop at a restart the steps do not ask for, a freeze, a blank screen that stays or
+foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end. "Off and on" is: lever off, wait
+10 seconds, lever on.
 
-## One card (2026-12-24): Caduceus on the newest OM Kit
+**The new base**
+1. Off and on, open Studio as soon as you can. Three times. It opens, stays open, and lists your own recipes.
+2. Use a mono recipe, off and on, shoot at once: the photo is mono. The same with a recipe with glow and grain: the first photo has both.
+3. Turn a dial fast and drag in HSL, Colour grade and the Tone curve. Leave by MENU, by a half-press and by OK. Nothing flickers or hangs,
+   and the camera's own screens look normal.
+4. Live ND: one photo with ND16, one with ND32.
+5. Connect in Storage mode, change nothing, eject, unplug: no restart.
 
-Card `caduceus3-0054-edc8a541-debug-effects-strip.zip`. **It replaces every 0041 card.** Studio itself is unchanged; what is new is under it:
-OM Kit 0.4.0's core. So this list checks that what worked still works. Emulator and host tests only: **not camera-tested.**
-Copy your recipes over as described above. Stop at a restart the steps do not ask for, a freeze, a blank screen that stays or foreign
-colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
+**Film presets**
+6. Turn the rear dial to **Film** (between Colour and Mono): 32 films. Turn through them, slowly and then fast: Live View follows within about
+   a second and nothing hangs. A film whose name a look already has shows a number ("Portra 400 2").
+7. Use the Portra 400 film and take a photo: it looks like Live View did. Off and on, shoot at once: still the film. Tri-X 400 gives black and white.
+8. Portra 400 film, Down, HSL: Red's saturation up, then Blue's hue. Only those colours move. MENU to the list: it stays in its place with a dot.
+   Trash, Restore: the plain film again.
 
-1. Copy the card over USB as usual, eject, unplug, and leave the lever on. With card 0041 in the camera it restarts by itself within
-   about 10 seconds. With an older card: lever off, wait 10 seconds, lever on.
-2. Lever off, wait 10 seconds, lever on, open Studio as soon as you can. Three times. It opens and stays open.
-3. Choose a mono recipe, press OK. Lever off, wait 10 seconds, lever on, shoot at once. The photo is mono.
-4. The same with a recipe with **glow and grain**: the first photo has both.
-5. A recipe with strong **Contrast** in the Tone curve: the photo and Live View show it.
-6. In Studio, turn a dial fast and drag with a finger in Colour grade, HSL and the Tone curve: nothing flickers or hangs.
-7. Leave Studio by MENU, by a half-press and by OK: the camera's own screens look normal each time. Then open and close the camera's
-   own Picture Mode list from the super control panel and change to Natural and back.
-8. Live ND: set ND16, then ND32, take one photo with each.
-9. Connect in Storage mode, change nothing, eject, unplug: the camera does **not** restart. Then take a photo and switch off.
-10. Lever off with the USB cable charging: it charges as always and stays quiet for a few minutes.
+**Looks from the other cameras** (off and on after each change to the card)
+9. With the Portra 400 film in use, copy the OM-3's `FILMS.BIN` into `OMKIT/CADCOLOR`. Colour lists 20 looks, from Portra 400 to Natura 1600; the
+   films and your recipes are still there, and Studio opens on the film, not on the look of that name.
+10. Use Velvia 50 and take a photo: it agrees with Live View. Edit it, go back to the list, off and on: the edit is still there.
+11. Swap `FILMS.BIN` for the E-P7's `LOOKS.BIN`. Use CineStill50D: glow and halation, in the photo only.
+12. **Hue direction**, which no test here can settle: with the E-P7's Classic Neg, a blue sky and green leaves both go towards cyan. If
+    the sky goes violet and the leaves yellow, the direction is wrong: say so.
+13. Delete `LOOKS.BIN`: the looks of step 1 are back.
 
-What we read in the log: 1 `the OMKit files were replaced while this run went on`; 2 `pm: entry`; 3 and 4 `boot: first picture mode
-rebuild`, `stills ready: a still of key .. waited`; 9 `card: back after`; 10 no line with `rescue`. There is no step for a frozen camera:
-if it ever stops answering, put the lever off and wait up to four minutes before taking the battery out, then send the log.
+There is no step for a frozen camera: if it ever stops answering, put the lever off and wait up to four minutes before taking the battery
+out, then send the log.
+
+What we read in the log: 1 `pm: entry`; 2 `boot: first picture mode rebuild`, `stills ready: a still of key .. waited`; 5 `card: back after`;
+6 `32 films in OMKIT\FILMLOOK`; 7 `colour tables on, film ..` and no `colour tables refused`; 9 `FILMS.BIN: 20 looks from the OM-3`; 11 `LOOKS.BIN: .. looks
+from the E-P7`; nowhere a line with `rescue`. The longer lists of cards 0054, 0055 and `0041-looks` are in this file's history.
 
 ## Earlier: card 0041 (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 

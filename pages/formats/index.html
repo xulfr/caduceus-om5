@@ -23,6 +23,7 @@
 <div class="lead">
 <h1 id="file-formats">File formats</h1>
 </div>
+<nav class="toc" aria-label="On this page"><a href="#com5modlooksbin-om5f-version-1">C:\OM5MOD\LOOKS.BIN (OM5F, version 1)</a><a href="#looks-from-other-cameras">Looks from other cameras</a><a href="#where-a-look-lives-in-the-camera">Where a look lives in the camera</a></nav>
 <section class="card">
 <h2 id="com5modlooksbin-om5f-version-1"><code>C:\OM5MOD\LOOKS.BIN</code> (OM5F, version 1)</h2>
 <p>Little-endian. 32 + 80 × n bytes, n = 1..10 (at most 832 bytes).</p>
@@ -151,6 +152,104 @@ not rewritten. LookLab and the Python writer also reject leading and trailing sp
 that fails is ignored as a whole. Writers: <code>card/mklooks.py</code>, LookLab (<code>looklab/app.js</code>), byte-identical.</p>
 <p>On Caduceus for OMKit (the <code>omkit/</code> line, not released) the same file goes in <code>C:\OMKIT\CADCOLOR\LOOKS.BIN</code>:
 CADCOLOR reads it with the same checks (<a href="https://github.com/xulfr/caduceus-om5/blob/main/omkit/README.md">omkit/README.md</a>).</p>
+</section>
+<section class="card">
+<h2 id="looks-from-other-cameras">Looks from other cameras</h2>
+<p>Since CADCOLOR 0.66 (after v0.3.0-alpha1; not camera-tested) Studio also reads the look files of the other two Caduceus
+projects, unchanged and under their own names, from <code>C:\OMKIT\CADCOLOR</code>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Magic</th>
+<th>From</th>
+<th>Looks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FILMS.BIN</code></td>
+<td><code>OMFS</code></td>
+<td>OM-3 v0.41 and later; its parts <code>LOOKS.BIN</code> and <code>CURVES.BIN</code> are read, others skipped</td>
+<td>up to 20</td>
+</tr>
+<tr>
+<td><code>LOOKS.BIN</code>, with <code>CURVES.BIN</code> beside it if there is one</td>
+<td><code>OM3P</code>, <code>OM3K</code></td>
+<td>OM-3</td>
+<td>up to 20</td>
+</tr>
+<tr>
+<td><code>LOOKS.BIN</code></td>
+<td><code>EP7B</code>, version 3 or 4</td>
+<td>E-P7</td>
+<td>up to 32</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first valid one is used, in the order <code>FILMS.BIN</code>, another camera's <code>LOOKS.BIN</code>, <code>STUDIO.BIN</code>, our own <code>LOOKS.BIN</code>. The
+formats are described by their projects: <a href="https://github.com/androidfanman/caduceus-om3/blob/main/docs/FORMATS.md">OM-3</a>,
+E-P7 (<code>tools/ep7_looks_bin.py</code> and <code>docs/LOOK_FORMAT_V4.md</code> in
+<a href="https://github.com/cakelesscoder/caduceus-ep7">caduceus-ep7</a>). Reader: <code>omkit3/modules/cadcolor/lookbank.c</code>. LookLab reads
+and writes both (<code>looklab/bank.js</code>); every look file the two projects had released by 2026-12-23 came back byte for byte.</p>
+<p>How a value carries over, where it is not simply the same number:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>OM-3</th>
+<th>E-P7</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hue</td>
+<td>the same</td>
+<td><strong>the sign is turned round</strong>: + goes the other way round the wheel there</td>
+</tr>
+<tr>
+<td>Sharpness</td>
+<td>Sharp (+52), or the camera's own (+42) when it is 0</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Split toning</td>
+<td>half steps to strength 0..10</td>
+<td>whole steps × 2; a minus is the opposite colour</td>
+</tr>
+<tr>
+<td>RGB curves</td>
+<td>× 2, held at ±10 (their step is twice ours)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Colour mix</td>
+<td>the same</td>
+<td>from the version 4 matrix, to the nearest step</td>
+</tr>
+<tr>
+<td>Glow, halation, clarity</td>
+<td>glow and clarity from one signed byte, halation its own</td>
+<td>one effect a look; a red or amber glow is glow with halation</td>
+</tr>
+<tr>
+<td>White balance</td>
+<td>its mode, Kelvin to the nearest camera step; none, Underwater and One-touch: Auto. Incandescent 3000 K, Fluorescent 4000 K, Flash 5500 K</td>
+<td>none in the file: Daylight</td>
+</tr>
+<tr>
+<td>Names</td>
+<td>up to 15 characters, shortened to 12</td>
+<td>the same</td>
+</tr>
+</tbody>
+</table></div>
+<p>Not carried over: noise reduction, lens shading correction, border, grain size and film ISO (OM-3), the base curve and
+lens correction (E-P7). Left out whole, because they would be a different picture: monochrome looks (E-P7) and looks with
+a Channel Swap (OM-3); the log gives their number. The same numbers do not promise the same colours: each camera has its
+own colour engine, and nobody has compared photos.</p>
+<p>The other way round, the OM-3 and the E-P7 read only their own file. There is no single file all three take; <code>FILMS.BIN</code>
+is good for the OM-3 and the OM-5, the E-P7's <code>LOOKS.BIN</code> for the E-P7 and the OM-5, and LookLab turns one into the other.</p>
 </section>
 <section class="card">
 <h2 id="where-a-look-lives-in-the-camera">Where a look lives in the camera</h2>
