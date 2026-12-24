@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Wed, 23 Dec 2026 23:51:28 +0000
+Subject: [PATCH 54/54] feat(core): The first picture mode rebuild for a
+ profile in the debug build's boot timing
+
+---
+ docs/platform/om5m2/fw1100/system.md |  1 +
+ src/core/include/omk_drv.h           |  2 ++
+ src/core/main.c                      | 13 ++++++++++---
+ src/platform/om5m2/fw1100/pictprof.c |  7 +++++++
+ 4 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/docs/platform/om5m2/fw1100/system.md b/docs/platform/om5m2/fw1100/system.md
+index 73d157f..e11c0a6 100644
+--- a/docs/platform/om5m2/fw1100/system.md
++++ b/docs/platform/om5m2/fw1100/system.md
+@@ -149,6 +149,7 @@ All in the application task on CPU 0; each replaces 5 bytes after checking them
+ | Power begun or sleep | `0x61e42010` | Set by `OlyHfwPower` at power-off and sleep; only for the log | code, camera | `drv_power_probe` |
+ | UI state | `0x6234f838`, read at its uncached alias `0xa234f838` as everywhere in the driver | Bytes: group, state; `0x0104` black screen | emulator, camera | `drv_power_probe` |
+ | Raw key input, group 0 | `0xa26dea7c` (uncached) | Bit 0 = lever (1 off) | emulator, camera | `drv_power_probe`, task dump |
++| Key state, group 2 | `0xa26dea70` (uncached) | UI_IN's state byte: bit 6 = INFO, 0 = MENU, 5 = PLAY, 7 = Delete (1 pressed) | emulator | `drv_safe_held` |
+ | Card powered | `0x62151ee8` | 0 after card off and in light sleep | code, camera | `drv_power_probe` |
+ | Application state | `(0x61e497d8)` -> `+0xd8` -> `+0x70` -> `+172` | `0x5100` shooting, `0x5101` half-press, `0x3000` playback, `0x2` transition, `0x200c` preparing power-off/sleep, `0x2001` power-off, `0x2002` sleep, `0x200f`..`0x2011` charging with the lever off, `0x1003` waking; menus `0x5911`, `0x5704`, `0x5800` (assumption) | emulator, camera | `drv_power_probe`, `drv_ui_probe` |
+ | Media busy | `0x61e418f0` = 1 or `0x61e418f4` != 0 | The camera's own card work; its sleep code waits for them | code | `drv_card_busy` |
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 1e525f0..149ebe6 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -205,6 +205,8 @@ typedef struct {
+     u32 ed_items, ed_renders, ed_cpu;       /* graphic editors: their item handler calls, renderer calls, its CPU */
+     u32 ed_drawn, ed_failed;                /* frames drawn by core, left to the native code for a fault */
+     u32 first_take;                         /* drv_ticks of the first still's parameter build since power-on, | 1; 0 none */
++    u32 first_recalc;                       /* drv_ticks of our first picture mode rebuild since power-on, | 1; 0 none */
++    u32 first_alloc_mode;                   /* the allocator's mode right after it */
+ } drv_prof_info;
+ int drv_prof_count(u32 *colors, u32 *monos);
+ int drv_prof_install(int cache_inv);        /* cache_inv: drv_dcache_inv instead of the read eviction */
+diff --git a/src/core/main.c b/src/core/main.c
+index 949c413..1bd867e 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -386,7 +386,7 @@ void core_mark_ended(void)
+ #define BOOT_WATCH_MS 600000
+ static u32 bt_entry, bt_log, bt_store, bt_mods, bt_ready;
+ static u32 bt_half;                         /* the first half-press seen, ms; 0 - none yet */
+-static int bt_half_told, bt_still_told;
++static int bt_half_told, bt_still_told, bt_rebuild_told;
+ static u32 bt_app, bt_keys;                 /* the camera's state and keys at the first look, just after core's entry */
+ static int bt_looked;
+ 
+@@ -445,7 +445,7 @@ static void boot_watch(u32 now)
+ {
+     drv_prof_info s;
+ 
+-    if ((bt_half_told && bt_still_told) || now - bt_ready > BOOT_WATCH_MS)
++    if ((bt_half_told && bt_still_told && bt_rebuild_told) || now - bt_ready > BOOT_WATCH_MS)
+         return;
+     boot_poll();
+     if (bt_half && !bt_half_told) {
+@@ -453,8 +453,15 @@ static void boot_watch(u32 now)
+         log_printf(OMK_LOG_INFO, "boot: first half-press seen at %u ms, %u ms %s ready", bt_half, apart(bt_half),
+                    before_after(bt_half));
+     }
++    drv_prof_stats(&s);
++    if (!bt_rebuild_told && s.first_recalc) {   /* a profile's picture mode (the allocator's layout) in force from here */
++        u32 t = s.first_recalc / 1000;
++
++        bt_rebuild_told = 1;
++        log_printf(OMK_LOG_INFO, "boot: first picture mode rebuild for a profile at %u ms, %u ms %s ready (allocator "
++                   "mode %u)", t, apart(t), before_after(t), s.first_alloc_mode);
++    }
+     if (!bt_still_told) {
+-        drv_prof_stats(&s);
+         if (s.first_take) {
+             u32 t = s.first_take / 1000;
+ 
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index bd0ab32..d0ecd6c 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -247,6 +247,7 @@ typedef struct {
+     u32 ui_hide;                            /* drv_prof_ui_hide: the UI reads the stored mode, not the profile */
+     u32 last_take;                          /* drv_ticks of the last shooting parameter build */
+     u32 first_take;                         /* drv_ticks of the first one since power-on, | 1 (0 - none yet): a debug build's boot timing */
++    u32 first_recalc, first_alloc;          /* our first rebuild: drv_ticks | 1, the allocator's mode after it */
+     u32 alloc_sub, skip_alloc, skip_block;
+     u32 alloc_large, alloc_large_n;         /* the grain texture: keep the large layout (mode 1); substitutions made */
+     /* The profile values, prepared by the core task; the shooting hook only copies them. blk_seq is odd while the block is
+@@ -485,6 +486,10 @@ static void recalc_if_needed(volatile shared_t *sh)
+     drv_unlock(st);
+     drv_fw_mode_changed();
+     sh->recalcs++;
++    if (!sh->first_recalc) {
++        sh->first_alloc = *(volatile u16 *)ALLOC_MODE;
++        sh->first_recalc = drv_ticks() | 1;
++    }
+     sh->in_recalc = 0;
+     /* The live view block now, here: the allocator's layout of a monochrome profile is set by the rebuild, and until the
+      * block says the profile's mode, live view - and the stills' request, which follows the image module's read of 111
+@@ -1437,6 +1442,8 @@ void drv_prof_stats(drv_prof_info *st)
+     st->writes = sh->writes;
+     st->takes = sh->takes;
+     st->first_take = sh->first_take;
++    st->first_recalc = sh->first_recalc;
++    st->first_alloc_mode = sh->first_alloc;
+     st->applied = sh->applied;
+     st->skip_mode = sh->skip_mode;
+     st->skip_cam = sh->skip_cam;

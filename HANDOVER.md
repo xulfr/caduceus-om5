@@ -1,11 +1,12 @@
 # OM-5 firmware development handover
 
-State at 2026-12-22. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
+State at 2026-12-24. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
 on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Where the work is
 
-- **Current line: `omkit3/`**, Caduceus on OMKit 0.3.0: core patches, the CADDRV extension and native modules.
+- **Current line: `omkit3/`**, Caduceus on OMKit: core patches, the CADDRV extension and native modules. `main` (the alpha) is on
+  OMKit 0.3.0; branch `claude/project-thread-m6rsse` moves it to OM Kit `main` at `46af8e3` (0.4.0) with 5 patches in place of 41.
   [README](omkit3/README.md) for layout and status, [DECISIONS.md](omkit3/DECISIONS.md) for the reason behind a choice
   (search it for the D number, do not read it whole).
 - **`omkit/`** is the older 0.2.0 line, kept building. Its OM-Emu runners (`omkit/emu/`) still serve both lines.
@@ -36,18 +37,16 @@ on every step. Dated evidence goes to an archive page or a topic document.
   (SHA-256 `313fb1b7…4152`) is the same with the HSL tap fix: the base of the alpha release, not given to the owner as a card of its own.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
-- The list for card 0041 is the first section of `omkit3/CAMERA-TRIAL.md`; the OM Kit card's steps 8 to 15 are the next one.
+- **Card 0054** (`caduceus3-0054-edc8a541-debug-effects-strip.zip`, SHA-256 `aa3341ee…7c44`): the alpha's Studio on OMKit 0.4.0
+  (D106-D110). **Not camera-tested.** Its list is the first section of `omkit3/CAMERA-TRIAL.md`; card 0041's is the next one.
 
 ## Active work
 
-1. Card 0041 waits for the owner's test. Then one answer on each pull request with the results of both cards, with e445675 pushed to
-   Settings and profile.
+1. Card 0054 waits for the owner's test. The branch is merged to `main` only on the owner's go-ahead.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
-3. Branch `claude/project-thread-mnb854` holds patches 0032-0041 and the new Studio (it continues `qrkgxt`, `6z22f0`, `xponuh` and
-   `i7uf63`). Merged to `main` for the alpha.
-4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
-   mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
-   our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
+3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
+   replace `patches/0050` (D107).
+4. Work on the old queue (branch `claude/project-thread-a9suse`, its patch 0042) must be made again after 0054 (D108).
 
 ## Open
 
@@ -61,8 +60,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `cb92787` (release v0.3.0-alpha1, 2026-12-22: the whole strip set 68/68, one case's stale step
-  corrected; `run_pmto` 11/11; `run_scp` 9/11. OM Kit's own cases not rerun). Replace it with each tested card's commit.
+- Emulator-tested to: `58316d9` (card 0054, 2026-12-24: the 17 strip cases `pick.py` gave, `omkit-camera-card`, `omkit-camera-stillsfx`,
+  `omkit-caddrawt-draw`, `studio-scp-natural`; OM Kit's own cases not run). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it
+  with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools

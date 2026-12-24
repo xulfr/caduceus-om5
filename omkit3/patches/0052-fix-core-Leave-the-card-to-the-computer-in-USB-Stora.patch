@@ -1,32 +1,12 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
-Date: Tue, 22 Dec 2026 17:29:34 +0000
-Subject: [PATCH] fix(core): Leave the card to the computer in USB Storage, and
- restart when its OMKit files were replaced
+Date: Wed, 23 Dec 2026 23:51:27 +0000
+Subject: [PATCH 52/54] fix(core): Leave the card to the computer in USB
+ Storage, and restart once its OMKit files were replaced
 
-After a USB Storage copy the first start showed the old card. The loader
-reads the card at a full start only. Taking the cable out starts a
-power-off that the lever, still on, cancels, and the lever on again too
-soon cancels the next one: the old core, modules and settings went on from
-memory.
-
-When the card is back from the computer or mounted again, or a power-off
-did not happen, core compares the card with what it runs: CORE.BIN by the
-loader's header, OMKIT.INI and each module by CRC, and its own store's
-file, which is gone when the whole folder was deleted and copied. On a
-difference it posts the firmware's own power-off with a restart, at the
-first pass with no picture being written, no half-press and the lever on.
-The old run's stores are not written into a new folder. A card without
-CORE.BIN is left alone. drv_restart_hfw is a release build's too now.
-
-In USB Storage the volume stays mounted in the camera (seen in a camera's
-log), so drv_card_mounted did not tell: core kept the log open and wrote
-to it every 10 s while the computer had the file system. drv_card_lent
-does, by the application's USB choice and its PC mode: the log is closed
-and nothing is written until the camera has the card back.
-
-drv_exists knows folders only, as the firmware's call does: the host's
-stand-in too now, and files are asked for by opening them.
+While a computer has the card (drv_card_lent) nothing is written to it and the log's file is closed. Once it is back,
+CORE.BIN, OMKIT.INI and the modules are compared with the ones this run loaded; other files or a new folder: the camera is
+restarted, once. A log whose folder is gone is begun anew and names the run. The restart job is in both build kinds.
 ---
  Makefile                           |   6 +-
  docs/troubleshooting.md            |   6 ++
@@ -37,34 +17,36 @@ stand-in too now, and files are asked for by opening them.
  src/core/include/omk_drv.h         |  11 ++-
  src/core/include/omk_power.h       |   1 +
  src/core/include/omk_store.h       |   2 +
- src/core/main.c                    |  15 +++-
+ src/core/log.c                     |  25 ++++++
+ src/core/main.c                    |  25 ++++++
  src/core/power.c                   |  12 ++-
  src/core/replaced.c                | 119 ++++++++++++++++++++++++++
  src/core/store.c                   |  29 ++++++-
  src/platform/om5m2/fw1100/drv.c    | 109 +++++++++++++++---------
- src/platform/om5m2/fw1100/thunks.s |  34 ++++----
+ src/platform/om5m2/fw1100/thunks.s |  64 +++++++-------
  tests/host/host_drv.c              |  18 +++-
  tests/host/host_drv.h              |   2 +
  tests/host/run.sh                  |   5 +-
+ tests/host/test_core.c             |  18 ++++
  tests/host/test_mod.c              | 129 +++++++++++++++++++++++++++++
  tools/buildcheck.py                |   4 +-
- 20 files changed, 469 insertions(+), 73 deletions(-)
+ 22 files changed, 541 insertions(+), 84 deletions(-)
  create mode 100644 src/core/replaced.c
 
 diff --git a/Makefile b/Makefile
-index 03b0f46..47ea107 100644
+index ea4fab5..a007d74 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -37,7 +37,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
  # report are its debug parts)
- DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o handsfree.o memprobe.o
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
  DEBUG_DRV_OBJS := fxprobe.o
--OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o ext.o svc.o hook.o event.o api.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
-+OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o ext.o svc.o hook.o event.o api.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o power.o prof.o look.o isp.o grain.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
  LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
  
  all: $(OUT)/CORE.BIN
-@@ -213,10 +213,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+@@ -220,10 +220,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
  
@@ -78,10 +60,10 @@ index 03b0f46..47ea107 100644
  
  $(TEST)/test_ispb: src/modules/filmlook/edits.c src/modules/filmlook/*.h tests/host/test_ispb.c src/sdk/include/*.h
 diff --git a/docs/troubleshooting.md b/docs/troubleshooting.md
-index 752e84d..f2fcd36 100644
+index 36cf2df..b5ffad6 100644
 --- a/docs/troubleshooting.md
 +++ b/docs/troubleshooting.md
-@@ -206,6 +206,12 @@ again within about 2 s cancels the power-off). **With the USB cable in, the powe
+@@ -207,6 +207,12 @@ again within about 2 s cancels the power-off). **With the USB cable in, the powe
  with a charging source the camera only stops and charges, and the lever brings it back without a new start, so OMKit
  keeps running. Unplug the cable before you switch off, or take the battery out.
  
@@ -95,7 +77,7 @@ index 752e84d..f2fcd36 100644
  [install.md section 8](platform/om5m2/fw1100/install.md#8-going-back-to-the-stock-firmware).
  
 diff --git a/src/core/api.c b/src/core/api.c
-index 52acc5f..b314fa8 100644
+index 6228bd1..75b0abc 100644
 --- a/src/core/api.c
 +++ b/src/core/api.c
 @@ -110,7 +110,7 @@ static omk_file *api_file_open(omk_mod *m, const char *name, const char *mode)
@@ -167,11 +149,11 @@ index d4e4066..499ff7e 100644
  /* The one-shot file: read once after OMKIT.INI, its keys are added after the others - the last value wins */
  int cfg_once(const char *name, const char *section, u32 *wrong)
 diff --git a/src/core/core.ld b/src/core/core.ld
-index b12a2f3..7c13e71 100644
+index 1c1227e..85e3a30 100644
 --- a/src/core/core.ld
 +++ b/src/core/core.ld
-@@ -16,6 +16,9 @@ MEMORY
-     ram (rwx) : ORIGIN = 0x6345a010, LENGTH = 0x634c0000 - 0x6345a010
+@@ -17,6 +17,9 @@ MEMORY
+     ram (rwx) : ORIGIN = 0x6345a010, LENGTH = 0x634d0000 - 0x6345a010
  }
  
 +/* The loader's header of CORE.BIN, right before the body (drv_core_header) */
@@ -181,7 +163,7 @@ index b12a2f3..7c13e71 100644
  {
      .text : { *(.text.start) *(.text .text.*) } > ram
 diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
-index a36168f..20e045c 100644
+index c5eb00c..d39c1a9 100644
 --- a/src/core/include/omk_core.h
 +++ b/src/core/include/omk_core.h
 @@ -26,6 +26,7 @@ int cfg_size(const char *section, const char *key, u32 *out);   /* bytes, suffix
@@ -205,7 +187,7 @@ index a36168f..20e045c 100644
  void core_mark_ended(void);                 /* main.c: the run reached the end of a power-off */
  int core_prev_ended(void);                  /* main.c: 1 - the previous run ended with a power-off (or it is not known) */
 diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
-index 0dcd2f5..971bc63 100644
+index 49b7a01..996fdd1 100644
 --- a/src/core/include/omk_drv.h
 +++ b/src/core/include/omk_drv.h
 @@ -48,7 +48,7 @@ int drv_findnext(int handle, void *entry);
@@ -217,7 +199,7 @@ index 0dcd2f5..971bc63 100644
  /* Invalidates this CPU's data cache lines (both levels) of a range in the protected firmware range only; 0 - done.
   * Debug build's [core] fw_cache_inv only: the firmware function also discards the CPU's bus buffer, with writes
   * still on their way to memory. After a write through the uncached alias push the line out by reading or with
-@@ -513,9 +513,11 @@ int drv_card_busy(void);
+@@ -487,9 +487,11 @@ int drv_card_busy(void);
  /* An open file of the firmware stays valid only while the card stays mounted: a mount or an unmount (the camera's PC
   * mode, USB) frees every open file without a write, and the freed slot goes to the next fopen of anyone. drv_file_id:
   * the file's identity - nonzero while it is open, another value for another opening; 0 - freed. drv_card_mounted: the
@@ -230,7 +212,7 @@ index 0dcd2f5..971bc63 100644
  
  /* Kernel tasks and objects of the three CPUs for the task dump (core/taskdump.c). Read only, no
   * locks, core task only. The tasks of other CPUs are read past the cache: a word they wrote a moment ago may still be old.
-@@ -627,10 +629,13 @@ int drv_look_find(const char *name);
+@@ -618,10 +620,13 @@ int drv_look_find(const char *name);
   * alarm of 1 s. Outside the PC mode the application ignores it. Core task only, never under drv_lock. 0 posted, -1 not on
   * this platform */
  int drv_restart_request(void);
@@ -246,7 +228,7 @@ index 0dcd2f5..971bc63 100644
  
  /* The USB hold (core/handsfree.c): a hook on the firmware's use of its USB choice turns every choice into the mode held -
 diff --git a/src/core/include/omk_power.h b/src/core/include/omk_power.h
-index 7f5ae4a..ca3e2c0 100644
+index c801787..b3d8488 100644
 --- a/src/core/include/omk_power.h
 +++ b/src/core/include/omk_power.h
 @@ -27,6 +27,7 @@ void power_install(void);                   /* core_main: install the driver hoo
@@ -270,56 +252,116 @@ index 6e94e89..764ff88 100644
  void store_retry_now(void);             /* the card may be back: failing saves are tried again without their pause */
  void store_save_now(omk_store *s);      /* service task only: write this store now if it has changes */
  void store_info(omk_store *s, u32 *keys, u32 *used, u32 *seq);
+diff --git a/src/core/log.c b/src/core/log.c
+index 73cb1f8..452d9ef 100644
+--- a/src/core/log.c
++++ b/src/core/log.c
+@@ -38,6 +38,7 @@
+ #define LOG_RETRY_MIN_MS 1000               /* the pause after the first append that did not reach the card ... */
+ #define LOG_RETRY_MAX_MS 60000              /* ... and the longest one: a card put back is noticed within a minute */
+ #define LOG_HOLD_MS 30000                   /* the open file is closed after this long without a portion to write */
++#define BANNER_AT 11                        /* "    1949 I " before a line's text */
+ #define LOG_FAILS_MAX 8                     /* portions a file opened anew does not take, in a row, before it is given up */
+ 
+ typedef struct {
+@@ -74,6 +75,7 @@ static u32 log_fid;                         /* its identity at the open (drv_fil
+ static void check_open(const char *path);
+ static u32 fails;                           /* portions a file opened anew did not take, in a row */
+ static u32 last_write;                      /* when the last portion was written to it */
++static char banner[144];                    /* the run's header line: said again in a log begun anew under this run */
+ 
+ /* On a camera, a debug build's checkpoints wrote the log to the card one by one while the profile's hooks went in at
+  * core's start - each an append to a long CORE.LOG, waiting on the camera's own use of the card - and the shooting hook
+@@ -289,9 +291,23 @@ void log_banner(const char *fmt, ...)
+         }
+         drv_unlock(st);
+     }
++    i = head + BANNER_AT;                   /* the text of the line after its time and level */
+     va_start(ap, fmt);
+     log_vprintf(OMK_LOG_INFO, fmt, ap);
+     va_end(ap);
++    for (st = 0; st < sizeof(banner) - 1 && i != head && ring[i & RING_MASK] != '\r'; st++, i++)
++        banner[st] = ring[i & RING_MASK];
++    banner[st] = 0;
++}
++
++/* LOG made anew because it is gone: 0 - made. -1 - it is there (the open failed for another reason) or cannot be made */
++static int log_folder(void)
++{
++    char dir[OMK_PATH_MAX];
++
++    if (omk_path(dir, 0, LOG_DIR) || drv_exists(dir))
++        return -1;
++    return omk_dir(LOG_DIR);
+ }
+ 
+ /* Appends ring[f->done, h) to the file. 0 - the card does not take it now: try again later (log_flush's pause).
+@@ -321,6 +337,15 @@ static int append(log_file *f, u32 h)
+             if (f->state == FILE_NEW)
+                 omk_dir(LOG_DIR);           /* the card may have been formatted since boot */
+             log_fp = drv_fopen(f->path, "ab");  /* opens or creates, at the end */
++            if (!log_fp && f->state == FILE_OPEN && !log_folder()) {
++                /* The file was there earlier in this run and now its folder is not: the OMKIT folder was replaced by a
++                 * computer (USB Storage) and this run, loaded from the old one, goes on. The new folder comes without
++                 * LOG, and without it such a run left no trace on the card */
++                log_fp = drv_fopen(f->path, "ab");
++                if (log_fp)
++                    log_printf(OMK_LOG_WARN, "log: the OMKIT folder was replaced while this run goes on: the run loaded "
++                               "before it is %s", banner);
++            }
+             if (!log_fp) {
+                 core_card_write(0, f->path);
+                 if (!retries)               /* the first of a row of failures: the reason for the debug service's RAM
 diff --git a/src/core/main.c b/src/core/main.c
-index 9170d62..01852a6 100644
+index 4e1e651..47a942a 100644
 --- a/src/core/main.c
 +++ b/src/core/main.c
-@@ -474,20 +474,26 @@ static void boot_watch(u32 now)
+@@ -435,6 +435,29 @@ static void boot_watch(u32 now)
  #define boot_watch(now) ((void)(now))
  #endif
  
--/* The card handed to a computer (USB Storage) and back, in the running state: what was loaded from it may be replaced */
 +/* The card handed to a computer (USB Storage) or taken out, and back, in the running state: what was loaded from it may
 + * be replaced. The log's file is closed as soon as Storage is chosen; its lines wait in RAM, as do the stores */
- static void card_watch(u32 now)
- {
-     static u32 away_ms;
-     static int away;
++static void card_watch(u32 now)
++{
++    static u32 away_ms;
++    static int away;
 +    int lent = drv_card_lent();
- 
--    if (away == !drv_card_mounted())
++
 +    if (away == (lent || !drv_card_mounted()))
-         return;
-     away = !away;
-     if (away) {
-         away_ms = now;
--        log_printf(OMK_LOG_INFO, "card: not mounted now (USB Storage has it, or it is out)");
++        return;
++    away = !away;
++    if (away) {
++        away_ms = now;
 +        if (lent)
 +            log_close();
 +        log_printf(OMK_LOG_INFO, lent ? "card: the computer has it (USB Storage), nothing is written to it now" :
 +                   "card: not mounted now");
-     } else {
--        log_printf(OMK_LOG_INFO, "card: mounted again after %u ms, this run goes on", now - away_ms);
++    } else {
 +        log_printf(OMK_LOG_INFO, "card: back after %u ms, this run goes on", now - away_ms);
 +        replaced_ask();
-     }
- }
- 
-@@ -653,6 +659,7 @@ void core_main(void)
++    }
++}
++
+ /* Entry from the loader, in the OMK_LOAD task. Does not return: continues as the low-priority service loop */
+ void core_main(void)
+ {
+@@ -594,6 +617,8 @@ void core_main(void)
+                        "lever was off", now - deferred_ms, deferred);
              deferred = 0;
          }
-         card_watch(now);
++        card_watch(now);
 +        replaced_service(busy);             /* the stores' and the log's writes come after it */
          dbg_where(DBG_W_STORE);
          if (!busy)
              store_service(now);
 diff --git a/src/core/power.c b/src/core/power.c
-index e42ad11..3ea77cc 100644
+index 8907df3..98b0fc6 100644
 --- a/src/core/power.c
 +++ b/src/core/power.c
-@@ -16,6 +16,9 @@
-  *    gate), then the firmware's own power-off job with a restart (drv_restart_hfw, as at the test scenario's end); the
-  *    camera starts again with the lever off, and the firmware turns it off at once. The watchdog is the last resort.
+@@ -26,6 +26,9 @@
+  *    camera may be at a long exposure's noise reduction, a dark frame as long as the exposure, and the exposure began at
+  *    that press or later. Which state the camera is in then is not known, so the wait does not ask.
   *
 + * The card lent to a computer (USB Storage, drv_card_lent): no card writes either, and the log's file is closed
 + * (main.c, card_watch). The computer keeps the file system in its own memory: two writers would spoil it.
@@ -327,7 +369,7 @@ index e42ad11..3ea77cc 100644
   * A release build (omk_types.h) has the hooks, the lever's flag (one word of RAM, drv_power_pending), the hold of card
   * writes at the lever and the hold in a half-press or a transition (power_ui_hold: RAM words, drv_ui_state, once a
   * pass): no probe line, no rescue, no register read, no read of the subprocessor clock at a sleep. */
-@@ -36,6 +39,7 @@ static volatile u32 state, seq, acked, reason, since_ticks;
+@@ -46,6 +49,7 @@ static volatile u32 state, seq, acked, reason, since_ticks;
  static volatile u32 hook_ticks[POWER_HOOKS], hook_arg[POWER_HOOKS], hook_count[POWER_HOOKS];   /* for the dumps */
  #endif
  static u32 handled = POWER_RUN, handled_ms, sleep_ticks;
@@ -335,7 +377,7 @@ index e42ad11..3ea77cc 100644
  static int flag_ignored;                    /* the lever flag stayed 1 although power-off did not happen: ignore until 0 */
  #ifdef OMK_DEBUG
  static u32 sleep_ms, sleep_sec, sleep_frac;
-@@ -287,6 +291,7 @@ static void handle(u32 s, u32 r, u32 now)
+@@ -299,6 +303,7 @@ static void handle(u32 s, u32 r, u32 now)
  #endif
          } else {
              log_printf(OMK_LOG_WARN, "%s did not happen, running again", state_names[handled]);
@@ -343,7 +385,7 @@ index e42ad11..3ea77cc 100644
  #ifdef OMK_DEBUG
              cancels++;
  #endif
-@@ -481,6 +486,11 @@ u32 power_cancels(void)
+@@ -512,6 +517,11 @@ u32 power_cancels(void)
  }
  #endif
  
@@ -355,7 +397,7 @@ index e42ad11..3ea77cc 100644
  int power_running(void)
  {
      return state == POWER_RUN && acked == seq;
-@@ -565,5 +575,5 @@ int power_card_ok(void)
+@@ -596,5 +606,5 @@ int power_card_ok(void)
      if (rescue_stage != R_WATCH)
          return 0;
  #endif
@@ -535,10 +577,10 @@ index 2c49e13..5640df2 100644
      if (!drv_card_mounted()) {              /* USB Storage owns the card: no remove, folder or open on it until it is
                                                 mounted again (the computer may be writing its FAT) - tried later */
 diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
-index 3a11eb9..0a8b742 100644
+index 8b3f68f..84afce0 100644
 --- a/src/platform/om5m2/fw1100/drv.c
 +++ b/src/platform/om5m2/fw1100/drv.c
-@@ -704,6 +704,10 @@ static int ram_ptr(u32 p)
+@@ -702,6 +702,10 @@ static int ram_ptr(u32 p)
      return p >= 0x60000000 && p < 0x64000000 && !(p & 3);
  }
  
@@ -549,7 +591,7 @@ index 3a11eb9..0a8b742 100644
  /* K2, the application's state: +172 of the object reached from 0x61e497d8 -> +0xd8 -> +0x70 (a hypothesis from the
   * emulator, every pointer checked); 0xffffffff - the path broken. RAM words through the cache, as the firmware's own
   * readers on CPU 0 */
-@@ -764,6 +768,58 @@ int drv_safe_held(void)
+@@ -766,6 +770,58 @@ int drv_safe_held(void)
      return drv_key_up(KEY_INFO) == 0;
  }
  
@@ -608,7 +650,7 @@ index 3a11eb9..0a8b742 100644
  /* From here to the media busy flags: a debug build's - the probe words of the log and of the dumps, the keys and events of
   * the test scenario, the restarts and the reset of the rescue and of the scenario without hands, the USB hold. A release
   * build reads the lever's flag above, the passing state (drv_ui_state) and nothing more of the camera's state */
-@@ -821,46 +877,11 @@ int drv_restart_request(void)
+@@ -823,46 +879,11 @@ int drv_restart_request(void)
      return 0;
  }
  
@@ -657,7 +699,7 @@ index 3a11eb9..0a8b742 100644
  void drv_reset(u32 cause)
  {
      drv_fw_reset(cause);
-@@ -880,7 +901,6 @@ void drv_reset(u32 cause)
+@@ -882,7 +903,6 @@ void drv_reset(u32 cause)
   * outside the range the memory guard watches. The hold and the counters are read by the hook and written by the core
   * task: a line of their own, used only through the uncached alias. Static reading of E148 1.1 */
  #define USB_SITE 0x60d15549
@@ -665,7 +707,7 @@ index 3a11eb9..0a8b742 100644
  #define USB_FACTOR 0x621bcbcc               /* the start's factor (getter 0x60d12988): 4 - the cable to a host at the mount */
  #define USB_TPC_STATE 0xa23a0b04            /* u8, TPC_CAMC's state (0x614ba240 writes 2): 1 in MTP, 2 in the dialog and in charge
                                                 only (seen on a camera); read past the cache, for the log */
-@@ -992,6 +1012,19 @@ int drv_card_mounted(void)
+@@ -1041,6 +1061,19 @@ int drv_card_mounted(void)
      return *(const volatile u16 *)0xa26423c8 == 1;
  }
  
@@ -686,10 +728,10 @@ index 3a11eb9..0a8b742 100644
  {
      return *(const volatile u32 *)0x61e418f0 == 1 || *(const volatile u32 *)0x61e418f4 != 0;
 diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
-index e5df5cf..5ad4851 100644
+index 2e0b322..59e2c12 100644
 --- a/src/platform/om5m2/fw1100/thunks.s
 +++ b/src/platform/om5m2/fw1100/thunks.s
-@@ -314,23 +314,7 @@ _drv_setting_get:
+@@ -314,38 +314,7 @@ _drv_setting_get:
  	add	4,sp
  	rets
  
@@ -699,6 +741,21 @@ index e5df5cf..5ad4851 100644
 -_drv_key_api:
 -	add	-4,sp
 -	call	f_key_api,[d2,d3],16
+-	add	4,sp
+-	rets
+-
+-# 0x60130bd0: d0 a dial's id (UI_IN's) -> d0 its slot (u8, 255 - none); called as the PC command interpreter does
+-# (0x60cbf770: call ...,[d2,d3],8). 0x60130b43: d0 the id, d1 detents (s16, + forward, - back) into the dial's counters
+-# (0xa26de7d0 + 16 slot: +8 forward, +10 back), the key task woken (0x60cbf781: call ...,[d2,d3],16)
+-_drv_dial_slot:
+-	add	-4,sp
+-	call	f_dial_slot,[d2,d3],8
+-	add	4,sp
+-	rets
+-
+-_drv_dial_step:
+-	add	-4,sp
+-	call	f_dial_step,[d2,d3],16
 -	add	4,sp
 -	rets
 -
@@ -714,7 +771,7 @@ index e5df5cf..5ad4851 100644
  # deletion frees (0x6085947b -> 0x600237c8)
  _drv_scheap_alloc:
  	add	-4,sp
-@@ -385,6 +369,22 @@ _drv_hfw_post:
+@@ -400,6 +369,37 @@ _drv_hfw_post:
  	add	4,sp
  	rets
  
@@ -724,6 +781,21 @@ index e5df5cf..5ad4851 100644
 +_drv_key_api:
 +	add	-4,sp
 +	call	f_key_api,[d2,d3],16
++	add	4,sp
++	rets
++
++# 0x60130bd0: d0 a dial's id (UI_IN's) -> d0 its slot (u8, 255 - none); called as the PC command interpreter does
++# (0x60cbf770: call ...,[d2,d3],8). 0x60130b43: d0 the id, d1 detents (s16, + forward, - back) into the dial's counters
++# (0xa26de7d0 + 16 slot: +8 forward, +10 back), the key task woken (0x60cbf781: call ...,[d2,d3],16)
++_drv_dial_slot:
++	add	-4,sp
++	call	f_dial_slot,[d2,d3],8
++	add	4,sp
++	rets
++
++_drv_dial_step:
++	add	-4,sp
++	call	f_dial_step,[d2,d3],16
 +	add	4,sp
 +	rets
 +
@@ -738,7 +810,7 @@ index e5df5cf..5ad4851 100644
  # its handler stops feeding the watchdog, which resets the camera about 1 s later
  _drv_fw_reset:
 diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
-index 062e674..96be0b5 100644
+index 40e0df7..765fba5 100644
 --- a/tests/host/host_drv.c
 +++ b/tests/host/host_drv.c
 @@ -149,7 +149,7 @@ int drv_exists(const char *path)
@@ -750,7 +822,7 @@ index 062e674..96be0b5 100644
  }
  
  int drv_fseek(void *fp, u32 offset)
-@@ -647,11 +647,27 @@ u32 drv_file_id(void *fp)
+@@ -636,11 +636,27 @@ u32 drv_file_id(void *fp)
  
  int host_unmounted;                         /* 1 - the volume is not mounted (USB Storage) */
  
@@ -779,7 +851,7 @@ index 062e674..96be0b5 100644
  
  int drv_card_busy(void)
 diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
-index a574308..7389194 100644
+index 5e19873..971aee3 100644
 --- a/tests/host/host_drv.h
 +++ b/tests/host/host_drv.h
 @@ -27,7 +27,9 @@ extern u32 host_fopens;                  /* drv_fopen calls */
@@ -793,10 +865,10 @@ index a574308..7389194 100644
  extern int host_no_card;                 /* 1 - drv_fopen fails, as without a card */
  extern int host_wakes;                   /* drv_wake calls */
 diff --git a/tests/host/run.sh b/tests/host/run.sh
-index 7c7c09a..10d62b1 100644
+index c725055..f0ea51f 100644
 --- a/tests/host/run.sh
 +++ b/tests/host/run.sh
-@@ -256,8 +256,9 @@ if [ -z "$MODS" ] || [ -z "$TC" ]; then
+@@ -321,8 +321,9 @@ if [ -z "$MODS" ] || [ -z "$TC" ]; then
      exit $failed
  fi
  
@@ -808,8 +880,37 @@ index 7c7c09a..10d62b1 100644
      mkdir "$tmp/mod_$what"
      out=$("$BIN/test_mod" "$tmp/mod_$what" "$MODS/HELLO.OMM" "$what" 2>&1)
      if [ "$out" = ok ]; then pass "loader: $what"; else fail "loader: $what"; echo "$out" | sed 's/^/        /'; fi
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 6e1f6a4..d1a5210 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -250,6 +250,24 @@ static void test_log(void)
+     t = read_file("LOG/CORE.LOG", &n);      /* the length the later checks count from */
+     CHECK(t && strstr(t, "while unmounted"));
+     free(t);
++    /* the OMKIT folder replaced by a computer under a run that goes on: LOG is made anew, and says whose lines these are */
++    {
++        char dir[600], old[600];
++
++        snprintf(dir, sizeof(dir), "%s/LOG", host_dir);
++        snprintf(old, sizeof(old), "%s/LOGOLD", host_dir);
++        log_close();
++        CHECK(rename(dir, old) == 0);
++        log_printf(OMK_LOG_INFO, "after the swap");
++        CHECK(log_flush() == 1);
++        log_flush();
++        t = read_file("LOG/CORE.LOG", &m);
++        CHECK(t && strstr(t, " I after the swap\r\n") && strstr(t, "folder was replaced while this run goes on") &&
++              strstr(t, "before it is ======== OMKit core 1.0, run 12345678 ========\r\n"));
++        free(t);
++        log_close();
++        CHECK(!drv_remove("C:\\OMKIT\\LOG\\CORE.LOG") && remove(dir) == 0 && rename(old, dir) == 0);
++    }
+     /* a long line is cut, '~' at the end */
+     {
+         char longs[400];
 diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
-index 0d4f14c..20fa895 100644
+index e96ffaa..95169b2 100644
 --- a/tests/host/test_mod.c
 +++ b/tests/host/test_mod.c
 @@ -5,6 +5,7 @@
@@ -820,7 +921,7 @@ index 0d4f14c..20fa895 100644
  #include "omk_core.h"
  #include "omk_log.h"
  #include "omk_mem.h"
-@@ -430,6 +431,9 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+@@ -440,6 +441,9 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
      CHECK(api->file_open(m, "../x", "r") == 0);
      CHECK(api->file_open(m, "TOOLONGNAME.TXT", "r") == 0);
      CHECK(api->file_open(m, "A.TXT", "rw") == 0);
@@ -830,7 +931,7 @@ index 0d4f14c..20fa895 100644
      host_unmounted = 1;                     /* USB Storage: no file of a module opens, the one there is untouched */
      CHECK(api->file_open(m, "out.txt", "w") == 0 && api->file_open(m, "out.txt", "r") == 0);
      {
-@@ -1579,6 +1583,129 @@ static void test_prof_safe(const char *mode)
+@@ -1600,6 +1604,129 @@ static void test_prof_safe(const char *mode)
      store_save_now(st);
  }
  
@@ -960,7 +1061,7 @@ index 0d4f14c..20fa895 100644
  int main(int argc, char **argv)
  {
      FILE *f;
-@@ -1601,6 +1728,8 @@ int main(int argc, char **argv)
+@@ -1622,6 +1749,8 @@ int main(int argc, char **argv)
      module_call = fake_init;
      if (!strcmp(argv[3], "load"))
          test_load();
@@ -968,9 +1069,9 @@ index 0d4f14c..20fa895 100644
 +        test_replaced();
      else if (!strcmp(argv[3], "power"))
          test_power();
-     else if (!strncmp(argv[3], "psafe", 5))
+     else if (!strncmp(argv[3], "recx", 4) && argc > 4)
 diff --git a/tools/buildcheck.py b/tools/buildcheck.py
-index 4d46f3c..68cd40f 100644
+index babdd88..db7837a 100644
 --- a/tools/buildcheck.py
 +++ b/tools/buildcheck.py
 @@ -68,8 +68,8 @@ DEBUG_PREFIXES += ("mem_probe_", "drv_fx_")
@@ -984,6 +1085,3 @@ index 4d46f3c..68cd40f 100644
  # Functions a release image must have: the RAW phase's steps and its program loader (a release build that lost them
  # would run no effect and say nothing)
  REQUIRED_NAMES = {"drv_fxr_raw", "drv_fxr_frame", "drv_fxr_h3", "drv_fxr_w", "drv_fxr_setup", "dsp_prog_load",
--- 
-2.43.0
-

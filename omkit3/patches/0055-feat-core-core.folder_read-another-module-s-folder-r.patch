@@ -21,10 +21,10 @@ Host tests; not camera-tested.
  create mode 100644 src/sdk/include/omk_folder.h
 
 diff --git a/docs/sdk.md b/docs/sdk.md
-index 1575860..c3f0ab9 100644
+index 3ffb562..ceb94d2 100644
 --- a/docs/sdk.md
 +++ b/docs/sdk.md
-@@ -432,6 +432,17 @@ The service needs no other module: without `CREATPRF` and `FILMLOOK` `core` puts
+@@ -436,6 +436,17 @@ The service needs no other module: without `CREATPRF` and `FILMLOOK` `core` puts
  the screen it needs at the first `begin`. `begin` answers 0 also when that did not work (the log says why); every `draw`
  then answers -4. A sample owner: `src/platform/om5m2/fw1100/ext/drawx/`.
  
@@ -43,7 +43,7 @@ index 1575860..c3f0ab9 100644
  
  | Function | L | Meaning |
 diff --git a/src/core/api.c b/src/core/api.c
-index b314fa8..77541f6 100644
+index 75b0abc..a4295df 100644
 --- a/src/core/api.c
 +++ b/src/core/api.c
 @@ -13,6 +13,7 @@
@@ -124,7 +124,7 @@ index b314fa8..77541f6 100644
  
  static void api_file_close(omk_file *f)
 diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
-index 1bdd13d..58a1fa0 100644
+index 7957d09..6e28be0 100644
 --- a/src/core/include/omk_core.h
 +++ b/src/core/include/omk_core.h
 @@ -89,6 +89,7 @@ int grain_hooked(void);                     /* 1: the look's job hooks in (by th
@@ -136,10 +136,10 @@ index 1bdd13d..58a1fa0 100644
  void stillready_drop_module(struct omk_mod *m);   /* a holder failed: its keys go */
  void stillready_release(void);              /* power.c's hook: power-off or sleep, nothing waits */
 diff --git a/src/core/module.c b/src/core/module.c
-index c6ac17a..c82d668 100644
+index 3910d46..6452894 100644
 --- a/src/core/module.c
 +++ b/src/core/module.c
-@@ -858,6 +858,7 @@ static int extensions_load(void)
+@@ -859,6 +859,7 @@ static int extensions_load(void)
          drv_offers();                       /* the platform's events and core's services for it, before anyone looks */
          grain_offer();                      /* core.stills_fx */
          stillready_offer();                 /* core.stills_ready */
@@ -179,7 +179,7 @@ index 0000000..7bd3efe
 +
 +#endif
 diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
-index 20fa895..4504767 100644
+index 95169b2..976b014 100644
 --- a/tests/host/test_mod.c
 +++ b/tests/host/test_mod.c
 @@ -17,6 +17,7 @@
@@ -190,7 +190,7 @@ index 20fa895..4504767 100644
  #include "omk_hook.h"
  #include "omk_ext.h"
  #include "host_drv.h"
-@@ -448,6 +449,40 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+@@ -458,6 +459,40 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
      f = api->file_open(m, "out.txt", "r");
      CHECK(f != 0);
      api->file_close(f);
@@ -231,7 +231,7 @@ index 20fa895..4504767 100644
      the_api = api;
      CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == 0);
      CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_REPLACE, 1, h_replace_lo, 0) == 0);
-@@ -695,7 +730,7 @@ static void test_load(void)
+@@ -705,7 +740,7 @@ static void test_load(void)
          /* after the modules: a running provider is found by anyone, an offer is refused */
          const void *t = 0;
  
@@ -240,15 +240,15 @@ index 20fa895..4504767 100644
          CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
          log_flush();
          t = read_text("LOG/CORE.LOG");
-@@ -828,7 +863,7 @@ static void test_fail(void)
+@@ -839,7 +874,7 @@ static void test_fail(void)
      CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
      CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
      CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
 -    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 1);   /* API 23 */
 +    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 2);   /* API 23 */
-     free(t);
-     t = read_text("STORE/HELLO.STA");
-     CHECK(!t);
+     CHECK(t && strstr(t, "services: hello.fn withdrawn (HELLO): 1 functions refuse from now on"));
+     /* the kept copy: the function in the failed module's image now refuses */
+     CHECK(kept_fn && ((int (*)(void))kept_fn[0])() == -3);
 -- 
 2.43.0
 

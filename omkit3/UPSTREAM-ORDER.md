@@ -1,5 +1,9 @@
 # The order of the PRs to OM Kit (written 2026-12-17)
 
+**State 2026-12-23:** PRs 1 to 7, 9 to 11 and the drawing, settings, ISP and profile parts (12 to 16) are merged in OM Kit `main` (0.4.0). The
+rescue (8) is open as #23. Left in our queue: `patches/0050` to `0054` (README.md); 0052 (USB Storage) is the next one worth offering. The
+patch numbers below are those of the old queue, in the history up to v0.3.0-alpha1.
+
 The queue in `patches/` is the order things were built, not the order to offer them: later patches rework earlier
 ones (0018 reworks 0002-0004 and 0016-0017 after nsud-dev's review; 0025 and 0026 rework them again after Necro's).
 Each PR below is cut fresh from OM Kit's `main` as one topic, with the final state of its files from this queue, not

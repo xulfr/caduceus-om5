@@ -1,0 +1,237 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Wed, 23 Dec 2026 23:51:25 +0000
+Subject: [PATCH 51/54] feat(core): The module arena carries guard marks,
+ checked with the spare memory's
+
+DRV_MEM_GUARD on a general region: 64 bytes of marks at both ends. A broken mark is logged once with the region and the
+address; the arena itself cannot be given up.
+---
+ src/core/include/omk_drv.h      |  2 ++
+ src/core/mem.c                  | 46 +++++++++++++++++++++++++--------
+ src/platform/om5m2/fw1100/drv.c |  2 +-
+ tests/host/host_drv.c           |  4 ++-
+ tests/host/host_drv.h           |  1 +
+ tests/host/run.sh               |  2 +-
+ tests/host/test_core.c          | 28 ++++++++++++++++++++
+ 7 files changed, 71 insertions(+), 14 deletions(-)
+
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 708547a..49b7a01 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -103,6 +103,8 @@ void drv_unlock(u32 state);
+ #define DRV_MEM_ANY 1
+ #define DRV_MEM_ENGINE 2
+ #define DRV_MEM_SPARE 4
++#define DRV_MEM_GUARD 8                     /* a general region core marks at both ends and watches (mem.c): RAM the
++                                               firmware's code does not name, reserved for core - its use shows in the log */
+ typedef struct {
+     void *base;
+     u32 size, attr;                         /* attr: DRV_MEM_* */
+diff --git a/src/core/mem.c b/src/core/mem.c
+index 6c5ca15..661274d 100644
+--- a/src/core/mem.c
++++ b/src/core/mem.c
+@@ -11,7 +11,10 @@
+  * header in it, checked every SPARE_CHECK_MS. A mark or a header not as written gives the region up for the rest of the
+  * run: nothing more is made there, the driver is told (drv_mem_use: the DSP setter stops taking blocks there), and the
+  * owners see mem_spare_block() < 0 and stop using what they keep there (their blocks stay: whoever else writes the
+- * region may still be there) */
++ * region may still be there).
++ * The general regions the driver marks DRV_MEM_GUARD carry the same marks at both ends, so that the firmware's use of a
++ * reserved region shows in the log: checked with the spare ones; a broken one is logged once - the arena cannot be given
++ * up, but the log names the region and the address */
+ #include "omk_core.h"
+ #include "omk_log.h"
+ #include "omk_mem.h"
+@@ -67,7 +70,10 @@ static struct {
+     u8 *lo, *hi;                            /* a spare region: the whole window, marks included */
+     u32 total, used;                        /* a spare region's bytes */
+     int state;                              /* a spare region: MEM_SPARE_ON, MEM_SPARE_LOST */
++    int mark_told;                          /* a general region: its broken mark logged */
+ } regions[REGIONS];
++static void marks_put(u8 *lo, u8 *hi);
++static int marks_ok(u8 *lo, u8 *hi, u32 *at, u32 *got);
+ static u32 nregions, arena_total, arena_used, warned_pct, next_tick, next_summary, spare_next_check;
+ static u32 keep_out[KEEP_OUT][2], nkeep;
+ static owner_t owners[MEM_OWNERS];
+@@ -134,9 +140,16 @@ void mem_init(void)
+         u8 *lo = (u8 *)(((uptr)a.base + ALIGN - 1) & ~(uptr)(ALIGN - 1));
+         u8 *hi = (u8 *)(((uptr)a.base + a.size) & ~(uptr)(ALIGN - 1));
+ 
+-        if (!(a.attr & DRV_MEM_ANY) || (a.attr & DRV_MEM_SPARE) || hi - lo < 4 * HEAD)
++        if (!(a.attr & DRV_MEM_ANY) || (a.attr & DRV_MEM_SPARE) || hi - lo < 2 * MARK + 4 * HEAD)
+             continue;                       /* spare memory: mem_spare_add */
+-        arena_total += region_add(lo, hi, &a, i);
++        if (a.attr & DRV_MEM_GUARD) {
++            marks_put(lo, hi);
++            arena_total += region_add(lo + MARK, hi - MARK, &a, i);
++            regions[nregions - 1].lo = lo;
++            regions[nregions - 1].hi = hi;
++        } else {
++            arena_total += region_add(lo, hi, &a, i);
++        }
+         drv_mem_use(i, 1);
+     }
+     for (nclasses = 0; nclasses < FW_CLASSES &&
+@@ -505,6 +518,17 @@ static u32 mark_word(const volatile u32 *p)
+     return MARK_SEED ^ (u32)(uptr)p;
+ }
+ 
++static void marks_put(u8 *lo, u8 *hi)
++{
++    volatile u32 *p[2] = {(volatile u32 *)lo, (volatile u32 *)(hi - MARK)};
++    u32 k;
++
++    for (k = 0; k < MARK / 4; k++) {
++        p[0][k] = mark_word(&p[0][k]);
++        p[1][k] = mark_word(&p[1][k]);
++    }
++}
++
+ /* Both marks of the window [lo, hi) as written: 1. *at, *got - the first word that is not */
+ static int marks_ok(u8 *lo, u8 *hi, u32 *at, u32 *got)
+ {
+@@ -549,7 +573,6 @@ int mem_spare_add(void)
+ {
+     drv_mem_area a;
+     u32 i, k, at, got, kept, n = 0;
+-    volatile u32 *p[2];
+     const char *why;
+     u8 *lo, *hi;
+ 
+@@ -569,12 +592,7 @@ int mem_spare_add(void)
+             continue;
+         }
+         kept = marks_ok(lo, hi, &at, &got);     /* the run before's (the memory outlives a restart, not a power-off) */
+-        p[0] = (volatile u32 *)lo;
+-        p[1] = (volatile u32 *)(hi - MARK);
+-        for (k = 0; k < MARK / 4; k++) {
+-            p[0][k] = mark_word(&p[0][k]);
+-            p[1][k] = mark_word(&p[1][k]);
+-        }
++        marks_put(lo, hi);
+         k = nregions;
+         regions[k].total = region_add(lo + MARK, hi - MARK, &a, i);
+         regions[k].lo = lo;
+@@ -657,8 +675,14 @@ int mem_spare_check(void)
+     int rc = 0;
+ 
+     for (r = 0; r < nregions; r++) {
+-        if (!is_spare(r))
++        if (!is_spare(r)) {                 /* a general region: its marks, said once */
++            if (regions[r].lo && !regions[r].mark_told && !marks_ok(regions[r].lo, regions[r].hi, &at, &got)) {
++                regions[r].mark_told = 1;
++                log_printf(OMK_LOG_ERROR, "memory: %s: its guard mark at %x is %08x, not %08x: something else writes "
++                           "core's memory there", regions[r].name, at, got, MARK_SEED ^ at);
++            }
+             continue;
++        }
+         if (regions[r].state != MEM_SPARE_ON) {
+             rc = -1;
+             continue;
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 83424dc..8b3f68f 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -198,7 +198,7 @@ int drv_mem_region(u32 i, drv_mem_area *a)
+             lo = ARENA_LO;
+         a->base = (void *)lo;
+         a->size = ARENA_HI - ARENA_TAIL - lo;
+-        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE;
++        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE | DRV_MEM_GUARD;   /* not named by the firmware: guarded (mem.c) */
+         a->name = "arena";
+         return 1;
+     }
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 29722e1..40e0df7 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -239,12 +239,14 @@ int host_mem_use[4] = {-1, -1, -1, -1};
+ 
+ /* Region 0: the arena (anything, the engine); region 1: the stand-in of the spare region (spare, the engine), while
+  * host_w1_size is not 0 */
++int host_mem_guard;                         /* the arena DRV_MEM_GUARD (test_core's group guard) */
++
+ int drv_mem_region(u32 i, drv_mem_area *a)
+ {
+     if (i == 0) {
+         a->base = host_heap + 8;                 /* unaligned start: core aligns it itself */
+         a->size = host_region_size - 8;
+-        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE;
++        a->attr = DRV_MEM_ANY | DRV_MEM_ENGINE | (host_mem_guard ? DRV_MEM_GUARD : 0);
+         a->name = "arena";
+         return 1;
+     }
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index b27d5f5..5e19873 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -43,6 +43,7 @@ extern void (*host_in_write)(void);      /* called inside drv_fwrite */
+ extern int host_core_store;              /* core_store_handle: 1 - core's store open (0: none) */
+ extern int host_prev_ended;              /* what core_prev_ended returns */
+ extern int host_ended;                   /* core_mark_ended calls */
++extern int host_mem_guard;               /* drv_mem_region: the arena guarded */
+ extern int host_card_busy;               /* what drv_card_busy answers (1 - the camera writes a picture) */
+ extern int host_ui_state;                /* what drv_ui_probe answers (0 - a lasting state) */
+ /* The debug service */
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index a078fd8..c725055 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -43,7 +43,7 @@ if want "core parts" core ini power; then
+ # core parts (tests/host/test_core.c): the default group, then cfg, mem, power, the lever off without a power-off, the
+ # rescue outside a passing state and its exceptions, the
+ # hold of card writes in a half-press and the build's kind, each on its own empty "card"
+-for group in all cfg mem spare power lever rescue frozen idle uihold ispx kind; do
++for group in all cfg mem spare guard power lever rescue frozen idle uihold ispx kind; do
+     mkdir "$tmp/$group"
+     arg=$group
+     [ "$group" = all ] && arg=
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 417cae4..6e1f6a4 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -1826,6 +1826,32 @@ static void test_isp_extras(void)
+     host_ui_state = 0;
+ }
+ 
++/* A guarded general region (DRV_MEM_GUARD, mem.c): 64 bytes of marks at both ends, the blocks between; a write over a
++ * mark is logged once by the watch, naming the region and the address */
++static void test_guard(void)
++{
++    u32 total, used, largest, *w;
++    char *t;
++
++    host_region_size = 64 * 1024;
++    host_mem_guard = 1;
++    mem_init();
++    log_setup(1, OMK_LOG_DEBUG);
++    mem_arena(&total, &used, &largest);
++    CHECK(total == 65504 - 128 && used == 0);   /* the plain arena's bytes less the two marks */
++    CHECK(mem_spare_check() == 0);
++    w = (u32 *)(host_heap + 16);             /* the first mark's first word (the region starts 16-aligned at +16) */
++    *w ^= 1;
++    CHECK(mem_spare_check() == 0);           /* the arena is not given up ... */
++    CHECK(mem_spare_check() == 0);
++    t = log_text();
++    CHECK(t && strstr(t, "E memory: arena: its guard mark at"));   /* ... but said, once */
++    CHECK(t && strstr(t, "something else writes core's memory there"));
++    CHECK(t && strstr(strstr(t, "guard mark") + 1, "guard mark") == 0);
++    free(t);
++    host_mem_guard = 0;
++}
++
+ int main(int argc, char **argv)
+ {
+     host_dir = argc > 1 ? argv[1] : ".";
+@@ -1836,6 +1862,8 @@ int main(int argc, char **argv)
+         test_cfg_parse();
+     else if (argc > 2 && !strcmp(argv[2], "mem"))
+         test_mem();
++    else if (argc > 2 && !strcmp(argv[2], "guard"))
++        test_guard();
+     else if (argc > 2 && !strcmp(argv[2], "spare"))
+         test_spare();
+     else if (argc > 2 && !strcmp(argv[2], "power"))

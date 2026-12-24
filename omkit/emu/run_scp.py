@@ -7,7 +7,7 @@ published buffer and the swapped kind tables; the composite PNGs show the OSD pl
 
 IMG_DIR and BUILD as for run_pmto.py (BUILD has card-studio/ and card-studio-off/). Every case opens the control panel
 with OK and its Picture Mode cell with OK (S1, OK, OK as run_pmto.py), and reads after each labelled step: the state, the
-renderer block (drv_edp_shared: mode 9 = the module's drawing, 10 on the 0.3.0 line, its buffer, EDP_FULL = the kind tables swapped) and mode
+renderer block (drv_edp_shared: the mode of a module's drawing, its buffer, EDP_FULL = the kind tables swapped) and mode
 1's word of the five kind tables (the Color Creator's own targets, or kind 7's while a full drawing is up).
 """
 import argparse
@@ -16,6 +16,8 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+
+from edp import Edp
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -136,11 +138,6 @@ def panel_block(line):
     return 'blank' if not any(b[:1] + b[2:]) else 'native'
 
 
-def edp_addr(build):
-    m = re.search(r'^\s*0x([0-9a-f]+)\s+drv_edp_shared\s*$', (build / 'OMKit/build/core.map').read_text(), re.M)
-    return int(m.group(1), 16) + 0x40000000
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--emu', type=Path, required=True)
@@ -150,9 +147,9 @@ def main():
     ap.add_argument('--case', action='append')
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
-    edp = edp_addr(a.build)
-    man = a.build / 'manifest.json'
-    module = 10 if man.exists() and 'omkit_pin' in man.read_text() else 9   # 10 on the 0.3.0 line (omkit3)
+    block = Edp(a.build)
+    edp = block.addr + 0x40000000          # the uncached alias, as CPU 1 reads it
+    MODE, MLIST, FULL = (block.word[n] for n in ('MODE', 'MLIST', 'FULL'))
     failed = 0
     for name, (card, keys, want, logs) in CASES.items():
         if a.case and name not in a.case:
@@ -167,7 +164,7 @@ def main():
         cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
                str((a.img / 'stock_0101.bin').resolve()), str(out), keys, '--ready',
                '--card=' + str(own), f'--loader={OMK_HOOK},0,0',
-               f'--peek=0x{edp:x}:120', f'--peek=0x{KT:x}:180', '--peek=' + PANEL + ':252']
+               f'--peek=0x{edp:x}:{block.size}', f'--peek=0x{KT:x}:180', '--peek=' + PANEL + ':252']
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
                  OMK_START='1', OMK_READ_CELLS='1008,1013,995' if name == 'studio-scp-mono-home' else CELLS)
         run = subprocess.run(cmd, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=2400)
@@ -177,10 +174,10 @@ def main():
         steps = [l for l in log.splitlines() if re.match(r'(wait:9\d\d|quick:\w+):', l)]
         seen, ok = [], run.returncode == 0 and 'ASSERTIONS passed' in log and len(steps) == len(want)
         for line, (state, drawn, full, *panel) in zip(steps, want):
-            e_ = words(line, edp, 30)
+            e_ = words(line, edp, block.words)
             kt = words(line, KT, 45)
             st = line.split()[1]
-            mode, mlist, efull = (e_[4], e_[23], e_[26]) if e_ else (None, None, None)
+            mode, mlist, efull = (e_[MODE], e_[MLIST], e_[FULL]) if e_ else (None, None, None)
             tables = tuple(kt[i] for i in (0, 11, 22, 33, 44)) if kt else ()
             is_full = 1 if tables == KT_FULL else 0 if tables == KT_CC else None
             frame = line.split()[3] if len(line.split()) > 3 else '?'
@@ -188,7 +185,7 @@ def main():
                         if e_ else f'{st} no peek')
             pb = panel_block(line)
             seen[-1] += f' panel {pb}'
-            ok = ok and (st == state if state else st not in (OPEN, SHOOT)) and (mode == module and mlist != 0) == bool(drawn)
+            ok = ok and (st == state if state else st not in (OPEN, SHOOT)) and (mode == block.module and mlist != 0) == bool(drawn)
             ok = ok and (st != OPEN or pb == (panel[0] if panel else 'blank' if drawn else 'native'))
             ok = ok and (full is None or (is_full == full and efull == full))
         if 'CORE.LOG ' in log:              # the core log reaches the emulated card only in some runs
