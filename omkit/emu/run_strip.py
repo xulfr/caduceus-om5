@@ -75,8 +75,7 @@ def one(a, case):
         card = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / case.get('card', 'card-studio'), card)
     if case.get('films'):
-        shutil.copytree(a.build / 'card-camera/OMKIT/FILMLOOK', card / 'OMKIT/FILMLOOK',      # 8.3 names only: sess.mjs writes them with the
-                        ignore=lambda d, names: [n for n in names if len(n) > 12 or len(n.split('.')[0]) > 8])   # firmware, which makes no long name
+        shutil.copytree(a.build / 'card-camera/OMKIT/FILMLOOK', card / 'OMKIT/FILMLOOK')  # sess.mjs leaves the long names out
     if case.get('cadcolor'):
         with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
             ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))

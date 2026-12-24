@@ -152,6 +152,8 @@ try {
     const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name), r = rel ? rel + '\\' + e.name : e.name;
       if (e.isDirectory()) { mkdir(r); walk(p, r); continue; }
+      // the firmware makes no long names (OMKit's omk_drv.h, drv_fopen_long): of FILMLOOK's presets only the 8.3 ones go on
+      if (/^OMKIT\\FILMLOOK\\/i.test(r) && !/^[^.]{1,8}\.[^.]{0,3}$/.test(e.name)) { console.log(`card: C:\\${r} left out, a long name`); continue; }
       put(r, new Uint8Array(fs.readFileSync(p)));
     } };
     if (cardOpt) walk(cardOpt.slice(7), '');

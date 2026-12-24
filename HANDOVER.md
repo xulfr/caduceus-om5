@@ -63,9 +63,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `58316d9` (card 0054, 2026-12-24: the 17 strip cases `pick.py` gave, `omkit-camera-card`, `omkit-camera-stillsfx`,
-  `omkit-caddrawt-draw`, `studio-scp-natural`; OM Kit's own cases not run). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it
-  with each tested card's commit.
+- Emulator-tested to: `6abc77d` (card 0055, 2026-12-24: the 27 strip cases `pick.py` gave, `films`, `omkit-camera-card`,
+  `studio-scp-natural`; OM Kit's own cases not run; presets with long file names cannot be put on the emulated card). The whole set last
+  ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
