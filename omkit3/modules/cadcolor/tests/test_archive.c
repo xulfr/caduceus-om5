@@ -326,7 +326,7 @@ static void origins(const omk_api *api,u32 bank)
     CHECK(back.copies[1].origin==0 && !back.copies[1].origin_name[0]);
     CHECK(!memcmp(&back.copies[0],&lib.copies[0],sizeof(lib.copies[0])));
     CHECK(files[F_V2B].data[4]==2);
-    /* D106: a film in a record, or a copy standing in for one: version 5, which a Studio without films leaves alone */
+    /* D111: a film in a record, or a copy standing in for one: version 5, which a Studio without films leaves alone */
     const signed char film[RX_FILM_N]={-1,2,-128,127};
     memcpy(lib.copies[1].x+RX_FILM,film,RX_FILM_N);
     CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==5 && studio_read(api,NULL,bank,&back)==1);

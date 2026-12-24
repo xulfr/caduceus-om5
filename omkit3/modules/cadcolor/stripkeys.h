@@ -71,7 +71,7 @@ static void strip_prepare(void)
     }else{
         int at=lib?style.lib_item:wsd.src,own=at>=imported&&at<nlooks;
         SK.restore=own&&origin_of(at);
-        style.film_look=film_at(at)>=0;     /* D106: a film as it is has no star of its own */
+        style.film_look=film_at(at)>=0;     /* D111: a film as it is has no star of its own */
         can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&at>=0&&!style.film_look)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
         can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=(unsigned)(nlooks>0)<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;

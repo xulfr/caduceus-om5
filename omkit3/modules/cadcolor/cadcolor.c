@@ -73,7 +73,7 @@ typedef struct {
     signed char base[3];                    /* R5-25: the camera base (recipemix.h RX_BASE, RX_BASE2, RX_BASE_MIX) */
     signed char rgb[RX_RGB_N];              /* the R G B curves (recipemix.h RX_RGB) */
     signed char grade[RX_GRADE_N];          /* the colour grade over the tints (recipemix.h RX_GRADE) */
-    u32 film;                               /* D106: the film whose block the tables start from (film.h id), 0 none */
+    u32 film;                               /* D111: the film whose block the tables start from (film.h id), 0 none */
     signed char cells[FILM_CELLS];          /* ... and the look's camera settings that act on it */
 } prof_t;
 
@@ -149,7 +149,7 @@ static int no_dest;                         /* opened over a mode that is no Col
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
-/* D106: the film presets of OMKIT\FILMLOOK (film.h) as looks of their own: after the bank's looks (0..bank_n-1), before the
+/* D111: the film presets of OMKIT\FILMLOOK (film.h) as looks of their own: after the bank's looks (0..bank_n-1), before the
  * copies (from `imported` on) */
 static int bank_n;
 static struct film films[FILM_MAX];
@@ -1291,7 +1291,7 @@ static int stand_in(int i)
     for(int j=imported;j<nlooks;j++)if(origin_of(j)==i+1)return j;
     return -1;
 }
-/* D106: the Film tab's: the films, the recipes standing in for one, the recipes of their own made on one */
+/* D111: the Film tab's: the films, the recipes standing in for one, the recipes of their own made on one */
 static void lib_films_set(void)
 {
     static u8 f[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
@@ -1411,7 +1411,7 @@ static const char *lib_dest_text(int mono_item)
 }
 static const char *library_status(struct studio_style *s)
 {
-    s->lib_src=lib_src_cb;s->lib_recipe=lib_recipe_cb;s->lib_mono=lib_mono_cb;s->lib_card=style.lib_card;
+    s->lib_src=lib_src_cb;s->lib_recipe=lib_recipe_cb;s->film=lib_film_cb;s->lib_mono=lib_mono_cb;s->lib_card=style.lib_card;
     s->lib_dest=lib_dest_text(s->lib_item>=nlooks || s->lib_item==LR_NEW_MONO);
     static const char *const slots[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
                                            "Monochrome 1","Monochrome 2","Monochrome 3"};
@@ -4822,7 +4822,7 @@ static int strip_ui(void)
     return !(ui[0] == 'c' && ui[1] == 'l');
 }
 
-/* D106: the films on the card as looks after the bank's. Only the folder is read here: a film's file when its colours are
+/* D111: the films on the card as looks after the bank's. Only the folder is read here: a film's file when its colours are
  * needed. Names differ from the bank's and from the recipes' (an edit of the film itself keeps its name) */
 static int film_name_taken(const char *t, const struct film *f, int before)
 {

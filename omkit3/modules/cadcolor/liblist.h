@@ -31,7 +31,7 @@ enum { LT_COLOUR, LT_MONO, LT_STOCK, LIB_TABS, LT_CAMERA = LT_STOCK, LT_ART, LT_
 /* 1 - four tabs: Stock is Camera (the picture modes) and Art (the filters), and no list holds Settings or the camera's
  * Picture Mode screen. Set by the caller before any of these */
 extern int lib_split;
-/* D106: the strip's fifth tab, Film, beside Colour: the film presets and the recipes made on one. lib_films: a byte per
+/* D111: the strip's fifth tab, Film, beside Colour: the film presets and the recipes made on one. lib_films: a byte per
  * colour item, 1 on the Film tab (0: no Film tab), lib_films_n of them; set by the caller before any of these */
 extern const u8 *lib_films;
 extern int lib_films_n;

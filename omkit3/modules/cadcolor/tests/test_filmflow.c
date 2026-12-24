@@ -1,4 +1,4 @@
-/* D106, film looks in Studio: the key events the camera delivers, on a card with the bank of looks and three film
+/* D111, film looks in Studio: the key events the camera delivers, on a card with the bank of looks and three film
  * presets in OMKIT\FILMLOOK. Checks: the Film tab (beside Colour, its rows, what is kept apart), a film over Live View
  * and applied (the preset's own tables, byte for byte), edited in place and restored, the film kept by the library, by
  * CURRENT.DAT's state and by a copy; a film missing from the card, a busy card, a still that waits for the film; and
@@ -47,7 +47,7 @@ static void tabs_flow(void){
     CHECK(bank_n==4 && film_looks==3 && imported==7 && nlooks==7);
     CHECK(place_of("MYSTOCK")==4 && place_of("Tri-X 400")==6);
     open_visit();
-    CHECK(film_opens==0);                   /* no file read before a film is looked at */
+    CHECK(film_opens==0 && style.film);                   /* no file read before a film is looked at */
     look(0);
     for(int r=0;r<lib.n;r++)CHECK(lib.row[r]<bank_n);            /* Colour: the bank's, no film */
     for(int i=1;i<LIB_TABS_ALL;i++){rear(1);EQ(lib.tab,order[i]);}

@@ -439,7 +439,7 @@ static void su_mono_shape(struct display_list *d,const struct mono_look *m,int x
     for(int k=0;k<6;k++)su_box(d,x+k*w/6,y,(k+1)*w/6-k*w/6,h,0,mixc(0x14161au,c,k*200),255);
     if(m->v[MC_FILTER])filter_dot(d,x+w/6,y+h/2,m->v[MC_FILTER],h>40?6:4);
 }
-/* D106: a film as its cassette, the band in the film's colour, and its leader, out to w */
+/* D111: a film as its cassette, the band in the film's colour, and its leader, out to w */
 static void su_film(struct display_list *d,const struct film *f,int x,int y,int w,int h,int on)
 {
     int cw=h*2/3,ly=y+h/6,lh=h*2/3,step=h>46?11:8,hole=h>46?4:3;
@@ -1339,7 +1339,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
         int e=ws_effect(v),p=strip_colour_param(WT_FX,0,0,0,v);
         ln_put(val[4],40,&n[4],ws_effect_names[e]);if(p>=0){ln_put(val[4],40,&n[4]," ");ln_put(val[4],40,&n[4],ws_text(v,p,b));}
         film=s->film?s->film(v):0;
-        if(film)ln_put(val[5],40,&n[5],film->name);          /* D106: what it is made on */
+        if(film)ln_put(val[5],40,&n[5],film->name);          /* D111: what it is made on */
         else if(!lib){
             ln_put(val[5],40,&n[5],s->ws_base);
             if(s->ws->blend!=WS_OFF){ln_put(val[5],40,&n[5]," + ");ln_put(val[5],40,&n[5],s->ws_blend);}

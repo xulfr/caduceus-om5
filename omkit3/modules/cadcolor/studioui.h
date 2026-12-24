@@ -137,7 +137,7 @@ struct studio_style {
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */    /* R5-16: the library as a filmstrip over Live View */
     int lib_card;           /* INFO: the highlighted look's recipe card, until INFO again */
-    const struct film *(*film)(const struct recipe *r);    /* D106: the film it is made on, 0 none */
+    const struct film *(*film)(const struct recipe *r);    /* D111: the film it is made on, 0 none */
     int film_look;                         /* the recipe the options are about is a film as it is */
     int (*lib_src)(int item);              /* where an item came from: LS_* bits */
     int (*lib_recipe)(int item,struct recipe *out);     /* a colour item's values: 0 given */

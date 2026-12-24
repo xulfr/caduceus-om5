@@ -1,5 +1,5 @@
 /* Film looks: OMKit's film presets (OMKIT\FILMLOOK\*.ISP, docs/formats/isp.md) as looks of Studio (omkit3/DECISIONS.md
- * D106). FILMLOOK, their own module, cannot run beside CADCOLOR (the ISP colour service has one owner), so Studio reads
+ * D111). FILMLOOK, their own module, cannot run beside CADCOLOR (the ISP colour service has one owner), so Studio reads
  * the same files from the same folder (core.folder_read, patch 0042) and publishes the preset's block itself, with the
  * recipe's settings over it.
  *

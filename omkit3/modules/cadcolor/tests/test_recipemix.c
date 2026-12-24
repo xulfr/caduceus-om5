@@ -88,7 +88,7 @@ int main(void)
         CHECK(xo[RX_BASE] == v[7] && xo[RX_BASE2] == v[8] && xo[RX_BASE_MIX] == v[9]);
         CHECK(!rx_check(xo));
     }
-    {                                       /* D106: a film is the larger share's, none too (a tie: A) */
+    {                                       /* D111: a film is the larger share's, none too (a tie: A) */
         struct recipe a, b, r;
         static const int share[5] = {0, 50, 51, 99, 100};
         memset(&a, 0, sizeof(a));
