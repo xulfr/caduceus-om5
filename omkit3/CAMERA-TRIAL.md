@@ -18,8 +18,8 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## Look files from the OM-3 and the E-P7 (2026-12-23, D106)
 
-Host tests and OM-Emu only: not camera-tested. The card is 0041's release state with CADCOLOR 0.65; nothing to flash. The two
-test files are the other projects' own, unchanged: `FILMS.BIN` (OM-3 v0.42-beta) and `LOOKS.BIN` (E-P7 v0.37). Switch off
+Host tests and OM-Emu only: not camera-tested. Card `caduceus3-0041-looks-407c6b40-debug-effects-strip.zip` (SHA-256 `2e88de38…738d`):
+the alpha release's state with CADCOLOR 0.65; nothing to flash. The two test files are the other projects' own, unchanged: `FILMS.BIN` (OM-3 v0.42-beta) and `LOOKS.BIN` (E-P7 v0.37). Switch off
 and wait 10 seconds after each change to the card.
 
 1. The card as it is, with your recipes copied over: Studio lists the same looks as before, and your own recipes.

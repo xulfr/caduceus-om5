@@ -1,0 +1,14 @@
+{"name": "look-file-ep7", "about": "an E-P7 LOOKS.BIN beside STUDIO.BIN: its 32 looks listed, one edited and used", "looks": "ep7",
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "place": 0}],
+  ["turn:main+30", {"item": 30}],
+  ["down"],
+  ["on:rail,4", {"tool": 3, "dirty": 0, "copies": 0}],
+  ["turn:main+2", {"dirty": 1}],
+  ["menu", {"rail": 1}],
+  ["wait:3000", {}],
+  ["menu", {"place": 0, "kind": 0, "copies": 1, "job": 0, "dirty": 0, "item": 32}],
+  ["wait:1000", {}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"visit": 0, "state": "0x108"}]
+ ]}

@@ -1,0 +1,14 @@
+{"name": "look-file-om3", "about": "an OM-3 FILMS.BIN beside STUDIO.BIN: its 20 looks listed, one edited (the library saves beside that file) and used", "looks": "om3",
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "place": 0}],
+  ["turn:main+18", {"item": 18}],
+  ["down"],
+  ["on:rail,4", {"tool": 3, "dirty": 0, "copies": 0}],
+  ["turn:main+2", {"dirty": 1}],
+  ["menu", {"rail": 1}],
+  ["wait:3000", {}],
+  ["menu", {"place": 0, "kind": 0, "copies": 1, "job": 0, "dirty": 0, "item": 20}],
+  ["wait:1000", {}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"visit": 0, "state": "0x108"}]
+ ]}

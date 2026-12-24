@@ -7,7 +7,8 @@ the module's own record of the strip (stripkeys.h, sk_probe) must hold after it.
 A value is a number, a text, or: "$name" / "^name" as / not as at the step that said {"keep": "name"}; "!3" not 3; ">0", "<5"; "=" as after the step before; "+2" / "-1" changed by that;
 "~text" a text that contains it. `state` is the camera's state (0x418 the picture mode screen, 0x108 shooting, 0xb02 the
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
-A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
+A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]),
+"looks" ("om3" or "ep7": LookLab's library as that camera's file, beside STUDIO.BIN) and "open": false to
 write its own way in.
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
@@ -71,11 +72,13 @@ def one(a, case):
     first = OPEN.split() if case.get('open', True) else []
     keys = first + [s[0] for s in steps]
     card = (a.build / case.get('card', 'card-studio')).resolve()
-    if case.get('cadcolor'):                                 # the card with its own [CADCOLOR] settings
+    if case.get('cadcolor') or case.get('looks'):            # the card with its own [CADCOLOR] settings or look file
         card = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / case.get('card', 'card-studio'), card)
         with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
-            ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
+            ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()) if case.get('cadcolor') else '')
+        if case.get('looks'):
+            subprocess.run(['node', str(HERE / 'look_file.cjs'), case['looks'], str(card / 'OMKIT/CADCOLOR')], check=True)
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
            str((a.img / 'stock_0101.bin').resolve()), str(out), ' '.join(keys), '--ready', '--strip',
            '--card=' + str(card), f'--loader={OMK_HOOK},0,0']

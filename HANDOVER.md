@@ -66,6 +66,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
 - Emulator-tested to: `cb92787` (release v0.3.0-alpha1, 2026-12-22: the whole strip set 68/68, one case's stale step
   corrected; `run_pmto` 11/11; `run_scp` 9/11. OM Kit's own cases not rerun). Replace it with each tested card's commit.
+- Branch `claude/project-thread-frdxye` (D106): the cases `pick.py` gave for it since then, on `020be41`, 2026-12-24: 20 strip cases
+  (two new, `look-file-om3` and `look-file-ep7`), `omkit-camera-card`, `studio-scp-natural`.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
