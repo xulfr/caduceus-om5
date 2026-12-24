@@ -19,6 +19,8 @@ import os
 from pathlib import Path
 import subprocess
 
+from edp import Edp
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OMK_HOOK = '0x605af510'
@@ -40,8 +42,8 @@ CELLS_WB = 'g1578,g1632,g1592,g1605,g1580,g1593'
 # Visits and module drawing (patches 0007, 0008; the draw card: CREATPRF and the test module CADDRAWT): INFO on the
 # strip opens CADDRAWT's visit and its drawing, two steps right move its marker (taken: the strip stays where it was),
 # MENU ends the visit (taken), and a last step right moves along the strip as stock. The renderer's block
-# (drv_edp_shared, from the core's map) is read after every step: the strip's handler calls, the mode (9 - the module's
-# drawing; 10 on the 0.3.0 line), the published buffer
+# (drv_edp_shared, from the core's map) is read after every step: the strip's handler calls, the mode, the
+# published buffer (edp.py: the words' places in this build)
 KEYS_DRAW = ('wait:4000 s1 ok ok wait:1000 info wait:601 right wait:602 right wait:603 menu wait:604 right wait:605')
 LABELS_DRAW = ('wait:601:', 'wait:602:', 'wait:603:', 'wait:604:', 'wait:605:')
 DRAW_LOG = ('visit 1 open, frame 0', 'visit 1: marker 1, frame 0', 'visit 1: marker 2, frame 0',
@@ -98,7 +100,7 @@ def edp_words(line):
     return [int.from_bytes(b[i:i + 4], 'little') for i in range(0, len(b), 4)]
 
 
-def draw_ok(log, labels, module=9):
+def draw_ok(log, labels, block):
     """The drawing case: the block - the module's mode with a buffer while the visit is open (after INFO and both steps,
     the two buffers in turn), no buffer and the mode ended after MENU, the strip's handler run again at every step (the
     redraw after the key handler); and the module's log lines when the core log reached the card. OM-Emu does not run
@@ -106,25 +108,15 @@ def draw_ok(log, labels, module=9):
     if 'CORE.LOG ' in log and (not all(t in log for t in DRAW_LOG) or 'ended by core' in log):
         return False, 'log'                 # the core log reaches the card only in the longer runs
     w = [edp_words(next((l for l in log.splitlines() if l.startswith(lab)), '')) for lab in labels]
-    if any(x is None or len(x) < 26 for x in w):
+    if any(x is None or len(x) < block.words for x in w):
         return False, 'no peek'
-    seen = ' '.join(f'mode {x[4]} list {x[23]:#x} strip {x[25]} renders {x[1]} drawn {x[6]}' for x in w)
-    ok = (all(x[4] == module and x[23] for x in w[:3]) and w[0][23] != w[1][23] and w[1][23] != w[2][23] and
-          w[0][23] == w[2][23] and w[0][25] < w[1][25] < w[2][25] < w[3][25] < w[4][25] and
-          not w[3][23] and w[3][4] != module and w[4][4] != module)   # two buffers in turn, the strip drawn again at every step
+    mode, mlist, strip = ([x[block.word[n]] for x in w] for n in ('MODE', 'MLIST', 'STRIP'))
+    seen = ' '.join(f'mode {mode[i]} list {mlist[i]:#x} strip {strip[i]} renders {x[block.word["RENDERS"]]} '
+                    f'drawn {x[block.word["DRAWN"]]}' for i, x in enumerate(w))
+    ok = (all(mode[i] == block.module and mlist[i] for i in range(3)) and mlist[0] != mlist[1] != mlist[2] and
+          mlist[0] == mlist[2] and strip[0] < strip[1] < strip[2] < strip[3] < strip[4] and
+          not mlist[3] and block.module not in mode[3:])   # two buffers in turn, the strip drawn again at every step
     return ok, seen
-
-
-def edp_module(build):
-    """The renderer's mode of a module's drawing: 9 on the 0.2.0 line; 10 on the 0.3.0 line (omkit3/build.py, its
-    manifest names the pin), where 9 is OMKit's lens item"""
-    man = build / 'manifest.json'
-    return 10 if man.exists() and 'omkit_pin' in man.read_text() else 9
-
-
-def edp_addr(build):
-    m = re.search(r'^\s*0x([0-9a-f]+)\s+drv_edp_shared\s*$', (build / 'OMKit/build/core.map').read_text(), re.M)
-    return int(m.group(1), 16) if m else None
 
 
 def main():
@@ -152,7 +144,8 @@ def main():
         if card:
             cmd += ['--card=' + str((a.build / card).resolve()), f'--loader={OMK_HOOK},0,0']
         if name.endswith('-draw'):
-            cmd += [f'--peek=0x{edp_addr(a.build) + 0x40000000:x}:104']   # the uncached alias, as CPU 1 reads it
+            block = Edp(a.build)
+            cmd += [f'--peek=0x{block.addr + 0x40000000:x}:{block.size}']   # the uncached alias, as CPU 1 reads it
         cmd += ['--peek=' + p for p in os.environ.get('OMK_PEEK', '').split()]   # extra guest words, ADDR:LEN each
         e = dict(os.environ, OM_EMU_MODEL='E148', PRE=str(HERE / 'pm_timer.mjs'), POST=str(HERE / 'pm_timer.mjs'),
                  OMK_EXPECT_MS=str(ms), **env)
@@ -171,7 +164,7 @@ def main():
             ok = ok and 'CORE.LOG ' in log and not missing
             print(f'  {name}: ' + ('log: ' + ', '.join(missing) if missing else 'the subject in the log'), flush=True)
         if name.endswith('-draw'):
-            dok, seen = draw_ok(log, labels, edp_module(a.build))
+            dok, seen = draw_ok(log, labels, block)
             ok = ok and dok
             print(f'  {name}: {seen}', flush=True)
         failed += not ok

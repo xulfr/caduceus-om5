@@ -71,6 +71,7 @@ FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/modules/caddrawt/', ('', 'omkit-caddrawt-draw', '')),
     (r'omkit3/(patches/|cards/|MODULES|UPSTREAM_MODULES|OMKIT_PIN|build\.py)', ('', 'omkit-camera-card', 'studio-scp-natural')),
     (r'omkit/emu/run_strip\.py|tools/dev/sess\.mjs|omkit/emu/pm_timer\.mjs', (SMOKE, 'omkit-camera-card', 'studio-scp-natural')),
+    (r'omkit/emu/edp\.py', ('', 'omkit-caddrawt-draw', 'studio-scp-natural')),
     (r'omkit/emu/run_pmto\.py', ('', 'omkit-camera-card', '')),
     (r'omkit/emu/run_scp\.py', ('', '', 'studio-scp-natural')),
 )]

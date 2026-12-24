@@ -5,8 +5,8 @@ is released is what was tried; only OMKIT.INI's settings differ, and the trial n
     python3 omkit3/pack-release.py TRIAL.zip releases/NAME/card.zip --omkit OMKIT_CHECKOUT
 
 OMKIT.INI: the trial's settings without its comments, `[CADCOLOR] trace` left out and `[core] power_rescue = off` (the
-rescue of a frozen camera with the lever off is a diagnostic of the debug core; its rule in these builds does not allow
-for charging, PC mode or a long exposure's noise reduction, OMKit #23). patch.py writes the ZIP's contents to a card."""
+rescue of a frozen camera with the lever off is a diagnostic of the debug core; its new rule, OMKit #23, has not run on a
+camera yet, DECISIONS.md D107). patch.py writes the ZIP's contents to a card."""
 import argparse
 from hashlib import sha256
 from pathlib import Path

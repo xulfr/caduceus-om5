@@ -1,4 +1,4 @@
 # OMKit modules built from the pinned tree with the queue: name version
-# creatprf 1.9: the queue's CREATPRF boot patches (pictures after ready, packed, the profile first)
-creatprf 1.9
+# the versions OMKit's own Makefile gives them (RELEASE_MODULES)
+creatprf 1.8
 livend 1.0

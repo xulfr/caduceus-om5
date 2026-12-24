@@ -16,7 +16,31 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
-## One card (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
+## One card (2026-12-24): Caduceus on the newest OM Kit
+
+Card `caduceus3-0054-edc8a541-debug-effects-strip.zip`. **It replaces every 0041 card.** Studio itself is unchanged; what is new is under it:
+OM Kit 0.4.0's core. So this list checks that what worked still works. Emulator and host tests only: **not camera-tested.**
+Copy your recipes over as described above. Stop at a restart the steps do not ask for, a freeze, a blank screen that stays or foreign
+colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise send the log once, at the end.
+
+1. Copy the card over USB as usual, eject, unplug, and leave the lever on. With card 0041 in the camera it restarts by itself within
+   about 10 seconds. With an older card: lever off, wait 10 seconds, lever on.
+2. Lever off, wait 10 seconds, lever on, open Studio as soon as you can. Three times. It opens and stays open.
+3. Choose a mono recipe, press OK. Lever off, wait 10 seconds, lever on, shoot at once. The photo is mono.
+4. The same with a recipe with **glow and grain**: the first photo has both.
+5. A recipe with strong **Contrast** in the Tone curve: the photo and Live View show it.
+6. In Studio, turn a dial fast and drag with a finger in Colour grade, HSL and the Tone curve: nothing flickers or hangs.
+7. Leave Studio by MENU, by a half-press and by OK: the camera's own screens look normal each time. Then open and close the camera's
+   own Picture Mode list from the super control panel and change to Natural and back.
+8. Live ND: set ND16, then ND32, take one photo with each.
+9. Connect in Storage mode, change nothing, eject, unplug: the camera does **not** restart. Then take a photo and switch off.
+10. Lever off with the USB cable charging: it charges as always and stays quiet for a few minutes.
+
+What we read in the log: 1 `the OMKit files were replaced while this run went on`; 2 `pm: entry`; 3 and 4 `boot: first picture mode
+rebuild`, `stills ready: a still of key .. waited`; 9 `card: back after`; 10 no line with `rescue`. There is no step for a frozen camera:
+if it ever stops answering, put the lever off and wait up to four minutes before taking the battery out, then send the log.
+
+## Earlier: card 0041 (2026-12-22, night): Colour grade, the start-up faults, old files after a USB copy
 
 Card `caduceus3-0041-dd836365-debug-effects-strip.zip`. **It replaces cards 0039 and the earlier 0041s, `cf16fc67`, `8b484e62` and `a923c978`** (the same but for steps 6 to 9 and 16 to 19). Host tests only when it was handed over: not camera-tested.
 Copy your recipes over as described above. Do the steps in order. Stop at a restart that the steps do not ask for, a freeze, a
