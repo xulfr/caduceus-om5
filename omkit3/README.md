@@ -14,6 +14,7 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   `core.stills_ready` (a still's development waits for its holders' settings, D49-D54), with the effects' files read after the
   modules, or at once for a still that waits (D94, D100).
   0054: a log line with the time of the first picture mode rebuild for a profile (D59; debug build).
+  0055: `core.folder_read`, another module's folder read only: Studio reads the film presets in `OMKIT\FILMLOOK` (D111).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
@@ -55,4 +56,5 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   start, profile and drawing cases pass; `run_scp.py` as before. Not camera-tested.
   Card 0041 (D98-D105, branch `claude/project-thread-mnb854`): host tests and the emulator cases `pick.py` gives for its changes. Not camera-tested.
   Card 0054 (D106-D110, branch `claude/project-thread-m6rsse`): the same Studio on OMKit 0.4.0. Host tests and the emulator cases `pick.py` gives (17 strip cases, `omkit-camera-card`, `studio-scp-natural`), with `omkit-camera-stillsfx` and `omkit-caddrawt-draw`, pass; OMKit's own emulator cases were not run. Not camera-tested.
+  Card 0055 (D111, D112, branch `claude/project-thread-a9suse`): 0054 with the film presets. Host tests, the 27 strip cases `pick.py` gives, `films`, `omkit-camera-card` and `studio-scp-natural`. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

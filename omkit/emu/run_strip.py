@@ -8,7 +8,7 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 "~text" a text that contains it. `state` is the camera's state (0x418 the picture mode screen, 0x108 shooting, 0xb02 the
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
-write its own way in.
+write its own way in. "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
 
@@ -71,9 +71,13 @@ def one(a, case):
     first = OPEN.split() if case.get('open', True) else []
     keys = first + [s[0] for s in steps]
     card = (a.build / case.get('card', 'card-studio')).resolve()
-    if case.get('cadcolor'):                                 # the card with its own [CADCOLOR] settings
+    if case.get('cadcolor') or case.get('films'):            # the card with its own [CADCOLOR] settings or the film presets
         card = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / case.get('card', 'card-studio'), card)
+    if case.get('films'):
+        shutil.copytree(a.build / 'card-camera/OMKIT/FILMLOOK', card / 'OMKIT/FILMLOOK',      # 8.3 names only: sess.mjs writes them with the
+                        ignore=lambda d, names: [n for n in names if len(n) > 12 or len(n.split('.')[0]) > 8])   # firmware, which makes no long name
+    if case.get('cadcolor'):
         with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
             ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),

@@ -39,6 +39,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
 - **Card 0054** (`caduceus3-0054-edc8a541-debug-effects-strip.zip`, SHA-256 `aa3341ee…7c44`): the alpha's Studio on OMKit 0.4.0
   (D106-D110). **Not camera-tested.** Its list is the first section of `omkit3/CAMERA-TRIAL.md`; card 0041's is the next one.
+- **Card 0055** (`caduceus3-0055-d2baf0ac-debug-effects-strip.zip`, SHA-256 `60f85ca4…d928`, branch `claude/project-thread-a9suse`): card 0054
+  with OM Kit's film presets in Studio (D111, D112). **Not camera-tested.** Can be tested in place of 0054.
 
 ## Active work
 
@@ -46,7 +48,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
-4. Work on the old queue (branch `claude/project-thread-a9suse`, its patch 0042) must be made again after 0054 (D108).
+4. Film looks (branch `claude/project-thread-a9suse`, on top of 0054) wait for the owner's test. Left: LookLab does not read a
+   library with a film in it yet (`tools/profile-studio/camera-copies.mjs`, format 5).
 
 ## Open
 

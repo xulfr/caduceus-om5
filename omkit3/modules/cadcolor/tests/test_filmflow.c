@@ -11,16 +11,16 @@
 #define FILMS 3
 static const char *const film_names[FILMS]={"PORTRA400.ISP","TRIX.ISP","MYSTOCK.ISP"};
 static struct omk_file film_files[FILMS];
-static int film_on[FILMS]={1,1,1},film_opens,no_service;
+static int film_there[FILMS]={1,1,1},film_opens,no_service;
 static u32 folder_list(omk_mod *m,const char *dir,const char *pattern,char (*names)[OMK_NAME_MAX],u32 max){
     (void)m;CHECK(!strcmp(dir,"FILMLOOK") && !strcmp(pattern,"*.ISP"));
     u32 n=0;
-    for(int i=0;i<FILMS && n<max;i++)if(film_on[i])strcpy(names[n++],film_names[i]);
+    for(int i=0;i<FILMS && n<max;i++)if(film_there[i])strcpy(names[n++],film_names[i]);
     return n;
 }
 static omk_file *folder_open(omk_mod *m,const char *dir,const char *name){
     (void)m;CHECK(!strcmp(dir,"FILMLOOK"));film_opens++;
-    for(int i=0;i<FILMS;i++)if(film_on[i] && !strcmp(name,film_names[i])){film_files[i].pos=0;return &film_files[i];}
+    for(int i=0;i<FILMS;i++)if(film_there[i] && !strcmp(name,film_names[i])){film_files[i].pos=0;return &film_files[i];}
     return NULL;
 }
 static const omk_folder folder_fake={OMK_FOLDER_VERSION,sizeof(omk_folder),folder_list,folder_open};
@@ -66,7 +66,7 @@ static void apply_flow(void){
     CHECK(i==5);
     open_visit();if(lib.tab!=LT_FILM){to_lists();look(0);rear(1);}
     front(1);EQ(style.lib_item,i);steps(2);
-    CHECK(as_film(0) && film_opens>0);      /* over Live View as FILMLOOK gives it */
+    CHECK(as_film(0) && film_opens>0 && film_on==films[1].id);      /* over Live View as FILMLOOK gives it */
     int n=film_opens;steps(3);EQ(film_opens,n);
     front(1);steps(2);CHECK(as_film(1));front(-1);steps(2);CHECK(as_film(0));
     K(OMK_KEY_OK);CHECK(!visit);rest();steps(3);
@@ -131,7 +131,7 @@ static void card_flow(void){
     busy=0;sready=0;
     /* gone from the card, then damaged: the camera's colours with the recipe's settings, asked for once, nothing waits */
     for(int k=0;k<2;k++){
-        film_on[0]=k;film_files[0].data[200]^=1;film_have=film_bad=0;dirty=1;prof[0].hue[0]=3;
+        film_there[0]=k;film_files[0].data[200]^=1;film_have=film_bad=0;dirty=1;prof[0].hue[0]=3;
         int n=film_opens;
         publish(OMK_PROF_COLOR(1));CHECK(!dirty && !shown_partial && last_block_on && film_opens==n+1);
         CHECK(last_block[OMK_ISPB_PRESENT]==OMK_ISPB_P_SHIFTS);
@@ -140,15 +140,15 @@ static void card_flow(void){
         CHECK(!strcmp(lib_film_cb(&r)->name,"Not on card"));
         film_files[0].data[200]^=1;
     }
-    film_on[0]=1;film_bad=0;
+    film_there[0]=1;film_bad=0;
 }
 static void absent_flow(void){              /* the folder without a file a recipe names; no service; the old panels */
-    film_on[0]=0;reboot();
+    film_there[0]=0;reboot();
     CHECK(film_looks==2 && imported==6);
     open_visit();rear(-4);rear(1);EQ(lib.tab,LT_FILM);EQ(lib.n,3);snapshot("film_gone");
     front(9);CHECK(style.lib_item>=imported);K(OMK_KEY_INFO);snapshot("film_gone_card");K(OMK_KEY_INFO);
     K(OMK_KEY_MENU);rest();
-    film_on[0]=1;no_service=1;reboot();CHECK(!film_looks && nlooks==4+(int)library.count);
+    film_there[0]=1;no_service=1;reboot();CHECK(!film_looks && nlooks==4+(int)library.count);
     open_visit();rear(-4);rear(1);CHECK(lib.tab==LT_MONO);rear(-1);EQ(lib.n,1+nlooks);   /* its recipe under Colour */
     K(OMK_KEY_MENU);rest();no_service=0;
     ui_ini="classic";reboot();CHECK(!film_looks && films_n==3 && imported==4);ui_ini="strip";

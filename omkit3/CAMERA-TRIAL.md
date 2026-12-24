@@ -16,6 +16,26 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Film looks in Studio (2026-12-24): the newest OM Kit with OM Kit's film presets
+
+Card `caduceus3-0055-d2baf0ac-debug-effects-strip.zip`. It is card 0054 with one addition, so it can be tested **in place of 0054**: do 0054's ten steps below, then these.
+Emulator and host tests only: **not camera-tested.** The colours themselves have only ever been seen on a real sensor with OM Kit's own
+FILMLOOK, never through Studio. Keep a copy of `STUDY2A/B.DAT` first: once a recipe made from a film is saved, an older card cannot read the
+library.
+
+1. Open Studio, turn the rear dial to **Film** (between Colour and Mono). 32 films, each with a cassette. Turn the front dial slowly: Live View
+   changes to each film within about a second.
+2. Choose Portra 400, OK, take a photo. The photo looks like Live View did, with no colour cast that Live View did not have.
+3. The same with Tri-X 400: the photo is black and white.
+4. Lever off, wait 10 seconds, lever on, shoot at once: still the film.
+5. Portra 400 again, Down, HSL: turn Red's saturation well up, then Blue's hue. Only those colours move, smoothly. Then the Tone curve, a
+   Colour grade and Grain: each shows in the photo.
+6. MENU back to the list: the edited film stays in its place with a dot. Trash, Restore: it is the plain film again.
+7. If you know the film from OM Kit's own FILMLOOK: the untouched film should look the same as there. Tell us if it does not.
+8. Turn quickly through all the films and back, then leave with MENU: nothing hangs and the camera's own colours are back in Natural.
+
+What we read in the log: `32 films in OMKIT\FILMLOOK`; `colour tables on, film ..`; no `colour tables refused`.
+
 ## One card (2026-12-24): Caduceus on the newest OM Kit
 
 Card `caduceus3-0054-edc8a541-debug-effects-strip.zip`. **It replaces every 0041 card.** Studio itself is unchanged; what is new is under it:

@@ -157,6 +157,7 @@ static int films_n;                         /* the files listed */
 static int film_looks;                      /* ... of them shown as looks (0 with ui = classic) */
 static const omk_folder *folder;            /* core.folder_read, 0 without it */
 static u8 *film_tables;                     /* the block of film film_have (OMK_ISPB_SIZE) */
+static u32 film_on;                         /* the film in the tables the ISP has now, 0 none (sk_probe) */
 static u32 film_have, film_bad;             /* film_bad: not there or not usable, not asked again until Studio opens */
 static int film_at(int i){return i>=bank_n && i<bank_n+film_looks?i-bank_n:-1;}   /* look i's place in films, -1 none */
 static signed char own_cells[PROFILES][FILM_CELLS];    /* what each profile's look sets of FILM_CELLS */
@@ -581,6 +582,7 @@ static void publish_tables(u32 wanted)
                  tone_id != NO_GAMMA ? ", with curve" : p->curve.n ? ", curve when the camera's tone is known" : "",
                  based != NO_GAMMA ? ", on a camera base" : base_on(p) ? ", base when the camera's mode is known" : "");
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
+    film_on = !rc && p && film ? p->film : 0;
     shown_gamma = gamma;
     shown_tone = tone_id;
     shown_partial = !rc && p && !film && ((gamma == NO_GAMMA && tone_set(p)) || (tone_id == NO_GAMMA && p->curve.n) ||

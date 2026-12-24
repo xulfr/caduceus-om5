@@ -22,6 +22,7 @@ WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touc
                 ' gen-detail gen-base gen-fast')
 # the name of what changed in cadcolor (the first that matches): its strip cases
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
+    (r'\w*film\w*|bank_n|own_cells', 'films'),             # D111: the Film list, the films' tables
     # stripui.h, what is drawn; the classic panels
     (r'su_hsl|su_cols', 'hsl-number gen-hsl-sat'),
     (r'su_(curve\w*|contrast|tone)|tone_channel', 'gen-tone-rgb gen-tone-red'),
