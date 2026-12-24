@@ -48,6 +48,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 4. OM Kit upstream PRs, from the fork `xulfr/omkit`. Merged: Registry, Fixes, Hook broker, Boot, Extensions and events, Safe
    mode. Open drafts: Drawing (#20, be064aa) and Settings and profile (#21, 2eaa7d5), reviews answered 22 December. Both wait for
    our camera result, to be posted on each. The second to merge needs `main` merged in again (`drv_offers`).
+5. Bird detection (L-2), branch `claude/project-thread-7wn3wq`: extension CADBIRD moves the C-AF point to a stand-in box; there
+   is no detector. `run_bird.py` 3/3, not camera-tested. Steps: `omkit3/BIRD-TRIAL.md`
+   ([note](research/OM5II-BIRD-DETECT-2026-12-24.md)).
 
 ## Open
 

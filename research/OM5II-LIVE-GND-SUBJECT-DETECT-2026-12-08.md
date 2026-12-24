@@ -1,5 +1,7 @@
 # Live GND and subject detection on the OM-5 Mark II: feasibility (2026-12-08)
 
+> The subject detection part is superseded by [the note of 24 December](OM5II-BIRD-DETECT-2026-12-24.md).
+
 **Research only. Nothing built, nothing run.** Roadmap items L-1 and L-2 (owner, 2026-12-07: "add Live GND and the
 subject detection from nsud's new research ... it'll go at the end of the roadmap"). Both items come after Studio.
 
