@@ -1,7 +1,8 @@
 /* Studio's library list: see liblist.h */
 #include "liblist.h"
 
-const unsigned char *lib_stock_mode;
+const unsigned char *lib_stock_mode, *lib_stock_hidden;
+int lib_no_art;
 int lib_split;
 const u8 *lib_films;
 int lib_films_n;
@@ -13,7 +14,7 @@ static int film_tab(void)
 
 int lib_tab_count(void)
 {
-    return !lib_split ? LIB_TABS : film_tab() ? LIB_TABS_ALL : LIB_TABS_ALL - 1;
+    return !lib_split ? LIB_TABS : LIB_TABS_ALL - !film_tab() - !!lib_no_art;     /* Art is the last */
 }
 
 int lib_tab_at(int place)
@@ -107,7 +108,8 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
     if (l->tab >= LT_STOCK) {
         for (int art = 0; art <= 1; art++)  /* the picture modes, then the ART filters */
             for (int k = 0; k < stocks && k < LIB_STOCK_MAX; k++)
-                if (lib_stock_art(k) == art && !(lib_split && art != (l->tab == LT_ART)) && lib_stock_mode && lib_mode_named(lib_stock_mode[k]))
+                if (lib_stock_art(k) == art && !(lib_split && art != (l->tab == LT_ART)) && lib_stock_mode && lib_mode_named(lib_stock_mode[k]) &&
+                    !(lib_stock_hidden && lib_stock_hidden[k]))
                     lib_put(l, LR_MODE(k));
         if (!lib_split)
             lib_put(l, LR_STOCK);

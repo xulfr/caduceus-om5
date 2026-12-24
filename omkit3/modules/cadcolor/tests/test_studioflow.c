@@ -219,9 +219,11 @@ static const u8 fake_stock[]={7,0,1,2,5,3,6,20,28,21,29,30,9,31,32,11,33,34,35,3
                               49,50,51,52,53,61,62,63,58};   /* 58: one the camera lists that we cannot name */
 #define FAKE_STOCKS (int)sizeof(fake_stock)
 static u32 stock_refused=0xff;
+static u8 unticked[64];                     /* the camera's Picture Mode Settings, by UI mode: 1 not ticked */
+static int listed_fake(u32 p){return OMK_PROF_IS_STOCK(p)?!unticked[OMK_PROF_STOCK_MODE(p)&63]:-1;}
 static int stock_list(u32 i,u32 *p){
     if(!p || i>=sizeof(fake_stock))return -1;
-    *p=OMK_PROF_STOCK(fake_stock[i]);return fake_stock[i]!=stock_refused;
+    *p=OMK_PROF_STOCK(fake_stock[i]);return fake_stock[i]!=stock_refused && !unticked[fake_stock[i]];
 }
 static int press_raw(u32 key,int steps){
     if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
@@ -2459,7 +2461,7 @@ int main(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */

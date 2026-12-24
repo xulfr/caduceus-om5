@@ -40,9 +40,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **The combined card** (`caduceus3-0055-12ebc33a-debug-effects-strip.zip`, SHA-256 `f927d0c3…1665`, branch `claude/project-thread-k2aaus`): the alpha's Studio on OMKit 0.4.0
   (D106-D110), OM Kit's film presets (D111, D112), look files from the OM-3 and the E-P7 (D113, D114). **Not camera-tested.** Its list is the first section of
   `omkit3/CAMERA-TRIAL.md`; card 0041's is the next one. It replaces cards 0054 (`edc8a541`), 0055 (`d2baf0ac`) and `0041-looks` (`407c6b40`), none of them camera-tested.
-- **Card 0056** (`caduceus3-0056-81c2cf8b-debug-effects-strip.zip`, branch `claude/project-thread-grgbsu`, SHA-256 `ccfd3b43…0176`): the combined card with patch 0056, Star Light's colour and
-  rays and a Clarity that darkens (D115, D116). It takes the combined card's place; steps 14 to 16 are new. **Not camera-tested.** OM-Emu's `rawfx`
-  (its pull request 4) needs a small change to run `FXN.DSP`.
+- **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the combined card with patch 0056, Star Light's colour and
+  rays and a Clarity that darkens (D115, D116), and without the picture modes unticked in the camera's menu (D117). It takes the place of the combined card and of
+  0056-`81c2cf8b`; steps 14 to 17 are new. **Not camera-tested.** OM-Emu's `rawfx` (its pull request 4) needs a small change to run `FXN.DSP`.
 
 ## Active work
 
@@ -50,7 +50,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
-4. A library with an edited film in it is format 5: only this card's CADCOLOR (0.66) and card 0055's read it. LookLab never opens the library, only look
+4. A library with an edited film in it is format 5: only CADCOLOR 0.66 and later (cards 0055 and 0056) read it. LookLab never opens the library, only look
    files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
 
 ## Open
@@ -65,8 +65,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `ef2f99e` (card 0056, 2026-12-24: what `pick.py` gave since `e3c9033`: `apply`, `looks-tabs`, `saves`, `omkit-camera-card`,
-  `omkit-camera-stillsfx`, `studio-scp-natural`, OM Kit's own `fx`, `fxfullcard`, `good`, `filmoptics`, `filmprof`; presets with long file names
+- Emulator-tested to: `@COMMIT@` (card 0056-`f19f827a`, 2026-12-24: what `pick.py` gave since `ef2f99e`: 26 strip cases with the new `unticked-modes`,
+  `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `studio-scp-natural`, `studio-scp-timeout`; presets with long file names
   cannot be put on the emulated card). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 

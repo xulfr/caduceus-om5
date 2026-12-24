@@ -448,6 +448,36 @@ static void stock_strip_flow(void){
     K(OMK_KEY_OK);CHECK(!visit && selects>=n0);
     rest();current_profile=OMK_PROF_COLOR(1);cc_stored=0;   /* back on Colour Profile 1, as from the camera's strip */
 }
+/* D117: a picture mode unticked in the camera's menu is in no list; one the shooting mode refuses still is, and says so */
+static int stock_row(int m){for(int k=0;k<FAKE_STOCKS;k++)if(fake_stock[k]==m)return lib_find(&lib,LR_MODE(k));return -1;}
+static void unticked_flow(void){
+    int all_camera,all_art,tabs;
+    open_visit();tabs=lib_tab_count();
+    tab(LT_CAMERA);all_camera=lib.n;tab(LT_ART);all_art=lib.n;CHECK(stock_row(29)>=0 && stock_row(30)>=0);
+    front(-60);EQ(sk_item(),lib.row[0]);              /* left on Pop Art I, which goes */
+    K(OMK_KEY_MENU);rest();CHECK(!visit);
+    unticked[29]=unticked[30]=unticked[2]=1;stock_refused=33;
+    open_visit();EQ(lib_tab_count(),tabs);
+    tab(LT_CAMERA);EQ(lib.n,all_camera-1);CHECK(stock_row(2)<0 && stock_row(1)>=0);
+    front(-60);for(int r=0;r<lib.n;r++){EQ(sk_item(),lib.row[r]);CHECK(!stock_hidden[LR_MODE_INDEX(sk_item())]);front(1);}
+    tab(LT_ART);EQ(lib.n,all_art-2);CHECK(stock_row(29)<0 && stock_row(30)<0 && stock_row(33)>=0);
+    CHECK(LR_IS_MODE(sk_item()) && lib_find(&lib,sk_item())>=0);snapshot("art_unticked");
+    front(-60);front(stock_row(33));K(OMK_KEY_OK);CHECK(visit && style.message);      /* refused, not unticked */
+    K(OMK_KEY_OK_UP);K(OMK_KEY_MENU);rest();CHECK(!visit);stock_refused=0xff;
+    /* no ART filter ticked: no Art list, by dial or by finger, from the first screen on */
+    for(int k=0;k<FAKE_STOCKS;k++)if(lib_mode_art(fake_stock[k]))unticked[fake_stock[k]]=1;
+    open_visit();EQ(lib_tab_count(),tabs-1);
+    for(int i=0;i<2*tabs;i++){CHECK(lib.tab!=LT_ART && lib.n);rear(i<tabs?1:-1);}
+    for(int t=0;t<lib_tab_count();t++){tap(HIT_VIEW,t,-1);EQ(lib_tab_place(lib.tab),t);}
+    snapshot("no_art");K(OMK_KEY_MENU);rest();CHECK(!visit);
+    /* the mode in force unticked: Studio still opens on something listed */
+    int p0=current_profile;u32 s0=ui_stock;
+    unticked[7]=1;current_profile=OMK_PROF_NONE;ui_stock=OMK_PROF_STOCK(7);
+    open_visit();CHECK(visit && lib_find(&lib,sk_item())>=0);K(OMK_KEY_MENU);rest();
+    current_profile=p0;ui_stock=s0;
+    memset(unticked,0,sizeof(unticked));
+    open_visit();EQ(lib_tab_count(),tabs);tab(LT_ART);EQ(lib.n,all_art);K(OMK_KEY_MENU);rest();CHECK(!visit);
+}
 /* A finger does what the keys do */
 static void touch_strip_flow(void){
     open_visit();
@@ -608,7 +638,7 @@ int STRIP_MAIN(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     (void)studio_main;
     ui_ini="strip";
@@ -616,7 +646,7 @@ int STRIP_MAIN(void){
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4 && archive_writable && !cc_home);
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
-    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();
+    names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
     touch_strip_flow();number_flow();first_tool_flow();ack_flow();home_flow();random_flow();
     free(frame);free(looks);
     if(failed)return 1;

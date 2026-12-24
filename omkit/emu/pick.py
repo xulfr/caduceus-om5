@@ -37,7 +37,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_mono\w*|sk_mono_\w+|mono_(fx_\w+|range|step|dial|reset_tool|effect\w*|filter_place|strength_control)',
      'mono-tools gen-mono-tone gen-mono-filter gen-fx-mono'),
     (r'su_(stock_ed)|sk_se_\w+|se_\w+|stock_edit\w*', 'stock-settings gen-stock-vivid gen-stock-popart'),
-    (r'su_(modes|scene\w*|graded|fill)|stock_\w+|lib_(stock|mode|family)\w*|mode_\w+', 'gen-looks-stock stock-settings gen-stock-none'),
+    (r'su_(modes|scene\w*|graded|fill)|stock_\w+|art_(scan|seen)|lib_(stock|mode|family|no_art)\w*|mode_\w+', 'gen-looks-stock stock-settings gen-stock-none unticked-modes'),
     (r'su_(looks|look|tabs|count|list_fold|colour_tile|shape|title|item_words)|sk_(recipes|tab|listing|lib|item)|lib_\w+|colour_favs?',
      'gen-lists gen-looks-colour gen-looks-mono'),
     (r'su_(options|explain)|sk_(new_from|new|do)|open_new|new_name|name_after', 'gen-options gen-options-mono gen-more-grid'),
@@ -63,7 +63,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
 # any other file the cards are built from: strip cases, run_pmto cases, run_scp cases
 FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/fx\.c', ('gen-fx-colour', 'omkit-camera-stillsfx', '')),
-    (r'omkit3/ext/caddrv/prof\.c', ('apply gen-apply-mono', 'omkit-camera-card', 'studio-scp-dest')),
+    (r'omkit3/ext/caddrv/prof\.c', ('apply gen-apply-mono unticked-modes', 'omkit-camera-card', 'studio-scp-dest')),
     (r'omkit3/ext/caddrv/draw\.c', ('menu-shooting', 'omkit-caddrawt-draw', '')),
     (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('s1-call menu-shooting gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
                                                      'studio-scp-natural studio-scp-timeout')),

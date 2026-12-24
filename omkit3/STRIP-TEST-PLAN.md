@@ -98,7 +98,7 @@ The tables above are for the tools. In a list the keys are these:
 | Input | Expected |
 |---|---|
 | front dial, Left, Right | the next recipe or mode (`item`), stopping at both ends |
-| rear dial | the next list: Colour, Mono, Camera, Art, stopping at both ends; each list is found where it was left |
+| rear dial | the next list: Colour, Film, Mono, Camera, Art, stopping at both ends; each list is found where it was left. No picture mode unticked in the camera's menu is in Camera or Art; no Art with every filter unticked (case `unticked-modes`) |
 | Up | the options (`sub` 6); Up or MENU closes them |
 | Down | the tools (`rail` 0): always HSL, or the mono Tone curve, on the first row and place (D98); New recipe in Base; a mode's own settings |
 | INFO | the recipe card (`sub` 7); there the front dial goes through the recipes, INFO, MENU and Down close it |

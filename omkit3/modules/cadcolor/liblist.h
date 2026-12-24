@@ -41,6 +41,10 @@ int lib_tab_place(int t);
 /* The camera's modes by index (core API 36's UI numbers), set by the caller before lib_build and lib_tab_of: which
  * are ART filters (the Art page) and which the Camera page. 0: none are */
 extern const unsigned char *lib_stock_mode;
+/* D117: by the same index, 1 - unticked in the camera's Picture Mode Settings: in no list (0: all are listed); and
+ * lib_no_art, 1 - no ART filter is ticked: no Art tab */
+extern const unsigned char *lib_stock_hidden;
+extern int lib_no_art;
 struct lib_list {
     short row[LIB_ROWS];
     int n;

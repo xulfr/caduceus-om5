@@ -23,6 +23,9 @@ void cad_fw_mode_changed(void);             /* thunks.s */
 #define LIST_111 0x61199464                 /* the stock list of 111 (section 7 data) */
 #define LIST_N 41
 #define ENTRY 20
+#define MODE_ON 0x604991f8                  /* {UI mode, setting}: the setting of the menu's tick for that picture mode */
+#define MODE_ON_N 53
+#define NATURAL_UI 1
 #define FIRST_ART 10
 #define FIRST_ART_MODE 29
 
@@ -196,6 +199,26 @@ int cad_pm_stock(u32 i, u32 *prof)
     *prof = OMK_PROF_STOCK(*(const u32 *)(LIST_111 + i * ENTRY));
     rc = ui_offered(OMK_PROF_STOCK_MODE(*prof), cad_pm_key_active());
     return rc == -4 ? 0 : rc;
+}
+
+/* The ticks of the camera's Picture Mode Settings. The firmware refuses an unticked mode by the same table and settings
+ * (0x602d57de, from the rule of 111) and stores Natural in its place, so Natural itself is always there */
+int cad_pm_listed(u32 prof)
+{
+    const u32 *t = (const u32 *)MODE_ON;
+    u32 m = OMK_PROF_STOCK_MODE(prof), i;
+
+    if (!OMK_PROF_IS_STOCK(prof))
+        return -1;
+    if (x->cpu() != 0)
+        return -2;
+    if (t[0] != 7 || t[1] != 343 || t[2 * MODE_ON_N - 2] != 62 || t[2 * MODE_ON_N - 1] != 1467)
+        return -3;
+    for (i = 0; i < MODE_ON_N && t[2 * i] != m; i++)
+        ;
+    if (i == MODE_ON_N)
+        return -1;
+    return m == NATURAL_UI || cad_setting_get(t[2 * i + 1]) != 0;
 }
 
 u32 cad_pm_mode(void)

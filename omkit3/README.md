@@ -61,4 +61,6 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   Card 0055 (D111, D112, branch `claude/project-thread-a9suse`): 0054 with the film presets. Host tests, the 27 strip cases `pick.py` gives, `films`, `omkit-camera-card` and `studio-scp-natural`. Not camera-tested.
   The combined card (D113, D114, branch `claude/project-thread-k2aaus`): 0055 with the look files of the OM-3 and the E-P7. Host tests and the emulator cases `pick.py` gives. Not camera-tested.
   Card 0056 (D115, D116, branch `claude/project-thread-grgbsu`): the combined card with patch 0056. Host tests, and the effects' programs run in OM-Emu's `rawfx`. Not camera-tested.
+  Card 0056-`f19f827a` (D117, branch `claude/project-thread-zkf4th`): the same with the picture modes unticked in the camera's menu left out of Studio (CADCOLOR 0.67,
+  CADDRV 0.2). Host tests and the emulator cases `pick.py` gives. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

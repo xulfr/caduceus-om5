@@ -25,6 +25,7 @@ static const caddrv_ui table = {
     cad_pm_select, cad_pm_mode, cad_pm_stock, cad_pm_custom, cad_pm_name, cad_pm_natural, cad_pm_stock_now,
     cad_prof_effects,
     cad_visit_wake,
+    cad_pm_listed,
 };
 
 int cad_claim = -1;

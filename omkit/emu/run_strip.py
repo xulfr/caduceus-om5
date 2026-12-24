@@ -8,7 +8,7 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 "~text" a text that contains it. `state` is the camera's state (0x418 the picture mode screen, 0x108 shooting, 0xb02 the
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
-write its own way in. "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
+write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
 "looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN.
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
@@ -93,10 +93,10 @@ def one(a, case):
     bad = [] if run.returncode == 0 and 'ASSERTIONS passed' in log else ['the run stopped: ' + next(
         (l for l in log.splitlines() if l.startswith('STOP')), 'exit %d' % run.returncode)]
     got = read(log)                                          # the start itself has no record
-    got = got[len([t for t in first if not t.startswith('poke:')]) - 1:]    # from the opening
+    got = got[len([t for t in first if not t.startswith(('poke:', 'set:'))]) - 1:]    # from the opening
     before = got[0] if got else {}
     marks = {}
-    asked = [s for s in steps if not s[0].startswith('poke:')]
+    asked = [s for s in steps if not s[0].startswith(('poke:', 'set:'))]
     for i, ((tok, *want), r) in enumerate(zip(asked, got[1:])):
         want = dict(want[0]) if want else {}
         keep = want.pop('keep', None)

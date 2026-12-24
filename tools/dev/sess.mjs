@@ -215,6 +215,8 @@ try {
       s.touch('up', x1, y1); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('call:')) { const [a, m, z] = tok.slice(5).split(','); globalThis.__call(parseInt(a, 16), {}, [parseInt(m ?? '0', 16), Number(z ?? 4)]); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (tok.startsWith('poke:')) { const [a, hx] = tok.slice(5).split('='); M.dbgWrite(parseInt(a, 16), Uint8Array.from(Buffer.from(hx, 'hex'))); console.log(`${tok}: written`); continue; }
+    else if (tok.startsWith('set:')) { const [i, v] = tok.slice(4).split('=').map(Number); globalThis.__call(0x602cfd76, { d0: i, d1: v }, [0, 4]);   // a setting (decimal) by the settings server, as the menu stores it
+      console.log(`${tok}: written`); continue; }
     else if (tok.startsWith('quick:')) { const k = tok.slice(6); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(k, 'up'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 60e6); }
     else if (/^eye:[01]$/.test(tok)) { s.display_input('eye', Number(tok.slice(4))); s.camapp.pump(); s.idle_slice(lab.lab_time() + 1200e6); }
     else if (/^turn:(main|sub)[+-]\d+$/.test(tok)) { const m = tok.match(/(main|sub)([+-])(\d+)$/);   // one detent at a time: OM-Emu loses detents of a larger turn

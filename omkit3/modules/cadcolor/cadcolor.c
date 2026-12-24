@@ -1293,7 +1293,7 @@ static int tab_item[LIB_TABS_ALL]={-100,-100,-100,-100,-100};   /* the frame eac
 /* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
  * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
  * drawings between keys */
-static u8 stock_mode[LIB_STOCK_MAX],stock_on[LIB_STOCK_MAX];
+static u8 stock_mode[LIB_STOCK_MAX],stock_on[LIB_STOCK_MAX],stock_hidden[LIB_STOCK_MAX];
 static int stocks;
 /* R4-12 (round 10's log: both crashes scrolling Looks, each key having asked the firmware about all 42 stock modes,
  * twice a move): asked once a visit, and only when the Camera or Art page is built; the offer does not change while
@@ -1309,11 +1309,24 @@ static void stock_scan(void)
     if(key_trace)api->log(self,OMK_LOG_WARN,"trace: stock modes asked");
     while(n<LIB_STOCK_MAX){
         if((rc=cad->pm_stock((u32)n,&p))<0)break;
-        stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;n++;
+        /* D117 (a tester of the alpha): a mode unticked in the camera's menu is not listed; not known - it is */
+        stock_mode[n]=(u8)OMK_PROF_STOCK_MODE(p);stock_on[n]=rc>0;stock_hidden[n]=cad->pm_listed && !cad->pm_listed(p);n++;
     }
     if(key_trace)api->log(self,OMK_LOG_WARN,"trace: %d stock modes answered",n);
     stocks=n;
     lib_stock_mode=stock_mode;              /* the Camera and Art pages (R4-10) */
+    lib_stock_hidden=stock_hidden;
+}
+/* D117: with every ART filter unticked there is no Art list. Known before the Art page is built (its name stands beside
+ * the other lists'), from the ticks alone: the firmware's rules are not asked (R4-12) */
+static int art_seen;
+static void art_scan(void)
+{
+    if(art_seen)return;
+    art_seen=1;lib_no_art=0;
+    if(!cad->pm_listed)return;
+    for(u32 m=0;m<=63;m++)if(lib_mode_art(m) && cad->pm_listed(OMK_PROF_STOCK(m)))return;
+    lib_no_art=1;
 }
 /* R5-16: the kinds as the library lists them. A copy stands in for the card look it was edited from while that look is
  * still there under the same name (a changed LOOKS.BIN leaves it a recipe of its own) */
@@ -1362,6 +1375,7 @@ static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
 static void lib_tab_put(int t)
 {
     struct lib_kind c,m;
+    art_scan();
     if(t==LT_STOCK || t==LT_ART)stock_scan();            /* lazily: only Stock lists the camera's modes */
     lib_split=style.strip.on;               /* the strip: Camera and Art apart (D96) */
     lib_kinds(&c,&m);
@@ -2076,7 +2090,7 @@ static int mono_visit_open(u32 k,int nodest)
     }
     mono_item = mono.cursor;
     mono_scroll = 0;
-    stock_seen = 0;               /* a fresh look at the stock modes each visit */
+    stock_seen = art_seen = 0;    /* a fresh look at the stock modes each visit */
     film_bad = 0;                 /* and at a film that was not there */
     visit = cad->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit)
@@ -2124,7 +2138,7 @@ static int stock_item_now(void)
     else if(p!=~0u && OMK_PROF_IS_STOCK(p))m=OMK_PROF_STOCK_MODE(p);
     else return 0;
     stock_scan();
-    for(int k=0;k<stocks;k++)if(stock_mode[k]==m)return LR_MODE(k);
+    for(int k=0;k<stocks;k++)if(stock_mode[k]==m)return stock_hidden[k]?0:LR_MODE(k);
     return 0;
 }
 static void sp_back(void)
@@ -4558,7 +4572,7 @@ static int library_open(u32 k, int nodest)
             style.page=ST_WORKSPACE;style.message=ws_keep==2?"Not saved":0;ws_keep=0;
         }
     }
-    stock_seen = 0;               /* a fresh look at the stock modes each visit */
+    stock_seen = art_seen = 0;    /* a fresh look at the stock modes each visit */
     film_bad = 0;                 /* and at a film that was not there */
     visit = cad->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit) {

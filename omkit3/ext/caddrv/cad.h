@@ -111,6 +111,7 @@ int cad_prof_sharp(omk_mod *m, u32 prof, s32 value);
 int cad_pm_select(omk_mod *m, u32 prof);
 u32 cad_pm_mode(void);
 int cad_pm_stock(u32 i, u32 *prof);
+int cad_pm_listed(u32 prof);
 u32 cad_pm_custom(void);
 int cad_pm_name(omk_mod *m, u32 prof, const char *text);
 int cad_pm_natural(void);

@@ -12,7 +12,7 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 3                /* 2: prof_effects; 3: visit_wake */
+#define CADDRV_SVC_VERSION 4                /* 2: prof_effects; 3: visit_wake; 4: pm_listed */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -193,6 +193,10 @@ typedef struct caddrv_ui {
      * before; ms 0: none. From the visit's keys, while its whole-screen drawing is up. 0; -1 not this visit's, or not
      * from a key */
     int (*visit_wake)(omk_mod *m, u32 gen, u32 ms);
+    /* Version 4: whether stock mode prof is ticked in the camera's Picture Mode Settings (pm_stock says 0 both for an
+     * unticked mode and for one the shooting mode refuses). 1 ticked (Natural always); 0 not; -1 no such mode; -2 not
+     * on CPU 0; -3 the firmware's table is not as we know it */
+    int (*pm_listed)(u32 prof);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an

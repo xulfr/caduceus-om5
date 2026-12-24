@@ -122,6 +122,13 @@
    "note": "Reset path shared by FUN_602db7c1/FUN_602db7ed; same diff/notify tail as e148_custom_recall."
   },
   {
+   "address": "0x602ddb79",
+   "kind": "function",
+   "name": "picture_mode_tick_setting",
+   "added": "2026-12-24",
+   "note": "omkit3/DECISIONS.md D117"
+  },
+  {
    "address": "0x602f543d",
    "kind": "function",
    "name": "e148_snap_clear",

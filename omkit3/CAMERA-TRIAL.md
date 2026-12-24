@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## The combined card (2026-12-24): newest OM Kit, film presets, looks from the OM-3 and the E-P7, Star Light and Clarity
 
-Card `caduceus3-0056-81c2cf8b-debug-effects-strip.zip`. **It replaces cards 0054, 0055 (both) and `0041-looks`**, and every 0041 card. Nothing to flash. Emulator and host
+Card `caduceus3-0056-f19f827a-debug-effects-strip.zip`. **It replaces cards 0054, 0055 (both), `0041-looks` and 0056-`81c2cf8b`**, and every 0041 card. Nothing to flash. Emulator and host
 tests only: **not camera-tested.**
 
 **First copy the whole `OMKIT/CADCOLOR` folder from your present card to your computer.** It holds your recipe library (`STUDY2A.DAT`,
@@ -58,6 +58,10 @@ foreign colours, and send `OMKIT/LOG/CORE.LOG` with the step's number. Otherwise
 15. A scene with light and shade, Clarity +5, then -5. At +5 the shadows get deeper as well as the lights brighter, with no black rim beside a bright
     edge. At -5 the picture is softer; a pink glow round a blown white light is known.
 16. The lamps again with Star Light 3, Glow 3, Halation 3 and Clarity +3 together: the photo is finished and saved, and no effect is missing.
+
+**Picture modes unticked in the camera's menu** (D117)
+17. In the camera's own menu untick a picture mode and an ART filter, then open Studio: neither is in Camera or Art, and nothing says
+    "Not available now". Tick them again: both are back.
 
 There is no step for a frozen camera: if it ever stops answering, put the lever off and wait up to four minutes before taking the battery
 out, then send the log.

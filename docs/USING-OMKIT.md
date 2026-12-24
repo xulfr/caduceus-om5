@@ -10,7 +10,7 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 | In the recipe list | |
 |---|---|
 | Front dial, Left / Right | choose a recipe |
-| Rear dial | Colour, Mono, Camera, Art |
+| Rear dial | Colour, Film, Mono, Camera, Art. Camera and Art hold the picture modes ticked in the camera's own menu |
 | Up | options |
 | Down | edit |
 | INFO | recipe card |
