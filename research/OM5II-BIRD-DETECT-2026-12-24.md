@@ -8,12 +8,12 @@ result, not repeated by us. Nothing here is camera-tested by us.
 ## Short answer
 
 Realistic, but as four pieces of work, of which the first is now built. The hard parts are the engine program and the
-training; neither is started.
+training; the first has a small start, the second none.
 
 | Piece | State |
 |---|---|
 | 1. A detected box moves C-AF | built: extension CADBIRD with a stand-in box; emulator; waits for a camera test |
-| 2. A network program for the image engine | not started; the design is public, and OMKit already loads and runs engine programs |
+| 2. A network program for the image engine | started: the core of a 1 x 1 layer, exact in a PC emulator; never run on a camera |
 | 3. A trained bird model | not started; needs a computer with a strong graphics card and pictures with usable licences |
 | 4. Live View frames in, boxes on the screen | not started |
 
@@ -31,7 +31,7 @@ nsud-dev/olympus-firmware-notes at `eece56a` (documents CC BY 4.0, tools MIT; al
 - **Still not published**: the engine program itself, the weights, the autofocus code.
 
 fenykl's branch `feat-dsp` of atx (`c67bb61`, MIT) has an assembler and an emulator for the same engine instructions,
-measured on an E-M10 II. We have not run it. The "db firmware": we found no OM-5 II bird detection in it.
+measured on an E-M10 II. Its engine tests on our PC: 1048 passed, 205 skipped, none failed. The "db firmware": we found no OM-5 II bird detection in it.
 
 ## Does filling the dormant subject list move the AF point?
 
@@ -69,10 +69,24 @@ no part is chosen, so the point would stay where it was until the next restart. 
 The camera line has moved on to OMKit 0.4.0 (card 0054, another branch). CADBIRD is built on the 0.3.0 line and has to be
 rebuilt and run again there before the two go on one card.
 
+## The engine program: a first check on the PC
+
+[tools/nn/pointwise_check.py](../tools/nn/pointwise_check.py) is our own program for the core of a 1 x 1 layer, the kind that
+takes most of the published network's time. It brings 8 channels of 16-bit input from main memory, computes 64 pixels a pass
+in nsud's published arithmetic and writes them back. In fenykl's emulator all 6 cases of 256 outputs equal numpy's,
+rounding of exact halves included. It does 15.5 multiply-adds a word of the possible 32, without overlapping passes; nsud
+reports 25 for the same kind of layer.
+
+Limits: that emulator models the E-M10 II's engine, some of its rules are marked inferred, and the OM-5 II's engine has not
+been compared with it. Weights are preset, not loaded. No 3 x 3 layer yet, nor a whole network.
+
+For training: PyTorch 2.16.0 (CPU) can be installed here, and the Open Images and COCO servers answer. This machine has no
+graphics card.
+
 ## Next, in order
 
 1. The owner's camera test: [BIRD-TRIAL.md](../omkit3/BIRD-TRIAL.md). If the point does not follow, stop here.
-2. On a PC, check that the public instruction set covers a small depthwise network, bit for bit, in an emulator. Then run
+2. Write the 3 x 3 layer the same way. Then run
    one layer on the camera through OMKit's engine driver (`omk_dsp.h`, `tools/omkdebug.py dsp`) for time and exactness.
 3. Train a model. CUB-200-2011 allows non-commercial research and education only: leave it out of anything we
    publish. Open Images and COCO annotations are CC BY 4.0. Open Images lists its
