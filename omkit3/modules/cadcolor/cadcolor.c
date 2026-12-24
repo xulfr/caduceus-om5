@@ -46,6 +46,7 @@
 #include "caddrv.h"
 #include "omk_ispb.h"
 #include "omk_stillready.h"
+#include "omk_folder.h"
 #include "colmap.h"
 #include "looks.h"
 #include "shelfui.h"
@@ -56,6 +57,7 @@
 #include "custom.h"
 #include "stockedit.h"
 #include "recfile.h"
+#include "film.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -71,6 +73,8 @@ typedef struct {
     signed char base[3];                    /* R5-25: the camera base (recipemix.h RX_BASE, RX_BASE2, RX_BASE_MIX) */
     signed char rgb[RX_RGB_N];              /* the R G B curves (recipemix.h RX_RGB) */
     signed char grade[RX_GRADE_N];          /* the colour grade over the tints (recipemix.h RX_GRADE) */
+    u32 film;                               /* D106: the film whose block the tables start from (film.h id), 0 none */
+    signed char cells[FILM_CELLS];          /* ... and the look's camera settings that act on it */
 } prof_t;
 
 static const omk_api *api;
@@ -145,6 +149,17 @@ static int no_dest;                         /* opened over a mode that is no Col
 static u8 *frame;                           /* SHELF_FRAME_MAX: the display list core copies */
 /* The GUI owns the current archive; the core task writes a frozen pending copy. */
 static int studio_on, imported, archive_writable;
+/* D106: the film presets of OMKIT\FILMLOOK (film.h) as looks of their own: after the bank's looks (0..bank_n-1), before the
+ * copies (from `imported` on) */
+static int bank_n;
+static struct film films[FILM_MAX];
+static int films_n;                         /* the files listed */
+static int film_looks;                      /* ... of them shown as looks (0 with ui = classic) */
+static const omk_folder *folder;            /* core.folder_read, 0 without it */
+static u8 *film_tables;                     /* the block of film film_have (OMK_ISPB_SIZE) */
+static u32 film_have, film_bad;             /* film_bad: not there or not usable, not asked again until Studio opens */
+static int film_at(int i){return i>=bank_n && i<bank_n+film_looks?i-bank_n:-1;}   /* look i's place in films, -1 none */
+static signed char own_cells[PROFILES][FILM_CELLS];    /* what each profile's look sets of FILM_CELLS */
 static struct studio_archive library, pending_library;
 static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in high byte; APPLY_VALUES: applied_values */
 #define APPLY_VALUES 0x10000u
@@ -196,7 +211,7 @@ static int copy_applied = -1;               /* Save new and apply: the profile t
 /* Auto-apply and auto-save (owner round 13, 2026-12-10: "you amend stuff and it auto saves", as the camera's own menus):
  * each change to the draft is put in force on its slot at once (live: values, tables, effects, Color Creator's values;
  * the camera's WB in the next OK press, FW-4), and saved to the library when a tool is left (MENU) or the visit ends */
-static volatile int live_due;               /* key -> core task: live_values for slot live_k */
+static volatile int live_due;               /* key -> core task: live_values for slot live_k; an apply asked for later replaces it */
 static struct recipe live_values, live_now;
 static u32 live_k;
 static int live_on;                         /* Color Creator's values are the draft's (live_look), not the held recipe's */
@@ -207,7 +222,7 @@ static unsigned ws_gen, commit_gen;         /* changes made; the change the save
 static volatile int ws_commit_due;          /* a save waits for the card (or for the visit to end) */
 static int ws_autosave_on = 1;              /* saved when a tool is left (the host tests' older flows turn it off) */
 static s16 wb_sent[5] = {-1};               /* the WB last written to the camera: mode, Kelvin, on, A-B, G-M */
-static char shelf_names[LOOK_MAX+STUDIO_COPIES][SHELF_NAME + 1];
+static char shelf_names[LOOK_MAX+FILM_MAX+STUDIO_COPIES][SHELF_NAME + 1];
 static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
 /* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
  * ahead of the look's Hue / Lightness and the INI's), until a look is applied to that profile */
@@ -248,6 +263,7 @@ static void base_from(prof_t *p, const signed char *x)
         p->rgb[i] = x ? x[RX_RGB + i] : 0;
     for (u32 i = 0; i < RX_GRADE_N; i++)
         p->grade[i] = x ? x[RX_GRADE + i] : 0;
+    p->film = x ? film_id_get(x + RX_FILM) : 0;
 }
 
 /* Whether the base is not the Colour Profile's own (Natural) */
@@ -272,7 +288,7 @@ static int tone_set(const prof_t *p)
 
 static int any_set(const prof_t *p)
 {
-    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm || base_on(p);
+    return hsl_set(p) || col_any(p->mix, COL_MIX) || tone_set(p) || p->curve.n || p->wb_ab || p->wb_gm || base_on(p) || p->film;
 }
 
 /* R5-25: the camera base's mode codes (core API 45) by enum rx_base */
@@ -415,14 +431,101 @@ static void publish(u32 wanted)
     ready_hold(wanted);
 }
 
+/* The card is not ours to read now: a picture is being written. Not while a still waits for these tables (core.stills_ready):
+ * it counts as one being written and would wait for the film, the film for it (core's own rule, stillready_card_wait) */
+static int film_card_wait(void)
+{
+    omk_stillready_state s;
+
+    if (!api->card_busy())
+        return 0;
+    if (!sready || !sready->state)
+        return 1;
+    s.waiting = 0;
+    sready->state(&s);
+    return !s.waiting;
+}
+
+/* Core task: film id's block into film_tables. 1 - there; 0 - none (not on the card, not usable: logged once); -1 - later */
+static int film_get(u32 id)
+{
+    const char *why = "not on the card";
+    const u8 *b = 0;
+    omk_file *f;
+    int at;
+
+    if (!id || film_bad == id)
+        return 0;
+    if (film_have == id)
+        return 1;
+    at = film_find(films, films_n, id);
+    if (at >= 0 && film_card_wait())
+        return -1;
+    if (!film_tables)
+        film_tables = api->alloc(self, OMK_ISPB_SIZE);
+    if (at >= 0 && film_tables && (f = folder->open(self, FILM_FOLDER, films[at].file)) != 0) {
+        u32 n = api->file_read(f, rec_buf, FILM_FILE_MAX < REC_BUF ? FILM_FILE_MAX : REC_BUF);
+        api->file_close(f);
+        b = film_block(rec_buf, n, &why);
+    }
+    if (!b) {
+        film_bad = id;
+        api->log(self, OMK_LOG_WARN, "film %s (%08x): %s; the camera's own colours under the recipe",
+                 at >= 0 ? films[at].file : "?", id, film_tables ? why : "no memory");
+        return 0;
+    }
+    for (u32 i = 0; i < OMK_ISPB_SIZE; i++)
+        film_tables[i] = b[i];
+    film_have = id;
+    return 1;
+}
+
+/* The film's block with p's settings over it, whole: nothing of it waits for the camera's own tables */
+static void film_put(const prof_t *p)
+{
+    static u16 nodes[256];                  /* static: the core task's stack */
+    s16 m[9];
+    int mix;
+
+    for (u32 i = 0; i < OMK_ISPB_SIZE; i++)
+        block[i] = 0;
+    mix = col_put_mix_wb_k(block, p->mix, p->wb_ab, p->wb_gm, 128 + p->wb_kr, 128 + p->wb_kb);
+    for (u32 i = 0; i < 9; i++)
+        m[i] = (s16)omk_ispb_u16(block, OMK_ISPB_MATRIX + 2 * i);
+    for (u32 i = 0; i < OMK_ISPB_SIZE; i++)
+        block[i] = film_tables[i];
+    if (mix)
+        film_matrix(block, m);
+    film_tone(block, p->cells);             /* on the film's gamma: before the tints change it */
+    if (p->curve.n && !rc_check(&p->curve)) {
+        film_tone_get(block, tone);
+        rc_nodes(&p->curve, tone, nodes);
+        col_put_tone(block, nodes);
+    }
+    film_sectors(block, p->hue, p->light, p->cells);
+    if (tone_set(p)) {                      /* fills `deltas` */
+        film_gamma_get(block, camera);
+        col_put_gamma(block, camera, (const s16 (*)[256])deltas);
+    }
+}
+
 static void publish_tables(u32 wanted)
 {
     const prof_t *p = 0;
     u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, based = NO_GAMMA, i;
-    int rc;
+    int rc, film = 0;
 
     if (wanted != OMK_PROF_NONE) {
         p = settings(slot_of(wanted) + 1);
+        film = p->film && !p->mono_on ? film_get(p->film) : 0;
+    }
+    if (film < 0) {                         /* the card is busy: the next step */
+        dirty = 1;
+        return;
+    }
+    if (film)
+        gamma = tone_id = p->film == NO_GAMMA ? 0 : p->film;
+    else if (p) {
         gamma = camera_gamma(p);            /* also fills `deltas` and `camera` */
         based = camera_base(p);             /* R5-25: also fills base_tone and base_gain */
         tone_id = camera_tone(p, based != NO_GAMMA);   /* also fills `tone` */
@@ -438,6 +541,9 @@ static void publish_tables(u32 wanted)
     settle_until = 0;
     if (!p) {
         rc = api->isp_override(self, 0, 0);
+    } else if (film) {
+        film_put(p);
+        rc = api->isp_override(self, block, OMK_ISPB_SIZE);
     } else {
         for (i = 0; i < OMK_ISPB_SIZE; i++)
             block[i] = 0;
@@ -466,6 +572,8 @@ static void publish_tables(u32 wanted)
         api->log(self, OMK_LOG_ERROR, "colour tables refused, code %d", rc);
     else if (!p)
         api->log(self, OMK_LOG_INFO, "the camera's own colour tables");
+    else if (film)
+        api->log(self, OMK_LOG_INFO, "color profile %u: colour tables on, film %08x", slot_of(wanted) + 1, p->film);
     else
         api->log(self, OMK_LOG_INFO, "%s %u: colour tables on%s%s%s", wanted == OMK_PROF_CC ? "color creator, slot" :
                  "color profile", slot_of(wanted) + 1,
@@ -475,7 +583,7 @@ static void publish_tables(u32 wanted)
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
     shown_gamma = gamma;
     shown_tone = tone_id;
-    shown_partial = !rc && p && ((gamma == NO_GAMMA && tone_set(p)) || (tone_id == NO_GAMMA && p->curve.n) ||
+    shown_partial = !rc && p && !film && ((gamma == NO_GAMMA && tone_set(p)) || (tone_id == NO_GAMMA && p->curve.n) ||
                                  (based == NO_GAMMA && base_on(p)));
 }
 
@@ -552,6 +660,8 @@ static void use_look(u32 k)
         unpack(own[k].v, &prof[k]);
         prof[k].curve = own_curve[k];
         base_from(&prof[k], own_x[k]);
+        for (i = 0; i < FILM_CELLS; i++)
+            prof[k].cells[i] = own_cells[k][i];
         cc_mono_over(k);
         return;
     }
@@ -703,6 +813,8 @@ static void state_get(u32 k, struct cm_state *s)
     for (u32 i = 0; i < EV_COUNT; i++)
         s->v[i] = own[k].v[i];
     cm_x_set(s, own_x[k]);
+    for (u32 i = 0; i < FILM_CELLS; i++)
+        s->cells[i] = own_cells[k][i];
     s->curve = own_curve[k];
     s->mono = mono_of[k];
 }
@@ -744,6 +856,8 @@ static void state_put(const struct cm_state *s)
     for (u32 i = 0; i < EV_COUNT; i++)
         own[k].v[i] = s->v[i];
     own_curve[k] = s->curve;
+    for (u32 i = 0; i < FILM_CELLS; i++)
+        own_cells[k][i] = s->cells[i];
     mono_of[k] = s->on ? s->mono : (struct cm_mono){0, 0, 0, 0};
     {
         signed char x[RX_COUNT];
@@ -1069,6 +1183,7 @@ static void mono_fx_read(void)
 }
 
 /* Core task, after the INFO press: profile k now holds look index (0-based), already in its cells */
+static void resolve(int i,struct recipe *r);
 static void look_done(void *arg)
 {
     u32 k = (u32)(uptr)arg & 0xff, index = (u32)(uptr)arg >> 8, i;
@@ -1078,10 +1193,13 @@ static void look_done(void *arg)
         held[k].name[i] = looks[index].name[i];
     if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
         api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
-    if (studio_on && index >= (u32)imported) {
-        for (i=0;i<EV_COUNT;i++) own[k].v[i]=copy_values[index-imported][i];
-        own_curve[k]=copy_curve[index-imported];
-        effects_of(k,copy_x[index-imported]);
+    if (studio_on && index >= (u32)bank_n) {        /* a copy, or a film: its own settings */
+        static struct recipe r;             /* static: the core task's stack */
+        resolve((int)index,&r);
+        for (i=0;i<EV_COUNT;i++) own[k].v[i]=r.v[i];
+        own_curve[k]=r.curve;
+        film_cells(&looks[index],own_cells[k]);
+        effects_of(k,r.x);
         own[k].on=1;
         sharp_of(k,own[k].v[EV_SHARP]);
         if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
@@ -1101,28 +1219,27 @@ static void look_done(void *arg)
 
 static signed char look_wb[LOOK_MAX][2];   /* R5-3: each look's WB mode + 1 (0 none) and Kelvin step (looks_wb) */
 /* The shelf's panel for the open visit: drawn by core after this key */
-static void resolve(int i,struct recipe *r);
 static void ws_texts(void);
 static void slots_fill(void);
 static void slots_open(void);
 /* Favourites: the archive keeps the bank's looks at 0..LOOK_MAX-1 and the copies from LOOK_MAX; the list counts the
- * looks imported, then the copies */
+ * looks imported, then the films (none kept: an edited one, a copy, can be), then the copies */
 static u8 *colour_fav(struct studio_archive *a,int i)
 {
     static u8 none;
     none=0;
-    if(i>=0 && i<imported && i<LOOK_MAX)return &a->fav[i];
+    if(i>=0 && i<bank_n)return &a->fav[i];
     if(i>=imported && i-imported<STUDIO_COPIES)return &a->fav[LOOK_MAX+i-imported];
     return &none;
 }
 static const u8 *colour_favs(void)
 {
-    static u8 f[LOOK_MAX+STUDIO_COPIES];
+    static u8 f[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
     for(int i=0;i<nlooks;i++)f[i]=*colour_fav(&library,i);
     return f;
 }
 /* The colour list from the library as it is; a recipe row follows view.cursor */
-static int tab_item[LIB_TABS_ALL]={-100,-100,-100,-100};   /* the frame each tab was left on (coming back to
+static int tab_item[LIB_TABS_ALL]={-100,-100,-100,-100,-100};   /* the frame each tab was left on (coming back to
                                                    it); -100: its first look (R5-16: not New, the strip's first frame) */
 /* The camera's own picture modes (core API 36) for the Camera tab: their UI numbers and whether the camera offers each
  * now. Asked again at each key of the library (the firmware's own rules answer only during a key), kept for the
@@ -1151,13 +1268,17 @@ static void stock_scan(void)
 }
 /* R5-16: the kinds as the library lists them. A copy stands in for the card look it was edited from while that look is
  * still there under the same name (a changed LOOKS.BIN leaves it a recipe of its own) */
-static signed char colour_origin_v[LOOK_MAX+STUDIO_COPIES];
+static signed char colour_origin_v[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
 static int origin_of(int i)
 {
     if(i<imported || i>=nlooks)return 0;
     const struct studio_copy *c=&library.copies[i-imported];
     int o=c->origin;
-    if(o<=0 || o>imported)return 0;
+    if(o==ORIGIN_FILM){                     /* a film, by its file's name: the folder's order is not kept */
+        for(int f=0;f<film_looks;f++)if(same_name(films[f].stem,c->origin_name))return bank_n+f+1;
+        return 0;
+    }
+    if(o<=0 || o>bank_n)return 0;
     for(int j=0;j<=LOOK_NAME;j++){
         if(looks[o-1].name[j]!=c->origin_name[j])return 0;
         if(!c->origin_name[j])break;
@@ -1170,8 +1291,19 @@ static int stand_in(int i)
     for(int j=imported;j<nlooks;j++)if(origin_of(j)==i+1)return j;
     return -1;
 }
+/* D106: the Film tab's: the films, the recipes standing in for one, the recipes of their own made on one */
+static void lib_films_set(void)
+{
+    static u8 f[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
+    for(int i=0;i<nlooks;i++){
+        int o=origin_of(i);
+        f[i]=(u8)(film_at(o?o-1:i)>=0 || (!o && i>=imported && film_id_get(copy_x[i-imported]+RX_FILM)));
+    }
+    lib_films=film_looks?f:0;lib_films_n=nlooks;
+}
 static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
 {
+    lib_films_set();
     for(int i=0;i<nlooks;i++)colour_origin_v[i]=(signed char)origin_of(i);
     c->n=nlooks;c->looks=imported;c->fav=colour_favs();c->origin=colour_origin_v;
     static signed char mono_origin_v[MONO_MAX];
@@ -1181,7 +1313,7 @@ static void lib_kinds(struct lib_kind *c,struct lib_kind *m)
 static void lib_tab_put(int t)
 {
     struct lib_kind c,m;
-    if(t>=LT_STOCK)stock_scan();            /* lazily: only Stock lists the camera's modes */
+    if(t==LT_STOCK || t==LT_ART)stock_scan();            /* lazily: only Stock lists the camera's modes */
     lib_split=style.strip.on;               /* the strip: Camera and Art apart (D96) */
     lib_kinds(&c,&m);
     lib_build(&lib,t,&c,&m,stocks);
@@ -1189,6 +1321,7 @@ static void lib_tab_put(int t)
 static void lib_tab_build(int item)
 {
     lib_split=style.strip.on;
+    lib_films_set();
     int t=lib_tab_of(item,nlooks);
     if(item==LR_SETTINGS)t=lib.tab==LT_MONO?LT_MONO:LT_COLOUR;     /* the last frame of Colour and Mono */
     lib_tab_put(t);
@@ -1226,14 +1359,23 @@ static int lib_src_cb(int it)
 {
     if(it<0)return 0;
     if(it>=nlooks)return it-nlooks<MONO_PRESETS?LS_BUILTIN:mono_origin(&mono_lib,it-nlooks)?LS_BUILTIN|LS_EDITED:LS_CAMERA;
-    if(it<imported)return LS_CARD;
-    return origin_of(it)?LS_CARD|LS_EDITED:LS_CAMERA;
+    if(it<imported)return film_at(it)>=0?LS_CARD|LS_FILM:LS_CARD;
+    int o=origin_of(it);
+    return !o?LS_CAMERA:film_at(o-1)>=0?LS_CARD|LS_FILM|LS_EDITED:LS_CARD|LS_EDITED;
 }
 static int lib_recipe_cb(int it,struct recipe *out)
 {
     if(it<0 || it>=nlooks)return -1;
     resolve(it,out);
     return 0;
+}
+/* The film a recipe is made on: 0 none; one not on the card (or not readable) under that name */
+static const struct film *lib_film_cb(const struct recipe *r)
+{
+    static const struct film gone={.name="Not on card",.rgb=0x5a5c62u};
+    u32 id=film_id_get(r->x+RX_FILM);
+    int at=film_find(films,films_n,id);
+    return !id?0:at<0 || film_bad==id?&gone:&films[at];
 }
 static const struct mono_look *lib_mono_cb(int local)
 {
@@ -1502,7 +1644,7 @@ static int shelf_apply(u32 k, u32 i)
         return rc;
     stepped[k] = (u8)(i + 1);
     mono_of[k].on = 0;                      /* R5-9: a colour entry */
-    if(studio_on){gone_name[k][0]=0;studio_apply_job=(k<<8)|(i+1);return 0;}
+    if(studio_on){gone_name[k][0]=0;live_due=0;studio_apply_job=(k<<8)|(i+1);return 0;}
     if (api->defer(self, look_done, (void *)(uptr)(k | i << 8)))
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
                  i + 1);
@@ -1530,7 +1672,7 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
     applied_name[LOOK_NAME]=0;
     stepped[k]=(u8)(index+1);
     gone_name[k][0]=0;
-    studio_apply_job=APPLY_VALUES|(k<<8)|(u32)(index+1);
+    live_due=0;studio_apply_job=APPLY_VALUES|(k<<8)|(u32)(index+1);
     return 0;
 }
 
@@ -1542,6 +1684,7 @@ static void values_done(u32 k, int index)
     if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
     own_curve[k]=applied_values.curve;
+    film_cells(&applied_values.look,own_cells[k]);
     mono_of[k]=applied_mono;
     effects_of(k,applied_values.x);
     own[k].on=1;
@@ -1560,6 +1703,7 @@ static void live_done(u32 k, const struct recipe *r)
 {
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=r->v[i];
     own_curve[k]=r->curve;
+    film_cells(&r->look,own_cells[k]);
     mono_of[k].on=0;                        /* the colour workspace's draft */
     effects_of(k,r->x);
     own[k].on=1;
@@ -1624,7 +1768,7 @@ static void cp_adopt(void)
     stepped[k]=(u8)(i+1);
     mono_of[k].on=0;
     gone_name[k][0]=0;
-    studio_apply_job=((u32)k<<8)|(u32)(i+1);
+    live_due=0;studio_apply_job=((u32)k<<8)|(u32)(i+1);
     if(no_dest){style.home[0]=k;no_dest=0;}
     view.slot=k;view.applied=i;view.cursor=i;
     api->log(self,OMK_LOG_INFO,"studio: the screen left over look %d: Colour Profile %d keeps it, as OK",i+1,k+1);
@@ -1884,6 +2028,7 @@ static int mono_visit_open(u32 k,int nodest)
     mono_item = mono.cursor;
     mono_scroll = 0;
     stock_seen = 0;               /* a fresh look at the stock modes each visit */
+    film_bad = 0;                 /* and at a film that was not there */
     visit = cad->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit)
         return 0;
@@ -2524,8 +2669,9 @@ static void queue_library(int op)
         copy_origin=0;
         c->look=style.draft;
         if(!take_name(c->look.name,origin-1))return;
-        c->origin=(signed char)origin;
-        for(int j=0;j<=LOOK_NAME;j++)c->origin_name[j]=origin?looks[origin-1].name[j]:0;
+        int film=film_at(origin-1);
+        c->origin=(signed char)(film>=0?ORIGIN_FILM:origin);
+        for(int j=0;j<=LOOK_NAME;j++)c->origin_name[j]=film>=0?films[film].stem[j]:origin?looks[origin-1].name[j]:0;
         for(int j=0;j<EV_COUNT;j++)c->values[j]=ed.v[j];
         for(int j=0;j<RX_COUNT;j++)c->x[j]=draft_x[j];
         c->curve=draft_curve;
@@ -2585,15 +2731,17 @@ static void resolve(int i,struct recipe *r)
     for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: no effects */
     if(i<imported){                         /* owner, round 12: a look comes with its own WB, not the camera's: LOOKS.BIN's
                                                (R5-3, bytes 39 and 40), else Daylight (the films are daylight stock) */
-        int m=look_wb[i][0]-1,k=look_wb[i][1];
+        int m=i<bank_n?look_wb[i][0]-1:-1,k=i<bank_n?look_wb[i][1]:0;
         r->x[RX_WB]=RXW_DAYLIGHT;
         if(m>=0 && m<RXW_COUNT && (m!=RXW_KELVIN || (k>=RX_KELVIN_LO && k<=RX_KELVIN_HI))){
             r->x[RX_WB]=(signed char)m;
             if(m==RXW_KELVIN)r->x[RX_KELVIN]=(signed char)k;
         }
+        if(film_at(i)>=0)film_id_put(r->x+RX_FILM,films[film_at(i)].id);
     }
     if(i>=imported)r->curve=copy_curve[i-imported];else for(u32 j=0;j<sizeof(r->curve);j++)((u8 *)&r->curve)[j]=0;
     if(i>=imported)for(int j=0;j<EV_COUNT;j++)r->v[j]=copy_values[i-imported][j];
+    else if(film_at(i)>=0)for(int j=0;j<EV_COUNT;j++)r->v[j]=0;    /* the film as it is */
     else{
         pack(&ini[view.slot],r->v);
         for(int j=0;j<12;j++){r->v[EV_HUE+j]=looks[i].hue[j];r->v[EV_LIGHT+j]=looks[i].light[j];}
@@ -2712,6 +2860,7 @@ static int capture_recipe(struct recipe *r)
     r->look.highlights=(signed char)got[14];r->look.midtones=(signed char)got[15];r->look.shadows=(signed char)got[16];
     pack(&prof[k],r->v);
     for(int j=0;j<12;j++){r->look.hue[j]=r->v[EV_HUE+j];r->look.light[j]=r->v[EV_LIGHT+j];}
+    film_id_put(r->x+RX_FILM,prof[k].film);
     r->v[EV_SHARP]=r->look.sharpness;
     if(r->look.sharpness==-2 && own[k].on && own[k].v[EV_SHARP]<-2)r->v[EV_SHARP]=own[k].v[EV_SHARP];
     if(recipe_check(r)){style.message="Camera settings out of range";return -1;}
@@ -2794,7 +2943,7 @@ static void ws_texts(void)
     static char what[40],base[20],title[40];
     u32 n=0;
     style.ws=&wsd;
-    style.lib_recipe=lib_recipe_cb;style.colour_count=nlooks;style.colour_names=shelf_names;   /* round 30: Base's strips */
+    style.lib_recipe=lib_recipe_cb;style.film=lib_film_cb;style.colour_count=nlooks;style.colour_names=shelf_names;   /* round 30: Base's strips */
     style.ws_title=wsd.src>=imported&&wsd.src<nlooks?shelf_names[wsd.src]:"New recipe";
     if(wsd.src>=0&&wsd.src<imported){        /* R5-16: a card look is edited in place (a copy stands in for it) */
         put_text(title,sizeof(title),&n,shelf_names[wsd.src]);
@@ -3123,7 +3272,7 @@ static int ws_commit(int stay)
         applied_name[LOOK_NAME]=0;
         stepped[k]=(u8)(index+1);
         gone_name[k][0]=0;
-        studio_apply_job=APPLY_VALUES|(k<<8)|(u32)(index+1);
+        live_due=0;studio_apply_job=APPLY_VALUES|(k<<8)|(u32)(index+1);
     }else k=(u32)-1;
     if(kind==WC_APPLY)return refused?-1:0;
     style.draft=v.look;
@@ -3732,6 +3881,7 @@ static void preview_follow(void)
         preview.mono_on=0;
         preview.curve=r.curve;
         base_from(&preview,r.x);
+        film_cells(&r.look,preview.cells);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}
@@ -3753,6 +3903,7 @@ static void preview_follow(void)
         preview.mono_on=0;
         preview.curve=r.curve;
         base_from(&preview,r.x);
+        film_cells(&r.look,preview.cells);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
@@ -4340,7 +4491,7 @@ static int library_open(u32 k, int nodest)
     late_take();
     view.open = 0;
     style.editing = -1;
-    if (!shelf_open(&view, (int)k, studio_on?imported:nlooks, !nodest && held[k].index ? held[k].index - 1 : -1))
+    if (!shelf_open(&view, (int)k, studio_on?bank_n:nlooks, !nodest && held[k].index ? held[k].index - 1 : -1))
         return 0;
     if(studio_on){
         view.count=nlooks;
@@ -4356,6 +4507,7 @@ static int library_open(u32 k, int nodest)
         }
     }
     stock_seen = 0;               /* a fresh look at the stock modes each visit */
+    film_bad = 0;                 /* and at a film that was not there */
     visit = cad->visit_begin(self, OMK_UI_PICTMODE, shelf_over, 0);
     if (!visit) {
         view.open = 0;
@@ -4663,6 +4815,67 @@ static int boot_there(const char *path)
     return !rec_absent || !rec_absent(path);
 }
 
+/* D81: the strip; ui = classic keeps the panels before it */
+static int strip_ui(void)
+{
+    const char *ui = api->cfg_str(self, "ui", "strip");
+    return !(ui[0] == 'c' && ui[1] == 'l');
+}
+
+/* D106: the films on the card as looks after the bank's. Only the folder is read here: a film's file when its colours are
+ * needed. Names differ from the bank's and from the recipes' (an edit of the film itself keeps its name) */
+static int film_name_taken(const char *t, const struct film *f, int before)
+{
+    for (int j = 0; j < before; j++)
+        if (same_name(t, looks[j].name))
+            return 1;
+    for (u32 j = 0; j < library.count; j++) {
+        const struct studio_copy *c = &library.copies[j];
+        if (!(c->origin == ORIGIN_FILM && same_name(c->origin_name, f->stem)) && same_name(t, c->look.name))
+            return 1;
+    }
+    return 0;
+}
+
+static void load_films(void)
+{
+    static char names[FILM_MAX][OMK_NAME_MAX];
+    const void *t = 0;
+    u32 size = 0;
+
+    if (!api->svc_find || !api->cfg_bool(self, "films", 1))
+        return;
+    if (api->svc_find(self, OMK_FOLDER_SVC, OMK_FOLDER_VERSION, &t, &size) || size < sizeof(omk_folder)) {
+        api->log(self, OMK_LOG_WARN, "no folder service: no film looks");
+        return;
+    }
+    folder = t;
+    films_n = film_list((const char (*)[FILM_FILE_NAME])names, folder->list(self, FILM_FOLDER, "*.ISP", names, FILM_MAX),
+                        films);
+    film_looks = strip_ui() ? films_n : 0;  /* the old panels have no list for them */
+    for (int i = 0; i < film_looks; i++) {
+        look_t *l = &looks[bank_n + i];
+        char *n = films[i].name;
+        int len = 0;
+
+        for (u32 j = 0; j < sizeof(*l); j++)
+            ((u8 *)l)[j] = 0;
+        while (len < LOOK_NAME && n[len])
+            len++;
+        len = len > LOOK_NAME - 2 ? LOOK_NAME - 2 : len;
+        for (int d = 2; d < 10 && film_name_taken(n, &films[i], bank_n + i); d++) {
+            n[len] = ' ';
+            n[len + 1] = (char)('0' + d);
+            n[len + 2] = 0;
+        }
+        for (int j = 0; j < LOOK_NAME; j++)
+            l->name[j] = shelf_names[bank_n + i][j] = n[j];
+    }
+    imported = bank_n + film_looks;
+    if (films_n)
+        api->log(self, OMK_LOG_INFO, "%d films in OMKIT\\%s", films_n, FILM_FOLDER);
+}
+
 /* LOOKS.BIN from the module folder, and the looks the profiles held */
 static void load_looks(void)
 {
@@ -4672,7 +4885,7 @@ static void load_looks(void)
     u32 len, k, which = 0;
 
     buf = api->alloc(self, LOOK_FILE_MAX + 1);
-    looks = api->alloc(self, (LOOK_MAX+STUDIO_COPIES) * sizeof(look_t));
+    looks = api->alloc(self, (LOOK_MAX+FILM_MAX+STUDIO_COPIES) * sizeof(look_t));
     if (!buf || !looks)
         return;
     const char *const banks[] = {"STUDIO.BIN", "LOOKS.BIN"};
@@ -4697,9 +4910,11 @@ static void load_looks(void)
     api->free(self, buf);
     if (!nlooks)
         return;
-    imported=nlooks;
+    bank_n=imported=nlooks;
     if(studio_on){
-        archive_writable=studio_read(api,self,bank_id,&library);sync_copies();   /* the photo path: copies held */
+        archive_writable=studio_read(api,self,bank_id,&library);
+        load_films();
+        sync_copies();   /* the photo path: copies held */
         mono_sync();                        /* the presets now; the library after ready (mono_late) */
         /* The working profile of each kind: Colour and Monochrome Profile 1 (owner, 2026-12-12; was 2) unless changed
            under Profile slots, never asked. Kept across power-off */
@@ -4721,10 +4936,7 @@ static void load_looks(void)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
     shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
-    {   /* D81: the strip; ui = classic keeps the panels before it (one round, to compare on the same card) */
-        const char *ui = api->cfg_str(self, "ui", "strip");
-        style.strip.on = !(ui[0] == 'c' && ui[1] == 'l');
-    }
+    style.strip.on = strip_ui();
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
     lib_preview_on = shelf_on && api->cfg_bool(self, "lib_preview", 1);
     lib_cells_on = api->cfg_bool(self, "lib_cells", 1);
@@ -4759,7 +4971,7 @@ static void load_looks(void)
         if (mono_cc)
             api->log(self, OMK_LOG_INFO, "studio: Monochrome recipes apply to Color Creator");
     }
-    api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], imported,
+    api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", banks[which], bank_n,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
 
@@ -4935,6 +5147,7 @@ int module_init(const omk_api *a, omk_mod *m)
         int c = held[p].index ? (int)held[p].index - 1 - imported : -1;
         if (studio_on && own[p].on && c >= 0 && c < (int)library.count) {   /* the copy it holds: curve and effects */
             own_curve[p] = copy_curve[c];
+            film_cells(&looks[imported + c], own_cells[p]);
             effects_of(p, copy_x[c]);
         }
         use_look(p);

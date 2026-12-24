@@ -88,6 +88,18 @@ int main(void)
         CHECK(xo[RX_BASE] == v[7] && xo[RX_BASE2] == v[8] && xo[RX_BASE_MIX] == v[9]);
         CHECK(!rx_check(xo));
     }
+    {                                       /* D106: a film is the larger share's, none too (a tie: A) */
+        struct recipe a, b, r;
+        static const int share[5] = {0, 50, 51, 99, 100};
+        memset(&a, 0, sizeof(a));
+        memset(&b, 0, sizeof(b));
+        for (int k = 0; k < RX_FILM_N; k++)
+            b.x[RX_FILM + k] = (signed char)(k * 77 - 128);
+        for (int k = 0; k < 5; k++) {
+            CHECK(!recipe_mix(&a, &b, share[k], &r));
+            CHECK(!memcmp(r.x + RX_FILM, (share[k] > 50 ? &b : &a)->x + RX_FILM, RX_FILM_N));
+        }
+    }
     for (int i = 0; i < N(mix_wb_vectors); i++) {
         const int *v = mix_wb_vectors[i];
         mix_wb(v[0], rx_kelvin_step(v[1]), v[2], rx_kelvin_step(v[3]), v[4], &c, &s);

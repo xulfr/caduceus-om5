@@ -34,7 +34,7 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
  * the curve was edited over the blend), then each part as u8 n and n (in, out) pairs: the recipe's own curve, then the
  * base's and B's. Written only when a curve is there (or the flag set); a record with it makes the archive version 4.
  * SEC_ORIGIN (R5-16): u8 the card look's index (0..LOOK_MAX-1) the copy stands in for, then that look's name (up to
- * LOOK_NAME bytes, no terminator). Written only for such a copy; a reader without it skips it (the copy then shows as a
+ * LOOK_NAME bytes, no terminator); LOOK_MAX: a film, then its file's name (film.h stem). Written only for such a copy; a reader without it skips it (the copy then shows as a
  * recipe of its own beside the look) */
 #define SEC_BLEND 1
 #define SEC_V2 2
@@ -43,7 +43,8 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
 #define V2_FORMAT 2
 #define BLEND_BYTES (2*COPY_BYTES+1+STUDIO_ADJ_V1)
 /* The workspace's adjustment of format v2 field i */
-static int field_adj(int i){return i>=RX_BASE?WP_BASE+i-RX_BASE:i==RX_GRAIN_TYPE?WP_GRAIN_TYPE:i==RX_WB?WP_WBMODE:i==RX_KELVIN?WP_KELVIN:i==RX_GRAIN?WP_GRAIN:
+static int field_adj(int i){return i>=RX_FILM?-1:   /* no adjustment of its own */
+                               i>=RX_BASE?WP_BASE+i-RX_BASE:i==RX_GRAIN_TYPE?WP_GRAIN_TYPE:i==RX_WB?WP_WBMODE:i==RX_KELVIN?WP_KELVIN:i==RX_GRAIN?WP_GRAIN:
                                i==RX_GRAIN_COLOUR?WP_GRAIN_COLOUR:i==RX_CLARITY?WP_CLARITY:i==RX_SHADING?WP_SHADING:
                                i>=RX_GND?WP_GND+i-RX_GND:WP_HALATION+i-RX_HALATION;}
 static int part_ok(const struct studio_copy *c)
@@ -94,7 +95,7 @@ static int read_sections(const u8 *p,u32 length,struct studio_copy *c,struct stu
                 x[i]=(signed char)q[0];
                 if(parts==4){
                     out->base.x[i]=(signed char)q[f];out->b.x[i]=(signed char)q[2*f];
-                    out->adj[field_adj((int)i)]=(signed char)q[3*f];
+                    if(field_adj((int)i)>=0)out->adj[field_adj((int)i)]=(signed char)q[3*f];
                 }
             }
             if(rx_check(x))return 0;
@@ -111,7 +112,7 @@ static int read_sections(const u8 *p,u32 length,struct studio_copy *c,struct stu
             }
             if(q!=n)return 0;
         }else if(tag==SEC_ORIGIN){
-            if(n<2 || n>1+LOOK_NAME || p[at]>=LOOK_MAX)return 0;
+            if(n<2 || n>1+LOOK_NAME || p[at]>=ORIGIN_FILM)return 0;
             for(u32 j=1;j<n;j++){
                 if(p[at+j]<32 || p[at+j]>126)return 0;
                 c->origin_name[j-1]=(char)p[at+j];
@@ -138,13 +139,13 @@ static u32 put_curve(u8 *out,const struct rx_curve *c)
     return 1+2*n;
 }
 /* Copy c with its sections (a blend when on, format v2 fields when not all 0, the curve when there) into out: its
- * length; *version: the archive version the record needs (2, 3 with format v2 fields, 4 with a curve) */
+ * length; *version: the archive version the record needs (2, 3 with format v2 fields, 4 with a curve, 5 with a film) */
 static u32 write_record(const struct studio_copy *c,const struct studio_blend *b,u8 *out,int *version)
 {
     int v2;
     u32 at=0;
     signed char adj[RX_COUNT];
-    for(int i=0;i<RX_COUNT;i++)adj[i]=b->adj[field_adj(i)];
+    for(int i=0;i<RX_COUNT;i++)adj[i]=field_adj(i)<0?0:b->adj[field_adj(i)];
     for(u32 j=0;j<COPY_BYTES;j++)out[at++]=((const u8 *)c)[j];
     if(b->on){
         out[at++]=SEC_BLEND;out[at++]=0;out[at++]=(u8)BLEND_BYTES;out[at++]=(u8)(BLEND_BYTES>>8);
@@ -170,9 +171,11 @@ static u32 write_record(const struct studio_copy *c,const struct studio_blend *b
         at+=put_curve(out+at,&c->curve);
         if(b->on){at+=put_curve(out+at,&b->base.curve);at+=put_curve(out+at,&b->b.curve);}
         out[start+2]=(u8)(at-start-4);out[start+3]=0;
-        *version=REC_VERSION;
+        *version=REC_VERSION_CURVE;
     }
-    if(c->origin>0 && c->origin<=LOOK_MAX && c->origin_name[0]){
+    if(any(c->x+RX_FILM,RX_FILM_N) || c->origin==ORIGIN_FILM ||
+       (b->on && (any(b->base.x+RX_FILM,RX_FILM_N) || any(b->b.x+RX_FILM,RX_FILM_N))))*version=REC_VERSION_FILM;
+    if(c->origin>0 && c->origin<=ORIGIN_FILM && c->origin_name[0]){
         u32 start=at,n=1;
         out[at++]=SEC_ORIGIN;out[at++]=0;at+=2;
         out[at++]=(u8)(c->origin-1);
@@ -267,7 +270,7 @@ int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
         static u8 record[STUDIO_RECORD_MAX];   /* static: the core task's stack is not ours to size */
         int version;
         u32 len=write_record(&next->copies[i],&next->blends[i],record,&version);
-        if(version>h.version){h.version=(u16)version;rec_open(rec_buf,&h);}   /* the header again: v3 or v4 */
+        if(version>h.version){h.version=(u16)version;rec_open(rec_buf,&h);}   /* the header again: v3 to v5 */
         if(!rec_put(rec_buf,REC_BUF,&end,record,len,next->fav[LOOK_MAX+i]?REC_FAV:0,REC_COLOUR))return 0;
     }
     u32 size=rec_close(rec_buf,end,&crc);

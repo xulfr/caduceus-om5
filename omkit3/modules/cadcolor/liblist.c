@@ -3,11 +3,43 @@
 
 const unsigned char *lib_stock_mode;
 int lib_split;
+const u8 *lib_films;
+int lib_films_n;
+
+static int film_tab(void)
+{
+    return lib_split && lib_films;
+}
+
+int lib_tab_count(void)
+{
+    return !lib_split ? LIB_TABS : film_tab() ? LIB_TABS_ALL : LIB_TABS_ALL - 1;
+}
+
+int lib_tab_at(int place)
+{
+    static const signed char with[LIB_TABS_ALL] = {LT_COLOUR, LT_FILM, LT_MONO, LT_CAMERA, LT_ART};
+
+    return film_tab() ? with[place < 0 ? 0 : place >= LIB_TABS_ALL ? LIB_TABS_ALL - 1 : place] : place;
+}
+
+int lib_tab_place(int t)
+{
+    for (int i = 0; i < lib_tab_count(); i++)
+        if (lib_tab_at(i) == t)
+            return i;
+    return 0;
+}
 
 int lib_tab_next(int t, int dir)
 {
-    int n = lib_split ? LIB_TABS_ALL : LIB_TABS;
-    return (t + (dir > 0 ? 1 : -1) + n) % n;
+    int n = lib_tab_count();
+    return lib_tab_at((lib_tab_place(t) + (dir > 0 ? 1 : -1) + n) % n);
+}
+
+static int film_item(int item)
+{
+    return film_tab() && item >= 0 && item < lib_films_n && lib_films[item];
 }
 
 static void lib_put(struct lib_list *l, int item)
@@ -31,11 +63,13 @@ int lib_tab_of(int item, int colours)
         return LT_MONO;
     if (item < 0)
         return LT_COLOUR;
+    if (film_item(item))
+        return LT_FILM;
     return item < colours ? LT_COLOUR : LT_MONO;
 }
 
 /* One kind's rows: each look, or the recipe standing in for it, then the recipes of their own; favourites first */
-static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first)
+static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int first, int film)
 {
     short in[LIB_ROWS];                     /* in[look]: the recipe standing in for it, -1 none */
     int looks = k->looks < 0 ? 0 : k->looks > k->n ? k->n : k->looks;
@@ -49,14 +83,14 @@ static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int firs
     for (int fav = 1; fav >= 0; fav--) {
         for (int i = 0; i < looks; i++) {
             int j = in[i] >= 0 ? in[i] : i;
-            if ((k->fav[j] != 0) == fav)
+            if ((k->fav[j] != 0) == fav && film_item(first + j) == film)
                 lib_put(l, first + j);
         }
         for (int i = looks; i < k->n; i++) {
             int o = k->origin ? k->origin[i] : 0;
             if (o > 0 && o <= looks && in[o - 1] == i)
                 continue;                   /* drawn in its look's place */
-            if ((k->fav[i] != 0) == fav)
+            if ((k->fav[i] != 0) == fav && film_item(first + i) == film)
                 lib_put(l, first + i);
         }
     }
@@ -65,7 +99,11 @@ static void lib_kind_rows(struct lib_list *l, const struct lib_kind *k, int firs
 void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const struct lib_kind *mono, int stocks)
 {
     l->n = 0;
-    l->tab = tab < 0 || tab >= (lib_split ? LIB_TABS_ALL : LIB_TABS) ? LT_COLOUR : tab;
+    l->tab = tab < 0 || tab >= (lib_split ? LIB_TABS_ALL : LIB_TABS) || (tab == LT_FILM && !film_tab()) ? LT_COLOUR : tab;
+    if (l->tab == LT_FILM) {
+        lib_kind_rows(l, colour, 0, 1);
+        return;
+    }
     if (l->tab >= LT_STOCK) {
         for (int art = 0; art <= 1; art++)  /* the picture modes, then the ART filters */
             for (int k = 0; k < stocks && k < LIB_STOCK_MAX; k++)
@@ -77,10 +115,10 @@ void lib_build(struct lib_list *l, int tab, const struct lib_kind *colour, const
     }
     if (l->tab == LT_COLOUR) {
         lib_put(l, LR_NEW);
-        lib_kind_rows(l, colour, 0);
+        lib_kind_rows(l, colour, 0, 0);
     } else {
         lib_put(l, LR_NEW_MONO);
-        lib_kind_rows(l, mono, colour->n);
+        lib_kind_rows(l, mono, colour->n, 0);
     }
     if (!lib_split)
         lib_put(l, LR_SETTINGS);              /* Studio's own settings (R4-6): the last frame */

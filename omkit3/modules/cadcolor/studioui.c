@@ -1520,6 +1520,7 @@ static void lib_mark(struct display_list *d,int x,int y,int src,unsigned colour)
 }
 static const char *lib_src_words(int src)
 {
+    if(src&LS_FILM)return src&LS_EDITED?"Film preset, edited":"Film preset";
     return src&LS_EDITED?(src&LS_BUILTIN?"Built in, edited":"From card, edited"):src&LS_CAMERA?"Made in camera":src&LS_CARD?"From card":
            src&LS_BUILTIN?"Built into Studio":"";
 }

@@ -24,7 +24,7 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[5] = {'C', 'D', 'C', 'M', 8};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 9};
 
 void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT])
 {
@@ -71,8 +71,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
     for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[4] == 8)
+    if (buf[4] == 9)
         size = sizeof(*s);
+    else if (buf[4] == 8)                   /* before the films */
+        size = CM_STATE_V8;
     else if (buf[4] == 7)                   /* before the ART effect */
         size = CM_STATE_V7;
     else if (buf[4] == 6)                   /* before Pin Hole and White Edge */

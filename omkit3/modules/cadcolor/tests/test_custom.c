@@ -2,7 +2,12 @@
 #include <stdio.h>
 #include <stddef.h>
 #include <string.h>
+#include "../colmap.c"
+#include "../looks.c"
+#include "../film.c"
 #include "../custom.c"
+
+#define FILM_BYTES (RX_FILM_N + FILM_CELLS)  /* version 9: the film and the look's settings on it */
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -75,7 +80,7 @@ static void mono_file(void)
     a[2].mono.level = 3;
     a[2].mono.toning = 1;
     n = cm_pack_n(a, 3, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 8);
+    CHECK(n == sizeof(buf) && buf[4] == 9);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].mono.on && b[2].mono.filter == 3 &&
           b[2].mono.level == 3 && b[2].mono.toning == 1 && !b[1].mono.on);
     buf[8 + 2 * sizeof(struct cm_state) + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
@@ -113,7 +118,7 @@ static void grain_type_file(void)
         cm_x_set(&a[i], x);
     }
     n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 8);
+    CHECK(n == sizeof(buf) && buf[4] == 9);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 7 && b[1].mono.filter == 2);
@@ -151,7 +156,7 @@ static void base_file(void)
         cm_x_set(&a[i], x);
     }
     n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 8 && CM_STATE_V3 + 3 + RX_RGB_N + RX_GRADE_N + 3 == sizeof(struct cm_state) && CM_STATE_V5 + RX_GRADE_N + 3 == sizeof(struct cm_state) && CM_STATE_V6 + 3 == sizeof(struct cm_state) && CM_STATE_V7 + 1 == sizeof(struct cm_state));
+    CHECK(n == sizeof(buf) && buf[4] == 9 && CM_STATE_V3 + 3 + RX_RGB_N + RX_GRADE_N + 3 + FILM_BYTES == sizeof(struct cm_state) && CM_STATE_V5 + RX_GRADE_N + 3 + FILM_BYTES == sizeof(struct cm_state) && CM_STATE_V6 + 3 + FILM_BYTES == sizeof(struct cm_state) && CM_STATE_V7 + 1 + FILM_BYTES == sizeof(struct cm_state));
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_BASE] == RXB_MUTED && x[RX_BASE2] == RXB_VIVID && x[RX_BASE_MIX] == 3 && x[RX_GRAIN_TYPE] == 5);
@@ -248,6 +253,27 @@ static void base_file(void)
         CHECK(cm_parse_n(v7, sizeof(v7), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
         cm_x_get(&b[1], x);
         CHECK(!x[RX_ART] && x[RX_WHITE_EDGE] == 5);
+    }
+    /* the film and the look's settings on it (file version 9): kept; a version 8 file has neither */
+    cm_x_get(&a[1], x);
+    film_id_put(x + RX_FILM, 0x89abcdefu);
+    cm_x_set(&a[1], x);
+    for (j = 0; j < FILM_CELLS; j++)
+        a[1].cells[j] = (signed char)(j - 7);
+    n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && !memcmp(b[1].cells, a[1].cells, FILM_CELLS));
+    cm_x_get(&b[1], x);
+    CHECK(film_id_get(x + RX_FILM) == 0x89abcdefu && x[RX_WHITE_EDGE] == 5);
+    {
+        static u8 v8[8 + 2 * CM_STATE_V8];
+        memcpy(v8, buf, 8);
+        v8[4] = 8;
+        for (i = 0; i < 2; i++)
+            for (j = 0; j < CM_STATE_V8; j++)
+                v8[8 + i * CM_STATE_V8 + j] = ((u8 *)&a[i])[j];
+        CHECK(cm_parse_n(v8, sizeof(v8), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+        cm_x_get(&b[1], x);
+        CHECK(!film_id_get(x + RX_FILM) && x[RX_WHITE_EDGE] == 5 && !b[1].cells[0]);
     }
 }
 

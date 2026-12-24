@@ -23,6 +23,7 @@
 #include "../studioarchive.c"
 #include "../mono.c"
 #include "../recipemix.c"
+#include "../film.c"
 #include "../custom.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"

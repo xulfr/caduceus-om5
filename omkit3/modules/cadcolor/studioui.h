@@ -137,6 +137,8 @@ struct studio_style {
     int see_through;        /* ST_WORKSPACE adjusting: only a bar at the foot, the rest left clear for live view */   /* SR_PASTE's text ("Paste Colour from..."), SH_PASTE's recipe */
     int ui_hidden;          /* see-through: nothing drawn (Right; the dials still adjust, any other key shows it) */    /* R5-16: the library as a filmstrip over Live View */
     int lib_card;           /* INFO: the highlighted look's recipe card, until INFO again */
+    const struct film *(*film)(const struct recipe *r);    /* D106: the film it is made on, 0 none */
+    int film_look;                         /* the recipe the options are about is a film as it is */
     int (*lib_src)(int item);              /* where an item came from: LS_* bits */
     int (*lib_recipe)(int item,struct recipe *out);     /* a colour item's values: 0 given */
     const struct mono_look *(*lib_mono)(int local);     /* a mono item's (local index) */
@@ -144,7 +146,7 @@ struct studio_style {
 };
 /* R5-16: an item's provenance - loaded (from the card, or a preset that came with Studio), made in camera, changed in
    camera since it was loaded */
-enum { LS_CARD = 1, LS_CAMERA = 2, LS_EDITED = 4, LS_BUILTIN = 8 };   /* LS_BUILTIN: Studio's own (the mono presets) */
+enum { LS_CARD = 1, LS_CAMERA = 2, LS_EDITED = 4, LS_BUILTIN = 8, LS_FILM = 16 };   /* LS_BUILTIN: Studio's own (the mono presets) */
 /* R5-14 (owner round 15): the parts of a tool's panel, top to bottom; the D-pad moves between them, the front dial
    changes the one highlighted, the rear dial is the tool. SWITCH: the views; COLOUR: the colour (Colour); ROW: H, S, L
    as one row (Colour, all colours and wheel); CTL: a control (a pair's each bar its own, ws_half) */

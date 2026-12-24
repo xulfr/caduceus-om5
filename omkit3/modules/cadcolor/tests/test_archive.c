@@ -216,10 +216,10 @@ static void format_v2(const omk_api *api,u32 bank)
         CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==11 && back.copies[0].x[RX_GRAIN]==2 &&
               back.copies[0].x[RX_GRAIN_TYPE]==0);
     }
-    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 5 file: generation 2 (A) is read */
+    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 6 file: generation 2 (A) is read */
     struct omk_file good=files[F_V2B];
     const u32 r0=REC_HEAD+REC_ENTRY,off[]={r0+COPY_BYTES+6,r0+COPY_BYTES+5,r0+COPY_BYTES+4,4};
-    const u8 bad[]={7,3,1,5};
+    const u8 bad[]={7,3,1,6};
     for(int i=0;i<4;i++){
         files[F_V2B]=good;files[F_V2B].data[off[i]]=bad[i];
         rf_put32(files[F_V2B].data+good.len-4,looks_crc32(files[F_V2B].data,good.len-4));
@@ -325,6 +325,26 @@ static void origins(const omk_api *api,u32 bank)
     CHECK(back.copies[0].origin==4 && !strcmp(back.copies[0].origin_name,"Portra 400"));
     CHECK(back.copies[1].origin==0 && !back.copies[1].origin_name[0]);
     CHECK(!memcmp(&back.copies[0],&lib.copies[0],sizeof(lib.copies[0])));
+    CHECK(files[F_V2B].data[4]==2);
+    /* D106: a film in a record, or a copy standing in for one: version 5, which a Studio without films leaves alone */
+    const signed char film[RX_FILM_N]={-1,2,-128,127};
+    memcpy(lib.copies[1].x+RX_FILM,film,RX_FILM_N);
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==5 && studio_read(api,NULL,bank,&back)==1);
+    CHECK(!memcmp(&back.copies[1],&lib.copies[1],sizeof(lib.copies[1])));
+    memset(lib.copies[1].x,0,RX_COUNT);
+    lib.copies[1].origin=ORIGIN_FILM;snprintf(lib.copies[1].origin_name,sizeof(lib.copies[1].origin_name),"PORTRA400");
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==5 && studio_read(api,NULL,bank,&back)==1);
+    CHECK(back.copies[1].origin==ORIGIN_FILM && !strcmp(back.copies[1].origin_name,"PORTRA400"));
+    /* a blend of two films: its own, the base's and B's, no adjustment taken for one */
+    lib.copies[1].origin=0;memset(lib.copies[1].origin_name,0,sizeof(lib.copies[1].origin_name));
+    struct studio_blend *b=&lib.blends[0];
+    b->on=1;b->share=30;b->base=copy_named("A",3);b->b=copy_named("B",4);
+    memcpy(b->b.x+RX_FILM,film,RX_FILM_N);
+    for(int p=0;p<STUDIO_ADJ;p++)b->adj[p]=(signed char)(p%3);
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==5 && studio_read(api,NULL,bank,&back)==1);
+    CHECK(!memcmp(&back.blends[0],b,sizeof(*b)));
+    b->on=0;                                /* none again: back to version 2 */
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==2);
 }
 int main(void)
 {

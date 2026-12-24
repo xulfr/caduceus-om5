@@ -314,6 +314,8 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_ART_MAX);
     /* the ART effect: a choice - the one with the larger share, or the other's when one has none */
     r.x[RX_ART] = !b->x[RX_ART] ? a->x[RX_ART] : !a->x[RX_ART] ? b->x[RX_ART] : w > 50 ? b->x[RX_ART] : a->x[RX_ART];
+    for (i = RX_FILM; i < RX_FILM + RX_FILM_N; i++)    /* the film: the larger share's (a tie: A) */
+        r.x[i] = w > 50 ? b->x[i] : a->x[i];
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;

@@ -15,9 +15,10 @@
 #include "looks.h"
 #include "studioarchive.h"
 #include "mono.h"
+#include "film.h"
 
 #define LIB_STOCK_MAX 48                    /* the camera's own picture modes (core API 36; 41 on OM-5 Mark II 1.1) */
-#define LIB_ROWS (LOOK_MAX + STUDIO_COPIES + MONO_MAX + LIB_STOCK_MAX + 8)   /* every recipe and the rows of their own */
+#define LIB_ROWS (LOOK_MAX + FILM_MAX + STUDIO_COPIES + MONO_MAX + LIB_STOCK_MAX + 8)   /* every recipe and the rows of their own */
 /* Headings and the separator are never selected (older layouts); New recipe, the camera's modes and its Picture Mode
  * screen are. The camera's mode k (0.. in the order of its list) is the item LR_MODE_BASE - k */
 enum { LR_YOURS = -1, LR_LOOKS = -2, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6, LR_SETTINGS = -7, LR_NEW_MONO = -8,
@@ -26,10 +27,17 @@ enum { LR_YOURS = -1, LR_LOOKS = -2, LR_SEP = -4, LR_NEW = -5, LR_STOCK = -6, LR
 #define LR_MODE(k) (LR_MODE_BASE - (k))
 #define LR_MODE_INDEX(it) (LR_MODE_BASE - (it))
 /* The tabs (R5-16) */
-enum { LT_COLOUR, LT_MONO, LT_STOCK, LIB_TABS, LT_CAMERA = LT_STOCK, LT_ART, LIB_TABS_ALL };
+enum { LT_COLOUR, LT_MONO, LT_STOCK, LIB_TABS, LT_CAMERA = LT_STOCK, LT_ART, LT_FILM, LIB_TABS_ALL };
 /* 1 - four tabs: Stock is Camera (the picture modes) and Art (the filters), and no list holds Settings or the camera's
  * Picture Mode screen. Set by the caller before any of these */
 extern int lib_split;
+/* D106: the strip's fifth tab, Film, beside Colour: the film presets and the recipes made on one. lib_films: a byte per
+ * colour item, 1 on the Film tab (0: no Film tab), lib_films_n of them; set by the caller before any of these */
+extern const u8 *lib_films;
+extern int lib_films_n;
+int lib_tab_count(void);                         /* the tabs there are ... */
+int lib_tab_at(int place);                  /* ... from left to right as the strip shows them */
+int lib_tab_place(int t);
 /* The camera's modes by index (core API 36's UI numbers), set by the caller before lib_build and lib_tab_of: which
  * are ART filters (the Art page) and which the Camera page. 0: none are */
 extern const unsigned char *lib_stock_mode;

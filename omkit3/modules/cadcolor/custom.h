@@ -11,6 +11,7 @@
 #define CUSTOM_H
 
 #include "recipemix.h"
+#include "film.h"
 
 #define CM_SLOTS 4                          /* C1..C4 */
 #define CM_FILE "CUSTOM.DAT"                /* the links (kind 0, CM_SLOTS records) */
@@ -40,14 +41,17 @@ struct cm_state {
     struct cm_mono mono;                    /* file version 2; 0 in a version 1 record */
     signed char x_more[RX_COUNT - CM_X];    /* the fields from CM_X on: file version 3 RX_GRAIN_TYPE, version 4 also
                                                RX_BASE..RX_BASE_MIX, version 5 RX_RGB's, version 6 RX_GRADE's,
-                                               version 7 RX_PINHOLE, RX_WHITE_EDGE, version 8 RX_ART; 0 before */
+                                               version 7 RX_PINHOLE, RX_WHITE_EDGE, version 8 RX_ART, version 9 RX_FILM;
+                                               0 before */
+    signed char cells[FILM_CELLS];          /* file version 9: the look's camera settings (film.h), for its film's tables */
 };
-#define CM_STATE_V7 (sizeof(struct cm_state) - (RX_COUNT - RX_ART))         /* a version 7 record's length */
-#define CM_STATE_V6 (sizeof(struct cm_state) - (RX_COUNT - RX_PINHOLE))     /* a version 6 record's length */
-#define CM_STATE_V5 (sizeof(struct cm_state) - (RX_COUNT - RX_GRADE))       /* a version 5 record's length */
-#define CM_STATE_V4 (sizeof(struct cm_state) - (RX_COUNT - RX_RGB))         /* a version 4 record's length */
-#define CM_STATE_V3 (sizeof(struct cm_state) - (RX_COUNT - RX_BASE))        /* a version 3 record's length */
-#define CM_STATE_V2 (sizeof(struct cm_state) - (RX_COUNT - CM_X))           /* a version 2 record's length */
+#define CM_STATE_V8 (sizeof(struct cm_state) - FILM_CELLS - (RX_COUNT - RX_FILM))   /* a version 8 record's length */
+#define CM_STATE_V7 (CM_STATE_V8 - (RX_FILM - RX_ART))                      /* a version 7 record's length */
+#define CM_STATE_V6 (CM_STATE_V8 - (RX_FILM - RX_PINHOLE))                  /* a version 6 record's length */
+#define CM_STATE_V5 (CM_STATE_V8 - (RX_FILM - RX_GRADE))                    /* a version 5 record's length */
+#define CM_STATE_V4 (CM_STATE_V8 - (RX_FILM - RX_RGB))                      /* a version 4 record's length */
+#define CM_STATE_V3 (CM_STATE_V8 - (RX_FILM - RX_BASE))                     /* a version 3 record's length */
+#define CM_STATE_V2 (CM_STATE_V8 - (RX_FILM - CM_X))                        /* a version 2 record's length */
 #define CM_STATE_V1 (CM_STATE_V2 - sizeof(struct cm_mono))                  /* a version 1 record's length */
 /* A record's format v2 fields as one array, and back */
 void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT]);
@@ -66,7 +70,7 @@ struct cm_track {
 /* What to do on seeing custom mode now (0..4; above 4 counts as 0); linked: now has a link. 0 - nothing (no change) */
 unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 
-/* The file: "CDCM", version 4 (3, 2 and 1 read too: 3 without the camera base, 2 also without the grain type, 1 also without the mono), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
+/* The file: "CDCM", version 9 (1 to 8 read too, each without the fields that came after it, above), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
  * else -1; a record out of range (k >= max_k, a curve over RC_POINTS) is dropped (used 0) */
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);

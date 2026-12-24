@@ -71,7 +71,8 @@ static void strip_prepare(void)
     }else{
         int at=lib?style.lib_item:wsd.src,own=at>=imported&&at<nlooks;
         SK.restore=own&&origin_of(at);
-        can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&at>=0)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
+        style.film_look=film_at(at)>=0;     /* D106: a film as it is has no star of its own */
+        can|=1u<<SI_RECIPE|(unsigned)(archive_writable&&at>=0&&!style.film_look)<<SI_FAV|(unsigned)(archive_writable&&at>=0)<<SI_NEW;
         can|=(unsigned)(own&&archive_writable)<<SI_RENAME|(unsigned)(own&&archive_writable)<<SI_DELETE;
         if(!lib)can|=(unsigned)(nlooks>0)<<SI_COPY|(unsigned)sk_changed()<<SI_UNDO;
     }
@@ -209,8 +210,8 @@ static void sk_edit(void)
 static int sk_listing(void){return !sk_place()&&!SK.rail&&!style.sheet&&(!SK.sub||SK.sub==SB_CARD);}
 static void sk_tab(int steps)               /* the next list, stopping at the ends */
 {
-    int dir=steps<0?-1:1,item=sk_item(),was=lib.tab;
-    for(;steps&&lib.tab+dir>=0&&lib.tab+dir<LIB_TABS_ALL;steps-=dir)item=lib_tab_turn(item,dir,0);
+    int dir=steps<0?-1:1,item=sk_item(),was=lib.tab,at;
+    for(;steps&&(at=lib_tab_place(lib.tab)+dir)>=0&&at<lib_tab_count();steps-=dir)item=lib_tab_turn(item,dir,0);
     if(lib.tab!=was)library_focus(item);
 }
 static void sk_recipes(int steps)           /* along the list, stopping at its ends; the card passes over New recipe */
@@ -886,7 +887,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
     switch(h.kind){
     case HIT_RAIL:if(sk_go(h.idx))sk_enter();return;
     case HIT_VIEW:
-        if(!sk_place()){SK.rail=0;SK.sub=SB_NONE;sk_tab(h.idx-lib.tab);return;}
+        if(!sk_place()){SK.rail=0;SK.sub=SB_NONE;sk_tab(h.idx-lib_tab_place(lib.tab));return;}
         if(!sk_lib()&&!SK.more)sk_see(h.idx);
         return;
     case HIT_SECTOR:

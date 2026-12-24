@@ -448,7 +448,7 @@ static void stock_strip_flow(void){
 /* A finger does what the keys do */
 static void touch_strip_flow(void){
     open_visit();
-    for(int t=LIB_TABS_ALL-1;t>=0;t--){tap(HIT_VIEW,t,-1);EQ(lib.tab,t);}
+    for(int t=lib_tab_count()-1;t>=0;t--){tap(HIT_VIEW,t,-1);EQ(lib.tab,t);}
     look(0);tap(HIT_SECTOR,lib_find(&lib,1),-1);CHECK(style.lib_item==1);
     touch(360,80,OMK_TOUCH_PRESS);touch(360,80,OMK_TOUCH_TAP);CHECK(SK.fold);touch(360,80,OMK_TOUCH_TAP);CHECK(!SK.fold);
     tap(HIT_SECTOR,lib_find(&lib,1),-1);CHECK(SK.sub==SB_CARD);tap(HIT_SECTOR,lib_find(&lib,1)+1,-1);CHECK(SK.sub==SB_CARD && style.lib_item!=1);   /* the one shown: its card */
@@ -595,7 +595,11 @@ static void ack_flow(void){
     K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
 }
 static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
+#ifdef STRIP_MAIN                            /* test_filmflow.c takes the helpers above */
+static int STRIP_MAIN(void){
+#else
 int main(void){
+#endif
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,

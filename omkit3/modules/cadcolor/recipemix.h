@@ -26,6 +26,7 @@
  *  - the camera base (R5-25): each recipe gives each picture mode a share (RX_BASE's 10 - mix, RX_BASE2's mix, in tens);
  *    the blend's shares are A's x (100 - w) + B's x w, and it keeps the two largest (a tie: the lower mode first), the
  *    second's share of those two rounded to tens (0: none);
+ *  - the film (RX_FILM): the larger share's, a film or none - two films' tables are not blended;
  * Monochrome recipes are not mixed (their filter and toning are discrete). */
 #ifndef RECIPEMIX_H
 #define RECIPEMIX_H
@@ -75,7 +76,11 @@
 #define RX_ART_EFFECTS 7
 #define RX_GR_LUM_MAX 10
 #define RX_GR_BLEND_MAX 5
-#define RX_COUNT 48
+#define RX_FILM 48                          /* the film preset the recipe sits on (film.h): its file's id in 4 bytes, little
+                                               endian, 0 none (the camera's own colours). Any value is taken: a film not
+                                               on the card. Chosen with Start from or Blend with, not a setting of its own */
+#define RX_FILM_N 4
+#define RX_COUNT 52
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3

@@ -439,9 +439,27 @@ static void su_mono_shape(struct display_list *d,const struct mono_look *m,int x
     for(int k=0;k<6;k++)su_box(d,x+k*w/6,y,(k+1)*w/6-k*w/6,h,0,mixc(0x14161au,c,k*200),255);
     if(m->v[MC_FILTER])filter_dot(d,x+w/6,y+h/2,m->v[MC_FILTER],h>40?6:4);
 }
-static void su_colour_tile(struct display_list *d,const struct recipe *r,int x,int y,int w,int h,int on)
+/* D106: a film as its cassette, the band in the film's colour, and its leader, out to w */
+static void su_film(struct display_list *d,const struct film *f,int x,int y,int w,int h,int on)
+{
+    int cw=h*2/3,ly=y+h/6,lh=h*2/3,step=h>46?11:8,hole=h>46?4:3;
+    unsigned c=on?f->rgb:mixc(T_SURFACE,f->rgb,700);
+    if(w>cw+8){                             /* the leader first: it comes out of the cassette's lip */
+        su_box(d,x+cw-2,ly,w-cw+2,lh,2,f->mono?0x55585eu:0x5b4134u,255);
+        for(int i=x+cw+6;i+hole<x+w;i+=step){
+            su_box(d,i,ly+3,hole,hole,0,T_BG,0xd0);su_box(d,i,ly+lh-3-hole,hole,hole,0,T_BG,0xd0);
+        }
+    }
+    su_box(d,x+cw/3,y,cw/3,h,1,0x7c8088u,255);                 /* the spool's ends */
+    su_box(d,x,y+3,cw,h-6,3,0x1b1c20u,255);
+    su_box(d,x,y+h/4,cw,h/2,0,c,255);
+    su_box(d,x+3,y+h/2-1,cw-6,2,0,0x1b1c20u,0xb0);
+}
+static void su_colour_tile(struct display_list *d,const struct studio_style *s,const struct recipe *r,int x,int y,int w,int h,int on)
 {
     int cw=(h-20)*3/4,t[6]={0},lw=w-cw-26;
+    const struct film *f=s->film?s->film(r):0;
+    if(f){su_film(d,f,x+12,y+10,w-26,h-20,on);return;}
     su_shape(d,r,x+8,y+8,lw,h-16,h>70?7:h>46?5:3,h>70?8:h>46?6:5);lib_tone(r,t);
     st_line(d,x+w-cw-10,y+h-10,x+w-12,y+10,3,T_DIM);
     mini_curve(d,x+w-cw-10,y+10,cw-2,h-20,t,on?T_CREAM:T_MUTED);
@@ -465,7 +483,7 @@ static void su_look(struct display_list *d,const struct studio_style *s,int it,i
     if(it>=s->colour_count){
         const struct mono_look *m=s->lib_mono?s->lib_mono(it-s->colour_count):0;
         if(m)su_mono_tile(d,m,x,y,w,h,on);
-    }else if(s->lib_recipe&&!s->lib_recipe(it,&r))su_colour_tile(d,&r,x,y,w,h,on);
+    }else if(s->lib_recipe&&!s->lib_recipe(it,&r))su_colour_tile(d,s,&r,x,y,w,h,on);
 }
 static const char *su_item_words(const struct studio_style *s,int it)
 {
@@ -480,12 +498,13 @@ static const char *su_item_words(const struct studio_style *s,int it)
 static const char *su_title(const struct studio_style *s,int it){return it==LR_NEW||it==LR_NEW_MONO?"New recipe":lib_name(s,it);}
 static void su_tabs(struct display_list *d,const struct studio_style *s,int y)      /* the lists: the rear dial's */
 {
-    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art"};
+    static const char *const t[LIB_TABS_ALL]={"Colour","Mono","Camera","Art","Film"};
     int x=60;
     g_dial_sign(d,28,y+1,0,T_CREAM);
-    for(int i=0;i<LIB_TABS_ALL;i++){
-        int w=display_advance(15,t[i]),on=i==s->lib->tab;
-        su_txt(d,x,y,15,w+4,on?T_CREAM:T_MUTED,t[i]);if(on)su_box(d,x,y+7,w,2,0,T_CREAM,255);
+    for(int i=0;i<lib_tab_count();i++){          /* by place: Film beside Colour */
+        const char *n=t[lib_tab_at(i)];
+        int w=display_advance(15,n),on=lib_tab_at(i)==s->lib->tab;
+        su_txt(d,x,y,15,w+4,on?T_CREAM:T_MUTED,n);if(on)su_box(d,x,y+7,w,2,0,T_CREAM,255);
         hit_add(x-10,y-26,w+20,38,HIT_VIEW,i,-1,-1,0,0,0);
         x+=w+20;
     }
@@ -551,6 +570,7 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     if(!(u->can>>g&1)){
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
         if(g==SI_UNDO)return "Nothing changed since you opened it.";
+        if(g==SI_FAV&&u->kind==SK_COLOUR&&s->film_look)return "Edit it first: your version can be a favourite.";
         if(none)return "Not saved yet: change something first.";
         if((g==SI_RENAME||g==SI_DELETE)&&!s->is_copy)return g==SI_RENAME?"Only a recipe of your own can be renamed.":"Only a recipe of your own can be deleted.";
         return "The library on this card is read only.";
@@ -1257,7 +1277,7 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
         else{
             name=su_edited(s);
             su_box(d,28,274,120,54,ST_R,T_SURFACE,0xd0);
-            if(u->kind==SK_MONO)su_mono_tile(d,&s->mono_ui->draft,28,274,120,54,0);else su_colour_tile(d,v,28,274,120,54,0);
+            if(u->kind==SK_MONO)su_mono_tile(d,&s->mono_ui->draft,28,274,120,54,0);else su_colour_tile(d,s,v,28,274,120,54,0);
         }
         su_txt(d,162,296,20,300,T_CREAM,name);
         su_txt(d,162,320,14,530,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,g,name));
@@ -1277,6 +1297,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
                       *const ml[6]={"Filter","Toning","Grain","Sharpness","Effect","Base"};
     static struct recipe r;
     static char val[6][40],b[16];
+    const struct film *film=0;
     int lib=s->page==ST_LIBRARY,mono=s->strip.kind==SK_MONO,t[6],n[6]={0},x=28;
     const char *name=lib?lib_name(s,s->lib_item):su_edited(s);
     const struct mono_look *l=!mono?0:lib?(s->lib_mono?s->lib_mono(s->lib_item-s->colour_count):0):&s->mono_ui->draft;
@@ -1317,7 +1338,9 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
         ln_num(val[3],40,&n[3],v->v[EV_SHARP],1);
         int e=ws_effect(v),p=strip_colour_param(WT_FX,0,0,0,v);
         ln_put(val[4],40,&n[4],ws_effect_names[e]);if(p>=0){ln_put(val[4],40,&n[4]," ");ln_put(val[4],40,&n[4],ws_text(v,p,b));}
-        if(!lib){
+        film=s->film?s->film(v):0;
+        if(film)ln_put(val[5],40,&n[5],film->name);          /* D106: what it is made on */
+        else if(!lib){
             ln_put(val[5],40,&n[5],s->ws_base);
             if(s->ws->blend!=WS_OFF){ln_put(val[5],40,&n[5]," + ");ln_put(val[5],40,&n[5],s->ws_blend);}
         }else{                              /* in a list: the camera's base under it */
@@ -1328,7 +1351,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
     su_txt(d,28,372,13,200,T_MUTED,mono?"Tones":"Colours");
     su_box(d,322,232,130,120,6,T_SURFACE,0xd0);mini_curve(d,328,238,118,108,t,T_CREAM);su_txt(d,322,372,13,130,T_MUTED,"Tone curve");
     for(int i=0;i<6;i++){
-        const char *q=mono?ml[i]:lib&&i==5?"Camera base":cl[i];
+        const char *q=mono?ml[i]:i==5&&film?"Film":lib&&i==5?"Camera base":cl[i];
         if(!val[i][0])continue;
         int y=246+i*25,room=206-su_adv(14,q,120),w=su_adv(14,val[i],room);     /* all the line has: a blend is two names */
         su_txt(d,476,y,14,120,T_MUTED,q);su_txt(d,692-w,y,14,room,T_CREAM,val[i]);

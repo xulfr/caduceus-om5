@@ -13,7 +13,9 @@
  * freeform tone curve (none in a copy saved before it) */
 /* R5-16: origin - the card look (1 + its index in the bank) this copy stands in for (edited in place; Restore card
  * version deletes the copy), 0 a recipe of its own; origin_name - that look's name when it was saved, so a changed
- * LOOKS.BIN cannot pair it with another look */
+ * LOOKS.BIN cannot pair it with another look. ORIGIN_FILM: it stands in for a film, origin_name its file's
+ * (film.h stem) */
+#define ORIGIN_FILM (LOOK_MAX + 1)
 struct studio_copy { look_t look; signed char values[EV_COUNT]; signed char x[RX_COUNT]; struct rx_curve curve;
                      signed char origin; char origin_name[LOOK_NAME + 1]; };
 #define COPY_BYTES (sizeof(look_t) + EV_COUNT)   /* 98 */
