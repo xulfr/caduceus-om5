@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- Studio no longer lists the picture modes and ART filters unticked in the camera's menu; with every ART filter unticked there is no
+  Art list. Not camera-tested.
 - OM Kit's 32 film presets are in Studio on a Film list, and can be edited and saved as recipes. Once an edited film is saved,
   v0.3.0-alpha1 cannot read that recipe library: keep a copy of `STUDY2A.DAT` and `STUDY2B.DAT`. Not camera-tested.
 - Studio reads the look files of Caduceus for OM-3 (`FILMS.BIN`, `LOOKS.BIN`) and for E-P7 (`LOOKS.BIN`) as they are, and
   LookLab opens and saves them. `STUDIO.BIN` cards stay as they were. Not camera-tested.
   [What carries over](docs/FORMATS.md#looks-from-other-cameras).
+- Star Light keeps the colour of each lamp and its rays are thin lines; Clarity deepens shadows as well as brightening. Not camera-tested.
 - Recipes can be saved on a card that has only a `LOOKS.BIN`; before, every save there failed.
 
 ## v0.3.0-alpha1
