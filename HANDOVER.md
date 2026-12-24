@@ -40,10 +40,13 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **The combined card** (`caduceus3-0055-12ebc33a-debug-effects-strip.zip`, SHA-256 `f927d0c3…1665`, branch `claude/project-thread-k2aaus`): the alpha's Studio on OMKit 0.4.0
   (D106-D110), OM Kit's film presets (D111, D112), look files from the OM-3 and the E-P7 (D113, D114). **Not camera-tested.** Its list is the first section of
   `omkit3/CAMERA-TRIAL.md`; card 0041's is the next one. It replaces cards 0054 (`edc8a541`), 0055 (`d2baf0ac`) and `0041-looks` (`407c6b40`), none of them camera-tested.
+- **Card 0056** (`caduceus3-0056-81c2cf8b-debug-effects-strip.zip`, branch `claude/project-thread-grgbsu`, SHA-256 `ccfd3b43…0176`): the combined card with patch 0056, Star Light's colour and
+  rays and a Clarity that darkens (D115, D116). It takes the combined card's place; steps 14 to 16 are new. **Not camera-tested.** OM-Emu's `rawfx`
+  (its pull request 4) needs a small change to run `FXN.DSP`.
 
 ## Active work
 
-1. The combined card waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
+1. Card 0056 (the combined card with the effect fixes) waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).

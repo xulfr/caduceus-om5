@@ -1,0 +1,1230 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Thu, 24 Dec 2026 15:08:32 +0000
+Subject: [PATCH] fix(core): Star Light keeps a light's colour and its vertical
+ rays are one line; clarity darkens too
+
+Three faults of the stills subject's extras (omk_fxsx.h), found by running the programs in OM-Emu:
+
+- Star Light's vertical rays came out as two lines 32 pixels apart: FXO's loop over d runs once for both sides whatever
+  its largest d, so a largest d of 0 put the column's taps on x - 1 and x + 1. The pass now asks for d 1 with a zero tap.
+- A warm light below white got a solid red patch: the threshold cut each colour by itself, and only red passed it. The
+  threshold and the emission are now taken from the three colours together and the light's own colour is put on after
+  (FXP's mode 0, twice a colour). A neutral light's rays stay as they were, within 4 %; a light clipped in the RAW gives
+  white rays, where the red's and the blue's headroom gave them a magenta edge.
+- Clarity only brightened: the mix FXM counts M below M0 as 0. A second pass over the copy, FXN, takes the rest off:
+  FXM with its last addition a subtraction, made by tools/mixdark.py. No place
+  is darkened that is more than 2.2 times darker (above 0) or brighter (below 0) than its surroundings, so that a lamp
+  gets no black rim.
+
+A still with clarity takes a mix's time more (an estimate: 58 ms, 84 next to the live view), Star Light 20 ms (28).
+
+Host tests; run on OM-Emu's image engine; not camera-tested.
+---
+ docs/config.md                    |   3 +-
+ docs/formats/dsp.md               |   1 +
+ resources/dsp/FXN.DSP             | Bin 0 -> 58752 bytes
+ resources/dsp/manifest.json       |   7 +
+ src/core/fxphase.c                |   6 +-
+ src/core/include/omk_drv.h        |   5 +-
+ src/core/include/omk_fxset.h      |   3 +
+ src/core/include/omk_fxsx.h       | 314 ++++++++++++++++++++++++------
+ src/platform/om5m2/fw1100/fxraw.c |  56 ++++--
+ tests/host/test_fxsx.c            | 200 ++++++++++++++++---
+ tools/mixdark.py                  |  63 ++++++
+ 11 files changed, 548 insertions(+), 110 deletions(-)
+ create mode 100644 resources/dsp/FXN.DSP
+ create mode 100644 tools/mixdark.py
+
+diff --git a/docs/config.md b/docs/config.md
+index d0b7529..8a2646c 100644
+--- a/docs/config.md
++++ b/docs/config.md
+@@ -181,7 +181,8 @@ release and the card bundle carry them all:
+ |---|---|---|
+ | `FXK.DSP`, `FXC.DSP`, `FXM.DSP` | the frame's cells, the copy of the RAW and the mix | no effects at all: one warning at power-on, `fx: effects in RAW off: their programs (OMKIT\DSP) not on the card or not loaded` |
+ | `FXD.DSP`, `FXG.DSP`, `FXU.DSP` | Bloom's and Halation's layers | no Bloom and no Halation (`Bloom not loaded`, `Halation not loaded` in the start line) |
+-| `FXP.DSP` | Halation's source | no Halation |
++| `FXP.DSP` | Halation's source, the colour of Star Light's rays | no Halation, no Star Light |
++| `FXN.DSP` | the mix's darkening pass, for clarity | no clarity (no warning at power-on; the still's line says `clarity refused`) |
+ | `FXW.DSP`, `FXH.DSP`, `FXL.DSP`, `FXA.DSP`, `FXGM.DSP`, `FXO.DSP`, `FXB.DSP` | the lens: its halo, its kernel, its levels and ring on the small picture, the kernel of a variant without one | the first three: no lens - a still that asks for one goes without it, with ` RAWFX=32` and a warning at power-on; the last four: no variant that needs them |
+ | `OMKIT\LENS\<TYPE>.LNS` | a lens type's table (`MONOCLE`, `KOLOSOV`, `SOFT`, `PINHOLE`, `ZONEPL`, `SIEVE`; `BLUR`, the stills subject's Blur, not offered to the look) : its variants' records of mode raw | that type is not offered; a variant without its record is offered but its stills go without the lens (a warning at power-on) |
+ 
+diff --git a/docs/formats/dsp.md b/docs/formats/dsp.md
+index 0ca4f52..7bb01e2 100644
+--- a/docs/formats/dsp.md
++++ b/docs/formats/dsp.md
+@@ -52,6 +52,7 @@ format 1 (section 2). They are on the card in `OMKIT/DSP`, each under a fixed na
+ | `FXC.DSP` | the copy: rows of a step from a source to a destination |
+ | `FXK.DSP` | the sums of the 4 x 4 cells per colour |
+ | `FXM.DSP` | the mix: the RAW plus the enlarged layer, clipped |
++| `FXN.DSP` | the mix's darkening pass (clarity): the copy less the enlarged layer, to 0 at least; made of `FXM.DSP` by `tools/mixdark.py` |
+ | `FXD.DSP` | the layers' source and its grid |
+ | `FXG.DSP` | the gaussian on a grid |
+ | `FXU.DSP` | the grid enlarged x4 and added |
+diff --git a/resources/dsp/FXN.DSP b/resources/dsp/FXN.DSP
+new file mode 100644
+index 0000000000000000000000000000000000000000..26a41e63cd7d7619cf04eae037ac6452b06e718d
+GIT binary patch
+literal 58752
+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
+DKG9bH
+
+literal 0
+HcmV?d00001
+
+diff --git a/resources/dsp/manifest.json b/resources/dsp/manifest.json
+index e4022f5..bfd0ed0 100644
+--- a/resources/dsp/manifest.json
++++ b/resources/dsp/manifest.json
+@@ -73,6 +73,13 @@
+    "sha256": "550906c2a75a7893db5b5387d23553352ac1ca2d9145f7ff77208740c2f5d523",
+    "words": 917
+   },
++  {
++   "file": "FXN.DSP",
++   "name": "FXN",
++   "size": 58752,
++   "sha256": "8996de5fe51c2c26d2d396616b37213a7b641db2dfcea6e9b3c423c3748d3110",
++   "words": 917
++  },
+   {
+    "file": "FXO.DSP",
+    "name": "FXO",
+diff --git a/src/core/fxphase.c b/src/core/fxphase.c
+index a576f1f..b959b6d 100644
+--- a/src/core/fxphase.c
++++ b/src/core/fxphase.c
+@@ -176,7 +176,7 @@ static int prog_there(const char *file)
+ /* The effects' programs and the lens's records, one file a step (load_step): the cells, the copy and the mix, Bloom's
+  * three, Halation II's FXP; then with c->lens (FX_BIT of FX_LENSK, FX_LENSL) the records of mode raw (lens.c) and the
+  * lens's programs. c->ready by what loaded */
+-enum { LD_CELLS, LD_COPY, LD_MIX, LD_FXD, LD_FXG, LD_FXU, LD_FXP, LD_LENS, LD_TABLES, LD_FXW, LD_FXA, LD_FXGM, LD_FXO,
++enum { LD_CELLS, LD_COPY, LD_MIX, LD_DARK, LD_FXD, LD_FXG, LD_FXU, LD_FXP, LD_LENS, LD_TABLES, LD_FXW, LD_FXA, LD_FXGM, LD_FXO,
+        LD_FXH, LD_FXL, LD_FXB, LD_END };
+ 
+ static struct {
+@@ -204,6 +204,10 @@ static u32 load_step(drv_fxr_cfg *c, u32 step)
+     case LD_MIX:
+         if (!prog_load(&c->pg[FXR_P_MIX], FXM_FILE, FXM_PAR, FXM_RES, FXM_MAGIC, FXM_LINES))
+             c->ready |= FX_BIT(FX_MIX_STAGE);
++        return LD_DARK;
++    case LD_DARK:                           /* missing (no warning): a still that asks for clarity goes without it and says so */
++        if (prog_there(FXN_FILE))
++            prog_load(&c->pg[FXR_P_DARK], FXN_FILE, FXM_PAR, FXM_RES, FXM_MAGIC, FXM_LINES);
+         return LD_FXD;
+     case LD_FXD:
+         return prog_load(&c->pg[FXR_P_L0 + FXBH_FXD], FXD_FILE, FXD_PAR, FXSET_RES_LAYER, FXD_MAGIC, 1) ? LD_LENS : LD_FXG;
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 149ebe6..9d2b441 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -438,9 +438,10 @@ void drv_fx_service(u32 now);
+  * records to the log */
+ /* The phase's programs of the image engine: the copy (FXC), the cells (FXK), the mix with the layers (FXM), the layers'
+  * (their own order: fxphase.c), the lens's (omk_fxlens.h: its layer's FXW, its kernel's FXH and FXL; a level on M's FXGM
+- * and FXA; a ring on M's FXO; the kernel of a record without one, FXB), Halation II's FXP (omk_fxh2.h) */
++ * and FXA; a ring on M's FXO; the kernel of a record without one, FXB), Halation II's FXP (omk_fxh2.h; Star Light's
++ * too), the mix's darkening pass FXN (clarity) */
+ enum { FXR_P_COPY, FXR_P_CELLS, FXR_P_MIX, FXR_P_L0, FXR_P_L1, FXR_P_L2, FXR_P_FXW, FXR_P_FXH, FXR_P_FXL, FXR_P_FXGM,
+-       FXR_P_FXA, FXR_P_FXO, FXR_P_FXB, FXR_P_FXP, FXR_PROGS };
++       FXR_P_FXA, FXR_P_FXO, FXR_P_FXB, FXR_P_FXP, FXR_P_DARK, FXR_PROGS };
+ typedef struct {
+     u32 prog, cst, cst_bytes, cst_local;    /* dsp_prog_load's blocks; prog 0 - not loaded */
+     u32 par, par_local, res_local;
+diff --git a/src/core/include/omk_fxset.h b/src/core/include/omk_fxset.h
+index 010599e..d060047 100644
+--- a/src/core/include/omk_fxset.h
++++ b/src/core/include/omk_fxset.h
+@@ -24,6 +24,9 @@
+ #define FXM_RES 16
+ #define FXM_MAGIC 0x46584d01u
+ #define FXM_LINES 486                       /* rows of cells a request (upper 25.4 ms, next to the live view 37.1) */
++#define FXN_FILE "FXN.DSP"                  /* the darkening pass: RAW - the enlarged M - M0, to 0 at least: FXM with its
++                                               last addition a subtraction (tools/mixdark.py), its block, answer and
++                                               magic FXM's */
+ #define FXD_FILE "FXD.DSP"                  /* the layers' source and its grid */
+ #define FXD_PAR 136
+ #define FXD_MAGIC 0x46584401u
+diff --git a/src/core/include/omk_fxsx.h b/src/core/include/omk_fxsx.h
+index 04dc72a..98f980b 100644
+--- a/src/core/include/omk_fxsx.h
++++ b/src/core/include/omk_fxsx.h
+@@ -10,19 +10,41 @@
+  * Shape: a radius step s (-2..2) scales the sigmas by (4 + s) / 4, a threshold step moves thr by 40 permille a step;
+  * each within the programs' limits (fxsx_bloom_shape, fxsx_h2_shape).
+  *
+- * Clarity k (-5..5): copy = RAW + a (D - G(D)) at the mix (copy = RAW + up(M - M0) / 4), a = 120 permille a step, D the
+- * light without its black on the grid D (16 px), G the gaussian of FXSX_CLARITY_SIGMA px: the band between 16 px and the
+- * gaussian made stronger (k > 0) or weaker (k < 0). Additions alone (FXU saturates): k > 0 adds a D to M and a G(D) to
+- * M0, k < 0 the other way round; M is written (from the layers' M, or M0) before M0 changes. Requests: FXD M0 -> D, FXU
+- * D -> M, FXG D, FXU D -> M0 (k > 0); FXD, FXG, FXU D -> M, FXD again, FXU D -> M0 (k < 0).
++ * Clarity k (-5..5), at the mix: copy = RAW + up(M - M0) / 4, in both directions: the mix's program FXM adds where M is
++ * above M0 and stops at 0 where it is below, so a still with clarity gets a second pass of FXN over the copy, which takes
++ * up(M0 - M) / 4 off (fxraw.c st_dark). D is the light without its black on the grid D (16 px), G its gaussian of
++ * FXSX_CLARITY_SIGMA px, a = 120 permille a step.
++ *   k > 0  copy = RAW + a max(D - G, -sat0(Dc - G / r)): the band between 16 px and the gaussian made stronger. A place
++ *          darker than its surroundings gets darker, but only while G is below r D (r = FXSX_CLARITY_REACH / 1000): at
++ *          most a (r - 1) / (r + 1) of its light, and none next to a lamp or a lit window, where a (D - G) alone takes
++ *          all the light and leaves a black rim. Dc is D of the light up to half of white: a cell that an edge between a
++ *          bright and a dark place crosses is told from an even one by it. M += a sat0((D + Dc) - (1 + 1 / r) G),
++ *          M0 += a sat0(Dc - G / r) (FXU's difference of two planes; G at twice their scale, for a factor below 1).
++ *          Requests: FXD M0 -> D + Dc (Dc + 1 x the light: FXD's own form), FXD M0 -> G, FXG G, FXU -> M, FXD M0 -> Dc,
++ *          FXU -> M0.
++ *   k < 0  copy = RAW - a min(Dc - G, sat0(r G - D)): the band made weaker, by the same limits the other way round: a
++ *          place more than r times as bright as its surroundings (a lamp) is not darkened, nor a cell with an edge on it,
++ *          whose dark side would go black. M += a (1 + r) sat0(G - (D + Dc) / (1 + r)), M0 += a r sat0(G - D / r).
++ *          Requests: FXD M0 -> D + Dc, FXD M0 -> G, FXG G, FXU -> M, FXD M0 -> D, FXU -> M0.
++ * Additions alone (FXU saturates); M is written (from the layers' M, or M0) before M0 changes.
+  *
+- * Star Light: the lights above a threshold (FXD's source with the emission above the knee, as Bloom's) on the grid D,
+- * spread in place along rays by FXO (the taps (d, dy, w) on the cells (y + dy, x + d) and (y + dy, x - d), zeros
+- * outside), and added into M (FXU, the strength's gain). Two passes, each from a fresh FXD: the horizontal rays and the
+- * diagonals (d 1..12: (d, 0), (d, +-d); a zero tap at d 0), then the vertical rays (d 0, dy +-1..12): every ray 12
+- * cells of 16 px (192 px; the diagonals 272 px), its weight falling linearly to its end, no centre (the light itself
+- * stays as it is). Before each FXO pass the grid's last vector (cells 320..351: 8 cells of the picture's right edge, 24
+- * past it that FXD's reduction leaves unknown) is set to zeros by an FXO of one zero tap on that vector alone. */
++ * Star Light: the lights above a threshold on the grid D, spread in place along rays by FXO (the taps (d, dy, w) on the
++ * cells (y + dy, x + d) and (y + dy, x - d), zeros outside), and added into M (FXU, the strength's gain). Two passes,
++ * each on its own copy of the source: the horizontal rays and the diagonals (d 1..12: (d, 0), (d, +-d); a zero tap at
++ * d 0), then the vertical rays (d 0, dy +-1..12; a zero tap at d 1: FXO's loop over d runs once for both sides whatever
++ * its largest d, so with a largest d of 0 it would put the column's taps on x - 1 and x + 1): every ray 12 cells of 16
++ * px (192 px; the diagonals 272 px), its weight falling linearly to its end, no centre (the light itself stays as it
++ * is). Before each FXO pass the grid's last vector (cells 320..351: 8 cells of the picture's right edge, 24 past it that
++ * FXD's reduction leaves unknown) is set to zeros by an FXO of one zero tap on that vector alone.
++ * Its source keeps the light's own colour: the threshold and the emission above the knee (Bloom's form, f) are taken
++ * from the three colours together, and the light's colour is put on after:
++ *   source_c = F l_c / L, L = (l_R + l_G + l_B) / 3, F = (f(l_R) + f(l_G) + f(l_B)) / 3,
++ * l the balanced light up to white (a clipped light is white), each a mean over a cell of D. A neutral light gives f(l)
++ * in every colour; a colour of less than 1/8 of L counts as 1/8. The quotient by FXP's mode 0 (omk_fxh2.h: R = G =
++ * round(s / 2^k) + round(v e / 2^(8 + k)), v = 256 (K / m - 1) by tangents), with s = e: s max(1, K / m) / 2^k, twice:
++ * q_c = L K_c / l_c, then F K' / q_c. The tangents give a neutral light's rays 0 to 4 % less than f. With b0 0 the same
++ * mode adds two planes (v = vmax = 256), with vmax 0 it copies one (into R and G both).
++ */
+ #ifndef OMK_FXSX_H
+ #define OMK_FXSX_H
+ 
+@@ -106,26 +128,31 @@ static inline void fxsx_h2_shape(fxh2_set *s, u32 e)
+ /* ---- The requests ---- */
+ 
+ #define FXSX_FXO 4u                         /* fxsx_reqs.prog: FXO (omk_fxbh.h's are 0..2); its words below */
+-#define FXSX_REQS 16
++#define FXSX_REQS 30
+ #define FXSX_CLARITY_SIGMA 72u              /* px: the band's top */
+ #define FXSX_CLARITY_STEP 120u              /* permille a step */
++#define FXSX_CLARITY_REACH 2200u            /* permille: r, the contrast past which a place is not darkened */
+ #define FXSX_RAY 12u                        /* cells of D a ray */
+ #define FXSX_TAPS_MAX 40u
+ #define FXSX_FXO_WORDS 64u                  /* FXO's block (omk_fxlens.h FXLENS_FXO_BYTES) */
+ #define FXSX_COL_BYTES (2u * (FXBH_D_H + 1u) * 64u)   /* FXO's two column buffers on D */
++#define FXSX_STAR_PLANES 9u                 /* Star Light's planes of D: the light, its brightness, the source */
++#define FXSX_STAR_SCRATCH (FXSX_STAR_PLANES * FXBH_D_STRIDE + FXSX_COL_BYTES)
++#define FXSX_TINT 8u                        /* a colour's least share of L: 1 / 8 */
+ #define FXSX_E_CLARITY (-12)                /* clarity out of -5..5, or 0 */
+ #define FXSX_E_STAR (-13)                   /* Star Light's strength not 1..5 */
+ 
+ typedef struct {
+-    u32 n;
++    u32 n;                                  /* prog: omk_fxbh.h's FXD, FXG, FXU; FXH2_FXP; FXSX_FXO */
+     u8 prog[FXSX_REQS];
+     u32 bytes[FXSX_REQS];
+     u32 w[FXSX_REQS][FXBH_WORDS];           /* FXO: w[0] the plane, w[1] the column buffers, w[2] the pass (0 zeros, 1 the
+                                                rays across, 2 the vertical rays) */
+ } fxsx_reqs;
+ 
+-/* Star Light's source: the lights from 80 % of the range, the knee 256 codes below white with x15 emission above it */
+-static const fxbh_set fxsx_star_src = {800, 0, 256, 15, {0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0, 0, 0}};
++/* Star Light's source: the lights from 80 % of the range, the knee 256 codes below white with x15 emission above it, the light
++ * up to white (cap: a clipped light the same in every colour, whatever its white balance) */
++static const fxbh_set fxsx_star_src = {800, 1000, 256, 15, {0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0, 0, 0}};
+ /* The strength's gain on the rays (the source's lights on D: a light of a 16 px cell gives the strength's gain x 1/39
+  * of its emission at the ray's first cell) */
+ static const u16 fxsx_star_gain[5] = {6, 12, 24, 40, 64};
+@@ -177,21 +204,31 @@ static inline void fxsx_fxd(fxbh_reqs *b, u32 m0, const u32 *d, const fxbh_src *
+     fxbh_fxd(b, mi, FXBH_M_PITCH, FXBH_D_H, FXBH_M_VEC, FXBH_D_VEC, d[0], FXBH_D_STRIDE, FXBH_D_PITCH, FXBH_D_H + 1u, c, f);
+ }
+ 
+-/* FXU of D (R, G, B: the planes p00, p01 and p10, p11) into the 4 planes of a target tin -> tout at gain g / 2^sh */
+-static inline void fxsx_fxu(fxbh_reqs *b, u32 tin, u32 tout, const u32 *d, u32 g, u32 sh)
++/* FXU of D (R, G, B: the planes p00, p01 and p10, p11) into the 4 planes of a target tin -> tout at the gains g (one a
++ * plane) / 2^sh; with ring (d Q16) of sat0(D - d D2), D2 ring_off bytes after D */
++static inline void fxsx_fxu4(fxbh_reqs *b, u32 tin, u32 tout, const u32 *d, const u32 *g, u32 sh, u32 ring, u32 ring_off)
+ {
+-    u32 ti[4], to[4], src[4], gg[4], i;
++    u32 ti[4], to[4], src[4], i;
+ 
+     for (i = 0; i < 4; i++) {
+         ti[i] = tin + i * FXBH_M_STRIDE;
+         to[i] = tout + i * FXBH_M_STRIDE;
+-        gg[i] = g;
+     }
+     src[0] = d[0];
+     src[1] = src[2] = d[1];
+     src[3] = d[2];
+-    fxbh_fxu(b, ti, to, src, 4u, gg, sh, FXBH_D_PITCH, FXBH_D_H, FXBH_D_VEC - 1u, FXBH_D_LAST, FXBH_M_VEC, FXBH_M_PITCH,
+-             0, 0);
++    fxbh_fxu(b, ti, to, src, 4u, g, sh, FXBH_D_PITCH, FXBH_D_H, FXBH_D_VEC - 1u, FXBH_D_LAST, FXBH_M_VEC, FXBH_M_PITCH,
++             ring, ring_off);
++}
++
++/* The same at one gain */
++static inline void fxsx_fxu(fxbh_reqs *b, u32 tin, u32 tout, const u32 *d, u32 g, u32 sh, u32 ring, u32 ring_off)
++{
++    u32 gg[4], i;
++
++    for (i = 0; i < 4; i++)
++        gg[i] = g;
++    fxsx_fxu4(b, tin, tout, d, gg, sh, ring, ring_off);
+ }
+ 
+ static inline int fxsx_addr_ok(u32 m0, u32 m_in, u32 m_out, u32 scratch)
+@@ -199,15 +236,48 @@ static inline int fxsx_addr_ok(u32 m0, u32 m_in, u32 m_out, u32 scratch)
+     return fxbh_addr_ok(m0, m_out, scratch) && fxbh_addr_ok(m_in, m_out, scratch);
+ }
+ 
+-/* Clarity k (-5..5, not 0): the requests into out (4 or 5). M written from m_in into m_out, M0 (m0) in place; tmp
+- * the requests' working copy (not on the job task's stack) */
++/* 1 - `bytes` of scratch (more than Bloom's, which fxsx_addr_ok looks at) lie past none of the address space's end and
++ * over none of the small pictures */
++static inline int fxsx_scratch_ok(u32 m0, u32 m_in, u32 m_out, u32 scratch, u32 bytes)
++{
++    const u32 mb = 4u * FXBH_M_STRIDE;
++    u32 m[3], i;
++
++    m[0] = m0;
++    m[1] = m_in;
++    m[2] = m_out;
++    if (scratch > 0xffffffffu - bytes)
++        return 0;
++    for (i = 0; i < 3; i++)
++        if (m[i] + mb > scratch && scratch + bytes > m[i])
++            return 0;
++    return 1;
++}
++
++/* A source's constants copied, field by field (a struct assignment would call memcpy, which core has none of) */
++static inline void fxsx_src_copy(fxbh_src *to, const fxbh_src *from)
++{
++    u32 i;
++
++    for (i = 0; i < 4; i++) {
++        to->tp[i] = from->tp[i];
++        to->cp[i] = from->cp[i];
++        to->kp[i] = from->kp[i];
++        to->xp[i] = from->xp[i];
++    }
++    to->e = from->e;
++    to->s_max = from->s_max;
++}
++
++/* Clarity k (-5..5, not 0): the 6 requests into out. M written from m_in into m_out, M0 (m0) in
++ * place; tmp the requests' working copy (not on the job task's stack) */
+ static inline int fxsx_clarity(s32 k, const fxbh_shot *shot, u32 m0, u32 m_in, u32 m_out, u32 scratch, fxbh_reqs *tmp,
+                                fxsx_reqs *out)
+ {
+-    static const fxbh_set src0 = {0, 0, 0, 0, {0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0, 0, 0}};
++    static const fxbh_set half = {0, 500, 0, 0, {0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0, 0, 0}};
+     fxbh_reqs *b = tmp;
+-    fxbh_src c;
+-    u32 d[3], f, n, w[FXBH_RMAX + 1], g[1], sh, num[1], den[1], i;
++    fxbh_src c, both;
++    u32 d[3], s[3], f, n, w[FXBH_RMAX + 1], g[2], sh, num[2], den[2], i, r, top = 0, far = 3u * FXBH_D_STRIDE;
+     int e;
+ 
+     fxsx_clear(out);
+@@ -215,31 +285,59 @@ static inline int fxsx_clarity(s32 k, const fxbh_shot *shot, u32 m0, u32 m_in, u
+         return FXSX_E_CLARITY;
+     if (!fxsx_shot_ok(shot))
+         return FXBH_E_SHOT;
+-    if ((e = fxbh_source(&src0, shot, &c)) != FXBH_OK)
++    if ((e = fxbh_source(&half, shot, &c)) != FXBH_OK)      /* Dc: the light from the black to half of white */
+         return e;
+-    f = fxbh_scale(c.s_max);
++    for (i = 0; i < 4; i++) {
++        c.tp[i] = shot->black_q[i];
++        if (4u * shot->white - shot->black_q[i] > top)
++            top = 4u * shot->white - shot->black_q[i];      /* D's most */
++    }
++    fxsx_src_copy(&both, &c);                               /* D + Dc: the emission from the black on, once */
++    both.e = 1;
++    for (i = 0; i < 4; i++) {
++        both.kp[i] = shot->black_q[i];
++        both.xp[i] = 0xffffu;
++    }
++    if (2u * top > 0xffffu)                                 /* (a sensor of 13 bits) */
++        return FXBH_E_SHOT;
++    f = fxbh_scale(2u * top);
+     if ((e = fxbh_gauss(FXSX_CLARITY_SIGMA, 16u, &n, w)) != FXBH_OK)
+         return e;
+-    num[0] = FXSX_CLARITY_STEP * (u32)(k < 0 ? -k : k);
+-    den[0] = 1000u;
+-    if ((e = fxbh_gains(num, den, 1u, f, g, &sh)) != FXBH_OK)
++    num[0] = num[1] = FXSX_CLARITY_STEP * (u32)(k < 0 ? -k : k);
++    den[0] = den[1] = 1000u;
++    if (k < 0) {
++        num[0] = num[0] * (1000u + FXSX_CLARITY_REACH) / 1000u;                 /* a (1 + r) */
++        num[1] = num[1] * FXSX_CLARITY_REACH / 1000u;                           /* a r */
++    }
++    if ((e = fxbh_gains(num, den, 2u, f, g, &sh)) != FXBH_OK)
+         return e;
+-    if (!fxsx_addr_ok(m0, m_in, m_out, scratch) || m0 == m_out)
++    if (!fxsx_addr_ok(m0, m_in, m_out, scratch) || !fxsx_scratch_ok(m0, m_in, m_out, scratch, 2u * far) || m0 == m_out)
+         return FXBH_E_ADDR;
+-    for (i = 0; i < 3; i++)
++    for (i = 0; i < 3; i++) {
+         d[i] = scratch + i * FXBH_D_STRIDE;
++        s[i] = d[i] + far;
++    }
+     b->n = 0;
+-    fxsx_fxd(b, m0, d, &c, f);
+     if (k > 0) {
+-        fxsx_fxu(b, m_in, m_out, d, g[0], sh);              /* M += a D */
+-        fxbh_fxg(b, d, 3u, FXBH_D_PITCH, FXBH_D_H, FXBH_D_VEC - 1u, FXBH_D_LAST, n, w);
+-        fxsx_fxu(b, m0, m0, d, g[0], sh);                   /* M0 += a G(D) */
++        r = fxbh_rdiv(1000u << 15, FXSX_CLARITY_REACH);     /* 1 / r in Q16, halved: G is at twice the scale */
++        fxsx_fxd(b, m0, d, &both, f);
++        fxsx_fxd(b, m0, s, 0, f + 1u);
++        fxbh_fxg(b, s, 3u, FXBH_D_PITCH, FXBH_D_H, FXBH_D_VEC - 1u, FXBH_D_LAST, n, w);
++        fxsx_fxu(b, m_in, m_out, d, g[0], sh, 0x8000u + r, far);
++        fxsx_fxd(b, m0, d, &c, f);
++        fxsx_fxu(b, m0, m0, d, g[1], sh, r, far);
+     } else {
++        fxsx_fxd(b, m0, s, &both, f);
++        fxsx_fxd(b, m0, d, 0, f);
+         fxbh_fxg(b, d, 3u, FXBH_D_PITCH, FXBH_D_H, FXBH_D_VEC - 1u, FXBH_D_LAST, n, w);
+-        fxsx_fxu(b, m_in, m_out, d, g[0], sh);              /* M += a G(D) */
+-        fxsx_fxd(b, m0, d, &c, f);
+-        fxsx_fxu(b, m0, m0, d, g[0], sh);                   /* M0 += a D */
++        fxsx_fxu(b, m_in, m_out, d, g[0], sh, fxbh_rdiv(1000u << 16, 1000u + FXSX_CLARITY_REACH), far);
++        fxsx_fxd(b, m0, s, 0, f);
++        fxsx_fxu(b, m0, m0, d, g[1], sh, fxbh_rdiv(1000u << 16, FXSX_CLARITY_REACH), far);
++        for (i = 0; i < 4; i++)
++            b->w[4][12 + i] = shot->black_q[i];
+     }
++    for (i = 0; i < 4; i++)
++        b->w[1][12 + i] = shot->black_q[i];                 /* D: the light without its black, no ceiling */
+     fxsx_take(out, b);
+     return FXBH_OK;
+ }
+@@ -285,7 +383,9 @@ static inline void fxsx_fxo_words(const u32 *req, u32 *w)
+         w[8] = 1;
+         w[24 + n++] = 15u;                  /* d 0: a zero tap (every d has one) */
+     } else if (pass == 2) {
+-        w[6] = 0;
++        w[6] = 1;                           /* a largest d of 0 would run as 1: a zero tap there, then the column's */
++        w[9] = 1;
++        w[24 + n++] = 15u;
+         w[8] = 2u * FXSX_RAY;
+         for (d = FXSX_RAY; d >= 1; d--)
+             w[24 + n++] = (15u - d) | (70u * (13u - d)) << 16;
+@@ -299,13 +399,84 @@ static inline void fxsx_fxo_words(const u32 *req, u32 *w)
+     w[7] = n;
+ }
+ 
+-/* Star Light of strength 1..5: the requests into out (16). M written from m_in into m_out */
++/* An FXP request of mode 0 in out (omk_fxh2.h): the planes s, e, m -> s = e = round(s / 2^k) + round(v e / 2^(8 + k)),
++ * v = min(vmax, 256 (kk / m - 1)); kk 0: v = vmax. All the rows of D, its copy row too (FXO reads it) */
++static inline void fxsx_fxp(fxsx_reqs *out, u32 s, u32 e, u32 m, u32 kk, u32 vmax, u32 k)
++{
++    u32 n = out->n++, sh = 15u, i;
++
++    out->prog[n] = (u8)FXH2_FXP;
++    out->bytes[n] = 4u * FXH2_FXP_WORDS;
++    for (i = 0; i < FXBH_WORDS; i++)
++        out->w[n][i] = 0;
++    while (kk && sh > FXH2_SH_MIN && fxbh_rdiv(1u << (sh + 8u), kk) > 0x7fffu)
++        sh--;
++    out->w[n][1] = FXBH_D_H + 1u;
++    out->w[n][2] = FXBH_D_VEC - 1u;
++    out->w[n][3] = FXBH_D_PITCH;
++    out->w[n][4] = s;
++    out->w[n][5] = e;
++    out->w[n][6] = m;
++    out->w[n][7] = sh;
++    out->w[n][8] = kk ? fxbh_rdiv(1u << (sh + 8u), kk) : 0u;
++    out->w[n][9] = vmax;
++    out->w[n][10] = k;
++}
++
++/* The least k with top max(1 + vmax / 256) / 2^k within a cell */
++static inline u32 fxsx_fxp_k(u32 top, u32 vmax)
++{
++    u32 k = 0;
++
++    while (k < 7u && (top >> k) + ((top * (vmax >> 8)) >> k) + 2u > 0xffffu)
++        k++;
++    return k;
++}
++
++/* FXD of M0 into d[0..2] with the source c, and the sum of the three colours / 3 (balanced, in green's units) into all
++ * three: the slot G takes R's plane and Gr's, the slot B B's, each weighted by its white balance; FXP adds the two and
++ * copies the sum into d[0] */
++static inline void fxsx_bright(fxsx_reqs *out, fxbh_reqs *tmp, const fxbh_shot *shot, u32 m0, const u32 *d,
++                               const fxbh_src *c)
++{
++    static const u8 pl[4] = {0, 0, 1, 3};                   /* the slots' planes */
++    fxbh_src s;
++    u32 in[4], wb[4], i, *w, vs = 2u;
++
++    fxsx_src_copy(&s, c);
++    wb[0] = wb[1] = shot->wb_r;
++    wb[2] = 128u;
++    wb[3] = shot->wb_b;
++    for (i = 0; i < 4; i++) {
++        in[i] = m0 + pl[i] * FXBH_M_STRIDE;
++        s.tp[i] = c->tp[pl[i]];
++        s.cp[i] = c->cp[pl[i]];
++        s.kp[i] = c->kp[pl[i]];
++        s.xp[i] = c->xp[pl[i]];
++    }
++    tmp->n = 0;
++    fxbh_fxd(tmp, in, FXBH_M_PITCH, FXBH_D_H, FXBH_M_VEC, FXBH_D_VEC, d[0], FXBH_D_STRIDE, FXBH_D_PITCH, FXBH_D_H + 1u,
++             &s, FXBH_FXD_ROUND);
++    w = tmp->w[0];
++    while (vs && (32u * fxbh_min(4095u, wb[0] > wb[3] ? wb[0] : wb[3]) << vs) / 3u > 0x8000u)
++        vs--;
++    for (i = 0; i < 4; i++)                                 /* a weight of 1 is Q = 2^(12 + vs): 16 cells, >> 16 + vs */
++        w[28 + i] = ((32u * wb[i] << vs) / 3u) & ~1u;
++    w[28] = 0;                                              /* the slot R: not used */
++    w[32] = vs | FXBH_FXD_ROUND;
++    fxsx_take(out, tmp);
++    fxsx_fxp(out, d[1], d[2], d[0], 0, 256u, 0);            /* the sum, into both */
++    fxsx_fxp(out, d[1], d[0], d[2], 0, 0, 0);               /* its copy */
++}
++
++/* Star Light of strength 1..5: the requests into out (30). M written from m_in into m_out */
+ static inline int fxsx_star(u32 strength, const fxbh_shot *shot, u32 m0, u32 m_in, u32 m_out, u32 scratch,
+                             fxbh_reqs *tmp, fxsx_reqs *out)
+ {
++    static const u8 ch[3] = {0, 1, 3};                      /* the colours' planes */
+     fxbh_reqs *b = tmp;
+-    fxbh_src c;
+-    u32 d[3], f, g[1], sh, num[1], den[1], i, col, pass;
++    fxbh_src c, l;
++    u32 lig[3], bri[3], src[3], *d, kk[3], g[4], sh, num[4], den[4], i, col, pass, m = 4u * shot->white, r4, top, k1, k2;
+     int e;
+ 
+     fxsx_clear(out);
+@@ -315,26 +486,55 @@ static inline int fxsx_star(u32 strength, const fxbh_shot *shot, u32 m0, u32 m_i
+         return FXBH_E_SHOT;
+     if ((e = fxbh_source(&fxsx_star_src, shot, &c)) != FXBH_OK)
+         return e;
+-    f = fxbh_scale(c.s_max);
+-    num[0] = fxsx_star_gain[strength - 1u];
+-    den[0] = 1u;
+-    if ((e = fxbh_gains(num, den, 1u, f, g, &sh)) != FXBH_OK)
++    fxsx_src_copy(&l, &c);                                  /* the light alone: from the black to white */
++    l.e = 0;
++    for (i = 0; i < 4; i++)
++        l.tp[i] = shot->black_q[i];
++    for (i = 0; i < 3; i++)
++        kk[i] = fxbh_min(c.cp[ch[i]], m) - shot->black_q[ch[i]];
++    r4 = m - shot->black_q[1];
++    top = r4 - (c.tp[1] - shot->black_q[1]) + c.e * c.xp[1];    /* F of a clipped light */
++    if (kk[0] < 256u || kk[1] < 256u || kk[2] < 256u || top > 0xffffu)
++        return FXBH_E_SHOT;
++    k1 = fxsx_fxp_k(r4, 256u * 63u);
++    for (k2 = 0; k2 < 7u && (FXSX_TINT * top >> k2) + 2u > 0xffffu; k2++)
++        ;                                                   /* F l / L is never above a clipped light's F */
++    num[0] = num[1] = num[2] = num[3] = (128u * fxsx_star_gain[strength - 1u]) << k2;
++    den[0] = shot->wb_r;                                    /* the source is balanced light: back to the planes' units */
++    den[1] = den[2] = 128u;
++    den[3] = shot->wb_b;
++    for (i = 0; i < 4; i++)
++        den[i] *= FXSX_TINT;
++    if ((e = fxbh_gains(num, den, 4u, 0, g, &sh)) != FXBH_OK)
+         return e;
+-    if (!fxsx_addr_ok(m0, m_in, m_out, scratch))
++    if (!fxsx_addr_ok(m0, m_in, m_out, scratch) || !fxsx_scratch_ok(m0, m_in, m_out, scratch, FXSX_STAR_SCRATCH))
+         return FXBH_E_ADDR;
+-    for (i = 0; i < 3; i++)
+-        d[i] = scratch + i * FXBH_D_STRIDE;
+-    col = scratch + 3u * FXBH_D_STRIDE;     /* past D: T's place (FXSX_COL_BYTES within FXBH_SCRATCH) */
++    for (i = 0; i < 3; i++) {
++        lig[i] = scratch + i * FXBH_D_STRIDE;
++        bri[i] = lig[i] + 3u * FXBH_D_STRIDE;
++        src[i] = bri[i] + 3u * FXBH_D_STRIDE;
++    }
++    col = scratch + FXSX_STAR_PLANES * FXBH_D_STRIDE;
++    b->n = 0;
++    fxsx_fxd(b, m0, lig, &l, 0);
++    fxsx_take(out, b);
++    fxsx_bright(out, b, shot, m0, bri, &l);                 /* L, three times */
++    fxsx_bright(out, b, shot, m0, src, &c);                 /* F, three times */
++    for (i = 0; i < 3; i++) {
++        fxsx_fxp(out, bri[i], bri[i], lig[i], kk[i], 256u * 63u, k1);           /* q = L K / l */
++        /* F l / L, from q's value for a neutral light, r4 / 2^k1: TINT F / 2^k2 there; a red light alone three times
++         * that, but its F is a third */
++        fxsx_fxp(out, src[i], src[i], bri[i], FXSX_TINT * fxbh_rdiv(r4, 1u << k1), 256u * (3u * FXSX_TINT - 1u), k2);
++        fxsx_fxp(out, src[i], lig[i], bri[i], 0, 0, 0);     /* the second pass's copy */
++    }
+     for (pass = 1; pass <= 2; pass++) {
+-        b->n = 0;
+-        fxsx_fxd(b, m0, d, &c, f);
+-        fxsx_take(out, b);
++        d = pass == 1 ? src : lig;
+         for (i = 0; i < 3; i++)
+             fxsx_fxo_req(out, 0, d[i], col);
+         for (i = 0; i < 3; i++)
+             fxsx_fxo_req(out, pass, d[i], col);
+         b->n = 0;
+-        fxsx_fxu(b, pass == 1 ? m_in : m_out, m_out, d, g[0], sh);
++        fxsx_fxu4(b, pass == 1 ? m_in : m_out, m_out, d, g, sh, 0, 0);
+         fxsx_take(out, b);
+     }
+     return FXBH_OK;
+diff --git a/src/platform/om5m2/fw1100/fxraw.c b/src/platform/om5m2/fw1100/fxraw.c
+index af1c142..2c09a73 100644
+--- a/src/platform/om5m2/fw1100/fxraw.c
++++ b/src/platform/om5m2/fw1100/fxraw.c
+@@ -612,6 +612,7 @@ typedef struct {
+                                                the lens's tables black and white */
+     u32 m;                                  /* the small picture the mix takes (bus): M after the last layer that ended
+                                                whole; 0 - none (the mix is the plain copy) */
++    u32 dark;                               /* 1 - M lies below M0 in places (clarity): the mix's darkening pass too */
+     fxbh_shot shot;                         /* the frame's black, white and white balance (the layers' constants) */
+     fxlens_shot ls;                         /* the same for the lens */
+     u32 geo;                                /* the lens's block of the heights, where written (bus; 0 - not yet) */
+@@ -750,11 +751,15 @@ FXR_STAGE static int st_edges(fxr_ctx_t *x)
+  * area's rows alone) by st_edges. Its parameters (44 bytes): the RAW's and the copy's row 12 + 4 x row0, the row step,
+  * M0 and M (the plane p00's row of cells 0), the planes' row pitch and stride, row0, the area's rows of cells, rows of
+  * cells - 1, white; its answer: magic, rows of cells, RAW rows written, the ring's next row. After the lens's kernel
+- * (in_place 1) the copy is its source as well (a row read before it is written) and the kernel wrote the edges */
+-FXR_STAGE static int st_mix(fxr_ctx_t *x, const fx_plan *p, u32 in_place)
++ * (in_place 1) the copy is its source as well (a row read before it is written) and the kernel wrote the edges.
++ * dark 1: the darkening pass (clarity) over the copy the mix has just made: FXN, FXM's twin that takes the enlargement
++ * off instead (tools/mixdark.py), with M0 and M the other way round: copy = max(copy - the enlargement of (M0 - M) / 4,
++ * 0). FXM counts a cell with M below M0 as 0, FXN one with M above it, so the two add up to the signed mix */
++FXR_STAGE static int st_mix(fxr_ctx_t *x, const fx_plan *p, u32 in_place, u32 dark)
+ {
+     volatile fxr_t *f = x->f;
+-    volatile drv_fxr_prog *g = &f->pg[FXR_P_MIX];
++    const u32 k = dark ? FXR_P_DARK : FXR_P_MIX;
++    volatile drv_fxr_prog *g = &f->pg[k];
+     volatile u32 *par = (volatile u32 *)g->par;
+     u32 i, n, first, pitch = x->g.pitch, cells = x->g.h / FX_CELL, y;
+ 
+@@ -765,18 +770,18 @@ FXR_STAGE static int st_mix(fxr_ctx_t *x, const fx_plan *p, u32 in_place)
+         par[0] = (in_place ? x->copy : x->src) + y * pitch;
+         par[1] = x->copy + y * pitch;
+         par[2] = pitch;
+-        par[3] = x->base + p->m0;
+-        par[4] = x->m;
++        par[3] = dark ? x->m : x->base + p->m0;
++        par[4] = dark ? x->base + p->m0 : x->m;
+         par[5] = fx_plane_row(&x->g);
+         par[6] = p->plane_bytes;
+         par[7] = first;
+         par[8] = cells;
+         par[9] = n - 1;
+         par[10] = f->white;
+-        if (run_req(x, FXR_P_MIX, n, first))
++        if (run_req(x, k, n, first))
+             return 1;
+         if (f->res.res[2] != FX_CELL * n) {
+-            x->r->detail = FXR_P_MIX << 24 | first;
++            x->r->detail = k << 24 | first;
+             return 1;
+         }
+     }
+@@ -943,7 +948,7 @@ FXR_STAGE static int st_h2add(fxr_ctx_t *x, const fx_plan *p)
+ static int req_put(fxr_ctx_t *x, u32 k, const volatile u32 *w, u32 bytes, u32 at);
+ 
+ /* The requests of Star Light or clarity (omk_fxsx.h) one by one: FXO's block from its words (fxsx_fxo_words), the
+- * others as Bloom's. 0, or 1 (the request i failed: *at) */
++ * others as Bloom's (FXP as Halation II's). 0, or 1 (the request i failed: *at) */
+ FXR_STAGE static int sx_reqs(fxr_ctx_t *x, const fxsx_reqs *q, u32 tag, u32 *at)
+ {
+     volatile fxr_t *f = x->f;
+@@ -958,7 +963,7 @@ FXR_STAGE static int sx_reqs(fxr_ctx_t *x, const fxsx_reqs *q, u32 tag, u32 *at)
+                 return 1;
+             continue;
+         }
+-        k = FXR_P_L0 + q->prog[i];
++        k = q->prog[i] == FXH2_FXP ? FXR_P_FXP : FXR_P_L0 + q->prog[i];
+         if (q->bytes[i] != f->pg[k].par_bytes) {
+             x->r->detail = 0xbc000000u | k << 8 | (tag + i);
+             return 1;
+@@ -994,12 +999,22 @@ FXR_STAGE static int st_extra(fxr_ctx_t *x, const fx_plan *p, u32 s)
+         x->r->detail = 0xbe000000u | 0xfffeu;   /* FXO not loaded: no Star Light */
+         return 1;
+     }
++    if (s == 1 && !f->pg[FXR_P_FXP].prog) {
++        x->r->detail = 0xbe000000u | 0xfffdu;   /* FXP not loaded: no Star Light */
++        return 1;
++    }
++    if (s == 2 && (!f->pg[FXR_P_DARK].prog || f->pg[FXR_P_DARK].par_bytes != f->pg[FXR_P_MIX].par_bytes)) {
++        x->r->detail = 0xbf000000u | 0xfffeu;   /* FXN not loaded: no clarity */
++        return 1;
++    }
+     if (sx_reqs(x, q, s == 1 ? 0x40u : 0x60u, &at)) {
+         if (in == m || at > 0)
+             x->m = 0;                       /* M (or M0) written, not whole: no layer for the mix */
+         return 1;
+     }
+     x->m = m;
++    if (s == 2)
++        x->dark = 1;
+     return 0;
+ }
+ 
+@@ -1389,12 +1404,14 @@ FXR_STAGE static int st_mark(fxr_ctx_t *x)
+ #endif
+ 
+ /* The mix: after the lens's kernel (taken: fx_mix_kernel) M - M0 in place over its copy, or nothing with no layer (the
+- * copy is whole); else from the RAW, or the plain copy with no layer */
++ * copy is whole); else from the RAW, or the plain copy with no layer. Then the darkening pass if clarity ran */
+ FXR_STAGE static int st_mix_any(fxr_ctx_t *x, const fx_plan *p, u32 done_bits)
+ {
+-    if (fx_mix_kernel(p, done_bits))
+-        return x->m ? st_mix(x, p, 1) : 0;
+-    return x->m ? st_mix(x, p, 0) : st_copy(x);
++    u32 kernel = fx_mix_kernel(p, done_bits);
++
++    if (!x->m)
++        return kernel ? 0 : st_copy(x);
++    return st_mix(x, p, kernel, 0) || (x->dark && st_mix(x, p, 1, 1));
+ }
+ 
+ /* 1 - stage s is in the plan */
+@@ -1547,18 +1564,19 @@ static u32 lens_prep(volatile fxr_t *f, volatile fxr_rec_t *r, u32 set, u32 mono
+ }
+ 
+ /* The stage `bloom`'s estimate with the extra word's Star Light and clarity (fast | live << 16, ms): Bloom's table
+- * estimate when it runs, Star Light's 2 x (FXD, 6 FXO on D, FXU), clarity's 4 or 5 requests on D */
++ * estimate when it runs, Star Light's 3 FXD, 13 FXP, 2 x (6 FXO on D, FXU), clarity's 6 requests on D and the
++ * mix's darkening pass */
+ static u32 sx_est(u32 bloom, u32 extra)
+ {
+     u32 fast = bloom ? fx_stages[FX_BLOOM].fast_ms : 0, live = bloom ? fx_stages[FX_BLOOM].live_ms : 0;
+ 
+     if (FXSX_STAR(extra)) {
+-        fast += 34;
+-        live += 49;
++        fast += 54;
++        live += 77;
+     }
+     if (FXSX_CLARITY(extra)) {
+-        fast += 26;
+-        live += 37;
++        fast += 84;
++        live += 121;
+     }
+     return fast | live << 16;
+ }
+@@ -1754,7 +1772,7 @@ u32 drv_fxr_raw(u8 *h)
+             x.base = r->base;
+             x.copy = r->base + p->copy;
+             x.m = 0;
+-            x.geo = x.nolayer = 0;
++            x.geo = x.nolayer = x.dark = 0;
+             f->h2ok = 0;
+             for (k = 0; k < 4; k++)
+                 x.shot.black_q[k] = x.ls.black_q[k] = r->bq[k];
+diff --git a/tests/host/test_fxsx.c b/tests/host/test_fxsx.c
+index d043028..1a51c9a 100644
+--- a/tests/host/test_fxsx.c
++++ b/tests/host/test_fxsx.c
+@@ -1,12 +1,14 @@
+ /* Host test of the stills subject's extras in the phase `raw` (src/core/include/omk_fxsx.h) and of the Blur's lens
+  * table (resources/lens/BLUR.LNS, tools/lensblur.py; its fields in omk_fxlens.h): the extra word; the shape steps within
+  * the programs' limits (Bloom's and Halation II's plans accept every step at every strength); clarity's requests (their
+- * programs, order, targets and gain) and refusals; Star Light's requests, FXO's blocks (the taps' order and counts, the
++ * programs, order, targets, gains and shares) and refusals; Star Light's requests, its source's colour (the requests up to
++ * the rays worked out for one cell: neutral and coloured lights at four white balances), FXO's blocks (the taps' order and counts, the
+  * weights' sums, the grid's last vector) and its working memory; the Blur's records (parsed, their tables in colour and
+  * black and white, `lensl`'s plan and the kernel accepted) and their fields (X^2 0 for top and bottom; left and right a
+  * ramp that keeps X^2 + Y^2 within 16 bits). Run from OMKit/ (the table's path), or give the table's path. Prints "ok", or
+  * what failed. */
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include "omk_types.h"
+ #include "omk_fxsx.h"
+@@ -82,10 +84,21 @@ static void test_shape(void)
+     check(!memcmp(&b, &b0, sizeof(b)), "no step: Bloom's set as it is");
+ }
+ 
++/* FXD's scale f of a request (its Q and shift) */
++static u32 fxd_f(const u32 *w)
++{
++    u32 vs = w[32] & 0xffu;
++
++    return vs == 2u ? (w[28] == 16384u ? 0u : 1u) : vs == 1u ? 2u : 3u;
++}
++
+ static void test_clarity(void)
+ {
++    static const u8 progs[6] = {FXBH_FXD, FXBH_FXD, FXBH_FXG, FXBH_FXU, FXBH_FXD, FXBH_FXU};
++    const u32 far = 3u * FXBH_D_STRIDE;
+     s32 k;
+-    u32 f, i, j, g, want;
++    u32 i, j, g, want, r;
++    double wantd;
+     char what[96];
+ 
+     for (k = -5; k <= 5; k++) {
+@@ -97,71 +110,196 @@ static void test_clarity(void)
+             continue;
+         }
+         snprintf(what, sizeof(what), "clarity %d: its requests", k);
+-        if (k > 0)
+-            check(sx.n == 4 && sx.prog[0] == FXBH_FXD && sx.prog[1] == FXBH_FXU && sx.prog[2] == FXBH_FXG &&
+-                  sx.prog[3] == FXBH_FXU, what);
+-        else
+-            check(sx.n == 5 && sx.prog[0] == FXBH_FXD && sx.prog[1] == FXBH_FXG && sx.prog[2] == FXBH_FXU &&
+-                  sx.prog[3] == FXBH_FXD && sx.prog[4] == FXBH_FXU, what);
+-        i = k > 0 ? 1u : 2u;                /* FXU into M: from M0 (tin) into M (tout), D its source */
++        check(sx.n == 6 && !memcmp(sx.prog, progs, 6), what);
++        i = 3u;                             /* FXU into M: from M0 (tin) into M (tout), D its source */
+         check(sx.w[i][12] == A_M0 && sx.w[i][13] == A_M && sx.w[i][14] == A_SCRATCH, "clarity: the FXU into M");
+         check(sx.w[i][15] && sx.w[i][1] <= FXBH_SH_MAX && sx.w[i][15] == sx.w[i][27], "clarity: its gain");
+-        j = sx.n - 1u;                      /* the last: M0 in place, the same gain */
++        j = 5u;                             /* the last: M0 in place, the same shift */
+         check(sx.w[j][12] == A_M0 && sx.w[j][13] == A_M0 && sx.w[j][16] == A_M0 + FXBH_M_STRIDE &&
+-              sx.w[j][17] == A_M0 + FXBH_M_STRIDE && sx.w[j][15] == sx.w[i][15] && sx.w[j][1] == sx.w[i][1],
++              sx.w[j][17] == A_M0 + FXBH_M_STRIDE && sx.w[j][1] == sx.w[i][1],
+               "clarity: the FXU into M0 in place");
+-        /* 0.12 |k| = g 2^f / 2^sh within the rounding: g 2^f 1000 vs 120 |k| 2^sh */
+-        f = sx.w[0][32] & 3u;               /* FXD's vs: 2, 2, 1, 0 for f 0..3 */
+-        f = f == 2u ? (sx.w[0][28] == 16384u ? 0u : 1u) : f == 1u ? 2u : 3u;
+-        g = sx.w[i][15] << f;
+-        want = 120u * (u32)(k < 0 ? -k : k);
+-        check(g * 1000u / (1u << sx.w[i][1]) + 1u >= want && g * 1000u / (1u << sx.w[i][1]) <= want + 1u,
+-              "clarity: the gain's value");
++        for (g = 0; g < j; g++)
++            check(sx.prog[g] != FXBH_FXU || sx.w[g][13] != A_M0, "clarity: M0 changes last");
++        /* a = 0.12 |k| = g 2^f / 2^sh within the rounding: into M a or a (1 + r), into M0 a or a r */
++        for (g = 0; g < 2; g++) {
++            double got = (double)(sx.w[g ? j : i][15] << fxd_f(sx.w[0])) / (1u << sx.w[i][1]);
++
++            wantd = .12 * abs(k) * (k > 0 ? 1. : g ? FXSX_CLARITY_REACH / 1000. : 1. + FXSX_CLARITY_REACH / 1000.);
++            check(got > wantd - .002 && got < wantd + .002, "clarity: the gains' values");
++        }
++        for (g = 0; g < sx.n; g++)
++            if (sx.prog[g] == FXBH_FXD)
++                check(sx.w[g][12] == 1024 && sx.w[g][15] == 1024 && fxd_f(sx.w[g]) == fxd_f(sx.w[0]) + (k > 0 && g == 1),
++                      "clarity: the light without its black, G at twice the scale above 0");
++        check(sx.w[0][33] == 1 && sx.w[0][20] == 1024 && sx.w[0][24] == 0xffffu && !sx.w[1][33] && !sx.w[4][33],
++              "clarity: D + Dc in one source");
++        check(sx.w[0][17] > 1024u + 7000u && sx.w[0][17] < 1024u + 8000u && sx.w[1][17] == 0xffffu &&
++              sx.w[4][17] == (k > 0 ? sx.w[0][17] : 0xffffu), "clarity: Dc's ceiling half of white, D and G none");
++        check(sx.w[i][28] == far && sx.w[j][28] == far && sx.w[2][0] == (k > 0 ? A_SCRATCH + far : A_SCRATCH) &&
++              sx.w[2][0] == sx.w[1][8], "clarity: G and D side by side");
++        r = 65536u * 1000u / (FXSX_CLARITY_REACH * (k > 0 ? 2u : 1u));
++        want = k > 0 ? 32768u + sx.w[j][11] : 65536u * 1000u / (1000u + FXSX_CLARITY_REACH);
++        check(sx.w[j][11] >= r && sx.w[j][11] <= r + 1u && sx.w[i][11] >= want && sx.w[i][11] <= want + 1u,
++              "clarity: the shares taken off");
+     }
+     check(fxsx_clarity(0, &shot, A_M0, A_M0, A_M, A_SCRATCH, &tmp, &sx) == FXSX_E_CLARITY && !sx.n, "clarity 0 refused");
+     check(fxsx_clarity(6, &shot, A_M0, A_M0, A_M, A_SCRATCH, &tmp, &sx) == FXSX_E_CLARITY, "clarity 6 refused");
+     check(fxsx_clarity(2, &shot, A_M0, A_M0, A_M0, A_SCRATCH, &tmp, &sx) == FXBH_E_ADDR, "clarity: M over M0 refused");
+     check(fxsx_clarity(2, &shot, A_M0, A_M0, A_M, A_M0 + 64u, &tmp, &sx) == FXBH_E_ADDR,
+           "clarity: the scratch over M0 refused");
++    check(fxsx_clarity(2, &shot, A_M0, A_M0, A_M, A_M0 - 5u * FXBH_D_STRIDE, &tmp, &sx) == FXBH_E_ADDR,
++          "clarity: the end of its planes over M0 refused");
++}
++
++/* FXP's mode 0 on one cell (omk_fxh2.h's formula) */
++static u32 fxp0(const u32 *w, u32 s, u32 e, u32 m)
++{
++    static const u32 a[13] = {256, 468, 768, 1192, 1792, 2640, 3840, 5537, 7936, 11329, 16128, 22914, 32512};
++    u32 v = 0, j, p, x, k = w[10];
++
++    for (j = 0; j < 13; j++) {
++        p = (u32)(((unsigned long long)m * w[8] + (1ull << (w[7] - j)) / 2u) >> (w[7] - j));
++        x = p > 32767u ? 32767u : p;
++        if (a[j] > x && a[j] - x > v)
++            v = a[j] - x;
++    }
++    v = v > w[9] ? w[9] : v;
++    x = ((s + (1u << k) / 2u) >> k) + ((v * e + (1u << (8u + k)) / 2u) >> (8u + k));
++    return x > 65535u ? 65535u : x;
++}
++
++/* Star Light's source for one cell of balanced light (permille of white, R G B), through the requests up to the rays:
++ * out in green's units at FXU's gains, white's emission form f beside it */
++static void star_cell(const fxbh_shot *sh, const u32 *rgb, double *out, double *f)
++{
++    double pl[4], v[3];
++    u32 wb[4], p, i, k, c[3], at[9] = {0}, *w;
++
++    wb[0] = sh->wb_r;
++    wb[1] = wb[2] = 128;
++    wb[3] = sh->wb_b;
++    for (p = 0; p < 4; p++) {
++        u32 r4 = 4u * sh->white - sh->black_q[p];
++
++        pl[p] = sh->black_q[p] + (double)rgb[p == 0 ? 0 : p == 3 ? 2 : 1] * r4 * 128. / (1000. * wb[p]);
++        if (pl[p] > 4. * sh->white)
++            pl[p] = 4. * sh->white;
++    }
++    for (i = 0; i < sx.n && sx.prog[i] != FXSX_FXO; i++) {
++        w = sx.w[i];
++        if (sx.prog[i] == FXBH_FXD) {
++            double s[4];
++
++            for (p = 0; p < 4; p++) {
++                double x = pl[(w[p] - A_M0) / FXBH_M_STRIDE], y = x < w[16 + p] ? x : w[16 + p], z = x - w[20 + p];
++
++                y = y > w[12 + p] ? y - w[12 + p] : 0;
++                z = z < 0 ? 0 : z > w[24 + p] ? w[24 + p] : z;
++                s[p] = (y + w[33] * z) * w[28 + p] / 65536. * 16. / (1u << (w[32] & 0xffu));
++            }
++            k = (w[8] - A_SCRATCH) / FXBH_D_STRIDE;
++            at[k] = (u32)(s[0] + .5);
++            at[k + 1] = (u32)(s[1] + s[2] + .5);
++            at[k + 2] = (u32)(s[3] + .5);
++        } else {
++            for (p = 0; p < 3; p++)
++                c[p] = (w[4 + p] - A_SCRATCH) / FXBH_D_STRIDE;
++            at[c[0]] = at[c[1]] = fxp0(w, at[c[0]], at[c[1]], at[c[2]]);
++        }
++    }
++    for (p = 0; p < 3; p++) {
++        check(at[p] == at[6 + p], "Star Light: the two passes' sources alike");
++        w = sx.w[i + 6];                    /* the first FXU: its gain back to balanced light */
++        out[p] = (double)at[p] * w[15 + 4 * (p == 2 ? 3 : p)] / (1u << w[1]) * wb[p == 2 ? 3 : p] / 128.;
++    }
++    for (p = 0; p < 3; p++) {
++        u32 r4 = 4u * sh->white - sh->black_q[1];
++        double x = rgb[p] > 1000 ? r4 : rgb[p] * (double)r4 / 1000., t = .8 * r4, kn = r4 - 1024.;
++
++        v[p] = (x > t ? x - t : 0) + (x > kn ? 15. * (x - kn) : 0);
++    }
++    *f = (v[0] + v[1] + v[2]) / 3.;
++}
++
++static void test_star_colour(void)
++{
++    static const u32 wbs[4][2] = {{256, 220}, {128, 128}, {420, 170}, {1023, 300}};
++    static const u32 lights[8][3] = {{900, 900, 900}, {4000, 4000, 4000}, {970, 970, 970}, {500, 500, 500},
++                                     {900, 600, 250}, {3000, 700, 200}, {200, 300, 1000}, {1000, 0, 0}};
++    fxbh_shot s = shot;
++    double out[3], f, l, want;
++    u32 i, j, c;
++    char what[96];
++
++    for (i = 0; i < 4; i++) {
++        s.wb_r = wbs[i][0];
++        s.wb_b = wbs[i][1];
++        if (fxsx_star(1, &s, A_M0, A_M0, A_M, A_SCRATCH, &tmp, &sx) != FXBH_OK) {
++            check(0, "Star Light refused at a white balance");
++            continue;
++        }
++        for (j = 0; j < 8; j++) {
++            star_cell(&s, lights[j], out, &f);
++            for (l = 0, c = 0; c < 3; c++)
++                l += (lights[j][c] > 1000 ? 1000 : lights[j][c]) / 3.;
++            for (c = 0; c < 3; c++) {
++                want = (lights[j][c] > 1000 ? 1000 : lights[j][c]) / l;
++                want = 6. * f * (want < .125 ? .125 : want);    /* 6: strength 1's gain */
++                snprintf(what, sizeof(what), "Star Light: light %u, colour %u, white balance %u: %.0f, not %.0f", j, c, i,
++                         out[c], want);
++                check(out[c] <= want * 1.02 + 12. && out[c] >= want * .92 - 12., what);
++            }
++        }
++    }
+ }
+ 
+ static void test_star(void)
+ {
+-    u32 s, i, j, d, n, sum, cnt, pass, prev;
++    u32 s, i, j, d, n, sum, cnt, pass, prev, k, last;
+     s32 dy;
+     char what[96];
+ 
+     check(fxsx_star(0, &shot, A_M0, A_M0, A_M, A_SCRATCH, &tmp, &sx) == FXSX_E_STAR, "Star Light 0 refused");
+     check(fxsx_star(6, &shot, A_M0, A_M0, A_M, A_SCRATCH, &tmp, &sx) == FXSX_E_STAR, "Star Light 6 refused");
+-    check(3u * FXBH_D_STRIDE + FXSX_COL_BYTES <= FXBH_SCRATCH, "FXO's columns within Bloom's scratch");
++    check(fxsx_star(3, &shot, A_M0, A_M0, A_M, A_M0 - 8u * FXBH_D_STRIDE, &tmp, &sx) == FXBH_E_ADDR,
++          "Star Light: the end of its planes over M0 refused");
++    check(FXSX_STAR_SCRATCH <= 4u * FXBH_M_STRIDE, "Star Light's planes within the stage's scratch");
+     for (s = 1; s <= 5; s++) {
+         snprintf(what, sizeof(what), "Star Light %u refused", s);
+         if (fxsx_star(s, &shot, A_M0, A_M0, A_M, A_SCRATCH, &tmp, &sx) != FXBH_OK) {
+             check(0, what);
+             continue;
+         }
+-        check(sx.n == 16, "Star Light: 16 requests");
++        check(sx.n == 30, "Star Light: 30 requests");
+         for (i = 0; i < 16; i++) {
+-            u32 k = i % 8;
+-
+-            check(sx.prog[i] == (k == 0 ? FXBH_FXD : k == 7 ? FXBH_FXU : FXSX_FXO), "Star Light: the programs' order");
++            check(sx.prog[i] == (i == 0 || i == 1 || i == 4 ? FXBH_FXD : FXH2_FXP), "Star Light: the source's programs");
++            if (sx.prog[i] == FXH2_FXP)
++                check(sx.bytes[i] == 4u * FXH2_FXP_WORDS && !sx.w[i][0] && sx.w[i][1] == FXBH_D_H + 1u &&
++                      sx.w[i][8] <= 0x7fffu && sx.w[i][7] >= FXH2_SH_MIN && sx.w[i][7] <= 15u && sx.w[i][9] <= 0x7fffu &&
++                      sx.w[i][10] <= 7u, "FXP: its numbers within its limits");
+         }
+-        check(sx.w[7][12] == A_M0 && sx.w[7][13] == A_M && sx.w[15][12] == A_M && sx.w[15][13] == A_M,
++        for (i = 16; i < 30; i++)
++            check(sx.prog[i] == ((i - 16) % 7 == 6 ? FXBH_FXU : FXSX_FXO), "Star Light: the passes' programs");
++        check(sx.w[22][12] == A_M0 && sx.w[22][13] == A_M && sx.w[29][12] == A_M && sx.w[29][13] == A_M,
+               "Star Light: the first pass from M0 into M, the second in M");
+-        for (i = 0; i < 16; i++) {
++        check(sx.w[22][14] == A_SCRATCH + 6u * FXBH_D_STRIDE && sx.w[29][14] == A_SCRATCH,
++              "Star Light: each pass on its own copy of the source");
++        for (i = 16; i < 30; i++) {
+             if (sx.prog[i] != FXSX_FXO)
+                 continue;
++            k = (i - 16) % 7;
+             pass = sx.w[i][2];
+-            check(pass == (i % 8 < 4 ? 0u : i < 8 ? 1u : 2u), "Star Light: the FXO passes");
++            check(pass == (k < 3 ? 0u : i < 23 ? 1u : 2u), "Star Light: the FXO passes");
+             fxsx_fxo_words(sx.w[i], blk);
+-            check(blk[1] == FXBH_D_PITCH && blk[2] == FXBH_D_H + 1u && blk[4] == A_SCRATCH + 3u * FXBH_D_STRIDE &&
++            check(blk[1] == FXBH_D_PITCH && blk[2] == FXBH_D_H + 1u && blk[4] == A_SCRATCH + 9u * FXBH_D_STRIDE &&
+                   blk[5] == blk[4] + (FXBH_D_H + 1u) * 64u, "FXO: the grid and its columns");
+             check(pass ? blk[3] == FXBH_D_VEC - 1u && blk[0] == sx.w[i][0] :
+                          blk[3] == 1u && blk[0] == sx.w[i][0] + (FXBH_D_VEC - 2u) * 64u, "FXO: the vectors");
+             n = blk[7];
+             check(n >= 1 && n <= FXSX_TAPS_MAX, "FXO: the taps' count");
++            check(!pass || blk[6] >= 1u, "FXO: a largest d of 0 puts the column's taps beside it");
+             /* the taps by d from blk[6] down, each d with its count, dy within +-15, ascending in a d */
+-            for (sum = 0, j = 0, d = blk[6] + 1u; d-- > 0;) {
++            for (sum = 0, last = 0, j = 0, d = blk[6] + 1u; d-- > 0;) {
+                 cnt = blk[8 + d];
+                 check(cnt >= 1, "FXO: every d a tap");
+                 for (prev = 0; cnt--; j++) {
+@@ -169,13 +307,14 @@ static void test_star(void)
+                     check(dy >= -15 && dy <= 15 && (blk[24 + j] & 0xffffu) >= prev, "FXO: dy");
+                     prev = blk[24 + j] & 0xffffu;
+                     sum += (d ? 2u : 1u) * (blk[24 + j] >> 16);
++                    last += d ? blk[24 + j] >> 16 : 0u;
+                     check(pass || !(blk[24 + j] >> 16), "FXO: the zero pass's tap 0");
+                 }
+             }
+             check(j == n, "FXO: the counts sum to the taps");
+             check(sum <= 32768u, "FXO: the weights within 1 (no overflow of D)");
+             check(pass != 1 || sum == 32760u, "FXO: the rays across, their sum");
+-            check(pass != 2 || sum == 2u * 70u * 78u, "FXO: the vertical rays, their sum");
++            check(pass != 2 || (sum == 2u * 70u * 78u && !last), "FXO: the vertical rays, their sum, all in the column");
+             for (j = n; j < 40; j++)
+                 check(!blk[24 + j], "FXO: zeros past the taps");
+         }
+@@ -242,6 +381,7 @@ int main(int argc, char **argv)
+     test_shape();
+     test_clarity();
+     test_star();
++    test_star_colour();
+     test_blur(argc > 1 ? argv[1] : "resources/lens/BLUR.LNS");
+     if (!failed)
+         printf("ok\n");
+diff --git a/tools/mixdark.py b/tools/mixdark.py
+new file mode 100644
+index 0000000..d5dc6c3
+--- /dev/null
++++ b/tools/mixdark.py
+@@ -0,0 +1,63 @@
++"""The mix's darkening pass, FXN.DSP, made of the mix FXM.DSP (OMKit/resources/dsp).
++
++    python3 OMKit/tools/mixdark.py [FXM.DSP [FXN.DSP]]
++
++FXM ends each pixel with x = RAW + up, min(x, white), up the enlarged (M - M0) / 4, where M - M0 stops at 0. FXN is the
++same program with that last addition a subtraction, x = max(RAW - up, 0): 80 lane operations in 80 slots of its words,
++no word added or moved, so its transfers and its time are FXM's. Both operations are ones the bundled programs already
++use: in the unit s0 0x3f (sum, unsigned, saturating) becomes 0x3e (b - a, unsigned, stops at 0; FXM's own M - M0), in
++the unit s1 0x52 becomes 0x51 (the same pair; FXP's). The sum has the RAW in the operand a, the difference takes it in
++b, so the two operands' register numbers change places. Run it again after FXM.DSP changes, then
++`tools/dspset.py manifest dsp`.
++"""
++import struct
++import sys
++import zlib
++from pathlib import Path
++
++DSP = Path(__file__).resolve().parent.parent / "resources" / "dsp"
++HEAD, ROW, WORD, NAME, CRC = 64, 64, 40, 0x28, 0x24
++# a unit's fields in the word (first bit, bits): the operation, its operands a and b; the sum and the difference; the
++# last addition's operands in FXM (the RAW, the enlargement): two vectors of 32 pixels a unit
++UNITS = [
++    ((278, 7), (37, 4), (41, 4), 0x3F, 0x3E, {(6, 8), (7, 9)}),
++    ((285, 7), (45, 4), (49, 4), 0x52, 0x51, {(12, 6), (13, 7)}),
++]
++OPS = 80
++
++
++def get(v, field):
++    return v >> field[0] & (1 << field[1]) - 1
++
++
++def put(v, field, x):
++    return v & ~((1 << field[1]) - 1 << field[0]) | x << field[0]
++
++
++def darken(fxm: bytes) -> bytes:
++    b = bytearray(fxm)
++    words = struct.unpack_from("<I", b, 8)[0]
++    if len(b) != HEAD + ROW * words or bytes(b[NAME:NAME + 16]).rstrip(b"\0") != b"FXM":
++        raise ValueError("not FXM.DSP")
++    done = 0
++    for at in range(HEAD, len(b), ROW):
++        v = int.from_bytes(b[at:at + WORD], "little")
++        for op, ra, rb, add, sub, last in UNITS:
++            pair = get(v, ra), get(v, rb)
++            if get(v, op) == add and pair in last:
++                v = put(put(put(v, op, sub), ra, pair[1]), rb, pair[0])
++                done += 1
++        b[at:at + WORD] = v.to_bytes(WORD, "little")
++    if done != OPS:
++        raise ValueError(f"{done} additions found, {OPS} expected: another FXM.DSP, look at its words again")
++    b[NAME:NAME + 16] = b"FXN".ljust(16, b"\0")
++    b[CRC:CRC + 4] = bytes(4)
++    struct.pack_into("<I", b, CRC, zlib.crc32(b))
++    return bytes(b)
++
++
++if __name__ == "__main__":
++    src = Path(sys.argv[1]) if len(sys.argv) > 1 else DSP / "FXM.DSP"
++    dst = Path(sys.argv[2]) if len(sys.argv) > 2 else src.with_name("FXN.DSP")
++    dst.write_bytes(darken(src.read_bytes()))
++    print(f"{dst}: {dst.stat().st_size} bytes")
+-- 
+2.43.0
+
