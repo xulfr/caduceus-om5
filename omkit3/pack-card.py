@@ -14,7 +14,7 @@ Focus and Blur on the profiles' stills ([CADCOLOR] effects = on, [optics] effect
 OMKIT\DSP and its lens tables in OMKIT\LENS, checked by OMKit's
 tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neither.
 --bird: a test card for subject autofocus (omkit3/ext/cadbird): CADBIRD on, with a stand-in box at that place instead of a
-detector. Studio stays as --studio says."""
+detector; its note is omkit3/BIRD-TRIAL.md. Studio stays as --studio says."""
 import argparse
 from hashlib import sha256
 import json
@@ -108,7 +108,7 @@ files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
 if args.studio == 'on':
     # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)
     files['OMKIT/CADCOLOR/STUDIO.BIN'] = (HERE.parent / 'releases/v0.4.0-dev3/LOOKS.BIN').read_bytes()
-files['CAMERA-TRIAL.md'] = (HERE / 'CAMERA-TRIAL.md').read_bytes()
+files['CAMERA-TRIAL.md'] = (HERE / ('BIRD-TRIAL.md' if args.bird else 'CAMERA-TRIAL.md')).read_bytes()
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(d).hexdigest()}  {n}\n' for n, d in sorted(files.items())).encode()
 
 with ZipFile(args.output, 'w', compression=ZIP_DEFLATED) as z:
