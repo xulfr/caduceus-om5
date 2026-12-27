@@ -55,11 +55,12 @@ static void strip_prepare(void)
     int kind=sk_kind(),lib=sk_lib();
     if(lib&&kind!=SK_STOCK){
         SK.more=0;SK.stk=0;
-        if(sk_item()<0||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE))SK.sub=SB_NONE;
+        if(sk_item()<0||(SK.sub!=SB_OPTIONS&&SK.sub!=SB_CARD&&SK.sub!=SB_NAME&&SK.sub!=SB_DELETE&&SK.sub!=SB_PHOTO))SK.sub=SB_NONE;
     }else if(lib&&(SK.sub==SB_OPTIONS||SK.sub==SB_CARD))SK.sub=SB_NONE;
     if(!lib&&!mono_visit&&wsd.src>=0&&wsd.src<nlooks)view.cursor=style.lib_item=wsd.src;
     SK.kind=kind;
-    unsigned can=1u<<SI_SETTINGS;
+    unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO;
+    ph_style();
     SK.restore=0;
     if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO;
     else if(mono_visit){
@@ -84,6 +85,7 @@ static void strip_prepare(void)
 static void sk_probe(void);
 static void strip_open(void)
 {
+    ph_choose(0,0);                         /* a visit starts on Live View */
     SK.sub=SB_NONE;SK.fold=0;SK.home=0;SK.stk=0;SK.choice=0;SK.opt=0;SK.opts=0;sk_ack=0;
     if(sk_lib()){SK.rail=0;SK.more=0;}
     if(!sk_lib()&&!mono_visit&&wsd.src!=sk_first.src)sk_first=wsd;
@@ -96,7 +98,10 @@ static void sk_draw(void)
     style.ws_focus=!sk_lib()&&!mono_visit&&!SK.rail;
     if(mono_visit&&!sk_lib()){mono.focus=!SK.rail;mono.live=1;mono.rail=SK.rail;}
     preview_follow();
+    ph_follow();
+    ph.drawn=ph.news;
     if(mono_visit)mono_draw();else shelf_draw();
+    ph_kick();
 }
 
 /* ---- the rail ---- */
@@ -300,6 +305,7 @@ static void sk_pick(int steps)              /* along the line */
         return;
     }
     if(SK.sub==SB_RECIPE)return;
+    if(SK.sub==SB_PHOTO){if(ph.on!=(steps>0))ph_choose(steps>0,0);return;}
     if(sk_more()){SK.grid=sk_clamp(SK.grid+steps,0,SI_COUNT-1);return;}
     if(!sk_place()){sk_recipes(steps);return;}
     if(sk_kind()==SK_STOCK){
@@ -384,6 +390,7 @@ static void sk_turn(int steps)              /* the number */
         return;
     }
     if(SK.sub==SB_OPTIONS){sk_pick(steps);return;}
+    if(SK.sub==SB_PHOTO){if(ph.on)ph_choose(1,steps);return;}
     if(SK.sub||sk_more())return;
     if(sk_kind()==SK_STOCK){
         if(se.open&&sk_se_slider())sk_se_step(se.sel,steps);
@@ -421,7 +428,12 @@ static void sk_updown(int dir)
         if(*r+dir>=n)sk_to_rail();else if(*r+dir>=0)*r+=dir;
         return;
     }
-    if(SK.sub==SB_OPTIONS){if(SK.opt+2*dir>=0&&SK.opt+2*dir<SO_COUNT)SK.opt+=2*dir;return;}
+    if(SK.sub==SB_OPTIONS){                 /* two a line; the last is alone on its own */
+        at=SK.opt+2*dir;
+        if(at==SO_COUNT)at--;
+        if(at>=0&&at<SO_COUNT)SK.opt=at;
+        return;
+    }
     if(!sk_place()&&(!SK.sub||SK.sub==SB_CARD)){
         if(dir>0)sk_edit();
         else if(sk_item()>=0){SK.sub=SB_OPTIONS;SK.opt=0;}
@@ -430,7 +442,8 @@ static void sk_updown(int dir)
     }
     if(SK.sub){if(dir>0&&!sk_lib())sk_to_rail();return;}
     if(sk_more()){
-        at=SK.grid+4*dir;
+        at=SK.grid+SI_LINE*dir;
+        if(at>=SI_COUNT&&SK.grid<SI_LINE)at=SI_COUNT-1;
         if(at>=SI_COUNT)sk_to_rail();else if(at>=0)SK.grid=at;
         return;
     }
@@ -577,6 +590,7 @@ static void sk_do(int g)                    /* More's item, or the options' */
     case SI_RECIPE:SK.sub=SB_RECIPE;break;
     case SI_SETTINGS:SK.sub=SB_SETTINGS;SK.set_row=0;break;
     case SI_DELETE:SK.sub=SB_DELETE;SK.choice=0;break;
+    case SI_PHOTO:SK.sub=SB_PHOTO;ph_choose(1,0);break;     /* chosen to see one: the last looked at, or the newest */
     case SI_COPY:
         SK.sub=SB_COPY;SK.copy_row=0;
         SK.copy_tool[m]=SK.last[m]>0?SK.last[m]:SK_FIRST(m);
@@ -677,7 +691,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
         if(SK.sub==SB_DELETE){SK.sub=SK.opts?SB_OPTIONS:SB_NONE;return 0;}
         if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
         if(SK.sub==SB_COPY){sk_copy();return 0;}
-        if(SK.sub==SB_SETTINGS){SK.sub=SB_NONE;return 0;}
+        if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
         if(!SK.sub&&sk_more()){SK.opts=0;sk_do(sk_clamp(SK.grid,0,SI_COUNT-1));return 0;}
     }
     if(sk_kind()==SK_STOCK){
@@ -717,7 +731,7 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
     if(style.sheet){style.sheet=SH_NONE;return 0;}
     if(SK.fold){SK.fold=0;return 0;}
     if(SK.sub){
-        SK.sub=SK.opts&&(SK.sub==SB_NAME||SK.sub==SB_DELETE)?SB_OPTIONS:SB_NONE;
+        SK.sub=SK.opts&&(SK.sub==SB_NAME||SK.sub==SB_DELETE||SK.sub==SB_PHOTO)?SB_OPTIONS:SB_NONE;
         style.renaming=0;mono.renaming=0;
         return 0;
     }
@@ -782,7 +796,8 @@ static int strip_keys_in(omk_ev_pm_key *d)
  * written after every key, touch and opening. Nothing here is read back */
 enum { PB_MAGIC, PB_MAGIC2, PB_SEQ, PB_VISIT, PB_KIND, PB_PLACE, PB_RAIL, PB_FOLD, PB_SUB, PB_TOOL, PB_VIEW, PB_ROW, PB_PICK, PB_PARAM,
        PB_VALUE, PB_ITEM, PB_GRID, PB_CHOICE, PB_DIRTY, PB_SHEET, PB_LETTER, PB_CAN, PB_NOW, PB_COPIES, PB_MESSAGE, PB_FRAME, PB_BYTES,
-       PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_FILM, PB_COUNT };
+       PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_FILM, PB_PHOTO, PB_PHOTO_NUM,
+       PB_PHOTO_SEEN, PB_COUNT };
 static volatile u32 strip_probe[PB_COUNT]={0x50525453u,0x31304955u};       /* "STRP" "UI01" */
 static int sk_now(void);
 static void sk_probe(void)
@@ -802,6 +817,8 @@ static void sk_probe(void)
     b[PB_HOME]=(u32)style.home[0];b[PB_HOME_MONO]=(u32)style.home[1];b[PB_PALETTE]=(u32)studio_palette_now();
     b[PB_JOB]=(u32)(archive_job&0xff)|(u32)(mono_job&0xff)<<8;
     b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;b[PB_FILM]=film_on;     /* the areas a touch can land on, 52 bytes each */
+    /* a photo: 1 chosen, 2 on the screen, 4 work under way, its failure from bit 8; its number; the look it is coloured with */
+    b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)ph.fail<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
     b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
 
@@ -858,6 +875,7 @@ static int sk_now(void)
     if(SK.sub==SB_DELETE)return SK.choice;
     if(SK.sub==SB_COPY)return SK.copy_row?SK.copy_src[mono_visit]:SK.copy_tool[mono_visit];
     if(SK.sub==SB_SETTINGS)return SK.set_row==2?studio_palette_now():style.home[SK.set_row]<0?HOME_DEFAULT:style.home[SK.set_row];
+    if(SK.sub==SB_PHOTO)return ph.on;
     if(sk_more())return SK.grid;
     if(sk_kind()==SK_STOCK)return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):lib_find(&lib,sk_item());
     t=sk_tool();row=sk_row();
@@ -928,6 +946,10 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
             if(SK.opt==h.idx){SK.opts=1;sk_do(so_item[h.idx]);}else SK.opt=h.idx;
             return;
         }
+        if(SK.sub==SB_PHOTO){
+            if(h.idx<2)ph_choose(h.idx,0);else if(ph.on)ph_choose(1,h.idx==2?-1:1);
+            return;
+        }
         if(h.sector>=0){
             if(SK.sub==SB_COPY)SK.copy_row=h.sector;
             else if(SK.sub==SB_SETTINGS)SK.set_row=h.sector;
@@ -965,6 +987,15 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
         sk_value(&sk_held,x,y);
     }else sk_tap(d,x,y);
     if(visit)sk_draw();
+    return 1;
+}
+/* The wake asked for while a photo is worked on: the next turn, and the frame again when what it says has changed */
+static int strip_wake(omk_ev_pm_key *d)
+{
+    d->leave=0;
+    if(!visit||!style.strip.on)return 1;
+    if(ph.drawn!=ph.news)sk_draw();else ph_kick();
+    sk_probe();
     return 1;
 }
 static int strip_keys(omk_ev_pm_key *d){int r=strip_keys_in(d);sk_probe();return r;}

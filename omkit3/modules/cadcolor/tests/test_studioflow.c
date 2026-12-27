@@ -25,6 +25,8 @@
 #include "../mono.c"
 #include "../recipemix.c"
 #include "../film.c"
+#include "../photojpg.c"
+#include "../photocol.c"
 #include "../custom.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
