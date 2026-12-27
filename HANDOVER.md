@@ -39,7 +39,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the combined card with patch 0056, Star Light's colour and
   rays and a Clarity that darkens (D115, D116), and without the picture modes unticked in the camera's menu (D117). It takes the place of the combined card and of
   0056-`81c2cf8b`; steps 14 to 17 are new. **Not camera-tested.** OM-Emu's `rawfx` (its pull request 4) needs a small change to run `FXN.DSP`.
-- **The photo card** (`caduceus3-0057-fc88f5a3-debug-effects-strip.zip`, branch `claude/project-thread-977lcz`, SHA-256 `CARDSHA`): card 0056-`f19f827a` with a saved photo
+- **The photo card** (`caduceus3-0057-fc88f5a3-debug-effects-strip.zip`, branch `claude/project-thread-977lcz`, SHA-256 `cc9d7b40…1161`): card 0056-`f19f827a` with a saved photo
   in place of Live View in Studio (patch 0057, D118, D119) and recipes on a RAW in Play (D120; D118 on its own branch). Steps 18 to 38 of `omkit3/CAMERA-TRIAL.md`. **Not
   camera-tested.** It replaces 0056-`13fcebd5` (`claude/project-thread-lh8t9v`) and 0057-`6b5b250d` (`claude/project-thread-3d7fuz`), one feature each.
 
@@ -64,7 +64,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: TESTED
+- Emulator-tested to: `c4b6c1b` (the photo card, 0057-`fc88f5a3`, 2026-12-27, OM-Emu `main`): `raw_edit.py`'s seven cases, among them the new `after-photo` (a photo in Studio, then the
+  RAW edit in the same session; `effects` and `after-photo` on the packed card), the 25 strip cases `pick.py` gave since `f758d92` with `gen-photo` and `gen-photo-none`,
+  `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `-natural`, `-timeout`; `omkit-camera-stillsfx` passes on `fix/e148-ipi-stride` alone. The whole set last ran at `cb92787`
+  (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
@@ -72,7 +75,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - MN10300 compiler: `python3 tools/dev/mn10300.py ensure` (a prebuilt copy from the private cache, or a build).
 - Ghidra: `python3 tools/ghidra/cache.py ensure` ([workflow](tools/ghidra/README.md)), about a minute.
 - Official firmware: `python3 tools/fetch_stock.py E148` (SHA-256 starts `9de5d77e`). Never commit it.
-- OM-Emu: `xulfr/om-emu`, `main` (`7b8ada8`, 2026-12-26): runs our cases, and `emu/bin/session.mjs --c3d native` draws Studio's real screens.
+- OM-Emu: `xulfr/om-emu`, `main` (`7b8ada8`, 2026-12-26): runs our cases but `omkit-camera-stillsfx` (branch `fix/e148-ipi-stride`, `bdb3347`: on `main` the grain mask's log line does not come), and `emu/bin/session.mjs --c3d native` draws Studio's real screens.
 - Tests: [docs/TESTING.md](docs/TESTING.md).
 
 ## Rules that bind this work

@@ -33,6 +33,9 @@ FILL = {'fn': '0x614ce7d9', 'space': 'runtime', 'scratch': 36864, 'regs': {'a0':
         'mem': [['scratch+4', '=scratch+256'], ['scratch+16', '9200']], 'read': [['scratch+%d' % (256 + S_AT), S_SIZE]],
         'limit': 3000000}
 ALLOC = 'read:0xa263fbd4:2'
+# Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, Up, "See it on a photo", OK, a half-press
+PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 '
+         'up wait:300 main_dial:+4 wait:300 ok wait:8000 shot:%s ok wait:500 s1 wait:1500')
 UI_VT, UI_OBJ = 0x60bb6ad0, 0x61e44380      # the UI settings object: its write method (core's), the object
 
 # name: (steps, [(mode, number, layout) at each `look`], requests to Play after the list, what CORE.LOG has, in this order)
@@ -55,6 +58,10 @@ CASES = {
     # recipes with an effect (an OM-3 look file made by look_file.cjs, Clarity +2): core's subject, the large layout
     'effects': ([OK, FRONT % 1, LOOK, FRONT % 1, LOOK, MENU], [(11, 1, 1), (11, 1, 1)], [402, 403, 403, 403, 405],
                 ['starts with no profile', r'subject key 11: .* clarity 2', r'made with the look \(look 1', 'no subject']),
+    # a saved photo in Studio (D118), left by a half-press, then the RAW edit: colour, and a monochrome one's memory
+    'after-photo': ([OK, FRONT % 1, LOOK, REAR % 1, LOOK, MENU, LOOK], [(11, 1, 2), (12, 1, 1), (2, 0, 2)], [402, 403, 403, 403, 405],
+                    [r'photo: 101OMSYS.PC260002\.JPG shown', 'starts with the profile in force', r'made with the look \(look 2', r'made with the look \(look 3',
+                     r'colour tables on, film \w+']),
     'in-use-mono': (['profile:57', OK, LOOK, MENU, LOOK], [(12, 1, 1), (2, 0, 1)], [402, 403, 405],
                     ['starts with the profile in force', r'made with the look \(look 1']),
 }
@@ -83,7 +90,7 @@ def run(a, name, write_at):
     steps, want, requests, said = CASES[name]
     out = a.out / name
     fill = a.out / 'fill.json'
-    tokens, n = LIST.split(), 0
+    tokens, n = ((PHOTO % (out / 'photo.png') + ' ' if name == 'after-photo' else '') + LIST).split(), 0
     for s in steps:
         if s == LOOK:
             n += 1
@@ -99,6 +106,14 @@ def run(a, name, write_at):
         subprocess.run(['node', HERE / 'look_file.cjs', 'om3', folder / 'OMKIT/CADCOLOR'], check=True)
         ini = folder / 'OMKIT/OMKIT.INI'
         ini.write_text(ini.read_text().replace('effects = off', 'effects = on'))
+    if name == 'after-photo':
+        folder = Path(shutil.copytree(folder, out / 'card'))
+        text = (HERE.parents[1] / 'omkit3/modules/cadcolor/tests/photo_fixture.h').read_text(encoding='utf-8')
+        data = bytes(int(v) for v in re.findall(r'\d+', re.search(r'photo_file\[\d+\] = \{([\d,\s]+)\}', text).group(1)))
+        for where in ('100OMSYS/PC260001.JPG', '101OMSYS/PC260002.JPG'):
+            f = folder / 'DCIM' / where
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
     lines, asked, log = session(a, out, tokens, folder)
     got, bad = [], []
     for d in lines:
@@ -120,7 +135,8 @@ def run(a, name, write_at):
             bad.append(f'CORE.LOG has no "{s}"')
             break
         at = m.end()
-    bad += [f'CORE.LOG: {line.strip()}' for line in log.splitlines() if re.search(r' [EW] (CADDRV|CADCOLOR)', line)]
+    bad += [f'CORE.LOG: {line.strip()}' for line in log.splitlines() 
+            if re.search(r' [EW] (CADDRV|CADCOLOR): (?!trace: )', line)]       # a trial card logs Studio's keys as warnings
     print(f'{name}: {"ok" if not bad else "FAILED: " + "; ".join(bad)}', flush=True)
     return not bad
 
