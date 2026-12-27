@@ -30,6 +30,18 @@ u32 cad_pm_mode(void)
     return mode_now;
 }
 
+/* a RAW edit's look (raw.c) */
+static omk_prof_fx raw_fx;
+static u32 raw_prof;
+
+const omk_prof_fx *cad_raw_fx(u32 *prof)
+{
+    if (!raw_prof)
+        return 0;
+    *prof = raw_prof;
+    return &raw_fx;
+}
+
 /* the stand-in service */
 static omk_mod *taker;
 static u32 takes, calls;
@@ -304,6 +316,24 @@ int main(void)
     st_flags = 0;
     cad_fx_ready_service();
     CHECK(r_keys == 0);
+    /* a RAW edit's look (raw.c) comes before the mode in force; without effects: none; the edit over: the mode's again */
+    f.optics[OMK_OPTICS_BLOOM] = 3;
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(have && last.key == OM5M2_KEY_COLOR_CREATOR && last.bloom == 3);
+    raw_prof = OMK_PROF_MONO(2);
+    raw_fx.tile = -1;
+    raw_fx.optics[OMK_OPTICS_HALATION] = 2;
+    CHECK(cad_fx_on_its_way());             /* not given yet */
+    cad_fx_service();
+    CHECK(have && last.key == OM5M2_KEY_MONO_PROFILE && last.halation == 2 && last.bloom == 0 && !cad_fx_on_its_way());
+    raw_prof = OMK_PROF_COLOR(1);
+    raw_fx.optics[OMK_OPTICS_HALATION] = 0;
+    cad_fx_service();
+    CHECK(!have && !cad_fx_on_its_way());
+    raw_prof = 0;
+    cad_fx_service();
+    CHECK(have && last.key == OM5M2_KEY_COLOR_CREATOR && last.bloom == 3);
     if (!failed)
         puts("ok");
     return failed != 0;

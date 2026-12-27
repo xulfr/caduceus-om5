@@ -1,0 +1,41 @@
+diff --git a/emu/src/lab/camapp.mjs b/emu/src/lab/camapp.mjs
+index 891df4f7..b1074bae 100644
+--- a/emu/src/lab/camapp.mjs
++++ b/emu/src/lab/camapp.mjs
+@@ -858,7 +858,7 @@ const SYNC_STILL_INFO = 3, SYNC_HISTOGRAM = 7;
+ // type for the kind of its OK menu (E143 0x510dbb29, table 0x51311894: 1 to the kind 8, or 13; the same table on E122,
+ // E118, E120 and E130, D): with 0 (S-PLAYCOMP's answer before 2026-11-10; S-PLAYSEQ left the request unanswered and
+ // the response's +0 at 0) no kind was set, no screen made, and PLAY from the wizard called a null screen (X).
+-const SYNC_IMAGE_TYPE = 2, IMAGE_TYPE_STILL = 1;
++const SYNC_IMAGE_TYPE = 2, RAW_PLAY = globalThis.process?.env?.OMEMU_RAW_PLAY === '1', IMAGE_TYPE_STILL = RAW_PLAY ? 4 : 1;   // OMEMU_RAW_PLAY: the picture shown is a RAW
+ // The family's PlyCom requests that read the response's +0 (X: asked at PLAY and OK), each answered 0 as S-PLAYCOMP
+ // answers its component's: 303 (u32; isProtect by the order of PlayCommon's name table, I), isRecording 304 (u32, its
+ // trace at 0x6096dfe5), getSelectPicNumber 306 (u16, its trace at 0x6096df0c) and getShortMovieAlbumNo 501 (u16, its
+@@ -916,6 +916,7 @@ export function playRequestKind(id, unnative) {
+     const why = id !== PLAY_ERASE_CURRENT ? 'its component path is not read (only eraseCurrent\'s is, docs/model-survey.md finding 137)' : unnative;
+     return { refuse: `play request ${id} (${ERASE_REQUESTS.get(id)}) erases from the card; ${why}, and finishing it would keep the file` };
+   }
++  if (EDIT_SAVE.has(id) && RAW_PLAY) return null;   // finished with no file: only the GUI's side of it is looked at
+   if (EDIT_SAVE.has(id)) return { refuse: `play request ${id} (${EDIT_SAVE.get(id)}) saves an edit's file; the lab runs no edit, and finishing it would report a file that was not written (docs/model-survey.md finding 141)` };
+   return null;
+ }
+@@ -2686,6 +2687,7 @@ export class CamApp {
+   // levels, which the lab does not decode (I); unanswered, the GUI drew whatever the last answer left in the block as
+   // bars (X: the E118 family's INFO after getNumber's index at +4).
+   play_answer(p) {
++    if (RAW_PLAY) console.error('PLAY', p.sync ?? p.id);
+     const lab = this.s.lab, n = this.play_list.length;
+     if (p.sync === SYNC_GET_NUMBER) {
+       const res = lab.sim.u32(SYNC_RESPONSE) >>> 0, img = this.shown();
+@@ -2706,6 +2708,11 @@ export class CamApp {
+       if (!res) throw new FirmwareError('S-PLAYSEQ: getImageType before the response block exists');
+       lab.sim.write(res, pack('<H', img ? IMAGE_TYPE_STILL : 0));
+       this.log.push(['play', `getImageType: ${img ? IMAGE_TYPE_STILL : 'no image, 0'}`]);
++    } else if (p.sync === 341 && RAW_PLAY) {          // EditRaw::canRaw
++      const res = lab.sim.u32(SYNC_RESPONSE) >>> 0;
++      if (!res) throw new FirmwareError('S-PLAYSEQ: canRaw before the response block exists');
++      lab.sim.write(res, pack('<I', 0));
++      this.log.push(['play', 'canRaw: 0']);
+     } else if (SYNC_ZERO.has(p.sync)) {
+       const res = lab.sim.u32(SYNC_RESPONSE) >>> 0;
+       if (!res) throw new FirmwareError(`S-PLAYSEQ: ${SYNC_ZERO.get(p.sync)} before the response block exists`);

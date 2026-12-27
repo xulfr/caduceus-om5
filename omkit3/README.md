@@ -20,9 +20,10 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
-  panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness.
+  panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness,
+  a look on the RAW edit in Play (`raw.c`, D118).
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
-  `caddrv.prof_change`).
+  `caddrv.prof_change`, `caddrv.raw_edit`).
 - `modules/` - CADCOLOR, CADWB, CADPMTO and the test modules CADKEYT, CADDRAWT as native 0.3.0 modules: OMKit's API,
   CADDRV's service `caddrv.ui` (`caddrv_find`) and its named events. Forked from `omkit/modules` (the 0.2.0 line) on
   2026-12-17; changes there are ported by hand (DECISIONS.md D27).

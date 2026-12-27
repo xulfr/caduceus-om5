@@ -19,6 +19,10 @@ word   0x60e3c9d8  0x45f9dd1f                # the picture mode screen's timer: 
 word   0x60e3ca98  0xdd1f402d                # the picture mode screen's timer: mov ms,d1 immediates
 word   0x60e3dac8  0x402d01f4                # the picture mode screen's timer: mov ms,d1 immediates
 word   0x60e3dacc  0x3505dd1f                # the picture mode screen's timer: mov ms,d1 immediates
+jump   0x614ce874  cd 58 05 00 00          # a RAW edit's parameters filled: call 0x614cedcc,[],0
+word   0x612a162c  0x60f17b99                # the RAW edit's Yes / No over its preview: the dials' method (class table 0x612a161c)
+word   0x60bb5d78  0x608e3130                # the RAW edit's end (its object's table 0x60bb5d70, +8)
+word   0x60bb5d90  0x608e35bb                # the RAW edit's start (+32)
 region 0x620c8984  4                         # the gesture engine's callback word (touch over Studio)
 region 0x6407f540  0x80000                   # the loaded language's string records: the mode names' pointers
 memory 65536                                 # image, bss, the names' buffers, the module API's allocations

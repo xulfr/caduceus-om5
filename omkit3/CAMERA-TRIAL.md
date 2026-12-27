@@ -16,6 +16,30 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Recipes on a photo already taken (2026-12-27)
+
+Card `caduceus3-0056-13fcebd5-debug-effects-strip.zip`. It is card 0056-`f19f827a` (the next section) with one new thing, so that section's steps 1 to 17 can be
+done on this card too. Nothing to flash. Emulator and host tests only: **not camera-tested.** The emulator makes no picture, so these steps are
+the first time anyone sees the result. Use photos taken as RAW or RAW+JPEG; no photo is changed, each Yes makes a new JPEG.
+
+18. Picture mode Natural, Studio's own recipes not in use. Play, a RAW photo, OK, **RAW Data Edit**, **Current**: the camera's preview with
+    Yes / No, as before. Turn the **front dial** one step: the heading says "Colour: Portra 400" (or your first recipe) and the preview is made
+    again in its colours. Say about how many seconds that takes.
+19. On through a few recipes, then the **rear dial**: Film, Mono, and back. The preview follows the heading each time. A turn while a preview is
+    still being made does nothing; that is meant.
+20. **Yes** on a colour recipe: a new JPEG. Take the same scene with that recipe in Studio, or compare with a photo that was taken with it: the
+    colours agree. The same with a film and with a **mono** recipe.
+21. A recipe with glow, grain or halation: they are in the new JPEG (look at 100 %).
+22. Leave with No, with MENU, with a half-press, and once with the lever while the preview shows. Afterwards the picture mode, Live View and
+    the next photo are as they were.
+23. Put a recipe on a Colour Profile in Studio, then Play, a RAW, RAW Data Edit, Current without turning a dial: the preview has that
+    recipe now (it was plain Natural before). Custom 1, Custom 2 and ART BKT work as the camera always did.
+24. Off and on straight into Play (the Play button right after switching on), and step 18 at once: the recipe shows, as before. If a
+    preview takes about 8 seconds and comes without the recipe, say so and send the log.
+
+If a preview never comes: lever off, wait up to four minutes before taking the battery out, then send the log. What we read in it: `raw edit:
+starts ..`, `raw edit: made with the look (look .., waited .. ms)`; a problem says `raw edit: without the look: ..` and why.
+
 ## The combined card (2026-12-24): newest OM Kit, film presets, looks from the OM-3 and the E-P7, Star Light and Clarity
 
 Card `caduceus3-0056-f19f827a-debug-effects-strip.zip`. **It replaces cards 0054, 0055 (both), `0041-looks` and 0056-`81c2cf8b`**, and every 0041 card. Nothing to flash. Emulator and host

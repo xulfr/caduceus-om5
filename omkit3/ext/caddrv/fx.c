@@ -211,14 +211,29 @@ int cad_fx_install(void)
     return 0;
 }
 
+/* The profile whose stills come next and its effects: the look of a RAW edit in Play (raw.c), else the mode in force */
+static u32 fx_mode(const omk_prof_fx **f)
+{
+    u32 prof;
+
+    *f = cad_raw_fx(&prof);
+    if (*f) {
+        if (fx_empty(*f))
+            *f = 0;
+        return prof;
+    }
+    prof = cad_pm_mode();
+    *f = fx_key(prof) ? cad_fx_of(prof) : 0;
+    return prof;
+}
+
 /* The subject for the mode in force into s (key 0 - none): the profile's grain, glow, halation and masks, the test
  * key's whatever the mode */
 static void fx_want(omk_stillfx_subject *s)
 {
     const omk_prof_fx *f;
-    u32 prof = cad_pm_mode(), key = fx_key(prof);
+    u32 prof = fx_mode(&f), key = fx_key(prof);
 
-    f = key ? cad_fx_of(prof) : 0;
     fx_zero(s);
     if (test.key)
         fx_copy(s, &test);
@@ -254,9 +269,9 @@ void cad_fx_service(void)
 static int fx_pending(u32 *key)
 {
     omk_stillfx_subject s;
-    u32 prof = cad_pm_mode();
+    const omk_prof_fx *f;
 
-    *key = fx_key(prof);
+    *key = fx_key(fx_mode(&f));
     if (!*key || !sfx)
         return 0;
     fx_want(&s);
@@ -268,6 +283,13 @@ static int fx_pending(u32 *key)
     if (given_rc)
         return 0;                           /* refused: nothing comes */
     return (sfx->state() & OMK_STILLFX_PENDING) != 0;
+}
+
+int cad_fx_on_its_way(void)
+{
+    u32 key;
+
+    return fx_pending(&key);
 }
 
 void cad_fx_ready_service(void)

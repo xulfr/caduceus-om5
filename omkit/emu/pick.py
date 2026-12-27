@@ -58,11 +58,13 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'sk_info', 'looks-tabs gen-saves-each-way hsl-number'),
     (r'persist_library|mono_persist|ws_(save_apply|commit\w*|discard)|collect_job|queue_library|mono_queue_save|sync_copies',
      'saves gen-saves-each-way gen-options-mono'),
+    (r'raw_\w+|on_raw|fx_of', 'apply gen-fx-colour'),                      # rawedit.h; its own run is omkit/emu/raw_edit.py
     (r'(g|v|st|draw|mono_(chips|strip|row_text))_\w+|(sheet|edit|studio_edit|workspace|library|shelf)_\w+', 'gen-classic'),
 )]
 # any other file the cards are built from: strip cases, run_pmto cases, run_scp cases
 FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/fx\.c', ('gen-fx-colour', 'omkit-camera-stillsfx', '')),
+    (r'omkit3/ext/caddrv/raw(shot)?\.[ch]|omkit/emu/raw_edit\.py', ('apply', '', '')),   # and omkit/emu/raw_edit.py, its own run
     (r'omkit3/ext/caddrv/prof\.c', ('apply gen-apply-mono unticked-modes', 'omkit-camera-card', 'studio-scp-dest')),
     (r'omkit3/ext/caddrv/draw\.c', ('menu-shooting', 'omkit-caddrawt-draw', '')),
     (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('s1-call menu-shooting gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',

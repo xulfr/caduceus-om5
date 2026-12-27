@@ -1,0 +1,386 @@
+/* CADDRV: a picture profile on a RAW in Play (service version 5: raw_look, raw_ready, the event "caddrv.raw_edit").
+ * The camera's own RAW Data Edit makes a new JPEG from a RAW "with the camera's current settings": it fills the shooting
+ * parameters S from them (0x614ce7d9) and runs the normal still development. A profile is stored as Natural, so the
+ * camera's JPEG was plain Natural. Here:
+ * - S gets the profile's fields once it is filled (cad_raw_shot, rawshot.h): the profile in force, or the look a module
+ *   gives. The job then has a profile's key, so the colour tables and the still effects of that key apply as on a photo;
+ * - the dials on its Yes / No preview go to the module (cad_hook_raw_key), and the preview is asked for again, the calls
+ *   the screen makes when it opens (0x60f4f9f3). The look's name is the screen's heading;
+ * - nothing of the camera's settings is written.
+ * Only the edit "Current" (kind 0): Custom 1 / 2 and ART bracketing stay the camera's. Research:
+ * research/OM5II-RAW-EDIT-PROFILES-2026-12-27.md. Not camera-tested.
+ *
+ * The GUI task (CPU 0) keeps the look; S is filled in the play task, on any CPU, so what it reads is one block (sb)
+ * through the uncached alias, written before its number (gen). It waits there, before the job exists, until the core task
+ * says that the tables and the effects of that number are in force (as core.stills_ready lets a still wait). */
+#include "cad.h"
+#include "pmkey.h"
+#include "rawshot.h"
+#include "omk_om5m2.h"
+#include "omk_stillready.h"
+
+#define KEY_WORD 0x612a162c                 /* the class of the Yes / No over the preview, its method +16: d0 the dial, d1 its steps; 0 nothing to do */
+#define KEY_STOCK 0x60f17b99
+#define END_WORD 0x60bb5d78                 /* the edit object's methods: +8 the end ... */
+#define END_STOCK 0x608e3130
+#define START_WORD 0x60bb5d90               /* ... +32 the start of "Current" */
+#define START_STOCK 0x608e35bb
+#define PREVIEW_AT 16                       /* ... +16 its preview: d0, a1 the two areas on the screen */
+#define SHOT_SITE 0x614ce874
+#define GUI_REQ_PREVIEW 26                  /* the GUI's common object: +104 the request under way, +108 */
+#define HEAD_DATA 202                       /* the heading's shared data: u16 +0 how the first item is given (4 the number of a
+                                               text, 5 the text itself, from +12), +4 the number */
+#define HEAD_SIZE 448
+#define HEAD_NUMBER 4
+#define HEAD_TEXT 5
+#define HEAD_CHARS 40                       /* the next item is at +116 */
+#define TEXT_RAW_EDIT 569                   /* "RAW Data Edit" in the camera's language */
+#define AREA_D0 0x61e542a8
+#define AREA_A1 0x61e542a4
+#define SCREEN_ID 200                       /* u16 in the screen's object: 223 over the preview of "Current" (224 Custom) */
+#define SCREEN_CURRENT 223
+#define DIAL_REAR 11
+#define DIAL_FRONT 12
+#define STATE_SHOOTING 0x108
+#define ALLOC_MODE 0xa263fbd4u              /* uncached u16: 1 the image allocator's large layout (OMKit pictprof.c) */
+#define ALLOC_FLAGS 0xa263fbd8u             /* ... bit 1: the new layout waits until a job gives its memory back */
+#define WAIT_STEP_MS 10
+
+/* What the last filling of S did (sb.did) */
+enum { DID_NONE, DID_LOOK, DID_CUT, DID_ALLOC, DID_ART, DID_CHANGED };
+
+static struct {
+    u32 gen;                                /* the look's number, 0 none: the camera's own */
+    u32 ready;                              /* the number whose tables and effects are in force */
+    u32 did, did_ms, did_gen, count;
+    u32 large;                              /* 1: the allocator's large layout is ours (alloc_need) */
+    caddrv_raw look;
+} sb __attribute__((aligned(32)));
+#define SB ((volatile __typeof__(sb) *)((u32)&sb + UNCACHED))
+
+static int open_now;                        /* an edit is under way */
+static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN or DIAL, else 0 */
+static int given;                           /* the look is a module's, else the profile in force */
+static u32 number, mod_ready, said;         /* the last look's number; the module's word; the fillings logged */
+static caddrv_raw look;                     /* the GUI task's copy (CPU 0) */
+
+static void put(const caddrv_raw *r)        /* GUI task: look r (0 none) under a new number */
+{
+    const u8 *a = (const u8 *)r;
+    volatile u8 *b = (volatile u8 *)&SB->look;
+    u32 i;
+
+    SB->gen = 0;
+    if (!r)
+        return;
+    for (i = 0; i < sizeof(look); i++)
+        b[i] = a[i];
+    number++;
+    SB->gen = number;
+}
+
+/* The profile in force as a look: its own cells, the camera's white balance. 0 - none in force */
+static int profile_look(caddrv_raw *r)
+{
+    u32 p = api->prof_get(), n = OMK_PROF_NUM(p), k = n - 1, mono, i, tone;
+
+    if (p == OMK_PROF_NONE || p == OMK_PROF_CC || n < 1 || n > 3)
+        return 0;
+    for (i = 0; i < sizeof(*r); i++)
+        ((u8 *)r)[i] = 0;
+    mono = OMK_PROF_IS_MONO(p) != 0;
+    r->prof = p;
+    r->wb = -1;
+    r->fx.tile = -1;
+    tone = (mono ? PMK_MONO_TONE : 976) + 3 * k;
+    r->high = (s16)cad_setting_read(tone);
+    r->mid = (s16)cad_setting_read(tone + 1);
+    r->shadow = (s16)cad_setting_read(tone + 2);
+    if (mono) {
+        r->contrast = (s16)cad_setting_read(PMK_MONO_CONTRAST + k);
+        r->sharp = (s16)cad_setting_read(PMK_MONO_SHARP + k);
+        r->filter = (s16)cad_setting_read(PMK_MONO_FILTER + k);
+        r->toning = (s16)cad_setting_read(PMK_MONO_TONING + k);
+        r->level = (s16)cad_setting_read(PMK_MONO_LEVEL + k);
+        r->grain = (s16)cad_setting_read(PMK_MONO_GRAIN + k);
+        r->shading = (s16)cad_setting_read(PMK_MONO_SHADING + k);
+        return 1;
+    }
+    r->contrast = (s16)cad_setting_read(908 + k);
+    r->sharp = (s16)cad_setting_read(904 + k);
+    if (cad_prof_sharp_now(n))
+        r->sharp = (s16)cad_prof_sharp_now(n);
+    for (i = 0; i < 12; i++)
+        r->sat[i] = (s16)cad_setting_read(928 + 12 * k + i);
+    return 1;
+}
+
+static void own_look(void)
+{
+    given = 0;
+    put(profile_look(&look) ? &look : 0);
+}
+
+/* The heading over the preview: the screen's heading data (0x60f4ab94 sets them, the heading's part 0x60df1d74 shows
+ * them), its first item as our text in place of the camera's text by number; 0 or "" - the camera's again. 0 - done */
+static int heading(const char *t)
+{
+    static u8 d[HEAD_SIZE] __attribute__((aligned(4)));
+    volatile u16 *w = (volatile u16 *)d;
+    u32 n;
+
+    if (cad_raw_head_get(HEAD_DATA, d, HEAD_SIZE) != 1 || (w[0] != HEAD_NUMBER && w[0] != HEAD_TEXT) || w[2] != TEXT_RAW_EDIT)
+        return -1;
+    w[0] = t && t[0] ? HEAD_TEXT : HEAD_NUMBER;
+    for (n = 0; t && t[n] && n < HEAD_CHARS; n++)
+        w[6 + n] = t[n] >= 32 && t[n] < 127 && t[n] != '@' ? (u8)t[n] : '?';
+    w[6 + n] = 0;
+    return cad_raw_head_put(HEAD_DATA, HEAD_SIZE, d) == 1 ? 0 : -1;
+}
+
+u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title)
+{
+    u32 n;
+    int i;
+
+    if (!m || !window || !open_now || x->cpu() != 0)
+        return 0;
+    if (!r) {
+        own_look();
+    } else {
+        n = OMK_PROF_NUM(r->prof);
+        if (r->prof == OMK_PROF_NONE || r->prof == OMK_PROF_CC || r->prof >= 0x20 || n < 1 || n > 3)
+            return 0;
+        look = *r;
+        i = look.wb >= 0 ? rs_wb_index(look.wb) : -1;
+        if (i >= 0 && !look.wb_shift) {     /* the shift the camera keeps for that white balance */
+            look.wb_shift = 1;
+            look.wb_ab = (s16)cad_setting_get(PMK_WB_AB + (u32)i);
+            look.wb_gm = (s16)cad_setting_get(PMK_WB_GM + (u32)i);
+        }
+        given = 1;
+        put(&look);
+    }
+    if (window == OMK_RAW_DIAL && heading(title))
+        LOG(OMK_LOG_WARN, "raw edit: the look's name not shown");
+    return number;
+}
+
+void cad_raw_ready(omk_mod *m, u32 gen)
+{
+    if (m)
+        mod_ready = gen;
+}
+
+const omk_prof_fx *cad_raw_fx(u32 *prof)
+{
+    if (!open_now || !given)
+        return 0;
+    *prof = look.prof;
+    return &look.fx;
+}
+
+static void raw_orig(void *data, void *ctx)
+{
+    (void)data;
+    *(int *)ctx = 0;                        /* nobody took it */
+}
+
+/* The event to the modules; 1 - one took it */
+static int tell(u32 what, u32 key, s32 steps)
+{
+    omk_ev_raw_edit d;
+    int taken = 1;
+
+    d.what = what;
+    d.key = key;
+    d.steps = steps;
+    window = what != OMK_RAW_CLOSE ? (int)what : 0;
+    x->ev_raise(self, ev_raw_edit, &d, raw_orig, &taken);
+    window = 0;
+    return taken;
+}
+
+void cad_raw_close(void)
+{
+    if (!open_now)
+        return;
+    open_now = 0;
+    given = 0;
+    SB->gen = 0;
+    tell(OMK_RAW_CLOSE, 0, 0);
+}
+
+/* The camera makes the preview of "Current" again: 0x60f4f9f3..0x60f4fa4e, as the screen does when it opens */
+static int preview_again(void)
+{
+    cad_regs r;
+    u32 o = cad_raw_edit(), vt, fn;
+
+    if (!ram_ptr(o))
+        return -1;
+    vt = *(volatile u32 *)o;
+    fn = ram_ptr(vt) ? *(volatile u32 *)(vt + PREVIEW_AT) : 0;
+    if (fn < CODE_LO || fn >= CODE_HI)
+        return -1;
+    r.d0 = *(volatile u32 *)AREA_D0;
+    r.d1 = 0;
+    r.a0 = o;
+    r.a1 = *(volatile u32 *)AREA_A1;
+    if (cad_call_regs(fn, &r))
+        return -2;
+    o = cad_raw_common();
+    if (ram_ptr(o)) {
+        *(volatile u32 *)(o + 104) = GUI_REQ_PREVIEW;
+        *(volatile u16 *)(o + 108) = 0;
+    }
+    return 0;
+}
+
+/* A dial on a Yes / No screen of this class (GUI task). Its result: 0 - the screen stays as it is */
+void cad_hook_raw_key(cad_regs *r)
+{
+    u32 dial = r->d0 & 0xffff;
+    int rc, front;
+
+    if (!open_now || x->cpu() != 0 || *(volatile u16 *)(r->a0 + SCREEN_ID) != SCREEN_CURRENT ||
+        (dial != DIAL_REAR && dial != DIAL_FRONT)) {
+        r->result = cad_call_regs(KEY_STOCK, r);
+        return;
+    }
+    r->result = 0;
+    if (!cad_raw_free())                      /* the preview before is still being made: the turn is not counted */
+        return;
+    front = dial == DIAL_FRONT;             /* this screen counts the front dial the other way round than the picture mode one */
+    if (!tell(OMK_RAW_DIAL, front ? OMK_KEY_DIAL_FRONT : OMK_KEY_DIAL_REAR, front ? -(s16)r->d1 : (s16)r->d1)) {
+        r->result = cad_call_regs(KEY_STOCK, r);
+        return;
+    }
+    rc = preview_again();
+    if (rc)
+        LOG(OMK_LOG_WARN, "raw edit: the preview not asked for again (%d)", rc);
+}
+
+/* The start of "Current", before the camera's own (GUI task) */
+void cad_hook_raw_start(cad_regs *r)
+{
+    if (x->cpu() == 0) {
+        cad_raw_close();                    /* never two */
+        open_now = 1;
+        own_look();
+        tell(OMK_RAW_OPEN, 0, 0);
+        LOG(OMK_LOG_INFO, "raw edit: starts %s", !SB->gen ? "with no profile" : given ? "with a module's look" :
+            "with the profile in force");
+    }
+    r->result = cad_call_regs(START_STOCK, r);
+}
+
+void cad_hook_raw_end(cad_regs *r)
+{
+    r->result = cad_call_regs(END_STOCK, r);
+    if (x->cpu() == 0) {
+        cad_raw_close();
+        cad_raw_gui();
+    }
+}
+
+/* The allocator's layout for the edit's next development. Some looks need the large layout as the ART filters
+ * do (large_look); it follows the camera's stored picture mode, which is not the look's. The camera's play task sets it itself
+ * for its Image Overlay and RAW to YC (0x614de144, 0x614de2ff), with a RAW loaded, before the job, and has it follow the
+ * settings again after it (0x614de2b4, 0x614de364): the same two calls. 1 - there */
+static int alloc_need(int large)
+{
+    if (large && *(volatile u16 *)ALLOC_MODE != 1) {
+        SB->large = 1;
+        cad_alloc_mode(1);
+    } else if (!large && SB->large) {
+        SB->large = 0;
+        cad_alloc_own();
+    }
+    return !large || (*(volatile u16 *)ALLOC_MODE == 1 && !(*(volatile u16 *)ALLOC_FLAGS & 2));
+}
+
+/* What needs it: a monochrome development, and core's still effects (its textures and the effects in RAW) */
+static int large_look(const caddrv_raw *r)
+{
+    const omk_prof_fx *f = &r->fx;
+
+    return OMK_PROF_IS_MONO(r->prof) || f->grain || f->optics[0] || f->optics[1] || f->clarity || f->shading ||
+           f->pinhole || f->white_edge || f->art;
+}
+
+/* GUI task: no edit any more - the layout by the settings again */
+void cad_raw_gui(void)
+{
+    if (!open_now && SB->large)
+        alloc_need(0);
+}
+
+/* The play task, any CPU: S of a RAW edit is filled. No core call here, nothing cached but S */
+void cad_raw_shot(u8 *s, u32 kind)
+{
+    caddrv_raw r;
+    const volatile u8 *a = (const volatile u8 *)&SB->look;
+    u32 gen = SB->gen, i, ms = 0, did;
+
+    if ((kind & 0xffff) != 0 || !gen) {
+        alloc_need(0);
+        return;
+    }
+    while (SB->ready != gen && SB->gen == gen && ms < OMK_STILLREADY_MAX_MS) {
+        cad_sleep(WAIT_STEP_MS);
+        ms += WAIT_STEP_MS;
+    }
+    for (i = 0; i < sizeof(r); i++)
+        ((u8 *)&r)[i] = a[i];
+    if (SB->gen != gen)
+        did = DID_CHANGED;                  /* left meanwhile: the camera's own */
+    else if (SB->ready != gen)
+        did = DID_CUT;
+    else if (s[RS_ART_BKT] == 1)
+        did = DID_ART;
+    else if (!alloc_need(large_look(&r)) && OMK_PROF_IS_MONO(r.prof))
+        did = DID_ALLOC;                    /* a monochrome development would wait for memory for ever */
+    else {
+        raw_fields(s, &r);
+        did = DID_LOOK;
+    }
+    SB->did = did;
+    SB->did_ms = ms;
+    SB->did_gen = gen;
+    SB->count++;
+}
+
+/* Core task, every 50 ms: a look whose tables (the module's word) and effects are in force is ready; what the play task
+ * did, logged; an edit whose end was not seen is over once the camera shoots */
+void cad_raw_service(void)
+{
+    static const char *const what[] = {"?", "made with the look", "without the look: not ready in time",
+                                       "without the look: no memory for a monochrome one", "ART bracketing",
+                                       "without the look: the edit was left"};
+    u32 gen = SB->gen, app = 0, keys = 0, n = SB->count;
+
+    if (n != said) {
+        said = n;
+        LOG(SB->did == DID_LOOK ? OMK_LOG_INFO : OMK_LOG_WARN, "raw edit: %s (look %u, waited %u ms)",
+            what[SB->did <= DID_CHANGED ? SB->did : 0], SB->did_gen, SB->did_ms);
+    }
+    if (!open_now)
+        return;
+    if (gen && SB->ready != gen && (!given || mod_ready == gen) && !cad_fx_on_its_way())
+        SB->ready = gen;
+    if (x->ui_state(&app, &keys) >= 0 && app == STATE_SHOOTING) {
+        LOG(OMK_LOG_INFO, "raw edit: over (the camera shoots)");
+        cad_raw_close();
+    }
+}
+
+int cad_raw_reserve(void)
+{
+    static const u8 shot[5] = {0xcd, 0x58, 0x05, 0x00, 0x00};
+
+    return x->hook_word(cad_claim, KEY_WORD, KEY_STOCK, (u32)cad_tramp_raw_key) ||
+           x->hook_word(cad_claim, END_WORD, END_STOCK, (u32)cad_tramp_raw_end) ||
+           x->hook_word(cad_claim, START_WORD, START_STOCK, (u32)cad_tramp_raw_start) ||
+           cad_jump(SHOT_SITE, shot, cad_tramp_raw_shot);
+}

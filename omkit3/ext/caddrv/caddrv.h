@@ -1,6 +1,6 @@
 /* CADDRV: Caduceus's platform extension for OMKit 0.3.0 on OM-5 Mark II 1.1 (OMKIT\EXT\CADDRV.OMX). The public side
- * for modules: the service "caddrv.ui" (svc_find) and the named events "caddrv.pm_key", "caddrv.pm_entry" and
- * "caddrv.prof_change" (on_named).
+ * for modules: the service "caddrv.ui" (svc_find) and the named events "caddrv.pm_key", "caddrv.pm_entry",
+ * "caddrv.prof_change" and "caddrv.raw_edit" (on_named).
  *
  * Everything here is what the Caduceus queue on OMKit 0.2.0 added to core as API 21..51 (omkit/patches 0001..0094 on the
  * claude/gracious-hawking-m2yccw line), moved out of core into a card file: the same functions, the same arguments,
@@ -12,10 +12,11 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 4                /* 2: prof_effects; 3: visit_wake; 4: pm_listed */
+#define CADDRV_SVC_VERSION 5                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
+#define CADDRV_EV_RAW_EDIT "caddrv.raw_edit"
 
 #ifndef OMK_PROF_CC
 #define OMK_PROF_CC 0x20                    /* the stock Color Creator (pm_select, pm_mode, pm_name) */
@@ -162,6 +163,33 @@ typedef struct omk_prof_fx {
 #define OMK_ART_MAX 7
 #endif
 
+/* The camera's own RAW editing in Play (RAW Data Edit, Current: a new JPEG from a RAW with the camera's settings), service
+ * version 5. Its Yes / No preview is made with the picture profile in force, or with the look a module gives (raw_look).
+ * Event "caddrv.raw_edit": OPEN - it starts, before its first preview; DIAL - a dial turned on the Yes / No preview: a
+ * REPLACE handler that does not call next takes it, and the camera makes the preview again with the look given by then
+ * (nobody's: the camera moves its Yes / No); CLOSE - it is over (saved, left, the shutter, power off): the look is
+ * dropped. OPEN and DIAL come in the GUI task, CLOSE there or in the core task (both CPU 0). Phases: REPLACE */
+#define OMK_RAW_OPEN 1
+#define OMK_RAW_DIAL 2
+#define OMK_RAW_CLOSE 3
+typedef struct {
+    u32 what;                               /* OMK_RAW_* */
+    u32 key;                                /* OMK_KEY_DIAL_FRONT or _REAR, else 0 */
+    s32 steps;                              /* as omk_ev_pm_key */
+} omk_ev_raw_edit;
+/* A look for a RAW edit: a Colour or Monochrome Profile's shot with these values in place of the profile's own cells,
+ * which are not touched. Values as the cells hold them (prof_write) */
+typedef struct caddrv_raw {
+    u32 prof;                               /* OMK_PROF_COLOR(n) or OMK_PROF_MONO(n): its kind and number */
+    s16 sat[12], contrast, sharp;           /* sharp: OMK_SHARP_MIN.. for a Colour Profile */
+    s16 high, mid, shadow;
+    s16 filter, toning, level, grain, shading;  /* Monochrome only, else 0 */
+    s16 wb;                                 /* white balance as setting 1578; -1 the camera's own, shift included */
+    s16 kelvin;                             /* with wb 9 */
+    s16 wb_shift, wb_ab, wb_gm;             /* wb_shift 1: this shift, whatever wb is; 0 the camera's */
+    omk_prof_fx fx;                         /* the effects (prof_effects) */
+} caddrv_raw;
+
 typedef struct caddrv_ui {
     u32 version, size;
     /* 0.2.0 API 21: how long the picture mode screen stays open after its last input (ms 1000..32767, 0 the camera's) */
@@ -197,6 +225,13 @@ typedef struct caddrv_ui {
      * unticked mode and for one the shooting mode refuses). 1 ticked (Natural always); 0 not; -1 no such mode; -2 not
      * on CPU 0; -3 the firmware's table is not as we know it */
     int (*pm_listed)(u32 prof);
+    /* Version 5: the RAW edit under way takes look r (copied; 0 - the profile in force again) and shows title (0 or "" -
+     * the camera's) in its heading. From the event "caddrv.raw_edit" (OPEN, DIAL) only. The look's number (> 0): the
+     * camera develops with it once raw_ready says that the module's colour tables for it are in force; 0 refused (not in
+     * such an event, no such profile, not hooked) */
+    u32 (*raw_look)(omk_mod *m, const caddrv_raw *r, const char *title);
+    /* Core task: the colour tables that look `gen` needs are in force (or it needs none) */
+    void (*raw_ready)(omk_mod *m, u32 gen);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an

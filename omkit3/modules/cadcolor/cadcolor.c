@@ -125,6 +125,9 @@ static s16 grain_tile[RX_GRAIN_TYPES];      /* each grain type's tile: its numbe
  * task between frames, read by the core task's step; a torn read lasts one step (dirty is set again after it) */
 static prof_t preview;
 static volatile int preview_k = -1;
+static volatile int raw_on;                 /* a RAW edit in Play is under way (rawedit.h): it may hold the preview ... */
+static volatile u32 raw_gen;                /* ... and its look's number at CADDRV (raw_look), 0 none */
+static volatile int raw_mono_on;            /* ... a monochrome one: no tables of ours */
 static const prof_t *settings(u32 n) { return (int)n - 1 == preview_k ? &preview : &prof[n - 1]; }
 
 /* Looks: the file's, and per profile the look it holds (stored as {index + 1, name}; 0 - none) */
@@ -711,11 +714,10 @@ static void effects_of(u32 k, const signed char *x)
     fx_send(k, x);
 }
 
-/* Round 49: the effects of x on slot k's picture mode, own_x not changed (a preview's, effects_of's) */
-static void fx_send(u32 k, const signed char *x)
+/* The effects of x (0: none) as CADDRV takes them */
+static omk_prof_fx fx_of(const signed char *x)
 {
     omk_prof_fx fx;
-    int rc;
 
     for (u32 i = 0; i < sizeof(fx); i++)
         ((u8 *)&fx)[i] = 0;
@@ -755,6 +757,15 @@ static void fx_send(u32 k, const signed char *x)
                 fx.tile = grain_tile[x[RX_GRAIN_TYPE]];
         }
     }
+    return fx;
+}
+
+/* Round 49: the effects of x on slot k's picture mode, own_x not changed (a preview's, effects_of's) */
+static void fx_send(u32 k, const signed char *x)
+{
+    omk_prof_fx fx = fx_of(x);
+    int rc;
+
     rc = cad->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
     if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge || fx.art))
         api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
@@ -1111,11 +1122,9 @@ enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_V1, MFX_
 static signed char mono_fx[PROFILES][MFX_N];
 static volatile int mfx_job;
 
-static void mono_fx_send(u32 k)
+static omk_prof_fx mono_fx_of(const signed char m[MFX_N])
 {
     omk_prof_fx fx;
-    const signed char *m = mono_fx[k];
-    int rc;
 
     for (u32 i = 0; i < sizeof(fx); i++)
         ((u8 *)&fx)[i] = 0;
@@ -1131,6 +1140,14 @@ static void mono_fx_send(u32 k)
     fx.pinhole = (u8)m[MFX_PINHOLE];
     fx.white_edge = (u8)m[MFX_WEDGE];
     fx.shading = m[MFX_SHADING];            /* CADDRV gives it only with a mask: alone it is the camera's own */
+    return fx;
+}
+
+static void mono_fx_send(u32 k)
+{
+    omk_prof_fx fx = mono_fx_of(mono_fx[k]);
+    int rc;
+
     rc = cad->prof_effects ? cad->prof_effects(self, OMK_PROF_MONO(k + 1), &fx) : -2;
     if (rc && (fx.optics[0] || fx.optics[1] || fx.clarity || fx.pinhole || fx.white_edge || fx.art))
         api->log(self, OMK_LOG_WARN, "monochrome profile %u: effects kept, not rendered (%d)", k + 1, rc);
@@ -1156,6 +1173,17 @@ static void mono_fx_write(void *arg)
         api->log(self, OMK_LOG_WARN, "studio: %s not written", MFX_FILE);
 }
 
+static void mono_fx_values(const struct mono_look *l, signed char v[MFX_N])
+{
+    v[MFX_HALATION] = l->v[MC_HALATION];
+    v[MFX_GLOW] = l->v[MC_GLOW];
+    v[MFX_PINHOLE] = l->v[MC_PINHOLE];
+    v[MFX_WEDGE] = l->v[MC_WEDGE];
+    v[MFX_SHADING] = l->v[MC_SHADING];
+    v[MFX_CLARITY] = l->v[MC_CLARITY];
+    v[MFX_ART] = l->v[MC_ART];
+}
+
 /* After an apply of look l to Monochrome Profile k: its effects, given and kept when they change */
 static void mono_fx_set(u32 k, const struct mono_look *l)
 {
@@ -1164,13 +1192,7 @@ static void mono_fx_set(u32 k, const struct mono_look *l)
 
     if (k >= PROFILES || !l)
         return;
-    v[MFX_HALATION] = l->v[MC_HALATION];
-    v[MFX_GLOW] = l->v[MC_GLOW];
-    v[MFX_PINHOLE] = l->v[MC_PINHOLE];
-    v[MFX_WEDGE] = l->v[MC_WEDGE];
-    v[MFX_SHADING] = l->v[MC_SHADING];
-    v[MFX_CLARITY] = l->v[MC_CLARITY];
-    v[MFX_ART] = l->v[MC_ART];
+    mono_fx_values(l, v);
     for (u32 i = 0; i < MFX_N; i++) {
         same &= mono_fx[k][i] == v[i];
         mono_fx[k][i] = v[i];
@@ -5161,6 +5183,8 @@ static void held_commit(unsigned job)
     api->log(self,OMK_LOG_INFO,"%s %u: holds %s now; its tables and files once the card is free",dest_word(),k+1,z);
 }
 
+#include "rawedit.h"
+
 static void step(void *ctx)
 {
     (void)ctx;
@@ -5201,16 +5225,16 @@ static void step(void *ctx)
         fx_send(k,own[k].on?own_x[k]:0);
     }
     if(!visit && ws_commit_due && !archive_job)ws_commit(1);   /* the visit ended with changes unsaved: saved now */
-    if(!visit && preview_k>=0){preview_k=-1;dirty=1;}   /* see-through's preview ends with the visit */
+    if(!visit && !raw_on && preview_k>=0){preview_k=-1;dirty=1;}   /* see-through's preview ends with the visit */
     if(!visit && cp_k>=0 && !cp_due){      /* a half-press, sleep: no window to put the profile's own back */
         api->log(self,OMK_LOG_WARN,"studio: the visit ended over a preview: Colour Profile %d keeps its camera settings "
                  "until the next key",cp_k+1);
         cp_due=1;
         if(cp_lent>=0)api->log(self,OMK_LOG_WARN,"studio: and the camera stays on it (lent from Natural) until then");
     }
-    if(custom_on && !visit)custom_poll();   /* not under a visit: its draft and preview stay as they are */
+    if(custom_on && !visit && !raw_on)custom_poll();   /* not under a visit: its draft and preview stay as they are */
     if(names_on)names_poll();
-    publish(target(mode_now()));
+    raw_publish(target(mode_now()));
 }
 
 int module_init(const omk_api *a, omk_mod *m)
@@ -5280,6 +5304,8 @@ int module_init(const omk_api *a, omk_mod *m)
         api->log(self, OMK_LOG_WARN, "the control panel entry is not available: Studio opens with INFO only");
         scp_on = 0;
     }
+    if (studio_on && cad->raw_look && api->on_named(self, CADDRV_EV_RAW_EDIT, OMK_PH_REPLACE, 0, on_raw, 0))
+        api->log(self, OMK_LOG_WARN, "the RAW edit event is not available: no recipes on a RAW in Play");
     scope = api->cfg_str(self, "scope", "both");
     if (scope[0] == 'l')
         isp_scope = OMK_ISP_LIVE;

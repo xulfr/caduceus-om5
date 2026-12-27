@@ -1,0 +1,59 @@
+# The camera's RAW Data Edit, and a picture profile in it (E148 1.1)
+
+2026-12-27. For the owner's idea of 2026-12-26: pick a picture in Play, choose a recipe, get a new JPEG made from its RAW in the camera.
+Decision and design: `omkit3/DECISIONS.md` D118. Code: `omkit3/ext/caddrv/raw.c`, `rawshot.h`, `omkit3/modules/cadcolor/rawedit.h`.
+**Not camera-tested.** Addresses are runtime addresses. Marked: *static* (read in the code), *emulator* (OM-Emu `main` `7b8ada8b`).
+
+## What the camera does
+
+- Play, a RAW, OK, RAW Data Edit, Current / Custom 1 / Custom 2 / ART BKT. "Current" develops the RAW with the camera's present
+  settings. It is the normal still development (job type `0x1000`, P+19 = 1), so the ISP tables and `core.stills_fx` reach it (*static*;
+  OMKit's docs have grain on a RAW edit from the camera).
+- The shooting parameters S of the edit are filled by `0x614ce7d9`, called from `0x614ce471` (start, each preview and its picture),
+  `0x614ce696` (ART bracketing) and `0x614ce778` (to a computer). a2 = S, u16 at a3+16 = the kind: 0 Current, 1 and 2 Custom, 4 ART BKT, 7
+  pixel shift (*static*).
+- A Colour or Monochrome Profile is stored as Natural, so "Current" gave a plain Natural JPEG, whatever recipe was in use. For a recipe on
+  Color Creator the mode is the camera's own and S says so already (*static*).
+- S for a RAW edit has the same layout as for a photo (`0x614d06ee` does what `0x602c8139` does): mode at `+0x703f`, number `+0x705d`,
+  hue saturations `+0x7044`, tone `+0x731d..f`. White balance: `+0x7012` kind (0 auto, 1 preset, 2 custom, 3 Kelvin, 4 underwater), `+0x700e`
+  preset code, `+0x7010` Kelvin, `+0x708c` custom number, `+0x706c` / `+0x706e` the shifts. Read by calling the filling on an empty block after each
+  value of settings 1578, 1632 and the shifts (*emulator*).
+
+## The screen
+
+- The Yes / No over the preview is class `0x612a161c`; its dials' method is the word `0x612a162c` = `0x60f17b99` (d0: 11 rear, 12 front;
+  d1 steps). u16 at the object +200: 223 over Current, 224 over Custom. The stock method moves Yes / No. The front dial counts the other way
+  round than on the picture mode screen (*emulator*). `0x612a2f2c` (218) is the screen before it, not this one.
+- The edit object: `0x608e2f8f`, table `0x60bb5d70`: +8 end `0x608e3130`, +16 preview `0x608e32e0`, +24 save, +32 start `0x608e35bb`. A preview is asked for
+  as `0x60f4f9f3` does when the screen opens; the GUI's common object (`0x60d5a235`) then has 26 at +104 and 0 at +108. The getters `0x608e2f8f`,
+  `0x608fef69`, `0x60875492` and `0x60d5a235` have no prologue of their own: `call` with the frame given, never `calls`.
+- The heading is the GUI's shared data 202 (448 bytes; get `0x60d42f19`, put `0x60d42f31`). Its first item: u16 type (4 a text by number, 5 the text
+  itself from +12), +4 the number (569, "RAW Data Edit"). Putting it with a1 = 1 redraws the heading at once. Replacing the string of 569
+  does not redraw it (*emulator*).
+
+## The image allocator
+
+- Mode 1 (large) is needed by a monochrome development, which waits for memory for ever in mode 2 (OMKit's docs, camera), and by core's
+  textures. The mode follows the stored picture mode, not S: with the camera on Natural or a Colour Profile it is 2 in Play (*emulator*).
+- The plain RAW edit request does not change it. The camera's own play task does so for Image Overlay and RAW to YC: `0x604131dc(1)` before the job
+  (`0x614de144`, `0x614de2ff`), `0x604262be` after it (`0x614de2b4`, `0x614de364`), with a RAW loaded (*static*). With memory still in use the switch is
+  only noted (u16 `0xa263fbd8`, bit 1) and done when the memory comes back.
+
+## Checked
+
+- `omkit/emu/raw_edit.py`, six cases, whole card on OM-Emu `main`: the dials, headings and requests; S at each step (mode, number,
+  allocator 2, 1 and 2 again); the tables on and off; a save, Exit, Reset; the edit with a Colour and with a Monochrome Profile in use.
+- Host: `test_raw.c` (S), `test_rawedit.c` (lists, tables before the camera may develop, everything back), `test_fx.c`, `test_claims.c`.
+- OMKit's `tools/hookcheck.py` on `0x614ce874`: one whole 5-byte instruction, no branch into it; "Review" for the displaced call, which the trampoline makes itself.
+
+## Open: only the camera can tell
+
+- OM-Emu develops no picture. Colours, effects and the saved file have not been seen.
+- That the switch to the large layout is there in time with this RAW loaded. If not, the edit is made without the recipe and the log says so; it
+  does not wait for memory.
+- The time a preview takes, and whether a fast turn of the dial feels slow: a turn made while a preview is being made is not counted.
+- The camera's own gamma and tone, on which a recipe's curve and tints are laid, are only known from a development or Live View. After power-on
+  straight into Play the edit's first preview tells them, before any dial. If that preview was an ART filter's, the first recipe is
+  made without its curve and tints and the next one is right (it does not wait: only a development could end that wait).
+- Which RAW files the camera takes: its own rule, unchanged. High Res Shot files are not covered here.
+- A saved JPEG in Play is only decoded for display: nothing found here applies tables to it.

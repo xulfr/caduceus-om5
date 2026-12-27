@@ -2,6 +2,7 @@
 # Calls and jumps to firmware addresses are 32-bit PC-relative fields: the extension's second relocation list
 # (tools/mkmod.py --ext), corrected by the loader.
 	.text
+	.global	_cad_tramp_raw_key, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
 	.global	_cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
 
@@ -162,6 +163,131 @@ _cad_tramp_touch:
 	ret	[d2,d3,a2,a3],28
 1:	clr	d0
 	ret	[d2,d3,a2,a3],28
+
+# The RAW edit (raw.c). Three methods reached through their class's table (word hooks): the Yes / No preview screen's dials,
+# the edit's start and its end. The registers as cad_regs to C, its result back in d0
+_cad_tramp_raw_key:
+	mov	_cad_hook_raw_key,a1
+	bra	raw_method
+_cad_tramp_raw_end:
+	mov	_cad_hook_raw_end,a1
+	bra	raw_method
+_cad_tramp_raw_start:
+	add	-24,sp				# its a1 is an argument: kept
+	mov	a1,(12,sp)
+	mov	_cad_hook_raw_start,a1
+	bra	raw_regs
+raw_method:
+	add	-24,sp
+raw_regs:
+	mov	d0,(0,sp)
+	mov	d1,(4,sp)
+	mov	a0,(8,sp)
+	mov	sp,a0
+	mov	a0,d0
+	add	-32,sp
+	calls	(a1)
+	add	32,sp
+	mov	(20,sp),d0			# result
+	add	24,sp
+	rets
+
+# d0 a function, d1 cad_regs: called with their d0, d1, a0, a1; its d0
+_cad_call_regs:
+	movm	[d2,d3,a2,a3],(sp)
+	mov	d0,a2
+	mov	d1,a3
+	add	-16,sp
+	mov	(0,a3),d0
+	mov	(4,a3),d1
+	mov	(8,a3),a0
+	mov	(12,a3),a1
+	calls	(a2)
+	add	16,sp
+	movm	(sp),[d2,d3,a2,a3]
+	rets
+
+# -> d0: the RAW edit's object; the GUI's common object. Reached by `call` alone (no prologue of their own)
+_cad_raw_edit:
+	add	-8,sp
+	call	raw_edit_get,[],4
+	mov	a0,d0
+	add	8,sp
+	rets
+_cad_raw_common:
+	add	-8,sp
+	call	raw_gui_get,[],4
+	mov	a0,d0
+	add	8,sp
+	rets
+
+# The image allocator's layout: d0 1 the large one (what the camera's own Image Overlay and RAW to YC call before their job),
+# ... and by the camera's settings again (what they call after it)
+_cad_alloc_mode:
+	add	-4,sp
+	call	alloc_mode_set,[d2],24
+	add	4,sp
+	rets
+_cad_alloc_own:
+	add	-4,sp
+	call	alloc_mode_own,[],4
+	add	4,sp
+	rets
+
+# d0 the id of a piece of the GUI's shared data, d1 where to, (12,sp) its size: copied; 1 done, 0 not
+_cad_raw_head_get:
+	mov	d1,a0
+	mov	(12,sp),d1
+	add	-8,sp
+	call	raw_data_get,[],4
+	add	8,sp
+	exthu	d0
+	rets
+
+# d0 the id, d1 its size, (12,sp) from where: set, and the parts of the screens that show it told; 1 done, 0 not
+_cad_raw_head_put:
+	mov	(12,sp),a0
+	mov	1,a1
+	add	-4,sp
+	call	raw_data_put,[d2,a2],16
+	add	4,sp
+	exthu	d0
+	rets
+
+# -> d0: 1 - the component behind the RAW edit takes a request now, 0 it is still at the one before
+_cad_raw_free:
+	add	-8,sp
+	call	raw_comp_get,[],4		# a0
+	call	raw_comp_free,[],4
+	add	8,sp
+	rets
+
+# d0 ms: the firmware's task sleep (the RAW edit's task)
+_cad_sleep:
+	add	-4,sp
+	call	f_sleep,[d2],8
+	add	4,sp
+	rets
+
+# The RAW edit's shooting parameters just filled (0x614ce874, in 0x614ce7d9): S to cad_raw_shot(S, kind), every register
+# kept; then the displaced call and the one after it
+_cad_tramp_raw_shot:
+	movm	[d2,d3,a2,a3,other],(sp)
+	mov	psw,d0
+	add	-4,sp
+	mov	d0,(sp)
+	mov	a2,d0				# S
+	movhu	(16,a3),d1			# 0 Current, 1 and 2 Custom, 4 ART bracketing, 7 pixel shift
+	add	-32,sp
+	call	_cad_raw_shot,[],0
+	add	32,sp
+	mov	(sp),d0
+	add	4,sp
+	mov	d0,psw
+	movm	(sp),[d2,d3,a2,a3,other]
+	movbu	(28735,a2),d0			# the mode, as the look has it
+	call	raw_shot_art,[],0
+	jmp	raw_shot_back
 
 	.data
 	.balign	4

@@ -2,7 +2,7 @@
  * the picture mode screen's keys and entry, visits, profile writes and picks, the mode names, the screen timeout -
  * as a card file on OMKit 0.3.0: every firmware change through core's hook broker - one claim of the sites its file
  * declares (res/claims.txt), committed as ext_init's last step - and core's own platform events and services
- * (omk_om5m2.h, omk_draw.h) where core holds the site; the modules' side as the service "caddrv.ui" and three named
+ * (omk_om5m2.h, omk_draw.h) where core holds the site; the modules' side as the service "caddrv.ui" and four named
  * events. Without the card file the camera runs as stock OMKit.
  * Settings ([CADDRV] in OMKIT.INI): touch = hold | pass, touch_log = on (draw.c). */
 #include "cad.h"
@@ -13,7 +13,7 @@ const omk_api *api;
 omk_mod *self;
 const omk_ext_api *x;
 u32 cad_ready;
-u32 ev_pm_key, ev_pm_entry, ev_prof_change;
+u32 ev_pm_key, ev_pm_entry, ev_prof_change, ev_raw_edit;
 
 static const caddrv_ui table = {
     CADDRV_SVC_VERSION, sizeof(caddrv_ui),
@@ -26,6 +26,7 @@ static const caddrv_ui table = {
     cad_prof_effects,
     cad_visit_wake,
     cad_pm_listed,
+    cad_raw_look, cad_raw_ready,
 };
 
 int cad_claim = -1;
@@ -92,6 +93,8 @@ static void s1_service(void)
 static void on_power(u32 event, void *ctx)
 {
     (void)ctx;
+    if (event == OMK_POWER_OFF || event == OMK_POWER_SLEEP)
+        cad_raw_close();
     if (event == OMK_POWER_OFF)
         cad_visit_revoke(OMK_VISIT_END_OFF);
     else if (event == OMK_POWER_SLEEP)
@@ -119,6 +122,7 @@ static void tick(void *ctx)
         cad_fx_service();
     }
     cad_fx_ready_service();
+    cad_raw_service();
     s1_service();
 }
 
@@ -142,7 +146,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         x->ev_declare(self, CADDRV_EV_PM_ENTRY, OMK_PH_NOTIFY_BEFORE | OMK_PH_REPLACE | OMK_PH_NOTIFY_AFTER,
                       sizeof(omk_ev_pm_entry), install_none, &ev_pm_entry) ||
         x->ev_declare(self, CADDRV_EV_PROF_CHANGE, OMK_PH_NOTIFY_BEFORE | OMK_PH_NOTIFY_AFTER,
-                      sizeof(omk_ev_prof_change), install_none, &ev_prof_change))
+                      sizeof(omk_ev_prof_change), install_none, &ev_prof_change) ||
+        x->ev_declare(self, CADDRV_EV_RAW_EDIT, OMK_PH_REPLACE, sizeof(omk_ev_raw_edit), install_none, &ev_raw_edit))
         return 2;
     rc = cad_pmkey_install();               /* the screen's keys: the base of visits, profile writes and picks */
     if (rc) {
@@ -156,6 +161,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         LOG(OMK_LOG_WARN, "core has no drawing service (core.draw): visits open, nothing of theirs is drawn");
     if (cad_ut_reserve() || cad_trash_reserve() || cad_names_reserve() || cad_touch_reserve())
         return 3;                           /* words switched later: the timeout, the trash button, the mode names, touch */
+    if (cad_raw_reserve())                  /* optional: without it the camera's RAW editing is its own */
+        LOG(OMK_LOG_WARN, "no profiles in the RAW editing of Play: the firmware's code there is not as expected");
     entry = cad_entry_install();            /* optional: without it Studio opens from the screen's own keys only */
     if (entry)
         LOG(OMK_LOG_WARN, "no entry from the control panel (%d)", entry);

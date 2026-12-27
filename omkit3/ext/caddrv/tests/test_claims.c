@@ -77,6 +77,7 @@ int main(void)
     static const u8 pmkey[5] = {0xcf, 0xf0, 0xf8, 0xfe, 0xc8};  /* pmkey.c cad_pmkey_install */
     static const u8 built[5] = {0xdd, 0x2d, 0xac, 0xa1, 0xff};  /* pmkey.c cad_entry_install */
     static const u8 scp[5] = {0xdd, 0xd8, 0x5a, 0x04, 0x00};
+    static const u8 shot[5] = {0xcd, 0x58, 0x05, 0x00, 0x00};
     const claim *c;
     u32 i, k, a, ms;
 
@@ -88,6 +89,10 @@ int main(void)
     CHECK((c = find("jump", 0x60ecf516)) && c->n >= 5 && !memcmp(c->b, scp, 5));
     /* the words and regions CADDRV switches */
     CHECK((c = find("word", 0x61234464)) && c->word == 0x60ed6476);         /* pmkey.c PM_DELETE_WORD, its stock */
+    CHECK((c = find("jump", 0x614ce874)) && c->n == 5 && !memcmp(c->b, shot, 5));   /* raw.c SHOT_SITE */
+    CHECK((c = find("word", 0x612a162c)) && c->word == 0x60f17b99);         /* raw.c KEY_WORD, END_WORD, START_WORD */
+    CHECK((c = find("word", 0x60bb5d78)) && c->word == 0x608e3130);
+    CHECK((c = find("word", 0x60bb5d90)) && c->word == 0x608e35bb);
     CHECK(find("region", 0x620c8984));                                         /* draw.c TP_CB */
     CHECK(find("region", 0xa407f540 - 0x40000000) && find("region", 0xa407f540 - 0x40000000 + 0x7fffc));   /* prof.c */
     /* the timer's words: each declared, together the stock time at every site */

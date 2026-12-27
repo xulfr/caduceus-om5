@@ -14,7 +14,7 @@ extern const omk_api *api;
 extern omk_mod *self;
 extern const omk_ext_api *x;
 extern u32 cad_ready;                       /* the modules are loaded and their handlers in (the first periodic call) */
-extern u32 ev_pm_key, ev_pm_entry, ev_prof_change;   /* the named events' ids */
+extern u32 ev_pm_key, ev_pm_entry, ev_prof_change, ev_raw_edit;   /* the named events' ids */
 
 #define LOG(level, ...) api->log(self, level, __VA_ARGS__)
 
@@ -99,11 +99,35 @@ void cad_prof_changed(u32 from, u32 to);
 int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);
 int cad_fx_install(void);                   /* fx.c: core.stills_fx taken (ext_init) */
 void cad_fx_service(void);                  /* fx.c: the profile in force as its subject (core task) */
+int cad_fx_on_its_way(void);                /* fx.c: 1 - what the subject's effects need is not there yet (core task) */
 void cad_fx_ready_service(void);            /* fx.c: core.stills_ready - the profile in force's key while its effects
                                                are on their way (core task, every 50 ms) */
 const omk_prof_fx *cad_fx_of(u32 prof);
 
+/* raw.c: the RAW edit in Play */
+u32 cad_call_regs(u32 fn, cad_regs *r);
+u32 cad_raw_edit(void);                     /* the firmware's RAW edit object; ... its GUI's common object */
+u32 cad_raw_common(void);
+void cad_alloc_mode(u32 mode);              /* the image allocator's layout: 1 the large one; ... the settings' own */
+void cad_alloc_own(void);
+u32 cad_raw_head_get(u32 id, void *to, u32 size);           /* the GUI's shared data `id`: copied out ... */
+u32 cad_raw_head_put(u32 id, u32 size, const void *from);    /* ... and set, the screens' parts told of it */
+int cad_raw_free(void);                     /* 1 - the RAW edit takes a request now */
+void cad_sleep(u32 ms);
+void cad_tramp_raw_key(void);
+void cad_tramp_raw_end(void);
+void cad_tramp_raw_start(void);
+void cad_tramp_raw_shot(void);
+int cad_raw_reserve(void);                  /* ext_init: its hooks into the claim; 0, or not this firmware's */
+u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title);
+void cad_raw_ready(omk_mod *m, u32 gen);
+void cad_raw_close(void);
+void cad_raw_service(void);                 /* core task, every 50 ms */
+void cad_raw_gui(void);                      /* GUI task, now and then: what an edit that is over left to do */
+const omk_prof_fx *cad_raw_fx(u32 *prof);   /* the look given to the RAW edit under way: its profile and effects, or 0 */
+
 /* prof.c */
+s32 cad_prof_sharp_now(u32 n);              /* Colour Profile n's stills Sharpness below -2, 0 none */
 int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);
 int cad_prof_read(omk_mod *m, const u16 *cells, s16 *values, u32 n);
 int cad_prof_settings_find(void);          /* core's om5m2.settings, from ext_init: 0 found */

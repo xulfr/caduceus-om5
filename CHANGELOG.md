@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recipes on a photo already taken: in Play, on a RAW, OK, RAW Data Edit, Current, the front dial goes through your recipes, the rear dial
+  through Colour, Film and Mono, and Yes saves a new JPEG with the one shown. Not camera-tested.
 - Studio no longer lists the picture modes and ART filters unticked in the camera's menu; with every ART filter unticked there is no
   Art list. Not camera-tested.
 - OM Kit's 32 film presets are in Studio on a Film list, and can be edited and saved as recipes. Once an edited film is saved,

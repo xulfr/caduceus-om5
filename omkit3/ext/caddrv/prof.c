@@ -289,6 +289,11 @@ int cad_prof_sharp(omk_mod *m, u32 prof, s32 value)
     return 0;
 }
 
+s32 cad_prof_sharp_now(u32 n)
+{
+    return n >= 1 && n <= 3 ? sharp_now[n] : 0;
+}
+
 /* ------------------------------------------------------------------------------------------------------------------
  * The mode names (0.2.0 API 40): Color Creator's and Colour Profiles 1..3's strings in the loaded language's table */
 #define MODE_NAMES 0x611b8d1c
@@ -417,6 +422,7 @@ static void on_ui_read(omk_ev *ev, void *data, void *ctx)
     (void)ev;
     (void)ctx;
     cad_pm_late();                          /* a screen opened before the hooks: its entry, late (pmkey.c) */
+    cad_raw_gui();
     if (d->value) {
         ui_mode_seen = d->value;
         ui_raw_seen = cad_setting_read(ID_COLORTONE) + 1;
