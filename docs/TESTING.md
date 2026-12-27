@@ -64,6 +64,9 @@ A new card gets the host tests and the emulator cases for what changed, not the 
 4. Put the tested commit in HANDOVER's "Emulator-tested to" line, so that the next card starts from there. Say in the reply to
    the owner which cases ran, not that "all tests pass".
 
+A change to the RAW edit in Play (`raw.c`, `rawshot.h`, `rawedit.h`) also gets `python3 omkit/emu/raw_edit.py`, six cases in about two
+minutes, on OM-Emu's `main` with `omkit/emu/om-emu-raw-play.patch`.
+
 | Change | What `pick.py` gives | Time |
 |---|---|---|
 | documentation, host tests | nothing | 0 |

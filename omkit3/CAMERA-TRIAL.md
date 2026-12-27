@@ -26,7 +26,7 @@ the first time anyone sees the result. Use photos taken as RAW or RAW+JPEG; no p
     Yes / No, as before. Turn the **front dial** one step: the heading says "Colour: Portra 400" (or your first recipe) and the preview is made
     again in its colours. Say about how many seconds that takes.
 19. On through a few recipes, then the **rear dial**: Film, Mono, and back. The preview follows the heading each time. A turn while a preview is
-    still being made does nothing; that is meant.
+    still being made does nothing; that is meant. If a Mono preview stays in colour, turn once more, and send the log.
 20. **Yes** on a colour recipe: a new JPEG. Take the same scene with that recipe in Studio, or compare with a photo that was taken with it: the
     colours agree. The same with a film and with a **mono** recipe.
 21. A recipe with glow, grain or halation: they are in the new JPEG (look at 100 %).

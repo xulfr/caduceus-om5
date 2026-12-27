@@ -1,6 +1,6 @@
 # OM-5 firmware development handover
 
-State at 2026-12-24. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
+State at 2026-12-27. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
 on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Where the work is
@@ -43,6 +43,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the combined card with patch 0056, Star Light's colour and
   rays and a Clarity that darkens (D115, D116), and without the picture modes unticked in the camera's menu (D117). It takes the place of the combined card and of
   0056-`81c2cf8b`; steps 14 to 17 are new. **Not camera-tested.** OM-Emu's `rawfx` (its pull request 4) needs a small change to run `FXN.DSP`.
+- **Recipes on a RAW in Play** (`caduceus3-0056-13fcebd5-debug-effects-strip.zip`, branch `claude/project-thread-lh8t9v`, SHA-256 `7042bfdd…0e28`): card 0056-`f19f827a`
+  and D118: in the camera's RAW Data Edit the dials choose a recipe for the new JPEG. Steps 18 to 24. **Not camera-tested.**
 
 ## Active work
 
@@ -65,9 +67,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `c006c52` (card 0056-`f19f827a`, 2026-12-24: what `pick.py` gave since `ef2f99e`: 26 strip cases with the new `unticked-modes`,
-  `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `studio-scp-natural`, `studio-scp-timeout`; presets with long file names
-  cannot be put on the emulated card). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
+- Emulator-tested to: `03ebf57` (card 0056-`13fcebd5`, 2026-12-27: `omkit/emu/raw_edit.py`'s six cases on OM-Emu `main` with the packed card; what `pick.py` gave
+  since `863b398`: 25 strip cases, `omkit-cadkeyt-keys`, `omkit-camera-card`, `omkit-camera-stillsfx`, `studio-scp-dest`, `studio-scp-natural`,
+  `studio-scp-timeout`, on a build one line of `rawedit.h` older, then `apply` and `gen-fx-colour` on the card's). Before it `c006c52` (card 0056-`f19f827a`). The whole set
+  last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
@@ -75,7 +78,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - MN10300 compiler: `python3 tools/dev/mn10300.py ensure` (a prebuilt copy from the private cache, or a build).
 - Ghidra: `python3 tools/ghidra/cache.py ensure` ([workflow](tools/ghidra/README.md)), about a minute.
 - Official firmware: `python3 tools/fetch_stock.py E148` (SHA-256 starts `9de5d77e`). Never commit it.
-- OM-Emu: `xulfr/om-emu`, branch `fix/e148-ipi-stride` (`bdb3347`).
+- OM-Emu: `xulfr/om-emu`, branch `fix/e148-ipi-stride` (`bdb3347`); its `main` starts a whole card itself (`omkit/emu/raw_edit.py`), but not `sess.mjs`'s cases.
 - Tests: [docs/TESTING.md](docs/TESTING.md).
 
 ## Rules that bind this work
