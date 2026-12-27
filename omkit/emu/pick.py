@@ -22,6 +22,7 @@ WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touc
                 ' gen-detail gen-base gen-fast')
 # the name of what changed in cadcolor (the first that matches): its strip cases
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
+    (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
     (r'\w*film\w*|bank_n|own_cells', 'films films-look-file'),             # D111: the Film list, the films' tables
     (r'foreign_looks|bank_\w+|BANK_\w+|(om3|ep7|OM3|EP7|lb)_?\w+', 'look-file-om3 look-file-ep7 films-look-file saves'),
     # stripui.h, what is drawn; the classic panels
@@ -60,6 +61,8 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
      'saves gen-saves-each-way gen-options-mono'),
     (r'(g|v|st|draw|mono_(chips|strip|row_text))_\w+|(sheet|edit|studio_edit|workspace|library|shelf)_\w+', 'gen-classic'),
 )]
+# cadcolor's files that only the photo uses (D118)
+PHOTO, PHOTO_FILES = 'gen-photo gen-photo-none', {'photojpg.c', 'photojpg.h', 'photocol.c', 'photocol.h', 'photoshow.h'}
 # any other file the cards are built from: strip cases, run_pmto cases, run_scp cases
 FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/fx\.c', ('gen-fx-colour', 'omkit-camera-stillsfx', '')),
@@ -156,7 +159,7 @@ def main():
         if f.startswith(CAD):
             by, unplaced = {}, []
             for name in sorted(changed_names(since, f)):
-                cases = next((c for r, c in AREAS if r.match(name)), None)
+                cases = PHOTO if Path(f).name in PHOTO_FILES else next((c for r, c in AREAS if r.match(name)), None)
                 by.setdefault(cases, []).append(name) if cases else unplaced.append(name)
             for cases, names in by.items():
                 strip.update(cases.split())

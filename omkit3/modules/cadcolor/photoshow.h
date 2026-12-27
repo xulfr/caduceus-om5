@@ -33,7 +33,7 @@ static struct {
     volatile int job;                       /* a turn is queued */
     /* the core task's */
     volatile int state, fail;
-    volatile u32 news;                      /* counts what the screen shows of this: the name, a failure, the first picture */
+    volatile u32 news;                      /* counts what the screen shows of this: the name, a failure, another picture */
     volatile int shown;                     /* a photo is on the screen: the texture, + 1 */
     char folder[9], name[13];
     u32 num, bytes;                         /* the file's number (its last four digits) */
@@ -272,7 +272,7 @@ static void ph_layer(int face)              /* + 1; 0 none */
     }
     rc=photo->show(self,face?&l:0);
     if(rc&&face){ph_failed(PHF_HERE);face=0;}
-    if(!!ph.shown!=!!face)ph.news++;
+    if(face||ph.shown)ph.news++;            /* the renderer takes another picture at the strip's next drawing alone */
     ph.shown=face;
 }
 static int ph_waits(void)                   /* anything left to do */
@@ -344,8 +344,8 @@ static void ph_work(void)
         pc_paint(ph_face[ph.face]+ph.at,ph_photo+ph.at,PH_W*8,ph_lut);
         ph.at+=PH_W*8;
         if(ph.at<PH_W*PH_H)break;
-        ph.state=PH_IDLE;
         ph_layer(ph.face+1);
+        ph.state=PH_IDLE;                   /* last: the UI task draws once nothing is left to do */
         if(ph.shown&&!ph.logged){
             ph.logged=1;
             api->log(self,OMK_LOG_INFO,"photo: %s\\%s shown, mode %u, %s; read in %u ms, coloured in %u ms",ph.folder,ph.name,

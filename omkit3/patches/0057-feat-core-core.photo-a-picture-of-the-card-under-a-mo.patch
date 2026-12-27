@@ -17,7 +17,7 @@ Host tests; the builders and the picture in an emulator; not camera-tested.
  src/core/include/omk_core.h        |   1 +
  src/core/include/omk_drv.h         |   7 ++
  src/core/module.c                  |   1 +
- src/core/photo.c                   | 130 ++++++++++++++++++++++++++
+ src/core/photo.c                   | 134 +++++++++++++++++++++++++++
  src/platform/om5m2/fw1100/editor.c | 119 ++++++++++++++++++++++++
  src/platform/om5m2/fw1100/fw.ld    |   9 ++
  src/platform/om5m2/fw1100/ispdrv.c | 142 +++++++++++++++++++++++++++++
@@ -25,8 +25,8 @@ Host tests; the builders and the picture in an emulator; not camera-tested.
  src/sdk/include/omk_photo.h        |  65 +++++++++++++
  tests/host/host_drv.c              |  20 ++++
  tests/host/host_drv.h              |   1 +
- tests/host/test_mod.c              |  71 ++++++++++++++-
- 14 files changed, 665 insertions(+), 5 deletions(-)
+ tests/host/test_mod.c              |  72 ++++++++++++++-
+ 14 files changed, 670 insertions(+), 5 deletions(-)
  create mode 100644 src/core/photo.c
  create mode 100644 src/sdk/include/omk_photo.h
 
@@ -128,10 +128,10 @@ index 6452894..314569c 100644
      if (!cfg_bool("modules", "enabled", 1)) {  /* OMKit's own switch: no extension either */
 diff --git a/src/core/photo.c b/src/core/photo.c
 new file mode 100644
-index 0000000..2a71d54
+index 0000000..bcfb321
 --- /dev/null
 +++ b/src/core/photo.c
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,134 @@
 +/* The service "core.photo" (omk_photo.h): a picture of the card under a module's whole-screen drawing. The card's side is
 + * here; the picture's place in the renderer (editor.c) and the camera's own colour tables (ispdrv.c) are the platform's. */
 +#include "omk_api.h"
@@ -151,11 +151,15 @@ index 0000000..2a71d54
 +/* DCIM, a folder and a name or mask into path; 0, or -1 a character or a length that is not 8.3 */
 +static int dcf_path(char path[OMK_PATH_MAX], const char *folder, const char *name, int mask)
 +{
++    const char *root = drv_root();
 +    char dir[13];
 +    u32 n = 0, i;
 +
 +    if (!name || !name[0] || name[0] == '.' || (folder && omk_name83(dir, folder, 0)))
 +        return -1;
++    for (; root[n] && root[n] != drv_sep(); n++)    /* "C:", where OMKit's own folder is */
++        path[n] = root[n];
++    path[n++] = drv_sep();
 +    for (i = 0; DCF_ROOT[i]; i++)
 +        path[n++] = DCF_ROOT[i];
 +    if (folder) {
@@ -847,7 +851,7 @@ index 7ab650d..39f07ba 100644
  extern struct omk_mod *host_still_dropped; /* drv_still_drop's last */
  extern void (*host_in_write)(void);      /* called inside drv_fwrite */
 diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
-index 976b014..da59351 100644
+index 976b014..56a35b8 100644
 --- a/tests/host/test_mod.c
 +++ b/tests/host/test_mod.c
 @@ -18,6 +18,8 @@
@@ -859,7 +863,7 @@ index 976b014..da59351 100644
  #include "omk_hook.h"
  #include "omk_ext.h"
  #include "host_drv.h"
-@@ -493,6 +495,71 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+@@ -493,6 +495,72 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
          snprintf(p, sizeof(p), "%s/FILMLOOK", host_dir);
          rmdir(p);
      }
@@ -878,11 +882,12 @@ index 976b014..da59351 100644
 +        ph = t;
 +        host_find = 1;
 +        CHECK(!ph->find(m, 0, "???OMSYS", nm, 0) && !ph->find(m, "100OMSYS", "*.JPG", nm, 0));
-+        snprintf(root, sizeof(root), "%s/DCIM", host_dir);
++        drv_mkdir("C:");                    /* the host's stand-in for the card's root */
++        snprintf(root, sizeof(root), "%s/C:/DCIM", host_dir);
 +        mkdir(root, 0777);
-+        snprintf(p, sizeof(p), "%s/DCIM/100OMSYS", host_dir);
++        snprintf(p, sizeof(p), "%s/C:/DCIM/100OMSYS", host_dir);
 +        mkdir(p, 0777);
-+        snprintf(p, sizeof(p), "%s/DCIM/100OMSYS/PC260123.JPG", host_dir);
++        snprintf(p, sizeof(p), "%s/C:/DCIM/100OMSYS/PC260123.JPG", host_dir);
 +        h = fopen(p, "w");
 +        if (h) {
 +            fputs("picture", h);
@@ -902,7 +907,7 @@ index 976b014..da59351 100644
 +        host_unmounted = 0;
 +        host_find = 0;
 +        unlink(p);
-+        snprintf(p, sizeof(p), "%s/DCIM/100OMSYS", host_dir);
++        snprintf(p, sizeof(p), "%s/C:/DCIM/100OMSYS", host_dir);
 +        rmdir(p);
 +        rmdir(root);
 +
@@ -931,7 +936,7 @@ index 976b014..da59351 100644
      the_api = api;
      CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == 0);
      CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_REPLACE, 1, h_replace_lo, 0) == 0);
-@@ -740,7 +807,7 @@ static void test_load(void)
+@@ -740,7 +808,7 @@ static void test_load(void)
          /* after the modules: a running provider is found by anyone, an offer is refused */
          const void *t = 0;
  
@@ -940,7 +945,7 @@ index 976b014..da59351 100644
          CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
          log_flush();
          t = read_text("LOG/CORE.LOG");
-@@ -874,7 +941,7 @@ static void test_fail(void)
+@@ -874,7 +942,7 @@ static void test_fail(void)
      CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
      CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
      CHECK(t && strstr(t, "modules: 0 running, 1 failed"));

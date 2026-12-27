@@ -17,6 +17,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0055: `core.folder_read`, another module's folder read only: Studio reads the film presets in `OMKIT\FILMLOOK` (D111).
   0056: Star Light keeps a light's own colour and its vertical rays are single; clarity darkens as well as brightens, with a
   second mix program, `FXN.DSP` (D115, D116).
+  0057: `core.photo`: photos in `DCIM` for reading, a picture under a drawing of the camera's renderer, and the camera's own colour
+  tables for a picture mode as a block: Studio shows a saved photo in place of Live View (D118, D119).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control

@@ -567,7 +567,7 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     static char b[64];
     const struct strip_ui *u=&s->strip;
     int n=0,none=u->kind!=SK_STOCK&&s->page!=ST_LIBRARY&&(u->kind==SK_MONO?s->mono_ui->source:s->ws->src)<0;
-    if(g==SI_PHOTO)return s->photo_can?"See the recipe on a photo from the card, not on Live View.":"This card's OMKit cannot show photos.";
+    if(g==SI_PHOTO)return s->photo_can?"On a photo from the card, not on Live View.":"This card's OMKit cannot show photos.";
     if(!(u->can>>g&1)){
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
         if(g==SI_UNDO)return "Nothing changed since you opened it.";
@@ -600,11 +600,11 @@ static void su_options(struct display_list *d,const struct studio_style *s)
     su_look(d,s,s->lib_item,28,300,196,88,1);
     su_mid(d,126,414,20,206,T_CREAM,name);
     for(int i=0;i<SO_COUNT;i++){
-        int x=252+(i&1)*224,y=292+(i>>1)*38;
+        int x=252+(i&1)*224,y=288+(i>>1)*38;
         su_chip(d,x,y,216,34,n[i],i==o,1,0,!(u->can>>so_item[i]&1));
         hit_add(x-4,y-2,224,38,HIT_ITEM,i,-1,-1,0,0,0);
     }
-    su_txt(d,252,418,14,440,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,so_item[o],name));
+    su_txt(d,252,420,14,440,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,so_item[o],name));
     su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK",does[o],-1}},can?2:1);
 }
 
@@ -616,7 +616,7 @@ static void su_photo(struct display_list *d,const struct studio_style *s,int lib
     su_scrim(d,278);
     if(su.hot){
         su_txt(d,28,304,20,300,T_CREAM,name);
-        su_ok(d,303,"Done");
+        if(!lib)su_ok(d,303,"Done");
         su_txt(d,28,332,14,664,s->message?su_said(s->message):T_MUTED,s->message?s->message:s->photo_say);
     }
     for(int i=0;i<4;i++){
@@ -624,7 +624,7 @@ static void su_photo(struct display_list *d,const struct studio_style *s,int lib
         su_chip(d,x,354,i<2?160:138,40,n[i],i==s->photo_on,i<2&&su.hot,0,i>1&&!s->photo_on);
         hit_add(x-4,350,i<2?168:146,48,HIT_ITEM,i,-1,-1,0,0,0);
     }
-    if(s->photo_on)g_dial_sign(d,376,374,1,T_MUTED);
+    if(s->photo_on)g_dial_sign(d,376,380,1,T_MUTED);
     if(lib)su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK","Done",-1}},2);
 }
 

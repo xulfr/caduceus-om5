@@ -209,13 +209,15 @@ def looks():
     c = Case('gen-options', 'Up: the options by every key and by touch; New recipe from this, Favourite, Rename, Delete')
     c('sub+2', kind=0, item=0)
     c('main+1', item=1)
-    c('up', sub=6, grid=0, can=153)
+    c('up', sub=6, grid=0, can=409)
     c('up', sub=6, grid=0)
     c('left', grid=0)
     c('right', grid=1)
     c('main+1', grid=2, item=1)
     c('sub-1', grid=3)
-    c('sub-1', grid=3)
+    c('sub-1', grid=4)
+    c('sub-1', grid=4)
+    c('sub+1', grid=3)
     c('ok', sub=6, copies=0)                          # Delete: the card's
     c('up', grid=1)
     c('down', grid=3)
@@ -242,7 +244,7 @@ def looks():
     c('menu', rail=1)
     c('menu', place=0)
     c('main+3', item=4)
-    c('up', sub=6, can=249)
+    c('up', sub=6, can=505)
     c('main+2', grid=2)
     c('ok', sub=4, letter=0)
     c('menu', sub=6)                                  # back at the options
@@ -266,14 +268,14 @@ def looks():
     c = Case('gen-options-mono', 'The options of a mono recipe: New recipe from this, Rename, Delete')
     c('sub+1', kind=1, item=4)
     c('main+1', item=5)
-    c('up', sub=6, grid=0, can=153)
+    c('up', sub=6, grid=0, can=409)
     c('ok', sub=0)
     c('wait:3000', job=0, place=4, rail=0, dirty=0, message='Your copy: Red Filter 2')
     c('main+1', dirty=1)
     c('menu', rail=1)
     c('menu', place=0)
     c('wait:3000', item=10)                 # the record is written at a key: the next one shows the save is over
-    c('up', sub=6, can=249, job=0)
+    c('up', sub=6, can=505, job=0)
     c('main+2', grid=2)
     c('ok', sub=4)
     c('main+1', sub=4)
@@ -930,13 +932,13 @@ def stock_settings():
         c('menu', rail=1, place=1)
         c('right', place=2, rail=1)
         c('right', place=2)
-        c('up', rail=0, can=132)                     # Undo and Settings
+        c('up', rail=0, can=388)                     # Undo and Settings
         c('on:item,0', grid=0, sub=0)
         c('on:item,0', sub=0)
         c('ok', sub=0)
         c('on:item,2', grid=2)
         c('ok', message='As it was opened')
-        c('wait:900', can=128)
+        c('wait:900', can=384)
         c('menu', rail=1, place=2)
         c('left', place=1)
         c('up', rail=0, value='$' + own)
@@ -964,17 +966,17 @@ def stock_settings():
 
 
 def more():
-    c = colour('more-grid', 'More: the eight items by every key, what cannot be done, the recipe card, MENU', 9)
-    c('wait:100', grid=0, can=155)
-    for i in range(1, 8):
+    c = colour('more-grid', 'More: the nine items by every key, what cannot be done, the recipe card, MENU', 9)
+    c('wait:100', grid=0, can=411)
+    for i in range(1, 9):
         c('sub-1', grid=i)
-    c('sub-1', grid=7)
-    c('right', grid=7)
+    c('sub-1', grid=8)
+    c('right', grid=8)
     c('sub+12', grid=0)
     c('left', grid=0)
     c('right', grid=1)
     c('left', grid=0)
-    c('down', grid=4, rail=0)
+    c('down', grid=5, rail=0)
     c('up', grid=0, rail=0)
     c('up', grid=0, rail=0, fold=0)
     c('main+1', grid=0, dirty=0)
@@ -989,9 +991,9 @@ def more():
     c('ok', sub=0)
     c('on:item,2', grid=2)
     c('on:item,2', sub=0)
-    c('down', grid=6)
+    c('down', grid=7)
     c('down', rail=1, place=9)
-    c('up', rail=0, grid=6)
+    c('up', rail=0, grid=7)
     c('on:item,3', grid=3)
     c('ok', sub=1)
     for t in ('sub-1', 'sub+1', 'main+1', 'left', 'right', 'up', 'info', 'delete', PICTURE):
@@ -1084,7 +1086,7 @@ def more():
     c = Case('gen-more-undo-fav', 'Undo changes, Favourite on and off, the favourite first in the list')
     c('sub+2', kind=0, item=0)
     c('main+2', item=2)
-    c('tool:9', place=9, can=155)
+    c('tool:9', place=9, can=411)
     c('on:item,4', grid=4)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
@@ -1372,11 +1374,82 @@ def longer():
     yield c
 
 
+def photo():
+    """A saved photo in place of Live View (D118). The card has two: 100OMSYS\\PC260001.JPG, 101OMSYS\\PC260002.JPG. photo: 1 chosen, 2 on the
+    screen, 4 work under way (2816: none on the card); seen: the look it has, one more (or two) for every change"""
+    c = Case('gen-photo', 'A photo from the card: opened, changed with the recipe, the other one, Live View, the lists, leaving', photos=True)
+    c('sub+2', kind=0, item=0, photo=0, photoNum=0)
+    c('main+1', item=1)
+    c('up', sub=6, grid=0)
+    c('main+4', grid=4)
+    c('ok', sub=8, visit=1)
+    c('wait:4000', sub=8, photo=3, photoNum=2)            # the newest
+    c('main+1')
+    c('wait:4000', photo=3, photoNum=1)
+    c('main+1')                                            # the oldest: it stays
+    c('wait:1000', photo=3, photoNum=1)
+    c('main-1')
+    c('wait:4000', photo=3, photoNum=2)
+    c('sub+1')
+    c('wait:500', photo=0, photoNum=2)                     # Live View
+    c('main+1', photo=0)
+    c('right')
+    c('wait:1000', photo=3, photoNum=2)                    # kept: there at once
+    c('left')
+    c('wait:500', photo=0)
+    c('on:item,1')
+    c('wait:1000', photo=3)
+    c('on:item,3')
+    c('wait:4000', photo=3, photoNum=1)
+    c('on:item,2')
+    c('wait:4000', photo=3, photoNum=2)
+    c('ok', sub=0, place=0)
+    c('wait:500', photo=3)
+    seen = c.keep()
+    c('main+1', item=2)
+    c('wait:1000', photo=3, photoSeen='^' + seen)          # another recipe on the photo
+    c('sub-1', kind=1)
+    c('wait:1000', photo=3)
+    c('sub-1', kind=2)
+    c('wait:1000', photo=3)
+    c('sub+2', kind=0)
+    c('down', place=4)
+    c('wait:1000', photo=3)
+    seen = c.keep()
+    c('main+3', dirty=1)
+    c('wait:1000', photo=3, photoSeen='^' + seen)          # an edit on the photo
+    c('on:rail,9', place=9)
+    c('on:item,8', grid=8, sub=0)
+    c('on:item,8', sub=8)
+    c('wait:1000', photo=3, photoNum=2)
+    c('menu', sub=0, place=9)
+    c('ok', sub=8)
+    c('ok', sub=0, place=9)
+    c('s1', visit=0, state='0x108')
+    yield c
+    c = Case('gen-photo-none', 'No photo on the card: said so, and Live View again')
+    c('sub+2', kind=0, item=0)
+    c('main+1', item=1)
+    c('up', sub=6)
+    c('on:item,4', grid=4)
+    c('on:item,4', sub=8)
+    c('wait:1000', sub=8, photo=257)
+    c('main+1')
+    c('wait:500', photo=257)
+    c('sub+1')
+    c('wait:300', photo=0)
+    c('menu', sub=6)
+    c('menu', sub=0)
+    c('menu', visit=0)
+    c('wait:2000', visit=0, state='0x108')
+    yield c
+
+
 def main():
     for p in OUT.glob('gen-*.json'):
         p.unlink()
     n = 0
-    for part in (looks, colour_tools, mono_tools, effects_on, stock_settings, more, longer):
+    for part in (looks, colour_tools, mono_tools, effects_on, stock_settings, more, photo, longer):
         for c in part():
             c.write()
             n += 1

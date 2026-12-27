@@ -37,17 +37,19 @@ of a session.log list what can be touched on each screen.
 | `visit` | Studio's visit number, 0 once it has closed |
 | `kind` | 0 Colour, 1 Mono, 2 a mode of the camera's (the lists Camera and Art; `item` tells which) |
 | `place` | the place on the rail, from 0; `rail` 1 while the keys are on the rail; `fold` 1 folded to one line |
-| `sub` | 0 none, 1 Recipe, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 the options, 7 the recipe card |
+| `sub` | 0 none, 1 Recipe, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 the options, 7 the recipe card, 8 Photo |
 | `tool`, `view`, `row`, `pick` | the tool (place - 1), INFO's view, the row, the place picked along the row |
 | `param`, `value` | the number the front dial changes (tables below) and its value; -1 there is none, 1000 a blend's share in % |
 | `item` | the look: colour index from 0, mono 4 and up (4 is Neutral), -5 New recipe, camera modes and ART filters below that |
 | `now` | the choice shown as chosen on a line of choices |
-| `grid`, `choice`, `letter` | More's item, or the options' (0 New recipe from this, 1 Favourite, 2 Rename, 3 Delete), Delete's answer (1 deletes), the letter of a name |
+| `grid`, `choice`, `letter` | More's item, or the options' (0 New recipe from this, 1 Favourite, 2 Rename, 3 Delete, 4 See it on a photo), Delete's answer (1 deletes), the letter of a name |
 | `can` | More's items that can be done, a bit each in the order below |
 | `dirty`, `job`, `copies` | an unsaved change; a save under way (0: none); saved colour copies + 65536 x mono copies |
 | `sheet` | 6 the question which Colour or Monochrome Profile to use |
 | `home`, `homeMono`, `palette` | More's Settings |
 | `message` | the line of text shown |
+| `photo` | a sum: 1 a photo is chosen, 2 it is on the screen, 4 work on it under way; from bit 8 why there is none (1 no JPEG on the card, 2 it cannot be read, 3 no memory, 4 not on this camera) |
+| `photoNum`, `photoSeen` | the number in the file's name; the state of the recipe it is coloured with (another number after a change) |
 
 The record is written when the strip draws. A background save (MENU or the rail after an edit) does not redraw, so
 `job` and `dirty` still read 1 after a `wait:`; check them on the next key.
@@ -107,7 +109,7 @@ The tables above are for the tools. In a list the keys are these:
 | MENU | the card or options closed; else shooting |
 | tap on a tile, on the chosen one, on a list's name, on a key's sign, on the picture | it; its card; that list; that key (OK's sign does nothing); folds |
 
-- **Options.** Front dial, rear dial, Left and Right move, OK or a second tap does it. `can` is 153 on a recipe that is not yours, 249 on
+- **Options.** Front dial, rear dial, Left and Right move, OK or a second tap does it. `can` is 409 on a recipe that is not yours, 505 on
   your own. What can't be done says why.
 - **New recipe from this**: `copies` + 1, `place` in the tools, "Your copy: NAME 2", no question, `now` and the applied recipe unchanged.
   The next copy is "NAME 3".
@@ -142,9 +144,16 @@ picks; for a mode with choices only the rear dial chooses. Trash: the default of
 "No settings of its own" and draws an empty screen. More (2): only Undo changes and Settings can be done.
 Try Natural, Monotone, Color Creator, i-Enhance, Custom, a Colour Profile, a Monochrome Profile and two ART filters.
 
+### Photo
+From the options (See it on a photo) or More (Photo): a saved photo in place of Live View (D118). Cases with `"photos": true` have two on the card.
+- It opens on the newest photo, or on the one looked at last. Rear dial, Left and Right: Live View or Photo. Front dial: newer and older,
+  stopping at both ends. Touch does each. OK and MENU close it; the photo stays under the lists and the tools.
+- `photoSeen` changes after another recipe, list or mode and after every edit. Leaving Studio puts Live View back, also for the next visit.
+- No JPEG on the card: said so, `photo` 257.
+
 ### More
-Items by `grid`: 0 New from this, 1 Copy a tool in, 2 Undo changes, 3 Recipe, 4 Favourite, 5 Rename, 6 Delete, 7 Settings; four to a row (Up and
-Down by four). OK or a second tap does the item. One whose `can` bit is 0 does nothing.
+Items by `grid`: 0 New from this, 1 Copy a tool in, 2 Undo changes, 3 Recipe, 4 Favourite, 5 Rename, 6 Delete, 7 Settings, 8 Photo; five to a row (Up and
+Down by five). OK or a second tap does the item. One whose `can` bit is 0 does nothing.
 - `can`: Rename and Delete only for your own copies; Undo only after a change since the look was opened.
 - Recipe: shows every setting. OK shoots, as anywhere (D90); MENU and Down leave it; every other key but a half-press does nothing.
 - Favourite: "Favourite updated"; the same again takes it off. In the lists favourites come first, New recipe stays first of all.

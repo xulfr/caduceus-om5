@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Studio can show a saved photo in place of Live View: Options or More, then Photo. Recipes, their edits and the camera's basic picture
+  modes are shown on the newest JPEG of the card or on any other; the photo itself is never changed. White balance temperature, grain,
+  glow, halation, clarity and sharpness are not shown on it. Not camera-tested.
 - Studio no longer lists the picture modes and ART filters unticked in the camera's menu; with every ART filter unticked there is no
   Art list. Not camera-tested.
 - OM Kit's 32 film presets are in Studio on a Film list, and can be edited and saved as recipes. Once an edited film is saved,
