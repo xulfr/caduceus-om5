@@ -1,4 +1,4 @@
-/* D118, recipes on a RAW in Play (rawedit.h): the event "caddrv.raw_edit" as CADDRV raises it. Checks: the lists and rows the
+/* D120, recipes on a RAW in Play (rawedit.h): the event "caddrv.raw_edit" as CADDRV raises it. Checks: the lists and rows the
  * dials go through and their names, "the profile in use" before the first; what the look carries for a colour recipe, a
  * film and a monochrome one; its tables in force before raw_ready says so, not before; all as it was after CLOSE; no
  * settings, library or profile written. The harness is test_filmflow.c's */

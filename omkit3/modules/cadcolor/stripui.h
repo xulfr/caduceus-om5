@@ -567,6 +567,7 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     static char b[64];
     const struct strip_ui *u=&s->strip;
     int n=0,none=u->kind!=SK_STOCK&&s->page!=ST_LIBRARY&&(u->kind==SK_MONO?s->mono_ui->source:s->ws->src)<0;
+    if(g==SI_PHOTO)return s->photo_can?"On a photo from the card, not on Live View.":"This card's OMKit cannot show photos.";
     if(!(u->can>>g&1)){
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
         if(g==SI_UNDO)return "Nothing changed since you opened it.";
@@ -586,25 +587,45 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     default:return "The profiles recipes go to, and Studio's colours.";
     }
 }
-const signed char so_item[SO_COUNT]={SI_NEW,SI_FAV,SI_RENAME,SI_DELETE};
+const signed char so_item[SO_COUNT]={SI_NEW,SI_FAV,SI_RENAME,SI_DELETE,SI_PHOTO};
 /* Up in a list (D96): the recipe, what can be done with it, and what the one picked does */
 static void su_options(struct display_list *d,const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
-    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename",u->restore?"Restore":"Delete"};
-    const char *does[SO_COUNT]={"Make the copy",s->starred?"Take off":"Add","Rename","Choose"},*name=lib_name(s,s->lib_item);
+    const char *n[SO_COUNT]={"New recipe from this",s->starred?"Unfavourite":"Favourite","Rename",u->restore?"Restore":"Delete","See it on a photo"};
+    const char *does[SO_COUNT]={"Make the copy",s->starred?"Take off":"Add","Rename","Choose","Open"},*name=lib_name(s,s->lib_item);
     int o=strip_at(u->opt,SO_COUNT),can=u->can>>so_item[o]&1;
     su_scrim(d,278);
     su_box(d,28,300,196,88,ST_R,T_RAISED,255);su_edge(d,28,300,196,88,ST_R,T_CREAM,10);
     su_look(d,s,s->lib_item,28,300,196,88,1);
     su_mid(d,126,414,20,206,T_CREAM,name);
     for(int i=0;i<SO_COUNT;i++){
-        int x=252+(i&1)*224,y=300+(i>>1)*48;
-        su_chip(d,x,y,216,40,n[i],i==o,1,0,!(u->can>>so_item[i]&1));
-        hit_add(x-4,y-4,224,48,HIT_ITEM,i,-1,-1,0,0,0);
+        int x=252+(i&1)*224,y=288+(i>>1)*38;
+        su_chip(d,x,y,216,34,n[i],i==o,1,0,!(u->can>>so_item[i]&1));
+        hit_add(x-4,y-2,224,38,HIT_ITEM,i,-1,-1,0,0,0);
     }
-    su_txt(d,252,414,14,440,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,so_item[o],name));
+    su_txt(d,252,420,14,440,s->message?su_said(s->message):can?T_CREAM:T_MUTED,s->message?s->message:su_explain(s,so_item[o],name));
     su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK",does[o],-1}},can?2:1);
+}
+
+/* A saved photo in place of Live View (D118): the two places the recipe can be seen on, and which photo */
+static void su_photo(struct display_list *d,const struct studio_style *s,int lib)
+{
+    static const char *const n[4]={"Live View","Photo","Newer","Older"};
+    const char *name=s->photo_name?s->photo_name:"";
+    su_scrim(d,278);
+    if(su.hot){
+        su_txt(d,28,304,20,300,T_CREAM,name);
+        if(!lib)su_ok(d,303,"Done");
+        su_txt(d,28,332,14,664,s->message?su_said(s->message):T_MUTED,s->message?s->message:s->photo_say);
+    }
+    for(int i=0;i<4;i++){
+        int x=i<2?28+i*168:408+(i-2)*146;
+        su_chip(d,x,354,i<2?160:138,40,n[i],i==s->photo_on,i<2&&su.hot,0,i>1&&!s->photo_on);
+        hit_add(x-4,350,i<2?168:146,48,HIT_ITEM,i,-1,-1,0,0,0);
+    }
+    if(s->photo_on)g_dial_sign(d,376,380,1,T_MUTED);
+    if(lib)su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK","Done",-1}},2);
 }
 
 /* ---- the camera's own modes ---- */
@@ -1268,7 +1289,7 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
 {
     const struct strip_ui *u=&s->strip;
     const char *n[SI_COUNT]={"New from this","Copy a tool in","Undo changes","Recipe card",s->starred?"Unfavourite":"Favourite","Rename",
-                             u->restore?"Restore":"Delete","Settings"},*name;
+                             u->restore?"Restore":"Delete","Settings","Photo"},*name;
     int g=strip_at(u->grid,SI_COUNT),can=u->can>>g&1;
     su_scrim(d,258);
     if(su.hot){                             /* what it is about, and what the item picked does to it */
@@ -1284,9 +1305,9 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
         if(can)su_ok(d,295,g==SI_NEW?"Make the copy":g==SI_UNDO?"Undo":g==SI_FAV?(s->starred?"Take off":"Add"):g==SI_DELETE?"Choose":"Open");
     }
     for(int i=0;i<SI_COUNT;i++){
-        int x=28+i%4*168,y=338+i/4*46;
-        su_chip(d,x,y,160,38,n[i],su.hot&&i==g,1,0,!(u->can>>i&1));
-        hit_add(x-4,y-4,168,46,HIT_ITEM,i,-1,0,0,0,0);
+        int x=28+i%SI_LINE*134,y=338+i/SI_LINE*46;
+        su_chip(d,x,y,128,38,n[i],su.hot&&i==g,1,0,!(u->can>>i&1));
+        hit_add(x-3,y-4,134,46,HIT_ITEM,i,-1,0,0,0,0);
     }
 }
 /* What a recipe is, on one screen (D96): its colours, its curve and a line for each other tool. INFO in a list, where the
@@ -1590,6 +1611,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     su.pick=strip_at(u->pick[mono][t],strip_picks(mono,t,su.view,su.row));
     if(s->wb_pending&&s->ws&&s->ws->dirty&&!mono&&t==WT_WB)su.note="INFO or OK sets it";
     if(!lib&&!mono&&s->ws)ws_value(s->ws,&v);
+    if(s->photo_cover){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_under(d,s,lib);return;}
     if(u->sub==SB_DELETE){
         const char *name=mono?(s->mono_names?s->mono_names[strip_at(s->lib_item-s->colour_count,MONO_MAX)]:""):s->colour_names[strip_at(s->lib_item,s->colour_count)];
@@ -1599,6 +1621,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     }
     if(u->sub==SB_NAME){su_name(d,s);su_under(d,s,lib);return;}
     if(u->sub==SB_SETTINGS){su_settings(d,s);if(u->rail)su_railed(d,s,&v,258);su_rail(d,s,0);return;}
+    if(u->sub==SB_PHOTO){su_photo(d,s,lib);if(u->rail)su_railed(d,s,&v,278);if(!lib||u->kind==SK_STOCK)su_rail(d,s,0);return;}
     if((lib&&u->kind!=SK_STOCK)||(u->kind==SK_STOCK&&!u->stk)){
         if(u->kind==SK_STOCK)su_modes(d,s);
         else if(u->sub==SB_OPTIONS&&s->lib_item>=0)su_options(d,s);

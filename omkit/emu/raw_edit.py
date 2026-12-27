@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OM-Emu runs of the recipes on a RAW in Play (omkit3/DECISIONS.md D118; omkit3/ext/caddrv/raw.c, cadcolor's rawedit.h),
+"""OM-Emu runs of the recipes on a RAW in Play (omkit3/DECISIONS.md D120; omkit3/ext/caddrv/raw.c, cadcolor's rawedit.h),
 with the whole card started by the camera's own FastEndCb on OM-Emu's main (session.mjs --card-dir), not by sess.mjs.
 
     git -C EMU apply omkit/emu/om-emu-raw-play.patch      (once: the picture in Play is a RAW, its edit is answered)

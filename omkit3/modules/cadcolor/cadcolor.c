@@ -48,6 +48,7 @@
 #include "omk_ispb.h"
 #include "omk_stillready.h"
 #include "omk_folder.h"
+#include "omk_photo.h"
 #include "colmap.h"
 #include "looks.h"
 #include "shelfui.h"
@@ -60,6 +61,8 @@
 #include "recfile.h"
 #include "film.h"
 #include "lookbank.h"
+#include "photojpg.h"
+#include "photocol.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -1961,6 +1964,8 @@ static int mono_draw(void)
     ms.strip = style.strip;
     ms.ws_peek = style.ws_peek;            /* R5-15 */
     ms.stock_ed = style.stock_ed;          /* a stock mode's own settings */
+    ms.photo_can = style.photo_can;ms.photo_on = style.photo_on;ms.photo_cover = style.photo_cover;
+    ms.photo_name = style.photo_name;ms.photo_say = style.photo_say;
     if(mono.page==MP_EDITOR){
         ms.ws_base=mono_names[mono.base];
         ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
@@ -4616,6 +4621,7 @@ static int library_open(u32 k, int nodest)
     return 1;
 }
 
+#include "photoshow.h"
 #include "stripkeys.h"
 static int shelf_keys_in(omk_ev_pm_key *d);
 /* R5-16: the strip's preview ends with the visit at once (not at the core task's next step): a look applied, a stock
@@ -4675,6 +4681,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
                  "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
                  style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
                  style.sheet,mono_visit,visit);
+    if(d->key==OMK_KEY_WAKE)return studio_on?strip_wake(d):1;      /* D118: asked for by the photo alone */
     if(d->key==OMK_KEY_TOUCH)return style.strip.on && studio_on?strip_touch(d):touch_key(d);   /* API 44: never the camera's */
     if(studio_on && (d->key==OMK_KEY_OK || d->key==OMK_KEY_OK_HOLD || d->key==OMK_KEY_INFO))
         wb_snapshot();                      /* the camera's WB, readable in this press only (FW-4) */
@@ -5052,6 +5059,7 @@ static void load_looks(void)
     if(studio_on){
         archive_writable=studio_read(api,self,bank_id,&library);
         load_films();
+        ph_find_service();
         sync_copies();   /* the photo path: copies held */
         mono_sync();                        /* the presets now; the library after ready (mono_late) */
         /* The working profile of each kind: Colour and Monochrome Profile 1 (owner, 2026-12-12; was 2) unless changed
@@ -5189,6 +5197,7 @@ static void step(void *ctx)
 {
     (void)ctx;
     late_read();
+    if(visit?ph_waits():ph.shown||ph.f||ph.state)ph_work();     /* the visit over: the photo off; else for a wake that did not come */
     /* round 33d (owner: a power-off hung with the screen on; run 6D719B4C): a recipe saved and applied here while the
        camera was going down (0x200c), and it slept and woke instead of going off. The jobs that write - an apply's
        tables and store, the draft's save - wait while the camera is busy or going down (core 0068: card_busy), as

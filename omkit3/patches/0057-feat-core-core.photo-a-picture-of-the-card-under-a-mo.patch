@@ -1,0 +1,959 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Sat, 26 Dec 2026 23:56:09 +0000
+Subject: [PATCH] feat(core): core.photo, a picture of the card under a
+ module's drawing
+
+A module that lets its owner tune a look sees it only in live view. The service core.photo (omk_photo.h, version 1) gives
+it what a saved picture needs: DCIM for reading (one entry by a mask, a file with seek), a texture that the renderer of
+core.draw draws under the whole-screen drawing (vgCreateImageDataDMP in place, double buffered by the module), and the
+camera's own gamma, tone, gains and sectors for a picture mode or a Colour Profile's settings as an ISPB block, from the
+firmware's builders on a job block of core's own.
+
+Host tests; the builders and the picture in an emulator; not camera-tested.
+---
+ Makefile                           |   6 +-
+ docs/sdk.md                        |  17 ++++
+ src/core/include/omk_core.h        |   1 +
+ src/core/include/omk_drv.h         |   7 ++
+ src/core/module.c                  |   1 +
+ src/core/photo.c                   | 134 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/editor.c | 119 ++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/fw.ld    |   9 ++
+ src/platform/om5m2/fw1100/ispdrv.c | 142 +++++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/thunks.s |  81 ++++++++++++++++
+ src/sdk/include/omk_photo.h        |  65 +++++++++++++
+ tests/host/host_drv.c              |  20 ++++
+ tests/host/host_drv.h              |   1 +
+ tests/host/test_mod.c              |  72 ++++++++++++++-
+ 14 files changed, 670 insertions(+), 5 deletions(-)
+ create mode 100644 src/core/photo.c
+ create mode 100644 src/sdk/include/omk_photo.h
+
+diff --git a/Makefile b/Makefile
+index 8388973..0a64e55 100644
+--- a/Makefile
++++ b/Makefile
+@@ -37,7 +37,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ # report are its debug parts)
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -220,10 +220,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+ 
+-$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
++$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
+ 		$(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+-	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/event.c src/core/lens.c src/core/nd.c \
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c \
+ 		tests/host/host_drv.c tests/host/test_mod.c -o $@
+ 
+ $(TEST)/test_ispb: src/modules/filmlook/edits.c src/modules/filmlook/*.h tests/host/test_ispb.c src/sdk/include/*.h
+diff --git a/docs/sdk.md b/docs/sdk.md
+index ceb94d2..24e9110 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -447,6 +447,23 @@ holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was m
+ | `list(m, folder, pattern, names, max)` | init or core task | as `file_list_long`, of `folder` (an 8.3 name without extension); 0 when it is not there - it is never made |
+ | `open(m, folder, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
+ 
++### 4.14e. A picture of the card under a drawing (`core.photo`)
++
++For a module that shows a saved picture on the picture mode screen, in the colours the camera would give it: `core` offers
++the service `core.photo` (`omk_photo.h`, version 1). The module reads and decodes the picture itself.
++
++| Function | Where | Meaning |
++|---|---|---|
++| `find(m, folder, mask, name, size)` | core task | the first entry of `DCIM` (`folder` 0: a picture folder) or of `DCIM\folder` (a file) that fits an 8.3 mask; 1 found. One walk over the folder: ask for the number wanted (`????0123.JPG`), not for a list |
++| `open(m, folder, name)`, `seek(m, f, at)` | core task | the file for `file_read` and `file_close`, read only |
++| `alloc(m, size)` | init or core task | memory for pixels, aligned to 128, from the spare memory first, kept for good |
++| `show(m, layer)` | CPU 0 | the texture drawn under the whole-screen drawing of `core.draw` from its next frame; 0 - none. Drawn in place: write a texture only while `busy` says 0, two in turn |
++| `busy(pixels)` | CPU 0 | 1 while the renderer may still read that texture |
++| `tables(m, look, ispb)` | core task | the camera's own gamma, tone, Cb/Cr gains and sectors for a picture mode with its contrast, Highlights & Shadows and (a Colour Profile) the 12 saturations, as an ISPB block. No picture is made |
++
++Pixels are bytes A, B, G, R in 8 x 8 tiles in Morton order, the bottom row first (`omk_photo_at`), as the firmware's own
++pictures; its largest are 512 x 384 and 512 x 768. Emulator only so far: the renderer there is a software one.
++
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 6e28be0..5cafad8 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -90,6 +90,7 @@ const char *grain_owner(void);              /* the grain service's module, 0 - n
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
+ void folder_offer(void);                    /* core.folder_read offered (module.c), api.c */
++void photo_offer(void);                     /* core.photo offered (module.c), photo.c */
+ void stillready_offer(void);                /* core.stills_ready offered (module.c, with core.stills_fx) */
+ void stillready_drop_module(struct omk_mod *m);   /* a holder failed: its keys go */
+ void stillready_release(void);              /* power.c's hook: power-off or sleep, nothing waits */
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 9d2b441..f69528f 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -590,6 +590,13 @@ extern u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;   /*
+ #define DRV_DRAW_BYTES 98304
+ int drv_ui_draw(const void *cani, u32 size);
+ void drv_ui_draw_off(void);
++/* core.photo's platform side (omk_photo.h). drv_photo_show: the picture (checked by photo.c) drawn under the module's
++ * whole-screen drawing from the next frame, 0 - none; 0, -4 not on this firmware. drv_photo_busy: 1 while it is the one
++ * shown, or the one of the renderer's last frame. drv_photo_tables: the camera's own tables for a look's settings into an
++ * ISPB block (zeroed); 0, -4 not on this firmware */
++int drv_photo_show(const void *layer);
++int drv_photo_busy(const void *pixels);
++int drv_photo_tables(const void *look, u8 *ispb);
+ void drv_draw_service(u32 now);             /* the core loop, while neither the profiles nor the look have an owner (their
+                                                services do it otherwise): the drawing's upkeep */
+ struct omk_mod;
+diff --git a/src/core/module.c b/src/core/module.c
+index 6452894..314569c 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -860,6 +860,7 @@ static int extensions_load(void)
+         grain_offer();                      /* core.stills_fx */
+         stillready_offer();                 /* core.stills_ready */
+         folder_offer();                     /* core.folder_read */
++        photo_offer();                      /* core.photo */
+         foreign_claims();
+     }
+     if (!cfg_bool("modules", "enabled", 1)) {  /* OMKit's own switch: no extension either */
+diff --git a/src/core/photo.c b/src/core/photo.c
+new file mode 100644
+index 0000000..bcfb321
+--- /dev/null
++++ b/src/core/photo.c
+@@ -0,0 +1,134 @@
++/* The service "core.photo" (omk_photo.h): a picture of the card under a module's whole-screen drawing. The card's side is
++ * here; the picture's place in the renderer (editor.c) and the camera's own colour tables (ispdrv.c) are the platform's. */
++#include "omk_api.h"
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_ispb.h"
++#include "omk_log.h"
++#include "omk_mem.h"
++#include "omk_mod.h"
++#include "omk_photo.h"
++#include "omk_power.h"
++#include "omk_svc.h"
++
++#define DCF_ROOT "DCIM\\"
++#define PIXELS_ALIGN 128                    /* the library refuses a picture's data at any other address */
++
++/* DCIM, a folder and a name or mask into path; 0, or -1 a character or a length that is not 8.3 */
++static int dcf_path(char path[OMK_PATH_MAX], const char *folder, const char *name, int mask)
++{
++    const char *root = drv_root();
++    char dir[13];
++    u32 n = 0, i;
++
++    if (!name || !name[0] || name[0] == '.' || (folder && omk_name83(dir, folder, 0)))
++        return -1;
++    for (; root[n] && root[n] != drv_sep(); n++)    /* "C:", where OMKit's own folder is */
++        path[n] = root[n];
++    path[n++] = drv_sep();
++    for (i = 0; DCF_ROOT[i]; i++)
++        path[n++] = DCF_ROOT[i];
++    if (folder) {
++        for (i = 0; dir[i]; i++)
++            path[n++] = dir[i];
++        path[n++] = '\\';
++    }
++    for (i = 0; name[i]; i++) {
++        char c = name[i];
++
++        if (i > 11 || !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' ||
++                        (mask && (c == '?' || c == '*'))))
++            return -1;
++        path[n++] = c;
++    }
++    path[n] = 0;
++    return 0;
++}
++
++static int card_readable(void)
++{
++    return power_running() && !drv_cpu() && drv_card_mounted();
++}
++
++static int photo_find(omk_mod *m, const char *folder, const char *mask, char name[13], u32 *size)
++{
++    static u8 entry[DRV_FIND_ENTRY];        /* core task only */
++    char path[OMK_PATH_MAX];
++    int h, rc, found = 0;
++    u32 tries;
++
++    if (!m || !name || dcf_path(path, folder, mask, 1) || !card_readable())
++        return 0;
++    mem_set(entry, 0, sizeof(entry));
++    h = drv_findfirst(path, entry);
++    if (h == -1 || !h)
++        return 0;
++    for (rc = 0, tries = 0; !rc && !found && tries < 8; tries++) {   /* more than one entry only where a name is no picture's */
++        u32 dir = entry[0] & 0x10, bytes = entry[16] | entry[17] << 8 | entry[18] << 16 | (u32)entry[19] << 24;
++
++        if (!dir == !!folder && (!folder || bytes) && !omk_name83(name, (const char *)entry + 24, folder != 0)) {
++            found = 1;
++            if (size)
++                *size = bytes;
++        } else {
++            mem_set(entry, 0, sizeof(entry));
++            rc = drv_findnext(h, entry);
++        }
++    }
++    drv_findclose(h);
++    return found;
++}
++
++static omk_file *photo_open(omk_mod *m, const char *folder, const char *name)
++{
++    char path[OMK_PATH_MAX];
++
++    return !m || !folder || dcf_path(path, folder, name, 0) || !card_readable() ? 0 : drv_fopen(path, "r");
++}
++
++static int photo_seek(omk_mod *m, omk_file *f, u32 at)
++{
++    return m && f && power_running() && !drv_fseek(f, at) && drv_ftell(f) == at ? 0 : -1;
++}
++
++static void *photo_alloc(omk_mod *m, u32 size)
++{
++    u8 *p = m && size ? mem_alloc_for(m->owner, size + PIXELS_ALIGN, MEM_SPARE) : 0;
++
++    return p ? p + (0u - (u32)(__SIZE_TYPE__)p) % PIXELS_ALIGN : 0;
++}
++
++static int photo_show(omk_mod *m, const omk_photo_layer *l)
++{
++    if (!m)
++        return -1;
++    if (l && (!l->pixels || (__SIZE_TYPE__)l->pixels % PIXELS_ALIGN || !l->w || !l->h || l->w % 8 || l->h % 8 || l->w > 1024 ||
++              l->h > 1024 || !l->sw || !l->sh || l->sw > l->w || l->sh > l->h || l->scale < 64 || l->scale > 2048 ||
++              l->reserved))
++        return -1;
++    return drv_photo_show(l);
++}
++
++static int photo_tables(omk_mod *m, const omk_photo_look *k, u8 *ispb)
++{
++    u32 i;
++
++    if (!m || !k || !ispb || drv_cpu() || k->contrast < -2 || k->contrast > 2 || k->highlights < -7 || k->highlights > 7 ||
++        k->midtones < -7 || k->midtones > 7 || k->shadows < -7 || k->shadows > 7)
++        return -1;
++    for (i = 0; i < 12; i++)
++        if (k->sat[i] < -5 || k->sat[i] > 5)
++            return -1;
++    mem_set(ispb, 0, OMK_ISPB_SIZE);
++    return drv_photo_tables(k, ispb);
++}
++
++static const omk_photo photo_svc = {OMK_PHOTO_VERSION, sizeof(omk_photo), photo_find, photo_open, photo_seek, photo_alloc,
++                                    photo_show, drv_photo_busy, photo_tables};
++
++/* module.c, with the platform's offers: before any extension loads */
++void photo_offer(void)
++{
++    if (svc_offer_core(OMK_PHOTO_SVC, OMK_PHOTO_VERSION, &photo_svc, sizeof(photo_svc)))
++        log_printf(OMK_LOG_WARN, "photo: the service not offered");
++}
+diff --git a/src/platform/om5m2/fw1100/editor.c b/src/platform/om5m2/fw1100/editor.c
+index b00c9a3..2be1e25 100644
+--- a/src/platform/om5m2/fw1100/editor.c
++++ b/src/platform/om5m2/fw1100/editor.c
+@@ -21,6 +21,7 @@
+ #include "edtrig.h"
+ #include "hint.h"
+ #include "capfont.h"
++#include "omk_photo.h"
+ 
+ #define UNCACHED DRV_UNCACHED
+ 
+@@ -65,6 +66,14 @@
+ #define EDP_SURF 37                         /* renderer: the surface of the last frame drawn by us, w | h << 16 */
+ #define EDP_FULLN 38                        /* renderer: our frames drawn through the kind-7 entry */
+ #define EDP_BLANKS 39                       /* renderer: blank frames given to a kind-7 drawing that is not a module's */
++#define EDP_PH_PIXELS 40                    /* core.photo: the picture under a module's whole-screen drawing, 0 - none */
++#define EDP_PH_SIZE 41                      /* ... its texture, w | h << 16 */
++#define EDP_PH_PART 42                      /* ... the part shown, w | h << 16 */
++#define EDP_PH_X 43                         /* ... where, floats' bits: from the left, from the bottom */
++#define EDP_PH_Y 44
++#define EDP_PH_SCALE 45
++#define EDP_PH_LAST 46                      /* renderer: the texture of the frame it draws or drew last */
++#define EDP_PH_FAILED 47                    /* renderer: frames without the picture asked for (the library gave none) */
+ #define EDP_WORDS 48                        /* three whole 64-byte lines */
+ #define SEQ_TRIES 100000                    /* the renderer's reads of the block while CPU 0 writes it (odd) */
+ #define EDP_OFF 0
+@@ -1102,6 +1111,80 @@ static const struct {
+     {0x60e4a60d, {0x47, 0x14, 0xdd, 0xf4, 0xd6, 0x0e, 0x00, 0x00}},   /* handler of the strip */
+ };
+ 
++/* core.photo's: without them only the picture under a drawing is missing */
++static const struct {
++    u32 addr;
++    u8 bytes[8];
++} photo_print[] = {
++    {0x613db7d0, {0x93, 0x87, 0x82, 0x96, 0xcd, 0x8e, 0xe9, 0x00}},   /* vgCreateImageDataDMP */
++    {0x613db62a, {0x43, 0x14, 0x87, 0x42, 0x10, 0xf1, 0xd6, 0xcd}},   /* vgDrawSubImageDMP */
++    {0x613dae3b, {0x82, 0xcd, 0x26, 0xf3, 0x00, 0x04, 0xb0, 0x00}},   /* vgDestroyImage */
++    {0x613da293, {0x87, 0x82, 0xcd, 0xcd, 0xfe, 0x00, 0x04, 0xb0}},   /* vgTranslate */
++    {0x613da2ad, {0x87, 0x82, 0xcd, 0xb3, 0xfe, 0x00, 0x04, 0xb0}},   /* vgScale */
++};
++
++/* v / 256 as the bits of a float (no floating point here) */
++static u32 float_q8(s32 v)
++{
++    u32 a = v < 0 ? (u32)-v : (u32)v, e = 127 + 23 - 8;
++
++    if (!a)
++        return 0;
++    while (a >= 1u << 24) {
++        a >>= 1;
++        e++;
++    }
++    while (a < 1u << 23) {
++        a <<= 1;
++        e--;
++    }
++    return (v < 0 ? 0x80000000u : 0) | e << 23 | (a & 0x7fffff);
++}
++
++#define PHOTO_SCREEN_H 480
++
++/* core.photo (CPU 0): the picture for the renderer, 0 - none. The texture is drawn from where it is: memory past the
++ * cache, as the firmware's own pictures (its loader's memory is the uncached alias too) */
++int drv_photo_show(const void *layer)
++{
++    static signed char ok;                  /* the firmware's code: 0 not looked at, 1 as known, -1 differs */
++    const omk_photo_layer *l = layer;
++    volatile u32 *e = edp();
++    u32 st, i, k;
++
++    if (!ok) {
++        ok = 1;
++        for (i = 0; i < sizeof(photo_print) / sizeof(photo_print[0]); i++)
++            for (k = 0; k < sizeof(photo_print[0].bytes); k++)
++                if (((const volatile u8 *)photo_print[i].addr)[k] != photo_print[i].bytes[k])
++                    ok = -1;
++        if (ok < 0)
++            log_printf(OMK_LOG_WARN, "photo: the drawing library's picture calls differ: none shown");
++    }
++    if (ok < 0 || !e[EDP_WORK])
++        return -4;
++    st = drv_lock();
++    e[EDP_SEQ]++;
++    e[EDP_PH_PIXELS] = l ? (u32)l->pixels : 0;
++    if (l) {
++        e[EDP_PH_SIZE] = l->w | (u32)l->h << 16;
++        e[EDP_PH_PART] = l->sw | (u32)l->sh << 16;
++        e[EDP_PH_X] = float_q8(l->x * 256);
++        e[EDP_PH_Y] = float_q8((PHOTO_SCREEN_H - l->y) * 256 - l->sh * l->scale);
++        e[EDP_PH_SCALE] = float_q8(l->scale);
++    }
++    e[EDP_SEQ]++;
++    drv_unlock(st);
++    return 0;
++}
++
++int drv_photo_busy(const void *pixels)
++{
++    volatile u32 *e = edp();
++
++    return pixels && (e[EDP_PH_PIXELS] == (u32)pixels || e[EDP_PH_LAST] == (u32)pixels);
++}
++
+ /* Core task, at the profiles' install, before the renderer hook. 0, 1 - the firmware code differs, 2 - no memory */
+ int drv_edp_install(void)
+ {
+@@ -1159,10 +1242,18 @@ void drv_vg_setfv(u32 type, u32 count, const u32 *values);
+ void drv_vg_setf(u32 type, u32 value);      /* value: the bits of a float */
+ void drv_vg_load_identity(void);
+ void drv_vg_clear(u32 x, u32 y, u32 w, u32 h);
++u32 drv_vg_create_image(u32 format, u32 w, u32 h, u32 data, u32 bytes, u32 qualities);
++void drv_vg_draw_sub(u32 image, u32 sx, u32 sy, u32 w, u32 h);
++void drv_vg_destroy_image(u32 image);
++void drv_vg_translate(u32 x, u32 y);        /* the bits of floats */
++void drv_vg_scale(u32 x, u32 y);
+ void drv_c3d_swap(void);                    /* the renderer's own end: eglSwapBuffers of its display and surface */
+ 
+ #define VG_MATRIX_MODE 0x1100
+ #define VG_MATRIX_PATH_USER_TO_SURFACE 0x1400
++#define VG_MATRIX_IMAGE_USER_TO_SURFACE 0x1401
++#define VG_IMAGE_TILED_ABGR 0x401           /* the library's own: tiles of 8 x 8, the bottom row first */
++#define VG_IMAGE_QUALITIES 7                /* as the firmware's loader gives them */
+ #define VG_FILL_RULE 0x1101
+ #define VG_NON_ZERO 0x1901
+ #define VG_BLEND_MODE 0x1104
+@@ -2260,6 +2351,27 @@ static void draw_look_lens(pen *p, u32 names, u32 type, u32 count, u32 variant)
+     gr_texts(p, names, type, count);
+ }
+ 
++/* The picture under a module's drawing (core.photo): ph the block's words EDP_PH_PIXELS.. as latched. The library draws it
++ * from where it is, so nothing is copied; its handle lives for this frame, as the paths' and paints' do */
++static void draw_photo(volatile u32 *e, const u32 *ph)
++{
++    u32 w = ph[1] & 0xffff, h = ph[1] >> 16, image;
++
++    image = drv_vg_create_image(VG_IMAGE_TILED_ABGR, w, h, ph[0], w * h * 4, VG_IMAGE_QUALITIES);
++    if (!image) {
++        e[EDP_PH_FAILED]++;
++        return;
++    }
++    drv_vg_seti(VG_MATRIX_MODE, VG_MATRIX_IMAGE_USER_TO_SURFACE);
++    drv_vg_load_identity();
++    drv_vg_translate(ph[3], ph[4]);
++    drv_vg_scale(ph[5], ph[5]);
++    drv_vg_draw_sub(image, 0, 0, ph[2] & 0xffff, ph[2] >> 16);
++    drv_vg_load_identity();
++    drv_vg_seti(VG_MATRIX_MODE, VG_MATRIX_PATH_USER_TO_SURFACE);
++    drv_vg_destroy_image(image);
++}
++
+ /* From _drv_tramp_c3d. 1 - the frame is drawn and shown (the trampoline returns as the native renderer does), 0 - the native
+  * renderer draws it */
+ int drv_edp_draw(void)
+@@ -2267,6 +2379,7 @@ int drv_edp_draw(void)
+     volatile u32 *e = edp();
+     u32 s, mode = EDP_OFF, value = 0, cur = 0, names = 0, index = 0, arts = 0, w, h, paint, k, i, gnames = 0, gvalue = 0;
+     u32 mlist = 0;
++    u32 ph[EDP_PH_SCALE - EDP_PH_PIXELS + 1];
+     u32 zero[4], satw[3], lk[EDL_WORDS], fav = 0, fsum[DRV_FAV_SUM_WORDS];
+     volatile u32 *l = edl();
+     const volatile s16 *sq = (const volatile s16 *)((u32)edp_sin_q + UNCACHED);
+@@ -2298,6 +2411,10 @@ int drv_edp_draw(void)
+         for (i = 0; i < EDL_WORDS; i++)
+             lk[i] = l[i];
+         mlist = e[EDP_MLIST];
++        for (i = 0; i < sizeof(ph) / sizeof(ph[0]); i++)
++            ph[i] = e[EDP_PH_PIXELS + i];
++        if (mode == EDP_MODULE && mlist && e[EDP_FULL])
++            e[EDP_PH_LAST] = ph[0];         /* the picture's mark, as the drawing's */
+         e[EDP_MBUSY] = mode == EDP_MODULE ? mlist : 0;  /* before the check: CPU 0 then leaves that buffer alone */
+         if (e[EDP_SEQ] == s)
+             break;
+@@ -2353,6 +2470,8 @@ int drv_edp_draw(void)
+         ang[i] = (u8)(k >= STEPS ? k - STEPS : k);   /* a byte: below two turns */
+     }
+     if (mode == EDP_MODULE) {
++        if (mlist && ph[0] && e[EDP_FULL] && w >= 720)
++            draw_photo(e, ph);
+         if (mlist)                          /* none: the surface stays clear (the drawing ended, the strip not yet redrawn) */
+             draw_art(&p, mlist, 0);
+     } else if (mode == EDP_LOOK)
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 913afd2..31def51 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -6,6 +6,10 @@ f_fopen = 0x606aa3bd;
+ f_fopen_flags = 0x606ab771;
+ f_fread = 0x606aa54e;
+ fw_mode_tone = 0x603e7f72;                  /* API 25: the tone choice of a job block */
++fw_col_sectors = 0x603e7e29;                /* core.photo: the sectors of a stage context */
++fw_col_tone = 0x603e863e;                   /* core.photo: its tone */
++fw_col_hs = 0x60385c47;                     /* core.photo: Highlights & Shadows from the settings' steps */
++fw_col_gamma = 0x603e644a;                  /* core.photo: the gamma choice of a job block */
+ fw_mode_k = 0x603e6f79;                     /* API 25: its Cb/Cr gain choice */
+ f_fwrite = 0x606aa444;
+ f_fclose = 0x606aa3c6;
+@@ -111,6 +115,11 @@ imp_apply_back = 0x6160a08d;            /* past mov (72,sp),d0; cmp 256,d0 at 0x
+ imp_snap_put = 0x602f5243;              /* Current: the snapshot (d0 id, d1 value) */
+ imp_work_put = 0x602f5396;              /* Current: the working array */
+ vg_load_identity = 0x613da235;
++vg_create_image = 0x613db7d0;
++vg_draw_sub = 0x613db62a;
++vg_destroy_image = 0x613dae3b;
++vg_translate = 0x613da293;
++vg_scale = 0x613da2ad;
+ vg_clear = 0x613daad8;
+ /* ISP colour table override, ispdrv.c */
+ isp_w_back = 0x6037c51f;                /* past mov a1,d1; mov a0,d3; mov d3,(sp) at the register writer 0x6037c519 */
+diff --git a/src/platform/om5m2/fw1100/ispdrv.c b/src/platform/om5m2/fw1100/ispdrv.c
+index a071e26..5c0761c 100644
+--- a/src/platform/om5m2/fw1100/ispdrv.c
++++ b/src/platform/om5m2/fw1100/ispdrv.c
+@@ -30,6 +30,8 @@
+ #include "omk_mem.h"
+ #include "ispshift.h"
+ #include "memread.h"
++#include "omk_ispb.h"
++#include "omk_photo.h"
+ 
+ #define H2_SITE 0x6037c519
+ #define H1_SITE 0x603e8fba
+@@ -986,3 +988,143 @@ void drv_isp_service(u32 now)
+     seen_fast = fast_n;
+ #endif
+ }
++
++/* ------------------------------------------------------------------------------------------------------------------
++ * core.photo's tables (omk_photo.h): what the firmware's own builders give a look's settings, without a job. The four
++ * stages of its colour builder (0x603e8fba) that the look's block replaces are called on a stage context, a job block and
++ * an S of our own: they read those three and ROM tables, and write S and the context alone (firmware code; in an emulator
++ * the Natural and Colour Profile results are the documented ROM tables). The whole builder is not called: its gamma
++ * stage keeps statistics of the picture. Core task */
++void drv_fw_col_sectors(u32 ctx);           /* thunks.s */
++void drv_fw_col_tone(u32 ctx);
++void drv_fw_col_hs(const s16 *steps, s16 *out);
++void drv_fw_col_gamma(u32 b, u32 *out);
++
++#define PH_CTX 0x80
++#define PH_B 0x760                          /* the job block: 0x75c bytes (its maker's clear, 0x6038aac0) */
++#define PH_S 0xe60                          /* S: its distance to the next part of the firmware's own ext */
++#define B_ISO 0x64a                         /* u16 */
++#define B_HS 0x5e8                          /* -> Highlights & Shadows, 0 - none */
++#define B_CONTRAST 1796                     /* s8 */
++#define B_SATS 0x718                        /* s8[12], mode 11 */
++#define CTX_S 12
++
++static void put16(u8 *p, u32 v)
++{
++    p[0] = (u8)v;
++    p[1] = (u8)(v >> 8);
++}
++
++/* A hardware word's node (word() above) back as the block's Q14 */
++static u32 node_q14(u32 w)
++{
++    u32 v = w >> 8 & 0x7f;
++
++    return (u32)(((s32)v - (v & 0x40 ? 0x80 : 0)) * 256);
++}
++
++int drv_photo_tables(const void *look, u8 *ispb)
++{
++    /* the order of S's ten table pointers: half (0, 1) of the profiles in the low and the high half word of each table */
++    static const struct {
++        u8 lut[2], wide, lo, hi;            /* the pointers of the two halves; 1 - u32 words; the profiles (0xff none) */
++    } src[5] = {
++        {{0, 1}, 1, 0, 2},                  /* G1: hue for chroma | hue for hue */
++        {{2, 4}, 1, 5, 1},                  /* G2: chroma for luma | chroma for chroma */
++        {{3, 5}, 0, 3, 0xff},               /* G3: chroma for hue */
++        {{6, 7}, 0, 6, 0xff},               /* G4: luma */
++        {{8, 9}, 0, 4, 0xff},               /* G5: hue for luma */
++    };
++    static const u8 codes[][5] = {          /* the entries' first bytes */
++        {0x92, 0xf8, 0x2e, 0x04, 0x25}, {0x43, 0x04, 0xf8, 0x04, 0x04}, {0xf0, 0x60, 0x85, 0x07, 0x18}, {0x92, 0x47, 0x04, 0x46, 0x08},
++    };
++    static const u32 entry[4] = {0x603e7e29, 0x603e863e, 0x60385c47, 0x603e644a};
++    static u8 *work;
++    const omk_photo_look *k = look;
++    u8 *ctx, *B, *S;
++    s16 steps[5], hs[8];
++    u32 g[3], i, j, n, c, p, at;
++    u16 kb = 256, kr = 256;
++
++    for (i = 0; i < 4; i++)
++        for (j = 0; j < 5; j++)
++            if (((const volatile u8 *)entry[i])[j] != codes[i][j])
++                return -4;
++    if (!work && !(work = mem_alloc(PH_CTX + PH_B + PH_S)))
++        return -4;
++    mem_set(work, 0, PH_CTX + PH_B + PH_S);
++    ctx = work;
++    B = ctx + PH_CTX;
++    S = B + PH_B;
++    *(u32 *)(ctx + CTX_B) = (u32)B;
++    *(u32 *)(ctx + CTX_S) = (u32)S;
++    *(u32 *)(ctx + CTX_CODE) = k->mode;
++    *(u32 *)(ctx + CTX_CHANGED) = 0xffffffffu;
++    B[B_MODE] = (u8)(k->mode >> 24);
++    B[B_MODE + 1] = (u8)(k->mode >> 16);
++    *(u16 *)(B + B_MODE + 2) = (u16)k->mode;
++    *(u16 *)(B + B_ISO) = k->iso ? k->iso : 200;
++    B[B_CONTRAST] = (u8)k->contrast;
++    for (i = 0; i < 12; i++)
++        B[B_SATS + i] = (u8)k->sat[i];
++    if (k->highlights || k->midtones || k->shadows) {
++        steps[0] = steps[1] = 0;
++        steps[2] = k->highlights;
++        steps[3] = k->shadows;
++        steps[4] = k->midtones;
++        for (i = 0; i < 8; i++)
++            hs[i] = 0;
++        drv_fw_col_hs(steps, hs);
++        *(u32 *)(B + B_HS) = (u32)hs;
++    }
++    for (i = 0; i < 3; i++)
++        g[i] = 0;
++    drv_fw_col_gamma((u32)B, g);
++    drv_fw_mode_k(B, &kb, &kr);
++    drv_fw_col_sectors((u32)ctx);
++    drv_fw_col_tone((u32)ctx);
++
++    put16(ispb + OMK_ISPB_LAYOUT, 1);
++    put16(ispb + OMK_ISPB_PRESENT, OMK_ISPB_P_MATRIX | OMK_ISPB_P_GAMMA | OMK_ISPB_P_TONE | OMK_ISPB_P_GAINS |
++          OMK_ISPB_P_SECTORS);
++    put16(ispb + 4, 2);
++    for (i = 0; i < 3; i++)
++        put16(ispb + OMK_ISPB_MATRIX + 8 * i, 128);
++    put16(ispb + OMK_ISPB_CB, 144 * kb >> 8);
++    put16(ispb + OMK_ISPB_CR, 182 * kr >> 8);
++    for (c = 0; c < 3; c++) {               /* the outputs' order is R, G, B or not: Natural's three are one table */
++        if (mem_read_ok(g[c], 512, &at))
++            return -4;
++        for (i = 0; i < 256; i++)
++            put16(ispb + OMK_ISPB_GAMMA + 512 * c + 2 * i, ((const volatile u16 *)at)[i]);
++    }
++    p = *(u32 *)(S + S_TONE);
++    if (*(u32 *)(S + S_FLAGS) & 0x100 || !p) {
++        for (i = 0; i < 256; i++)
++            put16(ispb + OMK_ISPB_TONE + 2 * i, (i * 1023 + 127) / 255);
++    } else {
++        if (p >= (u32)S && p < (u32)S + PH_S)
++            at = p;
++        else if (mem_read_ok(p, 512, &at))
++            return -4;
++        for (i = 0; i < 256; i++)
++            put16(ispb + OMK_ISPB_TONE + 2 * i, ((const volatile u16 *)at)[i]);
++    }
++    put16(ispb + OMK_ISPB_SECTOR_MASK, *(u32 *)(S + S_MASK) & 0xfff);
++    for (i = 0; i < 12 * OMK_ISPB_REC_SIZE; i++)
++        ispb[OMK_ISPB_SECTORS + i] = S[S_RECORDS + i];
++    for (i = 0; i < 5; i++)
++        for (j = 0; j < 2; j++) {
++            if (mem_read_ok(((const u32 *)(S + S_LUT))[src[i].lut[j]], src[i].wide ? 384 : 192, &at))
++                return -4;
++            for (n = 0; n < 96; n++) {      /* a word: the node's value in the high byte, 64 is 1; the slope below */
++                u32 w = src[i].wide ? ((const volatile u32 *)at)[n] : ((const volatile u16 *)at)[n];
++                u8 *q = ispb + OMK_ISPB_PROFILES + 224 * (6 * j + n / 16) + 2 * (n % 16);
++
++                put16(q + 32 * src[i].lo, node_q14(w));
++                if (src[i].hi != 0xff)
++                    put16(q + 32 * src[i].hi, node_q14(w >> 16));
++            }
++        }
++    return 0;
++}
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index aafb97a..2687ec5 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -6,6 +6,8 @@
+ 	.global	_drv_findfirst, _drv_findnext, _drv_findclose
+ 	.global	_drv_fopen_long
+ 	.global	_drv_fw_mode_tone, _drv_fw_mode_k
++	.global	_drv_fw_col_sectors, _drv_fw_col_tone, _drv_fw_col_hs, _drv_fw_col_gamma
++	.global	_drv_vg_create_image, _drv_vg_draw_sub, _drv_vg_destroy_image, _drv_vg_translate, _drv_vg_scale
+ 	.global	_start, _drv_fopen, _drv_fread, _drv_fwrite, _drv_fclose, _drv_sleep, _drv_ticks, _drv_setting_read
+ 	.global	_drv_ev_create, _drv_ev_wait, _drv_ev_set, _drv_ev_clear
+ 	.global	_drv_key_api, _drv_app_event, _drv_dial_slot, _drv_dial_step
+@@ -92,6 +94,45 @@ _drv_fw_mode_k:
+ 	add	4,sp
+ 	rets
+ 
++# Three more of the colour stage's builders (core.photo, ispdrv.c). d0 the stage's context (+4 the job block, +12 S, +52 the
++# mode code, +60 what changed): the sector records, mask and weight tables into S (0x603e7e29); the tone with Highlights &
++# Shadows (0x603e863e). They read the context, the block and ROM tables and write S and the context alone
++_drv_fw_col_sectors:
++	mov	d0,a0
++	add	-4,sp
++	call	fw_col_sectors,[d2,d3,a2,a3],20
++	add	4,sp
++	rets
++
++_drv_fw_col_tone:
++	mov	d0,a0
++	add	-4,sp
++	call	fw_col_tone,[d2,d3,a2,a3],32
++	add	4,sp
++	rets
++
++# Highlights & Shadows as the block holds them, from the settings' steps (0x60385c47): d0 five s16 of -7..7 (contrast,
++# brightness, highlights, shadows, midtones), d1 eight s16 out
++_drv_fw_col_hs:
++	mov	d0,a0
++	mov	d1,a1
++	add	-4,sp
++	call	fw_col_hs,[],16
++	add	4,sp
++	rets
++
++# The gamma tables chosen for a job block (0x603e644a): d0 the block, d1 three pointers out
++_drv_fw_col_gamma:
++	mov	d0,a0
++	mov	d1,d0
++	mov	d1,a1
++	add	4,a1
++	add	8,d1
++	add	-4,sp
++	call	fw_col_gamma,[d2,d3,a2,a3],28
++	add	4,sp
++	rets
++
+ _drv_fwrite:
+ 	mov	d0,a0
+ 	mov	d1,d0
+@@ -1211,6 +1252,46 @@ _drv_vg_load_identity:
+ 	add	4,sp
+ 	rets
+ 
++_drv_vg_create_image:				# (format, w, h, *data, bytes, qualities): d0, d1, a1, a0, (4,sp), (8,sp)
++	add	-12,sp
++	mov	(32,sp),a0
++	mov	a0,(4,sp)
++	mov	(36,sp),a0
++	mov	a0,(8,sp)
++	mov	(24,sp),a1
++	mov	(28,sp),a0
++	call	vg_create_image,[d2,d3,a2,a3],32
++	add	12,sp
++	rets
++
++_drv_vg_draw_sub:				# (image, sx, sy, w, h): d0, d1, a0, a1, (4,sp)
++	add	-8,sp
++	mov	(28,sp),a0
++	mov	a0,(4,sp)
++	mov	(20,sp),a0
++	mov	(24,sp),a1
++	call	vg_draw_sub,[d2,d3,a2,a3],40
++	add	8,sp
++	rets
++
++_drv_vg_destroy_image:
++	add	-4,sp
++	call	vg_destroy_image,[d2],8
++	add	4,sp
++	rets
++
++_drv_vg_translate:				# (x, y: the bits of two floats)
++	add	-4,sp
++	call	vg_translate,[d2,d3],12
++	add	4,sp
++	rets
++
++_drv_vg_scale:
++	add	-4,sp
++	call	vg_scale,[d2,d3],12
++	add	4,sp
++	rets
++
+ _drv_vg_clear:					# (x, y, w, h): d0, d1, a0, a1
+ 	mov	(12,sp),a0
+ 	mov	(16,sp),a1
+diff --git a/src/sdk/include/omk_photo.h b/src/sdk/include/omk_photo.h
+new file mode 100644
+index 0000000..b7ea67f
+--- /dev/null
++++ b/src/sdk/include/omk_photo.h
+@@ -0,0 +1,65 @@
++/* The service "core.photo" (core, photo.c): what a module needs to show a picture that is on the card under a whole-screen
++ * drawing of its own, in the colours the camera would give it. Found with svc_find(self, OMK_PHOTO_SVC, OMK_PHOTO_VERSION, ...).
++ * Every call may answer -4 where the platform or the firmware cannot do it.
++ *
++ * The card, for reading only. DCIM alone: no path, nothing made or changed. From the core task, not while the camera is
++ *   off, asleep or gives the card to a computer.
++ * find(m, folder, mask, name, size): the first entry that fits mask (8.3 characters, * and ?), its 8.3 name into name (13
++ *   bytes): folder 0 - a picture folder of DCIM; else a file of that folder (8.3), its bytes in *size (size may be 0). 1 found, 0 none.
++ *   A walk over the folder's entries: a few to some tens of ms. No list - a picture folder may hold 9999 files; the
++ *   firmware's walk starts at the folder's beginning for every next entry. Look for the number wanted (????0123.JPG).
++ * open(m, folder, name): 0 - not there. Read and closed with file_read and file_close.
++ * seek(m, f, at): bytes from the file's start; 0 done.
++ *
++ * The picture. alloc(m, size): memory for pixels (spare memory first), aligned to 128, kept for good; 0 none.
++ * show(m, layer): the picture drawn under the whole-screen drawing (core.draw) from its next frame on, 0 none any more.
++ *   Pixels as the graphics chip reads them: bytes A, B, G, R; tiles of 8 x 8 in Morton order (omk_photo_at); the BOTTOM row
++ *   first; w x h of the texture multiples of 8 - 512 x 384 is a size the firmware uses itself. The memory from alloc, drawn in place: write it past
++ *   the cache (as alloc gives it) and only while busy says 0. Two textures in turn. 0; -1 bad; -4 not here.
++ * busy(pixels): 1 while that texture is the one shown or the renderer's last.
++ *
++ * The camera's colours. tables(m, look, ispb): the gamma, the tone, the Cb/Cr gains and the sectors that the camera's own
++ *   builders give these settings (any CPU 0 task but one at a time: the core task), as an ISPB block (omk_ispb.h, OMK_ISPB_SIZE bytes;
++ *   its matrix is 1). No picture is made and nothing of the camera changes. 0; -1 bad; -4 not on this firmware. */
++#ifndef OMK_PHOTO_H
++#define OMK_PHOTO_H
++#include "omk_api.h"
++
++#define OMK_PHOTO_SVC "core.photo"
++#define OMK_PHOTO_VERSION 1
++
++typedef struct {
++    const void *pixels;                     /* alloc's memory */
++    u16 w, h;                               /* the texture, 8..1024, multiples of 8 */
++    u16 sw, sh;                             /* the part shown, from the texture's first column and bottom row */
++    s16 x, y;                               /* where its top left corner goes on the 720 x 480 screen */
++    u16 scale;                              /* Q8: 256 - a pixel a pixel; 64..2048 */
++    u16 reserved;                           /* 0 */
++} omk_photo_layer;
++
++typedef struct {
++    u32 mode;                               /* the firmware's picture mode code: OMK_BASE_*, 11 - a Colour Profile */
++    u16 iso;                                /* the modes' sectors ask for it; 0 - 200 */
++    signed char contrast;                   /* -2..2 */
++    signed char highlights, midtones, shadows;   /* -7..7 */
++    signed char sat[12];                    /* mode 11: the 12 colours, -5..5, in the camera's editor order */
++} omk_photo_look;
++
++typedef struct {
++    u32 version, size;
++    int (*find)(omk_mod *m, const char *folder, const char *mask, char name[13], u32 *size);
++    omk_file *(*open)(omk_mod *m, const char *folder, const char *name);
++    int (*seek)(omk_mod *m, omk_file *f, u32 at);
++    void *(*alloc)(omk_mod *m, u32 size);
++    int (*show)(omk_mod *m, const omk_photo_layer *layer);
++    int (*busy)(const void *pixels);
++    int (*tables)(omk_mod *m, const omk_photo_look *look, u8 *ispb);
++} omk_photo;
++
++/* The place (in pixels of 4 bytes) of column x, row y - from the BOTTOM - in a texture w wide */
++static inline u32 omk_photo_at(u32 x, u32 y, u32 w)
++{
++    return ((y >> 3) * (w >> 3) + (x >> 3)) * 64 + ((x & 1) | (y & 1) << 1 | (x & 2) << 1 | (y & 2) << 2 | (x & 4) << 2 | (y & 4) << 3);
++}
++
++#endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 9d07bd7..2026e52 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1811,3 +1811,23 @@ void boot_poll(void)
+ {
+ }
+ #endif
++
++/* core.photo's platform side */
++const void *host_photo_shown;               /* drv_photo_show's pixels; 0 - none */
++int drv_photo_show(const void *layer)
++{
++    host_photo_shown = layer ? *(const void *const *)layer : 0;
++    return 0;
++}
++
++int drv_photo_busy(const void *pixels)
++{
++    return pixels && pixels == host_photo_shown;
++}
++
++int drv_photo_tables(const void *look, u8 *ispb)
++{
++    ispb[0] = 1;
++    ispb[4] = *(const u8 *)look;            /* the mode, as a mark */
++    return 0;
++}
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 7ab650d..39f07ba 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -39,6 +39,7 @@ extern u32 host_isp_modeb;               /* drv_isp_mode_base: the last job's ow
+ extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no job seen yet */
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
+ 
++extern const void *host_photo_shown;      /* drv_photo_show's pixels; 0 - none */
+ extern struct omk_mod *host_draw_dropped;  /* drv_draw_drop's last */
+ extern struct omk_mod *host_still_dropped; /* drv_still_drop's last */
+ extern void (*host_in_write)(void);      /* called inside drv_fwrite */
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 976b014..56a35b8 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -18,6 +18,8 @@
+ #include "omk_nd.h"
+ #include "omk_svc.h"
+ #include "omk_folder.h"
++#include "omk_photo.h"
++#include "omk_ispb.h"
+ #include "omk_hook.h"
+ #include "omk_ext.h"
+ #include "host_drv.h"
+@@ -493,6 +495,72 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         snprintf(p, sizeof(p), "%s/FILMLOOK", host_dir);
+         rmdir(p);
+     }
++    {   /* core.photo: DCIM alone, for reading; the picture's memory and place; the look's limits */
++        const void *t = 0;
++        const omk_photo *ph;
++        static u8 isp[OMK_ISPB_SIZE];
++        omk_photo_look look = {2, 0, 0, 0, 0, 0, {0}};
++        omk_photo_layer l = {0, 512, 384, 512, 384, 40, 0, 320, 0};
++        char nm[13] = "", root[256], p[256], text[8] = "";
++        u32 size = 0;
++        FILE *h;
++        u8 *px;
++
++        CHECK(api->svc_find(m, OMK_PHOTO_SVC, OMK_PHOTO_VERSION, &t, 0) == 0 && t);
++        ph = t;
++        host_find = 1;
++        CHECK(!ph->find(m, 0, "???OMSYS", nm, 0) && !ph->find(m, "100OMSYS", "*.JPG", nm, 0));
++        drv_mkdir("C:");                    /* the host's stand-in for the card's root */
++        snprintf(root, sizeof(root), "%s/C:/DCIM", host_dir);
++        mkdir(root, 0777);
++        snprintf(p, sizeof(p), "%s/C:/DCIM/100OMSYS", host_dir);
++        mkdir(p, 0777);
++        snprintf(p, sizeof(p), "%s/C:/DCIM/100OMSYS/PC260123.JPG", host_dir);
++        h = fopen(p, "w");
++        if (h) {
++            fputs("picture", h);
++            fclose(h);
++        }
++        CHECK(ph->find(m, 0, "???OMSYS", nm, 0) == 1 && !strcmp(nm, "100OMSYS"));
++        CHECK(ph->find(m, "100OMSYS", "????0123.JPG", nm, &size) == 1 && !strcmp(nm, "PC260123.JPG") && size == 7);
++        CHECK(!ph->find(m, "100OMSYS", "PC260124.JPG", nm, 0) && !ph->find(m, 0, "101OMSYS", nm, 0));
++        CHECK(!ph->find(m, "..", "*.INI", nm, 0) && !ph->find(m, "100OMSYS", "..\\*.INI", nm, 0) &&
++              !ph->find(m, "100OMSYS\\X", "*.JPG", nm, 0) && !ph->open(m, "100OMSYS", "..\\X.JPG") &&
++              !ph->open(m, 0, "100OMSYS") && !ph->open(m, "100OMSYS", "????0123.JPG"));
++        f = ph->open(m, "100OMSYS", "PC260123.JPG");
++        CHECK(f && !ph->seek(m, f, 3) && api->file_read(f, text, 7) == 4 && !strcmp(text, "ture"));
++        api->file_close(f);
++        host_unmounted = 1;                 /* USB Storage */
++        CHECK(!ph->find(m, "100OMSYS", "*.JPG", nm, 0) && !ph->open(m, "100OMSYS", "PC260123.JPG"));
++        host_unmounted = 0;
++        host_find = 0;
++        unlink(p);
++        snprintf(p, sizeof(p), "%s/C:/DCIM/100OMSYS", host_dir);
++        rmdir(p);
++        rmdir(root);
++
++        px = ph->alloc(m, 4096);
++        CHECK(px && (size_t)px % 128 == 0 && !ph->alloc(m, 0));
++        l.pixels = px;
++        CHECK(!ph->show(m, &l) && host_photo_shown == px && ph->busy(px) && !ph->busy(px + 128));
++        CHECK(!ph->show(m, 0) && !ph->busy(px));
++        l.pixels = px + 4;
++        CHECK(ph->show(m, &l) == -1);
++        l.pixels = px;
++        l.w = 500;
++        CHECK(ph->show(m, &l) == -1);
++        l.w = 512;
++        l.sh = 385;
++        CHECK(ph->show(m, &l) == -1);
++        CHECK(omk_photo_at(0, 0, 512) == 0 && omk_photo_at(1, 0, 512) == 1 && omk_photo_at(0, 1, 512) == 2 &&
++              omk_photo_at(7, 7, 512) == 63 && omk_photo_at(8, 0, 512) == 64 && omk_photo_at(0, 8, 512) == 4096);
++        CHECK(!ph->tables(m, &look, isp) && isp[0] == 1 && isp[4] == 2 && ph->tables(m, 0, isp) == -1);
++        look.sat[3] = 6;
++        CHECK(ph->tables(m, &look, isp) == -1);
++        look.sat[3] = 0;
++        look.midtones = -8;
++        CHECK(ph->tables(m, &look, isp) == -1);
++    }
+     the_api = api;
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == 0);
+     CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_REPLACE, 1, h_replace_lo, 0) == 0);
+@@ -740,7 +808,7 @@ static void test_load(void)
+         /* after the modules: a running provider is found by anyone, an offer is refused */
+         const void *t = 0;
+ 
+-        CHECK(svc_count() == 3 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
++        CHECK(svc_count() == 4 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
+         CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
+         log_flush();
+         t = read_text("LOG/CORE.LOG");
+@@ -874,7 +942,7 @@ static void test_fail(void)
+     CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
+     CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
+     CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
+-    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 2);   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 3);   /* API 23 */
+     CHECK(t && strstr(t, "services: hello.fn withdrawn (HELLO): 1 functions refuse from now on"));
+     /* the kept copy: the function in the failed module's image now refuses */
+     CHECK(kept_fn && ((int (*)(void))kept_fn[0])() == -3);
+-- 
+2.43.0
+

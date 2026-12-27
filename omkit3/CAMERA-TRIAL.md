@@ -16,12 +16,17 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
-## Recipes on a photo already taken (2026-12-27)
+## Both photo features on one card (2026-12-27)
 
-Card `caduceus3-0056-13fcebd5-debug-effects-strip.zip`. It is card 0056-`f19f827a` (the next section) with one new thing, so that section's steps 1 to 17 can be
-done on this card too. Nothing to flash. Emulator and host tests only: **not camera-tested.** The emulator makes no picture, so these steps are
-the first time anyone sees the result. Use photos taken as RAW or RAW+JPEG; no photo is changed, each Yes makes a new JPEG.
+Card `caduceus3-0057-fc88f5a3-debug-effects-strip.zip`: card 0056-`f19f827a` with two things more, recipes on a RAW in Play (D120) and a saved photo in place of Live View in
+Studio (D118, D119). It takes the place of 0056-`13fcebd5` and 0057-`6b5b250d`, which have one of them each. This is the one list for it: 18 to 38 here, and
+1 to 17, card 0056's own, in the next section. Nothing to flash. Emulator and host tests only: **not camera-tested.** The emulator develops no picture, so the
+colours of a new JPEG are seen here for the first time.
 
+**First copy the whole `OMKIT/CADCOLOR` folder from your present card to your computer** (your recipe library), as for 0056. Set the camera to RAW+JPEG. No photo on
+the card is ever changed; a Yes in Play makes a new JPEG.
+
+**Recipes on a RAW, in Play**
 18. Picture mode Natural, Studio's own recipes not in use. Play, a RAW photo, OK, **RAW Data Edit**, **Current**: the camera's preview with
     Yes / No, as before. Turn the **front dial** one step: the heading says "Colour: Portra 400" (or your first recipe) and the preview is made
     again in its colours. Say about how many seconds that takes.
@@ -39,6 +44,38 @@ the first time anyone sees the result. Use photos taken as RAW or RAW+JPEG; no p
 
 If a preview never comes: lever off, wait up to four minutes before taking the battery out, then send the log. What we read in it: `raw edit:
 starts ..`, `raw edit: made with the look (look .., waited .. ms)`; a problem says `raw edit: without the look: ..` and why.
+
+**A saved photo in Studio**
+25. Take four photos in the picture mode **Natural**: a street or a garden with many colours, a face or skin, a bright sky, something dark. Open Studio,
+    turn to a colour recipe, press Up, choose **See it on a photo**. The newest photo is there within about two seconds, the right way up, and
+    beside it nothing of Live View shows. How long did it take?
+26. Front dial: older and newer photos. It stops at the first and the last. Rear dial: Live View, then the photo again, at once.
+27. OK, then turn through the recipes slowly and then fast: the photo follows within about a quarter of a second, nothing hangs or flickers.
+28. Down, HSL, a colour that is in the photo: hue, saturation, lightness. Tone curve. Colour grade. White balance amber and green. Each shows on the photo.
+    Up from the first row folds the tools away: more of the photo is seen.
+29. **The colours.** Camera list, Natural: a photo taken in Natural looks as it does in Play. Then choose a strong recipe and look at the photo (a picture of the
+    screen with a phone helps), press OK and take the same scene again with that recipe. Compare with the new photo in Play. Say what differs:
+    lighter, darker, a colour that is off.
+30. **Hue direction.** On the photo, HSL, Red-orange (a plain red object) hue +7: in the emulator it goes to pink, while Studio's own slider shows yellow-orange
+    at that end. Now the same on Live View with a red object. Which of the two does Live View follow, and does a new photo agree?
+31. Mono list and, with film presets on the card, the Film list: the photo follows there too.
+32. In the tools, More, **Photo**: the same screen. MENU goes back.
+33. Leave by MENU, by a half-press and by OK: the camera's own screen is normal and Live View is back. Open Studio again: it is on Live View.
+34. Take a photo with the photo still showing in Studio (half-press, then shoot): it is saved, with the recipe in use.
+35. Photos from another folder, a photo taken upright, one from another camera, one edited on a computer: each is shown or Studio says why not.
+
+Not faults: the photo's own white balance stays (a recipe set to a Kelvin number or a preset shows no change); no grain, glow, halation, clarity or sharpness on the photo; blown
+parts stay white; a photo taken with a recipe, an ART filter or in black and white keeps that look and the new one comes on top.
+
+In the log: `services: core.photo`, and for each photo `photo: .. shown, mode .., its preview; read in .. ms, coloured in .. ms`.
+
+**The two together**
+36. Studio on a saved photo with a **mono** recipe, leave with a half-press, straight to Play, a RAW, RAW Data Edit, Current, rear dial to Mono: the preview is black and
+    white. Yes. Then off and on, and the same with a recipe with glow and grain.
+37. Straight from there into Studio, Up, See it on a photo: the newest photo is the JPEG just made in Play. It keeps the recipe it was made with, and the
+    one of the list comes on top; that is meant.
+38. Choose one recipe. See it on a photo taken in Natural in Studio, and put it on that photo's RAW in Play. The two agree but for grain, glow, halation, clarity,
+    sharpness and a recipe's white balance preset or Kelvin number, which only the new JPEG has. Say what else differs.
 
 ## The combined card (2026-12-24): newest OM Kit, film presets, looks from the OM-3 and the E-P7, Star Light and Clarity
 

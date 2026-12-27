@@ -20,6 +20,16 @@ Open it: **OK** (control panel), **Picture Mode**, **OK**.
 In the tools: **MENU** goes a step back and to the tool rail, **INFO** changes the view, trash resets. Where a screen has
 two numbers for one item, each dial has one. Everything also works by touch.
 
+## A saved photo instead of Live View
+
+In the recipe list press Up and choose **See it on a photo**, or in the tools open **More** and **Photo**. Studio shows the newest JPEG of
+the card; the front dial goes to older ones, the rear dial between Live View and the photo. Press OK and choose or edit recipes: the photo
+follows. The file on the card is never changed. Next time Studio opens on Live View again.
+
+The photo is a preview. It keeps its own white balance (only a recipe's amber/green shift shows), and grain, glow, halation, clarity and
+sharpness are not shown on it. Use a photo taken in a plain picture mode, such as Natural: one taken with a recipe, an ART filter or in
+black and white already has that look, and the new one comes on top. A card with RAW files only has nothing to show.
+
 ## Your own recipes
 
 Pick or build up to ten in [LookLab](https://xulfr.github.io/caduceus-om5/looklab/), press **Save STUDIO.BIN**, and

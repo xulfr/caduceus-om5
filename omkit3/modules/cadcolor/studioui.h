@@ -40,9 +40,11 @@ struct se_view {
 #define STRIP_TOOLS 8
 #define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
 enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,      /* what More opened */
-                 SB_OPTIONS, SB_CARD };     /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
-enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_COUNT };
-enum { SO_COUNT = 4 };                      /* the options, by strip_item: so_item (stripui.h) */
+                 SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */
+                 SB_PHOTO };                /* either's (D118): a saved photo in place of Live View */
+enum strip_item { SI_NEW, SI_COPY, SI_UNDO, SI_RECIPE, SI_FAV, SI_RENAME, SI_DELETE, SI_SETTINGS, SI_PHOTO, SI_COUNT };
+#define SI_LINE 5                           /* More's items a line */
+enum { SO_COUNT = 5 };                      /* the options, by strip_item: so_item (stripui.h) */
 extern const signed char so_item[SO_COUNT];
 enum strip_kind { SK_COLOUR, SK_MONO, SK_STOCK };
 struct strip_ui {
@@ -142,6 +144,10 @@ struct studio_style {
     int (*lib_src)(int item);              /* where an item came from: LS_* bits */
     int (*lib_recipe)(int item,struct recipe *out);     /* a colour item's values: 0 given */
     const struct mono_look *(*lib_mono)(int local);     /* a mono item's (local index) */
+    /* D118: a saved photo under the strip. can: there is a service for it; on: chosen; cover: on the screen, Live View's edges
+       beside it are covered; its name, and a line about it */
+    int photo_can, photo_on, photo_cover;
+    const char *photo_name, *photo_say;
     const char *lib_dest;   /* where OK puts the look ("Colour Profile 2") */
 };
 /* R5-16: an item's provenance - loaded (from the card, or a preset that came with Studio), made in camera, changed in

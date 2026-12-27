@@ -101,8 +101,9 @@ static void options_flow(void){
     open_visit();look(1);
     K(OMK_KEY_UP);CHECK(SK.sub==SB_OPTIONS && !SK.opt);snapshot("options");
     front(1);CHECK(SK.opt==1 && style.lib_item==1);rear(1);CHECK(SK.opt==2);front(9);CHECK(SK.opt==SO_COUNT-1);
-    K(OMK_KEY_LEFT);K(OMK_KEY_UP);CHECK(SK.opt==0);K(OMK_KEY_UP);CHECK(SK.opt==0 && SK.sub==SB_OPTIONS);
-    K(OMK_KEY_DOWN);CHECK(SK.opt==2);K(OMK_KEY_DOWN);CHECK(SK.opt==2);snapshot("options_off");
+    K(OMK_KEY_LEFT);EQ(SK.opt,SO_COUNT-2);K(OMK_KEY_UP);CHECK(SK.opt==1);K(OMK_KEY_UP);CHECK(SK.opt==1 && SK.sub==SB_OPTIONS);
+    K(OMK_KEY_DOWN);K(OMK_KEY_DOWN);EQ(SK.opt,SO_COUNT-1);K(OMK_KEY_DOWN);EQ(SK.opt,SO_COUNT-1);     /* the last is alone on its line */
+    K(OMK_KEY_UP);CHECK(SK.opt==2);snapshot("options_off");
     K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS && visit && !archive_job);     /* a card's recipe has no Rename */
     K(OMK_KEY_UP);K(OMK_KEY_RIGHT);K(OMK_KEY_OK);rest();CHECK(stars_of(&library)==2 && SK.sub==SB_OPTIONS && style.lib_item==1);snapshot("options_fav");
     K(OMK_KEY_OK);rest();CHECK(!stars_of(&library));
@@ -441,7 +442,7 @@ static void stock_strip_flow(void){
         K(OMK_KEY_RIGHT);CHECK(SK.stk==2);snapshot(i?"stock_rail_a2":"stock_rail_2");K(OMK_KEY_UP);
         rear(-9);snapshot(i?"art_more":"stock_more");rear(SI_UNDO);CHECK(SK.can>>SI_UNDO&1);K(OMK_KEY_OK);CHECK(!sk_changed());
         rear(-9);K(OMK_KEY_OK);CHECK(!SK.sub && SK.stk==2);
-        rear(9);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETTINGS);K(OMK_KEY_OK);CHECK(!SK.sub && sk_more());
+        rear(9);rear(SI_SETTINGS-SI_COUNT+1);K(OMK_KEY_OK);CHECK(SK.sub==SB_SETTINGS);K(OMK_KEY_OK);CHECK(!SK.sub && sk_more());
         K(OMK_KEY_MENU);CHECK(SK.rail);K(OMK_KEY_MENU);CHECK(!SK.stk && !SK.rail && !se.open);EQ(sk_item(),it);
     }
     int n0=selects;

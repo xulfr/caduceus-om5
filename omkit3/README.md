@@ -17,11 +17,13 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0055: `core.folder_read`, another module's folder read only: Studio reads the film presets in `OMKIT\FILMLOOK` (D111).
   0056: Star Light keeps a light's own colour and its vertical rays are single; clarity darkens as well as brightens, with a
   second mix program, `FXN.DSP` (D115, D116).
+  0057: `core.photo`: photos in `DCIM` for reading, a picture under a drawing of the camera's renderer, and the camera's own colour
+  tables for a picture mode as a block: Studio shows a saved photo in place of Live View (D118, D119).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
   panel entry, visits, profile writes and reads, picture mode picks and names, the screen timeout, stills sharpness,
-  a look on the RAW edit in Play (`raw.c`, D118).
+  a look on the RAW edit in Play (`raw.c`, D120).
   `caddrv.h` is its public side (service `caddrv.ui`, events `caddrv.pm_key`, `caddrv.pm_entry`,
   `caddrv.prof_change`, `caddrv.raw_edit`).
 - `modules/` - CADCOLOR, CADWB, CADPMTO and the test modules CADKEYT, CADDRAWT as native 0.3.0 modules: OMKit's API,
@@ -64,4 +66,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   Card 0056 (D115, D116, branch `claude/project-thread-grgbsu`): the combined card with patch 0056. Host tests, and the effects' programs run in OM-Emu's `rawfx`. Not camera-tested.
   Card 0056-`f19f827a` (D117, branch `claude/project-thread-zkf4th`): the same with the picture modes unticked in the camera's menu left out of Studio (CADCOLOR 0.67,
   CADDRV 0.2). Host tests and the emulator cases `pick.py` gives. Not camera-tested.
+  Card 0057 (D118, D119, branch `claude/project-thread-3d7fuz`): 0056 with a saved photo in place of Live View (CADCOLOR 0.68). Host tests, the emulator cases `pick.py` gives and
+  sessions of OM-Emu that draw the real screens. Not camera-tested.
+  The photo card (D118-D120, branch `claude/project-thread-977lcz`): 0057 with the recipes on a RAW in Play (CADCOLOR 0.69, CADDRV 0.3). Host tests and the emulator cases
+  for the two together. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

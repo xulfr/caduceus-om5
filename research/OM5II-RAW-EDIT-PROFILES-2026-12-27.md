@@ -1,7 +1,7 @@
 # The camera's RAW Data Edit, and a picture profile in it (E148 1.1)
 
 2026-12-27. For the owner's idea of 2026-12-26: pick a picture in Play, choose a recipe, get a new JPEG made from its RAW in the camera.
-Decision and design: `omkit3/DECISIONS.md` D118. Code: `omkit3/ext/caddrv/raw.c`, `rawshot.h`, `omkit3/modules/cadcolor/rawedit.h`.
+Decision and design: `omkit3/DECISIONS.md` D120. Code: `omkit3/ext/caddrv/raw.c`, `rawshot.h`, `omkit3/modules/cadcolor/rawedit.h`.
 **Not camera-tested.** Addresses are runtime addresses. Marked: *static* (read in the code), *emulator* (OM-Emu `main` `7b8ada8b`).
 
 ## What the camera does

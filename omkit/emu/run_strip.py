@@ -10,6 +10,7 @@ menu). Every case starts with Studio open from the control panel in Natural: Sto
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
 "looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN.
+"photos": true puts two photos in the card's DCIM (made up: cadcolor/tests/photo_fixture.h).
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
 
@@ -72,7 +73,7 @@ def one(a, case):
     first = OPEN.split() if case.get('open', True) else []
     keys = first + [s[0] for s in steps]
     card = (a.build / case.get('card', 'card-studio')).resolve()
-    if case.get('cadcolor') or case.get('films') or case.get('looks'):   # the card with its own settings, film presets or look file
+    if any(case.get(k) for k in ('cadcolor', 'films', 'looks', 'photos')):   # the card with more on it
         card = (a.out / 'cards' / name).resolve()
         shutil.copytree(a.build / case.get('card', 'card-studio'), card)
     if case.get('films'):
@@ -82,6 +83,13 @@ def one(a, case):
             ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
     if case.get('looks'):
         subprocess.run(['node', str(HERE / 'look_file.cjs'), case['looks'], str(card / 'OMKIT/CADCOLOR')], check=True)
+    if case.get('photos'):
+        text = (ROOT / 'omkit3/modules/cadcolor/tests/photo_fixture.h').read_text(encoding='utf-8')
+        data = bytes(int(v) for v in re.search(r'photo_file\[\d+\] = \{([\d,\s]+)\}', text).group(1).replace(',', ' ').split())
+        for where in ('100OMSYS/PC260001.JPG', '101OMSYS/PC260002.JPG'):
+            f = card / 'DCIM' / where
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
     cmd = ['node', str(ROOT / 'tools/dev/sess.mjs'), str(a.emu.resolve()), str((a.img / 'omkit_0100.bin').resolve()),
            str((a.img / 'stock_0101.bin').resolve()), str(out), ' '.join(keys), '--ready', '--strip',
            '--card=' + str(card), f'--loader={OMK_HOOK},0,0']
