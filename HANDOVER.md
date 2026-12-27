@@ -1,6 +1,6 @@
 # OM-5 firmware development handover
 
-State at 2026-12-24. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
+State at 2026-12-27. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
 on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Where the work is
@@ -30,11 +30,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0039** (`caduceus3-0039-e9e70cf5-debug-effects-strip.zip`, SHA-256 `0a430e65…6541`): camera-tested by the owner 2026-12-22
   17:23: most of it works, no restarts reported; faults: Studio closed once after power-on, the first photo without glow (D100), Colour
   grade unclear (D101). The lone slider was dropped (D98).
-- **Card 0041** (`caduceus3-0041-dd836365-debug-effects-strip.zip`, SHA-256 `7341c7d4…f7b9`, branch `claude/project-thread-mnb854`): 0039 and
-  D98 to D105: Colour grade as four large wheels, recipes open on HSL, Recipes on the rail, the start-up faults, the restart after a USB
-  copy. **Not camera-tested.** It replaces 0039, and the earlier 0041s (`cf16fc67`, `8b484e62`, `a923c978`),
-  which have the earlier Detail and one-dial wheels. Given to the owner before its emulator cases ran, at their request. `caduceus3-0041-4d98e270-debug-effects-strip.zip`
-  (SHA-256 `313fb1b7…4152`) is the same with the HSL tap fix: the base of the alpha release, not given to the owner as a card of its own.
+- **Card 0041** (`dd836365`; `4d98e270` is the same with the HSL tap fix, the base of the alpha release): 0039 and D98 to D105. **Not camera-tested** step by step.
 - **OM Kit card** (`omkit-both-prs-e4f33a4-debug.zip`, SHA-256 `e8e4994f…91ba`): OM Kit alone with both open pull requests, for the checks
   Studio has no place for (film look, Live ND alone, the cursor leaving a drawing). **Not camera-tested.**
 - **The combined card** (`caduceus3-0055-12ebc33a-debug-effects-strip.zip`, SHA-256 `f927d0c3…1665`, branch `claude/project-thread-k2aaus`): the alpha's Studio on OMKit 0.4.0
@@ -43,10 +39,13 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the combined card with patch 0056, Star Light's colour and
   rays and a Clarity that darkens (D115, D116), and without the picture modes unticked in the camera's menu (D117). It takes the place of the combined card and of
   0056-`81c2cf8b`; steps 14 to 17 are new. **Not camera-tested.** OM-Emu's `rawfx` (its pull request 4) needs a small change to run `FXN.DSP`.
+- **Card 0057** (`caduceus3-0057-6b5b250d-debug-effects-strip.zip`, branch `claude/project-thread-3d7fuz`, SHA-256 `4d712446…4392`): card 0056 with a saved photo in place of
+  Live View in Studio (patch 0057, D118, D119). **Not camera-tested.** Another branch, `claude/project-thread-lh8t9v` (profiles on photos in Play), may use the
+  same patch and D numbers: renumber when they come together.
 
 ## Active work
 
-1. Card 0056 (the combined card with the effect fixes) waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
+1. Card 0056 (the combined card with the effect fixes) or 0057, which holds it, waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
 2. New Studio (the strip, D81-D105): keys and cases in `omkit3/STRIP-TEST-PLAN.md`. `ui = classic` goes once it is signed off.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
@@ -65,9 +64,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `c006c52` (card 0056-`f19f827a`, 2026-12-24: what `pick.py` gave since `ef2f99e`: 26 strip cases with the new `unticked-modes`,
-  `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `studio-scp-natural`, `studio-scp-timeout`; presets with long file names
-  cannot be put on the emulated card). The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
+- Emulator-tested to: `f758d92` (card 0057-`6b5b250d`, 2026-12-27, on om-emu `main`: the 25 strip cases `pick.py` gave since `c006c52` with the new
+  `gen-photo` and `gen-photo-none`, `omkit-camera-card`, `studio-scp-natural`, and the drawing, start and module cases of OM Kit, which lack only their strict
+  report on that om-emu; presets with long file names cannot be put on the emulated card). The whole set last ran at `cb92787` (v0.3.0-alpha1).
+  Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
@@ -75,7 +75,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - MN10300 compiler: `python3 tools/dev/mn10300.py ensure` (a prebuilt copy from the private cache, or a build).
 - Ghidra: `python3 tools/ghidra/cache.py ensure` ([workflow](tools/ghidra/README.md)), about a minute.
 - Official firmware: `python3 tools/fetch_stock.py E148` (SHA-256 starts `9de5d77e`). Never commit it.
-- OM-Emu: `xulfr/om-emu`, branch `fix/e148-ipi-stride` (`bdb3347`).
+- OM-Emu: `xulfr/om-emu`, `main` (`7b8ada8`, 2026-12-26): runs our cases, and `emu/bin/session.mjs --c3d native` draws Studio's real screens.
 - Tests: [docs/TESTING.md](docs/TESTING.md).
 
 ## Rules that bind this work

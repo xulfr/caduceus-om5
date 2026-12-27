@@ -14,7 +14,7 @@
   ["ok", {"sub": 6, "copies": 0}],
   ["up", {"grid": 1}],
   ["down", {"grid": 3}],
-  ["down", {"grid": 3, "rail": 0}],
+  ["down", {"grid": 4, "rail": 0}],
   ["info", {"sub": 6}],
   ["menu", {"sub": 0, "visit": 1, "item": 1}],
   ["up", {"grid": 0, "sub": 6}],

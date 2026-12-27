@@ -65,4 +65,6 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   Card 0056 (D115, D116, branch `claude/project-thread-grgbsu`): the combined card with patch 0056. Host tests, and the effects' programs run in OM-Emu's `rawfx`. Not camera-tested.
   Card 0056-`f19f827a` (D117, branch `claude/project-thread-zkf4th`): the same with the picture modes unticked in the camera's menu left out of Studio (CADCOLOR 0.67,
   CADDRV 0.2). Host tests and the emulator cases `pick.py` gives. Not camera-tested.
+  Card 0057 (D118, D119, branch `claude/project-thread-3d7fuz`): 0056 with a saved photo in place of Live View (CADCOLOR 0.68). Host tests, the emulator cases `pick.py` gives and
+  sessions of OM-Emu that draw the real screens. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

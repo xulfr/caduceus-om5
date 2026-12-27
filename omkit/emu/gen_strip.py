@@ -221,7 +221,7 @@ def looks():
     c('ok', sub=6, copies=0)                          # Delete: the card's
     c('up', grid=1)
     c('down', grid=3)
-    c('down', grid=3, rail=0)
+    c('down', grid=4, rail=0)                         # the fifth is alone on its row
     c('info', sub=6)
     c('menu', sub=0, visit=1, item=1)
     c('up', grid=0, sub=6)
