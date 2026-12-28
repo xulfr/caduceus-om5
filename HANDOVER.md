@@ -64,9 +64,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `c4b6c1b` (the photo card, 0057-`fc88f5a3`, 2026-12-27, OM-Emu `main`): `raw_edit.py`'s seven cases, among them the new `after-photo` (a photo in Studio, then the
-  RAW edit in the same session; `effects` and `after-photo` on the packed card), the 25 strip cases `pick.py` gave since `f758d92` with `gen-photo` and `gen-photo-none`,
-  `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `-natural`, `-timeout`; `omkit-camera-stillsfx` passes on `fix/e148-ipi-stride` alone. The whole set last ran at `cb92787`
+- Emulator-tested to: `640084e` (Studio's speed and faults, core patch 0062, D160 to D168, 2026-12-28): the 26 strip cases `pick.py` gave since `c4b6c1b`,
+  `omkit-camera-card`, `studio-scp-natural`, OM Kit's own `good`, `mod`, `modagain`, `modfail`, and `raw_edit.py`'s seven on the packed card (OM-Emu `main`, `OM_FW_DIR`
+  = the folder of the firmware file). Not in a card yet. Before it: `c4b6c1b`, the photo card. The whole set last ran at `cb92787`
   (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
