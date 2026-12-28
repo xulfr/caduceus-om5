@@ -136,7 +136,14 @@ static volatile int preview_k = -1;
 static volatile int raw_on;                 /* a RAW edit in Play is under way (rawedit.h): it may hold the preview ... */
 static volatile u32 raw_gen;                /* ... and its look's number at CADDRV (raw_look), 0 none */
 static volatile int raw_mono_on;            /* ... a monochrome one: no tables of ours */
-static const prof_t *settings(u32 n) { return (int)n - 1 == preview_k ? &preview : &prof[n - 1]; }
+/* A photo's RAW being developed under Studio (photoraw.h): its look's tables in place of profile photo_k's, -1 none. The core
+ * task's, which publishes; Live View is behind the photo */
+static prof_t photo_p;
+static int photo_k = -1;
+static const prof_t *settings(u32 n)
+{
+    return (int)n - 1 == photo_k ? &photo_p : (int)n - 1 == preview_k ? &preview : &prof[n - 1];
+}
 
 /* Looks: the file's, and per profile the look it holds (stored as {index + 1, name}; 0 - none) */
 typedef struct {
@@ -417,6 +424,8 @@ static u32 target(u32 active)
 {
     u32 n;
 
+    if (photo_k >= 0)
+        return OMK_PROF_COLOR((u32)photo_k + 1);
     if (preview_k >= 0)                     /* see-through: the draft over the mode in use, whichever it is */
         return cc_home ? OMK_PROF_CC : OMK_PROF_COLOR((u32)preview_k + 1);
     if (cc_home)
@@ -2026,7 +2035,8 @@ static int mono_draw(void)
     ms.ws_peek = style.ws_peek;            /* R5-15 */
     ms.stock_ed = style.stock_ed;          /* a stock mode's own settings */
     ms.photo_can = style.photo_can;ms.photo_on = style.photo_on;ms.photo_cover = style.photo_cover;
-    ms.photo_name = style.photo_name;ms.photo_say = style.photo_say;
+    ms.photo_name = style.photo_name;ms.photo_say = style.photo_say;ms.photo_note = style.photo_note;
+    ms.photo_view = style.photo_view;ms.photo_close = style.photo_close;
     if(mono.page==MP_EDITOR){
         ms.ws_base=mono_names[mono.base];
         ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
@@ -4776,7 +4786,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
     int ack=!style.strip.on;                /* the strip acknowledges in its own keys (sk_ack) */
     if(studio_on){collect_job();mono_collect();}
-    if(key_trace && d->key!=OMK_KEY_OTHER)          /* round 19's crash: which key, where */
+    if(key_trace && d->key!=OMK_KEY_OTHER && d->key!=OMK_KEY_WAKE)   /* a wake comes many times a second; round 19's crash: which key, where */
         api->log(self,OMK_LOG_WARN,"trace: key %x steps %d: page %d tool %d focus %d view %d part %d ctl %d rail %d "
                  "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
                  style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
@@ -5375,7 +5385,7 @@ static void step(void *ctx)
     (void)ctx;
     late_read();
     save_waits();
-    if(visit?ph_waits():ph.shown||ph.f||ph.state)ph_work();     /* the visit over: the photo off; else for a wake that did not come */
+    if(visit?ph_waits():ph.shown||ph.f||ph.state||pr.open)ph_work();     /* the visit over: the photo off; else for a wake that did not come */
     /* round 33d (owner: a power-off hung with the screen on; run 6D719B4C): a recipe saved and applied here while the
        camera was going down (0x200c), and it slept and woke instead of going off. The jobs that write - an apply's
        tables and store, the draft's save - wait while the camera is busy or going down (core 0068: card_busy), as

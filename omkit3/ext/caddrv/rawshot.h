@@ -93,10 +93,10 @@ static void rs_wb(u8 *s, const caddrv_raw *r)
 /* S as the camera filled it for a RAW edit with its current settings, whatever its picture mode -> look r's */
 static void raw_fields(u8 *s, const caddrv_raw *r)
 {
-    u32 i, mono = OMK_PROF_IS_MONO(r->prof) != 0;
+    u32 i, mono = OMK_PROF_IS_MONO(r->prof) != 0, stock = r->prof == OMK_PROF_NONE;
 
-    s[RS_MODE] = mono ? 12 : 11;
-    s[RS_NUMBER] = (u8)OMK_PROF_NUM(r->prof);
+    s[RS_MODE] = stock ? (u8)r->stock : mono ? 12 : 11;
+    s[RS_NUMBER] = (u8)(stock ? 0 : OMK_PROF_NUM(r->prof));
     rs_put16(s, RS_CONTRAST, r->contrast);
     rs_put16(s, RS_SHARP, r->sharp);
     rs_put16(s, RS_SATURATION, 0);

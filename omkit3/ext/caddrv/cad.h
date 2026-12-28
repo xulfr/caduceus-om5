@@ -127,6 +127,31 @@ void cad_raw_service(void);                 /* core task, every 50 ms */
 void cad_raw_gui(void);                      /* GUI task, now and then: what an edit that is over left to do */
 const omk_prof_fx *cad_raw_fx(u32 *prof);   /* the look given to the RAW edit under way: its profile and effects, or 0 */
 
+int cad_raw_studio(int on);                 /* a photo's RAW under Studio (rawphoto.c) uses the look: 0, or an edit in Play has it */
+u32 cad_raw_studio_look(const caddrv_raw *r);               /* its look: the number, 0 refused */
+int cad_raw_is_ready(u32 gen);              /* the tables and effects of look gen are in force */
+int cad_raw_made(u32 gen);                  /* the last filling of S took look gen */
+
+/* rawphoto.c: a photo's RAW developed under Studio, in the shooting mode */
+int cad_rawph_open(omk_mod *m, const char *folder, const char *name);
+u32 cad_rawph_look(omk_mod *m, const caddrv_raw *r);
+int cad_rawph_state(omk_mod *m, caddrv_raw_photo *s);
+void cad_rawph_close(omk_mod *m);
+void cad_rawph_service(void);               /* core task, every core pass */
+int cad_mbx_make(const char *name);         /* thunks.s: the firmware's mailboxes ... */
+int cad_mbx_send(int id, const void *what); /* {address, bytes}; 0 sent */
+int cad_mbx_get(int id, const void *where); /* 0 received, -2 none there */
+u32 cad_play_take(u32 kind);                /* ... its playback memory: a handle, 0 none */
+void cad_play_give(u32 handle);
+void cad_play_stop(u32 load);
+u32 cad_play_yc(u32 handle);
+u32 cad_play_size(u32 handle);
+u32 cad_play_full(u32 handle);
+u32 cad_buf_address(u32 id);
+u32 cad_dcf_index(const char *path);        /* ... the card's list */
+u32 cad_dcf_node(u32 index);
+u32 cad_dcf_check(u32 node);
+
 /* prof.c */
 s32 cad_prof_sharp_now(u32 n);              /* Colour Profile n's stills Sharpness below -2, 0 none */
 int cad_prof_write(omk_mod *m, const u16 *cells, const s16 *values, u32 n);

@@ -10,6 +10,8 @@ static const prof_t *note_from;             /* what note_text was made from, wit
 static prof_t note_prof;
 static u32 note_wanted;
 static char note_name[LOOK_NAME + 1];
+static int note_hold;                       /* the tables are for a photo's RAW under Studio (photoraw.h), not for photos: the
+                                               note stays that of what Live View has */
 
 /* p's note, with the profile's number and the recipe's name; 0 - none (nothing of ours in the photo, or black and white) */
 static int note_make(u32 wanted, const prof_t *p, const char *name, char out[PN_MAX + 1])
@@ -74,7 +76,7 @@ static void note_put(u32 wanted)
     const prof_t *p = 0;
     const char *raw;
 
-    if (!note_on)
+    if (!note_on || note_hold)
         return;
     t[0] = 0;
     if (wanted == OMK_PROF_NONE && !cc_home && !(raw_on && raw_mono_on)) {

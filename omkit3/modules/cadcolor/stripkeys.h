@@ -305,7 +305,7 @@ static void sk_pick(int steps)              /* along the line */
         return;
     }
     if(SK.sub==SB_RECIPE)return;
-    if(SK.sub==SB_PHOTO){if(ph.on!=(steps>0))ph_choose(steps>0,0);return;}
+    if(SK.sub==SB_PHOTO){ph_look_at(ph_view()+(steps>0?1:-1));return;}
     if(sk_more()){SK.grid=sk_clamp(SK.grid+steps,0,SI_COUNT-1);return;}
     if(!sk_place()){sk_recipes(steps);return;}
     if(sk_kind()==SK_STOCK){
@@ -947,7 +947,7 @@ static void sk_tap(omk_ev_pm_key *d,int x,int y)
             return;
         }
         if(SK.sub==SB_PHOTO){
-            if(h.idx<2)ph_choose(h.idx,0);else if(ph.on)ph_choose(1,h.idx==2?-1:1);
+            if(h.idx<3)ph_look_at(h.idx);else if(ph.on)ph_choose(1,h.idx==3?-1:1);
             return;
         }
         if(h.sector>=0){

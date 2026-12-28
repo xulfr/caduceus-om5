@@ -27,6 +27,7 @@ static const caddrv_ui table = {
     cad_visit_wake,
     cad_pm_listed,
     cad_raw_look, cad_raw_ready, cad_raw_note,
+    cad_rawph_open, cad_rawph_look, cad_rawph_state, cad_rawph_close,
 };
 
 int cad_claim = -1;
@@ -93,8 +94,10 @@ static void s1_service(void)
 static void on_power(u32 event, void *ctx)
 {
     (void)ctx;
-    if (event == OMK_POWER_OFF || event == OMK_POWER_SLEEP)
+    if (event == OMK_POWER_OFF || event == OMK_POWER_SLEEP) {
         cad_raw_close();
+        cad_rawph_close(self);
+    }
     if (event == OMK_POWER_OFF)
         cad_visit_revoke(OMK_VISIT_END_OFF);
     else if (event == OMK_POWER_SLEEP)
@@ -123,6 +126,7 @@ static void tick(void *ctx)
     }
     cad_fx_ready_service();
     cad_raw_service();
+    cad_rawph_service();
     s1_service();
 }
 

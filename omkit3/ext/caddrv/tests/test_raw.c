@@ -102,6 +102,15 @@ int main(void)
         CHECK(get16(RS_WB_AB) == (i & 1 ? -7 : 0x1111) && get16(RS_WB_GM) == (i & 1 ? 5 : 0x1111));
         CHECK(rs_wb_index(wb[i].wb) >= 0);
     }
+    /* one of the camera's own picture modes (a photo under Studio): its number, no profile's */
+    memset(&r, 0, sizeof(r));
+    r.wb = -1;
+    r.prof = OMK_PROF_NONE;
+    r.stock = OMK_BASE_VIVID;
+    r.contrast = 1;
+    fill(&r, 0x5a);
+    CHECK(only(look));
+    CHECK(s[RS_MODE] == OMK_BASE_VIVID && !s[RS_NUMBER] && get16(RS_CONTRAST) == 1 && !s[RS_FILTER] && !s[RS_ART_EFFECT]);
     CHECK(rs_wb_index(0) == 0 && rs_wb_index(9) == 12 && rs_wb_index(2) == -1);
     /* the comment: the text of this look; without one, a text of the shot that is ours goes, any other stays */
     {

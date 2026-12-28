@@ -61,6 +61,7 @@ static struct {
 #define SB ((volatile __typeof__(sb) *)((u32)&sb + UNCACHED))
 
 static int open_now;                        /* an edit is under way */
+static int studio;                          /* the look is a photo's under Studio (rawphoto.c), which is no edit */
 static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN or DIAL, else 0 */
 static int given;                           /* the look is a module's, else the profile in force */
 static int answers;                         /* a module gave a look in this edit: it says when the profile's own tables are back, too */
@@ -124,6 +125,62 @@ static void own_look(void)
     put(profile_look(&look) ? &look : 0);
 }
 
+/* A module's look as the shot takes it: the shift the camera keeps for its white balance, unless it brings one. 0 - no
+ * such profile */
+static int take_look(const caddrv_raw *r)
+{
+    u32 n = OMK_PROF_NUM(r->prof);
+    int i;
+
+    if (r->prof == OMK_PROF_CC || r->prof >= 0x20 || n < 1 || n > 3)
+        return 0;
+    look = *r;
+    i = look.wb >= 0 ? rs_wb_index(look.wb) : -1;
+    if (i >= 0 && !look.wb_shift) {
+        look.wb_shift = 1;
+        look.wb_ab = (s16)cad_setting_get(PMK_WB_AB + (u32)i);
+        look.wb_gm = (s16)cad_setting_get(PMK_WB_GM + (u32)i);
+    }
+    given = 1;
+    put(&look);
+    return 1;
+}
+
+/* Studio's photo (rawphoto.c, core task). An edit in Play that starts takes the look over, whatever is under way */
+int cad_raw_studio(int on)
+{
+    if (open_now)
+        return -1;
+    studio = on;
+    given = 0;
+    SB->gen = 0;
+    return 0;
+}
+
+u32 cad_raw_studio_look(const caddrv_raw *r)
+{
+    if (!studio || open_now)
+        return 0;
+    if (r->prof == OMK_PROF_NONE && r->stock >= OMK_BASE_VIVID && r->stock <= OMK_BASE_PORTRAIT) {
+        look = *r;
+        given = 1;
+        put(&look);
+    } else if (!take_look(r)) {
+        return 0;
+    }
+    return number;
+}
+
+int cad_raw_is_ready(u32 gen)
+{
+    return gen && SB->gen == gen && SB->ready == gen;
+}
+
+int cad_raw_made(u32 gen)
+{
+    return SB->did_gen == gen && SB->did == DID_LOOK;
+}
+
 /* The heading over the preview: the screen's heading data (0x60f4ab94 sets them, the heading's part 0x60df1d74 shows
  * them), its first item as our text in place of the camera's text by number; 0 or "" - the camera's again. 0 - done */
 static int heading(const char *t)
@@ -143,28 +200,13 @@ static int heading(const char *t)
 
 u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title)
 {
-    u32 n;
-    int i;
-
     if (!m || !window || !open_now || x->cpu() != 0)
         return 0;
     answers = 1;
-    if (!r) {
+    if (!r)
         own_look();
-    } else {
-        n = OMK_PROF_NUM(r->prof);
-        if (r->prof == OMK_PROF_NONE || r->prof == OMK_PROF_CC || r->prof >= 0x20 || n < 1 || n > 3)
-            return 0;
-        look = *r;
-        i = look.wb >= 0 ? rs_wb_index(look.wb) : -1;
-        if (i >= 0 && !look.wb_shift) {     /* the shift the camera keeps for that white balance */
-            look.wb_shift = 1;
-            look.wb_ab = (s16)cad_setting_get(PMK_WB_AB + (u32)i);
-            look.wb_gm = (s16)cad_setting_get(PMK_WB_GM + (u32)i);
-        }
-        given = 1;
-        put(&look);
-    }
+    else if (r->prof == OMK_PROF_NONE || !take_look(r))
+        return 0;
     if (window == OMK_RAW_DIAL && heading(title))
         LOG(OMK_LOG_WARN, "raw edit: the look's name not shown");
     return number;
@@ -194,7 +236,7 @@ void cad_raw_note(omk_mod *m, const char *text)
 
 const omk_prof_fx *cad_raw_fx(u32 *prof)
 {
-    if (!open_now || !given)
+    if ((!open_now && !studio) || !given)
         return 0;
     *prof = look.prof;
     return &look.fx;
@@ -286,6 +328,7 @@ void cad_hook_raw_start(cad_regs *r)
 {
     if (x->cpu() == 0) {
         cad_raw_close();                    /* never two */
+        studio = 0;
         open_now = 1;
         answers = 0;
         own_look();
@@ -403,11 +446,11 @@ void cad_raw_service(void)
         LOG(SB->did == DID_LOOK ? OMK_LOG_INFO : OMK_LOG_WARN, "raw edit: %s (look %u, waited %u ms)",
             what[SB->did <= DID_CHANGED ? SB->did : 0], SB->did_gen, SB->did_ms);
     }
-    if (!open_now)
+    if (!open_now && !studio)
         return;
     if (gen && SB->ready != gen && ((!given && !answers) || mod_ready == gen) && !cad_fx_on_its_way())
         SB->ready = gen;
-    if (x->ui_state(&app, &keys) >= 0 && app == STATE_SHOOTING) {
+    if (open_now && x->ui_state(&app, &keys) >= 0 && app == STATE_SHOOTING) {
         LOG(OMK_LOG_INFO, "raw edit: over (the camera shoots)");
         cad_raw_close();
     }
