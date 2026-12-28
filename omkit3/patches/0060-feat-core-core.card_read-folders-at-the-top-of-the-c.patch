@@ -1,0 +1,527 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Sun, 27 Dec 2026 23:56:23 +0000
+Subject: [PATCH] feat(core): core.card_read, folders at the top of the card,
+ read only
+
+Another camera's firmware keeps its look files in a folder of its own at the top of the card. A module that can read them
+had to be given a copy in its own folder. The service core.card_read (omk_cardread.h, version 1) lists and opens the
+files of a named folder of the card's root, for reading only: no path, nothing made, and the card's rules of file_open.
+
+With watch a module names the files there that it runs on. A computer that has the card while the camera stays on can
+change them, and the run goes on with the old ones: they are compared with OMKit's own files when the card comes back
+(replaced.c) and the camera restarts if one is another, gone or new.
+
+Host tests; not camera-tested.
+---
+ Makefile                       |   5 +-
+ docs/sdk.md                    |  12 +++
+ src/core/cardread.c            | 184 +++++++++++++++++++++++++++++++++
+ src/core/include/omk_core.h    |   3 +
+ src/core/module.c              |   1 +
+ src/core/replaced.c            |   6 +-
+ src/sdk/include/omk_cardread.h |  30 ++++++
+ tests/host/test_mod.c          | 119 ++++++++++++++++++++-
+ 8 files changed, 354 insertions(+), 6 deletions(-)
+ create mode 100644 src/core/cardread.c
+ create mode 100644 src/sdk/include/omk_cardread.h
+
+diff --git a/Makefile b/Makefile
+index 0a64e55..99fa3de 100644
+--- a/Makefile
++++ b/Makefile
+@@ -38,6 +38,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+ OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS += $(OUT)/cardread.o
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -220,10 +221,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
+ 
+-$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
++$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/cardread.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
+ 		$(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+-	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c \
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/cardread.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c \
+ 		tests/host/host_drv.c tests/host/test_mod.c -o $@
+ 
+ $(TEST)/test_ispb: src/modules/filmlook/edits.c src/modules/filmlook/*.h tests/host/test_ispb.c src/sdk/include/*.h
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 24e9110..42f337c 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -464,6 +464,18 @@ the service `core.photo` (`omk_photo.h`, version 1). The module reads and decode
+ Pixels are bytes A, B, G, R in 8 x 8 tiles in Morton order, the bottom row first (`omk_photo_at`), as the firmware's own
+ pictures; its largest are 512 x 384 and 512 x 768. Emulator only so far: the renderer there is a software one.
+ 
++### 4.14f. A folder at the top of the card, read only (`core.card_read`)
++
++For files that another program keeps on the same card outside `OMKIT\`, such as the look files of another camera's
++firmware: `core` offers the service `core.card_read` (`omk_cardread.h`, version 1). Nothing there is ever made, written
++or removed.
++
++| Function | Where | Meaning |
++|---|---|---|
++| `list(m, dir, mask, names, max)` | init or core task | the 8.3 names of the files of `dir` (a folder of the root, no path) that fit an 8.3 mask; 0 when it is not there |
++| `open(m, dir, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
++| `watch(m, dir, name)` | init | the module runs on this file, or on its absence: if a computer changes that while the camera stays on, the camera restarts, as for a replaced module. At most 6 |
++
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/cardread.c b/src/core/cardread.c
+new file mode 100644
+index 0000000..948ef93
+--- /dev/null
++++ b/src/core/cardread.c
+@@ -0,0 +1,184 @@
++/* The service "core.card_read" (omk_cardread.h): folders at the top of the card, for reading, and the files there that a
++ * module runs on, compared after a computer had the card (replaced.c). */
++#include "omk_api.h"
++#include "omk_cardread.h"
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_log.h"
++#include "omk_mod.h"
++#include "omk_power.h"
++#include "omk_svc.h"
++
++#define SCAN_MAX 64                         /* every findnext reads the folder from its start again */
++#define SUM_MAX 0x10000u                    /* of a longer file its size and its first 64 KiB */
++
++typedef struct {
++    u32 there, size, crc;
++} stamp_t;
++
++static struct {
++    char path[32];
++    int known;                              /* at is the file as this run has it */
++    stamp_t at;
++} watched[OMK_CARDREAD_WATCHED];
++static u32 watched_n;
++
++/* The card's root, dir and a name or mask into path; -1 - not 8.3 */
++static int root_path(char path[OMK_PATH_MAX], const char *dir, const char *name, int mask)
++{
++    const char *root = drv_root();
++    char d[13];
++    u32 n = 0, i;
++
++    if (!dir || !name || !name[0] || name[0] == '.' || omk_name83(d, dir, 0))
++        return -1;
++    for (; root[n] && root[n] != drv_sep(); n++)    /* "C:", where OMKit's own folder is */
++        path[n] = root[n];
++    path[n++] = drv_sep();
++    for (i = 0; d[i]; i++)
++        path[n++] = d[i];
++    path[n++] = drv_sep();
++    if (!mask) {
++        if (omk_name83(d, name, 1))
++            return -1;
++        name = d;
++    }
++    for (i = 0; name[i]; i++) {
++        char c = name[i];
++
++        if (i > 11 || !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' ||
++                        (mask && (c == '?' || c == '*'))))
++            return -1;
++        path[n++] = c;
++    }
++    path[n] = 0;
++    return 0;
++}
++
++static int readable(void)
++{
++    return power_running() && !drv_cpu() && drv_card_mounted();
++}
++
++static u32 card_list(omk_mod *m, const char *dir, const char *mask, char (*names)[13], u32 max)
++{
++    static u8 entry[DRV_FIND_ENTRY];        /* core task only */
++    char path[OMK_PATH_MAX];
++    u32 n = 0, i;
++    int h, rc = 0;
++
++    if (!m || !names || root_path(path, dir, mask, 1) || !readable())
++        return 0;
++    mem_set(entry, 0, sizeof(entry));
++    h = drv_findfirst(path, entry);
++    if (h == -1 || !h)
++        return 0;
++    for (i = 0; !rc && n < max && i < SCAN_MAX; i++) {
++        if (!(entry[0] & 0x10) && !omk_name83(names[n], (const char *)entry + 24, 1))
++            n++;
++        mem_set(entry, 0, sizeof(entry));
++        rc = drv_findnext(h, entry);
++    }
++    drv_findclose(h);
++    return n;
++}
++
++static omk_file *card_open(omk_mod *m, const char *dir, const char *name)
++{
++    char path[OMK_PATH_MAX];
++
++    return !m || root_path(path, dir, name, 0) || !readable() ? 0 : drv_fopen(path, "r");
++}
++
++static int same(const char *a, const char *b)
++{
++    while (*a && *a == *b) {
++        a++;
++        b++;
++    }
++    return *a == *b;
++}
++
++static int card_watch(omk_mod *m, const char *dir, const char *name)
++{
++    char path[OMK_PATH_MAX];
++    u32 i;
++
++    if (!m || root_path(path, dir, name, 0) || str_len(path) >= sizeof(watched[0].path))
++        return -1;
++    for (i = 0; i < watched_n; i++)
++        if (same(watched[i].path, path))
++            return 0;
++    if (watched_n == OMK_CARDREAD_WATCHED)
++        return -1;
++    mem_copy(watched[i].path, path, str_len(path) + 1);
++    watched[i].known = 0;
++    watched_n++;
++    return 0;
++}
++
++/* The file now; -1 - there, but it cannot be read */
++static int stamp(const char *path, stamp_t *s)
++{
++    static u8 entry[DRV_FIND_ENTRY];
++    u8 buf[256];
++    void *fp;
++    u32 n, got = 0;
++    int h;
++
++    mem_set(s, 0, sizeof(*s));
++    mem_set(entry, 0, sizeof(entry));
++    h = drv_findfirst(path, entry);
++    if (h == -1 || !h)
++        return 0;
++    drv_findclose(h);
++    if (entry[0] & 0x10)
++        return 0;
++    s->there = 1;
++    s->size = entry[16] | entry[17] << 8 | entry[18] << 16 | (u32)entry[19] << 24;
++    fp = drv_fopen(path, "r");
++    if (!fp)
++        return -1;
++    while (got < SUM_MAX && (n = drv_fread(buf, 1, sizeof(buf), fp)) != 0) {
++        s->crc = crc32_update(s->crc, buf, n);
++        got += n;
++        if (n < sizeof(buf))
++            break;
++    }
++    drv_fclose(fp);
++    return got == (s->size < SUM_MAX ? s->size : SUM_MAX) ? 0 : -1;
++}
++
++/* The core loop while the camera is idle and nothing happened to the card: one file a pass is noted */
++void cardread_note(void)
++{
++    u32 i;
++
++    for (i = 0; i < watched_n; i++)
++        if (!watched[i].known) {
++            watched[i].known = stamp(watched[i].path, &watched[i].at) ? -1 : 1;
++            return;
++        }
++}
++
++/* replaced.c, after a computer had the card: a watched file that is another now, its path; 0 - none. One never noted, or not readable now, is no reason */
++const char *cardread_changed(void)
++{
++    stamp_t now;
++    u32 i;
++
++    for (i = 0; i < watched_n; i++)
++        if (watched[i].known == 1 && !stamp(watched[i].path, &now) &&
++            (now.there != watched[i].at.there || now.size != watched[i].at.size || now.crc != watched[i].at.crc))
++            return watched[i].path;
++    return 0;
++}
++
++static const omk_cardread cardread_svc = {OMK_CARDREAD_VERSION, sizeof(omk_cardread), card_list, card_open, card_watch};
++
++/* module.c, with the platform's offers: before any extension loads */
++void cardread_offer(void)
++{
++    if (svc_offer_core(OMK_CARDREAD_SVC, OMK_CARDREAD_VERSION, &cardread_svc, sizeof(cardread_svc)))
++        log_printf(OMK_LOG_WARN, "card read: the service not offered");
++}
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 5cafad8..10132da 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -90,6 +90,9 @@ const char *grain_owner(void);              /* the grain service's module, 0 - n
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
+ void folder_offer(void);                    /* core.folder_read offered (module.c), api.c */
++void cardread_offer(void);                  /* core.card_read offered (module.c), cardread.c */
++void cardread_note(void);                   /* ... replaced.c: the watched files as this run has them, one a call */
++const char *cardread_changed(void);         /* ... a watched file that is another one now, 0 - none */
+ void photo_offer(void);                     /* core.photo offered (module.c), photo.c */
+ void stillready_offer(void);                /* core.stills_ready offered (module.c, with core.stills_fx) */
+ void stillready_drop_module(struct omk_mod *m);   /* a holder failed: its keys go */
+diff --git a/src/core/module.c b/src/core/module.c
+index 314569c..f28b04d 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -860,6 +860,7 @@ static int extensions_load(void)
+         grain_offer();                      /* core.stills_fx */
+         stillready_offer();                 /* core.stills_ready */
+         folder_offer();                     /* core.folder_read */
++        cardread_offer();                   /* core.card_read */
+         photo_offer();                      /* core.photo */
+         foreign_claims();
+     }
+diff --git a/src/core/replaced.c b/src/core/replaced.c
+index ea26400..8f6dafc 100644
+--- a/src/core/replaced.c
++++ b/src/core/replaced.c
+@@ -7,7 +7,7 @@
+  * When: the card back from the computer or mounted again, or a power-off that did not happen (the cable taken out of
+  * Storage is one, the lever still on); nothing is read otherwise. What: this run's own files against the card's - core's by the loader's header, OMKIT.INI by its CRC, each extension and module by its
+  * header's CRC, and core's store, which this run wrote or read: gone, the whole folder is another one, whatever its
+- * files are. Files that only the modules read (their folders, the grain, DSP) are covered by that last one alone.
++ * files are. Then the files outside OMKIT that a module said it runs on (core.card_read's watch). Files that only the modules read (their folders, the grain, DSP) are covered by that last one alone.
+  * A card without a CORE.BIN is left alone: a restart there would only take OMKit away from a camera in use.
+  *
+  * It cannot go round: the next run loads what the card has, and asks only after an event of its own. */
+@@ -64,7 +64,7 @@ static const char *other_file(int *none)
+             return what;
+         }
+     }
+-    return 0;
++    return cardread_changed();              /* the files at the top of the card that a module runs on (core.card_read) */
+ }
+ 
+ void replaced_ask(void)
+@@ -83,6 +83,8 @@ void replaced_service(int busy)
+         resumes = power_resumes();
+         asked = 1;
+     }
++    if (!busy && !asked && !wanted && drv_card_mounted())
++        cardread_note();
+     if (busy || !(asked || wanted) || !drv_card_mounted())
+         return;
+     if (asked) {                            /* asked again: a restart that did not happen, or yet another card */
+diff --git a/src/sdk/include/omk_cardread.h b/src/sdk/include/omk_cardread.h
+new file mode 100644
+index 0000000..a9c41fb
+--- /dev/null
++++ b/src/sdk/include/omk_cardread.h
+@@ -0,0 +1,30 @@
++/* The service "core.card_read" (core, cardread.c): files of a folder at the top of the card, next to OMKIT, read only. A
++ * module's own files are its folder's (file_open, file_list) and OMKIT's other folders are core.folder_read's; this is for
++ * what another program keeps on the same card - the look files of another camera's firmware - so that they are there once.
++ * Found with svc_find(self, OMK_CARDREAD_SVC, OMK_CARDREAD_VERSION, ...).
++ *
++ * dir: a folder of the card's root, 1..8 characters A-Z 0-9 _ (no path). name: an 8.3 name; mask: the same with * and ?.
++ *   Nothing is ever made, written or removed there. The rules of file_open: from the module's init and the core task
++ *   only, not while the camera is off, asleep or gives the card to a computer.
++ * list(m, dir, mask, names, max): the number of files (no folders) that fit, their 8.3 names in the folder's own order; 0 - no such folder.
++ * open(m, dir, name): for reading, 0 - not there. Read and closed with file_read and file_close.
++ * watch(m, dir, name): the module runs on what this file holds, or on its not being there. Should a computer change that while the
++ *   camera stays on, the camera is restarted as for OMKit's own files (core/replaced.c): a run cannot take it in. Asked
++ *   from module_init; core notes the file once the camera is idle. 0 - watched; -1 - a bad name, or OMK_CARDREAD_WATCHED
++ *   files already. */
++#ifndef OMK_CARDREAD_H
++#define OMK_CARDREAD_H
++#include "omk_api.h"
++
++#define OMK_CARDREAD_SVC "core.card_read"
++#define OMK_CARDREAD_VERSION 1
++#define OMK_CARDREAD_WATCHED 6
++
++typedef struct {
++    u32 version, size;
++    u32 (*list)(omk_mod *m, const char *dir, const char *mask, char (*names)[13], u32 max);
++    omk_file *(*open)(omk_mod *m, const char *dir, const char *name);
++    int (*watch)(omk_mod *m, const char *dir, const char *name);
++} omk_cardread;
++
++#endif
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 56a35b8..32f9662 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -18,6 +18,7 @@
+ #include "omk_nd.h"
+ #include "omk_svc.h"
+ #include "omk_folder.h"
++#include "omk_cardread.h"
+ #include "omk_photo.h"
+ #include "omk_ispb.h"
+ #include "omk_hook.h"
+@@ -495,6 +496,47 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         snprintf(p, sizeof(p), "%s/FILMLOOK", host_dir);
+         rmdir(p);
+     }
++    {   /* core.card_read: a folder at the top of the card, read only; never made, no path, the card's rules */
++        const void *t = 0;
++        const omk_cardread *cr;
++        char nl[4][13], dir[256], p[300], text[8] = "";
++        FILE *h;
++
++        CHECK(api->svc_find(m, OMK_CARDREAD_SVC, OMK_CARDREAD_VERSION, &t, 0) == 0 && t);
++        cr = t;
++        host_find = 1;
++        drv_mkdir("C:");                    /* the host's stand-in for the card's root */
++        CHECK(cr->list(m, "OM3MOD", "*.BIN", nl, 4) == 0 && !cr->open(m, "OM3MOD", "FILMS.BIN"));
++        snprintf(dir, sizeof(dir), "%s/C:/OM3MOD", host_dir);
++        CHECK(access(dir, F_OK) != 0);      /* asked for, not made */
++        CHECK(!mkdir(dir, 0777));
++        snprintf(p, sizeof(p), "%s/SUB.BIN", dir);
++        CHECK(!mkdir(p, 0777));             /* a folder is no file */
++        snprintf(p, sizeof(p), "%s/FILMS.BIN", dir);
++        h = fopen(p, "w");
++        CHECK(h != 0);
++        if (h) {
++            fputs("films", h);
++            fclose(h);
++        }
++        CHECK(cr->list(m, "om3mod", "*.BIN", nl, 4) == 1 && !strcmp(nl[0], "FILMS.BIN"));
++        CHECK(cr->list(m, "OM3MOD", "*.BIN", nl, 0) == 0);
++        f = cr->open(m, "OM3MOD", "films.bin");
++        CHECK(f && api->file_read(f, text, 7) == 5 && !strcmp(text, "films"));
++        api->file_close(f);
++        CHECK(!cr->open(m, "..", "FILMS.BIN") && !cr->open(m, "OMKIT\\LOG", "CORE.LOG") && !cr->open(m, "OM3MOD", "..\\X.BIN") &&
++              !cr->open(m, "OM3MOD", "*.BIN") && !cr->open(m, 0, "A.BIN") && !cr->open(m, "OM3MOD", 0) &&
++              !cr->list(m, "OM3.MOD", "*.BIN", nl, 4) && !cr->list(m, "OM3MOD", "..\\*.BIN", nl, 4) && !cr->list(m, "", "*.BIN", nl, 4));
++        CHECK(cr->watch(m, "OM3MOD", "*.BIN") == -1 && cr->watch(m, "..", "A.BIN") == -1);
++        host_unmounted = 1;                 /* USB Storage */
++        CHECK(!cr->list(m, "OM3MOD", "*.BIN", nl, 4) && !cr->open(m, "OM3MOD", "FILMS.BIN"));
++        host_unmounted = 0;
++        host_find = 0;
++        unlink(p);
++        snprintf(p, sizeof(p), "%s/SUB.BIN", dir);
++        rmdir(p);
++        rmdir(dir);
++    }
+     {   /* core.photo: DCIM alone, for reading; the picture's memory and place; the look's limits */
+         const void *t = 0;
+         const omk_photo *ph;
+@@ -808,7 +850,7 @@ static void test_load(void)
+         /* after the modules: a running provider is found by anyone, an offer is refused */
+         const void *t = 0;
+ 
+-        CHECK(svc_count() == 4 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
++        CHECK(svc_count() == 5 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
+         CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
+         log_flush();
+         t = read_text("LOG/CORE.LOG");
+@@ -942,7 +984,7 @@ static void test_fail(void)
+     CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
+     CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
+     CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
+-    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 3);   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 4);   /* API 23 */
+     CHECK(t && strstr(t, "services: hello.fn withdrawn (HELLO): 1 functions refuse from now on"));
+     /* the kept copy: the function in the failed module's image now refuses */
+     CHECK(kept_fn && ((int (*)(void))kept_fn[0])() == -3);
+@@ -1727,6 +1769,78 @@ static int said(const char *text)
+     return r;
+ }
+ 
++/* core.card_read's watch: a file outside OMKIT that a module runs on, changed, gone or new after a computer had the card */
++static void put_card(const char *name, const char *text)
++{
++    char p[600];
++    FILE *f;
++
++    snprintf(p, sizeof(p), "%s/C:/OM3MOD/%s", host_dir, name);
++    if (!text) {
++        unlink(p);
++        return;
++    }
++    f = fopen(p, "w");
++    CHECK(f != 0);
++    if (f) {
++        fputs(text, f);
++        fclose(f);
++    }
++}
++
++static int posts_after(void)
++{
++    int was = host_hfw_posts;
++
++    replaced_ask();
++    replaced_service(0);
++    return host_hfw_posts - was;
++}
++
++static void test_watched(void)
++{
++    const void *t = 0;
++    const omk_cardread *cr;
++    char p[600];
++    int i;
++
++    CHECK(svc_find(module_at(0), OMK_CARDREAD_SVC, OMK_CARDREAD_VERSION, &t, 0) == 0 && t);
++    cr = t;
++    drv_mkdir("C:");
++    snprintf(p, sizeof(p), "%s/C:/OM3MOD", host_dir);
++    CHECK(!mkdir(p, 0777));
++    put_card("FILMS.BIN", "films one");
++    CHECK(!cr->watch(module_at(0), "OM3MOD", "FILMS.BIN") && !cr->watch(module_at(0), "OM3MOD", "LOOKS.BIN") &&
++          !cr->watch(module_at(0), "OM3MOD", "films.bin"));     /* twice: once */
++    put_card("FILMS.BIN", "films two");     /* never noted: not a reason, whatever it was */
++    CHECK(posts_after() == 0);
++    replaced_service(1);                    /* busy: not read */
++    replaced_service(0);
++    replaced_service(0);                    /* both noted */
++    CHECK(posts_after() == 0);
++    put_card("OTHER.BIN", "x");             /* not watched */
++    CHECK(posts_after() == 0);
++    put_card("FILMS.BIN", "films 222");     /* the same length */
++    CHECK(posts_after() == 1 && said("went on (C:\\OM3MOD\\FILMS.BIN): the camera restarts"));
++    put_card("FILMS.BIN", 0);
++    CHECK(posts_after() == 1);
++    put_card("FILMS.BIN", "films two");     /* back as it was */
++    CHECK(posts_after() == 0);
++    put_card("LOOKS.BIN", "new");           /* it was not there */
++    CHECK(posts_after() == 1 && said("went on (C:\\OM3MOD\\LOOKS.BIN): the camera restarts"));
++    put_card("LOOKS.BIN", 0);
++    host_no_card = 1;                       /* nothing opens: nothing known, no restart */
++    CHECK(posts_after() == 0);
++    host_no_card = 0;
++    CHECK(posts_after() == 0);
++    for (i = 2; i < OMK_CARDREAD_WATCHED; i++) {
++        snprintf(p, sizeof(p), "F%d.BIN", i);
++        CHECK(!cr->watch(module_at(0), "OM3MOD", p));
++    }
++    CHECK(cr->watch(module_at(0), "OM3MOD", "F9.BIN") == -1);
++    host_hfw_posts = 0;                     /* FILMS.BIN as this run has it: the rest of the test goes on beside it */
++}
++
+ static void test_replaced(void)
+ {
+     static const char ini[] = "[modules]\nHELLO = on\n[HELLO]\nnumber = 42\nmemory = 64K\n";
+@@ -1753,6 +1867,7 @@ static void test_replaced(void)
+     CHECK(!said("card: "));
+     replaced_service(0);
+     CHECK(host_hfw_posts == 0 && said("its OMKit files are the ones this run loaded"));
++    test_watched();
+ 
+     host_lent = 1;                          /* USB Storage with the volume still mounted here: no writes, no look */
+     CHECK(!power_card_ok() && power_writes_wait(now));
+-- 
+2.43.0
+

@@ -98,6 +98,7 @@ adds:
 | | `home = cc` / `cp` | colour recipes go to Color Creator or to Colour Profiles 1–3 (`cp`, the default since 2026-12-12) |
 | | `studio = off` | no Studio: no key or entry handler, no drawing buffer, no library read. The recipes last applied keep applying (`CURRENT.DAT`); the camera's own screens stay. (`shelf` and `fullscreen` went with the old shelf on 2026-12-10) |
 | | `effects = off` | no effects on stills (grain, glow, halation, clarity, vignette): CADCOLOR leaves OMKit's grain route alone. Grain needs tiles in `OMKIT/GRAIN` (in the package from CADCOLOR 0.25); glow, halation and clarity need `[optics] layer = on` |
+| | `other_looks = auto`, `om3`, `ep7`, `off` | which other camera's look file is read from its own folder on the card: `OM3MOD`, then `EP7MOD` (`auto`, the default), one of them, or neither |
 | | `mono_preview = off` | a mono tool's filter and toning previewed in Live View before Save (R4-9; on by default since CADCOLOR 0.13) |
 | | `lib_preview = off` | the strip's highlighted look not shown over Live View (R5-16; on by default since CADCOLOR 0.23) |
 | | `lib_cells = off` | on a Colour Profile home, the strip's highlighted look (and a draft) shown with its tables only: its saturations, Contrast, Sharpness and Highlights / Midtones / Shadows not written into the profile while shown (round 24, CADCOLOR 0.29, on by default; the profile's own come back when the preview ends without OK) |
@@ -130,6 +131,11 @@ you saved on the camera stay; favourite marks on built-in ones are cleared.
 From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS.BIN`) or for E-P7 (`LOOKS.BIN`) works too:
 copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
+
+**One card in several cameras.** On a card that also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, copy nothing: Studio
+reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's
+is used. A look file in `OMKIT/CADCOLOR` goes before either: delete an old copy there. To choose, put `other_looks = om3`,
+`ep7` or `off` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`. Changes made on the other camera itself are not in its file.
 
 ## Updating
 

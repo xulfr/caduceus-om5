@@ -89,6 +89,10 @@ you saved on the camera stay; favourite marks on built-in ones are cleared.</p>
 <p>From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (<code>FILMS.BIN</code>) or for E-P7 (<code>LOOKS.BIN</code>) works too:
 copy it into <code>OMKIT/CADCOLOR</code> as it is, beside <code>STUDIO.BIN</code>. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files (<a href="../formats/#looks-from-other-cameras">what carries over</a>).</p>
+<p><strong>One card in several cameras.</strong> On a card that also has the OM-3's folder <code>OM3MOD</code> or the E-P7's <code>EP7MOD</code>, copy nothing: Studio
+reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's
+is used. A look file in <code>OMKIT/CADCOLOR</code> goes before either: delete an old copy there. To choose, put <code>other_looks = om3</code>,
+<code>ep7</code> or <code>off</code> under <code>[CADCOLOR]</code> in <code>OMKIT/OMKIT.INI</code>. Changes made on the other camera itself are not in its file.</p>
 </section>
 <section class="card">
 <h2 id="known-issues">Known issues</h2>

@@ -120,6 +120,16 @@ static void om3_test(void)
     CHECK(bank_parse(om3, OM3_LEN, 0, 0, r, &skipped) == 4 && !skipped && !r[0].x[RX_RGB] && !r[0].v[EV_MIX]);
     curves[40]++;
     CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, r, &skipped) == 4 && !r[0].x[RX_RGB]);
+    /* Color Channels (+19) and the grain byte (+18) as the OM-3's v0.42 checks them: with one it would not take, no curves */
+    for (int v = 1; v < 512; v++) {
+        int swap = v < 256, bw = v >= 6 && v < 0x40 && (v & 15) >= 6 && (v & 15) < 15, g = v & 255,
+            ok = swap ? v < 6 || bw : !g || ((g & 0x80) && (g & 7) < 6 && (g & 0x18) != 0x18);
+        om3_make();
+        curves[32 + 60 + 19] = (u8)(swap ? v : 0);
+        curves[32 + 60 + 18] = (u8)(swap ? 0 : g);
+        curves_seal();
+        CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, r, &skipped) == (ok && swap ? 3 : 4) && !r[0].x[RX_RGB] == !ok);
+    }
     om3_make();
     CHECK(bank_parse(om3, OM3_LEN - 1, 0, 0, r, &skipped) == -1);
     om3[40]++;

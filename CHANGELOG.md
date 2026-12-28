@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- One card in several cameras: Studio reads the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
+  (`OM3MOD`, `EP7MOD`), so nothing is copied. Those folders are never written to. `[CADCOLOR] other_looks` chooses or turns it off.
+  Not camera-tested.
+- An OM-3 film file with black and white films from its v0.42 (a Color Filter past Green, or its level) keeps the curves and
+  colour mix of the other films; before, they were all dropped and the black and white ones came in colour.
 - Recipes on a photo already taken: in Play, on a RAW, OK, RAW Data Edit, Current, the front dial goes through your recipes, the rear dial
   through Colour, Film and Mono, and Yes saves a new JPEG with the one shown. Not camera-tested.
 - Studio can show a saved photo in place of Live View: Options or More, then Photo. Recipes, their edits and the camera's basic picture

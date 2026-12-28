@@ -9,7 +9,8 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
-"looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN.
+"looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN; with "looks_in": "OM3MOD" or "EP7MOD" in that
+folder at the top of the card, where the other camera has it (D140).
 "photos": true puts two photos in the card's DCIM (made up: cadcolor/tests/photo_fixture.h).
 
   run_strip.py --emu OM-EMU --img IMAGES --build BUILD --out OUT (--case NAME ... | --all) [--jobs 3] [--frames]
@@ -82,7 +83,9 @@ def one(a, case):
         with (card / 'OMKIT' / 'OMKIT.INI').open('a') as ini:
             ini.write('\n[CADCOLOR]\n' + ''.join(f'{k} = {v}\n' for k, v in case['cadcolor'].items()))
     if case.get('looks'):
-        subprocess.run(['node', str(HERE / 'look_file.cjs'), case['looks'], str(card / 'OMKIT/CADCOLOR')], check=True)
+        folder = card / case.get('looks_in', 'OMKIT/CADCOLOR')
+        folder.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['node', str(HERE / 'look_file.cjs'), case['looks'], str(folder)], check=True)
     if case.get('photos'):
         text = (ROOT / 'omkit3/modules/cadcolor/tests/photo_fixture.h').read_text(encoding='utf-8')
         data = bytes(int(v) for v in re.search(r'photo_file\[\d+\] = \{([\d,\s]+)\}', text).group(1).replace(',', ' ').split())

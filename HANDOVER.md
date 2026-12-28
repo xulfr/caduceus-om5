@@ -43,6 +43,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
   in place of Live View in Studio (patch 0057, D118, D119) and recipes on a RAW in Play (D120; D118 on its own branch). Steps 18 to 38 of `omkit3/CAMERA-TRIAL.md`. **Not
   camera-tested.** It replaces 0056-`13fcebd5` (`claude/project-thread-lh8t9v`) and 0057-`6b5b250d` (`claude/project-thread-3d7fuz`), one feature each.
 
+- **One card in several cameras** (`caduceus3-0060-e5b26db3-debug-effects-strip.zip`, branch `claude/project-thread-0nr5am`): the photo card with patch 0060: the looks of the OM-3 and the
+  E-P7 read in `OM3MOD` and `EP7MOD` (D140-D142, CADCOLOR 0.70). Steps C1 to C9, the first section of `omkit3/CAMERA-TRIAL.md`. **Not camera-tested.** Made beside other
+  branches of the same day, to be combined.
+
 ## Active work
 
 1. Card 0056 (the combined card with the effect fixes) or the photo card, which holds it, waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.
@@ -67,7 +71,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - Emulator-tested to: `c4b6c1b` (the photo card, 0057-`fc88f5a3`, 2026-12-27, OM-Emu `main`): `raw_edit.py`'s seven cases, among them the new `after-photo` (a photo in Studio, then the
   RAW edit in the same session; `effects` and `after-photo` on the packed card), the 25 strip cases `pick.py` gave since `f758d92` with `gen-photo` and `gen-photo-none`,
   `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `-natural`, `-timeout`; `omkit-camera-stillsfx` passes on `fix/e148-ipi-stride` alone. The whole set last ran at `cb92787`
-  (v0.3.0-alpha1). Replace it with each tested card's commit.
+  (v0.3.0-alpha1). Replace it with each tested card's commit. Since then, for patch 0060: the 9 strip cases `pick.py` gave (two new, `look-folder-om3`, `-ep7`), `omkit-camera-card`,
+  `studio-scp-natural`, and `omkit/emu/usb_looks.py` (4 cases: a look file changed over the USB cable).
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools

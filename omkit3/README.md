@@ -19,6 +19,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   second mix program, `FXN.DSP` (D115, D116).
   0057: `core.photo`: photos in `DCIM` for reading, a picture under a drawing of the camera's renderer, and the camera's own colour
   tables for a picture mode as a block: Studio shows a saved photo in place of Live View (D118, D119).
+  0060: `core.card_read`: files of a folder at the top of the card, read only, and a restart when a computer changes one that a module
+  runs on: Studio reads the OM-3's and the E-P7's look files in `OM3MOD` and `EP7MOD` (D140, D141).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
@@ -70,4 +72,6 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   sessions of OM-Emu that draw the real screens. Not camera-tested.
   The photo card (D118-D120, branch `claude/project-thread-977lcz`): 0057 with the recipes on a RAW in Play (CADCOLOR 0.69, CADDRV 0.3). Host tests and the emulator cases
   for the two together. Not camera-tested.
+  One card in several cameras (D140-D142, branch `claude/project-thread-0nr5am`): the photo card with patch 0060 (CADCOLOR 0.70). Host tests and the emulator
+  cases `pick.py` gives. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

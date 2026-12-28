@@ -4971,46 +4971,110 @@ static void load_films(void)
         api->log(self, OMK_LOG_INFO, "%d films in OMKIT\\%s", films_n, FILM_FOLDER);
 }
 
-/* The looks of an OM-3 or E-P7 file (lookbank.h), put on the card as it is. It is there on purpose (no card of ours has
- * one), so it goes before STUDIO.BIN. Its name when looks came from it, their number in nlooks and the file's CRC in
- * *bank_id; 0 - none */
+/* The looks of the OM-3 or E-P7 file `path` (bank_open's) into bank_recipes, their number in nlooks and the file's CRC in
+ * *bank_id. films: it is a FILMS.BIN, whose own part goes before curves, the CURVES.BIN beside
+ * it (0 none), as on the OM-3. 1 - looks came from it */
+static int bank_load(const char *path, int films, const char *curves, u8 *buf, u32 *bank_id)
+{
+    u32 len = bank_file(api, self, path, "LOOKS.BIN", buf, BANK_FILE_MAX), clen = 0;
+    int kind = bank_kind(buf, len), n, skipped;
+
+    if (kind != BANK_OM3 && kind != BANK_EP7) {
+        if (!same_name(path, "LOOKS.BIN") && (rec_absent || !same_name(path, "FILMS.BIN")))  /* the first may be our own
+                                               bank: read after STUDIO.BIN, as ever; the other is known to be there */
+            api->log(self, OMK_LOG_WARN, "%s: no looks read from it", path);
+        return 0;
+    }
+    if (kind == BANK_OM3 && films)
+        clen = bank_file(api, self, path, "CURVES.BIN", buf + BANK_FILE_MAX, BANK_CURVES);
+    if (kind == BANK_OM3 && !clen && curves)
+        clen = bank_file(api, self, curves, "CURVES.BIN", buf + BANK_FILE_MAX, BANK_CURVES);
+    if (!bank_recipes)
+        bank_recipes = api->alloc(self, LOOK_MAX * sizeof(struct recipe));
+    if (!bank_recipes)
+        return 0;
+    n = bank_parse(buf, len, buf + BANK_FILE_MAX, clen, bank_recipes, &skipped);
+    if (n < 0)
+        api->log(self, OMK_LOG_WARN, "%s: invalid %s file (%u bytes)", path, kind == BANK_OM3 ? "OM-3" : "E-P7", len);
+    else
+        api->log(self, OMK_LOG_INFO, "%s: %d looks from the %s, %d left out (monochrome or Channel Swap)", path, n,
+                 kind == BANK_OM3 ? "OM-3" : "E-P7", skipped);
+    if (n <= 0)
+        return 0;
+    nlooks = n;
+    *bank_id = looks_crc32(buf, len);
+    for (int j = 0; j < n; j++)
+        looks[j] = bank_recipes[j].look;
+    return 1;
+}
+
+/* D140: the look file where the other camera has it, at the top of the card: \OM3MOD, then \EP7MOD ([CADCOLOR] other_looks =
+ * auto; om3 or ep7 - that one only; off - neither). Read only. A folder is listed once: most cards have neither. Each name
+ * looked for is watched, there or not: one that a computer changes while the camera stays on restarts it (core.card_read) */
+static const char *folder_looks(u8 *buf, u32 *bank_id)
+{
+    static const struct {
+        const char *dir, *file, *path, *curves;
+        char key;
+    } from[] = {{"OM3MOD", "FILMS.BIN", "OM3MOD\\FILMS.BIN", "OM3MOD\\CURVES.BIN", 'o'},
+                {"OM3MOD", "LOOKS.BIN", "OM3MOD\\LOOKS.BIN", "OM3MOD\\CURVES.BIN", 'o'},
+                {"EP7MOD", "LOOKS.BIN", "EP7MOD\\LOOKS.BIN", 0, 'e'}};
+    static char names[BOOT_NAMES][13];
+    const char *want = api->cfg_str(self, "other_looks", "auto"), *listed = 0;
+    const omk_cardread *cr;
+    const void *t = 0;
+    u32 size = 0, n = 0;
+
+    if (same_name(want, "off") || !api->svc_find)
+        return 0;
+    if (!same_name(want, "auto") && !same_name(want, "om3") && !same_name(want, "ep7"))
+        api->log(self, OMK_LOG_WARN, "other_looks = %s: not auto, om3, ep7 or off, auto", want);
+    if (api->svc_find(self, OMK_CARDREAD_SVC, OMK_CARDREAD_VERSION, &t, &size) || size < sizeof(omk_cardread)) {
+        api->log(self, OMK_LOG_WARN, "no card service: the other cameras' folders are not read");
+        return 0;
+    }
+    cr = t;
+    bank_cards_use(cr);
+    for (u32 i = 0; i < sizeof(from) / sizeof(from[0]); i++) {
+        int there, curves;
+
+        if ((same_name(want, "om3") && from[i].key != 'o') || (same_name(want, "ep7") && from[i].key != 'e'))
+            continue;
+        if (listed != from[i].dir) {
+            listed = from[i].dir;
+            n = cr->list(self, listed, "*.BIN", names, BOOT_NAMES);
+        }
+        there = curves = n == BOOT_NAMES;   /* more than fit: then by opening */
+        for (u32 j = 0; j < n; j++) {
+            there |= same_name(names[j], from[i].file);
+            curves |= same_name(names[j], "CURVES.BIN");
+        }
+        cr->watch(self, from[i].dir, from[i].file);
+        if (from[i].curves && there)
+            cr->watch(self, from[i].dir, "CURVES.BIN");
+        if (there && bank_load(from[i].path, from[i].file[0] == 'F', curves ? from[i].curves : 0, buf, bank_id))
+            return from[i].path;
+    }
+    return 0;
+}
+
+/* The looks of an OM-3 or E-P7 file (lookbank.h). One in our own folder is there on purpose (no card of ours has one), so it
+ * goes before the other cameras' folders, which are then not even listed, and those before STUDIO.BIN (D113, D140). The name of the
+ * file the looks came from; 0 - none */
 static const char *foreign_looks(u32 *bank_id)
 {
-    static const char *const files[] = {"FILMS.BIN", "LOOKS.BIN"};
     u8 *buf = api->alloc(self, BANK_FILE_MAX + BANK_CURVES);
     const char *from = 0;
 
-    for (u32 i = 0; buf && !from && i < 2; i++) {
-        u32 len = boot_there(files[i]) ? bank_file(api, self, files[i], "LOOKS.BIN", buf, BANK_FILE_MAX) : 0, curves = 0;
-        int kind = bank_kind(buf, len), n, skipped;
-
-        if (kind != BANK_OM3 && kind != BANK_EP7) {
-            if (!i && rec_absent && boot_there(files[i]))
-                api->log(self, OMK_LOG_WARN, "%s: no looks read from it", files[i]);
-            continue;                       /* LOOKS.BIN may be ours: read after STUDIO.BIN, as ever */
-        }
-        if (kind == BANK_OM3 && (!i || boot_there("CURVES.BIN")))
-            curves = bank_file(api, self, i ? "CURVES.BIN" : files[i], "CURVES.BIN", buf + BANK_FILE_MAX, BANK_CURVES);
-        if (!bank_recipes)
-            bank_recipes = api->alloc(self, LOOK_MAX * sizeof(struct recipe));
-        if (!bank_recipes)
-            break;
-        n = bank_parse(buf, len, buf + BANK_FILE_MAX, curves, bank_recipes, &skipped);
-        if (n < 0)
-            api->log(self, OMK_LOG_WARN, "%s: invalid %s file (%u bytes)", files[i], kind == BANK_OM3 ? "OM-3" : "E-P7", len);
-        else
-            api->log(self, OMK_LOG_INFO, "%s: %d looks from the %s, %d left out (monochrome or Channel Swap)", files[i], n,
-                     kind == BANK_OM3 ? "OM-3" : "E-P7", skipped);
-        if (n > 0) {
-            from = files[i];
-            nlooks = n;
-            *bank_id = looks_crc32(buf, len);
-            for (int j = 0; j < n; j++)
-                looks[j] = bank_recipes[j].look;
-        }
-    }
-    if (buf)
-        api->free(self, buf);
+    if (!buf)
+        return 0;
+    if (boot_there("FILMS.BIN") && bank_load("FILMS.BIN", 1, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
+        from = "FILMS.BIN";
+    else if (boot_there("LOOKS.BIN") && bank_load("LOOKS.BIN", 0, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
+        from = "LOOKS.BIN";
+    else
+        from = folder_looks(buf, bank_id);
+    api->free(self, buf);
     if (!from && bank_recipes) {
         api->free(self, bank_recipes);
         bank_recipes = 0;

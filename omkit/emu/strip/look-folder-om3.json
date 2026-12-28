@@ -1,0 +1,14 @@
+{"name": "look-folder-om3", "about": "the same with the OM-3's FILMS.BIN left in OM3MOD at the top of the card: its looks listed, one edited (the library saves in our folder) and used", "looks": "om3", "looks_in": "OM3MOD",
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "place": 0}],
+  ["turn:main+18", {"item": 18}],
+  ["down"],
+  ["on:rail,4", {"tool": 3, "dirty": 0, "copies": 0}],
+  ["turn:main+2", {"dirty": 1}],
+  ["menu", {"rail": 1}],
+  ["wait:3000", {}],
+  ["menu", {"place": 0, "kind": 0, "copies": 1, "job": 0, "dirty": 0, "item": 20}],
+  ["wait:1000", {}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"visit": 0, "state": "0x108"}]
+ ]}

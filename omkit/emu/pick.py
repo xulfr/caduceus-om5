@@ -24,7 +24,8 @@ WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touc
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
     (r'\w*film\w*|bank_n|own_cells', 'films films-look-file'),             # D111: the Film list, the films' tables
-    (r'foreign_looks|bank_\w+|BANK_\w+|(om3|ep7|OM3|EP7|lb)_?\w+', 'look-file-om3 look-file-ep7 films-look-file saves'),
+    (r'foreign_looks|folder_looks|cards|bank_\w+|BANK_\w+|(om3|ep7|OM3|EP7|lb)_?\w+|#include "omk_cardread\.h"',
+     'look-file-om3 look-file-ep7 look-folder-om3 look-folder-ep7 films-look-file saves'),
     # stripui.h, what is drawn; the classic panels
     (r'su_hsl|su_cols', 'hsl-number gen-hsl-sat'),
     (r'su_(curve\w*|contrast|tone)|tone_channel', 'gen-tone-rgb gen-tone-red'),

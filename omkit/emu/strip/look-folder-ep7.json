@@ -1,0 +1,14 @@
+{"name": "look-folder-ep7", "about": "the same with the E-P7's LOOKS.BIN left in EP7MOD at the top of the card: its looks listed, one edited (the library saves in our folder) and used", "looks": "ep7", "looks_in": "EP7MOD",
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "place": 0}],
+  ["turn:main+30", {"item": 30}],
+  ["down"],
+  ["on:rail,4", {"tool": 3, "dirty": 0, "copies": 0}],
+  ["turn:main+2", {"dirty": 1}],
+  ["menu", {"rail": 1}],
+  ["wait:3000", {}],
+  ["menu", {"place": 0, "kind": 0, "copies": 1, "job": 0, "dirty": 0, "item": 32}],
+  ["wait:1000", {}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"visit": 0, "state": "0x108"}]
+ ]}
