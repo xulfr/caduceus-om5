@@ -98,16 +98,16 @@ int main(void)
     signed char h[COL_COLOURS], l[COL_COLOURS], z[COL_COLOURS] = {0};
     u32 r, c, i, seen = 0;
 
-    CHECK(col_parse("1,2,3,4,5,6,7,-1,-2,-3,-4,-5", h, COL_COLOURS) == 0);
+    CHECK(col_parse_range("1,2,3,4,5,6,7,-1,-2,-3,-4,-5", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == 0);
     CHECK(h[0] == 1 && h[6] == 7 && h[7] == -1 && h[11] == -5);
-    CHECK(col_parse(" -7 , +7,0", h, COL_COLOURS) == 0 && h[0] == -7 && h[1] == 7 && h[2] == 0 && h[11] == 0);
-    CHECK(col_parse("", h, COL_COLOURS) == 0 && !(col_any(h, COL_COLOURS) || col_any(z, COL_COLOURS)));
-    CHECK(col_parse(0, h, COL_COLOURS) == 0);
-    CHECK(col_parse("8", h, COL_COLOURS) == -1 && h[0] == 0);
-    CHECK(col_parse("1,x", h, COL_COLOURS) == -1 && h[0] == 0);
-    CHECK(col_parse("1,,2", h, COL_COLOURS) == -1);
-    CHECK(col_parse("0,0,0,0,0,0,0,0,0,0,0,0,0", h, COL_COLOURS) == -1);       /* 13 values */
-    CHECK(col_parse("1 2", h, COL_COLOURS) == -1);
+    CHECK(col_parse_range(" -7 , +7,0", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == 0 && h[0] == -7 && h[1] == 7 && h[2] == 0 && h[11] == 0);
+    CHECK(col_parse_range("", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == 0 && !(col_any(h, COL_COLOURS) || col_any(z, COL_COLOURS)));
+    CHECK(col_parse_range(0, h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == 0);
+    CHECK(col_parse_range("8", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == -1 && h[0] == 0);
+    CHECK(col_parse_range("1,x", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == -1 && h[0] == 0);
+    CHECK(col_parse_range("1,,2", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == -1);
+    CHECK(col_parse_range("0,0,0,0,0,0,0,0,0,0,0,0,0", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == -1);       /* 13 values */
+    CHECK(col_parse_range("1 2", h, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX) == -1);
 
     CHECK(col_hue_field(0) == 0 && col_hue_field(1) == -1000 && col_hue_field(-7) == 7000 && col_hue_field(7) == -7000);
     CHECK(col_light_field(0) == 0 && col_light_field(1) == 25 && col_light_field(2) == 50 && col_light_field(-7) == -300);
@@ -160,8 +160,8 @@ int main(void)
         col_mix_matrix(mix, f);
         for (row = 0; row < 3; row++)
             CHECK(f[3 * row] + f[3 * row + 1] + f[3 * row + 2] == 128);
-        CHECK(col_parse("1,2,-3,0,7,-7", mix, COL_MIX) == 0 && mix[4] == 7);
-        CHECK(col_parse("1,2,-3,0,7,-7,1", mix, COL_MIX) == -1);
+        CHECK(col_parse_range("1,2,-3,0,7,-7", mix, COL_MIX, -COL_STEP_MAX, COL_STEP_MAX) == 0 && mix[4] == 7);
+        CHECK(col_parse_range("1,2,-3,0,7,-7,1", mix, COL_MIX, -COL_STEP_MAX, COL_STEP_MAX) == -1);
         memset(b, 0, sizeof(b));
         col_put_hsl(b, h, l);
         col_put_mix(b, (signed char[COL_MIX]){1, 2, -3, 0, 7, -7});

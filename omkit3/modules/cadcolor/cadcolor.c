@@ -32,18 +32,7 @@
  * their files stay in git history. [CADCOLOR] studio = off leaves Studio out (no key or entry handler, no drawing
  * buffer, no library read): the recipes last applied keep applying from CURRENT.DAT, the camera's own screens stay.
  * Studio's monochrome library and palette are read after ready from the core loop (they are only Studio's): a visit
- * opened before shows the mono presets alone and cannot save mono recipes until the read is in.
- *
- * Color Creator as Studio's colour home (owner, 2026-12-06; research/OM5II-COLOR-CREATOR-AS-HOME-2026-12-06.md; core
- * API 35): with STUDIO.BIN and [CADCOLOR] home = cc (the default), every colour recipe goes to the camera's own Color
- * Creator, whatever mode is up: OK chooses it as the picture mode (pm_select(OMK_PROF_CC)) unless it is already, and the
- * colour tables apply while pm_mode() says Color Creator. Colour Profiles 1-3 and Monochrome Profiles are left the
- * camera's own (CREATPRF's): nothing of Studio's renders on them and no profile cell is written for a colour recipe.
- * The Color Creator recipe is kept in profile slot CC_SLOT's data (held, own, prof, stepped of index 1, Colour Profile
- * 2's in the old layout, Studio's default home), so an archive whose home was Colour Profile 2 keeps its recipe there.
- * Only the colour tables carry the recipe for now (hue, lightness, mix, split tone, black and white points), and the
- * WB shift of the white balance in use (a global camera setting). Monochrome recipes keep their Monochrome Profile home.
- * home = cp: the earlier behaviour, the recipe on the home Colour Profile with its camera cells. */
+ * opened before shows the mono presets alone and cannot save mono recipes until the read is in. */
 #include "caddrv.h"
 #include "omk_ispb.h"
 #include "omk_stillready.h"
@@ -94,10 +83,6 @@ static prof_t prof[PROFILES];
 static u8 *block;
 static u16 *camera;                         /* the camera's gamma, 3 x 256 */
 static s16 (*deltas)[256];                  /* 3 x 256 */
-/* [CADCOLOR] home = cc (Studio only, the default): colour recipes go to the stock Color Creator, kept in slot CC_SLOT's
- * data; home = cp: to the home Colour Profile, as before */
-#define CC_SLOT 1
-static int cc_home;
 static u32 shown = OMK_PROF_NONE;           /* the profile whose tables are in force: the camera's own at start */
 static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma part was built on */
 static u32 shown_tone = NO_GAMMA;           /* and the camera tone its tone part was laid over */
@@ -154,8 +139,6 @@ static look_t *looks;
 static int nlooks;
 static held_t held[PROFILES];
 static volatile u8 stepped[PROFILES];       /* the look the last INFO wrote, + 1 (GUI task only), ahead of `held` */
-static omk_store *store;                    /* never opened since 2026-12-10 (the compact shelf's looks held): Studio keeps
-                                               CURRENT.DAT; left for the paths that test it */
 /* Studio's visits (core API 27 visits, 28 / 30 drawing): on unless [CADCOLOR] studio = off or no drawing buffer */
 static int shelf_on;
 static struct shelf view;                   /* Codex's visit state (shelf.h); open while our visit is */
@@ -233,13 +216,11 @@ static int ws_keep;                         /* a changed draft waits for the nex
                                              * but not saved */
 static int copy_applied = -1;               /* Save new and apply: the profile that holds the copy being saved */
 /* Auto-apply and auto-save (owner round 13, 2026-12-10: "you amend stuff and it auto saves", as the camera's own menus):
- * each change to the draft is put in force on its slot at once (live: values, tables, effects, Color Creator's values;
+ * each change to the draft is put in force on its slot at once (live: values, tables, effects;
  * the camera's WB in the next OK press, FW-4), and saved to the library when a tool is left (MENU) or the visit ends */
 static volatile int live_due;               /* key -> core task: live_values for slot live_k; an apply asked for later replaces it */
 static struct recipe live_values, live_now;
 static u32 live_k;
-static int live_on;                         /* Color Creator's values are the draft's (live_look), not the held recipe's */
-static look_t live_look;
 static int ws_autosave;                     /* the save under way is the workspace's own: the page stays */
 static int ws_op;                           /* the save under way came from the workspace (its src follows a new copy) */
 static unsigned ws_gen, commit_gen;         /* changes made; the change the save under way holds */
@@ -249,14 +230,14 @@ static int ws_autosave_on = 1;              /* saved when a tool is left (the ho
 static s16 wb_sent[5] = {-1};               /* the WB last written to the camera: mode, Kelvin, on, A-B, G-M */
 static char shelf_names[LOOK_MAX+FILM_MAX+STUDIO_COPIES][SHELF_NAME + 1];
 static prof_t ini[PROFILES];                /* the settings OMKIT.INI gives */
-/* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (key 4 + k in the store,
- * ahead of the look's Hue / Lightness and the INI's), until a look is applied to that profile */
+/* The editor (phase 7b): INFO on the open shelf edits the profile's own settings; OK keeps them (ahead of
+ * the look's Hue / Lightness and the INI's), until a look is applied to that profile */
 typedef struct {
     u8 on;
     signed char v[EV_COUNT];
 } own_t;
 static own_t own[PROFILES];
-static struct rx_curve own_curve[PROFILES]; /* its freeform tone curve (not in the store record: its size stays) */
+static struct rx_curve own_curve[PROFILES]; /* its freeform tone curve */
 static struct edit ed;                      /* the draft's settings (EV_*) */
 
 static void read_range(u32 p, const char *what, signed char *out, u32 n, int min, int max)
@@ -407,20 +388,19 @@ static u32 camera_tone(const prof_t *p, int based)
     return id == NO_GAMMA ? 0 : id;
 }
 
-/* The picture mode the tables follow: the active profile; home = cc, Color Creator while it is stored (core API 35) */
+/* The picture mode the tables follow: the active profile */
 static u32 mode_now(void)
 {
-    return cc_home ? cad->pm_mode() : api->prof_get();
+    return api->prof_get();
 }
 
-/* The slot (0-based) whose settings a mode's tables come from: Color Creator's are CC_SLOT's */
+/* The slot (0-based) whose settings a mode's tables come from */
 static u32 slot_of(u32 mode)
 {
-    return mode == OMK_PROF_CC ? CC_SLOT : OMK_PROF_NUM(mode) - 1;
+    return OMK_PROF_NUM(mode) - 1;
 }
 
-/* The profile (or Color Creator) whose settings apply, or OMK_PROF_NONE. home = cc: only Color Creator, the Colour
- * Profiles render as the camera's own */
+/* The profile whose settings apply, or OMK_PROF_NONE */
 static u32 target(u32 active)
 {
     u32 n;
@@ -428,9 +408,7 @@ static u32 target(u32 active)
     if (photo_k >= 0)
         return OMK_PROF_COLOR((u32)photo_k + 1);
     if (preview_k >= 0)                     /* see-through: the draft over the mode in use, whichever it is */
-        return cc_home ? OMK_PROF_CC : OMK_PROF_COLOR((u32)preview_k + 1);
-    if (cc_home)
-        return active == OMK_PROF_CC && any_set(settings(CC_SLOT + 1)) ? active : OMK_PROF_NONE;
+        return OMK_PROF_COLOR((u32)preview_k + 1);
     if (active == OMK_PROF_NONE || active == OMK_PROF_CC || OMK_PROF_IS_MONO(active))
         return OMK_PROF_NONE;
     n = OMK_PROF_NUM(active);
@@ -460,7 +438,7 @@ static void ready_hold(u32 wanted)
     if (!sready)
         return;
     if (wanted != OMK_PROF_NONE && (wanted != shown || dirty || shown_partial))
-        keys = OMK_STILLREADY_KEY(wanted == OMK_PROF_CC ? KEY_CC : KEY_CP);
+        keys = OMK_STILLREADY_KEY(KEY_CP);
     if (keys != sready_keys && !sready->hold(self, keys))
         sready_keys = keys;
 }
@@ -627,8 +605,7 @@ static void publish_tables(u32 wanted)
     else if (film)
         api->log(self, OMK_LOG_INFO, "color profile %u: colour tables on, film %08x", slot_of(wanted) + 1, p->film);
     else
-        api->log(self, OMK_LOG_INFO, "%s %u: colour tables on%s%s%s", wanted == OMK_PROF_CC ? "color creator, slot" :
-                 "color profile", slot_of(wanted) + 1,
+        api->log(self, OMK_LOG_INFO, "color profile %u: colour tables on%s%s%s", slot_of(wanted) + 1,
                  gamma != NO_GAMMA ? ", with tone" : tone_set(p) ? ", tone when the camera's gamma is known" : "",
                  tone_id != NO_GAMMA ? ", with curve" : p->curve.n ? ", curve when the camera's tone is known" : "",
                  based != NO_GAMMA ? ", on a camera base" : base_on(p) ? ", base when the camera's mode is known" : "");
@@ -677,35 +654,7 @@ static void unpack(const signed char v[EV_COUNT], prof_t *p)
 }
 
 /* Profile k's settings: its own (the editor's), else the INI's with its look's Hue and Lightness */
-/* R5-9 experiment ([CADCOLOR] cc_mono = red, ...; off by default): Color Creator rendered as monochrome through Studio's
- * own tables (the filter as the matrix's grey rows, col_put_mono), whatever recipe it holds - does the stock Color
- * Creator's still stay clean fully desaturated? -1 off, else the filter's value (mono.c) */
-static int cc_mono = -1;
-/* R5-9 ([CADCOLOR] mono_home = cc, under home = cc): a Monochrome recipe applied to Color Creator. mono_of: what each
- * profile holds (CURRENT.DAT keeps it); next_mono: given with the next apply_recipe, applied_mono: the one queued */
-static int mono_cc;
-static struct cm_mono mono_of[PROFILES], next_mono, applied_mono;
 static const signed char tone_colour[5] = {0, 1, 7, 5, 10};   /* None, Sepia, Blue, Purple, Green on the wheel */
-static void cc_mono_over(u32 k)
-{
-    prof[k].mono_on = 0;                    /* only ever set here: a colour recipe after a mono one is colour again */
-    if (k != CC_SLOT || !cc_home)
-        return;
-    if (mono_of[k].on) {                    /* the filter as the grey rows, the toning as the tints (as the preview) */
-        int t = mono_of[k].toning;
-        prof[k].mono_on = 1;
-        prof[k].mono_filter = mono_of[k].filter;
-        prof[k].mono_level = mono_of[k].level;
-        for (int i = 0; i < 3; i++) {
-            prof[k].tints[2 * i] = t > 0 && t < 5 ? tone_colour[t] : 0;
-            prof[k].tints[2 * i + 1] = t > 0 && t < 5 ? 3 : 0;
-        }
-    } else if (cc_mono >= 0) {
-        prof[k].mono_on = 1;
-        prof[k].mono_filter = (signed char)cc_mono;
-        prof[k].mono_level = 2;
-    }
-}
 static void use_look(u32 k)
 {
     u32 i;
@@ -718,7 +667,6 @@ static void use_look(u32 k)
             prof[k].cells[i] = own_cells[k][i];
         prof[k].shot_ab = own_shift[k][0];
         prof[k].shot_gm = own_shift[k][1];
-        cc_mono_over(k);
         return;
     }
     prof[k] = ini[k];
@@ -729,7 +677,6 @@ static void use_look(u32 k)
         }
     if (held[k].index && held[k].index <= (u32)nlooks)
         shift_of(&looks[held[k].index - 1], &prof[k].shot_ab, &prof[k].shot_gm);
-    cc_mono_over(k);
 }
 
 static int same_name(const char *a, const char *b)
@@ -760,16 +707,9 @@ static void held_name(char *to, const char *t)
         to[i] = i < n ? t[i] : 0;
 }
 
-/* What a slot is called in the log: Color Creator's under home = cc */
-static const char *dest_word(void)
-{
-    return cc_home ? "color creator, slot" : "color profile";
-}
-
-/* The stills' Sharpness below -2 for slot k (core API 29), 0 to clear. None under home = cc: the slot is Color
- * Creator's, whose Sharpness is not written, and the Colour Profiles keep the camera's own */
+/* The stills' Sharpness below -2 for slot k (core API 29), 0 to clear */
 /* Halation, glow and grain of the recipe slot k holds (x: its format v2 fields, 0 none), on that picture mode's stills
- * (core API 38): Color Creator's under home = cc, else Colour Profile k + 1's. Radius and threshold as steps over
+ * (core API 38): Colour Profile k + 1's. Radius and threshold as steps over
  * OMKIT.INI's [optics]; grain with its colour noise on the first tile */
 static void fx_send(u32 k, const signed char *x);
 static void effects_of(u32 k, const signed char *x)
@@ -832,9 +772,9 @@ static void fx_send(u32 k, const signed char *x)
     omk_prof_fx fx = fx_of(x);
     int rc;
 
-    rc = cad->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
+    rc = cad->prof_effects(self, OMK_PROF_COLOR(k + 1), &fx);
     if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge || fx.art))
-        api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
+        api->log(self, OMK_LOG_WARN, "color profile %u: effects kept, not rendered (%d)", k + 1, rc);
 }
 
 /* Two tile file names the same up to the extension, any case ("CLASS400.GRN", "class400") */
@@ -879,8 +819,7 @@ static void grain_types(void)
 
 static void sharp_of(u32 k, int v)
 {
-    if (!cc_home)
-        cad->prof_sharp(self, OMK_PROF_COLOR(k + 1), v < -2 ? v : 0);
+    cad->prof_sharp(self, OMK_PROF_COLOR(k + 1), v < -2 ? v : 0);
 }
 
 /* C1..C4 recall (custom.h). Profile k's CADCOLOR state, and back (core task) */
@@ -898,22 +837,7 @@ static void state_get(u32 k, struct cm_state *s)
     for (u32 i = 0; i < FILM_CELLS; i++)
         s->cells[i] = own_cells[k][i];
     s->curve = own_curve[k];
-    s->mono = mono_of[k];
-}
-
-/* home = cc (core API 41): the camera settings of the recipe Color Creator holds - its 12 saturations, Contrast, Sharpness
- * and tone - go to the stock Color Creator's own renderer, as a Colour Profile takes them from its cells; CP1-3 stay the
- * camera's. Given at each apply, at a C1-C4 recall and at the start (core does not keep them over a power-off) */
-static void cc_give(const look_t *l)
-{
-    (void)l;                                /* the 0.3.0 line hosts no Color Creator (omkit3/DECISIONS.md D8): cc_home is 0 */
-}
-static void cc_give_held(void)
-{
-    u32 i = held[CC_SLOT].index;
-
-    if (i && i <= (u32)nlooks)
-        cc_give(&looks[i - 1]);
+    s->mono = (struct cm_mono){0, 0, 0, 0};
 }
 
 static int stand_in(int i);
@@ -984,7 +908,6 @@ static void state_put(const struct cm_state *s)
     for (u32 i = 0; i < FILM_CELLS; i++)
         own_cells[k][i] = s->cells[i];
     shift_of(held[k].index ? &looks[held[k].index - 1] : 0, &own_shift[k][0], &own_shift[k][1]);   /* its file has none */
-    mono_of[k] = s->on ? s->mono : (struct cm_mono){0, 0, 0, 0};
     {
         signed char x[RX_COUNT];
         cm_x_get(s, x);
@@ -992,8 +915,6 @@ static void state_put(const struct cm_state *s)
     }
     sharp_of(k, s->on ? own[k].v[EV_SHARP] : 0);
     use_look(k);
-    if (k == CC_SLOT)
-        cc_give_held();
     dirty = 1;
 }
 
@@ -1091,7 +1012,7 @@ static void custom_link(u32 k)
         return;
     state_get(k, &cm_links[n - 1]);
     cm_t.touched = 1;
-    api->log(self, OMK_LOG_INFO, "custom: C%u keeps %s %u (%s)", n, dest_word(), k + 1,
+    api->log(self, OMK_LOG_INFO, "custom: C%u keeps color profile %u (%s)", n, k + 1,
              cm_links[n - 1].index ? shelf_names[cm_links[n - 1].index - 1] : "own settings");
     if (!cm_job) {
         cm_job = 1;
@@ -1124,16 +1045,14 @@ static void custom_poll(void)
 
 /* After an apply to profile k: the C mode in force keeps it; outside them, Studio's CURRENT.DAT */
 /* R2-2 (core API 40): the camera's name for the mode that holds a recipe is the recipe's - the control panel's Picture Mode
- * cell, the caption over the strip. Slot k names Colour Profile k+1, or Color Creator for the home slot with home = cc; a
+ * cell, the caption over the strip. Slot k names Colour Profile k+1; a
  * slot without a recipe gives the camera's own name back. Polled from the core loop: every path that changes a slot's
  * recipe (Studio, INFO, a C1-C4 recall, the library) is seen */
 static u8 names_on;
-static char mode_named[PROFILES + 1][LOOK_NAME];   /* what each mode was given: CP1..3, then Color Creator; "" the camera's */
+static char mode_named[PROFILES][LOOK_NAME];   /* what each Colour Profile was given; "" the camera's */
 
 static void name_give(u32 m, const char *t)
 {
-    u32 prof = m == PROFILES ? OMK_PROF_CC : OMK_PROF_COLOR(m + 1);
-
     char z[LOOK_NAME + 1];                  /* a name of all LOOK_NAME characters has no 0 of its own */
 
     if (same_name(mode_named[m], t))
@@ -1141,7 +1060,7 @@ static void name_give(u32 m, const char *t)
     for (u32 i = 0; i < LOOK_NAME; i++)
         z[i] = t[i];
     z[LOOK_NAME] = 0;
-    if (cad->pm_name(self, prof, z[0] ? z : 0)) {
+    if (cad->pm_name(self, OMK_PROF_COLOR(m + 1), z[0] ? z : 0)) {
         names_on = 0;                       /* refused (the table, the owner): the camera's names from here on */
         return;
     }
@@ -1153,24 +1072,14 @@ static void names_poll(void)
 {
     static const char none[LOOK_NAME];
 
-    for (u32 k = 0; k < PROFILES && names_on; k++) {
-        const char *t = held[k].name[0] ? held[k].name : none;
-
-        if (cc_home && k == CC_SLOT) {
-            name_give(PROFILES, t);
-            t = none;
-        }
-        if (names_on)
-            name_give(k, t);
-    }
-    if (!cc_home && names_on)
-        name_give(PROFILES, none);
+    for (u32 k = 0; k < PROFILES && names_on; k++)
+        name_give(k, held[k].name[0] ? held[k].name : none);
 }
 
 static void applied_done(u32 k)
 {
     custom_link(k);
-    if (studio_on && !store && !(custom_on && cm_t.last) && !cur_job) {
+    if (studio_on && !(custom_on && cm_t.last) && !cur_job) {
         cur_job = 1;
         if (api->defer(self, current_write, 0)) {
             cur_job = 0;
@@ -1328,8 +1237,6 @@ static void look_done(void *arg)
     held[k].index = (u8)(index + 1);
     for (i = 0; i < LOOK_NAME; i++)
         held[k].name[i] = looks[index].name[i];
-    if (store && api->store_set(store, (u16)(k + 1), &held[k], sizeof(held[k]), OMK_STORE_PERSIST))
-        api->log(self, OMK_LOG_WARN, "color profile %u: look not stored", k + 1);
     if (studio_on && (index >= (u32)bank_n || bank_recipes)) {   /* a copy, a film or another camera's look: its own settings */
         static struct recipe r;             /* static: the core task's stack */
         resolve((int)index,&r);
@@ -1339,17 +1246,14 @@ static void look_done(void *arg)
         effects_of(k,r.x);
         own[k].on=1;
         sharp_of(k,own[k].v[EV_SHARP]);
-        if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
     } else if (own[k].on) {                        /* a look replaces the profile's own settings */
         own[k].on = 0;
         effects_of(k, 0);
         sharp_of(k, 0);
-        if (store)
-            api->store_del(store, (u16)(4 + k));
     }
     use_look(k);
     dirty = 1;
-    api->log(self, OMK_LOG_INFO, "%s %u: look %u, %s", dest_word(), k + 1, index + 1, looks[index].name);
+    api->log(self, OMK_LOG_INFO, "color profile %u: look %u, %s", k + 1, index + 1, looks[index].name);
     applied_done(k);
     publish(target(mode_now()));
 }
@@ -1538,12 +1442,12 @@ static struct{signed char part,half,ctl,band,point;}trash_was;
 static void put_text(char *t,u32 cap,u32 *n,const char *s);
 /* Where OK puts the highlighted look */
 /* R5-16 (owner): a mono look chosen over Colour Profile n goes to Monochrome Profile n; over any other mode (Natural,
- * Color Creator, home = cc's camera-own Colour Profiles too) to the mono home, -1 not yet asked */
+ * Color Creator) to the mono home, -1 not yet asked */
 static int mono_target(void)
 {
     u32 p=api->prof_get(),n=OMK_PROF_NUM(p);
     if(!no_dest)return mono.slot;
-    if(!cc_home && p!=OMK_PROF_NONE && !OMK_PROF_IS_MONO(p) && n>=1 && n<=PROFILES)return (int)n-1;
+    if(p!=OMK_PROF_NONE && !OMK_PROF_IS_MONO(p) && n>=1 && n<=PROFILES)return (int)n-1;
     return style.home[1];
 }
 static const char *lib_dest_text(int mono_item)
@@ -1552,7 +1456,6 @@ static const char *lib_dest_text(int mono_item)
     u32 q=0;
     int k;
     t[0]=0;
-    if(cc_home && !mono_item)return "Color Creator";
     k=mono_item?mono_target():no_dest?style.home[0]:view.slot;
     if(mono_visit && !no_dest)k=mono.slot;
     if(k<0 || k>=PROFILES)return no_dest?"OK asks which profile":0;
@@ -1571,16 +1474,8 @@ static const char *library_status(struct studio_style *s)
     s->colour_favs=colour_favs();s->mono_favs=mono_lib.fav;
     s->stock_n=stocks;s->stock_mode=stock_mode;s->stock_on=stock_on;
     s->applied_item=-1;
-    s->held_item=cc_home && p!=OMK_PROF_CC && !OMK_PROF_IS_MONO(p) && stepped[CC_SLOT] && stepped[CC_SLOT]<=nlooks?
-                 stepped[CC_SLOT]-1:-1;    /* R2-3: what OK would bring back, marked even over another mode */
-    if(p==OMK_PROF_CC){                     /* home = cc: Color Creator holds Studio's colour recipe */
-        if(!stepped[CC_SLOT] || stepped[CC_SLOT]>nlooks)return "Color Creator";
-        s->applied_item=stepped[CC_SLOT]-1;
-        return shelf_names[s->applied_item];
-    }
     if(p==OMK_PROF_NONE || n<1 || n>PROFILES)return "No profile";
     int k=(int)n-1;
-    if(cc_home && !OMK_PROF_IS_MONO(p))return slots[k];     /* the camera's own Colour Profile */
     if(OMK_PROF_IS_MONO(p)){
         if(!mono_applied[k])return slots[PROFILES+k];
         s->applied_item=nlooks+mono_applied[k]-1;
@@ -1649,11 +1544,7 @@ static int shelf_draw(void)
 
 /* Look l's cells into Color Profile k during this press - its 17 cells, and the A-B / G-M shift of the white balance in
  * use when the look has one (the shift cells of that WB mode, as CADWB and the legacy wb.s place them). 0 - written;
- * else nothing was.
- * home = cc: slot k is Color Creator's and the 17 cells (Sharpness 904..906, Contrast 908..910, the saturations
- * 928..963, tone 976..984) are Colour Profile 1-3's, which stay the camera's own: only the WB shift (the camera's global
- * white balance) is written, and nothing at all for a look without one. The cells stay in the recipe (the library entry,
- * applied_values) and go to the stock Color Creator through core API 41 (cc_give): it has no cells of its own for them */
+ * else nothing was. */
 /* wb: the recipe's WB mode as the camera's number (setting 1578), -1 to keep the mode in use; kelvin: setting 1632 for
  * the custom mode (9), 0 to leave it. A mode given is written first in the same press and the shift goes into that
  * mode's cells */
@@ -1671,7 +1562,6 @@ static int cp_due;                       /* cp_own not back yet (a write refused
 static int cp_writing;                   /* 1 during a preview's write (the tests tell it from an apply's) */
 static int cp_item=-1;                    /* round 28: the strip's look whose settings the preview wrote whole, -1 none */
 static int cp_whole;                      /* the last cp_preview of a look wrote all it needed */
-#define STOCK_KEY 10
 static int sp_active;                       /* a stock mode is shown, sp_from to go back to */
 static u32 sp_from,sp_mode;                 /* the mode the visit found (an OMK_PROF_*), the stock mode shown (UI number) */
 static u8 last_stock;                       /* UI number + 1 of the stock mode last chosen in Studio, 0 none */
@@ -1680,7 +1570,6 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin);
 static void last_stock_put(u32 mode)
 {
     last_stock=(u8)(mode+1);
-    if(store)api->store_set(store,STOCK_KEY,&last_stock,1,OMK_STORE_PERSIST);
 }
 static int cp_mono;                       /* round 28: the table holds a Monochrome Profile's preview (cp_k its number) */
 static int mp_item=-1;                    /* the mono strip's look the preview wrote whole, -1 none */
@@ -1727,13 +1616,10 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
     static const u16 wb_order[13] = {0, 18, 3, 1, 6, 17, 7, 8, 13, 14, 15, 16, 9};
     u16 cells[LOOK_CELLS + 4], mode_cell = 1578;
     s16 values[LOOK_CELLS + 4], mode = 0;
-    u32 n = cc_home ? 0 : LOOK_CELLS, m;
+    u32 n = LOOK_CELLS, m;
     int rc;
 
-    if (!cc_home)
-        look_cells(l, k, cells, values);
-    else
-        cc_give(l);                         /* core API 41: Color Creator's own camera settings */
+    look_cells(l, k, cells, values);
     if (wb >= 0) {
         cells[n] = mode_cell;
         values[n++] = (s16)wb;
@@ -1757,8 +1643,8 @@ static int write_look(u32 k, const look_t *l, int wb, int kelvin)
             values[n++] = l->wb_gm;
         }
     }
-    rc = n ? cad->prof_write(self, cells, values, n) : 0;
-    if (!rc && !cc_home)
+    rc = cad->prof_write(self, cells, values, n);
+    if (!rc)
         cp_applied(k, cells, n);                      /* round 24: the profile's cells are this look's now, no preview's */
     if (!rc) {                              /* what the camera's WB now is, as far as Studio wrote it */
         wb_sent[0] = (s16)wb;
@@ -1783,7 +1669,6 @@ static int shelf_apply(u32 k, u32 i)
     int rc;
 
     if(studio_on && studio_apply_job)return -1;
-    live_on=0;                              /* a library recipe: Color Creator's values are the held one's again */
     {   /* the entry's own WB (a look: Daylight, owner round 12), as Save and apply gives it */
         struct recipe r;
         int wb;
@@ -1794,7 +1679,6 @@ static int shelf_apply(u32 k, u32 i)
     if (rc)
         return rc;
     stepped[k] = (u8)(i + 1);
-    mono_of[k].on = 0;                      /* R5-9: a colour entry */
     if(studio_on){gone_name[k][0]=0;live_due=0;studio_apply_job=(k<<8)|(i+1);return 0;}
     if (api->defer(self, look_done, (void *)(uptr)(k | i << 8)))
         api->log(self, OMK_LOG_WARN, "color profile %u: look %u written, its hue and lightness not (queue full)", k + 1,
@@ -1816,9 +1700,8 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
         int mode=r->x[RX_WB],wb=rx_wb_camera(mode);
         rc=write_look(k,&r->look,wb,wb>=0 && mode==RXW_KELVIN?rx_kelvin(r->x[RX_KELVIN]):0);
     }
-    if(rc){next_mono.on=0;return rc;}
+    if(rc)return rc;
     applied_values=*r;
-    applied_mono=next_mono;next_mono.on=0;  /* R5-9: colour unless a Monochrome recipe gave it */
     held_name(applied_name,name);
     applied_name[LOOK_NAME]=0;
     stepped[k]=(u8)(index+1);
@@ -1832,18 +1715,15 @@ static void values_done(u32 k, int index)
 {
     held[k].index=(u8)(index+1);
     for(int i=0;i<LOOK_NAME;i++)held[k].name[i]=applied_name[i];
-    if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
     own_curve[k]=applied_values.curve;
     own_of(k,&applied_values.look);
-    mono_of[k]=applied_mono;
     effects_of(k,applied_values.x);
     own[k].on=1;
     sharp_of(k,own[k].v[EV_SHARP]);
-    if(store)api->store_set(store,(u16)(4+k),&own[k],sizeof(own[k]),OMK_STORE_PERSIST);
     use_look(k);
     dirty=1;
-    api->log(self,OMK_LOG_INFO,"%s %u: recipe %s saved and applied",dest_word(),k+1,applied_name);
+    api->log(self,OMK_LOG_INFO,"color profile %u: recipe %s saved and applied",k+1,applied_name);
     applied_done(k);
     publish(target(mode_now()));
 }
@@ -1855,7 +1735,6 @@ static void live_done(u32 k, const struct recipe *r)
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=r->v[i];
     own_curve[k]=r->curve;
     own_of(k,&r->look);
-    mono_of[k].on=0;                        /* the colour workspace's draft */
     effects_of(k,r->x);
     own[k].on=1;
     sharp_of(k,own[k].v[EV_SHARP]);
@@ -1900,7 +1779,7 @@ static void cp_adopt(void)
     cp_item=-1;
     /* the strip (D83): a look only looked at with the rail (its tools seen, nothing changed) is a look highlighted */
     int seen=style.strip.on && style.page==ST_WORKSPACE && !wsd.dirty && wsd.src==i;
-    if(!studio_on||mono_visit||cc_home||k<0||i<0||i>=nlooks||cp_due||studio_apply_job||(style.page!=ST_LIBRARY && !seen)||
+    if(!studio_on||mono_visit||k<0||i<0||i>=nlooks||cp_due||studio_apply_job||(style.page!=ST_LIBRARY && !seen)||
        style.sheet||api->prof_get()!=OMK_PROF_COLOR((u32)k+1))
         return;
     cp_k=-1;cp_n=0;                         /* the shown settings are the profile's own now */
@@ -1915,15 +1794,13 @@ static void cp_adopt(void)
     kelvin=wb>=0 && r.x[RX_WB]==RXW_KELVIN?rx_kelvin(r.x[RX_KELVIN]):0;
     wb_sent[0]=(s16)wb;wb_sent[1]=(s16)kelvin;wb_sent[2]=(s16)l.wb_on;wb_sent[3]=l.wb_ab;wb_sent[4]=l.wb_gm;
     wb_written(wb,kelvin,&l);
-    live_on=0;
     stepped[k]=(u8)(i+1);
-    mono_of[k].on=0;
     gone_name[k][0]=0;
     live_due=0;
     if(archive_job && archive_op==OP_DELETE){
         /* D166: a recipe is being deleted, and every index after it is about to change: kept by its values and name. By
            its index the profile could take another recipe's settings, or one past the list's end */
-        applied_values=r;applied_mono.on=0;
+        applied_values=r;
         held_name(applied_name,l.name);applied_name[LOOK_NAME]=0;
         stepped[k]=0;
         studio_apply_job=APPLY_VALUES|((u32)k<<8);
@@ -2219,7 +2096,7 @@ static int mono_visit_open(u32 k,int nodest)
 /* Round 28 (owner: "selecting Natural, Vivid, an Art filter from Stock, Live View doesn't update"; and Studio opened
  * over Natural landed on a look, not on Natural): a stock mode highlighted is the camera's mode at once (core API 47,
  * pm_select in any key of the visit), as the camera's own strip does; MENU puts back the mode the visit found, OK and a
- * half-press keep it. last_stock (stored, key STOCK_KEY) is the stock mode last chosen through Studio: a visit opened over
+ * half-press keep it. last_stock is the stock mode last chosen through Studio since the start: a visit opened over
  * a stock mode lands on it (Natural is known for sure from pm_natural) */
 /* The mode in force as pm_select takes it, ~0u not known (round 31: core API 48 knows the stock mode whoever chose it;
  * last_stock is the fallback when the camera's UI has not read it yet) */
@@ -2293,7 +2170,6 @@ static void library_focus(int item)
         no_dest=!valid || !!OMK_PROF_IS_MONO(p)!=mono_visit;
         if(!no_dest && cp_lent>=0)cp_give_back();   /* round 33d: back on the found profile's kind - it, not a lend */
         int slot=no_dest?0:(int)n-1;
-        if(cc_home && !mono_visit){no_dest=mode_now()!=OMK_PROF_CC;slot=CC_SLOT;}   /* colour: always Color Creator */
         if(mono_visit){
             mono_open(&mono,&mono_lib,slot,-1);
             mono_scroll=lib_scroll;
@@ -2331,8 +2207,7 @@ static int mono_queue_save(void)
 }
 
 static void neutral(struct recipe *r);
-/* R5-9: Monochrome recipe l as Color Creator's (mono_home = cc): its look (Contrast, Sharpness, the tone points), grain
- * and shading as the recipe's, the filter and toning as Studio's tables (cc_mono_over); written during this press. 0 */
+/* Monochrome recipe l's camera settings as a colour look's: Contrast, Sharpness, the tone points */
 static void mono_look_of(const struct mono_look *l,look_t *o)
 {
     for(u32 j=0;j<sizeof(*o);j++)((u8 *)o)[j]=0;
@@ -2342,58 +2217,11 @@ static void mono_look_of(const struct mono_look *l,look_t *o)
     o->midtones=l->v[MC_MID];
     o->shadows=l->v[MC_SHADOW];
 }
-static int mono_to_cc(const struct mono_look *l,const char *name)
-{
-    struct recipe r;
-    int rc;
-    neutral(&r);
-    mono_look_of(l,&r.look);
-    for(int j=0;j<LOOK_NAME && name[j];j++)r.look.name[j]=name[j];
-    r.v[EV_SHARP]=l->v[MC_SHARP];
-    r.x[RX_GRAIN]=l->v[MC_GRAIN];
-    r.x[RX_SHADING]=l->v[MC_SHADING];
-    r.x[RX_HALATION]=l->v[MC_HALATION];   /* D47: its effects of ours, as a colour recipe's */
-    r.x[RX_GLOW]=l->v[MC_GLOW];
-    r.x[RX_PINHOLE]=l->v[MC_PINHOLE];
-    r.x[RX_WHITE_EDGE]=l->v[MC_WEDGE];
-    r.x[RX_CLARITY]=l->v[MC_CLARITY];      /* D70 */
-    r.x[RX_ART]=l->v[MC_ART];
-    if(mode_now()!=OMK_PROF_CC){             /* FW-4: in this OK press */
-        rc=cad->pm_select(self,OMK_PROF_CC);
-        if(rc){mono.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return rc;}
-        settle();
-    }
-    next_mono.on=1;
-    next_mono.filter=l->v[MC_FILTER];
-    next_mono.level=l->v[MC_LEVEL];
-    next_mono.toning=l->v[MC_TONING];
-    live_on=0;
-    rc=apply_recipe(CC_SLOT,&r,-1,name);
-    if(rc)mono.message=rc<0?"Saving to card - OK again":"Apply failed - retry OK";
-    return rc;
-}
-
 static int mono_apply(omk_ev_pm_key *d,u32 k)
 {
     u16 cells[MONO_CELLS];
     s16 values[MONO_CELLS];
     int chosen=0;                           /* the camera's mode changed in this press */
-    if(mono_cc){
-        int draft=mono.page==MP_EDITOR, save=draft && mono.dirty;
-        chosen=mode_now()!=OMK_PROF_CC;
-        const struct mono_look *look=draft?&mono.draft:mono_at(&mono_lib,mono.cursor);
-        if(mono_to_cc(look,draft?look->name:mono_names[mono.cursor])){mono_draw();return 0;}
-        no_dest=0;
-        if(save){
-            mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
-            mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
-            if(!mono_queue_save())mono_leave_for(&mono,2);
-        }
-        api->log(self,OMK_LOG_INFO,"color creator: monochrome %s",save?"draft":mono_names[mono.cursor]);
-        mono_end();
-        d->leave=from_scp || chosen?OMK_PM_LEAVE_SHOOTING:0;   /* round 33d: as below */
-        return 1;
-    }
     if(no_dest){
         int rc=cad->pm_select(self,OMK_PROF_MONO(k+1));
         if(rc){
@@ -3046,16 +2874,6 @@ static int capture_recipe(struct recipe *r)
     u16 cells[LOOK_CELLS];s16 got[LOOK_CELLS];
     if(no_dest || k>=PROFILES){style.message="No Colour Profile to capture";return -1;}
     for(u32 j=0;j<sizeof(*r);j++)((u8 *)r)[j]=0;
-    if(cc_home){                            /* Color Creator: its tables, the camera settings of the recipe it holds */
-        unsigned at=stepped[k]?stepped[k]:held[k].index;
-        if(at && at<=(unsigned)nlooks)r->look=looks[at-1];
-        for(int j=0;j<LOOK_NAME;j++)r->look.name[j]=0;
-        pack(&prof[k],r->v);
-        for(int j=0;j<12;j++){r->look.hue[j]=r->v[EV_HUE+j];r->look.light[j]=r->v[EV_LIGHT+j];}
-        r->v[EV_SHARP]=own[k].on?own[k].v[EV_SHARP]:r->look.sharpness;
-        if(recipe_check(r)){style.message="Settings out of range";return -1;}
-        return 0;
-    }
     look_cells(&r->look,k,cells,got);
     if(cad->prof_read(self,cells,got,LOOK_CELLS)){style.message="Camera settings not read";return -1;}
     for(int j=0;j<LOOK_CELLS;j++)cp_own_of(cells[j],&got[j]);   /* round 24: a preview's over them: their own */
@@ -3156,8 +2974,8 @@ static void ws_texts(void)
     }
     if(wsd.base_src==WS_NEUTRAL)style.ws_base="Neutral";
     else if(wsd.base_src==WS_CAPTURE){
-        n=0;put_text(base,sizeof(base),&n,cc_home?"Color Creator now":"Colour 1 now");
-        if(!cc_home)base[7]=(char)('1'+view.slot);
+        n=0;put_text(base,sizeof(base),&n,"Colour 1 now");
+        base[7]=(char)('1'+view.slot);
         style.ws_base=base;
     }
     else if(wsd.base_src==WS_KEPT)style.ws_base=wsd.base.look.name[0]?wsd.base.look.name:"Neutral";
@@ -3364,7 +3182,6 @@ static int ws_save_apply(omk_ev_pm_key *d)
     ws_value(&wsd,&v);
     if(recipe_check(&v)){style.message="Settings out of range";return 0;}
     if(no_dest){                            /* no Colour Profile under this visit: home, else ask once (spec 6.1) */
-        if(cc_home)return home_apply(d,CC_SLOT,1);     /* Color Creator, never asked */
         if(style.home[0]>=0)return home_apply(d,(u32)style.home[0],1);
         sheet_open(SH_HOME);style.home_draft=1;return 0;
     }
@@ -3400,10 +3217,9 @@ static int ws_save_apply(omk_ev_pm_key *d)
     if(from_scp){from_scp=0;no_dest=0;d->leave=OMK_PM_LEAVE_SHOOTING;}
     return 1;
 }
-/* Auto-apply: the slot the workspace's recipe goes to (Color Creator; else the visit's Colour Profile). 0 - none */
+/* Auto-apply: the slot the workspace's recipe goes to (the visit's Colour Profile). 0 - none */
 static int live_slot(u32 *k)
 {
-    if(cc_home){*k=CC_SLOT;return 1;}
     if(no_dest || view.slot<0 || view.slot>=PROFILES)return 0;
     *k=(u32)view.slot;return 1;
 }
@@ -3440,7 +3256,7 @@ static void ws_wb_flush(void)
     ws_wb_want(&v,w);
     if(write_look(k,&v.look,w[0],w[1]))api->log(self,OMK_LOG_WARN,"studio: the draft's WB not written");
 }
-/* A change to the draft: in force on its slot now (the core task's live_done; Color Creator's values here) */
+/* A change to the draft: in force on its slot now (the core task's live_done) */
 static void ws_live(void)
 {
     u32 k;
@@ -3448,9 +3264,6 @@ static void ws_live(void)
     if(mono_visit || !visit || !live_slot(&k))return;
     ws_value(&wsd,&live_values);
     if(recipe_check(&live_values))return;
-    live_look=live_values.look;
-    live_look.sharpness=(signed char)(live_values.v[EV_SHARP]<-2?-2:live_values.v[EV_SHARP]);
-    if(cc_home){live_on=1;if(cad->pm_mode()==OMK_PROF_CC)cc_give(&live_look);}
     live_k=k;
     __asm__ volatile("" ::: "memory");      /* all of it before the flag the core task reads */
     live_due=1;
@@ -3590,8 +3403,7 @@ static void sheet_open(int kind)
         for(u32 k=0;k<PROFILES;k++)
             if((int)stepped[k]-1==view.cursor){
                 q=0;
-                if(cc_home && k==CC_SLOT)put_text(body,sizeof(body),&q,"Color Creator keeps its settings.");
-                else{put_text(body,sizeof(body),&q,"Colour Profile 1 keeps its settings.");body[15]=(char)('1'+k);}
+                put_text(body,sizeof(body),&q,"Colour Profile 1 keeps its settings.");body[15]=(char)('1'+k);
                 style.sheet_body=body;break;
             }
     }
@@ -3831,21 +3643,6 @@ static void preview_wb(const struct recipe *r)
     }
 }
 
-/* Owner, round 12: every setting live, no "Shows after Save". On Color Creator the draft's camera settings (saturations,
-   Contrast, Sharpness, Highlights / Midtones / Shadows) go to its renderer while the draft is shown (cc_values, as an
-   apply gives them); the held recipe's come back when the preview ends */
-static int cc_draft;
-static void cc_preview(const look_t *l)
-{
-    if(!cc_home)return;
-    if(l){
-        if(cad->pm_mode()!=OMK_PROF_CC)return;
-        cc_give(l);cc_draft=1;style.cc_live=1;
-    }else if(cc_draft){
-        cc_draft=0;style.cc_live=0;
-        if(live_on)cc_give(&live_look);else if(held[CC_SLOT].index)cc_give_held();else cc_give(0);
-    }
-}
 /* Round 23 (owner: "scrolling the film carousel doesn't update the live view - I have to press OK"): on a Colour Profile
  * home the strip's look had only its tables over Live View; its camera settings (the 12 saturations, Contrast,
  * Sharpness, Highlights / Midtones / Shadows - most of a look) are the profile's own cells, which only a write gives.
@@ -3898,7 +3695,7 @@ static int cp_preview(const look_t *l,int k,int wb,int kelvin)
     u16 cells[LOOK_CELLS+4],c[CP_MAX];s16 v[LOOK_CELLS+4],w[CP_MAX],want[CP_MAX];
     u32 n,m=0;
     int rc,wbi=-1;
-    if(cc_home||!cad->prof_write||!cad->prof_read)return 0;
+    if(!cad->prof_write||!cad->prof_read)return 0;
     if(cp_k>=0 && (!l || k!=cp_k || !lib_cells_on || cp_mono)){   /* back to the profile's own */
         for(int i=0;i<cp_n;i++)if(cp_own[i]!=cp_now[i]){c[m]=cp_cell[i];w[m++]=cp_own[i];}
         rc=m?cp_put(c,w,m):0;
@@ -4012,7 +3809,7 @@ static int cp_lend(int mono)
     }
     /* round 31 (owner: the mono strip showed nothing over plain Natural until OK): the mono strip's preview borrows
        the home Monochrome Profile the same way; from one kind to the other, the shown settings back first */
-    if(!no_dest||cc_home||mono_visit!=mono||!visit||!lib_cells_on||!cad->pm_natural)return 0;
+    if(!no_dest||mono_visit!=mono||!visit||!lib_cells_on||!cad->pm_natural)return 0;
     if(cp_lent<0){
         /* round 33 (owner: on i-Enhance, the mono strip's Sepia did not show in Live View and a half-press went back
            to i-Enhance): lent from any mode the visit can give back - Natural, a stock mode, Color Creator - not
@@ -4096,10 +3893,10 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         film_cells(&r.look,preview.cells);
         shift_of(&r.look,&preview.shot_ab,&preview.shot_gm);
-        preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
-        {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
+        preview_k=view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
+        {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);   /* as Save */
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}
-        if(no_dest && !cc_home && cp_lent>=0 && !cp_lent_mono && cp_lent==preview_k && preview_k<PROFILES){   /* round 49 */
+        if(no_dest && cp_lent>=0 && !cp_lent_mono && cp_lent==preview_k && preview_k<PROFILES){   /* round 49 */
             int same=lend_k==preview_k;
             for(int j=0;j<RX_COUNT && same;j++)same=lend_x[j]==r.x[j];
             if(!same){for(int j=0;j<RX_COUNT;j++)lend_x[j]=r.x[j];lend_k=preview_k;lend_due=1;}
@@ -4119,8 +3916,8 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         film_cells(&r.look,preview.cells);
         shift_of(&r.look,&preview.shot_ab,&preview.shot_gm);
-        preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
-        {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
+        preview_k=view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
+        {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
         cp_item=cp_whole && cp_k==preview_k?style.lib_item:-1;
         style.lib_preview=1;style.see_through=0;
@@ -4140,20 +3937,17 @@ static void preview_follow(void)
         preview.mono_level=ml->v[MC_LEVEL];
         if(t>0&&t<5)for(int i=0;i<3;i++){preview.tints[2*i]=tone_colour[t];preview.tints[2*i+1]=3;}
         style.mono_preview=1;
-        if(mono_cc)cp_preview(0,-1,-1,0);
-        else{   /* round 28: its cells in the Monochrome Profile in use */
+        {   /* round 28: its cells in the Monochrome Profile in use */
             int k=no_dest?(cp_lend(1)?cp_lent:-1):mono.slot,whole=mp_preview(ml,k);
             mp_item=whole && mono.page==MP_LIBRARY?mono_item:-1;
             if(whole && style.strip.on && mono.page==MP_EDITOR && !mono.dirty)mp_item=mono.source;   /* D83 */
         }
-        if(mono_cc){look_t l;mono_look_of(ml,&l);cc_preview(&l);}   /* R5-9: on Color Creator, its tone live too */
         if(preview_k<0)dirty=1;
-        {int k=mono_target();preview_k=cc_home?CC_SLOT:(k>=0&&k<PROFILES?k:HOME_DEFAULT);}
+        {int k=mono_target();preview_k=k>=0&&k<PROFILES?k:HOME_DEFAULT;}
         dirty=1;
         return;
     }else{
         style.see_through=0;
-        cc_preview(0);
         cp_preview(0,-1,-1,0);
         if(preview_k>=0){preview_k=-1;dirty=1;}
     }
@@ -4513,20 +4307,16 @@ static const char *colour_holds(int k)
     return stepped[k]&&stepped[k]<=(u8)nlooks?shelf_names[stepped[k]-1]:gone_name[k][0]?gone_name[k]:
            own[k].on?"Its own settings":0;
 }
-/* home = cc: the Colour Profiles are the camera's own; Color Creator (style.cc_text) holds Studio's colour recipe */
 static void slots_fill(void)
 {
     u32 p=mode_now();
-    const char *cc=colour_holds(CC_SLOT);
-    style.cc=cc_home;
-    style.cc_text=cc?cc:"Camera's own";
     for(int k=0;k<PROFILES;k++){
         const char *t=colour_holds(k);
-        style.slot_text[k]=cc_home?"Camera's own":t?t:"Not known";
+        style.slot_text[k]=t?t:"Not known";
         style.slot_text[3+k]=mono_applied[k]?mono_names[mono_applied[k]-1]:mono_gone[k][0]?mono_gone[k]:
                              mono_own[k]?"Its own settings":"Not known";
     }
-    style.slot_in_use=p==OMK_PROF_CC?SLOT_CC:p==OMK_PROF_NONE||OMK_PROF_NUM(p)<1||OMK_PROF_NUM(p)>PROFILES?-1:
+    style.slot_in_use=p==OMK_PROF_NONE||OMK_PROF_NUM(p)<1||OMK_PROF_NUM(p)>PROFILES?-1:
                       (OMK_PROF_IS_MONO(p)?3:0)+(int)OMK_PROF_NUM(p)-1;
 }
 static void slots_open(void)
@@ -4545,22 +4335,20 @@ static void settle(void)
 /* The home Colour Profile k chosen as the camera's picture mode (core API 34, as the strip's OK) and the library's
  * recipe (draft: the workspace's, saved too) applied to it, both in this press; then back to shooting. 1 - applied (the
  * visit is over, d->leave set); 0 - not (a message says why; when the mode changed but the apply failed, the visit
- * carries on over that profile). home = cc: Color Creator chosen (core API 35), k is CC_SLOT, the home is not changed */
+ * carries on over that profile). */
 static int home_apply(omk_ev_pm_key *d,u32 k,int draft)
 {
     int rc;
     if(k>=PROFILES)return 0;
-    rc=cad->pm_select(self,cc_home?OMK_PROF_CC:OMK_PROF_COLOR(k+1));
+    rc=cad->pm_select(self,OMK_PROF_COLOR(k+1));
     if(rc){style.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return 0;}
     settle();
     if(cp_lent>=0){                         /* round 27: chosen - Natural is not given back */
         api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u chosen over Natural",k+1);
         cp_lent=-1;
     }
-    if(!cc_home){
-        if(style.home[0]!=(int)k)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u is home",k+1);
-        style.home[0]=(int)k;
-    }
+    if(style.home[0]!=(int)k)api->log(self,OMK_LOG_INFO,"studio: Colour Profile %u is home",k+1);
+    style.home[0]=(int)k;
     no_dest=0;view.slot=(int)k;            /* from here the visit is over Colour Profile k */
     if(draft){
         if(ws_save_apply(d))return 1;
@@ -4596,13 +4384,10 @@ static int studio_edit_key(omk_ev_pm_key *d)
         if(key==OMK_KEY_OK){
             tail=OMK_KEY_OK;
             int kind=style.slot_row/PROFILES,slot=style.slot_row%PROFILES;
-            if(cc_home && !kind)style.message="Colour recipes go to Color Creator";   /* no colour home to choose */
-            else{
-                style.message=confirmation[style.slot_row];
-                if(style.home[kind]!=slot)
-                    api->log(self,OMK_LOG_INFO,"studio: %s",style.message);
-                style.home[kind]=slot;
-            }
+            style.message=confirmation[style.slot_row];
+            if(style.home[kind]!=slot)
+                api->log(self,OMK_LOG_INFO,"studio: %s",style.message);
+            style.home[kind]=slot;
         }else if(key==OMK_KEY_UP || key==OMK_KEY_DOWN || key==OMK_KEY_DIAL_FRONT || key==OMK_KEY_DIAL_REAR){
             int delta=key==OMK_KEY_UP?-1:key==OMK_KEY_DOWN?1:d->steps%SLOTS;
             style.slot_row=(style.slot_row+SLOTS+delta)%SLOTS;style.message=0;
@@ -4712,7 +4497,7 @@ static int library_open(u32 k, int nodest)
         return 0;
     if(studio_on){
         view.count=nlooks;                  /* the shelf's own limit is an OM5F file's 10 */
-        view.applied=(!nodest || cc_home) && stepped[k]?(int)stepped[k]-1:-1;   /* home = cc: Color Creator's, over any mode */
+        view.applied=!nodest && stepped[k]?(int)stepped[k]-1:-1;
         view.cursor=view.applied>=0?view.applied:0;
         style.page=ST_LIBRARY;style.message=0;
         style.lib_item=view.cursor;lib_scroll=0;style.sheet=SH_NONE;style.home_draft=0;
@@ -4789,7 +4574,6 @@ static int look_ok(omk_ev_pm_key *d)
     d->leave = 0;
     if (no_dest) {                          /* no Colour Profile under this visit: never CP1 by default - ask */
         style.message=0;
-        if(cc_home)return home_apply(d,CC_SLOT,0);
         if(style.home[0]>=0)return home_apply(d,(u32)style.home[0],0);
         sheet_open(SH_HOME);style.home_draft=0;
         return 0;
@@ -4867,18 +4651,11 @@ static int shelf_keys_in(omk_ev_pm_key *d)
         if (studio_on && d->key == OMK_KEY_INFO && d->item == OMK_PM_ITEM_STRIP && p != OMK_PROF_NONE &&
             OMK_PROF_IS_MONO(p) && OMK_PROF_NUM(p) >= 1 && OMK_PROF_NUM(p) <= PROFILES)
             return mono_keys(d);
-        if (cc_home && d->key == OMK_KEY_INFO && d->item == OMK_PM_ITEM_STRIP && p == OMK_PROF_NONE &&
-            mode_now() == OMK_PROF_CC) {        /* home = cc: INFO on Color Creator opens its library */
-            if (!library_open(CC_SLOT, 0))
-                return 0;
-            d->leave = 0;
-            return 1;
-        }
         if (d->key != OMK_KEY_INFO || d->item != OMK_PM_ITEM_STRIP || p == OMK_PROF_NONE || OMK_PROF_IS_MONO(p) ||
             OMK_PROF_NUM(p) < 1 || OMK_PROF_NUM(p) > PROFILES)
             return 0;
         k = OMK_PROF_NUM(p) - 1;
-        if (!(cc_home ? library_open(CC_SLOT, 1) : library_open(k, 0)))   /* home = cc: applies to Color Creator */
+        if (!library_open(k, 0))
             return 0;
         d->leave = 0;
         return 1;
@@ -4986,13 +4763,11 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
         ok=mono_visit_open(same?n-1:0,!same);
     }else if(ws_keep){
         int same=valid && !OMK_PROF_IS_MONO(p);
-        ok=cc_home?library_open(CC_SLOT,cad->pm_mode()!=OMK_PROF_CC):library_open(same?n-1:0,!same);
-    }else if(cc_home && !(valid && OMK_PROF_IS_MONO(p)))   /* home = cc: colour recipes go to Color Creator */
-        ok=library_open(CC_SLOT,cad->pm_mode()!=OMK_PROF_CC);
-    else if(valid)
+        ok=library_open(same?n-1:0,!same);
+    }else if(valid)
         ok = OMK_PROF_IS_MONO(p) ? mono_visit_open(n - 1,0) : library_open(n - 1, 0);
     else {
-        land_item = cc_home || !stock_live_on ? 0 : stock_item_now();   /* round 28: over a stock mode, on it in Stock */
+        land_item = !stock_live_on ? 0 : stock_item_now();   /* round 28: over a stock mode, on it in Stock */
         ok = library_open(0, 1);
     }
     if (!ok) {
@@ -5003,7 +4778,7 @@ static void on_entry(omk_ev *ev, void *data, void *ctx)
     from_scp = 1;
     tail = OMK_KEY_OK;
     api->log(self, OMK_LOG_INFO, "control panel entry: %s library (visit %u)%s", mono_visit ? "mono" : "colour", visit,
-             !no_dest ? "" : cc_home && !mono_visit ? ", OK chooses Color Creator" : ", no profile to apply to");
+             no_dest ? ", no profile to apply to" : "");
 }
 
 /* [CADCOLOR] home: 1 for exactly cc (not hosted on the 0.3.0 line: refused with a warning), else 0 */
@@ -5280,12 +5055,10 @@ static void load_looks(void)
            hue and vividness tinted every recipe green), cc - the camera's Color Creator (2026-12-06..11). The
            archive's colour home is kept either way */
         const char *h=api->cfg_str(self,"home","cp");
-        cc_home=0;                          /* 0.3.0 line: no Color Creator hosting (omkit3/DECISIONS.md D8) */
         if(home_cc(h))
             api->log(self,OMK_LOG_WARN,"home = cc: no Color Creator hosting on this line, cp");
         else if(!(h[0]=='c' && h[1]=='p' && !h[2]))
             api->log(self,OMK_LOG_WARN,"home = %s: not cc or cp, cp",h);
-        style.cc=cc_home;
     }
     for (k = 0; k < (u32)nlooks; k++)
         for (len = 0; len < SHELF_NAME + 1; len++)
@@ -5299,8 +5072,6 @@ static void load_looks(void)
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
     lib_preview_on = shelf_on && api->cfg_bool(self, "lib_preview", 1);
     lib_cells_on = api->cfg_bool(self, "lib_cells", 1);
-    if (store)
-        api->store_get(store, STOCK_KEY, &last_stock, 1);
     adopt_on = api->cfg_bool(self, "half_press_keeps", 1);
     stock_live_on = api->cfg_bool(self, "stock_live", 1);
     ws_base_on = api->cfg_bool(self, "camera_base", 0);
@@ -5310,26 +5081,6 @@ static void load_looks(void)
                                                (core.stills_fx version 3), not the planner - stills only, with the other
                                                stills-only effects ([CADCOLOR] effects = on) */
     mono_effects_on = ws_effects_on;
-    {   /* R5-9 experiment: Color Creator as monochrome (the filter's name; off) */
-        static const char *const f[9] = {"none", "yellow", "orange", "red", "green", "yellow-green", "magenta", "blue",
-                                         "cyan"};
-        const char *t = api->cfg_str ? api->cfg_str(self, "cc_mono", "off") : "off";
-        for (int i = 0; i < 9 && cc_mono < 0; i++) {
-            int j = 0;
-            while (f[i][j] && (t[j] | 32) == f[i][j])
-                j++;
-            if (!f[i][j] && !t[j])
-                cc_mono = i;
-        }
-        if (cc_mono >= 0)
-            api->log(self, OMK_LOG_INFO, "studio: experiment: Color Creator in monochrome, filter %s", f[cc_mono]);
-    }
-    {   /* R5-9: Monochrome recipes go to Color Creator too ([CADCOLOR] mono_home = cc; home = cc only) */
-        const char *t = api->cfg_str ? api->cfg_str(self, "mono_home", "mono") : "mono";
-        mono_cc = cc_home && (t[0] | 32) == 'c' && (t[1] | 32) == 'c' && !t[2];
-        if (mono_cc)
-            api->log(self, OMK_LOG_INFO, "studio: Monochrome recipes apply to Color Creator");
-    }
     api->log(self, OMK_LOG_INFO, "%s: %d looks, %u recipes; Studio %s", from, bank_n,
              library.count, shelf_on ? "on" : "off ([CADCOLOR] studio = off)");
 }
@@ -5401,7 +5152,7 @@ static void held_commit(unsigned job)
     char z[LOOK_NAME+1];
     for(int i=0;i<LOOK_NAME;i++)z[i]=held[k].name[i]=name[i];
     z[LOOK_NAME]=0;
-    api->log(self,OMK_LOG_INFO,"%s %u: holds %s now; its tables and files once the card is free",dest_word(),k+1,z);
+    api->log(self,OMK_LOG_INFO,"color profile %u: holds %s now; its tables and files once the card is free",k+1,z);
 }
 
 #include "rawedit.h"
@@ -5530,10 +5281,9 @@ int module_init(const omk_api *a, omk_mod *m)
         if (own[p].on && own[p].v[EV_SHARP] < -2)   /* core keeps it only while the stored Sharpness is -2 */
             cad->prof_sharp(self, OMK_PROF_COLOR(p + 1), own[p].v[EV_SHARP]);
     }
-    if (studio_on && !store)
+    if (studio_on)
         current_read();                     /* after the copies' curves and effects above: the state as applied wins */
     mono_fx_read();                         /* D47: the Monochrome Profiles' effects */
-    cc_give_held();                         /* home = cc: Color Creator's camera settings (core API 41) */
     if (shelf_on && api->on_named(self, CADDRV_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: Studio opens from the control panel only");
     if (scp_on && api->on_named(self, CADDRV_EV_PM_ENTRY, OMK_PH_REPLACE, 0, on_entry, 0)) {

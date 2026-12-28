@@ -9,10 +9,6 @@
 #define COL_MIX 6                           /* Color Mix: hue and strength of red, green, blue */
 #define COL_STEP_MAX 7                      /* every step -7..7; the legacy editors wrote -5..5 (HSL) and -7..7 (mix) */
 
-/* "a,b,c,..." -> n steps. Missing values are 0; more than n values, a value out of -7..7 or not a number makes the whole
- * text bad. 0 - good, -1 - bad (out is then all 0) */
-int col_parse(const char *text, signed char *out, u32 n);
-
 /* 1 when any of the n steps is not 0 */
 int col_any(const signed char *v, u32 n);
 
@@ -26,9 +22,8 @@ void col_put_mix(u8 *block, const signed char mix[COL_MIX]);
 /* the matrix part with a white balance shift on top, for Studio's Live View preview only (R4-8): the mix (or none) with
  * each output row scaled, A-B and G-M in the camera's steps (-7..7) as the difference from the WB in force. A step is
  * taken as about 2.3 % (3 / 128) of the channel's gain: an approximation of the camera's own shift, a camera check.
- * 0 - nothing to put (no mix, no shift) */
-int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm);
-/* R4-8: as col_put_mix_wb, with the gains of R and B (128 = 1, 64..256) of a WB temperature change over the shift */
+ * kr, kb: the gains of R and B (128 = 1, 64..256) of a WB temperature change over the shift. 0 - nothing to put (no
+ * mix, no shift, no gain) */
 int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, int kr, int kb);
 /* R4-8: the gains of R and B (128 = 1, 64..256) that turn a picture white balanced for `from` K into one balanced for
  * `to` K (a black body's light). 0, or -1 a temperature out of 1000..20000 */

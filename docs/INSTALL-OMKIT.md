@@ -108,8 +108,6 @@ adds:
 | | `stock_live = off` | Stock as before CADCOLOR 0.33: a camera mode changes only with OK, and Studio opened over a camera mode lands on a look (on by default: a highlighted stock mode is the camera's at once, MENU puts back the one found, a half-press keeps it; Studio lands on the mode in force) |
 | | `camera_base = on` | the Base page's Camera base and Mix in rows, and the camera base a recipe holds (off by default since 0.33: Natural) |
 | | `effects = on` | the stills-only effects on Detail (halation, glow, clarity, vignette, the graduated ND) and their rendering; also set `[optics] layer = on` (off by default since 0.33: grain only) |
-| | `cc_mono = red` | experiment (R5-9): Color Creator rendered as monochrome through Studio's tables, the filter named (none, yellow, orange, red, green, yellow-green, magenta, blue, cyan); off by default |
-| | `mono_home = cc` | R5-9 (0.17, home = cc only): OK on a Monochrome recipe applies it to Color Creator - no switch to Monochrome n. Off (`mono`) by default until the camera shows clean grey stills |
 | | `palette = navy` | Studio's colours: `navy` (navy and peach, the default), `slate` (slate and teal), `graphite` (graphite and blue) or `warm` (the first brown and gold) |
 | | (no setting) | Studio colours chosen in the camera (library → INFO → More → Studio colours; OK steps through Navy, Warm, Slate, Graphite) are kept in `STYLE.DAT` beside `CURRENT.DAT` and win over `palette`. Delete `STYLE.DAT` to go back to the setting |
 | | `names = off` | the camera's own mode names: without it, the control panel and the picture mode caption show the recipe a mode holds |

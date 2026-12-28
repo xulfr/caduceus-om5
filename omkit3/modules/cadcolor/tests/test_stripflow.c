@@ -677,7 +677,7 @@ int STRIP_MAIN(void){
     (void)studio_main;
     ui_ini="strip";
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
-    load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4 && archive_writable && !cc_home);
+    load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4 && archive_writable);
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();

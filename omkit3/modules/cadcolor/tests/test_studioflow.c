@@ -75,7 +75,7 @@ static int sharps;
 static int sharp(omk_mod *m,u32 p,s32 value){
     (void)m;CHECK((p==OMK_PROF_COLOR(1) || p==OMK_PROF_COLOR(2) || p==OMK_PROF_COLOR(3)) && value==0);sharps++;return 0;
 }
-static s16 last_sat,last_ab;static u16 last_first;static int wb_writes,wb_mode=-1,wb_kelvin;
+static s16 last_sat;static u16 last_first;static int wb_mode=-1,wb_kelvin;
 static s16 fake_wb=18,fake_kelvin=5400;   /* the camera's WB mode (setting 1578) and Kelvin (1632) in force */
 static u32 generation;
 static void (*queued)(void *);
@@ -121,6 +121,7 @@ static void logger(omk_mod *m,int level,const char *fmt,...){
     (void)m;(void)level;if(!draw_fail&&!strncmp(fmt,"shelf: frame not shown",22))frames_lost++;
 }
 static u32 profile(void){return current_profile;}
+#define SLOT2 1                             /* Colour Profile 2's slot, the flows' second profile */
 static int cc_stored;                       /* the stored picture mode is the stock Color Creator (no profile active) */
 static int natural_on;                      /* round 27: core API 47's pm_natural (0: as a core before it) */
 static int track_stock;                     /* switch_matrix: the fake keeps the stored stock mode as the camera does */
@@ -186,7 +187,7 @@ static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
     if(stock_cell(c[0])){for(u32 i=0;i<n;i++){CHECK(stock_cell(c[i]));cell_store[c[i]]=v[i];}se_writes++;return 0;}
     if(cp_writing){
         if(!cp_window)return -2;
-        CHECK((!cc_home || cp_mono) && n>=1 && n<=32);
+        CHECK(n>=1 && n<=32);
         for(u32 i=0;i<n;i++){
             if(c[i]==1578)fake_wb=v[i];else if(c[i]==1632)fake_kelvin=v[i];
             else{CHECK((c[i]>=904 && c[i]<=984) || (c[i]>=1580 && c[i]<1606) || (c[i]>=990 && c[i]<=1031));
@@ -208,11 +209,6 @@ static int write_cells(omk_mod *m,const u16 *c,const s16 *v,u32 n){
         for(u32 i=0;i<n;i++){CHECK(c[i]>=990 && c[i]<=1029);cell_store[c[i]]=v[i];}
         mono_writes++;return 0;
     }
-    if(n==2){                               /* home = cc: only the look's WB shift, never a Colour Profile cell */
-        CHECK(cc_home && c[0]>=1580 && c[0]<1593 && c[1]==c[0]+13);
-        last_ab=v[0];wb_writes++;return 0;
-    }
-    CHECK(!cc_home);                        /* home = cc writes no Colour Profile cell */
     CHECK((n==17 || n==19) && c[0]>=928 && c[0]<=952 && (c[0]-928)%12==0);   /* 19: the look's WB shift too */
     if(n==19)CHECK(c[17]>=1580 && c[17]<1593 && c[18]==c[17]+13);
     last_sat=v[0];last_first=c[0];writes++;return 0;
@@ -1199,16 +1195,10 @@ static void list_flow(void){
     CHECK(stocks==FAKE_STOCKS && named==FAKE_STOCKS-1 && t.n==named+1 && t.row[t.n-1]==LR_STOCK);   /* 58: left out */
     for(int r=1;r<t.n-1;r++)CHECK(!(lib_mode_art(stock_mode[LR_MODE_INDEX(t.row[r-1])]) &&
                                     !lib_mode_art(stock_mode[LR_MODE_INDEX(t.row[r])])));   /* the modes, then ART */
-    {   /* the compact list: picture modes three a line, an ART filter's variants one line */
-        static short ro[LIB_ROWS],co[LIB_ROWS];char fam[24];
-        int lines=lib_stock_layout(&t,ro,co);
-        CHECK(ro[0]==0 && co[0]==0 && ro[2]==0 && co[2]==2 && ro[3]==1 && co[3]==0);
-        int pin=lib_find(&t,LR_MODE(20)),pin3=lib_find(&t,LR_MODE(20+2));        /* Pin Hole I and III */
-        CHECK(stock_mode[18]==35 && pin>=0 && ro[lib_find(&t,LR_MODE(18))]==ro[lib_find(&t,LR_MODE(20))] &&
-              co[lib_find(&t,LR_MODE(20))]==2 && ro[t.n-1]==lines-1 && pin3>pin);
+    {   /* an ART filter's variants share its name */
+        char fam[24];
         CHECK(lib_family(35,fam,sizeof(fam))==1 && !strcmp(fam,"Pin Hole") && lib_family(37,fam,sizeof(fam))==3);
         CHECK(lib_family(1,fam,sizeof(fam))==0 && !strcmp(fam,"Natural") && lib_family(63,fam,sizeof(fam))==0);
-        CHECK(lib_stock_at(&t,ro,co,1,5)==5);                                   /* the nearest on the line */
     }
     BUILD(LT_STOCK,0);CHECK(t.n==1 && t.row[0]==LR_STOCK);               /* a core without the list: the screen only */
     {   /* a recipe standing in for a card look takes its place; the look itself is not listed */
@@ -1541,13 +1531,13 @@ static void entry_flow(void){
         ui_stock=0;
         {   /* round 33 (owner: "it dropped me onto Portra 400 when I'd last been on one of the Stock profiles"):
                Color Creator chosen in Stock - Studio lands on it there, not on a look */
-            int cs=cc_stored,ch=cc_home;
-            cc_stored=1;cc_home=0;
+            int cs=cc_stored;
+            cc_stored=1;
             CHECK(entry() && visit && lib.tab==LT_STOCK && style.lib_item==LR_MODE(9) && fake_stock[9]==21);
             press(OMK_KEY_OK_UP,0);
             int s1=selects;press_raw(OMK_KEY_RIGHT,0);CHECK(sp_active && sp_from==OMK_PROF_CC && selects==s1+1);
             CHECK(leave_of(OMK_KEY_MENU)==0 && !visit && selected==OMK_PROF_CC);press(OMK_KEY_MENU_UP,0);
-            cc_stored=cs;cc_home=ch;
+            cc_stored=cs;
         }
         stock_live_on=0;last_stock=0;current_profile=OMK_PROF_COLOR(2);selects=s0;writes=w0;
     }
@@ -1792,20 +1782,20 @@ static u32 block_parts(void){return last_block_on?(u32)(last_block[OMK_ISPB_PRES
 static int block16(int at){return (s16)(last_block[at]|last_block[at+1]<<8);}
 static void base_flow(void){
     u32 old=shown;
-    prof_t *p=&prof[CC_SLOT];
+    prof_t *p=&prof[SLOT2];
     u16 cam[256];u32 id;
     tone_known=1;camera_tone_fake(0,0,cam,&id);
-    p->base[0]=RXB_VIVID;p->base[1]=0;p->base[2]=0;mode_known=0;dirty=1;publish(OMK_PROF_CC);
+    p->base[0]=RXB_VIVID;p->base[1]=0;p->base[2]=0;mode_known=0;dirty=1;publish(OMK_PROF_COLOR(SLOT2+1));
     CHECK(!(block_parts()&(OMK_ISPB_P_GAINS|OMK_ISPB_P_TONE)));          /* no job seen: nothing of the base */
-    mode_known=1;dirty=1;publish(OMK_PROF_CC);
+    mode_known=1;dirty=1;publish(OMK_PROF_COLOR(SLOT2+1));
     CHECK((block_parts()&OMK_ISPB_P_GAINS) && block16(OMK_ISPB_CB)==334 && block16(OMK_ISPB_CR)==334);  /* 300 x 282 / 253 */
     CHECK((block_parts()&OMK_ISPB_P_TONE) && block16(OMK_ISPB_TONE+2*100)==cam[100]);   /* Vivid: Natural's tone */
-    int n=publications;publish(OMK_PROF_CC);CHECK(publications==n);  /* nothing changed: not sent again */
-    p->base[0]=RXB_PORTRAIT;dirty=1;publish(OMK_PROF_CC);
+    int n=publications;publish(OMK_PROF_COLOR(SLOT2+1));CHECK(publications==n);  /* nothing changed: not sent again */
+    p->base[0]=RXB_PORTRAIT;dirty=1;publish(OMK_PROF_COLOR(SLOT2+1));
     CHECK(block16(OMK_ISPB_TONE+2*100)==cam[100]+8 && block16(OMK_ISPB_CB)==300);
-    p->base[0]=RXB_NATURAL;p->base[1]=RXB_VIVID;p->base[2]=5;dirty=1;publish(OMK_PROF_CC);   /* half Vivid */
+    p->base[0]=RXB_NATURAL;p->base[1]=RXB_VIVID;p->base[2]=5;dirty=1;publish(OMK_PROF_COLOR(SLOT2+1));   /* half Vivid */
     CHECK(block16(OMK_ISPB_CB)==317 && block16(OMK_ISPB_TONE+2*100)==cam[100]);
-    p->base[0]=RXB_MUTED;p->base[2]=0;dirty=1;publish(OMK_PROF_CC);
+    p->base[0]=RXB_MUTED;p->base[2]=0;dirty=1;publish(OMK_PROF_COLOR(SLOT2+1));
     CHECK(block16(OMK_ISPB_TONE+2*100)<cam[100] && block16(OMK_ISPB_TONE)==cam[0]);   /* softer midtones */
     p->mono_on=1;CHECK(!base_on(p));p->mono_on=0;
     p->base[0]=p->base[1]=p->base[2]=0;CHECK(!base_on(p));
@@ -1814,158 +1804,42 @@ static void base_flow(void){
 /* The freeform tone curve: published as the ISPB tone part over the camera's tone, only once that is known */
 static void curve_flow(void){
     u32 old=shown;
-    prof_t *p=&prof[CC_SLOT];
+    prof_t *p=&prof[SLOT2];
     struct rx_curve c={3,{0,0,128,160,255,255}};
     p->curve=c;dirty=1;tone_known=0;
-    publish(OMK_PROF_CC);
+    publish(OMK_PROF_COLOR(SLOT2+1));
     CHECK(!last_block_on || !((last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8)&OMK_ISPB_P_TONE));
-    tone_known=1;dirty=1;publish(OMK_PROF_CC);
+    tone_known=1;dirty=1;publish(OMK_PROF_COLOR(SLOT2+1));
     CHECK(last_block_on && ((last_block[OMK_ISPB_PRESENT]|last_block[OMK_ISPB_PRESENT+1]<<8)&OMK_ISPB_P_TONE));
     {u16 cam[256],want[256];u32 id;camera_tone_fake(0,0,cam,&id);rc_nodes(&c,cam,want);
      for(int i=0;i<256;i++)CHECK((last_block[OMK_ISPB_TONE+2*i]|last_block[OMK_ISPB_TONE+2*i+1]<<8)==want[i]);
      CHECK(want[128]>cam[128]);}      /* the midtones lifted over the camera's own */
-    int n=publications;publish(OMK_PROF_CC);CHECK(publications==n);   /* nothing changed: not sent again */
+    int n=publications;publish(OMK_PROF_COLOR(SLOT2+1));CHECK(publications==n);   /* nothing changed: not sent again */
     p->curve.n=0;dirty=1;publish(old);tone_known=0;
     /* Halation and glow: the slot's recipe gives the strengths of its picture mode's stills (core API 38) */
     {signed char x[RX_COUNT]={0};x[RX_HALATION]=4;x[RX_GLOW]=9;x[RX_HALATION+2]=-2;x[RX_GLOW+1]=5;
      x[RX_GRAIN]=2;x[RX_GRAIN_COLOUR]=3;
-     int n0=fx_calls;effects_of(CC_SLOT,x);
+     int n0=fx_calls;effects_of(SLOT2,x);
      CHECK(fx_calls==n0+1 && last_fx.optics[OMK_OPTICS_HALATION]==4 && last_fx.optics[OMK_OPTICS_BLOOM]==5 &&
            last_fx.tile==-1 && last_fx.grain==2 && !last_fx.chroma &&   /* film grain only (round 22) */
            last_fx.shape[0]==2 && last_fx.shape[1]==0 && last_fx.shape[2]==0 && last_fx.shape[3]==-2 &&
-           last_fx_prof==(cc_home?OMK_PROF_CC:OMK_PROF_COLOR(CC_SLOT+1)));
-     effects_of(CC_SLOT,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}
+           last_fx_prof==(OMK_PROF_COLOR(SLOT2+1)));
+     effects_of(SLOT2,0);CHECK(!last_fx.optics[0] && !last_fx.optics[1]);}
     /* Grain types (round 21): the card's tiles by name, any order and case; a type whose tile is missing - the first */
     {fake_tiles=1;grain_types();fake_tiles=0;
      CHECK(grain_ready && grain_tile[0]==2 && grain_tile[10]==0 && grain_tile[3]==-1);   /* CLASS400, CINE500; no FINE100 */
-     signed char x[RX_COUNT]={0};x[RX_GRAIN]=1;x[RX_GRAIN_TYPE]=10;effects_of(CC_SLOT,x);
+     signed char x[RX_COUNT]={0};x[RX_GRAIN]=1;x[RX_GRAIN_TYPE]=10;effects_of(SLOT2,x);
      CHECK(last_fx.grain==1 && last_fx.tile==0 && last_fx.chroma==0);
-     x[RX_GRAIN_TYPE]=0;effects_of(CC_SLOT,x);CHECK(last_fx.tile==2);
-     x[RX_GRAIN_TYPE]=3;effects_of(CC_SLOT,x);CHECK(last_fx.tile==-1);
-     effects_of(CC_SLOT,0);}
+     x[RX_GRAIN_TYPE]=0;effects_of(SLOT2,x);CHECK(last_fx.tile==2);
+     x[RX_GRAIN_TYPE]=3;effects_of(SLOT2,x);CHECK(last_fx.tile==-1);
+     effects_of(SLOT2,0);}
     /* The graduated ND (core API 42): stops and side, the line from the top, edge and tilt (5 degree steps) */
     {signed char x[RX_COUNT]={0};x[RX_GND]=-2;x[RX_GND_LINE]=4;x[RX_GND_EDGE]=2;x[RX_GND_TILT]=-3;
-     effects_of(CC_SLOT,x);
+     effects_of(SLOT2,x);
      CHECK(last_fx.gnd==(0x80|2) && last_fx.gnd_line==70 && (last_fx.gnd_shape&3)==2 &&
            (signed char)last_fx.gnd_shape>>2==-6);
-     x[RX_GND]=0;effects_of(CC_SLOT,x);CHECK(!last_fx.gnd);
-     effects_of(CC_SLOT,0);}
-}
-static void cc_flow(void){
-    CHECK(home_cc("cc") && !home_cc("") && !home_cc("CC") && !home_cc("cp"));   /* cp unless exactly cc (2026-12-12) */
-    if(queued)flush_job();
-    studio_apply_job=0;
-    cc_home=1;style.cc=1;
-    int w=writes,s0=selects,m=mono_writes,sh=sharps,wb=wb_writes,home=style.home[0];
-    /* Natural: the control panel opens the colour library for Color Creator; OK chooses it and applies, never asks */
-    current_profile=OMK_PROF_NONE;cc_stored=0;stepped[CC_SLOT]=0;   /* Color Creator holds no recipe yet */
-    CHECK(entry() && visit && no_dest && view.slot==CC_SLOT && view.applied==-1 && !mono_visit);press(OMK_KEY_OK_UP,0);
-    CHECK(!strcmp(library_status(&style),"No profile"));
-    snapshot("cc-entry-natural");
-    {   /* See-through over Natural (owner, 2026-12-07: OK on Base did nothing): the picture, and the draft's tables on
-           the mode in use; Left ends it and the tables follow the mode again */
-        int pv=publications;
-        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && no_dest);
-        press(OMK_KEY_RIGHT,0);CHECK(style.ws_focus && style.see_through && preview_k==CC_SLOT && target(mode_now())==OMK_PROF_CC);
-        step(NULL);CHECK(publications>pv);
-        go_left();CHECK(!style.ws_focus && style.see_through && preview_k==CC_SLOT);   /* round 20: the rail */
-        go_left();CHECK(style.page==ST_LIBRARY && !style.see_through);  /* MENU: the library, its look shown */
-    }
-    while(!looks[view.cursor].wb_on || style.lib_item<0 || view.cursor>=imported)
-        press(OMK_KEY_DOWN,0);              /* a card look with a WB shift */
-    int cursor=view.cursor;
-    select_rc=-4;                           /* refused: Studio stays, nothing written, no question */
-    CHECK(leave_of(OMK_KEY_OK)==0 && visit && selects==s0 && wb_writes==wb && style.sheet==SH_NONE && style.message);
-    press(OMK_KEY_OK_UP,0);select_rc=0;
-    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==s0+1 && selected==OMK_PROF_CC && cc_stored);
-    CHECK(writes==w && wb_writes==wb+1 && last_ab==looks[cursor].wb_ab && stepped[CC_SLOT]==cursor+1 && !visit && !no_dest);
-    CHECK(style.home[0]==home && style.sheet==SH_NONE && !style.home_draft);
-    press(OMK_KEY_OK_UP,0);
-    step(NULL);CHECK(!studio_apply_job && sharps==sh && shown==target(OMK_PROF_CC));
-    /* (1b) Color Creator's own camera settings (core API 41, cc_values): not on the 0.3.0 line (DECISIONS.md D8) */
-    step(NULL);CHECK(!strcmp(mode_name[OMK_PROF_CC],looks[cursor].name) && !mode_name[OMK_PROF_COLOR(CC_SLOT+1)][0]);   /* R2-2: the control panel names the recipe */
-    {   /* R2-3: opened from Natural again, Studio is on the recipe Color Creator holds, marked in use */
-        cc_stored=0;
-        CHECK(entry() && visit && no_dest && view.applied==cursor && view.cursor==cursor && style.lib_item==cursor);
-        press(OMK_KEY_OK_UP,0);CHECK(style.held_item==cursor && style.applied_item<0);snapshot("home-in-use");
-        press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE);step(NULL);snapshot("ws-copy-of");
-        go_left();CHECK(style.page==ST_LIBRARY);press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
-        cc_stored=1;
-    }
-    /* Color Creator up: its library with the recipe it holds; a changed draft is previewed on it, then applied with no
-     * mode change and no Colour Profile cell */
-    CHECK(entry() && visit && !no_dest && view.slot==CC_SLOT && view.applied==cursor);press(OMK_KEY_OK_UP,0);
-    CHECK(!strcmp(library_status(&style),shelf_names[cursor]) && style.applied_item==cursor);
-    snapshot("cc-library");
-    press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE);
-    ws_to(WT_COLOUR,0);
-    struct recipe v;ws_value(&wsd,&v);
-    int hue=v.v[EV_HUE]>=0?-3:3;
-    press(OMK_KEY_DIAL_FRONT,hue-v.v[EV_HUE]);ws_value(&wsd,&v);CHECK(v.v[EV_HUE]==hue);
-    go_left();press(OMK_KEY_RIGHT,0);
-    CHECK(style.see_through && preview_k==CC_SLOT && preview.hue[0]==hue);
-    CHECK(style.cc_live);                   /* round 12: the draft live on Color Creator (no cc_values on the 0.3.0 line) */
-    dirty=1;step(NULL);CHECK(shown==OMK_PROF_CC && !dirty);          /* the preview's tables on Color Creator */
-    snapshot("cc-see-through");
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);go_left();
-    CHECK((style.page==ST_LIBRARY && !style.see_through && style.lib_preview) ||   /* round 20: the strip's look */
-          (style.page==ST_WORKSPACE && style.message));                       /* or, the library full, kept here */
-    step(NULL);                             /* round 13: left, the draft is in force (the core task) and saved */
-    if(queued)flush_job();
-    int s1=selects;wb=wb_writes;
-    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && selects==s1 && writes==w && !visit);
-    CHECK(wb_writes==wb+(v.look.wb_on?1:0));
-    if(queued)flush_job();
-    step(NULL);
-    CHECK(own[CC_SLOT].on && own[CC_SLOT].v[EV_HUE]==hue && prof[CC_SLOT].hue[0]==hue && sharps==sh);
-    CHECK(target(OMK_PROF_CC)==OMK_PROF_CC && shown==OMK_PROF_CC);
-    press(OMK_KEY_OK_UP,0);
-    /* The Colour Profiles render as the camera's own, Colour Profile 2 too (its slot holds Color Creator's recipe) */
-    CHECK(target(OMK_PROF_COLOR(1))==OMK_PROF_NONE && target(OMK_PROF_COLOR(2))==OMK_PROF_NONE);
-    current_profile=OMK_PROF_COLOR(2);cc_stored=0;
-    step(NULL);CHECK(shown==OMK_PROF_NONE);
-    /* INFO on a Colour Profile's strip: the library, for Color Creator */
-    CHECK(press(OMK_KEY_INFO,0) && visit && no_dest && view.slot==CC_SLOT && view.applied==-1);
-    CHECK(!strcmp(library_status(&style),"Colour Profile 2") && style.applied_item==-1);
-    if(style.page==ST_WORKSPACE){           /* the full library refused the save: the applied draft waits; Discard */
-        CHECK(library.count==STUDIO_COPIES && !strcmp(style.message,"Not saved"));
-        reset_sheet();sheet_to(SR_DISCARD);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-        press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);
-        CHECK(style.page==ST_LIBRARY && visit);
-    }
-    /* Profile slots: Colour Profiles 1-3 the camera's own, Color Creator the colour home; OK on a colour row: no home */
-    to_settings();sheet_to(SR_SLOTS);press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.page==ST_SLOTS && style.cc && style.slot_in_use==1);
-    for(int k=0;k<3;k++)CHECK(!strcmp(style.slot_text[k],"Camera's own"));
-    CHECK(style.cc_text && strcmp(style.cc_text,"Camera's own"));
-    snapshot("cc-slots");
-    press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);
-    CHECK(style.home[0]==home && !strcmp(style.message,"Colour recipes go to Color Creator") && style.page==ST_SLOTS);
-    go_left();CHECK(style.page==ST_LIBRARY);
-    /* A look without a WB shift from Colour Profile 2: Color Creator chosen, nothing written at all */
-    int plain=-1;
-    for(int i=0;i<imported && plain<0;i++)if(!looks[i].wb_on)plain=i;
-    CHECK(plain>=0);
-    browse(plain);
-    s1=selects;wb=wb_writes;
-    press(OMK_KEY_OK,0);
-    CHECK(!visit && selects==s1+1 && selected==OMK_PROF_CC && cc_stored && wb_writes==wb && writes==w);
-    CHECK(stepped[CC_SLOT]==plain+1);
-    press(OMK_KEY_OK_UP,0);
-    step(NULL);CHECK(!own[CC_SLOT].on && shown==target(OMK_PROF_CC) && sharps==sh);
-    /* Mono keeps its home: from Color Creator a mono recipe goes to the home Monochrome Profile */
-    CHECK(entry() && visit && !no_dest && view.applied==plain);press(OMK_KEY_OK_UP,0);
-    to_tab(LT_MONO);   /* Ingredients > Mono */
-    CHECK(mono_visit && no_dest);
-    CHECK(leave_of(OMK_KEY_OK)==OMK_PM_LEAVE_SHOOTING && mono_writes==m+1 && selected==OMK_PROF_MONO((u32)style.home[1]+1));
-    CHECK(!cc_stored);
-    press(OMK_KEY_OK_UP,0);
-    /* From the Monochrome Profile back to the colour rows: they apply to Color Creator */
-    CHECK(entry() && visit && mono_visit);press(OMK_KEY_OK_UP,0);
-    to_tab(LT_COLOUR);   /* Ingredients > Looks */
-    CHECK(!mono_visit && no_dest && view.slot==CC_SLOT);
-    press(OMK_KEY_MENU,0);press(OMK_KEY_MENU_UP,0);CHECK(!visit);
-    CHECK(writes==w && sharps==sh);
+     x[RX_GND]=0;effects_of(SLOT2,x);CHECK(!last_fx.gnd);
+     effects_of(SLOT2,0);}
 }
 /* C1..C4 recall (custom.h): an apply under C2 links it; P puts the base back, C2 the link, an unlinked C3 the base */
 static u32 dial;
@@ -2030,8 +1904,8 @@ static void custom_flow(void){
 /* Round 13: every change in force at once, saved when a tool is left or the visit ends (the camera's own menus) */
 static void autosave_flow(void){
     ws_autosave_on=1;
-    current_profile=OMK_PROF_NONE;cc_stored=1;   /* on Color Creator (home = cc) */
-    CHECK(cc_home && press(OMK_KEY_INFO,0) && visit && !mono_visit && !queued);
+    current_profile=OMK_PROF_COLOR(SLOT2+1);cc_stored=0;
+    CHECK(press(OMK_KEY_INFO,0) && visit && !mono_visit && !queued);
     u32 k=0;CHECK(live_slot(&k));
     int target=imported;                    /* your recipe: saved in place */
     browse(target);press(OMK_KEY_RIGHT,0);
@@ -2073,7 +1947,7 @@ static void autosave_flow(void){
 }
 /* Round 14 (owner: "D pad is for moving around, dials are for changing controls"): the keys themselves */
 static void keys_flow(void){
-    current_profile=OMK_PROF_NONE;cc_stored=1;
+    current_profile=OMK_PROF_COLOR(SLOT2+1);cc_stored=0;
     CHECK(press_raw(OMK_KEY_INFO,0) && visit && !mono_visit);
     browse(imported);press_raw(OMK_KEY_DOWN,0);CHECK(style.page==ST_WORKSPACE && !style.ws_focus);   /* R5-16: Down edits */
     struct ws_ctl c[WS_CTLS];int n;
@@ -2237,7 +2111,7 @@ static void keys_flow(void){
    touch on the WB grid sets the shift */
 static void r515_flow(void){
     struct recipe v;struct st_hit h;
-    current_profile=OMK_PROF_NONE;cc_stored=1;
+    current_profile=OMK_PROF_COLOR(SLOT2+1);cc_stored=0;
     CHECK(press_raw(OMK_KEY_INFO,0) && visit && !mono_visit);
     browse(imported);press_raw(OMK_KEY_DOWN,0);CHECK(style.page==ST_WORKSPACE && !style.ws_focus);   /* R5-16: Down edits */
     for(int i=0;i<WT_COUNT && style.ws_tool!=WT_SPLIT;i++)press_raw(OMK_KEY_DOWN,0);
@@ -2362,8 +2236,8 @@ static void switch_matrix(void){
     static const u32 starts[]={OMK_PROF_STOCK(1),OMK_PROF_STOCK(0),OMK_PROF_STOCK(7),OMK_PROF_STOCK(29),OMK_PROF_CC,
                                OMK_PROF_COLOR(1),OMK_PROF_COLOR(2),OMK_PROF_MONO(1),OMK_PROF_MONO(2)};
     static const char *const names="CMS";
-    int keep[8]={stock_live_on,mono_preview_on,natural_on,cc_home,lib_cells_on,adopt_on,lib_preview_on,stock_refused};
-    stock_live_on=1;mono_preview_on=1;natural_on=1;cc_home=0;lib_cells_on=1;adopt_on=1;lib_preview_on=1;
+    int keep[8]={stock_live_on,mono_preview_on,natural_on,0,lib_cells_on,adopt_on,lib_preview_on,stock_refused};
+    stock_live_on=1;mono_preview_on=1;natural_on=1;lib_cells_on=1;adopt_on=1;lib_preview_on=1;
     stock_refused=0xff;track_stock=1;last_stock=0;
     s16 cells[sizeof(cell_store)/sizeof(cell_store[0])];
     int cases=0;
@@ -2435,7 +2309,7 @@ static void switch_matrix(void){
     CHECK(cases==3042);                      /* 9 modes x 39 paths x 6 ways out, + INFO's for the 4 profiles */
     CHECK(!mx_fail);
     track_stock=0;set_cam(OMK_PROF_NONE);fake_stock_mode=1;
-    stock_live_on=keep[0];mono_preview_on=keep[1];natural_on=keep[2];cc_home=keep[3];lib_cells_on=keep[4];
+    stock_live_on=keep[0];mono_preview_on=keep[1];natural_on=keep[2];lib_cells_on=keep[4];
     adopt_on=keep[5];lib_preview_on=keep[6];stock_refused=(u32)keep[7];
 }
 /* core.stills_ready (D49-D51): the stills of the mode in force wait while its tables are not in force in full; a mode
@@ -2453,8 +2327,6 @@ static void stills_ready_flow(void){
     u32 n=sr_n;ready_hold(OMK_PROF_COLOR(2));CHECK(sr_n==n);  /* unchanged: not said again */
     shown_partial=1;ready_hold(OMK_PROF_COLOR(2));CHECK(sr_k==1u<<KEY_CP);   /* the tone still to come */
     shown_partial=0;dirty=1;ready_hold(OMK_PROF_COLOR(2));CHECK(sr_k==1u<<KEY_CP);   /* changed, not published yet */
-    dirty=0;ready_hold(OMK_PROF_CC);CHECK(sr_k==1u<<KEY_CC);  /* Color Creator's: key 9 */
-    shown=OMK_PROF_CC;ready_hold(OMK_PROF_CC);CHECK(sr_k==0);
     sready=0;sready_keys=~0u;shown=keep_shown;dirty=keep_dirty;shown_partial=keep_partial;
 }
 static u32 wake_at;                       /* visit_wake: the ms asked for, 0 none */
@@ -2472,7 +2344,7 @@ int main(void){
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
         .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
-    load_looks();CHECK(studio_on && nlooks==4 && archive_writable && !cc_home && !style.cc);
+    load_looks();CHECK(studio_on && nlooks==4 && archive_writable);
     ws_autosave_on=0;                       /* the older flows: saved on leaving only (autosave_flow checks the rest) */
     stock_live_on=0;                        /* the older flows: a stock mode chosen with OK only (round 28's own below) */
     ws_base_on=ws_effects_on=mono_effects_on=1;   /* the older flows: every row (round 28 leaves them out by default) */
@@ -2634,7 +2506,7 @@ int main(void){
     list_flow();
     entry_flow();
     camera_flow();
-    cc_flow();
+    current_profile=OMK_PROF_COLOR(SLOT2+1);cc_stored=0;
     curve_flow();
     base_flow();
     custom_flow();
@@ -2643,55 +2515,6 @@ int main(void){
     keys_flow();
     r515_flow();
     switch_matrix();
-    {   /* R5-9 experiment: [CADCOLOR] cc_mono = red renders Color Creator as monochrome (the matrix's grey rows) */
-        cc_mono=3;use_look(CC_SLOT);
-        CHECK(cc_home && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].mono_level==2);
-        use_look(0);CHECK(!prof[0].mono_on);
-        cc_mono=-1;
-    }
-    {   /* R5-9: [CADCOLOR] mono_home = cc - a Monochrome recipe applied to Color Creator: its look and effects as the
-           recipe's, the filter and toning as Studio's tables; kept in CURRENT.DAT; a colour apply puts colour back */
-        omk_ev_pm_key d;struct cm_state st;
-        int n0=selects;
-        memset(&d,0,sizeof(d));
-        mono_cc=1;
-        current_profile=OMK_PROF_COLOR(1);cc_stored=0;
-        CHECK(press(OMK_KEY_INFO,0) && visit);
-        mono.page=MP_LIBRARY;mono.cursor=1;     /* Red Filter: filter 3, level 2, Contrast +1 */
-        struct mono_look sepia=mono_presets[1];sepia.v[MC_TONING]=1;sepia.v[MC_GRAIN]=2;sepia.v[MC_SHADING]=-2;
-        CHECK(mono_to_cc(&sepia,"Red Sepia")==0 && selects==n0+1 && selected==OMK_PROF_CC);
-        mono_end();
-        while(studio_apply_job)step(NULL);
-        CHECK(mono_of[CC_SLOT].on && mono_of[CC_SLOT].filter==3 && mono_of[CC_SLOT].level==2 && mono_of[CC_SLOT].toning==1);
-        CHECK(prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3 && prof[CC_SLOT].tints[0]==1 && prof[CC_SLOT].tints[1]==3);
-        CHECK(own[CC_SLOT].on && own_x[CC_SLOT][RX_GRAIN]==2 && own_x[CC_SLOT][RX_SHADING]==-2 && !held[CC_SLOT].index &&
-              !strncmp(held[CC_SLOT].name,"Red Sepia",9));
-        CHECK(last_fx.grain==2 && last_fx.shading==-2);
-        /* CURRENT.DAT: the mono comes back after a power-off */
-        state_get(CC_SLOT,&st);mono_of[CC_SLOT].on=0;use_look(CC_SLOT);CHECK(!prof[CC_SLOT].mono_on);
-        state_put(&st);CHECK(mono_of[CC_SLOT].on && prof[CC_SLOT].mono_on && prof[CC_SLOT].mono_filter==3);
-        /* a colour recipe through the workspace's apply: colour again */
-        {struct recipe r;neutral(&r);strcpy(r.look.name,"Colour");
-         if(visit){cad->visit_end(NULL,visit);visit=0;}
-         CHECK(press(OMK_KEY_INFO,0) && visit);
-         CHECK(apply_recipe(CC_SLOT,&r,-1,"Colour")==0);
-         while(studio_apply_job)step(NULL);
-         CHECK(!mono_of[CC_SLOT].on && !prof[CC_SLOT].mono_on);
-         shelf_over(visit,0,0);}
-        /* a mono draft's tone live on Color Creator (cc_values) while a mono tool shows Live View; back on leaving */
-        {   int mp=mono_preview_on;
-            current_profile=OMK_PROF_NONE;cc_stored=1;
-            CHECK(press(OMK_KEY_INFO,0) && visit);
-            mono_visit=1;mono.page=MP_EDITOR;mono.live=1;mono_preview_on=1;
-            mono.draft=mono_presets[1];mono.draft.v[MC_CONTRAST]=2;mono.draft.v[MC_HIGH]=-3;
-            preview_follow();
-            CHECK(style.cc_live && style.mono_preview);
-            mono.live=0;preview_follow();
-            CHECK(!style.cc_live);
-            mono_visit=0;mono.page=MP_LIBRARY;mono_preview_on=mp;
-            shelf_over(visit,0,0);}
-        (void)d;mono_cc=0;
-    }
     {   /* R5-3: a look's own WB from LOOKS.BIN bytes 39-40 (mode + 1, Kelvin step), else Daylight; a bad one Daylight */
         struct recipe r;
         signed char keep[2]={look_wb[1][0],look_wb[1][1]};

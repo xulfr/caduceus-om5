@@ -147,7 +147,6 @@ static int st_sheet(struct display_list *d,int rows,int alert,const char *title,
 #define K_UD "\x01"
 #define K_LR "\x02"
 #define K_RIGHT "\x03"
-#define K_LEFT "\x04"
 #define K_UP "\x05"
 #define K_DOWN "\x06"
 struct st_hint { const char *key, *action; };
@@ -370,7 +369,6 @@ int studio_hit_value(const struct st_hit *h,int x,int y)
 /* The Colour tool adjusting (spec 5.2, after Lightroom's HSL panel): a tab per property, a row per colour with a band
  * of what that property does to it, the marker where the recipe has it. Up and Down pick the row, the rear dial the
  * tab, the front dial moves the marker */
-#define BAND_SEGS 12
 
 /* The open sheet over the page (spec 5.3) */
 static void draw_sheet(struct display_list *d,const struct studio_style *s)
@@ -397,26 +395,16 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
     static const char *const names[SLOTS]={"Colour Profile 1","Colour Profile 2","Colour Profile 3",
                                            "Monochrome Profile 1","Monochrome Profile 2","Monochrome Profile 3"};
     st_header(d,"Profile slots",T_CREAM);
-    st_section(d,44,78,s->cc?"COLOUR":"COLOUR PROFILES");
+    st_section(d,44,78,"COLOUR PROFILES");
     st_section(d,44,250,"MONOCHROME PROFILES");
-    int top=86;
-    if(s->cc){                              /* Color Creator first: Studio's colour home, not a row to choose */
-        static const char cc[]="Color Creator";
-        st_row(d,28,86,664,0,cc,s->cc_text);
-        int nx=44+display_advance(15,cc)+14;
-        if(s->slot_in_use==SLOT_CC){st_dot(d,nx+4,86+20,4,T_GOLD);nx+=16;}
-        label(d,nx,86+25,14,60,T_GOLD,"HOME");
-        top=124;
-    }
     for(int i=0;i<SLOTS;i++){
-        int y=i<3?top+(s->cc?36:38)*i:258+38*(i-3),home=s->home[i/3]==i%3&&!(s->cc&&i<3),sel=i==s->slot_row;
+        int y=i<3?86+38*i:258+38*(i-3),home=s->home[i/3]==i%3,sel=i==s->slot_row;
         st_row(d,28,y,664,sel?ROW_SELECTED|ROW_FOCUS:0,names[i],s->slot_text[i]);
         int nx=44+display_advance(15,names[i])+14;     /* after the name, however long */
         if(i==s->slot_in_use){st_dot(d,nx+4,y+20,4,T_GOLD);nx+=16;}
         if(home)label(d,nx,y+25,14,60,T_GOLD,"HOME");
     }
-    label(d,28,420,14,664,s->message?T_GOLD:T_MUTED,s->message?s->message:
-          s->cc?"Colour recipes go to Color Creator. OK sets the mono home.":"OK sets the home profile for the selected kind.");
+    label(d,28,420,14,664,s->message?T_GOLD:T_MUTED,s->message?s->message:"OK sets the home profile for the selected kind.");
     HINTS2(d,{"OK","Make home"},{K_UD,"Choose"},{"MENU","Back"});
 }
 #define HINTS(...) do{const struct st_hint h_[]={__VA_ARGS__};st_hints(&d,h_,(int)(sizeof h_/sizeof h_[0]));}while(0)
@@ -429,9 +417,6 @@ static void draw_slots(struct display_list *d,const struct studio_style *s)
  * at ST_GLASS of 255 so the picture shows faintly through, a faint light edge, the accent's outline when it is the
  * one adjusted. The drawing's plane is laid over live view with its alpha (the clear surface shows the picture), so
  * the box's alpha is what shows through; camera check pending */
-#ifndef ST_GLASS
-#define ST_GLASS 0xd8u
-#endif
 /* A circle of radius r at cx, cy as shelf_oval draws it (four cubic quarters), in rgba: stroke 0 fills */
 static void st_circle(struct display_list *d,int cx,int cy,int r,unsigned rgba_,unsigned stroke)
 {
@@ -455,7 +440,6 @@ static void st_circle(struct display_list *d,int cx,int cy,int r,unsigned rgba_,
 #define PANEL_X 330
 #define PANEL_W 374
 #define PANEL_GLASS 0x80u
-#define CARD_GLASS 0xa0u
 #define ST_R 10                           /* R5-15: every box's corners (tracks and knobs: round) */
 #define GRAD_SEGS 10
 
@@ -1789,8 +1773,7 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     }
     {   /* not Live: say what the picture shows instead, small at the bottom left (in the open picture) */
         int wb=f==WP_AB||f==WP_GM||f==WP_WBMODE||f==WP_KELVIN;   /* R4-8: WB previewed where wb_live says */
-        int cam=(f>=WP_SAT&&f<WP_HUE)||(f>=WP_SHADOWS&&f<=WP_CONTRAST)||f==WP_SHARP;   /* Color Creator's cells */
-        int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(f>=WP_SHADING&&f<=WP_GND_TILT)||(wb&&s->wb_live&&!s->wb_pending)||(cam&&s->cc_live);
+        int live=(f>=WP_HUE&&f<WP_SHADOWS)||f>=WP_BASE||(f>=WP_SHADING&&f<=WP_GND_TILT)||(wb&&s->wb_live&&!s->wb_pending);
         /* R5-39 review (owner: "remove UI fluff"): a note only where Live View does not show the change - one wording
            each: Stills only (never in Live View), Shows after Save (once saved); WB's pending OK as before */
         const char *w=f<0||live||f==WP_GRAIN||(wb&&!s->wb_pending)?0:wb?"OK sets the WB":f>=WP_HALATION?"Stills only":
@@ -1960,7 +1943,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
     if(ui->rail)g_rear=g_front=0;
     g_footer(d);
     {
-        int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING||(tool==MT_TONE&&s->cc_live));   /* R5-9: tone on CC */
+        int live=s->mono_preview&&(tool==MT_FILTER||tool==MT_TONING);
         if(!ui->rail)g_note(d,live?0:"Shows after Save");
     }
     panel_fit(d);
@@ -2053,7 +2036,7 @@ u32 studio_frame(u8 *buf,u32 cap,const struct shelf *v,const char names[][SHELF_
         return display_finish(&d);
     }
     char cp[]="Colour 1", mp[]="Mono 1"; cp[7]+=(char)v->slot; mp[5]+=(char)v->slot;
-    st_header(&d,s->mono?mp:s->cc?"Color Creator":s->no_dest?"No profile":cp,s->no_dest&&(s->mono||!s->cc)?T_MUTED:T_CREAM);
+    st_header(&d,s->mono?mp:s->no_dest?"No profile":cp,s->no_dest?T_MUTED:T_CREAM);
     label(&d,150,32,14,260,T_MUTED,s->renaming?"Actions":s->page==ST_NAME?"Name":s->mono_ui && s->mono_ui->editing>=0?"Edit saved recipe":"New monochrome copy");
     if(s->page==ST_EDITOR && s->mono && s->mono_ui){
         const struct mono_ui *ui=s->mono_ui;

@@ -28,7 +28,7 @@ static int note_make(u32 wanted, const prof_t *p, const char *name, char out[PN_
         n.name[i] = name[i];
     if (!i && !any_set(p) && !p->shot_ab && !p->shot_gm)
         return 0;
-    n.slot = (u8)(wanted == OMK_PROF_CC ? 0 : slot_of(wanted) + 1);
+    n.slot = (u8)(slot_of(wanted) + 1);
     for (i = 0; i < 12; i++) {
         n.hue[i] = p->hue[i];
         n.light[i] = p->light[i];
@@ -79,7 +79,7 @@ static void note_put(u32 wanted)
     if (!note_on || note_hold)
         return;
     t[0] = 0;
-    if (wanted == OMK_PROF_NONE && !cc_home && !(raw_on && raw_mono_on)) {
+    if (wanted == OMK_PROF_NONE && !(raw_on && raw_mono_on)) {
         u32 m = mode_now();                 /* a recipe of camera settings alone has no tables: its name and shift count */
 
         if (m != OMK_PROF_NONE && m != OMK_PROF_CC && !OMK_PROF_IS_MONO(m) && OMK_PROF_NUM(m) >= 1 && OMK_PROF_NUM(m) <= PROFILES)

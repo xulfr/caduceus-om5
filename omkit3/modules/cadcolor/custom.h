@@ -21,8 +21,8 @@
 #define CM_KIND_CURRENT 1
 #define CM_X 16                             /* the format v2 fields in a version 1 or 2 record */
 
-/* R5-9: a Monochrome recipe held by Color Creator - its filter as the colour tables' grey rows and its toning as their
- * tints (the rest of it is the recipe's look and effects). on 0: colour */
+/* R5-9: a Monochrome recipe held by Color Creator. That home is gone (D189): written as zeros, kept for the record's
+ * layout; what an older card wrote is not used */
 struct cm_mono {
     u8 on;
     signed char filter, level, toning;      /* mono.h: MC_FILTER 0..8, MC_LEVEL 0..3, MC_TONING 0..4 */
@@ -31,7 +31,7 @@ struct cm_mono {
 /* One profile's CADCOLOR state: what values_done gives it */
 struct cm_state {
     u8 used;                                /* a link: 1 set; the base: 1 kept */
-    u8 k;                                   /* the profile slot (0-based; CC_SLOT for Color Creator) */
+    u8 k;                                   /* the profile slot (0-based) */
     u8 on;                                  /* own settings on (own_t.on) */
     u8 index;                               /* held_t.index: look + 1, 0 none */
     char name[LOOK_NAME];                   /* held_t.name (not ended when it fills them) */

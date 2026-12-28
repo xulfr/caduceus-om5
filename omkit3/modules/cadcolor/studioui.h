@@ -11,15 +11,13 @@
 /* ST_WORKSPACE: a colour recipe's tools and controls (spec 5.2); ST_EDITOR: the mono editor */
 enum studio_page { ST_LIBRARY, ST_EDITOR, ST_NAME, ST_SLOTS, ST_WORKSPACE };
 /* Sheets drawn over the library or the workspace (spec 5.3), and their rows */
-/* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1); never for colour
- * with cc (Color Creator is the only colour destination) */
+/* SH_HOME: Which Colour Profile? - the first apply from a mode that is no Colour Profile (spec 6.1) */
 /* SH_PASTE: Paste from - one row, the recipe chosen with Up, Down and the dials */
 enum studio_sheet { SH_NONE, SH_MORE, SH_WSMORE, SH_LEAVE, SH_DELETE, SH_HOME, SH_PASTE, SH_RESET, SH_SETTINGS };
 enum sheet_row { SR_FAV, SR_UNFAV, SR_DUP, SR_RENAME, SR_DELETE, SR_SAVEAS, SR_DISCARD, SR_COMMIT, SR_STAY, SR_KEEP,
                  SR_SLOTS, SR_CP1, SR_CP2, SR_CP3, SR_PASTE, SR_PASTE_FROM, SR_PALETTE, SR_RESET_TOOL,
                  SR_EDIT, SR_RESTORE };
 #define SLOTS 6                             /* Profile slots: Colour Profiles 1-3, then Monochrome Profiles 1-3 */
-#define SLOT_CC SLOTS                       /* slot_in_use: Color Creator (home = cc) */
 /* The stock editor as the panel shows it (cadcolor.c fills it from stockedit.c) */
 #define SE_ROWS 6
 struct se_view {
@@ -84,8 +82,6 @@ struct studio_style {
     int applied_gone;  /* the applied look was deleted; its settings stay in force */
     int no_dest;       /* opened over a mode that is no Colour Profile: no profile to apply to */
     int home[2];       /* the home Colour and Monochrome Profile (0..2), -1 none yet */
-    int cc;            /* home = cc: colour recipes go to the camera's Color Creator, not to a Colour Profile */
-    const char *cc_text;               /* ST_SLOTS with cc: what Color Creator holds */
     int slot_row;      /* ST_SLOTS: the row under the cursor (0..SLOTS-1) */
     int slot_in_use;   /* ST_SLOTS: the row of the profile the camera is on, -1 none */
     const char *slot_text[SLOTS];      /* what each profile holds (also SH_HOME's rows) */
@@ -102,7 +98,6 @@ struct studio_style {
     const u8 *colour_favs, *mono_favs;  /* favourites by local index: a star on the row */
     int *lib_scroll;        /* the list's scroll in pixels, kept between frames by the caller */
     int applied_item;       /* the recipe the profile holds (its gold dot): -1 none */
-    int held_item;          /* home = cc, another mode up: the recipe Color Creator holds (a muted dot), -1 none */
     int stock_n;            /* the Camera tab: the camera's own modes (UI numbers) and whether each is offered now */
     const u8 *stock_mode, *stock_on;
     /* A stock mode's own settings being edited (owner, 2026-12-14; core API 49), over Live View: 0 - not */
@@ -128,7 +123,6 @@ struct studio_style {
     int lib_preview;        /* R5-16: the strip's highlighted look is over Live View */
     int mono_preview;       /* R4-9 experiment ([CADCOLOR] mono_preview = on): the mono draft is laid over Live View */
     int wb_pending;         /* round 13: the draft's WB goes to the camera in the next OK press */
-    int cc_live;            /* round 12: the draft's saturations, Contrast, Sharpness and tone show on Color Creator */
     int wb_live;            /* R4-8: the draft's WB shows in Live View (its shift; a mode or Kelvin change as gains where
                                both temperatures are known) */
     int ws_rail;            /* R5-13: on the rail (Left from a tool's first control): Up / Down the tool */

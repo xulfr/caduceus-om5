@@ -71,22 +71,11 @@ int lib_tab_of(int item, int colours);
 int lib_selectable(int item);
 /* The tab after (dir > 0) or before t, round them all */
 int lib_tab_next(int t, int dir);
-/* Stock (R5-16): the row a mode's item is drawn on - its ART filter's variants (I, II, III) share one; the picture
- * modes are chips, LIB_CHIPS a row. lib_family: the name without the variant ("Pin Hole"), into out (cap bytes); the
- * variant 0 none, 1.. I, II, III */
-#define LIB_CHIPS 3
+/* A stock mode's name without its variant ("Pin Hole"), into out (cap bytes); the variant 0 none, 1.. I, II, III */
 int lib_family(unsigned m, char *out, int cap);
-/* Stock's layout: for each list row its line (rowof) and its place on the line (colof); the picture modes LIB_CHIPS a
- * line, an ART filter's variants one line, the Picture Mode screen its own. The number of lines */
-int lib_stock_layout(const struct lib_list *l, short *rowof, short *colof);
-/* The list row on line `line` at place `col` (the nearest there is), -1 none */
-int lib_stock_at(const struct lib_list *l, const short *rowof, const short *colof, int line, int col);
 /* The row holding item: -1 none */
 int lib_find(const struct lib_list *l, int item);
 /* delta selectable rows on from row, wrapping (Up and Down, the front dial) */
 int lib_step(const struct lib_list *l, int row, int delta);
-/* Row heights: 26 a heading, 10 the separator, LIB_ROW_H a selectable row */
-#define LIB_ROW_H 50
-int lib_height(int item);
 
 #endif

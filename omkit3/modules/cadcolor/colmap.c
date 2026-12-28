@@ -29,11 +29,6 @@ u32 col_record_colour(u32 r)
     return r < COL_COLOURS ? colour_of_record[r] : 0;
 }
 
-int col_parse(const char *text, signed char *out, u32 n)
-{
-    return col_parse_range(text, out, n, -COL_STEP_MAX, COL_STEP_MAX);
-}
-
 int col_parse_range(const char *text, signed char *out, u32 n, int min, int max)
 {
     u32 got = 0, k;
@@ -212,11 +207,6 @@ int col_put_mono(u8 *block, int filter, int level)
         for (c = 0; c < 3; c++)
             put16(block + OMK_ISPB_MATRIX + 2 * (3 * i + c), (s16)w[c]);
     return 1;
-}
-
-int col_put_mix_wb(u8 *block, const signed char mix[COL_MIX], int ab, int gm)
-{
-    return col_put_mix_wb_k(block, mix, ab, gm, 128, 128);
 }
 
 int col_put_mix_wb_k(u8 *block, const signed char mix[COL_MIX], int ab, int gm, int kr, int kb)
