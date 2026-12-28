@@ -66,8 +66,11 @@ Tests:
 Known limit (read): the part is chosen when C-AF starts or restarts. If the first box arrives later, the gate is open but
 no part is chosen, so the point would stay where it was until the next restart. To settle with piece 4.
 
-The camera line has moved on to OMKit 0.4.0 (card 0054, another branch). CADBIRD is built on the 0.3.0 line and has to be
-rebuilt and run again there before the two go on one card.
+**On OMKit 0.4.0 (2026-12-28, D179).** Built on the photo card's line (OMKit `46af8e3` with 8 patches), code unchanged: the host
+tests pass and `run_bird.py` passes 3 of 3 again. The hooks and claims are the same, on the same firmware, so the `hookcheck.py`
+result above still stands and was not run again. With CADBIRD following on the same card as Studio, five Studio cases (`apply`,
+`first-tool`, `saves`, `menu-shooting`, `looks-tabs`) and `omkit-camera-card` pass. Emulator only. The trial card is still the one of
+2026-12-24, on 0.3.0: its test comes first, and no new card was made.
 
 ## Next, in order
 

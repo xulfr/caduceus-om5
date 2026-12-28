@@ -52,6 +52,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
 4. A library with an edited film in it is format 5: only CADCOLOR 0.66 and later (cards 0055 and 0056) read it. LookLab never opens the library, only look
    files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
 
+5. Subject autofocus: CADBIRD (`omkit3/ext/cadbird`, D179) is built and emulator-tested on this line, on no card. Its trial card of 2026-12-24 is on the 0.3.0 line and
+   waits for the owner ([note](research/OM5II-BIRD-DETECT-2026-12-24.md)); the detector itself is on `claude/project-thread-d6knxg`.
+
 ## Open
 
 - First start after a USB Storage copy shows the old files: fixed in patch 0040 (D99), on card 0041, to be camera-tested. The copy that
