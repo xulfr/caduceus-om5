@@ -133,7 +133,7 @@ static int sk_to_looks(void)
         if(mono.dirty){
             mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
             mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
-            if(!mono_writable){mono_resume=mono;mono_keep=3;mono.page=MP_LIBRARY;}
+            if(!mono_writable){mono_leave_for(&mono,3);mono.page=MP_LIBRARY;}
             else{
                 mono.page=MP_LIBRARY;
                 if(mono_queue_save())mono_left=1;
@@ -178,10 +178,13 @@ static int sk_go(int to)                    /* to a place on the rail: 0 - refus
     }
     if(!to)return sk_to_looks();
     if(!from){
-        if(mono_visit)sk_mono_open(mono_item>=0?mono_item:-1);
+        /* on what a failed write left of it, if there is that (D188): Undo then goes back to the recipe itself */
+        if(mono_visit){int i=mono_item>=0?mono_item:-1;sk_mono_open(i);mono_again(i);}
         else{
-            if(style.lib_item==LR_NEW)sk_new();else ws_open_entry(view.cursor);
+            int new=style.lib_item==LR_NEW;
+            if(new)sk_new();else ws_open_entry(view.cursor);
             sk_first=wsd;
+            ws_again(new?-1:view.cursor);
         }
     }else if(!mono_visit)ws_commit(1);
     SK.more=to==n-1;
@@ -650,6 +653,7 @@ static void sk_delete(void)
     }
     int o=origin_of(view.cursor);
     if(archive_job||studio_apply_job){style.message="Saving to card";return;}
+    if(wsd.src!=view.cursor)ws_aside();     /* another recipe's changes, not saved yet */
     ws_commit_due=0;wsd.dirty=0;ws_keep=0;  /* the draft goes with it */
     style.page=ST_LIBRARY;style.lib_item=view.cursor;
     restore_to=o?o-1:-1;

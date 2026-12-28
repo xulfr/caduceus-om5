@@ -134,8 +134,84 @@ static int quiet(void){                     /* everything asked for done, the ca
     }
     return 0;
 }
-static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do too. A draft not saved then waits, until another
-                                             * recipe is opened over it */
+static int put_aside(const struct recipe *a){       /* it waits for its recipe to be opened again (D188) */
+    struct recipe b;
+    for(int i=0;i<aside.n;i++){
+        int p=0;ws_value(&aside.at[i].d,&b);
+        while(p<WP_COUNT&&ws_get(a,p)==ws_get(&b,p))p++;
+        if(p==WP_COUNT)return 1;
+    }
+    return 0;
+}
+/* D188: a write fails as a recipe is left: its changes are there when it is opened again, whatever was opened, made or deleted
+ * between, and leaving it saves them */
+static int hue_now(int i){struct recipe r;resolve(i,&r);return r.v[EV_HUE];}
+static void failed_leave(void){short_write=1;K(OMK_KEY_MENU);if(!sk_lib())K(OMK_KEY_MENU);rest();short_write=0;CHECK(sk_lib());}
+static int change(int i){                   /* recipe i's first hue moved; the write fails */
+    look(i);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
+    int v=val(WP_HUE);failed_leave();CHECK(hue_now(i)!=v&&wsd.dirty);return v;
+}
+static void aside_flow(void){
+    int a,b,c,v0,v1,v2;
+    open_visit();to_lists();wipe();
+    for(int i=0;i<3;i++){look(i);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();}      /* three of the owner's own */
+    EQ(library.count,3);a=imported;b=a+1;c=a+2;
+    v0=change(a);v1=change(b);v2=change(c);EQ(aside.n,2);
+    /* the last one, then the first: as they were left, and saved as they are left again */
+    look(c);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v2);CHECK(wsd.dirty&&style.message&&!strcmp(style.message,"Not saved"));EQ(aside.n,2);snapshot("aside");
+    to_lists();rest();EQ(hue_now(c),v2);CHECK(!wsd.dirty);
+    look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v0);EQ(aside.n,1);
+    /* Undo is still the recipe as the library has it */
+    int was=hue_now(a);more_at(SI_UNDO);K(OMK_KEY_OK);rest();to_lists();rest();EQ(hue_now(a),was);
+    /* a delete before it moves it; its own takes it along */
+    v0=change(a);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,2);EQ(aside.n,1);EQ(aside.at[0].d.src,a);
+    look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v1);to_lists();rest();EQ(hue_now(a),v1);CHECK(!aside.n&&!wsd.dirty);
+    v1=change(a);look(b);K(OMK_KEY_DOWN);EQ(aside.n,1);CHECK(!wsd.dirty);to_lists();look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();CHECK(!aside.n);EQ(library.count,1);
+    /* one deleted while another's changes are in the tools' draft: they stay */
+    look(1);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();EQ(library.count,2);
+    v1=change(b);look(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(library.count,1);look(a);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v1);to_lists();rest();EQ(hue_now(a),v1);
+    /* a card's recipe changed, not saved, then another: the first still becomes a recipe of its own, in its place */
+    v0=change(0);v1=change(1);EQ(library.count,1);
+    CHECK(leave_of(OMK_KEY_MENU)==OMK_PM_LEAVE_SHOOTING&&!visit);open_visit();CHECK(!sk_lib());      /* the next visit is on the last one, as before */
+    EQ(val(WP_HUE),v1);to_lists();rest();EQ(library.count,2);EQ(hue_now(a+1),v1);EQ(aside.n,1);
+    look(0);K(OMK_KEY_DOWN);EQ(val(WP_HUE),v0);to_lists();rest();EQ(library.count,3);EQ(hue_now(a+2),v0);CHECK(!aside.n&&!wsd.dirty);
+    /* a copy the card did not take, its name taken by the next one */
+    short_write=1;look(a);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();short_write=0;CHECK(!sk_lib()&&wsd.src<0&&wsd.dirty);
+    failed_leave();to_lists();look(a);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();
+    int n=(int)library.count;EQ(n,4);EQ(aside.n,1);
+    front(-20);EQ(style.lib_item,LR_NEW);K(OMK_KEY_DOWN);CHECK(!sk_lib()&&wsd.src<0&&wsd.dirty&&!ws_named[0]);
+    to_lists();rest();EQ(library.count,5);CHECK(!wsd.dirty&&!aside.n);wipe();
+    /* more than there is room for: the oldest goes */
+    for(int i=0;i<DRAFTS+2;i++){look(0);short_write=1;K(OMK_KEY_UP);K(OMK_KEY_OK);rest();failed_leave();}
+    look(1);K(OMK_KEY_DOWN);EQ(aside.n,DRAFTS);aside.n=0;to_lists();rest();wipe();
+}
+static void mono_wipe(void){
+    while(mono_lib.count){u32 n=mono_lib.count;mono_look_to(MONO_PRESETS+(int)n-1);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,n-1);if(mono_lib.count!=n-1)break;}
+}
+static int mono_left_at(int i,int by){      /* mono recipe i's highlights moved by `by`; the write fails */
+    mono_look_to(i);K(OMK_KEY_DOWN);CHECK(mono.tool==MT_TONE);
+    front(by);CHECK(mono.dirty);int v=mono.draft.v[MC_SHADOW];failed_leave();CHECK(mono_at(&mono_lib,i)->v[MC_SHADOW]!=v);return v;
+}
+static void mono_aside_flow(void){
+    int a=MONO_PRESETS,v0,v1,v2;
+    open_visit();to_lists();tab(LT_MONO);mono_wipe();
+    for(int i=0;i<3;i++){mono_look_to(i);K(OMK_KEY_UP);K(OMK_KEY_OK);rest();to_lists();rest();}
+    EQ(mono_lib.count,3);
+    v0=mono_left_at(a,1);v1=mono_left_at(a+1,1);v2=mono_left_at(a+2,1);EQ(mono_aside.n,2);CHECK(mono_keep==3);
+    /* the last one in the same visit, not only in the next */
+    mono_look_to(a+2);K(OMK_KEY_DOWN);EQ(mono.draft.v[MC_SHADOW],v2);CHECK(mono.dirty&&!mono_keep&&mono.message&&!strcmp(mono.message,"Not saved"));
+    to_lists();rest();EQ(mono_at(&mono_lib,a+2)->v[MC_SHADOW],v2);
+    /* the first is deleted: the second's changes go into the second, not into the one now at its old place */
+    mono_look_to(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,2);EQ(mono_aside.n,1);
+    mono_look_to(a);K(OMK_KEY_DOWN);EQ(mono.draft.v[MC_SHADOW],v1);to_lists();rest();
+    EQ(mono_lib.count,2);EQ(mono_at(&mono_lib,a)->v[MC_SHADOW],v1);EQ(mono_at(&mono_lib,a+1)->v[MC_SHADOW],v2);CHECK(!mono_aside.n);
+    /* the same for the one the next visit opens by itself */
+    v2=mono_left_at(a+1,1);mono_look_to(a);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);rest();EQ(mono_lib.count,1);CHECK(mono_keep&&mono_resume.source==a);
+    K(OMK_KEY_MENU);CHECK(!visit);current_profile=OMK_PROF_MONO(1);entry();CHECK(visit&&mono_visit&&!sk_lib());EQ(mono.draft.v[MC_SHADOW],v2);
+    to_lists();rest();EQ(mono_lib.count,1);EQ(mono_at(&mono_lib,a)->v[MC_SHADOW],v2);
+    (void)v0;mono_wipe();K(OMK_KEY_MENU);current_profile=OMK_PROF_COLOR(1);
+}
+static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do too */
     static u8 was[OMK_ISPB_SIZE];static struct studio_archive card;static struct mono_archive mcard;
     int last=-1;
     rnd=seed;show_at_once=1;key_log=getenv("TASKS_LOG")!=0;
@@ -156,7 +232,7 @@ static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do to
         if(visit&&!mono_visit&&style.page==ST_WORKSPACE&&!wsd.dirty&&wsd.src>=0){
             struct recipe a,b;ws_value(&wsd,&a);resolve(wsd.src,&b);
             for(int p=0;p<WP_COUNT;p++)EQ(ws_get(&a,p),ws_get(&b,p));}
-        if(fails)unsaved=0;
+        if(fails&&unsaved&&put_aside(&pend))unsaved=0;      /* D188 */
         if(unsaved&&!(wsd.dirty&&(visit||ws_keep))){       /* a write that failed: kept for the next visit */
             int at=0;while(at<nlooks&&!kept_as(&pend,at))at++;
             if(at==nlooks)fprintf(stderr,"a draft lost: page %d src %d dirty %d keep %d visit %u\n",style.page,wsd.src,wsd.dirty,ws_keep,visit);
@@ -186,7 +262,7 @@ int main(void){
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     note_on=1;
-    tables_flow();soon_flow();busy_flow();waking_flow();
+    tables_flow();soon_flow();busy_flow();waking_flow();aside_flow();mono_aside_flow();
     if(getenv("STRIP_SEED")){unsigned n=(unsigned)strtoul(getenv("STRIP_SEED"),0,0);tasks_flow(n,n&1);}
     else for(unsigned i=0;i<4;i++)tasks_flow(i,i&1);
     free(frame);free(looks);

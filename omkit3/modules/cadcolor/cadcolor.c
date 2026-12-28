@@ -242,7 +242,7 @@ static look_t live_look;
 static int ws_autosave;                     /* the save under way is the workspace's own: the page stays */
 static int ws_op;                           /* the save under way came from the workspace (its src follows a new copy) */
 static unsigned ws_gen, commit_gen;         /* changes made; the change the save under way holds */
-static unsigned ws_id, commit_id;           /* drafts opened; the draft the save under way is of */
+static unsigned ws_id, ws_ids, commit_id;   /* the draft open, drafts opened; the draft the save under way is of */
 static volatile int ws_commit_due;          /* a save waits for the card (or for the visit to end) */
 static int ws_autosave_on = 1;              /* saved when a tool is left (the host tests' older flows turn it off) */
 static s16 wb_sent[5] = {-1};               /* the WB last written to the camera: mode, Kelvin, on, A-B, G-M */
@@ -1931,6 +1931,7 @@ static void cp_adopt(void)
     view.slot=k;view.applied=(int)stepped[k]-1;view.cursor=i;
     api->log(self,OMK_LOG_INFO,"studio: the screen left over look %d: Colour Profile %d keeps it, as OK",i+1,k+1);
 }
+#include "drafts.h"
 /* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
 static void se_left(void);
 static void shelf_over(u32 gen, u32 reason, void *ctx)
@@ -1969,7 +1970,7 @@ static void shelf_over(u32 gen, u32 reason, void *ctx)
     }
     if (gen == visit) {
         if(mono_visit && mono.page==MP_EDITOR && mono.dirty){
-            mono_resume=mono;mono_keep=1;
+            mono_leave_for(&mono,1);
         }
         if(studio_on && !mono_visit && style.page==ST_WORKSPACE){   /* half-press, timeout: back to it next visit */
             ws_keep=1;
@@ -2158,10 +2159,11 @@ static void mono_collect(void)
             mono_own[mono_saved_slot]=0;
         }
         mono_sync();
+        if(mono_job_ui.op==MO_DELETE)mono_aside_deleted(mono_job_ui.op_index);
     }
     mono_stay=0;
-    if(state==-1 && mono_saved_slot>=0){mono_resume=mono_job_ui;mono_keep=2;}
-    if(state==-1 && mono_left){mono_resume=mono_job_ui;mono_resume.page=MP_EDITOR;mono_keep=3;}
+    if(state==-1 && mono_saved_slot>=0)mono_leave_for(&mono_job_ui,2);
+    if(state==-1 && mono_left){mono_leave_for(&mono_job_ui,3);mono_resume.page=MP_EDITOR;}
     mono_left=0;
     mono_saved_slot=-1;
     if (state == -1 && same_visit)
@@ -2384,7 +2386,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
         if(save){
             mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
             mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
-            if(!mono_queue_save()){mono_resume=mono;mono_keep=2;}
+            if(!mono_queue_save())mono_leave_for(&mono,2);
         }
         api->log(self,OMK_LOG_INFO,"color creator: monochrome %s",save?"draft":mono_names[mono.cursor]);
         mono_end();
@@ -2422,7 +2424,7 @@ static int mono_apply(omk_ev_pm_key *d,u32 k)
         mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
         mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
         if(mono_queue_save())mono_saved_slot=(int)k;
-        else{mono_resume=mono;mono_keep=2;}
+        else mono_leave_for(&mono,2);
     }
     mono_gone[k][0] = 0;
     api->log(self, OMK_LOG_INFO, "monochrome profile %u: %s", k + 1, save?"draft":mono_names[mono.cursor]);
@@ -2711,7 +2713,7 @@ static int mono_keys(omk_ev_pm_key *d)
     case MA_LEAVE_DRAFT:                    /* R4-9: leaving saves the changes, as colour (no Keep these changes?) */
         mono.op=mono.editing>=0?MO_REPLACE:MO_COPY;
         mono.op_index=mono.editing>=0?mono.editing:mono.cursor;
-        if(!mono_writable){mono_resume=mono;mono_keep=3;mono.page=MP_LIBRARY;}
+        if(!mono_writable){mono_leave_for(&mono,3);mono.page=MP_LIBRARY;}
         else{
             mono.page=MP_LIBRARY;
             if(mono_queue_save())mono_left=1;else mono.page=MP_EDITOR;
@@ -2795,6 +2797,9 @@ static void collect_job(void)
             if(!ws_autosave)ws_keep=0;
             if(drafts && (!ws_op || ws_gen==commit_gen))wsd.dirty=0;   /* changed since: the next save takes them */
         }
+        if(archive_op==OP_DELETE)aside_deleted(op_index);
+        if(ws_op && !drafts && (archive_op==OP_COPY || archive_op==OP_REPLACE))
+            aside_saved(commit_id,commit_gen,archive_op==OP_COPY?nlooks-1:-1);
         if(archive_op==OP_DELETE && restore_to>=0 && view.open){view.cursor=restore_to;style.lib_item=restore_to;}
         if(visit && visit==job_visit && archive_op!=OP_STAR && !ws_autosave){
             if(archive_op==OP_COPY)view.cursor=nlooks-1;
@@ -2963,7 +2968,6 @@ static void name_after(char out[LOOK_NAME+1],const char *from,const char (*names
         if(!used)return;
     }
 }
-static char ws_named[LOOK_NAME+1];          /* the name the draft not saved yet is to have (a copy: name_after), "" its own */
 static void new_name(void)
 {
     copy_origin=0;
@@ -3069,7 +3073,8 @@ static void ws_blend_out(void)
 /* The workspace on a recipe: src the library index (-1 a new recipe), starting from base_src's values */
 static void ws_open(int src,int base_src,const struct recipe *base)
 {
-    ws_id++;ws_commit_due=0;ws_named[0]=0;  /* a save waiting was the draft before this one */
+    ws_aside();                             /* changes of the draft before this one that are not saved */
+    ws_id=++ws_ids;ws_commit_due=0;ws_named[0]=0;
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
     style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;ws_zone=2;
@@ -3476,6 +3481,7 @@ static int ws_commit(int stay)
 static void ws_discard(void)
 {
     int t=style.ws_tool;
+    wsd.dirty=0;
     if(wsd.src>=0)ws_open_entry(wsd.src);else open_new();
     style.ws_tool=t;ws_keep=0;
 }
