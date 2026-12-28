@@ -184,6 +184,8 @@ def main():
     views = t.Pictures(a.data, 'train', True)
     pick = np.random.default_rng(1).permutation(len(views))[:a.calibrate]
     weights, scale = quantise(net_, peaks(net_, DataLoader(Subset(views, pick.tolist()), **kw), device))
+    for old in a.run.glob('BIRD.*'):          # never beside weights they were not made from
+        old.unlink()
     save(a.run / 'bird.npz', weights, scale)
     views = t.Pictures(a.data, a.split, False)
     held = DataLoader(Subset(views, range(min(len(views), a.pictures or len(views)))), **kw)

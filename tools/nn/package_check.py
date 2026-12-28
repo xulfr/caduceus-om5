@@ -6,6 +6,7 @@
 RUN is export.py's folder. PICTURE is any image file, cut to 4:3 and scaled to the network's size. Everything the run
 needs is taken from the two files alone; only what is expected comes from RUN/bird.npz. About 12 minutes."""
 import argparse
+import math
 import struct
 import sys
 import zlib
@@ -59,7 +60,7 @@ def main():
         known = np.frombuffer(bytes(got.known), np.uint8).reshape(rows, c, -1, 2).all(axis=3).transpose(1, 0, 2)[..., :cols]
         bad = int((v != want[name]).sum() + (~known).sum())
         ok &= not bad
-        print(f'{name}: {v.size} values, {bad} wrong or unknown, best score {v[0].max() * scale[0] / (1 << 24):.2f}')
+        print(f'{name}: {v.size} values, {bad} wrong or unknown, best score {1 / (1 + math.exp(-int(v[0].max()) * scale[0] / (1 << 24))):.3f}')
     print('exact' if ok else 'WRONG')
     sys.exit(not ok)
 

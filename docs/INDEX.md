@@ -79,6 +79,7 @@
 - [Clarity and Shading on Color Profiles: Soft Focus weights are constants (no getter); where key 11 drops shading (2026-12-06, static)](../research/OM5II-CLARITY-SHADING-2026-12-06.md)
 - [Arming in the background after start-up: no half-press needed (v0.2.0-dev)](../research/OM5II-BACKGROUND-ARM-2026-11-27.md)
 - [Code from the card: OM5MOD/CADUCEUS.BIN, the page graphics (v0.2.0-dev)](../research/OM5II-CARD-BLOCK-2026-11-27.md)
+- [The bird network on the image engine: layers, size, time, training, what is unproven (2026-12-28)](../research/OM5II-BIRD-ENGINE-2026-12-28.md)
 - [Bird detection AF with our own network: what is public, what moves the AF point, CADBIRD, the plan (2026-12-24)](../research/OM5II-BIRD-DETECT-2026-12-24.md)
 - [Bird detection AF on the OM-5 Mark II: feasibility (research, no build)](../research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md)
 - [More room: card code (OM-3 style), section growth (OM-3 GX probes), OMKit; what a full OM-3 port needs](../research/OM5II-CARD-CODE-OPTIONS-2026-11-27.md)

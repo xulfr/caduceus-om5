@@ -7,14 +7,13 @@ result, not repeated by us. Nothing here is camera-tested by us.
 
 ## Short answer
 
-Realistic, but as four pieces of work, of which the first is now built. The hard parts are the engine program and the
-training; the first has a small start, the second none.
+Realistic, but as four pieces of work. The first two are built, neither is tested on a camera.
 
 | Piece | State |
 |---|---|
 | 1. A detected box moves C-AF | built: extension CADBIRD with a stand-in box; emulator; waits for a camera test |
-| 2. A network program for the image engine | started: the core of a 1 x 1 layer, exact in a PC emulator; never run on a camera |
-| 3. A trained bird model | not started; needs a computer with a strong graphics card and pictures with usable licences |
+| 2. A network program for the image engine | written, exact in a PC emulator, never run on a camera: [note of 28 December](OM5II-BIRD-ENGINE-2026-12-28.md) |
+| 3. A trained bird model | not trained; scripts and steps ready: [tools/nn/train](../tools/nn/train/README.md) |
 | 4. Live View frames in, boxes on the screen | not started |
 
 ## What others have published
@@ -66,10 +65,11 @@ Tests:
 Known limit (read): the part is chosen when C-AF starts or restarts. If the first box arrives later, the gate is open but
 no part is chosen, so the point would stay where it was until the next restart. To settle with piece 4.
 
-The camera line has moved on to OMKit 0.4.0 (card 0054, another branch). CADBIRD is built on the 0.3.0 line and has to be
-rebuilt and run again there before the two go on one card.
+Since 2026-12-28 CADBIRD is also built on OMKit 0.4.0, code unchanged, and runs beside Studio in OM-Emu (D179).
 
 ## The engine program: a first check on the PC
+
+(Superseded on 28 December by the [whole network](OM5II-BIRD-ENGINE-2026-12-28.md).)
 
 [tools/nn/pointwise_check.py](../tools/nn/pointwise_check.py) is our own program for the core of a 1 x 1 layer, the kind that
 takes most of the published network's time. It brings 8 channels of 16-bit input from main memory, computes 64 pixels a pass
