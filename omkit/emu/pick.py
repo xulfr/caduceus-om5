@@ -80,6 +80,8 @@ FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/draw\.c', ('menu-shooting', 'omkit-caddrawt-draw', '')),
     (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('s1-call menu-shooting gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',
                                                      'studio-scp-natural studio-scp-timeout')),
+    (r'omkit3/ext/cadbird/|omkit/emu/(run_bird\.py|bird_af\.mjs)', ('apply', 'omkit-camera-card', '')),   # and omkit/emu/run_bird.py, its own run
+    (r'omkit3/modules/cadnnt/|omkit/emu/(run_nnt\.py|nnt_safe\.mjs)', ('apply', 'omkit-camera-card', '')),   # and omkit/emu/run_nnt.py, its own run
     (r'omkit3/modules/cadwb/', ('', 'omkit-cadwb-wb', '')),
     (r'omkit3/modules/cadpmto/', ('', 'omkit-cadpmto', 'studio-scp-timeout')),
     (r'omkit3/modules/cadkeyt/', ('', 'omkit-cadkeyt-keys', '')),
