@@ -68,7 +68,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `427a55d` (card 0070-`25cdf6e6`, OM-Emu `main` `7b8ada8`): the 22 strip cases `pick.py` gave and `save-by-touch`, `raw_edit.py`'s cases, `studio_raw.mjs` plain, `colour` and `off`,
+- Emulator-tested to: `f6dfb00` (`pick.py`'s 16 strip cases, `find_controls.mjs`, `omkit-camera-card`, `studio-scp-natural`, OM Kit's eight but `ext`), before it `427a55d` (card 0070-`25cdf6e6`, OM-Emu `main` `7b8ada8`): the 22 strip cases `pick.py` gave and `save-by-touch`, `raw_edit.py`'s cases, `studio_raw.mjs` plain, `colour` and `off`,
   `omkit-camera-card`, `studio-scp-natural`, OM Kit's own `good`, `prof`, `profback`, `profedit`, `profsafe`. Not run again since `accc56e`: `usb_looks.py`, `omkit-camera-stillsfx` (on OM-Emu's
   `fix/e148-ipi-stride`), `omkit-cadkeyt-keys`, `studio-scp-timeout`. The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit. `studio_raw.mjs` and
   `raw_edit.py` need `OM_FW_DIR` set to the firmware file's folder.
