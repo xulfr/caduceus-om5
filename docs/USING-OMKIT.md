@@ -50,7 +50,7 @@ is used. A look file in `OMKIT/CADCOLOR` goes before either: delete an old copy 
 - **A frozen camera does not restart itself:** take the battery out. Send the log afterwards.
 - A shot taken in the first 1 to 2 seconds after switching on has the camera's own look.
 - Halation, glow and clarity show only in the photo, not on the screen, and the photo takes longer to save.
-- "Saving to card" can stay on the screen until the next key.
+- "Saving to card" can stay on the screen until the next key (fixed after v0.3.0-alpha1).
 - After copying a newer card over USB, if the old one still shows, switch off, wait 10 seconds and switch on.
 - The graduated ND effect is not built.
 - Colour accuracy of the adjustments has not been measured. Shoot RAW + JPEG for anything that matters.

@@ -596,6 +596,7 @@ static void random_flow(void){
         else if(key==OMK_KEY_DIAL_FRONT||key==OMK_KEY_DIAL_REAR)press_raw(key,n?n:1);
         else K(key);
         if((r>>12)%5==0)rest();
+        else if((r>>12)%5==1 && visit){omk_ev_pm_key w={0};if((r>>12)%2)step(NULL);w.key=OMK_KEY_WAKE;shelf_keys(&w);}    /* D150 */
         if((r>>12)%211==0 && visit){shelf_over(visit,(r&128)?OMK_VISIT_END_LEAVE:0,0);rest();}
         if(frames_lost){fprintf(stderr,"random %d: frame lost: key %x kind %d place %d sub %d view %d row %d\n",i,(unsigned)key,sk_kind(),sk_place(),SK.sub,sk_lib()?0:sk_view(),sk_lib()?0:sk_row());CHECK(!frames_lost);}
         if(visit && !sk_lib() && !mono_visit){
@@ -628,6 +629,38 @@ static void ack_flow(void){
     look(imported);K(OMK_KEY_DELETE);rear(1);K(OMK_KEY_OK);K(OMK_KEY_OK_UP);rest();K(OMK_KEY_OK_UP);CHECK(visit && !library.count);
     K(OMK_KEY_OK);CHECK(visit);K(OMK_KEY_OK);CHECK(!visit);rest();open_visit();wipe();
 }
+/* D150: a write that ends with no key after it: the wake asked for takes it over and draws the frame again */
+static int wake(void){omk_ev_pm_key d={0};d.key=OMK_KEY_WAKE;wake_at=0;return shelf_keys(&d);}
+static void core_done(void){for(int i=0;i<4;i++)step(NULL);if(queued)flush_job();step(NULL);}
+static void saving_flow(void){
+    static const char said[]="Saving to card";
+    open_visit();to_lists();wipe();look(1);tool(WT_COLOUR);front(1);wake_at=0;
+    K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(sk_lib() && archive_job==1);
+    K(OMK_KEY_DOWN);CHECK(style.message && !strcmp(style.message,said));if(!style.message)return;
+    CHECK(wake_at);                         /* a wake is on its way; with the card still writing it asks for the next */
+    int d0=draws;CHECK(wake() && wake_at && draws==d0 && !strcmp(style.message,said));
+    core_done();CHECK(archive_job==2);CHECK(wake());
+    CHECK(!archive_job && library.count==1 && draws>d0 && style.message && strcmp(style.message,said));
+    for(int i=0;i<6 && wake_at;i++){core_done();wake();}
+    CHECK(!wake_at);d0=draws;wake();CHECK(!wake_at && draws==d0);      /* over: no more wakes, no more frames */
+    /* a key refused for a write that is not this screen's: its line goes with the write */
+    archive_job=1;job_visit=0;archive_op=OP_HOME;pending_library=library;K(OMK_KEY_DOWN);
+    CHECK(style.message && !strcmp(style.message,said) && wake_at);
+    archive_job=2;wake();CHECK(!archive_job && !style.message && !wake_at);
+    /* mono */
+    rear(1);CHECK(mono_visit);front(1);K(OMK_KEY_DOWN);front(2);CHECK(mono.dirty);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(mono_job==1);K(OMK_KEY_DOWN);
+    CHECK(mono_job==1 && mono.message && !strcmp(mono.message,said) && wake_at);
+    core_done();d0=draws;wake();CHECK(!mono_job && draws>d0 && (!mono.message || strcmp(mono.message,said)));
+    rest();CHECK(!wake_at || wake());
+    /* a change left while the first is being written: saved by the wake, with no key */
+    rear(-1);look(1);tool(WT_COLOUR);front(1);rail();CHECK(archive_job==1 && ws_autosave);
+    K(OMK_KEY_UP);front(1);rail();CHECK(ws_commit_due);
+    for(int i=0;i<6 && wake_at;i++){core_done();wake();}
+    CHECK(!ws_commit_due && !archive_job && !wsd.dirty && !wake_at);to_lists();wipe();rear(1);
+    /* the visit over while the card writes: nothing asked for */
+    rear(-1);look(1);tool(WT_COLOUR);front(1);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(archive_job==1);wake_at=0;
+    K(OMK_KEY_MENU);CHECK(!visit && !wake_at);rest();open_visit();to_lists();wipe();
+}
 static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
 int STRIP_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
@@ -648,7 +681,7 @@ int STRIP_MAIN(void){
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
-    touch_strip_flow();number_flow();first_tool_flow();ack_flow();home_flow();random_flow();
+    touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();random_flow();
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

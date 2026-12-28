@@ -134,7 +134,9 @@ static u32 begin(omk_mod *m,u32 screen,omk_visit_fn end,void *ctx){
 }
 static u32 now(omk_mod *m){(void)m;return generation;}
 static int end_visit(omk_mod *m,u32 g){(void)m;CHECK(g==generation);return 0;}
+static int draws;                           /* frames shown */
 static int draw(omk_mod *m,u32 g,const void *data,u32 n){
+    draws++;
     if(draw_fail)return -1;
     (void)m;CHECK(g==generation && !cani(data,n) && rd16((const u8 *)data+4)==720);
     if(n>max_bytes)max_bytes=n;

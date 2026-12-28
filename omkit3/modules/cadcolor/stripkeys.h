@@ -989,14 +989,45 @@ static int strip_touch_in(omk_ev_pm_key *d)    /* always taken: a touch here is 
     if(visit)sk_draw();
     return 1;
 }
-/* The wake asked for while a photo is worked on: the next turn, and the frame again when what it says has changed */
-static int strip_wake(omk_ev_pm_key *d)
+/* ---- a card write or an apply under way (D150): the core task ends it, the UI task takes that over (collect_job) in a key.
+ * With no key after it "Saving to card" stayed on the screen, so the screen's timer is asked for a wake until it is over */
+static u32 sk_waits;                        /* what was under way at the last key, touch or wake */
+static u32 sk_jobs(void){return (u32)(archive_job!=0)|(u32)(mono_job!=0)<<1|(u32)(studio_apply_job!=0)<<2;}
+static void sk_wait(void)
+{
+    sk_waits=visit?sk_jobs():0;
+    if(sk_waits&&cad->visit_wake)cad->visit_wake(self,visit,1);
+}
+static int sk_is_saving(const char *m)      /* the line that says to wait, whoever's write it was */
+{
+    static const char w[]="Saving to card";
+    int i=0;
+    if(!m)return 0;
+    while(w[i]&&m[i]==w[i])i++;
+    return !w[i];
+}
+/* In a wake, after collect_job and mono_collect: 1 - one has ended, the frame is to be drawn again */
+static int sk_ended(void)
+{
+    u32 now=sk_jobs();
+    if(!(sk_waits&~now))return 0;
+    if(!now){
+        if(sk_is_saving(style.message))style.message=0;     /* a key refused for a write that gives no line of its own */
+        if(sk_is_saving(mono.message))mono.message=0;
+        if(!mono_visit&&ws_commit_due&&style.page==ST_WORKSPACE)ws_commit(1);   /* the save that waited for the card, as a key would */
+    }
+    return 1;
+}
+/* The wake asked for while a photo is worked on or the card written: the next turn, and the frame again when what it says
+ * has changed */
+static int strip_wake_in(omk_ev_pm_key *d)
 {
     d->leave=0;
     if(!visit||!style.strip.on)return 1;
-    if(ph.drawn!=ph.news)sk_draw();else ph_kick();
-    sk_probe();
+    if(sk_ended()||ph.drawn!=ph.news)sk_draw();else ph_kick();
     return 1;
 }
-static int strip_keys(omk_ev_pm_key *d){int r=strip_keys_in(d);sk_probe();return r;}
-static int strip_touch(omk_ev_pm_key *d){int r=strip_touch_in(d);sk_probe();return r;}
+static int strip_key_end(int r){sk_wait();sk_probe();return r;}
+static int strip_wake(omk_ev_pm_key *d){return strip_key_end(strip_wake_in(d));}
+static int strip_keys(omk_ev_pm_key *d){return strip_key_end(strip_keys_in(d));}
+static int strip_touch(omk_ev_pm_key *d){return strip_key_end(strip_touch_in(d));}

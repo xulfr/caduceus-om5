@@ -42,6 +42,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **The photo card** (`caduceus3-0057-fc88f5a3-debug-effects-strip.zip`, branch `claude/project-thread-977lcz`, SHA-256 `cc9d7b40…1161`): card 0056-`f19f827a` with a saved photo
   in place of Live View in Studio (patch 0057, D118, D119) and recipes on a RAW in Play (D120; D118 on its own branch). Steps 18 to 38 of `omkit3/CAMERA-TRIAL.md`. **Not
   camera-tested.** It replaces 0056-`13fcebd5` (`claude/project-thread-lh8t9v`) and 0057-`6b5b250d` (`claude/project-thread-3d7fuz`), one feature each.
+- **Card 0061** (`caduceus3-0061-1b209dcd-debug-effects-strip.zip`, branch `claude/project-thread-m0d1pr`): the photo card with two fixes, "Saving to card" goes by itself (D150) and no pink halo at
+  negative clarity (patch 0061, D151). Steps S1 to S3 of `omkit3/CAMERA-TRIAL.md`. **Not camera-tested.**
 
 - **Photos that remember their recipe** (`caduceus3-0057-0b9c9c59-debug-effects-strip.zip`, branch `claude/project-thread-sscdhe`, SHA-256 `2f03e3c0…2e7b`): the photo card with the recipe in the EXIF comment of
   each new photo, taken off in Studio's photo view (D130-D134; no core patch). Steps 39 to 46 of `omkit3/CAMERA-TRIAL.md`. **Not camera-tested.**
@@ -75,6 +77,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
   `studio-scp-natural`, `-timeout`. `omkit-camera-stillsfx` passes on `fix/e148-ipi-stride` alone. The whole set last ran at `cb92787`
   (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Emulator-tested to: `c4b6c1b` (the photo card, 0057-`fc88f5a3`, 2026-12-27, OM-Emu `main`): `raw_edit.py`'s seven cases, among them the new `after-photo` (a photo in Studio, then the
+- Emulator-tested to: `e7e488b` (card 0061-`1b209dcd`, 2026-12-28, OM-Emu `7b8ada8`): the 21 strip cases `pick.py` gave with `gen-options-mono` and `gen-saves-each-way`, `omkit-camera-card`, `studio-scp-natural`,
+  OM Kit's `good`; clarity in `rawfx`. Before it `c4b6c1b` (the photo card, 0057-`fc88f5a3`, 2026-12-27, OM-Emu `main`): `raw_edit.py`'s seven cases, among them the new `after-photo` (a photo in Studio, then the
   RAW edit in the same session; `effects` and `after-photo` on the packed card), the 25 strip cases `pick.py` gave since `f758d92` with `gen-photo` and `gen-photo-none`,
   `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `-natural`, `-timeout`; `omkit-camera-stillsfx` passes on `fix/e148-ipi-stride` alone. The whole set last ran at `cb92787`
   (v0.3.0-alpha1). Replace it with each tested card's commit. Since then, for patch 0060: the 9 strip cases `pick.py` gave (two new, `look-folder-om3`, `-ep7`), `omkit-camera-card`,

@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Sun, 27 Dec 2026 23:56:54 +0000
+Subject: [PATCH] fix(core): clarity below 0 no longer gives a blown white
+ light a pink halo
+
+Clarity below 0 spreads a light into its surroundings (RAW + a (G - Dc), omk_fxsx.h). G was made of the RAW as it is. A
+light blown in the RAW has the same code in every colour, and that is not white: after white balance (red x 2, blue x 1.7
+in daylight) it is magenta, and so was the light spread around the lamp.
+
+D and G now end at white after white balance, as Star Light's light does: the ceiling of FXD's source, with no more
+requests and no more time. Clarity above 0, Star Light, Bloom and Halation make the same requests as before, word for word.
+
+Host tests; run on OM-Emu's image engine; not camera-tested.
+---
+ src/core/include/omk_fxsx.h | 23 +++++++++++++----------
+ tests/host/test_fxsx.c      | 15 ++++++++++++---
+ 2 files changed, 25 insertions(+), 13 deletions(-)
+
+diff --git a/src/core/include/omk_fxsx.h b/src/core/include/omk_fxsx.h
+index 98f980b..09f9f8c 100644
+--- a/src/core/include/omk_fxsx.h
++++ b/src/core/include/omk_fxsx.h
+@@ -24,7 +24,9 @@
+  *          FXU -> M0.
+  *   k < 0  copy = RAW - a min(Dc - G, sat0(r G - D)): the band made weaker, by the same limits the other way round: a
+  *          place more than r times as bright as its surroundings (a lamp) is not darkened, nor a cell with an edge on it,
+- *          whose dark side would go black. M += a (1 + r) sat0(G - (D + Dc) / (1 + r)), M0 += a r sat0(G - D / r).
++ *          whose dark side would go black. The light counts up to white after white balance (FXD's ceiling), as Star
++ *          Light's does: a lamp blown in the RAW has the same code in all three colours, which is not white but white
++ *          over the gains, and its light spread around it (G) came out pink. M += a (1 + r) sat0(G - (D + Dc) / (1 + r)), M0 += a r sat0(G - D / r).
+  *          Requests: FXD M0 -> D + Dc, FXD M0 -> G, FXG G, FXU -> M, FXD M0 -> D, FXU -> M0.
+  * Additions alone (FXU saturates); M is written (from the layers' M, or M0) before M0 changes.
+  *
+@@ -275,8 +277,9 @@ static inline int fxsx_clarity(s32 k, const fxbh_shot *shot, u32 m0, u32 m_in, u
+                                fxsx_reqs *out)
+ {
+     static const fxbh_set half = {0, 500, 0, 0, {0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0, 0, 0}};
++    static const fxbh_set full = {0, 1000, 0, 0, {0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {0, 0, 0, 0, 0}};
+     fxbh_reqs *b = tmp;
+-    fxbh_src c, both;
++    fxbh_src c, both, lit;
+     u32 d[3], s[3], f, n, w[FXBH_RMAX + 1], g[2], sh, num[2], den[2], i, r, top = 0, far = 3u * FXBH_D_STRIDE;
+     int e;
+ 
+@@ -287,8 +290,10 @@ static inline int fxsx_clarity(s32 k, const fxbh_shot *shot, u32 m0, u32 m_in, u
+         return FXBH_E_SHOT;
+     if ((e = fxbh_source(&half, shot, &c)) != FXBH_OK)      /* Dc: the light from the black to half of white */
+         return e;
++    if ((e = fxbh_source(&full, shot, &lit)) != FXBH_OK)    /* k < 0: D and G, the light from the black to white */
++        return e;
+     for (i = 0; i < 4; i++) {
+-        c.tp[i] = shot->black_q[i];
++        c.tp[i] = lit.tp[i] = shot->black_q[i];
+         if (4u * shot->white - shot->black_q[i] > top)
+             top = 4u * shot->white - shot->black_q[i];      /* D's most */
+     }
+@@ -296,7 +301,7 @@ static inline int fxsx_clarity(s32 k, const fxbh_shot *shot, u32 m0, u32 m_in, u
+     both.e = 1;
+     for (i = 0; i < 4; i++) {
+         both.kp[i] = shot->black_q[i];
+-        both.xp[i] = 0xffffu;
++        both.xp[i] = k < 0 ? lit.cp[i] - shot->black_q[i] : 0xffffu;
+     }
+     if (2u * top > 0xffffu)                                 /* (a sensor of 13 bits) */
+         return FXBH_E_SHOT;
+@@ -328,16 +333,14 @@ static inline int fxsx_clarity(s32 k, const fxbh_shot *shot, u32 m0, u32 m_in, u
+         fxsx_fxu(b, m0, m0, d, g[1], sh, r, far);
+     } else {
+         fxsx_fxd(b, m0, s, &both, f);
+-        fxsx_fxd(b, m0, d, 0, f);
++        fxsx_fxd(b, m0, d, &lit, f);
+         fxbh_fxg(b, d, 3u, FXBH_D_PITCH, FXBH_D_H, FXBH_D_VEC - 1u, FXBH_D_LAST, n, w);
+         fxsx_fxu(b, m_in, m_out, d, g[0], sh, fxbh_rdiv(1000u << 16, 1000u + FXSX_CLARITY_REACH), far);
+-        fxsx_fxd(b, m0, s, 0, f);
++        fxsx_fxd(b, m0, s, &lit, f);
+         fxsx_fxu(b, m0, m0, d, g[1], sh, fxbh_rdiv(1000u << 16, FXSX_CLARITY_REACH), far);
+-        for (i = 0; i < 4; i++)
+-            b->w[4][12 + i] = shot->black_q[i];
+     }
+-    for (i = 0; i < 4; i++)
+-        b->w[1][12 + i] = shot->black_q[i];                 /* D: the light without its black, no ceiling */
++    for (i = 0; i < 4 && k > 0; i++)
++        b->w[1][12 + i] = shot->black_q[i];                 /* G: the light without its black, no ceiling */
+     fxsx_take(out, b);
+     return FXBH_OK;
+ }
+diff --git a/tests/host/test_fxsx.c b/tests/host/test_fxsx.c
+index 1a51c9a..8d44bf4 100644
+--- a/tests/host/test_fxsx.c
++++ b/tests/host/test_fxsx.c
+@@ -131,10 +131,19 @@ static void test_clarity(void)
+             if (sx.prog[g] == FXBH_FXD)
+                 check(sx.w[g][12] == 1024 && sx.w[g][15] == 1024 && fxd_f(sx.w[g]) == fxd_f(sx.w[0]) + (k > 0 && g == 1),
+                       "clarity: the light without its black, G at twice the scale above 0");
+-        check(sx.w[0][33] == 1 && sx.w[0][20] == 1024 && sx.w[0][24] == 0xffffu && !sx.w[1][33] && !sx.w[4][33],
++        check(sx.w[0][33] == 1 && sx.w[0][20] == 1024 && !sx.w[1][33] && !sx.w[4][33],
+               "clarity: D + Dc in one source");
+-        check(sx.w[0][17] > 1024u + 7000u && sx.w[0][17] < 1024u + 8000u && sx.w[1][17] == 0xffffu &&
+-              sx.w[4][17] == (k > 0 ? sx.w[0][17] : 0xffffu), "clarity: Dc's ceiling half of white, D and G none");
++        check(sx.w[0][17] > 1024u + 7000u && sx.w[0][17] < 1024u + 8000u &&
++              (k < 0 || (sx.w[1][17] == 0xffffu && sx.w[4][17] == sx.w[0][17] && sx.w[0][24] == 0xffffu)),
++              "clarity: Dc's ceiling half of white, D and G none above 0");
++        /* below 0 the light ends at white: a light blown in the RAW is white in D, G and Dc whatever the gains */
++        for (g = 0; g < 4 && k < 0; g++) {
++            const u32 wb = g == 0 ? shot.wb_r : g == 3 ? shot.wb_b : 128u, r4 = 4u * shot.white - shot.black_q[g];
++
++            check(abs((s32)(sx.w[1][16 + g] - 1024u) * (s32)wb / 128 - (s32)r4) <= 16 && sx.w[4][16 + g] == sx.w[1][16 + g] &&
++                  sx.w[0][24 + g] == sx.w[1][16 + g] - 1024u && !sx.w[1][33] && !sx.w[4][33],
++                  "clarity: below 0 D's ceiling is white after white balance");
++        }
+         check(sx.w[i][28] == far && sx.w[j][28] == far && sx.w[2][0] == (k > 0 ? A_SCRATCH + far : A_SCRATCH) &&
+               sx.w[2][0] == sx.w[1][8], "clarity: G and D side by side");
+         r = 65536u * 1000u / (FXSX_CLARITY_REACH * (k > 0 ? 2u : 1u));
+-- 
+2.43.0
+
