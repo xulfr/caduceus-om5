@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 28 Dec 2026 05:25:23 +0000
+Subject: [PATCH] fix(core): the image memory's layout is asked for before its
+ rebuild
+
+The large layout's flag was written after the word that asks the GUI task for a picture mode rebuild (since the photo's own
+need, core.photo 2). The GUI task goes before the core task: a rebuild that came between the two took the old layout and
+cleared the request, and the stills' effects were then without the memory they need until the next rebuild. The flag comes
+first again.
+
+Read from the code; not camera-tested.
+---
+ src/platform/om5m2/fw1100/pictprof.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 1439cf7..7a0e727 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -1292,7 +1292,7 @@ static int install_alloc(void)
+  * own, or ours at the next UI read of 111 or write). For the photo it follows only while no image memory is in use */
+ int drv_alloc_large_for(u32 who, int on)
+ {
+-    u32 now;
++    u32 was, now;
+     volatile shared_t *sh;
+     int rc;
+ 
+@@ -1303,10 +1303,11 @@ int drv_alloc_large_for(u32 who, int on)
+     rc = install_alloc();
+     if (rc)
+         return 30 + rc;
+-    now = on ? sh->alloc_large | who : sh->alloc_large & ~who;      /* the photo's: photo_layout_due */
+-    if ((now ^ sh->alloc_large) & DRV_LARGE_GRAIN)
++    was = sh->alloc_large;
++    now = on ? was | who : was & ~who;      /* the photo's: photo_layout_due */
++    sh->alloc_large = now;                  /* first: the GUI task may come in here and rebuild at once, by what it finds */
++    if ((now ^ was) & DRV_LARGE_GRAIN)
+         sh->recalc = 1;                     /* the GUI task rebuilds the picture mode at its next UI read of 111 or write */
+-    sh->alloc_large = now;
+     return 0;
+ }
+ 
+-- 
+2.43.0
+

@@ -747,7 +747,7 @@ static int sk_menu(omk_ev_pm_key *d)                    /* one step back: 1 - th
 /* The keys that wait for the card: 1 - this one does (or left) */
 static int sk_busy(omk_ev_pm_key *d)
 {
-    int mine=mono_visit?mono_job==1:archive_job==1&&!(ws_autosave&&style.page==ST_WORKSPACE);
+    int mine=mono_visit?mono_job==1:archive_job==3||(archive_job==1&&!(ws_autosave&&style.page==ST_WORKSPACE));   /* 3: D200, the lists move */
     if(!mine)return 0;
     if(d->key==OMK_KEY_MENU){tail=OMK_KEY_MENU;sk_leave(d);return 1;}
     sk_say("Saving to card");
