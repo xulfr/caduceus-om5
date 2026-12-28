@@ -1,7 +1,7 @@
 # CADFIND: firmware calls (OM-5 Mark II 1.1). A firmware function's `call` carries the registers it saves and its frame: both
 # are its own, read at its stock callers.
 	.text
-	.global	_find_task_start, _find_sleep, _find_frames, _find_frames_mask
+	.global	_find_task_start, _find_sleep, _find_frames, _find_frames_mask, _find_setting_read
 
 # d0 name, d1 entry, then (12,sp) priority, (16,sp) stack bytes -> d0: the task, or under 1. Started at once, its stack from
 # the kernel's own pool
@@ -51,4 +51,11 @@ _find_frames_mask:
 	call	fw_frames_mask,[d2],8
 	add	4,sp
 	movm	(sp),[d2,d3,a2,a3]
+	rets
+
+# d0 id -> d0 value (the firmware's raw settings read)
+_find_setting_read:
+	add	-4,sp
+	call	f_setting_read,[],4
+	add	4,sp
 	rets

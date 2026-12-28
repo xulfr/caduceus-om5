@@ -1,4 +1,4 @@
-From 6017dc630a866e3c9bb14759366fe146ae7bf742 Mon Sep 17 00:00:00 2001
+From 728c19f8f007ec599eefaab0e97c5d15620f1ea5 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Mon, 28 Dec 2026 09:04:29 +0000
 Subject: [PATCH] feat(om5m2): om5m2.ui_value, settings whose value an
@@ -21,8 +21,8 @@ Host test of the set of settings; emulator with CADFIND: not camera-tested.
  src/platform/om5m2/fw1100/uiown.c    | 110 +++++++++++++++++++++++++++
  src/platform/om5m2/fw1100/uiown.h    |  50 ++++++++++++
  tests/host/run.sh                    |   2 +-
- tests/host/test_uiown.c              |  31 ++++++++
- 10 files changed, 257 insertions(+), 4 deletions(-)
+ tests/host/test_uiown.c              |  32 ++++++++
+ 10 files changed, 258 insertions(+), 4 deletions(-)
  create mode 100644 src/platform/om5m2/fw1100/uiown.c
  create mode 100644 src/platform/om5m2/fw1100/uiown.h
  create mode 100644 tests/host/test_uiown.c
@@ -390,10 +390,10 @@ index cd05e40..5fcf75c 100644
  fi
 diff --git a/tests/host/test_uiown.c b/tests/host/test_uiown.c
 new file mode 100644
-index 0000000..2af0ecc
+index 0000000..a73a177
 --- /dev/null
 +++ b/tests/host/test_uiown.c
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,32 @@
 +/* uiown.h: the set of settings an extension keeps, asked at every read by the UI */
 +#include <stdio.h>
 +#include "uiown.h"
@@ -422,7 +422,8 @@ index 0000000..2af0ecc
 +    CHECK(!uo_fill(&s, many, UO_MAX + 1) && !uo_has(&s, 1000));
 +    many[3] = many[7];
 +    CHECK(!uo_fill(&s, many, 10));
-+    printf("uiown: %s\n", bad ? "FAILED" : "ok");
++    if (!bad)
++        printf("ok\n");
 +    return bad;
 +}
 -- 

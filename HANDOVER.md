@@ -50,9 +50,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 4. A library with an edited film in it is format 5: only CADCOLOR 0.66 and later (cards 0055 and 0056) read it. LookLab never opens the library, only look
    files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
 
-5. Subject autofocus: CADBIRD (`omkit3/ext/cadbird`, D179) is built and emulator-tested on this line, on no card. Its trial card of 2026-12-24 is on the 0.3.0 line and
-   waits for the owner ([note](research/OM5II-BIRD-DETECT-2026-12-24.md)); the detector itself is on `claude/project-thread-d6knxg`.
-   Its layers can be tried on the camera's engine: card `caduceus3-0063-ca29f924-engine.zip` (`omkit3/NNT-TRIAL.md`, D177, D178). OM-Emu has no engine; not camera-tested.
+5. Subject Detection ([note](research/OM5II-SUBJECT-DETECTION-2026-12-28.md), D210-D217, branch `claude/project-thread-g7o9ih`, on top of the combined card): CADFIND runs a detector on Live View and
+   draws its frame; a button function and a Super Control Panel cell choose it. **No bird detector is trained**: the trial card `caduceus3-0072-a89ccc4f-subject.zip` (SHA-256 `f7947f16…`, `omkit3/FIND-TRIAL.md`) has LIGHT, which finds a lamp. Next: the owner's
+   camera tests in this order: the engine card `caduceus3-0063-ca29f924-engine.zip` (D177, D178), C-AF on a box (`caduceus3-bird-9cf0a328-right.zip`, [note](research/OM5II-BIRD-DETECT-2026-12-24.md)), then this card; and training on the owner's PC
+   (`tools/nn/train`, [note](research/OM5II-BIRD-ENGINE-2026-12-28.md)). OM-Emu has no engine; nothing camera-tested.
 
 ## Open
 

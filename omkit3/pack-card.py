@@ -4,7 +4,7 @@ r"""Pack an omkit3/build.py camera card as a trial ZIP: the card folder, an OMKI
 flashed loader stays as it is.
 
     python3 omkit3/pack-card.py OUT card.zip [--debug] [--studio on|off] [--effects on|off]
-                                 [--bird left|right|sweep] [--nnt DIR]
+                                 [--bird left|right|sweep] [--nnt DIR] [--find DIR]
 
 OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy release's starter set (as on the 0.2.0 line). --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
 [core] log_level = debug and [debug] enabled = on; otherwise OUT/card-camera. Every built file must match OUT/manifest.json.
@@ -16,7 +16,10 @@ tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neit
 --bird: a test card for subject autofocus (omkit3/ext/cadbird): CADBIRD on, with a stand-in box at that place instead of a
 detector; its note is omkit3/BIRD-TRIAL.md. Studio stays as --studio says.
 --nnt: a test card for the image engine (omkit3/modules/cadnnt): CADNNT on, with the files tools/nn/camera_test.py made in DIR;
-its note is omkit3/NNT-TRIAL.md."""
+its note is omkit3/NNT-TRIAL.md.
+--find: Subject Detection (omkit3/ext/cadfind): CADFIND on, with FRONT.DSP (tools/nn/front.py) and every detector, NAME.DSP and
+NAME.BIN, of DIR; CADBIRD beside it, off, for the autofocus once --bird's card has shown that it works. Its note is
+omkit3/FIND-TRIAL.md."""
 import argparse
 from hashlib import sha256
 import json
@@ -33,6 +36,7 @@ ap.add_argument('--studio', choices=('on', 'off'), default='on')
 ap.add_argument('--effects', choices=('on', 'off'), default='off')
 ap.add_argument('--bird', choices=('left', 'right', 'sweep'))
 ap.add_argument('--nnt', type=Path)
+ap.add_argument('--find', type=Path)
 args = ap.parse_args()
 
 manifest = json.loads((args.out / 'manifest.json').read_text())
@@ -127,11 +131,29 @@ if args.bird:
         ap.error('OMKIT.INI has no [extensions] CADDRV = on')
     ini += ('\n[CADBIRD]\n; subject autofocus test, C-AF only. There is no detector: the box is a stand-in\n'
             f'follow = on\n; off, left, right or sweep\ntest_box = {args.bird}\n')
+if args.find:
+    detectors = sorted(f.stem for f in args.find.glob('*.BIN'))
+    if args.bird or not detectors:
+        ap.error('--find: not with --bird, and DIR needs a detector (NAME.BIN and NAME.DSP)')
+    for name in ('CADBIRD', 'CADFIND'):
+        files[f'OMKIT/EXT/{name}.OMX'] = built(f'{name}.OMX')
+    for name in ['FRONT.DSP'] + [f'{n}.{k}' for n in detectors for k in ('BIN', 'DSP')]:
+        files[f'OMKIT/CADFIND/{name}'] = (args.find / name).read_bytes()
+    ini, n = re.subn(r'(?m)^CADDRV = on$', 'CADDRV = on\nCADBIRD = off\nCADFIND = on', ini)
+    if n != 1:
+        ap.error('OMKIT.INI has no [extensions] CADDRV = on')
+    ini += ('\n[CADFIND]\n; Subject Detection: the detectors are the files of OMKIT\\CADFIND. off: nothing runs and nothing is changed\n'
+            f'detect = on\nsubject = {detectors[0]}\n'
+            '; the frame round the subject\nbox = on\n'
+            "; Subject Detection in Button Settings, and in the Super Control Panel in Face & Eye Detection's place\n"
+            'controls = on\npanel = on\n'
+            '; the first N pictures the detector gets, as SEENn.BMP in OMKIT\\CADFIND (0 to 9)\nsave = 2\n'
+            '\n[CADBIRD]\n; C-AF on the subject, with [extensions] CADBIRD = on\nfollow = on\ntest_box = off\n')
 files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
 if args.studio == 'on':
     # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)
     files['OMKIT/CADCOLOR/STUDIO.BIN'] = (HERE.parent / 'releases/v0.4.0-dev3/LOOKS.BIN').read_bytes()
-files['CAMERA-TRIAL.md'] = (HERE / ('NNT-TRIAL.md' if args.nnt else 'BIRD-TRIAL.md' if args.bird else 'CAMERA-TRIAL.md')).read_bytes()
+files['CAMERA-TRIAL.md'] = (HERE / ('FIND-TRIAL.md' if args.find else 'NNT-TRIAL.md' if args.nnt else 'BIRD-TRIAL.md' if args.bird else 'CAMERA-TRIAL.md')).read_bytes()
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(d).hexdigest()}  {n}\n' for n, d in sorted(files.items())).encode()
 
 with ZipFile(args.output, 'w', compression=ZIP_DEFLATED) as z:

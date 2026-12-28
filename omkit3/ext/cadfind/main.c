@@ -36,6 +36,8 @@
 #define GUI_GROUP 0xa234f838u               /* 1: the shooting screen's states */
 #define APP_SHOOT 0x5100u
 #define APP_HALF 0x5101u
+#define ID_CAMERA 26u                       /* MODE_CAMERA, the dial */
+#define ID_SCENE_NAV 109u                   /* MODE_SCENE_NAVIGATION */
 #define FRAMES_MASK 0xa264353cu             /* which kinds of frames are drawn */
 #define FRAMES_AF 4u
 #define CLUSTER 0xa27515e4u                 /* -> +5: 1 while the camera draws its own AF points through this list */
@@ -44,6 +46,7 @@ int find_task_start(const char *name, void (*entry)(void), u32 priority, u32 sta
 void find_sleep(u32 ms);
 void find_frames(u32 n, const find_frame *f);
 void find_frames_mask(u32 mask);
+u32 find_setting_read(u32 id);
 
 static const omk_api *api;
 static omk_mod *self;
@@ -68,6 +71,7 @@ static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
 /* Between the two, both on CPU 0 */
 static volatile u32 choice, last_choice;    /* 0 off; the last one that was not */
 static volatile u32 go, resting = 1, power = 1;
+static volatile u32 photos;                 /* the dial is at a mode for photos */
 static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
 static volatile u32 save_ask, save_ready;
 static volatile struct {
@@ -246,6 +250,21 @@ static int pass(void)
     return 1;
 }
 
+/* The dial at a mode for photos: core's list (pictprof.c, still_variant_now). Nothing is known yet of the engine's time and the
+ * memory's while a movie is made. Core task */
+static int photo_mode(void)
+{
+    static const u8 cams[] = {3, 4, 5, 6, 34, 59, 76, 77, 89, 90, 99, 100};
+    u32 cam = find_setting_read(ID_CAMERA), i;
+
+    if (find_setting_read(ID_SCENE_NAV))
+        return 0;
+    for (i = 0; i < sizeof(cams); i++)
+        if (cam == cams[i])
+            return 1;
+    return 0;
+}
+
 static int shooting(void)
 {
     u32 app, keys;
@@ -256,7 +275,7 @@ static int shooting(void)
 static void task(void)
 {
     for (;;) {
-        if (!go || stop || !power || !shooting()) {
+        if (!go || stop || !power || !photos || !shooting()) {
             lose();
             last_picture = 0;
             resting = 1;
@@ -449,6 +468,7 @@ static void tick(void *ctx)
     if (store)
         keep();
     controls_tick(now);
+    photos = photo_mode();
     if (!stop && (choice != loaded || !go) && choice != told)
         change();
     if (save_ready && !api->card_busy()) {
