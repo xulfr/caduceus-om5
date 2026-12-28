@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 28 Dec 2026 05:21:01 +0000
+Subject: [PATCH 63/64] perf(core): A module's relocations by the word
+
+An image is relocated in the arena, past the cache, where every access costs about 0.65 us on this camera
+(docs/platform/om5m2/hardware.md). Each address field was read and written a byte at a time: 8 accesses, 57,736 for the
+7,217 of a 251 KB module. It is now taken from the one or two aligned words it lies in: 23,596 accesses for that module,
+about 22 ms less of its load by the measured time of an access. The result is the same at any address.
+
+Host test: the whole image against one relocated byte by byte. Not camera-tested; `load .. ms` in CORE.LOG shows it.
+---
+ src/core/module.c     | 31 ++++++++++++++++++++-----------
+ tests/host/test_mod.c | 16 +++++++++++++++-
+ 2 files changed, 35 insertions(+), 12 deletions(-)
+
+diff --git a/src/core/module.c b/src/core/module.c
+index c5318f0..34db903 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -93,17 +93,26 @@ static int read_exact(void *fp, void *buf, u32 n)
+     return 0;
+ }
+ 
+-static u32 get32(const u8 *p)
++/* The word at p, at any address, + add. The image is used past the cache here, where a byte costs a memory access as a word
++ * does (util.c, crc32_update): an address field of the code is split between two words three times in four, so it is taken
++ * from the aligned words it lies in: 2 or 4 accesses in place of 8. Both words are the module's own: the image and its
++ * bss have whole cache lines (MEM_LINES). Little endian, as the CPU and the host are */
++static void add32(u8 *p, u32 add)
+ {
+-    return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24;
+-}
++    typedef u32 __attribute__((may_alias)) word;
++    u32 s = ((uptr)p & 3) * 8, low, a, b, v;
++    word *w = (word *)(p - ((uptr)p & 3));
+ 
+-static void put32(u8 *p, u32 v)
+-{
+-    p[0] = v;
+-    p[1] = v >> 8;
+-    p[2] = v >> 16;
+-    p[3] = v >> 24;
++    if (!s) {
++        *w += add;
++        return;
++    }
++    low = (1u << s) - 1;
++    a = w[0];
++    b = w[1];
++    v = (a >> s | b << (32 - s)) + add;
++    w[0] = (a & low) | v << s;
++    w[1] = (b & ~low) | v >> (32 - s);
+ }
+ 
+ /* String table: {u16 count, u16 0, u16 offsets[count]}, zero-terminated ASCII strings; the last byte of the table is zero,
+@@ -336,7 +345,7 @@ static const char *load_file(omk_mod *m, void *fp)
+         for (k = 0; k < n; k++) {
+             if (off[k] > h.image - 4)
+                 return "relocation outside the image";
+-            put32(m->image + off[k], get32(m->image + off[k]) + base);
++            add32(m->image + off[k], base);
+         }
+     }
+     /* an extension's calls and jumps to the firmware: linked at 0, the field is the target less its offset; at base it
+@@ -349,7 +358,7 @@ static const char *load_file(omk_mod *m, void *fp)
+         for (k = 0; k < n; k++) {
+             if (off[k] > h.image - 4)
+                 return "relocation outside the image";
+-            put32(m->image + off[k], get32(m->image + off[k]) - base);
++            add32(m->image + off[k], 0 - base);
+         }
+     }
+     if (h.res_count) {
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index c5f6bf8..9b95f25 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -340,7 +340,7 @@ static void (*in_init)(void);               /* called as the last thing of fake_
+ /* Instead of module_init: check the image and use the API the way a module does */
+ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+ {
+-    u32 image = get32(orig + 20), relocs = get32(orig + 32), i, off, n = 0;
++    u32 image = get32(orig + 20), relocs = get32(orig + 32), i, j, off, n = 0, split = 0;
+     const char *text;
+     omk_store *st;
+     omk_mem_info mi;
+@@ -358,6 +358,20 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         off = get32(orig + 64 + image + 4 * i);
+         CHECK(get32(m->image + off) == get32(orig + 64 + off) + (u32)(uptr)m->exec);
+     }
++    {   /* and nothing beside them: the whole image against one relocated a byte at a time */
++        u8 *want = malloc(image);
++
++        memcpy(want, orig + 64, image);
++        for (i = 0; i < relocs; i++) {
++            off = get32(orig + 64 + image + 4 * i);
++            for (n = get32(want + off) + (u32)(uptr)m->exec, j = 0; j < 4; j++, n >>= 8)
++                want[off + j] = (u8)n;
++            split |= 1u << (off & 3);
++        }
++        CHECK(!memcmp(want, m->image, image) && split == 15);
++        free(want);
++        n = 0;
++    }
+     for (i = 0; i < m->bss; i++)
+         CHECK(m->image[image + i] == 0);
+ 
+-- 
+2.43.0
+
