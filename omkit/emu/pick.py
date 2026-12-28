@@ -59,6 +59,9 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'sk_info', 'looks-tabs gen-saves-each-way hsl-number'),
     (r'persist_library|mono_persist|ws_(save_apply|commit\w*|discard)|collect_job|queue_library|mono_queue_save|sync_copies',
      'saves gen-saves-each-way gen-options-mono'),
+    (r'publish_tables|publish|dirty|live_\w+|show_(job|now|soon)', 'apply hsl-number gen-fast grade-hue-touch films gen-mono-tone'),  # D160, D161
+    (r'save_waits|persist_due|mono_due|ws_id|ws_open|mono_visit_open|strip_keys_in', 'saves gen-saves-each-way gen-ok-after-saveas gen-options-mono'),
+    (r'held_name|same_name|state_put', 'saves apply gen-ok-after-saveas'),   # D163
     (r'raw_\w+|on_raw|fx_of', 'apply gen-fx-colour'),                      # rawedit.h; its own run is omkit/emu/raw_edit.py
     (r'(g|v|st|draw|mono_(chips|strip|row_text))_\w+|(sheet|edit|studio_edit|workspace|library|shelf)_\w+', 'gen-classic'),
 )]

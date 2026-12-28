@@ -19,6 +19,7 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   second mix program, `FXN.DSP` (D115, D116).
   0057: `core.photo`: photos in `DCIM` for reading, a picture under a drawing of the camera's renderer, and the camera's own colour
   tables for a picture mode as a block: Studio shows a saved photo in place of Live View (D118, D119).
+  0062: a module's checksum by the word and its relocations 4 KB at a time: a big module starts sooner (D168).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
