@@ -5,14 +5,18 @@
 // would. So these runs show the messages, the memory, the layout, the parameters, the tables and the keys; not a RAW that was read or
 // developed, nor a time.
 //
-//   node omkit/emu/studio_raw.mjs EMU BUILD NEW_DIR
+//   node omkit/emu/studio_raw.mjs EMU BUILD NEW_DIR [colour]
+//
+// colour: the short run, on a recipe already chosen with an effect (Clarity) in it: nothing the user does makes the UI read the picture
+// mode, so the layout has to follow by itself.
 //
 // EMU: OM-Emu's main with E148's firmware; BUILD: a folder with OMKit/ and an unpacked debug card as card-camera-debug/.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [emu, build, out] = process.argv.slice(2).map((p) => path.resolve(p));
+const [emu, build, out] = process.argv.slice(2, 5).map((p) => path.resolve(p)), short = process.argv[5] === 'colour';
 const here = path.dirname(fileURLToPath(import.meta.url));
 fs.mkdirSync(out);
 const { openSession } = await import(pathToFileURL(path.join(emu, 'emu/host/session.mjs')));
@@ -29,8 +33,8 @@ for (const [f, d] of [['100OMSYS/PC260001.JPG', jpg], ['101OMSYS/PC260002.JPG', 
   fs.writeFileSync(path.join(card, 'DCIM', f), d);
 }
 
+if (short) execFileSync('node', [path.join(here, 'look_file.cjs'), 'om3', path.join(card, 'OMKIT/CADCOLOR')]);
 const blank = path.join(out, 'blank.omsd'), log = path.join(out, 'CORE.LOG');
-const { execFileSync } = await import('node:child_process');
 execFileSync('node', ['emu/bin/card.mjs', 'new', blank, '--model', 'E148'], { cwd: emu });
 process.chdir(emu);
 const s = await openSession({ model: 'E148', patch: [path.join(build, 'OMKit/release/platforms/om5m2/fw1100/patch.json')],
@@ -96,7 +100,7 @@ const TOLD = { layout: [1, 1, 0], take: 1, images: 3536, files: false };       /
 // all of it back, and the layout the picture modes' own again (0x6031a179's): asked for, in force at the next use of the heap
 const FREE = { layout: [2, 1, 0], take: 0, images: 4096, files: true };
 // Studio open, the look list, its second recipe, the newest photo
-const OPEN = 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 up wait:300 main_dial:+4 wait:300 ok wait:1000';
+const OPEN = short ? 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+3 wait:3000 up wait:300 main_dial:+4 wait:300 ok wait:1000' : 'write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 up wait:300 main_dial:+4 wait:300 ok wait:1000';
 const load = (name) => {
   const m = wait(0, name), b = read(m.arg, 12), node = read(b.readUInt32LE(0), 0x60);
   check(`${name}: a RAW, whole`, [b.readUInt32LE(4), node.readUInt16LE(38), node.readUInt32LE(64)], [6, 2, orf.length]);
@@ -125,6 +129,22 @@ try {
   steps('wait:1500 write:0x61e43b88=00f00000 write:0xa26e2694=ff030000 write:0xa26e2698=ff030000 write:0x6084417a=ca77 call:0x605af510:space=runtime wait:4500');
   check('at the start', books(), { layout: [0, 0, 0], take: 0, images: 4096, files: true });
 
+  if (short) {
+    steps(OPEN);
+    const { m: first, h: mem } = load('the reading');
+    const size = call(SIZE, { d0: mem }).a0;
+    steps(`write:${hex(size)}=8007a005`);
+    picture(call(ADDRESS, { d0: call(YC, { d0: mem }).d0 & 0xffff }).d0, 1920, 1440, 3840);
+    answer(first, 0);
+    answer(make('the look', [11, 1]), 0);
+    steps('wait:2500');
+    quiet('at rest');
+    steps('sub_dial:+1 wait:1600');
+    check('Live View: given back', { ...books(), layout: 0, files: 0 }, { ...FREE, layout: 0, files: 0 });
+    // the recipe goes into use with its effect, whose stills need the large layout themselves
+    steps('s1 wait:1500');
+    check('left', books(), { ...FREE, layout: [1, 1, 0] });
+  } else {
   // the RAW is asked for once the photo is there; its development once the dial rests; the picture then takes the JPEG's place
   steps(OPEN);
   let { m, h } = load('the reading');
@@ -167,8 +187,14 @@ try {
   m = wait(2, 'the last one');
   steps('s1 wait:1500');
   check('left while it develops', books(), TOLD);
+  // as if a photo were still being made: one more block of the image heap in use, so the layout may not change yet
+  const count = 0xa263fbdc + 80, use = (n) => steps(`write:${hex(count)}=${word(u16(count) - n).slice(0, 4)}`);
+  use(1);
   answer(m, 0);
-  steps('wait:1500');
+  steps('wait:1500 menu wait:1000 menu wait:1000');
+  check('image memory in use: the layout stays, nobody is refused', books(), { ...FREE, layout: [1, 1, 0], images: 4095 });
+  use(-1);
+  steps('menu wait:1000 menu wait:1000');
   check('all given back', books(), FREE);
 
   // left while it reads: the camera's own reading is told to stop
@@ -180,6 +206,7 @@ try {
   steps('wait:1500');
   check('all given back again', books(), FREE);
   quiet('after Studio');
+  }
 } catch (e) {
   bad++;
   console.log(`FAILED ${e.message}`);
@@ -187,7 +214,7 @@ try {
 s.close();
 const said = fs.readFileSync(log, 'latin1');
 let from = 0;
-for (const t of [/raw photo: PC260002\.ORF read in [\d.]+ s/, /look 1 developed in [\d.]+ s \(0\)/, /the RAW with this look/,
+for (const t of short ? [/subject key 11: .* clarity 2/, /look 1 developed in [\d.]+ s \(0\)/] : [/raw photo: PC260002\.ORF read in [\d.]+ s/, /look 1 developed in [\d.]+ s \(0\)/, /the RAW with this look/,
   /look 2 developed in [\d.]+ s \(0\)/, /look 3 developed in [\d.]+ s \(0\)/, /look 4 developed in [\d.]+ s \(0\)/, /look 5 developed in [\d.]+ s, left/]) {
   const f = said.slice(from).search(t);
   if (check(`CORE.LOG: ${t}`, f >= 0, true)) from += f;

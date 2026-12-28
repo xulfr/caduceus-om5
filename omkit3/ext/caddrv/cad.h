@@ -27,6 +27,7 @@ typedef struct {
 u32 cad_setting_read(u32 id);
 u32 cad_setting_get(u32 id);
 u32 cad_ui_call_write(u32 id, u32 value);
+u32 cad_ui_call_read(u32 id);
 u32 cad_ui_call_selectable(u32 id, u32 value);
 void cad_call_a0(u32 fn, u32 obj);
 void cad_ui_timer(u32 ms, u32 container);
@@ -136,6 +137,7 @@ int cad_rawph_open(omk_mod *m, const char *folder, const char *name);
 u32 cad_rawph_look(omk_mod *m, const caddrv_raw *r);
 int cad_rawph_state(omk_mod *m, caddrv_raw_photo *s);
 void cad_rawph_close(omk_mod *m);
+void cad_rawph_gui(void);                   /* GUI task, at a visit's wake */
 void cad_rawph_service(void);               /* core task, every core pass */
 int cad_mbx_make(const char *name);         /* thunks.s: the firmware's mailboxes ... */
 int cad_mbx_send(int id, const void *what); /* {address, bytes}; 0 sent */
@@ -159,6 +161,7 @@ int cad_prof_settings_find(void);          /* core's om5m2.settings, from ext_in
 int cad_prof_sharp(omk_mod *m, u32 prof, s32 value);
 int cad_pm_select(omk_mod *m, u32 prof);
 u32 cad_pm_mode(void);
+void cad_pm_read(void);                     /* GUI task: the UI reads the picture mode, and core does what waits for that */
 int cad_pm_stock(u32 i, u32 *prof);
 int cad_pm_listed(u32 prof);
 u32 cad_pm_custom(void);

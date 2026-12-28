@@ -16,6 +16,42 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## The photo's own RAW in Studio (2026-12-28)
+
+Card `caduceus3-0058-...-debug-effects-strip.zip`: the photo card (0057-`fc88f5a3`) with one thing more. A photo opened in Studio is still shown from its JPEG while a dial turns; when the
+dial rests, the camera develops the photo's own RAW with the recipe and shows that (D121 to D126). R1 to R10 here; the photo card's 18 to 38 and card 0056's 1 to 17 are below. Nothing to
+flash. Host tests and the emulator only: **not camera-tested.** The emulator reads and develops no RAW, so the seconds and the colours are seen here for the first time.
+
+**First copy the whole `OMKIT/CADCOLOR` folder from your present card to your computer** (your recipe library). Set the camera to **RAW+JPEG** (one of the
+RAW+JPEG qualities) and take a few photos in the picture mode Natural: something with fine detail and a red object, a face or skin, a bright sky. No photo on the
+card is ever changed. Up in the recipe list, **See it on a photo**, opens the photo as before; the label at its top left says what you see: `JPEG - reading the RAW`,
+`JPEG - RAW to follow`, `RAW`, `RAW, full size`.
+
+R1. Open a photo with a RAW and wait. The JPEG is there at once, then the label turns to `RAW` and the picture changes a little. **How many seconds from opening
+    to `RAW`?** Does the picture have true colours (not green, not blue where red should be) and is it the right way up? If the colours are wrong or the picture is
+    torn, stop there and send a phone picture of the screen and the log.
+R2. Turn through the recipes slowly and then fast: the photo follows from the JPEG as before, without a hitch. Rest: some time later the RAW comes. **How many seconds
+    from your last turn?** Turn again while it is still at work: the JPEG follows at once, nothing hangs, and at rest the newest recipe is what comes.
+R3. In the tools (HSL, Tone curve, white balance): turn, rest, turn. The same. Compare the JPEG and the RAW of the same recipe: which looks more like a
+    new photo taken with it?
+R4. **Close-up** (rear dial past Photo, or tap it): the middle of the photo at full size, sharp. A recipe with grain, one with clarity, one with sharpness changed: each shows here.
+    A recipe with glow or halation: it shows on the whole picture.
+R5. Rear dial through Film, Mono and Camera: the RAW follows each. Art stays the JPEG, that is meant.
+R6. **A photo while it works.** Turn a recipe, and as soon as the dial rests half-press and shoot; the same with a short burst. Every photo is there in Play, whole, with
+    the profile in use, RAW and JPEG. Does the camera take longer than usual to be ready again? Do this about ten times: it is the most important step.
+R7. Leave with MENU, with the Play button, and with the lever **off** while the label says `RAW to follow`. The camera goes off as usual and comes back normal. (If it does not go
+    off, wait up to four minutes before you take the battery out, then send the log.)
+R8. Older and newer photos, quickly and slowly: each gets its own RAW. A photo without a RAW stays as before, with no label and no Close-up. A High Res Shot says that it is seen
+    from its JPEG alone.
+R9. Afterwards: photos with a recipe with glow and grain, and RAW Data Edit in Play (step 18). Both as before.
+R10. Ten minutes of going back and forth between photos, recipes, Live View and shooting, then send `OMKIT/LOG/CORE.LOG`.
+
+Not faults: a recipe without a white balance of its own is developed with the white balance the **camera is set to now**, not the photo's, so the RAW can be warmer or cooler
+than the JPEG (set the camera to the one the photo was taken with to compare). A development cannot be broken off, so after a fast change the RAW may take up to two developments' time.
+To have the photo as before, add `photo_raw = off` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`.
+
+In the log: `raw photo: NAME read in 1.23 s`, `raw photo: NAME look 4 developed in 2.34 s`, and `raw photo: NAME waits for ..` or a reason if it does not come.
+
 ## Both photo features on one card (2026-12-27)
 
 Card `caduceus3-0057-fc88f5a3-debug-effects-strip.zip`: card 0056-`f19f827a` with two things more, recipes on a RAW in Play (D120) and a saved photo in place of Live View in

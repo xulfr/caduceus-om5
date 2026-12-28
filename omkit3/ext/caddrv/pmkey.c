@@ -460,6 +460,7 @@ static void wake_deliver(void)
     if (pmk_repaint && cad_visit_any())
         cad_pm_repaint();
     pmk_repaint = 0;
+    cad_rawph_gui();
 }
 
 /* From the trampoline: the screen's action with the modules' handlers around it. A key taken by a REPLACE handler

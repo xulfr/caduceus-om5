@@ -77,6 +77,7 @@ static struct {
     omk_mod *who;
     u32 state, why, code, handle;
     int mailbox, waits;                     /* ours; an answer is due */
+    int layout;                             /* the layout is asked for and not there: cad_rawph_gui */
     int over;                               /* to be given back as soon as nothing is under way */
     u32 serial, t0, load_ms, make_ms;
     u32 want, sent, made;                   /* the looks: the newest given, the one under way, the one the picture has */
@@ -137,7 +138,8 @@ static void failed(u32 why, u32 code)
  * ready for the next shot (CapBuf_TakeBuff, PREPARES_TAKE_PIC) */
 static u32 waits_for(void)
 {
-    if (photo->large(self, 1) != 1)
+    rp.layout = photo->large(self, 1) != 1;
+    if (rp.layout)
         return 1;
     if (api->card_busy())
         return 2;
@@ -273,6 +275,14 @@ void cad_rawph_service(void)
         make();
 }
 
+/* Core changes the layout as the UI reads the picture mode, and only while no image memory is in use. Nothing in Studio
+ * reads it while a photo just stands there */
+void cad_rawph_gui(void)
+{
+    if (rp.state == OMK_RAWPH_WAIT && rp.layout && !rp.over)
+        cad_pm_read();
+}
+
 int cad_rawph_open(omk_mod *m, const char *folder, const char *name)
 {
     static const char root[] = "C:\\DCIM\\";
@@ -310,6 +320,7 @@ int cad_rawph_open(omk_mod *m, const char *folder, const char *name)
     if (cad_raw_studio(1))
         return -2;
     rp.who = m;
+    rp.layout = 0;
     rp.said = rp.why = rp.code = rp.want = rp.sent = rp.made = 0;
     rp.over = 0;
     rp.state = OMK_RAWPH_WAIT;

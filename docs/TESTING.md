@@ -66,7 +66,7 @@ A new card gets the host tests and the emulator cases for what changed, not the 
 
 A change to the RAW edit in Play (`raw.c`, `rawshot.h`, `rawedit.h`) also gets `python3 omkit/emu/raw_edit.py`, seven cases in about two
 minutes, on OM-Emu's `main` with `omkit/emu/om-emu-raw-play.patch`.
-A change to a photo's RAW in Studio (`rawphoto.c`, `photoraw.h`, core patch 0058) gets `node omkit/emu/studio_raw.mjs EMU BUILD OUT`, about 40 seconds (`SCREENS=1` draws
+A change to a photo's RAW in Studio (`rawphoto.c`, `photoraw.h`, core patch 0058) gets `node omkit/emu/studio_raw.mjs EMU BUILD OUT` and the same with `colour` after `OUT`, about 40 seconds each (`SCREENS=1` draws
 the real screens). `BUILD` holds `OMKit/` and an unpacked debug card as `card-camera-debug/`.
 
 | Change | What `pick.py` gives | Time |

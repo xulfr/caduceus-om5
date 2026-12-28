@@ -1,6 +1,6 @@
 # OM-5 firmware development handover
 
-State at 2026-12-27. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
+State at 2026-12-28. Keep this file under 100 lines and replace what changes: every session reads it, and rereads it
 on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Where the work is
@@ -42,6 +42,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **The photo card** (`caduceus3-0057-fc88f5a3-debug-effects-strip.zip`, branch `claude/project-thread-977lcz`, SHA-256 `cc9d7b40…1161`): card 0056-`f19f827a` with a saved photo
   in place of Live View in Studio (patch 0057, D118, D119) and recipes on a RAW in Play (D120; D118 on its own branch). Steps 18 to 38 of `omkit3/CAMERA-TRIAL.md`. **Not
   camera-tested.** It replaces 0056-`13fcebd5` (`claude/project-thread-lh8t9v`) and 0057-`6b5b250d` (`claude/project-thread-3d7fuz`), one feature each.
+
+- **The RAW preview card** (0058, branch `claude/project-thread-dd9yrj`, on top of the photo card): a photo under Studio is developed from its own RAW with the recipe when the dial rests, with
+  a close-up at full size (patch 0058, CADDRV 0.4, CADCOLOR 0.70, D121-D126, [research](research/OM5II-RAW-PREVIEW-IN-STUDIO-2026-12-27.md)). Steps R1 to R10. **Not camera-tested**, and the
+  emulator only stands in for the reading and the development.
 
 ## Active work
 
