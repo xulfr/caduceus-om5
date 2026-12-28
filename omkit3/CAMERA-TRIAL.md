@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## The photo's own RAW in Studio (2026-12-28)
 
-Card `caduceus3-0058-...-debug-effects-strip.zip`: the photo card (0057-`fc88f5a3`) with one thing more. A photo opened in Studio is still shown from its JPEG while a dial turns; when the
+Card `caduceus3-0058-12642794-debug-effects-strip.zip`: the photo card (0057-`fc88f5a3`) with one thing more. A photo opened in Studio is still shown from its JPEG while a dial turns; when the
 dial rests, the camera develops the photo's own RAW with the recipe and shows that (D121 to D126). R1 to R10 here; the photo card's 18 to 38 and card 0056's 1 to 17 are below. Nothing to
 flash. Host tests and the emulator only: **not camera-tested.** The emulator reads and develops no RAW, so the seconds and the colours are seen here for the first time.
 
