@@ -48,9 +48,33 @@ static int lb_skip(const omk_api *api, omk_file *f, u32 n)
     return 1;
 }
 
+static const omk_cardread *cards;
+
+void bank_cards_use(const omk_cardread *svc)
+{
+    cards = svc;
+}
+
+omk_file *bank_open(const omk_api *api, omk_mod *m, const char *path)
+{
+    char dir[9];
+    u32 n = 0, i;
+
+    while (path[n] && path[n] != '\\')
+        n++;
+    if (!path[n])
+        return api->file_open(m, path, "r");
+    if (!cards || n >= sizeof(dir))
+        return 0;
+    for (i = 0; i < n; i++)
+        dir[i] = path[i];
+    dir[n] = 0;
+    return cards->open(m, dir, path + n + 1);
+}
+
 u32 bank_file(const omk_api *api, omk_mod *m, const char *path, const char *part, u8 *buf, u32 cap)
 {
-    omk_file *f = api->file_open(m, path, "r");
+    omk_file *f = bank_open(api, m, path);
     u8 head[8], entry[20], extra;
     u32 got, n, size = 0, off = 0, at;
 
@@ -220,13 +244,17 @@ static int om3_curves_ok(const u8 *b, u32 len)
         for (u32 i = 0; i < 6; i++)
             if (!lb_in(lb_s8(e[12 + i]), 7))
                 return 0;
-        if (e[11] >> 4 || e[19] > 10 || (lb16(b + 4) == 1 && (e[18] || e[19])))
+        /* +18 grain, size and radius: bit 7 set when any is. +19 Color Channels: a swap 1..5; black and white 6..14 with
+         * its filter's level in bits 4 and 5 (v0.42) */
+        if (e[11] >> 4 || (lb16(b + 4) == 1 && (e[18] || e[19])) ||
+            (e[18] && (!(e[18] & 0x80) || (e[18] & 7) > 5 || (e[18] & 0x18) == 0x18)) ||
+            (e[19] > 5 && (e[19] >= 0x40 || (e[19] & 15) < 6 || (e[19] & 15) == 15)))
             return 0;
     }
     return 1;
 }
 
-/* Look j's entry onto it, while it was made for this record. 1 - the look has a Channel Swap */
+/* Look j's entry onto it, while it was made for this record. 1 - the look has a Channel Swap or is black and white (Color Channels) */
 static int om3_curve(const u8 *e, const u8 *record, struct recipe *r)
 {
     static const signed char radius[4] = {0, -1, 0, 1};         /* Bloom, Tight, Medium, Wide: near enough */

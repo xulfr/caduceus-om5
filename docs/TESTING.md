@@ -67,6 +67,9 @@ A new card gets the host tests and the emulator cases for what changed, not the 
 A change to the RAW edit in Play (`raw.c`, `rawshot.h`, `rawedit.h`) also gets `python3 omkit/emu/raw_edit.py`, seven cases in about two
 minutes, on OM-Emu's `main` with `omkit/emu/om-emu-raw-play.patch`.
 
+A change to `core.card_read` or `replaced.c` (patch 0060), or to `folder_looks` in `cadcolor.c`, also gets `python3 omkit/emu/usb_looks.py`: a look file
+in `OM3MOD` changed over the USB cable, four cases in under a minute.
+
 | Change | What `pick.py` gives | Time |
 |---|---|---|
 | documentation, host tests | nothing | 0 |

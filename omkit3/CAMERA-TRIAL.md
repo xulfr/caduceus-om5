@@ -36,6 +36,28 @@ host tests only: **not camera-tested.** Copy your `OMKIT/CADCOLOR` folder to you
 Not faults: glow, grain, halation, clarity, sharpness and a recipe's Kelvin number stay in the photo. A shot within a quarter of a second of a change of recipe can have the other
 one's name. `[CADCOLOR] remember = off` in `OMKIT.INI` writes nothing into photos (the name can be read by whoever gets the file).
 In the log: `EXIF UserComment: Caduceus ..` at a change of recipe; `photo: .. shown, .. its recipe taken off`.
+## One card in several cameras (2026-12-28)
+
+Card `caduceus3-0060-e5b26db3-debug-effects-strip.zip`: the photo card `0057-fc88f5a3` with patch 0060, by which Studio reads the OM-3's and the E-P7's look files in those
+cameras' own folders on the card (D140 to D142). Nothing to flash. Emulator and host tests only: **not camera-tested.** C1 to C8 need no other camera: the folder
+and a look file are enough (`FILMS.BIN` from Caduceus for OM-3, `LOOKS.BIN` from Caduceus for E-P7, or either saved by LookLab).
+
+Copy `OMKIT/CADCOLOR` from your present card first (your recipes). Delete `FILMS.BIN` there if you had put one in: it goes before the folders.
+
+C1. The card as it is, no `OM3MOD` and no `EP7MOD`: start-up, the first photo and Studio's lists are as on the photo card.
+C2. Camera off, the card in the computer: make a folder `OM3MOD` at the top of the card and put `FILMS.BIN` in it. Colour lists that file's looks, in
+    place of the built-in ones; your recipes and the films are still there. Switch on and shoot at once: is the first photo as quick as before?
+C3. Use one of the looks and take a photo. Edit another, go back to the list, off and on: the edit, and a star, are still there.
+C4. On the computer: `OM3MOD` holds the same one file, with its old date.
+C5. **USB cable**, the camera on, Storage: replace `OM3MOD/FILMS.BIN` with another one, eject, pull the cable. The camera restarts by itself once and Studio has the new looks.
+    The same again with nothing changed: no restart.
+C6. Add `EP7MOD` with the E-P7's `LOOKS.BIN`: the OM-3's looks stay. `other_looks = ep7` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`: the E-P7's come. Take that line out again.
+C7. The OM-3's file from its v0.42 or later with a black and white film in it: that film is not listed, the others have their curves.
+C8. Delete both folders: the built-in looks are back, with your recipes.
+C9. Only with an OM-3 or an E-P7 at hand: the same card in both, a few photos in each, in turn. Each camera's looks, settings and photos are as they were left.
+
+In the log: C2 `OM3MOD\FILMS.BIN: 20 looks from the OM-3`; C5 `card: the OMKit files were replaced while this run went on (C:\OM3MOD\FILMS.BIN)`, or without a change
+`its OMKit files are the ones this run loaded`.
 
 ## Both photo features on one card (2026-12-27)
 

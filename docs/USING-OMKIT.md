@@ -40,6 +40,11 @@ From the release after v0.3.0-alpha1, a look file from Caduceus for OM-3 (`FILMS
 copy it into `OMKIT/CADCOLOR` as it is, beside `STUDIO.BIN`. Studio then lists its looks; delete it to go back. LookLab
 opens and saves these files ([what carries over](FORMATS.md#looks-from-other-cameras)).
 
+**One card in several cameras.** On a card that also has the OM-3's folder `OM3MOD` or the E-P7's `EP7MOD`, copy nothing: Studio
+reads the look file there, never writes to it, and lists its looks in place of the built-in ones. With both folders the OM-3's
+is used. A look file in `OMKIT/CADCOLOR` goes before either: delete an old copy there. To choose, put `other_looks = om3`,
+`ep7` or `off` under `[CADCOLOR]` in `OMKIT/OMKIT.INI`. Changes made on the other camera itself are not in its file.
+
 ## Known issues
 
 - **A frozen camera does not restart itself:** take the battery out. Send the log afterwards.

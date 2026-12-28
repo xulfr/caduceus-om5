@@ -156,7 +156,8 @@ CADCOLOR reads it with the same checks (<a href="https://github.com/xulfr/caduce
 <section class="card">
 <h2 id="looks-from-other-cameras">Looks from other cameras</h2>
 <p>Since CADCOLOR 0.66 (after v0.3.0-alpha1; not camera-tested) Studio also reads the look files of the other two Caduceus
-projects, unchanged and under their own names, from <code>C:\OMKIT\CADCOLOR</code>:</p>
+projects, unchanged and under their own names, from <code>C:\OMKIT\CADCOLOR</code>, and since CADCOLOR 0.70 also where those cameras
+keep them, <code>C:\OM3MOD</code> and <code>C:\EP7MOD</code>, so that one card serves more than one camera:</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -187,8 +188,18 @@ projects, unchanged and under their own names, from <code>C:\OMKIT\CADCOLOR</cod
 </tr>
 </tbody>
 </table></div>
-<p>The first valid one is used, in the order <code>FILMS.BIN</code>, another camera's <code>LOOKS.BIN</code>, <code>STUDIO.BIN</code>, our own <code>LOOKS.BIN</code>. The
-formats are described by their projects: <a href="https://github.com/androidfanman/caduceus-om3/blob/main/docs/FORMATS.md">OM-3</a>,
+<p>The first valid one is used, in this order:</p>
+<ol>
+<li>in <code>OMKIT\CADCOLOR</code>: <code>FILMS.BIN</code>, then another camera's <code>LOOKS.BIN</code></li>
+<li>in <code>OM3MOD</code>: <code>FILMS.BIN</code>, then <code>LOOKS.BIN</code>; <code>CURVES.BIN</code> beside them, where <code>FILMS.BIN</code> does not hold it</li>
+<li>in <code>EP7MOD</code>: <code>LOOKS.BIN</code></li>
+<li>in <code>OMKIT\CADCOLOR</code>: <code>STUDIO.BIN</code>, then our own <code>LOOKS.BIN</code></li>
+</ol>
+<p>One file at a time: looks of two files are not mixed. So a copy in <code>OMKIT\CADCOLOR</code> hides a newer file in <code>OM3MOD</code>. <code>[CADCOLOR]
+other_looks</code> chooses: <code>auto</code> (2 and 3, the default), <code>om3</code> (2 alone), <code>ep7</code> (3 alone), <code>off</code> (neither). The two folders are only
+read: recipes, stars and edits made in Studio are saved in <code>OMKIT\CADCOLOR</code>. What the other cameras change in the camera is
+not in these files (the OM-3 keeps it in its own memory, the E-P7 in <code>BUNDLES.BIN</code>), so Studio shows the looks as LookLab or the
+Control Panel wrote them. The log names the file: <code>OM3MOD\FILMS.BIN: 20 looks from the OM-3</code>. The formats are described by their projects: <a href="https://github.com/androidfanman/caduceus-om3/blob/main/docs/FORMATS.md">OM-3</a>,
 E-P7 (<code>tools/ep7_looks_bin.py</code> and <code>docs/LOOK_FORMAT_V4.md</code> in
 <a href="https://github.com/cakelesscoder/caduceus-ep7">caduceus-ep7</a>). Reader: <code>omkit3/modules/cadcolor/lookbank.c</code>. LookLab reads
 and writes both (<code>looklab/bank.js</code>); every look file the two projects had released by 2026-12-23 came back byte for byte.</p>
@@ -246,7 +257,7 @@ and writes both (<code>looklab/bank.js</code>); every look file the two projects
 </table></div>
 <p>Not carried over: noise reduction, lens shading correction, border, grain size and film ISO (OM-3), the base curve and
 lens correction (E-P7). Left out whole, because they would be a different picture: monochrome looks (E-P7) and looks with
-a Channel Swap (OM-3); the log gives their number. The same numbers do not promise the same colours: each camera has its
+a Channel Swap or in black and white (OM-3, Color Channels); the log gives their number. The same numbers do not promise the same colours: each camera has its
 own colour engine, and nobody has compared photos.</p>
 <p>The other way round, the OM-3 and the E-P7 read only their own file. There is no single file all three take; <code>FILMS.BIN</code>
 is good for the OM-3 and the OM-5, the E-P7's <code>LOOKS.BIN</code> for the E-P7 and the OM-5, and LookLab turns one into the other.</p>

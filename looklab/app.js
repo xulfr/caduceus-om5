@@ -13,10 +13,10 @@ const MAX_FILMS = 10, NAME_MAX = 12;
 const TARGETS = {
   om5: { file: 'STUDIO.BIN', max: MAX_FILMS, make: (films) => looksBin(films.map(forStudioBin)), put: 'On the SD card, replace the one in OMKIT/CADCOLOR.',
     hint: 'For the current release of Caduceus for OM-5. Put it in the folder OMKIT/CADCOLOR, over the one there. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
-  om3: { file: 'FILMS.BIN', max: 20, make: BANK.filmsBin, put: 'OM-3: OM3MOD. OM-5: OMKIT/CADCOLOR.',
-    hint: 'The same file for both cameras, with all the settings. OM-3: the folder OM3MOD (Caduceus for OM-3 v0.41 or later). OM-5: the folder OMKIT/CADCOLOR, beside STUDIO.BIN, which it goes before (needs a release after v0.3.0-alpha1).' },
-  ep7: { file: 'LOOKS.BIN', max: 32, make: BANK.ep7Bin, put: 'E-P7: EP7MOD. OM-5: OMKIT/CADCOLOR.',
-    hint: 'The same file for both cameras. E-P7: the folder EP7MOD. OM-5: the folder OMKIT/CADCOLOR, beside STUDIO.BIN, which it goes before (needs a release after v0.3.0-alpha1).' },
+  om3: { file: 'FILMS.BIN', max: 20, make: BANK.filmsBin, put: 'OM-3: OM3MOD. OM-5: OM3MOD too, or OMKIT/CADCOLOR.',
+    hint: 'The same file for both cameras, with all the settings. OM-3: the folder OM3MOD (Caduceus for OM-3 v0.41 or later). OM-5 (a release after v0.3.0-alpha1): it is read there too, so one card does for both; or put it in OMKIT/CADCOLOR, which goes before OM3MOD and STUDIO.BIN.' },
+  ep7: { file: 'LOOKS.BIN', max: 32, make: BANK.ep7Bin, put: 'E-P7: EP7MOD. OM-5: EP7MOD too, or OMKIT/CADCOLOR.',
+    hint: 'The same file for both cameras. E-P7: the folder EP7MOD. OM-5 (a release after v0.3.0-alpha1): it is read there too, so one card does for both; or put it in OMKIT/CADCOLOR, which goes before EP7MOD and STUDIO.BIN.' },
 };
 const RANGE = { hue: 7, light: 7, sat: 5, wb: 7, contrast: 2, sharpness: 2, shading: 5, tone: 7 };
 const SAMPLES = [['frames', 'Picture frames'], ['portrait', 'Portrait'], ['taxi', 'Yellow taxi'], ['meadow', 'Mountain meadow'], ['ocean', 'Harbour']];
