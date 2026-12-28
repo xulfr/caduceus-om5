@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path
 
 import numpy as np
-from fenykl.dsp import A, B, F2, G, L0, L1, L2, L3, LOAD, NOP, O, OP, S0, S1, S2, S3, U, X0, X1, assemble, li, to
+from fenykl.dsp import A, B, F1, F2, G, L0, L1, L2, L3, LOAD, NOP, O, OP, S0, S1, S2, S3, U, X0, X1, assemble, li, to
 
 import routines as r
 from kernel import Kernel, V, phys
@@ -30,6 +30,10 @@ PLANE = 64                                   # vectors from one plane's samples 
                                              # halves changed over
 TERMS = 6
 PARAM_BYTES = 16
+CENTRE = F1[13]                               # 256: two rows of neutral Cb or Cr
+SWAP = L3[13]                                # lanes 1, 0: a vector's halves changed over
+COEFF = [F2[8 + i] for i in range(4)]
+KEPT = (CENTRE, SWAP, *COEFF)                # what 'constants' sets, left alone by the loops
 
 
 class Pass(Kernel):
@@ -55,8 +59,8 @@ def spread():
     """Two source rows to Y, Cb and Cr samples. Entry: passes (64 pixels), first row, second row, output (vectors).
     Output: plane by plane PLANE vectors apart, a vector of neighbours' sums, and 32 on the same with its halves changed"""
     count, pa, pb, dst = B[1], (B[2], A[31]), (B[3], A[30]), (B[4], A[29])
-    carry, swap = [U[12], U[13], U[14]], L3[13]
-    k = Pass(18, fixed=(*r.reserved(), count, *pa, *pb, *dst, *carry, swap))
+    carry = [U[12], U[13], U[14]]
+    k = Pass(18, fixed=(*r.reserved(), *KEPT, count, *pa, *pb, *dst, *carry))
     loads, rows = [], []
     for i in range(4):
         a, b, s = V(L0), V(L0), V(L3)
@@ -77,14 +81,14 @@ def spread():
     planes = [(y, y_)]
     for odd in (0, 1):
         c, d, d_ = unzip(odd, *cs, V(L1)), V(L3), V(L0)
-        k.op('S1', lambda _, c=c: S1.sub_imm_ss(phys(c), 256), (c,), (d, d_), 1)
+        k.op('S1', lambda _, c=c: S1.sub_t_ss(phys(c), CENTRE), (c,), (d, d_), 1)
         planes.append((d, d_))
     stores = []
     for p, (x, x_) in enumerate(planes):
         before, o, s, h = V(L0), V(O), V(L3), V(O)
         k.op('S3', lambda _, p=p, x=x: S3.shift_save_hi(phys(x), carry[p], 15), (x,), (before, carry[p]), 0)
         k.op('S0', lambda _, x_=x_, before=before: S0.add_ss(phys(x_), phys(before)), (x_, before), (o, s), 1)
-        k.op('S3', lambda _, s=s: S3.blk16(swap, phys(s)), (s,), h, 1)
+        k.op('S3', lambda _, s=s: S3.blk16(SWAP, phys(s)), (s,), h, 1)
         for i, v in enumerate((o, h)):
             run = p * PLANE + i * 32
             stores.append(k.lane_store(dst[1], lambda t, run=run: run - back(t), v))
@@ -103,15 +107,15 @@ def pick():
     table, its vector from the list (16 bits, counted from the plane's first)"""
     base, tab, dst, places = B[2], (B[3], A[31]), (B[4], A[30]), (B[5], G[29])
     count = B[1]
-    k = Pass(3 * TERMS + 3 * TERMS // 3 + 6, fixed=(*r.reserved(), count, base, *tab, *dst, *places))
+    k = Pass(3 * TERMS + 3 * TERMS // 3 + 6, fixed=(*r.reserved(), *KEPT, count, base, *tab, *dst, *places))
     acc, loads, tabs, reads = [None] * 3, [], [], []
     for n in range(TERMS):
         lanes, at, off = V(L3), V(A), V(B)
-        reads.append(k.put('OP', lambda t, n=n: OP.ldh(places[1], n - TERMS * word(t)), 0, 20,
+        reads.append(k.put('OP', lambda t, n=n: OP.ldh(places[1], n - TERMS * word(t)), 4 * n, 4 * n + 9,
                            results=((off, OP, 3),), late=False))
         k.put('X1', lambda _, off=off: X1.add(base, phys(off)), off.t + 1, off.t + 20, results=((at, X1, 0),), uses=(off,),
               late=False)
-        tabs.append(k.lane_load(tab[1], lambda t, n=n: (n - TERMS * ahead(t)) & 0x7ff, lanes, at.t - 3, at.t + 9))
+        tabs.append(k.lane_load(tab[1], lambda t, n=n: (n - TERMS * ahead(t)) & 0x7ff, lanes, at.t - 3, at.t + 30))
         for p in range(3):
             v, got = V(L3), V(L0)
             k.lane_load(at, p * PLANE, v, at.t + 1, at.t + 30)
@@ -134,13 +138,13 @@ def pick():
 def colour():
     """Samples to R G B 0 bytes. Entry: samples' first vector (Y, then Cb and Cr ACROSS vectors on each), output vector"""
     count, src, dst = B[1], (B[2], A[31]), (B[3], A[30])
-    k = Pass(12, fixed=(*r.reserved(), count, *src, *dst, *F2[8:12]))
+    k = Pass(12, fixed=(*r.reserved(), *KEPT, count, *src, *dst))
     y, cb, cr = V(L0), V(L2), V(L2)
     loads = [k.lane_load(src[1], lambda t, p=p: (p * ACROSS - ahead(t)) & 0x7ff, v, p, p + 9) for p, v in enumerate((y, cb, cr))]
 
     def part(c, coeff):
         lo, hi, out = V(L1), V(L1), V(L0)
-        k.put('S2', lambda _: S2.mul_t(phys(c), F2[coeff]), c.t + 1, c.t + 20,
+        k.put('S2', lambda _: S2.mul_t(phys(c), COEFF[coeff]), c.t + 1, c.t + 20,
               results=((lo, S2, 1), (hi, r.S2_HI, 1)), uses=(c,), late=False)
         k.op('S1', lambda _: S1.frnd_t_ss(phys(hi), phys(lo), r.SHIFT), (hi, lo), out, 1)
         return out
@@ -151,18 +155,18 @@ def colour():
         k.op('S0', lambda _: S0.clamp0_imm(phys(x), 255), (x,), out, 1)
         return out
     red, green, blue, half = V(L1), V(L1), V(L1), V(L0)
-    a = part(cr, 8)
+    a = part(cr, 0)
     k.op('S0', lambda _: S0.add_ss(phys(y), phys(a)), (y, a), red, 1)
-    b = part(cb, 9)
+    b = part(cb, 1)
     k.op('S0', lambda _: S0.sub_ss(phys(y), phys(b)), (y, b), half, 1)
-    c = part(cr, 10)
+    c = part(cr, 2)
     k.op('S0', lambda _: S0.sub_ss(phys(half), phys(c)), (half, c), green, 1)
-    d = part(cb, 11)
+    d = part(cb, 3)
     k.op('S0', lambda _: S0.add_ss(phys(y), phys(d)), (y, d), blue, 1)
     red, green = level(red), level(green)
     high, rg, b0, x = V(L1), V(L3), V(L3), V(L0)
     k.op('S1', lambda _: S1.shl_imm(phys(green), 8), (green,), high, 1)
-    k.op('S1', lambda _: S1.or_(phys(red), phys(high)), (red, high), rg, 1)
+    k.op('S1', lambda _: S1.or_(phys(red), phys(high)), (red, high), rg, 0)
     k.op('S1', lambda _: S1.rnd_imm(phys(blue), 3), (blue,), x, 1)
     k.op('S0', lambda _: S0.clamp0_imm(phys(x), 255), (x,), b0, 1)
     stores = []
@@ -179,9 +183,9 @@ def colour():
 
 def constants():
     """Entry: nothing. What the loops above keep: the factors, their shift, and the lanes that change a vector's halves"""
-    w = [li(F2[8 + i], c) for i, c in enumerate((CR_R, CB_G, CR_G, CB_B))] + [li(r.SHIFT, 13)]
+    w = [li(COEFF[i], c) for i, c in enumerate((CR_R, CB_G, CR_G, CB_B))] + [li(r.SHIFT, 13), li(CENTRE, 256)]
     # lane number < 1: only the first two lanes count for blk16; 1, 0
-    w += [S3.lane() | to(L1[0], S3), S1.xor_imm(L1[0], 1), to(L3[13], S1)]
+    w += [S3.lane() | to(L1[0], S3), S1.xor_imm(L1[0], 1) | to(SWAP, S1)]
     return w + r.tail(1)
 
 
