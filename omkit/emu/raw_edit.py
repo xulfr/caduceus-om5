@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """OM-Emu runs of the recipes on a RAW in Play (omkit3/DECISIONS.md D120; omkit3/ext/caddrv/raw.c, cadcolor's rawedit.h),
-with the whole card started by the camera's own FastEndCb on OM-Emu's main (session.mjs --card-dir), not by sess.mjs.
+and the note of the recipe in a photo (D130), with the whole card started by the camera's own FastEndCb on OM-Emu's main (session.mjs --card-dir), not by sess.mjs.
 
     git -C EMU apply omkit/emu/om-emu-raw-play.patch      (once: the picture in Play is a RAW, its edit is answered)
     python3 omkit/emu/raw_edit.py --emu EMU --build BUILD --out NEW_DIR [--case NAME ...] [--jobs N]
@@ -29,9 +29,22 @@ START = ('wait:1500 write:0x61e43b88=00f00000 write:0xa26e2694=ff030000 write:0x
 LIST = 'wait:1500 write:0x60f3f559=00cb write:0x60f3f715=cbcb s2 wait:1500 play wait:1000 ok wait:500 ok wait:800'
 FRONT, REAR, OK, MENU = 'main_dial:%+d wait:2500', 'sub_dial:%+d wait:2500', 'ok wait:2500', 'menu wait:1500'
 S_AT, S_SIZE = 0x7000, 0x340
+NOTE_AT, NOTE_SIZE = 0xf7c, 125             # the EXIF UserComment, D130
 FILL = {'fn': '0x614ce7d9', 'space': 'runtime', 'scratch': 36864, 'regs': {'a0': 'scratch'},
-        'mem': [['scratch+4', '=scratch+256'], ['scratch+16', '9200']], 'read': [['scratch+%d' % (256 + S_AT), S_SIZE]],
-        'limit': 3000000}
+        'mem': [['scratch+4', '=scratch+256'], ['scratch+16', '9200']],
+        'read': [['scratch+%d' % (256 + S_AT), S_SIZE], ['scratch+%d' % (256 + NOTE_AT), NOTE_SIZE]], 'limit': 3000000}
+
+
+def carried(text):
+    """Our hook alone (0x614ce874), S with what the RAW's own UserComment left in it: the lab's edit has no RAW to read"""
+    note = (b'ASCII\0\0\0' + text.encode().ljust(NOTE_SIZE - 8)).hex()
+    return {**FILL, 'entry': '0x614ce874', 'stops': ['0x614ce879'], 'regs': {'a2': 'scratch+256', 'a3': 'scratch'},
+            'mem': [['scratch+%d' % (256 + NOTE_AT), note]]}
+
+
+# an older recipe's note, and somebody else's text
+OLD, OTHER = 'Caduceus Old: 12345', 'Holiday 2026'
+FILLS = {'fill': FILL, 'old': carried(OLD), 'other': carried(OTHER)}
 ALLOC = 'read:0xa263fbd4:2'
 # Studio from the control panel (run_strip.py's OPEN): the Colour list, a recipe, Up, "See it on a photo", OK, a half-press
 PHOTO = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 '
@@ -67,6 +80,24 @@ CASES = {
 }
 
 
+# the looks (from 0) whose recipe the new JPEG notes (D130): colour ones given by the dials. Not `effects`: those curves
+# wait for the camera's gamma, which OM-Emu's edit never tells
+NOTED = {'dials': {1, 2}, 'save': {0}, 'in-use': {1}, 'after-photo': {0}}
+
+
+# D130, a photo's own way: a recipe put on a Colour Profile in Studio, then the camera's reader of the shooting parameters
+# (0x602c8139, past its look-up of the shot's block, with core's hook in it) on an empty block, and the camera's EXIF
+# builder (0x6033085c) on what it gave. OM-Emu's own `s2` photo runs neither
+APPLY = ('wait:1500 write:0x608442e6=dff01c s1 ok ok wait:1500 sub_dial:+2 wait:1000 main_dial:+1 wait:1000 ok wait:3000')
+BLOCK, HEAD = 36864, 24576
+READER = {'fn': '0x602c8139', 'entry': '0x602c8149', 'space': 'runtime', 'scratch': BLOCK, 'frame': [0xf0, 20],
+          'regs': {'d3': 'scratch'}, 'read': [['scratch', BLOCK]], 'limit': 6000000}
+BUILDER = {'fn': '0x6033085c', 'entry': '0x6033085c', 'space': 'runtime', 'scratch': BLOCK + 2 * HEAD, 'frame': [0xf0, 48],
+           'regs': {'a0': 'scratch', 'a1': 'scratch+%d' % BLOCK}, 'read': [['scratch+%d' % BLOCK, HEAD]], 'limit': 9000000}
+# what `shot` gives (its recipe is `noted`'s photo's: a change of the note's format has to change this line too)
+NOTE = 'Caduceus Fuji C200: }>*1&*eJHg'
+
+
 def session(a, out, steps, folder):
     """steps by OM-Emu's session.mjs in the new directory out, on the card folder: (its lines, CORE.LOG)"""
     out.mkdir(parents=True, exist_ok=True)
@@ -89,12 +120,11 @@ def session(a, out, steps, folder):
 def run(a, name, write_at):
     steps, want, requests, said = CASES[name]
     out = a.out / name
-    fill = a.out / 'fill.json'
     tokens, n = ((PHOTO % (out / 'photo.png') + ' ' if name == 'after-photo' else '') + LIST).split(), 0
     for s in steps:
         if s == LOOK:
             n += 1
-            tokens += [f'shot:{out / f"{n}.png"}', f'call:@{fill}', ALLOC]
+            tokens += [f'shot:{out / f"{n}.png"}', *(f'call:@{a.out / k}.json' for k in FILLS), ALLOC]
         elif s.startswith('profile:'):      # the picture mode as the UI writes it, through core's profile service
             tokens += [f'call:{write_at[0]:#x}:d0=111,d1=0,a0={write_at[1]:#x},a1={s[8:]},space=runtime,frame=0/4,limit=6000000',
                        'wait:3000']
@@ -115,16 +145,24 @@ def run(a, name, write_at):
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(data)
     lines, asked, log = session(a, out, tokens, folder)
-    got, bad = [], []
+    got, notes, bad = [], [], []
     for d in lines:
         if d.get('reads'):
-            s = bytes.fromhex(d['reads'][0]['hex'])
-            got.append([s[0x3f], s[0x5d]])
+            s, c = (bytes.fromhex(r['hex']) for r in d['reads'])
+            if len(notes) % len(FILLS) == 0:
+                got.append([s[0x3f], s[0x5d]])
+            notes.append(c[8:].rstrip(b' \0').decode('ascii', 'replace') if c[:8] in (b'ASCII\0\0\0', bytes(8)) else repr(c))
         elif d.get('token') == ALLOC:
             got[-1].append(int.from_bytes(bytes.fromhex(d['hex'])[:2], 'little'))
     got = [tuple(g) for g in got]
     if got != want:
         bad.append(f'(mode, number, layout) {got}, not {want}')
+    for n in range(len(got)):               # a recipe's note takes the place of any other; without one ours goes, others' stay
+        none, old, other = notes[n * len(FILLS):][:len(FILLS)]
+        ours = none.startswith('Caduceus ')
+        if (none, old, other) != ((none,) * 3 if ours else ('', '', OTHER)) or ours != (n in NOTED.get(name, ())):
+            bad.append(f'look {n + 1}: comments {none!r}, {old!r}, {other!r}')
+    (out / 'notes.txt').write_text('\n'.join(notes) + '\n')
     asked = [i for i in asked if 402 <= i <= 405]
     if asked != requests:
         bad.append(f'requests {asked}, not {requests}')
@@ -141,26 +179,75 @@ def run(a, name, write_at):
     return not bad
 
 
+def shot(a, _):
+    """The note in the EXIF of the next photo, by the camera's own code"""
+    def call(name, request, steps):
+        out = a.out / 'shot' / name
+        out.mkdir(parents=True)
+        (out / 'call.json').write_text(json.dumps(request))
+        lines, _, _ = session(a, out, [*steps.split(), f'call:@{out / "call.json"}'], a.build / 'card-camera-debug')
+        return bytes.fromhex(next(d for d in lines if d.get('reads'))['reads'][0]['hex'])
+
+    def entries(at):
+        n = int.from_bytes(tiff[at:at + 2], 'little')
+        return {int.from_bytes(tiff[i:i + 2], 'little'): (int.from_bytes(tiff[i + 4:i + 8], 'little'), int.from_bytes(tiff[i + 8:i + 12], 'little'))
+                for i in range(at + 2, at + 2 + 12 * n, 12)}
+
+    block = call('reader', READER, APPLY)
+    tiff = call('builder', {**BUILDER, 'mem': [['scratch', block.hex()]]}, 'wait:100')
+    n, at = entries(entries(8)[0x8769][1]).get(0x9286, (0, 0))
+    text = tiff[at:at + n]
+    ok = n == NOTE_SIZE and text == b'ASCII\0\0\0' + NOTE.encode().ljust(NOTE_SIZE - 8)
+    print(f'shot: {"ok" if ok else f"FAILED: UserComment {text!r}"}', flush=True)
+    return ok
+
+
+def noted(a, _):
+    """A photo with that note in Studio: read, its recipe taken off, both said in CORE.LOG and on the screen (photo.png)"""
+    out = a.out / 'noted'
+    folder = Path(shutil.copytree(a.build / 'card-camera-debug', out / 'card'))
+    tests = HERE.parents[1] / 'omkit3/modules/cadcolor/tests'
+    f = folder / 'DCIM/101OMSYS/PC260002.JPG'
+    f.parent.mkdir(parents=True)
+    (out / 'make.c').write_text(f'''#include <stdio.h>
+#include <string.h>
+#include "omk_api.h"
+#include "photo_fixture.h"
+#include "photo_noted.h"
+int main(void) {{ static u8 b[NOTED_MAX]; return !fwrite(b, photo_noted(b, "{NOTE}", 9), 1, stdout); }}
+''')
+    subprocess.run(['gcc', '-I', a.build / 'OMKit/src/sdk/include', '-I', tests, out / 'make.c', '-o', out / 'make'], check=True)
+    f.write_bytes(subprocess.run([out / 'make'], check=True, capture_output=True).stdout)
+    _, _, log = session(a, out, (PHOTO % (out / 'photo.png')).split(), folder)
+    said = re.search(r'photo: 101OMSYS.PC260002.JPG shown.*its recipe taken off', log)
+    print(f'noted: {"ok" if said else "FAILED: " + str(re.findall(r"photo: .*", log))}', flush=True)
+    return bool(said)
+
+
+OWN = {'shot': shot, 'noted': noted}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--emu', type=Path, required=True)
     p.add_argument('--build', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--case', action='append', choices=CASES)
+    p.add_argument('--case', action='append', choices=[*CASES, *OWN])
     p.add_argument('--jobs', type=int, default=2)
     a = p.parse_args()
     a.emu, a.build, a.out = a.emu.resolve(), a.build.resolve(), a.out.resolve()
     if 'OMEMU_RAW_PLAY' not in (a.emu / 'emu/src/lab/camapp.mjs').read_text():
         sys.exit(f'{a.emu}: apply omkit/emu/om-emu-raw-play.patch first')
     a.out.mkdir(parents=True)
-    (a.out / 'fill.json').write_text(json.dumps(FILL))
-    names, write_at = a.case or list(CASES), None
-    if any(s.startswith('profile:') for n in names for s in CASES[n][0]):
+    for k, f in FILLS.items():
+        (a.out / f'{k}.json').write_text(json.dumps(f))
+    names, write_at = a.case or [*CASES, *OWN], None
+    if any(s.startswith('profile:') for n in names if n in CASES for s in CASES[n][0]):
         lines, _, _ = session(a, a.out / 'places', [f'read:{UI_VT:#x}:4', f'read:{UI_OBJ:#x}:4'],
                               a.build / 'card-camera-debug')
         write_at = [int.from_bytes(bytes.fromhex(d['hex']), 'little') for d in lines if 'hex' in d][-2:]
     with ThreadPoolExecutor(a.jobs) as pool:
-        ok = list(pool.map(lambda n: run(a, n, write_at), names))
+        ok = list(pool.map(lambda n: OWN[n](a, n) if n in OWN else run(a, n, write_at), names))
     sys.exit(not all(ok))
 
 

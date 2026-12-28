@@ -130,11 +130,14 @@ static void raw_comment(u8 *s, const char *t, u32 n, const char *word)
     for (i = 0; !n && i < RS_COMMENT_WORD; i++)
         if (!word[0] || c[8 + i] != (u8)word[i])
             return;
-    c[0] = 'A';                             /* immediates: no table read on another CPU */
-    c[1] = 'S';
-    c[2] = 'C';
-    c[3] = c[4] = 'I';
-    c[5] = c[6] = c[7] = 0;
+    for (i = 0; i < 8; i++)
+        c[i] = 0;                           /* without a text as the camera has it: no code, spaces */
+    if (n) {
+        c[0] = 'A';                         /* immediates: no table read on another CPU */
+        c[1] = 'S';
+        c[2] = 'C';
+        c[3] = c[4] = 'I';
+    }
     for (i = 0; i < RS_COMMENT_TEXT; i++)
         c[8 + i] = i < n ? (u8)t[i] : ' ';
 }

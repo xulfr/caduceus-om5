@@ -117,7 +117,7 @@ int main(void)
         raw_comment(s, "", 0, "\0\0\0\0\0\0\0");
         CHECK(!memcmp(c + 8, "Caduceus: 4 ", 12));
         raw_comment(s, "", 0, "Caduceus");
-        CHECK(only(field) && !memcmp(c, "ASCII\0\0\0            ", 20) && c[124] == ' ');
+        CHECK(only(field) && !memcmp(c, "\0\0\0\0\0\0\0\0            ", 20) && c[124] == ' ');
         memcpy(c + 8, "My words", 8);
         raw_comment(s, "", 0, "Caduceus");
         CHECK(!memcmp(c + 8, "My words ", 9));
