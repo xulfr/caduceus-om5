@@ -140,13 +140,38 @@ static void bank_flow(void)
     files[0].len=0;restart();EQ(imported,4);CHECK(!strcmp(studio_bank,"LOOKS.BIN"));
     pending_library=library;CHECK(studio_write(api,NULL,&pending_library));
 }
+/* D130 with D113, D140: a profile that holds a look of another camera's file gives photos a note with all of that look, which
+ * reads back as what the tables are made from */
+static char bank_note[PN_MAX+1];
+static int bank_comment(omk_mod *m,const char *t){(void)m;strcpy(bank_note,t?t:"");return 0;}
+static void notes_flow(void)
+{
+    static const struct pn_note none;
+    int full=0;
+    note_on=1;if(visit)shelf_over(visit,OMK_VISIT_END_LEAVE,0);
+    rest();current_profile=OMK_PROF_COLOR(1);
+    for(int i=0;i<imported;i++){
+        struct recipe r;struct pn_note n;const prof_t *p=&prof[0];
+        resolve(i,&r);if(!same_name(r.look.name,looks[i].name))CHECK(0);
+        studio_apply_job=(u32)i+1;rest();step(NULL);EQ(held[0].index,i+1);
+        CHECK(bank_note[0] && strlen(bank_note)<=PN_MAX);CHECK(pn_read(bank_note,(u32)strlen(bank_note),&n));
+        CHECK(!strncmp(n.name,looks[i].name,strlen(n.name)) && n.name[0]);EQ(n.slot,1);
+        for(int c=0;c<12;c++){EQ(n.hue[c],p->hue[c]);EQ(n.light[c],p->light[c]);}
+        for(int c=0;c<COL_MIX;c++)EQ(n.mix[c],p->mix[c]);
+        for(int c=0;c<COL_TINTS;c++)EQ(n.tints[c],p->tints[c]);
+        for(int c=0;c<RX_RGB_N;c++)EQ(n.rgb[c],p->rgb[c]);
+        EQ(n.balance,p->balance);EQ(n.blacks,p->blacks);EQ(n.whites,p->whites);EQ(n.ab,looks[i].wb_on?looks[i].wb_ab:0);
+        full+=memcmp(n.rgb,none.rgb,sizeof(n.rgb))!=0||n.blacks!=0;
+    }
+    CHECK(full);note_on=0;
+}
 int main(void)
 {
     omk_api fake={.file_open=open_bank,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,
         .isp_override=override,.defer=defer_job,.next=next_call,
-        .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_other,.svc_find=find_svc,
+        .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_other,.svc_find=find_svc,.exif_comment=bank_comment,
         .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
@@ -159,7 +184,10 @@ int main(void)
     ep7_card();load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
-    bank_flow();folder_flow();
+    bank_flow();
+    ep7_card();restart();EQ(imported,32);notes_flow();bank_card.len=0;restart();
+    folder_flow();
+    {om3_make("Pack",20);put(R_LOOKS,o3,sizeof(o3));put(R_CURVES,o3c,sizeof(o3c));root_files[R_FILMS].f.len=0;restart();EQ(imported,19);notes_flow();}
     free(frame);free(looks);free(bank_recipes);
     if(failed)return 1;
     puts("ok");return 0;

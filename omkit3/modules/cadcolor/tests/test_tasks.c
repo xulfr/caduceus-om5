@@ -66,6 +66,37 @@ static void busy_flow(void){
     EQ(mono_job,1);busy=0;step(0);rest();EQ(mono_lib.count,n+1);
     to_lists();rest();
 }
+/* D150 with D167 and D165: the wakes a write asks for go on while it waits for the photos, and take its end over with no key;
+ * a colour change that waited is saved by them on a black and white page too */
+static void waking_flow(void){
+    open_visit();to_lists();wipe();look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
+    int n=(int)library.count,v=val(WP_HUE);
+    busy=1;wake_at=0;K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_DOWN);CHECK(style.message&&!strcmp(style.message,"Saving to card"));
+    for(int i=0;i<20;i++){step(0);if(queued)flush_job();CHECK(wake_at);wake();}
+    EQ(archive_job,1);EQ(library.count,n);CHECK(style.message&&!strcmp(style.message,"Saving to card"));
+    busy=0;for(int i=0;i<8&&wake_at;i++){step(0);if(queued)flush_job();wake();}
+    CHECK(!wake_at&&!archive_job);EQ(library.count,n+1);EQ(copy_values[n][EV_HUE],v);
+    CHECK(!style.message||strcmp(style.message,"Saving to card"));
+    to_lists();rest();
+    /* the second change waits behind the first; the black and white list is open when the card is free */
+    look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);rail();CHECK(archive_job==1);
+    K(OMK_KEY_UP);front(1);v=val(WP_HUE);rail();CHECK(ws_commit_due);
+    K(OMK_KEY_MENU);if(sk_lib())rear(1);
+    for(int i=0;i<12&&(wake_at||queued);i++){step(0);if(queued)flush_job();if(wake_at)wake();}
+    CHECK(!ws_commit_due&&!archive_job&&!wsd.dirty);
+    {int at=0;while(at<(int)library.count&&copy_values[at][EV_HUE]!=v)at++;CHECK(at<(int)library.count);}
+    to_lists();rest();
+}
+/* D130 with D160, D161: once all is quiet the photos' note is of the settings the tables were made from, whatever came between */
+static char photo_note[PN_MAX+1];
+static int comment_put(omk_mod *m,const char *t){(void)m;strcpy(photo_note,t?t:"");return 0;}
+static int note_right(void){
+    static char t[PN_MAX+1];const prof_t *p;
+    if(shown==OMK_PROF_NONE||tables_refused)return 1;
+    p=settings(slot_of(shown)+1);
+    {char name[LOOK_NAME+1];u32 k=slot_of(shown);for(u32 i=0;i<LOOK_NAME;i++)name[i]=p!=&preview?held[k].name[i]:0;name[LOOK_NAME]=0;note_make(shown,p,name,t);}
+    return !strcmp(t,photo_note);
+}
 /* Keys at random, some of them in the middle of the core task's work, and a card that fails now and then: nothing of what
  * was changed is lost. Once all is quiet the tables given are those of what is shown, the profiles hold what their names
  * say, a recipe opened and not changed is as the library has it, and the card holds the library */
@@ -119,7 +150,7 @@ static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do to
         if((r>>5)%97==0&&visit){shelf_over(visit,(r&128)?OMK_VISIT_END_LEAVE:0,0);}
         if((r>>9)%7)continue;
         if(!quiet()){fprintf(stderr,"%u/%d: no rest: apply %x live %d lend %d job %d %d commit %d dirty %d page %d sub %d draft %d mono %d visit %u\n",seed,i,studio_apply_job,live_due,lend_due,archive_job,mono_job,ws_commit_due,dirty,style.page,SK.sub,wsd.dirty,mono_visit,visit);CHECK(0);break;}
-        idle();memcpy(was,given,sizeof(was));dirty=1;step(0);CHECK(!memcmp(was,given,sizeof(was)));
+        idle();memcpy(was,given,sizeof(was));dirty=1;step(0);CHECK(!memcmp(was,given,sizeof(was)));CHECK(note_right());
         for(u32 k=0;k<PROFILES;k++)if(held[k].index)CHECK(held[k].index<=nlooks&&same_name(held[k].name,looks[held[k].index-1].name));
         if(failed)for(u32 k=0;k<PROFILES;k++)fprintf(stderr,"cp%u index %d name %.12s look %s stepped %d\n",k+1,held[k].index,held[k].name,held[k].index?looks[held[k].index-1].name:"",stepped[k]);
         if(visit&&!mono_visit&&style.page==ST_WORKSPACE&&!wsd.dirty&&wsd.src>=0){
@@ -141,7 +172,7 @@ int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,
-        .isp_override=override_cut,.defer=defer_job,.next=next_call,
+        .isp_override=override_cut,.defer=defer_job,.next=next_call,.exif_comment=comment_put,
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
         .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
@@ -154,7 +185,8 @@ int main(void){
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
-    tables_flow();soon_flow();busy_flow();
+    note_on=1;
+    tables_flow();soon_flow();busy_flow();waking_flow();
     if(getenv("STRIP_SEED")){unsigned n=(unsigned)strtoul(getenv("STRIP_SEED"),0,0);tasks_flow(n,n&1);}
     else for(unsigned i=0;i<4;i++)tasks_flow(i,i&1);
     free(frame);free(looks);
