@@ -36,9 +36,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the alpha's Studio on OMKit 0.4.0 (D106-D110), film
   presets (D111, D112), look files from the OM-3 and the E-P7 (D113, D114), Star Light and Clarity (D115, D116), no unticked modes (D117). A tester builds from that branch:
   do not change it. **Not camera-tested.**
-- **The combined card of 28 December** (@CARD@, branch `claude/project-thread-ydtub0`): 0056 with the photo features (D118-D120), photos that remember their recipe (D130-D134), one card in several
-  cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168) and what they needed together (D180-D182). **Not camera-tested.** One list for all of it, the
-  first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3` and 0061-`1b209dcd`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, 1c96qz) it holds.
+- **The combined card of 28 December** (`caduceus3-0062-2b23f20c-debug-effects-strip.zip`, branch `claude/project-thread-ydtub0`): 0056 with the photo features (D118-D120), photos that remember their recipe (D130-D134), one card in several
+  cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
+  first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
+  0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
 
 ## Active work
 
@@ -51,6 +52,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 ## Open
 
+- `photo_raw` becomes on by default once steps R1 to R9 pass on a camera: a photo taken while a RAW is developed is not proven safe (D183).
 - First start after a USB Storage copy shows the old files: fixed in patch 0040 (D99), on card 0041, to be camera-tested. The copy that
   puts 0041 on still needs one more switch-off ([research](research/OM5II-USB-COPY-OLD-FILES-2026-12-22.md)).
 - A shot before the core loads (about the first 1-2 s) keeps the camera's own look. Only a loader change could fix it,

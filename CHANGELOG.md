@@ -4,6 +4,8 @@
 
 - Photos remember their recipe: the camera writes its name and values into the EXIF User Comment of each new JPEG and ORF, and Studio takes that look
   off before it shows another one on the photo. `[CADCOLOR] remember = off` turns it off. Not camera-tested.
+- Studio can develop a saved photo's own RAW with the recipe when the dial rests, with a close-up at full size. Off unless `[CADCOLOR] photo_raw = on`,
+  until photos taken meanwhile have been checked on a camera. Not camera-tested.
 - Studio is quicker: the picture follows a dial step at once, and the module starts sooner. A recipe changed while the camera still writes photos is
   saved when it is done, in place of "Not saved"; "Saving to card" goes by itself. Several rare ways to lose or double a change are fixed. Not camera-tested.
 - No pink halo round a blown white light at negative Clarity. Not camera-tested.
