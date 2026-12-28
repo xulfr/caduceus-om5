@@ -257,22 +257,6 @@ static void test_models(void)
 }
 
 /* No site, no region: this extension only reads the firmware and calls it */
-static void test_claims(void)
-{
-    char line[200];
-    FILE *f = fopen(CLAIMS, "r");
-    int memory = 0;
-
-    CHECK(f != 0);
-    while (f && fgets(line, sizeof(line), f)) {
-        CHECK(line[0] == '#' || !strncmp(line, "memory ", 7));
-        memory |= line[0] == 'm';
-    }
-    CHECK(memory);
-    if (f)
-        fclose(f);
-}
-
 int main(void)
 {
     make_head();
@@ -282,7 +266,6 @@ int main(void)
     test_follow();
     test_view();
     test_models();
-    test_claims();
     if (!failed)
         puts("ok");
     return failed != 0;

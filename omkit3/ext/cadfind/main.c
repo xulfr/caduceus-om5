@@ -5,7 +5,8 @@
  *
  * Settings: detect = on (default off: nothing runs); subject = BIRD the first choice, before one was made; box = off no
  * frame; test = on without a detector a stand-in box goes round, to see the frame; save = N the first N pictures the
- * detector gets, as SEENn.BMP (0..9). Nothing of the firmware is hooked. NOT camera-tested. */
+ * detector gets, as SEENn.BMP (0..9); controls = off nothing changed in the camera's own controls (controls.c: the function
+ * button, the Super Control Panel); panel = off the Super Control Panel left as it is. NOT camera-tested. */
 #include "omk_ext.h"
 #include "omk_om5m2.h"
 #include "omk_engine.h"
@@ -13,6 +14,7 @@
 #include "find.h"
 #include "model.h"
 #include "cadbird.h"
+#include "controls.h"
 
 #define LOG(level, ...) api->log(self, level, __VA_ARGS__)
 #define TICK_MS 250
@@ -28,6 +30,8 @@
 #define TASK_STACK 4096u
 #define TICKS 0x3fffffffu
 #define KEY_CHOICE 1
+#define KEY_LAST 2                          /* the last one that was not off: a press of the button brings it back */
+#define KEY_BUTTONS 3
 
 #define GUI_GROUP 0xa234f838u               /* 1: the shooting screen's states */
 #define APP_SHOOT 0x5100u
@@ -62,7 +66,7 @@ static u32 *front_par, *net_par;
 static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
 
 /* Between the two, both on CPU 0 */
-static volatile u32 choice;                 /* 0 off */
+static volatile u32 choice, last_choice;    /* 0 off; the last one that was not */
 static volatile u32 go, resting = 1, power = 1;
 static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
 static volatile u32 save_ask, save_ready;
@@ -416,18 +420,35 @@ static void report(u32 now)
     seen = did.seen;
 }
 
-static void tick(void *ctx)
-{
-    static u32 last_save, stored = ~0u;
-    u32 now = api->ms();
+static u32 stored, stored_last, stored_buttons;     /* what the store holds */
 
-    (void)ctx;
-    if (stored == ~0u)
-        stored = choice;
+static void keep(void)
+{
+    u32 b = controls_buttons();
+
     if (choice != stored) {
         stored = choice;
         api->store_set(store, KEY_CHOICE, stored ? models[stored - 1].file : "-", stored ? 9 : 2, OMK_STORE_PERSIST);
     }
+    if (last_choice != stored_last) {
+        stored_last = last_choice;
+        api->store_set(store, KEY_LAST, models[stored_last - 1].file, 9, OMK_STORE_PERSIST);
+    }
+    if (b != stored_buttons) {
+        stored_buttons = b;
+        api->store_set(store, KEY_BUTTONS, &b, sizeof(b), OMK_STORE_PERSIST);
+    }
+}
+
+static void tick(void *ctx)
+{
+    static u32 last_save;
+    u32 now = api->ms();
+
+    (void)ctx;
+    if (store)
+        keep();
+    controls_tick(now);
     if (!stop && (choice != loaded || !go) && choice != told)
         change();
     if (save_ready && !api->card_busy()) {
@@ -444,6 +465,24 @@ static void on_power(u32 event, void *ctx)
 {
     (void)ctx;
     power = event == OMK_POWER_RESUME || event == OMK_POWER_WAKE;
+}
+
+u32 find_choice(void)
+{
+    return choice;
+}
+
+u32 find_last(void)
+{
+    return last_choice;
+}
+
+void find_choose(u32 c)
+{
+    told = 0;
+    if (c)
+        last_choice = c;
+    choice = c;
 }
 
 static u32 svc_count(void)
@@ -465,8 +504,7 @@ static int svc_set(u32 c)
 {
     if (c > model_n)
         return -1;
-    told = 0;
-    choice = c;
+    find_choose(c);
     return 0;
 }
 
@@ -485,6 +523,16 @@ static void find_models(void)
     } else {
         choice = model_find(models, model_n, api->cfg_str(self, "subject", "BIRD"));
     }
+    if (store && api->store_get(store, KEY_LAST, kept, sizeof(kept)) > 0) {
+        kept[8] = 0;
+        last_choice = model_find(models, model_n, kept);
+    }
+    if (store && api->store_get(store, KEY_BUTTONS, &stored_buttons, sizeof(stored_buttons)) != sizeof(stored_buttons))
+        stored_buttons = 0;
+    stored = choice;
+    stored_last = last_choice;
+    if (choice)
+        last_choice = choice;
 }
 
 int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
@@ -506,7 +554,7 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     test = api->cfg_bool(self, "test", 0);
     saves = (u32)api->cfg_int(self, "save", 0);
     saves = saves > 9 ? 0 : saves;
-    store = api->store_open(self, 32);
+    store = api->store_open(self, 64);
     find_models();
     if (model_n || saves) {
         if (api->svc_find(self, OMK_ENGINE_SVC, OMK_ENGINE_VERSION, &p, 0) || !p) {
@@ -543,5 +591,9 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
     }
     LOG(OMK_LOG_INFO, "%u detectors, %s chosen; autofocus %s, frame %s", model_n, svc_name(choice), focus ? "steered" : "not steered",
         show ? "drawn" : "not drawn");
+    if (model_n && api->cfg_bool(self, "controls", 1) &&
+        !controls_start(api, self, x, eng, models, model_n, stored_buttons, api->cfg_bool(self, "panel", 1)))
+        LOG(OMK_LOG_INFO, "in the camera's own controls: the button function Subject Detection%s",
+            api->cfg_bool(self, "panel", 1) ? " and the Super Control Panel" : "");
     return 0;
 }
