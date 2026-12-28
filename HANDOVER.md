@@ -54,6 +54,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 5. Subject autofocus: CADBIRD (`omkit3/ext/cadbird`, D179) is built and emulator-tested on this line, on no card. Its trial card of 2026-12-24 is on the 0.3.0 line and
    waits for the owner ([note](research/OM5II-BIRD-DETECT-2026-12-24.md)); the detector itself is on `claude/project-thread-d6knxg`.
+   Its layers can be tried on the camera's engine: card `caduceus3-0063-ca29f924-engine.zip` (`omkit3/NNT-TRIAL.md`, D177, D178). OM-Emu has no engine; not camera-tested.
 
 ## Open
 

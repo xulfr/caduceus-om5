@@ -4,7 +4,7 @@ r"""Pack an omkit3/build.py camera card as a trial ZIP: the card folder, an OMKI
 flashed loader stays as it is.
 
     python3 omkit3/pack-card.py OUT card.zip [--debug] [--studio on|off] [--effects on|off]
-                                 [--bird left|right|sweep]
+                                 [--bird left|right|sweep] [--nnt DIR]
 
 OUT is an omkit3/build.py output. With Studio on, STUDIO.BIN is the legacy release's starter set (as on the 0.2.0 line). --debug packs OUT/card-camera-debug (debug core, CADDRV and modules) and sets
 [core] log_level = debug and [debug] enabled = on; otherwise OUT/card-camera. Every built file must match OUT/manifest.json.
@@ -14,7 +14,9 @@ Focus and Blur on the profiles' stills ([CADCOLOR] effects = on, [optics] effect
 OMKIT\DSP and its lens tables in OMKIT\LENS, checked by OMKit's
 tools/dspset.py; DECISIONS.md D43-D45). Grain on the profiles' stills needs neither.
 --bird: a test card for subject autofocus (omkit3/ext/cadbird): CADBIRD on, with a stand-in box at that place instead of a
-detector; its note is omkit3/BIRD-TRIAL.md. Studio stays as --studio says."""
+detector; its note is omkit3/BIRD-TRIAL.md. Studio stays as --studio says.
+--nnt: a test card for the image engine (omkit3/modules/cadnnt): CADNNT on, with the files tools/nn/camera_test.py made in DIR;
+its note is omkit3/NNT-TRIAL.md."""
 import argparse
 from hashlib import sha256
 import json
@@ -30,6 +32,7 @@ ap.add_argument('--debug', action='store_true')
 ap.add_argument('--studio', choices=('on', 'off'), default='on')
 ap.add_argument('--effects', choices=('on', 'off'), default='off')
 ap.add_argument('--bird', choices=('left', 'right', 'sweep'))
+ap.add_argument('--nnt', type=Path)
 args = ap.parse_args()
 
 manifest = json.loads((args.out / 'manifest.json').read_text())
@@ -93,12 +96,29 @@ if args.effects == 'on':                    # without the key: grain alone (an e
 if args.debug and args.studio == 'on':
     ini += ('; debug card: each Studio key, its page and control, to the log (WARN lines "trace:")\n'
             'trace = on\n')
-if args.bird:
-    src = args.out / ('debug/modules' if args.debug else 'modules') / 'CADBIRD.OMX'
-    data, w = src.read_bytes(), want[('debug/' if args.debug else '') + 'CADBIRD.OMX']
+
+
+def built(name):
+    """A file of the build that is on no card by itself"""
+    data = (args.out / ('debug/modules' if args.debug else 'modules') / name).read_bytes()
+    w = want[('debug/' if args.debug else '') + name]
     if w['size'] != len(data) or w['sha256'] != sha256(data).hexdigest():
-        ap.error('CADBIRD.OMX does not match the manifest')
-    files['OMKIT/EXT/CADBIRD.OMX'] = data
+        ap.error(f'{name} does not match the manifest')
+    return data
+
+
+if args.nnt:
+    files['OMKIT/MODULES/CADNNT.OMM'] = built('CADNNT.OMM')
+    for n in ('NN1', 'NN2', 'NN3'):
+        for kind in ('DSP', 'NNT'):
+            files[f'OMKIT/CADNNT/{n}.{kind}'] = (args.nnt / f'{n}.{kind}').read_bytes()
+    ini, n = re.subn(r'(?m)^CADNNT = off$', 'CADNNT = on', ini)
+    if n != 1:
+        ap.error('OMKIT.INI has no [modules] CADNNT = off')
+    ini += ('\n[CADNNT]\n; the engine test: seconds from power-on to the first run, runs of each network. run = off: nothing is loaded\n'
+            'run = on\nafter = 20\npasses = 20\n')
+if args.bird:
+    files['OMKIT/EXT/CADBIRD.OMX'] = built('CADBIRD.OMX')
     ini, n = re.subn(r'(?m)^CADDRV = on$', 'CADDRV = on\nCADBIRD = on', ini)
     if n != 1:
         ap.error('OMKIT.INI has no [extensions] CADDRV = on')
@@ -108,7 +128,7 @@ files['OMKIT/OMKIT.INI'] = ini.replace('\n', '\r\n').encode()
 if args.studio == 'on':
     # Studio's library to start from, as the 0.2.0 line's trial cards (tools/profile-studio/pack-card.py)
     files['OMKIT/CADCOLOR/STUDIO.BIN'] = (HERE.parent / 'releases/v0.4.0-dev3/LOOKS.BIN').read_bytes()
-files['CAMERA-TRIAL.md'] = (HERE / ('BIRD-TRIAL.md' if args.bird else 'CAMERA-TRIAL.md')).read_bytes()
+files['CAMERA-TRIAL.md'] = (HERE / ('NNT-TRIAL.md' if args.nnt else 'BIRD-TRIAL.md' if args.bird else 'CAMERA-TRIAL.md')).read_bytes()
 files['SHA256SUMS.txt'] = ''.join(f'{sha256(d).hexdigest()}  {n}\n' for n, d in sorted(files.items())).encode()
 
 with ZipFile(args.output, 'w', compression=ZIP_DEFLATED) as z:
