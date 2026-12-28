@@ -1,0 +1,57 @@
+"""The engine's files of a detector: a program image (OMKit's .DSP, docs/formats/dsp.md there) and its blob (.BIN).
+
+BIRD.BIN, little-endian: a head of 256 bytes, then the blob. The camera needs `memory` bytes at a 64-byte boundary, puts
+the blob at their start and a picture of R G B 0 bytes at `picture`, and gives the program two words: the address and 0.
+    0  'BIRD', u16 version 1, u16 heads, u32 blob bytes, u32 memory, u32 picture, u16 width, u16 height, u32 crc of the blob
+   32  a head, 36 bytes each: u32 place, u16 columns, rows, cell (picture pixels), channels, vectors a row, 0,
+       i32 x 5: 2^24 / scale for score, dx, dy, w, h
+A head's value (channel c, row y, column x) is the i16 at place + ((y * channels + c) * vectors * 32 + x) * 2."""
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+import net
+import routines as r
+import timing
+from compile import Plan, vectors
+
+NAME = 'BIRD'
+
+
+def image(plan, name=NAME):
+    """The program as an OMKit image"""
+    words = plan.program.assemble().words
+    rows = b''.join(w.to_bytes() + bytes(24) for w in words)
+    est = int(timing.estimate(plan)[0] * 1000)
+
+    def head(crc):
+        return struct.pack('<IHHI8HIII16sHHI', 0x444b4d4f, 1, 64, len(words), 64, 40, 8, r.PARAM, 0, 0, 16, r.RESULT, est, 1,
+                           crc, name.encode(), 1, 100, 0)
+    return head(zlib.crc32(head(0) + rows)) + rows
+
+
+def blob(plan, scale):
+    heads = b''
+    for h, cell in net.HEADS.items():
+        c, rows, cols = plan.shape[h]
+        heads += struct.pack('<I6H5i', plan.address(h), cols, rows, cell, c, vectors(cols), 0,
+                             *(round((1 << 24) / s) for s in scale[h][:5]))
+    _, height, width = plan.shape['image']
+    top = struct.pack('<4sHHIIIHHI', b'BIRD', 1, len(net.HEADS), len(plan.blob), plan.size, plan.address('image'), width, height,
+                      zlib.crc32(plan.blob))
+    return (top + bytes(32 - len(top)) + heads).ljust(256, b'\0') + plan.blob
+
+
+def write(folder, weights, scale):
+    plan = Plan(net.BIRD, weights)
+    folder = Path(folder)
+    text = timing.report(plan)
+    (folder / f'{NAME}.DSP').write_bytes(image(plan))
+    (folder / f'{NAME}.BIN').write_bytes(blob(plan, scale))
+    (folder / f'{NAME}.TXT').write_text(text + '\n')
+    return text
+
+
+if __name__ == '__main__':
+    sys.exit('see train/export.py')

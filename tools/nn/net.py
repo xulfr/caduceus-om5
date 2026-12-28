@@ -41,10 +41,14 @@ BIRD = [
     Layer('far', 'pw', ('d10',), 32),
     Layer('mix', 'pw', ('d7', 'far^'), 96),
     Layer('d11', 'dsc', ('mix',), 96),
+    Layer('near', 'pw', ('d11',), 32),
+    Layer('join', 'pw', ('d4', 'near^'), 48),
+    Layer('d12', 'dsc', ('join',), 48),
+    Layer('h8', 'pw', ('d12',), HEAD, act=False),
     Layer('h16', 'pw', ('d11',), HEAD, act=False),
     Layer('h32', 'pw', ('d10',), HEAD, act=False),
 ]
-HEADS = {'h16': 16, 'h32': 32}
+HEADS = {'h8': 8, 'h16': 16, 'h32': 32}      # name -> picture pixels a cell
 
 
 def shapes(layers, width=WIDTH, height=HEIGHT):

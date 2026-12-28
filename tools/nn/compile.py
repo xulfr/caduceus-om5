@@ -38,7 +38,7 @@ class Plan:
         self.entries, self.chunks = [], [[]]
         self.queue, self.done = deque(), set()
         self.blocks, self.events, self.base = [], [], {}
-        self.tag = 0
+        self.tag, self.low = 0, 0
         self.lane_top = {}
         self.marks = []
         self.zero = self.block(bytes(max(width * 4, 24 * VEC)))
@@ -352,7 +352,6 @@ class Plan:
         size = self.bytes_of(n.name)
         chosen = None
         dying = [i.rstrip('^') for i in n.inputs if i.rstrip('^') not in later]
-        others = [i for i in self.live if i not in dying]
 
         def clear(at, names):
             return all(at + size <= self.base[i] or at >= self.base[i] + self.bytes_of(i) for i in names)
@@ -369,10 +368,15 @@ class Plan:
                     chosen = at
                     break
         if chosen is None:
-            chosen = min(self.base[i] for i in (self.base if self.keep else self.live)) - size
+            # the highest free place in the memory already used, else new room below it
+            names = list(self.base) if self.keep else list(self.live)
+            top = self.bytes_of('image')
+            places = [at for at in [top - size] + [self.base[i] - size for i in names]
+                      if at >= self.low and clear(at, names)]
+            chosen = max(places) if places else min(self.base[i] for i in names) - size
         self.base[n.name] = chosen
         self.live = {i for i in self.live | {n.name} if i in later or i in net.HEADS or i == n.name}
-        self.low = min(getattr(self, 'low', 0), chosen)
+        self.low = min(self.low, chosen)
 
     def finish(self):
         self.emit(self.program.at['stop'])   # may turn to a new chunk, which loads one more
