@@ -4681,7 +4681,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
                  "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
                  style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
                  style.sheet,mono_visit,visit);
-    if(d->key==OMK_KEY_WAKE)return studio_on?strip_wake(d):1;      /* D118: asked for by the photo alone */
+    if(d->key==OMK_KEY_WAKE)return studio_on?strip_wake(d):1;      /* D118, D150: a photo's work, a write's end */
     if(d->key==OMK_KEY_TOUCH)return style.strip.on && studio_on?strip_touch(d):touch_key(d);   /* API 44: never the camera's */
     if(studio_on && (d->key==OMK_KEY_OK || d->key==OMK_KEY_OK_HOLD || d->key==OMK_KEY_INFO))
         wb_snapshot();                      /* the camera's WB, readable in this press only (FW-4) */

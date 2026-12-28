@@ -16,6 +16,16 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## The save line and the pink halo (2026-12-28)
+
+Two fixes on top of the photo card (branch `claude/project-thread-m0d1pr`, D150, D151), three checks. Emulator and host tests only: **not camera-tested.**
+
+S1. In Studio, on a recipe, open More and **tap** Favourite twice with a finger (the first tap picks it). Touch nothing: "Saving to card" becomes "Favourite updated"
+    by itself, within about a second. The same with a mono recipe.
+S2. Change a number, press MENU twice and turn the front dial at once, then wait: "Saving to card", if it comes, goes by itself. The change is there after off and on.
+S3. At night or in a dark room, a bright **white** lamp or a lit shop front, blown out, dark around it. The same photo with Clarity -5 and Clarity 0: the light round
+    the lamp at -5 is white or grey, not pink. A coloured lamp keeps its colour. One photo at Clarity +5: as on the card before.
+
 ## Both photo features on one card (2026-12-27)
 
 Card `caduceus3-0057-fc88f5a3-debug-effects-strip.zip`: card 0056-`f19f827a` with two things more, recipes on a RAW in Play (D120) and a saved photo in place of Live View in

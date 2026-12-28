@@ -23,6 +23,7 @@ WIDE = SMOKE + (' hsl-number mono-tools stock-settings touch-more grade-hue-touc
 # the name of what changed in cadcolor (the first that matches): its strip cases
 AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'ph_\w+|ph|photo|su_photo|strip_wake', 'gen-photo gen-photo-none'),     # D118: a saved photo in place of Live View
+    (r'sk_(ended|is_saving|jobs|waits?)|strip_(wake_in|key_end)', 'save-by-touch saves gen-photo'),     # D150: a write's end, with no key
     (r'\w*film\w*|bank_n|own_cells', 'films films-look-file'),             # D111: the Film list, the films' tables
     (r'foreign_looks|bank_\w+|BANK_\w+|(om3|ep7|OM3|EP7|lb)_?\w+', 'look-file-om3 look-file-ep7 films-look-file saves'),
     # stripui.h, what is drawn; the classic panels
