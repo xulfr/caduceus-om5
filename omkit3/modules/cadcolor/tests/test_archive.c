@@ -29,7 +29,7 @@ struct omk_file { u8 data[40000]; u32 len, pos; };
 static const char *const names[]={"STUDIO.BIN","STUDY2A.DAT","STUDY2B.DAT","MONO2A.DAT","MONO2B.DAT"};
 enum { F_BANK, F_V2A, F_V2B, F_M2A, F_M2B, F_COUNT };
 static struct omk_file files[F_COUNT];
-static int busy, short_write, warnings;
+static int busy, short_write, warnings, opens, reads, flip;
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
 {
     (void)m;
@@ -37,13 +37,15 @@ static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
         omk_file *f=files+i;
         if(*mode=='r' && !f->len)return NULL;
         if(*mode=='w')f->len=0;
-        f->pos=0;return f;
+        f->pos=0;opens++;return f;
     }
     return NULL;
 }
 static u32 read_file(omk_file *f,void *out,u32 n){
     if(n>f->len-f->pos)n=f->len-f->pos;
-    memcpy(out,f->data+f->pos,n);f->pos+=n;return n;
+    memcpy(out,f->data+f->pos,n);
+    if(flip && f->pos<=(u32)flip && (u32)flip<f->pos+n)((u8 *)out)[(u32)flip-f->pos]^=1;   /* one byte read back wrong */
+    f->pos+=n;reads++;return n;
 }
 static u32 write_file(omk_file *f,const void *in,u32 n){
     if(n>sizeof(f->data)-f->pos)return 0;
@@ -117,6 +119,33 @@ static void long_library(const omk_api *api,u32 bank)
     CHECK(!memcmp(mback.copies,mlib.copies,300*sizeof(mlib.copies[0])) && !memcmp(mback.fav,mlib.fav,sizeof(mlib.fav)));
 }
 
+/* D190: a library read opens each of its two files once, whichever is the newer; a save is read back 4 KB at a time, and a
+ * byte that comes back wrong anywhere refuses it */
+static void card_reads(const omk_api *api)
+{
+    struct omk_file kept[F_COUNT];
+    u32 at[]={1,255,256,4095,4096,4097,0};
+    memcpy(kept,files,sizeof(files));
+    for(int i=0;i<2;i++){                   /* the newer in B, then in A */
+        CHECK(mono_write(api,NULL,&mlib));
+        opens=0;CHECK(mono_read(api,NULL,&mback)==1 && opens==2 && mback.generation==mlib.generation && mback.crc==mlib.crc);
+        CHECK(!memcmp(mback.copies,mlib.copies,300*sizeof(mlib.copies[0])));
+    }
+    int newer=mlib.generation&1?F_M2B:F_M2A;
+    files[newer].data[100]^=1;              /* the newer torn: the older one, still in two opens */
+    opens=0;CHECK(mono_read(api,NULL,&mback)==1 && opens==2 && mback.generation==mlib.generation-1);
+    files[F_M2A+F_M2B-newer].data[100]^=1;
+    CHECK(!mono_read(api,NULL,&mback) && !mback.count && !mback.generation && mback.home==-1);
+    memcpy(files,kept,sizeof(files));
+    u32 n=files[newer].len;
+    static u8 file[sizeof(files[0].data)];memcpy(file,files[newer].data,n);
+    CHECK(n>4097);
+    reads=0;CHECK(rec_store(api,NULL,"MONO2A.DAT",file,n) && reads==(int)(n+4095)/4096+1);
+    at[6]=n-1;
+    for(int i=0;i<7;i++){flip=(int)at[i];CHECK(!rec_store(api,NULL,"MONO2A.DAT",file,n));flip=0;}
+    CHECK(rec_store(api,NULL,"MONO2A.DAT",file,n));
+    memcpy(files,kept,sizeof(files));CHECK(mono_read(api,NULL,&mlib)==1);
+}
 static void refusals(const omk_api *api,u32 bank)
 {
     struct omk_file kept[F_COUNT];
@@ -356,6 +385,7 @@ int main(void)
     u32 bank=looks_crc32(files[F_BANK].data,4);
     first_save(&fake,bank);
     long_library(&fake,bank);
+    card_reads(&fake);
     refusals(&fake,bank);
     blends(&fake,bank);
     format_v2(&fake,bank);

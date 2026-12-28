@@ -107,7 +107,8 @@ u32 rec_close(u8 *buf, u32 at, u32 *crc)
 int rec_store(const omk_api *api, omk_mod *m, const char *path, const u8 *buf, u32 n)
 {
     omk_file *f = api->file_open(m, path, "w");
-    u8 back[256];
+    static u32 back32[1024];                /* 4 KB at a time (D190); only the core task saves */
+    const u8 *back = (const u8 *)back32;
 
     if (!f)
         return 0;
@@ -116,7 +117,7 @@ int rec_store(const omk_api *api, omk_mod *m, const char *path, const u8 *buf, u
     if (w != n || !(f = api->file_open(m, path, "r")))
         return 0;
     u32 at = 0, got;
-    while ((got = api->file_read(f, back, sizeof(back))) > 0) {
+    while ((got = api->file_read(f, back32, sizeof(back32))) > 0) {
         for (u32 i = 0; i < got; i++)
             if (at + i >= n || back[i] != buf[at + i]) {
                 api->file_close(f);

@@ -123,13 +123,13 @@ static void mono_clear(struct mono_archive *a)
     a->home = -1;
 }
 
-static int mono_slot(const omk_api *api, omk_mod *m, int slot, struct mono_archive *out, u32 *gen, u32 *crc)
+/* The n bytes of slot's file as rec_load left them in rec_buf: 1 valid (decoded into out when out is given), 0, -1 */
+static int mono_decode(int slot, int n, struct mono_archive *out, u32 *gen, u32 *crc)
 {
     struct rec_head h;
     struct mono_look l;
     const u8 *p;
     u32 at = REC_HEAD, length, flags;
-    int n = rec_load(api, m, mono_paths[slot], rec_buf, REC_BUF);
 
     if (n <= 0)
         return n;
@@ -174,7 +174,7 @@ static int mono_newest(const omk_api *api, omk_mod *m, u32 *gen, u32 *crc)
     int r[2];
 
     for (int s = 0; s < 2; s++)
-        r[s] = mono_slot(api, m, s, 0, &g[s], &c[s]);
+        r[s] = mono_decode(s, rec_load(api, m, mono_paths[s], rec_buf, REC_BUF), 0, &g[s], &c[s]);
     int best = r[1] == 1 && (r[0] != 1 || g[1] > g[0]) ? 1 : r[0] == 1 ? 0 : -1;
     if (best < 0)
         return r[0] || r[1] ? -1 : 0;
@@ -185,15 +185,20 @@ static int mono_newest(const omk_api *api, omk_mod *m, u32 *gen, u32 *crc)
 
 int mono_read(const omk_api *api, omk_mod *m, struct mono_archive *out)
 {
-    u32 gen, crc;
-    int at = mono_newest(api, m, &gen, &crc);
+    /* Two opens, as studio_read (D190): slot A decoded into out as it is read; B checked, and decoded from the same read
+       when it is the newer */
+    u32 g[2] = {0, 0}, c[2] = {0, 0};
+    int n = rec_load(api, m, mono_paths[0], rec_buf, REC_BUF), r[2];
 
-    if (at > 0) {
-        mono_slot(api, m, at - 1, out, &gen, &crc);
+    r[0] = mono_decode(0, n, out, &g[0], &c[0]);
+    n = rec_load(api, m, mono_paths[1], rec_buf, REC_BUF);
+    r[1] = mono_decode(1, n, 0, &g[1], &c[1]);
+    if (r[1] == 1 && (r[0] != 1 || g[1] > g[0]))
+        r[0] = mono_decode(1, n, out, &g[1], &c[1]);
+    if (r[0] == 1)
         return 1;
-    }
     mono_clear(out);
-    if (at < 0) {
+    if (r[0] || r[1]) {
         if (api->log)
             api->log(m, OMK_LOG_WARN, "studio: MONO2A/B.DAT unreadable: kept as they are, mono library read only");
         return 0;
