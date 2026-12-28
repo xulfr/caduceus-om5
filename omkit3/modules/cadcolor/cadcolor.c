@@ -200,6 +200,8 @@ static u32 job_visit;
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
 enum { OP_STAR, OP_COPY, OP_RENAME, OP_DELETE, OP_REPLACE, OP_HOME };
 static int archive_op, op_index;
+static volatile int renamed;                  /* a rename is on the card: the look's index + 1, for the core task (renamed_step) */
+static char renamed_was[LOOK_NAME];
 static char gone_name[PROFILES][LOOK_NAME+1]; /* the applied copy was deleted: its name, for the library (GUI task) */
 /* Monochrome Profiles (mono.h, core API 32): their own library, archive and visit; nothing goes to the ISP service */
 static int mono_visit, mono_writable;
@@ -1082,6 +1084,7 @@ static void current_read(void)
     api->log(self, OMK_LOG_INFO, "studio: %u profiles as last applied", got);
 }
 
+static void custom_queue(void);
 /* After an apply to profile k: while the dial's custom mode n is in force, n keeps it */
 static void custom_link(u32 k)
 {
@@ -1093,6 +1096,10 @@ static void custom_link(u32 k)
     cm_t.touched = 1;
     api->log(self, OMK_LOG_INFO, "custom: C%u keeps %s %u (%s)", n, dest_word(), k + 1,
              cm_links[n - 1].index ? shelf_names[cm_links[n - 1].index - 1] : "own settings");
+    custom_queue();
+}
+static void custom_queue(void)
+{
     if (!cm_job) {
         cm_job = 1;
         if (api->defer(self, custom_write, 0)) {
@@ -1167,9 +1174,8 @@ static void names_poll(void)
         name_give(PROFILES, none);
 }
 
-static void applied_done(u32 k)
+static void current_queue(void)
 {
-    custom_link(k);
     if (studio_on && !store && !(custom_on && cm_t.last) && !cur_job) {
         cur_job = 1;
         if (api->defer(self, current_write, 0)) {
@@ -1177,6 +1183,41 @@ static void applied_done(u32 k)
             api->log(self, OMK_LOG_WARN, "studio: %s not queued", CM_CURRENT);
         }
     }
+}
+
+static void applied_done(u32 k)
+{
+    custom_link(k);
+    current_queue();
+}
+
+/* D203, core task: what is kept of a renamed recipe has its new name too - CURRENT.DAT for the next start, the links of C1..C4 and
+ * the state under them. A recipe is found again by its name there: under the old one its profile was no longer said to hold it */
+static void renamed_step(void)
+{
+    int at = renamed - 1, links = 0;
+    u32 i;
+
+    if (at < 0)
+        return;
+    renamed = 0;
+    if (at >= nlooks)
+        return;
+    for (i = 0; i < CM_SLOTS + PROFILES; i++) {
+        struct cm_state *s = i < CM_SLOTS ? &cm_links[i] : &cm_base[i - CM_SLOTS];
+
+        if (!s->used || !s->index || !same_name(s->name, renamed_was))
+            continue;
+        held_name(s->name, looks[at].name);
+        links |= i < CM_SLOTS;
+    }
+    if (links)
+        custom_queue();
+    for (i = 0; i < PROFILES; i++)
+        if ((int)held[i].index - 1 == at) {
+            current_queue();
+            break;
+        }
 }
 
 /* D47: the effects of ours each Monochrome Profile holds - its look's halation, glow, Pin Hole and White Edge (mono.h,
@@ -2773,10 +2814,13 @@ static void collect_job_as(int state)
                 if(at==op_index)held[k].index=0;
                 else if(at>op_index)held[k].index--;
             }
-        if(archive_op==OP_RENAME)
+        if(archive_op==OP_RENAME){
+            held_name(renamed_was,shelf_names[op_index]);
+            renamed=op_index+1;
             for(u32 k=0;k<PROFILES;k++)
                 if((int)held[k].index-1==op_index)
                     for(int j=0;j<LOOK_NAME;j++)held[k].name[j]=library.copies[op_index-imported].look.name[j];
+        }
         sync_copies();
         if(view.open){
             view.count=nlooks;
@@ -5422,6 +5466,7 @@ static void step(void *ctx)
         if(names_on)names_poll();
         return;
     }
+    if(renamed && !api->card_busy())renamed_step();
     held_job=0;
     unsigned job=studio_apply_job;
     if(job&APPLY_VALUES){

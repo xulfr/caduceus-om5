@@ -358,6 +358,7 @@ int cad_rawph_state(omk_mod *m, caddrv_raw_photo *s)
     s->make_ms = rp.make_ms;
     if (rp.state != OMK_RAWPH_HELD || rp.over || !rp.made)
         return 0;
+    s->look = rp.made;                      /* also when no picture is found below (at 0): it would be asked for again for ever */
     p = cad_play_size(rp.handle);
     s->at = cad_buf_address(cad_play_yc(rp.handle));
     if (!p || !s->at)
@@ -371,7 +372,6 @@ int cad_rawph_state(omk_mod *m, caddrv_raw_photo *s)
     s->full_w = FULL_W;
     s->full_h = FULL_H;
     s->full_pitch = ROW(FULL_W);
-    s->look = rp.made;
     return 0;
 }
 

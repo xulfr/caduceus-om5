@@ -136,7 +136,9 @@ static void raw_none_flow(void){
     front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+2);cam_read();pass(200);
     cam.state=OMK_RAWPH_FAILED;cam.why=OMK_RAWPH_DEVELOP;pass(200);EQ(pr.state,PR_FAILED);EQ(photo_k,-1);
     CHECK(!strcmp(style.photo_say,"The camera could not use its RAW: seen from its JPEG.")&&!ph_waits());
-    front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+3);cam_read();pass(200);CHECK(cam.state==OMK_RAWPH_MAKE);
+    /* D202: developed, says the camera, and no picture: told once, not developed again and again */
+    front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+3);cam_read();pass(200);cam_made();cam.at=0;pass(200);EQ(pr.state,PR_FAILED);CHECK(!ph_waits());
+    front(-1);pass(200);front(1);pass(200);EQ(cam_opens,n+4);cam_read();pass(200);CHECK(cam.state==OMK_RAWPH_MAKE);
 }
 static void raw_leave_flow(void){
     int n=cam_closes;
