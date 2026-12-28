@@ -141,6 +141,8 @@ static u32 put_curve(u8 *out,const struct rx_curve *c)
     for(u32 j=0;j<2*n;j++)out[1+j]=c->pt[j];
     return 1+2*n;
 }
+/* The v2 section's length is written in one byte: a format with more fields needs its second one (the reader has both) */
+typedef char v2_fits_a_byte[2+4*RX_COUNT<=255?1:-1];
 /* Copy c with its sections (a blend when on, format v2 fields when not all 0, the curve when there) into out: its
  * length; *version: the archive version the record needs (2, 3 with format v2 fields, 4 with a curve, 5 with a film) */
 static u32 write_record(const struct studio_copy *c,const struct studio_blend *b,u8 *out,int *version)
