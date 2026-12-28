@@ -36,29 +36,36 @@ static u32 raw_slot(int mono)
     return k >= 0 && k < PROFILES ? (u32)k : HOME_DEFAULT;
 }
 
-static void raw_colour(int i, caddrv_raw *o)
+/* A recipe as a development takes it, its colour tables apart (GUI task) */
+static void raw_of(const struct recipe *r, caddrv_raw *o)
 {
-    static struct recipe r;                 /* static: the GUI task's stack */
     u16 cells[LOOK_CELLS];
     s16 v[LOOK_CELLS];
     u32 k = raw_slot(0);
 
-    resolve(i, &r);
-    look_cells(&r.look, k, cells, v);       /* 12 saturations, Contrast, Sharpness, Highlights, Midtones, Shadows */
+    look_cells(&r->look, k, cells, v);      /* 12 saturations, Contrast, Sharpness, Highlights, Midtones, Shadows */
     for (int j = 0; j < 12; j++)
         o->sat[j] = v[j];
     o->contrast = v[12];
-    o->sharp = r.v[EV_SHARP];               /* below -2 too, as prof_sharp */
+    o->sharp = r->v[EV_SHARP];               /* below -2 too, as prof_sharp */
     o->high = v[14];
     o->mid = v[15];
     o->shadow = v[16];
     o->prof = OMK_PROF_COLOR(k + 1);
-    o->wb = (s16)rx_wb_camera(r.x[RX_WB]);
-    o->kelvin = (s16)(o->wb >= 0 && r.x[RX_WB] == RXW_KELVIN ? rx_kelvin(r.x[RX_KELVIN]) : 0);
-    o->wb_shift = r.look.wb_on != 0;
-    o->wb_ab = r.look.wb_ab;
-    o->wb_gm = r.look.wb_gm;
-    o->fx = fx_of(r.x);
+    o->wb = (s16)rx_wb_camera(r->x[RX_WB]);
+    o->kelvin = (s16)(o->wb >= 0 && r->x[RX_WB] == RXW_KELVIN ? rx_kelvin(r->x[RX_KELVIN]) : 0);
+    o->wb_shift = r->look.wb_on != 0;
+    o->wb_ab = r->look.wb_ab;
+    o->wb_gm = r->look.wb_gm;
+    o->fx = fx_of(r->x);
+}
+
+static void raw_colour(int i, caddrv_raw *o)
+{
+    static struct recipe r;                 /* static: the GUI task's stack */
+
+    resolve(i, &r);
+    raw_of(&r, o);
     unpack(r.v, &preview);
     preview.mono_on = 0;
     preview.curve = r.curve;
@@ -68,9 +75,8 @@ static void raw_colour(int i, caddrv_raw *o)
     preview.wb_kr = preview.wb_kb = 0;
 }
 
-static void raw_mono(int i, caddrv_raw *o)
+static void raw_of_mono(const struct mono_look *l, caddrv_raw *o)
 {
-    const struct mono_look *l = mono_at(&mono_lib, i);
     signed char fx[MFX_N];
 
     o->filter = l->v[MC_FILTER];
@@ -105,7 +111,7 @@ static int raw_give(void)
         item = raw_list.row[row];
         mono = item >= nlooks;
         if (mono)
-            raw_mono(item - nlooks, &o);
+            raw_of_mono(mono_at(&mono_lib, item - nlooks), &o);
         else
             raw_colour(item, &o);
         name = mono ? mono_at(&mono_lib, item - nlooks)->name : looks[item].name;
@@ -197,14 +203,14 @@ static void on_raw(omk_ev *ev, void *data, void *ctx)
  * the next one is this look's. The edit's first preview, before any dial, has told them, unless it was an ART filter's */
 static void raw_publish(u32 wanted)
 {
-    u32 g = raw_gen;
+    u32 g = raw_on ? raw_gen : pr.gen;      /* ... or of a photo under Studio (photoraw.h) */
 
-    if (raw_on && raw_mono_on)
+    if ((raw_on && raw_mono_on) || (!raw_on && g && pr.k < 0))
         wanted = OMK_PROF_NONE;
     if (g && g != raw_done)
         dirty = 1;                          /* the preview was written under an earlier publish */
     publish(wanted);
-    if (g && g != raw_done && g == raw_gen && wanted == shown && !dirty) {
+    if (g && g != raw_done && g == (raw_on ? raw_gen : pr.gen) && wanted == shown && !dirty) {
         raw_done = g;
         cad->raw_ready(self, g);
     }

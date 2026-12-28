@@ -2,6 +2,12 @@
  * in two folders of DCIM. Checks: which photo is next (numbers with gaps, folders without a JPEG, the ends), the photo on the
  * screen as it is and under a recipe, a change in a tool on it at once, both lists' ways in, the visit's end, and a card
  * without photos, a damaged one, a core without the service. The harness is test_studioflow.c's */
+#ifndef PHOTO_MAIN                          /* test_photoraw.c has its own, and a camera that develops */
+#define PHOTO_MAIN main
+#define PHOTO_RAW 0,0
+#define PHOTO_CADDRV
+#define PHOTO_FLOWS browse_flow();tuned_flow();more_photo_flow();none_flow();
+#endif
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
 #include "photo_fixture.h"
@@ -57,7 +63,7 @@ static int tables_photo(omk_mod *m,const omk_photo_look *k,u8 *b){
     }
     return 0;
 }
-static const omk_photo photo_fake={OMK_PHOTO_VERSION,sizeof(omk_photo),find_photo,open_photo,seek_photo,alloc_photo,show_photo,busy_photo,tables_photo};
+static const omk_photo photo_fake={OMK_PHOTO_VERSION,sizeof(omk_photo),find_photo,open_photo,seek_photo,alloc_photo,show_photo,busy_photo,tables_photo,PHOTO_RAW};
 static int find_service(omk_mod *m,const char *name,u32 v,const void **t,u32 *size){
     (void)m;
     if(strcmp(name,OMK_PHOTO_SVC)||v>OMK_PHOTO_VERSION)return -1;
@@ -130,7 +136,8 @@ static void more_photo_flow(void){
     rear(-1);CHECK(!ph.on);if(queued)flush_job();CHECK(!layer);
     int n=finds;rear(1);turns();CHECK(layer&&finds==n);
     tap(HIT_ITEM,0,-1);if(queued)flush_job();CHECK(!layer&&!ph.on);tap(HIT_ITEM,1,-1);turns();CHECK(layer);
-    u32 num=ph.num;tap(HIT_ITEM,3,-1);turns();CHECK(ph.num!=num);tap(HIT_ITEM,2,-1);turns();EQ(ph.num,num);
+    u32 num=ph.num;CHECK(!style.photo_close);tap(HIT_ITEM,2,-1);turns();CHECK(ph.on&&!pr.close);     /* no close-up of a JPEG */
+    tap(HIT_ITEM,4,-1);turns();CHECK(ph.num!=num);tap(HIT_ITEM,3,-1);turns();EQ(ph.num,num);
     K(OMK_KEY_OK);CHECK(!SK.sub&&SK.more&&visit&&layer);
     /* the visit over: the photo off within a step, and the next visit is on Live View */
     to_lists();K(OMK_KEY_MENU);CHECK(!visit);step(0);CHECK(!layer&&!photo_file_open);waited=0;
@@ -151,7 +158,7 @@ static void none_flow(void){
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);
 }
 static u32 ms_run(void){static u32 t;return t+=4;}
-int main(void){
+int PHOTO_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_photo,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.svc_find=find_service,
@@ -161,7 +168,7 @@ int main(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_photo,.pm_listed=listed_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_photo,.pm_listed=listed_fake PHOTO_CADDRV};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256],gammas[768];
     (void)studio_main;(void)strip_main;
     memcpy(photo_bad,photo_file,sizeof(photo_file));
@@ -170,7 +177,7 @@ int main(void){
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && photo==&photo_fake);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
-    browse_flow();tuned_flow();more_photo_flow();none_flow();
+    PHOTO_FLOWS
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

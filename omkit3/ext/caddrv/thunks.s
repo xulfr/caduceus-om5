@@ -2,6 +2,8 @@
 # Calls and jumps to firmware addresses are 32-bit PC-relative fields: the extension's second relocation list
 # (tools/mkmod.py --ext), corrected by the loader.
 	.text
+	.global	_cad_mbx_make, _cad_mbx_send, _cad_mbx_get, _cad_play_take, _cad_play_give, _cad_play_stop, _cad_play_yc
+	.global	_cad_play_size, _cad_play_full, _cad_buf_address, _cad_dcf_index, _cad_dcf_node, _cad_dcf_check
 	.global	_cad_tramp_raw_key, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
 	.global	_cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
@@ -267,6 +269,91 @@ _cad_sleep:
 	add	-4,sp
 	call	f_sleep,[d2],8
 	add	4,sp
+	rets
+
+# A photo's RAW developed while shooting (rawphoto.c): the firmware's mailboxes, its playback memory and the card's list, each by
+# the plain call its own callers make
+_cad_mbx_make:					# d0 name -> d0 id
+	mov	d0,a0
+	clr	d0
+	mov	d0,a1
+	mov	16,d0
+	mov	1,d1
+	add	-4,sp
+	call	f_mbx_make,[d2,d3,a2,a3],48
+	add	4,sp
+	rets
+_cad_mbx_send:					# d0 id, d1 {address, bytes}
+	mov	d1,a0
+	clr	d1
+	add	-4,sp
+	call	f_mbx_send,[d2,d3,a2,a3],48
+	add	4,sp
+	rets
+_cad_mbx_get:
+	mov	d1,a0
+	clr	d1
+	add	-4,sp
+	call	f_mbx_get,[d2,d3,a2,a3],44
+	add	4,sp
+	rets
+_cad_play_take:
+	add	-4,sp
+	call	f_play_take,[d2,d3,a2,a3],80
+	add	4,sp
+	rets
+_cad_play_give:
+	add	-4,sp
+	call	f_play_give,[d2,d3,a2,a3],60
+	add	4,sp
+	rets
+_cad_play_stop:
+	add	-4,sp
+	call	f_play_stop,[],0
+	add	4,sp
+	rets
+_cad_play_yc:
+	add	-4,sp
+	call	f_play_yc,[d2,d3],24
+	add	4,sp
+	exthu	d0
+	rets
+_cad_play_size:
+	add	-4,sp
+	call	f_play_size,[d2,a2],24
+	add	4,sp
+	mov	a0,d0
+	rets
+_cad_play_full:
+	add	-4,sp
+	call	f_play_full,[d2,d3],24
+	add	4,sp
+	rets
+_cad_buf_address:
+	add	-4,sp
+	call	f_buf_address,[d2,d3,a2,a3],44
+	add	4,sp
+	rets
+_cad_dcf_index:					# d0 the path
+	mov	d0,a0
+	add	-4,sp
+	call	f_dcf_index,[d2,a2,a3],16
+	add	4,sp
+	rets
+_cad_dcf_node:					# d0 the place on drive 0
+	mov	d0,d1
+	clr	d0
+	add	-4,sp
+	call	f_dcf_node,[d2,d3,a2,a3],36
+	add	4,sp
+	mov	a0,d0
+	rets
+_cad_dcf_check:					# d0 the record
+	mov	d0,a0
+	add	-4,sp
+	call	f_dcf_check,[],0
+	add	4,sp
+	exthu	d0
 	rets
 
 # The RAW edit's shooting parameters just filled (0x614ce874, in 0x614ce7d9): S to cad_raw_shot(S, kind), every register

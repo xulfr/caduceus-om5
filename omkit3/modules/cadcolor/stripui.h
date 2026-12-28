@@ -611,7 +611,7 @@ static void su_options(struct display_list *d,const struct studio_style *s)
 /* A saved photo in place of Live View (D118): the two places the recipe can be seen on, and which photo */
 static void su_photo(struct display_list *d,const struct studio_style *s,int lib)
 {
-    static const char *const n[4]={"Live View","Photo","Newer","Older"};
+    static const char *const n[5]={"Live View","Photo","Close-up","Newer","Older"};
     const char *name=s->photo_name?s->photo_name:"";
     su_scrim(d,278);
     if(su.hot){
@@ -619,12 +619,12 @@ static void su_photo(struct display_list *d,const struct studio_style *s,int lib
         if(!lib)su_ok(d,303,"Done");
         su_txt(d,28,332,14,664,s->message?su_said(s->message):T_MUTED,s->message?s->message:s->photo_say);
     }
-    for(int i=0;i<4;i++){
-        int x=i<2?28+i*168:408+(i-2)*146;
-        su_chip(d,x,354,i<2?160:138,40,n[i],i==s->photo_on,i<2&&su.hot,0,i>1&&!s->photo_on);
-        hit_add(x-4,350,i<2?168:146,48,HIT_ITEM,i,-1,-1,0,0,0);
+    for(int i=0;i<5;i++){
+        int x=i<3?28+i*132:446+(i-3)*124;
+        su_chip(d,x,354,i<3?126:118,40,n[i],i==s->photo_view,i<3&&su.hot,0,i>2?!s->photo_on:i==2&&!s->photo_close);
+        hit_add(x-3,350,i<3?132:124,48,HIT_ITEM,i,-1,-1,0,0,0);
     }
-    if(s->photo_on)g_dial_sign(d,376,380,1,T_MUTED);
+    if(s->photo_on)g_dial_sign(d,431,380,1,T_MUTED);
     if(lib)su_foot(d,(const struct su_key[2]){{OMK_KEY_MENU,"MENU","Back",-1},{OMK_KEY_OK,"OK","Done",-1}},2);
 }
 
@@ -1612,6 +1612,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     if(s->wb_pending&&s->ws&&s->ws->dirty&&!mono&&t==WT_WB)su.note="INFO or OK sets it";
     if(!lib&&!mono&&s->ws)ws_value(s->ws,&v);
     if(s->photo_cover){su_box(d,0,0,40,480,0,0,255);su_box(d,680,0,40,480,0,0,255);}
+    if(s->photo_note){su_box(d,48,12,display_advance(12,s->photo_note)+20,24,8,T_BG,200);su_txt(d,58,28,12,300,T_CREAM,s->photo_note);}
     if(s->sheet==SH_HOME){su_ask(d,s,s->sheet_title,"Studio remembers it. Change it later in Settings.",s->mono?mp:cp,3,s->sheet_row,"Shoot");su_under(d,s,lib);return;}
     if(u->sub==SB_DELETE){
         const char *name=mono?(s->mono_names?s->mono_names[strip_at(s->lib_item-s->colour_count,MONO_MAX)]:""):s->colour_names[strip_at(s->lib_item,s->colour_count)];

@@ -12,7 +12,7 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 5                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready */
+#define CADDRV_SVC_VERSION 6                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_photo_* */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -180,7 +180,8 @@ typedef struct {
 /* A look for a RAW edit: a Colour or Monochrome Profile's shot with these values in place of the profile's own cells,
  * which are not touched. Values as the cells hold them (prof_write) */
 typedef struct caddrv_raw {
-    u32 prof;                               /* OMK_PROF_COLOR(n) or OMK_PROF_MONO(n): its kind and number */
+    u32 prof;                               /* OMK_PROF_COLOR(n) or OMK_PROF_MONO(n): its kind and number. raw_photo_look:
+                                               OMK_PROF_NONE too, a stock mode as it is (stock) */
     s16 sat[12], contrast, sharp;           /* sharp: OMK_SHARP_MIN.. for a Colour Profile */
     s16 high, mid, shadow;
     s16 filter, toning, level, grain, shading;  /* Monochrome only, else 0 */
@@ -188,7 +189,32 @@ typedef struct caddrv_raw {
     s16 kelvin;                             /* with wb 9 */
     s16 wb_shift, wb_ab, wb_gm;             /* wb_shift 1: this shift, whatever wb is; 0 the camera's */
     omk_prof_fx fx;                         /* the effects (prof_effects) */
+    u32 stock;                              /* with OMK_PROF_NONE: OMK_BASE_VIVID .. OMK_BASE_PORTRAIT, else 0 */
 } caddrv_raw;
+
+/* A photo's RAW developed by the camera under a visit (service version 6), beside Live View: what raw_photo_state tells */
+enum { OMK_RAWPH_NONE,                      /* nothing, or all of it given back */
+       OMK_RAWPH_WAIT,                      /* asked for: the camera's memory not free yet, or a photo under way */
+       OMK_RAWPH_LOAD,                      /* read from the card */
+       OMK_RAWPH_HELD,                      /* there: a look may be given, or its picture is made */
+       OMK_RAWPH_MAKE,                      /* a look on its way: its tables, then the development */
+       OMK_RAWPH_FAILED,                    /* not possible, see why */
+       OMK_RAWPH_END };                     /* being given back */
+enum { OMK_RAWPH_OK, OMK_RAWPH_NO_FILE,     /* not in the camera's list as this file, or none */
+       OMK_RAWPH_LARGE,                     /* a High Res Shot's: another way of the firmware, not done */
+       OMK_RAWPH_MEMORY, OMK_RAWPH_READ,    /* the camera could not read it */
+       OMK_RAWPH_DEVELOP };                 /* ... or not develop it */
+typedef struct {
+    u32 state, why;
+    u32 code;                               /* the firmware's answer that went with why, for the log */
+    u32 look;                               /* the look the picture below is made with, 0 none there */
+    u32 load_ms, make_ms;                   /* how long the reading took, and the last development */
+    /* the picture, turned as the sensor has it, 2 bytes a pixel: Y, Cb, Y, Cr. Addresses for core.photo's image() */
+    u32 at, pitch;                          /* the camera's own reduction for its screen ... */
+    u16 w, h;
+    u32 full_at, full_pitch;                /* ... and the development itself */
+    u16 full_w, full_h;
+} caddrv_raw_photo;
 
 typedef struct caddrv_ui {
     u32 version, size;
@@ -232,6 +258,17 @@ typedef struct caddrv_ui {
     u32 (*raw_look)(omk_mod *m, const caddrv_raw *r, const char *title);
     /* Core task: the colour tables that look `gen` needs are in force (or it needs none) */
     void (*raw_ready)(omk_mod *m, u32 gen);
+    /* Version 6, all from the core task. The RAW of a photo (DCIM\folder\name.ORF) read once and developed with one look
+     * after another. No camera setting changes, nothing is written. Everything is asked for and answered through
+     * raw_photo_state, which also takes the work on; it goes on by itself too, slower. What was asked is always given
+     * back whole: after raw_photo_close a reading or a development under way ends first (OMK_RAWPH_END), then
+     * OMK_RAWPH_NONE. raw_photo_open: 0; -1 bad; -2 the one before is not given back yet; -3 not here (core.photo) */
+    int (*raw_photo_open)(omk_mod *m, const char *folder, const char *name);
+    /* The next picture's look, from OMK_RAWPH_HELD or _MAKE: a development under way ends first, and its picture is not
+     * told of. The camera begins once raw_ready has come for the number given back. 0 refused */
+    u32 (*raw_photo_look)(omk_mod *m, const caddrv_raw *r);
+    int (*raw_photo_state)(omk_mod *m, caddrv_raw_photo *s);    /* the state too; a picture stays until the next look or the end */
+    void (*raw_photo_close)(omk_mod *m);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an

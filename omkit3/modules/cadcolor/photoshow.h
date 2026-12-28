@@ -6,7 +6,9 @@
  *
  * Two tasks: the UI task says what is wanted (ph.go, ph_look) and draws; the core task does the work in turns of
  * PH_TURN_MS, one for every wake of the screen's timer (visit_wake), so a turn never holds up the core loop. Each side writes
- * its own words only */
+ * its own words only.
+ *
+ * With a RAW beside the JPEG, that is what stays on the screen once the dial rests (photoraw.h). */
 #define PH_W 512                            /* the texture, a size the firmware uses itself: 4:3 as Live View */
 #define PH_H 384
 #define PH_BYTES (PH_W * PH_H * 4)
@@ -22,7 +24,9 @@ struct ph_look {
     int kind;
     u32 mode;                               /* PHL_MODE: OMK_BASE_* */
     prof_t p;                               /* PHL_RECIPE: as the tables take it; its cells (FILM_CELLS) too */
+    caddrv_raw raw;                         /* the same for a development of the RAW */
 };
+static void raw_of(const struct recipe *r,caddrv_raw *o),raw_of_mono(const struct mono_look *l,caddrv_raw *o);     /* rawedit.h */
 static const omk_photo *photo;              /* core.photo, 0 without it */
 static struct {
     /* the UI task's */
@@ -45,6 +49,7 @@ static struct {
     int face;                               /* the texture being painted */
     omk_file *f;
     u32 t0, t_read, t_paint;                /* for the log */
+    u32 t_rest;                             /* the quick preview has been on the screen since */
     int logged;
 } ph;
 static struct ph_look ph_want, ph_now;
@@ -127,11 +132,10 @@ static int ph_read(void *ctx,u32 at,u8 *buf,u32 n)
     return !ph.f||photo->seek(self,ph.f,at)?0:(int)api->file_read(ph.f,buf,n);
 }
 static void ph_close(void){if(ph.f){api->file_close(ph.f);ph.f=0;}}
-/* A line of the picture into ph_photo, turned upright, in the middle */
-static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n)
+/* Line y of a picture ow x oh into a texture, turned upright, in the middle */
+static void ph_put(u32 *to,u32 ow,u32 oh,u32 y,const u8 *rgb,u32 n)
 {
-    u32 w=ph.info.turn&1?ph_dec.oh:ph_dec.ow,h=ph.info.turn&1?ph_dec.ow:ph_dec.oh,x0=(PH_W-w)/2,y0=(PH_H-h)/2;
-    (void)ctx;
+    u32 w=ph.info.turn&1?oh:ow,h=ph.info.turn&1?ow:oh,x0=(PH_W-w)/2,y0=(PH_H-h)/2;
     for(u32 i=0;i<n;i++,rgb+=3){
         u32 x,v;
         switch(ph.info.turn){
@@ -141,9 +145,10 @@ static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n)
         default:x=i;v=y;
         }
         x+=x0;v+=y0;
-        if(x<PH_W&&v<PH_H)ph_photo[omk_photo_at(x,PH_H-1-v,PH_W)]=PC_PIXEL(rgb[0],rgb[1],rgb[2]);
+        if(x<PH_W&&v<PH_H)to[omk_photo_at(x,PH_H-1-v,PH_W)]=PC_PIXEL(rgb[0],rgb[1],rgb[2]);
     }
 }
+static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo,ph_dec.ow,ph_dec.oh,y,rgb,n);}
 static int ph_memory(void)
 {
     if(ph_node)return 1;
@@ -275,15 +280,21 @@ static void ph_layer(int face)              /* + 1; 0 none */
     if(face||ph.shown)ph.news++;            /* the renderer takes another picture at the strip's next drawing alone */
     ph.shown=face;
 }
-static int ph_waits(void)                   /* anything left to do */
+#include "photoraw.h"
+static int ph_quick(void)                   /* the JPEG's part has something left to do */
 {
     return ph.on&&(ph.go||ph.state||(!ph.fail&&(!ph.loaded||ph.look_done!=ph.look_seq)));
+}
+static int ph_waits(void)                   /* anything left to do */
+{
+    return ph_quick()||(ph.on&&!ph.fail?pr_waits():pr.open);
 }
 static void ph_work(void)
 {
     u32 t0=api->ms();
     int go;
     if(!ph.on||!visit){                     /* Live View again, or the visit over */
+        pr_drop();
         if(ph.shown)ph_layer(0);
         ph_close();ph.state=PH_IDLE;ph.look_done=0;
         return;                             /* what is loaded stays: the same photo again is there at once */
@@ -292,6 +303,7 @@ static void ph_work(void)
         if(!ph_memory()){ph.go=0;ph_failed(PHF_MEMORY);return;}
         if(api->card_busy())return;         /* a picture is being written: the next turn */
         go=ph.go;ph.go=0;
+        pr_drop();
         ph.fail=PHF_NONE;ph.t0=t0;
         if(go==PH_NEWEST){
             if(!ph_move(1,0)){ph.have=0;ph_failed(PHF_CARD);return;}
@@ -323,9 +335,10 @@ static void ph_work(void)
     case PH_IDLE:{
         u32 seq=ph.look_seq;
         int rc;
-        if(ph.fail)return;
+        if(ph.fail){if(pr.open)pr_drop();return;}
         if(!ph.loaded){if(!ph.have)return;ph.state=PH_FIND;break;}
-        if(seq==ph.look_done||seq&1)return;
+        if(seq==ph.look_done){pr_turn(t0);return;}
+        if(seq&1)return;
         ph_now=ph_want;
         if(seq!=ph.look_seq)break;          /* written meanwhile: again */
         rc=ph_make();
@@ -344,7 +357,9 @@ static void ph_work(void)
         pc_paint(ph_face[ph.face]+ph.at,ph_photo+ph.at,PH_W*8,ph_lut);
         ph.at+=PH_W*8;
         if(ph.at<PH_W*PH_H)break;
+        pr.shown=0;
         ph_layer(ph.face+1);
+        ph.t_rest=api->ms();
         ph.state=PH_IDLE;                   /* last: the UI task draws once nothing is left to do */
         if(ph.shown&&!ph.logged){
             ph.logged=1;
@@ -363,7 +378,7 @@ static void ph_kick(void)                   /* a turn now, and the screen's time
 {
     if(!ph_waits()&&!(ph.shown&&!ph.on))return;
     if(!ph.job){ph.job=1;if(api->defer(self,ph_turn,0))ph.job=0;}
-    if(visit&&cad->visit_wake)cad->visit_wake(self,visit,1);
+    if(visit&&cad->visit_wake)cad->visit_wake(self,visit,ph_quick()||pr.state==PR_PAINT?1:PR_WAKE_MS);
 }
 /* What the strip is on, as the photo's colours; changed: given to the core task */
 static void ph_follow(void)
@@ -378,7 +393,7 @@ static void ph_follow(void)
     if(sk_kind()==SK_STOCK){
         static const signed char ui[4]={0,1,2,5};      /* the UI's numbers of Vivid, Natural, Muted, Portrait */
         static const u8 code[4]={OMK_BASE_VIVID,OMK_BASE_NATURAL,OMK_BASE_MUTED,OMK_BASE_PORTRAIT};
-        for(i=0;i<4;i++)if(stock_mode[LR_MODE_INDEX(it)]==ui[i]){n.kind=PHL_MODE;n.mode=code[i];}
+        for(i=0;i<4;i++)if(stock_mode[LR_MODE_INDEX(it)]==ui[i]){n.kind=PHL_MODE;n.mode=code[i];n.raw.stock=code[i];n.raw.wb=-1;n.raw.fx.tile=-1;}
     }else if(mono_visit){
         const struct mono_look *l=!sk_lib()?&mono.draft:mono_item>=0&&mono_item<MONO_PRESETS+(int)mono_lib.count?mono_at(&mono_lib,mono_item):0;
         if(l){
@@ -388,6 +403,7 @@ static void ph_follow(void)
             film_cells(&k,n.p.cells);
             n.p.mono_on=1;n.p.mono_filter=l->v[MC_FILTER];n.p.mono_level=l->v[MC_LEVEL];
             if(t>0&&t<5)for(i=0;i<3;i++){n.p.tints[2*i]=tone_colour[t];n.p.tints[2*i+1]=3;}
+            raw_of_mono(l,&n.raw);
             n.kind=PHL_RECIPE;
         }
     }else if(!sk_lib()||(it>=0&&it<nlooks)){
@@ -396,6 +412,7 @@ static void ph_follow(void)
         n.p.curve=r.curve;
         base_from(&n.p,r.x);
         film_cells(&r.look,n.p.cells);
+        raw_of(&r,&n.raw);
         if(r.look.wb_on){n.p.wb_ab=r.look.wb_ab;n.p.wb_gm=r.look.wb_gm;}   /* over the photo's own white balance */
         n.kind=PHL_RECIPE;
     }
@@ -407,7 +424,16 @@ static void ph_follow(void)
 static void ph_choose(int on,int go)
 {
     if(on&&photo){ph.on=1;ph.go=!ph.have?PH_NEWEST:ph.go==PH_NEWEST||go==PH_NEWEST?PH_NEWEST:ph.go+go;}
-    else{ph.on=0;ph.go=0;ph.fail=PHF_NONE;}
+    else{ph.on=0;ph.go=0;ph.fail=PHF_NONE;pr.close=0;}
+}
+/* Live View, the photo, its middle at full size: from one to the next */
+static int ph_view(void){return !ph.on?0:pr.close?2:1;}
+static void ph_look_at(int v)
+{
+    v=v<0?0:v>2?2:v;
+    if(v==2&&!pr_can())v=1;                 /* on the photo first */
+    if((v!=0)!=ph.on)ph_choose(v!=0,0);
+    pr.close=v==2;
 }
 static int ph_there(void){return photo&&ph.on;}
 /* The photo's name and what there is to know of it, for the screen */
@@ -422,6 +448,7 @@ static const char *ph_words(void)
     if(ph.fail)return ph.fail==PHF_CARD?"No JPEG found on the card.":ph.fail==PHF_READ?"This file cannot be read here.":
                       ph.fail==PHF_MEMORY?"Not enough memory.":"Not possible on this camera firmware.";
     if(ph.go||!ph.shown||ph.state==PH_FIND||ph.state==PH_DECODE||ph.state==PH_LEARN)return "Reading the photo";
+    if(pr_words())return pr_words();
     if(!(ph.info.has&PJ_HAS_MODE))return "Its picture mode is not known: taken as Natural.";
     if((k>=PJ_M_MP1&&k<=PJ_M_MP3)||k==PJ_M_MP4||k==PJ_M_MONOTONE||k==PJ_M_SEPIA)return "A black and white photo: only its tones can change.";
     if(k==PJ_M_ART)return "Taken with an Art filter, which stays under your changes.";
@@ -437,6 +464,8 @@ static void ph_style(void)                  /* before a frame */
     style.photo_cover=ph.on&&ph.shown;
     style.photo_name=ph.on?ph.have&&!(ph.fail==PHF_CARD)?ph.name:"Photo":"Live View";
     style.photo_say=ph_words();
+    style.photo_view=ph_view();style.photo_close=ph.on&&pr_can();
+    style.photo_note=ph.on&&ph.shown?pr_note():0;
 }
 static void ph_find_service(void)
 {
@@ -448,4 +477,5 @@ static void ph_find_service(void)
         return;
     }
     photo=t;
+    pr_start();
 }

@@ -1,0 +1,300 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 28 Dec 2026 00:01:49 +0000
+Subject: [PATCH] feat(core): core.photo 2, a photo's RAW developed for a
+ module
+
+The camera's own RAW editing takes its memory from the stills' image allocator, in the large layout. The camera switches the
+layout as the editing begins, which is fine in Play; while shooting a change with memory in use bars the allocator to
+everyone until all of it is back, a still being made too.
+
+- large: the large layout asked for through the allocator's own setup, as the stills' effects do, before anything is taken
+  and until it is all given back. The need is a bit for each who has it: the effects' is not touched.
+- image: a picture in the camera's image memory read through the CPU's window.
+
+Host tests; not camera-tested.
+---
+ docs/sdk.md                          |  4 +++-
+ src/core/include/omk_drv.h           | 10 ++++++++-
+ src/core/photo.c                     | 19 ++++++++++++++++-
+ src/platform/om5m2/fw1100/fxraw.c    | 20 ++++++++++++++++++
+ src/platform/om5m2/fw1100/pictprof.c | 31 +++++++++++++++++++++-------
+ src/sdk/include/omk_photo.h          | 15 ++++++++++++--
+ tests/host/host_drv.c                | 18 ++++++++++++++++
+ tests/host/host_drv.h                |  1 +
+ tests/host/test_mod.c                |  3 +++
+ 9 files changed, 108 insertions(+), 13 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 24e9110..2eca23e 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -450,7 +450,7 @@ holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was m
+ ### 4.14e. A picture of the card under a drawing (`core.photo`)
+ 
+ For a module that shows a saved picture on the picture mode screen, in the colours the camera would give it: `core` offers
+-the service `core.photo` (`omk_photo.h`, version 1). The module reads and decodes the picture itself.
++the service `core.photo` (`omk_photo.h`, version 2). The module reads and decodes the picture itself.
+ 
+ | Function | Where | Meaning |
+ |---|---|---|
+@@ -460,6 +460,8 @@ the service `core.photo` (`omk_photo.h`, version 1). The module reads and decode
+ | `show(m, layer)` | CPU 0 | the texture drawn under the whole-screen drawing of `core.draw` from its next frame; 0 - none. Drawn in place: write a texture only while `busy` says 0, two in turn |
+ | `busy(pixels)` | CPU 0 | 1 while the renderer may still read that texture |
+ | `tables(m, look, ispb)` | core task | the camera's own gamma, tone, Cb/Cr gains and sectors for a picture mode with its contrast, Highlights & Shadows and (a Colour Profile) the 12 saturations, as an ISPB block. No picture is made |
++| `large(m, on)` | core task | version 2: the camera's image memory kept in its large layout, which its RAW editing needs. 1 once in force. Off only when the buffers taken under it are back |
++| `image(m, to, at, len)` | core task | version 2: up to 64 KB of a picture in that memory, at an address the firmware gives, into the module's own. 0: no window free, ask again |
+ 
+ Pixels are bytes A, B, G, R in 8 x 8 tiles in Morton order, the bottom row first (`omk_photo_at`), as the firmware's own
+ pictures; its largest are 512 x 384 and 512 x 768. Emulator only so far: the renderer there is a software one.
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index f69528f..8d6feaf 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -481,7 +481,11 @@ void drv_fxr_extra(u32 extra);
+ /* The image memory allocator in its large layout (mode 1, as for the ART filters) or not: the allocator setup hook
+  * (platform pictprof.c) installed if needed; a change asks the GUI task for a picture mode rebuild (at the next UI read of
+  * 111 or write). 0, or a code. drv_alloc_mode: the mode now (any task, any CPU) */
+-int drv_alloc_large(int on);
++#define DRV_LARGE_GRAIN 1u                  /* grain.c: the stills' effects */
++#define DRV_LARGE_PHOTO 2u                  /* photo.c: a photo's RAW developed for a module */
++int drv_alloc_large_for(u32 who, int on);
++int drv_alloc_large(int on);                /* DRV_LARGE_GRAIN's */
++int drv_alloc_is_large(void);               /* 1 - that layout is in force and no other one waits (any task, CPU 0) */
+ u32 drv_alloc_mode(void);
+ void drv_prof_prepare(void);               /* core task: the active profile's values into the block the hooks copy */
+ int drv_prof_take_recent(void);             /* 1 - shooting parameters were built a moment ago: a picture is being made */
+@@ -597,6 +601,10 @@ void drv_ui_draw_off(void);
+ int drv_photo_show(const void *layer);
+ int drv_photo_busy(const void *pixels);
+ int drv_photo_tables(const void *look, u8 *ispb);
++/* fxraw.c: len bytes (words) of the camera's image memory at `at`, an address of the firmware's image buffers (the bus's,
++ * read through the CPU's window, or DRAM past the cache), into `to`: 1 copied, 0 no window free now, -1 not such an
++ * address. CPU 0 */
++int drv_image_read(void *to, u32 at, u32 len);
+ void drv_draw_service(u32 now);             /* the core loop, while neither the profiles nor the look have an owner (their
+                                                services do it otherwise): the drawing's upkeep */
+ struct omk_mod;
+diff --git a/src/core/photo.c b/src/core/photo.c
+index bcfb321..b83fa30 100644
+--- a/src/core/photo.c
++++ b/src/core/photo.c
+@@ -123,8 +123,25 @@ static int photo_tables(omk_mod *m, const omk_photo_look *k, u8 *ispb)
+     return drv_photo_tables(k, ispb);
+ }
+ 
++/* The large layout for a photo's RAW: the camera's own RAW editing asks for it at its start, but a change while memory is in
++ * use bars the allocator to everyone, a still being made too. Asked for here as the stills' effects do, it is there before
++ * and stays */
++static int photo_large(omk_mod *m, int on)
++{
++    int rc = m && !drv_cpu() ? drv_alloc_large_for(DRV_LARGE_PHOTO, on) : -1;
++
++    if (rc)
++        return m && !drv_cpu() ? -4 : -1;
++    return on && drv_alloc_is_large();
++}
++
++static int photo_image(omk_mod *m, void *to, u32 at, u32 len)
++{
++    return !m || !to || !len || len > OMK_PHOTO_IMAGE_MAX || drv_cpu() ? -1 : drv_image_read(to, at, len);
++}
++
+ static const omk_photo photo_svc = {OMK_PHOTO_VERSION, sizeof(omk_photo), photo_find, photo_open, photo_seek, photo_alloc,
+-                                    photo_show, drv_photo_busy, photo_tables};
++                                    photo_show, drv_photo_busy, photo_tables, photo_large, photo_image};
+ 
+ /* module.c, with the platform's offers: before any extension loads */
+ void photo_offer(void)
+diff --git a/src/platform/om5m2/fw1100/fxraw.c b/src/platform/om5m2/fw1100/fxraw.c
+index 2c09a73..dc82647 100644
+--- a/src/platform/om5m2/fw1100/fxraw.c
++++ b/src/platform/om5m2/fw1100/fxraw.c
+@@ -645,6 +645,26 @@ static u32 win_wait(u32 bus, u32 len)
+     return w;
+ }
+ 
++int drv_image_read(void *to, u32 at, u32 len)
++{
++    const volatile u32 *s;
++    u32 *d = to, w = 0, i, kind = op_bus_kind(at, len);
++
++    if (((u32)to | at | len) & 3 || kind == OP_BUS_BAD)
++        return -1;
++    if (kind == OP_BUS_WINDOW) {
++        w = win_map(at, len);
++        if (!w)
++            return 0;
++    }
++    s = (const volatile u32 *)(w ? w : op_direct(at));
++    for (i = 0; i < len / 4; i++)
++        d[i] = s[i];
++    if (w)
++        drv_fw_win_unmap(w);
++    return 1;
++}
++
+ /* The copy (the stage `mix` with no layer: the program FXC on the engine) in requests of at most `lines` rows */
+ /* One request of program k with its parameters already in its block (the caller's): the job's cancel, the request, the
+  * engine's answer checked - the magic, and `rows` in its second word (0 - not checked); then the job's cancel again. 0,
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index d0ecd6c..9524c4f 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -85,6 +85,7 @@
+ #define ALLOC_SITE 0x60426675               /* d0 = raw 111 just read */
+ #define ALLOC_MODE 0xa263fbd4               /* uncached u16 (movhu in 0x604131dc); 1 - the large layout. The next
+                                                halfword is another variable: the camera read the word as 0x20002 */
++#define ALLOC_FLAGS 0xa263fbd8              /* uncached u16: bit 0 the layout's memory in use, bit 1 a new layout waits */
+ #define ALLOC_RAW_LARGE 12                  /* the monochrome profile's raw 111: mode 1 */
+ /* Live view. The image module rebuilds its context from the
+  * settings about every second (camera, core 0.71). Two assembler trampolines (thunks.s), no C, no core variables: they
+@@ -249,7 +250,8 @@ typedef struct {
+     u32 first_take;                         /* drv_ticks of the first one since power-on, | 1 (0 - none yet): a debug build's boot timing */
+     u32 first_recalc, first_alloc;          /* our first rebuild: drv_ticks | 1, the allocator's mode after it */
+     u32 alloc_sub, skip_alloc, skip_block;
+-    u32 alloc_large, alloc_large_n;         /* the grain texture: keep the large layout (mode 1); substitutions made */
++    u32 alloc_large, alloc_large_n;         /* keep the large layout (mode 1), a bit for each who needs it (DRV_LARGE_*);
++                                               substitutions made */
+     /* The profile values, prepared by the core task; the shooting hook only copies them. blk_seq is odd while the block is
+      * being written (a sequence lock): the hook copies, then checks that blk_seq did not change */
+     prof_block blk;
+@@ -1251,10 +1253,12 @@ static int install_alloc(void)
+     return rc;
+ }
+ 
+-/* The grain texture (graindrv.c), core task at boot: the shared state, the flag, the hook; the mode follows at the next
+- * picture mode rebuild (the firmware's own, or ours at the next UI write) */
+-int drv_alloc_large(int on)
++/* Core task: the shared state, `who`'s flag, the hook; the mode follows at the next picture mode rebuild (the firmware's
++ * own, or ours at the next UI write). A rebuild is asked for only when the first one needs the layout or the last one
++ * no longer does */
++int drv_alloc_large_for(u32 who, int on)
+ {
++    u32 now;
+     volatile shared_t *sh;
+     int rc;
+ 
+@@ -1265,14 +1269,25 @@ int drv_alloc_large(int on)
+     rc = install_alloc();
+     if (rc)
+         return 30 + rc;
+-    on = on != 0;
+-    if (sh->alloc_large != (u32)on) {
+-        sh->alloc_large = on;
++    now = on ? sh->alloc_large | who : sh->alloc_large & ~who;
++    if (!now != !sh->alloc_large)
+         sh->recalc = 1;                     /* the GUI task rebuilds the picture mode at its next UI read of 111 or write */
+-    }
++    sh->alloc_large = now;
+     return 0;
+ }
+ 
++int drv_alloc_large(int on)
++{
++    return drv_alloc_large_for(DRV_LARGE_GRAIN, on);
++}
++
++/* 1 - the large layout is in force: no change of layout waits for memory still in use (0xa263fbd8 bit 1: the allocator
++ * refuses every request until then, 0x60413371) */
++int drv_alloc_is_large(void)
++{
++    return *(volatile u16 *)ALLOC_MODE == 1 && !(*(volatile u16 *)ALLOC_FLAGS & 2);
++}
++
+ int drv_prof_install(int cache_inv)
+ {
+     static const u8 site[5] = {0x26, 0x32, 0x73, 0xf1, 0x6e};   /* mov 29490,a2; add d3,a2 */
+diff --git a/src/sdk/include/omk_photo.h b/src/sdk/include/omk_photo.h
+index b7ea67f..3c0fe7b 100644
+--- a/src/sdk/include/omk_photo.h
++++ b/src/sdk/include/omk_photo.h
+@@ -20,13 +20,21 @@
+  *
+  * The camera's colours. tables(m, look, ispb): the gamma, the tone, the Cb/Cr gains and the sectors that the camera's own
+  *   builders give these settings (any CPU 0 task but one at a time: the core task), as an ISPB block (omk_ispb.h, OMK_ISPB_SIZE bytes;
+- *   its matrix is 1). No picture is made and nothing of the camera changes. 0; -1 bad; -4 not on this firmware. */
++ *   its matrix is 1). No picture is made and nothing of the camera changes. 0; -1 bad; -4 not on this firmware.
++ *
++ * Version 2, for a photo's RAW developed by the camera. From the core task.
++ * large(m, on): the camera's image memory kept in its large layout, the one its RAW editing and the ART filters take, for as long
++ *   as on. It follows within the next picture mode rebuild: ask again. 1 in force; 0 not yet (or off); -1 bad; -4 not here. Turn it
++ *   off only once every image buffer taken under it has been given back.
++ * image(m, to, at, len): len bytes (multiples of 4, at most OMK_PHOTO_IMAGE_MAX) of a picture in that memory, at an address
++ *   the firmware gives for one of its image buffers, into to. 1 copied; 0 not now: ask again; -1 not such an address. */
+ #ifndef OMK_PHOTO_H
+ #define OMK_PHOTO_H
+ #include "omk_api.h"
+ 
+ #define OMK_PHOTO_SVC "core.photo"
+-#define OMK_PHOTO_VERSION 1
++#define OMK_PHOTO_VERSION 2
++#define OMK_PHOTO_IMAGE_MAX 65536u
+ 
+ typedef struct {
+     const void *pixels;                     /* alloc's memory */
+@@ -54,6 +62,9 @@ typedef struct {
+     int (*show)(omk_mod *m, const omk_photo_layer *layer);
+     int (*busy)(const void *pixels);
+     int (*tables)(omk_mod *m, const omk_photo_look *look, u8 *ispb);
++    /* version 2 */
++    int (*large)(omk_mod *m, int on);
++    int (*image)(omk_mod *m, void *to, u32 at, u32 len);
+ } omk_photo;
+ 
+ /* The place (in pixels of 4 bytes) of column x, row y - from the BOTTOM - in a texture w wide */
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 2026e52..7236c38 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1831,3 +1831,21 @@ int drv_photo_tables(const void *look, u8 *ispb)
+     ispb[4] = *(const u8 *)look;            /* the mode, as a mark */
+     return 0;
+ }
++
++int host_large;                             /* drv_alloc_large_for's bits */
++int drv_alloc_large_for(u32 who, int on)
++{
++    host_large = on ? host_large | (int)who : host_large & ~(int)who;
++    return 0;
++}
++
++int drv_alloc_is_large(void)
++{
++    return host_large != 0;
++}
++
++int drv_image_read(void *to, u32 at, u32 len)
++{
++    memset(to, (int)(at & 0xff), len);
++    return 1;
++}
+diff --git a/tests/host/host_drv.h b/tests/host/host_drv.h
+index 39f07ba..ee3d919 100644
+--- a/tests/host/host_drv.h
++++ b/tests/host/host_drv.h
+@@ -40,6 +40,7 @@ extern u32 host_isp_camg;                /* drv_isp_camera_gamma: the id; 0 - no
+ extern u32 host_isp_stock;               /* drv_isp_set(0, 0) calls */
+ 
+ extern const void *host_photo_shown;      /* drv_photo_show's pixels; 0 - none */
++extern int host_large;                      /* who holds the allocator's large layout (drv_alloc_large_for) */
+ extern struct omk_mod *host_draw_dropped;  /* drv_draw_drop's last */
+ extern struct omk_mod *host_still_dropped; /* drv_still_drop's last */
+ extern void (*host_in_write)(void);      /* called inside drv_fwrite */
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 56a35b8..7a5dcf8 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -555,6 +555,9 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+         CHECK(omk_photo_at(0, 0, 512) == 0 && omk_photo_at(1, 0, 512) == 1 && omk_photo_at(0, 1, 512) == 2 &&
+               omk_photo_at(7, 7, 512) == 63 && omk_photo_at(8, 0, 512) == 64 && omk_photo_at(0, 8, 512) == 4096);
+         CHECK(!ph->tables(m, &look, isp) && isp[0] == 1 && isp[4] == 2 && ph->tables(m, 0, isp) == -1);
++        CHECK(ph->large(m, 1) == 1 && host_large == DRV_LARGE_PHOTO && ph->large(m, 0) == 0 && !host_large && ph->large(0, 1) == -1);
++        CHECK(ph->image(m, isp, 0xb0000040u, 8) == 1 && isp[0] == 0x40 && isp[7] == 0x40 && ph->image(m, 0, 0xb0000040u, 8) == -1 &&
++              ph->image(m, isp, 0xb0000040u, OMK_PHOTO_IMAGE_MAX + 4) == -1);
+         look.sat[3] = 6;
+         CHECK(ph->tables(m, &look, isp) == -1);
+         look.sat[3] = 0;
+-- 
+2.43.0
+
