@@ -28,6 +28,7 @@ Builds on [the camera's RAW Data Edit](OM5II-RAW-EDIT-PROFILES-2026-12-27.md).
 - **The danger is the image heap's layout**, u16 `0xa263fbd4` asked for, `0xa263fbd6` in force, flags `0xa263fbd8`. A change (`0x604131dc`) with memory in use sets bit 1 of the
   flags, and until all is free every request of anyone is refused (`0x60413371`, *static*): a still being made would fail. The edit itself asks for layout 1. So
   layout 1 is asked for first, by the route the stills' grain uses (camera-measured there), memory is taken once it is in force, and it is let go last.
+  Core makes that change, both ways, only while the heap is whole (+16 = +80; heaps: layout 1 `0xa263fbdc`, the others `0xa263fc30`, table `0x6057d4a8`; in use: `0x60410cfd`).
 - The camera may keep a take ready for the next shot (`CapBuf_TakeBuff`, "PREPARES_TAKE_PIC", *inference*), so a take in use is no sign of a photo under way.
 
 ## Corrected

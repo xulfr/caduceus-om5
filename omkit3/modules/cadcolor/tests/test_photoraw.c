@@ -150,4 +150,4 @@ static void raw_leave_flow(void){
     pr.off=1;open_visit();K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);n=cam_opens;pass(200);EQ(cam_opens,n);CHECK(layer&&!ph_waits());     /* photo_raw = off */
     CHECK(!photo_file_open);
 }
-int main(void){(void)browse_flow;(void)tuned_flow;(void)more_photo_flow;(void)noted_flow;(void)undo_flow;(void)none_flow;(void)turns;note_on=1;return photo_main();}
+int main(void){(void)browse_flow;(void)tuned_flow;(void)more_photo_flow;(void)noted_flow;(void)undo_flow;(void)none_flow;(void)turns;note_on=1;raw_ini=1;return photo_main();}

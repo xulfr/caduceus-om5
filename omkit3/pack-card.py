@@ -82,6 +82,9 @@ ini = ini.rstrip('\n') + (
     '; on: Studio over the picture mode screen (core 0017 draws it, CADDRV keeps the visits). off leaves Studio out:\n'
     '; the recipes last applied keep applying from CURRENT.DAT\n'
     f'studio = {args.studio}\n')
+ini += ('; on: a photo opened in Studio is also developed from its own RAW when the dial rests. Off until photos taken\n'
+        '; meanwhile have been checked on a camera (DECISIONS.md D183)\n'
+        'photo_raw = off\n')
 if args.effects == 'on':                    # without the key: grain alone (an explicit off would leave out the grain too)
     ini += ('; on: glow, halation, clarity, Star Light, Soft Focus and Blur of a recipe on the profiles\' stills too\n'
             '; (core.stills_fx, [optics] effects)\n'

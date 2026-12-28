@@ -5,7 +5,7 @@
 	.global	_cad_mbx_make, _cad_mbx_send, _cad_mbx_get, _cad_play_take, _cad_play_give, _cad_play_stop, _cad_play_yc
 	.global	_cad_play_size, _cad_play_full, _cad_buf_address, _cad_dcf_index, _cad_dcf_node, _cad_dcf_check
 	.global	_cad_tramp_raw_key, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
-	.global	_cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_selectable
+	.global	_cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_read, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
 
 # d0 id -> d0 value (the firmware's raw settings read)
@@ -32,6 +32,21 @@ _cad_ui_call_write:
 	mov	(a0),a2
 	mov	(a2),a2
 	calls	(a2)
+	ret	[d2,d3,a2,a3],40
+
+# d0 id -> d0 value: the object's method +8 (core's read wrapper in front of it)
+_cad_ui_call_read:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-24,sp
+	mov	sp,a1
+	add	20,a1
+	clr	d1
+	mov	d1,(20,sp)
+	mov	(ui_obj_ptr),a0
+	mov	(a0),a2
+	mov	(8,a2),a2
+	calls	(a2)
+	mov	(20,sp),d0
 	ret	[d2,d3,a2,a3],40
 
 # d0 id, d1 value -> d0: the object's method +36 (1 - it may be chosen now)

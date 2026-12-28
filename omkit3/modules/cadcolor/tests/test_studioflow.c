@@ -108,7 +108,8 @@ static int card(void){return busy;}
 static void *reserve(omk_mod *m,u32 n){(void)m;return calloc(1,n);}
 static void release(omk_mod *m,void *p){(void)m;free(p);}
 static int studio_ini=1;                   /* [CADCOLOR] studio */
-static int config(omk_mod *m,const char *key,int def){(void)m;return !strcmp(key,"studio")?studio_ini:def;}
+static int raw_ini=-1;                       /* [CADCOLOR] photo_raw, -1 not set */
+static int config(omk_mod *m,const char *key,int def){(void)m;return !strcmp(key,"studio")?studio_ini:!strcmp(key,"photo_raw")&&raw_ini>=0?raw_ini:def;}
 static const char *home_ini="cp";          /* [CADCOLOR] home: the flows up to entry_flow are the Colour Profile home's */
 static const char *ui_ini="classic";        /* [CADCOLOR] ui: these flows are the panels'; the strip's are test_stripflow.c */
 static const char *config_text(omk_mod *m,const char *key,const char *def){

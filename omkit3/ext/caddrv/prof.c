@@ -102,6 +102,12 @@ static int ui_object_ok(void)
     return ram_ptr(o) && *(volatile u32 *)o == UI_VT && *(volatile u32 *)UI_VT != UI_WRITE_STOCK;
 }
 
+void cad_pm_read(void)
+{
+    if (x->cpu() == 0 && ui_object_ok())
+        cad_ui_call_read(ID_COLORTONE);
+}
+
 static int ui_select(u32 mode)
 {
     if (x->cpu() != 0 || !ui_object_ok())

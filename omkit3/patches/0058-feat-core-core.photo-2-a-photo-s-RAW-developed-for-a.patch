@@ -10,23 +10,24 @@ everyone until all of it is back, a still being made too.
 
 - large: the large layout asked for through the allocator's own setup, as the stills' effects do, before anything is taken
   and until it is all given back. The need is a bit for each who has it: the effects' is not touched.
+  For the photo the layout changes, both ways, only while no image memory is in use.
 - image: a picture in the camera's image memory read through the CPU's window.
 
 Host tests; not camera-tested.
 ---
- docs/sdk.md                          |  4 +++-
- src/core/include/omk_drv.h           | 10 ++++++++-
- src/core/photo.c                     | 19 ++++++++++++++++-
- src/platform/om5m2/fw1100/fxraw.c    | 20 ++++++++++++++++++
- src/platform/om5m2/fw1100/pictprof.c | 31 +++++++++++++++++++++-------
- src/sdk/include/omk_photo.h          | 15 ++++++++++++--
- tests/host/host_drv.c                | 18 ++++++++++++++++
+ docs/sdk.md                          |  4 +-
+ src/core/include/omk_drv.h           | 10 ++++-
+ src/core/photo.c                     | 19 +++++++-
+ src/platform/om5m2/fw1100/fxraw.c    | 20 +++++++++
+ src/platform/om5m2/fw1100/pictprof.c | 67 ++++++++++++++++++++++++----
+ src/sdk/include/omk_photo.h          | 16 ++++++-
+ tests/host/host_drv.c                | 18 ++++++++
  tests/host/host_drv.h                |  1 +
- tests/host/test_mod.c                |  3 +++
- 9 files changed, 108 insertions(+), 13 deletions(-)
+ tests/host/test_mod.c                |  3 ++
+ 9 files changed, 144 insertions(+), 14 deletions(-)
 
 diff --git a/docs/sdk.md b/docs/sdk.md
-index 24e9110..2eca23e 100644
+index 24e9110..81b3d74 100644
 --- a/docs/sdk.md
 +++ b/docs/sdk.md
 @@ -450,7 +450,7 @@ holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was m
@@ -42,7 +43,7 @@ index 24e9110..2eca23e 100644
  | `show(m, layer)` | CPU 0 | the texture drawn under the whole-screen drawing of `core.draw` from its next frame; 0 - none. Drawn in place: write a texture only while `busy` says 0, two in turn |
  | `busy(pixels)` | CPU 0 | 1 while the renderer may still read that texture |
  | `tables(m, look, ispb)` | core task | the camera's own gamma, tone, Cb/Cr gains and sectors for a picture mode with its contrast, Highlights & Shadows and (a Colour Profile) the 12 saturations, as an ISPB block. No picture is made |
-+| `large(m, on)` | core task | version 2: the camera's image memory kept in its large layout, which its RAW editing needs. 1 once in force. Off only when the buffers taken under it are back |
++| `large(m, on)` | core task | version 2: the camera's image memory kept in its large layout, which its RAW editing needs. It changes as the UI next reads the picture mode with no image memory in use. 1 once in force. Off only when the buffers taken under it are back |
 +| `image(m, to, at, len)` | core task | version 2: up to 64 KB of a picture in that memory, at an address the firmware gives, into the module's own. 0: no window free, ask again |
  
  Pixels are bytes A, B, G, R in 8 x 8 tiles in Morton order, the bottom row first (`omk_photo_at`), as the firmware's own
@@ -76,7 +77,7 @@ index f69528f..8d6feaf 100644
                                                 services do it otherwise): the drawing's upkeep */
  struct omk_mod;
 diff --git a/src/core/photo.c b/src/core/photo.c
-index bcfb321..b83fa30 100644
+index bcfb321..f769ca9 100644
 --- a/src/core/photo.c
 +++ b/src/core/photo.c
 @@ -123,8 +123,25 @@ static int photo_tables(omk_mod *m, const omk_photo_look *k, u8 *ispb)
@@ -84,8 +85,8 @@ index bcfb321..b83fa30 100644
  }
  
 +/* The large layout for a photo's RAW: the camera's own RAW editing asks for it at its start, but a change while memory is in
-+ * use bars the allocator to everyone, a still being made too. Asked for here as the stills' effects do, it is there before
-+ * and stays */
++ * use bars the allocator to everyone, a still being made too. Asked for here it is there before
++ * and stays: core makes the change, both ways, only while no image memory is in use, as the UI next reads the picture mode */
 +static int photo_large(omk_mod *m, int on)
 +{
 +    int rc = m && !drv_cpu() ? drv_alloc_large_for(DRV_LARGE_PHOTO, on) : -1;
@@ -138,18 +139,23 @@ index 2c09a73..dc82647 100644
  /* One request of program k with its parameters already in its block (the caller's): the job's cancel, the request, the
   * engine's answer checked - the magic, and `rows` in its second word (0 - not checked); then the job's cancel again. 0,
 diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
-index d0ecd6c..9524c4f 100644
+index d0ecd6c..1439cf7 100644
 --- a/src/platform/om5m2/fw1100/pictprof.c
 +++ b/src/platform/om5m2/fw1100/pictprof.c
-@@ -85,6 +85,7 @@
+@@ -85,6 +85,12 @@
  #define ALLOC_SITE 0x60426675               /* d0 = raw 111 just read */
  #define ALLOC_MODE 0xa263fbd4               /* uncached u16 (movhu in 0x604131dc); 1 - the large layout. The next
                                                 halfword is another variable: the camera read the word as 0x20002 */
 +#define ALLOC_FLAGS 0xa263fbd8              /* uncached u16: bit 0 the layout's memory in use, bit 1 a new layout waits */
++#define ALLOC_NOW 0xa263fbd6                /* uncached u16: the mode the memory in use was taken under */
++#define HEAP_LARGE 0xa263fbdc               /* the image heaps of mode 1 and of the others (0x6057d4a8): u16 +16 the blocks, */
++#define HEAP_PLAIN 0xa263fc30               /* +80 the free ones (in use: 0x60410cfd) */
++#define HEAP_BLOCKS 16
++#define HEAP_FREE 80
  #define ALLOC_RAW_LARGE 12                  /* the monochrome profile's raw 111: mode 1 */
  /* Live view. The image module rebuilds its context from the
   * settings about every second (camera, core 0.71). Two assembler trampolines (thunks.s), no C, no core variables: they
-@@ -249,7 +250,8 @@ typedef struct {
+@@ -249,7 +255,8 @@ typedef struct {
      u32 first_take;                         /* drv_ticks of the first one since power-on, | 1 (0 - none yet): a debug build's boot timing */
      u32 first_recalc, first_alloc;          /* our first rebuild: drv_ticks | 1, the allocator's mode after it */
      u32 alloc_sub, skip_alloc, skip_block;
@@ -159,7 +165,57 @@ index d0ecd6c..9524c4f 100644
      /* The profile values, prepared by the core task; the shooting hook only copies them. blk_seq is odd while the block is
       * being written (a sequence lock): the hook copies, then checks that blk_seq did not change */
      prof_block blk;
-@@ -1251,10 +1253,12 @@ static int install_alloc(void)
+@@ -470,10 +477,38 @@ static void ui_changed(volatile shared_t *sh, u32 prof)
+  * profile. Not nested: the rebuild reads settings and may come back through the UI hooks */
+ static int still_variant_now(void);
+ static void publish_lv(volatile shared_t *sh);
++static int photo_layout;                    /* the photo's need (DRV_LARGE_PHOTO) as the layout has it (GUI task) */
++
++/* No image memory in use and no change waits: a change of layout is done at once. With memory in use it would wait, and the
++ * allocator refuses every request until all of it is back (0x604131dc, 0x60413371): a still being made would lose its next one */
++static int alloc_idle(void)
++{
++    u32 heap = *(volatile u16 *)ALLOC_NOW == 1 ? HEAP_LARGE : HEAP_PLAIN;
++
++    return !(*(volatile u16 *)ALLOC_FLAGS & 2) && *(volatile u16 *)(heap + HEAP_BLOCKS) == *(volatile u16 *)(heap + HEAP_FREE);
++}
++
++/* The photo's need came or went (GUI task): 1 - a rebuild is wanted for it, now. Not while image memory is in use: at a later
++ * read then. The stills' own need (the grain's) goes its own way, as before */
++static int photo_layout_due(volatile shared_t *sh)
++{
++    int want = (sh->alloc_large & DRV_LARGE_PHOTO) != 0;
++
++    if (want == photo_layout)
++        return 0;
++    if (want ? drv_alloc_is_large() : (sh->alloc_large & DRV_LARGE_GRAIN) != 0) {
++        photo_layout = want;                /* the layout stays as it is */
++        return 0;
++    }
++    return alloc_idle();
++}
++
+ static void recalc_if_needed(volatile shared_t *sh)
+ {
+     u32 st;
+ 
++    if (!drv_cpu() && !sh->in_recalc && photo_layout_due(sh))
++        sh->recalc = 1;
+     if (!sh->recalc || sh->in_recalc || drv_cpu())
+         return;
+     st = drv_lock();                        /* check and take in one step: two GUI-side tasks must not both rebuild */
+@@ -930,7 +965,9 @@ void drv_alloc_filter(u32 *v)
+      * still; the monochrome profile waited for memory forever in mode 2). After this site the raw value only chooses the
+      * mode: 0x60426608 takes mode 1 for a raw value from 100 (ART), 8 and 12, and passes the raw value only to
+      * 0x6037f16a, whose result does not take part in the choice (both branches at 0x604268da lead to mode 2) */
+-    if (sh->alloc_large && *v < 100 && *v != 8 && *v != ALLOC_RAW_LARGE) {
++    if (photo_layout_due(sh))
++        photo_layout = !photo_layout;
++    if (((sh->alloc_large & DRV_LARGE_GRAIN) || photo_layout) && *v < 100 && *v != 8 && *v != ALLOC_RAW_LARGE) {
+         *v = ALLOC_RAW_LARGE;
+         sh->alloc_large_n++;
+     }
+@@ -1251,10 +1288,11 @@ static int install_alloc(void)
      return rc;
  }
  
@@ -167,23 +223,22 @@ index d0ecd6c..9524c4f 100644
 - * picture mode rebuild (the firmware's own, or ours at the next UI write) */
 -int drv_alloc_large(int on)
 +/* Core task: the shared state, `who`'s flag, the hook; the mode follows at the next picture mode rebuild (the firmware's
-+ * own, or ours at the next UI write). A rebuild is asked for only when the first one needs the layout or the last one
-+ * no longer does */
++ * own, or ours at the next UI read of 111 or write). For the photo it follows only while no image memory is in use */
 +int drv_alloc_large_for(u32 who, int on)
  {
 +    u32 now;
      volatile shared_t *sh;
      int rc;
  
-@@ -1265,14 +1269,25 @@ int drv_alloc_large(int on)
+@@ -1265,14 +1303,25 @@ int drv_alloc_large(int on)
      rc = install_alloc();
      if (rc)
          return 30 + rc;
 -    on = on != 0;
 -    if (sh->alloc_large != (u32)on) {
 -        sh->alloc_large = on;
-+    now = on ? sh->alloc_large | who : sh->alloc_large & ~who;
-+    if (!now != !sh->alloc_large)
++    now = on ? sh->alloc_large | who : sh->alloc_large & ~who;      /* the photo's: photo_layout_due */
++    if ((now ^ sh->alloc_large) & DRV_LARGE_GRAIN)
          sh->recalc = 1;                     /* the GUI task rebuilds the picture mode at its next UI read of 111 or write */
 -    }
 +    sh->alloc_large = now;
@@ -206,10 +261,10 @@ index d0ecd6c..9524c4f 100644
  {
      static const u8 site[5] = {0x26, 0x32, 0x73, 0xf1, 0x6e};   /* mov 29490,a2; add d3,a2 */
 diff --git a/src/sdk/include/omk_photo.h b/src/sdk/include/omk_photo.h
-index b7ea67f..3c0fe7b 100644
+index b7ea67f..aa9fc3a 100644
 --- a/src/sdk/include/omk_photo.h
 +++ b/src/sdk/include/omk_photo.h
-@@ -20,13 +20,21 @@
+@@ -20,13 +20,22 @@
   *
   * The camera's colours. tables(m, look, ispb): the gamma, the tone, the Cb/Cr gains and the sectors that the camera's own
   *   builders give these settings (any CPU 0 task but one at a time: the core task), as an ISPB block (omk_ispb.h, OMK_ISPB_SIZE bytes;
@@ -218,7 +273,8 @@ index b7ea67f..3c0fe7b 100644
 + *
 + * Version 2, for a photo's RAW developed by the camera. From the core task.
 + * large(m, on): the camera's image memory kept in its large layout, the one its RAW editing and the ART filters take, for as long
-+ *   as on. It follows within the next picture mode rebuild: ask again. 1 in force; 0 not yet (or off); -1 bad; -4 not here. Turn it
++ *   as on. It changes, on and off, as the UI next reads the picture mode with no image
++ *   memory in use: ask again. 1 in force; 0 not yet (or off); -1 bad; -4 not here. Turn it
 + *   off only once every image buffer taken under it has been given back.
 + * image(m, to, at, len): len bytes (multiples of 4, at most OMK_PHOTO_IMAGE_MAX) of a picture in that memory, at an address
 + *   the firmware gives for one of its image buffers, into to. 1 copied; 0 not now: ask again; -1 not such an address. */
@@ -233,7 +289,7 @@ index b7ea67f..3c0fe7b 100644
  
  typedef struct {
      const void *pixels;                     /* alloc's memory */
-@@ -54,6 +62,9 @@ typedef struct {
+@@ -54,6 +63,9 @@ typedef struct {
      int (*show)(omk_mod *m, const omk_photo_layer *layer);
      int (*busy)(const void *pixels);
      int (*tables)(omk_mod *m, const omk_photo_look *look, u8 *ispb);

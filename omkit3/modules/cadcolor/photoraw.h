@@ -8,7 +8,7 @@
                                                development cannot be cut short, so one is not begun at every step of a turn */
 #define PR_WAKE_MS 60                       /* the screen's timer while the camera works */
 enum { PR_NEW,                              /* a photo not looked at yet */
-       PR_NONE,                             /* it has no RAW, or this card's core or [CADCOLOR] photo_raw = off */
+       PR_NONE,                             /* it has no RAW, or this card's core, or [CADCOLOR] photo_raw is not on */
        PR_OPEN,                             /* the camera reads it */
        PR_HAVE,                             /* there */
        PR_MAKE,                             /* being developed with pr.raw */
@@ -16,7 +16,7 @@ enum { PR_NEW,                              /* a photo not looked at yet */
        PR_FAILED };                         /* not to be had: pr.why */
 static struct {
     volatile int close;                     /* the UI task's: the photo's middle at full size is wanted */
-    int off;                                /* [CADCOLOR] photo_raw = off, or no core.photo 2 */
+    int off;                                /* [CADCOLOR] photo_raw = off (the default, D183), or no core.photo 2 */
     int open;                               /* the camera has something of ours, or may have */
     volatile int state;
     u32 why;
@@ -221,5 +221,5 @@ static const char *pr_note(void)            /* beside the photo's edge, on every
 }
 static void pr_start(void)                  /* the services are found */
 {
-    pr.off=!photo||!photo->large||!photo->image||!cad->raw_photo_open||!api->cfg_bool(self,"photo_raw",1);
+    pr.off=!photo||!photo->large||!photo->image||!cad->raw_photo_open||!api->cfg_bool(self,"photo_raw",0);
 }

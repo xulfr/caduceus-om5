@@ -6,7 +6,7 @@
 #define PHOTO_MAIN main
 #define PHOTO_RAW 0,0
 #define PHOTO_CADDRV
-#define PHOTO_FLOWS browse_flow();tuned_flow();more_photo_flow();noted_flow();undo_flow();none_flow();
+#define PHOTO_FLOWS CHECK(pr.off);browse_flow();tuned_flow();more_photo_flow();noted_flow();undo_flow();none_flow();
 #endif
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"

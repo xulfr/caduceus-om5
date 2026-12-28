@@ -133,6 +133,8 @@ static char path_was[32];
 u32 cad_dcf_index(const char *p) { strcpy(path_was, p); return in_list ? 9 : 0; }
 u32 cad_dcf_node(u32 i) { CHECK(i == 9); return NODE; }
 u32 cad_dcf_check(u32 n) { CHECK(n == NODE); return 0; }
+static int reads;
+void cad_pm_read(void) { reads++; }
 int cad_raw_studio(int on) { if (on && mode_refused) return -1; mode_on = on; look_ready = 0; return 0; }
 u32 cad_raw_studio_look(const caddrv_raw *r) { return r->prof == OMK_PROF_CC ? 0 : ++look_number; }
 int cad_raw_is_ready(u32 gen) { return gen == look_ready; }
@@ -213,11 +215,15 @@ int main(void)
     CHECK(cad_rawph_open(me, "103MINE1", "PC260112.ORF") == -2);
     cad_rawph_service();
     CHECK(layout_wants && !taken && state() == OMK_RAWPH_WAIT);
+    cad_rawph_gui();                        /* the UI's read, at which core changes it */
+    CHECK(reads == 1);
     layout = 1;
     busy = 1; cad_rawph_service(); busy = 0;
     free_images = IMAGE_NEED - 1; cad_rawph_service(); free_images = 4096;
     free_files = FILE_BYTES / 2048 - 1; cad_rawph_service(); free_files = 60000;
     CHECK(!taken && state() == OMK_RAWPH_LOAD && taken == 1 && sent == 1);
+    cad_rawph_gui();
+    CHECK(reads == 1);
     CHECK(!strcmp(path_was, "C:\\DCIM\\103MINE1\\PC260112.ORF"));
     CHECK(last.what == PLAY_LOAD);
     {
