@@ -22,6 +22,7 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0060: `core.card_read`: files of a folder at the top of the card, read only, and a restart when a computer changes one that a module
   runs on: Studio reads the OM-3's and the E-P7's look files in `OM3MOD` and `EP7MOD` (D140, D141).
   0062: a module's checksum by the word and its relocations 4 KB at a time: a big module starts sooner (D168).
+  0063: a module's relocations made by the word (D185). 0064: `core.photo` 3, memory for a module's own reckoning through the cache (D186).
   0070: the image memory's layout is written before its rebuild is asked for (D201).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
@@ -80,6 +81,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   cases `pick.py` gives. Not camera-tested.
   The combined card of 28 December (D180-D184, branch `claude/project-thread-ydtub0`): all of these, 0058 to 0062 (CADCOLOR 0.72, CADDRV 0.5); then its review (D200-D203, branch `claude/project-thread-6tl57r`), 0070 (CADCOLOR 0.73, CADDRV 0.6). Host tests and the emulator cases
   `pick.py` gives. Not camera-tested.
+  Studio made leaner (D185-D192, branch `claude/project-thread-0eqrto`): the reviewed combined card with patches 0063 and 0064 (CADCOLOR 0.74), nothing new to see. Host tests and the
+  emulator cases `pick.py` gives. Not camera-tested.
   The RAW preview card (D121-D126, branch `claude/project-thread-dd9yrj`): the photo card with a photo's own RAW in Studio (patch 0058, CADCOLOR 0.70, CADDRV 0.4). Host tests, the
   emulator cases `pick.py` gives, `raw_edit.py` and `studio_raw.mjs`. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

@@ -40,6 +40,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
   cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
+- **The refactored card** (`caduceus3-0070-4ecdfae2-refactor-debug-effects-strip.zip`, branch `claude/project-thread-0eqrto`): the combined card (0070-`25cdf6e6`) with stage two of the Studio refactoring (D185-D192).
+  Nothing new to see; tested after the combined card, which it can then replace. **Not camera-tested.**
 
 ## Active work
 
@@ -63,7 +65,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-- Emulator-tested to: `427a55d` (card 0070-`25cdf6e6`, OM-Emu `main` `7b8ada8`): the 22 strip cases `pick.py` gave and `save-by-touch`, `raw_edit.py`'s cases, `studio_raw.mjs` plain, `colour` and `off`,
+- Emulator-tested to: `682d527` (the refactored card 0070-`4ecdfae2`, OM-Emu `main` `7b8ada8`): the 40 strip cases `pick.py` gave since `accc56e` and `save-by-touch` (`gen-ok-rail` with its expectation corrected: More has five tiles a line),
+  `raw_edit.py`, `studio_raw.mjs` plain, `colour` and `off`, `omkit-camera-card`, `studio-scp-natural`, OM Kit's `good`, `mod`, `modagain`, `modfail`, `prof`, `profback`, `profedit`, `profsafe`. Before it `427a55d` (card 0070-`25cdf6e6`, OM-Emu `main` `7b8ada8`): the 22 strip cases `pick.py` gave and `save-by-touch`, `raw_edit.py`'s cases, `studio_raw.mjs` plain, `colour` and `off`,
   `omkit-camera-card`, `studio-scp-natural`, OM Kit's own `good`, `prof`, `profback`, `profedit`, `profsafe`. Not run again since `accc56e`: `usb_looks.py`, `omkit-camera-stillsfx` (on OM-Emu's
   `fix/e148-ipi-stride`), `omkit-cadkeyt-keys`, `studio-scp-timeout`. The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit. `studio_raw.mjs` and
   `raw_edit.py` need `OM_FW_DIR` set to the firmware file's folder.

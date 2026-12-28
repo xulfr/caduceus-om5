@@ -9,6 +9,9 @@
 - Studio is quicker: the picture follows a dial step at once, and the module starts sooner. A recipe changed while the camera still writes photos is
   saved when it is done, in place of "Not saved"; "Saving to card" goes by itself. Several rare ways to lose or double a change are fixed, and a
   renamed recipe is still the one in use after a power-off. Not camera-tested.
+- Studio takes less memory and does less at each start: the photo view's memory is taken when a photo is opened, and code for a home on Color Creator
+  that never ran on this line is gone, with its settings `cc_mono` and `mono_home`. After a failed card write every changed recipe is kept, not only the
+  last one. Not camera-tested.
 - No pink halo round a blown white light at negative Clarity. Not camera-tested.
 - One card in several cameras: Studio reads the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
   (`OM3MOD`, `EP7MOD`), so nothing is copied. Those folders are never written to. `[CADCOLOR] other_looks` chooses or turns it off.

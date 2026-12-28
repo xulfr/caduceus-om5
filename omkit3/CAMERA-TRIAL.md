@@ -16,9 +16,9 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
-## The refactored card of 28 December 2026: Studio made leaner (D185 to D191, D200 to D203)
+## The refactored card of 28 December 2026: Studio made leaner (D185 to D191)
 
-Card `caduceus3-0070-4ecdfae2-debug-effects-strip.zip`. It is the combined card below (0062-`2b23f20c`) with the second stage of the Studio refactoring and the fixes of its review, and
+Card `caduceus3-0070-4ecdfae2-refactor-debug-effects-strip.zip`. It is the combined card below (0070-`25cdf6e6`) with the second stage of the Studio refactoring, and
 nothing new to see. Emulator and host tests only: **not camera-tested.** The combined card is still the one to test first; this one takes its place only when that one is good. To go from
 one to the other copy the whole `OMKIT` folder off, put the other card's files on, and copy your seven files back into `OMKIT/CADCOLOR` as described below. Both read the same recipe files.
 
@@ -29,8 +29,7 @@ L3. A recipe with a tone curve, a colour grade and tints, then one without, back
 L4. Studio, Up, **See it on a photo**, the first time after a start: the photo comes as quickly as on the combined card. If Studio says **Not enough memory.**, send the log.
 L5. Photos: turn the front dial fast, turn the rear dial to Live View and at once back to Photo, several times. The newest photo is there, and each step of the dial counts.
 L6. Take a recipe, change it, and while the card light is on after a burst open **another** recipe and change that too. A minute later, off and on: both changes are there.
-L7. Rename the recipe in use, off and on: Studio still marks it as the one in use, under its new name. The same with a recipe a custom mode (C1 to C4) keeps, if you use them.
-L8. Effects: step 23 below, once straight after a start and once after a Live ND photo.
+L7. Three mono recipes of your own: change one, delete the one before it in the list, off and on: the change is in the recipe you changed, and in no other.
 
 If a step fails here, try the same step on the combined card before you report it: that tells whether the refactoring did it.
 
