@@ -31,6 +31,25 @@ static void idle(void){                     /* steps until nothing is given any 
 }
 
 /* A dial's last step while the tables of the one before are being given: shown by the next step. In a tool ... */
+/* D191: the tone's deltas are built once per change, by the values they come from: whatever order the recipes are asked in,
+ * they are what a fresh build gives; asked again unchanged, they are not built again */
+static void tone_flow(void){
+    static prof_t p[3];static s16 want[3][256];
+    unsigned r=7;
+    for(int n=0;n<4000;n++){
+        prof_t *q=&p[(r=r*1103515245u+12345u)>>16&1];
+        signed char *field[]={q->tints,q->grade,q->rgb,&q->blacks,&q->whites,&q->balance};
+        static const u8 many[]={COL_TINTS,RX_GRADE_N,RX_RGB_N,1,1,1};
+        unsigned what=(r=r*1103515245u+12345u)>>16;
+        if(what%4==0){unsigned at=(r=r*1103515245u+12345u)>>16;field[what/4%6][at%many[what/4%6]]=(signed char)((int)(at/64%9)-3);}
+        if(what%64==1)memset(q,0,sizeof(*q));
+        int any=col_tone_deltas(q->tints,q->grade,q->blacks,q->whites,q->balance,want);any|=col_rgb_deltas(q->rgb,want);
+        CHECK(tone_set(q)==any && !memcmp(deltas,want,sizeof(want)));
+    }
+    p[2].tints[1]=5;tone_set(&p[2]);deltas[0][9]++;s16 mark=deltas[0][9];
+    p[2].hue[3]=4;tone_set(&p[2]);EQ(deltas[0][9],mark);              /* a colour's change: kept as they are */
+    p[2].tints[1]=6;tone_set(&p[2]);p[2].tints[1]=5;tone_set(&p[2]);EQ(deltas[0][9],mark-1);
+}
 static void tables_flow(void){
     static u8 one[OMK_ISPB_SIZE],want[OMK_ISPB_SIZE];
     open_visit();look(0);tool(WT_COLOUR);row_at(0);
@@ -323,7 +342,7 @@ int main(void){
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     note_on=1;
-    tables_flow();soon_flow();busy_flow();waking_flow();left_flow();rename_flow();aside_flow();mono_aside_flow();
+    tone_flow();tables_flow();soon_flow();busy_flow();waking_flow();left_flow();rename_flow();aside_flow();mono_aside_flow();
     if(getenv("STRIP_SEED")){unsigned n=(unsigned)strtoul(getenv("STRIP_SEED"),0,0);tasks_flow(n,n&1);}
     else for(unsigned i=0;i<4;i++)tasks_flow(i,i&1);
     free(frame);free(looks);

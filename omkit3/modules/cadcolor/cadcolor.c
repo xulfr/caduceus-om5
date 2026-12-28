@@ -305,10 +305,35 @@ static int base_on(const prof_t *p)
     return ws_base_on && base_set(p);
 }
 
+/* p's tints, grade, black and white points and R G B curves as `deltas`; 1 - any. Built once per change (D191): asked
+ * several times a step, and in every step of a camera at rest. What they were built from is kept and compared by value, so
+ * they are never another recipe's; built from that copy, as a key can change p meanwhile (the core task alone calls this) */
+struct tone_of { signed char tints[COL_TINTS], grade[RX_GRADE_N], rgb[RX_RGB_N], blacks, whites, balance; };
 static int tone_set(const prof_t *p)
 {
-    int any = col_tone_deltas(p->tints, p->grade, p->blacks, p->whites, p->balance, deltas);
-    return col_rgb_deltas(p->rgb, deltas) | any;   /* the R G B curves on the same gamma part */
+    static struct tone_of of;
+    static int built, any;
+    struct tone_of now;
+    u32 i, same = (u32)built;
+
+    for (i = 0; i < COL_TINTS; i++)
+        now.tints[i] = p->tints[i];
+    for (i = 0; i < RX_GRADE_N; i++)
+        now.grade[i] = p->grade[i];
+    for (i = 0; i < RX_RGB_N; i++)
+        now.rgb[i] = p->rgb[i];
+    now.blacks = p->blacks;
+    now.whites = p->whites;
+    now.balance = p->balance;
+    for (i = 0; i < sizeof(now); i++)       /* signed chars alone: no gaps */
+        same &= ((const u8 *)&now)[i] == ((const u8 *)&of)[i];
+    if (same)
+        return any;
+    of = now;
+    any = col_tone_deltas(of.tints, of.grade, of.blacks, of.whites, of.balance, deltas);
+    any |= col_rgb_deltas(of.rgb, deltas);  /* the R G B curves on the same gamma part */
+    built = 1;
+    return any;
 }
 
 static int any_set(const prof_t *p)

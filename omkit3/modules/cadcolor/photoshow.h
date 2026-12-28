@@ -63,7 +63,7 @@ static struct {
 static struct ph_look ph_want, ph_now;
 static u32 *ph_face[2], *ph_photo;          /* the textures, and the photo as it is (their layout) */
 static struct pc_node *ph_node;
-/* What the core task reckons with: core.photo's work memory (through the cache), there from the first photo on (D185) */
+/* What the core task reckons with: core.photo's work memory (through the cache), there from the first photo on (D186) */
 static struct ph_mem {
     struct pj_dec dec;
     struct pc_look tables;
