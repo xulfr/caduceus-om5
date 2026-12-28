@@ -5,10 +5,13 @@
 // would. So these runs show the messages, the memory, the layout, the parameters, the tables and the keys; not a RAW that was read or
 // developed, nor a time.
 //
-//   node omkit/emu/studio_raw.mjs EMU BUILD NEW_DIR [colour]
+//   node omkit/emu/studio_raw.mjs EMU BUILD NEW_DIR [colour | off]
 //
 // colour: the short run, on a recipe already chosen with an effect (Clarity) in it: nothing the user does makes the UI read the picture
 // mode, so the layout has to follow by itself.
+//
+// off: the card as it is packed (photo_raw = off, D183): the same photo opened and a dial turned; nothing is asked of the
+// camera and its books stay as they were.
 //
 // EMU: OM-Emu's main with E148's firmware; BUILD: a folder with OMKit/ and an unpacked debug card as card-camera-debug/.
 import fs from 'node:fs';
@@ -16,7 +19,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [emu, build, out] = process.argv.slice(2, 5).map((p) => path.resolve(p)), short = process.argv[5] === 'colour';
+const [emu, build, out] = process.argv.slice(2, 5).map((p) => path.resolve(p)), short = process.argv[5] === 'colour', off = process.argv[5] === 'off';
 const here = path.dirname(fileURLToPath(import.meta.url));
 fs.mkdirSync(out);
 const { openSession } = await import(pathToFileURL(path.join(emu, 'emu/host/session.mjs')));
@@ -36,7 +39,7 @@ for (const [f, d] of [['100OMSYS/PC260001.JPG', jpg], ['101OMSYS/PC260002.JPG', 
 // the RAW preview is off unless the card's OMKIT.INI turns it on (D183)
 const iniFile = path.join(card, 'OMKIT/OMKIT.INI'), ini = fs.readFileSync(iniFile, 'latin1').replace(/^photo_raw = .*\r?\n/m, '');
 if (!/^\[CADCOLOR\]\r?\n/m.test(ini)) throw new Error('OMKIT.INI has no [CADCOLOR]');
-fs.writeFileSync(iniFile, ini.replace(/^\[CADCOLOR\]\r?\n/m, (l) => `${l}photo_raw = on\r\n`), 'latin1');
+if (!off) fs.writeFileSync(iniFile, ini.replace(/^\[CADCOLOR\]\r?\n/m, (l) => `${l}photo_raw = on\r\n`), 'latin1');
 if (short) execFileSync('node', [path.join(here, 'look_file.cjs'), 'om3', path.join(card, 'OMKIT/CADCOLOR')]);
 const blank = path.join(out, 'blank.omsd'), log = path.join(out, 'CORE.LOG');
 execFileSync('node', ['emu/bin/card.mjs', 'new', blank, '--model', 'E148'], { cwd: emu });
@@ -133,7 +136,17 @@ try {
   steps('wait:1500 write:0x61e43b88=00f00000 write:0xa26e2694=ff030000 write:0xa26e2698=ff030000 write:0x6084417a=ca77 call:0x605af510:space=runtime wait:4500');
   check('at the start', books(), { layout: [0, 0, 0], take: 0, images: 4096, files: true });
 
-  if (short) {
+  if (off) {
+    const still = { take: 0, images: 4096 }, taken = () => { const b = books(); console.log(`  the camera's books: ${JSON.stringify(b)}`); return { take: b.take, images: b.images }; };
+    steps(OPEN);
+    quiet('the photo opened');
+    steps('ok wait:500 main_dial:+1 wait:2500');
+    quiet('at rest');
+    check('nothing taken', taken(), still);
+    steps('s1 wait:1500');
+    quiet('left');
+    check('nothing taken, after', taken(), still);
+  } else if (short) {
     steps(OPEN);
     const { m: first, h: mem } = load('the reading');
     const size = call(SIZE, { d0: mem }).a0;
@@ -218,12 +231,13 @@ try {
 s.close();
 const said = fs.readFileSync(log, 'latin1');
 let from = 0;
-for (const t of short ? [/subject key 11: .* clarity 2/, /look 1 developed in [\d.]+ s \(0\)/] : [/raw photo: PC260002\.ORF read in [\d.]+ s/, /look 1 developed in [\d.]+ s \(0\)/, /the RAW with this look/,
+for (const t of off ? [/PC260002\.JPG shown/] : short ? [/subject key 11: .* clarity 2/, /look 1 developed in [\d.]+ s \(0\)/] : [/raw photo: PC260002\.ORF read in [\d.]+ s/, /look 1 developed in [\d.]+ s \(0\)/, /the RAW with this look/,
   /look 2 developed in [\d.]+ s \(0\)/, /look 3 developed in [\d.]+ s \(0\)/, /look 4 developed in [\d.]+ s \(0\)/, /look 5 developed in [\d.]+ s, left/]) {
   const f = said.slice(from).search(t);
   if (check(`CORE.LOG: ${t}`, f >= 0, true)) from += f;
 }
-check('CORE.LOG: the look in the picture', /made with the look \(look 1/.test(said), true);
+check('CORE.LOG: the look in the picture', /made with the look \(look 1/.test(said), !off);
+if (off) check('CORE.LOG: no RAW', /raw photo:/.test(said), false);
 for (const l of said.split('\n')) if (/ [EW] (CADDRV|CADCOLOR): (?!trace: )/.test(l)) check('CORE.LOG', l.trim(), '');
 console.log(`studio-raw: ${bad ? `${bad} FAILED` : 'ok'}`);
 process.exit(bad ? 1 : 0);
