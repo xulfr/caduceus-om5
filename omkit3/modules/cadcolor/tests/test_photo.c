@@ -5,11 +5,12 @@
 #include "../photojpg.c"
 #include "../photocol.c"
 #include "photo_fixture.h"
+#include "photo_noted.h"
 
 static int bad;
 #define CHECK(c) do { if (!(c)) { printf("line %d: %s\n", __LINE__, #c); bad++; } } while (0)
 
-static u8 file[sizeof(photo_file)];
+static u8 file[NOTED_MAX];
 static u32 file_n = sizeof(photo_file);
 static int file_read(void *ctx, u32 at, u8 *buf, u32 n)
 {
@@ -58,32 +59,45 @@ static void files(void)
     struct pj_info o;
     u32 seed = 1;
 
-    memcpy(file, photo_file, sizeof(file));
+    memcpy(file, photo_file, sizeof(photo_file));
     CHECK(!pj_scan(&dec, &src, &o));
     CHECK(o.w == 160 && o.h == 120 && o.turn == 1 && o.iso == 800);
     CHECK(o.has == (PJ_HAS_MODE | PJ_HAS_CONTRAST | PJ_HAS_TONE | PJ_HAS_SAT) && o.mode == PJ_M_CP1 && o.contrast == 1);
     CHECK(o.highlights == 2 && o.midtones == -1 && o.shadows == -3 && o.sat[0] == 1 && o.sat[4] == 5 && o.sat[11] == 2);
-    CHECK(o.preview_len > 0 && o.preview_at + o.preview_len == sizeof(file));
+    CHECK(o.preview_len > 0 && o.preview_at + o.preview_len == sizeof(photo_file));
     for (int k = 0; k < 4; k++) {           /* the preview, the picture; made larger and smaller */
         u32 bw = k < 2 ? 512 : 40, bh = k < 2 ? 384 : 30;
-        CHECK(!pj_open(&dec, &src, k & 1 ? 0 : o.preview_at, k & 1 ? sizeof(file) : o.preview_len, bw, bh, o.w, o.h));
+        CHECK(!pj_open(&dec, &src, k & 1 ? 0 : o.preview_at, k & 1 ? sizeof(photo_file) : o.preview_len, bw, bh, o.w, o.h));
         CHECK(dec.ow == bw && dec.oh == bh && decode() && lines == bh);
         CHECK(near_((int)bw / 4, (int)bh / 4, 200, 30, 30) && near_((int)bw * 3 / 4, (int)bh / 4, 30, 160, 40));
         CHECK(near_((int)bw / 4, (int)bh * 3 / 4, 30, 40, 200) && near_((int)bw * 3 / 4, (int)bh * 3 / 4, 128, 128, 128));
     }
-    CHECK(pj_open(&dec, &src, 0, sizeof(file), 512, 384, 3000, 2000) == -2);     /* another shape */
+    {                                       /* the comment, read whole; the rest of the photo as without one */
+        struct pj_src s2 = src;
+        s2.size = file_n = photo_noted(file, "Caduceus Portra 400: abc", 0);
+        CHECK(!pj_scan(&dec, &s2, &o) && (o.has & PJ_HAS_COMMENT) && o.mode == PJ_M_CP1 && o.iso == 800 && o.sat[4] == 5);
+        CHECK(!memcmp(o.comment, "Caduceus Portra 400: abc      ", 30) && o.comment[PJ_COMMENT - 1] == ' ');
+        CHECK(o.preview_len > 0 && o.preview_at + o.preview_len == s2.size);
+        for (u32 cut = 300; cut < s2.size; cut += 7) {      /* a file cut short */
+            s2.size = file_n = cut;
+            (void)pj_scan(&dec, &s2, &o);
+        }
+        memcpy(file, photo_file, sizeof(photo_file));
+        file_n = sizeof(photo_file);
+    }
+    CHECK(pj_open(&dec, &src, 0, sizeof(photo_file), 512, 384, 3000, 2000) == -2);     /* another shape */
     CHECK(pj_open(&dec, &src, 5, 1000, 512, 384, 0, 0) == -1);
     for (int k = 0; k < 400; k++) {         /* damage: any answer, but back, and inside the picture */
-        memcpy(file, photo_file, sizeof(file));
+        memcpy(file, photo_file, sizeof(photo_file));
         for (int j = 0; j < 1 + k % 9; j++) {
             seed = seed * 1103515245u + 12345u;
-            file[(seed >> 8) % (k & 1 ? 700 : sizeof(file))] = (u8)(seed >> 3);
+            file[(seed >> 8) % (k & 1 ? 700 : sizeof(photo_file))] = (u8)(seed >> 3);
         }
-        file_n = k % 5 ? sizeof(file) : (seed >> 7) % sizeof(file);
-        if (!pj_scan(&dec, &src, &o) && !pj_open(&dec, &src, 0, sizeof(file), 512, 384, 0, 0))
+        file_n = k % 5 ? sizeof(photo_file) : (seed >> 7) % sizeof(photo_file);
+        if (!pj_scan(&dec, &src, &o) && !pj_open(&dec, &src, 0, sizeof(photo_file), 512, 384, 0, 0))
             CHECK(decode());
     }
-    file_n = sizeof(file);
+    file_n = sizeof(photo_file);
 }
 
 static void p16(u8 *b, u32 at, int v)

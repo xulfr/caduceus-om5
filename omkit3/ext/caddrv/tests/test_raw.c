@@ -103,6 +103,27 @@ int main(void)
         CHECK(rs_wb_index(wb[i].wb) >= 0);
     }
     CHECK(rs_wb_index(0) == 0 && rs_wb_index(9) == 12 && rs_wb_index(2) == -1);
+    /* the comment: the text of this look; without one, a text of the shot that is ours goes, any other stays */
+    {
+        static const u16 field[][2] = {{RS_COMMENT, RS_COMMENT + 125}, {0, 0}};
+        char *c = (char *)s + RS_COMMENT;
+
+        memset(s, 0x5a, SIZE);
+        memcpy(was, s, SIZE);
+        raw_comment(s, "Caduceus Two: 123", 17, "Caduceus");
+        CHECK(only(field) && !memcmp(c, "ASCII\0\0\0Caduceus Two: 123 ", 26) && c[124] == ' ');
+        raw_comment(s, "Caduceus: 4", 11, "Caduceus");
+        CHECK(!memcmp(c, "ASCII\0\0\0Caduceus: 4       ", 26));
+        raw_comment(s, "", 0, "\0\0\0\0\0\0\0");
+        CHECK(!memcmp(c + 8, "Caduceus: 4 ", 12));
+        raw_comment(s, "", 0, "Caduceus");
+        CHECK(only(field) && !memcmp(c, "ASCII\0\0\0            ", 20) && c[124] == ' ');
+        memcpy(c + 8, "My words", 8);
+        raw_comment(s, "", 0, "Caduceus");
+        CHECK(!memcmp(c + 8, "My words ", 9));
+        raw_comment(s, "x", 118, "Caduceus");   /* a length it never has: as none */
+        CHECK(!memcmp(c + 8, "My words ", 9));
+    }
     if (!failed)
         puts("ok");
     return failed != 0;

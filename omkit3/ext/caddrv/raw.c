@@ -1,4 +1,4 @@
-/* CADDRV: a picture profile on a RAW in Play (service version 5: raw_look, raw_ready, the event "caddrv.raw_edit").
+/* CADDRV: a picture profile on a RAW in Play (service version 5: raw_look, raw_ready; 6: raw_note; the event "caddrv.raw_edit").
  * The camera's own RAW Data Edit makes a new JPEG from a RAW "with the camera's current settings": it fills the shooting
  * parameters S from them (0x614ce7d9) and runs the normal still development. A profile is stored as Natural, so the
  * camera's JPEG was plain Natural. Here:
@@ -53,6 +53,8 @@ static struct {
     u32 gen;                                /* the look's number, 0 none: the camera's own */
     u32 ready;                              /* the number whose tables and effects are in force */
     u32 did, did_ms, did_gen, count;
+    u32 note_seq, note_n;                   /* the JPEG's comment, note_seq odd while written */
+    char note[RS_COMMENT_TEXT], word[RS_COMMENT_WORD];     /* word: how a module's texts start, 0 none given yet */
     u32 large;                              /* 1: the allocator's large layout is ours (alloc_need) */
     caddrv_raw look;
 } sb __attribute__((aligned(32)));
@@ -61,6 +63,7 @@ static struct {
 static int open_now;                        /* an edit is under way */
 static int window;                          /* the event the modules' handlers are in: OMK_RAW_OPEN or DIAL, else 0 */
 static int given;                           /* the look is a module's, else the profile in force */
+static int answers;                         /* a module gave a look in this edit: it says when the profile's own tables are back, too */
 static u32 number, mod_ready, said;         /* the last look's number; the module's word; the fillings logged */
 static caddrv_raw look;                     /* the GUI task's copy (CPU 0) */
 
@@ -145,6 +148,7 @@ u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title)
 
     if (!m || !window || !open_now || x->cpu() != 0)
         return 0;
+    answers = 1;
     if (!r) {
         own_look();
     } else {
@@ -170,6 +174,22 @@ void cad_raw_ready(omk_mod *m, u32 gen)
 {
     if (m)
         mod_ready = gen;
+}
+
+/* Core task: the text for the JPEGs to come */
+void cad_raw_note(omk_mod *m, const char *text)
+{
+    u32 n = 0, i;
+
+    if (!m)
+        return;
+    SB->note_seq++;
+    for (; text && text[n] && n < RS_COMMENT_TEXT; n++)
+        SB->note[n] = text[n] >= 32 && text[n] < 127 ? text[n] : '?';
+    SB->note_n = n;
+    for (i = 0; i < RS_COMMENT_WORD && n >= RS_COMMENT_WORD; i++)
+        SB->word[i] = SB->note[i];
+    SB->note_seq++;
 }
 
 const omk_prof_fx *cad_raw_fx(u32 *prof)
@@ -267,6 +287,7 @@ void cad_hook_raw_start(cad_regs *r)
     if (x->cpu() == 0) {
         cad_raw_close();                    /* never two */
         open_now = 1;
+        answers = 0;
         own_look();
         tell(OMK_RAW_OPEN, 0, 0);
         LOG(OMK_LOG_INFO, "raw edit: starts %s", !SB->gen ? "with no profile" : given ? "with a module's look" :
@@ -316,6 +337,21 @@ void cad_raw_gui(void)
         alloc_need(0);
 }
 
+/* The comment of the JPEG that S is for: with - its look is in it */
+static void shot_comment(u8 *s, int with)
+{
+    char t[RS_COMMENT_TEXT], word[RS_COMMENT_WORD];
+    u32 seq = SB->note_seq, n = with ? SB->note_n : 0, i;
+
+    for (i = 0; i < RS_COMMENT_WORD; i++)
+        word[i] = SB->word[i];
+    for (i = 0; i < n && i < RS_COMMENT_TEXT; i++)
+        t[i] = SB->note[i];
+    if ((seq & 1) || SB->note_seq != seq)   /* being written: none rather than a mix */
+        n = 0;
+    raw_comment(s, t, n, word);
+}
+
 /* The play task, any CPU: S of a RAW edit is filled. No core call here, nothing cached but S */
 void cad_raw_shot(u8 *s, u32 kind)
 {
@@ -325,6 +361,7 @@ void cad_raw_shot(u8 *s, u32 kind)
 
     if ((kind & 0xffff) != 0 || !gen) {
         alloc_need(0);
+        shot_comment(s, 0);
         return;
     }
     while (SB->ready != gen && SB->gen == gen && ms < OMK_STILLREADY_MAX_MS) {
@@ -345,6 +382,7 @@ void cad_raw_shot(u8 *s, u32 kind)
         raw_fields(s, &r);
         did = DID_LOOK;
     }
+    shot_comment(s, did == DID_LOOK);
     SB->did = did;
     SB->did_ms = ms;
     SB->did_gen = gen;
@@ -367,7 +405,7 @@ void cad_raw_service(void)
     }
     if (!open_now)
         return;
-    if (gen && SB->ready != gen && (!given || mod_ready == gen) && !cad_fx_on_its_way())
+    if (gen && SB->ready != gen && ((!given && !answers) || mod_ready == gen) && !cad_fx_on_its_way())
         SB->ready = gen;
     if (x->ui_state(&app, &keys) >= 0 && app == STATE_SHOOTING) {
         LOG(OMK_LOG_INFO, "raw edit: over (the camera shoots)");

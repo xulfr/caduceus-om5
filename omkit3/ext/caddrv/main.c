@@ -26,7 +26,7 @@ static const caddrv_ui table = {
     cad_prof_effects,
     cad_visit_wake,
     cad_pm_listed,
-    cad_raw_look, cad_raw_ready,
+    cad_raw_look, cad_raw_ready, cad_raw_note,
 };
 
 int cad_claim = -1;

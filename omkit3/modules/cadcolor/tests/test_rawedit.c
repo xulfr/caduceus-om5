@@ -16,6 +16,19 @@ static u32 raw_look_fake(omk_mod *m,const caddrv_raw *r,const char *title){
     return r?++gen_now:0;
 }
 static void raw_ready_fake(omk_mod *m,u32 gen){(void)m;ready_gen=gen;}
+static char comment[200],raw_text[200];
+static int comments;
+static int comment_fake(omk_mod *m,const char *t){(void)m;comments++;CHECK(!t||strlen(t)<=PN_MAX);strcpy(comment,t?t:"");return 0;}
+static void raw_note_fake(omk_mod *m,const char *t){(void)m;strcpy(raw_text,t);}
+/* The note of the look on a photo: undone with the very tables that are in force now */
+static int noted(const char *name,int film){
+    prof_t p;
+    ph.info.has=PJ_HAS_MODE|PJ_HAS_COMMENT;ph.info.mode=(u16)(PJ_M_CP1+raw_slot(0));
+    memset(ph.info.comment,' ',PJ_COMMENT);memcpy(ph.info.comment,raw_text,strlen(raw_text));
+    if(!ph_noted(&p)||strcmp(ph.note.name,name)||!!p.film!=film)return 0;
+    if(film)return ph_recipe(&p,1)==1&&!memcmp(ph_block,last_block,sizeof(ph_block));
+    return 1;
+}
 static void not_taken(omk_ev *ev){(void)ev;not_mine++;}
 static void ev_raw(u32 what,u32 key,int n){omk_ev_raw_edit d={.what=what,.key=key,.steps=n};on_raw(0,&d,0);}
 static void rfront(int n){ev_raw(OMK_RAW_DIAL,OMK_KEY_DIAL_FRONT,n);}
@@ -47,9 +60,13 @@ static void raw_flow(void){
         CHECK(!strcmp(got_title+8,looks[raw_list.row[0]].name));
     }
     memcpy(colour,last_block,sizeof(colour));
+    CHECK(noted(looks[raw_list.row[0]].name,0) && !strcmp(comment,raw_text));
+    CHECK(!memcmp(ph.note.hue,preview.hue,12)&&!memcmp(ph.note.light,preview.light,12)&&!memcmp(ph.note.mix,preview.mix,6)&&
+          !memcmp(ph.note.tints,preview.tints,6));
+    {int c=comments;steps(5);EQ(comments,c);}                  /* given once */
     /* one whose tone waits for the camera's gamma, which only a development tells: it does not hold the development */
     ini[view.slot].blacks=3;
-    rfront(1);CHECK(got_look);steps(3);CHECK(shown_partial);EQ(ready_gen,gen_now);
+    rfront(1);CHECK(got_look);steps(3);CHECK(shown_partial);EQ(ready_gen,gen_now);CHECK(!raw_text[0]);
     ini[view.slot].blacks=0;
     rfront(-1);steps(3);CHECK(!memcmp(colour,last_block,sizeof(colour)));
     rfront(-1);CHECK(!got_look && !got_title[0]);steps(3);    /* the profile in use: its own tables */
@@ -60,11 +77,11 @@ static void raw_flow(void){
 
     /* Film: the preset's own tables, byte for byte; the card's file missing: the camera's, still ready */
     rrear(1);CHECK(got_look && !strncmp(got_title,"Film: ",6));EQ(raw_tab,1);steps(4);
-    EQ(ready_gen,gen_now);CHECK(film_on && last_block_on);
+    EQ(ready_gen,gen_now);CHECK(film_on && last_block_on);CHECK(noted(raw_name,1));
     rfront(1);CHECK(!strcmp(got_title,"Film: Portra 400") || !strncmp(got_title,"Film: ",6));steps(4);EQ(ready_gen,gen_now);
     /* Mono: the camera's own tables, every monochrome setting */
     rrear(1);EQ(raw_tab,2);CHECK(got_look && OMK_PROF_IS_MONO(got.prof) && !strncmp(got_title,"Mono: ",6));
-    CHECK(got.wb==-1);steps(3);EQ(ready_gen,gen_now);CHECK(!last_block_on);
+    CHECK(got.wb==-1);steps(3);EQ(ready_gen,gen_now);CHECK(!last_block_on);CHECK(!raw_text[0]&&!comment[0]);
     rrear(1);EQ(raw_tab,0);EQ(raw_row[0],0);                   /* round; a list opens at its first recipe */
     rrear(-1);EQ(raw_tab,2);
 
@@ -76,20 +93,32 @@ static void raw_flow(void){
     CHECK(preview_k<0 && last_block_on==was_on && !memcmp(before,last_block,was_on?sizeof(before):0));
     CHECK((int)library.count==copies && held[0].index==index);
     int n=gives;rfront(1);EQ(gives,n);EQ(not_mine,1);
+    /* photos: every look as OK applies it, its name, number, settings and white balance shift */
+    for(int i=0;i<nlooks;i++){
+        static struct pn_note q;static struct recipe r;
+        u32 k=slot_of(profile());
+        look_done((void *)(uptr)(k|(u32)i<<8));steps(2);resolve(i,&r);
+        if(!pn_read(comment,(u32)strlen(comment),&q))fprintf(stderr,"%d %s: \"%s\" slot %u film %x\n",i,looks[i].name,comment,k,(unsigned)prof[k].film);
+        CHECK(pn_read(comment,(u32)strlen(comment),&q)&&!strncmp(q.name,looks[i].name,LOOK_NAME)&&q.slot==k+1);
+        CHECK(!memcmp(q.hue,r.v+EV_HUE,12)&&!memcmp(q.light,r.v+EV_LIGHT,12)&&!memcmp(q.mix,r.v+EV_MIX,6)&&!memcmp(q.tints,r.v+EV_TINTS,6));
+        EQ(q.film,film_find(films,films_n,film_id_get(r.x+RX_FILM))>=0?film_id_get(r.x+RX_FILM):0);
+        EQ(q.ab,r.look.wb_on?r.look.wb_ab:0);EQ(q.gm,r.look.wb_on?r.look.wb_gm:0);
+    }
+    current_profile=OMK_PROF_NONE;steps(2);CHECK(!comment[0]&&!raw_text[0]);     /* the camera's own mode */
 }
 
 int main(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,.svc_find=find_fake,
-        .isp_override=override,.defer=defer_job,.next=not_taken,
+        .isp_override=override,.defer=defer_job,.next=not_taken,.exif_comment=comment_fake,
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
         .ms=ms_fake,.file_list=list_fake,.grain_list=tiles_fake};
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
         .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake,
-        .raw_look=raw_look_fake,.raw_ready=raw_ready_fake};
+        .raw_look=raw_look_fake,.raw_ready=raw_ready_fake,.raw_note=raw_note_fake};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256],gammas[768];
     (void)studio_main;(void)strip_main;(void)film_main;
     ui_ini="strip";
@@ -97,6 +126,7 @@ int main(void){
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && archive_writable);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
+    note_on=1;
     raw_flow();
     free(frame);free(looks);free(film_tables);
     if(failed)return 1;

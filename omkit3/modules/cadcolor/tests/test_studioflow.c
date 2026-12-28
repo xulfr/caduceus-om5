@@ -27,6 +27,7 @@
 #include "../film.c"
 #include "../photojpg.c"
 #include "../photocol.c"
+#include "../photonote.c"
 #include "../custom.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"

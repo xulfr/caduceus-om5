@@ -64,6 +64,7 @@ static void raw_colour(int i, caddrv_raw *o)
     preview.curve = r.curve;
     base_from(&preview, r.x);
     film_cells(&r.look, preview.cells);
+    shift_of(&r.look, &preview.shot_ab, &preview.shot_gm);
     preview.wb_ab = preview.wb_gm = 0;      /* the camera develops with the recipe's own white balance */
     preview.wb_kr = preview.wb_kb = 0;
 }
@@ -114,14 +115,15 @@ static int raw_give(void)
         for (int i = 0; i < LOOK_NAME && name[i]; i++)
             title[n++] = name[i];
         title[n] = 0;
+        for (int i = 0; i <= LOOK_NAME; i++)
+            raw_name[i] = i < LOOK_NAME ? name[i] : 0;
     }
     /* a monochrome shot has no tables of ours, the profile in use has its own */
     preview_k = name && !mono ? (int)raw_slot(0) : -1;
     raw_mono_on = mono;
     dirty = 1;
     gen = cad->raw_look(self, name ? &o : 0, name ? title : 0);
-    if (name)
-        raw_gen = gen;
+    raw_gen = gen;                          /* the profile in use has tables to put back too */
     if (name && gen)
         OMK_LOG_D(api, self, "raw edit: %s", title);
     else if (name)

@@ -14,9 +14,10 @@
 #define PH_SCALE 320
 #define PH_TURN_MS 30
 #define PH_NEWEST (-0x7fff)                 /* ph.go: the newest photo of the card */
-enum { PH_IDLE, PH_FIND, PH_DECODE, PH_LEARN, PH_TABLE, PH_PAINT };
+enum { PH_IDLE, PH_FIND, PH_DECODE, PH_WAS, PH_LEARN, PH_TABLE, PH_PAINT };
 enum { PHF_NONE, PHF_CARD, PHF_READ, PHF_MEMORY, PHF_HERE };     /* why there is no photo */
 enum { PHL_SAME, PHL_RECIPE, PHL_MODE };
+enum { PHN_NONE, PHN_OFF, PHN_NO_FILM };     /* no recipe noted; its look is taken off; its film is not here: it stays */
 /* What the photo is coloured with */
 struct ph_look {
     int kind;
@@ -40,6 +41,8 @@ static struct {
     int have;                               /* folder and name are a photo's */
     int loaded;                             /* ph_photo and ph_node are that photo's */
     struct pj_info info;
+    struct pn_note note;                    /* the recipe it was taken with, as the photo has it (D130) */
+    int noted;                              /* PHN_* */
     int main;                               /* the picture itself is decoded, not the preview */
     u32 at, look_done;                      /* the work's place; the look the picture on the screen has */
     int face;                               /* the texture being painted */
@@ -181,11 +184,53 @@ static u32 ph_mode(void)                    /* the picture mode the photo was ma
            m>=PJ_M_CP1&&m<=PJ_M_CP3?11u:OMK_BASE_NATURAL;
 }
 static int ph_ask(omk_photo_look *k,u8 *to){return !photo->tables(self,k,to);}
-/* The tables that made the photo: its picture mode at its settings. What a recipe of ours did then is in no file: it stays in the
- * photo, and the recipe of now goes over it */
+static int ph_recipe(const prof_t *p,int was);
+/* The recipe in the photo's comment (photonote.h) as the tables take it, where it is this photo's: the note goes into every
+ * photo taken while it is in force, also one in another picture mode. 1 - there */
+static int ph_noted(prof_t *p)
+{
+    const struct pn_note *n=&ph.note;
+    u32 i;
+    for(i=0;i<sizeof(*p);i++)((u8 *)p)[i]=0;
+    if(!(ph.info.has&PJ_HAS_COMMENT)||!(ph.info.has&PJ_HAS_MODE)||!pn_read(ph.info.comment,PJ_COMMENT,&ph.note)||
+       ph.info.mode!=(n->slot?PJ_M_CP1-1+n->slot:PJ_M_CC))return 0;
+    for(i=0;i<12;i++){p->hue[i]=n->hue[i];p->light[i]=n->light[i];}
+    for(i=0;i<COL_MIX;i++)p->mix[i]=n->mix[i];
+    for(i=0;i<COL_TINTS;i++)p->tints[i]=n->tints[i];
+    p->balance=n->balance;p->blacks=n->blacks;p->whites=n->whites;
+    p->wb_ab=n->ab;p->wb_gm=n->gm;          /* the light is then as without the recipe's shift */
+    for(i=0;i<3;i++)p->base[i]=n->base[i];
+    for(i=0;i<RX_RGB_N;i++)p->rgb[i]=n->rgb[i];
+    for(i=0;i<RX_GRADE_N;i++)p->grade[i]=n->grade[i];
+    p->film=n->film;p->curve=n->curve;
+    if(n->film||!n->slot)for(i=0;i<FILM_CELLS;i++)p->cells[i]=n->cells[i];
+    else{                                   /* the camera's settings at the shot: the maker's own words */
+        for(i=0;i<12;i++)p->cells[i]=ph.info.sat[i];
+        p->cells[FILM_CONTRAST]=ph.info.contrast;p->cells[FILM_HIGHLIGHTS]=ph.info.highlights;
+        p->cells[FILM_MIDTONES]=ph.info.midtones;p->cells[FILM_SHADOWS]=ph.info.shadows;
+    }
+    return 1;
+}
+/* The tables that made the photo: those of the recipe it was taken with, where it says so; else its picture mode at its
+ * settings - what a recipe of ours did before D130 stays in the photo, and the recipe of now goes over it. 1; 0 not here; -1
+ * later (the film's file) */
 static int ph_was(void)
 {
+    static prof_t was;                      /* static: the core task's stack */
     omk_photo_look k={0};
+    int film;
+    ph.noted=PHN_NONE;
+    if(ph_noted(&was)){
+        film=was.film?film_get(was.film):1;
+        if(film<0)return -1;
+        if(film){
+            if(ph_recipe(&was,1)!=1)return 0;
+            pc_load(&ph_tables,ph_block);
+            ph.noted=PHN_OFF;
+            return 1;
+        }
+        ph.noted=PHN_NO_FILM;
+    }
     k.mode=ph_mode();k.iso=ph.info.iso;k.contrast=ph.info.contrast;
     k.highlights=ph.info.highlights;k.midtones=ph.info.midtones;k.shadows=ph.info.shadows;
     if(k.mode==11)for(int i=0;i<12;i++)k.sat[i]=ph.info.sat[i];
@@ -195,13 +240,13 @@ static int ph_was(void)
 }
 static signed char ph_lim(int v,int m){return (signed char)(v<-m?-m:v>m?m:v);}
 /* A recipe's block as publish_tables makes it, from the camera's tables for a Colour Profile with its cells: 1 made, 0 not here,
- * -1 later (its film's file) */
-static int ph_recipe(const prof_t *p)
+ * -1 later (its film's file). was: the recipe a photo was taken with, its camera base also where none is offered now */
+static int ph_recipe(const prof_t *p,int was)
 {
     static u16 t[3][256];                   /* static: the core task's stack */
     omk_photo_look k={0};
     u32 g[3][2];
-    int film=p->film&&!p->mono_on?film_get(p->film):0;
+    int film=p->film&&!p->mono_on?film_get(p->film):0,base=was?base_set(p):base_on(p);
     if(film<0)return -1;
     if(film){
         film_put(p);
@@ -211,7 +256,7 @@ static int ph_recipe(const prof_t *p)
     k.mode=11;k.iso=ph.info.iso;
     k.contrast=ph_lim(p->cells[FILM_CONTRAST],2);
     k.highlights=ph_lim(p->cells[FILM_HIGHLIGHTS],7);k.midtones=ph_lim(p->cells[FILM_MIDTONES],7);k.shadows=ph_lim(p->cells[FILM_SHADOWS],7);
-    if(base_on(p)){                         /* the camera bases' tones and gains, as camera_base takes them */
+    if(base){                               /* the camera bases' tones and gains, as camera_base takes them */
         omk_photo_look b=k;
         for(int i=0;i<3;i++){
             b.mode=i?base_mode[(u8)p->base[i-1]%RXB_COUNT]:OMK_BASE_NATURAL;
@@ -223,7 +268,7 @@ static int ph_recipe(const prof_t *p)
     for(int i=0;i<12;i++)k.sat[i]=ph_lim(p->cells[i],5);
     if(!ph_ask(&k,ph_block))return 0;
     film_tone_get(ph_block,tone);
-    if(base_on(p)&&g[0][0]&&g[0][1]){
+    if(base&&g[0][0]&&g[0][1]){
         int m=p->base[2]<0?0:p->base[2]>RX_BASE_MIX_MAX?RX_BASE_MIX_MAX:p->base[2];
         u32 v[2];
         for(u32 i=0;i<256;i++){
@@ -256,7 +301,7 @@ static int ph_make(void)
     int rc;
     if(ph_now.kind==PHL_SAME)return 0;
     if(ph_now.kind==PHL_MODE){k.mode=ph_now.mode;k.iso=ph.info.iso;rc=ph_ask(&k,ph_block);}
-    else rc=ph_recipe(&ph_now.p);
+    else rc=ph_recipe(&ph_now.p,0);
     if(rc==1)pc_load(&ph_tables,ph_block);
     return rc;
 }
@@ -313,8 +358,12 @@ static void ph_work(void)
         if(!pj_step(&ph_dec))break;
         ph_close();
         ph.t_read=ph_since(ph.t0);
-        if(!ph_was()){ph_failed(PHF_HERE);return;}
-        ph.at=0;ph.state=PH_LEARN;break;
+        ph.state=PH_WAS;break;
+    case PH_WAS:{
+        int rc=ph_was();
+        if(rc<0)return;                     /* the card is busy: the next turn */
+        if(!rc){ph_failed(PHF_HERE);return;}
+        ph.at=0;ph.state=PH_LEARN;break;}
     case PH_LEARN:
         pc_photo(ph_node,&ph_tables,ph.at,ph.at+PC_SIDE);
         ph.at+=PC_SIDE;
@@ -348,8 +397,9 @@ static void ph_work(void)
         ph.state=PH_IDLE;                   /* last: the UI task draws once nothing is left to do */
         if(ph.shown&&!ph.logged){
             ph.logged=1;
-            api->log(self,OMK_LOG_INFO,"photo: %s\\%s shown, mode %u, %s; read in %u ms, coloured in %u ms",ph.folder,ph.name,
-                     ph.info.has&PJ_HAS_MODE?ph.info.mode:0,ph.main?"the picture itself":"its preview",ph.t_read,ph_since(ph.t_paint));
+            api->log(self,OMK_LOG_INFO,"photo: %s\\%s shown, mode %u, %s%s; read in %u ms, coloured in %u ms",ph.folder,ph.name,
+                     ph.info.has&PJ_HAS_MODE?ph.info.mode:0,ph.main?"the picture itself":"its preview",
+                     ph.noted==PHN_OFF?", its recipe taken off":ph.noted?", its recipe's film not here":"",ph.t_read,ph_since(ph.t_paint));
         }
         break;
     default:ph.state=PH_IDLE;return;
@@ -421,12 +471,18 @@ static const char *ph_words(void)
     if(!ph.on)return "Changes show on what the camera sees.";
     if(ph.fail)return ph.fail==PHF_CARD?"No JPEG found on the card.":ph.fail==PHF_READ?"This file cannot be read here.":
                       ph.fail==PHF_MEMORY?"Not enough memory.":"Not possible on this camera firmware.";
-    if(ph.go||!ph.shown||ph.state==PH_FIND||ph.state==PH_DECODE||ph.state==PH_LEARN)return "Reading the photo";
+    if(ph.go||!ph.shown||ph.state==PH_FIND||ph.state==PH_DECODE||ph.state==PH_WAS||ph.state==PH_LEARN)return "Reading the photo";
     if(!(ph.info.has&PJ_HAS_MODE))return "Its picture mode is not known: taken as Natural.";
     if((k>=PJ_M_MP1&&k<=PJ_M_MP3)||k==PJ_M_MP4||k==PJ_M_MONOTONE||k==PJ_M_SEPIA)return "A black and white photo: only its tones can change.";
     if(k==PJ_M_ART)return "Taken with an Art filter, which stays under your changes.";
     if(k<1||k>PJ_M_CP3)return "Its picture mode is not known: taken as Natural.";
-    b[0]=0;put_text(b,sizeof(b),&n,"Taken in ");put_text(b,sizeof(b),&n,m[k]);
+    b[0]=0;
+    if(ph.noted){
+        put_text(b,sizeof(b),&n,"Taken with ");put_text(b,sizeof(b),&n,ph.note.name[0]?ph.note.name:"a recipe");
+        put_text(b,sizeof(b),&n,ph.noted==PHN_OFF?". Its look is taken off first.":". Its film is not on this card: the look stays.");
+        return b;
+    }
+    put_text(b,sizeof(b),&n,"Taken in ");put_text(b,sizeof(b),&n,m[k]);
     put_text(b,sizeof(b),&n,k==PJ_M_IENHANCE||k==PJ_M_CC||k==PJ_M_UNDERWATER||k>=PJ_M_CP1?". Colours it already has stay.":".");
     return b;
 }

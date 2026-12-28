@@ -12,7 +12,7 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 5                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready */
+#define CADDRV_SVC_VERSION 6                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -232,6 +232,11 @@ typedef struct caddrv_ui {
     u32 (*raw_look)(omk_mod *m, const caddrv_raw *r, const char *title);
     /* Core task: the colour tables that look `gen` needs are in force (or it needs none) */
     void (*raw_ready)(omk_mod *m, u32 gen);
+    /* Version 6, core task: the EXIF UserComment (up to 117 characters, printable ASCII) of the JPEGs the RAW edit makes
+     * with the profile in force or with the look given: exif_comment's text for photos does not reach them. "" - none.
+     * Kept until the next call; for a look, given before its raw_ready. A JPEG made without a profile's look loses the
+     * text its RAW brought from the shot when it is one of the same module (it starts with the same word) */
+    void (*raw_note)(omk_mod *m, const char *text);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an

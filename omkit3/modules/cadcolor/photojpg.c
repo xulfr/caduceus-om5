@@ -184,6 +184,15 @@ static void exif(struct pj_dec *d, u32 at, u32 end, struct pj_info *o)
     dir = t32(&t, e + 8);
     if ((e = tiff_find(&t, dir, 0x8827)) != 0)
         o->iso = (u16)t16(&t, e + 8);
+    if ((e = tiff_find(&t, dir, 0x9286)) != 0 && t16(&t, e + 2) == 7 && (v = t32(&t, e + 4)) > 8) {
+        u32 p = t32(&t, e + 8), n = v - 8 < PJ_COMMENT ? v - 8 : PJ_COMMENT;
+
+        if (p < end - at && end - at - p >= n + 8 && starts(d, at + p, "ASCII\0\0", 8)) {
+            for (u32 i = 0; i < PJ_COMMENT; i++)
+                o->comment[i] = i < n ? (char)pj_at(d, at + p + 8 + i) : ' ';
+            o->has |= PJ_HAS_COMMENT;
+        }
+    }
     if ((e = tiff_find(&t, dir, 0x927c)) != 0 && t32(&t, e + 8) < end - at)
         notes(d, at + t32(&t, e + 8), end, at, o);
 }

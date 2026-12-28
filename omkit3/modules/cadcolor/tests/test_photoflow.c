@@ -5,6 +5,7 @@
 #define STRIP_MAIN strip_main
 #include "test_stripflow.c"
 #include "photo_fixture.h"
+#include "photo_noted.h"
 
 static struct {const char *folder,*name;int kind;} dcim[]={     /* kind 0 the fixture, 1 damaged, 2 gone */
     {"100OMSYS","PC240098.JPG",0},{"100OMSYS","PC240103.JPG",0},{"100OMSYS","PC240103.ORF",0},{"100OMSYS","_C249999.JPG",0},
@@ -20,16 +21,19 @@ static int fits(const char *mask,const char *name){
 static int finds,shows,photo_file_open,is_busy;
 static struct omk_file photo_f;
 static u8 photo_bad[sizeof(photo_file)];
+static u8 noted[NOTED_MAX];                  /* kind 3: with a recipe in it */
+static u32 noted_n;
 static int find_photo(omk_mod *m,const char *folder,const char *mask,char name[13],u32 *size){
     (void)m;finds++;
     for(int i=0;i<PHOTOS;i++)if(dcim[i].kind!=2&&(folder?!strcmp(dcim[i].folder,folder)&&fits(mask,dcim[i].name):fits(mask,dcim[i].folder))){
-        strcpy(name,folder?dcim[i].name:dcim[i].folder);if(size)*size=sizeof(photo_file);return 1;}
+        strcpy(name,folder?dcim[i].name:dcim[i].folder);if(size)*size=dcim[i].kind==3?noted_n:sizeof(photo_file);return 1;}
     return 0;
 }
 static omk_file *open_photo(omk_mod *m,const char *folder,const char *name){
     (void)m;
     for(int i=0;i<PHOTOS;i++)if(dcim[i].kind!=2&&!strcmp(dcim[i].folder,folder)&&!strcmp(dcim[i].name,name)){
         CHECK(!photo_file_open);photo_file_open=1;
+        if(dcim[i].kind==3){memcpy(photo_f.data,noted,noted_n);photo_f.len=noted_n;photo_f.pos=0;return &photo_f;}
         memcpy(photo_f.data,dcim[i].kind?photo_bad:photo_file,sizeof(photo_file));photo_f.len=sizeof(photo_file);photo_f.pos=0;return &photo_f;}
     return NULL;
 }
@@ -140,6 +144,60 @@ static void more_photo_flow(void){
     ph_since(0);ph.state=PH_FIND;ph_open();CHECK(photo_file_open);K(OMK_KEY_MENU);CHECK(!visit);queued=0;ph.job=0;waited=0;
     step(0);CHECK(!layer&&!photo_file_open);
 }
+/* D130: a photo with the recipe it was taken with in it */
+static void show_noted(const char *text,int mode){
+    noted_n=photo_noted(noted,text,mode);dcim[PHOTOS-1].kind=3;
+    ph.loaded=0;ph.have=0;ph.shown=0;layer=0;ph_choose(1,PH_NEWEST);ph.go=PH_NEWEST;
+    K(OMK_KEY_INFO);K(OMK_KEY_INFO);turns();CHECK(layer&&!ph.fail&&ph.num==112);
+}
+static void noted_flow(void){
+    static struct pn_note n;
+    static struct recipe r;
+    char t[PN_FIELD+1];
+    u32 plain,same;
+    open_visit();look(1);K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();K(OMK_KEY_MENU);K(OMK_KEY_MENU);
+    /* taken with the look the strip is on: that look gives the photo as it is, whatever its settings are */
+    CHECK(sk_item()>=0&&sk_item()<nlooks);resolve(sk_item(),&r);
+    memset(&n,0,sizeof(n));n.slot=1;strcpy(n.name,"Old one");
+    for(int i=0;i<12;i++){n.hue[i]=r.v[EV_HUE+i];n.light[i]=r.v[EV_LIGHT+i];}
+    for(int i=0;i<6;i++){n.mix[i]=r.v[EV_MIX+i];n.tints[i]=r.v[EV_TINTS+i];}
+    n.balance=r.v[EV_BALANCE];n.blacks=r.v[EV_BLACKS];n.whites=r.v[EV_WHITES];n.curve=r.curve;
+    if(r.look.wb_on){n.ab=r.look.wb_ab;n.gm=r.look.wb_gm;}
+    n.mix[0]=5;n.mix[1]=6;                  /* and a strong Colour Mix on top */
+    CHECK(pn_write(&n,t));
+    show_noted(t,0);EQ(ph.noted,PHN_OFF);CHECK(!strcmp(ph_words(),"Taken with Old one. Its look is taken off first."));
+    snapshot("photo_noted");same=pixel(256+70,100);
+    show_noted("Somebody's words",0);EQ(ph.noted,PHN_NONE);CHECK(!strncmp(ph_words(),"Taken in Colour Profile 1.",26));
+    plain=pixel(256+70,100);CHECK(plain!=same);
+    n.mix[0]=n.mix[1]=0;n.mix[0]=r.v[EV_MIX];n.mix[1]=r.v[EV_MIX+1];
+    /* the camera's settings of the shot count too: the fixture's are not the look's, so put them in with a film's way */
+    CHECK(pn_write(&n,t));show_noted(t,0);EQ(ph.noted,PHN_OFF);
+    /* the note of a photo in another picture mode, or another profile's: not this photo's */
+    show_noted(t,PJ_M_NATURAL);EQ(ph.noted,PHN_NONE);
+    show_noted(t,PJ_M_CP1+1);EQ(ph.noted,PHN_NONE);
+    t[strlen(t)-1]^=1;show_noted(t,0);EQ(ph.noted,PHN_NONE);     /* damaged */
+    n.film=0x12345678;CHECK(pn_write(&n,t));show_noted(t,0);EQ(ph.noted,PHN_NO_FILM);
+    CHECK(strstr(ph_words(),"film is not on this card"));snapshot("photo_noted_nofilm");
+    K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;
+}
+/* the tables a noted recipe is undone with are the ones the same recipe is put in with: the photo as it is */
+static void undo_flow(void){
+    static struct pn_note n;
+    static prof_t p;
+    static u8 first[OMK_ISPB_SIZE];
+    ph.info.has=PJ_HAS_MODE|PJ_HAS_COMMENT;ph.info.mode=PJ_M_CP1+1;
+    memset(ph.info.comment,' ',PJ_COMMENT);
+    memset(&n,0,sizeof(n));n.slot=2;n.hue[2]=4;n.light[9]=-3;n.mix[2]=3;n.mix[3]=5;n.tints[0]=6;n.tints[1]=4;n.balance=-2;
+    n.blacks=2;n.ab=3;n.gm=-2;n.rgb[4]=7;n.grade[3]=-4;n.curve.n=3;n.curve.pt[2]=100;n.curve.pt[3]=130;n.curve.pt[4]=n.curve.pt[5]=255;
+    CHECK(pn_write(&n,ph.info.comment));ph.info.comment[strlen(ph.info.comment)]=' ';
+    CHECK(ph_was()==1&&ph.noted==PHN_OFF);memcpy(first,ph_block,sizeof(first));
+    memset(&p,0,sizeof(p));
+    for(int i=0;i<12;i++){p.hue[i]=n.hue[i];p.light[i]=n.light[i];p.cells[i]=ph.info.sat[i];}
+    p.cells[FILM_CONTRAST]=ph.info.contrast;p.cells[FILM_HIGHLIGHTS]=ph.info.highlights;p.cells[FILM_MIDTONES]=ph.info.midtones;p.cells[FILM_SHADOWS]=ph.info.shadows;
+    for(int i=0;i<6;i++){p.mix[i]=n.mix[i];p.tints[i]=n.tints[i];}
+    p.balance=n.balance;p.blacks=n.blacks;p.wb_ab=n.ab;p.wb_gm=n.gm;p.rgb[4]=n.rgb[4];p.grade[3]=n.grade[3];p.curve=n.curve;
+    CHECK(ph_recipe(&p,0)==1&&!memcmp(first,ph_block,sizeof(first)));
+}
 static void none_flow(void){
     for(int i=0;i<PHOTOS;i++)dcim[i].kind=2;
     ph.have=ph.loaded=0;
@@ -170,7 +228,7 @@ int main(void){
     api=&fake;cad=&cadfake;names_on=1;files[0].len=sizeof(looks_fixture);memcpy(files[0].data,looks_fixture,sizeof(looks_fixture));
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && photo==&photo_fake);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;camera=gammas;shown=OMK_PROF_COLOR(1);
-    browse_flow();tuned_flow();more_photo_flow();none_flow();
+    browse_flow();tuned_flow();more_photo_flow();noted_flow();undo_flow();none_flow();
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

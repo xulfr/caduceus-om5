@@ -7,6 +7,13 @@
 
 #include "caddrv.h"
 
+/* EXIF in S, which the JPEG's header is made from (0x614ceae2 calls the header builder 0x6033085c with it). The RAW's own
+ * tags come into S when it is loaded: 0x614d0292 copies the camera's template and 0x614d06b2 reads 457 tags by the table
+ * 0x615df2ec, among them UserComment (row 0x615df460) - so a new JPEG has the text of the shot unless it is replaced */
+#define RS_COMMENT 0xf7c                    /* 125 bytes: an 8 byte code, 117 characters */
+#define RS_COMMENT_TEXT 117
+#define RS_COMMENT_WORD 8                   /* the characters by which a module's texts are known */
+
 #define RS_WB_PRESET 0x700e                 /* u16: the preset's code */
 #define RS_WB_KELVIN 0x7010                 /* u16 */
 #define RS_WB_KIND 0x7012                   /* u16: 0 auto, 1 preset, 2 custom, 3 Kelvin, 4 underwater */
@@ -109,6 +116,27 @@ static void raw_fields(u8 *s, const caddrv_raw *r)
     s[RS_GRAIN] = (u8)(mono ? r->grain : 0);
     s[RS_SHADING] = (u8)(mono ? r->shading : 0);
     rs_wb(s, r);
+}
+
+/* UserComment for a JPEG made with the text's look: t[0..n-1]; n 0 - made without one: a text of the shot that starts with
+ * `word` is taken out (it tells of another look), any other stays */
+static void raw_comment(u8 *s, const char *t, u32 n, const char *word)
+{
+    u8 *c = s + RS_COMMENT;
+    u32 i;
+
+    if (n > RS_COMMENT_TEXT)
+        n = 0;
+    for (i = 0; !n && i < RS_COMMENT_WORD; i++)
+        if (!word[0] || c[8 + i] != (u8)word[i])
+            return;
+    c[0] = 'A';                             /* immediates: no table read on another CPU */
+    c[1] = 'S';
+    c[2] = 'C';
+    c[3] = c[4] = 'I';
+    c[5] = c[6] = c[7] = 0;
+    for (i = 0; i < RS_COMMENT_TEXT; i++)
+        c[8 + i] = i < n ? (u8)t[i] : ' ';
 }
 
 #endif

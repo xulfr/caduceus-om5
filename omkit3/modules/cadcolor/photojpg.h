@@ -16,7 +16,8 @@ struct pj_src {
     u32 size;
 };
 
-enum { PJ_HAS_MODE = 1, PJ_HAS_CONTRAST = 2, PJ_HAS_TONE = 4, PJ_HAS_SAT = 8 };
+enum { PJ_HAS_MODE = 1, PJ_HAS_CONTRAST = 2, PJ_HAS_TONE = 4, PJ_HAS_SAT = 8, PJ_HAS_COMMENT = 16 };
+#define PJ_COMMENT 117                      /* the characters of the camera's UserComment */
 struct pj_info {
     u16 w, h;                               /* the main picture, as stored (not turned) */
     u8 turn;                                /* quarter turns clockwise to show it upright: 0..3 */
@@ -24,6 +25,7 @@ struct pj_info {
     u16 iso;                                /* 0 not known */
     u16 mode;                               /* the camera's picture mode as the notes number it (PJ_M_*) */
     signed char contrast, highlights, midtones, shadows, sat[12];
+    char comment[PJ_COMMENT];               /* the EXIF UserComment, where it is ASCII; spaces after its end */
     u32 preview_at, preview_len;            /* the large preview in the file, 0 none */
 };
 enum { PJ_M_VIVID = 1, PJ_M_NATURAL, PJ_M_MUTED, PJ_M_PORTRAIT, PJ_M_IENHANCE, PJ_M_EPORTRAIT, PJ_M_CC, PJ_M_UNDERWATER,

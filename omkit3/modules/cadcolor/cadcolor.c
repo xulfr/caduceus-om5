@@ -63,6 +63,7 @@
 #include "lookbank.h"
 #include "photojpg.h"
 #include "photocol.h"
+#include "photonote.h"
 
 #define PROFILES 3
 #define STEP_MS 250
@@ -80,6 +81,7 @@ typedef struct {
     signed char grade[RX_GRADE_N];          /* the colour grade over the tints (recipemix.h RX_GRADE) */
     u32 film;                               /* D111: the film whose block the tables start from (film.h id), 0 none */
     signed char cells[FILM_CELLS];          /* ... and the look's camera settings that act on it */
+    signed char shot_ab, shot_gm;           /* D130: the WB shift the recipe sets, for a photo's note; not in the tables */
 } prof_t;
 
 static const omk_api *api;
@@ -168,6 +170,7 @@ static u8 *film_tables;                     /* the block of film film_have (OMK_
 static u32 film_on;                         /* the film in the tables the ISP has now, 0 none (sk_probe) */
 static u32 film_have, film_bad;             /* film_bad: not there or not usable, not asked again until Studio opens */
 static int film_at(int i){return i>=bank_n && i<bank_n+film_looks?i-bank_n:-1;}   /* look i's place in films, -1 none */
+static signed char own_shift[PROFILES][2];             /* the WB shift it sets, 0 none (photonote.h) */
 static signed char own_cells[PROFILES][FILM_CELLS];    /* what each profile's look sets of FILM_CELLS */
 static struct studio_archive library, pending_library;
 static volatile unsigned studio_apply_job; /* index + 1 in low byte; slot in high byte; APPLY_VALUES: applied_values */
@@ -259,6 +262,20 @@ static void read_range(u32 p, const char *what, signed char *out, u32 n, int min
         api->log(self, OMK_LOG_WARN, "%s = %s: not %u values %d..%d, all 0", key, text, n, min, max);
 }
 
+/* The WB shift look l sets: 0, 0 without one */
+static void shift_of(const look_t *l, signed char *ab, signed char *gm)
+{
+    *ab = l && l->wb_on ? l->wb_ab : 0;
+    *gm = l && l->wb_on ? l->wb_gm : 0;
+}
+
+/* What look l sets beside CADCOLOR's own settings, kept for profile k */
+static void own_of(u32 k, const look_t *l)
+{
+    film_cells(l, own_cells[k]);
+    shift_of(l, &own_shift[k][0], &own_shift[k][1]);
+}
+
 static int hsl_set(const prof_t *p)
 {
     return col_any(p->hue, COL_COLOURS) || col_any(p->light, COL_COLOURS);
@@ -277,17 +294,20 @@ static void base_from(prof_t *p, const signed char *x)
 }
 
 /* Whether the base is not the Colour Profile's own (Natural) */
-static int base_on(const prof_t *p)
+static int base_set(const prof_t *p)
 {
     signed char x[RX_COUNT];
 
-    if (!ws_base_on)                        /* round 28: not offered - Natural, whatever a recipe holds */
-        return 0;
     for (u32 i = 0; i < RX_COUNT; i++)
         x[i] = 0;
     for (u32 i = 0; i < 3; i++)
         x[RX_BASE + i] = p->base[i];
     return !p->mono_on && rx_base_share(x, RXB_NATURAL) < RX_BASE_MIX_MAX;
+}
+/* ... and used. Round 28: not offered - Natural, whatever a recipe holds */
+static int base_on(const prof_t *p)
+{
+    return ws_base_on && base_set(p);
 }
 
 static int tone_set(const prof_t *p)
@@ -432,13 +452,17 @@ static void ready_hold(u32 wanted)
 }
 
 static void publish_tables(u32 wanted);
+static int tables_refused;                  /* the last ones given: the camera's own are in force */
+static void note_put(u32 wanted);
 
 /* Publish for `wanted` unless it is in force; a refusal as too soon (-2) is tried again at the next step. Then the
- * stills' hold follows */
+ * stills' hold follows. The photos' note (D130) goes first: a still that starts now waits for these tables */
 static void publish(u32 wanted)
 {
+    note_put(wanted);
     publish_tables(wanted);
     ready_hold(wanted);
+    note_put(wanted);                       /* the tables refused, or a film that could not be read: known now */
 }
 
 /* The card is not ours to read now: a picture is being written. Not while a still waits for these tables (core.stills_ready):
@@ -590,6 +614,7 @@ static void publish_tables(u32 wanted)
                  gamma != NO_GAMMA ? ", with tone" : tone_set(p) ? ", tone when the camera's gamma is known" : "",
                  tone_id != NO_GAMMA ? ", with curve" : p->curve.n ? ", curve when the camera's tone is known" : "",
                  based != NO_GAMMA ? ", on a camera base" : base_on(p) ? ", base when the camera's mode is known" : "");
+    tables_refused = rc != 0;
     shown = wanted;                         /* a refusal is not tried again for the same profile and gamma */
     film_on = !rc && p && film ? p->film : 0;
     shown_gamma = gamma;
@@ -673,6 +698,8 @@ static void use_look(u32 k)
         base_from(&prof[k], own_x[k]);
         for (i = 0; i < FILM_CELLS; i++)
             prof[k].cells[i] = own_cells[k][i];
+        prof[k].shot_ab = own_shift[k][0];
+        prof[k].shot_gm = own_shift[k][1];
         cc_mono_over(k);
         return;
     }
@@ -682,6 +709,8 @@ static void use_look(u32 k)
             prof[k].hue[i] = looks[held[k].index - 1].hue[i];
             prof[k].light[i] = looks[held[k].index - 1].light[i];
         }
+    if (held[k].index && held[k].index <= (u32)nlooks)
+        shift_of(&looks[held[k].index - 1], &prof[k].shot_ab, &prof[k].shot_gm);
     cc_mono_over(k);
 }
 
@@ -696,6 +725,8 @@ static int same_name(const char *a, const char *b)
             return 1;
     return 1;
 }
+
+#include "notes.h"
 
 /* What a slot is called in the log: Color Creator's under home = cc */
 static const char *dest_word(void)
@@ -921,6 +952,7 @@ static void state_put(const struct cm_state *s)
     own_curve[k] = s->curve;
     for (u32 i = 0; i < FILM_CELLS; i++)
         own_cells[k][i] = s->cells[i];
+    shift_of(held[k].index ? &looks[held[k].index - 1] : 0, &own_shift[k][0], &own_shift[k][1]);   /* its file has none */
     mono_of[k] = s->on ? s->mono : (struct cm_mono){0, 0, 0, 0};
     {
         signed char x[RX_COUNT];
@@ -1272,7 +1304,7 @@ static void look_done(void *arg)
         resolve((int)index,&r);
         for (i=0;i<EV_COUNT;i++) own[k].v[i]=r.v[i];
         own_curve[k]=r.curve;
-        film_cells(&looks[index],own_cells[k]);
+        own_of(k,&looks[index]);
         effects_of(k,r.x);
         own[k].on=1;
         sharp_of(k,own[k].v[EV_SHARP]);
@@ -1772,7 +1804,7 @@ static void values_done(u32 k, int index)
     if(store)api->store_set(store,(u16)(k+1),&held[k],sizeof(held[k]),OMK_STORE_PERSIST);
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=applied_values.v[i];
     own_curve[k]=applied_values.curve;
-    film_cells(&applied_values.look,own_cells[k]);
+    own_of(k,&applied_values.look);
     mono_of[k]=applied_mono;
     effects_of(k,applied_values.x);
     own[k].on=1;
@@ -1791,7 +1823,7 @@ static void live_done(u32 k, const struct recipe *r)
 {
     for(int i=0;i<EV_COUNT;i++)own[k].v[i]=r->v[i];
     own_curve[k]=r->curve;
-    film_cells(&r->look,own_cells[k]);
+    own_of(k,&r->look);
     mono_of[k].on=0;                        /* the colour workspace's draft */
     effects_of(k,r->x);
     own[k].on=1;
@@ -3973,6 +4005,7 @@ static void preview_follow(void)
         preview.curve=r.curve;
         base_from(&preview,r.x);
         film_cells(&r.look,preview.cells);
+        shift_of(&r.look,&preview.shot_ab,&preview.shot_gm);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}
@@ -3995,6 +4028,7 @@ static void preview_follow(void)
         preview.curve=r.curve;
         base_from(&preview,r.x);
         film_cells(&r.look,preview.cells);
+        shift_of(&r.look,&preview.shot_ab,&preview.shot_gm);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
@@ -5296,7 +5330,7 @@ int module_init(const omk_api *a, omk_mod *m)
         int c = held[p].index ? (int)held[p].index - 1 - imported : -1;
         if (studio_on && own[p].on && c >= 0 && c < (int)library.count) {   /* the copy it holds: curve and effects */
             own_curve[p] = copy_curve[c];
-            film_cells(&looks[imported + c], own_cells[p]);
+            own_of(p, &looks[imported + c]);
             effects_of(p, copy_x[c]);
         }
         use_look(p);
@@ -5368,6 +5402,11 @@ int module_init(const omk_api *a, omk_mod *m)
         if (studio_palette(pn) < 0)
             api->log(self, OMK_LOG_WARN, "palette \"%s\" not known: navy (or slate, graphite, warm)", pn);
         /* the palette chosen in the camera wins: read after ready (late_read) */
+    }
+    note_on = api->exif_comment && api->cfg_bool(self, "remember", 1);
+    if (cad->raw_note) {                    /* how ours start: also one from an earlier day is taken out of a new JPEG */
+        cad->raw_note(self, PN_TAG ":");
+        cad->raw_note(self, "");
     }
     settle_ms = (u32)(api->cfg_int ? api->cfg_int(self, "settle_ms", 0) : 0);
     key_trace = api->cfg_bool(self, "trace", 0);

@@ -121,6 +121,7 @@ void cad_tramp_raw_shot(void);
 int cad_raw_reserve(void);                  /* ext_init: its hooks into the claim; 0, or not this firmware's */
 u32 cad_raw_look(omk_mod *m, const caddrv_raw *r, const char *title);
 void cad_raw_ready(omk_mod *m, u32 gen);
+void cad_raw_note(omk_mod *m, const char *text);
 void cad_raw_close(void);
 void cad_raw_service(void);                 /* core task, every 50 ms */
 void cad_raw_gui(void);                      /* GUI task, now and then: what an edit that is over left to do */
