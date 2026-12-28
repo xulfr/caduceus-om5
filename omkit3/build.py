@@ -115,11 +115,11 @@ def build_kind(repo, out, tc, bid, kind):
     dest = out / ('modules' if kind == 'release' else 'debug/modules')
     run(['make', '-s', f'BUILD={kind}', f'BUILD_ID={bid}', f'TC={tc}'], cwd=repo)
     built = {'CORE.BIN': repo / 'build' / ('' if kind == 'release' else 'debug') / 'CORE.BIN'}
-    for name in ('caddrv', 'cadbird'):      # CADBIRD goes on no card by itself: pack-card.py --bird
+    for name in ('caddrv', 'cadbird', 'cadfind'):    # the last two go on no card by themselves: pack-card.py --bird
         ext = HERE / 'ext' / name
         run(['make', '-s', '-C', 'src/ext', f'EXT={name}', f'EXTDIR={ext}', f'BUILD={kind}',
              f'VERSION={(ext / "VERSION").read_text().strip()}', f'OUT={dest}', f'TC={tc}',
-             *([f'EXTRA={ext / "fwcad.ld"}'] if name == 'caddrv' else [])], cwd=repo)
+             *({'caddrv': [f'EXTRA={ext / "fwcad.ld"}'], 'cadfind': [f'EXTRA=-I{HERE / "ext/cadbird"}']}.get(name, []))], cwd=repo)
         built[f'{name.upper()}.OMX'] = dest / f'{name.upper()}.OMX'
     for (name,) in listed('MODULES'):
         mod = HERE / 'modules' / name      # native 0.3.0 modules: OMKit's own module rules, CADDRV's public header

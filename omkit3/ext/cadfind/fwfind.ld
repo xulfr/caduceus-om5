@@ -1,0 +1,4 @@
+/* CADFIND's firmware addresses (OM-5 Mark II 1.1) */
+fw_task_start = 0x60051d5c;                 /* a task made and started */
+fw_frames = 0x60046a1f;                     /* a list of frames for the display's task: d0 the kind (4: AF frames), d1, a0 */
+fw_frames_mask = 0x6004692e;                /* which kinds are drawn */

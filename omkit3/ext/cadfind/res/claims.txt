@@ -1,0 +1,2 @@
+# CADFIND claims no site and no memory of the firmware: it reads, and calls the firmware. Its own memory alone
+memory 65536

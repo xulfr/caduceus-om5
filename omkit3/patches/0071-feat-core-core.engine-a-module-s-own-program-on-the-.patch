@@ -1,4 +1,4 @@
-From aae86ed099836b0d901aff218463bb40e2c5b489 Mon Sep 17 00:00:00 2001
+From 47f3596b23b4ca5665a1fe3cd4a93265e17f4286 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Mon, 28 Dec 2026 00:36:44 +0000
 Subject: [PATCH] feat(core): core.engine, a module's own program on the image
@@ -10,16 +10,21 @@ posts one request at a time through the DSP service, with the firmware's deadlin
 
 Host tests; not camera-tested.
 ---
- Makefile                     |   6 +-
- docs/sdk.md                  |  13 +++++
- src/core/dsp.c               |  24 +++++---
- src/core/engine.c            | 110 +++++++++++++++++++++++++++++++++++
- src/core/include/omk_core.h  |   1 +
- src/core/include/omk_dsp.h   |   2 +
- src/core/module.c            |   1 +
- src/sdk/include/omk_engine.h |  47 +++++++++++++++
- tests/host/test_mod.c        |  92 ++++++++++++++++++++++++++++-
- 9 files changed, 282 insertions(+), 14 deletions(-)
+ Makefile                            |   6 +-
+ docs/sdk.md                         |  13 ++++
+ src/core/dsp.c                      |  24 +++---
+ src/core/engine.c                   | 111 ++++++++++++++++++++++++++++
+ src/core/include/omk_core.h         |   1 +
+ src/core/include/omk_drv.h          |   5 +-
+ src/core/include/omk_dsp.h          |   2 +
+ src/core/module.c                   |   1 +
+ src/platform/om5m2/fw1100/dspdrv.c  |   7 ++
+ src/platform/om5m2/fw1100/dspwork.h |   8 ++
+ src/sdk/include/omk_engine.h        |  47 ++++++++++++
+ tests/host/host_drv.c               |   5 ++
+ tests/host/test_dspwork.c           |  12 +++
+ tests/host/test_mod.c               |  92 ++++++++++++++++++++++-
+ 14 files changed, 319 insertions(+), 15 deletions(-)
  create mode 100644 src/core/engine.c
  create mode 100644 src/sdk/include/omk_engine.h
 
@@ -149,10 +154,10 @@ index 18987c4..cc12967 100644
      if (im.h.param_bytes != par_bytes || im.h.result_bytes < res_bytes) {
 diff --git a/src/core/engine.c b/src/core/engine.c
 new file mode 100644
-index 0000000..c555ed3
+index 0000000..81dcb54
 --- /dev/null
 +++ b/src/core/engine.c
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,111 @@
 +/* The service "core.engine" (omk_engine.h): a module's own program on the image engine, over core's DSP service (dsp.c)
 + * and the driver's post (drv_dsp_run). */
 +#include "omk_types.h"
@@ -213,7 +218,7 @@ index 0000000..c555ed3
 +/* An answer still to come may be any request's: nothing the engine may read or write goes while there is one */
 +static int engine_free(omk_mod *m, void *block)
 +{
-+    if (!m || drv_dsp_pending())
++    if (!m || drv_dsp_pending_any())
 +        return -7;
 +    mem_free(block);
 +    return 0;
@@ -241,6 +246,7 @@ index 0000000..c555ed3
 +    q.res_local = p->res_local;
 +    q.res_words = p->res_bytes >> 2;
 +    q.wait_ms = wait_ms;
++    q.guest = 1;
 +    rc = drv_dsp_run(&q, &o);
 +    if (rc)
 +        return rc;
@@ -275,6 +281,29 @@ index 10132da..6b6ea5a 100644
  void photo_offer(void);                     /* core.photo offered (module.c), photo.c */
  void stillready_offer(void);                /* core.stills_ready offered (module.c, with core.stills_fx) */
  void stillready_drop_module(struct omk_mod *m);   /* a holder failed: its keys go */
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 8d6feaf..559fe52 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -726,6 +726,7 @@ typedef struct {
+     u32 reset;                              /* 1 - the setter resets the slot before the program (the firmware's
+                                                reset of a slot, bounded; the debug bench's alone: a release build
+                                                refuses it, -4) */
++    u32 guest;                              /* 1 - a module's request (core.engine): drv_dsp_pending leaves it out */
+ } drv_dsp_req;
+ typedef struct drv_dsp_res_s {              /* tagged: omk_dsp.h names it without this header */
+     u32 outcome;                            /* DRV_DSP_* */
+@@ -747,7 +748,9 @@ int drv_dsp_init(void);
+ int drv_dsp_install(void);
+ int drv_dsp_restore(void);
+ int drv_dsp_run(const drv_dsp_req *q, drv_dsp_res *o);
+-int drv_dsp_pending(void);                  /* 1 - a posted request has no answer yet (one given up too): its blocks stay */
++int drv_dsp_pending(void);                  /* 1 - a request of core's own has no answer yet (one given up too): its blocks
++                                               stay. A module's request does not count: it uses none of them */
++int drv_dsp_pending_any(void);              /* 1 - any request has none, a module's too */
+ #ifdef OMK_EMU
+ int drv_dsp_emu_set(void);                   /* an emulator build alone: the table word from CPU 0, no check on CPU 1 */
+ int drv_dsp_emu_reset(void);                 /* an emulator build alone: the setter's reset on stand-in registers: 0 ok */
 diff --git a/src/core/include/omk_dsp.h b/src/core/include/omk_dsp.h
 index 4351978..5a1a954 100644
 --- a/src/core/include/omk_dsp.h
@@ -300,6 +329,57 @@ index c5318f0..6c9614e 100644
          photo_offer();                      /* core.photo */
          foreign_claims();
      }
+diff --git a/src/platform/om5m2/fw1100/dspdrv.c b/src/platform/om5m2/fw1100/dspdrv.c
+index 334cdb4..25ea028 100644
+--- a/src/platform/om5m2/fw1100/dspdrv.c
++++ b/src/platform/om5m2/fw1100/dspdrv.c
+@@ -489,6 +489,8 @@ static int run(const drv_dsp_req *q, drv_dsp_res *o)
+     c.t_post = drv_ticks();
+     st = drv_lock();
+     seq = dsp_post(s, c.t_post);            /* 0: the last request has no answer yet - nothing changed */
++    if (seq)
++        s->guest = q->guest ? seq : 0;
+     drv_unlock(st);
+     if (!seq)
+         return -7;
+@@ -584,6 +586,11 @@ void dsp_w1_use(int on)
+ /* The mailbox is cleared by drv_dsp_init: before it, or with the service off, nothing was posted. Any CPU (H3 gives a
+  * lease back on the job's): the mailbox alone, past the cache - not `state`, which CPU 0 keeps in its cache */
+ int drv_dsp_pending(void)
++{
++    return MB->live == DSP_LIVE && dsp_busy_own(MB);
++}
++
++int drv_dsp_pending_any(void)
+ {
+     return MB->live == DSP_LIVE && dsp_busy(MB);
+ }
+diff --git a/src/platform/om5m2/fw1100/dspwork.h b/src/platform/om5m2/fw1100/dspwork.h
+index 6071013..bdc68fb 100644
+--- a/src/platform/om5m2/fw1100/dspwork.h
++++ b/src/platform/om5m2/fw1100/dspwork.h
+@@ -98,6 +98,7 @@ typedef struct {
+                                                too; anything else - the arena alone */
+     volatile u32 live;                      /* the service: DSP_LIVE once the mailbox is cleared (before: whatever the
+                                                memory held) - read by any CPU, past the cache (drv_dsp_pending) */
++    volatile u32 guest;                     /* the service: the number of the last module's request (core.engine) */
+ } dsp_shared_t;
+ 
+ #define DSP_W1_ON 0x4e4f3157u               /* "W1ON" */
+@@ -115,6 +116,13 @@ static inline int dsp_busy(const dsp_shared_t *s)
+     return s->done != s->posted;
+ }
+ 
++/* 1 - a request of core's own has no answer yet. While a module's one runs, core's requests have all been answered (one at
++ * a time), so the blocks they lent the engine may go back */
++static inline int dsp_busy_own(const dsp_shared_t *s)
++{
++    return dsp_busy(s) && s->posted != s->guest;
++}
++
+ /* The service: a new request's number (never 0), or 0 - the last one has no answer yet: nothing posted. The record's
+  * words 2 and on are the caller's; this sets its number and the setter's marks. */
+ static inline u32 dsp_post(dsp_shared_t *s, u32 now_us)
 diff --git a/src/sdk/include/omk_engine.h b/src/sdk/include/omk_engine.h
 new file mode 100644
 index 0000000..e3dc73e
@@ -353,8 +433,47 @@ index 0000000..e3dc73e
 +} omk_engine;
 +
 +#endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 7236c38..56a0877 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1686,6 +1686,11 @@ int drv_dsp_pending(void)
+     return host_dsp_pending;
+ }
+ 
++int drv_dsp_pending_any(void)
++{
++    return host_dsp_pending;
++}
++
+ 
+ #ifdef OMK_DEBUG
+ /* The read-only probes for the effects' pipeline (fxprobe.c): set up as asked, the service does nothing on the host */
+diff --git a/tests/host/test_dspwork.c b/tests/host/test_dspwork.c
+index dc473fb..c1f2846 100644
+--- a/tests/host/test_dspwork.c
++++ b/tests/host/test_dspwork.c
+@@ -145,6 +145,18 @@ int main(void)
+     /* the late answer frees the service */
+     dsp_answer(&s, DSP_FW_DONE, 7);
+     check(!dsp_busy(&s), "the late answer: free");
++    {   /* a module's request: busy, but nothing of core's is with the engine */
++        dsp_shared_t g = {0};
++        u32 q = dsp_post(&g, 0);
++
++        check(dsp_busy(&g) && dsp_busy_own(&g), "core's own request counts as its own");
++        g.guest = q;
++        check(dsp_busy(&g) && !dsp_busy_own(&g), "a module's request does not");
++        dsp_answer(&g, 0, 0);
++        dsp_post(&g, 0);
++        g.guest = 0;
++        check(dsp_busy_own(&g), "core's next one does again");
++    }
+     m = (sim_t){0};
+     m.answer_at = 1;
+     w = run(&m, &s, &seq);
 diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
-index c5f6bf8..4c951d4 100644
+index c5f6bf8..6dc1c1f 100644
 --- a/tests/host/test_mod.c
 +++ b/tests/host/test_mod.c
 @@ -19,6 +19,7 @@
@@ -403,7 +522,7 @@ index c5f6bf8..4c951d4 100644
 +        CHECK(e->run(m, &pr, par, 150, &r) == 0 && r.outcome == OMK_ENGINE_LATE);
 +        CHECK(host_dsp_last.prog == pr.rows && host_dsp_last.par == (u32)(uptr)par && host_dsp_last.par_bytes == 8 &&
 +              host_dsp_last.par_local == 0x1600 && host_dsp_last.res_local == 0x1f00 && host_dsp_last.res_words == 4 &&
-+              host_dsp_last.wait_ms == 150 && !host_dsp_last.reset);
++              host_dsp_last.wait_ms == 150 && !host_dsp_last.reset && host_dsp_last.guest);
 +        host_dsp_pending = 1;
 +        CHECK(e->free(m, pr.block) == -7);
 +        host_dsp_pending = 0;
@@ -446,7 +565,7 @@ index c5f6bf8..4c951d4 100644
 +        CHECK(e->run(m, &pr, par, 150, &r) == 0 && r.outcome == OMK_ENGINE_LATE);
 +        CHECK(host_dsp_last.prog == pr.rows && host_dsp_last.par == (u32)(uptr)par && host_dsp_last.par_bytes == 8 &&
 +              host_dsp_last.par_local == 0x1600 && host_dsp_last.res_local == 0x1f00 && host_dsp_last.res_words == 4 &&
-+              host_dsp_last.wait_ms == 150 && !host_dsp_last.reset);
++              host_dsp_last.wait_ms == 150 && !host_dsp_last.reset && host_dsp_last.guest);
 +        host_dsp_pending = 1;
 +        CHECK(e->free(m, pr.block) == -7);
 +        host_dsp_pending = 0;
