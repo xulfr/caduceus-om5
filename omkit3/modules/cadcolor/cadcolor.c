@@ -193,7 +193,8 @@ static struct rx_curve copy_curve[STUDIO_COPIES];  /* each copy's freeform tone 
 static struct recipe *bank_recipes;         /* the looks of an OM-3 or E-P7 file (lookbank.h), whole recipes; 0: ours */
 static struct rx_curve draft_curve;           /* the next queued copy's curve */
 static signed char draft_x[RX_COUNT];       /* the next queued copy's format v2 fields, as ed.v its settings */
-static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed */
+static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed, 3 being taken over by the core task */
+static volatile int job_claim;                /* the core task looks whether to take it over: the UI task leaves it alone */
 static u32 job_visit;
 /* What the queued archive write does. Delete moves later copies down one index: favourites (`fav`) and each
  * profile's applied index follow them when the write is verified. An applied copy keeps its settings (own[k]) */
@@ -2756,11 +2757,8 @@ static void persist_library(void *arg)
     if(persist_due)return;
     archive_job=studio_write(api,self,&pending_library)?2:-1;
 }
-static void collect_job(void)
+static void collect_job_as(int state)
 {
-    int state=archive_job;
-    if(state!=2 && state!=-1)return;
-    if(copy_applied>=0 && studio_apply_job)return;  /* Save new and apply: the core task's held first, then the new index */
     if(state==2){
         library=pending_library;
         if(archive_op==OP_DELETE)
@@ -2812,8 +2810,35 @@ static void collect_job(void)
         style.message=state==2?(archive_op==OP_DELETE && restore_to>=0?"Card version restored":done[archive_op]):"Card write failed";
     }
     restore_to=-1;
-    archive_job=0;
     ws_autosave=ws_op=0;
+    __asm__ volatile("" ::: "memory");      /* all of it before the job is free: the UI task may queue the next one at once */
+    archive_job=0;
+}
+static void collect_job(void)
+{
+    int state=archive_job;
+    if(job_claim || (state!=2 && state!=-1))return;
+    if(copy_applied>=0 && studio_apply_job)return;  /* Save new and apply: the core task's held first, then the new index */
+    collect_job_as(state);
+}
+#ifndef CLAIM_CUT
+#define CLAIM_CUT()                         /* tests/test_tasks.c comes in with a key here */
+#endif
+/* D200, core task, Studio closed: the end of a save is taken over in a key, and with none to come the change that waits behind it
+ * stayed unsaved until Studio was opened again, or was lost with the camera switched off. Taken over here then; a key that comes
+ * meanwhile finds the job still under way (3) */
+static void collect_left(void)
+{
+    int state;
+    job_claim=1;                            /* the UI task cuts in whole: from here to the 3 it does not collect the same end */
+    __asm__ volatile("" ::: "memory");
+    state=archive_job;
+    if(visit || !ws_commit_due || (state!=2 && state!=-1) || (copy_applied>=0 && studio_apply_job)){job_claim=0;return;}
+    CLAIM_CUT();
+    archive_job=3;
+    __asm__ volatile("" ::: "memory");
+    job_claim=0;
+    collect_job_as(state);
 }
 /* draft_name, trimmed, into name: 0 - empty or taken by another look than `self` (-1 none) */
 static int take_name(char name[LOOK_NAME+1],int self)
@@ -3434,6 +3459,8 @@ static int ws_commit(int stay)
     int kind=ws_commit_kind(),index=-1;
     u32 k;
     const char *name;
+    unsigned gen=ws_gen,id=ws_id;           /* before the draft is read: a key in the middle of the core task's save is a later change */
+    __asm__ volatile("" ::: "memory");
     if(!wsd.dirty){ws_commit_due=0;return 0;}
     if(mono_visit && !ws_commit_due)return 0;    /* there only the draft left before (D165) */
     if(stay && !ws_autosave_on && visit)return 0;
@@ -3468,7 +3495,7 @@ static int ws_commit(int stay)
         api->log(self,OMK_LOG_WARN,"studio: in force, not saved (%s)",style.message?style.message:"");
         return -1;
     }
-    ws_autosave=stay;ws_op=1;commit_gen=ws_gen;commit_id=ws_id;
+    ws_autosave=stay;ws_op=1;commit_gen=gen;commit_id=id;
     if(stay)style.message=0;               /* saved quietly: the picture is what matters */
     return 1;
 }
@@ -5423,6 +5450,7 @@ static void step(void *ctx)
         lend_on=-1;lend_k=-1;
         fx_send(k,own[k].on?own_x[k]:0);
     }
+    collect_left();
     if(!visit && ws_commit_due && !archive_job)ws_commit(1);   /* the visit ended with changes unsaved: saved now */
     if(!visit && !raw_on && preview_k>=0){preview_k=-1;dirty=1;}   /* see-through's preview ends with the visit */
     if(!visit && cp_k>=0 && !cp_due){      /* a half-press, sleep: no window to put the profile's own back */

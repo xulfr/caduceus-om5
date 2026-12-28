@@ -60,7 +60,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'sk_(tap|value)|strip_touch\w*|su_bar_hit|studio_touch', 'touch-more grade-hue-touch gen-more-name-touch gen-wb'),
     (r'sk_(turn|pick|updown)', 'gen-fast hsl-number mono-tools stock-settings gen-base'),
     (r'sk_info', 'looks-tabs gen-saves-each-way hsl-number'),
-    (r'persist_library|mono_persist|ws_(save_apply|commit\w*|discard)|collect_job|queue_library|mono_queue_save|sync_copies',
+    (r'persist_library|mono_persist|ws_(save_apply|commit\w*|discard)|collect_\w+|archive_job|job_claim|CLAIM_CUT|queue_library|mono_queue_save|sync_copies',
      'saves gen-saves-each-way gen-options-mono'),
     (r'publish_tables|publish|dirty|live_\w+|show_(job|now|soon)', 'apply hsl-number gen-fast grade-hue-touch films gen-mono-tone'),  # D160, D161
     (r'save_waits|persist_due|mono_due|ws_id|ws_open|mono_visit_open|strip_keys_in', 'saves gen-saves-each-way gen-ok-after-saveas gen-options-mono'),

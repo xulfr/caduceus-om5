@@ -2,6 +2,8 @@
  * is at work must be done by its next step. The fakes below press a key in the middle of the work, as the camera can.
  * The harness is test_stripflow.c's */
 #define STRIP_MAIN strip_main
+static void (*claim_in)(void);              /* the same, as the core task is about to take a save's end over (D200) */
+#define CLAIM_CUT() do{void (*f)(void)=claim_in;claim_in=0;if(f)f();}while(0)
 #include "test_stripflow.c"
 
 static void (*cut_in)(void);                /* a key, once, in the middle of what the core task does */
@@ -11,6 +13,10 @@ static u8 given[OMK_ISPB_SIZE];static int given_n;
 static int override_cut(omk_mod *m,const void *data,u32 size){
     (void)m;if(data)memcpy(given,data,size);else memset(given,0,sizeof(given));
     given_n++;cut();return 0;}
+/* ... and wherever it asks for the card, reads or writes a file */
+static int card_cut(void){cut();return card();}
+static u32 read_cut(omk_file *f,void *out,u32 n){cut();return read_file(f,out,n);}
+static u32 write_cut(omk_file *f,const void *in,u32 n){cut();return write_file(f,in,n);}
 static int effects_none(omk_mod *m,u32 p,const omk_prof_fx *fx){(void)m;(void)p;(void)fx;return 0;}
 static void one_more(void){front(1);}
 static void one_less(void){front(-1);}
@@ -87,6 +93,30 @@ static void waking_flow(void){
     {int at=0;while(at<(int)library.count&&copy_values[at][EV_HUE]!=v)at++;CHECK(at<(int)library.count);}
     to_lists();rest();
 }
+static int claims;
+static void open_and_turn(void){int j=archive_job;in_key=1;open_visit();press_raw(OMK_KEY_DELETE_UP,0);claims+=archive_job==j;in_key=0;}
+/* A second change made while the first one's save waits, and Studio left at once: saved by the core task alone, with no key and
+ * no visit after it (the camera may be switched off next) */
+static void left_flow(void){
+    open_visit();to_lists();wipe();look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);
+    int n=(int)library.count;static struct recipe want;
+    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);CHECK(wsd.dirty && ws_gen!=commit_gen);
+    shelf_over(visit,OMK_VISIT_END_LEAVE,0);CHECK(!visit);
+    for(int i=0;i<3;i++){step(0);if(queued)flush_job();}
+    busy=0;for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
+    {static struct studio_archive card;int at=0;
+     studio_read(api,NULL,looks_crc32(files[0].data,files[0].len),&card);
+     while(at<(int)card.count&&memcmp(card.copies[at].values,want.v,sizeof(want.v)))at++;
+     CHECK(at<(int)card.count);EQ(card.count,n+1);CHECK(!ws_commit_due);}
+    open_visit();CHECK(!wsd.dirty&&!archive_job);rest();to_lists();rest();
+    /* Studio opened again just as the core task takes the first save's end over: taken over once, by one of them */
+    look(0);tool(WT_COLOUR);row_at(0);front(val(WP_HUE)>0?-1:1);n=(int)library.count;
+    busy=1;rail();CHECK(archive_job==1);K(OMK_KEY_UP);front(1);ws_value(&wsd,&want);
+    shelf_over(visit,OMK_VISIT_END_LEAVE,0);busy=0;claim_in=open_and_turn;claims=0;
+    for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
+    CHECK(!claim_in&&visit&&claims==1);rest();to_lists();rest();CHECK(!archive_job&&!wsd.dirty&&!ws_commit_due);
+    EQ((int)library.count,n);CHECK(!memcmp(copy_values[0],want.v,sizeof(want.v)));     /* the recipe saved above, edited: still one */
+}
 /* D130 with D160, D161: once all is quiet the photos' note is of the settings the tables were made from, whatever came between */
 static char photo_note[PN_MAX+1];
 static int comment_put(omk_mod *m,const char *t){(void)m;strcpy(photo_note,t?t:"");return 0;}
@@ -129,8 +159,11 @@ static int kept_as(const struct recipe *a,int i){
 static int quiet(void){                     /* everything asked for done, the card well; 0 - it does not come to rest */
     cut_in=0;busy=0;short_write=0;
     for(int i=0;i<40;i++){
-        if(!(studio_apply_job||live_due||lend_due||queued||archive_job||mono_job||ws_commit_due||dirty))return 1;
-        step(0);if(queued)flush_job();if(visit)press_raw(OMK_KEY_DELETE_UP,0);else{collect_job();mono_collect();}
+        if(!(studio_apply_job||live_due||lend_due||queued||(visit?archive_job!=0:archive_job==1)||mono_job||ws_commit_due||dirty)){
+            if(!visit)collect_job();        /* nothing waits behind it: taken over as Studio opens */
+            return 1;
+        }
+        step(0);if(queued)flush_job();if(visit)press_raw(OMK_KEY_DELETE_UP,0);else mono_collect();
     }
     return 0;
 }
@@ -169,8 +202,8 @@ static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do to
     show_at_once=0;natural_on=0;
 }
 int main(void){
-    omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
-        .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
+    omk_api fake={.file_open=open_file,.file_read=read_cut,.file_write=write_cut,
+        .file_close=close_file,.card_busy=card_cut,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,
         .isp_override=override_cut,.defer=defer_job,.next=next_call,.exif_comment=comment_put,
         .isp_camera_gamma=gamma_unknown,.isp_camera_tone=camera_tone_fake,.isp_mode_base=mode_base_fake,.cfg_str=config_text,
@@ -186,7 +219,7 @@ int main(void){
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     note_on=1;
-    tables_flow();soon_flow();busy_flow();waking_flow();
+    tables_flow();soon_flow();busy_flow();waking_flow();left_flow();
     if(getenv("STRIP_SEED")){unsigned n=(unsigned)strtoul(getenv("STRIP_SEED"),0,0);tasks_flow(n,n&1);}
     else for(unsigned i=0;i<4;i++)tasks_flow(i,i&1);
     free(frame);free(looks);

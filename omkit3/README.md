@@ -22,6 +22,7 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0060: `core.card_read`: files of a folder at the top of the card, read only, and a restart when a computer changes one that a module
   runs on: Studio reads the OM-3's and the E-P7's look files in `OM3MOD` and `EP7MOD` (D140, D141).
   0062: a module's checksum by the word and its relocations 4 KB at a time: a big module starts sooner (D168).
+  0070: the image memory's layout is written before its rebuild is asked for (D201).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control
