@@ -1,5 +1,5 @@
 /* CADDRV host test: rawphoto.c against a stand-in of the camera's playback task, its memory and its card list. The order of it
- * all: the image heap's large layout in force and the stills' work done before any memory is taken; one message at a time, its
+ * all: the image heap's large layout in force, the card at rest and enough memory free before any memory is taken; one message at a time, its
  * answer known by its number; the newest look alone counts; memory given back once and before the layout, never while the camera
  * still works with it; every reason it can fail for. Run by omkit3/build.py --test. Prints "ok" */
 #include <stdio.h>
@@ -48,7 +48,7 @@ static void *of(u32 a)
 #define FOLDER 0x62200000u
 #define SIZE_AT 0x62300000u
 #define FULL_AT 0x62300010u
-static u32 now, free_images, free_files, take, raw_bytes, in_list, folder_number, file_number;
+static u32 now, free_images, free_files, raw_bytes, in_list, folder_number, file_number;
 static int busy, layout, layout_wants, taken, given_back, refuse_take, box, sent, stops, mode_on, mode_refused, box_full;
 static play_msg last;
 static u32 order[8], orders, answer_ready, answer_status, stale;
@@ -64,10 +64,6 @@ u32 rawph_read(u32 at, u32 bytes)
         return free_files;
     if (at == POOL_FILES + POOL_BLOCK)
         return 2048;
-    if (at >= TAKES && at < TAKES + TAKE_BYTES * TAKE_COUNT) {
-        CHECK(at >= TAKES + TAKE_BYTES);
-        return at == TAKES + TAKE_BYTES * 33 ? take : 0;
-    }
     if (at == NODE + NODE_FOLDER)
         return FOLDER;
     if (at == FOLDER + FOLDER_NUMBER)
@@ -121,7 +117,7 @@ int cad_mbx_get(int id, const void *where)
 }
 u32 cad_play_take(u32 kind)
 {
-    CHECK(kind == PLAY_KIND && layout == 1 && !take && !busy && free_images >= IMAGE_NEED && taken == given_back);
+    CHECK(kind == PLAY_KIND && layout == 1 && !busy && free_images >= IMAGE_NEED && taken == given_back);
     if (refuse_take)
         return 0;
     taken++;
@@ -212,14 +208,13 @@ int main(void)
     CHECK(cad_rawph_open(me, "103MINE1", "PC260112.ORF") == -2);
     mode_refused = 0;
 
-    /* nothing is taken until the layout is in force, the card at rest, the takes over and the memory there */
+    /* nothing is taken until the layout is in force, the card at rest and the memory there */
     CHECK(!cad_rawph_open(me, "103MINE1", "PC260112.ORF"));
     CHECK(cad_rawph_open(me, "103MINE1", "PC260112.ORF") == -2);
     cad_rawph_service();
     CHECK(layout_wants && !taken && state() == OMK_RAWPH_WAIT);
     layout = 1;
     busy = 1; cad_rawph_service(); busy = 0;
-    take = 3; cad_rawph_service(); take = 0;
     free_images = IMAGE_NEED - 1; cad_rawph_service(); free_images = 4096;
     free_files = FILE_BYTES / 2048 - 1; cad_rawph_service(); free_files = 60000;
     CHECK(!taken && state() == OMK_RAWPH_LOAD && taken == 1 && sent == 1);

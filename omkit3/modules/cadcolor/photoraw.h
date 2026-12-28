@@ -137,7 +137,7 @@ static int pr_paint(u32 t0)
     }
     if(!pr.y){
         if(photo->busy(to))return 0;
-        for(u32 i=0;i<PH_W*PH_H;i++)to[i]=0;
+        for(u32 i=0;i<PH_W*PH_H;i++)to[i]=PC_PIXEL(0,0,0);     /* beside the picture: Live View does not show through */
         for(u32 x=0;x<PH_W;x++)pr_sum[x][0]=pr_sum[x][1]=pr_sum[x][2]=0;
         pr.n=pr.oy=0;
     }

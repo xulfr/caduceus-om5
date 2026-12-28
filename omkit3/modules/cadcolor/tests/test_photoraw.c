@@ -62,6 +62,8 @@ static void cam_made(void){
 /* The next photo's JPEG on the screen */
 static void to_photo(u32 num){for(int i=0;i<12&&ph.num!=num;i++){front(1);for(int k=0;k<60&&ph_quick();k++)pass(1);}EQ(ph.num,num);CHECK(ph.loaded);}
 
+static u32 redrawn(void){ph.news++;press_raw(OMK_KEY_WAKE,0);return rd16(frame+8);}
+static int noted(void){u32 n=redrawn(),k;pr.off=1;k=redrawn();pr.off=0;redrawn();return k<n;}     /* pr_note is in the picture */
 static void raw_rest_flow(void){
     open_visit();look(1);K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);
     for(int k=0;k<60&&(ph_quick()||!ph.shown);k++)pass(1);
@@ -77,7 +79,7 @@ static void raw_rest_flow(void){
     snapshot("photo_raw");
     /* the fixture is turned by a quarter: the red left half is on top, bars beside the picture */
     CHECK(ph.info.turn&1);
-    CHECK(near_to(pixel(256,60),254,0,0)&&near_to(pixel(256,320),76,76,76)&&!(pixel(20,200)>>8)&&!(pixel(500,200)>>8));
+    CHECK(near_to(pixel(256,60),254,0,0)&&near_to(pixel(256,320),76,76,76)&&pixel(20,200)==255&&pixel(500,200)==255);
     CHECK(near_to(pixel(112+2,60),254,0,0)&&near_to(pixel(112+285,60),254,0,0)&&near_to(pixel(256,2),254,0,0)&&near_to(pixel(256,381),76,76,76));
     /* its middle, a pixel a pixel */
     rear(1);CHECK(pr.close&&ph.on);pass(200);EQ(pr.shown,2);EQ(cam_looks,1);snapshot("photo_close");
@@ -108,7 +110,7 @@ static void raw_turn_flow(void){
 static void raw_look_flow(void){
     to_lists();rest();pass(200);if(cam.state==OMK_RAWPH_MAKE)cam_made();
     rear(1);EQ(lib.tab,LT_MONO);front(1);pass(200);
-    CHECK(OMK_PROF_IS_MONO(cam_look.prof)&&cam_ready==cam_gen);EQ(photo_k,-1);cam_made();pass(200);EQ(pr.shown,1);
+    CHECK(OMK_PROF_IS_MONO(cam_look.prof)&&cam_ready==cam_gen);EQ(photo_k,-1);cam_made();pass(200);EQ(pr.shown,1);CHECK(noted());
     rear(1);EQ(lib.tab,LT_CAMERA);
     for(int r=0;r<lib.n;r++){
         front(-20);front(r);pass(200);

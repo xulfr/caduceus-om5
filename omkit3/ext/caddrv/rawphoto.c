@@ -35,9 +35,6 @@
 #define POOL_FREE 80
 #define IMAGE_NEED 2053u                    /* its blocks (72064 bytes) free before we take 560: what the longest still
                                                route needs beside them (OMKit fxlease.h, FX_RESERVE_BLOCKS) */
-#define TAKES 0x620d12b4u                   /* the shots under way: 33 of 20 bytes from the second on, u16 +0 not 0 in use */
-#define TAKE_BYTES 20
-#define TAKE_COUNT 34
 #define NODE_BYTES 0x60                     /* a record of the card's list: +8 its folder's (u16 +22 its number), u16 +38 the */
 #define NODE_FOLDER 8                       /* file's number, +64 the RAW's bytes */
 #define NODE_NUMBER 38
@@ -83,7 +80,7 @@ static struct {
     int over;                               /* to be given back as soon as nothing is under way */
     u32 serial, t0, load_ms, make_ms;
     u32 want, sent, made;                   /* the looks: the newest given, the one under way, the one the picture has */
-    u32 folder, number;
+    u32 folder, number, said;
     char path[32], name[13];
 } rp = {.mailbox = -1};
 
@@ -135,19 +132,18 @@ static void failed(u32 why, u32 code)
     leave();                                /* its memory back at once; the reason stays until the next photo */
 }
 
-/* The shooting's own work is done and its memory there, so what we take is in nobody's way: the state of its books, not a
- * time. A photo taken after it waits for nothing of ours but the RAW pool's one frame of many */
-static int camera_free(void)
+/* What the photo waits for, 0 nothing: the layout in force, the card at rest, and so much free that a still being made has all
+ * it needs beside ours. That is the state of the camera's books, not a time. The takes are no sign: the camera may keep one
+ * ready for the next shot (CapBuf_TakeBuff, PREPARES_TAKE_PIC) */
+static u32 waits_for(void)
 {
-    u32 i;
-
+    if (photo->large(self, 1) != 1)
+        return 1;
     if (api->card_busy())
-        return 0;
-    for (i = 1; i < TAKE_COUNT; i++)
-        if (RD16(TAKES + TAKE_BYTES * i))
-            return 0;
-    return RD16(POOL_IMAGE + POOL_FREE) >= IMAGE_NEED &&
-           RD16(POOL_FILES + POOL_FREE) * (RD32(POOL_FILES + POOL_BLOCK) / 1024) >= FILE_BYTES / 1024;
+        return 2;
+    if (RD16(POOL_IMAGE + POOL_FREE) < IMAGE_NEED)
+        return 3;
+    return RD16(POOL_FILES + POOL_FREE) * (RD32(POOL_FILES + POOL_BLOCK) / 1024) < FILE_BYTES / 1024 ? 4 : 0;
 }
 
 /* The camera's record of the file: 0, or why not. The camera has one place for the last record asked for by anyone; the
@@ -171,10 +167,15 @@ static u32 file_record(void)
 static void begin(void)
 {
     volatile u32 *a = SHARED(&block)->load;
-    u32 i, why;
+    static const char *const what[] = {"", "the image memory's layout", "the card", "the image memory", "the files' memory"};
+    u32 i, why = waits_for();
 
-    if (photo->large(self, 1) != 1 || !camera_free())
+    if (why) {
+        if (!(rp.said >> why & 1))
+            LOG(OMK_LOG_INFO, "raw photo: %s waits for %s", rp.name, what[why]);
+        rp.said |= 1u << why;               /* each once a photo */
         return;
+    }
     if (rp.mailbox < 0)
         rp.mailbox = cad_mbx_make("CADDRV_RAWPHOTO");
     if (rp.mailbox < 0) {
@@ -251,7 +252,7 @@ void cad_rawph_service(void)
             }
         } else {
             rp.make_ms = api->ms() - rp.t0;
-            if (!status && !cad_raw_made(rp.sent))
+            if (!status && !rp.over && !cad_raw_made(rp.sent))
                 status = 0xffff;            /* a picture, but without the look (raw.c has said why) */
             LOG(status ? OMK_LOG_WARN : OMK_LOG_INFO, "raw photo: %s look %u developed in %u.%02u s%s (%x)", rp.name, rp.sent,
                 rp.make_ms / 1000, rp.make_ms / 10 % 100, rp.over ? ", left" : rp.sent != rp.want ? ", a newer one waits" : "", status);
@@ -309,7 +310,7 @@ int cad_rawph_open(omk_mod *m, const char *folder, const char *name)
     if (cad_raw_studio(1))
         return -2;
     rp.who = m;
-    rp.why = rp.code = rp.want = rp.sent = rp.made = 0;
+    rp.said = rp.why = rp.code = rp.want = rp.sent = rp.made = 0;
     rp.over = 0;
     rp.state = OMK_RAWPH_WAIT;
     return 0;

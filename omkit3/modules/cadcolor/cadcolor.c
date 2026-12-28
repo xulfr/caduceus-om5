@@ -1974,7 +1974,8 @@ static int mono_draw(void)
     ms.ws_peek = style.ws_peek;            /* R5-15 */
     ms.stock_ed = style.stock_ed;          /* a stock mode's own settings */
     ms.photo_can = style.photo_can;ms.photo_on = style.photo_on;ms.photo_cover = style.photo_cover;
-    ms.photo_name = style.photo_name;ms.photo_say = style.photo_say;
+    ms.photo_name = style.photo_name;ms.photo_say = style.photo_say;ms.photo_note = style.photo_note;
+    ms.photo_view = style.photo_view;ms.photo_close = style.photo_close;
     if(mono.page==MP_EDITOR){
         ms.ws_base=mono_names[mono.base];
         ms.ws_blend=mono.mixb>=0?mono_names[mono.mixb]:"None";
@@ -4685,7 +4686,7 @@ static int shelf_keys_in(omk_ev_pm_key *d)
     int mono_done=studio_on && (mono_job==2 || mono_job==-1) && visit && visit==mono_job_visit;
     int ack=!style.strip.on;                /* the strip acknowledges in its own keys (sk_ack) */
     if(studio_on){collect_job();mono_collect();}
-    if(key_trace && d->key!=OMK_KEY_OTHER)          /* round 19's crash: which key, where */
+    if(key_trace && d->key!=OMK_KEY_OTHER && d->key!=OMK_KEY_WAKE)   /* a wake comes many times a second; round 19's crash: which key, where */
         api->log(self,OMK_LOG_WARN,"trace: key %x steps %d: page %d tool %d focus %d view %d part %d ctl %d rail %d "
                  "sheet %d mono %d visit %u",(u32)d->key,(int)d->steps,style.page,style.ws_tool,style.ws_focus,
                  style.ws_view[style.ws_tool%WT_COUNT],style.ws_part,style.ws_ctl[style.ws_tool%WT_COUNT],style.ws_rail,
