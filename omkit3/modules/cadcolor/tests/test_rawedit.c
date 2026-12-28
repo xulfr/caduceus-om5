@@ -22,11 +22,13 @@ static int comment_fake(omk_mod *m,const char *t){(void)m;comments++;CHECK(!t||s
 static void raw_note_fake(omk_mod *m,const char *t){(void)m;strcpy(raw_text,t);}
 /* The note of the look on a photo: undone with the very tables that are in force now */
 static int noted(const char *name,int film){
+    static struct ph_mem mem;
     prof_t p;
     ph.info.has=PJ_HAS_MODE|PJ_HAS_COMMENT;ph.info.mode=(u16)(PJ_M_CP1+raw_slot(0));
     memset(ph.info.comment,' ',PJ_COMMENT);memcpy(ph.info.comment,raw_text,strlen(raw_text));
     if(!ph_noted(&p)||strcmp(ph.note.name,name)||!!p.film!=film)return 0;
-    if(film)return ph_recipe(&p,1)==1&&!memcmp(ph_block,last_block,sizeof(ph_block));
+    ph_m=&mem;                              /* core.photo's, once a photo is opened */
+    if(film)return ph_recipe(&p,1)==1&&!memcmp(ph_m->block,last_block,sizeof(ph_m->block));
     return 1;
 }
 static void not_taken(omk_ev *ev){(void)ev;not_mine++;}

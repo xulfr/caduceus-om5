@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 28 Dec 2026 05:21:01 +0000
+Subject: [PATCH 64/64] feat(core): core.photo 3, memory for a module's own
+ reckoning, through the cache
+
+A module that decodes a picture and colours it needs about 130 KB of tables only while it does that. As variables they are
+taken, and cleared, in every start; api->alloc gives them when asked, but past the cache, where a read takes about 0.65 us:
+a decoder's inner loops would be many times slower. work(m, size) gives whole cache lines of the arena at the cached address,
+as a module's image and variables have them, zeroed and kept for good (a line left in the cache must not meet the next user
+of that memory). For tasks of CPU 0.
+
+Host test. Not camera-tested.
+---
+ docs/sdk.md                 |  3 ++-
+ src/core/photo.c            | 15 ++++++++++++++-
+ src/sdk/include/omk_photo.h | 11 +++++++++--
+ tests/host/test_mod.c       |  5 +++++
+ 4 files changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 545b861..1dbfcea 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -450,7 +450,7 @@ holds them once. The film presets (`OMKIT\FILMLOOK\*.ISP`) are the case it was m
+ ### 4.14e. A picture of the card under a drawing (`core.photo`)
+ 
+ For a module that shows a saved picture on the picture mode screen, in the colours the camera would give it: `core` offers
+-the service `core.photo` (`omk_photo.h`, version 2). The module reads and decodes the picture itself.
++the service `core.photo` (`omk_photo.h`, version 3). The module reads and decodes the picture itself.
+ 
+ | Function | Where | Meaning |
+ |---|---|---|
+@@ -462,6 +462,7 @@ the service `core.photo` (`omk_photo.h`, version 2). The module reads and decode
+ | `tables(m, look, ispb)` | core task | the camera's own gamma, tone, Cb/Cr gains and sectors for a picture mode with its contrast, Highlights & Shadows and (a Colour Profile) the 12 saturations, as an ISPB block. No picture is made |
+ | `large(m, on)` | core task | version 2: the camera's image memory kept in its large layout, which its RAW editing needs. It changes as the UI next reads the picture mode with no image memory in use. 1 once in force. Off only when the buffers taken under it are back |
+ | `image(m, to, at, len)` | core task | version 2: up to 64 KB of a picture in that memory, at an address the firmware gives, into the module's own. 0: no window free, ask again |
++| `work(m, size)` | init or core task | version 3: zeroed memory for the module's own reckoning, used through the cache of CPU 0 as its variables are, kept for good. Not for what the renderer, an engine or another CPU reads |
+ 
+ Pixels are bytes A, B, G, R in 8 x 8 tiles in Morton order, the bottom row first (`omk_photo_at`), as the firmware's own
+ pictures; its largest are 512 x 384 and 512 x 768. Emulator only so far: the renderer there is a software one.
+diff --git a/src/core/photo.c b/src/core/photo.c
+index f769ca9..aeed6cd 100644
+--- a/src/core/photo.c
++++ b/src/core/photo.c
+@@ -140,8 +140,21 @@ static int photo_image(omk_mod *m, void *to, u32 at, u32 len)
+     return !m || !to || !len || len > OMK_PHOTO_IMAGE_MAX || drv_cpu() ? -1 : drv_image_read(to, at, len);
+ }
+ 
++/* Whole lines (MEM_LINES), as a module's image and variables have them, and never given back: the cached address of a block is
++ * used from here on, and a line left in the cache must not meet another user of that memory. Cleared past the cache, before
++ * anything has read it through the cache */
++static void *photo_work(omk_mod *m, u32 size)
++{
++    void *p = m && size && !drv_cpu() ? mem_alloc_for(m->owner, size, MEM_LINES) : 0;
++
++    if (!p)
++        return 0;
++    mem_set(p, 0, size);
++    return drv_exec_addr(p);
++}
++
+ static const omk_photo photo_svc = {OMK_PHOTO_VERSION, sizeof(omk_photo), photo_find, photo_open, photo_seek, photo_alloc,
+-                                    photo_show, drv_photo_busy, photo_tables, photo_large, photo_image};
++                                    photo_show, drv_photo_busy, photo_tables, photo_large, photo_image, photo_work};
+ 
+ /* module.c, with the platform's offers: before any extension loads */
+ void photo_offer(void)
+diff --git a/src/sdk/include/omk_photo.h b/src/sdk/include/omk_photo.h
+index aa9fc3a..f478d65 100644
+--- a/src/sdk/include/omk_photo.h
++++ b/src/sdk/include/omk_photo.h
+@@ -28,13 +28,18 @@
+  *   memory in use: ask again. 1 in force; 0 not yet (or off); -1 bad; -4 not here. Turn it
+  *   off only once every image buffer taken under it has been given back.
+  * image(m, to, at, len): len bytes (multiples of 4, at most OMK_PHOTO_IMAGE_MAX) of a picture in that memory, at an address
+- *   the firmware gives for one of its image buffers, into to. 1 copied; 0 not now: ask again; -1 not such an address. */
++ *   the firmware gives for one of its image buffers, into to. 1 copied; 0 not now: ask again; -1 not such an address.
++ *
++ * Version 3. work(m, size): memory for the module's own reckoning (a decoder, tables), read and written through the cache as its
++ *   variables are, so many times faster than alloc's or api->alloc's, zeros, aligned to 64, kept for good; 0 none. For
++ *   tasks of CPU 0 alone, and not for anything another CPU, the renderer or an engine reads. It is there only once asked
++ *   for, where a variable takes its room in every start. From init or the core task. */
+ #ifndef OMK_PHOTO_H
+ #define OMK_PHOTO_H
+ #include "omk_api.h"
+ 
+ #define OMK_PHOTO_SVC "core.photo"
+-#define OMK_PHOTO_VERSION 2
++#define OMK_PHOTO_VERSION 3
+ #define OMK_PHOTO_IMAGE_MAX 65536u
+ 
+ typedef struct {
+@@ -66,6 +71,8 @@ typedef struct {
+     /* version 2 */
+     int (*large)(omk_mod *m, int on);
+     int (*image)(omk_mod *m, void *to, u32 at, u32 len);
++    /* version 3 */
++    void *(*work)(omk_mod *m, u32 size);
+ } omk_photo;
+ 
+ /* The place (in pixels of 4 bytes) of column x, row y - from the BOTTOM - in a texture w wide */
+diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
+index 9b95f25..cea2f5d 100644
+--- a/tests/host/test_mod.c
++++ b/tests/host/test_mod.c
+@@ -597,6 +597,11 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+ 
+         px = ph->alloc(m, 4096);
+         CHECK(px && (size_t)px % 128 == 0 && !ph->alloc(m, 0));
++        px = ph->work(m, 1000);             /* whole cache lines, zeros; never the spare memory or the firmware heap */
++        CHECK(px && (size_t)px % 64 == 0 && !ph->work(m, 0) && !ph->work(0, 64) && mem_block_owner(px) == m->owner);
++        for (size = 0; px && size < 1000; size++)
++            CHECK(!px[size]);
++        px = ph->alloc(m, 4096);
+         l.pixels = px;
+         CHECK(!ph->show(m, &l) && host_photo_shown == px && ph->busy(px) && !ph->busy(px + 128));
+         CHECK(!ph->show(m, 0) && !ph->busy(px));
+-- 
+2.43.0
+

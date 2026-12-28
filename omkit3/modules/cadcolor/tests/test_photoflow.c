@@ -47,6 +47,8 @@ static omk_file *open_photo(omk_mod *m,const char *folder,const char *name){
 static int seek_photo(omk_mod *m,omk_file *f,u32 at){(void)m;if(at>f->len)return -1;f->pos=at;return 0;}
 static void close_photo(omk_file *f){if(f==&photo_f)photo_file_open=0;else close_file(f);}
 static void *alloc_photo(omk_mod *m,u32 size){(void)m;return calloc(1,size);}
+static int no_work,works;
+static void *work_photo(omk_mod *m,u32 size){works++;return no_work?0:alloc_photo(m,size);}
 static const omk_photo_layer *layer;
 static omk_photo_layer layer_now;
 static int show_photo(omk_mod *m,const omk_photo_layer *l){(void)m;shows++;layer=0;if(l){layer_now=*l;layer=&layer_now;CHECK(l->w==512&&l->h==384&&l->sw==512&&l->scale==320);}return 0;}
@@ -68,7 +70,7 @@ static int tables_photo(omk_mod *m,const omk_photo_look *k,u8 *b){
     }
     return 0;
 }
-static const omk_photo photo_fake={OMK_PHOTO_VERSION,sizeof(omk_photo),find_photo,open_photo,seek_photo,alloc_photo,show_photo,busy_photo,tables_photo,PHOTO_RAW};
+static const omk_photo photo_fake={OMK_PHOTO_VERSION,sizeof(omk_photo),find_photo,open_photo,seek_photo,alloc_photo,show_photo,busy_photo,tables_photo,PHOTO_RAW,work_photo};
 static int find_service(omk_mod *m,const char *name,u32 v,const void **t,u32 *size){
     (void)m;
     if(strcmp(name,OMK_PHOTO_SVC)||v>OMK_PHOTO_VERSION)return -1;
@@ -99,6 +101,10 @@ static void browse_flow(void){
     open_visit();look(1);
     CHECK(!ph.on&&!layer&&!strcmp(style.photo_name,"Live View"));
     K(OMK_KEY_UP);front(SI_COUNT);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
+    CHECK(!works);                          /* nothing taken by a start, only by the first photo (D185) */
+    no_work=1;K(OMK_KEY_OK);turns();EQ(ph.fail,PHF_MEMORY);CHECK(!layer&&!photo_file_open&&!strcmp(style.photo_say,"Not enough memory."));
+    front(1);turns();EQ(ph.fail,PHF_MEMORY);no_work=0;front(1);turns();EQ(ph.num,112);CHECK(layer&&!ph.fail);EQ(works,3);
+    rear(-1);turns();CHECK(!ph.on&&!layer);ph.have=ph.loaded=0;K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS);
     K(OMK_KEY_OK);CHECK(SK.sub==SB_PHOTO&&ph.on&&!layer);snapshot("photo_wait");
     CHECK(!strcmp(style.photo_say,"Reading the photo"));
     turns();CHECK(layer&&ph.num==112&&!strcmp(ph.folder,"103MINE1")&&!photo_file_open);snapshot("photo");
@@ -198,13 +204,13 @@ static void undo_flow(void){
     memset(&n,0,sizeof(n));n.slot=2;n.hue[2]=4;n.light[9]=-3;n.mix[2]=3;n.mix[3]=5;n.tints[0]=6;n.tints[1]=4;n.balance=-2;
     n.blacks=2;n.ab=3;n.gm=-2;n.rgb[4]=7;n.grade[3]=-4;n.curve.n=3;n.curve.pt[2]=100;n.curve.pt[3]=130;n.curve.pt[4]=n.curve.pt[5]=255;
     CHECK(pn_write(&n,ph.info.comment));ph.info.comment[strlen(ph.info.comment)]=' ';
-    CHECK(ph_was()==1&&ph.noted==PHN_OFF);memcpy(first,ph_block,sizeof(first));
+    CHECK(ph_was()==1&&ph.noted==PHN_OFF);memcpy(first,ph_m->block,sizeof(first));
     memset(&p,0,sizeof(p));
     for(int i=0;i<12;i++){p.hue[i]=n.hue[i];p.light[i]=n.light[i];p.cells[i]=ph.info.sat[i];}
     p.cells[FILM_CONTRAST]=ph.info.contrast;p.cells[FILM_HIGHLIGHTS]=ph.info.highlights;p.cells[FILM_MIDTONES]=ph.info.midtones;p.cells[FILM_SHADOWS]=ph.info.shadows;
     for(int i=0;i<6;i++){p.mix[i]=n.mix[i];p.tints[i]=n.tints[i];}
     p.balance=n.balance;p.blacks=n.blacks;p.wb_ab=n.ab;p.wb_gm=n.gm;p.rgb[4]=n.rgb[4];p.grade[3]=n.grade[3];p.curve=n.curve;
-    CHECK(ph_recipe(&p,0)==1&&!memcmp(first,ph_block,sizeof(first)));
+    CHECK(ph_recipe(&p,0)==1&&!memcmp(first,ph_m->block,sizeof(first)));
 }
 static void none_flow(void){
     for(int i=0;i<PHOTOS;i++)dcim[i].kind=2;

@@ -58,10 +58,16 @@ static struct {
 static struct ph_look ph_want, ph_now;
 static u32 *ph_face[2], *ph_photo;          /* the textures, and the photo as it is (their layout) */
 static struct pc_node *ph_node;
-static struct pj_dec ph_dec;
-static struct pc_look ph_tables;
-static struct pc_lut ph_lut[PC_NODES];
-static u8 ph_block[OMK_ISPB_SIZE];
+/* What the core task reckons with: core.photo's work memory (through the cache), there from the first photo on (D185) */
+static struct ph_mem {
+    struct pj_dec dec;
+    struct pc_look tables;
+    struct pc_lut lut[PC_NODES];
+    u8 block[OMK_ISPB_SIZE];
+    u32 row[1024];                          /* photoraw.h: a row of the camera's picture, 2048 pixels */
+    u32 sum[PH_W][3];
+    u8 rgb[PH_W*3];
+} *ph_m;
 
 static u32 ph_since(u32 t){return api->ms()-t;}
 
@@ -151,13 +157,14 @@ static void ph_put(u32 *to,u32 ow,u32 oh,u32 y,const u8 *rgb,u32 n)
         if(x<PH_W&&v<PH_H)to[omk_photo_at(x,PH_H-1-v,PH_W)]=PC_PIXEL(rgb[0],rgb[1],rgb[2]);
     }
 }
-static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo,ph_dec.ow,ph_dec.oh,y,rgb,n);}
+static void ph_line(void *ctx,u32 y,const u8 *rgb,u32 n){(void)ctx;ph_put(ph_photo,ph_m->dec.ow,ph_m->dec.oh,y,rgb,n);}
 static int ph_memory(void)
 {
     if(ph_node)return 1;
     for(int i=0;i<2;i++)if(!ph_face[i])ph_face[i]=photo->alloc(self,PH_BYTES);
     if(!ph_photo)ph_photo=photo->alloc(self,PH_BYTES);
-    if(!ph_face[0]||!ph_face[1]||!ph_photo)return 0;
+    if(!ph_m)ph_m=photo->work(self,sizeof(*ph_m));
+    if(!ph_face[0]||!ph_face[1]||!ph_photo||!ph_m)return 0;
     ph_node=photo->alloc(self,PC_NODES*sizeof(struct pc_node));
     return ph_node!=0;
 }
@@ -169,14 +176,14 @@ static int ph_open(void)
     ph_close();
     ph.f=photo->open(self,ph.folder,ph.name);
     if(!ph.f)return PHF_CARD;
-    if(pj_scan(&ph_dec,&src,&ph.info))return PHF_READ;
+    if(pj_scan(&ph_m->dec,&src,&ph.info))return PHF_READ;
     side=ph.info.turn&1;
     ph.main=0;
     if(ph.info.preview_at)
-        rc=pj_open(&ph_dec,&src,ph.info.preview_at,ph.info.preview_len,side?PH_H:PH_W,side?PH_W:PH_H,ph.info.w,ph.info.h);
-    if(rc){ph.main=1;rc=pj_open(&ph_dec,&src,0,ph.bytes,side?PH_H:PH_W,side?PH_W:PH_H,0,0);}
+        rc=pj_open(&ph_m->dec,&src,ph.info.preview_at,ph.info.preview_len,side?PH_H:PH_W,side?PH_W:PH_H,ph.info.w,ph.info.h);
+    if(rc){ph.main=1;rc=pj_open(&ph_m->dec,&src,0,ph.bytes,side?PH_H:PH_W,side?PH_W:PH_H,0,0);}
     if(rc)return PHF_READ;
-    ph_dec.out=ph_line;ph_dec.out_ctx=0;
+    ph_m->dec.out=ph_line;ph_m->dec.out_ctx=0;
     for(u32 i=0;i<PH_W*PH_H;i++)ph_photo[i]=0;      /* the bars beside the photo */
     return 0;
 }
@@ -230,7 +237,7 @@ static int ph_was(void)
         if(film<0)return -1;
         if(film){
             if(ph_recipe(&was,1)!=1)return 0;
-            pc_load(&ph_tables,ph_block);
+            pc_load(&ph_m->tables,ph_m->block);
             ph.noted=PHN_OFF;
             return 1;
         }
@@ -239,8 +246,8 @@ static int ph_was(void)
     k.mode=ph_mode();k.iso=ph.info.iso;k.contrast=ph.info.contrast;
     k.highlights=ph.info.highlights;k.midtones=ph.info.midtones;k.shadows=ph.info.shadows;
     if(k.mode==11)for(int i=0;i<12;i++)k.sat[i]=ph.info.sat[i];
-    if(!ph_ask(&k,ph_block))return 0;
-    pc_load(&ph_tables,ph_block);
+    if(!ph_ask(&k,ph_m->block))return 0;
+    pc_load(&ph_m->tables,ph_m->block);
     return 1;
 }
 static signed char ph_lim(int v,int m){return (signed char)(v<-m?-m:v>m?m:v);}
@@ -255,7 +262,7 @@ static int ph_recipe(const prof_t *p,int was)
     if(film<0)return -1;
     if(film){
         film_put(p);
-        for(u32 i=0;i<OMK_ISPB_SIZE;i++)ph_block[i]=block[i];
+        for(u32 i=0;i<OMK_ISPB_SIZE;i++)ph_m->block[i]=block[i];
         return 1;
     }
     k.mode=11;k.iso=ph.info.iso;
@@ -265,14 +272,14 @@ static int ph_recipe(const prof_t *p,int was)
         omk_photo_look b=k;
         for(int i=0;i<3;i++){
             b.mode=i?base_mode[(u8)p->base[i-1]%RXB_COUNT]:OMK_BASE_NATURAL;
-            if(!ph_ask(&b,ph_block))return 0;
-            film_tone_get(ph_block,t[i]);
-            g[i][0]=omk_ispb_u16(ph_block,OMK_ISPB_CB);g[i][1]=omk_ispb_u16(ph_block,OMK_ISPB_CR);
+            if(!ph_ask(&b,ph_m->block))return 0;
+            film_tone_get(ph_m->block,t[i]);
+            g[i][0]=omk_ispb_u16(ph_m->block,OMK_ISPB_CB);g[i][1]=omk_ispb_u16(ph_m->block,OMK_ISPB_CR);
         }
     }
     for(int i=0;i<12;i++)k.sat[i]=ph_lim(p->cells[i],5);
-    if(!ph_ask(&k,ph_block))return 0;
-    film_tone_get(ph_block,tone);
+    if(!ph_ask(&k,ph_m->block))return 0;
+    film_tone_get(ph_m->block,tone);
     if(base&&g[0][0]&&g[0][1]){
         int m=p->base[2]<0?0:p->base[2]>RX_BASE_MIX_MAX?RX_BASE_MIX_MAX:p->base[2];
         u32 v[2];
@@ -283,31 +290,31 @@ static int ph_recipe(const prof_t *p,int was)
         }
         for(u32 i=0;i<2;i++){
             u32 own=(u32)(RX_BASE_MIX_MAX-m)*g[1][i]+(u32)m*g[2][i];
-            v[i]=(omk_ispb_u16(ph_block,i?OMK_ISPB_CR:OMK_ISPB_CB)*own+5u*g[0][i])/(10u*g[0][i]);
+            v[i]=(omk_ispb_u16(ph_m->block,i?OMK_ISPB_CR:OMK_ISPB_CB)*own+5u*g[0][i])/(10u*g[0][i]);
             v[i]=v[i]<64?64:v[i]>1023?1023:v[i];
         }
-        col_put_tone(ph_block,tone);
-        col_put_gains(ph_block,(u16)v[0],(u16)v[1]);
+        col_put_tone(ph_m->block,tone);
+        col_put_gains(ph_m->block,(u16)v[0],(u16)v[1]);
     }
-    if(p->curve.n&&!rc_check(&p->curve)){rc_nodes(&p->curve,tone,t[0]);col_put_tone(ph_block,t[0]);}
-    if(hsl_set(p))col_put_hsl(ph_block,p->hue,p->light);
-    if(p->mono_on)col_put_mono(ph_block,p->mono_filter,p->mono_level);
-    else col_put_mix_wb_k(ph_block,p->mix,p->wb_ab,p->wb_gm,128,128);
+    if(p->curve.n&&!rc_check(&p->curve)){rc_nodes(&p->curve,tone,t[0]);col_put_tone(ph_m->block,t[0]);}
+    if(hsl_set(p))col_put_hsl(ph_m->block,p->hue,p->light);
+    if(p->mono_on)col_put_mono(ph_m->block,p->mono_filter,p->mono_level);
+    else col_put_mix_wb_k(ph_m->block,p->mix,p->wb_ab,p->wb_gm,128,128);
     if(tone_set(p)){
-        film_gamma_get(ph_block,camera);
-        col_put_gamma(ph_block,camera,(const s16 (*)[256])deltas);
+        film_gamma_get(ph_m->block,camera);
+        col_put_gamma(ph_m->block,camera,(const s16 (*)[256])deltas);
     }
     return 1;
 }
-/* ph_now's tables into ph_tables: 1, 0 none (the photo stays as it is), -1 later */
+/* ph_now's tables into ph_m->tables: 1, 0 none (the photo stays as it is), -1 later */
 static int ph_make(void)
 {
     omk_photo_look k={0};
     int rc;
     if(ph_now.kind==PHL_SAME)return 0;
-    if(ph_now.kind==PHL_MODE){k.mode=ph_now.mode;k.iso=ph.info.iso;rc=ph_ask(&k,ph_block);}
+    if(ph_now.kind==PHL_MODE){k.mode=ph_now.mode;k.iso=ph.info.iso;rc=ph_ask(&k,ph_m->block);}
     else rc=ph_recipe(&ph_now.p,0);
-    if(rc==1)pc_load(&ph_tables,ph_block);
+    if(rc==1)pc_load(&ph_m->tables,ph_m->block);
     return rc;
 }
 
@@ -367,7 +374,7 @@ static void ph_work(void)
         if(why){ph_failed(why);return;}
         ph.state=PH_DECODE;break;}
     case PH_DECODE:
-        if(!pj_step(&ph_dec))break;
+        if(!pj_step(&ph_m->dec))break;
         ph_close();
         ph.t_read=ph_since(ph.t0);
         ph.state=PH_WAS;break;
@@ -377,7 +384,7 @@ static void ph_work(void)
         if(!rc){ph_failed(PHF_HERE);return;}
         ph.at=0;ph.state=PH_LEARN;break;}
     case PH_LEARN:
-        pc_photo(ph_node,&ph_tables,ph.at,ph.at+PC_SIDE);
+        pc_photo(ph_node,&ph_m->tables,ph.at,ph.at+PC_SIDE);
         ph.at+=PC_SIDE;
         if(ph.at>=PC_NODES){ph.look_done=ph.look_seq-2;ph.loaded=1;ph.logged=0;ph.state=PH_IDLE;ph.news++;}
         break;
@@ -394,16 +401,16 @@ static void ph_work(void)
         if(rc<0)return;
         ph.look_done=seq;ph.t_paint=api->ms();
         ph.at=0;ph.face=ph.shown==1;
-        if(rc)ph.state=PH_TABLE;else{pc_same(ph_lut);ph.state=PH_PAINT;}
+        if(rc)ph.state=PH_TABLE;else{pc_same(ph_m->lut);ph.state=PH_PAINT;}
         break;}
     case PH_TABLE:
-        pc_table(ph_lut,ph_node,&ph_tables,ph.at,ph.at+4*PC_SIDE);
+        pc_table(ph_m->lut,ph_node,&ph_m->tables,ph.at,ph.at+4*PC_SIDE);
         ph.at+=4*PC_SIDE;
         if(ph.at>=PC_NODES){ph.at=0;ph.state=PH_PAINT;}
         break;
     case PH_PAINT:
         if(!ph.at&&photo->busy(ph_face[ph.face]))return;     /* the renderer still has it: the next turn */
-        pc_paint(ph_face[ph.face]+ph.at,ph_photo+ph.at,PH_W*8,ph_lut);
+        pc_paint(ph_face[ph.face]+ph.at,ph_photo+ph.at,PH_W*8,ph_m->lut);
         ph.at+=PH_W*8;
         if(ph.at<PH_W*PH_H)break;
         pr.shown=0;

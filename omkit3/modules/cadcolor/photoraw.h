@@ -30,9 +30,6 @@ static struct {
     u32 n;                                  /* ... and the rows in that sum */
     caddrv_raw_photo pic;
 } pr={.k=-1};
-static u32 pr_row[1024];                    /* a row of the camera's picture: 2048 pixels */
-static u32 pr_sum[PH_W][3];
-static u8 pr_rgb[PH_W*3];
 
 static void pr_look_off(void)               /* Live View's tables in force again */
 {
@@ -103,13 +100,13 @@ static void pr_line(u32 *to,u32 ow,u32 oh,u32 sw)
 {
     for(u32 x=0;x<ow;x++){
         u32 c=((x+1)*sw+ow-1)/ow-(x*sw+ow-1)/ow,k=(c?c:1)*pr.n;      /* the columns pr_add put here */
-        s32 y=(s32)((pr_sum[x][0]+k/2)/k),cb=(s32)((pr_sum[x][1]+k/2)/k)-128,cr=(s32)((pr_sum[x][2]+k/2)/k)-128;
-        pr_rgb[3*x]=pr_u8(y+((91881*cr+32768)>>16));
-        pr_rgb[3*x+1]=pr_u8(y-((22554*cb+46802*cr+32768)>>16));
-        pr_rgb[3*x+2]=pr_u8(y+((116130*cb+32768)>>16));
+        s32 y=(s32)((ph_m->sum[x][0]+k/2)/k),cb=(s32)((ph_m->sum[x][1]+k/2)/k)-128,cr=(s32)((ph_m->sum[x][2]+k/2)/k)-128;
+        ph_m->rgb[3*x]=pr_u8(y+((91881*cr+32768)>>16));
+        ph_m->rgb[3*x+1]=pr_u8(y-((22554*cb+46802*cr+32768)>>16));
+        ph_m->rgb[3*x+2]=pr_u8(y+((116130*cb+32768)>>16));
     }
-    ph_put(to,ow,oh,pr.oy,pr_rgb,ow);
-    for(u32 x=0;x<ow;x++)pr_sum[x][0]=pr_sum[x][1]=pr_sum[x][2]=0;
+    ph_put(to,ow,oh,pr.oy,ph_m->rgb,ow);
+    for(u32 x=0;x<ow;x++)ph_m->sum[x][0]=ph_m->sum[x][1]=ph_m->sum[x][2]=0;
     pr.n=0;
 }
 /* A row of n pixels, Y Cb Y Cr, into the sums */
@@ -118,7 +115,7 @@ static void pr_add(const u8 *s,u32 n,u32 ow)
     u32 x=0,at=0;
     for(u32 i=0;i<n;i++){
         const u8 *g=s+(i&~1u)*2;
-        pr_sum[x][0]+=s[2*i];pr_sum[x][1]+=g[1];pr_sum[x][2]+=g[3];
+        ph_m->sum[x][0]+=s[2*i];ph_m->sum[x][1]+=g[1];ph_m->sum[x][2]+=g[3];
         for(at+=ow;at>=n;at-=n)x++;
     }
 }
@@ -138,14 +135,14 @@ static int pr_paint(u32 t0)
     if(!pr.y){
         if(photo->busy(to))return 0;
         for(u32 i=0;i<PH_W*PH_H;i++)to[i]=PC_PIXEL(0,0,0);     /* beside the picture: Live View does not show through */
-        for(u32 x=0;x<PH_W;x++)pr_sum[x][0]=pr_sum[x][1]=pr_sum[x][2]=0;
+        for(u32 x=0;x<PH_W;x++)ph_m->sum[x][0]=ph_m->sum[x][1]=ph_m->sum[x][2]=0;
         pr.n=pr.oy=0;
     }
     while(pr.y<sh){
-        int rc=photo->image(self,pr_row,at+pr.y*pitch,sw*2);
+        int rc=photo->image(self,ph_m->row,at+pr.y*pitch,sw*2);
         if(rc<0){pr_fail(OMK_RAWPH_DEVELOP);return 0;}
         if(!rc)return 0;                    /* the window to it is in use: the next turn */
-        pr_add((const u8 *)pr_row,sw,ow);pr.n++;pr.y++;
+        pr_add((const u8 *)ph_m->row,sw,ow);pr.n++;pr.y++;
         if(pr.y==sh||pr.y*oh/sh!=pr.oy){pr_line(to,ow,oh,sw);pr.oy=pr.y*oh/sh;}
         if(ph_since(t0)>=PH_TURN_MS)break;
     }
