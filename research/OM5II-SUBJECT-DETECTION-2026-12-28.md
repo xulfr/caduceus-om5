@@ -38,7 +38,7 @@ fixed size. Its files are made and checked as a trained detector's would be, so 
 | What | How |
 |---|---|
 | The picture's program | `front_check.py`, 5 of 5 cases exact in fenykl's emulator (an E-M10 Mark II's engine) |
-| LIGHT | the exact model: five lamps found where they are (0.98 or more), a plain wall 0.01 |
+| LIGHT | the exact model: five lamps found where they are (0.98 or more), a plain wall 0.01; the two files run whole in fenykl's emulator on one picture: all 32,256 values exact |
 | Boxes, following, icons, codes, the core service | host tests in `build.py --test` |
 | Button Settings, press, hold with the dial, Super Control Panel, restart | `omkit/emu/find_controls.mjs` with the packed trial card: the subjects asked for are right at each step, 1712 stays 0, Rec stays Movie |
 | The rest of the camera with patch 0072 | the emulator cases of `pick.py` |
