@@ -65,6 +65,9 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'publish_tables|publish|dirty|live_\w+|show_(job|now|soon)', 'apply hsl-number gen-fast grade-hue-touch films gen-mono-tone'),  # D160, D161
     (r'save_waits|persist_due|mono_due|ws_id|ws_open|mono_visit_open|strip_keys_in', 'saves gen-saves-each-way gen-ok-after-saveas gen-options-mono'),
     (r'renamed\w*|current_\w+|custom_\w+', 'saves apply gen-more-name'),   # D203
+    (r'\w*aside\w*|(ws|mono)_again|ws_named|named_as|index_after|mono_(leave_for|ui_deleted)|#define DRAFTS.*', 'saves gen-saves-each-way gen-options-mono'),   # drafts.h, D188
+    (r'tone_(set|of)|struct tone_of.*', 'apply hsl-number films gen-tone-rgb gen-tone-red grade-hue-touch'),   # D191
+    (r'(rec|rf)_\w+|mono_(read|write|slot|decode|newest)|read_slot', 'saves gen-saves-each-way gen-options-mono'),   # the recipe files, D190
     (r'held_name|same_name|state_put', 'saves apply gen-ok-after-saveas'),   # D163
     (r'raw_\w+|on_raw|fx_of', 'apply gen-fx-colour'),                      # rawedit.h; its own run is omkit/emu/raw_edit.py
     (r'(g|v|st|draw|mono_(chips|strip|row_text))_\w+|(sheet|edit|studio_edit|workspace|library|shelf)_\w+', 'gen-classic'),
