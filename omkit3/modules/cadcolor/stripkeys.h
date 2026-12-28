@@ -761,7 +761,7 @@ static int strip_keys_in(omk_ev_pm_key *d)
     int key=d->key,over=0;
     d->leave=0;
     if(key==OMK_KEY_OTHER)return 0;         /* the camera's: a half-press closes the screen */
-    if(!mono_visit&&ws_commit_due&&!archive_job&&!studio_apply_job&&style.page==ST_WORKSPACE)ws_commit(1);
+    if(ws_commit_due&&!archive_job&&!studio_apply_job)ws_commit(1);     /* on any page: the draft left before too (D165) */
     if(key==OMK_KEY_OK_UP||key==OMK_KEY_OK_HOLD||key==OMK_KEY_MENU_UP||key==OMK_KEY_DELETE_UP)return 1;
     if(key_trace)
         api->log(self,OMK_LOG_WARN,"trace: strip key %x steps %d: kind %d place %d rail %d sub %d fold %d",(u32)key,(int)d->steps,
@@ -1014,7 +1014,7 @@ static int sk_ended(void)
     if(!now){
         if(sk_is_saving(style.message))style.message=0;     /* a key refused for a write that gives no line of its own */
         if(sk_is_saving(mono.message))mono.message=0;
-        if(!mono_visit&&ws_commit_due&&style.page==ST_WORKSPACE)ws_commit(1);   /* the save that waited for the card, as a key would */
+        if(ws_commit_due)ws_commit(1);      /* the save that waited for the card, on any page (D165), as a key would */
     }
     return 1;
 }

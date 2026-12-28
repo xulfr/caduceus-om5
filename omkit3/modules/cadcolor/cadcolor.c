@@ -13,7 +13,7 @@
  *   once it is (the emulator never builds one).
  * Otherwise the camera's own tables. The ISP service has one owner: CADCOLOR and FILMLOOK exclude each other.
  * It follows the active profile with prof_get on core's step (only the profile owner is called on a change), so a
- * change reaches the tables within about 250 ms; the gamma part changes at most once a second (OMKit's slow class).
+ * change reaches the tables within about 250 ms, a key of Studio's at once (show_soon); the gamma part changes at most once a second (OMKit's slow class).
  *
  * Settings, [CADCOLOR] in OMKIT.INI, for n = 1..3 (missing lists are 0; a bad list is ignored, all 0, with a warning):
  *   cpN_hue, cpN_light   12 steps -7..7, comma separated, in the camera's colour order
@@ -88,6 +88,9 @@ static const omk_api *api;
 static omk_mod *self;
 static const caddrv_ui *cad;               /* CADDRV's service (caddrv.h): profiles, visits, drawing, picture mode */
 static prof_t prof[PROFILES];
+/* The tables under construction. D162: this module's own memory (CPU 0's cache), not api->alloc's, which is past the cache:
+ * they are read and written byte by byte by the core task alone, and core copies what it takes. So are
+ * `frame`, `looks` and `film_tables` */
 static u8 *block;
 static u16 *camera;                         /* the camera's gamma, 3 x 256 */
 static s16 (*deltas)[256];                  /* 3 x 256 */
@@ -99,7 +102,7 @@ static u32 shown = OMK_PROF_NONE;           /* the profile whose tables are in f
 static u32 shown_gamma = NO_GAMMA;          /* and the camera gamma its gamma part was built on */
 static u32 shown_tone = NO_GAMMA;           /* and the camera tone its tone part was laid over */
 static u16 *tone;                           /* the camera's tone on Y (256), then the curve over it */
-static int dirty;                           /* the tables of a profile changed: publish again */
+static volatile int dirty;                  /* the tables of a profile changed: publish again */
 static int shown_partial;                   /* shown's tables wait for the camera's gamma, tone or mode (from a live view
                                                development): a part is still to come */
 /* core.stills_ready (DECISIONS.md D49-D51): Color Creator's and the Colour Profiles' stills wait while the tables of the
@@ -232,6 +235,7 @@ static look_t live_look;
 static int ws_autosave;                     /* the save under way is the workspace's own: the page stays */
 static int ws_op;                           /* the save under way came from the workspace (its src follows a new copy) */
 static unsigned ws_gen, commit_gen;         /* changes made; the change the save under way holds */
+static unsigned ws_id, commit_id;           /* drafts opened; the draft the save under way is of */
 static volatile int ws_commit_due;          /* a save waits for the card (or for the visit to end) */
 static int ws_autosave_on = 1;              /* saved when a tool is left (the host tests' older flows turn it off) */
 static s16 wb_sent[5] = {-1};               /* the WB last written to the camera: mode, Kelvin, on, A-B, G-M */
@@ -495,9 +499,11 @@ static int film_get(u32 id)
     at = film_find(films, films_n, id);
     if (at >= 0 && film_card_wait())
         return -1;
-    if (!film_tables)
-        film_tables = api->alloc(self, OMK_ISPB_SIZE);
-    if (at >= 0 && film_tables && (f = folder->open(self, FILM_FOLDER, films[at].file)) != 0) {
+    if (!film_tables) {
+        static u32 film_mem[OMK_ISPB_SIZE / 4];
+        film_tables = (u8 *)film_mem;
+    }
+    if (at >= 0 && (f = folder->open(self, FILM_FOLDER, films[at].file)) != 0) {
         u32 n = api->file_read(f, rec_buf, FILM_FILE_MAX < REC_BUF ? FILM_FILE_MAX : REC_BUF);
         api->file_close(f);
         b = film_block(rec_buf, n, &why);
@@ -505,7 +511,7 @@ static int film_get(u32 id)
     if (!b) {
         film_bad = id;
         api->log(self, OMK_LOG_WARN, "film %s (%08x): %s; the camera's own colours under the recipe",
-                 at >= 0 ? films[at].file : "?", id, film_tables ? why : "no memory");
+                 at >= 0 ? films[at].file : "?", id, why);
         return 0;
     }
     for (u32 i = 0; i < OMK_ISPB_SIZE; i++)
@@ -547,8 +553,11 @@ static void publish_tables(u32 wanted)
 {
     const prof_t *p = 0;
     u32 gamma = NO_GAMMA, tone_id = NO_GAMMA, based = NO_GAMMA, i;
-    int rc, film = 0;
+    int rc, film = 0, changed = dirty;
 
+    if (changed)                            /* taken before the settings are read (D160): a key's change from here on is */
+        dirty = 0;                          /* the next step's, not lost with this one's */
+    __asm__ volatile("" ::: "memory");
     if (wanted != OMK_PROF_NONE) {
         p = settings(slot_of(wanted) + 1);
         film = p->film && !p->mono_on ? film_get(p->film) : 0;
@@ -566,7 +575,7 @@ static void publish_tables(u32 wanted)
         if (tone_id != NO_GAMMA && based != NO_GAMMA)
             tone_id = (tone_id ^ based) == NO_GAMMA ? 0 : tone_id ^ based;
     }
-    if (wanted == shown && gamma == shown_gamma && tone_id == shown_tone && !dirty)
+    if (wanted == shown && gamma == shown_gamma && tone_id == shown_tone && !changed)
         return;
     if (settle_until && (int)(api->ms() - settle_until) < 0) {   /* held back after a mode change: the next step */
         dirty = 1;
@@ -601,7 +610,6 @@ static void publish_tables(u32 wanted)
         dirty = 1;
         return;
     }
-    dirty = 0;
     if (rc)
         api->log(self, OMK_LOG_ERROR, "colour tables refused, code %d", rc);
     else if (!p)
@@ -727,6 +735,20 @@ static int same_name(const char *a, const char *b)
 }
 
 #include "notes.h"
+
+/* A slot's name from t, without the blanks a name being typed or made up is filled with (D163): with them a recipe just
+ * saved was not found by its name at the next start, and its profile was no longer said to hold it */
+static void held_name(char *to, const char *t)
+{
+    u32 n = 0;
+
+    while (n < LOOK_NAME && t[n])
+        n++;
+    while (n && t[n - 1] == ' ')
+        n--;
+    for (u32 i = 0; i < LOOK_NAME; i++)
+        to[i] = i < n ? t[i] : 0;
+}
 
 /* What a slot is called in the log: Color Creator's under home = cc */
 static const char *dest_word(void)
@@ -934,8 +956,7 @@ static void state_put(const struct cm_state *s)
     if (!s->used || k >= PROFILES)
         return;
     held[k].index = s->index;
-    for (u32 i = 0; i < LOOK_NAME; i++)
-        held[k].name[i] = s->name[i];
+    held_name(held[k].name, s->name);
     if (held[k].index && (held[k].index > (u32)nlooks || !same_name(held[k].name, looks[held[k].index - 1].name))) {
         held[k].index = 0;                  /* the library changed since: found again by its name, else gone */
         for (int i = 0; i < nlooks && s->index; i++)
@@ -1788,7 +1809,7 @@ static int apply_recipe(u32 k, const struct recipe *r, int index, const char *na
     if(rc){next_mono.on=0;return rc;}
     applied_values=*r;
     applied_mono=next_mono;next_mono.on=0;  /* R5-9: colour unless a Monochrome recipe gave it */
-    {int j=0;for(;j<LOOK_NAME && name[j];j++)applied_name[j]=name[j];for(;j<LOOK_NAME;j++)applied_name[j]=0;}
+    held_name(applied_name,name);
     applied_name[LOOK_NAME]=0;
     stepped[k]=(u8)(index+1);
     gone_name[k][0]=0;
@@ -1888,9 +1909,17 @@ static void cp_adopt(void)
     stepped[k]=(u8)(i+1);
     mono_of[k].on=0;
     gone_name[k][0]=0;
-    live_due=0;studio_apply_job=((u32)k<<8)|(u32)(i+1);
+    live_due=0;
+    if(archive_job && archive_op==OP_DELETE){
+        /* D166: a recipe is being deleted, and every index after it is about to change: kept by its values and name. By
+           its index the profile could take another recipe's settings, or one past the list's end */
+        applied_values=r;applied_mono.on=0;
+        held_name(applied_name,l.name);applied_name[LOOK_NAME]=0;
+        stepped[k]=0;
+        studio_apply_job=APPLY_VALUES|((u32)k<<8);
+    }else studio_apply_job=((u32)k<<8)|(u32)(i+1);
     if(no_dest){style.home[0]=k;no_dest=0;}
-    view.slot=k;view.applied=i;view.cursor=i;
+    view.slot=k;view.applied=(int)stepped[k]-1;view.cursor=i;
     api->log(self,OMK_LOG_INFO,"studio: the screen left over look %d: Colour Profile %d keeps it, as OK",i+1,k+1);
 }
 /* Core ended the visit (the screen closed, a half-press, sleep, power-off) */
@@ -2073,9 +2102,15 @@ static void mono_match(u32 k)
         }
     }
 }
+/* D167: a save asked for while the camera uses the card (photos still being written) waits for it, the job still under way:
+ * the write would refuse, and the recipe was "not saved". The core task's step does it then (save_waits) */
+static int persist_due, mono_due;
 static void mono_persist(void *arg)
 {
     (void)arg;
+    mono_due = api->card_busy() != 0;
+    if (mono_due)
+        return;
     mono_job = mono_write(api, self, &mono_pending) ? 2 : -1;
 }
 static void mono_collect(void)
@@ -2135,10 +2170,13 @@ static void mono_end(void)
 }
 /* Monochrome Profile k's library in a new visit (INFO on its strip, or the control panel's cell): 1 - open and drawn */
 static void late_take(void);
+static int ws_commit(int stay);
 static int mono_visit_open(u32 k,int nodest)
 {
     late_take();
     mono_collect();
+    if(ws_commit_due)ws_commit(1);          /* D165: a colour draft the last visit left, not saved yet (a photo was being
+                                               written): queued now - this visit can open another recipe in its place */
     style.page=ST_LIBRARY;style.sheet=SH_NONE;no_dest=nodest;
     if(!nodest)mono_match(k);
     mono_open(&mono, &mono_lib, (int)k, (int)mono_applied[k] - 1);
@@ -2704,6 +2742,8 @@ static void sync_copies(void)
 static void persist_library(void *arg)
 {
     (void)arg;
+    persist_due=api->card_busy()!=0;
+    if(persist_due)return;
     archive_job=studio_write(api,self,&pending_library)?2:-1;
 }
 static void collect_job(void)
@@ -2735,13 +2775,15 @@ static void collect_job(void)
             view.applied=view.slot>=0&&stepped[view.slot]?(int)stepped[view.slot]-1:-1;
             if(view.cursor>=nlooks)view.cursor=nlooks-1;
         }
-        if(archive_op==OP_COPY && copy_applied>=0){        /* Save new and apply: the profile holds the new copy */
+        if(archive_op==OP_COPY && copy_applied>=0 && !stepped[copy_applied] && !held[copy_applied].index){
+            /* Save new and apply: the profile holds the new copy, unless another recipe was put on it since (D164) */
             stepped[copy_applied]=(u8)nlooks;held[copy_applied].index=(u8)nlooks;
         }
-        if(ws_op && archive_op==OP_COPY)wsd.src=nlooks-1;  /* auto-save: the draft is the new recipe from here */
+        int drafts=!ws_op || commit_id==ws_id;  /* of the draft open now, not of one before it */
+        if(ws_op && drafts && archive_op==OP_COPY)wsd.src=nlooks-1;    /* auto-save: the draft is the new recipe from here */
         if(archive_op==OP_COPY || archive_op==OP_REPLACE){
             if(!ws_autosave)ws_keep=0;
-            if(!ws_op || ws_gen==commit_gen)wsd.dirty=0;   /* changed since: the next save takes them */
+            if(drafts && (!ws_op || ws_gen==commit_gen))wsd.dirty=0;   /* changed since: the next save takes them */
         }
         if(archive_op==OP_DELETE && restore_to>=0 && view.open){view.cursor=restore_to;style.lib_item=restore_to;}
         if(visit && visit==job_visit && archive_op!=OP_STAR && !ws_autosave){
@@ -3017,7 +3059,7 @@ static void ws_blend_out(void)
 /* The workspace on a recipe: src the library index (-1 a new recipe), starting from base_src's values */
 static void ws_open(int src,int base_src,const struct recipe *base)
 {
-    ws_commit_due=0;ws_named[0]=0;          /* a save waiting was the draft before this one */
+    ws_id++;ws_commit_due=0;ws_named[0]=0;  /* a save waiting was the draft before this one */
     for(u32 j=0;j<sizeof(wsd);j++)((u8 *)&wsd)[j]=0;
     wsd.src=src;wsd.base_src=base_src;wsd.base=*base;wsd.blend=-1;wsd.share=50;
     style.page=ST_WORKSPACE;style.ws_focus=0;style.ws_tool=WT_BASE;style.ws_sector=0;style.message=0;ws_channel=0;ws_zone=2;
@@ -3302,6 +3344,9 @@ static int ws_save_apply(omk_ev_pm_key *d)
             if(kind==WC_SAVE){style.editing=wsd.src-imported;view.cursor=wsd.src;queue_library(OP_REPLACE);}
             else if(kind==WC_SAVE_NEW){copy_applied=(int)k;queue_library(OP_COPY);}
             if(kind==WC_APPLY || archive_job!=1){copy_applied=-1;}
+            else{ws_op=1;ws_autosave=0;commit_gen=ws_gen;commit_id=ws_id;}  /* D164: the workspace's own save, as ws_commit's. Studio opened
+                                               again before its end: what is changed there meanwhile stays unsaved until
+                                               the next save, and the draft is the new recipe, not one more of the look */
             if(kind!=WC_APPLY && archive_job!=1)
                 api->log(self,OMK_LOG_WARN,"studio: applied, not saved (%s)",style.message?style.message:"");
         }
@@ -3367,6 +3412,7 @@ static void ws_live(void)
     live_look.sharpness=(signed char)(live_values.v[EV_SHARP]<-2?-2:live_values.v[EV_SHARP]);
     if(cc_home){live_on=1;if(cad->pm_mode()==OMK_PROF_CC)cc_give(&live_look);}
     live_k=k;
+    __asm__ volatile("" ::: "memory");      /* all of it before the flag the core task reads */
     live_due=1;
 }
 /* Auto-save (1 - under way; 0 - nothing to save; -1 - refused: the message says why) - the draft as the slot's recipe (stored, as Save and apply stores it, its camera settings aside) and in the
@@ -3378,7 +3424,8 @@ static int ws_commit(int stay)
     int kind=ws_commit_kind(),index=-1;
     u32 k;
     const char *name;
-    if(mono_visit || !wsd.dirty){ws_commit_due=0;return 0;}
+    if(!wsd.dirty){ws_commit_due=0;return 0;}
+    if(mono_visit && !ws_commit_due)return 0;    /* there only the draft left before (D165) */
     if(stay && !ws_autosave_on && visit)return 0;
     if(archive_job || studio_apply_job){if(stay)ws_commit_due=2;return 0;}   /* again when the card is free */
     ws_commit_due=0;
@@ -3391,7 +3438,7 @@ static int ws_commit(int stay)
     else name=wsd.src>=0?shelf_names[wsd.src]:"Unsaved";
     if(live_slot(&k)){
         applied_values=v;
-        {int j=0;for(;j<LOOK_NAME && name[j];j++)applied_name[j]=name[j];for(;j<LOOK_NAME;j++)applied_name[j]=0;}
+        held_name(applied_name,name);
         applied_name[LOOK_NAME]=0;
         stepped[k]=(u8)(index+1);
         gone_name[k][0]=0;
@@ -3411,7 +3458,7 @@ static int ws_commit(int stay)
         api->log(self,OMK_LOG_WARN,"studio: in force, not saved (%s)",style.message?style.message:"");
         return -1;
     }
-    ws_autosave=stay;ws_op=1;commit_gen=ws_gen;
+    ws_autosave=stay;ws_op=1;commit_gen=ws_gen;commit_id=ws_id;
     if(stay)style.message=0;               /* saved quietly: the picture is what matters */
     return 1;
 }
@@ -4630,7 +4677,7 @@ static int library_open(u32 k, int nodest)
         land_item=0;
         collect_job();
         if(ws_keep){   /* the workspace as it was left (spec 6.4; round 13: over Live View, as it was) */
-            style.page=ST_WORKSPACE;style.message=ws_keep==2?"Not saved":0;ws_keep=0;
+            style.page=ST_WORKSPACE;style.message=ws_keep==2 && archive_job!=1?"Not saved":0;ws_keep=0;
         }
     }
     stock_seen = art_seen = 0;    /* a fresh look at the stock modes each visit */
@@ -4657,6 +4704,24 @@ static int library_open(u32 k, int nodest)
 
 #include "photoshow.h"
 #include "stripkeys.h"
+/* D161: the picture follows a key at once, not at the core task's next step (up to STEP_MS later): the shown recipe's
+ * tables alone, published by the core task as soon as the key is done. Refused as too soon after the last ones (the
+ * ISP's own limits), the step publishes them as before. A film not in memory yet is the step's too: its file is read
+ * once the dial rests, not at every film passed */
+static volatile int show_job;
+static void raw_publish(u32 wanted);
+static void show_now(void *arg)
+{
+    (void)arg;
+    show_job=0;
+    if(visit && preview_k>=0 && dirty)raw_publish(target(mode_now()));
+}
+static void show_soon(void)
+{
+    if(!visit || preview_k<0 || !dirty || show_job || (preview.film && !preview.mono_on && preview.film!=film_have))return;
+    show_job=1;
+    if(api->defer(self,show_now,0))show_job=0;
+}
 static int shelf_keys_in(omk_ev_pm_key *d);
 /* R5-16: the strip's preview ends with the visit at once (not at the core task's next step): a look applied, a stock
  * mode chosen or the screen left, the camera's own again from the next frame */
@@ -4671,6 +4736,7 @@ static int shelf_keys(omk_ev_pm_key *d)
     if(front)d->steps=-d->steps;
     if(!visit && preview_k>=0){preview_k=-1;dirty=1;}
     if(!visit && cp_k>=0)cp_preview(0,-1,-1,0);  /* round 24: the left visit's preview cells back (its own key's window) */
+    show_soon();
     return taken;
 }
 /* OK on the library's look: into the profile, the visit over. 1 - so (d->leave set); 0 - not (a message says why, or
@@ -5125,8 +5191,11 @@ static void load_looks(void)
     u32 len, k;
 
     buf = api->alloc(self, LOOK_FILE_MAX + 1);
-    looks = api->alloc(self, (LOOK_MAX+FILM_MAX+STUDIO_COPIES) * sizeof(look_t));
-    if (!buf || !looks)
+    {
+        static look_t looks_mem[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
+        looks = looks_mem;
+    }
+    if (!buf)
         return;
     const char *const banks[] = {"STUDIO.BIN", "LOOKS.BIN"};
     u32 bank_id = 0;
@@ -5178,7 +5247,10 @@ static void load_looks(void)
     for (k = 0; k < (u32)nlooks; k++)
         for (len = 0; len < SHELF_NAME + 1; len++)
             shelf_names[k][len] = len < LOOK_NAME ? looks[k].name[len] : 0;
-    shelf_on = api->cfg_bool(self, "studio", 1) && (frame = api->alloc(self, SHELF_FRAME_MAX)) != 0;
+    if ((shelf_on = api->cfg_bool(self, "studio", 1)) != 0) {
+        static u32 frame_mem[SHELF_FRAME_MAX / 4];
+        frame = (u8 *)frame_mem;
+    }
     scp_on = shelf_on && api->cfg_bool(self, "scp", 1);
     style.strip.on = strip_ui();
     mono_preview_on = shelf_on && api->cfg_bool(self, "mono_preview", 1);
@@ -5291,10 +5363,18 @@ static void held_commit(unsigned job)
 
 #include "rawedit.h"
 
+static void save_waits(void)
+{
+    if((persist_due || mono_due) && api->card_busy())return;
+    if(persist_due)persist_library(0);
+    if(mono_due)mono_persist(0);
+}
+
 static void step(void *ctx)
 {
     (void)ctx;
     late_read();
+    save_waits();
     if(visit?ph_waits():ph.shown||ph.f||ph.state)ph_work();     /* the visit over: the photo off; else for a wake that did not come */
     /* round 33d (owner: a power-off hung with the screen on; run 6D719B4C): a recipe saved and applied here while the
        camera was going down (0x200c), and it slept and woke instead of going off. The jobs that write - an apply's
@@ -5319,7 +5399,9 @@ static void step(void *ctx)
         return;  /* look_done already published this step */
     }
     if(live_due){                           /* auto-apply: the draft's values in force */
-        live_now=live_values;live_due=0;
+        live_due=0;                         /* first (D160): a key that writes them meanwhile asks for them again */
+        __asm__ volatile("" ::: "memory");
+        live_now=live_values;
         live_done(live_k,&live_now);
     }
     if(lend_due){                           /* round 49: the draft's effects on the lent profile */
@@ -5365,12 +5447,15 @@ int module_init(const omk_api *a, omk_mod *m)
         api->log(self, OMK_LOG_WARN, "this camera has no colour profiles, nothing to do");
         return 2;
     }
-    block = api->alloc(self, OMK_ISPB_SIZE);
-    camera = api->alloc(self, 3 * 256 * sizeof(u16));
-    deltas = api->alloc(self, 3 * 256 * sizeof(s16));
-    tone = api->alloc(self, 256 * sizeof(u16));
-    if (!block || !camera || !deltas || !tone)
-        return 3;
+    {
+        static u32 block_mem[OMK_ISPB_SIZE / 4];
+        static u16 camera_mem[3 * 256], tone_mem[256];
+        static s16 deltas_mem[3][256];
+        block = (u8 *)block_mem;
+        camera = camera_mem;
+        deltas = deltas_mem;
+        tone = tone_mem;
+    }
     for (p = 0; p < PROFILES; p++) {
         read_range(p, "hue", ini[p].hue, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);
         read_range(p, "light", ini[p].light, COL_COLOURS, -COL_STEP_MAX, COL_STEP_MAX);

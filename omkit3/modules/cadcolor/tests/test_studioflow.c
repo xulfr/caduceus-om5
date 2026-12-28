@@ -32,6 +32,9 @@
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
 #undef shelf_draw
+/* frame, looks and film_tables are the module's own memory (D162); the flows that free them, to start again, go on as they were */
+static void free_own(void *p){if(p!=(void *)frame && p!=(void *)looks && p!=(void *)film_tables)free(p);}
+#define free(p) free_own(p)
 static char mode_name[0x21][32];         /* R2-2: what pm_name gave each profile ("" the camera's own) */
 /* The favourites as a mask: bit i - list index i (the bank's looks, then the copies) */
 static u32 stars_of(struct studio_archive *a)
@@ -77,6 +80,7 @@ static s16 fake_wb=18,fake_kelvin=5400;   /* the camera's WB mode (setting 1578)
 static u32 generation;
 static void (*queued)(void *);
 static void *argument;
+static void run_queued(void){void (*fn)(void *)=queued;void *a=argument;queued=NULL;fn(a);}   /* what it asks for itself stays queued */
 static int opens;
 static omk_file *open_file(omk_mod *m,const char *name,const char *mode)
 {
@@ -145,14 +149,16 @@ static int draw(omk_mod *m,u32 g,const void *data,u32 n){
     if(records>max_records)max_records=records;
     return 0;
 }
+static int show_at_once;
 static int defer_job(omk_mod *m,void (*fn)(void *),void *arg){
     (void)m;
-    if(queued){queued(argument);queued=NULL;}   /* a job from an earlier visit (a home): the core task ran it meanwhile */
+    if(fn==show_now && !show_at_once){show_job=0;return 0;}     /* D161: test_tasks.c's; the step does it in the other flows */
+    if(queued){run_queued();}   /* a job from an earlier visit (a home): the core task ran it meanwhile */
     queued=fn;argument=arg;return 0;
 }
 static u32 clock_ms=1000;
 static u32 ms_fake(void){return clock_ms;}
-static void flush_job(void){CHECK(queued);if(queued){queued(argument);queued=NULL;}}
+static void flush_job(void){CHECK(queued);if(queued){run_queued();}}
 static int stock_cell(u16 c){return c<904 || (c>=1461 && c<=1475);}   /* core API 49: a stock mode's own */
 static int se_writes;
 static int read_cells(omk_mod *m,const u16 *c,s16 *v,u32 n){
@@ -231,7 +237,7 @@ static int stock_list(u32 i,u32 *p){
     *p=OMK_PROF_STOCK(fake_stock[i]);return fake_stock[i]!=stock_refused && !unticked[fake_stock[i]];
 }
 static int press_raw(u32 key,int steps){
-    if(!visit && key==OMK_KEY_INFO && queued){queued(argument);queued=NULL;}   /* between visits the core task ran it */
+    if(!visit && key==OMK_KEY_INFO && queued){run_queued();}   /* between visits the core task ran it */
     omk_ev_pm_key d={0};d.key=key;d.steps=key==OMK_KEY_DIAL_FRONT?-steps:steps;d.item=OMK_PM_ITEM_STRIP;   /* round 20: the
                                     firmware's front dial counts the other way; the flows speak of right as + */
     return shelf_keys(&d);
@@ -497,9 +503,6 @@ static void card_management(void){
     CHECK(!strcmp(style.sheet_title,"Delete Portra 02?"));
     snapshot("sheet-delete");
     press(OMK_KEY_OK,0);press(OMK_KEY_OK_UP,0);CHECK(style.sheet==SH_NONE && !queued && nlooks==12);  /* Keep */
-    busy=1;delete_at(5);finish_save();busy=0;
-    CHECK(!strcmp(style.message,"Card write failed") && style.page==ST_LIBRARY);
-    CHECK(!memcmp(&library,&kept,sizeof(kept)) && stepped[0]==8 && nlooks==12);
     short_write=1;delete_at(5);finish_save();short_write=0;
     CHECK(!strcmp(style.message,"Card write failed") && !memcmp(&library,&kept,sizeof(kept)));
     disk_matches();                         /* the torn slot is rejected; the previous generation remains */
@@ -1425,7 +1428,7 @@ static int nexts;
 static void next_call(omk_ev *ev){(void)ev;nexts++;}
 static int entry(void){
     omk_ev_pm_entry e={OMK_PM_FROM_SCP,OMK_PM_ITEM_STRIP,1};int before=nexts;
-    if(!visit && queued){queued(argument);queued=NULL;}                         /* as press: run between visits */
+    if(!visit && queued){run_queued();}                         /* as press: run between visits */
     on_entry(NULL,&e,NULL);return nexts==before;
 }
 static u32 leave_of(u32 key){
@@ -2592,12 +2595,12 @@ int main(void){
         for(int p=0;p<WP_COUNT;p++)wsd.adj[p]=0;   /* back to the draft the rest of the flow expects */
         for(int p=0;p<WP_COUNT;p++)ws_set(&wsd,p,ws_get(&before,p));
     }
-    /* Save new and apply, the card busy: the profile is written in this press, the save fails, the draft is kept */
+    /* Save new and apply, a write that fails: the profile is written in this press, the draft is kept */
     CHECK(!strcmp(style.ws_ok,"Done"));
     ws_value(&wsd,&now);
-    busy=1;press(OMK_KEY_OK,0);
+    short_write=1;press(OMK_KEY_OK,0);
     CHECK(writes==1 && !visit && last_sat==expected && queued && stepped[0]==0 && studio_apply_job);
-    flush_job();busy=0;press(OMK_KEY_OK_UP,0);
+    flush_job();short_write=0;press(OMK_KEY_OK_UP,0);
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     step(NULL);CHECK(own[0].on && publications==1 && dirty && !studio_apply_job && !held[0].index);

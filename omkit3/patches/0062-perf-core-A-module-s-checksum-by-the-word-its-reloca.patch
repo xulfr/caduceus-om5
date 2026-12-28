@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 28 Dec 2026 00:03:20 +0000
+Subject: [PATCH] perf(core): A module's checksum by the word, its relocations
+ 4 KB at a time
+
+A module's image is read into the arena and its CRC taken there, past the cache, a byte at a time: every byte was a memory
+access (an uncached read takes about 0.65 us on this camera, docs/platform/om5m2/hardware.md), 241,368 of them for a
+241 KB module, about 0.16 s of its load. crc32_update now takes a word at a time where the address allows: a quarter of
+the accesses, the same result from any address and of any length. Everything else that has a CRC gains with it: the ISP
+block (a new one for every change of a look), files, resources.
+
+The relocations were read 64 at a time, each read a request to the firmware's file server: 108 requests for that module.
+They go through the 4 KB buffer the on-demand data uses now, which is the core task's as load_file is: 7 requests, and 256
+bytes less on the stack.
+
+Host tests; not camera-tested. In CORE.LOG a module's `load .. ms` shows it.
+---
+ src/core/module.c      | 27 ++++++++++++++-------------
+ src/core/util.c        | 13 ++++++++++++-
+ tests/host/test_core.c | 13 +++++++++++++
+ 3 files changed, 39 insertions(+), 14 deletions(-)
+
+diff --git a/src/core/module.c b/src/core/module.c
+index 314569c..0fe4473 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -20,7 +20,7 @@
+ #define MAX_RES (2u << 20)
+ #define MAX_RES_COUNT 1024
+ #define MAX_DISK (64u << 20)
+-#define RELOC_CHUNK 64
++#define RELOC_CHUNK 1024u                   /* relocations read at a time: each read is a request to the file server */
+ /* The on-demand data of a module is kept in memory while its module_init runs (see load_file): at most DISK_KEEP_MAX
+  * bytes, and only when the arena's largest free piece is DISK_KEEP_FREE larger than the copy - a short-lived copy is not
+  * worth a module's own allocations running short. The bundled modules have 67 KB (41 profile pictures) and 15 KB (12
+@@ -127,13 +127,14 @@ static int check_strings(omk_mod *m, const u8 *t, u32 size)
+     return 0;
+ }
+ 
+-/* Reads of the on-demand data for its CRC: 4 KB at a time (each fread is a request to the firmware file server). Cached
+- * core memory: modules load in the core task only.
+- * The data has to pass through here for the CRC anyway, so it is also copied into a block of core's (m->disk) that lives
+- * until module_init returns: api->res_read is served from it without touching the card. A module that sets its pictures
+- * at start read them one by one before - a seek and a read each, 41 times for the profiles. Without the block (too
+- * large, no room) res_read reads the file as it does after module_init */
+-static u8 crc_chunk[4096];
++/* Reads of the relocations and of the on-demand data: 4 KB at a time (each fread is a request to the firmware file
++ * server; the relocations were read 256 bytes a time, over a hundred requests for a large module). Cached core memory:
++ * modules load in the core task only.
++ * The on-demand data has to pass through here for the CRC anyway, so it is also copied into a block of core's (m->disk)
++ * that lives until module_init returns: api->res_read is served from it without touching the card. A module that sets its
++ * pictures at start read them one by one before - a seek and a read each, 41 times for the profiles. Without the block
++ * (too large, no room) res_read reads the file as it does after module_init */
++static u32 chunk[RELOC_CHUNK];              /* load_file's: the relocations, then the on-demand data */
+ 
+ /* An extension's claims resource (omk_mod.h OMK_RES_CLAIMS), while its file is in memory: every declared site is its stock
+  * and nobody else's now, the memory it needs is there. 0 or the reason */
+@@ -265,7 +266,7 @@ static void foreign_claims(void)
+ static const char *load_file(omk_mod *m, void *fp)
+ {
+     omm_head h;
+-    u32 crc, i, k, n, off[RELOC_CHUNK], base, extra, total, used, largest;
++    u32 crc, i, k, n, *off = chunk, base, extra, total, used, largest;
+ 
+     char tag[OMX_TAG];
+     u32 pcrels = 0;
+@@ -380,12 +381,12 @@ static const char *load_file(omk_mod *m, void *fp)
+             m->disk = mem_alloc(h.res_disk);    /* core's block: load_one frees it, whatever becomes of the module */
+     }
+     for (i = 0; i < h.res_disk; i += n) {   /* on-demand data: its CRC, and the copy for module_init when there is one */
+-        n = h.res_disk - i < sizeof(crc_chunk) ? h.res_disk - i : sizeof(crc_chunk);
+-        if (read_exact(fp, crc_chunk, n))
++        n = h.res_disk - i < sizeof(chunk) ? h.res_disk - i : sizeof(chunk);
++        if (read_exact(fp, chunk, n))
+             return "file ends inside on-demand resources";
+-        h.crc = crc32_update(h.crc, crc_chunk, n);
++        h.crc = crc32_update(h.crc, chunk, n);
+         if (m->disk)
+-            mem_copy(m->disk + i, crc_chunk, n);
++            mem_copy(m->disk + i, chunk, n);
+     }
+     if (drv_fread(&extra, 1, 1, fp))
+         return "file longer than the header says";
+diff --git a/src/core/util.c b/src/core/util.c
+index fa48755..cd0362a 100644
+--- a/src/core/util.c
++++ b/src/core/util.c
+@@ -155,11 +155,22 @@ static const u32 crc_table[256] = {
+     0xb40bbe37, 0xc30c8ea1, 0x5a05df1b, 0x2d02ef8d,
+ };
+ 
++/* A word at a time where it can: the arena is used past the cache, and there a byte costs a memory access of its own, as a
++ * word does (about 0.65 us on the first platform): a module's image was read in four times the accesses. The CRC takes the
++ * lowest byte first, as the CPU and the host hold it */
+ u32 crc32_update(u32 crc, const void *data, u32 n)
+ {
++    typedef u32 __attribute__((may_alias)) word;
+     const u8 *p = data;
+-    u32 c = ~crc;
++    u32 c = ~crc, k;
+ 
++    for (; n && ((uptr)p & 3); n--)
++        c = crc_table[(c ^ *p++) & 0xff] ^ c >> 8;
++    for (; n >= 4; n -= 4, p += 4) {
++        c ^= *(const word *)p;
++        for (k = 0; k < 4; k++)
++            c = crc_table[c & 0xff] ^ c >> 8;
++    }
+     while (n--)
+         c = crc_table[(c ^ *p++) & 0xff] ^ c >> 8;
+     return ~c;
+diff --git a/tests/host/test_core.c b/tests/host/test_core.c
+index 8b8e17b..1b1739f 100644
+--- a/tests/host/test_core.c
++++ b/tests/host/test_core.c
+@@ -693,6 +693,19 @@ static void test_copy(void)
+     CHECK(bad == 0);
+     CHECK(crc32_update(0, "123456789", 9) == 0xcbf43926);
+     CHECK(crc32_update(crc32_update(0, "1234", 4), "56789", 5) == 0xcbf43926);
++    {   /* word by word inside, the same from every address and of every length as in one-byte steps */
++        u8 t[40];
++        u32 at, n, k, c;
++
++        for (k = 0; k < sizeof(t); k++)
++            t[k] = (u8)(k * 73 + 11);
++        for (at = 0; at < 5; at++)
++            for (n = 0; n + at <= sizeof(t); n++) {
++                for (k = 0, c = 0x1234; k < n; k++)
++                    c = crc32_update(c, t + at + k, 1);
++                CHECK(crc32_update(0x1234, t + at, n) == c);
++            }
++    }
+ }
+ 
+ static char *log_text(void)
+-- 
+2.43.0
+

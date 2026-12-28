@@ -67,6 +67,19 @@ S1. In Studio, on a recipe, open More and **tap** Favourite twice with a finger 
 S2. Change a number, press MENU twice and turn the front dial at once, then wait: "Saving to card", if it comes, goes by itself. The change is there after off and on.
 S3. At night or in a dark room, a bright **white** lamp or a lit shop front, blown out, dark around it. The same photo with Clarity -5 and Clarity 0: the light round
     the lamp at -5 is white or grey, not pink. A coloured lamp keeps its colour. One photo at Clarity +5: as on the card before.
+## Studio's speed and the faults found on 2026-12-28 (D160 to D168)
+
+Not a card of its own: these go into the next combined card. Emulator and host tests only: **not camera-tested.**
+
+F1. Any slider with the dial, one step at a time, then fast: the picture follows each step at once, and the last step is always
+    the one you see. Did it feel quicker than the last card?
+F2. Take a burst of about 20 RAW+JPEG, open Studio while the card light is still on, change a recipe and close Studio. No "Not saved";
+    a minute later, off and on: the change is there.
+F3. Change a recipe and press OK, open Studio again at once and change it more. Off and on: the later change is there, once.
+F4. Save a new recipe with a short name, off and on, open Studio: it is marked as the one in use.
+F5. Change a colour recipe and go straight to the Mono list, open one, come back: the colour change is kept.
+
+What we read in the log: the time from `module CADCOLOR` read to started, `built in` and `shown in` of Studio's frames, against card 0057's.
 
 ## Both photo features on one card (2026-12-27)
 
