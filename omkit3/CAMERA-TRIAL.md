@@ -18,7 +18,8 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## The combined card of 28 December 2026: one list for everything new
 
-Card `caduceus3-0062-2b23f20c-debug-effects-strip.zip`. It is card 0056-`f19f827a` with: saved photos in Studio and recipes on a RAW in Play (the photo card), photos that
+Card `caduceus3-0070-25cdf6e6-debug-effects-strip.zip`. **It replaces `caduceus3-0062-2b23f20c`**: the same features, with four faults fixed that a review of the
+code found (D200 to D203). New in this list: the second half of steps 7 and 9, and the note before step 13. It is card 0056-`f19f827a` with: saved photos in Studio and recipes on a RAW in Play (the photo card), photos that
 remember their recipe, one card in several cameras, the save line and the pink halo, and Studio's speed and nine faults (D118 to D168, D180 to D184). The RAW preview in Studio is on it too, switched off: steps R, at the end. It takes the place of
 cards 0055 to 0061. Emulator and host tests only: **not camera-tested.** The emulator develops no picture, so colours are seen here for the first time.
 
@@ -43,14 +44,20 @@ Otherwise send the log once, at the end. If time is short, do the steps marked *
 6. On a recipe open More and **tap** Favourite twice, then touch nothing: "Saving to card" goes by itself within about a second. The same with a mono recipe.
 7. **first** A burst of about 20 RAW+JPEG. While the card light is on, open Studio, change a recipe and stay there: "Saving to card" may stay until the photos are written, then goes by
    itself, with no "Not saved". A minute later, off and on: the change is there.
+   Then again: a burst, change a recipe, go down to the row of tools ("Saving to card"), back up, change it once more, and half-press at once to leave. **Do not open Studio again.** Wait until the card light is out and a minute more, off
+   and on: the **second** change is there.
 8. Change a recipe, press OK, open Studio again at once and change it more. Off and on: the later change is there, and the recipe is there once.
-9. Save a new recipe with a short name, off and on: Studio marks it as the one in use.
+9. Save a new recipe with a short name, off and on: Studio marks it as the one in use. Rename it (More, Rename), wait a few seconds, off and on: still marked, with the
+   new name.
 10. Change a colour recipe, go straight to the Mono list, open one, come back: the colour change is kept.
 
 **Films, and looks from the other cameras**
 11. Rear dial to **Film**: 32 films. Turn slowly, then fast: Live View follows within about a second. Use Portra 400 and take a photo: it looks like Live View did. Off and on,
     shoot at once: still the film. Tri-X 400 gives black and white.
 12. Portra 400 film, Down, HSL: Red's saturation up, then Blue's hue. Only those colours move. Trash, Restore: the plain film again.
+Before 13: **your stars on the built-in looks are lost** once you save anything while another camera's looks are in use, because the library keeps stars for one set of looks. Your recipes
+and their stars stay. The copy of `STUDY2A.DAT` and `STUDY2B.DAT` from your backup brings them back.
+
 13. **first** Camera off, card in the computer: make a folder `OM3MOD` at the top of the card and put the OM-3's `FILMS.BIN` in it (there is one to use in `cards/look-files/om3`). On, and shoot at
     once: is the first photo as quick as before? Colour now lists that file's 20 looks in place of the built-in ones; your recipes and the films are still there.
 14. Use Velvia 50 and take a photo: it agrees with Live View. Edit it and give it a star, back to the list, off and on: both are still there.
