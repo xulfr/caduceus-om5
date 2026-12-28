@@ -23,8 +23,8 @@ remember their recipe, one card in several cameras, the save line and the pink h
 cards 0055 to 0061. Emulator and host tests only: **not camera-tested.** The emulator develops no picture, so colours are seen here for the first time.
 
 **First back up.** Copy the whole `OMKIT` folder from your present card to your computer. In it `OMKIT/CADCOLOR` is your recipe library: once
-you have edited a film, cards before 0055 can no longer open it, so the copy is the way back. Then put this card's files on, and copy these six kinds of
-file from your backup into the new `OMKIT/CADCOLOR`: `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT`, `STYLE.DAT`. If there is a `FILMS.BIN` in your old
+you have edited a film, cards before 0055 can no longer open it, so the copy is the way back. Then put this card's files on, and copy these seven
+files from your backup into the new `OMKIT/CADCOLOR`: `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT`, `STYLE.DAT`. If there is a `FILMS.BIN` in your old
 `OMKIT/CADCOLOR`, leave it out. Copy photos you care about off the card too. Nothing to flash. Set the camera to **RAW+JPEG**.
 
 "Off and on" is: lever off, wait 10 seconds, lever on. Stop at a restart the steps do not ask for, a freeze, a blank screen that stays or wrong colours, and

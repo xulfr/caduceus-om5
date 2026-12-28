@@ -36,7 +36,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 - **Card 0056** (`caduceus3-0056-f19f827a-debug-effects-strip.zip`, branch `claude/project-thread-zkf4th`, SHA-256 `8ac539ec…8dec`): the alpha's Studio on OMKit 0.4.0 (D106-D110), film
   presets (D111, D112), look files from the OM-3 and the E-P7 (D113, D114), Star Light and Clarity (D115, D116), no unticked modes (D117). A tester builds from that branch:
   do not change it. **Not camera-tested.**
-- **The combined card of 28 December** (`caduceus3-0062-2b23f20c-debug-effects-strip.zip`, branch `claude/project-thread-ydtub0`): 0056 with the photo features (D118-D120), photos that remember their recipe (D130-D134), one card in several
+- **The combined card of 28 December** (`caduceus3-0062-2b23f20c-debug-effects-strip.zip`, SHA-256 `0b5d5613…cd46`, branch `claude/project-thread-ydtub0`): 0056 with the photo features (D118-D120), photos that remember their recipe (D130-D134), one card in several
   cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
@@ -63,7 +63,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
 
 - `python3 omkit3/build.py OUT --test`, then only the OM-Emu cases that `python3 omkit/emu/pick.py` prints for what changed
   ([docs/TESTING.md](docs/TESTING.md), "A trial card"). Not the whole set.
-@TESTED@
+- Emulator-tested to: `accc56e` (the combined card of 28 December, 0062-`2b23f20c`, OM-Emu `main` `7b8ada8`): on the packed card `raw_edit.py`'s nine cases, `studio_raw.mjs` plain, `colour` and `off`,
+  `usb_looks.py`'s four; the 25 strip cases `pick.py` gave since `7e95f6c` and `save-by-touch`, `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-natural`, `-timeout`, OM Kit's own
+  `good`, `prof`, `profback`, `profedit`, `profsafe`. Before it, without the RAW preview (`7e95f6c`): the 36 strip cases since `c4b6c1b` and OM Kit's `good`, `mod`, `modagain`, `modfail`. `omkit-camera-stillsfx` passed on
+  OM-Emu's `fix/e148-ipi-stride`; `studio-scp-dest` too. The whole set last ran at `cb92787` (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
