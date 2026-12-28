@@ -16,6 +16,27 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Photos that remember their recipe (2026-12-28)
+
+Card `caduceus3-0057-0b9c9c59-debug-effects-strip.zip`: the photo card 0057-`fc88f5a3` with one thing more (D130 to D134). A photo taken with a colour recipe has the recipe in its EXIF comment,
+and "See it on a photo" takes it off before it shows another. Steps 39 to 46 here; 18 to 38 in the next section, 1 to 17 in the one after. Nothing to flash. Emulator and
+host tests only: **not camera-tested.** Copy your `OMKIT/CADCOLOR` folder to your computer first, as always. Camera on RAW+JPEG.
+
+39. Studio, a strong colour recipe, OK, close Studio, wait a second, take a photo of something colourful. Look at it in Play, then on a computer or phone: it opens
+    everywhere as usual. Its EXIF field **User Comment** (exiftool, Lightroom, macOS Preview's inspector) reads `Caduceus`, the recipe's name and a short code. The ORF has it too.
+40. The same scene, same light, in the camera's **Natural**.
+41. Studio, Up, See it on a photo, the photo from 39: below it stands "Taken with .. Its look is taken off first." Camera list, Natural: it looks like the photo from 40.
+    Say what differs. **This is the step that matters most.**
+42. Back to the recipe of 39: it looks like the photo from 39 in Play. Another strong recipe: it looks the same on the photo from 39 as on the one from 40.
+43. 39 and 41 with a film, with Color Creator, and with a recipe that has a tone curve, colour grade and an amber or green shift.
+44. A burst and a bracket with a recipe: all photos are there, no slower than before.
+45. Play, the RAW from 39, RAW Data Edit, Current, another recipe, Yes. In Studio the new JPEG says that other recipe's name. Once more with Custom 1 and Yes: no note.
+46. A photo in a stock mode, a black and white recipe, and an old photo from before this card: no "Taken with", and shown as before.
+
+Not faults: glow, grain, halation, clarity, sharpness and a recipe's Kelvin number stay in the photo. A shot within a quarter of a second of a change of recipe can have the other
+one's name. `[CADCOLOR] remember = off` in `OMKIT.INI` writes nothing into photos (the name can be read by whoever gets the file).
+In the log: `EXIF UserComment: Caduceus ..` at a change of recipe; `photo: .. shown, .. its recipe taken off`.
+
 ## Both photo features on one card (2026-12-27)
 
 Card `caduceus3-0057-fc88f5a3-debug-effects-strip.zip`: card 0056-`f19f827a` with two things more, recipes on a RAW in Play (D120) and a saved photo in place of Live View in
@@ -65,15 +86,15 @@ starts ..`, `raw edit: made with the look (look .., waited .. ms)`; a problem sa
 35. Photos from another folder, a photo taken upright, one from another camera, one edited on a computer: each is shown or Studio says why not.
 
 Not faults: the photo's own white balance stays (a recipe set to a Kelvin number or a preset shows no change); no grain, glow, halation, clarity or sharpness on the photo; blown
-parts stay white; a photo taken with a recipe, an ART filter or in black and white keeps that look and the new one comes on top.
+parts stay white; a photo taken with an ART filter or in black and white, or with a recipe on an older card, keeps that look and the new one comes on top.
 
 In the log: `services: core.photo`, and for each photo `photo: .. shown, mode .., its preview; read in .. ms, coloured in .. ms`.
 
 **The two together**
 36. Studio on a saved photo with a **mono** recipe, leave with a half-press, straight to Play, a RAW, RAW Data Edit, Current, rear dial to Mono: the preview is black and
     white. Yes. Then off and on, and the same with a recipe with glow and grain.
-37. Straight from there into Studio, Up, See it on a photo: the newest photo is the JPEG just made in Play. It keeps the recipe it was made with, and the
-    one of the list comes on top; that is meant.
+37. Straight from there into Studio, Up, See it on a photo: the newest photo is the JPEG just made in Play. After a colour recipe it says "Taken with .. Its look is
+    taken off first."; a black and white one stays black and white.
 38. Choose one recipe. See it on a photo taken in Natural in Studio, and put it on that photo's RAW in Play. The two agree but for grain, glow, halation, clarity,
     sharpness and a recipe's white balance preset or Kelvin number, which only the new JPEG has. Say what else differs.
 

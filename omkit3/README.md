@@ -70,4 +70,6 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   sessions of OM-Emu that draw the real screens. Not camera-tested.
   The photo card (D118-D120, branch `claude/project-thread-977lcz`): 0057 with the recipes on a RAW in Play (CADCOLOR 0.69, CADDRV 0.3). Host tests and the emulator cases
   for the two together. Not camera-tested.
+  Photos that remember their recipe (D130-D134, branch `claude/project-thread-sscdhe`): the photo card with the recipe in each photo's EXIF comment (CADCOLOR 0.70, CADDRV 0.4, no new
+  core patch). Host tests and the emulator cases for it. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.

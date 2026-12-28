@@ -56,4 +56,7 @@ Decision and design: `omkit3/DECISIONS.md` D120. Code: `omkit3/ext/caddrv/raw.c`
   straight into Play the edit's first preview tells them, before any dial. If that preview was an ART filter's, the first recipe is
   made without its curve and tints and the next one is right (it does not wait: only a development could end that wait).
 - Which RAW files the camera takes: its own rule, unchanged. High Res Shot files are not covered here.
+- The shot's UserComment (found 2026-12-28, static): `0x614d06b2` reads 457 tags of the ORF into S by the table `0x615df2ec`; the row at `0x615df460` is UserComment, to
+  S+0xf7c. `0x614ceae2` gives that S to the EXIF builder `0x6033085c`. So the new JPEG has the comment the ORF had, unless the hook at `0x614ce874` changes it (D132). In OM-Emu the
+  builder writes S+0xf7c as tag 0x9286, type 7, 125 bytes, eight of them the character code.
 - A saved JPEG in Play is only decoded for display: nothing found here applies tables to it.
