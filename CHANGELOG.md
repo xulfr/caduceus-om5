@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Photos remember their recipe: the camera writes its name and values into the EXIF User Comment of each new JPEG and ORF, and Studio takes that look
+  off before it shows another one on the photo. `[CADCOLOR] remember = off` turns it off. Not camera-tested.
+- Studio is quicker: the picture follows a dial step at once, and the module starts sooner. A recipe changed while the camera still writes photos is
+  saved when it is done, in place of "Not saved"; "Saving to card" goes by itself. Several rare ways to lose or double a change are fixed. Not camera-tested.
+- No pink halo round a blown white light at negative Clarity. Not camera-tested.
 - One card in several cameras: Studio reads the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
   (`OM3MOD`, `EP7MOD`), so nothing is copied. Those folders are never written to. `[CADCOLOR] other_looks` chooses or turns it off.
   Not camera-tested.
