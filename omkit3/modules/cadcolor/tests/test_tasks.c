@@ -10,6 +10,11 @@ static void (*cut_in)(void);                /* a key, once, in the middle of wha
 static int in_key;                          /* the UI task is at a key itself: none in the middle of it */
 static void cut(void){void (*f)(void)=cut_in;if(!f||in_key)return;cut_in=0;f();}
 static u8 given[OMK_ISPB_SIZE];static int given_n;
+static omk_file current;                    /* CURRENT.DAT: what is back after a power-off */
+static omk_file *open_all(omk_mod *m,const char *name,const char *mode){
+    if(strcmp(name,CM_CURRENT))return open_file(m,name,mode);
+    if(*mode=='w')current.len=0;
+    current.pos=0;return &current;}
 static int override_cut(omk_mod *m,const void *data,u32 size){
     (void)m;if(data)memcpy(given,data,size);else memset(given,0,sizeof(given));
     given_n++;cut();return 0;}
@@ -116,6 +121,29 @@ static void left_flow(void){
     for(int i=0;i<12;i++){step(0);if(queued)flush_job();}
     CHECK(!claim_in&&visit&&claims==1);rest();to_lists();rest();CHECK(!archive_job&&!wsd.dirty&&!ws_commit_due);
     EQ((int)library.count,n);CHECK(!memcmp(copy_values[0],want.v,sizeof(want.v)));     /* the recipe saved above, edited: still one */
+}
+/* D203: the recipe in use renamed, then off and on: still the one in use, by its new name; so are C1..C4's */
+static void rename_flow(void){
+    struct cm_state c[PROFILES];
+    open_visit();to_lists();wipe();look(0);tool(WT_COLOUR);
+    more_at(SI_NEW);K(OMK_KEY_OK);rest();           /* a recipe with a name of its own: not found by the look it began as */
+    int at=wsd.src,k=0;CHECK(library.count==1&&at==imported);
+    K(OMK_KEY_OK);rest();
+    if(!visit)open_visit();
+    while(k<PROFILES&&held[k].index!=at+1)k++;
+    CHECK(k<PROFILES);if(k==PROFILES)return;
+    for(int i=0;i<4;i++){step(0);if(queued)flush_job();}
+    CHECK(!cm_parse_n(current.data,current.len,CM_KIND_CURRENT,PROFILES,PROFILES,c)&&c[k].index==at+1);
+    char was[LOOK_NAME+1]={0};memcpy(was,held[k].name,LOOK_NAME);
+    state_get((u32)k,&cm_links[2]);CHECK(same_name(cm_links[2].name,was));cm_links[2].used=1;
+    if(sk_lib()){look(at);tool(WT_COLOUR);}
+    more_at(SI_RENAME);K(OMK_KEY_OK);CHECK(SK.sub==SB_NAME);K(OMK_KEY_DELETE);front(1);K(OMK_KEY_OK);rest();
+    CHECK(!same_name(held[k].name,was)&&same_name(held[k].name,looks[at].name));
+    for(int i=0;i<4;i++){step(0);if(queued)flush_job();}
+    CHECK(!cm_parse_n(current.data,current.len,CM_KIND_CURRENT,PROFILES,PROFILES,c)&&same_name(c[k].name,looks[at].name));
+    state_put(&c[k]);EQ(held[k].index,at+1);                /* the start after it */
+    state_put(&cm_links[2]);EQ(held[k].index,at+1);         /* C3 on the dial */
+    memset(cm_links,0,sizeof(cm_links));to_lists();rest();
 }
 /* D130 with D160, D161: once all is quiet the photos' note is of the settings the tables were made from, whatever came between */
 static char photo_note[PN_MAX+1];
@@ -278,7 +306,7 @@ static void tasks_flow(unsigned seed,int fails){     /* fails: writes that do to
     show_at_once=0;natural_on=0;
 }
 int main(void){
-    omk_api fake={.file_open=open_file,.file_read=read_cut,.file_write=write_cut,
+    omk_api fake={.file_open=open_all,.file_read=read_cut,.file_write=write_cut,
         .file_close=close_file,.card_busy=card_cut,.log=logger,.alloc=reserve,.free=release,
         .cfg_bool=config,.prof_get=profile,
         .isp_override=override_cut,.defer=defer_job,.next=next_call,.exif_comment=comment_put,
@@ -295,7 +323,7 @@ int main(void){
     load_looks();mono_writable=mono_read(api,NULL,&mono_lib);mono_sync();CHECK(studio_on && SK.on && nlooks==4);
     ws_autosave_on=1;block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     note_on=1;
-    tables_flow();soon_flow();busy_flow();waking_flow();left_flow();aside_flow();mono_aside_flow();
+    tables_flow();soon_flow();busy_flow();waking_flow();left_flow();rename_flow();aside_flow();mono_aside_flow();
     if(getenv("STRIP_SEED")){unsigned n=(unsigned)strtoul(getenv("STRIP_SEED"),0,0);tasks_flow(n,n&1);}
     else for(unsigned i=0;i<4;i++)tasks_flow(i,i&1);
     free(frame);free(looks);

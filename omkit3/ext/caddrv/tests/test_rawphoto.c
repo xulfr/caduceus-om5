@@ -128,7 +128,8 @@ void cad_play_stop(u32 what) { CHECK(what == STOP_LOAD); stops++; }
 u32 cad_play_yc(u32 h) { CHECK(h == 0x500 + (u32)taken); return 0x44; }
 u32 cad_play_size(u32 h) { CHECK(h == 0x500 + (u32)taken); return SIZE_AT; }
 u32 cad_play_full(u32 h) { CHECK(h == 0x500 + (u32)taken); return FULL_AT; }
-u32 cad_buf_address(u32 id) { return id == 0x44 ? 0xb1000000u : id == 0x45 ? 0xb4000000u : 0; }
+static int no_picture;                      /* the camera has no address for what it made */
+u32 cad_buf_address(u32 id) { return id == 0x44 ? (no_picture ? 0 : 0xb1000000u) : id == 0x45 ? 0xb4000000u : 0; }
 static char path_was[32];
 u32 cad_dcf_index(const char *p) { strcpy(path_was, p); return in_list ? 9 : 0; }
 u32 cad_dcf_node(u32 i) { CHECK(i == 9); return NODE; }
@@ -341,6 +342,17 @@ int main(void)
         CHECK(state() == OMK_RAWPH_FAILED && s.why == OMK_RAWPH_DEVELOP);
         all_back();
     }
+    /* made, by the camera's word, and nowhere to be seen: said with its look and no address, so that it is not asked for again */
+    loaded();
+    g = cad_rawph_look(me, &r);
+    look_ready = look_made = g;
+    cad_rawph_service();
+    no_picture = 1;
+    answer(0);
+    CHECK(state() == OMK_RAWPH_HELD && s.look == g && !s.at);
+    no_picture = 0;
+    cad_rawph_close(self);
+    all_back();
     r.prof = OMK_PROF_CC;                   /* a refused look leaves the picture there */
     loaded();
     CHECK(!cad_rawph_look(me, &r) && state() == OMK_RAWPH_HELD);
