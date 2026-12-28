@@ -818,7 +818,7 @@ static void sk_probe(void)
     b[PB_JOB]=(u32)(archive_job&0xff)|(u32)(mono_job&0xff)<<8;
     b[PB_HITS]=(u32)(unsigned long)studio_hits(&n);b[PB_NHITS]=(u32)n;b[PB_FILM]=film_on;     /* the areas a touch can land on, 52 bytes each */
     /* a photo: 1 chosen, 2 on the screen, 4 work under way, its failure from bit 8; its number; the look it is coloured with */
-    b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)ph.fail<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
+    b[PB_PHOTO]=(u32)ph.on|(u32)(ph.shown!=0)<<1|(u32)ph_waits()<<2|(u32)ph_why()<<8;b[PB_PHOTO_NUM]=ph.have?ph.num:0;b[PB_PHOTO_SEEN]=ph.look_done;
     b[PB_SEQ]=b[PB_SEQ]+1;                  /* last: a new number, a whole record */
 }
 

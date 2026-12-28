@@ -4,7 +4,7 @@
  * publish_tables puts them) and the photo coloured with them (photocol.c); nothing of the camera changes, nothing is
  * written on the card.
  *
- * Two tasks: the UI task says what is wanted (ph.go, ph_look) and draws; the core task does the work in turns of
+ * Two tasks: the UI task says what is wanted (ph.steps, ph_want) and draws; the core task does the work in turns of
  * PH_TURN_MS, one for every wake of the screen's timer (visit_wake), so a turn never holds up the core loop. Each side writes
  * its own words only.
  *
@@ -15,7 +15,7 @@
 #define PH_X 40                             /* on the screen: 640 x 480, where Live View's 4:3 is */
 #define PH_SCALE 320
 #define PH_TURN_MS 30
-#define PH_NEWEST (-0x7fff)                 /* ph.go: the newest photo of the card */
+#define PH_NEWEST (-0x7fff)                 /* ph_choose: the newest photo of the card */
 enum { PH_IDLE, PH_FIND, PH_DECODE, PH_WAS, PH_LEARN, PH_TABLE, PH_PAINT };
 enum { PHF_NONE, PHF_CARD, PHF_READ, PHF_MEMORY, PHF_HERE };     /* why there is no photo */
 enum { PHL_SAME, PHL_RECIPE, PHL_MODE };
@@ -32,12 +32,17 @@ static const omk_photo *photo;              /* core.photo, 0 without it */
 static struct {
     /* the UI task's */
     int on;                                 /* a photo is wanted, not Live View */
-    volatile int go;                        /* photos on from the one shown: 1 older, -1 newer, or PH_NEWEST */
+    volatile int steps;                     /* photos asked for, summed up: + older, - newer. The core task has gone `went` of them */
+    volatile u32 newest;                    /* counts the times the newest was asked for; the last one done is `newest_done` */
+    volatile int base;                      /* `steps` when Live View was last chosen: those before are void */
+    volatile u32 era;                       /* counts those times; written after base */
     volatile u32 look_seq;                  /* odd while ph_want is written */
     u32 drawn;                              /* `news` at the last drawing */
     volatile int job;                       /* a turn is queued */
     /* the core task's */
     volatile int state, fail;
+    volatile int went;
+    volatile u32 newest_done,era_done,fail_era;     /* fail is of that era: none in a later one */
     volatile u32 news;                      /* counts what the screen shows of this: the name, a failure, another picture */
     volatile int shown;                     /* a photo is on the screen: the texture, + 1 */
     char folder[9], name[13];
@@ -70,6 +75,9 @@ static struct ph_mem {
 } *ph_m;
 
 static u32 ph_since(u32 t){return api->ms()-t;}
+static int ph_go(void){return ph.steps-(ph.era==ph.era_done?ph.went:ph.base);}     /* photos on from the one held, still to go */
+static int ph_asked(void){return ph.newest!=ph.newest_done||ph_go();}
+static int ph_why(void){return ph.fail_era==ph.era?ph.fail:PHF_NONE;}
 
 /* ---- the card: DCIM's folders and numbers by masks alone, no list (a folder may hold 9999) ---- */
 /* The first entry whose number has digits d[0..k-1] and then anything: folder 0 a folder of `n` = 3 digits, else a JPEG of
@@ -319,7 +327,7 @@ static int ph_make(void)
 }
 
 /* ---- the core task's turns ---- */
-static void ph_failed(int why){ph_close();ph.state=PH_IDLE;ph.fail=why;ph.look_done=ph.look_seq;ph.news++;}
+static void ph_failed(int why){ph_close();ph.state=PH_IDLE;ph.fail_era=ph.era_done;ph.fail=why;ph.look_done=ph.look_seq;ph.news++;}
 static void ph_layer(int face)              /* + 1; 0 none */
 {
     omk_photo_layer l={0};
@@ -335,29 +343,40 @@ static void ph_layer(int face)              /* + 1; 0 none */
 #include "photoraw.h"
 static int ph_quick(void)                   /* the JPEG's part has something left to do */
 {
-    return ph.on&&(ph.go||ph.state||(!ph.fail&&(!ph.loaded||ph.look_done!=ph.look_seq)));
+    return ph.on&&(ph_asked()||ph.state||(!ph_why()&&(!ph.loaded||ph.look_done!=ph.look_seq)));
 }
 static int ph_waits(void)                   /* anything left to do */
 {
-    return ph_quick()||(ph.on&&!ph.fail?pr_waits():pr.open);
+    return ph_quick()||(ph.on&&!ph_why()?pr_waits():pr.open);
+}
+/* The photos asked for are taken over: how many on. Only this task writes `went` and the *_done, only the UI task what it is
+ * asked, so nothing asked meanwhile is lost: it is there at the next turn */
+static int ph_take(int *newest)
+{
+    u32 n=ph.newest;
+    int s=ph.steps,go=s-ph.went;
+    *newest=n!=ph.newest_done;
+    ph.newest_done=n;ph.went=s;
+    return go;
 }
 static void ph_work(void)
 {
-    u32 t0=api->ms();
-    int go;
+    u32 t0=api->ms(),era=ph.era;
+    int go,newest;
+    if(era!=ph.era_done){ph.went=ph.base;ph.era_done=era;}
     if(!ph.on||!visit){                     /* Live View again, or the visit over */
         pr_drop();
         if(ph.shown)ph_layer(0);
         ph_close();ph.state=PH_IDLE;ph.look_done=0;
         return;                             /* what is loaded stays: the same photo again is there at once */
     }
-    if(ph.go){                              /* another photo: whatever is under way is dropped */
-        if(!ph_memory()){ph.go=0;ph_failed(PHF_MEMORY);return;}
+    if(ph_asked()){                         /* another photo: whatever is under way is dropped */
+        if(!ph_memory()){(void)ph_take(&newest);ph_failed(PHF_MEMORY);return;}
         if(api->card_busy())return;         /* a picture is being written: the next turn */
-        go=ph.go;ph.go=0;
+        go=ph_take(&newest);
         pr_drop();
         ph.fail=PHF_NONE;ph.t0=t0;
-        if(go==PH_NEWEST){
+        if(newest){
             if(!ph_move(1,0)){ph.have=0;ph_failed(PHF_CARD);return;}
         }else{
             int moved=0;
@@ -391,7 +410,7 @@ static void ph_work(void)
     case PH_IDLE:{
         u32 seq=ph.look_seq;
         int rc;
-        if(ph.fail){if(pr.open)pr_drop();return;}
+        if(ph_why()){if(pr.open)pr_drop();return;}
         if(!ph.loaded){if(!ph.have)return;ph.state=PH_FIND;break;}
         if(seq==ph.look_done){pr_turn(t0);return;}
         if(seq&1)return;
@@ -480,8 +499,10 @@ static void ph_follow(void)
 /* Live View (0), or a photo: go on from the one held (PH_NEWEST the newest) */
 static void ph_choose(int on,int go)
 {
-    if(on&&photo){ph.on=1;ph.go=!ph.have?PH_NEWEST:ph.go==PH_NEWEST||go==PH_NEWEST?PH_NEWEST:ph.go+go;}
-    else{ph.on=0;ph.go=0;ph.fail=PHF_NONE;pr.close=0;}
+    if(on&&photo){
+        ph.on=1;
+        if(!ph.have||go==PH_NEWEST)ph.newest++;else ph.steps+=go;
+    }else{ph.on=0;ph.base=ph.steps;ph.era++;pr.close=0;}     /* what was asked for and not done is void, and so is a failure */
 }
 /* Live View, the photo, its middle at full size: from one to the next */
 static int ph_view(void){return !ph.on?0:pr.close?2:1;}
@@ -500,11 +521,11 @@ static const char *ph_words(void)
                                     "Colour Profile 1","Colour Profile 2","Colour Profile 3"};
     static char b[80];
     u32 n=0;
-    int k=ph.info.mode;
+    int k=ph.info.mode,why=ph_why();
     if(!ph.on)return "Changes show on what the camera sees.";
-    if(ph.fail)return ph.fail==PHF_CARD?"No JPEG found on the card.":ph.fail==PHF_READ?"This file cannot be read here.":
-                      ph.fail==PHF_MEMORY?"Not enough memory.":"Not possible on this camera firmware.";
-    if(ph.go||!ph.shown||ph.state==PH_FIND||ph.state==PH_DECODE||ph.state==PH_WAS||ph.state==PH_LEARN)return "Reading the photo";
+    if(why)return why==PHF_CARD?"No JPEG found on the card.":why==PHF_READ?"This file cannot be read here.":
+                  why==PHF_MEMORY?"Not enough memory.":"Not possible on this camera firmware.";
+    if(ph_asked()||!ph.shown||ph.state==PH_FIND||ph.state==PH_DECODE||ph.state==PH_WAS||ph.state==PH_LEARN)return "Reading the photo";
     if(pr_words())return pr_words();
     if(!(ph.info.has&PJ_HAS_MODE))return "Its picture mode is not known: taken as Natural.";
     if((k>=PJ_M_MP1&&k<=PJ_M_MP3)||k==PJ_M_MP4||k==PJ_M_MONOTONE||k==PJ_M_SEPIA)return "A black and white photo: only its tones can change.";
@@ -525,7 +546,7 @@ static void ph_style(void)                  /* before a frame */
     style.photo_can=photo!=0;
     style.photo_on=ph_there();
     style.photo_cover=ph.on&&ph.shown;
-    style.photo_name=ph.on?ph.have&&!(ph.fail==PHF_CARD)?ph.name:"Photo":"Live View";
+    style.photo_name=ph.on?ph.have&&ph_why()!=PHF_CARD?ph.name:"Photo":"Live View";
     style.photo_say=ph_words();
     style.photo_view=ph_view();style.photo_close=ph.on&&pr_can();
     style.photo_note=ph.on&&ph.shown?pr_note():0;

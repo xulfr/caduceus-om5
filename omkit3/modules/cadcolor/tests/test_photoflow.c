@@ -30,8 +30,9 @@ static struct omk_file photo_f;
 static u8 photo_bad[sizeof(photo_file)];
 static u8 noted[NOTED_MAX];                  /* kind 3: with a recipe in it */
 static u32 noted_n;
+static int more_steps;                      /* the UI task comes in while the core task works: asked for in the middle of a turn */
 static int find_photo(omk_mod *m,const char *folder,const char *mask,char name[13],u32 *size){
-    (void)m;finds++;
+    (void)m;finds++;if(more_steps){int n=more_steps;more_steps=0;ph_choose(1,n);}
     for(int i=0;i<PHOTOS;i++)if(dcim[i].kind!=2&&(folder?!strcmp(dcim[i].folder,folder)&&fits(mask,dcim[i].name):fits(mask,dcim[i].folder))){
         strcpy(name,folder?dcim[i].name:dcim[i].folder);if(size)*size=dcim[i].kind==3?noted_n:sizeof(photo_file);return 1;}
     return 0;
@@ -102,28 +103,34 @@ static void browse_flow(void){
     CHECK(!ph.on&&!layer&&!strcmp(style.photo_name,"Live View"));
     K(OMK_KEY_UP);front(SI_COUNT);EQ(so_item[SK.opt],SI_PHOTO);snapshot("options_photo");
     CHECK(!works);                          /* nothing taken by a start, only by the first photo (D185) */
-    no_work=1;K(OMK_KEY_OK);turns();EQ(ph.fail,PHF_MEMORY);CHECK(!layer&&!photo_file_open&&!strcmp(style.photo_say,"Not enough memory."));
-    front(1);turns();EQ(ph.fail,PHF_MEMORY);no_work=0;front(1);turns();EQ(ph.num,112);CHECK(layer&&!ph.fail);EQ(works,3);
+    no_work=1;K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_MEMORY);CHECK(!layer&&!photo_file_open&&!strcmp(style.photo_say,"Not enough memory."));
+    front(1);turns();EQ(ph_why(),PHF_MEMORY);no_work=0;front(1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());EQ(works,3);
     rear(-1);turns();CHECK(!ph.on&&!layer);ph.have=ph.loaded=0;K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS);
     K(OMK_KEY_OK);CHECK(SK.sub==SB_PHOTO&&ph.on&&!layer);snapshot("photo_wait");
     CHECK(!strcmp(style.photo_say,"Reading the photo"));
     turns();CHECK(layer&&ph.num==112&&!strcmp(ph.folder,"103MINE1")&&!photo_file_open);snapshot("photo");
     CHECK(style.photo_cover&&!strcmp(style.photo_name,"PC260112.JPG")&&!strcmp(style.photo_say,"Taken in Colour Profile 1. Colours it already has stay."));
-    front(-1);turns();EQ(ph.num,112);CHECK(layer&&!ph.fail);     /* the newest: no newer */
-    front(1);turns();EQ(ph.num,110);EQ(ph.fail,PHF_READ);snapshot("photo_bad");
-    front(1);turns();EQ(ph.num,1);CHECK(!ph.fail);
+    front(-1);turns();EQ(ph.num,112);CHECK(layer&&!ph_why());     /* the newest: no newer */
+    front(1);turns();EQ(ph.num,110);EQ(ph_why(),PHF_READ);snapshot("photo_bad");
+    front(1);turns();EQ(ph.num,1);CHECK(!ph_why());
     front(1);turns();EQ(ph.num,9999);CHECK(!strcmp(ph.folder,"100OMSYS"));     /* 101 has a RAW alone */
     front(2);turns();EQ(ph.num,98);
-    front(5);turns();EQ(ph.num,98);CHECK(!ph.fail&&!ph_waits());     /* the oldest */
+    front(5);turns();EQ(ph.num,98);CHECK(!ph_why()&&!ph_waits());     /* the oldest */
     front(-4);turns();EQ(ph.num,110);CHECK(!strcmp(ph.folder,"103MINE1"));
-    finds=0;front(-1);turns();EQ(ph.num,112);CHECK(finds<200&&!ph.fail);
+    finds=0;front(-1);turns();EQ(ph.num,112);CHECK(finds<200&&!ph_why());
+    /* D187: steps asked while a turn goes to a photo are gone after it, none lost; those before Live View was chosen are void */
+    more_steps=2;front(1);turns();EQ(ph.num,9999);CHECK(!more_steps&&!ph_asked());
+    more_steps=1;front(1);turns();EQ(ph.num,98);
+    front(-1);turns();EQ(ph.num,103);front(-1);turns();EQ(ph.num,9999);
+    ph_choose(1,-2);ph_choose(0,0);CHECK(!ph_asked());ph_choose(1,0);CHECK(!ph_asked());front(-1);turns();EQ(ph.num,1);
+    front(-1);turns();EQ(ph_why(),PHF_READ);ph_choose(0,0);CHECK(!ph_why());ph_choose(1,0);front(-1);turns();EQ(ph.num,112);CHECK(!ph_why());
     K(OMK_KEY_MENU);CHECK(SK.sub==SB_OPTIONS&&layer);K(OMK_KEY_MENU);CHECK(!SK.sub&&layer&&visit);snapshot("looks_photo");
 }
 static void tuned_flow(void){
     u32 was,now;
     int n;
     /* the picture is turned as the EXIF says: stored red top left, it is top right, and bars are beside it */
-    ph.go=0;look(0);turns();
+    look(0);turns();
     K(OMK_KEY_DOWN);turns();CHECK(!sk_lib());
     if(sk_tool()!=WT_COLOUR)tool(WT_COLOUR);
     was=pixel(256+70,100);CHECK(!(pixel(20,200)>>8)&&!(pixel(500,200)>>8)&&(was>>24)>120);
@@ -161,8 +168,8 @@ static void more_photo_flow(void){
 /* D130: a photo with the recipe it was taken with in it */
 static void show_noted(const char *text,int mode){
     noted_n=photo_noted(noted,text,mode);dcim[PHOTOS-1].kind=3;
-    ph.loaded=0;ph.have=0;ph.shown=0;layer=0;ph_choose(1,PH_NEWEST);ph.go=PH_NEWEST;
-    K(OMK_KEY_INFO);K(OMK_KEY_INFO);turns();CHECK(layer&&!ph.fail&&ph.num==112);
+    ph.loaded=0;ph.have=0;ph.shown=0;layer=0;ph_choose(1,PH_NEWEST);
+    K(OMK_KEY_INFO);K(OMK_KEY_INFO);turns();CHECK(layer&&!ph_why()&&ph.num==112);
 }
 static void noted_flow(void){
     static struct pn_note n;
@@ -215,8 +222,8 @@ static void undo_flow(void){
 static void none_flow(void){
     for(int i=0;i<PHOTOS;i++)dcim[i].kind=2;
     ph.have=ph.loaded=0;
-    open_visit();K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();EQ(ph.fail,PHF_CARD);CHECK(!layer);snapshot("photo_none");
-    front(1);turns();EQ(ph.fail,PHF_CARD);
+    open_visit();K(OMK_KEY_UP);front(SI_COUNT);K(OMK_KEY_OK);turns();EQ(ph_why(),PHF_CARD);CHECK(!layer);snapshot("photo_none");
+    front(1);turns();EQ(ph_why(),PHF_CARD);
     K(OMK_KEY_MENU);K(OMK_KEY_MENU);K(OMK_KEY_MENU);CHECK(!visit);step(0);waited=0;
     photo=0;                                /* a core without the service */
     open_visit();K(OMK_KEY_UP);front(SI_COUNT);CHECK(!(SK.can>>SI_PHOTO&1));K(OMK_KEY_OK);CHECK(SK.sub==SB_OPTIONS&&!ph.on&&!waited);snapshot("options_nophoto");
