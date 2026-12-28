@@ -83,6 +83,10 @@ on every step. Dated evidence goes to an archive page or a topic document.
   `omkit-cadkeyt-keys`, `omkit-camera-card`, `studio-scp-dest`, `-natural`, `-timeout`; `omkit-camera-stillsfx` passes on `fix/e148-ipi-stride` alone. The whole set last ran at `cb92787`
   (v0.3.0-alpha1). Replace it with each tested card's commit. Since then, for patch 0060: the 9 strip cases `pick.py` gave (two new, `look-folder-om3`, `-ep7`), `omkit-camera-card`,
   `studio-scp-natural`, and `omkit/emu/usb_looks.py` (4 cases: a look file changed over the USB cable).
+- Emulator-tested to: `640084e` (Studio's speed and faults, core patch 0062, D160 to D168, 2026-12-28): the 26 strip cases `pick.py` gave since `c4b6c1b`,
+  `omkit-camera-card`, `studio-scp-natural`, OM Kit's own `good`, `mod`, `modagain`, `modfail`, and `raw_edit.py`'s seven on the packed card (OM-Emu `main`, `OM_FW_DIR`
+  = the folder of the firmware file). Not in a card yet. Before it: `c4b6c1b`, the photo card. The whole set last ran at `cb92787`
+  (v0.3.0-alpha1). Replace it with each tested card's commit.
 - Known: `run_scp` passes 9 of 11. The two failures are stale expectations and fail the same way on the 0.2.0 build.
 
 ## Tools
