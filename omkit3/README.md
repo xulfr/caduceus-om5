@@ -77,4 +77,6 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   core patch). Host tests and the emulator cases for it. Not camera-tested.
   One card in several cameras (D140-D142, branch `claude/project-thread-0nr5am`): the photo card with patch 0060 (CADCOLOR 0.70). Host tests and the emulator
   cases `pick.py` gives. Not camera-tested.
+  The combined card of 28 December (D180-D182, branch `claude/project-thread-ydtub0`): all of these with 0061 and 0062 (CADCOLOR 0.71). Host tests and the emulator cases
+  `pick.py` gives. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.
