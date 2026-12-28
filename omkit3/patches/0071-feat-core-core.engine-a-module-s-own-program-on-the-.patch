@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From aae86ed099836b0d901aff218463bb40e2c5b489 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Mon, 28 Dec 2026 00:36:44 +0000
 Subject: [PATCH] feat(core): core.engine, a module's own program on the image
@@ -12,19 +12,19 @@ Host tests; not camera-tested.
 ---
  Makefile                     |   6 +-
  docs/sdk.md                  |  13 +++++
- src/core/dsp.c               |  23 +++++---
+ src/core/dsp.c               |  24 +++++---
  src/core/engine.c            | 110 +++++++++++++++++++++++++++++++++++
  src/core/include/omk_core.h  |   1 +
  src/core/include/omk_dsp.h   |   2 +
  src/core/module.c            |   1 +
  src/sdk/include/omk_engine.h |  47 +++++++++++++++
- tests/host/test_mod.c        |  48 ++++++++++++++-
- 9 files changed, 237 insertions(+), 14 deletions(-)
+ tests/host/test_mod.c        |  92 ++++++++++++++++++++++++++++-
+ 9 files changed, 282 insertions(+), 14 deletions(-)
  create mode 100644 src/core/engine.c
  create mode 100644 src/sdk/include/omk_engine.h
 
 diff --git a/Makefile b/Makefile
-index 0a64e55..4f5a40a 100644
+index 99fa3de..8f50ae0 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -37,7 +37,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
@@ -33,31 +33,31 @@ index 0a64e55..4f5a40a 100644
  DEBUG_DRV_OBJS := fxprobe.o
 -OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
 +OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o engine.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ OBJS += $(OUT)/cardread.o
  LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
  
- all: $(OUT)/CORE.BIN
-@@ -220,10 +220,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
+@@ -221,10 +221,10 @@ $(TEST)/test_shoot: $(HOST_CORE) tests/host/test_shoot.c $(HOST_DEPS)
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) tests/host/host_drv.c tests/host/test_shoot.c -o $@
  
--$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
-+$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/engine.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
+-$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/cardread.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
++$(TEST)/test_mod: $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/cardread.c src/core/photo.c src/core/engine.c src/core/event.c src/core/lens.c src/core/nd.c tests/host/test_mod.c \
  		$(HOST_DEPS)
  	@mkdir -p $(TEST)
--	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c \
-+	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/photo.c src/core/engine.c src/core/event.c src/core/lens.c src/core/nd.c \
+-	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/cardread.c src/core/photo.c src/core/event.c src/core/lens.c src/core/nd.c \
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) $(HOST_CORE) src/core/module.c src/core/replaced.c src/core/ext.c src/core/svc.c src/core/api.c src/core/cardread.c src/core/photo.c src/core/engine.c src/core/event.c src/core/lens.c src/core/nd.c \
  		tests/host/host_drv.c tests/host/test_mod.c -o $@
  
  $(TEST)/test_ispb: src/modules/filmlook/edits.c src/modules/filmlook/*.h tests/host/test_ispb.c src/sdk/include/*.h
 diff --git a/docs/sdk.md b/docs/sdk.md
-index 24e9110..c71e953 100644
+index 545b861..5902f58 100644
 --- a/docs/sdk.md
 +++ b/docs/sdk.md
-@@ -464,6 +464,19 @@ the service `core.photo` (`omk_photo.h`, version 1). The module reads and decode
- Pixels are bytes A, B, G, R in 8 x 8 tiles in Morton order, the bottom row first (`omk_photo_at`), as the firmware's own
- pictures; its largest are 512 x 384 and 512 x 768. Emulator only so far: the renderer there is a software one.
+@@ -478,6 +478,19 @@ or removed.
+ | `open(m, dir, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
+ | `watch(m, dir, name)` | init | the module runs on this file, or on its absence: if a computer changes that while the camera stays on, the camera restarts, as for a replaced module. At most 6 |
  
-+### 4.14f. A module's own program on the image engine (`core.engine`)
++### 4.14g. A module's own program on the image engine (`core.engine`)
 +
 +`core` offers the service `core.engine` (`omk_engine.h`, version 1): a program image ([dsp.md](formats/dsp.md)) of the module's own
 +folder, up to the engine's own limit of 8192 words, blocks for its parameters and data, and one request at a time as job 13 of
@@ -74,10 +74,10 @@ index 24e9110..c71e953 100644
  
  | Function | L | Meaning |
 diff --git a/src/core/dsp.c b/src/core/dsp.c
-index 18987c4..b9bbc78 100644
+index 18987c4..cc12967 100644
 --- a/src/core/dsp.c
 +++ b/src/core/dsp.c
-@@ -131,21 +131,21 @@ void *dsp_block(u32 size)
+@@ -131,21 +131,22 @@ void *dsp_block(u32 size)
  }
  
  /* The block a program's image needs by its head h (got bytes of it read): DSP_IMG_LOAD_MAX, or the size the head gives
@@ -96,7 +96,8 @@ index 18987c4..b9bbc78 100644
  }
  
 -/* An image read into a block of max bytes, or (max 0) of the size its head gives (image_max: the head is read once, into
-+/* An image read into a block of max bytes, or (most > 0) of the size its head gives, up to most (image_max: the head is read once, into
++/* An image read into a block of max bytes, or (most > 0) of the size its head gives, up to most (image_max: the head is
++ * read once, into
   * a copy on the stack, then into the block with the rest). quiet: its line at the debug build's info level alone
   * (log_diag) */
 -static int image_load_max(const char *path, dsp_image *im, void **block, int spare, u32 max, int quiet)
@@ -104,7 +105,7 @@ index 18987c4..b9bbc78 100644
  {
      void *fp;
      u8 *b;
-@@ -161,9 +161,9 @@ static int image_load_max(const char *path, dsp_image *im, void **block, int spa
+@@ -161,9 +162,9 @@ static int image_load_max(const char *path, dsp_image *im, void **block, int spa
          return -1;
      }
      size = 0;
@@ -116,7 +117,7 @@ index 18987c4..b9bbc78 100644
      }
      /* the size by a seek to the end would be a second request; read up to the limit and see what came */
      b = engine_block_in(max, spare);
-@@ -211,7 +211,7 @@ static int image_load_max(const char *path, dsp_image *im, void **block, int spa
+@@ -211,7 +212,7 @@ static int image_load_max(const char *path, dsp_image *im, void **block, int spa
  
  static int image_load(const char *path, dsp_image *im, void **block, int spare)
  {
@@ -125,7 +126,7 @@ index 18987c4..b9bbc78 100644
  }
  
  int dsp_image_load(const char *path, dsp_image *im, void **block)
-@@ -219,6 +219,11 @@ int dsp_image_load(const char *path, dsp_image *im, void **block)
+@@ -219,6 +220,11 @@ int dsp_image_load(const char *path, dsp_image *im, void **block)
      return image_load(path, im, block, 0);
  }
  
@@ -137,7 +138,7 @@ index 18987c4..b9bbc78 100644
  /* ---- the programs kept for good (the phase `raw`, fxphase.c) ---- */
  
  int dsp_prog_load(const char *name, u32 par_bytes, u32 res_bytes, u32 copy_bytes, dsp_prog_blocks *p)
-@@ -236,7 +241,7 @@ int dsp_prog_load(const char *name, u32 par_bytes, u32 res_bytes, u32 copy_bytes
+@@ -236,7 +242,7 @@ int dsp_prog_load(const char *name, u32 par_bytes, u32 res_bytes, u32 copy_bytes
      }
      if (omk_path(path, "DSP", name))
          return -1;
@@ -263,13 +264,13 @@ index 0000000..c555ed3
 +        log_printf(OMK_LOG_WARN, "engine: the service not offered");
 +}
 diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
-index 5cafad8..a817b8f 100644
+index 10132da..6b6ea5a 100644
 --- a/src/core/include/omk_core.h
 +++ b/src/core/include/omk_core.h
-@@ -90,6 +90,7 @@ const char *grain_owner(void);              /* the grain service's module, 0 - n
- void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
- int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
- void folder_offer(void);                    /* core.folder_read offered (module.c), api.c */
+@@ -93,6 +93,7 @@ void folder_offer(void);                    /* core.folder_read offered (module.
+ void cardread_offer(void);                  /* core.card_read offered (module.c), cardread.c */
+ void cardread_note(void);                   /* ... replaced.c: the watched files as this run has them, one a call */
+ const char *cardread_changed(void);         /* ... a watched file that is another one now, 0 - none */
 +void engine_offer(void);                    /* core.engine offered (module.c), engine.c */
  void photo_offer(void);                     /* core.photo offered (module.c), photo.c */
  void stillready_offer(void);                /* core.stills_ready offered (module.c, with core.stills_fx) */
@@ -288,13 +289,13 @@ index 4351978..5a1a954 100644
  int dsp_ready(void);                        /* 1 - started */
  void dsp_power(u32 state);                  /* core task, at a sleep or the power-off: the stock setter back */
 diff --git a/src/core/module.c b/src/core/module.c
-index 314569c..813f3fd 100644
+index c5318f0..6c9614e 100644
 --- a/src/core/module.c
 +++ b/src/core/module.c
-@@ -860,6 +860,7 @@ static int extensions_load(void)
-         grain_offer();                      /* core.stills_fx */
+@@ -862,6 +862,7 @@ static int extensions_load(void)
          stillready_offer();                 /* core.stills_ready */
          folder_offer();                     /* core.folder_read */
+         cardread_offer();                   /* core.card_read */
 +        engine_offer();                     /* core.engine */
          photo_offer();                      /* core.photo */
          foreign_claims();
@@ -353,18 +354,18 @@ index 0000000..e3dc73e
 +
 +#endif
 diff --git a/tests/host/test_mod.c b/tests/host/test_mod.c
-index 56a35b8..747f606 100644
+index c5f6bf8..4c951d4 100644
 --- a/tests/host/test_mod.c
 +++ b/tests/host/test_mod.c
-@@ -18,6 +18,7 @@
- #include "omk_nd.h"
+@@ -19,6 +19,7 @@
  #include "omk_svc.h"
  #include "omk_folder.h"
+ #include "omk_cardread.h"
 +#include "omk_engine.h"
  #include "omk_photo.h"
  #include "omk_ispb.h"
  #include "omk_hook.h"
-@@ -561,6 +562,49 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
+@@ -606,6 +607,93 @@ static int fake_init(void *entry, const omk_api *api, omk_mod *m)
          look.midtones = -8;
          CHECK(ph->tables(m, &look, isp) == -1);
      }
@@ -411,24 +412,68 @@ index 56a35b8..747f606 100644
 +        host_dsp_outcome = 0;
 +        unlink(p);
 +    }
++    {   /* core.engine: a program of the module's folder, longer than core's own may be, and one request */
++        static unsigned char im[64 + 2740 * 64];
++        const void *t = 0;
++        const omk_engine *e;
++        omk_engine_prog pr;
++        omk_engine_res r;
++        u32 crc, *par;
++        char p[512];
++        FILE *h;
++
++        CHECK(api->svc_find(m, OMK_ENGINE_SVC, OMK_ENGINE_VERSION, &t, 0) == 0 && t);
++        e = t;
++        CHECK(e->load(m, "NET.DSP", 8, 16, &pr) != 0 && e->load(m, "..\\NET.DSP", 8, 16, &pr) == -1);
++        memcpy(im, "OMKD\1\0\100\0", 8);
++        im[8] = 2740 & 255, im[9] = 2740 >> 8;
++        im[12] = 64, im[14] = 40, im[16] = 8, im[19] = 0x16, im[24] = 16, im[27] = 0x1f;
++        im[64] = 0x11;
++        crc = crc32_update(0, im, sizeof(im));
++        memcpy(im + 36, &crc, 4);
++        snprintf(p, sizeof(p), "%s/%s/NET.DSP", host_dir, m->name);
++        h = fopen(p, "wb");
++        CHECK(h && fwrite(im, 1, sizeof(im), h) == sizeof(im));
++        if (h)
++            fclose(h);
++        CHECK(e->load(m, "NET.DSP", 12, 16, &pr) == -8 && e->load(m, "NET.DSP", 8, 20, &pr) == -8);
++        CHECK(e->load(m, "net.dsp", 8, 16, &pr) == 0 && pr.rows && !(pr.rows & 63) && pr.par_local == 0x1600);
++        par = e->memory(m, 64);
++        CHECK(par != 0);
++        host_dsp_run_rc = 0;
++        host_dsp_outcome = OMK_ENGINE_LATE;
++        CHECK(e->run(m, &pr, 0, 150, &r) == -1);
++        CHECK(e->run(m, &pr, par, 150, &r) == 0 && r.outcome == OMK_ENGINE_LATE);
++        CHECK(host_dsp_last.prog == pr.rows && host_dsp_last.par == (u32)(uptr)par && host_dsp_last.par_bytes == 8 &&
++              host_dsp_last.par_local == 0x1600 && host_dsp_last.res_local == 0x1f00 && host_dsp_last.res_words == 4 &&
++              host_dsp_last.wait_ms == 150 && !host_dsp_last.reset);
++        host_dsp_pending = 1;
++        CHECK(e->free(m, pr.block) == -7);
++        host_dsp_pending = 0;
++        CHECK(e->free(m, pr.block) == 0 && e->free(m, par) == 0);
++        host_dsp_run_rc = -2;
++        host_dsp_outcome = 0;
++        unlink(p);
++    }
++
      the_api = api;
      CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_NOTIFY_BEFORE, 0, h_notify_before, 0) == 0);
      CHECK(api->on(m, OMK_EV_PICTMODE_CHECK, OMK_PH_REPLACE, 1, h_replace_lo, 0) == 0);
-@@ -808,7 +852,7 @@ static void test_load(void)
+@@ -853,7 +941,7 @@ static void test_load(void)
          /* after the modules: a running provider is found by anyone, an offer is refused */
          const void *t = 0;
  
--        CHECK(svc_count() == 4 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
-+        CHECK(svc_count() == 5 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
+-        CHECK(svc_count() == 5 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
++        CHECK(svc_count() == 6 && svc_find(module_at(0), "hello.greet", 1, &t, 0) == 0 && !memcmp(t, svc_tab, sizeof(svc_tab)));
          CHECK(svc_offer(module_at(0), "hello.late", 1, svc_tab, sizeof(svc_tab)) == -3);
          log_flush();
          t = read_text("LOG/CORE.LOG");
-@@ -942,7 +986,7 @@ static void test_fail(void)
+@@ -987,7 +1075,7 @@ static void test_fail(void)
      CHECK(t && strstr(t, "module HELLO: module_init returned 5, unloaded"));
      CHECK(t && strstr(t, "isp: HELLO failed to start, the service is free"));
      CHECK(t && strstr(t, "modules: 0 running, 1 failed"));
--    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 3);   /* API 23 */
-+    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 4);   /* API 23 */
+-    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 4);   /* API 23 */
++    CHECK(t && strstr(t, "services: hello.greet withdrawn (HELLO)") && svc_count() == 5);   /* API 23 */
      CHECK(t && strstr(t, "services: hello.fn withdrawn (HELLO): 1 functions refuse from now on"));
      /* the kept copy: the function in the failed module's image now refuses */
      CHECK(kept_fn && ((int (*)(void))kept_fn[0])() == -3);

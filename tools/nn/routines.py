@@ -56,8 +56,8 @@ def params(*dsts, first=1):
 
 # transfers --------------------------------------------------------------------------------------------------
 
-def transfer(kind):
-    """Entry: vectors (or local words), 16-byte lines, main-memory offset, lane or local byte address"""
+def transfer(kind, base=BASE):
+    """Entry: vectors (or local words), 16-byte lines, main-memory offset from `base`, lane or local byte address"""
     block, key = KEY_REGS[kind]
     lane = kind != 'local'
     n, lines, dram, mem = B[0 + 1], B[2], B[3], B[4]
@@ -66,7 +66,7 @@ def transfer(kind):
     regs += [key, mem, dram] if kind == 'out16' else [key, dram, mem]
     w = params(n, lines, dram, mem)
     w[6] = w[6] | X1.hand(regs[0])           # the block key: a constant, so beside the last load's arrival
-    w += [X1.add(dram, BASE) | to(dram, X1)]
+    w += [X1.add(dram, base) | to(dram, X1)]
     w += [X1.hand(r) for r in regs[1:]]
     return w + tail(5)
 
@@ -379,12 +379,13 @@ def upsample(half):
 
 # the program ------------------------------------------------------------------------------------------------
 
-def start():
-    """The frame every program of the engine has (word 5 stops), then the constants and the list's first chunk"""
+def start(extra=()):
+    """The frame every program of the engine has (word 5 stops), then the constants and the list's first chunk.
+    `extra`: registers for parameters after the first two"""
     w = [OP.jump(10, rr=R[4]), li(G[1], 5), NOP, NOP, NOP, OP.halt(), NOP, NOP, NOP, NOP]
     w += [li(LP, PARAM - 4)] + [li(r, v) for v, r in K.items()]
     w += [li(r, v) for name in KEYS for r, v in zip(KEY_REGS[name], KEYS[name]) if r not in K.values()]
-    w += params(BASE, B[3])
+    w += params(BASE, B[3], *extra)
     w += [S3.zero() | li(B[1], LIST_CHUNK // 4), to(ZERO_L3, S3) | li(B[2], LIST_CHUNK // 16),
           S3.save_hi(ZERO_L3) | to(ZERO_U, S3) | li(B[4], LIST), S3.lane() | to(L1[0], S3), S1.shl_imm(L1[0], 1),
           to(HALF_L3, S1)]
@@ -408,9 +409,9 @@ def goto():
 class Program:
     """The routines a network uses, and where each starts"""
 
-    def __init__(self):
+    def __init__(self, extra=()):
         self.words, self.at, self.routines = [], {}, {}
-        self._add('start', start())
+        self._add('start', start(extra))
         self._add('stop', stop())
         self._add('goto', goto())
         for kind in KEYS:
