@@ -46,7 +46,7 @@ class Detector(nn.Module):
             conv = self.parts[h].conv
             nn.init.normal_(conv.weight, std=0.01)
             nn.init.zeros_(conv.bias)
-            conv.bias.data[net.SCORE] = -5.0
+            conv.bias.data[[net.SCORE, net.EYE]] = -5.0
             conv.bias.data[[net.BW, net.BH]] = 2.0
 
     def forward(self, x):
@@ -126,6 +126,37 @@ def loss(heads, boxes, ignore, top=10):
     return bce + 2.5 * fit, bce.detach(), fit.detach()
 
 
+def eye_cells(heads):
+    """(n, cells) eye scores before the sigmoid, (n, cells, 2) places in picture pixels, (cells, 2) the cells' middles"""
+    h, s = heads[net.EYES].float(), net.HEADS[net.EYES]
+    rows, cols = h.shape[2:]
+    y, x = torch.meshgrid(torch.arange(rows, device=h.device) + 0.5, torch.arange(cols, device=h.device) + 0.5, indexing='ij')
+    c = torch.stack([x, y], -1).reshape(-1, 2) * s
+    h = h.flatten(2).transpose(1, 2)
+    return h[..., net.EYE], c + h[..., [net.EX, net.EY]] * s, c
+
+
+def eye_loss(heads, eyes, unknown):
+    """eyes: (n, most, 3) x, y and the bird's size, size 0 past the last; unknown: (n, most, 4) boxes in which nobody knows
+    where the eyes are. The cell that holds an eye learns 1, those around it count less the nearer they are (CenterNet)"""
+    s = net.HEADS[net.EYES]
+    scores, places, c = eye_cells(heads)
+    real = eyes[..., 2] > 0
+    away = (c[None, :, None] - eyes[:, None, :, :2]) / s                     # n, cells, eyes, 2
+    wide = (eyes[..., 2] * 0.02 / s).clamp(0.7, 2.0)[:, None]
+    near = torch.exp(-(away ** 2).sum(-1) / (2 * wide ** 2)) * real[:, None]
+    holds = ((away.abs() <= 0.5).all(-1) & real[:, None]).any(-1)
+    soft, which = near.max(-1)
+    out = ((c[None, :, None] > unknown[:, None, :, :2]) & (c[None, :, None] < unknown[:, None, :, 2:])).all(-1).any(-1) & ~holds
+    p, total = scores.sigmoid(), real.sum().clamp(1)
+    yes = (1 - p) ** 2 * F.softplus(-scores) * holds
+    no = (1 - soft) ** 4 * p ** 2 * F.softplus(scores) * (~holds & ~out)
+    want = eyes[..., :2].gather(1, which[..., None].expand(-1, -1, 2))
+    close = ((c[None] - want).abs().amax(-1) < 1.5 * s) & real.any(-1, keepdim=True)
+    off = F.smooth_l1_loss(places / s, want / s, reduction='none', beta=0.2).sum(-1) * close * soft
+    return (yes + no).sum() / total + off.sum() / total
+
+
 def nms(scores, boxes, least=0.05, same=0.5, most=100):
     """One picture: the boxes kept, best first"""
     from torchvision.ops import nms as keep
@@ -141,7 +172,7 @@ class Measure:
     SIZES = {'all': (0, 1e9), 'small': (0, 32), 'medium': (32, 96), 'large': (96, 1e9)}
 
     def __init__(self):
-        self.hits, self.birds, self.empty = [], {k: 0 for k in self.SIZES}, []
+        self.hits, self.birds, self.empty, self.eyes = [], {k: 0 for k in self.SIZES}, [], []
 
     def add(self, scores, boxes, truth, ignore):
         """truth, ignore: (n, 4) boxes of birds and of areas not judged"""
@@ -165,6 +196,24 @@ class Measure:
             else:
                 self.hits.append((s, 0, side(b.tolist())))
 
+    def add_eyes(self, scores, boxes, eye_scores, places, middles, truth, eyes):
+        """One picture's birds, each with its known eyes (k, 2), none if no eye shows: where the best eye cell in the box
+        found for the bird puts it"""
+        for b, known in zip(truth, eyes):
+            size = float(((b[2] - b[0]) * (b[3] - b[1])) ** 0.5)
+            fit = overlap(b[None], boxes) if len(boxes) else torch.zeros(0)
+            if not len(fit) or float(fit.max()) < 0.5:
+                self.eyes.append((len(known) > 0, 0.0, 1e9, size))
+                continue
+            f = boxes[int(fit.argmax())]
+            inside = ((middles > f[:2] - 4) & (middles < f[2:] + 4)).all(-1)
+            if not inside.any():
+                self.eyes.append((len(known) > 0, 0.0, 1e9, size))
+                continue
+            k = int(torch.where(inside, eye_scores, -1.0).argmax())
+            far = float((known - places[k]).norm(dim=-1).min()) if len(known) else 1e9
+            self.eyes.append((len(known) > 0, float(eye_scores[k]), far, size))
+
     def result(self):
         out = {}
         for k, (lo, hi) in self.SIZES.items():
@@ -181,4 +230,11 @@ class Measure:
             out[k] = ap + best * last
         for t in (0.3, 0.5):
             out[f'false at {t}'] = sum(s > t for s in self.empty) / max(len(self.empty), 1)
+        shown = [(p, far, size) for yes, p, far, size in self.eyes if yes]
+        if shown:                                # found: the bird, and its eye within 5 % of the bird's size (or 4 pixels)
+            for name, lo, hi in (('eye', 0, 1e9), ('eye small', 0, 96), ('eye large', 96, 1e9)):
+                part = [far <= max(4, 0.05 * size) and p > 0.3 for p, far, size in shown if lo <= size < hi]
+                out[name] = sum(part) / max(len(part), 1)
+            hidden = [p for yes, p, _, _ in self.eyes if not yes]
+            out['eye claimed, none shows'] = sum(p > 0.3 for p in hidden) / max(len(hidden), 1)
         return out
