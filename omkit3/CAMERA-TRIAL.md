@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## A recipe with its own ISO (30 December 2026)
 
-Card `@CARD@`: the combined card of 28 December (below) with one new thing, an ISO in a recipe (D230-D234). Test that card first if you have
+Card `caduceus3-0070-80497d56-iso-debug-effects-strip.zip`: the combined card of 28 December (below) with one new thing, an ISO in a recipe (D230-D234). Test that card first if you have
 not: a fault of the older one shows here too. Emulator and host tests only: **not camera-tested.** Nothing to flash.
 
 **First back up** `OMKIT` from your present card, put this card's files on, and copy `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT`, `MONOFX.DAT` and `STYLE.DAT` from the

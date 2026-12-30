@@ -40,7 +40,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
   cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
-- **A recipe's own ISO** (card `@CARD@`, branch `claude/project-thread-wqmwv1`, D230-D234): the card of 28 December plus an ISO in a recipe. Host and emulator tests. **Not camera-tested.**
+- **A recipe's own ISO** (card `caduceus3-0070-80497d56-iso-debug-effects-strip.zip`, branch `claude/project-thread-wqmwv1`, D230-D234): the card of 28 December plus an ISO in a recipe. Host and emulator tests. **Not camera-tested.**
 
 ## Active work
 
