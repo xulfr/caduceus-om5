@@ -14,6 +14,7 @@ import csv
 import json
 import random
 import sys
+import threading
 import time
 import urllib.request
 from collections import defaultdict
@@ -41,6 +42,46 @@ ANIMALS = ['Animal', 'Cat', 'Dog', 'Squirrel', 'Butterfly', 'Insect', 'Bee', 'Fi
            'Monkey', 'Lizard', 'Frog', 'Dragonfly', 'Bat (Animal)', 'Airplane', 'Kite', 'Flower', 'Boat', 'Aircraft']
 
 
+class Limit:
+    """Megabytes a second for all connections together. From a file: read again every second, so it can be changed as it
+    runs; 0 waits. None: no limit"""
+
+    def __init__(self, what=None):
+        self.path = Path(what) if what and not what.replace('.', '', 1).isdigit() else None
+        self.rate = float(what) if what and not self.path else None
+        self.lock, self.next, self.looked = threading.Lock(), 0.0, 0.0
+
+    def take(self, size):
+        while True:
+            with self.lock:
+                now = time.monotonic()
+                if self.path and now - self.looked > 1:
+                    self.looked = now
+                    try:
+                        self.rate = float(self.path.read_text())
+                    except (OSError, ValueError):
+                        pass
+                if self.rate is None:
+                    return
+                if self.rate > 0:
+                    self.next = max(self.next, now) + size / self.rate / 1e6
+                    wait = self.next - now
+                    break
+            time.sleep(1)
+        time.sleep(wait)
+
+    def read(self, r):
+        """The whole answer, no faster than allowed"""
+        out = []
+        while block := r.read(1 << 16):
+            out.append(block)
+            self.take(len(block))
+        return b''.join(out)
+
+
+LIMIT = Limit()
+
+
 def fetch(url, path):
     """A file, once; a broken download starts again"""
     if path.exists():
@@ -53,6 +94,7 @@ def fetch(url, path):
                 want, got = int(r.headers.get('Content-Length', 0)), 0
                 while block := r.read(1 << 20):
                     f.write(block)
+                    LIMIT.take(len(block))
                     got += len(block)
             if want and got != want:
                 raise OSError(f'{got} of {want} bytes')
@@ -127,7 +169,7 @@ def picture(split, name, out):
     for attempt in range(4):
         try:
             with urllib.request.urlopen(PICTURE.format(split, name), timeout=30) as r:
-                data = r.read()
+                data = LIMIT.read(r)
             im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
             if im is None:
                 return False
@@ -151,7 +193,10 @@ def main():
     a.add_argument('--held-out', type=int, default=3000, help='pictures of each kind for validation and test, at most')
     a.add_argument('--workers', type=int, default=48)
     a.add_argument('--splits', nargs='+', default=['validation', 'test', 'train'], choices=list(FILES))
+    a.add_argument('--limit', help='megabytes a second, or a file that holds the number')
     a = a.parse_args()
+    global LIMIT
+    LIMIT = Limit(a.limit)
     lists_dir = a.out / 'lists'
     lists_dir.mkdir(parents=True, exist_ok=True)
     names = {n: m for m, n in csv.reader(open(fetch(BASE + CLASSES, lists_dir / 'classes.csv'), encoding='utf-8'))}

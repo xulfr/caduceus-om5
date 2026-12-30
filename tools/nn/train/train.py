@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Train the bird detector: python train.py DATA RUN [--epochs 60]. Goes on from RUN/last.pt if it is there."""
+"""Train the bird detector: python train.py DATA RUN [--epochs 60]. Goes on from RUN/last.pt if it is there.
+
+With SPLIT-eyes.json (eyes.py) beside the lists of boxes it learns the eyes too."""
 import argparse
 import json
 import math
@@ -9,6 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 
 import model as m
@@ -16,6 +19,7 @@ from model import net
 
 MOST = 32                                    # boxes a picture
 LEAST = 6                                    # a bird under this many pixels (after scaling) is not judged
+EYE_LEAST = 24                               # nor the eye of a bird under this size: it is not a pixel wide
 
 
 class Pictures(Dataset):
@@ -24,21 +28,33 @@ class Pictures(Dataset):
     def __init__(self, data, split, train):
         self.folder, self.train = Path(data) / split, train
         self.items = sorted(json.loads((Path(data) / f'{split}.json').read_text()).items())
+        path = Path(data) / f'{split}-eyes.json'
+        self.eyes = json.loads(path.read_text()) if path.exists() else {}
         self.close = -1                      # set for the last epochs: single pictures only
 
     def __len__(self):
         return len(self.items)
 
-    def read(self, i):
+    def read(self, i, need=1e9):
+        """need: the length of the longer side that is of use. A JPEG at half its size decodes several times faster"""
         name, boxes = self.items[i]
-        im = cv2.imread(str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-        b = np.array(boxes, np.float32).reshape(-1, 5)
+        path, how = str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR
+        if need <= 512:
+            with Image.open(path) as f:      # reads the size only
+                if max(f.size) >= 2 * need:
+                    how = cv2.IMREAD_REDUCED_COLOR_2
+        im = cv2.imread(path, how | cv2.IMREAD_IGNORE_ORIENTATION)
+        known = self.eyes.get(name) or [None] * len(boxes)
+        # x0 y0 x1 y1, not judged, eyes known, a number the eyes refer to
+        b = np.array([[*x, e is not None, k] for k, (x, e) in enumerate(zip(boxes, known))], np.float32).reshape(-1, 7)
+        e = np.array([[*p, 0, k] for k, ps in enumerate(known) for p in ps or ()], np.float32).reshape(-1, 4)
         b[:, [0, 2]] *= im.shape[1]
         b[:, [1, 3]] *= im.shape[0]
-        return im, b
+        e[:, :2] *= [im.shape[1], im.shape[0]]
+        return im, b, e
 
     @staticmethod
-    def view(im, b, width, height, scale, x, y, flip=False):
+    def view(im, b, e, width, height, scale, x, y, flip=False):
         """The picture times `scale` with its point (x, y) at the frame's corner"""
         a = np.float32([[scale, 0, -x * scale], [0, scale, -y * scale]])
         if scale < 0.6:                      # without this, thin lines alias
@@ -55,48 +71,62 @@ class Pictures(Dataset):
         keep = left > 0.02
         c, ign = c[keep], (b[keep, 4] > 0) | (left[keep] < 0.3)
         ign |= np.minimum(c[:, 2] - c[:, 0], c[:, 3] - c[:, 1]) < LEAST
+        size = np.sqrt(np.maximum(area[keep], 0))
+        known = (b[keep, 5] > 0) & (size >= EYE_LEAST)
+        e = e.copy()
+        e[:, :2] = (e[:, :2] - [x, y]) * scale
+        sizes = dict(zip(b[keep, 6][known], size[known]))
+        e = e[[k in sizes for k in e[:, 3]]]
+        e[:, 2] = [sizes[k] for k in e[:, 3]]
+        e = e[(e[:, 0] >= 0) & (e[:, 0] < width) & (e[:, 1] >= 0) & (e[:, 1] < height)]
         if flip:
             out, c = out[:, ::-1], np.stack([width - c[:, 2], c[:, 1], width - c[:, 0], c[:, 3]], 1)
-        return out, np.concatenate([c, ign[:, None]], 1).astype(np.float32)
+            e[:, 0] = width - e[:, 0]
+        return out, np.concatenate([c, ign[:, None], known[:, None], b[keep, 6:]], 1).astype(np.float32), e.astype(np.float32)
 
     def random_view(self, i, width, height, rng):
-        im, b = self.read(i)
+        zoom = math.exp(rng.uniform(math.log(0.5), math.log(2.5)))
+        im, b, e = self.read(i, max(width, height) * zoom)
         h, w = im.shape[:2]
         fit = min(width / w, height / h)
         birds = b[b[:, 4] == 0]
-        scale = fit * math.exp(rng.uniform(math.log(0.5), math.log(2.5)))
+        scale = fit * zoom
         if len(birds) and rng.random() < 0.8:                 # keep a bird in the frame
             t = birds[rng.integers(len(birds))]
             px, py = rng.uniform(t[0], t[2]), rng.uniform(t[1], t[3])
         else:
             px, py = rng.uniform(0, w), rng.uniform(0, h)
         spot = rng.uniform(0.15, 0.85, 2)
-        return self.view(im, b, width, height, scale, px - spot[0] * width / scale, py - spot[1] * height / scale,
+        return self.view(im, b, e, width, height, scale, px - spot[0] * width / scale, py - spot[1] * height / scale,
                          rng.random() < 0.5)
 
     def __getitem__(self, i):
         w, h = net.WIDTH, net.HEIGHT
         if not self.train:
-            im, b = self.read(i)
+            im, b, e = self.read(i)
             s = min(w / im.shape[1], h / im.shape[0])
-            im, b = self.view(im, b, w, h, s, (im.shape[1] - w / s) / 2, (im.shape[0] - h / s) / 2)
+            im, b, e = self.view(im, b, e, w, h, s, (im.shape[1] - w / s) / 2, (im.shape[0] - h / s) / 2)
         else:
             rng = np.random.default_rng()
             if self.close < 0 and rng.random() < 0.5:
-                im, parts = np.zeros((h, w, 3), np.uint8), []
+                im, parts, eyes = np.zeros((h, w, 3), np.uint8), [], []
                 for q in range(4):
                     x, y = q % 2 * w // 2, q // 2 * h // 2
-                    a, b = self.random_view(i if q == 0 else int(rng.integers(len(self))), w // 2, h // 2, rng)
+                    a, b, e = self.random_view(i if q == 0 else int(rng.integers(len(self))), w // 2, h // 2, rng)
                     im[y:y + h // 2, x:x + w // 2] = a
-                    parts.append(b + np.float32([x, y, x, y, 0]))
-                b = np.concatenate(parts)
+                    parts.append(b + np.float32([x, y, x, y, 0, 0, 1000 * q]))
+                    eyes.append(e + np.float32([x, y, 0, 1000 * q]))
+                b, e = np.concatenate(parts), np.concatenate(eyes)
             else:
-                im, b = self.random_view(i, w, h, rng)
+                im, b, e = self.random_view(i, w, h, rng)
             im = colours(im, rng)
         b = b[np.argsort(b[:, 4], kind='stable')][:MOST]
-        boxes = np.zeros((MOST, 5), np.float32)
+        boxes, eyes = np.zeros((MOST, 7), np.float32), np.zeros((MOST, 4), np.float32)
         boxes[:len(b)] = b
-        return torch.from_numpy(np.ascontiguousarray(im[:, :, ::-1].transpose(2, 0, 1))), torch.from_numpy(boxes)
+        e = e[np.isin(e[:, 3], b[:, 6])][:MOST]
+        eyes[:len(e)] = e
+        return (torch.from_numpy(np.ascontiguousarray(im[:, :, ::-1].transpose(2, 0, 1))), torch.from_numpy(boxes),
+                torch.from_numpy(eyes))
 
 
 def colours(im, rng):
@@ -122,13 +152,20 @@ def colours(im, rng):
 def measure(run, loader, device):
     """`run`: pictures -> heads"""
     r = m.Measure()
-    for im, b in loader:
-        s, box, _, _ = m.decode(run(im.to(device, non_blocking=True).float()))
+    for im, b, e in loader:
+        heads = run(im.to(device, non_blocking=True).float())
+        s, box, _, _ = m.decode(heads)
         s, box = s.sigmoid(), box.clamp(min=0)
+        eye, place, mid = (t.cpu() for t in m.eye_cells(heads))
+        eye = eye.sigmoid()
         for k in range(len(im)):
             real = b[k][:, 2] > b[k][:, 0]
             ign = b[k][:, 4] > 0
-            r.add(*(t.cpu() for t in m.nms(s[k], box[k])), b[k][real & ~ign, :4], b[k][real & ign, :4])
+            found = [t.cpu() for t in m.nms(s[k], box[k])]
+            r.add(*found, b[k][real & ~ign, :4], b[k][real & ign, :4])
+            birds = b[k][real & ~ign & (b[k][:, 5] > 0)]
+            r.add_eyes(*found, eye[k], place[k], mid, birds[:, :4],
+                       [e[k][(e[k][:, 2] > 0) & (e[k][:, 3] == j), :2] for j in birds[:, 6]])
     return r.result()
 
 
@@ -144,6 +181,8 @@ def main():
     a.add_argument('--batch', type=int, default=64)
     a.add_argument('--rate', type=float, default=2e-3)
     a.add_argument('--workers', type=int, default=12)
+    a.add_argument('--eye', type=float, default=0.5, help='weight of the eyes beside the boxes')
+    a.add_argument('--start', type=Path, help="a trained network's best.pt to begin with")
     a = a.parse_args()
     a.run.mkdir(parents=True, exist_ok=True)
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -165,6 +204,9 @@ def main():
     if not per:
         raise SystemExit(f'{len(train)} training pictures, fewer than one batch of {a.batch}')
     first, steps, top = 0, per * a.epochs, 0.0
+    if a.start:
+        net_.load_state_dict(torch.load(a.start, map_location=device, weights_only=True))
+        mean.module.load_state_dict(net_.state_dict())
     last = a.run / 'last.pt'
     if last.exists():
         c = torch.load(last, map_location=device, weights_only=True)
@@ -177,23 +219,25 @@ def main():
         train.close = 1 if epoch >= a.epochs * 0.85 else -1
         loader = DataLoader(train, a.batch, shuffle=True, drop_last=True, **kw)
         net_.train()
-        seen, begin = torch.zeros(3, device=device), time.time()
-        for i, (im, b) in enumerate(loader):
+        seen, begin = torch.zeros(4, device=device), time.time()
+        for i, (im, b, e) in enumerate(loader):
             step = epoch * per + i
             rate = a.rate * min(1, (step + 1) / min(1000, steps // 10 + 1)) * (0.01 + 0.99 * (1 + math.cos(math.pi * step / steps)) / 2)
             for g in best.param_groups:
                 g['lr'] = rate
             im = im.to(device, non_blocking=True).float().to(memory_format=torch.channels_last)
-            b = b.to(device, non_blocking=True)
+            b, e = b.to(device, non_blocking=True), e.to(device, non_blocking=True)
             with torch.autocast(device, torch.bfloat16, enabled=device == 'cuda'):
                 heads = net_(im)
             parts = m.loss(heads, b[..., :4], b[..., 4] > 0)
+            eye = m.eye_loss(heads, e[..., :3], b[..., :4] * (b[..., 5:6] == 0))
+            total = parts[0] + a.eye * eye
             best.zero_grad(set_to_none=True)
-            parts[0].backward()
+            total.backward()
             torch.nn.utils.clip_grad_norm_(net_.parameters(), 10.0)
             best.step()
             mean.update_parameters(net_)
-            seen += torch.stack([parts[0].detach(), *parts[1:]])
+            seen += torch.stack([total.detach(), *parts[1:], eye.detach()])
             if i % 100 == 99:
                 t = time.time() - begin
                 print(f'\r  epoch {epoch + 1}: {i + 1}/{per}, {(i + 1) * a.batch / t:.0f} pictures/s ', end='', flush=True)
@@ -201,8 +245,9 @@ def main():
         if epoch % 5 == 4 or epoch + 1 == a.epochs:
             r = measure(mean.module.eval(), held, device)
             line += '  held out: ' + show(r)
-            if r['all'] >= top:
-                top = r['all']
+            good = r['all'] + r.get('eye', 0)
+            if good >= top:
+                top = good
                 torch.save(mean.module.state_dict(), a.run / 'best.pt')
         line += f'  {(time.time() - begin) / 60:.1f} min'
         print(line, flush=True)

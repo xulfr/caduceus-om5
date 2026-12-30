@@ -5,14 +5,16 @@ A layer: name, kind, inputs, output channels, step, activation. Maps are 16-bit,
     dsc   3 x 3 a channel (step 1 or 2), then 1 x 1, both with an activation
     pw    1 x 1 on one or more inputs side by side; an input named 'x^' is x at twice its size (nearest)
 
-Each head cell has 8 outputs: score, dx, dy, w, h of one box, and three spare (D171)."""
+Each head cell has 8 outputs: score, dx, dy, w, h of one box, and three more. In the finest head, h8, those are a map of
+birds' eyes: how sure it is that the eye is in this cell, and where from the cell's middle; in the others they are spare."""
 from dataclasses import dataclass, field
 
 import numpy as np
 
 WIDTH, HEIGHT = 512, 384
 LEAK = 3
-SCORE, DX, DY, BW, BH = range(5)
+SCORE, DX, DY, BW, BH, EYE, EX, EY = range(8)
+EYES = 'h8'                                  # the head with the eyes
 HEAD = 8
 
 

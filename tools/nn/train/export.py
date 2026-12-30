@@ -104,7 +104,7 @@ def peaks(net_, loader, device):
             most = torch.maximum(most, acc.abs().amax((0, 2, 3)))
         top[key] = torch.maximum(top[key], most) if key in top else most
         return acc if conv.norm is None else F.leaky_relu(acc, m.SLOPE)
-    for im, _ in loader:
+    for im, *_ in loader:
         out = {'image': im.to(device).float() / 256}
         for n in net_.layers:
             xs = [out[i[:-1]].repeat_interleave(2, 2).repeat_interleave(2, 3) if i.endswith('^') else out[i] for i in n.inputs]
@@ -207,7 +207,7 @@ def main():
     if a.fenykl and same:
         sys.path.insert(0, str(a.fenykl / 'py'))
         import package
-        print(package.write(a.run, weights, scale))
+        print(package.write(a.run, weights, scale, (Path(a.data) / 'train-eyes.json').exists()))
     sys.exit(not same)
 
 
