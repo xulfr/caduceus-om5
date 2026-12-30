@@ -1,0 +1,1302 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Wed, 30 Dec 2026 22:53:59 +0000
+Subject: [PATCH] feat(core): core.stills_fx 4: a black or white border on the
+ photo, seen in Live View
+
+Painted into the finished frame before the pass that cuts the photo's shape and makes the previews; Live View draws it
+with the subject's mask, which a still then has as a copy of its own that leaves the border clean.
+---
+ Makefile                              |  17 ++-
+ docs/platform/om5m2/border.md         |  21 +++
+ src/core/grain.c                      |  49 +++++--
+ src/core/include/omk_drv.h            |  20 ++-
+ src/platform/om5m2/fw1100/borderdrv.c | 188 ++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/borderg.h   | 120 ++++++++++++++++
+ src/platform/om5m2/fw1100/cropdrv.c   |  10 ++
+ src/platform/om5m2/fw1100/fw.ld       |   1 +
+ src/platform/om5m2/fw1100/graindrv.c  | 112 ++++++++++-----
+ src/platform/om5m2/fw1100/stillmask.h |  61 +++++++--
+ src/platform/om5m2/fw1100/thunks.s    |  22 +++
+ src/sdk/include/omk_stillfx.h         |  11 +-
+ tests/host/run.sh                     |   2 +-
+ tests/host/test_border.c              | 123 +++++++++++++++++
+ tests/host/test_grain.c               |  41 +++++-
+ tests/host/test_stillmask.c           |  71 ++++++++++
+ 16 files changed, 795 insertions(+), 74 deletions(-)
+ create mode 100644 docs/platform/om5m2/border.md
+ create mode 100644 src/platform/om5m2/fw1100/borderdrv.c
+ create mode 100644 src/platform/om5m2/fw1100/borderg.h
+ create mode 100644 tests/host/test_border.c
+
+diff --git a/Makefile b/Makefile
+index 47d9e61..4a584df 100644
+--- a/Makefile
++++ b/Makefile
+@@ -38,7 +38,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+ OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+-OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o
++OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o $(OUT)/borderdrv.o
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -115,6 +115,10 @@ $(OUT)/ispdrv.o: src/platform/$(PLATFORM)/ispdrv.c src/core/include/*.h src/sdk/
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
++$(OUT)/borderdrv.o: src/platform/$(PLATFORM)/borderdrv.c src/platform/$(PLATFORM)/borderg.h src/platform/$(PLATFORM)/cropgeom.h src/platform/$(PLATFORM)/optprobe.h src/core/include/*.h src/sdk/include/*.h
++	@mkdir -p $(OUT)
++	$(TC)gcc $(CFLAGS) -c $< -o $@
++
+ $(OUT)/cropdrv.o: src/platform/$(PLATFORM)/cropdrv.c src/platform/$(PLATFORM)/cropgeom.h src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+@@ -123,7 +127,7 @@ $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/in
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+-$(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/platform/$(PLATFORM)/stillmask.h src/core/include/*.h src/sdk/include/*.h
++$(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/platform/$(PLATFORM)/stillmask.h src/platform/$(PLATFORM)/borderg.h src/platform/$(PLATFORM)/cropgeom.h src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
+@@ -325,7 +329,7 @@ $(TEST)/test_rowsw: src/platform/$(PLATFORM)/rowsw.h tests/host/test_rowsw.c src
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_rowsw.c -o $@
+ 
+-$(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h tests/host/test_stillmask.c src/sdk/include/omk_types.h
++$(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h src/platform/$(PLATFORM)/borderg.h src/platform/$(PLATFORM)/cropgeom.h tests/host/test_stillmask.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_stillmask.c -o $@
+ 
+@@ -334,6 +338,11 @@ $(TEST)/test_crop: src/core/crop.c tests/host/test_crop.c $(HOST_DEPS)
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) src/core/crop.c tests/host/test_crop.c -o $@
+ 
++# the border's step on a frame at an address of the camera's kind (32 bits: the pointer casts are the driver's)
++$(TEST)/test_border: src/platform/$(PLATFORM)/borderdrv.c src/platform/$(PLATFORM)/borderg.h src/platform/$(PLATFORM)/cropgeom.h tests/host/test_border.c $(HOST_DEPS)
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -O1 -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast $(HOST_INC) -Isrc/platform/$(PLATFORM) tests/host/test_border.c -o $@
++
+ $(TEST)/test_cropgeom: src/platform/$(PLATFORM)/cropgeom.h tests/host/test_cropgeom.c src/sdk/include/omk_crop.h src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_cropgeom.c -o $@
+@@ -395,7 +404,7 @@ test-hello:
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_cani $(TEST)/test_setlist $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook $(TEST)/test_filter $(TEST)/test_favs $(TEST)/test_lookcol \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens $(TEST)/test_fxsx \
+-              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_cropgeom $(TEST)/test_crop $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_cropgeom $(TEST)/test_border $(TEST)/test_crop $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # The host tests' groups to run (tests/host/run.sh): ONLY=<topic>[,<topic>...] those of these topics alone (the topics of
+ # tests/areas.py: core, fx, filmlook ...), CHANGED=<branch> those of the topics the changes since that branch touch
+diff --git a/docs/platform/om5m2/border.md b/docs/platform/om5m2/border.md
+new file mode 100644
+index 0000000..6883e94
+--- /dev/null
++++ b/docs/platform/om5m2/border.md
+@@ -0,0 +1,21 @@
++# A border on the photo (core.stills_fx version 4)
++
++Levels -5..-1 black, 1..5 white, 1.5 to 7.5 % of the photo's short side, inside its shape (a crop's too). Driver:
++`borderdrv.c` with `borderg.h`; Live View: `stillmask.h`. By static analysis and host tests; not yet tried on the camera.
++
++**The still.** The JPEG is encoded straight from the pass to the outputs, so the border is painted before it, into the
++job's buffer 0x1000: the finished 4:3 frame (4:2:2, descriptor +8 = 0x302). The photo's shape, its size and the previews
++are cut from there. The step comes after the development 0x901 and the phase `raw`, so grain, Bloom and Halation lie under the
++border. Full rows go through the firmware's memory fill (0x603876fb, as 0x60394250 clears such a buffer), the sides
++through the image memory window, past the cache. The ring goes up to 32 pixels past the cut, for the small previews.
++A photo with a border takes the masks' step list, also with no other effect.
++
++**The still's other masks** work in the pass after it. Under a white border the gain mask is full, under a black one White
++Edge's weights are, one sample (32 pixels) into the picture as well.
++
++**Live View.** The mask of the photo Live View draws the border: a black one as a gain, with what lies outside the photo
++at 35 %; a white one as a weight. One pass takes one kind of mask, so a black border with White Edge, or a white one with
++the vignette, Pin Hole, Shade or Frame, shows the border alone; the photo has both. The mask has 160 x 120 samples: the
++border's inner edge is soft in Live View and sharp in the photo.
++
++**Not painted:** the RAW, movies, multi-frame jobs (High Res Shot), and stills on the grain film's route.
+diff --git a/src/core/grain.c b/src/core/grain.c
+index a86682f..6a8e603 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -160,6 +160,7 @@ static struct {
+     omk_stillfx_subject s;
+     u32 set, now, key;                      /* key: the one given to the driver with now */
+     u32 mk_key, mk_vals;                    /* the masks given to the driver: their key (0 none), values (masks_word) */
++    u32 mk_shape;                           /* ... the photo's shape for the border */
+     int mk_rc;                              /* ... and its answer; 1 - none given yet */
+ } sub = {.mk_rc = 1};
+ 
+@@ -175,10 +176,11 @@ static u32 extra_word(const omk_stillfx_subject *s)
+     return fxsx_extra(s->shape, s->clarity, s->art == OMK_STILLFX_ART_STAR ? (s->art_level ? s->art_level : 3u) : 0u);
+ }
+ 
+-/* The subject's masks as one word (0 - none): shading, pinhole, white_edge, form a byte each */
++/* The subject's masks and its border as one word (0 - none) */
+ static u32 masks_word(const omk_stillfx_subject *s)
+ {
+-    return (u32)(u8)s->shading | (u32)s->pinhole << 8 | (u32)s->white_edge << 16 | (u32)s->form << 24;
++    return (u32)(u8)s->shading | (u32)s->pinhole << 8 | (u32)s->white_edge << 12 | (u32)s->form << 16 |
++           (u32)(u8)s->border << 24;
+ }
+ 
+ static u32 rd16(const u8 *p)
+@@ -1176,17 +1178,26 @@ static void sub_publish(void)
+ static void sub_masks(void)
+ {
+     u32 v = sub.now ? masks_word(&sub.s) : 0, k = v ? sub.s.key : 0;
++    u32 shape = k && sub.s.border ? drv_shape_now() : 0;   /* the border lies inside the photo's shape */
++    drv_masks m;
+     int rc;
+ 
+-    if (sub.mk_rc != 1 && k == sub.mk_key && v == sub.mk_vals)
++    if (sub.mk_rc != 1 && k == sub.mk_key && v == sub.mk_vals && shape == sub.mk_shape)
+         return;
+-    rc = drv_grain_masks(k, sub.s.shading, sub.s.pinhole, sub.s.white_edge, sub.s.form);
++    m.shade = sub.s.shading;
++    m.pin = sub.s.pinhole;
++    m.edge = sub.s.white_edge;
++    m.form = sub.s.form;
++    m.border = sub.s.border;
++    m.shape = shape;
++    rc = drv_grain_masks(k, &m);
++    sub.mk_shape = shape;
+     if (rc && rc != sub.mk_rc)
+         log_printf(OMK_LOG_ERROR, "stills fx: the masks not given to the driver (%d): none", rc);
+     else if (!rc && (k != sub.mk_key || v != sub.mk_vals))
+         log_printf(OMK_LOG_INFO, "stills fx: masks %s", k ? "in Live View and on the stills" : "none");
+     if (rc)
+-        drv_grain_masks(0, 0, 0, 0, 0);
++        drv_grain_masks(0, 0);
+     sub.mk_key = rc ? 0 : k;
+     sub.mk_vals = rc ? 0 : v;
+     sub.mk_rc = rc;
+@@ -1224,11 +1235,12 @@ static int sfx_subject(omk_mod *m, const omk_stillfx_subject *in)
+     mem_set(&s, 0, sizeof(s));
+     s.tile = -1;
+     if (in)                                 /* version 2's fields; version 3's when the caller says they follow */
+-        mem_copy(&s, in, in->ext == OMK_STILLFX_EXT3 ? sizeof(s) : SFX_V2_BYTES);
++        mem_copy(&s, in, in->ext == OMK_STILLFX_EXT3 || in->ext == OMK_STILLFX_EXT4 ? sizeof(s) : SFX_V2_BYTES);
+     if (s.grain >= OMK_GRAIN_LEVELS || s.bloom > OMK_OPTICS_MAX || s.halation > OMK_OPTICS_MAX ||
+-        s.chroma > DRV_GRAIN_CHROMA_MAX || (s.ext && s.ext != OMK_STILLFX_EXT3) || s.tile < -1 || s.shading < -5 ||
++        s.chroma > DRV_GRAIN_CHROMA_MAX || (s.ext && s.ext != OMK_STILLFX_EXT3 && s.ext != OMK_STILLFX_EXT4) || s.tile < -1 || s.shading < -5 ||
+         s.shading > 5 || s.pinhole > 5 || s.white_edge > 5 || s.form > OMK_STILLFX_FORM_MAX || s.clarity < -5 ||
+-        s.clarity > 5 || s.art > OMK_STILLFX_ART_MAX || s.pad || s.art_level > (s.art == OMK_STILLFX_ART_STAR ? 5 : 4) ||
++        s.clarity > 5 || s.art > OMK_STILLFX_ART_MAX || (s.ext != OMK_STILLFX_EXT4 && s.border) || s.border < -5 || s.border > 5 ||
++         s.art_level > (s.art == OMK_STILLFX_ART_STAR ? 5 : 4) ||
+         s.shape[0] < -2 || s.shape[0] > 2 || s.shape[1] < -2 || s.shape[1] > 2 || s.shape[2] < -2 ||
+         s.shape[2] > 2 || s.shape[3] < -2 || s.shape[3] > 2)
+         return -1;
+@@ -1244,9 +1256,9 @@ static int sfx_subject(omk_mod *m, const omk_stillfx_subject *in)
+         s.art_level != sub.s.art_level) {
+         if (set)
+             log_printf(OMK_LOG_INFO, "stills fx: subject key %u: grain %u (tile %d), chroma %u, bloom %u, halation %u; "
+-                       "shading %d, pin hole %u, white edge %u, form %u; clarity %d, shape %d %d %d %d, art %u (%u)",
++                       "shading %d, pin hole %u, white edge %u, form %u, border %d; clarity %d, shape %d %d %d %d, art %u (%u)",
+                        s.key, s.grain, s.tile + 1, s.chroma, s.bloom, s.halation, s.shading, s.pinhole, s.white_edge,
+-                       s.form, s.clarity, s.shape[0], s.shape[1], s.shape[2], s.shape[3], s.art, s.art_level);
++                       s.form, s.border, s.clarity, s.shape[0], s.shape[1], s.shape[2], s.shape[3], s.art, s.art_level);
+         else if (sub.set)
+             log_printf(OMK_LOG_INFO, "stills fx: no subject");
+     }
+@@ -1349,6 +1361,22 @@ static void sub_drop(omk_mod *m)
+     log_printf(OMK_LOG_WARN, "stills fx: %s gone, no subject", m->name);
+ }
+ 
++/* The borders painted since the last look, to the log */
++static void border_log(void)
++{
++    static u32 seen;
++    u32 n, us, why;
++
++    drv_border_stats(&n, &us, &why);
++    if (n == seen)
++        return;
++    seen = n;
++    if (why)
++        log_printf(OMK_LOG_WARN, "stills fx: a photo without its border, or with a part of it (%u)", why);
++    else
++        log_printf(OMK_LOG_INFO, "stills fx: border %u painted, %u us", n, us);
++}
++
+ static void gl_service(u32 now)
+ {
+     u32 gen, ms;
+@@ -1360,6 +1388,7 @@ static void gl_service(u32 now)
+     if (gl.on && gl.spare == 1 && mem_spare_block(gl.slot) < 0)
+         slot_from_spare();
+     gl.look = drv_look_active() != 0;
++    border_log();
+     sub_publish();
+     sub_masks();
+     gl_choose();
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 5d1c200..8472d00 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -398,9 +398,23 @@ void drv_grain_route(u32 route, u32 chroma, u32 tag);
+  * 0; -1 a key the platform does not take (om5m2: 9 Color Creator, 11 the Colour Profiles, 12 the Monochrome Profiles) */
+ int drv_grain_subject(u32 key, u32 on);
+ /* The subject's masks (core.stills_fx version 2): the vignette (shade -5..5), Pin Hole (0..5), White Edge (0..5: in place
+- * of the others) and a form (OMK_STILLFX_FORM_*) on the photo Live View and the stills of job key `key` - 0, or every
+- * effect 0: none. Core task. 0; -1 bad values; -2 no driver (or no grain hooks); -3 no memory for the mask */
+-int drv_grain_masks(u32 key, s32 shade, u32 pin, u32 edge, u32 form);
++ * of the others) and a form (OMK_STILLFX_FORM_*), and its border (version 4: -5..-1 black, 1..5 white, in the photo's
++ * shape, drv_shape_now) on the photo Live View and the stills of job key `key` - 0, or nothing set: none. Core task. 0;
++ * -1 bad values; -2 no driver (or no grain hooks); -3 no memory for the mask */
++typedef struct {
++    s32 shade, border;
++    u32 pin, edge, form;
++    u32 shape;                              /* 1..9, read only with a border */
++} drv_masks;
++int drv_grain_masks(u32 key, const drv_masks *m);
++/* The photo's shape 1..9 as it is taken now: the crop in force, else the camera's own setting. CPU 0 */
++u32 drv_shape_now(void);
++/* Between graindrv.c and borderdrv.c: the border's level of the job h; 1 - h is a JPEG's own, which has the border; the
++ * step that paints it (thunks.s) */
++s32 drv_grain_border(const u8 *h);
++int drv_border_want(const u8 *h);
++void drv_tramp_border(void);
++void drv_border_stats(u32 *n, u32 *us, u32 *why);
+ /* Passes given the masks since install: Live View developments, of them with the zoom set, stills' passes to the outputs
+  * (counted in a debug build only: 0 in a release build) */
+ void drv_grain_masks_stats(u32 *live, u32 *zoom, u32 *stills);
+diff --git a/src/platform/om5m2/fw1100/borderdrv.c b/src/platform/om5m2/fw1100/borderdrv.c
+new file mode 100644
+index 0000000..5c86ede
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/borderdrv.c
+@@ -0,0 +1,188 @@
++/* The border on the still (core.stills_fx version 4) for OM-5 Mark II 1.1. A step of the JPEG's job, put by
++ * drv_grain_wl_after (graindrv.c) after the development 0x901 and the phase `raw`'s step F, before the pass to the
++ * outputs: the job's buffer 0x1000 holds the finished 4:3 frame (5184 x 3888, 4:2:2, two bytes a pixel) and every output,
++ * the previews too, is cut and scaled from it. The JPEG of a single photo is encoded straight from that pass, so this is
++ * the last place where the picture can still be painted.
++ *
++ * The border lies inside the photo's shape (h+22, the crop's too: borderg.h). The rows above and below the picture that
++ * is left are filled whole by the camera's own memory fill, as the stock clears such a buffer (0x60394250); the columns
++ * at the sides are written by the CPU through the image memory window, past the cache, 64 rows a window: about 3 MB for
++ * the widest border. Not the firmware's known buffer, or an error: the picture stays as it is and the log says why */
++#include "omk_drv.h"
++#include "omk_core.h"
++#include "omk_log.h"
++#include "borderg.h"
++#include "optprobe.h"
++
++#define H_REQ 8                             /* the request C */
++#define C_FILETYPE 298
++#define FILE_JPEG 1
++#define H_SHAPE 22                          /* u8 the job's shape */
++#define H_P22 26                            /* u8 not 0 - a multi-frame job */
++#define H_BUFS 6592                         /* the job's buffers, 48 of 88 bytes: the descriptor, +64 the allocation, +72 */
++#define BUF_BYTES 88                        /* its length, +76 the id (0x603868ea) */
++#define BUFS 48
++#define BUF_FRAME 0x1000
++#define H_STEPS 10984
++#define H_STEP 11312
++#define STEPS 16
++#define F_YC422 0x302                       /* two bytes a pixel: luma, chroma, the pair Cb and Cr */
++#define WHITE 0x80ff80ffu
++#define BLACK 0x80008000u
++#define WIN_NOWAIT 1
++#define ROWS 64
++
++u32 drv_fw_job_wait(u8 *h);                 /* thunks.s */
++u32 drv_fw_win_map(u32 bus, u32 flags);
++u32 drv_fw_win_unmap(u32 win);
++u32 drv_fw_fill(u32 bytes, u32 word, u32 at);
++
++enum { BD_OK, BD_PASS, BD_NO_FRAME, BD_FRAME, BD_FILL, BD_WINDOW };
++static volatile u32 painted, last_us, last_why;   /* the job's task writes, the log reads */
++
++int drv_border_want(const u8 *h)
++{
++    u32 c = *(const u32 *)(h + H_REQ);
++
++    return op_bus_kind(c, C_FILETYPE + 1) == OP_BUS_DIRECT && *(const u8 *)(c + C_FILETYPE) == FILE_JPEG && !h[H_P22];
++}
++
++/* [bus, bus + len), one bank, for the CPU: its address, 0 - none. win: to give back, 0 - none */
++static u32 reach(u32 bus, u32 len, u32 *win)
++{
++    u32 k = op_bus_kind(bus, len), w = 0, i;
++
++    *win = 0;
++    if (k == OP_BUS_DIRECT)
++        return op_direct(bus);
++    if (k != OP_BUS_WINDOW)
++        return 0;
++    for (i = 0; i < 6 && !(w = drv_fw_win_map(bus, WIN_NOWAIT)); i++)
++        drv_sleep(1);                       /* the windows' semaphore: taken by another user for a moment */
++    if (w && !op_win_ok(bus, w)) {
++        drv_fw_win_unmap(w);
++        w = 0;
++    }
++    return *win = w;
++}
++
++static int put(u32 bus, u32 bytes, u32 word)   /* across a bank too */
++{
++    volatile u32 *p;
++    u32 n, i, win;
++
++    while (bytes) {
++        n = OP_BANK - (bus & OP_BANK_MASK);
++        if (n > bytes)
++            n = bytes;
++        p = (volatile u32 *)reach(bus, n, &win);
++        if (!p)
++            return -1;
++        for (i = 0; i < n / 4; i++)
++            p[i] = word;
++        if (win)
++            drv_fw_win_unmap(win);
++        bus += n;
++        bytes -= n;
++    }
++    return 0;
++}
++
++/* The columns [a, a + an) and [b, b + bn) (bytes) of `rows` rows from bus on */
++static int sides(u32 bus, u32 pitch, u32 rows, u32 a, u32 an, u32 b, u32 bn, u32 word)
++{
++    volatile u32 *p, *q;
++    u32 at, n, y, i, win;
++
++    while (rows) {
++        n = (OP_BANK - (bus & OP_BANK_MASK)) / pitch;
++        if (n > ROWS)
++            n = ROWS;
++        if (n > rows)
++            n = rows;
++        if (!n) {                           /* this row lies across a bank: a window shows one */
++            if (put(bus + a, an, word) || put(bus + b, bn, word))
++                return -1;
++            n = 1;
++        } else {
++            at = reach(bus, n * pitch, &win);
++            if (!at)
++                return -1;
++            for (y = 0; y < n; y++) {
++                p = (volatile u32 *)(at + y * pitch + a);
++                q = (volatile u32 *)(at + y * pitch + b);
++                for (i = 0; i < an / 4; i++)
++                    p[i] = word;
++                for (i = 0; i < bn / 4; i++)
++                    q[i] = word;
++            }
++            if (win)
++                drv_fw_win_unmap(win);
++        }
++        bus += n * pitch;
++        rows -= n;
++    }
++    return 0;
++}
++
++static u32 paint(u8 *h, s32 level)
++{
++    const u32 *d = 0;
++    const u16 *s;
++    u32 i, w, height, pitch, bus, word = level > 0 ? WHITE : BLACK, end;
++    bd_ring g;
++
++    if (drv_fw_job_wait(h))
++        return BD_PASS;
++    for (i = 0; i < BUFS && !d; i++)
++        if (*(const u32 *)(h + H_BUFS + BUF_BYTES * i + 76) == BUF_FRAME)
++            d = (const u32 *)(h + H_BUFS + BUF_BYTES * i);
++    if (!d)
++        return BD_NO_FRAME;
++    s = (const u16 *)d;                     /* +8 the format, +10 the row in pixels, +12, +14 the size, +16, +18 its place */
++    w = s[6];
++    height = s[7];
++    pitch = s[5] * 2u;
++    if (s[4] != F_YC422 || w < 640 || w > s[5] || (w | s[5] | s[8]) & 1 || !cg_shape(1, w, height) ||
++        s[8] + w > s[5] || (d[0] & 3) || !op_inside(d[0], d[16], d[18], pitch * (s[9] + height)))
++        return BD_FRAME;
++    g = bd_make(h[H_SHAPE], level, w, height, 1);
++    bus = d[0] + pitch * s[9];
++    end = g.in.y + g.in.h;
++    if (drv_fw_fill(pitch * (g.in.y - g.out.y), word, bus + pitch * g.out.y) ||
++        drv_fw_fill(pitch * (g.out.y + g.out.h - end), word, bus + pitch * end))
++        return BD_FILL;
++    i = 2 * s[8];
++    if (sides(bus + pitch * g.in.y, pitch, g.in.h, i + 2 * g.out.x, 2 * (g.in.x - g.out.x), i + 2 * (g.in.x + g.in.w),
++              2 * (g.out.x + g.out.w - g.in.x - g.in.w), word))
++        return BD_WINDOW;
++    return BD_OK;
++}
++
++/* The step (thunks.s drv_tramp_border), the job's task: its end as the stock steps leave it */
++u32 drv_border_step(u8 *h)
++{
++    u32 t0 = drv_ticks(), k;
++    s32 level;
++
++    if (!h)
++        return 0;
++    level = drv_grain_border(h);
++    if (level) {
++        last_why = paint(h, level);
++        last_us = drv_ticks_since(t0);
++        painted++;
++    }
++    k = *(const u16 *)(h + H_STEP);
++    if (k < STEPS)
++        *(u32 *)(h + H_STEPS + 12 * k + 8) = 0;
++    return 0;
++}
++
++/* The core task's log */
++void drv_border_stats(u32 *n, u32 *us, u32 *why)
++{
++    *n = painted;
++    *us = last_us;
++    *why = last_why;
++}
+diff --git a/src/platform/om5m2/fw1100/borderg.h b/src/platform/om5m2/fw1100/borderg.h
+new file mode 100644
+index 0000000..98dfb03
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/borderg.h
+@@ -0,0 +1,120 @@
++/* A border inside the picture that is left after the shape is cut (borderdrv.c paints it on the still, stillmask.h's
++ * masks show it in Live View): where the picture lies in the 4:3 frame, how wide the border is, and how much of a mask's
++ * sample it covers. Plain C, the host test runs it.
++ * Levels -5..-1 black, 1..5 white: 1.5 to 7.5 % of the picture's short side, the same width on all four sides */
++#ifndef BORDERG_H
++#define BORDERG_H
++#include "omk_types.h"
++#include "cropgeom.h"
++
++#define BD_MAX 5
++
++typedef struct {
++    u32 x, y, w, h;
++} bd_rect;
++
++/* The shape id as it is cut now (6 and 7 the crops') */
++static inline void bd_ratio(u32 id, u32 *num, u32 *den)
++{
++    const u8 *r = id == CG_ID_XPAN ? cg_crop[OMK_CROP_XPAN] : id == CG_ID_21_9 ? cg_crop[OMK_CROP_21_9] :
++                  cg_stock[id >= 1 && id <= CG_IDS ? id : 1];
++
++    *num = r[0];
++    *den = r[1];
++}
++
++/* The picture of shape id in a 4:3 frame of w x h, in the middle, its sides to `step` as the size tables round them: the
++ * heights to 8 (16 a crop's), the widths to 16. step 0 - not rounded */
++static inline bd_rect bd_area(u32 id, u32 w, u32 h, int round)
++{
++    bd_rect r = {0, 0, w, h};
++    u32 num, den, s;
++
++    bd_ratio(id, &num, &den);
++    if (w * den > h * num) {                /* narrower than the frame: its whole height */
++        r.w = h * num / den;
++        if (round)
++            r.w = (r.w + 8) & ~15u;
++    } else if (w * den < h * num) {
++        r.h = w * den / num;
++        s = id == CG_ID_XPAN || id == CG_ID_21_9 ? 16 : 8;
++        if (round)
++            r.h = (r.h + s / 2) & ~(s - 1);
++    }
++    if (r.w > w)
++        r.w = w;
++    if (r.h > h)
++        r.h = h;
++    r.x = ((w - r.w) / 2) & ~1u;
++    r.y = ((h - r.h) / 2) & ~1u;
++    return r;
++}
++
++/* The border's width, even */
++static inline u32 bd_width(s32 level, u32 w, u32 h)
++{
++    u32 n = (u32)(level < 0 ? -level : level), s = w < h ? w : h;
++
++    if (!n)
++        return 0;
++    if (n > BD_MAX)
++        n = BD_MAX;
++    n = ((s * (n * 983) >> 16) + 1) & ~1u;
++    return n < 2 ? 2 : n;
++}
++
++/* The frame with the picture and the border inside it. out: the painted ring's outer edge, a little past the cut on the
++ * sides that have room (32 rows, 32 columns): the small previews are cut from another size and would show a line of the
++ * picture there */
++typedef struct {
++    bd_rect in, out;
++} bd_ring;
++
++static inline bd_ring bd_make(u32 id, s32 level, u32 w, u32 h, int round)
++{
++    bd_rect a = bd_area(id, w, h, round);
++    u32 b = bd_width(level, a.w, a.h), dx = a.x < 32 ? a.x : 32, dy = a.y < 32 ? a.y : 32;
++    bd_ring g;
++
++    g.in.x = a.x + b;
++    g.in.y = a.y + b;
++    g.in.w = a.w - 2 * b;
++    g.in.h = a.h - 2 * b;
++    g.out.x = a.x - dx;
++    g.out.y = a.y - dy;
++    g.out.w = a.w + 2 * dx;
++    g.out.h = a.h + 2 * dy;
++    return g;
++}
++
++/* ---- the masks: 160 x 120 samples over a frame of 5120 x 3840, a sample 32 x 32 ---- */
++#define BD_CELL 32u
++#define BD_FRAME_W 5120u
++#define BD_FRAME_H 3840u
++#define BD_DIM 358u                         /* outside the picture, in Live View: 35 % of 1024 */
++
++static inline u32 bd_over(u32 cell, u32 from, u32 len)   /* how much of a cell's 32 lies in [from, from + len) */
++{
++    u32 lo = cell * BD_CELL, hi = lo + BD_CELL, a = lo > from ? lo : from, b = hi < from + len ? hi : from + len;
++
++    return b > a ? b - a : 0;
++}
++
++/* Sample x, y: 0..1024 of it in the picture inside the border (*in), in the border and picture together (*all) */
++static inline void bd_cover(const bd_ring *g, const bd_rect *area, u32 x, u32 y, u32 *in, u32 *all)
++{
++    *in = bd_over(x, g->in.x, g->in.w) * bd_over(y, g->in.y, g->in.h);
++    *all = bd_over(x, area->x, area->w) * bd_over(y, area->y, area->h);
++}
++
++/* 1 - the sample or a neighbour of it holds some of the border: a still's mask is full there, so that the mask, drawn
++ * between the samples' middles, leaves the border as it is painted */
++static inline int bd_touch(const bd_ring *g, u32 x, u32 y)
++{
++    u32 x0 = x ? x - 1 : 0, y0 = y ? y - 1 : 0;
++
++    return x0 * BD_CELL < g->in.x || (x + 2) * BD_CELL > g->in.x + g->in.w || y0 * BD_CELL < g->in.y ||
++           (y + 2) * BD_CELL > g->in.y + g->in.h;
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
+index cdbd45c..88a2ed4 100644
+--- a/src/platform/om5m2/fw1100/cropdrv.c
++++ b/src/platform/om5m2/fw1100/cropdrv.c
+@@ -257,6 +257,16 @@ u32 drv_crop_now(void)
+     return crop_now();
+ }
+ 
++u32 drv_shape_now(void)
++{
++    u32 crop = crop_now(), a;
++
++    if (crop)
++        return cg_id(crop);
++    a = drv_setting_read(ID_ASPECT);
++    return a >= 1 && a <= CG_IDS ? a : 1;
++}
++
+ /* The shooting parameters' reader (any task, maybe another CPU), S complete */
+ void drv_crop_still(u8 *s)
+ {
+diff --git a/src/platform/om5m2/fw1100/fw.ld b/src/platform/om5m2/fw1100/fw.ld
+index 31def51..4f41bed 100644
+--- a/src/platform/om5m2/fw1100/fw.ld
++++ b/src/platform/om5m2/fw1100/fw.ld
+@@ -169,6 +169,7 @@ fw_iw_alloc = 0x604132e0;               /* d0 length, d1 flags (bit 0 the free r
+                                            [],4. Under the heap lock 513 (0xa264050e bit 0, not recursive) */
+ fw_iw_free = 0x604132fa;                /* d0 the address as given; no result (the heap's free count +80 tells); [],4 */
+ fw_job_wait = 0x6038a70c;               /* wait for the pass of the step before: a0 h -> d0 (u16); [a2],8 (0x6038c850) */
++fw_fill = 0x603876fb;                   /* memory fill by the image engine: d0 bytes, d1 word, a0 bus -> d0; [d2,d3,a2,a3],56 */
+ fw_win_map = 0x60411572;                /* image memory window: d0 bus, d1 flags -> d0 window or 0; [d2,d3,a2,a3],48 */
+ fw_win_unmap = 0x604116a1;              /* its release: d0 window -> d0 (0 - error); [d2,d3,a2,a3],52 */
+ fw_job_cancel = 0x6038a8a5;             /* the job's cancel check: a0 P, a1 &u16 -> d0 u8; [a2],8 */
+diff --git a/src/platform/om5m2/fw1100/graindrv.c b/src/platform/om5m2/fw1100/graindrv.c
+index cd54449..c9f0b9f 100644
+--- a/src/platform/om5m2/fw1100/graindrv.c
++++ b/src/platform/om5m2/fw1100/graindrv.c
+@@ -276,6 +276,7 @@ typedef struct {
+     u32 key, ring;                          /* the job's own key; its shot number (the ring entry W completes) */
+     u32 route, chroma, tag;                 /* DRV_GRAIN_*, the chroma gain and the tag the job was created with */
+     u32 t0;                                 /* drv_ticks at W: the job's time to H3 */
++    s32 border;                             /* the subject's border, painted before that pass (borderdrv.c) */
+     u32 smask;                              /* the subject's masks on its pass to the outputs (W; wl_after clears it when
+                                                it puts no pass of ours) */
+ } tex_live_t;
+@@ -321,6 +322,11 @@ typedef struct {
+      * stills take them too; the descriptor for input C. The core task writes under drv_lock, key last; S counts */
+     u32 lm_key, lm_cur, lm_buf[2], lm_code, lm_case, smask;
+     u32 lm_desc[16];
++    /* ... on its stills: the same buffer and case, but while the subject has a border (borderdrv.c), which Live View has in
++     * its mask and the still in its picture: then buffers of their own. border: the level, 0 none */
++    u32 sm_cur, sm_buf[2], sm_code, sm_case;
++    u32 sm_desc[16];
++    s32 border;
+     u32 lm_gave[CPUS], lm_zoom[CPUS], lm_sgave[CPUS], lm_skind[CPUS];
+     /* core.stills_ready (drv_still_hold): the job keys whose stills wait at W (bits 1 << key; the core task and the
+      * power hooks write, W reads); W's counts: stills that waited, released by the ceiling, the last one's key and wait,
+@@ -455,16 +461,16 @@ static u32 sel_mask(volatile tex_t *t, const u8 *ctx, const u8 *B, u32 stock, u3
+ 
+         for (i = 0; i < TEX_LIVE && !(t->live[i].h == h && t->live[i].smask); i++)
+             ;
+-        if (i < TEX_LIVE && (!*(const u16 *)(B + eo) || *(const u16 *)(B + eo) == t->lm_code)) {
++        if (i < TEX_LIVE && (!*(const u16 *)(B + eo) || *(const u16 *)(B + eo) == t->sm_code)) {
+             d = (u32 *)(B + (k3 ? B_MASK3 : B_MASK));
+             for (j = 0; j < 16; j++)
+-                d[j] = t->lm_desc[j];
+-            *(u16 *)(B + eo) = (u16)t->lm_code;
++                d[j] = t->sm_desc[j];
++            *(u16 *)(B + eo) = (u16)t->sm_code;
+             if (!*(const u16 *)(B + zo))
+                 *(u16 *)(B + zo) = 0x400;
+             TEX_COUNT(t->lm_sgave[cpu]);
+             TEX_COUNT_OR(t->lm_skind[cpu], 1u << (B[B_KIND] & 7));
+-            return t->lm_case;
++            return t->sm_case;
+         }
+     }
+     return 0;
+@@ -615,6 +621,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+     volatile tex_fill_t *f = 0;
+     u32 slot, e = 0, seq, st, what, rec, t0, builds, i, mode, gain = 0, fill = 0, route = 0, chroma = 0, tag = 0;
+     u32 stale = 0, age, oldest, smask = 0, bare = 0;
++    s32 border = 0;
+     u16 par[3];
+ 
+     what = tex_check(h);
+@@ -665,12 +672,12 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         chroma = t->chroma;
+         tag = t->tag;
+         if (*(const u32 *)(h + H_KEY) != t->key && t->lm_key == *(const u32 *)(h + H_KEY))
+-            smask = t->smask;               /* the subject's masks on its pass to the outputs */
+-        if (smask && !gain && route != DRV_GRAIN_GF)
++            smask = t->smask, border = t->border;   /* the subject's masks on its pass to the outputs, its border */
++        if ((smask || border) && !gain && route != DRV_GRAIN_GF)
+             route = DRV_GRAIN_LIST;         /* the masks alone: the list, no texture */
+         if (*(const u32 *)(h + H_KEY) != t->key && (!t->prof || route == DRV_GRAIN_GF))
+             what = T_SUBJECT;               /* changed since tex_job; the subject never on the grain film's list */
+-        else if (smask && !gain)
++        else if ((smask || border) && !gain)
+             bare = 1;                       /* no texture, so no tile needed */
+         else if (!t->ready || e >= DRV_GRAIN_GENS || (!gain && route != DRV_GRAIN_LIST))
+             what = T_NOTREADY;
+@@ -686,6 +693,7 @@ static inline __attribute__((always_inline)) u32 tex_take(volatile tex_t *t, u8
+         t->live[slot].chroma = chroma;
+         t->live[slot].tag = tag;
+         t->live[slot].smask = smask;
++        t->live[slot].border = route != DRV_GRAIN_GF ? border : 0;
+         t->live[slot].t0 = drv_ticks();
+         t->live[slot].h = (u32)h;
+     }
+@@ -780,7 +788,7 @@ static u32 tex_job(volatile tex_t *t, const u8 *h, u32 *cpu)
+     if (key == t->key) {
+         if (!t->gain || !drv_look_active())
+             return 0;                       /* not the look's still, or its strength is Off */
+-    } else if (!t->key2 || key != t->key2 || !t->prof || (!t->gain && !(t->smask && t->lm_key == key)) ||
++    } else if (!t->key2 || key != t->key2 || !t->prof || (!t->gain && !((t->smask || t->border) && t->lm_key == key)) ||
+                t->route == DRV_GRAIN_GF || drv_look_active()) {
+         return 0;                           /* the subject's still only while it is in force with grain or masks, on the
+                                                mask route (its list never ran on the grain film's) */
+@@ -809,7 +817,7 @@ static int plain_job(volatile tex_t *t, const u8 *h)
+     if (key == t->key)
+         return !t->gain && drv_look_active();
+     return t->key2 && key == t->key2 && t->prof && (!t->gain || t->route == DRV_GRAIN_GF) && !drv_look_active() &&
+-           key != MASK_KEY && !(t->smask && t->lm_key == key && t->route != DRV_GRAIN_GF);
++           key != MASK_KEY && !((t->smask || t->border) && t->lm_key == key && t->route != DRV_GRAIN_GF);
+ }
+ 
+ /* core.stills_ready: a still whose key is held waits here, in the job creator's task before the job's list is built
+@@ -954,12 +962,14 @@ void drv_grain_wl_after(u8 *h)
+      * alone). The step is added here, after the development 0x901 and before the selector adds its own (0x6038a565 reads
+      * the count): the plain one, since the shading callback of the stock one reads the map h+14236 that only the setup
+      * of key 12 builds. Room for it and for the selector's step */
+-    if (t->live[i].route != DRV_GRAIN_GF && n && n + 2 <= STEPS && !(list & LIST_OUT) &&
++    if (t->live[i].route != DRV_GRAIN_GF && n && n + 4 <= STEPS && !(list & LIST_OUT) &&
+         *(const u32 *)(h + H_STEPS + 12 * (n - 1)) == STEP_M901) {
+         /* The phase `raw`'s step F goes in first, right after the development 0x901: it waits for that pass, the pass
+          * to the outputs after it finds it ended. The subject's masks: our pass to the outputs, which S gives the mask */
+         if (fxr)
+             put_step(h, n++, drv_fxr_frame_fn());
++        if (t->live[i].border && drv_border_want(h))   /* on the finished frame, before anything is cut from it */
++            put_step(h, n++, (u32)drv_tramp_border);
+         if (t->live[i].smask) {
+             put_step(h, n++, (u32)drv_tramp_mask_out);
+         } else {
+@@ -1452,48 +1462,84 @@ static u32 mask_buf(void)
+     return a;
+ }
+ 
++/* The level of the border on the job h, 0 - none (borderdrv.c, the job's own step) */
++s32 drv_grain_border(const u8 *h)
++{
++    volatile tex_t *t = tex();
++    u32 i;
++
++    for (i = 0; t && i < TEX_LIVE; i++)
++        if (t->live[i].h == (u32)h)
++            return t->live[i].border;
++    return 0;
++}
++
++static void mask_desc(volatile u32 *d, u32 buf)
++{
++    u32 k;
++
++    for (k = 0; k < 16; k++)
++        d[k] = 0;
++    d[2] = LM_FORMAT;
++    d[3] = LM_SIZE;
++    d[4] = LM_SIZE;
++    d[6] = LM_MIDDLE;
++    d[0] = buf + DRV_UNCACHED;              /* the uncached alias, as the stock descriptors hold */
++}
++
+ /* Core task: see omk_drv.h */
+-int drv_grain_masks(u32 key, s32 shade, u32 pin, u32 edge, u32 form)
++int drv_grain_masks(u32 key, const drv_masks *in)
+ {
+     volatile tex_t *t = tex();
+-    u32 st, k, next, u;
++    lv_masks m;
++    u32 st, k, next, snext, live, still, own;
+ 
+     if (!t || install_rc)
+         return -2;
+-    if (shade < -5 || shade > 5 || pin > 5 || edge > 5 || form > LV_FORM_MAX ||
+-        (key && key != OM5M2_KEY_COLOR_CREATOR && key != OM5M2_KEY_COLOR_PROFILE && key != OM5M2_KEY_MONO_PROFILE))
++    if (in && (in->shade < -5 || in->shade > 5 || in->pin > 5 || in->edge > 5 || in->form > LV_FORM_MAX ||
++               in->border < -BD_MAX || in->border > BD_MAX || in->shape > CG_IDS))
+         return -1;
+-    if (!key || (!shade && !pin && !edge && !form)) {
++    if (key && key != OM5M2_KEY_COLOR_CREATOR && key != OM5M2_KEY_COLOR_PROFILE && key != OM5M2_KEY_MONO_PROFILE)
++        return -1;
++    if (in) {
++        m.shade = in->shade;
++        m.pin = in->pin;
++        m.edge = in->edge;
++        m.form = in->form;
++        m.border = in->border;
++        m.shape = in->shape ? in->shape : 1;
++    }
++    if (!key || !in || !(live = lv_kind(&m, 0))) {
+         st = drv_lock();
+         t->lm_key = 0;
+         t->smask = 0;
++        t->border = 0;
+         drv_unlock(st);
+         return 0;
+     }
++    still = lv_kind(&m, 1);
++    own = m.border && still;                /* the stills' mask is not Live View's */
+     for (k = 0; k < 2; k++)
+-        if (!t->lm_buf[k] && !(t->lm_buf[k] = mask_buf()))
++        if ((!t->lm_buf[k] && !(t->lm_buf[k] = mask_buf())) || (own && !t->sm_buf[k] && !(t->sm_buf[k] = mask_buf())))
+             return -3;
+     next = t->lm_key ? t->lm_cur ^ 1 : t->lm_cur;   /* the one no pass reads now */
+-    u = t->lm_buf[next] + DRV_UNCACHED;
+-    if (edge)                               /* White Edge: its weights (one case a pass: the gains not with it) */
+-        lv_edge_fill((volatile u32 *)u, edge);
+-    else
+-        lv_mask_fill((volatile u32 *)u, shade, pin, form);
++    snext = t->sm_cur ^ 1;
++    lv_fill((volatile u32 *)(t->lm_buf[next] + DRV_UNCACHED), &m, 0);
++    if (own)
++        lv_fill((volatile u32 *)(t->sm_buf[snext] + DRV_UNCACHED), &m, 1);
+     st = drv_lock();
+     t->lm_key = 0;                          /* S reads the key first */
+-    t->lm_desc[1] = 0;
+-    t->lm_desc[2] = LM_FORMAT;
+-    t->lm_desc[3] = LM_SIZE;
+-    t->lm_desc[4] = LM_SIZE;
+-    t->lm_desc[5] = 0;
+-    t->lm_desc[6] = LM_MIDDLE;
+-    for (k = 7; k < 16; k++)
+-        t->lm_desc[k] = 0;
+-    t->lm_desc[0] = u;                      /* the uncached alias, as the stock descriptors hold */
++    mask_desc(t->lm_desc, t->lm_buf[next]);
++    mask_desc(t->sm_desc, own ? t->sm_buf[snext] : t->lm_buf[next]);
+     t->lm_cur = next;
+-    t->lm_code = edge ? EFFECT_EDGE : EFFECT_MASK;
+-    t->lm_case = edge ? CASE_EDGE : CASE_MASK;
+-    t->smask = 1;
++    if (own)
++        t->sm_cur = snext;
++    t->lm_code = live == LV_WEIGHT ? EFFECT_EDGE : EFFECT_MASK;
++    t->lm_case = live == LV_WEIGHT ? CASE_EDGE : CASE_MASK;
++    t->sm_code = still == LV_WEIGHT ? EFFECT_EDGE : EFFECT_MASK;
++    t->sm_case = still == LV_WEIGHT ? CASE_EDGE : CASE_MASK;
++    t->smask = still != LV_NONE;
++    t->border = m.border;
+     t->lm_key = key;                        /* last */
+     drv_unlock(st);
+     return 0;
+diff --git a/src/platform/om5m2/fw1100/stillmask.h b/src/platform/om5m2/fw1100/stillmask.h
+index 1e45d50..008c5b7 100644
+--- a/src/platform/om5m2/fw1100/stillmask.h
++++ b/src/platform/om5m2/fw1100/stillmask.h
+@@ -10,6 +10,7 @@
+ #define STILLMASK_H
+ 
+ #include "omk_types.h"
++#include "borderg.h"
+ 
+ #define GND_W 160
+ #define GND_H 120
+@@ -169,29 +170,59 @@ static inline u32 form_gain(u32 x, u32 y, u32 form)
+     return 1024;
+ }
+ 
+-/* The whole mask into dst (GND_SAMPLES u16, written as words: two samples a word, the first in the low half): the
+- * vignette times Pin Hole times Shade or Frame, 1027 the full gain */
+-static inline void lv_mask_fill(volatile u32 *dst, s32 shade, u32 pin, u32 form)
++/* The masks of a subject into dst (GND_SAMPLES u16, written as words: two samples a word, the first in the low half).
++ * Two kinds, one a pass: gains (LV_GAIN: the vignette times Pin Hole times Shade or Frame, 1027 the full gain) and
++ * weights (LV_WEIGHT: White Edge, 1024 the picture alone, the rest white).
++ * A border (borderg.h; level 0 - none, shape - the photo's): in Live View (still 0) it is drawn by the mask, a black one
++ * as a gain, with what lies outside the photo dimmed, a white one as a weight; effects of the other kind are then on the
++ * photo alone (lv_kind). A still has it painted already (borderdrv.c): its mask is full there where it would change it */
++#define LV_NONE 0
++#define LV_GAIN 1
++#define LV_WEIGHT 2
++
++typedef struct {
++    s32 shade;                              /* -5..5 */
++    u32 pin, edge, form;                    /* edge: in place of the others */
++    s32 border;                             /* -5..5 */
++    u32 shape;                              /* 1..9 */
++} lv_masks;
++
++static inline u32 lv_kind(const lv_masks *m, int still)
+ {
+-    u32 x, y, a, b;
++    if (!still && m->border)
++        return m->border < 0 ? LV_GAIN : LV_WEIGHT;
++    return m->edge ? LV_WEIGHT : m->shade || m->pin || m->form ? LV_GAIN : LV_NONE;
++}
+ 
+-    for (y = 0; y < GND_H; y++)
+-        for (x = 0; x < GND_W; x += 2) {
+-            a = vig_gain(x, y, shade) * pin_gain(x, y, pin) / 1024 * form_gain(x, y, form) / 1024;
+-            b = vig_gain(x + 1, y, shade) * pin_gain(x + 1, y, pin) / 1024 * form_gain(x + 1, y, form) / 1024;
+-            *dst++ = a | b << 16;
+-        }
++static inline u32 lv_sample(const lv_masks *m, const bd_ring *g, const bd_rect *a, u32 kind, int still, u32 x, u32 y)
++{
++    u32 v, in, all, own = m->edge ? LV_WEIGHT : LV_GAIN;
++
++    if (kind != own)
++        v = kind == LV_GAIN ? GND_FULL : 1024;   /* the border alone: the effects are of the other kind */
++    else if (kind == LV_WEIGHT)
++        v = edge_weight(x, y, m->edge);
++    else
++        v = vig_gain(x, y, m->shade) * pin_gain(x, y, m->pin) / 1024 * form_gain(x, y, m->form) / 1024;
++    if (!m->border)
++        return v;
++    if (still)                              /* black stays black under a gain, white under a weight */
++        return (m->border > 0) == (kind == LV_GAIN) && bd_touch(g, x, y) ? kind == LV_GAIN ? GND_FULL : 1024 : v;
++    bd_cover(g, a, x, y, &in, &all);
++    if (kind == LV_GAIN)
++        return v * (in + (1024 - all) * BD_DIM / 1024) / 1024;
++    return v * (1024 - (all - in)) / 1024;
+ }
+ 
+-/* White Edge's mask into dst: the weights, 1024 the picture alone */
+-static inline void lv_edge_fill(volatile u32 *dst, u32 edge)
++static inline void lv_fill(volatile u32 *dst, const lv_masks *m, int still)
+ {
+-    u32 x, y;
++    bd_ring g = bd_make(m->shape, m->border, BD_FRAME_W, BD_FRAME_H, 0);
++    bd_rect a = bd_area(m->shape, BD_FRAME_W, BD_FRAME_H, 0);
++    u32 x, y, kind = lv_kind(m, still);
+ 
+     for (y = 0; y < GND_H; y++)
+         for (x = 0; x < GND_W; x += 2)
+-            *dst++ = edge_weight(x, y, edge) | edge_weight(x + 1, y, edge) << 16;
++            *dst++ = lv_sample(m, &g, &a, kind, still, x, y) | lv_sample(m, &g, &a, kind, still, x + 1, y) << 16;
+ }
+ 
+-
+ #endif
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 8eb436b..df1a1b4 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -1707,6 +1707,28 @@ _drv_tramp_fxr_frame:
+ 	clr	d0
+ 	rets
+ 
++# The border's step (borderdrv.c), called as the phase's: a0 = h, every register kept, d0 0
++	.global	_drv_tramp_border, _drv_fw_fill
++_drv_tramp_border:
++	movm	[d2,d3,a2,a3,other],(sp)
++	add	-12,sp
++	mov	a0,d0
++	call	_drv_border_step,[],0
++	add	12,sp
++	movm	(sp),[d2,d3,a2,a3,other]
++	clr	d0
++	rets
++
++# The camera's own memory fill 0x603876fb, waited for, as 0x603942bf calls it: d0 bytes, d1 the word, the bus address at
++# (12,sp) -> d0 (u16; 0 - done)
++_drv_fw_fill:
++	mov	(12,sp),a0
++	add	-4,sp
++	call	fw_fill,[d2,d3,a2,a3],56
++	add	4,sp
++	exthu	d0
++	rets
++
+ # The wait for the pass of the step before, as 0x6038c850 calls it: a0 = h -> d0 (u16; 0 - the pass ended well). d0 h
+ _drv_fw_job_wait:
+ 	mov	d0,a0
+diff --git a/src/sdk/include/omk_stillfx.h b/src/sdk/include/omk_stillfx.h
+index 62076b5..dceb303 100644
+--- a/src/sdk/include/omk_stillfx.h
++++ b/src/sdk/include/omk_stillfx.h
+@@ -26,15 +26,20 @@
+  *   the lights, art_level 1..5 its strength), Blur top and bottom or left and right (the lens type `blur`: a sharp
+  *   band across the middle, softer towards the edges). The lens types need their tables on the card (OMKIT\LENS) and
+  *   [optics] lens on; Star Light the lens's program FXO. art_level 0 - 3.
++ *   Version 4, with `ext` OMK_STILLFX_EXT4: a border inside the photo, black (-5..-1) or white (1..5), 1.5 to 7.5 % of
++ *   its short side: painted on the JPEG of a single photo (not High Res Shot, not the RAW), over the grain and the
++ *   effects, and shown in the photo Live View. There a black border and White Edge, or a white one and the other masks,
++ *   cannot be drawn together: the border is, the mask is on the photo alone.
+  * state(): OMK_STILLFX_* flags now (PENDING since OMKit patch 0022, the same version: 0 before it) */
+ #ifndef OMK_STILLFX_H
+ #define OMK_STILLFX_H
+ #include "omk_types.h"
+ 
+ #define OMK_STILLFX_SVC "core.stills_fx"
+-#define OMK_STILLFX_VERSION 3                /* 2: the masks (shading, pinhole, white_edge, form); 3: the phase `raw`'s
+-                                               extras (clarity, shape, art) */
++#define OMK_STILLFX_VERSION 4                /* 2: the masks (shading, pinhole, white_edge, form); 3: the phase `raw`'s
++                                               extras (clarity, shape, art); 4: the border */
+ #define OMK_STILLFX_EXT3 3                  /* omk_stillfx_subject.ext: version 3's fields follow */
++#define OMK_STILLFX_EXT4 4                  /* ... and version 4's */
+ #define OMK_STILLFX_SET 0x01                /* a subject is set */
+ #define OMK_STILLFX_IN_FORCE 0x02           /* ... and its stills take the effects now (the look not active) */
+ #define OMK_STILLFX_GRAIN 0x04              /* ... with the grain (its tile loaded, the mask route) */
+@@ -67,7 +72,7 @@ typedef struct omk_stillfx_subject {
+     signed char shape[4];                   /* -2..2: Bloom's radius, its threshold, Halation's radius, its threshold */
+     u8 art;                                 /* OMK_STILLFX_ART_*, 0 none */
+     u8 art_level;                           /* Soft Focus 1..4, Star Light 1..5; 0 - 3 */
+-    u8 pad;                                 /* 0 */
++    signed char border;                     /* version 4 (ext OMK_STILLFX_EXT4; 0 with EXT3): -5..-1 black, 1..5 white */
+ } omk_stillfx_subject;
+ 
+ typedef struct {
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index 81743e9..35a53e2 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -234,7 +234,7 @@ if want "the driver's parts" core; then
+ # font (one the test makes); the look's column; a picture profile's shot fields (gradation Normal, so that the contrast
+ # chooses the tone); Live ND32's and ND64's virtual values; the shifts of the sectors' data (ISP extras);
+ # the masks of a still's effects (the vignette, Pin Hole, White Edge, Shade, Frame)
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_ispshift test_stillmask; do
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_border test_ispshift test_stillmask; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ fi
+diff --git a/tests/host/test_border.c b/tests/host/test_border.c
+new file mode 100644
+index 0000000..b7391f0
+--- /dev/null
++++ b/tests/host/test_border.c
+@@ -0,0 +1,123 @@
++/* The border's step (src/platform/om5m2/fw1100/borderdrv.c, as the driver runs it) on a frame in memory, at an address of
++ * the camera's kind: every shape and level against the plain rule, pixel by pixel; the memory fill and the CPU share the
++ * ring; a frame of another format, a missing one and a failed pass are left alone. Prints "ok", or what failed */
++#include <stdio.h>
++#include <string.h>
++#include <sys/mman.h>
++#include "../../src/platform/om5m2/fw1100/borderdrv.c"
++
++#define FRAME 0xa8000000u
++#define ROW 1312u                           /* the row in pixels: 1296 and a margin */
++#define W 1296u
++#define H 972u
++#define PIC 0x55335533u
++
++static u8 h[15484] __attribute__((aligned(64)));
++static u8 *req;
++static s32 level;
++static u32 wait_rc, fill_bytes, maps;
++
++u32 drv_ticks(void) { return 0; }
++void drv_sleep(u32 ms) { (void)ms; }
++u32 drv_fw_job_wait(u8 *p) { (void)p; return wait_rc; }
++u32 drv_fw_win_map(u32 bus, u32 f) { (void)bus, (void)f; maps++; return 0; }
++u32 drv_fw_win_unmap(u32 w) { return w; }
++s32 drv_grain_border(const u8 *p) { (void)p; return level; }
++u32 drv_fw_fill(u32 bytes, u32 word, u32 at)
++{
++    u32 i;
++
++    fill_bytes += bytes;
++    for (i = 0; i < bytes / 4; i++)
++        ((u32 *)(unsigned long)at)[i] = word;
++    return 0;
++}
++
++static int check(u32 id, s32 lv)
++{
++    u32 *f = (u32 *)(unsigned long)FRAME, x, y, bad = 0, word = lv > 0 ? WHITE : BLACK;
++    bd_rect a = bd_area(id, W, H, 1);
++    bd_ring g = bd_make(id, lv, W, H, 1);
++
++    for (y = 0; y < H + 2; y++)
++        for (x = 0; x < ROW; x += 2)
++            f[(y * ROW + x) / 2] = PIC;
++    h[H_SHAPE] = (u8)id;
++    level = lv;
++    drv_border_step(h);
++    for (y = 0; y < H + 2 && !bad; y++)
++        for (x = 0; x < W; x += 2) {
++            u32 v = f[(y * ROW + x) / 2];
++            int in = x >= g.in.x && x < g.in.x + g.in.w && y >= g.in.y && y < g.in.y + g.in.h;
++            int pic = x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h;
++
++            if (in ? v != PIC : pic ? v != word : y >= H && v != PIC) {
++                fprintf(stderr, "shape %u level %d: %u,%u is %08x\n", id, lv, x, y, v);
++                bad = 1;
++                break;
++            }
++        }
++    if (g.in.y - a.y != g.in.x - a.x || a.x + a.w - g.in.x - g.in.w != g.in.x - a.x) {
++        fprintf(stderr, "shape %u level %d: the sides are not alike\n", id, lv);
++        bad = 1;
++    }
++    return bad || last_why;
++}
++
++int main(void)
++{
++    u32 *buf = (u32 *)(h + H_BUFS + BUF_BYTES * 3), id, bad = 0, n;
++    u16 *s = (u16 *)buf;
++    s32 lv;
++
++    if (mmap((void *)(unsigned long)FRAME, 0x1000000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) ==
++        MAP_FAILED) {
++        puts("ok");                         /* no such address here: nothing to test on */
++        return 0;
++    }
++    req = (u8 *)(unsigned long)(FRAME + 0xf00000);
++    req[C_FILETYPE] = FILE_JPEG;
++    *(u32 *)(h + H_REQ) = FRAME + 0xf00000;
++    if (!drv_border_want(h) || (h[H_P22] = 1, drv_border_want(h)) || (h[H_P22] = 0, req[C_FILETYPE] = 2, drv_border_want(h)))
++        bad = 1, fprintf(stderr, "which jobs have a border\n");
++    buf[19] = BUF_FRAME;
++    buf[0] = buf[16] = FRAME;
++    buf[18] = ROW * 2 * (H + 2);
++    s[4] = F_YC422;
++    s[5] = ROW;
++    s[6] = W;
++    s[7] = H;
++    for (id = 1; id <= 9 && !bad; id++)
++        for (lv = -5; lv <= 5 && !bad; lv++)
++            if (lv)
++                bad |= check(id, lv);
++    if (!fill_bytes)
++        bad = 1;
++    n = fill_bytes;
++    level = 3;
++    s[4] = 0x304;
++    drv_border_step(h);
++    bad |= last_why != BD_FRAME;
++    s[4] = F_YC422;
++    buf[18] = 1000;
++    drv_border_step(h);
++    bad |= last_why != BD_FRAME;
++    buf[18] = ROW * 2 * H;
++    buf[19] = 0x1001;
++    drv_border_step(h);
++    bad |= last_why != BD_NO_FRAME;
++    buf[19] = BUF_FRAME;
++    wait_rc = 1;
++    drv_border_step(h);
++    bad |= last_why != BD_PASS;
++    wait_rc = 0;
++    buf[0] = buf[16] = 0xb8000000u;         /* a window that never comes: said, the step ends */
++    if (sides(0xb8000000u, 64, 4, 0, 8, 32, 8, 0) != -1 || !maps)
++        bad = 1;
++    buf[0] = buf[16] = FRAME;
++    if (fill_bytes != n)
++        bad = 1, fprintf(stderr, "painted where it must not\n");
++    if (!bad)
++        puts("ok");
++    return bad != 0;
++}
+diff --git a/tests/host/test_grain.c b/tests/host/test_grain.c
+index 44ff572..4892e6b 100644
+--- a/tests/host/test_grain.c
++++ b/tests/host/test_grain.c
+@@ -98,18 +98,30 @@ int drv_grain_subject(u32 key, u32 on)
+ }
+ 
+ static u32 masks_key = ~0u, masks_calls, masks_pin;
+-static s32 masks_shade;
++static s32 masks_shade, masks_border;
++static u32 masks_shape, shape_now = 1;
+ static int masks_rc;
+ 
+-int drv_grain_masks(u32 key, s32 shade, u32 pin, u32 edge, u32 form)
++u32 drv_shape_now(void)
++{
++    return shape_now;
++}
++
++void drv_border_stats(u32 *n, u32 *us, u32 *why)
++{
++    *n = *us = *why = 0;
++}
++
++int drv_grain_masks(u32 key, const drv_masks *m)
+ {
+-    (void)edge, (void)form;
+     masks_calls++;
+     if (masks_rc && key)
+         return masks_rc;
+     masks_key = key;
+-    masks_shade = shade;
+-    masks_pin = pin;
++    masks_shade = m ? m->shade : 0;
++    masks_pin = m ? m->pin : 0;
++    masks_border = m ? m->border : 0;
++    masks_shape = m ? m->shape : 0;
+     return 0;
+ }
+ 
+@@ -510,6 +522,25 @@ static void subject_case(void)
+     s.art_level = 6;
+     CHECK(sfx->subject(&x, &s) == -1);
+     s.art_level = 4;
++    /* version 4 (its own ext): the border, in the photo's shape; alone it is masks enough for the list with our pass */
++    s.border = -2;
++    CHECK(sfx->subject(&x, &s) == -1);                      /* EXT3: the byte is 0 */
++    s.ext = OMK_STILLFX_EXT4;
++    s.border = 6;
++    CHECK(sfx->subject(&x, &s) == -1);
++    s.border = -2;
++    shape_now = 3;
++    CHECK(sfx->subject(&x, &s) == 0 && masks_key == 11 && masks_border == -2 && masks_shape == 3 && !masks_shade);
++    n = masks_calls;
++    grain_service(5450);
++    CHECK(masks_calls == n);
++    shape_now = 6;                                          /* another shape: the mask again */
++    grain_service(5460);
++    CHECK(masks_calls == n + 1 && masks_shape == 6);
++    s.border = 0;
++    shape_now = 1;
++    CHECK(sfx->subject(&x, &s) == 0 && masks_key == 0);
++    s.ext = OMK_STILLFX_EXT3;
+     CHECK(sfx->subject(&x, &s) == 0);
+     n = grain_subject_extra();
+     CHECK(FXSX_CLARITY(n) == -2 && FXSX_SHAPE(n, 1) == 1 && FXSX_SHAPE(n, 0) == 0 && FXSX_STAR(n) == 4);
+diff --git a/tests/host/test_stillmask.c b/tests/host/test_stillmask.c
+index a1f8616..41be6e6 100644
+--- a/tests/host/test_stillmask.c
++++ b/tests/host/test_stillmask.c
+@@ -3,6 +3,7 @@
+  * stops at -5 and at most a stop at +5; Pin Hole full in the middle, darker outwards and with the level, round; White
+  * Edge the picture alone in the middle, less of it at the edges, reaching further in with the level; Shade clear in the
+  * middle and about 2.5 stops at its ends; Frame a black border with the inside full; the effects multiplied together.
++ * A border in every shape: drawn in Live View, all four sides, the still's mask full where it would change it.
+  * Prints "ok", or what failed. */
+ #include <stdio.h>
+ #include "omk_types.h"
+@@ -18,6 +19,28 @@ static u32 at(u32 x, u32 y)
+     return (m[(y * GND_W + x) / 2] >> ((x & 1) * 16)) & 0xffff;
+ }
+ 
++static void lv_mask_fill(volatile u32 *d, s32 shade, u32 pin, u32 form)
++{
++    lv_masks k = {shade, pin, 0, form, 0, 1};
++
++    if (lv_kind(&k, 0))
++        lv_fill(d, &k, 0);
++    else
++        for (pin = 0; pin < GND_SAMPLES / 2; pin++)
++            d[pin] = GND_FULL * 0x10001u;
++}
++
++static void lv_edge_fill(volatile u32 *d, u32 edge)
++{
++    lv_masks k = {0, 0, edge, 0, 0, 1};
++
++    if (edge)
++        lv_fill(d, &k, 0);
++    else
++        for (edge = 0; edge < GND_SAMPLES / 2; edge++)
++            d[edge] = 1024 * 0x10001u;
++}
++
+ int main(void)
+ {
+     u32 x, y, g;
+@@ -118,6 +141,54 @@ int main(void)
+         if (at(GND_W / 2, GND_H / 2) < GND_FULL - 2 || at(0, 0))
+             FAIL("frame with the vignette");
+     }
++    {   /* the border (version 4): in Live View by the mask, on a still only kept clear of the mask */
++        static const u32 shapes[] = {1, 2, 3, 4, 5, 6, 7, 9};
++        u32 i;
++        s32 lv;
++
++        for (i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
++            for (lv = -5; lv <= 5; lv++) {
++                lv_masks k = {0, 0, 0, 0, lv, shapes[i]};
++                bd_rect a = bd_area(shapes[i], BD_FRAME_W, BD_FRAME_H, 0);
++                bd_ring g = bd_make(shapes[i], lv, BD_FRAME_W, BD_FRAME_H, 0);
++                u32 ax = a.x / BD_CELL + 1, ay = a.y / BD_CELL + 1;   /* samples wholly in the border */
++                u32 full = lv < 0 ? GND_FULL : 1024;
++
++                if (!lv) {
++                    if (lv_kind(&k, 0) || lv_kind(&k, 1))
++                        FAIL("no border, a mask");
++                    continue;
++                }
++                if (lv_kind(&k, 1) || lv_kind(&k, 0) != (lv < 0 ? LV_GAIN : LV_WEIGHT))
++                    FAIL("border %d alone: the kinds", lv);
++                lv_fill(m, &k, 0);
++                if (at(GND_W / 2, GND_H / 2) != full)
++                    FAIL("border %d shape %u: the middle %u", lv, shapes[i], at(GND_W / 2, GND_H / 2));
++                if (g.in.x - a.x >= 3 * BD_CELL && (at(ax, GND_H / 2) || at(GND_W - 1 - ax, GND_H / 2) ||
++                                                    at(GND_W / 2, ay) || at(GND_W / 2, GND_H - 1 - ay)))
++                    FAIL("border %d shape %u: not drawn on each side", lv, shapes[i]);
++                if (a.y >= 2 * BD_CELL && at(GND_W / 2, 0) != (lv < 0 ? GND_FULL * BD_DIM / 1024 : 1024))
++                    FAIL("border %d shape %u: outside the picture %u", lv, shapes[i], at(GND_W / 2, 0));
++                k.shade = -5;
++                lv_fill(m, &k, 1);          /* the still with the vignette: under a white border full, a black one as is */
++                x = g.in.x / BD_CELL;
++                if (lv > 0 && (at(x, GND_H / 2) != GND_FULL || at(0, 0) != GND_FULL))
++                    FAIL("border %d shape %u: the still's mask reaches the border", lv, shapes[i]);
++                if (lv < 0 && at(0, 0) > GND_FULL / 4)
++                    FAIL("border %d: the vignette taken off under black", lv);
++                if (at(GND_W / 2, GND_H / 2) != GND_FULL)
++                    FAIL("border %d: the still's middle", lv);
++                if (lv_kind(&k, 0) != (lv < 0 ? LV_GAIN : LV_WEIGHT))
++                    FAIL("border %d with the vignette: Live View's kind", lv);
++                k.shade = 0;
++                k.edge = 5;
++                if (lv_kind(&k, 1) != LV_WEIGHT)
++                    FAIL("border %d with White Edge: the still's kind", lv);
++                lv_fill(m, &k, 1);
++                if (lv < 0 && at(0, 0) != 1024)
++                    FAIL("border %d: White Edge over black", lv);
++            }
++    }
+     if (!bad)
+         puts("ok");
+     return bad;
+-- 
+2.43.0
+
