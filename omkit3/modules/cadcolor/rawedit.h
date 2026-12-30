@@ -72,6 +72,7 @@ static void raw_colour(int i, caddrv_raw *o)
     base_from(&preview, r.x);
     film_cells(&r.look, preview.cells);
     shift_of(&r.look, &preview.shot_ab, &preview.shot_gm);
+    rest_from(&preview, r.x, r.v[EV_SHARP]);
     preview.wb_ab = preview.wb_gm = 0;      /* the camera develops with the recipe's own white balance */
     preview.wb_kr = preview.wb_kb = 0;
 }

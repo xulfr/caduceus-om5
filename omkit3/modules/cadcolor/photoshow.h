@@ -197,7 +197,7 @@ static int ph_noted(prof_t *p)
     const struct pn_note *n=&ph.note;
     u32 i;
     for(i=0;i<sizeof(*p);i++)((u8 *)p)[i]=0;
-    if(!(ph.info.has&PJ_HAS_COMMENT)||!(ph.info.has&PJ_HAS_MODE)||!pn_read(ph.info.comment,PJ_COMMENT,&ph.note)||
+    if(!(ph.info.has&PJ_HAS_COMMENT)||!(ph.info.has&PJ_HAS_MODE)||!pn_read(ph.info.comment,PN_MAX,&ph.note)||
        ph.info.mode!=(n->slot?PJ_M_CP1-1+n->slot:PJ_M_CC))return 0;
     for(i=0;i<12;i++){p->hue[i]=n->hue[i];p->light[i]=n->light[i];}
     for(i=0;i<COL_MIX;i++)p->mix[i]=n->mix[i];

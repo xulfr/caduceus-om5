@@ -8,11 +8,14 @@
 const SECTORS = ['Yellow', 'Orange', 'Orange-red', 'Red', 'Magenta', 'Violet', 'Blue', 'Blue-cyan', 'Cyan', 'Green-cyan', 'Green', 'Yellow-green'];
 const SWATCH = ['#f2d600', '#f59a00', '#f05a00', '#e0102a', '#d4157a', '#7a33cc', '#2a4fd8', '#1f8fe0', '#12b8c8', '#10b87a', '#3aa935', '#a3c81e'];
 const BANK = typeof module !== 'undefined' ? require('./bank.js') : LookBank;   // the other two cameras' files
+const CODE = typeof module !== 'undefined' ? require('./photocode.js') : PhotoCode;   // the recipe in a photo
 const MAX_FILMS = 10, NAME_MAX = 12;
 // What a save makes: the file's name, how many looks it holds, where it goes
 const TARGETS = {
   om5: { file: 'STUDIO.BIN', max: MAX_FILMS, make: (films) => looksBin(films.map(forStudioBin)), put: 'On the SD card, replace the one in OMKIT/CADCOLOR.',
     hint: 'For the current release of Caduceus for OM-5. Put it in the folder OMKIT/CADCOLOR, over the one there. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
+  recipes: { file: 'RECIPES.TXT', max: 32, make: CODE.recipesTxt, put: 'On the SD card: OMKIT/CADCOLOR.',
+    hint: 'Whole recipes with every setting Studio has, for the release after v0.3.0-alpha1. Put it in the folder OMKIT/CADCOLOR, where it goes before every other look file. It swaps the built-in colour recipes; the ones you saved on the camera stay, but favourite marks on built-in ones are cleared.' },
   om3: { file: 'FILMS.BIN', max: 20, make: BANK.filmsBin, put: 'OM-3: OM3MOD. OM-5: OM3MOD too, or OMKIT/CADCOLOR.',
     hint: 'The same file for both cameras, with all the settings. OM-3: the folder OM3MOD (Caduceus for OM-3 v0.41 or later). OM-5 (a release after v0.3.0-alpha1): it is read there too, so one card does for both; or put it in OMKIT/CADCOLOR, which goes before OM3MOD and STUDIO.BIN.' },
   ep7: { file: 'LOOKS.BIN', max: 32, make: BANK.ep7Bin, put: 'E-P7: EP7MOD. OM-5: EP7MOD too, or OMKIT/CADCOLOR.',
@@ -149,7 +152,7 @@ function drawEditor() {
   ed.append(el('h3', {}, 'Tone'), el('div', { class: 'grid' },
     slider('Shadows', () => f.shadows, (v) => { f.shadows = v; }, RANGE.tone), slider('Midtones', () => f.midtones, (v) => { f.midtones = v; }, RANGE.tone),
     slider('Highlights', () => f.highlights, (v) => { f.highlights = v; }, RANGE.tone), slider('Contrast', () => f.contrast, (v) => { f.contrast = v; }, RANGE.contrast),
-    slider('Sharpness', () => f.sharpness, (v) => { f.sharpness = v; }, RANGE.sharpness, '', target === 'om3' || f.sharpness < -2 ? -5 : -2), slider('Shading', () => f.shading, (v) => { f.shading = v; }, RANGE.shading)));
+    slider('Sharpness', () => f.sharpness, (v) => { f.sharpness = v; }, RANGE.sharpness, '', target === 'om3' || target === 'recipes' || f.sharpness < -2 ? -5 : -2), slider('Shading', () => f.shading, (v) => { f.shading = v; }, RANGE.shading)));
   const on = el('input', { type: 'checkbox', id: 'wbon', onchange: () => { f.wb = on.checked ? [0, 0] : null; changed(); drawEditor(); } }); on.checked = !!f.wb;
   ed.append(el('h3', {}, 'White balance shift'), el('label', { class: 'check', for: 'wbon' }, on, ' This look sets the A/B and G/M shift (otherwise the camera sets both to 0)'));
   if (f.wb) ed.append(el('div', { class: 'grid' }, slider('A/B (amber +)', () => f.wb[0], (v) => { f.wb[0] = v; }, RANGE.wb), slider('G/M (green +)', () => f.wb[1], (v) => { f.wb[1] = v; }, RANGE.wb)));
@@ -177,8 +180,8 @@ function drawMore(f, ed) {
   const more = Object.keys(BANK.MORE).some((k) => f[k] != null && JSON.stringify(f[k]) !== JSON.stringify(BANK.MORE[k]));
   if (target === 'om5' && !more) return;
   const row = (label, key, n, lo) => slider(label, () => f[key] || 0, (v) => { f[key] = v; }, n, '', lo);
-  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'In the files for the OM-3 and the E-P7, not in STUDIO.BIN. The preview does not show them.'));
-  const grid = el('div', { class: 'grid' }, row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, 0), row('Grain', 'grain', 3, 0));
+  ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'In every file but STUDIO.BIN. The preview does not show them.'));
+  const grid = el('div', { class: 'grid' }, row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, target === 'recipes' || f.clarity < 0 ? -5 : 0), row('Grain', 'grain', 3, 0));
   ed.append(grid);
   const split = (at) => (v) => { f.split = [...(f.split || BANK.MORE.split)]; f.split[at] = v; };
   for (const [label, at] of [['Shadows', 0], ['Highlights', 2]]) {
@@ -189,6 +192,27 @@ function drawMore(f, ed) {
   ed.append(row('Tint balance', 'balance', 5));
   const kept = [(f.rgb || []).some(Boolean) && 'RGB curves', (f.mix || []).some(Boolean) && 'a colour mix'].filter(Boolean);
   if (kept.length) ed.append(el('p', { class: 'hint' }, `This look also has ${kept.join(' and ')}. LookLab keeps them as they are.`));
+  const n = f.from && f.from.om5;
+  if (!n) return;
+  const only = [n.film && `the film preset ${CODE.FILMS[n.film] || 'of a file OMKit does not come with'} as its base`, n.curve.length && 'a tone curve', n.grade.some(Boolean) && 'a colour grade', n.tints[3] && 'a midtone tint',
+    n.gnd[0] && 'a graduated ND', n.art.some(Boolean) && 'an art effect'].filter(Boolean);
+  if (only.length) ed.append(el('p', { class: 'hint' }, `From the photo it also has ${only.join(', ')}. The preview does not show ${only.length > 1 ? 'them' : 'it'}, and only RECIPES.TXT holds ${only.length > 1 ? 'them' : 'it'}.`));
+}
+
+// What a photo from an earlier card did not say, for the message
+function missingText(n) {
+  if (n.later) return ' It was made with a newer Caduceus: settings this LookLab does not know are left out.';
+  if (!n.whole) return ` This photo names only the colour settings: ${n.hasCells ? '' : 'saturation, contrast, tone, '}sharpness, white balance mode and effects are not in it.`;
+  return n.hasCells ? '' : ' Its recipe was too long for the photo: saturation, contrast and tone are not in it.';
+}
+// Recipes from photos or pasted text, after the looks that are there
+function addRecipes(notes, from) {
+  if (target === 'om5') target = 'recipes';
+  const room = TARGETS[target].max - films.length;
+  if (notes.length > room) { drawAll(); throw new Error(`${TARGETS[target].file} holds ${TARGETS[target].max} looks: remove ${notes.length - room} first.`); }
+  notes.forEach((n) => films.push(CODE.look(n)));
+  sel = films.length - 1; drawAll();
+  say(`${from}: ${notes.length > 1 ? `${notes.length} recipes` : cur().name} added.${notes.length === 1 ? missingText(notes[0]) : ''}`);
 }
 
 // What the looks lose in the file being saved, for the message under the button
@@ -207,6 +231,11 @@ function saveFile() {
   say(`${file} saved (${films.length} looks, ${b.length} bytes). ${put} If your browser added a number to the name, rename it to ${file}.${lostText()}`);
 }
 function openFile(buf) {
+  if (/^(\xef\xbb\xbf)?(#|Caduceus[ :])/.test(String.fromCharCode(...new Uint8Array(buf).subarray(0, 16)))) {
+    const notes = CODE.fromText(new TextDecoder().decode(buf));
+    if (!notes.length) throw new Error('There are no recipes in this file.');
+    return { films: notes.map(CODE.look), camera: 'recipes', dropped: false };
+  }
   const other = BANK.readBank(buf);
   if (!other) return { films: readLooks(buf), camera: 'om5', dropped: false };
   if (!other.films.length) throw new Error('There are no looks in this file.');
@@ -260,9 +289,30 @@ async function start() {
   $('down').onclick = () => { [films[sel + 1], films[sel]] = [films[sel], films[sel + 1]]; sel++; drawAll(); };
   $('reset').onclick = () => { const n = cur().name; const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
   $('savebin').onclick = () => { try { saveFile(); } catch (e) { say(e.message, true); } };
+  $('fromphoto').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (!list.length) return; try {
+    const notes = [], without = [];
+    for (const file of list) {
+      const buf = await file.arrayBuffer(), n = CODE.isPhoto(buf) ? CODE.fromPhoto(buf) : null;
+      if (n) { if (!notes.some((x) => JSON.stringify(x) === JSON.stringify(n))) notes.push(n); } else without.push(CODE.isPhoto(buf) && CODE.isOM3Photo(buf) ? `${file.name} is from an OM-3: open it in the LookLab of Caduceus for OM-3.` : `${file.name} has no recipe.`);
+    }
+    if (!notes.length) throw new Error(`${without.slice(0, 3).join(' ')} It has to be the camera's own JPEG or ORF, taken with a colour recipe of Studio's. Apps and sites often take this text out of a photo.`);
+    addRecipes(notes, list.length > 1 ? `${list.length} photos` : list[0].name); if (without.length) say(`${$('msg').textContent} ${without.slice(0, 3).join(' ')}`);
+  } catch (err) { say(err.message, true); } };
+  $('paste').onclick = () => { const b = $('pastebox'); b.hidden = !b.hidden; if (!b.hidden) $('code').focus(); };
+  $('pasteadd').onclick = () => { try {
+    const notes = CODE.fromText($('code').value); if (!notes.length) throw new Error('No recipe in this text. A code starts with "Caduceus" and has to be complete, in one line.');
+    addRecipes(notes, 'Pasted'); $('code').value = ''; $('pastebox').hidden = true;
+  } catch (err) { say(err.message, true); } };
+  $('copy').onclick = async () => { try {
+    const p = nameProblem(cur().name); if (p) throw new Error(p);
+    if (cur().only) throw new Error('A black and white or Channel Swap look has no recipe code.');
+    const text = CODE.line(cur());
+    try { await navigator.clipboard.writeText(text); say(`The code of ${cur().name} is copied. Anyone can paste it into LookLab.`); }
+    catch (err) { $('pastebox').hidden = false; $('code').value = text; $('code').select(); say('Copy the code from the box.'); }
+  } catch (err) { say(err.message, true); } };
   $('openbin').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try {
     const got = openFile(await file.arrayBuffer()); films = got.films; target = got.camera; sel = 0; drawAll();
-    say(`${file.name}: ${films.length} looks opened${{ om5: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[target]}.${got.dropped ? ' Its film ISO settings are not kept.' : ''}`); } catch (err) { say(err.message, true); } };
+    say(`${file.name}: ${films.length} looks opened${{ om5: '', recipes: ' from RECIPES.TXT', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[target]}.${got.dropped ? ' Its film ISO settings are not kept.' : ''}`); } catch (err) { say(err.message, true); } };
   $('starter').onclick = () => { films = starter.map((n) => library.find((f) => f.name === n)).filter(Boolean).map(fromLib); sel = 0; drawAll(); say('The ten starter looks.'); };
   const v = $('view'), hold = (on) => () => { showOriginal = on; drawPreview(); };
   v.addEventListener('pointerdown', hold(true)); v.addEventListener('pointerup', hold(false)); v.addEventListener('pointerleave', hold(false));

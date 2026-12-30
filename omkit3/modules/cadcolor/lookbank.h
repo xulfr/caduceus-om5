@@ -1,4 +1,6 @@
-/* The look files of the other Caduceus cameras, as recipes (docs/FORMATS.md "Looks from other cameras"):
+/* Look files whose looks are whole recipes (D242): LookLab's for this camera, RECIPES.TXT - lines of text as a photo carries
+ * them (photonote.h), the first LOOK_MAX good ones; any other line is counted, unless it is empty or starts with # - and
+ * the look files of the other Caduceus cameras (docs/FORMATS.md "Looks from other cameras"):
  *   OM-3 (androidfanman/caduceus-om3): LOOKS.BIN "OM3P", with CURVES.BIN beside it, or both in one FILMS.BIN "OMFS"
  *   E-P7 (cakelesscoder/caduceus-ep7): LOOKS.BIN "EP7B", versions 3 and 4
  * The files are read where their own camera has them, \OM3MOD and \EP7MOD at the top of the card (core.card_read, D140), or
@@ -14,9 +16,9 @@
 #include "recipemix.h"
 
 #define BANK_EP7_LOOKS 32
-#define BANK_FILE_MAX (64 + 80 * BANK_EP7_LOOKS)    /* 2624 bytes: the largest, an E-P7 version 4 file */
+#define BANK_FILE_MAX 4352                          /* RECIPES.TXT: LOOK_MAX lines of PN_LINE and some; an E-P7 file has 2624 */
 #define BANK_CURVES 432                             /* CURVES.BIN */
-enum bank_kind { BANK_UNKNOWN, BANK_OM5, BANK_OM3, BANK_EP7 };
+enum bank_kind { BANK_UNKNOWN, BANK_OM5, BANK_OM3, BANK_EP7, BANK_NOTES };
 
 /* Whose file it is, by its first bytes */
 int bank_kind(const u8 *buf, u32 len);
@@ -27,7 +29,7 @@ omk_file *bank_open(const omk_api *api, omk_mod *m, const char *path);
 /* Core API: the file `path` (as bank_open's), or, when that is a FILMS.BIN, its part called `part`, into buf. Its length; 0 - none there,
  * longer than cap or damaged */
 u32 bank_file(const omk_api *api, omk_mod *m, const char *path, const char *part, u8 *buf, u32 cap);
-/* The looks of an OM-3 or E-P7 file into out (LOOK_MAX of them), *skipped: the looks left out. curves: CURVES.BIN's bytes
+/* The looks of a RECIPES.TXT, an OM-3 or an E-P7 file into out (LOOK_MAX of them), *skipped: the looks left out. curves: CURVES.BIN's bytes
  * or 0 (an invalid one is ignored, as on the OM-3). Their number; -1 - not a file its own camera would take */
 int bank_parse(const u8 *buf, u32 len, const u8 *curves, u32 curves_len, struct recipe *out, int *skipped);
 

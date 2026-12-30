@@ -64,4 +64,42 @@ const plain = { name: 'Plain', hue: Array(12).fill(0), light: Array(12).fill(0),
 assert.deepEqual(['Kodachrome 64', 'Ektachrome E100', 'CineStill 800T', 'Portra 400', 'A@B', 'Averyverylongone'].map(shortName),
   ['Kodachrome64', 'Ektachr E100', 'CineSti 800T', 'Portra 400', 'A?B', 'Averyverylon']);
 assert.equal(readBank(Buffer.from('OM5F')), null);
+{ // the recipe in a photo (looklab/photocode.js), against lines the camera's own code wrote (omkit3/modules/cadcolor/tests/note_lines.h)
+  const C = require('../looklab/photocode.js'), { nameProblem } = require('../looklab/app.js');
+  const unquote = (s) => s.replace(/\\(.)/g, '$1'), tests = path.join(__dirname, '../omkit3/modules/cadcolor/tests');
+  const lines = [...fs.readFileSync(path.join(tests, 'note_lines.h'), 'latin1').matchAll(/^ {4}"(.*)",$/gm)].map((m) => unquote(m[1]));
+  assert.equal(lines.length, 24);
+  for (const l of lines) {
+    const n = C.readNote(l); assert.ok(n && n.whole && n.hasCells && !n.later, l); assert.equal(C.writeNote(n), l);
+    const f = saved([C.look(n)])[0]; if (nameProblem(f.name)) continue;
+    const back = C.readNote(C.line(f));                      // opened in LookLab and saved again: nothing lost, not even what it cannot show
+    assert.deepEqual({ ...back, name: n.name }, n);
+    f.contrast = 1; f.grain = 2; f.rgb[3] = 4;
+    const cells = [...n.cells], rgb = [...n.rgb]; cells[12] = 1; if (C.look(n).rgb[3] !== 4) { C.look(n).rgb.forEach((v, i) => { rgb[i] = 2 * v; }); rgb[3] = 8; }
+    assert.deepEqual({ ...C.readNote(C.line(f)), name: n.name }, { ...n, cells, rgb, grain: [2, n.grain[1], n.grain[2]] });
+    for (const make of [filmsBin, ep7Bin]) assert.ok(make([f]).length);
+  }
+  // a photo: the comment in its field of 125 bytes, spaces and OMKit's mark behind it
+  const photo = (text, head = [0xff, 0xd8, 0xff, 0xe1]) => { const b = Buffer.alloc(4000, 0x43); b.set(head); b.write('ASCII\0\0\0' + text.padEnd(108) + ' RAWFX=ok\0', 900, 'latin1'); return b; };
+  const long = lines.reduce((a, b) => (a.length > b.length ? a : b)); assert.ok(long.length > 100);
+  for (const l of lines) assert.deepEqual(C.fromPhoto(photo(l)), C.readNote(l));
+  assert.ok(C.isPhoto(photo(long)) && C.isPhoto(photo(long, [0x49, 0x49, 0x52, 0x4f])) && !C.isPhoto(Buffer.from('OM5F')));
+  assert.equal(C.fromPhoto(photo(long.slice(0, -1))), null); assert.equal(C.fromPhoto(photo('')), null);
+  assert.ok(C.isOM3Photo(photo('Caduceus FILM 19 Astia 100F om3.1.AAAAAAAAAQAAAAAADwAAEQAAAAAPABDwABAAAAAAAAA')));
+  // a photo from the card before (its colour settings alone)
+  const old = unquote(/OLD_NOTE "(.*)"/.exec(fs.readFileSync(path.join(tests, 'test_photonote.c'), 'latin1'))[1]), o = C.fromPhoto(photo(old));
+  assert.deepEqual([o.name, o.whole, o.hasCells, o.hue[3], o.light[11], o.rgb[7], o.shift], ['Portra 400', false, false, 2, -3, -10, [2, -1]]);
+  assert.equal(C.look(o).wb_mode, 'camera');
+  // every look there is, as a line and in RECIPES.TXT; in the words of a message, more than once
+  const all = [look, ...library.slice(0, 31)], txt = Buffer.from(C.recipesTxt(all)).toString('latin1'), got = C.fromText(txt).map(C.look);
+  const keys = ['name', 'hue', 'light', 'sat', 'wb', 'contrast', 'sharpness', 'shading', 'shadows', 'midtones', 'highlights'];
+  assert.ok(txt.startsWith('#') && txt.length <= 4352); assert.deepEqual(got.map((f) => pick(f, keys)), all.map((f) => ({ ...pick(f, keys), wb: f.wb && f.wb.some(Boolean) ? f.wb : null })));
+  assert.deepEqual(pick(got[0], Object.keys(look).filter((k) => k !== 'rgb')), pick(look, Object.keys(look).filter((k) => k !== 'rgb'))); assert.equal(got[1].wb_mode, 'daylight');
+  assert.equal(C.fromText(`Try this:\n${long}\n  and again ${long}\n`).length, 1);
+  assert.equal(lost(got[0], 'recipes').length, 0); assert.throws(() => C.recipesTxt(Array(33).fill(plain)), /32/);
+  const film = C.note(plain); film.film = zlib.crc32('PORTRA400'); film.curve = [[0, 0], [255, 240]]; film.effect[0] = -3;
+  const ff = C.look(C.readNote(C.writeNote(film)));
+  assert.equal(C.FILMS[ff.from.om5.film], 'Portra 400'); assert.deepEqual(lost(ff, 'om3'), ['the film preset it is built on', 'tone curve', 'clarity']);
+  assert.equal(readBank(filmsBin([ff])).films[0].glow, 0);   // a clarity below 0 is no glow there
+}
 console.log('ok');

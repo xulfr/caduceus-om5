@@ -6,7 +6,7 @@
 //
 // A look here is app.js's, with more settings where the file has them: blacks, whites, balance, glow, clarity, halation,
 // grain, split [shadow colour, strength 0..10, highlight colour, strength], rgb (15 curve points in the OM-3's steps) and
-// mix (hue and strength for red, green, blue). `from` keeps the bytes the look was read from: a setting nobody changed is
+// mix (hue and strength for red, green, blue). A clarity below 0 is the OM-5's alone. `from` keeps the bytes the look was read from: a setting nobody changed is
 // written back exactly as it was, with everything LookLab has no control for.
 'use strict';
 
@@ -93,6 +93,7 @@ function readOM3(b, curves) {
 }
 
 function om3Record(f) {
+  f = { ...f, clarity: Math.max(0, f.clarity) };
   const base = f.from && f.from.om3, r = Uint8Array.from(base ? base.rec : Array(64).fill(0)), c = Uint8Array.from((base && base.curve) || Array(16).fill(0));
   const was = base ? om3Look(r, base.curve && c) : {}, kept = (...keys) => !!base && keys.every((k) => same(was[k], f[k]));
   const put = (at, x) => { r[at] = x & 255; }, code = (s) => (s & 1 ? -(s + 1) / 2 : s / 2);
@@ -188,6 +189,7 @@ function readEP7(b) {
 }
 
 function ep7Record(f) {
+  f = { ...f, clarity: Math.max(0, f.clarity) };
   const base = f.from && f.from.ep7, r = Uint8Array.from(base ? base.rec : Array(64).fill(0)), e = Uint8Array.from((base && base.ext) || Array(16).fill(0));
   const was = base ? ep7Look(r, base.ext && e) : {}, kept = (...keys) => !!base && keys.every((k) => same(was[k], f[k]));
   const put = (at, x) => { r[at] = x & 255; };
@@ -230,15 +232,21 @@ function lost(f, target) {
   f = { ...MORE, ...f };
   if (f.only && f.only !== target) return null;
   const out = [], say = (on, what) => { if (on) out.push(what); };
+  if (target === 'recipes') return out;                      // whole recipes (photocode.js)
+  const n = f.from && f.from.om5;
+  if (n) {                                                   // a recipe from a photo: what only the OM-5 has
+    say(n.film, 'the film preset it is built on'); say(n.curve.length, 'tone curve'); say(n.grade.some(Boolean), 'colour grade'); say(n.tints[3], 'midtone tint');
+    say(n.gnd[0], 'graduated ND'); say(n.art.some(Boolean), 'art effect');
+  }
   if (target === 'om5') {
     say(f.blacks || f.whites, 'blacks and whites'); say(f.split[1] || f.split[3], 'split tint'); say(f.glow, 'glow'); say(f.clarity, 'clarity'); say(f.halation, 'halation');
     say(f.grain, 'grain'); say(f.rgb.some(Boolean), 'RGB curves'); say(f.mix.some(Boolean), 'colour mix'); say(f.sharpness < -2, 'sharpness below -2');
   } else if (target === 'om3') {
-    say([...f.hue, ...f.light].some((v) => Math.abs(v) > 5), 'hue or lightness past 5'); say(f.glow && f.clarity, 'clarity');
+    say([...f.hue, ...f.light].some((v) => Math.abs(v) > 5), 'hue or lightness past 5'); say((f.glow && f.clarity) || f.clarity < 0, 'clarity');
   } else {
     say(f.contrast, 'contrast'); say(f.sharpness, 'sharpness'); say(f.grain, 'grain'); say(f.rgb.some(Boolean), 'RGB curves'); say((f.split[1] || f.split[3]) && f.balance, 'tint balance');
     say(['shade', 'cloudy', 'kelvin'].includes(f.wb_mode), 'white balance mode'); say(Math.abs(f.blacks) > 5 || Math.abs(f.whites) > 5, 'blacks or whites past 5');
-    say(f.clarity && (f.glow || f.halation), 'clarity');
+    say(f.clarity && (f.glow || f.halation || f.clarity < 0), 'clarity');
   }
   return out;
 }
@@ -252,6 +260,6 @@ function readBank(buf) {
   return null;
 }
 
-root.LookBank = { readBank, filmsBin, ep7Bin, lost, shortName, MORE };
+root.LookBank = { KELVINS, readBank, filmsBin, ep7Bin, lost, shortName, MORE };
 if (typeof module !== 'undefined') module.exports = root.LookBank;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

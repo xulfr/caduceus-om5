@@ -1,0 +1,28 @@
+/* Whole recipes as a photo has them, made by test_photonote.c ("test_photonote 24"): read and written again to the character by
+ * photonote.c (test_photonote.c) and by LookLab (tests/bank_test.cjs) */
+static const char *const note_lines[] = {
+    "Caduceus %sIdjb!Z[F: )NjH}s-L5\?yXco-hK:szIW6y*d7ulJ9As*e0zoy:M)f[vN#mmC%m{R\?lgvjtVW8g7!JD@XY&05(L9>5TygR[",
+    "Caduceus hS]Cb: kNaQ15Ri$<:@P+L]y(ZnlJQdl93Q0RvTBS21D#WwSpA:/KtqSCvI+&Su&Qfac9+w&64G>HbQ4W",
+    "Caduceus gY)Y: rXI7^GP=Z>lN.Kq(Ak(06[XS!r2]Wev<$2D4owse7gq\?MXwe7z%0n>*Q.B$8Lu0b",
+    "Caduceus L: nE@w$E+%dK&S5@UJkM]{4u0(r{-nD\?&1yPW8Dfaoqvd%*)=>HbfmcrwQ&V:jG^GgL5c",
+    "Caduceus MbC7K{n27Iwo: z0m%RryG!qwYPUj3{:%eVx}<2K^J{s=5eK2n}->5rAi40rAmw63AMi6l*FC.WMG8469T%#",
+    "Caduceus i79L: *gF6eL/)<L>d@V[0001ARJOf%ArflChJnX@dn0Gohc0TRrAifVG+OaH<xKJ[v9!",
+    "Caduceus ^p: +ey(&U/Q1PwSmK0Fdvgh/3f)Xq2%pBb8<tBG!f[!^xK/vNKAcC00",
+    "Caduceus: pN!H^[lPTg{qD^jwPRW}H$0E)1zdZB69jjnS&nP>(dEh6fM[Q))^z9>e@A6ZzS(*xXKB[e<>MaIaVY{fdR]",
+    "Caduceus 24{-&SpQndm>: D5wvAu&-pLdUK+uli7K8qzAc&n(Q*ft2YQfwm-^wtR8DHaP)k",
+    "Caduceus u_: w[52XtI=I>.t>luSGi3gn(Awg.*&-59d$.Au%iNpn$=[0Olp*&PA7nXVh:",
+    "Caduceus i: -($&/4pB7{kwptNaALk4:Kg4@bdFVJvtO@^T{p#bS&A80-(4&R%m[7+1RqlCsy3B",
+    "Caduceus U=%jh.zR: nd&OB>]O[{K%rk6hj=9XA!l&eSrQTm1TtD*sCZ7BieGCwaMkM+%nKR>..e8)<-b^wn1[.NPFO8$c$X\?",
+    "Caduceus K^*v+p: )S>*G&Q<cujohsO00006.WaT/ejMSHgi>ve[>Yu!rAi40rAmaE%nS9B5MH9LKv=K8u@c",
+    "Caduceus 4\?EYY\"4B^.V: UX{\?my@JtSd9bW&3-N%gLp{sz5q+kK6v67q>2O61z7bQ5k<qf!q=UoxaNXOn{=AK>M2Hu4Rl>}QLyRss5]4y",
+    "Caduceus Qam: =\?BBBMDuSS*5I9M{y{Wk35rvwrSSZG(zWxO&zR-}ReWro)=wj/4Yte(00",
+    "Caduceus: >hik9/}I]#cMe636RCEpj+zYPcoNWVT+D]xI0NKCiy]u+qh3p-)g0LQF>7/w(yI$0Z[EYS7.yA@oEl5",
+    "Caduceus: i-@*[YM6j4JAIP+^vN6#kMzXPXRK]WNRGU}a#IIvkNqPVnSt!bO6F$5zpXa}ac*W[as4zOnPU4^Fb",
+    "Caduceus aDU5*k/\?uh,k: vfrI1.2[lt(hQ!:1p):TdsqA<b{NaMdn0zqrUE/m6HiD4)Gt17BX]LTe0*QO/vTf8i<sA5hh@>l",
+    "Caduceus ']>wu5<V*enU: 4r!%sJgqH/s<)LE-\?bz(eMdYx(m{Qg1YXe)O^JQ-b(<Y)S#AE-AW5dl4P5MU",
+    "Caduceus ,\"1bM-svq6+: !bM^TClt6\?Hx:=w00qa1bX[eD-xkI5i3ILkY@Uj1r2H&/GlErmR5xoLbIjNH)sk",
+    "Caduceus WB3XY]T: Lz(>.cDpEBcm-*I3kD5Hg$37UaWXKOk@qNd4A}>b}e@bM5#]74%nSc0c8KSwo.Z7(ap[",
+    "Caduceus `#InHO0:^L: u@jmTC=j+Tj.w!3gH7B$!q1UvzNIssVf-IM5}J[fS>!1-0AAc1rAi3%A>\?UO%0m[$U[CX&sWh",
+    "Caduceus \?MyPVrA'<: \?0&3]l@moQ1Xkl501*GO=t=pgP-S4qgEk#Vn(wFBsTYwOwRtU1%nS9I5$g>$qvc!9Jl!m8Frpx<6B]S",
+    "Caduceus qKS3[: v0]z5Wn2$ry.TaZ\?5@^GFf(#Qg8a7#rtnQK3bYf15S4-5CMmZy}b0k*JCp8gk[LtPcT=",
+};

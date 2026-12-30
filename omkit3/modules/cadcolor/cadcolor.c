@@ -82,6 +82,8 @@ typedef struct {
     u32 film;                               /* D111: the film whose block the tables start from (film.h id), 0 none */
     signed char cells[FILM_CELLS];          /* ... and the look's camera settings that act on it */
     signed char shot_ab, shot_gm;           /* D130: the WB shift the recipe sets, for a photo's note; not in the tables */
+    signed char look_x[RX_COUNT];           /* D240: the recipe's format v2 fields and Sharpness (EV_SHARP), for the note */
+    signed char look_sharp;                 /* ... alone: the effects and white balance are given elsewhere */
 } prof_t;
 
 static const omk_api *api;
@@ -190,7 +192,7 @@ static char applied_name[LOOK_NAME + 1];
 static signed char copy_values[STUDIO_COPIES][EV_COUNT];
 static signed char copy_x[STUDIO_COPIES][RX_COUNT];    /* each copy's recipe format v2 fields (recipemix.h) */
 static struct rx_curve copy_curve[STUDIO_COPIES];  /* each copy's freeform tone curve, n 0 none */
-static struct recipe *bank_recipes;         /* the looks of an OM-3 or E-P7 file (lookbank.h), whole recipes; 0: ours */
+static struct recipe *bank_recipes;         /* the looks of RECIPES.TXT or of an OM-3 or E-P7 file (lookbank.h), whole recipes; 0: ours */
 static struct rx_curve draft_curve;           /* the next queued copy's curve */
 static signed char draft_x[RX_COUNT];       /* the next queued copy's format v2 fields, as ed.v its settings */
 static volatile int archive_job; /* 0 idle, 1 queued, 2 verified, -1 failed, 3 being taken over by the core task */
@@ -305,6 +307,14 @@ static void base_from(prof_t *p, const signed char *x)
     for (u32 i = 0; i < RX_GRADE_N; i++)
         p->grade[i] = x ? x[RX_GRADE + i] : 0;
     p->film = x ? film_id_get(x + RX_FILM) : 0;
+}
+
+/* D240: what the photos' note takes of a recipe beside the settings of the tables */
+static void rest_from(prof_t *p, const signed char *x, int sharp)
+{
+    for (u32 i = 0; i < RX_COUNT; i++)
+        p->look_x[i] = x ? x[i] : 0;
+    p->look_sharp = (signed char)sharp;
 }
 
 /* Whether the base is not the Colour Profile's own (Natural) */
@@ -708,6 +718,7 @@ static void cc_mono_over(u32 k)
         prof[k].mono_level = 2;
     }
 }
+static void look_wb_of(int i, signed char *x);
 static void use_look(u32 k)
 {
     u32 i;
@@ -720,6 +731,7 @@ static void use_look(u32 k)
             prof[k].cells[i] = own_cells[k][i];
         prof[k].shot_ab = own_shift[k][0];
         prof[k].shot_gm = own_shift[k][1];
+        rest_from(&prof[k], own_x[k], own[k].v[EV_SHARP]);
         cc_mono_over(k);
         return;
     }
@@ -729,8 +741,17 @@ static void use_look(u32 k)
             prof[k].hue[i] = looks[held[k].index - 1].hue[i];
             prof[k].light[i] = looks[held[k].index - 1].light[i];
         }
-    if (held[k].index && held[k].index <= (u32)nlooks)
-        shift_of(&looks[held[k].index - 1], &prof[k].shot_ab, &prof[k].shot_gm);
+    if (held[k].index && held[k].index <= (u32)nlooks) {
+        const look_t *l = &looks[held[k].index - 1];
+        signed char x[RX_COUNT];
+
+        shift_of(l, &prof[k].shot_ab, &prof[k].shot_gm);
+        film_cells(l, prof[k].cells);       /* no film: the tables have none of them */
+        for (i = 0; i < RX_COUNT; i++)
+            x[i] = 0;
+        look_wb_of(held[k].index - 1, x);
+        rest_from(&prof[k], x, l->sharpness);
+    }
     cc_mono_over(k);
 }
 
@@ -1488,7 +1509,8 @@ static void lib_films_set(void)
     static u8 f[LOOK_MAX+FILM_MAX+STUDIO_COPIES];
     for(int i=0;i<nlooks;i++){
         int o=origin_of(i);
-        f[i]=(u8)(film_at(o?o-1:i)>=0 || (!o && i>=imported && film_id_get(copy_x[i-imported]+RX_FILM)));
+        f[i]=(u8)(film_at(o?o-1:i)>=0 || (!o && i>=imported && film_id_get(copy_x[i-imported]+RX_FILM)) ||
+                  (bank_recipes && i<bank_n && film_id_get(bank_recipes[i].x+RX_FILM)));   /* RECIPES.TXT (D242) */
     }
     lib_films=film_looks?f:0;lib_films_n=nlooks;
 }
@@ -2968,6 +2990,15 @@ static void queue_library(int op)
 }
 /* Library entry i as a recipe: a saved copy's own values; a built-in look over the destination profile's INI settings with
  * the look's Hue, Lightness and Sharpness (what applying it gives the profile) */
+static void look_wb_of(int i,signed char *x)
+{
+    int m=i<bank_n?look_wb[i][0]-1:-1,k=i<bank_n?look_wb[i][1]:0;
+    x[RX_WB]=RXW_DAYLIGHT;
+    if(m>=0 && m<RXW_COUNT && (m!=RXW_KELVIN || (k>=RX_KELVIN_LO && k<=RX_KELVIN_HI))){
+        x[RX_WB]=(signed char)m;
+        if(m==RXW_KELVIN)x[RX_KELVIN]=(signed char)k;
+    }
+}
 static void resolve(int i,struct recipe *r)
 {
     if(bank_recipes && i<bank_n){*r=bank_recipes[i];return;}  /* another camera's look: all its values are its own */
@@ -2975,12 +3006,7 @@ static void resolve(int i,struct recipe *r)
     for(int j=0;j<RX_COUNT;j++)r->x[j]=i>=imported?copy_x[i-imported][j]:0;   /* a look: no effects */
     if(i<imported){                         /* owner, round 12: a look comes with its own WB, not the camera's: LOOKS.BIN's
                                                (R5-3, bytes 39 and 40), else Daylight (the films are daylight stock) */
-        int m=i<bank_n?look_wb[i][0]-1:-1,k=i<bank_n?look_wb[i][1]:0;
-        r->x[RX_WB]=RXW_DAYLIGHT;
-        if(m>=0 && m<RXW_COUNT && (m!=RXW_KELVIN || (k>=RX_KELVIN_LO && k<=RX_KELVIN_HI))){
-            r->x[RX_WB]=(signed char)m;
-            if(m==RXW_KELVIN)r->x[RX_KELVIN]=(signed char)k;
-        }
+        look_wb_of(i,r->x);
         if(film_at(i)>=0)film_id_put(r->x+RX_FILM,films[film_at(i)].id);
     }
     if(i>=imported)r->curve=copy_curve[i-imported];else for(u32 j=0;j<sizeof(r->curve);j++)((u8 *)&r->curve)[j]=0;
@@ -4134,6 +4160,7 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         film_cells(&r.look,preview.cells);
         shift_of(&r.look,&preview.shot_ab,&preview.shot_gm);
+        rest_from(&preview,r.x,r.v[EV_SHARP]);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);   /* as Save */
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}
@@ -4157,6 +4184,7 @@ static void preview_follow(void)
         base_from(&preview,r.x);
         film_cells(&r.look,preview.cells);
         shift_of(&r.look,&preview.shot_ab,&preview.shot_gm);
+        rest_from(&preview,r.x,r.v[EV_SHARP]);
         preview_k=cc_home?CC_SLOT:view.slot>=0&&view.slot<PROFILES?view.slot:(style.home[0]>=0?style.home[0]:HOME_DEFAULT);
         {look_t l=r.look;l.sharpness=(signed char)(r.v[EV_SHARP]<-2?-2:r.v[EV_SHARP]);cc_preview(&l);
          preview_cells(no_dest && !cp_lend(0)?0:&l,&r);}   /* round 23: its camera settings too; 27: over Natural */
@@ -5152,7 +5180,7 @@ static void load_films(void)
         api->log(self, OMK_LOG_INFO, "%d films in OMKIT\\%s", films_n, FILM_FOLDER);
 }
 
-/* The looks of the OM-3 or E-P7 file `path` (bank_open's) into bank_recipes, their number in nlooks and the file's CRC in
+/* The looks of RECIPES.TXT or of the OM-3 or E-P7 file `path` (bank_open's) into bank_recipes, their number in nlooks and the file's CRC in
  * *bank_id. films: it is a FILMS.BIN, whose own part goes before curves, the CURVES.BIN beside
  * it (0 none), as on the OM-3. 1 - looks came from it */
 static int bank_load(const char *path, int films, const char *curves, u8 *buf, u32 *bank_id)
@@ -5160,7 +5188,7 @@ static int bank_load(const char *path, int films, const char *curves, u8 *buf, u
     u32 len = bank_file(api, self, path, "LOOKS.BIN", buf, BANK_FILE_MAX), clen = 0;
     int kind = bank_kind(buf, len), n, skipped;
 
-    if (kind != BANK_OM3 && kind != BANK_EP7) {
+    if (kind != BANK_OM3 && kind != BANK_EP7 && kind != BANK_NOTES) {
         if (!same_name(path, "LOOKS.BIN") && (rec_absent || !same_name(path, "FILMS.BIN")))  /* the first may be our own
                                                bank: read after STUDIO.BIN, as ever; the other is known to be there */
             api->log(self, OMK_LOG_WARN, "%s: no looks read from it", path);
@@ -5175,7 +5203,9 @@ static int bank_load(const char *path, int films, const char *curves, u8 *buf, u
     if (!bank_recipes)
         return 0;
     n = bank_parse(buf, len, buf + BANK_FILE_MAX, clen, bank_recipes, &skipped);
-    if (n < 0)
+    if (kind == BANK_NOTES)
+        api->log(self, n > 0 && !skipped ? OMK_LOG_INFO : OMK_LOG_WARN, "%s: %d recipes, %d lines not read", path, n, skipped);
+    else if (n < 0)
         api->log(self, OMK_LOG_WARN, "%s: invalid %s file (%u bytes)", path, kind == BANK_OM3 ? "OM-3" : "E-P7", len);
     else
         api->log(self, OMK_LOG_INFO, "%s: %d looks from the %s, %d left out (monochrome or Channel Swap)", path, n,
@@ -5239,7 +5269,7 @@ static const char *folder_looks(u8 *buf, u32 *bank_id)
     return 0;
 }
 
-/* The looks of an OM-3 or E-P7 file (lookbank.h). One in our own folder is there on purpose (no card of ours has one), so it
+/* The looks of RECIPES.TXT or of an OM-3 or E-P7 file (lookbank.h). One in our own folder is there on purpose (no card of ours has one), so it
  * goes before the other cameras' folders, which are then not even listed, and those before STUDIO.BIN (D113, D140). The name of the
  * file the looks came from; 0 - none */
 static const char *foreign_looks(u32 *bank_id)
@@ -5249,7 +5279,9 @@ static const char *foreign_looks(u32 *bank_id)
 
     if (!buf)
         return 0;
-    if (boot_there("FILMS.BIN") && bank_load("FILMS.BIN", 1, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
+    if (boot_there("RECIPES.TXT") && bank_load("RECIPES.TXT", 0, 0, buf, bank_id))
+        from = "RECIPES.TXT";               /* D242: LookLab's for this camera, with all of our settings */
+    else if (boot_there("FILMS.BIN") && bank_load("FILMS.BIN", 1, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
         from = "FILMS.BIN";
     else if (boot_there("LOOKS.BIN") && bank_load("LOOKS.BIN", 0, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
         from = "LOOKS.BIN";

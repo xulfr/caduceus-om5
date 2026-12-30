@@ -5,7 +5,13 @@
  *
  * The values are what the colour tables were made from, so that Studio can undo them on the saved photo: packed bits with a
  * check sum, in the 85 characters of ZeroMQ's Z85 (no space, quote, backslash or ~). At most PN_MAX characters: the last 9 of
- * UserComment's 117 are core's own (" RAWFX=ok"). Everything a recipe can hold fits; a part that is all 0 takes one bit.
+ * UserComment's 117 are core's own (" RAWFX=ok"). A part that is all 0 takes one bit.
+ *
+ * Behind them (D240) the rest of the recipe, which no table is made from, so that the photo passes the whole of it on: LookLab
+ * opens it, and a RECIPES.TXT of such lines is a look file (lookbank.h). A reader from before D240 stops in front of it. The
+ * values of the tables always fit; the rest is shortened, and says so, where the text would grow past PN_MAX (pn_whole).
+ * New fields: another group at the end of pn_part and of looklab/photocode.js's table, 0 = off; never one in between.
+ * docs/FORMATS.md, "The recipe in a photo".
  *
  * Plain C, also built on the host (tests/test_photonote.c) */
 #ifndef PHOTONOTE_H
@@ -18,7 +24,14 @@
 
 #define PN_FIELD 117                        /* UserComment's characters after its 8 byte code */
 #define PN_MAX 108
+#define PN_LINE 128                         /* a line of RECIPES.TXT: nothing has to be left out there */
 #define PN_TAG "Caduceus"
+
+enum pn_whole {
+    PN_TABLES,                              /* what the tables are made from: a photo from before D240, or no room */
+    PN_ALL,                                 /* the whole recipe */
+    PN_NO_CELLS                             /* ... but `cells`, for which there was no room */
+};
 
 struct pn_note {
     char name[LOOK_NAME + 1];               /* the recipe's, "" not known */
@@ -26,16 +39,27 @@ struct pn_note {
     signed char hue[12], light[12], mix[6], tints[6], balance, blacks, whites;     /* as prof_t's (cadcolor.c) */
     signed char ab, gm;                     /* the white balance shift the recipe sets */
     signed char base[3], rgb[RX_RGB_N], grade[RX_GRADE_N];
-    signed char cells[FILM_CELLS];          /* the camera's settings: written with a film alone, else the maker's notes have them */
+    signed char cells[FILM_CELLS];          /* the recipe's camera settings (film.h). A photo's own are in its maker's notes */
     u32 film;
     struct rx_curve curve;
+    u8 whole;                               /* enum pn_whole; to write: PN_ALL asks for all that fits */
+    signed char wb, kelvin, sharp;          /* RX_WB, RX_KELVIN, EV_SHARP */
+    signed char optics[6];                  /* RX_HALATION's three, RX_GLOW's */
+    signed char grain[3];                   /* RX_GRAIN, RX_GRAIN_COLOUR, RX_GRAIN_TYPE */
+    signed char clarity, shading;
+    signed char gnd[4];                     /* RX_GND.. */
+    signed char art[3];                     /* RX_PINHOLE, RX_WHITE_EDGE, RX_ART */
 };
 
 /* The text for n, ended with 0: its length; 0 - a value out of its range (no text) */
 int pn_write(const struct pn_note *n, char out[PN_MAX + 1]);
-/* The text t[0..len-1] back: 1 - a whole one of ours; 0 - not (n is then all 0) */
+/* The text t[0..len-1] (of a photo's field: PN_MAX of it) back: 1 - a whole one of ours; 0 - not (n is then all 0) */
 int pn_read(const char *t, u32 len, struct pn_note *n);
 /* UserComment's PN_FIELD characters t start as ours do, whole or not */
 int pn_ours(const u8 *t);
+/* The fields of n that are x's (RX_COUNT, recipemix.h) from it, and back; not the film, the base, the curves and the grade */
+void pn_x_get(const signed char *x, struct pn_note *n);
+/* n as a recipe. What the photo does not say is the camera's own (white balance) or 0 */
+void pn_recipe(const struct pn_note *n, struct recipe *r);
 
 #endif
