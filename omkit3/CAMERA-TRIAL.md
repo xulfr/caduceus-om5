@@ -32,6 +32,22 @@ L6. Take a recipe, change it, and while the card light is on after a burst open 
 L7. Three mono recipes of your own: change one, delete the one before it in the list, off and on: the change is in the recipe you changed, and in no other.
 
 If a step fails here, try the same step on the combined card before you report it: that tells whether the refactoring did it.
+## Focus stacking with more lenses (30 December 2026)
+
+Card `caduceus3-0070-3df918c8-stack-debug-effects-strip.zip`: the combined card of 28 December (`0070-25cdf6e6`) with one thing more, so everything in the next list is
+on it too, and the same backup and seven files apply. Emulator only: **not camera-tested.** You need an autofocus lens that shows Focus Stacking greyed out today, for
+example the 17mm F1.8. A tripod and a still subject with something near and something far.
+
+- **F1.** Switch on with that lens and open the menu at once: Focus BKT, and in it Focus Stacking. It can be chosen. (Without this card it is grey.)
+- **F2.** Focus Stacking on, 5 shots, a middle focus differential, RAW+JPEG. Focus on the nearest part and shoot. The focus moves between the shots, and at the end
+  there is one more JPEG, the stack. If it freezes or says that the stack failed, stop here and send `OMKIT/LOG/CORE.LOG`.
+- **F3.** Look at the stack at full size, the edges of the frame above all. The camera has no focus breathing data for these lenses, so soft or doubled edges are what
+  could go wrong. A smaller differential should be better. Please keep the stack and its single shots.
+- **F4.** The same with 10 or more shots, then an ordinary photo and a photo with a recipe. All as usual.
+- **F5.** If you have a lens that could already stack (the 12-40mm F2.8 or the 60mm Macro, say): it still can. Switch off before changing the lens.
+- **F6.** No lens, or a manual one: Focus Stacking stays grey.
+
+To turn it off: `focus_stack = off` under `[CADDRV]` in `OMKIT/OMKIT.INI`.
 
 ## The combined card of 28 December 2026: one list for everything new
 

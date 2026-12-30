@@ -1,5 +1,6 @@
 /* CADDRV's firmware symbols (OM-5 Mark II 1.1) that the platform's fw.ld does not have; linked with it
  * (omkit3/build.py passes this file to the extension's link). From the Caduceus 0.2.0 queue's fw.ld. */
+f_stack_rule = 0x606d550e;              /* focus stacking: may the mounted lens (stack.c) */
 ui_obj_ptr = 0x61e44380;                /* the UI settings object (0x6218e9f8 once made) */
 ut_timer_fw = 0x60f10fd2;               /* restart GUI timer d0 for d1 ms (the screen timeout sites call it; uitime.h) */
 pm_origin_set = 0x60f14fee;             /* the picture mode screen's origin (d0) */

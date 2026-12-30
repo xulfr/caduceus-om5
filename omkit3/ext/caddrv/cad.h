@@ -24,6 +24,7 @@ typedef struct {
 } cad_regs;
 
 /* thunks.s */
+u32 cad_stack_rule(void);
 u32 cad_setting_read(u32 id);
 u32 cad_setting_get(u32 id);
 u32 cad_ui_call_write(u32 id, u32 value);
@@ -71,6 +72,10 @@ int cad_visit_wake(omk_mod *m, u32 gen, u32 ms);
 int cad_ui_timeout(omk_mod *m, u32 screen, u32 ms);
 int cad_ut_reserve(void);
 int cad_ui_draw(omk_mod *m, u32 gen, const void *cani, u32 size);
+
+/* stack.c: focus stacking with lenses off the camera's list */
+int cad_stack_reserve(void);
+void cad_stack_gui(void);
 
 /* draw.c: core's drawing service on the picture mode screen ("core.draw", omk_draw.h) */
 int cad_draw_install(void);
@@ -163,6 +168,7 @@ int cad_prof_sharp(omk_mod *m, u32 prof, s32 value);
 int cad_pm_select(omk_mod *m, u32 prof);
 u32 cad_pm_mode(void);
 void cad_pm_read(void);                     /* GUI task: the UI reads the picture mode, and core does what waits for that */
+int cad_ui_object_ok(void);                 /* the UI settings object is there, with core's wrappers in front of it */
 int cad_pm_stock(u32 i, u32 *prof);
 int cad_pm_listed(u32 prof);
 u32 cad_pm_custom(void);

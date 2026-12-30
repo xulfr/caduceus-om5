@@ -5,13 +5,21 @@
 	.global	_cad_mbx_make, _cad_mbx_send, _cad_mbx_get, _cad_play_take, _cad_play_give, _cad_play_stop, _cad_play_yc
 	.global	_cad_play_size, _cad_play_full, _cad_buf_address, _cad_dcf_index, _cad_dcf_node, _cad_dcf_check
 	.global	_cad_tramp_raw_key, _cad_tramp_raw_end, _cad_tramp_raw_start, _cad_tramp_raw_shot, _cad_call_regs, _cad_raw_edit, _cad_raw_common, _cad_raw_free, _cad_alloc_mode, _cad_alloc_own, _cad_raw_head_get, _cad_raw_head_put, _cad_sleep
-	.global	_cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_read, _cad_ui_call_selectable
+	.global	_cad_stack_rule, _cad_setting_read, _cad_setting_get, _cad_ui_call_write, _cad_ui_call_read, _cad_ui_call_selectable
 	.global	_cad_call_a0, _cad_ui_timer, _cad_tramp_pmkey, _cad_orig_pmkey, _cad_tramp_scp_pm, _cad_tramp_pm_built
 
 # d0 id -> d0 value (the firmware's raw settings read)
 _cad_setting_read:
 	add	-4,sp
 	call	f_setting_read,[],4
+	add	4,sp
+	rets
+
+# -> d0 1: the camera's focus stacking rule allows the mounted lens (0x606d550e; stack.c)
+_cad_stack_rule:
+	add	-4,sp
+	call	f_stack_rule,[d2],8
+	extbu	d0
 	add	4,sp
 	rets
 

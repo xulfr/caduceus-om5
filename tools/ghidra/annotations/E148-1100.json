@@ -87,6 +87,13 @@
    "note": "research/OM5II-TOUCH-EVENTS-2026-12-10.md"
   },
   {
+   "address": "0x60223174",
+   "kind": "function",
+   "name": "lens_mag_cng_enabled",
+   "added": "2026-12-30",
+   "note": "research/OM5II-FOCUS-STACKING-LENSES-2026-12-30.md"
+  },
+  {
    "address": "0x602d0279",
    "kind": "function",
    "name": "e148_custom_dial_recall",
@@ -260,6 +267,13 @@
    "text": "S -> D processing parameters: raw mode 11 copies 12 saturations S+0x7044.. -> D+0x15a2..; raw mode 12 copies level/grain/shading S+0x705e..0x7060 -> D+0x15ae..0x15b0. Colour profile shading dropped here.",
    "added": "2026-12-07",
    "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
+  },
+  {
+   "address": "0x606d550e",
+   "kind": "function",
+   "name": "fcs_check_focus_stacking_enable",
+   "added": "2026-12-30",
+   "note": "research/OM5II-FOCUS-STACKING-LENSES-2026-12-30.md"
   },
   {
    "address": "0x6089c15a",

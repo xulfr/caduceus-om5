@@ -23,6 +23,7 @@ jump   0x614ce874  cd 58 05 00 00          # a RAW edit's parameters filled: cal
 word   0x612a162c  0x60f17b99                # the RAW edit's Yes / No over its preview: the dials' method (class table 0x612a161c)
 word   0x60bb5d78  0x608e3130                # the RAW edit's end (its object's table 0x60bb5d70, +8)
 word   0x60bb5d90  0x608e35bb                # the RAW edit's start (+32)
+word   0x606d5524  0x018a04c9                # focus stacking's lens rule: bne +4 (not on the list), mov 1,d2
 region 0x620c8984  4                         # the gesture engine's callback word (touch over Studio)
 region 0x6407f540  0x80000                   # the loaded language's string records: the mode names' pointers
 memory 65536                                 # image, bss, the names' buffers, the module API's allocations
