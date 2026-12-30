@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Wed, 30 Dec 2026 22:53:59 +0000
-Subject: [PATCH] feat(core): core.stills_fx 4: a black or white border on the
- photo, seen in Live View
+Subject: [PATCH 81/81] feat(core): core.stills_fx 4: a black or white border
+ on the photo, seen in Live View
 
 Painted into the finished frame before the pass that cuts the photo's shape and makes the previews; Live View draws it
 with the subject's mask, which a still then has as a copy of its own that leaves the border clean.
@@ -30,13 +30,13 @@ with the subject's mask, which a still then has as a copy of its own that leaves
  create mode 100644 tests/host/test_border.c
 
 diff --git a/Makefile b/Makefile
-index 47d9e61..4a584df 100644
+index 790bcc0..deb00fc 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -38,7 +38,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
  DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
  DEBUG_DRV_OBJS := fxprobe.o
- OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o engine.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o uiown.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
 -OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o
 +OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o $(OUT)/borderdrv.o
  LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
@@ -53,7 +53,7 @@ index 47d9e61..4a584df 100644
  $(OUT)/cropdrv.o: src/platform/$(PLATFORM)/cropdrv.c src/platform/$(PLATFORM)/cropgeom.h src/core/include/*.h src/sdk/include/*.h
  	@mkdir -p $(OUT)
  	$(TC)gcc $(CFLAGS) -c $< -o $@
-@@ -123,7 +127,7 @@ $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/in
+@@ -127,7 +131,7 @@ $(OUT)/uiown.o: src/platform/$(PLATFORM)/uiown.c src/platform/$(PLATFORM)/uiown.
  	@mkdir -p $(OUT)
  	$(TC)gcc $(CFLAGS) -c $< -o $@
  
@@ -62,7 +62,7 @@ index 47d9e61..4a584df 100644
  	@mkdir -p $(OUT)
  	$(TC)gcc $(CFLAGS) -c $< -o $@
  
-@@ -325,7 +329,7 @@ $(TEST)/test_rowsw: src/platform/$(PLATFORM)/rowsw.h tests/host/test_rowsw.c src
+@@ -333,7 +337,7 @@ $(TEST)/test_rowsw: src/platform/$(PLATFORM)/rowsw.h tests/host/test_rowsw.c src
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_rowsw.c -o $@
  
@@ -71,7 +71,7 @@ index 47d9e61..4a584df 100644
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_stillmask.c -o $@
  
-@@ -334,6 +338,11 @@ $(TEST)/test_crop: src/core/crop.c tests/host/test_crop.c $(HOST_DEPS)
+@@ -342,6 +346,11 @@ $(TEST)/test_crop: src/core/crop.c tests/host/test_crop.c $(HOST_DEPS)
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) src/core/crop.c tests/host/test_crop.c -o $@
  
@@ -83,9 +83,9 @@ index 47d9e61..4a584df 100644
  $(TEST)/test_cropgeom: src/platform/$(PLATFORM)/cropgeom.h tests/host/test_cropgeom.c src/sdk/include/omk_crop.h src/sdk/include/omk_types.h
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_cropgeom.c -o $@
-@@ -395,7 +404,7 @@ test-hello:
+@@ -403,7 +412,7 @@ test-hello:
  HOST_TESTS := $(TEST)/test_core $(TEST)/test_cani $(TEST)/test_setlist $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook $(TEST)/test_filter $(TEST)/test_favs $(TEST)/test_lookcol \
-               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_uiown $(TEST)/test_fxprobe $(TEST)/test_fxraw \
                $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens $(TEST)/test_fxsx \
 -              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_cropgeom $(TEST)/test_crop $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
 +              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_cropgeom $(TEST)/test_border $(TEST)/test_crop $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
@@ -235,10 +235,10 @@ index a86682f..6a8e603 100644
      sub_masks();
      gl_choose();
 diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
-index 5d1c200..8472d00 100644
+index e0eb861..8d5269a 100644
 --- a/src/core/include/omk_drv.h
 +++ b/src/core/include/omk_drv.h
-@@ -398,9 +398,23 @@ void drv_grain_route(u32 route, u32 chroma, u32 tag);
+@@ -404,9 +404,23 @@ void drv_grain_route(u32 route, u32 chroma, u32 tag);
   * 0; -1 a key the platform does not take (om5m2: 9 Color Creator, 11 the Colour Profiles, 12 the Monochrome Profiles) */
  int drv_grain_subject(u32 key, u32 on);
  /* The subject's masks (core.stills_fx version 2): the vignette (shade -5..5), Pin Hole (0..5), White Edge (0..5: in place
@@ -994,15 +994,15 @@ index 62076b5..dceb303 100644
  
  typedef struct {
 diff --git a/tests/host/run.sh b/tests/host/run.sh
-index 81743e9..35a53e2 100644
+index 332a5fd..5c8b538 100644
 --- a/tests/host/run.sh
 +++ b/tests/host/run.sh
 @@ -234,7 +234,7 @@ if want "the driver's parts" core; then
  # font (one the test makes); the look's column; a picture profile's shot fields (gradation Normal, so that the contrast
  # chooses the tone); Live ND32's and ND64's virtual values; the shifts of the sectors' data (ISP extras);
  # the masks of a still's effects (the vignette, Pin Hole, White Edge, Shade, Frame)
--for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_ispshift test_stillmask; do
-+for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_border test_ispshift test_stillmask; do
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_uiown test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_ispshift test_stillmask; do
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_uiown test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_border test_ispshift test_stillmask; do
      if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
  done
  fi

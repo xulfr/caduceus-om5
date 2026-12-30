@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: caduceus-omkit <caduceus-omkit@localhost>
 Date: Wed, 30 Dec 2026 22:48:41 +0000
-Subject: [PATCH] feat(core): core.crop: XPan, 21:9 and 5:4 photos with frame
- lines and focus areas
+Subject: [PATCH 80/81] feat(core): core.crop: XPan, 21:9 and 5:4 photos with
+ frame lines and focus areas
 
 The camera's size tables have rows for nine photo shapes, its menus choose five. 5:4 is there whole; 7:6 and 6:5, never
 chosen, become XPan and 21:9. The setting keeps a stock shape. Refused whole when a table is not the one known.
@@ -40,13 +40,13 @@ now a key each, and room for both.
  create mode 100644 tests/host/test_cropgeom.c
 
 diff --git a/Makefile b/Makefile
-index 99fa3de..47d9e61 100644
+index 72be8dd..790bcc0 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -38,7 +38,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
  DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
  DEBUG_DRV_OBJS := fxprobe.o
- OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o engine.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o uiown.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
 -OBJS += $(OUT)/cardread.o
 +OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o
  LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
@@ -63,7 +63,7 @@ index 99fa3de..47d9e61 100644
  $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/include/*.h
  	@mkdir -p $(OUT)
  	$(TC)gcc $(CFLAGS) -c $< -o $@
-@@ -325,6 +329,15 @@ $(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h tests/host/test_sti
+@@ -333,6 +337,15 @@ $(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h tests/host/test_sti
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_stillmask.c -o $@
  
@@ -79,9 +79,9 @@ index 99fa3de..47d9e61 100644
  $(TEST)/test_ndvirt: src/platform/$(PLATFORM)/ndvirt.h tests/host/test_ndvirt.c src/sdk/include/omk_types.h
  	@mkdir -p $(TEST)
  	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_ndvirt.c -o $@
-@@ -382,7 +395,7 @@ test-hello:
+@@ -390,7 +403,7 @@ test-hello:
  HOST_TESTS := $(TEST)/test_core $(TEST)/test_cani $(TEST)/test_setlist $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook $(TEST)/test_filter $(TEST)/test_favs $(TEST)/test_lookcol \
-               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_uiown $(TEST)/test_fxprobe $(TEST)/test_fxraw \
                $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens $(TEST)/test_fxsx \
 -              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
 +              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_cropgeom $(TEST)/test_crop $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
@@ -135,14 +135,14 @@ index 0000000..2c20265
 +RAW alone, High Res Shot's own frames and movies keep the camera's shape. The live histogram and the phone's view follow
 +the base. A photo's own notes name the shape by its number, so a program may call XPan 7:6.
 diff --git a/docs/sdk.md b/docs/sdk.md
-index 545b861..0e6e2b4 100644
+index b54e768..ec0e3af 100644
 --- a/docs/sdk.md
 +++ b/docs/sdk.md
-@@ -478,6 +478,11 @@ or removed.
- | `open(m, dir, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
- | `watch(m, dir, name)` | init | the module runs on this file, or on its absence: if a computer changes that while the camera stays on, the camera restarts, as for a replaced module. At most 6 |
+@@ -492,6 +492,11 @@ until that deadline: check it on a computer first.
+ | `memory(m, size)`, `free(m, block)` | init or core task | a block the engine may read and write; `free` answers -7 while a request has no answer |
+ | `run(m, p, par, wait_ms, r)` | a task of CPU 0 that may wait | one request and its outcome, the times and the result's words |
  
-+### 4.14g. Crop modes (`core.crop`)
++### 4.14h. Crop modes (`core.crop`)
 +
 +`core` offers the service `core.crop` (`omk_crop.h`, version 1): photos in XPan, 21:9 and 5:4, with frame
 +lines and focus areas, kept over power-off. One owner. `docs/platform/om5m2/crop.md`.
@@ -291,7 +291,7 @@ index 0f02b1d..a86682f 100644
  static u32 lg_kept, lg_early;               /* the store's word; the layout asked for at the start, its subject not here yet */
  static omk_mod *gl_owner;                   /* the module that took the service in its module_init (grain_drop_module) */
 diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
-index 10132da..1fdd4c1 100644
+index 6b6ea5a..869f612 100644
 --- a/src/core/include/omk_core.h
 +++ b/src/core/include/omk_core.h
 @@ -90,6 +90,11 @@ const char *grain_owner(void);              /* the grain service's module, 0 - n
@@ -307,7 +307,7 @@ index 10132da..1fdd4c1 100644
  void cardread_note(void);                   /* ... replaced.c: the watched files as this run has them, one a call */
  const char *cardread_changed(void);         /* ... a watched file that is another one now, 0 - none */
 diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
-index 8d6feaf..5d1c200 100644
+index 40a72ca..e0eb861 100644
 --- a/src/core/include/omk_drv.h
 +++ b/src/core/include/omk_drv.h
 @@ -266,6 +266,18 @@ int drv_look_grain(u32 entry, s32 tile, u32 level);
@@ -375,10 +375,10 @@ index 1bd867e..e0ed90c 100644
          dbg_where(DBG_W_MODULES);
          modules_tick(now);
 diff --git a/src/core/module.c b/src/core/module.c
-index c5318f0..ccd6b09 100644
+index 4022bf1..3129675 100644
 --- a/src/core/module.c
 +++ b/src/core/module.c
-@@ -759,6 +759,7 @@ static void load_one(const char *key, int ext)
+@@ -768,6 +768,7 @@ static void load_one(const char *key, int ext)
          drv_draw_drop(m);
          drv_still_drop(m);
          grain_drop_module(m);               /* after the look: its entries are gone, then the grain chosen for them */
@@ -386,14 +386,14 @@ index c5318f0..ccd6b09 100644
          stillready_drop_module(m);          /* its stills wait no more */
          isp_drop_module(m);
          if (m->store)
-@@ -861,6 +862,7 @@ static int extensions_load(void)
+@@ -870,6 +871,7 @@ static int extensions_load(void)
          grain_offer();                      /* core.stills_fx */
          stillready_offer();                 /* core.stills_ready */
          folder_offer();                     /* core.folder_read */
 +        crop_offer();                       /* core.crop */
          cardread_offer();                   /* core.card_read */
+         engine_offer();                     /* core.engine */
          photo_offer();                      /* core.photo */
-         foreign_claims();
 diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
 new file mode 100644
 index 0000000..41daf00
@@ -944,10 +944,10 @@ index 0000000..9dbab8a
 +
 +#endif
 diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
-index 7a0e727..5f46537 100644
+index 10b7543..df16a0e 100644
 --- a/src/platform/om5m2/fw1100/pictprof.c
 +++ b/src/platform/om5m2/fw1100/pictprof.c
-@@ -897,6 +897,7 @@ void drv_take_filter(u8 *s)
+@@ -903,6 +903,7 @@ void drv_take_filter(u8 *s)
      prof_block b;
      u32 p, mono, seq;
  
@@ -955,7 +955,7 @@ index 7a0e727..5f46537 100644
      if (!sh)
          return;
      if (drv_cpu())
-@@ -1323,9 +1324,22 @@ int drv_alloc_is_large(void)
+@@ -1329,9 +1330,22 @@ int drv_alloc_is_large(void)
      return *(volatile u16 *)ALLOC_MODE == 1 && !(*(volatile u16 *)ALLOC_FLAGS & 2);
  }
  
@@ -979,7 +979,7 @@ index 7a0e727..5f46537 100644
      static const u8 lvr_site[5] = {0xfc, 0xa0, 0x5c, 0xca, 0x6e};     /* mov (0xa26eca5c),a0 */
      static const u8 lva_site[5] = {0x5c, 0x08, 0x5d, 0x04, 0xfa};     /* mov (8,sp),a0; mov (4,sp),a1; movbu (129,a0),d0 */
      u32 i;
-@@ -1351,7 +1365,7 @@ int drv_prof_install(int cache_inv)
+@@ -1357,7 +1371,7 @@ int drv_prof_install(int cache_inv)
      if (rc)
          return 30 + rc;
      log_checkpoint("profiles: shooting hook at %x", TAKE_SITE);
@@ -1091,7 +1091,7 @@ index 0000000..2a2bd75
 +
 +#endif
 diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
-index 7236c38..e70933f 100644
+index 56a0877..9d80700 100644
 --- a/tests/host/host_drv.c
 +++ b/tests/host/host_drv.c
 @@ -1166,6 +1166,16 @@ __attribute__((weak)) int stillready_card_wait(void)
@@ -1112,15 +1112,15 @@ index 7236c38..e70933f 100644
  __attribute__((weak)) void grain_boot_large(void)
  {
 diff --git a/tests/host/run.sh b/tests/host/run.sh
-index cd05e40..81743e9 100644
+index 5fcf75c..332a5fd 100644
 --- a/tests/host/run.sh
 +++ b/tests/host/run.sh
 @@ -234,7 +234,7 @@ if want "the driver's parts" core; then
  # font (one the test makes); the look's column; a picture profile's shot fields (gradation Normal, so that the contrast
  # chooses the tone); Live ND32's and ND64's virtual values; the shifts of the sectors' data (ISP extras);
  # the masks of a still's effects (the vignette, Pin Hole, White Edge, Shade, Frame)
--for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_ispshift test_stillmask; do
-+for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_ispshift test_stillmask; do
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_uiown test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_ispshift test_stillmask; do
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_uiown test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_ispshift test_stillmask; do
      if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
  done
  fi

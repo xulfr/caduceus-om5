@@ -848,8 +848,8 @@ worked when it does nothing.</p>
 <tr>
 <td>L-2</td>
 <td>Subject detection</td>
-<td>Stock OM-5 II 1.1 has AI subject detection AF as dormant code (code and menu present, not reachable). nsud runs their own engine program and bird model on OM-5 II-based test firmware: 14.4 ms a pass at 480, 35 to 41 passes a second beside Live View, bit-exact on the camera, the AF point following a detected bird in C-AF; re-finding a lost subject is in progress. Neither the firmware nor the model is published. Supersedes the parked <a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md">bird detection feasibility</a> as the starting point. Feasibility (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-LIVE-GND-SUBJECT-DETECT-2026-12-08.md">note</a>): the OM-5 II has the master-side code only; the detector is the whole job and is unpublished, so the route is to ask nsud and to locate the master-side code meanwhile</td>
-<td>feasibility written; parked behind Studio and L-1</td>
+<td>Bird detection AF with our own network (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BIRD-DETECT-2026-12-24.md">note</a>). nsud's design, training recipe and OM-5 II 1.1 autofocus addresses are now public; the engine program and weights are not. Filling the dormant subject list alone does not move the AF point: a gate, the slots' writer and the setters are missing. The extension CADBIRD puts them in, with a stand-in box in place of a detector. Then: the engine program, a trained model, Live View frames and boxes</td>
+<td>link built, emulator only; waits for a camera test (<a href="https://github.com/xulfr/caduceus-om5/blob/main/omkit3/BIRD-TRIAL.md">steps</a>)</td>
 </tr>
 </tbody>
 </table></div>
@@ -898,7 +898,7 @@ worked when it does nothing.</p>
 </tr>
 <tr>
 <td>Bird detection autofocus (<a href="https://github.com/xulfr/caduceus-om5/blob/main/research/OM5II-BIRD-DETECT-FEASIBILITY-2026-11-28.md">feasibility</a>)</td>
-<td>parked</td>
+<td>superseded by L-2</td>
 </tr>
 </tbody>
 </table></div>

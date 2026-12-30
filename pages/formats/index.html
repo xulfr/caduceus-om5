@@ -23,7 +23,7 @@
 <div class="lead">
 <h1 id="file-formats">File formats</h1>
 </div>
-<nav class="toc" aria-label="On this page"><a href="#com5modlooksbin-om5f-version-1">C:\OM5MOD\LOOKS.BIN (OM5F, version 1)</a><a href="#looks-from-other-cameras">Looks from other cameras</a><a href="#where-a-look-lives-in-the-camera">Where a look lives in the camera</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#com5modlooksbin-om5f-version-1">C:\OM5MOD\LOOKS.BIN (OM5F, version 1)</a><a href="#looks-from-other-cameras">Looks from other cameras</a><a href="#the-recipe-in-a-photo">The recipe in a photo</a><a href="#where-a-look-lives-in-the-camera">Where a look lives in the camera</a></nav>
 <section class="card">
 <h2 id="com5modlooksbin-om5f-version-1"><code>C:\OM5MOD\LOOKS.BIN</code> (OM5F, version 1)</h2>
 <p>Little-endian. 32 + 80 × n bytes, n = 1..10 (at most 832 bytes).</p>
@@ -190,7 +190,7 @@ keep them, <code>C:\OM3MOD</code> and <code>C:\EP7MOD</code>, so that one card s
 </table></div>
 <p>The first valid one is used, in this order:</p>
 <ol>
-<li>in <code>OMKIT\CADCOLOR</code>: <code>FILMS.BIN</code>, then another camera's <code>LOOKS.BIN</code></li>
+<li>in <code>OMKIT\CADCOLOR</code>: <code>RECIPES.TXT</code> (<a href="#recipestxt">below</a>, since CADCOLOR 0.74), <code>FILMS.BIN</code>, then another camera's <code>LOOKS.BIN</code></li>
 <li>in <code>OM3MOD</code>: <code>FILMS.BIN</code>, then <code>LOOKS.BIN</code>; <code>CURVES.BIN</code> and <code>FILMISO.BIN</code> (each look's ISO) beside them, where <code>FILMS.BIN</code> does not hold them</li>
 <li>in <code>EP7MOD</code>: <code>LOOKS.BIN</code></li>
 <li>in <code>OMKIT\CADCOLOR</code>: <code>STUDIO.BIN</code>, then our own <code>LOOKS.BIN</code></li>
@@ -266,6 +266,67 @@ a Channel Swap or in black and white (OM-3, Color Channels); the log gives their
 own colour engine, and nobody has compared photos.</p>
 <p>The other way round, the OM-3 and the E-P7 read only their own file. There is no single file all three take; <code>FILMS.BIN</code>
 is good for the OM-3 and the OM-5, the E-P7's <code>LOOKS.BIN</code> for the E-P7 and the OM-5, and LookLab turns one into the other.</p>
+</section>
+<section class="card">
+<h2 id="the-recipe-in-a-photo">The recipe in a photo</h2>
+<p>Not camera-tested. With a Studio recipe in use the camera writes one line of text into each new JPEG and ORF, in the EXIF User Comment (0x9286, behind
+its eight bytes <code>ASCII</code>; core's <code>exif_comment</code>, at most 108 characters):</p>
+<pre><code>Caduceus Portra 400: 1mV{...
+</code></pre>
+<p>After the name (up to 12 characters; none for a draft that has not got one) the code: packed bits, the highest first, in the 85 characters of ZeroMQ's Z85, four bytes to five
+characters, the last 1 to 3 bytes to one character more than they are.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Bits</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>Check: c = CRC-32 of the name x 31 + CRC-32 of the bytes after these two (mod 2^32); c xor (c &gt;&gt; 16), the low 16 bits, high byte first</td>
+</tr>
+<tr>
+<td>1, 2</td>
+<td>1; the Colour Profile it was in (1 to 3, 0 Color Creator)</td>
+</tr>
+<tr>
+<td>groups</td>
+<td>Hue; Lightness; Channel mix; tints and balance; Blacks and Whites; WB shift; camera base; R G B curves; colour grade; the camera's settings (12 saturations, Contrast, Highlights, Midtones, Shadows). One bit in front of each: 0 all 0</td>
+</tr>
+<tr>
+<td>1 (+ 32)</td>
+<td>the film preset: the CRC-32 of its file's name, upper case, without <code>.ISP</code></td>
+</tr>
+<tr>
+<td>1 (+ 3 + 16 a point)</td>
+<td>the Tone curve: points less 1, then in and out of each</td>
+</tr>
+<tr>
+<td>1 (+ 1)</td>
+<td>since CADCOLOR 0.74 (D240): 1, the rest of the recipe follows; then 1 where the camera's settings above were left out for want of room</td>
+</tr>
+<tr>
+<td>groups</td>
+<td>white balance mode and Kelvin step; Sharpness; halation and glow (strength, radius, threshold); grain (strength, colour, type); Clarity and Shading; graduated ND; Pin Hole, White Edge, art effect; since 0.77 the border (-5 black to 5 white), then the ISO (its place in the camera's list, 1 L64 to 24, 25600)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Fields, ranges and widths: <code>pn_part</code> in <code>omkit3/modules/cadcolor/photonote.c</code>, and the same table in <code>looklab/photocode.js</code>; lines both are tested
+against: <code>tests/note_lines.h</code> beside the first. <strong>A new setting</strong> is another group at the end of both tables, 0 = off. An older reader stops in front of
+it, and LookLab says that the photo holds more than it knows. The order of what is there never changes.</p>
+<ul>
+<li>A note from before D240 (cards 0057-<code>0b9c9c59</code> to 0072) ends after the Tone curve: Studio and LookLab read it, but sharpness, white balance mode and effects are not in it,
+  and the camera's settings only on a film.</li>
+<li>Too long for the 108 characters (many settings at once, on a film with a long Tone curve): the camera's settings go first, then all of the rest.</li>
+<li>Black and white recipes write no note. Another picture mode's photo has the line of the recipe in the profile, so a reader that can should compare the mode.</li>
+<li>Apps and sites that write a photo again often drop the comment.</li>
+</ul>
+<h3 id="recipestxt">RECIPES.TXT</h3>
+<p>Since CADCOLOR 0.74 (D242): a text file of such lines in <code>OMKIT\CADCOLOR</code>, up to 32, each up to 128 characters, so nothing is left out for room. Empty lines and lines that start
+with <code>#</code> are passed over; any other line that is not whole is left out and counted in the log. The first line has to be a recipe or a <code>#</code> line. It goes before every file in the
+list above and, like them, takes the place of the built-in looks; recipes saved on the camera stay. LookLab writes it ("OM-5, whole recipes").</p>
 </section>
 <section class="card">
 <h2 id="where-a-look-lives-in-the-camera">Where a look lives in the camera</h2>

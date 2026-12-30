@@ -12,7 +12,7 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 8                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+#define CADDRV_SVC_VERSION 9                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
                                                7: raw_photo_*; 8: crop_set, crop_state, omk_prof_fx border;
                                                9: iso_get, iso_set */
 #define CADDRV_NO_CROP 0xffffffffu

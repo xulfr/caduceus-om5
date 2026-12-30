@@ -1,4 +1,4 @@
-/* CADDRV: the stills' ISO for a module (service version 8, D232). The value is written as the camera's own ISO dial writes it:
+/* CADDRV: the stills' ISO for a module (service version 9, D232). The value is written as the camera's own ISO dial writes it:
  * through the UI settings object's method (core's wrapper in front of it), in the GUI task - its observers redraw the screen
  * in the caller's task, so it is never done from the core task. Asked for from the core task, done at the GUI's next
  * read of the picture mode (every 200 ms on the shooting screen, OM-Emu) or, under a visit, at the screen's timer */

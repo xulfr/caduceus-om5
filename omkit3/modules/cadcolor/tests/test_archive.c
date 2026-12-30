@@ -274,6 +274,10 @@ static void format_v2(const omk_api *api,u32 bank)
         CHECK(mono_write(api,NULL,&mlib));
         m=&files[F_M2A+(mlib.generation&1)];
         CHECK(m->data[4]==3 && rf_get16(m->data+REC_HEAD)==MONO_PAYLOAD_V3);
+        CHECK(mono_read(api,NULL,&mback)==1);mlib=mback;mlib.copies[0].v[MC_BORDER]=-3;     /* a border and no ISO: still version 3, longer */
+        CHECK(mono_write(api,NULL,&mlib));m=&files[F_M2A+(mlib.generation&1)];
+        CHECK(m->data[4]==3 && rf_get16(m->data+REC_HEAD)==sizeof(struct mono_look));
+        CHECK(mono_read(api,NULL,&mback)==1 && mback.copies[0].v[MC_BORDER]==-3);
         CHECK(mono_read(api,NULL,&mback)==1);mlib=mback;mlib.copies[0].v[MC_ISO]=9;     /* D231: an ISO */
         CHECK(mono_write(api,NULL,&mlib));m=&files[F_M2A+(mlib.generation&1)];
         CHECK(m->data[4]==6 && rf_get16(m->data+REC_HEAD)==sizeof(struct mono_look));

@@ -709,8 +709,10 @@ static void mono_fx_flow(omk_api *a)
     memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[1][MFX_PINHOLE],2);
     mono_fx[2][MFX_BORDER]=-4;mono_fx_write(0);EQ(mfx_file.len,4+PROFILES*MFX_N);EQ(mfx_file.data[3],'3');
     memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[2][MFX_BORDER],-4);EQ(mono_fx[1][MFX_PINHOLE],2);EQ(mono_fx_of(mono_fx[2]).border,-4);
-    mfx_file.data[4+PROFILES*MFX_N-1]=6;    /* out of range: that profile's row is left out */
+    mfx_file.data[4+2*MFX_N+MFX_BORDER]=6;    /* out of range: that profile's row is left out */
     memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[2][MFX_BORDER],0);EQ(mono_fx[1][MFX_PINHOLE],2);
+    memset(mono_fx,0,sizeof(mono_fx));mono_fx[0][MFX_ISO]=9;mono_fx_write(0);EQ(mfx_file.data[3],'3');     /* an ISO alone, no border */
+    memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[0][MFX_ISO],9);EQ(mono_fx[0][MFX_BORDER],0);
     a->file_open=open_file;memcpy(mono_fx,was,sizeof(was));
     signed char x[RX_COUNT]={0};x[RX_BORDER]=3;EQ(fx_of(x).border,3);EQ(fx_of(0).border,0);
 }

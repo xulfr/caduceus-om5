@@ -119,7 +119,7 @@ void cad_pm_read(void)
 /* GUI task: a setting written as the camera's own dial on a panel writes it. 0; -3 the object is not as we know it */
 int cad_ui_write_value(u32 id, u32 value)
 {
-    if (x->cpu() != 0 || !ui_object_ok())
+    if (x->cpu() != 0 || !cad_ui_object_ok())
         return -3;
     cad_ui_call_write(id, value);
     return 0;

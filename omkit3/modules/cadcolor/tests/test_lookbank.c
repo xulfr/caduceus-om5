@@ -201,13 +201,13 @@ static void notes_test(void)
     CHECK(pn_write(&a, t));
     for (int i = 0; i < LOOK_MAX + 1; i++)
         n += sprintf((char *)buf + n, "%s\n", t);
-    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, r, &skipped) == LOOK_MAX && skipped == 1);
+    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, 0, 0, r, &skipped) == LOOK_MAX && skipped == 1);
     pn_recipe(&a, &want);
     strcpy(want.look.name, "Night ? 9");
     CHECK(!memcmp(&r[0], &want, sizeof(want)) && !memcmp(&r[31], &want, sizeof(want)));
     CHECK(want.look.shadows == 5 && want.look.sharpness == -2 && want.v[EV_SHARP] == -5 && film_id_get(want.x + RX_FILM) == 0x12345678);
     n = sprintf((char *)buf, "\xef\xbb\xbf# mine\r\n%s\r\nhello\r\n%.20s\r\n%s", t, t, t);   /* no end of line at the end */
-    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, r, &skipped) == 2 && skipped == 2);
+    CHECK(bank_kind(buf, (u32)n) == BANK_NOTES && bank_parse(buf, (u32)n, 0, 0, 0, 0, r, &skipped) == 2 && skipped == 2);
     CHECK(bank_kind((const u8 *)"Caduceus", 8) == BANK_UNKNOWN && bank_kind((const u8 *)"\xef\xbb\xbf", 4) == BANK_UNKNOWN);
 }
 
