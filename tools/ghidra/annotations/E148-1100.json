@@ -262,6 +262,13 @@
    "note": "research/OM5II-CLARITY-SHADING-2026-12-06.md (decompiler, 2026-12-06)"
   },
   {
+   "address": "0x607d6372",
+   "kind": "label",
+   "name": "af_window_by_shape",
+   "added": "2026-12-30",
+   "note": "research/OM5II-CROPS-AND-BORDER-2026-12-30.md"
+  },
+  {
    "address": "0x6089c15a",
    "kind": "function",
    "name": "sdk_dbgsys_cmd",
@@ -360,6 +367,13 @@
    "note": "research/OM5II-FULLSCREEN-GARBAGE-2026-12-06.md"
   },
   {
+   "address": "0x60df0e06",
+   "kind": "plate",
+   "text": "Finds the style's row in frame_line_styles (24 rows of 20 bytes: style, on, kind, rectangle) and draws it",
+   "added": "2026-12-30",
+   "note": "research/OM5II-CROPS-AND-BORDER-2026-12-30.md"
+  },
+  {
    "address": "0x60e49e1f",
    "kind": "label",
    "name": "pm_item_5029_stub",
@@ -395,6 +409,13 @@
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
   },
   {
+   "address": "0x60eb095f",
+   "kind": "plate",
+   "text": "Chooses the Live View frame line's style by shape (269), screen and mode; its one way out 0x60eb0c2b stores it (movhu d0,(a3))",
+   "added": "2026-12-30",
+   "note": "research/OM5II-CROPS-AND-BORDER-2026-12-30.md"
+  },
+  {
    "address": "0x60ecf516",
    "kind": "plate",
    "text": "Observed SCP Picture Mode item-111 route. Records origin through 0x60f14fee before 0x418 constructs its screen.",
@@ -423,11 +444,25 @@
    "note": "research/OM5II-GPU-PROBE-G1-2026-11-29.md (OMKit fw.ld; disassembly of the built image)"
   },
   {
+   "address": "0x612523a8",
+   "kind": "label",
+   "name": "af_grid_by_shape",
+   "added": "2026-12-30",
+   "note": "research/OM5II-CROPS-AND-BORDER-2026-12-30.md"
+  },
+  {
    "address": "0x61e44134",
    "kind": "label",
    "name": "os_wrap_log_level",
    "added": "2026-12-16",
    "note": "kernel trace gate; 63 on the camera (round 65 log)"
+  },
+  {
+   "address": "0x61e51ffc",
+   "kind": "label",
+   "name": "frame_line_styles",
+   "added": "2026-12-30",
+   "note": "research/OM5II-CROPS-AND-BORDER-2026-12-30.md"
   },
   {
    "address": "0x620c894c",
