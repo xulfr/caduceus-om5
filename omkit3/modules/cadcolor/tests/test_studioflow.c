@@ -29,6 +29,7 @@
 #include "../photocol.c"
 #include "../photonote.c"
 #include "../custom.c"
+#include "../isohold.c"
 #define shelf_draw draw_visit
 #include "../cadcolor.c"
 #undef shelf_draw
@@ -2486,12 +2487,12 @@ int main(void){
     CHECK(style.page==ST_LIBRARY && style.sheet==SH_NONE && visit);
     /* The workspace on a built-in look: every tool opens and returns; nothing reaches the profile */
     press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.page==ST_WORKSPACE && wsd.src==0 && !wsd.dirty && style.editing==-1);
-    static const char *const shots[WT_COUNT]={[WT_BASE]="ws-base",[WT_COLOUR]="ws-colour",[WT_SPLIT]="ws-split",[WT_WB]="ws-wb",[WT_TONE]="ws-tone",[WT_MIX]="ws-mix",[WT_DETAIL]="ws-detail",[WT_FX]="ws-effects"};
+    static const char *const shots[WT_COUNT]={[WT_BASE]="ws-base",[WT_COLOUR]="ws-colour",[WT_SPLIT]="ws-split",[WT_WB]="ws-wb",[WT_TONE]="ws-tone",[WT_MIX]="ws-mix",[WT_DETAIL]="ws-detail",[WT_FX]="ws-effects",[WT_ISO]="ws-iso"};
     for(int t=0;t<WT_COUNT;t++){
         CHECK(style.ws_tool==t && !style.ws_focus);snapshot(shots[t]);
         static const char *const adjust[WT_COUNT]={[WT_BASE]="ws-base-adjust",[WT_COLOUR]="ws-colour-adjust",
             [WT_SPLIT]="ws-split-adjust",[WT_WB]="ws-wb-adjust",[WT_TONE]="ws-tone-adjust",[WT_MIX]="ws-mix-adjust",
-            [WT_DETAIL]="ws-detail-adjust",[WT_FX]="ws-effects-adjust"};
+            [WT_DETAIL]="ws-detail-adjust",[WT_FX]="ws-effects-adjust",[WT_ISO]="ws-iso-adjust"};
         press(OMK_KEY_RIGHT,0);to_panel();CHECK(style.ws_focus);snapshot(adjust[t]);
         struct ws_ctl c[WS_CTLS];int n=ws_controls(t,0,c);
         if(t==WT_COLOUR){                   /* rows are colours, the rear dial picks the tab */

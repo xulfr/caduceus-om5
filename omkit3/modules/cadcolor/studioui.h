@@ -37,7 +37,7 @@ struct se_view {
 /* The strip (D81, owner 2026-12-22: the redesign of studio-redesign/round2): the picture on top, one strip at the foot
  * with the rail of tools under it, the same keys on every screen. [CADCOLOR] ui = classic keeps the panels before it.
  * The recipe, the looks and the tool are the engine's (style, wsd, mono); this is where the strip is on them */
-#define STRIP_TOOLS 8
+#define STRIP_TOOLS 9
 #define STRIP_WHEEL_IN 12                   /* Colour grade's wheels: full saturation is this far inside the edge */
 enum strip_sub { SB_NONE, SB_RECIPE, SB_COPY, SB_SETTINGS, SB_NAME, SB_DELETE,      /* what More opened */
                  SB_OPTIONS, SB_CARD,       /* a list's (D96): Up, what can be done with the recipe; INFO, its card */

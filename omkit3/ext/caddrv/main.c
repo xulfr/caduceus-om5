@@ -28,6 +28,7 @@ static const caddrv_ui table = {
     cad_pm_listed,
     cad_raw_look, cad_raw_ready, cad_raw_note,
     cad_rawph_open, cad_rawph_look, cad_rawph_state, cad_rawph_close,
+    cad_iso_get, cad_iso_set,
 };
 
 int cad_claim = -1;

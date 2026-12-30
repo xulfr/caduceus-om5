@@ -24,18 +24,20 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[5] = {'C', 'D', 'C', 'M', 9};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 10};
 
 void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT])
 {
     for (u32 i = 0; i < RX_COUNT; i++)
-        x[i] = i < CM_X ? s->x[i] : s->x_more[i - CM_X];
+        x[i] = i == RX_ISO ? s->iso : i < CM_X ? s->x[i] : s->x_more[i - CM_X];
 }
 
 void cm_x_set(struct cm_state *s, const signed char x[RX_COUNT])
 {
     for (u32 i = 0; i < RX_COUNT; i++)
-        if (i < CM_X)
+        if (i == RX_ISO)
+            s->iso = x[i];
+        else if (i < CM_X)
             s->x[i] = x[i];
         else
             s->x_more[i - CM_X] = x[i];
@@ -71,8 +73,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
     for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[4] == 9)
+    if (buf[4] == 10)
         size = sizeof(*s);
+    else if (buf[4] == 9)                   /* before the ISO */
+        size = CM_STATE_V9;
     else if (buf[4] == 8)                   /* before the films */
         size = CM_STATE_V8;
     else if (buf[4] == 7)                   /* before the ART effect */
@@ -120,6 +124,8 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
         for (j = RX_PINHOLE; j <= RX_WHITE_EDGE; j++)  /* Pin Hole, White Edge: out of range, none */
             if (s[i].x_more[j - CM_X] < 0 || s[i].x_more[j - CM_X] > RX_ART_MAX)
                 s[i].x_more[j - CM_X] = 0;
+        if (s[i].iso < 0 || s[i].iso > RX_ISO_MAX)     /* the ISO: out of range, none */
+            s[i].iso = 0;
         if (s[i].x_more[RX_ART - CM_X] < 0 || s[i].x_more[RX_ART - CM_X] > RX_ART_EFFECTS)
             s[i].x_more[RX_ART - CM_X] = 0;     /* the ART effect: out of range, none */
         for (j = RX_RGB; j < RX_RGB + RX_RGB_N; j++)     /* the R G B curves: out of range, straight */

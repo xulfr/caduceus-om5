@@ -60,7 +60,7 @@ static unsigned ink=255u;
 #define INK(a) ((a)*ink/255u)
 /* R5-15 (owner 2026-12-11): the rail bigger - 7 tools 58 px apart in a 66 px column, icons 18 px from their middle (owner: bigger still) */
 #define RAIL_Y 34
-#define RAIL_STEP 52                        /* R5-42: eight tools (was 58 for seven) */
+#define RAIL_STEP 46                        /* nine tools */
 #define RAIL_X 8
 #define RAIL_W 66
 #define RAIL_RIGHT (RAIL_X+RAIL_W+4)
@@ -722,6 +722,7 @@ static void st_tool_icon(struct display_list *d,int t,int cx,int cy,int s,unsign
         for(int i=0;i<4;i++){int x=i&1?cx+s*6/10:cx-s*6/10,y=i&2?cy+s*4/10:cy-s*4/10;st_dot(d,x,y,s/4>2?s/4:2,colour);}
         shelf_box_rgba(d,cx-s+3,cy-s*8/10+3,2*s-6,s*5/10,2,colour<<8|INK(0x66u),0);
         break;}
+    case WT_ISO:label(d,cx-display_advance(s,"ISO")/2,cy+s*35/100,s,3*s,colour,"ISO");break;
     default:                            /* Detail: grain dots */
         for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,cx-s*7/10+i*s*7/10,cy-s*7/10+j*s*7/10,(i+j)%2?3:2,colour);
     }
@@ -1784,6 +1785,13 @@ static void draw_see_through(struct display_list *d,const struct studio_style *s
     case WT_TONE:if(view==0)v_tone(d,c,n,csel,&v);else v_tone_sliders(d,s,c,n,csel,&v);break;
     case WT_MIX:v_mix(d,c,n,csel,&v);break;
     case WT_FX:v_effects(d,c,n,sel,&v);break;
+    case WT_ISO:{                       /* D230: the one row */
+        unsigned cols[GRAD_SEGS];
+        ramp2(cols,0x5a5f6au,0xe8ebf0u);
+        g_row(d,96,P_X0,P_W,ROW_LW,"ISO",rx_iso_name(v.x[RX_ISO]),cols,g_pos(v.x[RX_ISO],0,RX_ISO_MAX),csel==0,0,0,0);
+        row_hit(96,P_X0,P_W,ROW_LW,0,-1,-1);
+        G_EXTENT(PANEL_X+20,114);
+        break;}
     default:if(ws_effects_on)v_detail(d,c,n,sel,&v);else v_detail_grain(d,c,n,sel,&v);
     }
     }
@@ -1861,7 +1869,7 @@ static void mono_strip(struct display_list *d,const struct studio_style *s,int m
  * small note says so */
 static void draw_mono_live(struct display_list *d,const struct studio_style *s)
 {
-    static const signed char icons[MT_COUNT]={WT_BASE,WT_COUNT,WT_SPLIT,WT_TONE,WT_DETAIL,WT_FX};
+    static const signed char icons[MT_COUNT]={WT_BASE,WT_COUNT,WT_SPLIT,WT_TONE,WT_DETAIL,WT_FX,WT_ISO};
     static char title[48],number[8],pa[12];
     static const char *chip[9];
     const struct mono_ui *ui=s->mono_ui;

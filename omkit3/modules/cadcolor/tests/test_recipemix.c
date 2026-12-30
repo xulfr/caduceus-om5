@@ -100,6 +100,20 @@ int main(void)
             CHECK(!memcmp(r.x + RX_FILM, (share[k] > 50 ? &b : &a)->x + RX_FILM, RX_FILM_N));
         }
     }
+    {                                       /* D230: an ISO is the larger share's, none too; the camera's own values */
+        struct recipe a, b, r;
+        memset(&a, 0, sizeof(a));
+        memset(&b, 0, sizeof(b));
+        b.x[RX_ISO] = 9;
+        CHECK(!recipe_mix(&a, &b, 50, &r) && !r.x[RX_ISO] && !recipe_mix(&a, &b, 51, &r) && r.x[RX_ISO] == 9);
+        CHECK(!recipe_mix(&b, &a, 50, &r) && r.x[RX_ISO] == 9 && !recipe_mix(&b, &a, 51, &r) && !r.x[RX_ISO]);
+        CHECK(rx_iso_camera(1) == 1109 && rx_iso_camera(2) == 1280 && rx_iso_camera(3) == 1536 &&
+              rx_iso_camera(RX_ISO_MAX) == 3328 && !rx_iso_camera(0));
+        for (int i = 0; i <= RX_ISO_MAX; i++)
+            CHECK(rx_iso_from(rx_iso_camera(i)) == i);
+        CHECK(rx_iso_from(1194) == 1 || rx_iso_from(1194) == 2);   /* the OM-3's L80 */
+        CHECK(rx_iso_from(3840) == RX_ISO_MAX);
+    }
     for (int i = 0; i < N(mix_wb_vectors); i++) {
         const int *v = mix_wb_vectors[i];
         mix_wb(v[0], rx_kelvin_step(v[1]), v[2], rx_kelvin_step(v[3]), v[4], &c, &s);

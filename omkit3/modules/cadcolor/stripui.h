@@ -45,6 +45,7 @@ int strip_colour_param(int t,int view,int row,int pick,const struct recipe *v)
     row=strip_at(row,strip_rows(0,t,view,pick));
     if(n)pick=strip_at(pick,n);
     switch(t){
+    case WT_ISO:return WP_ISO;              /* one line of values: either dial goes along it */
     case WT_BASE:return !row?-1:view?WP_BASE_MIX:SP_SHARE;
     case WT_WB:if(view&&!row)return WP_GM;return row&&!view?(pick?WP_GM:WP_AB):v->x[RX_WB]==RXW_KELVIN?WP_KELVIN:-1;
     case WT_TONE:return row?WP_RGB+5*(row-1)+pick:tone[pick];
@@ -79,6 +80,7 @@ int strip_mono_param(int t,int view,int row,int pick,const struct mono_look *l)
     case MT_TONING:return -1;
     case MT_TONE:return tone[strip_at(pick,4)];
     case MT_DETAIL:return detail[strip_at(pick,5)];
+    case MT_ISO:return MC_ISO;
     default:return mono_strength_control(l);
     }
 }
@@ -144,6 +146,7 @@ static void su_icon(struct display_list *d,int t,int x,int y,unsigned c)
     case WT_MIX:st_circle(d,x-4,y,7,c<<8|255u,7);st_circle(d,x+4,y,7,c<<8|255u,7);break;
     case WT_SPLIT:st_circle(d,x,y,10,c<<8|255u,7);st_dot(d,x+4,y-3,3,c);break;
     case WT_FX:su_edge(d,x-11,y-9,22,18,3,c,7);st_circle(d,x,y,5,c<<8|255u,7);break;
+    case WT_ISO:su_mid(d,x,y+5,13,36,c,"ISO");break;
     case WT_DETAIL:for(int i=0;i<3;i++)for(int j=0;j<3;j++)st_dot(d,x-7+i*7,y-7+j*7,(i+j)%2?2:1,c);break;
     case WT_TONE:{int p[]={x-10,y+9,x-6,y+8,x-2,y+3,x+2,y-3,x+6,y-8,x+10,y-9};st_polyline(d,p,6,9,c);break;}
     case WT_WB:st_circle(d,x,y,5,c<<8|255u,7);
@@ -185,8 +188,8 @@ static void su_foot(struct display_list *d,const struct su_key *k,int n)     /* 
 }
 
 /* ---- the rail ---- */
-static const signed char su_places[3][10]={{SP_LOOKS,WT_BASE,WT_WB,WT_TONE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX,SP_MORE},
-    {SP_LOOKS,WT_BASE,SP_FILTER,SP_TONING,WT_TONE,WT_DETAIL,WT_FX,SP_MORE,-1,-1},{SP_LOOKS,SP_SET,SP_MORE,-1,-1,-1,-1,-1,-1,-1}};
+static const signed char su_places[3][11]={{SP_LOOKS,WT_BASE,WT_WB,WT_TONE,WT_COLOUR,WT_MIX,WT_SPLIT,WT_DETAIL,WT_FX,WT_ISO,SP_MORE},
+    {SP_LOOKS,WT_BASE,SP_FILTER,SP_TONING,WT_TONE,WT_DETAIL,WT_FX,WT_ISO,SP_MORE,-1,-1},{SP_LOOKS,SP_SET,SP_MORE,-1,-1,-1,-1,-1,-1,-1,-1}};
 /* The place shown: 0 Looks, the tools, then More */
 static int su_place(const struct studio_style *s)
 {
@@ -206,7 +209,7 @@ static unsigned su_used(const struct studio_style *s,const struct recipe *v)
         u|=(unsigned)(s->mono_ui->mixb>=0)<<MT_BASE|(unsigned)(l->v[MC_FILTER]!=0)<<MT_FILTER|(unsigned)(l->v[MC_TONING]!=0)<<MT_TONING;
         u|=(unsigned)((l->v[MC_SHADOW]|l->v[MC_MID]|l->v[MC_HIGH]|l->v[MC_CONTRAST])!=0)<<MT_TONE;
         u|=(unsigned)((l->v[MC_SHARP]|l->v[MC_GRAIN]|(mono_effects_on?l->v[MC_HALATION]|l->v[MC_GLOW]|l->v[MC_CLARITY]:0))!=0)<<MT_DETAIL;
-        return u|(unsigned)(mono_effect(l)!=WE_NONE)<<MT_FX;
+        return u|(unsigned)(mono_effect(l)!=WE_NONE)<<MT_FX|(unsigned)(l->v[MC_ISO]!=0)<<MT_ISO;
     }
     int k=0;
     for(int i=0;i<12;i++)k|=v->look.sat[i]|v->v[EV_HUE+i]|v->v[EV_LIGHT+i];
@@ -222,7 +225,7 @@ static unsigned su_used(const struct studio_style *s,const struct recipe *v)
     u|=(unsigned)(k!=0)<<WT_SPLIT;
     k=v->v[EV_SHARP]|v->x[RX_GRAIN];if(ws_effects_on)k|=v->x[RX_HALATION]|v->x[RX_GLOW]|v->x[RX_CLARITY];
     u|=(unsigned)(k!=0)<<WT_DETAIL;
-    return u|(unsigned)(ws_effect(v)!=WE_NONE)<<WT_FX;
+    return u|(unsigned)(ws_effect(v)!=WE_NONE)<<WT_FX|(unsigned)(v->x[RX_ISO]!=0)<<WT_ISO;
 }
 static void su_rail(struct display_list *d,const struct studio_style *s,unsigned used)
 {
@@ -233,13 +236,13 @@ static void su_rail(struct display_list *d,const struct studio_style *s,unsigned
     const signed char *set=su_places[s->strip.kind];
     int focus=s->strip.rail,at=focus&&s->strip.home?0:su_place(s);
     su_box(d,28,436,664,1,0,T_LINE,255);
-    for(int i=0;i<10&&set[i]>=0;i++){
-        int x=42+i*43,on=i==at;
-        if(on&&focus){su_box(d,x-20,440,40,36,8,T_RAISED,255);su_edge(d,x-20,440,40,36,8,T_CREAM,10);}
+    for(int i=0;i<11&&set[i]>=0;i++){
+        int x=42+i*39,on=i==at;             /* 39: eleven places left of what stands at the right */
+        if(on&&focus){su_box(d,x-19,440,38,36,8,T_RAISED,255);su_edge(d,x-19,440,38,36,8,T_CREAM,10);}
         su_sign(d,set[i],x,458,on?T_CREAM:T_MUTED);
         if(on&&!focus)su_box(d,x-10,475,20,3,1,T_CREAM,255);
         if(i&&i<=STRIP_TOOLS&&used>>(i-1)&1)st_dot(d,x+13,446,2,T_GOLD);
-        hit_add(x-21,438,43,42,HIT_RAIL,i,-1,-1,0,0,0);
+        hit_add(x-19,438,39,42,HIT_RAIL,i,-1,-1,0,0,0);
     }
     if(focus){                              /* what Up does, where the views stand in a tool */
         int x=468;
@@ -1187,6 +1190,27 @@ static void su_effects(struct display_list *d,const struct studio_style *s,int e
     if(a+7<n)st_tri(d,706,359,6,1,T_MUTED);
 }
 
+/* The recipe's ISO (D230): None, then the camera's own values, nine at a time; either dial */
+static void su_iso(struct display_list *d,const struct studio_style *s,int e)
+{
+    int n=RX_ISO_MAX+1,a=e-4;
+    if(a>n-9)a=n-9;
+    if(a<0)a=0;
+    su_scrim(d,278);
+    su.note=e?"Your own comes back after this recipe":"The camera's own stays";
+    su_head(d,s,304,"ISO",0,0,rx_iso_name(e));
+    su_box(d,28,390,664,1,0,T_LINE,255);
+    for(int i=0;i<9&&a+i<n;i++){
+        int x=28+i*74,k=a+i,on=k==e;
+        if(on){su_box(d,x,340,72,40,8,T_RAISED,255);su_edge(d,x,340,72,40,8,su.hot?T_CREAM:T_MUTED,su.hot?12:5);}
+        su_mid(d,x+36,366,on?19:16,66,on?T_CREAM:T_MUTED,rx_iso_name(k));
+        su_box(d,x+35,on?384:387,3,on?13:7,1,on?T_GOLD:T_MUTED,255);
+        hit_add(x-1,322,74,104,HIT_ITEM,k,-1,0,0,0,0);
+    }
+    if(a>0)st_tri(d,14,361,6,3,T_MUTED);
+    if(a+9<n)st_tri(d,706,361,6,1,T_MUTED);
+}
+
 /* ---- the mono tools ---- */
 static const char *su_mono_val(const struct mono_look *l,int c)
 {
@@ -1275,6 +1299,7 @@ static void su_mono(struct display_list *d,const struct studio_style *s)
         su_head(d,s,274,"Detail",su_details[su.pick],0,o[su.pick].val);
         su_tiles(d,o,n,&o[su.pick],1,0,0);
         break;}
+    case MT_ISO:su_iso(d,s,l->v[MC_ISO]);break;
     default:su_effects(d,s,mono_effect(l),val);
     }
 }
@@ -1314,17 +1339,17 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
  * front dial pages through them; and from More, the recipe being edited */
 static void su_card(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
-    static const char *const cl[6]={"WB","Colour grade","Grain","Sharpness","Effect","Base"},
-                      *const ml[6]={"Filter","Toning","Grain","Sharpness","Effect","Base"};
+    static const char *const cl[7]={"WB","Colour grade","Grain","Sharpness","Effect","Base","ISO"},
+                      *const ml[7]={"Filter","Toning","Grain","Sharpness","Effect","Base","ISO"};
     static struct recipe r;
-    static char val[6][40],b[16];
+    static char val[7][40],b[16];
     const struct film *film=0;
-    int lib=s->page==ST_LIBRARY,mono=s->strip.kind==SK_MONO,t[6],n[6]={0},x=28;
+    int lib=s->page==ST_LIBRARY,mono=s->strip.kind==SK_MONO,t[6],n[7]={0},x=28;
     const char *name=lib?lib_name(s,s->lib_item):su_edited(s);
     const struct mono_look *l=!mono?0:lib?(s->lib_mono?s->lib_mono(s->lib_item-s->colour_count):0):&s->mono_ui->draft;
     if(mono&&!l)return;
     if(!mono&&lib){if(!s->lib_recipe||s->lib_recipe(s->lib_item,&r))return;v=&r;}
-    for(int i=0;i<6;i++)val[i][0]=0;
+    for(int i=0;i<7;i++)val[i][0]=0;
     su_scrim(d,176);
     if(lib){g_dial_sign(d,x,207,1,T_CREAM);x+=30;}
     su_txt(d,x,206,26,320,T_CREAM,name);x+=su_adv(26,name,320)+16;
@@ -1369,12 +1394,14 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
             if(ws_get(v,WP_BASE_MIX)){ln_put(val[5],40,&n[5]," + ");ln_put(val[5],40,&n[5],rx_base_names[strip_at(ws_get(v,WP_BASE2),RXB_COUNT)]);}
         }
     }
+    int iso=mono?l->v[MC_ISO]:v->x[RX_ISO];
+    if(iso)ln_put(val[6],40,&n[6],rx_iso_name(iso));        /* D230: a line only where the recipe has one */
     su_txt(d,28,372,13,200,T_MUTED,mono?"Tones":"Colours");
     su_box(d,322,232,130,120,6,T_SURFACE,0xd0);mini_curve(d,328,238,118,108,t,T_CREAM);su_txt(d,322,372,13,130,T_MUTED,"Tone curve");
-    for(int i=0;i<6;i++){
+    for(int i=0;i<7;i++){
         const char *q=mono?ml[i]:i==5&&film?"Film":lib&&i==5?"Camera base":cl[i];
         if(!val[i][0])continue;
-        int y=246+i*25,room=206-su_adv(14,q,120),w=su_adv(14,val[i],room);     /* all the line has: a blend is two names */
+        int y=246+i*(iso?21:25),room=206-su_adv(14,q,120),w=su_adv(14,val[i],room);     /* all the line has: a blend is two names */
         su_txt(d,476,y,14,120,T_MUTED,q);su_txt(d,692-w,y,14,room,T_CREAM,val[i]);
     }
     if(!lib)return;
@@ -1383,7 +1410,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
     if(at>=0&&at+1<s->lib->n){st_tri(d,686,409,6,1,T_MUTED);su_rgt(d,674,414,14,T_MUTED,lib_name(s,s->lib->row[at+1]));hit_add(480,392,220,42,HIT_SECTOR,at+1,-1,-1,0,0,0);}
     su_foot(d,su_card_keys,4);
 }
-static const char *const su_mono_tools[MT_COUNT]={"Base","Colour filter","Toning","Tone curve","Detail","Effects"};
+static const char *const su_mono_tools[MT_COUNT]={"Base","Colour filter","Toning","Tone curve","Detail","Effects","ISO"};
 static void su_copy(struct display_list *d,const struct studio_style *s)
 {
     const struct strip_ui *u=&s->strip;
@@ -1490,7 +1517,7 @@ static void su_ask(struct display_list *d,const struct studio_style *s,const cha
 /* On the rail: what the tool holds, faded, its name and what it has set */
 static void su_railed(struct display_list *d,const struct studio_style *s,const struct recipe *v,int top)
 {
-    static const char *const cn[WT_COUNT+2]={"Recipes","Base","White balance","Tone curve","HSL","Channel mix","Colour grade","Detail","Effects","More"};
+    static const char *const cn[WT_COUNT+2]={"Recipes","Base","White balance","Tone curve","HSL","Channel mix","Colour grade","Detail","Effects","ISO","More"};
     static char b[40],t2[16];
     int at=su_place(s),n=0,k=0,t=at-1;
     const char *name,*w=b;
@@ -1506,6 +1533,7 @@ static void su_railed(struct display_list *d,const struct studio_style *s,const 
         else if(t==MT_TONING)w=mono_text(MC_TONING,l->v[MC_TONING],m);
         else if(t==MT_TONE){mono_tone(l,q);w=curve_word(q);}
         else if(t==MT_FX)w=ws_effect_names[mono_effect(l)];
+        else if(t==MT_ISO)w=l->v[MC_ISO]?rx_iso_name(l->v[MC_ISO]):"The camera's";
         else{ln_put(b,40,&n,"Sharpness ");ln_num(b,40,&n,l->v[MC_SHARP],1);ln_put(b,40,&n,", grain ");ln_put(b,40,&n,mono_text(MC_GRAIN,l->v[MC_GRAIN],m));}
     }else{
         name=cn[strip_at(at,WT_COUNT+2)];
@@ -1515,7 +1543,7 @@ static void su_railed(struct display_list *d,const struct studio_style *s,const 
             if(k){ln_num(b,40,&n,k,0);ln_put(b,40,&n,k>1?" colours changed":" colour changed");}else w="Not changed";
         }else{
             const char *q=ws_summary(t,v,t2);
-            ln_put(b,40,&n,q[0]=='O'&&q[1]=='f'?(t==WT_WB?"The camera's":"Not changed"):q);
+            ln_put(b,40,&n,q[0]=='O'&&q[1]=='f'?(t==WT_WB?"The camera's":"Not changed"):t==WT_ISO&&!v->x[RX_ISO]?"The camera's":q);
         }
     }
     /* from the strip's top down to the rail */
@@ -1547,7 +1575,7 @@ static int su_say(const struct studio_style *s,const struct recipe *v,struct su_
         tool=su_mono_tools[strip_at(t,MT_COUNT)];
         val=p==SP_SHARE?(s->mono_ui->mixb>=0?su_share(s->mono_ui->share):0):su_mono_val(l,p);
         pick=t==MT_BASE?(su.row?s->ws_blend:s->ws_base):t==MT_FILTER?mono_text(MC_FILTER,l->v[MC_FILTER],b):t==MT_TONING?mono_text(MC_TONING,l->v[MC_TONING],b):
-             t==MT_TONE?tone[su.pick]:t==MT_FX?ws_effect_names[mono_effect(l)]:su_details[su.pick];
+             t==MT_TONE?tone[su.pick]:t==MT_FX?ws_effect_names[mono_effect(l)]:t==MT_ISO?0:su_details[su.pick];
     }else{
         static const char *const mix[3]={"Red","Green","Blue"},*const mr[2]={"hue","strength"},*const gr[2]={"saturation","luminance"},*const hr[3]={"hue","saturation","lightness"},
                           *const ch[4]={0,"red","green","blue"},*const gl[3]={"strength","radius","threshold"};
@@ -1564,6 +1592,7 @@ static int su_say(const struct studio_style *s,const struct recipe *v,struct su_
         case WT_SPLIT:pick=su_zones[su.view?4+su.row:su.pick];row=su.view?0:gr[su.row];solo=1;break;
         case WT_DETAIL:pick=su_details[su.pick];
             row=su.pick==1?"strength":su.pick==2||su.pick==3?gl[su.row?2:0]:0;solo=1;break;
+        case WT_ISO:break;
         default:pick=ws_effect_names[ws_effect(v)];
         }
     }
@@ -1650,6 +1679,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     case WT_MIX:su_mix(d,s,&v);break;
     case WT_SPLIT:su_grade(d,s,&v);break;
     case WT_DETAIL:su_detail(d,s,&v);break;
+    case WT_ISO:su_iso(d,s,v.x[RX_ISO]);break;
     default:{static char b[16];su_effects(d,s,ws_effect(&v),su_text(&v,strip_colour_param(WT_FX,0,0,0,&v),b));}
     }
     if(u->rail)su_railed(d,s,&v,su_top(s));

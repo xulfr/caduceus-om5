@@ -12,8 +12,8 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 7                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
-                                               7: raw_photo_* */
+#define CADDRV_SVC_VERSION 8                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+                                               7: raw_photo_*; 8: iso_get, iso_set */
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -275,6 +275,14 @@ typedef struct caddrv_ui {
     u32 (*raw_photo_look)(omk_mod *m, const caddrv_raw *r);
     int (*raw_photo_state)(omk_mod *m, caddrv_raw_photo *s);    /* the state too; a picture stays until the next look or the end */
     void (*raw_photo_close)(omk_mod *m);
+    /* Version 8: the stills' ISO as the camera counts it: 0 Auto, 1109 L64, 1280 L100, 1536 ISO 200, then thirds of a stop
+     * (256 a stop, rounded down) to 3328, ISO 25600. iso_get: the value now, or the one on its way; -1 in a movie or an automatic mode, whose ISO
+     * is not this one. iso_set, core task: written by the GUI task as the camera's own dial does, within about 0.2 s of
+     * the shooting screen or of a whole-screen visit (in a movie or an automatic mode: once a stills mode is back), and
+     * only while the custom mode is `custom` (pm_custom's); a call takes the place of the one before, value -1 calls it
+     * off. 0; -1 not a value of the camera's; -2 not on CPU 0 */
+    int (*iso_get)(void);
+    int (*iso_set)(omk_mod *m, u32 custom, int value);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an
