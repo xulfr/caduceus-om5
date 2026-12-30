@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Share a recipe from a photo: new photos carry the whole recipe, and [LookLab](https://xulfr.github.io/caduceus-om5/looklab/) opens it from the JPEG or ORF ("Recipe from a photo"),
+  from pasted text ("Paste a code") and copies any look as such a line. `RECIPES.TXT`, a new file LookLab saves for `OMKIT/CADCOLOR`, brings whole recipes back to Studio, film preset
+  and tone curve included. Photos with the earlier note still work. Black and white recipes are not noted in photos. Not camera-tested.
 - Photos remember their recipe: the camera writes its name and values into the EXIF User Comment of each new JPEG and ORF, and Studio takes that look
   off before it shows another one on the photo. `[CADCOLOR] remember = off` turns it off. Not camera-tested.
 - Studio can develop a saved photo's own RAW with the recipe when the dial rests, with a close-up at full size. Off unless `[CADCOLOR] photo_raw = on`,

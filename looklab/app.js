@@ -196,7 +196,7 @@ function drawMore(f, ed) {
   if (!n) return;
   const only = [n.film && `the film preset ${CODE.FILMS[n.film] || 'of a file OMKit does not come with'} as its base`, n.curve.length && 'a tone curve', n.grade.some(Boolean) && 'a colour grade', n.tints[3] && 'a midtone tint',
     n.gnd[0] && 'a graduated ND', n.art.some(Boolean) && 'an art effect'].filter(Boolean);
-  if (only.length) ed.append(el('p', { class: 'hint' }, `From the photo it also has ${only.join(', ')}. The preview does not show ${only.length > 1 ? 'them' : 'it'}, and only RECIPES.TXT holds ${only.length > 1 ? 'them' : 'it'}.`));
+  if (only.length) ed.append(el('p', { class: 'hint' }, `This recipe also has ${only.join(', ').replace(/, ([^,]*)$/, ' and $1')}. The preview does not show ${only.length > 1 ? 'them' : 'it'}, and only RECIPES.TXT holds ${only.length > 1 ? 'them' : 'it'}.`));
 }
 
 // What a photo from an earlier card did not say, for the message
@@ -287,7 +287,7 @@ async function start() {
   $('del').onclick = () => { films.splice(sel, 1); sel = Math.min(sel, films.length - 1); drawAll(); };
   $('up').onclick = () => { [films[sel - 1], films[sel]] = [films[sel], films[sel - 1]]; sel--; drawAll(); };
   $('down').onclick = () => { [films[sel + 1], films[sel]] = [films[sel], films[sel + 1]]; sel++; drawAll(); };
-  $('reset').onclick = () => { const n = cur().name; const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
+  $('reset').onclick = () => { const n = cur().name, own = cur().from && cur().from.om5; if (own) { films[sel] = { ...CODE.look(own), name: n }; drawAll(); say(`${n}: back to the recipe as it came.`); return; } const lib = library.find((x) => x.name === n); films[sel] = lib ? fromLib(lib) : blank(n); drawAll(); say(lib ? `${n}: back to the library's values.` : `${n}: all values zero.`); };
   $('savebin').onclick = () => { try { saveFile(); } catch (e) { say(e.message, true); } };
   $('fromphoto').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (!list.length) return; try {
     const notes = [], without = [];

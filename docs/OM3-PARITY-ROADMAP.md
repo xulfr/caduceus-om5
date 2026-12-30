@@ -245,7 +245,7 @@ PRs and issues on the other projects go out only with the owner's go-ahead.
 
 - Looks kept in the camera's memory, so the card is needed only to bring in new looks.
 - Super control panel dial stepping through the profiles and looks.
-- A photo code in the JPEG, with LookLab reading it.
+- A photo code in the JPEG, with LookLab reading it: built 2026-12-30 (`omkit3/DECISIONS.md` D240-D242), not camera-tested.
 - Noise Filter and Vignette Correction rows.
 - Midtone Tint: bring it back, as a shared field or as an OM-5 extra.
 - Effects: Clarity (blocked on the Soft Focus weight), Glow, Halation, colour grain (shelved).

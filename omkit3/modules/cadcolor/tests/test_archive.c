@@ -13,6 +13,9 @@
 #include "../looks.c"
 #include "../recipemix.c"
 #include "../recfile.c"
+#include "../colmap.c"
+#include "../film.c"
+#include "../photonote.c"
 #include "../lookbank.c"
 #include "../studioarchive.c"
 /* mono.c's Effects tab (D70) steps workspace.c's effect list: its three lookups here */

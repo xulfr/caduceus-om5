@@ -9,7 +9,7 @@ A value is a number, a text, or: "$name" / "^name" as / not as at the step that 
 menu). Every case starts with Studio open from the control panel in Natural: Stock, visit 1 (steps from the opening on).
 A case may give "card" (default card-studio), "cadcolor" (settings added to the card's [CADCOLOR]) and "open": false to
 write its own way in. `set:ID=VALUE` stores a camera setting (no record, like `poke:`). "films": true adds OM Kit's film presets to the card (OMKIT/FILMLOOK, from the build's card-camera, those with an 8.3 name).
-"looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN; with "looks_in": "OM3MOD" or "EP7MOD" in that
+"looks": "om3" or "ep7" adds LookLab's library as that camera's file, beside STUDIO.BIN ("recipes": as RECIPES.TXT, D242); with "looks_in": "OM3MOD" or "EP7MOD" in that
 folder at the top of the card, where the other camera has it (D140).
 "photos": true puts two photos in the card's DCIM (made up: cadcolor/tests/photo_fixture.h).
 

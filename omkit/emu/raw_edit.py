@@ -94,8 +94,9 @@ READER = {'fn': '0x602c8139', 'entry': '0x602c8149', 'space': 'runtime', 'scratc
           'regs': {'d3': 'scratch'}, 'read': [['scratch', BLOCK]], 'limit': 6000000}
 BUILDER = {'fn': '0x6033085c', 'entry': '0x6033085c', 'space': 'runtime', 'scratch': BLOCK + 2 * HEAD, 'frame': [0xf0, 48],
            'regs': {'a0': 'scratch', 'a1': 'scratch+%d' % BLOCK}, 'read': [['scratch+%d' % BLOCK, HEAD]], 'limit': 9000000}
-# what `shot` gives (its recipe is `noted`'s photo's: a change of the note's format has to change this line too)
-NOTE = 'Caduceus Fuji C200: }>*1&*eJHg'
+# what `shot` gives (its recipe is `noted`'s photo's: a change of the note's format has to change this line too: LookLab's code of it)
+NOTE = 'Caduceus Fuji C200: .y?F+*eJHhra2X'
+OLD = 'Caduceus Fuji C200: }>*1&*eJHg'      # as cards before D240 wrote it: Studio reads both
 
 
 def session(a, out, steps, folder):
@@ -202,9 +203,9 @@ def shot(a, _):
     return ok
 
 
-def noted(a, _):
-    """A photo with that note in Studio: read, its recipe taken off, both said in CORE.LOG and on the screen (photo.png)"""
-    out = a.out / 'noted'
+def noted(a, name):
+    """A photo with that note (noted-old: as it was before D240) in Studio: read, its recipe taken off, both said in CORE.LOG and on the screen (photo.png)"""
+    out = a.out / name
     folder = Path(shutil.copytree(a.build / 'card-camera-debug', out / 'card'))
     tests = HERE.parents[1] / 'omkit3/modules/cadcolor/tests'
     f = folder / 'DCIM/101OMSYS/PC260002.JPG'
@@ -214,17 +215,17 @@ def noted(a, _):
 #include "omk_api.h"
 #include "photo_fixture.h"
 #include "photo_noted.h"
-int main(void) {{ static u8 b[NOTED_MAX]; return !fwrite(b, photo_noted(b, "{NOTE}", 9), 1, stdout); }}
+int main(void) {{ static u8 b[NOTED_MAX]; return !fwrite(b, photo_noted(b, "{OLD if name == 'noted-old' else NOTE}", 9), 1, stdout); }}
 ''')
     subprocess.run(['gcc', '-I', a.build / 'OMKit/src/sdk/include', '-I', tests, out / 'make.c', '-o', out / 'make'], check=True)
     f.write_bytes(subprocess.run([out / 'make'], check=True, capture_output=True).stdout)
     _, _, log = session(a, out, (PHOTO % (out / 'photo.png')).split(), folder)
     said = re.search(r'photo: 101OMSYS.PC260002.JPG shown.*its recipe taken off', log)
-    print(f'noted: {"ok" if said else "FAILED: " + str(re.findall(r"photo: .*", log))}', flush=True)
+    print(f'{name}: {"ok" if said else "FAILED: " + str(re.findall(r"photo: .*", log))}', flush=True)
     return bool(said)
 
 
-OWN = {'shot': shot, 'noted': noted}
+OWN = {'shot': shot, 'noted': noted, 'noted-old': noted}
 
 
 def main():

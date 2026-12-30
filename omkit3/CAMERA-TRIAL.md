@@ -16,6 +16,20 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
   the file, or start once with INFO held, to try it again). Holding **INFO** while the camera starts loads no extension at all (not the half-press any more: a shot
   taken at once after power-on held it, and that start ran without Studio, D53).
 
+## Recipes from photos (30 December 2026): after the combined card
+
+Card `@@CARD@@`: the combined card 0070-`25cdf6e6` with D240 to D242, nothing else. Test the combined card first; its steps are not repeated here. Emulator
+and host tests only: **not camera-tested.** Keep the seven files of your library as described below. LookLab with the new buttons is not online yet: open the file
+`looklab-photo-recipes.html` on your computer, in a browser.
+
+P1. In Studio pick a recipe with grain or halation, a white balance of its own and some saturation, and use it. Take a photo (RAW+JPEG).
+P2. In LookLab, **Recipe from a photo**, the JPEG straight from the card: the recipe is added with its name, and its settings are Studio's. The same with the ORF.
+P3. The same with a photo on an edited film preset: LookLab names the film, and a Tone curve if there is one.
+P4. LookLab, **Save RECIPES.TXT**, into `OMKIT/CADCOLOR`. Switch on, open Studio: the list has LookLab's looks, the two from the photos with every setting (the film one on the Film list). Use one, take a photo: it looks as the first did.
+P5. Studio on that photo, and on one taken with the combined card before: both say the recipe's name and that its look is taken off.
+P6. Delete `RECIPES.TXT`, switch off and on: the usual looks are back, your saved recipes were there all along.
+P7. Send a photo the way you would share one (a chat app, a website), and try the copy in LookLab. Which ones keep the recipe is worth knowing.
+
 ## The combined card of 28 December 2026: one list for everything new
 
 Card `caduceus3-0070-25cdf6e6-debug-effects-strip.zip`. **It replaces `caduceus3-0062-2b23f20c`**: the same features, with four faults fixed that a review of the
