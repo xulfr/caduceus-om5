@@ -40,6 +40,8 @@ on every step. Dated evidence goes to an archive page or a topic document.
   cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
+- **Recipes from photos** (`caduceus3-0070-f9203ca6-debug-effects-photo-recipes.zip`, SHA-256 `e532e4e4…a8a0`, branch `claude/project-thread-pbben4`): the combined card with the whole
+  recipe in a photo's comment, LookLab opening it, and `RECIPES.TXT` (D240-D242, CADCOLOR 0.74, no core patch). Test after the combined card, steps P1 to P7. **Not camera-tested.**
 
 ## Active work
 

@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## Recipes from photos (30 December 2026): after the combined card
 
-Card `@@CARD@@`: the combined card 0070-`25cdf6e6` with D240 to D242, nothing else. Test the combined card first; its steps are not repeated here. Emulator
+Card `caduceus3-0070-f9203ca6-debug-effects-photo-recipes.zip`: the combined card 0070-`25cdf6e6` with D240 to D242, nothing else. Test the combined card first; its steps are not repeated here. Emulator
 and host tests only: **not camera-tested.** Keep the seven files of your library as described below. LookLab with the new buttons is not online yet: open the file
 `looklab-photo-recipes.html` on your computer, in a browser.
 
