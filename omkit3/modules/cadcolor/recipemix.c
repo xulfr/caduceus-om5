@@ -155,6 +155,8 @@ int rx_check(const signed char x[RX_COUNT])
         return 1 + RX_ART;
     if (x[RX_BORDER] < -RX_BORDER_MAX || x[RX_BORDER] > RX_BORDER_MAX)
         return 1 + RX_BORDER;
+    if (x[RX_ISO] < 0 || x[RX_ISO] > RX_ISO_MAX)
+        return 1 + RX_ISO;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -207,6 +209,36 @@ int rx_wb_camera(int mode)
     static const signed char camera[RXW_COUNT] = {-1, 0, 6, 8, 7, 9};   /* Daylight 6, Shade 8, Cloudy 7 */
 
     return mode >= 0 && mode < RXW_COUNT ? camera[mode] : -1;
+}
+
+const char *rx_iso_name(int i)
+{
+    static const char *const names[RX_ISO_MAX + 1] = {"None", "L64", "L100", "200", "250", "320", "400", "500", "640",
+        "800", "1000", "1250", "1600", "2000", "2500", "3200", "4000", "5000", "6400", "8000", "10000", "12800", "16000",
+        "20000", "25600"};
+
+    return names[i >= 0 && i <= RX_ISO_MAX ? i : 0];
+}
+
+int rx_iso_camera(int i)
+{
+    int thirds = i == 1 ? 1 : i == 2 ? 3 : i + 3;     /* over ISO 50 (1024): L64, L100, then 200 and on */
+
+    return i > 0 && i <= RX_ISO_MAX ? 1024 + 256 * thirds / 3 : 0;
+}
+
+int rx_iso_from(int value)
+{
+    int best = 1;
+
+    if (value <= 0)
+        return 0;
+    for (int i = 2; i <= RX_ISO_MAX; i++) {
+        int d = value - rx_iso_camera(i), e = value - rx_iso_camera(best);
+        if ((d < 0 ? -d : d) < (e < 0 ? -e : e))
+            best = i;
+    }
+    return best;
 }
 
 void mix_effect(const signed char a[3], const signed char b[3], int w, signed char out[3])
@@ -334,6 +366,7 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
                      w > 50 ? b->x[RX_BORDER] : a->x[RX_BORDER];     /* the border: the same */
     for (i = RX_FILM; i < RX_FILM + RX_FILM_N; i++)    /* the film: the larger share's (a tie: A) */
         r.x[i] = w > 50 ? b->x[i] : a->x[i];
+    r.x[RX_ISO] = w > 50 ? b->x[RX_ISO] : a->x[RX_ISO];    /* the ISO, the same */
     rc_mix(&a->curve, &b->curve, w, &r.curve);
     *out = r;
     return 0;

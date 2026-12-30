@@ -2,7 +2,7 @@
  "steps": [
   ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
   ["down", {}],
-  ["on:rail,9", {"place": 9, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
+  ["on:rail,10", {"place": 10, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["on:item,9", {"grid": 9}],
   ["ok", {"sub": 9, "now": 0}],
   ["sub-1", {"now": 1}],
@@ -14,7 +14,7 @@
   ["on:item,1", {"now": 1}],
   ["info", {"now": 1, "sub": 9}],
   ["up", {"now": 1, "sub": 9}],
-  ["ok", {"sub": 0, "place": 9}],
+  ["ok", {"sub": 0, "place": 10}],
   ["ok", {"sub": 9, "now": 1}],
   ["menu", {"sub": 0}],
   ["ok", {"sub": 9}],

@@ -248,10 +248,10 @@ static void format_v2(const omk_api *api,u32 bank)
         CHECK(studio_read(api,NULL,bank,&back)==1 && back.generation==11 && back.copies[0].x[RX_GRAIN]==2 &&
               back.copies[0].x[RX_GRAIN_TYPE]==0);
     }
-    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 6 file: generation 2 (A) is read */
+    /* refused: a bad value, a part count that is not 1 or 4, format 1, a version 7 file: generation 2 (A) is read */
     struct omk_file good=files[F_V2B];
     const u32 r0=REC_HEAD+REC_ENTRY,off[]={r0+COPY_BYTES+6,r0+COPY_BYTES+5,r0+COPY_BYTES+4,4};
-    const u8 bad[]={7,3,1,6};
+    const u8 bad[]={7,3,1,7};
     for(int i=0;i<4;i++){
         files[F_V2B]=good;files[F_V2B].data[off[i]]=bad[i];
         rf_put32(files[F_V2B].data+good.len-4,looks_crc32(files[F_V2B].data,good.len-4));
@@ -270,11 +270,17 @@ static void format_v2(const omk_api *api,u32 bank)
         mlib=mback;mlib.copies[0].v[MC_PINHOLE]=3;mlib.copies[0].v[MC_GLOW]=2;
         CHECK(mono_write(api,NULL,&mlib));
         m=&files[F_M2A+(mlib.generation&1)];
-        CHECK(m->data[4]==3 && rf_get16(m->data+REC_HEAD)==sizeof(struct mono_look));
+        CHECK(m->data[4]==3 && rf_get16(m->data+REC_HEAD)==MONO_PAYLOAD_V3);
+        CHECK(mono_read(api,NULL,&mback)==1);mlib=mback;mlib.copies[0].v[MC_ISO]=9;     /* D231: an ISO */
+        CHECK(mono_write(api,NULL,&mlib));m=&files[F_M2A+(mlib.generation&1)];
+        CHECK(m->data[4]==6 && rf_get16(m->data+REC_HEAD)==sizeof(struct mono_look));
+        CHECK(mono_read(api,NULL,&mback)==1 && mback.copies[0].v[MC_ISO]==9 && mback.copies[0].v[MC_PINHOLE]==3);
+        mlib=mback;mlib.copies[0].v[MC_ISO]=0;      /* without it again */
+        CHECK(mono_write(api,NULL,&mlib));m=&files[F_M2A+(mlib.generation&1)];CHECK(m->data[4]==3);
         CHECK(mono_read(api,NULL,&mback)==1 && mback.copies[0].v[MC_PINHOLE]==3 && mback.copies[0].v[MC_GLOW]==2);
         m->data[4]=4;rf_put32(m->data+m->len-4,looks_crc32(m->data,m->len-4));
         warnings=0;
-        CHECK(mono_read(api,NULL,&mback)==1 && mback.generation==mlib.generation-1 && !mono_has_fx(&mback.copies[0]));
+        CHECK(mono_read(api,NULL,&mback)==1 && mback.generation==mlib.generation-1 && mback.copies[0].v[MC_ISO]==9);
     }
 }
 
@@ -372,10 +378,17 @@ static void origins(const omk_api *api,u32 bank)
     struct studio_blend *b=&lib.blends[0];
     b->on=1;b->share=30;b->base=copy_named("A",3);b->b=copy_named("B",4);
     memcpy(b->b.x+RX_FILM,film,RX_FILM_N);
-    for(int p=0;p<STUDIO_ADJ;p++)b->adj[p]=(signed char)(p%3);
+    for(int p=0;p<STUDIO_ADJ;p++)b->adj[p]=(signed char)(p==WP_ISO?0:p%3);
     CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==5 && studio_read(api,NULL,bank,&back)==1);
     CHECK(!memcmp(&back.blends[0],b,sizeof(*b)));
-    b->on=0;                                /* none again: back to version 2 */
+    /* D231: an ISO in the recipe, a part or an adjustment: version 6, which a Studio without it leaves alone */
+    b->adj[WP_ISO]=7+1;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==6 && studio_read(api,NULL,bank,&back)==1);
+    CHECK(!memcmp(&back.blends[0],b,sizeof(*b)));
+    b->on=0;lib.copies[0].x[RX_ISO]=RX_ISO_MAX;
+    CHECK(studio_write(api,NULL,&lib) && files[F_V2A].data[4]==6 && studio_read(api,NULL,bank,&back)==1);
+    CHECK(back.copies[0].x[RX_ISO]==RX_ISO_MAX && !back.copies[1].x[RX_ISO]);
+    lib.copies[0].x[RX_ISO]=0;              /* none again: back to version 2 */
     CHECK(studio_write(api,NULL,&lib) && files[F_V2B].data[4]==2);
 }
 int main(void)

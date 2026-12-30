@@ -84,6 +84,38 @@ To go back: put your old `OMKIT` folder back, and set Image Aspect to 4:3 in the
 20. A burst of 10 with a border: every photo has it, and the burst is about as fast as without. A film: no border.
 
 At the end send `OMKIT/LOG/CORE.LOG`, one XPan JPEG and one JPEG with a border.
+## A recipe with its own ISO (30 December 2026)
+
+Card `caduceus3-0070-80497d56-iso-debug-effects-strip.zip`: the combined card of 28 December (below) with one new thing, an ISO in a recipe (D230-D234). Test that card first if you have
+not: a fault of the older one shows here too. Emulator and host tests only: **not camera-tested.** Nothing to flash.
+
+**First back up** `OMKIT` from your present card, put this card's files on, and copy `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT`, `MONOFX.DAT` and `STYLE.DAT` from the
+backup into the new `OMKIT/CADCOLOR`. Once a recipe with an ISO is saved, older cards open the library but do not save to it: the backup is the way back.
+
+**Good to know.** A recipe's ISO is for photos only. It is set when the recipe is used (OK or a half-press), and yours comes back with the next recipe that has none, or with a stock mode. Before
+you take this card out for good, or put an older one in, change to a stock mode: a camera started without this card stays on the recipe's ISO.
+
+**Your own ISO comes back**
+1. **first** P mode, ISO **800** on the camera. Studio, a colour recipe, Down, to **ISO** (the last tool before the three dots), turn to 320, OK. The shooting screen shows ISO 320, and a photo's
+   details say 320. Open Studio, use a recipe **without** an ISO: ISO 800 is back.
+2. **first** ISO **Auto**, then the recipe with 320, then one without: Auto is back.
+3. **first** With the 320 recipe in use: lever off, wait 10 seconds, on. Still 320. Now a stock mode (Natural): 800 is back, although the camera was off in between. Once more, but take the
+   battery out while 320 is on.
+4. From a recipe with 320 straight to one with 1600, then to one without: 320, 1600, then your **800**, not 320.
+5. With the 320 recipe in use, turn the ISO on the camera's dial to 400: it stays 400. Then a recipe without an ISO: **800**, your ISO from before the recipe.
+
+**Everywhere else**
+6. A black and white recipe with ISO 3200: the same as step 1.
+7. With the 320 recipe in use, turn the mode dial to movie, to AUTO, and back to P: the movie's and AUTO's ISO are as always, and P still has 320.
+8. If you use C1 to C4: ISO 320 recipe on C1, then P, then C1. P keeps its own ISO, C1 has 320.
+9. Change the recipe a few times fast, shooting in between: no freeze, no restart, and the ISO on the screen is always the one in the photo.
+
+**Studio**
+10. The row of tools now has ISO in it, a little closer together: is each still easy to hit with a finger? In ISO, both dials move along the numbers and the trash goes to None.
+11. Save the recipe, off and on: its ISO is still there. Mix it with another recipe (Base): the ISO is that of the larger share.
+12. Only if you have an OM-3 `FILMS.BIN` with film ISOs: in `OM3MOD` as before, those looks come with their ISO.
+
+If something goes wrong: `OMKIT/LOG/CORE.LOG` (lines that start with `iso:`) and the step's number. `iso = off` under `[CADCOLOR]` in `OMKIT/OMKIT.INI` turns it off and gives your ISO back.
 
 ## The combined card of 28 December 2026: one list for everything new
 

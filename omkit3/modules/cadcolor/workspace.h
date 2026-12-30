@@ -32,6 +32,7 @@ enum ws_param {
     WP_PINHOLE = WP_GRADE + RX_GRADE_N, WP_WEDGE,      /* R5-42: Pin Hole, White Edge (RX_PINHOLE, RX_WHITE_EDGE) */
     WP_ART,                                             /* the ART filters' effect (RX_ART): chosen, as the WB mode */
     WP_BORDER,                                          /* the border (RX_BORDER): - black, + white */
+    WP_ISO,                                             /* D230: the recipe's ISO (RX_ISO): chosen, as the WB mode */
     WP_COUNT
 };
 /* The Effects page's one choice (owner 2026-12-14: one effect at a time): not an adjustment of its own - it reads the
@@ -89,7 +90,7 @@ void ws_step(struct ws_draft *d, int p, int steps);
 void ws_reset(struct ws_draft *d, int p);
 
 /* Tools and their controls */
-enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_FX, WT_COUNT };   /* the rail's order (owner
+enum ws_tool { WT_BASE, WT_WB, WT_TONE, WT_COLOUR, WT_MIX, WT_SPLIT, WT_DETAIL, WT_FX, WT_ISO, WT_COUNT };   /* the rail's order (owner
                                                                   2026-12-14: light, then colour, then detail) */
 enum ws_kind {
     CK_NUM,                                 /* one value, either dial */

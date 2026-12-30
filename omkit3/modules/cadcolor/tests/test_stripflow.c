@@ -275,6 +275,9 @@ static void colour_flow(void){
     }
     rear(20);CHECK(val(WP_EFFECT)==ws_effect_count()-1);front(1);snapshot("fx_last");
     rear(-6);K(OMK_KEY_DELETE);
+    /* D230: ISO - either dial along the camera's values, Trash none */
+    tool(WT_ISO);CHECK(!val(WP_ISO));snapshot("iso_none");rear(6);CHECK(val(WP_ISO)==6);front(1);CHECK(val(WP_ISO)==7 && !strcmp(rx_iso_name(7),"500"));snapshot("iso");
+    rear(40);CHECK(val(WP_ISO)==RX_ISO_MAX);snapshot("iso_last");K(OMK_KEY_DELETE);CHECK(!val(WP_ISO));rear(6);
     for(int t=0;t<WT_COUNT;t++){            /* one line, each tool */
         static char n[32];
         tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"fold_%d",t);snapshot(n);
@@ -424,7 +427,9 @@ static void mono_strip_flow(void){
     down(1);CHECK(sk_param()==MC_BORDER);front(-2);rear(-1);CHECK(mono.draft.v[MC_BORDER]==-3 && mono.draft.v[MC_SHADING]!=0 && mono.dirty);
     snapshot("m_border");K(OMK_KEY_DELETE);CHECK(!mono.draft.v[MC_BORDER]);front(-9);CHECK(mono.draft.v[MC_BORDER]==-5);front(9);CHECK(mono.draft.v[MC_BORDER]==4);
     front(-4);up(1);
+    tool(MT_ISO);rear(12);front(-2);CHECK(mono.draft.v[MC_ISO]==10);snapshot("m_iso");
     for(int t=0;t<MT_COUNT;t++){static char n[32];tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"m_fold_%d",t);snapshot(n);K(OMK_KEY_DOWN);}
+    tool(MT_FX);
     more_at(SI_RECIPE);snapshot("m_more");K(OMK_KEY_OK);snapshot("m_recipe");K(OMK_KEY_MENU);
     more_at(SI_COPY);K(OMK_KEY_OK);down(1);rear(2);snapshot("m_copy");K(OMK_KEY_OK);CHECK(!SK.sub);
     K(OMK_KEY_MENU);CHECK(SK.rail);K(OMK_KEY_MENU);rest();
@@ -555,6 +560,7 @@ static void touch_strip_flow(void){
         CHECK(val(WP_HALATION+1)==ws_hi(WP_HALATION+1) && val(WP_HALATION)==own && !sk_row());}
     tap(HIT_RAIL,1+WT_BASE,-1);tap(HIT_ITEM,8,1);CHECK(wsd.blend==0);tap(HIT_ITEM,7,1);CHECK(wsd.blend==WS_OFF);
     tap(HIT_RAIL,1+WT_FX,-1);tap(HIT_ITEM,2,-1);CHECK(val(WP_EFFECT)==2);
+    tap(HIT_RAIL,1+WT_ISO,-1);tap(HIT_ITEM,5,-1);CHECK(val(WP_ISO)==5);
     tap(HIT_RAIL,1+WT_COUNT,-1);CHECK(SK.more && !SK.rail);
     tap(HIT_ITEM,SI_FAV,-1);if(SK.grid!=SI_FAV)tap(HIT_ITEM,SI_FAV,-1);tap(HIT_ITEM,SI_SETTINGS,-1);CHECK(!SK.sub);tap(HIT_ITEM,SI_SETTINGS,-1);CHECK(SK.sub==SB_SETTINGS);
     tap(HIT_ITEM,2,0);CHECK(style.home[0]==2);tap(HIT_ITEM,0,0);CHECK(style.home[0]==0);

@@ -348,6 +348,7 @@ static void sk_pick(int steps)              /* along the line */
         static const signed char order[9]={0,1,2,3,6,7,8,4,5};
         sk_mono_set(MC_FILTER,order[sk_clamp(mono_filter_place(mono.draft.v[MC_FILTER])+steps,0,8)]);return;}
     case MT_TONING:sk_mono_set(MC_TONING,mono.draft.v[MC_TONING]+steps);return;
+    case MT_ISO:sk_mono_set(MC_ISO,mono.draft.v[MC_ISO]+steps);return;
     case MT_FX:{
         struct mono_look was=mono.draft;
         mono_effect_set(&mono.draft,mono_effect(&mono.draft)+steps);
@@ -368,6 +369,7 @@ static void sk_pick(int steps)              /* along the line */
         return;
     case WT_WB:ws_step(&wsd,WP_WBMODE,steps);return;
     case WT_FX:ws_step(&wsd,WP_EFFECT,steps);return;
+    case WT_ISO:ws_step(&wsd,WP_ISO,steps);return;
     default:return;
     }
 }
@@ -821,9 +823,12 @@ static int strip_keys_in(omk_ev_pm_key *d)
 enum { PB_MAGIC, PB_MAGIC2, PB_SEQ, PB_VISIT, PB_KIND, PB_PLACE, PB_RAIL, PB_FOLD, PB_SUB, PB_TOOL, PB_VIEW, PB_ROW, PB_PICK, PB_PARAM,
        PB_VALUE, PB_ITEM, PB_GRID, PB_CHOICE, PB_DIRTY, PB_SHEET, PB_LETTER, PB_CAN, PB_NOW, PB_COPIES, PB_MESSAGE, PB_FRAME, PB_BYTES,
        PB_HOME, PB_HOME_MONO, PB_PALETTE, PB_JOB, PB_HITS, PB_NHITS, PB_FILM, PB_PHOTO, PB_PHOTO_NUM,
-       PB_PHOTO_SEEN, PB_COUNT };
+       PB_PHOTO_SEEN, PB_ISO, PB_ISO_YOURS, PB_COUNT };
 static volatile u32 strip_probe[PB_COUNT]={0x50525453u,0x31304955u};       /* "STRP" "UI01" */
 static int sk_now(void);
+/* The camera's ISO setting as the core task saw it last (-1 not a photo mode), and the photographer's own while a recipe's
+ * is on (-1 none held) */
+static void sk_iso(int now,int yours){strip_probe[PB_ISO]=(u32)now;strip_probe[PB_ISO_YOURS]=(u32)yours;}
 static void sk_probe(void)
 {
     volatile u32 *b=strip_probe;
@@ -905,12 +910,13 @@ static int sk_now(void)
     if(sk_kind()==SK_STOCK)return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):lib_find(&lib,sk_item());
     t=sk_tool();row=sk_row();
     if(mono_visit)return t==MT_BASE?(row?mono.mixb:mono.base)+8:t==MT_FILTER?mono_filter_place(mono.draft.v[MC_FILTER]):
-                         t==MT_TONING?mono.draft.v[MC_TONING]:mono_effect(&mono.draft);
+                         t==MT_TONING?mono.draft.v[MC_TONING]:t==MT_ISO?mono.draft.v[MC_ISO]:mono_effect(&mono.draft);
     switch(t){
     case WT_BASE:if(sk_view())return row?(sk_colour_get(WP_BASE_MIX)?1+sk_colour_get(WP_BASE2):0):sk_colour_get(WP_BASE);
         {int at=row?wsd.blend:wsd.base_src;if(at==WS_KEPT)at=row?-1:no_dest?-1:-2;return at+8;}
     case WT_WB:return row&&!sk_view()?sk_at():sk_colour_get(WP_WBMODE);
     case WT_DETAIL:return sk_colour_get(WP_GRAIN_TYPE);
+    case WT_ISO:return sk_colour_get(WP_ISO);
     default:return sk_colour_get(WP_EFFECT);
     }
 }

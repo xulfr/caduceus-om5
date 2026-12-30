@@ -28,6 +28,7 @@
  *    second's share of those two rounded to tens (0: none);
  *  - the film (RX_FILM): the larger share's, a film or none - two films' tables are not blended;
  *  - the ART effect and the border: the larger share's, or the other's when one has none;
+ *  - the ISO (RX_ISO): the larger share's, an ISO or none;
  * Monochrome recipes are not mixed (their filter and toning are discrete). */
 #ifndef RECIPEMIX_H
 #define RECIPEMIX_H
@@ -84,7 +85,11 @@
 #define RX_BORDER 52                        /* a border on the picture (core.stills_fx 4): -5..-1 black, 1..5 white, wider the
                                                further from 0; 0 none - Live View and the JPEG */
 #define RX_BORDER_MAX 5
-#define RX_COUNT 53
+#define RX_ISO 53                           /* D230: the ISO the recipe sets, 0 none (the photographer's own stays), else its
+                                               place in the camera's list: 1 L64, 2 L100, 3 200 .. RX_ISO_MAX 25600 in thirds
+                                               of a stop. Chosen, not mixed: from the larger share */
+#define RX_ISO_MAX 24
+#define RX_COUNT 54
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3
@@ -157,6 +162,11 @@ int rx_wb_kelvin(int mode, int step);
  * shift table's 0, 18, 3, 1, 6, 17, 7, 8, 13..16, 9 (cadcolor.c wb_order). Camera, 2026-12-07: a recipe with Daylight
  * written as 18 (the shift table's second) left the camera on Underwater, so 18 is Underwater and Daylight is 6 */
 int rx_wb_camera(int mode);
+/* An ISO (0..RX_ISO_MAX) as Studio shows it ("None", "L64", "400"), and as the camera counts it (setting 1701: 256 a stop,
+ * ISO 100 is 1280; 0 for none). rx_iso_from: the place of a camera's value, the nearest in the list; 0 for 0 */
+const char *rx_iso_name(int i);
+int rx_iso_camera(int i);
+int rx_iso_from(int value);
 
 /* The curve: 0 valid (none, or 2..RC_POINTS points rising in `in`), else 1 */
 int rc_check(const struct rx_curve *c);

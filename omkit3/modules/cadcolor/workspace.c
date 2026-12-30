@@ -21,6 +21,8 @@ static short ws_at(int p)
         return (short)R_V(EV_TINTS + p - WP_TINT);
     if (p == WP_BORDER)
         return R_X(RX_BORDER);
+    if (p == WP_ISO)                        /* the film's fields stand between it and the rest */
+        return R_X(RX_ISO);
     if (p >= WP_RGB)
         return R_X(RX_RGB + p - WP_RGB);
     switch (p) {
@@ -79,7 +81,8 @@ static int is_strength(int p)
 /* A choice, not an amount: its adjustment is the one chosen + 1 (0: the base's), so a change of base keeps it */
 static int is_choice(int p)
 {
-    return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2 || p == WP_ART;
+    return p == WP_WBMODE || p == WP_GRAIN_TYPE || p == WP_BASE || p == WP_BASE2 || p == WP_ART ||
+           p == WP_ISO;
 }
 
 const char *const ws_effect_names[WE_COUNT] = {"None", "Vignette", "Pin Hole", "White Edge", "Shade top/bottom",
@@ -127,7 +130,7 @@ int ws_lo(int p)
 {
     if (p == WP_BORDER)
         return -RX_BORDER_MAX;
-    if (p == WP_PINHOLE || p == WP_WEDGE || p == WP_ART || p == WP_EFFECT)
+    if (p == WP_PINHOLE || p == WP_WEDGE || p == WP_ART || p == WP_EFFECT || p == WP_ISO)
         return 0;
     if (p >= WP_GRADE)
         return p < WP_GLUM ? -1 : p == WP_GBLEND ? -RX_GR_BLEND_MAX : p == WP_GHUE || p == WP_GSAT ? 0 : -RX_GR_LUM_MAX;
@@ -156,6 +159,8 @@ int ws_hi(int p)
         return RX_BORDER_MAX;
     if (p == WP_PINHOLE || p == WP_WEDGE)
         return RX_ART_MAX;
+    if (p == WP_ISO)
+        return RX_ISO_MAX;
     if (p == WP_ART)
         return RX_ART_EFFECTS;
     if (p == WP_EFFECT)
@@ -345,7 +350,8 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
         [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_GRADE + RX_GRADE_N - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
         [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1, 0, -1},
         [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
-        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_BORDER, 0, -1}};
+        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_BORDER, 0, -1},
+        [WT_ISO] = {WP_ISO, WP_ISO, 0, -1, 0, -1}};
     struct recipe now;
     int n = 0;
 
@@ -369,13 +375,13 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
 
 const char *const ws_tool_names[WT_COUNT] = {[WT_BASE] = "Base", [WT_WB] = "White balance", [WT_TONE] = "Tone curve",
                                              [WT_COLOUR] = "HSL", [WT_MIX] = "Channel mix", [WT_SPLIT] = "Colour grade",
-                                             [WT_DETAIL] = "Detail", [WT_FX] = "Effects"};
+                                             [WT_DETAIL] = "Detail", [WT_FX] = "Effects", [WT_ISO] = "ISO"};
 /* R5-13 (idea 11, owner 2026-12-11): each tool's views, INFO the next; the first is the tool's sliders (Tone: its
  * curve). Channel mix has one view (the mock-up's); Detail's 1:1 crop is not possible over Live View (the picture is the
  * camera's, not ours to scale) */
 const char *const ws_view_names[WT_COUNT][WS_VIEWS] = {[WT_BASE] = {"", "", ""}, [WT_COLOUR] = {"One", "All", "Wheel"},
     [WT_SPLIT] = {"Sliders", "Wheel", ""}, [WT_WB] = {"Sliders", "Grid", ""}, [WT_TONE] = {"Curve", "Sliders", ""},
-    [WT_MIX] = {"", "", ""}, [WT_DETAIL] = {"", "", ""}, [WT_FX] = {"", "", ""}};
+    [WT_MIX] = {"", "", ""}, [WT_DETAIL] = {"", "", ""}, [WT_FX] = {"", "", ""}, [WT_ISO] = {"", "", ""}};
 int ws_views(int t)
 {
     int n = 0;
@@ -503,6 +509,9 @@ int ws_controls(int t, int sector, struct ws_ctl out[WS_CTLS])
         ws_def(&out[n++], "Strength", CK_NUM, WP_PINHOLE, -1, studio_effects[FX_PINHOLE].colour_note);
         ws_def(&out[n++], "Strength", CK_NUM, WP_WEDGE, -1, studio_effects[FX_WEDGE].colour_note);
         break;
+    case WT_ISO:
+        ws_def(&out[n++], "ISO", CK_NUM, WP_ISO, -1, 0);
+        break;
     }
     return n;
 }
@@ -561,6 +570,8 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
         return rx_grain_names[x >= 0 && x < RX_GRAIN_TYPES ? x : 0];
     if (p == WP_EFFECT)
         return ws_effect_names[x >= 0 && x < WE_COUNT ? x : 0];
+    if (p == WP_ISO)
+        return rx_iso_name(x);
     if (p == WP_ART)
         return ws_effect_names[ws_art_we(x)];
     if (p == WP_BASE || p == WP_BASE2)
@@ -694,6 +705,8 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
         return buf;
     case WT_FX:                             /* the effect in force (the core's when a recipe has several) */
         return v->x[RX_BORDER] && !ws_effect(v) ? "Border" : ws_effect_names[ws_effect(v)];
+    case WT_ISO:
+        return rx_iso_name(v->x[RX_ISO]);
     }
     return buf;
 }

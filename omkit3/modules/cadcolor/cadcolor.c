@@ -46,6 +46,7 @@
 #include "studioarchive.h"
 #include "recipemix.h"
 #include "custom.h"
+#include "isohold.h"
 #include "stockedit.h"
 #include "recfile.h"
 #include "film.h"
@@ -1161,9 +1162,9 @@ static void renamed_step(void)
  * not cells), and its shading for the masks - given to CADDRV (prof_effects: core's still effects, key 12) and kept
  * over a power-off in MONOFX.DAT ("MFX1", then a row of MFX_N bytes a profile). Not linked to C1..C4. D70: "MFX2"
  * adds Clarity and the Effects tab's ART effect (an "MFX1" file still read: those two 0);
- * "MFX3" the border, written only when a profile has one: a card from before reads the rest */
+ * "MFX3" the border and the ISO (D231), written only when a profile has one: a card from before reads the rest */
 #define MFX_FILE "MONOFX.DAT"
-enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_V1, MFX_CLARITY = MFX_V1, MFX_ART, MFX_V2, MFX_BORDER = MFX_V2, MFX_N };
+enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_V1, MFX_CLARITY = MFX_V1, MFX_ART, MFX_V2, MFX_BORDER = MFX_V2, MFX_ISO, MFX_N };
 static signed char mono_fx[PROFILES][MFX_N];
 static volatile int mfx_job;
 
@@ -1208,7 +1209,7 @@ static void mono_fx_write(void *arg)
     (void)arg;
     mfx_job = 0;
     for (u32 k = 0; k < PROFILES; k++)
-        if (mono_fx[k][MFX_BORDER]) {
+        if (mono_fx[k][MFX_BORDER] || mono_fx[k][MFX_ISO]) {
             row = MFX_N;
             b[3] = '3';
         }
@@ -1235,6 +1236,7 @@ static void mono_fx_values(const struct mono_look *l, signed char v[MFX_N])
     v[MFX_CLARITY] = l->v[MC_CLARITY];
     v[MFX_ART] = l->v[MC_ART];
     v[MFX_BORDER] = l->v[MC_BORDER];
+    v[MFX_ISO] = l->v[MC_ISO];
 }
 
 /* After an apply of look l to Monochrome Profile k: its effects, given and kept when they change */
@@ -1292,8 +1294,9 @@ static void mono_fx_read(void)
         ok &= v[MFX_CLARITY] >= -5 && v[MFX_CLARITY] <= 5;
         ok &= v[MFX_ART] >= 0 && v[MFX_ART] <= RX_ART_EFFECTS;
         ok &= v[MFX_BORDER] >= -RX_BORDER_MAX && v[MFX_BORDER] <= RX_BORDER_MAX;
+        ok &= v[MFX_ISO] >= 0 && v[MFX_ISO] <= RX_ISO_MAX;
         for (i = 0; i < MFX_N; i++)
-            any |= i != MFX_SHADING && v[i] != 0;
+            any |= i != MFX_SHADING && i != MFX_ISO && v[i] != 0;
         if (!ok)
             continue;
         for (i = 0; i < MFX_N; i++)
@@ -4972,11 +4975,12 @@ static void load_films(void)
 }
 
 /* The looks of the OM-3 or E-P7 file `path` (bank_open's) into bank_recipes, their number in nlooks and the file's CRC in
- * *bank_id. films: it is a FILMS.BIN, whose own part goes before curves, the CURVES.BIN beside
+ * *bank_id. films: it is a FILMS.BIN, whose own parts go before curves and isos, the CURVES.BIN and FILMISO.BIN beside
  * it (0 none), as on the OM-3. 1 - looks came from it */
-static int bank_load(const char *path, int films, const char *curves, u8 *buf, u32 *bank_id)
+static int bank_load(const char *path, int films, const char *curves, const char *isos, u8 *buf, u32 *bank_id)
 {
-    u32 len = bank_file(api, self, path, "LOOKS.BIN", buf, BANK_FILE_MAX), clen = 0;
+    u32 len = bank_file(api, self, path, "LOOKS.BIN", buf, BANK_FILE_MAX), clen = 0, ilen = 0;
+    u8 *cbuf = buf + BANK_FILE_MAX, *ibuf = cbuf + BANK_CURVES;
     int kind = bank_kind(buf, len), n, skipped;
 
     if (kind != BANK_OM3 && kind != BANK_EP7) {
@@ -4985,15 +4989,19 @@ static int bank_load(const char *path, int films, const char *curves, u8 *buf, u
             api->log(self, OMK_LOG_WARN, "%s: no looks read from it", path);
         return 0;
     }
-    if (kind == BANK_OM3 && films)
-        clen = bank_file(api, self, path, "CURVES.BIN", buf + BANK_FILE_MAX, BANK_CURVES);
+    if (kind == BANK_OM3 && films) {
+        clen = bank_file(api, self, path, "CURVES.BIN", cbuf, BANK_CURVES);
+        ilen = bank_file(api, self, path, "FILMISO.BIN", ibuf, BANK_ISO);
+    }
     if (kind == BANK_OM3 && !clen && curves)
-        clen = bank_file(api, self, curves, "CURVES.BIN", buf + BANK_FILE_MAX, BANK_CURVES);
+        clen = bank_file(api, self, curves, "CURVES.BIN", cbuf, BANK_CURVES);
+    if (kind == BANK_OM3 && !ilen && isos)
+        ilen = bank_file(api, self, isos, "FILMISO.BIN", ibuf, BANK_ISO);
     if (!bank_recipes)
         bank_recipes = api->alloc(self, LOOK_MAX * sizeof(struct recipe));
     if (!bank_recipes)
         return 0;
-    n = bank_parse(buf, len, buf + BANK_FILE_MAX, clen, bank_recipes, &skipped);
+    n = bank_parse(buf, len, cbuf, clen, ibuf, ilen, bank_recipes, &skipped);
     if (n < 0)
         api->log(self, OMK_LOG_WARN, "%s: invalid %s file (%u bytes)", path, kind == BANK_OM3 ? "OM-3" : "E-P7", len);
     else
@@ -5014,11 +5022,11 @@ static int bank_load(const char *path, int films, const char *curves, u8 *buf, u
 static const char *folder_looks(u8 *buf, u32 *bank_id)
 {
     static const struct {
-        const char *dir, *file, *path, *curves;
+        const char *dir, *file, *path, *curves, *isos;
         char key;
-    } from[] = {{"OM3MOD", "FILMS.BIN", "OM3MOD\\FILMS.BIN", "OM3MOD\\CURVES.BIN", 'o'},
-                {"OM3MOD", "LOOKS.BIN", "OM3MOD\\LOOKS.BIN", "OM3MOD\\CURVES.BIN", 'o'},
-                {"EP7MOD", "LOOKS.BIN", "EP7MOD\\LOOKS.BIN", 0, 'e'}};
+    } from[] = {{"OM3MOD", "FILMS.BIN", "OM3MOD\\FILMS.BIN", "OM3MOD\\CURVES.BIN", "OM3MOD\\FILMISO.BIN", 'o'},
+                {"OM3MOD", "LOOKS.BIN", "OM3MOD\\LOOKS.BIN", "OM3MOD\\CURVES.BIN", "OM3MOD\\FILMISO.BIN", 'o'},
+                {"EP7MOD", "LOOKS.BIN", "EP7MOD\\LOOKS.BIN", 0, 0, 'e'}};
     static char names[BOOT_NAMES][13];
     const char *want = api->cfg_str(self, "other_looks", "auto"), *listed = 0;
     const omk_cardread *cr;
@@ -5036,7 +5044,7 @@ static const char *folder_looks(u8 *buf, u32 *bank_id)
     cr = t;
     bank_cards_use(cr);
     for (u32 i = 0; i < sizeof(from) / sizeof(from[0]); i++) {
-        int there, curves;
+        int there, curves, isos;
 
         if ((same_name(want, "om3") && from[i].key != 'o') || (same_name(want, "ep7") && from[i].key != 'e'))
             continue;
@@ -5044,15 +5052,19 @@ static const char *folder_looks(u8 *buf, u32 *bank_id)
             listed = from[i].dir;
             n = cr->list(self, listed, "*.BIN", names, BOOT_NAMES);
         }
-        there = curves = n == BOOT_NAMES;   /* more than fit: then by opening */
+        there = curves = isos = n == BOOT_NAMES;   /* more than fit: then by opening */
         for (u32 j = 0; j < n; j++) {
             there |= same_name(names[j], from[i].file);
             curves |= same_name(names[j], "CURVES.BIN");
+            isos |= same_name(names[j], "FILMISO.BIN");
         }
         cr->watch(self, from[i].dir, from[i].file);
-        if (from[i].curves && there)
+        if (from[i].curves && there) {
             cr->watch(self, from[i].dir, "CURVES.BIN");
-        if (there && bank_load(from[i].path, from[i].file[0] == 'F', curves ? from[i].curves : 0, buf, bank_id))
+            cr->watch(self, from[i].dir, "FILMISO.BIN");
+        }
+        if (there && bank_load(from[i].path, from[i].file[0] == 'F', curves ? from[i].curves : 0,
+                               isos ? from[i].isos : 0, buf, bank_id))
             return from[i].path;
     }
     return 0;
@@ -5063,14 +5075,16 @@ static const char *folder_looks(u8 *buf, u32 *bank_id)
  * file the looks came from; 0 - none */
 static const char *foreign_looks(u32 *bank_id)
 {
-    u8 *buf = api->alloc(self, BANK_FILE_MAX + BANK_CURVES);
-    const char *from = 0;
+    u8 *buf = api->alloc(self, BANK_FILE_MAX + BANK_CURVES + BANK_ISO);
+    const char *from = 0, *isos = boot_there("FILMISO.BIN") ? "FILMISO.BIN" : 0;
 
     if (!buf)
         return 0;
-    if (boot_there("FILMS.BIN") && bank_load("FILMS.BIN", 1, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
+    if (boot_there("FILMS.BIN") && bank_load("FILMS.BIN", 1, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, isos, buf,
+                                                        bank_id))
         from = "FILMS.BIN";
-    else if (boot_there("LOOKS.BIN") && bank_load("LOOKS.BIN", 0, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, buf, bank_id))
+    else if (boot_there("LOOKS.BIN") && bank_load("LOOKS.BIN", 0, boot_there("CURVES.BIN") ? "CURVES.BIN" : 0, isos, buf,
+                                                        bank_id))
         from = "LOOKS.BIN";
     else
         from = folder_looks(buf, bank_id);
@@ -5238,6 +5252,7 @@ static void held_commit(unsigned job)
 }
 
 #include "rawedit.h"
+#include "isorun.h"
 
 static void save_waits(void)
 {
@@ -5301,6 +5316,7 @@ static void step(void *ctx)
     }
     if(custom_on && !visit && !raw_on)custom_poll();   /* not under a visit: its draft and preview stay as they are */
     if(names_on)names_poll();
+    iso_step();
     raw_publish(target(mode_now()));
 }
 
@@ -5367,6 +5383,7 @@ int module_init(const omk_api *a, omk_mod *m)
     if (studio_on)
         current_read();                     /* after the copies' curves and effects above: the state as applied wins */
     mono_fx_read();                         /* D47: the Monochrome Profiles' effects */
+    iso_read();                             /* D233: the photographer's own ISO, kept while a recipe's is on */
     if (shelf_on && api->on_named(self, CADDRV_EV_PM_KEY, OMK_PH_REPLACE, 0, on_key, 0))
         api->log(self, OMK_LOG_WARN, "the picture mode key event is not available: Studio opens from the control panel only");
     if (scp_on && api->on_named(self, CADDRV_EV_PM_ENTRY, OMK_PH_REPLACE, 0, on_entry, 0)) {

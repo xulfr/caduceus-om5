@@ -5,9 +5,9 @@
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
 static const u16 mono_base[MONO_CELLS] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
-static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0, -5, 0, -RX_BORDER_MAX};
-static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5, 5, RX_ART_EFFECTS, RX_BORDER_MAX};
-static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
+static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0, -5, 0, -RX_BORDER_MAX, 0};
+static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5, 5, RX_ART_EFFECTS, RX_BORDER_MAX, RX_ISO_MAX};
+static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
                                                                                                     1011 = 2) */
 /* The filter values in the order the camera's own mono_dial steps them (its descriptor list from None: research/
  * OM5II-MONO-FILTER-CP-2026-11-17.md) */
@@ -19,7 +19,7 @@ static const char *const mono_tonings[5] = {"None", "Sepia", "Blue", "Purple", "
 static const char *const mono_grains[4] = {"Off", "Low", "Standard", "High"};
 static const char *const mono_labels[MC_COUNT] = {"Colour filter", "Filter level", "Toning", "Film grain", "Contrast",
                                              "Sharpness", "Shading", "Highlights", "Midtones", "Shadows", "Halation",
-                                             "Glow", "Pin Hole", "White Edge", "Clarity", "Effect", "Border"};
+                                             "Glow", "Pin Hole", "White Edge", "Clarity", "Effect", "Border", "ISO"};
 
 const struct mono_look mono_presets[MONO_PRESETS] = {
     {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -70,6 +70,8 @@ const char *mono_text(int control, int value, char buf[8])
         return mono_filters[value];
     if (control == MC_TONING && value >= 0 && value <= 4)
         return mono_tonings[value];
+    if (control == MC_ISO)
+        return rx_iso_name(value);
     if (control == MC_GRAIN && value >= 0 && value <= 3)
         return mono_grains[value];
     if (control == MC_BORDER)
@@ -136,7 +138,7 @@ static int mono_decode(int slot, int n, struct mono_archive *out, u32 *gen, u32 
     if (n <= 0)
         return n;
     if (!rec_head_read(rec_buf, (u32)n, slot, &h) || h.kind != REC_MONO ||
-        (h.version != REC_VERSION_MIN && h.version != REC_VERSION_FX) ||
+        (h.version != REC_VERSION_MIN && h.version != REC_VERSION_FX && h.version != REC_VERSION_ISO) ||
         h.count > MONO_COPIES || h.bank ||
         (h.builtin_favs >> MONO_PRESETS))
         return -1;
@@ -223,16 +225,19 @@ int mono_write(const omk_api *api, omk_mod *m, struct mono_archive *next)
         return 0;                           /* the card is not the one this library was read from */
     /* the effects (D47): a library with any is version 3, so an older module reads it and leaves it alone rather than
        drop them at its next save; one without keeps version 2 and the 23-byte records */
-    u32 fx = 0;
-    for (u32 i = 0; i < next->count; i++)
+    u32 fx = 0, iso = 0, more = 0;
+    for (u32 i = 0; i < next->count; i++) {
         fx |= (u32)mono_has_fx(&next->copies[i]);
+        iso |= next->copies[i].v[MC_ISO] != 0;
+        more |= next->copies[i].v[MC_ISO] || next->copies[i].v[MC_BORDER];
+    }
     struct rec_head h = {next->generation + 1, 0, next->count, 0, 0, next->home, REC_MONO,
-                         fx ? REC_VERSION_FX : REC_VERSION_MIN};
+                         iso ? REC_VERSION_ISO : fx ? REC_VERSION_FX : REC_VERSION_MIN};
     for (u32 i = 0; i < MONO_PRESETS; i++)
         h.builtin_favs |= (u32)(next->fav[i] & 1) << i;
     u32 end = rec_open(rec_buf, &h);
     for (u32 i = 0; i < next->count; i++)
-        if (!rec_put(rec_buf, REC_BUF, &end, &next->copies[i], fx ? sizeof(next->copies[i]) : MONO_PAYLOAD_V2,
+        if (!rec_put(rec_buf, REC_BUF, &end, &next->copies[i], more ? sizeof(next->copies[i]) : fx ? MONO_PAYLOAD_V3 : MONO_PAYLOAD_V2,
                      next->fav[MONO_PRESETS + i] ? REC_FAV : 0, REC_MONO))
             return 0;
     u32 size = rec_close(rec_buf, end, &crc);
@@ -276,22 +281,22 @@ void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struc
     struct mono_look r = *a;
 
     for (int c = 0; c < MC_COUNT; c++)
-        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING || c == MC_ART || c == MC_BORDER ? larger->v[c] :
+        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING || c == MC_ART || c == MC_BORDER || c == MC_ISO ? larger->v[c] :
                  (signed char)mix_value(a->v[c], b->v[c], w, mono_lo[c], mono_hi[c]);
     *out = r;
 }
 
 /* D70 (owner 2026-12-18: "the effects tab UI is different between mono and colour"): Detail as a Colour Profile's -
  * Sharpness, Grain, then the stills-only Halation, Glow and Clarity - and an Effects tab as its: one effect at a time */
-const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail","Effects"};
+const char *const mono_tools[MT_COUNT]={"Base","Filter","Toning","Tone curve","Detail","Effects","ISO"};
 static const int controls[MT_COUNT][5]={
     {MC_BASE,MC_MIXB,MC_SHARE}, {MC_FILTER,MC_LEVEL}, {MC_TONING}, {MC_SHADOW,MC_MID,MC_HIGH,MC_CONTRAST},
-    {MC_SHARP,MC_GRAIN,MC_HALATION,MC_GLOW,MC_CLARITY}, {MC_FX_PICK,MC_FX_STRENGTH}
+    {MC_SHARP,MC_GRAIN,MC_HALATION,MC_GLOW,MC_CLARITY}, {MC_FX_PICK,MC_FX_STRENGTH}, {MC_ISO}
 };
 int mono_effects_on;
 int mono_rows(int tool)
 {
-    static const int count[MT_COUNT]={3,2,1,4,5,2};
+    static const int count[MT_COUNT]={3,2,1,4,5,2,1};
     return tool==MT_DETAIL && !mono_effects_on?2:count[tool];   /* round 28: halation, glow and clarity left out */
 }
 int mono_control_at(int tool,int row)

@@ -6,7 +6,7 @@
 //
 // A look here is app.js's, with more settings where the file has them: blacks, whites, balance, glow, clarity, halation,
 // grain, split [shadow colour, strength 0..10, highlight colour, strength], rgb (15 curve points in the OM-3's steps) and
-// mix (hue and strength for red, green, blue). `from` keeps the bytes the look was read from: a setting nobody changed is
+// mix (hue and strength for red, green, blue), iso (the film's own ISO: 0 none, or a number of ISO_LIST). `from` keeps the bytes the look was read from: a setting nobody changed is
 // written back exactly as it was, with everything LookLab has no control for.
 'use strict';
 
@@ -14,8 +14,12 @@
 const KELVINS = [2000, 2050, 2100, 2150, 2200, 2250, 2300, 2350, 2400, 2450, 2500, 2550, 2600, 2650, 2700, 2750, 2800, 2900,
   3000, 3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
   6000, 6200, 6400, 6600, 6800, 7000, 7400, 7800, 8200, 8600, 9000, 9400, 9800, 10000, 11000, 12000, 13000, 14000];
-const NAME_MAX = 12, OM3_LEN = 1632, OM3_LOOKS = 20, OM3_NAMES = 1312, CURVES_LEN = 432, EP7_LOOKS = 32;
-const MORE = { blacks: 0, whites: 0, balance: 0, glow: 0, clarity: 0, halation: 0, grain: 0, split: [0, 0, 0, 0], rgb: Array(15).fill(0), mix: Array(6).fill(0) };
+const NAME_MAX = 12, OM3_LEN = 1632, OM3_LOOKS = 20, OM3_NAMES = 1312, CURVES_LEN = 432, ISO_LEN = 176, EP7_LOOKS = 32;
+// The OM-3's stills list and what its files call each ISO (settings 6 / 1701): L80, L100, then 200 to 102400 in thirds
+const ISO_LIST = [80, 100, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600,
+  32000, 40000, 51200, 64000, 80000, 102400];
+const isoCode = (n) => (n === 80 ? 1194 : n === 100 ? 1280 : 1536 + Math.floor(256 * (ISO_LIST.indexOf(n) - 2) / 3));
+const MORE = { iso: 0, blacks: 0, whites: 0, balance: 0, glow: 0, clarity: 0, halation: 0, grain: 0, split: [0, 0, 0, 0], rgb: Array(15).fill(0), mix: Array(6).fill(0) };
 
 function crc32(...parts) {
   let c = 0xffffffff;
@@ -78,16 +82,25 @@ function curvesOk(b) {
   const v = view(b); return [1, 2].includes(v.getUint16(4, true)) && v.getUint16(6, true) === CURVES_LEN && v.getUint16(12, true) === OM3_LOOKS && v.getUint32(8, true) === crc32(b.subarray(12));
 }
 
-function readOM3(b, curves) {
+function isoOk(b) {
+  if (!b || b.length !== ISO_LEN || magic(b) !== 'OMPI') return false;
+  const v = view(b);
+  if (v.getUint16(4, true) !== 1 || v.getUint16(6, true) !== ISO_LEN || v.getUint16(12, true) !== OM3_LOOKS || v.getUint16(14, true) || v.getUint32(8, true) !== crc32(b.subarray(12))) return false;
+  for (let j = 0; j < OM3_LOOKS; j++) { const x = v.getUint16(20 + 8 * j, true); if (v.getUint16(22 + 8 * j, true) || (x && !ISO_LIST.some((n) => isoCode(n) === x))) return false; }
+  return true;
+}
+
+function readOM3(b, curves, isos) {
   const v = view(b);
   need(b.length === OM3_LEN && v.getUint32(4, true) === OM3_LEN && v.getUint16(12, true) === 1 && v.getUint16(14, true) === OM3_LOOKS, 'The OM-3 file is damaged (length).');
   need(v.getUint32(8, true) === crc32(b.subarray(12)), 'The OM-3 file is damaged (checksum).');
-  const films = [], cv = curvesOk(curves) ? curves : null;
+  const films = [], cv = curvesOk(curves) ? curves : null, iv = isoOk(isos) ? view(isos) : null;
   for (let j = 0; j < OM3_LOOKS; j++) {
     const r = b.subarray(32 + 64 * j, 96 + 64 * j), long = nameAt(b, OM3_NAMES + 16 * j, 15);
     if (!long && !r.subarray(0, 57).some((x, i) => x && i !== 50)) continue;
     const e = cv && cv.subarray(32 + 20 * j, 52 + 20 * j), c = e && view(e).getUint32(0, true) === crc32(r) ? e.subarray(4) : null;
-    films.push({ name: shortName(long) || `Look ${j + 1}`, ...om3Look(r, c), from: { om3: { name: long, rec: [...r], curve: c ? [...c] : null } } });
+    films.push({ name: shortName(long) || `Look ${j + 1}`, ...om3Look(r, c),
+      iso: iv && iv.getUint32(16 + 8 * j, true) === crc32(r) ? ISO_LIST.find((n) => isoCode(n) === iv.getUint16(20 + 8 * j, true)) || 0 : 0, from: { om3: { name: long, rec: [...r], curve: c ? [...c] : null } } });
   }
   return films;
 }
@@ -118,23 +131,28 @@ function om3Record(f) {
   return { r, c, name };
 }
 
-// LOOKS.BIN and CURVES.BIN of the looks, in one FILMS.BIN
+// LOOKS.BIN, CURVES.BIN and, when a look has an ISO, FILMISO.BIN of the looks, in one FILMS.BIN
 function filmsBin(films) {
   need(films.length >= 1 && films.length <= OM3_LOOKS, `1 to ${OM3_LOOKS} films`);
-  const at = 48, out = new Uint8Array(at + OM3_LEN + CURVES_LEN), looks = out.subarray(at, at + OM3_LEN), curves = out.subarray(at + OM3_LEN);
+  const isos = films.some((f) => f.iso), at = isos ? 68 : 48, out = new Uint8Array(at + OM3_LEN + CURVES_LEN + (isos ? ISO_LEN : 0)), looks = out.subarray(at, at + OM3_LEN), curves = out.subarray(at + OM3_LEN, at + OM3_LEN + CURVES_LEN), iso = out.subarray(at + OM3_LEN + CURVES_LEN);
   const text = (b, o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); }, v = view(out), l = view(looks), k = view(curves);
-  text(out, 0, 'OMFS'); v.setUint16(4, 1, true); v.setUint16(6, 2, true);
+  text(out, 0, 'OMFS'); v.setUint16(4, 1, true); v.setUint16(6, isos ? 3 : 2, true);
   text(out, 8, 'LOOKS.BIN'); v.setUint32(20, at, true); v.setUint32(24, OM3_LEN, true);
   text(out, 28, 'CURVES.BIN'); v.setUint32(40, at + OM3_LEN, true); v.setUint32(44, CURVES_LEN, true);
+  if (isos) { text(out, 48, 'FILMISO.BIN'); v.setUint32(60, at + OM3_LEN + CURVES_LEN, true); v.setUint32(64, ISO_LEN, true); }
   text(looks, 0, 'OM3P'); l.setUint32(4, OM3_LEN, true); l.setUint16(12, 1, true); l.setUint16(14, OM3_LOOKS, true);
   let version = 1;
   films.forEach((f, j) => {
     const { r, c, name } = om3Record({ ...MORE, ...f });
     looks.set(r, 32 + 64 * j); text(looks, OM3_NAMES + 16 * j, name);
     if (c.some((x) => x)) { k.setUint32(32 + 20 * j, crc32(r), true); curves.set(c, 36 + 20 * j); if (c[14] || c[15]) version = 2; }
+    if (f.iso) { need(ISO_LIST.includes(f.iso), `${f.name}: not an ISO the OM-3 has.`); view(iso).setUint16(20 + 8 * j, isoCode(f.iso), true); }
   });
   l.setUint32(8, crc32(looks.subarray(12)), true);
   text(curves, 0, 'OM3K'); k.setUint16(4, version, true); k.setUint16(6, CURVES_LEN, true); k.setUint16(12, OM3_LOOKS, true); k.setUint32(8, crc32(curves.subarray(12)), true);
+  if (isos) { const x = view(iso); text(iso, 0, 'OMPI'); x.setUint16(4, 1, true); x.setUint16(6, ISO_LEN, true); x.setUint16(12, OM3_LOOKS, true);
+    for (let j = 0; j < OM3_LOOKS; j++) x.setUint32(16 + 8 * j, crc32(looks.subarray(32 + 64 * j, 96 + 64 * j)), true);   // each entry's look, as LookLab for the OM-3
+    x.setUint32(8, crc32(iso.subarray(12)), true); }
   return out;
 }
 
@@ -230,6 +248,7 @@ function lost(f, target) {
   f = { ...MORE, ...f };
   if (f.only && f.only !== target) return null;
   const out = [], say = (on, what) => { if (on) out.push(what); };
+  say(f.iso && target !== 'om3', 'ISO');
   if (target === 'om5') {
     say(f.blacks || f.whites, 'blacks and whites'); say(f.split[1] || f.split[3], 'split tint'); say(f.glow, 'glow'); say(f.clarity, 'clarity'); say(f.halation, 'halation');
     say(f.grain, 'grain'); say(f.rgb.some(Boolean), 'RGB curves'); say(f.mix.some(Boolean), 'colour mix'); say(f.sharpness < -2, 'sharpness below -2');
@@ -246,12 +265,12 @@ function lost(f, target) {
 // A look file of any of the three cameras but ours: { films, camera }; null when it is neither of theirs
 function readBank(buf) {
   const b = new Uint8Array(buf), m = magic(b);
-  if (m === 'OMFS') { const p = parts(b); need(p['LOOKS.BIN'] && magic(p['LOOKS.BIN']) === 'OM3P', 'No looks in this FILMS.BIN.'); return { films: readOM3(p['LOOKS.BIN'], p['CURVES.BIN']), camera: 'om3', dropped: !!p['FILMISO.BIN'] }; }
-  if (m === 'OM3P') return { films: readOM3(b, null), camera: 'om3', dropped: false };
-  if (m === 'EP7B') return { films: readEP7(b), camera: 'ep7', dropped: false };
+  if (m === 'OMFS') { const p = parts(b); need(p['LOOKS.BIN'] && magic(p['LOOKS.BIN']) === 'OM3P', 'No looks in this FILMS.BIN.'); return { films: readOM3(p['LOOKS.BIN'], p['CURVES.BIN'], p['FILMISO.BIN']), camera: 'om3' }; }
+  if (m === 'OM3P') return { films: readOM3(b, null, null), camera: 'om3' };
+  if (m === 'EP7B') return { films: readEP7(b), camera: 'ep7' };
   return null;
 }
 
-root.LookBank = { readBank, filmsBin, ep7Bin, lost, shortName, MORE };
+root.LookBank = { readBank, filmsBin, ep7Bin, lost, shortName, MORE, ISO_LIST };
 if (typeof module !== 'undefined') module.exports = root.LookBank;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

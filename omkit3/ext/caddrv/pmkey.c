@@ -540,6 +540,8 @@ void cad_hook_pmkey(cad_regs *r)
             touch_deliver();
         if (cad_visit_any() && cad_full_up())
             wake_deliver();
+        if (cad_visit_any() && cad_full_up())
+            cad_iso_gui();
         if (cad_visit_any() && cad_full_up() ? pm_timer_set(visit_timer_ms()) : 0) {
             if (!pmk_kept++)
                 LOG(OMK_LOG_INFO, "pm: timeout kept off a full-screen visit%s",

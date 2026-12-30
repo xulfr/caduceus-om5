@@ -2,7 +2,7 @@
  "steps": [
   ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
   ["down", {}],
-  ["on:rail,9", {"place": 9, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
+  ["on:rail,10", {"place": 10, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
   ["on:item,7", {"grid": 7}],
   ["ok", {"sub": 3, "row": 0}],
   ["turn:sub+5", {"home": 0}],
@@ -33,7 +33,7 @@
   ["on:ctl,2", {"row": 2}],
   ["on:item,0,2", {"palette": 0}],
   ["on:item,1,2", {"palette": 1}],
-  ["ok", {"sub": 0, "place": 9}],
+  ["ok", {"sub": 0, "place": 10}],
   ["s1", {"visit": 0, "state": "0x108"}],
   ["wait:3000", {"state": "0x108"}],
   ["ok", {"state": "0x403"}],

@@ -270,14 +270,28 @@ static int om3_curve(const u8 *e, const u8 *record, struct recipe *r)
     return e[19] != 0;
 }
 
-static int om3_parse(const u8 *b, u32 len, const u8 *curves, u32 curves_len, struct recipe *out, int *skipped)
+/* D234: FILMISO.BIN's checks: those of the OM-3 but the values', which rx_iso_from holds to this camera's list */
+static int om3_iso_ok(const u8 *b, u32 len)
 {
-    int n = 0, use;
+    if (!b || len != BANK_ISO || !lb_magic(b, "OMPI") || lb16(b + 4) != 1 || lb16(b + 6) != BANK_ISO ||
+        lb16(b + 12) != OM3_LOOKS || lb16(b + 14) || lb32(b + 8) != looks_crc32(b + 12, BANK_ISO - 12))
+        return 0;
+    for (u32 j = 0; j < OM3_LOOKS; j++)
+        if (lb16(b + 16 + 8 * j + 4) > 3840 || lb16(b + 16 + 8 * j + 6))   /* 3840: 102400, the OM-3's highest */
+            return 0;
+    return 1;
+}
+
+static int om3_parse(const u8 *b, u32 len, const u8 *curves, u32 curves_len, const u8 *iso, u32 iso_len, struct recipe *out,
+                     int *skipped)
+{
+    int n = 0, use, isos;
 
     if (len != OM3_LEN || lb32(b + 4) != OM3_LEN || lb16(b + 12) != 1 || lb16(b + 14) != OM3_LOOKS ||
         lb32(b + 8) != looks_crc32(b + 12, OM3_LEN - 12))
         return -1;
     use = om3_curves_ok(curves, curves_len);
+    isos = om3_iso_ok(iso, iso_len);
     for (int j = 0; j < OM3_LOOKS; j++) {
         const u8 *rec = b + 32 + 64 * j, *name = b + OM3_NAMES + 16 * j;
         struct recipe *r = out + n;
@@ -303,6 +317,8 @@ static int om3_parse(const u8 *b, u32 len, const u8 *curves, u32 curves_len, str
             ++*skipped;
             continue;
         }
+        if (isos && lb32(iso + 16 + 8 * j) == looks_crc32(rec, 64))    /* made for this look, as on the OM-3 */
+            r->x[RX_ISO] = (signed char)rx_iso_from((int)lb16(iso + 16 + 8 * j + 4));
         lb_close(r);
         n++;
     }
@@ -411,12 +427,13 @@ static int ep7_parse(const u8 *b, u32 len, struct recipe *out, int *skipped)
     return n;
 }
 
-int bank_parse(const u8 *buf, u32 len, const u8 *curves, u32 curves_len, struct recipe *out, int *skipped)
+int bank_parse(const u8 *buf, u32 len, const u8 *curves, u32 curves_len, const u8 *iso, u32 iso_len,
+               struct recipe *out, int *skipped)
 {
     int kind = bank_kind(buf, len), n;
 
     *skipped = 0;
-    n = kind == BANK_OM3 ? om3_parse(buf, len, curves, curves_len, out, skipped) :
+    n = kind == BANK_OM3 ? om3_parse(buf, len, curves, curves_len, iso, iso_len, out, skipped) :
         kind == BANK_EP7 ? ep7_parse(buf, len, out, skipped) : -1;
     for (int i = 0; i < n; i++)
         if (recipe_check(out + i))

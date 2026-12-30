@@ -294,6 +294,29 @@ static void base_file(void)
         cm_x_get(&b[1], x);
         CHECK(!film_id_get(x + RX_FILM) && x[RX_WHITE_EDGE] == 5 && !b[1].cells[0]);
     }
+    /* D231: version 10 keeps the ISO, out of range none; a version 9 file has none and keeps the rest */
+    cm_x_get(&a[1], x);
+    x[RX_ISO] = RX_ISO_MAX;
+    cm_x_set(&a[1], x);
+    n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
+    cm_x_get(&b[1], x);
+    CHECK(x[RX_ISO] == RX_ISO_MAX && film_id_get(x + RX_FILM) == 0x89abcdefu);
+    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_end) + RX_ISO - CM_X_END] = RX_ISO_MAX + 1;
+    CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+    cm_x_get(&b[1], x);
+    CHECK(!x[RX_ISO] && x[RX_WHITE_EDGE] == 5);
+    {
+        static u8 v9[8 + 2 * CM_STATE_V9];
+        memcpy(v9, buf, 8);
+        v9[4] = 9;
+        for (i = 0; i < 2; i++)
+            for (j = 0; j < CM_STATE_V9; j++)
+                v9[8 + i * CM_STATE_V9 + j] = ((u8 *)&a[i])[j];
+        CHECK(cm_parse_n(v9, sizeof(v9), CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
+        cm_x_get(&b[1], x);
+        CHECK(!x[RX_ISO] && film_id_get(x + RX_FILM) == 0x89abcdefu && !memcmp(b[1].cells, a[1].cells, FILM_CELLS));
+    }
 }
 
 int main(void)

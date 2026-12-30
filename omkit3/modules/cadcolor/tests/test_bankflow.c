@@ -29,7 +29,7 @@ static void restart(void){folders_reset();free(looks);free(frame);free(bank_reci
 /* D140: the other cameras' folders at the top of the card, as core.card_read gives them */
 static struct {const char *dir,*name;struct omk_file f;} root_files[]={{"OM3MOD","FILMS.BIN",{{0},0,0}},{"OM3MOD","LOOKS.BIN",{{0},0,0}},{"OM3MOD","CURVES.BIN",{{0},0,0}},{"EP7MOD","LOOKS.BIN",{{0},0,0}}};
 enum {R_FILMS,R_LOOKS,R_CURVES,R_EP7,R_N};
-static int root_lists,root_opens,watches;static char watched_files[128];static const char *other_ini;
+static int root_lists,root_opens,watches;static char watched_files[160];static const char *other_ini;
 static u32 root_list(omk_mod *m,const char *dir,const char *mask,char (*names)[13],u32 max)
 {
     u32 n=0;(void)m;CHECK(!strcmp(mask,"*.BIN"));root_lists++;
@@ -80,7 +80,7 @@ static void folder_flow(void)
     EQ(imported,19);CHECK(!strcmp(studio_bank,"OM3MOD\\LOOKS.BIN") && archive_writable);EQ(root_lists,1);
     resolve(0,&r);CHECK(!strcmp(r.look.name,"Film 1"));EQ(r.x[RX_RGB],4);EQ(r.x[RX_CLARITY],1);
     resolve(1,&r);CHECK(!strcmp(r.look.name,"Film 3"));
-    CHECK(!strcmp(watched_files,"OM3MOD/FILMS.BIN OM3MOD/LOOKS.BIN OM3MOD/CURVES.BIN "));
+    CHECK(!strcmp(watched_files,"OM3MOD/FILMS.BIN OM3MOD/LOOKS.BIN OM3MOD/CURVES.BIN OM3MOD/FILMISO.BIN "));
     /* a recipe and a star are saved beside it: the library is in our own folder, the look file is read back there */
     int copies=(int)library.count;
     pending_library=library;pending_library.fav[2]=1;CHECK(studio_write(api,NULL,&pending_library));

@@ -45,7 +45,7 @@ struct cm_state {
                                                version 7 RX_PINHOLE, RX_WHITE_EDGE, version 8 RX_ART, version 9 RX_FILM;
                                                0 before */
     signed char cells[FILM_CELLS];          /* file version 9: the look's camera settings (film.h), for its film's tables */
-    signed char x_end[RX_COUNT - CM_X_END]; /* the fields after the film's: file version 10 RX_BORDER */
+    signed char x_end[RX_COUNT - CM_X_END]; /* the fields after the film's: file version 10 RX_BORDER, RX_ISO */
 };
 #define CM_STATE_V9 (sizeof(struct cm_state) - (RX_COUNT - CM_X_END))      /* a version 9 record's length */
 #define CM_STATE_V8 (CM_STATE_V9 - FILM_CELLS - (CM_X_END - RX_FILM))   /* a version 8 record's length */

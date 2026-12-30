@@ -98,7 +98,7 @@ static void om3_test(void)
 {
     om3_make();
     CHECK(bank_kind(om3, OM3_LEN) == BANK_OM3);
-    CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, r, &skipped) == 3 && skipped == 1);
+    CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, 0, 0, r, &skipped) == 3 && skipped == 1);
     CHECK(!strcmp(r[0].look.name, "Kodachrome64") && !strcmp(r[1].look.name, "Look 3") &&
           !strcmp(r[2].look.name, "Ektachr E100"));
     CHECK(r[0].look.hue[0] == 5 && r[0].look.hue[11] == -5 && r[0].v[EV_HUE] == 5 && r[0].v[EV_HUE + 11] == -5);
@@ -117,9 +117,9 @@ static void om3_test(void)
     CHECK(r[1].x[RX_WB] == RXW_CLOUDY && r[1].look.hue[0] == 1);
     CHECK(r[2].x[RX_WB] == RXW_AUTO && r[2].look.sharpness == -2 && r[2].v[EV_SHARP] == -2 && !r[2].x[RX_RGB]);
     /* without the curves, or with damaged ones: the looks alone, as on the OM-3 */
-    CHECK(bank_parse(om3, OM3_LEN, 0, 0, r, &skipped) == 4 && !skipped && !r[0].x[RX_RGB] && !r[0].v[EV_MIX]);
+    CHECK(bank_parse(om3, OM3_LEN, 0, 0, 0, 0, r, &skipped) == 4 && !skipped && !r[0].x[RX_RGB] && !r[0].v[EV_MIX]);
     curves[40]++;
-    CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, r, &skipped) == 4 && !r[0].x[RX_RGB]);
+    CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, 0, 0, r, &skipped) == 4 && !r[0].x[RX_RGB]);
     /* Color Channels (+19) and the grain byte (+18) as the OM-3's v0.42 checks them: with one it would not take, no curves */
     for (int v = 1; v < 512; v++) {
         int swap = v < 256, bw = v >= 6 && v < 0x40 && (v & 15) >= 6 && (v & 15) < 15, g = v & 255,
@@ -128,16 +128,49 @@ static void om3_test(void)
         curves[32 + 60 + 19] = (u8)(swap ? v : 0);
         curves[32 + 60 + 18] = (u8)(swap ? 0 : g);
         curves_seal();
-        CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, r, &skipped) == (ok && swap ? 3 : 4) && !r[0].x[RX_RGB] == !ok);
+        CHECK(bank_parse(om3, OM3_LEN, curves, BANK_CURVES, 0, 0, r, &skipped) == (ok && swap ? 3 : 4) && !r[0].x[RX_RGB] == !ok);
     }
     om3_make();
-    CHECK(bank_parse(om3, OM3_LEN - 1, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(om3, OM3_LEN - 1, 0, 0, 0, 0, r, &skipped) == -1);
     om3[40]++;
-    CHECK(bank_parse(om3, OM3_LEN, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(om3, OM3_LEN, 0, 0, 0, 0, r, &skipped) == -1);
     om3_make();
     om3[32 + 64 + 57] = 6;                  /* a value past its range */
     om3_seal();
-    CHECK(bank_parse(om3, OM3_LEN, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(om3, OM3_LEN, 0, 0, 0, 0, r, &skipped) == -1);
+}
+
+/* D234: each look's own ISO, onto the look its entry was made for and to this camera's list */
+static void iso_test(void)
+{
+    static u8 f[BANK_ISO];
+    static const u16 value[4] = {1194, 2133, 3840, 0};      /* L80, 1000, 102400, none */
+
+    om3_make();
+    for (int bad = 0; bad < 6; bad++) {
+        memset(f, 0, sizeof(f));
+        memcpy(f, "OMPI", 4);
+        put16(f + 4, 1);
+        put16(f + 6, BANK_ISO);
+        put16(f + 12, OM3_LOOKS);
+        for (int j = 1; j < 5; j++) {
+            put32(f + 16 + 8 * j, looks_crc32(om3 + 32 + 64 * j, 64));
+            put16(f + 20 + 8 * j, value[j - 1]);
+        }
+        if (bad == 1)                       /* the first look's entry made for another record */
+            f[16 + 8]++;
+        if (bad == 2)
+            put16(f + 20 + 8 * 19, 3841);
+        if (bad == 3)
+            f[22 + 8 * 7] = 1;
+        if (bad == 4)
+            put16(f + 12, 19);
+        put32(f + 8, looks_crc32(f + 12, BANK_ISO - 12) + (bad == 5));
+        CHECK(bank_parse(om3, OM3_LEN, 0, 0, f, BANK_ISO, r, &skipped) == 4);
+        CHECK(r[0].x[RX_ISO] == (bad ? 0 : rx_iso_from(1194)) && !r[3].x[RX_ISO]);
+        CHECK(!strcmp(rx_iso_name(r[1].x[RX_ISO]), bad > 1 ? "None" : "1000") && r[2].x[RX_ISO] == (bad > 1 ? 0 : RX_ISO_MAX));
+    }
+    CHECK(bank_parse(om3, OM3_LEN, 0, 0, f, BANK_ISO - 1, r, &skipped) == 4 && !r[1].x[RX_ISO]);
 }
 
 static void films_test(void)
@@ -222,7 +255,7 @@ static void ep7_test(void)
     e[2] = 8, e[4] = (u8)-8, e[3] = 16, e[6] = 16, e[1] = 0, e[5] = 0;
     len = ep7_seal(4, 3);
     CHECK(bank_kind(ep7, len) == BANK_EP7);
-    CHECK(bank_parse(ep7, len, 0, 0, r, &skipped) == 2 && skipped == 1);
+    CHECK(bank_parse(ep7, len, 0, 0, 0, 0, r, &skipped) == 2 && skipped == 1);
     CHECK(!strcmp(r[0].look.name, "Portra 400") && !strcmp(r[1].look.name, "Plain"));
     CHECK(r[0].look.hue[0] == -5 && r[0].look.hue[1] == 7 && r[0].v[EV_HUE] == -5 && r[0].v[EV_LIGHT] == 3);
     CHECK(r[0].look.sat[0] == 5 && r[0].look.sat[1] == -3 && r[0].look.sat[11] == -5);
@@ -232,19 +265,19 @@ static void ep7_test(void)
           r[0].look.shadows == 6);
     CHECK(r[0].v[EV_TINTS] == 2 && r[0].v[EV_TINTS + 1] == 6 && r[0].v[EV_TINTS + 4] == 3 && r[0].v[EV_TINTS + 5] == 4);
     CHECK(r[1].look.sat[0] == 4 && r[1].look.sat[11] == -5 && r[1].x[RX_CLARITY] == 2 && !r[1].x[RX_GLOW]);
-    CHECK(bank_parse(ep7, len - 1, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(ep7, len - 1, 0, 0, 0, 0, r, &skipped) == -1);
     ep7[64 + 192]++;                        /* the extension's own CRC */
-    CHECK(bank_parse(ep7, len, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(ep7, len, 0, 0, 0, 0, r, &skipped) == -1);
     ep7[64 + 192]--;
     ep7[70]++;
-    CHECK(bank_parse(ep7, len, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(ep7, len, 0, 0, 0, 0, r, &skipped) == -1);
     ep7[70]--;
     ep7[64 + 1] = 8;
     len = ep7_seal(3, 3);
-    CHECK(bank_parse(ep7, len, 0, 0, r, &skipped) == -1);
+    CHECK(bank_parse(ep7, len, 0, 0, 0, 0, r, &skipped) == -1);
     ep7[64 + 1] = 7;
     len = ep7_seal(3, 3);
-    CHECK(bank_parse(ep7, len, 0, 0, r, &skipped) == 2 && !r[0].v[EV_MIX] && r[0].look.hue[1] == -7);
+    CHECK(bank_parse(ep7, len, 0, 0, 0, 0, r, &skipped) == 2 && !r[0].v[EV_MIX] && r[0].look.hue[1] == -7);
 }
 
 /* A Colour Mix, as the matrix the two cameras make of it, read back */
@@ -264,7 +297,7 @@ static void mix_test(void)
                 ep7[128 + prev[i]] = (u8)(4 * (-hh - s));
             }
             len = ep7_seal(4, 1);
-            CHECK(bank_parse(ep7, len, 0, 0, r, &skipped) == 1);
+            CHECK(bank_parse(ep7, len, 0, 0, 0, 0, r, &skipped) == 1);
             for (int i = 0; i < 3; i++)
                 CHECK(r[0].v[EV_MIX + 2 * i] == (i == 1 ? -h : h) && r[0].v[EV_MIX + 2 * i + 1] == s);
         }
@@ -285,8 +318,8 @@ static void list(const char *name, const signed char *v, int n)
 
 static int show(int argc, char **argv)
 {
-    static u8 raw[1 << 20], a[BANK_FILE_MAX], c[BANK_CURVES];
-    u32 len = 0, clen = 0;
+    static u8 raw[1 << 20], a[BANK_FILE_MAX], c[BANK_CURVES], iso[BANK_ISO];
+    u32 len = 0, clen = 0, ilen = 0;
 
     for (int i = 1; i < argc; i++) {
         FILE *f = fopen(argv[i], "rb");
@@ -299,8 +332,10 @@ static int show(int argc, char **argv)
             len = bank_file(&api, 0, "", "LOOKS.BIN", a, sizeof(a));
         if (i == 2 || !memcmp(raw, "OMFS", 4))
             clen = bank_file(&api, 0, "", "CURVES.BIN", c, sizeof(c));
+        if (i == 1 && !memcmp(raw, "OMFS", 4))
+            ilen = bank_file(&api, 0, "", "FILMISO.BIN", iso, sizeof(iso));
     }
-    int n = bank_parse(a, len, c, clen, r, &skipped);
+    int n = bank_parse(a, len, c, clen, iso, ilen, r, &skipped);
     printf("%d looks, %d left out\n", n, skipped);
     for (int i = 0; i < n; i++) {
         const look_t *l = &r[i].look;
@@ -322,6 +357,7 @@ int main(int argc, char **argv)
     if (argc > 1)
         return show(argc, argv);
     om3_test();
+    iso_test();
     films_test();
     ep7_test();
     mix_test();

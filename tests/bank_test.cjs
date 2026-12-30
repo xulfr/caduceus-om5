@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { readBank, filmsBin, ep7Bin, lost, shortName } = require('../looklab/bank.js');
+const { readBank, filmsBin, ep7Bin, lost, shortName, ISO_LIST } = require('../looklab/bank.js');
 const { looksBin, readLooks, forStudioBin } = require('../looklab/app.js');
 const library = JSON.parse(fs.readFileSync(path.join(__dirname, '../looklab/films.json'), 'utf8')).films;
 const saved = (films) => JSON.parse(JSON.stringify(films));      // as the browser's store keeps them
@@ -47,6 +47,19 @@ const plain = { name: 'Plain', hue: Array(12).fill(0), light: Array(12).fill(0),
   assert.equal(readBank(b).films[0].only, 'om3'); assert.equal(lost(readBank(b).films[0], 'ep7'), null);
   l[40]++; assert.throws(() => readBank(b), /checksum/);
   assert.throws(() => readBank(b.subarray(0, 900)), /damaged/);
+}
+{ // an ISO: FILMISO.BIN's bytes (the OM-3's docs/FORMATS.md), read back, tied to its look
+  const isos = [{ ...look, iso: 800 }, plain, { ...plain, name: 'Low', iso: 80 }, { ...plain, name: 'Top', iso: 102400 }];
+  const b = Buffer.from(filmsBin(isos)), at = 68 + 1632 + 432, x = b.subarray(at);
+  assert.equal(b.length, at + 176); assert.equal(b.toString('latin1', 48, 59), 'FILMISO.BIN'); assert.equal(x.toString('latin1', 0, 4), 'OMPI');
+  assert.equal(x.readUInt32LE(8), zlib.crc32(x.subarray(12))); assert.equal(x.readUInt32LE(16), zlib.crc32(b.subarray(100, 164)));
+  assert.deepEqual([0, 1, 2, 3].map((j) => x.readUInt16LE(20 + 8 * j)), [2048, 0, 1194, 3840]);
+  const { films } = readBank(b);
+  assert.deepEqual(films.map((f) => f.iso), [800, 0, 80, 102400]); assert.deepEqual(Buffer.from(filmsBin(saved(films))), b);
+  films[0].contrast = 1; assert.equal(readBank(filmsBin(films)).films[0].iso, 800);      // an edited look keeps its own
+  for (const n of ISO_LIST) assert.equal(readBank(filmsBin([{ ...plain, iso: n }])).films[0].iso, n);
+  assert.deepEqual(lost(isos[2], 'ep7'), ['ISO']); assert.deepEqual(lost(isos[2], 'om3'), []);
+  x[20]++; x.writeUInt32LE(zlib.crc32(x.subarray(12)), 8); assert.equal(readBank(b).films[0].iso, 0);    // not in the list: none, as on the OM-3
 }
 { // the whole library through each file and back
   for (let i = 0; i < library.length; i += 20) {

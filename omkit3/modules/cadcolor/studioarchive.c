@@ -46,7 +46,7 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
 #define V2_FORMAT 2
 #define BLEND_BYTES (2*COPY_BYTES+1+STUDIO_ADJ_V1)
 /* The workspace's adjustment of format v2 field i */
-static int field_adj(int i){return i==RX_BORDER?WP_BORDER:i>=RX_FILM?-1:   /* no adjustment of its own */
+static int field_adj(int i){return i==RX_BORDER?WP_BORDER:i==RX_ISO?WP_ISO:i>=RX_FILM?-1:   /* no adjustment of its own */
                                i>=RX_BASE?WP_BASE+i-RX_BASE:i==RX_GRAIN_TYPE?WP_GRAIN_TYPE:i==RX_WB?WP_WBMODE:i==RX_KELVIN?WP_KELVIN:i==RX_GRAIN?WP_GRAIN:
                                i==RX_GRAIN_COLOUR?WP_GRAIN_COLOUR:i==RX_CLARITY?WP_CLARITY:i==RX_SHADING?WP_SHADING:
                                i>=RX_GND?WP_GND+i-RX_GND:WP_HALATION+i-RX_HALATION;}
@@ -144,7 +144,7 @@ static u32 put_curve(u8 *out,const struct rx_curve *c)
 /* The v2 section's length is written in one byte: a format with more fields needs its second one (the reader has both) */
 typedef char v2_fits_a_byte[2+4*RX_COUNT<=255?1:-1];
 /* Copy c with its sections (a blend when on, format v2 fields when not all 0, the curve when there) into out: its
- * length; *version: the archive version the record needs (2, 3 with format v2 fields, 4 with a curve, 5 with a film) */
+ * length; *version: the archive version the record needs (2, 3 with format v2 fields, 4 with a curve, 5 with a film, 6 with an ISO) */
 static u32 write_record(const struct studio_copy *c,const struct studio_blend *b,u8 *out,int *version)
 {
     int v2;
@@ -180,6 +180,7 @@ static u32 write_record(const struct studio_copy *c,const struct studio_blend *b
     }
     if(any(c->x+RX_FILM,RX_FILM_N) || c->origin==ORIGIN_FILM ||
        (b->on && (any(b->base.x+RX_FILM,RX_FILM_N) || any(b->b.x+RX_FILM,RX_FILM_N))))*version=REC_VERSION_FILM;
+    if(c->x[RX_ISO] || (b->on && (b->base.x[RX_ISO] || b->b.x[RX_ISO] || adj[RX_ISO])))*version=REC_VERSION_ISO;
     if(c->origin>0 && c->origin<=ORIGIN_FILM && c->origin_name[0]){
         u32 start=at,n=1;
         out[at++]=SEC_ORIGIN;out[at++]=0;at+=2;
@@ -273,7 +274,7 @@ int studio_write(const omk_api *api,omk_mod *m,struct studio_archive *next)
         static u8 record[STUDIO_RECORD_MAX];   /* static: the core task's stack is not ours to size */
         int version;
         u32 len=write_record(&next->copies[i],&next->blends[i],record,&version);
-        if(version>h.version){h.version=(u16)version;rec_open(rec_buf,&h);}   /* the header again: v3 to v5 */
+        if(version>h.version){h.version=(u16)version;rec_open(rec_buf,&h);}   /* the header again: v3 to v6 */
         if(!rec_put(rec_buf,REC_BUF,&end,record,len,next->fav[LOOK_MAX+i]?REC_FAV:0,REC_COLOUR))return 0;
     }
     u32 size=rec_close(rec_buf,end,&crc);

@@ -95,6 +95,14 @@ static int still_variant_now(void)
     return 0;
 }
 
+/* The same without the movies' (their ISO is a setting of its own): the modes that use the stills' ISO (iso.c) */
+int cad_still_iso_now(void)
+{
+    u32 cam = cad_setting_read(ID_CAMERA);
+
+    return still_variant_now() && cam != 76 && cam != 77 && cam != 89 && cam != 90;
+}
+
 int cad_ui_object_ok(void)
 {
     u32 o = *(volatile u32 *)UI_OBJ_PTR;
@@ -106,6 +114,15 @@ void cad_pm_read(void)
 {
     if (x->cpu() == 0 && cad_ui_object_ok())
         cad_ui_call_read(ID_COLORTONE);
+}
+
+/* GUI task: a setting written as the camera's own dial on a panel writes it. 0; -3 the object is not as we know it */
+int cad_ui_write_value(u32 id, u32 value)
+{
+    if (x->cpu() != 0 || !ui_object_ok())
+        return -3;
+    cad_ui_call_write(id, value);
+    return 0;
 }
 
 static int ui_select(u32 mode)
@@ -434,6 +451,8 @@ static void on_ui_read(omk_ev *ev, void *data, void *ctx)
         ui_mode_seen = d->value;
         ui_raw_seen = cad_setting_read(ID_COLORTONE) + 1;
     }
+    if (!cad_visit_any())                   /* under a visit: at the screen's timer (pmkey.c) */
+        cad_iso_gui();
 }
 
 /* ext_init: 0; 1 - this core has neither the events nor the service; 2 - some refused */

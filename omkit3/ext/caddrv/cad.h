@@ -170,6 +170,12 @@ int cad_prof_settings_find(void);          /* core's om5m2.settings, from ext_in
 int cad_prof_sharp(omk_mod *m, u32 prof, s32 value);
 int cad_pm_select(omk_mod *m, u32 prof);
 u32 cad_pm_mode(void);
+int cad_still_iso_now(void);                /* prof.c */
+int cad_ui_write_value(u32 id, u32 value);
+int cad_iso_listed(int v);                  /* iso.c */
+int cad_iso_get(void);
+int cad_iso_set(omk_mod *m, u32 custom, int value);
+void cad_iso_gui(void);
 void cad_pm_read(void);                     /* GUI task: the UI reads the picture mode, and core does what waits for that */
 int cad_ui_object_ok(void);                 /* the UI settings object is there, with core's wrappers in front of it */
 int cad_pm_stock(u32 i, u32 *prof);

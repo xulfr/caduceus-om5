@@ -81,7 +81,7 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
             return -1;
     if (buf[4] == 10)
         size = sizeof(*s);
-    else if (buf[4] == 9)                   /* before the border */
+    else if (buf[4] == 9)                   /* before the border and the ISO */
         size = CM_STATE_V9;
     else if (buf[4] == 8)                   /* before the films */
         size = CM_STATE_V8;
@@ -134,6 +134,8 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
             s[i].x_more[RX_ART - CM_X] = 0;     /* the ART effect: out of range, none */
         if (s[i].x_end[RX_BORDER - CM_X_END] < -RX_BORDER_MAX || s[i].x_end[RX_BORDER - CM_X_END] > RX_BORDER_MAX)
             s[i].x_end[RX_BORDER - CM_X_END] = 0;
+        if (s[i].x_end[RX_ISO - CM_X_END] < 0 || s[i].x_end[RX_ISO - CM_X_END] > RX_ISO_MAX)
+            s[i].x_end[RX_ISO - CM_X_END] = 0;
         for (j = RX_RGB; j < RX_RGB + RX_RGB_N; j++)     /* the R G B curves: out of range, straight */
             if (s[i].x_more[j - CM_X] < -RX_RGB_MAX || s[i].x_more[j - CM_X] > RX_RGB_MAX)
                 s[i].x_more[j - CM_X] = 0;

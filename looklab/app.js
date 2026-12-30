@@ -179,7 +179,9 @@ function drawMore(f, ed) {
   const row = (label, key, n, lo) => slider(label, () => f[key] || 0, (v) => { f[key] = v; }, n, '', lo);
   ed.append(el('h3', {}, 'More settings'), el('p', { class: 'hint' }, 'In the files for the OM-3 and the E-P7, not in STUDIO.BIN. The preview does not show them.'));
   const grid = el('div', { class: 'grid' }, row('Blacks', 'blacks', 7), row('Whites', 'whites', 7), row('Glow', 'glow', 5, 0), row('Halation', 'halation', 5, 0), row('Clarity', 'clarity', 5, 0), row('Grain', 'grain', 3, 0));
-  ed.append(grid);
+  const iso = el('select', { id: 'iso', onchange: () => { f.iso = Number(iso.value); changed(); } });
+  for (const n of [0, ...BANK.ISO_LIST]) { const o = el('option', { value: n }, n ? `ISO ${n}` : "None (the camera's stays)"); if ((f.iso || 0) === n) o.selected = true; iso.append(o); }
+  ed.append(grid, el('label', { for: 'iso' }, 'ISO for photos ', iso), el('p', { class: 'hint' }, 'The camera changes to it with this look and back to yours after it. For the OM-3 and the OM-5; the OM-5 goes from L64 to 25600 and takes the nearest it has.'));
   const split = (at) => (v) => { f.split = [...(f.split || BANK.MORE.split)]; f.split[at] = v; };
   for (const [label, at] of [['Shadows', 0], ['Highlights', 2]]) {
     const c = el('select', { 'aria-label': `${label} tint colour`, onchange: () => { split(at)(Number(c.value)); changed(); } });
@@ -208,7 +210,7 @@ function saveFile() {
 }
 function openFile(buf) {
   const other = BANK.readBank(buf);
-  if (!other) return { films: readLooks(buf), camera: 'om5', dropped: false };
+  if (!other) return { films: readLooks(buf), camera: 'om5' };
   if (!other.films.length) throw new Error('There are no looks in this file.');
   return other;
 }
@@ -262,7 +264,7 @@ async function start() {
   $('savebin').onclick = () => { try { saveFile(); } catch (e) { say(e.message, true); } };
   $('openbin').onchange = async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try {
     const got = openFile(await file.arrayBuffer()); films = got.films; target = got.camera; sel = 0; drawAll();
-    say(`${file.name}: ${films.length} looks opened${{ om5: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[target]}.${got.dropped ? ' Its film ISO settings are not kept.' : ''}`); } catch (err) { say(err.message, true); } };
+    say(`${file.name}: ${films.length} looks opened${{ om5: '', om3: ' from an OM-3 file', ep7: ' from an E-P7 file' }[target]}.`); } catch (err) { say(err.message, true); } };
   $('starter').onclick = () => { films = starter.map((n) => library.find((f) => f.name === n)).filter(Boolean).map(fromLib); sel = 0; drawAll(); say('The ten starter looks.'); };
   const v = $('view'), hold = (on) => () => { showOriginal = on; drawPreview(); };
   v.addEventListener('pointerdown', hold(true)); v.addEventListener('pointerup', hold(false)); v.addEventListener('pointerleave', hold(false));
