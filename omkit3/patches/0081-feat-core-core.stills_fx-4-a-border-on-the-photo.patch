@@ -586,10 +586,10 @@ index 0000000..98dfb03
 +
 +#endif
 diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
-index cdbd45c..88a2ed4 100644
+index 41daf00..324a0e6 100644
 --- a/src/platform/om5m2/fw1100/cropdrv.c
 +++ b/src/platform/om5m2/fw1100/cropdrv.c
-@@ -257,6 +257,16 @@ u32 drv_crop_now(void)
+@@ -274,6 +274,16 @@ u32 drv_crop_now(void)
      return crop_now();
  }
  

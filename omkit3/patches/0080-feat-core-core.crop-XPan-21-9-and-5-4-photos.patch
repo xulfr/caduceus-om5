@@ -11,7 +11,7 @@ The store CORE: the allocator's layout (grain.c) and the start record (module.c)
 now a key each, and room for both.
 ---
  Makefile                             |  17 +-
- docs/platform/om5m2/crop.md          |  37 +++
+ docs/platform/om5m2/crop.md          |  40 +++
  docs/sdk.md                          |   5 +
  src/core/crop.c                      | 120 +++++++++
  src/core/grain.c                     |   3 +-
@@ -19,8 +19,8 @@ now a key each, and room for both.
  src/core/include/omk_drv.h           |  12 +
  src/core/main.c                      |   6 +-
  src/core/module.c                    |   2 +
- src/platform/om5m2/fw1100/cropdrv.c  | 363 +++++++++++++++++++++++++++
- src/platform/om5m2/fw1100/cropgeom.h | 156 ++++++++++++
+ src/platform/om5m2/fw1100/cropdrv.c  | 380 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/cropgeom.h | 157 +++++++++++
  src/platform/om5m2/fw1100/pictprof.c |  18 +-
  src/platform/om5m2/fw1100/sites.c    |  21 ++
  src/platform/om5m2/fw1100/thunks.s   |  11 +
@@ -28,9 +28,9 @@ now a key each, and room for both.
  tests/host/host_drv.c                |  10 +
  tests/host/run.sh                    |   7 +-
  tests/host/test_crop.c               | 105 ++++++++
- tests/host/test_cropgeom.c           |  86 +++++++
+ tests/host/test_cropgeom.c           |  86 ++++++
  tests/test_sites.py                  |   1 +
- 20 files changed, 1013 insertions(+), 7 deletions(-)
+ 20 files changed, 1034 insertions(+), 7 deletions(-)
  create mode 100644 docs/platform/om5m2/crop.md
  create mode 100644 src/core/crop.c
  create mode 100644 src/platform/om5m2/fw1100/cropdrv.c
@@ -90,10 +90,10 @@ index 99fa3de..47d9e61 100644
  # tests/areas.py: core, fx, filmlook ...), CHANGED=<branch> those of the topics the changes since that branch touch
 diff --git a/docs/platform/om5m2/crop.md b/docs/platform/om5m2/crop.md
 new file mode 100644
-index 0000000..eb9c923
+index 0000000..2c20265
 --- /dev/null
 +++ b/docs/platform/om5m2/crop.md
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,40 @@
 +# Crop modes (core.crop)
 +
 +XPan (65:24), 21:9 and 5:4 photos on the OM-5 Mark II 1.1. Service: `omk_crop.h`; core: `src/core/crop.c`; driver:
@@ -120,6 +120,9 @@ index 0000000..eb9c923
 +
 +## Live view and focus
 +
++- Sixteen of the size tables (0x61e45ea0.., 0x61e5ca14..) and the style table (0x61e51ffc) are initialised data: the image holds
++  them from 0x60257800 on, the firmware copies them to RAM (+ 0x1bdb2c0) as it starts and reads only the copy. The copy is
++  what is changed, each time with the cache's lines of it written back and dropped first.
 +- Frame lines: the chooser 0x60eb095f stores a style number; a jump at its end gives one of six rows that the style table
 +  has switched off. The viewfinder's Styles 1 and 2 draw boxes of another table: there the base's box stays.
 +- The focus grid the user moves in (0x612523a8) and the autofocus's window (0x607d637e): the 16:9 row has 5 rows for XPan
@@ -393,10 +396,10 @@ index c5318f0..ccd6b09 100644
          foreign_claims();
 diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
 new file mode 100644
-index 0000000..cdbd45c
+index 0000000..41daf00
 --- /dev/null
 +++ b/src/platform/om5m2/fw1100/cropdrv.c
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,380 @@
 +/* The crop modes (core.crop, core/crop.c) for OM-5 Mark II 1.1: XPan, 21:9 and 5:4 photos, by the camera's own way of
 + * making a photo's shape. E148 1.100, static analysis; docs/platform/om5m2/crop.md.
 + *
@@ -414,7 +417,9 @@ index 0000000..cdbd45c
 + * the target in (0x612523a8, by shape) and the window of points the autofocus takes (0x607d6372 + 4 * shape) have their
 + * 16:9 row narrowed while the crop is in force, and only while the target chosen lies inside, so the target in use is
 + * never one the grid does not have.
-+ * Main data (up to 0x60cbe800) stays as written. The GUI's part (the grid, the jump) is unpacked again after a sleep or a
++ * Some of the tables are initialised data (0x60257800 on): the firmware copies them to RAM (+ 0x1bdb2c0) when it starts
++ * and reads the copy alone. Their addresses here are the copies', in RAM that this CPU may have written beside them:
++ * lines_out goes round every write. Main data (up to 0x60cbe800) stays as written. The GUI's part (the grid, the jump) is unpacked again after a sleep or a
 + * change of language: drv_crop_service puts it back. The shape setting itself always holds a stock value */
 +#include "omk_drv.h"
 +#include "omk_core.h"
@@ -427,7 +432,7 @@ index 0000000..cdbd45c
 +#define ID_AF_TARGET 1338
 +#define S_ASPECT 28820                      /* the photo's shape in S */
 +#define FRAME_CASE 0x605808d0u              /* AspectFrame's jump table, u32 by id - 1 */
-+#define STYLES 0x60276d3cu                  /* the frame lines' styles from CG_ST_FIRST: {u32 style, u32 on, u16 kind,
++#define STYLES 0x61e51ffcu                  /* the frame lines' styles from CG_ST_FIRST: {u32 style, u32 on, u16 kind,
 +                                               s16 x0, y0, x1, y1, u16} */
 +#define STYLE_BYTES 20
 +#define STYLE_SITE 0x60eb0c2bu              /* movhu d0,(a3); ret [d2,d3,a2,a3],52 */
@@ -444,13 +449,13 @@ index 0000000..cdbd45c
 +#define P(k) {0x605809c4, CG_PHOTO, k}
 +static const cg_table tables[] = {
 +    P(0), P(2), P(3), P(4), P(5), P(6), P(7), P(8), P(11), P(13), P(17), P(19), P(20), P(21), P(22), P(23),
-+    {0x60281754, CG_WH4, 0}, {0x6028177c, CG_WH4, 0}, {0x602817a4, CG_WH4, 0}, {0x602817cc, CG_WH4, 0},
-+    {0x602817f4, CG_WH4, 0}, {0x60281844, CG_WH4, 0}, {0x6028186c, CG_WH4, 0}, {0x60281894, CG_WH4, 0},
-+    {0x602818bc, CG_WH4, 0}, {0x602818e4, CG_WH4, 0}, {0x6028190c, CG_WH4, 0}, {0x60281af0, CG_WH4, 0},
-+    {0x60281b14, CG_WH4, 0}, {0x605655a4, CG_WH4, 0}, {0x6020f88e, CG_WH4, 0}, {0x6020f8c2, CG_WH4, 0},
++    {0x61e5ca14, CG_WH4, 0}, {0x61e5ca3c, CG_WH4, 0}, {0x61e5ca64, CG_WH4, 0}, {0x61e5ca8c, CG_WH4, 0},
++    {0x61e5cab4, CG_WH4, 0}, {0x61e5cb04, CG_WH4, 0}, {0x61e5cb2c, CG_WH4, 0}, {0x61e5cb54, CG_WH4, 0},
++    {0x61e5cb7c, CG_WH4, 0}, {0x61e5cba4, CG_WH4, 0}, {0x61e5cbcc, CG_WH4, 0}, {0x61e5cdb0, CG_WH4, 0},
++    {0x61e5cdd4, CG_WH4, 0}, {0x605655a4, CG_WH4, 0}, {0x6020f88e, CG_WH4, 0}, {0x6020f8c2, CG_WH4, 0},
 +    {0x6020f8f6, CG_WH4, 0},
 +    {0x6052e90e, CG_WHC6, 0}, {0x605651b2, CG_WHC6, 0}, {0x605654c2, CG_WHC6, 0}, {0x60565504, CG_WHC6, 0},
-+    {0x6026abe0, CG_IDWH8, 0}, {0x6026ac38, CG_IDWH8, 0}, {0x6026ac88, CG_IDWH8, 0}, {0x60bf528c, CG_IDWH8, 0},
++    {0x61e45ea0, CG_IDWH8, 0}, {0x61e45ef8, CG_IDWH8, 0}, {0x61e45f48, CG_IDWH8, 0}, {0x60bf528c, CG_IDWH8, 0},
 +    {0x60bf52dc, CG_IDWH8, 0}, {0x60bf532c, CG_IDWH8, 0}, {0x60bf537c, CG_IDWH8, 0}, {0x60bf541c, CG_IDWH8, 0},
 +    {0x60bf54bc, CG_IDWH8, 0}, {0x60bf55ac, CG_IDWH8, 0}, {0x60bf564c, CG_IDWH8, 0}, {0x60bf569c, CG_IDWH8, 0},
 +    {0x60bf56ec, CG_IDWH8, 0},
@@ -506,12 +511,20 @@ index 0000000..cdbd45c
 +        *mem16(a) = (u16)v;
 +}
 +
++/* Round uncached reads and writes of a..end: what the cache holds of those lines goes to memory first, and none stays */
++static void lines_out(u32 a, u32 end)
++{
++    a &= ~31u;
++    drv_dcache_wbinv_fw(a, ((end + 31) & ~31u) - a);
++}
++
 +/* Every row of t of its stock shape, its id and ratio bytes stock. A photo size may have no row of the menus' missing
 + * shapes (5..8 all 0) */
 +static int table_stock(const cg_table *t)
 +{
 +    u32 id, w, h, r;
 +
++    lines_out(cg_w_at(t, 1), cg_h_at(t, CG_IDS) + 8);
 +    for (id = 1; id <= CG_IDS; id++) {
 +        w = dim(t, cg_w_at(t, id));
 +        h = dim(t, cg_h_at(t, id));
@@ -531,8 +544,10 @@ index 0000000..cdbd45c
 +
 +static void table_put(const cg_table *t)
 +{
++    u32 at = cg_w_at(t, 1), end = cg_h_at(t, CG_IDS) + 8;
 +    u32 w1 = dim(t, cg_w_at(t, 1)), h1 = dim(t, cg_h_at(t, 1)), w3 = dim(t, cg_w_at(t, 3)), crop, id, w, h;
 +
++    lines_out(at, end);
 +    for (crop = 1; crop < OMK_CROPS; crop++) {
 +        id = cg_id(crop);
 +        if (crop == OMK_CROP_5_4 && dim(t, cg_w_at(t, id)))
@@ -543,6 +558,7 @@ index 0000000..cdbd45c
 +        if (t->kind == CG_WHC6)
 +            *mem16(cg_w_at(t, id) + 4) = (u16)(cg_crop[crop][1] << 8 | cg_crop[crop][0]);
 +    }
++    lines_out(at, end);
 +}
 +
 +static u32 style_row(u32 style)
@@ -554,6 +570,7 @@ index 0000000..cdbd45c
 +{
 +    u32 i, k, r;
 +
++    lines_out(STYLES, STYLES + CG_STYLES * STYLE_BYTES);
 +    for (i = 0; i < CG_LINES; i++) {
 +        r = style_row(cg_lines[i].from);
 +        if (*mem32(r) != cg_lines[i].from || *mem32(r + 4) != 1)
@@ -570,8 +587,9 @@ index 0000000..cdbd45c
 +
 +static void styles_put(void)
 +{
-+    u32 i, r;
++    u32 i, r, end = STYLES + CG_STYLES * STYLE_BYTES, st = drv_lock();
 +
++    lines_out(STYLES, end);
 +    for (i = 0; i < CG_LINES; i++) {
 +        r = style_row(cg_lines[i].style);
 +        *mem16(r + 10) = (u16)cg_lines[i].x0;
@@ -580,6 +598,8 @@ index 0000000..cdbd45c
 +        *mem16(r + 16) = (u16)cg_lines[i].y1;
 +        *mem32(r + 4) = 1;
 +    }
++    lines_out(STYLES, end);
++    drv_unlock(st);
 +}
 +
 +/* The jump at the style's store: 0 in; else not */
@@ -762,10 +782,10 @@ index 0000000..cdbd45c
 +}
 diff --git a/src/platform/om5m2/fw1100/cropgeom.h b/src/platform/om5m2/fw1100/cropgeom.h
 new file mode 100644
-index 0000000..2932c84
+index 0000000..9dbab8a
 --- /dev/null
 +++ b/src/platform/om5m2/fw1100/cropgeom.h
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,157 @@
 +/* The arithmetic of the crop modes (cropdrv.c), without the hardware: the host test runs it on tables made for the test.
 + * The firmware knows nine photo shapes, ids 1..9, of which its menus offer 1..4 and 9: 5:4 is there whole, 7:6 and 6:5
 + * (ids 6 and 7) are never chosen. Those two become XPan and 21:9 in every size table. Each table is first compared with
@@ -897,6 +917,7 @@ index 0000000..2932c84
 +
 +/* The frame lines: the live view style the firmware chose -> the one of the crop (0 - as it is). The crops' styles are
 + * rows the stock table has switched off */
++#define CG_STYLES 24
 +#define CG_ST_FIRST 8
 +
 +typedef struct {

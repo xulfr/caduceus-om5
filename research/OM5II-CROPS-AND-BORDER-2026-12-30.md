@@ -12,6 +12,10 @@ knowing beyond them:
   shape is a row, not a hook in each reader. Rows 6 (7:6) and 7 (6:5) are free: no menu, no ART filter and no scene mode gives them.
 - **Frame lines** come from a style number that the chooser at 0x60eb095f stores; 0x60eb0c2b is its one way out. The style table has
   rows that it marks as off, with room for a rectangle each. Viewfinder Styles 1 and 2 use another table, left alone.
+- **Initialised data has a second address.** What the image holds from 0x60257800 to at least 0x60282300 is copied to RAM (+ 0x1bdb2c0) when the camera
+  starts, and only the copy is read. The style table (0x61e51ffc, read at 0x60df0e06) and sixteen of the size tables are there. The
+  first build wrote to the image's own copy: no error, and no frame lines in OM-Emu. A table without any reference to its address
+  in the code is a sign of this; so look for its bytes in the emulator's RAM.
 - **Focus** has two users of the shape: the grid the user moves in (0x612523a8) and the autofocus's window (0x607d637e). The shape's row
   gives the rows of targets. A 65:24 crop of a 16:9 grid keeps rows 3 to 7 (counted from 0 on the 4:3 grid).
 - **The border** is painted, not masked, on a still: the JPEG is encoded straight from the last pass, so the buffer before it (0x1000)

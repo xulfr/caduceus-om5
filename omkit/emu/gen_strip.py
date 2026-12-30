@@ -1045,6 +1045,16 @@ def more():
     c('s1', visit=0, state='0x108')
     yield c
 
+    for i, n in ((1, 'xpan'), (2, '21-9'), (3, '5-4')):
+        c = colour(f'crop-lines-{n}', f'The frame lines of the crop {n} over the shooting screen: look at the last picture', 9)
+        c('on:item,9', grid=9)
+        c('ok', sub=9, now=0)
+        c(f'sub-{i}', now=i)
+        c('ok', sub=0)
+        c('s1', visit=0, state='0x108')
+        c('wait:1500', visit=0, state='0x108')
+        yield c
+
     c = colour('more-name', 'New from this and Rename: the letters, both dials, the trash, empty and used names', 9)
     c('on:item,0', sub=0, place=4, rail=0, message='Your copy: Portra 400 2')      # the first item is picked already
     c('wait:3000')
