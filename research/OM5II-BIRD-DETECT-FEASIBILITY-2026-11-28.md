@@ -1,5 +1,7 @@
 # Bird detection autofocus on the OM-5 Mark II: feasibility (2026-11-28)
 
+> The subject detection part is superseded by [the note of 24 December](OM5II-BIRD-DETECT-2026-12-24.md).
+
 **Research only. Nothing built, nothing run.** The owner asked whether bird-detect AF is viable here, having heard it
 was done on the E-M5 III and recently on the OM-5 II in the Korean "db firmware".
 

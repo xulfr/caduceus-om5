@@ -24,6 +24,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   0062: a module's checksum by the word and its relocations 4 KB at a time: a big module starts sooner (D168).
   0063: a module's relocations made by the word (D185). 0064: `core.photo` 3, memory for a module's own reckoning through the cache (D186).
   0070: the image memory's layout is written before its rebuild is asked for (D201).
+  0071: `core.engine`, a module's own program on the image engine (D177).
+  0072: `om5m2.ui_value`, an extension answers for a setting's value in the camera's screens (D213).
   The 41 patches of the 0.3.0 base are in the history up to v0.3.0-alpha1.
 - `UPSTREAM-ORDER.md` - the order of the PRs to Necro once the camera trial is done.
 - `ext/caddrv/` - CADDRV, the Caduceus platform extension (`OMKIT\EXT\CADDRV.OMX`): picture mode keys and control

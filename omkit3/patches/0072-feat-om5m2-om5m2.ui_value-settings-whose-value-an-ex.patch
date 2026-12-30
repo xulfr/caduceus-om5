@@ -1,0 +1,431 @@
+From 728c19f8f007ec599eefaab0e97c5d15620f1ea5 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Mon, 28 Dec 2026 09:04:29 +0000
+Subject: [PATCH] feat(om5m2): om5m2.ui_value, settings whose value an
+ extension keeps
+
+The camera's own controls (menus, button functions, the Super Control Panel) read and write its settings through one object.
+Core already answers there for the profiles, the film look and Live ND. An extension could not. The service om5m2.ui_value
+(version 1) gives one extension up to 24 settings: it says what a control gets, what the camera stores (a value the firmware
+itself may store) and what a press or a dial's step makes of the value. It also puts the extension's pictures at numbers the
+camera has none for. For controls the firmware has and the camera leaves out.
+
+Host test of the set of settings; emulator with CADFIND: not camera-tested.
+---
+ Makefile                             |  12 ++-
+ docs/platform/om5m2/events.md        |   8 ++
+ src/core/include/omk_drv.h           |   6 ++
+ src/ext/include/omk_om5m2.h          |  30 ++++++++
+ src/platform/om5m2/fw1100/drv.c      |   4 +-
+ src/platform/om5m2/fw1100/pictprof.c |   8 ++
+ src/platform/om5m2/fw1100/uiown.c    | 110 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/uiown.h    |  50 ++++++++++++
+ tests/host/run.sh                    |   2 +-
+ tests/host/test_uiown.c              |  32 ++++++++
+ 10 files changed, 258 insertions(+), 4 deletions(-)
+ create mode 100644 src/platform/om5m2/fw1100/uiown.c
+ create mode 100644 src/platform/om5m2/fw1100/uiown.h
+ create mode 100644 tests/host/test_uiown.c
+
+diff --git a/Makefile b/Makefile
+index 8f50ae0..72be8dd 100644
+--- a/Makefile
++++ b/Makefile
+@@ -37,7 +37,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ # report are its debug parts)
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+-OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o engine.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
++OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o engine.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o uiown.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+ OBJS += $(OUT)/cardread.o
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+@@ -119,6 +119,10 @@ $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/in
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
++$(OUT)/uiown.o: src/platform/$(PLATFORM)/uiown.c src/platform/$(PLATFORM)/uiown.h src/core/include/*.h src/sdk/include/*.h src/ext/include/omk_om5m2.h
++	@mkdir -p $(OUT)
++	$(TC)gcc $(CFLAGS) -c $< -o $@
++
+ $(OUT)/graindrv.o: src/platform/$(PLATFORM)/graindrv.c src/platform/$(PLATFORM)/texfill.h src/platform/$(PLATFORM)/stillmask.h src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+@@ -280,6 +284,10 @@ $(TEST)/test_dspwork: src/platform/$(PLATFORM)/dspwork.h tests/host/test_dspwork
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_dspwork.c -o $@
+ 
++$(TEST)/test_uiown: src/platform/$(PLATFORM)/uiown.h tests/host/test_uiown.c src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_uiown.c -o $@
++
+ $(TEST)/test_fxraw: src/platform/$(PLATFORM)/fxraw.h src/core/include/omk_fx.h src/core/include/omk_fxbh.h tests/host/test_fxraw.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/core/include -Isrc/platform/$(PLATFORM) tests/host/test_fxraw.c -o $@
+@@ -380,7 +388,7 @@ test-hello:
+ 	$(if $(HAVE_TC),@$(MAKE) -s -C src/ext EXT=drawx BUILD=$(BUILD) OUT=$(abspath $(TEST))/modules >/dev/null)
+ 
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_cani $(TEST)/test_setlist $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook $(TEST)/test_filter $(TEST)/test_favs $(TEST)/test_lookcol \
+-              $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
++              $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_uiown $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens $(TEST)/test_fxsx \
+               $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+diff --git a/docs/platform/om5m2/events.md b/docs/platform/om5m2/events.md
+index cd66c81..eaa2d4c 100644
+--- a/docs/platform/om5m2/events.md
++++ b/docs/platform/om5m2/events.md
+@@ -35,6 +35,14 @@ An event handler in the GUI task is where it has been used on a camera; the sett
+ setting's followers run in the caller's task, and from the core task that is not tried. `write`: 0; -1 an id or value
+ outside the list (nothing written); -3 not CPU 0. `read`: 0; -1 an id outside the list.
+ 
++`om5m2.ui_value` (version 1, `om5m2_ui_value`): up to 24 settings of the camera whose value an extension keeps, shown and
++changed by the camera's own controls (menus, button functions, the Super Control Panel): for a control the firmware has and
++the camera does not use, or a choice more than it has. `own(m, owner)` as the last thing `ext_init` does: 0; -1 bad; -3
++another owner; -4 the hooks could not go in. The owner's functions run in the GUI task: `read` gives what the control gets,
++`write` returns what the camera stores - only a value the firmware itself may store there -, `step` the value after a
++toggle or a dial's step, which then comes back through `write`. `keep` once a second from the owner's timer.
++`picture(m, number, object)` gives a number of the camera's picture table that has none (at most 16) a picture of the owner's.
++
+ `core.draw` (version 1, `omk_draw.h`): a CANI drawing on a screen, drawn by `core`'s Color Creator renderer (editor.c,
+ CPU 1). On this platform one screen, `OMK_SCREEN_PICTMODE`: the strip (256 x 256, the screen's item 111 given the Color
+ Creator background) or the whole screen (720 x 480: the camera's C3D kind 7, its five kind tables swapped while it is
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 559fe52..40a72ca 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -295,6 +295,12 @@ u32 drv_nd_ui_read(u32 id, u32 stored);
+ u32 drv_nd_ui_write(u32 id, u32 value);
+ int drv_ui_share(void);
+ int drv_ui_share_service(void);
++/* The settings an extension keeps ("om5m2.ui_value", uiown.c), asked by the UI hooks: 1 - its setting and CPU 0; then what
++ * the UI gets, what is stored, and a toggle or step made (1) or not one (0) */
++int drv_ui_owned(u32 id);
++u32 drv_ui_owner_read(u32 id, u32 stored);
++u32 drv_ui_owner_write(u32 id, u32 value);
++u32 drv_ui_owner_step(u32 id, u32 kind);
+ /* The look's Color + Level row (API 26, platform pictprof.c): drv_look_flags - OMK_LOOK_FLAG_* of every entry (copied,
+  * count <= OMK_LOOK_MAX); the row is installed at the first call. 0; -1 bad or no look; -2 the row not available (not
+  * installed: the column has none). drv_look_filter_labels: 1 - its "Level" dial label picture is in place. Core task */
+diff --git a/src/ext/include/omk_om5m2.h b/src/ext/include/omk_om5m2.h
+index 28e5705..23b0300 100644
+--- a/src/ext/include/omk_om5m2.h
++++ b/src/ext/include/omk_om5m2.h
+@@ -54,6 +54,36 @@ typedef struct {
+     int (*read)(const u16 *ids, s16 *values, u32 n);
+ } om5m2_settings;
+ 
++/* The service "om5m2.ui_value" (core's driver, version 1): settings of the camera whose value the owner keeps, as the
++ * camera's own controls show and change them - its menus, button functions and Super Control Panel. For a control the
++ * firmware has and the camera does not use, or a choice more than it has. One owner, at most 24 settings (own: 0; -1 bad;
++ * -3 another owner; -4 the hooks could not go in), as the last thing ext_init does. All of it on CPU 0, in the GUI task:
++ * quick, no files. stored - what the camera holds now.
++ *   read:  what the control gets
++ *   write: the control's new value; returns what the camera stores: a value the firmware itself may store there, for the
++ *          settings go to flash and stay when the card is out
++ *   step:  the value a toggle (OM5M2_UI_TOGGLE) or a dial's step gives; it comes back through write
++ * keep: from the owner's timer, about once a second: the hooks and pictures back after the firmware loaded its GUI again
++ * (1). picture: a picture of the owner's (24 bytes and the bitmap, nddrv.c has the format; memory past the cache, never
++ * freed) for a number of the camera's table that has none, at most 16: 0; -1 bad or no table yet; -3 the number has a
++ * picture; -4 no room. Core task */
++#define OM5M2_UI_VALUE_SVC "om5m2.ui_value"
++#define OM5M2_UI_VALUE_VERSION 1
++enum { OM5M2_UI_NEXT = 1, OM5M2_UI_PREV = 2, OM5M2_UI_TOGGLE = 4 };
++typedef struct {
++    const u16 *ids;
++    u32 n;
++    u32 (*read)(u32 id, u32 stored);
++    u32 (*write)(u32 id, u32 value, u32 stored);
++    u32 (*step)(u32 id, u32 kind, u32 stored);
++} om5m2_ui_owner;
++typedef struct {
++    u32 version, size;
++    int (*own)(struct omk_mod *m, const om5m2_ui_owner *o);
++    int (*keep)(void);
++    int (*picture)(struct omk_mod *m, u32 number, const void *object);
++} om5m2_ui_value;
++
+ /* The job keys of the stills (core.stills_fx's subject, omk_stillfx.h): Color Creator's, the Colour Profiles' and
+  * (version 2) the Monochrome Profiles'. The film look's are Natural's (2). The Monochrome Profiles' stills keep their
+  * own list, whose last pass has their own shading: the masks take its place (give the profile's shading in them) */
+diff --git a/src/platform/om5m2/fw1100/drv.c b/src/platform/om5m2/fw1100/drv.c
+index 84afce0..8fe235d 100644
+--- a/src/platform/om5m2/fw1100/drv.c
++++ b/src/platform/om5m2/fw1100/drv.c
+@@ -1303,6 +1303,7 @@ static const om5m2_settings settings_svc = {OM5M2_SETTINGS_VERSION, sizeof(om5m2
+  * events and the still and settings services. Each that fails is logged and left out: the rest stand */
+ u32 drv_ev_ui_write_id, drv_ev_ui_after_write_id, drv_ev_ui_read_id;
+ const om5m2_still *drv_still_svc(void);     /* pictprof.c */
++const om5m2_ui_value *drv_ui_value_svc(void);   /* uiown.c */
+ 
+ void drv_offers(void)
+ {
+@@ -1311,7 +1312,8 @@ void drv_offers(void)
+         ev_declare_drv(OM5M2_EV_UI_READ, OMK_PH_NOTIFY_AFTER, sizeof(om5m2_ui_read), &drv_ev_ui_read_id))
+         log_printf(OMK_LOG_ERROR, "events: the platform's events not declared");
+     if (svc_offer_core(OM5M2_STILL_SVC, OM5M2_STILL_VERSION, drv_still_svc(), sizeof(om5m2_still)) ||
+-        svc_offer_core(OM5M2_SETTINGS_SVC, OM5M2_SETTINGS_VERSION, &settings_svc, sizeof(settings_svc)))
++        svc_offer_core(OM5M2_SETTINGS_SVC, OM5M2_SETTINGS_VERSION, &settings_svc, sizeof(settings_svc)) ||
++        svc_offer_core(OM5M2_UI_VALUE_SVC, OM5M2_UI_VALUE_VERSION, drv_ui_value_svc(), sizeof(om5m2_ui_value)))
+         log_printf(OMK_LOG_ERROR, "services: the platform's services not offered");
+     if (svc_offer_core(OMK_DRAW_SVC, OMK_DRAW_VERSION, &draw_svc, sizeof(draw_svc)))
+         log_printf(OMK_LOG_ERROR, "services: the platform's drawing service not offered");
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 7a0e727..10b7543 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -612,6 +612,10 @@ void drv_ui_read_fix(u32 id, u32 *where, u32 ret)
+         *where = drv_nd_ui_read(id, *where);
+         return;
+     }
++    if (drv_ui_owned(id)) {                 /* an extension's (uiown.c) */
++        *where = drv_ui_owner_read(id, *where);
++        return;
++    }
+     if (id == ID_COLORTONE && drv_ev_ui_read_id && !drv_cpu()) {  /* "om5m2.ui_read": the UI's own value of 111 */
+         om5m2_ui_read d = {id, *where};
+ 
+@@ -709,6 +713,8 @@ static u32 ui_write_fix(volatile shared_t *sh, u32 id, u32 value)
+ 
+     if (id == DRV_ND_ID_NUMBER || id == DRV_ND_ID_CP)       /* Live ND32 and ND64 (nddrv.c): theirs alone */
+         return drv_nd_ui_write(id, value);
++    if (drv_ui_owned(id))                   /* an extension's (uiown.c) */
++        return drv_ui_owner_write(id, value);
+     if (!sh)
+         return p && (id == ID_COLORTONE || id == ID_RECENT_SCP) ? NATURAL : value;
+     if (drv_cpu())
+@@ -2941,6 +2947,8 @@ u32 drv_ui_swallow(u32 id, u32 kind, u32 value)
+     u32 k;
+     s32 d;
+ 
++    if (drv_ui_owned(id & 0xffff))          /* an extension's (uiown.c): a value goes on to ui_write_fix */
++        return drv_ui_owner_step(id & 0xffff, kind);
+     if ((id & 0xffff) >= ROW_SET && (id & 0xffff) < ROW_SET + OMK_OPTICS_ROWS) {   /* an optics row's virtual setting:
+                                                                                      never a firmware write */
+         if (sh && !drv_cpu())
+diff --git a/src/platform/om5m2/fw1100/uiown.c b/src/platform/om5m2/fw1100/uiown.c
+new file mode 100644
+index 0000000..0009c76
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/uiown.c
+@@ -0,0 +1,110 @@
++/* A setting of the camera's own controls whose value an extension keeps ("om5m2.ui_value", omk_om5m2.h). The hooks are those of
++ * the UI settings object that the profiles and Live ND share (pictprof.c): a read gives the owner's value, a write leaves in
++ * the camera what the owner says, always a value the firmware itself may store. A toggle or a step of the UI (kinds 4, 1, 2;
++ * the button's press, a dial on the Super Control Panel - emulator) is asked of the owner and made as a write of a value, so
++ * that the firmware announces it as any other and its screens draw it. CPU 0 only: on another CPU the camera's own value */
++#include "omk_core.h"
++#include "omk_drv.h"
++#include "omk_log.h"
++#include "omk_om5m2.h"
++#include "uiown.h"
++
++int drv_ui_set(u32 id, u32 value);          /* thunks.s: the UI's own write */
++
++static const om5m2_ui_owner *owner;
++static uo_set ids;
++
++static int own(struct omk_mod *m, const om5m2_ui_owner *o)
++{
++    int rc;
++
++    if (!m || !o || !o->ids || !o->read || !o->write || !o->step || !uo_fill(&ids, o->ids, o->n))
++        return -1;
++    if (owner)
++        return -3;
++    rc = drv_ui_share();
++    if (rc) {
++        log_printf(OMK_LOG_WARN, "ui values: no hooks of the UI settings (%d)", rc);
++        return -4;
++    }
++    owner = o;
++    return 0;
++}
++
++/* The owner's pictures at numbers the camera has none for (the stub in its table, uncached: the OSD engine reads memory) */
++#define IMG_RECORD0 0xa3091004u             /* -> the table */
++#define IMG_TABLE 0xa3435cccu
++#define IMG_STUB 0xa3435cb8u
++#define IMG_COUNT 17006u
++#define PICTURES 16u
++
++static struct { u32 number, object; } pics[PICTURES];
++static u32 pics_n;
++
++static u32 pictures_put(void)
++{
++    volatile u32 *t = (volatile u32 *)IMG_TABLE;
++    u32 i, n = 0;
++
++    if (*(volatile const u32 *)IMG_RECORD0 != IMG_TABLE)
++        return 0;
++    for (i = 0; i < pics_n; i++)
++        if (t[pics[i].number] == IMG_STUB) {
++            t[pics[i].number] = pics[i].object;
++            n++;
++        }
++    return n;
++}
++
++static int picture(struct omk_mod *m, u32 number, const void *object)
++{
++    if (!m || !owner || number >= IMG_COUNT || !object || ((u32)object & 3) || (u32)object >> 28 != 0xa ||
++        *(volatile const u32 *)IMG_RECORD0 != IMG_TABLE)
++        return -1;
++    if (((volatile const u32 *)IMG_TABLE)[number] != IMG_STUB)
++        return -3;
++    if (pics_n == PICTURES)
++        return -4;
++    pics[pics_n].number = number;
++    pics[pics_n++].object = (u32)object;
++    pictures_put();
++    return 0;
++}
++
++static int keep(void)
++{
++    int rc = owner ? drv_ui_share_service() : 0;
++
++    return pictures_put() ? 1 : rc;
++}
++
++static const om5m2_ui_value svc = {OM5M2_UI_VALUE_VERSION, sizeof(om5m2_ui_value), own, keep, picture};
++
++const om5m2_ui_value *drv_ui_value_svc(void)
++{
++    return &svc;
++}
++
++int drv_ui_owned(u32 id)
++{
++    return owner && uo_has(&ids, id) && !drv_cpu();
++}
++
++u32 drv_ui_owner_read(u32 id, u32 stored)
++{
++    return owner->read(id, stored);
++}
++
++u32 drv_ui_owner_write(u32 id, u32 value)
++{
++    return owner->write(id, value, drv_setting_read(id));
++}
++
++/* 1 - done by a write of the owner's next value */
++u32 drv_ui_owner_step(u32 id, u32 kind)
++{
++    if (!kind)
++        return 0;
++    drv_ui_set(id, owner->step(id, kind, drv_setting_read(id)));
++    return 1;
++}
+diff --git a/src/platform/om5m2/fw1100/uiown.h b/src/platform/om5m2/fw1100/uiown.h
+new file mode 100644
+index 0000000..5f8f27a
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/uiown.h
+@@ -0,0 +1,50 @@
++/* The settings an extension keeps (uiown.c): a small sorted set, asked at every read of a setting by the UI. Plain C: the
++ * host test runs it as it is */
++#ifndef UIOWN_H
++#define UIOWN_H
++
++#include "omk_types.h"
++
++#define UO_MAX 24
++
++typedef struct {
++    u32 n;
++    u16 id[UO_MAX];                         /* ascending */
++} uo_set;
++
++/* 1; 0 - none, too many or one twice */
++static inline int uo_fill(uo_set *s, const u16 *ids, u32 n)
++{
++    u32 i, k;
++
++    s->n = 0;
++    if (!n || n > UO_MAX)
++        return 0;
++    for (i = 0; i < n; i++) {
++        for (k = i; k && s->id[k - 1] > ids[i]; k--)
++            s->id[k] = s->id[k - 1];
++        if (k && s->id[k - 1] == ids[i])
++            return 0;
++        s->id[k] = ids[i];
++    }
++    s->n = n;
++    return 1;
++}
++
++static inline int uo_has(const uo_set *s, u32 id)
++{
++    u32 lo = 0, hi = s->n, mid;
++
++    while (lo < hi) {
++        mid = (lo + hi) / 2;
++        if (s->id[mid] == id)
++            return 1;
++        if (s->id[mid] < id)
++            lo = mid + 1;
++        else
++            hi = mid;
++    }
++    return 0;
++}
++
++#endif
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index cd05e40..5fcf75c 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -234,7 +234,7 @@ if want "the driver's parts" core; then
+ # font (one the test makes); the look's column; a picture profile's shot fields (gradation Normal, so that the contrast
+ # chooses the tone); Live ND32's and ND64's virtual values; the shifts of the sectors' data (ISP extras);
+ # the masks of a still's effects (the vignette, Pin Hole, White Edge, Shade, Frame)
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_ispshift test_stillmask; do
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_uiown test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_ispshift test_stillmask; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ fi
+diff --git a/tests/host/test_uiown.c b/tests/host/test_uiown.c
+new file mode 100644
+index 0000000..a73a177
+--- /dev/null
++++ b/tests/host/test_uiown.c
+@@ -0,0 +1,32 @@
++/* uiown.h: the set of settings an extension keeps, asked at every read by the UI */
++#include <stdio.h>
++#include "uiown.h"
++
++static int bad;
++#define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); bad = 1; } } while (0)
++
++int main(void)
++{
++    static const u16 ids[] = {1712, 48, 47, 1964, 571, 56};
++    u16 many[UO_MAX + 1];
++    uo_set s;
++    u32 i, k, n;
++
++    CHECK(uo_fill(&s, ids, 6) && s.n == 6);
++    for (i = 0; i < 0x10000; i++) {
++        for (n = k = 0; k < 6; k++)
++            n += ids[k] == i;
++        CHECK((u32)uo_has(&s, i) == n);
++    }
++    CHECK(!uo_has(&s, 0x10000 + 48));       /* the caller cuts the id */
++    CHECK(!uo_fill(&s, ids, 0) && !s.n && !uo_has(&s, 48));
++    for (i = 0; i <= UO_MAX; i++)
++        many[i] = (u16)(1000 - i);
++    CHECK(uo_fill(&s, many, UO_MAX) && uo_has(&s, 1000) && uo_has(&s, 1001 - UO_MAX) && !uo_has(&s, 1000 - UO_MAX));
++    CHECK(!uo_fill(&s, many, UO_MAX + 1) && !uo_has(&s, 1000));
++    many[3] = many[7];
++    CHECK(!uo_fill(&s, many, 10));
++    if (!bad)
++        printf("ok\n");
++    return bad;
++}
+-- 
+2.43.0
+

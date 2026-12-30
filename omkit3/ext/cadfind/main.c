@@ -1,0 +1,619 @@
+/* CADFIND: a detector run on the Live View picture, OM-5 Mark II 1.1 (OMKIT\EXT\CADFIND.OMX). A task of its own takes each new
+ * picture on the screen (view.h), has the image engine make the detector's 512 x 384 picture of it (FRONT.DSP, front.h) and run
+ * the network (NAME.DSP and .BIN), turns the maps into boxes and follows one (find.h). The subject goes to the autofocus
+ * through CADBIRD's service and onto the shooting screen as a frame of the camera's own AF frame layer. Which subject: cadfind.h.
+ *
+ * Settings: detect = on (default off: nothing runs); subject = BIRD the first choice, before one was made; box = off no
+ * frame; test = on without a detector a stand-in box goes round, to see the frame; save = N the first N pictures the
+ * detector gets, as SEENn.BMP (0..9); controls = off nothing changed in the camera's own controls (controls.c: the function
+ * button, the Super Control Panel); panel = off the Super Control Panel left as it is. NOT camera-tested. */
+#include "omk_ext.h"
+#include "omk_om5m2.h"
+#include "omk_engine.h"
+#include "view.h"
+#include "find.h"
+#include "model.h"
+#include "cadbird.h"
+#include "controls.h"
+
+#define LOG(level, ...) api->log(self, level, __VA_ARGS__)
+#define TICK_MS 250
+#define WAIT_MS 200                         /* past the firmware's deadline of 100 ms */
+#define PASS_US 33000u                      /* at most 30 passes a second */
+#define POLL_MS 5u                          /* between looks for a new picture */
+#define REST_MS 60u                         /* between looks when there is nothing to do */
+#define KEEP_MS 300u                        /* the autofocus goes on with a box without a new one */
+#define BAD_MAX 3u                          /* passes in a row that did not end: no more */
+#define REPORT_MS 10000u
+#define SAVE_MS 5000u
+#define TASK_PRIORITY 66u                   /* core's own; its stack comes from the kernel's pool */
+#define TASK_STACK 4096u
+#define TICKS 0x3fffffffu
+#define KEY_CHOICE 1
+#define KEY_LAST 2                          /* the last one that was not off: a press of the button brings it back */
+#define KEY_BUTTONS 3
+
+#define GUI_GROUP 0xa234f838u               /* 1: the shooting screen's states */
+#define APP_SHOOT 0x5100u
+#define APP_HALF 0x5101u
+#define ID_CAMERA 26u                       /* MODE_CAMERA, the dial */
+#define ID_SCENE_NAV 109u                   /* MODE_SCENE_NAVIGATION */
+#define FRAMES_MASK 0xa264353cu             /* which kinds of frames are drawn */
+#define FRAMES_AF 4u
+#define CLUSTER 0xa27515e4u                 /* -> +5: 1 while the camera draws its own AF points through this list */
+
+int find_task_start(const char *name, void (*entry)(void), u32 priority, u32 stack);    /* thunks.s */
+void find_sleep(u32 ms);
+void find_frames(u32 n, const find_frame *f);
+void find_frames_mask(u32 mask);
+u32 find_setting_read(u32 id);
+
+static const omk_api *api;
+static omk_mod *self;
+static const omk_ext_api *x;
+static const omk_engine *eng;
+static const cadbird_subject *focus;
+static omk_store *store;
+static model_name models[MODELS];
+static u32 model_n, saves;
+static int show, test;
+
+/* Core task alone */
+static omk_engine_prog front, net;
+static u32 loaded, told;                    /* the detector in memory (1..), 0 none; the choice a refusal was logged for */
+static void *net_memory;
+
+/* What the task runs: set by the core task while the task rests */
+static find_head head;
+static u32 *front_par, *net_par;
+static u8 *list, *picture, *maps;           /* maps: 0 without a detector */
+
+/* Between the two, both on CPU 0 */
+static volatile u32 choice, last_choice;    /* 0 off; the last one that was not */
+static volatile u32 go, resting = 1, power = 1;
+static volatile u32 photos;                 /* the dial is at a mode for photos */
+static volatile u32 stop;                   /* the engine did not answer as it should: nothing until the power goes */
+static volatile u32 save_ask, save_ready;
+static volatile struct {
+    u32 pictures, passes, seen, busy, bad, no_view;
+    u32 front_us, net_us, cpu_us, outcome, result;
+    s32 top;
+    s16 x, y, w, h;
+} did;
+
+/* The task */
+static front_geom geom;
+static find_subject subject;
+static u32 last_picture, last_pass, drawn, mask_ours, bad_row;
+
+static void frame_clear(void)
+{
+    u32 m = *(const volatile u8 *)FRAMES_MASK;
+
+    if (drawn && (m & FRAMES_AF))
+        find_frames(0, (const find_frame *)&geom);          /* no frames: the address is not read */
+    if (mask_ours && (m & FRAMES_AF))
+        find_frames_mask(m & ~FRAMES_AF);
+    drawn = mask_ours = 0;
+}
+
+/* 1 - the camera shows its own AF points in this list now */
+static int frame_taken(void)
+{
+    u32 p = *(const volatile u32 *)CLUSTER;
+
+    return p >= 0x60000000u && p < 0xb0000000u && *(const volatile u8 *)(p + 5) == 1;
+}
+
+static void frame_draw(const find_frame *f)
+{
+    u32 m = *(const volatile u8 *)FRAMES_MASK;
+
+    if (!show || *(const volatile u8 *)GUI_GROUP != 1 || frame_taken()) {
+        drawn = 0;                          /* the list is the camera's now */
+        return;
+    }
+    if (!(m & FRAMES_AF)) {
+        find_frames_mask(m | FRAMES_AF);
+        mask_ours = 1;
+    }
+    find_frames(1, f);
+    drawn = 1;
+}
+
+static void lose(void)
+{
+    if (subject.on || drawn) {
+        subject.on = 0;
+        if (focus)
+            focus->clear();
+        frame_clear();
+    }
+}
+
+static void subject_out(int seen)
+{
+    find_frame f;
+    cadbird_box b;
+
+    if (!subject.on) {
+        if (drawn) {
+            if (focus)
+                focus->clear();
+            frame_clear();
+        }
+        return;
+    }
+    if (!seen)
+        return;
+    f = find_to_frame(&subject.box);
+    did.x = f.x, did.y = f.y, did.w = f.w, did.h = f.h;
+    if (focus) {
+        b.x = f.x, b.y = f.y, b.w = (u16)f.w, b.h = (u16)f.h, b.keep_ms = KEEP_MS;
+        focus->offer(&b);
+    }
+    frame_draw(&f);
+}
+
+/* 0 - it ran to its end; 1 - not this time; -1 - never again */
+static int engine(const omk_engine_prog *p, const u32 *par, u32 done, volatile u32 *us)
+{
+    omk_engine_res r;
+
+    if (eng->run(self, p, par, WAIT_MS, &r)) {
+        did.busy++;
+        return 1;
+    }
+    if (r.outcome == OMK_ENGINE_OK && r.words[0] == done) {
+        *us = r.done_us - r.start_us;
+        bad_row = 0;
+        return 0;
+    }
+    did.bad++;
+    did.outcome = r.outcome;
+    did.result = r.outcome == OMK_ENGINE_OK ? r.words[0] : r.result;
+    if (r.outcome == OMK_ENGINE_GIVEN_UP || ++bad_row >= BAD_MAX) {
+        stop = 1;
+        return -1;
+    }
+    return 1;
+}
+
+/* Without a detector: a box going round, a quarter turn of a diamond in 2 s */
+static void stand_in(void)
+{
+    u32 t = api->ms() % 8000u, k = t % 2000u * 60u / 2000u;
+    static const signed char way[4][4] = {{0, 1, -1, 0}, {1, 0, 0, -1}, {0, -1, 1, 0}, {-1, 0, 0, 1}};
+    const signed char *w = way[t / 2000u];
+    s32 a = 60 - (s32)k, b = (s32)k;
+
+    subject.box.x = (256 + 2 * (w[0] * a + w[1] * b)) * 16;
+    subject.box.y = (192 + 2 * (w[2] * a + w[3] * b)) * 16;
+    subject.box.w = 72 * 16;
+    subject.box.h = 54 * 16;
+    subject.on = 1;
+    subject.lost = 0;
+}
+
+/* One picture. 1 - there was a new one */
+static int pass(void)
+{
+    find_box boxes[FIND_BOXES];
+    front_geom g;
+    u32 now = view_picture(), base, t;
+    s32 top;
+    int seen;
+
+    if (!now || now == last_picture || ((x->ticks() - last_pass) & TICKS) < PASS_US)
+        return 0;
+    if (view_geometry(now, &g, &base)) {
+        did.no_view++;
+        last_picture = now;
+        return 0;
+    }
+    last_picture = now;
+    last_pass = x->ticks();
+    did.pictures++;
+    if (picture) {
+        if (!view_same(&g, &geom)) {
+            geom.w = 0;
+            if (front_build(&g, list, FRONT_H_)) {
+                did.no_view++;
+                return 0;
+            }
+            geom = g;
+        }
+        front_par[2] = base;
+        if (engine(&front, front_par, FIND_DONE, &did.front_us))
+            return 1;
+        if (save_ask && !save_ready) {      /* the core task writes it; the network would write over it */
+            save_ready = 1;
+            return 1;
+        }
+    }
+    if (!maps) {
+        if (test) {
+            stand_in();
+            subject_out(1);
+        }
+        return 1;
+    }
+    if (engine(&net, net_par, FIND_DONE, &did.net_us))
+        return 1;
+    t = x->ticks();
+    seen = find_follow(&subject, boxes, find_boxes(&head, maps, FIND_KEEP, boxes, &top));
+    did.top = top;
+    did.passes++;
+    did.seen += seen;
+    subject_out(seen);
+    did.cpu_us = (x->ticks() - t) & TICKS;
+    return 1;
+}
+
+/* The dial at a mode for photos: core's list (pictprof.c, still_variant_now). Nothing is known yet of the engine's time and the
+ * memory's while a movie is made. Core task */
+static int photo_mode(void)
+{
+    static const u8 cams[] = {3, 4, 5, 6, 34, 59, 76, 77, 89, 90, 99, 100};
+    u32 cam = find_setting_read(ID_CAMERA), i;
+
+    if (find_setting_read(ID_SCENE_NAV))
+        return 0;
+    for (i = 0; i < sizeof(cams); i++)
+        if (cam == cams[i])
+            return 1;
+    return 0;
+}
+
+static int shooting(void)
+{
+    u32 app, keys;
+
+    return x->ui_state(&app, &keys) >= 0 && (app == APP_SHOOT || app == APP_HALF);
+}
+
+static void task(void)
+{
+    for (;;) {
+        if (!go || stop || !power || !photos || !shooting()) {
+            lose();
+            last_picture = 0;
+            resting = 1;
+            find_sleep(REST_MS);
+            continue;
+        }
+        resting = 0;
+        if (!go)                            /* the core task saw it at rest just before */
+            continue;
+        if (save_ready) {
+            find_sleep(REST_MS);
+            continue;
+        }
+        pass();
+        if (subject.on && !test && ((x->ticks() - last_pass) & TICKS) > KEEP_MS * 1000u)
+            lose();                         /* no pictures: a photo is being taken */
+        find_sleep(POLL_MS);
+    }
+}
+
+/* From here: the core task */
+static void file_name(char *out, const char *name, const char *ext)
+{
+    u32 i, k;
+
+    for (i = 0; name[i] && i < 8; i++)
+        out[i] = name[i];
+    for (k = 0; k < 5; k++)
+        out[i + k] = ext[k];
+}
+
+static const char *net_load(const model_name *m)
+{
+    char name[13];
+    omk_file *f;
+    const char *why = 0;
+    u8 top[FIND_HEAD_BYTES];
+    u32 i;
+    int rc;
+
+    file_name(name, m->file, ".BIN");
+    f = api->file_open(self, name, "r");
+    if (!f)
+        return "no file";
+    if (api->file_read(f, top, sizeof(top)) != sizeof(top)) {
+        why = "a file too short";
+    } else {
+        for (i = 0; i < sizeof(head); i++)
+            ((u8 *)&head)[i] = top[i];
+        why = find_head_bad(&head, FRONT_W, FRONT_H_);
+    }
+    if (!why && !(net_memory = eng->memory(self, head.memory)))
+        why = "no memory";
+    if (!why && api->file_read(f, net_memory, head.blob) != head.blob)
+        why = "a file too short";
+    api->file_close(f);
+    if (!why && model_crc((const volatile u32 *)net_memory, head.blob / 4) != head.crc)
+        why = "a damaged file";
+    if (!why) {
+        file_name(name, m->file, ".DSP");
+        rc = eng->load(self, name, 8, 4, &net);
+        if (rc) {
+            LOG(OMK_LOG_WARN, "%s: %d", name, rc);
+            why = "its program does not load";
+        }
+    }
+    if (why)
+        return why;
+    maps = (u8 *)net_memory;
+    picture = maps + head.picture;
+    net_par[0] = (u32)(uptr)net_memory;
+    net_par[1] = 0;
+    front_par[3] = (u32)(uptr)picture;
+    return 0;
+}
+
+/* 0 - what the last detector had is given back; -7 not yet */
+static int net_drop(void)
+{
+    maps = 0;
+    picture = 0;
+    if (net.block && eng->free(self, net.block))
+        return -7;
+    net.block = 0;
+    if (net_memory && eng->free(self, net_memory))
+        return -7;
+    net_memory = 0;
+    loaded = 0;
+    return 0;
+}
+
+static void change(void)
+{
+    const char *why;
+    u32 want = choice;
+
+    go = 0;
+    if (!resting || net_drop())
+        return;                             /* the next step asks again */
+    if (want) {
+        why = net_load(&models[want - 1]);
+        if (why) {
+            LOG(OMK_LOG_WARN, "%s: %s: not used", models[want - 1].file, why);
+            told = want;
+            net_drop();
+        } else {
+            loaded = want;
+            LOG(OMK_LOG_INFO, "looking for %s: %u KB, %u maps, the program's estimate %u us", models[want - 1].label,
+                head.memory >> 10, (u32)head.heads, net.est_us);
+        }
+    }
+    if (!picture && saves && (picture = (u8 *)eng->memory(self, FRONT_W * FRONT_H_ * 4u)) != 0) {
+        net_memory = picture;
+        front_par[3] = (u32)(uptr)picture;
+    }
+    go = maps || test || picture;
+}
+
+static void save(void)
+{
+    static const u32 size = FRONT_W * FRONT_H_ * 4u;
+    static u32 n;
+    static u32 bmp[17] = {0, 0, 0, 0, 40, FRONT_W, 0u - FRONT_H_, 0x200001, 3, 0, 0, 0, 0, 0, 0xff, 0xff00, 0xff0000};
+    char name[10] = "SEEN0.BMP";
+    omk_file *f;
+
+    name[4] = (char)('0' + n);
+    bmp[0] = 0x4d420000u;                   /* two bytes to skip, then "BM" */
+    bmp[1] = 66 + size;
+    bmp[3] = 66;
+    f = api->file_open(self, name, "w");
+    if (f) {
+        api->file_write(f, (const u8 *)bmp + 2, 66);
+        api->file_write(f, picture, size);
+        api->file_close(f);
+        LOG(OMK_LOG_INFO, "%s: %u x %u at %u, %u of the picture to %u x %u", name, geom.w, geom.h, geom.to_x, geom.to_y,
+            geom.to_w, geom.to_h);
+        n++;
+    }
+    saves--;
+}
+
+static void report(u32 now)
+{
+    static u32 last, pictures, passes, seen, ends;
+    u32 ms = now - last, p = did.passes - passes;
+
+    if (stop && !ends) {
+        ends = 1;
+        LOG(OMK_LOG_ERROR, "stopped until the next start: the engine's outcome %u, result %x", did.outcome, did.result);
+    }
+    if (ms < REPORT_MS)
+        return;
+    if (did.pictures != pictures)
+        LOG(OMK_LOG_INFO, "%u passes in %u ms (%u pictures), seen in %u; best score %d/65536; at %d,%d %dx%d; engine %u + %u us, "
+            "the rest %u us; busy %u, failed %u, no picture %u", p, ms, did.pictures - pictures, did.seen - seen, did.top,
+            (int)did.x, (int)did.y, (int)did.w, (int)did.h, did.front_us, did.net_us, did.cpu_us, did.busy, did.bad, did.no_view);
+    last = now;
+    pictures = did.pictures;
+    passes = did.passes;
+    seen = did.seen;
+}
+
+static u32 stored, stored_last, stored_buttons;     /* what the store holds */
+
+static void keep(void)
+{
+    u32 b = controls_buttons();
+
+    if (choice != stored) {
+        stored = choice;
+        api->store_set(store, KEY_CHOICE, stored ? models[stored - 1].file : "-", stored ? 9 : 2, OMK_STORE_PERSIST);
+    }
+    if (last_choice != stored_last) {
+        stored_last = last_choice;
+        api->store_set(store, KEY_LAST, models[stored_last - 1].file, 9, OMK_STORE_PERSIST);
+    }
+    if (b != stored_buttons) {
+        stored_buttons = b;
+        api->store_set(store, KEY_BUTTONS, &b, sizeof(b), OMK_STORE_PERSIST);
+    }
+}
+
+static void tick(void *ctx)
+{
+    static u32 last_save;
+    u32 now = api->ms();
+
+    (void)ctx;
+    if (store)
+        keep();
+    controls_tick(now);
+    photos = photo_mode();
+    if (!stop && (choice != loaded || !go) && choice != told)
+        change();
+    if (save_ready && !api->card_busy()) {
+        save();
+        last_save = now;
+        save_ask = save_ready = 0;
+    } else if (saves && !save_ask && now - last_save > SAVE_MS) {
+        save_ask = 1;
+    }
+    report(now);
+}
+
+static void on_power(u32 event, void *ctx)
+{
+    (void)ctx;
+    power = event == OMK_POWER_RESUME || event == OMK_POWER_WAKE;
+}
+
+u32 find_choice(void)
+{
+    return choice;
+}
+
+u32 find_last(void)
+{
+    return last_choice;
+}
+
+void find_choose(u32 c)
+{
+    told = 0;
+    if (c)
+        last_choice = c;
+    choice = c;
+}
+
+static u32 svc_count(void)
+{
+    return model_n;
+}
+
+static const char *svc_name(u32 c)
+{
+    return !c ? "Off" : c <= model_n ? models[c - 1].label : 0;
+}
+
+static u32 svc_get(void)
+{
+    return choice;
+}
+
+static int svc_set(u32 c)
+{
+    if (c > model_n)
+        return -1;
+    find_choose(c);
+    return 0;
+}
+
+static const cadfind_subject table = {CADFIND_SVC_VERSION, sizeof(cadfind_subject), svc_count, svc_name, svc_get, svc_set};
+
+static void find_models(void)
+{
+    char names[MODELS][13], kept[9];
+    u32 n = api->file_list(self, "*.BIN", names, MODELS), i;
+
+    for (i = 0; i < n && i < MODELS; i++)
+        model_n += !model_label(names[i], &models[model_n]);
+    if (store && api->store_get(store, KEY_CHOICE, kept, sizeof(kept)) > 0) {
+        kept[8] = 0;
+        choice = model_find(models, model_n, kept);
+    } else {
+        choice = model_find(models, model_n, api->cfg_str(self, "subject", "BIRD"));
+    }
+    if (store && api->store_get(store, KEY_LAST, kept, sizeof(kept)) > 0) {
+        kept[8] = 0;
+        last_choice = model_find(models, model_n, kept);
+    }
+    if (store && api->store_get(store, KEY_BUTTONS, &stored_buttons, sizeof(stored_buttons)) != sizeof(stored_buttons))
+        stored_buttons = 0;
+    stored = choice;
+    stored_last = last_choice;
+    if (choice)
+        last_choice = choice;
+}
+
+int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
+{
+    const void *p = 0;
+    int rc;
+
+    if (!a || !t || a->version < 25 || a->size < sizeof(*a) || t->version < OM5M2_EXT_LEVEL || t->size < sizeof(*t))
+        return 1;
+    api = a;
+    self = m;
+    x = t;
+    OMK_MODULE_KIND(api, self);
+    if (!api->cfg_bool(self, "detect", 0)) {
+        LOG(OMK_LOG_INFO, "detect = off: nothing runs");
+        return 0;
+    }
+    show = api->cfg_bool(self, "box", 1);
+    test = api->cfg_bool(self, "test", 0);
+    saves = (u32)api->cfg_int(self, "save", 0);
+    saves = saves > 9 ? 0 : saves;
+    store = api->store_open(self, 64);
+    find_models();
+    if (model_n || saves) {
+        if (api->svc_find(self, OMK_ENGINE_SVC, OMK_ENGINE_VERSION, &p, 0) || !p) {
+            LOG(OMK_LOG_WARN, "core has no engine service: nothing runs");
+            return 0;
+        }
+        eng = (const omk_engine *)p;
+        rc = eng->load(self, "FRONT.DSP", FRONT_PAR_WORDS * 4u, 4, &front);
+        if (rc) {
+            LOG(OMK_LOG_WARN, "FRONT.DSP: not loaded (%d): nothing runs", rc);
+            return 0;
+        }
+        list = (u8 *)eng->memory(self, FRONT_BYTES);
+        front_par = (u32 *)eng->memory(self, 64);
+        net_par = (u32 *)eng->memory(self, 64);
+        if (!list || !front_par || !net_par)
+            return 2;
+        front_par[0] = (u32)(uptr)list;
+        front_par[1] = 0;
+    } else if (!test) {
+        LOG(OMK_LOG_INFO, "no detector on the card: nothing runs");
+        return 0;
+    }
+    p = 0;
+    if (!api->svc_find(self, CADBIRD_SVC, CADBIRD_SVC_VERSION, &p, 0))
+        focus = (const cadbird_subject *)p;
+    if (api->on_power(self, on_power, 0) || api->every(self, TICK_MS, tick, 0) ||
+        api->svc_offer(self, CADFIND_SVC, CADFIND_SVC_VERSION, &table, sizeof(table)))
+        return 3;
+    rc = find_task_start("CADFIND", task, TASK_PRIORITY, TASK_STACK);
+    if (rc < 1) {
+        LOG(OMK_LOG_WARN, "no task (%d): nothing runs", rc);
+        return 0;
+    }
+    LOG(OMK_LOG_INFO, "%u detectors, %s chosen; autofocus %s, frame %s", model_n, svc_name(choice), focus ? "steered" : "not steered",
+        show ? "drawn" : "not drawn");
+    if (model_n && api->cfg_bool(self, "controls", 1) &&
+        !controls_start(api, self, x, eng, models, model_n, stored_buttons, api->cfg_bool(self, "panel", 1)))
+        LOG(OMK_LOG_INFO, "in the camera's own controls: the button function Subject Detection%s",
+            api->cfg_bool(self, "panel", 1) ? " and the Super Control Panel" : "");
+    return 0;
+}

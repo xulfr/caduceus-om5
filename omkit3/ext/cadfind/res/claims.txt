@@ -1,0 +1,43 @@
+# CADFIND's claims (controls.c): the lists of the camera's own controls that get Subject Detection, with their stock words on
+# E148 1.100. Read from the stock firmware; checked by core before ext_init.
+word   0x60514888  0x6050d49f                # setting 1712: its values
+word   0x60514890  0x00010004                # and their number
+word   0x611b3f04  0x002c0000                # the held button's bar: how many settings it knows
+word   0x611b3f08  0x611b3748                # and the table
+word   0x6050ed84  0x6050b652                # a button setting: the functions it offers
+word   0x6050ed8c  0x00020060                # and their bytes
+word   0x6050ed98  0x6050b6b2                # a button setting: the functions it offers
+word   0x6050eda0  0x00020060                # and their bytes
+word   0x6050edac  0x6050b712                # a button setting: the functions it offers
+word   0x6050edb4  0x00020060                # and their bytes
+word   0x6050edc0  0x6050b772                # a button setting: the functions it offers
+word   0x6050edc8  0x00020060                # and their bytes
+word   0x6050edd4  0x6050b7d2                # a button setting: the functions it offers
+word   0x6050eddc  0x00020060                # and their bytes
+word   0x6050ede8  0x6050b832                # a button setting: the functions it offers
+word   0x6050edf0  0x00020060                # and their bytes
+word   0x6050edfc  0x6050b892                # a button setting: the functions it offers
+word   0x6050ee04  0x00020060                # and their bytes
+word   0x6050ee10  0x6050b8f2                # a button setting: the functions it offers
+word   0x6050ee18  0x00020062                # and their bytes
+word   0x611a105c  0x00f1000c                # the Super Control Panel's Face & Eye cell: its setting, photo
+word   0x611a122c  0x000900f1                # movie
+word   0x60e51df0  0xdd00f12c                # in its drawing: mov 241,d0
+word   0x611b9218  0x00001063                # its title, photo
+word   0x611b9220  0x00001063                # movie
+word   0x611ba78c  0x00000000                # the cell: the value of a state
+word   0x611ba794  0x00000001                # the cell: the value of a state
+word   0x611ba79c  0x00000002                # the cell: the value of a state
+word   0x611ba7a4  0x00000003                # the cell: the value of a state
+word   0x611ba7ac  0x00000004                # the cell: the value of a state
+word   0x610ee520  0x00001736                # the picture of a state, rear screen
+word   0x610f3a94  0x00001736                # viewfinder
+word   0x610ee510  0x00001737                # the picture of a state, rear screen
+word   0x610f3a84  0x00001737                # viewfinder
+word   0x610ee550  0x00001733                # the picture of a state, rear screen
+word   0x610f3ac4  0x00001733                # viewfinder
+word   0x610ee540  0x00001734                # the picture of a state, rear screen
+word   0x610f3ab4  0x00001734                # viewfinder
+word   0x610ee530  0x00001735                # the picture of a state, rear screen
+word   0x610f3aa4  0x00001735                # viewfinder
+memory 65536                                 # image, bss, the module API's allocations
