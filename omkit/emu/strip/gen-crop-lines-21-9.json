@@ -1,0 +1,12 @@
+{"name": "gen-crop-lines-21-9", "about": "The frame lines of the crop 21-9 over the shooting screen: look at the last picture",
+ "steps": [
+  ["turn:sub+2", {"kind": 0, "place": 0, "item": 0}],
+  ["down", {}],
+  ["on:rail,9", {"place": 9, "rail": 0, "view": 0, "row": 0, "dirty": 0}],
+  ["on:item,9", {"grid": 9}],
+  ["ok", {"sub": 9, "now": 0}],
+  ["turn:sub-2", {"now": 2}],
+  ["ok", {"sub": 0}],
+  ["s1", {"visit": 0, "state": "0x108"}],
+  ["wait:1500", {"visit": 0, "state": "0x108"}]
+ ]}

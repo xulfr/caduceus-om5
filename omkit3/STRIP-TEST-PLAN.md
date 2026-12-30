@@ -37,7 +37,7 @@ of a session.log list what can be touched on each screen.
 | `visit` | Studio's visit number, 0 once it has closed |
 | `kind` | 0 Colour, 1 Mono, 2 a mode of the camera's (the lists Camera and Art; `item` tells which) |
 | `place` | the place on the rail, from 0; `rail` 1 while the keys are on the rail; `fold` 1 folded to one line |
-| `sub` | 0 none, 1 Recipe, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 the options, 7 the recipe card, 8 Photo |
+| `sub` | 0 none, 1 Recipe, 2 Copy a tool in, 3 Settings, 4 Name, 5 Delete?, 6 the options, 7 the recipe card, 8 Photo, 9 Crop |
 | `tool`, `view`, `row`, `pick` | the tool (place - 1), INFO's view, the row, the place picked along the row |
 | `param`, `value` | the number the front dial changes (tables below) and its value; -1 there is none, 1000 a blend's share in % |
 | `item` | the look: colour index from 0, mono 4 and up (4 is Neutral), -5 New recipe, camera modes and ART filters below that |

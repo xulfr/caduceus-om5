@@ -103,6 +103,9 @@ void cad_prof_changed(u32 from, u32 to);
 
 /* fx.c */
 int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx);
+int cad_crop_install(void);                 /* fx.c: core.crop taken (ext_init) */
+int cad_crop_set(omk_mod *m, u32 crop);
+u32 cad_crop_state(void);
 int cad_fx_install(void);                   /* fx.c: core.stills_fx taken (ext_init) */
 void cad_fx_service(void);                  /* fx.c: the profile in force as its subject (core task) */
 int cad_fx_on_its_way(void);                /* fx.c: 1 - what the subject's effects need is not there yet (core task) */

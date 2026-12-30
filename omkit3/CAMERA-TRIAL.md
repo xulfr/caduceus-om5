@@ -48,6 +48,42 @@ example the 17mm F1.8. A tripod and a still subject with something near and some
 - **F6.** No lens, or a manual one: Focus Stacking stays grey.
 
 To turn it off: `focus_stack = off` under `[CADDRV]` in `OMKIT/OMKIT.INI`.
+## Crop modes and borders (30 December 2026)
+
+Card `caduceus3-0081-aff925a6-debug-effects-strip.zip`: the combined card of 28 December (0070-`25cdf6e6`) plus photos in XPan, 21:9 and 5:4 and a white or black border per recipe
+(D220 to D226, core patches 0080 and 0081, CADCOLOR 0.76, CADDRV 0.7). Test 0070-`25cdf6e6` first if you have not: this card has all of it. **Not camera-tested**, and the emulator develops no
+picture, so crops and borders in real photos are seen here for the first time.
+
+**First** copy your whole `OMKIT` folder to your computer. Put this card's files on, then copy `STUDY2A/B.DAT`, `MONO2A/B.DAT`, `CUSTOM.DAT`, `CURRENT.DAT`, `STYLE.DAT` from the copy into the new
+`OMKIT/CADCOLOR`. Nothing to flash. Set RAW+JPEG and Image Aspect 4:3. Stop at a restart, a freeze or a blank screen that stays, and send `OMKIT/LOG/CORE.LOG` with the step's number. The steps marked **first** are the ones that matter most.
+
+To go back: put your old `OMKIT` folder back, and set Image Aspect to 4:3 in the camera's menu (a crop leaves it at 16:9). A card from before opens your recipes and leaves the borders out.
+
+**Crop: in Studio, a recipe, the last place on the bottom row (More), Crop**
+1. **first** Turn either dial: Off, XPan, 21:9, 5:4. The name changes at once, and beside it stands "The JPEG; the RAW keeps it all". Choose XPan, OK, half-press to leave.
+2. **first** Live View shows lines for the long narrow picture. In the viewfinder too? (With viewfinder Style 1 or 2 you see the 16:9 lines instead: known.)
+3. **first** Take a photo. In playback and on the computer the JPEG is 5184 x 1920 and shows what was between the lines. The RAW opens with the whole sensor.
+4. The same with 21:9 (5184 x 2224) and with 5:4 (4864 x 3888).
+5. **first** With XPan on, move the focus target up and down as far as it goes: it stays between the lines. With all targets on, focus on something in the cut-away part: the camera does not choose it.
+6. Put a small target at the very top, crop off, then choose XPan: the target moves to the nearest place inside.
+7. In the camera's own menu set Image Aspect to 4:3: photos are plain 4:3, and Studio's Crop says it waits for 16:9. Set 16:9 again: XPan is back.
+8. Film a few seconds with a crop on: the film is as always. Back to photo: the crop is back.
+9. **first** Lever off, wait 10 seconds, on: the lines are there within a few seconds and the next photo is XPan. (A photo in the first second or two can be 16:9: known.)
+10. Portrait format, a burst of 10, and one bracketing series (exposure or focus) with XPan: all in XPan.
+11. High Res Shot with XPan: a normal photo in the camera's own shape and no fault. Tell me what shape it has.
+12. Crop off: the lines go. Image Aspect stays at 16:9 until you change it.
+
+**Border: Effects (the ninth sign on the bottom row), Down to Border**
+13. **first** Turn either dial: black to the left, white to the right, five widths. Press Up twice to fold the panel: the border is all round the picture in Live View. Its inner edge is soft there; in the photo it is sharp.
+14. **first** White 3, OK, take a photo: the JPEG has an even white border on all four sides. The RAW has none. The same with Black 1.
+15. White border with XPan, 21:9 and 5:4: the border goes round the crop, not round the whole sensor.
+16. A border with grain and glow, and one with the vignette: the photo has both. (In Live View a white border hides the vignette: known.)
+17. A black and white recipe with a border: the same.
+18. Another recipe without a border: the border is gone at once in Live View and in the next photo.
+19. Lever off and on, shoot at once: the border is in the first photo.
+20. A burst of 10 with a border: every photo has it, and the burst is about as fast as without. A film: no border.
+
+At the end send `OMKIT/LOG/CORE.LOG`, one XPan JPEG and one JPEG with a border.
 
 ## The combined card of 28 December 2026: one list for everything new
 

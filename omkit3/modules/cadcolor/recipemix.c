@@ -108,6 +108,20 @@ static const unsigned short rx_kelvins[RX_KELVIN_HI - RX_KELVIN_LO + 1] = {
     3100, 3200, 3300, 3400, 3500, 3600, 3700, 3800, 3900, 4000, 4200, 4400, 4600, 4800, 5000, 5200, 5400, 5600, 5800,
     6000, 6200, 6400, 6600, 6800, 7000, 7400, 7800, 8200, 8600, 9000, 9400, 9800, 10000, 11000, 12000, 13000, 14000};
 
+const char *ws_border_text(int x, char *buf)
+{
+    const char *s = x < 0 ? "Black " : "White ";
+    int n = 0;
+
+    if (!x)
+        return "None";
+    while (*s)
+        buf[n++] = *s++;
+    buf[n++] = (char)('0' + (x < 0 ? -x : x) % 10);
+    buf[n] = 0;
+    return buf;
+}
+
 int rx_check(const signed char x[RX_COUNT])
 {
     if (x[RX_WB] < 0 || x[RX_WB] >= RXW_COUNT)
@@ -139,6 +153,8 @@ int rx_check(const signed char x[RX_COUNT])
             return 1 + e;
     if (x[RX_ART] < 0 || x[RX_ART] > RX_ART_EFFECTS)
         return 1 + RX_ART;
+    if (x[RX_BORDER] < -RX_BORDER_MAX || x[RX_BORDER] > RX_BORDER_MAX)
+        return 1 + RX_BORDER;
     if (x[RX_CLARITY] < -RX_CLARITY_MAX || x[RX_CLARITY] > RX_CLARITY_MAX)
         return 1 + RX_CLARITY;
     if (x[RX_SHADING] < -RX_CLARITY_MAX || x[RX_SHADING] > RX_CLARITY_MAX)
@@ -314,6 +330,8 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
         r.x[i] = (signed char)mix_value(a->x[i], b->x[i], w, 0, RX_ART_MAX);
     /* the ART effect: a choice - the one with the larger share, or the other's when one has none */
     r.x[RX_ART] = !b->x[RX_ART] ? a->x[RX_ART] : !a->x[RX_ART] ? b->x[RX_ART] : w > 50 ? b->x[RX_ART] : a->x[RX_ART];
+    r.x[RX_BORDER] = !b->x[RX_BORDER] ? a->x[RX_BORDER] : !a->x[RX_BORDER] ? b->x[RX_BORDER] :
+                     w > 50 ? b->x[RX_BORDER] : a->x[RX_BORDER];     /* the border: the same */
     for (i = RX_FILM; i < RX_FILM + RX_FILM_N; i++)    /* the film: the larger share's (a tie: A) */
         r.x[i] = w > 50 ? b->x[i] : a->x[i];
     rc_mix(&a->curve, &b->curve, w, &r.curve);

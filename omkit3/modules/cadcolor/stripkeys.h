@@ -48,6 +48,17 @@ static int sk_changed(void)                 /* since the look, or the mode's set
     for(u32 i=0;i<sizeof(a.look);i++)if(i>=sizeof(a.look.name)&&p[i]!=q[i])return 1;
     return wsd.blend!=sk_first.blend||wsd.base_src!=sk_first.base_src;
 }
+/* The photo's shape (D220): the core's, whatever the recipe; Studio only shows and sets it */
+static void sk_crop_now(void){SK.crop=cad->crop_state?cad->crop_state():CADDRV_NO_CROP;}
+static void sk_crop(int to)
+{
+    int was=(int)(SK.crop&OMK_CROP_MASK);
+    if(SK.crop==CADDRV_NO_CROP||to==was)return;
+    int rc=cad->crop_set(self,(u32)to);
+    if(rc)sk_say("Not set - try again");
+    api->log(self,rc?OMK_LOG_WARN:OMK_LOG_INFO,"studio: crop %d (%d)",to,rc);
+    sk_crop_now();
+}
 /* Before a frame: what the drawing cannot see for itself */
 static void strip_prepare(void)
 {
@@ -59,7 +70,8 @@ static void strip_prepare(void)
     }else if(lib&&(SK.sub==SB_OPTIONS||SK.sub==SB_CARD))SK.sub=SB_NONE;
     if(!lib&&!mono_visit&&wsd.src>=0&&wsd.src<nlooks)view.cursor=style.lib_item=wsd.src;
     SK.kind=kind;
-    unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO;
+    sk_crop_now();
+    unsigned can=1u<<SI_SETTINGS|(unsigned)(photo!=0)<<SI_PHOTO|(unsigned)(SK.crop!=CADDRV_NO_CROP)<<SI_CROP;
     ph_style();
     SK.restore=0;
     if(kind==SK_STOCK)can|=(unsigned)sk_changed()<<SI_UNDO;
@@ -307,6 +319,7 @@ static void sk_pick(int steps)              /* along the line */
         style.home[k]=to;
         return;
     }
+    if(SK.sub==SB_CROP){sk_crop(sk_clamp((int)(SK.crop&OMK_CROP_MASK)+steps,0,OMK_CROPS-1));return;}
     if(SK.sub==SB_RECIPE)return;
     if(SK.sub==SB_PHOTO){ph_look_at(ph_view()+(steps>0?1:-1));return;}
     if(sk_more()){SK.grid=sk_clamp(SK.grid+steps,0,SI_COUNT-1);return;}
@@ -317,6 +330,10 @@ static void sk_pick(int steps)              /* along the line */
     }
     t=sk_tool();row=sk_row();
     p=strip_picks(mono_visit,t,sk_view(),row);
+    if(row&&t==(mono_visit?MT_FX:WT_FX)){   /* the border is one number: either dial, Left and Right */
+        if(mono_visit)sk_mono_set(MC_BORDER,mono.draft.v[MC_BORDER]+steps);else ws_step(&wsd,WP_BORDER,steps);
+        return;
+    }
     if(p){                                  /* the twelve colours are a wheel; every other line stops at its ends */
         int to=sk_at()+steps;
         SK.pick[mono_visit][t]=!mono_visit&&t==WT_COLOUR?(to%12+12)%12:sk_clamp(to,0,p-1);
@@ -392,7 +409,7 @@ static void sk_turn(int steps)              /* the number */
         *c=sk_letters[((j+steps)%n+n)%n];
         return;
     }
-    if(SK.sub==SB_OPTIONS){sk_pick(steps);return;}
+    if(SK.sub==SB_OPTIONS||SK.sub==SB_CROP){sk_pick(steps);return;}
     if(SK.sub==SB_PHOTO){if(ph.on)ph_choose(1,steps);return;}
     if(SK.sub||sk_more())return;
     if(sk_kind()==SK_STOCK){
@@ -404,6 +421,7 @@ static void sk_turn(int steps)              /* the number */
     if(p<0)return;
     if(mono_visit){
         if(p==SP_SHARE){if(mono.mixb>=0)sk_mono_key(MC_SHARE,steps);}
+        else if(p==MC_BORDER)sk_mono_set(p,mono.draft.v[p]+steps);
         else sk_mono_key(mono.tool==MT_FX?MC_FX_STRENGTH:p,steps);
     }else if(p==SP_SHARE){
         if(wsd.blend!=WS_OFF){int w=sk_clamp(wsd.share+5*steps,0,MIX_MAX);if(w!=wsd.share){wsd.share=w;wsd.dirty=1;}}
@@ -443,7 +461,7 @@ static void sk_updown(int dir)
         else sk_say(sk_kind()==SK_STOCK?"No options for a camera mode":"OK starts a new recipe");
         return;
     }
-    if(SK.sub){if(dir>0&&!sk_lib())sk_to_rail();return;}
+    if(SK.sub){if(dir>0&&(!sk_lib()||SK.sub==SB_CROP))sk_to_rail();return;}
     if(sk_more()){
         at=SK.grid+SI_LINE*dir;
         if(at>=SI_COUNT&&SK.grid<SI_LINE)at=SI_COUNT-1;
@@ -470,6 +488,7 @@ static void sk_trash(void)
         if(mono_visit)mono.letter=0;else style.letter=0;
         return;
     }
+    if(SK.sub==SB_CROP&&!SK.rail){sk_crop(0);return;}
     if((SK.sub&&SK.sub!=SB_CARD&&SK.sub!=SB_OPTIONS)||sk_more()||SK.home)return;
     if(sk_kind()==SK_STOCK){
         if(!SK.stk||!se.open)return;
@@ -488,10 +507,10 @@ static void sk_trash(void)
     t=sk_tool();row=sk_row();
     if(SK.rail){
         if(mono_visit){
-            if(t==MT_FX)sk_mono_reset_fx();
+            if(t==MT_FX){sk_mono_reset_fx();sk_mono_reset(MC_BORDER);}
             else if(t==MT_BASE){if(mono.mixb>=0)sk_mono_key(MC_MIXB,-1-mono.mixb);}
             else for(int r=0;r<mono_rows(t);r++)sk_mono_reset(mono_control_at(t,r));
-        }else ws_reset_tool(t);
+        }else{ws_reset_tool(t);if(t==WT_FX)ws_reset(&wsd,WP_BORDER);}
         sk_say("Reset");
         return;
     }
@@ -503,7 +522,7 @@ static void sk_trash(void)
         }
         else if(t==MT_FILTER){sk_mono_reset(MC_FILTER);sk_mono_reset(MC_LEVEL);}
         else if(t==MT_TONING)sk_mono_reset(MC_TONING);
-        else if(t==MT_FX)sk_mono_reset_fx();
+        else if(t==MT_FX&&!row)sk_mono_reset_fx();
         else sk_mono_reset(p);
         return;
     }
@@ -515,7 +534,7 @@ static void sk_trash(void)
         else ws_reset(&wsd,WP_BASE);
         break;
     case WT_WB:if(sk_view()&&!row){ws_reset(&wsd,WP_AB);ws_reset(&wsd,WP_GM);}else if(row&&!sk_view())ws_reset(&wsd,p);else{ws_reset(&wsd,WP_WBMODE);ws_reset(&wsd,WP_KELVIN);}break;
-    case WT_FX:ws_reset(&wsd,WP_EFFECT);break;
+    case WT_FX:ws_reset(&wsd,row?WP_BORDER:WP_EFFECT);break;
     default:if(p>=0)ws_reset(&wsd,p);
         if(!row&&sk_rear_param()>=0)ws_reset(&wsd,sk_rear_param());     /* both dials' */
     }
@@ -593,6 +612,7 @@ static void sk_do(int g)                    /* More's item, or the options' */
     case SI_RECIPE:SK.sub=SB_RECIPE;break;
     case SI_SETTINGS:SK.sub=SB_SETTINGS;SK.set_row=0;break;
     case SI_DELETE:SK.sub=SB_DELETE;SK.choice=0;break;
+    case SI_CROP:SK.sub=SB_CROP;break;
     case SI_PHOTO:SK.sub=SB_PHOTO;ph_choose(1,0);break;     /* chosen to see one: the last looked at, or the newest */
     case SI_COPY:
         SK.sub=SB_COPY;SK.copy_row=0;
@@ -666,8 +686,8 @@ static void sk_copy(void)
     if(m){
         const struct mono_look *l=mono_at(&mono_lib,SK.copy_src[1]);
         struct mono_look was=mono.draft;
-        static const signed char fx[4]={MC_SHADING,MC_PINHOLE,MC_WEDGE,MC_ART};
-        if(t==MT_FX)for(int i=0;i<4;i++)sk_mono_set(fx[i],l->v[fx[i]]);
+        static const signed char fx[5]={MC_SHADING,MC_PINHOLE,MC_WEDGE,MC_ART,MC_BORDER};
+        if(t==MT_FX)for(int i=0;i<5;i++)sk_mono_set(fx[i],l->v[fx[i]]);
         else for(int r=0;r<mono_rows(t);r++)sk_mono_set(mono_control_at(t,r),l->v[mono_control_at(t,r)]);
         n=!sk_mono_same(&was,&mono.draft);
     }else{
@@ -695,7 +715,7 @@ static int sk_ok(omk_ev_pm_key *d)          /* 1 - the visit is over */
         if(SK.sub==SB_DELETE){SK.sub=SK.opts?SB_OPTIONS:SB_NONE;return 0;}
         if(SK.sub==SB_OPTIONS){SK.opts=1;sk_do(so_item[SK.opt]);return 0;}
         if(SK.sub==SB_COPY){sk_copy();return 0;}
-        if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO){SK.sub=SB_NONE;return 0;}
+        if(SK.sub==SB_SETTINGS||SK.sub==SB_PHOTO||SK.sub==SB_CROP){SK.sub=SB_NONE;return 0;}
         if(!SK.sub&&sk_more()){SK.opts=0;sk_do(sk_clamp(SK.grid,0,SI_COUNT-1));return 0;}
     }
     if(sk_kind()==SK_STOCK){
@@ -880,6 +900,7 @@ static int sk_now(void)
     if(SK.sub==SB_COPY)return SK.copy_row?SK.copy_src[mono_visit]:SK.copy_tool[mono_visit];
     if(SK.sub==SB_SETTINGS)return SK.set_row==2?studio_palette_now():style.home[SK.set_row]<0?HOME_DEFAULT:style.home[SK.set_row];
     if(SK.sub==SB_PHOTO)return ph.on;
+    if(SK.sub==SB_CROP)return SK.crop==CADDRV_NO_CROP?0:(int)(SK.crop&OMK_CROP_MASK);
     if(sk_more())return SK.grid;
     if(sk_kind()==SK_STOCK)return SK.stk?se_place(&se.c[se.sel],se.now[se.sel]):lib_find(&lib,sk_item());
     t=sk_tool();row=sk_row();

@@ -77,7 +77,7 @@ static void tools(void)
         }
     for (int p = 0; p < WP_COUNT; p++)
         CHECK(reached[p] || p == WP_GRAIN_COLOUR || (p >= WP_GFINE && p < WP_GFINE + 3) ||
-              (p >= WP_GND && p <= WP_GND_TILT));   /* a zone's fine hue:
+              (p >= WP_GND && p <= WP_GND_TILT) || p == WP_BORDER);   /* the border: the strip's only (D223); a zone's fine hue:
                                                         its Hue's steps (ws_step) */   /* every setting a recipe holds has a control, but the grain's
                                                         colour (round 22: film grain only; kept in the format) */
     ws_channel = 2;
@@ -359,6 +359,17 @@ static void format_v2(void)
     v.x[RX_ART] = 0;
     v.x[RX_WHITE_EDGE] = RX_ART_MAX + 1;
     CHECK(rx_check(v.x) == 1 + RX_WHITE_EDGE);
+    {   /* the border: its own, beside the effect; the words of its value */
+        struct recipe r;
+        memset(&r, 0, sizeof(r));
+        CHECK(!strcmp(ws_text(&r, WP_BORDER, t), "None") && ws_lo(WP_BORDER) == -5 && ws_hi(WP_BORDER) == 5);
+        r.x[RX_BORDER] = -5;
+        CHECK(!strcmp(ws_text(&r, WP_BORDER, t), "Black 5") && !strcmp(ws_summary(WT_FX, &r, t), "Border") && !ws_effect(&r));
+        r.x[RX_BORDER] = 1;
+        CHECK(!strcmp(ws_text(&r, WP_BORDER, t), "White 1") && !rx_check(r.x));
+        r.x[RX_BORDER] = 6;
+        CHECK(rx_check(r.x) == 1 + RX_BORDER);
+    }
     {   /* choosing: one effect - the others 0, its strength kept or a middle one; the dial along, held at the ends */
         struct ws_draft dr;
         struct recipe r;

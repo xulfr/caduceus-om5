@@ -5,9 +5,9 @@
 
 /* Monochrome Profile p's settings (pmkey.h, API 32): the camera's own refresh copies these for picture mode 57 + p */
 static const u16 mono_base[MONO_CELLS] = {1007, 1012, 1003, 999, 994, 990, 1017, 1021, 1022, 1023};
-static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0, -5, 0};
-static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5, 5, RX_ART_EFFECTS};
-static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
+static const signed char mono_lo[MC_COUNT] = {0, 0, 0, 0, -2, -2, -5, -7, -7, -7, 0, 0, 0, 0, -5, 0, -RX_BORDER_MAX};
+static const signed char mono_hi[MC_COUNT] = {8, 3, 4, 3, 2, 2, 5, 7, 7, 7, 5, 5, 5, 5, 5, RX_ART_EFFECTS, RX_BORDER_MAX};
+static const signed char mono_neutral[MC_COUNT] = {0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; /* stock: level 2 (hsl.s:
                                                                                                     1011 = 2) */
 /* The filter values in the order the camera's own mono_dial steps them (its descriptor list from None: research/
  * OM5II-MONO-FILTER-CP-2026-11-17.md) */
@@ -19,7 +19,7 @@ static const char *const mono_tonings[5] = {"None", "Sepia", "Blue", "Purple", "
 static const char *const mono_grains[4] = {"Off", "Low", "Standard", "High"};
 static const char *const mono_labels[MC_COUNT] = {"Colour filter", "Filter level", "Toning", "Film grain", "Contrast",
                                              "Sharpness", "Shading", "Highlights", "Midtones", "Shadows", "Halation",
-                                             "Glow", "Pin Hole", "White Edge", "Clarity", "Effect"};
+                                             "Glow", "Pin Hole", "White Edge", "Clarity", "Effect", "Border"};
 
 const struct mono_look mono_presets[MONO_PRESETS] = {
     {"Neutral", {0, 2, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -72,6 +72,8 @@ const char *mono_text(int control, int value, char buf[8])
         return mono_tonings[value];
     if (control == MC_GRAIN && value >= 0 && value <= 3)
         return mono_grains[value];
+    if (control == MC_BORDER)
+        return ws_border_text(value, buf);
     /* "+2", "-1"; 0 as "0" except the filter level, which the camera shows as "+n" */
     int a = value < 0 ? -value : value, n = 0;
     if (value < 0)
@@ -274,7 +276,7 @@ void mono_mix(const struct mono_look *a, const struct mono_look *b, int w, struc
     struct mono_look r = *a;
 
     for (int c = 0; c < MC_COUNT; c++)
-        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING || c == MC_ART ? larger->v[c] :
+        r.v[c] = c == MC_FILTER || c == MC_LEVEL || c == MC_TONING || c == MC_ART || c == MC_BORDER ? larger->v[c] :
                  (signed char)mix_value(a->v[c], b->v[c], w, mono_lo[c], mono_hi[c]);
     *out = r;
 }

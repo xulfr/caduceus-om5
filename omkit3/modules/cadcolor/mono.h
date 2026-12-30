@@ -19,7 +19,9 @@
 /* D70: then Clarity (-5..5, stills only) and the Effects tab's ART effect (RX_ART's values, 0 none: Soft Focus, Star
  * Light, Blur, Shade, Frame), one effect at a time as a Colour Profile's (mono_effect_set) */
 enum mono_control { MC_FILTER, MC_LEVEL, MC_TONING, MC_GRAIN, MC_CONTRAST, MC_SHARP, MC_SHADING, MC_HIGH, MC_MID,
-                    MC_SHADOW, MC_HALATION, MC_GLOW, MC_PINHOLE, MC_WEDGE, MC_CLARITY, MC_ART, MC_COUNT };
+                    MC_SHADOW, MC_HALATION, MC_GLOW, MC_PINHOLE, MC_WEDGE, MC_CLARITY, MC_ART,
+                    MC_BORDER,              /* -5..-1 black, 1..5 white (RX_BORDER) */
+                    MC_COUNT };
 #define MONO_PAYLOAD_V2 (LOOK_NAME + 1 + MONO_CELLS)   /* a record without the effects (23 bytes): they read as 0 */
 
 struct mono_look {

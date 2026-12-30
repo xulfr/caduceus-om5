@@ -8,11 +8,13 @@
  * Profile's shading is its own (the camera's, its stills' last pass): it goes into the masks only with another mask,
  * since the masks' pass takes the place of that one. The graduated ND alone answers -3 and stays kept (left out by the
  * owner). CADDRV hooks nothing for this.
- * [CADDRV] fx_test = key,grain,tile,bloom,halation[,shading,pinhole,white_edge,form[,clarity,art]] (a test key, OM-Emu's
+ * [CADDRV] fx_test = key,grain,tile,bloom,halation[,shading,pinhole,white_edge,form[,clarity,art[,border]]] (a test key, OM-Emu's
  * stillsfx card): that subject whatever the mode in force - the emulator takes no still, so its runs check the way to
- * core's driver, not a picture. shading -5..5 as 0..10 (5 none), clarity -5..5 as 0..10 */
+ * core's driver, not a picture. shading -5..5 as 0..10 (5 none), clarity and
+ * border -5..5 as 0..10. The photo shapes (core.crop) are passed on at the end of this file */
 #include "cad.h"
 #include "omk_stillfx.h"
+#include "omk_crop.h"
 #include "omk_stillready.h"
 #include "omk_om5m2.h"
 
@@ -31,13 +33,13 @@ static void fx_ready_install(void);
 #define SR_ALL (OMK_STILLREADY_KEY(OM5M2_KEY_COLOR_CREATOR) | OMK_STILLREADY_KEY(OM5M2_KEY_COLOR_PROFILE) | \
                 OMK_STILLREADY_KEY(OM5M2_KEY_MONO_PROFILE))
 
-/* "key,grain,tile,bloom,halation[,shading,pinhole,white_edge,form[,clarity,art]]" (decimal; tile from 1, 0 the first;
- * shading and clarity 0..10 for -5..5) into test; 0, or -1 not that */
+/* "key,grain,tile,bloom,halation[,shading,pinhole,white_edge,form[,clarity,art[,border]]]" (decimal; tile from 1, 0 the first;
+ * shading, clarity and border 0..10 for -5..5) into test; 0, or -1 not that */
 static int test_parse(const char *p)
 {
-    u32 v[11], i, n;
+    u32 v[12], i, n;
 
-    for (i = 0; i < 11; i++) {
+    for (v[11] = 5, i = 0; i < 12; i++) {
         for (n = 0, v[i] = 0; *p >= '0' && *p <= '9' && n < 5; p++, n++)
             v[i] = v[i] * 10 + (u32)(*p - '0');
         if (!n)
@@ -54,10 +56,12 @@ static int test_parse(const char *p)
             v[10] = 0;
             break;
         }
-        if (i < 10 && *p++ != ',')
+        if (i == 10 && !*p)
+            break;
+        if (i < 11 && *p++ != ',')
             return -1;
     }
-    if (*p || v[5] > 10 || v[9] > 10)
+    if (*p || v[5] > 10 || v[9] > 10 || v[11] > 10)
         return -1;
     fx_zero(&test);
     test.key = v[0];
@@ -69,16 +73,17 @@ static int test_parse(const char *p)
     test.pinhole = (u8)v[6];
     test.white_edge = (u8)v[7];
     test.form = (u8)v[8];
-    test.ext = OMK_STILLFX_EXT3;
+    test.ext = OMK_STILLFX_EXT4;
     test.clarity = (signed char)((s32)v[9] - 5);
     test.art = (u8)v[10];
+    test.border = (signed char)((s32)v[11] - 5);
     return 0;
 }
 
 static int fx_empty(const omk_prof_fx *f)
 {
     return !f->optics[0] && !f->optics[1] && !f->grain && !f->clarity && !f->shading && !f->gnd && !f->pinhole &&
-           !f->white_edge && !f->art;
+           !f->white_edge && !f->art && !f->border;
 }
 
 /* No subject (key 0, tile -1, every effect 0), field by field (no memset in an extension) */
@@ -158,13 +163,14 @@ static int fx_subject(u32 key, u32 prof, const omk_prof_fx *f, omk_stillfx_subje
     s->grain = f->grain;
     s->bloom = f->optics[OMK_OPTICS_BLOOM];
     s->halation = f->optics[OMK_OPTICS_HALATION];
-    s->ext = OMK_STILLFX_EXT3;
+    s->ext = OMK_STILLFX_EXT4;
     s->clarity = (signed char)fx_bound(f->clarity, 5);
     for (i = 0; i < 4; i++)
         s->shape[i] = (signed char)fx_bound(f->shape[i], 2);
     s->art = fx_art(f->art);
+    s->border = (signed char)fx_bound(f->border, 5);
     if (!s->grain && !s->bloom && !s->halation && !s->shading && !s->pinhole && !s->white_edge && !s->form &&
-        !s->clarity && !s->art)
+        !s->clarity && !s->art && !s->border)
         return 0;
     s->key = key;
     s->tile = f->tile;
@@ -337,4 +343,34 @@ int cad_prof_effects(omk_mod *m, u32 prof, const omk_prof_fx *fx)
     if (!sfx || !fx_key(prof) || fx_unmade(fx))
         return -3;                          /* kept; what core's still effects make is made, the ND not */
     return 0;
+}
+
+/* The photo shapes (core.crop, DECISIONS.md D220): CADDRV is the owner, the module's choice is passed on */
+static const omk_crop *crop;
+
+int cad_crop_install(void)
+{
+    const void *t = 0;
+    u32 size = 0;
+    int rc;
+
+    if (api->svc_find(self, OMK_CROP_SVC, OMK_CROP_VERSION, &t, &size) || size < sizeof(omk_crop))
+        return -1;
+    rc = ((const omk_crop *)t)->take(self);
+    if (rc) {
+        LOG(OMK_LOG_WARN, "crop: core's photo crops not taken (%d)", rc);
+        return -1;
+    }
+    crop = t;
+    return 0;
+}
+
+int cad_crop_set(omk_mod *m, u32 c)
+{
+    return !m || c >= OMK_CROPS ? -1 : crop ? crop->set(self, c) : -3;
+}
+
+u32 cad_crop_state(void)
+{
+    return crop ? crop->state() : CADDRV_NO_CROP;
 }

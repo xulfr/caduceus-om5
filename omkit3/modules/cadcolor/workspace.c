@@ -19,6 +19,8 @@ static short ws_at(int p)
         return (short)R_V(EV_MIX + p - WP_MIX);
     if (p < WP_BALANCE)
         return (short)R_V(EV_TINTS + p - WP_TINT);
+    if (p == WP_BORDER)
+        return R_X(RX_BORDER);
     if (p >= WP_RGB)
         return R_X(RX_RGB + p - WP_RGB);
     switch (p) {
@@ -123,6 +125,8 @@ const char *ws_effect_note(int e)
 
 int ws_lo(int p)
 {
+    if (p == WP_BORDER)
+        return -RX_BORDER_MAX;
     if (p == WP_PINHOLE || p == WP_WEDGE || p == WP_ART || p == WP_EFFECT)
         return 0;
     if (p >= WP_GRADE)
@@ -148,6 +152,8 @@ int ws_lo(int p)
 
 int ws_hi(int p)
 {
+    if (p == WP_BORDER)
+        return RX_BORDER_MAX;
     if (p == WP_PINHOLE || p == WP_WEDGE)
         return RX_ART_MAX;
     if (p == WP_ART)
@@ -339,7 +345,7 @@ int ws_paste(struct ws_draft *d, int t, const struct recipe *src)
         [WT_SPLIT] = {WP_TINT, WP_BALANCE, WP_GRADE, WP_GRADE + RX_GRADE_N - 1, 0, -1}, [WT_WB] = {WP_AB, WP_GM, WP_WBMODE, WP_KELVIN, 0, -1},
         [WT_TONE] = {WP_BLACKS, WP_CONTRAST, WP_RGB, WP_GRADE - 1, 0, -1}, [WT_MIX] = {WP_MIX, WP_MIX + 5, 0, -1, 0, -1},
         [WT_DETAIL] = {WP_SHARP, WP_GLOW + 2, WP_GRAIN, WP_CLARITY, WP_GRAIN_TYPE, WP_GRAIN_TYPE},
-        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_ART, 0, -1}};
+        [WT_FX] = {WP_SHADING, WP_SHADING, WP_PINHOLE, WP_BORDER, 0, -1}};
     struct recipe now;
     int n = 0;
 
@@ -575,6 +581,8 @@ const char *ws_text(const struct recipe *v, int p, char buf[16])
         static const char *const level[RX_GRAIN_MAX + 1] = {"Off", "Low", "Med", "High"};
         return x > 0 && x <= RX_GRAIN_MAX ? level[x] : p == WP_GRAIN ? "Off" : "None";
     }
+    if (p == WP_BORDER)
+        return ws_border_text(x, buf);
     if (p == WP_GND) {                      /* "Top 2", "Bottom 1": the side darkened and its stops */
         int n = 0, a = x < 0 ? -x : x;
         if (!x)
@@ -685,7 +693,7 @@ const char *ws_summary(int t, const struct recipe *v, char buf[16])
             ws_cat(buf, &n, " +fx");
         return buf;
     case WT_FX:                             /* the effect in force (the core's when a recipe has several) */
-        return ws_effect_names[ws_effect(v)];
+        return v->x[RX_BORDER] && !ws_effect(v) ? "Border" : ws_effect_names[ws_effect(v)];
     }
     return buf;
 }

@@ -1,0 +1,1356 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: caduceus-omkit <caduceus-omkit@localhost>
+Date: Wed, 30 Dec 2026 22:48:41 +0000
+Subject: [PATCH] feat(core): core.crop: XPan, 21:9 and 5:4 photos with frame
+ lines and focus areas
+
+The camera's size tables have rows for nine photo shapes, its menus choose five. 5:4 is there whole; 7:6 and 6:5, never
+chosen, become XPan and 21:9. The setting keeps a stock shape. Refused whole when a table is not the one known.
+
+The store CORE: the allocator's layout (grain.c) and the start record (module.c) had one key and overwrote each other;
+now a key each, and room for both.
+---
+ Makefile                             |  17 +-
+ docs/platform/om5m2/crop.md          |  40 +++
+ docs/sdk.md                          |   5 +
+ src/core/crop.c                      | 120 +++++++++
+ src/core/grain.c                     |   3 +-
+ src/core/include/omk_core.h          |   5 +
+ src/core/include/omk_drv.h           |  12 +
+ src/core/main.c                      |   6 +-
+ src/core/module.c                    |   2 +
+ src/platform/om5m2/fw1100/cropdrv.c  | 380 +++++++++++++++++++++++++++
+ src/platform/om5m2/fw1100/cropgeom.h | 157 +++++++++++
+ src/platform/om5m2/fw1100/pictprof.c |  18 +-
+ src/platform/om5m2/fw1100/sites.c    |  21 ++
+ src/platform/om5m2/fw1100/thunks.s   |  11 +
+ src/sdk/include/omk_crop.h           |  35 +++
+ tests/host/host_drv.c                |  10 +
+ tests/host/run.sh                    |   7 +-
+ tests/host/test_crop.c               | 105 ++++++++
+ tests/host/test_cropgeom.c           |  86 ++++++
+ tests/test_sites.py                  |   1 +
+ 20 files changed, 1034 insertions(+), 7 deletions(-)
+ create mode 100644 docs/platform/om5m2/crop.md
+ create mode 100644 src/core/crop.c
+ create mode 100644 src/platform/om5m2/fw1100/cropdrv.c
+ create mode 100644 src/platform/om5m2/fw1100/cropgeom.h
+ create mode 100644 src/sdk/include/omk_crop.h
+ create mode 100644 tests/host/test_crop.c
+ create mode 100644 tests/host/test_cropgeom.c
+
+diff --git a/Makefile b/Makefile
+index 99fa3de..47d9e61 100644
+--- a/Makefile
++++ b/Makefile
+@@ -38,7 +38,7 @@ CFLAGS := -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fn
+ DEBUG_OBJS := taskdump.o dring.o debug.o shoot.o uiscript.o handsfree.o memprobe.o
+ DEBUG_DRV_OBJS := fxprobe.o
+ OBJS := $(addprefix $(OUT)/,main.o clock.o mem.o cfg.o log.o store.o util.o module.o svc.o hook.o ext.o event.o api.o photo.o power.o prof.o look.o isp.o grain.o stillready.o dsp.o lens.o nd.o fxphase.o replaced.o $(if $(filter debug,$(BUILD)),$(DEBUG_OBJS)) drv.o sites.o pictprof.o editor.o import.o ptp.o ispdrv.o graindrv.o nddrv.o fxlease.o fxraw.o $(if $(filter debug,$(BUILD)),$(DEBUG_DRV_OBJS)) dspdrv.o kernel.o thunks.o)
+-OBJS += $(OUT)/cardread.o
++OBJS += $(OUT)/cardread.o $(OUT)/crop.o $(OUT)/cropdrv.o
+ LD_SCRIPTS := src/core/core.ld src/platform/$(PLATFORM)/fw.ld
+ 
+ all: $(OUT)/CORE.BIN
+@@ -115,6 +115,10 @@ $(OUT)/ispdrv.o: src/platform/$(PLATFORM)/ispdrv.c src/core/include/*.h src/sdk/
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+ 
++$(OUT)/cropdrv.o: src/platform/$(PLATFORM)/cropdrv.c src/platform/$(PLATFORM)/cropgeom.h src/core/include/*.h src/sdk/include/*.h
++	@mkdir -p $(OUT)
++	$(TC)gcc $(CFLAGS) -c $< -o $@
++
+ $(OUT)/nddrv.o: src/platform/$(PLATFORM)/nddrv.c src/core/include/*.h src/sdk/include/*.h
+ 	@mkdir -p $(OUT)
+ 	$(TC)gcc $(CFLAGS) -c $< -o $@
+@@ -325,6 +329,15 @@ $(TEST)/test_stillmask: src/platform/$(PLATFORM)/stillmask.h tests/host/test_sti
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -O1 -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_stillmask.c -o $@
+ 
++# core.crop (core/crop.c) against a counted driver and store
++$(TEST)/test_crop: src/core/crop.c tests/host/test_crop.c $(HOST_DEPS)
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) $(HOST_INC) src/core/crop.c tests/host/test_crop.c -o $@
++
++$(TEST)/test_cropgeom: src/platform/$(PLATFORM)/cropgeom.h tests/host/test_cropgeom.c src/sdk/include/omk_crop.h src/sdk/include/omk_types.h
++	@mkdir -p $(TEST)
++	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_cropgeom.c -o $@
++
+ $(TEST)/test_ndvirt: src/platform/$(PLATFORM)/ndvirt.h tests/host/test_ndvirt.c src/sdk/include/omk_types.h
+ 	@mkdir -p $(TEST)
+ 	$(HOST_CC) $(HOST_CFLAGS) -Isrc/sdk/include -Isrc/platform/$(PLATFORM) tests/host/test_ndvirt.c -o $@
+@@ -382,7 +395,7 @@ test-hello:
+ HOST_TESTS := $(TEST)/test_core $(TEST)/test_cani $(TEST)/test_setlist $(TEST)/test_hook $(TEST)/test_packbits $(TEST)/test_mod $(TEST)/test_ispb $(TEST)/test_ispfile $(TEST)/test_filmlook $(TEST)/test_filter $(TEST)/test_favs $(TEST)/test_lookcol \
+               $(TEST)/test_texfill $(TEST)/test_edtrig $(TEST)/test_optprobe $(TEST)/test_dspwork $(TEST)/test_fxprobe $(TEST)/test_fxraw \
+               $(TEST)/test_dspimg $(TEST)/test_lens $(TEST)/test_grain $(TEST)/test_fx $(TEST)/test_fxbh $(TEST)/test_fxh2 $(TEST)/test_fxlens $(TEST)/test_fxsx \
+-              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
++              $(TEST)/test_rowsw $(TEST)/test_dial2 $(TEST)/test_favstep $(TEST)/test_look $(TEST)/test_capfont $(TEST)/test_hintfont $(TEST)/test_filtrow $(TEST)/test_profshot $(TEST)/test_ndvirt $(TEST)/test_cropgeom $(TEST)/test_crop $(TEST)/test_ispshift $(TEST)/test_stillmask $(TEST)/test_stillready $(if $(filter debug,$(BUILD)),$(TEST)/test_shoot $(TEST)/test_debug)
+ 
+ # The host tests' groups to run (tests/host/run.sh): ONLY=<topic>[,<topic>...] those of these topics alone (the topics of
+ # tests/areas.py: core, fx, filmlook ...), CHANGED=<branch> those of the topics the changes since that branch touch
+diff --git a/docs/platform/om5m2/crop.md b/docs/platform/om5m2/crop.md
+new file mode 100644
+index 0000000..2c20265
+--- /dev/null
++++ b/docs/platform/om5m2/crop.md
+@@ -0,0 +1,40 @@
++# Crop modes (core.crop)
++
++XPan (65:24), 21:9 and 5:4 photos on the OM-5 Mark II 1.1. Service: `omk_crop.h`; core: `src/core/crop.c`; driver:
++`cropdrv.c`, its arithmetic `cropgeom.h` (host test `test_cropgeom`). Found by static analysis of E148 1.100 and checked
++against its tables; not yet tried on the camera.
++
++## How a photo gets its shape
++
++A photo's shape is a number 1..9 in its shooting parameters (S+28820): 4:3, 3:2, 16:9, 1:1, 5:4, 7:6, 6:5, 7:5, 3:4. The
++menus offer 1..4 and 9 (setting 269). Every size table has a row for all nine and every reader takes them.
++
++| Crop | Number | Setting 269 (base) | JPEG, largest |
++| --- | --- | --- | --- |
++| XPan 65:24 | 6 | 16:9 | 5184 x 1920 |
++| 21:9 | 7 | 16:9 | 5184 x 2224 |
++| 5:4 | 5 | 4:3 | 4864 x 3888 |
++
++- The rows 6 and 7 of all size tables, two ratio bytes in four of them, and two entries of the RAW's AspectFrame switch
++  are rewritten once, before the first use. First every row of every table must have its stock shape; else nothing is
++  written and the service is refused.
++- The number is written into S when S is complete, and only over the crop's own base. The setting itself always holds a
++  stock value, so a camera without the card shows and takes 16:9 or 4:3.
++- The crop rests while setting 269 is not its base, and in movie mode.
++
++## Live view and focus
++
++- Sixteen of the size tables (0x61e45ea0.., 0x61e5ca14..) and the style table (0x61e51ffc) are initialised data: the image holds
++  them from 0x60257800 on, the firmware copies them to RAM (+ 0x1bdb2c0) as it starts and reads only the copy. The copy is
++  what is changed, each time with the cache's lines of it written back and dropped first.
++- Frame lines: the chooser 0x60eb095f stores a style number; a jump at its end gives one of six rows that the style table
++  has switched off. The viewfinder's Styles 1 and 2 draw boxes of another table: there the base's box stays.
++- The focus grid the user moves in (0x612523a8) and the autofocus's window (0x607d637e): the 16:9 row has 5 rows for XPan
++  and 7 for 21:9, but only while the target chosen lies inside. Choosing a crop moves a target outside to the nearest one
++  inside. 5:4 leaves whole the grid of 4:3: the middles of all its columns are inside.
++- The GUI's part is unpacked again by the firmware after a sleep or a change of language; the core loop puts it back.
++
++## Limits
++
++RAW alone, High Res Shot's own frames and movies keep the camera's shape. The live histogram and the phone's view follow
++the base. A photo's own notes name the shape by its number, so a program may call XPan 7:6.
+diff --git a/docs/sdk.md b/docs/sdk.md
+index 545b861..0e6e2b4 100644
+--- a/docs/sdk.md
++++ b/docs/sdk.md
+@@ -478,6 +478,11 @@ or removed.
+ | `open(m, dir, name)` | init or core task | the file for `file_read` and `file_close`; 0 - not there, a bad name, or the card not available |
+ | `watch(m, dir, name)` | init | the module runs on this file, or on its absence: if a computer changes that while the camera stays on, the camera restarts, as for a replaced module. At most 6 |
+ 
++### 4.14g. Crop modes (`core.crop`)
++
++`core` offers the service `core.crop` (`omk_crop.h`, version 1): photos in XPan, 21:9 and 5:4, with frame
++lines and focus areas, kept over power-off. One owner. `docs/platform/om5m2/crop.md`.
++
+ ### 4.15. Other
+ 
+ | Function | L | Meaning |
+diff --git a/src/core/crop.c b/src/core/crop.c
+new file mode 100644
+index 0000000..72c44f7
+--- /dev/null
++++ b/src/core/crop.c
+@@ -0,0 +1,120 @@
++/* The service "core.crop" (omk_crop.h): the owner's crop, kept over power-off in the store CORE and in force from core's
++ * start, before the modules load, as the last run's profile is */
++#include "omk_core.h"
++#include "omk_crop.h"
++#include "omk_drv.h"
++#include "omk_log.h"
++#include "omk_mod.h"
++#include "omk_svc.h"
++#include "omk_store.h"
++
++#define CROP_KEY 9                          /* store CORE: the crop chosen (main.c 1, 4, 5; stillready.c 6; prof.c 7;
++                                               module.c 8; grain.c 10) */
++
++static omk_store *store;
++static omk_mod *owner;
++static volatile u32 want;                   /* the crop chosen; written on CPU 0 by the owner's keys */
++static u32 kept, told_now = ~0u;            /* as in the store; the one in force as last logged */
++static int rc_install = -1;
++
++static int install(void)
++{
++    if (rc_install < 0) {
++        rc_install = drv_crop_install();
++        if (rc_install)
++            log_printf(OMK_LOG_ERROR, "crop: not on this camera (%d)", rc_install);
++    }
++    return rc_install;
++}
++
++/* main.c, the store open and not in safe mode: the last run's crop in force for the first photo */
++void crop_boot(omk_store *s)
++{
++    store = s;
++    if (!s || store_get(s, CROP_KEY, &kept, sizeof(kept)) != (int)sizeof(kept) || kept >= OMK_CROPS)
++        kept = 0;
++    if (!kept || install() || drv_crop_set(kept, 0))
++        return;
++    want = kept;
++    log_printf(OMK_LOG_INFO, "crop: %u from the last run", kept);
++}
++
++/* main.c, the modules loaded (or none, safe mode): a crop nobody can take off again goes */
++void crop_loaded(void)
++{
++    if (owner || !want)
++        return;
++    log_printf(OMK_LOG_WARN, "crop: no module sets it in this run: off");
++    want = 0;
++    drv_crop_set(0, 0);
++}
++
++static int cr_take(omk_mod *m)
++{
++    if (!m || m->state != MOD_LOADING)
++        return -1;
++    if (owner && owner != m)
++        return -3;
++    if (install())
++        return -2;
++    owner = m;
++    return 0;
++}
++
++static int cr_set(omk_mod *m, u32 crop)
++{
++    if (!m || m != owner || drv_cpu())
++        return -3;
++    if (crop >= OMK_CROPS || drv_crop_set(crop, 1))
++        return -1;
++    want = crop;
++    return 0;
++}
++
++static u32 cr_state(void)
++{
++    return want | (want && drv_crop_now() ? OMK_CROP_IN_FORCE : 0);
++}
++
++static const omk_crop crop_svc = {OMK_CROP_VERSION, sizeof(omk_crop), cr_take, cr_set, cr_state};
++
++/* module.c, with the platform's offers: before any extension loads */
++void crop_offer(void)
++{
++    if (svc_offer_core(OMK_CROP_SVC, OMK_CROP_VERSION, &crop_svc, sizeof(crop_svc)))
++        log_printf(OMK_LOG_WARN, "crop: the service not offered");
++}
++
++/* A module's failure: the crop goes with its owner */
++void crop_drop_module(omk_mod *m)
++{
++    if (!m || owner != m)
++        return;
++    owner = 0;
++    want = 0;
++    drv_crop_set(0, 0);
++}
++
++void crop_service(void)
++{
++    u32 now, stills, rows, put;
++
++    if (rc_install)
++        return;
++    if (drv_crop_service())
++        log_printf(OMK_LOG_DEBUG, "crop: the frame lines' hook put back");
++    now = want;
++    if (store && now != kept) {
++        kept = now;
++        if (store_set(store, CROP_KEY, &kept, sizeof(kept), OMK_STORE_PERSIST))
++            log_printf(OMK_LOG_WARN, "crop: not remembered (store CORE full)");
++    }
++    now = cr_state();
++    if (now != told_now) {
++        told_now = now;
++        drv_crop_stats(&stills, &rows, &put);
++        log_printf(OMK_LOG_INFO, "crop: %u%s, focus rows %u, %u photos so far", now & OMK_CROP_MASK,
++                   !now ? " (none)" : now & OMK_CROP_IN_FORCE ? "" : ", resting (another shape or the movie mode)", rows,
++                   stills);
++    }
++}
+diff --git a/src/core/grain.c b/src/core/grain.c
+index 0f02b1d..a86682f 100644
+--- a/src/core/grain.c
++++ b/src/core/grain.c
+@@ -131,7 +131,8 @@ typedef struct {
+ 
+ static grn_t *grn;
+ static u32 ngrn;
+-#define LARGE_KEY 8                         /* store CORE: 1 - the subject's stills had the allocator's large layout (prof.c 7) */
++#define LARGE_KEY 10                        /* store CORE: 1 - the subject's stills had the allocator's large layout (prof.c 7; 8 is module.c's
++                                               start record: the two overwrote each other under one key; crop.c 9) */
+ static omk_store *lg_store;
+ static u32 lg_kept, lg_early;               /* the store's word; the layout asked for at the start, its subject not here yet */
+ static omk_mod *gl_owner;                   /* the module that took the service in its module_init (grain_drop_module) */
+diff --git a/src/core/include/omk_core.h b/src/core/include/omk_core.h
+index 10132da..1fdd4c1 100644
+--- a/src/core/include/omk_core.h
++++ b/src/core/include/omk_core.h
+@@ -90,6 +90,11 @@ const char *grain_owner(void);              /* the grain service's module, 0 - n
+ void grain_drop_module(struct omk_mod *m);  /* the owner failed module_init: no grain, the service is free */
+ int grain_look(u32 entry, s32 tile, u32 level);   /* the look owner's choice (look.c checks the owner): 0, -1 bad, -2 no service */
+ void folder_offer(void);                    /* core.folder_read offered (module.c), api.c */
++void crop_boot(struct omk_store *s);        /* crop.c (core.crop): the last run's crop in force, at core's start */
++void crop_loaded(void);                     /* ... main.c, after the loading: a crop without its owner goes */
++void crop_offer(void);                      /* ... offered (module.c) */
++void crop_drop_module(struct omk_mod *m);   /* ... m's failure */
++void crop_service(void);                    /* ... core loop: the driver's upkeep, the crop kept in the store */
+ void cardread_offer(void);                  /* core.card_read offered (module.c), cardread.c */
+ void cardread_note(void);                   /* ... replaced.c: the watched files as this run has them, one a call */
+ const char *cardread_changed(void);         /* ... a watched file that is another one now, 0 - none */
+diff --git a/src/core/include/omk_drv.h b/src/core/include/omk_drv.h
+index 8d6feaf..5d1c200 100644
+--- a/src/core/include/omk_drv.h
++++ b/src/core/include/omk_drv.h
+@@ -266,6 +266,18 @@ int drv_look_grain(u32 entry, s32 tile, u32 level);
+ int drv_look_lens_types(const char *const *names, u32 count);
+ int drv_look_lens(u32 entry, u32 type, u32 variant);
+ int drv_look_lens_labels(void);
++/* The crop modes (core.crop, crop.c; platform cropdrv.c). drv_crop_install: the size tables and the frame lines, once: 0,
++ * else the step the platform stopped at, nothing changed. drv_crop_set: the crop (OMK_CROP_*) from now, CPU 0; edit 1 (the
++ * UI's side only) - the camera's shape setting and focus target brought along. drv_crop_now: the crop photos are taken in
++ * now, 0 while it rests. drv_crop_service: core loop, 1 - what the firmware unpacked again was put back.
++ * drv_crop_still: the driver's own, the photo's shooting parameters s. drv_take_install: the hook it comes from */
++int drv_crop_install(void);
++int drv_crop_set(u32 crop, int edit);
++u32 drv_crop_now(void);
++int drv_crop_service(void);
++void drv_crop_stats(u32 *stills, u32 *rows, u32 *put);
++void drv_crop_still(u8 *s);
++int drv_take_install(void);
+ /* Live ND beyond the camera's own steps (API 22, core/nd.c; platform nddrv.c). drv_nd_supported: the highest step the
+  * platform can give (6 - ND64), 0 - none. drv_nd_install: steps up to max in the menus, the CP button and the exposure, once
+  * (0; 1 - unexpected values in place, nothing changed; 2 - a jump or the UI's hooks could not go in; -1 bad max).
+diff --git a/src/core/main.c b/src/core/main.c
+index 1bd867e..e0ed90c 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -22,7 +22,7 @@
+ #define LOAD_MS 1                           /* ... while the effects' files are read, one a pass (fxphase_load) */
+ #define STILL_WAIT_MS 20                    /* the loop's step while a still waits (core.stills_ready): its holders' every
+                                                handlers and the grain's tile come sooner */
+-#define CORE_STORE_SIZE 256
++#define CORE_STORE_SIZE 384                 /* the start record alone is 152; the file stays one sector */
+ #define KEY_BOOTS 1                         /* 2 and 3 were used by the reboot loop protection (0.55-0.56, removed) */
+ #define KEY_ENDED 4                         /* 1 - the last run reached the card-off gate of a power-off */
+ #define KEY_RUN 5                           /* the last run's name */
+@@ -542,6 +542,7 @@ void core_main(void)
+     if (mod_start_safe()) {                   /* before the last run's profile and its hooks: safe mode has none of them */
+         log_printf(OMK_LOG_WARN, "safe mode: the last run's profile and stills hold not set at the start (kept for the next)");
+     } else {
++        crop_boot(core_store);              /* the last run's crop, for the same first shot */
+         prof_boot(core_store);              /* the last run's profile in force at once: the first shot has it */
+         store_save_now(core_store);         /* "not ended" (count_boot) on the card now, unless the profile's step of the start
+                                                record took it along: a crash while hooks go in or modules load counts */
+@@ -609,6 +610,7 @@ void core_main(void)
+     if (loaded) {
+         started();                          /* past "ready": the start record's last write delays nothing */
+         grain_loaded();
++        crop_loaded();
+         grain_fx();                         /* the effects' hooks when the modules took no grain */
+         fxphase_modules();
+         log_scopes();
+@@ -639,6 +641,7 @@ void core_main(void)
+             if (loaded) {
+                 started();
+                 grain_loaded();
++                crop_loaded();
+                 grain_fx();
+                 fxphase_modules();
+                 log_scopes();
+@@ -689,6 +692,7 @@ void core_main(void)
+         dbg_where(DBG_W_GRAIN);
+         grain_service(now);
+         stillready_service(now);            /* after the grain's tile: a holder's keys given as it said */
++        crop_service();                     /* the crop modes' part of the GUI data, their choice into the store */
+         nd_service(now);                    /* the Live ND steps' GUI data back after the firmware unpacked it */
+         dbg_where(DBG_W_MODULES);
+         modules_tick(now);
+diff --git a/src/core/module.c b/src/core/module.c
+index c5318f0..ccd6b09 100644
+--- a/src/core/module.c
++++ b/src/core/module.c
+@@ -759,6 +759,7 @@ static void load_one(const char *key, int ext)
+         drv_draw_drop(m);
+         drv_still_drop(m);
+         grain_drop_module(m);               /* after the look: its entries are gone, then the grain chosen for them */
++        crop_drop_module(m);
+         stillready_drop_module(m);          /* its stills wait no more */
+         isp_drop_module(m);
+         if (m->store)
+@@ -861,6 +862,7 @@ static int extensions_load(void)
+         grain_offer();                      /* core.stills_fx */
+         stillready_offer();                 /* core.stills_ready */
+         folder_offer();                     /* core.folder_read */
++        crop_offer();                       /* core.crop */
+         cardread_offer();                   /* core.card_read */
+         photo_offer();                      /* core.photo */
+         foreign_claims();
+diff --git a/src/platform/om5m2/fw1100/cropdrv.c b/src/platform/om5m2/fw1100/cropdrv.c
+new file mode 100644
+index 0000000..41daf00
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/cropdrv.c
+@@ -0,0 +1,380 @@
++/* The crop modes (core.crop, core/crop.c) for OM-5 Mark II 1.1: XPan, 21:9 and 5:4 photos, by the camera's own way of
++ * making a photo's shape. E148 1.100, static analysis; docs/platform/om5m2/crop.md.
++ *
++ * A photo's shape is one byte of its shooting parameters (S+28820), 1..9. The menus offer 1..4 and 9 (setting 269); 5:4,
++ * 7:6, 6:5 and 7:5 (5..8) are in every size table and handled wherever the byte is read, but nothing chooses them. So:
++ *  - 5:4 needs no more than the byte;
++ *  - 7:6 (6) and 6:5 (7) become XPan and 21:9: their rows of the size tables (tables[]) and the cut's ratio bytes are
++ *    rewritten, and the two entries of the RAW's AspectFrame (0x605808d0: which side the frame is limited by) set to the
++ *    full width's case. The sizes are worked out here from the tables' own 4:3 and 16:9 rows, after every row of every
++ *    table was found to have its stock shape (cropgeom.h). Nothing stock reads the two rows otherwise;
++ *  - the byte is written where S is complete (drv_take_filter's hook), only when it is the crop's base there: a photo
++ *    the firmware takes in another shape (RAW alone and High Res Shot's frames have 1) stays as it is.
++ * In live view: the frame line's style number, where its chooser 0x60eb095f stores it (0x60eb0c2b), becomes one of the
++ * six rows the style table has switched off (cropgeom.h cg_lines); the stock rows stay. The focus: the grid the user moves
++ * the target in (0x612523a8, by shape) and the window of points the autofocus takes (0x607d6372 + 4 * shape) have their
++ * 16:9 row narrowed while the crop is in force, and only while the target chosen lies inside, so the target in use is
++ * never one the grid does not have.
++ * Some of the tables are initialised data (0x60257800 on): the firmware copies them to RAM (+ 0x1bdb2c0) when it starts
++ * and reads the copy alone. Their addresses here are the copies', in RAM that this CPU may have written beside them:
++ * lines_out goes round every write. Main data (up to 0x60cbe800) stays as written. The GUI's part (the grid, the jump) is unpacked again after a sleep or a
++ * change of language: drv_crop_service puts it back. The shape setting itself always holds a stock value */
++#include "omk_drv.h"
++#include "omk_core.h"
++#include "omk_log.h"
++#include "cropgeom.h"
++
++#define UNCACHED DRV_UNCACHED
++#define ID_ASPECT 269
++#define ID_MOVIE 0x2c                       /* 1 - the movie mode */
++#define ID_AF_TARGET 1338
++#define S_ASPECT 28820                      /* the photo's shape in S */
++#define FRAME_CASE 0x605808d0u              /* AspectFrame's jump table, u32 by id - 1 */
++#define STYLES 0x61e51ffcu                  /* the frame lines' styles from CG_ST_FIRST: {u32 style, u32 on, u16 kind,
++                                               s16 x0, y0, x1, y1, u16} */
++#define STYLE_BYTES 20
++#define STYLE_SITE 0x60eb0c2bu              /* movhu d0,(a3); ret [d2,d3,a2,a3],52 */
++#define AF_GRID 0x612523a8u                 /* {u8 shape, columns from, to, rows from, to} */
++#define AF_GRID_BASE (AF_GRID + 2 * 5)      /* 16:9's */
++#define AF_WINDOW 0x607d637eu               /* 16:9's {u16 columns, rows} */
++#define AF_PLACES 0x61e3a158u               /* {s8 dx, dy} of each target, from the middle */
++
++extern void drv_tramp_style(void);
++int drv_dcache_wbinv_fw(u32 addr, u32 len);  /* thunks.s */
++void drv_setting_edit(u32 id, s32 value);   /* thunks.s: the GUI's setter */
++
++/* The size tables with a row for every shape, at their row of 4:3 */
++#define P(k) {0x605809c4, CG_PHOTO, k}
++static const cg_table tables[] = {
++    P(0), P(2), P(3), P(4), P(5), P(6), P(7), P(8), P(11), P(13), P(17), P(19), P(20), P(21), P(22), P(23),
++    {0x61e5ca14, CG_WH4, 0}, {0x61e5ca3c, CG_WH4, 0}, {0x61e5ca64, CG_WH4, 0}, {0x61e5ca8c, CG_WH4, 0},
++    {0x61e5cab4, CG_WH4, 0}, {0x61e5cb04, CG_WH4, 0}, {0x61e5cb2c, CG_WH4, 0}, {0x61e5cb54, CG_WH4, 0},
++    {0x61e5cb7c, CG_WH4, 0}, {0x61e5cba4, CG_WH4, 0}, {0x61e5cbcc, CG_WH4, 0}, {0x61e5cdb0, CG_WH4, 0},
++    {0x61e5cdd4, CG_WH4, 0}, {0x605655a4, CG_WH4, 0}, {0x6020f88e, CG_WH4, 0}, {0x6020f8c2, CG_WH4, 0},
++    {0x6020f8f6, CG_WH4, 0},
++    {0x6052e90e, CG_WHC6, 0}, {0x605651b2, CG_WHC6, 0}, {0x605654c2, CG_WHC6, 0}, {0x60565504, CG_WHC6, 0},
++    {0x61e45ea0, CG_IDWH8, 0}, {0x61e45ef8, CG_IDWH8, 0}, {0x61e45f48, CG_IDWH8, 0}, {0x60bf528c, CG_IDWH8, 0},
++    {0x60bf52dc, CG_IDWH8, 0}, {0x60bf532c, CG_IDWH8, 0}, {0x60bf537c, CG_IDWH8, 0}, {0x60bf541c, CG_IDWH8, 0},
++    {0x60bf54bc, CG_IDWH8, 0}, {0x60bf55ac, CG_IDWH8, 0}, {0x60bf564c, CG_IDWH8, 0}, {0x60bf569c, CG_IDWH8, 0},
++    {0x60bf56ec, CG_IDWH8, 0},
++    {0x60580d24, CG_SPLIT9, 0}, {0x60580d48, CG_SPLIT9, 0}, {0x60580e2c, CG_SPLIT9, 0},
++    {0x60c73130, CG_LIST12, 0}, {0x60c731a8, CG_LIST12, 0}, {0x60c73220, CG_LIST12, 0}, {0x60c73388, CG_LIST12, 0},
++    {0x60c73478, CG_LIST12, 0}, {0x60c735e0, CG_LIST12, 0}, {0x60c736d0, CG_LIST12, 0}, {0x60c73748, CG_LIST12, 0},
++    {0x60c737c0, CG_LIST12, 0}, {0x60c73838, CG_LIST12, 0}, {0x60c738b0, CG_LIST12, 0}, {0x60c739d0, CG_LIST12, 0},
++    {0x60c73a48, CG_LIST12, 0},
++};
++#undef P
++#define TABLES (sizeof(tables) / sizeof(tables[0]))
++
++/* Read by the shooting parameters' reader and the style chooser on any CPU: only through the uncached alias, in cache
++ * lines of their own */
++static u32 cells[16] __attribute__((aligned(64), section(".data.cpu_shared")));
++enum { SH_CROP, SH_READY, SH_MOVIE, SH_ASPECT, SH_STILLS, SH_LINES };
++
++static volatile u32 *cell(u32 i)
++{
++    return (volatile u32 *)((u32)&cells[i] + UNCACHED);
++}
++
++static int install_rc = -1;                 /* -1 not tried, 0 in, else the step that failed */
++static u32 af_put;                          /* the rows the focus is narrowed to now, 0 stock */
++static u32 put_back;                        /* times the GUI's part went back in */
++
++static volatile u8 *mem8(u32 a)
++{
++    return (volatile u8 *)(a + UNCACHED);
++}
++
++static volatile u16 *mem16(u32 a)
++{
++    return (volatile u16 *)(a + UNCACHED);
++}
++
++static volatile u32 *mem32(u32 a)
++{
++    return (volatile u32 *)(a + UNCACHED);
++}
++
++/* A width or height of table t (u32 in the lists, else u16) */
++static u32 dim(const cg_table *t, u32 a)
++{
++    return t->kind == CG_LIST12 ? *mem32(a) : *mem16(a);
++}
++
++static void dim_put(const cg_table *t, u32 a, u32 v)
++{
++    if (t->kind == CG_LIST12)
++        *mem32(a) = v;
++    else
++        *mem16(a) = (u16)v;
++}
++
++/* Round uncached reads and writes of a..end: what the cache holds of those lines goes to memory first, and none stays */
++static void lines_out(u32 a, u32 end)
++{
++    a &= ~31u;
++    drv_dcache_wbinv_fw(a, ((end + 31) & ~31u) - a);
++}
++
++/* Every row of t of its stock shape, its id and ratio bytes stock. A photo size may have no row of the menus' missing
++ * shapes (5..8 all 0) */
++static int table_stock(const cg_table *t)
++{
++    u32 id, w, h, r;
++
++    lines_out(cg_w_at(t, 1), cg_h_at(t, CG_IDS) + 8);
++    for (id = 1; id <= CG_IDS; id++) {
++        w = dim(t, cg_w_at(t, id));
++        h = dim(t, cg_h_at(t, id));
++        if (t->kind == CG_PHOTO && id >= 5 && id <= 8 && !w && !h)
++            continue;
++        if (!cg_shape(id, w, h))
++            return 0;
++        if ((t->kind == CG_IDWH8 && *mem32(cg_w_at(t, id) - 4) != id) ||
++            (t->kind == CG_LIST12 && *mem32(cg_w_at(t, id) - 4) != id))
++            return 0;
++        r = t->kind == CG_WHC6 ? *mem16(cg_w_at(t, id) + 4) : 0;
++        if (r && (r & 0xff) * cg_stock[id][1] != (r >> 8) * cg_stock[id][0])
++            return 0;
++    }
++    return 1;
++}
++
++static void table_put(const cg_table *t)
++{
++    u32 at = cg_w_at(t, 1), end = cg_h_at(t, CG_IDS) + 8;
++    u32 w1 = dim(t, cg_w_at(t, 1)), h1 = dim(t, cg_h_at(t, 1)), w3 = dim(t, cg_w_at(t, 3)), crop, id, w, h;
++
++    lines_out(at, end);
++    for (crop = 1; crop < OMK_CROPS; crop++) {
++        id = cg_id(crop);
++        if (crop == OMK_CROP_5_4 && dim(t, cg_w_at(t, id)))
++            continue;                       /* there already */
++        cg_size(crop, w1, h1, w3, &w, &h);
++        dim_put(t, cg_w_at(t, id), w);
++        dim_put(t, cg_h_at(t, id), h);
++        if (t->kind == CG_WHC6)
++            *mem16(cg_w_at(t, id) + 4) = (u16)(cg_crop[crop][1] << 8 | cg_crop[crop][0]);
++    }
++    lines_out(at, end);
++}
++
++static u32 style_row(u32 style)
++{
++    return STYLES + (style - CG_ST_FIRST) * STYLE_BYTES;
++}
++
++static int styles_stock(void)
++{
++    u32 i, k, r;
++
++    lines_out(STYLES, STYLES + CG_STYLES * STYLE_BYTES);
++    for (i = 0; i < CG_LINES; i++) {
++        r = style_row(cg_lines[i].from);
++        if (*mem32(r) != cg_lines[i].from || *mem32(r + 4) != 1)
++            return 0;
++        r = style_row(cg_lines[i].style);
++        if (*mem32(r) != cg_lines[i].style || *mem32(r + 4) || *mem16(r + 8) != *mem16(style_row(cg_lines[i].from) + 8))
++            return 0;
++        for (k = 10; k < STYLE_BYTES; k += 2)
++            if (*mem16(r + k))
++                return 0;
++    }
++    return 1;
++}
++
++static void styles_put(void)
++{
++    u32 i, r, end = STYLES + CG_STYLES * STYLE_BYTES, st = drv_lock();
++
++    lines_out(STYLES, end);
++    for (i = 0; i < CG_LINES; i++) {
++        r = style_row(cg_lines[i].style);
++        *mem16(r + 10) = (u16)cg_lines[i].x0;
++        *mem16(r + 12) = (u16)cg_lines[i].y0;
++        *mem16(r + 14) = (u16)cg_lines[i].x1;
++        *mem16(r + 16) = (u16)cg_lines[i].y1;
++        *mem32(r + 4) = 1;
++    }
++    lines_out(STYLES, end);
++    drv_unlock(st);
++}
++
++/* The jump at the style's store: 0 in; else not */
++static int style_jump(void)
++{
++    static const u8 site[5] = {0xf0, 0x73, 0xdf, 0xf0, 0x34};
++    volatile const u8 *p = mem8(STYLE_SITE);
++    u32 rel = (u32)p[1] | (u32)p[2] << 8 | (u32)p[3] << 16 | (u32)p[4] << 24;
++
++    if (p[0] == 0xdc && rel == (u32)drv_tramp_style - STYLE_SITE)
++        return 0;
++    put_back++;
++    return drv_code_jump(STYLE_SITE, site, (void *)drv_tramp_style);
++}
++
++/* Core task, once: 0; else the step that failed - nothing of the tables written then */
++int drv_crop_install(void)
++{
++    u32 i, st, wide;
++    int rc;
++
++    if (install_rc >= 0)
++        return install_rc;
++    for (i = 0; i < TABLES; i++)
++        if (!table_stock(&tables[i])) {
++            log_printf(OMK_LOG_ERROR, "crop: the size table at %x is not the one known", tables[i].at);
++            return install_rc = 1;
++        }
++    wide = *mem32(FRAME_CASE + 4 * 2);      /* 16:9's case: limited by the width; 5:4's by the height */
++    if (wide != *mem32(FRAME_CASE + 4) || *mem32(FRAME_CASE + 4 * 5) != *mem32(FRAME_CASE + 4 * 4) ||
++        *mem32(FRAME_CASE + 4 * 6) != *mem32(FRAME_CASE + 4 * 4) || wide == *mem32(FRAME_CASE + 4 * 4))
++        return install_rc = 2;
++    if (*mem16(AF_WINDOW) != CG_AF_SIDE || *mem16(AF_WINDOW + 2) != 9)
++        return install_rc = 3;
++    if ((rc = drv_take_install()) != 0)
++        return install_rc = 10 + rc;
++    st = drv_lock();
++    for (i = 0; i < TABLES; i++)
++        table_put(&tables[i]);
++    *mem32(FRAME_CASE + 4 * (CG_ID_XPAN - 1)) = wide;
++    *mem32(FRAME_CASE + 4 * (CG_ID_21_9 - 1)) = wide;
++    drv_unlock(st);
++    if (styles_stock()) {                   /* without them the photos are right, the lines the base's */
++        styles_put();
++        if ((rc = style_jump()) == 0)
++            *cell(SH_LINES) = 1;
++        else
++            log_printf(OMK_LOG_WARN, "crop: no frame lines of its own (%d)", rc);
++        put_back = 0;
++    } else {
++        log_printf(OMK_LOG_WARN, "crop: the frame lines' table is not the one known: no lines of its own");
++    }
++    drv_dcache_evict();                     /* the tables' lines read before out of this CPU's cache */
++    *cell(SH_READY) = 1;
++    return install_rc = 0;
++}
++
++/* The two settings the crop rests by: read on CPU 0 (as the firmware does), another CPU takes them as last read there */
++static u32 crop_now(void)
++{
++    u32 crop = *cell(SH_CROP);
++
++    if (!crop || crop >= OMK_CROPS || !*cell(SH_READY))
++        return 0;
++    if (!drv_cpu()) {
++        *cell(SH_MOVIE) = drv_setting_read(ID_MOVIE);
++        *cell(SH_ASPECT) = drv_setting_read(ID_ASPECT);
++    }
++    return *cell(SH_MOVIE) != 1 && *cell(SH_ASPECT) == cg_base(crop) ? crop : 0;
++}
++
++u32 drv_crop_now(void)
++{
++    return crop_now();
++}
++
++/* The shooting parameters' reader (any task, maybe another CPU), S complete */
++void drv_crop_still(u8 *s)
++{
++    u32 crop = crop_now();
++
++    if (!crop || s[S_ASPECT] != cg_base(crop))
++        return;
++    s[S_ASPECT] = (u8)cg_id(crop);
++    ++*cell(SH_STILLS);
++}
++
++/* The frame line's style (thunks.s drv_tramp_style, the GUI task) */
++u32 drv_crop_style(u32 style)
++{
++    u32 crop = crop_now();
++
++    return crop ? cg_style(crop, style) : style;
++}
++
++/* The target chosen, if the camera's table of places has it where cropgeom.h's grid says; 0 - not known */
++static u32 af_target(void)
++{
++    u32 v = drv_setting_read(ID_AF_TARGET);
++
++    if (!v || v > CG_AF_SIDE * CG_AF_SIDE || *mem16(AF_PLACES + 2 * CG_AF_MIDDLE) ||
++        (s32)(signed char)*mem8(AF_PLACES + 2 * v + 1) != (s32)((v - 1) / CG_AF_SIDE) - CG_AF_SIDE / 2)
++        return 0;
++    return v;
++}
++
++/* The focus grid's 16:9 row at `rows` rows (0 - stock, 9): the GUI's {from, to}, the autofocus's count. CPU 0 */
++static void af_rows(u32 rows)
++{
++    volatile u8 *g = mem8(AF_GRID_BASE);
++    u32 n = rows ? rows : 9, lo = (CG_AF_SIDE - n) / 2, st;
++
++    if (g[0] != 3 || g[1] != 0 || g[2] != 10 || g[3] + g[4] != 10 || g[3] < 1 || g[3] > 3)
++        return;                             /* not the table known */
++    if (g[3] == lo && *mem16(AF_WINDOW + 2) == n)
++        return;
++    st = drv_lock();
++    drv_dcache_wbinv_fw(AF_GRID_BASE & ~15u, 16);
++    g[3] = (u8)lo;
++    g[4] = (u8)(10 - lo);
++    drv_dcache_wbinv_fw(AF_GRID_BASE & ~15u, 16);
++    *mem16(AF_WINDOW + 2) = (u16)n;
++    drv_unlock(st);
++    drv_dcache_evict();
++    af_put = rows;
++}
++
++/* The focus as the crop in force wants it. CPU 0 */
++static void af_apply(void)
++{
++    u32 rows = cg_af_rows(crop_now()), v;
++
++    if (rows) {
++        v = af_target();
++        if (!v || cg_af_inside(v, rows) != v)
++            rows = 0;                       /* the target chosen lies outside: the grid stays whole until it does not */
++    }
++    af_rows(rows);
++}
++
++/* CPU 0, the GUI's side (edit 1: the settings follow a crop just chosen) or the core task (edit 0: as kept). 0; -1 */
++int drv_crop_set(u32 crop, int edit)
++{
++    u32 v, in, rows;
++
++    if (install_rc || crop >= OMK_CROPS || drv_cpu())
++        return -1;
++    *cell(SH_CROP) = crop;
++    if (edit && crop) {
++        if (drv_setting_read(ID_ASPECT) != cg_base(crop))
++            drv_setting_edit(ID_ASPECT, (s32)cg_base(crop));
++        rows = cg_af_rows(crop);
++        v = af_target();
++        in = cg_af_inside(v, rows);
++        if (v && in != v)
++            drv_setting_edit(ID_AF_TARGET, (s32)in);
++    }
++    af_apply();
++    return 0;
++}
++
++/* The core loop: the GUI's part put back once the firmware unpacked it, the focus by what is in force now */
++int drv_crop_service(void)
++{
++    u32 was = put_back;
++
++    if (install_rc)
++        return 0;
++    if (*cell(SH_LINES))
++        style_jump();
++    af_apply();
++    return put_back != was;
++}
++
++void drv_crop_stats(u32 *stills, u32 *rows, u32 *put)
++{
++    *stills = *cell(SH_STILLS);
++    *rows = af_put;
++    *put = put_back;
++}
+diff --git a/src/platform/om5m2/fw1100/cropgeom.h b/src/platform/om5m2/fw1100/cropgeom.h
+new file mode 100644
+index 0000000..9dbab8a
+--- /dev/null
++++ b/src/platform/om5m2/fw1100/cropgeom.h
+@@ -0,0 +1,157 @@
++/* The arithmetic of the crop modes (cropdrv.c), without the hardware: the host test runs it on tables made for the test.
++ * The firmware knows nine photo shapes, ids 1..9, of which its menus offer 1..4 and 9: 5:4 is there whole, 7:6 and 6:5
++ * (ids 6 and 7) are never chosen. Those two become XPan and 21:9 in every size table. Each table is first compared with
++ * the shapes it must hold, so another firmware's table is never written */
++#ifndef CROPGEOM_H
++#define CROPGEOM_H
++#include "omk_types.h"
++#include "omk_crop.h"
++
++#define CG_ID_XPAN 6
++#define CG_ID_21_9 7
++#define CG_ID_5_4 5
++#define CG_IDS 9
++
++/* The shapes of the ids 1..9 as the stock tables have them, and of the crops */
++static const u8 cg_stock[CG_IDS + 1][2] = {{0, 0}, {4, 3}, {3, 2}, {16, 9}, {1, 1}, {5, 4}, {7, 6}, {6, 5}, {7, 5}, {3, 4}};
++static const u8 cg_crop[OMK_CROPS][2] = {{0, 0}, {65, 24}, {21, 9}, {5, 4}};
++
++/* crop -> the photo's id, the id the camera's setting holds (the base) */
++static inline u32 cg_id(u32 crop)
++{
++    return crop == OMK_CROP_XPAN ? CG_ID_XPAN : crop == OMK_CROP_21_9 ? CG_ID_21_9 : crop == OMK_CROP_5_4 ? CG_ID_5_4 : 0;
++}
++
++static inline u32 cg_base(u32 crop)
++{
++    return crop == OMK_CROP_5_4 ? 1 : crop == OMK_CROP_XPAN || crop == OMK_CROP_21_9 ? 3 : 0;
++}
++
++/* 1 - w x h has the shape of stock id, within 4 % (the small sizes are rounded that far) */
++static inline int cg_shape(u32 id, u32 w, u32 h)
++{
++    u32 a, b, d;
++
++    if (!id || id > CG_IDS || !w || !h || w > 0x4000 || h > 0x4000)
++        return 0;
++    a = w * cg_stock[id][1];
++    b = h * cg_stock[id][0];
++    d = a > b ? a - b : b - a;
++    return d * 25 <= b;
++}
++
++/* The size of `crop` where the stock row has 4:3 as w1 x h1 and 16:9 as w3 x h3 (0 x 0 - it has none). The full width of
++ * the wider one, the height to the steps the stock sizes keep: 16 lines, 8 under 1024 wide, 2 in a thumbnail. 5:4 (only
++ * where the stock row has none): the full height */
++static inline void cg_size(u32 crop, u32 w1, u32 h1, u32 w3, u32 *w, u32 *h)
++{
++    u32 step, num = cg_crop[crop][0], den = cg_crop[crop][1];
++
++    if (crop == OMK_CROP_5_4) {
++        *h = h1;
++        *w = (h1 * num / den + 8) & ~15u;
++        return;
++    }
++    *w = w1 > w3 ? w1 : w3;
++    step = *w <= 160 ? 2 : *w < 1024 ? 8 : 16;
++    *h = (*w * den / num + step / 2) / step * step;
++}
++
++/* The tables' layouts: where id's width and height lie. `at` is the row of id 1 */
++enum {
++    CG_WH4,                                 /* {u16 w, h} */
++    CG_WHC6,                                /* {u16 w, h, u8 w ratio, h ratio} */
++    CG_IDWH8,                               /* {u32 id, u16 w, h} */
++    CG_SPLIT9,                              /* u16 w[9], h[9] */
++    CG_LIST12,                              /* {u32 id, w, h} */
++    CG_PHOTO,                               /* u16 [9][24], h's table 0x1b0 behind w's: 24 of these, k the column */
++    CG_KINDS
++};
++#define CG_COLS 24                          /* CG_PHOTO's columns, the photo sizes */
++#define CG_PHOTO_H (CG_IDS * CG_COLS * 2u)
++
++typedef struct {
++    u32 at;
++    u8 kind, k;
++} cg_table;
++
++static inline u32 cg_w_at(const cg_table *t, u32 id)
++{
++    u32 i = id - 1;
++
++    switch (t->kind) {
++    case CG_WH4:
++        return t->at + 4 * i;
++    case CG_WHC6:
++        return t->at + 6 * i;
++    case CG_IDWH8:
++        return t->at + 8 * i + 4;
++    case CG_SPLIT9:
++        return t->at + 2 * i;
++    case CG_LIST12:
++        return t->at + 12 * i + 4;
++    default:
++        return t->at + 2 * CG_COLS * i + 2 * t->k;
++    }
++}
++
++static inline u32 cg_h_at(const cg_table *t, u32 id)
++{
++    static const u16 step[CG_KINDS] = {2, 2, 2, 2 * CG_IDS, 4, CG_PHOTO_H};
++
++    return cg_w_at(t, id) + step[t->kind];
++}
++
++/* The focus grid: 11 columns by 9 or 11 rows, targets 1..121 row by row, 61 the middle. rows: how many a crop holds of
++ * the 11 (whole squares inside it; 0 - all of its base's) */
++#define CG_AF_SIDE 11
++#define CG_AF_MIDDLE 61
++
++static inline u32 cg_af_rows(u32 crop)
++{
++    return crop == OMK_CROP_XPAN ? 5 : crop == OMK_CROP_21_9 ? 7 : 0;
++}
++
++/* The target nearest to v inside `rows` rows; v itself when it is inside, or is no target */
++static inline u32 cg_af_inside(u32 v, u32 rows)
++{
++    u32 row, lo, hi;
++
++    if (!rows || !v || v > CG_AF_SIDE * CG_AF_SIDE)
++        return v;
++    row = (v - 1) / CG_AF_SIDE;
++    lo = (CG_AF_SIDE - rows) / 2;
++    hi = lo + rows - 1;
++    if (row < lo)
++        return v + (lo - row) * CG_AF_SIDE;
++    return row > hi ? v - (row - hi) * CG_AF_SIDE : v;
++}
++
++/* The frame lines: the live view style the firmware chose -> the one of the crop (0 - as it is). The crops' styles are
++ * rows the stock table has switched off */
++#define CG_STYLES 24
++#define CG_ST_FIRST 8
++
++typedef struct {
++    u8 style, from, to, crop;               /* style's row: drawn as row `from`'s (kind); `to` == from but for 32 */
++    s16 x0, y0, x1, y1;
++} cg_line;
++
++static const cg_line cg_lines[] = {         /* the screen 720 x 480, the viewfinder 640 x 480, the stock's rounding */
++    {26, 10, 10, OMK_CROP_XPAN, -1, 106, 720, 373}, {27, 10, 10, OMK_CROP_21_9, -1, 85, 720, 394},
++    {30, 16, 16, OMK_CROP_XPAN, -1, 121, 640, 358}, {31, 16, 16, OMK_CROP_21_9, -1, 102, 640, 377},
++    {29, 8, 8, OMK_CROP_5_4, 60, -1, 660, 480},     {22, 17, 32, OMK_CROP_5_4, 20, -1, 620, 480},
++};
++#define CG_LINES (sizeof(cg_lines) / sizeof(cg_lines[0]))
++
++static inline u32 cg_style(u32 crop, u32 style)
++{
++    u32 i;
++
++    for (i = 0; i < CG_LINES; i++)
++        if (cg_lines[i].crop == crop && cg_lines[i].to == style)
++            return cg_lines[i].style;
++    return style;
++}
++
++#endif
+diff --git a/src/platform/om5m2/fw1100/pictprof.c b/src/platform/om5m2/fw1100/pictprof.c
+index 7a0e727..5f46537 100644
+--- a/src/platform/om5m2/fw1100/pictprof.c
++++ b/src/platform/om5m2/fw1100/pictprof.c
+@@ -897,6 +897,7 @@ void drv_take_filter(u8 *s)
+     prof_block b;
+     u32 p, mono, seq;
+ 
++    drv_crop_still(s);                      /* the crop's shape, whatever the picture mode (cropdrv.c) */
+     if (!sh)
+         return;
+     if (drv_cpu())
+@@ -1323,9 +1324,22 @@ int drv_alloc_is_large(void)
+     return *(volatile u16 *)ALLOC_MODE == 1 && !(*(volatile u16 *)ALLOC_FLAGS & 2);
+ }
+ 
+-int drv_prof_install(int cache_inv)
++/* The shooting parameters' hook (drv_take_filter), once: the profiles' and the crop's. 0, or drv_code_jump's code */
++int drv_take_install(void)
+ {
+     static const u8 site[5] = {0x26, 0x32, 0x73, 0xf1, 0x6e};   /* mov 29490,a2; add d3,a2 */
++    static int in;
++    int rc;
++
++    if (in)
++        return 0;
++    rc = drv_code_jump(TAKE_SITE, site, (void *)drv_tramp_take);
++    in = !rc;
++    return rc;
++}
++
++int drv_prof_install(int cache_inv)
++{
+     static const u8 lvr_site[5] = {0xfc, 0xa0, 0x5c, 0xca, 0x6e};     /* mov (0xa26eca5c),a0 */
+     static const u8 lva_site[5] = {0x5c, 0x08, 0x5d, 0x04, 0xfa};     /* mov (8,sp),a0; mov (4,sp),a1; movbu (129,a0),d0 */
+     u32 i;
+@@ -1351,7 +1365,7 @@ int drv_prof_install(int cache_inv)
+     if (rc)
+         return 30 + rc;
+     log_checkpoint("profiles: shooting hook at %x", TAKE_SITE);
+-    rc = drv_code_jump(TAKE_SITE, site, (void *)drv_tramp_take);
++    rc = drv_take_install();
+     if (rc)
+         return 10 + rc;
+     log_checkpoint("profiles: live view hooks at %x %x", LVR_SITE, LVA_SITE);
+diff --git a/src/platform/om5m2/fw1100/sites.c b/src/platform/om5m2/fw1100/sites.c
+index e8feaff..686cd01 100644
+--- a/src/platform/om5m2/fw1100/sites.c
++++ b/src/platform/om5m2/fw1100/sites.c
+@@ -41,6 +41,8 @@ static const span_t jumps[] = {
+     J(0x60e4b0b4, 6), J(0x60d52edb, 8), J(0x60e49d90, 6), J(0x60e4a5a4, 8), J(0x60e3caa4, 5), J(0x60e3c4b2, 12),
+     /* pictprof.c: core.draw's whole-screen renderer and the dial hints */
+     J(0x60ccfaa7, 7), J(0x60dad513, 5),
++    /* cropdrv.c: the frame line's style */
++    J(0x60eb0c2b, 5),
+     /* ptp.c */
+     J(0x614ba920, 6),
+ };
+@@ -75,6 +77,25 @@ static const span_t data[] = {
+     {0x6051cd24, 4},
+     {0x6051cd50, 4},
+     {0x6051cd7c, 4},
++    {0x605808d0 + 4 * 5, 8},                /* cropdrv.c FRAME_CASE: the cases of the shapes 6 and 7 */
++    {0x607d637c, 4},                        /* ... AF_WINDOW's rows, AF_GRID_BASE, the frame lines' styles */
++    {0x612523b0, 8},
++    {0x60276d3c + 20 * 14, 20 * 10},
++    {0x605809c4 + 48 * 4, 48 * 3},          /* ... tables[]: the size tables' rows of the shapes 5..7, each table's or each
++                                               group's from its first word to its last */
++    {0x60580b74 + 48 * 4, 48 * 3},
++    {0x60281754, 0x60281930 - 0x60281754},
++    {0x60281af0, 0x60281b38 - 0x60281af0},
++    {0x605655a4, 36},
++    {0x6020f88c, 0x6020f91c - 0x6020f88c},
++    {0x6052e90c, 56},
++    {0x605651b0, 56},
++    {0x605654c0, 0x6056553c - 0x605654c0},
++    {0x6026abe0, 0x6026acd0 - 0x6026abe0},
++    {0x60bf528c, 0x60bf5734 - 0x60bf528c},
++    {0x60580d24, 0x60580d6c - 0x60580d24},
++    {0x60580e2c, 36},
++    {0x60c73130, 0x60c73ab4 - 0x60c73130},
+ };
+ 
+ #define NJUMPS (sizeof(jumps) / sizeof(jumps[0]))
+diff --git a/src/platform/om5m2/fw1100/thunks.s b/src/platform/om5m2/fw1100/thunks.s
+index 2687ec5..8eb436b 100644
+--- a/src/platform/om5m2/fw1100/thunks.s
++++ b/src/platform/om5m2/fw1100/thunks.s
+@@ -620,6 +620,17 @@ _drv_tramp_wake:
+ # ---------------------------------------------------------------------------------------------------------------
+ # Picture profiles, pictprof.c. 
+ 
++# The frame line's style, where its chooser 0x60eb095f stores it and returns (0x60eb0c2b): d0 the style, a3 where it goes.
++# drv_crop_style(d0) -> d0 (cropdrv.c), then the two instructions, which are the function's end
++	.global	_drv_tramp_style
++_drv_tramp_style:
++	exthu	d0
++	add	-12,sp
++	call	_drv_crop_style,[],0
++	add	12,sp
++	movhu	d0,(a3)
++	ret	[d2,d3,a2,a3],52
++
+ # Shooting parameter reader 0x602c8139 at 0x602c8ad6: d3 = S. drv_take_filter(S) with every register and psw kept
+ _drv_tramp_take:
+ 	movm	[d2,d3,a2,a3,other],(sp)
+diff --git a/src/sdk/include/omk_crop.h b/src/sdk/include/omk_crop.h
+new file mode 100644
+index 0000000..2a2bd75
+--- /dev/null
++++ b/src/sdk/include/omk_crop.h
+@@ -0,0 +1,35 @@
++/* The service "core.crop" (core, crop.c): photo shapes the camera does not have in its Image Aspect - XPan (65:24), 21:9
++ * and 5:4. The camera's own setting keeps a shape of its own, the crop's base (16:9 for XPan and 21:9, 4:3 for 5:4), so
++ * nothing the stock firmware does not know is ever stored; the crop is made of that photo while the base is set. Another
++ * shape chosen in the camera's menus, or the movie mode, lets the crop rest; it is in force again with its base.
++ * In force: the JPEG in the crop's shape (the RAW keeps the whole sensor and says the shape), the frame lines in live
++ * view, the focus areas inside it.
++ * Found with svc_find(self, OMK_CROP_SVC, OMK_CROP_VERSION, ...).
++ *
++ * take(m): from m's init only - m is the owner, the only one that sets the crop. 0; -1 not in its init; -2 the platform
++ *   cannot (the log says why); -3 another owner.
++ * set(m, crop): on CPU 0, from the UI's side (a key handler): the crop, kept over power-off. A crop chosen brings its
++ *   base shape into the camera's setting and a focus target outside it to the nearest place inside. 0; -1 bad value;
++ *   -3 not the owner, or not on CPU 0.
++ * state(): the crop chosen, | OMK_CROP_IN_FORCE while photos are taken in it. */
++#ifndef OMK_CROP_H
++#define OMK_CROP_H
++#include "omk_types.h"
++
++#define OMK_CROP_SVC "core.crop"
++#define OMK_CROP_VERSION 1
++
++enum { OMK_CROP_NONE, OMK_CROP_XPAN, OMK_CROP_21_9, OMK_CROP_5_4, OMK_CROPS };
++#define OMK_CROP_MASK 0xffu
++#define OMK_CROP_IN_FORCE 0x100u
++
++struct omk_mod;
++
++typedef struct {
++    u32 version, size;
++    int (*take)(struct omk_mod *m);
++    int (*set)(struct omk_mod *m, u32 crop);
++    u32 (*state)(void);
++} omk_crop;
++
++#endif
+diff --git a/tests/host/host_drv.c b/tests/host/host_drv.c
+index 7236c38..e70933f 100644
+--- a/tests/host/host_drv.c
++++ b/tests/host/host_drv.c
+@@ -1166,6 +1166,16 @@ __attribute__((weak)) int stillready_card_wait(void)
+     return host_card_busy;
+ }
+ 
++/* crop.c's (test_crop has the real ones) */
++__attribute__((weak)) void crop_offer(void)
++{
++}
++
++__attribute__((weak)) void crop_drop_module(struct omk_mod *m)
++{
++    (void)m;
++}
++
+ /* grain.c's (test_grain has the real ones) */
+ __attribute__((weak)) void grain_boot_large(void)
+ {
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index cd05e40..81743e9 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -234,7 +234,7 @@ if want "the driver's parts" core; then
+ # font (one the test makes); the look's column; a picture profile's shot fields (gradation Normal, so that the contrast
+ # chooses the tone); Live ND32's and ND64's virtual values; the shifts of the sectors' data (ISP extras);
+ # the masks of a still's effects (the vignette, Pin Hole, White Edge, Shade, Frame)
+-for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_ispshift test_stillmask; do
++for t in test_texfill test_edtrig test_optprobe test_dspwork test_fxprobe test_fxraw test_rowsw test_dial2 test_favstep test_capfont test_hintfont test_filtrow test_lookcol test_profshot test_ndvirt test_cropgeom test_ispshift test_stillmask; do
+     if out=$("$BIN/$t" 2>&1) && [ "$out" = ok ]; then pass "driver: ${t#test_}"; else fail "driver: ${t#test_}"; echo "$out" | sed 's/^/        /'; fi
+ done
+ fi
+@@ -294,6 +294,11 @@ for n in 1 2 3 4 4; do
+     if [ "$out" = ok ]; then pass "core: large layout from the start, large$n"; else fail "core: large layout from the start, large$n"; echo "$out" | sed 's/^/        /'; fi
+ done
+ 
++# core.crop (tests/host/test_crop.c): the owner, the choice kept, a run without the owner, a camera without it
++for m in first kept none; do
++    out=$("$BIN/test_crop" $m 2>&1)
++    if [ "$?" = 0 ]; then pass "core: crop, $m"; else fail "core: crop, $m"; echo "$out" | sed 's/^/        /'; fi
++done
+ # core.stills_ready (tests/host/test_stillready.c): holders, the platform's word, the power hooks, a failed holder
+ mkdir "$tmp/stillready"
+ out=$("$BIN/test_stillready" "$tmp/stillready" 2>&1)
+diff --git a/tests/host/test_crop.c b/tests/host/test_crop.c
+new file mode 100644
+index 0000000..f9e68a5
+--- /dev/null
++++ b/tests/host/test_crop.c
+@@ -0,0 +1,105 @@
++/* core.crop (core/crop.c) against a counted driver and a store in memory: the owner takes it from its init only and is
++ * the only one to set it; the crop is kept and in force again from the next start, before the modules; without its owner
++ * in that run, or when its owner fails, it goes, and the kept one with it; a camera without it is said once */
++#include <stdarg.h>
++#include <stdio.h>
++#include <string.h>
++#include "omk_core.h"
++#include "omk_crop.h"
++#include "omk_drv.h"
++#include "omk_log.h"
++#include "omk_mod.h"
++#include "omk_store.h"
++
++static int bad;
++#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); bad++; } } while (0)
++
++static u32 crop, edits, resting, installs, cpu, sets;
++static int rc_install;
++static u32 saved, has_saved;
++static const omk_crop *svc;
++
++int drv_crop_install(void) { installs++; return rc_install; }
++int drv_crop_set(u32 c, int edit) { crop = c; edits += edit != 0; return 0; }
++u32 drv_crop_now(void) { return resting ? 0 : crop; }
++int drv_crop_service(void) { return 0; }
++void drv_crop_stats(u32 *a, u32 *b, u32 *c) { *a = *b = *c = 0; }
++u32 drv_cpu(void) { return cpu; }
++int store_get(omk_store *s, u16 key, void *buf, u32 max)
++{
++    (void)s;
++    if (!has_saved || key != 9)
++        return -1;
++    memcpy(buf, &saved, max < 4 ? max : 4);
++    return 4;
++}
++int store_set(omk_store *s, u16 key, const void *data, u32 len, u32 flags)
++{
++    (void)s;
++    CHECK(key == 9 && len == 4 && flags == OMK_STORE_PERSIST);
++    memcpy(&saved, data, 4);
++    has_saved = 1;
++    sets++;
++    return 0;
++}
++#undef log_printf
++void log_printf(int level, const char *fmt, ...) { (void)level; (void)fmt; }
++int svc_offer_core(const char *name, u32 version, const void *table, u32 size)
++{
++    CHECK(!strcmp(name, OMK_CROP_SVC) && version == OMK_CROP_VERSION && size == sizeof(omk_crop));
++    svc = table;
++    return 0;
++}
++
++int main(int argc, char **argv)
++{
++    static struct omk_mod a, b;
++    omk_store *st = (omk_store *)&a;
++    const char *mode = argc > 1 ? argv[1] : "first";
++
++    crop_offer();
++    if (!strcmp(mode, "none")) {            /* a firmware whose tables are not the ones known */
++        rc_install = 1;
++        saved = has_saved = 1;
++        crop_boot(st);
++        a.state = MOD_LOADING;
++        CHECK(svc->take(&a) == -2 && svc->set(&a, 1) == -3 && !crop && !svc->state() && installs == 1);
++        return bad != 0;
++    }
++    if (!strcmp(mode, "kept")) {            /* the last run's, and its owner not there */
++        saved = OMK_CROP_21_9;
++        has_saved = 1;
++        crop_boot(st);
++        CHECK(crop == OMK_CROP_21_9 && !edits && svc->state() == (OMK_CROP_21_9 | OMK_CROP_IN_FORCE));
++        crop_loaded();
++        CHECK(!crop && !svc->state());
++        crop_service();
++        CHECK(sets == 1 && !saved);
++        return bad != 0;
++    }
++    crop_boot(st);
++    CHECK(!installs && !crop);              /* nothing chosen, nothing put in */
++    CHECK(svc->take(&a) == -1 && svc->take(0) == -1);
++    a.state = b.state = MOD_LOADING;
++    CHECK(svc->set(&a, 1) == -3 && svc->take(&a) == 0 && svc->take(&a) == 0 && svc->take(&b) == -3);
++    crop_loaded();
++    a.state = MOD_RUNNING;
++    CHECK(svc->set(&b, 1) == -3 && svc->set(&a, OMK_CROPS) == -1 && !crop);
++    cpu = 1;
++    CHECK(svc->set(&a, 1) == -3);
++    cpu = 0;
++    CHECK(svc->set(&a, OMK_CROP_XPAN) == 0 && crop == OMK_CROP_XPAN && edits == 1);
++    CHECK(svc->state() == (OMK_CROP_XPAN | OMK_CROP_IN_FORCE));
++    crop_service();
++    crop_service();
++    CHECK(sets == 1 && saved == OMK_CROP_XPAN);
++    resting = 1;
++    CHECK(svc->state() == OMK_CROP_XPAN);
++    crop_service();
++    CHECK(sets == 1 && saved == OMK_CROP_XPAN);   /* resting: still the one chosen */
++    crop_drop_module(&b);
++    CHECK(svc->state() == OMK_CROP_XPAN);
++    crop_drop_module(&a);
++    CHECK(!svc->state() && !crop && svc->set(&a, 1) == -3);
++    return bad != 0;
++}
+diff --git a/tests/host/test_cropgeom.c b/tests/host/test_cropgeom.c
+new file mode 100644
+index 0000000..5103609
+--- /dev/null
++++ b/tests/host/test_cropgeom.c
+@@ -0,0 +1,86 @@
++/* The crop modes' arithmetic (cropgeom.h): the shapes a stock table must have, the sizes put in, where each layout keeps
++ * them, the focus rows, the frame lines. The sizes here are made up for the test */
++#include <stdio.h>
++#include "cropgeom.h"
++
++static int bad;
++#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); bad++; } } while (0)
++
++static int near(u32 w, u32 h, u32 num, u32 den, u32 step)   /* h within half a step of the shape */
++{
++    s32 d = (s32)(h * num) - (s32)(w * den);
++
++    return (u32)(d < 0 ? -d : d) <= step * num / 2;
++}
++
++int main(void)
++{
++    static const u32 w1[] = {5000, 4000, 2048, 1024, 640, 320, 160};
++    static const u32 size[CG_KINDS] = {4, 6, 8, 2, 12, 48}, first[CG_KINDS] = {0, 0, 4, 0, 4, 14},
++                     gap[CG_KINDS] = {2, 2, 2, 18, 4, 432};
++    u32 i, j, k, w, h, v, r, c;
++
++    for (i = 0; i < 7; i++)
++        for (c = 1; c < OMK_CROPS; c++) {
++            u32 h1 = w1[i] * 3 / 4, step = w1[i] <= 160 ? 2 : w1[i] < 1024 ? 8 : 16;
++
++            cg_size(c, w1[i], h1, w1[i] - 16, &w, &h);
++            CHECK(w && h && w <= w1[i] && h <= h1 && !(w % 2) && !(h % 2));
++            if (c == OMK_CROP_5_4)
++                CHECK(h == h1 && !(w & 15) && near(h, w, 4, 5, 16));
++            else
++                CHECK(w == w1[i] && !(h % step) && near(w, h, cg_crop[c][0], cg_crop[c][1], step));
++        }
++    cg_size(OMK_CROP_XPAN, 100, 75, 200, &w, &h);   /* 16:9 the wider one */
++    CHECK(w == 200);
++    for (i = 1; i <= CG_IDS; i++) {
++        w = 720 * cg_stock[i][0];
++        h = 720 * cg_stock[i][1];
++        CHECK(cg_shape(i, w, h) && cg_shape(i, w + w / 50, h) && !cg_shape(i, w + w / 10, h) && !cg_shape(i, 0, h) &&
++              !cg_shape(i, w, 0));
++    }
++    CHECK(!cg_shape(0, 4, 3) && !cg_shape(10, 4, 3) && !cg_shape(CG_ID_XPAN, 65, 24));  /* ours is not stock */
++    for (k = 0; k < CG_KINDS; k++)
++        for (i = 1; i <= CG_IDS; i++) {
++            cg_table t = {0x1000, (u8)k, k == CG_PHOTO ? 7 : 0};
++
++            CHECK(cg_w_at(&t, i) == 0x1000 + size[k] * (i - 1) + first[k]);
++            CHECK(cg_h_at(&t, i) == cg_w_at(&t, i) + gap[k]);
++        }
++    for (c = 0; c < OMK_CROPS; c++) {
++        r = cg_af_rows(c);
++        CHECK(!r || (r & 1));               /* the middle row stays the middle */
++        for (v = 0; v < 124; v++) {
++            u32 in = cg_af_inside(v, r), row = (v - 1) / 11, to = (in - 1) / 11;
++
++            CHECK(cg_af_inside(in, r) == in);
++            if (!r || !v || v > 121) {
++                CHECK(in == v);
++                continue;
++            }
++            CHECK((in - 1) % 11 == (v - 1) % 11 && to >= (11 - r) / 2 && to < (11 + r) / 2);
++            CHECK(in == v || row < (11 - r) / 2 || row >= (11 + r) / 2);
++        }
++        CHECK(cg_af_inside(CG_AF_MIDDLE, r) == CG_AF_MIDDLE);
++    }
++    /* a focus square's middle inside the picture that is left: rows of 1/11 of the 4:3 height from the middle */
++    CHECK(5 * 65 * 3 <= 11 * 24 * 4 && 7 * 21 * 3 <= 11 * 9 * 4 + 45);
++    CHECK(cg_style(OMK_CROP_NONE, 10) == 10 && cg_style(OMK_CROP_XPAN, 10) == 26 && cg_style(OMK_CROP_21_9, 16) == 31);
++    CHECK(cg_style(OMK_CROP_5_4, 32) == 22 && cg_style(OMK_CROP_5_4, 8) == 29 && cg_style(OMK_CROP_XPAN, 32) == 32);
++    for (i = 0; i < CG_LINES; i++) {
++        const cg_line *l = &cg_lines[i];
++        s32 sw = l->from < 16 ? 720 : 640;  /* the screen, the viewfinder; 4:3 is 640 x 480 of both */
++        s32 lw = (l->x1 > sw - 1 ? 640 : l->x1 - l->x0), lh = l->y1 >= 480 ? 480 : l->y1 - l->y0;
++
++        CHECK(l->style >= CG_ST_FIRST && l->style < 32 && l->crop && l->crop < OMK_CROPS);
++        if (l->crop != OMK_CROP_5_4)        /* the lines symmetric, their gap the crop's height at this screen's width */
++            CHECK(l->y0 + l->y1 == 479 && near((u32)sw, (u32)lh, cg_crop[l->crop][0], cg_crop[l->crop][1], 6));
++        else
++            CHECK(l->x0 + l->x1 == sw && lw == 600);
++        for (j = 0; j < i; j++)
++            CHECK(cg_lines[j].style != l->style);
++    }
++    if (!bad)
++        printf("ok\n");
++    return bad != 0;
++}
+diff --git a/tests/test_sites.py b/tests/test_sites.py
+index dd3645b..617be21 100644
+--- a/tests/test_sites.py
++++ b/tests/test_sites.py
+@@ -25,6 +25,7 @@ JUMP_LEN = 5
+ # Sites whose trampoline never goes back past the displaced instructions, so fw.ld has no *_back for them: the length from
+ # the firmware's listing
+ NO_LABEL = {
++    0x60EB0C2B: 5,      # the frame line's style: movhu d0,(a3); ret [d2,d3,a2,a3],52 - the function's end
+     0x6023C858: 10,     # the ND step selector: cmp 3,d0; beq; cmp 4,d0; beq; bra - the whole choice
+     0x6034F966: 11,     # LVR: mov (0xa26eca5c),a0; movbu (a0),d0; retf [],0 - the whole leaf
+     0x6160A7B7: 6,      # imp_name: mov a2,d0; exthu d0; ret [d2,d3,a2,a3],24 - the function's end
+-- 
+2.43.0
+
