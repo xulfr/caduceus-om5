@@ -12,6 +12,7 @@ each box of SPLIT.json null (unknown) or the list of its eyes [x, y] in 0..1 (em
 Both can be stopped and started again."""
 import argparse
 import json
+import os
 import re
 import threading
 import time
@@ -22,6 +23,7 @@ import cv2
 import numpy as np
 
 LEAST = 28                                   # a bird under this size in the stored picture has no eye one can see
+MOST = 4                                     # birds a picture; the others' eyes stay unknown
 SIDE = 448                                   # of a cut-out
 ASK = {
     'molmo': "Point to the bird's eye.",
@@ -31,11 +33,12 @@ ASK = {
 
 
 def birds(data, split):
-    """(picture, number of the box, box in 0..1) of every bird that is judged"""
+    """(picture, number of the box, box in 0..1) of the birds that are judged, the MOST largest of a picture"""
     for name, boxes in sorted(json.loads((data / f'{split}.json').read_text()).items()):
-        for k, b in enumerate(boxes):
-            if not b[4]:
-                yield name, k, b[:4]
+        some = sorted((k for k, b in enumerate(boxes) if not b[4]),
+                      key=lambda k: -(boxes[k][2] - boxes[k][0]) * (boxes[k][3] - boxes[k][1]))[:MOST]
+        for k in sorted(some):
+            yield name, k, boxes[k][:4]
 
 
 def cut(data, split, name, box):
@@ -55,6 +58,7 @@ def cut(data, split, name, box):
 
 class Teacher:
     def __init__(self, name):
+        os.environ.setdefault('USE_HUB_KERNELS', '0')      # or transformers fetches and runs compiled code from the hub
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor
         self.torch, self.kind = torch, 'molmo' if 'molmo' in name.lower() else 'qwen'
@@ -133,8 +137,9 @@ def point(a):
         print(f'{split}: done, {count} in {(time.time() - begin) / 60:.1f} min; the last answer: {texts[-1] if count else ""!r}')
 
 
-def agree(box, w, h, first, second):
-    """The eyes both found, [] if both saw none, None if they differ"""
+def agree(box, w, h, first, second, others=()):
+    """The eyes both found, where the first (the finer one) puts them; [] if both saw none; None if they differ. The first
+    may name eyes of the birds beside it (others: their boxes), the second was asked for the middle one alone"""
     if first is None or second is None:
         return None
     room = 0.03
@@ -143,14 +148,17 @@ def agree(box, w, h, first, second):
     if not first and not second:
         return []
     size = (((box[2] - box[0]) * w) * ((box[3] - box[1]) * h)) ** 0.5
-    near, left, out = max(3.0, 0.05 * size), list(second), []
+    near, left, out = max(3.0, 0.07 * size), list(second), []
+    beside = lambda p: any(b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3] for b in others)     # noqa: E731
     for p in first:
         q = min(left, key=lambda q: np.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * h), default=None)
         if q is None or np.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * h) > near:
+            if second and beside(p):
+                continue
             return None
         left.remove(q)
-        out.append([round((p[0] + q[0]) / 2, 5), round((p[1] + q[1]) / 2, 5)])
-    return None if left else out
+        out.append(p)
+    return None if left or not out else out
 
 
 def join(a):
@@ -160,12 +168,13 @@ def join(a):
             path = a.data / 'eyes' / f'{name}-{split}.jsonl'
             said.append({(n, k): p for n, k, p in map(json.loads, path.read_text().splitlines())})
         out, count = {}, dict(eyes=0, none=0, unknown=0)
+        boxes = json.loads((a.data / f'{split}.json').read_text())
         for name, k, box in birds(a.data, split):
             h, w = cv2.imread(str(a.data / split / f'{name}.jpg'), cv2.IMREAD_REDUCED_GRAYSCALE_8).shape
-            e = agree(box, w * 8, h * 8, *(s.get((name, k)) for s in said))
+            others = [b for j, b in enumerate(boxes[name]) if j != k]
+            e = agree(box, w * 8, h * 8, *(s.get((name, k)) for s in said), others)
             out.setdefault(name, {})[k] = e
             count['unknown' if e is None else 'eyes' if e else 'none'] += 1
-        boxes = json.loads((a.data / f'{split}.json').read_text())
         (a.data / f'{split}-eyes.json').write_text(json.dumps({n: [e.get(k) for k in range(len(boxes[n]))] for n, e in out.items()}))
         print(split, count)
 

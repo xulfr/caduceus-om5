@@ -11,6 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+from PIL import Image
 from torch.utils.data import DataLoader, Dataset
 
 import model as m
@@ -34,9 +35,15 @@ class Pictures(Dataset):
     def __len__(self):
         return len(self.items)
 
-    def read(self, i):
+    def read(self, i, need=1e9):
+        """need: the length of the longer side that is of use. A JPEG at half its size decodes several times faster"""
         name, boxes = self.items[i]
-        im = cv2.imread(str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+        path, how = str(self.folder / f'{name}.jpg'), cv2.IMREAD_COLOR
+        if need <= 512:
+            with Image.open(path) as f:      # reads the size only
+                if max(f.size) >= 2 * need:
+                    how = cv2.IMREAD_REDUCED_COLOR_2
+        im = cv2.imread(path, how | cv2.IMREAD_IGNORE_ORIENTATION)
         known = self.eyes.get(name) or [None] * len(boxes)
         # x0 y0 x1 y1, not judged, eyes known, a number the eyes refer to
         b = np.array([[*x, e is not None, k] for k, (x, e) in enumerate(zip(boxes, known))], np.float32).reshape(-1, 7)
@@ -78,11 +85,12 @@ class Pictures(Dataset):
         return out, np.concatenate([c, ign[:, None], known[:, None], b[keep, 6:]], 1).astype(np.float32), e.astype(np.float32)
 
     def random_view(self, i, width, height, rng):
-        im, b, e = self.read(i)
+        zoom = math.exp(rng.uniform(math.log(0.5), math.log(2.5)))
+        im, b, e = self.read(i, max(width, height) * zoom)
         h, w = im.shape[:2]
         fit = min(width / w, height / h)
         birds = b[b[:, 4] == 0]
-        scale = fit * math.exp(rng.uniform(math.log(0.5), math.log(2.5)))
+        scale = fit * zoom
         if len(birds) and rng.random() < 0.8:                 # keep a bird in the frame
             t = birds[rng.integers(len(birds))]
             px, py = rng.uniform(t[0], t[2]), rng.uniform(t[1], t[3])
