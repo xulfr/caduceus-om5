@@ -191,7 +191,7 @@ keep them, <code>C:\OM3MOD</code> and <code>C:\EP7MOD</code>, so that one card s
 <p>The first valid one is used, in this order:</p>
 <ol>
 <li>in <code>OMKIT\CADCOLOR</code>: <code>FILMS.BIN</code>, then another camera's <code>LOOKS.BIN</code></li>
-<li>in <code>OM3MOD</code>: <code>FILMS.BIN</code>, then <code>LOOKS.BIN</code>; <code>CURVES.BIN</code> beside them, where <code>FILMS.BIN</code> does not hold it</li>
+<li>in <code>OM3MOD</code>: <code>FILMS.BIN</code>, then <code>LOOKS.BIN</code>; <code>CURVES.BIN</code> and <code>FILMISO.BIN</code> (each look's ISO) beside them, where <code>FILMS.BIN</code> does not hold them</li>
 <li>in <code>EP7MOD</code>: <code>LOOKS.BIN</code></li>
 <li>in <code>OMKIT\CADCOLOR</code>: <code>STUDIO.BIN</code>, then our own <code>LOOKS.BIN</code></li>
 </ol>
@@ -249,13 +249,18 @@ and writes both (<code>looklab/bank.js</code>); every look file the two projects
 <td>none in the file: Daylight</td>
 </tr>
 <tr>
+<td>ISO</td>
+<td>from <code>FILMISO.BIN</code>, for the look its entry was made for; one the OM-5 has not goes to the nearest (L80 to L64, above 25600 to 25600)</td>
+<td>none</td>
+</tr>
+<tr>
 <td>Names</td>
 <td>up to 15 characters, shortened to 12</td>
 <td>the same</td>
 </tr>
 </tbody>
 </table></div>
-<p>Not carried over: noise reduction, lens shading correction, border, grain size and film ISO (OM-3), the base curve and
+<p>Not carried over: noise reduction, lens shading correction, border and grain size (OM-3), the base curve and
 lens correction (E-P7). Left out whole, because they would be a different picture: monochrome looks (E-P7) and looks with
 a Channel Swap or in black and white (OM-3, Color Channels); the log gives their number. The same numbers do not promise the same colours: each camera has its
 own colour engine, and nobody has compared photos.</p>

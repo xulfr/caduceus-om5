@@ -60,7 +60,7 @@ keep them, `C:\OM3MOD` and `C:\EP7MOD`, so that one card serves more than one ca
 The first valid one is used, in this order:
 
 1. in `OMKIT\CADCOLOR`: `FILMS.BIN`, then another camera's `LOOKS.BIN`
-2. in `OM3MOD`: `FILMS.BIN`, then `LOOKS.BIN`; `CURVES.BIN` beside them, where `FILMS.BIN` does not hold it
+2. in `OM3MOD`: `FILMS.BIN`, then `LOOKS.BIN`; `CURVES.BIN` and `FILMISO.BIN` (each look's ISO) beside them, where `FILMS.BIN` does not hold them
 3. in `EP7MOD`: `LOOKS.BIN`
 4. in `OMKIT\CADCOLOR`: `STUDIO.BIN`, then our own `LOOKS.BIN`
 
@@ -84,9 +84,10 @@ How a value carries over, where it is not simply the same number:
 | Colour mix | the same | from the version 4 matrix, to the nearest step |
 | Glow, halation, clarity | glow and clarity from one signed byte, halation its own | one effect a look; a red or amber glow is glow with halation |
 | White balance | its mode, Kelvin to the nearest camera step; none, Underwater and One-touch: Auto. Incandescent 3000 K, Fluorescent 4000 K, Flash 5500 K | none in the file: Daylight |
+| ISO | from `FILMISO.BIN`, for the look its entry was made for; one the OM-5 has not goes to the nearest (L80 to L64, above 25600 to 25600) | none |
 | Names | up to 15 characters, shortened to 12 | the same |
 
-Not carried over: noise reduction, lens shading correction, border, grain size and film ISO (OM-3), the base curve and
+Not carried over: noise reduction, lens shading correction, border and grain size (OM-3), the base curve and
 lens correction (E-P7). Left out whole, because they would be a different picture: monochrome looks (E-P7) and looks with
 a Channel Swap or in black and white (OM-3, Color Channels); the log gives their number. The same numbers do not promise the same colours: each camera has its
 own colour engine, and nobody has compared photos.

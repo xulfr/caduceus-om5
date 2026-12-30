@@ -37,6 +37,7 @@ static void iso_read(void)
         api->log(self, OMK_LOG_WARN, "iso: %s not read (%u bytes)", IH_FILE, n);
 }
 
+static void sk_iso(int now, int yours);
 static void iso_step(void)
 {
     u32 custom = cad->pm_custom ? cad->pm_custom() : 0, p, k;
@@ -51,6 +52,7 @@ static void iso_step(void)
     if (!cad->iso_get || raw_on || (visit && sp_active) || (custom_on && custom != cm_t.last))
         return;                             /* a RAW in Play; a stock mode only shown; custom_poll has not seen the dial yet */
     cur = cad->iso_get();
+    sk_iso(cur, custom <= CM_SLOTS && iso_acc.m[custom].held ? iso_acc.m[custom].user : -1);
     if (cur < 0)
         return;                             /* a movie, AUTO, SCN: as it is until a stills mode is back */
     p = found_mode();

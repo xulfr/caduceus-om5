@@ -95,7 +95,7 @@ def colour(name, about, place, **extra):
     c = Case(f'gen-{name}', about, **extra)
     c('sub+2', kind=0, place=0, item=0)
     want = {'place': place, 'rail': 0, 'view': 0, 'row': 0, 'dirty': 0}
-    if place < 9:
+    if place < 10:
         want['tool'] = place - 1
     c(f'tool:{place}', **want)
     return c
@@ -156,12 +156,12 @@ def looks():
     c('info', sub=7)
     c('down', sub=0, place=4, rail=0, dirty=0)        # Edit, from the card too
     c('menu', rail=1, place=4)
-    for p in range(5, 10):
+    for p in range(5, 11):
         c('right', place=p, rail=1, dirty=0)
-    c('right', place=9)
+    c('right', place=10)
     c('sub+12', place=0, rail=1)                      # Recipes, the rail's first: picked, not open (D98)
-    c('sub-12', place=9, rail=1)
-    for p in range(8, 0, -1):
+    c('sub-12', place=10, rail=1)
+    for p in range(9, 0, -1):
         c('left', place=p, rail=1)
     c('left', place=0, rail=1)
     c('left', place=0, rail=1)
@@ -310,9 +310,9 @@ def looks():
     c('menu', rail=1)
     c('sub+12', place=0, rail=1)
     c('right', place=1, rail=1)
-    for p in range(2, 8):
+    for p in range(2, 9):
         c('right', place=p, rail=1, dirty=0)
-    c('right', place=7)
+    c('right', place=8)
     c('menu', rail=0, place=0)
     c('main-12', item=-8)
     c('ok', place=1, rail=0, tool=0, visit=1)
@@ -966,7 +966,7 @@ def stock_settings():
 
 
 def more():
-    c = colour('more-grid', 'More: the nine items by every key, what cannot be done, the recipe card, MENU', 9)
+    c = colour('more-grid', 'More: the nine items by every key, what cannot be done, the recipe card, MENU', 10)
     c('wait:100', grid=0, can=411)
     for i in range(1, 9):
         c('sub-1', grid=i)
@@ -980,7 +980,7 @@ def more():
     c('up', grid=0, rail=0)
     c('up', grid=0, rail=0, fold=0)
     c('main+1', grid=0, dirty=0)
-    c('info', grid=0, place=9, view=0)
+    c('info', grid=0, place=10, view=0)
     c('delete', grid=0, sub=0)
     c(PICTURE, grid=0, fold=0, sub=0)
     c('sub-2', grid=2)
@@ -992,13 +992,13 @@ def more():
     c('on:item,2', grid=2)
     c('on:item,2', sub=0)
     c('down', grid=7)
-    c('down', rail=1, place=9)
+    c('down', rail=1, place=10)
     c('up', rail=0, grid=7)
     c('on:item,3', grid=3)
     c('ok', sub=1)
     for t in ('sub-1', 'sub+1', 'main+1', 'left', 'right', 'up', 'info', 'delete', PICTURE):
-        c(t, sub=1, place=9, dirty=0, rail=0)
-    c('menu', sub=0, place=9, rail=0)
+        c(t, sub=1, place=10, dirty=0, rail=0)
+    c('menu', sub=0, place=10, rail=0)
     c('on:item,3', sub=1)
     c('down', rail=1, sub=0)
     c('up', rail=0, sub=0)
@@ -1006,10 +1006,10 @@ def more():
     c('s1', visit=0, state='0x108')
     yield c
 
-    c = colour('more-name', 'New from this and Rename: the letters, both dials, the trash, empty and used names', 9)
+    c = colour('more-name', 'New from this and Rename: the letters, both dials, the trash, empty and used names', 10)
     c('on:item,0', sub=0, place=4, rail=0, message='Your copy: Portra 400 2')      # the first item is picked already
     c('wait:3000')
-    c('on:rail,9', place=9, copies=1, job=0, item=4, dirty=0)
+    c('on:rail,10', place=10, copies=1, job=0, item=4, dirty=0)
     c('on:item,5', grid=5)
     c('ok', sub=4, letter=0)
     c('sub+5', letter=0)
@@ -1031,16 +1031,16 @@ def more():
     c('ok', sub=4, message='Name already in use', copies=1)
     c('main+1', sub=4)
     c('ok', sub=0)
-    c('wait:3000', copies=1, job=0, place=9, item=4, message='Renamed')
+    c('wait:3000', copies=1, job=0, place=10, item=4, message='Renamed')
     c('wait:100', can='>0')
     c('ok', sub=4, letter=0)
-    c('menu', sub=0, place=9)
+    c('menu', sub=0, place=10)
     c('ok', sub=4)
     c('ok', sub=0, message='Name unchanged')
     c('wait:3000', copies=1)
     c('ok', sub=4)
     c('main+1', sub=4)
-    c('ok', sub=0, place=9)
+    c('ok', sub=0, place=10)
     c('wait:3000', copies=1, job=0, message='Renamed')
     c('on:item,6', grid=6)
     c('ok', sub=5, choice=0)
@@ -1057,17 +1057,17 @@ def more():
     c('menu', visit=0)
     yield c
 
-    c = colour('more-name-touch', 'The name screen and Delete? by touch', 9)
+    c = colour('more-name-touch', 'The name screen and Delete? by touch', 10)
     c('on:item,0', sub=0, place=4)
     c('wait:3000')
-    c('on:rail,9', place=9, copies=1, item=4)
+    c('on:rail,10', place=10, copies=1, item=4)
     c('on:item,5', grid=5)
     c('on:item,5', sub=4, letter=0)
     for i in (1, 3, 0):
         c(f'on:item,{i}', sub=4, letter=i)
-    c('on:rail,0', sub=4, place=9)                    # a name half written: OK or MENU
+    c('on:rail,0', sub=4, place=10)                    # a name half written: OK or MENU
     c(PICTURE, sub=4, fold=0)
-    c('menu', sub=0, place=9, copies=1)
+    c('menu', sub=0, place=10, copies=1)
     c('menu', rail=1)
     c('menu', place=0, item=4)
     c('delete', sub=5, choice=0)
@@ -1086,7 +1086,7 @@ def more():
     c = Case('gen-more-undo-fav', 'Undo changes, Favourite on and off, the favourite first in the list')
     c('sub+2', kind=0, item=0)
     c('main+2', item=2)
-    c('tool:9', place=9, can=411)
+    c('tool:10', place=10, can=411)
     c('on:item,4', grid=4)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
@@ -1094,7 +1094,7 @@ def more():
     c('main-1', item=-5)
     c('main-1', item=-5)
     c('main+1', item=2)                               # favourites first, after New recipe
-    c('tool:9', place=9)
+    c('tool:10', place=10)
     c('wait:100', grid=4)
     c('ok')
     c('wait:3000', job=0, message='Favourite updated')
@@ -1104,7 +1104,7 @@ def more():
     c('tool:4', place=4, param=12, dirty=0)
     own = c.keep()
     c('main+2', value='^' + own, dirty=1)
-    c('on:rail,9', place=9)
+    c('on:rail,10', place=10)
     c('wait:3000')
     c('on:item,2', grid=2, copies=1)
     c('ok', message='As it was opened')
@@ -1116,15 +1116,15 @@ def more():
     c('wait:2000', visit=0, state='0x108')
     yield c
 
-    c = colour('more-copy', 'Copy from: the setting and the look, both rows, only that setting changes', 9)
+    c = colour('more-copy', 'Copy from: the setting and the look, both rows, only that setting changes', 10)
     c('on:rail,4', place=4, tool=3, value=1)
     c('down', row=1, param=0)
     before = c.keep()
-    c('on:rail,9', place=9)
+    c('on:rail,10', place=10)
     c('on:item,1', grid=1)
     c('ok', sub=2, row=0)
     c('sub+12', now=1)                                # Base is not offered
-    c('sub-12', now=7)
+    c('sub-12', now=8)
     c('sub+12', now=1)
     c('sub-2', now=3)                                 # HSL
     c('down', row=1, rail=0)
@@ -1139,10 +1139,10 @@ def more():
     c('on:rail,4', place=4)
     c('wait:100', row=1, param=0, value=3)
     c('down', row=2, param=24, value=0)               # Velvia has no lightness; Portra's Yellow is +1
-    c('on:rail,9', place=9)
+    c('on:rail,10', place=10)
     c('on:item,1', grid=1)
     c('on:item,1', sub=2)
-    c('menu', sub=0, place=9)
+    c('menu', sub=0, place=10)
     c('ok', sub=2)
     c('down', row=1)
     c('down', rail=1, sub=0)
@@ -1150,7 +1150,7 @@ def more():
     c('menu', visit=0)
     yield c
 
-    c = colour('more-settings', 'Settings: the home profiles and the palette, by dial and touch, kept after closing', 9)
+    c = colour('more-settings', 'Settings: the home profiles and the palette, by dial and touch, kept after closing', 10)
     c('on:item,7', grid=7)
     c('ok', sub=3, row=0)
     c('sub+5', home=0)
@@ -1181,7 +1181,7 @@ def more():
     c('on:ctl,2', row=2)
     c('on:item,0,2', palette=0)
     c('on:item,1,2', palette=1)
-    c('ok', sub=0, place=9)
+    c('ok', sub=0, place=10)
     c('s1', visit=0, state='0x108')
     c('wait:3000', state='0x108')
     c('ok', state='0x403')
@@ -1273,7 +1273,7 @@ def longer():
 
     c = Case('gen-recipe-ok', 'On the Recipe screen OK shoots, as from anywhere (D90); the front dial and the trash do nothing')
     c('sub+2', kind=0)
-    c('tool:9', place=9)
+    c('tool:10', place=10)
     c('on:item,3', grid=3)
     c('ok', sub=1)
     c('main+1', sub=1, dirty=0)
@@ -1304,8 +1304,8 @@ def longer():
     c('ok', state='0x403')
     c('ok', state='0x418', visit=2)
     c('wait:900', kind=0)
-    c('tool:9', place=9)
-    c('down', grid=4)
+    c('tool:10', place=10)
+    c('down', grid=5)
     c('down', rail=1)
     c('ok', visit=0)
     c('wait:3000', state='0x108')
@@ -1418,13 +1418,13 @@ def photo():
     seen = c.keep()
     c('main+3', dirty=1)
     c('wait:1000', photo=3, photoSeen='^' + seen)          # an edit on the photo
-    c('on:rail,9', place=9)
+    c('on:rail,10', place=10)
     c('on:item,8', grid=8, sub=0)
     c('on:item,8', sub=8)
     c('wait:1000', photo=3, photoNum=2)
-    c('menu', sub=0, place=9)
+    c('menu', sub=0, place=10)
     c('ok', sub=8)
-    c('ok', sub=0, place=9)
+    c('ok', sub=0, place=10)
     c('s1', visit=0, state='0x108')
     yield c
     c = Case('gen-photo-none', 'No photo on the card: said so, and Live View again')

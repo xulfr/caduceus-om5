@@ -49,6 +49,7 @@ of a session.log list what can be touched on each screen.
 | `home`, `homeMono`, `palette` | More's Settings |
 | `message` | the line of text shown |
 | `photo` | a sum: 1 a photo is chosen, 2 it is on the screen, 4 work on it under way; from bit 8 why there is none (1 no JPEG on the card, 2 it cannot be read, 3 no memory, 4 not on this camera) |
+| `iso`, `isoYours` | the camera's ISO setting as the module saw it last (0 Auto, 256 a stop, 1280 is ISO 100; -1 not a photo mode); the photographer's own while a recipe's is on, -1 none held (D230). These two follow without a key |
 | `photoNum`, `photoSeen` | the number in the file's name; the state of the recipe it is coloured with (another number after a change) |
 
 The record is written when the strip draws. A background save (MENU or the rail after an edit) does not redraw, so
@@ -129,14 +130,15 @@ The tables above are for the tools. In a list the keys are these:
 | 6 | Colour grade | Wheels, Blend | the wheel, Luminance; in Blend: Blending, Balance | the four wheels: shadows, midtones, highlights, all (D101). A tap on another wheel (`on:wheel,N`) only picks it; a drag on a wheel sets hue and saturation (from the luminance row it goes to the wheel). Rear dial hue, front dial saturation (D104) |
 | 7 | Detail | 1 | the tile; for Halation and Glow Threshold under it. Front dial strength, rear dial grain's type (`now`) or the radius (D103, D105) | the tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity |
 | 8 | Effects | 1 | 1 | None, Vignette, Pin Hole, White Edge, Shade T+B, Shade L+R, Frame; a number on the first three effects only |
-| 9 | More | | | see below |
+| 9 | ISO | 1 | 1 | None, then the camera's values; `param` 106: 0 none, 1 L64, 2 L100, 3 200 .. 24 25600; either dial along it, trash None (D230) |
+| 10 | More | | | see below |
 
 For each number of each tool: up one, down past the minimum, up past the maximum, trash back to the look's own. HSL has 36,
 Tone 21, grade 14, mix 6.
 
 ### Mono tools
 Base (1, `now` = look + 8), Filter (2, None and eight filters, strength only with a filter), Toning (3, five, no number), Tone curve (4,
-two views: shadows, midtones, highlights, contrast), Detail (5, tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity), Effects (6, as colour), More (7).
+two views: shadows, midtones, highlights, contrast), Detail (5, tiles: Sharpness, Grain, with effects on also Halation, Glow, Clarity), Effects (6, as colour), ISO (7), More (8).
 
 ### A camera mode or ART filter
 Its settings (1, reached with Down): each row or slider of the mode shown; the front dial changes it when the mode has sliders, the rear dial

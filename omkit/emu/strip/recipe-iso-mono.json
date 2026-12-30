@@ -1,0 +1,18 @@
+{"name": "recipe-iso-mono", "about": "a black and white recipe's own ISO (D230): in force with OK, the photographer's own back in a colour recipe without one",
+ "steps": [
+  ["set:1701=2048"],
+  ["turn:sub+1", {"kind": 1}],
+  ["wait:600", {"iso": 2048, "isoYours": -1}],
+  ["main+1", {}],
+  ["down", {}],
+  ["on:rail,7", {"tool": 6}],
+  ["turn:sub-7", {"value": 7}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108", "iso": 1877, "isoYours": 2048}],
+  ["s1"], ["ok"],
+  ["ok", {"visit": 2}],
+  ["wait:900", {"visit": 2, "kind": 1, "iso": 1877}],
+  ["turn:sub+1", {"kind": 0}],
+  ["ok", {"visit": 0}],
+  ["wait:3000", {"state": "0x108", "iso": 2048, "isoYours": -1}]
+ ]}

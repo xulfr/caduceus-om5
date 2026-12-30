@@ -34,6 +34,7 @@ AREAS = [(re.compile(f'^(?:{names})$'), cases) for names, cases in (
     (r'su_(grade|wheel)|s\w+_wheel(_at)?|zone_row|grade_zone', 'grade-hue-touch gen-grade-sat gen-grade-lum'),
     (r'su_wb|ws_wb_\w+|wb_\w+|preview_wb', 'gen-wb'),
     (r'su_mix', 'gen-mix'),
+    (r'\w*iso(_\w+)?|IH_\w+', 'recipe-iso recipe-iso-mono'),           # D230: a recipe's own ISO
     (r'su_detail|su_tiles|grain_types|sharp_of', 'gen-detail gen-fx-colour'),
     (r'su_effects|effects_of|fx_send', 'gen-effects gen-fx-colour'),
     (r'su_(base|share|look_line)|sk_cycle|ws_blend_out|ws_cycle', 'gen-base gen-mono-base'),

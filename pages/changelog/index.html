@@ -27,12 +27,16 @@
 <section class="card">
 <h2 id="unreleased">Unreleased</h2>
 <ul>
+<li>A recipe can hold its own ISO for photos, colour and black and white (Studio, the ISO tool). The camera changes to it with the recipe, and your own ISO comes back with the
+  next recipe that has none, also after a power-off. The film ISOs in an OM-3's <code>FILMS.BIN</code> are read, and LookLab shows, edits and saves them. Once a recipe with an ISO is saved,
+  older versions cannot save to that recipe library: keep a copy of <code>STUDY2A.DAT</code> and <code>STUDY2B.DAT</code>. Not camera-tested.</li>
 <li>Photos remember their recipe: the camera writes its name and values into the EXIF User Comment of each new JPEG and ORF, and Studio takes that look
   off before it shows another one on the photo. <code>[CADCOLOR] remember = off</code> turns it off. Not camera-tested.</li>
 <li>Studio can develop a saved photo's own RAW with the recipe when the dial rests, with a close-up at full size. Off unless <code>[CADCOLOR] photo_raw = on</code>,
   until photos taken meanwhile have been checked on a camera. Not camera-tested.</li>
 <li>Studio is quicker: the picture follows a dial step at once, and the module starts sooner. A recipe changed while the camera still writes photos is
-  saved when it is done, in place of "Not saved"; "Saving to card" goes by itself. Several rare ways to lose or double a change are fixed. Not camera-tested.</li>
+  saved when it is done, in place of "Not saved"; "Saving to card" goes by itself. Several rare ways to lose or double a change are fixed, and a
+  renamed recipe is still the one in use after a power-off. Not camera-tested.</li>
 <li>No pink halo round a blown white light at negative Clarity. Not camera-tested.</li>
 <li>One card in several cameras: Studio reads the look file of Caduceus for OM-3 or E-P7 in that camera's own folder on the card
   (<code>OM3MOD</code>, <code>EP7MOD</code>), so nothing is copied. Those folders are never written to. <code>[CADCOLOR] other_looks</code> chooses or turns it off.

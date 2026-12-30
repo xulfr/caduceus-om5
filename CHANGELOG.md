@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A recipe can hold its own ISO for photos, colour and black and white (Studio, the ISO tool). The camera changes to it with the recipe, and your own ISO comes back with the
+  next recipe that has none, also after a power-off. The film ISOs in an OM-3's `FILMS.BIN` are read, and LookLab shows, edits and saves them. Once a recipe with an ISO is saved,
+  older versions cannot save to that recipe library: keep a copy of `STUDY2A.DAT` and `STUDY2B.DAT`. Not camera-tested.
 - Photos remember their recipe: the camera writes its name and values into the EXIF User Comment of each new JPEG and ORF, and Studio takes that look
   off before it shows another one on the photo. `[CADCOLOR] remember = off` turns it off. Not camera-tested.
 - Studio can develop a saved photo's own RAW with the recipe when the dial rests, with a close-up at full size. Off unless `[CADCOLOR] photo_raw = on`,

@@ -40,6 +40,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
   cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
+- **A recipe's own ISO** (card `@CARD@`, branch `claude/project-thread-wqmwv1`, D230-D234): the card of 28 December plus an ISO in a recipe. Host and emulator tests. **Not camera-tested.**
 
 ## Active work
 
@@ -48,7 +49,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
 3. OM Kit upstream PRs, from the fork `xulfr/omkit`: all merged but the rescue, #23, which waits for review. If its rule changes,
    replace `patches/0050` (D107).
 4. A library with an edited film in it is format 5: only CADCOLOR 0.66 and later (cards 0055 and 0056) read it. LookLab never opens the library, only look
-   files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work.
+   files. The developer tool `tools/profile-studio/camera-copies.mjs` takes formats 2 to 4: open work. A library with an ISO in a recipe is format 6 (CADCOLOR 0.74 and later).
 
 ## Open
 

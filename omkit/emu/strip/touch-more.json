@@ -2,15 +2,15 @@
  "steps": [
   ["turn:sub+2", {"kind": 0}],
   ["down"],
-  ["on:rail,9", {"place": 9, "rail": 0}],
+  ["on:rail,10", {"place": 10, "rail": 0}],
   ["on:item,1", {"grid": 1, "sub": 0}],
   ["on:item,1", {"sub": 2}],
-  ["menu", {"sub": 0, "place": 9}],
+  ["menu", {"sub": 0, "place": 10}],
   ["on:item,7", {"grid": 7, "sub": 0}],
   ["on:item,7", {"sub": 3}],
   ["menu", {"sub": 0}],
   ["on:item,0", {"grid": 0, "sub": 0}],
   ["on:item,0", {"sub": 0, "place": 4, "rail": 0}],
   ["wait:3000"],
-  ["on:rail,9", {"place": 9, "copies": 1, "job": 0, "dirty": 0}]
+  ["on:rail,10", {"place": 10, "copies": 1, "job": 0, "dirty": 0}]
  ]}

@@ -80,6 +80,8 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   cases `pick.py` gives. Not camera-tested.
   The combined card of 28 December (D180-D184, branch `claude/project-thread-ydtub0`): all of these, 0058 to 0062 (CADCOLOR 0.72, CADDRV 0.5); then its review (D200-D203, branch `claude/project-thread-6tl57r`), 0070 (CADCOLOR 0.73, CADDRV 0.6). Host tests and the emulator cases
   `pick.py` gives. Not camera-tested.
+  A recipe's own ISO (D230-D234, branch `claude/project-thread-wqmwv1`): the combined card with it (CADCOLOR 0.74, CADDRV 0.7, no new core patch). Host tests and emulator cases
+  (`recipe-iso`, `recipe-iso-mono`). Not camera-tested.
   The RAW preview card (D121-D126, branch `claude/project-thread-dd9yrj`): the photo card with a photo's own RAW in Studio (patch 0058, CADCOLOR 0.70, CADDRV 0.4). Host tests, the
   emulator cases `pick.py` gives, `raw_edit.py` and `studio_raw.mjs`. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.
