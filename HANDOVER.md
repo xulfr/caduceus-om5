@@ -41,6 +41,9 @@ on every step. Dated evidence goes to an archive page or a topic document.
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
 
+- **Focus stacking card** (`caduceus3-0070-3df918c8-stack-debug-effects-strip.zip`, branch `claude/project-thread-sescr1`): the combined card plus focus stacking with lenses off the
+  camera's list (D250, D251, CADDRV 0.7). **Not camera-tested**: steps F1 to F6, first in `omkit3/CAMERA-TRIAL.md`.
+
 ## Active work
 
 1. The combined card of 28 December waits for the owner's test. Its branch is merged to `main` only on the owner's go-ahead; merging also puts the new LookLab live.

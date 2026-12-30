@@ -82,4 +82,6 @@ The current line. The folder keeps its name from the 0.3.0 base; omkit3/DECISION
   `pick.py` gives. Not camera-tested.
   The RAW preview card (D121-D126, branch `claude/project-thread-dd9yrj`): the photo card with a photo's own RAW in Studio (patch 0058, CADCOLOR 0.70, CADDRV 0.4). Host tests, the
   emulator cases `pick.py` gives, `raw_edit.py` and `studio_raw.mjs`. Not camera-tested.
+  Focus stacking with more lenses (D250, D251, branch `claude/project-thread-sescr1`): the combined card with CADDRV 0.7 (`stack.c`). Host tests, `focus_stack.py` and the emulator cases
+  `pick.py` gives. Not camera-tested.
   The plan behind the cases: `STRIP-TEST-PLAN.md`.
