@@ -40,7 +40,7 @@ on every step. Dated evidence goes to an archive page or a topic document.
   cameras (D140-D142), the save line and the pink halo (D150, D151), Studio's speed and faults (D160-D168), the RAW preview in Studio, switched off (`photo_raw`, D121-D126, D183), and what they needed together (D180-D184). **Not camera-tested.** One list for all of it, the
   first section of `omkit3/CAMERA-TRIAL.md`. It takes the place of cards 0057-`fc88f5a3`, 0057-`0b9c9c59`, 0060-`e5b26db3`, 0061-`1b209dcd` and
   0058-`12642794`, whose branches (977lcz, sscdhe, 0nr5am, m0d1pr, dd9yrj; also 1c96qz) it holds.
-- **Crops and borders** (`caduceus3-0081-*-debug-effects-strip.zip`, branch `claude/project-thread-7gj61p`): the combined card plus XPan, 21:9, 5:4 and a border per recipe (D220-D226, patches 0080,
+- **Crops and borders** (`caduceus3-0081-23696237-debug-effects-strip.zip`, SHA-256 `f3b1a777…`, branch `claude/project-thread-7gj61p`): the combined card plus XPan, 21:9, 5:4 and a border per recipe (D220-D226, patches 0080,
   0081; [research](research/OM5II-CROPS-AND-BORDER-2026-12-30.md)). **Not camera-tested.** To combine it with a branch that adds a recipe field: both append to `RX_*`, `WP_*` and
   the `CUSTOM.DAT` version, so one of them is renumbered.
 

@@ -18,7 +18,7 @@ byte-identical to the 0.2.0 queue's, so the loader already on the camera stays a
 
 ## Crop modes and borders (30 December 2026)
 
-Card `caduceus3-0081-BUILD-debug-effects-strip.zip`: the combined card of 28 December (0070-`25cdf6e6`) plus photos in XPan, 21:9 and 5:4 and a white or black border per recipe
+Card `caduceus3-0081-23696237-debug-effects-strip.zip`: the combined card of 28 December (0070-`25cdf6e6`) plus photos in XPan, 21:9 and 5:4 and a white or black border per recipe
 (D220 to D226, core patches 0080 and 0081, CADCOLOR 0.76, CADDRV 0.7). Test 0070-`25cdf6e6` first if you have not: this card has all of it. **Not camera-tested**, and the emulator develops no
 picture, so crops and borders in real photos are seen here for the first time.
 
