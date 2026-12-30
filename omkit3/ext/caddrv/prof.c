@@ -95,7 +95,7 @@ static int still_variant_now(void)
     return 0;
 }
 
-static int ui_object_ok(void)
+int cad_ui_object_ok(void)
 {
     u32 o = *(volatile u32 *)UI_OBJ_PTR;
 
@@ -104,13 +104,13 @@ static int ui_object_ok(void)
 
 void cad_pm_read(void)
 {
-    if (x->cpu() == 0 && ui_object_ok())
+    if (x->cpu() == 0 && cad_ui_object_ok())
         cad_ui_call_read(ID_COLORTONE);
 }
 
 static int ui_select(u32 mode)
 {
-    if (x->cpu() != 0 || !ui_object_ok())
+    if (x->cpu() != 0 || !cad_ui_object_ok())
         return -3;
     if (!still_variant_now())
         return -4;
@@ -146,7 +146,7 @@ static int ui_offered(u32 mode, int ask)
         return -4;
     if (!ask)
         return 1;
-    if (!ui_object_ok())
+    if (!cad_ui_object_ok())
         return -3;
     f = *(volatile u32 *)(UI_VT + 36);
     if (f < CODE_LO && f != UI_SELECTABLE)
@@ -429,6 +429,7 @@ static void on_ui_read(omk_ev *ev, void *data, void *ctx)
     (void)ctx;
     cad_pm_late();                          /* a screen opened before the hooks: its entry, late (pmkey.c) */
     cad_raw_gui();
+    cad_stack_gui();
     if (d->value) {
         ui_mode_seen = d->value;
         ui_raw_seen = cad_setting_read(ID_COLORTONE) + 1;

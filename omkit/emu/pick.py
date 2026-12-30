@@ -76,6 +76,7 @@ PHOTO, PHOTO_FILES = 'gen-photo gen-photo-none', {'photojpg.c', 'photojpg.h', 'p
 FILES = [(re.compile(f), cases) for f, cases in (
     (r'omkit3/ext/caddrv/fx\.c', ('gen-fx-colour', 'omkit-camera-stillsfx', '')),
     (r'omkit3/ext/caddrv/raw(shot|photo)?\.[ch]|omkit/emu/raw_edit\.py', ('apply', '', '')),   # and omkit/emu/raw_edit.py and studio_raw.mjs, their own runs
+    (r'omkit3/ext/caddrv/stack\.[ch]|omkit/emu/focus_stack\.py', ('apply', '', '')),   # and omkit/emu/focus_stack.py, its own run
     (r'omkit3/ext/caddrv/prof\.c', ('apply gen-apply-mono unticked-modes', 'omkit-camera-card', 'studio-scp-dest')),
     (r'omkit3/ext/caddrv/draw\.c', ('menu-shooting', 'omkit-caddrawt-draw', '')),
     (r'omkit3/ext/caddrv/(visit|pmkey|main)\.[ch]', ('s1-call menu-shooting gen-evf', 'omkit-cadkeyt-keys omkit-camera-card',

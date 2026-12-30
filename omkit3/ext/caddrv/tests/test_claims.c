@@ -8,6 +8,7 @@
 #include "omk_types.h"
 #include "uitime.h"
 #include "pmkey.h"
+#include "stack.h"
 
 #define LO 0x60e3c000u
 #define HI 0x60e3e000u
@@ -93,6 +94,8 @@ int main(void)
     CHECK((c = find("word", 0x612a162c)) && c->word == 0x60f17b99);         /* raw.c KEY_WORD, END_WORD, START_WORD */
     CHECK((c = find("word", 0x60bb5d78)) && c->word == 0x608e3130);
     CHECK((c = find("word", 0x60bb5d90)) && c->word == 0x608e35bb);
+    CHECK((c = find("word", STACK_WORD)) && c->word == STACK_STOCK);        /* stack.c: the branch's two bytes alone, to NOPs */
+    CHECK((STACK_STOCK ^ STACK_ANY) >> 16 == 0 && (STACK_ANY & 0xffff) == 0xcbcb && (STACK_STOCK & 0xff) == 0xc9);
     CHECK(find("region", 0x620c8984));                                         /* draw.c TP_CB */
     CHECK(find("region", 0xa407f540 - 0x40000000) && find("region", 0xa407f540 - 0x40000000 + 0x7fffc));   /* prof.c */
     /* the timer's words: each declared, together the stock time at every site */

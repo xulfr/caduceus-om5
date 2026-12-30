@@ -4,7 +4,7 @@
  * declares (res/claims.txt), committed as ext_init's last step - and core's own platform events and services
  * (omk_om5m2.h, omk_draw.h) where core holds the site; the modules' side as the service "caddrv.ui" and four named
  * events. Without the card file the camera runs as stock OMKit.
- * Settings ([CADDRV] in OMKIT.INI): touch = hold | pass, touch_log = on (draw.c). */
+ * Settings ([CADDRV] in OMKIT.INI): touch = hold | pass, touch_log = on (draw.c); focus_stack = on | off (stack.c). */
 #include "cad.h"
 #include "omk_om5m2.h"
 #include "pmkey.h"
@@ -167,6 +167,8 @@ int ext_init(const omk_api *a, omk_mod *m, const omk_ext_api *t)
         return 3;                           /* words switched later: the timeout, the trash button, the mode names, touch */
     if (cad_raw_reserve())                  /* optional: without it the camera's RAW editing is its own */
         LOG(OMK_LOG_WARN, "no profiles in the RAW editing of Play: the firmware's code there is not as expected");
+    if (cad_stack_reserve())                /* optional: without it focus stacking keeps the camera's list of lenses */
+        LOG(OMK_LOG_WARN, "focus stacking: the camera's own list of lenses, no site for the change");
     entry = cad_entry_install();            /* optional: without it Studio opens from the screen's own keys only */
     if (entry)
         LOG(OMK_LOG_WARN, "no entry from the control panel (%d)", entry);
