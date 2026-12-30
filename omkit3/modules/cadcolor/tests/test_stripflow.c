@@ -9,6 +9,9 @@
 #endif
 
 #define EQ(a,b) do{int a_=(int)(a),b_=(int)(b);if(a_!=b_){fprintf(stderr,"%s:%d: %s is %d, not %d\n",__FILE__,__LINE__,#a,a_,b_);failed++;}}while(0)
+static u32 crop_fake;static int crop_in,crop_none;
+static int crop_set_fake(omk_mod *m,u32 c){(void)m;crop_fake=c;return 0;}
+static u32 crop_state_fake(void){return crop_none?CADDRV_NO_CROP:crop_fake|(crop_fake&&crop_in?OMK_CROP_IN_FORCE:0);}
 static int K(u32 key){int r=press_raw(key,0);if(key==OMK_KEY_OK||key==OMK_KEY_MENU)press_raw(key==OMK_KEY_OK?OMK_KEY_OK_UP:OMK_KEY_MENU_UP,0);return r;}
 static void rear(int n){press_raw(OMK_KEY_DIAL_REAR,n);}
 static void front(int n){press_raw(OMK_KEY_DIAL_FRONT,n);}
@@ -31,7 +34,7 @@ static void side(int n){for(;n;n+=n<0?1:-1)K(n<0?OMK_KEY_LEFT:OMK_KEY_RIGHT);}
 static void view_to(int v){for(int i=0;i<3 && sk_view()!=v;i++)K(OMK_KEY_INFO);CHECK(sk_view()==v);}
 static void row_top(void){for(int i=0;i<6 && sk_row()>0;i++)K(OMK_KEY_UP);}
 static void row_at(int r){row_top();down(r);CHECK(sk_row()==r && !SK.rail);}
-static void more_at(int i){place(sk_places()-1);K(OMK_KEY_UP);up(1);rear(-8);rear(i);CHECK(sk_more() && !SK.rail && SK.grid==i);}
+static void more_at(int i){place(sk_places()-1);K(OMK_KEY_UP);up(1);rear(-9);rear(i);CHECK(sk_more() && !SK.rail && SK.grid==i);}
 static int touch(int x,int y,int what){omk_ev_pm_key d={0};d.key=OMK_KEY_TOUCH;d.steps=what;d.x=(u16)x;d.y=(u16)y;return shelf_keys(&d);}
 static int tap(int kind,int idx,int sector){    /* the middle of what a finger can reach of it */
     struct st_hit h;int n=0,sx=0,sy=0;
@@ -261,6 +264,15 @@ static void colour_flow(void){
     K(OMK_KEY_INFO);CHECK(!sk_view());down(1);CHECK(SK.rail);snapshot("rail_detail");up(1);CHECK(sk_at()==4);
     ws_effects_on=0;tool(WT_DETAIL);CHECK(strip_picks(0,WT_DETAIL,0,0)==2 && sk_at()==1);snapshot("detail_off");ws_effects_on=1;
     tool(WT_FX);rear(1);CHECK(val(WP_EFFECT)==1);front(-2);snapshot("fx");
+    {                                       /* the border (D223): one number under the effect, whichever dial, the effect as it was */
+        int e=val(WP_EFFECT),v=val(WP_SHADING);
+        down(1);CHECK(sk_row()==1 && sk_param()==WP_BORDER && !SK.rail && !val(WP_BORDER));snapshot("border_none");
+        front(3);CHECK(val(WP_BORDER)==3);snapshot("border");rear(1);CHECK(val(WP_BORDER)==4);side(-1);CHECK(val(WP_BORDER)==3);
+        front(-20);CHECK(val(WP_BORDER)==-5 && val(WP_EFFECT)==e && val(WP_SHADING)==v);snapshot("border_black");
+        K(OMK_KEY_DELETE);CHECK(!val(WP_BORDER) && val(WP_EFFECT)==e);
+        front(2);up(1);K(OMK_KEY_DELETE);CHECK(!val(WP_EFFECT) && val(WP_BORDER)==2);
+        down(2);CHECK(SK.rail);snapshot("rail_border");K(OMK_KEY_DELETE);CHECK(!val(WP_BORDER));K(OMK_KEY_UP);row_top();
+    }
     rear(20);CHECK(val(WP_EFFECT)==ws_effect_count()-1);front(1);snapshot("fx_last");
     rear(-6);K(OMK_KEY_DELETE);
     for(int t=0;t<WT_COUNT;t++){            /* one line, each tool */
@@ -296,6 +308,15 @@ static void more_flow(void){
     rear(-3);CHECK(style.home[0]==0);rear(1);CHECK(style.home[0]==1);snapshot("settings");rear(-1);
     down(2);rear(-9);rear(1);CHECK(studio_palette_now()==1);snapshot("settings_pal");rear(-1);rear(pal);
     down(1);CHECK(SK.rail && SK.sub==SB_NONE);K(OMK_KEY_UP);
+    /* the photo's shape (D220): the core's, set at the turn, whatever the recipe */
+    more_at(SI_CROP);snapshot("more_crop");K(OMK_KEY_OK);CHECK(SK.sub==SB_CROP);snapshot("crop_off");
+    crop_in=1;front(1);CHECK(crop_fake==OMK_CROP_XPAN && SK.crop==(OMK_CROP_XPAN|OMK_CROP_IN_FORCE));snapshot("crop");
+    rear(1);CHECK(crop_fake==OMK_CROP_21_9);side(1);CHECK(crop_fake==OMK_CROP_5_4);front(4);CHECK(crop_fake==OMK_CROP_5_4);
+    crop_in=0;side(-1);CHECK(crop_fake==OMK_CROP_21_9);snapshot("crop_waits");
+    K(OMK_KEY_DELETE);CHECK(!crop_fake);front(1);K(OMK_KEY_OK);CHECK(!SK.sub && SK.more);snapshot("more_crop_on");
+    K(OMK_KEY_OK);down(1);CHECK(SK.rail && !SK.sub);K(OMK_KEY_UP);CHECK(crop_fake==OMK_CROP_XPAN && !wsd.dirty);
+    more_at(SI_CROP);K(OMK_KEY_OK);crop_none=1;K(OMK_KEY_INFO);front(1);CHECK(crop_fake==OMK_CROP_XPAN);K(OMK_KEY_MENU);
+    more_at(SI_CROP);CHECK(!(SK.can>>SI_CROP&1));snapshot("more_crop_none");K(OMK_KEY_OK);CHECK(!SK.sub);crop_none=0;crop_fake=0;
     more_at(SI_NEW);snapshot("more_new");K(OMK_KEY_OK);rest();
     CHECK(library.count==2 && !sk_lib() && !SK.more && !SK.rail && wsd.src==imported+1 && named(imported+1,"AB 2"));
     to_lists();CHECK(view.cursor==imported+1);
@@ -400,6 +421,9 @@ static void mono_strip_flow(void){
     CHECK(mono.draft.v[MC_HALATION]==2 && mono.draft.v[MC_GLOW]==1 && mono.draft.v[MC_CLARITY]==-2);snapshot("m_glow");
     mono_effects_on=0;CHECK(sk_at()==1);snapshot("m_detail_off");down(1);CHECK(SK.rail);mono_effects_on=1;
     tool(MT_FX);rear(1);front(-2);CHECK(mono.draft.v[MC_SHADING]!=0);snapshot("m_fx");
+    down(1);CHECK(sk_param()==MC_BORDER);front(-2);rear(-1);CHECK(mono.draft.v[MC_BORDER]==-3 && mono.draft.v[MC_SHADING]!=0 && mono.dirty);
+    snapshot("m_border");K(OMK_KEY_DELETE);CHECK(!mono.draft.v[MC_BORDER]);front(-9);CHECK(mono.draft.v[MC_BORDER]==-5);front(9);CHECK(mono.draft.v[MC_BORDER]==4);
+    front(-4);up(1);
     for(int t=0;t<MT_COUNT;t++){static char n[32];tool(t);row_top();K(OMK_KEY_UP);CHECK(SK.fold);snprintf(n,sizeof(n),"m_fold_%d",t);snapshot(n);K(OMK_KEY_DOWN);}
     more_at(SI_RECIPE);snapshot("m_more");K(OMK_KEY_OK);snapshot("m_recipe");K(OMK_KEY_MENU);
     more_at(SI_COPY);K(OMK_KEY_OK);down(1);rear(2);snapshot("m_copy");K(OMK_KEY_OK);CHECK(!SK.sub);
@@ -662,6 +686,28 @@ static void saving_flow(void){
     K(OMK_KEY_MENU);CHECK(!visit && !wake_at);rest();open_visit();to_lists();wipe();
 }
 static int strip_sharp(omk_mod *m,u32 p,s32 value){(void)m;CHECK(p>=OMK_PROF_COLOR(1) && p<=OMK_PROF_COLOR(3) && value<=0 && value>=-7);return 0;}
+/* MONOFX.DAT: the monochrome profiles' effects, the border among them (D223): version 3 only with one, version 2 read */
+static omk_file mfx_file;
+static omk_file *mfx_open(omk_mod *m,const char *name,const char *mode)
+{
+    if(strcmp(name,MFX_FILE))return open_file(m,name,mode);
+    if(*mode=='w')mfx_file.len=0;
+    mfx_file.pos=0;return *mode=='r'&&!mfx_file.len?NULL:&mfx_file;
+}
+static void mono_fx_flow(omk_api *a)
+{
+    signed char was[PROFILES][MFX_N];
+    memcpy(was,mono_fx,sizeof(was));memset(mono_fx,0,sizeof(mono_fx));
+    a->file_open=mfx_open;
+    mono_fx[1][MFX_PINHOLE]=2;mono_fx_write(0);EQ(mfx_file.len,4+PROFILES*MFX_V2);EQ(mfx_file.data[3],'2');
+    memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[1][MFX_PINHOLE],2);
+    mono_fx[2][MFX_BORDER]=-4;mono_fx_write(0);EQ(mfx_file.len,4+PROFILES*MFX_N);EQ(mfx_file.data[3],'3');
+    memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[2][MFX_BORDER],-4);EQ(mono_fx[1][MFX_PINHOLE],2);EQ(mono_fx_of(mono_fx[2]).border,-4);
+    mfx_file.data[4+PROFILES*MFX_N-1]=6;    /* out of range: that profile's row is left out */
+    memset(mono_fx,0,sizeof(mono_fx));mono_fx_read();EQ(mono_fx[2][MFX_BORDER],0);EQ(mono_fx[1][MFX_PINHOLE],2);
+    a->file_open=open_file;memcpy(mono_fx,was,sizeof(was));
+    signed char x[RX_COUNT]={0};x[RX_BORDER]=3;EQ(fx_of(x).border,3);EQ(fx_of(0).border,0);
+}
 int STRIP_MAIN(void){
     omk_api fake={.file_open=open_file,.file_read=read_file,.file_write=write_file,
         .file_close=close_file,.card_busy=card,.log=logger,.alloc=reserve,.free=release,
@@ -672,7 +718,7 @@ int STRIP_MAIN(void){
     static caddrv_ui cadfake={.version=CADDRV_SVC_VERSION,.size=sizeof(caddrv_ui),
         .visit_begin=begin,.visit_now=now,.visit_end=end_visit,.prof_sharp=strip_sharp,.ui_draw=draw,
         .prof_read=read_cells,.prof_write=write_cells,.pm_select=select_mode,.pm_mode=picture_mode,.pm_natural=natural_fake,
-        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake};
+        .pm_stock_now=stock_now_fake,.prof_effects=effects_fake,.pm_stock=stock_list,.pm_custom=dial_fake,.pm_name=name_fake,.visit_wake=wake_fake,.pm_listed=listed_fake,.crop_set=crop_set_fake,.crop_state=crop_state_fake};
     static u8 tables[OMK_ISPB_SIZE];static s16 adjustments[3][256];static u16 tone_nodes[256];
     (void)studio_main;
     ui_ini="strip";
@@ -681,7 +727,7 @@ int STRIP_MAIN(void){
     ws_autosave_on=1;ws_base_on=ws_effects_on=mono_effects_on=1;ws_art_on=1;
     block=tables;deltas=adjustments;tone=tone_nodes;shown=OMK_PROF_COLOR(1);
     names_flow();looks_flow();options_flow();rail_flow();colour_flow();more_flow();shoot_flow();half_press_flow();new_flow();mono_strip_flow();stock_strip_flow();unticked_flow();
-    touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();random_flow();
+    touch_strip_flow();number_flow();first_tool_flow();ack_flow();saving_flow();home_flow();random_flow();mono_fx_flow(&fake);
     free(frame);free(looks);
     if(failed)return 1;
     puts("ok");return 0;

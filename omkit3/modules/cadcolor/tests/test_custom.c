@@ -51,14 +51,14 @@ static void file(void)
     a[3].k = 2;
     a[3].index = 1;
     n = cm_pack(a, buf);
-    CHECK(n == CM_FILE_MAX);
+    CHECK(n == 8 + CM_SLOTS * CM_STATE_V9);
     CHECK(cm_parse(buf, n, 3, b) == 0 && !memcmp(a, b, sizeof(a)));
     CHECK(cm_parse(buf, n - 1, 3, b) == -1 && !b[1].used);  /* torn */
     buf[0] = 'X';
     CHECK(cm_parse(buf, n, 3, b) == -1);
     buf[0] = 'C';
     CHECK(cm_parse(buf, n, 2, b) == 0 && b[1].used && !b[3].used);   /* k 2 over max_k 2: dropped */
-    buf[8 + 1 * sizeof(struct cm_state) + offsetof(struct cm_state, curve)] = RC_POINTS + 1;
+    buf[8 + 1 * CM_STATE_V9 + offsetof(struct cm_state, curve)] = RC_POINTS + 1;
     CHECK(cm_parse(buf, n, 3, b) == 0 && !b[1].used && b[3].used);
 }
 
@@ -66,7 +66,7 @@ static void file(void)
 static void mono_file(void)
 {
     struct cm_state a[3], b[3];
-    u8 buf[8 + 3 * sizeof(struct cm_state)], v1[8 + 3 * CM_STATE_V1];
+    u8 buf[8 + 3 * CM_STATE_V9], v1[8 + 3 * CM_STATE_V1];
     u32 n, i, j;
 
     memset(a, 0, sizeof(a));
@@ -83,7 +83,7 @@ static void mono_file(void)
     CHECK(n == sizeof(buf) && buf[4] == 9);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].mono.on && b[2].mono.filter == 3 &&
           b[2].mono.level == 3 && b[2].mono.toning == 1 && !b[1].mono.on);
-    buf[8 + 2 * sizeof(struct cm_state) + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
+    buf[8 + 2 * CM_STATE_V9 + offsetof(struct cm_state, mono) + 1] = 9;   /* a filter out of range */
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 3, 3, b) == 0 && b[2].used && !b[2].mono.on && !b[2].mono.filter);
     /* version 1: the same records cut before the mono */
     memcpy(v1, buf, 8);
@@ -102,7 +102,7 @@ static void mono_file(void)
 static void grain_type_file(void)
 {
     struct cm_state a[2], b[2];
-    u8 buf[8 + 2 * sizeof(struct cm_state)], v2[8 + 2 * CM_STATE_V2];
+    u8 buf[8 + 2 * CM_STATE_V9], v2[8 + 2 * CM_STATE_V2];
     signed char x[RX_COUNT];
     u32 n, i, j;
 
@@ -122,7 +122,7 @@ static void grain_type_file(void)
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 7 && b[1].mono.filter == 2);
-    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more)] = RX_GRAIN_TYPES;     /* out of range: 0 */
+    buf[8 + CM_STATE_V9 + offsetof(struct cm_state, x_more)] = RX_GRAIN_TYPES;     /* out of range: 0 */
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(x[RX_GRAIN] == 2 && x[RX_GRAIN_TYPE] == 0);
@@ -140,7 +140,7 @@ static void grain_type_file(void)
 static void base_file(void)
 {
     struct cm_state a[2], b[2];
-    u8 buf[8 + 2 * sizeof(struct cm_state)], v3[8 + 2 * CM_STATE_V3];
+    u8 buf[8 + 2 * CM_STATE_V9], v3[8 + 2 * CM_STATE_V3];
     signed char x[RX_COUNT];
     u32 n, i, j;
 
@@ -156,11 +156,11 @@ static void base_file(void)
         cm_x_set(&a[i], x);
     }
     n = cm_pack_n(a, 2, CM_KIND_CURRENT, buf);
-    CHECK(n == sizeof(buf) && buf[4] == 9 && CM_STATE_V3 + 3 + RX_RGB_N + RX_GRADE_N + 3 + FILM_BYTES == sizeof(struct cm_state) && CM_STATE_V5 + RX_GRADE_N + 3 + FILM_BYTES == sizeof(struct cm_state) && CM_STATE_V6 + 3 + FILM_BYTES == sizeof(struct cm_state) && CM_STATE_V7 + 1 + FILM_BYTES == sizeof(struct cm_state));
+    CHECK(n == sizeof(buf) && buf[4] == 9 && CM_STATE_V3 + 3 + RX_RGB_N + RX_GRADE_N + 3 + FILM_BYTES == CM_STATE_V9 && CM_STATE_V5 + RX_GRADE_N + 3 + FILM_BYTES == CM_STATE_V9 && CM_STATE_V6 + 3 + FILM_BYTES == CM_STATE_V9 && CM_STATE_V7 + 1 + FILM_BYTES == CM_STATE_V9);
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_BASE] == RXB_MUTED && x[RX_BASE2] == RXB_VIVID && x[RX_BASE_MIX] == 3 && x[RX_GRAIN_TYPE] == 5);
-    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_BASE_MIX - CM_X] = 11;   /* out of range */
+    buf[8 + CM_STATE_V9 + offsetof(struct cm_state, x_more) + RX_BASE_MIX - CM_X] = 11;   /* out of range */
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(!x[RX_BASE] && !x[RX_BASE2] && !x[RX_BASE_MIX] && x[RX_GRAIN_TYPE] == 5);
@@ -180,7 +180,7 @@ static void base_file(void)
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_RGB] == 4 && x[RX_RGB + 14] == -10);
-    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_RGB - CM_X] = 11;
+    buf[8 + CM_STATE_V9 + offsetof(struct cm_state, x_more) + RX_RGB - CM_X] = 11;
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(!x[RX_RGB] && x[RX_RGB + 14] == -10);
@@ -204,7 +204,7 @@ static void base_file(void)
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_GR_HUE] == 30 && x[RX_GR_SAT] == 4 && x[RX_GR_FINE + 1] == -1);
-    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_GR_FINE - CM_X] = 2;
+    buf[8 + CM_STATE_V9 + offsetof(struct cm_state, x_more) + RX_GR_FINE - CM_X] = 2;
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(!x[RX_GR_HUE] && !x[RX_GR_SAT] && !x[RX_GR_FINE + 1]);
@@ -216,7 +216,7 @@ static void base_file(void)
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_PINHOLE] == 3 && x[RX_WHITE_EDGE] == 5);
-    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_PINHOLE - CM_X] = 6;
+    buf[8 + CM_STATE_V9 + offsetof(struct cm_state, x_more) + RX_PINHOLE - CM_X] = 6;
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(!x[RX_PINHOLE] && x[RX_WHITE_EDGE] == 5);
@@ -239,7 +239,7 @@ static void base_file(void)
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0);
     cm_x_get(&b[1], x);
     CHECK(x[RX_ART] == RX_ART_EFFECTS && x[RX_WHITE_EDGE] == 5);
-    buf[8 + sizeof(struct cm_state) + offsetof(struct cm_state, x_more) + RX_ART - CM_X] = RX_ART_EFFECTS + 1;
+    buf[8 + CM_STATE_V9 + offsetof(struct cm_state, x_more) + RX_ART - CM_X] = RX_ART_EFFECTS + 1;
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && b[1].used);
     cm_x_get(&b[1], x);
     CHECK(!x[RX_ART] && x[RX_WHITE_EDGE] == 5);
@@ -264,6 +264,25 @@ static void base_file(void)
     CHECK(cm_parse_n(buf, n, CM_KIND_CURRENT, 2, 2, b) == 0 && !memcmp(b[1].cells, a[1].cells, FILM_CELLS));
     cm_x_get(&b[1], x);
     CHECK(film_id_get(x + RX_FILM) == 0x89abcdefu && x[RX_WHITE_EDGE] == 5);
+    /* the border (file version 10): only then a new version, which a card from before does not read; out of range, none */
+    CHECK(buf[4] == 9 && n == 8 + 2 * CM_STATE_V9);
+    x[RX_BORDER] = -4;
+    cm_x_set(&a[0], x);
+    {
+        static u8 v10[8 + 2 * sizeof(struct cm_state)];
+        u32 k = cm_pack_n(a, 2, CM_KIND_CURRENT, v10);
+        CHECK(k == sizeof(v10) && v10[4] == 10 && cm_parse_n(v10, k, CM_KIND_CURRENT, 2, 2, b) == 0 && !memcmp(a, b, sizeof(b)));
+        cm_x_get(&b[0], x);
+        CHECK(x[RX_BORDER] == -4 && film_id_get(x + RX_FILM) == 0x89abcdefu);
+        v10[8 + sizeof(struct cm_state) - 1] = 6;
+        CHECK(cm_parse_n(v10, k, CM_KIND_CURRENT, 2, 2, b) == 0 && b[0].used);
+        cm_x_get(&b[0], x);
+        CHECK(!x[RX_BORDER]);
+        a[0].used = 0;                      /* an empty record's does not count */
+        CHECK(cm_pack_n(a, 2, CM_KIND_CURRENT, v10) == 8 + 2 * CM_STATE_V9);
+        a[0].used = 1;
+        cm_x_set(&a[0], x);
+    }
     {
         static u8 v8[8 + 2 * CM_STATE_V8];
         memcpy(v8, buf, 8);

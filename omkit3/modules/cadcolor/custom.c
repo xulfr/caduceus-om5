@@ -24,36 +24,44 @@ unsigned cm_seen(struct cm_track *t, unsigned now, int linked)
     return a;
 }
 
-static const u8 magic[5] = {'C', 'D', 'C', 'M', 9};
+static const u8 magic[5] = {'C', 'D', 'C', 'M', 10};
+
+static signed char *cm_x_at(struct cm_state *s, u32 i)
+{
+    return i < CM_X ? &s->x[i] : i < CM_X_END ? &s->x_more[i - CM_X] : &s->x_end[i - CM_X_END];
+}
 
 void cm_x_get(const struct cm_state *s, signed char x[RX_COUNT])
 {
     for (u32 i = 0; i < RX_COUNT; i++)
-        x[i] = i < CM_X ? s->x[i] : s->x_more[i - CM_X];
+        x[i] = *cm_x_at((struct cm_state *)s, i);
 }
 
 void cm_x_set(struct cm_state *s, const signed char x[RX_COUNT])
 {
     for (u32 i = 0; i < RX_COUNT; i++)
-        if (i < CM_X)
-            s->x[i] = x[i];
-        else
-            s->x_more[i - CM_X] = x[i];
+        *cm_x_at(s, i) = x[i];
 }
 
 u32 cm_pack_n(const struct cm_state *s, u32 n, u8 kind, u8 *buf)
 {
-    u32 len = 0, i;
+    u32 len = 0, i, j, size = CM_STATE_V9;
 
     for (i = 0; i < sizeof(magic); i++)
         buf[len++] = magic[i];
+    for (i = 0; i < n; i++)
+        for (j = 0; j < sizeof(s[i].x_end); j++)
+            if (s[i].used && s[i].x_end[j])
+                size = sizeof(s[i]);
+    if (size == CM_STATE_V9)
+        buf[4] = 9;
     buf[len++] = kind;
     buf[len++] = 0;
     buf[len++] = 0;
     for (i = 0; i < n; i++) {
         const u8 *p = (const u8 *)&s[i];
 
-        for (u32 j = 0; j < sizeof(s[i]); j++)
+        for (j = 0; j < size; j++)
             buf[len++] = s[i].used ? p[j] : 0;
     }
     return len;
@@ -71,8 +79,10 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
     for (i = 0; i < sizeof(magic) - 1; i++)
         if (buf[i] != magic[i])
             return -1;
-    if (buf[4] == 9)
+    if (buf[4] == 10)
         size = sizeof(*s);
+    else if (buf[4] == 9)                   /* before the border */
+        size = CM_STATE_V9;
     else if (buf[4] == 8)                   /* before the films */
         size = CM_STATE_V8;
     else if (buf[4] == 7)                   /* before the ART effect */
@@ -122,6 +132,8 @@ int cm_parse_n(const u8 *buf, u32 len, u8 kind, u32 n, u32 max_k, struct cm_stat
                 s[i].x_more[j - CM_X] = 0;
         if (s[i].x_more[RX_ART - CM_X] < 0 || s[i].x_more[RX_ART - CM_X] > RX_ART_EFFECTS)
             s[i].x_more[RX_ART - CM_X] = 0;     /* the ART effect: out of range, none */
+        if (s[i].x_end[RX_BORDER - CM_X_END] < -RX_BORDER_MAX || s[i].x_end[RX_BORDER - CM_X_END] > RX_BORDER_MAX)
+            s[i].x_end[RX_BORDER - CM_X_END] = 0;
         for (j = RX_RGB; j < RX_RGB + RX_RGB_N; j++)     /* the R G B curves: out of range, straight */
             if (s[i].x_more[j - CM_X] < -RX_RGB_MAX || s[i].x_more[j - CM_X] > RX_RGB_MAX)
                 s[i].x_more[j - CM_X] = 0;

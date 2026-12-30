@@ -1938,7 +1938,7 @@ static void draw_mono_live(struct display_list *d,const struct studio_style *s)
         struct recipe r;struct ws_ctl c[WS_CTLS];
         for(unsigned i=0;i<sizeof(r);i++)((unsigned char *)&r)[i]=0;
         r.x[RX_SHADING]=ui->draft.v[MC_SHADING];r.x[RX_PINHOLE]=ui->draft.v[MC_PINHOLE];
-        r.x[RX_WHITE_EDGE]=ui->draft.v[MC_WEDGE];r.x[RX_ART]=ui->draft.v[MC_ART];
+        r.x[RX_WHITE_EDGE]=ui->draft.v[MC_WEDGE];r.x[RX_ART]=ui->draft.v[MC_ART];r.x[RX_BORDER]=ui->draft.v[MC_BORDER];
         int nc=ws_controls(WT_FX,0,c),vs=sel;
         if(sel>=1){vs=0;for(int i=1;i<nc;i++)if(!ws_ctl_hidden(c,i,&r)){vs=i;break;}}
         if(sel<0)vs=-1;

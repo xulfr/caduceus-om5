@@ -46,7 +46,7 @@ static void clear(struct studio_archive *a){for(u32 i=0;i<sizeof(*a);i++)((u8 *)
 #define V2_FORMAT 2
 #define BLEND_BYTES (2*COPY_BYTES+1+STUDIO_ADJ_V1)
 /* The workspace's adjustment of format v2 field i */
-static int field_adj(int i){return i>=RX_FILM?-1:   /* no adjustment of its own */
+static int field_adj(int i){return i==RX_BORDER?WP_BORDER:i>=RX_FILM?-1:   /* no adjustment of its own */
                                i>=RX_BASE?WP_BASE+i-RX_BASE:i==RX_GRAIN_TYPE?WP_GRAIN_TYPE:i==RX_WB?WP_WBMODE:i==RX_KELVIN?WP_KELVIN:i==RX_GRAIN?WP_GRAIN:
                                i==RX_GRAIN_COLOUR?WP_GRAIN_COLOUR:i==RX_CLARITY?WP_CLARITY:i==RX_SHADING?WP_SHADING:
                                i>=RX_GND?WP_GND+i-RX_GND:WP_HALATION+i-RX_HALATION;}

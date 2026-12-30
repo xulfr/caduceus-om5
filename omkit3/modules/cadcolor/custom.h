@@ -20,6 +20,7 @@
 #define CM_KIND_LINKS 0
 #define CM_KIND_CURRENT 1
 #define CM_X 16                             /* the format v2 fields in a version 1 or 2 record */
+#define CM_X_END (RX_FILM + RX_FILM_N)      /* ... before the later ones, which follow the film's cells */
 
 /* R5-9: a Monochrome recipe held by Color Creator - its filter as the colour tables' grey rows and its toning as their
  * tints (the rest of it is the recipe's look and effects). on 0: colour */
@@ -39,13 +40,15 @@ struct cm_state {
     signed char x[CM_X];                    /* the format v2 fields a version 1 or 2 record has (RX_* below CM_X) */
     struct rx_curve curve;
     struct cm_mono mono;                    /* file version 2; 0 in a version 1 record */
-    signed char x_more[RX_COUNT - CM_X];    /* the fields from CM_X on: file version 3 RX_GRAIN_TYPE, version 4 also
+    signed char x_more[CM_X_END - CM_X];    /* the fields from CM_X on: file version 3 RX_GRAIN_TYPE, version 4 also
                                                RX_BASE..RX_BASE_MIX, version 5 RX_RGB's, version 6 RX_GRADE's,
                                                version 7 RX_PINHOLE, RX_WHITE_EDGE, version 8 RX_ART, version 9 RX_FILM;
                                                0 before */
     signed char cells[FILM_CELLS];          /* file version 9: the look's camera settings (film.h), for its film's tables */
+    signed char x_end[RX_COUNT - CM_X_END]; /* the fields after the film's: file version 10 RX_BORDER */
 };
-#define CM_STATE_V8 (sizeof(struct cm_state) - FILM_CELLS - (RX_COUNT - RX_FILM))   /* a version 8 record's length */
+#define CM_STATE_V9 (sizeof(struct cm_state) - (RX_COUNT - CM_X_END))      /* a version 9 record's length */
+#define CM_STATE_V8 (CM_STATE_V9 - FILM_CELLS - (CM_X_END - RX_FILM))   /* a version 8 record's length */
 #define CM_STATE_V7 (CM_STATE_V8 - (RX_FILM - RX_ART))                      /* a version 7 record's length */
 #define CM_STATE_V6 (CM_STATE_V8 - (RX_FILM - RX_PINHOLE))                  /* a version 6 record's length */
 #define CM_STATE_V5 (CM_STATE_V8 - (RX_FILM - RX_GRADE))                    /* a version 5 record's length */
@@ -70,7 +73,8 @@ struct cm_track {
 /* What to do on seeing custom mode now (0..4; above 4 counts as 0); linked: now has a link. 0 - nothing (no change) */
 unsigned cm_seen(struct cm_track *t, unsigned now, int linked);
 
-/* The file: "CDCM", version 9 (1 to 8 read too, each without the fields that came after it, above), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
+/* The file: "CDCM", version 10, or 9 when no record has a field past the film's: a card from before reads that (1 to 9
+ * read, each without the fields that came after it, above), 3 bytes 0, then CM_SLOTS records. cm_pack: its length (buf CM_FILE_MAX). cm_parse: 0 read,
  * else -1; a record out of range (k >= max_k, a curve over RC_POINTS) is dropped (used 0) */
 #define CM_FILE_MAX (8 + CM_SLOTS * sizeof(struct cm_state))
 u32 cm_pack(const struct cm_state links[CM_SLOTS], u8 *buf);

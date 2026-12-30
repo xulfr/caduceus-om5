@@ -816,6 +816,8 @@ static omk_prof_fx fx_of(const signed char *x)
         /* core API 51; round 49: art_effects only; rounds 53/54: all but Star Light always (core 0080, 0081) */
         fx.art = (u8)(x[RX_ART] <= 0 || x[RX_ART] > RX_ART_EFFECTS || (!ws_art_on && ws_art_we(x[RX_ART]) >= WE_GATED) ? 0 :
                       x[RX_ART]);
+        fx.border = (signed char)(x[RX_BORDER] < -RX_BORDER_MAX ? -RX_BORDER_MAX :
+                                  x[RX_BORDER] > RX_BORDER_MAX ? RX_BORDER_MAX : x[RX_BORDER]);
     }
     if (x) {
         if (x[RX_GRAIN] > 0 && x[RX_GRAIN] <= RX_GRAIN_MAX) {     /* film grain: no colour noise (owner, round 22; a
@@ -835,7 +837,8 @@ static void fx_send(u32 k, const signed char *x)
     int rc;
 
     rc = cad->prof_effects(self, cc_home ? OMK_PROF_CC : OMK_PROF_COLOR(k + 1), &fx);
-    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge || fx.art))
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.grain || fx.clarity || fx.shading || fx.gnd || fx.pinhole || fx.white_edge || fx.art ||
+               fx.border))
         api->log(self, OMK_LOG_WARN, "%s %u: effects kept, not rendered (%d)", dest_word(), k + 1, rc);
 }
 
@@ -1223,9 +1226,10 @@ static void renamed_step(void)
 /* D47: the effects of ours each Monochrome Profile holds - its look's halation, glow, Pin Hole and White Edge (mono.h,
  * not cells), and its shading for the masks - given to CADDRV (prof_effects: core's still effects, key 12) and kept
  * over a power-off in MONOFX.DAT ("MFX1", then a row of MFX_N bytes a profile). Not linked to C1..C4. D70: "MFX2"
- * adds Clarity and the Effects tab's ART effect (an "MFX1" file still read: those two 0) */
+ * adds Clarity and the Effects tab's ART effect (an "MFX1" file still read: those two 0);
+ * "MFX3" the border, written only when a profile has one: a card from before reads the rest */
 #define MFX_FILE "MONOFX.DAT"
-enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_V1, MFX_CLARITY = MFX_V1, MFX_ART, MFX_N };
+enum { MFX_HALATION, MFX_GLOW, MFX_PINHOLE, MFX_WEDGE, MFX_SHADING, MFX_V1, MFX_CLARITY = MFX_V1, MFX_ART, MFX_V2, MFX_BORDER = MFX_V2, MFX_N };
 static signed char mono_fx[PROFILES][MFX_N];
 static volatile int mfx_job;
 
@@ -1246,6 +1250,7 @@ static omk_prof_fx mono_fx_of(const signed char m[MFX_N])
                   m[MFX_ART]);
     fx.pinhole = (u8)m[MFX_PINHOLE];
     fx.white_edge = (u8)m[MFX_WEDGE];
+    fx.border = m[MFX_BORDER];
     fx.shading = m[MFX_SHADING];            /* CADDRV gives it only with a mask: alone it is the camera's own */
     return fx;
 }
@@ -1256,7 +1261,7 @@ static void mono_fx_send(u32 k)
     int rc;
 
     rc = cad->prof_effects ? cad->prof_effects(self, OMK_PROF_MONO(k + 1), &fx) : -2;
-    if (rc && (fx.optics[0] || fx.optics[1] || fx.clarity || fx.pinhole || fx.white_edge || fx.art))
+    if (rc && (fx.optics[0] || fx.optics[1] || fx.clarity || fx.pinhole || fx.white_edge || fx.art || fx.border))
         api->log(self, OMK_LOG_WARN, "monochrome profile %u: effects kept, not rendered (%d)", k + 1, rc);
 }
 
@@ -1264,19 +1269,25 @@ static void mono_fx_write(void *arg)
 {
     u8 b[4 + PROFILES * MFX_N] = {'M', 'F', 'X', '2'};
     omk_file *f;
-    u32 w = 0;
+    u32 w = 0, row = MFX_V2, n;
 
     (void)arg;
     mfx_job = 0;
     for (u32 k = 0; k < PROFILES; k++)
-        for (u32 i = 0; i < MFX_N; i++)
-            b[4 + k * MFX_N + i] = (u8)mono_fx[k][i];
+        if (mono_fx[k][MFX_BORDER]) {
+            row = MFX_N;
+            b[3] = '3';
+        }
+    for (u32 k = 0; k < PROFILES; k++)
+        for (u32 i = 0; i < row; i++)
+            b[4 + k * row + i] = (u8)mono_fx[k][i];
+    n = 4 + PROFILES * row;
     f = api->file_open(self, MFX_FILE, "w");
     if (f) {
-        w = api->file_write(f, b, sizeof(b));
+        w = api->file_write(f, b, n);
         api->file_close(f);
     }
-    if (w != sizeof(b))
+    if (w != n)
         api->log(self, OMK_LOG_WARN, "studio: %s not written", MFX_FILE);
 }
 
@@ -1289,6 +1300,7 @@ static void mono_fx_values(const struct mono_look *l, signed char v[MFX_N])
     v[MFX_SHADING] = l->v[MC_SHADING];
     v[MFX_CLARITY] = l->v[MC_CLARITY];
     v[MFX_ART] = l->v[MC_ART];
+    v[MFX_BORDER] = l->v[MC_BORDER];
 }
 
 /* After an apply of look l to Monochrome Profile k: its effects, given and kept when they change */
@@ -1329,7 +1341,7 @@ static void mono_fx_read(void)
         return;
     n = api->file_read(f, b, sizeof(b));
     api->file_close(f);
-    row = n == 4 + PROFILES * MFX_N && b[3] == '2' ? MFX_N : n == 4 + PROFILES * MFX_V1 && b[3] == '1' ? MFX_V1 : 0;
+    row = n == 4 + PROFILES * MFX_N && b[3] == '3' ? MFX_N : n == 4 + PROFILES * MFX_V2 && b[3] == '2' ? MFX_V2 : n == 4 + PROFILES * MFX_V1 && b[3] == '1' ? MFX_V1 : 0;
     if (!row || b[0] != 'M' || b[1] != 'F' || b[2] != 'X') {
         api->log(self, OMK_LOG_WARN, "studio: %s not read (%u bytes)", MFX_FILE, n);
         return;
@@ -1345,6 +1357,7 @@ static void mono_fx_read(void)
         ok &= v[MFX_SHADING] >= -5 && v[MFX_SHADING] <= 5;
         ok &= v[MFX_CLARITY] >= -5 && v[MFX_CLARITY] <= 5;
         ok &= v[MFX_ART] >= 0 && v[MFX_ART] <= RX_ART_EFFECTS;
+        ok &= v[MFX_BORDER] >= -RX_BORDER_MAX && v[MFX_BORDER] <= RX_BORDER_MAX;
         for (i = 0; i < MFX_N; i++)
             any |= i != MFX_SHADING && v[i] != 0;
         if (!ok)
@@ -2397,6 +2410,7 @@ static int mono_to_cc(const struct mono_look *l,const char *name)
     r.x[RX_WHITE_EDGE]=l->v[MC_WEDGE];
     r.x[RX_CLARITY]=l->v[MC_CLARITY];      /* D70 */
     r.x[RX_ART]=l->v[MC_ART];
+    r.x[RX_BORDER]=l->v[MC_BORDER];
     if(mode_now()!=OMK_PROF_CC){             /* FW-4: in this OK press */
         rc=cad->pm_select(self,OMK_PROF_CC);
         if(rc){mono.message=rc==-4?"Not in this shooting mode":"Picture mode not changed";return rc;}

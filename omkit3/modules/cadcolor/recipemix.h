@@ -27,6 +27,7 @@
  *    the blend's shares are A's x (100 - w) + B's x w, and it keeps the two largest (a tie: the lower mode first), the
  *    second's share of those two rounded to tens (0: none);
  *  - the film (RX_FILM): the larger share's, a film or none - two films' tables are not blended;
+ *  - the ART effect and the border: the larger share's, or the other's when one has none;
  * Monochrome recipes are not mixed (their filter and toning are discrete). */
 #ifndef RECIPEMIX_H
 #define RECIPEMIX_H
@@ -80,7 +81,10 @@
                                                endian, 0 none (the camera's own colours). Any value is taken: a film not
                                                on the card. Chosen with Start from or Blend with, not a setting of its own */
 #define RX_FILM_N 4
-#define RX_COUNT 52
+#define RX_BORDER 52                        /* a border on the picture (core.stills_fx 4): -5..-1 black, 1..5 white, wider the
+                                               further from 0; 0 none - Live View and the JPEG */
+#define RX_BORDER_MAX 5
+#define RX_COUNT 53
 #define RX_GRAIN_TYPES 11
 #define RX_BASE_MIX_MAX 10
 #define RX_GND_MAX 3
@@ -134,6 +138,8 @@ int recipe_mix(const struct recipe *a, const struct recipe *b, int w, struct rec
 int recipe_check(const struct recipe *r);
 /* The format v2 fields alone out of their ranges: 0 none, else the first bad field + 1 */
 int rx_check(const signed char x[RX_COUNT]);
+/* A border's value as "White 3", "Black 1", "None"; buf of 8 */
+const char *ws_border_text(int x, char *buf);
 
 /* One effect (strength, radius, threshold) of A and B at w: out */
 void mix_effect(const signed char a[3], const signed char b[3], int w, signed char out[3]);

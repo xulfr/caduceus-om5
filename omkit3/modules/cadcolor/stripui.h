@@ -15,9 +15,9 @@ int strip_views(int mono,int t)
 }
 int strip_rows(int mono,int t,int view,int pick)
 {
-    if(mono)return t==MT_BASE?2:1;
+    if(mono)return t==MT_BASE||t==MT_FX?2:1;
     switch(t){
-    case WT_BASE:case WT_WB:case WT_MIX:return 2;     /* WB's grid: the grid, Mode */
+    case WT_BASE:case WT_WB:case WT_MIX:case WT_FX:return 2;     /* WB's grid: the grid, Mode; Effects: the effect, the border */
     case WT_TONE:return WS_CHANNELS;
     case WT_COLOUR:return view==2?2:3;      /* the wheel (hue and saturation, a dial each), Lightness */
     case WT_SPLIT:return 2;                 /* the wheel, Luminance; Blending, Balance */
@@ -56,6 +56,7 @@ int strip_colour_param(int t,int view,int row,int pick,const struct recipe *v)
     case WT_DETAIL:
         return pick==0?WP_SHARP:pick==1?WP_GRAIN:pick==4?WP_CLARITY:(pick==2?WP_HALATION:WP_GLOW)+(row?2:0);
     default:{
+        if(row)return WP_BORDER;
         int e=ws_effect(v);
         return e==WE_VIGNETTE?WP_SHADING:e==WE_PINHOLE?WP_PINHOLE:e==WE_WEDGE?WP_WEDGE:-1;}
     }
@@ -79,7 +80,7 @@ int strip_mono_param(int t,int view,int row,int pick,const struct mono_look *l)
     case MT_TONING:return -1;
     case MT_TONE:return tone[strip_at(pick,4)];
     case MT_DETAIL:return detail[strip_at(pick,5)];
-    default:return mono_strength_control(l);
+    default:return row?MC_BORDER:mono_strength_control(l);
     }
 }
 
@@ -206,7 +207,7 @@ static unsigned su_used(const struct studio_style *s,const struct recipe *v)
         u|=(unsigned)(s->mono_ui->mixb>=0)<<MT_BASE|(unsigned)(l->v[MC_FILTER]!=0)<<MT_FILTER|(unsigned)(l->v[MC_TONING]!=0)<<MT_TONING;
         u|=(unsigned)((l->v[MC_SHADOW]|l->v[MC_MID]|l->v[MC_HIGH]|l->v[MC_CONTRAST])!=0)<<MT_TONE;
         u|=(unsigned)((l->v[MC_SHARP]|l->v[MC_GRAIN]|(mono_effects_on?l->v[MC_HALATION]|l->v[MC_GLOW]|l->v[MC_CLARITY]:0))!=0)<<MT_DETAIL;
-        return u|(unsigned)(mono_effect(l)!=WE_NONE)<<MT_FX;
+        return u|(unsigned)(mono_effect(l)!=WE_NONE||l->v[MC_BORDER])<<MT_FX;
     }
     int k=0;
     for(int i=0;i<12;i++)k|=v->look.sat[i]|v->v[EV_HUE+i]|v->v[EV_LIGHT+i];
@@ -222,7 +223,7 @@ static unsigned su_used(const struct studio_style *s,const struct recipe *v)
     u|=(unsigned)(k!=0)<<WT_SPLIT;
     k=v->v[EV_SHARP]|v->x[RX_GRAIN];if(ws_effects_on)k|=v->x[RX_HALATION]|v->x[RX_GLOW]|v->x[RX_CLARITY];
     u|=(unsigned)(k!=0)<<WT_DETAIL;
-    return u|(unsigned)(ws_effect(v)!=WE_NONE)<<WT_FX;
+    return u|(unsigned)(ws_effect(v)!=WE_NONE||v->x[RX_BORDER])<<WT_FX;
 }
 static void su_rail(struct display_list *d,const struct studio_style *s,unsigned used)
 {
@@ -567,6 +568,7 @@ static const char *su_explain(const struct studio_style *s,int g,const char *nam
     static char b[64];
     const struct strip_ui *u=&s->strip;
     int n=0,none=u->kind!=SK_STOCK&&s->page!=ST_LIBRARY&&(u->kind==SK_MONO?s->mono_ui->source:s->ws->src)<0;
+    if(g==SI_CROP)return u->can>>g&1?"The photo's shape, for every recipe: XPan, 21:9, 5:4.":"This card's OMKit has no crops.";
     if(g==SI_PHOTO)return s->photo_can?"On a photo from the card, not on Live View.":"This card's OMKit cannot show photos.";
     if(!(u->can>>g&1)){
         if(u->kind==SK_STOCK)return g==SI_UNDO?"Nothing changed since you opened it.":"Not for the camera's own modes.";
@@ -1167,24 +1169,35 @@ static void su_detail(struct display_list *d,const struct studio_style *s,const 
     su_head2(d,s,274,"Detail",su_details[k],type?"":parts>1?su_parts[1]:0,type?type:parts>1?part[1].val:0,su_parts[su.row?2:0],part[su.row?2:0].val);
     su_tiles(d,t,n,part,parts,type,ty);
 }
-static void su_effects(struct display_list *d,const struct studio_style *s,int e,const char *val)
+/* Row 0 the effect: the rear dial's choice, the front dial's strength. Row 1 the border (D223), one number: black to the
+ * left, white to the right, wider from the middle */
+static void su_effects(struct display_list *d,const struct studio_style *s,int e,int border,const char *val)
 {
     static const char *const names[WE_COUNT]={"None","Vignette","Pin Hole","White Edge","Shade T+B","Shade L+R","Frame","Soft Focus","Blur T+B","Blur L+R","Star Light"};
     int n=ws_effect_count(),a=e-3;
     if(a>n-7)a=n-7;
     if(a<0)a=0;
-    su_scrim(d,278);
-    su.note=e>=WE_PLANNER?"Shows in stills only":0;
-    su_head(d,s,304,"Effects",ws_effect_names[strip_at(e,WE_COUNT)],0,val);
+    static const char *const rn[1]={"Border"};
+    unsigned c[12];
+    int row=su.row,hot=su.hot&&row;
+    su_scrim(d,238);
+    su.note=row?(border?"In Live View and the JPEG":0):e>=WE_PLANNER?"Shows in stills only":0;
+    su_head(d,s,264,"Effects",row?"Border":ws_effect_names[strip_at(e,WE_COUNT)],row,val);
     for(int i=0;i<7&&a+i<n;i++){
-        int x=28+i*95,k=a+i,on=k==e;
-        effect_swatch(d,x,328,88,62,k,on,0);
-        if(on)su_edge(d,x-3,325,94,68,8,su.hot?T_CREAM:T_MUTED,su.hot?12:5);else su_box(d,x,328,88,62,6,T_BG,0x50);
-        su_mid(d,x+44,416,12,92,on?T_CREAM:T_MUTED,names[k]);
-        hit_add(x-3,322,95,104,HIT_ITEM,k,-1,0,0,0,0);
+        int x=28+i*95,k=a+i,on=k==e,q=su.hot&&!row;
+        effect_swatch(d,x,284,88,62,k,on,0);
+        if(on)su_edge(d,x-3,281,94,68,8,q?T_CREAM:T_MUTED,q?12:5);else su_box(d,x,284,88,62,6,T_BG,0x50);
+        su_mid(d,x+44,368,12,92,on?T_CREAM:T_MUTED,names[k]);
+        hit_add(x-3,278,95,98,HIT_ITEM,k,-1,0,0,0,0);
     }
-    if(a>0)st_tri(d,14,359,6,3,T_MUTED);
-    if(a+7<n)st_tri(d,706,359,6,1,T_MUTED);
+    if(a>0)st_tri(d,14,315,6,3,T_MUTED);
+    if(a+7<n)st_tri(d,706,315,6,1,T_MUTED);
+    su.row--;su_rows(d,rn,1,409,40);su.row++;
+    if(st_nhits)st_hits[st_nhits-1].a.idx=1;     /* the name is row 1's */
+    su_ramp(c,12,0x101216u,0x5a6378u,0xf4f6fau);
+    su_txt(d,158,409,13,50,T_MUTED,"Black");su_txt(d,644,409,13,50,T_MUTED,"White");
+    su_track(d,216,404,412,c,12,12,g_pos(border,-RX_BORDER_MAX,RX_BORDER_MAX),1,hot);
+    su_bar_hit(216,404,412,1,-1,-RX_BORDER_MAX,RX_BORDER_MAX);
 }
 
 /* ---- the mono tools ---- */
@@ -1275,7 +1288,7 @@ static void su_mono(struct display_list *d,const struct studio_style *s)
         su_head(d,s,274,"Detail",su_details[su.pick],0,o[su.pick].val);
         su_tiles(d,o,n,&o[su.pick],1,0,0);
         break;}
-    default:su_effects(d,s,mono_effect(l),val);
+    default:su_effects(d,s,mono_effect(l),l->v[MC_BORDER],val);
     }
 }
 
@@ -1285,11 +1298,38 @@ static const char *su_edited(const struct studio_style *s)      /* the recipe in
     if(s->strip.kind==SK_MONO)return s->mono_ui->source>=0&&s->mono_names?s->mono_names[s->mono_ui->source]:"New recipe";
     return s->ws_title;
 }
+/* The photo's shape (D220): the camera's own, or a crop of ours over the shape it is made from */
+static const struct { const char *name,*chip,*waits; short w,h; } su_crops[OMK_CROPS]={{"Off","Crop",0,96,72},
+    {"XPan 65:24","Crop: XPan","Waits for Image Aspect 16:9 and a photo mode",96,36},{"21:9","Crop: 21:9","Waits for Image Aspect 16:9 and a photo mode",96,41},
+    {"5:4","Crop: 5:4","Waits for Image Aspect 4:3 and a photo mode",90,72}};
+static int su_crop_at(const struct strip_ui *u){return u->crop==CADDRV_NO_CROP?0:strip_at((int)(u->crop&OMK_CROP_MASK),OMK_CROPS);}
+static void su_crop(struct display_list *d,const struct studio_style *s)
+{
+    int at=su_crop_at(&s->strip),in=s->strip.crop&OMK_CROP_IN_FORCE&&s->strip.crop!=CADDRV_NO_CROP;
+    su_scrim(d,260);
+    if(su.hot){
+        int x=28+display_advance(15,"Crop")+18,right=su_ok(d,287,"Done");
+        su_txt(d,28,288,15,100,T_MUTED,"Crop");g_dial_sign(d,x,289,0,T_CREAM);su_txt(d,x+30,288,20,160,T_CREAM,su_crops[at].name);
+        x+=48+su_adv(20,su_crops[at].name,160);
+        const char *m=s->message?s->message:!at?"The camera's own Image Aspect":in?"The JPEG; the RAW keeps it all":su_crops[at].waits;
+        su_txt(d,x,287,14,right-x-8,s->message?su_said(s->message):at&&!in?T_ALERT:T_MUTED,m);
+    }
+    for(int i=0;i<OMK_CROPS;i++){           /* each in the whole sensor's outline */
+        int x=28+i*168,on=i==at,w=su_crops[i].w,h=su_crops[i].h;
+        su_box(d,x,312,160,108,8,on?T_RAISED:T_SURFACE,on?255:0xd0);
+        if(on)su_edge(d,x,312,160,108,8,su.hot?T_CREAM:T_MUTED,su.hot?10:5);
+        su_box(d,x+32,320,96,72,2,T_BG,255);su_edge(d,x+32,320,96,72,2,T_LINE,4);
+        if(i)su_box(d,x+80-w/2,356-h/2,w,h,1,on?T_CREAM:T_MUTED,0x50);
+        su_edge(d,x+80-w/2,356-h/2,w,h,2,on?T_CREAM:T_MUTED,8);
+        su_mid(d,x+80,411,14,150,on?T_CREAM:T_MUTED,su_crops[i].name);
+        hit_add(x-4,308,168,116,HIT_ITEM,i,-1,-1,0,0,0);
+    }
+}
 static void su_more(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
     const struct strip_ui *u=&s->strip;
     const char *n[SI_COUNT]={"New from this","Copy a tool in","Undo changes","Recipe card",s->starred?"Unfavourite":"Favourite","Rename",
-                             u->restore?"Restore":"Delete","Settings","Photo"},*name;
+                             u->restore?"Restore":"Delete","Settings","Photo",su_crops[su_crop_at(u)].chip},*name;
     int g=strip_at(u->grid,SI_COUNT),can=u->can>>g&1;
     su_scrim(d,258);
     if(su.hot){                             /* what it is about, and what the item picked does to it */
@@ -1312,6 +1352,13 @@ static void su_more(struct display_list *d,const struct studio_style *s,const st
 }
 /* What a recipe is, on one screen (D96): its colours, its curve and a line for each other tool. INFO in a list, where the
  * front dial pages through them; and from More, the recipe being edited */
+static void su_and_border(char val[40],int *n,int border)       /* the effect's line: the border after it, or alone */
+{
+    char b[8];
+    if(!border)return;
+    if(val[0]=='N'&&val[1]=='o'){val[0]=0;*n=0;}else ln_put(val,40,n,", ");
+    ln_put(val,40,n,ws_border_text(border,b));ln_put(val,40,n," border");
+}
 static void su_card(struct display_list *d,const struct studio_style *s,const struct recipe *v)
 {
     static const char *const cl[6]={"WB","Colour grade","Grain","Sharpness","Effect","Base"},
@@ -1337,7 +1384,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
         if(l->v[MC_FILTER]){ln_put(val[0],40,&n[0]," ");ln_put(val[0],40,&n[0],mono_text(MC_LEVEL,l->v[MC_LEVEL],m));}
         ln_put(val[1],40,&n[1],mono_text(MC_TONING,l->v[MC_TONING],m));ln_put(val[2],40,&n[2],mono_text(MC_GRAIN,l->v[MC_GRAIN],m));
         ln_put(val[3],40,&n[3],mono_text(MC_SHARP,l->v[MC_SHARP],m));
-        ln_put(val[4],40,&n[4],ws_effect_names[mono_effect(l)]);
+        ln_put(val[4],40,&n[4],ws_effect_names[mono_effect(l)]);su_and_border(val[4],&n[4],l->v[MC_BORDER]);
         if(!lib){
             ln_put(val[5],40,&n[5],s->ws_base);
             if(s->mono_ui->mixb>=0){ln_put(val[5],40,&n[5]," + ");ln_put(val[5],40,&n[5],s->ws_blend);}
@@ -1359,6 +1406,7 @@ static void su_card(struct display_list *d,const struct studio_style *s,const st
         ln_num(val[3],40,&n[3],v->v[EV_SHARP],1);
         int e=ws_effect(v),p=strip_colour_param(WT_FX,0,0,0,v);
         ln_put(val[4],40,&n[4],ws_effect_names[e]);if(p>=0){ln_put(val[4],40,&n[4]," ");ln_put(val[4],40,&n[4],ws_text(v,p,b));}
+        su_and_border(val[4],&n[4],v->x[RX_BORDER]);
         film=s->film?s->film(v):0;
         if(film)ln_put(val[5],40,&n[5],film->name);          /* D111: what it is made on */
         else if(!lib){
@@ -1497,7 +1545,7 @@ static void su_railed(struct display_list *d,const struct studio_style *s,const 
     b[0]=0;
     if(s->strip.kind==SK_STOCK){
         name=at==2?"More":"Its settings";w=at==2?"":s->stock_ed&&s->stock_ed->title?s->stock_ed->title:"";
-    }else if(s->strip.more){name="More";w="new from this, copy a tool in, rename, settings";}
+    }else if(s->strip.more){name="More";w="new from this, copy a tool in, crop, settings";}
     else if(s->strip.kind==SK_MONO){
         const struct mono_look *l=&s->mono_ui->draft;char m[8];int q[6];
         name=su_mono_tools[strip_at(t,MT_COUNT)];
@@ -1505,7 +1553,7 @@ static void su_railed(struct display_list *d,const struct studio_style *s,const 
         else if(t==MT_FILTER)w=l->v[MC_FILTER]?mono_text(MC_FILTER,l->v[MC_FILTER],m):"None";
         else if(t==MT_TONING)w=mono_text(MC_TONING,l->v[MC_TONING],m);
         else if(t==MT_TONE){mono_tone(l,q);w=curve_word(q);}
-        else if(t==MT_FX)w=ws_effect_names[mono_effect(l)];
+        else if(t==MT_FX)w=l->v[MC_BORDER]&&!mono_effect(l)?"Border":ws_effect_names[mono_effect(l)];
         else{ln_put(b,40,&n,"Sharpness ");ln_num(b,40,&n,l->v[MC_SHARP],1);ln_put(b,40,&n,", grain ");ln_put(b,40,&n,mono_text(MC_GRAIN,l->v[MC_GRAIN],m));}
     }else{
         name=cn[strip_at(at,WT_COUNT+2)];
@@ -1530,8 +1578,8 @@ static int su_top(const struct studio_style *s)
     if(s->strip.more||(k==SK_STOCK&&s->strip.stk==2))return 256;
     if(k==SK_STOCK)return 276;
     t=k==SK_MONO?s->mono_ui->tool:s->ws_tool;
-    if(k==SK_MONO)return t==MT_TONE?(su.view?262:234):t==MT_DETAIL?246:276;
-    return (t==WT_COLOUR&&su.view==2)||(t==WT_WB&&su.view)?178:t==WT_TONE?234:t==WT_SPLIT&&!su.view?178:t==WT_DETAIL?246:276;
+    if(k==SK_MONO)return t==MT_TONE?(su.view?262:234):t==MT_FX?236:t==MT_DETAIL?246:276;
+    return (t==WT_COLOUR&&su.view==2)||(t==WT_WB&&su.view)?178:t==WT_TONE?234:t==WT_FX?236:t==WT_SPLIT&&!su.view?178:t==WT_DETAIL?246:276;
 }
 /* Where the strip is, in words: the tool, what is picked and its row, the number. 1 - nothing to pick there */
 struct su_words { const char *tool, *pick, *row, *val; };
@@ -1547,7 +1595,7 @@ static int su_say(const struct studio_style *s,const struct recipe *v,struct su_
         tool=su_mono_tools[strip_at(t,MT_COUNT)];
         val=p==SP_SHARE?(s->mono_ui->mixb>=0?su_share(s->mono_ui->share):0):su_mono_val(l,p);
         pick=t==MT_BASE?(su.row?s->ws_blend:s->ws_base):t==MT_FILTER?mono_text(MC_FILTER,l->v[MC_FILTER],b):t==MT_TONING?mono_text(MC_TONING,l->v[MC_TONING],b):
-             t==MT_TONE?tone[su.pick]:t==MT_FX?ws_effect_names[mono_effect(l)]:su_details[su.pick];
+             t==MT_TONE?tone[su.pick]:t==MT_FX?(su.row?"Border":ws_effect_names[mono_effect(l)]):su_details[su.pick];
     }else{
         static const char *const mix[3]={"Red","Green","Blue"},*const mr[2]={"hue","strength"},*const gr[2]={"saturation","luminance"},*const hr[3]={"hue","saturation","lightness"},
                           *const ch[4]={0,"red","green","blue"},*const gl[3]={"strength","radius","threshold"};
@@ -1564,7 +1612,7 @@ static int su_say(const struct studio_style *s,const struct recipe *v,struct su_
         case WT_SPLIT:pick=su_zones[su.view?4+su.row:su.pick];row=su.view?0:gr[su.row];solo=1;break;
         case WT_DETAIL:pick=su_details[su.pick];
             row=su.pick==1?"strength":su.pick==2||su.pick==3?gl[su.row?2:0]:0;solo=1;break;
-        default:pick=ws_effect_names[ws_effect(v)];
+        default:pick=su.row?"Border":ws_effect_names[ws_effect(v)];solo=su.row;
         }
     }
     o->tool=tool;o->pick=pick;o->row=row;o->val=val;
@@ -1622,6 +1670,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     }
     if(u->sub==SB_NAME){su_name(d,s);su_under(d,s,lib);return;}
     if(u->sub==SB_SETTINGS){su_settings(d,s);if(u->rail)su_railed(d,s,&v,258);su_rail(d,s,0);return;}
+    if(u->sub==SB_CROP){su_crop(d,s);if(u->rail)su_railed(d,s,&v,258);su_rail(d,s,0);return;}
     if(u->sub==SB_PHOTO){su_photo(d,s,lib);if(u->rail)su_railed(d,s,&v,278);if(!lib||u->kind==SK_STOCK)su_rail(d,s,0);return;}
     if((lib&&u->kind!=SK_STOCK)||(u->kind==SK_STOCK&&!u->stk)){
         if(u->kind==SK_STOCK)su_modes(d,s);
@@ -1650,7 +1699,7 @@ static void strip_frame(struct display_list *d,const struct studio_style *s)
     case WT_MIX:su_mix(d,s,&v);break;
     case WT_SPLIT:su_grade(d,s,&v);break;
     case WT_DETAIL:su_detail(d,s,&v);break;
-    default:{static char b[16];su_effects(d,s,ws_effect(&v),su_text(&v,strip_colour_param(WT_FX,0,0,0,&v),b));}
+    default:{static char b[16];su_effects(d,s,ws_effect(&v),v.x[RX_BORDER],su_text(&v,strip_colour_param(WT_FX,0,su.row,0,&v),b));}
     }
     if(u->rail)su_railed(d,s,&v,su_top(s));
     if(!fold)su_rail(d,s,used);

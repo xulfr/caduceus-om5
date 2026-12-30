@@ -12,8 +12,9 @@
 #include "omk_api.h"
 
 #define CADDRV_SVC "caddrv.ui"
-#define CADDRV_SVC_VERSION 7                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
-                                               7: raw_photo_* */
+#define CADDRV_SVC_VERSION 8                /* 2: prof_effects; 3: visit_wake; 4: pm_listed; 5: raw_look, raw_ready; 6: raw_note;
+                                               7: raw_photo_*; 8: crop_set, crop_state, omk_prof_fx border */
+#define CADDRV_NO_CROP 0xffffffffu
 #define CADDRV_EV_PM_KEY "caddrv.pm_key"
 #define CADDRV_EV_PM_ENTRY "caddrv.pm_entry"
 #define CADDRV_EV_PROF_CHANGE "caddrv.prof_change"
@@ -153,6 +154,9 @@ typedef struct omk_prof_fx {
      * are not used. Read from modules built for API 51 or later only. Core 0080: Shade and Frame are masks of the core's
      * own instead (gndmask.h), in Live View and on the stills, multiplied with the vignette and Pin Hole */
     u8 art;
+    /* Service version 8 (core.stills_fx version 4): a border on the picture, in Live View and on the JPEG: -5..-1 black,
+     * 1..5 white, the wider the further from 0; 0 none */
+    signed char border;
 } omk_prof_fx;
 #define OMK_ART_SOFT 1                      /* Soft Focus */
 #define OMK_ART_STAR 2                      /* Star Light */
@@ -275,6 +279,13 @@ typedef struct caddrv_ui {
     u32 (*raw_photo_look)(omk_mod *m, const caddrv_raw *r);
     int (*raw_photo_state)(omk_mod *m, caddrv_raw_photo *s);    /* the state too; a picture stays until the next look or the end */
     void (*raw_photo_close)(omk_mod *m);
+    /* Version 8: the camera's photo shapes of ours (core.crop, omk_crop.h: OMK_CROP_NONE, _XPAN, _21_9, _5_4), for every
+     * recipe and picture mode alike. crop_set: from a key; kept over a power-off. 0; -1 no such crop; -3 not here (no such
+     * service in this core, or its answer) */
+    int (*crop_set)(omk_mod *m, u32 crop);
+    /* The crop chosen, | OMK_CROP_IN_FORCE while photos are taken in it (another Image Aspect or a movie: it waits);
+     * CADDRV_NO_CROP: none can be chosen here */
+    u32 (*crop_state)(void);
 } caddrv_ui;
 
 /* A module's way to the table, from module_init (CADDRV loads before every module): 0 - no CADDRV on the card, or an

@@ -31,6 +31,7 @@ enum ws_param {
     WP_GBLEND = WP_GRADE + 6, WP_GHUE, WP_GSAT, WP_GGLUM,   /*   the overlap; the global zone's hue, strength, luminance */
     WP_PINHOLE = WP_GRADE + RX_GRADE_N, WP_WEDGE,      /* R5-42: Pin Hole, White Edge (RX_PINHOLE, RX_WHITE_EDGE) */
     WP_ART,                                             /* the ART filters' effect (RX_ART): chosen, as the WB mode */
+    WP_BORDER,                                          /* the border (RX_BORDER): - black, + white */
     WP_COUNT
 };
 /* The Effects page's one choice (owner 2026-12-14: one effect at a time): not an adjustment of its own - it reads the

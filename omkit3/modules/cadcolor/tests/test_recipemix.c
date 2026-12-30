@@ -100,6 +100,15 @@ int main(void)
             CHECK(!memcmp(r.x + RX_FILM, (share[k] > 50 ? &b : &a)->x + RX_FILM, RX_FILM_N));
         }
     }
+    {                                       /* D223: a border is the larger share's, or the only one there is */
+        struct recipe a, b, r;
+        memset(&a, 0, sizeof(a));
+        memset(&b, 0, sizeof(b));
+        b.x[RX_BORDER] = 4;
+        CHECK(!recipe_mix(&a, &b, 20, &r) && r.x[RX_BORDER] == 4 && !recipe_mix(&a, &b, 0, &r) && !r.x[RX_BORDER]);
+        a.x[RX_BORDER] = -2;
+        CHECK(!recipe_mix(&a, &b, 50, &r) && r.x[RX_BORDER] == -2 && !recipe_mix(&a, &b, 60, &r) && r.x[RX_BORDER] == 4);
+    }
     for (int i = 0; i < N(mix_wb_vectors); i++) {
         const int *v = mix_wb_vectors[i];
         mix_wb(v[0], rx_kelvin_step(v[1]), v[2], rx_kelvin_step(v[3]), v[4], &c, &s);

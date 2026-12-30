@@ -1,4 +1,4 @@
-/* CADDRV host test: fx.c against a stand-in of core.stills_fx (version 3). The profile in force with its grain, glow,
+/* CADDRV host test: fx.c against a stand-in of core.stills_fx (version 4). The profile in force with its grain, glow,
  * halation and masks is the service's subject (key 11 for a Colour Profile, 9 for Color Creator, 12 for a Monochrome
  * Profile), none on another mode; the subject is given again only when it changes; the ART effects Shade and Frame as
  * the masks' form, a Monochrome Profile's shading only with another mask; version 3's clarity, shape steps, Soft Focus,
@@ -134,6 +134,11 @@ static void f_log(omk_mod *m, int level, const char *fmt, ...)
     (void)m, (void)level, (void)fmt;
 }
 
+static u32 crop_now;
+static int c_set(struct omk_mod *m, u32 c) { CHECK(m == &me); crop_now = c; return 0; }
+static u32 c_state(void) { return crop_now; }
+static const omk_crop crops = {OMK_CROP_VERSION, sizeof(omk_crop), 0, c_set, c_state};
+
 int main(void)
 {
     static omk_api a;
@@ -205,7 +210,7 @@ int main(void)
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
     cad_fx_service();
     CHECK(calls == 3 && have && last.key == OM5M2_KEY_COLOR_CREATOR && last.grain == 0 && last.bloom == 3);
-    CHECK(last.ext == OMK_STILLFX_EXT3 && last.clarity == 0 && last.art == 0);
+    CHECK(last.ext == OMK_STILLFX_EXT4 && last.clarity == 0 && last.art == 0);
     f.gnd = 2;                              /* the graduated ND: not made (left out), -3; the rest still made */
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == -3);
     cad_fx_service();
@@ -219,7 +224,7 @@ int main(void)
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
     cad_fx_service();
     CHECK(calls == 4 && last.clarity == 5 && last.shape[0] == 1 && last.shape[3] == -2 && last.grain == 1 &&
-          last.ext == OMK_STILLFX_EXT3);
+          last.ext == OMK_STILLFX_EXT4);
     f.art = OMK_ART_STAR;
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
     cad_fx_service();
@@ -237,6 +242,11 @@ int main(void)
     cad_fx_service();
     CHECK(calls == 7 && have && last.art == OMK_STILLFX_ART_SOFT && last.key == OM5M2_KEY_COLOR_CREATOR);
     f.art = 0;
+    f.border = -9;                          /* a border alone: a subject, held to -5 */
+    CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
+    cad_fx_service();
+    CHECK(calls == 8 && have && last.border == -5 && !last.art);
+    f.border = 0;
     f.optics[OMK_OPTICS_BLOOM] = 3;
     f.optics[OMK_OPTICS_HALATION] = 1;
     CHECK(cad_prof_effects(&me, OMK_PROF_CC, &f) == 0);
@@ -294,8 +304,15 @@ int main(void)
     CHECK(test_parse("12,0,1,0,0,2,4,0,3") == 0 && test.key == 12 && test.shading == -3 && test.pinhole == 4 &&
           test.form == 3 && test.clarity == 0 && test.art == 0);
     CHECK(test_parse("12,0,1,0,0,5,0,0,0,8,2") == 0 && test.clarity == 3 && test.art == 2 &&
-          test.ext == OMK_STILLFX_EXT3);
+          test.ext == OMK_STILLFX_EXT4);
     CHECK(test_parse("12,0,1,0,0,5,0,0,0,11,2") == -1 && test_parse("12,0,1,0,0,5,0,0,0,8") == -1);
+    CHECK(test_parse("12,0,1,0,0,5,0,0,0,5,0,8") == 0 && test.border == 3 && !test.clarity);
+    CHECK(test_parse("12,0,1,0,0,5,0,0,0,5,0,11") == -1 && test_parse("12,0,1,0,0,5,0,0,0,5,0,8,1") == -1);
+    CHECK(test_parse("12,0,1,0,0,5,0,0,0,8,2") == 0 && test.border == 0);
+    /* the photo shapes: none here, then passed on to core's */
+    CHECK(cad_crop_state() == CADDRV_NO_CROP && cad_crop_set(&me, OMK_CROP_XPAN) == -3);
+    crop = &crops;
+    CHECK(cad_crop_set(&me, OMK_CROPS) == -1 && cad_crop_set(&me, OMK_CROP_5_4) == 0 && cad_crop_state() == OMK_CROP_5_4);
     /* refused by core: nothing comes, nothing held */
     test.key = 0;
     mode_now = OMK_PROF_CC;
